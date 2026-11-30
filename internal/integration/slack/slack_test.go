@@ -1,6 +1,7 @@
 package slack
 
 import (
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -69,5 +70,27 @@ func TestRequestApprovalCard(t *testing.T) {
 		if !strings.Contains(body, want) {
 			t.Fatalf("payload missing %q: %s", want, body)
 		}
+	}
+}
+
+func TestSendUsesConnectionChannel(t *testing.T) {
+	var body string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		body = string(raw)
+		_, _ = w.Write([]byte(`{"ok":true,"channel":"C9","ts":"1.1"}`))
+	}))
+	defer srv.Close()
+
+	a := &Adapter{BaseURL: srv.URL, HTTPClient: srv.Client()}
+	cred := integration.Credential{AccessToken: "x", Fields: map[string]string{"channel": "C9"}}
+	if _, err := a.Send(t.Context(), cred, integration.ChatMessage{Text: "hi"}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(body, `"channel":"C9"`) {
+		t.Fatalf("body = %s", body)
+	}
+	if _, err := a.Send(t.Context(), integration.Credential{AccessToken: "x"}, integration.ChatMessage{Text: "hi"}); !errors.Is(err, integration.ErrNotConfigured) {
+		t.Fatalf("err = %v", err)
 	}
 }

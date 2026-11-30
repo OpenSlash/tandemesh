@@ -16,15 +16,14 @@ import (
 
 // Adapter sends messages to a Feishu custom-bot webhook.
 type Adapter struct {
-	Webhook    string
 	BaseURL    string
 	HTTPClient *http.Client
 }
 
-// New builds the Feishu integration. An empty webhook keeps the manifest
-// discoverable but sends nothing.
-func New(webhook string) *integration.Integration {
-	a := &Adapter{Webhook: webhook, HTTPClient: &http.Client{Timeout: 20 * time.Second}}
+// New builds the Feishu integration. The webhook comes from the connection;
+// without one it sends nothing.
+func New() *integration.Integration {
+	a := &Adapter{HTTPClient: &http.Client{Timeout: 20 * time.Second}}
 	return &integration.Integration{
 		Manifest: integration.Manifest{
 			ID:   "feishu",
@@ -64,7 +63,7 @@ func (a *Adapter) Send(ctx context.Context, cred integration.Credential, msg int
 		"msg_type": "text",
 		"content":  map[string]string{"text": msg.Text},
 	}
-	return a.post(ctx, webhookFor(cred, a.Webhook), payload)
+	return a.post(ctx, webhookFor(cred), payload)
 }
 
 // Update implements integration.Chat. Feishu custom-bot messages cannot be
@@ -109,21 +108,16 @@ func (a *Adapter) RequestApproval(ctx context.Context, cred integration.Credenti
 			},
 		},
 	}
-	return a.post(ctx, webhookFor(cred, a.Webhook), payload)
+	return a.post(ctx, webhookFor(cred), payload)
 }
 
-func webhookFor(cred integration.Credential, fallback string) string {
-	if cred.Fields != nil {
-		if value := strings.TrimSpace(cred.Fields["webhookUrl"]); value != "" {
-			return value
-		}
-	}
-	return fallback
+func webhookFor(cred integration.Credential) string {
+	return strings.TrimSpace(cred.Fields["webhookUrl"])
 }
 
 func (a *Adapter) post(ctx context.Context, webhook string, payload map[string]any) (string, error) {
 	if webhook == "" {
-		return "", fmt.Errorf("feishu: webhook is not configured")
+		return "", integration.ErrNotConfigured
 	}
 	body, _ := json.Marshal(payload)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, webhook, bytes.NewReader(body))

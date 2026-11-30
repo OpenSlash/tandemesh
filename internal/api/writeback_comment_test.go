@@ -58,9 +58,9 @@ func TestPublicRunURL(t *testing.T) {
 		cfg  config.Config
 		want string
 	}{
-		{config.Config{BaseURL: "http://localhost:8080"}, ""},
+		{config.Config{Listen: ":8080"}, ""},
 		{config.Config{AppURL: "http://127.0.0.1:5173"}, ""},
-		{config.Config{BaseURL: "http://localhost:8080", PublicURL: "https://mesh.example.com/"}, "https://mesh.example.com/runs/run_1"},
+		{config.Config{Listen: ":8080", PublicURL: "https://mesh.example.com/"}, "https://mesh.example.com/runs/run_1"},
 		{config.Config{AppURL: "https://app.example.com"}, "https://app.example.com/runs/run_1"},
 	} {
 		s := &Server{cfg: tc.cfg}

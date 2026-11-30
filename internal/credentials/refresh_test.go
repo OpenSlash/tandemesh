@@ -38,9 +38,9 @@ func TestEnsureRefreshesExpiredToken(t *testing.T) {
 
 	v, _ := New(st, "secret", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	v.HTTPClient = srv.Client()
-	v.OAuth = OAuthConfig{Clients: map[string]OAuthClient{
-		"linear": {ClientID: "id", ClientSecret: "sec", TokenURL: srv.URL},
-	}}
+	v.RefreshClient = func(_ context.Context, cred integration.Credential) (OAuthClient, bool) {
+		return OAuthClient{ClientID: "id", ClientSecret: "sec", TokenURL: srv.URL}, cred.Provider == "linear"
+	}
 
 	if err := v.Put(ctx, integration.Credential{
 		Provider: "linear", AccessToken: "old-access", RefreshToken: "old-refresh",

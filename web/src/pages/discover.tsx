@@ -3,31 +3,29 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ExternalLink, Inbox } from 'lucide-react'
-import { api, type WorkItem } from '../lib/api'
+import { api, hasFeature, type WorkItem } from '../lib/api'
 import { useWorkspace } from '../lib/workspace'
 import { cn } from '../lib/utils'
 import { Input } from '../components/ui/input'
 import { Button } from '../components/ui/button'
-
-const PROVIDERS = [
-  { id: 'github', label: 'GitHub' },
-  { id: 'linear', label: 'Linear' },
-  { id: 'jira', label: 'Jira' },
-]
 
 export default function DiscoverPage() {
   const { t } = useI18n()
   const navigate = useNavigate()
   const qc = useQueryClient()
   const { workspaceId } = useWorkspace()
-  const [provider, setProvider] = useState('github')
+  const { data: providerList } = useQuery({ queryKey: ['providers'], queryFn: api.providers })
+  const sources = (providerList?.items ?? []).filter((p) => hasFeature(providerList?.items, p.id, 'work.list'))
+  const [picked, setPicked] = useState('')
+  const provider = picked || sources[0]?.id || ''
+  const instanceField = sources.find((p) => p.id === provider)?.configFields?.find((f) => f.key === 'instance')
   const [instance, setInstance] = useState('')
   const [synced, setSynced] = useState<number | null>(null)
 
   const { data, isLoading, error } = useQuery({
     queryKey: ['work', provider, instance],
-    queryFn: () => api.work(provider, provider === 'jira' ? instance : undefined),
-    enabled: provider !== 'jira' || instance.length > 0,
+    queryFn: () => api.work(provider, instance || undefined),
+    enabled: provider !== '',
     refetchInterval: 60000,
   })
   const items = data?.items ?? []
@@ -37,7 +35,7 @@ export default function DiscoverPage() {
     onSuccess: (task) => navigate(`/tasks/${task.id}`),
   })
   const sync = useMutation({
-    mutationFn: () => api.workSync(provider, provider === 'jira' ? instance : undefined, workspaceId),
+    mutationFn: () => api.workSync(provider, instance || undefined, workspaceId),
     onSuccess: (result) => {
       setSynced(result.synced)
       qc.invalidateQueries({ queryKey: ['tasks'] })
@@ -59,16 +57,17 @@ export default function DiscoverPage() {
             size="sm"
             variant="ghost"
             onClick={() => sync.mutate()}
-            disabled={sync.isPending || (provider === 'jira' && !instance)}
+            disabled={sync.isPending || !provider}
           >
             {t('discover.syncToTasks')}
           </Button>
           <div className="flex items-center gap-1 rounded-md border border-line bg-panel/60 p-0.5">
-            {PROVIDERS.map((p) => (
+            {sources.map((p) => (
               <button
                 key={p.id}
                 onClick={() => {
-                  setProvider(p.id)
+                  setPicked(p.id)
+                  setInstance('')
                   setSynced(null)
                 }}
                 className={cn(
@@ -76,19 +75,19 @@ export default function DiscoverPage() {
                   provider === p.id ? 'bg-panel2 text-fg' : 'text-muted hover:text-fg',
                 )}
               >
-                {p.label}
+                {p.name}
               </button>
             ))}
           </div>
         </div>
       </div>
 
-      {provider === 'jira' && (
+      {instanceField && (
         <div className="mt-3 flex max-w-md items-center gap-2">
           <Input
             value={instance}
             onChange={(e) => setInstance(e.target.value)}
-            placeholder="https://acme.atlassian.net"
+            placeholder={instanceField.placeholder}
           />
         </div>
       )}

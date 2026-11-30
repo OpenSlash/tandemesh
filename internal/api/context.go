@@ -15,14 +15,6 @@ func (s *Server) contextCredential(ctx context.Context, provider string) integra
 			return cred
 		}
 	}
-	switch provider {
-	case "notion":
-		return integration.Credential{Provider: provider, AccessToken: s.cfg.NotionToken}
-	case "outlook":
-		return integration.Credential{Provider: provider, AccessToken: s.cfg.GraphToken}
-	case "outline":
-		return integration.Credential{Provider: provider, AccessToken: s.cfg.OutlineToken}
-	}
 	return integration.Credential{Provider: provider}
 }
 

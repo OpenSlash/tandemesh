@@ -45,7 +45,7 @@ func TestProbeProvider(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	srv := New(config.Config{GitHubToken: "tok"}, st, nil, hub.New(), reg, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	srv := New(config.Config{}, st, nil, hub.New(), reg, testVault(t, st, integration.Credential{Provider: "github", AccessToken: "tok"}), slog.New(slog.NewTextHandler(io.Discard, nil)))
 	ts := httptest.NewServer(srv.Router())
 	t.Cleanup(ts.Close)
 

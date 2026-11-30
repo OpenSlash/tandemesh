@@ -26,22 +26,6 @@ func (s *Server) providerCredential(ctx context.Context, provider string, subjec
 			return cred
 		}
 	}
-	switch provider {
-	case "github":
-		return integration.Credential{Provider: provider, AccessToken: s.cfg.GitHubToken}
-	case "linear":
-		return integration.Credential{Provider: provider, AccessToken: s.cfg.LinearToken}
-	case "jira":
-		return integration.Credential{Provider: provider, Subject: s.cfg.JiraEmail, AccessToken: s.cfg.JiraToken}
-	case "notion":
-		return integration.Credential{Provider: provider, AccessToken: s.cfg.NotionToken}
-	case "outlook":
-		return integration.Credential{Provider: provider, AccessToken: s.cfg.GraphToken}
-	case "outline":
-		return integration.Credential{Provider: provider, AccessToken: s.cfg.OutlineToken}
-	case "slack":
-		return integration.Credential{Provider: provider, AccessToken: s.cfg.SlackToken}
-	}
 	return integration.Credential{Provider: provider}
 }
 

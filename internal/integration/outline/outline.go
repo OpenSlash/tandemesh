@@ -17,17 +17,13 @@ import (
 
 // Adapter implements integration.Docs over the Outline API.
 type Adapter struct {
-	Token      string
 	BaseURL    string // e.g. https://app.getoutline.com or a self-hosted instance
 	HTTPClient *http.Client
 }
 
 // New builds the Outline integration.
-func New(baseURL, token string) *integration.Integration {
-	if baseURL == "" {
-		baseURL = "https://app.getoutline.com"
-	}
-	a := &Adapter{Token: token, BaseURL: baseURL, HTTPClient: &http.Client{Timeout: 20 * time.Second}}
+func New() *integration.Integration {
+	a := &Adapter{HTTPClient: &http.Client{Timeout: 20 * time.Second}}
 	return &integration.Integration{
 		Manifest: integration.Manifest{
 			ID:           "outline",
@@ -70,7 +66,7 @@ func (a *Adapter) Search(ctx context.Context, cred integration.Credential, query
 		hits = append(hits, integration.DocHit{
 			ID:      item.Document.ID,
 			Title:   item.Document.Title,
-			URL:     a.absolute(item.Document.URL),
+			URL:     a.absolute(cred, item.Document.URL),
 			Snippet: item.Context,
 		})
 	}
@@ -97,7 +93,7 @@ func (a *Adapter) Fetch(ctx context.Context, cred integration.Credential, ref st
 	}
 	return integration.Document{
 		Title:     out.Data.Title,
-		URL:       a.absolute(out.Data.URL),
+		URL:       a.absolute(cred, out.Data.URL),
 		Text:      strings.TrimSpace(out.Data.Text),
 		UpdatedAt: out.Data.UpdatedAt,
 	}, nil
@@ -105,7 +101,7 @@ func (a *Adapter) Fetch(ctx context.Context, cred integration.Credential, ref st
 
 func (a *Adapter) post(ctx context.Context, cred integration.Credential, path string, body any, out any) error {
 	raw, _ := json.Marshal(body)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, a.baseURL()+path, bytes.NewReader(raw))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, a.baseURLFor(cred)+path, bytes.NewReader(raw))
 	if err != nil {
 		return err
 	}
@@ -125,13 +121,18 @@ func (a *Adapter) post(ctx context.Context, cred integration.Credential, path st
 }
 
 func (a *Adapter) headers(req *http.Request, cred integration.Credential) {
-	token := cred.AccessToken
-	if token == "" {
-		token = a.Token
-	}
-	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Authorization", "Bearer "+cred.AccessToken)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
+}
+
+// baseURLFor prefers the instance configured on the connection, so
+// self-hosted Outline works without a process-wide setting.
+func (a *Adapter) baseURLFor(cred integration.Credential) string {
+	if cred.BaseURL != "" {
+		return strings.TrimRight(cred.BaseURL, "/")
+	}
+	return a.baseURL()
 }
 
 func (a *Adapter) baseURL() string {
@@ -148,11 +149,11 @@ func (a *Adapter) client() *http.Client {
 	return http.DefaultClient
 }
 
-func (a *Adapter) absolute(link string) string {
+func (a *Adapter) absolute(cred integration.Credential, link string) string {
 	if link == "" || strings.HasPrefix(link, "http://") || strings.HasPrefix(link, "https://") {
 		return link
 	}
-	return a.baseURL() + "/" + strings.TrimLeft(link, "/")
+	return a.baseURLFor(cred) + "/" + strings.TrimLeft(link, "/")
 }
 
 // documentID accepts a raw id or an Outline document URL.

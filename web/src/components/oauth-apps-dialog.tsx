@@ -6,19 +6,21 @@ import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { useI18n } from '../lib/i18n'
 
-const PROVIDERS = ['github', 'gitlab', 'jira', 'linear', 'outlook', 'notion', 'slack']
-
 export function OAuthAppsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const { t } = useI18n()
   const qc = useQueryClient()
-  const [provider, setProvider] = useState('github')
+  // Providers declare OAuth in their manifest, so new ones appear here unchanged.
+  const { data: providers } = useQuery({ queryKey: ['providers'], queryFn: api.providers, enabled: open })
+  const oauthProviders = (providers?.items ?? []).filter((p) => p.oauth)
+  const [picked, setProvider] = useState('')
+  const provider = picked || oauthProviders[0]?.id || ''
   const [clientId, setClientId] = useState('')
   const [clientSecret, setClientSecret] = useState('')
   const [message, setMessage] = useState('')
   const { data, isLoading } = useQuery({
     queryKey: ['oauth-app', provider],
     queryFn: () => api.oauthApp(provider),
-    enabled: open,
+    enabled: open && provider !== '',
   })
 
   useEffect(() => {
@@ -62,8 +64,8 @@ export function OAuthAppsDialog({ open, onOpenChange }: { open: boolean; onOpenC
             value={provider}
             onChange={(e) => setProvider(e.target.value)}
           >
-            {PROVIDERS.map((id) => (
-              <option key={id} value={id}>{id}</option>
+            {oauthProviders.map((p) => (
+              <option key={p.id} value={p.id}>{p.name}</option>
             ))}
           </select>
 

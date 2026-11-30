@@ -19,67 +19,65 @@ import (
 )
 
 type oauthClientConfig struct {
-	ClientID     string
-	ClientSecret string
-	AuthorizeURL string
-	TokenURL     string
-	Scopes       string
-	BasicToken   bool
+	ClientID        string
+	ClientSecret    string
+	AuthorizeURL    string
+	TokenURL        string
+	Scopes          string
+	BasicToken      bool
+	AuthorizeParams map[string]string
 }
 
-func (s *Server) oauthProviderConfig(ctx context.Context, provider string) (oauthClientConfig, bool) {
-	var cfg oauthClientConfig
-	switch provider {
-	case "linear":
-		cfg = oauthClientConfig{
-			ClientID: s.cfg.LinearClientID, ClientSecret: s.cfg.LinearClientSecret,
-			AuthorizeURL: s.cfg.LinearAuthorizeURL, Scopes: s.cfg.LinearScopes,
-			TokenURL: s.cfg.LinearTokenURL,
+// oauthSpec returns the OAuth endpoints a provider declares in its manifest.
+func (s *Server) oauthSpec(provider string) (integration.OAuthSpec, bool) {
+	if s.integrations == nil {
+		return integration.OAuthSpec{}, false
+	}
+	ad, ok := s.integrations.Get(provider)
+	if !ok || ad.Manifest.OAuth == nil {
+		return integration.OAuthSpec{}, false
+	}
+	return *ad.Manifest.OAuth, true
+}
+
+// oauthProviders lists providers that declare OAuth, in registry order.
+func (s *Server) oauthProviders() []string {
+	var out []string
+	if s.integrations == nil {
+		return out
+	}
+	for _, m := range s.integrations.List() {
+		if m.OAuth != nil {
+			out = append(out, m.ID)
 		}
-	case "slack":
-		cfg = oauthClientConfig{
-			ClientID: s.cfg.SlackClientID, ClientSecret: s.cfg.SlackClientSecret,
-			AuthorizeURL: s.cfg.SlackAuthorizeURL, Scopes: s.cfg.SlackScopes,
-			TokenURL: s.cfg.SlackTokenURL,
-		}
-	case "gitlab":
-		cfg = oauthClientConfig{
-			ClientID: s.cfg.GitLabClientID, ClientSecret: s.cfg.GitLabClientSecret,
-			AuthorizeURL: s.cfg.GitLabAuthorizeURL, Scopes: s.cfg.GitLabScopes,
-			TokenURL: s.cfg.GitLabTokenURL,
-		}
-	case "jira":
-		cfg = oauthClientConfig{
-			ClientID: s.cfg.JiraClientID, ClientSecret: s.cfg.JiraClientSecret,
-			AuthorizeURL: s.cfg.JiraAuthorizeURL, Scopes: s.cfg.JiraScopes,
-			TokenURL: s.cfg.JiraTokenURL,
-		}
-	case "outlook":
-		cfg = oauthClientConfig{
-			ClientID: s.cfg.GraphClientID, ClientSecret: s.cfg.GraphClientSecret,
-			AuthorizeURL: s.cfg.GraphAuthorizeURL, Scopes: s.cfg.GraphScopes,
-			TokenURL: s.cfg.GraphTokenURL,
-		}
-	case "notion":
-		cfg = oauthClientConfig{
-			ClientID: s.cfg.NotionClientID, ClientSecret: s.cfg.NotionClientSecret,
-			AuthorizeURL: s.cfg.NotionAuthorizeURL, TokenURL: s.cfg.NotionTokenURL,
-			BasicToken: true,
-		}
-	default:
+	}
+	return out
+}
+
+// oauthProviderConfig combines a provider's declared endpoints with the
+// operator's OAuth app. base moves self-hosted endpoints onto that host.
+func (s *Server) oauthProviderConfig(ctx context.Context, provider, base string) (oauthClientConfig, bool) {
+	spec, ok := s.oauthSpec(provider)
+	if !ok {
 		return oauthClientConfig{}, false
 	}
-	if !s.applyStoredOAuth(ctx, &cfg, provider) {
+	id, secret, ok := s.oauthClient(ctx, provider)
+	if !ok {
 		return oauthClientConfig{}, false
 	}
-	return cfg, true
+	spec = spec.ForBase(base)
+	return oauthClientConfig{
+		ClientID: id, ClientSecret: secret,
+		AuthorizeURL: spec.AuthorizeURL, TokenURL: spec.TokenURL, Scopes: spec.Scopes,
+		BasicToken: spec.BasicAuth, AuthorizeParams: spec.AuthorizeParams,
+	}, true
 }
 
 // oauthStatus reports which providers have a complete OAuth app configuration.
 func (s *Server) oauthStatus(w http.ResponseWriter, r *http.Request) {
 	providers := []string{}
-	for _, id := range []string{"linear", "jira", "outlook", "notion"} {
-		if _, ok := s.oauthProviderConfig(r.Context(), id); ok {
+	for _, id := range s.oauthProviders() {
+		if _, ok := s.oauthProviderConfig(r.Context(), id, ""); ok {
 			providers = append(providers, id)
 		}
 	}
@@ -92,15 +90,11 @@ func (s *Server) oauthRedirectURI(provider string) string {
 
 func (s *Server) oauthStart(w http.ResponseWriter, r *http.Request) {
 	provider := chi.URLParam(r, "provider")
-	cfg, ok := s.oauthProviderConfig(r.Context(), provider)
+	baseURL := strings.TrimRight(strings.TrimSpace(r.URL.Query().Get("baseUrl")), "/")
+	cfg, ok := s.oauthProviderConfig(r.Context(), provider, baseURL)
 	if !ok {
 		writeErr(w, http.StatusBadRequest, "E_OAUTH", "OAuth is not configured for "+provider)
 		return
-	}
-	baseURL := strings.TrimRight(strings.TrimSpace(r.URL.Query().Get("baseUrl")), "/")
-	if provider == "gitlab" && baseURL != "" && baseURL != "https://gitlab.com" {
-		cfg.AuthorizeURL = baseURL + "/oauth/authorize"
-		cfg.TokenURL = baseURL + "/oauth/token"
 	}
 	workspaceID := r.URL.Query().Get("workspace")
 	if workspaceID == "" {
@@ -141,20 +135,14 @@ func (s *Server) oauthStart(w http.ResponseWriter, r *http.Request) {
 	if cfg.Scopes != "" {
 		params.Set("scope", cfg.Scopes)
 	}
-	if provider == "jira" {
-		params.Set("audience", "api.atlassian.com")
-		params.Set("prompt", "consent")
+	for key, value := range cfg.AuthorizeParams {
+		params.Set(key, value)
 	}
 	http.Redirect(w, r, cfg.AuthorizeURL+"?"+params.Encode(), http.StatusFound)
 }
 
 func (s *Server) oauthCallback(w http.ResponseWriter, r *http.Request) {
 	provider := chi.URLParam(r, "provider")
-	cfg, ok := s.oauthProviderConfig(r.Context(), provider)
-	if !ok {
-		writeErr(w, http.StatusBadRequest, "E_OAUTH", "OAuth is not configured for "+provider)
-		return
-	}
 	cookie, err := r.Cookie("tandemesh_oauth_state")
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, "E_OAUTH", "missing state cookie")
@@ -169,9 +157,10 @@ func (s *Server) oauthCallback(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "E_REPLAY", "OAuth state was already used")
 		return
 	}
-	if provider == "gitlab" && state.BaseURL != "" && state.BaseURL != "https://gitlab.com" {
-		cfg.AuthorizeURL = strings.TrimRight(state.BaseURL, "/") + "/oauth/authorize"
-		cfg.TokenURL = strings.TrimRight(state.BaseURL, "/") + "/oauth/token"
+	cfg, ok := s.oauthProviderConfig(r.Context(), provider, state.BaseURL)
+	if !ok {
+		writeErr(w, http.StatusBadRequest, "E_OAUTH", "OAuth is not configured for "+provider)
+		return
 	}
 	code := r.URL.Query().Get("code")
 	if code == "" {
@@ -202,13 +191,12 @@ func (s *Server) oauthCallback(w http.ResponseWriter, r *http.Request) {
 	if state.Email != "" {
 		cred.Fields["email"] = state.Email
 	}
-	if provider == "jira" {
+	if ad, ok := s.integrations.Get(provider); ok && ad.Manifest.InstanceBaseURL {
 		cred.BaseURL = state.Instance
-	}
-	if provider == "gitlab" {
-		cred.BaseURL = state.BaseURL
+	} else if spec, _ := s.oauthSpec(provider); spec.SelfHosted {
+		cred.BaseURL = strings.TrimRight(state.BaseURL, "/")
 		if cred.BaseURL == "" {
-			cred.BaseURL = "https://gitlab.com"
+			cred.BaseURL = oauthOrigin(spec.AuthorizeURL)
 		}
 	}
 	if ad, ok := s.integrations.Get(provider); ok && ad.Probe != nil {
@@ -224,7 +212,7 @@ func (s *Server) oauthCallback(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		http.SetCookie(w, &http.Cookie{Name: "tandemesh_oauth_state", Value: "", Path: "/api/v1/integrations", MaxAge: -1})
-		http.Redirect(w, r, strings.TrimRight(s.cfg.AppURL, "/")+"/oauth/result?provider="+provider+"&status=ok"+"&member="+url.QueryEscape(state.MemberID), http.StatusFound)
+		http.Redirect(w, r, s.cfg.WebURL()+"/oauth/result?provider="+provider+"&status=ok"+"&member="+url.QueryEscape(state.MemberID), http.StatusFound)
 		return
 	}
 	var conn *domain.Connection
@@ -244,7 +232,7 @@ func (s *Server) oauthCallback(w http.ResponseWriter, r *http.Request) {
 		conn = &domain.Connection{
 			ID: "conn_" + ulid.Make().String(), WorkspaceID: state.Workspace,
 			Provider: provider, Name: name, Status: domain.ConnectionConnected,
-			AuthMethod: "oauth2", SyncDirection: state.SyncDirection, Instance: connectionInstance(provider, state), BaseURL: baseURLForState(provider, state),
+			AuthMethod: "oauth2", SyncDirection: state.SyncDirection, Instance: connectionInstance(state), BaseURL: s.baseURLForState(provider, state),
 			AccountLogin: state.Email, ExecutionMode: "cloud", Enabled: true,
 		}
 	}
@@ -292,7 +280,7 @@ func (s *Server) oauthCallback(w http.ResponseWriter, r *http.Request) {
 			binding := &domain.ResourceBinding{
 				ID: "bind_" + ulid.Make().String(), WorkspaceID: conn.WorkspaceID,
 				ConnectionID: conn.ID, Provider: provider, ExternalID: state.Instance,
-				Name: state.Instance, Kind: bindingKind(provider), Direction: state.SyncDirection,
+				Name: state.Instance, Kind: s.bindingKind(provider), Direction: state.SyncDirection,
 				AccountID: account.ID, Enabled: true,
 			}
 			if err := s.store.UpsertBinding(r.Context(), binding); err != nil {
@@ -308,14 +296,13 @@ func (s *Server) oauthCallback(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if ad, ok := s.integrations.Get(provider); ok && ad.Manifest.Kind != integration.KindTask {
+		// Chat workspaces (e.g. Slack) identify the account by team.
 		login, externalID := state.Email, state.Instance
-		if provider == "slack" {
-			if token.TeamName != "" {
-				login = token.TeamName
-			}
-			if token.TeamID != "" {
-				externalID = token.TeamID
-			}
+		if token.TeamName != "" {
+			login = token.TeamName
+		}
+		if token.TeamID != "" {
+			externalID = token.TeamID
 		}
 		account := &domain.ConnectionAccount{
 			ID: "acct_" + ulid.Make().String(), WorkspaceID: conn.WorkspaceID,
@@ -332,7 +319,16 @@ func (s *Server) oauthCallback(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	http.SetCookie(w, &http.Cookie{Name: "tandemesh_oauth_state", Value: "", Path: "/api/v1/integrations", MaxAge: -1})
-	http.Redirect(w, r, strings.TrimRight(s.cfg.AppURL, "/")+"/oauth/result?provider="+provider+"&status=ok", http.StatusFound)
+	http.Redirect(w, r, s.cfg.WebURL()+"/oauth/result?provider="+provider+"&status=ok", http.StatusFound)
+}
+
+// oauthOrigin is the scheme and host of an endpoint, e.g. https://gitlab.com.
+func oauthOrigin(endpoint string) string {
+	u, err := url.Parse(endpoint)
+	if err != nil {
+		return ""
+	}
+	return u.Scheme + "://" + u.Host
 }
 
 type oauthToken struct {
@@ -434,19 +430,23 @@ func exchangeOAuthCodeBasic(ctx context.Context, cfg oauthClientConfig, code, re
 	return out, nil
 }
 
-func connectionInstance(provider string, state githubOAuthState) string {
-	if provider == "slack" && state.Channel != "" {
+// connectionInstance is the chat channel for chat providers, otherwise the
+// project or site the user picked.
+func connectionInstance(state githubOAuthState) string {
+	if state.Channel != "" {
 		return state.Channel
 	}
 	return state.Instance
 }
 
-func baseURLForState(provider string, state githubOAuthState) string {
-	if provider == "gitlab" {
+// baseURLForState is the connection's API host: the chosen host for
+// self-hosted providers, otherwise the instance.
+func (s *Server) baseURLForState(provider string, state githubOAuthState) string {
+	if spec, ok := s.oauthSpec(provider); ok && spec.SelfHosted {
 		if state.BaseURL != "" {
 			return state.BaseURL
 		}
-		return "https://gitlab.com"
+		return oauthOrigin(spec.AuthorizeURL)
 	}
 	return state.Instance
 }

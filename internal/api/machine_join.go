@@ -51,7 +51,7 @@ func (s *Server) authorizeMachineToken(ctx context.Context, token string) bool {
 }
 
 func (s *Server) systemInfo(w http.ResponseWriter, r *http.Request) {
-	base := strings.TrimRight(s.cfg.BaseURL, "/")
+	base := s.cfg.ExternalURL()
 	if base == "" || strings.Contains(base, "localhost") || strings.Contains(base, "127.0.0.1") {
 		scheme := "http"
 		if r.TLS != nil {

@@ -30,6 +30,11 @@ func New(secret string) *integration.Integration {
 	a := &Adapter{Secret: secret, HTTPClient: &http.Client{Timeout: 20 * time.Second}, BaseURL: "https://api.linear.app/graphql"}
 	return &integration.Integration{
 		Manifest: integration.Manifest{
+			OAuth: &integration.OAuthSpec{
+				AuthorizeURL: "https://linear.app/oauth/authorize",
+				TokenURL:     "https://api.linear.app/oauth/token",
+				Scopes:       "read write issues:create comments:create",
+			},
 			ID:   "linear",
 			Name: "Linear",
 			Kind: integration.KindTask,

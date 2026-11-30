@@ -10,7 +10,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"os"
 	"strings"
 	"time"
 
@@ -28,17 +27,19 @@ type Adapter struct {
 
 // New builds the GitHub integration.
 func New(secret string) *integration.Integration {
-	base := os.Getenv("TANDEMESH_GITHUB_API_URL")
-	if base == "" {
-		base = "https://api.github.com"
-	}
-	a := &Adapter{Secret: secret, HTTPClient: &http.Client{Timeout: 20 * time.Second}, BaseURL: base}
+	a := &Adapter{Secret: secret, HTTPClient: &http.Client{Timeout: 20 * time.Second}, BaseURL: "https://api.github.com"}
 	return &integration.Integration{
 		Manifest: integration.Manifest{
-			ID:   "github",
-			Name: "GitHub",
-			Kind: integration.KindTask,
-			Auth: integration.AuthToken,
+			OAuth: &integration.OAuthSpec{
+				AuthorizeURL: "https://github.com/login/oauth/authorize",
+				TokenURL:     "https://github.com/login/oauth/access_token",
+				Scopes:       "repo read:user",
+			},
+			ID:          "github",
+			Name:        "GitHub",
+			Kind:        integration.KindTask,
+			BindingKind: "repo",
+			Auth:        integration.AuthToken,
 			AuthOptions: []integration.AuthOption{
 				{Kind: integration.AuthApp, LabelKey: "providers.authApp", Default: true},
 				{Kind: integration.AuthOAuth2, LabelKey: "providers.authOAuth"},

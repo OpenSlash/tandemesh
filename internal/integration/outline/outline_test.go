@@ -22,8 +22,9 @@ func TestSearchAndFetch(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	a := &Adapter{BaseURL: srv.URL, HTTPClient: srv.Client()}
-	cred := integration.Credential{Provider: "outline", AccessToken: "tok"}
+	// The instance address comes from the connection, as set in the UI.
+	a := &Adapter{HTTPClient: srv.Client()}
+	cred := integration.Credential{Provider: "outline", AccessToken: "tok", BaseURL: srv.URL}
 
 	hits, err := a.Search(t.Context(), cred, "runbook", 5)
 	if err != nil || len(hits) != 1 {

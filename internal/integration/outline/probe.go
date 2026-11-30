@@ -11,7 +11,7 @@ import (
 
 // Probe calls auth.info with the API token.
 func (a *Adapter) Probe(ctx context.Context, cred integration.Credential) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, a.baseURL()+"/api/auth.info", bytes.NewReader([]byte(`{}`)))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, a.baseURLFor(cred)+"/api/auth.info", bytes.NewReader([]byte(`{}`)))
 	if err != nil {
 		return err
 	}

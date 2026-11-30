@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"os"
 	"strings"
 	"time"
 
@@ -23,21 +22,14 @@ type Adapter struct {
 	AppURL     string // browser base, e.g. https://app.plane.so
 }
 
-// New builds the Plane integration.
-func New() *integration.Integration {
-	base := os.Getenv("TANDEMESH_PLANE_API_URL")
-	if base == "" {
-		base = "https://api.plane.so"
-	}
-	app := os.Getenv("TANDEMESH_PLANE_APP_URL")
-	if app == "" {
-		app = "https://app.plane.so"
-	}
+// New builds the Plane integration. Self-hosted instances set their address
+// on the connection.
+func New(secret string) *integration.Integration {
 	a := &Adapter{
-		Secret:     os.Getenv("TANDEMESH_PLANE_WEBHOOK_SECRET"),
+		Secret:     secret,
 		HTTPClient: &http.Client{Timeout: 20 * time.Second},
-		BaseURL:    strings.TrimRight(base, "/"),
-		AppURL:     strings.TrimRight(app, "/"),
+		BaseURL:    "https://api.plane.so",
+		AppURL:     "https://app.plane.so",
 	}
 	return &integration.Integration{
 		Manifest: integration.Manifest{

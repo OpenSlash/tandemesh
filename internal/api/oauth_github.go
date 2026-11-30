@@ -10,7 +10,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -127,11 +126,13 @@ func (s *Server) githubOAuthStart(w http.ResponseWriter, r *http.Request) {
 		Name: "tandemesh_gh_state", Value: signed, Path: "/api/v1/integrations/github",
 		HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: 600,
 	})
-	scope := "repo read:user"
+	spec, _ := s.oauthSpec("github")
+	scope := spec.Scopes
 	if memberID != "" {
+		// Member sign-in only identifies the person; it needs no repo access.
 		scope = "read:user user:email"
 	}
-	redirect := s.cfg.GitHubAuthorizeURL + "?" + url.Values{
+	redirect := spec.AuthorizeURL + "?" + url.Values{
 		"client_id":    {clientID},
 		"redirect_uri": {s.redirectURI()},
 		"scope":        {scope},
@@ -176,7 +177,8 @@ func (s *Server) githubOAuthCallback(w http.ResponseWriter, r *http.Request) {
 		"code":          {code},
 		"redirect_uri":  {s.redirectURI()},
 	}
-	req, err := http.NewRequestWithContext(r.Context(), http.MethodPost, s.cfg.GitHubTokenURL, strings.NewReader(form.Encode()))
+	spec, _ := s.oauthSpec("github")
+	req, err := http.NewRequestWithContext(r.Context(), http.MethodPost, spec.TokenURL, strings.NewReader(form.Encode()))
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "E_OAUTH", err.Error())
 		return
@@ -204,7 +206,7 @@ func (s *Server) githubOAuthCallback(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		http.SetCookie(w, &http.Cookie{Name: "tandemesh_gh_state", Value: "", Path: "/api/v1/integrations/github", MaxAge: -1})
-		http.Redirect(w, r, strings.TrimRight(s.cfg.AppURL, "/")+"/oauth/result?provider=github&status=ok", http.StatusFound)
+		http.Redirect(w, r, s.cfg.WebURL()+"/oauth/result?provider=github&status=ok", http.StatusFound)
 		return
 	}
 	if state.ConnectionID != "" {
@@ -233,7 +235,7 @@ func (s *Server) githubOAuthCallback(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		http.SetCookie(w, &http.Cookie{Name: "tandemesh_gh_state", Value: "", Path: "/api/v1/integrations/github", MaxAge: -1})
-		http.Redirect(w, r, strings.TrimRight(s.cfg.AppURL, "/")+"/oauth/result?provider=github&status=ok", http.StatusFound)
+		http.Redirect(w, r, s.cfg.WebURL()+"/oauth/result?provider=github&status=ok", http.StatusFound)
 		return
 	}
 	conn := &domain.Connection{
@@ -272,7 +274,7 @@ func (s *Server) githubOAuthCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.SetCookie(w, &http.Cookie{Name: "tandemesh_gh_state", Value: "", Path: "/api/v1/integrations/github", MaxAge: -1})
-	target := strings.TrimRight(s.cfg.AppURL, "/") + "/providers?connected=github"
+	target := s.cfg.WebURL() + "/providers?connected=github"
 	http.Redirect(w, r, target, http.StatusFound)
 }
 
@@ -292,10 +294,7 @@ func (s *Server) completeMemberOAuth(ctx context.Context, provider, workspaceID,
 }
 
 func (s *Server) completeGitHubMember(ctx context.Context, workspaceID, memberID, accessToken string) error {
-	base := os.Getenv("TANDEMESH_GITHUB_API_URL")
-	if base == "" {
-		base = "https://api.github.com"
-	}
+	base := s.cfg.GitHubAPIURL
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(base, "/")+"/user", nil)
 	if err != nil {
 		return err
@@ -350,10 +349,7 @@ func (s *Server) completeGitLabMember(ctx context.Context, workspaceID, memberID
 }
 
 func (s *Server) completeJiraMember(ctx context.Context, workspaceID, memberID, accessToken string) error {
-	base := os.Getenv("TANDEMESH_JIRA_API_URL")
-	if base == "" {
-		base = "https://api.atlassian.com"
-	}
+	base := s.cfg.JiraAPIURL
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(base, "/")+"/me", nil)
 	if err != nil {
 		return err

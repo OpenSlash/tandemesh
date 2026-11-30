@@ -31,10 +31,17 @@ func New(secret string) *integration.Integration {
 	a := &Adapter{Secret: secret, HTTPClient: &http.Client{Timeout: 20 * time.Second}}
 	return &integration.Integration{
 		Manifest: integration.Manifest{
-			ID:   "jira",
-			Name: "Jira",
-			Kind: integration.KindTask,
-			Auth: integration.AuthToken,
+			OAuth: &integration.OAuthSpec{
+				AuthorizeURL:    "https://auth.atlassian.com/authorize",
+				TokenURL:        "https://auth.atlassian.com/oauth/token",
+				Scopes:          "read:jira-work write:jira-work offline_access",
+				AuthorizeParams: map[string]string{"audience": "api.atlassian.com", "prompt": "consent"},
+			},
+			InstanceBaseURL: true,
+			ID:              "jira",
+			Name:            "Jira",
+			Kind:            integration.KindTask,
+			Auth:            integration.AuthToken,
 			AuthOptions: []integration.AuthOption{
 				{Kind: integration.AuthOAuth2, LabelKey: "providers.authOAuth", Default: true, Fields: []integration.ConfigField{
 					{Key: "instance", LabelKey: "providers.jiraSite", Type: "url", Required: true, Placeholder: "https://company.atlassian.net"},

@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 	"time"
@@ -60,34 +61,16 @@ func (s *Server) sendReminder(ctx context.Context, a *domain.Approval) bool {
 		a.Tool, a.RunID, s.approvalURL(a.ID, "approved"), s.approvalURL(a.ID, "denied"),
 	)
 	sent := false
-
-	slackCred := s.slackCredential(ctx)
-	channel := s.cfg.SlackChannel
-	if value := slackCred.Fields["channel"]; value != "" {
-		channel = value
-	}
-	if channel != "" && slackCred.AccessToken != "" {
-		if ad, ok := s.integrations.Get("slack"); ok && ad.Chat != nil {
-			if _, err := ad.Chat.Send(ctx, slackCred, integration.ChatMessage{
-				Channel: channel,
-				Text:    text,
-			}); err != nil {
-				s.log.Warn("slack reminder", "approval", a.ID, "err", err)
-			} else {
-				sent = true
-			}
+	for _, n := range s.notifiers(ctx, integration.CapSend) {
+		_, err := n.ad.Chat.Send(ctx, n.cred, integration.ChatMessage{Text: text})
+		if errors.Is(err, integration.ErrNotConfigured) {
+			continue
 		}
-	}
-
-	feishuCred := s.providerCredential(ctx, "feishu", "default")
-	if s.cfg.FeishuWebhook != "" || feishuCred.Fields["webhookUrl"] != "" {
-		if ad, ok := s.integrations.Get("feishu"); ok && ad.Chat != nil {
-			if _, err := ad.Chat.Send(ctx, feishuCred, integration.ChatMessage{Text: text}); err != nil {
-				s.log.Warn("feishu reminder", "approval", a.ID, "err", err)
-			} else {
-				sent = true
-			}
+		if err != nil {
+			s.log.Warn("approval reminder", "provider", n.id(), "approval", a.ID, "err", err)
+			continue
 		}
+		sent = true
 	}
 	return sent
 }

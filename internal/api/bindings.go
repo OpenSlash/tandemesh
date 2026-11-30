@@ -22,17 +22,11 @@ type bindingRequest struct {
 	Enabled    *bool             `json:"enabled"`
 }
 
-func bindingKind(provider string) string {
-	switch provider {
-	case "github", "gitlab", "bitbucket":
-		return "repo"
-	case "linear", "jira", "plane":
-		return "project"
-	case "slack", "feishu":
-		return "channel"
-	default:
-		return "resource"
+func (s *Server) bindingKind(provider string) string {
+	if ad, ok := s.integrations.Get(provider); ok {
+		return ad.Manifest.ResourceKind()
 	}
+	return "resource"
 }
 
 func normalizeBindingDirection(value string) string {

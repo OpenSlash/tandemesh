@@ -39,7 +39,7 @@ func TestGitHubAppWebhookRoutesToAutomation(t *testing.T) {
 	if err := st.UpsertAutomation(t.Context(), automation); err != nil {
 		t.Fatal(err)
 	}
-	srv := New(config.Config{User: "alice", GitHubAppWebhookSecret: "secret", BaseURL: "http://tandemesh.test"}, st, nil, hub.New(), testRegistry(), nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	srv := New(config.Config{User: "alice", GitHubAppWebhookSecret: "secret", PublicURL: "http://tandemesh.test"}, st, nil, hub.New(), testRegistry(), nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	ts := httptest.NewServer(srv.Router())
 	defer ts.Close()
 

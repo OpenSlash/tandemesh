@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"os"
 	"time"
 
 	"github.com/oklog/ulid/v2"
@@ -14,12 +13,7 @@ import (
 
 // PullRequestSyncLoop periodically links PRs and commits to task projections.
 func (s *Server) PullRequestSyncLoop(ctx context.Context) {
-	interval := 10 * time.Minute
-	if raw := os.Getenv("TANDEMESH_PR_SYNC_INTERVAL"); raw != "" {
-		if parsed, err := time.ParseDuration(raw); err == nil && parsed >= time.Minute {
-			interval = parsed
-		}
-	}
+	interval := max(s.cfg.PRSyncInterval, time.Minute)
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {
@@ -45,11 +39,13 @@ func (s *Server) SyncPullRequests(ctx context.Context) int {
 	}
 	linked := 0
 	for _, binding := range bindings {
-		if binding.Provider != "github" && binding.Provider != "gitlab" {
-			continue
-		}
 		ad, ok := s.integrations.Get(binding.Provider)
 		if !ok {
+			continue
+		}
+		_, prs := ad.Reader.(integration.PullRequestReader)
+		_, commits := ad.Reader.(integration.CommitReader)
+		if !prs && !commits {
 			continue
 		}
 		cred := s.providerCredential(ctx, binding.Provider, binding.ConnectionID)

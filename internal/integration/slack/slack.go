@@ -25,6 +25,11 @@ func New() *integration.Integration {
 	a := &Adapter{HTTPClient: &http.Client{Timeout: 20 * time.Second}, BaseURL: "https://slack.com/api"}
 	return &integration.Integration{
 		Manifest: integration.Manifest{
+			OAuth: &integration.OAuthSpec{
+				AuthorizeURL: "https://slack.com/oauth/v2/authorize",
+				TokenURL:     "https://slack.com/api/oauth.v2.access",
+				Scopes:       "chat:write,channels:read,groups:read,im:write",
+			},
 			ID:   "slack",
 			Name: "Slack",
 			Kind: integration.KindChat,
@@ -58,8 +63,15 @@ type apiResponse struct {
 
 // Send implements integration.Chat.
 func (a *Adapter) Send(ctx context.Context, cred integration.Credential, msg integration.ChatMessage) (string, error) {
+	channel := msg.Channel
+	if channel == "" {
+		channel = strings.TrimSpace(cred.Fields["channel"])
+	}
+	if channel == "" || cred.AccessToken == "" {
+		return "", integration.ErrNotConfigured
+	}
 	payload := map[string]any{
-		"channel":   msg.Channel,
+		"channel":   channel,
 		"text":      msg.Text,
 		"thread_ts": msg.Thread,
 	}

@@ -8,7 +8,6 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -65,18 +64,7 @@ func (s *Server) ConfigureGitHubApp(app *githubapp.Client) { s.githubApp = app }
 
 // New creates the API server.
 func New(cfg config.Config, st *store.Store, sch *scheduler.Scheduler, h *hub.Hub, reg *integration.Registry, vault *credentials.Vault, log *slog.Logger) *Server {
-	slots := 2
-	if raw := os.Getenv("TANDEMESH_IMPORT_CONCURRENCY"); raw != "" {
-		if parsed, err := strconv.Atoi(raw); err == nil {
-			slots = parsed
-		}
-	}
-	if slots < 1 {
-		slots = 1
-	}
-	if slots > 8 {
-		slots = 8
-	}
+	slots := min(max(cfg.ImportConcurrency, 1), 8)
 	var resolver tenancy.Resolver = tenancy.Local{Store: st, User: cfg.User}
 	server := &Server{cfg: cfg, tenancy: resolver, store: st, sched: sch, hub: h, integrations: reg, vault: vault, log: log, live: newLiveHub(), liveProcs: map[string]*liveProcess{}, debounceState: debounceState{at: map[string]time.Time{}}, reminderState: reminderState{reminded: map[string]time.Time{}}, importSlots: make(chan struct{}, slots), importConns: map[string]chan struct{}{}}
 	go server.reapLiveHosts()

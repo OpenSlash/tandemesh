@@ -20,8 +20,16 @@ func (s *Server) listProviders(w http.ResponseWriter, r *http.Request) {
 		}
 		items = filtered
 	}
-	if items == nil {
-		items = []integration.Manifest{}
+	out := make([]providerView, 0, len(items))
+	for _, m := range items {
+		ad, _ := s.integrations.Get(m.ID)
+		out = append(out, providerView{Manifest: m, Features: ad.Features()})
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+	writeJSON(w, http.StatusOK, map[string]any{"items": out})
+}
+
+// providerView is a manifest plus the optional features its adapter implements.
+type providerView struct {
+	integration.Manifest
+	Features []integration.Feature `json:"features"`
 }

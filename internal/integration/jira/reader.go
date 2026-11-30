@@ -19,6 +19,9 @@ import (
 func (a *Adapter) ListAssigned(ctx context.Context, cred integration.Credential, opts integration.ListOptions) ([]integration.WorkItem, error) {
 	instance := strings.TrimRight(opts.Instance, "/")
 	if instance == "" {
+		instance = strings.TrimRight(cred.BaseURL, "/")
+	}
+	if instance == "" {
 		return nil, fmt.Errorf("jira: instance is required")
 	}
 	limit := opts.Limit

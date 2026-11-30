@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, ExternalLink, Play, Bot, Users } from 'lucide-react'
 import { PRODUCT_COMMAND } from '../lib/brand'
-import { api, type TaskActivityItem } from '../lib/api'
+import { api, hasFeature, type TaskActivityItem } from '../lib/api'
 import { useI18n, type TFunction } from '../lib/i18n'
 import { mergeMessageChunks } from '../lib/events'
 import { cn, compactId } from '../lib/utils'
@@ -170,15 +170,17 @@ export default function TaskDetailPage() {
     mutationFn: () => api.syncTaskCommits(id),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['task-commits', id] }),
   })
+  const { data: providerList } = useQuery({ queryKey: ['providers'], queryFn: api.providers })
+  const can = (feature: Parameters<typeof hasFeature>[2]) => hasFeature(providerList?.items, task?.provider, feature)
   const { data: fieldOptions } = useQuery({
     queryKey: ['task-field-options', id],
     queryFn: () => api.taskFieldOptions(id),
-    enabled: task?.provider === 'jira',
+    enabled: can('fields.catalog'),
   })
   const { data: fieldMetadata } = useQuery({
     queryKey: ['task-field-metadata', id],
     queryFn: () => api.taskFieldMetadata(id),
-    enabled: task?.provider === 'jira',
+    enabled: can('fields.metadata'),
   })
   const { data: taskAttachments } = useQuery({
     queryKey: ['task-attachments', id],
@@ -556,7 +558,7 @@ export default function TaskDetailPage() {
                   <Button
                     size="sm"
                     variant="ghost"
-                    disabled={syncPullRequests.isPending || (task.provider !== 'github' && task.provider !== 'gitlab')}
+                    disabled={syncPullRequests.isPending || !can('pullRequests')}
                     onClick={() => syncPullRequests.mutate()}
                   >
                     {t('task.refreshPullRequests')}
@@ -591,7 +593,7 @@ export default function TaskDetailPage() {
                   <Button
                     size="sm"
                     variant="ghost"
-                    disabled={syncTaskCommits.isPending || (task.provider !== 'github' && task.provider !== 'gitlab')}
+                    disabled={syncTaskCommits.isPending || !can('commits')}
                     onClick={() => syncTaskCommits.mutate()}
                   >
                     {t('task.refreshCommits')}
@@ -1005,7 +1007,7 @@ export default function TaskDetailPage() {
                     </Button>
                   </div>
                   {assignTaskMember.error && <p className="text-[10.5px] text-err">{String(assignTaskMember.error.message)}</p>}
-                  {task.provider === 'jira' && (
+                  {can('fields.catalog') && (
                     <div className="flex flex-wrap items-center gap-1.5">
                       <Input list="jira-priorities" className="h-7 w-24" value={fieldPriority} onChange={(e) => setFieldPriority(e.target.value)} placeholder={t('task.priority')} />
                       <Input list="jira-components" className="h-7 w-28" value={fieldComponent} onChange={(e) => setFieldComponent(e.target.value)} placeholder={t('task.component')} />
@@ -1067,7 +1069,7 @@ export default function TaskDetailPage() {
                       </Button>
                     </div>
                   )}
-                  {task.provider === 'jira' && (() => {
+                  {can('fields.catalog') && (() => {
                     const projected = Object.entries(task.fields ?? {}).flatMap(([key, values]) => values.map((value) => `${key}:${value}`))
                     const items = projected.length > 0
                       ? projected
@@ -1080,7 +1082,7 @@ export default function TaskDetailPage() {
                       </div>
                     ) : null
                   })()}
-                  {task.provider === 'jira' && Object.keys(customDrafts).length > 0 && (
+                  {can('fields.metadata') && Object.keys(customDrafts).length > 0 && (
                     <div className="space-y-1">
                       {Object.entries(customDrafts).map(([name, value]) => {
                         const meta = fieldMetadata?.fields[name]

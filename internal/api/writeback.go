@@ -245,13 +245,7 @@ func commentMarkdown(run *domain.Run, d writebackDetail, runURL string, options 
 // publicRunURL links to the run only when the control plane has an address
 // the task platform's readers can open; a loopback default would be a dead link.
 func (s *Server) publicRunURL(runID string) string {
-	base := s.cfg.PublicURL
-	if base == "" {
-		base = s.cfg.AppURL
-	}
-	if base == "" {
-		base = s.cfg.BaseURL
-	}
+	base := s.cfg.WebURL()
 	u, err := url.Parse(base)
 	if err != nil || u.Host == "" {
 		return ""

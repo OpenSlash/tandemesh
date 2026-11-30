@@ -6,7 +6,6 @@ services:
     environment:
       TANDEMESH_LISTEN: ":8080"
       TANDEMESH_DB_PATH: "/data/tandemesh.db"
-      TANDEMESH_BASE_URL: "http://localhost:8080"
       TANDEMESH_MASTER_KEY: "${TANDEMESH_MASTER_KEY:?set TANDEMESH_MASTER_KEY}"
       TANDEMESH_JOIN_TOKEN: "${TANDEMESH_JOIN_TOKEN:?set TANDEMESH_JOIN_TOKEN}"
       TANDEMESH_USER: "${TANDEMESH_USER:-alice}"

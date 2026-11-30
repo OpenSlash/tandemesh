@@ -92,14 +92,17 @@ func TestOAuthCallbackCreatesConnection(t *testing.T) {
 	}
 	reg := integration.NewRegistry()
 	if err := reg.Register(&integration.Integration{
-		Manifest: integration.Manifest{ID: "linear", Name: "Linear", Kind: integration.KindTask, Auth: integration.AuthOAuth2},
-		Probe:    oauthProbe{},
+		Manifest: integration.Manifest{
+			ID: "linear", Name: "Linear", Kind: integration.KindTask, Auth: integration.AuthOAuth2,
+			OAuth: &integration.OAuthSpec{AuthorizeURL: "https://linear.test/authorize", TokenURL: tokenSrv.URL},
+		},
+		Probe: oauthProbe{},
 	}); err != nil {
 		t.Fatal(err)
 	}
 	srv := New(config.Config{
-		LinearClientID: "client", LinearClientSecret: "secret", LinearTokenURL: tokenSrv.URL,
-		BaseURL: "http://tandemesh.test", AppURL: "http://tandemesh.test", ApprovalKey: "state-key", User: "alice",
+		OAuthClients: map[string]config.OAuthClient{"linear": {ID: "client", Secret: "secret"}},
+		PublicURL:    "http://tandemesh.test", AppURL: "http://tandemesh.test", ApprovalKey: "state-key", User: "alice",
 	}, st, nil, hub.New(), reg, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	ts := httptest.NewServer(srv.Router())
 	defer ts.Close()
@@ -143,7 +146,7 @@ func TestOAuthCallbackCreatesConnection(t *testing.T) {
 }
 
 func TestOAuthStatusListsConfiguredProviders(t *testing.T) {
-	s := &Server{cfg: config.Config{LinearClientID: "id", LinearClientSecret: "secret"}}
+	s := &Server{cfg: config.Config{OAuthClients: map[string]config.OAuthClient{"linear": {ID: "id", Secret: "secret"}}}, integrations: testRegistry()}
 	rec := httptest.NewRecorder()
 	s.oauthStatus(rec, httptest.NewRequest(http.MethodGet, "/api/v1/integrations/oauth/status", nil))
 	if rec.Code != http.StatusOK {

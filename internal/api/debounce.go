@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"os"
 	"sync"
 	"time"
 )
@@ -13,19 +12,10 @@ type debounceState struct {
 	at map[string]time.Time
 }
 
-func debounceWindow() time.Duration {
-	if raw := os.Getenv("TANDEMESH_WEBHOOK_DEBOUNCE"); raw != "" {
-		if d, err := time.ParseDuration(raw); err == nil && d >= 0 {
-			return d
-		}
-	}
-	return 3 * time.Second
-}
-
 // claimBurst returns true when a matching event was seen within the window.
 // The claim lives in the database so multiple control-plane instances share it.
 func (s *Server) claimBurst(ctx context.Context, key string) bool {
-	window := debounceWindow()
+	window := s.cfg.WebhookDebounce
 	if window <= 0 {
 		return false
 	}

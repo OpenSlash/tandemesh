@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/OpenSlash/tandemesh/internal/config"
@@ -32,15 +33,15 @@ func TestProviders(t *testing.T) {
 	}
 	defer resp.Body.Close()
 	var out struct {
-		Items []integration.Manifest `json:"items"`
+		Items []providerView `json:"items"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
 		t.Fatal(err)
 	}
-	if len(out.Items) != 8 {
+	if len(out.Items) != 9 {
 		t.Fatalf("providers = %+v", out.Items)
 	}
-	var github *integration.Manifest
+	var github *providerView
 	for i := range out.Items {
 		if out.Items[i].ID == "github" {
 			github = &out.Items[i]
@@ -48,6 +49,9 @@ func TestProviders(t *testing.T) {
 	}
 	if github == nil || github.Kind != integration.KindTask {
 		t.Fatalf("github provider = %+v", github)
+	}
+	if !slices.Contains(github.Features, integration.FeaturePullRequests) || !slices.Contains(github.Features, integration.FeatureWorkList) {
+		t.Fatalf("github features = %v", github.Features)
 	}
 
 	resp2, err := http.Get(ts.URL + "/api/v1/providers?kind=chat")

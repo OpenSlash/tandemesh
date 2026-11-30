@@ -4,7 +4,6 @@ import (
 	"context"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/oklog/ulid/v2"
@@ -177,5 +176,5 @@ func (s *Server) githubAppCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.SetCookie(w, &http.Cookie{Name: "tandemesh_oauth_state", Value: "", Path: "/api/v1/integrations", MaxAge: -1})
-	http.Redirect(w, r, strings.TrimRight(s.cfg.AppURL, "/")+"/providers?connected=github", http.StatusFound)
+	http.Redirect(w, r, s.cfg.WebURL()+"/providers?connected=github", http.StatusFound)
 }

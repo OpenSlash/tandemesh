@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -30,32 +31,59 @@ func (s *Server) approvalToken(id, decision string, exp int64) string {
 func (s *Server) approvalURL(id, decision string) string {
 	exp := time.Now().Add(approvalTTL).Unix()
 	token := s.approvalToken(id, decision, exp)
-	base := strings.TrimRight(s.cfg.BaseURL, "/")
+	base := s.cfg.ExternalURL()
 	return fmt.Sprintf("%s/api/v1/approvals/%s/decide?decision=%s&exp=%d&token=%s", base, id, decision, exp, token)
 }
 
-// slackCredential prefers the connection credential over the environment.
-func (s *Server) slackCredential(ctx context.Context) integration.Credential {
-	if s.vault != nil {
-		if cred, ok, err := s.vault.Get(ctx, "slack", "default"); err == nil && ok && cred.AccessToken != "" {
-			return cred
+// notifiers returns the integrations that support capability c, with the
+// default credential of each. Integrations without a stored credential are
+// skipped, so connecting a new chat platform is enough to receive cards.
+func (s *Server) notifiers(ctx context.Context, c integration.Capability) []notifier {
+	if s.vault == nil || s.integrations == nil {
+		return nil
+	}
+	var out []notifier
+	for _, m := range s.integrations.List() {
+		ad, ok := s.integrations.Get(m.ID)
+		if !ok || !ad.Supported(c) {
+			continue
+		}
+		cred, ok, err := s.vault.Ensure(ctx, m.ID, "default")
+		if err != nil {
+			s.log.Warn("notifier credential", "provider", m.ID, "err", err)
+			continue
+		}
+		if ok {
+			out = append(out, notifier{ad: ad, cred: cred})
 		}
 	}
-	return integration.Credential{Provider: "slack", AccessToken: s.cfg.SlackToken}
+	return out
 }
 
-func (s *Server) slackToken(ctx context.Context) string {
-	return s.slackCredential(ctx).AccessToken
+type notifier struct {
+	ad   *integration.Integration
+	cred integration.Credential
 }
 
-// notifyApproval fans out approval cards to every configured chat integration.
+func (n notifier) id() string { return n.ad.Manifest.ID }
+
+// approvalMessageRef prefixes the provider so a decision can update the card
+// on the platform that posted it.
+func approvalMessageRef(provider, ref string) string { return provider + "/" + ref }
+
+func splitApprovalMessageRef(ref string) (provider, rest string, ok bool) {
+	provider, rest, ok = strings.Cut(ref, "/")
+	return provider, rest, ok && provider != "" && rest != ""
+}
+
+// notifyApproval fans out approval cards to every connected integration that
+// can carry one.
 func (s *Server) notifyApproval(ctx context.Context, approval *domain.Approval) {
 	if run, err := s.store.GetRun(ctx, approval.RunID); err == nil && run != nil {
 		s.pushNotification(ctx, run.WorkspaceID, "approval.requested", "需要审批："+approval.Tool, approval.Command, "/approvals")
 	}
 	card := integration.ApprovalCard{
 		ApprovalID: approval.ID,
-		Channel:    s.cfg.SlackChannel,
 		RunID:      approval.RunID,
 		Tool:       approval.Tool,
 		Command:    approval.Command,
@@ -63,56 +91,47 @@ func (s *Server) notifyApproval(ctx context.Context, approval *domain.Approval) 
 		ApproveURL: s.approvalURL(approval.ID, "approved"),
 		DenyURL:    s.approvalURL(approval.ID, "denied"),
 	}
-
-	slackCred := s.slackCredential(ctx)
-	if channel := slackCred.Fields["channel"]; channel != "" {
-		card.Channel = channel
-	}
-	if card.Channel != "" && slackCred.AccessToken != "" {
-		if ad, ok := s.integrations.Get("slack"); ok && ad.Approver != nil {
-			ref, err := ad.Approver.RequestApproval(ctx, slackCred, card)
-			if err != nil {
-				s.log.Warn("slack approval card", "approval", approval.ID, "err", err)
-			} else {
-				approval.MessageRef = ref
-				if err := s.store.SetApprovalMessageRef(ctx, approval.ID, ref); err != nil {
-					s.log.Warn("store approval message ref", "approval", approval.ID, "err", err)
-				}
-			}
+	for _, n := range s.notifiers(ctx, integration.CapApprove) {
+		ref, err := n.ad.Approver.RequestApproval(ctx, n.cred, card)
+		if errors.Is(err, integration.ErrNotConfigured) {
+			continue
 		}
-	}
-
-	feishuCred := s.providerCredential(ctx, "feishu", "default")
-	if s.cfg.FeishuWebhook != "" || feishuCred.Fields["webhookUrl"] != "" {
-		if ad, ok := s.integrations.Get("feishu"); ok && ad.Approver != nil {
-			if _, err := ad.Approver.RequestApproval(ctx, feishuCred, card); err != nil {
-				s.log.Warn("feishu approval card", "approval", approval.ID, "err", err)
+		if err != nil {
+			s.log.Warn("approval card", "provider", n.id(), "approval", approval.ID, "err", err)
+			continue
+		}
+		// One card is updated after the decision; the first editable one wins.
+		if ref != "" && approval.MessageRef == "" {
+			approval.MessageRef = approvalMessageRef(n.id(), ref)
+			if err := s.store.SetApprovalMessageRef(ctx, approval.ID, approval.MessageRef); err != nil {
+				s.log.Warn("store approval message ref", "approval", approval.ID, "err", err)
 			}
 		}
 	}
 }
 
-// updateApprovalCard edits the Slack message after a decision.
+// updateApprovalCard edits the posted card after a decision.
 func (s *Server) updateApprovalCard(ctx context.Context, approval *domain.Approval, by, decision string) {
-	if approval.MessageRef == "" {
+	provider, ref, ok := splitApprovalMessageRef(approval.MessageRef)
+	if !ok || s.vault == nil {
 		return
 	}
-	token := s.slackToken(ctx)
-	if token == "" {
-		return
-	}
-	ad, ok := s.integrations.Get("slack")
+	ad, ok := s.integrations.Get(provider)
 	if !ok || ad.Chat == nil {
 		return
 	}
+	cred, ok, err := s.vault.Ensure(ctx, provider, "default")
+	if err != nil || !ok {
+		return
+	}
 	text := fmt.Sprintf("%s approval %s by %s", strings.Title(decision), approval.Tool, by)
-	cred := integration.Credential{Provider: "slack", AccessToken: token}
-	if err := ad.Chat.Update(ctx, cred, approval.MessageRef, integration.ChatMessage{Text: text}); err != nil {
-		s.log.Warn("slack card update", "approval", approval.ID, "err", err)
+	err = ad.Chat.Update(ctx, cred, ref, integration.ChatMessage{Text: text})
+	if err != nil && !errors.Is(err, integration.ErrUnsupported) {
+		s.log.Warn("approval card update", "provider", provider, "approval", approval.ID, "err", err)
 	}
 }
 
-// approvalCallback handles the signed links embedded in the Slack card.
+// approvalCallback handles the signed links embedded in approval cards.
 func (s *Server) approvalCallback(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	decision := r.URL.Query().Get("decision")
@@ -144,7 +163,7 @@ func (s *Server) approvalCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ok, err := s.store.DecideApproval(r.Context(), id, decision, "slack-link")
+	ok, err := s.store.DecideApproval(r.Context(), id, decision, "link")
 	if err != nil || !ok {
 		http.Error(w, "could not record decision", http.StatusConflict)
 		return
@@ -155,14 +174,14 @@ func (s *Server) approvalCallback(w http.ResponseWriter, r *http.Request) {
 	}
 	_, _ = s.store.AppendEvent(r.Context(), approval.RunID, eventType, map[string]any{
 		"approvalId": id,
-		"by":         "slack-link",
+		"by":         "link",
 	})
-	s.recordApprovalTranscript(r.Context(), approval, decision, "slack-link")
+	s.recordApprovalTranscript(r.Context(), approval, decision, "link")
 	if run, err := s.store.GetRun(r.Context(), approval.RunID); err == nil && run != nil && run.MachineID != "" {
 		payload, _ := json.Marshal(map[string]string{"approvalId": id, "decision": decision})
 		s.hub.Send(run.MachineID, hub.Message{Type: "approval.decision", RunID: run.ID, Payload: payload})
 	}
-	s.updateApprovalCard(r.Context(), approval, "slack", decision)
+	s.updateApprovalCard(r.Context(), approval, "link", decision)
 
 	writeApprovalPage(w, strings.Title(decision), "Run "+approval.RunID+" will continue.")
 }

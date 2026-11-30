@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"sort"
 	"strings"
 	"sync"
@@ -88,6 +89,52 @@ type Manifest struct {
 	Capabilities []Capability    `json:"capabilities"`
 	ConfigFields []ConfigField   `json:"configFields,omitempty"`
 	ConfigSchema json.RawMessage `json:"configSchema,omitempty"`
+	// BindingKind names what a connection binds to ("repo", "project",
+	// "channel"). Empty derives it from Kind.
+	BindingKind string `json:"bindingKind,omitempty"`
+	// InstanceBaseURL means the connection's instance (e.g. a Jira site URL)
+	// is also the API base URL of its credential.
+	InstanceBaseURL bool `json:"instanceBaseUrl,omitempty"`
+	// OAuth describes the provider's OAuth 2.0 endpoints. Nil means the
+	// provider does not offer an OAuth sign-in.
+	OAuth *OAuthSpec `json:"oauth,omitempty"`
+}
+
+// OAuthSpec is what the core needs to run an authorization-code flow and
+// refresh tokens for a provider. Client credentials are configured by the
+// operator, never declared here.
+type OAuthSpec struct {
+	AuthorizeURL string `json:"authorizeUrl"`
+	TokenURL     string `json:"tokenUrl"`
+	Scopes       string `json:"scopes,omitempty"`
+	// BasicAuth sends the client credentials to the token endpoint as HTTP
+	// Basic auth instead of form fields.
+	BasicAuth bool `json:"basicAuth,omitempty"`
+	// AuthorizeParams are extra query parameters for the authorize URL.
+	AuthorizeParams map[string]string `json:"authorizeParams,omitempty"`
+	// SelfHosted means the endpoints live on the connection's own host, so a
+	// connection base URL replaces the default scheme and host.
+	SelfHosted bool `json:"selfHosted,omitempty"`
+}
+
+// ForBase returns the spec with its endpoints moved onto base when the
+// provider is self-hosted and base is set.
+func (o OAuthSpec) ForBase(base string) OAuthSpec {
+	base = strings.TrimRight(strings.TrimSpace(base), "/")
+	if !o.SelfHosted || base == "" {
+		return o
+	}
+	o.AuthorizeURL = rebase(o.AuthorizeURL, base)
+	o.TokenURL = rebase(o.TokenURL, base)
+	return o
+}
+
+func rebase(endpoint, base string) string {
+	u, err := url.Parse(endpoint)
+	if err != nil {
+		return endpoint
+	}
+	return base + u.Path
 }
 
 // Credential is passed to operations explicitly; integrations never read the
@@ -404,6 +451,11 @@ const OutboundCommentMarker = "<!-- tandemesh:outbound -->"
 // ErrUnsupported is returned when a slot is nil.
 var ErrUnsupported = errors.New("operation not supported by this integration")
 
+// ErrNotConfigured is returned when a connection lacks the settings an
+// operation needs (for example no default channel). Callers fanning out
+// notifications skip such integrations quietly.
+var ErrNotConfigured = errors.New("integration is not configured for this operation")
+
 // Supported reports whether the integration declares and implements a capability.
 func (i *Integration) Supported(c Capability) bool {
 	if i == nil {
@@ -432,6 +484,68 @@ func (i *Integration) Supported(c Capability) bool {
 		return i.Docs != nil
 	}
 	return false
+}
+
+// Feature names an optional interface an integration implements beyond its
+// declared capabilities. The UI uses them to decide which actions to offer.
+type Feature string
+
+const (
+	FeatureWebhookRegister Feature = "webhook.register"
+	FeatureWorkList        Feature = "work.list"
+	FeatureImport          Feature = "work.import"
+	FeaturePullRequests    Feature = "pullRequests"
+	FeatureCommits         Feature = "commits"
+	FeatureStates          Feature = "states"
+	FeatureCatalog         Feature = "catalog"
+	FeatureFieldCatalog    Feature = "fields.catalog"
+	FeatureFieldMetadata   Feature = "fields.metadata"
+	FeatureUserSearch      Feature = "users.search"
+)
+
+// Features reports the optional interfaces the integration implements.
+func (i *Integration) Features() []Feature {
+	if i == nil {
+		return nil
+	}
+	out := []Feature{}
+	add := func(ok bool, f Feature) {
+		if ok {
+			out = append(out, f)
+		}
+	}
+	add(i.Registrar != nil, FeatureWebhookRegister)
+	add(i.Reader != nil, FeatureWorkList)
+	add(i.States != nil, FeatureStates)
+	_, ok := i.Reader.(ImportReader)
+	add(ok, FeatureImport)
+	_, ok = i.Reader.(PullRequestReader)
+	add(ok, FeaturePullRequests)
+	_, ok = i.Reader.(CommitReader)
+	add(ok, FeatureCommits)
+	_, ok = i.Reader.(CatalogReader)
+	add(ok, FeatureCatalog)
+	_, ok = i.Reader.(UserSearcher)
+	add(ok, FeatureUserSearch)
+	_, ok = i.Work.(FieldCatalog)
+	add(ok, FeatureFieldCatalog)
+	_, ok = i.Work.(FieldMetadataReader)
+	add(ok, FeatureFieldMetadata)
+	return out
+}
+
+// ResourceKind returns BindingKind, or a default for the integration kind.
+func (m Manifest) ResourceKind() string {
+	if m.BindingKind != "" {
+		return m.BindingKind
+	}
+	switch m.Kind {
+	case KindTask:
+		return "project"
+	case KindChat:
+		return "channel"
+	}
+	return "resource"
 }
 
 // Registry holds the compiled-in integrations. One registry, many kinds.

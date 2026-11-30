@@ -92,7 +92,7 @@ Write-Host "Starting tandemesh-agentd..."
 }
 
 func publicBase(s *Server, r *http.Request) string {
-	base := strings.TrimRight(s.cfg.BaseURL, "/")
+	base := s.cfg.ExternalURL()
 	if base == "" || strings.Contains(base, "localhost") || strings.Contains(base, "127.0.0.1") {
 		scheme := "http"
 		if r.TLS != nil {

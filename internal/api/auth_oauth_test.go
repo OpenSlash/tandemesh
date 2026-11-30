@@ -23,12 +23,12 @@ func TestGitLabOAuthStart(t *testing.T) {
 	if err := st.Migrate(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	cfg := config.Config{User: "alice", GitLabClientID: "client", GitLabClientSecret: "secret", GitLabAuthorizeURL: "https://gitlab.test/oauth/authorize", BaseURL: "http://tandemesh.test", AppURL: "http://app.test"}
+	cfg := config.Config{User: "alice", OAuthClients: map[string]config.OAuthClient{"gitlab": {ID: "client", Secret: "secret"}}, PublicURL: "http://tandemesh.test", AppURL: "http://app.test"}
 	srv := New(cfg, st, nil, hub.New(), testRegistry(), nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	ts := httptest.NewServer(srv.Router())
 	defer ts.Close()
 	client := &http.Client{CheckRedirect: func(req *http.Request, via []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := client.Get(ts.URL + "/api/v1/integrations/gitlab/oauth/start?workspace=ws_default&instance=acme/api")
+	resp, err := client.Get(ts.URL + "/api/v1/integrations/gitlab/oauth/start?workspace=ws_default&instance=acme/api&baseUrl=https://gitlab.test")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,7 +46,6 @@ func TestCompleteMemberOAuth(t *testing.T) {
 		_, _ = w.Write([]byte(`{"id":42,"login":"alice","email":"alice@example.com"}`))
 	}))
 	defer apiSrv.Close()
-	t.Setenv("TANDEMESH_GITHUB_API_URL", apiSrv.URL)
 	st, err := store.Open(filepath.Join(t.TempDir(), "member-oauth.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -55,7 +54,7 @@ func TestCompleteMemberOAuth(t *testing.T) {
 	if err := st.Migrate(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	s := &Server{store: st, log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	s := &Server{cfg: config.Config{GitHubAPIURL: apiSrv.URL}, store: st, log: slog.New(slog.NewTextHandler(io.Discard, nil))}
 	if err := s.completeMemberOAuth(t.Context(), "github", "ws_default", "alice", "", "token"); err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +92,6 @@ func TestCompleteJiraMemberOAuth(t *testing.T) {
 		_, _ = w.Write([]byte(`{"account_id":"acc-1","name":"alice","email":"alice@example.com"}`))
 	}))
 	defer apiSrv.Close()
-	t.Setenv("TANDEMESH_JIRA_API_URL", apiSrv.URL)
 	st, err := store.Open(filepath.Join(t.TempDir(), "member-jira.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -102,7 +100,7 @@ func TestCompleteJiraMemberOAuth(t *testing.T) {
 	if err := st.Migrate(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	s := &Server{store: st, log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	s := &Server{cfg: config.Config{JiraAPIURL: apiSrv.URL}, store: st, log: slog.New(slog.NewTextHandler(io.Discard, nil))}
 	if err := s.completeMemberOAuth(t.Context(), "jira", "ws_default", "alice", "", "token"); err != nil {
 		t.Fatal(err)
 	}
@@ -144,7 +142,7 @@ func TestSlackOAuthStart(t *testing.T) {
 	if err := st.Migrate(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	cfg := config.Config{User: "alice", SlackClientID: "client", SlackClientSecret: "secret", SlackAuthorizeURL: "https://slack.test/oauth/v2/authorize", BaseURL: "http://tandemesh.test", AppURL: "http://app.test"}
+	cfg := config.Config{User: "alice", OAuthClients: map[string]config.OAuthClient{"slack": {ID: "client", Secret: "secret"}}, PublicURL: "http://tandemesh.test", AppURL: "http://app.test"}
 	srv := New(cfg, st, nil, hub.New(), testRegistry(), nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	ts := httptest.NewServer(srv.Router())
 	defer ts.Close()
@@ -157,7 +155,7 @@ func TestSlackOAuthStart(t *testing.T) {
 	if resp.StatusCode != http.StatusFound {
 		t.Fatalf("status = %d", resp.StatusCode)
 	}
-	if loc := resp.Header.Get("Location"); !strings.Contains(loc, "slack.test/oauth/v2/authorize") {
+	if loc := resp.Header.Get("Location"); !strings.Contains(loc, "slack.com/oauth/v2/authorize") {
 		t.Fatalf("location = %s", loc)
 	}
 }

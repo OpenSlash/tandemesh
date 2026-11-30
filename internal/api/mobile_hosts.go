@@ -31,9 +31,6 @@ func (s *Server) mobileHosts(r *http.Request) []mobileHost {
 		port = requestPort(r.Host)
 	}
 	if port == "" {
-		port = requestPort(strings.TrimPrefix(strings.TrimPrefix(s.cfg.BaseURL, "https://"), "http://"))
-	}
-	if port == "" {
 		port = "8080"
 	}
 
@@ -54,7 +51,7 @@ func (s *Server) mobileHosts(r *http.Request) []mobileHost {
 
 	// A configured public base URL wins over interface guessing. Keep its own
 	// scheme and port so HTTPS relay/Tailscale endpoints work unchanged.
-	if base := strings.TrimRight(strings.TrimSpace(s.cfg.BaseURL), "/"); base != "" {
+	if base := s.cfg.ExternalURL(); base != "" {
 		if parsed, err := url.Parse(base); err == nil && parsed.Host != "" && !isLoopbackHost(parsed.Hostname()) {
 			host := parsed.Hostname()
 			kind := "custom"

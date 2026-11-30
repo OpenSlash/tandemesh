@@ -71,7 +71,7 @@ func TestConfigFieldsExposeSetupInputs(t *testing.T) {
 func providerTestRegistry() *integration.Registry {
 	registry := integration.NewRegistry()
 	for _, item := range []*integration.Integration{
-		github.New(""), linear.New(""), jira.New(""), slack.New(), notion.New(""),
+		github.New(""), linear.New(""), jira.New(""), slack.New(), notion.New(),
 	} {
 		_ = registry.Register(item)
 	}

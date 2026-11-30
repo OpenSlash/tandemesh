@@ -7,41 +7,53 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/OpenSlash/tandemesh/internal/credentials"
 	"github.com/OpenSlash/tandemesh/internal/integration"
 )
 
 const oauthAppSubject = "oauth-app"
 
-var oauthAppProviders = map[string]bool{
-	"github": true, "linear": true, "slack": true, "gitlab": true, "jira": true, "outlook": true, "notion": true,
-}
-
 func (s *Server) githubClientCredentials(ctx context.Context) (string, string, bool) {
-	cfg := oauthClientConfig{ClientID: s.cfg.GitHubClientID, ClientSecret: s.cfg.GitHubClientSecret}
-	if !s.applyStoredOAuth(ctx, &cfg, "github") {
-		return "", "", false
-	}
-	return cfg.ClientID, cfg.ClientSecret, true
+	return s.oauthClient(ctx, "github")
 }
 
-func (s *Server) applyStoredOAuth(ctx context.Context, cfg *oauthClientConfig, provider string) bool {
-	if cfg.ClientID != "" && cfg.ClientSecret != "" {
-		return true
+// oauthClient returns the OAuth app for a provider: the environment wins, then
+// the app saved in the UI.
+func (s *Server) oauthClient(ctx context.Context, provider string) (string, string, bool) {
+	if c, ok := s.cfg.OAuthClients[provider]; ok {
+		return c.ID, c.Secret, true
 	}
 	if s.store == nil || s.vault == nil {
-		return false
+		return "", "", false
 	}
 	app, err := s.store.GetOAuthApp(ctx, provider)
 	if err != nil || app == nil {
-		return false
+		return "", "", false
 	}
 	cred, ok, err := s.vault.Get(ctx, provider, oauthAppSubject)
 	if err != nil || !ok || cred.AccessToken == "" {
-		return false
+		return "", "", false
 	}
-	cfg.ClientID = app.ClientID
-	cfg.ClientSecret = cred.AccessToken
-	return true
+	return app.ClientID, cred.AccessToken, true
+}
+
+// OAuthRefreshClient resolves the client a vault uses to refresh a stored
+// token. Self-hosted providers refresh against the credential's own host.
+func (s *Server) OAuthRefreshClient(ctx context.Context, cred integration.Credential) (credentials.OAuthClient, bool) {
+	spec, ok := s.oauthSpec(cred.Provider)
+	if !ok {
+		return credentials.OAuthClient{}, false
+	}
+	id, secret, ok := s.oauthClient(ctx, cred.Provider)
+	if !ok {
+		return credentials.OAuthClient{}, false
+	}
+	return credentials.OAuthClient{ClientID: id, ClientSecret: secret, TokenURL: spec.ForBase(cred.BaseURL).TokenURL}, true
+}
+
+func (s *Server) usesOAuth(provider string) bool {
+	_, ok := s.oauthSpec(provider)
+	return ok
 }
 
 type oauthAppRequest struct {
@@ -51,7 +63,7 @@ type oauthAppRequest struct {
 
 func (s *Server) getOAuthApp(w http.ResponseWriter, r *http.Request) {
 	provider := chi.URLParam(r, "provider")
-	if !oauthAppProviders[provider] {
+	if !s.usesOAuth(provider) {
 		writeErr(w, http.StatusNotFound, "E_PROVIDER", "provider does not use OAuth")
 		return
 	}
@@ -62,7 +74,7 @@ func (s *Server) getOAuthApp(w http.ResponseWriter, r *http.Request) {
 			clientID = id
 			configured = true
 		}
-	} else if cfg, ok := s.oauthProviderConfig(r.Context(), provider); ok {
+	} else if cfg, ok := s.oauthProviderConfig(r.Context(), provider, ""); ok {
 		clientID = cfg.ClientID
 		configured = true
 	}
@@ -74,7 +86,7 @@ func (s *Server) getOAuthApp(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) putOAuthApp(w http.ResponseWriter, r *http.Request) {
 	provider := chi.URLParam(r, "provider")
-	if !oauthAppProviders[provider] {
+	if !s.usesOAuth(provider) {
 		writeErr(w, http.StatusNotFound, "E_PROVIDER", "provider does not use OAuth")
 		return
 	}
@@ -116,7 +128,7 @@ func (s *Server) putOAuthApp(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) deleteOAuthApp(w http.ResponseWriter, r *http.Request) {
 	provider := chi.URLParam(r, "provider")
-	if !oauthAppProviders[provider] {
+	if !s.usesOAuth(provider) {
 		writeErr(w, http.StatusNotFound, "E_PROVIDER", "provider does not use OAuth")
 		return
 	}

@@ -19,15 +19,16 @@ func TestSendAndApprovalCard(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	a := &Adapter{Webhook: srv.URL, HTTPClient: srv.Client()}
-	if _, err := a.Send(t.Context(), integration.Credential{}, integration.ChatMessage{Text: "hello"}); err != nil {
+	a := &Adapter{HTTPClient: srv.Client()}
+	cred := integration.Credential{Fields: map[string]string{"webhookUrl": srv.URL}}
+	if _, err := a.Send(t.Context(), cred, integration.ChatMessage{Text: "hello"}); err != nil {
 		t.Fatalf("send: %v", err)
 	}
 	if !strings.Contains(body, `"msg_type":"text"`) {
 		t.Fatalf("text payload = %s", body)
 	}
 
-	if _, err := a.RequestApproval(t.Context(), integration.Credential{}, integration.ApprovalCard{
+	if _, err := a.RequestApproval(t.Context(), cred, integration.ApprovalCard{
 		Tool: "bash", Command: "git push", Risk: "high",
 		ApproveURL: "https://tandemesh.test/a", DenyURL: "https://tandemesh.test/d",
 	}); err != nil {
@@ -46,8 +47,9 @@ func TestWebhookError(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	a := &Adapter{Webhook: srv.URL, HTTPClient: srv.Client()}
-	if _, err := a.Send(t.Context(), integration.Credential{}, integration.ChatMessage{Text: "x"}); err == nil {
+	a := &Adapter{HTTPClient: srv.Client()}
+	cred := integration.Credential{Fields: map[string]string{"webhookUrl": srv.URL}}
+	if _, err := a.Send(t.Context(), cred, integration.ChatMessage{Text: "x"}); err == nil {
 		t.Fatal("expected error")
 	}
 

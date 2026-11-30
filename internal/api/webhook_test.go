@@ -16,6 +16,7 @@ import (
 	"github.com/OpenSlash/tandemesh/internal/integration"
 	"github.com/OpenSlash/tandemesh/internal/integration/feishu"
 	"github.com/OpenSlash/tandemesh/internal/integration/github"
+	"github.com/OpenSlash/tandemesh/internal/integration/gitlab"
 	"github.com/OpenSlash/tandemesh/internal/integration/jira"
 	"github.com/OpenSlash/tandemesh/internal/integration/linear"
 	"github.com/OpenSlash/tandemesh/internal/integration/notion"
@@ -27,12 +28,13 @@ import (
 
 func testRegistry() *integration.Registry {
 	reg := integration.NewRegistry()
-	_ = reg.Register(feishu.New(""))
+	_ = reg.Register(feishu.New())
 	_ = reg.Register(github.New(""))
+	_ = reg.Register(gitlab.New(""))
 	_ = reg.Register(jira.New(""))
-	_ = reg.Register(notion.New(""))
-	_ = reg.Register(outline.New("", ""))
-	_ = reg.Register(outlook.New(""))
+	_ = reg.Register(notion.New())
+	_ = reg.Register(outline.New())
+	_ = reg.Register(outlook.New())
 	_ = reg.Register(linear.New(""))
 	_ = reg.Register(slack.New())
 	return reg
@@ -77,7 +79,7 @@ func TestGitHubWebhookUsesAutomation(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	srv := New(config.Config{GitHubSecret: ""}, st, nil, hub.New(), testRegistry(), nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	srv := New(config.Config{GitHubWebhookSecret: ""}, st, nil, hub.New(), testRegistry(), nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	ts := httptest.NewServer(srv.Router())
 	t.Cleanup(ts.Close)
 
@@ -117,7 +119,7 @@ func TestGitHubWebhookSkipsDisabledAutomation(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	srv := New(config.Config{GitHubSecret: ""}, st, nil, hub.New(), testRegistry(), nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	srv := New(config.Config{GitHubWebhookSecret: ""}, st, nil, hub.New(), testRegistry(), nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	ts := httptest.NewServer(srv.Router())
 	t.Cleanup(ts.Close)
 

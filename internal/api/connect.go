@@ -83,7 +83,7 @@ func (s *Server) connectProvider(w http.ResponseWriter, r *http.Request) {
 	}
 	instance := fields["instance"]
 	baseURL := fields["baseUrl"]
-	if req.Provider == "jira" && baseURL == "" {
+	if ad.Manifest.InstanceBaseURL && baseURL == "" {
 		baseURL = instance
 	}
 	cred := integration.Credential{
@@ -234,7 +234,7 @@ func (s *Server) connectProvider(w http.ResponseWriter, r *http.Request) {
 		binding := &domain.ResourceBinding{
 			ID: "bind_" + ulid.Make().String(), WorkspaceID: req.WorkspaceID,
 			ConnectionID: conn.ID, Provider: req.Provider, ExternalID: instance,
-			Name: bindingDisplayName(req.Name, instance), Kind: bindingKind(req.Provider), Direction: direction,
+			Name: bindingDisplayName(req.Name, instance), Kind: s.bindingKind(req.Provider), Direction: direction,
 			AccountID: account.ID, Enabled: true,
 		}
 		if err := s.store.UpsertBinding(r.Context(), binding); err != nil {
@@ -245,7 +245,7 @@ func (s *Server) connectProvider(w http.ResponseWriter, r *http.Request) {
 	webhookID := ""
 	if automation != nil && ad.Registrar != nil {
 		secret := fields["webhookSecret"]
-		url := strings.TrimRight(s.cfg.BaseURL, "/") + "/webhooks/" + req.Provider + "/" + automation.ID
+		url := s.cfg.ExternalURL() + "/webhooks/" + req.Provider + "/" + automation.ID
 		if id, err := ad.Registrar.RegisterWebhook(r.Context(), cred, instance, url, secret); err != nil {
 			s.log.Warn("auto-register webhook", "provider", req.Provider, "err", err)
 		} else {
@@ -415,7 +415,7 @@ func (s *Server) deleteConnectionByID(w http.ResponseWriter, r *http.Request) {
 				if automation.ConnectionID != conn.ID {
 					continue
 				}
-				hookURL := strings.TrimRight(s.cfg.BaseURL, "/") + "/webhooks/" + conn.Provider + "/" + automation.ID
+				hookURL := s.cfg.ExternalURL() + "/webhooks/" + conn.Provider + "/" + automation.ID
 				if err := unreg.UnregisterWebhook(r.Context(), cred, conn.Instance, hookURL); err != nil {
 					s.log.Warn("unregister webhook", "connection", conn.ID, "err", err)
 				}

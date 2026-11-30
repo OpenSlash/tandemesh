@@ -29,7 +29,7 @@ func (s *Server) skillMarketEntries(ctx context.Context) ([]skillmarket.Entry, e
 		}
 	}
 	if strings.TrimSpace(s.cfg.SkillMarketURL) != "" || len(repos) > 0 {
-		remote, err := skillmarket.Fetch(ctx, s.cfg.SkillMarketURL, repos, s.cfg.GitHubToken)
+		remote, err := skillmarket.Fetch(ctx, s.cfg.SkillMarketURL, repos, s.providerCredential(ctx, "github").AccessToken)
 		if err != nil {
 			if s.log != nil {
 				s.log.Warn("skill market source", "err", err)

@@ -48,13 +48,13 @@ func TestRemindOnce(t *testing.T) {
 	chat := &stubChat{}
 	reg := integration.NewRegistry()
 	if err := reg.Register(&integration.Integration{
-		Manifest: integration.Manifest{ID: "slack", Kind: integration.KindChat, Auth: integration.AuthBot},
+		Manifest: integration.Manifest{ID: "teams", Kind: integration.KindChat, Auth: integration.AuthBot, Capabilities: []integration.Capability{integration.CapSend}},
 		Chat:     chat,
 	}); err != nil {
 		t.Fatal(err)
 	}
 
-	srv := New(config.Config{SlackToken: "tok", SlackChannel: "C1", ApprovalKey: "k"}, st, nil, hub.New(), reg, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	srv := New(config.Config{ApprovalKey: "k"}, st, nil, hub.New(), reg, testVault(t, st, integration.Credential{Provider: "teams", AccessToken: "tok"}), slog.New(slog.NewTextHandler(io.Discard, nil)))
 	srv.RemindOnce(ctx, now)
 	if chat.calls != 1 {
 		t.Fatalf("reminders = %d", chat.calls)

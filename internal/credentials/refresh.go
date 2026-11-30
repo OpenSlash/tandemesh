@@ -20,23 +20,6 @@ type OAuthClient struct {
 	Scope        string
 }
 
-// OAuthConfig maps provider ids to refresh clients.
-type OAuthConfig struct {
-	Clients map[string]OAuthClient
-}
-
-func defaultTokenURL(provider string) string {
-	switch provider {
-	case "linear":
-		return "https://api.linear.app/oauth/token"
-	case "jira":
-		return "https://auth.atlassian.com/oauth/token"
-	case "outlook":
-		return "https://login.microsoftonline.com/common/oauth2/v2.0/token"
-	}
-	return ""
-}
-
 // Ensure returns a usable credential, refreshing it shortly before expiry.
 // It reports false when no credential is stored.
 func (v *Vault) Ensure(ctx context.Context, provider, subject string) (integration.Credential, bool, error) {
@@ -47,8 +30,11 @@ func (v *Vault) Ensure(ctx context.Context, provider, subject string) (integrati
 	if cred.ExpiresAt.IsZero() || time.Until(cred.ExpiresAt) > time.Minute {
 		return cred, true, nil
 	}
-	client, configured := v.OAuth.Clients[provider]
-	if !configured || cred.RefreshToken == "" {
+	if v.RefreshClient == nil || cred.RefreshToken == "" {
+		return cred, true, nil
+	}
+	client, configured := v.RefreshClient(ctx, cred)
+	if !configured {
 		return cred, true, nil
 	}
 	refreshed, err := v.refresh(ctx, provider, cred, client)
@@ -64,9 +50,6 @@ func (v *Vault) Ensure(ctx context.Context, provider, subject string) (integrati
 
 func (v *Vault) refresh(ctx context.Context, provider string, cred integration.Credential, client OAuthClient) (integration.Credential, error) {
 	tokenURL := client.TokenURL
-	if tokenURL == "" {
-		tokenURL = defaultTokenURL(provider)
-	}
 	if tokenURL == "" {
 		return cred, fmt.Errorf("no token endpoint for %s", provider)
 	}

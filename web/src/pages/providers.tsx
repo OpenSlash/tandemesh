@@ -2,7 +2,7 @@ import { useI18n } from '../lib/i18n'
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Boxes, MessageSquare, FileText, Mail, Bot, Plug, Copy, RefreshCw, Trash2, KeyRound } from 'lucide-react'
-import { api, type Connection, type Provider } from '../lib/api'
+import { api, hasFeature, type Connection, type Provider } from '../lib/api'
 import { useWorkspace } from '../lib/workspace'
 import { Dialog, DialogContent } from '../components/ui/dialog'
 import { Button } from '../components/ui/button'
@@ -622,7 +622,7 @@ export default function ProvidersPage() {
                         <Copy className="h-3 w-3" /> {t('providers.copyWebhook')}
                       </Button>
                     )}
-                    {showWebhook && connection.automationId && ['github', 'plane', 'linear', 'jira'].includes(connection.provider) && (
+                    {showWebhook && connection.automationId && hasFeature(data?.items, connection.provider, 'webhook.register') && (
                       <Button
                         size="sm"
                         variant="ghost"

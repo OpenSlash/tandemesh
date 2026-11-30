@@ -29,8 +29,9 @@ type Vault struct {
 
 	// HTTPClient is used for OAuth refresh; nil means a default client.
 	HTTPClient *http.Client
-	// OAuth configures refresh clients per provider.
-	OAuth OAuthConfig
+	// RefreshClient resolves the OAuth app used to refresh a credential; nil
+	// disables refresh.
+	RefreshClient func(ctx context.Context, cred integration.Credential) (OAuthClient, bool)
 }
 
 // New derives a 256-bit key from the configured secret.

@@ -687,6 +687,27 @@ export interface Provider {
   authOptions?: ProviderAuthOption[]
   capabilities: string[]
   configFields?: ProviderConfigField[]
+  /** Present when the provider offers OAuth sign-in. */
+  oauth?: { authorizeUrl: string; tokenUrl: string; scopes?: string; selfHosted?: boolean }
+  /** Optional adapter interfaces, e.g. "webhook.register", "pullRequests". */
+  features: ProviderFeature[]
+}
+
+export type ProviderFeature =
+  | 'webhook.register'
+  | 'work.list'
+  | 'work.import'
+  | 'pullRequests'
+  | 'commits'
+  | 'states'
+  | 'catalog'
+  | 'fields.catalog'
+  | 'fields.metadata'
+  | 'users.search'
+
+/** Reports whether a provider's adapter implements a feature. */
+export function hasFeature(providers: Provider[] | undefined, id: string | undefined, feature: ProviderFeature): boolean {
+  return !!providers?.find((p) => p.id === id)?.features?.includes(feature)
 }
 
 export interface CredentialMeta {

@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"strconv"
 	"strings"
 	"time"
 
@@ -21,12 +20,7 @@ func syncOwner() string {
 
 // SyncLoop periodically pulls connected task sources as a webhook fallback.
 func (s *Server) SyncLoop(ctx context.Context) {
-	interval := 5 * time.Minute
-	if raw := os.Getenv("TANDEMESH_SYNC_INTERVAL"); raw != "" {
-		if d, err := time.ParseDuration(raw); err == nil && d >= 30*time.Second {
-			interval = d
-		}
-	}
+	interval := max(s.cfg.SyncInterval, 30*time.Second)
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {
@@ -222,7 +216,7 @@ func (s *Server) SyncConnections(ctx context.Context) int {
 		}
 	}
 	if synced > 0 {
-		s.log.Info("task sync", "items", synced, "connections", len(conns), "interval", os.Getenv("TANDEMESH_SYNC_INTERVAL"))
+		s.log.Info("task sync", "items", synced, "connections", len(conns), "interval", s.cfg.SyncInterval)
 	}
 	return synced
 }
@@ -313,15 +307,6 @@ func (s *Server) syncBinding(ctx context.Context, conn *domain.Connection, ad *i
 	_ = s.store.SaveBindingSyncCursor(ctx, cursor)
 	_ = s.store.SetBindingSyncState(ctx, binding.ID, cursor.LastSyncedAt, "")
 	return synced
-}
-
-func envInt(name string, fallback int) int {
-	if raw := os.Getenv(name); raw != "" {
-		if value, err := strconv.Atoi(raw); err == nil {
-			return value
-		}
-	}
-	return fallback
 }
 
 func (s *Server) syncPlatformComments(ctx context.Context, ad *integration.Integration, cred integration.Credential, provider, taskID string, ref domain.WorkRef) {

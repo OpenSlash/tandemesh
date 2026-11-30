@@ -4,8 +4,10 @@
 package config
 
 import (
+	"net"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -18,7 +20,6 @@ type Config struct {
 	AuthMode       string
 	AdminPassword  string
 	LocalToken     string
-	BaseURL        string
 	WritebackState bool
 	DBPath         string
 	MasterKey      string
@@ -33,65 +34,40 @@ type Config struct {
 	SkillMarketFile        string
 	SkillMarketURL         string
 	SkillMarketRepos       string
-	GitHubSecret           string
-	GitHubClientID         string
-	GitHubClientSecret     string
-	GitHubAuthorizeURL     string
-	GitHubTokenURL         string
+	GitHubWebhookSecret    string
 	GitHubAppID            string
 	GitHubAppSlug          string
 	GitHubAppPrivateKey    string
 	GitHubAppWebhookSecret string
 	AppURL                 string
-	LinearSecret           string
-	JiraSecret             string
-	GitHubToken            string
-	LinearToken            string
-	JiraToken              string
-	JiraEmail              string
-	NotionToken            string
-	NotionClientID         string
-	NotionClientSecret     string
-	NotionAuthorizeURL     string
-	NotionTokenURL         string
-	GraphToken             string
-	OutlineURL             string
-	OutlineToken           string
-	LinearClientID         string
-	LinearClientSecret     string
-	LinearAuthorizeURL     string
-	LinearTokenURL         string
-	LinearScopes           string
-	JiraClientID           string
-	JiraClientSecret       string
-	JiraAuthorizeURL       string
-	JiraTokenURL           string
-	JiraScopes             string
-	GitLabClientID         string
-	GitLabClientSecret     string
-	GitLabAuthorizeURL     string
-	GitLabTokenURL         string
-	GitLabScopes           string
-	GraphClientID          string
-	GraphClientSecret      string
-	GraphAuthorizeURL      string
-	GraphTokenURL          string
-	GraphScopes            string
-	SlackToken             string
-	SlackChannel           string
-	SlackClientID          string
-	SlackClientSecret      string
-	SlackAuthorizeURL      string
-	SlackTokenURL          string
-	SlackScopes            string
-	SlackSigningSecret     string
-	FeishuWebhook          string
-	ApprovalKey            string
-	User                   string
-	SessionKey             string
-	AllowHeaderAuth        bool
+	GitHubAPIURL           string
+	JiraAPIURL             string
+	GitLabWebhookSecret    string
+	PlaneWebhookSecret     string
+	AllowInsecure          bool
+	// OAuthClients holds OAuth apps set as TANDEMESH_<PROVIDER>_CLIENT_ID and
+	// TANDEMESH_<PROVIDER>_CLIENT_SECRET, keyed by provider id.
+	OAuthClients        map[string]OAuthClient
+	LinearWebhookSecret string
+	JiraWebhookSecret   string
+	SlackSigningSecret  string
+	ApprovalKey         string
+	User                string
+	SessionKey          string
+	AllowHeaderAuth     bool
 
 	Telemetry bool
+
+	// LocalRebuild drops locally derived tables on start (TANDEMESH_LOCAL_REBUILD=1).
+	LocalRebuild bool
+	// AttachmentDir caches downloaded task attachments; empty means next to the DB.
+	AttachmentDir     string
+	SyncInterval      time.Duration
+	PRSyncInterval    time.Duration
+	WebhookDebounce   time.Duration
+	ImportConcurrency int
+	// LiveBin overrides the tandemesh-live binary; empty means next to the plane.
+	LiveBin string
 }
 
 // Load reads configuration from the environment.
@@ -102,9 +78,8 @@ func Load() Config {
 		PublicURL:              env("TANDEMESH_PUBLIC_URL", ""),
 		OAuthRedirect:          env("TANDEMESH_OAUTH_REDIRECT", "auto"),
 		AuthMode:               env("TANDEMESH_AUTH", "none"),
-		LocalToken:             os.Getenv("TANDEMESH_LOCAL_TOKEN"),
+		LocalToken:             env("TANDEMESH_LOCAL_TOKEN", ""),
 		AdminPassword:          env("TANDEMESH_ADMIN_PASSWORD", ""),
-		BaseURL:                env("TANDEMESH_BASE_URL", "http://localhost:8080"),
 		WritebackState:         env("TANDEMESH_WRITEBACK_STATE", "") == "1",
 		DBPath:                 env("TANDEMESH_DB_PATH", defaultDBPath()),
 		MasterKey:              env("TANDEMESH_MASTER_KEY", ""),
@@ -118,69 +93,99 @@ func Load() Config {
 		SkillMarketFile:        env("TANDEMESH_SKILL_MARKET_FILE", ""),
 		SkillMarketURL:         env("TANDEMESH_SKILL_MARKET_URL", ""),
 		SkillMarketRepos:       env("TANDEMESH_SKILL_MARKET_REPOS", ""),
-		GitHubSecret:           env("TANDEMESH_GITHUB_SECRET", ""),
-		LinearSecret:           env("TANDEMESH_LINEAR_SECRET", ""),
-		JiraSecret:             env("TANDEMESH_JIRA_SECRET", ""),
-		GitHubToken:            env("TANDEMESH_GITHUB_TOKEN", ""),
-		GitHubClientID:         env("TANDEMESH_GITHUB_CLIENT_ID", ""),
-		GitHubClientSecret:     env("TANDEMESH_GITHUB_CLIENT_SECRET", ""),
-		GitHubAuthorizeURL:     env("TANDEMESH_GITHUB_AUTHORIZE_URL", "https://github.com/login/oauth/authorize"),
-		GitHubTokenURL:         env("TANDEMESH_GITHUB_TOKEN_URL", "https://github.com/login/oauth/access_token"),
+		GitHubWebhookSecret:    env("TANDEMESH_GITHUB_WEBHOOK_SECRET", ""),
+		LinearWebhookSecret:    env("TANDEMESH_LINEAR_WEBHOOK_SECRET", ""),
+		JiraWebhookSecret:      env("TANDEMESH_JIRA_WEBHOOK_SECRET", ""),
 		GitHubAppID:            env("TANDEMESH_GITHUB_APP_ID", ""),
 		GitHubAppSlug:          env("TANDEMESH_GITHUB_APP_SLUG", ""),
 		GitHubAppPrivateKey:    env("TANDEMESH_GITHUB_APP_PRIVATE_KEY", ""),
 		GitHubAppWebhookSecret: env("TANDEMESH_GITHUB_APP_WEBHOOK_SECRET", ""),
-		AppURL:                 env("TANDEMESH_APP_URL", env("TANDEMESH_BASE_URL", "http://localhost:8080")),
-		LinearToken:            env("TANDEMESH_LINEAR_TOKEN", ""),
-		JiraToken:              env("TANDEMESH_JIRA_TOKEN", ""),
-		JiraEmail:              env("TANDEMESH_JIRA_EMAIL", ""),
-		NotionToken:            env("TANDEMESH_NOTION_TOKEN", ""),
-		NotionClientID:         env("TANDEMESH_NOTION_CLIENT_ID", ""),
-		NotionClientSecret:     env("TANDEMESH_NOTION_CLIENT_SECRET", ""),
-		NotionAuthorizeURL:     env("TANDEMESH_NOTION_AUTHORIZE_URL", "https://api.notion.com/v1/oauth/authorize"),
-		NotionTokenURL:         env("TANDEMESH_NOTION_TOKEN_URL", "https://api.notion.com/v1/oauth/token"),
-		GraphToken:             env("TANDEMESH_GRAPH_TOKEN", ""),
-		OutlineURL:             env("TANDEMESH_OUTLINE_URL", "https://app.getoutline.com"),
-		OutlineToken:           env("TANDEMESH_OUTLINE_TOKEN", ""),
-		LinearClientID:         env("TANDEMESH_LINEAR_CLIENT_ID", ""),
-		LinearClientSecret:     env("TANDEMESH_LINEAR_CLIENT_SECRET", ""),
-		LinearAuthorizeURL:     env("TANDEMESH_LINEAR_AUTHORIZE_URL", "https://linear.app/oauth/authorize"),
-		LinearTokenURL:         env("TANDEMESH_LINEAR_TOKEN_URL", "https://api.linear.app/oauth/token"),
-		LinearScopes:           env("TANDEMESH_LINEAR_SCOPES", "read write issues:create comments:create"),
-		JiraClientID:           env("TANDEMESH_JIRA_CLIENT_ID", ""),
-		JiraClientSecret:       env("TANDEMESH_JIRA_CLIENT_SECRET", ""),
-		JiraAuthorizeURL:       env("TANDEMESH_JIRA_AUTHORIZE_URL", "https://auth.atlassian.com/authorize"),
-		JiraTokenURL:           env("TANDEMESH_JIRA_TOKEN_URL", "https://auth.atlassian.com/oauth/token"),
-		JiraScopes:             env("TANDEMESH_JIRA_SCOPES", "read:jira-work write:jira-work offline_access"),
-		GitLabClientID:         env("TANDEMESH_GITLAB_CLIENT_ID", ""),
-		GitLabClientSecret:     env("TANDEMESH_GITLAB_CLIENT_SECRET", ""),
-		GitLabAuthorizeURL:     env("TANDEMESH_GITLAB_AUTHORIZE_URL", "https://gitlab.com/oauth/authorize"),
-		GitLabTokenURL:         env("TANDEMESH_GITLAB_TOKEN_URL", "https://gitlab.com/oauth/token"),
-		GitLabScopes:           env("TANDEMESH_GITLAB_SCOPES", "api read_user"),
-		GraphClientID:          env("TANDEMESH_GRAPH_CLIENT_ID", ""),
-		GraphClientSecret:      env("TANDEMESH_GRAPH_CLIENT_SECRET", ""),
-		GraphAuthorizeURL:      env("TANDEMESH_GRAPH_AUTHORIZE_URL", "https://login.microsoftonline.com/common/oauth2/v2.0/authorize"),
-		GraphTokenURL:          env("TANDEMESH_GRAPH_TOKEN_URL", "https://login.microsoftonline.com/common/oauth2/v2.0/token"),
-		GraphScopes:            env("TANDEMESH_GRAPH_SCOPES", "offline_access Mail.Read"),
-		SlackToken:             env("TANDEMESH_SLACK_TOKEN", ""),
-		SlackChannel:           env("TANDEMESH_SLACK_CHANNEL", ""),
-		SlackClientID:          env("TANDEMESH_SLACK_CLIENT_ID", ""),
-		SlackClientSecret:      env("TANDEMESH_SLACK_CLIENT_SECRET", ""),
-		SlackAuthorizeURL:      env("TANDEMESH_SLACK_AUTHORIZE_URL", "https://slack.com/oauth/v2/authorize"),
-		SlackTokenURL:          env("TANDEMESH_SLACK_TOKEN_URL", "https://slack.com/api/oauth.v2.access"),
-		SlackScopes:            env("TANDEMESH_SLACK_SCOPES", "chat:write,channels:read,groups:read,im:write"),
+		AppURL:                 env("TANDEMESH_APP_URL", ""),
+		GitHubAPIURL:           "https://api.github.com",
+		JiraAPIURL:             "https://api.atlassian.com",
+		GitLabWebhookSecret:    env("TANDEMESH_GITLAB_WEBHOOK_SECRET", ""),
+		PlaneWebhookSecret:     env("TANDEMESH_PLANE_WEBHOOK_SECRET", ""),
+		AllowInsecure:          env("TANDEMESH_ALLOW_INSECURE", "") == "1",
+		OAuthClients:           oauthClients(os.Environ()),
 		SlackSigningSecret:     env("TANDEMESH_SLACK_SIGNING_SECRET", ""),
-		FeishuWebhook:          env("TANDEMESH_FEISHU_WEBHOOK", ""),
 		ApprovalKey:            env("TANDEMESH_APPROVAL_KEY", env("TANDEMESH_JOIN_TOKEN", "dev-join-token")),
 		User:                   env("TANDEMESH_USER", "me"),
 		SessionKey:             env("TANDEMESH_SESSION_KEY", env("TANDEMESH_APPROVAL_KEY", env("TANDEMESH_JOIN_TOKEN", "dev-join-token"))),
 		AllowHeaderAuth:        env("TANDEMESH_ALLOW_HEADER_AUTH", "on") == "on",
 		Telemetry:              env("TANDEMESH_TELEMETRY", "off") == "on",
+		LocalRebuild:           env("TANDEMESH_LOCAL_REBUILD", "") == "1",
+		AttachmentDir:          env("TANDEMESH_ATTACHMENT_DIR", ""),
+		SyncInterval:           duration("TANDEMESH_SYNC_INTERVAL", 5*time.Minute),
+		PRSyncInterval:         duration("TANDEMESH_PR_SYNC_INTERVAL", 10*time.Minute),
+		WebhookDebounce:        duration("TANDEMESH_WEBHOOK_DEBOUNCE", 3*time.Second),
+		ImportConcurrency:      integer("TANDEMESH_IMPORT_CONCURRENCY", 2),
+		LiveBin:                strings.TrimSpace(env("TANDEMESH_LIVE_BIN", "")),
 	}
+}
+
+// OAuthClient is an operator-provided OAuth app.
+type OAuthClient struct {
+	ID     string
+	Secret string
+}
+
+// oauthClients collects OAuth apps from TANDEMESH_<PROVIDER>_CLIENT_ID and
+// _CLIENT_SECRET pairs, so a new provider needs no new configuration code.
+func oauthClients(environ []string) map[string]OAuthClient {
+	const prefix, idSuffix, secretSuffix = "TANDEMESH_", "_CLIENT_ID", "_CLIENT_SECRET"
+	values := map[string]string{}
+	for _, entry := range environ {
+		if key, value, ok := strings.Cut(entry, "="); ok && strings.HasPrefix(key, prefix) {
+			values[key] = value
+		}
+	}
+	clients := map[string]OAuthClient{}
+	for key, id := range values {
+		name, ok := strings.CutSuffix(strings.TrimPrefix(key, prefix), idSuffix)
+		if !ok || name == "" || id == "" {
+			continue
+		}
+		secret := values[prefix+name+secretSuffix]
+		if secret == "" {
+			continue
+		}
+		clients[strings.ToLower(name)] = OAuthClient{ID: id, Secret: secret}
+	}
+	return clients
 }
 
 func defaultDBPath() string {
 	return "tandemesh.db"
+}
+
+// LocalURL is the plane's own loopback address, derived from Listen.
+func (c Config) LocalURL() string {
+	host, port, err := net.SplitHostPort(c.Listen)
+	if err != nil || port == "" {
+		return "http://127.0.0.1:8080"
+	}
+	if host == "" || host == "0.0.0.0" || host == "::" {
+		host = "127.0.0.1"
+	}
+	return "http://" + net.JoinHostPort(host, port)
+}
+
+// ExternalURL is where the plane is reached from outside: PublicURL when set,
+// otherwise the local address.
+func (c Config) ExternalURL() string {
+	if c.PublicURL != "" {
+		return strings.TrimRight(c.PublicURL, "/")
+	}
+	return c.LocalURL()
+}
+
+// WebURL is where the console is served. It differs from ExternalURL only when
+// the web UI runs on its own dev server.
+func (c Config) WebURL() string {
+	if c.AppURL != "" {
+		return strings.TrimRight(c.AppURL, "/")
+	}
+	return c.ExternalURL()
 }
 
 func env(key, fallback string) string {

@@ -19,16 +19,20 @@ const notionVersion = "2022-06-28"
 
 // Adapter implements integration.Docs.
 type Adapter struct {
-	Token      string
 	BaseURL    string // defaults to https://api.notion.com
 	HTTPClient *http.Client
 }
 
 // New builds the Notion integration.
-func New(token string) *integration.Integration {
-	a := &Adapter{Token: token, BaseURL: "https://api.notion.com", HTTPClient: &http.Client{Timeout: 20 * time.Second}}
+func New() *integration.Integration {
+	a := &Adapter{BaseURL: "https://api.notion.com", HTTPClient: &http.Client{Timeout: 20 * time.Second}}
 	return &integration.Integration{
 		Manifest: integration.Manifest{
+			OAuth: &integration.OAuthSpec{
+				AuthorizeURL: "https://api.notion.com/v1/oauth/authorize",
+				TokenURL:     "https://api.notion.com/v1/oauth/token",
+				BasicAuth:    true,
+			},
 			ID:           "notion",
 			Name:         "Notion",
 			Kind:         integration.KindDoc,
@@ -192,11 +196,7 @@ func (a *Adapter) blockText(ctx context.Context, cred integration.Credential, id
 }
 
 func (a *Adapter) headers(req *http.Request, cred integration.Credential) {
-	token := cred.AccessToken
-	if token == "" {
-		token = a.Token
-	}
-	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Authorization", "Bearer "+cred.AccessToken)
 	req.Header.Set("Notion-Version", notionVersion)
 	req.Header.Set("Content-Type", "application/json")
 }

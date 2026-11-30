@@ -15,8 +15,8 @@ import (
 )
 
 func (s *Server) attachmentDir() string {
-	if dir := os.Getenv("TANDEMESH_ATTACHMENT_DIR"); dir != "" {
-		return dir
+	if s.cfg.AttachmentDir != "" {
+		return s.cfg.AttachmentDir
 	}
 	return filepath.Join(filepath.Dir(s.cfg.DBPath), "attachments")
 }

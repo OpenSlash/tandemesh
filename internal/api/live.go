@@ -554,7 +554,7 @@ func (s *Server) startLiveHostProcess(req liveProcessRequest) (string, error) {
 			return "", fmt.Errorf("%w: cwd does not exist", errLiveRequest)
 		}
 	}
-	binary, err := liveBinaryPath()
+	binary, err := liveBinaryPath(s.cfg.LiveBin)
 	if err != nil {
 		return "", err
 	}
@@ -706,8 +706,8 @@ func (s *Server) livePlaneURL() string {
 	return "http://127.0.0.1:" + port
 }
 
-func liveBinaryPath() (string, error) {
-	if configured := strings.TrimSpace(os.Getenv("TANDEMESH_LIVE_BIN")); configured != "" {
+func liveBinaryPath(configured string) (string, error) {
+	if configured != "" {
 		return configured, nil
 	}
 	name := "tandemesh-live"

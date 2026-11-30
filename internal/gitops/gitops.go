@@ -55,14 +55,14 @@ func New() *Service {
 	if glab == "" {
 		glab = "glab"
 	}
-	api := os.Getenv("BITBUCKET_API")
+	api := os.Getenv("TANDEMESH_BITBUCKET_API")
 	if api == "" {
 		api = "https://api.bitbucket.org/2.0"
 	}
 	return &Service{
 		Git: git, GH: gh, Glab: glab,
-		BitbucketUser: os.Getenv("BITBUCKET_USERNAME"),
-		BitbucketPass: os.Getenv("BITBUCKET_APP_PASSWORD"),
+		BitbucketUser: os.Getenv("TANDEMESH_BITBUCKET_USERNAME"),
+		BitbucketPass: os.Getenv("TANDEMESH_BITBUCKET_APP_PASSWORD"),
 		BitbucketAPI:  api,
 	}
 }

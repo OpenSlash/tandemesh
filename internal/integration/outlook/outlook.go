@@ -18,16 +18,20 @@ import (
 
 // Adapter implements integration.Docs over Microsoft Graph.
 type Adapter struct {
-	Token      string
 	BaseURL    string // defaults to https://graph.microsoft.com
 	HTTPClient *http.Client
 }
 
 // New builds the Outlook integration.
-func New(token string) *integration.Integration {
-	a := &Adapter{Token: token, BaseURL: "https://graph.microsoft.com", HTTPClient: &http.Client{Timeout: 20 * time.Second}}
+func New() *integration.Integration {
+	a := &Adapter{BaseURL: "https://graph.microsoft.com", HTTPClient: &http.Client{Timeout: 20 * time.Second}}
 	return &integration.Integration{
 		Manifest: integration.Manifest{
+			OAuth: &integration.OAuthSpec{
+				AuthorizeURL: "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
+				TokenURL:     "https://login.microsoftonline.com/common/oauth2/v2.0/token",
+				Scopes:       "offline_access Mail.Read",
+			},
 			ID:           "outlook",
 			Name:         "Outlook",
 			Kind:         integration.KindEmail,
@@ -157,11 +161,7 @@ func messageID(ref string) string {
 }
 
 func (a *Adapter) headers(req *http.Request, cred integration.Credential) {
-	token := cred.AccessToken
-	if token == "" {
-		token = a.Token
-	}
-	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Authorization", "Bearer "+cred.AccessToken)
 	req.Header.Set("Accept", "application/json")
 }
 

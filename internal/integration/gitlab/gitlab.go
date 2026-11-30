@@ -29,10 +29,17 @@ func New(secret string) *integration.Integration {
 	a := &Adapter{Secret: secret, HTTPClient: &http.Client{Timeout: 20 * time.Second}, BaseURL: "https://gitlab.com"}
 	return &integration.Integration{
 		Manifest: integration.Manifest{
-			ID:   "gitlab",
-			Name: "GitLab",
-			Kind: integration.KindTask,
-			Auth: integration.AuthToken,
+			OAuth: &integration.OAuthSpec{
+				AuthorizeURL: "https://gitlab.com/oauth/authorize",
+				TokenURL:     "https://gitlab.com/oauth/token",
+				Scopes:       "api read_user",
+				SelfHosted:   true,
+			},
+			ID:          "gitlab",
+			Name:        "GitLab",
+			Kind:        integration.KindTask,
+			BindingKind: "repo",
+			Auth:        integration.AuthToken,
 			AuthOptions: []integration.AuthOption{
 				{Kind: integration.AuthOAuth2, LabelKey: "providers.authOAuth", Default: true, Fields: []integration.ConfigField{
 					{Key: "instance", LabelKey: "providers.project", Type: "text", Required: true, Placeholder: "group/project"},
