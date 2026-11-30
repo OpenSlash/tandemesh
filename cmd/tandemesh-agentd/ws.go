@@ -73,7 +73,7 @@ func (s *wsSink) RequestApproval(ctx context.Context, runID string, fence int64,
 
 // wsLoop keeps an outbound WebSocket connection to the control plane. Leases
 // arrive as offers; run events and completion travel back on the same socket.
-func wsLoop(ctx context.Context, plane, token, machineID string, runner agent.Runner, workdir string, mgr *workspace.Manager, log *slog.Logger) error {
+func wsLoop(ctx context.Context, client *http.Client, plane, token, machineID string, runner agent.Runner, workdir string, mgr *workspace.Manager, log *slog.Logger) error {
 	wsURL := strings.Replace(plane, "https://", "wss://", 1)
 	wsURL = strings.Replace(wsURL, "http://", "ws://", 1)
 	wsURL += "/ws?machineId=" + url.QueryEscape(machineID) + "&token=" + url.QueryEscape(token)
@@ -106,7 +106,7 @@ func wsLoop(ctx context.Context, plane, token, machineID string, runner agent.Ru
 		hbCtx, cancelHB := context.WithCancel(ctx)
 		go heartbeatWS(hbCtx, w, log)
 
-		err = readWS(ctx, w, broker, runner, workdir, mgr, plane, machineID, log)
+		err = readWS(ctx, client, w, broker, runner, workdir, mgr, plane, machineID, log)
 		cancelHB()
 		_ = conn.Close(websocket.StatusNormalClosure, "")
 		broker.denyAll()
@@ -118,7 +118,7 @@ func wsLoop(ctx context.Context, plane, token, machineID string, runner agent.Ru
 	}
 }
 
-func readWS(ctx context.Context, w *wsWriter, broker *approvalBroker, runner agent.Runner, workdir string, mgr *workspace.Manager, plane, machineID string, log *slog.Logger) error {
+func readWS(ctx context.Context, client *http.Client, w *wsWriter, broker *approvalBroker, runner agent.Runner, workdir string, mgr *workspace.Manager, plane, machineID string, log *slog.Logger) error {
 	var (
 		mu      sync.Mutex
 		cancels = map[string]context.CancelFunc{}
@@ -186,7 +186,7 @@ func readWS(ctx context.Context, w *wsWriter, broker *approvalBroker, runner age
 					mu.Unlock()
 					cancel()
 				}()
-				execute(runCtx, events, &r, runner, workdir, mgr, &http.Client{Timeout: 10 * time.Second}, plane, machineID, log)
+				execute(runCtx, events, &r, runner, workdir, mgr, client, plane, machineID, log)
 			}(r, cancel)
 		case "run.cancel":
 			mu.Lock()

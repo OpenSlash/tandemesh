@@ -89,6 +89,7 @@ func (s *Server) Router() http.Handler {
 	r.Use(middleware.RequestID)
 	r.Use(middleware.RealIP)
 	r.Use(middleware.Recoverer)
+	r.Use(s.machineAuth)
 	r.Use(s.publicAuth)
 	r.Use(s.localTokenAuth)
 	r.Use(s.identify)
@@ -828,6 +829,12 @@ func machineAcceptsBackend(m *domain.Machine, backend string) bool {
 	return false
 }
 
+// registeredMachine is the registration response; the token is shown once.
+type registeredMachine struct {
+	*domain.Machine
+	MachineToken string `json:"machineToken"`
+}
+
 func (s *Server) registerMachine(w http.ResponseWriter, r *http.Request) {
 	var req registerMachineRequest
 	if err := decodeJSON(w, r, &req); err != nil {
@@ -868,8 +875,13 @@ func (s *Server) registerMachine(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 		return
 	}
+	token, err := s.issueMachineToken(r.Context(), m.ID)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+		return
+	}
 	s.log.Info("machine registered", "machine", m.ID, "name", m.Name)
-	writeJSON(w, http.StatusCreated, m)
+	writeJSON(w, http.StatusCreated, registeredMachine{Machine: m, MachineToken: token})
 }
 
 func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request) {

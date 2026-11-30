@@ -29,6 +29,7 @@ import (
 
 type machine struct {
 	ID          string   `json:"id"`
+	Token       string   `json:"machineToken"`
 	Name        string   `json:"name"`
 	Labels      []string `json:"labels"`
 	Agents      []string `json:"agents"`
@@ -114,6 +115,11 @@ func main() {
 		log.Error("register", "err", err)
 		os.Exit(1)
 	}
+	if m.Token == "" {
+		log.Error("register: plane returned no machine token")
+		os.Exit(1)
+	}
+	setMachineToken(client, m.Token)
 	log.Info("registered", "machine", m.ID, "name", m.Name)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
@@ -140,7 +146,7 @@ func main() {
 	go workspaceGCLoop(ctx, mgr, log)
 
 	if *transport == "ws" {
-		if err := wsLoop(ctx, *plane, *token, m.ID, runner, *workdir, mgr, log); err != nil {
+		if err := wsLoop(ctx, client, *plane, m.Token, m.ID, runner, *workdir, mgr, log); err != nil {
 			log.Warn("websocket transport ended; falling back to http", "err", err)
 			leaseLoop(ctx, client, *plane, m.ID, runner, *workdir, mgr, log)
 		}

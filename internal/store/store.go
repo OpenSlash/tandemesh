@@ -94,6 +94,7 @@ func (s *Store) Migrate(ctx context.Context) error {
 	}
 	// Additive migrations for databases created before a column existed.
 	for _, stmt := range []string{
+		`ALTER TABLE machines ADD COLUMN token_hash TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE runs ADD COLUMN variant_of TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE runs ADD COLUMN variant_label TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE runs ADD COLUMN task_id TEXT NOT NULL DEFAULT ''`,
@@ -1233,6 +1234,26 @@ func (s *Store) UpsertMachine(ctx context.Context, m *domain.Machine) error {
 			last_seen_ms = excluded.last_seen_ms`,
 		m.ID, m.Name, string(labels), string(agents), string(runtimes), string(details), string(metrics), m.Concurrency, m.Status, m.Version, now, now)
 	return err
+}
+
+// SetMachineTokenHash stores the hash of a machine's credential, replacing any
+// earlier one.
+func (s *Store) SetMachineTokenHash(ctx context.Context, id, hash string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE machines SET token_hash = ? WHERE id = ?`, hash, id)
+	return err
+}
+
+// MachineByTokenHash returns the id of the machine holding the credential.
+func (s *Store) MachineByTokenHash(ctx context.Context, hash string) (string, bool, error) {
+	if hash == "" {
+		return "", false, nil
+	}
+	var id string
+	err := s.db.QueryRowContext(ctx, `SELECT id FROM machines WHERE token_hash = ?`, hash).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, nil
+	}
+	return id, err == nil, err
 }
 
 // Heartbeat refreshes a machine's last-seen timestamp and optionally its runtimes.

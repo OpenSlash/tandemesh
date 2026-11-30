@@ -114,15 +114,17 @@ Common settings (see [`.env.example`](.env.example) for all of them):
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `TANDEMESH_LISTEN` | `:8080` | HTTP listen address |
+| `TANDEMESH_LISTEN` | `127.0.0.1:8080` | HTTP listen address |
 | `TANDEMESH_DB_PATH` | `tandemesh.db` | SQLite file or `postgres://` DSN |
-| `TANDEMESH_JOIN_TOKEN` | `dev-join-token` | token machines use to register |
+| `TANDEMESH_JOIN_TOKEN` | `dev-join-token` (loopback only) | token machines use to register |
+| `TANDEMESH_MASTER_KEY` | empty (loopback only) | encrypts stored credentials |
 | `TANDEMESH_LOCAL_TOKEN` | empty | require a bearer token for browser and API traffic |
 | `TANDEMESH_WORKSPACE` | `off` | `on` prepares a Git worktree per run |
 | `TANDEMESH_DATA_DIR` | `~/.tandemesh` | repository cache and run workspaces |
 
 > **Security:** run the plane on loopback or a trusted private network such as Tailscale, never
-> directly on the internet, and change `TANDEMESH_JOIN_TOKEN` before adding other machines.
+> directly on the internet. Listening beyond loopback requires `TANDEMESH_JOIN_TOKEN` and
+> `TANDEMESH_MASTER_KEY`; each machine then gets its own token at registration.
 > See [SECURITY.md](SECURITY.md).
 
 ## Status

@@ -12,17 +12,16 @@ import (
 func (s *Server) localTokenAuth(next http.Handler) http.Handler {
 	localToken := strings.TrimSpace(s.cfg.LocalToken)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := authenticatedMachine(r.Context()); ok {
+			next.ServeHTTP(w, r)
+			return
+		}
 		switch {
 		case r.URL.Path == "/healthz", r.URL.Path == "/readyz", r.URL.Path == "/metrics":
 			next.ServeHTTP(w, r)
 			return
-		case strings.HasPrefix(r.URL.Path, "/api/v1/agentd/"):
-			next.ServeHTTP(w, r)
-			return
-		case r.URL.Path == "/ws":
-			// The daemon socket authenticates with the join token in its own
-			// `token` query parameter, which would otherwise be mistaken for
-			// a local token and rejected.
+		case r.URL.Path == "/api/v1/machines/register":
+			// Registration authenticates with the join token in its body.
 			next.ServeHTTP(w, r)
 			return
 		case r.URL.Path == "/api/v1/mobile/pairings/exchange":

@@ -38,3 +38,25 @@ func TestOAuthClients(t *testing.T) {
 		t.Fatalf("clients = %+v", got)
 	}
 }
+
+func TestCheckSecrets(t *testing.T) {
+	tests := []struct {
+		name string
+		cfg  Config
+		ok   bool
+	}{
+		{"loopback keeps dev defaults", Config{Listen: "127.0.0.1:8080", JoinToken: DefaultJoinToken}, true},
+		{"localhost keeps dev defaults", Config{Listen: "localhost:8080", JoinToken: DefaultJoinToken}, true},
+		{"all interfaces need a join token", Config{Listen: ":8080", JoinToken: DefaultJoinToken, MasterKey: "k"}, false},
+		{"all interfaces need a master key", Config{Listen: "0.0.0.0:8080", JoinToken: "j"}, false},
+		{"all interfaces with secrets", Config{Listen: ":8080", JoinToken: "j", MasterKey: "k"}, true},
+		{"insecure override", Config{Listen: ":8080", JoinToken: DefaultJoinToken, AllowInsecure: true}, true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := tc.cfg.CheckSecrets(); (err == nil) != tc.ok {
+				t.Fatalf("CheckSecrets() = %v, want ok=%v", err, tc.ok)
+			}
+		})
+	}
+}

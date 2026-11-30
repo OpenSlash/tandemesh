@@ -47,12 +47,12 @@ func main() {
 		if planeURL == "" && os.Getenv("TANDEMESH_MANAGE_PLANE") != "0" {
 			if binary := findPlaneBinary(); binary != "" {
 				var err error
-				token, tokenErr := loadOrCreateToken(dataDirPath())
-				if tokenErr != nil {
-					fatal("load local token: %v", tokenErr)
+				secrets, secretErr := loadPlaneSecrets(dataDirPath())
+				if secretErr != nil {
+					fatal("load plane secrets: %v", secretErr)
 				}
-				localToken = token
-				plane, err = startLocalPlane(localToken)
+				localToken = secrets.Local
+				plane, err = startLocalPlane(secrets)
 				if err != nil {
 					fatal("start local plane: %v", err)
 				}
@@ -61,7 +61,7 @@ func main() {
 				if os.Getenv("TANDEMESH_LAN") != "0" {
 					log.Printf("LAN access enabled. Open http://<this-host>:%d/?token=%s once to set the access cookie.", plane.Port, localToken)
 				}
-				agentd := startAgentd(planeURL, dataDirPath(), localToken)
+				agentd := startAgentd(planeURL, dataDirPath(), secrets)
 				cleanups = append(cleanups, agentd.Stop)
 			}
 		}

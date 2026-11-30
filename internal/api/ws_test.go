@@ -49,7 +49,7 @@ func TestWebSocketRunLifecycle(t *testing.T) {
 	ts := httptest.NewServer(srv.Router())
 	t.Cleanup(ts.Close)
 
-	wsURL := "ws" + strings.TrimPrefix(ts.URL, "http") + "/ws?machineId=m1&token=test-token"
+	wsURL := "ws" + strings.TrimPrefix(ts.URL, "http") + "/ws?machineId=m1&token=" + testMachineToken(t, st, "m1")
 	conn, _, err := websocket.Dial(ctx, wsURL, nil)
 	if err != nil {
 		t.Fatalf("dial: %v", err)
@@ -138,7 +138,7 @@ func writeMessage(t *testing.T, ctx context.Context, conn *websocket.Conn, msg h
 	}
 }
 
-func TestWebSocketJoinTokenWithLocalToken(t *testing.T) {
+func TestWebSocketRequiresMachineToken(t *testing.T) {
 	st, err := store.Open(filepath.Join(t.TempDir(), "ws3.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -151,14 +151,18 @@ func TestWebSocketJoinTokenWithLocalToken(t *testing.T) {
 	ts := httptest.NewServer(srv.Router())
 	t.Cleanup(ts.Close)
 	base := "ws" + strings.TrimPrefix(ts.URL, "http") + "/ws?machineId=m1&token="
+	own := testMachineToken(t, st, "m1")
+	other := testMachineToken(t, st, "m2")
 
 	tests := []struct {
 		name  string
 		token string
 		ok    bool
 	}{
-		{"join token accepted", "join", true},
-		{"local token is not a join token", "desk-token", false},
+		{"machine token accepted", own, true},
+		{"join token is not a machine token", "join", false},
+		{"local token is not a machine token", "desk-token", false},
+		{"another machine's token rejected", other, false},
 		{"bad token rejected", "bad", false},
 	}
 	for _, tc := range tests {

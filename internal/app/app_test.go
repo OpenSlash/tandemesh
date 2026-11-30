@@ -13,6 +13,7 @@ import (
 func TestAppStarts(t *testing.T) {
 	cfg := config.Config{
 		DBPath:    filepath.Join(t.TempDir(), "app.db"),
+		Listen:    "127.0.0.1:0",
 		JoinToken: "t",
 		LeaseTTL:  0,
 	}

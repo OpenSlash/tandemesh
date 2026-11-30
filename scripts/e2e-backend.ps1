@@ -29,7 +29,7 @@ $planeErr = Join-Path $bin "e2e-$stamp-plane.err"
 $agentLog = Join-Path $bin "e2e-$stamp-agent.log"
 $agentErr = Join-Path $bin "e2e-$stamp-agent.err"
 
-$env:TANDEMESH_LISTEN = ":$Port"
+$env:TANDEMESH_LISTEN = "127.0.0.1:$Port"
 $env:TANDEMESH_DB_PATH = $db
 $env:TANDEMESH_JOIN_TOKEN = 'e2e-token'
 $env:TANDEMESH_RUN_TIMEOUT = '3m'

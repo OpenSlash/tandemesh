@@ -9,7 +9,8 @@ import (
 	"github.com/OpenSlash/tandemesh/internal/domain"
 )
 
-func doJSON(t *testing.T, method, url string, body any) (*http.Response, map[string]any) {
+// doJSON sends a request; a machineToken authenticates it as a daemon.
+func doJSON(t *testing.T, method, url string, body any, machineToken ...string) (*http.Response, map[string]any) {
 	t.Helper()
 	var reader *bytes.Reader
 	if body != nil {
@@ -23,6 +24,9 @@ func doJSON(t *testing.T, method, url string, body any) (*http.Response, map[str
 		t.Fatal(err)
 	}
 	req.Header.Set("Content-Type", "application/json")
+	if len(machineToken) > 0 {
+		req.Header.Set(machineTokenHeader, machineToken[0])
+	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
@@ -67,7 +71,9 @@ func TestMachineJobFlow(t *testing.T) {
 		}
 	}
 
-	resp, body := doJSON(t, http.MethodGet, ts.URL+"/api/v1/agentd/machine-jobs/mch_a", nil)
+	tokenA := testMachineToken(t, st, "mch_a")
+	tokenOff := testMachineToken(t, st, "mch_off")
+	resp, body := doJSON(t, http.MethodGet, ts.URL+"/api/v1/agentd/machine-jobs/mch_a", nil, tokenA)
 	if items, _ := body["items"].([]any); resp.StatusCode != http.StatusOK || len(items) != 2 {
 		t.Fatalf("claim: %d %v", resp.StatusCode, body)
 	}
@@ -78,10 +84,16 @@ func TestMachineJobFlow(t *testing.T) {
 		RuntimeDetails: []domain.RuntimeStatus{{ID: "codex", Status: domain.RuntimeReady}},
 		Agents:         []string{"codex"},
 	}
-	if resp, body := doJSON(t, http.MethodPost, ts.URL+"/api/v1/agentd/machine-jobs/mch_off/"+checkID, result); resp.StatusCode != http.StatusNotFound {
+	if resp, body := doJSON(t, http.MethodPost, ts.URL+"/api/v1/agentd/machine-jobs/mch_off/"+checkID, result, tokenOff); resp.StatusCode != http.StatusNotFound {
 		t.Fatalf("other machine finished the job: %d %v", resp.StatusCode, body)
 	}
-	if resp, body := doJSON(t, http.MethodPost, ts.URL+"/api/v1/agentd/machine-jobs/mch_a/"+checkID, result); resp.StatusCode != http.StatusOK {
+	if resp, body := doJSON(t, http.MethodPost, ts.URL+"/api/v1/agentd/machine-jobs/mch_off/"+checkID, result, tokenA); resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("machine acted as another machine: %d %v", resp.StatusCode, body)
+	}
+	if resp, body := doJSON(t, http.MethodGet, ts.URL+"/api/v1/agentd/machine-jobs/mch_a", nil); resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated claim: %d %v", resp.StatusCode, body)
+	}
+	if resp, body := doJSON(t, http.MethodPost, ts.URL+"/api/v1/agentd/machine-jobs/mch_a/"+checkID, result, tokenA); resp.StatusCode != http.StatusOK {
 		t.Fatalf("finish: %d %v", resp.StatusCode, body)
 	}
 

@@ -42,7 +42,7 @@ func (s *Server) authorizeMachineToken(ctx context.Context, token string) bool {
 	if token == "" {
 		return s.cfg.JoinToken == ""
 	}
-	if token == s.cfg.JoinToken {
+	if s.cfg.JoinToken != "" && constantTimeEqual(token, s.cfg.JoinToken) {
 		return true
 	}
 	hash := sha256.Sum256([]byte(token))

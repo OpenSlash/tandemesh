@@ -15,14 +15,13 @@ import (
 
 // websocket upgrades a daemon connection.
 //
-// Authentication uses the join token as a query parameter for M1; machine
-// tokens replace it when credential storage lands. Origin checks are disabled
-// because daemons are not browsers; the token is the boundary.
+// machineAuth has already matched the `token` query parameter (a machine
+// token) to machineId. Origin checks are disabled because daemons are not
+// browsers; the token is the boundary.
 func (s *Server) websocket(w http.ResponseWriter, r *http.Request) {
-	machineID := r.URL.Query().Get("machineId")
-	token := r.URL.Query().Get("token")
-	if machineID == "" || token != s.cfg.JoinToken {
-		writeErr(w, http.StatusUnauthorized, "E_JOIN_TOKEN", "invalid machine credentials")
+	machineID, ok := authenticatedMachine(r.Context())
+	if !ok || machineID != r.URL.Query().Get("machineId") {
+		writeErr(w, http.StatusUnauthorized, "E_MACHINE_TOKEN", "invalid machine credentials")
 		return
 	}
 

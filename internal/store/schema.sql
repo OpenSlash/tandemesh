@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS machines (
     version       TEXT NOT NULL DEFAULT '',
     last_seen_ms  INTEGER NOT NULL DEFAULT 0,
     metrics_json  TEXT NOT NULL DEFAULT '{}',
+    token_hash    TEXT NOT NULL DEFAULT '',
     created_at_ms INTEGER NOT NULL DEFAULT 0
 );
 

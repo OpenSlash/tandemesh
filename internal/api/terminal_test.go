@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"net/http"
 	"strings"
 	"testing"
 
@@ -15,6 +16,7 @@ func TestTerminalSessionLifecycle(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	mtk := testMachineToken(t, st, "mch_term")
 	sess := postJSON[domain.AgentSession](t, ts.URL+"/api/v1/sessions", map[string]any{
 		"workspaceId": "ws_default", "mode": "terminal", "agentId": "claude",
 	})
@@ -31,15 +33,15 @@ func TestTerminalSessionLifecycle(t *testing.T) {
 	if got.Terminal.ID != term.ID || len(got.Events) != 0 {
 		t.Fatalf("empty output = %+v", got)
 	}
-	postJSON[map[string]string](t, ts.URL+"/api/v1/agentd/terminals/"+term.ID+"/state", map[string]any{"status": "running"})
+	machineDo[map[string]string](t, http.MethodPost, ts.URL+"/api/v1/agentd/terminals/"+term.ID+"/state", mtk, map[string]any{"status": "running"})
 	postJSON[map[string]string](t, ts.URL+"/api/v1/terminal-sessions/"+term.ID+"/input", map[string]any{"data": "echo hi\r"})
-	inputs := getAt[struct {
+	inputs := machineDo[struct {
 		Inputs []domain.TerminalInput `json:"inputs"`
-	}](t, ts.URL+"/api/v1/agentd/terminals/"+term.ID+"/input")
+	}](t, http.MethodGet, ts.URL+"/api/v1/agentd/terminals/"+term.ID+"/input", mtk, nil)
 	if len(inputs.Inputs) != 1 || inputs.Inputs[0].Data != "echo hi\r" {
 		t.Fatalf("inputs = %+v", inputs.Inputs)
 	}
-	postJSON[map[string]string](t, ts.URL+"/api/v1/agentd/terminals/"+term.ID+"/output", map[string]any{"data": "hi\n"})
+	machineDo[map[string]string](t, http.MethodPost, ts.URL+"/api/v1/agentd/terminals/"+term.ID+"/output", mtk, map[string]any{"data": "hi\n"})
 	got = getAt[struct {
 		Terminal domain.TerminalSession `json:"terminal"`
 		Events   []domain.TerminalEvent `json:"events"`
@@ -47,7 +49,7 @@ func TestTerminalSessionLifecycle(t *testing.T) {
 	if len(got.Events) != 1 || got.Events[0].Data != "hi\n" {
 		t.Fatalf("events = %+v", got.Events)
 	}
-	postJSON[map[string]string](t, ts.URL+"/api/v1/agentd/terminals/"+term.ID+"/state", map[string]any{"status": "exited", "exitCode": 0})
+	machineDo[map[string]string](t, http.MethodPost, ts.URL+"/api/v1/agentd/terminals/"+term.ID+"/state", mtk, map[string]any{"status": "exited", "exitCode": 0})
 	final := getAt[domain.TerminalSession](t, ts.URL+"/api/v1/terminal-sessions/"+term.ID)
 	if final.Status != "exited" || final.ExitCode == nil || *final.ExitCode != 0 {
 		t.Fatalf("final = %+v", final)
@@ -78,6 +80,7 @@ func TestContinueTerminalInChat(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	mtk := testMachineToken(t, st, "mch_continue")
 	agent := postJSON[domain.Agent](t, ts.URL+"/api/v1/agents", map[string]any{
 		"workspaceId": "ws_default", "name": "continue agent", "backend": "claude",
 	})
@@ -87,7 +90,7 @@ func TestContinueTerminalInChat(t *testing.T) {
 	term := postJSON[domain.TerminalSession](t, ts.URL+"/api/v1/terminal-sessions", map[string]any{
 		"workspaceId": "ws_default", "agentSessionId": sess.ID,
 	})
-	postJSON[map[string]string](t, ts.URL+"/api/v1/agentd/terminals/"+term.ID+"/output", map[string]any{
+	machineDo[map[string]string](t, http.MethodPost, ts.URL+"/api/v1/agentd/terminals/"+term.ID+"/output", mtk, map[string]any{
 		"data": "claude: fixed the login race\\n",
 	})
 	chat := postJSON[domain.AgentSession](t, ts.URL+"/api/v1/terminal-sessions/"+term.ID+"/continue-chat", map[string]any{})

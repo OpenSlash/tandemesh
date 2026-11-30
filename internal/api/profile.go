@@ -28,7 +28,15 @@ func (s *Server) publicAuth(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
+		if _, ok := authenticatedMachine(r.Context()); ok {
+			next.ServeHTTP(w, r)
+			return
+		}
 		path := r.URL.Path
+		if path == "/api/v1/machines/register" {
+			next.ServeHTTP(w, r)
+			return
+		}
 		if strings.HasPrefix(path, "/webhooks/") || strings.HasPrefix(path, "/api/v1/integrations/") && strings.HasSuffix(path, "/oauth/callback") ||
 			path == "/healthz" || path == "/readyz" || path == "/metrics" || path == "/api/v1/capabilities" {
 			next.ServeHTTP(w, r)

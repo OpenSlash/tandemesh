@@ -118,12 +118,23 @@ paths:
         content:
           application/json:
             schema: { $ref: "#/components/schemas/RegisterMachineRequest" }
+      description: |
+        Authenticates with the join token (or a one-time join token) in the body.
+        The response carries a machine token, shown once; registering again
+        rotates it. Daemon routes require it in the X-Tandemesh-Machine-Token
+        header (the `token` query parameter on /ws).
       responses:
         "201":
           description: Registered
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Machine" }
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Machine"
+                  - type: object
+                    required: [machineToken]
+                    properties:
+                      machineToken: { type: string }
         "401": { description: Invalid join token }
   /api/v1/machines/{id}:
     delete:
@@ -297,6 +308,7 @@ paths:
   /api/v1/agentd/machine-jobs/{machineId}:
     get:
       summary: Claim pending jobs for a host (daemon only)
+      security: [{ machineToken: [] }]
       parameters:
         - { name: machineId, in: path, required: true, schema: { type: string } }
       responses:
@@ -313,6 +325,7 @@ paths:
   /api/v1/agentd/machine-jobs/{machineId}/{id}:
     post:
       summary: Report a job result and the host's runtimes after it (daemon only)
+      security: [{ machineToken: [] }]
       parameters:
         - { name: machineId, in: path, required: true, schema: { type: string } }
         - { name: id, in: path, required: true, schema: { type: string } }
@@ -437,6 +450,12 @@ paths:
         "204": { description: Revoked }
         "404": { description: Not found }
 components:
+  securitySchemes:
+    machineToken:
+      type: apiKey
+      in: header
+      name: X-Tandemesh-Machine-Token
+      description: Issued at machine registration; scoped to that machine.
   schemas:
     WorkRef:
       type: object

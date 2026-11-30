@@ -4,6 +4,7 @@
 package config
 
 import (
+	"fmt"
 	"net"
 	"os"
 	"strconv"
@@ -70,10 +71,14 @@ type Config struct {
 	LiveBin string
 }
 
+// DefaultJoinToken lets a loopback development plane accept a local agent
+// without setup. It is public, so the plane refuses it on other interfaces.
+const DefaultJoinToken = "dev-join-token"
+
 // Load reads configuration from the environment.
 func Load() Config {
 	return Config{
-		Listen:                 env("TANDEMESH_LISTEN", ":8080"),
+		Listen:                 env("TANDEMESH_LISTEN", "127.0.0.1:8080"),
 		Profile:                env("TANDEMESH_PROFILE", "local"),
 		PublicURL:              env("TANDEMESH_PUBLIC_URL", ""),
 		OAuthRedirect:          env("TANDEMESH_OAUTH_REDIRECT", "auto"),
@@ -88,7 +93,7 @@ func Load() Config {
 		MaxAttempts:            integer("TANDEMESH_MAX_ATTEMPTS", 3),
 		MaxActivePerWorkspace:  integer("TANDEMESH_MAX_ACTIVE_PER_WORKSPACE", 0),
 		MaxActivePerAgent:      integer("TANDEMESH_MAX_ACTIVE_PER_AGENT", 0),
-		JoinToken:              env("TANDEMESH_JOIN_TOKEN", "dev-join-token"),
+		JoinToken:              env("TANDEMESH_JOIN_TOKEN", DefaultJoinToken),
 		AgentdDir:              env("TANDEMESH_AGENTD_DIR", "bin/agents"),
 		SkillMarketFile:        env("TANDEMESH_SKILL_MARKET_FILE", ""),
 		SkillMarketURL:         env("TANDEMESH_SKILL_MARKET_URL", ""),
@@ -108,9 +113,9 @@ func Load() Config {
 		AllowInsecure:          env("TANDEMESH_ALLOW_INSECURE", "") == "1",
 		OAuthClients:           oauthClients(os.Environ()),
 		SlackSigningSecret:     env("TANDEMESH_SLACK_SIGNING_SECRET", ""),
-		ApprovalKey:            env("TANDEMESH_APPROVAL_KEY", env("TANDEMESH_JOIN_TOKEN", "dev-join-token")),
+		ApprovalKey:            env("TANDEMESH_APPROVAL_KEY", env("TANDEMESH_JOIN_TOKEN", DefaultJoinToken)),
 		User:                   env("TANDEMESH_USER", "me"),
-		SessionKey:             env("TANDEMESH_SESSION_KEY", env("TANDEMESH_APPROVAL_KEY", env("TANDEMESH_JOIN_TOKEN", "dev-join-token"))),
+		SessionKey:             env("TANDEMESH_SESSION_KEY", env("TANDEMESH_APPROVAL_KEY", env("TANDEMESH_JOIN_TOKEN", DefaultJoinToken))),
 		AllowHeaderAuth:        env("TANDEMESH_ALLOW_HEADER_AUTH", "on") == "on",
 		Telemetry:              env("TANDEMESH_TELEMETRY", "off") == "on",
 		LocalRebuild:           env("TANDEMESH_LOCAL_REBUILD", "") == "1",
@@ -156,6 +161,43 @@ func oauthClients(environ []string) map[string]OAuthClient {
 
 func defaultDBPath() string {
 	return "tandemesh.db"
+}
+
+// Loopback reports whether Listen binds only the loopback interface.
+func (c Config) Loopback() bool {
+	host, _, err := net.SplitHostPort(c.Listen)
+	if err != nil || host == "" {
+		return false
+	}
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
+// CheckSecrets refuses the built-in development secrets when the plane is
+// reachable from other hosts, since anyone could then join a machine, forge
+// approval links or decrypt stored credentials.
+func (c Config) CheckSecrets() error {
+	if c.Loopback() || c.AllowInsecure {
+		return nil
+	}
+	var missing []string
+	if c.JoinToken == "" || c.JoinToken == DefaultJoinToken {
+		missing = append(missing, "TANDEMESH_JOIN_TOKEN")
+	}
+	if c.MasterKey == "" {
+		missing = append(missing, "TANDEMESH_MASTER_KEY")
+	}
+	if len(missing) > 0 {
+		pronoun := "it"
+		if len(missing) > 1 {
+			pronoun = "them"
+		}
+		return fmt.Errorf("listening on %q requires %s; set %s or listen on 127.0.0.1", c.Listen, strings.Join(missing, " and "), pronoun)
+	}
+	return nil
 }
 
 // LocalURL is the plane's own loopback address, derived from Listen.

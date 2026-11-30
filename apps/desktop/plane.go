@@ -81,7 +81,7 @@ func portAvailable(port int) bool {
 	return true
 }
 
-func startLocalPlane(localToken string) (*localPlane, error) {
+func startLocalPlane(secrets planeSecrets) (*localPlane, error) {
 	binary := findPlaneBinary()
 	if binary == "" {
 		return nil, fmt.Errorf("tandemesh-plane binary not found; set TANDEMESH_PLANE_BIN")
@@ -101,7 +101,9 @@ func startLocalPlane(localToken string) (*localPlane, error) {
 		"TANDEMESH_USER=me",
 		"TANDEMESH_LISTEN="+listenAddr()+":"+fmt.Sprint(port),
 		"TANDEMESH_DB_PATH="+filepath.Join(dataDir, "tandemesh.db"),
-		"TANDEMESH_LOCAL_TOKEN="+localToken,
+		"TANDEMESH_LOCAL_TOKEN="+secrets.Local,
+		"TANDEMESH_JOIN_TOKEN="+secrets.Join,
+		"TANDEMESH_MASTER_KEY="+secrets.Master,
 	)
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr

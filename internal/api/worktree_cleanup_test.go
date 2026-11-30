@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"net/http"
 	"testing"
 	"time"
 
@@ -35,13 +36,14 @@ func TestWorktreeCleanupLifecycle(t *testing.T) {
 	if archived.Status != "archived" {
 		t.Fatalf("archived = %+v", archived)
 	}
-	cleanups := getAt[struct {
+	mtk := testMachineToken(t, st, "mch_wt")
+	cleanups := machineDo[struct {
 		Items []domain.WorktreeCleanup `json:"items"`
-	}](t, ts.URL+"/api/v1/agentd/worktree-cleanups?machineId=mch_wt")
+	}](t, http.MethodGet, ts.URL+"/api/v1/agentd/worktree-cleanups?machineId=mch_wt", mtk, nil)
 	if len(cleanups.Items) != 1 || cleanups.Items[0].WorktreeID != wt.ID {
 		t.Fatalf("cleanups = %+v", cleanups.Items)
 	}
-	postJSON[map[string]string](t, ts.URL+"/api/v1/agentd/worktree-cleanups/"+cleanups.Items[0].ID, map[string]any{"status": "done"})
+	machineDo[map[string]string](t, http.MethodPost, ts.URL+"/api/v1/agentd/worktree-cleanups/"+cleanups.Items[0].ID, mtk, map[string]any{"status": "done"})
 	final := getAt[domain.Worktree](t, ts.URL+"/api/v1/worktrees/"+wt.ID)
 	if final.Status != "removed" {
 		t.Fatalf("final = %+v", final)

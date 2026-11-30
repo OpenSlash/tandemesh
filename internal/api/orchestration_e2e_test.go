@@ -26,7 +26,7 @@ func newTestServerWithStore(t *testing.T) (*httptest.Server, *store.Store) {
 	if err := st.Migrate(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	srv := New(config.Config{User: "alice", DBPath: dbPath}, st, nil, hub.New(), testRegistry(), nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	srv := New(config.Config{User: "alice", DBPath: dbPath, JoinToken: "test-join-token"}, st, nil, hub.New(), testRegistry(), nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	ts := httptest.NewServer(srv.Router())
 	t.Cleanup(ts.Close)
 	return ts, st

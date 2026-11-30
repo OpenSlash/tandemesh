@@ -38,3 +38,41 @@ func TestPlaneClientAuthorization(t *testing.T) {
 		})
 	}
 }
+
+func TestPlaneClientMachineToken(t *testing.T) {
+	var got string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = r.Header.Get("X-Tandemesh-Machine-Token")
+	}))
+	defer srv.Close()
+
+	client := newPlaneClient(srv.URL, "", 5*time.Second)
+	get := func() string {
+		t.Helper()
+		got = ""
+		resp, err := client.Get(srv.URL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return got
+	}
+	if h := get(); h != "" {
+		t.Fatalf("before registration header = %q", h)
+	}
+	setMachineToken(client, "mtk_1")
+	if h := get(); h != "mtk_1" {
+		t.Fatalf("after registration header = %q", h)
+	}
+	other := newPlaneClient("http://plane.invalid:1", "", 5*time.Second)
+	setMachineToken(other, "mtk_1")
+	got = ""
+	resp, err := other.Get(srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if got != "" {
+		t.Fatalf("other host saw machine token %q", got)
+	}
+}

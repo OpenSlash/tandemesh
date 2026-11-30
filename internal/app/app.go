@@ -49,6 +49,9 @@ type App struct {
 
 // New builds and starts the control plane.
 func New(ctx context.Context, cfg config.Config, log *slog.Logger) (*App, error) {
+	if err := cfg.CheckSecrets(); err != nil {
+		return nil, err
+	}
 	profile := strings.ToLower(cfg.Profile)
 	if profile == "public" {
 		if !strings.EqualFold(cfg.AuthMode, "basic") || cfg.AdminPassword == "" {
