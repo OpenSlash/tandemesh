@@ -1,0 +1,148 @@
+package main
+
+import (
+	"fmt"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"strings"
+	"time"
+)
+
+type localPlane struct {
+	cmd  *exec.Cmd
+	URL  string
+	Port int
+}
+
+func findPlaneBinary() string {
+	if value := os.Getenv("TANDEMESH_PLANE_BIN"); value != "" {
+		return value
+	}
+	name := "tandemesh-plane"
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	candidates := []string{
+		filepath.Join(filepath.Dir(os.Args[0]), name),
+		filepath.Join("..", "..", "bin", name),
+	}
+	for _, candidate := range candidates {
+		if _, err := os.Stat(candidate); err == nil {
+			return candidate
+		}
+	}
+	return ""
+}
+
+func freePort() (int, error) {
+	listener, err := net.Listen("tcp", "0.0.0.0:0")
+	if err != nil {
+		return 0, err
+	}
+	defer listener.Close()
+	return listener.Addr().(*net.TCPAddr).Port, nil
+}
+
+// stablePlanePort keeps the paired mobile host valid across desktop restarts.
+// The phone stores the plane URL, so a random port would break every session
+// after the app restarts.
+func stablePlanePort(dataDir string) (int, error) {
+	path := filepath.Join(dataDir, "plane.port")
+	if raw, err := os.ReadFile(path); err == nil {
+		if port, err := strconv.Atoi(strings.TrimSpace(string(raw))); err == nil && port > 0 && portAvailable(port) {
+			return port, nil
+		}
+	}
+	port := 56059
+	if !portAvailable(port) {
+		var err error
+		port, err = freePort()
+		if err != nil {
+			return 0, err
+		}
+	}
+	if err := os.WriteFile(path, []byte(fmt.Sprint(port)), 0o600); err != nil {
+		return 0, err
+	}
+	return port, nil
+}
+
+func portAvailable(port int) bool {
+	listener, err := net.Listen("tcp", fmt.Sprintf("0.0.0.0:%d", port))
+	if err != nil {
+		return false
+	}
+	_ = listener.Close()
+	return true
+}
+
+func startLocalPlane(localToken string) (*localPlane, error) {
+	binary := findPlaneBinary()
+	if binary == "" {
+		return nil, fmt.Errorf("tandemesh-plane binary not found; set TANDEMESH_PLANE_BIN")
+	}
+	dataDir := dataDirPath()
+	if err := os.MkdirAll(dataDir, 0o755); err != nil {
+		return nil, err
+	}
+	port, err := stablePlanePort(dataDir)
+	if err != nil {
+		return nil, err
+	}
+	cmd := exec.Command(binary)
+	cmd.Env = append(os.Environ(),
+		"TANDEMESH_PROFILE=local",
+		"TANDEMESH_AUTH=none",
+		"TANDEMESH_USER=me",
+		"TANDEMESH_LISTEN="+listenAddr()+":"+fmt.Sprint(port),
+		"TANDEMESH_DB_PATH="+filepath.Join(dataDir, "tandemesh.db"),
+		"TANDEMESH_LOCAL_TOKEN="+localToken,
+	)
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	if err := cmd.Start(); err != nil {
+		return nil, err
+	}
+	if err := attachToJob(cmd); err != nil {
+		fmt.Fprintf(os.Stderr, "attach plane job: %v\n", err)
+	}
+	url := fmt.Sprintf("http://127.0.0.1:%d", port)
+	deadline := time.Now().Add(15 * time.Second)
+	for time.Now().Before(deadline) {
+		resp, err := http.Get(url + "/readyz")
+		if err == nil {
+			resp.Body.Close()
+			if resp.StatusCode < 500 {
+				return &localPlane{cmd: cmd, URL: url, Port: port}, nil
+			}
+		}
+		if cmd.ProcessState != nil && cmd.ProcessState.Exited() {
+			return nil, fmt.Errorf("tandemesh-plane exited during startup")
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	_ = cmd.Process.Kill()
+	return nil, fmt.Errorf("tandemesh-plane did not become ready")
+}
+
+func (p *localPlane) Stop() {
+	if p == nil || p.cmd == nil || p.cmd.Process == nil {
+		return
+	}
+	_ = p.cmd.Process.Kill()
+	_, _ = p.cmd.Process.Wait()
+}
+func listenAddr() string {
+	// Mobile pairing needs the plane to be reachable from the phone. Keep the
+	// local-token auth in front of every API, but bind the LAN interface by
+	// default. TANDEMESH_LAN=0 restores localhost-only for locked-down setups.
+	if os.Getenv("TANDEMESH_LAN") == "0" {
+		return "127.0.0.1"
+	}
+	return "0.0.0.0"
+}

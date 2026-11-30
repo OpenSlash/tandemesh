@@ -1,0 +1,15 @@
+/*
+ * Copyright (c) 2025 Huawei Device Co., Ltd. All rights reserved
+ * Use of this source code is governed by a MIT license that can be
+ * found in the LICENSE file.
+ */
+
+
+import type {RNPackageContext, RNPackage} from '@rnoh/react-native-openharmony/ts';
+import { AsyncStoragePackage } from '@react-native-ohos/async-storage';
+import { SvgPackage } from '@react-native-ohos/react-native-svg';
+import { RNSecureKeyStorePackage } from '@react-native-ohos/react-native-secure-key-store';
+
+export function createRNPackages(ctx: RNPackageContext): RNPackage[] {
+  return [new AsyncStoragePackage(ctx), new SvgPackage(ctx), new RNSecureKeyStorePackage(ctx)];
+}

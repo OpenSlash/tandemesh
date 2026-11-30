@@ -1,0 +1,281 @@
+package history
+
+import (
+	"bufio"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/klauspost/compress/zstd"
+)
+
+// TranscriptMessage is a provider-native message reconstructed from rollout
+// files. It is intentionally minimal: role + text, no broker metadata.
+type TranscriptMessage struct {
+	Role string `json:"role"`
+	Text string `json:"text"`
+	At   string `json:"at,omitempty"`
+}
+
+// TranscriptForSession reads a provider-native transcript by session id. It is
+// used for read-only display while another CLI process owns the session.
+func TranscriptForSession(home, agent, sessionID string, limit int) ([]TranscriptMessage, error) {
+	if strings.EqualFold(agent, "dsh") || strings.EqualFold(agent, "deepseek") {
+		if path := dshTranscriptPath(home, sessionID); path != "" {
+			return readDSHTranscript(path, limit)
+		}
+	}
+	entries, err := Scan(home, 500)
+	if err != nil {
+		return nil, err
+	}
+	for _, entry := range entries {
+		if entry.ID != sessionID {
+			continue
+		}
+		if agent != "" && !strings.EqualFold(entry.Agent, agent) {
+			continue
+		}
+		if entry.Path == "" {
+			continue
+		}
+		return readTranscript(entry.Agent, entry.Path, limit)
+	}
+	return nil, nil
+}
+
+func readTranscript(agent, path string, limit int) ([]TranscriptMessage, error) {
+	switch strings.ToLower(agent) {
+	case "codex":
+		return readCodexTranscript(path, limit)
+	case "dsh", "deepseek", "acp":
+		return readDSHTranscript(path, limit)
+	default:
+		return readClaudeTranscript(path, limit)
+	}
+}
+
+func dshTranscriptPath(home, sessionID string) string {
+	if strings.TrimSpace(sessionID) == "" {
+		return ""
+	}
+	matches, _ := filepath.Glob(filepath.Join(home, ".dsh", "sessions", "*", sessionID, "session.v4.jsonl.zstd"))
+	if len(matches) == 0 {
+		return ""
+	}
+	return matches[0]
+}
+
+func readDSHTranscript(path string, limit int) ([]TranscriptMessage, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	reader, err := zstd.NewReader(file)
+	if err != nil {
+		return nil, err
+	}
+	defer reader.Close()
+
+	messages := make([]TranscriptMessage, 0, 64)
+	scanner := bufio.NewScanner(reader)
+	scanner.Buffer(make([]byte, 64*1024), 4*1024*1024)
+	for scanner.Scan() {
+		var line struct {
+			Type string         `json:"type"`
+			Data map[string]any `json:"data"`
+		}
+		if json.Unmarshal(scanner.Bytes(), &line) != nil {
+			continue
+		}
+		switch line.Type {
+		case "user/message":
+			content, _ := line.Data["content"].([]any)
+			text := dshContentText(content)
+			if text == "" || strings.HasPrefix(text, "<system-reminder>") {
+				continue
+			}
+			messages = append(messages, TranscriptMessage{Role: "user", Text: text})
+		case "assistant/message":
+			message, _ := line.Data["message"].(map[string]any)
+			content, _ := message["content"].([]any)
+			text := dshContentText(content)
+			if text != "" {
+				messages = append(messages, TranscriptMessage{Role: "assistant", Text: text})
+			}
+		}
+	}
+	if err := scanner.Err(); err != nil {
+		return nil, err
+	}
+	return lastMessages(messages, limit), nil
+}
+
+func dshContentText(content []any) string {
+	var out strings.Builder
+	for _, raw := range content {
+		block, _ := raw.(map[string]any)
+		if stringValue(block["type"]) != "text" {
+			continue
+		}
+		if text := stringValue(block["text"]); text != "" {
+			if out.Len() > 0 {
+				out.WriteString("\n")
+			}
+			out.WriteString(text)
+		}
+	}
+	return strings.TrimSpace(out.String())
+}
+
+func readCodexTranscript(path string, limit int) ([]TranscriptMessage, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+
+	messages := make([]TranscriptMessage, 0, 64)
+	scanner := bufio.NewScanner(file)
+	scanner.Buffer(make([]byte, 64*1024), 4*1024*1024)
+	for scanner.Scan() {
+		var line struct {
+			Type    string         `json:"type"`
+			Payload map[string]any `json:"payload"`
+		}
+		if json.Unmarshal(scanner.Bytes(), &line) != nil || line.Type != "response_item" {
+			continue
+		}
+		if stringValue(line.Payload["type"]) != "message" {
+			continue
+		}
+		role := strings.ToLower(stringValue(line.Payload["role"]))
+		if role != "user" && role != "assistant" {
+			continue
+		}
+		text := codexTranscriptText(line.Payload["content"])
+		if text == "" || codexSkippable(text) {
+			continue
+		}
+		if role == "user" {
+			text = codexUserText(text)
+		}
+		messages = append(messages, TranscriptMessage{Role: role, Text: text})
+	}
+	if err := scanner.Err(); err != nil {
+		return nil, err
+	}
+	return lastMessages(messages, limit), nil
+}
+
+func codexTranscriptText(content any) string {
+	blocks, _ := content.([]any)
+	var out strings.Builder
+	for _, raw := range blocks {
+		block, _ := raw.(map[string]any)
+		switch stringValue(block["type"]) {
+		case "input_text", "output_text", "text":
+			if text := stringValue(block["text"]); text != "" {
+				if out.Len() > 0 {
+					out.WriteString("\n")
+				}
+				out.WriteString(text)
+			}
+		}
+	}
+	return strings.TrimSpace(out.String())
+}
+
+func codexSkippable(text string) bool {
+	trimmed := strings.TrimSpace(text)
+	for _, prefix := range []string{"<environment_context>", "<user_instructions>", "<permissions instructions>", "<skills_instructions>", "# AGENTS.md"} {
+		if strings.HasPrefix(trimmed, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+func codexUserText(text string) string {
+	trimmed := strings.TrimSpace(text)
+	if strings.HasPrefix(trimmed, "<environment_context>") {
+		return ""
+	}
+	return trimmed
+}
+
+// Claude transcripts are JSONL with a top-level "type" and optional message
+// object. We keep this best-effort; Codex is the primary observer path.
+func readClaudeTranscript(path string, limit int) ([]TranscriptMessage, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+
+	messages := make([]TranscriptMessage, 0, 64)
+	scanner := bufio.NewScanner(file)
+	scanner.Buffer(make([]byte, 64*1024), 4*1024*1024)
+	for scanner.Scan() {
+		var line struct {
+			Type    string         `json:"type"`
+			Message map[string]any `json:"message"`
+		}
+		if json.Unmarshal(scanner.Bytes(), &line) != nil {
+			continue
+		}
+		role := strings.ToLower(stringValue(line.Message["role"]))
+		if role != "user" && role != "assistant" {
+			continue
+		}
+		text := claudeContentText(line.Message["content"])
+		if text == "" {
+			continue
+		}
+		messages = append(messages, TranscriptMessage{Role: role, Text: text})
+	}
+	if err := scanner.Err(); err != nil {
+		return nil, err
+	}
+	return lastMessages(messages, limit), nil
+}
+
+func claudeContentText(content any) string {
+	switch value := content.(type) {
+	case string:
+		return strings.TrimSpace(value)
+	case []any:
+		var out strings.Builder
+		for _, raw := range value {
+			block, _ := raw.(map[string]any)
+			if stringValue(block["type"]) == "text" {
+				if text := stringValue(block["text"]); text != "" {
+					if out.Len() > 0 {
+						out.WriteString("\n")
+					}
+					out.WriteString(text)
+				}
+			}
+		}
+		return strings.TrimSpace(out.String())
+	}
+	return ""
+}
+
+func lastMessages(values []TranscriptMessage, limit int) []TranscriptMessage {
+	if limit > 0 && len(values) > limit {
+		return values[len(values)-limit:]
+	}
+	return values
+}
+
+// TranscriptPath is exposed for tests and adapters that need the rollout file.
+func TranscriptPath(home, sessionID string) string {
+	matches, _ := filepath.Glob(filepath.Join(home, ".codex", "sessions", "*", "*", "*", "rollout-*"+sessionID+"*.jsonl"))
+	if len(matches) == 0 {
+		return ""
+	}
+	return matches[0]
+}

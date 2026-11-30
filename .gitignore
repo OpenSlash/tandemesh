@@ -1,0 +1,14 @@
+bin/
+.tmp/
+*.db
+*.db-shm
+*.db-wal
+*.exe
+.env
+web/node_modules/
+web/dist/
+.DS_Store
+
+# Design docs are not published yet.
+docs/
+go-test.json
