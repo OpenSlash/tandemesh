@@ -7,6 +7,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/oklog/ulid/v2"
 
+	"github.com/OpenSlash/tandemesh/internal/brand"
 	"github.com/OpenSlash/tandemesh/internal/domain"
 )
 
@@ -41,7 +42,7 @@ func (s *Server) retryRun(w http.ResponseWriter, r *http.Request) {
 	clone.StartedAt = nil
 	clone.EndedAt = nil
 	clone.LeaseExpiresAt = nil
-	clone.Branch = "ap/" + id[len(id)-8:]
+	clone.Branch = brand.BranchPrefix() + id[len(id)-8:]
 	clone.VariantOf = orig.ID
 	clone.VariantLabel = "retry"
 	if err := s.store.CreateRun(r.Context(), &clone); err != nil {

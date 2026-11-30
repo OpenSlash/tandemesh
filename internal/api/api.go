@@ -555,7 +555,7 @@ func (s *Server) createRun(w http.ResponseWriter, r *http.Request) {
 	}
 	id := "run_" + ulid.Make().String()
 	if req.Branch == "" {
-		req.Branch = "ap/" + id[len(id)-8:]
+		req.Branch = brand.BranchPrefix() + id[len(id)-8:]
 	}
 	title := req.Work.URL
 	if title == "" {
