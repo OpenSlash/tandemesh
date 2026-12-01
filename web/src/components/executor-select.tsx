@@ -1,0 +1,62 @@
+import type { Agent, Group } from '../lib/api'
+import { useI18n } from '../lib/i18n'
+
+/** A task's executor: one agent or one group, never both. */
+export interface Executor {
+  agentId?: string
+  groupId?: string
+}
+
+/**
+ * One list for a task's executor, agents and groups shown apart. An executor
+ * no longer listed (deleted, another workspace) still shows by its id.
+ */
+export function ExecutorSelect({
+  agents,
+  groups,
+  value,
+  onChange,
+  className,
+}: {
+  agents: Agent[]
+  groups: Group[]
+  value: Executor
+  onChange: (value: Executor) => void
+  className?: string
+}) {
+  const { t } = useI18n()
+  const current = value.groupId ? `group:${value.groupId}` : value.agentId ? `agent:${value.agentId}` : ''
+  const missingAgent = value.agentId && !value.groupId && !agents.some((a) => a.id === value.agentId)
+  const missingGroup = value.groupId && !groups.some((g) => g.id === value.groupId)
+  return (
+    <select
+      className={className}
+      value={current}
+      onChange={(e) => {
+        const [kind, ...rest] = e.target.value.split(':')
+        const id = rest.join(':')
+        onChange(kind === 'group' ? { groupId: id } : kind === 'agent' ? { agentId: id } : {})
+      }}
+    >
+      <option value="">{t('tasks.executor')}</option>
+      <optgroup label={t('tasks.agent')}>
+        {missingAgent && <option value={`agent:${value.agentId}`}>{value.agentId}</option>}
+        {agents.map((a) => (
+          <option key={a.id} value={`agent:${a.id}`}>
+            {a.name}
+          </option>
+        ))}
+      </optgroup>
+      {(groups.length > 0 || missingGroup) && (
+        <optgroup label={t('tasks.group')}>
+          {missingGroup && <option value={`group:${value.groupId}`}>{value.groupId}</option>}
+          {groups.map((g) => (
+            <option key={g.id} value={`group:${g.id}`}>
+              {g.name}
+            </option>
+          ))}
+        </optgroup>
+      )}
+    </select>
+  )
+}

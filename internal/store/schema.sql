@@ -188,6 +188,29 @@ CREATE TABLE IF NOT EXISTS group_members (
     PRIMARY KEY (group_id, agent_id)
 );
 
+CREATE TABLE IF NOT EXISTS group_memories (
+    id            TEXT PRIMARY KEY,
+    group_id      TEXT NOT NULL,
+    body          TEXT NOT NULL,
+    source        TEXT NOT NULL DEFAULT '',
+    created_at_ms INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS group_memories_group_idx ON group_memories(group_id, created_at_ms);
+
+-- One task worked by a group. state_json holds the plan and phase runs.
+CREATE TABLE IF NOT EXISTS group_runs (
+    id            TEXT PRIMARY KEY,
+    workspace_id  TEXT NOT NULL,
+    group_id      TEXT NOT NULL,
+    task_id       TEXT NOT NULL,
+    status        TEXT NOT NULL,
+    state_json    TEXT NOT NULL DEFAULT '{}',
+    created_at_ms INTEGER NOT NULL,
+    updated_at_ms INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS group_runs_task_idx ON group_runs(task_id, created_at_ms);
+CREATE INDEX IF NOT EXISTS group_runs_status_idx ON group_runs(status);
+
 INSERT INTO workspaces (id, name, slug, created_at_ms) VALUES ('ws_default', 'Default', 'default', 0) ON CONFLICT DO NOTHING;
 INSERT INTO groups (id, workspace_id, name, description, created_at_ms) VALUES ('grp_core', 'ws_default', 'Core team', '', 0) ON CONFLICT DO NOTHING;
 

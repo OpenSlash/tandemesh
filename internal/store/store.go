@@ -803,14 +803,6 @@ func (s *Store) CreateGroup(ctx context.Context, g *domain.Group) error {
 	return err
 }
 
-// AddGroupMember upserts a member role.
-func (s *Store) AddGroupMember(ctx context.Context, m *domain.GroupMember) error {
-	_, err := s.db.ExecContext(ctx, `INSERT INTO group_members (group_id, agent_id, role) VALUES (?,?,?)
-		ON CONFLICT(group_id, agent_id) DO UPDATE SET role = excluded.role`,
-		m.GroupID, m.AgentID, m.Role)
-	return err
-}
-
 // ListGroupMembers returns members of a group.
 func (s *Store) ListGroupMembers(ctx context.Context, groupID string) ([]*domain.GroupMember, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT group_id, agent_id, role FROM group_members WHERE group_id = ? ORDER BY agent_id`, groupID)

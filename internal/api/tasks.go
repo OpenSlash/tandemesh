@@ -225,10 +225,9 @@ type teamRoleRequest struct {
 }
 
 type teamRequest struct {
-	Repo    string            `json:"repo"`
-	Base    string            `json:"base"`
-	GroupID string            `json:"groupId"`
-	Roles   []teamRoleRequest `json:"roles"`
+	Repo  string            `json:"repo"`
+	Base  string            `json:"base"`
+	Roles []teamRoleRequest `json:"roles"`
 }
 
 // startTaskTeam assigns a standard crew to one task.
@@ -258,33 +257,10 @@ func (s *Server) startTaskTeam(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "E_BODY", err.Error())
 		return
 	}
-	if len(req.Roles) == 0 && req.GroupID == "" {
-		writeErr(w, http.StatusBadRequest, "E_ROLES", "roles or groupId is required")
+	// A group works a task through its lead: POST /tasks/{id}/group-runs.
+	if len(req.Roles) == 0 {
+		writeErr(w, http.StatusBadRequest, "E_ROLES", "roles is required")
 		return
-	}
-	if req.GroupID != "" {
-		group, err := s.store.GetGroup(r.Context(), req.GroupID)
-		if err != nil {
-			writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
-			return
-		}
-		if group == nil || group.WorkspaceID != task.WorkspaceID {
-			writeErr(w, http.StatusBadRequest, "E_GROUP", "group is not in this workspace")
-			return
-		}
-		members, err := s.store.ListGroupMembers(r.Context(), group.ID)
-		if err != nil {
-			writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
-			return
-		}
-		req.Roles = make([]teamRoleRequest, 0, len(members))
-		for _, member := range members {
-			role := member.Role
-			if role == "" {
-				role = domain.RoleImplementer
-			}
-			req.Roles = append(req.Roles, teamRoleRequest{Role: role, AgentID: member.AgentID})
-		}
 	}
 	items, err := s.launchTeam(r.Context(), task, req.Repo, req.Base, req.Roles)
 	if err != nil {

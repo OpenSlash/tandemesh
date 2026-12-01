@@ -632,11 +632,66 @@ type Group struct {
 	CreatedAt   time.Time `json:"createdAt"`
 }
 
-// GroupMember links an agent to a group with a role.
+// GroupMember links an agent to a group with a role. A group has at most one
+// lead, who receives the group's tasks and decides who works on them.
 type GroupMember struct {
 	GroupID string `json:"groupId"`
 	AgentID string `json:"agentId"`
 	Role    string `json:"role"`
+}
+
+// GroupMemory is a lesson a group keeps across tasks. It is an execution
+// fact, written by members or people, and goes into every member's prompt.
+type GroupMemory struct {
+	ID        string    `json:"id"`
+	GroupID   string    `json:"groupId"`
+	Body      string    `json:"body"`
+	Source    string    `json:"source"` // run id, or "manual"
+	CreatedAt time.Time `json:"createdAt"`
+}
+
+// Group run phases, in order. A run without a reviewer skips review; one
+// with a single piece of work skips the summary.
+const (
+	GroupPhasePlan    = "plan"
+	GroupPhaseWork    = "work"
+	GroupPhaseReview  = "review"
+	GroupPhaseSummary = "summary"
+
+	GroupRunRunning   = "running"
+	GroupRunSucceeded = "succeeded"
+	GroupRunFailed    = "failed"
+	GroupRunCancelled = "cancelled"
+)
+
+// GroupRun is one task worked by a group: the lead plans, members work
+// (several at once, or one after another), a reviewer checks, and the lead
+// sums up. The group is the task's only executor; its members are not.
+type GroupRun struct {
+	ID           string            `json:"id"`
+	WorkspaceID  string            `json:"workspaceId"`
+	GroupID      string            `json:"groupId"`
+	TaskID       string            `json:"taskId"`
+	Status       string            `json:"status"`
+	Phase        string            `json:"phase"`
+	Round        int               `json:"round"`
+	Repo         string            `json:"repo,omitempty"`
+	Sequential   bool              `json:"sequential"`
+	Assignments  []GroupAssignment `json:"assignments"`
+	PlanRunID    string            `json:"planRunId,omitempty"`
+	ReviewRunID  string            `json:"reviewRunId,omitempty"`
+	SummaryRunID string            `json:"summaryRunId,omitempty"`
+	Feedback     string            `json:"feedback,omitempty"`
+	Error        string            `json:"error,omitempty"`
+	CreatedAt    time.Time         `json:"createdAt"`
+	UpdatedAt    time.Time         `json:"updatedAt"`
+}
+
+// GroupAssignment is one member's part of a group run.
+type GroupAssignment struct {
+	AgentID string `json:"agentId"`
+	Task    string `json:"task"`
+	RunID   string `json:"runId,omitempty"`
 }
 
 type CommentThread struct {

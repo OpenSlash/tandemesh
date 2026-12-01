@@ -35,6 +35,8 @@ const Version = "0.1.0-dev"
 
 // Server wires configuration, storage and scheduling into an HTTP handler.
 type Server struct {
+	// groupMu serializes group run steps: the loop and handlers both advance them.
+	groupMu      sync.Mutex
 	cfg          config.Config
 	store        *store.Store
 	sched        *scheduler.Scheduler
@@ -313,7 +315,16 @@ func (s *Server) Router() http.Handler {
 		r.Get("/groups", s.listGroups)
 		r.Post("/groups", s.createGroup)
 		r.Get("/groups/{id}", s.getGroup)
+		r.Patch("/groups/{id}", s.updateGroup)
+		r.Delete("/groups/{id}", s.deleteGroup)
 		r.Post("/groups/{id}/members", s.addGroupMember)
+		r.Delete("/groups/{id}/members/{agentId}", s.removeGroupMember)
+		r.Get("/groups/{id}/memories", s.listGroupMemories)
+		r.Post("/groups/{id}/memories", s.addGroupMemory)
+		r.Delete("/groups/{id}/memories/{memoryId}", s.deleteGroupMemory)
+		r.Get("/tasks/{id}/group-runs", s.listTaskGroupRuns)
+		r.Post("/tasks/{id}/group-runs", s.createGroupRun)
+		r.Post("/group-runs/{id}/cancel", s.cancelGroupRun)
 		r.Get("/me", s.me)
 		r.Get("/search", s.search)
 		r.Get("/runs/{id}/events", s.streamEvents)
@@ -618,7 +629,7 @@ func (s *Server) cancelRun(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "E_NOT_FOUND", "run not found")
 		return
 	}
-	ok, err := s.store.CancelRun(r.Context(), id)
+	ok, err := s.cancelRunNow(r.Context(), id, "api")
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 		return
@@ -627,11 +638,25 @@ func (s *Server) cancelRun(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusConflict, "E_STATE", "run is not cancellable")
 		return
 	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "cancelled"})
+}
+
+// cancelRunNow cancels a run and tells its machine to stop it. It reports
+// false when the run had already ended.
+func (s *Server) cancelRunNow(ctx context.Context, id, by string) (bool, error) {
+	run, err := s.store.GetRun(ctx, id)
+	if err != nil || run == nil {
+		return false, err
+	}
+	ok, err := s.store.CancelRun(ctx, id)
+	if err != nil || !ok {
+		return false, err
+	}
 	if run.MachineID != "" {
 		s.hub.Send(run.MachineID, hub.Message{Type: "run.cancel", RunID: id, Fence: run.Fence})
 	}
-	_, _ = s.store.AppendEvent(r.Context(), id, "run.cancelled", map[string]any{"by": "api"})
-	writeJSON(w, http.StatusOK, map[string]string{"status": "cancelled"})
+	_, _ = s.store.AppendEvent(ctx, id, "run.cancelled", map[string]any{"by": by})
+	return true, nil
 }
 
 func (s *Server) streamEvents(w http.ResponseWriter, r *http.Request) {

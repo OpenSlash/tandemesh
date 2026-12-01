@@ -4,6 +4,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Bot, Columns3, LayoutList, ListTodo, Pencil, Trash2 } from 'lucide-react'
 import { api, type Task, type TaskActivityItem } from '../lib/api'
+import { ExecutorSelect } from '../components/executor-select'
 import { useWorkspace } from '../lib/workspace'
 import { cn, compactId } from '../lib/utils'
 import { Button } from '../components/ui/button'
@@ -568,6 +569,7 @@ function TaskDrawer({ id, onClose }: { id: string; onClose: () => void }) {
   })
   const start = useMutation({
     mutationFn: async () => {
+      if (group) return api.startGroupRun(id, { groupId: group })
       if (agent) await api.assignTask(id, { agentId: agent })
       return api.startTaskRun(id, { agentId: agent, repo: '', role: 'lead', prompt: extra.trim() || undefined })
     },
@@ -626,16 +628,16 @@ function TaskDrawer({ id, onClose }: { id: string; onClose: () => void }) {
           <span className={group ? "flex h-7 w-7 items-center justify-center rounded-full bg-accent2/15 text-[12px] font-medium text-accent2" : "flex h-7 w-7 items-center justify-center rounded-full bg-fg/10 text-[12px] font-medium text-fg"}>
             {selectedName ? selectedName.slice(0, 1) : "?"}
           </span>
-          <select className="h-7 rounded border border-line2 bg-panel px-2 text-[11px]" value={agent} onChange={(e) => { setAgent(e.target.value); setGroup('') }}>
-            <option value="">{t('tasks.agent')}</option>
-            {agent && !(agentsData?.items ?? []).some((a) => a.id === agent) && <option value={agent}>{agent}</option>}
-            {(agentsData?.items ?? []).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-          </select>
-          <select className="h-7 rounded border border-line2 bg-panel px-2 text-[11px]" value={group} onChange={(e) => { setGroup(e.target.value); setAgent('') }}>
-            <option value="">{t('tasks.group')}</option>
-            {group && !(groupsData?.items ?? []).some((g) => g.id === group) && <option value={group}>{group}</option>}
-            {(groupsData?.items ?? []).map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
-          </select>
+          <ExecutorSelect
+            className="h-7 rounded border border-line2 bg-panel px-2 text-[11px]"
+            agents={agentsData?.items ?? []}
+            groups={groupsData?.items ?? []}
+            value={{ agentId: agent, groupId: group }}
+            onChange={(next) => {
+              setAgent(next.agentId ?? '')
+              setGroup(next.groupId ?? '')
+            }}
+          />
           <Button size="sm" variant="ghost" disabled={!agent && !group} onClick={() => assign.mutate()}>{t('task.assign')}</Button>
           {(task?.assigneeAgentId || task?.assigneeGroupId) && (
             <Button size="sm" variant="ghost" onClick={() => unassign.mutate()}>{t('tasks.unassign')}</Button>
@@ -643,7 +645,7 @@ function TaskDrawer({ id, onClose }: { id: string; onClose: () => void }) {
           <Button size="sm" variant="primary" disabled={(task?.activeRuns ?? 0) > 0 || summon.isPending || start.isPending} onClick={() => summon.mutate()}>
             {(task?.activeRuns ?? 0) > 0 ? t('tasks.summonRunning') : t('tasks.summonAgent')}
           </Button>
-          <Button size="sm" variant="ghost" disabled={(task?.activeRuns ?? 0) > 0 || !agent || start.isPending} onClick={() => start.mutate()}>
+          <Button size="sm" variant="ghost" disabled={(task?.activeRuns ?? 0) > 0 || (!agent && !group) || start.isPending} onClick={() => start.mutate()}>
             {(task?.activeRuns ?? 0) > 0 || start.isPending ? 'Running...' : t('task.start')}
           </Button>
           <Link to={`/tasks/${id}`} className="ml-auto text-[11px] text-accent2 hover:underline">{t('meta.openLink')}</Link>

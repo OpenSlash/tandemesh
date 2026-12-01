@@ -444,6 +444,40 @@ export interface GroupMember {
   role: string
 }
 
+/** A lesson a group keeps across tasks; every member's prompt includes it. */
+export interface GroupMemory {
+  id: string
+  groupId: string
+  body: string
+  /** The run that wrote it, or "manual". */
+  source: string
+  createdAt: string
+}
+
+export interface GroupAssignment {
+  agentId: string
+  task: string
+  runId?: string
+}
+
+/** One task worked by a group: the lead plans, members work, a reviewer checks. */
+export interface GroupRun {
+  id: string
+  groupId: string
+  taskId: string
+  status: 'running' | 'succeeded' | 'failed' | 'cancelled'
+  phase: 'plan' | 'work' | 'review' | 'summary'
+  round: number
+  sequential: boolean
+  assignments: GroupAssignment[]
+  planRunId?: string
+  reviewRunId?: string
+  summaryRunId?: string
+  feedback?: string
+  error?: string
+  createdAt: string
+}
+
 export interface WorkItem {
   ref: {
     provider: string
@@ -1442,6 +1476,21 @@ export const api = {
       headers: JSON_HEADERS,
       body: JSON.stringify(body),
     }),
+  updateGroup: (id: string, body: { name: string; description: string }) =>
+    request<Group>(`/api/v1/groups/${id}`, { method: 'PATCH', headers: JSON_HEADERS, body: JSON.stringify(body) }),
+  deleteGroup: (id: string) => request<void>(`/api/v1/groups/${id}`, { method: 'DELETE' }),
+  removeGroupMember: (id: string, agentId: string) =>
+    request<void>(`/api/v1/groups/${id}/members/${encodeURIComponent(agentId)}`, { method: 'DELETE' }),
+  groupMemories: (id: string) => request<List<GroupMemory>>(`/api/v1/groups/${id}/memories`),
+  addGroupMemory: (id: string, body: string) =>
+    request<GroupMemory>(`/api/v1/groups/${id}/memories`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ body }) }),
+  deleteGroupMemory: (id: string, memoryId: string) =>
+    request<void>(`/api/v1/groups/${id}/memories/${memoryId}`, { method: 'DELETE' }),
+  taskGroupRuns: (taskId: string) => request<List<GroupRun>>(`/api/v1/tasks/${taskId}/group-runs`),
+  /** Hands the task to a group; its lead decides who works on it. */
+  startGroupRun: (taskId: string, body: { groupId: string; repo?: string }) =>
+    request<GroupRun>(`/api/v1/tasks/${taskId}/group-runs`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(body) }),
+  cancelGroupRun: (id: string) => request<GroupRun>(`/api/v1/group-runs/${id}/cancel`, { method: 'POST' }),
 
   work: (provider: string, instance?: string) => {
     const query = new URLSearchParams({ provider })
@@ -1686,7 +1735,7 @@ export const api = {
     }),
   startTaskTeam: (
     id: string,
-    body: { repo: string; groupId?: string; roles: { role: string; agentId: string }[] },
+    body: { repo: string; roles: { role: string; agentId: string }[] },
   ) =>
     request<{ items: Run[] }>(`/api/v1/tasks/${id}/team`, {
       method: 'POST',

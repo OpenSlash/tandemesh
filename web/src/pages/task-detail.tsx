@@ -4,6 +4,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, ExternalLink, Play, Bot, Users } from 'lucide-react'
 import { PRODUCT_COMMAND } from '../lib/brand'
 import { api, hasFeature, type TaskActivityItem } from '../lib/api'
+import { ExecutorSelect } from '../components/executor-select'
+import { GroupRunCard } from '../components/group-run-card'
 import { useI18n, type TFunction } from '../lib/i18n'
 import { mergeMessageChunks } from '../lib/events'
 import { cn, compactId } from '../lib/utils'
@@ -33,7 +35,6 @@ export default function TaskDetailPage() {
   const [open, setOpen] = useState(false)
   const [teamOpen, setTeamOpen] = useState(false)
   const [teamRepo, setTeamRepo] = useState('')
-  const [teamGroup, setTeamGroup] = useState('')
   const [teamAgents, setTeamAgents] = useState({ lead: 'claude', implementer: 'codex', reviewer: 'claude' })
 
   const { data, isLoading, error } = useQuery({
@@ -82,8 +83,14 @@ export default function TaskDetailPage() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['task', id] }),
   })
   useEffect(() => {
-    if (task?.assigneeAgentId) setAgentId(task.assigneeAgentId)
-  }, [task?.assigneeAgentId])
+    if (task?.assigneeGroupId) {
+      setAssignGroup(task.assigneeGroupId)
+      setAgentId('')
+    } else if (task?.assigneeAgentId) {
+      setAgentId(task.assigneeAgentId)
+      setAssignGroup('')
+    }
+  }, [task?.assigneeAgentId, task?.assigneeGroupId])
   useEffect(() => {
     const value = (key: string, prefix: string) =>
       task?.fields?.[key]?.[0] ??
@@ -254,6 +261,7 @@ export default function TaskDetailPage() {
 
   const start = useMutation({
     mutationFn: async () => {
+      if (assignGroup) return api.startGroupRun(id, { groupId: assignGroup, repo })
       if (agentId) await api.assignTask(id, { agentId })
       return api.startTaskRun(id, { agentId, repo, role, prompt: prompt || undefined })
     },
@@ -261,6 +269,7 @@ export default function TaskDetailPage() {
       setOpen(false)
       setPrompt('')
       qc.invalidateQueries({ queryKey: ['task', id] })
+      qc.invalidateQueries({ queryKey: ['task-group-runs', id] })
     },
   })
   const assign = useMutation({
@@ -269,17 +278,13 @@ export default function TaskDetailPage() {
   })
   const startTeam = useMutation({
     mutationFn: async () => {
-      if (teamGroup) await api.assignTask(id, { groupId: teamGroup })
       return api.startTaskTeam(id, {
         repo: teamRepo,
-        groupId: teamGroup || undefined,
-        roles: teamGroup
-          ? []
-          : [
-              { role: 'lead', agentId: teamAgents.lead },
-              { role: 'implementer', agentId: teamAgents.implementer },
-              { role: 'reviewer', agentId: teamAgents.reviewer },
-            ],
+        roles: [
+          { role: 'lead', agentId: teamAgents.lead },
+          { role: 'implementer', agentId: teamAgents.implementer },
+          { role: 'reviewer', agentId: teamAgents.reviewer },
+        ],
       })
     },
     onSuccess: () => {
@@ -364,23 +369,7 @@ export default function TaskDetailPage() {
                         placeholder="acme/api"
                       />
                     </label>
-                    <label className="text-[12px] text-muted">
-                      {t('task.groupOptional')}
-                      <select
-                        className="mt-1 h-8 w-full rounded-md border border-line2 bg-panel px-2 text-[13px]"
-                        value={teamGroup}
-                        onChange={(e) => setTeamGroup(e.target.value)}
-                      >
-                        <option value="">{t('task.manualAgents')}</option>
-                        {groups.map((group) => (
-                          <option key={group.id} value={group.id}>
-                            {group.name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    {!teamGroup &&
-                      (['lead', 'implementer', 'reviewer'] as const).map((r) => (
+                    {(['lead', 'implementer', 'reviewer'] as const).map((r) => (
                         <label key={r} className="text-[12px] text-muted">
                           {t(`roles.${r}`)}
                           <Input
@@ -419,35 +408,19 @@ export default function TaskDetailPage() {
                   }}
                 >
                   <label className="text-[12px] text-muted">
-                    {t('providers.group')}
-                    <select
+                    {t('tasks.executor')}
+                    <ExecutorSelect
                       className="mt-1 h-8 w-full rounded-md border border-line2 bg-panel px-2 text-[13px]"
-                      value={assignGroup}
-                      onChange={(e) => setAssignGroup(e.target.value)}
-                    >
-                      <option value="">—</option>
-                      {groups.map((group) => (
-                        <option key={group.id} value={group.id}>
-                          {group.name}
-                        </option>
-                      ))}
-                    </select>
+                      agents={agents}
+                      groups={groups}
+                      value={{ agentId, groupId: assignGroup }}
+                      onChange={(next) => {
+                        setAgentId(next.agentId ?? '')
+                        setAssignGroup(next.groupId ?? '')
+                      }}
+                    />
                   </label>
-                  <label className="text-[12px] text-muted">
-                    {t('common.agent')}
-                    <select
-                      className="mt-1 h-8 w-full rounded-md border border-line2 bg-panel px-2 text-[13px]"
-                      value={agentId}
-                      onChange={(e) => setAgentId(e.target.value)}
-                    >
-                      {agents.map((agent) => (
-                        <option key={agent.id} value={agent.id}>
-                          {agent.name} · {agent.backend}
-                        </option>
-                      ))}
-                      {agents.length === 0 && <option value="claude">claude</option>}
-                    </select>
-                  </label>
+                  {!assignGroup && (
                   <label className="text-[12px] text-muted">
                     {t('common.role')}
                     <select
@@ -460,6 +433,7 @@ export default function TaskDetailPage() {
                       <option value="reviewer">{t('roles.reviewer')}</option>
                     </select>
                   </label>
+                  )}
                   <label className="text-[12px] text-muted">
                     {t('common.repository')}
                     <Input
@@ -487,12 +461,12 @@ export default function TaskDetailPage() {
                     <Button
                       type="button"
                       variant="ghost"
-                      disabled={!agentId || assign.isPending}
+                      disabled={(!agentId && !assignGroup) || assign.isPending}
                       onClick={() => assign.mutate()}
                     >
                       {t('task.assign')}
                     </Button>
-                    <Button type="submit" variant="primary" disabled={start.isPending}>
+                    <Button type="submit" variant="primary" disabled={(!agentId && !assignGroup) || start.isPending}>
                       {t('task.start')}
                     </Button>
                   </div>
@@ -857,6 +831,8 @@ export default function TaskDetailPage() {
                   <p className="mt-1 text-[11.5px] text-err">{String(sendCommand.error.message)}</p>
                 )}
               </div>
+
+              <GroupRunCard taskId={id} agents={agents} groups={groups} />
 
               <div className="overflow-hidden rounded-lg border border-line">
                 <header className="flex items-center justify-between border-b border-line bg-panel/60 px-3 py-2">

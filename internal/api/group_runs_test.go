@@ -1,0 +1,235 @@
+package api
+
+import (
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/OpenSlash/tandemesh/internal/config"
+	"github.com/OpenSlash/tandemesh/internal/domain"
+	"github.com/OpenSlash/tandemesh/internal/hub"
+	"github.com/OpenSlash/tandemesh/internal/store"
+)
+
+func newGroupTestServer(t *testing.T) (*httptest.Server, *store.Store, *Server) {
+	t.Helper()
+	dbPath := filepath.Join(t.TempDir(), "test.db")
+	st, err := store.Open(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	if err := st.Migrate(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	srv := New(config.Config{User: "alice", DBPath: dbPath}, st, nil, hub.New(), testRegistry(), nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	ts := httptest.NewServer(srv.Router())
+	t.Cleanup(ts.Close)
+	return ts, st, srv
+}
+
+// finishRun ends a run with a reply, as an agent would.
+func finishRun(t *testing.T, st *store.Store, runID string, status domain.RunStatus, reply string) {
+	t.Helper()
+	if _, err := st.AppendEvent(t.Context(), runID, "agent.message.complete", map[string]any{"role": "assistant", "text": reply}); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := st.UpdateStatus(t.Context(), runID, domain.RunQueued, status, "", ""); err != nil || !ok {
+		t.Fatalf("finish %s: ok=%v err=%v", runID, ok, err)
+	}
+}
+
+func groupWithMembers(t *testing.T, url string, members ...[2]string) domain.Group {
+	t.Helper()
+	group := postJSON[domain.Group](t, url+"/api/v1/groups", map[string]string{
+		"workspaceId": "ws_default", "name": "Launch crew", "description": "Ship small, tested changes.",
+	})
+	for _, m := range members {
+		postJSON[domain.GroupMember](t, url+"/api/v1/groups/"+group.ID+"/members", map[string]string{"agentId": m[0], "role": m[1]})
+	}
+	return group
+}
+
+func importTask(t *testing.T, url, id string) domain.Task {
+	t.Helper()
+	return postJSON[domain.Task](t, url+"/api/v1/work/import", map[string]any{
+		"provider": "github", "instance": "acme/api", "type": "issue", "id": id, "title": "fix checkout",
+	})
+}
+
+func TestGroupLeadPlansMembersWorkReviewerLoops(t *testing.T) {
+	ts, st, srv := newGroupTestServer(t)
+	ctx := t.Context()
+	group := groupWithMembers(t, ts.URL, [2]string{"claude", "lead"}, [2]string{"codex", "implementer"}, [2]string{"gemini", "reviewer"})
+	task := importTask(t, ts.URL, "501")
+
+	gr := postJSON[domain.GroupRun](t, ts.URL+"/api/v1/tasks/"+task.ID+"/group-runs", map[string]any{"groupId": group.ID, "repo": "acme/api"})
+	if gr.Phase != domain.GroupPhasePlan || gr.PlanRunID == "" {
+		t.Fatalf("started = %+v", gr)
+	}
+	plan, _ := st.GetRun(ctx, gr.PlanRunID)
+	if plan.AgentID != "claude" || !strings.Contains(plan.Prompt, "Ship small, tested changes.") {
+		t.Fatalf("plan run = %s %q", plan.AgentID, plan.Prompt)
+	}
+	if got, _ := st.GetTask(ctx, task.ID); got.AssigneeGroupID != group.ID {
+		t.Fatalf("task executor = %q", got.AssigneeGroupID)
+	}
+
+	finishRun(t, st, gr.PlanRunID, domain.RunSucceeded, "Split it.\n```json\n"+
+		`{"sequential": false, "assignments": [{"agentId": "codex", "task": "fix the API"}, {"agentId": "claude", "task": "fix the UI"}, {"agentId": "stranger", "task": "x"}]}`+"\n```")
+	srv.AdvanceGroupRuns(ctx)
+	gr1, _ := st.GetGroupRun(ctx, gr.ID)
+	if gr1.Phase != domain.GroupPhaseWork || len(gr1.Assignments) != 2 || gr1.Assignments[0].RunID == "" || gr1.Assignments[1].RunID == "" {
+		t.Fatalf("work = %+v", gr1)
+	}
+	api, _ := st.GetRun(ctx, gr1.Assignments[0].RunID)
+	if api.AgentID != "codex" || !strings.Contains(api.Prompt, "fix the API") {
+		t.Fatalf("member run = %s %q", api.AgentID, api.Prompt)
+	}
+
+	finishRun(t, st, gr1.Assignments[0].RunID, domain.RunSucceeded, "API fixed.\nMEMORY: run make test before pushing")
+	finishRun(t, st, gr1.Assignments[1].RunID, domain.RunSucceeded, "UI fixed.")
+	srv.AdvanceGroupRuns(ctx)
+	gr2, _ := st.GetGroupRun(ctx, gr.ID)
+	if gr2.Phase != domain.GroupPhaseReview || gr2.ReviewRunID == "" {
+		t.Fatalf("review = %+v", gr2)
+	}
+	review, _ := st.GetRun(ctx, gr2.ReviewRunID)
+	if review.AgentID != "gemini" || !strings.Contains(review.Prompt, "API fixed.") || !strings.Contains(review.Prompt, "UI fixed.") {
+		t.Fatalf("review prompt = %q", review.Prompt)
+	}
+
+	// The reviewer sends it back: every part runs again with the feedback.
+	finishRun(t, st, gr2.ReviewRunID, domain.RunSucceeded, "Missing a test.\nVERDICT: CHANGES add a regression test")
+	srv.AdvanceGroupRuns(ctx)
+	gr3, _ := st.GetGroupRun(ctx, gr.ID)
+	if gr3.Phase != domain.GroupPhaseWork || gr3.Round != 1 || gr3.Assignments[0].RunID == gr1.Assignments[0].RunID {
+		t.Fatalf("second round = %+v", gr3)
+	}
+	retry, _ := st.GetRun(ctx, gr3.Assignments[0].RunID)
+	if !strings.Contains(retry.Prompt, "add a regression test") || !strings.Contains(retry.Prompt, "run make test before pushing") {
+		t.Fatalf("retry prompt lacks feedback or memory: %q", retry.Prompt)
+	}
+
+	finishRun(t, st, gr3.Assignments[0].RunID, domain.RunSucceeded, "API fixed with a test.")
+	finishRun(t, st, gr3.Assignments[1].RunID, domain.RunSucceeded, "UI fixed.")
+	srv.AdvanceGroupRuns(ctx)
+	gr4, _ := st.GetGroupRun(ctx, gr.ID)
+	finishRun(t, st, gr4.ReviewRunID, domain.RunSucceeded, "VERDICT: APPROVED")
+	srv.AdvanceGroupRuns(ctx)
+	gr5, _ := st.GetGroupRun(ctx, gr.ID)
+	if gr5.Phase != domain.GroupPhaseSummary || gr5.SummaryRunID == "" {
+		t.Fatalf("summary = %+v", gr5)
+	}
+	summary, _ := st.GetRun(ctx, gr5.SummaryRunID)
+	if summary.AgentID != "claude" {
+		t.Fatalf("summary by %s", summary.AgentID)
+	}
+	finishRun(t, st, gr5.SummaryRunID, domain.RunSucceeded, "Both fixed.\nMEMORY: checkout has UI and API halves")
+	srv.AdvanceGroupRuns(ctx)
+	done, _ := st.GetGroupRun(ctx, gr.ID)
+	if done.Status != domain.GroupRunSucceeded {
+		t.Fatalf("done = %+v", done)
+	}
+	memories, _ := st.ListGroupMemories(ctx, group.ID, 10)
+	if len(memories) != 2 {
+		t.Fatalf("memories = %+v", memories)
+	}
+	notes, _ := st.ListTaskNotes(ctx, task.ID)
+	if len(notes) == 0 || !strings.HasPrefix(notes[0].Body, "Plan (in parallel)") {
+		t.Fatalf("notes = %+v", notes)
+	}
+}
+
+func TestSingleMemberGroupWorksWithoutPlanning(t *testing.T) {
+	ts, st, srv := newGroupTestServer(t)
+	group := groupWithMembers(t, ts.URL, [2]string{"claude", "lead"})
+	task := importTask(t, ts.URL, "502")
+	gr := postJSON[domain.GroupRun](t, ts.URL+"/api/v1/tasks/"+task.ID+"/group-runs", map[string]any{"groupId": group.ID})
+	if gr.PlanRunID != "" || len(gr.Assignments) != 1 || gr.Assignments[0].RunID == "" {
+		t.Fatalf("started = %+v", gr)
+	}
+	finishRun(t, st, gr.Assignments[0].RunID, domain.RunSucceeded, "done")
+	srv.AdvanceGroupRuns(t.Context())
+	if got, _ := st.GetGroupRun(t.Context(), gr.ID); got.Status != domain.GroupRunSucceeded {
+		t.Fatalf("got = %+v", got)
+	}
+}
+
+func TestSequentialPlanStartsPartsInOrder(t *testing.T) {
+	ts, st, srv := newGroupTestServer(t)
+	group := groupWithMembers(t, ts.URL, [2]string{"claude", "lead"}, [2]string{"codex", "implementer"})
+	task := importTask(t, ts.URL, "503")
+	gr := postJSON[domain.GroupRun](t, ts.URL+"/api/v1/tasks/"+task.ID+"/group-runs", map[string]any{"groupId": group.ID})
+	finishRun(t, st, gr.PlanRunID, domain.RunSucceeded, "```json\n"+
+		`{"sequential": true, "assignments": [{"agentId": "codex", "task": "write the migration"}, {"agentId": "claude", "task": "use it"}]}`+"\n```")
+	srv.AdvanceGroupRuns(t.Context())
+	got, _ := st.GetGroupRun(t.Context(), gr.ID)
+	if !got.Sequential || got.Assignments[0].RunID == "" || got.Assignments[1].RunID != "" {
+		t.Fatalf("first part = %+v", got)
+	}
+	finishRun(t, st, got.Assignments[0].RunID, domain.RunSucceeded, "migration 0042 added")
+	srv.AdvanceGroupRuns(t.Context())
+	got, _ = st.GetGroupRun(t.Context(), gr.ID)
+	second, _ := st.GetRun(t.Context(), got.Assignments[1].RunID)
+	if second == nil || !strings.Contains(second.Prompt, "migration 0042 added") {
+		t.Fatalf("second part = %+v", got)
+	}
+}
+
+func TestFailedMemberRunFailsTheGroupRun(t *testing.T) {
+	ts, st, srv := newGroupTestServer(t)
+	group := groupWithMembers(t, ts.URL, [2]string{"claude", "lead"})
+	task := importTask(t, ts.URL, "504")
+	gr := postJSON[domain.GroupRun](t, ts.URL+"/api/v1/tasks/"+task.ID+"/group-runs", map[string]any{"groupId": group.ID})
+	finishRun(t, st, gr.Assignments[0].RunID, domain.RunFailed, "")
+	srv.AdvanceGroupRuns(t.Context())
+	got, _ := st.GetGroupRun(t.Context(), gr.ID)
+	if got.Status != domain.GroupRunFailed || got.Error == "" {
+		t.Fatalf("got = %+v", got)
+	}
+}
+
+func TestCancelGroupRunStopsMemberRuns(t *testing.T) {
+	ts, st, _ := newGroupTestServer(t)
+	group := groupWithMembers(t, ts.URL, [2]string{"claude", "lead"})
+	task := importTask(t, ts.URL, "505")
+	gr := postJSON[domain.GroupRun](t, ts.URL+"/api/v1/tasks/"+task.ID+"/group-runs", map[string]any{"groupId": group.ID})
+	cancelled := postJSON[domain.GroupRun](t, ts.URL+"/api/v1/group-runs/"+gr.ID+"/cancel", map[string]any{})
+	if cancelled.Status != domain.GroupRunCancelled {
+		t.Fatalf("cancelled = %+v", cancelled)
+	}
+	if run, _ := st.GetRun(t.Context(), gr.Assignments[0].RunID); run.Status != domain.RunCancelled {
+		t.Fatalf("member run = %s", run.Status)
+	}
+}
+
+func TestGroupHasOneLead(t *testing.T) {
+	ts, _, _ := newGroupTestServer(t)
+	group := groupWithMembers(t, ts.URL, [2]string{"claude", "lead"}, [2]string{"codex", "lead"})
+	detail := getJSON[struct {
+		Members []domain.GroupMember `json:"members"`
+	}](t, ts.URL+"/api/v1/groups/"+group.ID)
+	leads := 0
+	for _, m := range detail.Members {
+		if m.Role == domain.RoleLead {
+			leads++
+			if m.AgentID != "codex" {
+				t.Fatalf("lead = %s", m.AgentID)
+			}
+		}
+	}
+	if leads != 1 {
+		t.Fatalf("members = %+v", detail.Members)
+	}
+	req, _ := http.NewRequest(http.MethodDelete, ts.URL+"/api/v1/groups/"+group.ID, nil)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil || resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("delete = %v %v", resp, err)
+	}
+	resp.Body.Close()
+}

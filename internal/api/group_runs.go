@@ -1,0 +1,682 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/OpenSlash/tandemesh/internal/domain"
+)
+
+const (
+	// groupRounds caps work-review rounds, so a reviewer and a member who
+	// keep disagreeing cannot loop forever.
+	groupRounds = 3
+	// groupMemoryLimit is how many lessons go into a prompt, newest first.
+	groupMemoryLimit = 20
+	// groupMemoriesPerRun caps lessons one run can add.
+	groupMemoriesPerRun = 3
+	// groupOutputLimit trims each teammate's result quoted in a prompt.
+	groupOutputLimit = 8000
+)
+
+// team is what a group run reads about its group, loaded once per step.
+type team struct {
+	group    *domain.Group
+	members  []*domain.GroupMember
+	agents   map[string]*domain.Agent
+	memories []*domain.GroupMemory
+	lead     string
+	reviewer string
+}
+
+func (s *Server) loadTeam(ctx context.Context, groupID string) (*team, error) {
+	group, err := s.store.GetGroup(ctx, groupID)
+	if err != nil {
+		return nil, err
+	}
+	if group == nil {
+		return nil, errors.New("group not found")
+	}
+	members, err := s.store.ListGroupMembers(ctx, groupID)
+	if err != nil {
+		return nil, err
+	}
+	if len(members) == 0 {
+		return nil, errors.New("group has no members")
+	}
+	memories, err := s.store.ListGroupMemories(ctx, groupID, groupMemoryLimit)
+	if err != nil {
+		return nil, err
+	}
+	t := &team{group: group, members: members, agents: map[string]*domain.Agent{}, memories: memories}
+	for _, m := range members {
+		if agent, _ := s.store.GetAgent(ctx, m.AgentID); agent != nil {
+			t.agents[m.AgentID] = agent
+		}
+		switch {
+		case m.Role == domain.RoleLead && t.lead == "":
+			t.lead = m.AgentID
+		case m.Role == domain.RoleReviewer && t.reviewer == "":
+			t.reviewer = m.AgentID
+		}
+	}
+	// A group without a named lead is led by its first member.
+	if t.lead == "" {
+		t.lead = members[0].AgentID
+	}
+	return t, nil
+}
+
+func (t *team) name(agentID string) string {
+	if agent := t.agents[agentID]; agent != nil && agent.Name != "" {
+		return agent.Name
+	}
+	return agentID
+}
+
+func (t *team) member(agentID string) *domain.GroupMember {
+	for _, m := range t.members {
+		if m.AgentID == agentID {
+			return m
+		}
+	}
+	return nil
+}
+
+// brief is what every member reads first: who they are, the group's
+// instructions, the roster and what the group has learned.
+func (t *team) brief(agentID, role string) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "You are %s, the %s of the team %q.\n", t.name(agentID), role, t.group.Name)
+	if text := strings.TrimSpace(t.group.Description); text != "" {
+		b.WriteString("\nTeam instructions:\n" + text + "\n")
+	}
+	b.WriteString("\nTeam members:\n")
+	for _, m := range t.members {
+		role := m.Role
+		if role == "" {
+			role = domain.RoleImplementer
+		}
+		if m.AgentID == t.lead {
+			role = domain.RoleLead
+		}
+		fmt.Fprintf(&b, "- %s (id %s, %s)", t.name(m.AgentID), m.AgentID, role)
+		if agent := t.agents[m.AgentID]; agent != nil && len(agent.Capabilities) > 0 {
+			b.WriteString(": " + strings.Join(agent.Capabilities, ", "))
+		}
+		b.WriteString("\n")
+	}
+	if len(t.memories) > 0 {
+		b.WriteString("\nTeam memory, lessons from earlier tasks:\n")
+		for _, m := range t.memories {
+			b.WriteString("- " + m.Body + "\n")
+		}
+	}
+	return b.String()
+}
+
+const memoryHint = "\nIf you learned something the team should remember on future tasks, end with one line per lesson starting with `MEMORY:`."
+
+// startGroupRun hands a task to a group. The group becomes the task's
+// executor; its lead decides who works on it.
+func (s *Server) startGroupRun(ctx context.Context, task *domain.Task, groupID, repo string) (*domain.GroupRun, error) {
+	if _, err := s.loadTeam(ctx, groupID); err != nil {
+		return nil, err
+	}
+	running, err := s.store.ListGroupRuns(ctx, task.ID, domain.GroupRunRunning)
+	if err != nil {
+		return nil, err
+	}
+	if len(running) > 0 {
+		return nil, errGroupRunActive
+	}
+	if err := s.store.SetTaskAssigneeGroup(ctx, task.ID, groupID); err != nil {
+		return nil, err
+	}
+	task.AssigneeGroupID, task.AssigneeAgentID = groupID, ""
+	gr := &domain.GroupRun{
+		WorkspaceID: task.WorkspaceID, GroupID: groupID, TaskID: task.ID,
+		Status: domain.GroupRunRunning, Phase: domain.GroupPhasePlan, Repo: repo,
+	}
+	if err := s.store.CreateGroupRun(ctx, gr); err != nil {
+		return nil, err
+	}
+	s.advanceGroupRun(ctx, gr.ID)
+	if fresh, _ := s.store.GetGroupRun(ctx, gr.ID); fresh != nil {
+		return fresh, nil
+	}
+	return gr, nil
+}
+
+var errGroupRunActive = errors.New("the group is already working on this task")
+
+// GroupRunLoop advances group runs as their members' runs finish. Polling
+// covers every way a run ends (finished, failed, cancelled, lease expired).
+func (s *Server) GroupRunLoop(ctx context.Context) {
+	ticker := time.NewTicker(3 * time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			s.AdvanceGroupRuns(ctx)
+		}
+	}
+}
+
+// AdvanceGroupRuns moves every running group run as far as it can go.
+func (s *Server) AdvanceGroupRuns(ctx context.Context) {
+	runs, err := s.store.ListGroupRuns(ctx, "", domain.GroupRunRunning)
+	if err != nil {
+		s.log.Warn("list group runs", "err", err)
+		return
+	}
+	for _, gr := range runs {
+		s.advanceGroupRun(ctx, gr.ID)
+	}
+}
+
+func (s *Server) advanceGroupRun(ctx context.Context, id string) {
+	s.groupMu.Lock()
+	defer s.groupMu.Unlock()
+	gr, err := s.store.GetGroupRun(ctx, id)
+	if err != nil || gr == nil || gr.Status != domain.GroupRunRunning {
+		return
+	}
+	// Each step either waits on runs or moves to the next phase; a run
+	// passes through at most a handful of phases per tick.
+	for i := 0; i < 8 && gr.Status == domain.GroupRunRunning; i++ {
+		next, err := s.stepGroupRun(ctx, gr)
+		if err != nil {
+			gr.Status, gr.Error = domain.GroupRunFailed, err.Error()
+		}
+		if err := s.store.UpdateGroupRun(ctx, gr); err != nil {
+			s.log.Warn("save group run", "groupRun", gr.ID, "err", err)
+			return
+		}
+		if !next {
+			return
+		}
+	}
+}
+
+// stepGroupRun does what the current phase needs. It reports whether the run
+// moved on and should step again right away.
+func (s *Server) stepGroupRun(ctx context.Context, gr *domain.GroupRun) (bool, error) {
+	task, err := s.store.GetTask(ctx, gr.TaskID)
+	if err != nil {
+		return false, err
+	}
+	if task == nil {
+		return false, errors.New("task not found")
+	}
+	t, err := s.loadTeam(ctx, gr.GroupID)
+	if err != nil {
+		return false, err
+	}
+	switch gr.Phase {
+	case domain.GroupPhasePlan:
+		return s.stepPlan(ctx, gr, task, t)
+	case domain.GroupPhaseWork:
+		return s.stepWork(ctx, gr, task, t)
+	case domain.GroupPhaseReview:
+		return s.stepReview(ctx, gr, task, t)
+	case domain.GroupPhaseSummary:
+		return s.stepSummary(ctx, gr, task, t)
+	}
+	return false, fmt.Errorf("unknown phase %q", gr.Phase)
+}
+
+func (s *Server) stepPlan(ctx context.Context, gr *domain.GroupRun, task *domain.Task, t *team) (bool, error) {
+	// One member has nothing to delegate.
+	if len(t.members) == 1 {
+		gr.Assignments = []domain.GroupAssignment{{AgentID: t.lead}}
+		gr.Phase = domain.GroupPhaseWork
+		return true, nil
+	}
+	if gr.PlanRunID == "" {
+		base, err := s.taskPrompt(ctx, task, "")
+		if err != nil {
+			return false, err
+		}
+		prompt := t.brief(t.lead, domain.RoleLead) + "\nTask:\n" + base + "\n\n" + planInstructions
+		run, err := s.createTaskRun(ctx, task, t.lead, domain.RoleLead, gr.Repo, "", prompt)
+		if err != nil {
+			return false, err
+		}
+		gr.PlanRunID = run.ID
+		return false, nil
+	}
+	output, done, err := s.runResult(ctx, gr.PlanRunID, t.name(t.lead))
+	if !done || err != nil {
+		return false, err
+	}
+	gr.Assignments, gr.Sequential = parsePlan(output, t)
+	if len(gr.Assignments) == 0 {
+		// The lead answered without a usable plan: it keeps the task.
+		gr.Assignments = []domain.GroupAssignment{{AgentID: t.lead}}
+	}
+	s.addTeamNote(ctx, task.ID, t.name(t.lead), planNote(gr, t))
+	gr.Phase = domain.GroupPhaseWork
+	return true, nil
+}
+
+const planInstructions = `As the lead, decide who on the team does what; do not do the work now.
+Give a small task to one member. Split it only into parts that can be done
+on their own, and say what each part must deliver. You may assign yourself.
+End your reply with a JSON block:
+` + "```json" + `
+{"sequential": false, "assignments": [{"agentId": "<member id>", "task": "<this member's part>"}]}
+` + "```" + `
+Set "sequential" to true when each part needs the previous part's result.`
+
+var jsonBlock = regexp.MustCompile("(?s)```(?:json)?\\s*(\\{.*?\\})\\s*```")
+
+// parsePlan reads the lead's assignments, keeping only team members.
+func parsePlan(output string, t *team) ([]domain.GroupAssignment, bool) {
+	raw := ""
+	if blocks := jsonBlock.FindAllStringSubmatch(output, -1); len(blocks) > 0 {
+		raw = blocks[len(blocks)-1][1]
+	} else if start, end := strings.Index(output, "{"), strings.LastIndex(output, "}"); start >= 0 && end > start {
+		raw = output[start : end+1]
+	}
+	var plan struct {
+		Sequential  bool `json:"sequential"`
+		Assignments []struct {
+			AgentID string `json:"agentId"`
+			Task    string `json:"task"`
+		} `json:"assignments"`
+	}
+	if err := json.Unmarshal([]byte(raw), &plan); err != nil {
+		return nil, false
+	}
+	var out []domain.GroupAssignment
+	for _, a := range plan.Assignments {
+		if t.member(a.AgentID) == nil {
+			continue
+		}
+		out = append(out, domain.GroupAssignment{AgentID: a.AgentID, Task: strings.TrimSpace(a.Task)})
+	}
+	return out, plan.Sequential && len(out) > 1
+}
+
+func planNote(gr *domain.GroupRun, t *team) string {
+	var b strings.Builder
+	mode := "in parallel"
+	if gr.Sequential {
+		mode = "one after another"
+	}
+	fmt.Fprintf(&b, "Plan (%s):", mode)
+	for _, a := range gr.Assignments {
+		task := a.Task
+		if task == "" {
+			task = "the whole task"
+		}
+		fmt.Fprintf(&b, "\n- %s: %s", t.name(a.AgentID), task)
+	}
+	return b.String()
+}
+
+func (s *Server) stepWork(ctx context.Context, gr *domain.GroupRun, task *domain.Task, t *team) (bool, error) {
+	base, err := s.taskPrompt(ctx, task, "")
+	if err != nil {
+		return false, err
+	}
+	for i := range gr.Assignments {
+		a := &gr.Assignments[i]
+		if a.RunID != "" {
+			continue
+		}
+		var earlier string
+		if gr.Sequential {
+			// One after another: start this part only once the parts before it are done.
+			results, done, err := s.assignmentResults(ctx, gr.Assignments[:i], t)
+			if !done || err != nil {
+				return false, err
+			}
+			earlier = results
+		}
+		role := domain.RoleImplementer
+		if m := t.member(a.AgentID); m != nil && m.Role != "" {
+			role = m.Role
+		}
+		prompt := t.brief(a.AgentID, role) + "\nTask:\n" + base + "\n"
+		if a.Task != "" {
+			prompt += "\nYour part, assigned by the lead:\n" + a.Task + "\n"
+		}
+		if earlier != "" {
+			prompt += "\nResults of the parts before yours:\n" + earlier
+		}
+		if gr.Feedback != "" {
+			prompt += "\nThe reviewer asked for changes to the previous attempt:\n" + gr.Feedback + "\n"
+		}
+		prompt += memoryHint
+		run, err := s.createTaskRun(ctx, task, a.AgentID, role, gr.Repo, "", prompt)
+		if err != nil {
+			return false, err
+		}
+		a.RunID = run.ID
+		if gr.Sequential {
+			return false, nil
+		}
+	}
+	if _, done, err := s.assignmentResults(ctx, gr.Assignments, t); !done || err != nil {
+		return false, err
+	}
+	for _, a := range gr.Assignments {
+		output, _, _ := s.runResult(ctx, a.RunID, t.name(a.AgentID))
+		s.addTeamNote(ctx, task.ID, t.name(a.AgentID), trimOutput(output))
+		s.keepMemories(ctx, gr.GroupID, a.RunID, output)
+	}
+	switch {
+	case t.reviewer != "":
+		gr.Phase = domain.GroupPhaseReview
+	case len(gr.Assignments) > 1:
+		gr.Phase = domain.GroupPhaseSummary
+	default:
+		gr.Status = domain.GroupRunSucceeded
+	}
+	return true, nil
+}
+
+func (s *Server) stepReview(ctx context.Context, gr *domain.GroupRun, task *domain.Task, t *team) (bool, error) {
+	if gr.ReviewRunID == "" {
+		base, err := s.taskPrompt(ctx, task, "")
+		if err != nil {
+			return false, err
+		}
+		results, _, err := s.assignmentResults(ctx, gr.Assignments, t)
+		if err != nil {
+			return false, err
+		}
+		prompt := t.brief(t.reviewer, domain.RoleReviewer) + "\nTask:\n" + base + "\n\nYour teammates' results:\n" + results + "\n" + reviewInstructions + memoryHint
+		run, err := s.createTaskRun(ctx, task, t.reviewer, domain.RoleReviewer, gr.Repo, "", prompt)
+		if err != nil {
+			return false, err
+		}
+		gr.ReviewRunID = run.ID
+		return false, nil
+	}
+	output, done, err := s.runResult(ctx, gr.ReviewRunID, t.name(t.reviewer))
+	if !done || err != nil {
+		return false, err
+	}
+	s.keepMemories(ctx, gr.GroupID, gr.ReviewRunID, output)
+	s.addTeamNote(ctx, task.ID, t.name(t.reviewer), trimOutput(output))
+	if !approved(output) && gr.Round+1 < groupRounds {
+		gr.Round++
+		gr.Feedback = trimOutput(output)
+		gr.ReviewRunID = ""
+		for i := range gr.Assignments {
+			gr.Assignments[i].RunID = ""
+		}
+		gr.Phase = domain.GroupPhaseWork
+		return true, nil
+	}
+	if len(gr.Assignments) > 1 {
+		gr.Phase = domain.GroupPhaseSummary
+	} else {
+		gr.Status = domain.GroupRunSucceeded
+	}
+	return true, nil
+}
+
+const reviewInstructions = `Review the work against the task: check it is correct and complete, not how
+it is phrased. End with exactly one line:
+VERDICT: APPROVED
+or
+VERDICT: CHANGES followed by what must change.`
+
+var verdictLine = regexp.MustCompile(`(?im)^\W*VERDICT:\s*(\w+)`)
+
+// approved reads the reviewer's verdict. Without one the work stands: an
+// unclear review is not a reason to redo it.
+func approved(output string) bool {
+	matches := verdictLine.FindAllStringSubmatch(output, -1)
+	if len(matches) == 0 {
+		return true
+	}
+	return !strings.EqualFold(matches[len(matches)-1][1], "CHANGES")
+}
+
+func (s *Server) stepSummary(ctx context.Context, gr *domain.GroupRun, task *domain.Task, t *team) (bool, error) {
+	if gr.SummaryRunID == "" {
+		base, err := s.taskPrompt(ctx, task, "")
+		if err != nil {
+			return false, err
+		}
+		results, _, err := s.assignmentResults(ctx, gr.Assignments, t)
+		if err != nil {
+			return false, err
+		}
+		prompt := t.brief(t.lead, domain.RoleLead) + "\nTask:\n" + base + "\n\nYour team's results:\n" + results +
+			"\nSum up the result for whoever asked for this task: what was done, where, and what is still open." + memoryHint
+		run, err := s.createTaskRun(ctx, task, t.lead, domain.RoleLead, gr.Repo, "", prompt)
+		if err != nil {
+			return false, err
+		}
+		gr.SummaryRunID = run.ID
+		return false, nil
+	}
+	output, done, err := s.runResult(ctx, gr.SummaryRunID, t.name(t.lead))
+	if !done || err != nil {
+		return false, err
+	}
+	s.keepMemories(ctx, gr.GroupID, gr.SummaryRunID, output)
+	gr.Status = domain.GroupRunSucceeded
+	return true, nil
+}
+
+// runResult reports whether a run has ended and, if it succeeded, its reply.
+// A run that did not succeed fails the group run.
+func (s *Server) runResult(ctx context.Context, runID, who string) (string, bool, error) {
+	run, err := s.store.GetRun(ctx, runID)
+	if err != nil {
+		return "", false, err
+	}
+	if run == nil {
+		return "", true, fmt.Errorf("%s's run %s is gone", who, runID)
+	}
+	if !run.Status.Terminal() {
+		return "", false, nil
+	}
+	if run.Status != domain.RunSucceeded {
+		return "", true, fmt.Errorf("%s's run %s %s", who, runID, run.Status)
+	}
+	output := ""
+	if artifacts := s.agentRunArtifacts(ctx, runID); len(artifacts) > 0 {
+		output = artifacts[0].Content
+	}
+	return output, true, nil
+}
+
+// assignmentResults quotes each finished part for the next prompt. done is
+// false while any part is still running.
+func (s *Server) assignmentResults(ctx context.Context, items []domain.GroupAssignment, t *team) (string, bool, error) {
+	var b strings.Builder
+	for _, a := range items {
+		if a.RunID == "" {
+			return "", false, nil
+		}
+		output, done, err := s.runResult(ctx, a.RunID, t.name(a.AgentID))
+		if err != nil {
+			return "", true, err
+		}
+		if !done {
+			return "", false, nil
+		}
+		task := a.Task
+		if task == "" {
+			task = "the whole task"
+		}
+		fmt.Fprintf(&b, "\n### %s: %s\n%s\n", t.name(a.AgentID), task, trimOutput(output))
+	}
+	return b.String(), true, nil
+}
+
+func trimOutput(text string) string {
+	text = strings.TrimSpace(text)
+	if len(text) > groupOutputLimit {
+		text = "…" + text[len(text)-groupOutputLimit:]
+	}
+	return text
+}
+
+// addTeamNote posts to the task's notes, the board every later run reads.
+func (s *Server) addTeamNote(ctx context.Context, taskID, author, body string) {
+	if strings.TrimSpace(body) == "" {
+		return
+	}
+	if err := s.store.AddTaskNote(ctx, &domain.TaskNote{TaskID: taskID, Author: author, Body: body}); err != nil {
+		s.log.Warn("add team note", "task", taskID, "err", err)
+	}
+}
+
+var memoryLine = regexp.MustCompile(`(?m)^\W*MEMORY:\s*(.+)$`)
+
+// keepMemories stores the lessons a run marked with MEMORY: lines.
+func (s *Server) keepMemories(ctx context.Context, groupID, runID, output string) {
+	existing, _ := s.store.ListGroupMemories(ctx, groupID, 200)
+	known := map[string]bool{}
+	for _, m := range existing {
+		known[strings.ToLower(m.Body)] = true
+	}
+	kept := 0
+	for _, match := range memoryLine.FindAllStringSubmatch(output, -1) {
+		body := strings.Trim(strings.TrimSpace(match[1]), "`")
+		if body == "" || known[strings.ToLower(body)] || len(body) > 500 {
+			continue
+		}
+		if err := s.store.AddGroupMemory(ctx, &domain.GroupMemory{GroupID: groupID, Body: body, Source: runID}); err != nil {
+			s.log.Warn("keep group memory", "group", groupID, "err", err)
+			return
+		}
+		known[strings.ToLower(body)] = true
+		if kept++; kept == groupMemoriesPerRun {
+			return
+		}
+	}
+}
+
+// firstGroupRun is the first run a group run started, for callers that
+// report one run.
+func (s *Server) firstGroupRun(ctx context.Context, gr *domain.GroupRun) *domain.Run {
+	id := gr.PlanRunID
+	if id == "" && len(gr.Assignments) > 0 {
+		id = gr.Assignments[0].RunID
+	}
+	if id == "" {
+		return nil
+	}
+	run, _ := s.store.GetRun(ctx, id)
+	return run
+}
+
+// ---- handlers ----
+
+func (s *Server) createGroupRun(w http.ResponseWriter, r *http.Request) {
+	task, err := s.store.GetTask(r.Context(), chi.URLParam(r, "id"))
+	if err != nil || task == nil {
+		writeErr(w, http.StatusNotFound, "E_NOT_FOUND", "task not found")
+		return
+	}
+	if !s.requireTask(w, r, task) {
+		return
+	}
+	var req struct {
+		GroupID string `json:"groupId"`
+		Repo    string `json:"repo"`
+	}
+	if err := decodeJSON(w, r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, "E_BODY", err.Error())
+		return
+	}
+	if req.GroupID == "" {
+		req.GroupID = task.AssigneeGroupID
+	}
+	group, err := s.store.GetGroup(r.Context(), req.GroupID)
+	if err != nil || group == nil || group.WorkspaceID != task.WorkspaceID {
+		writeErr(w, http.StatusBadRequest, "E_GROUP", "group not found in this workspace")
+		return
+	}
+	if task.ActiveRuns > 0 {
+		writeErr(w, http.StatusConflict, "E_ACTIVE", "task is already running")
+		return
+	}
+	if task.ExecutionState == domain.TaskExecutionPending || task.ExecutionState == domain.TaskExecutionBlocked {
+		writeErr(w, http.StatusConflict, "E_NOT_READY", "task is waiting on dependencies or a decision gate")
+		return
+	}
+	gr, err := s.startGroupRun(r.Context(), task, group.ID, req.Repo)
+	if errors.Is(err, errGroupRunActive) {
+		writeErr(w, http.StatusConflict, "E_ACTIVE", err.Error())
+		return
+	}
+	if err != nil {
+		writeErr(w, http.StatusUnprocessableEntity, "E_GROUP", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusCreated, gr)
+}
+
+func (s *Server) listTaskGroupRuns(w http.ResponseWriter, r *http.Request) {
+	task, err := s.store.GetTask(r.Context(), chi.URLParam(r, "id"))
+	if err != nil || task == nil {
+		writeErr(w, http.StatusNotFound, "E_NOT_FOUND", "task not found")
+		return
+	}
+	if !s.requireTask(w, r, task) {
+		return
+	}
+	items, err := s.store.ListGroupRuns(r.Context(), task.ID, "")
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+		return
+	}
+	if items == nil {
+		items = []*domain.GroupRun{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+// cancelGroupRun stops a group run and the member runs still going.
+func (s *Server) cancelGroupRun(w http.ResponseWriter, r *http.Request) {
+	s.groupMu.Lock()
+	defer s.groupMu.Unlock()
+	gr, err := s.store.GetGroupRun(r.Context(), chi.URLParam(r, "id"))
+	if err != nil || gr == nil {
+		writeErr(w, http.StatusNotFound, "E_NOT_FOUND", "group run not found")
+		return
+	}
+	if !s.requireWorkspace(w, r, gr.WorkspaceID) {
+		return
+	}
+	if gr.Status != domain.GroupRunRunning {
+		writeErr(w, http.StatusConflict, "E_STATE", "group run is not running")
+		return
+	}
+	ids := []string{gr.PlanRunID, gr.ReviewRunID, gr.SummaryRunID}
+	for _, a := range gr.Assignments {
+		ids = append(ids, a.RunID)
+	}
+	for _, id := range ids {
+		if id != "" {
+			s.cancelRunNow(r.Context(), id, "group")
+		}
+	}
+	gr.Status = domain.GroupRunCancelled
+	if err := s.store.UpdateGroupRun(r.Context(), gr); err != nil {
+		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, gr)
+}

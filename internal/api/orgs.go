@@ -180,25 +180,29 @@ func (s *Server) createGroup(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, group)
 }
 
-func (s *Server) getGroup(w http.ResponseWriter, r *http.Request) {
-	id := chi.URLParam(r, "id")
-	groups, err := s.store.ListGroups(r.Context(), "")
+// groupFor loads the group in the URL and checks the caller may use it.
+func (s *Server) groupFor(w http.ResponseWriter, r *http.Request) *domain.Group {
+	group, err := s.store.GetGroup(r.Context(), chi.URLParam(r, "id"))
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
-		return
+		return nil
 	}
-	var found *domain.Group
-	for _, g := range groups {
-		if g.ID == id {
-			found = g
-			break
-		}
-	}
-	if found == nil {
+	if group == nil {
 		writeErr(w, http.StatusNotFound, "E_NOT_FOUND", "group not found")
+		return nil
+	}
+	if !s.requireWorkspace(w, r, group.WorkspaceID) {
+		return nil
+	}
+	return group
+}
+
+func (s *Server) getGroup(w http.ResponseWriter, r *http.Request) {
+	found := s.groupFor(w, r)
+	if found == nil {
 		return
 	}
-	members, err := s.store.ListGroupMembers(r.Context(), id)
+	members, err := s.store.ListGroupMembers(r.Context(), found.ID)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 		return
@@ -212,6 +216,10 @@ type memberRequest struct {
 }
 
 func (s *Server) addGroupMember(w http.ResponseWriter, r *http.Request) {
+	group := s.groupFor(w, r)
+	if group == nil {
+		return
+	}
 	var req memberRequest
 	if err := decodeJSON(w, r, &req); err != nil {
 		writeErr(w, http.StatusBadRequest, "E_BODY", err.Error())
@@ -221,12 +229,132 @@ func (s *Server) addGroupMember(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "E_AGENT", "agentId is required")
 		return
 	}
-	member := &domain.GroupMember{GroupID: chi.URLParam(r, "id"), AgentID: req.AgentID, Role: req.Role}
-	if err := s.store.AddGroupMember(r.Context(), member); err != nil {
+	switch req.Role {
+	case "":
+		req.Role = domain.RoleImplementer
+	case domain.RoleLead, domain.RoleImplementer, domain.RoleReviewer:
+	default:
+		writeErr(w, http.StatusBadRequest, "E_ROLE", "role must be lead, implementer or reviewer")
+		return
+	}
+	// Built-in backends (claude, codex) are agents without a row.
+	if agent, _ := s.store.GetAgent(r.Context(), req.AgentID); agent != nil && !s.agentInWorkspace(agent, group.WorkspaceID) {
+		writeErr(w, http.StatusBadRequest, "E_AGENT", "agent not found in this workspace")
+		return
+	}
+	member := &domain.GroupMember{GroupID: group.ID, AgentID: req.AgentID, Role: req.Role}
+	if err := s.store.SetGroupMember(r.Context(), member); err != nil {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 		return
 	}
 	writeJSON(w, http.StatusCreated, member)
+}
+
+func (s *Server) updateGroup(w http.ResponseWriter, r *http.Request) {
+	group := s.groupFor(w, r)
+	if group == nil {
+		return
+	}
+	var req groupRequest
+	if err := decodeJSON(w, r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, "E_BODY", err.Error())
+		return
+	}
+	if strings.TrimSpace(req.Name) == "" {
+		writeErr(w, http.StatusBadRequest, "E_NAME", "name is required")
+		return
+	}
+	if err := s.store.UpdateGroup(r.Context(), group.ID, strings.TrimSpace(req.Name), req.Description); err != nil {
+		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+		return
+	}
+	group.Name, group.Description = strings.TrimSpace(req.Name), req.Description
+	writeJSON(w, http.StatusOK, group)
+}
+
+func (s *Server) deleteGroup(w http.ResponseWriter, r *http.Request) {
+	group := s.groupFor(w, r)
+	if group == nil {
+		return
+	}
+	if running, _ := s.store.ListGroupRuns(r.Context(), "", domain.GroupRunRunning); len(running) > 0 {
+		for _, gr := range running {
+			if gr.GroupID == group.ID {
+				writeErr(w, http.StatusConflict, "E_ACTIVE", "the group is working on a task; cancel it first")
+				return
+			}
+		}
+	}
+	if err := s.store.DeleteGroup(r.Context(), group.ID); err != nil {
+		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) removeGroupMember(w http.ResponseWriter, r *http.Request) {
+	group := s.groupFor(w, r)
+	if group == nil {
+		return
+	}
+	if err := s.store.RemoveGroupMember(r.Context(), group.ID, chi.URLParam(r, "agentId")); err != nil {
+		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) listGroupMemories(w http.ResponseWriter, r *http.Request) {
+	group := s.groupFor(w, r)
+	if group == nil {
+		return
+	}
+	items, err := s.store.ListGroupMemories(r.Context(), group.ID, 200)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+		return
+	}
+	if items == nil {
+		items = []*domain.GroupMemory{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+func (s *Server) addGroupMemory(w http.ResponseWriter, r *http.Request) {
+	group := s.groupFor(w, r)
+	if group == nil {
+		return
+	}
+	var req struct {
+		Body string `json:"body"`
+	}
+	if err := decodeJSON(w, r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, "E_BODY", err.Error())
+		return
+	}
+	body := strings.TrimSpace(req.Body)
+	if body == "" {
+		writeErr(w, http.StatusBadRequest, "E_BODY", "body is required")
+		return
+	}
+	memory := &domain.GroupMemory{GroupID: group.ID, Body: body, Source: "manual"}
+	if err := s.store.AddGroupMemory(r.Context(), memory); err != nil {
+		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusCreated, memory)
+}
+
+func (s *Server) deleteGroupMemory(w http.ResponseWriter, r *http.Request) {
+	group := s.groupFor(w, r)
+	if group == nil {
+		return
+	}
+	if err := s.store.DeleteGroupMemory(r.Context(), group.ID, chi.URLParam(r, "memoryId")); err != nil {
+		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func slugify(value string) string {

@@ -181,26 +181,15 @@ func (s *Server) applyAssignmentRules(ctx context.Context, task *domain.Task) *d
 			if !rule.AutoDispatch || task.AutoDispatchedAt != nil || task.ActiveRuns > 0 {
 				return nil
 			}
-			members, err := s.store.ListGroupMembers(ctx, rule.GroupID)
+			gr, err := s.startGroupRun(ctx, task, rule.GroupID, rule.Repo)
 			if err != nil {
-				return nil
-			}
-			roles := make([]teamRoleRequest, 0, len(members))
-			for _, member := range members {
-				role := member.Role
-				if role == "" {
-					role = domain.RoleImplementer
-				}
-				roles = append(roles, teamRoleRequest{Role: role, AgentID: member.AgentID})
-			}
-			runs, err := s.launchTeam(ctx, task, rule.Repo, "", roles)
-			if err != nil || len(runs) == 0 {
+				s.log.Warn("auto-dispatch to group", "task", task.ID, "group", rule.GroupID, "err", err)
 				return nil
 			}
 			now := time.Now().UTC()
 			_ = s.store.SetTaskAutoDispatched(ctx, task.ID, now)
 			task.AutoDispatchedAt = &now
-			return runs[0]
+			return s.firstGroupRun(ctx, gr)
 		}
 		if err := s.store.SetTaskAssignee(ctx, task.ID, rule.AgentID); err != nil {
 			return nil

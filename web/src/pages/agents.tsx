@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Bot, Check, ChevronDown, Plus, Trash2, AlertTriangle } from 'lucide-react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
@@ -45,18 +45,6 @@ export default function AgentsPage() {
   )
   const missing = [...new Set(items.map((agent) => agent.backend))].filter((b) => !available.has(b))
 
-  const [open, setOpen] = useState(false)
-  const [name, setName] = useState('')
-  const [instructions, setInstructions] = useState('')
-  const [backend, setBackend] = useState('claude')
-  const [machineId, setMachineId] = useState('')
-  const [model, setModel] = useState('')
-  const [customModel, setCustomModel] = useState('')
-  const [skills, setSkills] = useState<string[]>([])
-  const [askTools, setAskTools] = useState<string[]>([])
-  const [repos, setRepos] = useState('')
-  const [sessionMode, setSessionMode] = useState<'off' | 'task' | 'agent'>('off')
-  const [createWorkspaceIds, setCreateWorkspaceIds] = useState<string[]>([workspaceId])
   const [editWorkspaceIds, setEditWorkspaceIds] = useState<string[]>([])
   const [editFor, setEditFor] = useState<Agent | null>(null)
   const [editSessionMode, setEditSessionMode] = useState<'off' | 'task' | 'agent'>('off')
@@ -72,34 +60,6 @@ export default function AgentsPage() {
   const [editSkills, setEditSkills] = useState<string[]>([])
   const [editAskTools, setEditAskTools] = useState<string[]>([])
 
-  const create = useMutation({
-    mutationFn: () =>
-      api.createAgent({
-        name,
-        instructions,
-        backend,
-        model: model === '__custom' ? customModel : model,
-        workspaceId: createWorkspaceIds[0] ?? workspaceId,
-        workspaceIds: createWorkspaceIds,
-        machineId: machineId || undefined,
-        skills,
-        tools: askTools.length > 0 ? { approval: { ask: askTools } } : undefined,
-        repos: repos ? repos.split(',').map((s) => s.trim()).filter(Boolean) : [],
-        sessionMode,
-      }),
-    onSuccess: () => {
-      setOpen(false)
-      setName('')
-      setInstructions('')
-      setModel('')
-      setCustomModel('')
-      setSkills([])
-      setAskTools([])
-      setRepos('')
-      setSessionMode('off')
-      qc.invalidateQueries({ queryKey: ['agents'] })
-    },
-  })
   const update = useMutation({
     mutationFn: async () => {
       if (!editFor) throw new Error('no agent')
@@ -142,110 +102,13 @@ export default function AgentsPage() {
           <h1 className="text-[18px] font-semibold tracking-tight">{t('page.agents')}</h1>
           <p className="mt-0.5 text-[12px] text-muted">{t('agents.subtitle')}</p>
         </div>
-        <Dialog
-          open={open}
-          onOpenChange={(value) => {
-            setOpen(value)
-            if (value) setCreateWorkspaceIds([workspaceId])
-          }}
-        >
-          <DialogTrigger asChild>
+        <NewAgentDialog
+          trigger={
             <Button variant="primary">
               <Plus className="h-3.5 w-3.5" /> {t('agents.new')}
             </Button>
-          </DialogTrigger>
-          <DialogContent title={t('agents.new')} description={t('agents.newHint')}>
-            <form
-              className="flex flex-col gap-3"
-              onSubmit={(e) => {
-                e.preventDefault()
-                create.mutate()
-              }}
-            >
-              <label className="text-[12px] text-muted">
-                {t('common.name')}
-                <Input className="mt-1" value={name} onChange={(e) => setName(e.target.value)} />
-              </label>
-              <div className="text-[12px] text-muted">
-                {t('agents.workspaces')}
-                <WorkspacePicker value={createWorkspaceIds} onChange={setCreateWorkspaceIds} />
-                <p className="mt-1 text-[10.5px] text-muted/60">{t('agents.workspacesHint')}</p>
-              </div>
-              <label className="text-[12px] text-muted">
-                {t('agents.backend')}
-                <BackendHostSelect
-                  machines={machines}
-                  backend={backend}
-                  machineId={machineId}
-                  registryIds={registryIds}
-                  onChange={(nextBackend, nextMachine) => {
-                    setBackend(nextBackend)
-                    setMachineId(nextMachine)
-                    setModel('')
-                    setCustomModel('')
-                  }}
-                />
-                <p className="mt-1 text-[10.5px] text-muted/60">{t('agents.backendHint')}</p>
-              </label>
-              <label className="text-[12px] text-muted">
-                {t('agents.model')}
-                <ModelSelect
-                  backend={backend}
-                  value={model}
-                  customValue={customModel}
-                  onChange={setModel}
-                  onCustomChange={setCustomModel}
-                />
-              </label>
-              <label className="text-[12px] text-muted">
-                {t('agents.instructions')}
-                <textarea
-                  className="mt-1 min-h-24 w-full rounded-md border border-line2 bg-panel px-2 py-1 text-[12px] leading-5"
-                  value={instructions}
-                  onChange={(e) => setInstructions(e.target.value)}
-                  placeholder={t('agents.instructionsPlaceholder')}
-                />
-                <p className="mt-1 text-[10.5px] text-muted/60">{t('agents.instructionsHint')}</p>
-              </label>
-              <div className="text-[12px] text-muted">
-                {t('agents.skills')}
-                <SkillsPicker value={skills} onChange={setSkills} />
-                <p className="mt-1 text-[10.5px] text-muted/60">{t('agents.skillsHint')}</p>
-              </div>
-              <div className="text-[12px] text-muted">
-                {t('agents.approvalPolicy')}
-                <ApprovalPolicy value={askTools} onChange={setAskTools} />
-                <p className="mt-1 text-[10.5px] text-muted/60">{t('agents.approvalHint')}</p>
-              </div>
-              <label className="text-[12px] text-muted">
-                {t('agents.reposCommaSeparated')}
-                <Input className="mt-1" value={repos} onChange={(e) => setRepos(e.target.value)} />
-              </label>
-              <label className="text-[12px] text-muted">
-                {t('agents.context')}
-                <select
-                  className="mt-1 w-full rounded-md border border-line2 bg-panel px-2 py-1.5 text-[12px] text-fg"
-                  value={sessionMode}
-                  onChange={(e) => setSessionMode(e.target.value as 'off' | 'task' | 'agent')}
-                >
-                  <option value="off">{t('agents.contextOff')}</option>
-                  <option value="task">{t('agents.contextTask')}</option>
-                  <option value="agent">{t('agents.contextAgent')}</option>
-                </select>
-                <p className="mt-1 text-[10.5px] text-muted/60">{t('agents.contextHint')}</p>
-              </label>
-              {create.error && <p className="text-[12px] text-err">{String(create.error.message)}</p>}
-              <div className="mt-1 flex justify-end gap-2">
-                <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
-                  {t('common.cancel')}
-                </Button>
-                <Button type="submit" variant="primary" disabled={!name || createWorkspaceIds.length === 0 || create.isPending}>
-                  {t('common.create')}
-                </Button>
-              </div>
-            </form>
-          </DialogContent>
-        </Dialog>
+          }
+        />
       </div>
 
       {machines.length === 0 && (
@@ -465,6 +328,164 @@ export default function AgentsPage() {
     </div>
   )
 }
+/**
+ * Creates a workspace agent. Other pages open it to add an agent where they
+ * need one (a group adds it as a member) without leaving the page.
+ */
+export function NewAgentDialog({ trigger, onCreated }: { trigger: ReactNode; onCreated?: (agent: Agent) => void }) {
+  const { t } = useI18n()
+  const qc = useQueryClient()
+  const { workspaceId } = useWorkspace()
+  const { data: machinesData } = useQuery({ queryKey: ['machines'], queryFn: api.machines })
+  const machines = machinesData?.items ?? []
+  const { data: runtimeCatalog } = useQuery({ queryKey: ['runtimes'], queryFn: api.runtimes })
+  const registryIds = registryIdsByBackend(runtimeCatalog?.items ?? [], machines)
+  const [open, setOpen] = useState(false)
+  const [name, setName] = useState('')
+  const [instructions, setInstructions] = useState('')
+  const [backend, setBackend] = useState('claude')
+  const [machineId, setMachineId] = useState('')
+  const [model, setModel] = useState('')
+  const [customModel, setCustomModel] = useState('')
+  const [skills, setSkills] = useState<string[]>([])
+  const [askTools, setAskTools] = useState<string[]>([])
+  const [repos, setRepos] = useState('')
+  const [sessionMode, setSessionMode] = useState<'off' | 'task' | 'agent'>('off')
+  const [createWorkspaceIds, setCreateWorkspaceIds] = useState<string[]>([workspaceId])
+
+  const create = useMutation({
+    mutationFn: () =>
+      api.createAgent({
+        name,
+        instructions,
+        backend,
+        model: model === '__custom' ? customModel : model,
+        workspaceId: createWorkspaceIds[0] ?? workspaceId,
+        workspaceIds: createWorkspaceIds,
+        machineId: machineId || undefined,
+        skills,
+        tools: askTools.length > 0 ? { approval: { ask: askTools } } : undefined,
+        repos: repos ? repos.split(',').map((s) => s.trim()).filter(Boolean) : [],
+        sessionMode,
+      }),
+    onSuccess: (agent) => {
+      setOpen(false)
+      setName('')
+      setInstructions('')
+      setModel('')
+      setCustomModel('')
+      setSkills([])
+      setAskTools([])
+      setRepos('')
+      setSessionMode('off')
+      qc.invalidateQueries({ queryKey: ['agents'] })
+      onCreated?.(agent)
+    },
+  })
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(value) => {
+        setOpen(value)
+        if (value) setCreateWorkspaceIds([workspaceId])
+      }}
+    >
+      <DialogTrigger asChild>{trigger}</DialogTrigger>
+      <DialogContent title={t('agents.new')} description={t('agents.newHint')}>
+        <form
+          className="flex flex-col gap-3"
+          onSubmit={(e) => {
+            e.preventDefault()
+            create.mutate()
+          }}
+        >
+          <label className="text-[12px] text-muted">
+            {t('common.name')}
+            <Input className="mt-1" value={name} onChange={(e) => setName(e.target.value)} />
+          </label>
+          <div className="text-[12px] text-muted">
+            {t('agents.workspaces')}
+            <WorkspacePicker value={createWorkspaceIds} onChange={setCreateWorkspaceIds} />
+            <p className="mt-1 text-[10.5px] text-muted/60">{t('agents.workspacesHint')}</p>
+          </div>
+          <label className="text-[12px] text-muted">
+            {t('agents.backend')}
+            <BackendHostSelect
+              machines={machines}
+              backend={backend}
+              machineId={machineId}
+              registryIds={registryIds}
+              onChange={(nextBackend, nextMachine) => {
+                setBackend(nextBackend)
+                setMachineId(nextMachine)
+                setModel('')
+                setCustomModel('')
+              }}
+            />
+            <p className="mt-1 text-[10.5px] text-muted/60">{t('agents.backendHint')}</p>
+          </label>
+          <label className="text-[12px] text-muted">
+            {t('agents.model')}
+            <ModelSelect
+              backend={backend}
+              value={model}
+              customValue={customModel}
+              onChange={setModel}
+              onCustomChange={setCustomModel}
+            />
+          </label>
+          <label className="text-[12px] text-muted">
+            {t('agents.instructions')}
+            <textarea
+              className="mt-1 min-h-24 w-full rounded-md border border-line2 bg-panel px-2 py-1 text-[12px] leading-5"
+              value={instructions}
+              onChange={(e) => setInstructions(e.target.value)}
+              placeholder={t('agents.instructionsPlaceholder')}
+            />
+            <p className="mt-1 text-[10.5px] text-muted/60">{t('agents.instructionsHint')}</p>
+          </label>
+          <div className="text-[12px] text-muted">
+            {t('agents.skills')}
+            <SkillsPicker value={skills} onChange={setSkills} />
+            <p className="mt-1 text-[10.5px] text-muted/60">{t('agents.skillsHint')}</p>
+          </div>
+          <div className="text-[12px] text-muted">
+            {t('agents.approvalPolicy')}
+            <ApprovalPolicy value={askTools} onChange={setAskTools} />
+            <p className="mt-1 text-[10.5px] text-muted/60">{t('agents.approvalHint')}</p>
+          </div>
+          <label className="text-[12px] text-muted">
+            {t('agents.reposCommaSeparated')}
+            <Input className="mt-1" value={repos} onChange={(e) => setRepos(e.target.value)} />
+          </label>
+          <label className="text-[12px] text-muted">
+            {t('agents.context')}
+            <select
+              className="mt-1 w-full rounded-md border border-line2 bg-panel px-2 py-1.5 text-[12px] text-fg"
+              value={sessionMode}
+              onChange={(e) => setSessionMode(e.target.value as 'off' | 'task' | 'agent')}
+            >
+              <option value="off">{t('agents.contextOff')}</option>
+              <option value="task">{t('agents.contextTask')}</option>
+              <option value="agent">{t('agents.contextAgent')}</option>
+            </select>
+            <p className="mt-1 text-[10.5px] text-muted/60">{t('agents.contextHint')}</p>
+          </label>
+          {create.error && <p className="text-[12px] text-err">{String(create.error.message)}</p>}
+          <div className="mt-1 flex justify-end gap-2">
+            <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
+              {t('common.cancel')}
+            </Button>
+            <Button type="submit" variant="primary" disabled={!name || createWorkspaceIds.length === 0 || create.isPending}>
+              {t('common.create')}
+            </Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 function WorkspacePicker({
   value,
   onChange,

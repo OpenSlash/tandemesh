@@ -451,6 +451,136 @@ paths:
         - { name: Last-Event-ID, in: header, schema: { type: string } }
       responses:
         "200": { description: text/event-stream of messages }
+  /api/v1/groups/{id}:
+    patch:
+      summary: Rename a group or change its instructions
+      description: description is the group's instructions; every member's prompt includes it.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string }
+                description: { type: string }
+      responses:
+        "200": { description: The group }
+    delete:
+      summary: Delete a group with its members and memories
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "204": { description: Deleted }
+        "409": { description: The group is working on a task }
+  /api/v1/groups/{id}/members:
+    post:
+      summary: Add a member or change its role
+      description: A group has one lead; making a member lead demotes the previous one.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [agentId]
+              properties:
+                agentId: { type: string }
+                role: { type: string, enum: [lead, implementer, reviewer] }
+      responses:
+        "201": { description: The member }
+  /api/v1/groups/{id}/members/{agentId}:
+    delete:
+      summary: Remove a member
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: agentId, in: path, required: true, schema: { type: string } }
+      responses:
+        "204": { description: Removed }
+  /api/v1/groups/{id}/memories:
+    get:
+      summary: List a group's memory, newest first
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Lessons the group keeps across tasks
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/GroupMemory" } }
+    post:
+      summary: Add a lesson by hand
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [body]
+              properties:
+                body: { type: string }
+      responses:
+        "201": { description: The lesson }
+  /api/v1/groups/{id}/memories/{memoryId}:
+    delete:
+      summary: Forget a lesson
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: memoryId, in: path, required: true, schema: { type: string } }
+      responses:
+        "204": { description: Deleted }
+  /api/v1/tasks/{id}/group-runs:
+    get:
+      summary: List the times groups worked this task, newest first
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Group runs
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/GroupRun" } }
+    post:
+      summary: Hand a task to a group
+      description: |
+        The group becomes the task's executor. Its lead plans who does what,
+        members work (at once or one after another), a reviewer can send the
+        work back (at most three rounds), and the lead sums up. Members'
+        results go to the task notes; MEMORY lines go to the group memory.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                groupId: { type: string, description: Defaults to the task's assigned group }
+                repo: { type: string }
+      responses:
+        "201":
+          description: The group run
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GroupRun" }
+        "409": { description: The task is already running }
+  /api/v1/group-runs/{id}/cancel:
+    post:
+      summary: Stop a group run and its members' runs
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: The cancelled group run }
   /webhooks/{provider}/{target}:
     post:
       summary: Platform webhook
@@ -561,6 +691,37 @@ components:
       name: X-Tandemesh-Machine-Token
       description: Issued at machine registration; scoped to that machine.
   schemas:
+    GroupMemory:
+      type: object
+      properties:
+        id: { type: string }
+        groupId: { type: string }
+        body: { type: string }
+        source: { type: string, description: Run id, or manual }
+        createdAt: { type: string, format: date-time }
+    GroupRun:
+      type: object
+      properties:
+        id: { type: string }
+        groupId: { type: string }
+        taskId: { type: string }
+        status: { type: string, enum: [running, succeeded, failed, cancelled] }
+        phase: { type: string, enum: [plan, work, review, summary] }
+        round: { type: integer }
+        sequential: { type: boolean }
+        assignments:
+          type: array
+          items:
+            type: object
+            properties:
+              agentId: { type: string }
+              task: { type: string }
+              runId: { type: string }
+        planRunId: { type: string }
+        reviewRunId: { type: string }
+        summaryRunId: { type: string }
+        feedback: { type: string }
+        error: { type: string }
     CatalogItem:
       type: object
       required: [id, name]
