@@ -1883,7 +1883,8 @@ export const api = {
   uninstallMachineACP: (id: string, registryId: string) =>
     request<MachineJob>(`/api/v1/machines/${id}/acp-installs?registryId=${encodeURIComponent(registryId)}`, { method: 'DELETE' }),
   machineJob: (id: string) => request<MachineJob>(`/api/v1/machine-jobs/${id}`),
-  systemInfo: () => request<{ baseUrl: string }>('/api/v1/system/info'),
+  /** baseUrl reaches this plane; machines' agentd should match its version. */
+  systemInfo: () => request<{ baseUrl: string; version: string }>('/api/v1/system/info'),
   machineJoinToken: () =>
     request<{ token: string; expiresAt: string }>('/api/v1/machines/join-token', {
       method: 'POST',

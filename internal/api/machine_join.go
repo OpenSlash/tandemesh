@@ -59,5 +59,6 @@ func (s *Server) systemInfo(w http.ResponseWriter, r *http.Request) {
 		}
 		base = scheme + "://" + r.Host
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"baseUrl": base, "hosts": s.safeMobileHosts(r)})
+	// version is what machines' agentd should match; the Hosts page compares.
+	writeJSON(w, http.StatusOK, map[string]any{"baseUrl": base, "hosts": s.safeMobileHosts(r), "version": Version})
 }

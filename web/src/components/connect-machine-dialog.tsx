@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, Copy, Laptop, RefreshCw, Terminal } from 'lucide-react'
 import { api } from '../lib/api'
@@ -7,13 +7,27 @@ import { Button } from './ui/button'
 import { Dialog, DialogContent, DialogTrigger } from './ui/dialog'
 import { cn } from '../lib/utils'
 
-type HostOS = 'windows' | 'macos' | 'linux'
+export type HostOS = 'windows' | 'macos' | 'linux'
 
-export function ConnectMachineDialog() {
+/** The installer platform of a machine, from the os= label agentd reports. */
+export function machineOS(labels: string[] = []): HostOS | undefined {
+  const os = labels.find((label) => label.startsWith('os='))?.slice(3)
+  return os === 'darwin' ? 'macos' : os === 'windows' || os === 'linux' ? os : undefined
+}
+
+/**
+ * Shows the command that installs agentd on a machine and joins it. With
+ * upgrade set, it reinstalls agentd on a machine already joined.
+ */
+export function ConnectMachineDialog({
+  trigger,
+  defaultOs = 'windows',
+  upgrade,
+}: { trigger?: ReactNode; defaultOs?: HostOS; upgrade?: string } = {}) {
   const { t } = useI18n()
   const qc = useQueryClient()
   const [open, setOpen] = useState(false)
-  const [os, setOs] = useState<HostOS>('windows')
+  const [os, setOs] = useState<HostOS>(defaultOs)
   const [copied, setCopied] = useState(false)
   const generated = useRef(false)
 
@@ -75,14 +89,16 @@ export function ConnectMachineDialog() {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="primary" size="sm">
-          <Laptop className="h-3.5 w-3.5" />
-          {t('machines.connect')}
-        </Button>
+        {trigger ?? (
+          <Button variant="primary" size="sm">
+            <Laptop className="h-3.5 w-3.5" />
+            {t('machines.connect')}
+          </Button>
+        )}
       </DialogTrigger>
       <DialogContent
-        title={t('machines.connectTitle')}
-        description={t('machines.connectHint')}
+        title={upgrade ? t('machines.upgradeTitle', { name: upgrade }) : t('machines.connectTitle')}
+        description={upgrade ? t('machines.upgradeHint') : t('machines.connectHint')}
         className="w-[620px]"
       >
         <div className="flex gap-1 rounded-md bg-panel2 p-1">

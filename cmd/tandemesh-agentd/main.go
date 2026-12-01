@@ -27,6 +27,10 @@ import (
 	"github.com/OpenSlash/tandemesh/internal/workspace"
 )
 
+// version is reported at registration, so the plane can flag machines whose
+// agentd does not match it. Builds set it with -ldflags "-X main.version=<v>".
+var version = "0.1.0-dev"
+
 type machine struct {
 	ID          string   `json:"id"`
 	Token       string   `json:"machineToken"`
@@ -184,7 +188,7 @@ func register(c *http.Client, plane, token, name string, labels []string, host *
 	payload["name"] = name
 	payload["labels"] = labels
 	payload["concurrency"] = concurrency
-	payload["version"] = "0.1.0-dev"
+	payload["version"] = version
 	payload["metrics"] = metrics
 	body, _ := json.Marshal(payload)
 	resp, err := c.Post(plane+"/api/v1/machines/register", "application/json", bytes.NewReader(body))

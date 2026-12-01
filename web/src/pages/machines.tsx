@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Monitor, Cpu, Terminal, Power, PauseCircle } from 'lucide-react'
+import { Monitor, Cpu, Terminal, Power, PauseCircle, ArrowUpCircle } from 'lucide-react'
 import { api, type Machine } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { cn } from '../lib/utils'
 import { Button } from '../components/ui/button'
-import { ConnectMachineDialog } from '../components/connect-machine-dialog'
+import { ConnectMachineDialog, machineOS } from '../components/connect-machine-dialog'
 import { MachinesTabs } from '../components/machines-tabs'
 import { AgentIcon } from '../components/agent-icon'
 
@@ -20,6 +20,7 @@ export default function MachinesPage() {
   const machines = data?.items ?? []
   const { data: catalogData } = useQuery({ queryKey: ['runtimes'], queryFn: api.runtimes })
   const registryIdOf = new Map((catalogData?.items ?? []).map((runtime) => [runtime.id, runtime.registryId]))
+  const { data: info } = useQuery({ queryKey: ['system-info'], queryFn: api.systemInfo })
   const now = Date.now()
 
   return (
@@ -61,7 +62,24 @@ export default function MachinesPage() {
                         {online ? t('machines.online') : t('machines.offline')}
                       </span>
                     </div>
-                    <p className="mt-0.5 font-mono text-[10.5px] text-muted">{machine.id}</p>
+                    <p className="mt-0.5 font-mono text-[10.5px] text-muted">
+                      {machine.id}
+                      {machine.version && <span className="ml-2">agentd {machine.version}</span>}
+                    </p>
+                    {info?.version && machine.version && machine.version !== info.version && (
+                      <div className="mt-1 flex items-center gap-2 text-[11px] text-warn">
+                        <span>{t('machines.versionMismatch', { agentd: machine.version, plane: info.version })}</span>
+                        <ConnectMachineDialog
+                          upgrade={machine.name}
+                          defaultOs={machineOS(machine.labels)}
+                          trigger={
+                            <Button size="sm" variant="ghost" className="h-6 text-warn">
+                              <ArrowUpCircle className="h-3 w-3" /> {t('machines.upgrade')}
+                            </Button>
+                          }
+                        />
+                      </div>
+                    )}
                     <div className="mt-1 flex flex-wrap gap-1">
                       {(machine.labels ?? []).map((label) => (
                         <span key={label} className="rounded bg-panel2 px-1.5 py-0.5 font-mono text-[10px] text-muted">{label}</span>

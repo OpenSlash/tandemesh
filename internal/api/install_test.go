@@ -101,3 +101,20 @@ func TestAgentdReleaseURLSkipsDevelopmentBuilds(t *testing.T) {
 		}
 	}
 }
+
+func TestSystemInfoReportsThePlaneVersion(t *testing.T) {
+	defer func(old string) { Version = old }(Version)
+	Version = "0.3.0"
+	ts := newInstallServer(t, t.TempDir())
+	req, _ := http.NewRequest(http.MethodGet, ts.URL+"/api/v1/system/info", nil)
+	req.Header.Set("Authorization", "Bearer desk-token")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if !strings.Contains(string(body), `"version":"0.3.0"`) {
+		t.Fatalf("system info = %s", body)
+	}
+}

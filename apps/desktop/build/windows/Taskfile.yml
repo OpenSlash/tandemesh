@@ -104,7 +104,7 @@ tasks:
     dir: ../..
     cmds:
       - go build -trimpath -buildvcs=false -ldflags="-w -s -X github.com/OpenSlash/tandemesh/internal/brand.Name={{.PRODUCT_NAME}} -X github.com/OpenSlash/tandemesh/internal/api.Version={{.VERSION}}" -o "{{.ROOT_DIR}}/{{.BIN_DIR}}/tandemesh-plane.exe" ./cmd/tandemesh-plane
-      - go build -trimpath -buildvcs=false -ldflags="-w -s -X github.com/OpenSlash/tandemesh/internal/brand.Name={{.PRODUCT_NAME}}" -o "{{.ROOT_DIR}}/{{.BIN_DIR}}/tandemesh-agentd.exe" ./cmd/tandemesh-agentd
+      - go build -trimpath -buildvcs=false -ldflags="-w -s -X github.com/OpenSlash/tandemesh/internal/brand.Name={{.PRODUCT_NAME}} -X main.version={{.VERSION}}" -o "{{.ROOT_DIR}}/{{.BIN_DIR}}/tandemesh-agentd.exe" ./cmd/tandemesh-agentd
     env:
       GOOS: windows
       # The SQLite driver is pure Go, so the sidecars cross-compile anywhere.
