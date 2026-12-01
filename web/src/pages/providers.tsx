@@ -9,9 +9,10 @@ import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { cn } from '../lib/utils'
 import { OAuthAppsDialog } from '../components/oauth-apps-dialog'
-import { PlaneCatalogPicker, type PlaneSelection } from '../components/plane-catalog-picker'
+import { ResourcePicker, connectionScope, type ResourceSelection } from '../components/resource-picker'
 import { ProviderIcon } from '../components/provider-icon'
 import { Drawer } from '../components/ui/drawer'
+import { errorMessage } from '../lib/errors'
 
 const GROUPS: { kind: Provider['kind']; labelKey: string; icon: typeof Boxes }[] = [
   { kind: 'task', labelKey: 'providers.groupTask', icon: Boxes },
@@ -23,7 +24,7 @@ const GROUPS: { kind: Provider['kind']; labelKey: string; icon: typeof Boxes }[]
 
 export default function ProvidersPage() {
   const { t } = useI18n()
-  const { workspaceId } = useWorkspace()
+  const { workspaceId, workspaces } = useWorkspace()
   const qc = useQueryClient()
   const { data, isLoading, error } = useQuery({ queryKey: ['providers'], queryFn: api.providers })
   const { data: connectionsData } = useQuery({
@@ -95,7 +96,7 @@ export default function ProvidersPage() {
   const [token, setToken] = useState('')
   const [baseUrl, setBaseUrl] = useState('')
   const [instance, setInstance] = useState('')
-  const [planeSelection, setPlaneSelection] = useState<PlaneSelection>({ instances: [], names: {} })
+  const [selection, setSelection] = useState<ResourceSelection>({ instances: [], names: {} })
   const [transition, setTransition] = useState('')
   const [syncDirection, setSyncDirection] = useState('read_write')
   const [webhookSecret, setWebhookSecret] = useState('')
@@ -112,12 +113,13 @@ export default function ProvidersPage() {
   const [editEnabled, setEditEnabled] = useState(true)
   const [connectMsg, setConnectMsg] = useState('')
   const [bindingsFor, setBindingsFor] = useState<Connection | null>(null)
-  const [bindingExternal, setBindingExternal] = useState('')
-  const [bindingName, setBindingName] = useState('')
+  const [bindingSelection, setBindingSelection] = useState<ResourceSelection>({ instances: [], names: {} })
   const [bindingDirection, setBindingDirection] = useState<'read' | 'read_write'>('read_write')
   const [bindingBacklink, setBindingBacklink] = useState(false)
   const [bindingTrusted, setBindingTrusted] = useState(false)
   const [bindingAccountID, setBindingAccountID] = useState('')
+  const [bindingWorkspace, setBindingWorkspace] = useState('')
+  const [bindingAgent, setBindingAgent] = useState('')
   const [accountsFor, setAccountsFor] = useState<Connection | null>(null)
   const [accountToken, setAccountToken] = useState('')
   const [accountKind, setAccountKind] = useState('user')
@@ -131,6 +133,10 @@ export default function ProvidersPage() {
     : (activeProvider?.configFields ?? []).filter(
         (field) => (showWebhook || field.key !== 'webhookSecret') && !(reuseConnectionId && field.key === 'token') && !(authKind !== 'token' && authKind !== 'bot' && field.key === 'token'),
       )
+  // A site address (Jira) is typed as a credential; any other instance is a
+  // resource, picked from the platform's catalog when it has one.
+  const instanceField = configFields.find((field) => field.key === 'instance')
+  const pickInstance = Boolean(instanceField) && instanceField?.type !== 'url'
   const fieldValue = (key: string) => {
     if (fields[key] !== undefined) return fields[key]
     if (key === 'token') return token
@@ -147,13 +153,13 @@ export default function ProvidersPage() {
     if (key === 'webhookSecret') setWebhookSecret(value)
   }
   const configReady = configFields.length > 0
-    ? configFields.every((field) => !field.required || fieldValue(field.key).trim() !== '')
+    ? configFields.every((field) => !field.required || (pickInstance && field.key === 'instance') || fieldValue(field.key).trim() !== '')
     : Boolean(token)
   const probe = useMutation({
     mutationFn: async (id: string) => ({ id, result: await api.probeProvider(id) }),
     onSuccess: ({ id, result }) =>
       setResults((prev) => ({ ...prev, [id]: result.ok ? 'ok' : result.error || 'failed' })),
-    onError: (err, id) => setResults((prev) => ({ ...prev, [id]: String(err) })),
+    onError: (err, id) => setResults((prev) => ({ ...prev, [id]: errorMessage(err) })),
   })
   const connect = useMutation({
     mutationFn: async () => {
@@ -171,9 +177,9 @@ export default function ProvidersPage() {
         fields: { ...fields, syncDirection: syncDirection },
       })
       if (activeProvider?.kind !== 'task') return { synced: 0 }
-      // Plane binds each picked project to this workspace; the first one came
+      // Each picked resource is bound to this workspace; the first one came
       // with the new connection, the rest reuse it.
-      const extra = connectFor === 'plane' ? planeSelection.instances.slice(1) : []
+      const extra = pickInstance ? selection.instances.slice(1) : []
       const connectionID = created.connection?.id ?? reuseConnectionId
       for (const next of extra) {
         await api.connectProvider({
@@ -182,11 +188,11 @@ export default function ProvidersPage() {
           workspaceId,
           reuseConnectionId: connectionID,
           instance: next,
-          name: planeSelection.names[next],
+          name: selection.names[next],
         })
       }
       let synced = 0
-      for (const next of [instance, ...extra]) {
+      for (const next of [instance, ...extra].filter(Boolean)) {
         synced += (await api.workSync(connectFor, next || undefined, workspaceId)).synced
       }
       return { synced }
@@ -202,7 +208,7 @@ export default function ProvidersPage() {
       setWebhookSecret('')
       setConnectionName('')
     },
-    onError: (err) => setConnectMsg(String(err)),
+    onError: (err) => setConnectMsg(errorMessage(err)),
   })
   const loadStates = useMutation({
     mutationFn: () =>
@@ -221,15 +227,15 @@ export default function ProvidersPage() {
   const registerWebhook = useMutation({
     mutationFn: (connection: Connection) => api.registerWebhook(connection.id),
     onSuccess: (result, connection) =>
-      setSyncState((prev) => ({ ...prev, [connection.id]: `webhook ${result.webhookId}` })),
-    onError: (err, connection) => setSyncState((prev) => ({ ...prev, [connection.id]: String(err) })),
+      setSyncState((prev) => ({ ...prev, [connection.id]: t('providers.webhooksRegistered', { count: result.webhookIds.length }) })),
+    onError: (err, connection) => setSyncState((prev) => ({ ...prev, [connection.id]: errorMessage(err) })),
   })
   const registerBindingWebhook = useMutation({
     mutationFn: ({ connectionId, bindingId }: { connectionId: string; bindingId: string }) =>
       api.registerBindingWebhook(connectionId, bindingId),
     onSuccess: (result, vars) =>
       setSyncState((prev) => ({ ...prev, [vars.connectionId]: `binding webhook ${result.webhookId}` })),
-    onError: (err, vars) => setSyncState((prev) => ({ ...prev, [vars.connectionId]: String(err) })),
+    onError: (err, vars) => setSyncState((prev) => ({ ...prev, [vars.connectionId]: errorMessage(err) })),
   })
   const mergeConnection = useMutation({
     mutationFn: ({ targetId, sourceId }: { targetId: string; sourceId: string }) =>
@@ -246,7 +252,7 @@ export default function ProvidersPage() {
         setSyncState((prev) => ({ ...prev, [connection.id]: result.url }))
       }
     },
-    onError: (err, connection) => setSyncState((prev) => ({ ...prev, [connection.id]: String(err) })),
+    onError: (err, connection) => setSyncState((prev) => ({ ...prev, [connection.id]: errorMessage(err) })),
   })
   const { data: bindingData, isLoading: bindingsLoading } = useQuery({
     queryKey: ['bindings', bindingsFor?.id],
@@ -258,30 +264,45 @@ export default function ProvidersPage() {
     queryFn: () => api.accounts(bindingsFor!.id),
     enabled: !!bindingsFor,
   })
+  const bindingTarget = bindingWorkspace || workspaceId
+  const { data: bindingAgentsData } = useQuery({
+    queryKey: ['agents', bindingTarget],
+    queryFn: () => api.agents(bindingTarget),
+    enabled: !!bindingsFor,
+  })
+  const workspaceName = (id: string) => workspaces.find((w) => w.id === id)?.name ?? id
   const addBinding = useMutation({
-    mutationFn: () =>
-      api.createBinding(bindingsFor!.id, {
-        externalId: bindingExternal,
-        name: bindingName || bindingExternal,
-        direction: bindingDirection,
-        accountId: bindingAccountID || undefined,
-        settings: {
-          ...(bindingBacklink ? { backlink: 'true' } : {}),
-          ...(bindingTrusted ? { trustedAuthorsOnly: 'true' } : {}),
-        },
-      }),
+    mutationFn: async () => {
+      for (const externalId of bindingSelection.instances) {
+        await api.createBinding(bindingsFor!.id, {
+          workspaceId: bindingTarget,
+          agentId: bindingAgent || undefined,
+          externalId,
+          name: bindingSelection.names[externalId] || externalId,
+          direction: bindingDirection,
+          accountId: bindingAccountID || undefined,
+          settings: {
+            ...(bindingBacklink ? { backlink: 'true' } : {}),
+            ...(bindingTrusted ? { trustedAuthorsOnly: 'true' } : {}),
+          },
+        })
+      }
+    },
     onSuccess: () => {
-      setBindingExternal('')
-      setBindingName('')
       setBindingAccountID('')
       setBindingBacklink(false)
       setBindingTrusted(false)
+      setBindingAgent('')
       qc.invalidateQueries({ queryKey: ['bindings', bindingsFor?.id] })
+      qc.invalidateQueries({ queryKey: ['connections'] })
     },
   })
   const removeBinding = useMutation({
     mutationFn: (id: string) => api.deleteBinding(id),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['bindings', bindingsFor?.id] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['bindings', bindingsFor?.id] })
+      qc.invalidateQueries({ queryKey: ['connections'] })
+    },
   })
   const { data: accountsData } = useQuery({
     queryKey: ['accounts', accountsFor?.id],
@@ -319,7 +340,7 @@ export default function ProvidersPage() {
     }),
     onSuccess: ({ id, result }) =>
       setSyncState((prev) => ({ ...prev, [id]: t('providers.syncedCount', { count: result.synced }) })),
-    onError: (err, connection) => setSyncState((prev) => ({ ...prev, [connection.id]: String(err) })),
+    onError: (err, connection) => setSyncState((prev) => ({ ...prev, [connection.id]: errorMessage(err) })),
   })
   const reconnect = useMutation({
     mutationFn: async () => {
@@ -331,21 +352,6 @@ export default function ProvidersPage() {
       setReauthFor(null)
       setReauthToken('')
     },
-  })
-  const [connStates, setConnStates] = useState<Record<string, { id: string; name: string; group?: string }[]>>({})
-  const [jiraStateMap, setJiraStateMap] = useState<Record<string, Record<string, string>>>({})
-  const loadConnStates = useMutation({
-    mutationFn: async (connection: Connection) => ({
-      id: connection.id,
-      result: await api.connectionStates(connection.id),
-    }),
-    onSuccess: ({ id, result }) =>
-      setConnStates((prev) => ({ ...prev, [id]: result.items })),
-  })
-  const patchConn = useMutation({
-    mutationFn: ({ id, body }: { id: string; body: { enabled?: boolean; transition?: string; stateMap?: Record<string, string> } }) =>
-      api.patchConnection(id, body),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['connections', workspaceId] }),
   })
   const rollbackImport = useMutation({
     mutationFn: (id: string) => api.rollbackImport(id),
@@ -376,7 +382,6 @@ export default function ProvidersPage() {
         name: editName,
         baseUrl: editBaseUrl,
         instance: editInstance,
-        agentId: '',
         enabled: editEnabled,
       })
     },
@@ -538,9 +543,6 @@ export default function ProvidersPage() {
         <h2 className="text-[13px] font-medium">{t('providers.connections')}</h2>
         <div className="mt-2 space-y-2">
           {connections.filter((connection) => connection.provider === detailsFor).map((connection) => {
-            const webhook = connection.automationId
-              ? `${window.location.origin}/webhooks/${connection.provider}/${connection.automationId}`
-              : ''
             return (
               <div key={connection.id} className="rounded-lg border border-line bg-panel/40 p-3">
                 <div className="flex flex-wrap items-center gap-2">
@@ -602,8 +604,6 @@ export default function ProvidersPage() {
                       variant="ghost"
                       onClick={() => {
                         setBindingsFor(connection)
-                        setBindingExternal('')
-                        setBindingName('')
                         setBindingDirection(connection.syncDirection === 'read' ? 'read' : 'read_write')
                         setBindingAccountID('')
                         setBindingBacklink(false)
@@ -612,7 +612,7 @@ export default function ProvidersPage() {
                     >
                       <Boxes className="h-3 w-3" /> {t('providers.bindings')}
                     </Button>
-                    {showWebhook && connection.automationId && (
+                    {showWebhook && (
                       <Button
                         size="sm"
                         variant="ghost"
@@ -622,7 +622,7 @@ export default function ProvidersPage() {
                         <Copy className="h-3 w-3" /> {t('providers.copyWebhook')}
                       </Button>
                     )}
-                    {showWebhook && connection.automationId && hasFeature(data?.items, connection.provider, 'webhook.register') && (
+                    {showWebhook && hasFeature(data?.items, connection.provider, 'webhook.register') && (
                       <Button
                         size="sm"
                         variant="ghost"
@@ -673,73 +673,7 @@ export default function ProvidersPage() {
                   <span>{new Date(connection.createdAt).toLocaleDateString()}</span>
                 </div>
                 {connection.status === 'connected' && <ConnectionSyncStatus connectionId={connection.id} />}
-                {showWebhook && connection.automationId && <ConnectionDeliveries automationId={connection.automationId} />}
-                {connection.provider === 'plane' && (
-                  <div className="mt-2 flex items-center gap-2">
-                    {connStates[connection.id] ? (
-                      <select
-                        className="h-7 min-w-0 flex-1 rounded-md border border-line2 bg-panel px-2 text-[11px]"
-                        value={connection.transition ?? ''}
-                        onChange={(e) =>
-                          patchConn.mutate({ id: connection.id, body: { transition: e.target.value } })
-                        }
-                      >
-                        <option value="">{t('providers.doneState')}</option>
-                        {connStates[connection.id].map((state) => (
-                          <option key={state.id} value={state.id}>
-                            {state.name}
-                          </option>
-                        ))}
-                      </select>
-                    ) : (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        disabled={loadConnStates.isPending}
-                        onClick={() => loadConnStates.mutate(connection)}
-                      >
-                        {t('providers.states')}
-                      </Button>
-                    )}
-                  </div>
-                )}
-                {connection.provider === 'jira' && (
-                  <div className="mt-2 flex flex-wrap items-center gap-2">
-                    {connStates[connection.id] ? (
-                      (['open', 'in_progress', 'done'] as const).map((local) => (
-                        <label key={local} className="text-[10px] text-muted">
-                          {t(`status.${local}`)}
-                          <select
-                            className="ml-1 h-7 rounded-md border border-line2 bg-panel px-1 text-[10.5px]"
-                            value={jiraStateMap[connection.id]?.[local] ?? ''}
-                            onChange={(e) => {
-                              const value = e.target.value
-                              setJiraStateMap((prev) => ({
-                                ...prev,
-                                [connection.id]: { ...(prev[connection.id] ?? {}), [local]: value },
-                              }))
-                              patchConn.mutate({ id: connection.id, body: { stateMap: { [local]: value } } })
-                            }}
-                          >
-                            <option value="">-</option>
-                            {connStates[connection.id].map((state) => (
-                              <option key={state.id} value={state.id}>{state.name}</option>
-                            ))}
-                          </select>
-                        </label>
-                      ))
-                    ) : (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        disabled={loadConnStates.isPending}
-                        onClick={() => loadConnStates.mutate(connection)}
-                      >
-                        {t('providers.states')}
-                      </Button>
-                    )}
-                  </div>
-                )}
+                {showWebhook && <ConnectionDeliveries automationId={connection.id} />}
                 {connection.provider === 'jira' && (
                   <div className="mt-2 space-y-1">
                     <Button
@@ -800,21 +734,6 @@ export default function ProvidersPage() {
                     </Button>
                   </div>
                 )}
-                {showWebhook && (
-                  <div className="mt-2 flex items-center gap-2">
-                    <code className="min-w-0 flex-1 truncate rounded bg-panel2 px-2 py-1 font-mono text-[10.5px] text-muted">
-                      {webhook || t('providers.noAutomation')}
-                    </code>
-                    <button
-                      className="text-muted hover:text-fg disabled:opacity-40"
-                      title={t('providers.copyWebhook')}
-                      disabled={!webhook}
-                      onClick={() => webhook && navigator.clipboard?.writeText(webhook)}
-                    >
-                      <Copy className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                )}
                 {syncState[connection.id] && (
                   <p className="mt-1 text-[10.5px] text-muted">{syncState[connection.id]}</p>
                 )}
@@ -858,9 +777,9 @@ export default function ProvidersPage() {
                 ))}
               </div>
             )}
-            {connectFor === 'plane' && connections.some((c) => c.provider === 'plane') && (
+            {connections.some((c) => c.provider === connectFor) && (
               <label className="text-[12px] text-muted">
-                {t('providers.useExistingPlane')}
+                {t('providers.useExisting')}
                 <select
                   className="mt-1 h-8 w-full rounded-md border border-line2 bg-panel px-2 text-[12px]"
                   value={reuseConnectionId}
@@ -872,15 +791,15 @@ export default function ProvidersPage() {
                   }}
                 >
                   <option value="">{t('providers.newApiKey')}</option>
-                  {connections.filter((c) => c.provider === 'plane').map((c) => (
+                  {connections.filter((c) => c.provider === connectFor).map((c) => (
                     <option key={c.id} value={c.id}>{c.name || c.instance}</option>
                   ))}
                 </select>
               </label>
             )}
             {configFields.length > 0 ? configFields
-              // The Plane picker below fills in the instance.
-              .filter((field) => !(connectFor === 'plane' && field.key === 'instance'))
+              // The resource picker below fills in the instance.
+              .filter((field) => !(pickInstance && field.key === 'instance'))
               .map((field, index) => {
               const label = field.labelKey ? t(field.labelKey) : field.label ?? field.key
               const value = fieldValue(field.key)
@@ -940,16 +859,18 @@ export default function ProvidersPage() {
                 </label>
               </>
             )}
-            {connectFor === 'plane' && (
-              <PlaneCatalogPicker
+            {pickInstance && (
+              <ResourcePicker
+                provider={connectFor}
                 token={fieldValue('token')}
                 baseUrl={fieldValue('baseUrl')}
-                connectionId={reuseConnectionId}
-                initialWorkspace={(connections.find((c) => c.id === reuseConnectionId)?.allBindings ?? connections.find((c) => c.id === reuseConnectionId)?.bindings)?.[0]?.externalId.split('/')[0]}
+                connectionId={reuseConnectionId || undefined}
+                initial={connectionScope(connections.find((c) => c.id === reuseConnectionId))}
+                placeholder={instanceField?.placeholder}
                 workspaceId={workspaceId}
-                onChange={(selection) => {
-                  setPlaneSelection(selection)
-                  setFieldValue('instance', selection.instances[0] ?? '')
+                onChange={(next) => {
+                  setSelection(next)
+                  setFieldValue('instance', next.instances[0] ?? '')
                 }}
               />
             )}
@@ -1123,8 +1044,20 @@ export default function ProvidersPage() {
               ))}
               {(accountsData?.items ?? []).length === 0 && <p className="text-[11.5px] text-muted">{t('providers.noAccounts')}</p>}
             </div>
+            {bindingsFor && (
+              <div className="border-t border-line pt-3">
+                <ResourcePicker
+                  provider={bindingsFor.provider}
+                  baseUrl={bindingsFor.baseUrl}
+                  connectionId={bindingsFor.id}
+                  initial={connectionScope(bindingsFor)}
+                  workspaceId={bindingTarget}
+                  onChange={setBindingSelection}
+                />
+              </div>
+            )}
             <form
-              className="flex flex-wrap items-end gap-2 border-t border-line pt-3"
+              className="flex flex-wrap items-end gap-2"
               onSubmit={(e) => {
                 e.preventDefault()
                 if (accountToken.trim()) addAccount.mutate()
@@ -1178,6 +1111,9 @@ export default function ProvidersPage() {
                 <div key={binding.id} className="flex items-center gap-2 rounded border border-line px-2 py-1.5">
                   <span className="min-w-0 flex-1 truncate text-[12px]">{binding.name || binding.externalId}</span>
                   <span className="font-mono text-[10px] text-muted">{binding.externalId}</span>
+                  <span className="rounded border border-line2 px-1.5 py-0.5 text-[10px] text-muted">
+                    {workspaceName(binding.workspaceId)}
+                  </span>
                   <span className="rounded bg-panel2 px-1.5 py-0.5 text-[10px]">
                     {binding.direction === 'read' ? t('providers.syncRead') : t('providers.syncReadWrite')}
                   </span>
@@ -1196,29 +1132,39 @@ export default function ProvidersPage() {
                 </div>
               ))}
             </div>
+            {bindingsFor && (
+              <div className="border-t border-line pt-3">
+                <ResourcePicker
+                  provider={bindingsFor.provider}
+                  baseUrl={bindingsFor.baseUrl}
+                  connectionId={bindingsFor.id}
+                  initial={connectionScope(bindingsFor)}
+                  workspaceId={bindingTarget}
+                  onChange={setBindingSelection}
+                />
+              </div>
+            )}
             <form
-              className="flex flex-wrap items-end gap-2 border-t border-line pt-3"
+              className="flex flex-wrap items-end gap-2"
               onSubmit={(e) => {
                 e.preventDefault()
-                if (bindingExternal.trim()) addBinding.mutate()
+                if (bindingSelection.instances.length > 0) addBinding.mutate()
               }}
             >
               <label className="text-[11px] text-muted">
-                {t('providers.bindingExternal')}
-                <Input
-                  className="mt-1 h-8 w-44"
-                  value={bindingExternal}
-                  onChange={(e) => setBindingExternal(e.target.value)}
-                  placeholder="owner/repo"
-                />
-              </label>
-              <label className="text-[11px] text-muted">
-                {t('providers.connectionName')}
-                <Input
-                  className="mt-1 h-8 w-36"
-                  value={bindingName}
-                  onChange={(e) => setBindingName(e.target.value)}
-                />
+                {t('providers.bindingWorkspace')}
+                <select
+                  className="mt-1 h-8 rounded-md border border-line2 bg-panel px-2 text-[11px]"
+                  value={bindingTarget}
+                  onChange={(e) => {
+                    setBindingWorkspace(e.target.value)
+                    setBindingAgent('')
+                  }}
+                >
+                  {workspaces.map((w) => (
+                    <option key={w.id} value={w.id}>{w.name}</option>
+                  ))}
+                </select>
               </label>
               <label className="text-[11px] text-muted">
                 {t('providers.syncDirection')}
@@ -1246,6 +1192,19 @@ export default function ProvidersPage() {
                   ))}
                 </select>
               </label>
+              <label className="text-[11px] text-muted">
+                {t('providers.bindingAgent')}
+                <select
+                  className="mt-1 h-8 rounded-md border border-line2 bg-panel px-2 text-[11px]"
+                  value={bindingAgent}
+                  onChange={(e) => setBindingAgent(e.target.value)}
+                >
+                  <option value="">{t('providers.bindingSyncOnly')}</option>
+                  {(bindingAgentsData?.items ?? []).map((agent) => (
+                    <option key={agent.id} value={agent.id}>{agent.name}</option>
+                  ))}
+                </select>
+              </label>
               <label className="flex items-center gap-1.5 pb-1.5 text-[11px] text-muted">
                 <input type="checkbox" checked={bindingBacklink} onChange={(e) => setBindingBacklink(e.target.checked)} />
                 {t('providers.prBacklink')}
@@ -1254,11 +1213,11 @@ export default function ProvidersPage() {
                 <input type="checkbox" checked={bindingTrusted} onChange={(e) => setBindingTrusted(e.target.checked)} />
                 {t('providers.trustedAuthorsOnly')}
               </label>
-              <Button type="submit" size="sm" variant="primary" disabled={!bindingExternal.trim() || addBinding.isPending}>
+              <Button type="submit" size="sm" variant="primary" disabled={bindingSelection.instances.length === 0 || addBinding.isPending}>
                 {t('common.add')}
               </Button>
             </form>
-            {addBinding.error && <p className="text-[11.5px] text-err">{String(addBinding.error.message)}</p>}
+            {addBinding.error && <p className="text-[11.5px] text-err">{addBinding.error.message}</p>}
           </div>
         </DialogContent>
       </Dialog>

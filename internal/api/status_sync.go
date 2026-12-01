@@ -25,7 +25,7 @@ func (s *Server) automationForTask(ctx context.Context, task *domain.Task) *doma
 			if domain.InstanceCovers(conn.Instance, task.Instance) {
 				return automation
 			}
-			if bindings, err := s.store.ListBindings(ctx, conn.WorkspaceID, conn.ID); err == nil {
+			if bindings, err := s.store.ListBindings(ctx, task.WorkspaceID, conn.ID); err == nil {
 				for _, binding := range bindings {
 					if domain.InstanceCovers(binding.ExternalID, task.Instance) && binding.Enabled {
 						return automation

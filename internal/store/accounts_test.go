@@ -18,11 +18,11 @@ func TestConnectionAccountDefaultSwitch(t *testing.T) {
 		t.Fatal(err)
 	}
 	first := &domain.ConnectionAccount{
-		ID: "acct_1", WorkspaceID: "ws_default", ConnectionID: "conn_1", Provider: "github",
+		ID: "acct_1", ConnectionID: "conn_1", Provider: "github",
 		Kind: "user", Login: "alice", CredentialSubject: "conn_1", IsDefault: true,
 	}
 	second := &domain.ConnectionAccount{
-		ID: "acct_2", WorkspaceID: "ws_default", ConnectionID: "conn_1", Provider: "github",
+		ID: "acct_2", ConnectionID: "conn_1", Provider: "github",
 		Kind: "user", Login: "bob", CredentialSubject: "acct_2",
 	}
 	for _, account := range []*domain.ConnectionAccount{first, second} {

@@ -352,11 +352,78 @@ paths:
       responses:
         "200": { description: Recorded }
         "404": { description: No running job with this id for this machine }
-  /webhooks/github/{binding}:
+  /api/v1/connections/{id}/bindings:
     post:
-      summary: GitHub issue webhook
+      summary: Bind a platform resource to a workspace
+      description: |
+        Connections belong to no workspace; a binding brings one of the
+        connection's resources (repository, project) into a workspace. A
+        resource is bound to at most one workspace. Setting agentId also creates
+        an automation in that workspace that runs the agent on new items.
       parameters:
-        - name: binding
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [externalId]
+              properties:
+                workspaceId: { type: string, description: Defaults to the X-Tandemesh-Workspace header }
+                externalId: { type: string }
+                name: { type: string }
+                direction: { type: string, enum: [read, read_write] }
+                agentId: { type: string }
+                comment: { type: boolean }
+                transition: { type: string }
+                commentTemplate: { type: string }
+      responses:
+        "201": { description: Bound }
+        "409": { description: Bound to another workspace }
+  /api/v1/integrations/{provider}/catalog:
+    post:
+      summary: List a platform's bindable resources
+      description: |
+        Without workspace, lists groups (Plane workspace, GitHub owner, GitLab
+        namespace, Linear organization, Jira site); with workspace, lists the
+        resources in that group. An item's instance is the binding externalId
+        that selects it; a group without one cannot be bound itself.
+        Credentials come from token and baseUrl, or a stored connection.
+      parameters:
+        - { name: provider, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                token: { type: string }
+                baseUrl: { type: string }
+                connectionId: { type: string }
+                workspace: { type: string }
+      responses:
+        "200":
+          description: Groups or resources
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  workspaces: { type: array, items: { $ref: "#/components/schemas/CatalogItem" } }
+                  projects: { type: array, items: { $ref: "#/components/schemas/CatalogItem" } }
+        "400": { description: The provider has no catalog, or no credentials }
+  /webhooks/{provider}/{target}:
+    post:
+      summary: Platform webhook
+      description: |
+        target is a connection id (events go to the workspace whose binding
+        covers the item; that workspace's automations decide whether an agent
+        runs) or an automation id (a hook configured for one automation).
+      parameters:
+        - { name: provider, in: path, required: true, schema: { type: string } }
+        - name: target
           in: path
           required: true
           schema: { type: string }
@@ -372,8 +439,8 @@ paths:
           application/json:
             schema: { type: object }
       responses:
-        "202": { description: Run created }
-        "200": { description: Skipped or deduplicated }
+        "202": { description: Task synced and, when an automation matched, run created }
+        "200": { description: Skipped (e.g. SKIP_UNBOUND) or deduplicated }
         "401": { description: Bad signature }
   /api/v1/mobile/pairings:
     post:
@@ -457,6 +524,14 @@ components:
       name: X-Tandemesh-Machine-Token
       description: Issued at machine registration; scoped to that machine.
   schemas:
+    CatalogItem:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        slug: { type: string }
+        instance: { type: string, description: Binding externalId; empty when not bindable }
     WorkRef:
       type: object
       required: [provider, id]

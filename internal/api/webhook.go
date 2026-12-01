@@ -1,0 +1,424 @@
+package api
+
+import (
+	"context"
+	"io"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/oklog/ulid/v2"
+
+	"github.com/OpenSlash/tandemesh/internal/brand"
+	"github.com/OpenSlash/tandemesh/internal/domain"
+	"github.com/OpenSlash/tandemesh/internal/integration"
+	"github.com/OpenSlash/tandemesh/internal/policy"
+)
+
+// webhook receives platform events at /webhooks/{provider}/{target}. The
+// target is a connection (events are routed to workspaces by its bindings) or
+// a single automation (a hook configured by hand for one workspace).
+func (s *Server) webhook(w http.ResponseWriter, r *http.Request) {
+	provider := chi.URLParam(r, "provider")
+	target := chi.URLParam(r, "automation")
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, "E_BODY", "body too large")
+		return
+	}
+	if strings.HasPrefix(target, "conn_") {
+		s.connectionWebhook(w, r, provider, target, body)
+		return
+	}
+	s.automationWebhook(w, r, provider, target, body)
+}
+
+// inboundEvent is a verified, parsed and normalized platform event.
+type inboundEvent struct {
+	ev       integration.Event
+	work     domain.WorkRef
+	snap     domain.Snapshot
+	prompt   string
+	delivery string
+}
+
+// readEvent verifies and parses a delivery. It answers the request itself and
+// returns nil when the event goes no further.
+func (s *Server) readEvent(w http.ResponseWriter, r *http.Request, provider, connectionID, target string, body []byte) (*integration.Integration, *integration.Event) {
+	ad, ok := s.integrations.Get(provider)
+	if !ok || ad.Webhook == nil {
+		writeErr(w, http.StatusBadRequest, "E_PROVIDER", "integration does not support webhooks: "+provider)
+		return nil, nil
+	}
+	if !isReplayRequest(r) && !appWebhookVerified(r.Context()) {
+		if err := s.verifyWebhook(r.Context(), provider, connectionID, ad.Webhook, r, body); err != nil {
+			s.log.Warn("bad webhook signature", "provider", provider, "target", target, "ip", r.RemoteAddr)
+			writeErr(w, http.StatusUnauthorized, "E_SIG", "signature verification failed")
+			return nil, nil
+		}
+	}
+	ev, err := ad.Webhook.Parse(body)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, "E_PAYLOAD", err.Error())
+		return nil, nil
+	}
+	return ad, &ev
+}
+
+func deliveryKey(r *http.Request, ev integration.Event) string {
+	delivery := r.Header.Get("X-GitHub-Delivery")
+	if delivery == "" {
+		delivery = ev.Delivery
+	}
+	if replayID := r.Header.Get("X-Tandemesh-Replay"); replayID != "" {
+		delivery = "replay:" + replayID + ":" + ulid.Make().String()
+	}
+	return delivery
+}
+
+// connectionWebhook routes a connection's event to the workspace whose binding
+// covers the item: the task is synced there and that workspace's automations
+// for the connection decide whether an agent runs.
+func (s *Server) connectionWebhook(w http.ResponseWriter, r *http.Request, provider, connectionID string, body []byte) {
+	ctx := r.Context()
+	conn, err := s.store.GetConnection(ctx, connectionID)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+		return
+	}
+	if conn == nil || conn.Provider != provider {
+		writeErr(w, http.StatusNotFound, "E_CONNECTION", "connection not found")
+		return
+	}
+	if !conn.Enabled {
+		writeJSON(w, http.StatusOK, map[string]string{"skipped": "SKIP_DISABLED"})
+		return
+	}
+	ad, ev := s.readEvent(w, r, provider, conn.ID, conn.ID, body)
+	if ev == nil {
+		return
+	}
+	bindings, _ := s.store.ListConnectionBindings(ctx, conn.ID)
+	automations, _ := s.store.ListConnectionAutomations(ctx, conn.ID)
+	if ev.Kind == "pipeline" || ev.Kind == "merge_request" {
+		deliveryID := s.recordDelivery(ctx, provider, conn.ID, ev.Delivery, ev.Kind, body)
+		linked, queued := 0, 0
+		seen := map[string]bool{}
+		for _, b := range bindings {
+			if !b.Enabled || seen[b.WorkspaceID] {
+				continue
+			}
+			seen[b.WorkspaceID] = true
+			if ev.Kind == "pipeline" {
+				linked += s.linkGitLabPipeline(ctx, body, b.WorkspaceID)
+			} else {
+				linked += s.linkGitLabMergeRequest(ctx, body, b.WorkspaceID)
+			}
+		}
+		if ev.Kind == "pipeline" {
+			for _, a := range automations {
+				if a.Enabled {
+					queued += s.enqueuePipelineFollowUp(ctx, body, a)
+				}
+			}
+		}
+		_ = s.store.UpdateWebhookDelivery(ctx, deliveryID, "accepted", "", "")
+		writeJSON(w, http.StatusAccepted, map[string]any{"linked": linked, "queued": queued})
+		return
+	}
+
+	in := inboundEvent{ev: *ev, delivery: deliveryKey(r, *ev)}
+	deliveryID := s.recordDelivery(ctx, provider, conn.ID, in.delivery, ev.Kind, body)
+	status, reason, runID := "error", "", ""
+	defer func() { _ = s.store.UpdateWebhookDelivery(context.Background(), deliveryID, status, reason, runID) }()
+	in.work, in.snap, in.prompt, reason, err = ad.Webhook.Normalize(*ev)
+	if err != nil {
+		reason = err.Error()
+		writeErr(w, http.StatusBadRequest, "E_PAYLOAD", err.Error())
+		return
+	}
+	if in.work.Instance == "" {
+		in.work.Instance = conn.Instance
+	}
+	if reason != "" {
+		status = "dropped"
+		writeJSON(w, http.StatusOK, map[string]string{"skipped": reason})
+		return
+	}
+	var binding *domain.ResourceBinding
+	for _, b := range bindings {
+		if b.Enabled && domain.InstanceCovers(b.ExternalID, in.work.Instance) {
+			binding = b
+			break
+		}
+	}
+	if binding == nil {
+		status, reason = "dropped", "SKIP_UNBOUND"
+		writeJSON(w, http.StatusOK, map[string]string{"skipped": reason})
+		return
+	}
+	var matching []*domain.Automation
+	for _, a := range automations {
+		if a.Enabled && a.Schedule == "" && a.WorkspaceID == binding.WorkspaceID &&
+			(a.Instance == "" || domain.InstanceCovers(a.Instance, in.work.Instance)) {
+			matching = append(matching, a)
+		}
+	}
+	var stateMap map[string]string
+	conflict := "platform"
+	if len(matching) > 0 {
+		stateMap, conflict = matching[0].StateMap, conflictPolicy(matching[0])
+	}
+	task, autoRun, degraded := s.projectEventTask(ctx, binding.WorkspaceID, in, stateMap, conflict)
+	if autoRun != nil {
+		status, runID = "accepted", autoRun.ID
+		writeJSON(w, http.StatusAccepted, map[string]string{"runId": autoRun.ID})
+		return
+	}
+	status = "synced"
+	if degraded != "" {
+		status, reason = "degraded", degraded
+	}
+	var runIDs []string
+	for _, a := range matching {
+		st, why, id, err := s.startAutomationRun(ctx, a, in, task, r.RemoteAddr)
+		if err != nil {
+			status, reason = "error", err.Error()
+			writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+			return
+		}
+		if id != "" {
+			runIDs = append(runIDs, id)
+			runID = id
+			status = "accepted"
+		} else if len(runIDs) == 0 && st != "" {
+			reason = why
+		}
+	}
+	writeJSON(w, http.StatusAccepted, map[string]any{"workspaceId": binding.WorkspaceID, "taskSynced": task != nil, "runIds": runIDs, "delivery": status})
+}
+
+// automationWebhook handles a hook pointed at one automation.
+func (s *Server) automationWebhook(w http.ResponseWriter, r *http.Request, provider, automationID string, body []byte) {
+	ctx := r.Context()
+	automation, err := s.store.GetAutomation(ctx, automationID)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+		return
+	}
+	if automation == nil {
+		writeErr(w, http.StatusNotFound, "E_AUTOMATION", "automation not found")
+		return
+	}
+	if automation.Provider != provider {
+		writeErr(w, http.StatusBadRequest, "E_AUTOMATION", "automation provider does not match the path")
+		return
+	}
+	if !automation.Enabled {
+		writeJSON(w, http.StatusOK, map[string]string{"skipped": "SKIP_DISABLED"})
+		return
+	}
+	ad, ev := s.readEvent(w, r, provider, automation.ConnectionID, automation.ID, body)
+	if ev == nil {
+		return
+	}
+	if ev.Kind == "pipeline" || ev.Kind == "merge_request" {
+		deliveryID := s.recordDelivery(ctx, provider, automation.ID, ev.Delivery, ev.Kind, body)
+		var resp map[string]any
+		if ev.Kind == "pipeline" {
+			resp = map[string]any{
+				"linked": s.linkGitLabPipeline(ctx, body, automation.WorkspaceID),
+				"queued": s.enqueuePipelineFollowUp(ctx, body, automation),
+			}
+		} else {
+			resp = map[string]any{"linked": s.linkGitLabMergeRequest(ctx, body, automation.WorkspaceID)}
+		}
+		_ = s.store.UpdateWebhookDelivery(ctx, deliveryID, "accepted", "", "")
+		writeJSON(w, http.StatusAccepted, resp)
+		return
+	}
+	in := inboundEvent{ev: *ev, delivery: deliveryKey(r, *ev)}
+	deliveryID := s.recordDelivery(ctx, provider, automation.ID, in.delivery, ev.Kind, body)
+	status, reason, runID := "error", "", ""
+	defer func() { _ = s.store.UpdateWebhookDelivery(context.Background(), deliveryID, status, reason, runID) }()
+	in.work, in.snap, in.prompt, reason, err = ad.Webhook.Normalize(*ev)
+	if err != nil {
+		reason = err.Error()
+		writeErr(w, http.StatusBadRequest, "E_PAYLOAD", err.Error())
+		return
+	}
+	if in.work.Instance == "" {
+		in.work.Instance = automation.Instance
+	}
+	if reason != "" {
+		status = "dropped"
+		writeJSON(w, http.StatusOK, map[string]string{"skipped": reason})
+		return
+	}
+	if skip := automationSkip(automation, in); skip != "" {
+		status, reason = "dropped", skip
+		writeJSON(w, http.StatusOK, map[string]string{"skipped": skip})
+		return
+	}
+	task, autoRun, degraded := s.projectEventTask(ctx, automation.WorkspaceID, in, automation.StateMap, conflictPolicy(automation))
+	if autoRun != nil {
+		status, runID = "accepted", autoRun.ID
+		writeJSON(w, http.StatusAccepted, map[string]string{"runId": autoRun.ID})
+		return
+	}
+	st, why, id, err := s.startAutomationRun(ctx, automation, in, task, r.RemoteAddr)
+	if err != nil {
+		status, reason = "error", err.Error()
+		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+		return
+	}
+	status, reason, runID = st, why, id
+	if id == "" {
+		writeJSON(w, http.StatusOK, map[string]string{"skipped": why, "delivery": st})
+		return
+	}
+	if degraded != "" {
+		status, reason = "degraded", degraded
+	}
+	writeJSON(w, http.StatusAccepted, map[string]string{"runId": id, "delivery": status})
+}
+
+func (s *Server) recordDelivery(ctx context.Context, provider, target, delivery, kind string, body []byte) string {
+	id := "whd_" + ulid.Make().String()
+	_ = s.store.CreateWebhookDelivery(ctx, &domain.WebhookDelivery{
+		ID: id, Provider: provider, AutomationID: target, Delivery: delivery, Kind: kind, Body: string(body),
+	})
+	return id
+}
+
+// projectEventTask syncs the event's item into a workspace. Assignment rules
+// may start a run on their own; it is returned so no automation runs too.
+func (s *Server) projectEventTask(ctx context.Context, workspaceID string, in inboundEvent, stateMap map[string]string, conflict string) (*domain.Task, *domain.Run, string) {
+	task, err := s.store.EnsureTaskIn(ctx, workspaceID, in.work, in.snap)
+	if err != nil || task == nil {
+		return nil, nil, ""
+	}
+	degraded := ""
+	if len(in.ev.Attachments) > 0 || strings.HasPrefix(in.ev.Kind, "jira:issue_") {
+		attachments := make([]*domain.TaskAttachment, 0, len(in.ev.Attachments))
+		for _, attachment := range in.ev.Attachments {
+			attachments = append(attachments, &domain.TaskAttachment{
+				ID: "att_" + task.ID + "_" + attachment.ID, TaskID: task.ID, Provider: task.Provider,
+				ExternalID: attachment.ID, Name: attachment.Name, URL: attachment.URL,
+				Mime: attachment.Mime, Size: attachment.Size, Author: attachment.Author,
+			})
+		}
+		if err := s.store.ReplaceTaskAttachments(ctx, task.ID, task.Provider, "issue", attachments); err != nil {
+			degraded = err.Error()
+		}
+	}
+	if err := s.store.ReplaceTaskFields(ctx, task.ID, task.Provider, in.ev.Fields); err != nil {
+		degraded = err.Error()
+	}
+	s.applyPlatformState(ctx, task, in.snap, stateMap, conflict)
+	if auto := s.applyAssignmentRules(ctx, task); auto != nil {
+		return task, auto, degraded
+	}
+	return task, nil, degraded
+}
+
+// automationSkip reports why an automation ignores an event, or "".
+func automationSkip(automation *domain.Automation, in inboundEvent) string {
+	ev := in.ev
+	switch {
+	case ev.Kind == "comment" && automation.TriggerKind != domain.TriggerComment:
+		return "SKIP_COMMENT"
+	case automation.Instance != "" && !domain.InstanceCovers(automation.Instance, in.work.Instance):
+		return "SKIP_INSTANCE"
+	case automation.TriggerKind == "created" && ev.Kind != "created" && ev.Kind != "opened":
+		return "SKIP_CREATED_ONLY"
+	case automation.TriggerKind == "updated" && ev.Kind != "updated" && ev.Kind != "edited" && ev.Kind != "status":
+		return "SKIP_UPDATED_ONLY"
+	case !policy.Match(automation, ev):
+		return "SKIP_TRIGGER"
+	}
+	if ev.Kind == "comment" {
+		switch {
+		case !actorAllowed(commentAllowlist(automation.Writeback), ev.Actor):
+			return "SKIP_ACTOR"
+		case strings.Contains(ev.Text, "<!-- tandemesh:run=") || strings.Contains(ev.Text, integration.OutboundCommentMarker):
+			return "SKIP_ECHO"
+		case automation.TriggerValue != "" && !strings.Contains(ev.Text, automation.TriggerValue):
+			return "SKIP_COMMAND"
+		}
+	}
+	return ""
+}
+
+// startAutomationRun starts the automation's agent on an event when its triggers
+// match. It returns the delivery status and reason; runID is set only when a
+// run was created.
+func (s *Server) startAutomationRun(ctx context.Context, automation *domain.Automation, in inboundEvent, task *domain.Task, remote string) (status, reason, runID string, err error) {
+	if skip := automationSkip(automation, in); skip != "" {
+		return "dropped", skip, "", nil
+	}
+	if strings.TrimSpace(automation.AgentID) == "" && (task == nil || task.AssigneeAgentID == "") {
+		return "synced", "NO_AGENT", "", nil
+	}
+	ev, work := in.ev, in.work
+	prompt := in.prompt
+	if ev.Kind == "comment" {
+		if text := strings.TrimSpace(ev.Text); text != "" {
+			prompt = "评论：" + text
+		}
+	}
+	if s.claimBurst(ctx, automation.ID+":"+work.Type+":"+work.Instance+":"+work.ID) {
+		return "dropped", "DEBOUNCED", "", nil
+	}
+	key := automation.ID + ":" + in.delivery
+	if ev.Kind == "comment" {
+		key += ":" + shortHash(ev.Text)
+	}
+	claimed, err := s.store.ClaimIdempotency(ctx, key, "")
+	if err != nil {
+		return "", "", "", err
+	}
+	if !claimed {
+		return "deduped", "", "", nil
+	}
+	agentID := automation.AgentID
+	if task != nil && task.AssigneeAgentID != "" {
+		agentID = task.AssigneeAgentID
+	}
+	id := "run_" + ulid.Make().String()
+	run := &domain.Run{
+		ID:           id,
+		WorkspaceID:  automation.WorkspaceID,
+		Work:         work,
+		Snapshot:     in.snap,
+		AutomationID: automation.ID,
+		AgentID:      agentID,
+		Status:       domain.RunQueued,
+		Priority:     automation.Priority,
+		Repo:         work.Instance,
+		Base:         "main",
+		Branch:       brand.BranchPrefix() + id[len(id)-8:],
+		Prompt:       prompt,
+		CreatedAt:    time.Now().UTC(),
+	}
+	if task != nil {
+		run.TaskID = task.ID
+	}
+	if err := s.store.CreateRun(ctx, run); err != nil {
+		return "", "", "", err
+	}
+	if run.TaskID != "" {
+		_ = s.store.SetTaskStatus(ctx, run.TaskID, domain.TaskInProgress)
+	}
+	_, _ = s.store.AppendEvent(ctx, id, domain.EventRunCreated, map[string]any{
+		"provider": automation.Provider,
+		"url":      work.URL,
+		"actor":    ev.Actor,
+	})
+	_ = s.store.Audit(ctx, ev.Actor, "webhook."+automation.Provider, id, remote, map[string]any{
+		"automation": automation.ID,
+		"work":       work.ID,
+	})
+	return "accepted", "", id, nil
+}

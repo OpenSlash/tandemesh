@@ -64,7 +64,7 @@ func TestParseAndNormalize(t *testing.T) {
 	if err != nil || skip != "" {
 		t.Fatalf("normalize: %v %q", err, skip)
 	}
-	if work.Provider != "linear" || work.ID != "issue_123" || work.Instance != "org_acme" {
+	if work.Provider != "linear" || work.ID != "ACME-7" || work.Instance != "ACME" {
 		t.Fatalf("work = %+v", work)
 	}
 	if snap.Title != "flaky build" || prompt == "" {

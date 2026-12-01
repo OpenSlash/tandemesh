@@ -13,13 +13,105 @@ import (
 )
 
 type bindingRequest struct {
-	ExternalID string            `json:"externalId"`
-	Name       string            `json:"name"`
-	Kind       string            `json:"kind"`
-	Direction  string            `json:"direction"`
-	AccountID  string            `json:"accountId"`
-	Settings   map[string]string `json:"settings"`
-	Enabled    *bool             `json:"enabled"`
+	// WorkspaceID is where the resource is bound; connections are global.
+	WorkspaceID string            `json:"workspaceId"`
+	ExternalID  string            `json:"externalId"`
+	Name        string            `json:"name"`
+	Kind        string            `json:"kind"`
+	Direction   string            `json:"direction"`
+	AccountID   string            `json:"accountId"`
+	Settings    map[string]string `json:"settings"`
+	Enabled     *bool             `json:"enabled"`
+	bindingAutomation
+}
+
+// bindingAutomation optionally lets an agent work the bound resource: when an
+// agent is set, binding creates an automation in the workspace for new items.
+type bindingAutomation struct {
+	AgentID         string `json:"agentId,omitempty"`
+	Comment         *bool  `json:"comment,omitempty"`
+	Transition      string `json:"transition,omitempty"`
+	CommentTemplate string `json:"commentTemplate,omitempty"`
+}
+
+// bindResource stores a binding and, when requested, its automation. The
+// caller has checked workspace access and conflicts.
+func (s *Server) bindResource(ctx context.Context, binding *domain.ResourceBinding, auto bindingAutomation) (*domain.Automation, error) {
+	if err := s.store.UpsertBinding(ctx, binding); err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(auto.AgentID) == "" {
+		return nil, nil
+	}
+	comment := binding.Direction != "read"
+	if auto.Comment != nil && binding.Direction != "read" {
+		comment = *auto.Comment
+	}
+	automation := &domain.Automation{
+		ID: "auto_" + ulid.Make().String(), WorkspaceID: binding.WorkspaceID,
+		Name: binding.Name, Provider: binding.Provider, Instance: binding.ExternalID,
+		AgentID: auto.AgentID, TriggerKind: domain.TriggerCreated, ConnectionID: binding.ConnectionID,
+		Writeback: map[string]any{"comment": comment}, Enabled: true, Base: "main",
+	}
+	if auto.Transition != "" {
+		automation.Writeback["transition"] = auto.Transition
+	}
+	if auto.CommentTemplate != "" {
+		automation.Writeback["template"] = auto.CommentTemplate
+	}
+	if err := s.store.UpsertAutomation(ctx, automation); err != nil {
+		return nil, err
+	}
+	return automation, nil
+}
+
+// unbindResource removes a binding with the automations made for it.
+func (s *Server) unbindResource(ctx context.Context, binding *domain.ResourceBinding) error {
+	if _, err := s.store.DeleteBinding(ctx, binding.ID); err != nil {
+		return err
+	}
+	if automations, err := s.store.ListAutomations(ctx, binding.WorkspaceID); err == nil {
+		for _, a := range automations {
+			if a.ConnectionID == binding.ConnectionID && strings.EqualFold(a.Instance, binding.ExternalID) {
+				_, _ = s.store.DeleteAutomation(ctx, a.ID)
+			}
+		}
+	}
+	s.pruneUnboundScope(ctx, binding.WorkspaceID, binding.Provider, binding.ExternalID)
+	return nil
+}
+
+// taskConnectionID finds the connection a task's platform calls go through:
+// the binding that brings its project into the task's workspace, else a
+// connection scoped to that project.
+func (s *Server) taskConnectionID(ctx context.Context, task *domain.Task) string {
+	if bindings, err := s.store.ListBindings(ctx, task.WorkspaceID, ""); err == nil {
+		for _, b := range bindings {
+			if b.Enabled && b.Provider == task.Provider && domain.InstanceCovers(b.ExternalID, task.Instance) {
+				return b.ConnectionID
+			}
+		}
+	}
+	if conns, err := s.store.ListConnections(ctx, task.Provider); err == nil {
+		for _, c := range conns {
+			if c.Instance != "" && domain.InstanceCovers(c.Instance, task.Instance) {
+				return c.ID
+			}
+		}
+	}
+	return ""
+}
+
+// targetWorkspace is the workspace a request acts in: the body's, else the
+// UI's current workspace header, else the default.
+func targetWorkspace(r *http.Request, fromBody string) string {
+	if fromBody != "" {
+		return fromBody
+	}
+	if header := r.Header.Get("X-Tandemesh-Workspace"); header != "" {
+		return header
+	}
+	return "ws_default"
 }
 
 func (s *Server) bindingKind(provider string) string {
@@ -42,10 +134,12 @@ func (s *Server) listConnectionBindings(w http.ResponseWriter, r *http.Request) 
 		writeErr(w, http.StatusNotFound, "E_NOT_FOUND", "connection not found")
 		return
 	}
-	if !s.requireWorkspace(w, r, conn.WorkspaceID) {
-		return
+	var items []*domain.ResourceBinding
+	if workspaceID := r.URL.Query().Get("workspace"); workspaceID != "" {
+		items, err = s.store.ListBindings(r.Context(), workspaceID, conn.ID)
+	} else {
+		items, err = s.store.ListConnectionBindings(r.Context(), conn.ID)
 	}
-	items, err := s.store.ListBindings(r.Context(), conn.WorkspaceID, conn.ID)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 		return
@@ -59,9 +153,6 @@ func (s *Server) createConnectionBinding(w http.ResponseWriter, r *http.Request)
 		writeErr(w, http.StatusNotFound, "E_NOT_FOUND", "connection not found")
 		return
 	}
-	if !s.requireWorkspace(w, r, conn.WorkspaceID) {
-		return
-	}
 	var req bindingRequest
 	if err := decodeJSON(w, r, &req); err != nil {
 		writeErr(w, http.StatusBadRequest, "E_BODY", err.Error())
@@ -72,12 +163,16 @@ func (s *Server) createConnectionBinding(w http.ResponseWriter, r *http.Request)
 		writeErr(w, http.StatusBadRequest, "E_FIELDS", "externalId is required")
 		return
 	}
+	workspaceID := targetWorkspace(r, req.WorkspaceID)
+	if !s.requireWorkspace(w, r, workspaceID) {
+		return
+	}
 	enabled := true
 	if req.Enabled != nil {
 		enabled = *req.Enabled
 	}
 	binding := &domain.ResourceBinding{
-		ID: "bind_" + ulid.Make().String(), WorkspaceID: conn.WorkspaceID,
+		ID: "bind_" + ulid.Make().String(), WorkspaceID: workspaceID,
 		ConnectionID: conn.ID, Provider: conn.Provider, ExternalID: req.ExternalID,
 		Name: req.Name, Kind: req.Kind, Direction: normalizeBindingDirection(req.Direction),
 		AccountID: req.AccountID, Settings: req.Settings, Enabled: enabled,
@@ -86,16 +181,21 @@ func (s *Server) createConnectionBinding(w http.ResponseWriter, r *http.Request)
 		binding.Name = binding.ExternalID
 	}
 	if binding.Kind == "" {
-		binding.Kind = "resource"
+		binding.Kind = s.bindingKind(conn.Provider)
 	}
 	if s.rejectBoundElsewhere(w, r, binding.Provider, binding.ExternalID, binding.WorkspaceID) {
 		return
 	}
-	if err := s.store.UpsertBinding(r.Context(), binding); err != nil {
+	automation, err := s.bindResource(r.Context(), binding, req.bindingAutomation)
+	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 		return
 	}
-	writeJSON(w, http.StatusCreated, map[string]any{"binding": binding})
+	response := map[string]any{"binding": binding}
+	if automation != nil {
+		response["automation"] = automationView(automation)
+	}
+	writeJSON(w, http.StatusCreated, response)
 }
 
 func (s *Server) patchBinding(w http.ResponseWriter, r *http.Request) {
@@ -146,19 +246,10 @@ func (s *Server) deleteBinding(w http.ResponseWriter, r *http.Request) {
 	if !s.requireWorkspace(w, r, binding.WorkspaceID) {
 		return
 	}
-	if _, err := s.store.DeleteBinding(r.Context(), binding.ID); err != nil {
+	if err := s.unbindResource(r.Context(), binding); err != nil {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 		return
 	}
-	// Sync follows bindings; without this, a connection whose last binding
-	// was removed would fall back to syncing its own instance.
-	if all, err := s.store.ListAllBindings(r.Context()); err == nil && !connectionHasBinding(all, binding.ConnectionID) {
-		if conn, err := s.store.GetConnection(r.Context(), binding.ConnectionID); err == nil && conn != nil && conn.Instance != "" {
-			conn.Instance = ""
-			_ = s.store.UpsertConnection(r.Context(), conn)
-		}
-	}
-	s.pruneUnboundScope(r.Context(), binding.WorkspaceID, binding.Provider, binding.ExternalID)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -171,29 +262,30 @@ func (s *Server) rejectBoundElsewhere(w http.ResponseWriter, r *http.Request, pr
 	if err != nil {
 		return false
 	}
+	other := boundElsewhere(all, provider, externalID, workspaceID)
+	if other == nil {
+		return false
+	}
+	name := other.WorkspaceID
+	if ws, err := s.store.GetWorkspace(r.Context(), other.WorkspaceID); err == nil && ws != nil {
+		name = ws.Name
+	}
+	writeErr(w, http.StatusConflict, "E_BOUND", fmt.Sprintf("%s is already bound to workspace %s", other.ExternalID, name))
+	return true
+}
+
+// boundElsewhere returns a binding in another workspace that covers or is
+// covered by externalID.
+func boundElsewhere(all []*domain.ResourceBinding, provider, externalID, workspaceID string) *domain.ResourceBinding {
 	for _, other := range all {
 		if other.Provider != provider || other.WorkspaceID == workspaceID {
 			continue
 		}
 		if domain.InstanceCovers(other.ExternalID, externalID) || domain.InstanceCovers(externalID, other.ExternalID) {
-			name := other.WorkspaceID
-			if ws, err := s.store.GetWorkspace(r.Context(), other.WorkspaceID); err == nil && ws != nil {
-				name = ws.Name
-			}
-			writeErr(w, http.StatusConflict, "E_BOUND", fmt.Sprintf("%s is already bound to workspace %s", other.ExternalID, name))
-			return true
+			return other
 		}
 	}
-	return false
-}
-
-func connectionHasBinding(bindings []*domain.ResourceBinding, connectionID string) bool {
-	for _, b := range bindings {
-		if b.ConnectionID == connectionID {
-			return true
-		}
-	}
-	return false
+	return nil
 }
 
 // pruneUnboundScope cleans up after scope stops being bound in a workspace:
@@ -205,14 +297,6 @@ func (s *Server) pruneUnboundScope(ctx context.Context, workspaceID, provider, s
 		for _, b := range all {
 			if b.WorkspaceID == workspaceID && b.Provider == provider {
 				remaining = append(remaining, b.ExternalID)
-			}
-		}
-		// Connections from before bindings sync their own instance.
-		if conns, err := s.store.ListConnections(ctx, workspaceID, provider); err == nil {
-			for _, c := range conns {
-				if c.Instance != "" && !connectionHasBinding(all, c.ID) {
-					remaining = append(remaining, c.Instance)
-				}
 			}
 		}
 	}

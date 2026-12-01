@@ -194,6 +194,24 @@ func (s *Store) FindBinding(ctx context.Context, provider, externalID string) (*
 	return nil, nil
 }
 
+// ListConnectionBindings returns a connection's bindings in every workspace.
+func (s *Store) ListConnectionBindings(ctx context.Context, connectionID string) ([]*domain.ResourceBinding, error) {
+	rows, err := s.db.QueryContext(ctx, bindingColumns+` FROM resource_bindings WHERE connection_id = ? ORDER BY created_at_ms ASC`, connectionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []*domain.ResourceBinding
+	for rows.Next() {
+		b, err := scanBinding(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, b)
+	}
+	return out, rows.Err()
+}
+
 // ListAllBindings returns every enabled binding across workspaces.
 func (s *Store) ListAllBindings(ctx context.Context) ([]*domain.ResourceBinding, error) {
 	rows, err := s.db.QueryContext(ctx, bindingColumns+` FROM resource_bindings WHERE enabled = 1 ORDER BY created_at_ms ASC`)

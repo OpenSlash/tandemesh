@@ -10,9 +10,6 @@ import (
 
 // UpsertConnectionAccount stores one identity for a connection.
 func (s *Store) UpsertConnectionAccount(ctx context.Context, account *domain.ConnectionAccount) error {
-	if account.WorkspaceID == "" {
-		account.WorkspaceID = "ws_default"
-	}
 	if account.Kind == "" {
 		account.Kind = "user"
 	}
@@ -39,13 +36,13 @@ func (s *Store) UpsertConnectionAccount(ctx context.Context, account *domain.Con
 		enabled = 1
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO connection_accounts
-		(id, workspace_id, connection_id, provider, kind, member_id, login, email, external_id, credential_subject, is_default, created_at_ms, updated_at_ms)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
+		(id, connection_id, provider, kind, member_id, login, email, external_id, credential_subject, is_default, created_at_ms, updated_at_ms)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
 		ON CONFLICT(id) DO UPDATE SET
 			kind = excluded.kind, member_id = excluded.member_id, login = excluded.login, email = excluded.email,
 			external_id = excluded.external_id, credential_subject = excluded.credential_subject,
 			is_default = excluded.is_default, updated_at_ms = excluded.updated_at_ms`,
-		account.ID, account.WorkspaceID, account.ConnectionID, account.Provider, account.Kind, account.MemberID,
+		account.ID, account.ConnectionID, account.Provider, account.Kind, account.MemberID,
 		account.Login, account.Email, account.ExternalID, account.CredentialSubject, enabled,
 		ms(account.CreatedAt), ms(account.UpdatedAt)); err != nil {
 		return err
@@ -104,7 +101,7 @@ func (s *Store) DeleteConnectionAccount(ctx context.Context, id string) (bool, e
 	return n > 0, nil
 }
 
-const accountColumns = `SELECT id, workspace_id, connection_id, provider, kind, member_id, login, email,
+const accountColumns = `SELECT id, connection_id, provider, kind, member_id, login, email,
 	external_id, credential_subject, is_default, created_at_ms, updated_at_ms`
 
 func scanAccount(sc interface{ Scan(...any) error }) (*domain.ConnectionAccount, error) {
@@ -114,7 +111,7 @@ func scanAccount(sc interface{ Scan(...any) error }) (*domain.ConnectionAccount,
 		created   int64
 		updated   int64
 	)
-	if err := sc.Scan(&item.ID, &item.WorkspaceID, &item.ConnectionID, &item.Provider, &item.Kind, &item.MemberID,
+	if err := sc.Scan(&item.ID, &item.ConnectionID, &item.Provider, &item.Kind, &item.MemberID,
 		&item.Login, &item.Email, &item.ExternalID, &item.CredentialSubject, &isDefault,
 		&created, &updated); err != nil {
 		return nil, err

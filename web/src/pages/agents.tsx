@@ -154,7 +154,7 @@ export default function AgentsPage() {
               <Plus className="h-3.5 w-3.5" /> {t('agents.new')}
             </Button>
           </DialogTrigger>
-          <DialogContent title={t('agents.new')} description={t('agents.newHint')} className="max-h-[85vh] overflow-y-auto">
+          <DialogContent title={t('agents.new')} description={t('agents.newHint')}>
             <form
               className="flex flex-col gap-3"
               onSubmit={(e) => {
@@ -353,7 +353,7 @@ export default function AgentsPage() {
       )}
 
       <Dialog open={!!editFor} onOpenChange={(open) => !open && setEditFor(null)}>
-        <DialogContent title={editFor?.name ?? ''} description={t('agents.editHint')} className="max-h-[85vh] overflow-y-auto">
+        <DialogContent title={editFor?.name ?? ''} description={t('agents.editHint')}>
           <form
             className="flex flex-col gap-3"
             onSubmit={(e) => {

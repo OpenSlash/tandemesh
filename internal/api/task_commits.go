@@ -49,15 +49,7 @@ func (s *Server) syncTaskCommits(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "E_UNSUPPORTED", "provider does not expose commits")
 		return
 	}
-	connectionID := ""
-	if conns, err := s.store.ListConnections(r.Context(), task.WorkspaceID, task.Provider); err == nil {
-		for _, conn := range conns {
-			if domain.InstanceCovers(conn.Instance, task.Instance) {
-				connectionID = conn.ID
-				break
-			}
-		}
-	}
+	connectionID := s.taskConnectionID(r.Context(), task)
 	cred := s.providerCredential(r.Context(), task.Provider, connectionID)
 	ref := ""
 	if pulls, err := s.store.ListTaskPullRequests(r.Context(), task.ID); err == nil && len(pulls) > 0 {

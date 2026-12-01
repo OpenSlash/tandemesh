@@ -66,3 +66,51 @@ func TestSyncWork(t *testing.T) {
 		t.Fatalf("tasks = %+v", tasks)
 	}
 }
+
+// twoRepoReader returns issues from two repositories whatever it is asked,
+// as a platform that ignores the project filter would.
+type twoRepoReader struct{}
+
+func (twoRepoReader) ListAssigned(context.Context, integration.Credential, integration.ListOptions) ([]integration.WorkItem, error) {
+	item := func(repo, id string) integration.WorkItem {
+		return integration.WorkItem{
+			Ref:   domain.WorkRef{Provider: "github", Instance: repo, Type: "issue", ID: id, Revision: "r1"},
+			Title: repo + "#" + id, Updated: time.Now().UTC(),
+		}
+	}
+	return []integration.WorkItem{item("acme/api", "1"), item("acme/web", "2")}, nil
+}
+
+func TestSyncKeepsOnlyBoundResources(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "sync.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	if err := st.Migrate(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	reg := integration.NewRegistry()
+	if err := reg.Register(&integration.Integration{
+		Manifest: integration.Manifest{ID: "github", Kind: integration.KindTask},
+		Reader:   twoRepoReader{},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	if err := st.UpsertConnection(ctx, &domain.Connection{ID: "conn_gh", Provider: "github", Enabled: true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpsertBinding(ctx, &domain.ResourceBinding{
+		ID: "bind_api", WorkspaceID: "ws_default", ConnectionID: "conn_gh", Provider: "github", ExternalID: "acme/api", Enabled: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	vault := testVault(t, st, integration.Credential{Provider: "github", Subject: "conn_gh", AccessToken: "tok"})
+	srv := New(config.Config{}, st, nil, hub.New(), reg, vault, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	srv.SyncConnections(ctx)
+	tasks, _ := st.ListTasks(ctx, store.TaskFilter{Limit: 10})
+	if len(tasks) != 1 || tasks[0].Instance != "acme/api" {
+		t.Fatalf("tasks = %+v", tasks)
+	}
+}

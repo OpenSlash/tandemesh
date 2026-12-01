@@ -276,7 +276,6 @@ INSERT INTO agent_workspaces (agent_id, workspace_id, created_at_ms)
 
 CREATE TABLE IF NOT EXISTS connections (
     id                     TEXT PRIMARY KEY,
-    workspace_id           TEXT NOT NULL DEFAULT 'ws_default',
     provider               TEXT NOT NULL,
     name                   TEXT NOT NULL DEFAULT '',
     status                 TEXT NOT NULL DEFAULT 'pending',
@@ -289,14 +288,14 @@ CREATE TABLE IF NOT EXISTS connections (
     runner_machine_id      TEXT NOT NULL DEFAULT '',
     token_expires_at_ms    INTEGER,
     last_callback_at_ms    INTEGER,
-    automation_id          TEXT NOT NULL DEFAULT '',
     enabled                INTEGER NOT NULL DEFAULT 1,
     created_at_ms          INTEGER NOT NULL,
     updated_at_ms          INTEGER NOT NULL
 );
 
-CREATE UNIQUE INDEX IF NOT EXISTS connections_scope_idx
-    ON connections(workspace_id, provider, base_url, instance);
+-- A connection is global: one per platform account scope.
+CREATE UNIQUE INDEX IF NOT EXISTS connections_identity_idx
+    ON connections(provider, base_url, instance);
 
 CREATE TABLE IF NOT EXISTS assignment_rules (
     id             TEXT PRIMARY KEY,
@@ -318,8 +317,6 @@ CREATE TABLE IF NOT EXISTS assignment_rules (
 );
 
 CREATE INDEX IF NOT EXISTS assignment_rules_workspace_idx ON assignment_rules(workspace_id, enabled, priority);
-
-CREATE INDEX IF NOT EXISTS connections_workspace_idx ON connections(workspace_id, provider);
 
 CREATE TABLE IF NOT EXISTS resource_bindings (
     id             TEXT PRIMARY KEY,
@@ -363,7 +360,6 @@ CREATE INDEX IF NOT EXISTS external_identities_member_idx
 
 CREATE TABLE IF NOT EXISTS connection_accounts (
     id                 TEXT PRIMARY KEY,
-    workspace_id       TEXT NOT NULL DEFAULT 'ws_default',
     connection_id      TEXT NOT NULL,
     provider           TEXT NOT NULL,
     kind               TEXT NOT NULL DEFAULT 'user',
@@ -698,6 +694,7 @@ CREATE TABLE IF NOT EXISTS session_messages (
 );
 
 CREATE INDEX IF NOT EXISTS session_messages_idx ON session_messages(session_id, created_at_ms, id);
+-- Transcripts page by message id (ULIDs sort by time), newest first.
 
 CREATE TABLE IF NOT EXISTS session_comments (
     id            TEXT PRIMARY KEY,

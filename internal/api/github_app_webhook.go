@@ -72,27 +72,11 @@ func (s *Server) githubAppWebhook(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "E_CONNECTION", "connection not found")
 		return
 	}
-	var automation *domain.Automation
-	if conn.AutomationID != "" {
-		automation, _ = s.store.GetAutomation(r.Context(), conn.AutomationID)
-	}
-	if automation == nil {
-		if items, err := s.store.ListAutomations(r.Context(), conn.WorkspaceID); err == nil {
-			for _, item := range items {
-				if item.ConnectionID == conn.ID && item.Enabled {
-					automation = item
-					break
-				}
-			}
-		}
-	}
-	if automation == nil {
-		writeErr(w, http.StatusNotFound, "E_AUTOMATION", "connection has no event automation")
-		return
-	}
+	// The App's single endpoint hands the event to the connection's intake,
+	// which routes it through bindings.
 	rctx := chi.NewRouteContext()
 	rctx.URLParams.Add("provider", "github")
-	rctx.URLParams.Add("automation", automation.ID)
+	rctx.URLParams.Add("automation", conn.ID)
 	ctx := context.WithValue(r.Context(), chi.RouteCtxKey, rctx)
 	ctx = context.WithValue(ctx, appWebhookContextKey{}, true)
 	r = r.WithContext(ctx)

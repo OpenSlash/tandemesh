@@ -147,6 +147,10 @@ func (a *Adapter) ListAssigned(ctx context.Context, cred integration.Credential,
 		limit = 30
 	}
 	endpoint := base + "/api/v4/issues?scope=assigned_to_me&state=opened&per_page=" + strconv.Itoa(limit)
+	if project := strings.Trim(opts.Instance, "/"); project != "" {
+		// A binding selects one project; list only its issues.
+		endpoint = projectEndpoint(base, project) + "/issues?scope=assigned_to_me&state=opened&per_page=" + strconv.Itoa(limit)
+	}
 	resp, err := a.do(ctx, http.MethodGet, endpoint, cred, nil)
 	if err != nil {
 		return nil, err

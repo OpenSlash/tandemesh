@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/OpenSlash/tandemesh/internal/config"
@@ -134,5 +135,70 @@ func TestGitHubWebhookSkipsDisabledAutomation(t *testing.T) {
 	runs, _ := st.ListRuns(ctx, "", "", 10)
 	if len(runs) != 0 {
 		t.Fatalf("disabled binding created %d runs", len(runs))
+	}
+}
+
+func TestConnectionWebhookRoutesByBinding(t *testing.T) {
+	ts, st := newTestServerWithStore(t)
+	ctx := context.Background()
+	if err := st.CreateWorkspace(ctx, &domain.Workspace{ID: "ws_other", Name: "Other", Slug: "other"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpsertConnection(ctx, &domain.Connection{ID: "conn_gh", Provider: "github", Enabled: true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpsertBinding(ctx, &domain.ResourceBinding{
+		ID: "bind_api", WorkspaceID: "ws_other", ConnectionID: "conn_gh", Provider: "github", ExternalID: "acme/api", Enabled: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpsertAutomation(ctx, &domain.Automation{
+		ID: "auto_api", WorkspaceID: "ws_other", ConnectionID: "conn_gh", Provider: "github", Instance: "acme/api",
+		AgentID: "agt_fix", TriggerKind: domain.TriggerLabel, TriggerValue: "agent:fix", Enabled: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	post := func(payload, delivery string) (int, string) {
+		t.Helper()
+		req, _ := http.NewRequest(http.MethodPost, ts.URL+"/webhooks/github/conn_gh", bytes.NewBufferString(payload))
+		req.Header.Set("X-GitHub-Delivery", delivery)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		body, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, string(body)
+	}
+
+	// A bound project lands in the binding's workspace and runs its automation.
+	if code, body := post(issuePayload, "d1"); code != http.StatusAccepted {
+		t.Fatalf("bound event: %d %s", code, body)
+	}
+	runs, _ := st.ListRuns(ctx, "", "", 10)
+	if len(runs) != 1 || runs[0].WorkspaceID != "ws_other" || runs[0].AutomationID != "auto_api" || runs[0].AgentID != "agt_fix" {
+		t.Fatalf("runs = %+v", runs)
+	}
+	task, _ := st.GetTask(ctx, runs[0].TaskID)
+	if task == nil || task.WorkspaceID != "ws_other" {
+		t.Fatalf("task = %+v", task)
+	}
+
+	// An unbound project is not synced anywhere.
+	unbound := strings.ReplaceAll(issuePayload, "acme/api", "acme/web")
+	if code, body := post(unbound, "d2"); code != http.StatusOK || !strings.Contains(body, "SKIP_UNBOUND") {
+		t.Fatalf("unbound event: %d %s", code, body)
+	}
+
+	// Without an automation the item still syncs, but no agent runs.
+	if _, err := st.DeleteAutomation(ctx, "auto_api"); err != nil {
+		t.Fatal(err)
+	}
+	second := strings.ReplaceAll(issuePayload, `"number": 7`, `"number": 8`)
+	if code, body := post(second, "d3"); code != http.StatusAccepted || !strings.Contains(body, `"taskSynced":true`) {
+		t.Fatalf("sync-only event: %d %s", code, body)
+	}
+	if runs, _ := st.ListRuns(ctx, "", "", 10); len(runs) != 1 {
+		t.Fatalf("sync-only event started a run: %d runs", len(runs))
 	}
 }

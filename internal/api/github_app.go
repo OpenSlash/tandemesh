@@ -129,7 +129,7 @@ func (s *Server) githubAppCallback(w http.ResponseWriter, r *http.Request) {
 		name = "GitHub App · " + installation.AccountLogin
 	}
 	conn := &domain.Connection{
-		ID: "conn_" + ulid.Make().String(), WorkspaceID: state.Workspace,
+		ID:       "conn_" + ulid.Make().String(),
 		Provider: "github", Name: name, Status: domain.ConnectionConnected,
 		AuthMethod: "github_app", SyncDirection: "read_write",
 		Instance: installation.AccountLogin, AccountLogin: installation.AccountLogin,
@@ -140,7 +140,7 @@ func (s *Server) githubAppCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	account := &domain.ConnectionAccount{
-		ID: "acct_" + ulid.Make().String(), WorkspaceID: state.Workspace,
+		ID:           "acct_" + ulid.Make().String(),
 		ConnectionID: conn.ID, Provider: "github", Kind: "org",
 		Login: installation.AccountLogin, ExternalID: strconv.FormatInt(installationID, 10),
 		CredentialSubject: conn.ID, IsDefault: true,
@@ -149,31 +149,19 @@ func (s *Server) githubAppCallback(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 		return
 	}
+	// Repositories are bound in the workspace the install started from,
+	// unless another workspace already owns them.
+	bound, _ := s.store.ListAllBindings(r.Context())
 	for _, repo := range repos {
-		binding := &domain.ResourceBinding{
-			ID: "bind_" + ulid.Make().String(), WorkspaceID: state.Workspace,
-			ConnectionID: conn.ID, Provider: "github", ExternalID: repo.FullName,
-			Name: repo.FullName, Kind: "repo", Direction: "read_write",
-			AccountID: account.ID, Enabled: true,
+		if boundElsewhere(bound, "github", repo.FullName, state.Workspace) != nil {
+			continue
 		}
+		binding := s.newBinding(conn, state.Workspace, repo.FullName, repo.FullName, "read_write")
+		binding.AccountID = account.ID
 		if err := s.store.UpsertBinding(r.Context(), binding); err != nil {
 			writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 			return
 		}
-	}
-	automation := &domain.Automation{
-		ID: "auto_" + ulid.Make().String(), WorkspaceID: state.Workspace,
-		Name: name, Provider: "github", TriggerKind: domain.TriggerCreated,
-		ConnectionID: conn.ID, Writeback: map[string]any{"comment": true}, Enabled: true, Base: "main",
-	}
-	if err := s.store.UpsertAutomation(r.Context(), automation); err != nil {
-		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
-		return
-	}
-	conn.AutomationID = automation.ID
-	if err := s.store.UpsertConnection(r.Context(), conn); err != nil {
-		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
-		return
 	}
 	http.SetCookie(w, &http.Cookie{Name: "tandemesh_oauth_state", Value: "", Path: "/api/v1/integrations", MaxAge: -1})
 	http.Redirect(w, r, s.cfg.WebURL()+"/providers?connected=github", http.StatusFound)

@@ -27,7 +27,7 @@ func TestGitHubAppWebhookRoutesToAutomation(t *testing.T) {
 	if err := st.Migrate(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	conn := &domain.Connection{ID: "conn_gh", WorkspaceID: "ws_default", Provider: "github", Instance: "acme/api", Status: "connected", Enabled: true}
+	conn := &domain.Connection{ID: "conn_gh", Provider: "github", Instance: "acme/api", Status: "connected", Enabled: true}
 	if err := st.UpsertConnection(t.Context(), conn); err != nil {
 		t.Fatal(err)
 	}

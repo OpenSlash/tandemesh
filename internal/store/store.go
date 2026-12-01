@@ -95,6 +95,9 @@ func (s *Store) Migrate(ctx context.Context) error {
 	// Additive migrations for databases created before a column existed.
 	for _, stmt := range []string{
 		`ALTER TABLE machines ADD COLUMN token_hash TEXT NOT NULL DEFAULT ''`,
+		// Connections stopped belonging to a workspace.
+		`DROP INDEX IF EXISTS connections_scope_idx`,
+		`DROP INDEX IF EXISTS connections_workspace_idx`,
 		`ALTER TABLE runs ADD COLUMN variant_of TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE runs ADD COLUMN variant_label TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE runs ADD COLUMN task_id TEXT NOT NULL DEFAULT ''`,
@@ -194,7 +197,7 @@ func (s *Store) Migrate(ctx context.Context) error {
 	if err := s.migrateBindings(ctx); err != nil {
 		return fmt.Errorf("migrate bindings: %w", err)
 	}
-	return nil
+	return s.pruneOrphanedConnectionRows(ctx)
 }
 
 // migrateBindings folds the legacy bindings table into automations. New
@@ -1977,6 +1980,25 @@ func (s *Store) GetAutomation(ctx context.Context, id string) (*domain.Automatio
 // ListAutomations returns automations in a workspace.
 func (s *Store) ListAutomations(ctx context.Context, workspaceID string) ([]*domain.Automation, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT `+automationColumns+` FROM automations WHERE workspace_id = ? ORDER BY created_at_ms DESC`, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []*domain.Automation
+	for rows.Next() {
+		a, err := scanAutomation(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}
+
+// ListConnectionAutomations returns the automations of one connection across
+// workspaces.
+func (s *Store) ListConnectionAutomations(ctx context.Context, connectionID string) ([]*domain.Automation, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT `+automationColumns+` FROM automations WHERE connection_id = ? ORDER BY created_at_ms ASC`, connectionID)
 	if err != nil {
 		return nil, err
 	}

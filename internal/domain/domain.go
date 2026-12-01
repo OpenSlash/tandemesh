@@ -307,34 +307,33 @@ const (
 )
 
 // Writeback is a queued result publication to an external system.
+// Connection is an authenticated link to one platform account. It belongs to
+// no workspace: workspaces receive its projects through ResourceBindings.
 type Connection struct {
-	ID              string             `json:"id"`
-	WorkspaceID     string             `json:"workspaceId"`
-	Provider        string             `json:"provider"`
-	Name            string             `json:"name"`
-	Status          string             `json:"status"` // pending|connected|needs_reauth|revoked
-	AuthMethod      string             `json:"authMethod"`
-	SyncDirection   string             `json:"syncDirection"`
-	Instance        string             `json:"instance"`
-	BaseURL         string             `json:"baseUrl"`
-	AccountLogin    string             `json:"accountLogin"`
-	ExecutionMode   string             `json:"executionMode"`
-	RunnerMachineID string             `json:"runnerMachineId"`
-	TokenExpiresAt  *time.Time         `json:"tokenExpiresAt,omitempty"`
-	LastCallbackAt  *time.Time         `json:"lastCallbackAt,omitempty"`
-	Enabled         bool               `json:"enabled"`
-	AutomationID    string             `json:"automationId,omitempty"`
-	Transition      string             `json:"transition,omitempty"`
-	AgentID         string             `json:"agentId,omitempty"`
-	CreatedAt       time.Time          `json:"createdAt"`
-	UpdatedAt       time.Time          `json:"updatedAt"`
-	Bindings        []*ResourceBinding `json:"bindings,omitempty"`
-	AllBindings     []*ResourceBinding `json:"allBindings,omitempty"`
+	ID              string     `json:"id"`
+	Provider        string     `json:"provider"`
+	Name            string     `json:"name"`
+	Status          string     `json:"status"` // pending|connected|needs_reauth|revoked
+	AuthMethod      string     `json:"authMethod"`
+	SyncDirection   string     `json:"syncDirection"`
+	Instance        string     `json:"instance"`
+	BaseURL         string     `json:"baseUrl"`
+	AccountLogin    string     `json:"accountLogin"`
+	ExecutionMode   string     `json:"executionMode"`
+	RunnerMachineID string     `json:"runnerMachineId"`
+	TokenExpiresAt  *time.Time `json:"tokenExpiresAt,omitempty"`
+	LastCallbackAt  *time.Time `json:"lastCallbackAt,omitempty"`
+	Enabled         bool       `json:"enabled"`
+	CreatedAt       time.Time  `json:"createdAt"`
+	UpdatedAt       time.Time  `json:"updatedAt"`
+	// Bindings are those in the workspace a listing was made for; AllBindings
+	// span every workspace.
+	Bindings    []*ResourceBinding `json:"bindings,omitempty"`
+	AllBindings []*ResourceBinding `json:"allBindings,omitempty"`
 }
 
 type ConnectionAccount struct {
 	ID                string    `json:"id"`
-	WorkspaceID       string    `json:"workspaceId"`
 	ConnectionID      string    `json:"connectionId"`
 	Provider          string    `json:"provider"`
 	Kind              string    `json:"kind"` // org|user|bot

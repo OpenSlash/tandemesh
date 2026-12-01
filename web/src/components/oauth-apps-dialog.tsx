@@ -5,6 +5,7 @@ import { Dialog, DialogContent } from './ui/dialog'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { useI18n } from '../lib/i18n'
+import { errorMessage } from '../lib/errors'
 
 export function OAuthAppsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const { t } = useI18n()
@@ -38,7 +39,7 @@ export function OAuthAppsDialog({ open, onOpenChange }: { open: boolean; onOpenC
       qc.invalidateQueries({ queryKey: ['github-oauth'] })
       qc.invalidateQueries({ queryKey: ['oauth-status'] })
     },
-    onError: (err) => setMessage(String(err)),
+    onError: (err) => setMessage(errorMessage(err)),
   })
 
   const remove = useMutation({
@@ -51,7 +52,7 @@ export function OAuthAppsDialog({ open, onOpenChange }: { open: boolean; onOpenC
       qc.invalidateQueries({ queryKey: ['github-oauth'] })
       qc.invalidateQueries({ queryKey: ['oauth-status'] })
     },
-    onError: (err) => setMessage(String(err)),
+    onError: (err) => setMessage(errorMessage(err)),
   })
 
   return (

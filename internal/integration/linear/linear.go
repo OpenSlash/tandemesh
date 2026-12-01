@@ -122,6 +122,15 @@ type payload struct {
 	} `json:"actor"`
 }
 
+// issueKey prefers the human identifier (ENG-12), which sync uses too, so a
+// webhook and a sync of the same issue land on one task.
+func issueKey(identifier, id string) string {
+	if identifier != "" {
+		return identifier
+	}
+	return id
+}
+
 // Parse implements integration.Webhook.
 func (a *Adapter) Parse(body []byte) (integration.Event, error) {
 	var p payload
@@ -171,23 +180,18 @@ func (a *Adapter) Normalize(ev integration.Event) (domain.WorkRef, domain.Snapsh
 	}
 	if p.Type == "Comment" && p.Data.Issue != nil {
 		issue := p.Data.Issue
-		instance := p.OrganizationID
-		if instance == "" {
-			instance = issue.Team.Key
-		}
-		work := domain.WorkRef{Provider: "linear", Instance: instance, Type: "issue", ID: issue.ID, URL: issue.URL, Revision: issue.UpdatedAt}
+		instance := issue.Team.Key
+		work := domain.WorkRef{Provider: "linear", Instance: instance, Type: "issue", ID: issueKey(issue.Identifier, issue.ID), URL: issue.URL, Revision: issue.UpdatedAt}
 		snap := domain.Snapshot{Title: issue.Title, BodyHash: hash(issue.Title), Labels: ev.Labels, Author: ev.Actor}
 		return work, snap, "评论：" + ev.Text, "", nil
 	}
-	instance := p.OrganizationID
-	if instance == "" {
-		instance = p.Data.Team.Key
-	}
+	// Bindings select teams, so the team key is the instance.
+	instance := p.Data.Team.Key
 	work := domain.WorkRef{
 		Provider: "linear",
 		Instance: instance,
 		Type:     "issue",
-		ID:       p.Data.ID,
+		ID:       issueKey(p.Data.Identifier, p.Data.ID),
 		URL:      p.Data.URL,
 		Revision: p.Data.UpdatedAt,
 	}

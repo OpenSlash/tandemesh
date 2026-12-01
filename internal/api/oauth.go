@@ -230,7 +230,7 @@ func (s *Server) oauthCallback(w http.ResponseWriter, r *http.Request) {
 			name = provider + " connection"
 		}
 		conn = &domain.Connection{
-			ID: "conn_" + ulid.Make().String(), WorkspaceID: state.Workspace,
+			ID:       "conn_" + ulid.Make().String(),
 			Provider: provider, Name: name, Status: domain.ConnectionConnected,
 			AuthMethod: "oauth2", SyncDirection: state.SyncDirection, Instance: connectionInstance(state), BaseURL: s.baseURLForState(provider, state),
 			AccountLogin: state.Email, ExecutionMode: "cloud", Enabled: true,
@@ -247,65 +247,20 @@ func (s *Server) oauthCallback(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 		return
 	}
-	if ad, ok := s.integrations.Get(provider); ok && ad.Manifest.Kind == integration.KindTask {
-		automation := &domain.Automation{
-			ID: "auto_" + ulid.Make().String(), WorkspaceID: conn.WorkspaceID,
-			Name: conn.Name, Provider: provider, Instance: state.Instance,
-			AgentID: state.AgentID, TriggerKind: domain.TriggerCreated, ConnectionID: conn.ID,
-			Writeback: map[string]any{"comment": state.SyncDirection != "read"}, Enabled: true, Base: "main",
-		}
-		if err := s.store.UpsertAutomation(r.Context(), automation); err != nil {
-			writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
-			return
-		}
-		conn.AutomationID = automation.ID
-		if err := s.store.UpsertConnection(r.Context(), conn); err != nil {
-			writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
-			return
-		}
-		account := &domain.ConnectionAccount{
-			ID: "acct_" + ulid.Make().String(), WorkspaceID: conn.WorkspaceID,
-			ConnectionID: conn.ID, Provider: provider, Kind: accountKind(ad.Manifest.Auth),
-			Login: state.Email, Email: state.Email, ExternalID: state.Instance,
-			CredentialSubject: conn.ID, IsDefault: true,
-		}
-		if account.Login == "" {
-			account.Login = state.Instance
-		}
-		if err := s.store.UpsertConnectionAccount(r.Context(), account); err != nil {
-			writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
-			return
-		}
-		if state.Instance != "" {
-			binding := &domain.ResourceBinding{
-				ID: "bind_" + ulid.Make().String(), WorkspaceID: conn.WorkspaceID,
-				ConnectionID: conn.ID, Provider: provider, ExternalID: state.Instance,
-				Name: state.Instance, Kind: s.bindingKind(provider), Direction: state.SyncDirection,
-				AccountID: account.ID, Enabled: true,
-			}
-			if err := s.store.UpsertBinding(r.Context(), binding); err != nil {
-				writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
-				return
-			}
-		}
-		if ad.Registrar != nil {
-			hookURL := strings.TrimRight(s.publicBaseURL(), "/") + "/webhooks/" + provider + "/" + automation.ID
-			if _, err := ad.Registrar.RegisterWebhook(r.Context(), cred, state.Instance, hookURL, ""); err != nil {
-				s.log.Warn("oauth auto-register webhook", "provider", provider, "err", err)
-			}
-		}
-	}
-	if ad, ok := s.integrations.Get(provider); ok && ad.Manifest.Kind != integration.KindTask {
-		// Chat workspaces (e.g. Slack) identify the account by team.
+	// Re-authorizing an existing connection only refreshes its credential.
+	if ad, ok := s.integrations.Get(provider); ok && state.ConnectionID == "" {
 		login, externalID := state.Email, state.Instance
-		if token.TeamName != "" {
-			login = token.TeamName
-		}
-		if token.TeamID != "" {
-			externalID = token.TeamID
+		if ad.Manifest.Kind != integration.KindTask {
+			// Chat workspaces (e.g. Slack) identify the account by team.
+			if token.TeamName != "" {
+				login = token.TeamName
+			}
+			if token.TeamID != "" {
+				externalID = token.TeamID
+			}
 		}
 		account := &domain.ConnectionAccount{
-			ID: "acct_" + ulid.Make().String(), WorkspaceID: conn.WorkspaceID,
+			ID:           "acct_" + ulid.Make().String(),
 			ConnectionID: conn.ID, Provider: provider, Kind: accountKind(ad.Manifest.Auth),
 			Login: login, Email: state.Email, ExternalID: externalID,
 			CredentialSubject: conn.ID, IsDefault: true,
@@ -316,6 +271,22 @@ func (s *Server) oauthCallback(w http.ResponseWriter, r *http.Request) {
 		if err := s.store.UpsertConnectionAccount(r.Context(), account); err != nil {
 			writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 			return
+		}
+		if ad.Manifest.Kind == integration.KindTask && state.Instance != "" {
+			bound, _ := s.store.ListAllBindings(r.Context())
+			if boundElsewhere(bound, provider, state.Instance, state.Workspace) == nil {
+				binding := s.newBinding(conn, state.Workspace, state.Instance, state.Instance, state.SyncDirection)
+				binding.AccountID = account.ID
+				if _, err := s.bindResource(r.Context(), binding, bindingAutomation{AgentID: state.AgentID}); err != nil {
+					writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+					return
+				}
+				if ad.Registrar != nil {
+					if _, err := ad.Registrar.RegisterWebhook(r.Context(), cred, state.Instance, s.connectionHookURL(conn), ""); err != nil {
+						s.log.Warn("oauth auto-register webhook", "provider", provider, "err", err)
+					}
+				}
+			}
 		}
 	}
 	http.SetCookie(w, &http.Cookie{Name: "tandemesh_oauth_state", Value: "", Path: "/api/v1/integrations", MaxAge: -1})

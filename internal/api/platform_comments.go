@@ -65,15 +65,7 @@ func (s *Server) addPlatformComment(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "E_UNSUPPORTED", "provider does not support comments")
 		return
 	}
-	connectionID := ""
-	if conns, err := s.store.ListConnections(r.Context(), task.WorkspaceID, task.Provider); err == nil {
-		for _, conn := range conns {
-			if domain.InstanceCovers(conn.Instance, task.Instance) {
-				connectionID = conn.ID
-				break
-			}
-		}
-	}
+	connectionID := s.taskConnectionID(r.Context(), task)
 	if req.ThreadID != "" {
 		threads, _ := s.store.ListCommentThreads(r.Context(), task.ID)
 		found := false
@@ -169,9 +161,6 @@ func (s *Server) resolveCommentThread(w http.ResponseWriter, r *http.Request) {
 	}
 	if target == nil {
 		writeErr(w, http.StatusNotFound, "E_THREAD", "comment thread not found")
-		return
-	}
-	if !s.requireWorkspace(w, r, target.WorkspaceID) {
 		return
 	}
 	var req struct {

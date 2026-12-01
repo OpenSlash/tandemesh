@@ -239,7 +239,7 @@ func (s *Server) githubOAuthCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	conn := &domain.Connection{
-		ID: "conn_" + ulid.Make().String(), WorkspaceID: state.Workspace,
+		ID:       "conn_" + ulid.Make().String(),
 		Provider: "github", Name: state.Name, Status: domain.ConnectionConnected,
 		AuthMethod: "oauth", Instance: state.Instance, ExecutionMode: "cloud", Enabled: true,
 	}
@@ -263,15 +263,15 @@ func (s *Server) githubOAuthCallback(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 		return
 	}
-	automation := &domain.Automation{
-		ID: "auto_" + ulid.Make().String(), WorkspaceID: state.Workspace,
-		Name: conn.Name, Provider: "github", Instance: state.Instance,
-		AgentID: state.AgentID, TriggerKind: domain.TriggerAny, ConnectionID: conn.ID,
-		Writeback: map[string]any{"comment": true}, Enabled: true, Base: "main",
-	}
-	if err := s.store.UpsertAutomation(r.Context(), automation); err != nil {
-		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
-		return
+	if state.Instance != "" {
+		bound, _ := s.store.ListAllBindings(r.Context())
+		if boundElsewhere(bound, "github", state.Instance, state.Workspace) == nil {
+			binding := s.newBinding(conn, state.Workspace, state.Instance, state.Instance, "read_write")
+			if _, err := s.bindResource(r.Context(), binding, bindingAutomation{AgentID: state.AgentID}); err != nil {
+				writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+				return
+			}
+		}
 	}
 	http.SetCookie(w, &http.Cookie{Name: "tandemesh_gh_state", Value: "", Path: "/api/v1/integrations/github", MaxAge: -1})
 	target := s.cfg.WebURL() + "/providers?connected=github"

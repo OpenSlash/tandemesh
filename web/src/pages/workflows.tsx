@@ -9,6 +9,7 @@ import { Button } from '../components/ui/button'
 import { Dialog, DialogContent } from '../components/ui/dialog'
 import { cn } from '../lib/utils'
 import { WorkflowGraph } from '../components/workflow-graph'
+import { errorMessage } from '../lib/errors'
 
 export default function WorkflowsPage() {
   const { workspaceId } = useWorkspace()
@@ -40,27 +41,27 @@ export default function WorkflowsPage() {
   const start = useMutation({
     mutationFn: () => api.startWorkflow(runFor!.id, { taskId: taskId || undefined }),
     onSuccess: (result) => { invalidate(); setSelected(result.id); setRunFor(null); setTaskId('') },
-    onError: (err) => setMessage(String(err)),
+    onError: (err) => setMessage(errorMessage(err)),
   })
   const remove = useMutation({
     mutationFn: (id: string) => api.deleteWorkflow(id),
     onSuccess: () => { invalidate(); setSelected('') },
-    onError: (err) => setMessage(String(err)),
+    onError: (err) => setMessage(errorMessage(err)),
   })
   const retry = useMutation({
     mutationFn: (nodeId: string) => api.retryWorkflowRun(selected, nodeId),
     onSuccess: () => { void qc.invalidateQueries({ queryKey: ['workflow-run', selected] }); invalidate() },
-    onError: (err) => setMessage(String(err)),
+    onError: (err) => setMessage(errorMessage(err)),
   })
   const cancel = useMutation({
     mutationFn: () => api.cancelWorkflowRun(selected),
     onSuccess: () => { void qc.invalidateQueries({ queryKey: ['workflow-run', selected] }); invalidate() },
-    onError: (err) => setMessage(String(err)),
+    onError: (err) => setMessage(errorMessage(err)),
   })
   const gate = useMutation({
     mutationFn: (body: { nodeId: string; action: 'approve' | 'reject' | 'retry'; target?: string }) => api.gateWorkflowRun(selected, body),
     onSuccess: () => { void qc.invalidateQueries({ queryKey: ['workflow-run', selected] }); invalidate() },
-    onError: (err) => setMessage(String(err)),
+    onError: (err) => setMessage(errorMessage(err)),
   })
 
   return (

@@ -57,15 +57,7 @@ func (s *Server) syncTaskPullRequests(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "E_UNSUPPORTED", "provider does not expose pull requests")
 		return
 	}
-	connectionID := ""
-	if conns, err := s.store.ListConnections(r.Context(), task.WorkspaceID, task.Provider); err == nil {
-		for _, conn := range conns {
-			if domain.InstanceCovers(conn.Instance, task.Instance) {
-				connectionID = conn.ID
-				break
-			}
-		}
-	}
+	connectionID := s.taskConnectionID(r.Context(), task)
 	cred := s.providerCredential(r.Context(), task.Provider, connectionID)
 	pulls, err := reader.ListPullRequests(r.Context(), cred, task.Instance)
 	if err != nil {

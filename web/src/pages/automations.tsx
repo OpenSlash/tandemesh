@@ -177,7 +177,7 @@ export default function AutomationsPage() {
           <DialogContent
             title={t('automations.new')}
             description={t('automations.unifiedNewHint')}
-            className="max-h-[85vh] overflow-y-auto"
+           
           >
             <form
               className="flex flex-col gap-3"

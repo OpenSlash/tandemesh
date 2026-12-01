@@ -9,6 +9,7 @@ import { isLocalHost } from '../lib/hosts'
 import { Input } from '../components/ui/input'
 import { MachinesTabs } from '../components/machines-tabs'
 import { AgentIcon } from '../components/agent-icon'
+import { errorMessage } from '../lib/errors'
 
 function isOnline(machine: { status: string; lastSeen: string }) {
   return machine.status === 'online' && Date.now() - new Date(machine.lastSeen).getTime() < 45000
@@ -122,7 +123,7 @@ export default function AgentCatalogPage() {
         )}
       </div>
       {isLoading && <p className="mt-5 text-[12px] text-muted">{t('acp.loading')}</p>}
-      {error && <p className="mt-5 text-[12px] text-err">{String(error)}</p>}
+      {error && <p className="mt-5 text-[12px] text-err">{errorMessage(error)}</p>}
       {job.error && <p className="mt-3 text-[11.5px] text-err">{t('machines.jobFailed', { error: job.error.message })}</p>}
       <div className="mt-4 divide-y divide-line2 rounded-lg border border-line2">
         {visible.map((row) => {

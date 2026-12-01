@@ -47,7 +47,7 @@ func (a *Adapter) ListWorkspaces(ctx context.Context, cred integration.Credentia
 	}
 	out := make([]integration.CatalogItem, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, integration.CatalogItem{ID: row.Slug, Name: row.Name, Slug: row.Slug})
+		out = append(out, integration.CatalogItem{ID: row.Slug, Name: row.Name, Slug: row.Slug, Instance: row.Slug})
 	}
 	return out, nil
 }
@@ -72,7 +72,7 @@ func (a *Adapter) ListProjects(ctx context.Context, cred integration.Credential,
 		if row.Identifier != "" {
 			name = row.Identifier + " · " + row.Name
 		}
-		out = append(out, integration.CatalogItem{ID: row.ID, Name: name, Slug: row.Identifier})
+		out = append(out, integration.CatalogItem{ID: row.ID, Name: name, Slug: row.Identifier, Instance: workspace + "/" + row.ID})
 	}
 	return out, nil
 }

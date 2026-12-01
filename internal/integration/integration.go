@@ -432,9 +432,13 @@ type CatalogItem struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
 	Slug string `json:"slug,omitempty"`
+	// Instance is the binding external ID that selects this item; empty when
+	// the item cannot be bound itself (a GitHub owner is not a repository).
+	Instance string `json:"instance,omitempty"`
 }
 
-// CatalogReader discovers workspaces and projects for connection setup.
+// CatalogReader discovers workspaces and projects for binding. Workspaces
+// group projects; the UI binds an item by its Instance.
 type CatalogReader interface {
 	ListWorkspaces(ctx context.Context, cred Credential) ([]CatalogItem, error)
 	ListProjects(ctx context.Context, cred Credential, workspace string) ([]CatalogItem, error)

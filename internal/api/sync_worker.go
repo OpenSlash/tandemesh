@@ -9,7 +9,6 @@ import (
 
 	"github.com/OpenSlash/tandemesh/internal/domain"
 	"github.com/OpenSlash/tandemesh/internal/integration"
-	"github.com/OpenSlash/tandemesh/internal/store"
 )
 
 // syncOwner identifies this control-plane process for shared leases.
@@ -74,145 +73,14 @@ func (s *Server) SyncConnections(ctx context.Context) int {
 			if member == "" {
 				member = "me"
 			}
-			s.rememberMyAccount(ctx, ad, conn.WorkspaceID, member, cred)
 			for _, binding := range own {
 				s.rememberMyAccount(ctx, ad, binding.WorkspaceID, member, cred)
 			}
 		}
-		if len(own) > 0 {
-			for _, binding := range own {
-				synced += s.syncBinding(ctx, conn, ad, cred, binding)
-			}
-			continue
-		}
-		// A connection whose bindings were all removed syncs nothing.
-		if conn.Instance == "" {
-			continue
-		}
-		cursor, _ := s.store.GetSyncCursor(ctx, conn.ID)
-		customFields := map[string]string{}
-		if automations, err := s.store.ListAutomations(ctx, conn.WorkspaceID); err == nil {
-			for _, automation := range automations {
-				if automation.ConnectionID != conn.ID || automation.Writeback == nil {
-					continue
-				}
-				if raw, ok := automation.Writeback["customFields"].(string); ok {
-					customFields = parseCustomFields(raw)
-				}
-				break
-			}
-		}
-		syncLimit := 100
-		if conn.Provider == "plane" {
-			syncLimit = 500
-		}
-		opts := integration.ListOptions{Instance: conn.Instance, Limit: syncLimit, Fields: customFields}
-		if !cursor.Cursor.IsZero() {
-			opts.Since = cursor.Cursor
-		}
-		items, err := ad.Reader.ListAssigned(ctx, cred, opts)
-		if err != nil {
-			cursor.LastError = err.Error()
-			cursor.LastSyncedAt = time.Now().UTC()
-			_ = s.store.SaveSyncCursor(ctx, cursor)
-			if integration.IsAuthError(err) {
-				_ = s.store.SetConnectionStatus(ctx, conn.ID, domain.ConnectionNeedsReauth)
-			}
-			continue
-		}
-		stateMap := map[string]string{}
-		conflict := "platform"
-		if automations, err := s.store.ListAutomations(ctx, conn.WorkspaceID); err == nil {
-			for _, automation := range automations {
-				if automation.ConnectionID == conn.ID {
-					stateMap = automation.StateMap
-					conflict = conflictPolicy(automation)
-					break
-				}
-			}
-		}
-		latest := cursor.Cursor
-		for _, item := range items {
-			if !cursor.Cursor.IsZero() && !item.Updated.After(cursor.Cursor) {
-				continue
-			}
-			if existing, err := s.store.GetTask(ctx, store.TaskID(item.Ref)); err == nil && existing != nil && existing.Revision == item.Ref.Revision && existing.PlatformState == item.Status && existing.PlatformStateGroup == item.StatusGroup {
-				if item.Updated.After(latest) {
-					latest = item.Updated
-				}
-				continue
-			}
-			snap := domain.Snapshot{
-				Title: item.Title, Body: item.Body, Labels: item.Labels,
-				Author: item.Author, Assignee: item.Assignee,
-				Status: item.Status, StatusGroup: item.StatusGroup, StatusID: item.StatusID,
-			}
-			task, err := s.store.EnsureTaskIn(ctx, conn.WorkspaceID, item.Ref, snap)
-			if err != nil {
-				continue
-			}
-			s.applyPlatformState(ctx, task, snap, stateMap, conflict)
-			attachments := make([]*domain.TaskAttachment, 0, len(item.Attachments))
-			for _, attachment := range item.Attachments {
-				attachments = append(attachments, &domain.TaskAttachment{
-					ID: "att_" + task.ID + "_" + attachment.ID, TaskID: task.ID, Provider: conn.Provider,
-					ExternalID: attachment.ID, Name: attachment.Name, URL: attachment.URL,
-					Mime: attachment.Mime, Size: attachment.Size, Author: attachment.Author,
-					CreatedAt: attachment.CreatedAt,
-				})
-			}
-			_ = s.store.ReplaceTaskAttachments(ctx, task.ID, conn.Provider, "issue", attachments)
-			_ = s.store.ReplaceTaskFields(ctx, task.ID, conn.Provider, item.Fields)
-			s.applyAssignmentRules(ctx, task)
-			s.syncPlatformComments(ctx, ad, cred, conn.Provider, task.ID, item.Ref)
-			_ = s.store.TouchTaskComments(ctx, task.ID)
-			if item.Updated.After(latest) {
-				latest = item.Updated
-			}
-			synced++
-		}
-		if _, ok := ad.Reader.(integration.CommentReader); ok {
-			if pending, err := s.store.ListTasksForComments(ctx, conn.Provider, conn.Instance, time.Now().Add(-15*time.Minute), 20); err == nil {
-				for _, task := range pending {
-					ref := domain.WorkRef{Provider: task.Provider, Instance: task.Instance, Type: task.WorkType, ID: task.WorkID}
-					s.syncPlatformComments(ctx, ad, cred, conn.Provider, task.ID, ref)
-					_ = s.store.TouchTaskComments(ctx, task.ID)
-				}
-			}
-		}
-		// Full-fetch providers can reconcile deletions once a day. Providers that
-		// only return updated rows (e.g. GitHub since) must not mark missing rows deleted.
-		fullFetch := opts.Since.IsZero() || conn.Provider == "plane"
-		if fullFetch && len(items) < 100 && time.Since(cursor.LastFullAt) >= 24*time.Hour {
-			if all, err := s.store.ListTaskWorkIDs(ctx, conn.Provider, conn.Instance); err == nil {
-				seen := map[string]bool{}
-				for _, item := range items {
-					seen[item.Ref.ID] = true
-				}
-				for workID, taskID := range all {
-					if !seen[workID] {
-						_ = s.store.SetTaskPlatformState(ctx, taskID, "deleted", "cancelled", "")
-					}
-				}
-				for _, item := range items {
-					if taskID, ok := all[item.Ref.ID]; ok {
-						s.syncPlatformComments(ctx, ad, cred, conn.Provider, taskID, item.Ref)
-					}
-				}
-				cursor.LastFullAt = time.Now().UTC()
-			}
-		}
-		cursor.Cursor = latest
-		cursor.LastSyncedAt = time.Now().UTC()
-		cursor.LastError = ""
-		_ = s.store.SaveSyncCursor(ctx, cursor)
-		if bindings, err := s.store.ListBindings(ctx, conn.WorkspaceID, conn.ID); err == nil {
-			for _, binding := range bindings {
-				if !binding.Enabled || binding.ExternalID == "" || binding.ExternalID == conn.Instance {
-					continue
-				}
-				synced += s.syncBinding(ctx, conn, ad, cred, binding)
-			}
+		// Bindings decide what is synced and into which workspace; a
+		// connection without bindings syncs nothing.
+		for _, binding := range own {
+			synced += s.syncBinding(ctx, conn, ad, cred, binding)
 		}
 	}
 	if synced > 0 {
@@ -224,9 +92,6 @@ func (s *Server) SyncConnections(ctx context.Context) int {
 func (s *Server) syncBinding(ctx context.Context, conn *domain.Connection, ad *integration.Integration, cred integration.Credential, binding *domain.ResourceBinding) int {
 	cred = s.accountCredential(ctx, conn.Provider, binding.AccountID, cred)
 	workspaceID := binding.WorkspaceID
-	if workspaceID == "" {
-		workspaceID = conn.WorkspaceID
-	}
 	cursor, _ := s.store.GetBindingSyncCursor(ctx, conn.ID, binding.ID)
 	syncLimit := 100
 	if conn.Provider == "plane" {
@@ -268,8 +133,14 @@ func (s *Server) syncBinding(ctx context.Context, conn *domain.Connection, ad *i
 	}
 	synced := 0
 	latest := cursor.Cursor
+	scope := strings.TrimRight(binding.ExternalID, "/")
 	for _, item := range items {
 		if !cursor.Cursor.IsZero() && !item.Updated.After(cursor.Cursor) {
+			continue
+		}
+		// One resource belongs to one workspace: never sync an item the
+		// binding does not cover, even if the platform returned it.
+		if !domain.InstanceCovers(scope, item.Ref.Instance) {
 			continue
 		}
 		snap := domain.Snapshot{

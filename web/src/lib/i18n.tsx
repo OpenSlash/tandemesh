@@ -113,6 +113,7 @@ const dict: Record<Lang, Record<string, string>> = {
     'shell.newWorkspace': 'New workspace',
     'shell.openNav': 'Open navigation',
   'nav.sessions': 'Sessions',
+  'nav.direct': 'Direct',
     'nav.recentSessions': 'Sessions',
   'page.sessions': 'Agent Sessions',
   'page.session': 'Session',
@@ -245,7 +246,7 @@ const dict: Record<Lang, Record<string, string>> = {
     'nav.machines': 'Machines',
   'nav.live': 'Conversations',
   'live.title': 'Conversation',
-  'live.subtitle': 'A persistent conversation with an agent runtime.',
+  'live.subtitle': 'Talk to an agent CLI on your machine directly, sharing its own sessions.',
   'live.host': 'Host WebSocket',
   'live.token': 'Token',
   'live.optional': 'optional',
@@ -264,14 +265,14 @@ const dict: Record<Lang, Record<string, string>> = {
   'live.discovered': 'Live hosts on this plane',
   'live.section': 'Conversations',
   'live.offline': 'offline',
-  'live.newTitle': 'New live session',
+  'live.newTitle': 'New direct session',
   'live.hostName': 'Session name',
   'live.cwd': 'Working directory',
   'live.start': 'Start',
   'live.starting': 'Starting…',
-  'live.none': 'No live sessions. Start one on this machine.',
-  'live.stop': 'Stop live session',
-  'live.conversationsTitle': 'Conversations',
+  'live.none': 'No direct sessions. Start one on this machine.',
+  'live.stop': 'Stop direct session',
+  'live.conversationsTitle': 'Direct',
   'live.searchConversations': 'Search conversations',
   'live.allRuntimes': 'All runtimes',
   'live.allHosts': 'All hosts',
@@ -450,6 +451,20 @@ const dict: Record<Lang, Record<string, string>> = {
     'page.credentials': 'Credentials',
     'page.discover': 'Discover',
     'common.loading': 'Loading…',
+    'error.network': 'Cannot reach {brand}. Check that it is running and try again.',
+    'error.unauthorized': 'You are not signed in or your session expired.',
+    'error.forbidden': 'You do not have permission to do this.',
+    'error.notFound': 'Not found.',
+    'error.conflict': 'This conflicts with the current state. Refresh and try again.',
+    'error.server': '{brand} hit an internal error. Try again later.',
+    'error.unknown': 'Something went wrong (HTTP {status}).',
+    'error.generic': 'Something went wrong. Try again.',
+    'error.upstreamAuth': '{provider} rejected the credentials. Check that the token is valid.',
+    'error.upstreamForbidden': '{provider} denied access: the token lacks permission, or the resource does not exist.',
+    'error.upstreamNotFound': '{provider} could not find this resource. Check the address or identifier.',
+    'error.upstreamRateLimit': '{provider} is rate limiting requests. Try again shortly.',
+    'error.upstreamDown': '{provider} is unavailable right now. Try again later.',
+    'error.upstreamFailed': '{provider} returned an error (HTTP {status}).',
     'common.save': 'Save',
   'common.search': 'Search',
     'common.cancel': 'Cancel',
@@ -706,7 +721,7 @@ const dict: Record<Lang, Record<string, string>> = {
   'agents.workspacesHint': 'The agent can serve tasks in every selected workspace.',
     'agents.selectWorkspaceHint': 'Select a workspace to create an agent',
     'agents.new': 'New agent',
-    'agents.newHint': 'Skills are names from SKILL.md files.',
+    'agents.newHint': 'Set its role, backend, model and skills.',
     'agents.backend': 'Backend',
     'agents.backendHint': 'Choose a backend on a specific host, or let {brand} pick any compatible host.',
     'agents.anyCompatibleHost': 'Any compatible host',
@@ -860,7 +875,6 @@ const dict: Record<Lang, Record<string, string>> = {
     'providers.edit': 'Edit',
     'providers.manage': 'Manage',
     'providers.save': 'Save',
-    'providers.states': 'States',
   'providers.importJira': 'Import Jira issues',
   'providers.importGitlab': 'Import GitLab issues',
   'providers.importGitlabQuery': 'GitLab issue search',
@@ -876,7 +890,6 @@ const dict: Record<Lang, Record<string, string>> = {
     'providers.commentTemplate': 'Comment template (optional)',
     'providers.assignOnly': 'Assign only',
     'providers.noRules': 'No assignment rules.',
-    'providers.doneState': 'Done state',
     'providers.noConnections': 'No connections yet.',
     'providers.sync': 'Sync',
     'providers.newApiKey': 'New API key',
@@ -886,9 +899,12 @@ const dict: Record<Lang, Record<string, string>> = {
     'providers.delete': 'Delete connection',
     'providers.copyWebhook': 'Copy webhook URL',
     'providers.bindings': 'Bindings',
-    'providers.bindingsHint': 'Map repositories, projects or channels to this connection.',
+    'providers.bindingsHint': 'Bind this connection\'s repositories or projects to workspaces. Each resource belongs to one workspace.',
+    'providers.bindingWorkspace': 'Workspace',
+    'providers.bindingAgent': 'Agent',
+    'providers.bindingSyncOnly': 'Sync tasks only',
+    'providers.webhooksRegistered': 'Webhook registered for {count} resource(s).',
     'providers.noBindings': 'No bindings yet.',
-    'providers.bindingExternal': 'External ID',
     'providers.identities': 'External identities',
     'providers.memberIdentities': 'Member identities',
     'providers.memberIdentitiesHint': 'Personal provider identity used for comments and identity matching.',
@@ -909,7 +925,6 @@ const dict: Record<Lang, Record<string, string>> = {
     'providers.identityLogin': 'Login',
     'providers.identityMember': '{brand} member',
     'providers.webhookCopied': 'Webhook URL copied.',
-    'providers.noAutomation': 'No event automation (webhook unavailable)',
     'providers.connecting': 'Connecting…',
     'providers.credentialWorks': 'credential works',
     'providers.empty': 'No providers registered.',
@@ -1039,9 +1054,6 @@ const dict: Record<Lang, Record<string, string>> = {
     'addProject.description': 'Bind an external project to this workspace using an existing account.',
     'addProject.connection': 'Connection',
     'addProject.selectConnection': 'Select connection',
-    'addProject.instance': 'Instance',
-    'addProject.name': 'Name',
-    'addProject.namePlaceholder': 'Optional display name',
     'addProject.bind': 'Bind project',
     'workspaceSettings.bindings': 'Project bindings',
     'workspaceSettings.bindingsHint': 'External projects bound to this workspace. Connections are shared across workspaces.',
@@ -1056,7 +1068,7 @@ const dict: Record<Lang, Record<string, string>> = {
     'workflows.start': 'Start',
     'providers.details': 'Details',
     'providers.detailsDescription': 'Connections and configuration',
-    'providers.useExistingPlane': 'Use existing Plane account',
+    'providers.useExisting': 'Use an existing connection',
     'rules.title': 'Task routing',
     'sessions.customRepo': 'Custom repository…',
     'nav.audit': 'Audit log',
@@ -1085,16 +1097,19 @@ const dict: Record<Lang, Record<string, string>> = {
     'stateGroup.cancelled': 'Cancelled',
     'stateGroup.canceled': 'Cancelled',
     'providers.syncedCount': 'Synced {count}',
-    'plane.projects': 'Projects to bind to this workspace',
-    'plane.wholeWorkspace': 'Whole workspace',
-    'plane.wholeWorkspaceHint': 'Every project, including ones created later.',
-    'plane.boundHere': 'Bound here',
-    'plane.boundTo': 'Bound to {workspace}',
-    'plane.workspace': 'Workspace',
-    'plane.workspaceHint': 'The workspace slug, or paste any Plane link from the workspace.',
-    'plane.selectWorkspace': 'Select a workspace',
-    'plane.projectsFailed': 'Could not load projects: {error}',
-    'plane.needCredentials': 'Fill in the API key and URL to load projects.',
+    'resource.items': 'Resources to bind',
+    'resource.wholeGroup': 'Everything in it',
+    'resource.wholeGroupHint': 'Includes resources created later.',
+    'resource.boundHere': 'Bound here',
+    'resource.boundTo': 'Bound to {workspace}',
+    'resource.group': 'Space',
+    'resource.groupHint': 'Its identifier, or paste any link from inside it.',
+    'resource.selectGroup': 'Select a space',
+    'resource.itemsFailed': 'Could not load resources: {error}',
+    'resource.groupDenied': '"{group}" was not found, or the credentials cannot access it. Check the identifier.',
+    'resource.needCredentials': 'Fill in the credentials to pick from a list, or type the ID.',
+    'resource.manual': 'Resource ID',
+    'resource.empty': 'Nothing to bind here.',
     'tasks.runningBy': 'Running · {name}',
     'tasks.groupBy': 'Group · {name}',
     'tasks.author': 'author',
@@ -1276,6 +1291,7 @@ const dict: Record<Lang, Record<string, string>> = {
     'shell.newWorkspace': '新建工作区',
     'shell.openNav': '打开导航',
   'nav.sessions': '会话',
+  'nav.direct': '直连',
     'nav.recentSessions': '会话',
   'page.sessions': 'Agent 会话',
   'page.session': '会话',
@@ -1407,15 +1423,15 @@ const dict: Record<Lang, Record<string, string>> = {
     'nav.machines': '主机',
   'nav.live': '对话',
   'live.title': '对话',
-  'live.subtitle': '与 Agent 运行时的持久对话。',
+  'live.subtitle': '直接连接本机的 Agent CLI，与 CLI 共用会话。',
   'live.host': '主机 WebSocket',
   'live.token': '令牌',
   'live.optional': '可选',
   'live.connect': '连接',
   'live.disconnect': '断开',
   'live.empty': '连接主机后发送消息。',
-  'live.connectionFailed': '无法连接实时会话主机。',
-  'live.unknownError': '实时会话主机错误。',
+  'live.connectionFailed': '无法连接直连会话主机。',
+  'live.unknownError': '直连会话主机错误。',
   'live.permissionRequest': '权限请求',
   'live.permissionPrompt': 'Agent 正在请求权限。',
   'live.approve': '允许',
@@ -1426,14 +1442,14 @@ const dict: Record<Lang, Record<string, string>> = {
   'live.discovered': '此控制面上的实时主机',
   'live.section': '对话',
   'live.offline': '离线',
-  'live.newTitle': '新建实时会话',
+  'live.newTitle': '新建直连会话',
   'live.hostName': '会话名称',
   'live.cwd': '工作目录',
   'live.start': '启动',
   'live.starting': '启动中…',
-  'live.none': '暂无实时会话，可在此机器上启动一个。',
-  'live.stop': '停止实时会话',
-  'live.conversationsTitle': '会话',
+  'live.none': '暂无直连会话，可在此机器上启动一个。',
+  'live.stop': '停止直连会话',
+  'live.conversationsTitle': '直连',
   'live.searchConversations': '搜索会话',
   'live.allRuntimes': '全部运行时',
   'live.allHosts': '全部主机',
@@ -1612,6 +1628,20 @@ const dict: Record<Lang, Record<string, string>> = {
     'page.credentials': '凭据',
     'page.discover': '发现',
     'common.loading': '加载中…',
+    'error.network': '无法连接 {brand}，请确认它正在运行后重试。',
+    'error.unauthorized': '未登录或登录已过期。',
+    'error.forbidden': '没有权限执行此操作。',
+    'error.notFound': '未找到。',
+    'error.conflict': '与当前状态冲突，请刷新后重试。',
+    'error.server': '{brand} 内部出错，请稍后重试。',
+    'error.unknown': '操作失败（HTTP {status}）。',
+    'error.generic': '操作失败，请重试。',
+    'error.upstreamAuth': '{provider} 拒绝了凭据，请检查令牌是否有效。',
+    'error.upstreamForbidden': '{provider} 拒绝访问：令牌没有权限，或该资源不存在。',
+    'error.upstreamNotFound': '{provider} 找不到该资源，请检查地址或标识。',
+    'error.upstreamRateLimit': '{provider} 请求过于频繁，请稍后重试。',
+    'error.upstreamDown': '{provider} 暂时不可用，请稍后重试。',
+    'error.upstreamFailed': '{provider} 返回错误（HTTP {status}）。',
     'common.save': '保存',
   'common.search': '搜索',
     'common.cancel': '取消',
@@ -1864,7 +1894,7 @@ const dict: Record<Lang, Record<string, string>> = {
   'agents.workspacesHint': 'Agent 可以在勾选的所有工作区中接收任务。',
     'agents.selectWorkspaceHint': '请先选择工作区再创建 Agent',
     'agents.new': '新建 Agent',
-    'agents.newHint': '技能即 SKILL.md 文件中的名称。',
+    'agents.newHint': '设置角色、后端、模型与技能。',
     'agents.backend': '后端',
     'agents.backendHint': '按主机分组选择后端，或让 {brand} 自动选择任意兼容主机。',
     'agents.anyCompatibleHost': '任意兼容主机',
@@ -2018,7 +2048,6 @@ const dict: Record<Lang, Record<string, string>> = {
     'providers.edit': '编辑',
     'providers.manage': '管理',
     'providers.save': '保存',
-    'providers.states': '状态',
   'providers.importJira': '导入 Jira 任务',
   'providers.importGitlab': '导入 GitLab 任务',
   'providers.importGitlabQuery': 'GitLab issue 搜索',
@@ -2034,7 +2063,6 @@ const dict: Record<Lang, Record<string, string>> = {
     'providers.commentTemplate': '评论模板（可选）',
     'providers.assignOnly': '仅指派',
     'providers.noRules': '还没有分配规则。',
-    'providers.doneState': '完成状态',
     'providers.noConnections': '还没有连接。',
     'providers.sync': '同步',
     'providers.newApiKey': '新建 API Key',
@@ -2044,9 +2072,12 @@ const dict: Record<Lang, Record<string, string>> = {
     'providers.delete': '删除连接',
     'providers.copyWebhook': '复制 Webhook 地址',
     'providers.bindings': '资源绑定',
-    'providers.bindingsHint': '把仓库、项目或频道映射到这个连接。',
+    'providers.bindingsHint': '把这个连接下的仓库或项目绑定到工作区。每个资源只能属于一个工作区。',
+    'providers.bindingWorkspace': '工作区',
+    'providers.bindingAgent': 'Agent',
+    'providers.bindingSyncOnly': '仅同步任务',
+    'providers.webhooksRegistered': '已为 {count} 个资源注册 Webhook。',
     'providers.noBindings': '还没有绑定。',
-    'providers.bindingExternal': '外部 ID',
     'providers.identities': '外部身份映射',
     'providers.memberIdentities': '成员身份',
     'providers.memberIdentitiesHint': '用于评论身份和成员匹配的个人平台身份。',
@@ -2067,7 +2098,6 @@ const dict: Record<Lang, Record<string, string>> = {
     'providers.identityLogin': '登录名',
     'providers.identityMember': '{brand} 成员',
     'providers.webhookCopied': 'Webhook URL 已复制。',
-    'providers.noAutomation': '没有事件自动化（Webhook 不可用）',
     'providers.connecting': '连接中…',
     'providers.credentialWorks': '凭据可用',
     'providers.empty': '还没有注册集成。',
@@ -2196,9 +2226,6 @@ const dict: Record<Lang, Record<string, string>> = {
     'addProject.description': '用已有账号把外部项目绑定到当前工作区。',
     'addProject.connection': '连接',
     'addProject.selectConnection': '选择连接',
-    'addProject.instance': '实例',
-    'addProject.name': '名称',
-    'addProject.namePlaceholder': '可选的显示名称',
     'addProject.bind': '绑定项目',
     'workspaceSettings.bindings': '项目绑定',
     'workspaceSettings.bindingsHint': '绑定到当前工作区的外部项目。连接在各工作区之间共享。',
@@ -2213,7 +2240,7 @@ const dict: Record<Lang, Record<string, string>> = {
     'workflows.start': '开始',
     'providers.details': '详情',
     'providers.detailsDescription': '连接与配置',
-    'providers.useExistingPlane': '使用已有的 Plane 账号',
+    'providers.useExisting': '使用已有连接',
     'rules.title': '任务路由',
     'sessions.customRepo': '自定义仓库…',
     'nav.audit': '审计日志',
@@ -2242,16 +2269,19 @@ const dict: Record<Lang, Record<string, string>> = {
     'stateGroup.cancelled': '已取消',
     'stateGroup.canceled': '已取消',
     'providers.syncedCount': '已同步 {count} 条',
-    'plane.projects': '绑定到当前工作区的项目',
-    'plane.wholeWorkspace': '整个工作区',
-    'plane.wholeWorkspaceHint': '所有项目，包括以后新建的。',
-    'plane.boundHere': '已绑定',
-    'plane.boundTo': '已绑定到 {workspace}',
-    'plane.workspace': '工作区',
-    'plane.workspaceHint': '填写工作区 slug，或直接粘贴该工作区里任意一个 Plane 页面链接。',
-    'plane.selectWorkspace': '选择工作区',
-    'plane.projectsFailed': '无法拉取项目：{error}',
-    'plane.needCredentials': '填写 API Key 和地址后会自动拉取项目。',
+    'resource.items': '要绑定的资源',
+    'resource.wholeGroup': '全部',
+    'resource.wholeGroupHint': '包括以后新建的资源。',
+    'resource.boundHere': '已绑定',
+    'resource.boundTo': '已绑定到 {workspace}',
+    'resource.group': '所属空间',
+    'resource.groupHint': '填写标识，或粘贴其中任意一个页面链接。',
+    'resource.selectGroup': '选择空间',
+    'resource.itemsFailed': '无法拉取资源：{error}',
+    'resource.groupDenied': '找不到「{group}」，或凭据无权访问。请检查标识。',
+    'resource.needCredentials': '填写凭据后可从列表选择，也可以直接填写标识。',
+    'resource.manual': '资源标识',
+    'resource.empty': '这里没有可绑定的资源。',
     'tasks.runningBy': '执行中 · {name}',
     'tasks.groupBy': '小组 · {name}',
     'tasks.author': '作者',
@@ -2337,29 +2367,42 @@ interface I18nValue {
   t: TFunction
 }
 
+function format(lang: Lang, key: string, vars?: Record<string, string | number>) {
+  let value = (dict[lang][key] ?? dict.en[key] ?? key).replaceAll('{brand}', PRODUCT_NAME)
+  if (vars) {
+    for (const [name, replacement] of Object.entries(vars)) {
+      value = value.replaceAll(`{${name}}`, String(replacement))
+    }
+  }
+  return value
+}
+
+function storedLang(): Lang {
+  try {
+    const saved = localStorage.getItem('tandemesh.lang')
+    if (saved === 'en' || saved === 'zh') return saved
+  } catch {
+    // storage unavailable: fall back to the browser language
+  }
+  return navigator.language.toLowerCase().startsWith('zh') ? 'zh' : 'en'
+}
+
+/** Translates outside React (e.g. in the API client) using the saved language. */
+export function translate(key: string, vars?: Record<string, string | number>) {
+  return format(storedLang(), key, vars)
+}
+
 const I18nContext = createContext<I18nValue>({ lang: 'en', setLang: () => {}, t: (key) => key })
 
 export function I18nProvider({ children }: { children: ReactNode }) {
-  const [lang, setLang] = useState<Lang>(() => {
-    const saved = localStorage.getItem('tandemesh.lang')
-    if (saved === 'en' || saved === 'zh') return saved
-    return navigator.language.toLowerCase().startsWith('zh') ? 'zh' : 'en'
-  })
+  const [lang, setLang] = useState<Lang>(storedLang)
 
   useEffect(() => {
     localStorage.setItem('tandemesh.lang', lang)
     document.documentElement.lang = lang
   }, [lang])
 
-  const t = (key: string, vars?: Record<string, string | number>) => {
-    let value = (dict[lang][key] ?? dict.en[key] ?? key).replaceAll('{brand}', PRODUCT_NAME)
-    if (vars) {
-      for (const [name, replacement] of Object.entries(vars)) {
-        value = value.replaceAll(`{${name}}`, String(replacement))
-      }
-    }
-    return value
-  }
+  const t = (key: string, vars?: Record<string, string | number>) => format(lang, key, vars)
 
   return <I18nContext.Provider value={{ lang, setLang, t }}>{children}</I18nContext.Provider>
 }

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"strings"
 
@@ -9,44 +10,37 @@ import (
 	"github.com/OpenSlash/tandemesh/internal/domain"
 )
 
+// connectionHookURL is where a platform delivers events for a connection.
+// Events are routed to workspaces through the connection's bindings.
+func (s *Server) connectionHookURL(conn *domain.Connection) string {
+	return strings.TrimRight(s.publicBaseURL(), "/") + "/webhooks/" + conn.Provider + "/" + conn.ID
+}
+
+func (s *Server) webhookSecret(ctx context.Context, conn *domain.Connection) string {
+	if s.vault == nil {
+		return ""
+	}
+	if stored, ok, err := s.vault.Ensure(ctx, conn.Provider, "webhook:"+conn.ID); err == nil && ok {
+		return stored.AccessToken
+	}
+	return ""
+}
+
 func (s *Server) connectionWebhookURL(w http.ResponseWriter, r *http.Request) {
 	conn, err := s.store.GetConnection(r.Context(), chi.URLParam(r, "id"))
 	if err != nil || conn == nil {
 		writeErr(w, http.StatusNotFound, "E_NOT_FOUND", "connection not found")
 		return
 	}
-	if !s.requireWorkspace(w, r, conn.WorkspaceID) {
-		return
-	}
-	automationID := conn.AutomationID
-	if automationID == "" {
-		automations, err := s.store.ListAutomations(r.Context(), conn.WorkspaceID)
-		if err != nil {
-			writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
-			return
-		}
-		for _, item := range automations {
-			if item.ConnectionID == conn.ID {
-				automationID = item.ID
-				break
-			}
-		}
-	}
-	if automationID == "" {
-		writeErr(w, http.StatusBadRequest, "E_AUTOMATION", "connection has no task automation")
-		return
-	}
-	url := strings.TrimRight(s.publicBaseURL(), "/") + "/webhooks/" + conn.Provider + "/" + automationID
-	writeJSON(w, http.StatusOK, map[string]any{"url": url, "automationId": automationID})
+	writeJSON(w, http.StatusOK, map[string]any{"url": s.connectionHookURL(conn)})
 }
 
+// registerConnectionWebhook registers the connection's webhook for its own
+// instance, or for every bound resource when it has none.
 func (s *Server) registerConnectionWebhook(w http.ResponseWriter, r *http.Request) {
 	conn, err := s.store.GetConnection(r.Context(), chi.URLParam(r, "id"))
 	if err != nil || conn == nil {
 		writeErr(w, http.StatusNotFound, "E_NOT_FOUND", "connection not found")
-		return
-	}
-	if !s.requireWorkspace(w, r, conn.WorkspaceID) {
 		return
 	}
 	ad, ok := s.integrations.Get(conn.Provider)
@@ -54,31 +48,28 @@ func (s *Server) registerConnectionWebhook(w http.ResponseWriter, r *http.Reques
 		writeErr(w, http.StatusBadRequest, "E_UNSUPPORTED", "provider does not support automatic webhook registration")
 		return
 	}
-	automations, err := s.store.ListAutomations(r.Context(), conn.WorkspaceID)
-	if err != nil {
-		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
-		return
-	}
-	var automation *domain.Automation
-	for _, item := range automations {
-		if item.ConnectionID == conn.ID && item.Provider == conn.Provider {
-			automation = item
-			break
+	scopes := []string{conn.Instance}
+	if conn.Instance == "" {
+		scopes = nil
+		bindings, _ := s.store.ListConnectionBindings(r.Context(), conn.ID)
+		for _, b := range bindings {
+			scopes = append(scopes, b.ExternalID)
 		}
 	}
-	if automation == nil {
-		writeErr(w, http.StatusBadRequest, "E_AUTOMATION", "connection has no event automation")
+	if len(scopes) == 0 {
+		writeErr(w, http.StatusBadRequest, "E_UNBOUND", "bind a project before registering its webhook")
 		return
 	}
-	secret := ""
-	if stored, ok, err := s.vault.Ensure(r.Context(), conn.Provider, "webhook:"+conn.ID); err == nil && ok {
-		secret = stored.AccessToken
+	url, secret := s.connectionHookURL(conn), s.webhookSecret(r.Context(), conn)
+	cred := s.providerCredential(r.Context(), conn.Provider, conn.ID)
+	var ids []string
+	for _, scope := range scopes {
+		id, err := ad.Registrar.RegisterWebhook(r.Context(), cred, scope, url, secret)
+		if err != nil {
+			writeErr(w, http.StatusBadGateway, "E_WEBHOOK", err.Error())
+			return
+		}
+		ids = append(ids, id)
 	}
-	url := strings.TrimRight(s.publicBaseURL(), "/") + "/webhooks/" + conn.Provider + "/" + automation.ID
-	webhookID, err := ad.Registrar.RegisterWebhook(r.Context(), s.providerCredential(r.Context(), conn.Provider, conn.ID), conn.Instance, url, secret)
-	if err != nil {
-		writeErr(w, http.StatusBadGateway, "E_WEBHOOK", err.Error())
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"webhookId": webhookID, "url": url})
+	writeJSON(w, http.StatusOK, map[string]any{"webhookIds": ids, "url": url})
 }

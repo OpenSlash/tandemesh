@@ -1,14 +1,19 @@
+import { apiErrorFrom, networkError } from './errors'
+
 const JSON_HEADERS = { 'Content-Type': 'application/json' }
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers)
   const workspace = localStorage.getItem('tandemesh.workspace')
   if (workspace) headers.set('X-Tandemesh-Workspace', workspace)
-  const resp = await fetch(url, { ...init, headers })
-  if (!resp.ok) {
-    const text = await resp.text()
-    throw new Error(text || `HTTP ${resp.status}`)
+  let resp: Response
+  try {
+    resp = await fetch(url, { ...init, headers })
+  } catch (cause) {
+    if (cause instanceof DOMException && cause.name === 'AbortError') throw cause
+    throw networkError(cause)
   }
+  if (!resp.ok) throw apiErrorFrom(resp.status, await resp.text().catch(() => ''))
   if (resp.status === 204) return undefined as T
   return (await resp.json()) as T
 }
@@ -706,6 +711,14 @@ export type ProviderFeature =
   | 'users.search'
 
 /** Reports whether a provider's adapter implements a feature. */
+/** A platform group or resource; `instance` is the binding ID that selects it. */
+export interface CatalogItem {
+  id: string
+  name: string
+  slug?: string
+  instance?: string
+}
+
 export function hasFeature(providers: Provider[] | undefined, id: string | undefined, feature: ProviderFeature): boolean {
   return !!providers?.find((p) => p.id === id)?.features?.includes(feature)
 }
@@ -930,9 +943,9 @@ export interface List<T> {
   items: T[]
 }
 
+/** A platform account link. Global: workspaces get its resources through bindings. */
 export interface Connection {
   id: string
-  workspaceId: string
   provider: string
   name: string
   status: 'pending' | 'connected' | 'needs_reauth' | 'revoked'
@@ -944,20 +957,26 @@ export interface Connection {
   executionMode: string
   runnerMachineId: string
   enabled: boolean
-  automationId?: string
-  transition?: string
-  agentId?: string
-  agentIds?: string[]
-  agents?: { agentId: string; prompt?: string; model?: string; role?: string }[]
   createdAt: string
   updatedAt: string
-  bindings?: { id: string; externalId: string; name: string; kind: string; enabled: boolean; settings?: Record<string, string> }[]
-  allBindings?: { id: string; workspaceId: string; externalId: string; name: string; kind: string; enabled: boolean }[]
+  /** Bindings in the workspace the list was requested for. */
+  bindings?: ConnectionBinding[]
+  /** Bindings in every workspace the viewer can see. */
+  allBindings?: ConnectionBinding[]
+}
+
+export interface ConnectionBinding {
+  id: string
+  workspaceId: string
+  externalId: string
+  name: string
+  kind: string
+  enabled: boolean
+  settings?: Record<string, string>
 }
 
 export interface ConnectionAccount {
   id: string
-  workspaceId: string
   connectionId: string
   provider: string
   kind: 'org' | 'user' | 'bot'
@@ -1481,7 +1500,7 @@ export const api = {
     request<{ id: string }>('/api/v1/live/hosts', { method: 'POST', body: JSON.stringify(body) }),
   stopLiveHost: (id: string) => request<void>(`/api/v1/live/hosts/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   catalog: (provider: string, body: { token?: string; baseUrl?: string; workspace?: string; connectionId?: string }) =>
-    request<{ workspaces?: { id: string; name: string; slug?: string }[]; projects?: { id: string; name: string; slug?: string }[] }>('/api/v1/integrations/' + provider + '/catalog', { method: 'POST', body: JSON.stringify(body) }),
+    request<{ workspaces?: CatalogItem[]; projects?: CatalogItem[] }>('/api/v1/integrations/' + provider + '/catalog', { method: 'POST', body: JSON.stringify(body) }),
   oauthApp: (provider: string) =>
     request<{ provider: string; configured: boolean; clientId: string; clientSecret: string; callbackUrl: string }>('/api/v1/integrations/' + provider + '/oauth/config'),
   saveOAuthApp: (provider: string, body: { clientId: string; clientSecret: string }) =>
@@ -1522,12 +1541,13 @@ export const api = {
   deleteAssignmentRule: (id: string) =>
     request<void>(`/api/v1/assignment-rules/${id}`, { method: 'DELETE' }),
   registerWebhook: (id: string) =>
-    request<{ webhookId: string; url: string }>(`/api/v1/connections/${id}/register-webhook`, { method: 'POST' }),
+    request<{ webhookIds: string[]; url: string }>(`/api/v1/connections/${id}/register-webhook`, { method: 'POST' }),
   connectionWebhook: (id: string) =>
     request<{ url: string; automationId: string }>(`/api/v1/connections/${id}/webhook`),
   bindings: (connectionId: string) =>
     request<List<ResourceBinding>>(`/api/v1/connections/${connectionId}/bindings`),
-  createBinding: (connectionId: string, body: { externalId: string; name?: string; kind?: string; direction?: string; accountId?: string; settings?: Record<string, string> }) =>
+  /** Binds a connection's resource to a workspace; agentId also creates an automation there. */
+  createBinding: (connectionId: string, body: { workspaceId: string; externalId: string; name?: string; kind?: string; direction?: string; accountId?: string; settings?: Record<string, string>; agentId?: string; transition?: string; comment?: boolean }) =>
     request<{ binding: ResourceBinding }>(`/api/v1/connections/${connectionId}/bindings`, {
       method: 'POST',
       headers: JSON_HEADERS,
@@ -1618,7 +1638,7 @@ export const api = {
       headers: JSON_HEADERS,
       body: JSON.stringify(body),
     }),
-  patchConnection: (id: string, body: { name?: string; baseUrl?: string; instance?: string; agentId?: string; enabled?: boolean; transition?: string; stateMap?: Record<string, string> }) =>
+  patchConnection: (id: string, body: { name?: string; baseUrl?: string; instance?: string; enabled?: boolean }) =>
     request<{ connection: Connection }>(`/api/v1/connections/${id}`, {
       method: 'PATCH',
       headers: JSON_HEADERS,

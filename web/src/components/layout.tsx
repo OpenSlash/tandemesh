@@ -53,7 +53,9 @@ interface NavEntry {
   onClick?: () => void
 }
 
-function NavItem({ to, label, icon: Icon, badge, onClick }: NavEntry) {
+// current is false for a workspace other than the selected one: workspace
+// routes are shared, so only the selected workspace may show them as active.
+function NavItem({ to, label, icon: Icon, badge, onClick, current = true }: NavEntry & { current?: boolean }) {
   const location = useLocation()
   const globalScope = location.search.includes('scope=all')
   return (
@@ -63,7 +65,7 @@ function NavItem({ to, label, icon: Icon, badge, onClick }: NavEntry) {
       className={({ isActive }) =>
         cn(
           'flex h-8 items-center gap-2 rounded-md px-2 text-[13px] text-muted transition-colors',
-          isActive && !globalScope ? 'bg-panel2 text-fg' : 'hover:bg-panel2/60 hover:text-fg',
+          isActive && !globalScope && current ? 'bg-panel2 text-fg' : 'hover:bg-panel2/60 hover:text-fg',
         )
       }
     >
@@ -218,12 +220,14 @@ function PinnableNavList({
   defaultPinned,
   onNavigate,
   upward = false,
+  current = true,
 }: {
   id: string
   items: NavEntry[]
   defaultPinned: string[]
   onNavigate?: () => void
   upward?: boolean
+  current?: boolean
 }) {
   const { t } = useI18n()
   const storageKey = `tandemesh.sidebar.pinned.${id}`
@@ -260,7 +264,7 @@ function PinnableNavList({
   return (
     <div className="relative flex flex-col gap-0.5">
       {visible.map((item) => (
-        <NavItem key={item.to} {...item} onClick={onNavigate} />
+        <NavItem key={item.to} {...item} onClick={onNavigate} current={current} />
       ))}
       {hidden.length > 0 && (
         <div ref={menuRef} className="relative">
@@ -473,7 +477,7 @@ export default function Layout() {
               {t('shell.allWorkspaces')}
             </div>
             <GlobalItem to="/tasks?scope=all" label={t('nav.tasks')} icon={ListTodo} />
-            <GlobalItem to="/conversations" label={t('nav.sessions')} icon={MessageSquare} />
+            <GlobalItem to="/conversations" label={t('nav.direct')} icon={MessageSquare} />
             <PinnableNavList
               id="globalMore"
               defaultPinned={['/dashboard']}
@@ -567,7 +571,7 @@ export default function Layout() {
                     </div>
                     {open && (
                       <div className="ml-3 border-l border-line2 pl-1">
-                        <WorkspaceNav onNavigate={() => setWorkspaceId(w.id)} />
+                        <WorkspaceNav current={active} onNavigate={() => setWorkspaceId(w.id)} />
                       </div>
                     )}
                   </div>
@@ -652,17 +656,17 @@ export default function Layout() {
   )
 }
 
-function WorkspaceNav({ onNavigate }: { onNavigate?: () => void }) {
+function WorkspaceNav({ onNavigate, current = true }: { onNavigate?: () => void; current?: boolean }) {
   const { t } = useI18n()
   return (
     <div className="mt-1 flex flex-col gap-0.5 px-2">
       <PinnableNavList
         id="workspace"
-        defaultPinned={['/tasks', '/conversations', '/agents']}
+        defaultPinned={['/tasks', '/agents']}
         onNavigate={onNavigate}
+        current={current}
         items={[
           { to: '/tasks', label: t('nav.tasks'), icon: ListTodo },
-          { to: '/conversations', label: t('nav.sessions'), icon: MessageSquare },
           { to: '/iterations', label: t('nav.iterations'), icon: CalendarClock },
           { to: '/groups', label: t('nav.groups'), icon: UsersRound },
           { to: '/agents', label: t('nav.agents'), icon: Bot },

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/OpenSlash/tandemesh/internal/domain"
@@ -24,7 +25,7 @@ func (a *Adapter) ListAssigned(ctx context.Context, cred integration.Credential,
 	query := `query($first: Int!) {
 	  viewer {
 	    assignedIssues(first: $first) {
-	      nodes { id identifier title description url updatedAt state { name } assignee { name } labels { nodes { name } } }
+	      nodes { id identifier title description url updatedAt team { key } state { name } assignee { name } labels { nodes { name } } }
 	    }
 	  }
 	}`
@@ -54,6 +55,9 @@ func (a *Adapter) ListAssigned(ctx context.Context, cred integration.Credential,
 						Description string `json:"description"`
 						URL         string `json:"url"`
 						UpdatedAt   string `json:"updatedAt"`
+						Team        struct {
+							Key string `json:"key"`
+						} `json:"team"`
 						State       *struct {
 							Name string `json:"name"`
 						} `json:"state"`
@@ -81,6 +85,10 @@ func (a *Adapter) ListAssigned(ctx context.Context, cred integration.Credential,
 	}
 	items := make([]integration.WorkItem, 0, len(out.Data.Viewer.AssignedIssues.Nodes))
 	for _, node := range out.Data.Viewer.AssignedIssues.Nodes {
+		// A binding selects one team; its key is the issue's instance.
+		if opts.Instance != "" && !strings.EqualFold(node.Team.Key, opts.Instance) {
+			continue
+		}
 		labels := make([]string, 0, len(node.Labels.Nodes))
 		for _, l := range node.Labels.Nodes {
 			labels = append(labels, l.Name)
@@ -96,7 +104,7 @@ func (a *Adapter) ListAssigned(ctx context.Context, cred integration.Credential,
 		}
 		items = append(items, integration.WorkItem{
 			Ref: domain.WorkRef{
-				Provider: "linear", Instance: "linear", Type: "issue",
+				Provider: "linear", Instance: node.Team.Key, Type: "issue",
 				ID: node.Identifier, URL: node.URL, Revision: node.UpdatedAt,
 			},
 			Title: node.Title, Body: node.Description, Labels: labels, Assignee: assignee, Updated: updated, Status: status,

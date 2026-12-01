@@ -26,12 +26,7 @@ func (s *Server) replayWebhookDelivery(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "E_NOT_FOUND", "delivery not found")
 		return
 	}
-	b, err := s.store.GetAutomation(r.Context(), d.AutomationID)
-	if err != nil || b == nil {
-		writeErr(w, http.StatusNotFound, "E_AUTOMATION", "automation not found")
-		return
-	}
-	if !s.requireWorkspace(w, r, b.WorkspaceID) {
+	if !s.requireHookTarget(w, r, d.AutomationID) {
 		return
 	}
 	code, result := s.replayDelivery(r.Context(), d)

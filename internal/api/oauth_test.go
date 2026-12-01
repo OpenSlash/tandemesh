@@ -136,12 +136,21 @@ func TestOAuthCallbackCreatesConnection(t *testing.T) {
 	if replayResp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("replay status = %d", replayResp.StatusCode)
 	}
-	conns, err := st.ListConnections(t.Context(), "ws_default", "")
+	conns, err := st.ListAllConnections(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(conns) != 1 || conns[0].Provider != "linear" || conns[0].Instance != "ENG" || conns[0].SyncDirection != "read" {
 		t.Fatalf("connections = %+v", conns)
+	}
+	// The connection is global; the project is bound in the workspace that
+	// started the flow, and with no agent chosen no automation is created.
+	bindings, _ := st.ListConnectionBindings(t.Context(), conns[0].ID)
+	if len(bindings) != 1 || bindings[0].WorkspaceID != "ws_default" || bindings[0].ExternalID != "ENG" {
+		t.Fatalf("bindings = %+v", bindings)
+	}
+	if automations, _ := st.ListConnectionAutomations(t.Context(), conns[0].ID); len(automations) != 0 {
+		t.Fatalf("automations = %+v", automations)
 	}
 }
 

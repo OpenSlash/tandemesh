@@ -44,15 +44,7 @@ func (s *Server) addPullRequestComment(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "E_UNSUPPORTED", "provider does not support comments")
 		return
 	}
-	connectionID := ""
-	if conns, err := s.store.ListConnections(r.Context(), task.WorkspaceID, task.Provider); err == nil {
-		for _, conn := range conns {
-			if domain.InstanceCovers(conn.Instance, task.Instance) {
-				connectionID = conn.ID
-				break
-			}
-		}
-	}
+	connectionID := s.taskConnectionID(r.Context(), task)
 	cred := s.providerCredential(r.Context(), task.Provider, connectionID)
 	if personal, ok := s.memberCredential(r.Context(), task.WorkspaceID, task.Provider); ok {
 		cred = personal

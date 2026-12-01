@@ -9,6 +9,7 @@ import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { Dialog, DialogContent } from '../components/ui/dialog'
 import { LiveSessionChat } from '../components/live-session-chat'
+import { errorMessage } from '../lib/errors'
 
 export default function ConversationsPage() {
   const { t } = useI18n()
@@ -122,7 +123,7 @@ export default function ConversationsPage() {
       setSelected(created.id)
       window.setTimeout(() => void refetch(), 2000)
     } catch (error) {
-      window.alert(error instanceof Error ? error.message : String(error))
+      window.alert(errorMessage(error))
     } finally {
       setCreating(false)
     }
@@ -134,7 +135,7 @@ export default function ConversationsPage() {
       if (selected === conversation.id) setSelected('')
       void refetch()
     } catch (error) {
-      window.alert(error instanceof Error ? error.message : String(error))
+      window.alert(errorMessage(error))
     }
   }
 
@@ -145,7 +146,7 @@ export default function ConversationsPage() {
       void refetch()
       window.setTimeout(() => void refetchHosts(), 2500)
     } catch (error) {
-      window.alert(error instanceof Error ? error.message : String(error))
+      window.alert(errorMessage(error))
     }
   }
 
@@ -155,7 +156,7 @@ export default function ConversationsPage() {
     try {
       setFolder(await api.directories(path))
     } catch (error) {
-      window.alert(error instanceof Error ? error.message : String(error))
+      window.alert(errorMessage(error))
     } finally {
       setFolderLoading(false)
     }

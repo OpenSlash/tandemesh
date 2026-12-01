@@ -35,9 +35,6 @@ func (s *Server) listConnectionAccounts(w http.ResponseWriter, r *http.Request) 
 		writeErr(w, http.StatusNotFound, "E_NOT_FOUND", "connection not found")
 		return
 	}
-	if !s.requireWorkspace(w, r, conn.WorkspaceID) {
-		return
-	}
 	items, err := s.store.ListConnectionAccounts(r.Context(), conn.ID)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
@@ -52,9 +49,6 @@ func (s *Server) createConnectionAccount(w http.ResponseWriter, r *http.Request)
 		writeErr(w, http.StatusNotFound, "E_NOT_FOUND", "connection not found")
 		return
 	}
-	if !s.requireWorkspace(w, r, conn.WorkspaceID) {
-		return
-	}
 	var req accountRequest
 	if err := decodeJSON(w, r, &req); err != nil {
 		writeErr(w, http.StatusBadRequest, "E_BODY", err.Error())
@@ -66,7 +60,7 @@ func (s *Server) createConnectionAccount(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	account := &domain.ConnectionAccount{
-		ID: "acct_" + ulid.Make().String(), WorkspaceID: conn.WorkspaceID,
+		ID:           "acct_" + ulid.Make().String(),
 		ConnectionID: conn.ID, Provider: conn.Provider, Kind: req.Kind,
 		MemberID: req.MemberID, Login: req.Login, Email: req.Email, ExternalID: req.ExternalID,
 		CredentialSubject: "acct_" + ulid.Make().String(),
@@ -113,9 +107,6 @@ func (s *Server) patchConnectionAccount(w http.ResponseWriter, r *http.Request) 
 	account, err := s.store.GetConnectionAccount(r.Context(), chi.URLParam(r, "id"))
 	if err != nil || account == nil {
 		writeErr(w, http.StatusNotFound, "E_NOT_FOUND", "account not found")
-		return
-	}
-	if !s.requireWorkspace(w, r, account.WorkspaceID) {
 		return
 	}
 	var req accountRequest
@@ -172,9 +163,6 @@ func (s *Server) deleteConnectionAccount(w http.ResponseWriter, r *http.Request)
 	account, err := s.store.GetConnectionAccount(r.Context(), chi.URLParam(r, "id"))
 	if err != nil || account == nil {
 		writeErr(w, http.StatusNotFound, "E_NOT_FOUND", "account not found")
-		return
-	}
-	if !s.requireWorkspace(w, r, account.WorkspaceID) {
 		return
 	}
 	if account.IsDefault {

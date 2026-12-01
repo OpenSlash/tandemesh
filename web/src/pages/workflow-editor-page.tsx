@@ -5,6 +5,7 @@ import { api, type WorkflowNode } from '../lib/api'
 import { useWorkspace } from '../lib/workspace'
 import { useI18n } from '../lib/i18n'
 import { WorkflowEditor } from '../components/workflow-editor'
+import { errorMessage } from '../lib/errors'
 
 const DEFAULT_NODES = `[
   {"id":"review","kind":"gate","name":"Review","next":"run"},
@@ -49,7 +50,7 @@ export default function WorkflowEditorPage() {
       void qc.invalidateQueries({ queryKey: ['workflow-templates'] })
       navigate('/workflows')
     },
-    onError: (err) => setMessage(String(err)),
+    onError: (err) => setMessage(errorMessage(err)),
   })
 
   if (mode === 'edit' && !workflow) {

@@ -47,7 +47,7 @@ func (s *Server) createJiraImport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	conn, err := s.store.GetConnection(r.Context(), req.ConnectionID)
-	if err != nil || conn == nil || conn.WorkspaceID != workspaceID {
+	if err != nil || conn == nil {
 		writeErr(w, http.StatusNotFound, "E_CONNECTION", "connection not found")
 		return
 	}
