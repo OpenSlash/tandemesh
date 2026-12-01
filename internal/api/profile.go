@@ -33,7 +33,7 @@ func (s *Server) publicAuth(next http.Handler) http.Handler {
 			return
 		}
 		path := r.URL.Path
-		if path == "/api/v1/machines/register" {
+		if path == "/api/v1/machines/register" || strings.HasPrefix(path, "/install/agentd.") || strings.HasPrefix(path, "/download/agentd/") {
 			next.ServeHTTP(w, r)
 			return
 		}

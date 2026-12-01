@@ -1,5 +1,6 @@
-# Builds the desktop app for macOS and Windows when a v* tag is pushed and
-# publishes both to one GitHub release. Builds are not code-signed by Apple
+# Builds the desktop app for macOS and Windows, and agentd for every platform
+# a machine can join from, when a v* tag is pushed and publishes them to one
+# GitHub release. Builds are not code-signed by Apple
 # or Microsoft; update manifests are signed with TANDEMESH_UPDATE_KEY so the
 # installed apps can verify them. Tags with a hyphen (v0.2.0-rc.1) become
 # prereleases, which releases/latest/download never serves to the apps.
@@ -125,8 +126,33 @@ jobs:
           gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber \
             bin/Tandemesh-Setup-amd64.exe bin/update-windows-amd64.json
 
+  # Machines joined from the Hosts page download the agentd matching their
+  # plane's version from here. agentd has no cgo, so one runner builds all.
+  agentd:
+    needs: draft
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Build agentd
+        env:
+          CGO_ENABLED: "0"
+        run: |
+          mkdir -p dist
+          for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64; do
+            os="${target%/*}" arch="${target#*/}"
+            out="dist/tandemesh-agentd-$os-$arch"
+            [ "$os" = windows ] && out="$out.exe"
+            GOOS="$os" GOARCH="$arch" go build -trimpath -buildvcs=false -ldflags="-w -s" -o "$out" ./cmd/tandemesh-agentd
+          done
+          (cd dist && sha256sum tandemesh-agentd-* > agentd-checksums.txt)
+      - name: Upload
+        run: gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber dist/*
+
   publish:
-    needs: [macos, windows]
+    needs: [macos, windows, agentd]
     runs-on: ubuntu-latest
     steps:
       - run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false

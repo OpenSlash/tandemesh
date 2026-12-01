@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 )
 
@@ -32,11 +33,31 @@ func (s *Server) downloadAgentd(w http.ResponseWriter, r *http.Request) {
 		name += ".exe"
 	}
 	path := filepath.Join(s.cfg.AgentdDir, name)
-	if _, err := os.Stat(path); err != nil {
-		writeErr(w, http.StatusNotFound, "E_AGENTD", "agentd binary is not published for "+osName+"/"+arch)
+	if _, err := os.Stat(path); err == nil {
+		http.ServeFile(w, r, path)
 		return
 	}
-	http.ServeFile(w, r, path)
+	// Without a local copy, send the machine to the release matching this
+	// plane, so agentd and plane speak the same protocol.
+	if url := agentdReleaseURL(s.cfg.AgentdReleaseURL, Version, name); url != "" {
+		http.Redirect(w, r, url, http.StatusFound)
+		return
+	}
+	writeErr(w, http.StatusNotFound, "E_AGENTD", "agentd binary is not published for "+osName+"/"+arch+
+		"; development builds serve it from TANDEMESH_AGENTD_DIR")
+}
+
+// devVersion matches builds between releases: 0.1.0-dev, 0.1.0-12-gabc1234.
+var devVersion = regexp.MustCompile(`(^|-)dev$|-\d+-g[0-9a-f]+$`)
+
+// agentdReleaseURL is where the release of version publishes an agentd
+// asset, or "" when version has no release.
+func agentdReleaseURL(base, version, asset string) string {
+	version = strings.TrimPrefix(strings.TrimSpace(version), "v")
+	if base == "" || version == "" || version == "0.0.0" || devVersion.MatchString(version) {
+		return ""
+	}
+	return strings.TrimRight(base, "/") + "/v" + version + "/" + asset
 }
 
 func (s *Server) installAgentdShell(w http.ResponseWriter, r *http.Request) {
@@ -63,7 +84,8 @@ esac
 DEST="$HOME/.local/bin/tandemesh-agentd"
 mkdir -p "$(dirname "$DEST")"
 echo "Downloading tandemesh-agentd for $OS/$ARCH..."
-curl -fsSL %s/download/agentd/$OS/$ARCH -o "$DEST"
+curl -fsSL %s/download/agentd/$OS/$ARCH -o "$DEST.tmp"
+mv "$DEST.tmp" "$DEST"
 chmod +x "$DEST"
 echo "Starting tandemesh-agentd..."
 exec "$DEST" -plane %s -token %s -name "$(hostname)" -labels "os=$OS,arch=$ARCH"

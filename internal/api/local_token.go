@@ -20,6 +20,11 @@ func (s *Server) localTokenAuth(next http.Handler) http.Handler {
 		case r.URL.Path == "/healthz", r.URL.Path == "/readyz", r.URL.Path == "/metrics":
 			next.ServeHTTP(w, r)
 			return
+		case strings.HasPrefix(r.URL.Path, "/install/agentd."), strings.HasPrefix(r.URL.Path, "/download/agentd/"):
+			// A new machine has no credentials yet. The installer holds no
+			// secret: the join token is the one pasted into the command.
+			next.ServeHTTP(w, r)
+			return
 		case r.URL.Path == "/api/v1/machines/register":
 			// Registration authenticates with the join token in its body.
 			next.ServeHTTP(w, r)

@@ -103,7 +103,7 @@ tasks:
     summary: Builds tandemesh-plane.exe and tandemesh-agentd.exe for the installer
     dir: ../..
     cmds:
-      - go build -trimpath -buildvcs=false -ldflags="-w -s -X github.com/OpenSlash/tandemesh/internal/brand.Name={{.PRODUCT_NAME}}" -o "{{.ROOT_DIR}}/{{.BIN_DIR}}/tandemesh-plane.exe" ./cmd/tandemesh-plane
+      - go build -trimpath -buildvcs=false -ldflags="-w -s -X github.com/OpenSlash/tandemesh/internal/brand.Name={{.PRODUCT_NAME}} -X github.com/OpenSlash/tandemesh/internal/api.Version={{.VERSION}}" -o "{{.ROOT_DIR}}/{{.BIN_DIR}}/tandemesh-plane.exe" ./cmd/tandemesh-plane
       - go build -trimpath -buildvcs=false -ldflags="-w -s -X github.com/OpenSlash/tandemesh/internal/brand.Name={{.PRODUCT_NAME}}" -o "{{.ROOT_DIR}}/{{.BIN_DIR}}/tandemesh-agentd.exe" ./cmd/tandemesh-agentd
     env:
       GOOS: windows

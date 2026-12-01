@@ -30,8 +30,10 @@ import (
 	"github.com/OpenSlash/tandemesh/internal/tenancy"
 )
 
-// Version is the build version reported by /api/v1/version.
-const Version = "0.1.0-dev"
+// Version is the build version reported by /api/v1/version. Release builds
+// set it with -ldflags "-X github.com/OpenSlash/tandemesh/internal/api.Version=<version>";
+// new machines download the agentd of this version.
+var Version = "0.1.0-dev"
 
 // Server wires configuration, storage and scheduling into an HTTP handler.
 type Server struct {
