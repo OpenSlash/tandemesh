@@ -58,7 +58,7 @@ func (a *Adapter) ListAssigned(ctx context.Context, cred integration.Credential,
 						Team        struct {
 							Key string `json:"key"`
 						} `json:"team"`
-						State       *struct {
+						State *struct {
 							Name string `json:"name"`
 						} `json:"state"`
 						Assignee *struct {
