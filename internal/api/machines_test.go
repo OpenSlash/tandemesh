@@ -146,3 +146,26 @@ func TestMachineTakeover(t *testing.T) {
 		t.Fatalf("offline target takeover = %d, want 400", resp.StatusCode)
 	}
 }
+
+func TestReRegisteringExitsStaleTerminals(t *testing.T) {
+	ts, st := newTestServerWithStore(t)
+	register := func() domain.Machine {
+		return postJSON[domain.Machine](t, ts.URL+"/api/v1/machines/register", map[string]any{"token": "test-join-token", "name": "build-01", "agents": []string{"claude"}})
+	}
+	machine := register()
+	ctx := t.Context()
+	running := &domain.TerminalSession{WorkspaceID: "ws_default", MachineID: machine.ID, Status: "running"}
+	pending := &domain.TerminalSession{WorkspaceID: "ws_default", MachineID: machine.ID, Status: "pending"}
+	for _, term := range []*domain.TerminalSession{running, pending} {
+		if err := st.CreateTerminalSession(ctx, term); err != nil {
+			t.Fatal(err)
+		}
+	}
+	register()
+	if got, _ := st.GetTerminalSession(ctx, running.ID); got.Status != "exited" {
+		t.Fatalf("running terminal after restart = %s", got.Status)
+	}
+	if got, _ := st.GetTerminalSession(ctx, pending.ID); got.Status != "pending" {
+		t.Fatalf("pending terminal after restart = %s", got.Status)
+	}
+}

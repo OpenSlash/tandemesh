@@ -32,7 +32,7 @@ type terminalInputChunk struct {
 	Data string `json:"data"`
 }
 
-func terminalLoop(ctx context.Context, c *http.Client, plane, machineID, workdir string, log *slog.Logger) {
+func terminalLoop(ctx context.Context, c *http.Client, plane, machineID string, log *slog.Logger) {
 	ticker := time.NewTicker(2 * time.Second)
 	defer ticker.Stop()
 	var active sync.Map
@@ -60,27 +60,19 @@ func terminalLoop(ctx context.Context, c *http.Client, plane, machineID, workdir
 				}
 				go func(t terminalLease) {
 					defer active.Delete(t.ID)
-					runTerminal(ctx, c, plane, machineID, workdir, t, log)
+					runTerminal(ctx, c, plane, machineID, t, log)
 				}(t)
 			}
 		}
 	}
 }
 
-func runTerminal(ctx context.Context, c *http.Client, plane, machineID, workdir string, t terminalLease, log *slog.Logger) {
+func runTerminal(ctx context.Context, c *http.Client, plane, machineID string, t terminalLease, log *slog.Logger) {
 	shell := strings.TrimSpace(t.Shell)
 	if shell == "" {
 		shell = defaultShell()
 	}
-	cwd := strings.TrimSpace(t.Cwd)
-	if cwd == "" {
-		cwd = workdir
-	}
-	if cwd != "" {
-		if st, err := os.Stat(cwd); err != nil || !st.IsDir() {
-			cwd = ""
-		}
-	}
+	cwd := terminalDir(t.Cwd)
 	sess, err := pty.Start(terminalCommand(shell), cwd, uint16(t.Cols), uint16(t.Rows))
 	if err != nil {
 		log.Warn("terminal start", "terminal", t.ID, "err", err)
@@ -222,3 +214,15 @@ func terminalState(ctx context.Context, c *http.Client, plane, id, status string
 }
 
 func intPtr(v int) *int { return &v }
+
+// terminalDir is the requested directory when it exists here, else the home
+// directory, as a new terminal window opens.
+func terminalDir(requested string) string {
+	if dir := strings.TrimSpace(requested); dir != "" {
+		if st, err := os.Stat(dir); err == nil && st.IsDir() {
+			return dir
+		}
+	}
+	home, _ := os.UserHomeDir() // empty keeps the daemon's own directory
+	return home
+}

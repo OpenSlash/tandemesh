@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { Loader2, MessageSquare, Power, RotateCw } from 'lucide-react'
+import { Loader2, Power, RotateCw } from 'lucide-react'
 import { Terminal as XTerm } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
 import { api, type AgentSession, type TerminalSession } from '../lib/api'
@@ -10,7 +9,6 @@ import { Button } from './ui/button'
 
 export function TerminalPanel({ session }: { session: AgentSession }) {
   const { t } = useI18n()
-  const navigate = useNavigate()
   const [terminal, setTerminal] = useState<TerminalSession | null>(null)
   const [error, setError] = useState('')
   const [hasOutput, setHasOutput] = useState(false)
@@ -100,6 +98,11 @@ export function TerminalPanel({ session }: { session: AgentSession }) {
           setHasOutput(true)
         }
         setTerminal((prev) => (prev ? { ...prev, ...res.terminal } : res.terminal))
+        // An ended shell produces nothing more.
+        if (res.events.length === 0 && ['exited', 'closed'].includes(res.terminal.status)) {
+          stop = true
+          window.clearInterval(timer)
+        }
       } catch (e) {
         if (!stop) setError(String((e as Error).message ?? e))
       }
@@ -136,11 +139,6 @@ export function TerminalPanel({ session }: { session: AgentSession }) {
     },
   })
 
-  const continueChat = useMutation({
-    mutationFn: () => api.continueTerminalChat(terminal!.id),
-    onSuccess: (chat) => navigate(`/sessions?session=${chat.id}`),
-  })
-
   return (
     <div className="rounded-lg border border-line bg-[#0b0d10]">
       <div className="flex items-center gap-2 border-b border-line px-3 py-1.5">
@@ -148,9 +146,6 @@ export function TerminalPanel({ session }: { session: AgentSession }) {
         <span className="font-mono text-[10px] text-muted/60">{terminal?.id.slice(-10)}</span>
         <span className={`text-[10px] ${ended ? 'text-muted' : 'text-ok'}`}>{terminal?.status ?? 'starting'}</span>
         <div className="ml-auto flex gap-1">
-          <Button size="sm" variant="ghost" onClick={() => continueChat.mutate()} disabled={!terminal || continueChat.isPending}>
-            <MessageSquare className="h-3 w-3" /> {t('terminal.continueChat')}
-          </Button>
           <Button size="sm" variant="ghost" onClick={() => restart.mutate()} disabled={restart.isPending}>
             <RotateCw className="h-3 w-3" /> {t('terminal.restart')}
           </Button>

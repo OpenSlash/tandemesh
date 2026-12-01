@@ -3,66 +3,73 @@
 package pty
 
 import (
-	"io"
+	"errors"
 	"os"
-	"os/exec"
+	"strings"
 	"sync"
+	"syscall"
+
+	gopty "github.com/aymanbagabas/go-pty"
 )
 
-type pipeSession struct {
-	cmd    *exec.Cmd
-	stdin  io.WriteCloser
-	stdout io.ReadCloser
-	once   sync.Once
+type unixSession struct {
+	p    gopty.Pty
+	cmd  *gopty.Cmd
+	once sync.Once
 }
 
-// Start launches a shell using pipes. Non-Windows builds do not provide a
-// kernel pseudo terminal here; most interactive commands still work.
+// Start launches command inside a kernel pseudo terminal, so shells run
+// interactively: they print a prompt, echo input and handle job control,
+// and full-screen programs work.
 func Start(command, cwd string, cols, rows uint16) (Session, error) {
-	cmd := exec.Command("sh", "-c", command)
-	if cwd != "" {
-		cmd.Dir = cwd
+	fields := strings.Fields(command)
+	if len(fields) == 0 {
+		return nil, errors.New("pty: empty command")
 	}
-	cmd.Env = os.Environ()
-	cmd.Env = append(cmd.Env, "TERM=xterm-256color")
-	stdin, err := cmd.StdinPipe()
+	p, err := gopty.New()
 	if err != nil {
 		return nil, err
 	}
-	stdout, err := cmd.StdoutPipe()
-	if err != nil {
-		return nil, err
+	if cols > 0 && rows > 0 {
+		_ = p.Resize(int(cols), int(rows))
 	}
-	cmd.Stderr = cmd.Stdout
+	cmd := p.Command(fields[0], fields[1:]...)
+	cmd.Dir = cwd
+	cmd.Env = append(os.Environ(), "TERM=xterm-256color")
 	if err := cmd.Start(); err != nil {
+		_ = p.Close()
 		return nil, err
 	}
-	return &pipeSession{cmd: cmd, stdin: stdin, stdout: stdout}, nil
+	return &unixSession{p: p, cmd: cmd}, nil
 }
 
-func (s *pipeSession) Read(p []byte) (int, error)     { return s.stdout.Read(p) }
-func (s *pipeSession) Write(p []byte) (int, error)    { return s.stdin.Write(p) }
-func (s *pipeSession) Resize(cols, rows uint16) error { return nil }
-func (s *pipeSession) Pid() int                       { return s.cmd.Process.Pid }
+func (s *unixSession) Read(p []byte) (int, error)  { return s.p.Read(p) }
+func (s *unixSession) Write(p []byte) (int, error) { return s.p.Write(p) }
+func (s *unixSession) Pid() int                    { return s.cmd.Process.Pid }
 
-func (s *pipeSession) Wait() (int, error) {
+func (s *unixSession) Resize(cols, rows uint16) error {
+	return s.p.Resize(int(cols), int(rows))
+}
+
+func (s *unixSession) Wait() (int, error) {
 	err := s.cmd.Wait()
-	if err == nil {
-		return 0, nil
-	}
-	if ee, ok := err.(*exec.ExitError); ok {
-		return ee.ExitCode(), nil
+	_ = s.p.Close()
+	if state := s.cmd.ProcessState; state != nil {
+		if status, ok := state.Sys().(syscall.WaitStatus); ok && status.Signaled() {
+			return 128 + int(status.Signal()), nil
+		}
+		return state.ExitCode(), nil
 	}
 	return 1, err
 }
 
-func (s *pipeSession) Close() error {
-	var err error
+// Close hangs up the shell, as closing a terminal window does.
+func (s *unixSession) Close() error {
 	s.once.Do(func() {
-		_ = s.stdin.Close()
 		if s.cmd.Process != nil {
-			err = s.cmd.Process.Kill()
+			_ = s.cmd.Process.Signal(syscall.SIGHUP)
 		}
+		_ = s.p.Close()
 	})
-	return err
+	return nil
 }

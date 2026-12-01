@@ -127,7 +127,7 @@ func main() {
 
 	go heartbeat(ctx, client, *plane, m.ID, host, *dataDir, log)
 	go machineJobLoop(ctx, client, *plane, m.ID, host, log)
-	go terminalLoop(ctx, client, *plane, m.ID, *workdir, log)
+	go terminalLoop(ctx, client, *plane, m.ID, log)
 	go gitJobLoop(ctx, client, *plane, m.ID, *dataDir, *gitPath, log)
 	go historyScanLoop(ctx, client, *plane, m.ID, log)
 

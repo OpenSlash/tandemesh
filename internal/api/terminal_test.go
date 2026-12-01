@@ -3,7 +3,6 @@ package api
 import (
 	"context"
 	"net/http"
-	"strings"
 	"testing"
 
 	"github.com/OpenSlash/tandemesh/internal/domain"
@@ -73,39 +72,25 @@ func TestTerminalResumeCommand(t *testing.T) {
 	}
 }
 
-func TestContinueTerminalInChat(t *testing.T) {
+func TestTerminalOpensInLatestRunDirectory(t *testing.T) {
 	ts, st := newTestServerWithStore(t)
-	if err := st.UpsertMachine(t.Context(), &domain.Machine{
-		ID: "mch_continue", Name: "continue host", Status: "online", Concurrency: 1,
+	if err := st.UpsertMachine(context.Background(), &domain.Machine{
+		ID: "mch_cwd", Name: "cwd host", Status: "online", Concurrency: 1,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	mtk := testMachineToken(t, st, "mch_continue")
-	agent := postJSON[domain.Agent](t, ts.URL+"/api/v1/agents", map[string]any{
-		"workspaceId": "ws_default", "name": "continue agent", "backend": "claude",
-	})
 	sess := postJSON[domain.AgentSession](t, ts.URL+"/api/v1/sessions", map[string]any{
-		"workspaceId": "ws_default", "mode": "terminal", "agentId": agent.ID,
+		"workspaceId": "ws_default", "mode": "chat", "agentId": "claude",
 	})
+	run := postJSON[domain.Run](t, ts.URL+"/api/v1/sessions/"+sess.ID+"/runs", map[string]any{"prompt": "look around"})
+	dir := t.TempDir()
+	if err := st.MarkWorktreeReady(context.Background(), run.ID, dir, ""); err != nil {
+		t.Fatal(err)
+	}
 	term := postJSON[domain.TerminalSession](t, ts.URL+"/api/v1/terminal-sessions", map[string]any{
 		"workspaceId": "ws_default", "agentSessionId": sess.ID,
 	})
-	machineDo[map[string]string](t, http.MethodPost, ts.URL+"/api/v1/agentd/terminals/"+term.ID+"/output", mtk, map[string]any{
-		"data": "claude: fixed the login race\\n",
-	})
-	chat := postJSON[domain.AgentSession](t, ts.URL+"/api/v1/terminal-sessions/"+term.ID+"/continue-chat", map[string]any{})
-	if chat.Mode != "chat" || chat.AgentID != agent.ID {
-		t.Fatalf("chat = %+v", chat)
-	}
-	stored, err := st.GetAgentSession(t.Context(), chat.ID)
-	if err != nil || stored == nil {
-		t.Fatalf("stored chat: %+v err=%v", stored, err)
-	}
-	if !strings.Contains(stored.Context, "fixed the login race") {
-		t.Fatalf("stored context = %q", stored.Context)
-	}
-	run := postJSON[domain.Run](t, ts.URL+"/api/v1/sessions/"+chat.ID+"/runs", map[string]any{"prompt": "continue"})
-	if !strings.Contains(run.Prompt, "fixed the login race") {
-		t.Fatalf("run prompt lost terminal context: %q", run.Prompt)
+	if term.Cwd != dir {
+		t.Fatalf("cwd = %q, want %q", term.Cwd, dir)
 	}
 }

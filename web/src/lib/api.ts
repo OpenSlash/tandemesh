@@ -1264,10 +1264,6 @@ export const api = {
     request<{ terminal: TerminalSession; events: TerminalEvent[] }>(`/api/v1/terminal-sessions/${id}/output?after=${after}`),
   closeTerminalSession: (id: string) =>
     request<{ status: string }>(`/api/v1/terminal-sessions/${id}/close`, { method: 'POST' }),
-  continueTerminalChat: (id: string, body: { title?: string; agentId?: string } = {}) =>
-    request<AgentSession>(`/api/v1/terminal-sessions/${id}/continue-chat`, {
-      method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(body),
-    }),
   worktrees: (params: { workspaceId?: string; taskId?: string; repo?: string; status?: string }) => {
     const q = new URLSearchParams()
     if (params.workspaceId) q.set('workspaceId', params.workspaceId)

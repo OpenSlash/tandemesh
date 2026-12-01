@@ -90,6 +90,17 @@ func (s *Store) PendingTerminalSessions(ctx context.Context, machineID string) (
 	return out, rows.Err()
 }
 
+// ExitMachineTerminals marks a machine's running terminals exited. A daemon
+// that registers again has restarted, and its shells died with it.
+func (s *Store) ExitMachineTerminals(ctx context.Context, machineID string) (int64, error) {
+	res, err := s.db.ExecContext(ctx, `UPDATE terminal_sessions SET status = 'exited', last_seen_ms = ?
+		WHERE machine_id = ? AND status = 'running'`, ms(time.Now().UTC()), machineID)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
 // SetTerminalStatus updates status and last seen time.
 func (s *Store) SetTerminalStatus(ctx context.Context, id, status string, exitCode *int) error {
 	var code any

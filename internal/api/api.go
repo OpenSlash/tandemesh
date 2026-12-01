@@ -305,7 +305,6 @@ func (s *Server) Router() http.Handler {
 		r.Get("/terminal-sessions", s.listTerminalSessions)
 		r.Post("/terminal-sessions", s.createTerminalSession)
 		r.Get("/terminal-sessions/{id}", s.getTerminalSession)
-		r.Post("/terminal-sessions/{id}/continue-chat", s.continueTerminalChat)
 		r.Post("/terminal-sessions/{id}/input", s.terminalInput)
 		r.Get("/terminal-sessions/{id}/output", s.terminalOutput)
 		r.Post("/terminal-sessions/{id}/close", s.closeTerminalSession)
@@ -874,6 +873,11 @@ func (s *Server) registerMachine(w http.ResponseWriter, r *http.Request) {
 	if err := s.store.UpsertMachine(r.Context(), m); err != nil {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 		return
+	}
+	if n, err := s.store.ExitMachineTerminals(r.Context(), m.ID); err != nil {
+		s.log.Warn("exit stale terminals", "machine", m.ID, "err", err)
+	} else if n > 0 {
+		s.log.Info("exited stale terminals", "machine", m.ID, "terminals", n)
 	}
 	token, err := s.issueMachineToken(r.Context(), m.ID)
 	if err != nil {

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -106,12 +107,8 @@ func (s *Server) createTerminalSession(w http.ResponseWriter, r *http.Request) {
 	}
 	shell := req.Shell
 	cwd := req.Cwd
-	if agentSession != nil {
-		if cwd == "" && agentSession.WorktreeID != "" {
-			if wt, err := s.store.GetWorktree(r.Context(), agentSession.WorktreeID); err == nil && wt != nil {
-				cwd = wt.Path
-			}
-		}
+	if cwd == "" && agentSession != nil {
+		cwd = s.sessionWorkdir(r.Context(), agentSession)
 	}
 	t := &domain.TerminalSession{
 		WorkspaceID:    req.WorkspaceID,
@@ -128,88 +125,6 @@ func (s *Server) createTerminalSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusCreated, t)
-}
-
-type continueTerminalRequest struct {
-	Title   string `json:"title"`
-	AgentID string `json:"agentId"`
-}
-
-func (s *Server) continueTerminalChat(w http.ResponseWriter, r *http.Request) {
-	terminal, err := s.store.GetTerminalSession(r.Context(), chi.URLParam(r, "id"))
-	if err != nil || terminal == nil {
-		writeErr(w, http.StatusNotFound, "E_NOT_FOUND", "terminal session not found")
-		return
-	}
-	if !s.requireWorkspace(w, r, terminal.WorkspaceID) {
-		return
-	}
-	var req continueTerminalRequest
-	if r.ContentLength > 0 {
-		if err := decodeJSON(w, r, &req); err != nil {
-			writeErr(w, http.StatusBadRequest, "E_BODY", err.Error())
-			return
-		}
-	}
-	var source *domain.AgentSession
-	if terminal.AgentSessionID != "" {
-		source, _ = s.store.GetAgentSession(r.Context(), terminal.AgentSessionID)
-	}
-	agentID := req.AgentID
-	backend, model := "", ""
-	repo, base := "", ""
-	title := "Continue terminal"
-	if source != nil {
-		if agentID == "" {
-			agentID = source.AgentID
-		}
-		backend, model = source.Backend, source.Model
-		repo, base = source.Repo, source.Base
-		title = "Continue: " + source.Title
-	}
-	if agentID == "" {
-		agents, _ := s.store.ListAgents(r.Context(), terminal.WorkspaceID)
-		if len(agents) > 0 {
-			agentID = agents[0].ID
-			backend, model = agents[0].Backend, agents[0].Model
-		}
-	}
-	if agentID == "" {
-		writeErr(w, http.StatusUnprocessableEntity, "E_AGENT", "no agent available in this workspace")
-		return
-	}
-	if req.Title != "" {
-		title = req.Title
-	}
-	events, _ := s.store.TerminalOutputSince(r.Context(), terminal.ID, 0)
-	var transcript strings.Builder
-	for _, event := range events {
-		transcript.WriteString(event.Data)
-	}
-	text := transcript.String()
-	if len(text) > 12000 {
-		text = text[len(text)-12000:]
-	}
-	sess, err := s.store.CreateAgentSession(r.Context(), &domain.AgentSession{
-		WorkspaceID: terminal.WorkspaceID,
-		AgentID:     agentID,
-		Backend:     backend,
-		Model:       model,
-		Mode:        "chat",
-		Title:       title,
-		Repo:        repo,
-		Base:        base,
-		Context:     "Continue from this terminal transcript:\n\n" + text,
-	})
-	if err != nil {
-		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
-		return
-	}
-	_, _ = s.store.AppendSessionMessage(r.Context(), &domain.SessionMessage{
-		SessionID: sess.ID, Role: "system", Kind: "transcript",
-		Text: fmt.Sprintf("Terminal transcript attached (%d characters).", len(text)),
-	})
-	writeJSON(w, http.StatusCreated, sess)
 }
 
 func (s *Server) getTerminalSession(w http.ResponseWriter, r *http.Request) {
@@ -369,4 +284,22 @@ func (s *Server) agentdTerminalState(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": status})
+}
+
+// sessionWorkdir is where the session's agent works: its persistent
+// worktree, or else the directory its latest run reported. A session without
+// a repository has no worktree of its own, but its runs still report the
+// project directory they ran in.
+func (s *Server) sessionWorkdir(ctx context.Context, sess *domain.AgentSession) string {
+	if sess.WorktreeID != "" {
+		if wt, err := s.store.GetWorktree(ctx, sess.WorktreeID); err == nil && wt != nil && wt.Path != "" {
+			return wt.Path
+		}
+	}
+	if sess.LastRunID != "" {
+		if wt, err := s.store.GetWorktreeByRun(ctx, sess.LastRunID); err == nil && wt != nil {
+			return wt.Path
+		}
+	}
+	return ""
 }
