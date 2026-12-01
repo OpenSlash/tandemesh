@@ -75,3 +75,13 @@ body {
 @media (min-width: 768px) {
   .desktop-sidebar-hide { display: none; }
 }
+
+/* Desktop: like a native app, only text you edit or code you may copy selects. */
+html[data-desktop] body {
+  -webkit-user-select: none;
+  user-select: none;
+}
+html[data-desktop] :is(input, textarea, [contenteditable]:not([contenteditable='false']), pre, code) {
+  -webkit-user-select: text;
+  user-select: text;
+}

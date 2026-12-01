@@ -5,6 +5,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import App from './App'
 import { ThemeProvider } from './lib/theme'
 import './index.css'
+import { isDesktopRuntime } from './components/app-topbar'
+
+// The desktop app behaves like a native window: chrome is not selectable.
+if (isDesktopRuntime()) document.documentElement.dataset.desktop = ''
 
 const queryClient = new QueryClient({
   defaultOptions: {
