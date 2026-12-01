@@ -27,30 +27,6 @@ func (s *Store) AppendSessionMessage(ctx context.Context, msg *domain.SessionMes
 	return msg, nil
 }
 
-// ListSessionMessages returns messages in chronological order.
-func (s *Store) ListSessionMessages(ctx context.Context, sessionID string, limit int) ([]*domain.SessionMessage, error) {
-	if limit <= 0 || limit > 500 {
-		limit = 200
-	}
-	rows, err := s.db.QueryContext(ctx, `SELECT id, session_id, run_id, role, kind, text, created_at_ms
-		FROM session_messages WHERE session_id = ? ORDER BY created_at_ms ASC, id ASC LIMIT ?`, sessionID, limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := []*domain.SessionMessage{}
-	for rows.Next() {
-		var msg domain.SessionMessage
-		var created int64
-		if err := rows.Scan(&msg.ID, &msg.SessionID, &msg.RunID, &msg.Role, &msg.Kind, &msg.Text, &created); err != nil {
-			return nil, err
-		}
-		msg.CreatedAt = fromMS(created)
-		out = append(out, &msg)
-	}
-	return out, rows.Err()
-}
-
 // ListSessionMessagesAfter returns messages after a message id.
 func (s *Store) ListSessionMessagesAfter(ctx context.Context, sessionID, after string, limit int) ([]*domain.SessionMessage, error) {
 	if limit <= 0 || limit > 500 {
@@ -84,4 +60,43 @@ func (s *Store) UpdateSessionMessageText(ctx context.Context, sessionID, message
 	}
 	n, _ := res.RowsAffected()
 	return n > 0, nil
+}
+
+// ListSessionMessagesBefore returns up to limit messages older than the
+// message id before (the newest ones when before is empty), in chronological
+// order: a transcript opens at its end and pages backwards.
+func (s *Store) ListSessionMessagesBefore(ctx context.Context, sessionID, before string, limit int) ([]*domain.SessionMessage, error) {
+	if limit <= 0 || limit > 5000 {
+		limit = 2000
+	}
+	query := `SELECT id, session_id, run_id, role, kind, text, created_at_ms
+		FROM session_messages WHERE session_id = ? ORDER BY id DESC LIMIT ?`
+	args := []any{sessionID, limit}
+	if before != "" {
+		query = `SELECT id, session_id, run_id, role, kind, text, created_at_ms
+		FROM session_messages WHERE session_id = ? AND id < ? ORDER BY id DESC LIMIT ?`
+		args = []any{sessionID, before, limit}
+	}
+	rows, err := s.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []*domain.SessionMessage{}
+	for rows.Next() {
+		var msg domain.SessionMessage
+		var created int64
+		if err := rows.Scan(&msg.ID, &msg.SessionID, &msg.RunID, &msg.Role, &msg.Kind, &msg.Text, &created); err != nil {
+			return nil, err
+		}
+		msg.CreatedAt = fromMS(created)
+		out = append(out, &msg)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	for i, j := 0, len(out)-1; i < j; i, j = i+1, j-1 {
+		out[i], out[j] = out[j], out[i]
+	}
+	return out, nil
 }

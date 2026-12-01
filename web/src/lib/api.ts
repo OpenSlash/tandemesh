@@ -1236,7 +1236,11 @@ export const api = {
     }),
   editSessionMessage: (id: string, messageId: string, text: string) =>
     request<{ status: string }>(`/api/v1/sessions/${id}/messages/${messageId}`, { method: 'PATCH', headers: JSON_HEADERS, body: JSON.stringify({ text }) }),
-  sessionMessages: (id: string) => request<{ messages: SessionMessage[] }>(`/api/v1/sessions/${id}/messages`),
+  /** The newest transcript page, or the one before a `before` cursor. */
+  sessionMessages: (id: string, before?: string) =>
+    request<{ messages: SessionMessage[]; before?: string; cursor?: string }>(
+      `/api/v1/sessions/${id}/messages${before ? `?before=${encodeURIComponent(before)}` : ''}`,
+    ),
   sessionDiff: (id: string) =>
     request<{ runId?: string; diff: string; truncated: boolean }>(`/api/v1/sessions/${id}/diff`),
   sessionComments: (id: string) =>

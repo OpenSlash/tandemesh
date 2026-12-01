@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import ReactMarkdown from 'react-markdown'
@@ -159,6 +159,22 @@ function parseDiff(diff: string): DiffRow[] {
   return rows
 }
 
+interface TranscriptCache {
+  messages: SessionMessage[]
+  /** Pages further back; empty at the start of the transcript. */
+  before: string
+  /** Newest stored message id; the live stream resumes after it. */
+  cursor: string
+}
+
+function scrollParent(el: HTMLElement | null): HTMLElement | null {
+  for (let node = el?.parentElement ?? null; node; node = node.parentElement) {
+    const overflow = getComputedStyle(node).overflowY
+    if ((overflow === 'auto' || overflow === 'scroll') && node.scrollHeight > node.clientHeight) return node
+  }
+  return null
+}
+
 export default function SessionDetailPage() {
   const { id = '' } = useParams()
   return <SessionDetail id={id} />
@@ -207,10 +223,29 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
     queryFn: () => api.session(id),
     refetchInterval: 4000,
   })
+  // The transcript cache holds every page loaded so far plus what the live
+  // stream added, so returning to a session shows it at once and the stream
+  // resumes from `cursor` instead of replaying.
+  const messagesKey = useMemo(() => ['session-messages', id], [id])
   const { data: msgData } = useQuery({
-    queryKey: ['session-messages', id],
-    queryFn: () => api.sessionMessages(id),
+    queryKey: messagesKey,
+    queryFn: async (): Promise<TranscriptCache> => {
+      const page = await api.sessionMessages(id)
+      const prev = qc.getQueryData<TranscriptCache>(messagesKey)
+      const first = page.messages[0]?.id
+      const cursor = page.cursor ?? ''
+      // A refetch replaces the newest page; keep older pages already loaded
+      // and anything the stream delivered after the page was read.
+      const older = prev && first ? prev.messages.filter((m) => m.id && m.id < first) : []
+      const newer = prev && cursor ? prev.messages.filter((m) => m.id && m.id > cursor) : []
+      return {
+        messages: [...older, ...page.messages, ...newer],
+        before: older.length > 0 ? prev?.before ?? '' : page.before ?? '',
+        cursor: newer.length > 0 ? prev?.cursor ?? cursor : cursor,
+      }
+    },
     staleTime: Infinity,
+    gcTime: 30 * 60 * 1000,
   })
   const { data: paneSessionsData } = useQuery({
     queryKey: ['sessions', 'all'],
@@ -449,12 +484,10 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
       void qc.invalidateQueries({ queryKey: ['session', id] })
     },
   })
-  const initialMessages = msgData?.messages ?? []
-  const [liveMessages, setLiveMessages] = useState<SessionMessage[]>([])
   const messages = useMemo(() => {
     const seen = new Set<string>()
     const out: SessionMessage[] = []
-    for (const message of [...initialMessages, ...liveMessages]) {
+    for (const message of msgData?.messages ?? []) {
       const key = message.id || `${message.runId}-${message.ts}-${message.text}`
       if (seen.has(key)) continue
       seen.add(key)
@@ -477,25 +510,25 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
       }
     }
     return merged
-  }, [initialMessages, liveMessages])
+  }, [msgData?.messages])
   const lastTool = [...messages].reverse().find((message) => message.kind === 'tool')
   const displayMessages = messageSearch.trim()
     ? messages.filter((message) => message.text.toLowerCase().includes(messageSearch.trim().toLowerCase()))
     : messages
   const lastAssistantIndex = displayMessages.reduce((index, message, i) => (message.role === 'assistant' ? i : index), -1)
-  const after = initialMessages[initialMessages.length - 1]?.id ?? ''
+  const transcriptReady = Boolean(msgData)
 
   useEffect(() => {
-    setLiveMessages([])
-    if (!id) return
+    if (!id || !transcriptReady) return
+    const after = qc.getQueryData<TranscriptCache>(messagesKey)?.cursor ?? ''
     const source = new EventSource(`/api/v1/sessions/${id}/events?after=${encodeURIComponent(after)}`)
     source.onmessage = (event) => {
       try {
         const message = JSON.parse(event.data) as SessionMessage
-        setLiveMessages((prev) => {
-          const key = message.id || `${message.runId}-${message.ts}-${message.text}`
-          if (prev.some((item) => (item.id || `${item.runId}-${item.ts}-${item.text}`) === key)) return prev
-          return [...prev, message]
+        qc.setQueryData<TranscriptCache>(messagesKey, (prev) => {
+          if (!prev) return prev
+          if (message.id && prev.messages.some((item) => item.id === message.id)) return prev
+          return { ...prev, messages: [...prev.messages, message], cursor: message.id || prev.cursor }
         })
       } catch {
         // ignore malformed stream frames
@@ -503,7 +536,43 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
     }
     source.addEventListener('end', () => source.close())
     return () => source.close()
-  }, [id, after])
+  }, [id, transcriptReady, qc, messagesKey])
+
+  const topRef = useRef<HTMLDivElement>(null)
+  const restoreScroll = useRef<{ el: HTMLElement; height: number; top: number } | null>(null)
+  const followBottom = useRef(false)
+  useEffect(() => {
+    followBottom.current = false
+  }, [id])
+  const loadOlder = useMutation({
+    mutationFn: () => api.sessionMessages(id, msgData?.before),
+    onMutate: () => {
+      const el = scrollParent(topRef.current)
+      restoreScroll.current = el ? { el, height: el.scrollHeight, top: el.scrollTop } : null
+    },
+    onSuccess: (page) =>
+      qc.setQueryData<TranscriptCache>(messagesKey, (prev) =>
+        prev ? { ...prev, messages: [...page.messages, ...prev.messages], before: page.before ?? '' } : prev,
+      ),
+  })
+  // Keep the reader's place when older messages are added above it.
+  useLayoutEffect(() => {
+    const saved = restoreScroll.current
+    if (!saved) return
+    restoreScroll.current = null
+    saved.el.scrollTop = saved.top + (saved.el.scrollHeight - saved.height)
+  }, [messages.length])
+  // Page back when the top of the transcript scrolls into view.
+  const hasOlder = Boolean(msgData?.before)
+  useEffect(() => {
+    const el = topRef.current
+    if (!el || !hasOlder) return
+    const observer = new IntersectionObserver((entries) => {
+      if (entries[0]?.isIntersecting && followBottom.current && !loadOlder.isPending) loadOlder.mutate()
+    })
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [hasOlder, loadOlder])
   const send = useMutation({
     mutationFn: (text: string) => api.createSessionRun(id, { prompt: text }),
     onSuccess: () => {
@@ -648,9 +717,15 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
   const busy = ['queued', 'leased', 'preparing', 'running', 'finalizing'].includes(sess?.lastRunStatus ?? '')
   const waiting = sess?.lastRunStatus === 'waiting_approval'
   const queued = sess?.lastRunStatus === 'queued'
+  const tailId = messages[messages.length - 1]?.id
   useEffect(() => {
     transcriptEndRef.current?.scrollIntoView({ block: 'end' })
-  }, [messages.length, busy])
+    // Only page back once the transcript has opened at its end.
+    const frame = requestAnimationFrame(() => {
+      followBottom.current = true
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [tailId, busy])
   const toggleSplit = () => {
     setSplit((value) => {
       const next = !value
@@ -794,6 +869,18 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
       )}
       {displayMessages.length === 0 && messageSearch && (
         <p className="py-6 text-center text-[12px] text-muted">No messages match “{messageSearch}”.</p>
+      )}
+      <div ref={topRef} />
+      {hasOlder && (
+        <div className="flex justify-center py-1">
+          <button
+            className="text-[11px] text-muted hover:text-fg disabled:opacity-60"
+            disabled={loadOlder.isPending}
+            onClick={() => loadOlder.mutate()}
+          >
+            {loadOlder.isPending ? <Loader2 className="inline h-3 w-3 animate-spin" /> : t('session.loadOlder')}
+          </button>
+        </div>
       )}
       <TranscriptBlocks
         messages={displayMessages.map((m, i) => ({

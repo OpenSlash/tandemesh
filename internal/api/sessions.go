@@ -475,6 +475,10 @@ func (s *Server) streamSessionEvents(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 
 	after := r.URL.Query().Get("after")
+	// A reconnecting EventSource resumes from the last frame it received.
+	if last := r.Header.Get("Last-Event-ID"); last != "" {
+		after = last
+	}
 	ticker := time.NewTicker(500 * time.Millisecond)
 	defer ticker.Stop()
 	deadline := time.NewTimer(10 * time.Minute)
@@ -488,21 +492,30 @@ func (s *Server) streamSessionEvents(w http.ResponseWriter, r *http.Request) {
 			flusher.Flush()
 			return
 		case <-ticker.C:
-			messages, err := s.store.ListSessionMessagesAfter(r.Context(), sess.ID, after, 100)
-			if err != nil {
-				return
+			// Drain everything pending in one tick: a client catching up
+			// should not receive a backlog 100 messages per tick.
+			sent := 0
+			for {
+				messages, err := s.store.ListSessionMessagesAfter(r.Context(), sess.ID, after, 500)
+				if err != nil {
+					return
+				}
+				for _, msg := range messages {
+					raw, _ := json.Marshal(sessionMessage{
+						ID: msg.ID, RunID: msg.RunID, Role: msg.Role, Kind: msg.Kind, Text: msg.Text, TS: msg.CreatedAt.UnixMilli(),
+					})
+					fmt.Fprintf(w, "id: %s\ndata: %s\n\n", msg.ID, raw)
+					after = msg.ID
+				}
+				sent += len(messages)
+				if len(messages) < 500 {
+					break
+				}
 			}
-			for _, msg := range messages {
-				raw, _ := json.Marshal(sessionMessage{
-					ID: msg.ID, RunID: msg.RunID, Role: msg.Role, Kind: msg.Kind, Text: msg.Text, TS: msg.CreatedAt.UnixMilli(),
-				})
-				fmt.Fprintf(w, "id: %s\ndata: %s\n\n", msg.ID, raw)
-				after = msg.ID
-			}
-			if len(messages) > 0 {
+			if sent > 0 {
 				flusher.Flush()
 			}
-			if sess.Status == "closed" && len(messages) == 0 {
+			if sess.Status == "closed" && sent == 0 {
 				fmt.Fprint(w, "event: end\ndata: {}\n\n")
 				flusher.Flush()
 				return
@@ -520,21 +533,21 @@ func (s *Server) sessionMessages(w http.ResponseWriter, r *http.Request) {
 	if !s.requireWorkspace(w, r, sess.WorkspaceID) {
 		return
 	}
-	stored, err := s.store.ListSessionMessages(r.Context(), sess.ID, 500)
+	limit := 100
+	if v, err := strconv.Atoi(r.URL.Query().Get("limit")); err == nil && v > 0 {
+		limit = min(v, 500)
+	}
+	before := r.URL.Query().Get("before")
+	page, err := s.loadTranscript(r.Context(), sess.ID, before, limit)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 		return
 	}
-	if len(stored) > 0 {
-		out := make([]sessionMessage, 0, len(stored))
-		for _, msg := range stored {
-			out = append(out, sessionMessage{
-				ID: msg.ID, RunID: msg.RunID, Role: msg.Role, Kind: msg.Kind, Text: msg.Text, TS: msg.CreatedAt.UnixMilli(),
-			})
-		}
-		writeJSON(w, http.StatusOK, map[string]any{"messages": out})
+	if len(page.Messages) > 0 || before != "" {
+		writeJSON(w, http.StatusOK, map[string]any{"messages": page.Messages, "before": page.Before, "cursor": page.Cursor})
 		return
 	}
+	// Sessions recorded before messages were stored rebuild from run events.
 	runs, err := s.store.ListRunsBySession(r.Context(), sess.ID, 200)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())

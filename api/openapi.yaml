@@ -414,6 +414,43 @@ paths:
                   workspaces: { type: array, items: { $ref: "#/components/schemas/CatalogItem" } }
                   projects: { type: array, items: { $ref: "#/components/schemas/CatalogItem" } }
         "400": { description: The provider has no catalog, or no credentials }
+  /api/v1/sessions/{id}/messages:
+    get:
+      summary: Read a session transcript, newest page first
+      description: |
+        Returns up to limit messages ending at the newest one, or ending before
+        the before cursor. Streamed chunks of one reply come back merged into
+        one message whose id is its first chunk's. before pages further back
+        (empty at the start); cursor is the newest stored message id, for
+        /events?after=, and is set only on the newest page.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: before, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, default: 100, maximum: 500 } }
+      responses:
+        "200":
+          description: Transcript page
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  messages: { type: array, items: { type: object } }
+                  before: { type: string }
+                  cursor: { type: string }
+  /api/v1/sessions/{id}/events:
+    get:
+      summary: Stream new session messages (SSE)
+      description: |
+        Sends stored messages after the after id, then new ones as they are
+        recorded; a backlog is sent at once. A reconnect resumes from
+        Last-Event-ID.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: after, in: query, schema: { type: string } }
+        - { name: Last-Event-ID, in: header, schema: { type: string } }
+      responses:
+        "200": { description: text/event-stream of messages }
   /webhooks/{provider}/{target}:
     post:
       summary: Platform webhook

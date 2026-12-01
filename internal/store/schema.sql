@@ -695,6 +695,7 @@ CREATE TABLE IF NOT EXISTS session_messages (
 
 CREATE INDEX IF NOT EXISTS session_messages_idx ON session_messages(session_id, created_at_ms, id);
 -- Transcripts page by message id (ULIDs sort by time), newest first.
+CREATE INDEX IF NOT EXISTS session_messages_session_id_idx ON session_messages(session_id, id);
 
 CREATE TABLE IF NOT EXISTS session_comments (
     id            TEXT PRIMARY KEY,

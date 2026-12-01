@@ -79,19 +79,19 @@ func (s *Server) getSharedSession(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "E_NOT_FOUND", "session not found")
 		return
 	}
-	messages, err := s.store.ListSessionMessages(r.Context(), sess.ID, 500)
+	page, err := s.loadTranscript(r.Context(), sess.ID, "", 500)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 		return
 	}
-	out := make([]sharedMessage, 0, len(messages))
-	for _, message := range messages {
+	out := make([]sharedMessage, 0, len(page.Messages))
+	for _, message := range page.Messages {
 		text := message.Text
 		if message.Kind == "tool" || message.Kind == "result" {
 			text = strings.TrimSpace(text)
 		}
 		out = append(out, sharedMessage{
-			Role: message.Role, Kind: message.Kind, Text: text, TS: message.CreatedAt.UnixMilli(),
+			Role: message.Role, Kind: message.Kind, Text: text, TS: message.TS,
 		})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
