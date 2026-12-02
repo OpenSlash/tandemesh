@@ -1884,7 +1884,7 @@ export const api = {
     request<MachineJob>(`/api/v1/machines/${id}/acp-installs?registryId=${encodeURIComponent(registryId)}`, { method: 'DELETE' }),
   machineJob: (id: string) => request<MachineJob>(`/api/v1/machine-jobs/${id}`),
   /** baseUrl reaches this plane; machines' agentd should match its version. */
-  systemInfo: () => request<{ baseUrl: string; version: string }>('/api/v1/system/info'),
+  systemInfo: () => request<{ baseUrl: string; version: string; hosts?: MobileHost[] }>('/api/v1/system/info'),
   machineJoinToken: () =>
     request<{ token: string; expiresAt: string }>('/api/v1/machines/join-token', {
       method: 'POST',

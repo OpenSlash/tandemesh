@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, Copy, Laptop, RefreshCw, Terminal } from 'lucide-react'
-import { api } from '../lib/api'
+import { api, type MobileHost } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { Button } from './ui/button'
 import { Dialog, DialogContent, DialogTrigger } from './ui/dialog'
@@ -37,6 +37,8 @@ export function ConnectMachineDialog({
     enabled: open,
   })
   const token = useMutation({ mutationFn: api.machineJoinToken })
+  const lanHosts = useMemo(() => sortHosts(info?.hosts ?? []), [info])
+  const [picked, setPicked] = useState('')
   const baseURL = useMemo(() => {
     if (typeof window === 'undefined') return 'http://localhost:8080'
     const host = window.location.hostname
@@ -46,11 +48,12 @@ export function ConnectMachineDialog({
       return `${window.location.protocol}//${host}:8080`
     }
     const configuredLoopback = /localhost|127\.0\.0\.1/.test(configured)
-    if (configuredLoopback && !browserLoopback) {
-      return `${window.location.protocol}//${host}:8080`
-    }
+    if (!configuredLoopback) return configured
+    // Another machine cannot reach loopback: offer the plane's LAN addresses.
+    if (lanHosts.length) return lanHosts.find((h) => h.url === picked)?.url ?? lanHosts[0].url
+    if (!browserLoopback) return `${window.location.protocol}//${host}:8080`
     return configured
-  }, [info])
+  }, [info, lanHosts, picked])
 
   useEffect(() => {
     if (!open) {
@@ -69,7 +72,7 @@ export function ConnectMachineDialog({
   const command =
     os === 'windows'
       ? `powershell -NoProfile -Command "irm ${baseURL}/install/agentd.ps1${query} | iex"`
-      : `curl -fsSL ${baseURL}/install/agentd.sh${query} | sh`
+      : `curl -fsSL '${baseURL}/install/agentd.sh${query}' | sh`
 
   const copy = async () => {
     try {
@@ -120,6 +123,20 @@ export function ConnectMachineDialog({
           <div className="flex items-center gap-1.5 text-[11.5px] font-medium">
             <Terminal className="h-3.5 w-3.5 text-muted" />
             {t('machines.connectCommand')}
+            {lanHosts.length > 1 && baseURL !== info?.baseUrl ? (
+              <select
+                value={baseURL}
+                onChange={(e) => setPicked(e.target.value)}
+                className="ml-auto h-6 rounded border border-line bg-panel px-1 text-[11px] font-normal"
+                title={t('machines.planeAddress')}
+              >
+                {lanHosts.map((h) => (
+                  <option key={h.url} value={h.url}>
+                    {h.host} ({h.name})
+                  </option>
+                ))}
+              </select>
+            ) : null}
           </div>
           <div className="mt-2 rounded-md bg-[#111] p-3">
             <code className="block break-all font-mono text-[11px] leading-5 text-[#d8e0e8]">
@@ -168,4 +185,15 @@ export function ConnectMachineDialog({
       </DialogContent>
     </Dialog>
   )
+}
+
+/** Every address but loopback: home networks first, proxy fake-IP ranges (198.18/15) last. */
+function sortHosts(hosts: MobileHost[]): MobileHost[] {
+  const rank = (ip: string) =>
+    ip.startsWith('192.168.') ? 0
+    : ip.startsWith('10.') ? 1
+    : /^172\.(1[6-9]|2\d|3[01])\./.test(ip) ? 2
+    : /^198\.1[89]\./.test(ip) ? 9
+    : 5
+  return hosts.filter((h) => !/^(127\.|localhost$)/.test(h.host)).sort((a, b) => rank(a.host) - rank(b.host))
 }
