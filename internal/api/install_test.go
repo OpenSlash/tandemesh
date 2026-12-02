@@ -48,6 +48,12 @@ func TestNewMachineFetchesInstallerWithoutCredentials(t *testing.T) {
 	if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), "'join-123'") {
 		t.Fatalf("installer = %d %s", resp.StatusCode, body)
 	}
+	// It runs real agents and survives a reboot as a user service.
+	for _, want := range []string{"-runner acp", "launchctl bootstrap", "systemctl --user enable"} {
+		if !strings.Contains(string(body), want) {
+			t.Fatalf("installer lacks %q", want)
+		}
+	}
 	// Other routes still need the local token.
 	if resp, _ := http.Get(ts.URL + "/api/v1/machines"); resp.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("machines without token = %d", resp.StatusCode)
