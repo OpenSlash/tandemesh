@@ -64,6 +64,9 @@ type run struct {
 }
 
 func main() {
+	if ok, code := runSubcommand(os.Args[1:], os.Stdout, os.Stderr); ok {
+		os.Exit(code)
+	}
 	plane := flag.String("plane", env("TANDEMESH_PLANE_URL", "http://127.0.0.1:8080"), "control plane URL")
 	token := flag.String("token", env("TANDEMESH_JOIN_TOKEN", "dev-join-token"), "join token")
 	name := flag.String("name", hostname(), "machine name")
@@ -90,6 +93,9 @@ func main() {
 	flag.Parse()
 
 	log := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
+	if err := inheritLoginShellPath(); err != nil {
+		log.Warn("read login shell PATH; agent CLIs outside the service PATH stay hidden", "err", err)
+	}
 	client := newPlaneClient(*plane, *localToken, 35*time.Second)
 
 	customACP, err := agent.LoadACPBackends(*acpBackendsFile)
