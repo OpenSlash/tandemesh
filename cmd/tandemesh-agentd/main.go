@@ -86,6 +86,7 @@ func main() {
 	gitPath := flag.String("git", env("TANDEMESH_GIT", ""), "git executable")
 	retain := flag.Duration("retain", 7*24*time.Hour, "workspace retention")
 	localToken := flag.String("local-token", os.Getenv("TANDEMESH_LOCAL_TOKEN"), "plane local token (desktop-managed planes)")
+	statePath := flag.String("state", env("TANDEMESH_AGENTD_STATE", defaultStatePath()), "file that keeps the machine token across restarts")
 	flag.Parse()
 
 	log := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
@@ -114,13 +115,11 @@ func main() {
 	}
 	host.refresh(context.Background())
 
-	m, err := register(client, *plane, *token, *name, split(*labels), host, *concurrency, collectMetrics(*dataDir))
+	m, err := registerWithState(*statePath, *plane, *token, func(tok string) (*machine, error) {
+		return register(client, *plane, tok, *name, split(*labels), host, *concurrency, collectMetrics(*dataDir))
+	}, time.Sleep, func(format string, args ...any) { log.Warn(fmt.Sprintf(format, args...)) })
 	if err != nil {
 		log.Error("register", "err", err)
-		os.Exit(1)
-	}
-	if m.Token == "" {
-		log.Error("register: plane returned no machine token")
 		os.Exit(1)
 	}
 	setMachineToken(client, m.Token)
@@ -198,7 +197,7 @@ func register(c *http.Client, plane, token, name string, labels []string, host *
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusCreated {
 		raw, _ := io.ReadAll(resp.Body)
-		return nil, fmt.Errorf("status %d: %s", resp.StatusCode, raw)
+		return nil, registerStatus(resp.StatusCode, raw)
 	}
 	var m machine
 	return &m, json.NewDecoder(resp.Body).Decode(&m)
