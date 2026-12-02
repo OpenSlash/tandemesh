@@ -40,7 +40,8 @@ func dataDirPath() string {
 	return filepath.Join(home, "Tandemesh")
 }
 
-func startAgentd(planeURL, dataDir string, secrets planeSecrets) *localAgentd {
+// env carries the credentials agentd registers with.
+func startAgentd(planeURL, dataDir string, env []string) *localAgentd {
 	binary := findAgentdBinary()
 	if binary == "" {
 		log.Printf("tandemesh-agentd not found; desktop will run without a local execution host")
@@ -58,7 +59,7 @@ func startAgentd(planeURL, dataDir string, secrets planeSecrets) *localAgentd {
 		"-workdir", workdir,
 	)
 	// Passed through the environment so the tokens stay out of process listings.
-	cmd.Env = append(os.Environ(), "TANDEMESH_LOCAL_TOKEN="+secrets.Local, "TANDEMESH_JOIN_TOKEN="+secrets.Join)
+	cmd.Env = append(os.Environ(), env...)
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	if err := cmd.Start(); err != nil {

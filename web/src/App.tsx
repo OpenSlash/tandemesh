@@ -40,14 +40,24 @@ import SessionHistoryPage from './pages/session-history'
 import SessionDetailPage from './pages/session-detail'
 import AuditLogPage from './pages/audit-log'
 import SharedSessionPage from './pages/shared-session'
+import SettingsPlanePage from './pages/settings-plane'
+import { PlaneOnboarding } from './components/plane-setup'
+import { isDesktopRuntime } from './components/app-topbar'
+import { desktopApi, type DesktopPlane } from './lib/desktop'
 
 export default function App() {
   const [auth, setAuth] = useState<'loading' | 'ok' | 'login'>('loading')
+  // The desktop app asks where the plane runs before anything else; null
+  // means a browser, or a shell without the plane endpoints.
+  const [plane, setPlane] = useState<DesktopPlane | null | undefined>(isDesktopRuntime() ? undefined : null)
 
   useEffect(() => {
     fetch('/auth/me', { credentials: 'same-origin' })
       .then((resp) => setAuth(resp.ok ? 'ok' : 'login'))
       .catch(() => setAuth('login'))
+    if (isDesktopRuntime()) {
+      desktopApi.plane().then(setPlane, () => setPlane(null))
+    }
   }, [])
 
   if (window.location.pathname.startsWith('/shared/')) {
@@ -60,7 +70,22 @@ export default function App() {
     )
   }
 
-  if (auth === 'loading') {
+  if (plane && !plane.configured) {
+    return (
+      <I18nProvider>
+        <PlaneOnboarding />
+      </I18nProvider>
+    )
+  }
+  if (plane?.mode === 'remote' && plane.switchable && auth === 'login') {
+    return (
+      <I18nProvider>
+        <PlaneOnboarding current={plane} error />
+      </I18nProvider>
+    )
+  }
+
+  if (auth === 'loading' || plane === undefined) {
     return (
       <I18nProvider>
         <LoadingScreen />
@@ -120,6 +145,7 @@ export default function App() {
             <Route index element={<Navigate to="appearance" replace />} />
             <Route path="appearance" element={<SettingsAppearancePage />} />
             <Route path="account" element={<SettingsAccountPage />} />
+            <Route path="plane" element={<SettingsPlanePage />} />
             <Route path="mobile" element={<SettingsMobilePage />} />
             <Route path="about" element={<SettingsAboutPage />} />
             <Route path="acp" element={<Navigate to="/machines/registry" replace />} />

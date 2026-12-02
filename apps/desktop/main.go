@@ -2,6 +2,7 @@ package main
 
 import (
 	"log"
+	"net/http"
 	"os"
 	"os/signal"
 	"runtime"
@@ -40,36 +41,25 @@ func main() {
 	webURL := os.Getenv("TANDEMESH_WEB_URL")
 	var server *desktopServer
 	updates := &updateController{}
-	var plane *localPlane
-	localToken := ""
 	if webURL == "" {
-		planeURL := os.Getenv("TANDEMESH_PLANE_URL")
-		if planeURL == "" && os.Getenv("TANDEMESH_MANAGE_PLANE") != "0" {
-			if binary := findPlaneBinary(); binary != "" {
-				var err error
-				secrets, secretErr := loadPlaneSecrets(dataDirPath())
-				if secretErr != nil {
-					fatal("load plane secrets: %v", secretErr)
-				}
-				localToken = secrets.Local
-				plane, err = startLocalPlane(secrets)
-				if err != nil {
-					fatal("start local plane: %v", err)
-				}
-				cleanups = append(cleanups, plane.Stop)
-				planeURL = plane.URL
-				if os.Getenv("TANDEMESH_LAN") != "0" {
-					log.Printf("LAN access enabled. Open http://<this-host>:%d/?token=%s once to set the access cookie.", plane.Port, localToken)
-				}
-				agentd := startAgentd(planeURL, dataDirPath(), secrets)
-				cleanups = append(cleanups, agentd.Stop)
-			}
+		fixed := os.Getenv("TANDEMESH_PLANE_URL")
+		if fixed == "" && (os.Getenv("TANDEMESH_MANAGE_PLANE") == "0" || findPlaneBinary() == "") {
+			fixed = "http://127.0.0.1:8080"
 		}
-		if planeURL == "" {
-			planeURL = "http://127.0.0.1:8080"
+		secrets, err := loadPlaneSecrets(dataDirPath())
+		if err != nil {
+			fatal("load plane secrets: %v", err)
 		}
-		var err error
-		server, webURL, err = startDesktopServer(planeURL, desktopWebFS(), localToken, updates)
+		rt := newPlaneRuntime(dataDirPath(), secrets, fixed)
+		if err := rt.start(); err != nil {
+			fatal("start plane: %v", err)
+		}
+		cleanups = append(cleanups, rt.stop)
+		desktop := http.NewServeMux()
+		desktop.Handle("/desktop/plane", rt)
+		desktop.Handle("/desktop/plane/", rt)
+		desktop.Handle("/desktop/", updates)
+		server, webURL, err = startDesktopServer(rt, desktopWebFS(), desktop)
 		if err != nil {
 			fatal("start desktop server: %v", err)
 		}

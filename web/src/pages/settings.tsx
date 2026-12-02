@@ -1,8 +1,8 @@
 import { Link, NavLink, Outlet } from 'react-router-dom'
-import { ArrowLeft, Info, Monitor, Palette, Settings2, Smartphone, UserRound } from 'lucide-react'
+import { ArrowLeft, Info, Monitor, Palette, Server, Settings2, Smartphone, UserRound } from 'lucide-react'
 import { useI18n } from '../lib/i18n'
 import { cn } from '../lib/utils'
-import { DesktopTitleBar } from '../components/app-topbar'
+import { DesktopTitleBar, isDesktopRuntime } from '../components/app-topbar'
 
 const groups = [
   {
@@ -10,6 +10,7 @@ const groups = [
     items: [
       { to: '/settings/appearance', labelKey: 'settings.appearance', icon: Palette },
       { to: '/settings/account', labelKey: 'settings.account', icon: UserRound },
+      { to: '/settings/plane', labelKey: 'settings.plane', icon: Server },
       { to: '/settings/mobile', labelKey: 'settings.mobile', icon: Smartphone },
       { to: '/settings/about', labelKey: 'settings.about', icon: Info },
     ],
@@ -44,7 +45,9 @@ export default function SettingsLayout() {
                 <p className="px-2 text-[10px] uppercase tracking-wider text-muted/60">
                   {t(group.labelKey)}
                 </p>
-                {group.items.map((item) => (
+                {group.items
+                  .filter((item) => item.to !== '/settings/plane' || isDesktopRuntime())
+                  .map((item) => (
                   <NavLink
                     key={item.to}
                     to={item.to}

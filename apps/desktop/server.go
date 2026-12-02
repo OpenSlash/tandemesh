@@ -6,7 +6,6 @@ import (
 	"net"
 	"net/http"
 	"net/http/httputil"
-	"net/url"
 	"os"
 	"path"
 	"strings"
@@ -21,19 +20,24 @@ type desktopServer struct {
 // local plane. It keeps the browser-facing origin same-origin, so the existing
 // relative /api, /auth and /ws URLs keep working. /desktop/ goes to the
 // shell itself (updates).
-func startDesktopServer(planeURL string, webFS fs.FS, localToken string, desktop http.Handler) (*desktopServer, string, error) {
-	target, err := url.Parse(planeURL)
-	if err != nil {
-		return nil, "", err
-	}
-	proxy := httputil.NewSingleHostReverseProxy(target)
-	if localToken != "" {
-		director := proxy.Director
-		proxy.Director = func(req *http.Request) {
-			director(req)
-			req.Header.Set("Authorization", "Bearer "+localToken)
+func startDesktopServer(rt *planeRuntime, webFS fs.FS, desktop http.Handler) (*desktopServer, string, error) {
+	// The target is read per request, so moving the plane needs no restart.
+	proxy := &httputil.ReverseProxy{Director: func(req *http.Request) {
+		target, auth, remote := rt.current()
+		if target == nil {
+			return
 		}
-	}
+		req.URL.Scheme = target.Scheme
+		req.URL.Host = target.Host
+		req.URL.Path = strings.TrimRight(target.Path, "/") + req.URL.Path
+		if remote {
+			// A remote plane usually sits behind a TLS proxy routing on Host.
+			req.Host = target.Host
+		}
+		if auth != "" {
+			req.Header.Set("Authorization", auth)
+		}
+	}}
 	files := http.FileServer(http.FS(webFS))
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
