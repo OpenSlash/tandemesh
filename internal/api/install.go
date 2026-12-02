@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 )
 
@@ -37,6 +38,14 @@ func (s *Server) downloadAgentd(w http.ResponseWriter, r *http.Request) {
 		http.ServeFile(w, r, path)
 		return
 	}
+	// A plane shipped with agentd (the desktop app) serves its own copy to
+	// machines like itself: same version, no internet needed.
+	if osName == runtime.GOOS && arch == runtime.GOARCH {
+		if bundled := bundledAgentd(); bundled != "" {
+			http.ServeFile(w, r, bundled)
+			return
+		}
+	}
 	// Without a local copy, send the machine to the release matching this
 	// plane, so agentd and plane speak the same protocol.
 	if url := agentdReleaseURL(s.cfg.AgentdReleaseURL, Version, name); url != "" {
@@ -45,6 +54,26 @@ func (s *Server) downloadAgentd(w http.ResponseWriter, r *http.Request) {
 	}
 	writeErr(w, http.StatusNotFound, "E_AGENTD", "agentd binary is not published for "+osName+"/"+arch+
 		"; development builds serve it from TANDEMESH_AGENTD_DIR")
+}
+
+// planeExecutable is replaced in tests.
+var planeExecutable = os.Executable
+
+// bundledAgentd is the agentd next to the plane binary, if there is one.
+func bundledAgentd() string {
+	exe, err := planeExecutable()
+	if err != nil {
+		return ""
+	}
+	name := "tandemesh-agentd"
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	path := filepath.Join(filepath.Dir(exe), name)
+	if info, err := os.Stat(path); err == nil && !info.IsDir() {
+		return path
+	}
+	return ""
 }
 
 // devVersion matches builds between releases: 0.1.0-dev, 0.1.0-12-gabc1234.

@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -122,5 +123,28 @@ func TestSystemInfoReportsThePlaneVersion(t *testing.T) {
 	resp.Body.Close()
 	if !strings.Contains(string(body), `"version":"0.3.0"`) {
 		t.Fatalf("system info = %s", body)
+	}
+}
+
+func TestPlaneServesItsBundledAgentdToMachinesLikeIt(t *testing.T) {
+	dir := t.TempDir()
+	name := "tandemesh-agentd"
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	if err := os.WriteFile(filepath.Join(dir, name), []byte("bundled agentd"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	defer func(old func() (string, error)) { planeExecutable = old }(planeExecutable)
+	planeExecutable = func() (string, error) { return filepath.Join(dir, "tandemesh-plane"), nil }
+	ts := newInstallServer(t, t.TempDir())
+	resp, err := noRedirect().Get(ts.URL + "/download/agentd/" + runtime.GOOS + "/" + runtime.GOARCH)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || string(body) != "bundled agentd" {
+		t.Fatalf("download = %d %q", resp.StatusCode, body)
 	}
 }
