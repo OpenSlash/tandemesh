@@ -44,7 +44,7 @@ var RuntimeCatalog = []Runtime{
 	},
 	{
 		ID: "deepseek", Name: "DSH (DeepSeek Harness)",
-		Command: "dsh", Install: "npm install -g @deepseek-ai/dsh",
+		Command: "dsh", Install: "npm install -g @deepseek-ai/dsh@latest",
 		Docs: "https://github.com/deepseek-ai/deepseek-harness", ACP: true,
 	},
 	{
