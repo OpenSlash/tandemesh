@@ -3,12 +3,25 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { Loader2, Power, RotateCw } from 'lucide-react'
 import { Terminal as XTerm } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
-import { api, type AgentSession, type TerminalSession } from '../lib/api'
+import { api, type TerminalSession } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { Button } from './ui/button'
 
-export function TerminalPanel({ session }: { session: AgentSession }) {
+/**
+ * A shell on an execution machine: an agent session's (opened where the
+ * session ran, in its worktree) or a machine's own.
+ */
+export function TerminalPanel({
+  workspaceId,
+  agentSessionId,
+  machineId,
+}: {
+  workspaceId: string
+  agentSessionId?: string
+  machineId?: string
+}) {
   const { t } = useI18n()
+  const target = { workspaceId, agentSessionId, machineId, cols: 120, rows: 32 }
   const [terminal, setTerminal] = useState<TerminalSession | null>(null)
   const [error, setError] = useState('')
   const [hasOutput, setHasOutput] = useState(false)
@@ -21,15 +34,18 @@ export function TerminalPanel({ session }: { session: AgentSession }) {
   const previousTerminalID = useRef('')
 
   const { data: list } = useQuery({
-    queryKey: ['terminal-sessions', session.workspaceId],
-    queryFn: () => api.listTerminalSessions(session.workspaceId),
+    queryKey: ['terminal-sessions', workspaceId],
+    queryFn: () => api.listTerminalSessions(workspaceId),
     refetchInterval: 5000,
   })
 
   useEffect(() => {
     if (terminal || created.current || !list) return
     const existing = list.items.find(
-      (x) => x.agentSessionId === session.id && x.status !== 'exited' && x.status !== 'closed',
+      (x) =>
+        x.status !== 'exited' &&
+        x.status !== 'closed' &&
+        (agentSessionId ? x.agentSessionId === agentSessionId : !x.agentSessionId && x.machineId === machineId),
     )
     if (existing) {
       setTerminal(existing)
@@ -37,10 +53,12 @@ export function TerminalPanel({ session }: { session: AgentSession }) {
     }
     created.current = true
     api
-      .createTerminalSession({ workspaceId: session.workspaceId, agentSessionId: session.id, cols: 120, rows: 32 })
+      .createTerminalSession(target)
       .then(setTerminal)
       .catch((e) => setError(String(e.message ?? e)))
-  }, [list, session.id, session.workspaceId, terminal])
+    // target is rebuilt every render from these props.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [list, agentSessionId, machineId, workspaceId, terminal])
 
   useEffect(() => {
     const host = hostRef.current
@@ -129,8 +147,7 @@ export function TerminalPanel({ session }: { session: AgentSession }) {
     onSuccess: () => setTerminal((prev) => (prev ? { ...prev, status: 'closed' } : prev)),
   })
   const restart = useMutation({
-    mutationFn: () =>
-      api.createTerminalSession({ workspaceId: session.workspaceId, agentSessionId: session.id, cols: 120, rows: 32 }),
+    mutationFn: () => api.createTerminalSession(target),
     onSuccess: (t) => {
       lastSeq.current = 0
       setHasOutput(false)

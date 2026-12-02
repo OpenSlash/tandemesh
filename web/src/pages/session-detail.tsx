@@ -1256,7 +1256,7 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
           </>
         )}
         {paneView === 'diff' && <div className="flex min-h-0 flex-1 flex-col p-1">{diffView}</div>}
-        {paneView === 'terminal' && sess && <TerminalPanel session={sess} />}
+        {paneView === 'terminal' && sess && <TerminalPanel workspaceId={sess.workspaceId} agentSessionId={sess.id} />}
       </div>
     )
   }
@@ -1328,7 +1328,7 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
               </>
             )}
             {node.view === 'diff' && <div className="flex min-h-0 flex-1 flex-col p-1">{diffView}</div>}
-            {node.view === 'terminal' && sess && <TerminalPanel session={sess} />}
+            {node.view === 'terminal' && sess && <TerminalPanel workspaceId={sess.workspaceId} agentSessionId={sess.id} />}
           </>
         )}
       </div>
@@ -1485,7 +1485,7 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
                   ? t('session.resumeHint')
                   : t('session.noResumeHint')}
               </p>
-              <TerminalPanel session={sess} />
+              <TerminalPanel workspaceId={sess.workspaceId} agentSessionId={sess.id} />
             </div>
           )}
 

@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -16,6 +17,8 @@ import { api, waitForMachineJob, type MachineJob, type RuntimeInfo, type Runtime
 import { useI18n } from '../lib/i18n'
 import { cn } from '../lib/utils'
 import { AgentIcon } from '../components/agent-icon'
+import { TerminalPanel } from '../components/terminal-panel'
+import { useWorkspace } from '../lib/workspace'
 
 export default function MachineDetailPage() {
   const { t } = useI18n()
@@ -60,6 +63,9 @@ export default function MachineDetailPage() {
     },
   })
   const busyKey = job.isPending ? job.variables?.key : undefined
+  const { workspaceId } = useWorkspace()
+  const [shell, setShell] = useState(false)
+  const terminalOff = (machine?.labels ?? []).includes('terminal=off')
 
   return (
     <div className="mx-auto max-w-[980px] px-6 py-5">
@@ -145,6 +151,34 @@ export default function MachineDetailPage() {
           ) : (
             <p className="mt-2 text-[10.5px] text-muted/60">{t('machines.noMetrics')}</p>
           )}
+
+          <section className="mt-6">
+            <div className="flex items-end justify-between gap-3">
+              <div>
+                <h2 className="text-[13px] font-medium">{t('terminal.title')}</h2>
+                <p className="mt-0.5 text-[11.5px] text-muted">
+                  {terminalOff ? t('machines.terminalOff') : t('machines.terminalHint')}
+                </p>
+              </div>
+              {!terminalOff && (
+                <button
+                  type="button"
+                  disabled={!online && !shell}
+                  title={online ? undefined : t('machines.offlineAction')}
+                  onClick={() => setShell((open) => !open)}
+                  className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-line2 px-2.5 text-[11.5px] text-muted hover:text-fg disabled:opacity-50"
+                >
+                  <Terminal className="h-3.5 w-3.5" />
+                  {shell ? t('machines.hideTerminal') : t('machines.openTerminal')}
+                </button>
+              )}
+            </div>
+            {shell && !terminalOff && (
+              <div className="mt-3">
+                <TerminalPanel workspaceId={workspaceId || 'ws_default'} machineId={id} />
+              </div>
+            )}
+          </section>
 
           <section className="mt-6">
             <div className="flex items-end justify-between gap-3">
