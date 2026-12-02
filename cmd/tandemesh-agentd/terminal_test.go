@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -21,5 +22,14 @@ func TestTerminalDirFallsBackToHome(t *testing.T) {
 		if got := terminalDir(tc.requested); got != tc.want {
 			t.Fatalf("terminalDir(%q) = %q, want %q", tc.requested, got, tc.want)
 		}
+	}
+}
+
+func TestTerminalOffIsAdvertisedAsALabel(t *testing.T) {
+	if got := machineLabels("os=linux", true); slices.Contains(got, terminalOffLabel) {
+		t.Fatalf("labels = %v", got)
+	}
+	if got := machineLabels("os=linux", false); !slices.Equal(got, []string{"os=linux", terminalOffLabel}) {
+		t.Fatalf("labels = %v", got)
 	}
 }

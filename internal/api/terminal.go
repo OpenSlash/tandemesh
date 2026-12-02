@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -88,6 +89,10 @@ func (s *Server) createTerminalSession(w http.ResponseWriter, r *http.Request) {
 		agentSession = sess
 	}
 	machineID := req.MachineID
+	if machineID == "" && agentSession != nil {
+		// The session's files live where it ran, not on any online machine.
+		machineID = s.sessionMachine(r.Context(), agentSession)
+	}
 	if machineID == "" {
 		machines, err := s.store.ListMachines(r.Context())
 		if err != nil {
@@ -103,6 +108,13 @@ func (s *Server) createTerminalSession(w http.ResponseWriter, r *http.Request) {
 	}
 	if machineID == "" {
 		writeErr(w, http.StatusUnprocessableEntity, "E_MACHINE", "no online execution machine")
+		return
+	}
+	if m, err := s.store.GetMachine(r.Context(), machineID); err != nil || m == nil {
+		writeErr(w, http.StatusNotFound, "E_MACHINE", "machine not found")
+		return
+	} else if slices.Contains(m.Labels, TerminalOffLabel) {
+		writeErr(w, http.StatusForbidden, "E_TERMINAL_OFF", "the owner of "+m.Name+" turned remote terminals off")
 		return
 	}
 	shell := req.Shell
@@ -290,6 +302,28 @@ func (s *Server) agentdTerminalState(w http.ResponseWriter, r *http.Request) {
 // worktree, or else the directory its latest run reported. A session without
 // a repository has no worktree of its own, but its runs still report the
 // project directory they ran in.
+// TerminalOffLabel is set by a host whose owner refuses remote shells.
+const TerminalOffLabel = "terminal=off"
+
+// sessionMachine is the machine that ran the session's work.
+func (s *Server) sessionMachine(ctx context.Context, sess *domain.AgentSession) string {
+	runIDs := []string{sess.LastRunID}
+	if sess.WorktreeID != "" {
+		if wt, err := s.store.GetWorktree(ctx, sess.WorktreeID); err == nil && wt != nil {
+			runIDs = append([]string{wt.RunID}, runIDs...)
+		}
+	}
+	for _, id := range runIDs {
+		if id == "" {
+			continue
+		}
+		if run, err := s.store.GetRun(ctx, id); err == nil && run != nil && run.MachineID != "" {
+			return run.MachineID
+		}
+	}
+	return ""
+}
+
 func (s *Server) sessionWorkdir(ctx context.Context, sess *domain.AgentSession) string {
 	if sess.WorktreeID != "" {
 		if wt, err := s.store.GetWorktree(ctx, sess.WorktreeID); err == nil && wt != nil && wt.Path != "" {

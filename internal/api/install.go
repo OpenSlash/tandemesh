@@ -132,10 +132,13 @@ curl -fsSL "$PLANE/download/agentd/$OS/$ARCH" -o "$DEST.tmp"
 chmod +x "$DEST.tmp"
 mv "$DEST.tmp" "$DEST"
 LABELS="os=$OS,arch=$ARCH"
+# The machine's owner decides about remote shells: TANDEMESH_TERMINAL=off.
+TERMINAL=true
+[ "${TANDEMESH_TERMINAL:-}" = off ] && TERMINAL=false
 
 run_foreground() {
   echo "Starting tandemesh-agentd in the foreground (it stops with this shell)..."
-  exec "$DEST" -plane "$PLANE" -token "$TOKEN" -labels "$LABELS" -runner acp -workdir "$WORK"
+  exec "$DEST" -plane "$PLANE" -token "$TOKEN" -labels "$LABELS" -runner acp -workdir "$WORK" -terminal="$TERMINAL"
 }
 
 xml() { printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g'; }
@@ -157,6 +160,7 @@ if [ "$OS" = darwin ]; then
     <string>-labels</string><string>$LABELS</string>
     <string>-runner</string><string>acp</string>
     <string>-workdir</string><string>$(xml "$WORK")</string>
+    <string>-terminal=$TERMINAL</string>
   </array>
   <key>EnvironmentVariables</key><dict><key>PATH</key><string>$(xml "$PATH")</string></dict>
   <key>RunAtLoad</key><true/>
@@ -189,7 +193,7 @@ Wants=network-online.target
 
 [Service]
 Environment=$(qenv "PATH=$PATH")
-ExecStart=$(q "$DEST") -plane $(q "$PLANE") -token $(q "$TOKEN") -labels $(q "$LABELS") -runner acp -workdir $(q "$WORK")
+ExecStart=$(q "$DEST") -plane $(q "$PLANE") -token $(q "$TOKEN") -labels $(q "$LABELS") -runner acp -workdir $(q "$WORK") -terminal=$TERMINAL
 Restart=always
 RestartSec=5
 
@@ -216,12 +220,14 @@ $token = '@TOKEN@'
 $dir = Join-Path $env:LOCALAPPDATA 'Tandemesh'
 $dest = Join-Path $dir 'tandemesh-agentd.exe'
 $work = Join-Path $dir 'work'
+# The machine's owner decides about remote shells: $env:TANDEMESH_TERMINAL = 'off'.
+$terminal = if ($env:TANDEMESH_TERMINAL -eq 'off') { 'false' } else { 'true' }
 New-Item -ItemType Directory -Force -Path $dir, $work | Out-Null
 Write-Host "Downloading tandemesh-agentd for windows/amd64..."
 Get-ScheduledTask -TaskName 'Tandemesh agentd' -ErrorAction SilentlyContinue | Stop-ScheduledTask -ErrorAction SilentlyContinue
 Get-Process tandemesh-agentd -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $dest } | Stop-Process -Force
 Invoke-WebRequest -UseBasicParsing "$plane/download/agentd/windows/amd64" -OutFile $dest
-$argv = @('-plane', $plane, '-token', $token, '-labels', 'os=windows,arch=amd64', '-runner', 'acp', '-workdir', $work) |
+$argv = @('-plane', $plane, '-token', $token, '-labels', 'os=windows,arch=amd64', '-runner', 'acp', '-workdir', $work, "-terminal=$terminal") |
   ForEach-Object { '"' + ($_ -replace '"', '\"') + '"' }
 try {
   $action = New-ScheduledTaskAction -Execute $dest -Argument ($argv -join ' ') -WorkingDirectory $dir
@@ -232,6 +238,6 @@ try {
   Write-Host "tandemesh-agentd runs at logon (scheduled task 'Tandemesh agentd')."
 } catch {
   Write-Host "Could not register a logon task ($_); starting in the foreground..."
-  & $dest -plane $plane -token $token -labels 'os=windows,arch=amd64' -runner acp -workdir $work
+  & $dest -plane $plane -token $token -labels 'os=windows,arch=amd64' -runner acp -workdir $work "-terminal=$terminal"
 }
 `

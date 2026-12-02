@@ -89,6 +89,7 @@ func main() {
 	gitPath := flag.String("git", env("TANDEMESH_GIT", ""), "git executable")
 	retain := flag.Duration("retain", 7*24*time.Hour, "workspace retention")
 	localToken := flag.String("local-token", os.Getenv("TANDEMESH_LOCAL_TOKEN"), "plane local token (desktop-managed planes)")
+	allowTerminal := flag.Bool("terminal", os.Getenv("TANDEMESH_TERMINAL") != "off", "let the plane open shells on this machine")
 	statePath := flag.String("state", env("TANDEMESH_AGENTD_STATE", defaultStatePath()), "file that keeps the machine token across restarts")
 	flag.Parse()
 
@@ -122,7 +123,7 @@ func main() {
 	host.refresh(context.Background())
 
 	m, err := registerWithState(*statePath, *plane, *token, func(tok string) (*machine, error) {
-		return register(client, *plane, tok, *name, split(*labels), host, *concurrency, collectMetrics(*dataDir))
+		return register(client, *plane, tok, *name, machineLabels(*labels, *allowTerminal), host, *concurrency, collectMetrics(*dataDir))
 	}, time.Sleep, func(format string, args ...any) { log.Warn(fmt.Sprintf(format, args...)) })
 	if err != nil {
 		log.Error("register", "err", err)
@@ -136,7 +137,9 @@ func main() {
 
 	go heartbeat(ctx, client, *plane, m.ID, host, *dataDir, log)
 	go machineJobLoop(ctx, client, *plane, m.ID, host, log)
-	go terminalLoop(ctx, client, *plane, m.ID, log)
+	if *allowTerminal {
+		go terminalLoop(ctx, client, *plane, m.ID, log)
+	}
 	go gitJobLoop(ctx, client, *plane, m.ID, *dataDir, *gitPath, log)
 	go historyScanLoop(ctx, client, *plane, m.ID, log)
 
@@ -554,4 +557,16 @@ func env(key, fallback string) string {
 		return v
 	}
 	return fallback
+}
+
+// terminalOffLabel tells the plane not to offer shells on this machine; the
+// machine also stops taking them, so the plane cannot override its owner.
+const terminalOffLabel = "terminal=off"
+
+func machineLabels(raw string, allowTerminal bool) []string {
+	labels := split(raw)
+	if !allowTerminal {
+		labels = append(labels, terminalOffLabel)
+	}
+	return labels
 }

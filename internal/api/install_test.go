@@ -49,7 +49,7 @@ func TestNewMachineFetchesInstallerWithoutCredentials(t *testing.T) {
 		t.Fatalf("installer = %d %s", resp.StatusCode, body)
 	}
 	// It runs real agents and survives a reboot as a user service.
-	for _, want := range []string{"-runner acp", "launchctl bootstrap", "systemctl --user enable"} {
+	for _, want := range []string{"-runner acp", "launchctl bootstrap", "systemctl --user enable", "TANDEMESH_TERMINAL"} {
 		if !strings.Contains(string(body), want) {
 			t.Fatalf("installer lacks %q", want)
 		}

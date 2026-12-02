@@ -161,6 +161,33 @@ paths:
               schema: { $ref: "#/components/schemas/MachineJob" }
         "404": { description: Machine not found }
         "409": { description: Machine is not online }
+  /api/v1/terminal-sessions:
+    post:
+      summary: Open a shell on an execution machine
+      description: |
+        With machineId, on that machine. With agentSessionId and no machineId,
+        on the machine that ran the session, in its worktree. A machine whose
+        agentd runs with -terminal=false carries the label terminal=off and
+        is refused.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                workspaceId: { type: string }
+                agentSessionId: { type: string }
+                machineId: { type: string }
+                shell: { type: string }
+                cwd: { type: string }
+                cols: { type: integer }
+                rows: { type: integer }
+      responses:
+        "201": { description: Created; the machine picks it up and starts the shell }
+        "403": { description: The machine's owner turned remote terminals off }
+        "404": { description: Machine not found }
+        "422": { description: No online execution machine }
   /api/v1/machines/{id}/acp-installs:
     post:
       summary: Install an ACP Registry agent on a host

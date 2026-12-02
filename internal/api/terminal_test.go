@@ -1,9 +1,12 @@
 package api
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/OpenSlash/tandemesh/internal/domain"
 )
@@ -92,5 +95,46 @@ func TestTerminalOpensInLatestRunDirectory(t *testing.T) {
 	})
 	if term.Cwd != dir {
 		t.Fatalf("cwd = %q, want %q", term.Cwd, dir)
+	}
+}
+
+func TestSessionTerminalOpensOnTheMachineThatRanIt(t *testing.T) {
+	ts, st := newTestServerWithStore(t)
+	ctx := context.Background()
+	for _, id := range []string{"mch_a", "mch_b"} {
+		if err := st.UpsertMachine(ctx, &domain.Machine{ID: id, Name: id, Status: "online", Concurrency: 1}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sess := postJSON[domain.AgentSession](t, ts.URL+"/api/v1/sessions", map[string]any{
+		"workspaceId": "ws_default", "mode": "chat", "agentId": "claude",
+	})
+	run := postJSON[domain.Run](t, ts.URL+"/api/v1/sessions/"+sess.ID+"/runs", map[string]any{"prompt": "look around"})
+	if _, ok, err := st.AssignRun(ctx, run.ID, "mch_b", time.Now().Add(time.Minute)); err != nil || !ok {
+		t.Fatalf("assign = %v %v", ok, err)
+	}
+	term := postJSON[domain.TerminalSession](t, ts.URL+"/api/v1/terminal-sessions", map[string]any{
+		"workspaceId": "ws_default", "agentSessionId": sess.ID,
+	})
+	if term.MachineID != "mch_b" {
+		t.Fatalf("terminal on %q, want the session's machine", term.MachineID)
+	}
+}
+
+func TestMachineOwnerCanRefuseTerminals(t *testing.T) {
+	ts, st := newTestServerWithStore(t)
+	if err := st.UpsertMachine(context.Background(), &domain.Machine{
+		ID: "mch_locked", Name: "locked", Status: "online", Concurrency: 1, Labels: []string{TerminalOffLabel},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	body, _ := json.Marshal(map[string]any{"workspaceId": "ws_default", "machineId": "mch_locked"})
+	resp, err := http.Post(ts.URL+"/api/v1/terminal-sessions", "application/json", bytes.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("terminal on a refusing machine = %d", resp.StatusCode)
 	}
 }
