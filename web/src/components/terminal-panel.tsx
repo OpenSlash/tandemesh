@@ -15,10 +15,13 @@ export function TerminalPanel({
   workspaceId,
   agentSessionId,
   machineId,
+  initialInput,
 }: {
   workspaceId: string
   agentSessionId?: string
   machineId?: string
+  /** Typed into the shell once it is up, without Enter: the user runs it. */
+  initialInput?: string
 }) {
   const { t } = useI18n()
   const target = { workspaceId, agentSessionId, machineId, cols: 120, rows: 32 }
@@ -141,6 +144,19 @@ export function TerminalPanel({
       .catch((e) => setError(String((e as Error).message ?? e)))
   }
   inputRef.current = write
+
+  // Wait for the prompt, so the command lands after the shell's own output.
+  const typed = useRef('')
+  useEffect(() => {
+    if (!initialInput || !terminal || terminal.status !== 'running' || !hasOutput) return
+    const key = `${terminal.id}:${initialInput}`
+    if (typed.current === key) return
+    typed.current = key
+    write(initialInput)
+    termRef.current?.focus()
+    // write closes over the current terminal, which this effect tracks.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialInput, terminal?.id, terminal?.status, hasOutput])
 
   const close = useMutation({
     mutationFn: () => api.closeTerminalSession(terminal!.id),

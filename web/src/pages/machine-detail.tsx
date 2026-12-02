@@ -207,19 +207,20 @@ export default function MachineDetailPage() {
             </div>
             {job.error && <p className="mt-2 text-[11.5px] text-err">{job.error.message}</p>}
             <div className="mt-3 overflow-hidden rounded-lg border border-line">
-              {catalog.map((runtime) => (
-                <RuntimeRow
-                  key={runtime.id}
-                  runtime={runtime}
-                  status={
+              {catalog
+                .map((runtime) => ({
+                  runtime,
+                  status:
                     details?.find((item) => item.id === runtime.id) ??
                     (detected[runtime.id]
-                      ? { id: runtime.id, status: 'ready', version: detected[runtime.id] }
-                      : { id: runtime.id, status: 'missing' })
-                  }
-                  machineId={id}
-                />
-              ))}
+                      ? ({ id: runtime.id, status: 'ready', version: detected[runtime.id] } as RuntimeStatus)
+                      : ({ id: runtime.id, status: 'missing' } as RuntimeStatus)),
+                }))
+                // What this host has, or nearly has, comes before the rest of the catalog.
+                .sort((a, b) => statusRank[a.status.status] - statusRank[b.status.status])
+                .map(({ runtime, status }) => (
+                  <RuntimeRow key={runtime.id} runtime={runtime} status={status} machineId={id} />
+                ))}
             </div>
           </section>
 
@@ -285,6 +286,14 @@ function sourceLabel(t: (key: string) => string, source: NonNullable<RuntimeStat
     default:
       return ''
   }
+}
+
+const statusRank: Record<RuntimeStatus['status'], number> = {
+  ready: 0,
+  broken: 1,
+  'adapter-missing': 2,
+  unsupported: 3,
+  missing: 4,
 }
 
 function RuntimeRow({ runtime, status, machineId }: { runtime: RuntimeInfo; status: RuntimeStatus; machineId: string }) {

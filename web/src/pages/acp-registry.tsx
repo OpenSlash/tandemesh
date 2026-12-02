@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertCircle, AlertTriangle, CheckCircle2, ExternalLink, Loader2, Search } from 'lucide-react'
+import { AlertCircle, AlertTriangle, CheckCircle2, ExternalLink, Loader2, RefreshCw, Search, Terminal } from 'lucide-react'
 import { api, waitForMachineJob, type MachineJob, type RuntimeStatus } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { cn } from '../lib/utils'
@@ -10,6 +10,8 @@ import { Input } from '../components/ui/input'
 import { MachinesTabs } from '../components/machines-tabs'
 import { AgentIcon } from '../components/agent-icon'
 import { errorMessage } from '../lib/errors'
+import { TerminalPanel } from '../components/terminal-panel'
+import { useWorkspace } from '../lib/workspace'
 
 function isOnline(machine: { status: string; lastSeen: string }) {
   return machine.status === 'online' && Date.now() - new Date(machine.lastSeen).getTime() < 45000
@@ -24,7 +26,7 @@ interface AgentRow {
   link?: string
   registryId?: string
   registryVersion?: string
-  /** Manual install command for agents the registry does not carry. */
+  /** Command that installs the agent CLI itself, which signing in needs. */
   install?: string
   known: boolean
 }
@@ -49,6 +51,7 @@ export default function AgentCatalogPage() {
 
   const catalog = catalogData?.items ?? []
   const backendFor = new Map(catalog.filter((r) => r.registryId).map((r) => [r.registryId!, r.id]))
+  const installFor = new Map(catalog.filter((r) => r.install).map((r) => [r.id, r.install]))
   const rows: AgentRow[] = [
     ...(registry?.items ?? []).map((item) => ({
       backend: backendFor.get(item.id) ?? item.id,
@@ -57,6 +60,7 @@ export default function AgentCatalogPage() {
       link: item.repository || item.website,
       registryId: item.id,
       registryVersion: item.version,
+      install: installFor.get(backendFor.get(item.id) ?? item.id),
       known: backendFor.has(item.id),
     })),
     ...catalog
@@ -87,6 +91,15 @@ export default function AgentCatalogPage() {
     },
   })
   const busy = job.isPending ? job.variables?.registryId : undefined
+  // A CLI install runs in the host's terminal, where the user sees and
+  // confirms it and can sign in afterwards.
+  const { workspaceId } = useWorkspace()
+  const [shellInstall, setShellInstall] = useState<{ row: string; host: string; command: string } | null>(null)
+  const shellAllowed = !!host && !(host.labels ?? []).includes('terminal=off')
+  const recheck = useMutation({
+    mutationFn: async (id: string) => waitForMachineJob((await api.checkMachineRuntimes(id)).id),
+    onSettled: () => void queryClient.invalidateQueries({ queryKey: ['machines'] }),
+  })
   const hostLabel = (machine: { name: string; labels: string[] }) =>
     isLocalHost(machine) ? t('acp.localHost', { name: machine.name }) : machine.name
 
@@ -128,9 +141,12 @@ export default function AgentCatalogPage() {
       <div className="mt-4 divide-y divide-line2 rounded-lg border border-line2">
         {visible.map((row) => {
           const status = statusOf.get(row.backend)
-          const fromThisRegistry = !!row.registryId && status?.registryId === row.registryId
+          // Detection names the registry agent of every catalog backend; only a
+          // registry install is one this page can uninstall.
+          const fromThisRegistry = !!row.registryId && status?.source === 'registry' && status.registryId === row.registryId
+          const rowKey = row.registryId ?? row.backend
           return (
-            <div key={row.registryId ?? row.backend} className="flex items-start gap-3 px-3 py-2.5">
+            <div key={rowKey} className="flex items-start gap-3 px-3 py-2.5">
               <AgentIcon registryId={row.registryId} name={row.name} className="mt-0.5 text-fg/80" />
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
@@ -149,8 +165,42 @@ export default function AgentCatalogPage() {
                 {status?.status === 'broken' && (
                   <p className="mt-0.5 break-all font-mono text-[10.5px] text-err/90">{status.error}</p>
                 )}
-                {row.install && status?.status !== 'ready' && (
-                  <code className="mt-1 inline-block rounded bg-panel2 px-2 py-0.5 font-mono text-[10.5px] text-muted">{row.install}</code>
+                {/* With the CLI there but its adapter missing, the registry install is the fix. */}
+                {row.install && status?.status !== 'ready' && status?.status !== 'adapter-missing' && (
+                  <div className="mt-1 flex flex-wrap items-center gap-2">
+                    <code className="inline-block rounded bg-panel2 px-2 py-0.5 font-mono text-[10.5px] text-muted">{row.install}</code>
+                    {shellAllowed && (
+                      <button
+                        type="button"
+                        className="inline-flex items-center gap-1 rounded border border-line2 px-2 py-0.5 text-[10.5px] text-muted hover:text-fg"
+                        onClick={() =>
+                          setShellInstall((open) =>
+                            open?.row === rowKey && open.host === host!.id ? null : { row: rowKey, host: host!.id, command: row.install! },
+                          )
+                        }
+                      >
+                        <Terminal className="h-3 w-3" />
+                        {t('acp.installInTerminal')}
+                      </button>
+                    )}
+                  </div>
+                )}
+                {shellInstall?.row === rowKey && shellInstall.host === host?.id && (
+                  <div className="mt-2">
+                    <div className="mb-1.5 flex flex-wrap items-center gap-2 text-[10.5px] text-muted">
+                      <span>{t('acp.installInTerminalHint')}</span>
+                      <button
+                        type="button"
+                        className="inline-flex items-center gap-1 rounded border border-line2 px-2 py-0.5 hover:text-fg disabled:opacity-50"
+                        disabled={recheck.isPending}
+                        onClick={() => recheck.mutate(host!.id)}
+                      >
+                        <RefreshCw className={cn('h-3 w-3', recheck.isPending && 'animate-spin')} />
+                        {recheck.isPending ? t('machines.checking') : t('machines.checkNow')}
+                      </button>
+                    </div>
+                    <TerminalPanel workspaceId={workspaceId || 'ws_default'} machineId={host!.id} initialInput={shellInstall.command} />
+                  </div>
                 )}
               </div>
               <div className="flex shrink-0 items-center gap-2">
