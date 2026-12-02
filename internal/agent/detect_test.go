@@ -50,7 +50,7 @@ func TestDetectRuntimesStatus(t *testing.T) {
 		{"legacy adapter", []string{"claude-code-acp"}, "claude", domain.RuntimeReady, "/bin/claude-code-acp"},
 		{"nothing installed", nil, "deepseek", domain.RuntimeMissing, "dsh"},
 		{"cli is the launcher", []string{"dsh"}, "deepseek", domain.RuntimeReady, "/bin/dsh"},
-		{"non-acp cli", []string{"goose"}, "goose", domain.RuntimeUnsupported, ""},
+		{"goose speaks acp", []string{"goose"}, "goose", domain.RuntimeReady, "/bin/goose"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

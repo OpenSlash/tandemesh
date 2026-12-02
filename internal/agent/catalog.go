@@ -28,9 +28,27 @@ var DefaultACPBackends = map[string]ACPBackendSpec{
 	"cursor":   {Command: "cursor-agent", Args: []string{"acp"}},
 	"qwen":     {Command: "qwen", Args: []string{"--acp", "--experimental-skills"}},
 	"opencode": {Command: "opencode", Args: []string{"acp"}},
+	"goose":    {Command: "goose", Args: []string{"acp"}},
+	// Launch arguments follow each agent's ACP Registry entry.
+	"github-copilot-cli": {Command: "copilot", Args: []string{"--acp"}},
+	"kimi-code":          {Command: "kimi", Args: []string{"acp"}},
+	"qoder":              {Command: "qodercli", Args: []string{"--acp"}},
+	"codebuddy-code":     {Command: "codebuddy", Args: []string{"--acp"}},
+	"cline":              {Command: "cline", Args: []string{"--acp"}},
+	"auggie":             {Command: "auggie", Args: []string{"--acp"}},
+	"kilo":               {Command: "kilo", Args: []string{"acp"}},
+	"factory-droid":      {Command: "droid", Args: []string{"exec", "--output-format", "acp-daemon"}},
+	"grok-build":         {Command: "grok", Args: []string{"agent", "stdio"}},
+	"kiro":               {Command: "kiro-cli", Args: []string{"acp"}},
+	"devin":              {Command: "devin", Args: []string{"acp"}},
 }
 
-// RuntimeCatalog lists the agent CLIs Tandemesh knows how to detect.
+// RuntimeCatalog lists the agent CLIs Tandemesh knows how to detect. The
+// ACP Registry can install most of them with one click; the catalog adds
+// detection of a CLI installed by hand and the command that installs the
+// CLI itself, which signing in usually needs. Backends added after the
+// first eight use their registry id, so agents set up from the registry
+// keep working.
 var RuntimeCatalog = []Runtime{
 	{
 		ID: "claude", Name: "Claude Code",
@@ -70,7 +88,61 @@ var RuntimeCatalog = []Runtime{
 	{
 		ID: "goose", Name: "Goose",
 		Install: "brew install block-goose-cli",
-		Docs:    "https://block.github.io/goose/", ACP: false,
+		Docs:    "https://block.github.io/goose/", ACP: true, RegistryID: "goose",
+	},
+	{
+		ID: "github-copilot-cli", Name: "GitHub Copilot CLI",
+		Command: "copilot", Install: "npm install -g @github/copilot",
+		Docs: "https://github.com/github/copilot-cli", ACP: true, RegistryID: "github-copilot-cli",
+	},
+	{
+		ID: "kimi-code", Name: "Kimi Code",
+		Command: "kimi", Install: "npm install -g @moonshot-ai/kimi-code",
+		Docs: "https://moonshotai.github.io/kimi-code/", ACP: true, RegistryID: "kimi-code",
+	},
+	{
+		ID: "qoder", Name: "Qoder CLI",
+		Command: "qodercli", Install: "npm install -g @qoder-ai/qodercli",
+		Docs: "https://qoder.com", ACP: true, RegistryID: "qoder",
+	},
+	{
+		ID: "codebuddy-code", Name: "CodeBuddy Code",
+		Command: "codebuddy", Install: "npm install -g @tencent-ai/codebuddy-code",
+		Docs: "https://www.codebuddy.cn/cli/", ACP: true, RegistryID: "codebuddy-code",
+	},
+	{
+		ID: "cline", Name: "Cline",
+		Command: "cline", Install: "npm install -g cline",
+		Docs: "https://cline.bot/cli", ACP: true, RegistryID: "cline",
+	},
+	{
+		ID: "auggie", Name: "Auggie CLI",
+		Command: "auggie", Install: "npm install -g @augmentcode/auggie",
+		Docs: "https://github.com/augmentcode/auggie", ACP: true, RegistryID: "auggie",
+	},
+	{
+		ID: "kilo", Name: "Kilo",
+		Command: "kilo", Install: "npm install -g @kilocode/cli",
+		Docs: "https://kilo.ai/", ACP: true, RegistryID: "kilo",
+	},
+	{
+		ID: "factory-droid", Name: "Factory Droid",
+		Command: "droid", Install: "npm install -g droid",
+		Docs: "https://factory.ai/product/cli", ACP: true, RegistryID: "factory-droid",
+	},
+	{
+		ID: "grok-build", Name: "Grok Build",
+		Command: "grok", Install: "npm install -g @xai-official/grok",
+		Docs: "https://x.ai/cli", ACP: true, RegistryID: "grok-build",
+	},
+	{
+		// Distributed as binaries only; the registry installs them.
+		ID: "kiro", Name: "Kiro CLI", Command: "kiro-cli",
+		Docs: "https://kiro.dev/docs/cli/acp/", ACP: true, RegistryID: "kiro",
+	},
+	{
+		ID: "devin", Name: "Devin CLI", Command: "devin",
+		Docs: "https://docs.devin.ai/cli", ACP: true, RegistryID: "devin",
 	},
 }
 

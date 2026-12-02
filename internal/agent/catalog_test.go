@@ -22,3 +22,21 @@ func TestDefaultACPBackendsCoverCatalog(t *testing.T) {
 		t.Fatal("deepseek missing from runtime catalog")
 	}
 }
+
+func TestEveryACPCatalogEntryHasALauncher(t *testing.T) {
+	registry := map[string]string{}
+	for _, runtime := range RuntimeCatalog {
+		if runtime.ACP {
+			if spec, ok := DefaultACPBackends[runtime.ID]; !ok || spec.Command == "" {
+				t.Errorf("%s has no ACP launcher", runtime.ID)
+			}
+		}
+		if runtime.RegistryID == "" {
+			continue
+		}
+		if other, dup := registry[runtime.RegistryID]; dup {
+			t.Errorf("%s and %s both claim registry agent %s", other, runtime.ID, runtime.RegistryID)
+		}
+		registry[runtime.RegistryID] = runtime.ID
+	}
+}

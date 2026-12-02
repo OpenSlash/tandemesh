@@ -93,7 +93,8 @@ func TestRuntimeCatalog(t *testing.T) {
 		t.Fatalf("catalog = %+v", catalog.Items)
 	}
 	for _, item := range catalog.Items {
-		if item.Install == "" || item.Docs == "" {
+		// Binary-only agents install from the ACP Registry instead of a command.
+		if (item.Install == "" && item.RegistryID == "") || item.Docs == "" {
 			t.Fatalf("incomplete runtime = %+v", item)
 		}
 	}
