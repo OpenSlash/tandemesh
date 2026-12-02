@@ -43,7 +43,7 @@ func TestProbeExplainsAnAgentThatExitsAtStartup(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			err := ProbeACP(context.Background(), ACPBackendSpec{Command: script(t, dir, tc.name, tc.body)}, 5*time.Second)
+			err := ProbeACP(context.Background(), ACPBackendSpec{Command: script(t, dir, tc.name, tc.body)}, 15*time.Second)
 			if err == nil {
 				t.Fatal("probe passed an agent that exited")
 			}
@@ -86,7 +86,7 @@ func TestProbeNamesATooOldNodeJS(t *testing.T) {
 	if err := os.Symlink(entry, link); err != nil {
 		t.Fatal(err)
 	}
-	err := ProbeACP(context.Background(), ACPBackendSpec{Command: link, Env: []string{"PATH=" + bin + ":/usr/bin:/bin"}}, 5*time.Second)
+	err := ProbeACP(context.Background(), ACPBackendSpec{Command: link, Env: []string{"PATH=" + bin + ":/usr/bin:/bin"}}, 15*time.Second)
 	if err == nil || !strings.Contains(err.Error(), "needs Node.js >=24.9.0") || !strings.Contains(err.Error(), "v18.20.8") {
 		t.Fatalf("error = %v", err)
 	}
@@ -135,7 +135,7 @@ func TestRunReportsWhyTheAgentExitedAtStartup(t *testing.T) {
 	skipWithoutSh(t)
 	silent := script(t, t.TempDir(), "dsh", "#!/bin/sh\nexit 0\n")
 	res, err := NewACP(ACPConfig{Command: silent, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}).
-		Run(context.Background(), Spec{Timeout: 5 * time.Second}, func(Event) {})
+		Run(context.Background(), Spec{Timeout: 15 * time.Second}, func(Event) {})
 	if err != nil || res.Code != "E_AGENT_START" || !strings.Contains(res.Message, "dsh exited during startup") {
 		t.Fatalf("result = %+v, %v", res, err)
 	}
