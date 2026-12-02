@@ -290,6 +290,12 @@ function RuntimeRow({ runtime, status, machineId }: { runtime: RuntimeInfo; stat
             <span className="text-warn">{t('machines.statusAdapterMissing')}</span>
           </>
         )}
+        {status.status === 'broken' && (
+          <>
+            <AlertTriangle className="h-3.5 w-3.5 text-err" />
+            <span className="text-err">{t('machines.statusBroken')}</span>
+          </>
+        )}
         {status.status === 'unsupported' && (
           <>
             <AlertCircle className="h-3.5 w-3.5 text-muted/60" />
@@ -308,6 +314,12 @@ function RuntimeRow({ runtime, status, machineId }: { runtime: RuntimeInfo; stat
           <span className="text-[10.5px] text-muted">
             {t('machines.adapterMissingHint', { launcher: status.launcher ?? '' })}
           </span>
+          {installLink}
+        </div>
+      )}
+      {status.status === 'broken' && (
+        <div className="flex w-full flex-wrap items-center gap-2 pl-5">
+          <span className="break-all font-mono text-[10.5px] text-err/90">{status.error}</span>
           {installLink}
         </div>
       )}

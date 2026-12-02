@@ -857,7 +857,8 @@ components:
       properties:
         id: { type: string }
         name: { type: string }
-        status: { type: string, enum: [ready, adapter-missing, missing, unsupported] }
+        status: { type: string, enum: [ready, adapter-missing, broken, missing, unsupported] }
+        error: { type: string, description: Why a broken launcher cannot start }
         version: { type: string }
         cli: { type: string, description: Resolved path of the agent CLI }
         launcher: { type: string, description: ACP command the host starts, or would start }

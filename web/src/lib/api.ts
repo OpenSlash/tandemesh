@@ -504,7 +504,7 @@ export interface RuntimeInfo {
   registryId?: string
 }
 
-export type RuntimeState = 'ready' | 'adapter-missing' | 'missing' | 'unsupported'
+export type RuntimeState = 'ready' | 'adapter-missing' | 'broken' | 'missing' | 'unsupported'
 
 export interface RuntimeStatus {
   id: string
@@ -516,6 +516,8 @@ export interface RuntimeStatus {
   source?: 'flag' | 'custom' | 'registry' | 'path'
   registryId?: string
   registryVersion?: string
+  /** Why a broken launcher cannot start. */
+  error?: string
 }
 
 export interface MachineJob {

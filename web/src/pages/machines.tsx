@@ -42,7 +42,7 @@ export default function MachinesPage() {
           const runtimes = Object.entries(machine.runtimes ?? {})
           // Installed CLIs that cannot run yet stay visible, so they do not
           // look undetected.
-          const needsAdapter = (machine.runtimeDetails ?? []).filter((item) => item.status === 'adapter-missing')
+          const needsAdapter = (machine.runtimeDetails ?? []).filter((item) => item.status === 'adapter-missing' || item.status === 'broken')
           return (
             <div key={machine.id} className="rounded-lg border border-line bg-panel/40 p-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
@@ -116,10 +116,10 @@ export default function MachinesPage() {
                         key={item.id}
                         to={`/machines/${machine.id}`}
                         className="inline-flex items-center gap-1 rounded bg-warn/10 px-1.5 py-0.5 font-mono text-[10.5px] text-warn hover:underline"
-                        title={t('machines.adapterMissingHint', { launcher: item.launcher ?? '' })}
+                        title={item.status === 'broken' ? item.error : t('machines.adapterMissingHint', { launcher: item.launcher ?? '' })}
                       >
                         <AgentIcon registryId={registryIdOf.get(item.id)} name={item.id} className="h-3 w-3" />
-                        {item.id} <span className="font-sans">· {t('machines.statusAdapterMissing')}</span>
+                        {item.id} <span className="font-sans">· {t(item.status === 'broken' ? 'machines.statusBroken' : 'machines.statusAdapterMissing')}</span>
                       </Link>
                     ))}
                     {runtimes.length === 0 && needsAdapter.length === 0 && (

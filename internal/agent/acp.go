@@ -194,6 +194,10 @@ func (a *ACP) Run(ctx context.Context, spec Spec, emit Emitter) (Result, error) 
 	defer stop()
 
 	negotiated, err := initializeACP(runCtx, client, a.cfg.Protocol)
+	if errors.Is(err, errAgentClosed) {
+		// "connection closed: EOF" says nothing; say what exited and why.
+		return Result{Status: "failed", Code: "E_AGENT_START", Message: startupFailure(cmd, waitExit(cmd, 2*time.Second), stderr.String())}, nil
+	}
 	if err != nil {
 		return rpcFailure(err, stderr.String()), nil
 	}
@@ -809,7 +813,7 @@ func (c *rpcClient) call(ctx context.Context, method string, params any, timeout
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	case <-c.closed:
-		return nil, fmt.Errorf("agent connection closed: %v", c.readErr)
+		return nil, fmt.Errorf("%w: %v", errAgentClosed, c.readErr)
 	case <-timer.C:
 		return nil, fmt.Errorf("timeout waiting for %s", method)
 	case msg := <-ch:

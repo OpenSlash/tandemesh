@@ -146,6 +146,9 @@ export default function AgentCatalogPage() {
                 {status?.status === 'adapter-missing' && (
                   <p className="mt-0.5 text-[10.5px] text-warn">{t('machines.adapterMissingHint', { launcher: status.launcher ?? '' })}</p>
                 )}
+                {status?.status === 'broken' && (
+                  <p className="mt-0.5 break-all font-mono text-[10.5px] text-err/90">{status.error}</p>
+                )}
                 {row.install && status?.status !== 'ready' && (
                   <code className="mt-1 inline-block rounded bg-panel2 px-2 py-0.5 font-mono text-[10.5px] text-muted">{row.install}</code>
                 )}
@@ -199,7 +202,9 @@ function HostStatus({ status }: { status?: RuntimeStatus }) {
       : t('machines.statusReady')
     : status.status === 'adapter-missing'
       ? t('machines.statusAdapterMissing')
-      : t('machines.statusUnsupported')
+      : status.status === 'broken'
+        ? t('machines.statusBroken')
+        : t('machines.statusUnsupported')
   return (
     <span className={cn('inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px]', ready ? 'bg-ok/15 text-ok' : 'bg-warn/10 text-warn')}>
       <Icon className="h-3 w-3" />

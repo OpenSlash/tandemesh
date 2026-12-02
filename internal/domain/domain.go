@@ -180,6 +180,7 @@ const (
 	RuntimeAdapterMissing = "adapter-missing" // the CLI is installed but its ACP adapter is not
 	RuntimeMissing        = "missing"         // neither the CLI nor a launcher is installed
 	RuntimeUnsupported    = "unsupported"     // the CLI is installed but does not speak ACP
+	RuntimeBroken         = "broken"          // the launcher resolves but exits before it answers
 )
 
 // RuntimeStatus is one backend as seen by an execution host.
@@ -197,6 +198,8 @@ type RuntimeStatus struct {
 	// RegistryID and RegistryVersion identify an ACP Registry install.
 	RegistryID      string `json:"registryId,omitempty"`
 	RegistryVersion string `json:"registryVersion,omitempty"`
+	// Error says why a broken launcher cannot start.
+	Error string `json:"error,omitempty"`
 }
 
 // Machine job kinds. Jobs are queued by the plane and executed by the host.

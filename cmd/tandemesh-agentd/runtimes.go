@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"sort"
 	"sync"
+	"time"
 
 	"github.com/OpenSlash/tandemesh/internal/agent"
 	"github.com/OpenSlash/tandemesh/internal/domain"
@@ -34,10 +35,20 @@ func (h *runtimeHost) refresh(ctx context.Context) {
 	if err != nil {
 		h.log.Warn("list ACP registry installs", "err", err)
 	}
-	det := agent.DetectRuntimes(ctx, agent.DetectOptions{Installs: installs, Custom: h.custom, Overrides: h.overrides})
+	opts := agent.DetectOptions{Installs: installs, Custom: h.custom, Overrides: h.overrides}
+	if h.router != nil {
+		// Only a host that runs agents starts them to check they can.
+		opts.Probe = func(ctx context.Context, spec agent.ACPBackendSpec) error {
+			return agent.ProbeACP(ctx, spec, 10*time.Second)
+		}
+	}
+	det := agent.DetectRuntimes(ctx, opts)
 
 	runtimes := map[string]string{}
 	for _, st := range det.Statuses {
+		if st.Status == domain.RuntimeBroken {
+			h.log.Warn("agent cannot start", "backend", st.ID, "err", st.Error)
+		}
 		if st.Status == domain.RuntimeReady {
 			version := st.Version
 			if version == "" {

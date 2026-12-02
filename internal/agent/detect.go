@@ -37,6 +37,9 @@ type DetectOptions struct {
 	Overrides map[string]ACPBackendSpec
 	LookPath  func(string) (string, error)
 	Version   func(ctx context.Context, path string) string
+	// Probe starts a resolved launcher to see that it can run; nil skips
+	// it. An error marks the backend broken.
+	Probe func(ctx context.Context, spec ACPBackendSpec) error
 }
 
 // Detection is what a host can run and why.
@@ -163,6 +166,9 @@ func DetectRuntimes(ctx context.Context, opts DetectOptions) Detection {
 		}(i, path)
 	}
 	wg.Wait()
+	if opts.Probe != nil {
+		probeBackends(ctx, &det, opts.Probe)
+	}
 	// Without a CLI, the registry install's version is the best we have.
 	for i := range det.Statuses {
 		if det.Statuses[i].Version == "" {
@@ -235,4 +241,29 @@ func cliVersion(ctx context.Context, path string) string {
 		version = "installed"
 	}
 	return version
+}
+
+// probeBackends starts every ready launcher at once, so a slow one costs
+// its own timeout rather than the sum of all.
+func probeBackends(ctx context.Context, det *Detection, probe func(context.Context, ACPBackendSpec) error) {
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	for i := range det.Statuses {
+		st := &det.Statuses[i]
+		spec, ok := det.Backends[st.ID]
+		if st.Status != domain.RuntimeReady || !ok {
+			continue
+		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if err := probe(ctx, spec); err != nil {
+				mu.Lock()
+				st.Status, st.Error = domain.RuntimeBroken, err.Error()
+				delete(det.Backends, st.ID)
+				mu.Unlock()
+			}
+		}()
+	}
+	wg.Wait()
 }
