@@ -44,6 +44,7 @@ import SettingsPlanePage from './pages/settings-plane'
 import { PlaneOnboarding } from './components/plane-setup'
 import { isDesktopRuntime } from './components/app-topbar'
 import { desktopApi, type DesktopPlane } from './lib/desktop'
+import { setLocalHostName } from './lib/hosts'
 
 export default function App() {
   const [auth, setAuth] = useState<'loading' | 'ok' | 'login'>('loading')
@@ -56,7 +57,13 @@ export default function App() {
       .then((resp) => setAuth(resp.ok ? 'ok' : 'login'))
       .catch(() => setAuth('login'))
     if (isDesktopRuntime()) {
-      desktopApi.plane().then(setPlane, () => setPlane(null))
+      desktopApi.plane().then(
+        (p) => {
+          setLocalHostName(p.hostname)
+          setPlane(p)
+        },
+        () => setPlane(null),
+      )
     }
   }, [])
 

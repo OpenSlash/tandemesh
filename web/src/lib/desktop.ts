@@ -39,6 +39,8 @@ export interface DesktopPlane {
   agentdError?: string
   /** The local plane's access token, for another desktop on the LAN. */
   accessToken?: string
+  /** The name this computer's agentd registers under. */
+  hostname?: string
 }
 
 export interface DesktopPlaneInput {

@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 )
 
 type localAgentd struct {
@@ -30,6 +31,16 @@ func findAgentdBinary() string {
 		}
 	}
 	return ""
+}
+
+// agentdHostname is the machine name agentd picks for itself: macOS
+// reports the Bonjour name, whose suffix agentd drops.
+func agentdHostname() string {
+	h, err := os.Hostname()
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSuffix(h, ".local")
 }
 
 func dataDirPath() string {

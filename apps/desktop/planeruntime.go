@@ -135,12 +135,15 @@ type planeStatus struct {
 	// AccessToken lets another desktop on the LAN use this plane as its
 	// remote plane. The page already runs with it.
 	AccessToken string `json:"accessToken,omitempty"`
+	// Hostname is the name this computer's agentd registers under, so the UI
+	// can tell it apart from other desktops sharing the plane.
+	Hostname string `json:"hostname,omitempty"`
 }
 
 func (p *planeRuntime) status() planeStatus {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	s := planeStatus{Configured: p.configured, Switchable: p.fixed == "", Mode: p.cfg.Mode, Agentd: p.agentd != nil, AgentdErr: p.agentdErr}
+	s := planeStatus{Configured: p.configured, Switchable: p.fixed == "", Mode: p.cfg.Mode, Agentd: p.agentd != nil, AgentdErr: p.agentdErr, Hostname: agentdHostname()}
 	if p.fixed != "" {
 		s.Configured, s.Mode, s.URL = true, "remote", p.fixed
 	} else if p.cfg.Mode == "remote" {
