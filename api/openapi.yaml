@@ -121,8 +121,10 @@ paths:
       description: |
         Authenticates with the join token (or a one-time join token) in the body.
         The response carries a machine token, shown once; registering again
-        rotates it. Daemon routes require it in the X-Tandemesh-Machine-Token
-        header (the `token` query parameter on /ws).
+        with a join token rotates it. A machine that registered before may send
+        its machine token as `token` instead: it keeps its id and token, so a
+        restart needs no new join token. Daemon routes require it in the
+        X-Tandemesh-Machine-Token header (the `token` query parameter on /ws).
       responses:
         "201":
           description: Registered

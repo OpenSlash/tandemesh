@@ -867,7 +867,13 @@ func (s *Server) registerMachine(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "E_BODY", err.Error())
 		return
 	}
-	if !s.authorizeMachineToken(r.Context(), req.Token) {
+	// A machine that registered before comes back with its machine token,
+	// so restarts need no new join token and keep the machine's identity.
+	knownID, known := "", false
+	if strings.HasPrefix(req.Token, "mtk_") {
+		knownID, known = s.machineForToken(r.Context(), req.Token)
+	}
+	if !known && !s.authorizeMachineToken(r.Context(), req.Token) {
 		writeErr(w, http.StatusUnauthorized, "E_JOIN_TOKEN", "invalid join token")
 		return
 	}
@@ -878,7 +884,9 @@ func (s *Server) registerMachine(w http.ResponseWriter, r *http.Request) {
 		req.Concurrency = 2
 	}
 	machineID := "mch_" + ulid.Make().String()
-	if existing, err := s.store.GetMachineByName(r.Context(), req.Name); err != nil {
+	if known {
+		machineID = knownID
+	} else if existing, err := s.store.GetMachineByName(r.Context(), req.Name); err != nil {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 		return
 	} else if existing != nil {
@@ -906,12 +914,16 @@ func (s *Server) registerMachine(w http.ResponseWriter, r *http.Request) {
 	} else if n > 0 {
 		s.log.Info("exited stale terminals", "machine", m.ID, "terminals", n)
 	}
-	token, err := s.issueMachineToken(r.Context(), m.ID)
-	if err != nil {
-		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
-		return
+	// The machine keeps its token: a new one it failed to save would lock it out.
+	token := req.Token
+	if !known {
+		var err error
+		if token, err = s.issueMachineToken(r.Context(), m.ID); err != nil {
+			writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+			return
+		}
 	}
-	s.log.Info("machine registered", "machine", m.ID, "name", m.Name)
+	s.log.Info("machine registered", "machine", m.ID, "name", m.Name, "returning", known)
 	writeJSON(w, http.StatusCreated, registeredMachine{Machine: m, MachineToken: token})
 }
 

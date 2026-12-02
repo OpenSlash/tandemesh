@@ -169,3 +169,27 @@ func TestReRegisteringExitsStaleTerminals(t *testing.T) {
 		t.Fatalf("pending terminal after restart = %s", got.Status)
 	}
 }
+
+func TestMachineRegistersAgainWithItsMachineToken(t *testing.T) {
+	ts := newTestServer(t)
+	join := postJSON[struct{ Token string }](t, ts.URL+"/api/v1/machines/join-token", map[string]any{})
+	type registered struct {
+		ID           string `json:"id"`
+		MachineToken string `json:"machineToken"`
+	}
+	first := postJSON[registered](t, ts.URL+"/api/v1/machines/register", map[string]any{"token": join.Token, "name": "laptop"})
+	// After a restart the join token is spent; the machine token still works,
+	// even if the host was renamed meanwhile.
+	again := postJSON[registered](t, ts.URL+"/api/v1/machines/register", map[string]any{"token": first.MachineToken, "name": "laptop-renamed"})
+	if again.ID != first.ID || again.MachineToken != first.MachineToken {
+		t.Fatalf("first = %+v, again = %+v", first, again)
+	}
+	resp, err := http.Post(ts.URL+"/api/v1/machines/register", "application/json", bytesReader([]byte(`{"token":"mtk_forged","name":"x"}`)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("forged machine token = %d", resp.StatusCode)
+	}
+}
