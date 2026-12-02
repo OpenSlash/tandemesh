@@ -339,6 +339,8 @@ func (s *Server) Router() http.Handler {
 		r.Get("/runtimes", s.listRuntimes)
 		r.Get("/system/info", s.systemInfo)
 		r.Post("/machines/join-token", s.createMachineJoinToken)
+		r.Post("/migration/export", s.exportMigration)
+		r.Post("/migration/import", s.importMigration)
 		r.Post("/machines/register", s.registerMachine)
 		r.Post("/integrations/connect", s.connectProvider)
 		r.Get("/integrations/github/oauth/status", s.githubOAuthStatus)

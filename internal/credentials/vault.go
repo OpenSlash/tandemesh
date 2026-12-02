@@ -71,12 +71,10 @@ func (v *Vault) Put(ctx context.Context, cred integration.Credential) error {
 	if err != nil {
 		return err
 	}
-	nonce := make([]byte, v.aead.NonceSize())
-	if _, err := rand.Read(nonce); err != nil {
+	ciphertext, err := v.Seal(raw)
+	if err != nil {
 		return err
 	}
-	sealed := v.aead.Seal(nonce, nonce, raw, nil)
-	ciphertext := "v1:" + base64.StdEncoding.EncodeToString(sealed)
 
 	kind := "token"
 	if cred.RefreshToken != "" {
@@ -98,13 +96,9 @@ func (v *Vault) Get(ctx context.Context, provider, subject string) (integration.
 	if err != nil || !ok {
 		return integration.Credential{}, false, err
 	}
-	raw, err := decode(ciphertext)
+	plain, err := v.Open(ciphertext)
 	if err != nil {
 		return integration.Credential{}, false, err
-	}
-	plain, err := v.aead.Open(nil, raw[:v.aead.NonceSize()], raw[v.aead.NonceSize():], nil)
-	if err != nil {
-		return integration.Credential{}, false, fmt.Errorf("decrypt credential: %w", err)
 	}
 	var cred integration.Credential
 	if err := json.Unmarshal(plain, &cred); err != nil {
@@ -128,4 +122,30 @@ func decode(value string) ([]byte, error) {
 		return base64.StdEncoding.DecodeString(strings.TrimPrefix(value, "v1:"))
 	}
 	return base64.StdEncoding.DecodeString(value)
+}
+
+// Open decrypts a stored ciphertext, for moving credentials to a plane with
+// another master key.
+func (v *Vault) Open(ciphertext string) ([]byte, error) {
+	raw, err := decode(ciphertext)
+	if err != nil {
+		return nil, err
+	}
+	if len(raw) < v.aead.NonceSize() {
+		return nil, errors.New("decrypt credential: ciphertext too short")
+	}
+	plain, err := v.aead.Open(nil, raw[:v.aead.NonceSize()], raw[v.aead.NonceSize():], nil)
+	if err != nil {
+		return nil, fmt.Errorf("decrypt credential: %w", err)
+	}
+	return plain, nil
+}
+
+// Seal encrypts plaintext the way Put stores it.
+func (v *Vault) Seal(plain []byte) (string, error) {
+	nonce := make([]byte, v.aead.NonceSize())
+	if _, err := rand.Read(nonce); err != nil {
+		return "", err
+	}
+	return "v1:" + base64.StdEncoding.EncodeToString(v.aead.Seal(nonce, nonce, plain, nil)), nil
 }

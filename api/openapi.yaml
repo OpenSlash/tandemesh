@@ -581,6 +581,53 @@ paths:
         - { name: id, in: path, required: true, schema: { type: string } }
       responses:
         "200": { description: The cancelled group run }
+  /api/v1/migration/export:
+    post:
+      summary: Export this plane's setup for another plane
+      description: |
+        Returns a migration bundle: workspaces, agents, groups, connections,
+        credentials, rules, automations, workflows, skills and tasks, plus
+        run and conversation history when history is true. Credentials are
+        re-encrypted with the passphrase. Machines, worktrees, terminals,
+        mobile tokens, sync state and the audit log are not exported.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [passphrase]
+              properties:
+                passphrase: { type: string, minLength: 8 }
+                history: { type: boolean }
+      responses:
+        "200": { description: The migration bundle (JSON attachment) }
+        "400": { description: Passphrase shorter than 8 characters }
+  /api/v1/migration/import:
+    post:
+      summary: Import a migration bundle
+      description: |
+        Rows whose key already exists are left unchanged, so importing twice
+        is harmless. Credentials are re-encrypted with this plane's master key.
+      parameters:
+        - { name: X-Tandemesh-Passphrase, in: header, schema: { type: string }, description: Passphrase the bundle was exported with }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, description: Bundle returned by /api/v1/migration/export }
+      responses:
+        "200":
+          description: Rows inserted per table
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  imported: { type: object, additionalProperties: { type: integer } }
+                  total: { type: integer }
+        "400": { description: Not a migration bundle, or a table outside the format }
+        "401": { description: Wrong passphrase }
   /webhooks/{provider}/{target}:
     post:
       summary: Platform webhook
