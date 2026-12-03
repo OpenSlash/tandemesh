@@ -126,8 +126,9 @@ jobs:
           gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber \
             bin/Tandemesh-Setup-amd64.exe bin/update-windows-amd64.json
 
-  # Machines joined from the Hosts page download the agentd matching their
-  # plane's version from here. agentd has no cgo, so one runner builds all.
+  # Machines joined from the Hosts page download the installer and the
+  # agentd matching their plane's version from here. agentd has no cgo, so
+  # one runner builds all.
   agentd:
     needs: draft
     runs-on: ubuntu-latest
@@ -148,6 +149,8 @@ jobs:
             GOOS="$os" GOARCH="$arch" go build -trimpath -buildvcs=false -ldflags="-w -s -X main.version=${TAG#v}" -o "$out" ./cmd/tandemesh-agentd
           done
           (cd dist && sha256sum tandemesh-agentd-* > agentd-checksums.txt)
+          # The Hosts page runs the installer from here; planes do not serve it.
+          cp scripts/install-agentd.sh scripts/install-agentd.ps1 dist/
       - name: Upload
         run: gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber dist/*
 

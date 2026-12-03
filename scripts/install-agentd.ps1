@@ -1,0 +1,62 @@
+# Installs tandemesh-agentd and joins this machine to a Tandemesh plane.
+# The Hosts page of the plane gives the full command, for example:
+#
+#   powershell -NoProfile -ExecutionPolicy Bypass -Command "& ([scriptblock]::Create((irm https://github.com/OpenSlash/tandemesh/releases/download/v0.2.0/install-agentd.ps1))) -Plane https://plane.example.com -Token mjt_..."
+#
+# agentd runs as a logon task, so the machine comes back after a reboot. The
+# join token is single use: agentd saves the machine token it gets and
+# registers with that from then on.
+param(
+  [string]$Plane = $env:TANDEMESH_PLANE_URL,
+  [string]$Token = $env:TANDEMESH_JOIN_TOKEN,
+  # agentd release to install; default: the newest release.
+  [string]$Version = '',
+  [string]$ReleaseUrl = $(if ($env:TANDEMESH_RELEASE_URL) { $env:TANDEMESH_RELEASE_URL } else { 'https://github.com/OpenSlash/tandemesh/releases/download' }),
+  # Refuse remote terminals from the plane.
+  [switch]$NoTerminal
+)
+$ErrorActionPreference = 'Stop'
+if (-not $Plane -or -not $Token) {
+  throw 'usage: install-agentd.ps1 -Plane URL -Token TOKEN (copy the command from the plane''s Hosts page)'
+}
+$Plane = $Plane.TrimEnd('/')
+$ReleaseUrl = $ReleaseUrl.TrimEnd('/')
+$terminal = if ($NoTerminal -or $env:TANDEMESH_TERMINAL -eq 'off') { 'false' } else { 'true' }
+if (-not $Version) {
+  # Every release so far is a prerelease, which /releases/latest skips.
+  $Version = (Invoke-RestMethod 'https://api.github.com/repos/OpenSlash/tandemesh/releases?per_page=1')[0].tag_name
+}
+$Version = $Version.TrimStart('v')
+
+$asset = 'tandemesh-agentd-windows-amd64.exe'
+$dir = Join-Path $env:LOCALAPPDATA 'Tandemesh'
+$dest = Join-Path $dir 'tandemesh-agentd.exe'
+$work = Join-Path $dir 'work'
+$tmp = Join-Path $env:TEMP $asset
+New-Item -ItemType Directory -Force -Path $dir, $work | Out-Null
+Write-Host "Downloading tandemesh-agentd $Version for windows/amd64..."
+Invoke-WebRequest -UseBasicParsing "$ReleaseUrl/v$Version/$asset" -OutFile $tmp
+$sums = (Invoke-WebRequest -UseBasicParsing "$ReleaseUrl/v$Version/agentd-checksums.txt").Content
+$want = ($sums -split "`n" | Where-Object { $_ -match "\s\*?$([regex]::Escape($asset))\s*$" } | ForEach-Object { ($_ -split '\s+')[0] }) | Select-Object -First 1
+$got = (Get-FileHash -Algorithm SHA256 $tmp).Hash.ToLower()
+if (-not $want -or $want.ToLower() -ne $got) {
+  Remove-Item $tmp -Force
+  throw "checksum mismatch for $asset; not installing"
+}
+Get-ScheduledTask -TaskName 'Tandemesh agentd' -ErrorAction SilentlyContinue | Stop-ScheduledTask -ErrorAction SilentlyContinue
+Get-Process tandemesh-agentd -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $dest } | Stop-Process -Force
+Move-Item -Force $tmp $dest
+
+$argv = @('-plane', $Plane, '-token', $Token, '-labels', 'os=windows,arch=amd64', '-runner', 'acp', '-workdir', $work, "-terminal=$terminal") |
+  ForEach-Object { '"' + ($_ -replace '"', '\"') + '"' }
+try {
+  $action = New-ScheduledTaskAction -Execute $dest -Argument ($argv -join ' ') -WorkingDirectory $dir
+  $trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
+  $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1)
+  Register-ScheduledTask -TaskName 'Tandemesh agentd' -Action $action -Trigger $trigger -Settings $settings -Force | Out-Null
+  Start-ScheduledTask -TaskName 'Tandemesh agentd'
+  Write-Host "tandemesh-agentd runs at logon (scheduled task 'Tandemesh agentd')."
+} catch {
+  Write-Host "Could not register a logon task ($_); starting in the foreground..."
+  & $dest -plane $Plane -token $Token -labels 'os=windows,arch=amd64' -runner acp -workdir $work "-terminal=$terminal"
+}
