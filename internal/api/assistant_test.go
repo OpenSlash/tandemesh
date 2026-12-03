@@ -133,3 +133,34 @@ func TestOtherAgentsGetNoPlaneTools(t *testing.T) {
 		t.Fatalf("a plain agent got %v", leased.MCPServers)
 	}
 }
+
+func TestASessionShowsWhyItsRunFailed(t *testing.T) {
+	ts, st := newAssistantPlane(t)
+	ctx := t.Context()
+	mtk := testMachineToken(t, st, "mch_desk")
+	_, sess := call(t, http.MethodPost, ts.URL+"/api/v1/sessions", "desk-token", map[string]any{"workspaceId": "ws_default", "mode": "chat", "agentId": "claude"})
+	sid := sess["id"].(string)
+	_, run := call(t, http.MethodPost, ts.URL+"/api/v1/sessions/"+sid+"/runs", "desk-token", map[string]any{"prompt": "hello"})
+	id := run["id"].(string)
+	fence, ok, err := st.AssignRun(ctx, id, "mch_desk", time.Now().Add(time.Minute))
+	if err != nil || !ok {
+		t.Fatalf("assign = %v %v", ok, err)
+	}
+	if _, err := st.UpdateStatus(ctx, id, domain.RunLeased, domain.RunRunning, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	machineDo[map[string]string](t, http.MethodPost, ts.URL+"/api/v1/agentd/runs/"+id+"/finish", mtk, map[string]any{
+		"status": "failed", "code": "E_AGENT_RPC", "message": "Gemini API key is missing", "fence": fence,
+	})
+	_, out := call(t, http.MethodGet, ts.URL+"/api/v1/sessions/"+sid+"/messages", "desk-token", nil)
+	found := false
+	for _, m := range out["messages"].([]any) {
+		msg := m.(map[string]any)
+		if msg["kind"] == "error" && msg["text"] == "E_AGENT_RPC: Gemini API key is missing" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("messages = %v", out["messages"])
+	}
+}

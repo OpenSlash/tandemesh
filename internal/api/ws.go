@@ -225,6 +225,9 @@ func (s *Server) handleDaemonMessage(ctx context.Context, machineID string, msg 
 			"code":   payload.Code,
 		})
 		if status == domain.RunFailed {
+			s.recordSessionFailure(ctx, msg.RunID, payload.Code, payload.Message)
+		}
+		if status == domain.RunFailed {
 			s.pushNotification(ctx, run.WorkspaceID, "run.failed", "运行失败："+run.Snapshot.Title, payload.Message, "/runs/"+run.ID)
 		}
 		if dispatch, err := s.store.ActiveDispatchByRun(ctx, run.ID); err == nil && dispatch != nil {

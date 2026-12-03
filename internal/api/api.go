@@ -1182,6 +1182,9 @@ func (s *Server) finishRun(w http.ResponseWriter, r *http.Request) {
 		"status": string(status),
 		"code":   req.Code,
 	})
+	if status == domain.RunFailed {
+		s.recordSessionFailure(r.Context(), id, req.Code, req.Message)
+	}
 	if run, err := s.store.GetRun(r.Context(), id); err == nil && run != nil {
 		s.enqueueWritebacks(r.Context(), run)
 	}

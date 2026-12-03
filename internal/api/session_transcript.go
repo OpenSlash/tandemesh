@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"strings"
 
 	"github.com/OpenSlash/tandemesh/internal/domain"
 )
@@ -81,4 +82,26 @@ func mergeTranscript(raw []*domain.SessionMessage) []sessionMessage {
 func mergeable(prev, next sessionMessage) bool {
 	return prev.RunID == next.RunID && prev.Role == "assistant" && next.Role == "assistant" &&
 		prev.Kind == next.Kind && (prev.Kind == "message.chunk" || prev.Kind == "thought")
+}
+
+// recordSessionFailure puts a failed run's reason in its session's
+// transcript, which otherwise ends without saying why.
+func (s *Server) recordSessionFailure(ctx context.Context, runID, code, message string) {
+	message = strings.TrimSpace(message)
+	if message == "" {
+		return
+	}
+	run, err := s.store.GetRun(ctx, runID)
+	if err != nil || run == nil || run.SessionID == "" {
+		return
+	}
+	text := message
+	if code != "" {
+		text = code + ": " + message
+	}
+	if _, err := s.store.AppendSessionMessage(ctx, &domain.SessionMessage{
+		SessionID: run.SessionID, RunID: runID, Role: "system", Kind: "error", Text: text,
+	}); err != nil {
+		s.log.Warn("append session failure", "run", runID, "err", err)
+	}
 }
