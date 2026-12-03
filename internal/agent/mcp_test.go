@@ -1,6 +1,12 @@
 package agent
 
-import "testing"
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"testing"
+)
 
 func TestMCPServersPayload(t *testing.T) {
 	servers := []MCPServer{
@@ -8,7 +14,7 @@ func TestMCPServersPayload(t *testing.T) {
 		{Name: "web", URL: "https://mcp.example.com/sse"},
 		{Name: ""},
 	}
-	out := mcpServersPayload(servers)
+	out := mcpServersPayload(servers, 1)
 	if len(out) != 2 {
 		t.Fatalf("payload = %+v", out)
 	}
@@ -32,7 +38,7 @@ func TestMCPServersPayload(t *testing.T) {
 }
 
 func TestHTTPMCPServerCarriesHeaders(t *testing.T) {
-	out := mcpServersPayload([]MCPServer{{Name: "plane", URL: "http://127.0.0.1:8080/api/v1/mcp", Headers: map[string]string{"Authorization": "Bearer x"}}})
+	out := mcpServersPayload([]MCPServer{{Name: "plane", URL: "http://127.0.0.1:8080/api/v1/mcp", Headers: map[string]string{"Authorization": "Bearer x"}}}, 2)
 	got := out[0].(map[string]any)
 	headers, _ := got["headers"].([]map[string]string)
 	if got["type"] != "http" || len(headers) != 1 || headers[0]["name"] != "Authorization" || headers[0]["value"] != "Bearer x" {
@@ -56,10 +62,57 @@ func TestHTTPServersAreBridgedForAgentsWithoutHTTP(t *testing.T) {
 }
 
 func TestStdioServersCarryEnvAsPairs(t *testing.T) {
-	got := mcpServersPayload([]MCPServer{{Name: "fs", Command: "npx", Env: map[string]string{"B": "2", "A": "1"}}})[0].(map[string]any)
+	got := mcpServersPayload([]MCPServer{{Name: "fs", Command: "npx", Env: map[string]string{"B": "2", "A": "1"}}}, 1)[0].(map[string]any)
 	env, _ := got["env"].([]map[string]string)
 	args, _ := got["args"].([]string)
 	if len(env) != 2 || env[0]["name"] != "A" || env[0]["value"] != "1" || args == nil {
 		t.Fatalf("stdio server = %+v", got)
+	}
+}
+
+func TestStdioServersAreTypedOnlyInProtocolTwo(t *testing.T) {
+	servers := []MCPServer{{Name: "fs", Command: "npx"}}
+	if _, typed := mcpServersPayload(servers, 1)[0].(map[string]any)["type"]; typed {
+		t.Fatal("v1 stdio server carries a type")
+	}
+	if got := mcpServersPayload(servers, 2)[0].(map[string]any)["type"]; got != "stdio" {
+		t.Fatalf("v2 stdio type = %v", got)
+	}
+}
+
+// fakeInitialize answers initialize with result and returns what the client read.
+func fakeInitialize(t *testing.T, result string) acpCapabilities {
+	t.Helper()
+	toAgent, fromClient := io.Pipe()
+	toClient, fromAgent := io.Pipe()
+	go func() {
+		dec := json.NewDecoder(toAgent)
+		for {
+			var req struct {
+				ID int `json:"id"`
+			}
+			if dec.Decode(&req) != nil {
+				return
+			}
+			fmt.Fprintf(fromAgent, `{"jsonrpc":"2.0","id":%d,"result":%s}`+"\n", req.ID, result)
+		}
+	}()
+	t.Cleanup(func() { fromClient.Close(); fromAgent.Close() })
+	_, caps, err := initializeACPCaps(context.Background(), newRPCClient(fromClient, toClient), "auto")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return caps
+}
+
+func TestMCPOverHTTPIsReadFromBothProtocols(t *testing.T) {
+	if !fakeInitialize(t, `{"protocolVersion":2,"capabilities":{"session":{"mcp":{"stdio":{},"http":{}}}}}`).MCPHTTP {
+		t.Fatal("v2 http capability missed")
+	}
+	if !fakeInitialize(t, `{"protocolVersion":1,"agentCapabilities":{"mcpCapabilities":{"http":true}}}`).MCPHTTP {
+		t.Fatal("v1 http capability missed")
+	}
+	if fakeInitialize(t, `{"protocolVersion":2,"capabilities":{"session":{"mcp":{"stdio":{}}}}}`).MCPHTTP {
+		t.Fatal("stdio-only agent read as http")
 	}
 }

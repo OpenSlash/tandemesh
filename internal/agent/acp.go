@@ -75,6 +75,8 @@ func initializeACPCaps(ctx context.Context, client *rpcClient, mode string) (int
 		if err != nil {
 			return 0, err
 		}
+		// v1 says agentCapabilities.mcpCapabilities.http: true; v2 lists
+		// capabilities.session.mcp.http as an (empty) object.
 		var result struct {
 			ProtocolVersion   int `json:"protocolVersion"`
 			AgentCapabilities struct {
@@ -82,11 +84,17 @@ func initializeACPCaps(ctx context.Context, client *rpcClient, mode string) (int
 					HTTP bool `json:"http"`
 				} `json:"mcpCapabilities"`
 			} `json:"agentCapabilities"`
+			Capabilities struct {
+				Session struct {
+					MCP map[string]json.RawMessage `json:"mcp"`
+				} `json:"session"`
+			} `json:"capabilities"`
 		}
 		if err := json.Unmarshal(raw, &result); err != nil {
 			return 0, err
 		}
-		caps.MCPHTTP = result.AgentCapabilities.MCPCapabilities.HTTP
+		_, v2HTTP := result.Capabilities.Session.MCP["http"]
+		caps.MCPHTTP = result.AgentCapabilities.MCPCapabilities.HTTP || v2HTTP
 		if result.ProtocolVersion == 0 {
 			result.ProtocolVersion = 1
 		}
@@ -236,7 +244,7 @@ func (a *ACP) Run(ctx context.Context, spec Spec, emit Emitter) (Result, error) 
 		err := resumeSession(runCtx, client, negotiated, map[string]any{
 			"sessionId":  spec.SessionID,
 			"cwd":        cwdOrDot(spec.Workdir),
-			"mcpServers": mcpServersPayload(mcpServers),
+			"mcpServers": mcpServersPayload(mcpServers, negotiated),
 		})
 		if err != nil {
 			a.cfg.Logger.Warn("acp session load failed; starting new", "session", spec.SessionID, "err", err)
@@ -248,7 +256,7 @@ func (a *ACP) Run(ctx context.Context, spec Spec, emit Emitter) (Result, error) 
 	if session.SessionID == "" {
 		raw, err := client.call(runCtx, "session/new", map[string]any{
 			"cwd":        cwdOrDot(spec.Workdir),
-			"mcpServers": mcpServersPayload(mcpServers),
+			"mcpServers": mcpServersPayload(mcpServers, negotiated),
 		}, 30*time.Second)
 		if err != nil {
 			return rpcFailure(err, stderr.String()), nil
@@ -333,8 +341,9 @@ func (a *ACP) mcpServersFor(caps acpCapabilities, servers []MCPServer) []MCPServ
 	return out
 }
 
-// mcpServersPayload converts MCP servers into the ACP session shape.
-func mcpServersPayload(servers []MCPServer) []any {
+// mcpServersPayload converts MCP servers into the ACP session shape for
+// the negotiated protocol: v2 tags stdio servers with type "stdio", v1 does not.
+func mcpServersPayload(servers []MCPServer, protocol int) []any {
 	out := make([]any, 0, len(servers))
 	for _, s := range servers {
 		if s.Name == "" {
@@ -363,7 +372,11 @@ func mcpServersPayload(servers []MCPServer) []any {
 		for _, k := range slices.Sorted(maps.Keys(s.Env)) {
 			env = append(env, map[string]string{"name": k, "value": s.Env[k]})
 		}
-		out = append(out, map[string]any{"name": s.Name, "command": s.Command, "args": args, "env": env})
+		entry := map[string]any{"name": s.Name, "command": s.Command, "args": args, "env": env}
+		if protocol >= 2 {
+			entry["type"] = "stdio"
+		}
+		out = append(out, entry)
 	}
 	return out
 }
@@ -748,8 +761,14 @@ func (e *rpcError) Error() string {
 	var data struct {
 		Details string `json:"details"`
 	}
-	if len(e.Data) > 0 && json.Unmarshal(e.Data, &data) == nil && strings.TrimSpace(data.Details) != "" {
+	switch {
+	case len(e.Data) == 0 || string(e.Data) == "null":
+	case json.Unmarshal(e.Data, &data) == nil && strings.TrimSpace(data.Details) != "":
 		msg += ": " + strings.TrimSpace(data.Details)
+	default:
+		// Validation errors carry the offending fields here; "Invalid params"
+		// alone says nothing about which.
+		msg += ": " + truncate(string(e.Data), 600)
 	}
 	return msg
 }
