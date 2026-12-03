@@ -36,6 +36,9 @@ $tmp = Join-Path $env:TEMP $asset
 New-Item -ItemType Directory -Force -Path $dir, $work | Out-Null
 Write-Host "Downloading tandemesh-agentd $Version for windows/amd64..."
 Invoke-WebRequest -UseBasicParsing "$ReleaseUrl/v$Version/$asset" -OutFile $tmp
+# Windows PowerShell cannot check the Ed25519 signature on the checksums;
+# agentd checks it on every upgrade, and this script is only as trustworthy
+# as where it was fetched from.
 $sums = (Invoke-WebRequest -UseBasicParsing "$ReleaseUrl/v$Version/agentd-checksums.txt").Content
 $want = ($sums -split "`n" | Where-Object { $_ -match "\s\*?$([regex]::Escape($asset))\s*$" } | ForEach-Object { ($_ -split '\s+')[0] }) | Select-Object -First 1
 $got = (Get-FileHash -Algorithm SHA256 $tmp).Hash.ToLower()

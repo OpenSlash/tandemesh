@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"crypto/ed25519"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"net/http"
@@ -11,15 +13,37 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/OpenSlash/tandemesh/internal/releasesig"
 )
 
-// releaseServer serves one release the way GitHub lays it out.
-func releaseServer(t *testing.T, asset string, binary []byte, checksum string) *httptest.Server {
+// releaseKey signs test releases in place of the release pipeline's key.
+func releaseKey(t *testing.T) string {
 	t.Helper()
+	pub, priv, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := releasesig.PublicKey
+	releasesig.PublicKey = base64.StdEncoding.EncodeToString(pub)
+	t.Cleanup(func() { releasesig.PublicKey = old })
+	return base64.StdEncoding.EncodeToString(priv.Seed())
+}
+
+// releaseServer serves one signed release the way GitHub lays it out.
+func releaseServer(t *testing.T, key, asset string, binary []byte, checksum string) *httptest.Server {
+	t.Helper()
+	sums := []byte(checksum + "  " + asset + "\n")
+	sig, err := releasesig.Sign("1.2.3", sums, key)
+	if err != nil {
+		t.Fatal(err)
+	}
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/v1.2.3/agentd-checksums.txt":
-			_, _ = w.Write([]byte(checksum + "  " + asset + "\n"))
+			_, _ = w.Write(sums)
+		case "/v1.2.3/agentd-checksums.txt.sig":
+			_, _ = w.Write([]byte(sig))
 		case "/v1.2.3/" + asset:
 			_, _ = w.Write(binary)
 		default:
@@ -36,18 +60,31 @@ func sha(b []byte) string {
 }
 
 func TestUpgradeDownloadsOnlyAVerifiedRelease(t *testing.T) {
+	key := releaseKey(t)
 	binary := []byte("new agentd")
-	good := releaseServer(t, agentdAsset(), binary, sha(binary))
+	good := releaseServer(t, key, agentdAsset(), binary, sha(binary))
 	data, err := fetchVerified(context.Background(), good.Client(), good.URL, "1.2.3", agentdAsset())
 	if err != nil || string(data) != "new agentd" {
 		t.Fatalf("verified download = %q, %v", data, err)
 	}
-	bad := releaseServer(t, agentdAsset(), binary, sha([]byte("something else")))
+	bad := releaseServer(t, key, agentdAsset(), binary, sha([]byte("something else")))
 	if _, err := fetchVerified(context.Background(), bad.Client(), bad.URL, "1.2.3", agentdAsset()); err == nil || !strings.Contains(err.Error(), "checksum mismatch") {
 		t.Fatalf("tampered download = %v", err)
 	}
 	if _, err := fetchVerified(context.Background(), good.Client(), good.URL, "1.2.3", "tandemesh-agentd-plan9-mips"); err == nil {
 		t.Fatal("an asset missing from the checksums was accepted")
+	}
+}
+
+func TestUpgradeRefusesChecksumsTheReleaseKeyDidNotSign(t *testing.T) {
+	releaseKey(t)
+	// A mirror that rewrites both the binary and the checksums, signing with
+	// a key of its own.
+	_, otherPriv, _ := ed25519.GenerateKey(nil)
+	binary := []byte("evil agentd")
+	mirror := releaseServer(t, base64.StdEncoding.EncodeToString(otherPriv.Seed()), agentdAsset(), binary, sha(binary))
+	if _, err := fetchVerified(context.Background(), mirror.Client(), mirror.URL, "1.2.3", agentdAsset()); err == nil || !strings.Contains(err.Error(), "not signed by the release key") {
+		t.Fatalf("forged release = %v", err)
 	}
 }
 

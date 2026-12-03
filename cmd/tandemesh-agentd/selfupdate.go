@@ -18,6 +18,8 @@ import (
 	"runtime"
 	"strings"
 	"time"
+
+	"github.com/OpenSlash/tandemesh/internal/releasesig"
 )
 
 // agentdUpgrade is the plane asking this host to replace agentd with the
@@ -85,12 +87,21 @@ func agentdAsset() string {
 }
 
 // fetchVerified downloads one release asset and returns it only if it
-// matches the release's agentd-checksums.txt.
+// matches the release's agentd-checksums.txt and that file carries the
+// release key's signature: wherever the files came from, only what the
+// release pipeline published gets installed.
 func fetchVerified(ctx context.Context, c *http.Client, base, version, asset string) ([]byte, error) {
 	dir := strings.TrimRight(base, "/") + "/v" + version + "/"
-	sums, err := download(ctx, c, dir+"agentd-checksums.txt", 1<<20)
+	sums, err := download(ctx, c, dir+releasesig.ChecksumsFile, 1<<20)
 	if err != nil {
 		return nil, err
+	}
+	sig, err := download(ctx, c, dir+releasesig.SignatureFile, 4<<10)
+	if err != nil {
+		return nil, fmt.Errorf("release %s has no checksum signature: %w", version, err)
+	}
+	if err := releasesig.Verify(version, sums, string(sig)); err != nil {
+		return nil, fmt.Errorf("%w; not installing", err)
 	}
 	want := ""
 	scanner := bufio.NewScanner(bytes.NewReader(sums))

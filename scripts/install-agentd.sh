@@ -68,6 +68,25 @@ mkdir -p "$(dirname "$DEST")" "$WORK"
 echo "Downloading tandemesh-agentd $VERSION for $OS/$ARCH..."
 curl -fsSL "$RELEASES/v$VERSION/$ASSET" -o "$TMP/$ASSET"
 curl -fsSL "$RELEASES/v$VERSION/agentd-checksums.txt" -o "$TMP/checksums.txt"
+# The checksums carry the release key's signature, so a mirror cannot swap
+# the binary. Checking it needs an openssl with Ed25519 (most Linux; not
+# the LibreSSL in macOS); agentd itself checks it on every upgrade.
+RELEASE_KEY=MCowBQYDK2VwAyEAVVIEPM9Lw1JOnvNcOkeRRUNMWefUDBQKaCrkg3UVzYU=
+printf -- '-----BEGIN PUBLIC KEY-----\n%s\n-----END PUBLIC KEY-----\n' "$RELEASE_KEY" > "$TMP/release.pem"
+if ! curl -fsSL "$RELEASES/v$VERSION/agentd-checksums.txt.sig" -o "$TMP/checksums.sig" 2>/dev/null; then
+  echo "note: release $VERSION has no checksum signature; relying on the checksum" >&2
+elif command -v openssl >/dev/null 2>&1 && openssl pkey -pubin -in "$TMP/release.pem" -noout >/dev/null 2>&1; then
+  printf 'tandemesh-agentd-checksums-v1\n%s\n' "$VERSION" > "$TMP/signed"
+  cat "$TMP/checksums.txt" >> "$TMP/signed"
+  tr -d '\r\n' < "$TMP/checksums.sig" | openssl base64 -d -A -out "$TMP/checksums.bin"
+  if ! openssl pkeyutl -verify -pubin -inkey "$TMP/release.pem" -rawin -in "$TMP/signed" -sigfile "$TMP/checksums.bin" >/dev/null 2>&1; then
+    echo "the checksums of release $VERSION are not signed by the release key; not installing" >&2
+    exit 1
+  fi
+  echo "Release signature verified."
+else
+  echo "note: this openssl cannot check Ed25519 signatures; relying on the checksum" >&2
+fi
 WANT=$(awk -v f="$ASSET" '$2 == f || $2 == "*" f { print $1 }' "$TMP/checksums.txt")
 if command -v sha256sum >/dev/null 2>&1; then
   GOT=$(sha256sum "$TMP/$ASSET" | awk '{ print $1 }')

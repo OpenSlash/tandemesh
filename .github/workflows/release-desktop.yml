@@ -140,6 +140,7 @@ jobs:
       - name: Build agentd
         env:
           CGO_ENABLED: "0"
+          TANDEMESH_UPDATE_KEY: ${{ secrets.TANDEMESH_UPDATE_KEY }}
         run: |
           mkdir -p dist
           for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64; do
@@ -149,6 +150,9 @@ jobs:
             GOOS="$os" GOARCH="$arch" go build -trimpath -buildvcs=false -ldflags="-w -s -X main.version=${TAG#v}" -o "$out" ./cmd/tandemesh-agentd
           done
           (cd dist && sha256sum tandemesh-agentd-* > agentd-checksums.txt)
+          # Signed with the update key: agentd refuses an upgrade whose
+          # checksums the release key did not sign, wherever it came from.
+          go run ./internal/releasesig/sign -version "${TAG#v}" -file dist/agentd-checksums.txt > dist/agentd-checksums.txt.sig
           # The Hosts page runs the installer from here; planes do not serve it.
           cp scripts/install-agentd.sh scripts/install-agentd.ps1 dist/
       - name: Upload
