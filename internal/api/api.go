@@ -37,6 +37,8 @@ var Version = "0.1.0-dev"
 
 // Server wires configuration, storage and scheduling into an HTTP handler.
 type Server struct {
+	// root is the router Router built; MCP tools call through it.
+	root http.Handler
 	// groupMu serializes group run steps: the loop and handlers both advance them.
 	groupMu      sync.Mutex
 	cfg          config.Config
@@ -122,6 +124,8 @@ func (s *Server) Router() http.Handler {
 
 	r.Get("/api/v1/capabilities", s.capabilities)
 	r.Route("/api/v1", func(r chi.Router) {
+		r.Post("/mcp", s.serveMCP)
+		r.Get("/mcp", s.serveMCP)
 		r.Get("/fs/dirs", s.listDirectories)
 		r.Get("/fs/files", s.listFiles)
 		r.Get("/usage/trend", s.usageTrend)
@@ -471,6 +475,7 @@ func (s *Server) Router() http.Handler {
 	r.Post("/webhooks/github/app", s.githubAppWebhook)
 	r.Post("/webhooks/{provider}/{automation}", s.webhook)
 	r.Get("/ws", s.websocket)
+	s.root = r
 	return r
 }
 
