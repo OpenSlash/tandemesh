@@ -47,7 +47,15 @@ if (-not $want -or $want.ToLower() -ne $got) {
   throw "checksum mismatch for $asset; not installing"
 }
 Get-ScheduledTask -TaskName 'Tandemesh agentd' -ErrorAction SilentlyContinue | Stop-ScheduledTask -ErrorAction SilentlyContinue
-Get-Process tandemesh-agentd -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $dest } | Stop-Process -Force
+$running = Get-Process tandemesh-agentd -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $dest }
+$running | Stop-Process -Force
+# The old agentd keeps its file locked until it has exited.
+$running | Wait-Process -Timeout 15 -ErrorAction SilentlyContinue
+# A running or not yet released executable cannot be replaced, but it can be
+# renamed out of the way; the next install removes the leftover.
+$old = "$dest.old"
+Remove-Item $old -Force -ErrorAction SilentlyContinue
+if (Test-Path $dest) { Rename-Item $dest (Split-Path $old -Leaf) -Force }
 Move-Item -Force $tmp $dest
 
 # With a log file agentd closes the console window the logon task opens;
