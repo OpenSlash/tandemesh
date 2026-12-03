@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, Loader2, Plus, Send, Settings2, Square, Wrench, X } from 'lucide-react'
 import { api, type Agent, type AgentSession, type Machine, type SessionMessage } from '../lib/api'
@@ -81,28 +81,26 @@ function AssistantSetup({ current, machines, onDone }: { current?: Agent; machin
   const { t } = useI18n()
   const qc = useQueryClient()
   const { workspaces } = useWorkspace()
-  // runtime -> machines that can run it now
-  const options = useMemo(() => {
-    const out = new Map<string, Machine[]>()
-    for (const m of machines) {
-      for (const runtime of Object.keys(m.runtimes ?? {})) out.set(runtime, [...(out.get(runtime) ?? []), m])
-    }
-    return out
-  }, [machines])
-  const runtimes = [...options.keys()].sort()
+  // The machine comes first; the runtimes offered are the ones it can run.
+  // "Any machine" offers every runtime some online machine can run.
+  const hosts = machines.filter((m) => Object.keys(m.runtimes ?? {}).length > 0)
+  const runtimesOn = (id: string) => {
+    const on = id ? hosts.filter((m) => m.id === id) : hosts
+    return [...new Set(on.flatMap((m) => Object.keys(m.runtimes ?? {})))].sort()
+  }
   // This computer first: the assistant then works even when other machines sleep.
-  const local = machines.find((m) => isLocalHost(m))
-  const localFor = (id: string) => (local && options.get(id)?.some((m) => m.id === local.id) ? local.id : '')
-  const [runtime, setRuntime] = useState(
-    current?.backend && options.has(current.backend)
-      ? current.backend
-      : (runtimes.find((id) => localFor(id)) ?? runtimes[0] ?? ''),
+  const local = hosts.find((m) => isLocalHost(m))
+  const [machineId, setMachineId] = useState(
+    current ? (current.machineId && hosts.some((m) => m.id === current.machineId) ? current.machineId : '') : (local?.id ?? ''),
   )
-  const hosts = options.get(runtime) ?? []
-  const [machineId, setMachineId] = useState(current?.machineId ?? localFor(runtime))
-  const pickRuntime = (id: string) => {
-    setRuntime(id)
-    if (!options.get(id)?.some((m) => m.id === machineId)) setMachineId(localFor(id))
+  const runtimes = runtimesOn(machineId)
+  const [runtime, setRuntime] = useState(
+    current?.backend && runtimes.includes(current.backend) ? current.backend : (runtimes[0] ?? ''),
+  )
+  const pickMachine = (id: string) => {
+    setMachineId(id)
+    const available = runtimesOn(id)
+    if (!available.includes(runtime)) setRuntime(available[0] ?? '')
   }
 
   const save = useMutation({
@@ -147,35 +145,35 @@ function AssistantSetup({ current, machines, onDone }: { current?: Agent; machin
         <h2 className="text-[13px] font-medium">{t('assistant.setupTitle')}</h2>
         <p className="mt-1 text-[11.5px] leading-5 text-muted">{t('assistant.setupHint')}</p>
       </div>
-      {runtimes.length === 0 ? (
+      {hosts.length === 0 ? (
         <p className="text-[11.5px] text-warn">{t('assistant.noRuntime')}</p>
       ) : (
         <>
           <label className="text-[11.5px] text-muted">
-            {t('assistant.runtime')}
-            <select
-              value={runtime}
-              onChange={(e) => pickRuntime(e.target.value)}
-              className="mt-1 h-8 w-full rounded-md border border-line2 bg-bg px-2 text-[12px] text-fg"
-            >
-              {runtimes.map((id) => (
-                <option key={id} value={id}>
-                  {id} — {options.get(id)!.map((m) => m.name).join(', ')}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="text-[11.5px] text-muted">
             {t('assistant.machine')}
             <select
               value={machineId}
-              onChange={(e) => setMachineId(e.target.value)}
+              onChange={(e) => pickMachine(e.target.value)}
               className="mt-1 h-8 w-full rounded-md border border-line2 bg-bg px-2 text-[12px] text-fg"
             >
               <option value="">{t('assistant.anyMachine')}</option>
               {hosts.map((m) => (
                 <option key={m.id} value={m.id}>
                   {isLocalHost(m) ? t('acp.localHost', { name: m.name }) : m.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="text-[11.5px] text-muted">
+            {t('assistant.runtime')}
+            <select
+              value={runtime}
+              onChange={(e) => setRuntime(e.target.value)}
+              className="mt-1 h-8 w-full rounded-md border border-line2 bg-bg px-2 text-[12px] text-fg"
+            >
+              {runtimes.map((id) => (
+                <option key={id} value={id}>
+                  {id}
                 </option>
               ))}
             </select>

@@ -142,7 +142,7 @@ export function AppTopbar({
         onClick={onAssistant}
         title={`${t('assistant.title')} (${mac ? '⌘J' : 'Ctrl J'})`}
         style={desktop ? noDrag : undefined}
-        className={`mr-2 flex h-7 items-center gap-1.5 rounded-md border px-2 text-[11.5px] ${assistantOpen ? 'border-accent text-fg' : 'border-line2 text-muted hover:text-fg'}`}
+        className={`mr-2 flex h-7 items-center gap-1.5 rounded-md px-2 text-[11.5px] ${assistantOpen ? 'bg-panel2 text-fg' : 'text-muted hover:bg-panel2 hover:text-fg'}`}
       >
         <Sparkles className="h-3.5 w-3.5" />
         {t('assistant.title')}
