@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ChevronsUpDown, ListTree, Minus, Search, Square, X } from 'lucide-react'
+import { ChevronsUpDown, ListTree, Minus, Search, Sparkles, Square, X } from 'lucide-react'
 import { Window } from '@wailsio/runtime'
 import { PRODUCT_NAME } from '../lib/brand'
 import { useI18n } from '../lib/i18n'
@@ -76,6 +76,8 @@ export function DesktopTitleBar() {
 
 export function AppTopbar({
   onSearch,
+  onAssistant,
+  assistantOpen,
   workspaces,
   workspaceId,
   workspaceMode,
@@ -83,6 +85,8 @@ export function AppTopbar({
   onWorkspaceMode,
 }: {
   onSearch: () => void
+  onAssistant: () => void
+  assistantOpen: boolean
   workspaces: { id: string; name: string }[]
   workspaceId: string
   workspaceMode: WorkspaceMode
@@ -133,6 +137,16 @@ export function AppTopbar({
         </button>
       </div>
 
+      <button
+        type="button"
+        onClick={onAssistant}
+        title={`${t('assistant.title')} (${mac ? '⌘J' : 'Ctrl J'})`}
+        style={desktop ? noDrag : undefined}
+        className={`mr-2 flex h-7 items-center gap-1.5 rounded-md border px-2 text-[11.5px] ${assistantOpen ? 'border-accent text-fg' : 'border-line2 text-muted hover:text-fg'}`}
+      >
+        <Sparkles className="h-3.5 w-3.5" />
+        {t('assistant.title')}
+      </button>
       {desktop && !nativeControls && <WindowButtons />}
     </div>
   )

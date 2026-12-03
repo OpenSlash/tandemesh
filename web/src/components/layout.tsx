@@ -40,6 +40,7 @@ import { useWorkspace } from '../lib/workspace'
 import { useI18n } from '../lib/i18n'
 import CommandPalette from './command-palette'
 import { AppTopbar, isDesktopRuntime } from './app-topbar'
+import { AssistantPanel } from './assistant-panel'
 import { Dialog, DialogContent } from './ui/dialog'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
@@ -334,6 +335,7 @@ export default function Layout() {
   const desktop = isDesktopRuntime()
   const qc = useQueryClient()
   const [searchOpen, setSearchOpen] = useState(false)
+  const [assistantOpen, setAssistantOpen] = useState(false)
   const [createOpen, setCreateOpen] = useState(false)
   const [newWorkspaceName, setNewWorkspaceName] = useState('')
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({})
@@ -362,6 +364,10 @@ export default function Layout() {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
         setSearchOpen((open) => !open)
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'j') {
+        e.preventDefault()
+        setAssistantOpen((open) => !open)
       }
     }
     window.addEventListener('keydown', onKey)
@@ -419,6 +425,8 @@ export default function Layout() {
     <div className="flex h-screen flex-col overflow-hidden">
       <AppTopbar
         onSearch={() => setSearchOpen(true)}
+        onAssistant={() => setAssistantOpen((open) => !open)}
+        assistantOpen={assistantOpen}
         workspaces={workspaces.map((workspace) => ({ id: workspace.id, name: workspace.name }))}
         workspaceId={workspaceId}
         workspaceMode={workspaceMode}
@@ -619,6 +627,7 @@ export default function Layout() {
         </div>
         <Outlet />
       </main>
+      {assistantOpen && <AssistantPanel onClose={() => setAssistantOpen(false)} />}
       <CommandPalette open={searchOpen} onOpenChange={setSearchOpen} />
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
         <DialogContent title={t('shell.newWorkspace')} description={t('shell.newWorkspaceHint')}>

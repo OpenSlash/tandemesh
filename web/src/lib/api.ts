@@ -1951,6 +1951,7 @@ installSkill: (body: { workspaceId: string; name?: string; body?: string; source
     workspaceId: string
     workspaceIds?: string[]
     machineId?: string
+    role?: string
     tools?: Record<string, unknown>
   }) =>
     request<Agent>('/api/v1/agents', {
