@@ -21,13 +21,13 @@ export function machineOS(labels: string[] = []): HostOS | undefined {
  */
 export function ConnectMachineDialog({
   trigger,
-  defaultOs = 'windows',
+  defaultOs,
   upgrade,
 }: { trigger?: ReactNode; defaultOs?: HostOS; upgrade?: string } = {}) {
   const { t } = useI18n()
   const qc = useQueryClient()
   const [open, setOpen] = useState(false)
-  const [os, setOs] = useState<HostOS>(defaultOs)
+  const [os, setOs] = useState<HostOS>(defaultOs ?? 'windows')
   const [copied, setCopied] = useState(false)
   const generated = useRef(false)
 
@@ -99,6 +99,8 @@ export function ConnectMachineDialog({
         description={upgrade ? t('machines.upgradeHint') : t('machines.connectHint')}
         className="w-[620px]"
       >
+        {/* Upgrading a machine whose system is known: only its command. */}
+        {!(upgrade && defaultOs) && (
         <div className="flex gap-1 rounded-md bg-panel2 p-1">
           {(['windows', 'macos', 'linux'] as HostOS[]).map((value) => (
             <button
@@ -113,6 +115,7 @@ export function ConnectMachineDialog({
             </button>
           ))}
         </div>
+        )}
 
         <div className="mt-3 rounded-lg border border-line bg-panel/40 p-3">
           <div className="flex items-center gap-1.5 text-[11.5px] font-medium">
