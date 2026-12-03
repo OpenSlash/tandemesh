@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, Copy, Laptop, RefreshCw, Terminal } from 'lucide-react'
-import { api, type MobileHost } from '../lib/api'
+import { api, type AgentdInstaller, type MobileHost } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { Button } from './ui/button'
 import { Dialog, DialogContent, DialogTrigger } from './ui/dialog'
@@ -67,12 +67,7 @@ export function ConnectMachineDialog({
     }
   }, [open])
 
-  const tokenValue = token.data?.token
-  const query = tokenValue ? `?token=${encodeURIComponent(tokenValue)}` : ''
-  const command =
-    os === 'windows'
-      ? `powershell -NoProfile -Command "irm ${baseURL}/install/agentd.ps1${query} | iex"`
-      : `curl -fsSL '${baseURL}/install/agentd.sh${query}' | sh`
+  const command = connectCommand(os, baseURL, token.data?.token ?? '…', info?.agentdInstaller)
 
   const copy = async () => {
     try {
@@ -196,4 +191,31 @@ function sortHosts(hosts: MobileHost[]): MobileHost[] {
     : /^198\.1[89]\./.test(ip) ? 9
     : 5
   return hosts.filter((h) => !/^(127\.|localhost$)/.test(h.host)).sort((a, b) => rank(a.host) - rank(b.host))
+}
+
+/**
+ * The installer comes from the release matching the plane (GitHub, or a
+ * mirror); the plane only passes its address and a one-time join token.
+ */
+export function connectCommand(os: HostOS, plane: string, token: string, installer?: AgentdInstaller): string {
+  const sh = installer?.sh ?? 'https://raw.githubusercontent.com/OpenSlash/tandemesh/main/scripts/install-agentd.sh'
+  const ps1 = installer?.ps1 ?? 'https://raw.githubusercontent.com/OpenSlash/tandemesh/main/scripts/install-agentd.ps1'
+  if (os === 'windows') {
+    const q = (v: string) => `'${v.replace(/'/g, "''")}'`
+    const opts = [
+      `-Plane ${q(plane)}`,
+      `-Token ${q(token)}`,
+      installer?.version && `-Version ${q(installer.version)}`,
+      installer?.releaseUrl && `-ReleaseUrl ${q(installer.releaseUrl)}`,
+    ].filter(Boolean)
+    return `powershell -NoProfile -ExecutionPolicy Bypass -Command "& ([scriptblock]::Create((irm ${q(ps1)}))) ${opts.join(' ')}"`
+  }
+  const q = (v: string) => `'${v.replace(/'/g, `'\\''`)}'`
+  const opts = [
+    `--plane ${q(plane)}`,
+    `--token ${q(token)}`,
+    installer?.version && `--version ${installer.version}`,
+    installer?.releaseUrl && `--release-url ${q(installer.releaseUrl)}`,
+  ].filter(Boolean)
+  return `curl -fsSL ${q(sh)} | sh -s -- ${opts.join(' ')}`
 }

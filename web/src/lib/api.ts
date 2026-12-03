@@ -504,6 +504,16 @@ export interface RuntimeInfo {
   registryId?: string
 }
 
+/** Where new machines get the agentd installer: a release, never the plane. */
+export interface AgentdInstaller {
+  sh: string
+  ps1: string
+  /** Release matching the plane; absent for a development build. */
+  version?: string
+  /** Release base when it is not GitHub. */
+  releaseUrl?: string
+}
+
 export type RuntimeState = 'ready' | 'adapter-missing' | 'broken' | 'missing' | 'unsupported'
 
 export interface RuntimeStatus {
@@ -1886,7 +1896,8 @@ export const api = {
     request<MachineJob>(`/api/v1/machines/${id}/acp-installs?registryId=${encodeURIComponent(registryId)}`, { method: 'DELETE' }),
   machineJob: (id: string) => request<MachineJob>(`/api/v1/machine-jobs/${id}`),
   /** baseUrl reaches this plane; machines' agentd should match its version. */
-  systemInfo: () => request<{ baseUrl: string; version: string; hosts?: MobileHost[] }>('/api/v1/system/info'),
+  systemInfo: () =>
+    request<{ baseUrl: string; version: string; hosts?: MobileHost[]; agentdInstaller?: AgentdInstaller }>('/api/v1/system/info'),
   machineJoinToken: () =>
     request<{ token: string; expiresAt: string }>('/api/v1/machines/join-token', {
       method: 'POST',

@@ -31,7 +31,6 @@ type Config struct {
 	MaxActivePerWorkspace  int
 	MaxActivePerAgent      int
 	JoinToken              string
-	AgentdDir              string
 	AgentdReleaseURL       string
 	SkillMarketFile        string
 	SkillMarketURL         string
@@ -95,7 +94,6 @@ func Load() Config {
 		MaxActivePerWorkspace:  integer("TANDEMESH_MAX_ACTIVE_PER_WORKSPACE", 0),
 		MaxActivePerAgent:      integer("TANDEMESH_MAX_ACTIVE_PER_AGENT", 0),
 		JoinToken:              env("TANDEMESH_JOIN_TOKEN", DefaultJoinToken),
-		AgentdDir:              env("TANDEMESH_AGENTD_DIR", "bin/agents"),
 		AgentdReleaseURL:       env("TANDEMESH_AGENTD_RELEASE_URL", "https://github.com/OpenSlash/tandemesh/releases/download"),
 		SkillMarketFile:        env("TANDEMESH_SKILL_MARKET_FILE", ""),
 		SkillMarketURL:         env("TANDEMESH_SKILL_MARKET_URL", ""),

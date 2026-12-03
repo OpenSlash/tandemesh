@@ -103,9 +103,6 @@ func (s *Server) Router() http.Handler {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
 	r.Get("/metrics", s.metrics)
-	r.Get("/install/agentd.sh", s.installAgentdShell)
-	r.Get("/install/agentd.ps1", s.installAgentdPowerShell)
-	r.Get("/download/agentd/*", s.downloadAgentd)
 	r.Post("/auth/logout", s.authLogout)
 	r.Get("/auth/me", s.authMe)
 	r.Get("/readyz", func(w http.ResponseWriter, r *http.Request) {
