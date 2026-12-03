@@ -356,6 +356,7 @@ function toolName(text: string) {
 }
 
 function ChatItem({ message }: { message: SessionMessage }) {
+  const { t } = useI18n()
   if (message.role === 'user') {
     return (
       <div className="ml-8 whitespace-pre-wrap rounded-lg bg-accent/10 px-2.5 py-1.5 text-[12px] leading-5">{message.text}</div>
@@ -372,8 +373,20 @@ function ChatItem({ message }: { message: SessionMessage }) {
   if (message.kind === 'error') {
     return <div className="rounded-md bg-err/10 px-2.5 py-1.5 text-[11.5px] text-err">{message.text}</div>
   }
+  if (message.kind === 'thought') {
+    // The model's reasoning: there when wanted, out of the way of the answer.
+    return (
+      <details className="group text-[11px] text-muted">
+        <summary className="cursor-pointer select-none list-none hover:text-fg">
+          <span className="group-open:hidden">▸</span>
+          <span className="hidden group-open:inline">▾</span> {t('assistant.thinking')}
+        </summary>
+        <div className="mt-1 whitespace-pre-wrap border-l border-line2 pl-2 leading-5">{message.text}</div>
+      </details>
+    )
+  }
   return (
-    <div className={cn('text-[12px] leading-5', message.kind === 'thought' && 'text-muted')}>
+    <div className="text-[12px] leading-5">
       <Markdown>{message.text}</Markdown>
     </div>
   )
