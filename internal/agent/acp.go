@@ -325,24 +325,58 @@ func (a *ACP) Run(ctx context.Context, spec Spec, emit Emitter) (Result, error) 
 // agentd's approval policy, which is where Tandemesh decides. Modes the
 // user chose deliberately (accept edits, bypass) are left alone.
 func (a *ACP) leaveAutoMode(ctx context.Context, client *rpcClient, sessionID string, created json.RawMessage) {
+	// Agents report the mode as modes (v1, many v2) or as a config option
+	// with category "mode" (v2); some send only one of them.
 	type mode struct {
 		ID string `json:"id"`
+	}
+	type choice struct {
+		Value string `json:"value"`
 	}
 	var session struct {
 		Modes struct {
 			CurrentModeID  string `json:"currentModeId"`
 			AvailableModes []mode `json:"availableModes"`
 		} `json:"modes"`
+		ConfigOptions []struct {
+			ID           string   `json:"id"`
+			Category     string   `json:"category"`
+			CurrentValue string   `json:"currentValue"`
+			Options      []choice `json:"options"`
+		} `json:"configOptions"`
 	}
-	if json.Unmarshal(created, &session) != nil || session.Modes.CurrentModeID != "auto" ||
-		!slices.ContainsFunc(session.Modes.AvailableModes, func(m mode) bool { return m.ID == "default" }) {
+	if json.Unmarshal(created, &session) != nil {
 		return
 	}
-	if _, err := client.call(ctx, "session/set_mode", map[string]any{"sessionId": sessionID, "modeId": "default"}, 10*time.Second); err != nil {
-		a.cfg.Logger.Warn("acp set_mode default failed; tools may be denied", "err", err)
+	method, params := "", map[string]any(nil)
+	if session.Modes.CurrentModeID == "auto" &&
+		slices.ContainsFunc(session.Modes.AvailableModes, func(m mode) bool { return m.ID == "default" }) {
+		method, params = "session/set_mode", map[string]any{"sessionId": sessionID, "modeId": "default"}
+	} else {
+		for _, opt := range session.ConfigOptions {
+			if (opt.Category == "mode" || opt.ID == "mode") && opt.CurrentValue == "auto" &&
+				slices.ContainsFunc(opt.Options, func(c choice) bool { return c.Value == "default" }) {
+				method, params = "session/set_config_option", map[string]any{"sessionId": sessionID, "configId": opt.ID, "value": "default"}
+				break
+			}
+		}
+	}
+	if method == "" {
+		configMode := ""
+		for _, opt := range session.ConfigOptions {
+			if opt.Category == "mode" || opt.ID == "mode" {
+				configMode = opt.CurrentValue
+			}
+		}
+		// Says which permission mode a session runs in when tools are denied.
+		a.cfg.Logger.Info("acp session permission mode", "modes", session.Modes.CurrentModeID, "configOption", configMode)
 		return
 	}
-	a.cfg.Logger.Info("acp session moved from auto to default permission mode")
+	if _, err := client.call(ctx, method, params, 10*time.Second); err != nil {
+		a.cfg.Logger.Warn("acp could not leave auto permission mode; tools may be denied", "method", method, "err", err)
+		return
+	}
+	a.cfg.Logger.Info("acp session moved from auto to default permission mode", "method", method)
 }
 
 // mcpServersFor keeps HTTP MCP servers for agents that speak HTTP and
