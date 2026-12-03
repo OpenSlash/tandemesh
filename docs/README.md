@@ -1,0 +1,15 @@
+# Tandemesh documentation
+
+Tandemesh runs coding agents (Claude Code, Codex, Gemini CLI and others) on your own machines,
+on tasks from the trackers you already use.
+
+- [Getting started](getting-started.md): install the desktop app and run a first task.
+- [Where the plane runs](plane.md): on your computer, on a server or in the cloud, and moving
+  between them.
+- [Machines](machines.md): connect more computers, install agents on them, upgrade and remove
+  them.
+- [AI tools (MCP)](mcp.md): let Claude Code, Codex or another assistant set Tandemesh up and move
+  work forward for you.
+
+Running from source or contributing? See the [README](../README.md#quick-start) and
+[CONTRIBUTING.md](../CONTRIBUTING.md).

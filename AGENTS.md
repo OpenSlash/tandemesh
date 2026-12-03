@@ -34,7 +34,7 @@ internal/scheduler  lease scheduling and expiry
 api/openapi.yaml    API contract (source for generated clients)
 web/                React 19 + Vite control panel
 deploy/             Dockerfile and compose
-docs/               design docs (not published yet; see Docs policy)
+docs/               user documentation (published; see Docs policy)
 ```
 
 Dependency direction: `cmd -> internal -> domain`. `internal/domain` must not import
@@ -140,9 +140,12 @@ docs(readme): document the M0 quick start
 ## Docs policy
 
 - **All project documentation is written in English.**
-- `docs/` is intentionally **not published yet** and is excluded from git for now.
-  When it is published, remove the ignore rule and link it from the README.
-- Design decisions go to `docs/adr/NNNN-*.md`; research notes to `docs/research/`.
+- `docs/` is **user documentation only**: how to install, run and use Tandemesh. It is
+  published and linked from the README. No design notes, plans or internals there.
+- Contributor documentation (setup, layout, builds, releases) lives in `CONTRIBUTING.md`.
+- Design decisions go to `notes/adr/NNNN-*.md` and research notes to `notes/research/`.
+  `notes/` is excluded from git and stays private.
+- When user-facing behaviour changes, update the matching page in `docs/` in the same change.
 - Keep the README accurate: it is the only document most visitors read.
 
 ## Definition of done

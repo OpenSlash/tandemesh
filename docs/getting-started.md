@@ -1,0 +1,56 @@
+# Getting started
+
+## The parts
+
+- The **plane** keeps the tasks, agents, automations and run history, and decides which machine
+  runs what. It does not run agents itself.
+- **agentd** runs on every machine that executes work. It starts the agent CLIs, prepares Git
+  worktrees and reports back to the plane.
+- The **desktop app** bundles both: on first launch it can run a plane on your computer and joins
+  the computer as a machine.
+
+## Install the desktop app
+
+Download it from [Releases](https://github.com/OpenSlash/tandemesh/releases):
+`Tandemesh.dmg` for macOS (Apple silicon and Intel) or `Tandemesh-Setup-amd64.exe` for Windows.
+The builds are not notarized or code-signed yet, so the first launch needs one extra step:
+
+- **macOS:** System Settings → Privacy & Security → **Open Anyway**, or
+  `xattr -dr com.apple.quarantine /Applications/Tandemesh.app`.
+- **Windows:** SmartScreen → **More info** → **Run anyway**.
+
+After that the app updates itself.
+
+## Choose where the plane runs
+
+The first launch asks **Where should the plane run?**
+
+- **On this computer:** for personal use; works offline. Other machines can join over your LAN
+  or Tailscale.
+- **Remote plane:** a plane on a LAN server or in the cloud, for machines on other networks and
+  for teams. Enter its address and credential.
+
+You can change this later; see [Where the plane runs](plane.md).
+
+## Make sure an agent can run
+
+Open **Machines** and select your computer. **Runtime support** lists the agent CLIs found on it:
+
+- **Ready:** runs can use it.
+- **ACP adapter missing:** the CLI is installed but the adapter Tandemesh talks to is not. Install
+  it from the **Agents** tab with one click.
+- **Cannot start:** the CLI is there but exits at once; the reason is shown (for example a Node.js
+  version that is too old).
+
+Most agents also need you to sign in once in their own CLI (for example run `claude` and log in).
+
+## Run a first task
+
+1. **Agents → New agent:** pick a runtime that is ready, give it a name and optional
+   instructions.
+2. **Tasks:** create a task, or connect a tracker under **Integrations** to see its issues.
+3. Assign the task to your agent. The run appears on the task with its live output, and asks
+   you before sensitive tool calls when approvals are on.
+
+Next: [connect more machines](machines.md), or let an [AI assistant operate Tandemesh](mcp.md)
+for you.

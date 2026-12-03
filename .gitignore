@@ -9,6 +9,6 @@ web/node_modules/
 web/dist/
 .DS_Store
 
-# Design docs are not published yet.
-docs/
+# Design decisions and research notes stay private.
+notes/
 go-test.json

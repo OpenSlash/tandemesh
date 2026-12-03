@@ -1,0 +1,117 @@
+# Machines
+
+Every computer that runs agents is a machine with agentd on it. The desktop app is one already;
+any other macOS, Linux or Windows computer can join without the app.
+
+## Connect a machine
+
+1. In Tandemesh open **Machines → Connect machine**, pick the machine's system and, if offered,
+   the plane address that machine can reach.
+2. Copy the command and run it on that machine as your normal user (not root or Administrator).
+   It holds a one-time token that expires after 30 minutes.
+
+macOS and Linux:
+
+```bash
+curl -fsSL https://github.com/OpenSlash/tandemesh/releases/download/v<version>/install-agentd.sh |
+  sh -s -- --plane http://<plane>:<port> --token mjt_... --version <version>
+```
+
+Windows (PowerShell):
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -Command "& ([scriptblock]::Create((irm 'https://github.com/OpenSlash/tandemesh/releases/download/v<version>/install-agentd.ps1'))) -Plane 'http://<plane>:<port>' -Token 'mjt_...' -Version '<version>'"
+```
+
+The installer:
+
+- downloads agentd from the GitHub release matching your plane and checks it against the
+  release's checksums (on Linux with an Ed25519-capable `openssl`, also against the release
+  signature);
+- installs it as a service of your user, so the machine comes back after a reboot or logout:
+
+| System | Service | Log |
+|---|---|---|
+| macOS | LaunchAgent `dev.tandemesh.agentd` | `~/Library/Logs/tandemesh-agentd.log` |
+| Linux | systemd user unit `tandemesh-agentd` | `journalctl --user -u tandemesh-agentd` |
+| Windows | logon task `Tandemesh agentd` | `%LOCALAPPDATA%\Tandemesh\agentd.log` |
+
+On Linux it also enables lingering so agentd runs without a login; if that needs root it tells
+you the command.
+
+The token is used once. agentd keeps the machine token it gets in your user configuration
+directory (`tandemesh/agentd.json`) and joins with that after every restart, as the same machine.
+
+### Installer options
+
+| Shell | PowerShell | Environment | Effect |
+|---|---|---|---|
+| `--plane URL` | `-Plane` | `TANDEMESH_PLANE_URL` | plane to join |
+| `--token T` | `-Token` | `TANDEMESH_JOIN_TOKEN` | one-time join token |
+| `--version X` | `-Version` | | agentd release; default the newest |
+| `--release-url URL` | `-ReleaseUrl` | `TANDEMESH_RELEASE_URL` | download from a mirror |
+| `--no-terminal` | `-NoTerminal` | `TANDEMESH_TERMINAL=off` | refuse remote terminals |
+
+### Machines that cannot reach GitHub
+
+Serve the release files from a mirror with the same layout,
+`<mirror>/v<version>/install-agentd.sh`, `.../tandemesh-agentd-<os>-<arch>`,
+`.../agentd-checksums.txt` and `.../agentd-checksums.txt.sig`, and start the plane with
+`TANDEMESH_AGENTD_RELEASE_URL=<mirror>`. Connect commands and upgrades then use the mirror.
+agentd only installs upgrades whose checksums carry the release signature, so a mirror cannot
+change what it installs.
+
+## Agents on a machine
+
+Open **Machines**, select a machine: **Runtime support** lists every agent Tandemesh knows and
+its state there.
+
+| State | Meaning |
+|---|---|
+| Ready | runs can use it |
+| ACP adapter missing | the CLI is installed, the adapter Tandemesh talks to is not |
+| Cannot start | the agent exits at once; the reason is shown |
+| Not installed | neither is there |
+
+agentd starts each ready agent once to check it really works, so a broken install (for example
+a Node.js older than the agent needs) shows up here instead of failing runs.
+
+To install, open the **Agents** tab and choose the machine:
+
+- **Install** fetches the agent or its adapter from the ACP Registry onto that machine.
+- **Install in terminal** opens that machine's terminal with the agent CLI's install command
+  typed in; press Enter to run it, then sign in if the CLI asks. **Check now** picks up the
+  result.
+
+Agents installed by hand are found too, as long as they are on the PATH of your login shell.
+
+## Remote terminal
+
+A machine's page has **Terminal → Open terminal**: a shell on that machine, for installing
+CLIs, signing in or looking into problems without ssh. Agent sessions open their terminal on
+the machine that ran them.
+
+The machine's owner decides: agentd started with `-terminal=false` (installer: `--no-terminal`)
+takes no terminals, and the plane refuses them.
+
+## Upgrade
+
+When a machine's agentd does not match the plane's version, **Machines** says so:
+
+- **Upgrade to <version>** (machines joined with the installer): agentd downloads the release,
+  checks it, replaces itself and restarts, as the same machine. It is refused while the machine
+  has runs in progress; upgrade it when they finish.
+- Desktop computers: update the Tandemesh app there; its agentd comes with it.
+- Otherwise (a development plane, an offline machine) the dialog gives the command to run on
+  the machine again; rerunning the installer is always an upgrade.
+
+## Manage agentd on the machine
+
+```bash
+tandemesh-agentd status      # the service and the planes it joined
+tandemesh-agentd logs        # follow the log
+tandemesh-agentd uninstall   # remove the service, saved tokens and the binary
+```
+
+On Windows run `"%LOCALAPPDATA%\Tandemesh\tandemesh-agentd.exe"` with the same commands.
+After uninstalling, remove the machine on the **Hosts** page.

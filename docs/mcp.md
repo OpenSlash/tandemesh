@@ -1,0 +1,66 @@
+# AI tools (MCP)
+
+The plane serves the [Model Context Protocol](https://modelcontextprotocol.io) at
+`/api/v1/mcp` (Streamable HTTP), so an AI assistant can set Tandemesh up and run it for you:
+"create a workspace for payments", "add a reviewer agent on Claude", "schedule a weekly summary",
+"draw a workflow where two agents review in parallel before a human approves".
+
+| Tools for | What they do |
+|---|---|
+| Overview | workspaces, online machines and their runtimes, active and failed runs, stuck tasks, pending approvals |
+| Workspaces, agents, machines | list and create workspaces; create and change agents; see runtimes per machine |
+| Tasks and runs | list, create, assign, move and comment on tasks; start, inspect and cancel runs |
+| Automations and workflows | scheduled and event automations; draw, change and run workflows |
+| Integrations and approvals | see what is connected and how to connect more; decide pending tool calls |
+
+Every tool runs through the plane's REST API with your credentials, so it can do nothing you could
+not do in the app. Credentials for integrations are never passed to the model: the assistant sends
+you to the app to connect them. Deleting things is not offered.
+
+## Connect a client
+
+You need the plane's address and a credential. In the desktop app both are on **Settings → Plane**
+under **Let AI tools operate this plane**, which shows these commands ready to copy for Claude
+Code, Codex and other clients. A server plane takes `TANDEMESH_LOCAL_TOKEN` as a
+bearer token, or the admin password over HTTP Basic in the public profile.
+
+**Claude Code**
+
+```bash
+claude mcp add --transport http tandemesh http://127.0.0.1:8080/api/v1/mcp \
+  --header "Authorization: Bearer $TANDEMESH_TOKEN"
+```
+
+**Codex** (reads the token from the environment, so it stays out of `~/.codex/config.toml`)
+
+```bash
+codex mcp add tandemesh --url http://127.0.0.1:8080/api/v1/mcp --bearer-token-env-var TANDEMESH_TOKEN
+export TANDEMESH_TOKEN=<access token>   # in every shell you start Codex from
+```
+
+**Other clients** that take a JSON configuration over Streamable HTTP, such as Cursor's `mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "tandemesh": {
+      "url": "http://127.0.0.1:8080/api/v1/mcp",
+      "headers": { "Authorization": "Bearer <access token>" }
+    }
+  }
+}
+```
+
+## Try it
+
+Once connected, ask your assistant things like:
+
+- "How is the work going? Anything stuck?"
+- "Which machines are online and what can they run?"
+- "Create a reviewer agent on Claude for the payments workspace."
+- "Every weekday at 9, have the triage agent go through new issues."
+- "Draw a workflow: Claude implements, Claude and Codex review in parallel, a human approves."
+- "Move the refund rounding task to in progress and assign it to the reviewer."
+
+The assistant sees tool results as JSON and links ids between tools, so it can chain these
+steps itself.
