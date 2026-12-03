@@ -69,6 +69,8 @@ daemon that owns the workspace, the agent process, Git and the filesystem.
   conditions, retries, timeouts and child workflows.
 - **Isolation:** one Git worktree per run, cleaned up automatically.
 - **Approvals:** pause on sensitive tool calls and approve from any client.
+- **AI tools:** an [MCP endpoint](#let-ai-tools-operate-tandemesh-mcp) lets Claude Code, Codex and
+  other assistants set up workspaces, agents, automations and workflows and move tasks forward.
 - **Clients:**
   - **Web** control panel with a visual workflow editor.
   - **Desktop** app for Windows and macOS that runs everything locally, with tray and autostart.
@@ -107,6 +109,56 @@ The builds are not notarized or code-signed yet, so the first launch needs one e
 - **Windows:** SmartScreen → **More info** → **Run anyway**.
 
 After that the app updates itself.
+
+## Let AI tools operate Tandemesh (MCP)
+
+The plane serves the [Model Context Protocol](https://modelcontextprotocol.io) at
+`/api/v1/mcp` (Streamable HTTP), so an AI assistant can set Tandemesh up and run it for you:
+"create a workspace for payments", "add a reviewer agent on Claude", "schedule a weekly summary",
+"draw a workflow where two agents review in parallel before a human approves".
+
+| Tools for | What they do |
+|---|---|
+| Overview | workspaces, online machines and their runtimes, active and failed runs, stuck tasks, pending approvals |
+| Workspaces, agents, machines | list and create workspaces; create and change agents; see runtimes per machine |
+| Tasks and runs | list, create, assign, move and comment on tasks; start, inspect and cancel runs |
+| Automations and workflows | scheduled and event automations; draw, change and run workflows |
+| Integrations and approvals | see what is connected and how to connect more; decide pending tool calls |
+
+Every tool runs through the plane's REST API with your credentials, so it can do nothing you could
+not do in the app. Credentials for integrations are never passed to the model: the assistant sends
+you to the app to connect them. Deleting things is not offered.
+
+You need the plane's address and a credential. In the desktop app both are on **Settings → Plane**,
+which also shows these commands ready to copy. A server plane takes `TANDEMESH_LOCAL_TOKEN` as a
+bearer token, or the admin password over HTTP Basic in the public profile.
+
+**Claude Code**
+
+```bash
+claude mcp add --transport http tandemesh http://127.0.0.1:8080/api/v1/mcp \
+  --header "Authorization: Bearer $TANDEMESH_TOKEN"
+```
+
+**Codex** (reads the token from the environment, so it stays out of `~/.codex/config.toml`)
+
+```bash
+codex mcp add tandemesh --url http://127.0.0.1:8080/api/v1/mcp --bearer-token-env-var TANDEMESH_TOKEN
+export TANDEMESH_TOKEN=<access token>   # in every shell you start Codex from
+```
+
+**Other clients** that take a JSON configuration over Streamable HTTP, such as Cursor's `mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "tandemesh": {
+      "url": "http://127.0.0.1:8080/api/v1/mcp",
+      "headers": { "Authorization": "Bearer <access token>" }
+    }
+  }
+}
+```
 
 ## Configuration
 
