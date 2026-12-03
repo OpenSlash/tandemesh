@@ -124,6 +124,7 @@ func TestAutoModeIsFoundInEveryShape(t *testing.T) {
 		"modes":             {`{"modes":{"currentModeId":"auto","availableModes":[{"id":"default"},{"id":"auto"}]}}`, "session/set_mode"},
 		"config option":     {`{"configOptions":[{"id":"mode","category":"mode","currentValue":"auto","options":[{"value":"default"}]}]}`, "session/set_config_option"},
 		"mixed options":     {`{"configOptions":[{"id":"thinking","type":"boolean","currentValue":true},{"id":"mode","category":"mode","currentValue":"auto","options":[{"value":"default"}]}]}`, "session/set_config_option"},
+		"configId (0.106)":  {`{"configOptions":[{"configId":"mode","category":"mode","type":"select","currentValue":"auto","options":[{"value":"default"}]}]}`, "session/set_config_option"},
 		"grouped options":   {`{"configOptions":[{"id":"mode","currentValue":"auto","options":[{"group":"Ask","options":[{"value":"default"}]}]}]}`, "session/set_config_option"},
 		"chosen on purpose": {`{"modes":{"currentModeId":"acceptEdits","availableModes":[{"id":"default"}]}}`, ""},
 	}
@@ -131,5 +132,12 @@ func TestAutoModeIsFoundInEveryShape(t *testing.T) {
 		if method, _, _ := autoModeSwitch("s", json.RawMessage(tc.created)); method != tc.method {
 			t.Errorf("%s: method = %q, want %q", name, method, tc.method)
 		}
+	}
+}
+
+func TestModeOptionNamedByConfigIDIsSetByThatID(t *testing.T) {
+	_, params, _ := autoModeSwitch("s", json.RawMessage(`{"configOptions":[{"configId":"mode","category":"mode","currentValue":"auto","options":[{"value":"default"}]}]}`))
+	if params["configId"] != "mode" || params["type"] != "id" || params["value"] != "default" {
+		t.Fatalf("params = %v", params)
 	}
 }

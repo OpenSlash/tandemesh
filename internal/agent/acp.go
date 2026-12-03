@@ -374,12 +374,20 @@ func autoModeSwitch(sessionID string, created json.RawMessage) (method string, p
 	}
 	for _, raw := range parts.ConfigOptions {
 		var opt struct {
-			ID           string          `json:"id"`
+			ID string `json:"id"`
+			// Older adapters (claude-agent-acp 0.106) name it configId instead.
+			ConfigID     string          `json:"configId"`
 			Category     string          `json:"category"`
 			CurrentValue json.RawMessage `json:"currentValue"`
 			Options      json.RawMessage `json:"options"`
 		}
-		if json.Unmarshal(raw, &opt) != nil || (opt.Category != "mode" && opt.ID != "mode") {
+		if json.Unmarshal(raw, &opt) != nil {
+			continue
+		}
+		if opt.ID == "" {
+			opt.ID = opt.ConfigID
+		}
+		if opt.ID == "" || (opt.Category != "mode" && opt.ID != "mode") {
 			continue
 		}
 		var value string
