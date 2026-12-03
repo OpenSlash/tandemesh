@@ -2,5 +2,8 @@
 
 package main
 
-// detachConsole is Windows-only: services elsewhere start without a terminal.
-func detachConsole() {}
+import "os"
+
+// detachConsole is Windows-only: services elsewhere start without a terminal
+// and keep standard error themselves.
+func detachConsole(*os.File) {}

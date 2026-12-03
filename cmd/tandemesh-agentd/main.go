@@ -103,7 +103,7 @@ func main() {
 		}
 		// Stray prints and agent stderr land in the file too.
 		logOut, os.Stdout, os.Stderr = f, f, f
-		detachConsole()
+		detachConsole(f)
 	}
 	log := slog.New(slog.NewTextHandler(logOut, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	slog.SetDefault(log)

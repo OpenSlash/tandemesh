@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
@@ -138,6 +139,12 @@ func terminalCommand(shell string) string {
 	}
 	base := strings.Trim(fields[0], `"`)
 	if strings.HasSuffix(strings.ToLower(base), ".exe") {
+		// A bare name would be looked up in the working directory, not on PATH.
+		if !filepath.IsAbs(base) {
+			if path, err := exec.LookPath(base); err == nil {
+				return `"` + path + `"` + strings.TrimPrefix(strings.TrimSpace(shell), fields[0])
+			}
+		}
 		return shell
 	}
 	if path, err := exec.LookPath(base); err == nil && strings.HasSuffix(strings.ToLower(path), ".exe") {
