@@ -59,6 +59,10 @@ export default function SettingsPlanePage() {
         </section>
       )}
 
+      {status?.mode === 'local' && status.accessToken && info.data?.baseUrl && (
+        <AIToolsSection base={info.data.baseUrl} token={status.accessToken} />
+      )}
+
       {desktop && status && (
         <section className="mt-4 rounded-lg border border-line bg-panel/40 p-4">
           <h2 className="text-[13px] font-medium">{t('plane.move')}</h2>
@@ -102,5 +106,42 @@ function Secret({ value }: { value: string }) {
         {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
       </button>
     </div>
+  )
+}
+
+/**
+ * How an AI tool on this computer (Claude Code, Codex, ...) operates the
+ * plane: its MCP endpoint with the access token.
+ */
+function AIToolsSection({ base, token }: { base: string; token: string }) {
+  const { t } = useI18n()
+  const [copied, setCopied] = useState(false)
+  const endpoint = `${base.replace(/\/$/, '')}/api/v1/mcp`
+  const command = (secret: string) =>
+    `claude mcp add --transport http tandemesh '${endpoint}' --header 'Authorization: Bearer ${secret}'`
+  return (
+    <section className="mt-4 rounded-lg border border-line bg-panel/40 p-4">
+      <h2 className="text-[13px] font-medium">{t('plane.aiTools')}</h2>
+      <p className="mt-1 text-[11.5px] leading-5 text-muted">{t('plane.aiToolsHint')}</p>
+      <div className="mt-2 rounded-md bg-[#111] p-3">
+        <code className="block break-all font-mono text-[11px] leading-5 text-[#d8e0e8]">{command('•'.repeat(12))}</code>
+        <div className="mt-2 flex items-center justify-between gap-2">
+          <span className="text-[10px] text-[#8b98a5]">{t('plane.aiToolsOther', { url: endpoint })}</span>
+          <button
+            type="button"
+            className="inline-flex h-6 items-center gap-1 rounded border border-white/15 px-2 text-[10.5px] text-[#d8e0e8] hover:bg-white/10"
+            onClick={() => {
+              void navigator.clipboard.writeText(command(token)).then(() => {
+                setCopied(true)
+                setTimeout(() => setCopied(false), 2000)
+              })
+            }}
+          >
+            {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+            {copied ? t('machines.copied') : t('machines.copy')}
+          </button>
+        </div>
+      </div>
+    </section>
   )
 }
