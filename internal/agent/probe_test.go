@@ -140,3 +140,18 @@ func TestRunReportsWhyTheAgentExitedAtStartup(t *testing.T) {
 		t.Fatalf("result = %+v, %v", res, err)
 	}
 }
+
+// Probes that fail at once used to delete from Backends while the loop
+// still read it, a concurrent map access that crashed agentd at start.
+func TestProbesThatFailAtOnceDoNotRace(t *testing.T) {
+	for range 20 {
+		det := DetectRuntimes(context.Background(), DetectOptions{
+			LookPath: fakeLookPath("claude-agent-acp", "codex-acp", "dsh", "gemini", "cursor-agent", "qwen", "opencode", "goose", "copilot", "kimi"),
+			Version:  fakeVersion,
+			Probe:    func(context.Context, ACPBackendSpec) error { return errors.New("exits at once") },
+		})
+		if len(det.Backends) != 0 {
+			t.Fatalf("backends left after every probe failed: %v", det.Backends)
+		}
+	}
+}

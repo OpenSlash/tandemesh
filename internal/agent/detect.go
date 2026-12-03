@@ -244,26 +244,36 @@ func cliVersion(ctx context.Context, path string) string {
 }
 
 // probeBackends starts every ready launcher at once, so a slow one costs
-// its own timeout rather than the sum of all.
+// its own timeout rather than the sum of all. Results are applied after all
+// probes finish: deleting from Backends while the loop still reads it is a
+// concurrent map access, which crashes the process.
 func probeBackends(ctx context.Context, det *Detection, probe func(context.Context, ACPBackendSpec) error) {
-	var wg sync.WaitGroup
-	var mu sync.Mutex
-	for i := range det.Statuses {
-		st := &det.Statuses[i]
-		spec, ok := det.Backends[st.ID]
-		if st.Status != domain.RuntimeReady || !ok {
-			continue
+	type job struct {
+		index int
+		spec  ACPBackendSpec
+	}
+	var jobs []job
+	for i, st := range det.Statuses {
+		if spec, ok := det.Backends[st.ID]; ok && st.Status == domain.RuntimeReady {
+			jobs = append(jobs, job{i, spec})
 		}
+	}
+	failures := make([]error, len(jobs))
+	var wg sync.WaitGroup
+	for n, j := range jobs {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if err := probe(ctx, spec); err != nil {
-				mu.Lock()
-				st.Status, st.Error = domain.RuntimeBroken, err.Error()
-				delete(det.Backends, st.ID)
-				mu.Unlock()
-			}
+			failures[n] = probe(ctx, j.spec)
 		}()
 	}
 	wg.Wait()
+	for n, j := range jobs {
+		if failures[n] == nil {
+			continue
+		}
+		st := &det.Statuses[j.index]
+		st.Status, st.Error = domain.RuntimeBroken, failures[n].Error()
+		delete(det.Backends, st.ID)
+	}
 }
