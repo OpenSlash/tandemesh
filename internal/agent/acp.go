@@ -325,51 +325,10 @@ func (a *ACP) Run(ctx context.Context, spec Spec, emit Emitter) (Result, error) 
 // agentd's approval policy, which is where Tandemesh decides. Modes the
 // user chose deliberately (accept edits, bypass) are left alone.
 func (a *ACP) leaveAutoMode(ctx context.Context, client *rpcClient, sessionID string, created json.RawMessage) {
-	// Agents report the mode as modes (v1, many v2) or as a config option
-	// with category "mode" (v2); some send only one of them.
-	type mode struct {
-		ID string `json:"id"`
-	}
-	type choice struct {
-		Value string `json:"value"`
-	}
-	var session struct {
-		Modes struct {
-			CurrentModeID  string `json:"currentModeId"`
-			AvailableModes []mode `json:"availableModes"`
-		} `json:"modes"`
-		ConfigOptions []struct {
-			ID           string   `json:"id"`
-			Category     string   `json:"category"`
-			CurrentValue string   `json:"currentValue"`
-			Options      []choice `json:"options"`
-		} `json:"configOptions"`
-	}
-	if json.Unmarshal(created, &session) != nil {
-		return
-	}
-	method, params := "", map[string]any(nil)
-	if session.Modes.CurrentModeID == "auto" &&
-		slices.ContainsFunc(session.Modes.AvailableModes, func(m mode) bool { return m.ID == "default" }) {
-		method, params = "session/set_mode", map[string]any{"sessionId": sessionID, "modeId": "default"}
-	} else {
-		for _, opt := range session.ConfigOptions {
-			if (opt.Category == "mode" || opt.ID == "mode") && opt.CurrentValue == "auto" &&
-				slices.ContainsFunc(opt.Options, func(c choice) bool { return c.Value == "default" }) {
-				method, params = "session/set_config_option", map[string]any{"sessionId": sessionID, "configId": opt.ID, "value": "default"}
-				break
-			}
-		}
-	}
+	method, params, current := autoModeSwitch(sessionID, created)
 	if method == "" {
-		configMode := ""
-		for _, opt := range session.ConfigOptions {
-			if opt.Category == "mode" || opt.ID == "mode" {
-				configMode = opt.CurrentValue
-			}
-		}
 		// Says which permission mode a session runs in when tools are denied.
-		a.cfg.Logger.Info("acp session permission mode", "modes", session.Modes.CurrentModeID, "configOption", configMode)
+		a.cfg.Logger.Info("acp session permission mode", "mode", current)
 		return
 	}
 	if _, err := client.call(ctx, method, params, 10*time.Second); err != nil {
@@ -377,6 +336,75 @@ func (a *ACP) leaveAutoMode(ctx context.Context, client *rpcClient, sessionID st
 		return
 	}
 	a.cfg.Logger.Info("acp session moved from auto to default permission mode", "method", method)
+}
+
+// autoModeSwitch finds how to move a new session from auto to default.
+// Agents report the mode as modes (v1, many v2) or as a config option with
+// category "mode" (v2), and config options come in several shapes, so each
+// part is read on its own and anything unexpected is skipped.
+func autoModeSwitch(sessionID string, created json.RawMessage) (method string, params map[string]any, current string) {
+	var parts struct {
+		Modes         json.RawMessage   `json:"modes"`
+		ConfigOptions []json.RawMessage `json:"configOptions"`
+	}
+	if err := json.Unmarshal(created, &parts); err != nil {
+		return "", nil, "unreadable: " + err.Error()
+	}
+	var modes struct {
+		CurrentModeID  string `json:"currentModeId"`
+		AvailableModes []struct {
+			ID string `json:"id"`
+		} `json:"availableModes"`
+	}
+	if json.Unmarshal(parts.Modes, &modes) == nil && modes.CurrentModeID != "" {
+		current = modes.CurrentModeID
+		if modes.CurrentModeID == "auto" {
+			for _, m := range modes.AvailableModes {
+				if m.ID == "default" {
+					return "session/set_mode", map[string]any{"sessionId": sessionID, "modeId": "default"}, current
+				}
+			}
+		}
+	}
+	for _, raw := range parts.ConfigOptions {
+		var opt struct {
+			ID           string          `json:"id"`
+			Category     string          `json:"category"`
+			CurrentValue json.RawMessage `json:"currentValue"`
+			Options      json.RawMessage `json:"options"`
+		}
+		if json.Unmarshal(raw, &opt) != nil || (opt.Category != "mode" && opt.ID != "mode") {
+			continue
+		}
+		var value string
+		if json.Unmarshal(opt.CurrentValue, &value) != nil {
+			continue
+		}
+		if current == "" {
+			current = value
+		}
+		if value == "auto" && offersValue(opt.Options, "default") {
+			return "session/set_config_option", map[string]any{"sessionId": sessionID, "configId": opt.ID, "value": "default"}, value
+		}
+	}
+	return "", nil, current
+}
+
+// offersValue reports whether a select option lists value, flat or grouped.
+func offersValue(raw json.RawMessage, value string) bool {
+	var items []struct {
+		Value   string          `json:"value"`
+		Options json.RawMessage `json:"options"`
+	}
+	if json.Unmarshal(raw, &items) != nil {
+		return false
+	}
+	for _, it := range items {
+		if it.Value == value || (len(it.Options) > 0 && offersValue(it.Options, value)) {
+			return true
+		}
+	}
+	return false
 }
 
 // mcpServersFor keeps HTTP MCP servers for agents that speak HTTP and

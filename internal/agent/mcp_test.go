@@ -116,3 +116,20 @@ func TestMCPOverHTTPIsReadFromBothProtocols(t *testing.T) {
 		t.Fatal("stdio-only agent read as http")
 	}
 }
+
+func TestAutoModeIsFoundInEveryShape(t *testing.T) {
+	tests := map[string]struct {
+		created, method string
+	}{
+		"modes":             {`{"modes":{"currentModeId":"auto","availableModes":[{"id":"default"},{"id":"auto"}]}}`, "session/set_mode"},
+		"config option":     {`{"configOptions":[{"id":"mode","category":"mode","currentValue":"auto","options":[{"value":"default"}]}]}`, "session/set_config_option"},
+		"mixed options":     {`{"configOptions":[{"id":"thinking","type":"boolean","currentValue":true},{"id":"mode","category":"mode","currentValue":"auto","options":[{"value":"default"}]}]}`, "session/set_config_option"},
+		"grouped options":   {`{"configOptions":[{"id":"mode","currentValue":"auto","options":[{"group":"Ask","options":[{"value":"default"}]}]}]}`, "session/set_config_option"},
+		"chosen on purpose": {`{"modes":{"currentModeId":"acceptEdits","availableModes":[{"id":"default"}]}}`, ""},
+	}
+	for name, tc := range tests {
+		if method, _, _ := autoModeSwitch("s", json.RawMessage(tc.created)); method != tc.method {
+			t.Errorf("%s: method = %q, want %q", name, method, tc.method)
+		}
+	}
+}
