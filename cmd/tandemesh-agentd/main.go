@@ -90,10 +90,23 @@ func main() {
 	retain := flag.Duration("retain", 7*24*time.Hour, "workspace retention")
 	localToken := flag.String("local-token", os.Getenv("TANDEMESH_LOCAL_TOKEN"), "plane local token (desktop-managed planes)")
 	allowTerminal := flag.Bool("terminal", os.Getenv("TANDEMESH_TERMINAL") != "off", "let the plane open shells on this machine")
+	logFile := flag.String("log-file", os.Getenv("TANDEMESH_AGENTD_LOG"), "write the log to this file instead of the console")
 	statePath := flag.String("state", env("TANDEMESH_AGENTD_STATE", defaultStatePath()), "file that keeps the machine token across restarts")
 	flag.Parse()
 
-	log := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
+	var logOut io.Writer = os.Stdout
+	if *logFile != "" {
+		f, err := openLogFile(*logFile)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "open log file:", err)
+			os.Exit(1)
+		}
+		// Stray prints and agent stderr land in the file too.
+		logOut, os.Stdout, os.Stderr = f, f, f
+		detachConsole()
+	}
+	log := slog.New(slog.NewTextHandler(logOut, &slog.HandlerOptions{Level: slog.LevelInfo}))
+	slog.SetDefault(log)
 	if err := inheritLoginShellPath(); err != nil {
 		log.Warn("read login shell PATH; agent CLIs outside the service PATH stay hidden", "err", err)
 	}

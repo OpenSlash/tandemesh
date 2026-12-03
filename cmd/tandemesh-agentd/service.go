@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"runtime"
 	"sort"
@@ -160,8 +161,18 @@ func cmdLogs(stdout, stderr io.Writer) int {
 		cmd = exec.Command("tail", "-n", "200", "-F", launchdLog())
 	case "linux":
 		cmd = exec.Command("journalctl", "--user", "-u", systemdUnit, "-n", "200", "-f")
+	case "windows":
+		stop := make(chan struct{})
+		signals := make(chan os.Signal, 1)
+		signal.Notify(signals, os.Interrupt)
+		go func() { <-signals; close(stop) }()
+		if err := followFile(windowsLogFile(), 200, stdout, stop); err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1
+		}
+		return 0
 	default:
-		fmt.Fprintln(stderr, "The logon task keeps no log; run tandemesh-agentd in a terminal to watch it.")
+		fmt.Fprintln(stderr, "no service log on "+runtime.GOOS)
 		return 1
 	}
 	cmd.Stdout, cmd.Stderr = stdout, stderr

@@ -47,7 +47,10 @@ Get-ScheduledTask -TaskName 'Tandemesh agentd' -ErrorAction SilentlyContinue | S
 Get-Process tandemesh-agentd -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $dest } | Stop-Process -Force
 Move-Item -Force $tmp $dest
 
-$argv = @('-plane', $Plane, '-token', $Token, '-labels', 'os=windows,arch=amd64', '-runner', 'acp', '-workdir', $work, "-terminal=$terminal") |
+# With a log file agentd closes the console window the logon task opens;
+# `tandemesh-agentd logs` follows the file.
+$log = Join-Path $dir 'agentd.log'
+$argv = @('-plane', $Plane, '-token', $Token, '-labels', 'os=windows,arch=amd64', '-runner', 'acp', '-workdir', $work, "-terminal=$terminal", '-log-file', $log) |
   ForEach-Object { '"' + ($_ -replace '"', '\"') + '"' }
 try {
   $action = New-ScheduledTaskAction -Execute $dest -Argument ($argv -join ' ') -WorkingDirectory $dir
@@ -55,7 +58,7 @@ try {
   $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1)
   Register-ScheduledTask -TaskName 'Tandemesh agentd' -Action $action -Trigger $trigger -Settings $settings -Force | Out-Null
   Start-ScheduledTask -TaskName 'Tandemesh agentd'
-  Write-Host "tandemesh-agentd runs at logon (scheduled task 'Tandemesh agentd')."
+  Write-Host "tandemesh-agentd runs at logon (scheduled task 'Tandemesh agentd'). Logs: $log"
 } catch {
   Write-Host "Could not register a logon task ($_); starting in the foreground..."
   & $dest -plane $Plane -token $Token -labels 'os=windows,arch=amd64' -runner acp -workdir $work "-terminal=$terminal"
