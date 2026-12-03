@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Monitor, Cpu, Terminal, Power, PauseCircle, ArrowUpCircle } from 'lucide-react'
-import { api, type Machine } from '../lib/api'
+import { api, waitForMachineJob, type Machine } from '../lib/api'
+import { errorMessage } from '../lib/errors'
 import { useI18n } from '../lib/i18n'
 import { cn } from '../lib/utils'
 import { Button } from '../components/ui/button'
@@ -69,15 +70,7 @@ export default function MachinesPage() {
                     {info?.version && machine.version && machine.version !== info.version && (
                       <div className="mt-1 flex items-center gap-2 text-[11px] text-warn">
                         <span>{t('machines.versionMismatch', { agentd: machine.version, plane: info.version })}</span>
-                        <ConnectMachineDialog
-                          upgrade={machine.name}
-                          defaultOs={machineOS(machine.labels)}
-                          trigger={
-                            <Button size="sm" variant="ghost" className="h-6 text-warn">
-                              <ArrowUpCircle className="h-3 w-3" /> {t('machines.upgrade')}
-                            </Button>
-                          }
-                        />
+                        <AgentdUpgrade machine={machine} online={online} release={info.agentdInstaller?.version} />
                       </div>
                     )}
                     <div className="mt-1 flex flex-wrap gap-1">
@@ -343,4 +336,47 @@ function formatBytes(value: number): string {
     unit++
   }
   return `${size.toFixed(size >= 10 || unit === 0 ? 0 : 1)} ${units[unit]}`
+}
+/**
+ * Brings a host's agentd to this plane's version. agentd the installer set
+ * up replaces itself from the release; the desktop app's agentd updates with
+ * the app; a development plane has no release, so the command remains.
+ */
+function AgentdUpgrade({ machine, online, release }: { machine: Machine; online: boolean; release?: string }) {
+  const { t } = useI18n()
+  const qc = useQueryClient()
+  const upgrade = useMutation({
+    mutationFn: async () => {
+      const finished = await waitForMachineJob((await api.upgradeMachineAgentd(machine.id)).id)
+      if (finished.status === 'failed') throw new Error(finished.error ?? 'failed')
+      return finished
+    },
+    // The host restarts and registers again with its new version.
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ['machines'] }),
+  })
+  if ((machine.labels ?? []).includes('desktop')) {
+    return <span className="text-muted">{t('machines.upgradeDesktop')}</span>
+  }
+  if (!release || !online) {
+    return (
+      <ConnectMachineDialog
+        upgrade={machine.name}
+        defaultOs={machineOS(machine.labels)}
+        trigger={
+          <Button size="sm" variant="ghost" className="h-6 text-warn">
+            <ArrowUpCircle className="h-3 w-3" /> {t('machines.upgrade')}
+          </Button>
+        }
+      />
+    )
+  }
+  return (
+    <>
+      <Button size="sm" variant="ghost" className="h-6 text-warn" disabled={upgrade.isPending || upgrade.isSuccess} onClick={() => upgrade.mutate()}>
+        <ArrowUpCircle className={cn('h-3 w-3', (upgrade.isPending || upgrade.isSuccess) && 'animate-pulse')} />
+        {upgrade.isPending ? t('machines.upgrading') : upgrade.isSuccess ? t('machines.upgradeRestarting') : t('machines.upgradeTo', { version: release })}
+      </Button>
+      {upgrade.error && <span className="text-err">{errorMessage(upgrade.error)}</span>}
+    </>
+  )
 }
