@@ -4,8 +4,10 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"regexp"
+	"slices"
 
 	"github.com/go-chi/chi/v5"
 
@@ -64,6 +66,48 @@ func (s *Server) requestACPUninstall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.queueMachineJob(w, r, domain.MachineJobACPUninstall, req)
+}
+
+// AgentdUpgradePayload tells a host which agentd release to replace itself with.
+type AgentdUpgradePayload struct {
+	Version    string `json:"version"`
+	ReleaseURL string `json:"releaseUrl"`
+}
+
+// requestAgentdUpgrade asks a host to install the agentd release matching
+// this plane. Only agentd the installer set up can replace itself; the
+// desktop app ships its own and updates with the app.
+func (s *Server) requestAgentdUpgrade(w http.ResponseWriter, r *http.Request) {
+	installer := installerFor(s.cfg.AgentdReleaseURL, Version)
+	if installer.Version == "" {
+		writeErr(w, http.StatusConflict, "E_NO_RELEASE", "this plane is a development build with no agentd release; run the connect command on that machine")
+		return
+	}
+	machine, err := s.store.GetMachine(r.Context(), chi.URLParam(r, "id"))
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+		return
+	}
+	if machine == nil {
+		writeErr(w, http.StatusNotFound, "E_MACHINE", "machine not found")
+		return
+	}
+	if slices.Contains(machine.Labels, "desktop") {
+		writeErr(w, http.StatusConflict, "E_DESKTOP_AGENTD", "agentd on "+machine.Name+" comes with the desktop app; update the app there")
+		return
+	}
+	if n, err := s.store.CountActiveRunsOnMachine(r.Context(), machine.ID); err != nil {
+		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+		return
+	} else if n > 0 {
+		writeErr(w, http.StatusConflict, "E_MACHINE_BUSY", fmt.Sprintf("%s is running %d runs; upgrade it when they finish", machine.Name, n))
+		return
+	}
+	releaseURL := installer.ReleaseURL
+	if releaseURL == "" {
+		releaseURL = defaultAgentdReleaseURL
+	}
+	s.queueMachineJob(w, r, domain.MachineJobAgentdUpgrade, AgentdUpgradePayload{Version: installer.Version, ReleaseURL: releaseURL})
 }
 
 // queueMachineJob queues work for an online host. Offline hosts are rejected

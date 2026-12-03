@@ -161,6 +161,24 @@ paths:
               schema: { $ref: "#/components/schemas/MachineJob" }
         "404": { description: Machine not found }
         "409": { description: Machine is not online }
+  /api/v1/machines/{id}/agentd-upgrades:
+    post:
+      summary: Upgrade a host's agentd to the release matching this plane
+      description: |
+        The host downloads the release from the plane's release URL, checks it
+        against agentd-checksums.txt, replaces its binary and restarts. Only
+        agentd set up by the installer can do this; the desktop app's agentd
+        updates with the app.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "202":
+          description: Queued; poll the job, then the machine reports the new version
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MachineJob" }
+        "404": { description: Machine not found }
+        "409": { description: "Not possible now: development plane (E_NO_RELEASE), desktop agentd (E_DESKTOP_AGENTD), runs in progress (E_MACHINE_BUSY) or machine offline" }
   /api/v1/terminal-sessions:
     post:
       summary: Open a shell on an execution machine
@@ -897,7 +915,7 @@ components:
       properties:
         id: { type: string }
         machineId: { type: string }
-        kind: { type: string, enum: [runtime-check, acp-install, acp-uninstall] }
+        kind: { type: string, enum: [runtime-check, acp-install, acp-uninstall, agentd-upgrade] }
         payload: { type: object }
         status: { type: string, enum: [pending, running, done, failed] }
         result: { type: object }

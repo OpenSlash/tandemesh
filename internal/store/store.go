@@ -1133,6 +1133,16 @@ func (s *Store) ReassignAgentsMachine(ctx context.Context, from, to string) (int
 	return n, nil
 }
 
+// CountActiveRunsOnMachine counts runs a machine holds: restarting its
+// agentd would cut them off.
+func (s *Store) CountActiveRunsOnMachine(ctx context.Context, machineID string) (int, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM runs WHERE machine_id = ? AND status IN (?,?,?,?)`,
+		machineID, string(domain.RunLeased), string(domain.RunPreparing),
+		string(domain.RunRunning), string(domain.RunWaitingApproval)).Scan(&n)
+	return n, err
+}
+
 // RequeueRunsFromMachine releases active runs so another machine can take them.
 func (s *Store) RequeueRunsFromMachine(ctx context.Context, machineID string) (int64, error) {
 	res, err := s.db.ExecContext(ctx, `UPDATE runs SET status = ?, machine_id = '', lease_expires_ms = NULL

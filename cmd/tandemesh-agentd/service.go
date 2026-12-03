@@ -212,7 +212,11 @@ func removeFile(stdout io.Writer, path string) {
 	}
 }
 
+// installedBinary is where scripts/install-agentd.* put agentd.
 func installedBinary() string {
+	if runtime.GOOS == "windows" {
+		return filepath.Join(os.Getenv("LOCALAPPDATA"), "Tandemesh", "tandemesh-agentd.exe")
+	}
 	home, _ := os.UserHomeDir()
 	return filepath.Join(home, ".local", "bin", "tandemesh-agentd")
 }

@@ -390,6 +390,7 @@ func (s *Server) Router() http.Handler {
 		r.Post("/machines/{id}/runtime-checks", s.requestRuntimeCheck)
 		r.Post("/machines/{id}/acp-installs", s.requestACPInstall)
 		r.Delete("/machines/{id}/acp-installs", s.requestACPUninstall)
+		r.Post("/machines/{id}/agentd-upgrades", s.requestAgentdUpgrade)
 		r.Get("/machine-jobs/{id}", s.getMachineJob)
 		r.Get("/agentd/machine-jobs/{machineId}", s.agentdMachineJobs)
 		r.Post("/agentd/machine-jobs/{machineId}/{id}", s.agentdMachineJobResult)

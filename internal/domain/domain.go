@@ -204,9 +204,10 @@ type RuntimeStatus struct {
 
 // Machine job kinds. Jobs are queued by the plane and executed by the host.
 const (
-	MachineJobRuntimeCheck = "runtime-check"
-	MachineJobACPInstall   = "acp-install"
-	MachineJobACPUninstall = "acp-uninstall"
+	MachineJobRuntimeCheck  = "runtime-check"
+	MachineJobACPInstall    = "acp-install"
+	MachineJobACPUninstall  = "acp-uninstall"
+	MachineJobAgentdUpgrade = "agentd-upgrade"
 )
 
 // MachineJob is work the plane asks one execution host to perform locally.

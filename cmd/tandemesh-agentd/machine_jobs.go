@@ -51,6 +51,14 @@ func machineJobLoop(ctx context.Context, c *http.Client, plane, machineID string
 			for _, job := range body.Items {
 				result, err := runMachineJob(ctx, job, host)
 				finishMachineJob(ctx, c, plane, machineID, job, result, err, host, log)
+				// Restart only after the plane has the result: the new agentd
+				// registers again and reports its version.
+				if up, ok := result.(upgradeResult); ok && err == nil && up.Restart {
+					log.Info("agentd upgraded; restarting", "from", up.From, "to", up.To)
+					if err := restartSelf(); err != nil {
+						log.Error("restart after upgrade; restart agentd by hand", "err", err)
+					}
+				}
 			}
 		}
 	}
@@ -77,6 +85,8 @@ func runMachineJob(ctx context.Context, job machineJob, host *runtimeHost) (any,
 		err := uninstallACP(payload, host.acpHome)
 		host.refresh(ctx)
 		return nil, err
+	case domain.MachineJobAgentdUpgrade:
+		return runUpgrade(ctx, job.Payload)
 	}
 	return nil, fmt.Errorf("unknown machine job kind %q", job.Kind)
 }
