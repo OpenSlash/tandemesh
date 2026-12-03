@@ -28,6 +28,7 @@ func TestACPHelperProcess(t *testing.T) {
 		})
 	}
 
+	mode := "auto"
 	for sc.Scan() {
 		var msg map[string]any
 		if err := json.Unmarshal(sc.Bytes(), &msg); err != nil {
@@ -53,9 +54,18 @@ func TestACPHelperProcess(t *testing.T) {
 				}})
 				continue
 			}
-			_ = enc.Encode(map[string]any{"jsonrpc": "2.0", "id": id, "result": map[string]any{
-				"sessionId": "sess_test",
-			}})
+			result := map[string]any{"sessionId": "sess_test"}
+			if os.Getenv("GO_WANT_ACP_AUTO") == "1" {
+				// Like Claude Code: a session starts in auto mode.
+				result["modes"] = map[string]any{"currentModeId": mode, "availableModes": []any{
+					map[string]any{"id": "default"}, map[string]any{"id": "auto"},
+				}}
+			}
+			_ = enc.Encode(map[string]any{"jsonrpc": "2.0", "id": id, "result": result})
+		case "session/set_mode":
+			params, _ := msg["params"].(map[string]any)
+			mode, _ = params["modeId"].(string)
+			_ = enc.Encode(map[string]any{"jsonrpc": "2.0", "id": id, "result": map[string]any{}})
 		case "session/load", "session/resume":
 			// Like codex-acp: v1 agents only know session/load, v2 only session/resume.
 			if (method == "session/resume") != (os.Getenv("GO_WANT_ACP_V2") == "1") {
@@ -68,6 +78,10 @@ func TestACPHelperProcess(t *testing.T) {
 			notify(map[string]any{"sessionUpdate": "state_update", "state": "idle", "stopReason": "restored"})
 			_ = enc.Encode(map[string]any{"jsonrpc": "2.0", "id": id, "result": map[string]any{}})
 		case "session/prompt":
+			if os.Getenv("GO_WANT_ACP_AUTO") == "1" {
+				notify(map[string]any{"sessionUpdate": "agent_message_chunk", "messageId": "msg_mode",
+					"content": map[string]any{"type": "text", "text": "mode=" + mode}})
+			}
 			notify(map[string]any{
 				"sessionUpdate": "agent_message_chunk",
 				"messageId":     "msg_agent",
@@ -307,4 +321,24 @@ func TestACPv2DeduplicatesFullMessage(t *testing.T) {
 	if count != 1 {
 		t.Fatalf("duplicate agent text: %d", count)
 	}
+}
+
+func TestACPLeavesAutoPermissionMode(t *testing.T) {
+	var events []Event
+	runner := NewACP(ACPConfig{
+		Command: os.Args[0],
+		Args:    []string{"-test.run=TestACPHelperProcess"},
+		Env:     []string{"GO_WANT_ACP_HELPER=1", "GO_WANT_ACP_AUTO=1"},
+		Timeout: 10 * time.Second,
+	})
+	res, err := runner.Run(context.Background(), Spec{RunID: "run_mode", Prompt: "hi", Workdir: t.TempDir()}, func(ev Event) { events = append(events, ev) })
+	if err != nil || res.Status != "succeeded" {
+		t.Fatalf("run = %+v, %v", res, err)
+	}
+	for _, ev := range events {
+		if ev.Type == "agent.message" && ev.Payload["text"] == "mode=default" {
+			return
+		}
+	}
+	t.Fatalf("session stayed in auto mode: %+v", events)
 }

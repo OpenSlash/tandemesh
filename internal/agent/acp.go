@@ -264,6 +264,7 @@ func (a *ACP) Run(ctx context.Context, spec Spec, emit Emitter) (Result, error) 
 		if err := json.Unmarshal(raw, &session); err != nil || session.SessionID == "" {
 			return failed("E_AGENT_RPC", fmt.Errorf("session/new returned no sessionId: %s", string(raw))), nil
 		}
+		a.leaveAutoMode(runCtx, client, session.SessionID, raw)
 	}
 
 	a.cfg.Logger.Info("acp session ready", "session", session.SessionID, "resumed", resumed)
@@ -315,6 +316,33 @@ func (a *ACP) Run(ctx context.Context, spec Spec, emit Emitter) (Result, error) 
 		usage.Estimated = true
 	}
 	return Result{Status: "succeeded", Usage: usage}, nil
+}
+
+// leaveAutoMode moves a new session out of a permission mode in which the
+// agent decides by itself whether a tool may run. Claude Code's "auto" mode
+// needs a safety check that does not run in an ACP session, so it denies
+// every tool call; in "default" the agent asks, and the request reaches
+// agentd's approval policy, which is where Tandemesh decides. Modes the
+// user chose deliberately (accept edits, bypass) are left alone.
+func (a *ACP) leaveAutoMode(ctx context.Context, client *rpcClient, sessionID string, created json.RawMessage) {
+	type mode struct {
+		ID string `json:"id"`
+	}
+	var session struct {
+		Modes struct {
+			CurrentModeID  string `json:"currentModeId"`
+			AvailableModes []mode `json:"availableModes"`
+		} `json:"modes"`
+	}
+	if json.Unmarshal(created, &session) != nil || session.Modes.CurrentModeID != "auto" ||
+		!slices.ContainsFunc(session.Modes.AvailableModes, func(m mode) bool { return m.ID == "default" }) {
+		return
+	}
+	if _, err := client.call(ctx, "session/set_mode", map[string]any{"sessionId": sessionID, "modeId": "default"}, 10*time.Second); err != nil {
+		a.cfg.Logger.Warn("acp set_mode default failed; tools may be denied", "err", err)
+		return
+	}
+	a.cfg.Logger.Info("acp session moved from auto to default permission mode")
 }
 
 // mcpServersFor keeps HTTP MCP servers for agents that speak HTTP and
