@@ -23,8 +23,12 @@ type Scheduler struct {
 	maxAttempts     int
 	maxPerWorkspace int
 	maxPerAgent     int
+	assistant       AssistantAuth
 	log             *slog.Logger
 }
+
+// SetAssistantAuth sets how assistant runs get their plane token.
+func (s *Scheduler) SetAssistantAuth(auth AssistantAuth) { s.assistant = auth }
 
 // New creates a scheduler.
 func New(st *store.Store, h *hub.Hub, leaseTTL time.Duration, maxAttempts int, log *slog.Logger) *Scheduler {
@@ -164,20 +168,7 @@ func (s *Scheduler) Tick(ctx context.Context) {
 		s.log.Info("run leased", "run", run.ID, "machine", m.ID, "fence", fence)
 
 		if s.hub != nil {
-			askTools := []string{}
-			skillNames := []string{}
-			model := run.Model
-			var mcpServers []agent.MCPServer
-			if run.AgentID != "" {
-				if a, err := s.store.GetAgent(ctx, run.AgentID); err == nil && a != nil {
-					askTools = extractAskTools(a.Tools)
-					skillNames = a.Skills
-					if model == "" {
-						model = a.Model
-					}
-					mcpServers = extractMCPServers(a.Tools)
-				}
-			}
+			tools := ToolsForRun(ctx, s.store, run, s.assistant, time.Now())
 			sessionID := ""
 			worktreePath := ""
 			reasoning := ""
@@ -208,11 +199,11 @@ func (s *Scheduler) Tick(ctx context.Context) {
 				"branch":          run.Branch,
 				"prompt":          run.Prompt,
 				"agentId":         run.AgentID,
-				"askTools":        askTools,
-				"skills":          skillNames,
-				"model":           model,
+				"askTools":        tools.AskTools,
+				"skills":          tools.Skills,
+				"model":           tools.Model,
 				"reasoning":       reasoning,
-				"mcpServers":      mcpServers,
+				"mcpServers":      tools.MCPServers,
 			})
 			s.hub.Send(m.ID, hub.Message{
 				Type:    "lease.offer",

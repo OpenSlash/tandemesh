@@ -16,6 +16,9 @@ func (s *Server) identify(next http.Handler) http.Handler {
 		if mobileUser, ok := mobileUserOf(r); ok {
 			user = mobileUser
 		}
+		if claims, ok := assistantClaims(r.Context()); ok {
+			user = claims.User
+		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), userContextKey{}, user)))
 	})
 }

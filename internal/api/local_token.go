@@ -16,6 +16,10 @@ func (s *Server) localTokenAuth(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
+		if _, ok := assistantClaims(r.Context()); ok {
+			next.ServeHTTP(w, r)
+			return
+		}
 		switch {
 		case r.URL.Path == "/healthz", r.URL.Path == "/readyz", r.URL.Path == "/metrics":
 			next.ServeHTTP(w, r)

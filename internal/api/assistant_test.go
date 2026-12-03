@@ -1,0 +1,135 @@
+package api
+
+import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/OpenSlash/tandemesh/internal/assistant"
+	"github.com/OpenSlash/tandemesh/internal/config"
+	"github.com/OpenSlash/tandemesh/internal/domain"
+	"github.com/OpenSlash/tandemesh/internal/hub"
+	"github.com/OpenSlash/tandemesh/internal/store"
+)
+
+// newAssistantPlane is a desktop-like plane (local token required) with a
+// signing key for assistant tokens.
+func newAssistantPlane(t *testing.T) (*httptest.Server, *store.Store) {
+	t.Helper()
+	st, err := store.Open(filepath.Join(t.TempDir(), "plane.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	if err := st.Migrate(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	cfg := config.Config{User: "me", LocalToken: "desk-token", SessionKey: "plane-session-key"}
+	ts := httptest.NewServer(New(cfg, st, nil, hub.New(), testRegistry(), nil, slog.New(slog.NewTextHandler(io.Discard, nil))).Router())
+	t.Cleanup(ts.Close)
+	return ts, st
+}
+
+func call(t *testing.T, method, url, bearer string, body any) (int, map[string]any) {
+	t.Helper()
+	var reader io.Reader
+	if body != nil {
+		raw, _ := json.Marshal(body)
+		reader = bytes.NewReader(raw)
+	}
+	req, _ := http.NewRequest(method, url, reader)
+	req.Header.Set("Content-Type", "application/json")
+	if bearer != "" {
+		req.Header.Set("Authorization", "Bearer "+bearer)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var out map[string]any
+	_ = json.NewDecoder(resp.Body).Decode(&out)
+	return resp.StatusCode, out
+}
+
+func TestAssistantRunsGetThePlaneToolsOverTheHTTPLease(t *testing.T) {
+	ts, st := newAssistantPlane(t)
+	ctx := t.Context()
+	mtk := testMachineToken(t, st, "mch_desk")
+	status, created := call(t, http.MethodPost, ts.URL+"/api/v1/agents", "desk-token", map[string]any{
+		"name": "Assistant", "backend": "claude", "role": assistant.Role,
+		"tools": map[string]any{"approval": map[string]any{"ask": []string{"Bash"}}},
+	})
+	if status != http.StatusCreated {
+		t.Fatalf("create assistant = %d %v", status, created)
+	}
+	status, sess := call(t, http.MethodPost, ts.URL+"/api/v1/sessions", "desk-token", map[string]any{"workspaceId": "ws_default", "mode": "chat", "agentId": created["id"]})
+	if status/100 != 2 {
+		t.Fatalf("session = %d %v", status, sess)
+	}
+	status, run := call(t, http.MethodPost, ts.URL+"/api/v1/sessions/"+sess["id"].(string)+"/runs", "desk-token", map[string]any{"prompt": "How is the work going?"})
+	if status/100 != 2 {
+		t.Fatalf("session run = %d %v", status, run)
+	}
+	if _, ok, err := st.AssignRun(ctx, run["id"].(string), "mch_desk", time.Now().Add(time.Minute)); err != nil || !ok {
+		t.Fatalf("assign = %v %v", ok, err)
+	}
+
+	leased := machineDo[struct {
+		ID         string   `json:"id"`
+		AskTools   []string `json:"askTools"`
+		MCPServers []struct {
+			Name    string            `json:"name"`
+			URL     string            `json:"url"`
+			Headers map[string]string `json:"headers"`
+		} `json:"mcpServers"`
+	}](t, http.MethodGet, ts.URL+"/api/v1/agentd/lease?machineId=mch_desk&wait=1s", mtk, nil)
+	// The agent's own settings now reach agentd over HTTP too.
+	if leased.ID != run["id"] || len(leased.AskTools) != 1 || leased.AskTools[0] != "Bash" {
+		t.Fatalf("lease = %+v", leased)
+	}
+	if len(leased.MCPServers) != 1 || leased.MCPServers[0].URL != "/api/v1/mcp" {
+		t.Fatalf("assistant MCP servers = %+v", leased.MCPServers)
+	}
+	token := leased.MCPServers[0].Headers["Authorization"][len("Bearer "):]
+
+	// The token works on the plane's MCP server and REST API, as the user...
+	c := &mcpClient{t: t, url: ts.URL, token: token}
+	overview, errText := c.tool("overview", map[string]any{})
+	if errText != "" || overview.(map[string]any)["workspaces"] == nil {
+		t.Fatalf("overview with the assistant token = %v %s", overview, errText)
+	}
+	if status, _ := call(t, http.MethodGet, ts.URL+"/api/v1/tasks", token, nil); status != http.StatusOK {
+		t.Fatalf("REST with the assistant token = %d", status)
+	}
+	// ...but not as a machine, and a forged one gets nowhere.
+	if status, _ := call(t, http.MethodGet, ts.URL+"/api/v1/agentd/lease?machineId=mch_desk&wait=1s", token, nil); status != http.StatusUnauthorized {
+		t.Fatalf("agentd route with the assistant token = %d", status)
+	}
+	if status, _ := call(t, http.MethodGet, ts.URL+"/api/v1/tasks", token+"x", nil); status != http.StatusUnauthorized {
+		t.Fatalf("forged assistant token = %d", status)
+	}
+}
+
+func TestOtherAgentsGetNoPlaneTools(t *testing.T) {
+	ts, st := newAssistantPlane(t)
+	mtk := testMachineToken(t, st, "mch_desk")
+	if err := st.CreateRun(t.Context(), &domain.Run{ID: "run_plain", AgentID: "claude", Work: domain.WorkRef{Provider: "local", Type: "task", ID: "1"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := st.AssignRun(t.Context(), "run_plain", "mch_desk", time.Now().Add(time.Minute)); err != nil || !ok {
+		t.Fatalf("assign = %v %v", ok, err)
+	}
+	leased := machineDo[struct {
+		MCPServers []any `json:"mcpServers"`
+	}](t, http.MethodGet, ts.URL+"/api/v1/agentd/lease?machineId=mch_desk&wait=1s", mtk, nil)
+	if len(leased.MCPServers) != 0 {
+		t.Fatalf("a plain agent got %v", leased.MCPServers)
+	}
+}

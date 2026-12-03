@@ -444,7 +444,7 @@ func execute(ctx context.Context, out sink, r *run, runner agent.Runner, workdir
 		Env:        r.AgentEnv,
 		Timeout:    30 * time.Minute,
 		AskTools:   r.AskTools,
-		MCPServers: r.MCPServers,
+		MCPServers: resolveMCPServers(plane, r.MCPServers),
 	}
 	if len(r.AskTools) > 0 {
 		spec.Approve = func(ctx context.Context, tool, command, risk string) (bool, error) {

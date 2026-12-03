@@ -144,6 +144,7 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger) (*App, error)
 
 	sch := scheduler.New(st, h, cfg.LeaseTTL, cfg.MaxAttempts, log)
 	sch.SetLimits(cfg.MaxActivePerWorkspace, cfg.MaxActivePerAgent)
+	sch.SetAssistantAuth(scheduler.AssistantAuth{Key: []byte(cfg.SessionKey), User: cfg.User})
 	go sch.Run(runCtx)
 
 	server := api.New(cfg, st, sch, h, registry, vault, log)

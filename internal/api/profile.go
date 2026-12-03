@@ -32,6 +32,10 @@ func (s *Server) publicAuth(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
+		if _, ok := assistantClaims(r.Context()); ok {
+			next.ServeHTTP(w, r)
+			return
+		}
 		path := r.URL.Path
 		if path == "/api/v1/machines/register" {
 			next.ServeHTTP(w, r)

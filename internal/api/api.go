@@ -94,6 +94,7 @@ func (s *Server) Router() http.Handler {
 	r.Use(middleware.RealIP)
 	r.Use(middleware.Recoverer)
 	r.Use(s.machineAuth)
+	r.Use(s.assistantTokenAuth)
 	r.Use(s.publicAuth)
 	r.Use(s.localTokenAuth)
 	r.Use(s.identify)
@@ -1006,7 +1007,13 @@ func (s *Server) lease(w http.ResponseWriter, r *http.Request) {
 					_ = json.Unmarshal([]byte(cred.AccessToken), &run.AgentEnv)
 				}
 			}
-			writeJSON(w, http.StatusOK, run)
+			// The agent's approval policy, skills and MCP servers go with the
+			// run, as they do over the WebSocket transport.
+			tools := scheduler.ToolsForRun(r.Context(), s.store, run, s.assistantAuth(), time.Now())
+			if run.Model == "" {
+				run.Model = tools.Model
+			}
+			writeJSON(w, http.StatusOK, leasedRun{Run: run, AskTools: tools.AskTools, Skills: tools.Skills, MCPServers: tools.MCPServers})
 			return
 		}
 		if time.Now().After(deadline) {
@@ -1201,4 +1208,16 @@ func writeErr(w http.ResponseWriter, code int, errCode, msg string) {
 	writeJSON(w, code, map[string]any{
 		"error": map[string]string{"code": errCode, "message": msg},
 	})
+}
+
+// leasedRun is a run as agentd leases it: with what its agent brings.
+type leasedRun struct {
+	*domain.Run
+	AskTools   []string          `json:"askTools"`
+	Skills     []string          `json:"skills"`
+	MCPServers []agent.MCPServer `json:"mcpServers"`
+}
+
+func (s *Server) assistantAuth() scheduler.AssistantAuth {
+	return scheduler.AssistantAuth{Key: []byte(s.cfg.SessionKey), User: s.cfg.User}
 }
