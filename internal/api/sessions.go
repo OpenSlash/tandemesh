@@ -401,7 +401,10 @@ func (s *Server) recordSessionEvent(ctx context.Context, runID string, ev *domai
 		return
 	}
 	block := aggregateEvent(*ev)
-	if block == nil || strings.TrimSpace(block.Text) == "" {
+	// Streamed pieces keep whitespace-only text: a chunk that is just a
+	// newline is what separates list items and paragraphs.
+	streamed := block != nil && (block.Kind == "message.chunk" || block.Kind == "thought")
+	if block == nil || block.Text == "" || (!streamed && strings.TrimSpace(block.Text) == "") {
 		return
 	}
 	role := "assistant"

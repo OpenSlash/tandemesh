@@ -164,3 +164,31 @@ func TestASessionShowsWhyItsRunFailed(t *testing.T) {
 		t.Fatalf("messages = %v", out["messages"])
 	}
 }
+
+func TestStreamedNewlinesStayInTheTranscript(t *testing.T) {
+	ts, st := newAssistantPlane(t)
+	mtk := testMachineToken(t, st, "mch_desk")
+	_, sess := call(t, http.MethodPost, ts.URL+"/api/v1/sessions", "desk-token", map[string]any{"workspaceId": "ws_default", "mode": "chat", "agentId": "claude"})
+	sid := sess["id"].(string)
+	_, run := call(t, http.MethodPost, ts.URL+"/api/v1/sessions/"+sid+"/runs", "desk-token", map[string]any{"prompt": "list"})
+	id := run["id"].(string)
+	if _, ok, err := st.AssignRun(t.Context(), id, "mch_desk", time.Now().Add(time.Minute)); err != nil || !ok {
+		t.Fatalf("assign = %v %v", ok, err)
+	}
+	// A list streamed in pieces: the newline between items is a chunk of its own.
+	for _, piece := range []string{"- a", "\n", "- b"} {
+		machineDo[map[string]any](t, http.MethodPost, ts.URL+"/api/v1/agentd/runs/"+id+"/events", mtk, map[string]any{
+			"type": "agent.message", "payload": map[string]any{"text": piece, "chunk": true},
+		})
+	}
+	_, out := call(t, http.MethodGet, ts.URL+"/api/v1/sessions/"+sid+"/messages", "desk-token", nil)
+	for _, m := range out["messages"].([]any) {
+		if msg := m.(map[string]any); msg["kind"] == "message.chunk" {
+			if msg["text"] != "- a\n- b" {
+				t.Fatalf("reply = %q", msg["text"])
+			}
+			return
+		}
+	}
+	t.Fatalf("messages = %v", out["messages"])
+}
