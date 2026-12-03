@@ -132,7 +132,7 @@ function mcpSetup(client: AIClient, endpoint: string, secret: string): string {
   }
 }
 
-const mcpDocsURL = 'https://github.com/OpenSlash/tandemesh#let-ai-tools-operate-tandemesh-mcp'
+const mcpDocsURL = 'https://github.com/OpenSlash/tandemesh/blob/main/docs/mcp.md'
 
 /**
  * How an AI tool on this computer (Claude Code, Codex, ...) operates the
