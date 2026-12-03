@@ -71,6 +71,11 @@ func TestACPHelperProcess(t *testing.T) {
 			_ = enc.Encode(map[string]any{"jsonrpc": "2.0", "id": id, "result": map[string]any{}})
 		case "session/set_config_option":
 			params, _ := msg["params"].(map[string]any)
+			// Like older Claude adapters: a select value must say type "id".
+			if params["type"] != "id" {
+				_ = enc.Encode(map[string]any{"jsonrpc": "2.0", "id": id, "error": map[string]any{"code": -32602, "message": "Invalid params"}})
+				continue
+			}
 			mode, _ = params["value"].(string)
 			_ = enc.Encode(map[string]any{"jsonrpc": "2.0", "id": id, "result": map[string]any{}})
 		case "session/load", "session/resume":

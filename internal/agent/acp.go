@@ -331,7 +331,13 @@ func (a *ACP) leaveAutoMode(ctx context.Context, client *rpcClient, sessionID st
 		a.cfg.Logger.Info("acp session permission mode", "mode", current)
 		return
 	}
-	if _, err := client.call(ctx, method, params, 10*time.Second); err != nil {
+	_, err := client.call(ctx, method, params, 10*time.Second)
+	if err != nil && method == "session/set_config_option" {
+		// Agents that report the mode only as a config option may still take set_mode.
+		method, params = "session/set_mode", map[string]any{"sessionId": sessionID, "modeId": "default"}
+		_, err = client.call(ctx, method, params, 10*time.Second)
+	}
+	if err != nil {
 		a.cfg.Logger.Warn("acp could not leave auto permission mode; tools may be denied", "method", method, "err", err)
 		return
 	}
@@ -384,7 +390,8 @@ func autoModeSwitch(sessionID string, created json.RawMessage) (method string, p
 			current = value
 		}
 		if value == "auto" && offersValue(opt.Options, "default") {
-			return "session/set_config_option", map[string]any{"sessionId": sessionID, "configId": opt.ID, "value": "default"}, value
+			// Older adapters require the value's type; newer ones accept it.
+			return "session/set_config_option", map[string]any{"sessionId": sessionID, "configId": opt.ID, "type": "id", "value": "default"}, value
 		}
 	}
 	return "", nil, current
