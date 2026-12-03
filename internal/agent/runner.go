@@ -17,6 +17,8 @@ type MCPServer struct {
 	Args    []string          `json:"args,omitempty"`
 	Env     map[string]string `json:"env,omitempty"`
 	URL     string            `json:"url,omitempty"`
+	// Headers go with every request to a URL server (Streamable HTTP).
+	Headers map[string]string `json:"headers,omitempty"`
 }
 
 // Spec describes one execution request.

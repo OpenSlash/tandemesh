@@ -9,10 +9,12 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -292,7 +294,17 @@ func mcpServersPayload(servers []MCPServer) []any {
 			continue
 		}
 		if s.URL != "" {
-			out = append(out, map[string]any{"name": s.Name, "url": s.URL})
+			// ACP takes HTTP servers with a type and headers as name/value pairs.
+			headers := make([]map[string]string, 0, len(s.Headers))
+			for _, k := range slices.Sorted(maps.Keys(s.Headers)) {
+				headers = append(headers, map[string]string{"name": k, "value": s.Headers[k]})
+			}
+			// The older SSE transport conventionally lives at /sse.
+			kind := "http"
+			if strings.HasSuffix(strings.TrimRight(s.URL, "/"), "/sse") {
+				kind = "sse"
+			}
+			out = append(out, map[string]any{"type": kind, "name": s.Name, "url": s.URL, "headers": headers})
 			continue
 		}
 		entry := map[string]any{"name": s.Name, "command": s.Command}
