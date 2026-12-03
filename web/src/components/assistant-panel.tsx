@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, Loader2, Plus, Send, Settings2, Square, Wrench, X } from 'lucide-react'
+import { AlertTriangle, Loader2, Send, Settings2, Square, SquarePen, Wrench, X } from 'lucide-react'
 import { api, type Agent, type AgentSession, type Machine, type SessionMessage } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { useWorkspace } from '../lib/workspace'
@@ -26,6 +26,8 @@ function isOnline(machine: Machine) {
 export function AssistantPanel({ onClose }: { onClose: () => void }) {
   const { t } = useI18n()
   const [setup, setSetup] = useState(false)
+  // Bumped by the header's new-conversation button; the chat acts on it.
+  const [newChat, setNewChat] = useState(0)
   const agents = useQuery({ queryKey: ['agents', 'all'], queryFn: () => api.agents('all') })
   const machines = useQuery({ queryKey: ['machines'], queryFn: api.machines, refetchInterval: 15000 })
   const assistant = agents.data?.items.find((agent) => agent.role === ASSISTANT_ROLE)
@@ -45,6 +47,11 @@ export function AssistantPanel({ onClose }: { onClose: () => void }) {
           </span>
         )}
         <div className="ml-auto flex items-center gap-1">
+          {assistant && !setup && (
+            <button type="button" className="rounded p-1 text-muted hover:text-fg" title={t('assistant.newChat')} onClick={() => setNewChat((n) => n + 1)}>
+              <SquarePen className="h-3.5 w-3.5" />
+            </button>
+          )}
           {assistant && (
             <button type="button" className="rounded p-1 text-muted hover:text-fg" title={t('assistant.settings')} onClick={() => setSetup(!setup)}>
               <Settings2 className="h-3.5 w-3.5" />
@@ -69,7 +76,7 @@ export function AssistantPanel({ onClose }: { onClose: () => void }) {
               {t('assistant.unavailable', { runtime: assistant.backend })}
             </p>
           )}
-          <AssistantChat agent={assistant} />
+          <AssistantChat agent={assistant} newChat={newChat} />
         </>
       )}
     </aside>
@@ -203,7 +210,7 @@ function AssistantSetup({ current, machines, onDone }: { current?: Agent; machin
 }
 
 /** The assistant's ongoing conversation: the newest open session of the agent. */
-function AssistantChat({ agent }: { agent: Agent }) {
+function AssistantChat({ agent, newChat: newChatRequests }: { agent: Agent; newChat: number }) {
   const { t } = useI18n()
   const qc = useQueryClient()
   const [draft, setDraft] = useState('')
@@ -266,9 +273,19 @@ function AssistantChat({ agent }: { agent: Agent }) {
     },
     onSuccess: () => {
       setFresh(true)
+      setPendingRun('')
+      setDraft('')
       void qc.invalidateQueries({ queryKey: ['assistant-sessions', agent.id] })
     },
   })
+  // A request from the header; the initial count is not one.
+  const handled = useRef(newChatRequests)
+  useEffect(() => {
+    if (newChatRequests === handled.current) return
+    handled.current = newChatRequests
+    if (running && session) void api.stopSession(session.id)
+    newChat.mutate()
+  }, [newChatRequests]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const items = (messages.data?.messages ?? []).filter((m) => m.kind !== 'result' && m.kind !== 'status' && m.text.trim())
   const endRef = useRef<HTMLDivElement>(null)
@@ -337,9 +354,6 @@ function AssistantChat({ agent }: { agent: Agent }) {
                 {send.isPending ? <Loader2 className="h-3 w-3 animate-spin" /> : <Send className="h-3 w-3" />}
               </button>
             )}
-            <button type="button" title={t('assistant.newChat')} disabled={!session || running} onClick={() => newChat.mutate()} className="flex h-7 w-7 items-center justify-center rounded-md border border-line2 text-muted hover:text-fg disabled:opacity-40">
-              <Plus className="h-3 w-3" />
-            </button>
           </div>
         </div>
       </div>
