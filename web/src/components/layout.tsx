@@ -369,6 +369,11 @@ export default function Layout() {
         e.preventDefault()
         setAssistantOpen((open) => !open)
       }
+      // The desktop app is not a browser: reloading drops the page state
+      // and shows a blank window while the plane answers again.
+      if (isDesktopRuntime() && (e.key === 'F5' || ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'r'))) {
+        e.preventDefault()
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
