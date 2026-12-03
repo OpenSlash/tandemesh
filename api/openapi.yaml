@@ -342,6 +342,209 @@ paths:
                 type: object
                 properties:
                   items: { type: array, items: { $ref: "#/components/schemas/Approval" } }
+  /api/v1/automations:
+    get:
+      summary: List automations
+      parameters:
+        - { name: workspace, in: query, description: Default ws_default, schema: { type: string } }
+      responses:
+        "200":
+          description: Automations
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/Automation" } }
+    post:
+      summary: Create a scheduled or event automation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AutomationRequest" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Automation" }
+        "400": { description: Invalid cron schedule, missing provider, or agent outside the workspace }
+  /api/v1/automations/{id}:
+    get:
+      summary: Get an automation
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Automation
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Automation" }
+        "404": { description: Not found }
+    put:
+      summary: Update an automation
+      description: Empty name, schedule, agent and trigger fields keep their value; repo, base and prompt are replaced.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AutomationRequest" }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Automation" }
+  /api/v1/automations/{id}/run:
+    post:
+      summary: Run an automation once now
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "202":
+          description: Run queued
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Run" }
+        "422": { description: The automation's precheck declined }
+  /api/v1/workflows:
+    get:
+      summary: List workflows
+      parameters:
+        - { name: workspace, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: Workflows
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/Workflow" } }
+    post:
+      summary: Create a workflow
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WorkflowRequest" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Workflow" }
+        "400": { description: "Invalid graph: missing fields per node kind, duplicate ids, dangling references or a cycle" }
+  /api/v1/workflows/{id}:
+    get:
+      summary: Get a workflow
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Workflow
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Workflow" }
+        "404": { description: Not found }
+    put:
+      summary: Replace a workflow's name, description and nodes
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WorkflowRequest" }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Workflow" }
+  /api/v1/workflows/{id}/runs:
+    post:
+      summary: Run a workflow
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                taskId: { type: string, description: Required when the workflow has agent steps }
+      responses:
+        "202":
+          description: Started
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WorkflowRun" }
+  /api/v1/workflow-runs/{id}:
+    get:
+      summary: Get a workflow run and the state of each step
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Workflow run
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WorkflowRun" }
+        "404": { description: Not found }
+  /api/v1/connections:
+    get:
+      summary: Connected trackers and other systems
+      responses:
+        "200":
+          description: Connections
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/Connection" } }
+  /api/v1/providers:
+    get:
+      summary: Systems that can be connected
+      parameters:
+        - { name: kind, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: Providers
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/Provider" } }
+  /api/v1/approvals/{id}/decision:
+    post:
+      summary: Approve or deny a pending tool call
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision: { type: string, enum: [approved, denied] }
+      responses:
+        "200":
+          description: Decided
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, enum: [approved, denied] }
+        "409": { description: Not pending any more }
   /api/v1/runs/{id}:
     get:
       summary: Get a run
@@ -1225,6 +1428,148 @@ components:
         status: { type: string }
         requestedAt: { type: string, format: date-time }
         expiresAt: { type: string, format: date-time }
+    Automation:
+      type: object
+      properties:
+        id: { type: string }
+        kind: { type: string, enum: [schedule, event] }
+        name: { type: string }
+        enabled: { type: boolean }
+        agentId: { type: string }
+        schedule: { type: string, description: Standard 5-field cron }
+        provider: { type: string }
+        instance: { type: string }
+        triggerKind: { type: string, enum: [any, created, updated, label, assign, comment] }
+        triggerValue: { type: string }
+        prompt: { type: string }
+        repo: { type: string }
+        nextRun: { type: string, format: date-time }
+        lastRun: { type: string, format: date-time }
+        lastStatus: { type: string }
+        lastError: { type: string }
+    AutomationRequest:
+      type: object
+      properties:
+        workspaceId: { type: string }
+        kind: { type: string, enum: [schedule, event], description: Event automations need provider }
+        name: { type: string }
+        schedule: { type: string }
+        agentId: { type: string }
+        repo: { type: string }
+        base: { type: string }
+        prompt: { type: string }
+        enabled: { type: boolean }
+        provider: { type: string }
+        instance: { type: string }
+        triggerKind: { type: string }
+        triggerValue: { type: string }
+        connectionId: { type: string }
+        writeback: { type: object, additionalProperties: true }
+        stateMap: { type: object, additionalProperties: { type: string } }
+        priority: { type: integer }
+        precheck: { type: string }
+        missedGraceSeconds: { type: integer }
+        reuseSession: { type: boolean }
+    WorkflowNode:
+      type: object
+      required: [id, kind]
+      properties:
+        id: { type: string }
+        kind: { type: string, enum: [agent, fanout, merge, script, parallel, condition, gate, workflow] }
+        name: { type: string }
+        agentId: { type: string }
+        agentIds: { type: array, items: { type: string } }
+        prompt: { type: string }
+        command: { type: string }
+        commands: { type: array, items: { type: string } }
+        when: { type: string }
+        workflowId: { type: string }
+        needs: { type: array, items: { type: string } }
+        next: { type: string }
+        onFail: { type: string }
+        retries: { type: integer }
+        retryDelaySeconds: { type: integer }
+        timeoutSeconds: { type: integer }
+        role: { type: string }
+        model: { type: string }
+        position:
+          type: object
+          properties:
+            x: { type: number }
+            y: { type: number }
+    Workflow:
+      type: object
+      properties:
+        id: { type: string }
+        workspaceId: { type: string }
+        name: { type: string }
+        description: { type: string }
+        nodes: { type: array, items: { $ref: "#/components/schemas/WorkflowNode" } }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    WorkflowRequest:
+      type: object
+      required: [name, nodes]
+      properties:
+        workspaceId: { type: string }
+        name: { type: string }
+        description: { type: string }
+        nodes: { type: array, items: { $ref: "#/components/schemas/WorkflowNode" } }
+    WorkflowRun:
+      type: object
+      properties:
+        id: { type: string }
+        workflowId: { type: string }
+        workspaceId: { type: string }
+        taskId: { type: string }
+        status: { type: string, enum: [running, waiting, succeeded, failed, cancelled] }
+        currentNode: { type: string }
+        error: { type: string }
+        nodes:
+          type: array
+          items:
+            type: object
+            properties:
+              nodeId: { type: string }
+              kind: { type: string }
+              name: { type: string }
+              status: { type: string, enum: [pending, running, waiting, succeeded, failed, skipped] }
+              error: { type: string }
+              runId: { type: string }
+              startedAt: { type: string, format: date-time }
+              finishedAt: { type: string, format: date-time }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    Connection:
+      type: object
+      properties:
+        id: { type: string }
+        provider: { type: string }
+        name: { type: string }
+        status: { type: string }
+        authMethod: { type: string }
+        instance: { type: string }
+        baseUrl: { type: string }
+        accountLogin: { type: string }
+        enabled: { type: boolean }
+        createdAt: { type: string, format: date-time }
+    Provider:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        kind: { type: string }
+        auth: { type: string }
+        authOptions:
+          type: array
+          items:
+            type: object
+            properties:
+              kind: { type: string }
+              labelKey: { type: string }
+              default: { type: boolean }
+        capabilities: { type: array, items: { type: string } }
+        features: { type: array, items: { type: string } }
     Run:
       type: object
       properties:

@@ -128,7 +128,7 @@ func (s *Server) handle(ctx context.Context, c Caller, msg json.RawMessage) (res
 			"protocolVersion": version,
 			"capabilities":    map[string]any{"tools": map[string]any{"listChanged": false}},
 			"serverInfo":      map[string]any{"name": s.Name, "version": s.Version},
-			"instructions": "Operate this Tandemesh plane: workspaces, agents, machines, tasks and runs. " +
+			"instructions": "Operate this Tandemesh plane: workspaces, agents, machines, tasks, runs, automations, workflows, integrations and approvals. " +
 				"Start with overview. Results are JSON; ids returned by one tool are what the others take.",
 		}
 	case "ping":

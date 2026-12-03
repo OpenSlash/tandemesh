@@ -139,6 +139,10 @@ var (
 // Tools is the plane's tool set. Each tool reaches the plane through its
 // REST routes as the calling user.
 func Tools() []Tool {
+	return append(workTools(), setupTools()...)
+}
+
+func workTools() []Tool {
 	return []Tool{
 		{
 			Name:        "overview",

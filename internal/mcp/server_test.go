@@ -68,3 +68,20 @@ func TestEveryToolDescribesItself(t *testing.T) {
 		seen[tool.Name] = true
 	}
 }
+
+func TestLayoutFollowsDependenciesAndKeepsGivenPositions(t *testing.T) {
+	nodes := []map[string]any{
+		{"id": "a"},
+		{"id": "b", "needs": []any{"a"}},
+		{"id": "c", "needs": []any{"a"}},
+		{"id": "d", "needs": []any{"b", "c"}, "position": map[string]any{"x": 1, "y": 2}},
+	}
+	layoutWorkflow(nodes)
+	pos := func(i int) map[string]any { return nodes[i]["position"].(map[string]any) }
+	if pos(0)["x"] != 60 || pos(1)["x"] != 320 || pos(2)["x"] != 320 || pos(1)["y"] == pos(2)["y"] {
+		t.Fatalf("layout = %v %v %v", pos(0), pos(1), pos(2))
+	}
+	if pos(3)["x"] != 1 {
+		t.Fatal("a given position was moved")
+	}
+}

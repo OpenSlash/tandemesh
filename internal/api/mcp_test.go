@@ -150,3 +150,78 @@ func TestMCPToolsActWithTheCallersCredentials(t *testing.T) {
 		t.Fatalf("list_workspaces with the token = %v %s", ws, errText)
 	}
 }
+
+func TestMCPToolsManageAutomationsAndWorkflows(t *testing.T) {
+	ts := newTestServer(t)
+	c := &mcpClient{t: t, url: ts.URL}
+	if _, errText := c.tool("create_automation", map[string]any{"name": "x", "agentId": "claude"}); !strings.Contains(errText, "schedule") {
+		t.Fatalf("automation without a trigger = %q", errText)
+	}
+	auto, errText := c.tool("create_automation", map[string]any{"name": "Morning triage", "agentId": "claude", "schedule": "0 9 * * 1-5", "prompt": "Triage new issues"})
+	if errText != "" || auto.(map[string]any)["kind"] != "schedule" {
+		t.Fatalf("create_automation = %v %s", auto, errText)
+	}
+	id := auto.(map[string]any)["id"].(string)
+	// Pausing keeps the prompt the REST update would otherwise clear.
+	paused, errText := c.tool("update_automation", map[string]any{"id": id, "enabled": false})
+	if errText != "" || paused.(map[string]any)["enabled"] != nil || paused.(map[string]any)["prompt"] != "Triage new issues" {
+		t.Fatalf("update_automation = %v %s", paused, errText)
+	}
+	list, _ := c.tool("list_automations", map[string]any{})
+	if len(list.([]any)) != 1 {
+		t.Fatalf("list_automations = %v", list)
+	}
+
+	wf, errText := c.tool("create_workflow", map[string]any{"name": "Ship", "nodes": []map[string]any{
+		{"id": "gate", "kind": "gate", "name": "Approve", "needs": []string{"test"}},
+		{"id": "build", "kind": "script", "command": "make build"},
+		{"id": "test", "kind": "script", "command": "make test", "needs": []string{"build"}},
+	}})
+	if errText != "" {
+		t.Fatal(errText)
+	}
+	x := map[string]float64{}
+	for _, n := range wf.(map[string]any)["nodes"].([]any) {
+		node := n.(map[string]any)
+		x[node["id"].(string)] = node["position"].(map[string]any)["x"].(float64)
+	}
+	if !(x["build"] < x["test"] && x["test"] < x["gate"]) {
+		t.Fatalf("layout does not follow the flow: %v", x)
+	}
+	wfID := wf.(map[string]any)["id"].(string)
+	renamed, errText := c.tool("update_workflow", map[string]any{"id": wfID, "name": "Ship it"})
+	if errText != "" || renamed.(map[string]any)["name"] != "Ship it" || len(renamed.(map[string]any)["nodes"].([]any)) != 3 {
+		t.Fatalf("update_workflow = %v %s", renamed, errText)
+	}
+	if _, errText := c.tool("create_workflow", map[string]any{"name": "Bad", "nodes": []map[string]any{{"id": "a", "kind": "script"}}}); !strings.Contains(errText, "needs a command") {
+		t.Fatalf("invalid workflow = %q", errText)
+	}
+}
+
+func TestMCPToolsForIntegrationsAndApprovals(t *testing.T) {
+	ts := newTestServer(t)
+	c := &mcpClient{t: t, url: ts.URL}
+	integrations, errText := c.tool("list_integrations", map[string]any{})
+	if errText != "" {
+		t.Fatal(errText)
+	}
+	available := integrations.(map[string]any)["available"].([]any)
+	if len(available) == 0 {
+		t.Fatalf("list_integrations = %v", integrations)
+	}
+	provider := available[0].(map[string]any)["id"].(string)
+	next, errText := c.tool("connect_integration", map[string]any{"provider": provider})
+	if errText != "" || !strings.Contains(next.(map[string]any)["next"].(string), "/providers") {
+		t.Fatalf("connect_integration = %v %s", next, errText)
+	}
+	if _, errText := c.tool("connect_integration", map[string]any{"provider": "nope"}); !strings.Contains(errText, "unknown provider") {
+		t.Fatalf("unknown provider = %q", errText)
+	}
+	pending, errText := c.tool("list_approvals", map[string]any{})
+	if errText != "" || len(pending.([]any)) != 0 {
+		t.Fatalf("list_approvals = %v %s", pending, errText)
+	}
+	if _, errText := c.tool("decide_approval", map[string]any{"id": "apr_missing", "decision": "approved"}); errText == "" {
+		t.Fatal("deciding a missing approval succeeded")
+	}
+}
