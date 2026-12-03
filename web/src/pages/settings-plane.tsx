@@ -121,8 +121,9 @@ function mcpSetup(client: AIClient, endpoint: string, secret: string): string {
     case 'claude':
       return `claude mcp add --transport http tandemesh '${endpoint}' --header 'Authorization: Bearer ${secret}'`
     case 'codex':
-      // Codex reads the token from the environment, keeping it out of its config file.
-      return `codex mcp add tandemesh --url '${endpoint}' --bearer-token-env-var TANDEMESH_TOKEN\nexport TANDEMESH_TOKEN='${secret}'`
+      // Codex starts MCP servers in a long-lived background process, which
+      // never sees a token exported in a shell later; the header goes in its config.
+      return `[mcp_servers.tandemesh]\nurl = "${endpoint}"\nhttp_headers = { Authorization = "Bearer ${secret}" }`
     case 'other':
       return JSON.stringify(
         { mcpServers: { tandemesh: { url: endpoint, headers: { Authorization: `Bearer ${secret}` } } } },

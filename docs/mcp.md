@@ -31,12 +31,19 @@ claude mcp add --transport http tandemesh http://127.0.0.1:8080/api/v1/mcp \
   --header "Authorization: Bearer $TANDEMESH_TOKEN"
 ```
 
-**Codex** (reads the token from the environment, so it stays out of `~/.codex/config.toml`)
+**Codex**: add to `~/.codex/config.toml`
 
-```bash
-codex mcp add tandemesh --url http://127.0.0.1:8080/api/v1/mcp --bearer-token-env-var TANDEMESH_TOKEN
-export TANDEMESH_TOKEN=<access token>   # in every shell you start Codex from
+```toml
+[mcp_servers.tandemesh]
+url = "http://127.0.0.1:8080/api/v1/mcp"
+http_headers = { Authorization = "Bearer <access token>" }
 ```
+
+Codex starts MCP servers from a background process that keeps running between sessions, so a
+token in an environment variable (`bearer_token_env_var`) only works if the variable was set
+when that process started. A header in the configuration always works. If Codex shows
+`tandemesh: failed (0 tools)` with the environment-variable setup, its log says
+`Environment variable ... is not set`.
 
 **Other clients** that take a JSON configuration over Streamable HTTP, such as Cursor's `mcp.json`:
 
