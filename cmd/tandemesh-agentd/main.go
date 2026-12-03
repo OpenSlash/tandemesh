@@ -101,7 +101,11 @@ func main() {
 			fmt.Fprintln(os.Stderr, "open log file:", err)
 			os.Exit(1)
 		}
-		// Stray prints and agent stderr land in the file too.
+		// Stray prints and agent stderr land in the file too. The original
+		// files stay referenced: collected, their finalizers would close the
+		// handle numbers they held, which by then may belong to something
+		// else (on Windows, after FreeConsole, the runtime's own events).
+		originalStdio = [3]*os.File{os.Stdin, os.Stdout, os.Stderr}
 		logOut, os.Stdout, os.Stderr = f, f, f
 		detachConsole(f)
 	}
@@ -584,3 +588,7 @@ func machineLabels(raw string, allowTerminal bool) []string {
 	}
 	return labels
 }
+
+// originalStdio keeps the standard files replaced by -log-file reachable,
+// so they are never finalized.
+var originalStdio [3]*os.File
