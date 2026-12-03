@@ -187,9 +187,10 @@ func newRunner(mode, command, args, grpcAddr string, log *slog.Logger) (agent.Ru
 	switch mode {
 	case "acp":
 		router := &agent.Router{Default: agent.NewACP(agent.ACPConfig{
-			Command: command,
-			Args:    strings.Fields(args),
-			Logger:  log,
+			Command:   command,
+			Args:      strings.Fields(args),
+			Logger:    log,
+			MCPBridge: stdioMCPBridge,
 		})}
 		return router, router
 	case "grpc":

@@ -36,6 +36,9 @@ func runSubcommand(args []string, stdout, stderr io.Writer) (bool, int) {
 		return true, cmdLogs(stdout, stderr)
 	case "uninstall":
 		return true, cmdUninstall(stdout, stderr)
+	case "mcp-bridge":
+		// Started by agents, not people: relays the plane's MCP server over stdio.
+		return true, runMCPBridge(args[1:], os.Stdin, stdout, stderr)
 	case "help", "-h", "--help":
 		fmt.Fprint(stdout, `tandemesh-agentd runs this machine's agents for a Tandemesh plane.
 

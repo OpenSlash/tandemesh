@@ -31,9 +31,24 @@ type ACPConfig struct {
 	Timeout  time.Duration // overall prompt timeout (0 = spec timeout or 30m)
 	Protocol string        // auto|1|2 (default auto)
 	Logger   *slog.Logger
+	// MCPBridge turns an HTTP MCP server into a stdio one, for agents that
+	// cannot reach MCP servers over HTTP themselves. Nil drops such servers.
+	MCPBridge func(MCPServer) (MCPServer, bool)
+}
+
+// acpCapabilities is what an agent says it supports at initialize.
+type acpCapabilities struct {
+	// MCPHTTP is whether it connects to MCP servers over HTTP itself.
+	MCPHTTP bool
 }
 
 func initializeACP(ctx context.Context, client *rpcClient, mode string) (int, error) {
+	version, _, err := initializeACPCaps(ctx, client, mode)
+	return version, err
+}
+
+func initializeACPCaps(ctx context.Context, client *rpcClient, mode string) (int, acpCapabilities, error) {
+	var caps acpCapabilities
 	chosen := strings.TrimSpace(mode)
 	if chosen == "" {
 		chosen = "auto"
@@ -61,28 +76,35 @@ func initializeACP(ctx context.Context, client *rpcClient, mode string) (int, er
 			return 0, err
 		}
 		var result struct {
-			ProtocolVersion int `json:"protocolVersion"`
+			ProtocolVersion   int `json:"protocolVersion"`
+			AgentCapabilities struct {
+				MCPCapabilities struct {
+					HTTP bool `json:"http"`
+				} `json:"mcpCapabilities"`
+			} `json:"agentCapabilities"`
 		}
 		if err := json.Unmarshal(raw, &result); err != nil {
 			return 0, err
 		}
+		caps.MCPHTTP = result.AgentCapabilities.MCPCapabilities.HTTP
 		if result.ProtocolVersion == 0 {
 			result.ProtocolVersion = 1
 		}
 		return result.ProtocolVersion, nil
 	}
+	var version int
+	var err error
 	switch chosen {
 	case "2":
-		return call(2)
+		version, err = call(2)
 	case "auto":
-		version, err := call(2)
-		if err != nil || version == 2 {
-			return version, err
+		if version, err = call(2); err == nil && version != 2 {
+			version, err = call(1)
 		}
-		return call(1)
 	default:
-		return call(1)
+		version, err = call(1)
 	}
+	return version, caps, err
 }
 
 // ACP drives an Agent Client Protocol server over stdio.
@@ -195,7 +217,7 @@ func (a *ACP) Run(ctx context.Context, spec Spec, emit Emitter) (Result, error) 
 	}
 	defer stop()
 
-	negotiated, err := initializeACP(runCtx, client, a.cfg.Protocol)
+	negotiated, caps, err := initializeACPCaps(runCtx, client, a.cfg.Protocol)
 	if errors.Is(err, errAgentClosed) {
 		// "connection closed: EOF" says nothing; say what exited and why.
 		return Result{Status: "failed", Code: "E_AGENT_START", Message: startupFailure(cmd, waitExit(cmd, 2*time.Second), stderr.String())}, nil
@@ -204,7 +226,8 @@ func (a *ACP) Run(ctx context.Context, spec Spec, emit Emitter) (Result, error) 
 		return rpcFailure(err, stderr.String()), nil
 	}
 
-	a.cfg.Logger.Info("acp initialize ok", "protocol", negotiated)
+	a.cfg.Logger.Info("acp initialize ok", "protocol", negotiated, "mcpHttp", caps.MCPHTTP)
+	mcpServers := a.mcpServersFor(caps, spec.MCPServers)
 	var session struct {
 		SessionID string `json:"sessionId"`
 	}
@@ -213,7 +236,7 @@ func (a *ACP) Run(ctx context.Context, spec Spec, emit Emitter) (Result, error) 
 		err := resumeSession(runCtx, client, negotiated, map[string]any{
 			"sessionId":  spec.SessionID,
 			"cwd":        cwdOrDot(spec.Workdir),
-			"mcpServers": mcpServersPayload(spec.MCPServers),
+			"mcpServers": mcpServersPayload(mcpServers),
 		})
 		if err != nil {
 			a.cfg.Logger.Warn("acp session load failed; starting new", "session", spec.SessionID, "err", err)
@@ -225,7 +248,7 @@ func (a *ACP) Run(ctx context.Context, spec Spec, emit Emitter) (Result, error) 
 	if session.SessionID == "" {
 		raw, err := client.call(runCtx, "session/new", map[string]any{
 			"cwd":        cwdOrDot(spec.Workdir),
-			"mcpServers": mcpServersPayload(spec.MCPServers),
+			"mcpServers": mcpServersPayload(mcpServers),
 		}, 30*time.Second)
 		if err != nil {
 			return rpcFailure(err, stderr.String()), nil
@@ -286,6 +309,30 @@ func (a *ACP) Run(ctx context.Context, spec Spec, emit Emitter) (Result, error) 
 	return Result{Status: "succeeded", Usage: usage}, nil
 }
 
+// mcpServersFor keeps HTTP MCP servers for agents that speak HTTP and
+// bridges them over stdio for the rest: older adapters reject an HTTP
+// server outright, failing the whole session.
+func (a *ACP) mcpServersFor(caps acpCapabilities, servers []MCPServer) []MCPServer {
+	if caps.MCPHTTP {
+		return servers
+	}
+	out := make([]MCPServer, 0, len(servers))
+	for _, s := range servers {
+		if s.URL == "" {
+			out = append(out, s)
+			continue
+		}
+		if a.cfg.MCPBridge != nil {
+			if bridged, ok := a.cfg.MCPBridge(s); ok {
+				out = append(out, bridged)
+				continue
+			}
+		}
+		a.cfg.Logger.Warn("agent cannot use HTTP MCP servers; leaving one out", "server", s.Name)
+	}
+	return out
+}
+
 // mcpServersPayload converts MCP servers into the ACP session shape.
 func mcpServersPayload(servers []MCPServer) []any {
 	out := make([]any, 0, len(servers))
@@ -307,14 +354,16 @@ func mcpServersPayload(servers []MCPServer) []any {
 			out = append(out, map[string]any{"type": kind, "name": s.Name, "url": s.URL, "headers": headers})
 			continue
 		}
-		entry := map[string]any{"name": s.Name, "command": s.Command}
-		if len(s.Args) > 0 {
-			entry["args"] = s.Args
+		// ACP requires args and env, with env as name/value pairs.
+		args := s.Args
+		if args == nil {
+			args = []string{}
 		}
-		if len(s.Env) > 0 {
-			entry["env"] = s.Env
+		env := make([]map[string]string, 0, len(s.Env))
+		for _, k := range slices.Sorted(maps.Keys(s.Env)) {
+			env = append(env, map[string]string{"name": k, "value": s.Env[k]})
 		}
-		out = append(out, entry)
+		out = append(out, map[string]any{"name": s.Name, "command": s.Command, "args": args, "env": env})
 	}
 	return out
 }
