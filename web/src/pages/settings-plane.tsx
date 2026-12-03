@@ -59,8 +59,8 @@ export default function SettingsPlanePage() {
         </section>
       )}
 
-      {status?.mode === 'local' && status.accessToken && info.data?.baseUrl && (
-        <AIToolsSection base={info.data.baseUrl} token={status.accessToken} />
+      {status?.mode === 'local' && status.accessToken && status.localUrl && (
+        <AIToolsSection base={status.localUrl} token={status.accessToken} />
       )}
 
       {desktop && status && (
@@ -109,29 +109,75 @@ function Secret({ value }: { value: string }) {
   )
 }
 
+/** MCP clients the settings page has instructions for. */
+type AIClient = 'claude' | 'codex' | 'other'
+
+/**
+ * The setup for one MCP client. secret is the access token, or a mask for
+ * display; the copy button gets the real one.
+ */
+function mcpSetup(client: AIClient, endpoint: string, secret: string): string {
+  switch (client) {
+    case 'claude':
+      return `claude mcp add --transport http tandemesh '${endpoint}' --header 'Authorization: Bearer ${secret}'`
+    case 'codex':
+      // Codex reads the token from the environment, keeping it out of its config file.
+      return `codex mcp add tandemesh --url '${endpoint}' --bearer-token-env-var TANDEMESH_TOKEN\nexport TANDEMESH_TOKEN='${secret}'`
+    case 'other':
+      return JSON.stringify(
+        { mcpServers: { tandemesh: { url: endpoint, headers: { Authorization: `Bearer ${secret}` } } } },
+        null,
+        2,
+      )
+  }
+}
+
+const mcpDocsURL = 'https://github.com/OpenSlash/tandemesh#let-ai-tools-operate-tandemesh-mcp'
+
 /**
  * How an AI tool on this computer (Claude Code, Codex, ...) operates the
  * plane: its MCP endpoint with the access token.
  */
 function AIToolsSection({ base, token }: { base: string; token: string }) {
   const { t } = useI18n()
+  const [client, setClient] = useState<AIClient>('claude')
   const [copied, setCopied] = useState(false)
   const endpoint = `${base.replace(/\/$/, '')}/api/v1/mcp`
-  const command = (secret: string) =>
-    `claude mcp add --transport http tandemesh '${endpoint}' --header 'Authorization: Bearer ${secret}'`
   return (
     <section className="mt-4 rounded-lg border border-line bg-panel/40 p-4">
       <h2 className="text-[13px] font-medium">{t('plane.aiTools')}</h2>
-      <p className="mt-1 text-[11.5px] leading-5 text-muted">{t('plane.aiToolsHint')}</p>
+      <p className="mt-1 text-[11.5px] leading-5 text-muted">
+        {t('plane.aiToolsHint')}{' '}
+        <a className="text-accent2 hover:underline" href={mcpDocsURL} target="_blank" rel="noreferrer">
+          {t('plane.aiToolsDocs')}
+        </a>
+      </p>
+      <div className="mt-3 flex gap-1 rounded-md bg-panel2 p-1">
+        {(['claude', 'codex', 'other'] as AIClient[]).map((value) => (
+          <button
+            key={value}
+            type="button"
+            onClick={() => {
+              setClient(value)
+              setCopied(false)
+            }}
+            className={`h-7 flex-1 rounded text-[11.5px] ${client === value ? 'bg-panel text-fg shadow-sm' : 'text-muted hover:text-fg'}`}
+          >
+            {t(`plane.aiClient.${value}`)}
+          </button>
+        ))}
+      </div>
+      <p className="mt-2 text-[11px] leading-5 text-muted">{t(`plane.aiClientHint.${client}`)}</p>
       <div className="mt-2 rounded-md bg-[#111] p-3">
-        <code className="block break-all font-mono text-[11px] leading-5 text-[#d8e0e8]">{command('•'.repeat(12))}</code>
-        <div className="mt-2 flex items-center justify-between gap-2">
-          <span className="text-[10px] text-[#8b98a5]">{t('plane.aiToolsOther', { url: endpoint })}</span>
+        <pre className="whitespace-pre-wrap break-all font-mono text-[11px] leading-5 text-[#d8e0e8]">
+          {mcpSetup(client, endpoint, '•'.repeat(12))}
+        </pre>
+        <div className="mt-2 flex justify-end">
           <button
             type="button"
             className="inline-flex h-6 items-center gap-1 rounded border border-white/15 px-2 text-[10.5px] text-[#d8e0e8] hover:bg-white/10"
             onClick={() => {
-              void navigator.clipboard.writeText(command(token)).then(() => {
+              void navigator.clipboard.writeText(mcpSetup(client, endpoint, token)).then(() => {
                 setCopied(true)
                 setTimeout(() => setCopied(false), 2000)
               })

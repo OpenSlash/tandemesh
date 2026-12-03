@@ -135,6 +135,9 @@ type planeStatus struct {
 	// AccessToken lets another desktop on the LAN use this plane as its
 	// remote plane. The page already runs with it.
 	AccessToken string `json:"accessToken,omitempty"`
+	// LocalURL is the local plane's own address, which keeps its port across
+	// restarts unlike this app's server; AI tools on this computer use it.
+	LocalURL string `json:"localUrl,omitempty"`
 	// Hostname is the name this computer's agentd registers under, so the UI
 	// can tell it apart from other desktops sharing the plane.
 	Hostname string `json:"hostname,omitempty"`
@@ -150,6 +153,9 @@ func (p *planeRuntime) status() planeStatus {
 		s.URL, s.Auth = p.cfg.URL, p.cfg.Auth
 	} else {
 		s.AccessToken = p.secrets.Local
+		if p.target != nil {
+			s.LocalURL = p.target.String()
+		}
 	}
 	return s
 }
