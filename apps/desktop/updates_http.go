@@ -45,6 +45,8 @@ func (c *updateController) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		c.install(w)
 	case r.URL.Path == "/desktop/pick-directory" && r.Method == http.MethodPost:
 		c.pickDirectory(w, r)
+	case r.URL.Path == "/desktop/privacy-settings" && r.Method == http.MethodPost:
+		openPrivacySettings(w)
 	default:
 		http.NotFound(w, r)
 	}

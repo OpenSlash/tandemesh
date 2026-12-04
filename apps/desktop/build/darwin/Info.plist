@@ -21,6 +21,12 @@
             <string>appicon</string>
         <key>LSMinimumSystemVersion</key>
             <string>12.0.0</string>
+        <key>NSDesktopFolderUsageDescription</key>
+        <string>Agents work in the folders you choose, including ones on your Desktop.</string>
+        <key>NSDocumentsFolderUsageDescription</key>
+        <string>Agents work in the folders you choose, including ones in Documents.</string>
+        <key>NSDownloadsFolderUsageDescription</key>
+        <string>Agents work in the folders you choose, including ones in Downloads.</string>
         <key>NSHighResolutionCapable</key>
             <string>true</string>
         <key>NSHumanReadableCopyright</key>
