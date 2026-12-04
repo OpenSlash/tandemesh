@@ -50,6 +50,13 @@ export default function RunsPage() {
   })
 
   const runs = data?.items ?? []
+  const { data: agentsData } = useQuery({
+    queryKey: ['agents', scope],
+    queryFn: () => api.agents(scope),
+  })
+  const { data: machinesData } = useQuery({ queryKey: ['machines'], queryFn: () => api.machines() })
+  const agentNames = new Map((agentsData?.items ?? []).map((a) => [a.id, a.name]))
+  const machineNames = new Map((machinesData?.items ?? []).map((m) => [m.id, m.name]))
 
   return (
     <div className="mx-auto max-w-[1180px] px-6 py-5">
@@ -139,7 +146,13 @@ export default function RunsPage() {
           </thead>
           <tbody>
             {runs.map((run) => (
-              <Row key={run.id} run={run} onOpen={() => navigate(`/runs/${run.id}`)} />
+              <Row
+                key={run.id}
+                run={run}
+                agentName={agentNames.get(run.agentId)}
+                machineName={run.machineId ? machineNames.get(run.machineId) : undefined}
+                onOpen={() => navigate(`/runs/${run.id}`)}
+              />
             ))}
           </tbody>
         </table>
@@ -155,8 +168,29 @@ export default function RunsPage() {
   )
 }
 
-function Row({ run, onOpen }: { run: Run; onOpen: () => void }) {
-  const source = `${run.work.provider}:${run.work.id}`
+// runTitle names what a run worked on: the chat message for a session turn,
+// whose snapshot only repeats the session, else the work item's title.
+function runTitle(run: Run) {
+  const prompt = run.prompt?.trim().split('\n')[0]
+  const title = run.snapshot?.title?.trim()
+  return (run.role === 'chat' ? prompt || title : title || prompt) || run.work.id
+}
+
+function Row({
+  run,
+  agentName,
+  machineName,
+  onOpen,
+}: {
+  run: Run
+  agentName?: string
+  machineName?: string
+  onOpen: () => void
+}) {
+  const { t } = useI18n()
+  const session = run.work.type === 'session'
+  const origin = session ? t('runs.fromSession') : run.work.provider
+  const title = runTitle(run)
   return (
     <tr
       onClick={onOpen}
@@ -166,28 +200,41 @@ function Row({ run, onOpen }: { run: Run; onOpen: () => void }) {
         <StatusBadge status={run.status} />
       </td>
       <td className="px-3 py-2 font-mono text-[11.5px] text-muted">{refId(run.id)}</td>
-      <td className="truncate px-3 py-2">
-        {run.work.url ? (
-          <a
-            href={run.work.url}
-            target="_blank"
-            rel="noreferrer"
-            onClick={(e) => e.stopPropagation()}
-            className="inline-flex items-center gap-1 text-fg/90 hover:text-accent2"
-          >
-            {source}
-            <ArrowUpRight className="h-3 w-3 opacity-50" />
-          </a>
-        ) : (
-          <span className="text-muted">{source}</span>
-        )}
+      <td className="px-3 py-2">
+        <div className="flex min-w-0 items-center gap-2" title={`${run.work.provider}:${run.work.id}`}>
+          <span className="shrink-0 rounded bg-panel2 px-1.5 py-0.5 text-[10.5px] text-muted">{origin}</span>
+          {run.work.url ? (
+            <a
+              href={run.work.url}
+              target="_blank"
+              rel="noreferrer"
+              onClick={(e) => e.stopPropagation()}
+              className="inline-flex min-w-0 items-center gap-1 text-fg/90 hover:text-accent2"
+            >
+              <span className="truncate">{title}</span>
+              <ArrowUpRight className="h-3 w-3 shrink-0 opacity-50" />
+            </a>
+          ) : (
+            <span className="truncate text-fg/90">{title}</span>
+          )}
+        </div>
       </td>
-      <td className="truncate px-3 py-2 text-muted">{run.repo || '—'}</td>
-      <td className="px-3 py-2 text-muted">{run.agentId || '—'}</td>
-      <td className="truncate px-3 py-2 font-mono text-[11.5px] text-muted">
-        {run.machineId ? refId(run.machineId, 8) : '—'}
+      <td className="truncate px-3 py-2 text-muted" title={run.repo}>
+        {run.repo ? shortRepo(run.repo) : '—'}
+      </td>
+      <td className="truncate px-3 py-2 text-muted" title={run.agentId}>
+        {agentName || (run.agentId ? refId(run.agentId) : '—')}
+      </td>
+      <td className="truncate px-3 py-2 text-muted" title={run.machineId}>
+        {machineName || (run.machineId ? refId(run.machineId, 8) : '—')}
       </td>
       <td className="px-3 py-2 text-right text-[11.5px] text-muted">{age(run.createdAt)}</td>
     </tr>
   )
+}
+
+// shortRepo keeps the last folder of a local path; "owner/name" stays as is.
+function shortRepo(repo: string) {
+  if (!repo.startsWith('/') && !/^[A-Za-z]:\\/.test(repo)) return repo
+  return repo.split(/[\\/]/).filter(Boolean).pop() || repo
 }

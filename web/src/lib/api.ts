@@ -41,6 +41,7 @@ export interface WorkRef {
 export interface Run {
   id: string
   work: WorkRef
+  snapshot?: { title?: string }
   agentId: string
   machineId?: string
   status: RunStatus
