@@ -186,6 +186,8 @@ func (s *Store) Migrate(ctx context.Context) error {
 		`ALTER TABLE import_batches ADD COLUMN limit_count INTEGER NOT NULL DEFAULT 100`,
 		`ALTER TABLE task_attachments ADD COLUMN source TEXT NOT NULL DEFAULT 'issue'`,
 		`ALTER TABLE workspaces ADD COLUMN workdir TEXT NOT NULL DEFAULT ''`,
+		// Session runs were recorded under the project's former name.
+		`UPDATE runs SET provider = 'tandemesh' WHERE provider = 'orca'`,
 		// Platform-cancelled tasks used to map to open; they are cancelled now.
 		`UPDATE tasks SET status = 'cancelled' WHERE status = 'open' AND platform_state_group IN ('cancelled', 'canceled')`,
 		`UPDATE tasks SET execution_state = 'pending' WHERE status NOT IN ('done', 'cancelled') AND EXISTS (SELECT 1 FROM task_dependencies d JOIN tasks dep ON dep.id = d.depends_on WHERE d.task_id = tasks.id AND dep.status NOT IN ('done', 'cancelled'))`,
