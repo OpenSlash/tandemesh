@@ -3,15 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
-	"errors"
-	"fmt"
-	"io"
-	"net"
 	"net/http"
-	"os"
-	"os/exec"
-	"path/filepath"
-	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -19,8 +11,8 @@ import (
 	"github.com/OpenSlash/agent-bridge/protocol"
 	"github.com/coder/websocket"
 	"github.com/go-chi/chi/v5"
-	"github.com/oklog/ulid/v2"
 
+	"github.com/OpenSlash/tandemesh/internal/domain"
 	"github.com/OpenSlash/tandemesh/internal/runtimebroker"
 )
 
@@ -42,40 +34,19 @@ type liveHost struct {
 	runtime        string
 	runtimeSession string
 	conversationID string
-	connectedAt    time.Time
-	lastSeen       time.Time
-	tunnel         *liveConn
-	clients        map[*liveConn]struct{}
-	controller     *liveConn
+	// machineID is the host machine whose agentd started this session.
+	machineID   string
+	connectedAt time.Time
+	lastSeen    time.Time
+	tunnel      *liveConn
+	clients     map[*liveConn]struct{}
+	controller  *liveConn
 }
 
 type liveConn struct {
 	conn *websocket.Conn
 	mu   sync.Mutex
 	kind string
-}
-
-type liveProcess struct {
-	cmd    *exec.Cmd
-	output *liveOutput
-	done   chan struct{}
-}
-
-type liveOutput struct {
-	mu  sync.Mutex
-	buf strings.Builder
-}
-
-func (o *liveOutput) Write(p []byte) (int, error) {
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	return o.buf.Write(p)
-}
-
-func (o *liveOutput) String() string {
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	return o.buf.String()
 }
 
 func newLiveHub() *liveHub {
@@ -238,6 +209,15 @@ func (h *liveHub) shutdownHost(hostID string, wait time.Duration) bool {
 		time.Sleep(100 * time.Millisecond)
 	}
 	return false
+}
+
+func (h *liveHub) machineFor(hostID string) string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if host := h.hosts[hostID]; host != nil {
+		return host.machineID
+	}
+	return ""
 }
 
 func (h *liveHub) conversationFor(hostID string) string {
@@ -427,9 +407,6 @@ func (s *Server) listLiveHosts(w http.ResponseWriter, _ *http.Request) {
 	s.live.mu.Lock()
 	items := make([]liveHostInfo, 0, len(s.live.hosts))
 	for _, host := range s.live.hosts {
-		s.liveMu.Lock()
-		managed := s.liveProcs[host.id] != nil
-		s.liveMu.Unlock()
 		items = append(items, liveHostInfo{
 			ID:             host.id,
 			Name:           host.name,
@@ -437,30 +414,45 @@ func (s *Server) listLiveHosts(w http.ResponseWriter, _ *http.Request) {
 			RuntimeSession: host.runtimeSession,
 			ConnectedAt:    host.connectedAt,
 			Clients:        len(host.clients),
-			Managed:        managed,
+			Managed:        host.machineID != "",
 		})
 	}
 	s.live.mu.Unlock()
 	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }
 
-// liveTunnel is the single outbound WebSocket kept open by tandemesh-live.
+// liveTunnel is the single outbound WebSocket a live session keeps open. The
+// session runs under agentd and authenticates as its machine.
 func (s *Server) liveTunnel(w http.ResponseWriter, r *http.Request) {
 	hostID := r.URL.Query().Get("host_id")
 	if hostID == "" {
 		http.Error(w, "host_id is required", http.StatusBadRequest)
 		return
 	}
+	machineID, ok := authenticatedMachine(r.Context())
+	if !ok {
+		writeErr(w, http.StatusUnauthorized, "E_MACHINE_TOKEN", "live sessions connect with a machine token")
+		return
+	}
+	if conversationID := strings.TrimSpace(r.URL.Query().Get("conversation_id")); conversationID != "" {
+		conversation, err := s.store.GetConversation(r.Context(), conversationID)
+		if err != nil || conversation == nil || (conversation.MachineID != "" && conversation.MachineID != machineID) {
+			writeErr(w, http.StatusForbidden, "E_MACHINE_SCOPE", "conversation belongs to another machine")
+			return
+		}
+	}
 	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
 	if err != nil {
 		return
 	}
+	conn.SetReadLimit(domain.LiveFrameLimit)
 	tunnel := &liveConn{conn: conn}
 	host := &liveHost{
 		id:             hostID,
 		name:           r.URL.Query().Get("name"),
 		runtime:        r.URL.Query().Get("runtime"),
 		runtimeSession: r.URL.Query().Get("runtime_session"),
+		machineID:      machineID,
 		connectedAt:    time.Now().UTC(),
 		tunnel:         tunnel,
 		clients:        map[*liveConn]struct{}{},
@@ -510,119 +502,61 @@ func (s *Server) liveTunnel(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// createLiveHost starts a tandemesh-live tunnel on this machine. The spawned
-// host connects back to this plane and appears in /api/v1/live/hosts.
-func (s *Server) createLiveHost(w http.ResponseWriter, r *http.Request) {
-	var req liveProcessRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeErr(w, http.StatusBadRequest, "E_BODY", err.Error())
-		return
-	}
-	id, err := s.startLiveHostProcess(req)
+// startLive asks the conversation's machine to start its session and waits
+// until the session reaches the plane. agentd reports a failed start with the
+// agent's output, which liveStartupFailure turns into an answer for the user.
+func (s *Server) startLive(ctx context.Context, machineID, provider string, req domain.LiveStart) (int, string, string) {
+	machine, err := s.store.GetMachine(ctx, machineID)
 	if err != nil {
-		status := http.StatusInternalServerError
-		if errors.Is(err, errLiveRequest) {
-			status = http.StatusBadRequest
+		return http.StatusInternalServerError, "E_DB", err.Error()
+	}
+	if machine == nil {
+		return http.StatusBadRequest, "E_MACHINE", "choose the machine to run the conversation on"
+	}
+	if machine.Status != "online" {
+		return http.StatusConflict, "E_MACHINE_OFFLINE", machine.Name + " is offline"
+	}
+	job, err := s.createMachineJob(ctx, machine.ID, domain.MachineJobLiveStart, req)
+	if err != nil {
+		return http.StatusInternalServerError, "E_DB", err.Error()
+	}
+	// agentd polls for jobs every few seconds, then waits for the agent.
+	deadline := time.Now().Add(45 * time.Second)
+	for time.Now().Before(deadline) {
+		if s.live.hasHost(req.HostID) {
+			return 0, "", ""
 		}
-		writeErr(w, status, "E_LIVE", err.Error())
-		return
-	}
-	writeJSON(w, http.StatusAccepted, map[string]string{"id": id})
-}
-
-type liveProcessRequest struct {
-	Name           string   `json:"name"`
-	CWD            string   `json:"cwd"`
-	Transport      string   `json:"transport"`
-	Command        string   `json:"command"`
-	Args           []string `json:"args"`
-	Thread         string   `json:"thread"`
-	SandboxMode    string   `json:"sandboxMode"`
-	HostID         string   `json:"-"`
-	ConversationID string   `json:"-"`
-}
-
-var errLiveRequest = errors.New("invalid live request")
-
-func (s *Server) startLiveHostProcess(req liveProcessRequest) (string, error) {
-	if strings.TrimSpace(req.Command) == "" {
-		return "", fmt.Errorf("%w: command is required", errLiveRequest)
-	}
-	if req.CWD != "" {
-		info, err := os.Stat(req.CWD)
-		if err != nil || !info.IsDir() {
-			return "", fmt.Errorf("%w: cwd does not exist", errLiveRequest)
+		current, err := s.store.GetMachineJob(ctx, job.ID)
+		if err == nil && current != nil && current.Status == "failed" {
+			if strings.Contains(current.Error, "unknown machine job kind") {
+				return http.StatusConflict, "E_AGENTD_OUTDATED", "agentd on " + machine.Name + " is too old for live conversations; upgrade it from Machines"
+			}
+			return liveStartupFailure(provider, current.Error)
+		}
+		select {
+		case <-ctx.Done():
+			s.stopLive(context.Background(), machine.ID, req.HostID)
+			return http.StatusRequestTimeout, "E_LIVE", "request cancelled"
+		case <-time.After(300 * time.Millisecond):
 		}
 	}
-	binary, err := liveBinaryPath(s.cfg.LiveBin)
-	if err != nil {
-		return "", err
-	}
-	id := strings.TrimSpace(req.HostID)
-	if id == "" {
-		id = "live-" + ulid.Make().String()
-	}
-	args := []string{
-		"-plane", s.livePlaneURL(),
-		"-host-id", id,
-		"-host-name", strings.TrimSpace(req.Name),
-		"-conversation-id", strings.TrimSpace(req.ConversationID),
-		"-transport", strings.TrimSpace(req.Transport),
-		"-command", strings.TrimSpace(req.Command),
-		"-cwd", req.CWD,
-	}
-	if len(req.Args) > 0 {
-		args = append(args, "-args", strings.Join(req.Args, " "))
-	}
-	if sandbox := strings.TrimSpace(req.SandboxMode); sandbox != "" {
-		args = append(args, "-sandbox", sandbox)
-	}
-	if strings.TrimSpace(req.Thread) != "" {
-		args = append(args, "-thread", strings.TrimSpace(req.Thread), "-resume")
-	}
-	if s.cfg.LocalToken != "" {
-		args = append(args, "-token", s.cfg.LocalToken)
-	}
-	cmd := exec.Command(binary, args...)
-	// Managed conversations always start a fresh Codex thread; never adopt a
-	// recent thread that an interactive CLI may still own. Merge the user's
-	// environment so provider credentials are available to the live host.
-	cmd.Env = append(environmentForAgent(), "AGENT_BRIDGE_CODEX_NO_ADOPT=1")
-	if sandbox := strings.TrimSpace(req.SandboxMode); sandbox != "" {
-		// DSH ACP reads its sandbox policy from the environment during boot.
-		cmd.Env = append(cmd.Env, "DSH_PERMISSION_MODE="+sandbox)
-	}
-	cmd.Dir = req.CWD
-	output := &liveOutput{}
-	cmd.Stdout = io.MultiWriter(os.Stdout, output)
-	cmd.Stderr = io.MultiWriter(os.Stderr, output)
-	if err := cmd.Start(); err != nil {
-		return "", err
-	}
-	proc := &liveProcess{cmd: cmd, output: output, done: make(chan struct{})}
-	s.liveMu.Lock()
-	s.liveProcs[id] = proc
-	s.liveMu.Unlock()
-	go func() {
-		_ = cmd.Wait()
-		close(proc.done)
-		s.liveMu.Lock()
-		delete(s.liveProcs, id)
-		s.liveMu.Unlock()
-	}()
-	return id, nil
+	s.stopLive(ctx, machine.ID, req.HostID)
+	return http.StatusGatewayTimeout, "E_LIVE", "live session on " + machine.Name + " did not reach the plane"
 }
 
-// liveProcessError returns recent host output so callers can classify startup
-// failures such as a provider thread held by another Codex client.
-func (s *Server) liveProcessError(id string) string {
-	s.liveMu.Lock()
-	proc := s.liveProcs[id]
-	s.liveMu.Unlock()
-	if proc == nil || proc.output == nil {
-		return ""
+// stopLive ends a session: first cleanly over its tunnel, so the agent
+// releases its writer lock, then through its agentd for one that hangs.
+func (s *Server) stopLive(ctx context.Context, machineID, hostID string) {
+	if m := s.live.machineFor(hostID); m != "" {
+		machineID = m
 	}
-	return strings.TrimSpace(proc.output.String())
+	s.live.shutdownHost(hostID, 3*time.Second)
+	if machineID == "" {
+		return
+	}
+	if _, err := s.createMachineJob(ctx, machineID, domain.MachineJobLiveStop, domain.LiveStop{HostID: hostID}); err != nil {
+		s.log.Warn("queue live stop", "host", hostID, "error", err)
+	}
 }
 
 // liveStartupFailure classifies a spawned host failure using the runtime
@@ -656,74 +590,12 @@ func tail(value string, limit int) string {
 
 func (s *Server) stopLiveHost(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
-	if err := s.stopLiveProcess(id); err != nil {
-		writeErr(w, http.StatusConflict, "E_EXTERNAL", err.Error())
+	if !s.live.hasHost(id) {
+		writeErr(w, http.StatusNotFound, "E_NOT_FOUND", "live host not found")
 		return
 	}
+	s.stopLive(r.Context(), "", id)
 	w.WriteHeader(http.StatusNoContent)
-}
-
-func (s *Server) stopLiveProcess(id string) error {
-	s.liveMu.Lock()
-	proc := s.liveProcs[id]
-	delete(s.liveProcs, id)
-	s.liveMu.Unlock()
-	if proc == nil || proc.cmd == nil {
-		return fmt.Errorf("this live host was not started by the plane")
-	}
-	cmd := proc.cmd
-	// Prefer a graceful agent shutdown so the provider releases its writer.
-	shutdown := s.live.shutdownHost(id, 3*time.Second)
-	if cmd.Process != nil {
-		exited := false
-		if shutdown {
-			select {
-			case <-proc.done:
-				exited = true
-			case <-time.After(5 * time.Second):
-			}
-		}
-		if !exited {
-			killProcessTree(cmd)
-			select {
-			case <-proc.done:
-			case <-time.After(5 * time.Second):
-			}
-		}
-	}
-	return nil
-}
-
-func (s *Server) livePlaneURL() string {
-	listen := strings.TrimSpace(s.cfg.Listen)
-	if listen == "" {
-		return "http://127.0.0.1:8080"
-	}
-	_, port, err := net.SplitHostPort(listen)
-	if err != nil || port == "" {
-		port = "8080"
-	}
-	return "http://127.0.0.1:" + port
-}
-
-func liveBinaryPath(configured string) (string, error) {
-	if configured != "" {
-		return configured, nil
-	}
-	name := "tandemesh-live"
-	if runtime.GOOS == "windows" {
-		name += ".exe"
-	}
-	if executable, err := os.Executable(); err == nil {
-		candidate := filepath.Join(filepath.Dir(executable), name)
-		if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
-			return candidate, nil
-		}
-	}
-	if found, err := exec.LookPath(name); err == nil {
-		return found, nil
-	}
-	return "", fmt.Errorf("tandemesh-live not found; set TANDEMESH_LIVE_BIN")
 }
 
 // dispatchQueued forwards the next queued input when the host is idle.
@@ -743,6 +615,7 @@ func (s *Server) attachLiveHost(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		return
 	}
+	conn.SetReadLimit(domain.LiveFrameLimit)
 	client := &liveConn{conn: conn, kind: strings.TrimSpace(r.URL.Query().Get("client"))}
 	if client.kind == "" {
 		client.kind = "client"

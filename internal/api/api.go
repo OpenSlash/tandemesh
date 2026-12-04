@@ -46,8 +46,7 @@ type Server struct {
 	sched        *scheduler.Scheduler
 	hub          *hub.Hub
 	live         *liveHub
-	liveMu       sync.Mutex
-	liveProcs    map[string]*liveProcess
+	jobWake      jobWake
 	integrations *integration.Registry
 	vault        *credentials.Vault
 	githubApp    *githubapp.Client
@@ -70,7 +69,7 @@ func (s *Server) ConfigureGitHubApp(app *githubapp.Client) { s.githubApp = app }
 func New(cfg config.Config, st *store.Store, sch *scheduler.Scheduler, h *hub.Hub, reg *integration.Registry, vault *credentials.Vault, log *slog.Logger) *Server {
 	slots := min(max(cfg.ImportConcurrency, 1), 8)
 	var resolver tenancy.Resolver = tenancy.Local{Store: st, User: cfg.User}
-	server := &Server{cfg: cfg, tenancy: resolver, store: st, sched: sch, hub: h, integrations: reg, vault: vault, log: log, live: newLiveHub(), liveProcs: map[string]*liveProcess{}, debounceState: debounceState{at: map[string]time.Time{}}, reminderState: reminderState{reminded: map[string]time.Time{}}, importSlots: make(chan struct{}, slots), importConns: map[string]chan struct{}{}}
+	server := &Server{cfg: cfg, tenancy: resolver, store: st, sched: sch, hub: h, integrations: reg, vault: vault, log: log, live: newLiveHub(), debounceState: debounceState{at: map[string]time.Time{}}, reminderState: reminderState{reminded: map[string]time.Time{}}, importSlots: make(chan struct{}, slots), importConns: map[string]chan struct{}{}}
 	go server.reapLiveHosts()
 	return server
 }
@@ -137,10 +136,9 @@ func (s *Server) Router() http.Handler {
 			writeJSON(w, http.StatusOK, map[string]string{"version": Version})
 		})
 		r.Get("/live/hosts", s.listLiveHosts)
-		r.Post("/live/hosts", s.createLiveHost)
 		r.Delete("/live/hosts/{id}", s.stopLiveHost)
 		r.Get("/live/hosts/{id}/ws", s.attachLiveHost)
-		r.Get("/live/tunnel", s.liveTunnel)
+		r.Get("/agentd/live/tunnel", s.liveTunnel)
 		r.Post("/mobile/pairings", s.createMobilePairing)
 		r.Get("/mobile/pairings/{id}", s.getMobilePairing)
 		r.Post("/mobile/pairings/exchange", s.exchangeMobilePairing)
@@ -406,6 +404,7 @@ func (s *Server) Router() http.Handler {
 		r.Get("/agents/{id}/conversations", s.listAgentConversations)
 		r.Post("/agents/{id}/conversations", s.createAgentConversation)
 		r.Get("/conversations", s.listConversations)
+		r.Post("/conversations", s.createConversation)
 		r.Get("/conversations/{id}", s.getConversation)
 		r.Get("/conversations/{id}/transcript", s.conversationTranscript)
 		r.Get("/conversations/{id}/runtime", s.conversationRuntime)

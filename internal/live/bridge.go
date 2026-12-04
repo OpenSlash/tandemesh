@@ -17,6 +17,7 @@ import (
 
 	"github.com/OpenSlash/agent-bridge/protocol"
 	remote "github.com/OpenSlash/agent-bridge/runtime"
+	"github.com/OpenSlash/tandemesh/internal/domain"
 	"github.com/coder/websocket"
 )
 
@@ -291,6 +292,7 @@ func (b *Bridge) handleWS(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		return
 	}
+	conn.SetReadLimit(domain.LiveFrameLimit)
 	c := &client{conn: conn, send: make(chan []byte, 256)}
 
 	b.mu.Lock()

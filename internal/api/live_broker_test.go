@@ -3,17 +3,21 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"net/http"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/coder/websocket"
+
+	"github.com/OpenSlash/tandemesh/internal/domain"
 )
 
 func TestBrokerLeaseTakeoverReachesHost(t *testing.T) {
-	ts, _ := newTestServerWithStore(t)
+	ts, st := newTestServerWithStore(t)
 
-	hostURL := "ws" + ts.URL[4:] + "/api/v1/live/tunnel?host_id=host-test&conversation_id=conv-test&runtime=codex"
-	host, _, err := websocket.Dial(context.Background(), hostURL, nil)
+	hostURL := "ws" + ts.URL[4:] + "/api/v1/agentd/live/tunnel?host_id=host-test&runtime=codex"
+	host, _, err := websocket.Dial(context.Background(), hostURL, machineDial(testMachineToken(t, st, "mch_live")))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,5 +89,58 @@ func readLease(t *testing.T, conn *websocket.Conn, wantController bool) {
 			t.Fatalf("controller = %v, want %v", frame.Payload.Controller, wantController)
 		}
 		return
+	}
+}
+
+func machineDial(token string) *websocket.DialOptions {
+	return &websocket.DialOptions{HTTPHeader: http.Header{machineTokenHeader: []string{token}}}
+}
+
+func TestLiveTunnelNeedsMachineToken(t *testing.T) {
+	ts, _ := newTestServerWithStore(t)
+	_, resp, err := websocket.Dial(context.Background(), "ws"+ts.URL[4:]+"/api/v1/agentd/live/tunnel?host_id=h", nil)
+	if err == nil || resp == nil || resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("dial without a machine token: err=%v resp=%v", err, resp)
+	}
+}
+
+func TestLiveTunnelRejectsAnotherMachinesConversation(t *testing.T) {
+	ts, st := newTestServerWithStore(t)
+	ctx := context.Background()
+	testMachineToken(t, st, "mch_owner")
+	if err := st.CreateConversation(ctx, &domain.Conversation{ID: "conv-owned", WorkspaceID: "ws_default", MachineID: "mch_owner", HostID: "h", Status: "active", CreatedAt: time.Now(), UpdatedAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	other := testMachineToken(t, st, "mch_other")
+	_, resp, err := websocket.Dial(ctx, "ws"+ts.URL[4:]+"/api/v1/agentd/live/tunnel?host_id=h&conversation_id=conv-owned", machineDial(other))
+	if err == nil || resp == nil || resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("dial for another machine's conversation: err=%v resp=%v", err, resp)
+	}
+}
+
+// An agent's tool output easily passes the WebSocket library's 32 KiB
+// default; such a frame must not drop the tunnel.
+func TestLiveTunnelTakesLargeFrames(t *testing.T) {
+	ts, st := newTestServerWithStore(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	host, _, err := websocket.Dial(ctx, "ws"+ts.URL[4:]+"/api/v1/agentd/live/tunnel?host_id=h-large", machineDial(testMachineToken(t, st, "mch_large")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer host.CloseNow()
+	go func() {
+		for {
+			if _, _, err := host.Read(ctx); err != nil {
+				return
+			}
+		}
+	}()
+	frame := `{"type":"text","payload":{"data":"` + strings.Repeat("x", 200<<10) + `"}}`
+	if err := host.Write(ctx, websocket.MessageText, []byte(frame)); err != nil {
+		t.Fatal(err)
+	}
+	if err := host.Ping(ctx); err != nil {
+		t.Fatalf("tunnel dropped after a large frame: %v", err)
 	}
 }

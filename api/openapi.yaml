@@ -850,6 +850,10 @@ paths:
       security: [{ machineToken: [] }]
       parameters:
         - { name: machineId, in: path, required: true, schema: { type: string } }
+        - name: wait
+          in: query
+          description: Seconds (up to 30) to hold the request until a job arrives.
+          schema: { type: integer, minimum: 0, maximum: 30 }
       responses:
         "200":
           description: Jobs now marked running
@@ -891,6 +895,60 @@ paths:
       responses:
         "200": { description: Recorded }
         "404": { description: No running job with this id for this machine }
+  /api/v1/conversations:
+    post:
+      summary: Open a direct conversation with a runtime on a machine
+      description: |
+        The machine's agentd starts the runtime in cwd (its home folder when
+        empty) and relays the conversation through the plane. Answers once
+        the session is connected, or with the agent's error.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [workspaceId, machineId, runtimeId]
+              properties:
+                workspaceId: { type: string }
+                machineId: { type: string }
+                runtimeId: { type: string }
+                title: { type: string }
+                cwd: { type: string }
+      responses:
+        "202": { description: Conversation connected }
+        "400": { description: Missing machine or runtime }
+        "409": { description: Machine offline, or its agentd is too old }
+        "502": { description: The agent did not start; the message says why }
+  /api/v1/fs/dirs:
+    get:
+      summary: List folders for the folder picker
+      description: With machineId the listing comes from that machine's agentd; without, from the plane's own disk.
+      parameters:
+        - { name: path, in: query, schema: { type: string } }
+        - { name: machineId, in: query, schema: { type: string } }
+      responses:
+        "200": { description: The folder's subfolders, or the roots when path is empty }
+        "400": { description: Not a folder }
+        "409": { description: Machine offline, or its agentd is too old }
+  /api/v1/agentd/live/tunnel:
+    get:
+      summary: Relay a live conversation's session (daemon only, WebSocket)
+      description: |
+        A live session started by agentd for a live-start job keeps this
+        WebSocket open; clients attach through /api/v1/live/hosts/{id}/ws.
+        The session must belong to the authenticated machine.
+      security: [{ machineToken: [] }]
+      parameters:
+        - { name: host_id, in: query, required: true, schema: { type: string } }
+        - { name: conversation_id, in: query, schema: { type: string } }
+        - { name: name, in: query, schema: { type: string } }
+        - { name: runtime, in: query, schema: { type: string } }
+        - { name: runtime_session, in: query, schema: { type: string } }
+      responses:
+        "101": { description: Switching to WebSocket }
+        "401": { description: No valid machine token }
+        "403": { description: The conversation belongs to another machine }
   /api/v1/connections/{id}/bindings:
     post:
       summary: Bind a platform resource to a workspace
@@ -1642,7 +1700,7 @@ components:
       properties:
         id: { type: string }
         machineId: { type: string }
-        kind: { type: string, enum: [runtime-check, acp-install, acp-uninstall, agentd-upgrade] }
+        kind: { type: string, enum: [runtime-check, acp-install, acp-uninstall, agentd-upgrade, live-start, live-stop, list-dirs] }
         payload: { type: object }
         status: { type: string, enum: [pending, running, done, failed] }
         result: { type: object }

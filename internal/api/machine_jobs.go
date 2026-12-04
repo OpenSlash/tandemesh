@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -8,6 +9,9 @@ import (
 	"net/http"
 	"regexp"
 	"slices"
+	"strconv"
+	"sync"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -126,7 +130,7 @@ func (s *Server) queueMachineJob(w http.ResponseWriter, r *http.Request, kind st
 		writeErr(w, http.StatusConflict, "E_MACHINE_OFFLINE", "machine is not online")
 		return
 	}
-	job, err := s.store.CreateMachineJob(r.Context(), machine.ID, kind, payload)
+	job, err := s.createMachineJob(r.Context(), machine.ID, kind, payload)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 		return
@@ -147,13 +151,93 @@ func (s *Server) getMachineJob(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, job)
 }
 
+// agentdMachineJobs hands a host its pending jobs. With ?wait=<seconds> it
+// holds the request until a job arrives, so jobs such as a folder listing
+// reach the host at once instead of on its next poll.
 func (s *Server) agentdMachineJobs(w http.ResponseWriter, r *http.Request) {
-	jobs, err := s.store.ClaimMachineJobs(r.Context(), chi.URLParam(r, "machineId"), 5)
-	if err != nil {
-		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
-		return
+	machineID := chi.URLParam(r, "machineId")
+	wait, _ := strconv.Atoi(r.URL.Query().Get("wait"))
+	wait = min(max(wait, 0), 30)
+	deadline := time.After(time.Duration(wait) * time.Second)
+	for {
+		wake := s.jobWake.channel(machineID)
+		jobs, err := s.store.ClaimMachineJobs(r.Context(), machineID, 5)
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+			return
+		}
+		if len(jobs) > 0 || wait == 0 {
+			writeJSON(w, http.StatusOK, map[string]any{"items": jobs})
+			return
+		}
+		select {
+		case <-wake:
+		case <-deadline:
+			wait = 0
+		case <-r.Context().Done():
+			return
+		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": jobs})
+}
+
+// createMachineJob queues a job and wakes the host if it is waiting.
+func (s *Server) createMachineJob(ctx context.Context, machineID, kind string, payload any) (*domain.MachineJob, error) {
+	job, err := s.store.CreateMachineJob(ctx, machineID, kind, payload)
+	if err == nil {
+		s.jobWake.notify(machineID)
+	}
+	return job, err
+}
+
+// awaitMachineJob waits for a host to finish a job.
+func (s *Server) awaitMachineJob(ctx context.Context, jobID string, timeout time.Duration) (*domain.MachineJob, error) {
+	deadline := time.Now().Add(timeout)
+	for {
+		job, err := s.store.GetMachineJob(ctx, jobID)
+		if err != nil {
+			return nil, err
+		}
+		if job != nil && (job.Status == "done" || job.Status == "failed") {
+			return job, nil
+		}
+		if time.Now().After(deadline) {
+			return nil, errors.New("the machine did not answer in time")
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(150 * time.Millisecond):
+		}
+	}
+}
+
+// jobWake lets a waiting host learn of a new job without polling.
+type jobWake struct {
+	mu sync.Mutex
+	ch map[string]chan struct{}
+}
+
+func (j *jobWake) channel(machineID string) <-chan struct{} {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.ch == nil {
+		j.ch = map[string]chan struct{}{}
+	}
+	c := j.ch[machineID]
+	if c == nil {
+		c = make(chan struct{})
+		j.ch[machineID] = c
+	}
+	return c
+}
+
+func (j *jobWake) notify(machineID string) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if c := j.ch[machineID]; c != nil {
+		close(c)
+		delete(j.ch, machineID)
+	}
 }
 
 func (s *Server) agentdMachineJobResult(w http.ResponseWriter, r *http.Request) {

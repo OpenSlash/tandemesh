@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/OpenSlash/tandemesh/internal/agent"
+	"github.com/OpenSlash/tandemesh/internal/dirlist"
 	"github.com/OpenSlash/tandemesh/internal/domain"
 )
 
@@ -25,46 +26,73 @@ type acpInstallPayload struct {
 	Version    string `json:"version,omitempty"`
 }
 
-// machineJobLoop runs plane-queued jobs one at a time; installs and checks
-// both rewrite the host's runtime table, so serializing them keeps it simple.
-func machineJobLoop(ctx context.Context, c *http.Client, plane, machineID string, host *runtimeHost, log *slog.Logger) {
-	ticker := time.NewTicker(3 * time.Second)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-			req, _ := http.NewRequestWithContext(ctx, http.MethodGet, plane+"/api/v1/agentd/machine-jobs/"+machineID, nil)
-			resp, err := c.Do(req)
-			if err != nil {
+// machineJobLoop runs plane-queued jobs. Installs and checks run one at a
+// time, since both rewrite the host's runtime table; folder listings and live
+// sessions run alongside, so a long install never holds up a click. The plane
+// holds each poll open until a job arrives.
+func machineJobLoop(ctx context.Context, c *http.Client, plane, machineID string, host *runtimeHost, lives *liveHosts, log *slog.Logger) {
+	for ctx.Err() == nil {
+		started := time.Now()
+		jobs, err := claimMachineJobs(ctx, c, plane, machineID)
+		if err != nil || (len(jobs) == 0 && time.Since(started) < time.Second) {
+			// An error, or a plane too old to hold the poll: do not spin.
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(3 * time.Second):
+			}
+			continue
+		}
+		for _, job := range jobs {
+			if concurrentJob(job.Kind) {
+				go func() {
+					result, err := runMachineJob(ctx, job, host, lives)
+					finishMachineJob(ctx, c, plane, machineID, job, result, err, host, log)
+				}()
 				continue
 			}
-			var body struct {
-				Items []machineJob `json:"items"`
-			}
-			err = json.NewDecoder(resp.Body).Decode(&body)
-			resp.Body.Close()
-			if err != nil {
-				continue
-			}
-			for _, job := range body.Items {
-				result, err := runMachineJob(ctx, job, host)
-				finishMachineJob(ctx, c, plane, machineID, job, result, err, host, log)
-				// Restart only after the plane has the result: the new agentd
-				// registers again and reports its version.
-				if up, ok := result.(upgradeResult); ok && err == nil && up.Restart {
-					log.Info("agentd upgraded; restarting", "from", up.From, "to", up.To)
-					if err := restartSelf(); err != nil {
-						log.Error("restart after upgrade; restart agentd by hand", "err", err)
-					}
+			result, err := runMachineJob(ctx, job, host, lives)
+			finishMachineJob(ctx, c, plane, machineID, job, result, err, host, log)
+			// Restart only after the plane has the result: the new agentd
+			// registers again and reports its version.
+			if up, ok := result.(upgradeResult); ok && err == nil && up.Restart {
+				log.Info("agentd upgraded; restarting", "from", up.From, "to", up.To)
+				if err := restartSelf(); err != nil {
+					log.Error("restart after upgrade; restart agentd by hand", "err", err)
 				}
 			}
 		}
 	}
 }
 
-func runMachineJob(ctx context.Context, job machineJob, host *runtimeHost) (any, error) {
+func claimMachineJobs(ctx context.Context, c *http.Client, plane, machineID string) ([]machineJob, error) {
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, plane+"/api/v1/agentd/machine-jobs/"+machineID+"?wait=25", nil)
+	resp, err := c.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("claim machine jobs: %s", resp.Status)
+	}
+	var body struct {
+		Items []machineJob `json:"items"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+		return nil, err
+	}
+	return body.Items, nil
+}
+
+func concurrentJob(kind string) bool {
+	switch kind {
+	case domain.MachineJobListDirs, domain.MachineJobLiveStart, domain.MachineJobLiveStop:
+		return true
+	}
+	return false
+}
+
+func runMachineJob(ctx context.Context, job machineJob, host *runtimeHost, lives *liveHosts) (any, error) {
 	switch job.Kind {
 	case domain.MachineJobRuntimeCheck:
 		host.refresh(ctx)
@@ -87,6 +115,16 @@ func runMachineJob(ctx context.Context, job machineJob, host *runtimeHost) (any,
 		return nil, err
 	case domain.MachineJobAgentdUpgrade:
 		return runUpgrade(ctx, job.Payload)
+	case domain.MachineJobLiveStart:
+		return nil, lives.start(job.Payload)
+	case domain.MachineJobLiveStop:
+		return nil, lives.stop(job.Payload)
+	case domain.MachineJobListDirs:
+		var req domain.ListDirs
+		if err := json.Unmarshal(job.Payload, &req); err != nil {
+			return nil, fmt.Errorf("decode list-dirs payload: %w", err)
+		}
+		return dirlist.List(req.Path)
 	}
 	return nil, fmt.Errorf("unknown machine job kind %q", job.Kind)
 }

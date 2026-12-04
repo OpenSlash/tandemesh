@@ -208,7 +208,44 @@ const (
 	MachineJobACPInstall    = "acp-install"
 	MachineJobACPUninstall  = "acp-uninstall"
 	MachineJobAgentdUpgrade = "agentd-upgrade"
+	MachineJobLiveStart     = "live-start"
+	MachineJobLiveStop      = "live-stop"
+	MachineJobListDirs      = "list-dirs"
 )
+
+// ListDirs asks a host for the subfolders of Path, for the folder picker.
+type ListDirs struct {
+	Path string `json:"path"`
+}
+
+// LiveStart asks a host to start the agent session behind a live
+// conversation. The session connects back to the plane as HostID.
+type LiveStart struct {
+	HostID         string `json:"hostId"`
+	ConversationID string `json:"conversationId"`
+	Name           string `json:"name,omitempty"`
+	CWD            string `json:"cwd,omitempty"`
+	Transport      string `json:"transport"`
+	// Runtime names an ACP runtime; the host starts it with the launcher it
+	// detected, since only the host knows how the agent is installed there.
+	// Command and Args are used instead when set.
+	Runtime string   `json:"runtime,omitempty"`
+	Command string   `json:"command,omitempty"`
+	Args    []string `json:"args,omitempty"`
+	// Thread resumes this agent-native session instead of starting one.
+	Thread      string `json:"thread,omitempty"`
+	SandboxMode string `json:"sandboxMode,omitempty"`
+}
+
+// LiveFrameLimit bounds one live session frame on every WebSocket hop. The
+// library default (32 KiB) is smaller than an agent's tool output, and a
+// frame over the limit drops the connection.
+const LiveFrameLimit = 16 << 20
+
+// LiveStop asks a host to end a live session it started.
+type LiveStop struct {
+	HostID string `json:"hostId"`
+}
 
 // MachineJob is work the plane asks one execution host to perform locally.
 type MachineJob struct {

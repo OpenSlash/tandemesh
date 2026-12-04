@@ -67,8 +67,6 @@ type Config struct {
 	PRSyncInterval    time.Duration
 	WebhookDebounce   time.Duration
 	ImportConcurrency int
-	// LiveBin overrides the tandemesh-live binary; empty means next to the plane.
-	LiveBin string
 }
 
 // DefaultJoinToken lets a loopback development plane accept a local agent
@@ -124,7 +122,6 @@ func Load() Config {
 		PRSyncInterval:         duration("TANDEMESH_PR_SYNC_INTERVAL", 10*time.Minute),
 		WebhookDebounce:        duration("TANDEMESH_WEBHOOK_DEBOUNCE", 3*time.Second),
 		ImportConcurrency:      integer("TANDEMESH_IMPORT_CONCURRENCY", 2),
-		LiveBin:                strings.TrimSpace(env("TANDEMESH_LIVE_BIN", "")),
 	}
 }
 

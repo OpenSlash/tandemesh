@@ -153,7 +153,7 @@ func main() {
 	defer stop()
 
 	go heartbeat(ctx, client, *plane, m.ID, host, *dataDir, log)
-	go machineJobLoop(ctx, client, *plane, m.ID, host, log)
+	go machineJobLoop(ctx, client, *plane, m.ID, host, newLiveHosts(*plane, *localToken, m.Token, host, log), log)
 	if *allowTerminal {
 		go terminalLoop(ctx, client, *plane, m.ID, log)
 	}

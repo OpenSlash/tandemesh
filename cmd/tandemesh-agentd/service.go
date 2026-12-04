@@ -39,6 +39,9 @@ func runSubcommand(args []string, stdout, stderr io.Writer) (bool, int) {
 	case "mcp-bridge":
 		// Started by agents, not people: relays the plane's MCP server over stdio.
 		return true, runMCPBridge(args[1:], os.Stdin, stdout, stderr)
+	case "live":
+		// Started by agentd for a live conversation; also runs one by hand.
+		return true, runLive(args[1:], stderr)
 	case "help", "-h", "--help":
 		fmt.Fprint(stdout, `tandemesh-agentd runs this machine's agents for a Tandemesh plane.
 
@@ -47,6 +50,7 @@ Usage:
   tandemesh-agentd status      show the service and the planes it joined
   tandemesh-agentd logs        follow the service log
   tandemesh-agentd uninstall   stop and remove the service and saved tokens
+  tandemesh-agentd live        run one agent session on a local WebSocket
 
 To join another plane, run the connect command from that plane again.
 `)

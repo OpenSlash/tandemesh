@@ -94,6 +94,13 @@ the machine that ran them.
 The machine's owner decides: agentd started with `-terminal=false` (installer: `--no-terminal`)
 takes no terminals, and the plane refuses them.
 
+## Direct conversations
+
+**Direct** chats with an agent on the machine you pick: that machine's agentd starts the agent
+in the folder you choose and relays the conversation through the plane, so the machine only
+needs to reach the plane. Closing the conversation stops the agent there. Machines running an
+agentd older than this feature are told to upgrade first.
+
 ## Upgrade
 
 When a machine's agentd does not match the plane's version, **Machines** says so:

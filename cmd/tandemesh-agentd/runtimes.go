@@ -23,10 +23,19 @@ type runtimeHost struct {
 	router *agent.Router
 	log    *slog.Logger
 
-	mu       sync.Mutex
-	runtimes map[string]string
-	details  []domain.RuntimeStatus
-	agents   []string
+	mu        sync.Mutex
+	runtimes  map[string]string
+	details   []domain.RuntimeStatus
+	agents    []string
+	launchers map[string]agent.ACPBackendSpec
+}
+
+// launcher returns how to start a ready runtime over ACP.
+func (h *runtimeHost) launcher(id string) (agent.ACPBackendSpec, bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	spec, ok := h.launchers[id]
+	return spec, ok
 }
 
 // refresh re-detects runtimes and swaps the router's backends.
@@ -74,7 +83,7 @@ func (h *runtimeHost) refresh(ctx context.Context) {
 	}
 
 	h.mu.Lock()
-	h.runtimes, h.details, h.agents = runtimes, det.Statuses, agents
+	h.runtimes, h.details, h.agents, h.launchers = runtimes, det.Statuses, agents, det.Backends
 	h.mu.Unlock()
 	h.log.Info("runtimes detected", "ready", len(runtimes), "known", len(det.Statuses))
 }

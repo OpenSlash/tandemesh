@@ -133,8 +133,8 @@ type createConversationRequest struct {
 	SandboxMode      string `json:"sandboxMode"`
 }
 
-// createAgentConversation creates a persisted conversation and starts a live
-// host bound to it.
+// createAgentConversation opens a direct conversation on an agent's runtime
+// and machine.
 func (s *Server) createAgentConversation(w http.ResponseWriter, r *http.Request) {
 	agentID := chi.URLParam(r, "id")
 	agent, err := s.store.GetAgent(r.Context(), agentID)
@@ -150,24 +150,52 @@ func (s *Server) createAgentConversation(w http.ResponseWriter, r *http.Request)
 	if req.WorkspaceID == "" {
 		req.WorkspaceID = agent.WorkspaceID
 	}
+	if req.RuntimeID == "" && req.Provider == "" {
+		req.RuntimeID = agent.Backend
+	}
+	if agent.MachineID != "" {
+		if req.MachineID != "" && req.MachineID != agent.MachineID {
+			writeErr(w, http.StatusBadRequest, "E_RUNTIME", "agent does not belong to the selected host")
+			return
+		}
+		req.MachineID = agent.MachineID
+	}
+	if req.Title == "" {
+		req.Title = agent.Name + " chat"
+	}
+	s.openConversation(w, r, agentID, req)
+}
+
+// createConversation opens a direct conversation with a runtime on a
+// machine; no agent is involved.
+func (s *Server) createConversation(w http.ResponseWriter, r *http.Request) {
+	var req createConversationRequest
+	if err := decodeJSON(w, r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, "E_BODY", err.Error())
+		return
+	}
+	if strings.TrimSpace(req.RuntimeID) == "" {
+		writeErr(w, http.StatusBadRequest, "E_RUNTIME", "runtimeId is required")
+		return
+	}
+	s.openConversation(w, r, "", req)
+}
+
+// openConversation records a conversation and starts its session on the
+// machine. A session that cannot start leaves the record closed.
+func (s *Server) openConversation(w http.ResponseWriter, r *http.Request, agentID string, req createConversationRequest) {
 	provider := strings.ToLower(strings.TrimSpace(req.RuntimeID))
 	if provider == "" {
 		provider = strings.ToLower(strings.TrimSpace(req.Provider))
 	}
-	if provider == "" {
-		provider = strings.ToLower(agent.Backend)
-	}
-	machineID := strings.TrimSpace(agent.MachineID)
+	machineID := strings.TrimSpace(req.MachineID)
 	if machineID == "" {
-		machineID = strings.TrimSpace(req.MachineID)
-	}
-	if req.MachineID != "" && machineID != "" && req.MachineID != machineID {
-		writeErr(w, http.StatusBadRequest, "E_RUNTIME", "agent does not belong to the selected host")
+		writeErr(w, http.StatusBadRequest, "E_MACHINE", "choose the machine to run the conversation on")
 		return
 	}
 	preset := conversationPreset(provider)
 	if req.Title == "" {
-		req.Title = agent.Name + " chat"
+		req.Title = provider + " chat"
 	}
 	now := time.Now().UTC()
 	hostID := "live-" + ulid.Make().String()
@@ -190,28 +218,20 @@ func (s *Server) createAgentConversation(w http.ResponseWriter, r *http.Request)
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 		return
 	}
-	// Bind before spawning: the live host sends its first keepalive immediately.
+	// Bind before starting: the live host sends its first keepalive immediately.
 	s.live.bindConversation(hostID, conversation.ID)
-	if _, err := s.startLiveHostProcess(liveProcessRequest{
+	if status, code, message := s.startLive(r.Context(), machineID, provider, domain.LiveStart{
 		HostID:         hostID,
 		ConversationID: conversation.ID,
 		Name:           req.Title,
 		CWD:            req.CWD,
 		Transport:      preset.transport,
+		Runtime:        preset.runtime,
 		Command:        preset.command,
-		Args:           preset.args,
 		Thread:         req.BackendSessionID,
 		SandboxMode:    req.SandboxMode,
-	}); err != nil {
+	}); status != 0 {
 		_ = s.store.CloseConversation(r.Context(), conversation.ID)
-		writeErr(w, http.StatusInternalServerError, "E_LIVE", err.Error())
-		return
-	}
-	if !s.waitLiveHost(r.Context(), hostID, 20*time.Second) {
-		output := s.liveProcessError(hostID)
-		_ = s.stopLiveProcess(hostID)
-		_ = s.store.CloseConversation(r.Context(), conversation.ID)
-		status, code, message := liveStartupFailure(provider, output)
 		writeErr(w, status, code, message)
 		return
 	}
@@ -221,7 +241,7 @@ func (s *Server) createAgentConversation(w http.ResponseWriter, r *http.Request)
 type conversationPresetSpec struct {
 	transport string
 	command   string
-	args      []string
+	runtime   string
 }
 
 func conversationRuntime(machineID string) string {
@@ -231,33 +251,20 @@ func conversationRuntime(machineID string) string {
 	return machineID
 }
 
-// waitLiveHost gives the spawned tunnel time to register before a conversation
-// is reported as ready.
-func (s *Server) waitLiveHost(ctx context.Context, hostID string, timeout time.Duration) bool {
-	deadline := time.Now().Add(timeout)
-	for time.Now().Before(deadline) {
-		if s.live.hasHost(hostID) {
-			return true
-		}
-		select {
-		case <-ctx.Done():
-			return false
-		case <-time.After(150 * time.Millisecond):
-		}
-	}
-	return s.live.hasHost(hostID)
-}
-
+// conversationPreset picks how a conversation's agent runs. Codex and Claude
+// Code have native bridges; every other runtime runs over ACP with the
+// launcher its machine detected.
 func conversationPreset(provider string) conversationPresetSpec {
 	switch {
 	case strings.Contains(provider, "codex"):
 		return conversationPresetSpec{transport: "auto", command: "codex"}
 	case strings.Contains(provider, "claude"):
 		return conversationPresetSpec{transport: "auto", command: "claude"}
-	case strings.Contains(provider, "dsh"):
-		return conversationPresetSpec{transport: "acp", command: "cmd.exe", args: []string{"/c", "dsh", "--profile", "acp"}}
+	case provider == "dsh":
+		// Conversations from before runtimes had catalog ids.
+		return conversationPresetSpec{transport: "acp", runtime: "deepseek"}
 	default:
-		return conversationPresetSpec{transport: "acp", command: "cmd.exe", args: []string{"/c", "dsh", "--profile", "acp"}}
+		return conversationPresetSpec{transport: "acp", runtime: provider}
 	}
 }
 
@@ -328,25 +335,17 @@ func (s *Server) resumeConversation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.live.bindConversation(hostID, conversation.ID)
-	if _, err := s.startLiveHostProcess(liveProcessRequest{
+	if status, code, message := s.startLive(r.Context(), conversation.MachineID, conversation.Provider, domain.LiveStart{
 		HostID:         hostID,
 		ConversationID: conversation.ID,
 		Name:           conversation.Title,
 		CWD:            conversation.CWD,
 		Transport:      preset.transport,
+		Runtime:        preset.runtime,
 		Command:        preset.command,
-		Args:           preset.args,
 		Thread:         conversation.BackendSessionID,
-	}); err != nil {
+	}); status != 0 {
 		_ = s.store.SetConversationStatusByHost(r.Context(), hostID, "disconnected")
-		writeErr(w, http.StatusInternalServerError, "E_LIVE", err.Error())
-		return
-	}
-	if !s.waitLiveHost(r.Context(), hostID, 20*time.Second) {
-		output := s.liveProcessError(hostID)
-		_ = s.stopLiveProcess(hostID)
-		_ = s.store.SetConversationStatusByHost(r.Context(), hostID, "disconnected")
-		status, code, message := liveStartupFailure(conversation.Provider, output)
 		writeErr(w, status, code, message)
 		return
 	}
@@ -364,7 +363,7 @@ func (s *Server) disconnectConversation(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if conversation.HostID != "" {
-		_ = s.stopLiveProcess(conversation.HostID)
+		s.stopLive(r.Context(), conversation.MachineID, conversation.HostID)
 	}
 	if err := s.store.DisconnectConversation(r.Context(), id); err != nil {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
@@ -381,7 +380,7 @@ func (s *Server) closeConversation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if conversation.HostID != "" {
-		_ = s.stopLiveProcess(conversation.HostID)
+		s.stopLive(r.Context(), conversation.MachineID, conversation.HostID)
 	}
 	if r.URL.Query().Get("hard") == "1" {
 		if err := s.store.DeleteConversation(r.Context(), id); err != nil {
