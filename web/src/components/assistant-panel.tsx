@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, Loader2, Send, Settings2, Square, SquarePen, Wrench, X } from 'lucide-react'
+import { AlertTriangle, Loader2, Settings2, SquarePen, Wrench, X } from 'lucide-react'
 import { api, type Agent, type AgentSession, type Machine, type SessionMessage } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { useWorkspace } from '../lib/workspace'
@@ -8,6 +8,7 @@ import { errorMessage } from '../lib/errors'
 import { isLocalHost } from '../lib/hosts'
 import { cn } from '../lib/utils'
 import { Markdown } from './markdown'
+import { Composer } from './composer'
 
 /** The role that gives an agent the plane's own tools (internal/assistant). */
 const ASSISTANT_ROLE = 'assistant'
@@ -330,32 +331,16 @@ function AssistantChat({ agent, newChat: newChatRequests }: { agent: Agent; newC
       </div>
       <div className="shrink-0 border-t border-line p-2">
         {send.error && <p className="px-1 pb-1 text-[11px] text-err">{errorMessage(send.error)}</p>}
-        <div className="flex items-end gap-1.5">
-          <textarea
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-                e.preventDefault()
-                submit()
-              }
-            }}
-            rows={2}
-            placeholder={t('assistant.placeholder')}
-            className="min-h-[52px] flex-1 resize-none rounded-md border border-line2 bg-bg px-2.5 py-2 text-[12px] text-fg outline-none focus:border-accent"
-          />
-          <div className="flex flex-col gap-1">
-            {running ? (
-              <button type="button" title={t('assistant.stop')} onClick={() => stop.mutate()} className="flex h-7 w-7 items-center justify-center rounded-md border border-line2 text-muted hover:text-fg">
-                <Square className="h-3 w-3" />
-              </button>
-            ) : (
-              <button type="button" title={t('assistant.send')} disabled={!draft.trim() || send.isPending} onClick={submit} className="flex h-7 w-7 items-center justify-center rounded-md bg-accent text-white disabled:opacity-40">
-                {send.isPending ? <Loader2 className="h-3 w-3 animate-spin" /> : <Send className="h-3 w-3" />}
-              </button>
-            )}
-          </div>
-        </div>
+        <Composer
+          value={draft}
+          onChange={setDraft}
+          onSubmit={submit}
+          canSend={Boolean(draft.trim())}
+          sending={send.isPending}
+          placeholder={t('assistant.placeholder')}
+          sendTitle={t('assistant.send')}
+          stop={running ? { onClick: () => stop.mutate(), title: t('assistant.stop') } : undefined}
+        />
       </div>
     </div>
   )

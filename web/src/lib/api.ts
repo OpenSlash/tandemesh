@@ -1545,8 +1545,12 @@ export const api = {
     ),
   conversations: (workspaceId: string) =>
     request<{ items: Conversation[] }>(`/api/v1/conversations?workspaceId=${encodeURIComponent(workspaceId)}`),
-  directories: (path: string) =>
-    request<DirectoryListing>(`/api/v1/fs/dirs?path=${encodeURIComponent(path)}`),
+  directories: (path: string, machineId?: string) =>
+    request<DirectoryListing>(
+      `/api/v1/fs/dirs?path=${encodeURIComponent(path)}${machineId ? `&machineId=${encodeURIComponent(machineId)}` : ''}`,
+    ),
+  openConversation: (body: { workspaceId: string; machineId: string; runtimeId: string; title?: string; cwd?: string }) =>
+    request<Conversation>('/api/v1/conversations', { method: 'POST', body: JSON.stringify(body) }),
   createConversation: (
     agentId: string,
     body: { workspaceId: string; machineId?: string; runtimeId?: string; title?: string; provider?: string; cwd?: string },
@@ -1557,12 +1561,10 @@ export const api = {
     }),
   conversation: (id: string) =>
     request<{ conversation: Conversation; messages: ConversationMessage[] }>(`/api/v1/conversations/${encodeURIComponent(id)}`),
-  closeConversation: (id: string) =>
-    request<void>(`/api/v1/conversations/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  closeConversation: (id: string, hard = false) =>
+    request<void>(`/api/v1/conversations/${encodeURIComponent(id)}${hard ? '?hard=1' : ''}`, { method: 'DELETE' }),
   resumeConversation: (id: string) =>
     request<Conversation>(`/api/v1/conversations/${encodeURIComponent(id)}/resume`, { method: 'POST' }),
-  createLiveHost: (body: { name?: string; cwd?: string; transport?: string; command: string; args?: string[] }) =>
-    request<{ id: string }>('/api/v1/live/hosts', { method: 'POST', body: JSON.stringify(body) }),
   stopLiveHost: (id: string) => request<void>(`/api/v1/live/hosts/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   catalog: (provider: string, body: { token?: string; baseUrl?: string; workspace?: string; connectionId?: string }) =>
     request<{ workspaces?: CatalogItem[]; projects?: CatalogItem[] }>('/api/v1/integrations/' + provider + '/catalog', { method: 'POST', body: JSON.stringify(body) }),

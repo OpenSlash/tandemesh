@@ -75,4 +75,6 @@ export const desktopApi = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     }),
+  /** Opens the macOS pane that lets the app read protected folders. */
+  openPrivacySettings: () => desktopRequest<{ opened: boolean }>('/desktop/privacy-settings', { method: 'POST' }),
 }

@@ -43,11 +43,8 @@ export default function SessionsPage() {
   const liveHosts = liveData?.items ?? []
   const [selectedLive, setSelectedLive] = useState('')
   const selectedLiveHost = liveHosts.find((host) => host.id === selectedLive)
-  const [liveOpen, setLiveOpen] = useState(false)
-  const [liveName, setLiveName] = useState('')
-  const [liveCwd, setLiveCwd] = useState('')
-  const [livePreset, setLivePreset] = useState('codex')
-  const [liveStarting, setLiveStarting] = useState(false)
+  // Shown inline: the desktop webview does not implement window.alert.
+  const [liveError, setLiveError] = useState('')
   const [selectedId, setSelectedId] = useState(searchParams.get('session') ?? '')
   const [openTabs, setOpenTabs] = useState<string[]>([])
   const [draggedTab, setDraggedTab] = useState<string | null>(null)
@@ -180,41 +177,13 @@ export default function SessionsPage() {
     },
   })
 
-  const startLive = async () => {
-    setLiveStarting(true)
-    try {
-      const presets: Record<string, { transport: string; command: string; args?: string[] }> = {
-        codex: { transport: 'auto', command: 'codex' },
-        claude: { transport: 'auto', command: 'claude' },
-        dsh: { transport: 'acp', command: 'cmd.exe', args: ['/c', 'dsh', '--profile', 'acp'] },
-      }
-      const preset = presets[livePreset] ?? presets.codex
-      const result = await api.createLiveHost({
-        name: liveName.trim() || `${preset.command} live`,
-        cwd: liveCwd.trim(),
-        transport: preset.transport,
-        command: preset.command,
-        args: preset.args,
-      })
-      setLiveOpen(false)
-      setLiveName('')
-      setSelectedId('')
-      setSelectedLive(result.id)
-      window.setTimeout(() => void refetchLive(), 2500)
-    } catch (nextError) {
-      window.alert(nextError instanceof Error ? nextError.message : String(nextError))
-    } finally {
-      setLiveStarting(false)
-    }
-  }
-
   const stopLive = async (id: string) => {
     try {
       await api.stopLiveHost(id)
       if (selectedLive === id) setSelectedLive('')
       void refetchLive()
     } catch (nextError) {
-      window.alert(nextError instanceof Error ? nextError.message : String(nextError))
+      setLiveError(nextError instanceof Error ? nextError.message : String(nextError))
     }
   }
 
@@ -339,31 +308,6 @@ export default function SessionsPage() {
             </DialogContent>
           </Dialog>
 
-          <Dialog open={liveOpen} onOpenChange={setLiveOpen}>
-            <DialogContent title={t('live.newTitle')} description={t('live.subtitle')}>
-              <div className="flex flex-col gap-2">
-                <select
-                  value={livePreset}
-                  onChange={(event) => setLivePreset(event.target.value)}
-                  className="rounded-md border border-line2 bg-panel px-2 py-1.5 text-[12px] text-fg"
-                >
-                  <option value="codex">Codex</option>
-                  <option value="claude">Claude</option>
-                  <option value="dsh">DSH (ACP)</option>
-                </select>
-                <Input value={liveName} onChange={(event) => setLiveName(event.target.value)} placeholder={t('live.hostName')} />
-                <Input value={liveCwd} onChange={(event) => setLiveCwd(event.target.value)} placeholder={t('live.cwd')} />
-                <div className="flex justify-end gap-2">
-                  <Button type="button" variant="ghost" onClick={() => setLiveOpen(false)}>
-                    {t('common.cancel')}
-                  </Button>
-                  <Button type="button" variant="primary" disabled={liveStarting} onClick={() => void startLive()}>
-                    {liveStarting ? t('live.starting') : t('live.start')}
-                  </Button>
-                </div>
-              </div>
-            </DialogContent>
-          </Dialog>
           </div>
         </div>
 
@@ -388,14 +332,15 @@ export default function SessionsPage() {
           <div className="mb-2">
             <div className="flex items-center justify-between px-2 py-1">
               <span className="text-[10px] uppercase tracking-wider text-muted/70">{t('live.section')}</span>
-              <button
-                onClick={() => setLiveOpen(true)}
+              <Link
+                to="/conversations"
                 className="flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] text-muted hover:bg-panel2 hover:text-fg"
                 title={t('live.newTitle')}
               >
                 <Plus className="h-3 w-3" /> {t('live.start')}
-              </button>
+              </Link>
             </div>
+            {liveError && <p className="break-words px-2 py-1 text-[10.5px] text-err">{liveError}</p>}
             {liveHosts.length === 0 && <p className="px-2 py-1 text-[10.5px] text-muted/70">{t('live.none')}</p>}
             {liveHosts.map((host) => (
               <button

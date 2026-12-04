@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { MessageSquare, Monitor, Plus, Radio, Search, Trash2 } from 'lucide-react'
-import { api, type Agent, type Conversation, type DirectoryListing } from '../lib/api'
+import { Folder, MessageSquare, Monitor, Plus, Search, Trash2 } from 'lucide-react'
+import { api, type Conversation, type DirectoryListing } from '../lib/api'
 import { useWorkspace } from '../lib/workspace'
 import { useI18n } from '../lib/i18n'
 import { cn } from '../lib/utils'
@@ -9,7 +9,11 @@ import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { Dialog, DialogContent } from '../components/ui/dialog'
 import { LiveSessionChat } from '../components/live-session-chat'
+import { AgentIcon, registryIdsByBackend } from '../components/agent-icon'
 import { errorMessage } from '../lib/errors'
+import { desktopApi } from '../lib/desktop'
+import { isLocalHost } from '../lib/hosts'
+import { isDesktopRuntime } from '../components/app-topbar'
 
 export default function ConversationsPage() {
   const { t } = useI18n()
@@ -26,11 +30,13 @@ export default function ConversationsPage() {
   const [folder, setFolder] = useState<DirectoryListing | null>(null)
   const [folderLoading, setFolderLoading] = useState(false)
   const [creating, setCreating] = useState(false)
+  // Shown inline: the desktop webview does not implement window.alert.
+  const [actionError, setActionError] = useState('')
 
-  const { data: agentsData } = useQuery({ queryKey: ['agents', workspaceId], queryFn: () => api.agents(workspaceId) })
-  const agents = agentsData?.items ?? []
   const { data: machinesData } = useQuery({ queryKey: ['machines'], queryFn: api.machines })
   const machines = machinesData?.items ?? []
+  const { data: runtimeCatalog } = useQuery({ queryKey: ['runtimes'], queryFn: api.runtimes })
+  const registryIds = registryIdsByBackend(runtimeCatalog?.items ?? [], machines)
   const { data: conversationData, refetch } = useQuery({
     queryKey: ['conversations', workspaceId],
     queryFn: () => api.conversations(workspaceId),
@@ -41,7 +47,6 @@ export default function ConversationsPage() {
   const selectedMachine = machines.find((machine) => machine.id === machineId)
   const runtimeOptions = (selectedMachine?.runtimeDetails ?? []).filter((runtime) => runtime.status === 'ready')
   const selectedRuntime = selectedMachine?.runtimeDetails?.find((runtime) => runtime.id === runtimeId)
-  const selectedAgent = agents.find((agent) => agent.backend === runtimeId && (!agent.machineId || agent.machineId === machineId))
 
   const { data: liveData, refetch: refetchHosts } = useQuery({
     queryKey: ['live-hosts'],
@@ -52,7 +57,7 @@ export default function ConversationsPage() {
   const selectedHostOnline = Boolean(
     selectedConversation?.hostId && liveHosts.some((host) => host.id === selectedConversation.hostId),
   )
-  const { data: transcript } = useQuery({
+  const { data: transcript, isFetchedAfterMount: transcriptFresh } = useQuery({
     queryKey: ['conversation', selected],
     queryFn: () => api.conversation(selected),
     enabled: Boolean(selectedConversation?.hostId),
@@ -63,13 +68,7 @@ export default function ConversationsPage() {
     const readyRuntimes = (machine?: (typeof machines)[number]) =>
       (machine?.runtimeDetails ?? []).filter((runtime) => runtime.status === 'ready')
     const hasReady = (machine?: (typeof machines)[number]) => readyRuntimes(machine).length > 0
-    const chooseRuntime = (machine?: (typeof machines)[number]) => {
-      const options = readyRuntimes(machine)
-      const preferred = options.find((runtime) =>
-        agents.some((agent) => agent.backend === runtime.id && (!agent.machineId || agent.machineId === machine?.id)),
-      )
-      return (preferred ?? options[0])?.id ?? ''
-    }
+    const chooseRuntime = (machine?: (typeof machines)[number]) => readyRuntimes(machine)[0]?.id ?? ''
     const current = machines.find((machine) => machine.id === machineId)
     if (!current || !hasReady(current)) {
       const first = machines.find((machine) => hasReady(machine)) ?? machines[0]
@@ -80,7 +79,7 @@ export default function ConversationsPage() {
     if (!runtimeId || !current.runtimeDetails?.some((runtime) => runtime.id === runtimeId && runtime.status === 'ready')) {
       setRuntimeId(chooseRuntime(current))
     }
-  }, [machines, agents, machineId, runtimeId])
+  }, [machines, machineId, runtimeId])
 
   useEffect(() => {
     if (!selected && conversations.length > 0) setSelected(conversations[0].id)
@@ -92,38 +91,38 @@ export default function ConversationsPage() {
     return conversations.filter((conversation) => {
       if (machineFilter !== 'all' && conversation.machineId !== machineFilter) return false
       if (!text) return true
-      const agent = agents.find((item) => item.id === conversation.agentId)
-      return `${conversation.title} ${conversation.runtimeId} ${agent?.name ?? ''}`.toLowerCase().includes(text)
+      return `${conversation.title} ${conversation.runtimeId} ${conversation.cwd ?? ''}`.toLowerCase().includes(text)
     })
-  }, [conversations, agents, query, machineFilter])
+  }, [conversations, query, machineFilter])
 
   const groups = useMemo(() => {
     const map = new Map<string, Conversation[]>()
     for (const conversation of filtered) {
-      const key = `${conversation.machineId || '-'}::${conversation.runtimeId || '-'}`
+      const key = conversation.machineId || '-'
       map.set(key, [...(map.get(key) ?? []), conversation])
     }
     return [...map.entries()]
   }, [filtered])
 
   const create = async () => {
-    if (!selectedAgent || !machineId || !runtimeId) return
+    if (!machineId || !runtimeId) return
     setCreating(true)
+    setActionError('')
     try {
-      const created = await api.createConversation(selectedAgent.id, {
-        workspaceId: selectedAgent.workspaceId,
+      const created = await api.openConversation({
+        workspaceId,
         machineId,
         runtimeId,
-        provider: runtimeId,
         title: title.trim() || `${selectedRuntime?.name ?? runtimeId} chat`,
         cwd: cwd.trim(),
       })
+      // Select it only once the list knows it, or the selection is dropped.
+      await Promise.all([refetch(), refetchHosts()])
       setCreateOpen(false)
       setTitle('')
       setSelected(created.id)
-      window.setTimeout(() => void refetch(), 2000)
     } catch (error) {
-      window.alert(errorMessage(error))
+      setActionError(errorMessage(error))
     } finally {
       setCreating(false)
     }
@@ -131,11 +130,12 @@ export default function ConversationsPage() {
 
   const closeConversation = async (conversation: Conversation) => {
     try {
-      await api.closeConversation(conversation.id)
+      // A closed conversation's trash button removes it from the list.
+      await api.closeConversation(conversation.id, conversation.status === 'closed')
       if (selected === conversation.id) setSelected('')
       void refetch()
     } catch (error) {
-      window.alert(errorMessage(error))
+      setActionError(errorMessage(error))
     }
   }
 
@@ -146,17 +146,34 @@ export default function ConversationsPage() {
       void refetch()
       window.setTimeout(() => void refetchHosts(), 2500)
     } catch (error) {
-      window.alert(errorMessage(error))
+      setActionError(errorMessage(error))
     }
+  }
+
+  // This computer's folders come from the system chooser: a folder the user
+  // picks there is one macOS lets the app read, Downloads included.
+  const chooseFolder = async () => {
+    if (selectedMachine && isLocalHost(selectedMachine)) {
+      setActionError('')
+      try {
+        const picked = await desktopApi.pickDirectory({ title: t('live.chooseFolder'), current: cwd })
+        if (picked.path) setCwd(picked.path)
+      } catch (error) {
+        setActionError(errorMessage(error))
+      }
+      return
+    }
+    void openFolder(cwd)
   }
 
   const openFolder = async (path: string) => {
     setFolderOpen(true)
     setFolderLoading(true)
+    setActionError('')
     try {
-      setFolder(await api.directories(path))
+      setFolder(await api.directories(path, machineId))
     } catch (error) {
-      window.alert(errorMessage(error))
+      setActionError(errorMessage(error))
     } finally {
       setFolderLoading(false)
     }
@@ -170,7 +187,7 @@ export default function ConversationsPage() {
             <h1 className="text-[16px] font-semibold tracking-tight">{t('live.conversationsTitle')}</h1>
             <p className="mt-0.5 text-[11px] text-muted">{conversations.length} conversations</p>
           </div>
-          <Button variant="primary" className="h-7" onClick={() => setCreateOpen(true)}>
+          <Button variant="primary" className="h-7" onClick={() => { setActionError(''); setCreateOpen(true) }}>
             <Plus className="h-3.5 w-3.5" /> {t('live.start')}
           </Button>
         </div>
@@ -178,6 +195,12 @@ export default function ConversationsPage() {
           <Search className="pointer-events-none absolute left-5 top-2 h-3.5 w-3.5 text-muted" />
           <Input className="pl-8" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t('live.searchConversations')} />
         </div>
+        {actionError && !createOpen && !folderOpen && (
+          <p className="mx-3 mb-2 flex items-start gap-1 rounded border border-err/40 bg-err/10 px-2 py-1 text-[11px] text-err">
+            <span className="min-w-0 flex-1 break-words">{actionError}</span>
+            <button type="button" onClick={() => setActionError('')} className="shrink-0 hover:text-fg">×</button>
+          </p>
+        )}
         <div className="px-3 pb-2">
           <select
             value={machineFilter}
@@ -193,41 +216,51 @@ export default function ConversationsPage() {
           </select>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
-          {groups.map(([key, items]) => {
-            const [groupMachineId, groupRuntimeId] = key.split('::')
+          {groups.map(([groupMachineId, items]) => {
             const machine = machines.find((item) => item.id === groupMachineId)
-            const runtime = machine?.runtimeDetails?.find((item) => item.id === groupRuntimeId)
             return (
-              <div key={key} className="mb-2">
+              <div key={groupMachineId} className="mb-2">
                 <div className="flex items-center gap-1.5 px-2 py-1 text-[10px] uppercase tracking-wider text-muted/70">
-                  <Monitor className="h-3 w-3" /> {machine?.name ?? groupMachineId} · {runtime?.name ?? groupRuntimeId}
+                  <Monitor className="h-3 w-3" /> {machine?.name ?? groupMachineId}
                 </div>
                 {items.map((conversation) => {
-                  const agent = agents.find((item) => item.id === conversation.agentId)
+                  const runtime = machine?.runtimeDetails?.find((item) => item.id === conversation.runtimeId)
+                  const online = Boolean(conversation.hostId && liveHosts.some((host) => host.id === conversation.hostId))
                   return (
                     <button
                       key={conversation.id}
                       onClick={() => setSelected(conversation.id)}
                       className={cn(
-                        'mb-0.5 flex w-full items-start gap-2 rounded-md px-2 py-2 text-left',
+                        'group mb-0.5 flex w-full items-start gap-2 rounded-md px-2 py-2 text-left',
                         selected === conversation.id ? 'bg-panel2 text-fg' : 'text-muted hover:bg-panel2/50 hover:text-fg',
                       )}
                     >
-                      <Radio className="mt-0.5 h-3 w-3 shrink-0" />
+                      <AgentIcon
+                        registryId={registryIds.get(conversation.runtimeId)}
+                        name={runtime?.name ?? conversation.runtimeId}
+                        className="mt-0.5 h-3.5 w-3.5 text-fg/80"
+                      />
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[12px]">{conversation.title}</span>
-                        <span className="block truncate text-[10px] text-muted">
-                          {agent?.name ?? conversation.agentId} · {conversation.status}
+                        <span className="flex items-center gap-1.5">
+                          <span className="truncate text-[12px]">{conversation.title}</span>
+                          <span
+                            title={online ? t('live.online') : conversation.status === 'closed' ? t('live.closed') : t('live.offlineStatus')}
+                            className={cn('h-1.5 w-1.5 shrink-0 rounded-full', online ? 'bg-ok' : 'bg-muted/40')}
+                          />
+                        </span>
+                        <span className="mt-0.5 flex items-center gap-1 truncate text-[10px] text-muted" title={conversation.cwd || undefined}>
+                          <Folder className="h-2.5 w-2.5 shrink-0" />
+                          <span className="truncate">{conversation.cwd ? shortPath(conversation.cwd) : t('live.homeFolder')}</span>
                         </span>
                       </span>
                       <span
                         role="button"
-                        title={t('live.stop')}
+                        title={conversation.status === 'closed' ? t('common.delete') : t('live.stop')}
                         onClick={(event) => {
                           event.stopPropagation()
                           void closeConversation(conversation)
                         }}
-                        className="mt-0.5 rounded p-0.5 text-muted/60 hover:text-err"
+                        className="mt-0.5 rounded p-0.5 text-muted/60 opacity-0 hover:text-err group-hover:opacity-100"
                       >
                         <Trash2 className="h-3 w-3" />
                       </span>
@@ -242,7 +275,9 @@ export default function ConversationsPage() {
       </aside>
 
       <section className="min-w-0 flex-1">
-        {selectedConversation && selectedHostOnline ? (
+        {selectedConversation && selectedHostOnline && !transcriptFresh ? (
+          <div className="flex h-full items-center justify-center text-[12px] text-muted">{t('common.loading')}</div>
+        ) : selectedConversation && selectedHostOnline ? (
           <LiveSessionChat
             key={`${selectedConversation.id}-${selectedConversation.hostId}`}
             hostId={selectedConversation.hostId!}
@@ -279,10 +314,9 @@ export default function ConversationsPage() {
                 const next = machines.find((machine) => machine.id === event.target.value)
                 setMachineId(event.target.value)
                 const options = (next?.runtimeDetails ?? []).filter((runtime) => runtime.status === 'ready')
-                const preferred = options.find((runtime) =>
-                  agents.some((agent) => agent.backend === runtime.id && (!agent.machineId || agent.machineId === next?.id)),
-                )
-                setRuntimeId((preferred ?? options[0])?.id ?? '')
+                setRuntimeId(options[0]?.id ?? '')
+                // A folder belongs to one machine.
+                setCwd('')
               }}
               className="rounded-md border border-line2 bg-panel px-2 py-1.5 text-[12px] text-fg"
             >
@@ -303,20 +337,20 @@ export default function ConversationsPage() {
                 </option>
               ))}
             </select>
-            {!selectedAgent && runtimeId && <p className="text-[11px] text-warn">{t('live.noRuntimeAgent')}</p>}
             <Input value={title} onChange={(event) => setTitle(event.target.value)} placeholder={t('live.hostName')} />
             <button
               type="button"
-              onClick={() => void openFolder(cwd)}
+              onClick={() => void chooseFolder()}
               className="rounded-md border border-line2 bg-panel px-2 py-1.5 text-left text-[12px] text-fg"
             >
               {cwd || t('live.chooseFolder')}
             </button>
+            {actionError && !folderOpen && <p className="break-words text-[11px] text-err">{actionError}</p>}
             <div className="flex justify-end gap-2">
               <Button type="button" variant="ghost" onClick={() => setCreateOpen(false)}>
                 {t('common.cancel')}
               </Button>
-              <Button type="button" variant="primary" disabled={creating || !selectedAgent} onClick={() => void create()}>
+              <Button type="button" variant="primary" disabled={creating || !machineId || !runtimeId} onClick={() => void create()}>
                 {creating ? t('live.starting') : t('live.start')}
               </Button>
             </div>
@@ -348,6 +382,16 @@ export default function ConversationsPage() {
                 </button>
               ))}
             {folderLoading && <p className="px-2 py-2 text-[11px] text-muted">{t('common.loading')}</p>}
+            {!folderLoading && actionError && (
+              <div className="flex flex-col items-start gap-1.5 px-2 py-2">
+                <p className="break-words text-[11px] text-err">{actionError}</p>
+                {isDesktopRuntime() && actionError.includes('Privacy & Security') && selectedMachine && isLocalHost(selectedMachine) && (
+                  <Button type="button" size="sm" onClick={() => void desktopApi.openPrivacySettings().catch((error) => setActionError(errorMessage(error)))}>
+                    {t('live.openPrivacySettings')}
+                  </Button>
+                )}
+              </div>
+            )}
             {!folderLoading &&
               folder?.entries.map((entry) => (
                 <button
@@ -382,4 +426,10 @@ export default function ConversationsPage() {
       </Dialog>
     </div>
   )
+}
+
+/** Keeps the last two folders of a path, which tell conversations apart. */
+function shortPath(path: string) {
+  const parts = path.split(/[\\/]/).filter(Boolean)
+  return parts.length <= 2 ? path : `…/${parts.slice(-2).join('/')}`
 }

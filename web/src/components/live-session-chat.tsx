@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { PlugZap, Send, ShieldQuestion, Square, WifiOff } from 'lucide-react'
+import { PlugZap, ShieldQuestion, Square, WifiOff } from 'lucide-react'
 import { useI18n } from '../lib/i18n'
 import { Button } from './ui/button'
 import { TranscriptBlocks } from './transcript'
+import { Composer } from './composer'
 
 type ChatMessage = {
   id: number
@@ -27,14 +28,17 @@ function decodeText(payload: Record<string, unknown> | undefined): Decoded | nul
     try {
       const event = JSON.parse(raw) as Record<string, any>
       if (event.type === 'user' && event.message?.content) {
-        const text = String(event.message.content)
+        // Array content carries tool results back to the agent; only its text
+        // parts are what the user typed.
+        const text = contentText(event.message.content)
+        if (!text.trim()) return null
         return { role: 'user', kind: text.trimStart().startsWith('/') ? 'command' : 'text', text, append: false }
       }
       if (event.type === 'assistant' && Array.isArray(event.message?.content)) {
         return {
           role: 'assistant',
           kind: thinking ? 'thinking' : 'text',
-          text: event.message.content.map((part: any) => String(part?.text ?? '')).join(''),
+          text: contentText(event.message.content),
           append: true,
         }
       }
@@ -59,6 +63,35 @@ function decodeText(payload: Record<string, unknown> | undefined): Decoded | nul
   return null
 }
 
+function contentText(content: unknown): string {
+  if (typeof content === 'string') return content
+  if (!Array.isArray(content)) return ''
+  return content
+    .map((part) => (part && typeof part === 'object' && typeof (part as { text?: unknown }).text === 'string' ? (part as { text: string }).text : ''))
+    .join('')
+}
+
+type StoredMessage = { id: string; role: string; kind: string; text: string }
+
+const knownKinds = new Set<ChatMessage['kind']>(['thinking', 'tool', 'command', 'plan', 'turn-start', 'turn-end'])
+
+/** Turns the saved transcript into chat items, joining streamed chunks of one reply. */
+function fromStored(stored: StoredMessage[], nextID: () => number): ChatMessage[] {
+  const out: ChatMessage[] = []
+  for (const message of stored) {
+    if (message.role === 'system' && message.kind !== 'permission') continue
+    const role: ChatMessage['role'] = message.role === 'user' ? 'user' : message.role === 'assistant' ? 'assistant' : 'system'
+    const kind = knownKinds.has(message.kind as ChatMessage['kind']) ? (message.kind as ChatMessage['kind']) : 'text'
+    const last = out[out.length - 1]
+    if (last && role === 'assistant' && last.role === 'assistant' && last.kind === kind && (kind === 'text' || kind === 'thinking')) {
+      last.text += message.text
+      continue
+    }
+    out.push({ id: nextID(), role, kind, text: message.text })
+  }
+  return out
+}
+
 function relayURL(hostId: string) {
   const scheme = window.location.protocol === 'https:' ? 'wss' : 'ws'
   return `${scheme}://${window.location.host}/api/v1/live/hosts/${encodeURIComponent(hostId)}/ws?client=web`
@@ -75,7 +108,8 @@ export function LiveSessionChat({
   name?: string
   runtime?: string
   clients?: number
-  initialMessages?: { id: string; role: string; kind: string; text: string }[]
+  /** The saved transcript; read once on mount, so mount after it loads. */
+  initialMessages?: StoredMessage[]
 }) {
   const { t } = useI18n()
   const [connected, setConnected] = useState(false)
@@ -83,29 +117,12 @@ export function LiveSessionChat({
   const [leaseOwner, setLeaseOwner] = useState('')
   const [error, setError] = useState('')
   const [input, setInput] = useState('')
-  const [messages, setMessages] = useState<ChatMessage[]>(() =>
-    initialMessages
-      .filter((message) => message.role !== 'system' || message.kind === 'permission')
-      .map((message) => ({
-        id: nextID.current++,
-        role: message.role === 'user' ? 'user' : message.role === 'assistant' ? 'assistant' : 'system',
-        kind:
-          message.kind === 'thinking' ||
-          message.kind === 'tool' ||
-          message.kind === 'command' ||
-          message.kind === 'plan' ||
-          message.kind === 'turn-start' ||
-          message.kind === 'turn-end'
-            ? (message.kind as ChatMessage['kind'])
-            : 'text',
-        text: message.text,
-      })),
-  )
+  const nextID = useRef(1)
+  const [messages, setMessages] = useState<ChatMessage[]>(() => fromStored(initialMessages, () => nextID.current++))
   const [pendingPermission, setPendingPermission] = useState<string | null>(null)
   const [working, setWorking] = useState(false)
   const [queue, setQueue] = useState<string[]>([])
   const socket = useRef<WebSocket | null>(null)
-  const nextID = useRef(1)
   const listRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -118,7 +135,6 @@ export function LiveSessionChat({
     setConnected(false)
     setController(true)
     setError('')
-    setMessages([])
     setPendingPermission(null)
     try {
       ws = new WebSocket(relayURL(hostId))
@@ -309,26 +325,20 @@ export function LiveSessionChat({
         </div>
       )}
 
-      <div className="flex items-end gap-2 border-t border-line p-3">
-        <textarea
-          className="min-h-10 flex-1 resize-none rounded-md border border-line bg-panel px-3 py-2 text-[13px] outline-none focus:border-accent2"
-          rows={2}
+      <div className="border-t border-line p-3">
+        <Composer
           value={input}
-          onChange={(event) => setInput(event.target.value)}
+          onChange={setInput}
+          onSubmit={send}
+          canSend={connected && controller && Boolean(input.trim())}
           placeholder={t('live.inputPlaceholder')}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' && !event.shiftKey) {
-              event.preventDefault()
-              send()
-            }
-          }}
+          sendTitle={t('live.send')}
+          actions={
+            <button type="button" onClick={interrupt} title={t('live.interrupt')} className="flex h-8 w-8 items-center justify-center rounded-full text-muted hover:bg-panel2 hover:text-fg">
+              <Square className="h-3.5 w-3.5" />
+            </button>
+          }
         />
-        <Button variant="ghost" onClick={interrupt} title={t('live.interrupt')} className="h-10">
-          <Square className="h-4 w-4" />
-        </Button>
-        <Button variant="primary" onClick={send} disabled={!connected || !controller || !input.trim()} className="h-10">
-          <Send className="h-4 w-4" /> {t('live.send')}
-        </Button>
       </div>
     </div>
   )

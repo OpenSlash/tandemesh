@@ -5,6 +5,7 @@ import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { ArrowLeft, Bot, Check, ChevronDown, Copy, FileCode2, FilePenLine, FileText, ExternalLink, FolderSearch, GitBranch, Globe, HelpCircle, Loader2, Paperclip, Pencil, RefreshCw, RotateCcw, Search, Share2, ShieldCheck, Slash, Sparkles, Square, Terminal, Upload, Wrench, X } from 'lucide-react'
 import { TranscriptBlocks, type TranscriptEntry } from '../components/transcript'
+import { Composer } from '../components/composer'
 import { api, type Approval, type SessionComment, type SessionMessage, type SessionShare, type PRState } from '../lib/api'
 import { useWorkspace } from '../lib/workspace'
 import { useI18n } from '../lib/i18n'
@@ -1149,7 +1150,7 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
   )
   const composer = sess && sess.status !== 'closed' ? (
     <form
-      className="mt-3 flex flex-col gap-2"
+      className="mx-auto mt-3 flex w-full max-w-[860px] shrink-0 flex-col gap-2"
       onSubmit={(e) => {
         e.preventDefault()
         submitPrompt()
@@ -1190,59 +1191,58 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
           ))}
         </div>
       )}
-      <div className="flex gap-2">
-        <input
-          ref={fileRef}
-          type="file"
-          multiple
-          className="hidden"
-          onChange={(event) => {
-            void addFiles(event.target.files)
-            event.target.value = ''
-          }}
-        />
-        <Button type="button" variant="ghost" size="sm" onClick={() => fileRef.current?.click()} title={t('session.attach')}>
-          <Paperclip className="h-3.5 w-3.5" />
-        </Button>
-        {agentSkills.length > 0 && (
-          <div className="relative">
-            <Button type="button" variant="ghost" size="sm" onClick={() => setSkillsOpen((value) => !value)} title={t('session.useSkill')}>
-              <Sparkles className="h-3.5 w-3.5" />
+      <input
+        ref={fileRef}
+        type="file"
+        multiple
+        className="hidden"
+        onChange={(event) => {
+          void addFiles(event.target.files)
+          event.target.value = ''
+        }}
+      />
+      <Composer
+        value={prompt}
+        onChange={setPrompt}
+        onSubmit={submitPrompt}
+        canSend={Boolean(prompt.trim()) || attachments.length > 0}
+        sending={send.isPending}
+        modEnter
+        minRows={3}
+        placeholder={t('session.promptPlaceholder')}
+        sendTitle={t('session.send')}
+        tools={
+          <>
+            <Button type="button" variant="ghost" size="sm" onClick={() => fileRef.current?.click()} title={t('session.attach')}>
+              <Paperclip className="h-3.5 w-3.5" />
             </Button>
-            {skillsOpen && (
-              <div className="absolute bottom-8 left-0 z-10 w-52 rounded-md border border-line bg-panel p-1 shadow-lg">
-                {agentSkills.map((skill) => (
-                  <button
-                    key={skill}
-                    type="button"
-                    onClick={() => {
-                      setPrompt((value) => `${value}${value ? '\n\n' : ''}Use the ${skill} skill.`)
-                      setSkillsOpen(false)
-                    }}
-                    className="block w-full truncate rounded px-2 py-1.5 text-left text-[11.5px] text-muted hover:bg-panel2 hover:text-fg"
-                  >
-                    {skill}
-                  </button>
-                ))}
+            {agentSkills.length > 0 && (
+              <div className="relative">
+                <Button type="button" variant="ghost" size="sm" onClick={() => setSkillsOpen((value) => !value)} title={t('session.useSkill')}>
+                  <Sparkles className="h-3.5 w-3.5" />
+                </Button>
+                {skillsOpen && (
+                  <div className="absolute bottom-8 left-0 z-10 w-52 rounded-md border border-line bg-panel p-1 shadow-lg">
+                    {agentSkills.map((skill) => (
+                      <button
+                        key={skill}
+                        type="button"
+                        onClick={() => {
+                          setPrompt((value) => `${value}${value ? '\n\n' : ''}Use the ${skill} skill.`)
+                          setSkillsOpen(false)
+                        }}
+                        className="block w-full truncate rounded px-2 py-1.5 text-left text-[11.5px] text-muted hover:bg-panel2 hover:text-fg"
+                      >
+                        {skill}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
-          </div>
-        )}
-        <textarea
-          value={prompt}
-          onChange={(e) => setPrompt(e.target.value)}
-          onKeyDown={(event) => {
-            if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && (prompt.trim() || attachments.length > 0) && !send.isPending) {
-              event.preventDefault()
-              submitPrompt()
-            }
-          }}
-          rows={3}
-          placeholder={t('session.promptPlaceholder')}
-          className="min-w-0 flex-1 resize-none rounded-md border border-line2 bg-panel px-3 py-2 text-[12.5px] text-fg placeholder:text-muted/60 focus:border-line2 focus:outline-none"
-        />
-        <Button type="submit" variant="primary" disabled={(!prompt.trim() && attachments.length === 0) || send.isPending}>{t('session.send')}</Button>
-      </div>
+          </>
+        }
+      />
     </form>
   ) : null
 
@@ -1335,7 +1335,7 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
     )
   }
   return (
-    <div className={embedded ? 'flex h-full min-h-0 flex-col p-4' : 'flex h-screen min-h-0 flex-col p-4'}>
+    <div className="flex h-full min-h-0 flex-col p-4">
       <div className="flex flex-wrap items-center gap-2">
         {!embedded && <Link to="/sessions" className="text-muted hover:text-fg"><ArrowLeft className="h-4 w-4" /></Link>}
         <div className="min-w-0 flex-1">
