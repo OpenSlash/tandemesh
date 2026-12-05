@@ -26,13 +26,17 @@ jobs:
   draft:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       # A draft keeps the manifests unreachable until every asset is uploaded.
       - name: Create draft release
         run: |
           prerelease=""
           case "$TAG" in *-*) prerelease="--prerelease" ;; esac
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft $prerelease \
-            --title "Tandemesh $TAG" --generate-notes --notes "$(cat <<'NOTES'
+            --title "Tandemesh $TAG" --notes "$(scripts/release-notes.sh "$TAG" "$GITHUB_REPOSITORY"; cat <<'NOTES'
+
           ## Install
 
           **macOS** — download `Tandemesh.dmg` and drag Tandemesh to Applications. The app is not notarized, so macOS blocks the first launch: open **System Settings → Privacy & Security** and choose **Open Anyway**, or run `xattr -dr com.apple.quarantine /Applications/Tandemesh.app`.
