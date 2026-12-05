@@ -155,4 +155,6 @@ builds, packaging and commit conventions.
 
 ## License
 
-[Apache-2.0](LICENSE)
+Tandemesh is licensed under [Apache-2.0](LICENSE). You may use, modify and distribute it,
+including commercially and in self-hosted deployments, as long as you keep the license and
+[NOTICE](NOTICE).
