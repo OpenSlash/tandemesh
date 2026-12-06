@@ -26,7 +26,7 @@ func TestAppStarts(t *testing.T) {
 	if a.Handler == nil {
 		t.Fatal("nil handler")
 	}
-	if got := len(a.Registry.List()); got != 10 {
+	if got := len(a.Registry.List()); got != 17 {
 		t.Fatalf("providers = %d", got)
 	}
 }

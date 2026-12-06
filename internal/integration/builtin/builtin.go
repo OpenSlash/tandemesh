@@ -2,7 +2,11 @@
 package builtin
 
 import (
+	"github.com/OpenSlash/tandemesh/internal/integration/dingtalk"
+	"github.com/OpenSlash/tandemesh/internal/integration/discord"
 	"github.com/OpenSlash/tandemesh/internal/integration/feishu"
+	"github.com/OpenSlash/tandemesh/internal/integration/gitea"
+	"github.com/OpenSlash/tandemesh/internal/integration/gitee"
 	"github.com/OpenSlash/tandemesh/internal/integration/github"
 	"github.com/OpenSlash/tandemesh/internal/integration/gitlab"
 	"github.com/OpenSlash/tandemesh/internal/integration/jira"
@@ -12,6 +16,9 @@ import (
 	"github.com/OpenSlash/tandemesh/internal/integration/outlook"
 	"github.com/OpenSlash/tandemesh/internal/integration/plane"
 	"github.com/OpenSlash/tandemesh/internal/integration/slack"
+	"github.com/OpenSlash/tandemesh/internal/integration/teams"
+	"github.com/OpenSlash/tandemesh/internal/integration/telegram"
+	"github.com/OpenSlash/tandemesh/internal/integration/wecom"
 	"github.com/OpenSlash/tandemesh/pkg/integration"
 )
 
@@ -30,12 +37,19 @@ func Registry(secrets WebhookSecrets) (*integration.Registry, error) {
 		plane.New(secrets.Plane),
 		linear.New(secrets.Linear),
 		gitlab.New(secrets.GitLab),
+		gitea.New(""),
+		gitee.New(""),
 		jira.New(secrets.Jira),
 		feishu.New(),
 		notion.New(),
 		outline.New(),
 		outlook.New(),
 		slack.New(),
+		discord.New(nil),
+		telegram.New("", nil),
+		teams.New(nil),
+		dingtalk.New(nil),
+		wecom.New(nil),
 	} {
 		if err := item.Validate(); err != nil {
 			return nil, err
