@@ -26,12 +26,12 @@ func (s *Server) listDocuments(w http.ResponseWriter, r *http.Request) {
 	if !s.requireWorkspace(w, r, workspaceID) {
 		return
 	}
-	items, err := s.store.ListDocuments(r.Context(), workspaceID, 100)
+	items, next, err := s.store.ListDocuments(r.Context(), workspaceID, pageOf(r))
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+		writeListErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"documents": items})
+	writePage(w, "documents", items, next)
 }
 
 func (s *Server) getDocument(w http.ResponseWriter, r *http.Request) {

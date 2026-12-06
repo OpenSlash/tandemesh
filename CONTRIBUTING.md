@@ -258,6 +258,10 @@ committing.
 - Keep JSON fields `camelCase` and SQL columns `snake_case`.
 - Schema changes belong in `internal/store/schema.sql` and `migrations/`.
 - Never edit an applied migration.
+- Lists that grow page newest first with cursors: take a `store.Page`,
+  narrow with `keyset`, trim with `paged`, and answer with `writePage`
+  (`nextCursor` until the last page). Resolve `workspace=all` with `scopeOf`
+  so the query, not a filter after it, applies access.
 
 ## Security
 

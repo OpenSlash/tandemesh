@@ -87,7 +87,7 @@ func (s *Store) IterationBurndown(ctx context.Context, iterationID string) (*dom
 	if err != nil || it == nil {
 		return it, nil, domain.IterationStats{}, err
 	}
-	tasks, err := s.ListTasks(ctx, TaskFilter{Workspace: it.WorkspaceID, Iteration: iterationID, Limit: 200})
+	tasks, err := s.AllTasks(ctx, TaskFilter{Workspace: it.WorkspaceID, Iteration: iterationID})
 	if err != nil {
 		return nil, nil, domain.IterationStats{}, err
 	}

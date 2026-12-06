@@ -524,7 +524,9 @@ type TaskFilter struct {
 	Instance  string
 	Label     string
 	Agent     string
+	// Inbox keeps tasks in this inbox state for InboxUser.
 	Inbox     string
+	InboxUser string
 	Assignee  string
 	// Member keeps tasks assigned to this member: locally, or on the
 	// platform through one of the member's linked or mapped accounts.
@@ -533,15 +535,44 @@ type TaskFilter struct {
 	Parent     string
 	Query      string
 	Unassigned bool
+	// Workspaces, when not nil, keeps tasks in these workspaces only; an
+	// empty list matches nothing.
+	Workspaces []string
 	Limit      int
+	// Cursor continues from a previous page's next cursor.
+	Cursor string
 }
 
-// ListTasks returns task projections, newest first.
+// ListTasks returns one page of task projections, most recently updated
+// first.
 func (s *Store) ListTasks(ctx context.Context, filter TaskFilter) ([]*domain.Task, error) {
-	limit := filter.Limit
-	if limit <= 0 || limit > 200 {
-		limit = 100
+	tasks, _, err := s.PageTasks(ctx, filter)
+	return tasks, err
+}
+
+// AllTasks returns every task the filter matches, page by page, for
+// callers that must not miss older tasks (linking commits and pull
+// requests, iteration totals).
+func (s *Store) AllTasks(ctx context.Context, filter TaskFilter) ([]*domain.Task, error) {
+	var out []*domain.Task
+	filter.Limit = 200
+	filter.Cursor = ""
+	for {
+		page, next, err := s.PageTasks(ctx, filter)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, page...)
+		if next == "" {
+			return out, nil
+		}
+		filter.Cursor = next
 	}
+}
+
+// PageTasks returns one page of tasks and the cursor of the next page, ""
+// on the last one.
+func (s *Store) PageTasks(ctx context.Context, filter TaskFilter) ([]*domain.Task, string, error) {
 	q := `SELECT id, workspace_id, provider, instance, work_type, work_id, url, revision,
 		title, body, labels, author, assignee, assignee_agent_id, assignee_group_id, assignee_member_id, origin, status, platform_state, platform_state_group, execution_state, created_at_ms, updated_at_ms, synced_at_ms,
 		inbox_state, inbox_read_at_ms, iteration_id, done_at_ms, parent_id, auto_dispatched_at_ms,
@@ -554,6 +585,40 @@ func (s *Store) ListTasks(ctx context.Context, filter TaskFilter) ([]*domain.Tas
 		(SELECT body FROM task_comments WHERE task_comments.task_id = tasks.id ORDER BY created_at_ms DESC LIMIT 1),
 		(SELECT author FROM task_comments WHERE task_comments.task_id = tasks.id ORDER BY created_at_ms DESC LIMIT 1)
 		FROM tasks`
+	where, args := taskWhere(filter)
+	order, limit, err := Page{Limit: filter.Limit, Cursor: filter.Cursor}.keyset("updated_at_ms", "id", 100, 200, &where, &args)
+	if err != nil {
+		return nil, "", err
+	}
+	q += " WHERE " + strings.Join(where, " AND ") + order
+
+	rows, err := s.db.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, "", fmt.Errorf("list tasks: %w", err)
+	}
+	defer rows.Close()
+	var out []*domain.Task
+	for rows.Next() {
+		t, err := scanTask(rows)
+		if err != nil {
+			return nil, "", err
+		}
+		out = append(out, t)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, "", err
+	}
+	out, next := paged(out, limit, func(t *domain.Task) (int64, string) { return ms(t.UpdatedAt), t.ID })
+	return out, next, nil
+}
+
+// taskInboxState is a task's inbox state for one user (the first
+// argument): a task the user never moved is in their inbox.
+const taskInboxState = `COALESCE((SELECT ti.state FROM task_inbox ti WHERE ti.task_id = tasks.id AND ti.user_id = ?), 'inbox')`
+
+// taskWhere returns the conditions a task filter applies, shared by
+// listing and counting.
+func taskWhere(filter TaskFilter) ([]string, []any) {
 	// Tasks kept only for their execution history after their project was
 	// unbound stay out of lists; they are still reachable by id.
 	where := []string{"platform_state != '" + domain.PlatformStateUnbound + "'"}
@@ -565,6 +630,9 @@ func (s *Store) ListTasks(ctx context.Context, filter TaskFilter) ([]*domain.Tas
 		where = append(where, "workspace_id = ?")
 		args = append(args, filter.Workspace)
 	}
+	if filter.Workspaces != nil {
+		where = append(where, inClause("workspace_id", filter.Workspaces, &args))
+	}
 	if filter.Member != "" {
 		where = append(where, `(assignee_member_id = ?
 			OR EXISTS (SELECT 1 FROM member_identities mi WHERE mi.member_id = ?
@@ -573,7 +641,11 @@ func (s *Store) ListTasks(ctx context.Context, filter TaskFilter) ([]*domain.Tas
 				AND ei.provider = tasks.provider AND tasks.assignee != '' AND ei.external_id = tasks.assignee))`)
 		args = append(args, filter.Member, filter.Member, filter.Member)
 	}
-	if filter.Status != "" {
+	switch filter.Status {
+	case "":
+	case "active":
+		where = append(where, "status NOT IN ('done', 'cancelled')")
+	default:
 		where = append(where, "status = ?")
 		args = append(args, filter.Status)
 	}
@@ -594,8 +666,8 @@ func (s *Store) ListTasks(ctx context.Context, filter TaskFilter) ([]*domain.Tas
 		args = append(args, filter.Agent)
 	}
 	if filter.Inbox != "" {
-		where = append(where, "inbox_state = ?")
-		args = append(args, filter.Inbox)
+		where = append(where, taskInboxState+" = ?")
+		args = append(args, filter.InboxUser, filter.Inbox)
 	}
 	if filter.Assignee != "" {
 		where = append(where, "assignee = ?")
@@ -614,26 +686,38 @@ func (s *Store) ListTasks(ctx context.Context, filter TaskFilter) ([]*domain.Tas
 		like := "%" + filter.Query + "%"
 		args = append(args, like, like, like)
 	}
-	if len(where) > 0 {
-		q += " WHERE " + strings.Join(where, " AND ")
-	}
-	q += " ORDER BY updated_at_ms DESC LIMIT ?"
-	args = append(args, limit)
+	return where, args
+}
 
-	rows, err := s.db.QueryContext(ctx, q, args...)
+// TaskInboxCounts counts the tasks a filter matches in each of the user's
+// inbox states, and those in the inbox the user has not read.
+func (s *Store) TaskInboxCounts(ctx context.Context, filter TaskFilter, user string) (map[string]int, int, error) {
+	filter.Inbox = ""
+	where, args := taskWhere(filter)
+	q := `SELECT COALESCE(ti.state, 'inbox'), COUNT(*),
+		SUM(CASE WHEN COALESCE(ti.state, 'inbox') = 'inbox' AND ti.read_at_ms IS NULL THEN 1 ELSE 0 END)
+		FROM tasks LEFT JOIN task_inbox ti ON ti.task_id = tasks.id AND ti.user_id = ?
+		WHERE ` + strings.Join(where, " AND ") + ` GROUP BY COALESCE(ti.state, 'inbox')`
+	rows, err := s.db.QueryContext(ctx, q, append([]any{user}, args...)...)
 	if err != nil {
-		return nil, err
+		return nil, 0, fmt.Errorf("count task inbox: %w", err)
 	}
 	defer rows.Close()
-	var out []*domain.Task
+	counts := map[string]int{"inbox": 0, "later": 0, "cleared": 0}
+	unread := 0
 	for rows.Next() {
-		t, err := scanTask(rows)
-		if err != nil {
-			return nil, err
+		var (
+			state    string
+			n        int
+			unreadIn sql.NullInt64
+		)
+		if err := rows.Scan(&state, &n, &unreadIn); err != nil {
+			return nil, 0, err
 		}
-		out = append(out, t)
+		counts[state] = n
+		unread += int(unreadIn.Int64)
 	}
-	return out, rows.Err()
+	return counts, unread, rows.Err()
 }
 
 // ListRunsByTask returns every run started for a task.
@@ -882,6 +966,49 @@ func (s *Store) GetRun(ctx context.Context, id string) (*domain.Run, error) {
 		return nil, nil
 	}
 	return r, err
+}
+
+// RunFilter narrows a run listing. Workspaces, when not nil, keeps runs in
+// these workspaces only.
+type RunFilter struct {
+	Workspaces []string
+	Status     string
+}
+
+// PageRuns returns one page of runs, newest first, for people browsing
+// history; the scheduler uses ListRuns and ListActiveRuns instead.
+func (s *Store) PageRuns(ctx context.Context, f RunFilter, p Page) ([]*domain.Run, string, error) {
+	where := []string{"1 = 1"}
+	args := []any{}
+	if f.Workspaces != nil {
+		where = append(where, inClause("workspace_id", f.Workspaces, &args))
+	}
+	if f.Status != "" {
+		where = append(where, "status = ?")
+		args = append(args, f.Status)
+	}
+	order, limit, err := p.keyset("created_at_ms", "id", 100, 500, &where, &args)
+	if err != nil {
+		return nil, "", err
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT `+runColumns+` FROM runs WHERE `+strings.Join(where, " AND ")+order, args...)
+	if err != nil {
+		return nil, "", fmt.Errorf("list runs: %w", err)
+	}
+	defer rows.Close()
+	var out []*domain.Run
+	for rows.Next() {
+		r, err := scanRun(rows)
+		if err != nil {
+			return nil, "", err
+		}
+		out = append(out, r)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, "", err
+	}
+	out, next := paged(out, limit, func(r *domain.Run) (int64, string) { return ms(r.CreatedAt), r.ID })
+	return out, next, nil
 }
 
 // ListActiveRuns returns every run holding a machine or a session slot,
@@ -1689,27 +1816,26 @@ func (s *Store) SetApprovalMessageRef(ctx context.Context, id, ref string) error
 }
 
 // ListApprovals returns approvals, optionally filtered by status.
-func (s *Store) ListApprovals(ctx context.Context, status, workspaceID string) ([]*domain.Approval, error) {
+func (s *Store) ListApprovals(ctx context.Context, f ApprovalFilter, p Page) ([]*domain.Approval, string, error) {
 	q := `SELECT a.id, COALESCE(r.workspace_id, 'ws_default') AS workspace_id, a.run_id, a.tool, a.command, a.risk, a.status, a.requested_at_ms,
 		a.expires_at_ms, a.decided_at_ms, a.decided_by, a.message_ref
 		FROM approvals a LEFT JOIN runs r ON r.id = a.run_id`
-	where := []string{}
+	where := []string{"1 = 1"}
 	args := []any{}
-	if status != "" {
+	if f.Status != "" {
 		where = append(where, "a.status = ?")
-		args = append(args, status)
+		args = append(args, f.Status)
 	}
-	if workspaceID != "" {
-		where = append(where, "r.workspace_id = ?")
-		args = append(args, workspaceID)
+	if f.Workspaces != nil {
+		where = append(where, inClause("COALESCE(r.workspace_id, 'ws_default')", f.Workspaces, &args))
 	}
-	if len(where) > 0 {
-		q += ` WHERE ` + strings.Join(where, " AND ")
-	}
-	q += ` ORDER BY a.requested_at_ms DESC LIMIT 200`
-	rows, err := s.db.QueryContext(ctx, q, args...)
+	order, limit, err := p.keyset("a.requested_at_ms", "a.id", 200, 500, &where, &args)
 	if err != nil {
-		return nil, err
+		return nil, "", err
+	}
+	rows, err := s.db.QueryContext(ctx, q+` WHERE `+strings.Join(where, " AND ")+order, args...)
+	if err != nil {
+		return nil, "", fmt.Errorf("list approvals: %w", err)
 	}
 	defer rows.Close()
 	var out []*domain.Approval
@@ -1721,14 +1847,25 @@ func (s *Store) ListApprovals(ctx context.Context, status, workspaceID string) (
 			decided   sql.NullInt64
 		)
 		if err := rows.Scan(&a.ID, &a.WorkspaceID, &a.RunID, &a.Tool, &a.Command, &a.Risk, &a.Status, &requested, &expires, &decided, &a.DecidedBy, &a.MessageRef); err != nil {
-			return nil, err
+			return nil, "", err
 		}
 		a.RequestedAt = fromMS(requested)
 		a.ExpiresAt = fromMS(expires)
 		a.DecidedAt = fromNull(decided)
 		out = append(out, &a)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, "", err
+	}
+	out, next := paged(out, limit, func(a *domain.Approval) (int64, string) { return ms(a.RequestedAt), a.ID })
+	return out, next, nil
+}
+
+// ApprovalFilter narrows an approval listing. Workspaces, when not nil,
+// keeps approvals in these workspaces only.
+type ApprovalFilter struct {
+	Status     string
+	Workspaces []string
 }
 
 // GetApproval returns one approval or nil.

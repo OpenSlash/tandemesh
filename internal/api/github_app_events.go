@@ -65,8 +65,8 @@ func (s *Server) linkGitHubPullRequestEvent(ctx context.Context, payload githubA
 	if binding == nil {
 		return 0
 	}
-	tasks, err := s.store.ListTasks(ctx, store.TaskFilter{
-		Workspace: binding.WorkspaceID, Provider: "github", Instance: payload.Repository.FullName, Limit: 200,
+	tasks, err := s.store.AllTasks(ctx, store.TaskFilter{
+		Workspace: binding.WorkspaceID, Provider: "github", Instance: payload.Repository.FullName,
 	})
 	if err != nil {
 		return 0
@@ -110,8 +110,8 @@ func (s *Server) linkGitHubPushEvent(ctx context.Context, payload githubAppPushP
 	if binding == nil {
 		return 0
 	}
-	tasks, err := s.store.ListTasks(ctx, store.TaskFilter{
-		Workspace: binding.WorkspaceID, Provider: "github", Instance: payload.Repository.FullName, Limit: 200,
+	tasks, err := s.store.AllTasks(ctx, store.TaskFilter{
+		Workspace: binding.WorkspaceID, Provider: "github", Instance: payload.Repository.FullName,
 	})
 	if err != nil {
 		return 0

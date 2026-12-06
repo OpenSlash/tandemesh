@@ -52,10 +52,10 @@ func (s *Server) listAuditLogs(w http.ResponseWriter, r *http.Request) {
 	if !s.requireWorkspace(w, r, workspaceID) {
 		return
 	}
-	items, err := s.store.ListAuditLogs(r.Context(), workspaceID, 200)
+	items, next, err := s.store.ListAuditLogs(r.Context(), workspaceID, pageOf(r))
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+		writeListErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"auditLogs": items})
+	writePage(w, "auditLogs", items, next)
 }

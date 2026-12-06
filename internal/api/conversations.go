@@ -101,25 +101,31 @@ func (s *Server) conversationTranscript(w http.ResponseWriter, r *http.Request) 
 
 // listConversations returns conversations across agents.
 func (s *Server) listConversations(w http.ResponseWriter, r *http.Request) {
-	workspaceID := strings.TrimSpace(r.URL.Query().Get("workspaceId"))
-	items, err := s.store.ListConversations(r.Context(), workspaceID, "", 200)
-	if err != nil {
-		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+	s.writeConversations(w, r, "")
 }
 
 // listAgentConversations returns persistent conversations for one agent.
 func (s *Server) listAgentConversations(w http.ResponseWriter, r *http.Request) {
-	agentID := chi.URLParam(r, "id")
+	s.writeConversations(w, r, chi.URLParam(r, "id"))
+}
+
+// writeConversations lists conversations, of one agent when agentID is
+// set, in the requested workspace or every accessible one.
+func (s *Server) writeConversations(w http.ResponseWriter, r *http.Request, agentID string) {
 	workspaceID := strings.TrimSpace(r.URL.Query().Get("workspaceId"))
-	items, err := s.store.ListConversations(r.Context(), workspaceID, agentID, 100)
-	if err != nil {
-		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+	if workspaceID == "" {
+		workspaceID = "all"
+	}
+	scope, ok := s.scopeOf(w, r, workspaceID)
+	if !ok {
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+	items, next, err := s.store.ListConversations(r.Context(), scope, agentID, pageOf(r))
+	if err != nil {
+		writeListErr(w, err)
+		return
+	}
+	writePage(w, "items", items, next)
 }
 
 type createConversationRequest struct {

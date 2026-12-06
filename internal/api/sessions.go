@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -16,6 +15,7 @@ import (
 	"github.com/OpenSlash/tandemesh/internal/brand"
 	"github.com/OpenSlash/tandemesh/internal/domain"
 	"github.com/OpenSlash/tandemesh/internal/hub"
+	"github.com/OpenSlash/tandemesh/internal/store"
 )
 
 type createSessionRequest struct {
@@ -33,58 +33,22 @@ type createSessionRequest struct {
 }
 
 func (s *Server) listSessions(w http.ResponseWriter, r *http.Request) {
-	workspaceID := r.URL.Query().Get("workspaceId")
-	status := r.URL.Query().Get("status")
-	taskID := r.URL.Query().Get("taskId")
-	agentID := strings.TrimSpace(r.URL.Query().Get("agentId"))
-	if workspaceID == "all" {
-		workspaces, err := s.store.ListWorkspaces(r.Context())
-		if err != nil {
-			writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+	q := r.URL.Query()
+	filter := store.SessionFilter{Task: q.Get("taskId"), Agent: strings.TrimSpace(q.Get("agentId")), Status: q.Get("status")}
+	// Without a workspace the list is not narrowed by workspace, as before.
+	if workspaceID := q.Get("workspaceId"); workspaceID != "" {
+		scope, ok := s.scopeOf(w, r, workspaceID)
+		if !ok {
 			return
 		}
-		items := []*domain.AgentSession{}
-		for _, workspace := range workspaces {
-			if !s.allowWorkspace(r.Context(), workspace.ID) {
-				continue
-			}
-			batch, err := s.store.ListAgentSessions(r.Context(), workspace.ID, taskID, status, 200)
-			if err != nil {
-				writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
-				return
-			}
-			items = append(items, batch...)
-		}
-		items = filterSessionsByAgent(items, agentID)
-		sort.SliceStable(items, func(i, j int) bool { return items[i].UpdatedAt.After(items[j].UpdatedAt) })
-		if len(items) > 200 {
-			items = items[:200]
-		}
-		writeJSON(w, http.StatusOK, map[string]any{"sessions": items})
-		return
+		filter.Workspaces = scope
 	}
-	if workspaceID != "" && !s.requireWorkspace(w, r, workspaceID) {
-		return
-	}
-	items, err := s.store.ListAgentSessions(r.Context(), workspaceID, taskID, status, 200)
+	items, next, err := s.store.ListAgentSessions(r.Context(), filter, pageOf(r))
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+		writeListErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"sessions": filterSessionsByAgent(items, agentID)})
-}
-
-func filterSessionsByAgent(items []*domain.AgentSession, agentID string) []*domain.AgentSession {
-	if agentID == "" {
-		return items
-	}
-	filtered := make([]*domain.AgentSession, 0, len(items))
-	for _, item := range items {
-		if item.AgentID == agentID {
-			filtered = append(filtered, item)
-		}
-	}
-	return filtered
+	writePage(w, "sessions", items, next)
 }
 
 func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {

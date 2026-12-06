@@ -8,7 +8,7 @@ Legend: ✅ done · 🟡 partial · ⬜ planned · ⛔ blocked
 
 | Milestone | Theme | Done | Partial | Planned | Status |
 |---|---|---|---|---|---|
-| M0 | single-host loop | 12 | 2 | 0 | 🟡 core works, integration gaps |
+| M0 | single-host loop | 13 | 1 | 0 | 🟡 core works, integration gaps |
 | M1 | multi-machine and trust | 8 | 1 | 0 | 🟡 transport and trust landed |
 | M2 | more sources and plugins | 16 | 0 | 0 | ✅ |
 | M3 | team deployment | 0 | 1 | 5 | ⬜ |
@@ -21,7 +21,7 @@ the design specification are met and covered by a test or a documented manual ch
 | # | Task | Status | Evidence | Remaining |
 |---|---|---|---|---|
 | 1 | domain types, schema, repository | ✅ | `internal/domain`, `internal/store` | — |
-| 2 | REST API and OpenAPI contract | 🟡 | `internal/api`, `api/openapi.yaml` | auth, pagination |
+| 2 | REST API and OpenAPI contract | ✅ | `internal/api`, `api/openapi.yaml`, cursor pages in `internal/store/page.go` | — |
 | 3 | GitHub webhook (verify, normalize, dedupe) | ✅ | `internal/integration/github`, commit `156eb46` | — |
 | 4 | policy engine and bindings | ✅ | `internal/policy`, comment + rule triggers | — |
 | 5 | scheduler, leases, watchdog | ✅ | `internal/scheduler` | — |

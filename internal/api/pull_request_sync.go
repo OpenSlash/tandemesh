@@ -50,9 +50,9 @@ func (s *Server) SyncPullRequests(ctx context.Context) int {
 		}
 		cred := s.providerCredential(ctx, binding.Provider, binding.ConnectionID)
 		cred = s.accountCredential(ctx, binding.Provider, binding.AccountID, cred)
-		tasks, err := s.store.ListTasks(ctx, store.TaskFilter{
+		tasks, err := s.store.AllTasks(ctx, store.TaskFilter{
 			Workspace: binding.WorkspaceID, Provider: binding.Provider,
-			Instance: binding.ExternalID, Limit: 200,
+			Instance: binding.ExternalID,
 		})
 		if err != nil || len(tasks) == 0 {
 			continue

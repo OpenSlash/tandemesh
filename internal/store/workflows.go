@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
+	"strings"
 	"time"
 
 	"github.com/oklog/ulid/v2"
@@ -129,25 +131,25 @@ func (s *Store) GetWorkflowRun(ctx context.Context, id string) (*domain.Workflow
 	return &run, nil
 }
 
-func (s *Store) ListWorkflowRuns(ctx context.Context, workspaceID, taskID string, limit int) ([]*domain.WorkflowRun, error) {
-	if limit <= 0 || limit > 200 {
-		limit = 50
-	}
-	q := `SELECT id, workflow_id, workspace_id, task_id, status, current_node, nodes_json, definition_json, error, created_at_ms, updated_at_ms FROM workflow_runs`
+func (s *Store) ListWorkflowRuns(ctx context.Context, workspaceID, taskID string, p Page) ([]*domain.WorkflowRun, string, error) {
+	where := []string{"1 = 1"}
 	args := []any{}
 	if workspaceID != "" {
-		q += " WHERE workspace_id = ?"
+		where = append(where, "workspace_id = ?")
 		args = append(args, workspaceID)
 	}
 	if taskID != "" {
-		q += " AND task_id = ?"
+		where = append(where, "task_id = ?")
 		args = append(args, taskID)
 	}
-	q += " ORDER BY created_at_ms DESC LIMIT ?"
-	args = append(args, limit)
-	rows, err := s.db.QueryContext(ctx, q, args...)
+	order, limit, err := p.keyset("created_at_ms", "id", 50, 200, &where, &args)
 	if err != nil {
-		return nil, err
+		return nil, "", err
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT id, workflow_id, workspace_id, task_id, status, current_node, nodes_json, definition_json, error, created_at_ms, updated_at_ms
+		FROM workflow_runs WHERE `+strings.Join(where, " AND ")+order, args...)
+	if err != nil {
+		return nil, "", fmt.Errorf("list workflow runs: %w", err)
 	}
 	defer rows.Close()
 	var out []*domain.WorkflowRun
@@ -156,13 +158,19 @@ func (s *Store) ListWorkflowRuns(ctx context.Context, workspaceID, taskID string
 		var nodes, definition string
 		var created, updated int64
 		if err := rows.Scan(&run.ID, &run.WorkflowID, &run.WorkspaceID, &run.TaskID, &run.Status, &run.CurrentNode, &nodes, &definition, &run.Error, &created, &updated); err != nil {
-			return nil, err
+			return nil, "", err
 		}
+		// A run whose stored JSON no longer parses still lists; its detail
+		// view reports the problem.
 		_ = json.Unmarshal([]byte(nodes), &run.Nodes)
 		_ = json.Unmarshal([]byte(definition), &run.Definition)
 		run.CreatedAt = fromMS(created)
 		run.UpdatedAt = fromMS(updated)
 		out = append(out, &run)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, "", err
+	}
+	out, next := paged(out, limit, func(r *domain.WorkflowRun) (int64, string) { return ms(r.CreatedAt), r.ID })
+	return out, next, nil
 }

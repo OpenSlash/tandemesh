@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/OpenSlash/tandemesh/internal/domain"
+	"github.com/OpenSlash/tandemesh/internal/store"
 	"github.com/OpenSlash/tandemesh/pkg/integration"
 )
 
@@ -32,7 +33,7 @@ func (s *Server) StartReminders(ctx context.Context) {
 
 // RemindOnce sends at most one reminder per approval per interval.
 func (s *Server) RemindOnce(ctx context.Context, now time.Time) {
-	items, err := s.store.ListApprovals(ctx, domain.ApprovalPending, "")
+	items, _, err := s.store.ListApprovals(ctx, store.ApprovalFilter{Status: domain.ApprovalPending}, store.Page{Limit: 500})
 	if err != nil {
 		s.log.Warn("list approvals for reminders", "err", err)
 		return

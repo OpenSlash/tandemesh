@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"fmt"
+	"strings"
 	"time"
 
 	"github.com/OpenSlash/tandemesh/internal/domain"
@@ -16,14 +18,17 @@ func (s *Store) CreateAuditLog(ctx context.Context, a *domain.AuditLog) error {
 	return err
 }
 
-func (s *Store) ListAuditLogs(ctx context.Context, workspaceID string, limit int) ([]*domain.AuditLog, error) {
-	if limit <= 0 || limit > 500 {
-		limit = 100
+func (s *Store) ListAuditLogs(ctx context.Context, workspaceID string, p Page) ([]*domain.AuditLog, string, error) {
+	where := []string{"workspace_id = ?"}
+	args := []any{workspaceID}
+	order, limit, err := p.keyset("created_at_ms", "id", 100, 500, &where, &args)
+	if err != nil {
+		return nil, "", err
 	}
 	rows, err := s.db.QueryContext(ctx, `SELECT id, workspace_id, actor, action, resource, detail, created_at_ms
-		FROM audit_logs WHERE workspace_id = ? ORDER BY created_at_ms DESC LIMIT ?`, workspaceID, limit)
+		FROM audit_logs WHERE `+strings.Join(where, " AND ")+order, args...)
 	if err != nil {
-		return nil, err
+		return nil, "", fmt.Errorf("list audit logs: %w", err)
 	}
 	defer rows.Close()
 	var out []*domain.AuditLog
@@ -33,10 +38,14 @@ func (s *Store) ListAuditLogs(ctx context.Context, workspaceID string, limit int
 			created int64
 		)
 		if err := rows.Scan(&a.ID, &a.WorkspaceID, &a.Actor, &a.Action, &a.Resource, &a.Detail, &created); err != nil {
-			return nil, err
+			return nil, "", err
 		}
 		a.CreatedAt = fromMS(created)
 		out = append(out, &a)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, "", err
+	}
+	out, next := paged(out, limit, func(a *domain.AuditLog) (int64, string) { return ms(a.CreatedAt), a.ID })
+	return out, next, nil
 }

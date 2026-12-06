@@ -19,7 +19,7 @@ func (s *Store) SetTaskParent(ctx context.Context, id, parentID string) error {
 
 // ListTaskChildren returns direct subtasks.
 func (s *Store) ListTaskChildren(ctx context.Context, parentID string) ([]*domain.Task, error) {
-	return s.ListTasks(ctx, TaskFilter{Parent: parentID, Limit: 200})
+	return s.AllTasks(ctx, TaskFilter{Parent: parentID})
 }
 
 // ListTaskDependencyIDs returns ids the task depends on.

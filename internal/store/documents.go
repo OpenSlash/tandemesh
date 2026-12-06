@@ -3,6 +3,8 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"strings"
 	"time"
 
 	"github.com/OpenSlash/tandemesh/internal/domain"
@@ -34,25 +36,32 @@ func (s *Store) GetDocument(ctx context.Context, id string) (*domain.Document, e
 	return scanDocument(row)
 }
 
-func (s *Store) ListDocuments(ctx context.Context, workspaceID string, limit int) ([]*domain.Document, error) {
-	if limit <= 0 || limit > 200 {
-		limit = 100
+func (s *Store) ListDocuments(ctx context.Context, workspaceID string, p Page) ([]*domain.Document, string, error) {
+	where := []string{"workspace_id = ?"}
+	args := []any{workspaceID}
+	order, limit, err := p.keyset("updated_at_ms", "id", 100, 200, &where, &args)
+	if err != nil {
+		return nil, "", err
 	}
 	rows, err := s.db.QueryContext(ctx, `SELECT id, workspace_id, title, body, tags, created_by, created_at_ms, updated_at_ms
-		FROM documents WHERE workspace_id = ? ORDER BY updated_at_ms DESC LIMIT ?`, workspaceID, limit)
+		FROM documents WHERE `+strings.Join(where, " AND ")+order, args...)
 	if err != nil {
-		return nil, err
+		return nil, "", fmt.Errorf("list documents: %w", err)
 	}
 	defer rows.Close()
 	var out []*domain.Document
 	for rows.Next() {
 		d, err := scanDocument(rows)
 		if err != nil {
-			return nil, err
+			return nil, "", err
 		}
 		out = append(out, d)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, "", err
+	}
+	out, next := paged(out, limit, func(d *domain.Document) (int64, string) { return ms(d.UpdatedAt), d.ID })
+	return out, next, nil
 }
 
 func (s *Store) DeleteDocument(ctx context.Context, id string) error {

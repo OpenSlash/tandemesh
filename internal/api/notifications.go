@@ -3,7 +3,6 @@ package api
 import (
 	"context"
 	"net/http"
-	"sort"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/oklog/ulid/v2"
@@ -34,41 +33,16 @@ func (s *Server) listNotifications(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "E_WORKSPACE", "workspaceId is required")
 		return
 	}
-	unread := r.URL.Query().Get("unread") == "1"
-	if workspaceID == "all" {
-		workspaces, err := s.store.ListWorkspaces(r.Context())
-		if err != nil {
-			writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
-			return
-		}
-		items := []*domain.Notification{}
-		for _, workspace := range workspaces {
-			if !s.allowWorkspace(r.Context(), workspace.ID) {
-				continue
-			}
-			batch, err := s.store.ListNotifications(r.Context(), workspace.ID, unread, 200)
-			if err != nil {
-				writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
-				return
-			}
-			items = append(items, batch...)
-		}
-		sort.SliceStable(items, func(i, j int) bool { return items[i].CreatedAt.After(items[j].CreatedAt) })
-		if len(items) > 50 {
-			items = items[:50]
-		}
-		writeJSON(w, http.StatusOK, map[string]any{"notifications": items})
+	scope, ok := s.scopeOf(w, r, workspaceID)
+	if !ok {
 		return
 	}
-	if !s.requireWorkspace(w, r, workspaceID) {
-		return
-	}
-	items, err := s.store.ListNotifications(r.Context(), workspaceID, unread, 50)
+	items, next, err := s.store.ListNotifications(r.Context(), scope, r.URL.Query().Get("unread") == "1", pageOf(r))
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+		writeListErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"notifications": items})
+	writePage(w, "notifications", items, next)
 }
 
 func (s *Server) markNotificationRead(w http.ResponseWriter, r *http.Request) {

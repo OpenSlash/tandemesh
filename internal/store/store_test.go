@@ -145,7 +145,7 @@ func TestApprovals(t *testing.T) {
 	if err := st.CreateApproval(ctx, approval); err != nil {
 		t.Fatalf("create approval: %v", err)
 	}
-	pending, err := st.ListApprovals(ctx, domain.ApprovalPending, "")
+	pending, _, err := st.ListApprovals(ctx, ApprovalFilter{Status: domain.ApprovalPending}, Page{})
 	if err != nil || len(pending) != 1 {
 		t.Fatalf("pending = %d, err = %v", len(pending), err)
 	}

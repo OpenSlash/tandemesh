@@ -18,20 +18,15 @@ import (
 func (s *Server) listTasks(w http.ResponseWriter, r *http.Request) {
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
 	workspaceID := r.URL.Query().Get("workspace")
-	all := workspaceID == "all"
 	if workspaceID == "" {
 		workspaceID = "ws_default"
 	}
-	if !all && !s.requireWorkspace(w, r, workspaceID) {
+	scope, ok := s.scopeOf(w, r, workspaceID)
+	if !ok {
 		return
 	}
-	items, err := s.store.ListTasks(r.Context(), store.TaskFilter{
-		Workspace: func() string {
-			if all {
-				return ""
-			}
-			return workspaceID
-		}(),
+	items, next, err := s.store.PageTasks(r.Context(), store.TaskFilter{
+		Workspaces: scope,
 		Status:     r.URL.Query().Get("status"),
 		Provider:   r.URL.Query().Get("provider"),
 		Label:      r.URL.Query().Get("label"),
@@ -40,40 +35,41 @@ func (s *Server) listTasks(w http.ResponseWriter, r *http.Request) {
 		Member:     r.URL.Query().Get("member"),
 		Iteration:  r.URL.Query().Get("iteration"),
 		Unassigned: r.URL.Query().Get("unassigned") == "1",
+		Inbox:      r.URL.Query().Get("inbox"),
+		InboxUser:  s.actingUser(r),
 		Limit:      limit,
+		Cursor:     r.URL.Query().Get("cursor"),
 	})
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+		writeListErr(w, err)
 		return
 	}
 	s.enrichTaskAssignees(r.Context(), items)
 	s.enrichTaskFields(r.Context(), items)
-	if all {
-		filtered := make([]*domain.Task, 0, len(items))
-		for _, item := range items {
-			if s.allowWorkspace(r.Context(), item.WorkspaceID) {
-				filtered = append(filtered, item)
-			}
-		}
-		items = filtered
-	}
 	if err := s.applyTaskInbox(r.Context(), s.actingUser(r), items); err != nil {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 		return
 	}
-	if inbox := r.URL.Query().Get("inbox"); inbox != "" {
-		filtered := make([]*domain.Task, 0, len(items))
-		for _, item := range items {
-			if item.InboxState == inbox {
-				filtered = append(filtered, item)
-			}
-		}
-		items = filtered
+	writePage(w, "items", items, next)
+}
+
+// taskInboxCounts counts the user's tasks in each inbox state, so the
+// inbox tabs and the sidebar badge need not load every task.
+func (s *Server) taskInboxCounts(w http.ResponseWriter, r *http.Request) {
+	workspaceID := r.URL.Query().Get("workspace")
+	if workspaceID == "" {
+		workspaceID = "ws_default"
 	}
-	if items == nil {
-		items = []*domain.Task{}
+	scope, ok := s.scopeOf(w, r, workspaceID)
+	if !ok {
+		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+	counts, unread, err := s.store.TaskInboxCounts(r.Context(), store.TaskFilter{Workspaces: scope, Member: r.URL.Query().Get("member")}, s.actingUser(r))
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"counts": counts, "unread": unread})
 }
 
 func (s *Server) setTaskAssignee(w http.ResponseWriter, r *http.Request) {

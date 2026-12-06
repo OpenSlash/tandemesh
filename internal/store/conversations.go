@@ -3,6 +3,8 @@ package store
 import (
 	"context"
 	"database/sql"
+	"fmt"
+	"strings"
 	"time"
 
 	"github.com/OpenSlash/tandemesh/internal/domain"
@@ -31,26 +33,27 @@ func (s *Store) CreateConversation(ctx context.Context, conversation *domain.Con
 }
 
 // ListConversations returns conversations for an agent in a workspace.
-func (s *Store) ListConversations(ctx context.Context, workspaceID, agentID string, limit int) ([]*domain.Conversation, error) {
-	if limit <= 0 || limit > 200 {
-		limit = 100
-	}
-	query := `SELECT id, workspace_id, agent_id, machine_id, runtime_id, title, provider, backend_session_id, host_id, cwd, status, created_at_ms, updated_at_ms
-		FROM agent_conversations WHERE 1=1`
+// ListConversations returns one page of conversations, most recently
+// active first. Workspaces, when not nil, keeps conversations in these
+// workspaces only.
+func (s *Store) ListConversations(ctx context.Context, workspaces []string, agentID string, p Page) ([]*domain.Conversation, string, error) {
+	where := []string{"1 = 1"}
 	args := []any{}
 	if agentID != "" {
-		query += ` AND agent_id = ?`
+		where = append(where, "agent_id = ?")
 		args = append(args, agentID)
 	}
-	if workspaceID != "" && workspaceID != "all" {
-		query += ` AND workspace_id = ?`
-		args = append(args, workspaceID)
+	if workspaces != nil {
+		where = append(where, inClause("workspace_id", workspaces, &args))
 	}
-	query += ` ORDER BY updated_at_ms DESC LIMIT ?`
-	args = append(args, limit)
-	rows, err := s.db.QueryContext(ctx, query, args...)
+	order, limit, err := p.keyset("updated_at_ms", "id", 100, 200, &where, &args)
 	if err != nil {
-		return nil, err
+		return nil, "", err
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT id, workspace_id, agent_id, machine_id, runtime_id, title, provider, backend_session_id, host_id, cwd, status, created_at_ms, updated_at_ms
+		FROM agent_conversations WHERE `+strings.Join(where, " AND ")+order, args...)
+	if err != nil {
+		return nil, "", fmt.Errorf("list conversations: %w", err)
 	}
 	defer rows.Close()
 	items := []*domain.Conversation{}
@@ -74,13 +77,17 @@ func (s *Store) ListConversations(ctx context.Context, workspaceID, agentID stri
 			&created,
 			&updated,
 		); err != nil {
-			return nil, err
+			return nil, "", err
 		}
 		item.CreatedAt = fromMS(created)
 		item.UpdatedAt = fromMS(updated)
 		items = append(items, &item)
 	}
-	return items, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, "", err
+	}
+	items, next := paged(items, limit, func(c *domain.Conversation) (int64, string) { return ms(c.UpdatedAt), c.ID })
+	return items, next, nil
 }
 
 // GetConversation loads one conversation.

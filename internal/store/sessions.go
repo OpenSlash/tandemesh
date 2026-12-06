@@ -3,6 +3,8 @@ package store
 import (
 	"context"
 	"database/sql"
+	"fmt"
+	"strings"
 	"time"
 
 	"github.com/oklog/ulid/v2"
@@ -46,44 +48,60 @@ func (s *Store) GetAgentSession(ctx context.Context, id string) (*domain.AgentSe
 }
 
 // ListAgentSessions returns sessions filtered by workspace, task or status.
-func (s *Store) ListAgentSessions(ctx context.Context, workspaceID, taskID, status string, limit int) ([]*domain.AgentSession, error) {
-	if limit <= 0 || limit > 200 {
-		limit = 100
-	}
-	q := `SELECT id, workspace_id, task_id, agent_id, backend, model, reasoning, mode, title, repo, base, worktree_id, status,
-		(SELECT status FROM runs r WHERE r.session_id = agent_sessions.id ORDER BY r.created_at_ms DESC LIMIT 1),
-		backend_session_id, last_run_id, created_by, created_at_ms, updated_at_ms, seed_context, closed_at_ms FROM agent_sessions WHERE 1=1`
+func (s *Store) ListAgentSessions(ctx context.Context, f SessionFilter, p Page) ([]*domain.AgentSession, string, error) {
+	where := []string{"1 = 1"}
 	var args []any
-	if workspaceID != "" {
-		q += " AND workspace_id = ?"
-		args = append(args, workspaceID)
+	if f.Workspaces != nil {
+		where = append(where, inClause("workspace_id", f.Workspaces, &args))
 	}
-	if taskID != "" {
-		q += " AND task_id = ?"
-		args = append(args, taskID)
+	if f.Task != "" {
+		where = append(where, "task_id = ?")
+		args = append(args, f.Task)
 	}
-	if status != "" {
-		q += " AND status = ?"
-		args = append(args, status)
+	if f.Agent != "" {
+		where = append(where, "agent_id = ?")
+		args = append(args, f.Agent)
+	}
+	if f.Status != "" {
+		where = append(where, "status = ?")
+		args = append(args, f.Status)
 	} else {
-		q += " AND status != 'archived'"
+		where = append(where, "status != 'archived'")
 	}
-	q += " ORDER BY updated_at_ms DESC LIMIT ?"
-	args = append(args, limit)
-	rows, err := s.db.QueryContext(ctx, q, args...)
+	order, limit, err := p.keyset("updated_at_ms", "id", 100, 200, &where, &args)
 	if err != nil {
-		return nil, err
+		return nil, "", err
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT id, workspace_id, task_id, agent_id, backend, model, reasoning, mode, title, repo, base, worktree_id, status,
+		(SELECT status FROM runs r WHERE r.session_id = agent_sessions.id ORDER BY r.created_at_ms DESC LIMIT 1),
+		backend_session_id, last_run_id, created_by, created_at_ms, updated_at_ms, seed_context, closed_at_ms FROM agent_sessions WHERE `+
+		strings.Join(where, " AND ")+order, args...)
+	if err != nil {
+		return nil, "", fmt.Errorf("list agent sessions: %w", err)
 	}
 	defer rows.Close()
 	var out []*domain.AgentSession
 	for rows.Next() {
 		sess, err := scanAgentSession(rows)
 		if err != nil {
-			return nil, err
+			return nil, "", err
 		}
 		out = append(out, sess)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, "", err
+	}
+	out, next := paged(out, limit, func(a *domain.AgentSession) (int64, string) { return ms(a.UpdatedAt), a.ID })
+	return out, next, nil
+}
+
+// SessionFilter narrows a session listing. Workspaces, when not nil, keeps
+// sessions in these workspaces only.
+type SessionFilter struct {
+	Workspaces []string
+	Task       string
+	Agent      string
+	Status     string
 }
 
 // FindReusableAgentSession returns the latest active session for a task and

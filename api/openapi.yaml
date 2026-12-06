@@ -5,6 +5,11 @@ info:
   description: |
     Tandemesh is an agent execution plane. External systems (Jira, Linear, GitHub,
     Notion, Slack) remain the source of truth; Tandemesh stores only execution facts.
+
+    Lists that grow (runs, tasks, approvals) are paged newest first: pass
+    `limit`, and `cursor` set to the previous page's `nextCursor`. A response
+    without `nextCursor` is the last page. An unknown cursor answers 400
+    `E_CURSOR`.
 servers:
   - url: http://localhost:8080
 paths:
@@ -21,14 +26,14 @@ paths:
         "503": { description: Database unavailable }
   /api/v1/runs:
     get:
-      summary: List runs
+      summary: List runs, newest first
       parameters:
+        - { name: workspace, in: query, description: "Workspace id (default ws_default), or all", schema: { type: string } }
         - name: status
           in: query
           schema: { type: string }
-        - name: limit
-          in: query
-          schema: { type: integer, default: 100 }
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
       responses:
         "200":
           description: Runs
@@ -40,6 +45,8 @@ paths:
                   items:
                     type: array
                     items: { $ref: "#/components/schemas/Run" }
+                  nextCursor: { $ref: "#/components/schemas/NextCursor" }
+        "400": { description: Invalid cursor }
     post:
       summary: Create a run
       requestBody:
@@ -176,22 +183,27 @@ paths:
       summary: List tasks
       parameters:
         - { name: workspace, in: query, description: "Workspace id (default ws_default), or all", schema: { type: string } }
-        - { name: status, in: query, schema: { type: string, enum: [open, in_progress, done, cancelled] } }
+        - { name: status, in: query, description: "active is every status but done and cancelled", schema: { type: string, enum: [open, in_progress, done, cancelled, active] } }
         - { name: agent, in: query, description: Assigned agent, schema: { type: string } }
         - { name: assignee, in: query, schema: { type: string } }
         - { name: label, in: query, schema: { type: string } }
         - { name: provider, in: query, schema: { type: string } }
         - { name: unassigned, in: query, schema: { type: string, enum: ["1"] } }
-        - { name: limit, in: query, schema: { type: integer } }
+        - { name: member, in: query, description: Tasks assigned to this member, directly or through a linked platform account, schema: { type: string } }
+        - { name: inbox, in: query, description: Tasks in this My Work state for the acting user, schema: { type: string, enum: [inbox, later, cleared] } }
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
       responses:
         "200":
-          description: Tasks
+          description: Tasks, most recently updated first
           content:
             application/json:
               schema:
                 type: object
                 properties:
                   items: { type: array, items: { $ref: "#/components/schemas/Task" } }
+                  nextCursor: { $ref: "#/components/schemas/NextCursor" }
+        "400": { description: Invalid cursor }
     post:
       summary: Create a task in Tandemesh
       requestBody:
@@ -332,16 +344,20 @@ paths:
       summary: Tool-call approvals
       parameters:
         - { name: status, in: query, schema: { type: string, enum: [pending, approved, denied, expired] } }
-        - { name: workspace, in: query, schema: { type: string } }
+        - { name: workspace, in: query, description: "Workspace id (default ws_default), or all", schema: { type: string } }
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
       responses:
         "200":
-          description: Approvals
+          description: Approvals, newest first
           content:
             application/json:
               schema:
                 type: object
                 properties:
                   items: { type: array, items: { $ref: "#/components/schemas/Approval" } }
+                  nextCursor: { $ref: "#/components/schemas/NextCursor" }
+        "400": { description: Invalid cursor }
   /api/v1/automations:
     get:
       summary: List automations
@@ -764,6 +780,27 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/MachineJob" }
         "404": { description: Job not found }
+  /api/v1/tasks/inbox/counts:
+    get:
+      summary: Count My Work tasks in each state
+      parameters:
+        - { name: workspace, in: query, description: "Workspace id (default ws_default), or all", schema: { type: string } }
+        - { name: member, in: query, description: Only tasks assigned to this member, schema: { type: string } }
+      responses:
+        "200":
+          description: Counts for the acting user
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  counts:
+                    type: object
+                    properties:
+                      inbox: { type: integer }
+                      later: { type: integer }
+                      cleared: { type: integer }
+                  unread: { type: integer, description: Tasks in the inbox not yet read }
   /api/v1/tasks/inbox:
     post:
       summary: Triage many tasks in My Work at once
@@ -896,6 +933,23 @@ paths:
         "200": { description: Recorded }
         "404": { description: No running job with this id for this machine }
   /api/v1/conversations:
+    get:
+      summary: List conversations, newest first
+      parameters:
+        - { name: workspaceId, in: query, description: "Workspace id, or all", schema: { type: string } }
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
+      responses:
+        "200":
+          description: Conversations in workspaces the user can access (all by default)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { type: object } }
+                  nextCursor: { $ref: "#/components/schemas/NextCursor" }
+        "400": { description: Invalid cursor }
     post:
       summary: Open a direct conversation with a runtime on a machine
       description: |
@@ -1467,7 +1521,132 @@ paths:
       responses:
         "204": { description: Revoked }
         "404": { description: Not found }
+  /api/v1/notifications:
+    get:
+      summary: List notifications, newest first
+      parameters:
+        - { name: workspaceId, in: query, required: true, description: "Workspace id, or all", schema: { type: string } }
+        - { name: unread, in: query, schema: { type: string, enum: ["1"] } }
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
+      responses:
+        "200":
+          description: Notifications
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  notifications: { type: array, items: { type: object } }
+                  nextCursor: { $ref: "#/components/schemas/NextCursor" }
+        "400": { description: Invalid cursor }
+  /api/v1/audit-logs:
+    get:
+      summary: List audit log entries, newest first
+      parameters:
+        - { name: workspaceId, in: query, required: true, schema: { type: string } }
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
+      responses:
+        "200":
+          description: Audit log entries
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  auditLogs: { type: array, items: { type: object } }
+                  nextCursor: { $ref: "#/components/schemas/NextCursor" }
+        "400": { description: Invalid cursor }
+  /api/v1/documents:
+    get:
+      summary: List documents, newest first
+      parameters:
+        - { name: workspaceId, in: query, required: true, schema: { type: string } }
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
+      responses:
+        "200":
+          description: Documents
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  documents: { type: array, items: { type: object } }
+                  nextCursor: { $ref: "#/components/schemas/NextCursor" }
+        "400": { description: Invalid cursor }
+  /api/v1/workflow-runs:
+    get:
+      summary: List workflow runs, newest first
+      parameters:
+        - { name: workspace, in: query, schema: { type: string } }
+        - { name: task, in: query, schema: { type: string } }
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
+      responses:
+        "200":
+          description: Workflow runs
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/WorkflowRun" } }
+                  nextCursor: { $ref: "#/components/schemas/NextCursor" }
+        "400": { description: Invalid cursor }
+  /api/v1/sessions:
+    get:
+      summary: List agent sessions, newest first
+      parameters:
+        - { name: workspaceId, in: query, description: "Workspace id, or all; omit for every session", schema: { type: string } }
+        - { name: taskId, in: query, schema: { type: string } }
+        - { name: agentId, in: query, schema: { type: string } }
+        - { name: status, in: query, schema: { type: string } }
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
+      responses:
+        "200":
+          description: Sessions
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sessions: { type: array, items: { type: object } }
+                  nextCursor: { $ref: "#/components/schemas/NextCursor" }
+        "400": { description: Invalid cursor }
+  /api/v1/agents/{id}/conversations:
+    get:
+      summary: List an agent's conversations, newest first
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: workspaceId, in: query, description: "Workspace id, or all", schema: { type: string } }
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
+      responses:
+        "200":
+          description: Conversations in workspaces the user can access
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { type: object } }
+                  nextCursor: { $ref: "#/components/schemas/NextCursor" }
+        "400": { description: Invalid cursor }
 components:
+  parameters:
+    Limit:
+      name: limit
+      in: query
+      description: Page size; each list has its own default and maximum.
+      schema: { type: integer, minimum: 1 }
+    Cursor:
+      name: cursor
+      in: query
+      description: The nextCursor of the previous page; omit for the first page.
+      schema: { type: string }
   securitySchemes:
     machineToken:
       type: apiKey
@@ -1475,6 +1654,9 @@ components:
       name: X-Tandemesh-Machine-Token
       description: Issued at machine registration; scoped to that machine.
   schemas:
+    NextCursor:
+      type: string
+      description: Cursor of the next page; absent on the last page.
     OAuthApp:
       type: object
       properties:

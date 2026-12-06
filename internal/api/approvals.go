@@ -13,6 +13,7 @@ import (
 
 	"github.com/OpenSlash/tandemesh/internal/domain"
 	"github.com/OpenSlash/tandemesh/internal/hub"
+	"github.com/OpenSlash/tandemesh/internal/store"
 )
 
 // listApprovals returns approvals, pending by default.
@@ -22,35 +23,19 @@ func (s *Server) listApprovals(w http.ResponseWriter, r *http.Request) {
 		status = domain.ApprovalPending
 	}
 	workspaceID := r.URL.Query().Get("workspace")
-	all := workspaceID == "all"
 	if workspaceID == "" {
 		workspaceID = "ws_default"
 	}
-	if !all && !s.requireWorkspace(w, r, workspaceID) {
+	scope, ok := s.scopeOf(w, r, workspaceID)
+	if !ok {
 		return
 	}
-	lookup := workspaceID
-	if all {
-		lookup = ""
-	}
-	items, err := s.store.ListApprovals(r.Context(), status, lookup)
+	items, next, err := s.store.ListApprovals(r.Context(), store.ApprovalFilter{Status: status, Workspaces: scope}, pageOf(r))
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+		writeListErr(w, err)
 		return
 	}
-	if all {
-		filtered := make([]*domain.Approval, 0, len(items))
-		for _, item := range items {
-			if s.allowWorkspace(r.Context(), item.WorkspaceID) {
-				filtered = append(filtered, item)
-			}
-		}
-		items = filtered
-	}
-	if items == nil {
-		items = []*domain.Approval{}
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+	writePage(w, "items", items, next)
 }
 
 type createApprovalRequest struct {

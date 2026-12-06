@@ -225,12 +225,12 @@ func (s *Server) listWorkflowRuns(w http.ResponseWriter, r *http.Request) {
 	if !s.requireWorkspace(w, r, workspaceID) {
 		return
 	}
-	items, err := s.store.ListWorkflowRuns(r.Context(), workspaceID, r.URL.Query().Get("task"), 100)
+	items, next, err := s.store.ListWorkflowRuns(r.Context(), workspaceID, r.URL.Query().Get("task"), pageOf(r))
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+		writeListErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+	writePage(w, "items", items, next)
 }
 
 func (s *Server) gateWorkflowRun(w http.ResponseWriter, r *http.Request) {

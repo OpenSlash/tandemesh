@@ -11,8 +11,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/go-chi/chi/v5"
 	"sync"
+
+	"github.com/go-chi/chi/v5"
 
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/oklog/ulid/v2"
@@ -171,6 +172,7 @@ func (s *Server) Router() http.Handler {
 		r.Get("/tasks/{id}/field-options", s.taskFieldOptions)
 		r.Get("/tasks/{id}/field-metadata", s.taskFieldMetadata)
 		r.Post("/tasks/inbox", s.batchTaskInbox)
+		r.Get("/tasks/inbox/counts", s.taskInboxCounts)
 		r.Patch("/tasks/{id}/inbox", s.setTaskInbox)
 		r.Post("/tasks/{id}/read", s.markTaskRead)
 		r.Get("/tasks/{id}/activity", s.taskActivity)
@@ -506,38 +508,20 @@ func (s *Server) accessLog(next http.Handler) http.Handler {
 // ---- runs ----
 
 func (s *Server) listRuns(w http.ResponseWriter, r *http.Request) {
-	status := r.URL.Query().Get("status")
-	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
 	workspaceID := r.URL.Query().Get("workspace")
-	all := workspaceID == "all"
 	if workspaceID == "" {
 		workspaceID = "ws_default"
 	}
-	if !all && !s.requireWorkspace(w, r, workspaceID) {
+	scope, ok := s.scopeOf(w, r, workspaceID)
+	if !ok {
 		return
 	}
-	lookup := workspaceID
-	if all {
-		lookup = ""
-	}
-	runs, err := s.store.ListRuns(r.Context(), lookup, status, limit)
+	runs, next, err := s.store.PageRuns(r.Context(), store.RunFilter{Workspaces: scope, Status: r.URL.Query().Get("status")}, pageOf(r))
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+		writeListErr(w, err)
 		return
 	}
-	if all {
-		filtered := make([]*domain.Run, 0, len(runs))
-		for _, run := range runs {
-			if s.allowWorkspace(r.Context(), run.WorkspaceID) {
-				filtered = append(filtered, run)
-			}
-		}
-		runs = filtered
-	}
-	if runs == nil {
-		runs = []*domain.Run{}
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": runs})
+	writePage(w, "items", runs, next)
 }
 
 type createRunRequest struct {

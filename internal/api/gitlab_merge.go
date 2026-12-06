@@ -44,8 +44,8 @@ func (s *Server) linkGitLabMergeRequest(ctx context.Context, raw []byte, workspa
 	if project == "" || payload.ObjectAttributes.IID == 0 {
 		return 0
 	}
-	tasks, err := s.store.ListTasks(ctx, store.TaskFilter{
-		Workspace: workspaceID, Provider: "gitlab", Instance: project, Limit: 200,
+	tasks, err := s.store.AllTasks(ctx, store.TaskFilter{
+		Workspace: workspaceID, Provider: "gitlab", Instance: project,
 	})
 	if err != nil {
 		return 0
@@ -117,8 +117,8 @@ func (s *Server) linkGitLabPipeline(ctx context.Context, raw []byte, workspaceID
 	if project == "" {
 		return 0
 	}
-	tasks, err := s.store.ListTasks(ctx, store.TaskFilter{
-		Workspace: workspaceID, Provider: "gitlab", Instance: project, Limit: 200,
+	tasks, err := s.store.AllTasks(ctx, store.TaskFilter{
+		Workspace: workspaceID, Provider: "gitlab", Instance: project,
 	})
 	if err != nil {
 		return 0
@@ -152,8 +152,8 @@ func (s *Server) enqueuePipelineFollowUp(ctx context.Context, raw []byte, automa
 	if project == "" {
 		return 0
 	}
-	tasks, err := s.store.ListTasks(ctx, store.TaskFilter{
-		Workspace: automation.WorkspaceID, Provider: "gitlab", Instance: project, Limit: 200,
+	tasks, err := s.store.AllTasks(ctx, store.TaskFilter{
+		Workspace: automation.WorkspaceID, Provider: "gitlab", Instance: project,
 	})
 	if err != nil {
 		return 0
