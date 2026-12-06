@@ -35,5 +35,6 @@ export function usePagedList<T extends { id: string }>(
     hasMore: query.hasNextPage,
     loadingMore: query.isFetchingNextPage,
     loadMore: () => void query.fetchNextPage(),
+    refetch: query.refetch,
   }
 }

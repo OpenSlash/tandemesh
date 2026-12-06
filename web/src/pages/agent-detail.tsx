@@ -1,25 +1,22 @@
-import { useMemo } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft, Bot, TerminalSquare } from 'lucide-react'
 import { api, type AgentSession } from '../lib/api'
 import { useI18n } from '../lib/i18n'
+import { usePagedList } from '../lib/use-paged'
 
 export default function AgentDetailPage() {
   const { id = '' } = useParams()
   const { t } = useI18n()
   const { data: agentsData } = useQuery({ queryKey: ['agents', 'all'], queryFn: () => api.agents('all') })
   const agent = (agentsData?.items ?? []).find((item) => item.id === id)
-  const { data: sessionData } = useQuery({
-    queryKey: ['agent-executions', id],
-    queryFn: () => api.sessions('all', undefined, undefined, id),
-    enabled: Boolean(id),
-    refetchInterval: 5000,
-  })
-  const executions = useMemo<AgentSession[]>(
-    () => (sessionData?.sessions ?? []).filter((session) => session.agentId === id),
-    [sessionData, id],
+  const sessionPages = usePagedList(
+    ['agent-executions', id],
+    (cursor) =>
+      api.sessions('all', undefined, undefined, id, { cursor }).then((page) => ({ items: page.sessions, nextCursor: page.nextCursor })),
+    { refetchInterval: 5000 },
   )
+  const executions: AgentSession[] = sessionPages.items
 
   if (!agent) {
     return <div className="flex h-full items-center justify-center text-[12px] text-muted">{t('common.loading')}</div>
@@ -61,6 +58,15 @@ export default function AgentDetailPage() {
             </Link>
           ))}
           {executions.length === 0 && <p className="text-[12px] text-muted">{t('agent.noExecutions')}</p>}
+          {sessionPages.hasMore && (
+            <button
+              className="mt-1 w-full rounded-md px-2 py-1.5 text-[11.5px] text-muted hover:bg-panel2 hover:text-fg disabled:opacity-40"
+              disabled={sessionPages.loadingMore}
+              onClick={sessionPages.loadMore}
+            >
+              {sessionPages.loadingMore ? t('common.loading') : t('common.loadMore')}
+            </button>
+          )}
         </div>
       </div>
     </div>

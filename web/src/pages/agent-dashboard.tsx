@@ -2,10 +2,11 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { AlertCircle, Check, Clock, Loader2, Search } from 'lucide-react'
-import { api, type AgentSession } from '../lib/api'
+import { allPages, api, type AgentSession } from '../lib/api'
 import { Input } from '../components/ui/input'
 import { cn } from '../lib/utils'
 import { useWorkspace } from '../lib/workspace'
+import { usePagedList } from '../lib/use-paged'
 import { useI18n } from '../lib/i18n'
 
 type Column = 'needs' | 'working' | 'done' | 'idle'
@@ -40,14 +41,23 @@ export default function AgentDashboardPage() {
   const [repoFilter, setRepoFilter] = useState('all')
   const [agentFilter, setAgentFilter] = useState('all')
   const [timeFilter, setTimeFilter] = useState<'all' | '24h' | '7d'>('all')
-  const { data: sessionsData, isLoading } = useQuery({
-    queryKey: ['sessions', 'all'],
-    queryFn: () => api.sessions('all'),
+  // Sessions still running or waiting on approval are read in full, so the
+  // first two columns never lose a card to paging; finished and idle ones
+  // page back from the most recent.
+  const { data: activeSessions } = useQuery({
+    queryKey: ['sessions', 'all', 'active'],
+    queryFn: () => allPages((cursor) => api.sessions('all', undefined, undefined, undefined, { active: true, cursor }).then((page) => ({ items: page.sessions, nextCursor: page.nextCursor }))),
     refetchInterval: 4000,
   })
-  const { data: approvalsData } = useQuery({
-    queryKey: ['approvals', 'all'],
-    queryFn: () => api.approvals('all'),
+  const recent = usePagedList(
+    ['sessions', 'all', 'recent'],
+    (cursor) => api.sessions('all', undefined, undefined, undefined, { cursor }).then((page) => ({ items: page.sessions, nextCursor: page.nextCursor })),
+    { refetchInterval: 4000 },
+  )
+  const isLoading = recent.isLoading
+  const { data: pendingApprovals } = useQuery({
+    queryKey: ['approvals', 'all', 'every'],
+    queryFn: () => allPages((cursor) => api.approvals('all', cursor)),
     refetchInterval: 4000,
   })
   const { data: usage } = useQuery({
@@ -55,10 +65,14 @@ export default function AgentDashboardPage() {
     queryFn: () => api.usageTrend(workspaceId, 14),
     refetchInterval: 30000,
   })
-  const sessions = sessionsData?.sessions ?? []
+  const sessions = useMemo(() => {
+    const byId = new Map<string, AgentSession>()
+    for (const session of [...(activeSessions ?? []), ...recent.items]) byId.set(session.id, session)
+    return [...byId.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+  }, [activeSessions, recent.items])
   const pendingRuns = useMemo(
-    () => new Set((approvalsData?.items ?? []).filter((a) => a.status === 'pending').map((a) => a.runId)),
-    [approvalsData],
+    () => new Set((pendingApprovals ?? []).filter((a) => a.status === 'pending').map((a) => a.runId)),
+    [pendingApprovals],
   )
   const repos = useMemo(() => [...new Set(sessions.map((session) => session.repo).filter(Boolean))].sort(), [sessions])
   const agents = useMemo(() => [...new Set(sessions.map((session) => session.agentId).filter(Boolean))].sort(), [sessions])
@@ -134,7 +148,16 @@ export default function AgentDashboardPage() {
           <option value="24h">{t('dashboard.last24')}</option>
           <option value="7d">{t('dashboard.last7')}</option>
         </select>
-        <span className="text-[10.5px] text-muted">{t('dashboard.sessions', { count: filtered.length })}</span>
+        <span className="text-[10.5px] text-muted">{t('dashboard.sessions', { count: recent.hasMore ? `${filtered.length}+` : filtered.length })}</span>
+        {recent.hasMore && (
+          <button
+            className="rounded-md border border-line px-2 py-1 text-[11px] text-muted hover:text-fg disabled:opacity-40"
+            disabled={recent.loadingMore}
+            onClick={recent.loadMore}
+          >
+            {recent.loadingMore ? t('common.loading') : t('dashboard.loadOlder')}
+          </button>
+        )}
       </div>
 
       {rawUsage && (

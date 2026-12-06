@@ -15,6 +15,7 @@ import { errorMessage } from '../lib/errors'
 import { desktopApi } from '../lib/desktop'
 import { isLocalHost } from '../lib/hosts'
 import { isDesktopRuntime } from '../components/app-topbar'
+import { usePagedList } from '../lib/use-paged'
 
 export default function ConversationsPage() {
   const { t } = useI18n()
@@ -38,12 +39,15 @@ export default function ConversationsPage() {
   const machines = machinesData?.items ?? []
   const { data: runtimeCatalog } = useQuery({ queryKey: ['runtimes'], queryFn: api.runtimes })
   const registryIds = registryIdsByBackend(runtimeCatalog?.items ?? [], machines)
-  const { data: conversationData, refetch } = useQuery({
-    queryKey: ['conversations', workspaceId],
-    queryFn: () => api.conversations(workspaceId),
+  const {
+    items: conversations,
+    refetch,
+    hasMore,
+    loadingMore,
+    loadMore,
+  } = usePagedList(['conversations', workspaceId], (cursor) => api.conversations(workspaceId, cursor), {
     refetchInterval: 5000,
   })
-  const conversations = conversationData?.items ?? []
   const selectedConversation = conversations.find((conversation) => conversation.id === selected)
   const selectedMachine = machines.find((machine) => machine.id === machineId)
   const runtimeOptions = (selectedMachine?.runtimeDetails ?? []).filter((runtime) => runtime.status === 'ready')
@@ -215,7 +219,7 @@ export default function ConversationsPage() {
         <div className="flex items-start justify-between gap-2 px-4 pb-2 pt-4">
           <div>
             <h1 className="text-[16px] font-semibold tracking-tight">{t('live.conversationsTitle')}</h1>
-            <p className="mt-0.5 text-[11px] text-muted">{conversations.length} conversations</p>
+            <p className="mt-0.5 text-[11px] text-muted">{hasMore ? `${conversations.length}+` : conversations.length} conversations</p>
           </div>
           <Button variant="primary" className="h-7" onClick={() => { setActionError(''); setCreateOpen(true) }}>
             <Plus className="h-3.5 w-3.5" /> {t('live.start')}
@@ -298,6 +302,15 @@ export default function ConversationsPage() {
             )
           })}
           {filtered.length === 0 && <p className="px-2 py-4 text-[12px] text-muted">{t('live.none')}</p>}
+          {hasMore && (
+            <button
+              className="mt-1 w-full rounded-md px-2 py-1.5 text-[11.5px] text-muted hover:bg-panel2 hover:text-fg disabled:opacity-40"
+              disabled={loadingMore}
+              onClick={loadMore}
+            >
+              {loadingMore ? t('common.loading') : t('common.loadMore')}
+            </button>
+          )}
         </div>
       </aside>
 

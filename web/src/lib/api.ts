@@ -1277,8 +1277,15 @@ export const api = {
     request<{ tasks: Task[]; groups: Group[] }>(
       `/api/v1/search?q=${encodeURIComponent(q)}&workspace=${encodeURIComponent(workspace)}`,
     ),
-  sessions: (workspaceId: string, taskId?: string, status?: string, agentId?: string) =>
-    request<{ sessions: AgentSession[] }>(`/api/v1/sessions?workspaceId=${encodeURIComponent(workspaceId)}${taskId ? `&taskId=${encodeURIComponent(taskId)}` : ''}${status ? `&status=${encodeURIComponent(status)}` : ''}${agentId ? `&agentId=${encodeURIComponent(agentId)}` : ''}`),
+  sessions: (workspaceId: string, taskId?: string, status?: string, agentId?: string, page?: { cursor?: string; active?: boolean }) => {
+    const query = new URLSearchParams({ workspaceId })
+    if (taskId) query.set('taskId', taskId)
+    if (status) query.set('status', status)
+    if (agentId) query.set('agentId', agentId)
+    if (page?.active) query.set('active', '1')
+    if (page?.cursor) query.set('cursor', page.cursor)
+    return request<{ sessions: AgentSession[]; nextCursor?: string }>(`/api/v1/sessions?${query.toString()}`)
+  },
   createSession: (body: { workspaceId: string; taskId?: string; agentId?: string; backend?: string; model?: string; mode?: string; title?: string; repo?: string; base?: string; worktreeId?: string; reasoning?: string }) =>
     request<AgentSession>('/api/v1/sessions', { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(body) }),
   session: (id: string) => request<{ session: AgentSession; runCount: number }>(`/api/v1/sessions/${id}`),
@@ -1574,8 +1581,10 @@ export const api = {
     request<{ items: Conversation[] }>(
       `/api/v1/agents/${encodeURIComponent(agentId)}/conversations?workspaceId=${encodeURIComponent(workspaceId)}`,
     ),
-  conversations: (workspaceId: string) =>
-    request<{ items: Conversation[] }>(`/api/v1/conversations?workspaceId=${encodeURIComponent(workspaceId)}`),
+  conversations: (workspaceId: string, cursor?: string) =>
+    request<List<Conversation>>(
+      `/api/v1/conversations?workspaceId=${encodeURIComponent(workspaceId)}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
+    ),
   directories: (path: string, machineId?: string) =>
     request<DirectoryListing>(
       `/api/v1/fs/dirs?path=${encodeURIComponent(path)}${machineId ? `&machineId=${encodeURIComponent(machineId)}` : ''}`,

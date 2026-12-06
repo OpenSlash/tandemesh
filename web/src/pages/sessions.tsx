@@ -11,6 +11,7 @@ import { Input } from '../components/ui/input'
 import { Dialog, DialogContent, DialogTrigger } from '../components/ui/dialog'
 import { SessionDetail } from './session-detail'
 import { LiveSessionChat } from '../components/live-session-chat'
+import { usePagedList } from '../lib/use-paged'
 
 function sessionState(status: string, lastRunStatus?: string) {
   if (status === 'closed') return 'closed'
@@ -29,12 +30,14 @@ export default function SessionsPage() {
   const scope = searchParams.get('scope') === 'all' ? 'all' : workspaceId
   const qc = useQueryClient()
   const [showArchived, setShowArchived] = useState(false)
-  const { data, isLoading } = useQuery({
-    queryKey: ['sessions', scope, showArchived ? 'archived' : ''],
-    queryFn: () => api.sessions(scope, undefined, showArchived ? 'archived' : undefined),
-    refetchInterval: 5000,
-  })
-  const items = data?.sessions ?? []
+  const { items, isLoading, hasMore, loadingMore, loadMore } = usePagedList(
+    ['sessions', scope, showArchived ? 'archived' : ''],
+    (cursor) =>
+      api
+        .sessions(scope, undefined, showArchived ? 'archived' : undefined, undefined, { cursor })
+        .then((page) => ({ items: page.sessions, nextCursor: page.nextCursor })),
+    { refetchInterval: 5000 },
+  )
   const { data: liveData, refetch: refetchLive } = useQuery({
     queryKey: ['live-hosts'],
     queryFn: api.liveHosts,
@@ -195,7 +198,7 @@ export default function SessionsPage() {
             <h1 className="text-[16px] font-semibold tracking-tight">
               {scope === 'all' ? t('nav.recentSessions') : t('page.sessions')}
             </h1>
-            <p className="mt-0.5 text-[11px] text-muted">{items.length} sessions</p>
+            <p className="mt-0.5 text-[11px] text-muted">{hasMore ? `${items.length}+` : items.length} sessions</p>
           </div>
           <div className="flex items-center gap-1">
             <Link
@@ -417,6 +420,15 @@ export default function SessionsPage() {
             </div>
           ))}
           {!isLoading && items.length === 0 && <p className="px-2 py-4 text-[12px] text-muted">{t('sessions.empty')}</p>}
+          {hasMore && (
+            <button
+              className="mt-1 w-full rounded-md px-2 py-1.5 text-[11.5px] text-muted hover:bg-panel2 hover:text-fg disabled:opacity-40"
+              disabled={loadingMore}
+              onClick={loadMore}
+            >
+              {loadingMore ? t('common.loading') : t('common.loadMore')}
+            </button>
+          )}
         </div>
       </aside>
 
