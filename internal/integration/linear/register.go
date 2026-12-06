@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/OpenSlash/tandemesh/internal/integration"
+	"github.com/OpenSlash/tandemesh/pkg/integration"
 )
 
 // RegisterWebhook creates a Linear webhook for issue and comment events.

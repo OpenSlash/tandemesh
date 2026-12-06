@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/OpenSlash/tandemesh/internal/integration"
+	"github.com/OpenSlash/tandemesh/pkg/integration"
 )
 
 const notionVersion = "2022-06-28"

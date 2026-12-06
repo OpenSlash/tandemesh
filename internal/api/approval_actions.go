@@ -17,7 +17,7 @@ import (
 
 	"github.com/OpenSlash/tandemesh/internal/domain"
 	"github.com/OpenSlash/tandemesh/internal/hub"
-	"github.com/OpenSlash/tandemesh/internal/integration"
+	"github.com/OpenSlash/tandemesh/pkg/integration"
 )
 
 const approvalTTL = 24 * time.Hour

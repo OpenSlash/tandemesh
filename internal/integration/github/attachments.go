@@ -11,7 +11,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/OpenSlash/tandemesh/internal/integration"
+	"github.com/OpenSlash/tandemesh/pkg/integration"
 )
 
 var attachmentPattern = regexp.MustCompile(`https://(?:github\.com/user-attachments/assets/|user-images\.githubusercontent\.com/|private-user-images\.githubusercontent\.com/)[^\s<>"')]+`)

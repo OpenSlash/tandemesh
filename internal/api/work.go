@@ -6,8 +6,8 @@ import (
 	"strings"
 
 	"github.com/OpenSlash/tandemesh/internal/domain"
-	"github.com/OpenSlash/tandemesh/internal/integration"
 	"github.com/OpenSlash/tandemesh/internal/store"
+	"github.com/OpenSlash/tandemesh/pkg/integration"
 )
 
 // listWork asks a task source for items assigned to the credential owner.

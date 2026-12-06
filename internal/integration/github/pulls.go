@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/OpenSlash/tandemesh/internal/integration"
+	"github.com/OpenSlash/tandemesh/pkg/integration"
 )
 
 type pullRow struct {

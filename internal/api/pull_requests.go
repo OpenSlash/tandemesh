@@ -13,7 +13,7 @@ import (
 
 	"github.com/OpenSlash/tandemesh/internal/brand"
 	"github.com/OpenSlash/tandemesh/internal/domain"
-	"github.com/OpenSlash/tandemesh/internal/integration"
+	"github.com/OpenSlash/tandemesh/pkg/integration"
 )
 
 func (s *Server) listTaskPullRequests(w http.ResponseWriter, r *http.Request) {

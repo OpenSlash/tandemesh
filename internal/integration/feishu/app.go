@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/OpenSlash/tandemesh/internal/integration"
+	"github.com/OpenSlash/tandemesh/pkg/integration"
 )
 
 // Probe validates app credentials via tenant_access_token, or accepts a webhook configuration.

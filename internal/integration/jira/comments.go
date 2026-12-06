@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/OpenSlash/tandemesh/internal/domain"
-	"github.com/OpenSlash/tandemesh/internal/integration"
+	"github.com/OpenSlash/tandemesh/pkg/integration"
 )
 
 func (a *Adapter) ListComments(ctx context.Context, cred integration.Credential, ref domain.WorkRef) ([]integration.Comment, error) {

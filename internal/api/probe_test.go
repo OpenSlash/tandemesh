@@ -11,9 +11,9 @@ import (
 
 	"github.com/OpenSlash/tandemesh/internal/config"
 	"github.com/OpenSlash/tandemesh/internal/hub"
-	"github.com/OpenSlash/tandemesh/internal/integration"
 	"github.com/OpenSlash/tandemesh/internal/integration/github"
 	"github.com/OpenSlash/tandemesh/internal/store"
+	"github.com/OpenSlash/tandemesh/pkg/integration"
 )
 
 func TestProbeProvider(t *testing.T) {

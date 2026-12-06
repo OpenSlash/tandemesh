@@ -6,7 +6,7 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/OpenSlash/tandemesh/internal/integration"
+	"github.com/OpenSlash/tandemesh/pkg/integration"
 )
 
 // OpenAttachment implements integration.AttachmentReader.

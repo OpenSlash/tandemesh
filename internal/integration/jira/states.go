@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/OpenSlash/tandemesh/internal/integration"
+	"github.com/OpenSlash/tandemesh/pkg/integration"
 )
 
 // ListStates returns Jira statuses available on the site.

@@ -12,8 +12,8 @@ import (
 
 	"github.com/OpenSlash/tandemesh/internal/brand"
 	"github.com/OpenSlash/tandemesh/internal/domain"
-	"github.com/OpenSlash/tandemesh/internal/integration"
 	"github.com/OpenSlash/tandemesh/internal/policy"
+	"github.com/OpenSlash/tandemesh/pkg/integration"
 )
 
 // webhook receives platform events at /webhooks/{provider}/{target}. The

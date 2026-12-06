@@ -8,12 +8,12 @@ import (
 	"testing"
 
 	"github.com/OpenSlash/tandemesh/internal/domain"
-	"github.com/OpenSlash/tandemesh/internal/integration"
 	"github.com/OpenSlash/tandemesh/internal/integration/github"
 	"github.com/OpenSlash/tandemesh/internal/integration/jira"
 	"github.com/OpenSlash/tandemesh/internal/integration/linear"
 	"github.com/OpenSlash/tandemesh/internal/integration/notion"
 	"github.com/OpenSlash/tandemesh/internal/integration/slack"
+	"github.com/OpenSlash/tandemesh/pkg/integration"
 )
 
 func TestConnectFieldsManifestPriority(t *testing.T) {

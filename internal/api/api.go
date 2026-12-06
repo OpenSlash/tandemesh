@@ -24,10 +24,10 @@ import (
 	"github.com/OpenSlash/tandemesh/internal/domain"
 	"github.com/OpenSlash/tandemesh/internal/githubapp"
 	"github.com/OpenSlash/tandemesh/internal/hub"
-	"github.com/OpenSlash/tandemesh/internal/integration"
 	"github.com/OpenSlash/tandemesh/internal/scheduler"
 	"github.com/OpenSlash/tandemesh/internal/store"
 	"github.com/OpenSlash/tandemesh/internal/tenancy"
+	"github.com/OpenSlash/tandemesh/pkg/integration"
 )
 
 // Version is the build version reported by /api/v1/version. Release builds

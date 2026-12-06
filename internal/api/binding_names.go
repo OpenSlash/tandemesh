@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"github.com/OpenSlash/tandemesh/internal/domain"
-	"github.com/OpenSlash/tandemesh/internal/integration"
+	"github.com/OpenSlash/tandemesh/pkg/integration"
 )
 
 // backfillBindingNames replaces UUID-like binding names with catalog names.

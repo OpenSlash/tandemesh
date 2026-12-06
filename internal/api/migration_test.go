@@ -14,8 +14,8 @@ import (
 	"github.com/OpenSlash/tandemesh/internal/credentials"
 	"github.com/OpenSlash/tandemesh/internal/domain"
 	"github.com/OpenSlash/tandemesh/internal/hub"
-	"github.com/OpenSlash/tandemesh/internal/integration"
 	"github.com/OpenSlash/tandemesh/internal/store"
+	"github.com/OpenSlash/tandemesh/pkg/integration"
 )
 
 type migrationPlane struct {

@@ -17,8 +17,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/OpenSlash/tandemesh/internal/integration"
 	"github.com/OpenSlash/tandemesh/internal/store"
+	"github.com/OpenSlash/tandemesh/pkg/integration"
 )
 
 // Vault encrypts credentials with AES-256-GCM.

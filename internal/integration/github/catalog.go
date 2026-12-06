@@ -8,7 +8,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/OpenSlash/tandemesh/internal/integration"
+	"github.com/OpenSlash/tandemesh/pkg/integration"
 )
 
 // catalogPages caps repository listing at 500 repositories.

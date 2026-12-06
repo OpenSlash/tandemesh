@@ -20,7 +20,6 @@ import (
 	"github.com/OpenSlash/tandemesh/internal/domain"
 	"github.com/OpenSlash/tandemesh/internal/githubapp"
 	"github.com/OpenSlash/tandemesh/internal/hub"
-	"github.com/OpenSlash/tandemesh/internal/integration"
 	"github.com/OpenSlash/tandemesh/internal/integration/feishu"
 	"github.com/OpenSlash/tandemesh/internal/integration/github"
 	"github.com/OpenSlash/tandemesh/internal/integration/gitlab"
@@ -34,6 +33,7 @@ import (
 	"github.com/OpenSlash/tandemesh/internal/scheduler"
 	"github.com/OpenSlash/tandemesh/internal/store"
 	"github.com/OpenSlash/tandemesh/internal/writeback"
+	"github.com/OpenSlash/tandemesh/pkg/integration"
 )
 
 // App owns the running control plane.

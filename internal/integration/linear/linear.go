@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"github.com/OpenSlash/tandemesh/internal/domain"
-	"github.com/OpenSlash/tandemesh/internal/integration"
+	"github.com/OpenSlash/tandemesh/pkg/integration"
 )
 
 // Adapter is the Linear implementation of the webhook and work-writer slots.

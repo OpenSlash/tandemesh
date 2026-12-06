@@ -9,7 +9,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/OpenSlash/tandemesh/internal/integration"
+	"github.com/OpenSlash/tandemesh/pkg/integration"
 )
 
 // RegisterWebhook creates a Jira Cloud dynamic webhook for issue and comment

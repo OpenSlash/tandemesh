@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/OpenSlash/tandemesh/internal/integration"
+	"github.com/OpenSlash/tandemesh/pkg/integration"
 )
 
 // OAuthClient is the refresh configuration for a provider.

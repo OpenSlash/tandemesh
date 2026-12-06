@@ -14,7 +14,6 @@ import (
 	"github.com/OpenSlash/tandemesh/internal/config"
 	"github.com/OpenSlash/tandemesh/internal/domain"
 	"github.com/OpenSlash/tandemesh/internal/hub"
-	"github.com/OpenSlash/tandemesh/internal/integration"
 	"github.com/OpenSlash/tandemesh/internal/integration/feishu"
 	"github.com/OpenSlash/tandemesh/internal/integration/github"
 	"github.com/OpenSlash/tandemesh/internal/integration/gitlab"
@@ -25,6 +24,7 @@ import (
 	"github.com/OpenSlash/tandemesh/internal/integration/outlook"
 	"github.com/OpenSlash/tandemesh/internal/integration/slack"
 	"github.com/OpenSlash/tandemesh/internal/store"
+	"github.com/OpenSlash/tandemesh/pkg/integration"
 )
 
 func testRegistry() *integration.Registry {

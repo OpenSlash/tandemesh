@@ -3,7 +3,7 @@ package api
 import (
 	"net/http"
 
-	"github.com/OpenSlash/tandemesh/internal/integration"
+	"github.com/OpenSlash/tandemesh/pkg/integration"
 )
 
 // listProviders exposes the integration manifests so the console and the

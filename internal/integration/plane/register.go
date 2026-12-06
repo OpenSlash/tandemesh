@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/OpenSlash/tandemesh/internal/integration"
+	"github.com/OpenSlash/tandemesh/pkg/integration"
 )
 
 // RegisterWebhook creates a workspace webhook, scoped to the configured

@@ -8,7 +8,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/OpenSlash/tandemesh/internal/integration"
+	"github.com/OpenSlash/tandemesh/pkg/integration"
 )
 
 // ListFieldOptions returns Jira priority, component and fix version names.

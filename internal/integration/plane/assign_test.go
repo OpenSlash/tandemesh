@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/OpenSlash/tandemesh/internal/domain"
-	"github.com/OpenSlash/tandemesh/internal/integration"
+	"github.com/OpenSlash/tandemesh/pkg/integration"
 )
 
 func TestAssign(t *testing.T) {

@@ -6,7 +6,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/OpenSlash/tandemesh/internal/integration"
+	"github.com/OpenSlash/tandemesh/pkg/integration"
 )
 
 // ListWorkspaces implements integration.CatalogReader. Jira binds a whole

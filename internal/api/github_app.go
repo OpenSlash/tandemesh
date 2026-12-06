@@ -10,7 +10,7 @@ import (
 
 	"github.com/OpenSlash/tandemesh/internal/domain"
 	"github.com/OpenSlash/tandemesh/internal/githubapp"
-	"github.com/OpenSlash/tandemesh/internal/integration"
+	"github.com/OpenSlash/tandemesh/pkg/integration"
 )
 
 func (s *Server) githubAppCredential(ctx context.Context, connectionID string) (integration.Credential, bool) {
