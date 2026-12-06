@@ -15,6 +15,7 @@ type commentRow struct {
 	ID              string `json:"id"`
 	CommentStripped string `json:"comment_stripped"`
 	CommentHTML     string `json:"comment_html"`
+	ExternalSource  string `json:"external_source"`
 	CreatedAt       string `json:"created_at"`
 	CreatedBy       string `json:"created_by"`
 	Actor           string `json:"actor"`
@@ -52,6 +53,7 @@ func (a *Adapter) ListComments(ctx context.Context, cred integration.Credential,
 		if body == "" {
 			body = stripHTML(row.CommentHTML)
 		}
+		body = markOutbound(body, row.CommentHTML, row.ExternalSource)
 		created, _ := time.Parse(time.RFC3339, row.CreatedAt)
 		author := row.Actor
 		if author == "" {

@@ -6,7 +6,10 @@ import (
 	"fmt"
 	"html"
 	"net/url"
+	"regexp"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/OpenSlash/tandemesh/internal/domain"
 	"github.com/OpenSlash/tandemesh/pkg/integration"
@@ -21,9 +24,13 @@ func (a *Adapter) Comment(ctx context.Context, work domain.WorkRef, cred integra
 	if !strings.Contains(markdown, integration.OutboundCommentMarker) {
 		markdown += "\n\n" + integration.OutboundCommentMarker
 	}
+	// The markers stay HTML comments so Plane does not show them; Plane drops
+	// them from comment_stripped, so external_source marks the comment too.
 	body := map[string]any{
-		"comment_html":     "<p>" + strings.ReplaceAll(html.EscapeString(markdown), "\n", "<br/>") + "</p>",
-		"comment_stripped": markdown,
+		"comment_html":     commentHTML(markdown),
+		"comment_stripped": strings.TrimSpace(hiddenMarker.ReplaceAllString(markdown, "")),
+		"external_source":  outboundSource,
+		"external_id":      strconv.FormatInt(time.Now().UnixNano(), 36),
 	}
 	paths := []string{
 		fmt.Sprintf("/workspaces/%s/projects/%s/work-items/%s/comments/", url.PathEscape(slug), url.PathEscape(project), url.PathEscape(work.ID)),
@@ -54,6 +61,38 @@ func (a *Adapter) Comment(ctx context.Context, work domain.WorkRef, cred integra
 		return "comment", nil
 	}
 	return "", fmt.Errorf("plane: comment endpoint not found")
+}
+
+// outboundSource is the external_source of comments Tandemesh writes.
+const outboundSource = "tandemesh"
+
+var hiddenMarker = regexp.MustCompile(`<!-- tandemesh:[^>]*-->`)
+
+// commentHTML renders text as one paragraph, escaped except for the hidden
+// markers.
+func commentHTML(text string) string {
+	escape := func(s string) string { return strings.ReplaceAll(html.EscapeString(s), "\n", "<br/>") }
+	var b strings.Builder
+	last := 0
+	for _, loc := range hiddenMarker.FindAllStringIndex(text, -1) {
+		b.WriteString(escape(text[last:loc[0]]))
+		b.WriteString(text[loc[0]:loc[1]])
+		last = loc[1]
+	}
+	b.WriteString(escape(text[last:]))
+	return "<p>" + b.String() + "</p>"
+}
+
+// markOutbound restores the marker on a comment Tandemesh wrote, which Plane
+// strips from comment_stripped, so sync does not take it for someone else's.
+func markOutbound(text, commentHTML, source string) string {
+	if strings.Contains(text, integration.OutboundCommentMarker) {
+		return text
+	}
+	if source == outboundSource || strings.Contains(commentHTML, integration.OutboundCommentMarker) {
+		return strings.TrimSpace(text) + "\n\n" + integration.OutboundCommentMarker
+	}
+	return text
 }
 
 // Transition implements integration.WorkWriter by patching the work item state.

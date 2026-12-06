@@ -78,6 +78,11 @@ func (a *Adapter) Parse(body []byte) (integration.Event, error) {
 	if err := json.Unmarshal(body, &p); err != nil {
 		return integration.Event{}, err
 	}
+	// A comment delivery carries the comment, not its work item, so it would
+	// be read as an item of its own. Comments arrive through sync instead.
+	if p.Event == "issue_comment" {
+		return integration.Event{Kind: "skip"}, nil
+	}
 	issue, err := issueFromWebhook(p.Data)
 	if err != nil {
 		return integration.Event{}, err
@@ -101,28 +106,31 @@ func (a *Adapter) Parse(body []byte) (integration.Event, error) {
 		Raw:      body,
 	}
 	if kind == "comment" {
-		var direct struct {
+		type comment struct {
 			CommentStripped string `json:"comment_stripped"`
 			CommentHTML     string `json:"comment_html"`
+			ExternalSource  string `json:"external_source"`
 		}
+		read := func(c comment) string {
+			text := c.CommentStripped
+			if text == "" {
+				text = stripHTML(c.CommentHTML)
+			}
+			if text == "" {
+				return ""
+			}
+			return markOutbound(text, c.CommentHTML, c.ExternalSource)
+		}
+		var direct comment
 		var nested struct {
-			Comment struct {
-				CommentStripped string `json:"comment_stripped"`
-				CommentHTML     string `json:"comment_html"`
-			} `json:"comment"`
+			Comment comment `json:"comment"`
 		}
 		text := ""
 		if json.Unmarshal(p.Data, &direct) == nil {
-			text = direct.CommentStripped
-			if text == "" {
-				text = stripHTML(direct.CommentHTML)
-			}
+			text = read(direct)
 		}
 		if text == "" && json.Unmarshal(p.Data, &nested) == nil {
-			text = nested.Comment.CommentStripped
-			if text == "" {
-				text = stripHTML(nested.Comment.CommentHTML)
-			}
+			text = read(nested.Comment)
 		}
 		if text != "" {
 			ev.Text = text

@@ -107,3 +107,24 @@ func TestPlaneWebhook(t *testing.T) {
 		t.Fatalf("prompt = %q", prompt)
 	}
 }
+
+func TestCommentDeliveryIsSkipped(t *testing.T) {
+	body := []byte(`{"event":"issue_comment","action":"created","data":{"id":"c1","issue":"wi1","project":"p1","comment_html":"<p>hi</p>"}}`)
+	ev, err := (&Adapter{}).Parse(body)
+	if err != nil || ev.Kind != "skip" {
+		t.Fatalf("event = %+v, %v", ev, err)
+	}
+}
+
+func TestOutboundCommentKeepsMarkerHidden(t *testing.T) {
+	got := commentHTML("a < b\n\n" + integration.OutboundCommentMarker)
+	if got != "<p>a &lt; b<br/><br/>"+integration.OutboundCommentMarker+"</p>" {
+		t.Fatal(got)
+	}
+	if !strings.Contains(markOutbound("a < b", "", outboundSource), integration.OutboundCommentMarker) {
+		t.Fatal("external_source does not mark the comment")
+	}
+	if markOutbound("hi", "<p>hi</p>", "") != "hi" {
+		t.Fatal("someone else's comment was marked")
+	}
+}
