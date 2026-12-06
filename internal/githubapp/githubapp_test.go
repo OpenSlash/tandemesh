@@ -40,4 +40,9 @@ func TestInstallationToken(t *testing.T) {
 	if token, _, err := client.InstallationToken(t.Context(), 7); err != nil || token != "ghs_test" {
 		t.Fatalf("cached token=%q err=%v", token, err)
 	}
+	// A forgotten token is issued again, now failing against the closed server.
+	client.ForgetTokens()
+	if _, _, err := client.InstallationToken(t.Context(), 7); err == nil {
+		t.Fatal("forgotten token was served from the cache")
+	}
 }

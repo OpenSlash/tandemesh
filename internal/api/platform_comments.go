@@ -85,7 +85,7 @@ func (s *Server) addPlatformComment(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	cred := s.providerCredential(r.Context(), task.Provider, connectionID)
-	if personal, ok := s.memberCredential(r.Context(), task.WorkspaceID, task.Provider); ok {
+	if personal, ok := s.memberCredential(r.Context(), task); ok {
 		cred = personal
 	}
 	ref := domain.WorkRef{

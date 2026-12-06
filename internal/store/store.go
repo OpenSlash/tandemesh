@@ -186,6 +186,14 @@ func (s *Store) Migrate(ctx context.Context) error {
 		`ALTER TABLE import_batches ADD COLUMN limit_count INTEGER NOT NULL DEFAULT 100`,
 		`ALTER TABLE task_attachments ADD COLUMN source TEXT NOT NULL DEFAULT 'issue'`,
 		`ALTER TABLE workspaces ADD COLUMN workdir TEXT NOT NULL DEFAULT ''`,
+		// Personal accounts were kept once per workspace; they are kept once
+		// per platform server now. Keep the newest copy of each account and
+		// drop the tokens of the others.
+		`ALTER TABLE member_identities ADD COLUMN base_url TEXT NOT NULL DEFAULT ''`,
+		`DROP INDEX IF EXISTS member_identities_key_idx`,
+		`DELETE FROM member_identities WHERE id NOT IN (SELECT id FROM (SELECT id, ROW_NUMBER() OVER (PARTITION BY provider, base_url, external_id ORDER BY updated_at_ms DESC, id DESC) AS rn FROM member_identities) ranked WHERE rn = 1)`,
+		`DELETE FROM credentials WHERE subject LIKE 'mid:%' AND subject NOT IN (SELECT credential_subject FROM member_identities)`,
+		`CREATE UNIQUE INDEX IF NOT EXISTS member_identities_account_idx ON member_identities(provider, base_url, external_id)`,
 		// Session runs were recorded under the project's former name.
 		`UPDATE runs SET provider = 'tandemesh' WHERE provider = 'orca'`,
 		// Platform-cancelled tasks used to map to open; they are cancelled now.
@@ -559,7 +567,7 @@ func (s *Store) ListTasks(ctx context.Context, filter TaskFilter) ([]*domain.Tas
 	}
 	if filter.Member != "" {
 		where = append(where, `(assignee_member_id = ?
-			OR EXISTS (SELECT 1 FROM member_identities mi WHERE mi.member_id = ? AND mi.workspace_id = tasks.workspace_id
+			OR EXISTS (SELECT 1 FROM member_identities mi WHERE mi.member_id = ?
 				AND mi.provider = tasks.provider AND tasks.assignee != '' AND (mi.login = tasks.assignee OR mi.external_id = tasks.assignee))
 			OR EXISTS (SELECT 1 FROM external_identities ei WHERE ei.member_id = ? AND ei.workspace_id = tasks.workspace_id
 				AND ei.provider = tasks.provider AND tasks.assignee != '' AND ei.external_id = tasks.assignee))`)

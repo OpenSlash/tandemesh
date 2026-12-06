@@ -13,7 +13,9 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/OpenSlash/tandemesh/internal/domain"
@@ -24,6 +26,10 @@ import (
 type Adapter struct {
 	Secret     string
 	HTTPClient *http.Client
+	// written holds the IDs of comments this process posted. Webhook
+	// payloads omit comment properties, so this is how a delivery of one
+	// of them is recognised as an echo.
+	written sync.Map
 }
 
 // New builds the Jira integration.
@@ -133,6 +139,7 @@ func (a *Adapter) Parse(body []byte) (integration.Event, error) {
 			DisplayName string `json:"displayName"`
 		} `json:"user"`
 		Comment struct {
+			ID     string `json:"id"`
 			Body   string `json:"body"`
 			Author struct {
 				DisplayName string `json:"displayName"`
@@ -173,6 +180,9 @@ func (a *Adapter) Parse(body []byte) (integration.Event, error) {
 	if strings.HasPrefix(kind, "comment_") {
 		kind = "comment"
 		text = p.Comment.Body
+		if _, ours := a.written.Load(p.Comment.ID); ours && p.Comment.ID != "" {
+			text += "\n\n" + integration.OutboundCommentMarker
+		}
 	}
 	return integration.Event{
 		Delivery:    p.Issue.Key + ":" + p.Issue.Fields.Updated,
@@ -239,9 +249,21 @@ func (a *Adapter) Normalize(ev integration.Event) (domain.WorkRef, domain.Snapsh
 	return work, snap, prompt, "", nil
 }
 
+// outboundProperty marks a comment Tandemesh wrote. Jira shows HTML
+// comments as text, so the marker travels as a comment property instead and
+// ListComments puts it back.
+const outboundProperty = "tandemesh"
+
+// hiddenMarkers matches the HTML-comment markers the core adds for hidden
+// markup (the outbound marker, run markers).
+var hiddenMarkers = regexp.MustCompile(`\s*<!-- tandemesh:[^>]*-->`)
+
 // Comment implements integration.WorkWriter (Jira REST v2).
 func (a *Adapter) Comment(ctx context.Context, work domain.WorkRef, cred integration.Credential, markdown string) (string, error) {
-	body, _ := json.Marshal(map[string]string{"body": markdown})
+	body, _ := json.Marshal(map[string]any{
+		"body":       strings.TrimSpace(hiddenMarkers.ReplaceAllString(markdown, "")),
+		"properties": []map[string]any{{"key": outboundProperty, "value": map[string]bool{"outbound": true}}},
+	})
 	endpoint := strings.TrimRight(work.Instance, "/") + "/rest/api/2/issue/" + url.PathEscape(work.ID) + "/comment"
 	resp, err := a.do(ctx, http.MethodPost, endpoint, cred, body)
 	if err != nil {
@@ -256,6 +278,9 @@ func (a *Adapter) Comment(ctx context.Context, work domain.WorkRef, cred integra
 		ID   string `json:"id"`
 	}
 	_ = json.NewDecoder(resp.Body).Decode(&out)
+	if out.ID != "" {
+		a.written.Store(out.ID, struct{}{})
+	}
 	return out.Self, nil
 }
 

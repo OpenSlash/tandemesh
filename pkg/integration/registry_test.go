@@ -1,6 +1,7 @@
 package integration
 
 import (
+	"context"
 	"net/http"
 	"testing"
 
@@ -15,6 +16,7 @@ func TestRegistry(t *testing.T) {
 			Capabilities: []Capability{CapWebhook},
 		},
 		Webhook: stubWebhook{},
+		Probe:   stubProbe{},
 	}
 	if err := reg.Register(gh); err != nil {
 		t.Fatalf("register: %v", err)
@@ -49,6 +51,30 @@ func TestRegisterValidatesKind(t *testing.T) {
 		t.Fatal("missing id accepted")
 	}
 }
+
+func TestValidateRejectsMissingSlots(t *testing.T) {
+	for name, i := range map[string]*Integration{
+		"task without its readers": {Manifest: Manifest{ID: "t", Kind: KindTask}, Probe: stubProbe{}, Webhook: stubWebhook{}},
+		"chat without Chat":        {Manifest: Manifest{ID: "c", Kind: KindChat}, Probe: stubProbe{}},
+		"no Probe":                 {Manifest: Manifest{ID: "a", Kind: KindAgent}},
+		"undeclared slot for a capability": {
+			Manifest: Manifest{ID: "a", Kind: KindAgent, Capabilities: []Capability{CapComment}}, Probe: stubProbe{},
+		},
+		"unknown binding option": {Manifest: Manifest{ID: "a", Kind: KindAgent, BindingOptions: []string{"sync"}}, Probe: stubProbe{}},
+	} {
+		if err := i.Validate(); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	ok := &Integration{Manifest: Manifest{ID: "a", Kind: KindAgent, BindingOptions: []string{BindingTrusted}}, Probe: stubProbe{}}
+	if err := ok.Validate(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+type stubProbe struct{}
+
+func (stubProbe) Probe(context.Context, Credential) error { return nil }
 
 type stubWebhook struct{}
 

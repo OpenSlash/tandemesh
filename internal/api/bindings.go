@@ -22,47 +22,6 @@ type bindingRequest struct {
 	AccountID   string            `json:"accountId"`
 	Settings    map[string]string `json:"settings"`
 	Enabled     *bool             `json:"enabled"`
-	bindingAutomation
-}
-
-// bindingAutomation optionally lets an agent work the bound resource: when an
-// agent is set, binding creates an automation in the workspace for new items.
-type bindingAutomation struct {
-	AgentID         string `json:"agentId,omitempty"`
-	Comment         *bool  `json:"comment,omitempty"`
-	Transition      string `json:"transition,omitempty"`
-	CommentTemplate string `json:"commentTemplate,omitempty"`
-}
-
-// bindResource stores a binding and, when requested, its automation. The
-// caller has checked workspace access and conflicts.
-func (s *Server) bindResource(ctx context.Context, binding *domain.ResourceBinding, auto bindingAutomation) (*domain.Automation, error) {
-	if err := s.store.UpsertBinding(ctx, binding); err != nil {
-		return nil, err
-	}
-	if strings.TrimSpace(auto.AgentID) == "" {
-		return nil, nil
-	}
-	comment := binding.Direction != "read"
-	if auto.Comment != nil && binding.Direction != "read" {
-		comment = *auto.Comment
-	}
-	automation := &domain.Automation{
-		ID: "auto_" + ulid.Make().String(), WorkspaceID: binding.WorkspaceID,
-		Name: binding.Name, Provider: binding.Provider, Instance: binding.ExternalID,
-		AgentID: auto.AgentID, TriggerKind: domain.TriggerCreated, ConnectionID: binding.ConnectionID,
-		Writeback: map[string]any{"comment": comment}, Enabled: true, Base: "main",
-	}
-	if auto.Transition != "" {
-		automation.Writeback["transition"] = auto.Transition
-	}
-	if auto.CommentTemplate != "" {
-		automation.Writeback["template"] = auto.CommentTemplate
-	}
-	if err := s.store.UpsertAutomation(ctx, automation); err != nil {
-		return nil, err
-	}
-	return automation, nil
 }
 
 // unbindResource removes a binding with the automations made for it.
@@ -186,16 +145,11 @@ func (s *Server) createConnectionBinding(w http.ResponseWriter, r *http.Request)
 	if s.rejectBoundElsewhere(w, r, binding.Provider, binding.ExternalID, binding.WorkspaceID) {
 		return
 	}
-	automation, err := s.bindResource(r.Context(), binding, req.bindingAutomation)
-	if err != nil {
+	if err := s.store.UpsertBinding(r.Context(), binding); err != nil {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 		return
 	}
-	response := map[string]any{"binding": binding}
-	if automation != nil {
-		response["automation"] = automationView(automation)
-	}
-	writeJSON(w, http.StatusCreated, response)
+	writeJSON(w, http.StatusCreated, map[string]any{"binding": binding})
 }
 
 func (s *Server) patchBinding(w http.ResponseWriter, r *http.Request) {

@@ -33,6 +33,7 @@ export function MemberIdentitiesPanel({ workspaceId }: { workspaceId: string }) 
           <div key={item.id} className="flex flex-wrap items-center gap-2 rounded border border-line2 px-2 py-1 text-[11px]">
             <span className="font-medium">{item.memberId}</span>
             <span className="font-mono text-muted">{item.provider}</span>
+            {item.baseUrl && <span className="truncate font-mono text-muted">{item.baseUrl}</span>}
             <span className="font-mono text-muted">{item.externalId}</span>
             <span className="text-muted">{item.login}</span>
             <button className="ml-auto text-muted hover:text-err" onClick={() => remove.mutate(item.id)}>

@@ -32,6 +32,7 @@ func New() *integration.Integration {
 				AuthorizeURL: "https://api.notion.com/v1/oauth/authorize",
 				TokenURL:     "https://api.notion.com/v1/oauth/token",
 				BasicAuth:    true,
+				NoIPRedirect: true,
 			},
 			ID:           "notion",
 			Name:         "Notion",
@@ -40,7 +41,7 @@ func New() *integration.Integration {
 			Capabilities: []integration.Capability{integration.CapSearch, integration.CapFetch},
 			ConfigFields: []integration.ConfigField{
 				{Key: "token", LabelKey: "providers.token", Type: "password", Required: true, Secret: true},
-				{Key: "baseUrl", LabelKey: "providers.baseUrl", Type: "url", Placeholder: "https://api.notion.com"},
+				{Key: "baseUrl", LabelKey: "providers.baseUrl", Type: "url", Placeholder: "https://api.notion.com", Advanced: true},
 			}},
 		Docs:  a,
 		Probe: a,

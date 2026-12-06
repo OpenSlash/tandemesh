@@ -722,6 +722,10 @@ export interface ProviderConfigField {
   required?: boolean
   secret?: boolean
   options?: string[]
+  /** Has a working default; shown under the advanced section. */
+  advanced?: boolean
+  /** Can be changed after connecting, in the edit dialog. */
+  edit?: boolean
 }
 
 export interface ProviderAuthOption {
@@ -743,6 +747,8 @@ export interface Provider {
   oauth?: { authorizeUrl: string; tokenUrl: string; scopes?: string; selfHosted?: boolean }
   /** Optional adapter interfaces, e.g. "webhook.register", "pullRequests". */
   features: ProviderFeature[]
+  /** Per-binding switches the platform supports; each is a binding setting. */
+  bindingOptions?: ('backlink' | 'trustedAuthorsOnly')[]
 }
 
 export type ProviderFeature =
@@ -768,14 +774,6 @@ export interface CatalogItem {
 
 export function hasFeature(providers: Provider[] | undefined, id: string | undefined, feature: ProviderFeature): boolean {
   return !!providers?.find((p) => p.id === id)?.features?.includes(feature)
-}
-
-export interface CredentialMeta {
-  provider: string
-  subject: string
-  kind: string
-  expiresAt?: string
-  updatedAt: string
 }
 
 export interface Automation {
@@ -996,7 +994,7 @@ export interface Connection {
   provider: string
   name: string
   status: 'pending' | 'connected' | 'needs_reauth' | 'revoked'
-  authMethod: 'oauth' | 'access_token'
+  authMethod: 'oauth' | 'oauth2' | 'access_token' | 'github_app'
   syncDirection: 'read' | 'read_write'
   instance: string
   baseUrl: string
@@ -1010,6 +1008,8 @@ export interface Connection {
   bindings?: ConnectionBinding[]
   /** Bindings in every workspace the viewer can see. */
   allBindings?: ConnectionBinding[]
+  /** A chat connection's long connection: "connected" or the last error. */
+  listener?: string
 }
 
 export interface ConnectionBinding {
@@ -1057,9 +1057,12 @@ export interface ProviderUser {
 
 export interface MemberIdentity {
   id: string
+  /** Where it was linked; the account serves every workspace. */
   workspaceId: string
   memberId: string
   provider: string
+  /** The platform server; absent for the cloud service. */
+  baseUrl?: string
   externalId: string
   login: string
   email?: string
@@ -1515,25 +1518,21 @@ export const api = {
     token: string
     baseUrl?: string
     instance?: string
-    agentId?: string
-  agentIds?: string[]
-  agents?: { agentId: string; prompt?: string; model?: string; role?: string }[]
     name?: string
     workspaceId?: string
-    comment?: boolean
-    transition?: string
     webhookSecret?: string
     reuseConnectionId?: string
-    commentTemplate?: string
     fields?: Record<string, string>
   }) =>
-    request<{ provider: string; connection?: Connection; automation?: UnifiedAutomation; webhookId?: string }>('/api/v1/integrations/connect', {
+    request<{ provider: string; connection?: Connection; webhookId?: string }>('/api/v1/integrations/connect', {
       method: 'POST',
       headers: JSON_HEADERS,
       body: JSON.stringify(body),
     }),
   githubAppStatus: () =>
-    request<{ enabled: boolean }>('/api/v1/integrations/github/app/status'),  githubOAuthStatus: () =>
+    request<{ enabled: boolean; source?: 'env' | 'console'; slug?: string; htmlUrl?: string; owner?: string }>('/api/v1/integrations/github/app/status'),
+  deleteGithubApp: () => request<void>('/api/v1/integrations/github/app', { method: 'DELETE' }),
+  githubOAuthStatus: () =>
     request<{ enabled: boolean }>('/api/v1/integrations/github/oauth/status'),
   oauthStatus: () =>
     request<{ providers: string[] }>('/api/v1/integrations/oauth/status'),
@@ -1570,22 +1569,11 @@ export const api = {
   catalog: (provider: string, body: { token?: string; baseUrl?: string; workspace?: string; connectionId?: string }) =>
     request<{ workspaces?: CatalogItem[]; projects?: CatalogItem[] }>('/api/v1/integrations/' + provider + '/catalog', { method: 'POST', body: JSON.stringify(body) }),
   oauthApp: (provider: string) =>
-    request<{ provider: string; configured: boolean; clientId: string; clientSecret: string; callbackUrl: string }>('/api/v1/integrations/' + provider + '/oauth/config'),
+    request<{ provider: string; configured: boolean; clientId: string; clientSecret: string; callbackUrl: string; registerUrl?: string }>('/api/v1/integrations/' + provider + '/oauth/config'),
   saveOAuthApp: (provider: string, body: { clientId: string; clientSecret: string }) =>
     request<{ provider: string; configured: boolean; clientId: string; callbackUrl: string }>('/api/v1/integrations/' + provider + '/oauth/config', { method: 'PUT', body: JSON.stringify(body) }),
   deleteOAuthApp: (provider: string) =>
     request<void>('/api/v1/integrations/' + provider + '/oauth/config', { method: 'DELETE' }),
-  integrationStates: (body: {
-    provider: string
-    token: string
-    baseUrl?: string
-    instance: string
-  }) =>
-    request<List<{ id: string; name: string; group?: string }>>('/api/v1/integrations/states', {
-      method: 'POST',
-      headers: JSON_HEADERS,
-      body: JSON.stringify(body),
-    }),
   assignmentRules: (workspace: string) =>
     request<List<AssignmentRule>>(`/api/v1/assignment-rules?workspace=${workspace}`),
   createAssignmentRule: (body: {
@@ -1614,8 +1602,8 @@ export const api = {
     request<{ url: string; automationId: string }>(`/api/v1/connections/${id}/webhook`),
   bindings: (connectionId: string) =>
     request<List<ResourceBinding>>(`/api/v1/connections/${connectionId}/bindings`),
-  /** Binds a connection's resource to a workspace; agentId also creates an automation there. */
-  createBinding: (connectionId: string, body: { workspaceId: string; externalId: string; name?: string; kind?: string; direction?: string; accountId?: string; settings?: Record<string, string>; agentId?: string; transition?: string; comment?: boolean }) =>
+  /** Binds a connection's resource to a workspace. Who works its items is set by automations. */
+  createBinding: (connectionId: string, body: { workspaceId: string; externalId: string; name?: string; kind?: string; direction?: string; accountId?: string; settings?: Record<string, string> }) =>
     request<{ binding: ResourceBinding }>(`/api/v1/connections/${connectionId}/bindings`, {
       method: 'POST',
       headers: JSON_HEADERS,
@@ -1706,7 +1694,7 @@ export const api = {
       headers: JSON_HEADERS,
       body: JSON.stringify(body),
     }),
-  patchConnection: (id: string, body: { name?: string; baseUrl?: string; instance?: string; enabled?: boolean }) =>
+  patchConnection: (id: string, body: { name?: string; baseUrl?: string; instance?: string; enabled?: boolean; fields?: Record<string, string> }) =>
     request<{ connection: Connection }>(`/api/v1/connections/${id}`, {
       method: 'PATCH',
       headers: JSON_HEADERS,
@@ -1816,18 +1804,6 @@ export const api = {
     request<{ ok: boolean; error?: string }>(`/api/v1/providers/${encodeURIComponent(id)}/probe`, {
       method: 'POST',
     }),
-  credentials: () => request<List<CredentialMeta>>('/api/v1/credentials'),
-  putCredential: (body: { provider: string; subject?: string; accessToken: string }) =>
-    request<void>('/api/v1/credentials', {
-      method: 'PUT',
-      headers: JSON_HEADERS,
-      body: JSON.stringify(body),
-    }),
-  deleteCredential: (provider: string, subject: string) =>
-    request<void>(`/api/v1/credentials/${encodeURIComponent(provider)}/${encodeURIComponent(subject)}`, {
-      method: 'DELETE',
-    }),
-
   workflowTemplates: () => request<List<WorkflowTemplate>>('/api/v1/workflow-templates'),
   acpRegistry: (q = '') => request<{ items: ACPRegistryEntry[]; fetchedAt: string }>(`/api/v1/acp/registry?q=${encodeURIComponent(q)}`),
   usage: (workspace: string, days = 30) => request<UsageSummary>(`/api/v1/usage?workspace=${workspace}&days=${days}`),

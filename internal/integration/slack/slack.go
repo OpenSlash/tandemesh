@@ -36,21 +36,23 @@ func New() *integration.Integration {
 			Auth: integration.AuthBot,
 			AuthOptions: []integration.AuthOption{
 				{Kind: integration.AuthOAuth2, LabelKey: "providers.authOAuth", Default: true, Fields: []integration.ConfigField{
-					{Key: "channel", LabelKey: "providers.channel", Type: "text", Placeholder: "C01234567"},
+					{Key: "channel", LabelKey: "providers.channel", HelpKey: "providers.slackChannelHelp", Type: "text", Placeholder: "C01234567", Edit: true},
 				}},
 				{Kind: integration.AuthBot, LabelKey: "providers.authBot", Fields: []integration.ConfigField{
 					{Key: "token", LabelKey: "providers.token", Type: "password", Required: true, Secret: true},
-					{Key: "channel", LabelKey: "providers.channel", Type: "text", Placeholder: "C01234567"},
+					{Key: "channel", LabelKey: "providers.channel", HelpKey: "providers.slackChannelHelp", Type: "text", Placeholder: "C01234567", Edit: true},
+					{Key: "appToken", LabelKey: "providers.slackAppToken", HelpKey: "providers.slackAppTokenHelp", Type: "password", Secret: true, Placeholder: "xapp-...", Edit: true},
 				}},
 			},
 			Capabilities: []integration.Capability{integration.CapSend, integration.CapApprove},
 			ConfigFields: []integration.ConfigField{
 				{Key: "token", LabelKey: "providers.token", Type: "password", Required: true, Secret: true},
-				{Key: "channel", LabelKey: "providers.channel", Type: "text", Placeholder: "C01234567"},
+				{Key: "channel", LabelKey: "providers.channel", HelpKey: "providers.slackChannelHelp", Type: "text", Placeholder: "C01234567", Edit: true},
 			}},
 		Chat:     a,
 		Probe:    a,
 		Approver: a,
+		Listener: a,
 	}
 }
 
@@ -91,23 +93,10 @@ func (a *Adapter) RequestApproval(ctx context.Context, cred integration.Credenti
 				"text": fmt.Sprintf("*Approval required* · `%s`\n```%s```\nRisk: *%s*", card.Tool, card.Command, card.Risk),
 			},
 		},
-		map[string]any{
-			"type": "actions",
-			"elements": []any{
-				map[string]any{
-					"type":  "button",
-					"text":  map[string]any{"type": "plain_text", "text": "Approve"},
-					"style": "primary",
-					"url":   card.ApproveURL,
-				},
-				map[string]any{
-					"type":  "button",
-					"text":  map[string]any{"type": "plain_text", "text": "Deny"},
-					"style": "danger",
-					"url":   card.DenyURL,
-				},
-			},
-		},
+		map[string]any{"type": "actions", "elements": []any{
+			a.button(cred, "Approve", "primary", integration.ActionApprove, card.ApprovalID, card.ApproveURL),
+			a.button(cred, "Deny", "danger", integration.ActionDeny, card.ApprovalID, card.DenyURL),
+		}},
 	}
 	raw, _ := json.Marshal(blocks)
 	return a.Send(ctx, cred, integration.ChatMessage{
@@ -115,6 +104,18 @@ func (a *Adapter) RequestApproval(ctx context.Context, cred integration.Credenti
 		Text:    "Approval required: " + card.Tool,
 		Blocks:  raw,
 	})
+}
+
+// button sends its press back over Socket Mode when it is set up, and otherwise
+// opens the signed link, which needs the plane reachable from the browser.
+func (a *Adapter) button(cred integration.Credential, label, style, actionID, approvalID, link string) map[string]any {
+	b := map[string]any{"type": "button", "text": map[string]any{"type": "plain_text", "text": label}, "style": style}
+	if a.CanListen(cred) {
+		b["action_id"], b["value"] = actionID, approvalID
+	} else {
+		b["url"] = link
+	}
+	return b
 }
 
 // Update implements integration.Chat.
@@ -127,6 +128,8 @@ func (a *Adapter) Update(ctx context.Context, cred integration.Credential, ref s
 		"channel": channel,
 		"ts":      ts,
 		"text":    msg.Text,
+		// Replacing the blocks drops the card's buttons.
+		"blocks": []any{map[string]any{"type": "section", "text": map[string]any{"type": "mrkdwn", "text": msg.Text}}},
 	})
 	return err
 }

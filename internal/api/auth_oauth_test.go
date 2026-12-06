@@ -36,7 +36,7 @@ func TestGitLabOAuthStart(t *testing.T) {
 	if resp.StatusCode != http.StatusFound {
 		t.Fatalf("status = %d", resp.StatusCode)
 	}
-	if loc := resp.Header.Get("Location"); !strings.Contains(loc, "gitlab.test/oauth/authorize") {
+	if loc, _ := followHandOff(t, client, ts.URL, resp); !strings.Contains(loc, "gitlab.test/oauth/authorize") {
 		t.Fatalf("location = %s", loc)
 	}
 }
@@ -55,10 +55,10 @@ func TestCompleteMemberOAuth(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := &Server{cfg: config.Config{GitHubAPIURL: apiSrv.URL}, store: st, log: slog.New(slog.NewTextHandler(io.Discard, nil))}
-	if err := s.completeMemberOAuth(t.Context(), "github", "ws_default", "alice", "", "token"); err != nil {
+	if err := s.completeMemberOAuth(t.Context(), "github", "ws_default", "alice", "", oauthToken{AccessToken: "token"}); err != nil {
 		t.Fatal(err)
 	}
-	items, err := st.ListMemberIdentities(t.Context(), "ws_default", "alice")
+	items, err := st.ListMemberIdentities(t.Context(), "alice")
 	if err != nil || len(items) != 1 || items[0].ExternalID != "42" {
 		t.Fatalf("items = %+v, err = %v", items, err)
 	}
@@ -78,10 +78,10 @@ func TestCompleteGitLabMemberOAuth(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := &Server{store: st, log: slog.New(slog.NewTextHandler(io.Discard, nil))}
-	if err := s.completeMemberOAuth(t.Context(), "gitlab", "ws_default", "alice", apiSrv.URL, "token"); err != nil {
+	if err := s.completeMemberOAuth(t.Context(), "gitlab", "ws_default", "alice", apiSrv.URL, oauthToken{AccessToken: "token"}); err != nil {
 		t.Fatal(err)
 	}
-	items, err := st.ListMemberIdentities(t.Context(), "ws_default", "alice")
+	items, err := st.ListMemberIdentities(t.Context(), "alice")
 	if err != nil || len(items) != 1 || items[0].Provider != "gitlab" || items[0].ExternalID != "7" {
 		t.Fatalf("items = %+v, err = %v", items, err)
 	}
@@ -101,10 +101,10 @@ func TestCompleteJiraMemberOAuth(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := &Server{cfg: config.Config{JiraAPIURL: apiSrv.URL}, store: st, log: slog.New(slog.NewTextHandler(io.Discard, nil))}
-	if err := s.completeMemberOAuth(t.Context(), "jira", "ws_default", "alice", "", "token"); err != nil {
+	if err := s.completeMemberOAuth(t.Context(), "jira", "ws_default", "alice", "", oauthToken{AccessToken: "token"}); err != nil {
 		t.Fatal(err)
 	}
-	items, _ := st.ListMemberIdentities(t.Context(), "ws_default", "alice")
+	items, _ := st.ListMemberIdentities(t.Context(), "alice")
 	if len(items) != 1 || items[0].Provider != "jira" || items[0].ExternalID != "acc-1" {
 		t.Fatalf("items = %+v", items)
 	}
@@ -124,10 +124,10 @@ func TestCompleteLinearMemberOAuth(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := &Server{store: st, log: slog.New(slog.NewTextHandler(io.Discard, nil))}
-	if err := s.completeMemberOAuth(t.Context(), "linear", "ws_default", "alice", apiSrv.URL, "token"); err != nil {
+	if err := s.completeMemberOAuth(t.Context(), "linear", "ws_default", "alice", apiSrv.URL, oauthToken{AccessToken: "token"}); err != nil {
 		t.Fatal(err)
 	}
-	items, _ := st.ListMemberIdentities(t.Context(), "ws_default", "alice")
+	items, _ := st.ListMemberIdentities(t.Context(), "alice")
 	if len(items) != 1 || items[0].Provider != "linear" || items[0].ExternalID != "usr-1" {
 		t.Fatalf("items = %+v", items)
 	}
@@ -155,7 +155,7 @@ func TestSlackOAuthStart(t *testing.T) {
 	if resp.StatusCode != http.StatusFound {
 		t.Fatalf("status = %d", resp.StatusCode)
 	}
-	if loc := resp.Header.Get("Location"); !strings.Contains(loc, "slack.com/oauth/v2/authorize") {
+	if loc, _ := followHandOff(t, client, ts.URL, resp); !strings.Contains(loc, "slack.com/oauth/v2/authorize") {
 		t.Fatalf("location = %s", loc)
 	}
 }

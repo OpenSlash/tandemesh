@@ -1,14 +1,16 @@
 import { useI18n } from '../lib/i18n'
-import { useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Boxes, MessageSquare, FileText, Mail, Bot, Plug, Copy, RefreshCw, Trash2, KeyRound } from 'lucide-react'
-import { api, hasFeature, type Connection, type Provider } from '../lib/api'
+import { Boxes, MessageSquare, FileText, Mail, Bot, Plug, Plus, Copy, RefreshCw, Trash2 } from 'lucide-react'
+import { api, hasFeature, type Connection, type ConnectionBinding, type Provider } from '../lib/api'
+import { Link } from 'react-router-dom'
 import { useWorkspace } from '../lib/workspace'
 import { Dialog, DialogContent } from '../components/ui/dialog'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { cn } from '../lib/utils'
-import { OAuthAppsDialog } from '../components/oauth-apps-dialog'
+import { OAuthAppForm, OAuthAppsDialog } from '../components/oauth-apps-dialog'
+import { openFlow } from '../lib/desktop'
 import { ResourcePicker, connectionScope, type ResourceSelection } from '../components/resource-picker'
 import { ProviderIcon } from '../components/provider-icon'
 import { Drawer } from '../components/ui/drawer'
@@ -27,9 +29,12 @@ export default function ProvidersPage() {
   const { workspaceId, workspaces } = useWorkspace()
   const qc = useQueryClient()
   const { data, isLoading, error } = useQuery({ queryKey: ['providers'], queryFn: api.providers })
+  // A flow finished in the system browser shows up as a new connection.
+  const [waiting, setWaiting] = useState<{ provider: string; seen: Record<string, string> } | null>(null)
   const { data: connectionsData } = useQuery({
     queryKey: ['connections', workspaceId],
     queryFn: () => api.connections(workspaceId),
+    refetchInterval: waiting ? 3000 : false,
   })
   const { data: capabilities } = useQuery({ queryKey: ['capabilities'], queryFn: api.capabilities })
   const showWebhook = capabilities?.webhook ?? false
@@ -60,11 +65,6 @@ export default function ProvidersPage() {
     queryFn: api.githubOAuthStatus,
     retry: false,
   })
-  const { data: githubApp } = useQuery({
-    queryKey: ['github-app'],
-    queryFn: api.githubAppStatus,
-    retry: false,
-  })
   const { data: oauthStatus } = useQuery({
     queryKey: ['oauth-status'],
     queryFn: api.oauthStatus,
@@ -89,19 +89,16 @@ export default function ProvidersPage() {
   const [results, setResults] = useState<Record<string, string>>({})
   const [connectFor, setConnectFor] = useState('')
   const [oauthOpen, setOauthOpen] = useState(false)
+  const [oauthProvider, setOauthProvider] = useState('')
   const [detailsFor, setDetailsFor] = useState('')
-  const [reuseConnectionId, setReuseConnectionId] = useState("")
   const [authKind, setAuthKind] = useState('token')
+  const [showAdvanced, setShowAdvanced] = useState(false)
   const [fields, setFields] = useState<Record<string, string>>({})
   const [token, setToken] = useState('')
   const [baseUrl, setBaseUrl] = useState('')
   const [instance, setInstance] = useState('')
-  const [selection, setSelection] = useState<ResourceSelection>({ instances: [], names: {} })
-  const [transition, setTransition] = useState('')
   const [syncDirection, setSyncDirection] = useState('read_write')
   const [webhookSecret, setWebhookSecret] = useState('')
-  const [commentTemplate, setCommentTemplate] = useState('')
-  const [states, setStates] = useState<{ id: string; name: string; group?: string }[]>([])
   const [connectionName, setConnectionName] = useState('')
   const [syncState, setSyncState] = useState<Record<string, string>>({})
   const [reauthFor, setReauthFor] = useState<Connection | null>(null)
@@ -111,6 +108,7 @@ export default function ProvidersPage() {
   const [editBaseUrl, setEditBaseUrl] = useState('')
   const [editInstance, setEditInstance] = useState('')
   const [editEnabled, setEditEnabled] = useState(true)
+  const [editFields, setEditFields] = useState<Record<string, string>>({})
   const [connectMsg, setConnectMsg] = useState('')
   const [bindingsFor, setBindingsFor] = useState<Connection | null>(null)
   const [bindingSelection, setBindingSelection] = useState<ResourceSelection>({ instances: [], names: {} })
@@ -119,24 +117,83 @@ export default function ProvidersPage() {
   const [bindingTrusted, setBindingTrusted] = useState(false)
   const [bindingAccountID, setBindingAccountID] = useState('')
   const [bindingWorkspace, setBindingWorkspace] = useState('')
-  const [bindingAgent, setBindingAgent] = useState('')
   const [accountsFor, setAccountsFor] = useState<Connection | null>(null)
   const [accountToken, setAccountToken] = useState('')
   const [accountKind, setAccountKind] = useState('user')
   const [accountLogin, setAccountLogin] = useState('')
   const [accountEmail, setAccountEmail] = useState('')
   const activeProvider = items.find((provider) => provider.id === connectFor)
+  const openBindings = (connection: Connection) => {
+    setBindingsFor(connection)
+    setBindingDirection(connection.syncDirection === 'read' ? 'read' : 'read_write')
+    setBindingAccountID('')
+    setBindingBacklink(false)
+    setBindingTrusted(false)
+  }
+  // A connection that is new, or updated by installing again, is where the
+  // flow landed.
+  const startFlow = async (provider: string, path: string) => {
+    if (await openFlow(path)) {
+      const seen: Record<string, string> = {}
+      for (const c of connections) if (c.provider === provider) seen[c.id] = c.updatedAt
+      setWaiting({ provider, seen })
+    }
+  }
+  const landed = (connection: Connection) => {
+    setConnectFor('')
+    setDetailsFor(connection.provider)
+    // An installed GitHub App or an authorized account binds nothing until
+    // its resources are picked.
+    if (items.find((p) => p.id === connection.provider)?.kind === 'task') openBindings(connection)
+  }
+  useEffect(() => {
+    if (!waiting) return
+    const done = connections.find((c) => c.provider === waiting.provider && waiting.seen[c.id] !== c.updatedAt)
+    if (!done) return
+    setWaiting(null)
+    landed(done)
+  }, [connections, waiting])
+  // The web console returns from installing with ?bind=<connection>.
+  const bindParam = new URLSearchParams(window.location.search).get('bind')
+  useEffect(() => {
+    const connection = bindParam ? connections.find((c) => c.id === bindParam) : undefined
+    if (!connection) return
+    window.history.replaceState(null, '', window.location.pathname)
+    landed(connection)
+  }, [bindParam, connections])
+  const openConnect = (p: Provider) => {
+    setConnectFor(p.id)
+    // The default tab sets its OAuth app (or GitHub App) up when missing.
+    setAuthKind(p.authOptions?.find((option) => option.default)?.kind ?? p.authOptions?.[0]?.kind ?? p.auth)
+    setConnectMsg('')
+    setShowAdvanced(false)
+    setFields({})
+    setToken('')
+    setBaseUrl('')
+    setInstance('')
+    setSyncDirection('read_write')
+    setConnectionName('')
+    setWebhookSecret('')
+  }
+  // GitHub App and OAuth hand off to GitHub; only the token is typed here.
+  const githubFlow = connectFor === 'github' && authKind !== 'token'
+  // Authorizing hands off to the platform, which returns to the bindings
+  // dialog, so resources and secrets are not typed beforehand.
+  const oauthFlow = authKind === 'oauth2' && oauthProviders.includes(connectFor)
+  const oauthSetup = authKind === 'oauth2' && !oauthProviders.includes(connectFor)
   const authOptions = activeProvider?.authOptions ?? []
   const selectedAuth = authOptions.find((option) => option.kind === authKind)
-  const configFields = selectedAuth?.fields?.length
-    ? selectedAuth.fields.filter((field) => (showWebhook || field.key !== 'webhookSecret') && !(reuseConnectionId && field.key === 'token'))
-    : (activeProvider?.configFields ?? []).filter(
-        (field) => (showWebhook || field.key !== 'webhookSecret') && !(reuseConnectionId && field.key === 'token') && !(authKind !== 'token' && authKind !== 'bot' && field.key === 'token'),
-      )
   // A site address (Jira) is typed as a credential; any other instance is a
-  // resource, picked from the platform's catalog when it has one.
+  // resource, bound after connecting.
+  const credentialField = (field: { key: string; type?: string }) =>
+    (showWebhook || field.key !== 'webhookSecret') && !(field.key === 'instance' && field.type !== 'url')
+  // An auth option lists its own fields, even when none remain to type.
+  const configFields = selectedAuth
+    ? (selectedAuth.fields ?? []).filter(credentialField)
+    : (activeProvider?.configFields ?? []).filter(
+        (field) => credentialField(field) && !(authKind !== 'token' && authKind !== 'bot' && field.key === 'token'),
+      )
   const instanceField = configFields.find((field) => field.key === 'instance')
-  const pickInstance = Boolean(instanceField) && instanceField?.type !== 'url'
   const fieldValue = (key: string) => {
     if (fields[key] !== undefined) return fields[key]
     if (key === 'token') return token
@@ -153,7 +210,7 @@ export default function ProvidersPage() {
     if (key === 'webhookSecret') setWebhookSecret(value)
   }
   const configReady = configFields.length > 0
-    ? configFields.every((field) => !field.required || (pickInstance && field.key === 'instance') || fieldValue(field.key).trim() !== '')
+    ? configFields.every((field) => !field.required || fieldValue(field.key).trim() !== '')
     : Boolean(token)
   const probe = useMutation({
     mutationFn: async (id: string) => ({ id, result: await api.probeProvider(id) }),
@@ -162,63 +219,33 @@ export default function ProvidersPage() {
     onError: (err, id) => setResults((prev) => ({ ...prev, [id]: errorMessage(err) })),
   })
   const connect = useMutation({
-    mutationFn: async () => {
-      const created = await api.connectProvider({
+    // Connecting checks and saves the credential; resources are picked
+    // afterwards in the bindings dialog, as after OAuth or the GitHub App.
+    mutationFn: () =>
+      api.connectProvider({
         provider: connectFor,
         token,
         baseUrl: baseUrl || undefined,
-        instance: instance || undefined,
+        instance: instanceField?.type === 'url' ? instance || undefined : undefined,
         name: connectionName || undefined,
         workspaceId,
-        reuseConnectionId: reuseConnectionId || undefined,
-        transition: transition || undefined,
         webhookSecret: webhookSecret || undefined,
-        commentTemplate: commentTemplate || undefined,
         fields: { ...fields, syncDirection: syncDirection },
-      })
-      if (activeProvider?.kind !== 'task') return { synced: 0 }
-      // Each picked resource is bound to this workspace; the first one came
-      // with the new connection, the rest reuse it.
-      const extra = pickInstance ? selection.instances.slice(1) : []
-      const connectionID = created.connection?.id ?? reuseConnectionId
-      for (const next of extra) {
-        await api.connectProvider({
-          provider: connectFor,
-          token: '',
-          workspaceId,
-          reuseConnectionId: connectionID,
-          instance: next,
-          name: selection.names[next],
-        })
-      }
-      let synced = 0
-      for (const next of [instance, ...extra].filter(Boolean)) {
-        synced += (await api.workSync(connectFor, next || undefined, workspaceId)).synced
-      }
-      return { synced }
-    },
-    onSuccess: (result) => {
-      setConnectMsg(activeProvider?.kind === 'task'
-        ? t('providers.connected', { count: result.synced })
-        : t('providers.connectedChat'))
+      }),
+    onSuccess: (created) => {
       qc.invalidateQueries({ queryKey: ['connections', workspaceId] })
       qc.invalidateQueries({ queryKey: ['connections', 'all'] })
-      setConnectFor('')
       setToken('')
       setWebhookSecret('')
       setConnectionName('')
+      if (activeProvider?.kind === 'task' && created.connection) {
+        landed(created.connection)
+      } else {
+        setConnectMsg(t('providers.connectedChat'))
+        setConnectFor('')
+      }
     },
     onError: (err) => setConnectMsg(errorMessage(err)),
-  })
-  const loadStates = useMutation({
-    mutationFn: () =>
-      api.integrationStates({
-        provider: connectFor,
-        token,
-        baseUrl: baseUrl || undefined,
-        instance,
-      }),
-    onSuccess: (result) => setStates(result.items),
   })
   const removeConnection = useMutation({
     mutationFn: (id: string) => api.deleteConnection(id),
@@ -265,18 +292,12 @@ export default function ProvidersPage() {
     enabled: !!bindingsFor,
   })
   const bindingTarget = bindingWorkspace || workspaceId
-  const { data: bindingAgentsData } = useQuery({
-    queryKey: ['agents', bindingTarget],
-    queryFn: () => api.agents(bindingTarget),
-    enabled: !!bindingsFor,
-  })
   const workspaceName = (id: string) => workspaces.find((w) => w.id === id)?.name ?? id
   const addBinding = useMutation({
     mutationFn: async () => {
       for (const externalId of bindingSelection.instances) {
         await api.createBinding(bindingsFor!.id, {
           workspaceId: bindingTarget,
-          agentId: bindingAgent || undefined,
           externalId,
           name: bindingSelection.names[externalId] || externalId,
           direction: bindingDirection,
@@ -287,15 +308,31 @@ export default function ProvidersPage() {
           },
         })
       }
+      // Sync now, as connecting used to, rather than at the next poll.
+      let synced = 0
+      for (const externalId of bindingSelection.instances) {
+        synced += (await api.workSync(bindingsFor!.provider, externalId, bindingTarget)).synced
+      }
+      return { bound: bindingSelection.instances.length, synced }
     },
-    onSuccess: () => {
+    onSuccess: (result) => {
       setBindingAccountID('')
       setBindingBacklink(false)
       setBindingTrusted(false)
-      setBindingAgent('')
+      setConnectMsg(t('providers.boundSynced', { bound: result.bound, count: result.synced }))
+      setBindingsFor(null)
       qc.invalidateQueries({ queryKey: ['bindings', bindingsFor?.id] })
       qc.invalidateQueries({ queryKey: ['connections'] })
     },
+  })
+  const toggleBacklink = useMutation({
+    mutationFn: ({ binding, on }: { binding: ConnectionBinding; on: boolean }) => {
+      const settings = { ...(binding.settings ?? {}) }
+      if (on) settings.backlink = 'true'
+      else delete settings.backlink
+      return api.patchBinding(binding.id, { settings })
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['connections'] }),
   })
   const removeBinding = useMutation({
     mutationFn: (id: string) => api.deleteBinding(id),
@@ -383,6 +420,7 @@ export default function ProvidersPage() {
         baseUrl: editBaseUrl,
         instance: editInstance,
         enabled: editEnabled,
+        fields: Object.fromEntries(Object.entries(editFields).filter(([, value]) => value.trim())),
       })
     },
     onSuccess: () => {
@@ -390,12 +428,20 @@ export default function ProvidersPage() {
       setEditFor(null)
     },
   })
+  const editAuthFields = (items.find((p) => p.id === editFor?.provider)?.authOptions ?? []).flatMap((option) => option.fields ?? [])
+  // The channel is the connection's instance; other editable fields are credentials.
+  const editChannelField = editAuthFields.find((field) => field.key === 'channel')
+  const editableFields = editAuthFields.filter(
+    (field, i, all) => field.edit && field.key !== 'channel' && all.findIndex((other) => other.key === field.key) === i,
+  )
+  const bindingOptions = items.find((p) => p.id === bindingsFor?.provider)?.bindingOptions ?? []
   const openEdit = (connection: Connection) => {
     setEditFor(connection)
     setEditName(connection.name)
     setEditBaseUrl(connection.baseUrl ?? '')
     setEditInstance(connection.instance)
     setEditEnabled(connection.enabled)
+    setEditFields({})
   }
 
   return (
@@ -405,9 +451,6 @@ export default function ProvidersPage() {
           <h1 className="text-[18px] font-semibold tracking-tight">{t('page.providers')}</h1>
           <p className="mt-0.5 text-[12px] text-muted">{t('providers.subtitle')}</p>
         </div>
-        <Button variant="secondary" size="sm" onClick={() => setOauthOpen(true)}>
-          <KeyRound className="mr-1.5 h-3.5 w-3.5" /> {t('oauthApps.title')}
-        </Button>
       </div>
 
       {error && <p className="mt-4 text-[12px] text-err">{String(error.message)}</p>}
@@ -462,8 +505,12 @@ export default function ProvidersPage() {
                       </div>
                     ))}
                     <div className="mt-2 flex flex-wrap items-center gap-1">
-                      <span className="rounded border border-line2 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-muted">
-                        {t('providers.auth', { auth: p.auth })}
+                      <span className="rounded border border-line2 px-1.5 py-0.5 text-[10px] text-muted">
+                        {t('providers.auth', {
+                          auth: (p.authOptions?.length ? p.authOptions : [{ kind: p.auth, labelKey: undefined }])
+                            .map((option) => t(option.labelKey ?? `providers.auth.${option.kind}`))
+                            .join(' / '),
+                        })}
                       </span>
                       {p.capabilities.map((c) => (
                         <span
@@ -478,22 +525,7 @@ export default function ProvidersPage() {
                       ))}
                       <button
                         className="ml-auto rounded border border-line2 px-1.5 py-0.5 text-[10px] text-muted hover:text-fg"
-                        onClick={() => {
-                          setConnectFor(p.id)
-                          const preferredAuth = p.authOptions?.find((option) => option.default)?.kind ?? p.authOptions?.[0]?.kind ?? p.auth
-                          setAuthKind(preferredAuth === 'oauth2' && !oauthProviders.includes(p.id) ? 'token' : preferredAuth)
-                          setConnectMsg('')
-                          setFields({})
-                          setToken('')
-                          setBaseUrl('')
-                          setInstance('')
-                          setStates([])
-                          setTransition('')
-                          setSyncDirection('read_write')
-                          setConnectionName('')
-                          setReuseConnectionId('')
-                          setWebhookSecret('')
-                        }}
+                        onClick={() => openConnect(p)}
                       >
                         {connections.some((c) => c.provider === p.id) ? t('providers.addConnection') : t('providers.connect')}
                       </button>
@@ -539,141 +571,196 @@ export default function ProvidersPage() {
           title={items.find((provider) => provider.id === detailsFor)?.name ?? detailsFor}
           description={t('providers.detailsDescription')}
         >
-      <section className="mt-8">
-        <h2 className="text-[13px] font-medium">{t('providers.connections')}</h2>
-        <div className="mt-2 space-y-2">
-          {connections.filter((connection) => connection.provider === detailsFor).map((connection) => {
-            return (
-              <div key={connection.id} className="rounded-lg border border-line bg-panel/40 p-3">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[12.5px] font-medium">{connection.name || connection.provider}</span>
-                  <span className="rounded border border-line2 px-1.5 py-0.5 text-[10px] text-muted">
-                    {connection.provider}
-                  </span>
-                  <span
-                    className={cn(
-                      'rounded px-1.5 py-0.5 text-[10px]',
-                      connection.status === 'connected'
-                        ? 'bg-ok/10 text-ok'
-                        : connection.status === 'needs_reauth'
-                          ? 'bg-warn/10 text-warn'
-                          : 'bg-panel2 text-muted',
-                    )}
-                  >
-                    {connection.status}
-                  </span>
-                  <span className="text-[10px] text-muted">{connection.authMethod}</span>
-                  <span className="font-mono text-[10.5px] text-muted">{connection.instance}</span>
-                  <div className="ml-auto flex items-center gap-2">
-                    {connection.status === 'needs_reauth' && (
-                      <Button
-                        size="sm"
-                        variant="primary"
-                        onClick={() => {
-                          if (connection.authMethod === 'oauth') {
-                            const params = new URLSearchParams({
-                              workspace: workspaceId,
-                              instance: connection.instance,
-                              name: connection.name,
-                              connectionId: connection.id,
-                            })
-                            window.location.href = `/api/v1/integrations/github/oauth/start?${params}`
-                          } else {
-                            setReauthFor(connection)
-                          }
-                        }}
-                      >
-                        {t('providers.reconnect')}
-                      </Button>
-                    )}
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => {
-                        setAccountsFor(connection)
-                        setAccountToken('')
-      setAccountKind('user')
-                        setAccountLogin('')
-                        setAccountEmail('')
-                      }}
-                    >
-                      <Plug className="h-3 w-3" /> {t('providers.accounts')}
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => {
-                        setBindingsFor(connection)
-                        setBindingDirection(connection.syncDirection === 'read' ? 'read' : 'read_write')
-                        setBindingAccountID('')
-                        setBindingBacklink(false)
-                        setBindingTrusted(false)
-                      }}
-                    >
-                      <Boxes className="h-3 w-3" /> {t('providers.bindings')}
-                    </Button>
-                    {showWebhook && (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        disabled={copyWebhook.isPending}
-                        onClick={() => copyWebhook.mutate(connection)}
-                      >
-                        <Copy className="h-3 w-3" /> {t('providers.copyWebhook')}
-                      </Button>
-                    )}
-                    {showWebhook && hasFeature(data?.items, connection.provider, 'webhook.register') && (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        disabled={registerWebhook.isPending}
-                        onClick={() => registerWebhook.mutate(connection)}
-                      >
-                        {t('providers.registerWebhook')}
-                      </Button>
-                    )}
-                    {items.find((provider) => provider.id === connection.provider)?.kind === 'task' && (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        disabled={syncConnection.isPending}
-                        onClick={() => syncConnection.mutate(connection)}
-                      >
-                        <RefreshCw className="h-3 w-3" /> {t('providers.sync')}
-                      </Button>
-                    )}
-                    <button
-                      className="rounded border border-line2 px-1.5 py-0.5 text-[10px] text-muted hover:text-fg"
-                      onClick={() => {
-                        setEditFor(connection)
-                        setEditName(connection.name)
-                        setEditBaseUrl(connection.baseUrl ?? '')
-                        setEditInstance(connection.instance)
-                                            setEditEnabled(connection.enabled)
-                      }}
-                    >
-                      {t('providers.edit')}
-                    </button>
-                    <button
-                      title={t('providers.delete')}
-                      className="text-muted hover:text-err"
-                      onClick={() => removeConnection.mutate(connection.id)}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+      {(() => {
+        const provider = items.find((item) => item.id === detailsFor)!
+        const own = connections.filter((connection) => connection.provider === detailsFor)
+        const isTask = provider.kind === 'task'
+        const backlinks = provider.features.includes('pullRequests')
+        return (
+          <div className="mt-6 space-y-7">
+            <DetailSection title={t('providers.d.connection')}>
+              <DetailCard
+                title={t('providers.d.teamTitle', { name: provider.name })}
+                action={
+                  <Button size="sm" variant={own.length ? 'ghost' : 'primary'} onClick={() => openConnect(provider)}>
+                    {own.length ? t('providers.addConnection') : t('providers.connect')}
+                  </Button>
+                }
+              >
+                {own.length === 0 ? (
+                  <p>{t(isTask ? 'providers.d.teamEmptyTask' : 'providers.d.teamEmpty', { name: provider.name })}</p>
+                ) : (
+                  <div className="space-y-2">
+                    {own.map((connection) => (
+                      <div key={connection.id} className="flex flex-wrap items-center gap-2 text-[12px]">
+                        <span className="font-medium text-fg">{connection.name || provider.name}</span>
+                        <span
+                          className={cn(
+                            'rounded px-1.5 py-0.5 text-[10px]',
+                            connection.status === 'connected' ? 'bg-ok/10 text-ok' : connection.status === 'needs_reauth' ? 'bg-warn/10 text-warn' : 'bg-panel2 text-muted',
+                          )}
+                        >
+                          {t(`providers.status.${connection.status}`)}
+                        </span>
+                        <span className="text-[10.5px] text-muted">
+                          {connection.accountLogin ? `@${connection.accountLogin}` : connection.authMethod === 'oauth' || connection.authMethod === 'oauth2' ? t('providers.d.viaOAuth') : t('providers.d.viaToken')}
+                        </span>
+                        {connection.baseUrl && <span className="truncate font-mono text-[10.5px] text-muted">{connection.baseUrl}</span>}
+                        {connection.listener && (
+                          <span
+                            className={cn('text-[10.5px]', connection.listener === 'connected' ? 'text-ok' : 'text-warn')}
+                            title={connection.listener === 'connected' ? undefined : connection.listener}
+                          >
+                            {t(connection.listener === 'connected' ? 'providers.listenerOn' : 'providers.listenerDown')}
+                          </span>
+                        )}
+                        <div className="ml-auto flex items-center gap-1">
+                          {connection.status === 'needs_reauth' && (
+                            <Button
+                              size="sm"
+                              variant="primary"
+                              onClick={() => {
+                                // Each connection signs in again the way it was made.
+                                if (connection.authMethod === 'github_app') {
+                                  void startFlow('github', `/api/v1/integrations/github/app/start?${new URLSearchParams({ workspace: workspaceId })}`)
+                                } else if (connection.authMethod === 'oauth' || connection.authMethod === 'oauth2') {
+                                  const params = new URLSearchParams({ workspace: workspaceId, instance: connection.instance, baseUrl: connection.baseUrl ?? '', name: connection.name, connectionId: connection.id })
+                                  void startFlow(connection.provider, `/api/v1/integrations/${connection.provider}/oauth/start?${params}`)
+                                } else {
+                                  setReauthFor(connection)
+                                }
+                              }}
+                            >
+                              {t('providers.reconnect')}
+                            </Button>
+                          )}
+                          {isTask && (
+                            <Button size="sm" variant="ghost" disabled={syncConnection.isPending} onClick={() => syncConnection.mutate(connection)}>
+                              <RefreshCw className="h-3 w-3" /> {t('providers.sync')}
+                            </Button>
+                          )}
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => {
+                              setEditFor(connection)
+                              setEditName(connection.name)
+                              setEditBaseUrl(connection.baseUrl ?? '')
+                              setEditInstance(connection.instance)
+                              setEditEnabled(connection.enabled)
+                            }}
+                          >
+                            {t('providers.edit')}
+                          </Button>
+                          <button title={t('providers.delete')} className="px-1 text-muted hover:text-err" onClick={() => removeConnection.mutate(connection.id)}>
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                        {syncState[connection.id] && <p className="w-full text-[10.5px] text-muted">{syncState[connection.id]}</p>}
+                      </div>
+                    ))}
                   </div>
-                </div>
-                <div className="mt-1 flex flex-wrap items-center gap-2 text-[10.5px] text-muted">
-                  <span>
-                    {t('providers.config')}: {connection.baseUrl || 'default'}
-                  </span>
-                  <span>|</span>
-                  <span>to</span>
-                  <span>|</span>
-                  <span>{new Date(connection.createdAt).toLocaleDateString()}</span>
-                </div>
-                {connection.status === 'connected' && <ConnectionSyncStatus connectionId={connection.id} />}
-                {showWebhook && <ConnectionDeliveries automationId={connection.id} />}
+                )}
+              </DetailCard>
+              {isTask && (
+                <PersonalAccount
+                  provider={provider}
+                  workspaceId={workspaceId}
+                  oauthReady={provider.id === 'github' ? Boolean(githubOAuth?.enabled) : oauthProviders.includes(provider.id)}
+                  onConfigureOAuth={() => {
+                    setConnectFor('')
+                    setOauthProvider(provider.id)
+                    setOauthOpen(true)
+                  }}
+                />
+              )}
+            </DetailSection>
+
+            {isTask && own.length > 0 && (
+              <DetailSection title={t('providers.d.sync')}>
+                {own.map((connection) => (
+                  <DetailCard
+                    key={connection.id}
+                    title={own.length > 1 ? `${t('providers.d.syncTitle')} · ${connection.name}` : t('providers.d.syncTitle')}
+                    description={t('providers.d.syncHint', { name: provider.name })}
+                    action={
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => openBindings(connection)}
+                      >
+                        <Plus className="h-3 w-3" /> {t('providers.d.newSync')}
+                      </Button>
+                    }
+                  >
+                    {(connection.allBindings ?? []).length === 0 ? (
+                      <p className="text-muted/70">{t('providers.noBindings')}</p>
+                    ) : (
+                      <div className="divide-y divide-line">
+                        {(connection.allBindings ?? []).map((binding) => (
+                          <div key={binding.id} className="flex items-center gap-2 py-2 text-[12px]">
+                            <span className="min-w-0 truncate text-fg">{binding.name || binding.externalId}</span>
+                            <span className="rounded border border-line2 px-1.5 py-0.5 text-[10px] text-muted">{workspaceName(binding.workspaceId)}</span>
+                            {backlinks && (
+                              <label className="ml-auto flex items-center gap-1.5 text-[11px] text-muted" title={t('providers.d.backlinkHint')}>
+                                <Switch
+                                  checked={binding.settings?.backlink === 'true'}
+                                  onChange={(on) => toggleBacklink.mutate({ binding, on })}
+                                />
+                                {t('providers.d.backlink')}
+                              </label>
+                            )}
+                            <button
+                              className={cn('text-muted hover:text-err', !backlinks && 'ml-auto')}
+                              onClick={() => removeBinding.mutate(binding.id)}
+                              aria-label={t('providers.delete')}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </DetailCard>
+                ))}
+              </DetailSection>
+            )}
+
+            {own.length > 0 && (
+              <DetailSection title={t('providers.d.advanced')}>
+                {own.map((connection) => (
+                  <details key={connection.id} className="rounded-xl border border-line bg-panel/40 px-4 py-3 text-[12px] text-muted">
+                    <summary className="cursor-pointer select-none text-fg">
+                      {own.length > 1 ? connection.name : t('providers.d.advancedHint')}
+                    </summary>
+                    <div className="mt-3 space-y-3">
+                      <div className="flex flex-wrap gap-1">
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => {
+                            setAccountsFor(connection)
+                            setAccountToken('')
+                            setAccountKind('user')
+                            setAccountLogin('')
+                            setAccountEmail('')
+                          }}
+                        >
+                          <Plug className="h-3 w-3" /> {t('providers.accounts')}
+                        </Button>
+                        {showWebhook && (
+                          <Button size="sm" variant="ghost" disabled={copyWebhook.isPending} onClick={() => copyWebhook.mutate(connection)}>
+                            <Copy className="h-3 w-3" /> {t('providers.copyWebhook')}
+                          </Button>
+                        )}
+                        {showWebhook && hasFeature(data?.items, connection.provider, 'webhook.register') && (
+                          <Button size="sm" variant="ghost" disabled={registerWebhook.isPending} onClick={() => registerWebhook.mutate(connection)}>
+                            {t('providers.registerWebhook')}
+                          </Button>
+                        )}
+                      </div>
+                      {connection.status === 'connected' && <ConnectionSyncStatus connectionId={connection.id} />}
+                      {showWebhook && <ConnectionDeliveries automationId={connection.id} />}
                 {connection.provider === 'jira' && (
                   <div className="mt-2 space-y-1">
                     <Button
@@ -737,14 +824,14 @@ export default function ProvidersPage() {
                 {syncState[connection.id] && (
                   <p className="mt-1 text-[10.5px] text-muted">{syncState[connection.id]}</p>
                 )}
-              </div>
-            )
-          })}
-          {connections.filter((connection) => connection.provider === detailsFor).length === 0 && (
-            <p className="text-[11.5px] text-muted">{t('providers.noConnections')}</p>
-          )}
-        </div>
-      </section>
+                    </div>
+                  </details>
+                ))}
+              </DetailSection>
+            )}
+          </div>
+        )
+      })()}
 
         </Drawer>
       )}
@@ -753,8 +840,8 @@ export default function ProvidersPage() {
 
       <Dialog open={!!connectFor} onOpenChange={(open) => !open && setConnectFor('')}>
         <DialogContent
-          title={t('providers.connect') + (connectFor ? ` · ${connectFor}` : '')}
-          description={activeProvider?.kind === 'task' ? t('providers.connectHint') : t('providers.connectHintChat')}
+          title={t('providers.connect') + (connectFor ? ` · ${activeProvider?.name ?? connectFor}` : '')}
+          description={githubFlow ? undefined : activeProvider?.kind === 'task' ? t('providers.connectHint') : t('providers.connectHintChat')}
         >
           <form
             className="flex flex-col gap-3"
@@ -763,6 +850,11 @@ export default function ProvidersPage() {
               connect.mutate()
             }}
           >
+            {waiting?.provider === connectFor && (
+              <p className="rounded-md border border-accent/40 bg-accent/5 px-3 py-2 text-[11.5px] leading-5 text-fg">
+                {t('providers.waitingBrowser')}
+              </p>
+            )}
             {authOptions.length > 1 && (
               <div className="flex flex-wrap gap-1.5">
                 {authOptions.map((option) => (
@@ -777,29 +869,40 @@ export default function ProvidersPage() {
                 ))}
               </div>
             )}
-            {connections.some((c) => c.provider === connectFor) && (
-              <label className="text-[12px] text-muted">
-                {t('providers.useExisting')}
-                <select
-                  className="mt-1 h-8 w-full rounded-md border border-line2 bg-panel px-2 text-[12px]"
-                  value={reuseConnectionId}
-                  onChange={(e) => {
-                    const id = e.target.value
-                    setReuseConnectionId(id)
-                    const source = connections.find((c) => c.id === id)
-                    if (source) setFieldValue('baseUrl', source.baseUrl || '')
-                  }}
-                >
-                  <option value="">{t('providers.newApiKey')}</option>
-                  {connections.filter((c) => c.provider === connectFor).map((c) => (
-                    <option key={c.id} value={c.id}>{c.name || c.instance}</option>
-                  ))}
-                </select>
-              </label>
+            {githubFlow ? (
+              <GithubConnect
+                onStart={(path) => void startFlow('github', path)}
+                onLinking={() => {
+                  setConnectFor('')
+                  setDetailsFor('github')
+                }}
+                kind={authKind}
+                workspaceId={workspaceId}
+                connectionName={connectionName}
+                onConnectionName={setConnectionName}
+              />
+            ) : (
+            <>
+            {connectFor === 'github' && (
+              <p className="rounded-md border border-line2 bg-panel2/40 px-3 py-2.5 text-[11.5px] leading-5 text-muted">
+                {t('providers.github.token')}{' '}
+                <a className="text-accent2 hover:underline" href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noreferrer">
+                  {t('providers.github.createToken')}
+                </a>
+              </p>
             )}
-            {configFields.length > 0 ? configFields
-              // The resource picker below fills in the instance.
-              .filter((field) => !(pickInstance && field.key === 'instance'))
+            {oauthSetup && (
+              <div className="rounded-md border border-line2 bg-panel2/40 px-3 py-2.5">
+                <p className="mb-2 text-[12px] font-medium text-fg">{t('oauthApps.needed', { name: activeProvider?.name ?? connectFor })}</p>
+                <OAuthAppForm provider={connectFor} />
+              </div>
+            )}
+            {!oauthSetup && (
+            <>
+            {configFields.length > 0 ? [
+              ...configFields.filter((field) => !field.advanced),
+              ...(showAdvanced ? configFields.filter((field) => field.advanced) : []),
+            ]
               .map((field, index) => {
               const label = field.labelKey ? t(field.labelKey) : field.label ?? field.key
               const value = fieldValue(field.key)
@@ -843,7 +946,7 @@ export default function ProvidersPage() {
                   )}
                 </label>
               )
-            }) : (
+            }) : !selectedAuth && !oauthFlow && (
               <>
                 <label className="text-[12px] text-muted">
                   {t('providers.token')}
@@ -853,46 +956,12 @@ export default function ProvidersPage() {
                   {t('providers.baseUrl')}
                   <Input className="mt-1" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="https://api.example.com" />
                 </label>
-                <label className="text-[12px] text-muted">
-                  {t('providers.instance')}
-                  <Input className="mt-1" value={instance} onChange={(e) => setInstance(e.target.value)} placeholder="workspace/project" />
-                </label>
               </>
             )}
-            {pickInstance && (
-              <ResourcePicker
-                provider={connectFor}
-                token={fieldValue('token')}
-                baseUrl={fieldValue('baseUrl')}
-                connectionId={reuseConnectionId || undefined}
-                initial={connectionScope(connections.find((c) => c.id === reuseConnectionId))}
-                placeholder={instanceField?.placeholder}
-                workspaceId={workspaceId}
-                onChange={(next) => {
-                  setSelection(next)
-                  setFieldValue('instance', next.instances[0] ?? '')
-                }}
-              />
-            )}
-            {oauthProviders.includes(connectFor) && (
-              <Button
-                type="button"
-                variant="primary"
-                onClick={() => {
-                  const params = new URLSearchParams({
-                    workspace: workspaceId,
-                    instance: fieldValue('instance'),
-                    baseUrl: fieldValue('baseUrl'),
-                    channel: fieldValue('channel'),
-                    name: connectionName,
-                    email: fieldValue('email'),
-                    syncDirection,
-                  })
-                  window.location.href = `/api/v1/integrations/${connectFor}/oauth/start?${params.toString()}`
-                }}
-              >
-                <Plug className="h-3.5 w-3.5" /> {t('providers.authorizeOAuth')}
-              </Button>
+            {configFields.some((field) => field.advanced) && !showAdvanced && (
+              <button type="button" className="self-start text-[11px] text-muted hover:text-fg" onClick={() => setShowAdvanced(true)}>
+                {t('providers.advanced')}
+              </button>
             )}
             <label className="text-[12px] text-muted">
               {t('providers.connectionName')}
@@ -916,16 +985,7 @@ export default function ProvidersPage() {
                     <option value="read">{t('providers.syncRead')}</option>
                   </select>
                 </label>
-                <label className="text-[12px] text-muted">
-                  {t('providers.commentTemplate')}
-                  <textarea
-                    className="mt-1 min-h-20 w-full rounded-md border border-line2 bg-panel px-2 py-1 font-mono text-[11px]"
-                    value={commentTemplate}
-                    onChange={(e) => setCommentTemplate(e.target.value)}
-                    placeholder="{{status}} · {{branch}} · {{url}}"
-                  />
-                </label>
-                {!configFields.some((field) => field.key === 'webhookSecret') && (
+                {!oauthFlow && !configFields.some((field) => field.key === 'webhookSecret') && (
                   <label className="text-[12px] text-muted">
                     {t('providers.webhookSecret')}
                     <Input
@@ -937,75 +997,36 @@ export default function ProvidersPage() {
                     />
                   </label>
                 )}
-                <label className="text-[12px] text-muted">
-                  {t('providers.transition')}
-                  <div className="mt-1 flex gap-2">
-                    {states.length > 0 ? (
-                      <select
-                        className="h-8 min-w-0 flex-1 rounded-md border border-line2 bg-panel px-2 text-[13px]"
-                        value={transition}
-                        onChange={(e) => setTransition(e.target.value)}
-                      >
-                        <option value="">{t('providers.selectState')}</option>
-                        {states.map((state) => (
-                          <option key={state.id} value={state.id}>
-                            {state.name}
-                          </option>
-                        ))}
-                      </select>
-                    ) : (
-                      <Input
-                        className="min-w-0 flex-1"
-                        value={transition}
-                        onChange={(e) => setTransition(e.target.value)}
-                        placeholder="state-uuid"
-                      />
-                    )}
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      disabled={!token || !instance || loadStates.isPending}
-                      onClick={() => loadStates.mutate()}
-                    >
-                      {t('providers.loadStates')}
-                    </Button>
-                  </div>
-                </label>
               </>
             )}
-            {connectFor === 'github' && authKind === 'oauth2' && githubOAuth?.enabled && (
-              <Button
-                type="button"
-                variant="primary"
-                onClick={() => {
-                  const params = new URLSearchParams({
-                    workspace: workspaceId,
-                    instance,
-                    name: connectionName,
-                  })
-                  window.location.href = `/api/v1/integrations/github/oauth/start?${params}`
-                }}
-              >
-                {t('providers.authorizeGithub')}
-              </Button>
+            </>
             )}
-            {connectFor === 'github' && authKind === 'app' && githubApp?.enabled && (
-              <Button
-                type="button"
-                variant="primary"
-                onClick={() => {
-                  const params = new URLSearchParams({ workspace: workspaceId, name: connectionName })
-                  window.location.href = `/api/v1/integrations/github/app/start?${params}`
-                }}
-              >
-                {t('providers.installGithubApp')}
-              </Button>
+            </>
             )}
             {connect.error && <p className="text-[12px] text-err">{String(connect.error.message)}</p>}
             <div className="flex justify-end gap-2">
               <Button type="button" variant="ghost" onClick={() => setConnectFor('')}>
                 {t('common.cancel')}
               </Button>
+              {oauthFlow && connectFor !== 'github' && (
+                <Button
+                  type="button"
+                  variant="primary"
+                  onClick={() => {
+                    const params = new URLSearchParams({
+                      workspace: workspaceId,
+                      baseUrl: fieldValue('baseUrl'),
+                      instance: instanceField?.type === 'url' ? fieldValue('instance') : '',
+                      channel: fieldValue('channel'),
+                      name: connectionName,
+                      syncDirection,
+                    })
+                    void startFlow(connectFor, `/api/v1/integrations/${connectFor}/oauth/start?${params.toString()}`)
+                  }}
+                >
+                  <Plug className="h-3.5 w-3.5" /> {t('providers.authorizeOAuth')}
+                </Button>
+              )}
               {(authKind === 'token' || authKind === 'bot') && (
                 <Button type="submit" variant="primary" disabled={!configReady || connect.isPending}>
                   {connect.isPending ? t('providers.connecting') : t('providers.connect')}
@@ -1145,20 +1166,20 @@ export default function ProvidersPage() {
               </div>
             )}
             <form
-              className="flex flex-wrap items-end gap-2"
+              className="flex flex-col gap-3"
               onSubmit={(e) => {
                 e.preventDefault()
                 if (bindingSelection.instances.length > 0) addBinding.mutate()
               }}
             >
-              <label className="text-[11px] text-muted">
+              <div className="flex flex-wrap items-end gap-2">
+              <label className="flex flex-col text-[11px] text-muted">
                 {t('providers.bindingWorkspace')}
                 <select
                   className="mt-1 h-8 rounded-md border border-line2 bg-panel px-2 text-[11px]"
                   value={bindingTarget}
                   onChange={(e) => {
                     setBindingWorkspace(e.target.value)
-                    setBindingAgent('')
                   }}
                 >
                   {workspaces.map((w) => (
@@ -1166,7 +1187,7 @@ export default function ProvidersPage() {
                   ))}
                 </select>
               </label>
-              <label className="text-[11px] text-muted">
+              <label className="flex flex-col text-[11px] text-muted">
                 {t('providers.syncDirection')}
                 <select
                   className="mt-1 h-8 rounded-md border border-line2 bg-panel px-2 text-[11px]"
@@ -1177,7 +1198,8 @@ export default function ProvidersPage() {
                   <option value="read">{t('providers.syncRead')}</option>
                 </select>
               </label>
-              <label className="text-[11px] text-muted">
+              {(bindingAccountsData?.items ?? []).length > 1 && (
+              <label className="flex flex-col text-[11px] text-muted">
                 {t('providers.account')}
                 <select
                   className="mt-1 h-8 rounded-md border border-line2 bg-panel px-2 text-[11px]"
@@ -1192,32 +1214,34 @@ export default function ProvidersPage() {
                   ))}
                 </select>
               </label>
-              <label className="text-[11px] text-muted">
-                {t('providers.bindingAgent')}
-                <select
-                  className="mt-1 h-8 rounded-md border border-line2 bg-panel px-2 text-[11px]"
-                  value={bindingAgent}
-                  onChange={(e) => setBindingAgent(e.target.value)}
-                >
-                  <option value="">{t('providers.bindingSyncOnly')}</option>
-                  {(bindingAgentsData?.items ?? []).map((agent) => (
-                    <option key={agent.id} value={agent.id}>{agent.name}</option>
-                  ))}
-                </select>
-              </label>
-              <label className="flex items-center gap-1.5 pb-1.5 text-[11px] text-muted">
+              )}
+              </div>
+              {bindingOptions.length > 0 && (
+              <div className="flex flex-wrap gap-3">
+              {bindingOptions.includes('backlink') && (
+              <label className="flex items-center gap-1.5 text-[11px] text-muted">
                 <input type="checkbox" checked={bindingBacklink} onChange={(e) => setBindingBacklink(e.target.checked)} />
                 {t('providers.prBacklink')}
               </label>
-              <label className="flex items-center gap-1.5 pb-1.5 text-[11px] text-muted">
+              )}
+              {bindingOptions.includes('trustedAuthorsOnly') && (
+              <label className="flex items-center gap-1.5 text-[11px] text-muted">
                 <input type="checkbox" checked={bindingTrusted} onChange={(e) => setBindingTrusted(e.target.checked)} />
                 {t('providers.trustedAuthorsOnly')}
               </label>
-              <Button type="submit" size="sm" variant="primary" disabled={bindingSelection.instances.length === 0 || addBinding.isPending}>
-                {t('common.add')}
-              </Button>
+              )}
+              </div>
+              )}
+              {addBinding.error && <p className="text-[11.5px] text-err">{addBinding.error.message}</p>}
+              <div className="flex justify-end gap-2">
+                <Button type="button" variant="ghost" onClick={() => setBindingsFor(null)}>
+                  {(bindingData?.items ?? []).length > 0 ? t('common.done') : t('providers.bindLater')}
+                </Button>
+                <Button type="submit" variant="primary" disabled={bindingSelection.instances.length === 0 || addBinding.isPending}>
+                  {addBinding.isPending ? t('providers.syncing') : t('providers.bindAndSync')}
+                </Button>
+              </div>
             </form>
-            {addBinding.error && <p className="text-[11.5px] text-err">{addBinding.error.message}</p>}
           </div>
         </DialogContent>
       </Dialog>
@@ -1259,7 +1283,7 @@ export default function ProvidersPage() {
 
       <Dialog open={!!editFor} onOpenChange={(open) => !open && setEditFor(null)}>
         <DialogContent
-          title={`${t('providers.edit')} · ${editFor?.provider ?? ''}`}
+          title={`${t('providers.edit')} · ${editFor?.name ?? editFor?.provider ?? ''}`}
           description={t('providers.config')}
         >
           <form
@@ -1273,14 +1297,42 @@ export default function ProvidersPage() {
               {t('providers.connectionName')}
               <Input className="mt-1" value={editName} onChange={(e) => setEditName(e.target.value)} />
             </label>
-            <label className="text-[12px] text-muted">
-              {t('providers.baseUrl')}
-              <Input className="mt-1" value={editBaseUrl} onChange={(e) => setEditBaseUrl(e.target.value)} />
-            </label>
-            <label className="text-[12px] text-muted">
-              {t('providers.instance')}
-              <Input className="mt-1" value={editInstance} onChange={(e) => setEditInstance(e.target.value)} />
-            </label>
+            {/* Chat platforms have no self-hosted API to point at. */}
+            {items.find((p) => p.id === editFor?.provider)?.kind !== 'chat' && (
+              <label className="text-[12px] text-muted">
+                {t('providers.baseUrl')}
+                <Input className="mt-1" value={editBaseUrl} onChange={(e) => setEditBaseUrl(e.target.value)} />
+              </label>
+            )}
+            {/* A chat connection's instance is the channel it posts to. */}
+            {items.find((p) => p.id === editFor?.provider)?.kind === 'chat' ? (
+              <label className="text-[12px] text-muted">
+                {t('providers.channel')}
+                <Input className="mt-1" value={editInstance} placeholder="C01234567" onChange={(e) => setEditInstance(e.target.value)} />
+                {editChannelField?.helpKey && (
+                  <span className="mt-1 block text-[10.5px] text-muted/70">{t(editChannelField.helpKey)}</span>
+                )}
+              </label>
+            ) : (
+              <label className="text-[12px] text-muted">
+                {t('providers.instance')}
+                <Input className="mt-1" value={editInstance} onChange={(e) => setEditInstance(e.target.value)} />
+              </label>
+            )}
+            {/* Credential fields the platform lets change after connecting. */}
+            {editableFields.map((field) => (
+              <label key={field.key} className="text-[12px] text-muted">
+                {field.labelKey ? t(field.labelKey) : field.label ?? field.key}
+                <Input
+                  className="mt-1"
+                  type={field.secret ? 'password' : 'text'}
+                  value={editFields[field.key] ?? ''}
+                  placeholder={field.placeholder}
+                  onChange={(e) => setEditFields((prev) => ({ ...prev, [field.key]: e.target.value }))}
+                />
+                {field.helpKey && <span className="mt-1 block text-[10.5px] text-muted/70">{t(field.helpKey)}</span>}
+              </label>
+            ))}
             <label className="flex items-center gap-2 text-[12px] text-muted">
               <input type="checkbox" checked={editEnabled} onChange={(e) => setEditEnabled(e.target.checked)} />
               {t('providers.enabled')}
@@ -1297,7 +1349,7 @@ export default function ProvidersPage() {
           </form>
         </DialogContent>
       </Dialog>
-      <OAuthAppsDialog open={oauthOpen} onOpenChange={setOauthOpen} />
+      <OAuthAppsDialog open={oauthOpen} onOpenChange={setOauthOpen} provider={oauthProvider} />
     </div>
   )
 }
@@ -1367,5 +1419,228 @@ function ConnectionSyncStatus({ connectionId }: { connectionId: string }) {
         <span className="text-ok">OK</span>
       )}
     </div>
+  )
+}
+
+/**
+ * Connects GitHub through the App or OAuth. Both hand off to GitHub; when
+ * the App or the OAuth app is missing, this sets it up first instead of
+ * asking for environment variables.
+ */
+function GithubConnect({
+  onStart,
+  onLinking,
+  kind,
+  workspaceId,
+  connectionName,
+  onConnectionName,
+}: {
+  onStart: (path: string) => void
+  /** Linking a personal account went to the browser; its card shows the result. */
+  onLinking: () => void
+  kind: string
+  workspaceId: string
+  connectionName: string
+  onConnectionName: (name: string) => void
+}) {
+  const { t } = useI18n()
+  const qc = useQueryClient()
+  const { data: app } = useQuery({ queryKey: ['github-app'], queryFn: api.githubAppStatus, retry: false })
+  const { data: oauth } = useQuery({ queryKey: ['github-oauth'], queryFn: api.githubOAuthStatus, retry: false })
+  const { data: caps } = useQuery({ queryKey: ['capabilities'], queryFn: api.capabilities, retry: false })
+  const forget = useMutation({
+    mutationFn: api.deleteGithubApp,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['github-app'] })
+      qc.invalidateQueries({ queryKey: ['github-oauth'] })
+    },
+  })
+  const box = 'rounded-md border border-line2 bg-panel2/40 px-3 py-2.5 text-[11.5px] leading-5 text-muted'
+  const link = 'text-accent2 underline-offset-2 hover:underline'
+  const go = (path: string, params: Record<string, string>) => {
+    onStart(`/api/v1/integrations/github/${path}?${new URLSearchParams({ workspace: workspaceId, ...params })}`)
+  }
+  const nameField = (
+    <label className="text-[12px] text-muted">
+      {t('providers.connectionName')}
+      <Input
+        className="mt-1"
+        value={connectionName}
+        onChange={(e) => onConnectionName(e.target.value)}
+        placeholder={t('providers.connectionNameFor', { name: 'GitHub' })}
+      />
+    </label>
+  )
+
+  if (kind === 'oauth2') {
+    if (!oauth?.enabled) {
+      return (
+        <div className={box}>
+          <p className="font-medium text-fg">{t('providers.github.oauthMissingTitle')}</p>
+          <p className="mb-2.5 mt-1">{t('providers.github.oauthMissing')}</p>
+          <OAuthAppForm provider="github" />
+        </div>
+      )
+    }
+    return (
+      <>
+        <p className={box}>{t('providers.github.oauthPersonal')}</p>
+        <Button
+          type="button"
+          variant="primary"
+          onClick={() => void openFlow(`/api/v1/integrations/github/oauth/start?${new URLSearchParams({ workspace: workspaceId, memberId: 'me' })}`).then(onLinking)}
+        >
+          <Plug className="h-3.5 w-3.5" /> {t('providers.github.linkAccount')}
+        </Button>
+      </>
+    )
+  }
+
+  if (!app?.enabled) {
+    return (
+      <>
+        <div className={box}>
+          <p className="font-medium text-fg">{t('providers.github.appSetupTitle')}</p>
+          <p className="mt-1">{t('providers.github.appSetup')}</p>
+          {!caps?.webhook && <p className="mt-2 text-[10.5px] text-muted/80">{t('providers.github.appPolling')}</p>}
+          <p className="mt-1 text-[10.5px] text-muted/80">{t('providers.github.appEnv')}</p>
+        </div>
+        <Button type="button" variant="primary" onClick={() => go('app/manifest', {})}>
+          <Plug className="h-3.5 w-3.5" /> {t('providers.github.createApp')}
+        </Button>
+      </>
+    )
+  }
+  return (
+    <>
+      <div className={box}>
+        <p>{t('providers.github.appReady')}</p>
+        <p className="mt-1.5 flex flex-wrap items-center gap-x-3 text-[11px]">
+          <a className={link} href={app.htmlUrl} target="_blank" rel="noreferrer">{app.slug} ↗</a>
+          {app.source === 'console' && (
+            <button
+              type="button"
+              className="text-muted hover:text-err"
+              disabled={forget.isPending}
+              onClick={() => window.confirm(t('providers.github.forgetConfirm')) && forget.mutate()}
+            >
+              {t('providers.github.forgetApp')}
+            </button>
+          )}
+        </p>
+      </div>
+      {nameField}
+      <Button type="button" variant="primary" onClick={() => go('app/start', { name: connectionName })}>
+        <Plug className="h-3.5 w-3.5" /> {t('providers.installGithubApp')}
+      </Button>
+    </>
+  )
+}
+
+/** Providers whose OAuth can link a member's own account (see completeMemberOAuth). */
+const MEMBER_OAUTH = ['github', 'gitlab', 'jira', 'linear']
+
+function DetailSection({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section>
+      <h3 className="mb-2.5 text-[12px] font-medium text-fg">{title}</h3>
+      <div className="space-y-3">{children}</div>
+    </section>
+  )
+}
+
+function DetailCard({ title, description, action, children }: { title: string; description?: string; action?: ReactNode; children?: ReactNode }) {
+  return (
+    <div className="rounded-xl border border-line bg-panel/40 px-4 py-3.5">
+      <div className="flex items-start gap-3">
+        <div className="min-w-0 flex-1">
+          <p className="text-[13px] font-medium text-fg">{title}</p>
+          {description && <p className="mt-1 text-[11.5px] leading-5 text-muted">{description}</p>}
+        </div>
+        {action}
+      </div>
+      {children && <div className="mt-3 text-[11.5px] leading-5 text-muted">{children}</div>}
+    </div>
+  )
+}
+
+function Switch({ checked, onChange }: { checked: boolean; onChange: (checked: boolean) => void }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      onClick={() => onChange(!checked)}
+      className={cn('relative h-4 w-7 shrink-0 rounded-full transition-colors', checked ? 'bg-ok' : 'bg-line2')}
+    >
+      <span className={cn('absolute top-0.5 h-3 w-3 rounded-full bg-white transition-all', checked ? 'left-3.5' : 'left-0.5')} />
+    </button>
+  )
+}
+
+/**
+ * The viewer's own account on a platform. Linked, what they create there
+ * and what is assigned to them follows them, instead of the team bot.
+ */
+function PersonalAccount({
+  provider,
+  workspaceId,
+  oauthReady,
+  onConfigureOAuth,
+}: {
+  provider: Provider
+  workspaceId: string
+  oauthReady: boolean
+  onConfigureOAuth: () => void
+}) {
+  const { t } = useI18n()
+  const qc = useQueryClient()
+  const { data } = useQuery({ queryKey: ['member-identities', workspaceId], queryFn: () => api.memberIdentities(workspaceId) })
+  const mine = (data?.items ?? []).filter((item) => item.provider === provider.id && item.memberId === 'me')
+  const unlink = useMutation({
+    mutationFn: async () => {
+      for (const item of mine) await api.deleteMemberIdentity(item.id)
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['member-identities', workspaceId] }),
+  })
+  const viaOAuth = MEMBER_OAUTH.includes(provider.id)
+  const link = () => {
+    const params = new URLSearchParams({ workspace: workspaceId, memberId: 'me' })
+    void openFlow(`/api/v1/integrations/${provider.id}/oauth/start?${params}`)
+  }
+  const login = mine[0]?.login
+  return (
+    <DetailCard
+      title={t('providers.d.personalTitle', { name: provider.name })}
+      description={login ? t('providers.d.personalLinked', { login }) : t('providers.d.personalHint', { name: provider.name })}
+      action={
+        login ? (
+          <Button size="sm" variant="ghost" disabled={unlink.isPending} onClick={() => unlink.mutate()}>
+            {t('providers.d.unlink')}
+          </Button>
+        ) : viaOAuth && oauthReady ? (
+          <Button size="sm" variant="primary" onClick={link}>
+            {t('providers.d.link', { name: provider.name })}
+          </Button>
+        ) : undefined
+      }
+    >
+      {!login && !viaOAuth && (
+        <p>
+          {t('providers.d.personalToken', { name: provider.name })}{' '}
+          <Link to="/settings/account" className="text-accent2 underline-offset-2 hover:underline">
+            {t('providers.d.openAccount')}
+          </Link>
+        </p>
+      )}
+      {!login && viaOAuth && !oauthReady && (
+        <p>
+          {t('providers.d.personalNeedsOAuth', { name: provider.name })}{' '}
+          <button type="button" className="text-accent2 underline-offset-2 hover:underline" onClick={onConfigureOAuth}>
+            {t('providers.github.configureOAuth')}
+          </button>
+        </p>
+      )}
+    </DetailCard>
   )
 }

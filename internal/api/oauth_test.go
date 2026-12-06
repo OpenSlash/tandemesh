@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/OpenSlash/tandemesh/internal/config"
+	"github.com/OpenSlash/tandemesh/internal/domain"
 	"github.com/OpenSlash/tandemesh/internal/hub"
 	"github.com/OpenSlash/tandemesh/internal/store"
 	"github.com/OpenSlash/tandemesh/pkg/integration"
@@ -78,6 +79,11 @@ func (oauthProbe) Probe(context.Context, integration.Credential) error { return 
 
 func TestOAuthCallbackCreatesConnection(t *testing.T) {
 	tokenSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/" {
+			// The authorized person, asked for after the token.
+			_, _ = w.Write([]byte(`{"data":{"viewer":{"id":"usr-1","name":"alice","email":"alice@example.com"}}}`))
+			return
+		}
 		_ = r.ParseForm()
 		_, _ = w.Write([]byte(`{"access_token":"access-oauth","refresh_token":"refresh-oauth","expires_in":3600}`))
 	}))
@@ -94,7 +100,7 @@ func TestOAuthCallbackCreatesConnection(t *testing.T) {
 	if err := reg.Register(&integration.Integration{
 		Manifest: integration.Manifest{
 			ID: "linear", Name: "Linear", Kind: integration.KindTask, Auth: integration.AuthOAuth2,
-			OAuth: &integration.OAuthSpec{AuthorizeURL: "https://linear.test/authorize", TokenURL: tokenSrv.URL},
+			OAuth: &integration.OAuthSpec{AuthorizeURL: tokenSrv.URL + "/authorize", TokenURL: tokenSrv.URL + "/token", SelfHosted: true},
 		},
 		Probe: oauthProbe{},
 	}); err != nil {
@@ -126,6 +132,9 @@ func TestOAuthCallbackCreatesConnection(t *testing.T) {
 		data, _ := io.ReadAll(resp.Body)
 		t.Fatalf("status=%d body=%s", resp.StatusCode, data)
 	}
+	if loc := resp.Header.Get("Location"); !strings.Contains(loc, "/providers?bind=conn_") {
+		t.Fatalf("authorized task account went to %s, not its bindings", loc)
+	}
 	replay, _ := http.NewRequest(http.MethodGet, ts.URL+"/api/v1/integrations/linear/oauth/callback?code=code&state="+url.QueryEscape(signed), nil)
 	replay.AddCookie(&http.Cookie{Name: "tandemesh_oauth_state", Value: signed})
 	replayResp, err := client.Do(replay)
@@ -151,6 +160,11 @@ func TestOAuthCallbackCreatesConnection(t *testing.T) {
 	}
 	if automations, _ := st.ListConnectionAutomations(t.Context(), conns[0].ID); len(automations) != 0 {
 		t.Fatalf("automations = %+v", automations)
+	}
+	// The account authorized is the person's own.
+	mine, _ := st.ListMemberIdentities(t.Context(), "alice")
+	if len(mine) != 1 || mine[0].ExternalID != "usr-1" || conns[0].AccountLogin != "alice" {
+		t.Fatalf("identities = %+v login = %q", mine, conns[0].AccountLogin)
 	}
 }
 
@@ -238,5 +252,86 @@ func TestOAuthResultPage(t *testing.T) {
 	body, _ := io.ReadAll(resp.Body)
 	if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), "Authorization complete") || !strings.Contains(string(body), "Back to providers") {
 		t.Fatalf("status=%d body=%s", resp.StatusCode, body)
+	}
+}
+
+func TestSlackRegisterURLCarriesTheManifest(t *testing.T) {
+	reg := integration.NewRegistry()
+	if err := reg.Register(&integration.Integration{Manifest: integration.Manifest{
+		ID: "slack", Name: "Slack", Kind: integration.KindChat, Auth: integration.AuthOAuth2,
+		OAuth: &integration.OAuthSpec{AuthorizeURL: "https://slack.test/authorize", TokenURL: "https://slack.test/token", Scopes: "chat:write,im:write"},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	manifestOf := func(publicURL string) map[string]any {
+		s := &Server{cfg: config.Config{PublicURL: publicURL, AppURL: publicURL, OAuthRedirect: "public"}, integrations: reg}
+		u, err := url.Parse(s.oauthRegisterURL("slack"))
+		if err != nil || u.Host != "api.slack.com" {
+			t.Fatalf("register url = %v %v", u, err)
+		}
+		var manifest map[string]any
+		if err := json.Unmarshal([]byte(u.Query().Get("manifest_json")), &manifest); err != nil {
+			t.Fatal(err)
+		}
+		return manifest
+	}
+	cfg := manifestOf("https://plane.example")["oauth_config"].(map[string]any)
+	if bot := cfg["scopes"].(map[string]any)["bot"].([]any); len(bot) != 2 || bot[0] != "chat:write" {
+		t.Fatalf("scopes = %v", cfg["scopes"])
+	}
+	if urls := cfg["redirect_urls"].([]any); urls[0] != "https://plane.example/api/v1/integrations/slack/oauth/callback" {
+		t.Fatalf("redirect urls = %v", urls)
+	}
+	// Slack refuses http redirect URLs, so a local plane leaves them out.
+	if _, ok := manifestOf("http://127.0.0.1:7070")["oauth_config"].(map[string]any)["redirect_urls"]; ok {
+		t.Fatal("http callback was put in the manifest")
+	}
+	if (&Server{integrations: reg}).oauthRegisterURL("linear") != "" {
+		t.Fatal("linear has no prefilled registration")
+	}
+}
+
+func TestChannelIDAcceptsALink(t *testing.T) {
+	for in, want := range map[string]string{
+		"C0123ABCD":   "C0123ABCD",
+		" C0123ABCD ": "C0123ABCD",
+		"https://acme.slack.com/archives/C0123ABCD":     "C0123ABCD",
+		"https://acme.slack.com/archives/C0123ABCD/p17": "C0123ABCD",
+		"https://app.slack.com/client/T1/archives/G9?x": "G9",
+	} {
+		if got := channelID(in); got != want {
+			t.Errorf("channelID(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestNotifierPostsToTheConnectionChannel(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "channel.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if err := st.Migrate(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpsertConnection(t.Context(), &domain.Connection{ID: "conn_1", Provider: "slack", Name: "Slack", Instance: "C0123ABCD", Enabled: true}); err != nil {
+		t.Fatal(err)
+	}
+	// Authorized without a channel, chosen on the connection afterwards.
+	s := &Server{store: st}
+	cred := s.withConnectionChannel(t.Context(), integration.Credential{Provider: "slack", AccessToken: "xoxb", Fields: map[string]string{"auth": "oauth"}})
+	if cred.Fields["channel"] != "C0123ABCD" || cred.Fields["auth"] != "oauth" {
+		t.Fatalf("fields = %+v", cred.Fields)
+	}
+}
+
+func TestNotionCallsBackThroughLocalhost(t *testing.T) {
+	s := &Server{cfg: config.Config{Listen: "127.0.0.1:56059", OAuthRedirect: "loopback"}, integrations: testRegistry()}
+	if got := s.oauthRedirectURI("notion"); got != "http://localhost:56059/api/v1/integrations/notion/oauth/callback" {
+		t.Fatalf("notion callback = %s", got)
+	}
+	// Platforms that accept an IP keep the address already registered with them.
+	if got := s.oauthRedirectURI("linear"); got != "http://127.0.0.1:56059/api/v1/integrations/linear/oauth/callback" {
+		t.Fatalf("linear callback = %s", got)
 	}
 }

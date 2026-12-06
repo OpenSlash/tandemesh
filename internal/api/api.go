@@ -49,6 +49,7 @@ type Server struct {
 	jobWake      jobWake
 	integrations *integration.Registry
 	vault        *credentials.Vault
+	listeners    listenerStates
 	githubApp    *githubapp.Client
 	tenancy      tenancy.Resolver
 	log          *slog.Logger
@@ -349,13 +350,17 @@ func (s *Server) Router() http.Handler {
 		r.Get("/integrations/github/app/status", s.githubAppStatus)
 		r.Get("/integrations/github/app/start", s.githubAppStart)
 		r.Get("/integrations/github/app/callback", s.githubAppCallback)
+		r.Get("/integrations/github/app/manifest", s.githubAppManifest)
+		r.Get("/integrations/github/app/manifest/callback", s.githubAppManifestCallback)
+		r.Get("/integrations/github/app/manifest/form", s.githubAppManifestForm)
+		r.Get("/integrations/flow", s.oauthFlow)
+		r.Delete("/integrations/github/app", s.deleteGitHubApp)
 		r.Get("/integrations/oauth/status", s.oauthStatus)
 		r.Get("/integrations/{provider}/oauth/config", s.getOAuthApp)
 		r.Put("/integrations/{provider}/oauth/config", s.putOAuthApp)
 		r.Delete("/integrations/{provider}/oauth/config", s.deleteOAuthApp)
 		r.Get("/integrations/{provider}/oauth/start", s.oauthStart)
 		r.Get("/integrations/{provider}/oauth/callback", s.oauthCallback)
-		r.Post("/integrations/states", s.integrationStates)
 		r.Post("/integrations/{provider}/catalog", s.integrationCatalog)
 		r.Get("/connections", s.listConnections)
 		r.Post("/connections/{id}/reconnect", s.reconnectConnection)

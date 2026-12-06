@@ -91,7 +91,7 @@ func TestComment(t *testing.T) {
 	if url != "https://linear.app/comment/1" {
 		t.Fatalf("url = %q", url)
 	}
-	if gotAuth != "tok" || !strings.Contains(gotBody, "commentCreate") {
+	if gotAuth != "Bearer tok" || !strings.Contains(gotBody, "commentCreate") {
 		t.Fatalf("request auth=%q body=%q", gotAuth, gotBody)
 	}
 }

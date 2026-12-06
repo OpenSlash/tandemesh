@@ -31,8 +31,8 @@ func New() *integration.Integration {
 			Kind: integration.KindChat,
 			Auth: integration.AuthNone,
 			AuthOptions: []integration.AuthOption{
-				{Kind: integration.AuthBot, LabelKey: "providers.authApp", Default: true, Fields: []integration.ConfigField{
-					{Key: "appId", LabelKey: "providers.appId", Type: "text", Required: true, Placeholder: "cli_..."},
+				{Kind: integration.AuthBot, LabelKey: "providers.authFeishuApp", Default: true, Fields: []integration.ConfigField{
+					{Key: "appId", LabelKey: "providers.appId", HelpKey: "providers.feishuAppHelp", Type: "text", Required: true, Placeholder: "cli_..."},
 					{Key: "appSecret", LabelKey: "providers.appSecret", Type: "password", Required: true, Secret: true},
 					{Key: "chatId", LabelKey: "providers.chatId", Type: "text", Required: true, Placeholder: "oc_..."},
 				}},
@@ -50,6 +50,7 @@ func New() *integration.Integration {
 		},
 		Chat:     a,
 		Approver: a,
+		Listener: a,
 		Probe:    a,
 	}
 }
@@ -66,49 +67,53 @@ func (a *Adapter) Send(ctx context.Context, cred integration.Credential, msg int
 	return a.post(ctx, webhookFor(cred), payload)
 }
 
-// Update implements integration.Chat. Feishu custom-bot messages cannot be
-// edited, so updates are not supported.
-func (a *Adapter) Update(context.Context, integration.Credential, string, integration.ChatMessage) error {
-	return integration.ErrUnsupported
+// Update implements integration.Chat. Only an app bot's cards can be
+// edited; custom-bot webhook messages cannot.
+func (a *Adapter) Update(ctx context.Context, cred integration.Credential, ref string, msg integration.ChatMessage) error {
+	if appID(cred) == "" || ref == "" {
+		return integration.ErrUnsupported
+	}
+	return a.patchCard(ctx, cred, ref, textCard(msg.Text))
 }
 
 // RequestApproval implements integration.Approver with an interactive card.
+// An app bot's buttons call back over the long connection; a custom bot's
+// open the signed links, which need the plane reachable from the browser.
 func (a *Adapter) RequestApproval(ctx context.Context, cred integration.Credential, card integration.ApprovalCard) (string, error) {
-	if appID(cred) != "" {
-		text := fmt.Sprintf("Approval required: %s", card.ApproveURL)
-		return a.sendApp(ctx, cred, "text", map[string]string{"text": text})
-	}
 	text := fmt.Sprintf("**Approval required** · `%s`\n```%s```\nRisk: **%s**", card.Tool, card.Command, card.Risk)
-	payload := map[string]any{
-		"msg_type": "interactive",
-		"card": map[string]any{
-			"config": map[string]any{"wide_screen_mode": true},
-			"elements": []any{
-				map[string]any{
-					"tag":  "div",
-					"text": map[string]any{"tag": "lark_md", "content": text},
-				},
-				map[string]any{
-					"tag": "action",
-					"actions": []any{
-						map[string]any{
-							"tag":  "button",
-							"text": map[string]any{"tag": "plain_text", "content": "Approve"},
-							"type": "primary",
-							"url":  card.ApproveURL,
-						},
-						map[string]any{
-							"tag":  "button",
-							"text": map[string]any{"tag": "plain_text", "content": "Deny"},
-							"type": "danger",
-							"url":  card.DenyURL,
-						},
-					},
-				},
-			},
+	listen := a.CanListen(cred)
+	button := func(label, kind, action, link string) map[string]any {
+		b := map[string]any{"tag": "button", "text": map[string]any{"tag": "plain_text", "content": label}, "type": kind}
+		if listen {
+			b["value"] = map[string]string{"action": action, "approval": card.ApprovalID}
+		} else {
+			b["url"] = link
+		}
+		return b
+	}
+	content := map[string]any{
+		// Shared, so the outcome replaces the card for everyone in the chat.
+		"config": map[string]any{"wide_screen_mode": true, "update_multi": true},
+		"elements": []any{
+			map[string]any{"tag": "div", "text": map[string]any{"tag": "lark_md", "content": text}},
+			map[string]any{"tag": "action", "actions": []any{
+				button("Approve", "primary", integration.ActionApprove, card.ApproveURL),
+				button("Deny", "danger", integration.ActionDeny, card.DenyURL),
+			}},
 		},
 	}
-	return a.post(ctx, webhookFor(cred), payload)
+	if appID(cred) != "" {
+		return a.sendApp(ctx, cred, "interactive", content)
+	}
+	return a.post(ctx, webhookFor(cred), map[string]any{"msg_type": "interactive", "card": content})
+}
+
+// textCard is a card holding only text, which replaces a decided approval.
+func textCard(text string) map[string]any {
+	return map[string]any{
+		"config":   map[string]any{"wide_screen_mode": true, "update_multi": true},
+		"elements": []any{map[string]any{"tag": "div", "text": map[string]any{"tag": "lark_md", "content": text}}},
+	}
 }
 
 func webhookFor(cred integration.Credential) string {

@@ -184,7 +184,7 @@ func (s *Server) decideApproval(w http.ResponseWriter, r *http.Request) {
 	if by == "" {
 		by = "api"
 	}
-	ok, err := s.store.DecideApproval(r.Context(), id, decision, by)
+	ok, err := s.applyDecision(r.Context(), approval, decision, by)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 		return
@@ -193,20 +193,27 @@ func (s *Server) decideApproval(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusConflict, "E_STATE", "approval is not pending")
 		return
 	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": decision})
+}
+
+// applyDecision records a decision on a pending approval, forwards it to the
+// daemon and updates the posted card. The first decision wins; a later one
+// reports false.
+func (s *Server) applyDecision(ctx context.Context, approval *domain.Approval, decision, by string) (bool, error) {
+	ok, err := s.store.DecideApproval(ctx, approval.ID, decision, by)
+	if err != nil || !ok {
+		return false, err
+	}
 	eventType := "approval.denied"
 	if decision == domain.ApprovalApproved {
 		eventType = "approval.granted"
 	}
-	_, _ = s.store.AppendEvent(r.Context(), approval.RunID, eventType, map[string]any{
-		"approvalId": id,
-		"by":         by,
-	})
-	s.recordApprovalTranscript(r.Context(), approval, decision, by)
-
-	if run, err := s.store.GetRun(r.Context(), approval.RunID); err == nil && run != nil && run.MachineID != "" {
-		payload, _ := json.Marshal(map[string]any{"approvalId": id, "decision": decision})
+	_, _ = s.store.AppendEvent(ctx, approval.RunID, eventType, map[string]any{"approvalId": approval.ID, "by": by})
+	s.recordApprovalTranscript(ctx, approval, decision, by)
+	if run, err := s.store.GetRun(ctx, approval.RunID); err == nil && run != nil && run.MachineID != "" {
+		payload, _ := json.Marshal(map[string]any{"approvalId": approval.ID, "decision": decision})
 		s.hub.Send(run.MachineID, hub.Message{Type: "approval.decision", RunID: run.ID, Payload: payload})
 	}
-	s.updateApprovalCard(r.Context(), approval, by, decision)
-	writeJSON(w, http.StatusOK, map[string]string{"status": decision})
+	s.updateApprovalCard(ctx, approval, by, decision)
+	return true, nil
 }

@@ -31,7 +31,7 @@ func (a *Adapter) ListComments(ctx context.Context, cred integration.Credential,
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("Authorization", cred.AccessToken)
+	req.Header.Set("Authorization", authorization(cred.AccessToken))
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := a.client().Do(req)
 	if err != nil {

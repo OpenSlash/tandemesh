@@ -24,7 +24,7 @@ func (s *Server) enrichTaskAssignees(ctx context.Context, tasks []*domain.Task) 
 			memberID = identity.MemberID
 		}
 		if memberID == "" {
-			memberID = s.memberForAccount(ctx, task.WorkspaceID, task.Provider, task.Assignee)
+			memberID = s.memberForAccount(ctx, task.Provider, task.Assignee)
 		}
 		cache[key] = memberID
 		task.AssigneeMemberID = memberID
@@ -33,8 +33,8 @@ func (s *Server) enrichTaskAssignees(ctx context.Context, tasks []*domain.Task) 
 
 // memberForAccount finds the member whose linked platform account (usually
 // recorded when they connected it) is login.
-func (s *Server) memberForAccount(ctx context.Context, workspaceID, provider, login string) string {
-	items, err := s.store.ListMemberIdentities(ctx, workspaceID, "")
+func (s *Server) memberForAccount(ctx context.Context, provider, login string) string {
+	items, err := s.store.ListMemberIdentities(ctx, "")
 	if err != nil {
 		return ""
 	}

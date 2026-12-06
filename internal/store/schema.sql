@@ -902,13 +902,17 @@ CREATE TABLE IF NOT EXISTS member_identities (
     email              TEXT NOT NULL DEFAULT '',
     credential_subject TEXT NOT NULL DEFAULT '',
     created_at_ms      INTEGER NOT NULL,
-    updated_at_ms      INTEGER NOT NULL
+    updated_at_ms      INTEGER NOT NULL,
+    -- The platform server the account lives on; empty for the cloud service.
+    -- A person's account belongs to them on every workspace, so it is unique
+    -- per server, not per workspace. workspace_id only records where it was
+    -- linked. The unique index (provider, base_url, external_id) is created
+    -- by Migrate after older databases gain this column.
+    base_url           TEXT NOT NULL DEFAULT ''
 );
 
-CREATE UNIQUE INDEX IF NOT EXISTS member_identities_key_idx
-    ON member_identities(workspace_id, provider, external_id);
 CREATE INDEX IF NOT EXISTS member_identities_member_idx
-    ON member_identities(workspace_id, member_id);
+    ON member_identities(member_id);
 
 CREATE TABLE IF NOT EXISTS comment_threads (
     id             TEXT PRIMARY KEY,

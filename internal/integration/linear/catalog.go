@@ -59,7 +59,7 @@ func (a *Adapter) graphql(ctx context.Context, cred integration.Credential, quer
 	if err != nil {
 		return err
 	}
-	req.Header.Set("Authorization", cred.AccessToken)
+	req.Header.Set("Authorization", authorization(cred.AccessToken))
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := a.client().Do(req)
 	if err != nil {

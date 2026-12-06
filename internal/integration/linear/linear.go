@@ -46,14 +46,14 @@ func New(secret string) *integration.Integration {
 				{Kind: integration.AuthToken, LabelKey: "providers.authToken", Fields: []integration.ConfigField{
 					{Key: "token", LabelKey: "providers.token", Type: "password", Required: true, Secret: true},
 					{Key: "instance", LabelKey: "providers.teamKey", Type: "text", Required: true, Placeholder: "ENG"},
-					{Key: "baseUrl", LabelKey: "providers.baseUrl", Type: "url", Placeholder: "https://api.linear.app/graphql"},
+					{Key: "baseUrl", LabelKey: "providers.baseUrl", Type: "url", Placeholder: "https://api.linear.app/graphql", Advanced: true},
 				}},
 			},
-			Capabilities: []integration.Capability{integration.CapWebhook, integration.CapComment},
+			Capabilities: []integration.Capability{integration.CapWebhook, integration.CapComment, integration.CapTransition},
 			ConfigFields: []integration.ConfigField{
 				{Key: "token", LabelKey: "providers.token", Type: "password", Required: true, Secret: true},
 				{Key: "instance", LabelKey: "providers.teamKey", Type: "text", Required: true, Placeholder: "ENG"},
-				{Key: "baseUrl", LabelKey: "providers.baseUrl", Type: "url", Placeholder: "https://api.linear.app/graphql"},
+				{Key: "baseUrl", LabelKey: "providers.baseUrl", Type: "url", Placeholder: "https://api.linear.app/graphql", Advanced: true},
 			},
 		},
 		Webhook:   a,
@@ -61,6 +61,7 @@ func New(secret string) *integration.Integration {
 		Probe:     a,
 		Reader:    a,
 		Work:      a,
+		States:    a,
 	}
 }
 
@@ -213,6 +214,10 @@ func (a *Adapter) Comment(ctx context.Context, work domain.WorkRef, cred integra
 	if cred.AccessToken == "" {
 		return "", errors.New("linear: access token is required to comment")
 	}
+	// Sync reads comments back; the marker keeps this one from echoing.
+	if !strings.Contains(markdown, integration.OutboundCommentMarker) {
+		markdown += "\n\n" + integration.OutboundCommentMarker
+	}
 	query := `mutation Comment($issueId: String!, $body: String!) {
 		commentCreate(input: {issueId: $issueId, body: $body}) {
 			success
@@ -227,7 +232,7 @@ func (a *Adapter) Comment(ctx context.Context, work domain.WorkRef, cred integra
 	if err != nil {
 		return "", err
 	}
-	req.Header.Set("Authorization", cred.AccessToken)
+	req.Header.Set("Authorization", authorization(cred.AccessToken))
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := a.client().Do(req)
 	if err != nil {
@@ -260,13 +265,6 @@ func (a *Adapter) Comment(ctx context.Context, work domain.WorkRef, cred integra
 		return "", errors.New("linear comment: not created")
 	}
 	return out.Data.CommentCreate.Comment.URL, nil
-}
-
-// Transition implements integration.WorkWriter. Linear needs a workflow state
-// id, which the adapter cannot resolve without a state lookup; report unsupported
-// until the lookup lands.
-func (a *Adapter) Transition(context.Context, domain.WorkRef, integration.Credential, string) error {
-	return integration.ErrUnsupported
 }
 
 // Attach implements integration.WorkWriter by posting a link as a comment.
@@ -310,7 +308,7 @@ func (a *Adapter) Assign(ctx context.Context, work domain.WorkRef, cred integrat
 	if err != nil {
 		return err
 	}
-	req.Header.Set("Authorization", cred.AccessToken)
+	req.Header.Set("Authorization", authorization(cred.AccessToken))
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := a.client().Do(req)
 	if err != nil {

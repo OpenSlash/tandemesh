@@ -63,3 +63,37 @@ func TestBindingSyncCursorRoundTrip(t *testing.T) {
 		t.Fatalf("cursor = %+v, %v", got, err)
 	}
 }
+
+func TestBindingThroughAnotherConnectionTakesItOver(t *testing.T) {
+	st := testStore(t)
+	ctx := t.Context()
+	token := &domain.ResourceBinding{ID: "bind_token", WorkspaceID: "ws_default", ConnectionID: "conn_token", Provider: "github",
+		ExternalID: "acme/api", Enabled: true, Settings: map[string]string{"backlink": "true"}}
+	if err := st.UpsertBinding(ctx, token); err != nil {
+		t.Fatal(err)
+	}
+	app := &domain.ResourceBinding{ID: "bind_app", WorkspaceID: "ws_default", ConnectionID: "conn_app", Provider: "github",
+		ExternalID: "acme/api", Enabled: true}
+	if err := st.UpsertBinding(ctx, app); err != nil {
+		t.Fatal(err)
+	}
+	items, err := st.ListBindings(ctx, "ws_default", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 1 || items[0].ConnectionID != "conn_app" || items[0].ID != "bind_token" || items[0].Settings["backlink"] != "true" {
+		t.Fatalf("bindings = %+v", items)
+	}
+	if app.ID != "bind_token" {
+		t.Fatalf("caller sees id %q", app.ID)
+	}
+	// Another workspace may still bind the same repository separately.
+	other := &domain.ResourceBinding{ID: "bind_other", WorkspaceID: "ws_other", ConnectionID: "conn_token", Provider: "github",
+		ExternalID: "acme/api", Enabled: true}
+	if err := st.UpsertBinding(ctx, other); err != nil {
+		t.Fatal(err)
+	}
+	if found, err := st.FindBinding(ctx, "github", "acme/api"); err != nil || found == nil {
+		t.Fatalf("find = %+v %v", found, err)
+	}
+}

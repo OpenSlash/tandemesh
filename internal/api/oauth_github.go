@@ -28,12 +28,17 @@ type githubOAuthState struct {
 	Channel       string `json:"channel,omitempty"`
 	MemberID      string `json:"memberId,omitempty"`
 	Name          string `json:"name"`
-	AgentID       string `json:"agentId"`
 	Email         string `json:"email,omitempty"`
 	SyncDirection string `json:"syncDirection,omitempty"`
 	ConnectionID  string `json:"connectionId,omitempty"`
-	Nonce         string `json:"nonce"`
-	Expires       int64  `json:"expires"`
+	// Actor is who started the flow; connecting with their own account
+	// records it as theirs.
+	Actor string `json:"actor,omitempty"`
+	// External marks a flow opened in the system browser by the desktop app,
+	// which ends on a page asking to return to the app.
+	External bool   `json:"external,omitempty"`
+	Nonce    string `json:"nonce"`
+	Expires  int64  `json:"expires"`
 }
 
 func (s *Server) oauthKey() []byte {
@@ -109,9 +114,9 @@ func (s *Server) githubOAuthStart(w http.ResponseWriter, r *http.Request) {
 	}
 	state := githubOAuthState{
 		Workspace: workspaceID, Instance: instance, MemberID: memberID,
-		Name: r.URL.Query().Get("name"), AgentID: r.URL.Query().Get("agentId"),
-		ConnectionID: r.URL.Query().Get("connectionId"),
-		Nonce:        ulid.Make().String(), Expires: time.Now().Add(10 * time.Minute).Unix(),
+		Name:         r.URL.Query().Get("name"),
+		ConnectionID: r.URL.Query().Get("connectionId"), External: r.URL.Query().Get("external") == "1",
+		Nonce: ulid.Make().String(), Expires: time.Now().Add(10 * time.Minute).Unix(),
 	}
 	signed, err := s.signOAuthState(state)
 	if err != nil {
@@ -122,10 +127,6 @@ func (s *Server) githubOAuthStart(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "E_OAUTH", err.Error())
 		return
 	}
-	http.SetCookie(w, &http.Cookie{
-		Name: "tandemesh_gh_state", Value: signed, Path: "/api/v1/integrations/github",
-		HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: 600,
-	})
 	spec, _ := s.oauthSpec("github")
 	scope := spec.Scopes
 	if memberID != "" {
@@ -138,7 +139,7 @@ func (s *Server) githubOAuthStart(w http.ResponseWriter, r *http.Request) {
 		"scope":        {scope},
 		"state":        {signed},
 	}.Encode()
-	http.Redirect(w, r, redirect, http.StatusFound)
+	s.handOff(w, r, "tandemesh_gh_state", signed, redirect)
 }
 
 func (s *Server) redirectURI() string {
@@ -192,21 +193,28 @@ func (s *Server) githubOAuthCallback(w http.ResponseWriter, r *http.Request) {
 	}
 	defer resp.Body.Close()
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	var token struct {
-		AccessToken string `json:"access_token"`
-		Error       string `json:"error"`
+	var exchanged struct {
+		AccessToken  string `json:"access_token"`
+		RefreshToken string `json:"refresh_token"`
+		ExpiresIn    int64  `json:"expires_in"`
+		Error        string `json:"error"`
 	}
-	if err := json.Unmarshal(raw, &token); err != nil || token.AccessToken == "" {
+	if err := json.Unmarshal(raw, &exchanged); err != nil || exchanged.AccessToken == "" {
 		writeErr(w, http.StatusBadGateway, "E_OAUTH", fmt.Sprintf("token exchange failed: %s", strings.TrimSpace(string(raw))))
 		return
 	}
+	// Tokens from a GitHub App expire and come with a refresh token.
+	token := oauthToken{AccessToken: exchanged.AccessToken, RefreshToken: exchanged.RefreshToken}
+	if exchanged.ExpiresIn > 0 {
+		token.ExpiresAt = time.Now().UTC().Add(time.Duration(exchanged.ExpiresIn) * time.Second)
+	}
 	if state.MemberID != "" {
-		if err := s.completeMemberOAuth(r.Context(), "github", state.Workspace, state.MemberID, "", token.AccessToken); err != nil {
+		if err := s.completeMemberOAuth(r.Context(), "github", state.Workspace, state.MemberID, "", token); err != nil {
 			writeErr(w, http.StatusBadGateway, "E_OAUTH", err.Error())
 			return
 		}
 		http.SetCookie(w, &http.Cookie{Name: "tandemesh_gh_state", Value: "", Path: "/api/v1/integrations/github", MaxAge: -1})
-		http.Redirect(w, r, s.cfg.WebURL()+"/oauth/result?provider=github&status=ok", http.StatusFound)
+		http.Redirect(w, r, s.flowDone(state, "github", "/oauth/result?provider=github&status=ok"), http.StatusFound)
 		return
 	}
 	if state.ConnectionID != "" {
@@ -215,7 +223,7 @@ func (s *Server) githubOAuthCallback(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusBadRequest, "E_OAUTH", "connection not found")
 			return
 		}
-		cred := integration.Credential{Provider: conn.Provider, Subject: conn.ID, AccessToken: token.AccessToken}
+		cred := integration.Credential{Provider: conn.Provider, Subject: conn.ID, AccessToken: token.AccessToken, RefreshToken: token.RefreshToken, ExpiresAt: token.ExpiresAt}
 		if ad, ok := s.integrations.Get(conn.Provider); ok && ad.Probe != nil {
 			if err := ad.Probe.Probe(r.Context(), cred); err != nil {
 				writeErr(w, http.StatusBadGateway, "E_PROBE", err.Error())
@@ -235,7 +243,7 @@ func (s *Server) githubOAuthCallback(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		http.SetCookie(w, &http.Cookie{Name: "tandemesh_gh_state", Value: "", Path: "/api/v1/integrations/github", MaxAge: -1})
-		http.Redirect(w, r, s.cfg.WebURL()+"/oauth/result?provider=github&status=ok", http.StatusFound)
+		http.Redirect(w, r, s.flowDone(state, "github", "/oauth/result?provider=github&status=ok"), http.StatusFound)
 		return
 	}
 	conn := &domain.Connection{
@@ -246,7 +254,7 @@ func (s *Server) githubOAuthCallback(w http.ResponseWriter, r *http.Request) {
 	if conn.Name == "" {
 		conn.Name = "GitHub · " + state.Instance
 	}
-	cred := integration.Credential{Provider: "github", Subject: conn.ID, AccessToken: token.AccessToken}
+	cred := integration.Credential{Provider: "github", Subject: conn.ID, AccessToken: token.AccessToken, RefreshToken: token.RefreshToken, ExpiresAt: token.ExpiresAt}
 	if ad, ok := s.integrations.Get("github"); ok && ad.Probe != nil {
 		if err := ad.Probe.Probe(r.Context(), cred); err != nil {
 			writeErr(w, http.StatusBadGateway, "E_PROBE", err.Error())
@@ -267,33 +275,33 @@ func (s *Server) githubOAuthCallback(w http.ResponseWriter, r *http.Request) {
 		bound, _ := s.store.ListAllBindings(r.Context())
 		if boundElsewhere(bound, "github", state.Instance, state.Workspace) == nil {
 			binding := s.newBinding(conn, state.Workspace, state.Instance, state.Instance, "read_write")
-			if _, err := s.bindResource(r.Context(), binding, bindingAutomation{AgentID: state.AgentID}); err != nil {
+			if err := s.store.UpsertBinding(r.Context(), binding); err != nil {
 				writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 				return
 			}
 		}
 	}
 	http.SetCookie(w, &http.Cookie{Name: "tandemesh_gh_state", Value: "", Path: "/api/v1/integrations/github", MaxAge: -1})
-	target := s.cfg.WebURL() + "/providers?connected=github"
-	http.Redirect(w, r, target, http.StatusFound)
+	http.Redirect(w, r, s.flowDone(state, "github", "/providers?connected=github"), http.StatusFound)
 }
 
-func (s *Server) completeMemberOAuth(ctx context.Context, provider, workspaceID, memberID, baseURL, accessToken string) error {
+func (s *Server) completeMemberOAuth(ctx context.Context, provider, workspaceID, memberID, baseURL string, token oauthToken) error {
 	switch provider {
 	case "github":
-		return s.completeGitHubMember(ctx, workspaceID, memberID, accessToken)
+		return s.completeGitHubMember(ctx, workspaceID, memberID, token)
 	case "gitlab":
-		return s.completeGitLabMember(ctx, workspaceID, memberID, baseURL, accessToken)
+		return s.completeGitLabMember(ctx, workspaceID, memberID, baseURL, token)
 	case "jira":
-		return s.completeJiraMember(ctx, workspaceID, memberID, accessToken)
+		return s.completeJiraMember(ctx, workspaceID, memberID, token)
 	case "linear":
-		return s.completeLinearMember(ctx, workspaceID, memberID, baseURL, accessToken)
+		return s.completeLinearMember(ctx, workspaceID, memberID, baseURL, token)
 	default:
 		return fmt.Errorf("member OAuth is unsupported for %s", provider)
 	}
 }
 
-func (s *Server) completeGitHubMember(ctx context.Context, workspaceID, memberID, accessToken string) error {
+func (s *Server) completeGitHubMember(ctx context.Context, workspaceID, memberID string, token oauthToken) error {
+	accessToken := token.AccessToken
 	base := s.cfg.GitHubAPIURL
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(base, "/")+"/user", nil)
 	if err != nil {
@@ -317,10 +325,11 @@ func (s *Server) completeGitHubMember(ctx context.Context, workspaceID, memberID
 	if err := json.NewDecoder(resp.Body).Decode(&user); err != nil {
 		return err
 	}
-	return s.saveMemberIdentity(ctx, "github", workspaceID, memberID, strconv.Itoa(user.ID), user.Login, user.Email, accessToken)
+	return s.saveMemberIdentity(ctx, "github", workspaceID, memberID, "", strconv.Itoa(user.ID), user.Login, user.Email, token)
 }
 
-func (s *Server) completeGitLabMember(ctx context.Context, workspaceID, memberID, baseURL, accessToken string) error {
+func (s *Server) completeGitLabMember(ctx context.Context, workspaceID, memberID, baseURL string, token oauthToken) error {
+	accessToken := token.AccessToken
 	if baseURL == "" {
 		baseURL = "https://gitlab.com"
 	}
@@ -345,10 +354,11 @@ func (s *Server) completeGitLabMember(ctx context.Context, workspaceID, memberID
 	if err := json.NewDecoder(resp.Body).Decode(&user); err != nil {
 		return err
 	}
-	return s.saveMemberIdentity(ctx, "gitlab", workspaceID, memberID, strconv.Itoa(user.ID), user.Username, user.Email, accessToken)
+	return s.saveMemberIdentity(ctx, "gitlab", workspaceID, memberID, baseURL, strconv.Itoa(user.ID), user.Username, user.Email, token)
 }
 
-func (s *Server) completeJiraMember(ctx context.Context, workspaceID, memberID, accessToken string) error {
+func (s *Server) completeJiraMember(ctx context.Context, workspaceID, memberID string, token oauthToken) error {
+	accessToken := token.AccessToken
 	base := s.cfg.JiraAPIURL
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(base, "/")+"/me", nil)
 	if err != nil {
@@ -372,10 +382,11 @@ func (s *Server) completeJiraMember(ctx context.Context, workspaceID, memberID, 
 	if err := json.NewDecoder(resp.Body).Decode(&user); err != nil {
 		return err
 	}
-	return s.saveMemberIdentity(ctx, "jira", workspaceID, memberID, user.AccountID, user.Name, user.Email, accessToken)
+	return s.saveMemberIdentity(ctx, "jira", workspaceID, memberID, "", user.AccountID, user.Name, user.Email, token)
 }
 
-func (s *Server) completeLinearMember(ctx context.Context, workspaceID, memberID, baseURL, accessToken string) error {
+func (s *Server) completeLinearMember(ctx context.Context, workspaceID, memberID, baseURL string, token oauthToken) error {
+	accessToken := token.AccessToken
 	if baseURL == "" {
 		baseURL = "https://api.linear.app/graphql"
 	}
@@ -406,19 +417,22 @@ func (s *Server) completeLinearMember(ctx context.Context, workspaceID, memberID
 	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
 		return err
 	}
-	return s.saveMemberIdentity(ctx, "linear", workspaceID, memberID, payload.Data.Viewer.ID, payload.Data.Viewer.Name, payload.Data.Viewer.Email, accessToken)
+	return s.saveMemberIdentity(ctx, "linear", workspaceID, memberID, baseURL, payload.Data.Viewer.ID, payload.Data.Viewer.Name, payload.Data.Viewer.Email, token)
 }
-func (s *Server) saveMemberIdentity(ctx context.Context, provider, workspaceID, memberID, externalID, login, email, accessToken string) error {
+
+// saveMemberIdentity links a member's account on a platform server. The
+// workspace only records where it was linked; the account serves all of them.
+func (s *Server) saveMemberIdentity(ctx context.Context, provider, workspaceID, memberID, baseURL, externalID, login, email string, token oauthToken) error {
 	if login == "" {
 		return fmt.Errorf("%s user: missing login", provider)
 	}
 	identity := &domain.MemberIdentity{
 		ID: "mid_" + ulid.Make().String(), WorkspaceID: workspaceID, MemberID: memberID,
-		Provider: provider, ExternalID: externalID, Login: login, Email: email,
+		Provider: provider, BaseURL: s.accountServer(provider, baseURL), ExternalID: externalID, Login: login, Email: email,
 	}
 	identity.CredentialSubject = "mid:" + identity.ID
 	if s.vault != nil {
-		if err := s.vault.Put(ctx, integration.Credential{Provider: provider, Subject: identity.CredentialSubject, AccessToken: accessToken, Account: email}); err != nil {
+		if err := s.vault.Put(ctx, integration.Credential{Provider: provider, BaseURL: baseURL, Subject: identity.CredentialSubject, AccessToken: token.AccessToken, RefreshToken: token.RefreshToken, ExpiresAt: token.ExpiresAt, Account: email}); err != nil {
 			return err
 		}
 	}

@@ -31,6 +31,12 @@ func (s *Server) localTokenAuth(next http.Handler) http.Handler {
 		case r.URL.Path == "/api/v1/mobile/pairings/exchange":
 			next.ServeHTTP(w, r)
 			return
+		case isOAuthReturn(r.URL.Path):
+			// The platform sends the browser back here, often a browser
+			// without the console's token; the signed state cookie
+			// authenticates these instead.
+			next.ServeHTTP(w, r)
+			return
 		case strings.HasPrefix(r.URL.Path, "/api/v1/acp/icons/"):
 			// Public registry icons are loaded via CSS mask/img, which cannot
 			// attach an Authorization header. They contain no private data.
@@ -71,4 +77,23 @@ func (s *Server) localTokenAuth(next http.Handler) http.Handler {
 		}
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 	})
+}
+
+// isOAuthReturn reports the pages a platform redirects the browser to after
+// sign-in or app setup.
+func isOAuthReturn(path string) bool {
+	if path == "/oauth/result" {
+		return true
+	}
+	rest, ok := strings.CutPrefix(path, "/api/v1/integrations/")
+	if !ok {
+		return false
+	}
+	switch {
+	case rest == "flow", rest == "github/app/callback", rest == "github/app/manifest/callback", rest == "github/app/manifest/form":
+		return true
+	case strings.HasSuffix(rest, "/oauth/callback") && strings.Count(rest, "/") == 2:
+		return true
+	}
+	return false
 }

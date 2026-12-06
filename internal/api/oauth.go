@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -85,7 +86,29 @@ func (s *Server) oauthStatus(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) oauthRedirectURI(provider string) string {
-	return strings.TrimRight(s.oauthBaseURL(), "/") + "/api/v1/integrations/" + provider + "/oauth/callback"
+	return strings.TrimRight(s.oauthBaseURLFor(provider), "/") + "/api/v1/integrations/" + provider + "/oauth/callback"
+}
+
+// oauthBaseURLFor is where a platform's sign-in returns. Platforms that
+// reject IP addresses return to localhost, which reaches the same plane.
+func (s *Server) oauthBaseURLFor(provider string) string {
+	base := s.oauthBaseURL()
+	spec, ok := s.oauthSpec(provider)
+	if !ok || !spec.NoIPRedirect {
+		return base
+	}
+	u, err := url.Parse(base)
+	if err != nil {
+		return base
+	}
+	if ip := net.ParseIP(u.Hostname()); ip != nil && ip.IsLoopback() {
+		host := "localhost"
+		if port := u.Port(); port != "" {
+			host += ":" + port
+		}
+		u.Host = host
+	}
+	return u.String()
 }
 
 func (s *Server) oauthStart(w http.ResponseWriter, r *http.Request) {
@@ -108,10 +131,12 @@ func (s *Server) oauthStart(w http.ResponseWriter, r *http.Request) {
 		Instance: strings.TrimSpace(r.URL.Query().Get("instance")),
 		BaseURL:  strings.TrimSpace(r.URL.Query().Get("baseUrl")),
 		MemberID: strings.TrimSpace(r.URL.Query().Get("memberId")),
-		Channel:  strings.TrimSpace(r.URL.Query().Get("channel")),
-		Name:     r.URL.Query().Get("name"), AgentID: r.URL.Query().Get("agentId"),
-		Email: r.URL.Query().Get("email"), SyncDirection: r.URL.Query().Get("syncDirection"), ConnectionID: r.URL.Query().Get("connectionId"),
-		Nonce: ulid.Make().String(), Expires: time.Now().Add(10 * time.Minute).Unix(),
+		Channel:  channelID(r.URL.Query().Get("channel")),
+		Name:     r.URL.Query().Get("name"),
+		Email:    r.URL.Query().Get("email"), SyncDirection: r.URL.Query().Get("syncDirection"), ConnectionID: r.URL.Query().Get("connectionId"),
+		External: r.URL.Query().Get("external") == "1",
+		Actor:    s.actingUser(r),
+		Nonce:    ulid.Make().String(), Expires: time.Now().Add(10 * time.Minute).Unix(),
 	}
 	signed, err := s.signOAuthState(state)
 	if err != nil {
@@ -122,10 +147,6 @@ func (s *Server) oauthStart(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "E_OAUTH", err.Error())
 		return
 	}
-	http.SetCookie(w, &http.Cookie{
-		Name: "tandemesh_oauth_state", Value: signed, Path: "/api/v1/integrations",
-		HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: 600,
-	})
 	params := url.Values{
 		"client_id":     {cfg.ClientID},
 		"redirect_uri":  {s.oauthRedirectURI(provider)},
@@ -138,7 +159,7 @@ func (s *Server) oauthStart(w http.ResponseWriter, r *http.Request) {
 	for key, value := range cfg.AuthorizeParams {
 		params.Set(key, value)
 	}
-	http.Redirect(w, r, cfg.AuthorizeURL+"?"+params.Encode(), http.StatusFound)
+	s.handOffAt(w, r, s.oauthBaseURLFor(provider), "tandemesh_oauth_state", signed, cfg.AuthorizeURL+"?"+params.Encode())
 }
 
 func (s *Server) oauthCallback(w http.ResponseWriter, r *http.Request) {
@@ -188,6 +209,9 @@ func (s *Server) oauthCallback(w http.ResponseWriter, r *http.Request) {
 	if state.Instance != "" {
 		cred.Fields["instance"] = state.Instance
 	}
+	if state.Channel != "" {
+		cred.Fields["channel"] = state.Channel
+	}
 	if state.Email != "" {
 		cred.Fields["email"] = state.Email
 	}
@@ -207,12 +231,12 @@ func (s *Server) oauthCallback(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if state.MemberID != "" {
-		if err := s.completeMemberOAuth(r.Context(), provider, state.Workspace, state.MemberID, cred.BaseURL, token.AccessToken); err != nil {
+		if err := s.completeMemberOAuth(r.Context(), provider, state.Workspace, state.MemberID, cred.BaseURL, token); err != nil {
 			writeErr(w, http.StatusBadGateway, "E_OAUTH", err.Error())
 			return
 		}
 		http.SetCookie(w, &http.Cookie{Name: "tandemesh_oauth_state", Value: "", Path: "/api/v1/integrations", MaxAge: -1})
-		http.Redirect(w, r, s.cfg.WebURL()+"/oauth/result?provider="+provider+"&status=ok"+"&member="+url.QueryEscape(state.MemberID), http.StatusFound)
+		http.Redirect(w, r, s.flowDone(state, provider, "/oauth/result?provider="+provider+"&status=ok"+"&member="+url.QueryEscape(state.MemberID)), http.StatusFound)
 		return
 	}
 	var conn *domain.Connection
@@ -242,6 +266,16 @@ func (s *Server) oauthCallback(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusInternalServerError, "E_VAULT", err.Error())
 			return
 		}
+		// Approval cards and reminders go out through a chat platform's
+		// default credential, as with a bot token.
+		if ad, ok := s.integrations.Get(provider); ok && ad.Manifest.Kind == integration.KindChat {
+			defaultCred := cred
+			defaultCred.Subject = "default"
+			if err := s.vault.Put(r.Context(), defaultCred); err != nil {
+				writeErr(w, http.StatusInternalServerError, "E_VAULT", err.Error())
+				return
+			}
+		}
 	}
 	if err := s.store.UpsertConnection(r.Context(), conn); err != nil {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
@@ -257,6 +291,19 @@ func (s *Server) oauthCallback(w http.ResponseWriter, r *http.Request) {
 			}
 			if token.TeamID != "" {
 				externalID = token.TeamID
+			}
+		}
+		if ad.Manifest.Kind == integration.KindTask {
+			// The authorized account is the person's own, so it is theirs
+			// on the platform too, and names the connection's account.
+			if mine := s.rememberOAuthAccount(r.Context(), provider, state, cred.BaseURL, token); mine != nil {
+				login, externalID = mine.Login, mine.ExternalID
+				if conn.AccountLogin == "" {
+					conn.AccountLogin = mine.Login
+					if err := s.store.UpsertConnection(r.Context(), conn); err != nil {
+						s.log.Warn("oauth connection login", "provider", provider, "err", err)
+					}
+				}
 			}
 		}
 		account := &domain.ConnectionAccount{
@@ -277,7 +324,7 @@ func (s *Server) oauthCallback(w http.ResponseWriter, r *http.Request) {
 			if boundElsewhere(bound, provider, state.Instance, state.Workspace) == nil {
 				binding := s.newBinding(conn, state.Workspace, state.Instance, state.Instance, state.SyncDirection)
 				binding.AccountID = account.ID
-				if _, err := s.bindResource(r.Context(), binding, bindingAutomation{AgentID: state.AgentID}); err != nil {
+				if err := s.store.UpsertBinding(r.Context(), binding); err != nil {
 					writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 					return
 				}
@@ -290,7 +337,12 @@ func (s *Server) oauthCallback(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	http.SetCookie(w, &http.Cookie{Name: "tandemesh_oauth_state", Value: "", Path: "/api/v1/integrations", MaxAge: -1})
-	http.Redirect(w, r, s.cfg.WebURL()+"/oauth/result?provider="+provider+"&status=ok", http.StatusFound)
+	page := "/oauth/result?provider=" + provider + "&status=ok"
+	if ad, ok := s.integrations.Get(provider); ok && ad.Manifest.Kind == integration.KindTask && state.ConnectionID == "" {
+		// Resources are picked after authorizing, as after installing the GitHub App.
+		page = "/providers?bind=" + url.QueryEscape(conn.ID)
+	}
+	http.Redirect(w, r, s.flowDone(state, provider, page), http.StatusFound)
 }
 
 // oauthOrigin is the scheme and host of an endpoint, e.g. https://gitlab.com.

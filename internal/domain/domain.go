@@ -371,6 +371,9 @@ type Connection struct {
 	// span every workspace.
 	Bindings    []*ResourceBinding `json:"bindings,omitempty"`
 	AllBindings []*ResourceBinding `json:"allBindings,omitempty"`
+	// Listener is a chat connection's long connection: "connected" or
+	// the last error; empty when it holds none.
+	Listener string `json:"listener,omitempty"`
 }
 
 type ConnectionAccount struct {
@@ -389,10 +392,12 @@ type ConnectionAccount struct {
 }
 
 type MemberIdentity struct {
-	ID                string    `json:"id"`
-	WorkspaceID       string    `json:"workspaceId"`
-	MemberID          string    `json:"memberId"`
-	Provider          string    `json:"provider"`
+	ID          string `json:"id"`
+	WorkspaceID string `json:"workspaceId"`
+	MemberID    string `json:"memberId"`
+	Provider    string `json:"provider"`
+	// BaseURL is the platform server; empty for the cloud service.
+	BaseURL           string    `json:"baseUrl,omitempty"`
 	ExternalID        string    `json:"externalId"`
 	Login             string    `json:"login"`
 	Email             string    `json:"email,omitempty"`

@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"strings"
 
@@ -17,12 +18,8 @@ type connectRequest struct {
 	Token             string            `json:"token"`
 	BaseURL           string            `json:"baseUrl"`
 	Instance          string            `json:"instance"`
-	AgentID           string            `json:"agentId"`
 	Name              string            `json:"name"`
 	WorkspaceID       string            `json:"workspaceId"`
-	Comment           *bool             `json:"comment"`
-	Transition        string            `json:"transition"`
-	CommentTemplate   string            `json:"commentTemplate"`
 	WebhookSecret     string            `json:"webhookSecret"`
 	ReuseConnectionID string            `json:"reuseConnectionId"`
 	Fields            map[string]string `json:"fields,omitempty"`
@@ -30,7 +27,7 @@ type connectRequest struct {
 
 // connectProvider validates a credential and stores a global connection. When
 // the request names an instance and a workspace, it also binds that instance
-// there in the same step (with an optional agent automation).
+// there in the same step. Who works the synced items is set by automations.
 func (s *Server) connectProvider(w http.ResponseWriter, r *http.Request) {
 	var req connectRequest
 	if err := decodeJSON(w, r, &req); err != nil {
@@ -47,9 +44,12 @@ func (s *Server) connectProvider(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	workspaceID := targetWorkspace(r, req.WorkspaceID)
-	auto := bindingAutomation{AgentID: req.AgentID, Comment: req.Comment, Transition: req.Transition, CommentTemplate: req.CommentTemplate}
 	fields := connectFields(ad.Manifest, &req)
 	instance := fields["instance"]
+	if ad.Manifest.Kind == integration.KindChat && instance == "" {
+		// A chat connection is named by the channel it posts to.
+		instance = fields["channel"]
+	}
 	bindsTask := ad.Manifest.Kind == integration.KindTask && instance != ""
 	if bindsTask {
 		if !s.requireWorkspace(w, r, workspaceID) {
@@ -79,16 +79,11 @@ func (s *Server) connectProvider(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		binding := s.newBinding(source, workspaceID, instance, req.Name, "read_write")
-		automation, err := s.bindResource(r.Context(), binding, auto)
-		if err != nil {
+		if err := s.store.UpsertBinding(r.Context(), binding); err != nil {
 			writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 			return
 		}
-		response := map[string]any{"provider": req.Provider, "connection": source, "binding": binding, "probe": "ok"}
-		if automation != nil {
-			response["automation"] = automationView(automation)
-		}
-		writeJSON(w, http.StatusCreated, response)
+		writeJSON(w, http.StatusCreated, map[string]any{"provider": req.Provider, "connection": source, "binding": binding, "probe": "ok"})
 		return
 	}
 
@@ -193,15 +188,11 @@ func (s *Server) connectProvider(w http.ResponseWriter, r *http.Request) {
 	if bindsTask {
 		binding := s.newBinding(conn, workspaceID, instance, req.Name, direction)
 		binding.AccountID = account.ID
-		automation, err := s.bindResource(r.Context(), binding, auto)
-		if err != nil {
+		if err := s.store.UpsertBinding(r.Context(), binding); err != nil {
 			writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 			return
 		}
 		response["binding"] = binding
-		if automation != nil {
-			response["automation"] = automationView(automation)
-		}
 		if ad.Registrar != nil {
 			if id, err := ad.Registrar.RegisterWebhook(r.Context(), cred, instance, s.connectionHookURL(conn), fields["webhookSecret"]); err != nil {
 				s.log.Warn("auto-register webhook", "provider", req.Provider, "err", err)
@@ -251,7 +242,23 @@ func connectFields(manifest integration.Manifest, req *connectRequest) map[strin
 			fields[field.Key] = strings.TrimSpace(req.Token)
 		}
 	}
+	if fields["channel"] != "" {
+		fields["channel"] = channelID(fields["channel"])
+	}
 	return fields
+}
+
+// channelID accepts a channel's ID or a link to it, as Slack's "Copy link"
+// gives (https://acme.slack.com/archives/C0123ABCD).
+func channelID(value string) string {
+	value = strings.TrimSpace(value)
+	if i := strings.Index(value, "/archives/"); i >= 0 {
+		value = value[i+len("/archives/"):]
+		if j := strings.IndexAny(value, "/?#"); j >= 0 {
+			value = value[:j]
+		}
+	}
+	return value
 }
 
 type reconnectRequest struct {
@@ -327,6 +334,7 @@ func (s *Server) listConnections(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		s.backfillBindingNames(r.Context(), c, c.AllBindings)
+		c.Listener = s.listeners.get(c.ID)
 		items = append(items, c)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items})
@@ -406,34 +414,6 @@ func (s *Server) deleteConnection(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-type statesRequest struct {
-	Provider string `json:"provider"`
-	Token    string `json:"token"`
-	BaseURL  string `json:"baseUrl"`
-	Instance string `json:"instance"`
-}
-
-func (s *Server) integrationStates(w http.ResponseWriter, r *http.Request) {
-	var req statesRequest
-	if err := decodeJSON(w, r, &req); err != nil {
-		writeErr(w, http.StatusBadRequest, "E_BODY", err.Error())
-		return
-	}
-	ad, ok := s.integrations.Get(req.Provider)
-	if !ok || ad.States == nil {
-		writeErr(w, http.StatusBadRequest, "E_PROVIDER", "provider does not expose states")
-		return
-	}
-	states, err := ad.States.ListStates(r.Context(), integration.Credential{
-		Provider: req.Provider, AccessToken: req.Token, BaseURL: req.BaseURL,
-	}, req.Instance)
-	if err != nil {
-		writeErr(w, http.StatusBadGateway, "E_PROBE", err.Error())
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": states})
-}
-
 func (s *Server) verifyWebhook(ctx context.Context, provider, connectionID string, wh integration.Webhook, r *http.Request, body []byte) error {
 	if s.vault != nil {
 		subjects := []string{"webhook"}
@@ -456,6 +436,9 @@ type patchConnectionRequest struct {
 	BaseURL  *string `json:"baseUrl"`
 	Instance *string `json:"instance"`
 	Enabled  *bool   `json:"enabled"`
+	// Fields updates credential fields the provider marks editable, such as
+	// Slack's app-level token; an empty value keeps the stored one.
+	Fields map[string]string `json:"fields"`
 }
 
 // patchConnection updates a connection's own settings. What agents do with
@@ -479,15 +462,66 @@ func (s *Server) patchConnection(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Instance != nil {
 		conn.Instance = strings.TrimSpace(*req.Instance)
+		if ad, ok := s.integrations.Get(conn.Provider); ok && ad.Manifest.Kind == integration.KindChat {
+			conn.Instance = channelID(conn.Instance)
+		}
 	}
 	if req.Enabled != nil {
 		conn.Enabled = *req.Enabled
+	}
+	if len(req.Fields) > 0 {
+		if err := s.patchConnectionFields(r.Context(), conn, req.Fields); err != nil {
+			writeErr(w, http.StatusBadRequest, "E_FIELDS", err.Error())
+			return
+		}
 	}
 	if err := s.store.UpsertConnection(r.Context(), conn); err != nil {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"connection": conn})
+}
+
+func (s *Server) patchConnectionFields(ctx context.Context, conn *domain.Connection, fields map[string]string) error {
+	ad, ok := s.integrations.Get(conn.Provider)
+	if !ok || s.vault == nil {
+		return fmt.Errorf("provider %s cannot store fields", conn.Provider)
+	}
+	declared := map[string]bool{}
+	for _, opt := range ad.Manifest.AuthOptions {
+		for _, f := range opt.Fields {
+			declared[f.Key] = declared[f.Key] || f.Edit
+		}
+	}
+	cred, ok, err := s.vault.Ensure(ctx, conn.Provider, conn.ID)
+	if err != nil || !ok {
+		return fmt.Errorf("connection has no stored credential")
+	}
+	def, hasDefault, _ := s.vault.Ensure(ctx, conn.Provider, "default")
+	// The default copy is what chat cards are posted with; keep it in step
+	// when it is this connection's.
+	sameDefault := hasDefault && def.AccessToken == cred.AccessToken
+	merged := make(map[string]string, len(cred.Fields)+len(fields))
+	for k, v := range cred.Fields {
+		merged[k] = v
+	}
+	for k, v := range fields {
+		if !declared[k] {
+			return fmt.Errorf("field %q cannot be changed after connecting", k)
+		}
+		if v = strings.TrimSpace(v); v != "" {
+			merged[k] = v
+		}
+	}
+	cred.Fields = merged
+	if err := s.vault.Put(ctx, cred); err != nil {
+		return err
+	}
+	if sameDefault {
+		cred.Subject = "default"
+		return s.vault.Put(ctx, cred)
+	}
+	return nil
 }
 
 // connectionStates lists the states a connection can transition to.

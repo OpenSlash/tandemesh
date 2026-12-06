@@ -30,6 +30,8 @@ internal/workspace  repository cache and per-run git worktrees
 internal/store      SQLite persistence (schema.sql is the source of truth)
 internal/api        REST + SSE handlers
 internal/ingress    webhook verification and normalization
+internal/integration/<id>  one integration plugin per platform
+pkg/integration     integration plugin contract (manifest, slots, Validate)
 internal/scheduler  lease scheduling and expiry
 api/openapi.yaml    API contract (source for generated clients)
 web/                React 19 + Vite control panel

@@ -18,7 +18,7 @@ func (a *Adapter) ListComments(ctx context.Context, cred integration.Credential,
 	if instance == "" {
 		return nil, fmt.Errorf("jira: instance is required")
 	}
-	endpoint := fmt.Sprintf("%s/rest/api/2/issue/%s/comment?maxResults=100", instance, url.PathEscape(ref.ID))
+	endpoint := fmt.Sprintf("%s/rest/api/2/issue/%s/comment?maxResults=100&expand=properties", instance, url.PathEscape(ref.ID))
 	resp, err := a.do(ctx, http.MethodGet, endpoint, cred, nil)
 	if err != nil {
 		return nil, err
@@ -38,6 +38,9 @@ func (a *Adapter) ListComments(ctx context.Context, cred integration.Credential,
 			Author  *struct {
 				DisplayName string `json:"displayName"`
 			} `json:"author"`
+			Properties []struct {
+				Key string `json:"key"`
+			} `json:"properties"`
 		} `json:"comments"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
@@ -55,6 +58,11 @@ func (a *Adapter) ListComments(ctx context.Context, cred integration.Credential,
 		author := ""
 		if row.Author != nil {
 			author = row.Author.DisplayName
+		}
+		for _, prop := range row.Properties {
+			if prop.Key == outboundProperty {
+				body += "\n\n" + integration.OutboundCommentMarker
+			}
 		}
 		created, _ := time.Parse("2006-01-02T15:04:05.000-0700", row.Created)
 		result = append(result, integration.Comment{ID: row.ID, Author: author, Body: body, CreatedAt: created})

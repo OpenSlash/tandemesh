@@ -66,7 +66,8 @@ func (s *Server) SyncConnections(ctx context.Context) int {
 				}
 			}
 		}
-		if !s.isPublicProfile() {
+		// A GitHub App token belongs to the app, not to a person.
+		if !s.isPublicProfile() && conn.AuthMethod != "github_app" {
 			// A local install has one person; connections made before accounts
 			// were recorded on connect get theirs here, once per workspace.
 			member := s.cfg.User

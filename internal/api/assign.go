@@ -34,7 +34,7 @@ func (s *Server) assignTaskMember(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "E_FIELDS", "memberId is required")
 		return
 	}
-	identities, err := s.store.ListMemberIdentities(r.Context(), task.WorkspaceID, req.MemberID)
+	identities, err := s.store.ListMemberIdentities(r.Context(), req.MemberID)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 		return
@@ -70,7 +70,7 @@ func (s *Server) assignTaskMember(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cred := s.providerCredential(r.Context(), task.Provider, binding.ConnectionID)
-	if personal, ok := s.memberCredentialFor(r.Context(), task.WorkspaceID, task.Provider, req.MemberID); ok {
+	if personal, ok := s.memberCredentialFor(r.Context(), task, req.MemberID); ok {
 		cred = personal
 	} else {
 		cred = s.accountCredential(r.Context(), task.Provider, binding.AccountID, cred)

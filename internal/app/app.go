@@ -20,16 +20,7 @@ import (
 	"github.com/OpenSlash/tandemesh/internal/domain"
 	"github.com/OpenSlash/tandemesh/internal/githubapp"
 	"github.com/OpenSlash/tandemesh/internal/hub"
-	"github.com/OpenSlash/tandemesh/internal/integration/feishu"
-	"github.com/OpenSlash/tandemesh/internal/integration/github"
-	"github.com/OpenSlash/tandemesh/internal/integration/gitlab"
-	"github.com/OpenSlash/tandemesh/internal/integration/jira"
-	"github.com/OpenSlash/tandemesh/internal/integration/linear"
-	"github.com/OpenSlash/tandemesh/internal/integration/notion"
-	"github.com/OpenSlash/tandemesh/internal/integration/outline"
-	"github.com/OpenSlash/tandemesh/internal/integration/outlook"
-	"github.com/OpenSlash/tandemesh/internal/integration/plane"
-	"github.com/OpenSlash/tandemesh/internal/integration/slack"
+	"github.com/OpenSlash/tandemesh/internal/integration/builtin"
 	"github.com/OpenSlash/tandemesh/internal/scheduler"
 	"github.com/OpenSlash/tandemesh/internal/store"
 	"github.com/OpenSlash/tandemesh/internal/writeback"
@@ -83,27 +74,18 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger) (*App, error)
 		return nil, err
 	}
 	h := hub.New()
-	registry := integration.NewRegistry()
-	for _, item := range []*integration.Integration{
-		github.New(cfg.GitHubWebhookSecret),
-		plane.New(cfg.PlaneWebhookSecret),
-		linear.New(cfg.LinearWebhookSecret),
-		gitlab.New(cfg.GitLabWebhookSecret),
-		jira.New(cfg.JiraWebhookSecret),
-		feishu.New(),
-		notion.New(),
-		outline.New(),
-		outlook.New(),
-		slack.New(),
-	} {
-		if err := registry.Register(item); err != nil {
-			_ = st.Close()
-			return nil, err
-		}
+	registry, err := builtin.Registry(builtin.WebhookSecrets{
+		GitHub: cfg.GitHubWebhookSecret, GitLab: cfg.GitLabWebhookSecret, Jira: cfg.JiraWebhookSecret,
+		Linear: cfg.LinearWebhookSecret, Plane: cfg.PlaneWebhookSecret,
+	})
+	if err != nil {
+		_ = st.Close()
+		return nil, err
 	}
 
 	runCtx, cancel := context.WithCancel(ctx)
 	ghapp := githubapp.New(cfg.GitHubAppID, cfg.GitHubAppSlug, cfg.GitHubAppPrivateKey, cfg.GitHubAPIURL)
+	ghapp.WebhookSecret = cfg.GitHubAppWebhookSecret
 	creds := func(provider, connectionID, accountID string) integration.Credential {
 		if provider == "github" && connectionID != "" && ghapp.Enabled() {
 			if conn, err := st.GetConnection(context.Background(), connectionID); err == nil && conn != nil && conn.AuthMethod == "github_app" {
@@ -151,12 +133,15 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger) (*App, error)
 	// Refresh uses the same OAuth apps as sign-in, including ones saved in the UI.
 	vault.RefreshClient = server.OAuthRefreshClient
 	server.ConfigureGitHubApp(ghapp)
+	server.LoadGitHubApp(runCtx)
+	server.FillAccountServers(runCtx)
 	go server.SyncLoop(runCtx)
 	go server.PullRequestSyncLoop(runCtx)
 	go server.GroupRunLoop(runCtx)
 	server.ResumeImports(runCtx)
 	go server.RetryDeliveriesLoop(runCtx)
 	go server.StartReminders(runCtx)
+	go server.StartChatListeners(runCtx)
 	handler := server.Router()
 	return &App{Store: st, Vault: vault, Registry: registry, Hub: h, Handler: handler, cancel: cancel}, nil
 }

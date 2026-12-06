@@ -949,14 +949,47 @@ paths:
         "101": { description: Switching to WebSocket }
         "401": { description: No valid machine token }
         "403": { description: The conversation belongs to another machine }
+  /api/v1/connections/{id}:
+    patch:
+      summary: Update a connection's settings
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+                baseUrl: { type: string }
+                instance: { type: string, description: For a chat connection, the channel it posts to (a link or an ID). }
+                enabled: { type: boolean }
+                fields:
+                  type: object
+                  additionalProperties: { type: string }
+                  description: |
+                    Credential fields the provider marks editable (`edit`), such as
+                    Slack's app-level token (appToken). An empty value keeps the
+                    stored one; values are never returned.
+      responses:
+        "200": { description: The updated connection }
+        "400": { description: A field the provider does not declare }
+        "404": { description: No such connection }
+    delete:
+      summary: Remove a connection with its credential and bindings
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "204": { description: Removed }
+        "404": { description: No such connection }
   /api/v1/connections/{id}/bindings:
     post:
       summary: Bind a platform resource to a workspace
       description: |
         Connections belong to no workspace; a binding brings one of the
         connection's resources (repository, project) into a workspace. A
-        resource is bound to at most one workspace. Setting agentId also creates
-        an automation in that workspace that runs the agent on new items.
+        resource is bound to at most one workspace. Binding only syncs; which
+        agent works the items is set by automations.
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
       requestBody:
@@ -971,13 +1004,120 @@ paths:
                 externalId: { type: string }
                 name: { type: string }
                 direction: { type: string, enum: [read, read_write] }
-                agentId: { type: string }
-                comment: { type: boolean }
-                transition: { type: string }
-                commentTemplate: { type: string }
+                accountId: { type: string }
+                settings: { type: object, additionalProperties: { type: string } }
       responses:
         "201": { description: Bound }
         "409": { description: Bound to another workspace }
+  /api/v1/integrations/github/app/status:
+    get:
+      summary: Report the GitHub App in use
+      description: source is env when the environment configures the app, console when it was created from the console.
+      responses:
+        "200":
+          description: App status
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  enabled: { type: boolean }
+                  source: { type: string, enum: [env, console] }
+                  slug: { type: string }
+                  htmlUrl: { type: string }
+                  owner: { type: string }
+  /api/v1/integrations/github/app/manifest:
+    get:
+      summary: Create a GitHub App on GitHub
+      description: |
+        Browser entry point. Hands off to a page that posts a prefilled app
+        manifest to GitHub. The app is owned by the person's account and can be
+        installed on any account or organization.
+      parameters:
+        - { name: workspace, in: query, schema: { type: string } }
+      responses:
+        "200": { description: Page that continues to GitHub }
+  /api/v1/integrations/github/app/manifest/callback:
+    get:
+      summary: Save the GitHub App created from a manifest
+      description: Exchanges GitHub's code for the app's credentials, stores them encrypted and continues to installing the app.
+      parameters:
+        - { name: code, in: query, required: true, schema: { type: string } }
+        - { name: state, in: query, required: true, schema: { type: string } }
+      responses:
+        "302": { description: Redirect to the app's installation page }
+  /api/v1/integrations/github/app/manifest/form:
+    get:
+      summary: Post the GitHub App manifest to GitHub
+      description: Reached through the hand-off without console credentials; serves only a state the plane signed.
+      parameters:
+        - { name: state, in: query, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Page that posts the manifest }
+        "400": { description: Invalid or expired state }
+  /api/v1/integrations/flow:
+    get:
+      summary: Hand a browser flow off to the platform
+      description: |
+        Sign-in and install flows pass through here on the address the platform
+        returns to, which sets the flow's state cookie there, so flows started
+        through another address (the desktop app's) complete. Only hand-offs
+        the plane signed are followed.
+      parameters:
+        - { name: c, in: query, required: true, schema: { type: string } }
+        - { name: s, in: query, required: true, schema: { type: string } }
+        - { name: to, in: query, required: true, schema: { type: string } }
+        - { name: sig, in: query, required: true, schema: { type: string } }
+      responses:
+        "302": { description: Redirect to the platform }
+        "400": { description: Invalid or expired hand-off }
+  /api/v1/integrations/github/app:
+    delete:
+      summary: Forget the GitHub App created from the console
+      description: The app stays on GitHub, where its owner can delete it.
+      responses:
+        "204": { description: Forgotten }
+        "404": { description: No app was created from the console }
+  /api/v1/integrations/{provider}/oauth/config:
+    parameters:
+      - { name: provider, in: path, required: true, schema: { type: string } }
+    get:
+      summary: Read the OAuth app a platform signs in through
+      description: |
+        callbackUrl is what the platform's app registers. registerUrl, when
+        present, opens the platform's registration already filled in (Slack).
+        The client secret is never returned.
+      responses:
+        "200":
+          description: OAuth app
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OAuthApp" }
+        "404": { description: The provider does not use OAuth }
+    put:
+      summary: Save the OAuth app a platform signs in through
+      description: An empty clientSecret keeps the saved one.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [clientId]
+              properties:
+                clientId: { type: string }
+                clientSecret: { type: string }
+      responses:
+        "200":
+          description: Saved
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OAuthApp" }
+        "400": { description: Missing client ID or secret }
+    delete:
+      summary: Remove the OAuth app a platform signs in through
+      responses:
+        "204": { description: Removed }
   /api/v1/integrations/{provider}/catalog:
     post:
       summary: List a platform's bindable resources
@@ -1335,6 +1475,15 @@ components:
       name: X-Tandemesh-Machine-Token
       description: Issued at machine registration; scoped to that machine.
   schemas:
+    OAuthApp:
+      type: object
+      properties:
+        provider: { type: string }
+        configured: { type: boolean }
+        clientId: { type: string }
+        clientSecret: { type: string, description: Masked; never the secret itself }
+        callbackUrl: { type: string }
+        registerUrl: { type: string }
     GroupMemory:
       type: object
       properties:
@@ -1611,6 +1760,12 @@ components:
         accountLogin: { type: string }
         enabled: { type: boolean }
         createdAt: { type: string, format: date-time }
+        listener:
+          type: string
+          description: |
+            A chat connection's long connection (Slack Socket Mode, Feishu's
+            persistent connection) for card buttons: "connected" or the last
+            error. Absent when the connection holds none.
     Provider:
       type: object
       properties:

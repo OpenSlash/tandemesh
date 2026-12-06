@@ -5,7 +5,6 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -16,7 +15,6 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/OpenSlash/tandemesh/internal/domain"
-	"github.com/OpenSlash/tandemesh/internal/hub"
 	"github.com/OpenSlash/tandemesh/pkg/integration"
 )
 
@@ -53,11 +51,58 @@ func (s *Server) notifiers(ctx context.Context, c integration.Capability) []noti
 			s.log.Warn("notifier credential", "provider", m.ID, "err", err)
 			continue
 		}
+		if !ok {
+			// Connections authorized before a default copy was kept.
+			cred, ok = s.chatConnectionCredential(ctx, m.ID)
+		}
 		if ok {
-			out = append(out, notifier{ad: ad, cred: cred})
+			out = append(out, notifier{ad: ad, cred: s.withConnectionChannel(ctx, cred)})
 		}
 	}
 	return out
+}
+
+func (s *Server) chatConnectionCredential(ctx context.Context, provider string) (integration.Credential, bool) {
+	if s.store == nil {
+		return integration.Credential{}, false
+	}
+	conns, err := s.store.ListConnections(ctx, provider)
+	if err != nil {
+		return integration.Credential{}, false
+	}
+	for _, conn := range conns {
+		if !conn.Enabled {
+			continue
+		}
+		if cred, ok, err := s.vault.Ensure(ctx, provider, conn.ID); err == nil && ok && cred.AccessToken != "" {
+			return cred, true
+		}
+	}
+	return integration.Credential{}, false
+}
+
+// withConnectionChannel posts to the channel the chat connection names, so
+// one chosen or changed after connecting is used.
+func (s *Server) withConnectionChannel(ctx context.Context, cred integration.Credential) integration.Credential {
+	if s.store == nil {
+		return cred
+	}
+	conns, err := s.store.ListConnections(ctx, cred.Provider)
+	if err != nil {
+		return cred
+	}
+	for _, conn := range conns {
+		if conn.Enabled && conn.Instance != "" {
+			fields := make(map[string]string, len(cred.Fields)+1)
+			for k, v := range cred.Fields {
+				fields[k] = v
+			}
+			fields["channel"] = conn.Instance
+			cred.Fields = fields
+			return cred
+		}
+	}
+	return cred
 }
 
 type notifier struct {
@@ -121,8 +166,13 @@ func (s *Server) updateApprovalCard(ctx context.Context, approval *domain.Approv
 		return
 	}
 	cred, ok, err := s.vault.Ensure(ctx, provider, "default")
-	if err != nil || !ok {
+	if err != nil {
 		return
+	}
+	if !ok {
+		if cred, ok = s.chatConnectionCredential(ctx, provider); !ok {
+			return
+		}
 	}
 	text := fmt.Sprintf("%s approval %s by %s", strings.Title(decision), approval.Tool, by)
 	err = ad.Chat.Update(ctx, cred, ref, integration.ChatMessage{Text: text})
@@ -163,26 +213,10 @@ func (s *Server) approvalCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ok, err := s.store.DecideApproval(r.Context(), id, decision, "link")
-	if err != nil || !ok {
+	if ok, err := s.applyDecision(r.Context(), approval, decision, "link"); err != nil || !ok {
 		http.Error(w, "could not record decision", http.StatusConflict)
 		return
 	}
-	eventType := "approval.denied"
-	if decision == domain.ApprovalApproved {
-		eventType = "approval.granted"
-	}
-	_, _ = s.store.AppendEvent(r.Context(), approval.RunID, eventType, map[string]any{
-		"approvalId": id,
-		"by":         "link",
-	})
-	s.recordApprovalTranscript(r.Context(), approval, decision, "link")
-	if run, err := s.store.GetRun(r.Context(), approval.RunID); err == nil && run != nil && run.MachineID != "" {
-		payload, _ := json.Marshal(map[string]string{"approvalId": id, "decision": decision})
-		s.hub.Send(run.MachineID, hub.Message{Type: "approval.decision", RunID: run.ID, Payload: payload})
-	}
-	s.updateApprovalCard(r.Context(), approval, "link", decision)
-
 	writeApprovalPage(w, strings.Title(decision), "Run "+approval.RunID+" will continue.")
 }
 

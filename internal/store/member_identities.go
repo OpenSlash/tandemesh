@@ -8,7 +8,8 @@ import (
 	"github.com/OpenSlash/tandemesh/internal/domain"
 )
 
-// UpsertMemberIdentity stores one member's provider identity.
+// UpsertMemberIdentity stores one member's account on a platform server.
+// Linking the same account again updates it, whichever workspace asks.
 func (s *Store) UpsertMemberIdentity(ctx context.Context, identity *domain.MemberIdentity) error {
 	if identity.WorkspaceID == "" {
 		identity.WorkspaceID = "ws_default"
@@ -19,22 +20,34 @@ func (s *Store) UpsertMemberIdentity(ctx context.Context, identity *domain.Membe
 	}
 	identity.UpdatedAt = now
 	_, err := s.db.ExecContext(ctx, `INSERT INTO member_identities
-		(id, workspace_id, member_id, provider, external_id, login, email, credential_subject, created_at_ms, updated_at_ms)
-		VALUES (?,?,?,?,?,?,?,?,?,?)
-		ON CONFLICT(workspace_id, provider, external_id) DO UPDATE SET
+		(id, workspace_id, member_id, provider, base_url, external_id, login, email, credential_subject, created_at_ms, updated_at_ms)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?)
+		ON CONFLICT(provider, base_url, external_id) DO UPDATE SET
 			member_id = excluded.member_id, login = excluded.login, email = excluded.email,
 			credential_subject = excluded.credential_subject, updated_at_ms = excluded.updated_at_ms`,
-		identity.ID, identity.WorkspaceID, identity.MemberID, identity.Provider, identity.ExternalID,
+		identity.ID, identity.WorkspaceID, identity.MemberID, identity.Provider, identity.BaseURL, identity.ExternalID,
 		identity.Login, identity.Email, identity.CredentialSubject, ms(identity.CreatedAt), ms(identity.UpdatedAt))
-	return err
+	if err != nil {
+		return err
+	}
+	// The stored row keeps its first id and credential when it already existed.
+	row := s.db.QueryRowContext(ctx, identityMemberColumns+` FROM member_identities WHERE provider = ? AND base_url = ? AND external_id = ?`,
+		identity.Provider, identity.BaseURL, identity.ExternalID)
+	stored, err := scanMemberIdentity(row)
+	if err != nil {
+		return err
+	}
+	*identity = *stored
+	return nil
 }
 
-// ListMemberIdentities returns member identities, optionally filtered by member.
-func (s *Store) ListMemberIdentities(ctx context.Context, workspaceID, memberID string) ([]*domain.MemberIdentity, error) {
-	q := identityMemberColumns + ` FROM member_identities WHERE workspace_id = ?`
-	args := []any{workspaceID}
+// ListMemberIdentities returns members' platform accounts, optionally only
+// one member's. Accounts are not per workspace.
+func (s *Store) ListMemberIdentities(ctx context.Context, memberID string) ([]*domain.MemberIdentity, error) {
+	q := identityMemberColumns + ` FROM member_identities`
+	var args []any
 	if memberID != "" {
-		q += ` AND member_id = ?`
+		q += ` WHERE member_id = ?`
 		args = append(args, memberID)
 	}
 	q += ` ORDER BY created_at_ms ASC`
@@ -74,7 +87,7 @@ func (s *Store) DeleteMemberIdentity(ctx context.Context, id string) (bool, erro
 	return n > 0, nil
 }
 
-const identityMemberColumns = `SELECT id, workspace_id, member_id, provider, external_id,
+const identityMemberColumns = `SELECT id, workspace_id, member_id, provider, base_url, external_id,
 	login, email, credential_subject, created_at_ms, updated_at_ms`
 
 func scanMemberIdentity(sc interface{ Scan(...any) error }) (*domain.MemberIdentity, error) {
@@ -83,11 +96,18 @@ func scanMemberIdentity(sc interface{ Scan(...any) error }) (*domain.MemberIdent
 		created int64
 		updated int64
 	)
-	if err := sc.Scan(&item.ID, &item.WorkspaceID, &item.MemberID, &item.Provider, &item.ExternalID,
+	if err := sc.Scan(&item.ID, &item.WorkspaceID, &item.MemberID, &item.Provider, &item.BaseURL, &item.ExternalID,
 		&item.Login, &item.Email, &item.CredentialSubject, &created, &updated); err != nil {
 		return nil, err
 	}
 	item.CreatedAt = fromMS(created)
 	item.UpdatedAt = fromMS(updated)
 	return &item, nil
+}
+
+// SetMemberIdentityServer records the platform server of an account linked
+// before servers were recorded.
+func (s *Store) SetMemberIdentityServer(ctx context.Context, id, baseURL string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE member_identities SET base_url = ? WHERE id = ?`, baseURL, id)
+	return err
 }

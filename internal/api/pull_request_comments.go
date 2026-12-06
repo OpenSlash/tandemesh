@@ -46,7 +46,7 @@ func (s *Server) addPullRequestComment(w http.ResponseWriter, r *http.Request) {
 	}
 	connectionID := s.taskConnectionID(r.Context(), task)
 	cred := s.providerCredential(r.Context(), task.Provider, connectionID)
-	if personal, ok := s.memberCredential(r.Context(), task.WorkspaceID, task.Provider); ok {
+	if personal, ok := s.memberCredential(r.Context(), task); ok {
 		cred = personal
 	}
 	ref := domain.WorkRef{

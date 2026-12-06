@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"time"
 
@@ -26,6 +27,39 @@ func (s *Store) UpsertBinding(ctx context.Context, b *domain.ResourceBinding) er
 		b.CreatedAt = now
 	}
 	b.UpdatedAt = now
+	// A resource syncs through one connection per workspace, so binding it
+	// through another connection takes the existing binding over, keeping
+	// its settings unless new ones are given.
+	var own *domain.ResourceBinding
+	var previous []*domain.ResourceBinding
+	rows, err := s.db.QueryContext(ctx, bindingColumns+` FROM resource_bindings
+		WHERE workspace_id = ? AND provider = ? AND external_id = ?`,
+		b.WorkspaceID, b.Provider, b.ExternalID)
+	if err != nil {
+		return fmt.Errorf("find bindings to take over: %w", err)
+	}
+	for rows.Next() {
+		other, err := scanBinding(rows)
+		if err != nil {
+			_ = rows.Close()
+			return err
+		}
+		if other.ConnectionID == b.ConnectionID {
+			own = other
+		} else {
+			previous = append(previous, other)
+		}
+	}
+	_ = rows.Close()
+	if own == nil && len(previous) > 0 {
+		// The binding keeps its identity, which automations refer to.
+		b.ID, b.CreatedAt = previous[0].ID, previous[0].CreatedAt
+		if len(b.Settings) == 0 {
+			b.Settings = previous[0].Settings
+		}
+	} else if own != nil {
+		b.ID = own.ID
+	}
 	settings, _ := json.Marshal(b.Settings)
 	if b.Settings == nil {
 		settings = []byte("{}")
@@ -34,7 +68,17 @@ func (s *Store) UpsertBinding(ctx context.Context, b *domain.ResourceBinding) er
 	if b.Enabled {
 		enabled = 1
 	}
-	_, err := s.db.ExecContext(ctx, `INSERT INTO resource_bindings
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	for _, other := range previous {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM resource_bindings WHERE id = ?`, other.ID); err != nil {
+			return fmt.Errorf("take over binding: %w", err)
+		}
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO resource_bindings
 		(id, workspace_id, connection_id, provider, external_id, name, kind, direction, account_id, settings_json, enabled, created_at_ms, updated_at_ms)
 		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
 		ON CONFLICT(connection_id, external_id) DO UPDATE SET
@@ -45,7 +89,10 @@ func (s *Store) UpsertBinding(ctx context.Context, b *domain.ResourceBinding) er
 			updated_at_ms = excluded.updated_at_ms`,
 		b.ID, b.WorkspaceID, b.ConnectionID, b.Provider, b.ExternalID, b.Name, b.Kind, b.Direction,
 		b.AccountID, string(settings), enabled, ms(b.CreatedAt), ms(b.UpdatedAt))
-	return err
+	if err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // ListBindings returns bindings in a workspace, optionally filtered by connection.
@@ -177,7 +224,7 @@ func (s *Store) SetBindingSyncState(ctx context.Context, id string, at time.Time
 func (s *Store) FindBinding(ctx context.Context, provider, externalID string) (*domain.ResourceBinding, error) {
 	for scope := externalID; scope != ""; {
 		row := s.db.QueryRowContext(ctx, bindingColumns+` FROM resource_bindings
-			WHERE provider = ? AND external_id = ? AND enabled = 1 LIMIT 1`, provider, scope)
+			WHERE provider = ? AND external_id = ? AND enabled = 1 ORDER BY updated_at_ms DESC LIMIT 1`, provider, scope)
 		binding, err := scanBinding(row)
 		if err == nil {
 			return binding, nil

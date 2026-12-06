@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"net/http"
+	"net/url"
 	"strconv"
 	"time"
 
@@ -43,11 +44,6 @@ func (s *Server) githubAppCredential(ctx context.Context, connectionID string) (
 	return integration.Credential{}, false
 }
 
-func (s *Server) githubAppStatus(w http.ResponseWriter, r *http.Request) {
-	enabled := s.githubApp != nil && s.githubApp.Enabled()
-	writeJSON(w, http.StatusOK, map[string]any{"enabled": enabled})
-}
-
 func (s *Server) githubAppStart(w http.ResponseWriter, r *http.Request) {
 	if s.githubApp == nil || !s.githubApp.Enabled() {
 		writeErr(w, http.StatusBadRequest, "E_APP", "GitHub App is not configured")
@@ -62,7 +58,7 @@ func (s *Server) githubAppStart(w http.ResponseWriter, r *http.Request) {
 	}
 	state := githubOAuthState{
 		Provider: "github_app", Workspace: workspaceID,
-		Name: r.URL.Query().Get("name"), Nonce: ulid.Make().String(),
+		Name: r.URL.Query().Get("name"), External: r.URL.Query().Get("external") == "1", Nonce: ulid.Make().String(),
 		Expires: time.Now().Add(10 * time.Minute).Unix(),
 	}
 	signed, err := s.signOAuthState(state)
@@ -70,11 +66,7 @@ func (s *Server) githubAppStart(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "E_OAUTH", err.Error())
 		return
 	}
-	http.SetCookie(w, &http.Cookie{
-		Name: "tandemesh_oauth_state", Value: signed, Path: "/api/v1/integrations",
-		HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: 600,
-	})
-	http.Redirect(w, r, s.githubApp.InstallURL(signed), http.StatusFound)
+	s.handOff(w, r, "tandemesh_oauth_state", signed, s.githubApp.InstallURL(signed))
 }
 
 func (s *Server) githubAppCallback(w http.ResponseWriter, r *http.Request) {
@@ -114,55 +106,65 @@ func (s *Server) githubAppCallback(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "E_INSTALLATION", "installation not found")
 		return
 	}
-	token, _, err := s.githubApp.InstallationToken(r.Context(), installationID)
-	if err != nil {
+	if _, _, err := s.githubApp.InstallationToken(r.Context(), installationID); err != nil {
 		writeErr(w, http.StatusBadGateway, "E_INSTALLATION", err.Error())
 		return
 	}
-	repos, err := s.githubApp.Repositories(r.Context(), token)
-	if err != nil {
-		writeErr(w, http.StatusBadGateway, "E_REPOS", err.Error())
-		return
+	// Installing again on the same account, to add repositories, keeps
+	// its connection.
+	conn, account := s.githubAppConnection(r.Context(), installationID)
+	if conn == nil {
+		name := state.Name
+		if name == "" {
+			name = "GitHub App · " + installation.AccountLogin
+		}
+		conn = &domain.Connection{
+			ID:       "conn_" + ulid.Make().String(),
+			Provider: "github", Name: name, AuthMethod: "github_app", SyncDirection: "read_write",
+			ExecutionMode: "cloud", Enabled: true,
+		}
 	}
-	name := state.Name
-	if name == "" {
-		name = "GitHub App · " + installation.AccountLogin
-	}
-	conn := &domain.Connection{
-		ID:       "conn_" + ulid.Make().String(),
-		Provider: "github", Name: name, Status: domain.ConnectionConnected,
-		AuthMethod: "github_app", SyncDirection: "read_write",
-		Instance: installation.AccountLogin, AccountLogin: installation.AccountLogin,
-		BaseURL: s.githubApp.BaseURL, ExecutionMode: "cloud", Enabled: true,
-	}
+	conn.Status = domain.ConnectionConnected
+	conn.Instance, conn.AccountLogin, conn.BaseURL = installation.AccountLogin, installation.AccountLogin, s.githubApp.BaseURL
 	if err := s.store.UpsertConnection(r.Context(), conn); err != nil {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 		return
 	}
-	account := &domain.ConnectionAccount{
-		ID:           "acct_" + ulid.Make().String(),
-		ConnectionID: conn.ID, Provider: "github", Kind: "org",
-		Login: installation.AccountLogin, ExternalID: strconv.FormatInt(installationID, 10),
-		CredentialSubject: conn.ID, IsDefault: true,
+	if account == nil {
+		account = &domain.ConnectionAccount{
+			ID:           "acct_" + ulid.Make().String(),
+			ConnectionID: conn.ID, Provider: "github", Kind: "org",
+			ExternalID: strconv.FormatInt(installationID, 10), CredentialSubject: conn.ID, IsDefault: true,
+		}
 	}
+	account.Login = installation.AccountLogin
 	if err := s.store.UpsertConnectionAccount(r.Context(), account); err != nil {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 		return
 	}
-	// Repositories are bound in the workspace the install started from,
-	// unless another workspace already owns them.
-	bound, _ := s.store.ListAllBindings(r.Context())
-	for _, repo := range repos {
-		if boundElsewhere(bound, "github", repo.FullName, state.Workspace) != nil {
+	// Repositories are not bound here: the person picks which ones sync
+	// into which workspace next.
+	http.SetCookie(w, &http.Cookie{Name: "tandemesh_oauth_state", Value: "", Path: "/api/v1/integrations", MaxAge: -1})
+	http.Redirect(w, r, s.flowDone(state, "github", "/providers?bind="+url.QueryEscape(conn.ID)), http.StatusFound)
+}
+
+// githubAppConnection finds the connection of an installation, if any.
+func (s *Server) githubAppConnection(ctx context.Context, installationID int64) (*domain.Connection, *domain.ConnectionAccount) {
+	connections, err := s.store.ListConnections(ctx, "github")
+	if err != nil {
+		return nil, nil
+	}
+	id := strconv.FormatInt(installationID, 10)
+	for _, conn := range connections {
+		if conn.AuthMethod != "github_app" {
 			continue
 		}
-		binding := s.newBinding(conn, state.Workspace, repo.FullName, repo.FullName, "read_write")
-		binding.AccountID = account.ID
-		if err := s.store.UpsertBinding(r.Context(), binding); err != nil {
-			writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
-			return
+		accounts, _ := s.store.ListConnectionAccounts(ctx, conn.ID)
+		for _, account := range accounts {
+			if account.ExternalID == id {
+				return conn, account
+			}
 		}
 	}
-	http.SetCookie(w, &http.Cookie{Name: "tandemesh_oauth_state", Value: "", Path: "/api/v1/integrations", MaxAge: -1})
-	http.Redirect(w, r, s.cfg.WebURL()+"/providers?connected=github", http.StatusFound)
+	return nil, nil
 }

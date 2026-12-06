@@ -2,7 +2,9 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
@@ -23,18 +25,20 @@ func (s *Server) oauthClient(ctx context.Context, provider string) (string, stri
 	if c, ok := s.cfg.OAuthClients[provider]; ok {
 		return c.ID, c.Secret, true
 	}
-	if s.store == nil || s.vault == nil {
-		return "", "", false
+	if s.store != nil && s.vault != nil {
+		if app, err := s.store.GetOAuthApp(ctx, provider); err == nil && app != nil {
+			if cred, ok, err := s.vault.Get(ctx, provider, oauthAppSubject); err == nil && ok && cred.AccessToken != "" {
+				return app.ClientID, cred.AccessToken, true
+			}
+		}
 	}
-	app, err := s.store.GetOAuthApp(ctx, provider)
-	if err != nil || app == nil {
-		return "", "", false
+	// A GitHub App signs people in too, so it stands in for an OAuth app.
+	if provider == "github" && s.githubApp != nil && s.githubApp.Enabled() {
+		if app := s.githubApp.Current(); app.ClientID != "" && app.ClientSecret != "" {
+			return app.ClientID, app.ClientSecret, true
+		}
 	}
-	cred, ok, err := s.vault.Get(ctx, provider, oauthAppSubject)
-	if err != nil || !ok || cred.AccessToken == "" {
-		return "", "", false
-	}
-	return app.ClientID, cred.AccessToken, true
+	return "", "", false
 }
 
 // OAuthRefreshClient resolves the client a vault uses to refresh a stored
@@ -81,6 +85,7 @@ func (s *Server) getOAuthApp(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"provider": provider, "configured": configured, "clientId": clientID,
 		"clientSecret": maskSecret(configured), "callbackUrl": s.oauthRedirectURI(provider),
+		"registerUrl": s.oauthRegisterURL(provider),
 	})
 }
 
@@ -123,6 +128,7 @@ func (s *Server) putOAuthApp(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"provider": provider, "configured": true, "clientId": req.ClientID,
 		"clientSecret": maskSecret(true), "callbackUrl": s.oauthRedirectURI(provider),
+		"registerUrl": s.oauthRegisterURL(provider),
 	})
 }
 
@@ -142,4 +148,37 @@ func maskSecret(configured bool) string {
 		return ""
 	}
 	return "••••••••"
+}
+
+// oauthRegisterURL opens a platform's app registration already filled in,
+// where the platform allows it. Slack takes an app manifest in the link; it
+// does not hand the credentials back, so they are still pasted here.
+func (s *Server) oauthRegisterURL(provider string) string {
+	if provider != "slack" {
+		return ""
+	}
+	spec, ok := s.oauthSpec(provider)
+	if !ok {
+		return ""
+	}
+	oauthConfig := map[string]any{"scopes": map[string]any{"bot": strings.Split(spec.Scopes, ",")}}
+	// Slack accepts only https redirect URLs; a plane on this computer adds
+	// its callback by hand.
+	if callback := s.oauthRedirectURI(provider); strings.HasPrefix(callback, "https://") {
+		oauthConfig["redirect_urls"] = []string{callback}
+	}
+	manifest, err := json.Marshal(map[string]any{
+		"display_information": map[string]any{"name": "Tandemesh"},
+		"features":            map[string]any{"bot_user": map[string]any{"display_name": "Tandemesh", "always_online": false}},
+		"oauth_config":        oauthConfig,
+		// Card presses arrive over Socket Mode, so no request URL is needed.
+		"settings": map[string]any{
+			"org_deploy_enabled": false, "socket_mode_enabled": true, "token_rotation_enabled": false,
+			"interactivity": map[string]any{"is_enabled": true},
+		},
+	})
+	if err != nil {
+		return ""
+	}
+	return "https://api.slack.com/apps?" + url.Values{"new_app": {"1"}, "manifest_json": {string(manifest)}}.Encode()
 }

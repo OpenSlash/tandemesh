@@ -26,6 +26,13 @@ import (
 	"github.com/OpenSlash/tandemesh/internal/domain"
 )
 
+// WorkRef and Snapshot are the domain types plugin signatures use, named
+// here so a plugin needs no other package.
+type (
+	WorkRef  = domain.WorkRef
+	Snapshot = domain.Snapshot
+)
+
 // Kind tags what the integration is used for. It is metadata, not behaviour.
 type Kind string
 
@@ -76,7 +83,22 @@ type ConfigField struct {
 	Required    bool     `json:"required,omitempty"`
 	Secret      bool     `json:"secret,omitempty"`
 	Options     []string `json:"options,omitempty"`
+	// Advanced fields have a working default, such as the API address of a
+	// cloud service; the UI tucks them away so the common case stays short.
+	Advanced bool `json:"advanced,omitempty"`
+	// Edit fields can be changed after connecting, in the connection's
+	// edit dialog; secret ones are kept when left empty.
+	Edit bool `json:"edit,omitempty"`
 }
+
+// Binding options are per-binding switches a code platform supports; each
+// is also the binding setting it stores.
+const (
+	// BindingBacklink links the task on pull requests that reference it.
+	BindingBacklink = "backlink"
+	// BindingTrusted acts only on pull requests from trusted authors.
+	BindingTrusted = "trustedAuthorsOnly"
+)
 
 // Manifest is the machine-readable descriptor exposed to the UI and policy
 // engine. It is the only part of an integration the core inspects.
@@ -98,6 +120,8 @@ type Manifest struct {
 	// OAuth describes the provider's OAuth 2.0 endpoints. Nil means the
 	// provider does not offer an OAuth sign-in.
 	OAuth *OAuthSpec `json:"oauth,omitempty"`
+	// BindingOptions lists the per-binding switches the platform supports.
+	BindingOptions []string `json:"bindingOptions,omitempty"`
 }
 
 // OAuthSpec is what the core needs to run an authorization-code flow and
@@ -115,6 +139,9 @@ type OAuthSpec struct {
 	// SelfHosted means the endpoints live on the connection's own host, so a
 	// connection base URL replaces the default scheme and host.
 	SelfHosted bool `json:"selfHosted,omitempty"`
+	// NoIPRedirect means the platform rejects an IP address in the redirect
+	// URI, so a plane on this computer calls back through localhost.
+	NoIPRedirect bool `json:"noIpRedirect,omitempty"`
 }
 
 // ForBase returns the spec with its endpoints moved onto base when the
@@ -236,6 +263,31 @@ type ApprovalCard struct {
 	DenyURL    string `json:"denyUrl"`
 }
 
+// Card button values: a press delivered over a Listener carries one of these
+// action IDs, with the approval ID as its value.
+const (
+	ActionApprove = "tandemesh_approve"
+	ActionDeny    = "tandemesh_deny"
+)
+
+// ChatAction is a press on an approval card's button.
+type ChatAction struct {
+	ApprovalID string
+	Decision   string // approved|denied
+	User       string // who pressed it, as the platform names them
+}
+
+// Listener holds a long connection the platform delivers card presses over,
+// so approving from chat works without a public URL.
+type Listener interface {
+	// CanListen reports whether the credential carries what the connection
+	// needs; cards then use buttons that call back over it.
+	CanListen(cred Credential) bool
+	// Listen blocks until ctx ends or the connection drops. handle returns
+	// the text shown in place of the card.
+	Listen(ctx context.Context, cred Credential, handle func(context.Context, ChatAction) string) error
+}
+
 // Chat covers messaging integrations.
 type Chat interface {
 	Send(ctx context.Context, cred Credential, msg ChatMessage) (string, error)
@@ -287,6 +339,7 @@ type Integration struct {
 	Work      WorkWriter
 	Chat      Chat
 	Approver  Approver
+	Listener  Listener
 	Docs      Docs
 	Probe     Prober
 	Reader    Reader
@@ -653,4 +706,48 @@ type AuthOption struct {
 	LabelKey string        `json:"labelKey,omitempty"`
 	Default  bool          `json:"default,omitempty"`
 	Fields   []ConfigField `json:"fields,omitempty"`
+}
+
+// Validate checks that an integration fills the slots its kind requires and
+// implements every capability it declares, so a mistake fails at start-up
+// instead of when a user first needs the missing operation.
+func (i *Integration) Validate() error {
+	m := i.Manifest
+	var missing []string
+	need := func(ok bool, slot string) {
+		if !ok {
+			missing = append(missing, slot)
+		}
+	}
+	need(i.Probe != nil, "Probe")
+	switch m.Kind {
+	case KindTask:
+		need(i.Webhook != nil, "Webhook")
+		need(i.Work != nil, "Work")
+		need(i.Reader != nil, "Reader")
+		_, catalog := i.Reader.(CatalogReader)
+		need(catalog, "Reader.CatalogReader")
+		_, account := i.Reader.(AccountReader)
+		need(account, "Reader.AccountReader")
+	case KindChat:
+		need(i.Chat != nil, "Chat")
+	case KindDoc, KindEmail:
+		need(i.Docs != nil, "Docs")
+	case KindAgent:
+	default:
+		return fmt.Errorf("integration %q has unknown kind %q", m.ID, m.Kind)
+	}
+	if i.Listener != nil {
+		need(i.Chat != nil, "Chat (for Listener)")
+	}
+	for _, c := range m.Capabilities {
+		need(i.Supported(c), "capability "+string(c))
+	}
+	for _, opt := range m.BindingOptions {
+		need(opt == BindingBacklink || opt == BindingTrusted, "known binding option "+opt)
+	}
+	if len(missing) > 0 {
+		return fmt.Errorf("integration %q (%s) is missing %s", m.ID, m.Kind, strings.Join(missing, ", "))
+	}
+	return nil
 }

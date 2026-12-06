@@ -51,14 +51,14 @@ func TestBindingBelongsToOneWorkspace(t *testing.T) {
 	}
 }
 
-func TestBindingWithAgentCreatesAutomation(t *testing.T) {
+func TestBindingOnlySyncsAndUnbindingDropsItsAutomations(t *testing.T) {
 	ts, st := newTestServerWithStore(t)
 	ctx := t.Context()
 	if err := st.UpsertConnection(ctx, &domain.Connection{ID: "conn_a", Provider: "plane", Enabled: true}); err != nil {
 		t.Fatal(err)
 	}
 	resp, err := http.Post(ts.URL+"/api/v1/connections/conn_a/bindings", "application/json",
-		bytes.NewReader([]byte(`{"externalId":"acme/p1","workspaceId":"ws_default","agentId":"codex","transition":"Done"}`)))
+		bytes.NewReader([]byte(`{"externalId":"acme/p1","workspaceId":"ws_default"}`)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,10 +66,13 @@ func TestBindingWithAgentCreatesAutomation(t *testing.T) {
 	if resp.StatusCode != http.StatusCreated {
 		t.Fatalf("bind: %d", resp.StatusCode)
 	}
-	automations, _ := st.ListConnectionAutomations(ctx, "conn_a")
-	if len(automations) != 1 || automations[0].AgentID != "codex" || automations[0].WorkspaceID != "ws_default" ||
-		automations[0].Instance != "acme/p1" || automations[0].Writeback["transition"] != "Done" {
-		t.Fatalf("automations = %+v", automations)
+	if automations, _ := st.ListConnectionAutomations(ctx, "conn_a"); len(automations) != 0 {
+		t.Fatalf("binding made automations: %+v", automations)
+	}
+	// An automation set up for the resource goes with its binding.
+	if err := st.UpsertAutomation(ctx, &domain.Automation{ID: "auto_1", WorkspaceID: "ws_default", Provider: "plane",
+		Instance: "acme/p1", ConnectionID: "conn_a", AgentID: "codex", TriggerKind: domain.TriggerCreated, Enabled: true}); err != nil {
+		t.Fatal(err)
 	}
 	bindings, _ := st.ListConnectionBindings(ctx, "conn_a")
 	req, _ := http.NewRequest(http.MethodDelete, ts.URL+"/api/v1/bindings/"+bindings[0].ID, nil)

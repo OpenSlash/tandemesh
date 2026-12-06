@@ -58,6 +58,7 @@ export function ResourcePicker({
   connectionId,
   initial = '',
   placeholder,
+  label,
   workspaceId,
   onChange,
 }: {
@@ -68,6 +69,8 @@ export function ResourcePicker({
   /** A scope already known for this connection; preselects its group. */
   initial?: string
   placeholder?: string
+  /** What the resource is, such as Repository; defaults to a generic name. */
+  label?: string
   /** The Tandemesh workspace the resources will be bound to. */
   workspaceId: string
   onChange: (selection: ResourceSelection) => void
@@ -160,7 +163,7 @@ export function ResourcePicker({
   if (!catalog) {
     return (
       <label className="text-[12px] text-muted">
-        {t('resource.manual')}
+        {label ?? t('resource.manual')}
         <Input className="mt-1" value={manual} placeholder={placeholder ?? 'owner/repo'} onChange={(e) => setManual(e.target.value)} />
         {hasFeature(providerList?.items, provider, 'catalog') && (
           <span className="mt-1 block text-[10.5px] text-muted/70">{t('resource.needCredentials')}</span>

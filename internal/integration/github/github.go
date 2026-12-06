@@ -35,21 +35,22 @@ func New(secret string) *integration.Integration {
 				TokenURL:     "https://github.com/login/oauth/access_token",
 				Scopes:       "repo read:user",
 			},
-			ID:          "github",
-			Name:        "GitHub",
-			Kind:        integration.KindTask,
-			BindingKind: "repo",
-			Auth:        integration.AuthToken,
+			ID:             "github",
+			Name:           "GitHub",
+			Kind:           integration.KindTask,
+			BindingOptions: []string{integration.BindingBacklink, integration.BindingTrusted},
+			BindingKind:    "repo",
+			Auth:           integration.AuthToken,
 			AuthOptions: []integration.AuthOption{
 				{Kind: integration.AuthApp, LabelKey: "providers.authApp", Default: true},
 				{Kind: integration.AuthOAuth2, LabelKey: "providers.authOAuth"},
 				{Kind: integration.AuthToken, LabelKey: "providers.authToken"},
 			},
-			Capabilities: []integration.Capability{integration.CapWebhook, integration.CapComment, integration.CapAttach},
+			Capabilities: []integration.Capability{integration.CapWebhook, integration.CapComment, integration.CapTransition, integration.CapAttach},
 			ConfigFields: []integration.ConfigField{
 				{Key: "token", LabelKey: "providers.token", Type: "password", Required: true, Secret: true},
 				{Key: "instance", LabelKey: "providers.repo", Type: "text", Required: true, Placeholder: "owner/repo"},
-				{Key: "baseUrl", LabelKey: "providers.baseUrl", Type: "url", Placeholder: "https://api.github.com"},
+				{Key: "baseUrl", LabelKey: "providers.baseUrl", Type: "url", Placeholder: "https://api.github.com", Advanced: true},
 				{Key: "webhookSecret", LabelKey: "providers.webhookSecret", Type: "password", Secret: true},
 			},
 		},
@@ -58,7 +59,16 @@ func New(secret string) *integration.Integration {
 		Probe:     a,
 		Reader:    a,
 		Work:      a,
+		States:    a,
 	}
+}
+
+// ListStates implements integration.StateLister: an issue is open or closed.
+func (a *Adapter) ListStates(context.Context, integration.Credential, string) ([]integration.State, error) {
+	return []integration.State{
+		{ID: "open", Name: "Open", Group: "unstarted"},
+		{ID: "closed", Name: "Closed", Group: "completed"},
+	}, nil
 }
 
 // Verify implements integration.Webhook.
@@ -144,7 +154,7 @@ func (a *Adapter) Attach(ctx context.Context, work domain.WorkRef, cred integrat
 // closed, so unsupported targets return integration.ErrUnsupported.
 func (a *Adapter) Transition(ctx context.Context, work domain.WorkRef, cred integration.Credential, to string) error {
 	state := ""
-	switch to {
+	switch strings.ToLower(to) {
 	case "closed", "done", "completed":
 		state = "closed"
 	case "open", "todo", "in_progress":

@@ -41,6 +41,11 @@ func (s *Server) integrationCatalog(w http.ResponseWriter, r *http.Request) {
 			// The stored credential carries more than the token (a Jira
 			// account, a GitHub App installation), so use it whole.
 			base := cred.BaseURL
+			if source.AuthMethod == "github_app" {
+				// Someone choosing repositories may just have granted the
+				// app more on GitHub; a cached token would not show them.
+				s.githubApp.ForgetTokens()
+			}
 			cred = s.providerCredential(r.Context(), provider, source.ID)
 			if base != "" {
 				cred.BaseURL = base

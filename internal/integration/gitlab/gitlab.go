@@ -35,20 +35,21 @@ func New(secret string) *integration.Integration {
 				Scopes:       "api read_user",
 				SelfHosted:   true,
 			},
-			ID:          "gitlab",
-			Name:        "GitLab",
-			Kind:        integration.KindTask,
-			BindingKind: "repo",
-			Auth:        integration.AuthToken,
+			ID:             "gitlab",
+			Name:           "GitLab",
+			Kind:           integration.KindTask,
+			BindingOptions: []string{integration.BindingBacklink, integration.BindingTrusted},
+			BindingKind:    "repo",
+			Auth:           integration.AuthToken,
 			AuthOptions: []integration.AuthOption{
 				{Kind: integration.AuthOAuth2, LabelKey: "providers.authOAuth", Default: true, Fields: []integration.ConfigField{
 					{Key: "instance", LabelKey: "providers.project", Type: "text", Required: true, Placeholder: "group/project"},
-					{Key: "baseUrl", LabelKey: "providers.baseUrl", Type: "url", Placeholder: "https://gitlab.com"},
+					{Key: "baseUrl", LabelKey: "providers.baseUrl", Type: "url", Placeholder: "https://gitlab.com", Advanced: true},
 				}},
 				{Kind: integration.AuthToken, LabelKey: "providers.authToken", Fields: []integration.ConfigField{
 					{Key: "token", LabelKey: "providers.token", Type: "password", Required: true, Secret: true},
 					{Key: "instance", LabelKey: "providers.project", Type: "text", Required: true, Placeholder: "group/project"},
-					{Key: "baseUrl", LabelKey: "providers.baseUrl", Type: "url", Placeholder: "https://gitlab.com"},
+					{Key: "baseUrl", LabelKey: "providers.baseUrl", Type: "url", Placeholder: "https://gitlab.com", Advanced: true},
 					{Key: "webhookSecret", LabelKey: "providers.webhookSecret", Type: "password", Secret: true},
 				}},
 			},
@@ -56,7 +57,7 @@ func New(secret string) *integration.Integration {
 			ConfigFields: []integration.ConfigField{
 				{Key: "token", LabelKey: "providers.token", Type: "password", Required: true, Secret: true},
 				{Key: "instance", LabelKey: "providers.project", Type: "text", Required: true, Placeholder: "group/project"},
-				{Key: "baseUrl", LabelKey: "providers.baseUrl", Type: "url", Placeholder: "https://gitlab.com"},
+				{Key: "baseUrl", LabelKey: "providers.baseUrl", Type: "url", Placeholder: "https://gitlab.com", Advanced: true},
 				{Key: "webhookSecret", LabelKey: "providers.webhookSecret", Type: "password", Secret: true},
 			},
 		},
@@ -65,6 +66,7 @@ func New(secret string) *integration.Integration {
 		Probe:     a,
 		Reader:    a,
 		Work:      a,
+		States:    a,
 	}
 }
 
@@ -210,6 +212,10 @@ func issueGroup(state string) string {
 
 // Comment implements integration.WorkWriter.
 func (a *Adapter) Comment(ctx context.Context, work domain.WorkRef, cred integration.Credential, markdown string) (string, error) {
+	// Sync reads notes back; the marker keeps this one from echoing.
+	if !strings.Contains(markdown, integration.OutboundCommentMarker) {
+		markdown += "\n\n" + integration.OutboundCommentMarker
+	}
 	endpoint := projectEndpoint(a.base(cred), work.Instance) + "/issues/" + url.PathEscape(work.ID) + "/notes"
 	resp, err := a.do(ctx, http.MethodPost, endpoint, cred, map[string]string{"body": markdown})
 	if err != nil {
@@ -238,7 +244,7 @@ func (a *Adapter) Transition(ctx context.Context, work domain.WorkRef, cred inte
 	switch strings.ToLower(to) {
 	case "closed", "close", "done", "completed":
 		event = "close"
-	case "open", "reopen", "todo", "in_progress":
+	case "open", "opened", "reopen", "todo", "in_progress":
 		event = "reopen"
 	default:
 		return integration.ErrUnsupported
@@ -253,6 +259,14 @@ func (a *Adapter) Transition(ctx context.Context, work domain.WorkRef, cred inte
 		return fmt.Errorf("gitlab transition: status %d", resp.StatusCode)
 	}
 	return nil
+}
+
+// ListStates implements integration.StateLister: an issue is open or closed.
+func (a *Adapter) ListStates(context.Context, integration.Credential, string) ([]integration.State, error) {
+	return []integration.State{
+		{ID: "opened", Name: "Open", Group: "started"},
+		{ID: "closed", Name: "Closed", Group: "completed"},
+	}, nil
 }
 
 // Assign implements integration.AssigneeWriter.

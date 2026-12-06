@@ -25,6 +25,8 @@ export class ApiError extends Error {
 const providerNames: Record<string, string> = {
   github: 'GitHub',
   gitlab: 'GitLab',
+  gitea: 'Gitea / Forgejo',
+  gitee: 'Gitee',
   jira: 'Jira',
   linear: 'Linear',
   plane: 'Plane',
@@ -33,6 +35,11 @@ const providerNames: Record<string, string> = {
   outlook: 'Outlook',
   slack: 'Slack',
   feishu: 'Feishu',
+  discord: 'Discord',
+  telegram: 'Telegram',
+  teams: 'Microsoft Teams',
+  dingtalk: 'DingTalk',
+  wecom: 'WeCom',
 }
 
 function providerName(id: string) {
