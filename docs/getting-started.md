@@ -52,83 +52,14 @@ Most agents also need you to sign in once in their own CLI (for example run `cla
 3. Assign the task to your agent. The run appears on the task with its live output, and asks
    you before sensitive tool calls when approvals are on.
 
-## Connect GitHub
+## Connect your platforms
 
-**Integrations → GitHub → Connect** offers three ways.
+**Integrations** connects the trackers your tasks come from (GitHub, GitLab, Jira, Linear and
+others), the chat where approval cards go (Slack, Feishu and others), and docs agents may
+read. For GitHub, the **GitHub App** way is the quickest: click **Create on GitHub**, confirm,
+and pick the repositories to sync.
 
-- **GitHub App** (recommended): Tandemesh connects through a GitHub App you own. The first
-  time, click **Create on GitHub**: GitHub opens with the app filled in, you confirm it, then
-  choose your account or an organization and the repositories to install it on. The
-  app's keys are stored encrypted on your plane. Back in Tandemesh, pick which of the
-  installed repositories sync into the current workspace; nothing is bound until you do, and
-  the rest can be picked from other workspaces later. **Install on GitHub** adds more
-  organizations or repositories. A plane that GitHub cannot reach (one on your computer)
-  syncs on a schedule instead of receiving webhooks.
-- **OAuth** links your own GitHub account rather than syncing repositories: Tandemesh then
-  comments as you and knows which issues are assigned to you. Once the GitHub App exists it
-  signs you in too; without it, the dialog walks you through registering an OAuth app.
-- **Access token** works everywhere, including GitHub Enterprise Server (set the API address
-  under the advanced section): create a fine-grained token with Issues and Pull requests read
-  and write and Contents read (a classic token needs the `repo` scope) and paste it.
-
-However you connect, Tandemesh then asks which repositories sync into the current workspace
-and syncs them right away. **Later** skips this; pick them any time from the connection's
-**Bindings** in the GitHub details.
-
-A repository syncs through one connection per workspace. Binding it through another
-connection, such as installing the GitHub App where a token already syncs it, moves it to the
-new connection and keeps its settings.
-
-Server deployments can configure the GitHub App with `TANDEMESH_GITHUB_APP_ID`,
-`TANDEMESH_GITHUB_APP_SLUG`, `TANDEMESH_GITHUB_APP_PRIVATE_KEY` and
-`TANDEMESH_GITHUB_APP_WEBHOOK_SECRET` instead.
-
-Other platforms that sign in with OAuth (GitLab, Jira, Linear, Slack, Notion, Outlook) ask
-for their OAuth app the same way, in their connect dialog. Task platforms (GitLab, Jira,
-Linear, Plane) then ask for the projects or teams to sync, as GitHub does, whether you
-authorized or pasted a token. Connecting with your own token or OAuth also links that
-account as yours, so your comments and assignments appear under your name; with the GitHub
-App, link your account separately in the GitHub details.
-
-Gitee connects with a private token (Settings → Private tokens, with the user_info, projects,
-issues, notes, groups and hook scopes). Its webhooks are signed the same way.
-
-Gitea and Forgejo (including Codeberg) connect with an access token: enter the server address
-and create a token under **Settings → Applications** with read and write access to issues and
-repositories. Tandemesh registers a signed webhook on each repository you bind, so new issues
-and comments arrive at once when the server can reach your plane.
-
-Slack posts approval cards and reminders to one channel: paste its link (channel name →
-**Copy link**) or ID when connecting, or later under **Edit**, and type `/invite @Tandemesh`
-in that channel. Without a channel, Slack is authorized but nothing is posted.
-
-To approve or deny right on the card, Tandemesh holds a connection open to the chat
-platform, so this works even when Tandemesh runs only on your computer:
-
-- **Slack**: the app created from the connect dialog already has Socket Mode and
-  Interactivity on. Under **Basic Information → App-Level Tokens**, generate a token with the
-  `connections:write` scope and paste it (`xapp-…`) under **Edit**.
-- **Feishu** (app bot): in the developer console, under **Events & Callbacks → Callback
-  configuration**, choose to receive callbacks through a persistent connection and add
-  `card.action.trigger`. Save it after connecting here, because Feishu checks that the
-  connection is up.
-
-The connection shows **Card buttons live** once that connection is up. Without it, the
-buttons open a link to Tandemesh instead, which works only where your browser can reach it.
-Whoever presses a button first decides; the card then shows the outcome.
-
-Discord, Telegram, Microsoft Teams, DingTalk and WeCom receive approval cards and reminders
-too; Tandemesh only posts to them. Connect Discord, Teams, DingTalk or WeCom with the webhook
-URL of a channel or group robot, and Telegram with a bot token from @BotFather plus the chat
-ID; each connect dialog says where to find them. For a DingTalk robot, choose the additional
-signature (加签) security setting and paste its secret, or use the keyword `Tandemesh`.
-Their buttons open the approval links, so they work only where your browser can reach
-Tandemesh. Telegram does not accept buttons that link to your computer or a private address,
-so for a plane on your computer the links are written into the message instead. Discord and
-Telegram replace the card with the decision; the others leave it as posted.
-
-In the desktop app these steps open in your default browser, where you are already signed in
-to GitHub; when they finish, return to the app.
+See [Platforms](integrations.md) for what each platform supports and its setup steps.
 
 Next: [connect more machines](machines.md), or let an [AI assistant operate Tandemesh](mcp.md)
 for you.

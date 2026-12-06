@@ -1,6 +1,6 @@
 # Roadmap and progress
 
-Status: **2026-10-30**
+Status: **2026-12-06**
 
 Legend: ✅ done · 🟡 partial · ⬜ planned · ⛔ blocked
 
@@ -10,7 +10,7 @@ Legend: ✅ done · 🟡 partial · ⬜ planned · ⛔ blocked
 |---|---|---|---|---|---|
 | M0 | single-host loop | 12 | 2 | 0 | 🟡 core works, integration gaps |
 | M1 | multi-machine and trust | 8 | 1 | 0 | 🟡 transport and trust landed |
-| M2 | more sources and plugins | 11 | 0 | 0 | 🟡 |
+| M2 | more sources and plugins | 16 | 0 | 0 | ✅ |
 | M3 | team deployment | 0 | 1 | 5 | ⬜ |
 
 Progress is counted in tasks, not effort. A task is done when the acceptance criteria in
@@ -95,6 +95,11 @@ the design specification are met and covered by a test or a documented manual ch
 | 9 | Feishu notifier + approval cards | ✅ | `internal/integration/feishu` |
 | 10 | Cron automations | ✅ | `internal/automation`, `/automations` |
 | 11 | Outline wiki source + email kind | ✅ | `internal/integration/outline` |
+| 12 | integration contract + conformance kit | ✅ | `pkg/integration`, `pkg/integration/conformance` |
+| 13 | Gitea/Forgejo and Gitee task sources | ✅ | `internal/integration/gitea`, `internal/integration/gitee` |
+| 14 | send-only chat (Discord, Telegram, Teams, DingTalk, WeCom) | ✅ | `pkg/integration/sendonly` |
+| 15 | out-of-process integration plugins | ✅ | `pkg/integration/remote`, `examples/webhook-plugin` |
+| 16 | per-platform docs, generated platform table | ✅ | `docs/integrations.md`, `internal/integration/builtin/docs_test.go` |
 
 ## M3 — team deployment
 

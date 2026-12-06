@@ -91,6 +91,13 @@ webhook signatures, `ErrNotConfigured` without a channel, and listeners
 that stop with their context. See the Linear and Slack plugins for
 examples. A new plugin passes it before it merges.
 
+A new plugin also merges with its user page, `docs/integrations/<id>.md`:
+only the setup steps people get stuck on (registering an app, scopes,
+callback addresses, long connections). The platform table in
+`docs/integrations.md` is generated from the manifests; refresh it with
+`go test ./internal/integration/builtin -update`. Tests fail when either is
+missing or stale.
+
 A chat platform Tandemesh only posts to (no card presses coming back) can
 use `pkg/integration/sendonly`: give it the connect fields and functions to
 check a credential, post a message or card, and optionally edit it. See

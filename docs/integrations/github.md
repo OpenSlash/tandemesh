@@ -1,0 +1,41 @@
+# GitHub
+
+**Integrations → GitHub → Connect** offers three ways.
+
+## GitHub App (recommended)
+
+Tandemesh connects through a GitHub App you own.
+
+1. The first time, click **Create on GitHub**. GitHub opens with the app filled in; confirm
+   it. The app's keys are stored encrypted on your plane.
+2. Choose your account or an organization and the repositories to install it on.
+3. Back in Tandemesh, pick which of the installed repositories sync into the current
+   workspace. Nothing is bound until you do; the rest can be picked from other workspaces
+   later.
+
+**Install on GitHub** adds more organizations or repositories. GitHub manages the app's
+permissions and its tokens renew themselves. A plane that GitHub cannot reach (one on your
+computer) syncs on a schedule instead of receiving webhooks.
+
+Server deployments can configure the app with `TANDEMESH_GITHUB_APP_ID`,
+`TANDEMESH_GITHUB_APP_SLUG`, `TANDEMESH_GITHUB_APP_PRIVATE_KEY` and
+`TANDEMESH_GITHUB_APP_WEBHOOK_SECRET` instead.
+
+## OAuth
+
+OAuth links your own GitHub account rather than syncing repositories: Tandemesh then comments
+as you and knows which issues are assigned to you. Once the GitHub App exists it signs you in
+too; without it, the dialog walks you through registering an OAuth app. With the GitHub App,
+link your account under **Link my GitHub account** in the GitHub details.
+
+## Access token
+
+Works everywhere, including GitHub Enterprise Server (set the API address under the advanced
+section). Create a fine-grained token for the repositories to sync with **Issues** and **Pull
+requests** read and write and **Contents** read, or a classic token with the `repo` scope, and
+paste it.
+
+## Pull requests
+
+When a pull request is linked to a task, Tandemesh can comment the task link on it: turn on
+**Backlink** for the repository in the GitHub details.

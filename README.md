@@ -64,7 +64,7 @@ daemon that owns the workspace, the agent process, Git and the filesystem.
 - **Sources and write-back:** GitHub, GitLab, Gitea/Forgejo, Gitee, Jira, Linear, Notion, Outline,
   Slack, Outlook, Feishu and Plane; approval cards and reminders also go to Discord, Telegram,
   Microsoft Teams, DingTalk and WeCom. More platforms plug in as separate programs
-  ([plugins](docs/plugins.md)).
+  ([plugins](docs/plugins.md)). See [platforms](docs/integrations.md).
 - **Agents:** built-in ACP backends, custom ACP commands, an ACP Registry browser and managed
   installers (binary, `npx`, `uvx`).
 - **Workflows:** sequential and DAG steps, parallel branches, fan-out and merge, gates,
@@ -121,8 +121,8 @@ with exactly your permissions. See [AI tools (MCP)](docs/mcp.md) for the setup.
 ## Documentation
 
 User guides live in [`docs/`](docs/README.md): [getting started](docs/getting-started.md),
-[where the plane runs](docs/plane.md), [machines](docs/machines.md), [plugins](docs/plugins.md)
-and [AI tools](docs/mcp.md).
+[where the plane runs](docs/plane.md), [platforms](docs/integrations.md), [machines](docs/machines.md),
+[plugins](docs/plugins.md) and [AI tools](docs/mcp.md).
 
 ## Configuration
 
