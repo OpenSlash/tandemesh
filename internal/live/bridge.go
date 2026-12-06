@@ -53,6 +53,7 @@ type Bridge struct {
 	external  func(protocol.Message)
 	started   bool
 	lastErr   error
+	catalog   []protocol.RuntimeCapability // native session models, listed once
 }
 
 type client struct {
@@ -134,6 +135,8 @@ func (b *Bridge) Start(ctx context.Context) error {
 			SandboxMode:      b.cfg.SandboxMode,
 		},
 	})
+
+	go b.announceModels(session)
 
 	b.log.Info("live session started",
 		"session", id,
@@ -394,6 +397,26 @@ func (b *Bridge) handleClientMessage(msg protocol.Message) error {
 			return b.Interrupt()
 		}
 		return nil
+	case protocol.TypeListCommands:
+		var payload protocol.ListCommandsPayload
+		if err := json.Unmarshal(raw, &payload); err != nil {
+			return err
+		}
+		b.reply(protocol.Message{Type: protocol.TypeListCommandsResponse, Payload: b.listCommands(payload)})
+		return nil
+	case protocol.TypeListDir:
+		var payload protocol.ListDirPayload
+		if err := json.Unmarshal(raw, &payload); err != nil {
+			return err
+		}
+		b.reply(protocol.Message{Type: protocol.TypeListDirResponse, Payload: b.listDir(payload)})
+		return nil
+	case protocol.TypeSessionConfig:
+		var payload protocol.SessionConfigPayload
+		if err := json.Unmarshal(raw, &payload); err != nil {
+			return err
+		}
+		return b.setModel(payload.Model)
 	default:
 		return nil
 	}

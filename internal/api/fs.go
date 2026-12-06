@@ -3,8 +3,6 @@ package api
 import (
 	"errors"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -67,45 +65,17 @@ func writeDirError(w http.ResponseWriter, err error) {
 	writeErr(w, http.StatusForbidden, "E_PATH", err.Error())
 }
 
-type fileEntry struct {
-	Name string `json:"name"`
-	Path string `json:"path"`
-	Rel  string `json:"rel"`
-}
-
 // listFiles returns workspace files for @-mentions in the conversation input.
 func (s *Server) listFiles(w http.ResponseWriter, r *http.Request) {
 	root := strings.TrimSpace(r.URL.Query().Get("path"))
-	query := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("query")))
 	if root == "" {
 		writeErr(w, http.StatusBadRequest, "E_PATH", "path is required")
 		return
 	}
-	if info, err := os.Stat(root); err != nil || !info.IsDir() {
-		writeErr(w, http.StatusBadRequest, "E_PATH", "not a directory")
+	files, err := dirlist.Files(root, r.URL.Query().Get("query"), 80)
+	if err != nil {
+		writeDirError(w, err)
 		return
 	}
-	entries := []fileEntry{}
-	_ = filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
-		if err != nil || len(entries) >= 80 {
-			return nil
-		}
-		if entry.IsDir() {
-			name := entry.Name()
-			if path != root && (strings.HasPrefix(name, ".") || name == "node_modules" || name == "dist" || name == "build" || name == ".git") {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		rel, err := filepath.Rel(root, path)
-		if err != nil {
-			return nil
-		}
-		if query != "" && !strings.Contains(strings.ToLower(rel), query) {
-			return nil
-		}
-		entries = append(entries, fileEntry{Name: entry.Name(), Path: path, Rel: filepath.ToSlash(rel)})
-		return nil
-	})
-	writeJSON(w, http.StatusOK, map[string]any{"items": entries})
+	writeJSON(w, http.StatusOK, map[string]any{"items": files})
 }

@@ -101,6 +101,12 @@ in the folder you choose and relays the conversation through the plane, so the m
 needs to reach the plane. Closing the conversation stops the agent there. Machines running an
 agentd older than this feature are told to upgrade first.
 
+In the input box, `/` lists the agent's commands and `@` finds files in the conversation's
+folder; both come from that machine. In the desktop app, when the conversation runs on this
+computer, the paperclip adds files from anywhere on it through the system file chooser. The model menu lists the models the agent offers and
+switches between them. While the agent works, the send button stops the turn; typing a message
+instead queues it for when the turn ends.
+
 ## Upgrade
 
 When a machine's agentd does not match the plane's version, **Machines** says so:

@@ -17,12 +17,15 @@ export function ExecutorSelect({
   value,
   onChange,
   className,
+  emptyLabel,
 }: {
   agents: Agent[]
   groups: Group[]
   value: Executor
   onChange: (value: Executor) => void
   className?: string
+  /** The empty choice's label; it reads as a prompt unless given. */
+  emptyLabel?: string
 }) {
   const { t } = useI18n()
   const current = value.groupId ? `group:${value.groupId}` : value.agentId ? `agent:${value.agentId}` : ''
@@ -38,7 +41,7 @@ export function ExecutorSelect({
         onChange(kind === 'group' ? { groupId: id } : kind === 'agent' ? { agentId: id } : {})
       }}
     >
-      <option value="">{t('tasks.executor')}</option>
+      <option value="">{emptyLabel ?? t('tasks.executor')}</option>
       <optgroup label={t('tasks.agent')}>
         {missingAgent && <option value={`agent:${value.agentId}`}>{value.agentId}</option>}
         {agents.map((a) => (

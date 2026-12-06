@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Folder, MessageSquare, Monitor, Plus, Search, Trash2 } from 'lucide-react'
+import { Folder, MessageSquare, Plus, Search, Trash2 } from 'lucide-react'
 import { api, type Conversation, type DirectoryListing } from '../lib/api'
 import { useWorkspace } from '../lib/workspace'
 import { useI18n } from '../lib/i18n'
@@ -10,6 +10,7 @@ import { Input } from '../components/ui/input'
 import { Dialog, DialogContent } from '../components/ui/dialog'
 import { LiveSessionChat } from '../components/live-session-chat'
 import { AgentIcon, registryIdsByBackend } from '../components/agent-icon'
+import { MachineSelect, OsIcon, RuntimeSelect, StatusDot } from '../components/host-select'
 import { errorMessage } from '../lib/errors'
 import { desktopApi } from '../lib/desktop'
 import { isLocalHost } from '../lib/hosts'
@@ -60,8 +61,22 @@ export default function ConversationsPage() {
   const { data: transcript, isFetchedAfterMount: transcriptFresh } = useQuery({
     queryKey: ['conversation', selected],
     queryFn: () => api.conversation(selected),
-    enabled: Boolean(selectedConversation?.hostId),
+    // A stopped conversation still shows what was said.
+    enabled: Boolean(selectedConversation),
   })
+  // The message that resumed a conversation, sent once its session is up.
+  const [pendingInput, setPendingInput] = useState<string[]>([])
+  const [resuming, setResuming] = useState(false)
+  useEffect(() => {
+    if (selectedHostOnline) {
+      setPendingInput([])
+      setResuming(false)
+    }
+  }, [selectedHostOnline])
+  useEffect(() => {
+    setPendingInput([])
+    setResuming(false)
+  }, [selected])
 
   useEffect(() => {
     if (machines.length === 0) return
@@ -139,14 +154,29 @@ export default function ConversationsPage() {
     }
   }
 
-  const resumeConversation = async (conversation: Conversation) => {
+  const resumeConversation = async (conversation: Conversation, text?: string) => {
+    setResuming(true)
+    if (text) setPendingInput([text])
     try {
-      const resumed = await api.resumeConversation(conversation.id)
-      setSelected(resumed.id)
-      void refetch()
-      window.setTimeout(() => void refetchHosts(), 2500)
+      await api.resumeConversation(conversation.id)
+      // The session has reached the plane once resume returns.
+      await Promise.all([refetch(), refetchHosts()])
+    } catch (error) {
+      setResuming(false)
+      setActionError(errorMessage(error))
+    }
+  }
+
+  const conversationMachine = machines.find((machine) => machine.id === selectedConversation?.machineId)
+  // Files on this computer can be anywhere, not only in the folder; their
+  // paths only mean something to an agent on this same computer.
+  const pickFiles = async (current?: string) => {
+    try {
+      const picked = await desktopApi.pickFiles({ title: t('live.attachFiles'), current })
+      return picked.paths
     } catch (error) {
       setActionError(errorMessage(error))
+      return []
     }
   }
 
@@ -202,18 +232,13 @@ export default function ConversationsPage() {
           </p>
         )}
         <div className="px-3 pb-2">
-          <select
+          <MachineSelect
+            machines={machines}
             value={machineFilter}
-            onChange={(event) => setMachineFilter(event.target.value)}
-            className="w-full rounded-md border border-line2 bg-panel px-2 py-1.5 text-[11px] text-fg"
-          >
-            <option value="all">{t('live.allHosts')}</option>
-            {machines.map((machine) => (
-              <option key={machine.id} value={machine.id}>
-                {machine.name}
-              </option>
-            ))}
-          </select>
+            onChange={setMachineFilter}
+            anyLabel={t('live.allHosts')}
+            anyValue="all"
+          />
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
           {groups.map(([groupMachineId, items]) => {
@@ -221,7 +246,9 @@ export default function ConversationsPage() {
             return (
               <div key={groupMachineId} className="mb-2">
                 <div className="flex items-center gap-1.5 px-2 py-1 text-[10px] uppercase tracking-wider text-muted/70">
-                  <Monitor className="h-3 w-3" /> {machine?.name ?? groupMachineId}
+                  <OsIcon labels={machine?.labels} className="h-3 w-3" />
+                  <span className="truncate">{machine?.name ?? groupMachineId}</span>
+                  <StatusDot online={machine?.status === 'online'} />
                 </div>
                 {items.map((conversation) => {
                   const runtime = machine?.runtimeDetails?.find((item) => item.id === conversation.runtimeId)
@@ -275,28 +302,20 @@ export default function ConversationsPage() {
       </aside>
 
       <section className="min-w-0 flex-1">
-        {selectedConversation && selectedHostOnline && !transcriptFresh ? (
+        {selectedConversation && !transcriptFresh ? (
           <div className="flex h-full items-center justify-center text-[12px] text-muted">{t('common.loading')}</div>
-        ) : selectedConversation && selectedHostOnline ? (
+        ) : selectedConversation ? (
           <LiveSessionChat
-            key={`${selectedConversation.id}-${selectedConversation.hostId}`}
-            hostId={selectedConversation.hostId!}
+            key={`${selectedConversation.id}-${selectedHostOnline ? selectedConversation.hostId : 'stopped'}`}
+            hostId={selectedHostOnline ? selectedConversation.hostId : undefined}
             name={selectedConversation.title}
             runtime={selectedConversation.runtimeId}
             initialMessages={transcript?.messages ?? []}
+            initialQueue={pendingInput}
+            resuming={resuming}
+            onResume={(text) => void resumeConversation(selectedConversation, text)}
+            pickFiles={conversationMachine && isLocalHost(conversationMachine) ? () => pickFiles(selectedConversation.cwd) : undefined}
           />
-        ) : selectedConversation ? (
-          <div className="flex h-full flex-col items-center justify-center gap-2 text-muted">
-            <MessageSquare className="h-7 w-7 opacity-30" />
-            <p className="text-[13px]">{t('live.disconnected')}</p>
-            {selectedConversation.backendSessionId ? (
-              <Button variant="primary" onClick={() => void resumeConversation(selectedConversation)}>
-                {t('live.resume')}
-              </Button>
-            ) : (
-              <p className="max-w-sm text-center text-[11px] text-muted/70">{t('live.noBackendSession')}</p>
-            )}
-          </div>
         ) : (
           <div className="flex h-full flex-col items-center justify-center gap-2 text-muted">
             <MessageSquare className="h-7 w-7 opacity-30" />
@@ -308,35 +327,24 @@ export default function ConversationsPage() {
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
         <DialogContent title={t('live.newTitle')} description={t('live.subtitle')}>
           <div className="flex flex-col gap-2">
-            <select
+            <MachineSelect
+              machines={machines}
               value={machineId}
-              onChange={(event) => {
-                const next = machines.find((machine) => machine.id === event.target.value)
-                setMachineId(event.target.value)
+              onChange={(value) => {
+                const next = machines.find((machine) => machine.id === value)
+                setMachineId(value)
                 const options = (next?.runtimeDetails ?? []).filter((runtime) => runtime.status === 'ready')
                 setRuntimeId(options[0]?.id ?? '')
                 // A folder belongs to one machine.
                 setCwd('')
               }}
-              className="rounded-md border border-line2 bg-panel px-2 py-1.5 text-[12px] text-fg"
-            >
-              {machines.map((machine) => (
-                <option key={machine.id} value={machine.id}>
-                  {machine.name} · {machine.status}
-                </option>
-              ))}
-            </select>
-            <select
+            />
+            <RuntimeSelect
+              runtimes={runtimeOptions.map((runtime) => ({ id: runtime.id, name: runtime.name, hint: runtime.version }))}
+              machines={machines}
               value={runtimeId}
-              onChange={(event) => setRuntimeId(event.target.value)}
-              className="rounded-md border border-line2 bg-panel px-2 py-1.5 text-[12px] text-fg"
-            >
-              {runtimeOptions.map((runtime) => (
-                <option key={runtime.id} value={runtime.id}>
-                  {runtime.name} · {runtime.version ?? runtime.id}
-                </option>
-              ))}
-            </select>
+              onChange={setRuntimeId}
+            />
             <Input value={title} onChange={(event) => setTitle(event.target.value)} placeholder={t('live.hostName')} />
             <button
               type="button"

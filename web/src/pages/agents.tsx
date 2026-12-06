@@ -9,6 +9,7 @@ import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { Dialog, DialogContent, DialogTrigger } from '../components/ui/dialog'
 import { AgentIcon, registryIdsByBackend } from '../components/agent-icon'
+import { OsIcon, StatusDot } from '../components/host-select'
 import { isLocalHost } from '../lib/hosts'
 
 const MODEL_OPTIONS: Record<string, string[]> = {
@@ -551,13 +552,14 @@ function BackendHostSelect({
     .filter((machine) => machine.status === 'online' || machine.id === machineId)
     .map((machine) => ({
       id: machine.id,
+      machine: machine as Machine | undefined,
       label: isLocalHost(machine) ? t('acp.localHost', { name: machine.name }) : machine.name,
       backends: [...new Set([...machine.agents, ...Object.keys(machine.runtimes ?? {})])],
     }))
     .filter((group) => group.backends.length > 0)
   const any = [...new Set(groups.flatMap((group) => group.backends))].sort()
   const fallback = any.length > 0 ? any : ['claude', 'codex', 'opencode', 'deepseek', 'gemini', 'cursor', 'qwen']
-  const sections = [{ id: '', label: t('agents.anyCompatibleHost'), backends: fallback }, ...groups]
+  const sections = [{ id: '', machine: undefined, label: t('agents.anyCompatibleHost'), backends: fallback }, ...groups]
   const selectedHost = groups.find((group) => group.id === machineId)
   const icon = (value: string) => <AgentIcon registryId={registryIds.get(value)} name={value} className="h-3.5 w-3.5" />
 
@@ -579,7 +581,11 @@ function BackendHostSelect({
         <div role="listbox" className="absolute z-50 mt-1 max-h-72 w-full overflow-y-auto rounded-md border border-line2 bg-panel py-1 shadow-lg">
           {sections.map((section) => (
             <div key={section.id || 'any'}>
-              <p className="px-2 pb-0.5 pt-1.5 text-[10px] uppercase tracking-wider text-muted/70">{section.label}</p>
+              <p className="flex items-center gap-1.5 px-2 pb-0.5 pt-1.5 text-[10px] uppercase tracking-wider text-muted/70">
+                {section.machine && <OsIcon labels={section.machine.labels} className="h-3 w-3" />}
+                <span className="truncate">{section.label}</span>
+                {section.machine && <StatusDot online={section.machine.status === 'online'} />}
+              </p>
               {section.backends.map((value) => {
                 const selected = value === backend && section.id === (selectedHost ? machineId : '')
                 return (

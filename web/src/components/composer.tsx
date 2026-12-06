@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { Loader2, Send, Square } from 'lucide-react'
 import { cn } from '../lib/utils'
 
@@ -21,6 +21,9 @@ export function Composer({
   modEnter = false,
   minRows = 2,
   className,
+  inputRef,
+  onKeyDown,
+  popup,
 }: {
   value: string
   onChange: (value: string) => void
@@ -39,8 +42,14 @@ export function Composer({
   modEnter?: boolean
   minRows?: number
   className?: string
+  inputRef?: RefObject<HTMLTextAreaElement | null>
+  /** Sees keys first; returning true keeps them from sending. */
+  onKeyDown?: (event: KeyboardEvent<HTMLTextAreaElement>) => boolean
+  /** Shown above the box, such as completions for what is being typed. */
+  popup?: ReactNode
 }) {
-  const ref = useRef<HTMLTextAreaElement>(null)
+  const ownRef = useRef<HTMLTextAreaElement>(null)
+  const ref = inputRef ?? ownRef
 
   // Grow with the text up to the max height, then scroll.
   useLayoutEffect(() => {
@@ -53,16 +62,21 @@ export function Composer({
   return (
     <div
       className={cn(
-        'rounded-2xl border border-line2 bg-panel px-3 pb-2 pt-2.5 transition-colors focus-within:border-accent2',
+        'relative rounded-2xl border border-line2 bg-panel px-3 pb-2 pt-2.5 transition-colors focus-within:border-accent2',
         className,
       )}
     >
+      {popup}
       <textarea
         ref={ref}
         value={value}
         rows={minRows}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => {
+          if (onKeyDown?.(e)) {
+            e.preventDefault()
+            return
+          }
           if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
           const wanted = modEnter ? e.metaKey || e.ctrlKey : !e.shiftKey
           if (!wanted) return

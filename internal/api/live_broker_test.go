@@ -144,3 +144,57 @@ func TestLiveTunnelTakesLargeFrames(t *testing.T) {
 		t.Fatalf("tunnel dropped after a large frame: %v", err)
 	}
 }
+
+func TestLiveCompletionsAndModelsReachEveryClient(t *testing.T) {
+	ts, st := newTestServerWithStore(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	host, _, err := websocket.Dial(ctx, "ws"+ts.URL[4:]+"/api/v1/agentd/live/tunnel?host_id=h-complete", machineDial(testMachineToken(t, st, "mch_complete")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer host.CloseNow()
+	models := `{"type":"keepalive","payload":{"model":"m1","runtime_catalog":[{"id":"codex","models":[{"id":"m1"}]}]}}`
+	if err := host.Write(ctx, websocket.MessageText, []byte(models)); err != nil {
+		t.Fatal(err)
+	}
+
+	attach := "ws" + ts.URL[4:] + "/api/v1/live/hosts/h-complete/ws?client=web"
+	first, _, err := websocket.Dial(ctx, attach, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer first.CloseNow()
+	readType(t, first, "keepalive")
+	second, _, err := websocket.Dial(ctx, attach, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer second.CloseNow()
+	readType(t, second, "keepalive")
+
+	// The second client does not hold the lease, yet its question is not
+	// queued behind the first client's turns.
+	if err := second.Write(ctx, websocket.MessageText, []byte(`{"type":"list-commands","payload":{"request_id":"r1"}}`)); err != nil {
+		t.Fatal(err)
+	}
+	readType(t, host, "list-commands")
+}
+
+func readType(t *testing.T, conn *websocket.Conn, want string) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	for {
+		_, data, err := conn.Read(ctx)
+		if err != nil {
+			t.Fatalf("waiting for %s: %v", want, err)
+		}
+		var frame struct {
+			Type string `json:"type"`
+		}
+		if json.Unmarshal(data, &frame) == nil && frame.Type == want {
+			return
+		}
+	}
+}

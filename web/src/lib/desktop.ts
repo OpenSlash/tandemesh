@@ -75,6 +75,51 @@ export const desktopApi = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     }),
+  /** Opens the native file chooser; no paths means cancelled. */
+  pickFiles: (body: { title?: string; current?: string }) =>
+    desktopRequest<{ paths: string[] }>('/desktop/pick-files', { method: 'POST', ...jsonBody(body) }),
+  openUrl: (url: string) => desktopRequest<{ opened: boolean }>('/desktop/open-url', { method: 'POST', ...jsonBody({ url }) }),
   /** Opens the macOS pane that lets the app read protected folders. */
   openPrivacySettings: () => desktopRequest<{ opened: boolean }>('/desktop/privacy-settings', { method: 'POST' }),
+}
+
+/**
+ * Starts a sign-in or install flow. The desktop app opens it in the system
+ * browser, where the person is already signed in to the platform; the flow
+ * then ends on a page asking them to return to the app. Resolves true when
+ * the flow went to the system browser and this page stays open.
+ */
+export async function openFlow(path: string): Promise<boolean> {
+  if (!(window as unknown as { wails?: unknown }).wails) {
+    window.location.href = path
+    return false
+  }
+  const url = new URL(path, window.location.origin)
+  url.searchParams.set('external', '1')
+  try {
+    await desktopApi.openUrl(url.toString())
+    return true
+  } catch {
+    window.location.href = path
+    return false
+  }
+}
+
+/**
+ * The desktop window does not follow links that open a new tab, so in the
+ * app those go to the system browser instead; same-window links inside the
+ * console are left to the router.
+ */
+export function openExternalLinksInBrowser() {
+  if (!(window as unknown as { wails?: unknown }).wails) return
+  document.addEventListener('click', (event) => {
+    if (event.defaultPrevented || event.button !== 0) return
+    const link = (event.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null
+    if (!link) return
+    const url = new URL(link.href, window.location.href)
+    const external = url.origin !== window.location.origin
+    if (!(url.protocol === 'https:' || url.protocol === 'http:') || (!external && link.target !== '_blank')) return
+    event.preventDefault()
+    void desktopApi.openUrl(url.toString())
+  })
 }

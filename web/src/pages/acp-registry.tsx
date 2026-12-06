@@ -8,6 +8,7 @@ import { cn } from '../lib/utils'
 import { isLocalHost } from '../lib/hosts'
 import { Input } from '../components/ui/input'
 import { MachinesTabs } from '../components/machines-tabs'
+import { MachineSelect } from '../components/host-select'
 import { AgentIcon } from '../components/agent-icon'
 import { errorMessage } from '../lib/errors'
 import { TerminalPanel } from '../components/terminal-panel'
@@ -114,18 +115,10 @@ export default function AgentCatalogPage() {
           <Input className="h-8 pl-7" placeholder={t('acp.search')} value={query} onChange={(event) => setQuery(event.target.value)} />
         </div>
         {hosts.length > 1 ? (
-          <label className="flex items-center gap-2 text-[11.5px] text-muted">
+          <div className="flex items-center gap-2 text-[11.5px] text-muted">
             {t('acp.host')}
-            <select
-              value={host?.id ?? ''}
-              onChange={(event) => setHostId(event.target.value)}
-              className="h-8 rounded-md border border-line2 bg-panel px-2 text-[11.5px] text-fg"
-            >
-              {hosts.map((machine) => (
-                <option key={machine.id} value={machine.id}>{hostLabel(machine)}</option>
-              ))}
-            </select>
-          </label>
+            <MachineSelect machines={hosts} value={host?.id ?? ''} onChange={setHostId} className="w-56" />
+          </div>
         ) : host ? (
           // With one host there is nothing to choose; just say where installs go.
           <span className="text-[11.5px] text-muted">

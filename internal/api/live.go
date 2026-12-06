@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -41,6 +42,11 @@ type liveHost struct {
 	tunnel      *liveConn
 	clients     map[*liveConn]struct{}
 	controller  *liveConn
+	// models is the session's latest frame naming its models and keepalive
+	// its latest state, such as the model in use; clients that attach later
+	// get both so their model picker is not empty.
+	models    []byte
+	keepalive []byte
 }
 
 type liveConn struct {
@@ -74,8 +80,11 @@ func (h *liveHub) register(host *liveHost) {
 		host.conversationID = conversationID
 	}
 	host.lastSeen = time.Now().UTC()
-	if previous := h.hosts[host.id]; previous != nil && previous.tunnel != nil {
-		_ = previous.tunnel.conn.Close(websocket.StatusNormalClosure, "replaced")
+	if previous := h.hosts[host.id]; previous != nil {
+		host.models, host.keepalive = previous.models, previous.keepalive
+		if previous.tunnel != nil {
+			_ = previous.tunnel.conn.Close(websocket.StatusNormalClosure, "replaced")
+		}
 	}
 	h.hosts[host.id] = host
 }
@@ -492,10 +501,23 @@ func (s *Server) liveTunnel(w http.ResponseWriter, r *http.Request) {
 		s.live.touch(host.id)
 		s.persistLiveFrame(host.id, data)
 		var peek struct {
-			Type string `json:"type"`
+			Type    string `json:"type"`
+			Payload struct {
+				Catalog json.RawMessage `json:"runtime_catalog"`
+			} `json:"payload"`
 		}
-		if json.Unmarshal(data, &peek) == nil && peek.Type == "turn-end" {
-			s.live.idle(host.id)
+		if json.Unmarshal(data, &peek) == nil {
+			switch {
+			case peek.Type == "turn-end":
+				s.live.idle(host.id)
+			case peek.Type == "keepalive":
+				s.live.mu.Lock()
+				host.keepalive = data
+				if len(peek.Payload.Catalog) > 0 {
+					host.models = data
+				}
+				s.live.mu.Unlock()
+			}
 		}
 		s.dispatchQueued(host)
 		s.live.broadcast(host, data)
@@ -629,6 +651,15 @@ func (s *Server) attachLiveHost(w http.ResponseWriter, r *http.Request) {
 		s.live.detach(host, client)
 		s.live.broadcastLease(host)
 	}()
+	s.live.mu.Lock()
+	models, keepalive := host.models, host.keepalive
+	s.live.mu.Unlock()
+	if models != nil {
+		_ = client.write(models)
+	}
+	if keepalive != nil && !bytes.Equal(keepalive, models) {
+		_ = client.write(keepalive)
+	}
 	s.live.broadcastLease(host)
 
 	for {
@@ -687,6 +718,29 @@ func (s *Server) attachLiveHost(w http.ResponseWriter, r *http.Request) {
 					return
 				}
 				continue
+			}
+			continue
+		}
+
+		// Completions for the input box read the session's folder and change
+		// nothing, so any client may ask, whoever holds the lease and even
+		// during a turn.
+		if frame.Type == protocol.TypeListCommands || frame.Type == protocol.TypeListDir {
+			if err := host.tunnel.write(data); err != nil {
+				return
+			}
+			continue
+		}
+		if frame.Type == protocol.TypeSessionConfig {
+			s.live.mu.Lock()
+			controller := host.controller
+			s.live.mu.Unlock()
+			if controller != nil && controller != client {
+				_ = client.write(errorFrame("E_LEASE", "another client currently controls this session"))
+				continue
+			}
+			if err := host.tunnel.write(data); err != nil {
+				return
 			}
 			continue
 		}

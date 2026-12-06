@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
-import { PlugZap, ShieldQuestion, Square, WifiOff } from 'lucide-react'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { FileText, Paperclip, PlugZap, ShieldQuestion, SquareSlash, WifiOff } from 'lucide-react'
 import { useI18n } from '../lib/i18n'
+import { cn } from '../lib/utils'
 import { Button } from './ui/button'
 import { TranscriptBlocks } from './transcript'
 import { Composer } from './composer'
+import { Picker } from './host-select'
 
 type ChatMessage = {
   id: number
@@ -16,6 +18,31 @@ type ChatMessage = {
 type WireMessage = {
   type: string
   payload?: Record<string, unknown>
+}
+
+type Suggestion = { value: string; label: string; hint?: string }
+
+/** What is being completed: a command at the start, or an @file. */
+type Completion = { kind: 'command' | 'file'; query: string; start: number; end: number }
+
+function completionAt(text: string, caret: number): Completion | null {
+  const before = text.slice(0, caret)
+  const command = /^\/(\S*)$/.exec(before)
+  if (command) return { kind: 'command', query: command[1], start: 0, end: caret }
+  const file = /(^|\s)@(\S*)$/.exec(before)
+  if (file) return { kind: 'file', query: file[2], start: caret - file[2].length - 1, end: caret }
+  return null
+}
+
+type ModelOption = { id: string; title?: string }
+
+/** Reads the models a keepalive frame offers. */
+function modelsFrom(payload: Record<string, unknown> | undefined): { model?: string; models?: ModelOption[] } {
+  if (!payload) return {}
+  const model = typeof payload.model === 'string' && payload.model ? payload.model : undefined
+  const catalog = Array.isArray(payload.runtime_catalog) ? (payload.runtime_catalog as { models?: ModelOption[] }[]) : []
+  const entry = catalog.find((item) => Array.isArray(item.models) && item.models.length > 0)
+  return { model, models: entry?.models?.filter((item) => item && typeof item.id === 'string') }
 }
 
 type Decoded = { role: ChatMessage['role']; kind: ChatMessage['kind']; text: string; append: boolean }
@@ -103,13 +130,25 @@ export function LiveSessionChat({
   runtime,
   clients = 0,
   initialMessages = [],
+  initialQueue = [],
+  resuming = false,
+  onResume,
+  pickFiles,
 }: {
-  hostId: string
+  /** The running session; without one the transcript is shown read only. */
+  hostId?: string
   name?: string
   runtime?: string
   clients?: number
   /** The saved transcript; read once on mount, so mount after it loads. */
   initialMessages?: StoredMessage[]
+  /** Messages to send once the session is up, such as the one that resumed it. */
+  initialQueue?: string[]
+  resuming?: boolean
+  /** Restarts a stopped session; `text` is the message that asked for it. */
+  onResume?: (text?: string) => void
+  /** Picks files from the system chooser, when the session runs on this computer. */
+  pickFiles?: () => Promise<string[]>
 }) {
   const { t } = useI18n()
   const [connected, setConnected] = useState(false)
@@ -121,9 +160,17 @@ export function LiveSessionChat({
   const [messages, setMessages] = useState<ChatMessage[]>(() => fromStored(initialMessages, () => nextID.current++))
   const [pendingPermission, setPendingPermission] = useState<string | null>(null)
   const [working, setWorking] = useState(false)
-  const [queue, setQueue] = useState<string[]>([])
+  const [queue, setQueue] = useState<string[]>(initialQueue)
   const socket = useRef<WebSocket | null>(null)
   const listRef = useRef<HTMLDivElement>(null)
+  const inputRef = useRef<HTMLTextAreaElement>(null)
+  const [completion, setCompletion] = useState<Completion | null>(null)
+  const [suggestions, setSuggestions] = useState<Suggestion[]>([])
+  const [highlight, setHighlight] = useState(0)
+  const requestID = useRef('')
+  const requestTimer = useRef<number | undefined>(undefined)
+  const [model, setModel] = useState('')
+  const [models, setModels] = useState<ModelOption[]>([])
 
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight })
@@ -136,6 +183,9 @@ export function LiveSessionChat({
     setController(true)
     setError('')
     setPendingPermission(null)
+    setModels([])
+    setModel('')
+    if (!hostId) return
     try {
       ws = new WebSocket(relayURL(hostId))
     } catch (nextError) {
@@ -157,6 +207,30 @@ export function LiveSessionChat({
       try {
         msg = JSON.parse(String(event.data)) as WireMessage
       } catch {
+        return
+      }
+      if (msg.type === 'keepalive') {
+        const next = modelsFrom(msg.payload)
+        if (next.model) setModel(next.model)
+        if (next.models?.length) setModels(next.models)
+        return
+      }
+      if (msg.type === 'list-commands-response' || msg.type === 'list-dir-response') {
+        const payload = (msg.payload ?? {}) as Record<string, any>
+        if (payload.request_id !== requestID.current) return
+        const items: Suggestion[] =
+          msg.type === 'list-commands-response'
+            ? ((payload.commands ?? []) as { name: string; summary?: string; argument_hint?: string }[]).map((command) => ({
+                value: `/${command.name}`,
+                label: `/${command.name}`,
+                hint: [command.argument_hint, command.summary].filter(Boolean).join(' · '),
+              }))
+            : ((payload.entries ?? []) as { name: string; display_path?: string }[]).map((entry) => ({
+                value: `@${entry.display_path || entry.name}`,
+                label: entry.display_path || entry.name,
+              }))
+        setSuggestions(items)
+        setHighlight(0)
         return
       }
       if (msg.type === 'turn-start') {
@@ -210,6 +284,12 @@ export function LiveSessionChat({
 
   const send = () => {
     const text = input.trim()
+    if (!hostId) {
+      if (!text || resuming) return
+      onResume?.(text)
+      setInput('')
+      return
+    }
     if (!controller || !text || socket.current?.readyState !== WebSocket.OPEN) return
     if (working) {
       setQueue((current) => [...current, text])
@@ -217,6 +297,95 @@ export function LiveSessionChat({
       socket.current.send(JSON.stringify({ type: 'input', payload: { data: text } }))
     }
     setInput('')
+    closeCompletion()
+  }
+
+  const closeCompletion = () => {
+    window.clearTimeout(requestTimer.current)
+    requestID.current = ''
+    setCompletion(null)
+    setSuggestions([])
+  }
+
+  // Asks the session what fits what is being typed; the agent's machine
+  // answers, since the commands and files are there.
+  const changeInput = (text: string) => {
+    setInput(text)
+    const caret = inputRef.current?.selectionStart ?? text.length
+    const next = hostId && connected ? completionAt(text, caret) : null
+    if (!next) {
+      closeCompletion()
+      return
+    }
+    setCompletion(next)
+    window.clearTimeout(requestTimer.current)
+    requestTimer.current = window.setTimeout(() => {
+      if (socket.current?.readyState !== WebSocket.OPEN) return
+      const id = `${next.kind}-${Date.now()}`
+      requestID.current = id
+      socket.current.send(
+        JSON.stringify(
+          next.kind === 'command'
+            ? { type: 'list-commands', payload: { query: next.query, request_id: id } }
+            : { type: 'list-dir', payload: { query: next.query, recursive: true, limit: 50, request_id: id } },
+        ),
+      )
+    }, 120)
+  }
+
+  const pick = (suggestion: Suggestion) => {
+    if (!completion) return
+    const text = input.slice(0, completion.start) + suggestion.value + ' ' + input.slice(completion.end)
+    const caret = completion.start + suggestion.value.length + 1
+    setInput(text)
+    closeCompletion()
+    requestAnimationFrame(() => {
+      inputRef.current?.focus()
+      inputRef.current?.setSelectionRange(caret, caret)
+    })
+  }
+
+  const completionKeys = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (!completion || suggestions.length === 0 || event.nativeEvent.isComposing) return false
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      const step = event.key === 'ArrowDown' ? 1 : -1
+      setHighlight((current) => (current + step + suggestions.length) % suggestions.length)
+      return true
+    }
+    if (event.key === 'Enter' || event.key === 'Tab') {
+      pick(suggestions[highlight] ?? suggestions[0])
+      return true
+    }
+    if (event.key === 'Escape') {
+      closeCompletion()
+      return true
+    }
+    return false
+  }
+
+  // Picked files go in where the cursor is, as @-mentions with full paths.
+  const attachFiles = async () => {
+    if (!pickFiles) return
+    const caret = inputRef.current?.selectionStart ?? input.length
+    const paths = await pickFiles()
+    if (paths.length === 0) return
+    const mention = paths.map((path) => (/\s/.test(path) ? `@"${path}"` : `@${path}`)).join(' ')
+    const before = input.slice(0, caret)
+    const after = input.slice(caret)
+    const text = `${before}${before && !/\s$/.test(before) ? ' ' : ''}${mention} ${after.replace(/^\s+/, '')}`
+    setInput(text)
+    closeCompletion()
+    const end = text.length - after.replace(/^\s+/, '').length
+    requestAnimationFrame(() => {
+      inputRef.current?.focus()
+      inputRef.current?.setSelectionRange(end, end)
+    })
+  }
+
+  const switchModel = (next: string) => {
+    if (next === model || socket.current?.readyState !== WebSocket.OPEN) return
+    socket.current.send(JSON.stringify({ type: 'session-config', payload: { model: next, apply_model: true } }))
+    setModel(next)
   }
 
   useEffect(() => {
@@ -241,7 +410,7 @@ export function LiveSessionChat({
       <div className="flex h-11 shrink-0 items-center gap-2 border-b border-line px-3">
         <span className={`h-1.5 w-1.5 rounded-full ${connected ? 'bg-ok' : 'bg-muted/40'}`} />
         <div className="min-w-0 flex-1">
-          <div className="truncate text-[13px] font-medium">{name || hostId}</div>
+          <div className="truncate text-[13px] font-medium">{name || hostId || runtime}</div>
           <div className="truncate text-[10.5px] text-muted">
             {runtime || 'agent'} · {clients} {t('live.clients')}
           </div>
@@ -249,7 +418,7 @@ export function LiveSessionChat({
         {working && (
           <span className="animate-pulse text-[10px] text-warn">{t('live.working')}</span>
         )}
-        {!connected && (
+        {hostId && !connected && (
           <span className="flex items-center gap-1 text-[10.5px] text-warn">
             <WifiOff className="h-3 w-3" /> {t('live.offline')}
           </span>
@@ -260,7 +429,7 @@ export function LiveSessionChat({
 
       <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto p-4">
         <TranscriptBlocks
-          empty={t('live.empty')}
+          empty={hostId ? t('live.empty') : t('live.noMessages')}
           messages={messages.map((message) => ({
             id: String(message.id),
             role: message.role,
@@ -325,18 +494,86 @@ export function LiveSessionChat({
         </div>
       )}
 
+      {!hostId && (
+        <div className="flex items-center gap-2 border-t border-line bg-panel2/50 px-3 py-2 text-[11.5px]">
+          <span className="flex-1 text-muted">{resuming ? t('live.resuming') : t('live.stoppedHint')}</span>
+          {onResume && (
+            <Button variant="primary" className="h-7" disabled={resuming} onClick={() => onResume()}>
+              <PlugZap className="h-3.5 w-3.5" /> {t('live.resume')}
+            </Button>
+          )}
+        </div>
+      )}
+
       <div className="border-t border-line p-3">
         <Composer
           value={input}
-          onChange={setInput}
+          onChange={changeInput}
           onSubmit={send}
-          canSend={connected && controller && Boolean(input.trim())}
-          placeholder={t('live.inputPlaceholder')}
-          sendTitle={t('live.send')}
-          actions={
-            <button type="button" onClick={interrupt} title={t('live.interrupt')} className="flex h-8 w-8 items-center justify-center rounded-full text-muted hover:bg-panel2 hover:text-fg">
-              <Square className="h-3.5 w-3.5" />
-            </button>
+          inputRef={inputRef}
+          onKeyDown={completionKeys}
+          canSend={(hostId ? connected && controller : Boolean(onResume) && !resuming) && Boolean(input.trim())}
+          placeholder={hostId ? t('live.inputHint') : t('live.inputPlaceholder')}
+          sendTitle={working ? t('live.queue') : t('live.send')}
+          // One button: stop while the agent works and nothing is typed,
+          // otherwise send, which queues during a turn.
+          stop={hostId && working && !input.trim() ? { onClick: interrupt, title: t('live.interrupt') } : undefined}
+          tools={
+            <>
+            {pickFiles && (
+              <button
+                type="button"
+                onClick={() => void attachFiles()}
+                title={t('live.attachFiles')}
+                className="flex h-7 w-7 items-center justify-center rounded-md text-muted hover:bg-panel2 hover:text-fg"
+              >
+                <Paperclip className="h-3.5 w-3.5" />
+              </button>
+            )}
+            {hostId && models.length > 0 && (
+              <Picker
+                compact
+                value={model}
+                ariaLabel={t('live.model')}
+                placeholder={t('live.defaultModel')}
+                options={(model && !models.some((item) => item.id === model) ? [{ id: model }, ...models] : models).map((item) => ({ value: item.id, label: item.title || item.id }))}
+                onChange={switchModel}
+                className="max-w-[220px]"
+              />
+            )}
+            </>
+          }
+          popup={
+            completion && suggestions.length > 0 ? (
+              <div
+                role="listbox"
+                className="absolute bottom-full left-0 right-0 z-30 mb-1 max-h-64 overflow-y-auto rounded-md border border-line2 bg-panel py-1 shadow-lg"
+              >
+                {suggestions.map((suggestion, index) => (
+                  <button
+                    key={suggestion.value}
+                    type="button"
+                    role="option"
+                    aria-selected={index === highlight}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onMouseEnter={() => setHighlight(index)}
+                    onClick={() => pick(suggestion)}
+                    className={cn(
+                      'flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-[12px]',
+                      index === highlight ? 'bg-panel2 text-fg' : 'text-fg/90',
+                    )}
+                  >
+                    {completion.kind === 'command' ? (
+                      <SquareSlash className="h-3.5 w-3.5 shrink-0 text-muted" />
+                    ) : (
+                      <FileText className="h-3.5 w-3.5 shrink-0 text-muted" />
+                    )}
+                    <span className="shrink-0 font-mono">{suggestion.label}</span>
+                    {suggestion.hint && <span className="truncate text-[11px] text-muted">{suggestion.hint}</span>}
+                  </button>
+                ))}
+              </div>
+            ) : undefined
           }
         />
       </div>
