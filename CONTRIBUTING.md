@@ -48,7 +48,9 @@ internal/api              REST, SSE and WebSocket handlers
 internal/scheduler        lease scheduling
 internal/workspace        repository cache and worktrees
 internal/ingress          webhook verification and normalization
-internal/integration      source and write-back adapters
+internal/integration/<id> one integration plugin per platform
+internal/integration/builtin  the plugins compiled in, validated at start-up
+pkg/integration           integration plugin contract
 pkg/plugin                gRPC runner plugin SDK
 web/                      React control panel
 apps/desktop              Wails 3 desktop shell
@@ -57,6 +59,43 @@ api/openapi.yaml          API contract
 migrations/               SQL migrations
 deploy/                   Dockerfile, compose and nginx config
 ```
+
+## Adding an integration
+
+Each platform is a package under `internal/integration/<id>` that returns an
+`integration.Integration` from `pkg/integration`: a manifest plus the slots it
+fills. Register it in `internal/integration/builtin`; a test fails when a
+directory is missing there.
+
+`Validate` runs at start-up and rejects a plugin that lacks what its kind
+requires:
+
+| Kind | Required |
+|---|---|
+| `task` | Probe, Webhook, Work, Reader with CatalogReader and AccountReader |
+| `chat` | Probe, Chat |
+| `doc`, `email` | Probe, Docs |
+
+Every declared capability must be implemented, and a `Listener` needs `Chat`.
+Describe forms in the manifest instead of the web UI: `AuthOptions` with
+their fields, `Edit` on fields that can change after connecting, and
+`BindingOptions` for per-binding switches.
+
+Test the plugin with `pkg/integration/conformance`: wire it to a local fake
+of the platform (`httptest`) and call `conformance.RunTask` or
+`conformance.RunChat`. The suite checks what the core relies on: probing,
+catalog paging, scoped listing, outbound comment markers, transitions,
+webhook signatures, `ErrNotConfigured` without a channel, and listeners
+that stop with their context. See the Linear and Slack plugins for
+examples. A new plugin passes it before it merges.
+
+A chat platform Tandemesh only posts to (no card presses coming back) can
+use `pkg/integration/sendonly`: give it the connect fields and functions to
+check a credential, post a message or card, and optionally edit it. See
+Discord, Telegram and Teams.
+
+When porting a platform from another project, follow its license: note the
+source in the package, and credit substantial ports in `NOTICE`.
 
 ## Build and test
 

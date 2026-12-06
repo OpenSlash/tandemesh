@@ -61,8 +61,9 @@ daemon that owns the workspace, the agent process, Git and the filesystem.
 
 ## Features
 
-- **Sources and write-back:** GitHub, GitLab, Jira, Linear, Notion, Outline, Slack, Outlook,
-  Feishu and Plane.
+- **Sources and write-back:** GitHub, GitLab, Gitea/Forgejo, Gitee, Jira, Linear, Notion, Outline,
+  Slack, Outlook, Feishu and Plane; approval cards and reminders also go to Discord, Telegram,
+  Microsoft Teams, DingTalk and WeCom.
 - **Agents:** built-in ACP backends, custom ACP commands, an ACP Registry browser and managed
   installers (binary, `npx`, `uvx`).
 - **Workflows:** sequential and DAG steps, parallel branches, fan-out and merge, gates,
