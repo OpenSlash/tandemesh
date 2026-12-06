@@ -64,7 +64,7 @@ func (s *Server) assignTaskMember(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "E_PROVIDER", "provider not registered")
 		return
 	}
-	writer, ok := ad.Work.(integration.AssigneeWriter)
+	writer, ok := integration.As[integration.AssigneeWriter](ad.Work)
 	if !ok {
 		writeErr(w, http.StatusBadRequest, "E_UNSUPPORTED", "provider does not support assignment")
 		return

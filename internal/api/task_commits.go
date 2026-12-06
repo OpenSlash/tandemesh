@@ -44,7 +44,7 @@ func (s *Server) syncTaskCommits(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "E_PROVIDER", "provider not registered")
 		return
 	}
-	reader, ok := ad.Reader.(integration.CommitReader)
+	reader, ok := integration.As[integration.CommitReader](ad.Reader)
 	if !ok {
 		writeErr(w, http.StatusBadRequest, "E_UNSUPPORTED", "provider does not expose commits")
 		return
@@ -56,7 +56,7 @@ func (s *Server) syncTaskCommits(w http.ResponseWriter, r *http.Request) {
 		ref = pulls[0].Branch
 	}
 	var commits []integration.Commit
-	if refReader, ok := reader.(integration.CommitReaderForRef); ok && ref != "" {
+	if refReader, ok := integration.As[integration.CommitReaderForRef](reader); ok && ref != "" {
 		commits, err = refReader.ListCommitsForRef(r.Context(), cred, task.Instance, ref, 50)
 	} else {
 		commits, err = reader.ListCommits(r.Context(), cred, task.Instance, 50)

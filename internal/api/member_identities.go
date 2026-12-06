@@ -153,7 +153,7 @@ func (s *Server) memberCredentialFor(ctx context.Context, task *domain.Task, mem
 // assignments can be written back without manual mapping. It asks the
 // platform only when the member has no account for the provider yet.
 func (s *Server) rememberMyAccount(ctx context.Context, ad *integration.Integration, workspaceID, member string, cred integration.Credential) {
-	reader, ok := ad.Probe.(integration.AccountReader)
+	reader, ok := integration.As[integration.AccountReader](ad.Probe)
 	if !ok || cred.AccessToken == "" {
 		return
 	}

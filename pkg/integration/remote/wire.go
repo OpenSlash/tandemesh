@@ -10,12 +10,14 @@
 //   - Listen (bidirectional stream) runs a chat Listener in the plugin: the
 //     plugin sends card presses, the plane answers with the text that
 //     replaces the card.
+//   - Attachment (server stream) sends a platform attachment in chunks.
 //
 // The first Call is "initialize", which returns the protocol version, the
-// manifest and the slots the plugin fills. Protocol v1 covers what each
-// profile requires plus comment reading, per-connection webhook secrets and
-// webhook removal; platform-specific extras (assignees, fields, imports,
-// attachments, commits, pull requests) stay in-tree for now.
+// manifest and the slots the plugin serves: the integration's slots and the
+// optional interfaces it implements. New optional interfaces are new slot
+// names, so they extend protocol 1 without breaking either side: a plane
+// ignores slots it does not know, and treats slots a plugin does not list as
+// unsupported.
 package remote
 
 import (
@@ -35,7 +37,9 @@ const AddrEnv = "TANDEMESH_PLUGIN_ADDR"
 
 const serviceName = "tandemesh.integration.v1.Plugin"
 
-// Slots a plugin can fill.
+// Slots a plugin can serve. Optional interfaces are listed under the slot
+// name of the first integration slot whose value implements them; the
+// core may look for them on any slot.
 const (
 	slotWebhook        = "webhook"
 	slotWebhookSecret  = "webhook.secret"
@@ -47,9 +51,20 @@ const (
 	slotListener       = "listener"
 	slotDocs           = "docs"
 	slotProbe          = "probe"
-	slotReader         = "reader"
+	slotReader         = "reader" // with catalog and account, as the task profile requires
 	slotCommentReader  = "reader.comments"
 	slotStates         = "states"
+	slotUsers          = "users.search"
+	slotFieldCatalog   = "fields.catalog"
+	slotFieldMetadata  = "fields.metadata"
+	slotFieldWriter    = "fields.update"
+	slotAssign         = "work.assign"
+	slotImport         = "import"
+	slotImportPage     = "import.page"
+	slotPullRequests   = "pullRequests"
+	slotCommits        = "commits"
+	slotCommitsForRef  = "commits.ref"
+	slotAttachments    = "attachments"
 	methodInitialize   = "initialize"
 	methodCanListen    = "listener.canListen"
 	methodVerify       = "webhook.verify"
@@ -61,6 +76,7 @@ const (
 	methodComment      = "work.comment"
 	methodTransition   = "work.transition"
 	methodAttach       = "work.attach"
+	methodAssign       = "work.assign"
 	methodSend         = "chat.send"
 	methodUpdate       = "chat.update"
 	methodApproval     = "approver.requestApproval"
@@ -73,6 +89,15 @@ const (
 	methodAccount      = "reader.currentAccount"
 	methodComments     = "reader.listComments"
 	methodStates       = "states.listStates"
+	methodUsers        = "users.search"
+	methodFieldOptions = "fields.listOptions"
+	methodFieldMeta    = "fields.listMetadata"
+	methodFieldUpdate  = "fields.update"
+	methodImport       = "import.search"
+	methodImportPage   = "import.searchPage"
+	methodPullRequests = "pullRequests.list"
+	methodCommits      = "commits.list"
+	methodCommitsRef   = "commits.listForRef"
 )
 
 type initResult struct {
@@ -98,6 +123,10 @@ type params struct {
 	Event    *integration.Event        `json:"event,omitempty"`
 	Body     []byte                    `json:"body,omitempty"`
 	Request  *request                  `json:"request,omitempty"`
+	Project  string                    `json:"project,omitempty"`
+	StartAt  int                       `json:"startAt,omitempty"`
+	Update   *integration.FieldUpdate  `json:"update,omitempty"`
+	File     *integration.Attachment   `json:"file,omitempty"`
 }
 
 // request is the part of a webhook delivery Verify looks at.
@@ -187,6 +216,14 @@ type listenReply struct {
 type listenDown struct {
 	ID     int64                  `json:"id"`
 	Action integration.ChatAction `json:"action"`
+}
+
+// attachmentChunk is one message of the Attachment stream: the first
+// carries the content type or an error, the rest carry data.
+type attachmentChunk struct {
+	Mime  string     `json:"mime,omitempty"`
+	Data  []byte     `json:"data,omitempty"`
+	Error *wireError `json:"error,omitempty"`
 }
 
 // codec is plain JSON, so plugins need no protobuf tooling.

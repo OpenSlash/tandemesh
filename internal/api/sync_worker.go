@@ -182,7 +182,7 @@ func (s *Server) syncBinding(ctx context.Context, conn *domain.Connection, ad *i
 }
 
 func (s *Server) syncPlatformComments(ctx context.Context, ad *integration.Integration, cred integration.Credential, provider, taskID string, ref domain.WorkRef) {
-	reader, ok := ad.Reader.(integration.CommentReader)
+	reader, ok := integration.As[integration.CommentReader](ad.Reader)
 	if !ok {
 		return
 	}

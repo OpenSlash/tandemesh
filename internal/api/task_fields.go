@@ -46,7 +46,7 @@ func (s *Server) updateTaskFields(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "E_PROVIDER", "provider not registered")
 		return
 	}
-	writer, ok := ad.Work.(integration.FieldWriter)
+	writer, ok := integration.As[integration.FieldWriter](ad.Work)
 	if !ok {
 		writeErr(w, http.StatusBadRequest, "E_UNSUPPORTED", "provider does not support field updates")
 		return
@@ -82,7 +82,7 @@ func (s *Server) updateTaskFields(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if len(req.CustomFields) > 0 {
-		if metadata, ok := ad.Work.(integration.FieldMetadataReader); ok {
+		if metadata, ok := integration.As[integration.FieldMetadataReader](ad.Work); ok {
 			items, err := metadata.ListFieldMetadata(r.Context(), cred, task.Instance, task.WorkID)
 			if err == nil {
 				byName := map[string]integration.FieldMetadata{}
@@ -160,7 +160,7 @@ func (s *Server) taskFieldOptions(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "E_PROVIDER", "provider not registered")
 		return
 	}
-	catalog, ok := ad.Work.(integration.FieldCatalog)
+	catalog, ok := integration.As[integration.FieldCatalog](ad.Work)
 	if !ok {
 		writeErr(w, http.StatusBadRequest, "E_UNSUPPORTED", "provider does not expose field options")
 		return
@@ -198,7 +198,7 @@ func (s *Server) taskFieldMetadata(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "E_PROVIDER", "provider not registered")
 		return
 	}
-	reader, ok := ad.Work.(integration.FieldMetadataReader)
+	reader, ok := integration.As[integration.FieldMetadataReader](ad.Work)
 	if !ok {
 		writeErr(w, http.StatusBadRequest, "E_UNSUPPORTED", "provider does not expose field metadata")
 		return

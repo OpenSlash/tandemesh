@@ -56,7 +56,7 @@ func (s *Server) createJiraImport(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "E_PROVIDER", "provider not registered")
 		return
 	}
-	if _, ok := ad.Reader.(integration.ImportReader); !ok {
+	if _, ok := integration.As[integration.ImportReader](ad.Reader); !ok {
 		writeErr(w, http.StatusBadRequest, "E_UNSUPPORTED", "provider does not support bulk import")
 		return
 	}
@@ -103,7 +103,7 @@ func (s *Server) runJiraImport(batchID string) {
 		_ = s.store.FinishImportBatch(ctx, batch)
 		return
 	}
-	reader, ok := ad.Reader.(integration.ImportReader)
+	reader, ok := integration.As[integration.ImportReader](ad.Reader)
 	if !ok {
 		batch.Status, batch.Error = "failed", "provider does not support bulk import"
 		_ = s.store.FinishImportBatch(ctx, batch)
@@ -144,7 +144,7 @@ func (s *Server) runJiraImport(batchID string) {
 			batch.Imported++
 		}
 	}
-	if pager, ok := ad.Reader.(integration.ImportPager); ok {
+	if pager, ok := integration.As[integration.ImportPager](ad.Reader); ok {
 		for batch.NextStartAt < batch.Limit {
 			if current, err := s.store.GetImportBatch(ctx, batch.ID); err == nil && current != nil && current.Status == "cancelled" {
 				return

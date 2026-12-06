@@ -52,7 +52,7 @@ func (s *Server) syncTaskPullRequests(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "E_PROVIDER", "provider not registered")
 		return
 	}
-	reader, ok := ad.Reader.(integration.PullRequestReader)
+	reader, ok := integration.As[integration.PullRequestReader](ad.Reader)
 	if !ok {
 		writeErr(w, http.StatusBadRequest, "E_UNSUPPORTED", "provider does not expose pull requests")
 		return

@@ -64,7 +64,7 @@ func RunTask(t *testing.T, c Task) {
 	t.Run("probe", func(t *testing.T) { probe(t, p, c.Cred, c.BadCred) })
 
 	t.Run("catalog", func(t *testing.T) {
-		catalog := p.Reader.(integration.CatalogReader)
+		catalog, _ := integration.As[integration.CatalogReader](p.Reader)
 		workspaces, err := catalog.ListWorkspaces(ctx, c.Cred)
 		if err != nil || len(workspaces) == 0 {
 			t.Fatalf("workspaces = %v, %v", workspaces, err)
@@ -127,7 +127,8 @@ func RunTask(t *testing.T, c Task) {
 	})
 
 	t.Run("account", func(t *testing.T) {
-		account, err := p.Reader.(integration.AccountReader).CurrentAccount(ctx, c.Cred)
+		reader, _ := integration.As[integration.AccountReader](p.Reader)
+		account, err := reader.CurrentAccount(ctx, c.Cred)
 		if err != nil || (account.ID == "" && account.Login == "") {
 			t.Fatalf("account = %+v, %v", account, err)
 		}
@@ -144,7 +145,7 @@ func RunTask(t *testing.T, c Task) {
 		// Sync reads comments back; one Tandemesh wrote must come back
 		// marked, or it is taken for someone else's. How the mark is kept
 		// is the platform's choice (hidden markup, comment properties).
-		if reader, reads := p.Reader.(integration.CommentReader); reads {
+		if reader, reads := integration.As[integration.CommentReader](p.Reader); reads {
 			back, err := reader.ListComments(ctx, c.Cred, c.Work)
 			if err != nil {
 				t.Fatalf("read comments back: %v", err)

@@ -115,9 +115,17 @@ method for every slot method, credentials passed per call, and a `Listen`
 stream for chat long connections. The handshake returns the protocol version,
 the manifest and the slots the plugin fills.
 
-Protocol v1 carries what each profile requires plus comment reading,
-per-connection webhook secrets and webhook removal. Assignees, fields,
-imports, attachments, commits and pull requests are not on the wire yet.
+The protocol carries every slot and every optional interface of the
+contract (comments, assignees, fields, imports, pull requests, commits,
+attachments, webhook secrets and removal). A new optional interface is a
+new slot name, which extends the protocol without a version change: a
+plane ignores slots it does not know.
+
+The core looks up optional interfaces with `integration.As[T](slot)`, not a
+type assertion: a plugin's proxy has every method and answers `As` from
+what the plugin declared. A test fails on a plain assertion under
+`internal/`, and another serves every built-in out of process and checks
+the plane sees the same slots and interfaces.
 
 Test a plugin across the wire with `conformance.OutOfProcess`, which serves it
 on a socket and returns what the plane sees; Gitea, Slack and Telegram run

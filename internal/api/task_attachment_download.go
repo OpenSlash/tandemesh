@@ -54,7 +54,7 @@ func (s *Server) fetchAttachment(r *http.Request, task *domain.Task, attachment 
 	if !ok {
 		return integration.ErrUnsupported
 	}
-	reader, ok := ad.Work.(integration.AttachmentReader)
+	reader, ok := integration.As[integration.AttachmentReader](ad.Work)
 	if !ok {
 		return integration.ErrUnsupported
 	}

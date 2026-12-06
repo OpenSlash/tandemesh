@@ -81,6 +81,10 @@ func NewServer(it *integration.Integration) (*grpc.Server, error) {
 			ServerStreams: true,
 			ClientStreams: true,
 			Handler:       func(_ any, stream grpc.ServerStream) error { return s.listen(stream) },
+		}, {
+			StreamName:    "Attachment",
+			ServerStreams: true,
+			Handler:       func(_ any, stream grpc.ServerStream) error { return s.attachment(stream) },
 		}},
 	}, s)
 	return srv, nil
@@ -89,8 +93,9 @@ func NewServer(it *integration.Integration) (*grpc.Server, error) {
 type handler func(ctx context.Context, p params) (any, error)
 
 type server struct {
-	it      *integration.Integration
-	methods map[string]handler
+	it          *integration.Integration
+	methods     map[string]handler
+	attachments integration.AttachmentReader
 }
 
 func (s *server) call(ctx context.Context, req callRequest) *callResponse {
@@ -118,121 +123,216 @@ func (s *server) call(ctx context.Context, req callRequest) *callResponse {
 	return &callResponse{Result: raw}
 }
 
-// slots lists what it fills, so the plane exposes only those.
-func (s *server) slots() []string {
-	it := s.it
-	var out []string
-	add := func(ok bool, slot string) {
-		if ok {
-			out = append(out, slot)
+// find returns the first slot value that serves the optional interface T,
+// since an adapter usually fills several slots and the core may look for T
+// on any of them.
+func find[T any](it *integration.Integration) (T, bool) {
+	for _, v := range []any{it.Webhook, it.Registrar, it.Work, it.Chat, it.Approver, it.Listener, it.Docs, it.Probe, it.Reader, it.States} {
+		if v == nil {
+			continue
+		}
+		if t, ok := integration.As[T](v); ok {
+			return t, true
 		}
 	}
-	add(it.Webhook != nil, slotWebhook)
-	_, secret := it.Webhook.(integration.SecretVerifier)
-	add(secret, slotWebhookSecret)
-	add(it.Registrar != nil, slotRegistrar)
-	_, unregister := it.Registrar.(integration.WebhookUnregistrar)
-	add(unregister, slotUnregistrar)
-	add(it.Work != nil, slotWork)
-	add(it.Chat != nil, slotChat)
-	add(it.Approver != nil, slotApprover)
-	add(it.Listener != nil, slotListener)
-	add(it.Docs != nil, slotDocs)
-	add(it.Probe != nil, slotProbe)
-	add(it.Reader != nil, slotReader)
-	_, comments := it.Reader.(integration.CommentReader)
-	add(comments, slotCommentReader)
-	add(it.States != nil, slotStates)
-	return out
+	var zero T
+	return zero, false
 }
 
+// table builds the method handlers and the slots they serve.
 func (s *server) table() map[string]handler {
 	it := s.it
-	m := map[string]handler{
-		methodInitialize: func(context.Context, params) (any, error) {
-			return initResult{Protocol: Protocol, Manifest: it.Manifest, Slots: s.slots()}, nil
-		},
+	m := map[string]handler{}
+	var slots []string
+	serve := func(slot string, methods map[string]handler) {
+		slots = append(slots, slot)
+		for name, h := range methods {
+			m[name] = h
+		}
 	}
-	if it.Probe != nil {
-		m[methodProbe] = func(ctx context.Context, p params) (any, error) { return nil, it.Probe.Probe(ctx, *p.Cred) }
+	if p := it.Probe; p != nil {
+		serve(slotProbe, map[string]handler{
+			methodProbe: func(ctx context.Context, q params) (any, error) { return nil, p.Probe(ctx, *q.Cred) },
+		})
 	}
 	if wh := it.Webhook; wh != nil {
-		m[methodVerify] = func(_ context.Context, p params) (any, error) { return nil, wh.Verify(httpRequest(p), p.Body) }
-		if v, ok := wh.(integration.SecretVerifier); ok {
-			m[methodVerifySecret] = func(_ context.Context, p params) (any, error) {
-				return nil, v.VerifyWithSecret(httpRequest(p), p.Body, p.Secret)
-			}
-		}
-		m[methodParse] = func(_ context.Context, p params) (any, error) { return wh.Parse(p.Body) }
-		m[methodNormalize] = func(_ context.Context, p params) (any, error) {
-			if p.Event == nil {
-				return nil, errors.New("normalize: no event")
-			}
-			work, snap, prompt, skip, err := wh.Normalize(*p.Event)
-			return normalized{Work: work, Snap: snap, Prompt: prompt, Skip: skip}, err
-		}
+		serve(slotWebhook, map[string]handler{
+			methodVerify: func(_ context.Context, q params) (any, error) { return nil, wh.Verify(httpRequest(q), q.Body) },
+			methodParse:  func(_ context.Context, q params) (any, error) { return wh.Parse(q.Body) },
+			methodNormalize: func(_ context.Context, q params) (any, error) {
+				if q.Event == nil {
+					return nil, errors.New("normalize: no event")
+				}
+				work, snap, prompt, skip, err := wh.Normalize(*q.Event)
+				return normalized{Work: work, Snap: snap, Prompt: prompt, Skip: skip}, err
+			},
+		})
+	}
+	if v, ok := find[integration.SecretVerifier](it); ok {
+		serve(slotWebhookSecret, map[string]handler{
+			methodVerifySecret: func(_ context.Context, q params) (any, error) {
+				return nil, v.VerifyWithSecret(httpRequest(q), q.Body, q.Secret)
+			},
+		})
 	}
 	if r := it.Registrar; r != nil {
-		m[methodRegister] = func(ctx context.Context, p params) (any, error) {
-			return r.RegisterWebhook(ctx, *p.Cred, p.Instance, p.URL, p.Secret)
-		}
-		if u, ok := r.(integration.WebhookUnregistrar); ok {
-			m[methodUnregister] = func(ctx context.Context, p params) (any, error) {
-				return nil, u.UnregisterWebhook(ctx, *p.Cred, p.Instance, p.URL)
-			}
-		}
+		serve(slotRegistrar, map[string]handler{
+			methodRegister: func(ctx context.Context, q params) (any, error) {
+				return r.RegisterWebhook(ctx, *q.Cred, q.Instance, q.URL, q.Secret)
+			},
+		})
+	}
+	if u, ok := find[integration.WebhookUnregistrar](it); ok {
+		serve(slotUnregistrar, map[string]handler{
+			methodUnregister: func(ctx context.Context, q params) (any, error) {
+				return nil, u.UnregisterWebhook(ctx, *q.Cred, q.Instance, q.URL)
+			},
+		})
 	}
 	if w := it.Work; w != nil {
-		m[methodComment] = func(ctx context.Context, p params) (any, error) { return w.Comment(ctx, workOf(p), *p.Cred, p.Text) }
-		m[methodTransition] = func(ctx context.Context, p params) (any, error) {
-			return nil, w.Transition(ctx, workOf(p), *p.Cred, p.Text)
-		}
-		m[methodAttach] = func(ctx context.Context, p params) (any, error) {
-			return nil, w.Attach(ctx, workOf(p), *p.Cred, p.Kind, p.URL)
-		}
+		serve(slotWork, map[string]handler{
+			methodComment: func(ctx context.Context, q params) (any, error) { return w.Comment(ctx, workOf(q), *q.Cred, q.Text) },
+			methodTransition: func(ctx context.Context, q params) (any, error) {
+				return nil, w.Transition(ctx, workOf(q), *q.Cred, q.Text)
+			},
+			methodAttach: func(ctx context.Context, q params) (any, error) {
+				return nil, w.Attach(ctx, workOf(q), *q.Cred, q.Kind, q.URL)
+			},
+		})
 	}
 	if c := it.Chat; c != nil {
-		m[methodSend] = func(ctx context.Context, p params) (any, error) { return c.Send(ctx, *p.Cred, messageOf(p)) }
-		m[methodUpdate] = func(ctx context.Context, p params) (any, error) {
-			return nil, c.Update(ctx, *p.Cred, p.Ref, messageOf(p))
-		}
+		serve(slotChat, map[string]handler{
+			methodSend: func(ctx context.Context, q params) (any, error) { return c.Send(ctx, *q.Cred, messageOf(q)) },
+			methodUpdate: func(ctx context.Context, q params) (any, error) {
+				return nil, c.Update(ctx, *q.Cred, q.Ref, messageOf(q))
+			},
+		})
 	}
 	if a := it.Approver; a != nil {
-		m[methodApproval] = func(ctx context.Context, p params) (any, error) {
-			if p.Card == nil {
-				return nil, errors.New("requestApproval: no card")
-			}
-			return a.RequestApproval(ctx, *p.Cred, *p.Card)
-		}
+		serve(slotApprover, map[string]handler{
+			methodApproval: func(ctx context.Context, q params) (any, error) {
+				if q.Card == nil {
+					return nil, errors.New("requestApproval: no card")
+				}
+				return a.RequestApproval(ctx, *q.Cred, *q.Card)
+			},
+		})
 	}
 	if l := it.Listener; l != nil {
-		m[methodCanListen] = func(_ context.Context, p params) (any, error) { return l.CanListen(*p.Cred), nil }
+		serve(slotListener, map[string]handler{
+			methodCanListen: func(_ context.Context, q params) (any, error) { return l.CanListen(*q.Cred), nil },
+		})
 	}
 	if d := it.Docs; d != nil {
-		m[methodSearch] = func(ctx context.Context, p params) (any, error) { return d.Search(ctx, *p.Cred, p.Text, p.Limit) }
-		m[methodFetch] = func(ctx context.Context, p params) (any, error) { return d.Fetch(ctx, *p.Cred, p.URL) }
+		serve(slotDocs, map[string]handler{
+			methodSearch: func(ctx context.Context, q params) (any, error) { return d.Search(ctx, *q.Cred, q.Text, q.Limit) },
+			methodFetch:  func(ctx context.Context, q params) (any, error) { return d.Fetch(ctx, *q.Cred, q.URL) },
+		})
 	}
 	if r := it.Reader; r != nil {
-		m[methodListAssigned] = func(ctx context.Context, p params) (any, error) {
-			var opts integration.ListOptions
-			if p.Opts != nil {
-				opts = *p.Opts
-			}
-			return r.ListAssigned(ctx, *p.Cred, opts)
+		methods := map[string]handler{
+			methodListAssigned: func(ctx context.Context, q params) (any, error) {
+				var opts integration.ListOptions
+				if q.Opts != nil {
+					opts = *q.Opts
+				}
+				return r.ListAssigned(ctx, *q.Cred, opts)
+			},
 		}
-		if c, ok := r.(integration.CatalogReader); ok {
-			m[methodWorkspaces] = func(ctx context.Context, p params) (any, error) { return c.ListWorkspaces(ctx, *p.Cred) }
-			m[methodProjects] = func(ctx context.Context, p params) (any, error) { return c.ListProjects(ctx, *p.Cred, p.Instance) }
+		if c, ok := find[integration.CatalogReader](it); ok {
+			methods[methodWorkspaces] = func(ctx context.Context, q params) (any, error) { return c.ListWorkspaces(ctx, *q.Cred) }
+			methods[methodProjects] = func(ctx context.Context, q params) (any, error) { return c.ListProjects(ctx, *q.Cred, q.Instance) }
 		}
-		if a, ok := r.(integration.AccountReader); ok {
-			m[methodAccount] = func(ctx context.Context, p params) (any, error) { return a.CurrentAccount(ctx, *p.Cred) }
+		if a, ok := find[integration.AccountReader](it); ok {
+			methods[methodAccount] = func(ctx context.Context, q params) (any, error) { return a.CurrentAccount(ctx, *q.Cred) }
 		}
-		if c, ok := r.(integration.CommentReader); ok {
-			m[methodComments] = func(ctx context.Context, p params) (any, error) { return c.ListComments(ctx, *p.Cred, workOf(p)) }
-		}
+		serve(slotReader, methods)
+	}
+	if c, ok := find[integration.CommentReader](it); ok {
+		serve(slotCommentReader, map[string]handler{
+			methodComments: func(ctx context.Context, q params) (any, error) { return c.ListComments(ctx, *q.Cred, workOf(q)) },
+		})
 	}
 	if st := it.States; st != nil {
-		m[methodStates] = func(ctx context.Context, p params) (any, error) { return st.ListStates(ctx, *p.Cred, p.Instance) }
+		serve(slotStates, map[string]handler{
+			methodStates: func(ctx context.Context, q params) (any, error) { return st.ListStates(ctx, *q.Cred, q.Instance) },
+		})
+	}
+	if u, ok := find[integration.UserSearcher](it); ok {
+		serve(slotUsers, map[string]handler{
+			methodUsers: func(ctx context.Context, q params) (any, error) { return u.SearchUsers(ctx, *q.Cred, q.Text, q.Limit) },
+		})
+	}
+	if f, ok := find[integration.FieldCatalog](it); ok {
+		serve(slotFieldCatalog, map[string]handler{
+			methodFieldOptions: func(ctx context.Context, q params) (any, error) {
+				return f.ListFieldOptions(ctx, *q.Cred, q.Instance, q.Project)
+			},
+		})
+	}
+	if f, ok := find[integration.FieldMetadataReader](it); ok {
+		serve(slotFieldMetadata, map[string]handler{
+			methodFieldMeta: func(ctx context.Context, q params) (any, error) {
+				return f.ListFieldMetadata(ctx, *q.Cred, q.Instance, q.Ref)
+			},
+		})
+	}
+	if f, ok := find[integration.FieldWriter](it); ok {
+		serve(slotFieldWriter, map[string]handler{
+			methodFieldUpdate: func(ctx context.Context, q params) (any, error) {
+				if q.Update == nil {
+					return nil, errors.New("fields.update: no update")
+				}
+				return nil, f.UpdateFields(ctx, workOf(q), *q.Cred, *q.Update)
+			},
+		})
+	}
+	if a, ok := find[integration.AssigneeWriter](it); ok {
+		serve(slotAssign, map[string]handler{
+			methodAssign: func(ctx context.Context, q params) (any, error) {
+				return nil, a.Assign(ctx, workOf(q), *q.Cred, q.Text)
+			},
+		})
+	}
+	if r, ok := find[integration.ImportReader](it); ok {
+		serve(slotImport, map[string]handler{
+			methodImport: func(ctx context.Context, q params) (any, error) {
+				return r.SearchIssues(ctx, *q.Cred, q.Instance, q.Text, q.Limit)
+			},
+		})
+	}
+	if r, ok := find[integration.ImportPager](it); ok {
+		serve(slotImportPage, map[string]handler{
+			methodImportPage: func(ctx context.Context, q params) (any, error) {
+				return r.SearchIssuesPage(ctx, *q.Cred, q.Instance, q.Text, q.StartAt, q.Limit)
+			},
+		})
+	}
+	if r, ok := find[integration.PullRequestReader](it); ok {
+		serve(slotPullRequests, map[string]handler{
+			methodPullRequests: func(ctx context.Context, q params) (any, error) { return r.ListPullRequests(ctx, *q.Cred, q.Instance) },
+		})
+	}
+	if r, ok := find[integration.CommitReader](it); ok {
+		serve(slotCommits, map[string]handler{
+			methodCommits: func(ctx context.Context, q params) (any, error) {
+				return r.ListCommits(ctx, *q.Cred, q.Instance, q.Limit)
+			},
+		})
+	}
+	if r, ok := find[integration.CommitReaderForRef](it); ok {
+		serve(slotCommitsForRef, map[string]handler{
+			methodCommitsRef: func(ctx context.Context, q params) (any, error) {
+				return r.ListCommitsForRef(ctx, *q.Cred, q.Instance, q.Ref, q.Limit)
+			},
+		})
+	}
+	if r, ok := find[integration.AttachmentReader](it); ok {
+		s.attachments = r
+		slots = append(slots, slotAttachments)
+	}
+	m[methodInitialize] = func(context.Context, params) (any, error) {
+		return initResult{Protocol: Protocol, Manifest: it.Manifest, Slots: slots}, nil
 	}
 	return m
 }
@@ -327,4 +427,49 @@ func (s *server) listen(stream grpc.ServerStream) error {
 		}
 	}
 	return s.it.Listener.Listen(ctx, *first.Cred, handle)
+}
+
+// attachmentChunkSize keeps each message well under gRPC's 4 MiB default.
+const attachmentChunkSize = 256 << 10
+
+// attachment streams one platform attachment: the content type first, then
+// the data in chunks.
+func (s *server) attachment(stream grpc.ServerStream) error {
+	var p params
+	if err := stream.RecvMsg(&p); err != nil {
+		return err
+	}
+	if s.attachments == nil {
+		return stream.SendMsg(&attachmentChunk{Error: toWire(integration.ErrUnsupported)})
+	}
+	if p.Cred == nil {
+		p.Cred = &integration.Credential{}
+	}
+	var file integration.Attachment
+	if p.File != nil {
+		file = *p.File
+	}
+	body, mime, err := s.attachments.OpenAttachment(stream.Context(), *p.Cred, file)
+	if err != nil {
+		return stream.SendMsg(&attachmentChunk{Error: toWire(err)})
+	}
+	defer body.Close()
+	if err := stream.SendMsg(&attachmentChunk{Mime: mime}); err != nil {
+		return err
+	}
+	buf := make([]byte, attachmentChunkSize)
+	for {
+		n, err := body.Read(buf)
+		if n > 0 {
+			if err := stream.SendMsg(&attachmentChunk{Data: buf[:n]}); err != nil {
+				return err
+			}
+		}
+		if err == io.EOF {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+	}
 }

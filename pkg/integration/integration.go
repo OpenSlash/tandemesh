@@ -505,6 +505,29 @@ type PullRequestReader interface {
 // OutboundCommentMarker marks comments written by Tandemesh so polling does not echo them back.
 const OutboundCommentMarker = "<!-- tandemesh:outbound -->"
 
+// Optional is implemented by slot values that carry methods for more
+// optional interfaces than they serve, such as the proxy for an
+// out-of-process plugin. Implements reports whether the interface target
+// points to (a nil *T) is really served.
+type Optional interface {
+	Implements(target any) bool
+}
+
+// As reports whether a slot value serves the optional interface T. Use it
+// instead of a type assertion, so values that implement Optional answer
+// truthfully.
+func As[T any](v any) (T, bool) {
+	t, ok := v.(T)
+	if !ok {
+		return t, false
+	}
+	if o, ok := v.(Optional); ok && !o.Implements((*T)(nil)) {
+		var zero T
+		return zero, false
+	}
+	return t, true
+}
+
 // ErrUnsupported is returned when a slot is nil.
 var ErrUnsupported = errors.New("operation not supported by this integration")
 
@@ -574,19 +597,19 @@ func (i *Integration) Features() []Feature {
 	add(i.Registrar != nil, FeatureWebhookRegister)
 	add(i.Reader != nil, FeatureWorkList)
 	add(i.States != nil, FeatureStates)
-	_, ok := i.Reader.(ImportReader)
+	_, ok := As[ImportReader](i.Reader)
 	add(ok, FeatureImport)
-	_, ok = i.Reader.(PullRequestReader)
+	_, ok = As[PullRequestReader](i.Reader)
 	add(ok, FeaturePullRequests)
-	_, ok = i.Reader.(CommitReader)
+	_, ok = As[CommitReader](i.Reader)
 	add(ok, FeatureCommits)
-	_, ok = i.Reader.(CatalogReader)
+	_, ok = As[CatalogReader](i.Reader)
 	add(ok, FeatureCatalog)
-	_, ok = i.Reader.(UserSearcher)
+	_, ok = As[UserSearcher](i.Reader)
 	add(ok, FeatureUserSearch)
-	_, ok = i.Work.(FieldCatalog)
+	_, ok = As[FieldCatalog](i.Work)
 	add(ok, FeatureFieldCatalog)
-	_, ok = i.Work.(FieldMetadataReader)
+	_, ok = As[FieldMetadataReader](i.Work)
 	add(ok, FeatureFieldMetadata)
 	return out
 }
@@ -725,9 +748,9 @@ func (i *Integration) Validate() error {
 		need(i.Webhook != nil, "Webhook")
 		need(i.Work != nil, "Work")
 		need(i.Reader != nil, "Reader")
-		_, catalog := i.Reader.(CatalogReader)
+		_, catalog := As[CatalogReader](i.Reader)
 		need(catalog, "Reader.CatalogReader")
-		_, account := i.Reader.(AccountReader)
+		_, account := As[AccountReader](i.Reader)
 		need(account, "Reader.AccountReader")
 	case KindChat:
 		need(i.Chat != nil, "Chat")

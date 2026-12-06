@@ -355,7 +355,7 @@ func (s *Server) deleteConnectionByID(w http.ResponseWriter, r *http.Request) {
 	}
 	bindings, _ := s.store.ListConnectionBindings(r.Context(), conn.ID)
 	if ad, ok := s.integrations.Get(conn.Provider); ok {
-		if unreg, ok := ad.Work.(integration.WebhookUnregistrar); ok {
+		if unreg, ok := integration.As[integration.WebhookUnregistrar](ad.Work); ok {
 			cred := s.providerCredential(r.Context(), conn.Provider, conn.ID)
 			scopes := []string{conn.Instance}
 			for _, b := range bindings {
@@ -422,7 +422,7 @@ func (s *Server) verifyWebhook(ctx context.Context, provider, connectionID strin
 		}
 		for _, subject := range subjects {
 			if cred, ok, err := s.vault.Get(ctx, provider, subject); err == nil && ok && cred.AccessToken != "" {
-				if verifier, ok := wh.(integration.SecretVerifier); ok {
+				if verifier, ok := integration.As[integration.SecretVerifier](wh); ok {
 					return verifier.VerifyWithSecret(r, body, cred.AccessToken)
 				}
 			}
@@ -556,7 +556,7 @@ func (s *Server) connectionUsers(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "E_PROVIDER", "provider not registered")
 		return
 	}
-	searcher, ok := ad.Reader.(integration.UserSearcher)
+	searcher, ok := integration.As[integration.UserSearcher](ad.Reader)
 	if !ok {
 		writeErr(w, http.StatusBadRequest, "E_UNSUPPORTED", "provider does not expose users")
 		return

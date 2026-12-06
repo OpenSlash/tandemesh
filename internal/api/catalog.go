@@ -23,7 +23,7 @@ func (s *Server) integrationCatalog(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "E_PROVIDER", "provider is not registered")
 		return
 	}
-	reader, ok := ad.Reader.(integration.CatalogReader)
+	reader, ok := integration.As[integration.CatalogReader](ad.Reader)
 	if !ok {
 		writeErr(w, http.StatusBadRequest, "E_UNSUPPORTED", "provider does not expose a catalog")
 		return

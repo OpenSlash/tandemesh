@@ -17,7 +17,7 @@ func (s *Server) backfillBindingNames(ctx context.Context, conn *domain.Connecti
 	if !ok {
 		return
 	}
-	reader, ok := ad.Reader.(integration.CatalogReader)
+	reader, ok := integration.As[integration.CatalogReader](ad.Reader)
 	if !ok {
 		return
 	}

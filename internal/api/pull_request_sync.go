@@ -43,8 +43,8 @@ func (s *Server) SyncPullRequests(ctx context.Context) int {
 		if !ok {
 			continue
 		}
-		_, prs := ad.Reader.(integration.PullRequestReader)
-		_, commits := ad.Reader.(integration.CommitReader)
+		_, prs := integration.As[integration.PullRequestReader](ad.Reader)
+		_, commits := integration.As[integration.CommitReader](ad.Reader)
 		if !prs && !commits {
 			continue
 		}
@@ -57,7 +57,7 @@ func (s *Server) SyncPullRequests(ctx context.Context) int {
 		if err != nil || len(tasks) == 0 {
 			continue
 		}
-		if reader, ok := ad.Reader.(integration.PullRequestReader); ok {
+		if reader, ok := integration.As[integration.PullRequestReader](ad.Reader); ok {
 			pulls, err := reader.ListPullRequests(ctx, cred, binding.ExternalID)
 			if err == nil {
 				for _, pr := range pulls {
@@ -84,7 +84,7 @@ func (s *Server) SyncPullRequests(ctx context.Context) int {
 				}
 			}
 		}
-		if reader, ok := ad.Reader.(integration.CommitReader); ok {
+		if reader, ok := integration.As[integration.CommitReader](ad.Reader); ok {
 			commits, err := reader.ListCommits(ctx, cred, binding.ExternalID, 100)
 			if err == nil {
 				for _, commit := range commits {
