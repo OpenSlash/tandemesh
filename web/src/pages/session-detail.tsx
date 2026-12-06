@@ -6,7 +6,7 @@ import remarkGfm from 'remark-gfm'
 import { ArrowLeft, Bot, Check, ChevronDown, Copy, FileCode2, FilePenLine, FileText, ExternalLink, FolderSearch, GitBranch, Globe, HelpCircle, Loader2, Paperclip, Pencil, RefreshCw, RotateCcw, Search, Share2, ShieldCheck, Slash, Sparkles, Square, Terminal, Upload, Wrench, X } from 'lucide-react'
 import { TranscriptBlocks, type TranscriptEntry } from '../components/transcript'
 import { Composer } from '../components/composer'
-import { api, type Approval, type SessionComment, type SessionMessage, type SessionShare, type PRState } from '../lib/api'
+import { allPages, api, type Approval, type SessionComment, type SessionMessage, type SessionShare, type PRState } from '../lib/api'
 import { useWorkspace } from '../lib/workspace'
 import { useI18n } from '../lib/i18n'
 import { Button } from '../components/ui/button'
@@ -248,12 +248,16 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
     staleTime: Infinity,
     gcTime: 30 * 60 * 1000,
   })
+  // A select cannot page, so the split-pane picker reads every session.
   const { data: paneSessionsData } = useQuery({
-    queryKey: ['sessions', 'all'],
-    queryFn: () => api.sessions('all'),
+    queryKey: ['sessions', 'all', 'every'],
+    queryFn: () =>
+      allPages((cursor) =>
+        api.sessions('all', undefined, undefined, undefined, { cursor }).then((page) => ({ items: page.sessions, nextCursor: page.nextCursor })),
+      ),
     enabled: split,
   })
-  const paneSessions = paneSessionsData?.sessions ?? []
+  const paneSessions = paneSessionsData ?? []
   const sess = data?.session
   const { workspaceId } = useWorkspace()
   const { data: agentsData } = useQuery({
