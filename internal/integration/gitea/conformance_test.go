@@ -90,28 +90,34 @@ func TestConformance(t *testing.T) {
 		return integration.Credential{Provider: "gitea", AccessToken: token, BaseURL: fake.URL}
 	}
 
-	conformance.RunTask(t, conformance.Task{
-		Plugin:   plugin,
-		Cred:     cred("tok"),
-		BadCred:  cred("revoked"),
-		Work:     integration.WorkRef{Provider: "gitea", Instance: "acme/api", Type: "issue", ID: "7"},
-		Projects: 61,
-		State:    "closed",
-		Comments: func() []string {
-			mu.Lock()
-			defer mu.Unlock()
-			return append([]string(nil), comments...)
-		},
-		Webhook: conformance.WebhookSample{
-			Body: []byte(`{"action":"opened","issue":{"number":7,"title":"Fix it","state":"open","html_url":"https://codeberg.org/acme/api/issues/7","updated_at":"2026-12-01T00:00:00Z"},"repository":{"full_name":"acme/api"},"sender":{"login":"bob"}}`),
-			Sign: func(r *http.Request, body []byte) {
-				mac := hmac.New(sha256.New, []byte("hooksecret"))
-				mac.Write(body)
-				r.Header.Set("X-Gitea-Signature", hex.EncodeToString(mac.Sum(nil)))
-			},
-			Want: integration.WorkRef{Instance: "acme/api", ID: "7"},
-		},
-	})
+	// The same suite runs across the plugin protocol, as an out-of-process
+	// plugin would be seen by the plane.
+	for name, p := range map[string]*integration.Integration{"in-tree": plugin, "remote": conformance.OutOfProcess(t, plugin)} {
+		t.Run(name, func(t *testing.T) {
+			conformance.RunTask(t, conformance.Task{
+				Plugin:   p,
+				Cred:     cred("tok"),
+				BadCred:  cred("revoked"),
+				Work:     integration.WorkRef{Provider: "gitea", Instance: "acme/api", Type: "issue", ID: "7"},
+				Projects: 61,
+				State:    "closed",
+				Comments: func() []string {
+					mu.Lock()
+					defer mu.Unlock()
+					return append([]string(nil), comments...)
+				},
+				Webhook: conformance.WebhookSample{
+					Body: []byte(`{"action":"opened","issue":{"number":7,"title":"Fix it","state":"open","html_url":"https://codeberg.org/acme/api/issues/7","updated_at":"2026-12-01T00:00:00Z"},"repository":{"full_name":"acme/api"},"sender":{"login":"bob"}}`),
+					Sign: func(r *http.Request, body []byte) {
+						mac := hmac.New(sha256.New, []byte("hooksecret"))
+						mac.Write(body)
+						r.Header.Set("X-Gitea-Signature", hex.EncodeToString(mac.Sum(nil)))
+					},
+					Want: integration.WorkRef{Instance: "acme/api", ID: "7"},
+				},
+			})
+		})
+	}
 }
 
 func TestParse(t *testing.T) {

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -25,6 +26,7 @@ import (
 	"github.com/OpenSlash/tandemesh/internal/store"
 	"github.com/OpenSlash/tandemesh/internal/writeback"
 	"github.com/OpenSlash/tandemesh/pkg/integration"
+	"github.com/OpenSlash/tandemesh/pkg/integration/remote"
 )
 
 // App owns the running control plane.
@@ -84,6 +86,11 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger) (*App, error)
 	}
 
 	runCtx, cancel := context.WithCancel(ctx)
+	pluginDir := cfg.PluginDir
+	if pluginDir == "" {
+		pluginDir = filepath.Join(filepath.Dir(cfg.DBPath), "plugins")
+	}
+	remote.LoadDir(runCtx, pluginDir, registry, log)
 	ghapp := githubapp.New(cfg.GitHubAppID, cfg.GitHubAppSlug, cfg.GitHubAppPrivateKey, cfg.GitHubAPIURL)
 	ghapp.WebhookSecret = cfg.GitHubAppWebhookSecret
 	creds := func(provider, connectionID, accountID string) integration.Credential {

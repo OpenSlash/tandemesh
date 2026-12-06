@@ -48,17 +48,23 @@ func TestConformance(t *testing.T) {
 		return integration.Credential{Provider: "telegram", AccessToken: token, Fields: map[string]string{"channel": chat}}
 	}
 	plugin := New(fake.URL, fake.Client())
-	conformance.RunChat(t, conformance.Chat{
-		Plugin:    plugin,
-		Cred:      cred("42:good", "-100"),
-		BadCred:   cred("42:revoked", "-100"),
-		NoChannel: cred("42:good", ""),
-		Sent: func() []string {
-			mu.Lock()
-			defer mu.Unlock()
-			return append([]string(nil), sent...)
-		},
-	})
+	// The same suite runs across the plugin protocol, as an out-of-process
+	// plugin would be seen by the plane.
+	for name, p := range map[string]*integration.Integration{"in-tree": plugin, "remote": conformance.OutOfProcess(t, plugin)} {
+		t.Run(name, func(t *testing.T) {
+			conformance.RunChat(t, conformance.Chat{
+				Plugin:    p,
+				Cred:      cred("42:good", "-100"),
+				BadCred:   cred("42:revoked", "-100"),
+				NoChannel: cred("42:good", ""),
+				Sent: func() []string {
+					mu.Lock()
+					defer mu.Unlock()
+					return append([]string(nil), sent...)
+				},
+			})
+		})
+	}
 
 	// The kit's card links are public, so they became buttons; links to
 	// this computer go in the text instead.

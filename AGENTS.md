@@ -32,6 +32,8 @@ internal/api        REST + SSE handlers
 internal/ingress    webhook verification and normalization
 internal/integration/<id>  one integration plugin per platform
 pkg/integration     integration plugin contract (manifest, slots, Validate)
+pkg/integration/remote  out-of-process plugins (protocol, Serve, plane loader)
+examples/           example out-of-process plugin
 internal/scheduler  lease scheduling and expiry
 api/openapi.yaml    API contract (source for generated clients)
 web/                React 19 + Vite control panel

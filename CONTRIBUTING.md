@@ -51,6 +51,8 @@ internal/ingress          webhook verification and normalization
 internal/integration/<id> one integration plugin per platform
 internal/integration/builtin  the plugins compiled in, validated at start-up
 pkg/integration           integration plugin contract
+pkg/integration/remote    out-of-process plugins: protocol, Serve, loader
+examples/webhook-plugin   example out-of-process plugin
 pkg/plugin                gRPC runner plugin SDK
 web/                      React control panel
 apps/desktop              Wails 3 desktop shell
@@ -93,6 +95,26 @@ A chat platform Tandemesh only posts to (no card presses coming back) can
 use `pkg/integration/sendonly`: give it the connect fields and functions to
 check a credential, post a message or card, and optionally edit it. See
 Discord, Telegram and Teams.
+
+### Out-of-process plugins
+
+A plugin outside this repository is a program that builds its
+`integration.Integration` the same way and calls `remote.Serve` from
+`pkg/integration/remote`; `examples/webhook-plugin` is a complete one. The
+plane starts each executable in its plugin directory, passes a unix socket in
+`TANDEMESH_PLUGIN_ADDR` and keeps the plugin's stdin open while it should
+run. The protocol is gRPC with a JSON codec (no generated code): one `Call`
+method for every slot method, credentials passed per call, and a `Listen`
+stream for chat long connections. The handshake returns the protocol version,
+the manifest and the slots the plugin fills.
+
+Protocol v1 carries what each profile requires plus comment reading,
+per-connection webhook secrets and webhook removal. Assignees, fields,
+imports, attachments, commits and pull requests are not on the wire yet.
+
+Test a plugin across the wire with `conformance.OutOfProcess`, which serves it
+on a socket and returns what the plane sees; Gitea, Slack and Telegram run
+their suites both ways.
 
 When porting a platform from another project, follow its license: note the
 source in the package, and credit substantial ports in `NOTICE`.

@@ -25,16 +25,19 @@ type Config struct {
 	DBPath         string
 	MasterKey      string
 
-	RunTimeout             time.Duration
-	LeaseTTL               time.Duration
-	MaxAttempts            int
-	MaxActivePerWorkspace  int
-	MaxActivePerAgent      int
-	JoinToken              string
-	AgentdReleaseURL       string
-	SkillMarketFile        string
-	SkillMarketURL         string
-	SkillMarketRepos       string
+	RunTimeout            time.Duration
+	LeaseTTL              time.Duration
+	MaxAttempts           int
+	MaxActivePerWorkspace int
+	MaxActivePerAgent     int
+	JoinToken             string
+	AgentdReleaseURL      string
+	SkillMarketFile       string
+	SkillMarketURL        string
+	SkillMarketRepos      string
+	// PluginDir holds integration plugin executables; empty means a
+	// plugins directory next to the database.
+	PluginDir              string
 	GitHubWebhookSecret    string
 	GitHubAppID            string
 	GitHubAppSlug          string
@@ -96,6 +99,7 @@ func Load() Config {
 		SkillMarketFile:        env("TANDEMESH_SKILL_MARKET_FILE", ""),
 		SkillMarketURL:         env("TANDEMESH_SKILL_MARKET_URL", ""),
 		SkillMarketRepos:       env("TANDEMESH_SKILL_MARKET_REPOS", ""),
+		PluginDir:              env("TANDEMESH_PLUGIN_DIR", ""),
 		GitHubWebhookSecret:    env("TANDEMESH_GITHUB_WEBHOOK_SECRET", ""),
 		LinearWebhookSecret:    env("TANDEMESH_LINEAR_WEBHOOK_SECRET", ""),
 		JiraWebhookSecret:      env("TANDEMESH_JIRA_WEBHOOK_SECRET", ""),
