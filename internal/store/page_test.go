@@ -128,3 +128,31 @@ func TestActiveStatusLeavesOutClosedTasks(t *testing.T) {
 		t.Fatalf("active = %d, err %v", len(tasks), err)
 	}
 }
+
+// Active sessions are those whose latest run is still going, however long
+// ago the session was last touched.
+func TestActiveSessionsFollowLatestRun(t *testing.T) {
+	ctx := context.Background()
+	st := openPaged(t)
+	now := time.Now()
+	for i, status := range []domain.RunStatus{domain.RunWaitingApproval, domain.RunSucceeded, domain.RunRunning} {
+		sess, err := st.CreateAgentSession(ctx, &domain.AgentSession{ID: fmt.Sprintf("ses_%d", i), WorkspaceID: "ws_default", AgentID: "agt", Mode: "chat", Title: "s"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := st.CreateRun(ctx, &domain.Run{ID: fmt.Sprintf("run_%d", i), SessionID: sess.ID, Status: status, CreatedAt: now}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	items, _, err := st.ListAgentSessions(ctx, SessionFilter{Active: true}, Page{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]bool{}
+	for _, s := range items {
+		got[s.ID] = true
+	}
+	if len(items) != 2 || !got["ses_0"] || !got["ses_2"] {
+		t.Fatalf("active sessions = %v", got)
+	}
+}

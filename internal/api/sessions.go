@@ -34,7 +34,7 @@ type createSessionRequest struct {
 
 func (s *Server) listSessions(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	filter := store.SessionFilter{Task: q.Get("taskId"), Agent: strings.TrimSpace(q.Get("agentId")), Status: q.Get("status")}
+	filter := store.SessionFilter{Task: q.Get("taskId"), Agent: strings.TrimSpace(q.Get("agentId")), Status: q.Get("status"), Active: q.Get("active") == "1"}
 	// Without a workspace the list is not narrowed by workspace, as before.
 	if workspaceID := q.Get("workspaceId"); workspaceID != "" {
 		scope, ok := s.scopeOf(w, r, workspaceID)

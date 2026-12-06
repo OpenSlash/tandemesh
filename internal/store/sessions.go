@@ -68,6 +68,11 @@ func (s *Store) ListAgentSessions(ctx context.Context, f SessionFilter, p Page) 
 	} else {
 		where = append(where, "status != 'archived'")
 	}
+	if f.Active {
+		where = append(where, `(SELECT r.status FROM runs r WHERE r.session_id = agent_sessions.id ORDER BY r.created_at_ms DESC LIMIT 1) IN (?,?,?,?,?,?)`)
+		args = append(args, string(domain.RunQueued), string(domain.RunLeased), string(domain.RunPreparing),
+			string(domain.RunRunning), string(domain.RunWaitingApproval), string(domain.RunFinalizing))
+	}
 	order, limit, err := p.keyset("updated_at_ms", "id", 100, 200, &where, &args)
 	if err != nil {
 		return nil, "", err
@@ -102,6 +107,9 @@ type SessionFilter struct {
 	Task       string
 	Agent      string
 	Status     string
+	// Active keeps sessions whose latest run is still queued or under way,
+	// including runs waiting on an approval.
+	Active bool
 }
 
 // FindReusableAgentSession returns the latest active session for a task and

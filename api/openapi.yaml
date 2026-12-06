@@ -1603,6 +1603,7 @@ paths:
         - { name: taskId, in: query, schema: { type: string } }
         - { name: agentId, in: query, schema: { type: string } }
         - { name: status, in: query, schema: { type: string } }
+        - { name: active, in: query, description: "Only sessions whose latest run is queued or under way, including waiting on an approval", schema: { type: string, enum: ["1"] } }
         - { $ref: "#/components/parameters/Limit" }
         - { $ref: "#/components/parameters/Cursor" }
       responses:
