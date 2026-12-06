@@ -1309,8 +1309,8 @@ export default function ProvidersPage() {
               <label className="text-[12px] text-muted">
                 {t('providers.channel')}
                 <Input className="mt-1" value={editInstance} placeholder="C01234567" onChange={(e) => setEditInstance(e.target.value)} />
-                {editChannelField?.helpKey && (
-                  <span className="mt-1 block text-[10.5px] text-muted/70">{t(editChannelField.helpKey)}</span>
+                {(editChannelField?.helpKey || editChannelField?.help) && (
+                  <span className="mt-1 block text-[10.5px] text-muted/70">{editChannelField.helpKey ? t(editChannelField.helpKey) : editChannelField.help}</span>
                 )}
               </label>
             ) : (
@@ -1330,7 +1330,7 @@ export default function ProvidersPage() {
                   placeholder={field.placeholder}
                   onChange={(e) => setEditFields((prev) => ({ ...prev, [field.key]: e.target.value }))}
                 />
-                {field.helpKey && <span className="mt-1 block text-[10.5px] text-muted/70">{t(field.helpKey)}</span>}
+                {(field.helpKey || field.help) && <span className="mt-1 block text-[10.5px] text-muted/70">{field.helpKey ? t(field.helpKey) : field.help}</span>}
               </label>
             ))}
             <label className="flex items-center gap-2 text-[12px] text-muted">
