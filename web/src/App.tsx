@@ -23,7 +23,6 @@ import WorkspacePage from './pages/workspace'
 import WorkspaceSettingsPage from './pages/workspace-settings'
 import IterationsPage from './pages/iterations'
 import ProvidersPage from './pages/providers'
-import CredentialsPage from './pages/credentials'
 import SettingsLayout from './pages/settings'
 import SettingsAppearancePage from './pages/settings-appearance'
 import SettingsAccountPage from './pages/settings-account'
@@ -139,7 +138,6 @@ export default function App() {
             <Route path="workspaces/:id/settings" element={<WorkspaceSettingsPage />} />
             <Route path="iterations" element={<IterationsPage />} />
             <Route path="providers" element={<ProvidersPage />} />
-            <Route path="credentials" element={<CredentialsPage />} />
             <Route path="skills" element={<SkillsPage />} />
             <Route path="machines" element={<MachinesPage />} />
             <Route path="machines/registry" element={<ACPRegistryPage />} />
