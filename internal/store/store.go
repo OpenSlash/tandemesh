@@ -884,6 +884,26 @@ func (s *Store) GetRun(ctx context.Context, id string) (*domain.Run, error) {
 	return r, err
 }
 
+// ListActiveRuns returns every run holding a machine or a session slot,
+// however many finished runs came before them.
+func (s *Store) ListActiveRuns(ctx context.Context) ([]*domain.Run, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT `+runColumns+` FROM runs WHERE status IN (?,?,?,?)`,
+		string(domain.RunLeased), string(domain.RunPreparing), string(domain.RunRunning), string(domain.RunWaitingApproval))
+	if err != nil {
+		return nil, fmt.Errorf("list active runs: %w", err)
+	}
+	defer rows.Close()
+	var out []*domain.Run
+	for rows.Next() {
+		r, err := scanRun(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
 // ListRuns lists runs, optionally filtered by status.
 func (s *Store) ListRuns(ctx context.Context, workspaceID, status string, limit int) ([]*domain.Run, error) {
 	if limit <= 0 || limit > 500 {

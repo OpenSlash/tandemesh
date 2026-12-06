@@ -96,7 +96,7 @@ func (s *Scheduler) Tick(ctx context.Context) {
 		return
 	}
 
-	active, err := s.store.ListRuns(ctx, "", "", 500)
+	active, err := s.store.ListActiveRuns(ctx)
 	if err != nil {
 		s.log.Error("list runs", "err", err)
 		return
