@@ -7,6 +7,7 @@ import { api, type Approval } from '../lib/api'
 import { useWorkspace } from '../lib/workspace'
 import { age, cn, compactId } from '../lib/utils'
 import { Button } from '../components/ui/button'
+import { usePagedList } from '../lib/use-paged'
 
 const RISK_KEYS: Record<string, string> = {
   low: 'risk.low',
@@ -19,11 +20,11 @@ export default function ApprovalsPage() {
   const qc = useQueryClient()
   const { workspaces } = useWorkspace()
   const [scope, setScope] = useState('all')
-  const { data, isLoading, error } = useQuery({
-    queryKey: ['approvals', scope],
-    queryFn: () => api.approvals(scope),
-    refetchInterval: 3000,
-  })
+  const { items, isLoading, error, hasMore, loadingMore, loadMore } = usePagedList(
+    ['approvals', scope],
+    (cursor) => api.approvals(scope, cursor),
+    { refetchInterval: 3000 },
+  )
 
   const decide = useMutation({
     mutationFn: ({ id, decision }: { id: string; decision: 'approved' | 'denied' }) =>
@@ -31,7 +32,6 @@ export default function ApprovalsPage() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['approvals'] }),
   })
 
-  const items = data?.items ?? []
 
   return (
     <div className="mx-auto max-w-[1180px] px-6 py-5">
@@ -76,6 +76,13 @@ export default function ApprovalsPage() {
           <ShieldCheck className="h-6 w-6 opacity-40" />
           <p className="text-[13px]">{t('approvals.empty')}</p>
           <p className="text-[11px]">{t('approvals.emptyHint')}</p>
+        </div>
+      )}
+      {hasMore && (
+        <div className="mt-3 flex justify-center">
+          <Button size="sm" onClick={loadMore} disabled={loadingMore}>
+            {loadingMore ? t('common.loading') : t('common.loadMore')}
+          </Button>
         </div>
       )}
     </div>

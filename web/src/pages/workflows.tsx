@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, Pencil, Play, Plus, RotateCcw, Trash2, Workflow as WorkflowIcon, X } from 'lucide-react'
-import { api, type Workflow } from '../lib/api'
+import { allPages, api, type Workflow } from '../lib/api'
 import { useWorkspace } from '../lib/workspace'
 import { useI18n } from '../lib/i18n'
 import { Button } from '../components/ui/button'
@@ -23,7 +23,7 @@ export default function WorkflowsPage() {
 
   const { data: workflowsData } = useQuery({ queryKey: ['workflows', workspaceId], queryFn: () => api.workflows(workspaceId) })
   const { data: runsData } = useQuery({ queryKey: ['workflow-runs', workspaceId], queryFn: () => api.workflowRuns(workspaceId), refetchInterval: 3000 })
-  const { data: tasksData } = useQuery({ queryKey: ['tasks', workspaceId, 'workflow'], queryFn: () => api.tasks({ workspace: workspaceId }) })
+  const { data: tasksData } = useQuery({ queryKey: ['tasks', workspaceId, 'workflow'], queryFn: () => allPages((cursor) => api.tasks({ workspace: workspaceId, cursor })).then((items) => ({ items })) })
   const { data: run } = useQuery({
     queryKey: ['workflow-run', selected],
     queryFn: () => api.workflowRun(selected),

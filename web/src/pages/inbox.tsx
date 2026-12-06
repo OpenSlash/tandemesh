@@ -8,6 +8,7 @@ import { useWorkspace } from '../lib/workspace'
 import { cn, compactId } from '../lib/utils'
 import { WorkspaceFilter } from '../components/workspace-filter'
 import { MyWorkTabs } from '../components/my-work-tabs'
+import { usePagedList } from '../lib/use-paged'
 
 const TABS = [
   { value: 'inbox', labelKey: 'inbox.tabInbox' },
@@ -25,16 +26,20 @@ export default function InboxPage() {
   const [onlyMine, setOnlyMine] = useState(false)
 
   const { data: me } = useQuery({ queryKey: ['me'], queryFn: api.me })
-  const { data, isLoading } = useQuery({
-    queryKey: ['inbox-tasks', scope],
-    queryFn: () => api.tasks({ workspace: scope }),
+  // The tab and "only mine" filter in the query, so pages stay full and the
+  // tab counts cover every task, not just the loaded ones.
+  const member = onlyMine ? me?.name : undefined
+  const { items, isLoading, hasMore, loadingMore, loadMore } = usePagedList(
+    ['inbox-tasks', scope, tab, member ?? ''],
+    (cursor) => api.tasks({ workspace: scope, inbox: tab, member, cursor }),
+    { refetchInterval: 30000 },
+  )
+  const { data: counts } = useQuery({
+    queryKey: ['inbox-tasks', scope, 'counts', member ?? ''],
+    queryFn: () => api.inboxCounts(scope, member),
     refetchInterval: 30000,
   })
-  const all = data?.items ?? []
-  // assigneeMemberId resolves the platform assignee through my linked accounts.
-  const base = onlyMine ? all.filter((task) => task.assigneeMemberId === me?.name) : all
-  const items = base.filter((task) => task.inboxState === tab)
-  const count = (state: string) => base.filter((task) => task.inboxState === state).length
+  const count = (state: string) => counts?.counts[state as 'inbox' | 'later' | 'cleared'] ?? 0
   const currentTab = TABS.find((entry) => entry.value === tab)
   const workspaceName = workspaces.find((workspace) => workspace.id === scope)?.name
 
@@ -161,7 +166,7 @@ export default function InboxPage() {
                     <CheckCheck className="h-3.5 w-3.5" /> {t('inbox.markAllRead')}
                   </button>
                 )}
-                {tab !== 'cleared' && closedCount > 0 && (
+                {tab !== 'cleared' && (closedCount > 0 || hasMore) && (
                   <button
                     className={batchButton}
                     disabled={batch.isPending}
@@ -202,6 +207,13 @@ export default function InboxPage() {
                   tab: currentTab ? t(currentTab.labelKey).toLowerCase() : '',
                 })}
           </p>
+        )}
+        {hasMore && (
+          <div className="mt-3 flex justify-center">
+            <button className={batchButton} disabled={loadingMore} onClick={loadMore}>
+              {loadingMore ? t('common.loading') : t('common.loadMore')}
+            </button>
+          </div>
         )}
       </div>
     </div>

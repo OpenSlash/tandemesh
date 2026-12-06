@@ -9,6 +9,8 @@ import { TaskStatusBadge } from '../components/status'
 import { TaskSourceIcon } from '../components/provider-icon'
 import { WorkspaceFilter } from '../components/workspace-filter'
 import { MyWorkTabs } from '../components/my-work-tabs'
+import { usePagedList } from '../lib/use-paged'
+import { Button } from '../components/ui/button'
 
 export default function MyTasksPage() {
   const { t } = useI18n()
@@ -19,14 +21,14 @@ export default function MyTasksPage() {
   const { data: me } = useQuery({ queryKey: ['me'], queryFn: api.me })
   const name = me?.name ?? ''
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['my-tasks', scope, name],
-    queryFn: () => api.tasks({ workspace: scope, member: name }),
-    enabled: !!name,
-  })
-  const items = data?.items ?? []
-  const activeCount = items.filter((task) => task.status !== 'done').length
-  const visible = view === 'active' ? items.filter((task) => task.status !== 'done') : items
+  const paged = (status?: string) => (cursor?: string) =>
+    name ? api.tasks({ workspace: scope, member: name, status, cursor }) : Promise.resolve({ items: [] })
+  const all = usePagedList(['my-tasks', scope, name], paged())
+  const active = usePagedList(['my-tasks', scope, name, 'active'], paged('active'))
+  const shown = view === 'active' ? active : all
+  const visible = shown.items
+  const isLoading = shown.isLoading
+  const countOf = (list: typeof all) => (list.hasMore ? `${list.items.length}+` : String(list.items.length))
   const workspaceName = workspaces.find((workspace) => workspace.id === scope)?.name
 
   return (
@@ -48,8 +50,8 @@ export default function MyTasksPage() {
       <div className="mt-3 flex items-center gap-1 border-b border-line">
         {(
           [
-            { value: 'active', label: t('myTasks.active'), count: activeCount },
-            { value: 'all', label: t('myTasks.all'), count: items.length },
+            { value: 'active', label: t('myTasks.active'), count: countOf(active) },
+            { value: 'all', label: t('myTasks.all'), count: countOf(all) },
           ] as const
         ).map((tab) => (
           <button
@@ -117,6 +119,13 @@ export default function MyTasksPage() {
           </p>
         )}
       </div>
+      {shown.hasMore && (
+        <div className="mt-3 flex justify-center">
+          <Button size="sm" onClick={shown.loadMore} disabled={shown.loadingMore}>
+            {shown.loadingMore ? t('common.loading') : t('common.loadMore')}
+          </Button>
+        </div>
+      )}
     </div>
   )
 }

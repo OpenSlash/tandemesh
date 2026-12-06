@@ -984,8 +984,22 @@ export interface AssignmentRule {
   createdAt: string
 }
 
+/** Reads every page of a paged list, for pickers that must offer every row. */
+export async function allPages<T>(fetchPage: (cursor?: string) => Promise<List<T>>): Promise<T[]> {
+  const items: T[] = []
+  let cursor: string | undefined
+  do {
+    const page = await fetchPage(cursor)
+    items.push(...page.items)
+    cursor = page.nextCursor
+  } while (cursor)
+  return items
+}
+
 export interface List<T> {
   items: T[]
+  /** Cursor of the next page of a paged list; absent on the last page. */
+  nextCursor?: string
 }
 
 /** A platform account link. Global: workspaces get its resources through bindings. */
@@ -1110,9 +1124,10 @@ export const api = {
   runTranscript: (id: string, before?: number) =>
     request<{ items: { kind: string; text: string; tsMs: number; seq: number }[]; runId: string }>(`/api/v1/runs/${id}/transcript${before ? `?before=${before}` : ''}`),
 
-  runs: (workspace: string, status?: string) => {
+  runs: (workspace: string, status?: string, cursor?: string) => {
     const query = new URLSearchParams({ workspace })
     if (status) query.set('status', status)
+    if (cursor) query.set('cursor', cursor)
     return request<List<Run>>(`/api/v1/runs?${query.toString()}`)
   },
   run: (id: string) => request<Run>(`/api/v1/runs/${id}`),
@@ -1129,8 +1144,10 @@ export const api = {
     member?: string
     iteration?: string
     unassigned?: boolean
+    cursor?: string
   }) => {
     const query = new URLSearchParams()
+    if (params?.cursor) query.set('cursor', params.cursor)
     if (params?.workspace) query.set('workspace', params.workspace)
     if (params?.inbox) query.set('inbox', params.inbox)
     if (params?.assignee) query.set('assignee', params.assignee)
@@ -1144,6 +1161,14 @@ export const api = {
     const suffix = query.toString() ? `?${query.toString()}` : ''
     return request<List<Task>>(`/api/v1/tasks${suffix}`)
   },
+  /** Counts of the acting user's My Work tasks in each state. */
+  inboxCounts: (workspace: string, member?: string) => {
+    const query = new URLSearchParams({ workspace })
+    if (member) query.set('member', member)
+    return request<{ counts: Record<'inbox' | 'later' | 'cleared', number>; unread: number }>(
+      `/api/v1/tasks/inbox/counts?${query.toString()}`,
+    )
+  },
   task: (id: string) => request<{ task: Task; runs: Run[] }>(`/api/v1/tasks/${id}`),
   documents: (workspaceId: string) =>
     request<{ documents: Document[] }>(`/api/v1/documents?workspaceId=${encodeURIComponent(workspaceId)}`),
@@ -1152,10 +1177,14 @@ export const api = {
   updateDocument: (id: string, body: { title?: string; body: string; tags?: string[] }) =>
     request<Document>(`/api/v1/documents/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
   deleteDocument: (id: string) =>
-    request<{ status: string }>(`/api/v1/documents/${id}`, { method: 'DELETE' }),  notifications: (workspaceId: string, unread = false) =>
-    request<{ notifications: Notification[] }>(
-      `/api/v1/notifications?workspaceId=${encodeURIComponent(workspaceId)}${unread ? '&unread=1' : ''}`,
-    ),
+    request<{ status: string }>(`/api/v1/documents/${id}`, { method: 'DELETE' }),
+  notifications: (workspaceId: string, options?: { unread?: boolean; cursor?: string; limit?: number }) => {
+    const query = new URLSearchParams({ workspaceId })
+    if (options?.unread) query.set('unread', '1')
+    if (options?.cursor) query.set('cursor', options.cursor)
+    if (options?.limit) query.set('limit', String(options.limit))
+    return request<{ notifications: Notification[]; nextCursor?: string }>(`/api/v1/notifications?${query.toString()}`)
+  },
   markNotificationRead: (id: string) =>
     request<{ status: string }>(`/api/v1/notifications/${id}/read`, { method: 'POST' }),
   markAllNotificationsRead: (workspaceId: string) =>
@@ -1259,8 +1288,10 @@ export const api = {
     request<{ status: string }>(`/api/v1/sessions/${id}/share/${token}`, { method: 'DELETE' }),
   sharedSession: (token: string) =>
     request<{ session: { title: string; repo?: string; backend?: string; model?: string; createdAt: string }; messages: SessionMessage[] }>(`/api/v1/shared/sessions/${token}`),
-  auditLogs: (workspaceId: string) =>
-    request<{ auditLogs: AuditLog[] }>(`/api/v1/audit-logs?workspaceId=${encodeURIComponent(workspaceId)}`),
+  auditLogs: (workspaceId: string, cursor?: string) =>
+    request<{ auditLogs: AuditLog[]; nextCursor?: string }>(
+      `/api/v1/audit-logs?workspaceId=${encodeURIComponent(workspaceId)}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
+    ),
   usageTrend: (workspaceId: string, days = 14) =>
     request<{ points: { date: string; tokens: number; cost: number; runs: number }[]; totalTokens: number; totalCost: number; totalRuns: number }>(`/api/v1/usage/trend?workspaceId=${encodeURIComponent(workspaceId)}&days=${days}`),
   sessionHistory: (query?: string) =>
@@ -1788,9 +1819,9 @@ export const api = {
       headers: JSON_HEADERS,
       body: JSON.stringify({ agents }),
     }),
-  approvals: (workspace: string) =>
+  approvals: (workspace: string, cursor?: string) =>
     request<List<Approval>>(
-      `/api/v1/approvals?status=pending&workspace=${encodeURIComponent(workspace)}`,
+      `/api/v1/approvals?status=pending&workspace=${encodeURIComponent(workspace)}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
     ),
   decide: (id: string, decision: 'approved' | 'denied') =>
     request<{ status: string }>(`/api/v1/approvals/${id}/decision`, {

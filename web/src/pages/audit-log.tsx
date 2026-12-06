@@ -5,6 +5,7 @@ import { api, type AuditLog } from '../lib/api'
 import { useWorkspace } from '../lib/workspace'
 import { useI18n } from '../lib/i18n'
 import { Button } from '../components/ui/button'
+import { usePagedList } from '../lib/use-paged'
 import { Input } from '../components/ui/input'
 import { cn } from '../lib/utils'
 
@@ -27,12 +28,11 @@ export default function AuditLogPage() {
   const [query, setQuery] = useState('')
   const [actor, setActor] = useState('all')
   const [action, setAction] = useState('all')
-  const { data, isLoading, error, isFetching } = useQuery({
-    queryKey: ['audit-logs', workspaceId],
-    queryFn: () => api.auditLogs(workspaceId),
-    refetchInterval: 30000,
-  })
-  const logs = data?.auditLogs ?? []
+  const { items: logs, isLoading, error, isFetching, hasMore, loadingMore, loadMore } = usePagedList(
+    ['audit-logs', workspaceId],
+    (cursor) => api.auditLogs(workspaceId, cursor).then((page) => ({ items: page.auditLogs, nextCursor: page.nextCursor })),
+    { refetchInterval: 30000 },
+  )
   const actors = useMemo(() => [...new Set(logs.map((entry) => entry.actor).filter(Boolean))].sort(), [logs])
   const actions = useMemo(() => [...new Set(logs.map((entry) => entry.action).filter(Boolean))].sort(), [logs])
   const filtered = logs.filter((entry) => {
@@ -115,6 +115,13 @@ export default function AuditLogPage() {
               ))}
             </tbody>
           </table>
+        )}
+        {hasMore && !isLoading && (
+          <div className="flex justify-center p-3">
+            <Button size="sm" onClick={loadMore} disabled={loadingMore}>
+              {loadingMore ? t('common.loading') : t('common.loadMore')}
+            </Button>
+          </div>
         )}
       </div>
     </div>

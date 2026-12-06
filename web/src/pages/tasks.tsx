@@ -7,6 +7,7 @@ import { TaskSourceIcon } from '../components/provider-icon'
 import { api, type Task, type TaskActivityItem } from '../lib/api'
 import { ExecutorSelect } from '../components/executor-select'
 import { useWorkspace } from '../lib/workspace'
+import { usePagedList } from '../lib/use-paged'
 import { cn, compactId } from '../lib/utils'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
@@ -121,9 +122,9 @@ export default function TasksPage() {
   const iterations = iterationsData?.items ?? []
 
   const effectiveStatus = view === 'board' ? '' : status
-  const { data, isLoading, error } = useQuery({
-    queryKey: ['tasks', scope, effectiveStatus, label, agent, iteration, unassigned, provider],
-    queryFn: () =>
+  const { items, isLoading, error, hasMore, loadingMore, loadMore } = usePagedList(
+    ['tasks', 'paged', scope, effectiveStatus, label, agent, iteration, unassigned, provider],
+    (cursor) =>
       api.tasks({
         workspace: scope,
         status: effectiveStatus || undefined,
@@ -132,10 +133,10 @@ export default function TasksPage() {
         iteration: iteration || undefined,
         unassigned: unassigned || undefined,
         provider: provider || undefined,
+        cursor,
       }),
-    refetchInterval: 5000,
-  })
-  const items = data?.items ?? []
+    { refetchInterval: 5000 },
+  )
   const { data: connectionsData } = useQuery({
     queryKey: ['connections', scope],
     queryFn: () => api.connections(scope === 'all' ? workspaceId : scope),
@@ -483,6 +484,13 @@ export default function TasksPage() {
               </Link>
             </div>
           )}
+        </div>
+      )}
+      {hasMore && (
+        <div className="mt-3 flex justify-center">
+          <Button size="sm" onClick={loadMore} disabled={loadingMore}>
+            {loadingMore ? t('common.loading') : t('common.loadMore')}
+          </Button>
         </div>
       )}
       <TaskDrawer id={drawerId} onClose={() => setDrawerId('')} />

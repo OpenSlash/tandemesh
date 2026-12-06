@@ -10,6 +10,7 @@ import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { Dialog, DialogContent, DialogTrigger } from '../components/ui/dialog'
 import { StatusBadge } from '../components/status'
+import { usePagedList } from '../lib/use-paged'
 
 const FILTERS: { key: string; labelKey: string }[] = [
   { key: '', labelKey: 'common.all' },
@@ -28,11 +29,11 @@ export default function RunsPage() {
   const [searchParams] = useSearchParams()
   const scope = searchParams.get('scope') === 'all' ? 'all' : workspaceId
 
-  const { data, isLoading, error } = useQuery({
-    queryKey: ['runs', filter, scope],
-    queryFn: () => api.runs(scope, filter || undefined),
-    refetchInterval: 2000,
-  })
+  const { items: runs, isLoading, error, hasMore, loadingMore, loadMore } = usePagedList(
+    ['runs', 'paged', filter, scope],
+    (cursor) => api.runs(scope, filter || undefined, cursor),
+    { refetchInterval: 2000 },
+  )
 
   const [open, setOpen] = useState(false)
   const [repo, setRepo] = useState('acme/api')
@@ -49,7 +50,6 @@ export default function RunsPage() {
     },
   })
 
-  const runs = data?.items ?? []
   const { data: agentsData } = useQuery({
     queryKey: ['agents', scope],
     queryFn: () => api.agents(scope),
@@ -125,7 +125,7 @@ export default function RunsPage() {
             {t(f.labelKey)}
           </button>
         ))}
-        <span className="ml-auto text-[12px] text-muted">{t('runs.count', { count: runs.length })}</span>
+        <span className="ml-auto text-[12px] text-muted">{t('runs.count', { count: hasMore ? `${runs.length}+` : runs.length })}</span>
       </div>
 
       {error && <p className="mt-4 text-[12px] text-err">{String(error.message)}</p>}
@@ -164,6 +164,13 @@ export default function RunsPage() {
           </div>
         )}
       </div>
+      {hasMore && (
+        <div className="mt-3 flex justify-center">
+          <Button size="sm" onClick={loadMore} disabled={loadingMore}>
+            {loadingMore ? t('common.loading') : t('common.loadMore')}
+          </Button>
+        </div>
+      )}
     </div>
   )
 }

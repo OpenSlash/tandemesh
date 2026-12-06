@@ -6,19 +6,25 @@ import { api } from '../lib/api'
 import { useWorkspace } from '../lib/workspace'
 import { useI18n } from '../lib/i18n'
 import { Button } from '../components/ui/button'
+import { usePagedList } from '../lib/use-paged'
 
 export default function NotificationsPage() {
   const { t } = useI18n()
   const qc = useQueryClient()
   const { workspaces } = useWorkspace()
   const [scope, setScope] = useState('all')
-  const { data } = useQuery({
-    queryKey: ['notifications', scope],
-    queryFn: () => api.notifications(scope),
+  const { items, hasMore, loadingMore, loadMore } = usePagedList(
+    ['notifications', scope],
+    (cursor) => api.notifications(scope, { cursor }).then((page) => ({ items: page.notifications, nextCursor: page.nextCursor })),
+    { refetchInterval: 15000 },
+  )
+  const { data: unreadPage } = useQuery({
+    queryKey: ['notifications', scope, 'unread'],
+    queryFn: () => api.notifications(scope, { unread: true, limit: 100 }),
     refetchInterval: 15000,
   })
-  const items = data?.notifications ?? []
-  const unread = items.filter((item) => !item.readAt).length
+  const unreadCount = unreadPage?.notifications.length ?? 0
+  const unread = unreadPage?.nextCursor ? `${unreadCount}+` : unreadCount
 
   const refresh = () => qc.invalidateQueries({ queryKey: ['notifications', scope] })
 
@@ -28,7 +34,7 @@ export default function NotificationsPage() {
         <div>
           <h1 className="text-[16px] font-semibold">{t('nav.notifications')}</h1>
           <p className="mt-0.5 text-[12px] text-muted">
-            {unread > 0 ? `${unread} unread` : t('notifications.empty')}
+            {unreadCount > 0 ? `${unread} unread` : t('notifications.empty')}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -107,6 +113,13 @@ export default function NotificationsPage() {
           </div>
         ))}
       </div>
+      {hasMore && (
+        <div className="mt-3 flex justify-center">
+          <Button size="sm" onClick={loadMore} disabled={loadingMore}>
+            {loadingMore ? t('common.loading') : t('common.loadMore')}
+          </Button>
+        </div>
+      )}
     </div>
   )
 }

@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, ExternalLink, Play, Bot, Users } from 'lucide-react'
 import { PRODUCT_COMMAND } from '../lib/brand'
-import { api, hasFeature, type TaskActivityItem } from '../lib/api'
+import { allPages, api, hasFeature, type TaskActivityItem } from '../lib/api'
 import { ExecutorSelect } from '../components/executor-select'
 import { GroupRunCard } from '../components/group-run-card'
 import { useI18n, type TFunction } from '../lib/i18n'
@@ -121,8 +121,8 @@ export default function TaskDetailPage() {
   })
   const groups = groupsData?.items ?? []
   const { data: workspaceTasks } = useQuery({
-    queryKey: ['tasks', task?.workspaceId],
-    queryFn: () => api.tasks({ workspace: task!.workspaceId }),
+    queryKey: ['tasks', task?.workspaceId, 'every'],
+    queryFn: () => allPages((cursor) => api.tasks({ workspace: task!.workspaceId, cursor })).then((items) => ({ items })),
     enabled: !!task?.workspaceId,
   })
   const { data: children } = useQuery({

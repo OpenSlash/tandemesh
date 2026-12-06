@@ -380,21 +380,20 @@ export default function Layout() {
     queryFn: () => api.approvals('all'),
     refetchInterval: 30000,
   })
-  const { data: inboxAll } = useQuery({
-    queryKey: ['inbox-tasks', 'all'],
-    queryFn: () => api.tasks({ workspace: 'all' }),
+  const { data: inboxCounts } = useQuery({
+    queryKey: ['inbox-tasks', 'all', 'counts', ''],
+    queryFn: () => api.inboxCounts('all'),
     refetchInterval: 30000,
   })
-  const unreadAll = (inboxAll?.items ?? []).filter(
-    (t) => t.inboxState === 'inbox' && !t.inboxReadAt,
-  ).length
+  const unreadAll = inboxCounts?.unread ?? 0
   const pendingApprovals = approvals?.items.length ?? 0
   const { data: notifications } = useQuery({
-    queryKey: ['notifications', 'all'],
-    queryFn: () => api.notifications('all'),
+    queryKey: ['notifications', 'all', 'unread'],
+    // The badge shows 99+ beyond that, so one page of unread is enough.
+    queryFn: () => api.notifications('all', { unread: true, limit: 100 }),
     refetchInterval: 30000,
   })
-  const unreadNotifications = (notifications?.notifications ?? []).filter((n) => !n.readAt).length
+  const unreadNotifications = notifications?.notifications.length ?? 0
   const { data: capabilities } = useQuery({ queryKey: ['capabilities'], queryFn: api.capabilities })
   const { data: desktopUpdate } = useQuery({
     queryKey: ['desktop-update'],
