@@ -7,25 +7,7 @@ import { cn } from '../lib/utils'
  * initial instead.
  */
 export function AgentIcon({ registryId, name, className }: { registryId?: string; name: string; className?: string }) {
-  if (!registryId) {
-    // Drawn as a glyph filling the same box as a registry icon, so a list
-    // of runtimes lines up whichever kind each one has.
-    return (
-      <svg aria-hidden viewBox="0 0 16 16" className={cn('inline-block h-4 w-4 shrink-0', className)}>
-        <text
-          x="8"
-          y="13.2"
-          textAnchor="middle"
-          fontSize="15"
-          fontWeight="700"
-          fill="currentColor"
-          style={{ fontFamily: 'ui-sans-serif, system-ui, sans-serif' }}
-        >
-          {name.slice(0, 1).toUpperCase()}
-        </text>
-      </svg>
-    )
-  }
+  if (!registryId) return <InitialIcon name={name} className={className} />
   const iconUrl = `/api/v1/acp/icons/${encodeURIComponent(registryId)}`
   return (
     <span
@@ -42,6 +24,28 @@ export function AgentIcon({ registryId, name, className }: { registryId?: string
         WebkitMaskSize: 'contain',
       }}
     />
+  )
+}
+
+/**
+ * A name's initial drawn as a glyph filling the same box as an icon, so a
+ * list lines up whether or not each entry has a real icon.
+ */
+export function InitialIcon({ name, className }: { name: string; className?: string }) {
+  return (
+    <svg aria-hidden viewBox="0 0 16 16" className={cn('inline-block h-4 w-4 shrink-0', className)}>
+      <text
+        x="8"
+        y="13.2"
+        textAnchor="middle"
+        fontSize="15"
+        fontWeight="700"
+        fill="currentColor"
+        style={{ fontFamily: 'ui-sans-serif, system-ui, sans-serif' }}
+      >
+        {name.slice(0, 1).toUpperCase()}
+      </text>
+    </svg>
   )
 }
 
