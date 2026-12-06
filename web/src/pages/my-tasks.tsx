@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { ListTodo } from 'lucide-react'
 import { api } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { useWorkspace } from '../lib/workspace'
 import { cn, compactId } from '../lib/utils'
-import { statusLabel } from '../components/status'
+import { TaskStatusBadge } from '../components/status'
+import { TaskSourceIcon } from '../components/provider-icon'
 import { WorkspaceFilter } from '../components/workspace-filter'
 import { MyWorkTabs } from '../components/my-work-tabs'
 
@@ -70,12 +70,17 @@ export default function MyTasksPage() {
 
       {isLoading && <p className="mt-6 text-[12px] text-muted">{t('common.loading')}</p>}
 
-      <div className="mt-4 overflow-hidden rounded-lg border border-line">
-        <table className="w-full text-left">
+      <div className="mt-4 overflow-x-auto rounded-lg border border-line">
+        <table className="w-full min-w-[640px] table-fixed text-left">
+          <colgroup>
+            <col />
+            <col className="w-[104px]" />
+            <col className="w-[180px]" />
+            <col className="w-[160px]" />
+          </colgroup>
           <thead>
             <tr className="bg-panel/80 text-[11px] uppercase tracking-wider text-muted/80">
               <th className="px-3 py-2 font-medium">{t('tasks.colTask')}</th>
-              <th className="px-3 py-2 font-medium">{t('tasks.colSource')}</th>
               <th className="px-3 py-2 font-medium">{t('common.status')}</th>
               <th className="px-3 py-2 font-medium">{t('tasks.colAgents')}</th>
               <th className="px-3 py-2 font-medium">{t('common.updated')}</th>
@@ -85,16 +90,13 @@ export default function MyTasksPage() {
             {visible.map((task) => (
               <tr key={task.id} className="border-t border-line text-[12.5px] hover:bg-panel/40">
                 <td className="px-3 py-2">
-                  <Link to={`/tasks/${task.id}`} className="flex items-center gap-2 hover:text-accent2">
-                    <ListTodo className="h-3.5 w-3.5 text-muted" />
+                  <Link to={`/tasks/${task.id}`} className="flex min-w-0 items-center gap-2 hover:text-accent2" title={task.title}>
+                    <TaskSourceIcon provider={task.provider} local={task.origin === 'local'} />
                     <span className="truncate">{task.title || compactId(task.id, 10)}</span>
                   </Link>
                 </td>
-                <td className="px-3 py-2 text-muted">{task.provider}</td>
                 <td className="px-3 py-2">
-                  <span className="rounded border border-line2 px-1.5 py-0.5 text-[10.5px] text-muted">
-                    {statusLabel(t, task.status)}
-                  </span>
+                  <TaskStatusBadge status={task.status} />
                 </td>
                 <td className="px-3 py-2 text-muted">
                   {t('tasks.runsSummaryShort', {

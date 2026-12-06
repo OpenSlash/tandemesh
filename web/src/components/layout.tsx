@@ -10,15 +10,12 @@ import {
   Bot,
   UsersRound,
   Plug,
-  KeyRound,
   Search,
   Settings2,
   Monitor,
   Command,
   ChevronDown,
   ChevronRight,
-  ListTree,
-  ChevronsUpDown,
   Pin,
   PinOff,
   Sparkles,
@@ -329,7 +326,6 @@ export default function Layout() {
     setWorkspaceId,
     workspaces,
     workspaceMode,
-    setWorkspaceMode,
   } = useWorkspace()
   const { t } = useI18n()
   const desktop = isDesktopRuntime()
@@ -413,7 +409,6 @@ export default function Layout() {
     { to: '/machines', label: t('nav.machines'), icon: Monitor },
     { to: '/skills', label: t('nav.skills'), icon: Sparkles },
     { to: '/providers', label: t('nav.providers'), icon: Plug },
-    { to: '/credentials', label: t('nav.credentials'), icon: KeyRound },
     { to: '/audit', label: t('nav.audit'), icon: ScrollText },
     { to: '/settings', label: t('nav.settings'), icon: Settings2 },
   ]
@@ -436,7 +431,6 @@ export default function Layout() {
         workspaceId={workspaceId}
         workspaceMode={workspaceMode}
         onWorkspace={setWorkspaceId}
-        onWorkspaceMode={setWorkspaceMode}
       />
       <div className="flex min-h-0 flex-1 overflow-hidden">
       <div
@@ -454,9 +448,6 @@ export default function Layout() {
             O
           </div>
           <span className="truncate text-[13px] font-semibold tracking-tight">{PRODUCT_NAME}</span>
-          <span className="ml-auto rounded border border-line2 px-1 text-[10px] text-muted">
-            {t('shell.dev')}
-          </span>
         </div>
 
         <div className="flex flex-col gap-1.5 px-3 pb-1">
@@ -502,14 +493,17 @@ export default function Layout() {
             />
           </div>
 
-          <div className="mt-3 border-t border-line pt-2">
-            <div className="flex h-7 items-center gap-1 px-2">
-              <span className="min-w-0 flex-1 truncate text-[10.5px] uppercase tracking-wider text-muted/70">
-                {workspaces.find((workspace) => workspace.id === workspaceId)?.name ?? t('shell.workspaces')}
-              </span>
-              <WorkspaceMenu id={workspaceId} />
+          {/* The list below names every workspace already. */}
+          {workspaceMode === 'select' && (
+            <div className="mt-3 border-t border-line pt-2">
+              <div className="flex h-7 items-center gap-1 px-2">
+                <span className="min-w-0 flex-1 truncate text-[10.5px] uppercase tracking-wider text-muted/70">
+                  {workspaces.find((workspace) => workspace.id === workspaceId)?.name ?? t('shell.workspaces')}
+                </span>
+                <WorkspaceMenu id={workspaceId} />
+              </div>
             </div>
-          </div>
+          )}
 
           <div className={cn('flex items-center justify-between px-0.5 desktop-sidebar-hide', desktop && 'hidden')}>
             <span className="text-[10.5px] uppercase tracking-wider text-muted/70">
@@ -523,17 +517,6 @@ export default function Layout() {
                 className="text-muted hover:text-fg"
               >
                 <Plus className="h-3.5 w-3.5" />
-              </button>
-              <button
-                title={workspaceMode === 'select' ? t('settings.list') : t('settings.dropdown')}
-                onClick={() => setWorkspaceMode(workspaceMode === 'select' ? 'list' : 'select')}
-                className="text-muted hover:text-fg"
-              >
-                {workspaceMode === 'select' ? (
-                  <ListTree className="h-3.5 w-3.5" />
-                ) : (
-                  <ChevronsUpDown className="h-3.5 w-3.5" />
-                )}
               </button>
             </div>
           </div>

@@ -37,3 +37,31 @@ export function StatusDot({ status }: { status: RunStatus }) {
   const s = STATUS[status] ?? STATUS.queued
   return <span className={cn('h-1.5 w-1.5 rounded-full', s.dot)} />
 }
+
+const TASK_STATUS: Record<string, string> = {
+  open: 'border-info/30 bg-info/10 text-info',
+  in_progress: 'border-warn/30 bg-warn/10 text-warn',
+  done: 'border-ok/30 bg-ok/10 text-ok',
+  cancelled: 'border-line2 bg-panel2/60 text-muted line-through',
+}
+
+/** A task's status as a pill tinted by state; unknown platform states stay grey. */
+export function TaskStatusBadge({ status, className }: { status: string; className?: string }) {
+  const { t } = useI18n()
+  return (
+    <span
+      className={cn(
+        'inline-block whitespace-nowrap rounded border px-1.5 py-0.5 text-[10.5px] font-medium',
+        TASK_STATUS[status] ?? 'border-line2 text-muted',
+        className,
+      )}
+    >
+      {statusLabel(t, status)}
+    </span>
+  )
+}
+
+/** The dot for a task status, for column headers. */
+export function taskStatusDot(status: string): string {
+  return { open: 'bg-info', in_progress: 'bg-warn', done: 'bg-ok' }[status] ?? 'bg-muted'
+}

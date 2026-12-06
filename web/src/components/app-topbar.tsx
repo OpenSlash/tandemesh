@@ -1,7 +1,6 @@
-import { useEffect, useState } from 'react'
-import { ChevronsUpDown, ListTree, Minus, Search, Sparkles, Square, X } from 'lucide-react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { Minus, Search, Sparkles, Square, X } from 'lucide-react'
 import { Window } from '@wailsio/runtime'
-import { PRODUCT_NAME } from '../lib/brand'
 import { useI18n } from '../lib/i18n'
 import type { WorkspaceMode } from '../lib/workspace'
 
@@ -30,13 +29,11 @@ function useDesktopShell() {
   return { desktop, nativeControls: desktop && isMacPlatform() }
 }
 
-function Brand({ nativeControls }: { nativeControls: boolean }) {
-  const { t } = useI18n()
+/** The corner above the sidebar, clear of macOS's window buttons. */
+function Brand({ nativeControls, children }: { nativeControls: boolean; children?: ReactNode }) {
   return (
     <div className={`flex w-[236px] shrink-0 items-center gap-2 ${nativeControls ? 'pl-[80px] pr-4' : 'px-4'}`}>
-      <div className="flex h-5 w-5 items-center justify-center rounded bg-fg text-[11px] font-bold text-bg">T</div>
-      <span className="truncate text-[13px] font-semibold tracking-tight">{PRODUCT_NAME}</span>
-      <span className="ml-auto rounded border border-line2 px-1 text-[10px] text-muted">{t('shell.dev')}</span>
+      {children}
     </div>
   )
 }
@@ -82,7 +79,6 @@ export function AppTopbar({
   workspaceId,
   workspaceMode,
   onWorkspace,
-  onWorkspaceMode,
 }: {
   onSearch: () => void
   onAssistant: () => void
@@ -91,7 +87,6 @@ export function AppTopbar({
   workspaceId: string
   workspaceMode: WorkspaceMode
   onWorkspace: (id: string) => void
-  onWorkspaceMode: (mode: WorkspaceMode) => void
 }) {
   const { t } = useI18n()
   const { desktop, nativeControls } = useDesktopShell()
@@ -102,28 +97,22 @@ export function AppTopbar({
       className="relative z-50 hidden h-11 w-full shrink-0 select-none items-center border-b border-line bg-bg md:flex"
       style={desktop ? drag : undefined}
     >
-      <Brand nativeControls={nativeControls} />
-
-      <div className="flex shrink-0 items-center gap-1">
-        <select
-          value={workspaceId}
-          onChange={(event) => onWorkspace(event.target.value)}
-          title={t('shell.workspaces')}
-          className="h-7 w-[160px] rounded-md border border-line2 bg-panel px-2 text-[11.5px] text-fg"
-        >
-          {workspaces.map((workspace) => (
-            <option key={workspace.id} value={workspace.id}>{workspace.name}</option>
-          ))}
-        </select>
-        <button
-          type="button"
-          title={workspaceMode === 'select' ? t('settings.list') : t('settings.dropdown')}
-          onClick={() => onWorkspaceMode(workspaceMode === 'select' ? 'list' : 'select')}
-          className="flex h-7 w-7 items-center justify-center rounded border border-line2 text-muted hover:text-fg"
-        >
-          {workspaceMode === 'select' ? <ListTree className="h-3.5 w-3.5" /> : <ChevronsUpDown className="h-3.5 w-3.5" />}
-        </button>
-      </div>
+      <Brand nativeControls={nativeControls}>
+        {/* With every workspace listed in the sidebar there is nothing to switch here. */}
+        {workspaceMode === 'select' && (
+          <select
+            value={workspaceId}
+            onChange={(event) => onWorkspace(event.target.value)}
+            title={t('shell.workspaces')}
+            style={desktop ? noDrag : undefined}
+            className="h-7 min-w-0 flex-1 rounded-md border border-line2 bg-panel px-2 text-[11.5px] text-fg"
+          >
+            {workspaces.map((workspace) => (
+              <option key={workspace.id} value={workspace.id}>{workspace.name}</option>
+            ))}
+          </select>
+        )}
+      </Brand>
 
       <div className="flex min-w-0 flex-1 justify-center px-3">
         <button

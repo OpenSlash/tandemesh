@@ -2,7 +2,8 @@ import { useI18n, type TFunction } from '../lib/i18n'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Bot, Columns3, LayoutList, ListTodo, Pencil, Trash2 } from 'lucide-react'
+import { Bot, Columns3, LayoutList, Pencil, Trash2 } from 'lucide-react'
+import { TaskSourceIcon } from '../components/provider-icon'
 import { api, type Task, type TaskActivityItem } from '../lib/api'
 import { ExecutorSelect } from '../components/executor-select'
 import { useWorkspace } from '../lib/workspace'
@@ -10,7 +11,7 @@ import { cn, compactId } from '../lib/utils'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { Dialog, DialogContent, DialogTrigger } from '../components/ui/dialog'
-import { statusLabel } from '../components/status'
+import { TaskStatusBadge, taskStatusDot } from '../components/status'
 import { Markdown } from '../components/markdown'
 
 const TABS = [
@@ -365,7 +366,8 @@ export default function TasksPage() {
                 className="min-h-[360px] rounded-lg border border-line bg-panel/20 p-2"
               >
                 <div className="flex items-center justify-between px-1 pb-2">
-                  <span className="text-[11px] font-medium uppercase tracking-wider text-muted">
+                  <span className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-muted">
+                    <span className={`h-1.5 w-1.5 rounded-full ${taskStatusDot(column.status)}`} />
                     {t(column.labelKey)}
                   </span>
                   <span className="text-[10.5px] text-muted/70">{cards.length}</span>
@@ -385,17 +387,25 @@ export default function TasksPage() {
           })}
         </div>
       ) : (
-        <div className="mt-4 overflow-hidden rounded-lg border border-line">
-          <table className="w-full text-left">
+        <div className="mt-4 overflow-x-auto rounded-lg border border-line">
+          {/* Fixed layout so a long title truncates instead of squeezing the other columns. */}
+          <table className="w-full min-w-[820px] table-fixed text-left">
+            <colgroup>
+              <col />
+              <col className="w-[104px]" />
+              <col className="w-[120px]" />
+              <col className="w-[160px]" />
+              <col className="w-[140px]" />
+              <col className="w-[150px]" />
+            </colgroup>
             <thead>
               <tr className="bg-panel/80 text-[11px] uppercase tracking-wider text-muted/80">
                 <th className="px-3 py-2 font-medium">{t('tasks.colTask')}</th>
-                <th className="px-3 py-2 font-medium">{t('tasks.colSource')}</th>
+                <th className="px-3 py-2 font-medium">{t('common.status')}</th>
                 <th className="px-3 py-2 font-medium">{t('common.labels')}</th>
                 <th className="px-3 py-2 font-medium">{t('tasks.colLatestComment')}</th>
                 <th className="px-3 py-2 font-medium">{t('tasks.colExecution')}</th>
                 <th className="px-3 py-2 font-medium">{t('common.updated')}</th>
-                <th className="w-24 px-3 py-2 font-medium">{t('common.status')}</th>
               </tr>
             </thead>
             <tbody>
@@ -404,10 +414,11 @@ export default function TasksPage() {
                   <td className="px-3 py-2">
                     <Link
                       to={`/tasks/${task.id}`}
-                      className="flex items-center gap-2 text-fg hover:text-accent2"
+                      className="flex min-w-0 items-center gap-2 text-fg hover:text-accent2"
+                      title={task.title}
                       onClick={(e) => { e.preventDefault(); setDrawerId(task.id) }}
                     >
-                      <ListTodo className="h-3.5 w-3.5 text-muted" />
+                      <TaskSourceIcon provider={task.provider} local={task.origin === 'local'} />
                       <span className="truncate">{task.title || compactId(task.id, 10)}</span>
                     </Link>
                     <div className="mt-0.5 truncate font-mono text-[10.5px] text-muted">
@@ -420,7 +431,9 @@ export default function TasksPage() {
                       )}
                     </div>
                   </td>
-                  <td className="px-3 py-2 text-muted">{task.origin === 'local' ? 'local' : task.provider}</td>
+                  <td className="px-3 py-2">
+                    <TaskStatusBadge status={task.status} />
+                  </td>
                   <td className="px-3 py-2">
                     <div className="flex flex-wrap gap-1">
                       {(task.labels ?? []).slice(0, 3).map((label) => (
@@ -435,7 +448,7 @@ export default function TasksPage() {
                   </td>
                   <td className="px-3 py-2 text-[11.5px] text-muted">
                     {task.lastComment ? (
-                      <span className="block max-w-[220px] truncate" title={task.lastComment}>
+                      <span className="block truncate" title={task.lastComment}>
                         <span className="text-fg/70">{task.lastCommentBy}: </span>
                         {task.lastComment}
                       </span>
@@ -443,7 +456,7 @@ export default function TasksPage() {
                       <span className="text-muted/50">—</span>
                     )}
                   </td>
-                  <td className="px-3 py-2 text-[11.5px] text-muted">
+                  <td className="truncate px-3 py-2 text-[11.5px] text-muted">
                     {task.activeAgentId ? (
                       <span className="text-ok">{t('tasks.runningBy', { name: actorName(task.activeAgentId) })}</span>
                     ) : task.assigneeAgentId ? (
@@ -454,13 +467,8 @@ export default function TasksPage() {
                       <span className="text-muted/50">{t('tasks.unassigned')}</span>
                     )}
                   </td>
-                  <td className="px-3 py-2 text-[11.5px] text-muted">
+                  <td className="truncate px-3 py-2 text-[11.5px] text-muted">
                     {new Date(task.updatedAt).toLocaleString()}
-                  </td>
-                  <td className="px-3 py-2">
-                    <span className="rounded border border-line2 px-1.5 py-0.5 text-[10.5px] text-muted">
-                      {statusLabel(t, task.status)}
-                    </span>
                   </td>
                 </tr>
               ))}
@@ -511,9 +519,8 @@ function TaskCard({ task, onDragStart, onOpen, agentNames, groupNames }: { task:
         </span>
       </div>
       <div className="mt-1.5 flex items-center gap-2 text-[10.5px] text-muted">
-        <span>{task.origin === 'local' ? 'local' : task.provider}</span>
-        <span>·</span>
-        <span className="font-mono">{task.workId}</span>
+        <TaskSourceIcon provider={task.provider} local={task.origin === 'local'} className="h-3 w-3" />
+        <span className="truncate font-mono">{task.workId}</span>
         {task.readyToClose && (
           <span className="rounded bg-ok/15 px-1.5 py-0.5 text-[9.5px] text-ok">
             {t('common.ready')}
@@ -559,13 +566,14 @@ function TaskDrawer({ id, onClose }: { id: string; onClose: () => void }) {
     enabled: !!id,
     refetchInterval: 30000,
   })
+  // Choosing who runs the task is the assignment: automations triggered for
+  // this task and Start use it, so it is saved as soon as it changes.
   const assign = useMutation({
-    mutationFn: () => api.assignTask(id, group ? { groupId: group } : { agentId: agent }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['drawer-task', id] }),
-  })
-  const unassign = useMutation({
-    mutationFn: () => api.assignTask(id, {}),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['drawer-task', id] }),
+    mutationFn: (next: { agentId?: string; groupId?: string }) => api.assignTask(id, next),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['drawer-task', id] })
+      qc.invalidateQueries({ queryKey: ['tasks'] })
+    },
   })
   const start = useMutation({
     mutationFn: async () => {
@@ -593,9 +601,6 @@ function TaskDrawer({ id, onClose }: { id: string; onClose: () => void }) {
   }, [task?.id, task?.assigneeAgentId, task?.assigneeGroupId])
   const agentName = (agentId?: string) =>
     agentId ? (agentsData?.items ?? []).find((a) => a.id === agentId)?.name ?? agentId : ''
-  const selectedGroup = (groupsData?.items ?? []).find((g) => g.id === group)
-  const selectedAgent = (agentsData?.items ?? []).find((a) => a.id === agent)
-  const selectedName = selectedGroup?.name ?? selectedAgent?.name ?? ''
   if (!id) return null
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-black/40" onClick={onClose}>
@@ -607,41 +612,27 @@ function TaskDrawer({ id, onClose }: { id: string; onClose: () => void }) {
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <h2 className="text-[18px] font-semibold">{task?.title ?? t('common.loading')}</h2>
-              <span className="rounded border border-line2 bg-panel2 px-1.5 py-0.5 text-[10.5px] text-muted">
-                {statusLabel(t, task?.status ?? 'open')}
-              </span>
+              <TaskStatusBadge status={task?.status ?? 'open'} />
             </div>
             <p className="mt-1 text-[11px] text-muted">
               {task?.provider} - {task?.workId} - {t('tasks.author')} {task?.author || '-'} - {t('tasks.platformAssignee')} {task?.assignee || '-'}
-            </p>
-            <p className="mt-1 text-[11px] text-accent2">
-              {t('tasks.localAssign')}{task?.assigneeGroupId
-                ? (groupsData?.items ?? []).find((g) => g.id === task.assigneeGroupId)?.name ?? task.assigneeGroupId
-                : task?.assigneeAgentId
-                  ? (agentsData?.items ?? []).find((a) => a.id === task.assigneeAgentId)?.name ?? task.assigneeAgentId
-                  : t('tasks.unassigned')}
             </p>
           </div>
           <Button size="sm" variant="ghost" onClick={onClose}>{t('common.close')}</Button>
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <span className={group ? "flex h-7 w-7 items-center justify-center rounded-full bg-accent2/15 text-[12px] font-medium text-accent2" : "flex h-7 w-7 items-center justify-center rounded-full bg-fg/10 text-[12px] font-medium text-fg"}>
-            {selectedName ? selectedName.slice(0, 1) : "?"}
-          </span>
           <ExecutorSelect
             className="h-7 rounded border border-line2 bg-panel px-2 text-[11px]"
             agents={agentsData?.items ?? []}
             groups={groupsData?.items ?? []}
             value={{ agentId: agent, groupId: group }}
+            emptyLabel={t('tasks.unassigned')}
             onChange={(next) => {
               setAgent(next.agentId ?? '')
               setGroup(next.groupId ?? '')
+              assign.mutate(next)
             }}
           />
-          <Button size="sm" variant="ghost" disabled={!agent && !group} onClick={() => assign.mutate()}>{t('task.assign')}</Button>
-          {(task?.assigneeAgentId || task?.assigneeGroupId) && (
-            <Button size="sm" variant="ghost" onClick={() => unassign.mutate()}>{t('tasks.unassign')}</Button>
-          )}
           <Button size="sm" variant="primary" disabled={(task?.activeRuns ?? 0) > 0 || summon.isPending || start.isPending} onClick={() => summon.mutate()}>
             {(task?.activeRuns ?? 0) > 0 ? t('tasks.summonRunning') : t('tasks.summonAgent')}
           </Button>

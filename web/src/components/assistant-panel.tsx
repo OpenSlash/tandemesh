@@ -9,6 +9,7 @@ import { isLocalHost } from '../lib/hosts'
 import { cn } from '../lib/utils'
 import { Markdown } from './markdown'
 import { Composer } from './composer'
+import { MachineSelect, RuntimeSelect } from './host-select'
 
 /** The role that gives an agent the plane's own tools (internal/assistant). */
 const ASSISTANT_ROLE = 'assistant'
@@ -157,35 +158,26 @@ function AssistantSetup({ current, machines, onDone }: { current?: Agent; machin
         <p className="text-[11.5px] text-warn">{t('assistant.noRuntime')}</p>
       ) : (
         <>
-          <label className="text-[11.5px] text-muted">
+          <div className="text-[11.5px] text-muted">
             {t('assistant.machine')}
-            <select
+            <MachineSelect
+              machines={hosts}
               value={machineId}
-              onChange={(e) => pickMachine(e.target.value)}
-              className="mt-1 h-8 w-full rounded-md border border-line2 bg-bg px-2 text-[12px] text-fg"
-            >
-              <option value="">{t('assistant.anyMachine')}</option>
-              {hosts.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {isLocalHost(m) ? t('acp.localHost', { name: m.name }) : m.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="text-[11.5px] text-muted">
+              onChange={pickMachine}
+              anyLabel={t('assistant.anyMachine')}
+              className="mt-1"
+            />
+          </div>
+          <div className="text-[11.5px] text-muted">
             {t('assistant.runtime')}
-            <select
+            <RuntimeSelect
+              runtimes={runtimes.map((id) => ({ id }))}
+              machines={hosts}
               value={runtime}
-              onChange={(e) => setRuntime(e.target.value)}
-              className="mt-1 h-8 w-full rounded-md border border-line2 bg-bg px-2 text-[12px] text-fg"
-            >
-              {runtimes.map((id) => (
-                <option key={id} value={id}>
-                  {id}
-                </option>
-              ))}
-            </select>
-          </label>
+              onChange={setRuntime}
+              className="mt-1"
+            />
+          </div>
           <p className="text-[11px] leading-5 text-muted">{t('assistant.signInHint')}</p>
           <div className="flex items-center justify-end gap-2">
             {save.error && <span className="mr-auto text-[11px] text-err">{errorMessage(save.error)}</span>}
