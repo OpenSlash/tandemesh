@@ -48,9 +48,16 @@ func TestACPHelperProcess(t *testing.T) {
 			if os.Getenv("GO_WANT_ACP_LOAD") == "1" {
 				caps["loadSession"] = true
 			}
-			_ = enc.Encode(map[string]any{"jsonrpc": "2.0", "id": id, "result": map[string]any{
-				"protocolVersion": version, "agentCapabilities": caps,
-			}})
+			result := map[string]any{"protocolVersion": version, "agentCapabilities": caps}
+			if version == 2 {
+				// v2 lists capabilities.session; session/resume comes with it.
+				v2 := map[string]any{}
+				if os.Getenv("GO_WANT_ACP_LOAD") == "1" {
+					v2["session"] = map[string]any{}
+				}
+				result = map[string]any{"protocolVersion": version, "capabilities": v2}
+			}
+			_ = enc.Encode(map[string]any{"jsonrpc": "2.0", "id": id, "result": result})
 		case "session/new":
 			if os.Getenv("GO_WANT_ACP_BROKEN") == "1" {
 				_ = enc.Encode(map[string]any{"jsonrpc": "2.0", "id": id, "error": map[string]any{
@@ -244,17 +251,18 @@ func TestACPResumesSession(t *testing.T) {
 // loadSession; one that does not starts fresh with the full prompt.
 func TestACPResumeNeedsLoadSession(t *testing.T) {
 	for _, tc := range []struct {
-		name, load, want, prompt string
+		name, v2, load, want, prompt string
 	}{
-		{"declared", "1", "run.resumed", "prompt=continue where you left off"},
-		{"not declared", "0", "run.resume_skipped", "prompt=fix the bug"},
+		{"declared", "", "1", "run.resumed", "prompt=continue where you left off"},
+		{"not declared", "", "0", "run.resume_skipped", "prompt=fix the bug"},
+		{"v2 session capabilities", "1", "1", "run.resumed", "prompt=continue where you left off"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var events []Event
 			runner := NewACP(ACPConfig{
 				Command: os.Args[0],
 				Args:    []string{"-test.run=TestACPHelperProcess"},
-				Env:     []string{"GO_WANT_ACP_HELPER=1", "GO_WANT_ACP_LOAD=" + tc.load},
+				Env:     []string{"GO_WANT_ACP_HELPER=1", "GO_WANT_ACP_V2=" + tc.v2, "GO_WANT_ACP_LOAD=" + tc.load},
 				Timeout: 10 * time.Second,
 			})
 			res, err := runner.Run(context.Background(), Spec{

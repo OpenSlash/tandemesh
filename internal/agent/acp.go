@@ -88,22 +88,23 @@ func initializeACPCaps(ctx context.Context, client *rpcClient, mode string) (int
 				} `json:"mcpCapabilities"`
 			} `json:"agentCapabilities"`
 			Capabilities struct {
-				Session struct {
-					MCP    map[string]json.RawMessage `json:"mcp"`
-					Load   json.RawMessage            `json:"load"`
-					Resume json.RawMessage            `json:"resume"`
+				Session *struct {
+					MCP map[string]json.RawMessage `json:"mcp"`
 				} `json:"session"`
 			} `json:"capabilities"`
 		}
 		if err := json.Unmarshal(raw, &result); err != nil {
 			return 0, err
 		}
-		_, v2HTTP := result.Capabilities.Session.MCP["http"]
+		v2Session := result.Capabilities.Session != nil
+		v2HTTP := false
+		if v2Session {
+			_, v2HTTP = result.Capabilities.Session.MCP["http"]
+		}
 		caps.MCPHTTP = result.AgentCapabilities.MCPCapabilities.HTTP || v2HTTP
-		// v1 says agentCapabilities.loadSession: true; v2 lists the method
-		// under capabilities.session.
-		caps.LoadSession = result.AgentCapabilities.LoadSession ||
-			len(result.Capabilities.Session.Load) > 0 || len(result.Capabilities.Session.Resume) > 0
+		// v1 says agentCapabilities.loadSession: true. In v2 session/resume is
+		// a baseline method of any agent that lists capabilities.session.
+		caps.LoadSession = result.AgentCapabilities.LoadSession || v2Session
 		if result.ProtocolVersion == 0 {
 			result.ProtocolVersion = 1
 		}
