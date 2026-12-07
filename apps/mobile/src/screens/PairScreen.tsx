@@ -8,8 +8,10 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  TurboModuleRegistry,
   View,
 } from 'react-native'
+import type { TurboModule } from 'react-native'
 import { Camera, CameraType } from 'react-native-camera-kit'
 import { Screen } from '../components/Screen'
 import { useI18n } from '../lib/i18n'
@@ -77,6 +79,18 @@ export function PairScreen({ initialHost, initialCode, onPaired }: Props) {
 
   const openScanner = async () => {
     setScanError('')
+    if ((Platform.OS as string) === 'harmony') {
+      // react-native-camera-kit has no HarmonyOS port; the system scanner stands in.
+      const scanner = TurboModuleRegistry.get<{ scan(): Promise<string> } & TurboModule>('TandemeshScanner')
+      try {
+        const value = (await scanner?.scan()) ?? ''
+        scanLock.current = false
+        if (value) onReadCode({ codeStringValue: value })
+      } catch (error) {
+        setScanError(error instanceof Error && error.message ? error.message : t('pair.cameraFailed'))
+      }
+      return
+    }
     if (Platform.OS === 'android') {
       const granted = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.CAMERA)
       if (granted !== PermissionsAndroid.RESULTS.GRANTED) {
