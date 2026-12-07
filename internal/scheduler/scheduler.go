@@ -23,6 +23,7 @@ type Scheduler struct {
 	maxAttempts     int
 	maxPerWorkspace int
 	maxPerAgent     int
+	resumeGrace     time.Duration
 	assistant       AssistantAuth
 	log             *slog.Logger
 }
@@ -45,6 +46,14 @@ func New(st *store.Store, h *hub.Hub, leaseTTL time.Duration, maxAttempts int, l
 func (s *Scheduler) SetLimits(perWorkspace, perAgent int) {
 	s.maxPerWorkspace = perWorkspace
 	s.maxPerAgent = perAgent
+}
+
+// SetResumeGrace sets how long a run lost without notice waits for its
+// machine. Zero keeps the store's default.
+func (s *Scheduler) SetResumeGrace(d time.Duration) { s.resumeGrace = d }
+
+func (s *Scheduler) policy(now time.Time) store.RequeuePolicy {
+	return store.RequeuePolicy{Now: now, MaxAttempts: s.maxAttempts, Grace: s.resumeGrace}
 }
 
 // Run blocks until ctx is cancelled, ticking every 500 ms.
@@ -70,17 +79,11 @@ func (s *Scheduler) Tick(ctx context.Context) {
 	}
 	s.markStaleMachines(ctx, now)
 
-	expired, err := s.store.ExpireLeases(ctx, now, s.maxAttempts)
+	expired, err := s.store.ExpireLeases(ctx, s.policy(now))
 	if err != nil {
 		s.log.Error("expire leases", "err", err)
 	}
-	for _, r := range expired {
-		s.log.Warn("lease expired", "run", r.ID, "attempt", r.Attempt)
-		_, _ = s.store.AppendEvent(ctx, r.ID, domain.EventRunLeaseExpired, map[string]any{
-			"attempt": r.Attempt,
-			"machine": r.MachineID,
-		})
-	}
+	RecordRequeued(ctx, s.store, s.log, expired, domain.EventRunLeaseExpired, "lease_expired")
 
 	queued, err := s.store.ListRuns(ctx, "", string(domain.RunQueued), 100)
 	if err != nil {
@@ -122,6 +125,17 @@ func (s *Scheduler) Tick(ctx context.Context) {
 	}
 
 	for _, run := range queued {
+		if run.AffinityMachineID != "" && run.AffinityUntil != nil && now.After(*run.AffinityUntil) {
+			// The machine did not come back in time: start fresh anywhere.
+			if err := s.store.DropResume(ctx, run.ID); err != nil {
+				s.log.Error("drop resume", "run", run.ID, "err", err)
+				continue
+			}
+			_, _ = s.store.AppendEvent(ctx, run.ID, domain.EventRunResumeSkipped, map[string]any{
+				"reason": "machine_unavailable", "machine": run.AffinityMachineID,
+			})
+			run.AffinityMachineID, run.BackendSessionID = "", ""
+		}
 		if s.maxPerWorkspace > 0 && byWorkspace[run.WorkspaceID] >= s.maxPerWorkspace {
 			continue
 		}
@@ -140,6 +154,10 @@ func (s *Scheduler) Tick(ctx context.Context) {
 				backend = agent.Backend
 			}
 			nodeLabels = nodeSelectors(agent.Capabilities)
+		}
+		if run.AffinityMachineID != "" {
+			// Only that machine has the agent session and the worktree.
+			machineID = run.AffinityMachineID
 		}
 		m := pickMachine(machines, busy, backend, machineID, nodeLabels)
 		if m == nil {
@@ -188,7 +206,14 @@ func (s *Scheduler) Tick(ctx context.Context) {
 				dispatchID = dispatch.ID
 				_ = s.store.StartDispatch(ctx, dispatch.ID)
 			}
+			resume := ResumeOf(ctx, s.store, run, m.ID)
+			if resume.SessionID != "" {
+				sessionID = resume.SessionID
+			}
 			payload, _ := json.Marshal(map[string]any{
+				"resume":          resume.Resume,
+				"resumeWorktree":  resume.Worktree,
+				"attempt":         run.Attempt,
 				"repo":            run.Repo,
 				"taskId":          run.TaskID,
 				"dispatchId":      dispatchID,
@@ -335,9 +360,11 @@ func (s *Scheduler) markStaleMachines(ctx context.Context, now time.Time) {
 			s.log.Error("mark machine offline", "machine", m.ID, "err", err)
 			continue
 		}
-		if n, err := s.store.RequeueRunsFromMachine(ctx, m.ID); err == nil && n > 0 {
-			s.log.Warn("requeued runs from stale machine", "machine", m.ID, "count", n)
+		lost, err := s.store.RequeueRunsFromMachine(ctx, m.ID, s.policy(now))
+		if err != nil {
+			s.log.Error("requeue runs from stale machine", "machine", m.ID, "err", err)
 		}
+		RecordRequeued(ctx, s.store, s.log, lost, domain.EventRunLeaseExpired, "machine_offline")
 	}
 }
 
@@ -395,4 +422,47 @@ func machineSupports(m *domain.Machine, wanted string) bool {
 		return true
 	}
 	return len(m.Agents) == 0 && len(m.Runtimes) == 0
+}
+
+// Resume says how a leased run continues an interrupted attempt.
+type Resume struct {
+	// Resume: this attempt continues an earlier one on the same machine.
+	Resume bool
+	// SessionID is the agent session to load, for runs outside a session
+	// (session runs carry their session's own).
+	SessionID string
+	// Worktree is the earlier attempt's worktree, for runs outside a session.
+	Worktree string
+}
+
+// ResumeOf decides whether a run leased to machineID continues its earlier
+// attempt. Only the machine the run waited for has its agent session.
+func ResumeOf(ctx context.Context, st *store.Store, run *domain.Run, machineID string) Resume {
+	if run.Attempt == 0 || run.BackendSessionID == "" || run.AffinityMachineID != machineID {
+		return Resume{}
+	}
+	out := Resume{Resume: true}
+	if run.SessionID == "" {
+		out.SessionID = run.BackendSessionID
+		if wt, err := st.GetWorktreeByRun(ctx, run.ID); err == nil && wt != nil {
+			out.Worktree = wt.Path
+		}
+	}
+	return out
+}
+
+// RecordRequeued logs and records an event for each run that lost its
+// machine. reason says how it was lost.
+func RecordRequeued(ctx context.Context, st *store.Store, log *slog.Logger, runs []store.Requeued, event, reason string) {
+	for _, q := range runs {
+		log.Warn("run lost its machine", "run", q.Run.ID, "machine", q.Run.MachineID, "reason", reason,
+			"attempt", q.Run.Attempt, "resumable", q.Resumable, "failed", q.Failed)
+		_, _ = st.AppendEvent(ctx, q.Run.ID, event, map[string]any{
+			"reason":    reason,
+			"attempt":   q.Run.Attempt,
+			"machine":   q.Run.MachineID,
+			"resumable": q.Resumable,
+			"failed":    q.Failed,
+		})
+	}
 }

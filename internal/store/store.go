@@ -208,6 +208,10 @@ func (s *Store) Migrate(ctx context.Context) error {
 		`CREATE INDEX IF NOT EXISTS agent_questions_run_idx ON agent_questions(run_id, status)`,
 		`CREATE INDEX IF NOT EXISTS approvals_run_idx ON approvals(run_id, status)`,
 		`CREATE INDEX IF NOT EXISTS runs_session_idx ON runs(session_id, created_at_ms)`,
+		// Resume: the agent session to continue, and the machine that has it.
+		`ALTER TABLE runs ADD COLUMN backend_session_id TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE runs ADD COLUMN affinity_machine_id TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE runs ADD COLUMN affinity_until_ms INTEGER NOT NULL DEFAULT 0`,
 		`UPDATE tasks SET execution_state = 'pending' WHERE status NOT IN ('done', 'cancelled') AND EXISTS (SELECT 1 FROM task_dependencies d JOIN tasks dep ON dep.id = d.depends_on WHERE d.task_id = tasks.id AND dep.status NOT IN ('done', 'cancelled'))`,
 	} {
 		if _, err := s.db.ExecContext(ctx, stmt); err != nil && !isDuplicateColumn(err) {
@@ -364,7 +368,7 @@ const runColumns = `id, workspace_id, provider, instance, work_type, work_id, wo
 	error_code, error_message, created_at_ms, started_at_ms, ended_at_ms, lease_expires_ms,
 	variant_of, variant_label, task_id, role, session_id,
 	input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd, usage_estimated, model,
-	created_by, ` + runAttention
+	created_by, backend_session_id, affinity_machine_id, affinity_until_ms, ` + runAttention
 
 func scanRun(sc interface{ Scan(...any) error }) (*domain.Run, error) {
 	var (
@@ -377,6 +381,7 @@ func scanRun(sc interface{ Scan(...any) error }) (*domain.Run, error) {
 		lease   sql.NullInt64
 		// attention is "reason|ref|since_ms", or "" when nothing waits.
 		attention string
+		affinity  int64
 	)
 	err := sc.Scan(&r.ID, &r.WorkspaceID, &r.Work.Provider, &r.Work.Instance, &r.Work.Type, &r.Work.ID,
 		&r.Work.URL, &r.Work.Revision, &snap, &r.AutomationID, &r.AgentID, &r.MachineID, &status,
@@ -384,7 +389,7 @@ func scanRun(sc interface{ Scan(...any) error }) (*domain.Run, error) {
 		&r.ErrorCode, &r.ErrorMessage, &created, &started, &ended, &lease,
 		&r.VariantOf, &r.VariantLabel, &r.TaskID, &r.Role, &r.SessionID,
 		&r.InputTokens, &r.OutputTokens, &r.CacheReadTokens, &r.CacheWriteTokens, &r.CostUSD, &r.UsageEstimated, &r.Model,
-		&r.CreatedBy, &attention)
+		&r.CreatedBy, &r.BackendSessionID, &r.AffinityMachineID, &affinity, &attention)
 	if err != nil {
 		return nil, err
 	}
@@ -395,6 +400,10 @@ func scanRun(sc interface{ Scan(...any) error }) (*domain.Run, error) {
 	r.StartedAt = fromNull(started)
 	r.EndedAt = fromNull(ended)
 	r.LeaseExpiresAt = fromNull(lease)
+	if affinity > 0 {
+		t := fromMS(affinity)
+		r.AffinityUntil = &t
+	}
 	return &r, nil
 }
 
@@ -1141,44 +1150,6 @@ func (s *Store) UpdateStatus(ctx context.Context, id string, from, to domain.Run
 	return n > 0, nil
 }
 
-// ExpireLeases re-queues runs whose lease has expired, or fails them after the
-// maximum number of attempts. It returns the affected runs.
-func (s *Store) ExpireLeases(ctx context.Context, now time.Time, maxAttempts int) ([]*domain.Run, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+runColumns+` FROM runs
-		WHERE status IN ('leased','preparing','running') AND lease_expires_ms IS NOT NULL AND lease_expires_ms < ?`, ms(now))
-	if err != nil {
-		return nil, err
-	}
-	var expired []*domain.Run
-	for rows.Next() {
-		r, err := scanRun(rows)
-		if err != nil {
-			rows.Close()
-			return nil, err
-		}
-		expired = append(expired, r)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-
-	for _, r := range expired {
-		next := r.Attempt + 1
-		if next >= maxAttempts {
-			_, err = s.db.ExecContext(ctx, `UPDATE runs SET status = ?, error_code = ?, error_message = ?, ended_at_ms = ?
-				WHERE id = ? AND status = ?`, string(domain.RunFailed), "E_ATTEMPTS", "lease expired too many times", ms(now), r.ID, string(r.Status))
-		} else {
-			_, err = s.db.ExecContext(ctx, `UPDATE runs SET status = ?, machine_id = '', attempt = ?, lease_expires_ms = NULL
-				WHERE id = ? AND status = ?`, string(domain.RunQueued), next, r.ID, string(r.Status))
-		}
-		if err != nil {
-			return nil, err
-		}
-	}
-	return expired, nil
-}
-
 // AppendEvent appends one event, allocating the next sequence number.
 func (s *Store) AppendEvent(ctx context.Context, runID, typ string, payload map[string]any) (domain.Event, error) {
 	if payload == nil {
@@ -1318,19 +1289,6 @@ func (s *Store) CountActiveRunsOnMachine(ctx context.Context, machineID string) 
 		machineID, string(domain.RunLeased), string(domain.RunPreparing),
 		string(domain.RunRunning), string(domain.RunWaitingApproval)).Scan(&n)
 	return n, err
-}
-
-// RequeueRunsFromMachine releases active runs so another machine can take them.
-func (s *Store) RequeueRunsFromMachine(ctx context.Context, machineID string) (int64, error) {
-	res, err := s.db.ExecContext(ctx, `UPDATE runs SET status = ?, machine_id = '', lease_expires_ms = NULL
-		WHERE machine_id = ? AND status IN (?,?,?,?)`,
-		string(domain.RunQueued), machineID, string(domain.RunLeased), string(domain.RunPreparing),
-		string(domain.RunRunning), string(domain.RunWaitingApproval))
-	if err != nil {
-		return 0, err
-	}
-	n, _ := res.RowsAffected()
-	return n, nil
 }
 
 func parseMachineMetrics(raw string) *domain.MachineMetrics {

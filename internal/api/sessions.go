@@ -347,14 +347,7 @@ func (s *Server) recordSessionEvent(ctx context.Context, runID string, ev *domai
 		return
 	}
 	if ev.Type == "agent.session.started" {
-		backendID, _ := ev.Payload["sessionId"].(string)
-		if backendID != "" {
-			if run, err := s.store.GetRun(ctx, runID); err == nil && run != nil && run.SessionID != "" {
-				if err := s.store.RecordSessionRun(ctx, run.SessionID, backendID, runID); err != nil {
-					s.log.Warn("record backend session", "run", runID, "err", err)
-				}
-			}
-		}
+		s.captureBackendSession(ctx, runID, ev.Payload)
 		return
 	}
 	if ev.Type == "agent.message.complete" {

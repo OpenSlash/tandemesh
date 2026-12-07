@@ -1689,7 +1689,7 @@ components:
       properties:
         reason: { type: string, enum: [approval, question, interrupted, failed] }
         since: { type: string, format: date-time }
-        ref: { type: string, description: Approval, question or notification id }
+        ref: { type: string, description: "Approval, question or notification id; the run id when interrupted" }
     AttentionItem:
       allOf:
         - { $ref: "#/components/schemas/Attention" }
@@ -2036,6 +2036,9 @@ components:
         endedAt: { type: string, format: date-time, nullable: true }
         createdBy: { type: string, description: Person who started the run; empty for automation runs }
         attention: { $ref: "#/components/schemas/Attention" }
+        backendSessionId: { type: string, description: The agent's own session, continued if an attempt is interrupted }
+        affinityMachineId: { type: string, description: A requeued run waits for this machine, which has its agent session and worktree }
+        affinityUntil: { type: string, format: date-time, nullable: true, description: When the run stops waiting and starts fresh elsewhere; absent means until the machine returns }
     CreateRunRequest:
       type: object
       required: [work]

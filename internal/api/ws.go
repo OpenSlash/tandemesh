@@ -178,14 +178,7 @@ func (s *Server) handleDaemonMessage(ctx context.Context, machineID string, msg 
 			return
 		}
 		if payload.Type == "agent.session.started" {
-			backendID, _ := payload.Payload["sessionId"].(string)
-			if backendID != "" {
-				if run, _ := s.store.GetRun(ctx, msg.RunID); run != nil && run.SessionID != "" {
-					if err := s.store.RecordSessionRun(ctx, run.SessionID, backendID, msg.RunID); err != nil {
-						s.log.Warn("record session backend id", "session", run.SessionID, "err", err)
-					}
-				}
-			}
+			s.captureBackendSession(ctx, msg.RunID, payload.Payload)
 		}
 		if payload.Type == "workspace.ready" {
 			path, _ := payload.Payload["path"].(string)

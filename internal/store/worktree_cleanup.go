@@ -81,7 +81,11 @@ func (s *Store) PendingWorktreeCleanups(ctx context.Context, machineID string, l
 		limit = 50
 	}
 	rows, err := s.db.QueryContext(ctx, `SELECT id, worktree_id, run_id, path, repo, machine_id, status, attempts, error, created_at_ms, completed_at_ms
-		FROM worktree_cleanups WHERE status = 'pending' AND machine_id = ? ORDER BY created_at_ms LIMIT ?`, machineID, limit)
+		FROM worktree_cleanups WHERE status = 'pending' AND machine_id = ?
+			-- A run waiting to resume still needs its worktree.
+			AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.id = worktree_cleanups.run_id
+				AND r.status = 'queued' AND r.affinity_machine_id != '')
+		ORDER BY created_at_ms LIMIT ?`, machineID, limit)
 	if err != nil {
 		return nil, err
 	}

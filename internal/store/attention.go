@@ -21,7 +21,13 @@ const runAttention = `COALESCE(
 		WHERE q.run_id = runs.id AND q.status = 'pending' ORDER BY q.created_at_ms LIMIT 1),
 	(SELECT 'failed|' || n.id || '|' || n.created_at_ms FROM notifications n
 		WHERE n.link = '/runs/' || runs.id AND n.dedupe_key != '' AND n.read_at_ms = 0 AND n.type = 'run.failed' LIMIT 1),
+	CASE WHEN ` + runInterrupted + ` THEN 'interrupted|' || runs.id || '|' ||
+		(SELECT COALESCE(MAX(e.ts_ms), runs.created_at_ms) FROM run_events e WHERE e.run_id = runs.id) END,
 	'')`
+
+// runInterrupted holds for a run that lost its machine and waits in the
+// queue with no session to continue; the next attempt starting clears it.
+const runInterrupted = `(runs.status = 'queued' AND runs.attempt > 0 AND runs.affinity_machine_id = '')`
 
 // sessionAttention is evaluated in a query over agent_sessions.
 const sessionAttention = `COALESCE(
@@ -66,6 +72,12 @@ func (s *Store) ListAttention(ctx context.Context, workspaces []string) ([]*doma
 			n.user_id
 		FROM notifications n LEFT JOIN runs r ON n.link = '/runs/' || r.id
 		WHERE n.type = 'run.failed' AND n.dedupe_key != '' AND n.read_at_ms = 0 AND ` + inClause("n.workspace_id", workspaces, &args) + `
+	UNION ALL
+	SELECT 'interrupted', runs.id, (SELECT COALESCE(MAX(e.ts_ms), runs.created_at_ms) FROM run_events e WHERE e.run_id = runs.id),
+			runs.workspace_id, runs.id, runs.session_id, runs.automation_id,
+			COALESCE(NULLIF(runs.prompt, ''), runs.work_id), COALESCE(NULLIF(runs.created_by, ''), au.created_by, '')
+		FROM runs LEFT JOIN automations au ON au.id = runs.automation_id
+		WHERE ` + runInterrupted + ` AND ` + inClause("runs.workspace_id", workspaces, &args) + `
 	ORDER BY 3 ASC, 2 ASC`
 	rows, err := s.db.QueryContext(ctx, q, args...)
 	if err != nil {

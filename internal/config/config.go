@@ -25,9 +25,12 @@ type Config struct {
 	DBPath         string
 	MasterKey      string
 
-	RunTimeout            time.Duration
-	LeaseTTL              time.Duration
-	MaxAttempts           int
+	RunTimeout  time.Duration
+	LeaseTTL    time.Duration
+	MaxAttempts int
+	// ResumeGrace is how long a run lost without notice waits for its
+	// machine to continue its agent session before starting fresh.
+	ResumeGrace           time.Duration
 	MaxActivePerWorkspace int
 	MaxActivePerAgent     int
 	JoinToken             string
@@ -92,6 +95,7 @@ func Load() Config {
 		RunTimeout:             duration("TANDEMESH_RUN_TIMEOUT", 30*time.Minute),
 		LeaseTTL:               duration("TANDEMESH_LEASE_TTL", 30*time.Second),
 		MaxAttempts:            integer("TANDEMESH_MAX_ATTEMPTS", 3),
+		ResumeGrace:            duration("TANDEMESH_RESUME_GRACE", 10*time.Minute),
 		MaxActivePerWorkspace:  integer("TANDEMESH_MAX_ACTIVE_PER_WORKSPACE", 0),
 		MaxActivePerAgent:      integer("TANDEMESH_MAX_ACTIVE_PER_AGENT", 0),
 		JoinToken:              env("TANDEMESH_JOIN_TOKEN", DefaultJoinToken),

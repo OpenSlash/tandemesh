@@ -474,6 +474,7 @@ func (s *Server) Router() http.Handler {
 		r.Post("/agentd/runs/{id}/questions", s.createAgentdQuestion)
 		r.Get("/agentd/questions/{id}", s.getAgentdQuestion)
 		r.Post("/agentd/runs/{id}/finish", s.finishRun)
+		r.Post("/agentd/runs/{id}/interrupt", s.interruptRun)
 		r.Get("/agentd/runs/{id}/status", s.agentdRunStatus)
 		r.Post("/agentd/runs/{id}/usage", s.runUsage)
 	})
@@ -919,6 +920,8 @@ func (s *Server) registerMachine(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 		return
 	}
+	// Registration means agentd (re)started; runs it held before are orphans.
+	s.reconcileMachine(r.Context(), m.ID)
 	if n, err := s.store.ExitMachineTerminals(r.Context(), m.ID); err != nil {
 		s.log.Warn("exit stale terminals", "machine", m.ID, "err", err)
 	} else if n > 0 {
@@ -996,7 +999,11 @@ func (s *Server) lease(w http.ResponseWriter, r *http.Request) {
 			if agent, err := s.store.GetAgent(r.Context(), run.AgentID); err == nil && agent != nil {
 				run.Backend = agent.Backend
 			}
-			if run.SessionID != "" {
+			resume := scheduler.ResumeOf(r.Context(), s.store, run, machineID)
+			run.Resume, run.ResumeWorktree = resume.Resume, resume.Worktree
+			if run.SessionID == "" {
+				run.SessionID = resume.SessionID
+			} else {
 				if sess, err := s.store.GetAgentSession(r.Context(), run.SessionID); err == nil && sess != nil {
 					run.SessionRecordID = run.SessionID
 					run.SessionID = sess.BackendSessionID

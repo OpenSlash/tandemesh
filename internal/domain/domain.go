@@ -116,6 +116,19 @@ type Run struct {
 	CreatedBy string     `json:"createdBy,omitempty"`
 	Attention *Attention `json:"attention,omitempty"`
 
+	// BackendSessionID is the agent's own session for this run, kept so an
+	// interrupted attempt can continue it.
+	BackendSessionID string `json:"backendSessionId,omitempty"`
+	// AffinityMachineID holds a requeued run for the machine that has its
+	// agent session and worktree, until AffinityUntil (nil: until the
+	// machine returns).
+	AffinityMachineID string     `json:"affinityMachineId,omitempty"`
+	AffinityUntil     *time.Time `json:"affinityUntil,omitempty"`
+	// Resume and ResumeWorktree are set at lease time, not persisted: this
+	// attempt continues an interrupted one, in that worktree.
+	Resume         bool   `json:"resume,omitempty"`
+	ResumeWorktree string `json:"resumeWorktree,omitempty"`
+
 	ErrorCode    string `json:"errorCode,omitempty"`
 	ErrorMessage string `json:"errorMessage,omitempty"`
 
@@ -299,6 +312,13 @@ const (
 	EventToolResult      = "tool.result"
 	EventRunFinished     = "run.finished"
 	EventRunLeaseExpired = "run.lease_expired"
+	// EventRunInterrupted: agentd stopped the run on purpose, or restarted
+	// without it; the run waits for that machine.
+	EventRunInterrupted = "run.interrupted"
+	// EventRunResumed: the attempt continues the earlier agent session.
+	EventRunResumed = "run.resumed"
+	// EventRunResumeSkipped: the attempt could not continue and starts fresh.
+	EventRunResumeSkipped = "run.resume_skipped"
 )
 
 // Agent is a persistent agent configuration. It is not a process: runs bind to
