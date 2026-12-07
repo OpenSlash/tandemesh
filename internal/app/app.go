@@ -135,9 +135,10 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger) (*App, error)
 	sch.SetLimits(cfg.MaxActivePerWorkspace, cfg.MaxActivePerAgent)
 	sch.SetResumeGrace(cfg.ResumeGrace)
 	sch.SetAssistantAuth(scheduler.AssistantAuth{Key: []byte(cfg.SessionKey), User: cfg.User})
-	go sch.Run(runCtx)
 
 	server := api.New(cfg, st, sch, h, registry, vault, log)
+	sch.SetRequeueHook(server.AnnounceRequeued)
+	go sch.Run(runCtx)
 	// Refresh uses the same OAuth apps as sign-in, including ones saved in the UI.
 	vault.RefreshClient = server.OAuthRefreshClient
 	server.ConfigureGitHubApp(ghapp)

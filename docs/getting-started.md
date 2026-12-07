@@ -64,8 +64,8 @@ See [Platforms](integrations.md) for what each platform supports and its setup s
 ## When a run needs you
 
 Agents often run with nobody watching. **Needs you** in the sidebar lists everything waiting on
-you, oldest first: tool calls to approve, questions an agent asked, and failed runs you have not
-looked at. Runs and sessions have the same filter, and the mobile app shows the count on its
+you, oldest first: tool calls to approve, questions an agent asked, failed runs you have not
+looked at, and runs that lost their machine and will start over. Runs and sessions have the same filter, and the mobile app shows the count on its
 **Approvals** tab.
 
 Each item is posted once to your connected chat. Repeated failures of one automation stay a

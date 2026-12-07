@@ -191,3 +191,23 @@ func TestRequeuedRunWithoutSessionNeedsAttention(t *testing.T) {
 		t.Fatalf("attention after lease = %+v", a)
 	}
 }
+
+// The requeue hook hears every run the scheduler takes back, so the plane
+// can tell people.
+func TestRequeueHookHearsLostRuns(t *testing.T) {
+	ctx := context.Background()
+	st := resumeStore(t)
+	machine(t, st, "mch_a", "offline", time.Now())
+	runOn(t, st, "run_1")
+	s := New(st, nil, time.Minute, 3, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	var heard []string
+	s.SetRequeueHook(func(_ context.Context, runs []store.Requeued) {
+		for _, q := range runs {
+			heard = append(heard, q.Run.ID)
+		}
+	})
+	s.Tick(ctx)
+	if len(heard) != 1 || heard[0] != "run_1" {
+		t.Fatalf("heard = %v", heard)
+	}
+}

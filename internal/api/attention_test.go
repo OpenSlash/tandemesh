@@ -166,3 +166,55 @@ func TestAutomationFailuresFold(t *testing.T) {
 		t.Fatalf("failure after success not sent: %d", chat.calls)
 	}
 }
+
+// A run that lost its machine with no session to continue is announced
+// once and closed when it starts again; one out of attempts is announced
+// as failed; one that will resume is not announced.
+func TestRequeuedRunsAreAnnounced(t *testing.T) {
+	srv, st, chat, _ := attentionServer(t)
+	ctx := context.Background()
+	for _, id := range []string{"run_fresh", "run_resume", "run_out"} {
+		if err := st.CreateRun(ctx, &domain.Run{ID: id, CreatedBy: "alice"}); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok, err := st.AssignRun(ctx, id, "mch_a", time.Now().Add(time.Minute)); err != nil || !ok {
+			t.Fatalf("assign %s: %v %v", id, ok, err)
+		}
+	}
+	if err := st.SetRunBackendSession(ctx, "run_resume", "sess_1"); err != nil {
+		t.Fatal(err)
+	}
+	q, err := st.ReconcileMachine(ctx, "mch_a", store.RequeuePolicy{Now: time.Now(), MaxAttempts: 3})
+	if err != nil || len(q) != 3 {
+		t.Fatalf("reconcile = %+v, %v", q, err)
+	}
+	// Pretend run_out had used its attempts already.
+	for i := range q {
+		if q[i].Run.ID == "run_out" {
+			q[i].Failed = true
+		}
+	}
+	srv.AnnounceRequeued(ctx, q)
+	srv.AnnounceRequeued(ctx, q)
+	if chat.calls != 2 {
+		t.Fatalf("chat messages = %d, want 2 (interrupted and failed, once each)", chat.calls)
+	}
+	unread := func() map[string]bool {
+		items, _, err := st.ListNotifications(ctx, []string{"ws_default"}, "alice", true, store.Page{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		keys := map[string]bool{}
+		for _, n := range items {
+			keys[n.Type+" "+n.Link] = true
+		}
+		return keys
+	}
+	if got := unread(); !got["run.interrupted /runs/run_fresh"] || !got["run.failed /runs/run_out"] || got["run.interrupted /runs/run_resume"] {
+		t.Fatalf("unread = %v", got)
+	}
+	srv.runStarted(ctx, "run_fresh")
+	if got := unread(); got["run.interrupted /runs/run_fresh"] {
+		t.Fatalf("interrupted item still open after the run started: %v", got)
+	}
+}

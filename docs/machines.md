@@ -130,7 +130,8 @@ machine page marks each ready agent **resumes** or **no resume**, from what the 
 when it starts.
 Each requeue counts as an attempt (`TANDEMESH_MAX_ATTEMPTS`, default 3), so a run that keeps
 taking its machine down ends as failed. A run that lost its machine and is waiting in the
-queue with no session to continue shows under **Needs you** as interrupted.
+queue with no session to continue shows under **Needs you** as interrupted and is posted once to
+your chat; the item closes when the run starts again. A run that will resume is not posted.
 
 To keep an agent from resuming, give it the capability `resume:never`.
 

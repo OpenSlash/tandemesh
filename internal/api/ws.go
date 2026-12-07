@@ -101,6 +101,7 @@ func (s *Server) handleDaemonMessage(ctx context.Context, machineID string, msg 
 			return
 		}
 		_, _ = s.store.AppendEvent(ctx, msg.RunID, domain.EventRunStarted, map[string]any{})
+		s.runStarted(ctx, msg.RunID)
 	case "approval.request":
 		var payload struct {
 			ApprovalID string `json:"approvalId"`
@@ -223,11 +224,7 @@ func (s *Server) handleDaemonMessage(ctx context.Context, machineID string, msg 
 		if status == domain.RunFailed {
 			s.recordSessionFailure(ctx, msg.RunID, payload.Code, payload.Message)
 		}
-		if status == domain.RunFailed {
-			s.notifyRunFailed(ctx, run, payload.Message)
-		} else {
-			s.runSucceeded(ctx, run)
-		}
+		s.runFinished(ctx, run, status, payload.Message)
 		if dispatch, err := s.store.ActiveDispatchByRun(ctx, run.ID); err == nil && dispatch != nil {
 			outcome := "succeeded"
 			if status == domain.RunFailed {

@@ -1074,6 +1074,7 @@ func (s *Server) startRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_, _ = s.store.AppendEvent(r.Context(), id, domain.EventRunStarted, map[string]any{})
+	s.runStarted(r.Context(), id)
 	writeJSON(w, http.StatusOK, map[string]string{"status": "running"})
 }
 
@@ -1199,6 +1200,7 @@ func (s *Server) finishRun(w http.ResponseWriter, r *http.Request) {
 		s.recordSessionFailure(r.Context(), id, req.Code, req.Message)
 	}
 	if run, err := s.store.GetRun(r.Context(), id); err == nil && run != nil {
+		s.runFinished(r.Context(), run, status, req.Message)
 		s.enqueueWritebacks(r.Context(), run)
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": string(status)})

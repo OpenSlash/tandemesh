@@ -75,6 +75,7 @@ func (s *Server) interruptRun(w http.ResponseWriter, r *http.Request) {
 		s.log.Warn("mark stopping machine offline", "machine", q.Run.MachineID, "err", err)
 	}
 	scheduler.RecordRequeued(r.Context(), s.store, s.log, []store.Requeued{*q}, domain.EventRunInterrupted, req.Reason)
+	s.AnnounceRequeued(r.Context(), []store.Requeued{*q})
 	writeJSON(w, http.StatusOK, map[string]any{"resumable": q.Resumable, "failed": q.Failed})
 }
 
@@ -86,4 +87,5 @@ func (s *Server) reconcileMachine(ctx context.Context, machineID string) {
 		s.log.Warn("reconcile machine runs", "machine", machineID, "err", err)
 	}
 	scheduler.RecordRequeued(ctx, s.store, s.log, runs, domain.EventRunInterrupted, "agentd_restarted")
+	s.AnnounceRequeued(ctx, runs)
 }

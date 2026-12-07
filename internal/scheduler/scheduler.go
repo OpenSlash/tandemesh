@@ -25,6 +25,7 @@ type Scheduler struct {
 	maxPerAgent     int
 	resumeGrace     time.Duration
 	assistant       AssistantAuth
+	onRequeued      func(context.Context, []store.Requeued)
 	log             *slog.Logger
 }
 
@@ -51,6 +52,18 @@ func (s *Scheduler) SetLimits(perWorkspace, perAgent int) {
 // SetResumeGrace sets how long a run lost without notice waits for its
 // machine. Zero keeps the store's default.
 func (s *Scheduler) SetResumeGrace(d time.Duration) { s.resumeGrace = d }
+
+// SetRequeueHook is told about every run the scheduler requeues or fails
+// for losing its machine, so people can be told. Set it before Run.
+func (s *Scheduler) SetRequeueHook(hook func(context.Context, []store.Requeued)) {
+	s.onRequeued = hook
+}
+
+func (s *Scheduler) requeued(ctx context.Context, runs []store.Requeued) {
+	if s.onRequeued != nil && len(runs) > 0 {
+		s.onRequeued(ctx, runs)
+	}
+}
 
 func (s *Scheduler) policy(now time.Time) store.RequeuePolicy {
 	return store.RequeuePolicy{Now: now, MaxAttempts: s.maxAttempts, Grace: s.resumeGrace}
@@ -84,6 +97,7 @@ func (s *Scheduler) Tick(ctx context.Context) {
 		s.log.Error("expire leases", "err", err)
 	}
 	RecordRequeued(ctx, s.store, s.log, expired, domain.EventRunLeaseExpired, "lease_expired")
+	s.requeued(ctx, expired)
 
 	queued, err := s.store.ListRuns(ctx, "", string(domain.RunQueued), 100)
 	if err != nil {
@@ -365,6 +379,7 @@ func (s *Scheduler) markStaleMachines(ctx context.Context, now time.Time) {
 			s.log.Error("requeue runs from stale machine", "machine", m.ID, "err", err)
 		}
 		RecordRequeued(ctx, s.store, s.log, lost, domain.EventRunLeaseExpired, "machine_offline")
+		s.requeued(ctx, lost)
 	}
 }
 

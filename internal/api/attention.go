@@ -10,6 +10,7 @@ import (
 	"github.com/oklog/ulid/v2"
 
 	"github.com/OpenSlash/tandemesh/internal/domain"
+	"github.com/OpenSlash/tandemesh/internal/store"
 	"github.com/OpenSlash/tandemesh/pkg/integration"
 )
 
@@ -128,6 +129,45 @@ func (s *Server) notifyRunFailed(ctx context.Context, run *domain.Run, message s
 		WorkspaceID: run.WorkspaceID, Type: "run.failed", UserID: s.ownerOf(ctx, run),
 		Title: title, Body: message, Link: link, DedupeKey: key,
 	}, chat+"\n"+s.cfg.ExternalURL()+link)
+}
+
+// AnnounceRequeued tells people about runs that lost their machine: a run
+// out of attempts failed, and one with no session to continue starts over.
+// A run that will resume where it stopped needs no one.
+func (s *Server) AnnounceRequeued(ctx context.Context, runs []store.Requeued) {
+	for _, q := range runs {
+		switch {
+		case q.Failed:
+			s.notifyRunFailed(ctx, q.Run, "Its machine went away on every attempt (E_ATTEMPTS).")
+		case !q.Resumable:
+			link := "/runs/" + q.Run.ID
+			s.openAttention(ctx, &domain.Notification{
+				WorkspaceID: q.Run.WorkspaceID, Type: "run.interrupted", UserID: s.ownerOf(ctx, q.Run),
+				Title: "运行中断：" + q.Run.Snapshot.Title, Body: "机器中途离开，且没有可续的会话；它会在下一台空闲机器上从头开始。",
+				Link: link, DedupeKey: interruptedKey(q.Run.ID),
+			}, fmt.Sprintf("Run interrupted: %s\nIts machine went away with no session to continue; it starts over on the next free machine.\n%s",
+				q.Run.Snapshot.Title, s.cfg.ExternalURL()+link))
+		}
+	}
+}
+
+func interruptedKey(runID string) string { return "interrupted:run:" + runID }
+
+// runStarted closes the run's interrupted item: it is going again.
+func (s *Server) runStarted(ctx context.Context, runID string) {
+	if err := s.store.CloseNotification(ctx, interruptedKey(runID)); err != nil {
+		s.log.Warn("close interrupted notification", "run", runID, "err", err)
+	}
+}
+
+// runFinished tells people about a failure, or closes the automation's
+// folded failure item on success.
+func (s *Server) runFinished(ctx context.Context, run *domain.Run, status domain.RunStatus, message string) {
+	if status == domain.RunFailed {
+		s.notifyRunFailed(ctx, run, message)
+	} else {
+		s.runSucceeded(ctx, run)
+	}
 }
 
 // runSucceeded closes the folded failure item of the run's automation.
