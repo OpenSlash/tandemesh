@@ -4,76 +4,81 @@ import { loadPreference, savePreference } from './preferences'
 
 export type ThemeMode = 'system' | 'light' | 'dark'
 
+// Names and values mirror web/src/index.css so the phone, the web panel and the desktop app
+// share one palette. fgSoft and faint are the web's fg/80 and muted/60, which it writes inline.
 export interface ThemeColors {
-  background: string
-  surface: string
-  surfaceAlt: string
-  border: string
-  borderStrong: string
-  text: string
-  textSecondary: string
-  textMuted: string
-  textSoft: string
+  bg: string
+  panel: string
+  panel2: string
+  line: string
+  line2: string
+  fg: string
+  fgSoft: string
+  muted: string
+  faint: string
   accent: string
-  accentText: string
-  userBubble: string
-  danger: string
-  dangerBg: string
-  dangerBorder: string
-  codeBg: string
-  codeBorder: string
-  tabBar: string
-  tabBarBorder: string
-  tabActive: string
-  tabInactive: string
+  accent2: string
+  action: string
+  actionFg: string
+  actionBorder: string
+  ok: string
+  warn: string
+  err: string
+  info: string
 }
 
 const dark: ThemeColors = {
-  background: '#07080f',
-  surface: '#10131c',
-  surfaceAlt: '#0b0d14',
-  border: '#202433',
-  borderStrong: '#262b3a',
-  text: '#f3f4f6',
-  textSecondary: '#d7dbe4',
-  textMuted: '#8b94a7',
-  textSoft: '#6e7787',
-  accent: '#d6d9e0',
-  accentText: '#0b0d12',
-  userBubble: '#1d2331',
-  danger: '#f87171',
-  dangerBg: '#1b0f13',
-  dangerBorder: '#5b2330',
-  codeBg: '#0b0f16',
-  codeBorder: '#1a202b',
-  tabBar: 'rgba(15,18,27,0.96)',
-  tabBarBorder: '#262c3b',
-  tabActive: '#f3f4f6',
-  tabInactive: '#6e7787',
+  bg: '#08090a',
+  panel: '#0e0f11',
+  panel2: '#141518',
+  line: '#1e2023',
+  line2: '#2a2d31',
+  fg: '#e8e8e8',
+  fgSoft: '#c4c6ca',
+  muted: '#8a8f98',
+  faint: '#5f636b',
+  accent: '#d4d6da',
+  accent2: '#aeb3ba',
+  action: '#151619',
+  actionFg: '#f5f5f5',
+  actionBorder: '#3a3d42',
+  ok: '#4cb782',
+  warn: '#f2c94c',
+  err: '#eb5757',
+  info: '#6aa5ff',
 }
 
 const light: ThemeColors = {
-  background: '#f4f5f7',
-  surface: '#ffffff',
-  surfaceAlt: '#eef0f4',
-  border: '#dfe3ea',
-  borderStrong: '#cbd2df',
-  text: '#111827',
-  textSecondary: '#374151',
-  textMuted: '#6b7280',
-  textSoft: '#9ca3af',
-  accent: '#111827',
-  accentText: '#ffffff',
-  userBubble: '#e5e9f0',
-  danger: '#dc2626',
-  dangerBg: '#fee2e2',
-  dangerBorder: '#fecaca',
-  codeBg: '#f3f4f6',
-  codeBorder: '#e5e7eb',
-  tabBar: 'rgba(255,255,255,0.96)',
-  tabBarBorder: '#dfe3ea',
-  tabActive: '#111827',
-  tabInactive: '#9ca3af',
+  bg: '#f7f7f8',
+  panel: '#ffffff',
+  panel2: '#f0f1f4',
+  line: '#e4e5e8',
+  line2: '#d6d8dd',
+  fg: '#1b1c1f',
+  fgSoft: '#3d4046',
+  muted: '#667085',
+  faint: '#98a2b3',
+  accent: '#1f2227',
+  accent2: '#4b5058',
+  action: '#111214',
+  actionFg: '#ffffff',
+  actionBorder: '#111214',
+  ok: '#1f8a5b',
+  warn: '#a66a00',
+  err: '#c43c3c',
+  info: '#2f6fd1',
+}
+
+// Corner radii, as the web uses them: 4 tags, 6 buttons and inputs, 8 cards and rows,
+// 12 dialogs and sheets, 16 chat bubbles and composers; pills and circles are fully round.
+
+/** A token at reduced opacity, like the web's `bg-err/15`. */
+export function tint(hex: string, alpha: number): string {
+  const value = hex.replace('#', '')
+  const r = parseInt(value.slice(0, 2), 16)
+  const g = parseInt(value.slice(2, 4), 16)
+  const b = parseInt(value.slice(4, 6), 16)
+  return `rgba(${r},${g},${b},${alpha})`
 }
 
 interface ThemeValue {

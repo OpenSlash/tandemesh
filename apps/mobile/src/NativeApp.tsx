@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ActivityIndicator, Linking, StyleSheet, View } from 'react-native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
-import { NavigationContainer, DarkTheme } from '@react-navigation/native'
+import { NavigationContainer, DarkTheme, DefaultTheme } from '@react-navigation/native'
 import { createNativeStackNavigator } from '@react-navigation/native-stack'
 import { PairScreen } from './screens/PairScreen'
 import { MainTabs } from './screens/MainTabs'
@@ -12,9 +12,13 @@ import { SessionDetailScreen } from './screens/SessionDetailScreen'
 import { ConversationScreen } from './screens/ConversationScreen'
 import { withNativeRouter } from './navigation/native-router'
 import { parsePairingLink } from './lib/api'
-import { SessionContext } from './lib/SessionContext'
+import { ConnectionGate } from './components/ConnectionGate'
+import { NotificationsScreen } from './screens/NotificationsScreen'
+import { BadgesProvider } from './lib/useBadges'
 import { clearSession, loadSession, saveSession, type MobileSession } from './lib/session'
 import type { RootStackParamList } from './navigation/types'
+import { useTheme } from './lib/theme'
+import { useI18n } from './lib/i18n'
 
 interface DeepLinkPair {
   host?: string
@@ -23,7 +27,24 @@ interface DeepLinkPair {
 
 const Stack = createNativeStackNavigator<RootStackParamList>()
 
+// Wrapped once: a new component type per render would remount the screen.
+const TaskDetail = withNativeRouter(TaskDetailScreen)
+const RunDetail = withNativeRouter(RunDetailScreen)
+const Diff = withNativeRouter(DiffScreen)
+const SessionDetail = withNativeRouter(SessionDetailScreen)
+const Conversation = withNativeRouter(ConversationScreen)
+const Notifications = withNativeRouter(NotificationsScreen)
+
 function App() {
+  const { colors, isDark } = useTheme()
+  const { t } = useI18n()
+  const navigationTheme = useMemo(() => {
+    const base = isDark ? DarkTheme : DefaultTheme
+    return {
+      ...base,
+      colors: { ...base.colors, primary: colors.fg, background: colors.bg, card: colors.panel, text: colors.fg, border: colors.line },
+    }
+  }, [colors, isDark])
   const [pairLink, setPairLink] = useState<DeepLinkPair>({})
   const [paired, setPaired] = useState<MobileSession | null | undefined>(undefined)
 
@@ -42,9 +63,14 @@ function App() {
     return () => subscription.remove()
   }, [])
 
-  const signOut = () => {
+  const signOut = useCallback(() => {
     void clearSession()
     setPaired(null)
+  }, [])
+
+  const updateSession = (next: MobileSession) => {
+    void saveSession(next)
+    setPaired(next)
   }
 
   if (paired === undefined) {
@@ -52,7 +78,7 @@ function App() {
       <SafeAreaProvider>
       <View style={styles.root}>
         <View style={styles.loading}>
-          <ActivityIndicator color="#d6d9e0" />
+          <ActivityIndicator color={colors.muted} />
         </View>
       </View>
       </SafeAreaProvider>
@@ -68,9 +94,9 @@ function App() {
           key={`${pairLink.host ?? ''}|${pairLink.code ?? ''}`}
           initialHost={pairLink.host}
           initialCode={pairLink.code}
-          onPaired={async (host, token) => {
-            await saveSession(host, token)
-            setPaired({ host, token })
+          onPaired={async (next) => {
+            await saveSession(next)
+            setPaired(next)
           }}
         />
       </View>
@@ -80,30 +106,35 @@ function App() {
 
   return (
     <SafeAreaProvider>
-    <SessionContext.Provider value={{ host: paired.host, token: paired.token, onSignOut: signOut }}>
-      <NavigationContainer theme={DarkTheme}>
+    <ConnectionGate session={paired} onSessionChange={updateSession} onSignOut={signOut}>
+      <BadgesProvider>
+      <NavigationContainer theme={navigationTheme}>
         <Stack.Navigator
           screenOptions={{
-            headerStyle: { backgroundColor: '#0b0d14' },
-            headerTintColor: '#f3f4f6',
-            contentStyle: { backgroundColor: '#07080f' },
+            headerStyle: { backgroundColor: colors.panel },
+            headerTintColor: colors.fg,
+            // The previous screen is often the tab bar, whose route name ("Main") is not a title.
+            headerBackButtonDisplayMode: 'minimal',
+            contentStyle: { backgroundColor: colors.bg },
           }}
         >
           <Stack.Screen name="Main" component={MainTabs} options={{ headerShown: false }} />
-          <Stack.Screen name="TaskDetail" component={withNativeRouter(TaskDetailScreen)} options={{ title: 'Task' }} />
-          <Stack.Screen name="RunDetail" component={withNativeRouter(RunDetailScreen)} options={{ title: 'Run' }} />
-          <Stack.Screen name="Diff" component={withNativeRouter(DiffScreen)} options={{ title: 'Diff' }} />
-          <Stack.Screen name="SessionDetail" component={withNativeRouter(SessionDetailScreen)} options={{ title: 'Session' }} />
-          <Stack.Screen name="Conversation" component={withNativeRouter(ConversationScreen)} options={{ headerShown: false }} />
+          <Stack.Screen name="TaskDetail" component={TaskDetail} options={{ title: t('task.title') }} />
+          <Stack.Screen name="RunDetail" component={RunDetail} options={{ title: t('run.title') }} />
+          <Stack.Screen name="Diff" component={Diff} options={{ title: t('diff.title') }} />
+          <Stack.Screen name="SessionDetail" component={SessionDetail} options={{ title: t('session.title') }} />
+          <Stack.Screen name="Conversation" component={Conversation} options={{ headerShown: false }} />
+          <Stack.Screen name="Notifications" component={Notifications} options={{ title: t('notifications.title') }} />
         </Stack.Navigator>
       </NavigationContainer>
-    </SessionContext.Provider>
+      </BadgesProvider>
+    </ConnectionGate>
     </SafeAreaProvider>
   )
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#07080f' },
+  root: { flex: 1 },
   loading: { flex: 1, alignItems: 'center', justifyContent: 'center' },
 })
 

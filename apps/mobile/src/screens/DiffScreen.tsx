@@ -2,10 +2,13 @@ import { useEffect, useMemo, useState } from 'react'
 import { ActivityIndicator, FlatList, Platform, StyleSheet, Text, View } from 'react-native'
 import { TandemeshClient } from '../lib/api'
 import { useRouter } from '../lib/RouterContext'
-import { useTheme, type ThemeColors } from '../lib/theme'
+import { tint, useTheme, type ThemeColors } from '../lib/theme'
 import { useSession } from '../lib/SessionContext'
+import { userFacingError } from '../lib/errors'
+import { useI18n } from '../lib/i18n'
 
 export function DiffScreen() {
+  const { t } = useI18n()
   const { params } = useRouter()
   const { colors } = useTheme()
   const styles = useMemo(() => makeStyles(colors), [colors])
@@ -34,7 +37,7 @@ export function DiffScreen() {
           setTruncated(result.truncated)
         }
       } catch (nextError) {
-        if (!cancelled) setError(nextError instanceof Error ? nextError.message : 'Failed to load diff')
+        if (!cancelled) setError(userFacingError(nextError, t))
       } finally {
         if (!cancelled) setLoading(false)
       }
@@ -43,12 +46,12 @@ export function DiffScreen() {
     return () => {
       cancelled = true
     }
-  }, [client, id])
+  }, [client, id, t])
 
   if (loading) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator color="#d6d9e0" />
+        <ActivityIndicator color={colors.muted} />
       </View>
     )
   }
@@ -62,10 +65,10 @@ export function DiffScreen() {
 
   return (
     <View style={styles.screen}>
-      {truncated ? <Text style={styles.truncated}>Diff truncated by the server.</Text> : null}
+      {truncated ? <Text style={styles.truncated}>{t('diff.truncated')}</Text> : null}
       {lines.length === 0 ? (
         <View style={styles.center}>
-          <Text style={styles.empty}>No changes.</Text>
+          <Text style={styles.empty}>{t('diff.empty')}</Text>
         </View>
       ) : (
         <FlatList
@@ -82,14 +85,14 @@ export function DiffScreen() {
 const mono = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' })
 
 const makeStyles = (c: ThemeColors) => StyleSheet.create({
-  screen: { flex: 1, backgroundColor: c.background },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: c.background, padding: 24 },
-  error: { color: c.danger, fontSize: 13, textAlign: 'center' },
-  empty: { color: c.textMuted, fontSize: 13 },
-  truncated: { color: '#d8b46a', backgroundColor: '#1b160d', paddingHorizontal: 14, paddingVertical: 8, fontSize: 11 },
+  screen: { flex: 1, backgroundColor: c.bg },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: c.bg, padding: 24 },
+  error: { color: c.err, fontSize: 13, textAlign: 'center' },
+  empty: { color: c.muted, fontSize: 13 },
+  truncated: { color: c.warn, backgroundColor: tint(c.warn, 0.1), paddingHorizontal: 14, paddingVertical: 8, fontSize: 11 },
   line: { fontFamily: mono, fontSize: 11, lineHeight: 17, paddingHorizontal: 12 },
-  added: { color: '#7bc98b', backgroundColor: '#0f1a12' },
-  removed: { color: '#e08b8b', backgroundColor: '#1a0f12' },
-  hunk: { color: '#8fb7e0', backgroundColor: '#0f141c' },
-  context: { color: c.textSecondary },
+  added: { color: c.ok, backgroundColor: tint(c.ok, 0.1) },
+  removed: { color: c.err, backgroundColor: tint(c.err, 0.1) },
+  hunk: { color: c.info, backgroundColor: tint(c.info, 0.1) },
+  context: { color: c.fgSoft },
 })

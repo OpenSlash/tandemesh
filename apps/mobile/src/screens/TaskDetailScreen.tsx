@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
   ActivityIndicator,
+  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -8,18 +9,21 @@ import {
   TextInput,
   View,
 } from 'react-native'
-import { TandemeshClient, type Run, type Task, type TaskComment } from '../lib/api'
+import { TandemeshClient, type Run, type Task, type TaskComment, type TaskPullRequest } from '../lib/api'
 import { useRouter } from '../lib/RouterContext'
 import { useTheme, type ThemeColors } from '../lib/theme'
 import { useSession } from '../lib/SessionContext'
+import { Button } from '../components/Button'
+import { StartRunSheet } from '../components/StartRunSheet'
+import { StatusBadge, TaskStatusBadge, useStatusLabel } from '../components/Status'
+import { userFacingError } from '../lib/errors'
+import { useI18n } from '../lib/i18n'
 
-const STATUSES: { value: string; label: string }[] = [
-  { value: 'open', label: 'Open' },
-  { value: 'in_progress', label: 'In progress' },
-  { value: 'done', label: 'Done' },
-]
+const STATUSES = ['open', 'in_progress', 'done']
 
 export function TaskDetailScreen() {
+  const { t } = useI18n()
+  const statusLabel = useStatusLabel()
   const { params } = useRouter()
   const { colors } = useTheme()
   const styles = useMemo(() => makeStyles(colors), [colors])
@@ -30,6 +34,8 @@ export function TaskDetailScreen() {
   const [client] = useState(() => new TandemeshClient(host, token))
   const [task, setTask] = useState<Task | null>(null)
   const [runs, setRuns] = useState<Run[]>([])
+  const [pullRequests, setPullRequests] = useState<TaskPullRequest[]>([])
+  const [starting, setStarting] = useState(false)
   const [comments, setComments] = useState<TaskComment[]>([])
   const [commentBody, setCommentBody] = useState('')
   const [saving, setSaving] = useState(false)
@@ -40,14 +46,20 @@ export function TaskDetailScreen() {
     let cancelled = false
     const load = async () => {
       try {
-        const [detail, commentList] = await Promise.all([client.task(id), client.comments(id)])
+        const [detail, commentList, prs] = await Promise.all([
+          client.task(id),
+          client.comments(id),
+          // Pull requests are extra: a plane without the integration still shows the task.
+          client.taskPullRequests(id).catch(() => ({ items: [] as TaskPullRequest[] })),
+        ])
         if (!cancelled) {
+          setPullRequests(prs.items ?? [])
           setTask(detail.task)
           setRuns(detail.runs ?? [])
           setComments(commentList.items)
         }
       } catch (nextError) {
-        if (!cancelled) setError(nextError instanceof Error ? nextError.message : 'Failed to load task')
+        if (!cancelled) setError(userFacingError(nextError, t))
       } finally {
         if (!cancelled) setLoading(false)
       }
@@ -56,7 +68,7 @@ export function TaskDetailScreen() {
     return () => {
       cancelled = true
     }
-  }, [client, id])
+  }, [client, id, t])
 
   const updateStatus = async (status: string) => {
     if (!task) return
@@ -66,7 +78,7 @@ export function TaskDetailScreen() {
       setTask(updated)
       setError('')
     } catch (nextError) {
-      setError(nextError instanceof Error ? nextError.message : 'Failed to update status')
+      setError(userFacingError(nextError, t))
     } finally {
       setSaving(false)
     }
@@ -82,7 +94,7 @@ export function TaskDetailScreen() {
       setCommentBody('')
       setError('')
     } catch (nextError) {
-      setError(nextError instanceof Error ? nextError.message : 'Failed to send comment')
+      setError(userFacingError(nextError, t))
     } finally {
       setSaving(false)
     }
@@ -91,14 +103,14 @@ export function TaskDetailScreen() {
   if (loading) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator color="#d6d9e0" />
+        <ActivityIndicator color={colors.muted} />
       </View>
     )
   }
   if (!task) {
     return (
       <View style={styles.center}>
-        <Text style={styles.error}>{error || 'Task not found'}</Text>
+        <Text style={styles.error}>{error || t('task.notFound')}</Text>
       </View>
     )
   }
@@ -107,28 +119,41 @@ export function TaskDetailScreen() {
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
       <Text style={styles.title}>{task.title || task.id}</Text>
       <View style={styles.metaRow}>
-        <Text style={styles.badge}>{task.status}</Text>
+        <TaskStatusBadge status={task.status} />
         <Text style={styles.id}>{task.id}</Text>
       </View>
+      <Button label={t('task.startAgent')} variant="primary" size="sm" onPress={() => setStarting(true)} style={styles.startButton} />
+      {starting ? (
+        <StartRunSheet
+          taskId={task.id}
+          defaultAgentId={task.assigneeAgentId}
+          onClose={() => setStarting(false)}
+          onStarted={(run) => {
+            setStarting(false)
+            setRuns((current) => [run, ...current])
+            router.navigate('RunDetail', { id: run.id })
+          }}
+        />
+      ) : null}
 
       <View style={styles.statusRow}>
         {STATUSES.map((status) => (
-          <Pressable
-            key={status.value}
-            style={[styles.statusButton, task.status === status.value && styles.statusActive]}
+          <Button
+            key={status}
+            label={statusLabel(status)}
+            size="sm"
+            variant={task.status === status ? 'primary' : 'secondary'}
             disabled={saving}
-            onPress={() => void updateStatus(status.value)}
-          >
-            <Text style={styles.statusText}>{status.label}</Text>
-          </Pressable>
+            onPress={() => void updateStatus(status)}
+          />
         ))}
       </View>
 
       {error ? <Text style={styles.error}>{error}</Text> : null}
 
-      <Text style={styles.section}>Runs</Text>
+      <Text style={styles.section}>{t('task.runs')}</Text>
       {runs.length === 0 ? (
-        <Text style={styles.empty}>No runs yet.</Text>
+        <Text style={styles.empty}>{t('task.noRuns')}</Text>
       ) : (
         runs.map((run) => (
           <Pressable
@@ -136,74 +161,85 @@ export function TaskDetailScreen() {
             style={styles.run}
             onPress={() => router.navigate('RunDetail', { id: run.id })}
           >
-            <Text style={styles.runStatus}>{run.status}</Text>
+            <StatusBadge status={run.status} />
             <Text style={styles.runMeta}>{run.agentId || run.id}</Text>
           </Pressable>
         ))
       )}
 
-      <Text style={styles.section}>Comments</Text>
-      {comments.length === 0 ? <Text style={styles.empty}>No comments yet.</Text> : null}
+      {pullRequests.length > 0 ? (
+        <>
+          <Text style={styles.section}>{t('task.pullRequests')}</Text>
+          {pullRequests.map((pr) => (
+            <Pressable key={pr.id} style={styles.run} onPress={() => void Linking.openURL(pr.url)}>
+              <Text style={styles.prTitle} numberOfLines={2}>{pr.title}</Text>
+              <Text style={styles.runMeta}>
+                {pr.repo}#{pr.number} · {pr.state}
+              </Text>
+            </Pressable>
+          ))}
+        </>
+      ) : null}
+
+      <Text style={styles.section}>{t('task.comments')}</Text>
+      {comments.length === 0 ? <Text style={styles.empty}>{t('task.noComments')}</Text> : null}
       {comments.map((comment) => (
         <View key={comment.id} style={styles.comment}>
-          <Text style={styles.commentMeta}>{comment.author || 'unknown'}</Text>
+          <Text style={styles.commentMeta}>{comment.author || t('common.unknown')}</Text>
           <Text style={styles.commentBody}>{comment.body}</Text>
         </View>
       ))}
       <TextInput
         value={commentBody}
         onChangeText={setCommentBody}
-        placeholder="Write a comment…"
-        placeholderTextColor="#6b7280"
+        placeholder={t('task.commentPlaceholder')}
+        placeholderTextColor={colors.faint}
         multiline
         style={styles.input}
       />
-      <Pressable
-        style={[styles.send, (!commentBody.trim() || saving) && styles.sendDisabled]}
-        disabled={!commentBody.trim() || saving}
+      <Button
+        label={t('task.sendComment')}
+        variant="primary"
+        size="sm"
+        loading={saving}
+        disabled={!commentBody.trim()}
         onPress={() => void sendComment()}
-      >
-        <Text style={styles.sendText}>{saving ? 'Sending…' : 'Send comment'}</Text>
-      </Pressable>
+        style={styles.send}
+      />
     </ScrollView>
   )
 }
 
 const makeStyles = (c: ThemeColors) => StyleSheet.create({
-  screen: { flex: 1, backgroundColor: c.background },
+  screen: { flex: 1, backgroundColor: c.bg },
   content: { padding: 20, paddingBottom: 40 },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: c.background, padding: 24 },
-  error: { color: c.danger, fontSize: 12, marginTop: 12 },
-  title: { color: c.text, fontSize: 22, fontWeight: '600', lineHeight: 30 },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: c.bg, padding: 24 },
+  error: { color: c.err, fontSize: 12, marginTop: 12 },
+  title: { color: c.fg, fontSize: 22, fontWeight: '600', lineHeight: 30 },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 12 },
-  badge: { overflow: 'hidden', borderRadius: 5, backgroundColor: '#1a1f2b', color: c.textSecondary, paddingHorizontal: 7, paddingVertical: 3, fontSize: 11 },
-  id: { color: c.textSoft, fontSize: 11 },
+  id: { color: c.faint, fontSize: 11 },
+  startButton: { alignSelf: 'flex-start', marginTop: 14 },
   statusRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 16 },
-  statusButton: { borderRadius: 7, borderWidth: 1, borderColor: '#2a3040', paddingHorizontal: 11, paddingVertical: 7 },
-  statusActive: { borderColor: c.borderStrong, backgroundColor: c.surfaceAlt },
-  statusText: { color: c.textSecondary, fontSize: 12 },
-  section: { color: c.text, fontSize: 15, fontWeight: '600', marginTop: 28, marginBottom: 8 },
-  empty: { color: c.textMuted, fontSize: 12 },
-  run: { borderRadius: 8, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface, padding: 12, marginBottom: 8 },
-  runStatus: { color: c.text, fontSize: 13 },
-  runMeta: { color: c.textMuted, fontSize: 11, marginTop: 4 },
-  comment: { borderRadius: 8, backgroundColor: c.surface, padding: 12, marginBottom: 8 },
-  commentMeta: { color: c.textSoft, fontSize: 10.5, marginBottom: 4 },
-  commentBody: { color: c.textSecondary, fontSize: 12, lineHeight: 18 },
+  section: { color: c.fg, fontSize: 15, fontWeight: '600', marginTop: 28, marginBottom: 8 },
+  empty: { color: c.muted, fontSize: 12 },
+  run: { borderRadius: 8, borderWidth: 1, borderColor: c.line, backgroundColor: c.panel, padding: 12, marginBottom: 8 },
+  runMeta: { color: c.muted, fontSize: 11, marginTop: 4 },
+  prTitle: { color: c.fg, fontSize: 13 },
+  comment: { borderRadius: 8, backgroundColor: c.panel, padding: 12, marginBottom: 8 },
+  commentMeta: { color: c.faint, fontSize: 10.5, marginBottom: 4 },
+  commentBody: { color: c.fgSoft, fontSize: 12, lineHeight: 18 },
   input: {
     marginTop: 8,
     minHeight: 76,
-    borderRadius: 8,
+    borderRadius: 6,
     borderWidth: 1,
-    borderColor: c.borderStrong,
-    backgroundColor: c.surfaceAlt,
-    color: c.text,
+    borderColor: c.line2,
+    backgroundColor: c.panel2,
+    color: c.fg,
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 13,
     textAlignVertical: 'top',
   },
-  send: { marginTop: 10, alignSelf: 'flex-end', borderRadius: 7, backgroundColor: c.accent, paddingHorizontal: 14, paddingVertical: 9 },
-  sendDisabled: { opacity: 0.4 },
-  sendText: { color: c.accentText, fontSize: 12, fontWeight: '600' },
+  send: { marginTop: 10, alignSelf: 'flex-end' },
 })

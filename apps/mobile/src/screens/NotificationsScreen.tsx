@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ActivityIndicator, FlatList, Pressable, RefreshControl,  StyleSheet, Text, View } from 'react-native'
-import { Screen } from '../components/Screen'
+import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native'
 import { useTheme, type ThemeColors } from '../lib/theme'
 import { TandemeshClient } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { useSession } from '../lib/SessionContext'
 import { useWorkspace } from '../lib/WorkspaceContext'
+import { userFacingError } from '../lib/errors'
+import { useBadges } from '../lib/useBadges'
 
 interface Notification {
   id: string
@@ -21,6 +22,7 @@ export function NotificationsScreen() {
   const styles = useMemo(() => makeStyles(colors), [colors])
 
   const { workspace } = useWorkspace()
+  const { refresh: refreshBadges } = useBadges()
   const [client] = useState(() => new TandemeshClient(host, token))
   const [items, setItems] = useState<Notification[]>([])
   const [error, setError] = useState('')
@@ -34,7 +36,7 @@ export function NotificationsScreen() {
         const result = await client.notifications(workspace.id)
         if (!cancelled) setItems(result.notifications)
       } catch (nextError) {
-        if (!cancelled) setError(nextError instanceof Error ? nextError.message : 'Failed to load notifications')
+        if (!cancelled) setError(userFacingError(nextError, t))
       } finally {
         if (!cancelled) setLoading(false)
       }
@@ -43,7 +45,7 @@ export function NotificationsScreen() {
     return () => {
       cancelled = true
     }
-  }, [client, workspace.id])
+  }, [client, workspace.id, t])
 
   const refresh = async () => {
     setRefreshing(true)
@@ -52,7 +54,7 @@ export function NotificationsScreen() {
       setItems(result.notifications)
       setError('')
     } catch (nextError) {
-      setError(nextError instanceof Error ? nextError.message : 'Failed to load notifications')
+      setError(userFacingError(nextError, t))
     } finally {
       setRefreshing(false)
     }
@@ -61,25 +63,22 @@ export function NotificationsScreen() {
   const markRead = async (id: string) => {
     try {
       await client.markNotificationRead(id)
+      refreshBadges()
       setItems((current) =>
         current.map((item) =>
           item.id === id ? { ...item, readAt: item.readAt ?? new Date().toISOString() } : item,
         ),
       )
     } catch (nextError) {
-      setError(nextError instanceof Error ? nextError.message : 'Failed to mark notification read')
+      setError(userFacingError(nextError, t))
     }
   }
 
   return (
-    <Screen>
-      <View style={styles.header}>
-        <Text style={styles.brand}>Tandemesh</Text>
-        <Text style={styles.title}>{t('notifications.title')}</Text>
-      </View>
+    <View style={styles.screen}>
       {loading ? (
         <View style={styles.center}>
-          <ActivityIndicator color="#d6d9e0" />
+          <ActivityIndicator color={colors.muted} />
         </View>
       ) : error ? (
         <View style={styles.center}>
@@ -90,7 +89,7 @@ export function NotificationsScreen() {
           data={items}
           keyExtractor={(item) => item.id}
           contentContainerStyle={styles.list}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor="#d6d9e0" />}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={colors.muted} />}
           ListEmptyComponent={
             <View style={styles.center}>
               <Text style={styles.empty}>{t('notifications.empty')}</Text>
@@ -108,21 +107,18 @@ export function NotificationsScreen() {
           )}
         />
       )}
-    </Screen>
+    </View>
   )
 }
 
 const makeStyles = (c: ThemeColors) => StyleSheet.create({
-  screen: { flex: 1, backgroundColor: c.background },
-  header: { paddingHorizontal: 20, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: c.border },
-  brand: { color: c.textMuted, fontSize: 10, letterSpacing: 2, textTransform: 'uppercase' },
-  title: { color: c.text, fontSize: 20, fontWeight: '600', marginTop: 2 },
+  screen: { flex: 1, backgroundColor: c.bg },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
-  error: { color: c.danger, fontSize: 12, marginTop: 6 },
-  empty: { color: c.textMuted, fontSize: 13 },
-  list: { padding: 16, gap: 8, paddingBottom: 110 },
-  card: { borderRadius: 10, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface, padding: 14 },
+  error: { color: c.err, fontSize: 12, marginTop: 6 },
+  empty: { color: c.muted, fontSize: 13 },
+  list: { padding: 16, gap: 8, paddingBottom: 32 },
+  card: { borderRadius: 8, borderWidth: 1, borderColor: c.line, backgroundColor: c.panel, padding: 14 },
   read: { opacity: 0.55 },
-  cardTitle: { color: c.text, fontSize: 14 },
-  cardBody: { color: c.textMuted, fontSize: 12, marginTop: 5 },
+  cardTitle: { color: c.fg, fontSize: 14 },
+  cardBody: { color: c.muted, fontSize: 12, marginTop: 5 },
 })

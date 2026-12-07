@@ -121,7 +121,7 @@ Design: ADR 0003 (private notes). Ships in the order attention, CLI, resume, sec
 | # | Task | Status | Evidence | Gaps |
 |---|---|---|---|---|
 | 1 | derived attention on runs and sessions, `GET /attention` | ✅ | `internal/store/attention.go`, `internal/api/attention.go` | |
-| 2 | attention fan-out to chat, web rail and mobile badge | ✅ | `openAttention`, `AnnounceRequeued`, Needs you rail, mobile Approvals badge; `TestRequeuedRunsAreAnnounced` | |
+| 2 | attention fan-out to chat, web rail and mobile badge | ✅ | `openAttention`, `AnnounceRequeued`, Needs you rail, mobile Needs you filter; `TestRequeuedRunsAreAnnounced` | |
 | 3 | CLI `wait / events / answer / approve / attention / capture` | ✅ | `cmd/tandemesh/attend.go`, exit codes in `docs/getting-started.md` | `capture` lists task pull requests only, not session PRs |
 | 4 | run resume columns, captured from `agent.session.started` | ✅ | `internal/store/resume.go`; worktree path read from `worktrees` | |
 | 5 | scheduler affinity: planned vs lost, `resumeGrace` | ✅ | `TestLostRunWaitsForItsMachineThenStartsFresh`, `TestInterruptedRunWaitsUntilItsMachineReturns` | grace is plane-wide; a per-agent or per-automation override is not planned until someone needs it |

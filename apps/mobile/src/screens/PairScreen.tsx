@@ -1,6 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
 import {
-  ActivityIndicator,
   Alert,
   Modal,
   PermissionsAndroid,
@@ -17,11 +16,13 @@ import { useI18n } from '../lib/i18n'
 import { isNetworkError, userFacingError } from '../lib/errors'
 import { useTheme, type ThemeColors } from '../lib/theme'
 import { exchangePairing, parsePairingLink, type PairingHost } from '../lib/api'
+import { withHost, type MobileSession } from '../lib/session'
+import { Button } from '../components/Button'
 
 interface Props {
   initialHost?: string
   initialCode?: string
-  onPaired: (host: string, token: string) => void
+  onPaired: (session: MobileSession) => void
 }
 
 export function PairScreen({ initialHost, initialCode, onPaired }: Props) {
@@ -45,10 +46,12 @@ export function PairScreen({ initialHost, initialCode, onPaired }: Props) {
     setError('')
     let lastError: unknown = null
     try {
+      // Sequential on purpose: the code is single-use, so a parallel exchange would burn it.
       for (const candidate of candidates) {
         try {
           const result = await exchangePairing(candidate.url, codeValue, deviceName, Platform.OS)
-          onPaired(candidate.url, result.token)
+          const hosts = candidates.map((entry) => entry.url)
+          onPaired(withHost({ host: candidate.url, token: result.token, hosts }, candidate.url))
           return
         } catch (nextError) {
           lastError = nextError
@@ -74,7 +77,7 @@ export function PairScreen({ initialHost, initialCode, onPaired }: Props) {
     if (Platform.OS === 'android') {
       const granted = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.CAMERA)
       if (granted !== PermissionsAndroid.RESULTS.GRANTED) {
-        setScanError('Camera permission is required to scan the pairing QR code.')
+        setScanError(t('pair.cameraDenied'))
         return
       }
     }
@@ -89,12 +92,13 @@ export function PairScreen({ initialHost, initialCode, onPaired }: Props) {
     if (!value) return
     const parsed = parsePairingLink(value)
     if (!parsed.host || !parsed.code) {
-      setScanError('This is not a Tandemesh pairing QR code.')
+      setScanError(t('pair.notPairingCode'))
       return
     }
     scanLock.current = true
     setScanLocked(true)
-    const candidates = parsed.hosts?.length ? parsed.hosts : [{ url: parsed.host }]
+    // The address picked on the desktop goes first; the rest are fallbacks for other networks.
+    const candidates = [{ url: parsed.host }, ...(parsed.hosts ?? []).filter((entry) => entry.url !== parsed.host)]
     setHost(candidates[0].url)
     setCode(parsed.code)
     setScanning(false)
@@ -106,50 +110,49 @@ export function PairScreen({ initialHost, initialCode, onPaired }: Props) {
       <View style={styles.content}>
         <View style={styles.card}>
           <Text style={styles.brand}>Tandemesh</Text>
-          <Text style={styles.title}>Pair this device</Text>
+          <Text style={styles.title}>{t('pair.title')}</Text>
           <Text style={styles.hint}>
-            Scan the QR code in desktop Settings → Mobile devices, or enter the address and code below.
+            {t('pair.hint')}
           </Text>
 
-          <Pressable style={styles.scanButton} onPress={() => void openScanner()}>
-            <Text style={styles.scanButtonText}>Scan pairing QR code</Text>
-          </Pressable>
+          <Button label={t('pair.scan')} onPress={() => void openScanner()} style={styles.scanButton} />
           {scanError && !scanning ? <Text style={styles.error}>{scanError}</Text> : null}
 
-          <Text style={styles.label}>Host</Text>
+          <Text style={styles.label}>{t('pair.host')}</Text>
           <TextInput
             value={host}
             onChangeText={setHost}
             autoCapitalize="none"
             autoCorrect={false}
             placeholder="http://192.168.1.10:8080"
-            placeholderTextColor="#6b7280"
+            placeholderTextColor={colors.faint}
             style={styles.input}
           />
 
-          <Text style={styles.label}>Pairing code</Text>
+          <Text style={styles.label}>{t('pair.code')}</Text>
           <TextInput
             value={code}
             onChangeText={setCode}
             autoCapitalize="characters"
             autoCorrect={false}
             placeholder="ABCD-EFGH"
-            placeholderTextColor="#6b7280"
+            placeholderTextColor={colors.faint}
             style={styles.input}
           />
 
-          <Text style={styles.label}>Device name</Text>
+          <Text style={styles.label}>{t('pair.device')}</Text>
           <TextInput value={deviceName} onChangeText={setDeviceName} style={styles.input} />
 
           {error ? <Text style={styles.error}>{error}</Text> : null}
 
-          <Pressable
+          <Button
+            label={t('pair.action')}
+            variant="primary"
+            loading={busy}
+            disabled={!host.trim() || !code.trim()}
             onPress={pair}
-            disabled={busy || !host.trim() || !code.trim()}
-            style={[styles.button, (busy || !host.trim() || !code.trim()) && styles.buttonDisabled]}
-          >
-            {busy ? <ActivityIndicator color="#0b0d12" /> : <Text style={styles.buttonText}>Pair</Text>}
-          </Pressable>
+            style={styles.button}
+          />
         </View>
       </View>
 
@@ -162,19 +165,19 @@ export function PairScreen({ initialHost, initialCode, onPaired }: Props) {
             scanThrottleDelay={500}
             allowedBarcodeTypes={['qr']}
             onReadCode={onReadCode}
-            onError={(event) => setScanError(event.nativeEvent.errorMessage || 'Camera failed to start.')}
+            onError={(event) => setScanError(event.nativeEvent.errorMessage || t('pair.cameraFailed'))}
           />
           <View pointerEvents="none" style={styles.scanFrame} />
           <View style={styles.scannerOverlay} pointerEvents="box-none">
-            <Text style={styles.scannerTitle}>Scan the desktop QR code</Text>
+            <Text style={styles.scannerTitle}>{t('pair.scanTitle')}</Text>
             {scanError ? <Text style={styles.scannerError}>{scanError}</Text> : null}
-            {scanLocked ? <Text style={styles.scannerHint}>Pairing…</Text> : null}
+            {scanLocked ? <Text style={styles.scannerHint}>{t('pair.pairing')}</Text> : null}
             <Pressable
               style={styles.scannerClose}
               onPress={() => setScanning(false)}
               disabled={scanLocked}
             >
-              <Text style={styles.scannerCloseText}>Cancel</Text>
+              <Text style={styles.scannerCloseText}>{t('common.cancel')}</Text>
             </Pressable>
           </View>
         </View>
@@ -186,35 +189,24 @@ export function PairScreen({ initialHost, initialCode, onPaired }: Props) {
 const makeStyles = (c: ThemeColors) =>
   StyleSheet.create({
     content: { flex: 1, justifyContent: 'center', padding: 20 },
-    card: { borderRadius: 16, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface, padding: 20 },
-    brand: { color: c.textMuted, fontSize: 13, letterSpacing: 2, textTransform: 'uppercase' },
-    title: { color: c.text, fontSize: 26, fontWeight: '600', marginTop: 8 },
-    hint: { color: c.textMuted, fontSize: 13, lineHeight: 19, marginTop: 8, marginBottom: 16 },
-    scanButton: {
-      borderRadius: 10,
-      borderWidth: 1,
-      borderColor: c.borderStrong,
-      backgroundColor: c.surfaceAlt,
-      alignItems: 'center',
-      paddingVertical: 12,
-      marginBottom: 6,
-    },
-    scanButtonText: { color: c.text, fontSize: 14, fontWeight: '600' },
-    label: { color: c.textMuted, fontSize: 11, textTransform: 'uppercase', letterSpacing: 1, marginTop: 10, marginBottom: 5 },
+    card: { borderRadius: 12, borderWidth: 1, borderColor: c.line, backgroundColor: c.panel, padding: 20 },
+    brand: { color: c.muted, fontSize: 13, letterSpacing: 2, textTransform: 'uppercase' },
+    title: { color: c.fg, fontSize: 26, fontWeight: '600', marginTop: 8 },
+    hint: { color: c.muted, fontSize: 13, lineHeight: 19, marginTop: 8, marginBottom: 16 },
+    scanButton: { marginBottom: 6 },
+    label: { color: c.muted, fontSize: 11, textTransform: 'uppercase', letterSpacing: 1, marginTop: 10, marginBottom: 5 },
     input: {
-      borderRadius: 8,
+      borderRadius: 6,
       borderWidth: 1,
-      borderColor: c.borderStrong,
-      backgroundColor: c.surfaceAlt,
-      color: c.text,
+      borderColor: c.line2,
+      backgroundColor: c.panel2,
+      color: c.fg,
       paddingHorizontal: 12,
       paddingVertical: 10,
       fontSize: 14,
     },
-    error: { color: c.danger, fontSize: 12, marginTop: 12 },
-    button: { marginTop: 20, alignItems: 'center', borderRadius: 8, backgroundColor: c.accent, paddingVertical: 12 },
-    buttonDisabled: { opacity: 0.4 },
-    buttonText: { color: c.accentText, fontSize: 14, fontWeight: '600' },
+    error: { color: c.err, fontSize: 12, marginTop: 12 },
+    button: { marginTop: 20 },
     scanFrame: {
       position: 'absolute',
       left: '50%',
@@ -223,8 +215,9 @@ const makeStyles = (c: ThemeColors) =>
       width: 260,
       height: 260,
       borderWidth: 2,
-      borderColor: '#5eead4',
-      borderRadius: 16,
+      // Over the camera feed, so fixed light colours rather than theme tokens.
+      borderColor: '#f5f5f5',
+      borderRadius: 12,
     },
     scannerRoot: { flex: 1, backgroundColor: '#000' },
     scannerOverlay: {
@@ -238,11 +231,11 @@ const makeStyles = (c: ThemeColors) =>
       gap: 10,
     },
     scannerTitle: { color: '#fff', fontSize: 18, fontWeight: '600', textAlign: 'center' },
-    scannerHint: { color: '#d1fae5', fontSize: 13 },
-    scannerError: { color: '#fecaca', fontSize: 13, textAlign: 'center' },
+    scannerHint: { color: '#e8e8e8', fontSize: 13 },
+    scannerError: { color: '#eb5757', fontSize: 13, textAlign: 'center' },
     scannerClose: {
       marginTop: 8,
-      borderRadius: 8,
+      borderRadius: 6,
       backgroundColor: 'rgba(0,0,0,0.55)',
       borderWidth: 1,
       borderColor: 'rgba(255,255,255,0.25)',

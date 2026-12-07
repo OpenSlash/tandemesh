@@ -6,7 +6,7 @@ export function ThemedStatusBar() {
   return (
     <StatusBar
       barStyle={isDark ? 'light-content' : 'dark-content'}
-      backgroundColor={colors.background}
+      backgroundColor={colors.bg}
     />
   )
 }

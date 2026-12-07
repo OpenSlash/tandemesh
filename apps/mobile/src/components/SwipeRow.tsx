@@ -67,7 +67,7 @@ export function SwipeRow({ children, actions }: { children: React.ReactNode; act
 
 const makeStyles = (c: ThemeColors) =>
   StyleSheet.create({
-    wrap: { overflow: 'hidden', backgroundColor: c.surface },
+    wrap: { overflow: 'hidden', backgroundColor: c.panel },
     actions: {
       position: 'absolute',
       top: 0,
@@ -78,5 +78,5 @@ const makeStyles = (c: ThemeColors) =>
     },
     action: { flex: 1, alignItems: 'center', justifyContent: 'center' },
     actionText: { color: '#fff', fontSize: 12, fontWeight: '600' },
-    front: { backgroundColor: c.surface },
+    front: { backgroundColor: c.panel },
   })

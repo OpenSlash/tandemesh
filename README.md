@@ -77,7 +77,7 @@ daemon that owns the workspace, the agent process, Git and the filesystem.
   - **Web** control panel with a visual workflow editor.
   - **Desktop** app for Windows and macOS that runs everything locally, with tray and autostart.
   - **Mobile** app for Android, iOS and HarmonyOS to follow sessions, review diffs and approve on
-    the go.
+    the go ([guide](docs/mobile.md)).
 - **Storage:** SQLite by default, Postgres optional.
 
 ## Quick start
@@ -122,7 +122,7 @@ with exactly your permissions. See [AI tools (MCP)](docs/mcp.md) for the setup.
 
 User guides live in [`docs/`](docs/README.md): [getting started](docs/getting-started.md),
 [where the plane runs](docs/plane.md), [platforms](docs/integrations.md), [machines](docs/machines.md),
-[plugins](docs/plugins.md) and [AI tools](docs/mcp.md).
+[mobile app](docs/mobile.md), [plugins](docs/plugins.md) and [AI tools](docs/mcp.md).
 
 ## Configuration
 

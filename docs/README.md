@@ -8,6 +8,8 @@ on tasks from the trackers you already use.
   between them.
 - [Machines](machines.md): connect more computers, install agents on them, upgrade and remove
   them.
+- [Mobile app](mobile.md): pair a phone, stay connected across networks, answer approvals on
+  the go.
 - [Platforms](integrations.md): connect GitHub, Jira, Slack and the rest, one page each.
 - [Integration plugins](plugins.md): add platforms Tandemesh does not ship with.
 - [AI tools (MCP)](mcp.md): let Claude Code, Codex or another assistant set Tandemesh up and move

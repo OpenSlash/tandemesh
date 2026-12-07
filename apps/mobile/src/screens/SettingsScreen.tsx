@@ -5,11 +5,17 @@ import { useTheme, type ThemeColors, type ThemeMode } from '../lib/theme'
 import { useI18n, type Lang } from '../lib/i18n'
 import { useSession } from '../lib/SessionContext'
 import { useWorkspace } from '../lib/WorkspaceContext'
+import { useConnection } from '../components/ConnectionGate'
+import { HostList } from '../components/HostList'
+import { Button } from '../components/Button'
+import { NotificationBell } from '../components/NotificationBell'
+import { PlaneOverview } from '../components/PlaneOverview'
 
 const APP_VERSION = '0.1.0'
 
 export function SettingsScreen() {
-  const { host, onSignOut } = useSession()
+  const { onSignOut } = useSession()
+  const { host, hosts, switchHost } = useConnection()
   const { workspace, workspaces } = useWorkspace()
   const { t, lang, setLang } = useI18n()
   const { colors, mode, setMode } = useTheme()
@@ -26,18 +32,25 @@ export function SettingsScreen() {
     <Screen>
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.header}>
-          <Text style={styles.brand}>Tandemesh</Text>
-          <Text style={styles.title}>{t('settings.title')}</Text>
+          <View style={styles.headerText}>
+            <Text style={styles.brand}>Tandemesh</Text>
+            <Text style={styles.title}>{t('settings.title')}</Text>
+          </View>
+          <NotificationBell />
         </View>
 
         <View style={styles.card}>
-          <Text style={styles.label}>{t('settings.plane')}</Text>
-          <Text style={styles.value}>{host}</Text>
+          <HostList hosts={hosts} current={host} onPick={switchHost} />
+        </View>
+
+        <View style={styles.card}>
           <Text style={styles.label}>{t('settings.workspace')}</Text>
           <Text style={styles.value}>{workspace.name}</Text>
           <Text style={styles.label}>{t('settings.workspaces')}</Text>
           <Text style={styles.value}>{workspaces.map((item) => item.name).join(', ')}</Text>
         </View>
+
+        <PlaneOverview />
 
         <View style={styles.card}>
           <Text style={styles.label}>{t('settings.language')}</Text>
@@ -83,9 +96,7 @@ export function SettingsScreen() {
           <Text style={styles.value}>{Platform.OS}</Text>
         </View>
 
-        <Pressable style={styles.button} onPress={confirmSignOut}>
-          <Text style={styles.buttonText}>{t('settings.unpair')}</Text>
-        </Pressable>
+        <Button label={t('settings.unpair')} variant="danger" onPress={confirmSignOut} style={styles.button} />
       </ScrollView>
     </Screen>
   )
@@ -93,17 +104,17 @@ export function SettingsScreen() {
 
 const makeStyles = (c: ThemeColors) => StyleSheet.create({
   content: { paddingBottom: 130 },
-  header: { paddingHorizontal: 20, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: c.border },
-  brand: { color: c.textMuted, fontSize: 10, letterSpacing: 2, textTransform: 'uppercase' },
-  title: { color: c.text, fontSize: 20, fontWeight: '600', marginTop: 2 },
-  card: { marginHorizontal: 16, marginTop: 16, borderRadius: 10, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface, padding: 14, gap: 4 },
-  label: { color: c.textMuted, fontSize: 10, textTransform: 'uppercase', letterSpacing: 1, marginTop: 6 },
-  value: { color: c.text, fontSize: 13 },
+  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: c.line },
+  headerText: { flex: 1 },
+  brand: { color: c.muted, fontSize: 10, letterSpacing: 2, textTransform: 'uppercase' },
+  title: { color: c.fg, fontSize: 20, fontWeight: '600', marginTop: 2 },
+  card: { marginHorizontal: 16, marginTop: 16, borderRadius: 8, borderWidth: 1, borderColor: c.line, backgroundColor: c.panel, padding: 14, gap: 4 },
+  label: { color: c.muted, fontSize: 10, textTransform: 'uppercase', letterSpacing: 1, marginTop: 6 },
+  value: { color: c.fg, fontSize: 13 },
   langRow: { flexDirection: 'row', gap: 8, marginTop: 6 },
-  langButton: { flex: 1, borderRadius: 7, borderWidth: 1, borderColor: c.borderStrong, alignItems: 'center', paddingVertical: 9 },
-  langActive: { borderColor: c.borderStrong, backgroundColor: c.surfaceAlt },
-  langText: { color: c.textMuted, fontSize: 12 },
-  langTextActive: { color: c.text, fontWeight: '600' },
-  button: { marginHorizontal: 16, marginTop: 20, borderRadius: 8, borderWidth: 1, borderColor: c.dangerBorder, backgroundColor: c.dangerBg, alignItems: 'center', paddingVertical: 12 },
-  buttonText: { color: c.danger, fontSize: 13, fontWeight: '600' },
+  langButton: { flex: 1, borderRadius: 6, borderWidth: 1, borderColor: c.line2, alignItems: 'center', paddingVertical: 9 },
+  langActive: { borderColor: c.line2, backgroundColor: c.panel2 },
+  langText: { color: c.muted, fontSize: 12 },
+  langTextActive: { color: c.fg, fontWeight: '600' },
+  button: { marginHorizontal: 16, marginTop: 20 },
 })

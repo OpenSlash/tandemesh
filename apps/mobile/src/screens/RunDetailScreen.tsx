@@ -1,9 +1,19 @@
-import { useEffect, useMemo, useState } from 'react'
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { ActivityIndicator, Alert, Linking, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { AttentionPanel } from '../components/Attention'
+import { Button } from '../components/Button'
+import { StatusBadge } from '../components/Status'
 import { TandemeshClient, type Run } from '../lib/api'
 import { useRouter } from '../lib/RouterContext'
 import { useTheme, type ThemeColors } from '../lib/theme'
 import { useSession } from '../lib/SessionContext'
+import { userFacingError } from '../lib/errors'
+import { useI18n } from '../lib/i18n'
+
+const TERMINAL = ['succeeded', 'failed', 'cancelled']
+// The web refreshes a run every 2 s; the transcript endpoint returns only the latest
+// events, so polling stays cheap while the run is live.
+const LIVE_POLL_MS = 2500
 
 interface TranscriptEntry {
   kind: string
@@ -13,6 +23,7 @@ interface TranscriptEntry {
 }
 
 export function RunDetailScreen() {
+  const { t } = useI18n()
   const { params } = useRouter()
   const { colors } = useTheme()
   const styles = useMemo(() => makeStyles(colors), [colors])
@@ -25,64 +36,134 @@ export function RunDetailScreen() {
   const [entries, setEntries] = useState<TranscriptEntry[]>([])
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
+  const [reload, setReload] = useState(0)
+  const [acting, setActing] = useState('')
+  const [actionError, setActionError] = useState('')
+  const scrollRef = useRef<ScrollView>(null)
+  // Follow new transcript entries only while the reader is at the bottom.
+  const atBottom = useRef(true)
+  const live = run ? !TERMINAL.includes(run.status) : false
 
   useEffect(() => {
     let cancelled = false
     const load = async () => {
       try {
-        const [runResult, transcript] = await Promise.all([
-          client.run(id),
-          client.runTranscript(id),
-        ])
+        const [runResult, transcript] = await Promise.all([client.run(id), client.runTranscript(id)])
         if (!cancelled) {
           setRun(runResult)
           setEntries(transcript.items ?? [])
+          setError('')
         }
       } catch (nextError) {
-        if (!cancelled) setError(nextError instanceof Error ? nextError.message : 'Failed to load run')
+        // A failed poll keeps what is on screen; only the first load shows the error.
+        if (!cancelled) setError(userFacingError(nextError, t))
       } finally {
         if (!cancelled) setLoading(false)
       }
     }
     void load()
+    const timer = live ? setInterval(() => void load(), LIVE_POLL_MS) : null
     return () => {
       cancelled = true
+      if (timer) clearInterval(timer)
     }
-  }, [client, id])
+  }, [client, id, t, reload, live])
+
+  useEffect(() => {
+    if (live && atBottom.current) scrollRef.current?.scrollToEnd({ animated: true })
+  }, [entries.length, live])
+
+  const act = async (key: string, action: () => Promise<void>) => {
+    setActing(key)
+    setActionError('')
+    try {
+      await action()
+    } catch (nextError) {
+      setActionError(userFacingError(nextError, t))
+    } finally {
+      setActing('')
+    }
+  }
+
+  const confirmCancel = () =>
+    Alert.alert(t('run.cancel'), t('run.cancelConfirm'), [
+      { text: t('run.keep'), style: 'cancel' },
+      {
+        text: t('run.cancel'),
+        style: 'destructive',
+        onPress: () =>
+          void act('cancel', async () => {
+            await client.cancelRun(id)
+            setReload((n) => n + 1)
+          }),
+      },
+    ])
+
+  const retry = () =>
+    act('retry', async () => {
+      const next = await client.retryRun(id)
+      router.navigate('RunDetail', { id: next.id })
+    })
 
   if (loading) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator color="#d6d9e0" />
+        <ActivityIndicator color={colors.muted} />
       </View>
     )
   }
-  if (error || !run) {
+  if (!run) {
     return (
       <View style={styles.center}>
-        <Text style={styles.error}>{error || 'Run not found'}</Text>
+        <Text style={styles.error}>{error || t('run.notFound')}</Text>
       </View>
     )
   }
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-      <Text style={styles.title}>{run.status}</Text>
+    <ScrollView
+      ref={scrollRef}
+      style={styles.screen}
+      contentContainerStyle={styles.content}
+      scrollEventThrottle={200}
+      onScroll={({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }) => {
+        atBottom.current = contentOffset.y + layoutMeasurement.height >= contentSize.height - 80
+      }}
+    >
+      {run.attention ? (
+        <AttentionPanel attention={run.attention} sessionId={run.sessionId} onResolved={() => setReload((n) => n + 1)} style={styles.attention} />
+      ) : null}
+      <View style={styles.statusRow}>
+        <StatusBadge status={run.status} />
+        {live ? <Text style={styles.live}>{t('run.live')}</Text> : null}
+      </View>
+      {error ? <Text style={styles.error}>{error}</Text> : null}
       <Text style={styles.meta}>{run.agentId || run.id}</Text>
-      <Pressable style={styles.diffButton} onPress={() => router.navigate('Diff', { id: run.id })}>\n        <Text style={styles.diffButtonText}>View diff</Text>
-      </Pressable>
+      <View style={styles.actions}>
+        <Button label={t('run.viewDiff')} size="sm" onPress={() => router.navigate('Diff', { id: run.id })} />
+        {run.work?.url ? (
+          <Button label={t('run.openSource')} size="sm" onPress={() => void Linking.openURL(run.work?.url ?? '')} />
+        ) : null}
+        {TERMINAL.includes(run.status) ? null : (
+          <Button label={t('run.cancel')} variant="danger" size="sm" loading={acting === 'cancel'} onPress={confirmCancel} />
+        )}
+        {run.status === 'failed' || run.status === 'cancelled' ? (
+          <Button label={t('run.retry')} size="sm" loading={acting === 'retry'} onPress={() => void retry()} />
+        ) : null}
+      </View>
+      {actionError ? <Text style={styles.error}>{actionError}</Text> : null}
       {run.errorMessage ? <Text style={styles.error}>{run.errorMessage}</Text> : null}
 
       {run.prompt ? (
         <>
-          <Text style={styles.section}>Prompt</Text>
+          <Text style={styles.section}>{t('run.prompt')}</Text>
           <Text style={styles.prompt}>{run.prompt}</Text>
         </>
       ) : null}
 
-      <Text style={styles.section}>Transcript</Text>
+      <Text style={styles.section}>{t('run.transcript')}</Text>
       {entries.length === 0 ? (
-        <Text style={styles.empty}>No transcript yet.</Text>
+        <Text style={styles.empty}>{t('run.noTranscript')}</Text>
       ) : (
         entries.map((entry) => (
           <View key={`${entry.seq}-${entry.kind}`} style={styles.entry}>
@@ -96,18 +177,19 @@ export function RunDetailScreen() {
 }
 
 const makeStyles = (c: ThemeColors) => StyleSheet.create({
-  screen: { flex: 1, backgroundColor: c.background },
+  screen: { flex: 1, backgroundColor: c.bg },
   content: { padding: 20 },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: c.background, padding: 24 },
-  title: { color: c.text, fontSize: 22, fontWeight: '600', textTransform: 'capitalize' },
-  meta: { color: c.textMuted, fontSize: 11, marginTop: 6 },
-  diffButton: { alignSelf: 'flex-start', marginTop: 14, borderRadius: 7, borderWidth: 1, borderColor: '#2a3040', paddingHorizontal: 12, paddingVertical: 7 },
-  diffButtonText: { color: c.textSecondary, fontSize: 12 },
-  error: { color: c.danger, fontSize: 12, marginTop: 12 },
-  section: { color: c.text, fontSize: 15, fontWeight: '600', marginTop: 26, marginBottom: 8 },
-  prompt: { color: c.textSecondary, fontSize: 12, lineHeight: 18 },
-  empty: { color: c.textMuted, fontSize: 12 },
-  entry: { borderRadius: 8, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface, padding: 10, marginBottom: 8 },
-  kind: { color: c.textSoft, fontSize: 10, textTransform: 'uppercase', letterSpacing: 1 },
-  text: { color: c.textSecondary, fontSize: 12, lineHeight: 18, marginTop: 4 },
+  attention: { marginBottom: 16 },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: c.bg, padding: 24 },
+  meta: { color: c.muted, fontSize: 11, marginTop: 6 },
+  statusRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  live: { color: c.faint, fontSize: 11 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14 },
+  error: { color: c.err, fontSize: 12, marginTop: 12 },
+  section: { color: c.fg, fontSize: 15, fontWeight: '600', marginTop: 26, marginBottom: 8 },
+  prompt: { color: c.fgSoft, fontSize: 12, lineHeight: 18 },
+  empty: { color: c.muted, fontSize: 12 },
+  entry: { borderRadius: 8, borderWidth: 1, borderColor: c.line, backgroundColor: c.panel, padding: 10, marginBottom: 8 },
+  kind: { color: c.faint, fontSize: 10, textTransform: 'uppercase', letterSpacing: 1 },
+  text: { color: c.fgSoft, fontSize: 12, lineHeight: 18, marginTop: 4 },
 })

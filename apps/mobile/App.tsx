@@ -8,7 +8,7 @@ import { ThemeProvider, useTheme } from './src/lib/theme'
 function ThemedRoot({ children }: PropsWithChildren) {
   const { colors } = useTheme()
   return (
-    <View style={[styles.root, { backgroundColor: colors.background }]}>
+    <View style={[styles.root, { backgroundColor: colors.bg }]}>
       <ThemedStatusBar />
       {children}
     </View>
@@ -27,7 +27,6 @@ export default function App() {
   }
   // Load the native-stack app lazily so HarmonyOS never initializes
   // react-native-screens or safe-area-context native modules.
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
   const NativeApp = require('./src/NativeApp').default
   return (
     <ThemeProvider>

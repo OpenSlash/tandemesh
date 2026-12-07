@@ -5,4 +5,5 @@ export type RootStackParamList = {
   Diff: { id: string }
   SessionDetail: { id: string }
   Conversation: { id: string }
+  Notifications: undefined
 }

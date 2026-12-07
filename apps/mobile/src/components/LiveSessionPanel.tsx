@@ -12,12 +12,13 @@ import {
   View,
 } from 'react-native'
 import { Bot, Info, List, Send, ShieldQuestion, Square, X } from 'lucide-react-native'
-import { useTheme, type ThemeColors } from '../lib/theme'
+import { useTheme, tint, type ThemeColors } from '../lib/theme'
 import { useI18n } from '../lib/i18n'
 import { isNetworkError, userFacingError } from '../lib/errors'
 import { removePreference } from '../lib/preferences'
 import { useSession } from '../lib/SessionContext'
 import { TandemeshClient, type Conversation, type FileEntry, type NativeProcess, type TranscriptMessage } from '../lib/api'
+import { Button } from './Button'
 
 type Role = 'user' | 'assistant' | 'system' | 'permission'
 type Kind = 'text' | 'thinking' | 'tool' | 'plan' | 'command' | 'permission' | 'turn-start' | 'turn-end'
@@ -119,11 +120,11 @@ function ThinkingRow({ text, color }: { text: string; color: string }) {
   const { t } = useI18n()
   const [open, setOpen] = useState(false)
   return (
-    <View style={{ marginLeft: 38 }}>
+    <View style={thinkingStyles.row}>
       <Pressable onPress={() => setOpen((value) => !value)}>
-        <Text style={{ color, fontSize: 11 }}>{open ? '▾' : '▸'} {t('live.thinkingLabel')}</Text>
+        <Text style={[thinkingStyles.label, { color }]}>{open ? '▾' : '▸'} {t('live.thinkingLabel')}</Text>
       </Pressable>
-      {open ? <Text style={{ color, fontSize: 11, fontStyle: 'italic', marginTop: 4 }}>{text}</Text> : null}
+      {open ? <Text style={[thinkingStyles.text, { color }]}>{text}</Text> : null}
     </View>
   )
 }
@@ -158,7 +159,6 @@ export function LiveSessionPanel({
   const [nativeOpen, setNativeOpen] = useState(false)
   const [nativeProcesses, setNativeProcesses] = useState<NativeProcess[]>([])
   const [nativeLoading, setNativeLoading] = useState(false)
-  const [connecting, setConnecting] = useState(false)
   const [input, setInput] = useState('')
   const [messages, setMessages] = useState<Message[]>([])
   const [permission, setPermission] = useState<Message | null>(null)
@@ -173,8 +173,6 @@ export function LiveSessionPanel({
   const [sandboxMode, setSandboxMode] = useState('')
   const [runtimeModels, setRuntimeModels] = useState<string[]>([])
   const [files, setFiles] = useState<FileEntry[]>([])
-  const [mention, setMention] = useState<string | null>(null)
-  const [showCommands, setShowCommands] = useState(false)
   const socket = useRef<WebSocket | null>(null)
   const nextID = useRef(1)
   const scroll = useRef<ScrollView>(null)
@@ -233,7 +231,6 @@ export function LiveSessionPanel({
     if (reset) setMessages([])
     setPermission(null)
     setController(true)
-    setConnecting(true)
     const effectiveURL = targetURL.trim()
     const effectiveToken = targetToken.trim()
     let target = effectiveURL
@@ -243,15 +240,12 @@ export function LiveSessionPanel({
       socket.current = next
       next.onopen = () => {
         setConnected(true)
-        setConnecting(false)
       }
       next.onerror = () => {
         notifyError(t('live.connectionFailed'))
-        setConnecting(false)
       }
       next.onclose = () => {
         setConnected(false)
-        setConnecting(false)
       }
       next.onmessage = (event) => {
         let msg: WireMessage
@@ -306,7 +300,6 @@ export function LiveSessionPanel({
       }
     } catch (nextError) {
       notifyError(nextError instanceof Error ? nextError.message : String(nextError))
-      setConnecting(false)
     }
   }
 
@@ -318,8 +311,8 @@ export function LiveSessionPanel({
     if (!conversationId) return
     setResuming(true)
     try {
-      const conversation = await new TandemeshClient(host, planeToken).resumeConversation(conversationId)
-      if (conversation.hostId) setActiveHostId(conversation.hostId)
+      const resumed = await new TandemeshClient(host, planeToken).resumeConversation(conversationId)
+      if (resumed.hostId) setActiveHostId(resumed.hostId)
     } catch (nextError) {
       if (isNetworkError(nextError)) {
         notifyNetworkError(() => void resumeConnection())
@@ -397,14 +390,12 @@ export function LiveSessionPanel({
 
   const updateInput = (value: string) => {
     setInput(value)
-    const commandMode = /[\/\\／＼⁄∕]/.test(value) && !value.includes(' ')
-    setShowCommands(commandMode)
+    const commandMode = /[/\\／＼⁄∕]/.test(value) && !value.includes(' ')
     if (commandMode) Keyboard.dismiss()
     setCommandOpen(commandMode)
     const match = value.match(/[@＠]([^\s@]*)$/)
     if (match && conversation?.cwd) {
       const query = match[1]
-      setMention(query)
       Keyboard.dismiss()
       setFileOpen(true)
       new TandemeshClient(host, planeToken)
@@ -418,7 +409,6 @@ export function LiveSessionPanel({
           setFileOpen(true)
         })
     } else {
-      setMention(null)
       setFileOpen(false)
       setFiles([])
     }
@@ -427,14 +417,12 @@ export function LiveSessionPanel({
   const applyFile = (file: FileEntry) => {
     const at = input.lastIndexOf('@')
     setInput(`${input.slice(0, at)}@${file.rel} `)
-    setMention(null)
     setFiles([])
   }
 
   const commands = ['/clear', '/compact', '/model', '/permissions', '/help']
   const applyCommand = (command: string) => {
     setInput(`${command} `)
-    setShowCommands(false)
   }
 
   const send = () => {
@@ -563,20 +551,20 @@ export function LiveSessionPanel({
         <View style={styles.header}>
           {onOpenSessions ? (
             <Pressable onPress={onOpenSessions} hitSlop={10} style={styles.infoButton} accessibilityLabel={t('live.switchConversation')}>
-              <List color={colors.textMuted} size={21} />
+              <List color={colors.muted} size={21} />
             </Pressable>
           ) : null}
-          <View style={{ flex: 1 }}>
+          <View style={styles.fill}>
             <Text style={styles.title} numberOfLines={1}>{conversation?.title ?? t('live.title')}</Text>
             <Text style={styles.subtitle} numberOfLines={1}>
               {conversation?.runtimeId ?? 'agent'} · {conversation?.cwd ?? ''} · {connected ? t('live.connected') : t('live.disconnected')}
             </Text>
           </View>
           <Pressable onPress={() => setDetailOpen(true)} hitSlop={10} accessibilityLabel={t('live.details')} style={styles.infoButton}>
-            <Info color={colors.textMuted} size={20} />
+            <Info color={colors.muted} size={20} />
           </Pressable>
           <Pressable onPress={onClose} hitSlop={10} accessibilityLabel={t('live.close')}>
-            <X color={colors.textMuted} size={20} />
+            <X color={colors.muted} size={20} />
           </Pressable>
         </View>
 
@@ -595,9 +583,12 @@ export function LiveSessionPanel({
             </View>
           )}
           {!connected && nativeOwner === 'terminal' ? (
-            <Pressable style={styles.nativeTakeoverButton} onPress={() => void openNativeProcesses()}>
-              <Text style={styles.nativeTakeoverText}>{t('live.nativeTakeover')}</Text>
-            </Pressable>
+            <Button
+              label={t('live.nativeTakeover')}
+              size="sm"
+              onPress={() => void openNativeProcesses()}
+              style={styles.nativeTakeoverButton}
+            />
           ) : null}
           {messages.length === 0 &&
             readonlyMessages.map((message, index) => (
@@ -623,13 +614,13 @@ export function LiveSessionPanel({
             if (message.role === 'permission') {
               return (
                 <View key={message.id} style={styles.permissionBubble}>
-                  <ShieldQuestion color={colors.text} size={14} />
+                  <ShieldQuestion color={colors.fg} size={14} />
                   <Text style={styles.bubbleText}>{message.text}</Text>
                 </View>
               )
             }
             if (message.kind === 'thinking') {
-              return <ThinkingRow key={message.id} text={message.text} color={colors.textMuted} />
+              return <ThinkingRow key={message.id} text={message.text} color={colors.muted} />
             }
             if (message.kind === 'tool') {
               return (
@@ -656,7 +647,7 @@ export function LiveSessionPanel({
             return (
               <View key={message.id} style={styles.assistantRow}>
                 <View style={styles.agentAvatar}>
-                  <Bot color={colors.textMuted} size={13} />
+                  <Bot color={colors.muted} size={13} />
                 </View>
                 <Text style={styles.assistantText}>{message.text}</Text>
               </View>
@@ -664,7 +655,7 @@ export function LiveSessionPanel({
           })}
           {working && (
             <View style={styles.workingRow}>
-              <ActivityIndicator color={colors.textMuted} size="small" />
+              <ActivityIndicator color={colors.muted} size="small" />
               <Text style={styles.workingText}>{t('live.working')}</Text>
             </View>
           )}
@@ -691,34 +682,34 @@ export function LiveSessionPanel({
                   ? t('live.webControls')
                   : t('live.otherControls')}
             </Text>
-            <Pressable
-              style={styles.leaseButton}
+            <Button
+              label={t('live.takeover')}
+              variant="primary"
+              size="sm"
               onPress={() => socket.current?.send(JSON.stringify({ type: 'control', payload: { action: 'takeover' } }))}
-            >
-              <Text style={styles.leaseButtonText}>{t('live.takeover')}</Text>
-            </Pressable>
+            />
           </View>
         )}
 
         {permission && (
           <View style={styles.permissionBar}>
-            <ShieldQuestion color={colors.text} size={16} />
+            <ShieldQuestion color={colors.fg} size={16} />
             <Text style={styles.permissionText}>{t('live.permissionPrompt')}</Text>
-            <Pressable style={styles.approve} onPress={() => respond(true)}>
-              <Text style={styles.approveText}>{t('live.approve')}</Text>
-            </Pressable>
-            <Pressable style={styles.deny} onPress={() => respond(false)}>
-              <Text style={styles.denyText}>{t('live.deny')}</Text>
-            </Pressable>
+            <Button label={t('live.approve')} variant="primary" size="sm" onPress={() => respond(true)} />
+            <Button label={t('live.deny')} variant="danger" size="sm" onPress={() => respond(false)} />
           </View>
         )}
 
         {conversationId && !connected && (
         <View style={styles.reconnectBar}>
           <Text style={styles.reconnectText}>{t('live.disconnected')}</Text>
-          <Pressable style={styles.reconnectButton} disabled={resuming} onPress={() => void resumeConnection()}>
-            <Text style={styles.reconnectButtonText}>{resuming ? t('live.resuming') : t('live.reconnect')}</Text>
-          </Pressable>
+          <Button
+            label={resuming ? t('live.resuming') : t('live.reconnect')}
+            variant="primary"
+            size="sm"
+            loading={resuming}
+            onPress={() => void resumeConnection()}
+          />
         </View>
       )}
 
@@ -751,7 +742,7 @@ export function LiveSessionPanel({
             if (key === '/' || key === '\\\\') setCommandOpen(true)
           }}
           placeholder={t('live.placeholder')}
-          placeholderTextColor={colors.textMuted}
+          placeholderTextColor={colors.muted}
           multiline
         />
         <View style={styles.composerToolbar}>
@@ -765,14 +756,14 @@ export function LiveSessionPanel({
             <Text style={styles.configChipText}>{t('live.sandboxMode')}</Text>
           </Pressable>
           {queue.length > 0 ? <Text style={styles.queueText}>{queue.length} {t('live.queued')}</Text> : null}
-          <View style={{ flex: 1 }} />
+          <View style={styles.fill} />
           {working && (
             <Pressable onPress={interrupt} hitSlop={8} style={styles.iconButton}>
-              <Square color={colors.textMuted} size={18} />
+              <Square color={colors.muted} size={18} />
             </Pressable>
           )}
           <Pressable onPress={send} disabled={!input.trim()} style={[styles.sendButton, !input.trim() && styles.sendButtonDisabled]}>
-            <Send color={colors.accentText} size={20} />
+            <Send color={colors.actionFg} size={20} />
           </Pressable>
         </View>
       </View>
@@ -782,11 +773,11 @@ export function LiveSessionPanel({
         <Pressable style={styles.detailBackdrop} onPress={() => setDetailOpen(false)}>
           <View style={styles.detailSheet}>
             <Text style={styles.detailTitle}>{t('live.details')}</Text>
-            <Text style={styles.detailRow}>runtime · {conversation?.runtimeId ?? '—'}</Text>
-            <Text style={styles.detailRow}>agent · {conversation?.agentId ?? '—'}</Text>
-            <Text style={styles.detailRow}>cwd · {conversation?.cwd ?? '—'}</Text>
-            <Text style={styles.detailRow}>status · {connected ? t('live.connected') : t('live.disconnected')}</Text>
-            <Text style={styles.detailRow}>model · {currentModel || 'default'}</Text>
+            <Text style={styles.detailRow}>{t('live.detail.runtime')} · {conversation?.runtimeId ?? '—'}</Text>
+            <Text style={styles.detailRow}>{t('live.detail.agent')} · {conversation?.agentId ?? '—'}</Text>
+            <Text style={styles.detailRow}>{t('live.detail.cwd')} · {conversation?.cwd ?? '—'}</Text>
+            <Text style={styles.detailRow}>{t('live.detail.status')} · {connected ? t('live.connected') : t('live.disconnected')}</Text>
+            <Text style={styles.detailRow}>{t('live.detail.model')} · {currentModel || t('live.detail.defaultModel')}</Text>
             <Text style={styles.detailRow}>permission · {permissionMode}</Text>
             <Text style={styles.detailRow}>sandbox · {sandboxMode || 'default'}</Text>
           </View>
@@ -842,7 +833,7 @@ export function LiveSessionPanel({
       <Modal visible={commandOpen} transparent animationType="slide" onRequestClose={() => setCommandOpen(false)}>
         <Pressable style={styles.detailBackdrop} onPress={() => setCommandOpen(false)}>
           <View style={styles.detailSheet}>
-            <Text style={styles.detailTitle}>Commands</Text>
+            <Text style={styles.detailTitle}>{t('live.commands')}</Text>
             {commands.map((command) => (
               <Pressable
                 key={command}
@@ -862,7 +853,7 @@ export function LiveSessionPanel({
       <Modal visible={fileOpen} transparent animationType="slide" onRequestClose={() => setFileOpen(false)}>
         <Pressable style={styles.detailBackdrop} onPress={() => setFileOpen(false)}>
           <View style={styles.detailSheet}>
-            <Text style={styles.detailTitle}>Files</Text>
+            <Text style={styles.detailTitle}>{t('live.files')}</Text>
             {files.length === 0 ? <Text style={styles.detailRow}>{t('live.noFiles')}</Text> : null}
             {files.slice(0, 12).map((file) => (
               <Pressable
@@ -901,9 +892,16 @@ export function LiveSessionPanel({
   )
 }
 
+const thinkingStyles = StyleSheet.create({
+  row: { marginLeft: 38 },
+  label: { fontSize: 11 },
+  text: { fontSize: 11, fontStyle: 'italic', marginTop: 4 },
+})
+
 const makeStyles = (c: ThemeColors) =>
   StyleSheet.create({
-    root: { flex: 1, backgroundColor: c.background },
+    root: { flex: 1, backgroundColor: c.bg },
+    fill: { flex: 1 },
     header: {
       flexDirection: 'row',
       alignItems: 'flex-start',
@@ -911,76 +909,76 @@ const makeStyles = (c: ThemeColors) =>
       paddingTop: 18,
       paddingBottom: 12,
       borderBottomWidth: 1,
-      borderBottomColor: c.border,
+      borderBottomColor: c.line,
       gap: 12,
     },
-    title: { color: c.text, fontSize: 19, fontWeight: '600' },
-    subtitle: { color: c.textMuted, fontSize: 11, marginTop: 3 },
+    title: { color: c.fg, fontSize: 19, fontWeight: '600' },
+    subtitle: { color: c.muted, fontSize: 11, marginTop: 3 },
     list: { flex: 1 },
     listContent: { paddingHorizontal: 12, paddingVertical: 6, gap: 8 },
-    empty: { color: c.textMuted, textAlign: 'center', marginTop: 32, fontSize: 12 },
+    empty: { color: c.muted, textAlign: 'center', marginTop: 32, fontSize: 12 },
     userRow: { alignItems: 'flex-end' },
     userBubble: {
       maxWidth: '85%',
-      borderRadius: 14,
-      backgroundColor: c.userBubble,
+      borderRadius: 16,
+      backgroundColor: c.panel2,
       paddingHorizontal: 13,
       paddingVertical: 9,
     },
     commandBubble: { borderRadius: 8 },
-    userText: { color: c.text, fontSize: 13, lineHeight: 19 },
+    userText: { color: c.fg, fontSize: 13, lineHeight: 19 },
     permissionBubble: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 6,
       alignSelf: 'center',
-      backgroundColor: c.dangerBg,
+      backgroundColor: tint(c.err, 0.12),
       borderWidth: 1,
-      borderColor: c.dangerBorder,
+      borderColor: tint(c.err, 0.35),
       borderRadius: 8,
       paddingHorizontal: 10,
       paddingVertical: 7,
     },
-    bubbleText: { color: c.text, fontSize: 12, lineHeight: 17, flexShrink: 1 },
+    bubbleText: { color: c.fg, fontSize: 12, lineHeight: 17, flexShrink: 1 },
     turnDivider: { flexDirection: 'row', alignItems: 'center', gap: 8, marginVertical: 4 },
-    turnLine: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: c.border },
-    turnLabel: { color: c.textMuted, fontSize: 9, textTransform: 'uppercase', letterSpacing: 1 },
+    turnLine: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: c.line },
+    turnLabel: { color: c.muted, fontSize: 9, textTransform: 'uppercase', letterSpacing: 1 },
     toolCard: {
       marginLeft: 38,
       borderRadius: 8,
       borderWidth: 1,
-      borderColor: c.border,
-      backgroundColor: c.surfaceAlt,
+      borderColor: c.line,
+      backgroundColor: c.panel2,
       paddingHorizontal: 10,
       paddingVertical: 7,
     },
-    toolLabel: { color: c.textMuted, fontSize: 9, textTransform: 'uppercase', letterSpacing: 1, marginBottom: 3 },
-    toolText: { color: c.textMuted, fontSize: 11, fontFamily: 'monospace' },
+    toolLabel: { color: c.muted, fontSize: 9, textTransform: 'uppercase', letterSpacing: 1, marginBottom: 3 },
+    toolText: { color: c.muted, fontSize: 11, fontFamily: 'monospace' },
     planCard: {
       marginLeft: 38,
       borderRadius: 8,
       borderWidth: 1,
-      borderColor: c.border,
+      borderColor: c.line,
       paddingHorizontal: 10,
       paddingVertical: 7,
     },
-    planText: { color: c.text, fontSize: 11.5 },
-    systemText: { marginLeft: 38, color: c.textMuted, fontSize: 10, textTransform: 'uppercase', letterSpacing: 1 },
+    planText: { color: c.fg, fontSize: 11.5 },
+    systemText: { marginLeft: 38, color: c.muted, fontSize: 10, textTransform: 'uppercase', letterSpacing: 1 },
     assistantRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
     agentAvatar: {
       width: 24,
       height: 24,
       borderRadius: 12,
       borderWidth: 1,
-      borderColor: c.border,
+      borderColor: c.line,
       alignItems: 'center',
       justifyContent: 'center',
       marginTop: 1,
     },
-    assistantText: { flex: 1, color: c.text, fontSize: 13, lineHeight: 20 },
+    assistantText: { flex: 1, color: c.fg, fontSize: 13, lineHeight: 20 },
     workingRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginLeft: 38, paddingVertical: 6 },
-    workingText: { color: c.textMuted, fontSize: 11.5 },
-    queueText: { color: c.textMuted, fontSize: 10.5 },
+    workingText: { color: c.muted, fontSize: 11.5 },
+    queueText: { color: c.muted, fontSize: 10.5 },
     permissionBar: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -989,11 +987,11 @@ const makeStyles = (c: ThemeColors) =>
       marginBottom: 6,
       borderRadius: 8,
       borderWidth: 1,
-      borderColor: c.dangerBorder,
-      backgroundColor: c.dangerBg,
+      borderColor: tint(c.err, 0.35),
+      backgroundColor: tint(c.err, 0.12),
       padding: 8,
     },
-    permissionText: { color: c.text, fontSize: 11, flex: 1 },
+    permissionText: { color: c.fg, fontSize: 11, flex: 1 },
     leaseBar: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -1002,53 +1000,44 @@ const makeStyles = (c: ThemeColors) =>
       marginBottom: 6,
       borderRadius: 8,
       borderWidth: 1,
-      borderColor: c.borderStrong,
-      backgroundColor: c.surfaceAlt,
+      borderColor: c.line2,
+      backgroundColor: c.panel2,
       padding: 8,
     },
-    leaseText: { color: c.textMuted, fontSize: 11, flex: 1 },
+    leaseText: { color: c.muted, fontSize: 11, flex: 1 },
     typingBar: { paddingHorizontal: 16, paddingVertical: 5 },
-    typingText: { color: c.textMuted, fontSize: 10.5, fontStyle: 'italic' },
-    readonlyBanner: { borderRadius: 7, backgroundColor: c.surfaceAlt, paddingHorizontal: 10, paddingVertical: 7, marginBottom: 10 },
-    readonlyBannerText: { color: c.textMuted, fontSize: 10.5, textAlign: 'center' },
+    typingText: { color: c.muted, fontSize: 10.5, fontStyle: 'italic' },
+    readonlyBanner: { borderRadius: 6, backgroundColor: c.panel2, paddingHorizontal: 10, paddingVertical: 7, marginBottom: 10 },
+    readonlyBannerText: { color: c.muted, fontSize: 10.5, textAlign: 'center' },
     readonlyRow: { marginBottom: 12 },
-    readonlyRole: { color: c.textMuted, fontSize: 9, fontWeight: '700', marginBottom: 3 },
-    readonlyText: { color: c.text, fontSize: 13, lineHeight: 20 },
-    nativeTakeoverButton: { alignSelf: 'flex-start', borderRadius: 7, borderWidth: 1, borderColor: c.border, backgroundColor: c.surfaceAlt, paddingHorizontal: 10, paddingVertical: 7, marginBottom: 10 },
-    nativeTakeoverText: { color: c.text, fontSize: 11.5 },
-    leaseButton: { backgroundColor: c.accent, borderRadius: 6, paddingHorizontal: 10, paddingVertical: 6 },
-    leaseButtonText: { color: c.text, fontSize: 11, fontWeight: '600' },
-    approve: { backgroundColor: c.accent, borderRadius: 6, paddingHorizontal: 10, paddingVertical: 6 },
-    approveText: { color: c.text, fontSize: 11, fontWeight: '600' },
-    deny: { borderWidth: 1, borderColor: c.borderStrong, borderRadius: 6, paddingHorizontal: 10, paddingVertical: 6 },
-    denyText: { color: c.textMuted, fontSize: 11 },
+    readonlyRole: { color: c.muted, fontSize: 9, fontWeight: '700', marginBottom: 3 },
+    readonlyText: { color: c.fg, fontSize: 13, lineHeight: 20 },
+    nativeTakeoverButton: { alignSelf: 'flex-start', marginBottom: 10 },
     reconnectBar: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 10,
       borderTopWidth: 1,
-      borderTopColor: c.border,
-      backgroundColor: c.surfaceAlt,
+      borderTopColor: c.line,
+      backgroundColor: c.panel2,
       paddingHorizontal: 14,
       paddingVertical: 9,
     },
-    reconnectText: { flex: 1, color: c.textMuted, fontSize: 11.5 },
-    reconnectButton: { backgroundColor: c.accent, borderRadius: 6, paddingHorizontal: 11, paddingVertical: 6 },
-    reconnectButtonText: { color: c.accentText, fontSize: 11, fontWeight: '600' },
+    reconnectText: { flex: 1, color: c.muted, fontSize: 11.5 },
     composerShell: {
       marginHorizontal: 12,
       marginBottom: 12,
       marginTop: 6,
-      borderRadius: 22,
+      borderRadius: 16,
       borderWidth: 1,
-      borderColor: c.borderStrong,
-      backgroundColor: c.surface,
+      borderColor: c.line2,
+      backgroundColor: c.panel,
       paddingHorizontal: 12,
       paddingTop: 10,
       paddingBottom: 8,
     },
     composerInput: {
-      color: c.text,
+      color: c.fg,
       fontSize: 14,
       lineHeight: 20,
       minHeight: 38,
@@ -1065,10 +1054,10 @@ const makeStyles = (c: ThemeColors) =>
       alignItems: 'flex-end',
       gap: 8,
       borderTopWidth: 1,
-      borderTopColor: c.border,
+      borderTopColor: c.line,
       paddingHorizontal: 12,
       paddingVertical: 10,
-      backgroundColor: c.surfaceAlt,
+      backgroundColor: c.panel2,
     },
     input: {
       flex: 1,
@@ -1076,9 +1065,9 @@ const makeStyles = (c: ThemeColors) =>
       minHeight: 38,
       borderRadius: 8,
       borderWidth: 1,
-      borderColor: c.borderStrong,
-      backgroundColor: c.surface,
-      color: c.text,
+      borderColor: c.line2,
+      backgroundColor: c.panel,
+      color: c.fg,
       fontSize: 13,
       paddingHorizontal: 10,
       paddingVertical: 8,
@@ -1089,7 +1078,7 @@ const makeStyles = (c: ThemeColors) =>
       width: 42,
       height: 42,
       borderRadius: 21,
-      backgroundColor: c.accent,
+      backgroundColor: c.action, borderWidth: 1, borderColor: c.actionBorder,
       alignItems: 'center',
       justifyContent: 'center',
       marginBottom: 2,
@@ -1101,40 +1090,40 @@ const makeStyles = (c: ThemeColors) =>
       paddingHorizontal: 12,
       paddingTop: 8,
       borderTopWidth: 1,
-      borderTopColor: c.border,
-      backgroundColor: c.background,
+      borderTopColor: c.line,
+      backgroundColor: c.bg,
     },
     configChip: {
       borderRadius: 6,
       borderWidth: 1,
-      borderColor: c.border,
-      backgroundColor: c.surfaceAlt,
+      borderColor: c.line,
+      backgroundColor: c.panel2,
       paddingHorizontal: 8,
       paddingVertical: 5,
     },
-    configChipText: { color: c.textMuted, fontSize: 10.5 },
+    configChipText: { color: c.muted, fontSize: 10.5 },
     suggestions: {      borderTopWidth: 1,
-      borderTopColor: c.border,
-      backgroundColor: c.surfaceAlt,
+      borderTopColor: c.line,
+      backgroundColor: c.panel2,
       paddingVertical: 4,
       maxHeight: 210,
     },
     suggestionRow: { paddingHorizontal: 16, paddingVertical: 8 },
-    suggestionText: { color: c.text, fontSize: 12.5 },
+    suggestionText: { color: c.fg, fontSize: 12.5 },
     detailBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
     detailSheet: {
-      backgroundColor: c.background,
+      backgroundColor: c.bg,
       borderTopLeftRadius: 18,
       borderTopRightRadius: 18,
       padding: 18,
       paddingBottom: 32,
       gap: 6,
     },
-    detailTitle: { color: c.text, fontSize: 18, fontWeight: '600', marginBottom: 6 },
-    detailRow: { color: c.textMuted, fontSize: 11.5, marginTop: 2 },
-    detailLabel: { color: c.textMuted, fontSize: 10, textTransform: 'uppercase', letterSpacing: 1, marginTop: 12 },
+    detailTitle: { color: c.fg, fontSize: 18, fontWeight: '600', marginBottom: 6 },
+    detailRow: { color: c.muted, fontSize: 11.5, marginTop: 2 },
+    detailLabel: { color: c.muted, fontSize: 10, textTransform: 'uppercase', letterSpacing: 1, marginTop: 12 },
     chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 },
-    chip: { borderRadius: 6, borderWidth: 1, borderColor: c.border, paddingHorizontal: 9, paddingVertical: 6 },
-    chipActive: { borderColor: c.accent, backgroundColor: c.surfaceAlt },
-    chipText: { color: c.text, fontSize: 11 },
+    chip: { borderRadius: 6, borderWidth: 1, borderColor: c.line, paddingHorizontal: 9, paddingVertical: 6 },
+    chipActive: { borderColor: c.accent, backgroundColor: c.panel2 },
+    chipText: { color: c.fg, fontSize: 11 },
   })

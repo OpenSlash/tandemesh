@@ -9,12 +9,10 @@ function harmonyStorage(): {
   setItem: (key: string, value: string) => Promise<void>
   removeItem: (key: string) => Promise<void>
 } {
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
   return require('@react-native-ohos/async-storage').default
 }
 
 function keychain(): typeof import('react-native-keychain') {
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
   return require('react-native-keychain') as typeof import('react-native-keychain')
 }
 

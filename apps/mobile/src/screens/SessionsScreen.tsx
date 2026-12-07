@@ -11,18 +11,24 @@ import {
   Text,
   TextInput,
   View,
-  useWindowDimensions,
 } from 'react-native'
 import { Screen } from '../components/Screen'
-import { useTheme, type ThemeColors } from '../lib/theme'
+import { tint, useTheme, type ThemeColors } from '../lib/theme'
 import { TandemeshClient, type Agent, type Conversation, type DirectoryListing, type HistoryEntry, type LiveHost, type Machine } from '../lib/api'
-import { Bot, Check, ChevronDown, ChevronRight, Cpu, RotateCcw, Sparkles, Terminal, Trash2, Unplug, Wifi, WifiOff } from 'lucide-react-native'
+import { Bot, Check, ChevronDown, ChevronRight, Cpu, RotateCcw, Sparkles, Terminal, Wifi, WifiOff } from 'lucide-react-native'
 import { SwipeRow } from '../components/SwipeRow'
 import { useSession } from '../lib/SessionContext'
 import { useWorkspace } from '../lib/WorkspaceContext'
 import { useI18n } from '../lib/i18n'
 import { userFacingError } from '../lib/errors'
 import { useRouter } from '../lib/RouterContext'
+import { Button } from '../components/Button'
+import { useStatusLabel } from '../components/Status'
+import { AttentionList } from '../components/Attention'
+import { Segmented } from '../components/FilterChips'
+import { AgentSessionList } from '../components/WorkLists'
+import { NotificationBell } from '../components/NotificationBell'
+import { useBadges } from '../lib/useBadges'
 
 function RuntimeGlyph({ id, color, size = 16 }: { id: string; color: string; size?: number }) {
   switch (id.toLowerCase()) {
@@ -44,6 +50,7 @@ export function SessionsScreen() {
   const { t } = useI18n()
   const router = useRouter()
   const { colors } = useTheme()
+  const statusLabel = useStatusLabel()
   const styles = useMemo(() => makeStyles(colors), [colors])
   const [client] = useState(() => new TandemeshClient(host, token))
   const [conversations, setConversations] = useState<Conversation[]>([])
@@ -69,8 +76,8 @@ export function SessionsScreen() {
   const [folderLoading, setFolderLoading] = useState(false)
   const [creating, setCreating] = useState(false)
   const [openingId, setOpeningId] = useState('')
-  const { width } = useWindowDimensions()
-  const columns = width >= 700 ? 2 : 1
+  const [view, setView] = useState<'conversations' | 'agent' | 'needsYou'>('conversations')
+  const { needsYou } = useBadges()
 
   const load = async () => {
     try {
@@ -312,14 +319,27 @@ export function SessionsScreen() {
           <Text style={styles.brand}>Tandemesh</Text>
           <Text style={styles.title}>{t('live.conversationsTitle')}</Text>
         </View>
-        <Pressable style={styles.newButton} onPress={() => void openCreate()}>
-          <Text style={styles.newButtonText}>{t('live.start')}</Text>
-        </Pressable>
+        <Button label={t('live.start')} variant="primary" size="sm" onPress={() => void openCreate()} />
+        <NotificationBell />
       </View>
 
-      {loading ? (
+      <Segmented
+        value={view}
+        onChange={setView}
+        items={[
+          { key: 'conversations', label: t('sessions.viewConversations') },
+          { key: 'agent', label: t('sessions.viewAgent') },
+          { key: 'needsYou', label: t('sessions.filterNeedsYou'), count: needsYou },
+        ]}
+      />
+
+      {view === 'needsYou' ? (
+        <AttentionList />
+      ) : view === 'agent' ? (
+        <AgentSessionList />
+      ) : loading ? (
         <View style={styles.center}>
-          <ActivityIndicator color={colors.textMuted} />
+          <ActivityIndicator color={colors.muted} />
         </View>
       ) : (
         <FlatList
@@ -329,7 +349,7 @@ export function SessionsScreen() {
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
-              tintColor={colors.textMuted}
+              tintColor={colors.muted}
               onRefresh={() => {
                 setRefreshing(true)
                 void load()
@@ -344,18 +364,19 @@ export function SessionsScreen() {
             return (
               <View style={styles.group}>
                 <View style={styles.groupHeader}>
-                  {hostOnline ? <Wifi color="#22c55e" size={12} /> : <WifiOff color={colors.textMuted} size={12} />}
+                  {hostOnline ? <Wifi color={colors.ok} size={12} /> : <WifiOff color={colors.muted} size={12} />}
                   <Text style={styles.groupTitle}>
                     {machine?.name ?? (groupMachineId === '-' ? 'Host' : groupMachineId)}
                     {runtime?.name ? ` · ${runtime.name}` : groupRuntimeId !== '-' ? ` · ${groupRuntimeId}` : ''}
                   </Text>
-                  {hostOnline ? <Text style={styles.onlineText}>online</Text> : null}
+                  {hostOnline ? <Text style={styles.onlineText}>{t('live.statusOnline')}</Text> : null}
                 </View>
                 <View style={styles.rows}>
                   {items.map((conversation) => {
                     const agent = agents.find((entry) => entry.id === conversation.agentId)
                     const online = liveHosts.some((entry) => entry.id === conversation.hostId)
                     const recoverable = conversation.status === 'disconnected' && Boolean(conversation.backendSessionId)
+                    const statusColor = online ? colors.ok : recoverable ? colors.warn : colors.muted
                     const statusText =
                       conversation.status === 'closed'
                         ? t('live.statusClosed')
@@ -372,27 +393,27 @@ export function SessionsScreen() {
                             ? [
                                 {
                                   label: t('live.resume'),
-                                  color: '#2563eb',
+                                  color: colors.info,
                                   onPress: () => void openConversation(conversation),
                                 },
                               ]
                             : [
                                 {
                                   label: t('live.disconnect'),
-                                  color: '#d97706',
+                                  color: colors.warn,
                                   onPress: () => disconnect(conversation),
                                 },
                               ]),
                           {
                             label: t('common.delete'),
-                            color: colors.danger,
+                            color: colors.err,
                             onPress: () => remove(conversation),
                           },
                         ]}
                       >
                         <Pressable style={styles.row} onPress={() => void openConversation(conversation)}>
                           <View style={styles.runtimeIcon}>
-                            <RuntimeGlyph id={conversation.runtimeId} color={colors.text} size={17} />
+                            <RuntimeGlyph id={conversation.runtimeId} color={colors.fg} size={17} />
                           </View>
                           <View style={styles.rowBody}>
                             <Text style={styles.rowTitle} numberOfLines={1}>
@@ -405,24 +426,21 @@ export function SessionsScreen() {
                           </View>
                           <View style={styles.rowStatus}>
                             {openingId === conversation.id ? (
-                              <ActivityIndicator color={colors.textMuted} size="small" />
+                              <ActivityIndicator color={colors.muted} size="small" />
                             ) : (
                               <>
                                 <Text
-                                  style={[
-                                    styles.statusText,
-                                    { color: online ? '#22c55e' : recoverable ? '#f59e0b' : colors.textMuted },
-                                  ]}
+                                  style={[styles.statusText, { color: statusColor }]}
                                 >
                                   {statusText}
                                 </Text>
                                 {recoverable ? (
                                   <View style={styles.resumePill}>
-                                    <RotateCcw color="#f59e0b" size={12} />
+                                    <RotateCcw color={colors.warn} size={12} />
                                     <Text style={styles.resumePillText}>{t('live.resume')}</Text>
                                   </View>
                                 ) : (
-                                  <ChevronRight color={colors.textMuted} size={15} />
+                                  <ChevronRight color={colors.muted} size={15} />
                                 )}
                               </>
                             )}
@@ -463,18 +481,18 @@ export function SessionsScreen() {
                 }}
               >
                 <Text style={styles.agentName}>{machine.name}</Text>
-                <Text style={styles.agentMeta}>{machine.status}</Text>
+                <Text style={styles.agentMeta}>{statusLabel(machine.status)}</Text>
               </Pressable>
             ))}
             <Text style={styles.sectionLabel}>{t('live.runtimeLabel')}</Text>
             <Pressable style={styles.dropdown} onPress={() => setRuntimeOpen((open) => !open)}>
-              <View style={{ flex: 1 }}>
+              <View style={styles.fill}>
                 <Text style={styles.agentName}>{selectedRuntime?.name ?? t('live.selectRuntime')}</Text>
                 <Text style={styles.agentMeta}>
                   {selectedRuntime ? selectedRuntime.version || selectedRuntime.id : t('live.selectRuntime')}
                 </Text>
               </View>
-              <ChevronDown color={colors.textMuted} size={17} />
+              <ChevronDown color={colors.muted} size={17} />
             </Pressable>
             {runtimeOpen && (
               <View style={styles.dropdownMenu}>
@@ -487,7 +505,7 @@ export function SessionsScreen() {
                       setRuntimeOpen(false)
                     }}
                   >
-                    <View style={{ flex: 1 }}>
+                    <View style={styles.fill}>
                       <Text style={styles.agentName}>{runtime.name}</Text>
                       <Text style={styles.agentMeta}>{runtime.version || runtime.id}</Text>
                     </View>
@@ -504,7 +522,7 @@ export function SessionsScreen() {
               value={title}
               onChangeText={setTitle}
               placeholder={t('live.hostName')}
-              placeholderTextColor={colors.textMuted}
+              placeholderTextColor={colors.muted}
               style={styles.input}
             />
             <Pressable style={styles.folderButton} onPress={() => void openFolder(cwd)}>
@@ -524,16 +542,14 @@ export function SessionsScreen() {
               </Text>
             </Pressable>
             <View style={styles.dialogActions}>
-              <Pressable style={styles.cancel} onPress={() => setCreateOpen(false)}>
-                <Text style={styles.cancelText}>{t('common.cancel')}</Text>
-              </Pressable>
-              <Pressable
-                style={[styles.create, (!selectedAgent || creating) && styles.disabled]}
-                disabled={!selectedAgent || creating}
+              <Button label={t('common.cancel')} variant="ghost" onPress={() => setCreateOpen(false)} />
+              <Button
+                label={creating ? t('live.starting') : t('live.start')}
+                variant="primary"
+                loading={creating}
+                disabled={!selectedAgent}
                 onPress={() => void create()}
-              >
-                <Text style={styles.createText}>{creating ? t('live.starting') : t('live.start')}</Text>
-              </Pressable>
+              />
             </View>
           </View>
         </Pressable>
@@ -544,7 +560,7 @@ export function SessionsScreen() {
           <View style={styles.dialog}>
             <Text style={styles.dialogTitle}>{t('live.resumeHistory')}</Text>
             <ScrollView style={styles.historyList}>
-              {historyLoading ? <ActivityIndicator color={colors.textMuted} /> : null}
+              {historyLoading ? <ActivityIndicator color={colors.muted} /> : null}
               {historyItems.map((entry) => (
                 <Pressable key={`${entry.agent}-${entry.id}`} style={styles.historyRow} onPress={() => void resumeHistory(entry)}>
                   <Text style={styles.agentName} numberOfLines={1}>{entry.title}</Text>
@@ -554,9 +570,7 @@ export function SessionsScreen() {
               {!historyLoading && historyItems.length === 0 ? <Text style={styles.warn}>{t('live.noHistory')}</Text> : null}
             </ScrollView>
             <View style={styles.dialogActions}>
-              <Pressable style={styles.cancel} onPress={() => setHistoryOpen(false)}>
-                <Text style={styles.cancelText}>{t('common.cancel')}</Text>
-              </Pressable>
+              <Button label={t('common.cancel')} variant="ghost" onPress={() => setHistoryOpen(false)} />
             </View>
           </View>
         </Pressable>
@@ -573,7 +587,7 @@ export function SessionsScreen() {
               </Pressable>
             ) : null}
             <ScrollView style={styles.folderList}>
-              {folderLoading ? <ActivityIndicator color={colors.textMuted} /> : null}
+              {folderLoading ? <ActivityIndicator color={colors.muted} /> : null}
               {(folder?.path ? folder.entries : folder?.roots ?? []).map((entry) => (
                 <Pressable
                   key={entry.path}
@@ -590,20 +604,17 @@ export function SessionsScreen() {
               ))}
             </ScrollView>
             <View style={styles.dialogActions}>
-              <Pressable style={styles.cancel} onPress={() => setFolderOpen(false)}>
-                <Text style={styles.cancelText}>{t('common.cancel')}</Text>
-              </Pressable>
-              <Pressable
-                style={[styles.create, !folder?.path && styles.disabled]}
+              <Button label={t('common.cancel')} variant="ghost" onPress={() => setFolderOpen(false)} />
+              <Button
+                label={t('live.useFolder')}
+                variant="primary"
                 disabled={!folder?.path}
                 onPress={() => {
                   if (!folder?.path) return
                   setCwd(folder.path)
                   setFolderOpen(false)
                 }}
-              >
-                <Text style={styles.createText}>{t('live.useFolder')}</Text>
-              </Pressable>
+              />
             </View>
           </View>
         </Pressable>
@@ -614,30 +625,30 @@ export function SessionsScreen() {
 
 const makeStyles = (c: ThemeColors) =>
   StyleSheet.create({
+    fill: { flex: 1 },
     header: {
       flexDirection: 'row',
       alignItems: 'center',
+      gap: 8,
       paddingHorizontal: 20,
       paddingVertical: 12,
       borderBottomWidth: 1,
-      borderBottomColor: c.border,
+      borderBottomColor: c.line,
     },
     headerText: { flex: 1 },
-    newButton: { borderRadius: 7, backgroundColor: c.accent, paddingHorizontal: 12, paddingVertical: 8 },
-    newButtonText: { color: c.accentText, fontSize: 11, fontWeight: '600' },
-    brand: { color: c.textMuted, fontSize: 10, letterSpacing: 2, textTransform: 'uppercase' },
-    title: { color: c.text, fontSize: 20, fontWeight: '600', marginTop: 2 },
+    brand: { color: c.muted, fontSize: 10, letterSpacing: 2, textTransform: 'uppercase' },
+    title: { color: c.fg, fontSize: 20, fontWeight: '600', marginTop: 2 },
     center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
-    empty: { color: c.textMuted, fontSize: 13, textAlign: 'center' },
+    empty: { color: c.muted, fontSize: 13, textAlign: 'center' },
     list: { padding: 16, gap: 14, paddingBottom: 120 },
     group: { gap: 8 },
     groupHeader: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 4 },
-    groupTitle: { color: c.textMuted, fontSize: 10, textTransform: 'uppercase', letterSpacing: 1, flex: 1 },
-    onlineText: { color: '#22c55e', fontSize: 10, fontWeight: '600' },
+    groupTitle: { color: c.muted, fontSize: 10, textTransform: 'uppercase', letterSpacing: 1, flex: 1 },
+    onlineText: { color: c.ok, fontSize: 10, fontWeight: '600' },
     rows: {
       borderTopWidth: StyleSheet.hairlineWidth,
       borderBottomWidth: StyleSheet.hairlineWidth,
-      borderColor: c.border,
+      borderColor: c.line,
     },
     row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 8, paddingVertical: 12 },
     runtimeIcon: {
@@ -645,58 +656,58 @@ const makeStyles = (c: ThemeColors) =>
       height: 34,
       borderRadius: 8,
       borderWidth: StyleSheet.hairlineWidth,
-      borderColor: c.border,
+      borderColor: c.line,
       alignItems: 'center',
       justifyContent: 'center',
     },
     rowBody: { flex: 1, minWidth: 0 },
-    rowTitle: { color: c.text, fontSize: 14 },
-    rowMeta: { color: c.textMuted, fontSize: 11, marginTop: 3 },
+    rowTitle: { color: c.fg, fontSize: 14 },
+    rowMeta: { color: c.muted, fontSize: 11, marginTop: 3 },
     rowStatus: { flexDirection: 'row', alignItems: 'center', gap: 4 },
     statusText: { fontSize: 10, fontWeight: '600' },
     resumePill: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 3,
-      borderRadius: 5,
-      backgroundColor: '#f59e0b22',
+      borderRadius: 4,
+      backgroundColor: tint(c.warn, 0.13),
       paddingHorizontal: 6,
       paddingVertical: 3,
     },
-    resumePillText: { color: '#f59e0b', fontSize: 9.5, fontWeight: '600' },
+    resumePillText: { color: c.warn, fontSize: 9.5, fontWeight: '600' },
     backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'center', padding: 24 },
-    dialog: { borderRadius: 12, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface, padding: 18, gap: 8 },
-    dialogTitle: { color: c.text, fontSize: 16, fontWeight: '600', marginBottom: 4 },
+    dialog: { borderRadius: 12, borderWidth: 1, borderColor: c.line, backgroundColor: c.panel, padding: 18, gap: 8 },
+    dialogTitle: { color: c.fg, fontSize: 16, fontWeight: '600', marginBottom: 4 },
     historyButton: {
-      borderRadius: 7,
+      borderRadius: 6,
       borderWidth: 1,
-      borderColor: c.border,
-      backgroundColor: c.surfaceAlt,
+      borderColor: c.line,
+      backgroundColor: c.panel2,
       paddingHorizontal: 10,
       paddingVertical: 8,
     },
-    historyButtonText: { color: c.text, fontSize: 12, textAlign: 'center' },
+    historyButtonText: { color: c.fg, fontSize: 12, textAlign: 'center' },
     historyList: { maxHeight: 380 },
-    historyRow: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.border, paddingVertical: 9 },
-    sectionLabel: { color: c.textMuted, fontSize: 10, textTransform: 'uppercase', letterSpacing: 1, marginTop: 4 },
-    agentRow: { borderRadius: 8, borderWidth: 1, borderColor: c.border, padding: 10 },
-    agentActive: { borderColor: c.borderStrong, backgroundColor: c.surfaceAlt },
+    historyRow: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.line, paddingVertical: 9 },
+    sectionLabel: { color: c.muted, fontSize: 10, textTransform: 'uppercase', letterSpacing: 1, marginTop: 4 },
+    agentRow: { borderRadius: 8, borderWidth: 1, borderColor: c.line, padding: 10 },
+    agentActive: { borderColor: c.line2, backgroundColor: c.panel2 },
     dropdown: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 8,
-      borderRadius: 8,
+      borderRadius: 6,
       borderWidth: 1,
-      borderColor: c.borderStrong,
-      backgroundColor: c.surfaceAlt,
+      borderColor: c.line2,
+      backgroundColor: c.panel2,
       paddingHorizontal: 12,
       paddingVertical: 10,
     },
     dropdownMenu: {
       borderRadius: 8,
       borderWidth: 1,
-      borderColor: c.borderStrong,
-      backgroundColor: c.surface,
+      borderColor: c.line2,
+      backgroundColor: c.panel,
       padding: 4,
       gap: 2,
     },
@@ -708,36 +719,32 @@ const makeStyles = (c: ThemeColors) =>
       paddingHorizontal: 9,
       paddingVertical: 8,
     },
-    dropdownItemActive: { backgroundColor: c.surfaceAlt },
-    agentName: { color: c.text, fontSize: 13 },
-    agentMeta: { color: c.textMuted, fontSize: 10.5, marginTop: 2 },
-    warn: { color: c.textMuted, fontSize: 11 },
+    dropdownItemActive: { backgroundColor: c.panel2 },
+    agentName: { color: c.fg, fontSize: 13 },
+    agentMeta: { color: c.muted, fontSize: 10.5, marginTop: 2 },
+    warn: { color: c.muted, fontSize: 11 },
     input: {
-      borderRadius: 8,
+      borderRadius: 6,
       borderWidth: 1,
-      borderColor: c.borderStrong,
-      backgroundColor: c.surfaceAlt,
-      color: c.text,
+      borderColor: c.line2,
+      backgroundColor: c.panel2,
+      color: c.fg,
       paddingHorizontal: 12,
       paddingVertical: 10,
       fontSize: 13,
       marginTop: 4,
     },
     dialogActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10, marginTop: 8 },
-    cancel: { borderRadius: 7, paddingHorizontal: 12, paddingVertical: 9 },
-    cancelText: { color: c.textMuted, fontSize: 12 },
-    create: { borderRadius: 7, backgroundColor: c.accent, paddingHorizontal: 14, paddingVertical: 9 },
-    createText: { color: c.accentText, fontSize: 12, fontWeight: '600' },
     disabled: { opacity: 0.5 },
     folderButton: {
-      borderRadius: 8,
+      borderRadius: 6,
       borderWidth: 1,
-      borderColor: c.borderStrong,
-      backgroundColor: c.surfaceAlt,
+      borderColor: c.line2,
+      backgroundColor: c.panel2,
       paddingHorizontal: 12,
       paddingVertical: 9,
     },
-    folderLabel: { color: c.textMuted, fontSize: 10, textTransform: 'uppercase', letterSpacing: 1 },
-    folderPath: { color: c.text, fontSize: 12, marginTop: 4 },
+    folderLabel: { color: c.muted, fontSize: 10, textTransform: 'uppercase', letterSpacing: 1 },
+    folderPath: { color: c.fg, fontSize: 12, marginTop: 4 },
     folderList: { maxHeight: 420 },
   })

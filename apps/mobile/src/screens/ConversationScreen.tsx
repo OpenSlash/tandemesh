@@ -6,6 +6,7 @@ import { useSession } from '../lib/SessionContext'
 import { useRouter } from '../lib/RouterContext'
 import { useI18n } from '../lib/i18n'
 import { LiveSessionPanel } from '../components/LiveSessionPanel'
+import { userFacingError } from '../lib/errors'
 
 export function ConversationScreen() {
   const { host, token } = useSession()
@@ -29,8 +30,8 @@ export function ConversationScreen() {
         return client.conversations(result.conversation.workspaceId)
       })
       .then((result) => setConversations(result.items))
-      .catch((nextError) => setError(nextError instanceof Error ? nextError.message : 'Failed to load conversation'))
-  }, [conversationId, client])
+      .catch((nextError) => setError(userFacingError(nextError, t)))
+  }, [conversationId, client, t])
 
   const select = async (target: Conversation) => {
     setPickerOpen(false)
@@ -51,7 +52,7 @@ export function ConversationScreen() {
           <Text style={styles.error}>{error}</Text>
         ) : (
           <>
-            <ActivityIndicator color={colors.textMuted} />
+            <ActivityIndicator color={colors.muted} />
             <Text style={styles.loading}>{t('live.loadingConversation')}</Text>
           </>
         )}
@@ -103,33 +104,33 @@ export function ConversationScreen() {
 
 const makeStyles = (c: ThemeColors) =>
   StyleSheet.create({
-    center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: c.background, padding: 24 },
-    error: { color: c.danger, fontSize: 12, textAlign: 'center' },
-    loading: { color: c.textMuted, fontSize: 12, marginTop: 10 },
+    center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: c.bg, padding: 24 },
+    error: { color: c.err, fontSize: 12, textAlign: 'center' },
+    loading: { color: c.muted, fontSize: 12, marginTop: 10 },
     backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'flex-end' },
     sheet: {
       maxHeight: '70%',
-      backgroundColor: c.background,
+      backgroundColor: c.bg,
       borderTopLeftRadius: 18,
       borderTopRightRadius: 18,
       padding: 18,
       paddingBottom: 28,
     },
-    title: { color: c.text, fontSize: 17, fontWeight: '600', marginBottom: 10 },
+    title: { color: c.fg, fontSize: 17, fontWeight: '600', marginBottom: 10 },
     list: { maxHeight: 420 },
     row: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 10,
       borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: c.border,
+      borderBottomColor: c.line,
       paddingVertical: 11,
       paddingHorizontal: 4,
     },
-    rowActive: { backgroundColor: c.surfaceAlt, borderRadius: 8 },
+    rowActive: { backgroundColor: c.panel2, borderRadius: 8 },
     rowBody: { flex: 1, minWidth: 0 },
-    rowTitle: { color: c.text, fontSize: 13.5 },
-    rowMeta: { color: c.textMuted, fontSize: 10.5, marginTop: 3 },
-    rowStatus: { color: c.textMuted, fontSize: 10 },
-    rowStatusActive: { color: '#22c55e' },
+    rowTitle: { color: c.fg, fontSize: 13.5 },
+    rowMeta: { color: c.muted, fontSize: 10.5, marginTop: 3 },
+    rowStatus: { color: c.muted, fontSize: 10 },
+    rowStatusActive: { color: c.ok },
   })

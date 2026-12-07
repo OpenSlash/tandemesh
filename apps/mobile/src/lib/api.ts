@@ -13,11 +13,16 @@ export interface Workspace {
 
 export interface Task {
   id: string
+  workspaceId?: string
   title: string
   status: string
   assigneeAgentId?: string
+  inboxState?: 'inbox' | 'later' | 'cleared'
+  inboxReadAt?: string
   updatedAt: string
 }
+
+export type InboxState = 'inbox' | 'later' | 'cleared'
 
 export interface AgentSession {
   id: string
@@ -31,6 +36,7 @@ export interface AgentSession {
   status: string
   lastRunStatus?: string
   lastRunId?: string
+  attention?: Attention
   updatedAt: string
 }
 
@@ -109,7 +115,14 @@ export interface Machine {
   id: string
   name: string
   status: string
+  lastSeen?: string
   runtimeDetails?: RuntimeInfo[]
+}
+
+export interface UsageSummary {
+  runs: number
+  inputTokens: number
+  outputTokens: number
 }
 
 export interface Conversation {
@@ -151,13 +164,52 @@ export interface TaskComment {
   createdAt: string
 }
 
+export interface Attention {
+  reason: 'approval' | 'question' | 'interrupted' | 'failed'
+  // The approval, question or notification id; for interrupted, the run id.
+  ref: string
+  since: string
+}
+
+export interface AttentionItem extends Attention {
+  workspaceId: string
+  runId?: string
+  sessionId?: string
+  title: string
+  count?: number
+}
+
+export interface AgentQuestion {
+  id: string
+  sessionId: string
+  runId: string
+  question: string
+  options?: string[]
+  status: string
+}
+
 export interface Run {
   id: string
   status: string
   agentId?: string
   prompt?: string
   errorMessage?: string
+  sessionId?: string
+  attention?: Attention
+  role?: string
+  snapshot?: { title?: string }
+  // The external item the run works on, such as an issue.
+  work?: { provider: string; type?: string; id?: string; url: string }
   createdAt: string
+}
+
+export interface TaskPullRequest {
+  id: string
+  repo: string
+  number: number
+  url: string
+  title: string
+  state: string
 }
 
 interface PairingResponse {
@@ -170,8 +222,42 @@ interface ListResponse<T> {
   items: T[]
 }
 
-function normalizeBaseUrl(value: string) {
+export function normalizeBaseUrl(value: string) {
   return value.trim().replace(/\/+$/, '')
+}
+
+// Unreachable LAN addresses can stall fetch for minutes before the OS gives up.
+const DEFAULT_TIMEOUT_MS = 30000
+export const PROBE_TIMEOUT_MS = 6000
+
+async function fetchWithTimeout(url: string, init: RequestInit = {}, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<Response> {
+  const controller = new AbortController()
+  let timer: ReturnType<typeof setTimeout> | null = null
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      controller.abort()
+      reject(new TandemeshApiError('Cannot reach the desktop app.', 0, 'E_NETWORK'))
+    }, timeoutMs)
+  })
+  try {
+    // The race also covers runtimes whose fetch ignores the abort signal.
+    return await Promise.race([fetch(url, { ...init, signal: controller.signal }), timeout])
+  } catch (error) {
+    if (error instanceof TandemeshApiError) throw error
+    throw new TandemeshApiError('Cannot reach the desktop app.', 0, 'E_NETWORK')
+  } finally {
+    if (timer) clearTimeout(timer)
+  }
+}
+
+async function readJson<T>(response: Response): Promise<T> {
+  if (!response.ok) {
+    const raw = await response.text()
+    const parsed = apiErrorMessage(raw, response.status)
+    throw new TandemeshApiError(parsed.message, response.status, parsed.code)
+  }
+  if (response.status === 204) return undefined as T
+  return (await response.json()) as T
 }
 
 export async function exchangePairing(
@@ -180,22 +266,16 @@ export async function exchangePairing(
   deviceName: string,
   platform: string,
 ): Promise<PairingResponse> {
-  let response: Response
-  try {
-    response = await fetch(`${normalizeBaseUrl(baseUrl)}/api/v1/mobile/pairings/exchange`, {
+  const response = await fetchWithTimeout(
+    `${normalizeBaseUrl(baseUrl)}/api/v1/mobile/pairings/exchange`,
+    {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ code, deviceName, platform }),
-    })
-  } catch {
-    throw new TandemeshApiError('Cannot reach the desktop app.', 0, 'E_NETWORK')
-  }
-  if (!response.ok) {
-    const raw = await response.text()
-    const parsed = apiErrorMessage(raw, response.status)
-    throw new TandemeshApiError(parsed.message, response.status, parsed.code)
-  }
-  return (await response.json()) as PairingResponse
+    },
+    PROBE_TIMEOUT_MS,
+  )
+  return readJson<PairingResponse>(response)
 }
 
 export interface LiveHost {
@@ -237,26 +317,15 @@ export class TandemeshClient {
     private readonly token: string,
   ) {}
 
-  private async request<T>(path: string, init?: RequestInit): Promise<T> {
+  private async request<T>(path: string, init?: RequestInit, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<T> {
     const headers = new Headers(init?.headers)
     headers.set('Authorization', `Bearer ${this.token}`)
-    let response: Response
-    try {
-      response = await fetch(`${normalizeBaseUrl(this.baseUrl)}${path}`, { ...init, headers })
-    } catch {
-      throw new TandemeshApiError('Cannot reach the desktop app.', 0, 'E_NETWORK')
-    }
-    if (!response.ok) {
-      const raw = await response.text()
-      const parsed = apiErrorMessage(raw, response.status)
-      throw new TandemeshApiError(parsed.message, response.status, parsed.code)
-    }
-    if (response.status === 204) return undefined as T
-    return (await response.json()) as T
+    const response = await fetchWithTimeout(`${normalizeBaseUrl(this.baseUrl)}${path}`, { ...init, headers }, timeoutMs)
+    return readJson<T>(response)
   }
 
-  workspaces() {
-    return this.request<ListResponse<Workspace>>('/api/v1/workspaces')
+  workspaces(timeoutMs = DEFAULT_TIMEOUT_MS) {
+    return this.request<ListResponse<Workspace>>('/api/v1/workspaces', undefined, timeoutMs)
   }
 
   liveHosts() {
@@ -266,6 +335,33 @@ export class TandemeshClient {
   tasks(workspaceId: string, status?: string) {
     const query = `workspace=${encodeURIComponent(workspaceId)}${status ? `&status=${encodeURIComponent(status)}` : ''}`
     return this.request<ListResponse<Task>>(`/api/v1/tasks?${query}`)
+  }
+
+  /** My work: tasks in one inbox state, across all workspaces, like the web's inbox. */
+  inbox(state: InboxState) {
+    return this.request<ListResponse<Task>>(`/api/v1/tasks?workspace=all&inbox=${state}`)
+  }
+
+  inboxCounts() {
+    return this.request<{ counts: Record<InboxState, number>; unread: number }>('/api/v1/tasks/inbox/counts?workspace=all')
+  }
+
+  setTaskInbox(id: string, state: InboxState) {
+    return this.request<Task>(`/api/v1/tasks/${encodeURIComponent(id)}/inbox`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ state }),
+    })
+  }
+
+  markTaskRead(id: string) {
+    return this.request<unknown>(`/api/v1/tasks/${encodeURIComponent(id)}/read`, { method: 'POST' })
+  }
+
+  /** Runs across all workspaces; status "attention" lists the runs waiting on a person. */
+  runs(status = '') {
+    const filter = status === 'attention' ? '&attention=1' : status ? `&status=${encodeURIComponent(status)}` : ''
+    return this.request<ListResponse<Run>>(`/api/v1/runs?workspace=all${filter}`)
   }
 
   task(id: string) {
@@ -292,21 +388,46 @@ export class TandemeshClient {
     })
   }
 
-  approvals(workspaceId: string) {
-    return this.request<ListResponse<{ id: string; runId: string; tool: string; risk: string; status: string }>>(
-      `/api/v1/approvals?workspace=${encodeURIComponent(workspaceId)}`,
-    )
-  }
-
   /** Items waiting on the signed-in person, across their workspaces. */
   attention() {
-    return this.request<ListResponse<{ reason: string; ref: string; title: string; runId?: string; sessionId?: string }>>(
-      '/api/v1/attention?workspace=all&mine=1',
-    )
+    return this.request<ListResponse<AttentionItem>>('/api/v1/attention?workspace=all&mine=1')
+  }
+
+  sessionQuestions(sessionId: string) {
+    return this.request<ListResponse<AgentQuestion>>(`/api/v1/sessions/${encodeURIComponent(sessionId)}/questions`)
+  }
+
+  answerQuestion(id: string, answer: string) {
+    return this.request<AgentQuestion>(`/api/v1/questions/${encodeURIComponent(id)}/answer`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ answer }),
+    })
   }
 
   run(id: string) {
     return this.request<Run>(`/api/v1/runs/${id}`)
+  }
+
+  cancelRun(id: string) {
+    return this.request<{ status: string }>(`/api/v1/runs/${encodeURIComponent(id)}/cancel`, { method: 'POST' })
+  }
+
+  // The retry is a new run; its id replaces the old one on screen.
+  retryRun(id: string) {
+    return this.request<Run>(`/api/v1/runs/${encodeURIComponent(id)}/retry`, { method: 'POST' })
+  }
+
+  startTaskRun(id: string, body: { agentId: string; repo: string; prompt?: string }) {
+    return this.request<Run>(`/api/v1/tasks/${encodeURIComponent(id)}/runs`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+  }
+
+  taskPullRequests(id: string) {
+    return this.request<ListResponse<TaskPullRequest>>(`/api/v1/tasks/${encodeURIComponent(id)}/pull-requests`)
   }
 
   runTranscript(id: string) {
@@ -357,6 +478,10 @@ export class TandemeshClient {
 
   machines() {
     return this.request<{ items: Machine[] }>('/api/v1/machines')
+  }
+
+  usage(workspaceId: string, days = 30) {
+    return this.request<UsageSummary>(`/api/v1/usage?workspace=${encodeURIComponent(workspaceId)}&days=${days}`)
   }
 
   directories(path: string) {
@@ -484,7 +609,7 @@ export function parsePairingLink(url: string): { host?: string; code?: string; h
         .split('|')
         .map((value) => value.trim())
         .filter(Boolean)
-        .map((url) => ({ url }))
+        .map((entry) => ({ url: entry }))
     }
   }
   return {

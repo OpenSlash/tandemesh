@@ -1,0 +1,91 @@
+# Mobile app
+
+The mobile app for Android, iOS and HarmonyOS lets you follow sessions, review diffs and answer
+approvals away from your desk. It talks to your plane directly; nothing goes through a
+Tandemesh server.
+
+## Pair a phone
+
+1. On the desktop or in the web panel open **Settings → Mobile devices** and choose
+   **Generate code**. The code is valid for five minutes and works once.
+2. In the app choose **Scan pairing QR code** and point the camera at the code. Or type the
+   address and code shown under the QR code.
+
+The QR code carries every address the plane can be reached at: its LAN addresses, a Tailscale
+address when the computer is on a tailnet, and the configured public URL if there is one. The
+app keeps all of them.
+
+The phone must be able to reach one of those addresses: the same Wi-Fi as the computer, the
+same tailnet, or a public URL. On iOS, allow **Local Network** access when the app asks, or
+turn it on later in **Settings → Privacy & Security → Local Network**.
+
+## Staying connected
+
+When the app starts it tries every saved address at once and uses the first that answers, so
+moving between home, office and Tailscale needs no setup. Each address gets about six seconds.
+
+If none answers, the app shows **Cannot reach the desktop** with three ways forward:
+
+- **Retry**, after waking the computer or starting the desktop app;
+- pick another saved address, or type a new one such as `http://192.168.1.20:8080`;
+- **Pair again**, for example after the plane moved to another computer.
+
+If the connection drops while you use the app, a banner at the top says it is reconnecting. The
+app retries every 15 seconds and when you bring it back to the foreground; tap the banner to
+retry at once.
+
+**Settings → Addresses** in the app lists the saved addresses. Tap one to switch to it, or add
+a new one.
+
+## Tasks and runs
+
+The **Tasks** tab has three views:
+
+- **My work** is your inbox across all workspaces, as on the web. Unread tasks have a dot.
+  Swipe a task left to move it to **Later** or **Cleared**, or back to the inbox.
+- **Tasks** lists the tasks of the current workspace; tap the workspace name to switch.
+- **Runs** lists runs across all workspaces, newest first. Filter by status, or choose
+  **Needs you** for the runs waiting on you.
+
+On a task, **Start agent** runs an agent on it: pick the agent, and optionally a repository and
+extra instructions. The task also lists its runs, comments and linked pull requests; tap a pull
+request to open it in the browser.
+
+On a run you can view its changes, open the issue or ticket it works on, cancel it while it
+runs, or retry it once it failed or was cancelled; the retry opens as a new run. While the run
+is in progress its status and transcript update every few seconds.
+
+## Sessions
+
+The **Sessions** tab has three views: **Chats** are live conversations with an agent on one of
+your machines, **Agent sessions** are the sessions of the current workspace, and **Needs you**
+lists the runs and sessions waiting on you across all workspaces, oldest first, with the
+reason: an approval, a question, a failed run you have not looked at, or a run that lost its
+machine. The badge on the tab counts them.
+
+Open one to act on it: approve or deny the tool call, answer the question, or mark the failure
+as seen. Once nothing waits on it, it leaves the list.
+
+## Notifications
+
+The bell at the top right of each tab opens the notification centre for the current workspace;
+its badge counts unread notifications.
+
+## Machines and usage
+
+**Settings** shows each machine with whether it is online and which agents are ready on it, and
+the runs and tokens of the current workspace over the last 30 days. Both are read-only.
+
+## Remove a phone
+
+On the phone, **Settings → Unpair this device** deletes its token. On the desktop,
+**Settings → Mobile devices → Revoke device** cuts the phone off at once; the app then shows
+**Pairing is no longer valid** and offers to pair again.
+
+The token is stored in the iOS Keychain, the Android Keystore or HarmonyOS secure storage.
+
+## Limits
+
+- No push notifications yet: badges and approvals update only while the app is open.
+- The app does not configure Tandemesh. Workflows, platforms, machines and agents are set up on
+  the desktop or in the web panel.
