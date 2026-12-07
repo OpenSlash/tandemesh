@@ -222,6 +222,9 @@ type RuntimeStatus struct {
 	RegistryVersion string `json:"registryVersion,omitempty"`
 	// Error says why a broken launcher cannot start.
 	Error string `json:"error,omitempty"`
+	// LoadSession is whether the agent declared it can continue an earlier
+	// session, so interrupted runs resume; absent when not probed.
+	LoadSession *bool `json:"loadSession,omitempty"`
 }
 
 // Machine job kinds. Jobs are queued by the plane and executed by the host.

@@ -322,6 +322,14 @@ function RuntimeRow({ runtime, status, machineId }: { runtime: RuntimeInfo; stat
             {status.source && status.source !== 'path' && (
               <span className="rounded bg-panel2 px-1 text-muted">{sourceLabel(t, status.source)}</span>
             )}
+            {status.loadSession !== undefined && (
+              <span
+                className={`rounded px-1 ${status.loadSession ? 'bg-ok/10 text-ok' : 'bg-panel2 text-muted'}`}
+                title={t(status.loadSession ? 'machines.resumesHint' : 'machines.noResumeHint')}
+              >
+                {t(status.loadSession ? 'machines.resumes' : 'machines.noResume')}
+              </span>
+            )}
             <span className="max-w-[180px] truncate font-mono text-muted" title={status.launcher ?? status.version}>
               {status.version}
             </span>

@@ -39,7 +39,7 @@ type DetectOptions struct {
 	Version   func(ctx context.Context, path string) string
 	// Probe starts a resolved launcher to see that it can run; nil skips
 	// it. An error marks the backend broken.
-	Probe func(ctx context.Context, spec ACPBackendSpec) error
+	Probe func(ctx context.Context, spec ACPBackendSpec) (ProbeResult, error)
 }
 
 // Detection is what a host can run and why.
@@ -247,7 +247,7 @@ func cliVersion(ctx context.Context, path string) string {
 // its own timeout rather than the sum of all. Results are applied after all
 // probes finish: deleting from Backends while the loop still reads it is a
 // concurrent map access, which crashes the process.
-func probeBackends(ctx context.Context, det *Detection, probe func(context.Context, ACPBackendSpec) error) {
+func probeBackends(ctx context.Context, det *Detection, probe func(context.Context, ACPBackendSpec) (ProbeResult, error)) {
 	type job struct {
 		index int
 		spec  ACPBackendSpec
@@ -258,21 +258,23 @@ func probeBackends(ctx context.Context, det *Detection, probe func(context.Conte
 			jobs = append(jobs, job{i, spec})
 		}
 	}
+	results := make([]ProbeResult, len(jobs))
 	failures := make([]error, len(jobs))
 	var wg sync.WaitGroup
 	for n, j := range jobs {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			failures[n] = probe(ctx, j.spec)
+			results[n], failures[n] = probe(ctx, j.spec)
 		}()
 	}
 	wg.Wait()
 	for n, j := range jobs {
+		st := &det.Statuses[j.index]
 		if failures[n] == nil {
+			st.LoadSession = results[n].LoadSession
 			continue
 		}
-		st := &det.Statuses[j.index]
 		st.Status, st.Error = domain.RuntimeBroken, failures[n].Error()
 		delete(det.Backends, st.ID)
 	}

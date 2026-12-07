@@ -43,7 +43,7 @@ func TestProbeExplainsAnAgentThatExitsAtStartup(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			err := ProbeACP(context.Background(), ACPBackendSpec{Command: script(t, dir, tc.name, tc.body)}, 15*time.Second)
+			_, err := ProbeACP(context.Background(), ACPBackendSpec{Command: script(t, dir, tc.name, tc.body)}, 15*time.Second)
 			if err == nil {
 				t.Fatal("probe passed an agent that exited")
 			}
@@ -62,7 +62,7 @@ func TestProbePassesAnAgentThatAnswersOrIsStillStarting(t *testing.T) {
 	answers := script(t, dir, "answers", "#!/bin/sh\nread line\necho '{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"protocolVersion\":2}}'\nsleep 2\n")
 	slow := script(t, dir, "slow", "#!/bin/sh\nsleep 2\n")
 	for _, cmd := range []string{answers, slow} {
-		if err := ProbeACP(context.Background(), ACPBackendSpec{Command: cmd}, time.Second); err != nil {
+		if _, err := ProbeACP(context.Background(), ACPBackendSpec{Command: cmd}, time.Second); err != nil {
 			t.Fatalf("%s: %v", filepath.Base(cmd), err)
 		}
 	}
@@ -86,7 +86,7 @@ func TestProbeNamesATooOldNodeJS(t *testing.T) {
 	if err := os.Symlink(entry, link); err != nil {
 		t.Fatal(err)
 	}
-	err := ProbeACP(context.Background(), ACPBackendSpec{Command: link, Env: []string{"PATH=" + bin + ":/usr/bin:/bin"}}, 15*time.Second)
+	_, err := ProbeACP(context.Background(), ACPBackendSpec{Command: link, Env: []string{"PATH=" + bin + ":/usr/bin:/bin"}}, 15*time.Second)
 	if err == nil || !strings.Contains(err.Error(), "needs Node.js >=24.9.0") || !strings.Contains(err.Error(), "v18.20.8") {
 		t.Fatalf("error = %v", err)
 	}
@@ -113,11 +113,11 @@ func TestDetectMarksALauncherThatCannotStartBroken(t *testing.T) {
 	det := DetectRuntimes(context.Background(), DetectOptions{
 		LookPath: fakeLookPath("dsh", "cursor-agent"),
 		Version:  fakeVersion,
-		Probe: func(_ context.Context, spec ACPBackendSpec) error {
+		Probe: func(_ context.Context, spec ACPBackendSpec) (ProbeResult, error) {
 			if spec.Command == "/bin/dsh" {
-				return errors.New("dsh exited during startup")
+				return ProbeResult{}, errors.New("dsh exited during startup")
 			}
-			return nil
+			return ProbeResult{}, nil
 		},
 	})
 	if st := statusOf(t, det, "deepseek"); st.Status != domain.RuntimeBroken || st.Error == "" {
@@ -148,7 +148,9 @@ func TestProbesThatFailAtOnceDoNotRace(t *testing.T) {
 		det := DetectRuntimes(context.Background(), DetectOptions{
 			LookPath: fakeLookPath("claude-agent-acp", "codex-acp", "dsh", "gemini", "cursor-agent", "qwen", "opencode", "goose", "copilot", "kimi"),
 			Version:  fakeVersion,
-			Probe:    func(context.Context, ACPBackendSpec) error { return errors.New("exits at once") },
+			Probe: func(context.Context, ACPBackendSpec) (ProbeResult, error) {
+				return ProbeResult{}, errors.New("exits at once")
+			},
 		})
 		if len(det.Backends) != 0 {
 			t.Fatalf("backends left after every probe failed: %v", det.Backends)

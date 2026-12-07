@@ -2089,6 +2089,7 @@ components:
         source: { type: string, enum: [flag, custom, registry, path] }
         registryId: { type: string }
         registryVersion: { type: string }
+        loadSession: { type: boolean, description: "Whether the agent can continue an earlier session, so interrupted runs resume; absent when not probed" }
     MachineJob:
       type: object
       properties:

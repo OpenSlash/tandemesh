@@ -47,7 +47,7 @@ func (h *runtimeHost) refresh(ctx context.Context) {
 	opts := agent.DetectOptions{Installs: installs, Custom: h.custom, Overrides: h.overrides}
 	if h.router != nil {
 		// Only a host that runs agents starts them to check they can.
-		opts.Probe = func(ctx context.Context, spec agent.ACPBackendSpec) error {
+		opts.Probe = func(ctx context.Context, spec agent.ACPBackendSpec) (agent.ProbeResult, error) {
 			return agent.ProbeACP(ctx, spec, 10*time.Second)
 		}
 	}

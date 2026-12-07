@@ -125,7 +125,9 @@ the same session in the same worktree. The events show `run.resumed`.
   the plane), the run starts fresh on another machine and records `run.resume_skipped`.
 
 A run that cannot continue starts fresh with its prompt, and the events say why: the agent
-does not support loading a session, the session would not load, or the worktree is gone.
+does not support loading a session, the session would not load, or the worktree is gone. The
+machine page marks each ready agent **resumes** or **no resume**, from what the agent declares
+when it starts.
 Each requeue counts as an attempt (`TANDEMESH_MAX_ATTEMPTS`, default 3), so a run that keeps
 taking its machine down ends as failed. A run that lost its machine and is waiting in the
 queue with no session to continue shows under **Needs you** as interrupted.

@@ -26,7 +26,7 @@ var errAgentClosed = errors.New("agent connection closed")
 // It returns nil when the agent answers, and also when it is still starting
 // at the deadline: a first npx launch may download packages, and a slow
 // start is not a broken one.
-func ProbeACP(ctx context.Context, spec ACPBackendSpec, timeout time.Duration) error {
+func ProbeACP(ctx context.Context, spec ACPBackendSpec, timeout time.Duration) (ProbeResult, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	cmd := exec.Command(spec.Command, spec.Args...)
@@ -35,31 +35,41 @@ func ProbeACP(ctx context.Context, spec ACPBackendSpec, timeout time.Duration) e
 	cmd.WaitDelay = 2 * time.Second
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
-		return err
+		return ProbeResult{}, err
 	}
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
-		return err
+		return ProbeResult{}, err
 	}
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	if err := cmd.Start(); err != nil {
-		return fmt.Errorf("cannot start %s: %w", filepath.Base(spec.Command), err)
+		return ProbeResult{}, fmt.Errorf("cannot start %s: %w", filepath.Base(spec.Command), err)
 	}
 	client := newRPCClient(stdin, stdout)
 	client.onRequest = func(string, json.RawMessage) (any, *rpcError) {
 		return nil, &rpcError{Code: rpcMethodNotFound, Message: "not available while probing"}
 	}
-	_, err = initializeACP(ctx, client, "auto")
+	_, caps, err := initializeACPCaps(ctx, client, "auto")
 	if errors.Is(err, errAgentClosed) {
-		return errors.New(startupFailure(cmd, waitExit(cmd, 2*time.Second), stderr.String()))
+		return ProbeResult{}, errors.New(startupFailure(cmd, waitExit(cmd, 2*time.Second), stderr.String()))
 	}
 	_ = cmd.Process.Kill()
 	_ = cmd.Wait()
-	if err == nil || errors.Is(err, context.DeadlineExceeded) || strings.HasPrefix(err.Error(), "timeout waiting") {
-		return nil
+	if err == nil {
+		return ProbeResult{LoadSession: &caps.LoadSession}, nil
 	}
-	return fmt.Errorf("%s failed to initialize: %w", filepath.Base(spec.Command), err)
+	if errors.Is(err, context.DeadlineExceeded) || strings.HasPrefix(err.Error(), "timeout waiting") {
+		return ProbeResult{}, nil
+	}
+	return ProbeResult{}, fmt.Errorf("%s failed to initialize: %w", filepath.Base(spec.Command), err)
+}
+
+// ProbeResult is what a probe learns about an agent that answered.
+type ProbeResult struct {
+	// LoadSession is whether the agent can continue an earlier session, so
+	// an interrupted run resumes; nil when it did not answer in time.
+	LoadSession *bool
 }
 
 // waitExit waits for an agent that closed its output to exit.

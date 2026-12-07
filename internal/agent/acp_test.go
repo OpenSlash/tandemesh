@@ -421,3 +421,20 @@ func TestACPLeavesAutoPermissionMode(t *testing.T) {
 		})
 	}
 }
+
+// The runtime check reports whether an agent can resume a session: v1
+// declares loadSession, v2 gets session/resume with capabilities.session.
+func TestProbeReportsLoadSession(t *testing.T) {
+	for _, v2 := range []string{"", "1"} {
+		for _, load := range []string{"1", ""} {
+			res, err := ProbeACP(context.Background(), ACPBackendSpec{
+				Command: os.Args[0],
+				Args:    []string{"-test.run=TestACPHelperProcess"},
+				Env:     []string{"GO_WANT_ACP_HELPER=1", "GO_WANT_ACP_V2=" + v2, "GO_WANT_ACP_LOAD=" + load},
+			}, 10*time.Second)
+			if err != nil || res.LoadSession == nil || *res.LoadSession != (load == "1") {
+				t.Fatalf("v2=%q load=%q: result %+v, %v", v2, load, res, err)
+			}
+		}
+	}
+}

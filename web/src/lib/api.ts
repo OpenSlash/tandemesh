@@ -549,6 +549,8 @@ export interface RuntimeStatus {
   registryVersion?: string
   /** Why a broken launcher cannot start. */
   error?: string
+  /** Whether interrupted runs can resume this agent's session; absent when not probed. */
+  loadSession?: boolean
 }
 
 export interface MachineJob {
