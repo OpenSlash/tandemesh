@@ -210,3 +210,49 @@ func TestResumeWithoutWorktreeStartsFresh(t *testing.T) {
 		t.Fatalf("events = %v", types)
 	}
 }
+
+// Before the system sleeps agentd hands its run back; on wake the run comes
+// back to this machine and continues the same session.
+func TestSleepHandsRunBackAndWakeResumesIt(t *testing.T) {
+	p := startPlane(t)
+	proc, m := p.startAgentd(t, "join")
+	defer proc.cancel()
+	if err := p.st.CreateRun(context.Background(), &domain.Run{ID: "run_sleep", AgentID: "claude", Prompt: "fix it"}); err != nil {
+		t.Fatal(err)
+	}
+	session := p.waitRun(t, "run_sleep", running).BackendSessionID
+
+	c := newPlaneClient(p.url, "", 5*time.Second)
+	setMachineToken(c, m.Token)
+	onSleep, onWake := sleepHandlers(proc.d, c, p.url, m.ID, p.log)
+	onSleep()
+	r, err := p.st.GetRun(context.Background(), "run_sleep")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Status != domain.RunQueued || r.AffinityMachineID != m.ID || r.AffinityUntil != nil {
+		t.Fatalf("asleep: run = %s affinity=%q until=%v", r.Status, r.AffinityMachineID, r.AffinityUntil)
+	}
+	if mach, err := p.st.GetMachine(context.Background(), m.ID); err != nil || mach.Status != "offline" {
+		t.Fatalf("asleep: machine = %+v, %v", mach, err)
+	}
+
+	onWake()
+	r = p.waitRun(t, "run_sleep", func(r *domain.Run) bool { return r.Status == domain.RunSucceeded })
+	if r.MachineID != m.ID || r.BackendSessionID != session {
+		t.Fatalf("after wake: machine=%q session=%q, want %q and %q", r.MachineID, r.BackendSessionID, m.ID, session)
+	}
+	evs, err := p.st.ListEvents(context.Background(), "run_sleep", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var reason string
+	for _, ev := range evs {
+		if ev.Type == domain.EventRunInterrupted {
+			reason, _ = ev.Payload["reason"].(string)
+		}
+	}
+	if reason != "system_sleep" || !contains(p.eventTypes(t, "run_sleep"), domain.EventRunResumed) {
+		t.Fatalf("interrupt reason %q, events %v", reason, p.eventTypes(t, "run_sleep"))
+	}
+}

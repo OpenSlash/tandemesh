@@ -106,7 +106,7 @@ func wsLoop(d *drainer, client *http.Client, plane, token, machineID string, run
 		}
 
 		hbCtx, cancelHB := context.WithCancel(ctx)
-		go heartbeatWS(hbCtx, w, log)
+		go heartbeatWS(hbCtx, d, w, log)
 
 		err = readWS(ctx, d, client, w, broker, runner, workdir, mgr, plane, machineID, log)
 		cancelHB()
@@ -183,13 +183,13 @@ func readWS(ctx context.Context, d *drainer, client *http.Client, w *wsWriter, b
 				ResumeWorktree:  spec.ResumeWorktree,
 				Attempt:         spec.Attempt,
 			}
-			if d.stopping.Load() {
+			if reason := d.paused(); reason != "" {
 				// Too late to start: hand it back to wait for this machine.
-				reportInterrupt(ctx, client, plane, &r, "agentd_stop", log)
+				reportInterrupt(ctx, client, plane, &r, reason, log)
 				continue
 			}
 			untrack := d.track()
-			runCtx, cancel := context.WithCancel(d.runs)
+			runCtx, cancel := context.WithCancel(d.runContext())
 			mu.Lock()
 			cancels[r.ID] = cancel
 			mu.Unlock()
@@ -234,7 +234,7 @@ func readWS(ctx context.Context, d *drainer, client *http.Client, w *wsWriter, b
 	}
 }
 
-func heartbeatWS(ctx context.Context, w *wsWriter, log *slog.Logger) {
+func heartbeatWS(ctx context.Context, d *drainer, w *wsWriter, log *slog.Logger) {
 	t := time.NewTicker(10 * time.Second)
 	defer t.Stop()
 	for {
@@ -242,6 +242,9 @@ func heartbeatWS(ctx context.Context, w *wsWriter, log *slog.Logger) {
 		case <-ctx.Done():
 			return
 		case <-t.C:
+			if d.asleep.Load() {
+				continue
+			}
 			if err := w.write(ctx, hub.Message{Type: "heartbeat"}); err != nil {
 				log.Warn("websocket heartbeat", "err", err)
 				return

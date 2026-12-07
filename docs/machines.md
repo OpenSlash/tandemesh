@@ -116,6 +116,10 @@ the same session in the same worktree. The events show `run.resumed`.
 - **Stopped on purpose**: `Ctrl-C`, `SIGTERM` from the service manager, or an upgrade. agentd
   gives running work 15 seconds to finish (`-drain`), then hands the rest back. They wait for
   the machine however long it is gone, and the machine takes no new work until it is back.
+- **System sleep**: agentd hears the sleep notice and hands running work back before the
+  computer sleeps; on wake the runs come back to it and continue. This works on macOS in the
+  desktop app, on Windows, and on Linux with systemd-logind. The standalone macOS agentd and
+  other systems cannot hear the notice, so there a sleeping machine counts as lost.
 - **Lost**: a crash, a power cut or no network. When agentd starts again it takes its runs back
   and continues them. If the machine stays silent for 10 minutes (`TANDEMESH_RESUME_GRACE` on
   the plane), the run starts fresh on another machine and records `run.resume_skipped`.

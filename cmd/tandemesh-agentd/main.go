@@ -161,7 +161,7 @@ func main() {
 	defer stop()
 	d := newDrainer()
 
-	go heartbeat(d.conn, client, *plane, m.ID, host, *dataDir, log)
+	go heartbeat(d, client, *plane, m.ID, host, *dataDir, log)
 	var restart atomic.Bool
 	go machineJobLoop(ctx, client, *plane, m.ID, host, newLiveHosts(*plane, *localToken, m.Token, host, log), func() {
 		restart.Store(true)
@@ -183,6 +183,10 @@ func main() {
 				log.Info("workspace gc", "removed", n)
 			}
 		}()
+	}
+	onSleep, onWake := sleepHandlers(d, client, *plane, m.ID, log)
+	if err := watchSleep(onSleep, onWake); err != nil {
+		log.Info("no system sleep notice; a sleeping machine counts as lost and its runs wait for it", "err", err)
 	}
 	go worktreeCleanupLoop(ctx, client, *plane, m.ID, mgr, log)
 	go workspaceGCLoop(ctx, mgr, log)
@@ -257,7 +261,10 @@ func register(c *http.Client, plane, token, name string, labels []string, host *
 	return &m, json.NewDecoder(resp.Body).Decode(&m)
 }
 
-func heartbeat(ctx context.Context, c *http.Client, plane, machineID string, host *runtimeHost, dataDir string, log *slog.Logger) {
+// heartbeat keeps the machine online until agentd stops. It pauses while
+// the system sleeps: the plane must not lease to a machine that is asleep.
+func heartbeat(d *drainer, c *http.Client, plane, machineID string, host *runtimeHost, dataDir string, log *slog.Logger) {
+	ctx := d.conn
 	t := time.NewTicker(10 * time.Second)
 	defer t.Stop()
 	for {
@@ -265,6 +272,9 @@ func heartbeat(ctx context.Context, c *http.Client, plane, machineID string, hos
 		case <-ctx.Done():
 			return
 		case <-t.C:
+			if d.asleep.Load() {
+				continue
+			}
 			payload := host.report()
 			payload["metrics"] = collectMetrics(dataDir)
 			raw, _ := json.Marshal(payload)
@@ -323,6 +333,10 @@ func leaseLoop(ctx context.Context, d *drainer, c *http.Client, plane, machineID
 			return
 		default:
 		}
+		if d.asleep.Load() {
+			sleepCtx(ctx, time.Second)
+			continue
+		}
 		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, plane+"/api/v1/agentd/lease?machineId="+machineID+"&wait=25s", nil)
 		resp, err := c.Do(req)
 		if err != nil {
@@ -346,12 +360,16 @@ func leaseLoop(ctx context.Context, d *drainer, c *http.Client, plane, machineID
 			log.Warn("decode lease", "err", err)
 			continue
 		}
+		if reason := d.paused(); reason != "" {
+			reportInterrupt(ctx, c, plane, &r, reason, log)
+			continue
+		}
 		done := make(chan struct{})
 		untrack := d.track()
 		go func() {
 			defer close(done)
 			defer untrack()
-			execute(d.runs, events, &r, runner, workdir, mgr, c, plane, machineID, log)
+			execute(d.runContext(), events, &r, runner, workdir, mgr, c, plane, machineID, log)
 		}()
 		select {
 		case <-done:
@@ -530,8 +548,8 @@ func execute(ctx context.Context, out sink, r *run, runner agent.Runner, workdir
 		out.Event(ctx, r.ID, r.Fence, ev.Type, ev.Payload)
 	}
 	res, err := runner.Run(ctx, spec, emit)
-	if interrupted(ctx) {
-		reportInterrupt(ctx, c, plane, r, "agentd_stop", log)
+	if reason := interruptReason(ctx); reason != "" {
+		reportInterrupt(ctx, c, plane, r, reason, log)
 		return
 	}
 	if err != nil {
