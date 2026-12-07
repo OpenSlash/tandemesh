@@ -30,7 +30,7 @@ func ProbeACP(ctx context.Context, spec ACPBackendSpec, timeout time.Duration) e
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	cmd := exec.Command(spec.Command, spec.Args...)
-	cmd.Env = append(os.Environ(), spec.Env...)
+	cmd.Env = Environ(spec.Env...)
 	cmd.Dir = os.TempDir()
 	cmd.WaitDelay = 2 * time.Second
 	stdin, err := cmd.StdinPipe()

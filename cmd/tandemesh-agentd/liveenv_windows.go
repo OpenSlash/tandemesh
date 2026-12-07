@@ -7,6 +7,8 @@ import (
 	"strings"
 
 	"golang.org/x/sys/windows/registry"
+
+	"github.com/OpenSlash/tandemesh/internal/agent"
 )
 
 // environmentForAgent returns the process environment plus Windows per-user
@@ -16,7 +18,7 @@ import (
 // resolution keeps the first PATH it sees, so a duplicate registry PATH would
 // hide user-installed CLIs such as dsh.
 func environmentForAgent() []string {
-	env := os.Environ()
+	env := agent.Environ()
 	index := map[string]int{}
 	for i, item := range env {
 		name, _, ok := strings.Cut(item, "=")

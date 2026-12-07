@@ -2,8 +2,8 @@
 
 package main
 
-import "os"
+import "github.com/OpenSlash/tandemesh/internal/agent"
 
 func environmentForAgent() []string {
-	return os.Environ()
+	return agent.Environ()
 }

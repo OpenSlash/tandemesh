@@ -163,7 +163,7 @@ func (a *ACP) Run(ctx context.Context, spec Spec, emit Emitter) (Result, error) 
 	if spec.Workdir != "" {
 		cmd.Dir = spec.Workdir
 	}
-	cmd.Env = append(os.Environ(), a.cfg.Env...)
+	cmd.Env = Environ(a.cfg.Env...)
 	for key, value := range spec.Env {
 		cmd.Env = append(cmd.Env, key+"="+value)
 	}
