@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -85,5 +86,47 @@ func TestBitbucketRepo(t *testing.T) {
 		if workspace != tc.workspace || repo != tc.repo || ok != tc.ok {
 			t.Fatalf("%s: got %q %q %v", tc.remote, workspace, repo, ok)
 		}
+	}
+}
+
+// Pull requests open as drafts: a person decides when one is ready.
+func TestCreatePROpensADraft(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not available")
+	}
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skip("sh not available")
+	}
+	root := t.TempDir()
+	work := filepath.Join(root, "work")
+	if err := os.Mkdir(work, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	git(t, work, "init", "-b", "feature")
+	git(t, work, "config", "user.name", "Test")
+	git(t, work, "config", "user.email", "test@example.com")
+	git(t, work, "remote", "add", "origin", "https://github.com/acme/api.git")
+	if err := os.WriteFile(filepath.Join(work, "README.md"), []byte("hello\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	git(t, work, "add", ".")
+	git(t, work, "commit", "-m", "init")
+	argsFile := filepath.Join(root, "args")
+	gh := filepath.Join(root, "gh")
+	if err := os.WriteFile(gh, []byte("#!/bin/sh\necho \"$@\" > "+argsFile+"\necho https://github.com/acme/api/pull/1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	svc := New()
+	svc.GH = gh
+	url, err := svc.CreatePR(context.Background(), work)
+	if err != nil || url != "https://github.com/acme/api/pull/1" {
+		t.Fatalf("create = %q, %v", url, err)
+	}
+	raw, err := os.ReadFile(argsFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if args := string(raw); !strings.Contains(args, "pr create --draft") {
+		t.Fatalf("gh args = %q", args)
 	}
 }

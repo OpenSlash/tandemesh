@@ -127,7 +127,7 @@ Design: ADR 0003 (private notes). Ships in the order attention, CLI, resume, sec
 | 6 | agentd and plane graceful stop, interrupt route, startup reconcile | ✅ | `cmd/tandemesh-agentd/drain.go`, `TestKilledAgentdResumesRunAfterRestart`, `TestStoppedAgentdHandsRunBack` | |
 | 7 | `loadSession` capability probe and resume scenario in the provider matrix | 🟡 | `TestACPResumeNeedsLoadSession`, `TestProbeReportsLoadSession`; machine page shows resumes / no resume; `resume:never` opt-out | the provider matrix (M0-39) does not exist yet, so no real-CLI kill-and-resume run |
 | 8 | system sleep notice on macOS, Windows and Linux | ✅ | `cmd/tandemesh-agentd/sleep_*.go`, `TestSleepHandsRunBackAndWakeResumesIt` | the standalone macOS agentd is built without cgo and cannot hear the notice; not yet tried on a real Windows or Linux sleep |
-| 9 | `docs/security.md` and outbound-call audit | ✅ | `docs/security.md`; plane commands owner/admin only and never from an assistant; agents and plane commands lose `TANDEMESH_` settings | the desktop update check has no off switch; pull requests opened from the git panel are not drafts |
+| 9 | `docs/security.md` and outbound-call audit | ✅ | `docs/security.md`; plane commands owner/admin only and never from an assistant; agents and plane commands lose `TANDEMESH_` settings | the desktop update check has no off switch |
 
 ## Next two weeks
 

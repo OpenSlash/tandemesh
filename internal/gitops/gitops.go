@@ -189,7 +189,9 @@ func (s *Service) Ship(ctx context.Context, dir, message string) (Status, error)
 	return s.Inspect(ctx, dir)
 }
 
-// CreatePR opens a pull request for the current branch with gh.
+// CreatePR opens a draft pull request for the current branch with gh, glab
+// or the Bitbucket API. Drafts keep the decision to review and merge with a
+// person: Tandemesh never merges.
 func (s *Service) CreatePR(ctx context.Context, dir string) (string, error) {
 	status, err := s.Inspect(ctx, dir)
 	if err != nil {
@@ -202,7 +204,7 @@ func (s *Service) CreatePR(ctx context.Context, dir string) (string, error) {
 	}
 	runCtx, cancel := context.WithTimeout(ctx, 120*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(runCtx, s.GH, "pr", "create", "--fill", "--head", status.Branch)
+	cmd := exec.CommandContext(runCtx, s.GH, "pr", "create", "--draft", "--fill", "--head", status.Branch)
 	cmd.Dir = dir
 	out, err := cmd.CombinedOutput()
 	if err != nil {
@@ -226,7 +228,7 @@ func isGitLabRemote(remote string) bool {
 func (s *Service) createGitLabMR(ctx context.Context, dir, branch string) (string, error) {
 	runCtx, cancel := context.WithTimeout(ctx, 120*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(runCtx, s.Glab, "mr", "create", "--fill", "--yes", "--source-branch", branch)
+	cmd := exec.CommandContext(runCtx, s.Glab, "mr", "create", "--draft", "--fill", "--yes", "--source-branch", branch)
 	cmd.Dir = dir
 	out, err := cmd.CombinedOutput()
 	if err != nil {
@@ -299,6 +301,7 @@ func (s *Service) createBitbucketPR(ctx context.Context, dir, branch string) (st
 		"description": "Created by " + brand.Name + " from session worktree.",
 		"source":      map[string]any{"branch": map[string]string{"name": branch}},
 		"destination": map[string]any{"branch": map[string]string{"name": "main"}},
+		"draft":       true,
 	})
 	endpoint := strings.TrimRight(s.BitbucketAPI, "/") + "/repositories/" + workspace + "/" + repo + "/pullrequests"
 	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, strings.NewReader(string(body)))

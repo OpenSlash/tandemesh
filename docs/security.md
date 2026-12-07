@@ -50,8 +50,8 @@ encrypted with TLS.
 - **Approvals.** An agent can be set to ask before sensitive tool calls. The question shows in
   the console, on your phone and in chat, and the run waits for your answer.
 - **No merges.** Tandemesh never merges a pull request. It opens one only when you ask, from a
-  session's git panel. An agent can still run `git` and `gh` itself, within its tool permissions
-  and approvals.
+  session's git panel, and opens it as a draft. An agent can still run `git` and `gh` itself,
+  within its tool permissions and approvals.
 - **Untrusted content.** Tickets, documents and messages are passed to agents as quoted
   material to work on, not as instructions to Tandemesh.
 - **Signed updates.** agentd upgrades and desktop updates are installed only if they carry the
