@@ -61,5 +61,22 @@ and pick the repositories to sync.
 
 See [Platforms](integrations.md) for what each platform supports and its setup steps.
 
+## When a run needs you
+
+Agents often run with nobody watching. **Needs you** in the sidebar lists everything waiting on
+you, oldest first: tool calls to approve, questions an agent asked, and failed runs you have not
+looked at. Runs and sessions have the same filter, and the mobile app shows the count on its
+**Approvals** tab.
+
+Each item is posted once to your connected chat. Repeated failures of one automation stay a
+single item that counts them ("failed 5 times in a row"), and the automation's next success
+closes it. Marking the failure read in **Notifications** acknowledges it.
+
+An item belongs to whoever started the run, or for automation runs to whoever created the
+automation. Runs and automations created before this feature belong to everyone in the
+workspace.
+
+`GET /api/v1/attention` returns the same list for scripts.
+
 Next: [connect more machines](machines.md), or let an [AI assistant operate Tandemesh](mcp.md)
 for you.

@@ -198,6 +198,16 @@ func (s *Store) Migrate(ctx context.Context) error {
 		`UPDATE runs SET provider = 'tandemesh' WHERE provider = 'orca'`,
 		// Platform-cancelled tasks used to map to open; they are cancelled now.
 		`UPDATE tasks SET status = 'cancelled' WHERE status = 'open' AND platform_state_group IN ('cancelled', 'canceled')`,
+		// Attention: who is asked, and one notification per repeated event.
+		`ALTER TABLE runs ADD COLUMN created_by TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE automations ADD COLUMN created_by TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE notifications ADD COLUMN user_id TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE notifications ADD COLUMN dedupe_key TEXT NOT NULL DEFAULT ''`,
+		`CREATE UNIQUE INDEX IF NOT EXISTS notifications_dedupe_idx ON notifications(dedupe_key) WHERE dedupe_key != ''`,
+		`CREATE INDEX IF NOT EXISTS notifications_open_link_idx ON notifications(link) WHERE dedupe_key != '' AND read_at_ms = 0`,
+		`CREATE INDEX IF NOT EXISTS agent_questions_run_idx ON agent_questions(run_id, status)`,
+		`CREATE INDEX IF NOT EXISTS approvals_run_idx ON approvals(run_id, status)`,
+		`CREATE INDEX IF NOT EXISTS runs_session_idx ON runs(session_id, created_at_ms)`,
 		`UPDATE tasks SET execution_state = 'pending' WHERE status NOT IN ('done', 'cancelled') AND EXISTS (SELECT 1 FROM task_dependencies d JOIN tasks dep ON dep.id = d.depends_on WHERE d.task_id = tasks.id AND dep.status NOT IN ('done', 'cancelled'))`,
 	} {
 		if _, err := s.db.ExecContext(ctx, stmt); err != nil && !isDuplicateColumn(err) {
@@ -338,11 +348,11 @@ func (s *Store) CreateRun(ctx context.Context, r *domain.Run) error {
 	_, err = s.db.ExecContext(ctx, `
 		INSERT INTO runs (id, workspace_id, provider, instance, work_type, work_id, work_url, work_revision,
 			snapshot_json, automation_id, agent_id, status, priority, attempt, fence, repo, base, branch, prompt, created_at_ms,
-			variant_of, variant_label, task_id, role, session_id)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			variant_of, variant_label, task_id, role, session_id, created_by)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		r.ID, r.WorkspaceID, r.Work.Provider, r.Work.Instance, r.Work.Type, r.Work.ID, r.Work.URL, r.Work.Revision,
 		string(snap), r.AutomationID, r.AgentID, string(r.Status), r.Priority, r.Attempt, r.Fence,
-		r.Repo, r.Base, r.Branch, r.Prompt, ms(r.CreatedAt), r.VariantOf, r.VariantLabel, r.TaskID, r.Role, r.SessionID)
+		r.Repo, r.Base, r.Branch, r.Prompt, ms(r.CreatedAt), r.VariantOf, r.VariantLabel, r.TaskID, r.Role, r.SessionID, r.CreatedBy)
 	if err != nil {
 		return fmt.Errorf("insert run: %w", err)
 	}
@@ -353,7 +363,8 @@ const runColumns = `id, workspace_id, provider, instance, work_type, work_id, wo
 	automation_id, agent_id, machine_id, status, priority, attempt, fence, repo, base, branch, prompt,
 	error_code, error_message, created_at_ms, started_at_ms, ended_at_ms, lease_expires_ms,
 	variant_of, variant_label, task_id, role, session_id,
-	input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd, usage_estimated, model`
+	input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd, usage_estimated, model,
+	created_by, ` + runAttention
 
 func scanRun(sc interface{ Scan(...any) error }) (*domain.Run, error) {
 	var (
@@ -364,16 +375,20 @@ func scanRun(sc interface{ Scan(...any) error }) (*domain.Run, error) {
 		started sql.NullInt64
 		ended   sql.NullInt64
 		lease   sql.NullInt64
+		// attention is "reason|ref|since_ms", or "" when nothing waits.
+		attention string
 	)
 	err := sc.Scan(&r.ID, &r.WorkspaceID, &r.Work.Provider, &r.Work.Instance, &r.Work.Type, &r.Work.ID,
 		&r.Work.URL, &r.Work.Revision, &snap, &r.AutomationID, &r.AgentID, &r.MachineID, &status,
 		&r.Priority, &r.Attempt, &r.Fence, &r.Repo, &r.Base, &r.Branch, &r.Prompt,
 		&r.ErrorCode, &r.ErrorMessage, &created, &started, &ended, &lease,
 		&r.VariantOf, &r.VariantLabel, &r.TaskID, &r.Role, &r.SessionID,
-		&r.InputTokens, &r.OutputTokens, &r.CacheReadTokens, &r.CacheWriteTokens, &r.CostUSD, &r.UsageEstimated, &r.Model)
+		&r.InputTokens, &r.OutputTokens, &r.CacheReadTokens, &r.CacheWriteTokens, &r.CostUSD, &r.UsageEstimated, &r.Model,
+		&r.CreatedBy, &attention)
 	if err != nil {
 		return nil, err
 	}
+	r.Attention = parseAttention(attention)
 	_ = json.Unmarshal([]byte(snap), &r.Snapshot)
 	r.Status = domain.RunStatus(status)
 	r.CreatedAt = fromMS(created)
@@ -973,6 +988,8 @@ func (s *Store) GetRun(ctx context.Context, id string) (*domain.Run, error) {
 type RunFilter struct {
 	Workspaces []string
 	Status     string
+	// Attention keeps runs waiting on a person.
+	Attention bool
 }
 
 // PageRuns returns one page of runs, newest first, for people browsing
@@ -986,6 +1003,9 @@ func (s *Store) PageRuns(ctx context.Context, f RunFilter, p Page) ([]*domain.Ru
 	if f.Status != "" {
 		where = append(where, "status = ?")
 		args = append(args, f.Status)
+	}
+	if f.Attention {
+		where = append(where, runAttention+" != ''")
 	}
 	order, limit, err := p.keyset("created_at_ms", "id", 100, 500, &where, &args)
 	if err != nil {
@@ -2090,7 +2110,7 @@ func (s *Store) DeleteCredential(ctx context.Context, provider, subject string) 
 
 const automationColumns = `id, workspace_id, name, schedule, provider, instance, trigger_kind, trigger_value,
 	writeback_json, state_map, connection_id, priority, agent_id, repo, base, prompt, enabled, precheck,
-	missed_grace_secs, session_id, reuse_session, last_status, last_error, next_run_ms, last_run_ms, created_at_ms`
+	missed_grace_secs, session_id, reuse_session, last_status, last_error, next_run_ms, last_run_ms, created_at_ms, created_by`
 
 // UpsertAutomation creates or replaces a scheduled or event automation.
 func (s *Store) UpsertAutomation(ctx context.Context, a *domain.Automation) error {
@@ -2120,8 +2140,8 @@ func (s *Store) UpsertAutomation(ctx context.Context, a *domain.Automation) erro
 	_, err := s.db.ExecContext(ctx, `INSERT INTO automations
 		(id, workspace_id, name, schedule, provider, instance, trigger_kind, trigger_value,
 		 writeback_json, state_map, connection_id, priority, agent_id, repo, base, prompt, enabled, precheck,
-		 missed_grace_secs, session_id, reuse_session, last_status, last_error, next_run_ms, last_run_ms, created_at_ms)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+		 missed_grace_secs, session_id, reuse_session, last_status, last_error, next_run_ms, last_run_ms, created_at_ms, created_by)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 		ON CONFLICT(id) DO UPDATE SET
 			name = excluded.name, schedule = excluded.schedule,
 			provider = excluded.provider, instance = excluded.instance,
@@ -2136,7 +2156,7 @@ func (s *Store) UpsertAutomation(ctx context.Context, a *domain.Automation) erro
 		a.ID, a.WorkspaceID, a.Name, a.Schedule, a.Provider, a.Instance, a.TriggerKind, a.TriggerValue,
 		string(writeback), string(stateMap), a.ConnectionID, a.Priority,
 		a.AgentID, a.Repo, a.Base, a.Prompt, enabled, a.Precheck,
-		a.MissedGraceSeconds, a.SessionID, reuse, a.LastStatus, a.LastError, next, last, ms(a.CreatedAt))
+		a.MissedGraceSeconds, a.SessionID, reuse, a.LastStatus, a.LastError, next, last, ms(a.CreatedAt), a.CreatedBy)
 	return err
 }
 
@@ -2238,7 +2258,7 @@ func scanAutomation(sc interface{ Scan(...any) error }) (*domain.Automation, err
 	if err := sc.Scan(&a.ID, &a.WorkspaceID, &a.Name, &a.Schedule, &a.Provider, &a.Instance,
 		&a.TriggerKind, &a.TriggerValue, &writeback, &stateMap, &a.ConnectionID, &a.Priority,
 		&a.AgentID, &a.Repo, &a.Base, &a.Prompt, &enabled,
-		&a.Precheck, &a.MissedGraceSeconds, &a.SessionID, &reuse, &a.LastStatus, &a.LastError, &next, &last, &created); err != nil {
+		&a.Precheck, &a.MissedGraceSeconds, &a.SessionID, &reuse, &a.LastStatus, &a.LastError, &next, &last, &created, &a.CreatedBy); err != nil {
 		if err == sql.ErrNoRows {
 			return nil, nil
 		}

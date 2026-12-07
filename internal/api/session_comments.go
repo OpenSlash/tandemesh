@@ -151,6 +151,7 @@ func (s *Server) enqueueReviewRun(r *http.Request, sess *domain.AgentSession, pr
 		}
 		run.Branch = brand.BranchPrefix() + "session-" + short
 	}
+	run.CreatedBy = s.actingUser(r)
 	if err := s.store.CreateRun(r.Context(), run); err != nil {
 		return nil, err
 	}

@@ -34,7 +34,7 @@ type createSessionRequest struct {
 
 func (s *Server) listSessions(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	filter := store.SessionFilter{Task: q.Get("taskId"), Agent: strings.TrimSpace(q.Get("agentId")), Status: q.Get("status"), Active: q.Get("active") == "1"}
+	filter := store.SessionFilter{Task: q.Get("taskId"), Agent: strings.TrimSpace(q.Get("agentId")), Status: q.Get("status"), Active: q.Get("active") == "1", Attention: q.Get("attention") == "1"}
 	// Without a workspace the list is not narrowed by workspace, as before.
 	if workspaceID := q.Get("workspaceId"); workspaceID != "" {
 		scope, ok := s.scopeOf(w, r, workspaceID)
@@ -292,6 +292,7 @@ func (s *Server) createSessionRun(w http.ResponseWriter, r *http.Request) {
 		}
 		run.Branch = brand.BranchPrefix() + "session-" + short
 	}
+	run.CreatedBy = s.actingUser(r)
 	if err := s.store.CreateRun(r.Context(), run); err != nil {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 		return
@@ -570,11 +571,14 @@ func (s *Server) recordAgentQuestion(ctx context.Context, runID string, ev *doma
 		}
 	}
 	id, _ := ev.Payload["id"].(string)
-	if _, err := s.store.CreateAgentQuestion(ctx, &domain.AgentQuestion{
+	question, err := s.store.CreateAgentQuestion(ctx, &domain.AgentQuestion{
 		ID: id, SessionID: run.SessionID, RunID: run.ID, Question: text, Options: options,
-	}); err != nil {
+	})
+	if err != nil {
 		s.log.Warn("create agent question", "run", runID, "err", err)
+		return
 	}
+	s.notifyQuestion(ctx, run, question)
 }
 
 type regenerateSessionRequest struct {
@@ -634,6 +638,7 @@ func (s *Server) regenerateSession(w http.ResponseWriter, r *http.Request) {
 	clone.LeaseExpiresAt = nil
 	clone.VariantOf = orig.ID
 	clone.VariantLabel = "regenerate"
+	clone.CreatedBy = s.actingUser(r)
 	if err := s.store.CreateRun(r.Context(), &clone); err != nil {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 		return

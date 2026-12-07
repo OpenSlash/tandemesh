@@ -37,7 +37,7 @@ func (s *Server) listNotifications(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	items, next, err := s.store.ListNotifications(r.Context(), scope, r.URL.Query().Get("unread") == "1", pageOf(r))
+	items, next, err := s.store.ListNotifications(r.Context(), scope, s.actingUser(r), r.URL.Query().Get("unread") == "1", pageOf(r))
 	if err != nil {
 		writeListErr(w, err)
 		return

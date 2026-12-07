@@ -117,6 +117,7 @@ func (s *Server) createAgentdQuestion(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 		return
 	}
+	s.notifyQuestion(r.Context(), run, question)
 	writeJSON(w, http.StatusCreated, question)
 }
 

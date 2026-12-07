@@ -86,6 +86,7 @@ func (s *Server) createAutomation(w http.ResponseWriter, r *http.Request) {
 		MissedGraceSeconds: derefInt(req.MissedGraceSeconds),
 		ReuseSession:       derefBool(req.ReuseSession),
 		CreatedAt:          now,
+		CreatedBy:          s.actingUser(r),
 	}
 	if enabled {
 		next := schedule.Next(now)
@@ -272,7 +273,7 @@ func (s *Server) createEventAutomation(w http.ResponseWriter, r *http.Request, r
 		AgentID: req.AgentID, TriggerKind: req.TriggerKind, TriggerValue: req.TriggerValue,
 		Writeback: req.Writeback, StateMap: req.StateMap, ConnectionID: req.ConnectionID,
 		Priority: req.Priority, Enabled: enabled, Base: "main", Prompt: req.Prompt,
-		CreatedAt: time.Now().UTC(),
+		CreatedAt: time.Now().UTC(), CreatedBy: s.actingUser(r),
 	}
 	if err := s.store.UpsertAutomation(r.Context(), automation); err != nil {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())

@@ -2,14 +2,12 @@ package api
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"sync"
 	"time"
 
 	"github.com/OpenSlash/tandemesh/internal/domain"
 	"github.com/OpenSlash/tandemesh/internal/store"
-	"github.com/OpenSlash/tandemesh/pkg/integration"
 )
 
 const (
@@ -61,19 +59,7 @@ func (s *Server) sendReminder(ctx context.Context, a *domain.Approval) bool {
 		"Reminder: approval `%s` for run `%s` is still pending.\nApprove: %s\nDeny: %s",
 		a.Tool, a.RunID, s.approvalURL(a.ID, "approved"), s.approvalURL(a.ID, "denied"),
 	)
-	sent := false
-	for _, n := range s.notifiers(ctx, integration.CapSend) {
-		_, err := n.ad.Chat.Send(ctx, n.cred, integration.ChatMessage{Text: text})
-		if errors.Is(err, integration.ErrNotConfigured) {
-			continue
-		}
-		if err != nil {
-			s.log.Warn("approval reminder", "provider", n.id(), "approval", a.ID, "err", err)
-			continue
-		}
-		sent = true
-	}
-	return sent
+	return s.sendChat(ctx, text, "reminder:"+a.ID)
 }
 
 // reminderState is embedded in Server.

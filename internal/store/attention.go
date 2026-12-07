@@ -1,0 +1,111 @@
+package store
+
+import (
+	"context"
+	"fmt"
+	"strconv"
+	"strings"
+
+	"github.com/OpenSlash/tandemesh/internal/domain"
+)
+
+// Attention is derived on read. Each expression yields "reason|ref|since_ms"
+// for the oldest thing a run or session waits on, or "" when nothing does.
+// Approvals come first: they block a running agent.
+
+// runAttention is evaluated in a query over runs.
+const runAttention = `COALESCE(
+	(SELECT 'approval|' || a.id || '|' || a.requested_at_ms FROM approvals a
+		WHERE a.run_id = runs.id AND a.status = 'pending' ORDER BY a.requested_at_ms LIMIT 1),
+	(SELECT 'question|' || q.id || '|' || q.created_at_ms FROM agent_questions q
+		WHERE q.run_id = runs.id AND q.status = 'pending' ORDER BY q.created_at_ms LIMIT 1),
+	(SELECT 'failed|' || n.id || '|' || n.created_at_ms FROM notifications n
+		WHERE n.link = '/runs/' || runs.id AND n.dedupe_key != '' AND n.read_at_ms = 0 AND n.type = 'run.failed' LIMIT 1),
+	'')`
+
+// sessionAttention is evaluated in a query over agent_sessions.
+const sessionAttention = `COALESCE(
+	(SELECT 'approval|' || a.id || '|' || a.requested_at_ms FROM approvals a JOIN runs r ON r.id = a.run_id
+		WHERE r.session_id = agent_sessions.id AND a.status = 'pending' ORDER BY a.requested_at_ms LIMIT 1),
+	(SELECT 'question|' || q.id || '|' || q.created_at_ms FROM agent_questions q
+		WHERE q.session_id = agent_sessions.id AND q.status = 'pending' ORDER BY q.created_at_ms LIMIT 1),
+	(SELECT 'failed|' || n.id || '|' || n.created_at_ms FROM notifications n
+		WHERE agent_sessions.last_run_id != '' AND n.link = '/runs/' || agent_sessions.last_run_id
+			AND n.dedupe_key != '' AND n.read_at_ms = 0 AND n.type = 'run.failed' LIMIT 1),
+	'')`
+
+func parseAttention(raw string) *domain.Attention {
+	parts := strings.SplitN(raw, "|", 3)
+	if len(parts) != 3 {
+		return nil
+	}
+	since, err := strconv.ParseInt(parts[2], 10, 64)
+	if err != nil {
+		return nil
+	}
+	return &domain.Attention{Reason: parts[0], Ref: parts[1], Since: fromMS(since)}
+}
+
+// ListAttention returns every open attention item in the workspaces,
+// oldest first. An item's owner is the run's creator, else its
+// automation's, else the session's; empty means anyone in the workspace.
+func (s *Store) ListAttention(ctx context.Context, workspaces []string) ([]*domain.AttentionItem, error) {
+	var args []any
+	q := `SELECT 'approval', a.id, a.requested_at_ms, r.workspace_id, r.id, r.session_id, r.automation_id, a.tool,
+			COALESCE(NULLIF(r.created_by, ''), au.created_by, '')
+		FROM approvals a JOIN runs r ON r.id = a.run_id LEFT JOIN automations au ON au.id = r.automation_id
+		WHERE a.status = 'pending' AND ` + inClause("r.workspace_id", workspaces, &args) + `
+	UNION ALL
+	SELECT 'question', q.id, q.created_at_ms, s.workspace_id, q.run_id, q.session_id, COALESCE(r.automation_id, ''), q.question,
+			COALESCE(NULLIF(r.created_by, ''), NULLIF(au.created_by, ''), s.created_by, '')
+		FROM agent_questions q JOIN agent_sessions s ON s.id = q.session_id
+			LEFT JOIN runs r ON r.id = q.run_id LEFT JOIN automations au ON au.id = r.automation_id
+		WHERE q.status = 'pending' AND ` + inClause("s.workspace_id", workspaces, &args) + `
+	UNION ALL
+	SELECT 'failed', n.id, n.created_at_ms, n.workspace_id, COALESCE(r.id, ''), COALESCE(r.session_id, ''), COALESCE(r.automation_id, ''), n.title,
+			n.user_id
+		FROM notifications n LEFT JOIN runs r ON n.link = '/runs/' || r.id
+		WHERE n.type = 'run.failed' AND n.dedupe_key != '' AND n.read_at_ms = 0 AND ` + inClause("n.workspace_id", workspaces, &args) + `
+	ORDER BY 3 ASC, 2 ASC`
+	rows, err := s.db.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, fmt.Errorf("list attention: %w", err)
+	}
+	defer rows.Close()
+	var out []*domain.AttentionItem
+	for rows.Next() {
+		var (
+			item  domain.AttentionItem
+			since int64
+		)
+		if err := rows.Scan(&item.Reason, &item.Ref, &since, &item.WorkspaceID, &item.RunID, &item.SessionID,
+			&item.AutomationID, &item.Title, &item.Owner); err != nil {
+			return nil, err
+		}
+		item.Since = fromMS(since)
+		out = append(out, &item)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	for _, item := range out {
+		if item.Reason == domain.AttentionFailed && item.AutomationID != "" {
+			if item.Count, err = s.FailStreak(ctx, item.AutomationID); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return out, nil
+}
+
+// FailStreak counts an automation's failed runs since its last success.
+func (s *Store) FailStreak(ctx context.Context, automationID string) (int, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM runs WHERE automation_id = ? AND status = ?
+		AND created_at_ms > COALESCE((SELECT MAX(created_at_ms) FROM runs WHERE automation_id = ? AND status = ?), 0)`,
+		automationID, string(domain.RunFailed), automationID, string(domain.RunSucceeded)).Scan(&n)
+	if err != nil {
+		return 0, fmt.Errorf("count automation failures: %w", err)
+	}
+	return n, nil
+}

@@ -124,8 +124,14 @@ func splitApprovalMessageRef(ref string) (provider, rest string, ok bool) {
 // notifyApproval fans out approval cards to every connected integration that
 // can carry one.
 func (s *Server) notifyApproval(ctx context.Context, approval *domain.Approval) {
+	// The approval card below is the chat message, so the notification
+	// posts nothing itself.
 	if run, err := s.store.GetRun(ctx, approval.RunID); err == nil && run != nil {
-		s.pushNotification(ctx, run.WorkspaceID, "approval.requested", "需要审批："+approval.Tool, approval.Command, "/approvals")
+		s.openAttention(ctx, &domain.Notification{
+			WorkspaceID: run.WorkspaceID, Type: "approval.requested", UserID: s.ownerOf(ctx, run),
+			Title: "需要审批：" + approval.Tool, Body: approval.Command, Link: "/approvals",
+			DedupeKey: "approval:" + approval.ID,
+		}, "")
 	}
 	card := integration.ApprovalCard{
 		ApprovalID: approval.ID,

@@ -12,6 +12,7 @@ Legend: ✅ done · 🟡 partial · ⬜ planned · ⛔ blocked
 | M1 | multi-machine and trust | 8 | 1 | 0 | 🟡 transport and trust landed |
 | M2 | more sources and plugins | 16 | 0 | 0 | ✅ |
 | M3 | team deployment | 0 | 1 | 5 | ⬜ |
+| M4 | unattended operation | 1 | 1 | 7 | 🟡 attention landed |
 
 Progress is counted in tasks, not effort. A task is done when the acceptance criteria in
 the design specification are met and covered by a test or a documented manual check.
@@ -111,6 +112,22 @@ the design specification are met and covered by a test or a documented manual ch
 | 4 | hosted edition | ⬜ |
 | 5 | cost reporting and budgets | ⬜ |
 | 6 | Wails v3 desktop shell (service + shell scaffold) | 🟡 |
+
+## M4 — unattended operation
+
+Design: ADR 0003 (private notes). Ships in the order attention, CLI, resume, security docs.
+
+| # | Task | Status | Evidence | Gaps |
+|---|---|---|---|---|
+| 1 | derived attention on runs and sessions, `GET /attention` | ✅ | `internal/store/attention.go`, `internal/api/attention.go` | `interrupted` arrives with #4–6 |
+| 2 | attention fan-out to chat, web rail and mobile badge | 🟡 | `openAttention`, Needs you rail, mobile Approvals badge | lease-expiry failures (`E_ATTEMPTS`) are not announced |
+| 3 | CLI `wait / events / answer / approve / attention / capture` | ⬜ | | |
+| 4 | run resume columns, captured from `agent.session.started` | ⬜ | | |
+| 5 | scheduler affinity: planned vs lost, `resumeGrace` | ⬜ | | |
+| 6 | agentd and plane graceful stop, interrupt route, startup reconcile | ⬜ | | |
+| 7 | `loadSession` capability probe and resume scenario in the provider matrix | ⬜ | | |
+| 8 | system sleep notice on macOS, Windows and Linux | ⬜ | | |
+| 9 | `docs/security.md` and outbound-call audit | ⬜ | | |
 
 ## Next two weeks
 

@@ -32,6 +32,7 @@ paths:
         - name: status
           in: query
           schema: { type: string }
+        - { name: attention, in: query, description: Only runs waiting on a person, schema: { type: string, enum: ["1"] } }
         - { $ref: "#/components/parameters/Limit" }
         - { $ref: "#/components/parameters/Cursor" }
       responses:
@@ -1604,6 +1605,7 @@ paths:
         - { name: agentId, in: query, schema: { type: string } }
         - { name: status, in: query, schema: { type: string } }
         - { name: active, in: query, description: "Only sessions whose latest run is queued or under way, including waiting on an approval", schema: { type: string, enum: ["1"] } }
+        - { name: attention, in: query, description: Only sessions waiting on a person, schema: { type: string, enum: ["1"] } }
         - { $ref: "#/components/parameters/Limit" }
         - { $ref: "#/components/parameters/Cursor" }
       responses:
@@ -1636,6 +1638,25 @@ paths:
                   items: { type: array, items: { type: object } }
                   nextCursor: { $ref: "#/components/schemas/NextCursor" }
         "400": { description: Invalid cursor }
+  /api/v1/attention:
+    get:
+      summary: Items waiting on a person, oldest first
+      description: |
+        Derived from pending approvals, pending agent questions and unread
+        failure notifications. Repeated failures of one automation are one
+        item with a count; its next success closes it.
+      parameters:
+        - { name: workspace, in: query, description: "Workspace id, or all (default)", schema: { type: string } }
+        - { name: mine, in: query, description: Only items owned by the caller or by no one, schema: { type: string, enum: ["1"] } }
+      responses:
+        "200":
+          description: Open items
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/AttentionItem" } }
 components:
   parameters:
     Limit:
@@ -1655,6 +1676,25 @@ components:
       name: X-Tandemesh-Machine-Token
       description: Issued at machine registration; scoped to that machine.
   schemas:
+    Attention:
+      type: object
+      description: Why a run or session waits on a person; absent when nothing waits.
+      properties:
+        reason: { type: string, enum: [approval, question, interrupted, failed] }
+        since: { type: string, format: date-time }
+        ref: { type: string, description: Approval, question or notification id }
+    AttentionItem:
+      allOf:
+        - { $ref: "#/components/schemas/Attention" }
+        - type: object
+          properties:
+            workspaceId: { type: string }
+            runId: { type: string }
+            sessionId: { type: string }
+            automationId: { type: string }
+            title: { type: string }
+            owner: { type: string, description: Who is asked; empty is anyone in the workspace }
+            count: { type: integer, description: Failures in a row, for a folded automation item }
     NextCursor:
       type: string
       description: Cursor of the next page; absent on the last page.
@@ -1987,6 +2027,8 @@ components:
         createdAt: { type: string, format: date-time }
         startedAt: { type: string, format: date-time, nullable: true }
         endedAt: { type: string, format: date-time, nullable: true }
+        createdBy: { type: string, description: Person who started the run; empty for automation runs }
+        attention: { $ref: "#/components/schemas/Attention" }
     CreateRunRequest:
       type: object
       required: [work]

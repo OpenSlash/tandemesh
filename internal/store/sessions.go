@@ -43,7 +43,7 @@ func (s *Store) CreateAgentSession(ctx context.Context, sess *domain.AgentSessio
 func (s *Store) GetAgentSession(ctx context.Context, id string) (*domain.AgentSession, error) {
 	row := s.db.QueryRowContext(ctx, `SELECT id, workspace_id, task_id, agent_id, backend, model, reasoning, mode, title, repo, base, worktree_id, status,
 		(SELECT status FROM runs r WHERE r.session_id = agent_sessions.id ORDER BY r.created_at_ms DESC LIMIT 1),
-		backend_session_id, last_run_id, created_by, created_at_ms, updated_at_ms, seed_context, closed_at_ms FROM agent_sessions WHERE id = ?`, id)
+		backend_session_id, last_run_id, created_by, created_at_ms, updated_at_ms, seed_context, closed_at_ms, `+sessionAttention+` FROM agent_sessions WHERE id = ?`, id)
 	return scanAgentSession(row)
 }
 
@@ -73,13 +73,16 @@ func (s *Store) ListAgentSessions(ctx context.Context, f SessionFilter, p Page) 
 		args = append(args, string(domain.RunQueued), string(domain.RunLeased), string(domain.RunPreparing),
 			string(domain.RunRunning), string(domain.RunWaitingApproval), string(domain.RunFinalizing))
 	}
+	if f.Attention {
+		where = append(where, sessionAttention+" != ''")
+	}
 	order, limit, err := p.keyset("updated_at_ms", "id", 100, 200, &where, &args)
 	if err != nil {
 		return nil, "", err
 	}
 	rows, err := s.db.QueryContext(ctx, `SELECT id, workspace_id, task_id, agent_id, backend, model, reasoning, mode, title, repo, base, worktree_id, status,
 		(SELECT status FROM runs r WHERE r.session_id = agent_sessions.id ORDER BY r.created_at_ms DESC LIMIT 1),
-		backend_session_id, last_run_id, created_by, created_at_ms, updated_at_ms, seed_context, closed_at_ms FROM agent_sessions WHERE `+
+		backend_session_id, last_run_id, created_by, created_at_ms, updated_at_ms, seed_context, closed_at_ms, `+sessionAttention+` FROM agent_sessions WHERE `+
 		strings.Join(where, " AND ")+order, args...)
 	if err != nil {
 		return nil, "", fmt.Errorf("list agent sessions: %w", err)
@@ -110,6 +113,8 @@ type SessionFilter struct {
 	// Active keeps sessions whose latest run is still queued or under way,
 	// including runs waiting on an approval.
 	Active bool
+	// Attention keeps sessions waiting on a person.
+	Attention bool
 }
 
 // FindReusableAgentSession returns the latest active session for a task and
@@ -117,7 +122,7 @@ type SessionFilter struct {
 func (s *Store) FindReusableAgentSession(ctx context.Context, workspaceID, taskID, agentID string) (*domain.AgentSession, error) {
 	q := `SELECT id, workspace_id, task_id, agent_id, backend, model, reasoning, mode, title, repo, base, worktree_id, status,
 		(SELECT status FROM runs r WHERE r.session_id = agent_sessions.id ORDER BY r.created_at_ms DESC LIMIT 1),
-		backend_session_id, last_run_id, created_by, created_at_ms, updated_at_ms, seed_context, closed_at_ms
+		backend_session_id, last_run_id, created_by, created_at_ms, updated_at_ms, seed_context, closed_at_ms, ` + sessionAttention + `
 		FROM agent_sessions WHERE workspace_id = ? AND agent_id = ? AND status = 'active'`
 	args := []any{workspaceID, agentID}
 	if taskID == "" {
@@ -206,9 +211,11 @@ func scanAgentSession(sc interface{ Scan(...any) error }) (*domain.AgentSession,
 		created int64
 		updated int64
 		closed  sql.NullInt64
+		// attention is "reason|ref|since_ms", or "" when nothing waits.
+		attention string
 	)
 	err := sc.Scan(&sess.ID, &sess.WorkspaceID, &sess.TaskID, &sess.AgentID, &sess.Backend, &sess.Model, &sess.Reasoning, &sess.Mode, &sess.Title,
-		&sess.Repo, &sess.Base, &sess.WorktreeID, &sess.Status, &last, &sess.BackendSessionID, &sess.LastRunID, &sess.CreatedBy, &created, &updated, &sess.Context, &closed)
+		&sess.Repo, &sess.Base, &sess.WorktreeID, &sess.Status, &last, &sess.BackendSessionID, &sess.LastRunID, &sess.CreatedBy, &created, &updated, &sess.Context, &closed, &attention)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
@@ -218,6 +225,7 @@ func scanAgentSession(sc interface{ Scan(...any) error }) (*domain.AgentSession,
 	if last.Valid {
 		sess.LastRunStatus = last.String
 	}
+	sess.Attention = parseAttention(attention)
 	sess.CreatedAt = fromMS(created)
 	sess.UpdatedAt = fromMS(updated)
 	if closed.Valid {

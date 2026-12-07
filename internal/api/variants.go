@@ -71,6 +71,7 @@ func (s *Server) createVariants(w http.ResponseWriter, r *http.Request) {
 			TaskID:       origin.TaskID,
 			CreatedAt:    now,
 		}
+		run.CreatedBy = s.actingUser(r)
 		if err := s.store.CreateRun(r.Context(), run); err != nil {
 			writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 			return

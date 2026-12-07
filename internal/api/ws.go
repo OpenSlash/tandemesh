@@ -155,12 +155,15 @@ func (s *Server) handleDaemonMessage(ctx context.Context, machineID string, msg 
 		if err != nil || run == nil || run.Fence != msg.Fence || run.SessionID == "" {
 			return
 		}
-		if _, err := s.store.CreateAgentQuestion(ctx, &domain.AgentQuestion{
+		question, err := s.store.CreateAgentQuestion(ctx, &domain.AgentQuestion{
 			ID: payload.QuestionID, SessionID: run.SessionID, RunID: run.ID,
 			Question: payload.Question, Options: payload.Options,
-		}); err != nil {
+		})
+		if err != nil {
 			s.log.Warn("create agent question", "run", msg.RunID, "err", err)
+			return
 		}
+		s.notifyQuestion(ctx, run, question)
 	case "run.event":
 		var payload struct {
 			Type    string         `json:"type"`
@@ -228,7 +231,9 @@ func (s *Server) handleDaemonMessage(ctx context.Context, machineID string, msg 
 			s.recordSessionFailure(ctx, msg.RunID, payload.Code, payload.Message)
 		}
 		if status == domain.RunFailed {
-			s.pushNotification(ctx, run.WorkspaceID, "run.failed", "运行失败："+run.Snapshot.Title, payload.Message, "/runs/"+run.ID)
+			s.notifyRunFailed(ctx, run, payload.Message)
+		} else {
+			s.runSucceeded(ctx, run)
 		}
 		if dispatch, err := s.store.ActiveDispatchByRun(ctx, run.ID); err == nil && dispatch != nil {
 			outcome := "succeeded"

@@ -198,6 +198,7 @@ func (s *Server) Router() http.Handler {
 		r.Put("/documents/{id}", s.updateDocument)
 		r.Delete("/documents/{id}", s.deleteDocument)
 		r.Get("/audit-logs", s.listAuditLogs)
+		r.Get("/attention", s.listAttention)
 		r.Get("/notifications", s.listNotifications)
 		r.Post("/notifications/{id}/read", s.markNotificationRead)
 		r.Post("/notifications/read-all", s.markAllNotificationsRead)
@@ -516,7 +517,7 @@ func (s *Server) listRuns(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	runs, next, err := s.store.PageRuns(r.Context(), store.RunFilter{Workspaces: scope, Status: r.URL.Query().Get("status")}, pageOf(r))
+	runs, next, err := s.store.PageRuns(r.Context(), store.RunFilter{Workspaces: scope, Status: r.URL.Query().Get("status"), Attention: r.URL.Query().Get("attention") == "1"}, pageOf(r))
 	if err != nil {
 		writeListErr(w, err)
 		return
@@ -585,6 +586,7 @@ func (s *Server) createRun(w http.ResponseWriter, r *http.Request) {
 	if task, err := s.store.EnsureTaskIn(r.Context(), run.WorkspaceID, run.Work, run.Snapshot); err == nil && task != nil {
 		run.TaskID = task.ID
 	}
+	run.CreatedBy = s.actingUser(r)
 	if err := s.store.CreateRun(r.Context(), run); err != nil {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 		return

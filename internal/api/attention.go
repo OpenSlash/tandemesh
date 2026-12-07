@@ -1,0 +1,149 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+
+	"github.com/oklog/ulid/v2"
+
+	"github.com/OpenSlash/tandemesh/internal/domain"
+	"github.com/OpenSlash/tandemesh/pkg/integration"
+)
+
+// listAttention returns the open items that wait on a person, oldest first.
+// mine=1 keeps items owned by the caller or by no one.
+func (s *Server) listAttention(w http.ResponseWriter, r *http.Request) {
+	workspaceID := r.URL.Query().Get("workspace")
+	if workspaceID == "" {
+		workspaceID = "all"
+	}
+	scope, ok := s.scopeOf(w, r, workspaceID)
+	if !ok {
+		return
+	}
+	items, err := s.store.ListAttention(r.Context(), scope)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+		return
+	}
+	if r.URL.Query().Get("mine") == "1" {
+		user := s.actingUser(r)
+		mine := items[:0]
+		for _, item := range items {
+			if item.Owner == "" || item.Owner == user {
+				mine = append(mine, item)
+			}
+		}
+		items = mine
+	}
+	if items == nil {
+		items = []*domain.AttentionItem{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+// ownerOf is who a run answers to: the person who started it, else the
+// creator of the automation that did. Empty means anyone in the workspace.
+func (s *Server) ownerOf(ctx context.Context, run *domain.Run) string {
+	if run == nil {
+		return ""
+	}
+	if run.CreatedBy != "" || run.AutomationID == "" {
+		return run.CreatedBy
+	}
+	automation, err := s.store.GetAutomation(ctx, run.AutomationID)
+	if err != nil || automation == nil {
+		return ""
+	}
+	return automation.CreatedBy
+}
+
+// openAttention records an attention notification and, the first time a
+// person needs telling, posts text to every connected chat channel. A
+// repeat folds into the unread notification and posts nothing, which also
+// holds across plane restarts because the key is stored.
+func (s *Server) openAttention(ctx context.Context, n *domain.Notification, chatText string) {
+	if n.WorkspaceID == "" {
+		return
+	}
+	n.ID = "ntf_" + ulid.Make().String()
+	fresh, err := s.store.OpenNotification(ctx, n)
+	if err != nil {
+		s.log.Warn("open attention notification", "key", n.DedupeKey, "err", err)
+		return
+	}
+	if fresh && chatText != "" {
+		s.sendChat(ctx, chatText, n.DedupeKey)
+	}
+}
+
+// sendChat posts text to the default channel of every chat integration and
+// reports whether any accepted it.
+func (s *Server) sendChat(ctx context.Context, text, logKey string) bool {
+	sent := false
+	for _, n := range s.notifiers(ctx, integration.CapSend) {
+		_, err := n.ad.Chat.Send(ctx, n.cred, integration.ChatMessage{Text: text})
+		if errors.Is(err, integration.ErrNotConfigured) {
+			continue
+		}
+		if err != nil {
+			s.log.Warn("chat notification", "provider", n.id(), "key", logKey, "err", err)
+			continue
+		}
+		sent = true
+	}
+	return sent
+}
+
+// notifyQuestion tells the run's owner that an agent asked something.
+func (s *Server) notifyQuestion(ctx context.Context, run *domain.Run, q *domain.AgentQuestion) {
+	if run == nil || q == nil {
+		return
+	}
+	link := "/sessions?scope=all&session=" + q.SessionID
+	s.openAttention(ctx, &domain.Notification{
+		WorkspaceID: run.WorkspaceID, Type: "question.asked", UserID: s.ownerOf(ctx, run),
+		Title: "Agent 提问：" + truncate(q.Question, 80), Body: q.Question, Link: link,
+		DedupeKey: "question:" + q.ID,
+	}, fmt.Sprintf("An agent is waiting for an answer:\n> %s\nAnswer: %s", truncate(q.Question, 300), s.cfg.ExternalURL()+link))
+}
+
+// notifyRunFailed records a failure. Failures of one automation fold into
+// a single item that counts them; manual runs get one item each.
+func (s *Server) notifyRunFailed(ctx context.Context, run *domain.Run, message string) {
+	key := "failed:run:" + run.ID
+	title := "运行失败：" + run.Snapshot.Title
+	chat := fmt.Sprintf("Run failed: %s\n%s", run.Snapshot.Title, truncate(message, 300))
+	if run.AutomationID != "" {
+		key = "failed:automation:" + run.AutomationID
+		if n, err := s.store.FailStreak(ctx, run.AutomationID); err == nil && n > 1 {
+			title = fmt.Sprintf("运行失败（连续 %d 次）：%s", n, run.Snapshot.Title)
+		}
+	}
+	link := "/runs/" + run.ID
+	s.openAttention(ctx, &domain.Notification{
+		WorkspaceID: run.WorkspaceID, Type: "run.failed", UserID: s.ownerOf(ctx, run),
+		Title: title, Body: message, Link: link, DedupeKey: key,
+	}, chat+"\n"+s.cfg.ExternalURL()+link)
+}
+
+// runSucceeded closes the folded failure item of the run's automation.
+func (s *Server) runSucceeded(ctx context.Context, run *domain.Run) {
+	if run.AutomationID == "" {
+		return
+	}
+	if err := s.store.CloseNotification(ctx, "failed:automation:"+run.AutomationID); err != nil {
+		s.log.Warn("close automation failure", "automation", run.AutomationID, "err", err)
+	}
+}
+
+func truncate(text string, max int) string {
+	text = strings.TrimSpace(text)
+	if r := []rune(text); len(r) > max {
+		return string(r[:max]) + "…"
+	}
+	return text
+}

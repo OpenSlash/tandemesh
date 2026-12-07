@@ -111,6 +111,10 @@ type Run struct {
 	UsageEstimated   bool              `json:"usageEstimated"`
 	Model            string            `json:"model,omitempty"`
 	AgentEnv         map[string]string `json:"agentEnv,omitempty"`
+	// CreatedBy is the person who started the run; automation runs leave it
+	// empty and answer to the automation's creator.
+	CreatedBy string     `json:"createdBy,omitempty"`
+	Attention *Attention `json:"attention,omitempty"`
 
 	ErrorCode    string `json:"errorCode,omitempty"`
 	ErrorMessage string `json:"errorMessage,omitempty"`
@@ -146,14 +150,19 @@ type Document struct {
 
 // Notification is an in-app message for the notification center.
 type Notification struct {
-	ID          string     `json:"id"`
-	WorkspaceID string     `json:"workspaceId"`
-	Type        string     `json:"type"`
-	Title       string     `json:"title"`
-	Body        string     `json:"body,omitempty"`
-	Link        string     `json:"link,omitempty"`
-	ReadAt      *time.Time `json:"readAt,omitempty"`
-	CreatedAt   time.Time  `json:"createdAt"`
+	ID          string `json:"id"`
+	WorkspaceID string `json:"workspaceId"`
+	Type        string `json:"type"`
+	Title       string `json:"title"`
+	Body        string `json:"body,omitempty"`
+	Link        string `json:"link,omitempty"`
+	// UserID is the one person the notification is for; empty is everyone
+	// in the workspace.
+	UserID string `json:"userId,omitempty"`
+	// DedupeKey folds repeats of one event into one notification.
+	DedupeKey string     `json:"-"`
+	ReadAt    *time.Time `json:"readAt,omitempty"`
+	CreatedAt time.Time  `json:"createdAt"`
 }
 
 // Machine is a registered execution host.
@@ -505,6 +514,7 @@ type Automation struct {
 	ReuseSession       bool              `json:"reuseSession"`
 	LastStatus         string            `json:"lastStatus,omitempty"`
 	LastError          string            `json:"lastError,omitempty"`
+	CreatedBy          string            `json:"createdBy,omitempty"`
 	NextRun            *time.Time        `json:"nextRun,omitempty"`
 	LastRun            *time.Time        `json:"lastRun,omitempty"`
 	CreatedAt          time.Time         `json:"createdAt"`
@@ -1015,6 +1025,7 @@ type AgentSession struct {
 	BackendSessionID string     `json:"backendSessionId,omitempty"`
 	LastRunID        string     `json:"lastRunId,omitempty"`
 	CreatedBy        string     `json:"createdBy,omitempty"`
+	Attention        *Attention `json:"attention,omitempty"`
 	CreatedAt        time.Time  `json:"createdAt"`
 	UpdatedAt        time.Time  `json:"updatedAt"`
 	ClosedAt         *time.Time `json:"closedAt,omitempty"`

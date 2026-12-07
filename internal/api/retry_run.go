@@ -45,6 +45,7 @@ func (s *Server) retryRun(w http.ResponseWriter, r *http.Request) {
 	clone.Branch = brand.BranchPrefix() + id[len(id)-8:]
 	clone.VariantOf = orig.ID
 	clone.VariantLabel = "retry"
+	clone.CreatedBy = s.actingUser(r)
 	if err := s.store.CreateRun(r.Context(), &clone); err != nil {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 		return

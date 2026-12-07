@@ -47,7 +47,7 @@ func TestPagesVisitEveryRowOnce(t *testing.T) {
 	var got []string
 	cursor, pages := "", 0
 	for {
-		items, next, err := st.ListNotifications(ctx, []string{"ws_a"}, false, Page{Limit: 2, Cursor: cursor})
+		items, next, err := st.ListNotifications(ctx, []string{"ws_a"}, "", false, Page{Limit: 2, Cursor: cursor})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -82,7 +82,7 @@ func TestEmptyScopeMatchesNothing(t *testing.T) {
 	if err := st.CreateNotification(ctx, &domain.Notification{ID: "ntf_1", WorkspaceID: "ws_a", Type: "t", Title: "n"}); err != nil {
 		t.Fatal(err)
 	}
-	items, _, err := st.ListNotifications(ctx, []string{}, false, Page{})
+	items, _, err := st.ListNotifications(ctx, []string{}, "", false, Page{})
 	if err != nil || len(items) != 0 {
 		t.Fatalf("empty scope listed %d, err %v", len(items), err)
 	}

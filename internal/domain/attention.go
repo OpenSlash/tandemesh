@@ -1,0 +1,34 @@
+package domain
+
+import "time"
+
+// Attention reasons: why a run or session waits on a person.
+const (
+	AttentionApproval    = "approval"
+	AttentionQuestion    = "question"
+	AttentionInterrupted = "interrupted"
+	AttentionFailed      = "failed"
+)
+
+// Attention is derived from approvals, questions and unread failure
+// notifications; it is never stored on its own.
+type Attention struct {
+	Reason string    `json:"reason"`
+	Since  time.Time `json:"since"`
+	// Ref is the approval, question or notification id.
+	Ref string `json:"ref"`
+}
+
+// AttentionItem is one open item in the "needs you" list.
+type AttentionItem struct {
+	Attention
+	WorkspaceID  string `json:"workspaceId"`
+	RunID        string `json:"runId,omitempty"`
+	SessionID    string `json:"sessionId,omitempty"`
+	AutomationID string `json:"automationId,omitempty"`
+	Title        string `json:"title"`
+	// Owner is who is asked; empty means anyone in the workspace.
+	Owner string `json:"owner,omitempty"`
+	// Count is how many failures in a row a folded automation item holds.
+	Count int `json:"count,omitempty"`
+}
