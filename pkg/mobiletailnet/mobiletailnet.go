@@ -1,0 +1,105 @@
+// Package mobiletailnet is the embedded Tailscale node for the mobile app,
+// built with gomobile into an iOS framework and an Android library. The app
+// starts the node, shows its login URL, and once it runs asks for a loopback
+// port that leads to the plane; fetch and WebSocket then use
+// http://127.0.0.1:<port> unchanged. No VPN entitlement is involved: the
+// node is a userspace network stack inside the app.
+//
+// The API uses only strings, ints, bools and errors, which gomobile can bind.
+package mobiletailnet
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net"
+	"os"
+	"strconv"
+	"sync"
+
+	"github.com/OpenSlash/tandemesh/internal/tailnet"
+)
+
+var (
+	mu   sync.Mutex
+	node *tailnet.Node
+	// ctx lives as long as the node; its forwarders stop with it.
+	ctx    context.Context
+	cancel context.CancelFunc
+	ports  map[string]int
+)
+
+// Start brings up the node with its state in dir and returns at once. An
+// empty controlURL means Tailscale's own; an empty authKey means a login URL
+// appears in Status. Starting a running node does nothing.
+func Start(dir, hostname, controlURL, authKey string) error {
+	mu.Lock()
+	defer mu.Unlock()
+	if node != nil {
+		return nil
+	}
+	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
+	n, err := tailnet.Begin(tailnet.Config{Enabled: true, Dir: dir, Hostname: hostname, ControlURL: controlURL, AuthKey: authKey}, log)
+	if err != nil {
+		return err
+	}
+	node, ports = n, map[string]int{}
+	ctx, cancel = context.WithCancel(context.Background())
+	return nil
+}
+
+// Status returns the node's state as JSON: state (off, starting,
+// needs_login, running, error), loginUrl and addresses.
+func Status() string {
+	mu.Lock()
+	n := node
+	mu.Unlock()
+	raw, _ := json.Marshal(n.Status(context.Background())) // a Status always marshals
+	return string(raw)
+}
+
+// Forward returns a loopback port that carries connections to target
+// (host:port on the tailnet). The same target keeps its port while the node
+// runs.
+func Forward(target string) (int, error) {
+	mu.Lock()
+	defer mu.Unlock()
+	if node == nil {
+		return 0, errors.New("tailnet node is not started")
+	}
+	if port, ok := ports[target]; ok {
+		return port, nil
+	}
+	addr, err := node.Forward(ctx, target)
+	if err != nil {
+		return 0, err
+	}
+	port, err := portOf(addr)
+	if err != nil {
+		return 0, err
+	}
+	ports[target] = port
+	return port, nil
+}
+
+// Stop takes the node off the network; its state stays in dir for the next
+// Start.
+func Stop() {
+	mu.Lock()
+	defer mu.Unlock()
+	if node == nil {
+		return
+	}
+	cancel()
+	_ = node.Close() // nothing to report to the app: the node is gone either way
+	node, ctx, cancel, ports = nil, nil, nil, nil
+}
+
+func portOf(addr string) (int, error) {
+	_, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return 0, err
+	}
+	return strconv.Atoi(port)
+}

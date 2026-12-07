@@ -2581,6 +2581,8 @@ PODS:
     - SocketRocket
     - Yoga
   - SocketRocket (0.7.1)
+  - TandemeshTailnet (0.0.1):
+    - React-Core
   - Yoga (0.0.0)
 
 DEPENDENCIES:
@@ -2663,6 +2665,7 @@ DEPENDENCIES:
   - RNScreens (from `../node_modules/react-native-screens`)
   - RNSVG (from `../node_modules/react-native-svg`)
   - SocketRocket (~> 0.7.1)
+  - TandemeshTailnet (from `./Tailnet`)
   - Yoga (from `../node_modules/react-native/ReactCommon/yoga`)
 
 SPEC REPOS:
@@ -2825,6 +2828,8 @@ EXTERNAL SOURCES:
     :path: "../node_modules/react-native-screens"
   RNSVG:
     :path: "../node_modules/react-native-svg"
+  TandemeshTailnet:
+    :path: "./Tailnet"
   Yoga:
     :path: "../node_modules/react-native/ReactCommon/yoga"
 
@@ -2907,8 +2912,9 @@ SPEC CHECKSUMS:
   RNScreens: ffbb0296608eb3560de641a711bbdb663ed1f6b4
   RNSVG: 60b2eab78fdbdc574703a2ee965b1e8df1c4461b
   SocketRocket: d4aabe649be1e368d1318fdf28a022d714d65748
+  TandemeshTailnet: 966755145304749c98a9e02c11fdc354d86d6c25
   Yoga: edeb9900b9e5bb5b27b9a6a2d5914e4fe4033c1b
 
-PODFILE CHECKSUM: 9bd10afb1a784f1078ee461bea8f5791582c126b
+PODFILE CHECKSUM: 6aaece6fa56820580c1ffd8528da54a89928f24d
 
 COCOAPODS: 1.17.0

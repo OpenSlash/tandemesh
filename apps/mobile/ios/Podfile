@@ -16,6 +16,11 @@ end
 
 target 'TandemeshMobile' do
   config = use_native_modules!
+  # Embedded Tailscale node. Only when scripts/build-mobile-tailnet.sh has
+  # built Tailnet.xcframework; without it the app has no built-in Tailscale.
+  if File.exist?(File.join(__dir__, 'Tailnet', 'Tailnet.xcframework'))
+    pod 'TandemeshTailnet', :path => './Tailnet'
+  end
 
   use_react_native!(
     :path => config[:reactNativePath],

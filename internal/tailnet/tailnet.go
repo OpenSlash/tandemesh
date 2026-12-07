@@ -134,13 +134,28 @@ func Start(cfg Config, handler http.Handler, log *slog.Logger) (*Node, error) {
 // tailnet. Without an auth key that means until someone opens the login URL
 // it logs.
 func Join(ctx context.Context, cfg Config, log *slog.Logger) (*Node, error) {
+	n, err := Begin(cfg, log)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := n.srv.Up(ctx); err != nil {
+		_ = n.srv.Close()
+		return nil, fmt.Errorf("join tailnet: %w", err)
+	}
+	return n, nil
+}
+
+// Begin starts a node that only dials out and returns at once; Status
+// reports its login URL while it waits for one. Apps use it so they can
+// show the URL instead of blocking.
+func Begin(cfg Config, log *slog.Logger) (*Node, error) {
 	srv, err := newServer(cfg, log)
 	if err != nil {
 		return nil, err
 	}
-	if _, err := srv.Up(ctx); err != nil {
+	if err := srv.Start(); err != nil {
 		_ = srv.Close()
-		return nil, fmt.Errorf("join tailnet: %w", err)
+		return nil, fmt.Errorf("start tailnet node: %w", err)
 	}
 	return &Node{cfg: cfg, srv: srv, dial: srv.Dial, log: log}, nil
 }
