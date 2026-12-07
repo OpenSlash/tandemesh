@@ -1,0 +1,197 @@
+// Package tailnet runs an embedded Tailscale node so the plane can be reached
+// over a tailnet without the Tailscale app on the computer. The node is only
+// a transport: requests over it pass through the same authentication as any
+// other.
+package tailnet
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"strings"
+	"sync"
+	"time"
+
+	"tailscale.com/logtail"
+	"tailscale.com/tsnet"
+)
+
+// Config is the embedded node's configuration.
+type Config struct {
+	Enabled  bool
+	Hostname string
+	// Dir holds the node key and state; it is a secret like the master key.
+	Dir     string
+	AuthKey string
+	// ControlURL points at Headscale or another control server; empty means
+	// Tailscale's own.
+	ControlURL string
+	// HTTPS serves with a tailnet certificate on port 443 instead of plain
+	// HTTP on port 80. The certificate publishes the hostname in Certificate
+	// Transparency logs, so it is opt-in.
+	HTTPS bool
+}
+
+// Node states reported by Status.
+const (
+	StateOff        = "off"
+	StateStarting   = "starting"
+	StateNeedsLogin = "needs_login"
+	StateRunning    = "running"
+	StateError      = "error"
+)
+
+// Status is what the console shows about the node.
+type Status struct {
+	State     string   `json:"state"`
+	Hostname  string   `json:"hostname,omitempty"`
+	DNSName   string   `json:"dnsName,omitempty"`
+	Addresses []string `json:"addresses,omitempty"`
+	// URLs are where the plane answers on the tailnet, addresses first:
+	// iOS refuses plain HTTP to names but not to IP addresses.
+	URLs       []string `json:"urls,omitempty"`
+	LoginURL   string   `json:"loginUrl,omitempty"`
+	ControlURL string   `json:"controlUrl,omitempty"`
+	HTTPS      bool     `json:"https"`
+	Error      string   `json:"error,omitempty"`
+}
+
+// Node is a running embedded node. A nil *Node reports StateOff.
+type Node struct {
+	cfg    Config
+	srv    *tsnet.Server
+	http   *http.Server
+	mu     sync.Mutex
+	failed error
+}
+
+// Start brings up the node and serves handler on it. It returns once the
+// listener exists; login and connection continue in the background.
+func Start(cfg Config, handler http.Handler, log *slog.Logger) (*Node, error) {
+	if !cfg.Enabled {
+		return nil, nil
+	}
+	if cfg.Dir == "" {
+		return nil, errors.New("tailscale: no state directory")
+	}
+	if err := os.MkdirAll(cfg.Dir, 0o700); err != nil {
+		return nil, fmt.Errorf("tailscale state dir: %w", err)
+	}
+	// tsnet uploads client logs to Tailscale unless built without logtail.
+	// Tandemesh sends nothing home, so turn uploads off for the process
+	// before the node starts.
+	logtail.Disable()
+	srv := &tsnet.Server{
+		Dir:        cfg.Dir,
+		Hostname:   cfg.Hostname,
+		AuthKey:    cfg.AuthKey,
+		ControlURL: cfg.ControlURL,
+		Logf:       func(string, ...any) {},
+		UserLogf: func(format string, args ...any) {
+			log.Info("tailscale: " + strings.TrimSpace(fmt.Sprintf(format, args...)))
+		},
+	}
+	n := &Node{cfg: cfg, srv: srv}
+	var (
+		ln  net.Listener
+		err error
+	)
+	if cfg.HTTPS {
+		ln, err = srv.ListenTLS("tcp", ":443")
+	} else {
+		ln, err = srv.Listen("tcp", ":80")
+	}
+	if err != nil {
+		_ = srv.Close()
+		return nil, fmt.Errorf("tailscale listen: %w", err)
+	}
+	n.http = &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second}
+	go func() {
+		if err := n.http.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Error("tailscale serve", "err", err)
+			n.mu.Lock()
+			n.failed = err
+			n.mu.Unlock()
+		}
+	}()
+	return n, nil
+}
+
+// Status asks the node for its state. It never fails; problems are reported
+// in the result.
+func (n *Node) Status(ctx context.Context) Status {
+	if n == nil {
+		return Status{State: StateOff}
+	}
+	out := Status{State: StateStarting, Hostname: n.cfg.Hostname, ControlURL: n.cfg.ControlURL, HTTPS: n.cfg.HTTPS}
+	n.mu.Lock()
+	failed := n.failed
+	n.mu.Unlock()
+	if failed != nil {
+		out.State, out.Error = StateError, failed.Error()
+		return out
+	}
+	lc, err := n.srv.LocalClient()
+	if err != nil {
+		out.State, out.Error = StateError, err.Error()
+		return out
+	}
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	st, err := lc.StatusWithoutPeers(ctx)
+	if err != nil {
+		out.Error = err.Error()
+		return out
+	}
+	switch st.BackendState {
+	case "Running":
+		out.State = StateRunning
+	case "NeedsLogin", "NeedsMachineAuth":
+		out.State = StateNeedsLogin
+	}
+	out.LoginURL = st.AuthURL
+	for _, ip := range st.TailscaleIPs {
+		out.Addresses = append(out.Addresses, ip.String())
+	}
+	if st.Self != nil {
+		out.DNSName = strings.TrimSuffix(st.Self.DNSName, ".")
+	}
+	out.URLs = urls(out.Addresses, out.DNSName, n.cfg.HTTPS)
+	return out
+}
+
+// urls lists where the plane answers: IPv4 addresses for plain HTTP, the
+// tailnet name for HTTPS since its certificate is issued for the name.
+func urls(addresses []string, dnsName string, https bool) []string {
+	if https {
+		if dnsName == "" {
+			return nil
+		}
+		return []string{"https://" + dnsName}
+	}
+	var out []string
+	for _, addr := range addresses {
+		if ip := net.ParseIP(addr); ip != nil && ip.To4() != nil {
+			out = append(out, "http://"+addr)
+		}
+	}
+	if dnsName != "" {
+		out = append(out, "http://"+dnsName)
+	}
+	return out
+}
+
+// Close stops serving and takes the node off the tailnet until the next start.
+func (n *Node) Close() error {
+	if n == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	_ = n.http.Shutdown(ctx) // the node closes next; a slow client must not hold it open
+	return n.srv.Close()
+}

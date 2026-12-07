@@ -1522,6 +1522,20 @@ paths:
                   items:
                     type: array
                     items: { $ref: "#/components/schemas/MobileDevice" }
+  /api/v1/tailscale:
+    get:
+      summary: Embedded Tailscale node status
+      description: >-
+        The plane's built-in tailnet node (TANDEMESH_TAILSCALE=on). Owners
+        and admins only, since the login URL joins the node to whoever opens it.
+      responses:
+        "200":
+          description: Status
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TailscaleStatus" }
+        "403":
+          description: Not an owner or admin
   /api/v1/mobile/devices/{id}:
     delete:
       summary: Revoke a paired mobile device
@@ -2123,6 +2137,22 @@ components:
         id: { type: string }
         code: { type: string }
         expiresAt: { type: integer, format: int64 }
+    TailscaleStatus:
+      type: object
+      required: [state, https]
+      properties:
+        state: { type: string, enum: [off, starting, needs_login, running, error] }
+        hostname: { type: string }
+        dnsName: { type: string }
+        addresses: { type: array, items: { type: string } }
+        urls:
+          type: array
+          description: Where the plane answers on the tailnet, IPv4 addresses first.
+          items: { type: string }
+        loginUrl: { type: string, description: Present while the node waits for a login. }
+        controlUrl: { type: string }
+        https: { type: boolean }
+        error: { type: string }
     MobileDevice:
       type: object
       properties:

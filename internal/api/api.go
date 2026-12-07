@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"sync"
+	"sync/atomic"
 
 	"github.com/go-chi/chi/v5"
 
@@ -27,6 +28,7 @@ import (
 	"github.com/OpenSlash/tandemesh/internal/hub"
 	"github.com/OpenSlash/tandemesh/internal/scheduler"
 	"github.com/OpenSlash/tandemesh/internal/store"
+	"github.com/OpenSlash/tandemesh/internal/tailnet"
 	"github.com/OpenSlash/tandemesh/internal/tenancy"
 	"github.com/OpenSlash/tandemesh/pkg/integration"
 )
@@ -54,6 +56,7 @@ type Server struct {
 	githubApp    *githubapp.Client
 	tenancy      tenancy.Resolver
 	log          *slog.Logger
+	tailnet      atomic.Pointer[tailnet.Node]
 	debounceState
 	reminderState
 	metricsMu     sync.Mutex
@@ -145,6 +148,7 @@ func (s *Server) Router() http.Handler {
 		r.Get("/mobile/pairings/{id}", s.getMobilePairing)
 		r.Post("/mobile/pairings/exchange", s.exchangeMobilePairing)
 		r.Get("/mobile/devices", s.listMobileDevices)
+		r.Get("/tailscale", s.getTailscale)
 		r.Delete("/mobile/devices/{id}", s.revokeMobileDevice)
 		r.Get("/providers", s.listProviders)
 		r.Post("/providers/{id}/probe", s.probeProvider)

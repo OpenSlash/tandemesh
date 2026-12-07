@@ -69,6 +69,26 @@ func (s *Server) mobileHosts(r *http.Request) []mobileHost {
 		}
 	}
 
+	// The embedded tailnet node serves on its own port and scheme, so its
+	// URLs are taken whole rather than built from the listen port.
+	for _, base := range s.tailnetStatus(r).URLs {
+		if seen[base] {
+			continue
+		}
+		seen[base] = true
+		parsed, err := url.Parse(base)
+		if err != nil {
+			continue
+		}
+		hosts = append(hosts, mobileHost{URL: base, Host: parsed.Hostname(), Kind: "tailscale", Name: "Tailscale (built in)", Port: parsed.Port()})
+	}
+
+	// A plane listening on loopback only answers this computer; its LAN
+	// addresses would only cost the phone a timeout each.
+	if s.cfg.Loopback() {
+		return sortHosts(hosts)
+	}
+
 	add(requestHostOnly(r.Host), "request", "This connection")
 
 	ifaces, _ := net.Interfaces()
@@ -96,6 +116,10 @@ func (s *Server) mobileHosts(r *http.Request) []mobileHost {
 		}
 	}
 
+	return sortHosts(hosts)
+}
+
+func sortHosts(hosts []mobileHost) []mobileHost {
 	rank := map[string]int{"lan": 0, "request": 1, "tailscale": 2, "custom": 3}
 	sort.SliceStable(hosts, func(i, j int) bool {
 		if rank[hosts[i].Kind] != rank[hosts[j].Kind] {

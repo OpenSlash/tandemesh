@@ -13,6 +13,7 @@ Legend: ✅ done · 🟡 partial · ⬜ planned · ⛔ blocked
 | M2 | more sources and plugins | 16 | 0 | 0 | ✅ |
 | M3 | team deployment | 0 | 1 | 5 | ⬜ |
 | M4 | unattended operation | 8 | 1 | 0 | 🟡 provider matrix resume scenario left |
+| M5 | reach without setup (embedded Tailscale) | 1 | 0 | 4 | 🟡 plane node landed; desktop, agentd and mobile next |
 
 Progress is counted in tasks, not effort. A task is done when the acceptance criteria in
 the design specification are met and covered by a test or a documented manual check.
@@ -128,6 +129,20 @@ Design: ADR 0003 (private notes). Ships in the order attention, CLI, resume, sec
 | 7 | `loadSession` capability probe and resume scenario in the provider matrix | 🟡 | `TestACPResumeNeedsLoadSession`, `TestProbeReportsLoadSession`; machine page shows resumes / no resume; `resume:never` opt-out | the provider matrix (M0-39) does not exist yet, so no real-CLI kill-and-resume run |
 | 8 | system sleep notice on macOS, Windows and Linux | ✅ | `cmd/tandemesh-agentd/sleep_*.go`, `TestSleepHandsRunBackAndWakeResumesIt` | the standalone macOS agentd is built without cgo and cannot hear the notice; not yet tried on a real Windows or Linux sleep |
 | 9 | `docs/security.md` and outbound-call audit | ✅ | `docs/security.md`; plane commands owner/admin only and never from an assistant; agents and plane commands lose `TANDEMESH_` settings | the desktop update check has no off switch |
+
+## M5 — reach without setup (embedded Tailscale)
+
+Design: ADR 0004 (private notes). Each part runs its own userspace tailnet node (`tsnet`), so no
+Tailscale app, admin rights or system VPN slot is needed. Tailscale is only the transport; tokens
+are unchanged.
+
+| # | Task | Status | Evidence | Gaps |
+|---|---|---|---|---|
+| 1 | plane node, `GET /tailscale`, pairing hosts, console card | ✅ | `internal/tailnet`, `TestTailscaleStatusOff`, `TestPairingHostsSkipLANWhenLoopback`; manual (with the desktop switch): signed in to a real tailnet and reached the plane from a phone over it; a node waiting for login contacts only the control server | |
+| 2 | desktop switch; plane listens on loopback when the node is on | ⬜ | | |
+| 3 | agentd joins through its own node (`-tailscale`, auth key) | ⬜ | | |
+| 4 | iOS app node (TailscaleKit) spike | ⬜ | | |
+| 5 | Android app node (gomobile, interfaces from Kotlin) spike | ⬜ | | HarmonyOS has no path |
 
 ## Next two weeks
 

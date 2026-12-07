@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -71,6 +72,19 @@ type Config struct {
 	PRSyncInterval    time.Duration
 	WebhookDebounce   time.Duration
 	ImportConcurrency int
+
+	// Tailscale runs an embedded tailnet node next to the normal listener.
+	Tailscale Tailscale
+}
+
+// Tailscale configures the embedded tailnet node (TANDEMESH_TAILSCALE_*).
+type Tailscale struct {
+	Enabled    bool
+	Hostname   string
+	Dir        string
+	AuthKey    string
+	ControlURL string
+	HTTPS      bool
 }
 
 // DefaultJoinToken lets a loopback development plane accept a local agent
@@ -79,7 +93,7 @@ const DefaultJoinToken = "dev-join-token"
 
 // Load reads configuration from the environment.
 func Load() Config {
-	return Config{
+	cfg := Config{
 		Listen:                 env("TANDEMESH_LISTEN", "127.0.0.1:8080"),
 		Profile:                env("TANDEMESH_PROFILE", "local"),
 		PublicURL:              env("TANDEMESH_PUBLIC_URL", ""),
@@ -128,6 +142,36 @@ func Load() Config {
 		WebhookDebounce:        duration("TANDEMESH_WEBHOOK_DEBOUNCE", 3*time.Second),
 		ImportConcurrency:      integer("TANDEMESH_IMPORT_CONCURRENCY", 2),
 	}
+	cfg.Tailscale = Tailscale{
+		Enabled:    env("TANDEMESH_TAILSCALE", "") == "on",
+		Hostname:   env("TANDEMESH_TAILSCALE_HOSTNAME", defaultTailscaleHostname()),
+		Dir:        env("TANDEMESH_TAILSCALE_DIR", filepath.Join(filepath.Dir(cfg.DBPath), "tailscale")),
+		AuthKey:    env("TANDEMESH_TAILSCALE_AUTHKEY", ""),
+		ControlURL: env("TANDEMESH_TAILSCALE_CONTROL_URL", ""),
+		HTTPS:      env("TANDEMESH_TAILSCALE_HTTPS", "") == "on",
+	}
+	return cfg
+}
+
+// defaultTailscaleHostname names the node after the computer, in the
+// letters, digits and hyphens a tailnet name allows.
+func defaultTailscaleHostname() string {
+	host, _ := os.Hostname() // an unnamed computer still gets a usable name below
+	host = strings.ToLower(strings.SplitN(host, ".", 2)[0])
+	var b strings.Builder
+	for _, r := range host {
+		switch {
+		case r >= 'a' && r <= 'z', r >= '0' && r <= '9':
+			b.WriteRune(r)
+		case b.Len() > 0 && !strings.HasSuffix(b.String(), "-"):
+			b.WriteByte('-')
+		}
+	}
+	name := strings.Trim(b.String(), "-")
+	if name == "" {
+		return "tandemesh"
+	}
+	return "tandemesh-" + name
 }
 
 // OAuthClient is an operator-provided OAuth app.
@@ -180,10 +224,15 @@ func (c Config) Loopback() bool {
 
 // CheckSecrets refuses the built-in development secrets when the plane is
 // reachable from other hosts, since anyone could then join a machine, forge
-// approval links or decrypt stored credentials.
+// approval links or decrypt stored credentials. The embedded tailnet node
+// makes the plane reachable as much as a LAN listener does.
 func (c Config) CheckSecrets() error {
-	if c.Loopback() || c.AllowInsecure {
+	if (c.Loopback() && !c.Tailscale.Enabled) || c.AllowInsecure {
 		return nil
+	}
+	where := fmt.Sprintf("listening on %q", c.Listen)
+	if c.Loopback() {
+		where = "the embedded Tailscale node"
 	}
 	var missing []string
 	if c.JoinToken == "" || c.JoinToken == DefaultJoinToken {
@@ -197,7 +246,7 @@ func (c Config) CheckSecrets() error {
 		if len(missing) > 1 {
 			pronoun = "them"
 		}
-		return fmt.Errorf("listening on %q requires %s; set %s or listen on 127.0.0.1", c.Listen, strings.Join(missing, " and "), pronoun)
+		return fmt.Errorf("%s requires %s; set %s or listen on 127.0.0.1 only", where, strings.Join(missing, " and "), pronoun)
 	}
 	return nil
 }

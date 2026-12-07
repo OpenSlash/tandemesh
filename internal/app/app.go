@@ -24,6 +24,7 @@ import (
 	"github.com/OpenSlash/tandemesh/internal/integration/builtin"
 	"github.com/OpenSlash/tandemesh/internal/scheduler"
 	"github.com/OpenSlash/tandemesh/internal/store"
+	"github.com/OpenSlash/tandemesh/internal/tailnet"
 	"github.com/OpenSlash/tandemesh/internal/writeback"
 	"github.com/OpenSlash/tandemesh/pkg/integration"
 	"github.com/OpenSlash/tandemesh/pkg/integration/remote"
@@ -37,7 +38,8 @@ type App struct {
 	Hub      *hub.Hub
 	Handler  http.Handler
 
-	cancel context.CancelFunc
+	cancel  context.CancelFunc
+	tailnet *tailnet.Node
 }
 
 // New builds and starts the control plane.
@@ -152,13 +154,23 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger) (*App, error)
 	go server.StartReminders(runCtx)
 	go server.StartChatListeners(runCtx)
 	handler := server.Router()
-	return &App{Store: st, Vault: vault, Registry: registry, Hub: h, Handler: handler, cancel: cancel}, nil
+	node, err := tailnet.Start(tailnet.Config(cfg.Tailscale), handler, log)
+	if err != nil {
+		cancel()
+		_ = st.Close() // the start error is the one to report
+		return nil, fmt.Errorf("start tailscale: %w", err)
+	}
+	server.SetTailnet(node)
+	return &App{Store: st, Vault: vault, Registry: registry, Hub: h, Handler: handler, cancel: cancel, tailnet: node}, nil
 }
 
 // Close stops background workers and closes the database.
 func (a *App) Close() error {
 	if a.cancel != nil {
 		a.cancel()
+	}
+	if err := a.tailnet.Close(); err != nil {
+		slog.Default().Warn("close tailscale", "err", err)
 	}
 	if a.Store != nil {
 		return a.Store.Close()

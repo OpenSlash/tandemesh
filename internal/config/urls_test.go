@@ -51,6 +51,8 @@ func TestCheckSecrets(t *testing.T) {
 		{"all interfaces need a master key", Config{Listen: "0.0.0.0:8080", JoinToken: "j"}, false},
 		{"all interfaces with secrets", Config{Listen: ":8080", JoinToken: "j", MasterKey: "k"}, true},
 		{"insecure override", Config{Listen: ":8080", JoinToken: DefaultJoinToken, AllowInsecure: true}, true},
+		{"tailnet node needs secrets", Config{Listen: "127.0.0.1:8080", JoinToken: DefaultJoinToken, Tailscale: Tailscale{Enabled: true}}, false},
+		{"tailnet node with secrets", Config{Listen: "127.0.0.1:8080", JoinToken: "j", MasterKey: "k", Tailscale: Tailscale{Enabled: true}}, true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
