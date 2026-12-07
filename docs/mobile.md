@@ -19,10 +19,10 @@ The phone must be able to reach one of those addresses: the same Wi-Fi as the co
 same tailnet, or a public URL. On iOS, allow **Local Network** access when the app asks, or
 turn it on later in **Settings → Privacy & Security → Local Network**.
 
-### Over Tailscale without the Tailscale app (iOS)
+### Over Tailscale without the Tailscale app
 
 When the plane runs its [built-in Tailscale node](plane.md#reach-the-plane-over-tailscale-without-the-tailscale-app),
-the iOS app can join the tailnet itself, with no Tailscale app and no VPN profile:
+the iOS and HarmonyOS apps can join the tailnet themselves, with no Tailscale app and no VPN:
 
 1. On the pairing screen, or later in **Settings**, open **Tailscale (built in)** and choose
    **Turn on**. For Headscale, enter its URL first.
@@ -35,8 +35,15 @@ after a restart. It carries only the app's own connections to plane addresses on
 over plain HTTP; nothing else on the phone uses it. **Turn off** stops it; the Tailscale app
 keeps working for those addresses as before.
 
-Builds from source include the node only when `scripts/build-mobile-tailnet.sh` has built it
-(needs Go and gomobile); otherwise the card does not appear. Android does not have it yet.
+Builds from source include the node only when it was built first; otherwise the card does
+not appear. iOS: `scripts/build-mobile-tailnet.sh` (needs Go and gomobile). HarmonyOS:
+`scripts/build-ohos-tailnet.sh` (needs Go built from
+[openharmony-go](https://github.com/OpenSlash/openharmony-go) and DevEco Studio;
+arm64 devices only, not the emulator). Android does not have it yet.
+
+Without the built-in node, install a Tailscale client on the phone instead, sign it in to the
+same tailnet, and pair as usual. Tailscale publishes no HarmonyOS client; the community ones
+are third-party apps that hold your device's tailnet key, so pick one you trust.
 
 ## Staying connected
 
@@ -105,7 +112,7 @@ The token is stored in the iOS Keychain, the Android Keystore or HarmonyOS secur
 
 ## Limits
 
-- The built-in Tailscale node runs only while the app is open, and only on iOS.
+- The built-in Tailscale node runs only while the app is open, and not on Android yet.
 - No push notifications yet: badges and approvals update only while the app is open.
 - The app does not configure Tandemesh. Workflows, platforms, machines and agents are set up on
   the desktop or in the web panel.
