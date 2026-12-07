@@ -78,5 +78,34 @@ workspace.
 
 `GET /api/v1/attention` returns the same list for scripts.
 
+### From the command line
+
+The `tandemesh` CLI does the same from a terminal or a CI job. Point it at the plane with
+`TANDEMESH_PLANE_URL` and, when the plane asks for one, a token in `TANDEMESH_TOKEN`.
+
+```bash
+tandemesh attention --mine                  # what is waiting on you
+tandemesh approve apr_01...                 # or: tandemesh deny apr_01...
+tandemesh answer q_01... "use the staging database"
+tandemesh send ses_01... "also update the changelog"
+tandemesh events run_01... --follow         # add --json for one event per line
+tandemesh capture run_01...                 # last message, changed files, pull requests
+```
+
+`tandemesh wait <run>` blocks until the run ends, and `tandemesh run ... --wait` starts a run and
+then waits for it. `--until attention` also returns as soon as the run needs you, and
+`--timeout 30m` bounds the wait. A dropped connection is resumed where it left off. The exit code
+tells a script what happened:
+
+| Code | Meaning |
+|---|---|
+| 0 | succeeded |
+| 1 | failed |
+| 2 | cancelled |
+| 3 | needs attention (with `--until attention`) |
+| 124 | timed out |
+| 64 | wrong arguments |
+| 69 | the plane refused the request, for example an unknown run |
+
 Next: [connect more machines](machines.md), or let an [AI assistant operate Tandemesh](mcp.md)
 for you.

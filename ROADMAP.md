@@ -12,7 +12,7 @@ Legend: ✅ done · 🟡 partial · ⬜ planned · ⛔ blocked
 | M1 | multi-machine and trust | 8 | 1 | 0 | 🟡 transport and trust landed |
 | M2 | more sources and plugins | 16 | 0 | 0 | ✅ |
 | M3 | team deployment | 0 | 1 | 5 | ⬜ |
-| M4 | unattended operation | 1 | 1 | 7 | 🟡 attention landed |
+| M4 | unattended operation | 2 | 1 | 6 | 🟡 attention and CLI landed |
 
 Progress is counted in tasks, not effort. A task is done when the acceptance criteria in
 the design specification are met and covered by a test or a documented manual check.
@@ -121,7 +121,7 @@ Design: ADR 0003 (private notes). Ships in the order attention, CLI, resume, sec
 |---|---|---|---|---|
 | 1 | derived attention on runs and sessions, `GET /attention` | ✅ | `internal/store/attention.go`, `internal/api/attention.go` | `interrupted` arrives with #4–6 |
 | 2 | attention fan-out to chat, web rail and mobile badge | 🟡 | `openAttention`, Needs you rail, mobile Approvals badge | lease-expiry failures (`E_ATTEMPTS`) are not announced |
-| 3 | CLI `wait / events / answer / approve / attention / capture` | ⬜ | | |
+| 3 | CLI `wait / events / answer / approve / attention / capture` | ✅ | `cmd/tandemesh/attend.go`, exit codes in `docs/getting-started.md` | `capture` lists task pull requests only, not session PRs |
 | 4 | run resume columns, captured from `agent.session.started` | ⬜ | | |
 | 5 | scheduler affinity: planned vs lost, `resumeGrace` | ⬜ | | |
 | 6 | agentd and plane graceful stop, interrupt route, startup reconcile | ⬜ | | |

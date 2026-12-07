@@ -599,9 +599,16 @@ paths:
         - name: after
           in: query
           schema: { type: integer, default: 0 }
+        - name: Last-Event-ID
+          in: header
+          description: Resume after this event seq; overrides `after`.
+          schema: { type: integer }
       responses:
         "200":
-          description: text/event-stream
+          description: >-
+            text/event-stream. Each frame's id is the event seq. An `end` event
+            follows once the run is terminal and every event was sent; a
+            `timeout` event closes the stream after ten minutes.
           content:
             text/event-stream:
               schema: { type: string }

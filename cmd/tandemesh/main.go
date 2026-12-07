@@ -3,6 +3,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -38,6 +39,10 @@ func main() {
 		server = strings.TrimPrefix(args[0], "-server=")
 		args = args[1:]
 	}
+	if token := os.Getenv("TANDEMESH_TOKEN"); token != "" {
+		http.DefaultTransport = tokenTransport{token: token, next: http.DefaultTransport}
+	}
+	c := &client{base: strings.TrimRight(server, "/"), http: http.DefaultClient}
 
 	switch args[0] {
 	case "version":
@@ -47,7 +52,23 @@ func main() {
 	case "machines":
 		listMachines(server)
 	case "run":
-		createRun(server, args[1:])
+		os.Exit(createRun(c, args[1:]))
+	case "wait":
+		os.Exit(waitCommand(c, args[1:]))
+	case "events":
+		os.Exit(eventsCommand(c, args[1:]))
+	case "send":
+		os.Exit(sendCommand(c, args[1:]))
+	case "answer":
+		os.Exit(answerCommand(c, args[1:]))
+	case "approve":
+		os.Exit(decideCommand(c, "approved", args[1:]))
+	case "deny":
+		os.Exit(decideCommand(c, "denied", args[1:]))
+	case "attention":
+		os.Exit(attentionCommand(c, args[1:]))
+	case "capture":
+		os.Exit(captureCommand(c, args[1:]))
 	case "skills":
 		skillsCommand(server, args[1:])
 	case "session":
@@ -70,7 +91,14 @@ Usage:
   tandemesh version
   tandemesh runs [--status=queued]
   tandemesh machines
-  tandemesh run --repo=acme/api --prompt="fix the flaky test" [--agent=claude] [--work-url=...]
+  tandemesh run --repo=acme/api --prompt="fix the flaky test" [--agent=claude] [--work-url=...] [--wait [--until=attention] [--timeout=30m]]
+  tandemesh wait <run> [--until done|attention] [--timeout 30m]
+  tandemesh events <run|session> [--follow] [--json]
+  tandemesh send <session> "text"
+  tandemesh answer <question> "text"
+  tandemesh approve <approval> | deny <approval> [--by=name]
+  tandemesh attention [--mine] [--workspace=all] [--json]
+  tandemesh capture <run> [--json]
   tandemesh skills list [--workspace=ws_default]
   tandemesh skills get --name=<name> | --id=<id>
   tandemesh skills install --file=<path> | --url=<url> [--name=]
@@ -84,7 +112,11 @@ Usage:
 
 Environment:
   TANDEMESH_PLANE_URL   control plane URL (default http://127.0.0.1:8080)
-  TANDEMESH_TOKEN      API token (reserved for M1)
+  TANDEMESH_TOKEN       local or paired-device token, sent as a bearer token
+
+Exit codes of wait and run --wait:
+  0 succeeded  1 failed  2 cancelled  3 needs attention  124 timeout
+  64 usage error  69 the plane refused the request
 `)
 }
 
@@ -124,16 +156,13 @@ func listMachines(server string) {
 	}
 }
 
-func createRun(server string, args []string) {
+func createRun(c *client, args []string) int {
 	req := map[string]any{
 		"work":    map[string]any{"provider": "manual", "instance": "local", "type": "task", "id": fmt.Sprintf("%d", time.Now().UnixNano())},
 		"agentId": "claude",
 	}
-	for _, a := range args {
-		key, val, ok := strings.Cut(strings.TrimPrefix(a, "--"), "=")
-		if !ok {
-			continue
-		}
+	_, flags := parseArgs(args)
+	for key, val := range flags {
 		switch key {
 		case "repo":
 			req["repo"] = val
@@ -149,18 +178,27 @@ func createRun(server string, args []string) {
 			req["work"].(map[string]any)["id"] = val
 		}
 	}
-	raw, _ := json.Marshal(req)
-	resp, err := http.Post(server+"/api/v1/runs", "application/json", bytes.NewReader(raw))
+	timeout, err := parseTimeout(flags)
 	if err != nil {
+		fmt.Fprintln(os.Stderr, "error: --timeout:", err)
+		return exitUsage
+	}
+	var created json.RawMessage
+	if err := c.do(context.Background(), http.MethodPost, "/api/v1/runs", req, &created); err != nil {
 		fmt.Fprintln(os.Stderr, "error:", err)
-		os.Exit(1)
+		return 1
 	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	fmt.Println(string(body))
-	if resp.StatusCode >= 300 {
-		os.Exit(1)
+	if flags["wait"] != "true" {
+		fmt.Println(string(created))
+		return 0
 	}
+	var r cliRun
+	if err := json.Unmarshal(created, &r); err != nil || r.ID == "" {
+		fmt.Fprintln(os.Stderr, "error: no run id in response")
+		return exitPlane
+	}
+	fmt.Fprintln(os.Stderr, "started", r.ID)
+	return waitRun(context.Background(), c, r.ID, envDefault(flags["until"], "done"), timeout, os.Stdout)
 }
 
 func getJSON(url string, v any) {
