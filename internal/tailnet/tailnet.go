@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -67,14 +68,13 @@ type Node struct {
 	http   *http.Server
 	mu     sync.Mutex
 	failed error
+	// dial reaches tailnet addresses; tests replace it.
+	dial func(ctx context.Context, network, addr string) (net.Conn, error)
+	log  *slog.Logger
 }
 
-// Start brings up the node and serves handler on it. It returns once the
-// listener exists; login and connection continue in the background.
-func Start(cfg Config, handler http.Handler, log *slog.Logger) (*Node, error) {
-	if !cfg.Enabled {
-		return nil, nil
-	}
+// newServer prepares a node without starting it.
+func newServer(cfg Config, log *slog.Logger) (*tsnet.Server, error) {
 	if cfg.Dir == "" {
 		return nil, errors.New("tailscale: no state directory")
 	}
@@ -85,7 +85,7 @@ func Start(cfg Config, handler http.Handler, log *slog.Logger) (*Node, error) {
 	// Tandemesh sends nothing home, so turn uploads off for the process
 	// before the node starts.
 	logtail.Disable()
-	srv := &tsnet.Server{
+	return &tsnet.Server{
 		Dir:        cfg.Dir,
 		Hostname:   cfg.Hostname,
 		AuthKey:    cfg.AuthKey,
@@ -94,12 +94,21 @@ func Start(cfg Config, handler http.Handler, log *slog.Logger) (*Node, error) {
 		UserLogf: func(format string, args ...any) {
 			log.Info("tailscale: " + strings.TrimSpace(fmt.Sprintf(format, args...)))
 		},
+	}, nil
+}
+
+// Start brings up the node and serves handler on it. It returns once the
+// listener exists; login and connection continue in the background.
+func Start(cfg Config, handler http.Handler, log *slog.Logger) (*Node, error) {
+	if !cfg.Enabled {
+		return nil, nil
+	}
+	srv, err := newServer(cfg, log)
+	if err != nil {
+		return nil, err
 	}
 	n := &Node{cfg: cfg, srv: srv}
-	var (
-		ln  net.Listener
-		err error
-	)
+	var ln net.Listener
 	if cfg.HTTPS {
 		ln, err = srv.ListenTLS("tcp", ":443")
 	} else {
@@ -119,6 +128,64 @@ func Start(cfg Config, handler http.Handler, log *slog.Logger) (*Node, error) {
 		}
 	}()
 	return n, nil
+}
+
+// Join brings up a node that only dials out, and waits until it is on the
+// tailnet. Without an auth key that means until someone opens the login URL
+// it logs.
+func Join(ctx context.Context, cfg Config, log *slog.Logger) (*Node, error) {
+	srv, err := newServer(cfg, log)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := srv.Up(ctx); err != nil {
+		_ = srv.Close()
+		return nil, fmt.Errorf("join tailnet: %w", err)
+	}
+	return &Node{cfg: cfg, srv: srv, dial: srv.Dial, log: log}, nil
+}
+
+// Forward listens on a loopback port and carries every connection to target
+// over the tailnet. Processes that know nothing of the node, such as agents
+// calling the plane's MCP server, reach target through it. It stops with ctx.
+func (n *Node) Forward(ctx context.Context, target string) (string, error) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return "", fmt.Errorf("forward listen: %w", err)
+	}
+	go func() {
+		<-ctx.Done()
+		_ = ln.Close() // ends the accept loop below
+	}()
+	go func() {
+		for {
+			local, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go n.pipe(ctx, local, target)
+		}
+	}()
+	return ln.Addr().String(), nil
+}
+
+func (n *Node) pipe(ctx context.Context, local net.Conn, target string) {
+	defer local.Close()
+	dctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	remote, err := n.dial(dctx, "tcp", target)
+	cancel()
+	if err != nil {
+		// The caller only sees its connection close, so say why here.
+		if n.log != nil {
+			n.log.Warn("tailscale: cannot reach "+target, "err", err)
+		}
+		return
+	}
+	defer remote.Close()
+	done := make(chan struct{}, 2)
+	go func() { _, _ = io.Copy(remote, local); done <- struct{}{} }()
+	go func() { _, _ = io.Copy(local, remote); done <- struct{}{} }()
+	<-done // either side closing ends the pair; the defers close both
 }
 
 // Status asks the node for its state. It never fails; problems are reported
@@ -192,6 +259,8 @@ func (n *Node) Close() error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	_ = n.http.Shutdown(ctx) // the node closes next; a slow client must not hold it open
+	if n.http != nil {
+		_ = n.http.Shutdown(ctx) // the node closes next; a slow client must not hold it open
+	}
 	return n.srv.Close()
 }

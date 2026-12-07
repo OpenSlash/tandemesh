@@ -144,7 +144,7 @@ func Load() Config {
 	}
 	cfg.Tailscale = Tailscale{
 		Enabled:    env("TANDEMESH_TAILSCALE", "") == "on",
-		Hostname:   env("TANDEMESH_TAILSCALE_HOSTNAME", defaultTailscaleHostname()),
+		Hostname:   env("TANDEMESH_TAILSCALE_HOSTNAME", TailscaleHostname(computerName())),
 		Dir:        env("TANDEMESH_TAILSCALE_DIR", filepath.Join(filepath.Dir(cfg.DBPath), "tailscale")),
 		AuthKey:    env("TANDEMESH_TAILSCALE_AUTHKEY", ""),
 		ControlURL: env("TANDEMESH_TAILSCALE_CONTROL_URL", ""),
@@ -153,10 +153,14 @@ func Load() Config {
 	return cfg
 }
 
-// defaultTailscaleHostname names the node after the computer, in the
+func computerName() string {
+	host, _ := os.Hostname() // an unnamed computer still gets a usable name from TailscaleHostname
+	return host
+}
+
+// TailscaleHostname names a tailnet node after a computer or machine, in the
 // letters, digits and hyphens a tailnet name allows.
-func defaultTailscaleHostname() string {
-	host, _ := os.Hostname() // an unnamed computer still gets a usable name below
+func TailscaleHostname(host string) string {
 	host = strings.ToLower(strings.SplitN(host, ".", 2)[0])
 	var b strings.Builder
 	for _, r := range host {

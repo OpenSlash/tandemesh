@@ -67,7 +67,8 @@ export function ConnectMachineDialog({
     }
   }, [open])
 
-  const command = connectCommand(os, baseURL, token.data?.token ?? '…', info?.agentdInstaller)
+  const viaTailnet = lanHosts.find((h) => h.url === baseURL)?.builtin === true
+  const command = connectCommand(os, baseURL, token.data?.token ?? '…', info?.agentdInstaller, viaTailnet)
 
   const copy = async () => {
     try {
@@ -154,6 +155,7 @@ export function ConnectMachineDialog({
               </button>
             </div>
           </div>
+          {viaTailnet && <p className="mt-2 text-[10.5px] text-muted">{t('machines.connectTailnet')}</p>}
           <div className="mt-2 flex items-center justify-between gap-2">
             <p className="text-[10.5px] text-muted">{t('machines.connectBinaryNote')}</p>
             <Button
@@ -200,7 +202,13 @@ function sortHosts(hosts: MobileHost[]): MobileHost[] {
  * The installer comes from the release matching the plane (GitHub, or a
  * mirror); the plane only passes its address and a one-time join token.
  */
-export function connectCommand(os: HostOS, plane: string, token: string, installer?: AgentdInstaller): string {
+export function connectCommand(
+  os: HostOS,
+  plane: string,
+  token: string,
+  installer?: AgentdInstaller,
+  tailscale = false,
+): string {
   const sh = installer?.sh ?? 'https://raw.githubusercontent.com/OpenSlash/tandemesh/main/scripts/install-agentd.sh'
   const ps1 = installer?.ps1 ?? 'https://raw.githubusercontent.com/OpenSlash/tandemesh/main/scripts/install-agentd.ps1'
   if (os === 'windows') {
@@ -210,6 +218,7 @@ export function connectCommand(os: HostOS, plane: string, token: string, install
       `-Token ${q(token)}`,
       installer?.version && `-Version ${q(installer.version)}`,
       installer?.releaseUrl && `-ReleaseUrl ${q(installer.releaseUrl)}`,
+      tailscale && '-Tailscale',
     ].filter(Boolean)
     return `powershell -NoProfile -ExecutionPolicy Bypass -Command "& ([scriptblock]::Create((irm ${q(ps1)}))) ${opts.join(' ')}"`
   }
@@ -219,6 +228,7 @@ export function connectCommand(os: HostOS, plane: string, token: string, install
     `--token ${q(token)}`,
     installer?.version && `--version ${installer.version}`,
     installer?.releaseUrl && `--release-url ${q(installer.releaseUrl)}`,
+    tailscale && '--tailscale',
   ].filter(Boolean)
   return `curl -fsSL ${q(sh)} | sh -s -- ${opts.join(' ')}`
 }

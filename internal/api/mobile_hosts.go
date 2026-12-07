@@ -17,6 +17,9 @@ type mobileHost struct {
 	Kind string `json:"kind"`
 	Name string `json:"name"`
 	Port string `json:"port"`
+	// Builtin marks the plane's own tailnet node: a machine without the
+	// Tailscale app reaches it only with agentd's node.
+	Builtin bool `json:"builtin,omitempty"`
 }
 
 func (s *Server) mobileHosts(r *http.Request) []mobileHost {
@@ -80,7 +83,7 @@ func (s *Server) mobileHosts(r *http.Request) []mobileHost {
 		if err != nil {
 			continue
 		}
-		hosts = append(hosts, mobileHost{URL: base, Host: parsed.Hostname(), Kind: "tailscale", Name: "Tailscale (built in)", Port: parsed.Port()})
+		hosts = append(hosts, mobileHost{URL: base, Host: parsed.Hostname(), Kind: "tailscale", Name: "Tailscale (built in)", Port: parsed.Port(), Builtin: true})
 	}
 
 	// A plane listening on loopback only answers this computer; its LAN

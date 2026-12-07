@@ -1130,6 +1130,8 @@ export interface MobileHost {
   kind: string
   name: string
   port: string
+  /** The plane's own tailnet node; machines reach it with agentd's node. */
+  builtin?: boolean
 }
 
 export interface TailscaleStatus {

@@ -1,10 +1,14 @@
 package tailnet
 
 import (
+	"context"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
+	"net/http/httptest"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -39,5 +43,31 @@ func TestURLs(t *testing.T) {
 				t.Fatalf("urls = %v, want %v", got, tc.want)
 			}
 		})
+	}
+}
+
+// The forwarder carries a loopback connection to the target both ways.
+func TestForwardCarriesConnections(t *testing.T) {
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, "plane:"+r.URL.Path)
+	}))
+	t.Cleanup(backend.Close)
+	var dialed string
+	node := &Node{dial: func(ctx context.Context, network, addr string) (net.Conn, error) {
+		dialed = addr
+		return (&net.Dialer{}).DialContext(ctx, network, strings.TrimPrefix(backend.URL, "http://"))
+	}}
+	local, err := node.Forward(t.Context(), "100.64.0.7:80")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := http.Get("http://" + local + "/api/v1/ping")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if string(body) != "plane:/api/v1/ping" || dialed != "100.64.0.7:80" {
+		t.Fatalf("body %q via %q", body, dialed)
 	}
 }

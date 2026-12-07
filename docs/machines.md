@@ -51,6 +51,25 @@ directory (`tandemesh/agentd.json`) and joins with that after every restart, as 
 | `--version X` | `-Version` | | agentd release; default the newest |
 | `--release-url URL` | `-ReleaseUrl` | `TANDEMESH_RELEASE_URL` | download from a mirror |
 | `--no-terminal` | `-NoTerminal` | `TANDEMESH_TERMINAL=off` | refuse remote terminals |
+| `--tailscale` | `-Tailscale` | `TANDEMESH_TAILSCALE=on` | reach the plane through agentd's own Tailscale node |
+| `--tailscale-authkey K` | `-TailscaleAuthKey` | `TANDEMESH_TAILSCALE_AUTHKEY` | join the tailnet without a browser; implies `--tailscale` |
+| `--tailscale-control-url U` | `-TailscaleControlUrl` | `TANDEMESH_TAILSCALE_CONTROL_URL` | Headscale or another control server |
+
+### Machines on another network
+
+When the plane runs its [built-in Tailscale node](plane.md#reach-the-plane-over-tailscale-without-the-tailscale-app),
+a machine can join over the tailnet without the Tailscale app, admin rights or a VPN. Pick the
+plane's **Tailscale (built in)** address in **Connect machine**; the command then carries
+`--tailscale`. agentd brings up its own node and waits until it is on the tailnet:
+
+- with `--tailscale-authkey` it joins at once. Create a one-off key in your tailnet's admin
+  console; the installer keeps it in the service definition, readable only by you.
+- without one it logs a sign-in link (`tandemesh-agentd logs`); open it and approve the device.
+
+The node keeps its identity in `tailscale-agentd/` next to `agentd.json`, so after a restart it is the
+same device and the same machine. agentd reaches the plane through a forwarder on a loopback
+port, which agents and live sessions on the machine use too. The plane address must be the
+`http://` tailnet address.
 
 ### Machines that cannot reach GitHub
 

@@ -13,7 +13,13 @@ param(
   [string]$Version = '',
   [string]$ReleaseUrl = $(if ($env:TANDEMESH_RELEASE_URL) { $env:TANDEMESH_RELEASE_URL } else { 'https://github.com/OpenSlash/tandemesh/releases/download' }),
   # Refuse remote terminals from the plane.
-  [switch]$NoTerminal
+  [switch]$NoTerminal,
+  # Reach the plane through agentd's own Tailscale node.
+  [switch]$Tailscale,
+  # Join the tailnet without a browser (implies -Tailscale). Use a one-off key.
+  [string]$TailscaleAuthKey = $env:TANDEMESH_TAILSCALE_AUTHKEY,
+  # Headscale or another control server (implies -Tailscale).
+  [string]$TailscaleControlUrl = $env:TANDEMESH_TAILSCALE_CONTROL_URL
 )
 $ErrorActionPreference = 'Stop'
 if (-not $Plane -or -not $Token) {
@@ -22,6 +28,12 @@ if (-not $Plane -or -not $Token) {
 $Plane = $Plane.TrimEnd('/')
 $ReleaseUrl = $ReleaseUrl.TrimEnd('/')
 $terminal = if ($NoTerminal -or $env:TANDEMESH_TERMINAL -eq 'off') { 'false' } else { 'true' }
+$tsArgs = @()
+if ($Tailscale -or $TailscaleAuthKey -or $TailscaleControlUrl -or $env:TANDEMESH_TAILSCALE -eq 'on') {
+  $tsArgs = @('-tailscale')
+  if ($TailscaleAuthKey) { $tsArgs += @('-tailscale-authkey', $TailscaleAuthKey) }
+  if ($TailscaleControlUrl) { $tsArgs += @('-tailscale-control-url', $TailscaleControlUrl) }
+}
 if (-not $Version) {
   # Every release so far is a prerelease, which /releases/latest skips.
   $Version = (Invoke-RestMethod 'https://api.github.com/repos/OpenSlash/tandemesh/releases?per_page=1')[0].tag_name
@@ -61,7 +73,7 @@ Move-Item -Force $tmp $dest
 # With a log file agentd closes the console window the logon task opens;
 # `tandemesh-agentd logs` follows the file.
 $log = Join-Path $dir 'agentd.log'
-$argv = @('-plane', $Plane, '-token', $Token, '-labels', 'os=windows,arch=amd64', '-runner', 'acp', '-workdir', $work, "-terminal=$terminal", '-log-file', $log) |
+$argv = (@('-plane', $Plane, '-token', $Token, '-labels', 'os=windows,arch=amd64', '-runner', 'acp', '-workdir', $work, "-terminal=$terminal", '-log-file', $log) + $tsArgs) |
   ForEach-Object { '"' + ($_ -replace '"', '\"') + '"' }
 try {
   $action = New-ScheduledTaskAction -Execute $dest -Argument ($argv -join ' ') -WorkingDirectory $dir
@@ -72,5 +84,5 @@ try {
   Write-Host "tandemesh-agentd runs at logon (scheduled task 'Tandemesh agentd'). Logs: $log"
 } catch {
   Write-Host "Could not register a logon task ($_); starting in the foreground..."
-  & $dest -plane $Plane -token $Token -labels 'os=windows,arch=amd64' -runner acp -workdir $work "-terminal=$terminal"
+  & $dest -plane $Plane -token $Token -labels 'os=windows,arch=amd64' -runner acp -workdir $work "-terminal=$terminal" @tsArgs
 }

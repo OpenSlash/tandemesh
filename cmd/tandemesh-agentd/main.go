@@ -23,9 +23,11 @@ import (
 	"time"
 
 	"github.com/OpenSlash/tandemesh/internal/agent"
+	"github.com/OpenSlash/tandemesh/internal/config"
 	"github.com/OpenSlash/tandemesh/internal/domain"
 	"github.com/OpenSlash/tandemesh/internal/plugin"
 	"github.com/OpenSlash/tandemesh/internal/skills"
+	"github.com/OpenSlash/tandemesh/internal/tailnet"
 	"github.com/OpenSlash/tandemesh/internal/workspace"
 )
 
@@ -100,6 +102,11 @@ func main() {
 	logFile := flag.String("log-file", os.Getenv("TANDEMESH_AGENTD_LOG"), "write the log to this file instead of the console")
 	statePath := flag.String("state", env("TANDEMESH_AGENTD_STATE", defaultStatePath()), "file that keeps the machine token across restarts")
 	drainTimeout := flag.Duration("drain", 15*time.Second, "on stop, how long runs may finish before they are handed back to resume later")
+	useTailscale := flag.Bool("tailscale", os.Getenv("TANDEMESH_TAILSCALE") == "on", "reach the plane through a built-in Tailscale node")
+	tsAuthKey := flag.String("tailscale-authkey", os.Getenv("TANDEMESH_TAILSCALE_AUTHKEY"), "Tailscale auth key; without one, agentd logs a login URL")
+	tsHostname := flag.String("tailscale-hostname", os.Getenv("TANDEMESH_TAILSCALE_HOSTNAME"), "device name on the tailnet (default tandemesh-<machine name>)")
+	tsControlURL := flag.String("tailscale-control-url", os.Getenv("TANDEMESH_TAILSCALE_CONTROL_URL"), "Headscale or another control server")
+	tsDir := flag.String("tailscale-dir", os.Getenv("TANDEMESH_TAILSCALE_DIR"), "node key and state (default tailscale-agentd/ next to the state file)")
 	flag.Parse()
 
 	var logOut io.Writer = os.Stdout
@@ -121,6 +128,27 @@ func main() {
 	slog.SetDefault(log)
 	if err := inheritLoginShellPath(); err != nil {
 		log.Warn("read login shell PATH; agent CLIs outside the service PATH stay hidden", "err", err)
+	}
+	// The machine token is saved under the plane's real address, which the
+	// tailnet forwarder below replaces for everything else.
+	planeID := *plane
+	if *useTailscale {
+		node, local, err := joinTailnet(context.Background(), tailnet.Config{
+			Enabled:  true,
+			Hostname: firstNonEmpty(*tsHostname, config.TailscaleHostname(*name)),
+			// Not "tailscale": a plane whose database sits in the same
+			// folder keeps its node there, and two processes sharing one
+			// node identity cannot reach each other.
+			Dir:        firstNonEmpty(*tsDir, filepath.Join(filepath.Dir(*statePath), "tailscale-agentd")),
+			AuthKey:    *tsAuthKey,
+			ControlURL: *tsControlURL,
+		}, *plane, log)
+		if err != nil {
+			log.Error("tailscale", "err", err)
+			os.Exit(1)
+		}
+		defer node.Close()
+		*plane = local
 	}
 	client := newPlaneClient(*plane, *localToken, 35*time.Second)
 
@@ -147,7 +175,7 @@ func main() {
 	}
 	host.refresh(context.Background())
 
-	m, err := registerWithState(*statePath, *plane, *token, func(tok string) (*machine, error) {
+	m, err := registerWithState(*statePath, planeID, *token, func(tok string) (*machine, error) {
 		return register(client, *plane, tok, *name, machineLabels(*labels, *allowTerminal), host, *concurrency, collectMetrics(*dataDir))
 	}, time.Sleep, func(format string, args ...any) { log.Warn(fmt.Sprintf(format, args...)) })
 	if err != nil {

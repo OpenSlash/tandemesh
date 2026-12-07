@@ -11,6 +11,11 @@
 #   --version X.Y.Z    agentd release to install; default: the newest release
 #   --release-url URL  where releases are downloaded (TANDEMESH_RELEASE_URL)
 #   --no-terminal      refuse remote terminals from the plane (TANDEMESH_TERMINAL=off)
+#   --tailscale        reach the plane through agentd's own Tailscale node (TANDEMESH_TAILSCALE=on)
+#   --tailscale-authkey KEY   join the tailnet without a browser; implies --tailscale
+#                      (TANDEMESH_TAILSCALE_AUTHKEY). Use a one-off key.
+#   --tailscale-control-url URL   Headscale or another control server
+#                      (TANDEMESH_TAILSCALE_CONTROL_URL)
 #
 # agentd runs as a per-user service, so the machine comes back after a
 # reboot. The join token is single use: agentd saves the machine token it
@@ -23,6 +28,9 @@ VERSION=""
 RELEASES=${TANDEMESH_RELEASE_URL:-https://github.com/OpenSlash/tandemesh/releases/download}
 TERMINAL=true
 [ "${TANDEMESH_TERMINAL:-}" = off ] && TERMINAL=false
+TS=${TANDEMESH_TAILSCALE:-}
+TS_AUTHKEY=${TANDEMESH_TAILSCALE_AUTHKEY:-}
+TS_CONTROL=${TANDEMESH_TAILSCALE_CONTROL_URL:-}
 while [ $# -gt 0 ]; do
   case "$1" in
     --plane) PLANE=$2; shift 2 ;;
@@ -30,6 +38,9 @@ while [ $# -gt 0 ]; do
     --version) VERSION=${2#v}; shift 2 ;;
     --release-url) RELEASES=$2; shift 2 ;;
     --no-terminal) TERMINAL=false; shift ;;
+    --tailscale) TS=on; shift ;;
+    --tailscale-authkey) TS=on; TS_AUTHKEY=$2; shift 2 ;;
+    --tailscale-control-url) TS=on; TS_CONTROL=$2; shift 2 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
 done
@@ -103,6 +114,9 @@ LABELS="os=$OS,arch=$ARCH"
 
 run_foreground() {
   echo "Starting tandemesh-agentd in the foreground (it stops with this shell)..."
+  if [ "$TS" = on ]; then
+    export TANDEMESH_TAILSCALE=on TANDEMESH_TAILSCALE_AUTHKEY="$TS_AUTHKEY" TANDEMESH_TAILSCALE_CONTROL_URL="$TS_CONTROL"
+  fi
   exec "$DEST" -plane "$PLANE" -token "$TOKEN" -labels "$LABELS" -runner acp -workdir "$WORK" -terminal="$TERMINAL"
 }
 
@@ -127,7 +141,10 @@ if [ "$OS" = darwin ]; then
     <string>-workdir</string><string>$(xml "$WORK")</string>
     <string>-terminal=$TERMINAL</string>
   </array>
-  <key>EnvironmentVariables</key><dict><key>PATH</key><string>$(xml "$PATH")</string></dict>
+  <key>EnvironmentVariables</key><dict>
+    <key>PATH</key><string>$(xml "$PATH")</string>
+$(if [ "$TS" = on ]; then printf '    <key>TANDEMESH_TAILSCALE</key><string>on</string>\n    <key>TANDEMESH_TAILSCALE_AUTHKEY</key><string>%s</string>\n    <key>TANDEMESH_TAILSCALE_CONTROL_URL</key><string>%s</string>\n' "$(xml "$TS_AUTHKEY")" "$(xml "$TS_CONTROL")"; fi)
+  </dict>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
   <key>StandardOutPath</key><string>$(xml "$LOG")</string>
@@ -158,6 +175,7 @@ Wants=network-online.target
 
 [Service]
 Environment=$(qenv "PATH=$PATH")
+$(if [ "$TS" = on ]; then printf 'Environment=TANDEMESH_TAILSCALE=on\nEnvironment=%s\nEnvironment=%s\n' "$(qenv "TANDEMESH_TAILSCALE_AUTHKEY=$TS_AUTHKEY")" "$(qenv "TANDEMESH_TAILSCALE_CONTROL_URL=$TS_CONTROL")"; fi)
 ExecStart=$(q "$DEST") -plane $(q "$PLANE") -token $(q "$TOKEN") -labels $(q "$LABELS") -runner acp -workdir $(q "$WORK") -terminal=$TERMINAL
 Restart=always
 RestartSec=5
