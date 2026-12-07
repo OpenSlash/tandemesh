@@ -22,6 +22,7 @@ export function MainTabs() {
   const [error, setError] = useState('')
   const { width, height } = useWindowDimensions()
   const [unread, setUnread] = useState(0)
+  const [needsYou, setNeedsYou] = useState(0)
 
   useEffect(() => {
     let cancelled = false
@@ -48,8 +49,11 @@ export function MainTabs() {
     let cancelled = false
     const load = async () => {
       try {
-        const result = await client.notifications(workspaceId)
-        if (!cancelled) setUnread(result.items.filter((item) => !item.readAt).length)
+        const [result, attention] = await Promise.all([client.notifications(workspaceId, true), client.attention()])
+        if (!cancelled) {
+          setUnread(result.notifications.length)
+          setNeedsYou(attention.items.length)
+        }
       } catch {
         // ignore polling errors
       }
@@ -81,7 +85,7 @@ export function MainTabs() {
   return (
     <WorkspaceContext.Provider value={{ workspace, workspaces, selectWorkspace: setSelectedId }}>
       <Tab.Navigator
-        tabBar={(props) => <AppTabBar {...props} badges={{ Notifications: unread }} />}
+        tabBar={(props) => <AppTabBar {...props} badges={{ Approvals: needsYou, Notifications: unread }} />}
         screenOptions={{
           headerShown: false,
           tabBarPosition: width >= 720 && width > height ? 'left' : 'bottom',

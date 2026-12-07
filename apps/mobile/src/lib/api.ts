@@ -294,7 +294,14 @@ export class TandemeshClient {
 
   approvals(workspaceId: string) {
     return this.request<ListResponse<{ id: string; runId: string; tool: string; risk: string; status: string }>>(
-      `/api/v1/approvals?workspaceId=${encodeURIComponent(workspaceId)}`,
+      `/api/v1/approvals?workspace=${encodeURIComponent(workspaceId)}`,
+    )
+  }
+
+  /** Items waiting on the signed-in person, across their workspaces. */
+  attention() {
+    return this.request<ListResponse<{ reason: string; ref: string; title: string; runId?: string; sessionId?: string }>>(
+      '/api/v1/attention?workspace=all&mine=1',
     )
   }
 
@@ -442,9 +449,9 @@ export class TandemeshClient {
     })
   }
 
-  notifications(workspaceId: string) {
-    return this.request<ListResponse<{ id: string; title: string; body?: string; readAt?: string }>>(
-      `/api/v1/notifications?workspaceId=${encodeURIComponent(workspaceId)}`,
+  notifications(workspaceId: string, unreadOnly = false) {
+    return this.request<{ notifications: { id: string; title: string; body?: string; readAt?: string }[]; nextCursor?: string }>(
+      `/api/v1/notifications?workspaceId=${encodeURIComponent(workspaceId)}${unreadOnly ? '&unread=1&limit=100' : ''}`,
     )
   }
 }

@@ -69,6 +69,7 @@ function Home({ session, onSignOut }: { session: MobileSession; onSignOut: () =>
   const [route, setRoute] = useState<RouteState | null>(null)
   const [error, setError] = useState('')
   const [unread, setUnread] = useState(0)
+  const [needsYou, setNeedsYou] = useState(0)
 
   useEffect(() => {
     client
@@ -86,8 +87,11 @@ function Home({ session, onSignOut }: { session: MobileSession; onSignOut: () =>
     let cancelled = false
     const load = async () => {
       try {
-        const result = await client.notifications(id)
-        if (!cancelled) setUnread(result.items.filter((item) => !item.readAt).length)
+        const [result, attention] = await Promise.all([client.notifications(id, true), client.attention()])
+        if (!cancelled) {
+          setUnread(result.notifications.length)
+          setNeedsYou(attention.items.length)
+        }
       } catch {
         // ignore polling errors
       }
@@ -126,7 +130,7 @@ function Home({ session, onSignOut }: { session: MobileSession; onSignOut: () =>
   const tabs: AppTabItem[] = [
     { key: 'tasks', label: t('tabs.tasks'), icon: 'tasks' },
     { key: 'sessions', label: t('tabs.sessions'), icon: 'sessions' },
-    { key: 'approvals', label: t('tabs.approvals'), icon: 'approvals' },
+    { key: 'approvals', label: t('tabs.approvals'), icon: 'approvals', badge: needsYou },
     { key: 'notifications', label: t('tabs.alerts'), icon: 'alerts', badge: unread },
     { key: 'settings', label: t('tabs.settings'), icon: 'settings' },
   ]

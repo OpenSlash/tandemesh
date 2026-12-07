@@ -32,7 +32,7 @@ export function NotificationsScreen() {
     const load = async () => {
       try {
         const result = await client.notifications(workspace.id)
-        if (!cancelled) setItems(result.items)
+        if (!cancelled) setItems(result.notifications)
       } catch (nextError) {
         if (!cancelled) setError(nextError instanceof Error ? nextError.message : 'Failed to load notifications')
       } finally {
@@ -49,7 +49,7 @@ export function NotificationsScreen() {
     setRefreshing(true)
     try {
       const result = await client.notifications(workspace.id)
-      setItems(result.items)
+      setItems(result.notifications)
       setError('')
     } catch (nextError) {
       setError(nextError instanceof Error ? nextError.message : 'Failed to load notifications')
