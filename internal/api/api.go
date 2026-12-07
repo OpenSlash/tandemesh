@@ -664,7 +664,14 @@ func (s *Server) streamEvents(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "E_NOT_FOUND", "run not found")
 		return
 	}
+	if !s.requireWorkspace(w, r, run.WorkspaceID) {
+		return
+	}
 	after, _ := strconv.Atoi(r.URL.Query().Get("after"))
+	// A reconnecting client resumes from the last frame it received.
+	if last, err := strconv.Atoi(r.Header.Get("Last-Event-ID")); err == nil {
+		after = last
+	}
 
 	flusher, ok := w.(http.Flusher)
 	if !ok {
@@ -675,6 +682,9 @@ func (s *Server) streamEvents(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Connection", "keep-alive")
 	w.WriteHeader(http.StatusOK)
+	// Send the headers now so a client sees the stream open before the
+	// first event, which may be minutes away.
+	flusher.Flush()
 
 	ticker := time.NewTicker(500 * time.Millisecond)
 	defer ticker.Stop()
@@ -701,8 +711,14 @@ func (s *Server) streamEvents(w http.ResponseWriter, r *http.Request) {
 			}
 			if len(events) > 0 {
 				flusher.Flush()
+				continue
 			}
-			if run.Status.Terminal() && len(events) == 0 {
+			// Re-read the status: the run may have finished since the
+			// stream opened, and the client is waiting for "end".
+			if cur, err := s.store.GetRun(r.Context(), id); err == nil && cur != nil {
+				run = cur
+			}
+			if run.Status.Terminal() {
 				fmt.Fprint(w, "event: end\ndata: {}\n\n")
 				flusher.Flush()
 				return
