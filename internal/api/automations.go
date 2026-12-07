@@ -3,6 +3,7 @@ package api
 import (
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -69,6 +70,9 @@ func (s *Server) createAutomation(w http.ResponseWriter, r *http.Request) {
 		return
 	} else if agent != nil && !s.agentInWorkspace(agent, req.WorkspaceID) {
 		writeErr(w, http.StatusBadRequest, "E_AGENT", "agent is not in this workspace")
+		return
+	}
+	if strings.TrimSpace(derefString(req.Precheck)) != "" && !s.requireCommandAuthor(w, r, req.WorkspaceID) {
 		return
 	}
 	now := time.Now().UTC()
@@ -155,6 +159,9 @@ func (s *Server) updateAutomation(w http.ResponseWriter, r *http.Request) {
 	a.Base = req.Base
 	a.Prompt = req.Prompt
 	if req.Precheck != nil {
+		if p := strings.TrimSpace(*req.Precheck); p != "" && p != strings.TrimSpace(a.Precheck) && !s.requireCommandAuthor(w, r, a.WorkspaceID) {
+			return
+		}
 		a.Precheck = *req.Precheck
 	}
 	if req.MissedGraceSeconds != nil {

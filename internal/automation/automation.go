@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"os"
 	"os/exec"
 	"runtime"
 	"strings"
@@ -15,6 +14,7 @@ import (
 	"github.com/oklog/ulid/v2"
 	"github.com/robfig/cron/v3"
 
+	"github.com/OpenSlash/tandemesh/internal/agent"
 	"github.com/OpenSlash/tandemesh/internal/brand"
 	"github.com/OpenSlash/tandemesh/internal/domain"
 	"github.com/OpenSlash/tandemesh/internal/store"
@@ -125,7 +125,7 @@ func RunPrecheck(ctx context.Context, a *domain.Automation) error {
 	} else {
 		cmd = exec.CommandContext(runCtx, "sh", "-c", script)
 	}
-	cmd.Env = append(os.Environ(), "TANDEMESH_AUTOMATION_ID="+a.ID, "TANDEMESH_AUTOMATION_NAME="+a.Name)
+	cmd.Env = agent.Environ("TANDEMESH_AUTOMATION_ID="+a.ID, "TANDEMESH_AUTOMATION_NAME="+a.Name)
 	out, err := cmd.CombinedOutput()
 	if err == nil {
 		return nil

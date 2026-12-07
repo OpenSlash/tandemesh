@@ -387,6 +387,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Automation" }
         "400": { description: Invalid cron schedule, missing provider, or agent outside the workspace }
+        "403": { description: "A precheck runs on the plane host: saving one needs an owner or admin, and an assistant token may not" }
   /api/v1/automations/{id}:
     get:
       summary: Get an automation
@@ -415,6 +416,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Automation" }
+        "403": { description: "A precheck runs on the plane host: saving one needs an owner or admin, and an assistant token may not" }
   /api/v1/automations/{id}/run:
     post:
       summary: Run an automation once now
@@ -455,6 +457,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Workflow" }
         "400": { description: "Invalid graph: missing fields per node kind, duplicate ids, dangling references or a cycle" }
+        "403": { description: "Script and parallel steps run on the plane host: adding or changing one needs an owner or admin, and an assistant token may not" }
   /api/v1/workflows/{id}:
     get:
       summary: Get a workflow
@@ -482,6 +485,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Workflow" }
+        "403": { description: "Script and parallel steps run on the plane host: adding or changing one needs an owner or admin, and an assistant token may not" }
   /api/v1/workflows/{id}/runs:
     post:
       summary: Run a workflow

@@ -14,6 +14,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/OpenSlash/tandemesh/internal/agent"
 	"github.com/OpenSlash/tandemesh/internal/domain"
 )
 
@@ -96,6 +97,9 @@ func (s *Server) createWorkflow(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "E_WORKFLOW", err.Error())
 		return
 	}
+	if commandsAdded(nil, req.Nodes) && !s.requireCommandAuthor(w, r, req.WorkspaceID) {
+		return
+	}
 	wf := &domain.Workflow{WorkspaceID: req.WorkspaceID, Name: req.Name, Description: req.Description, Nodes: req.Nodes}
 	if err := s.store.CreateWorkflow(r.Context(), wf); err != nil {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
@@ -136,6 +140,9 @@ func (s *Server) updateWorkflow(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := validateWorkflowNodes(req.Nodes); err != nil {
 		writeErr(w, http.StatusBadRequest, "E_WORKFLOW", err.Error())
+		return
+	}
+	if commandsAdded(wf.Nodes, req.Nodes) && !s.requireCommandAuthor(w, r, wf.WorkspaceID) {
 		return
 	}
 	wf.Name = req.Name
@@ -1359,7 +1366,7 @@ func runScript(command, artifactDir string, timeout time.Duration) (string, erro
 	} else {
 		cmd = exec.CommandContext(ctx, "sh", "-c", command)
 	}
-	cmd.Env = append(os.Environ(), "TANDEMESH_ARTIFACT_DIR="+artifactDir)
+	cmd.Env = agent.Environ("TANDEMESH_ARTIFACT_DIR=" + artifactDir)
 	out, err := cmd.CombinedOutput()
 	text := string(out)
 	if len(text) > 64*1024 {
