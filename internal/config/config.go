@@ -63,8 +63,6 @@ type Config struct {
 	SessionKey          string
 	AllowHeaderAuth     bool
 
-	Telemetry bool
-
 	// LocalRebuild drops locally derived tables on start (TANDEMESH_LOCAL_REBUILD=1).
 	LocalRebuild bool
 	// AttachmentDir caches downloaded task attachments; empty means next to the DB.
@@ -123,7 +121,6 @@ func Load() Config {
 		User:                   env("TANDEMESH_USER", "me"),
 		SessionKey:             env("TANDEMESH_SESSION_KEY", env("TANDEMESH_APPROVAL_KEY", env("TANDEMESH_JOIN_TOKEN", DefaultJoinToken))),
 		AllowHeaderAuth:        env("TANDEMESH_ALLOW_HEADER_AUTH", "on") == "on",
-		Telemetry:              env("TANDEMESH_TELEMETRY", "off") == "on",
 		LocalRebuild:           env("TANDEMESH_LOCAL_REBUILD", "") == "1",
 		AttachmentDir:          env("TANDEMESH_ATTACHMENT_DIR", ""),
 		SyncInterval:           duration("TANDEMESH_SYNC_INTERVAL", 5*time.Minute),
