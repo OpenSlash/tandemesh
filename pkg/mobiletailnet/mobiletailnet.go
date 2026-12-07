@@ -14,7 +14,6 @@ import (
 	"errors"
 	"log/slog"
 	"net"
-	"os"
 	"strconv"
 	"sync"
 
@@ -39,8 +38,9 @@ func Start(dir, hostname, controlURL, authKey string) error {
 	if node != nil {
 		return nil
 	}
-	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
-	n, err := tailnet.Begin(tailnet.Config{Enabled: true, Dir: dir, Hostname: hostname, ControlURL: controlURL, AuthKey: authKey}, log)
+	// The default logger writes to stderr; an app may route it elsewhere
+	// (HarmonyOS sends it to hilog).
+	n, err := tailnet.Begin(tailnet.Config{Enabled: true, Dir: dir, Hostname: hostname, ControlURL: controlURL, AuthKey: authKey}, slog.Default())
 	if err != nil {
 		return err
 	}
