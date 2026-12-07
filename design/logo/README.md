@@ -21,6 +21,8 @@ tools/             all the code that draws, renders, audits and exports
 - `apps/desktop/build/` — `appicon.png` (Wails source), `windows/icon.ico`,
   `darwin/icons.icns`, `ios/icon.png`, Android mipmaps, and the macOS 26 Icon Composer
   vector
+- `apps/mobile/` — iOS app icon and launch logo, Android launcher, adaptive and splash
+  icons, HarmonyOS layered icon and start window icon
 
 Read [`kit/guidelines.md`](kit/guidelines.md) before using the mark anywhere new.
 
@@ -31,7 +33,7 @@ $py = "C:\Users\<you>\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\python\
 
 & $py design\logo\tools\kit.py             # svg + png + ico + icns + manifest
 & $py design\logo\tools\kitboard.py        # renders/kit-board.png
-& $py design\logo\tools\install_assets.py  # web/public + apps/desktop/build
+& $py design\logo\tools\install_assets.py  # web/public, apps/desktop/build, apps/mobile
 & $py design\logo\tools\audit.py design\logo\kit\svg\*.svg
 ```
 
