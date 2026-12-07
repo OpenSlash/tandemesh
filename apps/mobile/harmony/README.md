@@ -55,6 +55,27 @@ Signing is not configured in the repository. Use DevEco Studio
 `File -> Project Structure -> Signing Configs` to add a signing profile before
 installing on a device.
 
+## Built-in Tailscale (optional)
+
+Build `entry/libs/arm64-v8a/libtandemesh_tailnet.so` before the HAP and the app gets the
+built-in Tailscale node (`tailnet/`); without it the app builds as before. It runs on
+arm64 only and needs Go with `GOOS=openharmony`, from
+[openharmony-go](https://github.com/OpenSlash/openharmony-go). Build that once with any
+Go 1.24 or newer installed:
+
+```sh
+git clone -b openharmony.go1.27 https://github.com/OpenSlash/openharmony-go
+cd openharmony-go/src && ./make.bash
+```
+
+Then, from this repository:
+
+```sh
+OHOS_GOROOT=<openharmony-go> OHOS_SDK=<DevEco>/sdk/default/openharmony/native scripts/build-ohos-tailnet.sh
+```
+
+Run it from the repository root in a POSIX shell (Git Bash on Windows).
+
 ## Bundle
 
 The JS bundle is produced by the mobile project:

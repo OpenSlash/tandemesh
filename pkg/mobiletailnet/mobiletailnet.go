@@ -83,6 +83,17 @@ func Forward(target string) (int, error) {
 	return port, nil
 }
 
+// NetworkChanged tells a running node that the phone switched networks.
+func NetworkChanged() error {
+	mu.Lock()
+	n, c := node, ctx
+	mu.Unlock()
+	if n == nil {
+		return nil
+	}
+	return n.Rebind(c)
+}
+
 // Stop takes the node off the network; its state stays in dir for the next
 // Start.
 func Stop() {

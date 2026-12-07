@@ -1,4 +1,4 @@
-import { NativeModules } from 'react-native'
+import { NativeModules, TurboModuleRegistry } from 'react-native'
 import { loadPreference, savePreference } from './preferences'
 
 // The built-in Tailscale node (ios/Tailnet, pkg/mobiletailnet). It joins the
@@ -25,7 +25,9 @@ interface NativeTailnet {
   stop(): Promise<void>
 }
 
-const native = NativeModules.TandemeshTailnet as NativeTailnet | undefined
+// iOS registers a classic native module; HarmonyOS a C++ TurboModule.
+const native = (NativeModules.TandemeshTailnet ??
+  (TurboModuleRegistry.get('TandemeshTailnet') as unknown)) as NativeTailnet | undefined
 
 const ENABLED_KEY = 'tailnet.enabled'
 const CONTROL_KEY = 'tailnet.controlUrl'
@@ -34,7 +36,7 @@ const HOSTNAME = 'tandemesh-phone'
 // tailnet "host:port" -> loopback "127.0.0.1:port", for this run of the node.
 const routes = new Map<string, string>()
 
-/** False on builds without the node (HarmonyOS, or no Tailnet.xcframework). */
+/** False on builds without the node (Android, or the native library was not built). */
 export function tailnetAvailable(): boolean {
   return native !== undefined
 }

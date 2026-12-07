@@ -29,6 +29,8 @@ add_subdirectory("${RNOH_CPP_DIR}" ./rn)
 add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../../../../async_storage/src/main/cpp" ./async_storage)
 add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../../../../svg/src/main/cpp" ./svg)
 add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../../../../secure_key_store/src/main/cpp" ./secure_key_store)
+# Built-in Tailscale; sets TANDEMESH_TAILNET when libtandemesh_tailnet.so was built.
+add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../../../../tailnet/cpp" ./tailnet)
 
 file(GLOB GENERATED_CPP_FILES "${CMAKE_CURRENT_SOURCE_DIR}/generated/*.cpp") # this line is needed by codegen v1
 
@@ -45,4 +47,8 @@ target_link_libraries(rnoh_app PUBLIC rnoh)
 target_link_libraries(rnoh_app PUBLIC rnoh_async_storage)
 target_link_libraries(rnoh_app PUBLIC rnoh_svg)
 target_link_libraries(rnoh_app PUBLIC rnoh_secure_key_store)
+if(TANDEMESH_TAILNET)
+  target_link_libraries(rnoh_app PUBLIC rnoh_tandemesh_tailnet)
+  target_compile_definitions(rnoh_app PRIVATE TANDEMESH_TAILNET)
+endif()
 # RNOH_END: manual_package_linking_2

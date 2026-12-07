@@ -19,6 +19,10 @@
       {
         "name": "ohos.permission.INTERNET"
       },
+      {
+        // the built-in Tailscale node follows switches between Wi-Fi and mobile data
+        "name": "ohos.permission.GET_NETWORK_INFO"
+      },
     ],
     "metadata": [
       {

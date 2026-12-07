@@ -267,6 +267,23 @@ func urls(addresses []string, dnsName string, https bool) []string {
 	return out
 }
 
+// Rebind makes the node look at the network again. Phones call it after
+// switching between Wi-Fi and mobile data, where the system may not tell the
+// node in time and its connections would hang on the old network.
+func (n *Node) Rebind(ctx context.Context) error {
+	lc, err := n.srv.LocalClient()
+	if err != nil {
+		return fmt.Errorf("tailnet local client: %w", err)
+	}
+	if err := lc.DebugAction(ctx, "rebind"); err != nil {
+		return fmt.Errorf("tailnet rebind: %w", err)
+	}
+	if err := lc.DebugAction(ctx, "restun"); err != nil {
+		return fmt.Errorf("tailnet restun: %w", err)
+	}
+	return nil
+}
+
 // Close stops serving and takes the node off the tailnet until the next start.
 func (n *Node) Close() error {
 	if n == nil {

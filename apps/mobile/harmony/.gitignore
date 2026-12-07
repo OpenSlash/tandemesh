@@ -23,5 +23,7 @@ hvigorw.bat
 hvigor/hvigor-wrapper.js
 
 /entry/src/main/resources/rawfile/
+# scripts/build-ohos-tailnet.sh
+/entry/libs/arm64-v8a/libtandemesh_tailnet.so
 
 **/oh_modules
