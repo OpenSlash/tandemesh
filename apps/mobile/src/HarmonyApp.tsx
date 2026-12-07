@@ -18,6 +18,7 @@ import { useI18n } from './lib/i18n'
 import { useTheme, type ThemeColors } from './lib/theme'
 import { ThemedStatusBar } from './components/ThemedStatusBar'
 import { clearSession, loadSession, saveSession, type MobileSession } from './lib/session'
+import { resumeTailnet } from './lib/tailnet'
 
 type Tab = 'tasks' | 'sessions' | 'settings'
 
@@ -32,7 +33,11 @@ export default function HarmonyApp() {
   const [session, setSession] = useState<MobileSession | null | undefined>(undefined)
 
   useEffect(() => {
-    void loadSession().then(setSession)
+    // The node comes up first so a plane on the tailnet answers the first probe.
+    void resumeTailnet()
+      .catch(() => undefined) // without the node the other addresses still work
+      .then(loadSession)
+      .then(setSession)
   }, [])
 
   const signOut = useCallback(() => {

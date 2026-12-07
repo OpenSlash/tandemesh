@@ -13,7 +13,7 @@ Legend: ✅ done · 🟡 partial · ⬜ planned · ⛔ blocked
 | M2 | more sources and plugins | 16 | 0 | 0 | ✅ |
 | M3 | team deployment | 0 | 1 | 5 | ⬜ |
 | M4 | unattended operation | 8 | 1 | 0 | 🟡 provider matrix resume scenario left |
-| M5 | reach without setup (embedded Tailscale) | 4 | 0 | 2 | 🟡 plane, desktop, agentd and iOS landed; Android and HarmonyOS next |
+| M5 | reach without setup (embedded Tailscale) | 5 | 0 | 1 | 🟡 plane, desktop, agentd, iOS and HarmonyOS landed; Android next |
 
 Progress is counted in tasks, not effort. A task is done when the acceptance criteria in
 the design specification are met and covered by a test or a documented manual check.
@@ -143,7 +143,7 @@ are unchanged.
 | 3 | agentd joins through its own node (`-tailscale`, auth key) | ✅ | `cmd/tandemesh-agentd/tailscale.go`, `tailnet.Join`/`Forward`, `TestForwardCarriesConnections`, `TestTailnetTarget`; installers and Connect machine carry the flags; manual against Tailscale's test control server: registered, ran a job and kept its machine across a restart, all over the tailnet | an HTTPS plane URL is refused; the PowerShell installer is not run yet |
 | 4 | iOS app node (gomobile, chosen over TailscaleKit so Android shares it) | ✅ | `pkg/mobiletailnet`, `apps/mobile/ios/Tailnet`, `apps/mobile/src/lib/tailnet.ts`, `__tests__/tailnet.test.ts`; manual on the iOS simulator against Tailscale's test control server: joined, and the app's connection probe reached the plane through the node | not run on a real iPhone; no background behaviour; plain HTTP only; optional in builds (needs gomobile) |
 | 5 | Android app node (gomobile, interfaces from Kotlin) spike | ⬜ | | |
-| 6 | HarmonyOS app node (Go `GOOS=openharmony` from OpenSlash/openharmony-go, unpatched Tailscale 1.106.4, RNOH C++ TurboModule) | 🟡 | `scripts/build-ohos-tailnet.sh`, `apps/mobile/harmony/tailnet`; built on macOS with openharmony-go 1.27.4: `libtandemesh_tailnet.so` (24 MB, TLS descriptors, needs only libc); the toolchain's c-shared output loads under musl from threads started before and after dlopen; the module passes a syntax check against RNOH 0.82 headers; the system's network fills in when the sandbox hides interfaces | not built into a HAP or run on a device yet; arm64 only; meanwhile a third-party HarmonyOS Tailscale client works (`docs/mobile.md`) |
+| 6 | HarmonyOS app node (Go `GOOS=openharmony` from OpenSlash/openharmony-go, unpatched Tailscale 1.106.4, RNOH C++ TurboModule) | ✅ | `scripts/build-ohos-tailnet.sh`, `apps/mobile/harmony/tailnet`, `TestSandboxEnv`; manual on a real HarmonyOS phone against Tailscale's control server: signed in, joined the tailnet, paired with the desktop plane by QR code (system scanner), reached it over its tailnet address, resumed with the saved login after an app restart, and kept working across Wi-Fi and mobile data. The node sets its own cache and temp dirs, does not bind sockets to an interface (the sandbox denies SO_MARK and `/proc/net/route`), and logs to hilog | arm64 only; no background behaviour; plain HTTP only |
 
 ## Next two weeks
 

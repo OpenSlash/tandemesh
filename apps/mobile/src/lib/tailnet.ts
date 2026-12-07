@@ -111,8 +111,7 @@ export async function prepareTailnet(urls: string[]): Promise<void> {
   if (!native) return
   const wanted = urls.filter(isTailnetUrl)
   if (wanted.length === 0) return
-  const status = await tailnetStatus()
-  if (status.state !== 'running') return
+  if ((await settledStatus()).state !== 'running') return
   await Promise.all(
     wanted.map(async (url) => {
       const parsed = parse(url)
@@ -127,6 +126,17 @@ export async function prepareTailnet(urls: string[]): Promise<void> {
       }
     }),
   )
+}
+
+// Right after launch the node is still connecting with its saved login, and
+// the first probe would miss it; give it a moment instead.
+async function settledStatus(): Promise<TailnetStatus> {
+  let status = await tailnetStatus()
+  for (let waited = 0; status.state === 'starting' && waited < 10000; waited += 500) {
+    await new Promise<void>((resolve) => setTimeout(() => resolve(), 500))
+    status = await tailnetStatus()
+  }
+  return status
 }
 
 /** Rewrites a tailnet address to its loopback port, if one is open. */
