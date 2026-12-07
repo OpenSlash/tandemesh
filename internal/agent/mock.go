@@ -25,6 +25,16 @@ func (m *Mock) Name() string { return "mock" }
 
 // Run implements Runner.
 func (m *Mock) Run(ctx context.Context, spec Spec, emit Emitter) (Result, error) {
+	// The mock keeps sessions like an ACP agent that declares loadSession:
+	// a known session id loads, so resume can be tested end to end.
+	if spec.Resume && spec.SessionID != "" {
+		emit(Event{Type: "run.resumed", Payload: map[string]any{"sessionId": spec.SessionID}})
+	}
+	sessionID := spec.SessionID
+	if sessionID == "" {
+		sessionID = "mock_" + spec.RunID
+	}
+	emit(Event{Type: "agent.session.started", Payload: map[string]any{"sessionId": sessionID, "resumed": spec.SessionID != ""}})
 	if strings.Contains(spec.Prompt, "[[ask]]") && spec.Ask != nil {
 		emit(Event{Type: "agent.message", Payload: map[string]any{"text": "mock agent needs input"}})
 		answer, err := spec.Ask(ctx, "Which branch should I use?", []string{"main", "release"})

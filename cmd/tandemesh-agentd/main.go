@@ -18,6 +18,8 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
+	"syscall"
 	"time"
 
 	"github.com/OpenSlash/tandemesh/internal/agent"
@@ -61,6 +63,11 @@ type run struct {
 	Reasoning       string            `json:"reasoning,omitempty"`
 	AgentEnv        map[string]string `json:"agentEnv"`
 	Fence           int64             `json:"fence"`
+	// Resume: this attempt continues an interrupted one, in ResumeWorktree
+	// for runs outside a session.
+	Resume         bool   `json:"resume"`
+	ResumeWorktree string `json:"resumeWorktree"`
+	Attempt        int    `json:"attempt"`
 }
 
 func main() {
@@ -92,6 +99,7 @@ func main() {
 	allowTerminal := flag.Bool("terminal", os.Getenv("TANDEMESH_TERMINAL") != "off", "let the plane open shells on this machine")
 	logFile := flag.String("log-file", os.Getenv("TANDEMESH_AGENTD_LOG"), "write the log to this file instead of the console")
 	statePath := flag.String("state", env("TANDEMESH_AGENTD_STATE", defaultStatePath()), "file that keeps the machine token across restarts")
+	drainTimeout := flag.Duration("drain", 15*time.Second, "on stop, how long runs may finish before they are handed back to resume later")
 	flag.Parse()
 
 	var logOut io.Writer = os.Stdout
@@ -149,11 +157,16 @@ func main() {
 	setMachineToken(client, m.Token)
 	log.Info("registered", "machine", m.ID, "name", m.Name)
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	d := newDrainer()
 
-	go heartbeat(ctx, client, *plane, m.ID, host, *dataDir, log)
-	go machineJobLoop(ctx, client, *plane, m.ID, host, newLiveHosts(*plane, *localToken, m.Token, host, log), log)
+	go heartbeat(d.conn, client, *plane, m.ID, host, *dataDir, log)
+	var restart atomic.Bool
+	go machineJobLoop(ctx, client, *plane, m.ID, host, newLiveHosts(*plane, *localToken, m.Token, host, log), func() {
+		restart.Store(true)
+		stop()
+	}, log)
 	if *allowTerminal {
 		go terminalLoop(ctx, client, *plane, m.ID, log)
 	}
@@ -174,13 +187,27 @@ func main() {
 	go worktreeCleanupLoop(ctx, client, *plane, m.ID, mgr, log)
 	go workspaceGCLoop(ctx, mgr, log)
 
-	if *transport == "ws" {
-		if err := wsLoop(ctx, client, *plane, m.Token, m.ID, runner, *workdir, mgr, log); err != nil {
-			log.Warn("websocket transport ended; falling back to http", "err", err)
-			leaseLoop(ctx, client, *plane, m.ID, runner, *workdir, mgr, log)
+	loopDone := make(chan struct{})
+	go func() {
+		defer close(loopDone)
+		if *transport == "ws" {
+			if err := wsLoop(d, client, *plane, m.Token, m.ID, runner, *workdir, mgr, log); err != nil {
+				log.Warn("websocket transport ended; falling back to http", "err", err)
+				leaseLoop(ctx, d, client, *plane, m.ID, runner, *workdir, mgr, log)
+			}
+		} else {
+			leaseLoop(ctx, d, client, *plane, m.ID, runner, *workdir, mgr, log)
 		}
-	} else {
-		leaseLoop(ctx, client, *plane, m.ID, runner, *workdir, mgr, log)
+	}()
+	<-ctx.Done()
+	log.Info("agentd stopping", "drain", *drainTimeout)
+	d.drain(*drainTimeout, log)
+	<-loopDone
+	if restart.Load() {
+		log.Info("agentd upgraded; restarting")
+		if err := restartSelf(); err != nil {
+			log.Error("restart after upgrade; restart agentd by hand", "err", err)
+		}
 	}
 	log.Info("agentd stopped")
 }
@@ -286,7 +313,9 @@ func renewLoop(ctx context.Context, c *http.Client, plane, machineID string, r *
 	}
 }
 
-func leaseLoop(ctx context.Context, c *http.Client, plane, machineID string, runner agent.Runner, workdir string, mgr *workspace.Manager, log *slog.Logger) {
+// leaseLoop takes one run at a time until ctx ends. A run in progress then
+// carries on under the drainer.
+func leaseLoop(ctx context.Context, d *drainer, c *http.Client, plane, machineID string, runner agent.Runner, workdir string, mgr *workspace.Manager, log *slog.Logger) {
 	events := &httpSink{c: c, plane: plane}
 	for {
 		select {
@@ -317,7 +346,18 @@ func leaseLoop(ctx context.Context, c *http.Client, plane, machineID string, run
 			log.Warn("decode lease", "err", err)
 			continue
 		}
-		execute(ctx, events, &r, runner, workdir, mgr, c, plane, machineID, log)
+		done := make(chan struct{})
+		untrack := d.track()
+		go func() {
+			defer close(done)
+			defer untrack()
+			execute(d.runs, events, &r, runner, workdir, mgr, c, plane, machineID, log)
+		}()
+		select {
+		case <-done:
+		case <-ctx.Done():
+			return
+		}
 	}
 }
 
@@ -335,6 +375,19 @@ func execute(ctx context.Context, out sink, r *run, runner agent.Runner, workdir
 	runDir := workdir
 	dirReady := false
 	inPlace := false
+	if r.ResumeWorktree != "" && r.WorktreePath == "" {
+		if info, err := os.Stat(r.ResumeWorktree); err == nil && info.IsDir() {
+			r.WorktreePath = r.ResumeWorktree
+		} else {
+			// Without its worktree the session would resume against files
+			// that are gone: start fresh.
+			out.Event(ctx, r.ID, r.Fence, "run.resume_skipped", map[string]any{"reason": "worktree_missing", "path": r.ResumeWorktree})
+			r.Resume = false
+			if r.SessionRecordID == "" {
+				r.SessionID = ""
+			}
+		}
+	}
 	if r.WorktreePath != "" {
 		if info, err := os.Stat(r.WorktreePath); err == nil && info.IsDir() {
 			runDir = r.WorktreePath
@@ -436,20 +489,30 @@ func execute(ctx context.Context, out sink, r *run, runner agent.Runner, workdir
 		}
 	}
 
+	resumePrompt := ""
+	if r.Resume {
+		note := fmt.Sprintf("This run was interrupted and resumed on attempt %d. Re-check the working tree before continuing.", r.Attempt+1)
+		resumePrompt = note + "\n\nContinue where you left off."
+		// If the session cannot be loaded the agent starts fresh, in the
+		// same worktree, and needs the task again.
+		prompt = note + "\n\n" + prompt
+	}
 	spec := agent.Spec{
-		RunID:      r.ID,
-		SessionID:  r.SessionID,
-		Repo:       r.Repo,
-		Branch:     r.Branch,
-		Workdir:    runDir,
-		Prompt:     prompt,
-		Backend:    backendOf(r),
-		Model:      r.Model,
-		Reasoning:  r.Reasoning,
-		Env:        r.AgentEnv,
-		Timeout:    30 * time.Minute,
-		AskTools:   r.AskTools,
-		MCPServers: resolveMCPServers(plane, r.MCPServers),
+		RunID:        r.ID,
+		SessionID:    r.SessionID,
+		Resume:       r.Resume,
+		ResumePrompt: resumePrompt,
+		Repo:         r.Repo,
+		Branch:       r.Branch,
+		Workdir:      runDir,
+		Prompt:       prompt,
+		Backend:      backendOf(r),
+		Model:        r.Model,
+		Reasoning:    r.Reasoning,
+		Env:          r.AgentEnv,
+		Timeout:      30 * time.Minute,
+		AskTools:     r.AskTools,
+		MCPServers:   resolveMCPServers(plane, r.MCPServers),
 	}
 	if len(r.AskTools) > 0 {
 		spec.Approve = func(ctx context.Context, tool, command, risk string) (bool, error) {
@@ -467,6 +530,10 @@ func execute(ctx context.Context, out sink, r *run, runner agent.Runner, workdir
 		out.Event(ctx, r.ID, r.Fence, ev.Type, ev.Payload)
 	}
 	res, err := runner.Run(ctx, spec, emit)
+	if interrupted(ctx) {
+		reportInterrupt(ctx, c, plane, r, "agentd_stop", log)
+		return
+	}
 	if err != nil {
 		res = agent.Result{Status: "failed", Code: "E_RUNNER", Message: err.Error()}
 	}

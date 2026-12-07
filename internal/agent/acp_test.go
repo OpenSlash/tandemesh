@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -43,8 +44,12 @@ func TestACPHelperProcess(t *testing.T) {
 			if os.Getenv("GO_WANT_ACP_V2") == "1" {
 				version = 2
 			}
+			caps := map[string]any{}
+			if os.Getenv("GO_WANT_ACP_LOAD") == "1" {
+				caps["loadSession"] = true
+			}
 			_ = enc.Encode(map[string]any{"jsonrpc": "2.0", "id": id, "result": map[string]any{
-				"protocolVersion": version, "agentCapabilities": map[string]any{},
+				"protocolVersion": version, "agentCapabilities": caps,
 			}})
 		case "session/new":
 			if os.Getenv("GO_WANT_ACP_BROKEN") == "1" {
@@ -90,6 +95,17 @@ func TestACPHelperProcess(t *testing.T) {
 			notify(map[string]any{"sessionUpdate": "state_update", "state": "idle", "stopReason": "restored"})
 			_ = enc.Encode(map[string]any{"jsonrpc": "2.0", "id": id, "result": map[string]any{}})
 		case "session/prompt":
+			if os.Getenv("GO_WANT_ACP_LOAD") != "" {
+				params, _ := msg["params"].(map[string]any)
+				blocks, _ := params["prompt"].([]any)
+				text := ""
+				if len(blocks) > 0 {
+					block, _ := blocks[0].(map[string]any)
+					text, _ = block["text"].(string)
+				}
+				notify(map[string]any{"sessionUpdate": "agent_message_chunk", "messageId": "msg_prompt",
+					"content": map[string]any{"type": "text", "text": "prompt=" + text}})
+			}
 			if os.Getenv("GO_WANT_ACP_AUTO") != "" {
 				notify(map[string]any{"sessionUpdate": "agent_message_chunk", "messageId": "msg_mode",
 					"content": map[string]any{"type": "text", "text": "mode=" + mode}})
@@ -219,6 +235,45 @@ func TestACPResumesSession(t *testing.T) {
 				if text, _ := ev.Payload["text"].(string); strings.Contains(text, "restored") {
 					t.Fatalf("turn ended on the idle reported by resume: %+v", ev)
 				}
+			}
+		})
+	}
+}
+
+// An interrupted attempt continues only with an agent that declares
+// loadSession; one that does not starts fresh with the full prompt.
+func TestACPResumeNeedsLoadSession(t *testing.T) {
+	for _, tc := range []struct {
+		name, load, want, prompt string
+	}{
+		{"declared", "1", "run.resumed", "prompt=continue where you left off"},
+		{"not declared", "0", "run.resume_skipped", "prompt=fix the bug"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var events []Event
+			runner := NewACP(ACPConfig{
+				Command: os.Args[0],
+				Args:    []string{"-test.run=TestACPHelperProcess"},
+				Env:     []string{"GO_WANT_ACP_HELPER=1", "GO_WANT_ACP_LOAD=" + tc.load},
+				Timeout: 10 * time.Second,
+			})
+			res, err := runner.Run(context.Background(), Spec{
+				RunID: "run_resume", SessionID: "sess_existing", Resume: true,
+				Prompt: "fix the bug", ResumePrompt: "continue where you left off", Workdir: t.TempDir(),
+			}, func(ev Event) { events = append(events, ev) })
+			if err != nil || res.Status != "succeeded" {
+				t.Fatalf("run: %v status=%q", err, res.Status)
+			}
+			var types []string
+			sawPrompt := false
+			for _, ev := range events {
+				types = append(types, ev.Type)
+				if text, _ := ev.Payload["text"].(string); strings.Contains(text, tc.prompt) {
+					sawPrompt = true
+				}
+			}
+			if !slices.Contains(types, tc.want) || !sawPrompt {
+				t.Fatalf("want %s and %q, got %v", tc.want, tc.prompt, events)
 			}
 		})
 	}

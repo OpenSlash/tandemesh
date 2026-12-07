@@ -73,7 +73,9 @@ func (s *wsSink) RequestApproval(ctx context.Context, runID string, fence int64,
 
 // wsLoop keeps an outbound WebSocket connection to the control plane. Leases
 // arrive as offers; run events and completion travel back on the same socket.
-func wsLoop(ctx context.Context, client *http.Client, plane, token, machineID string, runner agent.Runner, workdir string, mgr *workspace.Manager, log *slog.Logger) error {
+// The connection outlives ctx while runs drain, and ends with d.conn.
+func wsLoop(d *drainer, client *http.Client, plane, token, machineID string, runner agent.Runner, workdir string, mgr *workspace.Manager, log *slog.Logger) error {
+	ctx := d.conn
 	wsURL := strings.Replace(plane, "https://", "wss://", 1)
 	wsURL = strings.Replace(wsURL, "http://", "ws://", 1)
 	wsURL += "/ws?machineId=" + url.QueryEscape(machineID) + "&token=" + url.QueryEscape(token)
@@ -106,7 +108,7 @@ func wsLoop(ctx context.Context, client *http.Client, plane, token, machineID st
 		hbCtx, cancelHB := context.WithCancel(ctx)
 		go heartbeatWS(hbCtx, w, log)
 
-		err = readWS(ctx, client, w, broker, runner, workdir, mgr, plane, machineID, log)
+		err = readWS(ctx, d, client, w, broker, runner, workdir, mgr, plane, machineID, log)
 		cancelHB()
 		_ = conn.Close(websocket.StatusNormalClosure, "")
 		broker.denyAll()
@@ -118,7 +120,7 @@ func wsLoop(ctx context.Context, client *http.Client, plane, token, machineID st
 	}
 }
 
-func readWS(ctx context.Context, client *http.Client, w *wsWriter, broker *approvalBroker, runner agent.Runner, workdir string, mgr *workspace.Manager, plane, machineID string, log *slog.Logger) error {
+func readWS(ctx context.Context, d *drainer, client *http.Client, w *wsWriter, broker *approvalBroker, runner agent.Runner, workdir string, mgr *workspace.Manager, plane, machineID string, log *slog.Logger) error {
 	var (
 		mu      sync.Mutex
 		cancels = map[string]context.CancelFunc{}
@@ -153,6 +155,9 @@ func readWS(ctx context.Context, client *http.Client, w *wsWriter, broker *appro
 				Model           string            `json:"model"`
 				Reasoning       string            `json:"reasoning"`
 				MCPServers      []agent.MCPServer `json:"mcpServers"`
+				Resume          bool              `json:"resume"`
+				ResumeWorktree  string            `json:"resumeWorktree"`
+				Attempt         int               `json:"attempt"`
 			}
 			if err := json.Unmarshal(msg.Payload, &spec); err != nil {
 				log.Warn("decode lease offer", "err", err)
@@ -174,8 +179,17 @@ func readWS(ctx context.Context, client *http.Client, w *wsWriter, broker *appro
 				Reasoning:       spec.Reasoning,
 				MCPServers:      spec.MCPServers,
 				Fence:           msg.Fence,
+				Resume:          spec.Resume,
+				ResumeWorktree:  spec.ResumeWorktree,
+				Attempt:         spec.Attempt,
 			}
-			runCtx, cancel := context.WithCancel(ctx)
+			if d.stopping.Load() {
+				// Too late to start: hand it back to wait for this machine.
+				reportInterrupt(ctx, client, plane, &r, "agentd_stop", log)
+				continue
+			}
+			untrack := d.track()
+			runCtx, cancel := context.WithCancel(d.runs)
 			mu.Lock()
 			cancels[r.ID] = cancel
 			mu.Unlock()
@@ -185,6 +199,7 @@ func readWS(ctx context.Context, client *http.Client, w *wsWriter, broker *appro
 					delete(cancels, r.ID)
 					mu.Unlock()
 					cancel()
+					untrack()
 				}()
 				execute(runCtx, events, &r, runner, workdir, mgr, client, plane, machineID, log)
 			}(r, cancel)

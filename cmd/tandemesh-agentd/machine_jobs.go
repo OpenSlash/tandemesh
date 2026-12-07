@@ -30,7 +30,9 @@ type acpInstallPayload struct {
 // time, since both rewrite the host's runtime table; folder listings and live
 // sessions run alongside, so a long install never holds up a click. The plane
 // holds each poll open until a job arrives.
-func machineJobLoop(ctx context.Context, c *http.Client, plane, machineID string, host *runtimeHost, lives *liveHosts, log *slog.Logger) {
+// machineJobLoop runs plane-requested jobs. restart stops agentd, after
+// its runs drain, so it can start again as the upgraded binary.
+func machineJobLoop(ctx context.Context, c *http.Client, plane, machineID string, host *runtimeHost, lives *liveHosts, restart func(), log *slog.Logger) {
 	for ctx.Err() == nil {
 		started := time.Now()
 		jobs, err := claimMachineJobs(ctx, c, plane, machineID)
@@ -56,10 +58,9 @@ func machineJobLoop(ctx context.Context, c *http.Client, plane, machineID string
 			// Restart only after the plane has the result: the new agentd
 			// registers again and reports its version.
 			if up, ok := result.(upgradeResult); ok && err == nil && up.Restart {
-				log.Info("agentd upgraded; restarting", "from", up.From, "to", up.To)
-				if err := restartSelf(); err != nil {
-					log.Error("restart after upgrade; restart agentd by hand", "err", err)
-				}
+				log.Info("agentd upgraded; stopping to restart", "from", up.From, "to", up.To)
+				restart()
+				return
 			}
 		}
 	}

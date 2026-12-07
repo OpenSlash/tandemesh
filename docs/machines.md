@@ -107,6 +107,27 @@ computer, the paperclip adds files from anywhere on it through the system file c
 switches between them. While the agent works, the send button stops the turn; typing a message
 instead queues it for when the turn ends.
 
+## When a machine stops mid-run
+
+A run does not start over just because its machine went away. Once the agent has a session,
+the run waits for that machine, which holds the session and the worktree, and then continues
+the same session in the same worktree. The events show `run.resumed`.
+
+- **Stopped on purpose**: `Ctrl-C`, `SIGTERM` from the service manager, or an upgrade. agentd
+  gives running work 15 seconds to finish (`-drain`), then hands the rest back. They wait for
+  the machine however long it is gone, and the machine takes no new work until it is back.
+- **Lost**: a crash, a power cut or no network. When agentd starts again it takes its runs back
+  and continues them. If the machine stays silent for 10 minutes (`TANDEMESH_RESUME_GRACE` on
+  the plane), the run starts fresh on another machine and records `run.resume_skipped`.
+
+A run that cannot continue starts fresh with its prompt, and the events say why: the agent
+does not support loading a session, the session would not load, or the worktree is gone.
+Each requeue counts as an attempt (`TANDEMESH_MAX_ATTEMPTS`, default 3), so a run that keeps
+taking its machine down ends as failed. A run that lost its machine and is waiting in the
+queue with no session to continue shows under **Needs you** as interrupted.
+
+To keep an agent from resuming, give it the capability `resume:never`.
+
 ## Upgrade
 
 When a machine's agentd does not match the plane's version, **Machines** says so:

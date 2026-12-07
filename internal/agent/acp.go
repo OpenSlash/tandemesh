@@ -40,6 +40,8 @@ type ACPConfig struct {
 type acpCapabilities struct {
 	// MCPHTTP is whether it connects to MCP servers over HTTP itself.
 	MCPHTTP bool
+	// LoadSession is whether it can continue an earlier session.
+	LoadSession bool
 }
 
 func initializeACP(ctx context.Context, client *rpcClient, mode string) (int, error) {
@@ -80,13 +82,16 @@ func initializeACPCaps(ctx context.Context, client *rpcClient, mode string) (int
 		var result struct {
 			ProtocolVersion   int `json:"protocolVersion"`
 			AgentCapabilities struct {
+				LoadSession     bool `json:"loadSession"`
 				MCPCapabilities struct {
 					HTTP bool `json:"http"`
 				} `json:"mcpCapabilities"`
 			} `json:"agentCapabilities"`
 			Capabilities struct {
 				Session struct {
-					MCP map[string]json.RawMessage `json:"mcp"`
+					MCP    map[string]json.RawMessage `json:"mcp"`
+					Load   json.RawMessage            `json:"load"`
+					Resume json.RawMessage            `json:"resume"`
 				} `json:"session"`
 			} `json:"capabilities"`
 		}
@@ -95,6 +100,10 @@ func initializeACPCaps(ctx context.Context, client *rpcClient, mode string) (int
 		}
 		_, v2HTTP := result.Capabilities.Session.MCP["http"]
 		caps.MCPHTTP = result.AgentCapabilities.MCPCapabilities.HTTP || v2HTTP
+		// v1 says agentCapabilities.loadSession: true; v2 lists the method
+		// under capabilities.session.
+		caps.LoadSession = result.AgentCapabilities.LoadSession ||
+			len(result.Capabilities.Session.Load) > 0 || len(result.Capabilities.Session.Resume) > 0
 		if result.ProtocolVersion == 0 {
 			result.ProtocolVersion = 1
 		}
@@ -240,7 +249,11 @@ func (a *ACP) Run(ctx context.Context, spec Spec, emit Emitter) (Result, error) 
 		SessionID string `json:"sessionId"`
 	}
 	resumed := false
-	if spec.SessionID != "" {
+	// An interrupted attempt is continued only by an agent that declares it
+	// can load sessions. Chat turns keep trying, as they always have.
+	if spec.Resume && spec.SessionID != "" && !caps.LoadSession {
+		emit(Event{Type: "run.resume_skipped", Payload: map[string]any{"reason": "unsupported", "sessionId": spec.SessionID}})
+	} else if spec.SessionID != "" {
 		err := resumeSession(runCtx, client, negotiated, map[string]any{
 			"sessionId":  spec.SessionID,
 			"cwd":        cwdOrDot(spec.Workdir),
@@ -248,6 +261,9 @@ func (a *ACP) Run(ctx context.Context, spec Spec, emit Emitter) (Result, error) 
 		})
 		if err != nil {
 			a.cfg.Logger.Warn("acp session load failed; starting new", "session", spec.SessionID, "err", err)
+			if spec.Resume {
+				emit(Event{Type: "run.resume_skipped", Payload: map[string]any{"reason": "load_failed", "sessionId": spec.SessionID, "error": err.Error()}})
+			}
 		} else {
 			session.SessionID = spec.SessionID
 			resumed = true
@@ -274,10 +290,17 @@ func (a *ACP) Run(ctx context.Context, spec Spec, emit Emitter) (Result, error) 
 		"resumed":   resumed,
 	}})
 
+	prompt := spec.Prompt
+	if spec.Resume && resumed {
+		emit(Event{Type: "run.resumed", Payload: map[string]any{"sessionId": session.SessionID}})
+		if spec.ResumePrompt != "" {
+			prompt = spec.ResumePrompt
+		}
+	}
 	prompted.Store(true)
 	raw, err := client.call(runCtx, "session/prompt", map[string]any{
 		"sessionId": session.SessionID,
-		"prompt":    promptContent(spec.Prompt),
+		"prompt":    promptContent(prompt),
 	}, timeout)
 	if err != nil {
 		return rpcFailure(err, stderr.String()), nil

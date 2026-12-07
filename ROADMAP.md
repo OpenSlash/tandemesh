@@ -12,7 +12,7 @@ Legend: ✅ done · 🟡 partial · ⬜ planned · ⛔ blocked
 | M1 | multi-machine and trust | 8 | 1 | 0 | 🟡 transport and trust landed |
 | M2 | more sources and plugins | 16 | 0 | 0 | ✅ |
 | M3 | team deployment | 0 | 1 | 5 | ⬜ |
-| M4 | unattended operation | 2 | 1 | 6 | 🟡 attention and CLI landed |
+| M4 | unattended operation | 5 | 2 | 2 | 🟡 attention, CLI and resume landed |
 
 Progress is counted in tasks, not effort. A task is done when the acceptance criteria in
 the design specification are met and covered by a test or a documented manual check.
@@ -119,13 +119,13 @@ Design: ADR 0003 (private notes). Ships in the order attention, CLI, resume, sec
 
 | # | Task | Status | Evidence | Gaps |
 |---|---|---|---|---|
-| 1 | derived attention on runs and sessions, `GET /attention` | ✅ | `internal/store/attention.go`, `internal/api/attention.go` | `interrupted` arrives with #4–6 |
+| 1 | derived attention on runs and sessions, `GET /attention` | ✅ | `internal/store/attention.go`, `internal/api/attention.go` | `interrupted` is derived but not posted to chat |
 | 2 | attention fan-out to chat, web rail and mobile badge | 🟡 | `openAttention`, Needs you rail, mobile Approvals badge | lease-expiry failures (`E_ATTEMPTS`) are not announced |
 | 3 | CLI `wait / events / answer / approve / attention / capture` | ✅ | `cmd/tandemesh/attend.go`, exit codes in `docs/getting-started.md` | `capture` lists task pull requests only, not session PRs |
-| 4 | run resume columns, captured from `agent.session.started` | ⬜ | | |
-| 5 | scheduler affinity: planned vs lost, `resumeGrace` | ⬜ | | |
-| 6 | agentd and plane graceful stop, interrupt route, startup reconcile | ⬜ | | |
-| 7 | `loadSession` capability probe and resume scenario in the provider matrix | ⬜ | | |
+| 4 | run resume columns, captured from `agent.session.started` | ✅ | `internal/store/resume.go`; worktree path read from `worktrees` | |
+| 5 | scheduler affinity: planned vs lost, `resumeGrace` | ✅ | `TestLostRunWaitsForItsMachineThenStartsFresh`, `TestInterruptedRunWaitsUntilItsMachineReturns` | grace is plane-wide; no per-agent or per-automation override |
+| 6 | agentd and plane graceful stop, interrupt route, startup reconcile | ✅ | `cmd/tandemesh-agentd/drain.go`, `TestKilledAgentdResumesRunAfterRestart`, `TestStoppedAgentdHandsRunBack` | a `waiting_approval` run on a machine that never returns stays waiting |
+| 7 | `loadSession` capability probe and resume scenario in the provider matrix | 🟡 | `TestACPResumeNeedsLoadSession`; `resume:never` opt-out | the runtime check does not show the capability; the provider matrix (M0-39) does not exist yet |
 | 8 | system sleep notice on macOS, Windows and Linux | ⬜ | | |
 | 9 | `docs/security.md` and outbound-call audit | ⬜ | | |
 

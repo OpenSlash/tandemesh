@@ -25,15 +25,20 @@ type MCPServer struct {
 type Spec struct {
 	RunID     string
 	SessionID string // backend session to resume, when known
-	Repo      string
-	Base      string
-	Branch    string
-	Workdir   string
-	Prompt    string
-	Backend   string
-	Model     string
-	Reasoning string // low, medium, high
-	Timeout   time.Duration
+	// Resume: this attempt continues an interrupted one. ResumePrompt
+	// replaces Prompt when the session loads, since the agent already has
+	// the task in its history.
+	Resume       bool
+	ResumePrompt string
+	Repo         string
+	Base         string
+	Branch       string
+	Workdir      string
+	Prompt       string
+	Backend      string
+	Model        string
+	Reasoning    string // low, medium, high
+	Timeout      time.Duration
 
 	// Env is added to the agent process environment.
 	Env map[string]string
