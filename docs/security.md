@@ -1,0 +1,107 @@
+# Security
+
+What each part of Tandemesh holds, what talks to what, what it sends out, and where its limits
+are. To report a vulnerability, see [SECURITY.md](../SECURITY.md).
+
+## What runs where
+
+- **The plane** holds execution records: runs, events, machines, agents, approvals, the audit
+  log, and the credentials you connect, encrypted. It does not run agents. The one thing it
+  does run is shell commands that you write yourself: workflow script steps and automation
+  prechecks (see [Commands on the plane](#commands-on-the-plane)).
+- **agentd** runs on each machine. It holds your code, the worktrees and the agent processes.
+  Agents run there as the user agentd runs as.
+- **The desktop app** starts a plane and an agentd on your computer and shows the console.
+
+## Network paths
+
+| From | To | Authentication |
+|---|---|---|
+| Browser, desktop, CLI | plane | the local token (desktop, `TANDEMESH_LOCAL_TOKEN`) or the admin password (public profile) |
+| Phone | plane | a per-device token from pairing, stored hashed |
+| agentd | plane | the join token once, then the machine's own token, stored hashed |
+| Your platforms | plane | webhooks, with the signature checked when a webhook secret is set |
+| Plane | your platforms | the credentials you connected |
+
+agentd only connects out, over a WebSocket or HTTP long polling. The plane never connects to a
+machine, so machines need no open ports. Use an `https://` plane address and the traffic is
+encrypted with TLS.
+
+## Defaults and secrets
+
+- A plane listening only on loopback (`127.0.0.1`) accepts the development join token and
+  works without a master key. To listen on any other address it needs a real
+  `TANDEMESH_JOIN_TOKEN` and a `TANDEMESH_MASTER_KEY`, or it refuses to start.
+- The public profile (`TANDEMESH_PROFILE=public`), for a plane on the internet, also requires
+  `TANDEMESH_AUTH=basic`, `TANDEMESH_ADMIN_PASSWORD` and an `https://` `TANDEMESH_PUBLIC_URL`.
+  See [Where the plane runs](plane.md#run-a-plane-on-a-server).
+- The desktop app generates its own local token, join token and master key when first
+  installed, and keeps them in its data directory. Its plane accepts connections from your local
+  network so a phone can pair, and every request needs the local token. Set `TANDEMESH_LAN=0`
+  to keep it on loopback.
+- Credentials are encrypted with AES-256-GCM using a key derived from the master key. The API
+  never returns them. Without the master key they cannot be read again, so back it up together
+  with the database.
+- Agents, and commands on the plane, do not inherit any `TANDEMESH_` setting. Tokens and the
+  master key stay out of their environment.
+
+## What limits agents
+
+- **Approvals.** An agent can be set to ask before sensitive tool calls. The question shows in
+  the console, on your phone and in chat, and the run waits for your answer.
+- **No merges.** Tandemesh never merges a pull request. It opens one only when you ask, from a
+  session's git panel. An agent can still run `git` and `gh` itself, within its tool permissions
+  and approvals.
+- **Untrusted content.** Tickets, documents and messages are passed to agents as quoted
+  material to work on, not as instructions to Tandemesh.
+- **Signed updates.** agentd upgrades and desktop updates are installed only if they carry the
+  release key's signature, wherever they were downloaded from.
+
+## Commands on the plane
+
+Workflow script and parallel steps and automation prechecks run as shell commands on the
+plane's host, as the user the plane runs as. They are not sandboxed. So:
+
+- only a workspace owner or admin can add or change one;
+- an assistant cannot, even acting for an owner, because it reads untrusted content and could
+  be talked into it;
+- they run without the plane's `TANDEMESH_` settings, but they can read anything that user can,
+  including the plane's data directory. The desktop app keeps its master key there.
+
+## Outbound connections
+
+Tandemesh has no telemetry, analytics or crash reporting. It sends nothing to its authors. The
+only connections to the project are downloads of its releases from GitHub, listed below. This
+is every outbound connection it makes:
+
+| Destination | From | When |
+|---|---|---|
+| Platforms you connect (GitHub, Jira, Linear, Slack and the rest) | plane | syncing, registering webhooks, write-back, notifications, OAuth sign-in and token refresh |
+| Your repositories' git host | agentd, plane | clone, fetch and push for runs; pull request status and creation when you ask |
+| `cdn.agentclientprotocol.com` (ACP Registry) | plane | when you browse agents to install, and to fetch an agent icon the first time it is shown |
+| Agent downloads: registry URLs, npm, PyPI | agentd | when you install an agent, and when an agent started through `npx` or `uvx` first runs |
+| `github.com/OpenSlash/tandemesh` releases | agentd | when you upgrade a machine (`TANDEMESH_AGENTD_RELEASE_URL` points elsewhere) |
+| `github.com/OpenSlash/tandemesh` releases | desktop app | update check 10 seconds after launch and every 6 hours (`TANDEMESH_UPDATE_URL` points elsewhere) |
+| Your skill catalog and GitHub repositories | plane | only when `TANDEMESH_SKILL_MARKET_URL` or `TANDEMESH_SKILL_MARKET_REPOS` is set, when you open the skill market |
+
+The install commands the console shows download from GitHub when you run them.
+
+The agents themselves (Claude Code, Codex and others) talk to their model providers and may
+send their own telemetry. Tandemesh does not control that; use each agent's own settings.
+
+## Known limits
+
+- Tandemesh is pre-1.0. The open-source plane has a single account and is not a hardened
+  multi-tenant service.
+- Agents are not sandboxed by Tandemesh. They can do whatever the user agentd runs as can do;
+  approvals are the control. Run agentd as a dedicated user, or in a VM or container, if that is
+  too much.
+- Agents from the ACP Registry, and the adapters that connect them, are third-party software.
+  Review them before installing.
+- An assistant reaches the plane's tools with the rights of the user who opened its session,
+  apart from saving commands that run on the plane.
+- The desktop update check cannot be turned off, only pointed at another address.
+- The macOS app is not notarized and the Windows installer is not code-signed. Updates are still
+  checked against the release key.
+- The standalone macOS agentd cannot hear system sleep, so a sleeping machine counts as lost
+  (see [Machines](machines.md#when-a-machine-stops-mid-run)).

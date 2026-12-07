@@ -141,7 +141,7 @@ Common settings (see [`.env.example`](.env.example) for all of them):
 > **Security:** run the plane on loopback or a trusted private network such as Tailscale, never
 > directly on the internet. Listening beyond loopback requires `TANDEMESH_JOIN_TOKEN` and
 > `TANDEMESH_MASTER_KEY`; each machine then gets its own token at registration.
-> See [SECURITY.md](SECURITY.md).
+> See [Security](docs/security.md).
 
 ## Status
 

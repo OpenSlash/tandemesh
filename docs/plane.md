@@ -68,4 +68,4 @@ TANDEMESH_PUBLIC_URL=https://tandemesh.example.com
 ```
 
 Desktops connect to it with the admin password. See [`.env.example`](../.env.example) for every
-setting and [SECURITY.md](../SECURITY.md) before exposing anything.
+setting and [Security](security.md) before exposing anything.

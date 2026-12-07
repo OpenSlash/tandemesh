@@ -12,7 +12,7 @@ Legend: ✅ done · 🟡 partial · ⬜ planned · ⛔ blocked
 | M1 | multi-machine and trust | 8 | 1 | 0 | 🟡 transport and trust landed |
 | M2 | more sources and plugins | 16 | 0 | 0 | ✅ |
 | M3 | team deployment | 0 | 1 | 5 | ⬜ |
-| M4 | unattended operation | 6 | 2 | 1 | 🟡 attention, CLI, resume and sleep landed |
+| M4 | unattended operation | 7 | 2 | 0 | 🟡 two tasks partly done |
 
 Progress is counted in tasks, not effort. A task is done when the acceptance criteria in
 the design specification are met and covered by a test or a documented manual check.
@@ -127,7 +127,7 @@ Design: ADR 0003 (private notes). Ships in the order attention, CLI, resume, sec
 | 6 | agentd and plane graceful stop, interrupt route, startup reconcile | ✅ | `cmd/tandemesh-agentd/drain.go`, `TestKilledAgentdResumesRunAfterRestart`, `TestStoppedAgentdHandsRunBack` | a `waiting_approval` run on a machine that never returns stays waiting |
 | 7 | `loadSession` capability probe and resume scenario in the provider matrix | 🟡 | `TestACPResumeNeedsLoadSession`; `resume:never` opt-out | the runtime check does not show the capability; the provider matrix (M0-39) does not exist yet |
 | 8 | system sleep notice on macOS, Windows and Linux | ✅ | `cmd/tandemesh-agentd/sleep_*.go`, `TestSleepHandsRunBackAndWakeResumesIt` | the standalone macOS agentd is built without cgo and cannot hear the notice; not yet tried on a real Windows or Linux sleep |
-| 9 | `docs/security.md` and outbound-call audit | ⬜ | | |
+| 9 | `docs/security.md` and outbound-call audit | ✅ | `docs/security.md`; plane commands owner/admin only and never from an assistant; agents and plane commands lose `TANDEMESH_` settings | the desktop update check has no off switch; pull requests opened from the git panel are not drafts |
 
 ## Next two weeks
 
