@@ -1,0 +1,139 @@
+import { NativeModules } from 'react-native'
+import { loadPreference, savePreference } from './preferences'
+
+// The built-in Tailscale node (ios/Tailnet, pkg/mobiletailnet). It joins the
+// tailnet inside the app, without the Tailscale app or the system VPN slot,
+// and reaches tailnet addresses through loopback ports. The session keeps the
+// plane's real tailnet address; requests are rewritten to the port here, so
+// screens never see it.
+
+export type TailnetState = 'off' | 'starting' | 'needs_login' | 'running' | 'error'
+
+export interface TailnetStatus {
+  state: TailnetState
+  hostname?: string
+  dnsName?: string
+  addresses?: string[]
+  loginUrl?: string
+  error?: string
+}
+
+interface NativeTailnet {
+  start(hostname: string, controlURL: string, authKey: string): Promise<void>
+  status(): Promise<string>
+  forward(target: string): Promise<number>
+  stop(): Promise<void>
+}
+
+const native = NativeModules.TandemeshTailnet as NativeTailnet | undefined
+
+const ENABLED_KEY = 'tailnet.enabled'
+const CONTROL_KEY = 'tailnet.controlUrl'
+const HOSTNAME = 'tandemesh-phone'
+
+// tailnet "host:port" -> loopback "127.0.0.1:port", for this run of the node.
+const routes = new Map<string, string>()
+
+/** False on builds without the node (HarmonyOS, or no Tailnet.xcframework). */
+export function tailnetAvailable(): boolean {
+  return native !== undefined
+}
+
+export async function tailnetSettings(): Promise<{ enabled: boolean; controlUrl: string }> {
+  const [enabled, controlUrl] = await Promise.all([loadPreference(ENABLED_KEY), loadPreference(CONTROL_KEY)])
+  return { enabled: enabled === '1', controlUrl: controlUrl ?? '' }
+}
+
+export async function startTailnet(controlUrl: string): Promise<void> {
+  if (!native) return
+  await savePreference(ENABLED_KEY, '1')
+  await savePreference(CONTROL_KEY, controlUrl.trim())
+  await native.start(HOSTNAME, controlUrl.trim(), '')
+}
+
+export async function stopTailnet(): Promise<void> {
+  if (!native) return
+  await savePreference(ENABLED_KEY, '0')
+  routes.clear()
+  await native.stop()
+}
+
+/** Starts the node at launch when the user turned it on before. */
+export async function resumeTailnet(): Promise<void> {
+  if (!native) return
+  const { enabled, controlUrl } = await tailnetSettings()
+  if (enabled) await native.start(HOSTNAME, controlUrl, '')
+}
+
+export async function tailnetStatus(): Promise<TailnetStatus> {
+  if (!native) return { state: 'off' }
+  try {
+    return JSON.parse(await native.status()) as TailnetStatus
+  } catch {
+    return { state: 'error' }
+  }
+}
+
+const TAILNET_V4 = /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3}$/
+
+function parse(url: string): { scheme: string; authority: string; host: string; port: string } | null {
+  const match = /^(https?|wss?):\/\/([^/?#]+)/i.exec(url.trim())
+  if (!match) return null
+  const scheme = match[1].toLowerCase()
+  const authority = match[2]
+  const colon = authority.lastIndexOf(':')
+  const hasPort = colon > -1 && !authority.endsWith(']')
+  const host = hasPort ? authority.slice(0, colon) : authority
+  const port = hasPort ? authority.slice(colon + 1) : scheme === 'https' || scheme === 'wss' ? '443' : '80'
+  return { scheme, authority, host, port }
+}
+
+/** Plain-HTTP addresses on a tailnet, which the node can carry. */
+export function isTailnetUrl(url: string): boolean {
+  const parsed = parse(url)
+  if (!parsed || parsed.scheme === 'https' || parsed.scheme === 'wss') return false
+  return TAILNET_V4.test(parsed.host) || parsed.host.toLowerCase().endsWith('.ts.net')
+}
+
+/** Whether prepareTailnet could do anything for urls; cheap and synchronous. */
+export function tailnetMayRoute(urls: string[]): boolean {
+  return native !== undefined && urls.some(isTailnetUrl)
+}
+
+/**
+ * Opens loopback ports for the tailnet addresses among urls while the node
+ * runs. Does nothing otherwise, so the addresses are probed as they are
+ * (they still work with the Tailscale app).
+ */
+export async function prepareTailnet(urls: string[]): Promise<void> {
+  if (!native) return
+  const wanted = urls.filter(isTailnetUrl)
+  if (wanted.length === 0) return
+  const status = await tailnetStatus()
+  if (status.state !== 'running') return
+  await Promise.all(
+    wanted.map(async (url) => {
+      const parsed = parse(url)
+      if (!parsed) return
+      const target = `${parsed.host}:${parsed.port}`
+      if (routes.has(target)) return
+      try {
+        const port = await native.forward(target)
+        routes.set(target, `127.0.0.1:${port}`)
+      } catch {
+        // The address stays unrouted and is probed directly instead.
+      }
+    }),
+  )
+}
+
+/** Rewrites a tailnet address to its loopback port, if one is open. */
+export function routed(url: string): string {
+  if (routes.size === 0) return url
+  const parsed = parse(url)
+  if (!parsed) return url
+  const local = routes.get(`${parsed.host}:${parsed.port}`)
+  if (!local) return url
+  const prefix = `${parsed.scheme}://${parsed.authority}`
+  return `${parsed.scheme}://${local}${url.trim().slice(prefix.length)}`
+}

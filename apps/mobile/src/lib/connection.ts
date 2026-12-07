@@ -1,4 +1,5 @@
 import { PROBE_TIMEOUT_MS, TandemeshApiError, TandemeshClient, normalizeBaseUrl, type Workspace } from './api'
+import { prepareTailnet, tailnetMayRoute } from './tailnet'
 
 export interface Connected {
   host: string
@@ -20,11 +21,14 @@ function moreTelling(current: unknown, next: unknown): unknown {
 
 // Probes every address at once and settles on the first one that answers: the phone may be
 // on the LAN, a VPN or neither, and trying them in turn costs a full timeout per dead address.
-export function connect(hosts: string[], token: string): Promise<Connected> {
+export async function connect(hosts: string[], token: string): Promise<Connected> {
   const candidates = [...new Set(hosts.map(normalizeBaseUrl).filter(Boolean))]
   if (candidates.length === 0) {
-    return Promise.reject(new TandemeshApiError('No address to connect to.', 0, 'E_NETWORK'))
+    throw new TandemeshApiError('No address to connect to.', 0, 'E_NETWORK')
   }
+  // Tailnet addresses go through the built-in node when it runs. Only then is
+  // there anything to wait for before probing.
+  if (tailnetMayRoute(candidates)) await prepareTailnet(candidates)
   return new Promise((resolve, reject) => {
     let pending = candidates.length
     let settled = false

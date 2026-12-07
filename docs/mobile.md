@@ -19,6 +19,25 @@ The phone must be able to reach one of those addresses: the same Wi-Fi as the co
 same tailnet, or a public URL. On iOS, allow **Local Network** access when the app asks, or
 turn it on later in **Settings → Privacy & Security → Local Network**.
 
+### Over Tailscale without the Tailscale app (iOS)
+
+When the plane runs its [built-in Tailscale node](plane.md#reach-the-plane-over-tailscale-without-the-tailscale-app),
+the iOS app can join the tailnet itself, with no Tailscale app and no VPN profile:
+
+1. On the pairing screen, or later in **Settings**, open **Tailscale (built in)** and choose
+   **Turn on**. For Headscale, enter its URL first.
+2. Choose **Sign in to Tailscale** and approve the phone in the browser. The card then says
+   **On the tailnet**.
+3. Pair as usual. The plane's tailnet address in the QR code is now reachable.
+
+The node starts with the app and keeps its identity, so it is the same device on your tailnet
+after a restart. It carries only the app's own connections to plane addresses on the tailnet,
+over plain HTTP; nothing else on the phone uses it. **Turn off** stops it; the Tailscale app
+keeps working for those addresses as before.
+
+Builds from source include the node only when `scripts/build-mobile-tailnet.sh` has built it
+(needs Go and gomobile); otherwise the card does not appear. Android does not have it yet.
+
 ## Staying connected
 
 When the app starts it tries every saved address at once and uses the first that answers, so
@@ -86,6 +105,7 @@ The token is stored in the iOS Keychain, the Android Keystore or HarmonyOS secur
 
 ## Limits
 
+- The built-in Tailscale node runs only while the app is open, and only on iOS.
 - No push notifications yet: badges and approvals update only while the app is open.
 - The app does not configure Tandemesh. Workflows, platforms, machines and agents are set up on
   the desktop or in the web panel.

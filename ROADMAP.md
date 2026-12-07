@@ -13,7 +13,7 @@ Legend: ✅ done · 🟡 partial · ⬜ planned · ⛔ blocked
 | M2 | more sources and plugins | 16 | 0 | 0 | ✅ |
 | M3 | team deployment | 0 | 1 | 5 | ⬜ |
 | M4 | unattended operation | 8 | 1 | 0 | 🟡 provider matrix resume scenario left |
-| M5 | reach without setup (embedded Tailscale) | 3 | 0 | 2 | 🟡 plane, desktop and agentd landed; mobile next |
+| M5 | reach without setup (embedded Tailscale) | 4 | 0 | 1 | 🟡 plane, desktop, agentd and iOS landed; Android next |
 
 Progress is counted in tasks, not effort. A task is done when the acceptance criteria in
 the design specification are met and covered by a test or a documented manual check.
@@ -141,7 +141,7 @@ are unchanged.
 | 1 | plane node, `GET /tailscale`, pairing hosts, console card | ✅ | `internal/tailnet`, `TestTailscaleStatusOff`, `TestPairingHostsSkipLANWhenLoopback`; manual (with the desktop switch): signed in to a real tailnet and reached the plane from a phone over it; a node waiting for login contacts only the control server | |
 | 2 | desktop switch; plane listens on loopback when the node is on | ✅ | `apps/desktop/planeruntime.go` `setTailscale`, `TestListenAddr`; manual: switch on → loopback listener and `needs_login`, off → LAN listener again | |
 | 3 | agentd joins through its own node (`-tailscale`, auth key) | ✅ | `cmd/tandemesh-agentd/tailscale.go`, `tailnet.Join`/`Forward`, `TestForwardCarriesConnections`, `TestTailnetTarget`; installers and Connect machine carry the flags; manual against Tailscale's test control server: registered, ran a job and kept its machine across a restart, all over the tailnet | an HTTPS plane URL is refused; the PowerShell installer is not run yet |
-| 4 | iOS app node (TailscaleKit) spike | ⬜ | | |
+| 4 | iOS app node (gomobile, chosen over TailscaleKit so Android shares it) | ✅ | `pkg/mobiletailnet`, `apps/mobile/ios/Tailnet`, `apps/mobile/src/lib/tailnet.ts`, `__tests__/tailnet.test.ts`; manual on the iOS simulator against Tailscale's test control server: joined, and the app's connection probe reached the plane through the node | not run on a real iPhone; no background behaviour; plain HTTP only; optional in builds (needs gomobile) |
 | 5 | Android app node (gomobile, interfaces from Kotlin) spike | ⬜ | | HarmonyOS has no path |
 
 ## Next two weeks

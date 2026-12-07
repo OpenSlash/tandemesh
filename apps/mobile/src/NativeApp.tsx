@@ -18,6 +18,7 @@ import { BadgesProvider } from './lib/useBadges'
 import { clearSession, loadSession, saveSession, type MobileSession } from './lib/session'
 import type { RootStackParamList } from './navigation/types'
 import { useTheme } from './lib/theme'
+import { resumeTailnet } from './lib/tailnet'
 import { useI18n } from './lib/i18n'
 
 interface DeepLinkPair {
@@ -49,7 +50,11 @@ function App() {
   const [paired, setPaired] = useState<MobileSession | null | undefined>(undefined)
 
   useEffect(() => {
-    void loadSession().then(setPaired)
+    // The node comes up first so a plane on the tailnet answers the first probe.
+    void resumeTailnet()
+      .catch(() => undefined) // without the node the other addresses still work
+      .then(loadSession)
+      .then(setPaired)
   }, [])
 
   useEffect(() => {

@@ -10,6 +10,7 @@ import { HostList } from '../components/HostList'
 import { Button } from '../components/Button'
 import { NotificationBell } from '../components/NotificationBell'
 import { PlaneOverview } from '../components/PlaneOverview'
+import { TailnetCard } from '../components/TailnetCard'
 
 const APP_VERSION = '0.1.0'
 
@@ -42,6 +43,8 @@ export function SettingsScreen() {
         <View style={styles.card}>
           <HostList hosts={hosts} current={host} onPick={switchHost} />
         </View>
+
+        <TailnetCard />
 
         <View style={styles.card}>
           <Text style={styles.label}>{t('settings.workspace')}</Text>

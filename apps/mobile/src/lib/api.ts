@@ -1,3 +1,5 @@
+import { routed } from './tailnet'
+
 export interface MobileDevice {
   id: string
   name: string
@@ -241,7 +243,7 @@ async function fetchWithTimeout(url: string, init: RequestInit = {}, timeoutMs =
   })
   try {
     // The race also covers runtimes whose fetch ignores the abort signal.
-    return await Promise.race([fetch(url, { ...init, signal: controller.signal }), timeout])
+    return await Promise.race([fetch(routed(url), { ...init, signal: controller.signal }), timeout])
   } catch (error) {
     if (error instanceof TandemeshApiError) throw error
     throw new TandemeshApiError('Cannot reach the desktop app.', 0, 'E_NETWORK')

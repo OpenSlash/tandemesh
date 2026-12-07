@@ -16,6 +16,7 @@ import { useTheme, tint, type ThemeColors } from '../lib/theme'
 import { useI18n } from '../lib/i18n'
 import { isNetworkError, userFacingError } from '../lib/errors'
 import { removePreference } from '../lib/preferences'
+import { routed } from '../lib/tailnet'
 import { useSession } from '../lib/SessionContext'
 import { TandemeshClient, type Conversation, type FileEntry, type NativeProcess, type TranscriptMessage } from '../lib/api'
 import { Button } from './Button'
@@ -236,7 +237,7 @@ export function LiveSessionPanel({
     let target = effectiveURL
     if (effectiveToken) target += (target.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(effectiveToken)
     try {
-      const next = new WebSocket(target)
+      const next = new WebSocket(routed(target))
       socket.current = next
       next.onopen = () => {
         setConnected(true)

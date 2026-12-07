@@ -18,6 +18,8 @@ import { useTheme, type ThemeColors } from '../lib/theme'
 import { exchangePairing, parsePairingLink, type PairingHost } from '../lib/api'
 import { withHost, type MobileSession } from '../lib/session'
 import { Button } from '../components/Button'
+import { TailnetCard } from '../components/TailnetCard'
+import { prepareTailnet } from '../lib/tailnet'
 
 interface Props {
   initialHost?: string
@@ -46,6 +48,7 @@ export function PairScreen({ initialHost, initialCode, onPaired }: Props) {
     setError('')
     let lastError: unknown = null
     try {
+      await prepareTailnet(candidates.map((entry) => entry.url))
       // Sequential on purpose: the code is single-use, so a parallel exchange would burn it.
       for (const candidate of candidates) {
         try {
@@ -154,6 +157,8 @@ export function PairScreen({ initialHost, initialCode, onPaired }: Props) {
             style={styles.button}
           />
         </View>
+        {/* A plane reached over Tailscale needs the node before pairing. */}
+        <TailnetCard style={styles.tailnet} />
       </View>
 
       <Modal visible={scanning} animationType="slide" onRequestClose={() => setScanning(false)}>
@@ -189,6 +194,7 @@ export function PairScreen({ initialHost, initialCode, onPaired }: Props) {
 const makeStyles = (c: ThemeColors) =>
   StyleSheet.create({
     content: { flex: 1, justifyContent: 'center', padding: 20 },
+    tailnet: { marginHorizontal: 0, marginTop: 12 },
     card: { borderRadius: 12, borderWidth: 1, borderColor: c.line, backgroundColor: c.panel, padding: 20 },
     brand: { color: c.muted, fontSize: 13, letterSpacing: 2, textTransform: 'uppercase' },
     title: { color: c.fg, fontSize: 26, fontWeight: '600', marginTop: 8 },
