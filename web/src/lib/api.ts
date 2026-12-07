@@ -1132,6 +1132,18 @@ export interface MobileHost {
   port: string
 }
 
+export interface TailscaleStatus {
+  state: 'off' | 'starting' | 'needs_login' | 'running' | 'error'
+  hostname?: string
+  dnsName?: string
+  addresses?: string[]
+  urls?: string[]
+  loginUrl?: string
+  controlUrl?: string
+  https: boolean
+  error?: string
+}
+
 export interface MobileDevice {
   id: string
   name: string
@@ -2034,6 +2046,7 @@ installSkill: (body: { workspaceId: string; name?: string; body?: string; source
       body: JSON.stringify({ workspaceId: workspaceId ?? '' }),
     }),
   mobileDevices: () => request<{ items: MobileDevice[] }>('/api/v1/mobile/devices'),
+  tailscale: () => request<TailscaleStatus>('/api/v1/tailscale'),
   revokeMobileDevice: (id: string) =>
     request<void>(`/api/v1/mobile/devices/${id}`, { method: 'DELETE' }),
 }

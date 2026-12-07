@@ -25,6 +25,15 @@ type planeConfig struct {
 	URL        string `json:"url,omitempty"`
 	Credential string `json:"credential,omitempty"`
 	Auth       string `json:"auth,omitempty"` // bearer | basic | none
+	// Tailscale applies to the plane this desktop runs itself.
+	Tailscale tailscaleSetting `json:"tailscale,omitzero"`
+}
+
+// tailscaleSetting turns on the local plane's embedded tailnet node.
+type tailscaleSetting struct {
+	Enabled bool `json:"enabled"`
+	// ControlURL points at Headscale; empty means Tailscale's own.
+	ControlURL string `json:"controlUrl,omitempty"`
 }
 
 const planeConfigFile = "plane.json"

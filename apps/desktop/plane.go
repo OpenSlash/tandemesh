@@ -81,7 +81,7 @@ func portAvailable(port int) bool {
 	return true
 }
 
-func startLocalPlane(secrets planeSecrets) (*localPlane, error) {
+func startLocalPlane(secrets planeSecrets, ts tailscaleSetting) (*localPlane, error) {
 	binary := findPlaneBinary()
 	if binary == "" {
 		return nil, fmt.Errorf("tandemesh-plane binary not found; set TANDEMESH_PLANE_BIN")
@@ -99,12 +99,19 @@ func startLocalPlane(secrets planeSecrets) (*localPlane, error) {
 		"TANDEMESH_PROFILE=local",
 		"TANDEMESH_AUTH=none",
 		"TANDEMESH_USER=me",
-		"TANDEMESH_LISTEN="+listenAddr()+":"+fmt.Sprint(port),
+		"TANDEMESH_LISTEN="+listenAddr(ts.Enabled)+":"+fmt.Sprint(port),
 		"TANDEMESH_DB_PATH="+filepath.Join(dataDir, "tandemesh.db"),
 		"TANDEMESH_LOCAL_TOKEN="+secrets.Local,
 		"TANDEMESH_JOIN_TOKEN="+secrets.Join,
 		"TANDEMESH_MASTER_KEY="+secrets.Master,
 	)
+	if ts.Enabled {
+		cmd.Env = append(cmd.Env,
+			"TANDEMESH_TAILSCALE=on",
+			"TANDEMESH_TAILSCALE_DIR="+filepath.Join(dataDir, "tailscale"),
+			"TANDEMESH_TAILSCALE_CONTROL_URL="+ts.ControlURL,
+		)
+	}
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	if err := cmd.Start(); err != nil {
@@ -139,11 +146,19 @@ func (p *localPlane) Stop() {
 	_ = p.cmd.Process.Kill()
 	_, _ = p.cmd.Process.Wait()
 }
-func listenAddr() string {
-	// Mobile pairing needs the plane to be reachable from the phone. Keep the
-	// local-token auth in front of every API, but bind the LAN interface by
-	// default. TANDEMESH_LAN=0 restores localhost-only for locked-down setups.
-	if os.Getenv("TANDEMESH_LAN") == "0" {
+
+// listenAddr picks the plane's interface. Mobile pairing needs the plane to
+// be reachable from the phone: on the LAN by default, or over the embedded
+// tailnet node, in which case nothing needs the LAN and the plane stays on
+// loopback. TANDEMESH_LAN=0 or 1 overrides both.
+func listenAddr(tailscale bool) string {
+	switch os.Getenv("TANDEMESH_LAN") {
+	case "0":
+		return "127.0.0.1"
+	case "1":
+		return "0.0.0.0"
+	}
+	if tailscale {
 		return "127.0.0.1"
 	}
 	return "0.0.0.0"

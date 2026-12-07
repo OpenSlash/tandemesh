@@ -19,7 +19,35 @@ and enter one of those addresses with the access token. Both desktops then work 
 tasks, and each joins as its own machine.
 
 If the computers are not on the same network, put them on [Tailscale](https://tailscale.com)
-and use the plane computer's Tailscale address, or run the plane on a server.
+and use the plane computer's Tailscale address, let the plane join your tailnet itself (below),
+or run the plane on a server.
+
+## Reach the plane over Tailscale without the Tailscale app
+
+The plane can join your tailnet as its own device. Nothing is installed on the computer, it does
+not touch the system VPN, and it works next to the Tailscale app or another VPN.
+
+1. In the desktop app, open **Settings → Mobile** and under **Tailscale (built in)** choose
+   **Turn on** (fill in a Headscale address first if you use one). The plane restarts and from
+   then on listens only on this computer and the tailnet, not the LAN; `TANDEMESH_LAN=1` keeps
+   the LAN too. On a server, start the plane with `TANDEMESH_TAILSCALE=on`; it also needs
+   `TANDEMESH_JOIN_TOKEN` and `TANDEMESH_MASTER_KEY`, like any plane others can reach.
+2. In **Settings → Mobile**, under **Tailscale (built in)** choose **Sign in to Tailscale**
+   and approve the device. On a server, set `TANDEMESH_TAILSCALE_AUTHKEY` instead.
+3. The card shows the plane's tailnet addresses. Phones paired from now on get them too.
+
+The plane answers on port 80 of its tailnet address, with the same token or password as
+anywhere else. WireGuard already encrypts the traffic.
+
+| Variable | Effect |
+|---|---|
+| `TANDEMESH_TAILSCALE_HOSTNAME` | device name; default `tandemesh-<computer name>` |
+| `TANDEMESH_TAILSCALE_DIR` | node key and state; default `tailscale/` next to the database. Keep it private |
+| `TANDEMESH_TAILSCALE_AUTHKEY` | join without a browser |
+| `TANDEMESH_TAILSCALE_CONTROL_URL` | use [Headscale](https://headscale.net) or another control server |
+| `TANDEMESH_TAILSCALE_HTTPS=on` | HTTPS on port 443 with a tailnet certificate. Turn on HTTPS certificates in your tailnet first; the certificate puts the device name in public Certificate Transparency logs |
+
+The node does not send logs to Tailscale.
 
 ## Move to another plane
 

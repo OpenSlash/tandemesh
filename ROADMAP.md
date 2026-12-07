@@ -13,7 +13,7 @@ Legend: ✅ done · 🟡 partial · ⬜ planned · ⛔ blocked
 | M2 | more sources and plugins | 16 | 0 | 0 | ✅ |
 | M3 | team deployment | 0 | 1 | 5 | ⬜ |
 | M4 | unattended operation | 8 | 1 | 0 | 🟡 provider matrix resume scenario left |
-| M5 | reach without setup (embedded Tailscale) | 1 | 0 | 4 | 🟡 plane node landed; desktop, agentd and mobile next |
+| M5 | reach without setup (embedded Tailscale) | 2 | 0 | 3 | 🟡 plane node and desktop switch landed; agentd and mobile next |
 
 Progress is counted in tasks, not effort. A task is done when the acceptance criteria in
 the design specification are met and covered by a test or a documented manual check.
@@ -139,7 +139,7 @@ are unchanged.
 | # | Task | Status | Evidence | Gaps |
 |---|---|---|---|---|
 | 1 | plane node, `GET /tailscale`, pairing hosts, console card | ✅ | `internal/tailnet`, `TestTailscaleStatusOff`, `TestPairingHostsSkipLANWhenLoopback`; manual (with the desktop switch): signed in to a real tailnet and reached the plane from a phone over it; a node waiting for login contacts only the control server | |
-| 2 | desktop switch; plane listens on loopback when the node is on | ⬜ | | |
+| 2 | desktop switch; plane listens on loopback when the node is on | ✅ | `apps/desktop/planeruntime.go` `setTailscale`, `TestListenAddr`; manual: switch on → loopback listener and `needs_login`, off → LAN listener again | |
 | 3 | agentd joins through its own node (`-tailscale`, auth key) | ⬜ | | |
 | 4 | iOS app node (TailscaleKit) spike | ⬜ | | |
 | 5 | Android app node (gomobile, interfaces from Kotlin) spike | ⬜ | | HarmonyOS has no path |

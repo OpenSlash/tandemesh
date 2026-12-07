@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"net/url"
+	"strings"
 	"sync"
 	"time"
 )
@@ -57,7 +59,7 @@ func (p *planeRuntime) startLocked() error {
 		go p.joinRemote(ctx, p.cfg)
 		return nil
 	}
-	plane, err := startLocalPlane(p.secrets)
+	plane, err := startLocalPlane(p.secrets, p.cfg.Tailscale)
 	if err != nil {
 		return err
 	}
@@ -141,12 +143,14 @@ type planeStatus struct {
 	// Hostname is the name this computer's agentd registers under, so the UI
 	// can tell it apart from other desktops sharing the plane.
 	Hostname string `json:"hostname,omitempty"`
+	// Tailscale is the local plane's embedded tailnet node setting.
+	Tailscale tailscaleSetting `json:"tailscale"`
 }
 
 func (p *planeRuntime) status() planeStatus {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	s := planeStatus{Configured: p.configured, Switchable: p.fixed == "", Mode: p.cfg.Mode, Agentd: p.agentd != nil, AgentdErr: p.agentdErr, Hostname: agentdHostname()}
+	s := planeStatus{Configured: p.configured, Switchable: p.fixed == "", Mode: p.cfg.Mode, Agentd: p.agentd != nil, AgentdErr: p.agentdErr, Hostname: agentdHostname(), Tailscale: p.cfg.Tailscale}
 	if p.fixed != "" {
 		s.Configured, s.Mode, s.URL = true, "remote", p.fixed
 	} else if p.cfg.Mode == "remote" {
@@ -177,6 +181,23 @@ func (p *planeRuntime) apply(cfg planeConfig) error {
 	return p.startLocked()
 }
 
+// setTailscale saves the embedded node setting and restarts a local plane
+// with it; the listen address changes with it, so a restart is needed.
+func (p *planeRuntime) setTailscale(ts tailscaleSetting) error {
+	ts.ControlURL = strings.TrimSpace(ts.ControlURL)
+	if ts.ControlURL != "" {
+		u, err := url.Parse(ts.ControlURL)
+		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+			return fmt.Errorf("control server must be an http(s) URL")
+		}
+	}
+	p.mu.Lock()
+	cfg := p.cfg
+	p.mu.Unlock()
+	cfg.Tailscale = ts
+	return p.apply(cfg)
+}
+
 type planeRequestBody struct {
 	Mode       string `json:"mode"`
 	URL        string `json:"url"`
@@ -189,10 +210,14 @@ type planeRequestBody struct {
 // resolve turns a request into a tested config. An empty credential for the
 // remote already in use keeps the saved one, since the UI never shows it.
 func (p *planeRuntime) resolve(ctx context.Context, body planeRequestBody) (planeConfig, string, error) {
+	p.mu.Lock()
+	// Moving the plane keeps the Tailscale choice for when it is local again.
+	ts := p.cfg.Tailscale
+	p.mu.Unlock()
 	if body.Mode != "remote" {
-		return planeConfig{Mode: "local"}, "", nil
+		return planeConfig{Mode: "local", Tailscale: ts}, "", nil
 	}
-	cfg := planeConfig{Mode: "remote", URL: body.URL, Credential: body.Credential}
+	cfg := planeConfig{Mode: "remote", URL: body.URL, Credential: body.Credential, Tailscale: ts}
 	p.mu.Lock()
 	if cfg.Credential == "" && p.cfg.Mode == "remote" {
 		if u, err := normalizePlaneURL(cfg.URL); err == nil && u == p.cfg.URL {
@@ -210,6 +235,21 @@ func (p *planeRuntime) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case r.URL.Path == "/desktop/plane" && r.Method == http.MethodGet:
+		writeJSON(w, http.StatusOK, p.status())
+	case r.URL.Path == "/desktop/plane/tailscale" && r.Method == http.MethodPut:
+		if p.fixed != "" {
+			writeJSON(w, http.StatusConflict, map[string]string{"error": "the plane is set by TANDEMESH_PLANE_URL"})
+			return
+		}
+		var ts tailscaleSetting
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&ts); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		if err := p.setTailscale(ts); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
 		writeJSON(w, http.StatusOK, p.status())
 	case r.URL.Path == "/desktop/plane/test" && r.Method == http.MethodPost,
 		r.URL.Path == "/desktop/plane" && r.Method == http.MethodPut:

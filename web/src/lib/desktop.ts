@@ -43,6 +43,14 @@ export interface DesktopPlane {
   localUrl?: string
   /** The name this computer's agentd registers under. */
   hostname?: string
+  /** The local plane's embedded Tailscale node. */
+  tailscale?: DesktopTailscale
+}
+
+export interface DesktopTailscale {
+  enabled: boolean
+  /** Headscale or another control server; empty means Tailscale's. */
+  controlUrl?: string
 }
 
 export interface DesktopPlaneInput {
@@ -66,6 +74,9 @@ export const desktopApi = {
     desktopRequest<{ version: string; auth: string }>('/desktop/plane/test', { method: 'POST', ...jsonBody(body) }),
   setPlane: (body: DesktopPlaneInput) =>
     desktopRequest<DesktopPlane>('/desktop/plane', { method: 'PUT', ...jsonBody(body) }),
+  /** Restarts the local plane with the embedded Tailscale node on or off. */
+  setTailscale: (body: DesktopTailscale) =>
+    desktopRequest<DesktopPlane>('/desktop/plane/tailscale', { method: 'PUT', ...jsonBody(body) }),
   checkUpdate: () => desktopRequest<DesktopUpdate>('/desktop/update'),
   installUpdate: () => desktopRequest<{ version: string }>('/desktop/update/install', { method: 'POST' }),
   /** Opens the native folder chooser; an empty path means cancelled. */
