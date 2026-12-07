@@ -6,6 +6,7 @@ import {
   Inbox,
   ListTodo,
   ShieldCheck,
+  BellRing,
   CalendarClock,
   Bot,
   UsersRound,
@@ -387,6 +388,12 @@ export default function Layout() {
   })
   const unreadAll = inboxCounts?.unread ?? 0
   const pendingApprovals = approvals?.items.length ?? 0
+  const { data: attention } = useQuery({
+    queryKey: ['attention', 'all', 'mine'],
+    queryFn: () => api.attention('all', true),
+    refetchInterval: 15000,
+  })
+  const needsYou = attention?.items.length ?? 0
   const { data: notifications } = useQuery({
     queryKey: ['notifications', 'all', 'unread'],
     // The badge shows 99+ beyond that, so one page of unread is enough.
@@ -460,6 +467,12 @@ export default function Layout() {
               icon={Inbox}
               badge={unreadAll}
               also={['/my-tasks']}
+            />
+            <GlobalItem
+              to="/runs?scope=all&filter=attention"
+              label={t('nav.needsYou')}
+              icon={BellRing}
+              badge={needsYou}
             />
             <GlobalItem
               to="/approvals"

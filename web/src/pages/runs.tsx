@@ -18,15 +18,24 @@ const FILTERS: { key: string; labelKey: string }[] = [
   { key: 'running', labelKey: 'status.running' },
   { key: 'succeeded', labelKey: 'status.succeeded' },
   { key: 'failed', labelKey: 'status.failed' },
+  { key: 'attention', labelKey: 'nav.needsYou' },
 ]
 
 export default function RunsPage() {
   const { t } = useI18n()
-  const [filter, setFilter] = useState('')
   const navigate = useNavigate()
   const qc = useQueryClient()
   const { workspaceId } = useWorkspace()
-  const [searchParams] = useSearchParams()
+  // The filter lives in the URL so the rail's "Needs you" link can open it.
+  const [searchParams, setSearchParams] = useSearchParams()
+  const filter = searchParams.get('filter') ?? ''
+  const setFilter = (key: string) =>
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev)
+      if (key) next.set('filter', key)
+      else next.delete('filter')
+      return next
+    })
   const scope = searchParams.get('scope') === 'all' ? 'all' : workspaceId
 
   const { items: runs, isLoading, error, hasMore, loadingMore, loadMore } = usePagedList(
@@ -159,8 +168,8 @@ export default function RunsPage() {
         {!isLoading && runs.length === 0 && (
           <div className="flex flex-col items-center justify-center gap-2 py-16 text-muted">
             <TerminalSquare className="h-6 w-6 opacity-40" />
-            <p className="text-[13px]">{t('runs.empty')}</p>
-            <p className="text-[11px]">{t('runs.emptyHint')}</p>
+            <p className="text-[13px]">{filter === 'attention' ? t('runs.nothingNeedsYou') : t('runs.empty')}</p>
+            {filter !== 'attention' && <p className="text-[11px]">{t('runs.emptyHint')}</p>}
           </div>
         )}
       </div>
@@ -205,6 +214,9 @@ function Row({
     >
       <td className="px-3 py-2">
         <StatusBadge status={run.status} />
+        {run.attention && (
+          <span className="ml-1.5 rounded bg-warn/15 px-1 text-[10px] text-warn">{t(`attention.${run.attention.reason}`)}</span>
+        )}
       </td>
       <td className="px-3 py-2 font-mono text-[11.5px] text-muted">{refId(run.id)}</td>
       <td className="px-3 py-2">

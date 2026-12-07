@@ -30,11 +30,12 @@ export default function SessionsPage() {
   const scope = searchParams.get('scope') === 'all' ? 'all' : workspaceId
   const qc = useQueryClient()
   const [showArchived, setShowArchived] = useState(false)
+  const [needsYou, setNeedsYou] = useState(false)
   const { items, isLoading, hasMore, loadingMore, loadMore } = usePagedList(
-    ['sessions', scope, showArchived ? 'archived' : ''],
+    ['sessions', scope, showArchived ? 'archived' : '', needsYou ? 'attention' : ''],
     (cursor) =>
       api
-        .sessions(scope, undefined, showArchived ? 'archived' : undefined, undefined, { cursor })
+        .sessions(scope, undefined, showArchived ? 'archived' : undefined, undefined, { cursor, attention: needsYou })
         .then((page) => ({ items: page.sessions, nextCursor: page.nextCursor })),
     { refetchInterval: 5000 },
   )
@@ -327,6 +328,15 @@ export default function SessionsPage() {
             )}
           >
             {t('sessions.archived')}
+          </button>
+          <button
+            onClick={() => setNeedsYou((value) => !value)}
+            className={cn(
+              'rounded border px-1.5 py-0.5 text-[10px]',
+              needsYou ? 'border-fg/40 bg-panel2 text-fg' : 'border-line text-muted hover:text-fg',
+            )}
+          >
+            {t('nav.needsYou')}
           </button>
           {showArchived && <span className="text-[10px] text-muted">{t('sessions.archivedHint')}</span>}
         </div>

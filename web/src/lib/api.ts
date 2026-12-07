@@ -38,7 +38,26 @@ export interface WorkRef {
   revision: string
 }
 
+/** Why a run or session waits on a person. */
+export interface Attention {
+  reason: 'approval' | 'question' | 'interrupted' | 'failed'
+  since: string
+  ref: string
+}
+
+export interface AttentionItem extends Attention {
+  workspaceId: string
+  runId?: string
+  sessionId?: string
+  automationId?: string
+  title: string
+  owner?: string
+  count?: number
+}
+
 export interface Run {
+  attention?: Attention
+  createdBy?: string
   id: string
   work: WorkRef
   snapshot?: { title?: string }
@@ -163,6 +182,7 @@ export interface Dispatch {
 }
 
 export interface AgentSession {
+  attention?: Attention
   id: string
   workspaceId: string
   taskId?: string
@@ -1124,9 +1144,11 @@ export const api = {
   runTranscript: (id: string, before?: number) =>
     request<{ items: { kind: string; text: string; tsMs: number; seq: number }[]; runId: string }>(`/api/v1/runs/${id}/transcript${before ? `?before=${before}` : ''}`),
 
+  /** status "attention" lists runs waiting on a person. */
   runs: (workspace: string, status?: string, cursor?: string) => {
     const query = new URLSearchParams({ workspace })
-    if (status) query.set('status', status)
+    if (status === 'attention') query.set('attention', '1')
+    else if (status) query.set('status', status)
     if (cursor) query.set('cursor', cursor)
     return request<List<Run>>(`/api/v1/runs?${query.toString()}`)
   },
@@ -1161,6 +1183,9 @@ export const api = {
     const suffix = query.toString() ? `?${query.toString()}` : ''
     return request<List<Task>>(`/api/v1/tasks${suffix}`)
   },
+  /** Open items waiting on a person, oldest first. */
+  attention: (workspace = 'all', mine = false) =>
+    request<List<AttentionItem>>(`/api/v1/attention?workspace=${encodeURIComponent(workspace)}${mine ? '&mine=1' : ''}`),
   /** Counts of the acting user's My Work tasks in each state. */
   inboxCounts: (workspace: string, member?: string) => {
     const query = new URLSearchParams({ workspace })
@@ -1277,12 +1302,13 @@ export const api = {
     request<{ tasks: Task[]; groups: Group[] }>(
       `/api/v1/search?q=${encodeURIComponent(q)}&workspace=${encodeURIComponent(workspace)}`,
     ),
-  sessions: (workspaceId: string, taskId?: string, status?: string, agentId?: string, page?: { cursor?: string; active?: boolean }) => {
+  sessions: (workspaceId: string, taskId?: string, status?: string, agentId?: string, page?: { cursor?: string; active?: boolean; attention?: boolean }) => {
     const query = new URLSearchParams({ workspaceId })
     if (taskId) query.set('taskId', taskId)
     if (status) query.set('status', status)
     if (agentId) query.set('agentId', agentId)
     if (page?.active) query.set('active', '1')
+    if (page?.attention) query.set('attention', '1')
     if (page?.cursor) query.set('cursor', page.cursor)
     return request<{ sessions: AgentSession[]; nextCursor?: string }>(`/api/v1/sessions?${query.toString()}`)
   },
