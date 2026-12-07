@@ -7,7 +7,12 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 )
+
+// agentdStopWait bounds how long quitting waits for agentd to hand its runs
+// back; it starts with -drain 0, so this is only the interrupt reports.
+const agentdStopWait = 10 * time.Second
 
 type localAgentd struct {
 	cmd *exec.Cmd
@@ -68,6 +73,9 @@ func startAgentd(planeURL, dataDir string, env []string) *localAgentd {
 		"-labels", "os="+runtime.GOOS+",desktop",
 		"-runner", "acp",
 		"-workdir", workdir,
+		// Quitting should not wait for runs to finish: they are handed back
+		// at once and resume on the next launch.
+		"-drain", "0s",
 	)
 	// Passed through the environment so the tokens stay out of process listings.
 	cmd.Env = append(os.Environ(), env...)
@@ -87,6 +95,23 @@ func (a *localAgentd) Stop() {
 	if a == nil || a.cmd == nil || a.cmd.Process == nil {
 		return
 	}
+	done := make(chan struct{})
+	go func() {
+		_ = a.cmd.Wait() // a non-zero exit is expected after Kill
+		close(done)
+	}()
+	// An interrupt lets agentd hand its runs back, so they resume on the
+	// next launch instead of waiting out their lease. Windows cannot send
+	// one to another process: agentd is killed there, and the plane takes
+	// its runs back when it registers again.
+	if err := a.cmd.Process.Signal(os.Interrupt); err == nil {
+		select {
+		case <-done:
+			return
+		case <-time.After(agentdStopWait):
+			log.Printf("agentd did not stop in %s; killing it", agentdStopWait)
+		}
+	}
 	_ = a.cmd.Process.Kill()
-	_, _ = a.cmd.Process.Wait()
+	<-done
 }
