@@ -119,11 +119,11 @@ TandemeshTailnetModule::TandemeshTailnetModule(const TurboModule::Context ctx, c
     std::string hostname = arg(rt, args, count, 0), control = arg(rt, args, count, 1), key = arg(rt, args, count, 2);
     return async(rt, m, [hostname, control, key]() {
       std::string dir = kStateDir, h = hostname, c = control, k = key;
+      // The system's network reaches the node as early as possible: the
+      // sandbox hides the interfaces from it.
+      watchNetwork();
       CallResult result;
       result.error = take(TandemeshTailnetStart(dir.data(), h.data(), c.data(), k.data()));
-      if (result.error.empty()) {
-        watchNetwork();
-      }
       return result;
     });
   }};

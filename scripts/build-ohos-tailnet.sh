@@ -38,9 +38,12 @@ mkdir -p "$out"
 cd "$mod"
 GOOS=openharmony GOARCH=arm64 CGO_ENABLED=1 CC="$(cc clang)" CXX="$(cc clang++)" \
   "$go" build -trimpath -buildvcs=false -buildmode=c-shared \
-  -ldflags="-s -w -extldflags=-Wl,--build-id=sha1" \
+  -ldflags="-s -w '-extldflags=-Wl,--build-id=sha1 -Wl,-soname,libtandemesh_tailnet.so'" \
   -o "$out/libtandemesh_tailnet.so" .
 mv "$out/libtandemesh_tailnet.h" "$mod/build/"
+# Without a soname the app's library would record this machine's path to it.
+"$sdk/llvm/bin/llvm-readelf" -d "$out/libtandemesh_tailnet.so" | grep -q 'SONAME.*libtandemesh_tailnet.so' ||
+  { echo "libtandemesh_tailnet.so has no soname" >&2; exit 1; }
 # The app loads the library at run time: it must use TLS descriptors, not the
 # initial-exec model stock Go emits.
 if "$sdk/llvm/bin/llvm-readelf" -r "$out/libtandemesh_tailnet.so" | grep -q R_AARCH64_TLS_TPREL; then
