@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/OpenSlash/tandemesh/internal/domain"
+	"github.com/OpenSlash/tandemesh/internal/hub"
 	"github.com/OpenSlash/tandemesh/internal/store"
 )
 
@@ -209,5 +210,39 @@ func TestRequeueHookHearsLostRuns(t *testing.T) {
 	s.Tick(ctx)
 	if len(heard) != 1 || heard[0] != "run_1" {
 		t.Fatalf("heard = %v", heard)
+	}
+}
+
+// A run waiting for approval on a machine that never came back is taken
+// back when its approval expires; on a machine that is online it is left
+// to agentd, which hears the expiry.
+func TestExpiredApprovalFreesARunWhoseMachineIsGone(t *testing.T) {
+	ctx := context.Background()
+	st := resumeStore(t)
+	machine(t, st, "mch_a", "offline", time.Now())
+	machine(t, st, "mch_b", "online", time.Now())
+	for _, c := range []struct{ run, mch string }{{"run_gone", "mch_a"}, {"run_here", "mch_b"}} {
+		if err := st.CreateRun(ctx, &domain.Run{ID: c.run, AgentID: "claude"}); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok, err := st.AssignRun(ctx, c.run, c.mch, time.Now().Add(time.Minute)); err != nil || !ok {
+			t.Fatalf("assign: %v %v", ok, err)
+		}
+		if ok, err := st.UpdateStatus(ctx, c.run, domain.RunLeased, domain.RunWaitingApproval, "", ""); err != nil || !ok {
+			t.Fatalf("wait: %v %v", ok, err)
+		}
+		past := time.Now().Add(-time.Minute)
+		if err := st.CreateApproval(ctx, &domain.Approval{ID: "apr_" + c.run, RunID: c.run, Tool: "bash",
+			Status: domain.ApprovalPending, RequestedAt: past.Add(-time.Hour), ExpiresAt: past}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	New(st, hub.New(), time.Minute, 3, slog.New(slog.NewTextHandler(io.Discard, nil))).Tick(ctx)
+	// Taken back and, with no session to wait for, leased to mch_b at once.
+	if r := getRun(t, st, "run_gone"); r.Status != domain.RunLeased || r.MachineID != "mch_b" || r.Attempt != 1 {
+		t.Fatalf("run_gone = %s on %q attempt=%d", r.Status, r.MachineID, r.Attempt)
+	}
+	if r := getRun(t, st, "run_here"); r.Status != domain.RunWaitingApproval {
+		t.Fatalf("run_here = %s", r.Status)
 	}
 }

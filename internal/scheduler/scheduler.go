@@ -270,6 +270,15 @@ func (s *Scheduler) expireApprovals(ctx context.Context, now time.Time) {
 			"approvalId": a.ID,
 			"tool":       a.Tool,
 		})
+		// A run whose machine is gone would wait for ever: take it back.
+		if q, err := s.store.RequeueStranded(ctx, a.RunID, s.policy(now)); err != nil {
+			s.log.Error("requeue stranded run", "run", a.RunID, "err", err)
+		} else if q != nil {
+			lost := []store.Requeued{*q}
+			RecordRequeued(ctx, s.store, s.log, lost, domain.EventRunLeaseExpired, "approval_expired_machine_gone")
+			s.requeued(ctx, lost)
+			continue
+		}
 		run, err := s.store.GetRun(ctx, a.RunID)
 		if err != nil || run == nil || run.MachineID == "" {
 			continue

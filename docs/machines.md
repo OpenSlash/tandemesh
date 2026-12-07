@@ -123,6 +123,8 @@ the same session in the same worktree. The events show `run.resumed`.
 - **Lost**: a crash, a power cut or no network. When agentd starts again it takes its runs back
   and continues them. If the machine stays silent for 10 minutes (`TANDEMESH_RESUME_GRACE` on
   the plane), the run starts fresh on another machine and records `run.resume_skipped`.
+  A run that was waiting for your approval keeps waiting while its machine is gone; if the
+  approval expires first, the run is taken back and queued again.
 
 A run that cannot continue starts fresh with its prompt, and the events say why: the agent
 does not support loading a session, the session would not load, or the worktree is gone. The

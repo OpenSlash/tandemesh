@@ -62,6 +62,22 @@ func (s *Store) ReconcileMachine(ctx context.Context, machineID string, p Requeu
 	return s.requeueAll(ctx, runs, true, p, "interrupted too many times")
 }
 
+// RequeueStranded requeues a run still waiting for approval on a machine
+// that is not online, once its approval expired: no agentd is left to act
+// on the expiry, so the run would otherwise wait for ever.
+func (s *Store) RequeueStranded(ctx context.Context, id string, p RequeuePolicy) (*Requeued, error) {
+	runs, err := s.selectRuns(ctx, `id = ? AND status = 'waiting_approval'
+		AND machine_id NOT IN (SELECT id FROM machines WHERE status = 'online')`, id)
+	if err != nil || len(runs) == 0 {
+		return nil, err
+	}
+	out, err := s.requeueAll(ctx, runs, false, p, "machine lost too many times")
+	if err != nil || len(out) == 0 {
+		return nil, err
+	}
+	return &out[0], nil
+}
+
 // InterruptRun requeues a run whose agentd stopped it on purpose. The fence
 // proves the caller still holds the run. It returns nil when it does not.
 func (s *Store) InterruptRun(ctx context.Context, id string, fence int64, p RequeuePolicy) (*Requeued, error) {
