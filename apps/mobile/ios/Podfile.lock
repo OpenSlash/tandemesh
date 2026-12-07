@@ -2408,6 +2408,34 @@ PODS:
     - React-perflogger (= 0.82.0)
     - React-utils (= 0.82.0)
     - SocketRocket
+  - ReactNativeCameraKit (18.0.1):
+    - boost
+    - DoubleConversion
+    - fast_float
+    - fmt
+    - glog
+    - hermes-engine
+    - RCT-Folly
+    - RCT-Folly/Fabric
+    - RCTRequired
+    - RCTTypeSafety
+    - React-Core
+    - React-debug
+    - React-Fabric
+    - React-featureflags
+    - React-graphics
+    - React-ImageManager
+    - React-jsi
+    - React-NativeModulesApple
+    - React-RCTFabric
+    - React-renderercss
+    - React-rendererdebug
+    - React-utils
+    - ReactCodegen
+    - ReactCommon/turbomodule/bridging
+    - ReactCommon/turbomodule/core
+    - SocketRocket
+    - Yoga
   - RNKeychain (11.0.0):
     - boost
     - DoubleConversion
@@ -2630,6 +2658,7 @@ DEPENDENCIES:
   - ReactAppDependencyProvider (from `build/generated/ios`)
   - ReactCodegen (from `build/generated/ios`)
   - ReactCommon/turbomodule/core (from `../node_modules/react-native/ReactCommon`)
+  - ReactNativeCameraKit (from `../node_modules/react-native-camera-kit`)
   - RNKeychain (from `../node_modules/react-native-keychain`)
   - RNScreens (from `../node_modules/react-native-screens`)
   - RNSVG (from `../node_modules/react-native-svg`)
@@ -2788,6 +2817,8 @@ EXTERNAL SOURCES:
     :path: build/generated/ios
   ReactCommon:
     :path: "../node_modules/react-native/ReactCommon"
+  ReactNativeCameraKit:
+    :path: "../node_modules/react-native-camera-kit"
   RNKeychain:
     :path: "../node_modules/react-native-keychain"
   RNScreens:
@@ -2871,6 +2902,7 @@ SPEC CHECKSUMS:
   ReactAppDependencyProvider: c5c4f5280e4ae0f9f4a739c64c4260fe0b3edaf1
   ReactCodegen: f7696ac973b3c747994955151c2f14a9b5ebbddd
   ReactCommon: 25c7f94aee74ddd93a8287756a8ac0830a309544
+  ReactNativeCameraKit: 9aa5223e2f87b6a227cb8b85c4433d39ebae12e2
   RNKeychain: faa86357dabbf6d6ad6a0286472fd89f6c30a46a
   RNScreens: ffbb0296608eb3560de641a711bbdb663ed1f6b4
   RNSVG: 60b2eab78fdbdc574703a2ee965b1e8df1c4461b
