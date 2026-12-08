@@ -113,6 +113,21 @@ the machine that ran them.
 The machine's owner decides: agentd started with `-terminal=false` (installer: `--no-terminal`)
 takes no terminals, and the plane refuses them.
 
+### When a program in the terminal needs you
+
+Programs that report their status to the terminal through the OSC 7501 protocol show it in
+the terminal's header: working, with progress when they give one;
+waiting for your approval, an answer or a sign-in; done; or failed, with their own one-line
+message. A program waiting on you also appears under **Needs you** and is sent as a
+notification, so you can leave the terminal and still hear about it. Answer it in the terminal
+itself; Tandemesh cannot answer for the program.
+
+The wait clears when the program moves on, exits or the shell shows its prompt again. Done and
+failed stay until you open the terminal.
+
+Nothing shows for programs that do not report their status, or when the program runs inside
+tmux, which drops these reports.
+
 ## Direct conversations
 
 **Direct** chats with an agent on the machine you pick: that machine's agentd starts the agent
