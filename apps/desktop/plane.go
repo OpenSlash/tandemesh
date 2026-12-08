@@ -48,17 +48,16 @@ func freePort() (int, error) {
 	return listener.Addr().(*net.TCPAddr).Port, nil
 }
 
-// stablePlanePort keeps the paired mobile host valid across desktop restarts.
-// The phone stores the plane URL, so a random port would break every session
-// after the app restarts.
-func stablePlanePort(dataDir string) (int, error) {
-	path := filepath.Join(dataDir, "plane.port")
+// stablePort returns the port recorded in dataDir/name, or records preferred (or a
+// free port when preferred is taken) for the next launch.
+func stablePort(dataDir, name string, preferred int) (int, error) {
+	path := filepath.Join(dataDir, name)
 	if raw, err := os.ReadFile(path); err == nil {
 		if port, err := strconv.Atoi(strings.TrimSpace(string(raw))); err == nil && port > 0 && portAvailable(port) {
 			return port, nil
 		}
 	}
-	port := 56059
+	port := preferred
 	if !portAvailable(port) {
 		var err error
 		port, err = freePort()
@@ -90,7 +89,9 @@ func startLocalPlane(secrets planeSecrets, ts tailscaleSetting) (*localPlane, er
 	if err := os.MkdirAll(dataDir, 0o755); err != nil {
 		return nil, err
 	}
-	port, err := stablePlanePort(dataDir)
+	// The phone stores the plane URL, so a random port would break every paired
+	// session after the app restarts.
+	port, err := stablePort(dataDir, "plane.port", 56059)
 	if err != nil {
 		return nil, err
 	}

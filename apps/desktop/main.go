@@ -59,7 +59,11 @@ func main() {
 		desktop.Handle("/desktop/plane", rt)
 		desktop.Handle("/desktop/plane/", rt)
 		desktop.Handle("/desktop/", updates)
-		server, webURL, err = startDesktopServer(rt, desktopWebFS(), desktop)
+		addr, err := desktopAddr(dataDirPath())
+		if err != nil {
+			fatal("pick desktop port: %v", err)
+		}
+		server, webURL, err = startDesktopServer(addr, rt, desktopWebFS(), desktop)
 		if err != nil {
 			fatal("start desktop server: %v", err)
 		}

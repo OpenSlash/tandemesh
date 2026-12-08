@@ -120,7 +120,7 @@ func TestRemotePlaneGetsTheDesktopsTrafficWithItsCredential(t *testing.T) {
 	defer rt.stop()
 	mux := http.NewServeMux()
 	mux.Handle("/desktop/plane", rt)
-	desk, base, err := startDesktopServer(rt, fstest.MapFS{"index.html": {Data: []byte("ok")}}, mux)
+	desk, base, err := startDesktopServer("127.0.0.1:0", rt, fstest.MapFS{"index.html": {Data: []byte("ok")}}, mux)
 	if err != nil {
 		t.Fatal(err)
 	}

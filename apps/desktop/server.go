@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"io/fs"
 	"log"
 	"net"
@@ -20,7 +21,7 @@ type desktopServer struct {
 // local plane. It keeps the browser-facing origin same-origin, so the existing
 // relative /api, /auth and /ws URLs keep working. /desktop/ goes to the
 // shell itself (updates).
-func startDesktopServer(rt *planeRuntime, webFS fs.FS, desktop http.Handler) (*desktopServer, string, error) {
+func startDesktopServer(addr string, rt *planeRuntime, webFS fs.FS, desktop http.Handler) (*desktopServer, string, error) {
 	// The target is read per request, so moving the plane needs no restart.
 	proxy := &httputil.ReverseProxy{Director: func(req *http.Request) {
 		target, auth, remote := rt.current()
@@ -64,10 +65,6 @@ func startDesktopServer(rt *planeRuntime, webFS fs.FS, desktop http.Handler) (*d
 		_, _ = w.Write(index)
 	})
 
-	addr := "127.0.0.1:0"
-	if port := os.Getenv("TANDEMESH_DESKTOP_PORT"); port != "" {
-		addr = "127.0.0.1:" + port
-	}
 	listener, err := net.Listen("tcp", addr)
 	if err != nil {
 		return nil, "", err
@@ -79,4 +76,21 @@ func startDesktopServer(rt *planeRuntime, webFS fs.FS, desktop http.Handler) (*d
 		}
 	}()
 	return &desktopServer{listener: listener, server: server}, "http://" + listener.Addr().String(), nil
+}
+
+// desktopAddr keeps the console on one port across launches: the UI keeps its theme,
+// language and session in localStorage, which is per origin, so a new port each
+// launch would start it from defaults every time.
+func desktopAddr(dataDir string) (string, error) {
+	if port := os.Getenv("TANDEMESH_DESKTOP_PORT"); port != "" {
+		return "127.0.0.1:" + port, nil
+	}
+	if err := os.MkdirAll(dataDir, 0o755); err != nil {
+		return "", fmt.Errorf("create data dir: %w", err)
+	}
+	port, err := stablePort(dataDir, "desktop.port", 56058)
+	if err != nil {
+		return "", fmt.Errorf("stable desktop port: %w", err)
+	}
+	return fmt.Sprintf("127.0.0.1:%d", port), nil
 }
