@@ -40,7 +40,7 @@ export interface WorkRef {
 
 /** Why a run or session waits on a person. */
 export interface Attention {
-  reason: 'approval' | 'question' | 'interrupted' | 'failed'
+  reason: 'approval' | 'question' | 'interrupted' | 'failed' | 'terminal'
   since: string
   ref: string
 }
@@ -53,6 +53,9 @@ export interface AttentionItem extends Attention {
   title: string
   owner?: string
   count?: number
+  /** Set for terminal items, which are answered in the terminal itself. */
+  terminalId?: string
+  kind?: 'permission' | 'question' | 'auth'
 }
 
 export interface Run {
@@ -336,6 +339,19 @@ export interface TerminalSession {
   exitCode?: number
   createdAt: string
   lastSeenAt?: string
+  programStatus?: ProgramStatus[]
+}
+
+/** What a program in a terminal reports about itself (OSC 7501). title and msg are untrusted text. */
+export interface ProgramStatus {
+  id?: string
+  state: 'idle' | 'working' | 'done' | 'blocked' | 'error'
+  kind?: 'permission' | 'question' | 'auth'
+  progress?: number
+  app?: string
+  title?: string
+  msg?: string
+  updatedAt?: string
 }
 export interface WorktreeCleanup {
   id: string
@@ -1417,6 +1433,8 @@ export const api = {
     request<{ terminal: TerminalSession; events: TerminalEvent[] }>(`/api/v1/terminal-sessions/${id}/output?after=${after}`),
   closeTerminalSession: (id: string) =>
     request<{ status: string }>(`/api/v1/terminal-sessions/${id}/close`, { method: 'POST' }),
+  seenTerminalStatus: (id: string) =>
+    request<{ status: string }>(`/api/v1/terminal-sessions/${id}/status/seen`, { method: 'POST' }),
   worktrees: (params: { workspaceId?: string; taskId?: string; repo?: string; status?: string }) => {
     const q = new URLSearchParams()
     if (params.workspaceId) q.set('workspaceId', params.workspaceId)
