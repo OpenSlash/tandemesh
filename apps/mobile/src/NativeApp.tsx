@@ -9,11 +9,14 @@ import { TaskDetailScreen } from './screens/TaskDetailScreen'
 import { RunDetailScreen } from './screens/RunDetailScreen'
 import { DiffScreen } from './screens/DiffScreen'
 import { SessionDetailScreen } from './screens/SessionDetailScreen'
+import { AgentSessionsScreen } from './screens/AgentSessionsScreen'
+import { GroupScreen } from './screens/GroupScreen'
 import { ConversationScreen } from './screens/ConversationScreen'
 import { withNativeRouter } from './navigation/native-router'
 import { parsePairingLink } from './lib/api'
 import { ConnectionGate } from './components/ConnectionGate'
 import { NotificationsScreen } from './screens/NotificationsScreen'
+import { SECTION_TITLES, SettingsScreen, SettingsSectionScreen, type SettingsSection } from './screens/SettingsScreen'
 import { BadgesProvider } from './lib/useBadges'
 import { clearSession, loadSession, saveSession, type MobileSession } from './lib/session'
 import type { RootStackParamList } from './navigation/types'
@@ -33,8 +36,12 @@ const TaskDetail = withNativeRouter(TaskDetailScreen)
 const RunDetail = withNativeRouter(RunDetailScreen)
 const Diff = withNativeRouter(DiffScreen)
 const SessionDetail = withNativeRouter(SessionDetailScreen)
+const AgentSessions = withNativeRouter(AgentSessionsScreen)
+const Group = withNativeRouter(GroupScreen)
 const Conversation = withNativeRouter(ConversationScreen)
 const Notifications = withNativeRouter(NotificationsScreen)
+const Settings = withNativeRouter(SettingsScreen)
+const SettingsSectionPage = withNativeRouter(SettingsSectionScreen)
 
 function App() {
   const { colors, isDark } = useTheme()
@@ -128,8 +135,16 @@ function App() {
           <Stack.Screen name="RunDetail" component={RunDetail} options={{ title: t('run.title') }} />
           <Stack.Screen name="Diff" component={Diff} options={{ title: t('diff.title') }} />
           <Stack.Screen name="SessionDetail" component={SessionDetail} options={{ title: t('session.title') }} />
+          <Stack.Screen name="AgentSessions" component={AgentSessions} options={{ title: t('agents.sessionsTitle') }} />
+          <Stack.Screen name="Group" component={Group} options={{ title: t('groups.title') }} />
           <Stack.Screen name="Conversation" component={Conversation} options={{ headerShown: false }} />
           <Stack.Screen name="Notifications" component={Notifications} options={{ title: t('notifications.title') }} />
+          <Stack.Screen name="Settings" component={Settings} options={{ title: t('settings.title') }} />
+          <Stack.Screen
+            name="SettingsSection"
+            component={SettingsSectionPage}
+            options={({ route }) => ({ title: t(SECTION_TITLES[route.params.section as SettingsSection] ?? 'settings.title') })}
+          />
         </Stack.Navigator>
       </NavigationContainer>
       </BadgesProvider>

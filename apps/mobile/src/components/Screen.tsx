@@ -8,6 +8,12 @@ const SafeAreaView =
     : // Loaded lazily so HarmonyOS never initializes the native module.
       (require('react-native-safe-area-context').SafeAreaView as typeof View)
 
+// The home indicator's area at the bottom; a Screen already pads for it.
+export const useBottomInset: () => number =
+  (Platform.OS as string) === 'harmony'
+    ? () => 0
+    : () => (require('react-native-safe-area-context').useSafeAreaInsets() as { bottom: number }).bottom
+
 // Height of the status bar area, for overlays that sit outside a Screen.
 export const useTopInset: () => number =
   (Platform.OS as string) === 'harmony'

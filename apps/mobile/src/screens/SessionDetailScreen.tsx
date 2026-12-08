@@ -1,28 +1,57 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native'
+import { ActivityIndicator, Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { TandemeshClient, type AgentSession, type SessionMessage } from '../lib/api'
 import { useRouter } from '../lib/RouterContext'
-import { groupSessionMessages } from '../lib/messages'
+import { groupSessionMessages, type DisplayMessage } from '../lib/messages'
 import { useTheme, type ThemeColors } from '../lib/theme'
 import { useSession } from '../lib/SessionContext'
 import { AttentionPanel } from '../components/Attention'
-import { Button } from '../components/Button'
-import { StatusBadge } from '../components/Status'
+import { StatusDot } from '../components/HostIcons'
+import { ChatMessage, ChatWorking, chatListStyle, type ChatItem } from '../components/chat/ChatMessage'
+import { ChatComposer } from '../components/chat/ChatComposer'
 import { userFacingError } from '../lib/errors'
 import { useI18n } from '../lib/i18n'
 
+// A run in one of these is under way; waiting_approval waits on a person.
+const ACTIVE_RUN = new Set(['queued', 'leased', 'preparing', 'running', 'waiting_approval', 'finalizing'])
+// Bookkeeping the run records that is not part of the conversation.
+const HIDDEN_KINDS = new Set(['result', 'status'])
+
 export function SessionDetailScreen() {
-  const { t } = useI18n()
   const { params } = useRouter()
-  const id = params?.id ?? ''
+  return <SessionChat sessionId={params?.id ?? ''} />
+}
+
+/** A run message as a chat entry, the way a direct conversation shows the same things. */
+function toChatItem(message: DisplayMessage): ChatItem | null {
+  if (HIDDEN_KINDS.has(message.kind) || !message.text.trim()) return null
+  if (message.role === 'user') return { id: message.id, role: 'user', kind: 'text', text: message.text }
+  const kind: ChatItem['kind'] =
+    message.kind === 'reasoning' ? 'thinking' : message.kind === 'tool' ? 'tool' : message.kind === 'error' ? 'error' : 'text'
+  return { id: message.id, role: 'assistant', kind, text: message.text }
+}
+
+/**
+ * A chat with an agent session, which agentd runs over ACP one run per
+ * message: its transcript and a composer, laid out as a direct conversation
+ * is. An empty sessionId is a chat not started yet; create opens the session
+ * on the first message and the parent hears its id through it. bare drops the
+ * header, for a page that has its own; bottomGap keeps the composer clear of a
+ * floating tab bar, which hides while the keyboard is up.
+ */
+export function SessionChat({
+  sessionId,
+  create,
+  bare = false,
+  bottomGap = 0,
+}: {
+  sessionId: string
+  create?: () => Promise<string>
+  bare?: boolean
+  bottomGap?: number
+}) {
+  const { t } = useI18n()
+  const id = sessionId
   const { host, token } = useSession()
   const { colors } = useTheme()
   const styles = useMemo(() => makeStyles(colors), [colors])
@@ -33,86 +62,97 @@ export function SessionDetailScreen() {
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
-  const [loading, setLoading] = useState(true)
-  const [expandedThinking, setExpandedThinking] = useState<Record<string, boolean>>({})
-  const [runningRunId, setRunningRunId] = useState<string | null>(null)
+  const [loading, setLoading] = useState(Boolean(sessionId))
+  // The run sent from here, until the session reports it: it may sit queued first.
+  const [pendingRunId, setPendingRunId] = useState<string | null>(null)
   const [reload, setReload] = useState(0)
   const scrollRef = useRef<ScrollView>(null)
-  const displayMessages = groupSessionMessages(messages)
-  const assistantStarted = runningRunId
-    ? messages.some((message) => message.runId === runningRunId && message.role === 'assistant')
-    : false
-
-  const loadMessages = useCallback(async () => {
-    try {
-      const result = await client.sessionMessages(id)
-      setMessages(result.messages ?? [])
-      setError('')
-    } catch (nextError) {
-      setError(userFacingError(nextError, t))
+  const [keyboard, setKeyboard] = useState(false)
+  useEffect(() => {
+    if (!bottomGap) return
+    const shown = Keyboard.addListener('keyboardDidShow', () => setKeyboard(true))
+    const hidden = Keyboard.addListener('keyboardDidHide', () => setKeyboard(false))
+    return () => {
+      shown.remove()
+      hidden.remove()
     }
-  }, [client, id, t])
+  }, [bottomGap])
+
+  const items = useMemo(
+    () => groupSessionMessages(messages).map(toChatItem).filter((item): item is ChatItem => item !== null),
+    [messages],
+  )
+  const lastRunStatus = session?.lastRunStatus ?? ''
+  const waiting = lastRunStatus === 'waiting_approval' || Boolean(session?.attention)
+  const working = Boolean(pendingRunId) || ACTIVE_RUN.has(lastRunStatus)
+
+  const refresh = useCallback(
+    async (target: string) => {
+      try {
+        const [detail, result] = await Promise.all([client.session(target), client.sessionMessages(target)])
+        setSession(detail.session)
+        setMessages(result.messages ?? [])
+        setError('')
+        return detail.session
+      } catch (nextError) {
+        setError(userFacingError(nextError, t))
+        return null
+      } finally {
+        setLoading(false)
+      }
+    },
+    [client, t],
+  )
 
   useEffect(() => {
-    let cancelled = false
-    const load = async () => {
-      try {
-        const [detail] = await Promise.all([client.session(id), loadMessages()])
-        if (!cancelled) setSession(detail.session)
-      } catch (nextError) {
-        if (!cancelled) setError(userFacingError(nextError, t))
-      } finally {
-        if (!cancelled) setLoading(false)
-      }
+    if (!id) {
+      setSession(null)
+      setMessages([])
+      setLoading(false)
+      return
     }
-    void load()
-    const timer = setInterval(() => void loadMessages(), 4000)
-    return () => {
-      cancelled = true
-      clearInterval(timer)
-    }
-  }, [client, id, loadMessages, t, reload])
+    void refresh(id)
+    // Faster while a run is under way, so its reply streams in.
+    const timer = setInterval(() => void refresh(id), working ? 1500 : 5000)
+    return () => clearInterval(timer)
+  }, [id, refresh, reload, working])
+
+  // The session reporting the run sent from here, finished, takes over from the pending mark.
+  useEffect(() => {
+    if (pendingRunId && session?.lastRunId === pendingRunId && !ACTIVE_RUN.has(lastRunStatus)) setPendingRunId(null)
+  }, [pendingRunId, session?.lastRunId, lastRunStatus])
 
   useEffect(() => {
     scrollRef.current?.scrollToEnd({ animated: true })
-  }, [messages.length])
-
-  useEffect(() => {
-    if (!runningRunId) return
-    let cancelled = false
-    const tick = async () => {
-      try {
-        const run = await client.run(runningRunId)
-        if (cancelled) return
-        await loadMessages()
-        if (run.status !== 'running' && run.status !== 'queued' && run.status !== 'leased') {
-          setRunningRunId(null)
-        }
-      } catch {
-        // keep polling; transient network failures are expected
-      }
-    }
-    void tick()
-    const timer = setInterval(() => void tick(), 1200)
-    return () => {
-      cancelled = true
-      clearInterval(timer)
-    }
-  }, [client, runningRunId, loadMessages])
+  }, [items.length, working])
 
   const send = async () => {
     const prompt = draft.trim()
     if (!prompt) return
     setSending(true)
     try {
-      const run = await client.createSessionRun(id, prompt)
+      const target = id || (create ? await create() : '')
+      if (!target) return
+      const run = await client.createSessionRun(target, prompt)
       setDraft('')
-      await loadMessages()
-      setRunningRunId(run.id)
+      setPendingRunId(run.id)
+      // Not via the effect: a session created just now is not its id yet.
+      await refresh(target)
     } catch (nextError) {
       setError(userFacingError(nextError, t))
     } finally {
       setSending(false)
+    }
+  }
+
+  const stop = async () => {
+    if (!id) return
+    try {
+      await client.stopSession(id)
+      setPendingRunId(null)
+      await refresh(id)
+    } catch (nextError) {
+      setError(userFacingError(nextError, t))
     }
   }
 
@@ -125,121 +165,60 @@ export function SessionDetailScreen() {
   }
 
   return (
-    <View style={styles.screen}>
-      <View style={styles.header}>
-        <Text style={styles.title}>{session?.title || id}</Text>
-        <View style={styles.metaRow}>
-          <Text style={styles.meta}>{session?.backend || session?.agentId}</Text>
-          {session?.lastRunStatus || session?.status ? (
-            <StatusBadge status={session?.lastRunStatus || session?.status || ''} />
-          ) : null}
-        </View>
-        {session?.attention ? (
-          <AttentionPanel attention={session.attention} sessionId={session.id} onResolved={() => setReload((n) => n + 1)} style={styles.attention} />
-        ) : null}
-      </View>
-
-      <ScrollView ref={scrollRef} style={styles.messages} contentContainerStyle={styles.messagesContent}>
-        {displayMessages.length === 0 ? <Text style={styles.empty}>{t('session.empty')}</Text> : null}
-        {displayMessages.map((message) =>
-          message.kind === 'reasoning' ? (
-            <View key={message.id} style={styles.thinking}>
-              <Pressable
-                style={styles.thinkingHeader}
-                onPress={() =>
-                  setExpandedThinking((current) => ({ ...current, [message.id]: !current[message.id] }))
-                }
-              >
-                <Text style={styles.thinkingLabel}>
-                  {expandedThinking[message.id] ? t('session.hideThinking') : t('session.showThinking')}
-                </Text>
-                <Text style={styles.thinkingChevron}>{expandedThinking[message.id] ? '▾' : '▸'}</Text>
-              </Pressable>
-              {expandedThinking[message.id] ? (
-                <Text style={styles.thinkingText}>{message.text}</Text>
-              ) : null}
-            </View>
-          ) : (
-            <View
-              key={message.id}
-              style={[
-                styles.message,
-                message.role === 'user' ? styles.userMessage : styles.agentMessage,
-                message.kind === 'tool' ? styles.toolMessage : null,
-              ]}
-            >
-              <Text style={styles.role}>{message.role || message.kind}</Text>
-              <Text style={styles.text}>{message.text}</Text>
-            </View>
-          ),
-        )}
-        {runningRunId ? (
-          <View style={styles.statusRow}>
-            <ActivityIndicator size="small" color={colors.muted} />
-            <Text style={styles.statusText}>{assistantStarted ? t('common.responding') : t('common.thinking')}</Text>
+    <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      {bare ? null : (
+        <View style={styles.header}>
+          <Text style={styles.title} numberOfLines={1}>{session?.title || id}</Text>
+          <View style={styles.subtitleRow}>
+            <StatusDot tone={waiting ? 'warn' : working ? 'busy' : 'ok'} />
+            <Text style={[styles.subtitle, styles.statusLabel]}>
+              {waiting ? t('live.activityWaiting') : working ? t('live.activityWorking') : t('live.activityIdle')}
+            </Text>
+            <Text style={[styles.subtitle, styles.fill]} numberOfLines={1}>{session?.backend || session?.agentId}</Text>
           </View>
-        ) : null}
+        </View>
+      )}
+
+      <ScrollView ref={scrollRef} style={styles.fill} contentContainerStyle={chatListStyle}>
+        {items.length === 0 && !working ? <Text style={styles.empty}>{t('session.empty')}</Text> : null}
+        {items.map((item) => (
+          <ChatMessage key={item.id} item={item} />
+        ))}
+        {working && !waiting ? <ChatWorking label={t('live.working')} /> : null}
         {error ? <Text style={styles.error}>{error}</Text> : null}
       </ScrollView>
 
-      <View style={styles.composer}>
-        <TextInput
-          value={draft}
-          onChangeText={setDraft}
-          placeholder={t('session.messagePlaceholder')}
-          placeholderTextColor={colors.faint}
-          multiline
-          style={styles.input}
-        />
-        <Button
-          label={t('common.send')}
-          variant="primary"
-          loading={sending}
-          disabled={!draft.trim() || Boolean(runningRunId)}
-          onPress={() => void send()}
-        />
-      </View>
-    </View>
+      <ChatComposer
+        value={draft}
+        onChange={setDraft}
+        onSend={() => void send()}
+        placeholder={t('session.messagePlaceholder')}
+        canSend={!working}
+        sending={sending}
+        onStop={working && id ? () => void stop() : undefined}
+        bottomGap={keyboard ? 0 : bottomGap}
+        above={
+          // Where a direct conversation asks for a permission: right above the box.
+          session?.attention ? (
+            <AttentionPanel attention={session.attention} sessionId={session.id} onResolved={() => setReload((n) => n + 1)} style={styles.attention} />
+          ) : null
+        }
+      />
+    </KeyboardAvoidingView>
   )
 }
 
-const makeStyles = (c: ThemeColors) => StyleSheet.create({
-  screen: { flex: 1, backgroundColor: c.bg },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: c.bg },
-  header: { paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: c.line },
-  attention: { marginTop: 10 },
-  title: { color: c.fg, fontSize: 16, fontWeight: '600' },
-  metaRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 3 },
-  meta: { color: c.muted, fontSize: 11 },
-  messages: { flex: 1 },
-  messagesContent: { padding: 14, gap: 8 },
-  empty: { color: c.muted, fontSize: 12, textAlign: 'center', marginTop: 20 },
-  statusRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8 },
-  statusText: { color: c.muted, fontSize: 11.5 },
-  message: { maxWidth: '92%', borderRadius: 16, paddingHorizontal: 12, paddingVertical: 9 },
-  userMessage: { alignSelf: 'flex-end', backgroundColor: c.panel2 },
-  agentMessage: { alignSelf: 'stretch', maxWidth: '100%', backgroundColor: 'transparent', borderWidth: 0, borderRadius: 0, paddingHorizontal: 0, paddingVertical: 2 },
-  toolMessage: { alignSelf: 'stretch', backgroundColor: c.panel2, borderWidth: 1, borderColor: c.line },
-  thinking: { alignSelf: 'stretch', paddingVertical: 2 },
-  thinkingHeader: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 4 },
-  thinkingLabel: { color: c.faint, fontSize: 11.5 },
-  thinkingChevron: { color: c.faint, fontSize: 11 },
-  thinkingText: { color: c.muted, fontSize: 11.5, lineHeight: 17, paddingVertical: 4 },
-  role: { color: c.faint, fontSize: 9.5, textTransform: 'uppercase', letterSpacing: 1, marginBottom: 4 },
-  text: { color: c.fgSoft, fontSize: 12.5, lineHeight: 18 },
-  error: { color: c.err, fontSize: 11, marginTop: 6 },
-  composer: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, padding: 12, borderTopWidth: 1, borderTopColor: c.line },
-  input: {
-    flex: 1,
-    minHeight: 42,
-    maxHeight: 120,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: c.line2,
-    backgroundColor: c.panel2,
-    color: c.fg,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    fontSize: 13,
-  },
-})
+const makeStyles = (c: ThemeColors) =>
+  StyleSheet.create({
+    screen: { flex: 1, backgroundColor: c.bg },
+    fill: { flex: 1 },
+    center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: c.bg },
+    header: { paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.line },
+    title: { color: c.fg, fontSize: 17, fontWeight: '600' },
+    subtitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 3 },
+    subtitle: { color: c.muted, fontSize: 11 },
+    statusLabel: { color: c.fgSoft, fontWeight: '600' },
+    empty: { color: c.muted, fontSize: 12, textAlign: 'center', marginTop: 32 },
+    error: { color: c.err, fontSize: 11, marginTop: 6 },
+    attention: { marginHorizontal: 12, marginBottom: 2 },
+  })

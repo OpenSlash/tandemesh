@@ -48,7 +48,28 @@ export interface Agent {
   backend: string
   machineId?: string
   workspaceId: string
+  // 'assistant' marks the plane's own assistant, whose chats are kept apart.
+  role?: string
 }
+
+/** Agents that work a task together: a lead plans, members work, a reviewer checks. */
+export interface Group {
+  id: string
+  workspaceId: string
+  name: string
+  description: string
+}
+
+export interface GroupMember {
+  groupId: string
+  agentId: string
+  role: string
+}
+
+/** The role of the agent behind the global assistant (internal/assistant). */
+export const ASSISTANT_ROLE = 'assistant'
+/** The assistant's chats live in the default workspace; its tools reach every workspace. */
+export const ASSISTANT_WORKSPACE = 'ws_default'
 
 export interface RuntimeInfo {
   id: string
@@ -56,6 +77,7 @@ export interface RuntimeInfo {
   status: string
   version?: string
   launcher?: string
+  registryId?: string
 }
 
 export interface DirectoryEntry {
@@ -117,6 +139,7 @@ export interface Machine {
   id: string
   name: string
   status: string
+  labels?: string[]
   lastSeen?: string
   runtimeDetails?: RuntimeInfo[]
 }
@@ -139,6 +162,10 @@ export interface Conversation {
   hostId?: string
   cwd?: string
   status: string
+  // Whether the session is connected now, and what it is doing: working,
+  // waiting on a permission, or nothing when idle.
+  online?: boolean
+  activity?: 'working' | 'waiting'
   updatedAt: string
 }
 
@@ -192,6 +219,7 @@ export interface AgentQuestion {
 
 export interface Run {
   id: string
+  workspaceId?: string
   status: string
   agentId?: string
   prompt?: string
@@ -326,6 +354,17 @@ export class TandemeshClient {
     return readJson<T>(response)
   }
 
+  /** An ACP Registry icon: a single-colour SVG drawn with currentColor. */
+  async acpIcon(registryId: string): Promise<string> {
+    const response = await fetchWithTimeout(
+      `${normalizeBaseUrl(this.baseUrl)}/api/v1/acp/icons/${encodeURIComponent(registryId)}`,
+      { headers: { Authorization: `Bearer ${this.token}` } },
+      DEFAULT_TIMEOUT_MS,
+    )
+    if (!response.ok) throw new Error(`icon ${registryId}: ${response.status}`)
+    return response.text()
+  }
+
   workspaces(timeoutMs = DEFAULT_TIMEOUT_MS) {
     return this.request<ListResponse<Workspace>>('/api/v1/workspaces', undefined, timeoutMs)
   }
@@ -362,7 +401,11 @@ export class TandemeshClient {
 
   /** Runs across all workspaces; status "attention" lists the runs waiting on a person. */
   runs(status = '') {
-    const filter = status === 'attention' ? '&attention=1' : status ? `&status=${encodeURIComponent(status)}` : ''
+    // Runs waiting on you include the assistant's; the history leaves them to its chats.
+    const filter =
+      status === 'attention'
+        ? '&attention=1'
+        : `&excludeRole=${ASSISTANT_ROLE}${status ? `&status=${encodeURIComponent(status)}` : ''}`
     return this.request<ListResponse<Run>>(`/api/v1/runs?workspace=all${filter}`)
   }
 
@@ -454,24 +497,36 @@ export class TandemeshClient {
     return this.request<{ runId: string; diff: string; truncated: boolean }>(`/api/v1/runs/${id}/diff`)
   }
 
-  createSession(workspaceId: string, title: string) {
+  createSession(workspaceId: string, title: string, agentId?: string) {
     return this.request<AgentSession>('/api/v1/sessions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ workspaceId, title, mode: 'chat' }),
+      body: JSON.stringify({ workspaceId, title, mode: 'chat', agentId }),
     })
   }
 
-  sessions(workspaceId: string) {
-    return this.request<{ sessions: AgentSession[] }>(
-      `/api/v1/sessions?workspaceId=${encodeURIComponent(workspaceId)}`,
-    )
+  /** Sessions of one agent, of the assistant (role) or of every other agent (excludeRole). */
+  sessions(workspaceId: string, filter: { agentId?: string; role?: string; excludeRole?: string } = {}) {
+    // Built by hand: React Native's URLSearchParams lacks set().
+    const query = Object.entries({ workspaceId, ...filter })
+      .filter(([, value]) => value)
+      .map(([key, value]) => `${key}=${encodeURIComponent(value as string)}`)
+      .join('&')
+    return this.request<{ sessions: AgentSession[] }>(`/api/v1/sessions?${query}`)
   }
 
   conversations(workspaceId: string) {
     return this.request<{ items: Conversation[] }>(
       `/api/v1/conversations?workspaceId=${encodeURIComponent(workspaceId)}`,
     )
+  }
+
+  groups(workspaceId: string) {
+    return this.request<{ items: Group[] }>(`/api/v1/groups?workspace=${encodeURIComponent(workspaceId)}`)
+  }
+
+  group(id: string) {
+    return this.request<{ group: Group; members: GroupMember[] }>(`/api/v1/groups/${encodeURIComponent(id)}`)
   }
 
   agents(workspaceId: string) {
@@ -537,11 +592,17 @@ export class TandemeshClient {
     )
   }
 
-  createConversation(
-    agentId: string,
-    body: { workspaceId: string; machineId?: string; runtimeId?: string; title?: string; provider?: string; cwd?: string; backendSessionId?: string },
-  ) {
-    return this.request<Conversation>(`/api/v1/agents/${encodeURIComponent(agentId)}/conversations`, {
+  /** Opens a direct conversation with a runtime on a machine; no agent is involved. */
+  openConversation(body: {
+    workspaceId: string
+    machineId: string
+    runtimeId: string
+    provider?: string
+    title?: string
+    cwd?: string
+    backendSessionId?: string
+  }) {
+    return this.request<Conversation>('/api/v1/conversations', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
@@ -566,6 +627,11 @@ export class TandemeshClient {
 
   sessionMessages(id: string) {
     return this.request<{ messages: SessionMessage[] }>(`/api/v1/sessions/${id}/messages`)
+  }
+
+  /** Stops the session's run under way; the session stays open for the next message. */
+  stopSession(id: string) {
+    return this.request<{ stopped: number }>(`/api/v1/sessions/${id}/stop`, { method: 'POST' })
   }
 
   createSessionRun(id: string, prompt: string) {

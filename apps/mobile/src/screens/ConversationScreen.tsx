@@ -61,16 +61,14 @@ export function ConversationScreen() {
   }
 
   return (
-    <>
-      <LiveSessionPanel
-        visible
-        onClose={back}
-        hostId={conversation.hostId}
-        conversationId={conversation.id}
-        conversation={conversation}
-        onOpenSessions={() => setPickerOpen(true)}
-      />
-
+    <LiveSessionPanel
+      visible
+      onClose={back}
+      hostId={conversation.hostId}
+      conversationId={conversation.id}
+      conversation={conversation}
+      onOpenSessions={() => setPickerOpen(true)}
+    >
       <Modal visible={pickerOpen} transparent animationType="slide" onRequestClose={() => setPickerOpen(false)}>
         <Pressable style={styles.backdrop} onPress={() => setPickerOpen(false)}>
           <View style={styles.sheet}>
@@ -98,7 +96,7 @@ export function ConversationScreen() {
           </View>
         </Pressable>
       </Modal>
-    </>
+    </LiveSessionPanel>
   )
 }
 

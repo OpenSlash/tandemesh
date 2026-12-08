@@ -1,15 +1,19 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
-import { AppTabBarView, type AppTabItem } from './components/AppTabBar'
+import { AppTabBarView, HARMONY_BOTTOM, type AppTabItem } from './components/AppTabBar'
 import { PairScreen } from './screens/PairScreen'
 import { TasksScreen } from './screens/TasksScreen'
-import { SessionsScreen } from './screens/SessionsScreen'
 import { NotificationsScreen } from './screens/NotificationsScreen'
-import { SettingsScreen } from './screens/SettingsScreen'
+import { SettingsScreen, SettingsSectionScreen } from './screens/SettingsScreen'
 import { TaskDetailScreen } from './screens/TaskDetailScreen'
 import { RunDetailScreen } from './screens/RunDetailScreen'
 import { DiffScreen } from './screens/DiffScreen'
 import { SessionDetailScreen } from './screens/SessionDetailScreen'
+import { AgentSessionsScreen } from './screens/AgentSessionsScreen'
+import { GroupScreen } from './screens/GroupScreen'
+import { AgentsScreen } from './screens/AgentsScreen'
+import { DirectScreen } from './screens/DirectScreen'
+import { AssistantScreen } from './screens/AssistantScreen'
 import { ConversationScreen } from './screens/ConversationScreen'
 import { ConnectionGate } from './components/ConnectionGate'
 import { BadgesProvider, useBadges } from './lib/useBadges'
@@ -20,7 +24,7 @@ import { ThemedStatusBar } from './components/ThemedStatusBar'
 import { clearSession, loadSession, saveSession, type MobileSession } from './lib/session'
 import { resumeTailnet } from './lib/tailnet'
 
-type Tab = 'tasks' | 'sessions' | 'settings'
+type Tab = 'tasks' | 'agents' | 'direct' | 'assistant'
 
 interface RouteState {
   name: RouteName
@@ -82,41 +86,49 @@ function Home() {
   const { colors } = useTheme()
   const styles = useMemo(() => makeStyles(colors), [colors])
   const [tab, setTab] = useState<Tab>('tasks')
-  const [route, setRoute] = useState<RouteState | null>(null)
+  // A stack, so a page opened from another (settings, then one section) goes back to it.
+  const [stack, setStack] = useState<RouteState[]>([])
+  const route = stack[stack.length - 1] ?? null
   const { width, height } = useWindowDimensions()
   const { needsYou } = useBadges()
 
   const router = {
     params: route?.params,
-    navigate: (name: RouteName, params?: Record<string, string>) => setRoute({ name, params }),
-    back: () => setRoute(null),
+    navigate: (name: RouteName, params?: Record<string, string>) => setStack((current) => [...current, { name, params }]),
+    back: () => setStack((current) => current.slice(0, -1)),
   }
   const wide = width >= 720 && width > height
   const tabs: AppTabItem[] = [
     { key: 'tasks', label: t('tabs.tasks'), icon: 'tasks' },
-    { key: 'sessions', label: t('tabs.sessions'), icon: 'sessions', badge: needsYou },
-    { key: 'settings', label: t('tabs.settings'), icon: 'settings' },
+    { key: 'agents', label: t('tabs.agents'), icon: 'agents', badge: needsYou },
+    { key: 'direct', label: t('tabs.direct'), icon: 'direct' },
+    { key: 'assistant', label: t('tabs.assistant'), icon: 'assistant' },
   ]
   const tabBar = (
-    <AppTabBarView items={tabs} active={tab} onChange={(key) => setTab(key as Tab)} bottomInset={18} />
+    <AppTabBarView items={tabs} active={tab} onChange={(key) => setTab(key as Tab)} bottomInset={HARMONY_BOTTOM} />
   )
   const content = route ? (
     <>
-      <Pressable style={styles.back} onPress={() => setRoute(null)}>
+      <Pressable style={styles.back} onPress={router.back}>
         <Text style={styles.backText}>‹ {t('common.back')}</Text>
       </Pressable>
       {route.name === 'TaskDetail' ? <TaskDetailScreen /> : null}
       {route.name === 'SessionDetail' ? <SessionDetailScreen /> : null}
+      {route.name === 'AgentSessions' ? <AgentSessionsScreen /> : null}
+      {route.name === 'Group' ? <GroupScreen /> : null}
       {route.name === 'Conversation' ? <ConversationScreen /> : null}
       {route.name === 'RunDetail' ? <RunDetailScreen /> : null}
       {route.name === 'Diff' ? <DiffScreen /> : null}
       {route.name === 'Notifications' ? <NotificationsScreen /> : null}
+      {route.name === 'Settings' ? <SettingsScreen /> : null}
+      {route.name === 'SettingsSection' ? <SettingsSectionScreen key={route.params?.section} /> : null}
     </>
   ) : (
     <>
       {tab === 'tasks' ? <TasksScreen /> : null}
-      {tab === 'sessions' ? <SessionsScreen /> : null}
-      {tab === 'settings' ? <SettingsScreen /> : null}
+      {tab === 'agents' ? <AgentsScreen /> : null}
+      {tab === 'direct' ? <DirectScreen /> : null}
+      {tab === 'assistant' ? <AssistantScreen /> : null}
     </>
   )
 

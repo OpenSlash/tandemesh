@@ -1,28 +1,32 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
-  ActivityIndicator,
   Alert,
   Keyboard,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native'
-import { Bot, Info, List, Send, ShieldQuestion, Square, X } from 'lucide-react-native'
+import { Check, Info, List, ShieldQuestion, X } from 'lucide-react-native'
 import { useTheme, tint, type ThemeColors } from '../lib/theme'
-import { useI18n } from '../lib/i18n'
+import { useI18n, type TranslationKey } from '../lib/i18n'
 import { isNetworkError, userFacingError } from '../lib/errors'
 import { removePreference } from '../lib/preferences'
 import { routed } from '../lib/tailnet'
 import { useSession } from '../lib/SessionContext'
 import { TandemeshClient, type Conversation, type FileEntry, type NativeProcess, type TranscriptMessage } from '../lib/api'
 import { Button } from './Button'
+import { useTopInset } from './Screen'
+import { ChatMessage, ChatWorking, chatListStyle, type ChatItem } from './chat/ChatMessage'
+import { ChatComposer, ComposerChip } from './chat/ChatComposer'
+import { StatusDot } from './HostIcons'
 
 type Role = 'user' | 'assistant' | 'system' | 'permission'
-type Kind = 'text' | 'thinking' | 'tool' | 'plan' | 'command' | 'permission' | 'turn-start' | 'turn-end'
+type Kind = 'text' | 'thinking' | 'tool' | 'plan' | 'command' | 'permission' | 'error' | 'turn-start' | 'turn-end'
 
 type Message = {
   id: number
@@ -117,18 +121,30 @@ function decodeTextPayload(payload: Record<string, unknown> | undefined): { role
   }
 }
 
-function ThinkingRow({ text, color }: { text: string; color: string }) {
-  const { t } = useI18n()
-  const [open, setOpen] = useState(false)
-  return (
-    <View style={thinkingStyles.row}>
-      <Pressable onPress={() => setOpen((value) => !value)}>
-        <Text style={[thinkingStyles.label, { color }]}>{open ? '▾' : '▸'} {t('live.thinkingLabel')}</Text>
-      </Pressable>
-      {open ? <Text style={[thinkingStyles.text, { color }]}>{text}</Text> : null}
-    </View>
-  )
+interface RuntimeModel {
+  id: string
+  title?: string
 }
+
+/** The models a keepalive's runtime catalog lists, first entry with any. */
+function modelsFrom(catalog: unknown): RuntimeModel[] {
+  if (!Array.isArray(catalog)) return []
+  for (const entry of catalog as { models?: unknown }[]) {
+    if (!Array.isArray(entry?.models)) continue
+    const models = (entry.models as { id?: unknown; title?: unknown }[])
+      .filter((item) => typeof item?.id === 'string' && item.id)
+      .map((item) => ({ id: String(item.id), title: typeof item.title === 'string' ? item.title : undefined }))
+    if (models.length > 0) return models
+  }
+  return []
+}
+
+// The modes each native runtime takes (agent-bridge normalizes anything else away).
+const PERMISSION_MODES: Record<string, string[]> = {
+  codex: ['default', 'dontAsk', 'bypassPermissions'],
+  claude: ['default', 'acceptEdits', 'plan', 'bypassPermissions'],
+}
+const SANDBOX_MODES = ['read-only', 'workspace-write', 'danger-full-access']
 
 export function LiveSessionPanel({
   visible,
@@ -137,6 +153,7 @@ export function LiveSessionPanel({
   conversationId,
   conversation,
   onOpenSessions,
+  children,
 }: {
   visible: boolean
   onClose: () => void
@@ -144,11 +161,16 @@ export function LiveSessionPanel({
   conversationId?: string
   conversation?: Conversation
   onOpenSessions?: () => void
+  // Sheets the caller opens over the panel. iOS presents a Modal only over the one it is
+  // nested in, so a sibling of this full-screen Modal would never appear.
+  children?: ReactNode
 }) {
   const { t } = useI18n()
   const { colors } = useTheme()
   const { host, token: planeToken } = useSession()
   const styles = useMemo(() => makeStyles(colors), [colors])
+  // A full-screen Modal starts under the status bar; the header clears it.
+  const top = useTopInset()
   const [activeHostId, setActiveHostId] = useState(hostId ?? '')
   const [resuming, setResuming] = useState(false)
   const [connected, setConnected] = useState(false)
@@ -170,9 +192,11 @@ export function LiveSessionPanel({
   const [commandOpen, setCommandOpen] = useState(false)
   const [fileOpen, setFileOpen] = useState(false)
   const [currentModel, setCurrentModel] = useState('')
-  const [permissionMode, setPermissionMode] = useState('default')
+  // Empty until the session reports them: a session that never does (ACP) cannot
+  // switch them, so their chips stay hidden.
+  const [permissionMode, setPermissionMode] = useState('')
   const [sandboxMode, setSandboxMode] = useState('')
-  const [runtimeModels, setRuntimeModels] = useState<string[]>([])
+  const [runtimeModels, setRuntimeModels] = useState<RuntimeModel[]>([])
   const [files, setFiles] = useState<FileEntry[]>([])
   const socket = useRef<WebSocket | null>(null)
   const nextID = useRef(1)
@@ -278,9 +302,8 @@ export function LiveSessionPanel({
           if (payload?.model) setCurrentModel(String(payload.model))
           if (payload?.permission_mode) setPermissionMode(String(payload.permission_mode))
           if (payload?.sandbox_mode) setSandboxMode(String(payload.sandbox_mode))
-          const catalog = Array.isArray(payload?.runtime_catalog) ? payload.runtime_catalog : []
-          const models = catalog.flatMap((item: any) => (Array.isArray(item?.models) ? item.models : [])).map((model: any) => String(model?.id ?? model?.name ?? '')).filter(Boolean)
-          if (models.length > 0) setRuntimeModels([...new Set(models)])
+          const models = modelsFrom(payload?.runtime_catalog)
+          if (models.length > 0) setRuntimeModels(models)
           return
         }
         if (msg.type === 'control') {
@@ -297,7 +320,7 @@ export function LiveSessionPanel({
           setPermission(null)
           setWorking(false)
         }
-        if (msg.type === 'error') notifyError(String(msg.payload?.message ?? t('live.unknownError')))
+        if (msg.type === 'error') append('system', String(msg.payload?.message ?? t('live.unknownError')), 'error')
       }
     } catch (nextError) {
       notifyError(nextError instanceof Error ? nextError.message : String(nextError))
@@ -356,6 +379,7 @@ export function LiveSessionPanel({
                 (message) =>
                   !message.text.includes('[object Object]') &&
                   (message.kind === 'permission' ||
+                    message.kind === 'error' ||
                     message.kind === 'turn-start' ||
                     message.kind === 'turn-end' ||
                     message.role !== 'system'),
@@ -374,19 +398,33 @@ export function LiveSessionPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible, activeHostId, conversationId, host, planeToken])
 
+  // Sends only what changed: the session restarts for a new model or mode, and an ACP
+  // session refuses modes altogether. The keepalive that follows confirms the change.
   const sendConfig = (patch: { model?: string; permissionMode?: string; sandboxMode?: string }) => {
     if (socket.current?.readyState !== WebSocket.OPEN) return
-    socket.current.send(
-      JSON.stringify({
-        type: 'session-config',
-        payload: {
-          apply_model: patch.model !== undefined,
-          model: patch.model ?? currentModel,
-          permission_mode: patch.permissionMode ?? permissionMode,
-          sandbox_mode: patch.sandboxMode ?? sandboxMode,
-        },
-      }),
-    )
+    const payload: Record<string, unknown> = {}
+    if (patch.model !== undefined) Object.assign(payload, { model: patch.model, apply_model: true })
+    if (patch.permissionMode !== undefined) payload.permission_mode = patch.permissionMode
+    if (patch.sandboxMode !== undefined) payload.sandbox_mode = patch.sandboxMode
+    socket.current.send(JSON.stringify({ type: 'session-config', payload }))
+  }
+
+  const runtime = conversation?.runtimeId ?? ''
+  const modelLabel = (id: string) => runtimeModels.find((item) => item.id === id)?.title || id || t('live.defaultModel')
+  const modeLabel = (kind: 'permission' | 'sandbox', value: string) => {
+    const key = `live.${kind}.${value}` as TranslationKey
+    const label = t(key)
+    return label === key ? value : label
+  }
+  // The choices offered: models as the session lists them, with the current one even if
+  // the list leaves it out; modes as the runtime takes them.
+  const choices = (kind: 'model' | 'permission' | 'sandbox'): string[] => {
+    if (kind === 'model') {
+      const ids = runtimeModels.map((item) => item.id)
+      return currentModel && !ids.includes(currentModel) ? [currentModel, ...ids] : ids
+    }
+    if (kind === 'permission') return PERMISSION_MODES[runtime] ?? (permissionMode ? [permissionMode] : [])
+    return SANDBOX_MODES
   }
 
   const updateInput = (value: string) => {
@@ -548,8 +586,9 @@ export function LiveSessionPanel({
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
-      <View style={styles.root}>
-        <View style={styles.header}>
+      {/* The composer rides up with the keyboard instead of hiding behind it. */}
+      <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <View style={[styles.header, { paddingTop: top + 10 }]}>
           {onOpenSessions ? (
             <Pressable onPress={onOpenSessions} hitSlop={10} style={styles.infoButton} accessibilityLabel={t('live.switchConversation')}>
               <List color={colors.muted} size={21} />
@@ -557,9 +596,21 @@ export function LiveSessionPanel({
           ) : null}
           <View style={styles.fill}>
             <Text style={styles.title} numberOfLines={1}>{conversation?.title ?? t('live.title')}</Text>
-            <Text style={styles.subtitle} numberOfLines={1}>
-              {conversation?.runtimeId ?? 'agent'} · {conversation?.cwd ?? ''} · {connected ? t('live.connected') : t('live.disconnected')}
-            </Text>
+            <View style={styles.subtitleRow}>
+              <StatusDot tone={!connected ? 'off' : permission ? 'warn' : working ? 'busy' : 'ok'} />
+              <Text style={[styles.subtitle, styles.statusLabel]} numberOfLines={1}>
+                {!connected
+                  ? t('live.statusOffline')
+                  : permission
+                    ? t('live.activityWaiting')
+                    : working
+                      ? t('live.activityWorking')
+                      : t('live.statusOnline')}
+              </Text>
+              <Text style={[styles.subtitle, styles.fill]} numberOfLines={1}>
+                {[conversation?.runtimeId ?? 'agent', conversation?.cwd?.split(/[\\/]/).filter(Boolean).pop()].filter(Boolean).join(' · ')}
+              </Text>
+            </View>
           </View>
           <Pressable onPress={() => setDetailOpen(true)} hitSlop={10} accessibilityLabel={t('live.details')} style={styles.infoButton}>
             <Info color={colors.muted} size={20} />
@@ -572,7 +623,7 @@ export function LiveSessionPanel({
         <ScrollView
           ref={scroll}
           style={styles.list}
-          contentContainerStyle={styles.listContent}
+          contentContainerStyle={chatListStyle}
           onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })}
         >
           {messages.length === 0 && <Text style={styles.empty}>{t('live.empty')}</Text>}
@@ -593,73 +644,17 @@ export function LiveSessionPanel({
           ) : null}
           {messages.length === 0 &&
             readonlyMessages.map((message, index) => (
-              <View key={`history-${index}`} style={styles.readonlyRow}>
-                <Text style={styles.readonlyRole}>{message.role === 'user' ? 'YOU' : 'AGENT'}</Text>
-                <Text style={styles.readonlyText}>{message.text}</Text>
-              </View>
+              <ChatMessage
+                key={`history-${index}`}
+                item={{ id: `history-${index}`, role: message.role === 'user' ? 'user' : 'assistant', kind: 'text', text: message.text }}
+              />
             ))}
-          {messages.map((message) => {
-            if (message.kind === 'turn-start') {
-              return null
-            }
-            if (message.kind === 'turn-end') return null
-            if (message.role === 'user') {
-              return (
-                <View key={message.id} style={styles.userRow}>
-                  <View style={[styles.userBubble, message.kind === 'command' && styles.commandBubble]}>
-                    <Text style={styles.userText}>{message.text}</Text>
-                  </View>
-                </View>
-              )
-            }
-            if (message.role === 'permission') {
-              return (
-                <View key={message.id} style={styles.permissionBubble}>
-                  <ShieldQuestion color={colors.fg} size={14} />
-                  <Text style={styles.bubbleText}>{message.text}</Text>
-                </View>
-              )
-            }
-            if (message.kind === 'thinking') {
-              return <ThinkingRow key={message.id} text={message.text} color={colors.muted} />
-            }
-            if (message.kind === 'tool') {
-              return (
-                <View key={message.id} style={styles.toolCard}>
-                  <Text style={styles.toolLabel}>{t('live.toolLabel')}</Text>
-                  <Text style={styles.toolText}>{message.text}</Text>
-                </View>
-              )
-            }
-            if (message.kind === 'plan') {
-              return (
-                <View key={message.id} style={styles.planCard}>
-                  <Text style={styles.planText}>{message.text}</Text>
-                </View>
-              )
-            }
-            if (message.role === 'system') {
-              return (
-                <Text key={message.id} style={styles.systemText}>
-                  {message.kind.toUpperCase()}
-                </Text>
-              )
-            }
-            return (
-              <View key={message.id} style={styles.assistantRow}>
-                <View style={styles.agentAvatar}>
-                  <Bot color={colors.muted} size={13} />
-                </View>
-                <Text style={styles.assistantText}>{message.text}</Text>
-              </View>
-            )
-          })}
-          {working && (
-            <View style={styles.workingRow}>
-              <ActivityIndicator color={colors.muted} size="small" />
-              <Text style={styles.workingText}>{t('live.working')}</Text>
-            </View>
+          {messages.map((message) =>
+            message.kind === 'turn-start' || message.kind === 'turn-end' ? null : (
+              <ChatMessage key={message.id} item={message as ChatItem} />
+            ),
           )}
+          {working && <ChatWorking label={t('live.working')} />}
         </ScrollView>
 
         {typingOwner ? (
@@ -733,42 +728,34 @@ export function LiveSessionPanel({
         </View>
       )}
 
-      <View style={styles.composerShell}>
-        <TextInput
-          style={styles.composerInput}
-          value={input}
-          onChangeText={updateInput}
-          onKeyPress={(event) => {
-            const key = event.nativeEvent.key
-            if (key === '/' || key === '\\\\') setCommandOpen(true)
-          }}
-          placeholder={t('live.placeholder')}
-          placeholderTextColor={colors.muted}
-          multiline
-        />
-        <View style={styles.composerToolbar}>
-          <Pressable style={styles.configChip} onPress={() => setPicker('model')}>
-            <Text style={styles.configChipText}>{t('live.model')}</Text>
-          </Pressable>
-          <Pressable style={styles.configChip} onPress={() => setPicker('permission')}>
-            <Text style={styles.configChipText}>{t('live.permissionMode')}</Text>
-          </Pressable>
-          <Pressable style={styles.configChip} onPress={() => setPicker('sandbox')}>
-            <Text style={styles.configChipText}>{t('live.sandboxMode')}</Text>
-          </Pressable>
-          {queue.length > 0 ? <Text style={styles.queueText}>{queue.length} {t('live.queued')}</Text> : null}
-          <View style={styles.fill} />
-          {working && (
-            <Pressable onPress={interrupt} hitSlop={8} style={styles.iconButton}>
-              <Square color={colors.muted} size={18} />
-            </Pressable>
-          )}
-          <Pressable onPress={send} disabled={!input.trim()} style={[styles.sendButton, !input.trim() && styles.sendButtonDisabled]}>
-            <Send color={colors.actionFg} size={20} />
-          </Pressable>
-        </View>
-      </View>
-      </View>
+      <ChatComposer
+        value={input}
+        onChange={updateInput}
+        onSend={send}
+        onKeyPress={(event) => {
+          const key = event.nativeEvent.key
+          if (key === '/' || key === '\\\\') setCommandOpen(true)
+        }}
+        placeholder={t('live.placeholder')}
+        onStop={working ? interrupt : undefined}
+        note={queue.length > 0 ? `${queue.length} ${t('live.queued')}` : undefined}
+        toolbar={
+          // Each chip shows what is in effect; a setting the session does not report has no
+          // chip: an ACP agent offers its models but no permission or sandbox mode.
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipScroll}>
+            {currentModel || runtimeModels.length > 0 ? (
+              <ComposerChip label={modelLabel(currentModel)} onPress={() => setPicker('model')} accessibilityLabel={t('live.model')} />
+            ) : null}
+            {permissionMode ? (
+              <ComposerChip label={modeLabel('permission', permissionMode)} onPress={() => setPicker('permission')} accessibilityLabel={t('live.permissionMode')} />
+            ) : null}
+            {sandboxMode ? (
+              <ComposerChip label={modeLabel('sandbox', sandboxMode)} onPress={() => setPicker('sandbox')} accessibilityLabel={t('live.sandboxMode')} />
+            ) : null}
+          </ScrollView>
+        }
+      />
+      </KeyboardAvoidingView>
 
       <Modal visible={detailOpen} transparent animationType="slide" onRequestClose={() => setDetailOpen(false)}>
         <Pressable style={styles.detailBackdrop} onPress={() => setDetailOpen(false)}>
@@ -778,9 +765,9 @@ export function LiveSessionPanel({
             <Text style={styles.detailRow}>{t('live.detail.agent')} · {conversation?.agentId ?? '—'}</Text>
             <Text style={styles.detailRow}>{t('live.detail.cwd')} · {conversation?.cwd ?? '—'}</Text>
             <Text style={styles.detailRow}>{t('live.detail.status')} · {connected ? t('live.connected') : t('live.disconnected')}</Text>
-            <Text style={styles.detailRow}>{t('live.detail.model')} · {currentModel || t('live.detail.defaultModel')}</Text>
-            <Text style={styles.detailRow}>permission · {permissionMode}</Text>
-            <Text style={styles.detailRow}>sandbox · {sandboxMode || 'default'}</Text>
+            <Text style={styles.detailRow}>{t('live.detail.model')} · {modelLabel(currentModel)}</Text>
+            {permissionMode ? <Text style={styles.detailRow}>{t('live.permissionMode')} · {modeLabel('permission', permissionMode)}</Text> : null}
+            {sandboxMode ? <Text style={styles.detailRow}>{t('live.sandboxMode')} · {modeLabel('sandbox', sandboxMode)}</Text> : null}
           </View>
         </Pressable>
       </Modal>
@@ -791,42 +778,42 @@ export function LiveSessionPanel({
             <Text style={styles.detailTitle}>
               {picker === 'model' ? t('live.model') : picker === 'permission' ? t('live.permissionMode') : t('live.sandboxMode')}
             </Text>
-            <View style={styles.chipRow}>
-              {(picker === 'model'
-                ? runtimeModels.length
-                  ? runtimeModels
-                  : ['default', 'deepseek-v4-pro', 'gpt-5', 'claude-sonnet-4-5']
-                : picker === 'permission'
-                  ? ['default', 'acceptEdits', 'plan', 'dontAsk', 'bypassPermissions']
-                  : ['read-only', 'workspace-write', 'danger-full-access']
-              ).map((value) => {
-                const active =
-                  (picker === 'model' && currentModel === value) ||
-                  (picker === 'permission' && permissionMode === value) ||
-                  (picker === 'sandbox' && sandboxMode === value)
-                return (
-                  <Pressable
-                    key={value}
-                    style={[styles.chip, active && styles.chipActive]}
-                    onPress={() => {
-                      if (picker === 'model') {
-                        setCurrentModel(value)
-                        sendConfig({ model: value })
-                      } else if (picker === 'permission') {
-                        setPermissionMode(value)
-                        sendConfig({ permissionMode: value })
-                      } else {
-                        setSandboxMode(value)
-                        sendConfig({ sandboxMode: value })
-                      }
-                      setPicker(null)
-                    }}
-                  >
-                    <Text style={styles.chipText}>{value}</Text>
-                  </Pressable>
-                )
-              })}
-            </View>
+            <ScrollView style={styles.choiceList}>
+              {picker && choices(picker).length === 0 ? <Text style={styles.detailRow}>{t('live.noModels')}</Text> : null}
+              {picker &&
+                choices(picker).map((value) => {
+                  const active =
+                    (picker === 'model' && currentModel === value) ||
+                    (picker === 'permission' && permissionMode === value) ||
+                    (picker === 'sandbox' && sandboxMode === value)
+                  return (
+                    <Pressable
+                      key={value}
+                      style={({ pressed }) => [styles.choice, pressed && styles.choicePressed]}
+                      onPress={() => {
+                        if (!active) {
+                          if (picker === 'model') {
+                            setCurrentModel(value)
+                            sendConfig({ model: value })
+                          } else if (picker === 'permission') {
+                            setPermissionMode(value)
+                            sendConfig({ permissionMode: value })
+                          } else {
+                            setSandboxMode(value)
+                            sendConfig({ sandboxMode: value })
+                          }
+                        }
+                        setPicker(null)
+                      }}
+                    >
+                      <Text style={[styles.choiceText, active && styles.choiceActive]} numberOfLines={1}>
+                        {picker === 'model' ? modelLabel(value) : modeLabel(picker, value)}
+                      </Text>
+                      {active ? <Check color={colors.fg} size={16} /> : null}
+                    </Pressable>
+                  )
+                })}
+            </ScrollView>
           </View>
         </Pressable>
       </Modal>
@@ -889,15 +876,10 @@ export function LiveSessionPanel({
           </View>
         </Pressable>
       </Modal>
+      {children}
     </Modal>
   )
 }
-
-const thinkingStyles = StyleSheet.create({
-  row: { marginLeft: 38 },
-  label: { fontSize: 11 },
-  text: { fontSize: 11, fontStyle: 'italic', marginTop: 4 },
-})
 
 const makeStyles = (c: ThemeColors) =>
   StyleSheet.create({
@@ -914,72 +896,11 @@ const makeStyles = (c: ThemeColors) =>
       gap: 12,
     },
     title: { color: c.fg, fontSize: 19, fontWeight: '600' },
-    subtitle: { color: c.muted, fontSize: 11, marginTop: 3 },
+    subtitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 3 },
+    subtitle: { color: c.muted, fontSize: 11 },
+    statusLabel: { color: c.fgSoft, fontWeight: '600' },
     list: { flex: 1 },
-    listContent: { paddingHorizontal: 12, paddingVertical: 6, gap: 8 },
     empty: { color: c.muted, textAlign: 'center', marginTop: 32, fontSize: 12 },
-    userRow: { alignItems: 'flex-end' },
-    userBubble: {
-      maxWidth: '85%',
-      borderRadius: 16,
-      backgroundColor: c.panel2,
-      paddingHorizontal: 13,
-      paddingVertical: 9,
-    },
-    commandBubble: { borderRadius: 8 },
-    userText: { color: c.fg, fontSize: 13, lineHeight: 19 },
-    permissionBubble: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 6,
-      alignSelf: 'center',
-      backgroundColor: tint(c.err, 0.12),
-      borderWidth: 1,
-      borderColor: tint(c.err, 0.35),
-      borderRadius: 8,
-      paddingHorizontal: 10,
-      paddingVertical: 7,
-    },
-    bubbleText: { color: c.fg, fontSize: 12, lineHeight: 17, flexShrink: 1 },
-    turnDivider: { flexDirection: 'row', alignItems: 'center', gap: 8, marginVertical: 4 },
-    turnLine: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: c.line },
-    turnLabel: { color: c.muted, fontSize: 9, textTransform: 'uppercase', letterSpacing: 1 },
-    toolCard: {
-      marginLeft: 38,
-      borderRadius: 8,
-      borderWidth: 1,
-      borderColor: c.line,
-      backgroundColor: c.panel2,
-      paddingHorizontal: 10,
-      paddingVertical: 7,
-    },
-    toolLabel: { color: c.muted, fontSize: 9, textTransform: 'uppercase', letterSpacing: 1, marginBottom: 3 },
-    toolText: { color: c.muted, fontSize: 11, fontFamily: 'monospace' },
-    planCard: {
-      marginLeft: 38,
-      borderRadius: 8,
-      borderWidth: 1,
-      borderColor: c.line,
-      paddingHorizontal: 10,
-      paddingVertical: 7,
-    },
-    planText: { color: c.fg, fontSize: 11.5 },
-    systemText: { marginLeft: 38, color: c.muted, fontSize: 10, textTransform: 'uppercase', letterSpacing: 1 },
-    assistantRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
-    agentAvatar: {
-      width: 24,
-      height: 24,
-      borderRadius: 12,
-      borderWidth: 1,
-      borderColor: c.line,
-      alignItems: 'center',
-      justifyContent: 'center',
-      marginTop: 1,
-    },
-    assistantText: { flex: 1, color: c.fg, fontSize: 13, lineHeight: 20 },
-    workingRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginLeft: 38, paddingVertical: 6 },
-    workingText: { color: c.muted, fontSize: 11.5 },
-    queueText: { color: c.muted, fontSize: 10.5 },
     permissionBar: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -1010,9 +931,6 @@ const makeStyles = (c: ThemeColors) =>
     typingText: { color: c.muted, fontSize: 10.5, fontStyle: 'italic' },
     readonlyBanner: { borderRadius: 6, backgroundColor: c.panel2, paddingHorizontal: 10, paddingVertical: 7, marginBottom: 10 },
     readonlyBannerText: { color: c.muted, fontSize: 10.5, textAlign: 'center' },
-    readonlyRow: { marginBottom: 12 },
-    readonlyRole: { color: c.muted, fontSize: 9, fontWeight: '700', marginBottom: 3 },
-    readonlyText: { color: c.fg, fontSize: 13, lineHeight: 20 },
     nativeTakeoverButton: { alignSelf: 'flex-start', marginBottom: 10 },
     reconnectBar: {
       flexDirection: 'row',
@@ -1025,84 +943,7 @@ const makeStyles = (c: ThemeColors) =>
       paddingVertical: 9,
     },
     reconnectText: { flex: 1, color: c.muted, fontSize: 11.5 },
-    composerShell: {
-      marginHorizontal: 12,
-      marginBottom: 12,
-      marginTop: 6,
-      borderRadius: 16,
-      borderWidth: 1,
-      borderColor: c.line2,
-      backgroundColor: c.panel,
-      paddingHorizontal: 12,
-      paddingTop: 10,
-      paddingBottom: 8,
-    },
-    composerInput: {
-      color: c.fg,
-      fontSize: 14,
-      lineHeight: 20,
-      minHeight: 38,
-      maxHeight: 120,
-      padding: 0,
-    },
-    composerToolbar: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 6,
-      marginTop: 8,
-    },
-    composer: {      flexDirection: 'row',
-      alignItems: 'flex-end',
-      gap: 8,
-      borderTopWidth: 1,
-      borderTopColor: c.line,
-      paddingHorizontal: 12,
-      paddingVertical: 10,
-      backgroundColor: c.panel2,
-    },
-    input: {
-      flex: 1,
-      maxHeight: 110,
-      minHeight: 38,
-      borderRadius: 8,
-      borderWidth: 1,
-      borderColor: c.line2,
-      backgroundColor: c.panel,
-      color: c.fg,
-      fontSize: 13,
-      paddingHorizontal: 10,
-      paddingVertical: 8,
-    },
-    iconButton: { paddingBottom: 8, paddingHorizontal: 2 },
     infoButton: { padding: 2 },
-    sendButton: {
-      width: 42,
-      height: 42,
-      borderRadius: 21,
-      backgroundColor: c.action, borderWidth: 1, borderColor: c.actionBorder,
-      alignItems: 'center',
-      justifyContent: 'center',
-      marginBottom: 2,
-    },
-    sendButtonDisabled: { opacity: 0.4 },
-    configBar: {
-      flexDirection: 'row',
-      gap: 6,
-      paddingHorizontal: 12,
-      paddingTop: 8,
-      borderTopWidth: 1,
-      borderTopColor: c.line,
-      backgroundColor: c.bg,
-    },
-    configChip: {
-      borderRadius: 6,
-      borderWidth: 1,
-      borderColor: c.line,
-      backgroundColor: c.panel2,
-      paddingHorizontal: 8,
-      paddingVertical: 5,
-    },
-    configChipText: { color: c.muted, fontSize: 10.5 },
     suggestions: {      borderTopWidth: 1,
       borderTopColor: c.line,
       backgroundColor: c.panel2,
@@ -1122,9 +963,17 @@ const makeStyles = (c: ThemeColors) =>
     },
     detailTitle: { color: c.fg, fontSize: 18, fontWeight: '600', marginBottom: 6 },
     detailRow: { color: c.muted, fontSize: 11.5, marginTop: 2 },
-    detailLabel: { color: c.muted, fontSize: 10, textTransform: 'uppercase', letterSpacing: 1, marginTop: 12 },
-    chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 },
-    chip: { borderRadius: 6, borderWidth: 1, borderColor: c.line, paddingHorizontal: 9, paddingVertical: 6 },
-    chipActive: { borderColor: c.accent, backgroundColor: c.panel2 },
-    chipText: { color: c.fg, fontSize: 11 },
+    chipScroll: { gap: 6, alignItems: 'center' },
+    choiceList: { maxHeight: 360, marginTop: 4 },
+    choice: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      paddingVertical: 12,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: c.line,
+    },
+    choicePressed: { opacity: 0.6 },
+    choiceText: { flex: 1, color: c.fgSoft, fontSize: 14 },
+    choiceActive: { color: c.fg, fontWeight: '600' },
   })

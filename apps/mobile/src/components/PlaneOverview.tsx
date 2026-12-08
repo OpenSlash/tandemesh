@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState } from 'react'
-import { StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
 import { TandemeshClient, type Machine, type UsageSummary } from '../lib/api'
 import { userFacingError } from '../lib/errors'
 import { useI18n } from '../lib/i18n'
 import { useSession } from '../lib/SessionContext'
 import { useWorkspace } from '../lib/WorkspaceContext'
 import { useTheme, type ThemeColors } from '../lib/theme'
-import { StatusBadge } from './Status'
+import { OsIcon, RuntimeIcon, StatusDot } from './HostIcons'
+import { MetaText, Row } from './Row'
+import { useStatusLabel } from './Status'
 
 // The web counts a machine offline once its heartbeat is this old, whatever its status says.
 const STALE_MS = 45000
@@ -17,25 +19,16 @@ function compact(value: number) {
   return String(value)
 }
 
-/** Read-only machines and usage, to tell why nothing picks up work and what it cost. */
-export function PlaneOverview() {
+function useLoad<T>(load: (client: TandemeshClient) => Promise<T>) {
   const { host, token } = useSession()
-  const { workspace } = useWorkspace()
   const { t } = useI18n()
-  const { colors } = useTheme()
-  const styles = useMemo(() => makeStyles(colors), [colors])
-  const [machines, setMachines] = useState<Machine[] | null>(null)
-  const [usage, setUsage] = useState<UsageSummary | null>(null)
+  const [value, setValue] = useState<T | null>(null)
   const [error, setError] = useState('')
-
   useEffect(() => {
-    const client = new TandemeshClient(host, token)
     let cancelled = false
-    Promise.all([client.machines(), client.usage(workspace.id)])
-      .then(([machineResult, usageResult]) => {
-        if (cancelled) return
-        setMachines(machineResult.items)
-        setUsage(usageResult)
+    load(new TandemeshClient(host, token))
+      .then((next) => {
+        if (!cancelled) setValue(next)
       })
       .catch((nextError) => {
         if (!cancelled) setError(userFacingError(nextError, t))
@@ -43,66 +36,110 @@ export function PlaneOverview() {
     return () => {
       cancelled = true
     }
-  }, [host, token, workspace.id, t])
+  }, [host, token, load, t])
+  return { value, error }
+}
 
+const loadMachines = async (client: TandemeshClient) => (await client.machines()).items
+
+/** Machines, read-only: online or not, and which agents are ready on each. */
+export function MachineList() {
+  const { t } = useI18n()
+  const { colors } = useTheme()
+  const styles = useMemo(() => makeStyles(colors), [colors])
+  const statusLabel = useStatusLabel()
+  const { value: machines, error } = useLoad<Machine[]>(loadMachines)
+
+  if (error) return <Text style={styles.error}>{error}</Text>
+  if (!machines) return <ActivityIndicator style={styles.spinner} color={colors.muted} />
+  if (machines.length === 0) return <Text style={styles.empty}>{t('settings.noMachines')}</Text>
   const now = Date.now()
   return (
-    <>
-      <View style={styles.card}>
-        <Text style={styles.label}>{t('settings.machines')}</Text>
-        {error ? <Text style={styles.error}>{error}</Text> : null}
-        {machines?.length === 0 ? <Text style={styles.muted}>{t('settings.noMachines')}</Text> : null}
-        {machines?.map((machine) => {
-          const fresh = machine.lastSeen ? now - new Date(machine.lastSeen).getTime() < STALE_MS : true
-          const status = machine.status === 'online' && !fresh ? 'offline' : machine.status
-          const ready = (machine.runtimeDetails ?? []).filter((runtime) => runtime.status === 'ready')
-          return (
-            <View key={machine.id} style={styles.machine}>
-              <View style={styles.machineHead}>
-                <Text style={styles.value} numberOfLines={1}>{machine.name}</Text>
-                <StatusBadge status={status} />
+    <View>
+      {machines.map((machine) => {
+        const fresh = machine.lastSeen ? now - new Date(machine.lastSeen).getTime() < STALE_MS : true
+        const status = machine.status === 'online' && !fresh ? 'offline' : machine.status
+        const ready = (machine.runtimeDetails ?? []).filter((runtime) => runtime.status === 'ready')
+        return (
+          <Row
+            key={machine.id}
+            title={machine.name}
+            leading={<OsIcon labels={machine.labels} size={15} color={colors.fgSoft} />}
+            trailing={
+              <View style={styles.status}>
+                <StatusDot tone={status === 'online' ? 'ok' : status === 'draining' ? 'warn' : 'off'} />
+                <Text style={styles.statusText}>{statusLabel(status)}</Text>
               </View>
-              <Text style={styles.muted} numberOfLines={1}>
-                {ready.length ? ready.map((runtime) => runtime.name || runtime.id).join(' · ') : t('settings.noRuntimes')}
-              </Text>
-            </View>
-          )
-        })}
-      </View>
-
-      {usage ? (
-        <View style={styles.card}>
-          <Text style={styles.label}>{t('settings.usage30d')}</Text>
-          <View style={styles.stats}>
-            <Stat label={t('settings.usageRuns')} value={compact(usage.runs)} styles={styles} />
-            <Stat label={t('settings.usageIn')} value={compact(usage.inputTokens)} styles={styles} />
-            <Stat label={t('settings.usageOut')} value={compact(usage.outputTokens)} styles={styles} />
-          </View>
-        </View>
-      ) : null}
-    </>
+            }
+            meta={
+              ready.length ? (
+                <View style={styles.runtimes}>
+                  {ready.map((runtime) => (
+                    <View key={runtime.id} style={styles.runtime}>
+                      <RuntimeIcon registryId={runtime.registryId} name={runtime.name || runtime.id} size={12} color={colors.muted} />
+                      <MetaText>{runtime.name || runtime.id}</MetaText>
+                    </View>
+                  ))}
+                </View>
+              ) : (
+                <MetaText>{t('settings.noRuntimes')}</MetaText>
+              )
+            }
+          />
+        )
+      })}
+    </View>
   )
 }
 
-function Stat({ label, value, styles }: { label: string; value: string; styles: ReturnType<typeof makeStyles> }) {
+/** Runs and tokens of the current workspace over the last 30 days. */
+export function UsageView() {
+  const { workspace } = useWorkspace()
+  const { t } = useI18n()
+  const { colors } = useTheme()
+  const styles = useMemo(() => makeStyles(colors), [colors])
+  const load = useMemo(() => (client: TandemeshClient) => client.usage(workspace.id), [workspace.id])
+  const { value: usage, error } = useLoad<UsageSummary>(load)
+
+  if (error) return <Text style={styles.error}>{error}</Text>
+  if (!usage) return <ActivityIndicator style={styles.spinner} color={colors.muted} />
   return (
-    <View style={styles.stat}>
-      <Text style={styles.statValue}>{value}</Text>
-      <Text style={styles.muted}>{label}</Text>
+    <View>
+      <Text style={styles.caption}>{t('settings.usage30d')} · {workspace.name}</Text>
+      <View style={styles.stats}>
+        {[
+          [t('settings.usageRuns'), usage.runs],
+          [t('settings.usageIn'), usage.inputTokens],
+          [t('settings.usageOut'), usage.outputTokens],
+        ].map(([label, value]) => (
+          <View key={String(label)} style={styles.stat}>
+            <Text style={styles.statValue}>{compact(Number(value))}</Text>
+            <Text style={styles.statLabel}>{label}</Text>
+          </View>
+        ))}
+      </View>
     </View>
   )
 }
 
 const makeStyles = (c: ThemeColors) =>
   StyleSheet.create({
-    card: { marginHorizontal: 16, marginTop: 16, borderRadius: 8, borderWidth: 1, borderColor: c.line, backgroundColor: c.panel, padding: 14, gap: 4 },
-    label: { color: c.muted, fontSize: 10, textTransform: 'uppercase', letterSpacing: 1, marginTop: 6 },
-    value: { flexShrink: 1, color: c.fg, fontSize: 13 },
-    muted: { color: c.muted, fontSize: 11 },
-    error: { color: c.err, fontSize: 12 },
-    machine: { gap: 3, paddingVertical: 8, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line },
-    machineHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
-    stats: { flexDirection: 'row', marginTop: 8 },
-    stat: { flex: 1, gap: 2 },
-    statValue: { color: c.fg, fontSize: 18, fontWeight: '600' },
+    spinner: { marginTop: 32 },
+    error: { color: c.err, fontSize: 12, padding: 16 },
+    empty: { color: c.muted, fontSize: 13, padding: 16 },
+    status: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+    statusText: { color: c.muted, fontSize: 12 },
+    runtimes: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+    runtime: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+    caption: { color: c.muted, fontSize: 12, paddingHorizontal: 16, paddingTop: 16 },
+    stats: {
+      flexDirection: 'row',
+      marginTop: 10,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderColor: c.line,
+    },
+    stat: { flex: 1, gap: 4, paddingHorizontal: 16, paddingVertical: 14 },
+    statValue: { color: c.fg, fontSize: 22, fontWeight: '600' },
+    statLabel: { color: c.muted, fontSize: 11 },
   })

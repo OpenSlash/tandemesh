@@ -1,18 +1,25 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ActivityIndicator, AppState, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { AppState, ScrollView, StyleSheet, Text, View } from 'react-native'
 import type { Workspace } from '../lib/api'
 import { connect, isUnauthorized, type Connected } from '../lib/connection'
+import { wakeTailnet } from '../lib/tailnet'
 import { userFacingError } from '../lib/errors'
 import { useI18n } from '../lib/i18n'
 import { SessionContext } from '../lib/SessionContext'
 import { withHost, type MobileSession } from '../lib/session'
-import { useTheme, tint, type ThemeColors } from '../lib/theme'
+import { useTheme, type ThemeColors } from '../lib/theme'
 import { WorkspaceContext } from '../lib/WorkspaceContext'
 import { HostList } from './HostList'
-import { Screen, useTopInset } from './Screen'
+import { BrandLoader } from './BrandLoader'
+import { Screen } from './Screen'
 import { Button } from './Button'
 
-const RECONNECT_MS = 15000
+const RECONNECT_MS = 5000
+// After this many failed retries (about half a minute) the failure screen takes over: it
+// offers other addresses and pairing again, which the overlay cannot.
+const MAX_RETRIES = 6
+// A quick reconnect after resume should not flash the overlay.
+const OVERLAY_DELAY_MS = 300
 
 type Phase = { kind: 'connecting' } | { kind: 'failed'; error: unknown } | { kind: 'ready' }
 
@@ -47,6 +54,9 @@ export function ConnectionGate({ session, onSessionChange, onSignOut, children }
   const [workspaces, setWorkspaces] = useState<Workspace[]>([])
   const [selectedId, setSelectedId] = useState('')
   const [offline, setOffline] = useState(false)
+  // Checking the connection again after the app comes back; covers the stale screen.
+  const [resuming, setResuming] = useState(false)
+  const failures = useRef(0)
   // Refs keep the callbacks stable so effects do not re-run on every parent render.
   const sessionRef = useRef(session)
   const onSessionChangeRef = useRef(onSessionChange)
@@ -62,6 +72,7 @@ export function ConnectionGate({ session, onSessionChange, onSignOut, children }
     setSelectedId((id) =>
       connected.workspaces.some((item) => item.id === id) ? id : connected.workspaces[0]?.id ?? '',
     )
+    failures.current = 0
     setOffline(false)
     setPhase({ kind: 'ready' })
   }, [])
@@ -80,12 +91,30 @@ export function ConnectionGate({ session, onSessionChange, onSignOut, children }
   }, [reconnect])
 
   // A revoked token will not recover by retrying, so it goes straight to the failure screen.
-  const background = useCallback(() => {
-    reconnect().catch((error: unknown) => {
-      if (isUnauthorized(error)) setPhase({ kind: 'failed', error })
-      else setOffline(true)
+  // The built-in tailnet node is woken first: its loopback ports may have died with the
+  // app in the background, and every retry would hit the dead port otherwise.
+  const background = useCallback(
+    () =>
+      wakeTailnet()
+        .then(() => reconnect())
+        .catch((error: unknown) => {
+          failures.current += 1
+          if (isUnauthorized(error) || failures.current >= MAX_RETRIES) {
+            failures.current = 0
+            setOffline(false)
+            setPhase({ kind: 'failed', error })
+          } else setOffline(true)
+        }),
+    [reconnect],
+  )
+
+  const resume = useCallback(() => {
+    const timer = setTimeout(() => setResuming(true), OVERLAY_DELAY_MS)
+    void background().finally(() => {
+      clearTimeout(timer)
+      setResuming(false)
     })
-  }, [reconnect])
+  }, [background])
 
   useEffect(() => {
     start()
@@ -93,19 +122,24 @@ export function ConnectionGate({ session, onSessionChange, onSignOut, children }
 
   useEffect(() => {
     if (!offline) return
-    const timer = setInterval(background, RECONNECT_MS)
+    const timer = setInterval(() => void background(), RECONNECT_MS)
     return () => clearInterval(timer)
   }, [offline, background])
 
   useEffect(() => {
-    // The network often changes while the app is in the background.
+    // The network often changes while the app is in the background, and iOS closes a
+    // suspended app's sockets. Only a real trip to the background counts: pulling down
+    // Control Center makes the app inactive, not backgrounded.
+    let away = false
     const subscription = AppState.addEventListener('change', (state) => {
-      if (state !== 'active') return
+      if (state === 'background') away = true
+      if (state !== 'active' || !away) return
+      away = false
       if (phaseRef.current.kind === 'failed') start()
-      else if (phaseRef.current.kind === 'ready') background()
+      else if (phaseRef.current.kind === 'ready') resume()
     })
     return () => subscription.remove()
-  }, [start, background])
+  }, [start, resume])
 
   const switchHost = useCallback(
     async (url: string) => {
@@ -153,7 +187,7 @@ export function ConnectionGate({ session, onSessionChange, onSignOut, children }
           <View style={styles.fill} key={session.host}>
             {children}
           </View>
-          {offline ? <OfflineBanner onPress={background} /> : null}
+          {offline || resuming ? <Reconnecting /> : null}
         </WorkspaceContext.Provider>
       </SessionContext.Provider>
     </ConnectionContext.Provider>
@@ -167,8 +201,8 @@ function Connecting({ host }: { host: string }) {
   return (
     <Screen>
       <View style={themed.center}>
-        <ActivityIndicator color={colors.accent} />
-        <Text style={themed.body}>{t('connect.connecting')}</Text>
+        <BrandLoader />
+        <Text style={[themed.body, themed.connecting]}>{t('connect.connecting')}</Text>
         <Text style={themed.muted}>{host}</Text>
       </View>
     </Screen>
@@ -223,23 +257,23 @@ function NoWorkspaces({ onRetry, onSignOut }: { onRetry: () => void; onSignOut: 
   )
 }
 
-function OfflineBanner({ onPress }: { onPress: () => void }) {
+// Covers the app while the connection is lost or being checked after it came back, so
+// nobody acts on a screen whose data may be stale. Touches stop here.
+function Reconnecting() {
   const { t } = useI18n()
   const { colors } = useTheme()
   const themed = useMemo(() => makeStyles(colors), [colors])
-  const top = useTopInset()
   return (
-    <View pointerEvents="box-none" style={[styles.banner, { paddingTop: top }]}>
-      <Pressable style={themed.bannerBody} onPress={onPress}>
-        <Text style={themed.bannerText}>{t('connect.banner')}</Text>
-      </Pressable>
+    <View style={[styles.overlay, themed.overlay]} accessibilityViewIsModal>
+      <BrandLoader />
+      <Text style={[themed.body, themed.connecting]}>{t('connect.reconnecting')}</Text>
     </View>
   )
 }
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  banner: { position: 'absolute', top: 0, left: 0, right: 0 },
+  overlay: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
 })
 
 const makeStyles = (c: ThemeColors) =>
@@ -248,17 +282,9 @@ const makeStyles = (c: ThemeColors) =>
     content: { flexGrow: 1, justifyContent: 'center', padding: 24, gap: 14 },
     title: { color: c.fg, fontSize: 22, fontWeight: '600' },
     body: { color: c.fgSoft, fontSize: 14, lineHeight: 20 },
+    connecting: { marginTop: 18 },
+    // Opaque: the loader's cover around the fin is painted in this colour.
+    overlay: { backgroundColor: c.bg },
     muted: { color: c.muted, fontSize: 12 },
     card: { borderRadius: 12, borderWidth: 1, borderColor: c.line, backgroundColor: c.panel, padding: 14 },
-    bannerBody: {
-      marginHorizontal: 12,
-      marginTop: 6,
-      borderRadius: 8,
-      borderWidth: 1,
-      borderColor: tint(c.err, 0.35),
-      backgroundColor: tint(c.err, 0.12),
-      paddingHorizontal: 12,
-      paddingVertical: 8,
-    },
-    bannerText: { color: c.err, fontSize: 12, textAlign: 'center' },
   })

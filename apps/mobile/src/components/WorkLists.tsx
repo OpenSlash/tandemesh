@@ -1,14 +1,18 @@
 import { useCallback, useEffect, useMemo, useState, type ReactElement } from 'react'
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native'
-import { TandemeshClient, type AgentSession, type InboxState, type Run, type Task } from '../lib/api'
+import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native'
+import { ASSISTANT_ROLE, TandemeshClient, type Agent, type AgentSession, type Group, type AttentionItem, type InboxState, type Machine, type Run, type Task } from '../lib/api'
+import { useBadges } from '../lib/useBadges'
 import { userFacingError } from '../lib/errors'
 import { useI18n, type TranslationKey } from '../lib/i18n'
 import { useRouter } from '../lib/RouterContext'
 import { useSession } from '../lib/SessionContext'
 import { useWorkspace } from '../lib/WorkspaceContext'
 import { useTheme, type ThemeColors } from '../lib/theme'
+import { ChevronRight, UsersRound } from 'lucide-react-native'
 import { AttentionTag } from './Attention'
 import { FilterChips } from './FilterChips'
+import { RuntimeIcon, registryIds } from './HostIcons'
+import { MetaText, Row } from './Row'
 import { StatusBadge, TaskStatusBadge } from './Status'
 import { SwipeRow } from './SwipeRow'
 
@@ -16,7 +20,7 @@ import { SwipeRow } from './SwipeRow'
 const POLL_MS = 15000
 
 /** Loads a list, refreshes it on a timer and on pull, and keeps the last good result. */
-function useList<T>(load: () => Promise<T[]>) {
+export function useList<T>(load: () => Promise<T[]>) {
   const { t } = useI18n()
   const [items, setItems] = useState<T[]>([])
   const [error, setError] = useState('')
@@ -49,14 +53,17 @@ function useList<T>(load: () => Promise<T[]>) {
   return { items, setItems, error, loading, refreshing, refresh, reload }
 }
 
+export type ListState<T> = ReturnType<typeof useList<T>>
+
 interface ListViewProps<T> {
-  state: ReturnType<typeof useList<T>>
+  state: ListState<T>
   empty: string
   keyOf: (item: T) => string
   render: (item: T) => ReactElement
 }
 
-function ListView<T>({ state, empty, keyOf, render }: ListViewProps<T>) {
+/** A pull-to-refresh list of rows with its loading, error and empty states. */
+export function ListView<T>({ state, empty, keyOf, render }: ListViewProps<T>) {
   const { colors } = useTheme()
   const styles = useMemo(() => makeStyles(colors), [colors])
   if (state.loading) {
@@ -87,6 +94,7 @@ export function InboxList() {
   const { colors } = useTheme()
   const styles = useMemo(() => makeStyles(colors), [colors])
   const [client] = useState(() => new TandemeshClient(host, token))
+  const workspaceName = useWorkspaceName()
   const [tab, setTab] = useState<InboxState>('inbox')
   const [counts, setCounts] = useState<Record<InboxState, number> | null>(null)
 
@@ -140,19 +148,56 @@ export function InboxList() {
         empty={t('inbox.empty')}
         keyOf={(task) => task.id}
         render={(task) => (
-          <View style={styles.card}>
-            <SwipeRow actions={actionsFor(task)}>
-              <Pressable style={styles.row} onPress={() => open(task)}>
-                <View style={[styles.dot, !task.inboxReadAt && tab === 'inbox' && styles.dotUnread]} />
-                <View style={styles.body}>
-                  <Text style={styles.title} numberOfLines={2}>{task.title || task.id}</Text>
-                  <View style={styles.meta}>
-                    <TaskStatusBadge status={task.status} />
-                  </View>
-                </View>
-              </Pressable>
-            </SwipeRow>
-          </View>
+          <SwipeRow actions={actionsFor(task)}>
+            <Row
+              title={task.title || task.id}
+              leading={<View style={[styles.dot, !task.inboxReadAt && tab === 'inbox' && styles.dotUnread]} />}
+              meta={
+                <>
+                  <TaskStatusBadge status={task.status} />
+                  <MetaText>{workspaceName(task.workspaceId)}</MetaText>
+                </>
+              }
+              onPress={() => open(task)}
+            />
+          </SwipeRow>
+        )}
+      />
+    </View>
+  )
+}
+
+/** Tasks of the current workspace by status; the top bar switches the workspace. */
+export function TaskList() {
+  const { host, token } = useSession()
+  const { workspace } = useWorkspace()
+  const { t } = useI18n()
+  const router = useRouter()
+  const { colors } = useTheme()
+  const styles = useMemo(() => makeStyles(colors), [colors])
+  const [client] = useState(() => new TandemeshClient(host, token))
+  const [filter, setFilter] = useState('')
+  const load = useCallback(async () => (await client.tasks(workspace.id, filter || undefined)).items, [client, workspace.id, filter])
+  const state = useList<Task>(load)
+
+  return (
+    <View style={styles.fill}>
+      <FilterChips
+        value={filter}
+        onChange={setFilter}
+        items={[
+          { key: '', label: t('tasks.filter.all') },
+          { key: 'open', label: t('tasks.filter.open') },
+          { key: 'in_progress', label: t('tasks.filter.progress') },
+          { key: 'done', label: t('tasks.filter.done') },
+        ]}
+      />
+      <ListView
+        state={state}
+        empty={t('tasks.empty')}
+        keyOf={(task) => task.id}
+        render={(task) => (
+          <Row title={task.title || task.id} meta={<TaskStatusBadge status={task.status} />} onPress={() => router.navigate('TaskDetail', { id: task.id })} />
         )}
       />
     </View>
@@ -177,6 +222,7 @@ export function RunList() {
   const { colors } = useTheme()
   const styles = useMemo(() => makeStyles(colors), [colors])
   const [client] = useState(() => new TandemeshClient(host, token))
+  const workspaceName = useWorkspaceName()
   const [filter, setFilter] = useState<RunFilter>('')
   const load = useCallback(async () => (await client.runs(filter)).items, [client, filter])
   const state = useList<Run>(load)
@@ -196,18 +242,17 @@ export function RunList() {
         empty={t('runs.empty')}
         keyOf={(run) => run.id}
         render={(run) => (
-          <Pressable style={[styles.card, styles.row]} onPress={() => router.navigate('RunDetail', { id: run.id })}>
-            <View style={styles.body}>
-              <Text style={styles.title} numberOfLines={2}>{runTitle(run)}</Text>
-              <View style={styles.meta}>
+          <Row
+            title={runTitle(run)}
+            onPress={() => router.navigate('RunDetail', { id: run.id })}
+            meta={
+              <>
                 <StatusBadge status={run.status} />
                 {run.attention ? <AttentionTag reason={run.attention.reason} /> : null}
-                <Text style={styles.metaText} numberOfLines={1}>
-                  {[run.agentId, new Date(run.createdAt).toLocaleString()].filter(Boolean).join(' · ')}
-                </Text>
-              </View>
-            </View>
-          </Pressable>
+                <MetaText>{[workspaceName(run.workspaceId), run.agentId, shortTime(run.createdAt)].filter(Boolean).join(' · ')}</MetaText>
+              </>
+            }
+          />
         )}
       />
     </View>
@@ -215,54 +260,193 @@ export function RunList() {
 }
 
 /** Agent sessions in the current workspace, most recent first, each with what it waits on. */
-export function AgentSessionList() {
+/**
+ * Agent sessions, newest first: one agent's when agentId is set, otherwise
+ * every agent's but the assistant's, whose chats have a tab of their own.
+ */
+export function AgentSessionList({ agentId }: { agentId?: string }) {
   const { host, token } = useSession()
   const { workspace } = useWorkspace()
   const { t } = useI18n()
   const router = useRouter()
-  const { colors } = useTheme()
-  const styles = useMemo(() => makeStyles(colors), [colors])
   const [client] = useState(() => new TandemeshClient(host, token))
-  const load = useCallback(async () => (await client.sessions(workspace.id)).sessions ?? [], [client, workspace.id])
+  const [machines, setMachines] = useState<Machine[]>([])
+  const load = useCallback(async () => {
+    const [result, machineResult] = await Promise.all([
+      client.sessions(workspace.id, { agentId, excludeRole: ASSISTANT_ROLE }),
+      client.machines().catch(() => ({ items: [] as Machine[] })),
+    ])
+    setMachines(machineResult.items)
+    return result.sessions ?? []
+  }, [client, workspace.id, agentId])
   const state = useList<AgentSession>(load)
+  const icons = useMemo(() => registryIds(machines), [machines])
 
   return (
     <ListView
       state={state}
       empty={t('sessions.empty')}
       keyOf={(session) => session.id}
-      render={(session) => (
-        <Pressable style={[styles.card, styles.row]} onPress={() => router.navigate('SessionDetail', { id: session.id })}>
-          <View style={styles.body}>
-            <Text style={styles.title} numberOfLines={2}>{session.title || session.id}</Text>
-            <View style={styles.meta}>
-              <StatusBadge status={session.lastRunStatus || session.status} />
-              {session.attention ? <AttentionTag reason={session.attention.reason} /> : null}
-              <Text style={styles.metaText} numberOfLines={1}>
-                {[session.backend || session.agentId, new Date(session.updatedAt).toLocaleString()].filter(Boolean).join(' · ')}
-              </Text>
-            </View>
-          </View>
-        </Pressable>
+      render={(session) => {
+        const runtime = session.backend || session.agentId
+        return (
+          <Row
+            title={session.title || session.id}
+            leading={<RuntimeIcon registryId={icons.get(runtime)} name={runtime} size={16} />}
+            onPress={() => router.navigate('SessionDetail', { id: session.id })}
+            meta={
+              <>
+                <StatusBadge status={session.lastRunStatus || session.status} />
+                {session.attention ? <AttentionTag reason={session.attention.reason} /> : null}
+                <MetaText>{shortTime(session.updatedAt)}</MetaText>
+              </>
+            }
+          />
+        )
+      }}
+    />
+  )
+}
+
+/** The workspace's agents, as the web's Agents page lists them; each opens its sessions. */
+export function AgentList() {
+  const { host, token } = useSession()
+  const { workspace } = useWorkspace()
+  const { t } = useI18n()
+  const router = useRouter()
+  const [client] = useState(() => new TandemeshClient(host, token))
+  const [machines, setMachines] = useState<Machine[]>([])
+  const load = useCallback(async () => {
+    const [result, machineResult] = await Promise.all([
+      client.agents(workspace.id),
+      client.machines().catch(() => ({ items: [] as Machine[] })),
+    ])
+    setMachines(machineResult.items)
+    // The assistant has a tab of its own.
+    return result.items.filter((agent) => agent.role !== ASSISTANT_ROLE)
+  }, [client, workspace.id])
+  const state = useList<Agent>(load)
+  const icons = useMemo(() => registryIds(machines), [machines])
+  const { colors } = useTheme()
+
+  return (
+    <ListView
+      state={state}
+      empty={t('agents.empty')}
+      keyOf={(agent) => agent.id}
+      render={(agent) => {
+        const machine = machines.find((entry) => entry.id === agent.machineId)
+        return (
+          <Row
+            title={agent.name}
+            leading={<RuntimeIcon registryId={icons.get(agent.backend)} name={agent.backend} size={16} />}
+            onPress={() => router.navigate('AgentSessions', { id: agent.id, name: agent.name })}
+            meta={<MetaText>{[agent.backend, machine?.name ?? t('agents.anyMachine')].join(' · ')}</MetaText>}
+            trailing={<ChevronRight color={colors.faint} size={15} />}
+          />
+        )
+      }}
+    />
+  )
+}
+
+/** The workspace's groups, as the web's Groups page lists them; each opens its members. */
+export function GroupList() {
+  const { host, token } = useSession()
+  const { workspace } = useWorkspace()
+  const { t } = useI18n()
+  const router = useRouter()
+  const { colors } = useTheme()
+  const [client] = useState(() => new TandemeshClient(host, token))
+  const load = useCallback(async () => (await client.groups(workspace.id)).items ?? [], [client, workspace.id])
+  const state = useList<Group>(load)
+  return (
+    <ListView
+      state={state}
+      empty={t('groups.empty')}
+      keyOf={(group) => group.id}
+      render={(group) => (
+        <Row
+          title={group.name}
+          leading={<UsersRound size={16} color={colors.muted} strokeWidth={1.8} />}
+          onPress={() => router.navigate('Group', { id: group.id, name: group.name })}
+          meta={group.description ? <MetaText>{group.description}</MetaText> : undefined}
+          trailing={<ChevronRight color={colors.faint} size={15} />}
+        />
       )}
     />
   )
+}
+
+/**
+ * Runs and sessions waiting on the signed-in person, across workspaces: the web's
+ * "Needs you" filter. Acting happens on the run or session itself.
+ */
+export function AttentionList() {
+  const { host, token } = useSession()
+  const { t } = useI18n()
+  const router = useRouter()
+  const { needsYou } = useBadges()
+  const workspaceName = useWorkspaceName()
+  const [client] = useState(() => new TandemeshClient(host, token))
+  // needsYou in the deps: when the badge poll sees items come or go, the list follows.
+  const load = useCallback(async () => (await client.attention()).items ?? [], [client, needsYou]) // eslint-disable-line react-hooks/exhaustive-deps
+  const state = useList<AttentionItem>(load)
+  return (
+    <ListView
+      state={state}
+      empty={t('attention.empty')}
+      keyOf={(item) => `${item.reason}:${item.ref}`}
+      render={(item) => (
+        <Row
+          title={item.title}
+          onPress={() =>
+            item.runId
+              ? router.navigate('RunDetail', { id: item.runId })
+              : item.sessionId
+                ? router.navigate('SessionDetail', { id: item.sessionId })
+                : undefined
+          }
+          meta={
+            <>
+              <AttentionTag reason={item.reason} />
+              <MetaText>{[workspaceName(item.workspaceId), shortTime(item.since)].filter(Boolean).join(' · ')}</MetaText>
+            </>
+          }
+        />
+      )}
+    />
+  )
+}
+
+/**
+ * The workspace a row belongs to, for lists that span workspaces; nothing when there is
+ * only one, since then it says nothing.
+ */
+function useWorkspaceName(): (id?: string) => string | undefined {
+  const { workspaces } = useWorkspace()
+  return (id) => (workspaces.length > 1 && id ? workspaces.find((item) => item.id === id)?.name : undefined)
+}
+
+/** Today's time, or the date for older entries: enough to tell rows apart on a phone. */
+export function shortTime(value?: string) {
+  if (!value) return ''
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return ''
+  const sameDay = date.toDateString() === new Date().toDateString()
+  return sameDay
+    ? date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    : date.toLocaleDateString([], { month: 'short', day: 'numeric' })
 }
 
 const makeStyles = (c: ThemeColors) =>
   StyleSheet.create({
     fill: { flex: 1 },
     center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
-    list: { padding: 16, gap: 8, paddingBottom: 120 },
-    empty: { color: c.muted, fontSize: 13, textAlign: 'center', marginTop: 32 },
-    errorEmpty: { color: c.err, fontSize: 12, textAlign: 'center', marginTop: 32 },
-    error: { color: c.err, fontSize: 12, marginBottom: 8 },
-    card: { overflow: 'hidden', borderRadius: 8, borderWidth: 1, borderColor: c.line, backgroundColor: c.panel },
-    row: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12 },
+    list: { paddingBottom: 120 },
+    empty: { color: c.muted, fontSize: 13, textAlign: 'center', marginTop: 40 },
+    errorEmpty: { color: c.err, fontSize: 12, textAlign: 'center', marginTop: 40, paddingHorizontal: 24 },
+    error: { color: c.err, fontSize: 12, paddingHorizontal: 16, paddingVertical: 8 },
     dot: { width: 6, height: 6, borderRadius: 3 },
     dotUnread: { backgroundColor: c.fg },
-    body: { flex: 1, minWidth: 0 },
-    title: { color: c.fg, fontSize: 14, lineHeight: 20 },
-    meta: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 },
-    metaText: { flexShrink: 1, color: c.faint, fontSize: 11 },
   })

@@ -1,8 +1,29 @@
-import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
+import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs'
 import { TabIcon, type TabIconName } from './TabIcon'
 import { useI18n, type TranslationKey } from '../lib/i18n'
 import { tint, useTheme } from '../lib/theme'
+import { useBottomInset } from './Screen'
+
+// The pill and the space above it; see styles.pill and styles.bottomWrap.
+const PILL_HEIGHT = 60
+const PILL_TOP = 8
+// HarmonyOS reports no inset; its tab bar keeps this much off the bottom edge.
+export const HARMONY_BOTTOM = 18
+
+/**
+ * How far the floating tab bar reaches into a Screen from its bottom edge, so
+ * content pinned there, such as a composer, can sit above it. Lists pad for it
+ * on their own. A side rail covers nothing.
+ */
+export function useTabBarClearance() {
+  const { width, height } = useWindowDimensions()
+  const inset = useBottomInset()
+  if (width >= 720 && width > height) return 0
+  const harmony = (Platform.OS as string) === 'harmony'
+  // A Screen already pads for the inset; the bar's own bottom padding is at least 12.
+  return PILL_TOP + PILL_HEIGHT + Math.max(harmony ? HARMONY_BOTTOM : inset, 12) - inset
+}
 
 export interface AppTabItem {
   key: string
@@ -13,8 +34,9 @@ export interface AppTabItem {
 
 const TAB_META: Record<string, { icon: TabIconName; label: TranslationKey }> = {
   Tasks: { icon: 'tasks', label: 'tabs.tasks' },
-  Sessions: { icon: 'sessions', label: 'tabs.sessions' },
-  Settings: { icon: 'settings', label: 'tabs.settings' },
+  Agents: { icon: 'agents', label: 'tabs.agents' },
+  Direct: { icon: 'direct', label: 'tabs.direct' },
+  Assistant: { icon: 'assistant', label: 'tabs.assistant' },
 }
 
 export function AppTabBarView({

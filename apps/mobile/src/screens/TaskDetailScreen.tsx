@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react'
 import {
   ActivityIndicator,
   Linking,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -14,6 +13,9 @@ import { useRouter } from '../lib/RouterContext'
 import { useTheme, type ThemeColors } from '../lib/theme'
 import { useSession } from '../lib/SessionContext'
 import { Button } from '../components/Button'
+import { MetaText, Row } from '../components/Row'
+import { shortTime } from '../components/WorkLists'
+import { ExternalLink } from 'lucide-react-native'
 import { StartRunSheet } from '../components/StartRunSheet'
 import { StatusBadge, TaskStatusBadge, useStatusLabel } from '../components/Status'
 import { userFacingError } from '../lib/errors'
@@ -155,29 +157,37 @@ export function TaskDetailScreen() {
       {runs.length === 0 ? (
         <Text style={styles.empty}>{t('task.noRuns')}</Text>
       ) : (
-        runs.map((run) => (
-          <Pressable
-            key={run.id}
-            style={styles.run}
-            onPress={() => router.navigate('RunDetail', { id: run.id })}
-          >
-            <StatusBadge status={run.status} />
-            <Text style={styles.runMeta}>{run.agentId || run.id}</Text>
-          </Pressable>
-        ))
+        <View style={styles.bleed}>
+          {runs.map((run) => (
+            <Row
+              key={run.id}
+              title={run.agentId || run.id}
+              meta={
+                <>
+                  <StatusBadge status={run.status} />
+                  <MetaText>{shortTime(run.createdAt)}</MetaText>
+                </>
+              }
+              onPress={() => router.navigate('RunDetail', { id: run.id })}
+            />
+          ))}
+        </View>
       )}
 
       {pullRequests.length > 0 ? (
         <>
           <Text style={styles.section}>{t('task.pullRequests')}</Text>
-          {pullRequests.map((pr) => (
-            <Pressable key={pr.id} style={styles.run} onPress={() => void Linking.openURL(pr.url)}>
-              <Text style={styles.prTitle} numberOfLines={2}>{pr.title}</Text>
-              <Text style={styles.runMeta}>
-                {pr.repo}#{pr.number} · {pr.state}
-              </Text>
-            </Pressable>
-          ))}
+          <View style={styles.bleed}>
+            {pullRequests.map((pr) => (
+              <Row
+                key={pr.id}
+                title={pr.title}
+                meta={<MetaText>{`${pr.repo}#${pr.number} · ${pr.state}`}</MetaText>}
+                trailing={<ExternalLink size={14} color={colors.faint} />}
+                onPress={() => void Linking.openURL(pr.url)}
+              />
+            ))}
+          </View>
         </>
       ) : null}
 
@@ -222,10 +232,9 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
   statusRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 16 },
   section: { color: c.fg, fontSize: 15, fontWeight: '600', marginTop: 28, marginBottom: 8 },
   empty: { color: c.muted, fontSize: 12 },
-  run: { borderRadius: 8, borderWidth: 1, borderColor: c.line, backgroundColor: c.panel, padding: 12, marginBottom: 8 },
-  runMeta: { color: c.muted, fontSize: 11, marginTop: 4 },
-  prTitle: { color: c.fg, fontSize: 13 },
-  comment: { borderRadius: 8, backgroundColor: c.panel, padding: 12, marginBottom: 8 },
+  // Rows run edge to edge past the page padding, as in the lists.
+  bleed: { marginHorizontal: -20, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line },
+  comment: { paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.line },
   commentMeta: { color: c.faint, fontSize: 10.5, marginBottom: 4 },
   commentBody: { color: c.fgSoft, fontSize: 12, lineHeight: 18 },
   input: {

@@ -86,8 +86,8 @@ export function PairScreen({ initialHost, initialCode, onPaired }: Props) {
         const value = (await scanner?.scan()) ?? ''
         scanLock.current = false
         if (value) onReadCode({ codeStringValue: value })
-      } catch (error) {
-        setScanError(error instanceof Error && error.message ? error.message : t('pair.cameraFailed'))
+      } catch (cause) {
+        setScanError(cause instanceof Error && cause.message ? cause.message : t('pair.cameraFailed'))
       }
       return
     }

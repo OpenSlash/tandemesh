@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native'
+import { MetaText, Row } from '../components/Row'
 import { useTheme, type ThemeColors } from '../lib/theme'
 import { TandemeshClient } from '../lib/api'
 import { useI18n } from '../lib/i18n'
@@ -96,14 +97,13 @@ export function NotificationsScreen() {
             </View>
           }
           renderItem={({ item }) => (
-            <Pressable
-              style={[styles.card, item.readAt ? styles.read : null]}
+            <Row
+              title={item.title}
+              dim={Boolean(item.readAt)}
+              leading={<View style={[styles.dot, !item.readAt && styles.unread]} />}
+              meta={item.body ? <MetaText>{item.body}</MetaText> : undefined}
               onPress={() => void markRead(item.id)}
-            >
-              <Text style={styles.cardTitle}>{item.title}</Text>
-              {item.body ? <Text style={styles.cardBody}>{item.body}</Text> : null}
-              {error ? <Text style={styles.error}>{error}</Text> : null}
-            </Pressable>
+            />
           )}
         />
       )}
@@ -116,9 +116,7 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
   error: { color: c.err, fontSize: 12, marginTop: 6 },
   empty: { color: c.muted, fontSize: 13 },
-  list: { padding: 16, gap: 8, paddingBottom: 32 },
-  card: { borderRadius: 8, borderWidth: 1, borderColor: c.line, backgroundColor: c.panel, padding: 14 },
-  read: { opacity: 0.55 },
-  cardTitle: { color: c.fg, fontSize: 14 },
-  cardBody: { color: c.muted, fontSize: 12, marginTop: 5 },
+  list: { paddingBottom: 32 },
+  dot: { width: 6, height: 6, borderRadius: 3 },
+  unread: { backgroundColor: c.fg },
 })

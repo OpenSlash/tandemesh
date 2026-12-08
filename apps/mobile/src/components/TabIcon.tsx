@@ -1,12 +1,13 @@
-import { ListTodo, MessageSquare, Settings2 } from 'lucide-react-native'
+import { Bot, ListTodo, MessageSquare, Sparkles } from 'lucide-react-native'
 
-export type TabIconName = 'tasks' | 'sessions' | 'settings'
+export type TabIconName = 'tasks' | 'agents' | 'direct' | 'assistant'
 
 // The icons the web rail uses for the same places (web/src/components/layout.tsx).
 const ICONS = {
   tasks: ListTodo,
-  sessions: MessageSquare,
-  settings: Settings2,
+  agents: Bot,
+  direct: MessageSquare,
+  assistant: Sparkles,
 }
 
 // Colour comes from the tab bar so it follows the light and dark themes.

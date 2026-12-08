@@ -4,6 +4,10 @@ export type RootStackParamList = {
   RunDetail: { id: string }
   Diff: { id: string }
   SessionDetail: { id: string }
+  AgentSessions: { id: string; name: string }
+  Group: { id: string; name: string }
   Conversation: { id: string }
   Notifications: undefined
+  Settings: undefined
+  SettingsSection: { section: string }
 }

@@ -1,9 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, TextInput, View, type StyleProp, type ViewStyle } from 'react-native'
-import { TandemeshClient, type AgentQuestion, type Attention, type AttentionItem } from '../lib/api'
+import { useEffect, useMemo, useState } from 'react'
+import { StyleSheet, Text, TextInput, View, type StyleProp, type ViewStyle } from 'react-native'
+import { TandemeshClient, type AgentQuestion, type Attention } from '../lib/api'
 import { userFacingError } from '../lib/errors'
 import { useI18n, type TranslationKey } from '../lib/i18n'
-import { useRouter } from '../lib/RouterContext'
 import { useBadges } from '../lib/useBadges'
 import { useSession } from '../lib/SessionContext'
 import { tint, useTheme, type ThemeColors } from '../lib/theme'
@@ -27,86 +26,6 @@ export function AttentionTag({ reason }: { reason: Attention['reason'] }) {
     <Text style={[tagStyle, { color, borderColor: tint(color, 0.3), backgroundColor: tint(color, 0.1) }]}>
       {t(`attention.${reason}` as TranslationKey)}
     </Text>
-  )
-}
-
-/**
- * Runs and sessions waiting on the signed-in person, across workspaces: the web's
- * "Needs you" filter. Acting happens on the run or session itself.
- */
-export function AttentionList() {
-  const { host, token } = useSession()
-  const { t } = useI18n()
-  const router = useRouter()
-  const { needsYou } = useBadges()
-  const { colors } = useTheme()
-  const styles = useMemo(() => makeStyles(colors), [colors])
-  const [client] = useState(() => new TandemeshClient(host, token))
-  const [items, setItems] = useState<AttentionItem[]>([])
-  const [error, setError] = useState('')
-  const [loading, setLoading] = useState(true)
-  const [refreshing, setRefreshing] = useState(false)
-
-  const load = useCallback(async () => {
-    try {
-      const result = await client.attention()
-      setItems(result.items ?? [])
-      setError('')
-    } catch (nextError) {
-      setError(userFacingError(nextError, t))
-    } finally {
-      setLoading(false)
-      setRefreshing(false)
-    }
-  }, [client, t])
-
-  // The badge poll notices items come and go; follow it so the list matches the count.
-  useEffect(() => {
-    void load()
-  }, [load, needsYou])
-
-  if (loading) {
-    return (
-      <View style={styles.center}>
-        <ActivityIndicator color={colors.muted} />
-      </View>
-    )
-  }
-  return (
-    <FlatList
-      data={items}
-      keyExtractor={(item) => `${item.reason}:${item.ref}`}
-      contentContainerStyle={styles.list}
-      refreshControl={
-        <RefreshControl
-          refreshing={refreshing}
-          tintColor={colors.muted}
-          onRefresh={() => {
-            setRefreshing(true)
-            void load()
-          }}
-        />
-      }
-      ListEmptyComponent={<Text style={styles.empty}>{error || t('attention.empty')}</Text>}
-      renderItem={({ item }) => (
-        <Pressable
-          style={styles.row}
-          onPress={() =>
-            item.runId
-              ? router.navigate('RunDetail', { id: item.runId })
-              : item.sessionId
-                ? router.navigate('SessionDetail', { id: item.sessionId })
-                : undefined
-          }
-        >
-          <View style={styles.rowText}>
-            <Text style={styles.rowTitle} numberOfLines={2}>{item.title}</Text>
-            <Text style={styles.rowMeta}>{new Date(item.since).toLocaleString()}</Text>
-          </View>
-          <AttentionTag reason={item.reason} />
-        </Pressable>
-      )}
-    />
   )
 }
 
@@ -289,20 +208,4 @@ const makeStyles = (c: ThemeColors) =>
       paddingVertical: 6,
     },
     error: { color: c.err, fontSize: 12 },
-    center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
-    list: { padding: 16, gap: 8, paddingBottom: 120 },
-    empty: { color: c.muted, fontSize: 13, textAlign: 'center', marginTop: 32 },
-    row: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 10,
-      borderRadius: 8,
-      borderWidth: 1,
-      borderColor: c.line,
-      backgroundColor: c.panel,
-      padding: 12,
-    },
-    rowText: { flex: 1, gap: 4 },
-    rowTitle: { color: c.fg, fontSize: 14, lineHeight: 20 },
-    rowMeta: { color: c.faint, fontSize: 11 },
   })
