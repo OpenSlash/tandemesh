@@ -4,11 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"log"
 	"net/http"
 	"net/url"
-	"strings"
 	"sync"
 	"time"
 )
@@ -29,8 +27,11 @@ type planeRuntime struct {
 	agentd     *localAgentd
 	cancel     context.CancelFunc
 	target     *url.URL
-	auth       string
-	agentdErr  string
+	// host is the remote plane's own host, sent as Host when target is the
+	// tailnet forwarder.
+	host      string
+	auth      string
+	agentdErr string
 }
 
 func newPlaneRuntime(dataDir string, secrets planeSecrets, fixed string) *planeRuntime {
@@ -52,13 +53,25 @@ func (p *planeRuntime) startLocked() error {
 		return nil
 	}
 	if p.cfg.Mode == "remote" {
-		p.target, _ = url.Parse(p.cfg.URL)
+		p.syncTailnetLocked(p.cfg.RemoteTailscale.Enabled)
+		reach, err := reachURL(p.cfg)
+		if err != nil {
+			// A saved address that no longer suits the node: the UI still
+			// opens and can change it.
+			log.Printf("remote plane: %v", err)
+			reach = p.cfg.URL
+		}
+		p.target, _ = url.Parse(reach)
+		if u, err := url.Parse(p.cfg.URL); err == nil {
+			p.host = u.Host
+		}
 		p.auth = p.cfg.authHeader()
 		ctx, cancel := context.WithCancel(context.Background())
 		p.cancel = cancel
-		go p.joinRemote(ctx, p.cfg)
+		go p.joinRemote(ctx, p.cfg, reach)
 		return nil
 	}
+	p.syncTailnetLocked(false)
 	plane, err := startLocalPlane(p.secrets, p.cfg.Tailscale)
 	if err != nil {
 		return err
@@ -75,7 +88,9 @@ func (p *planeRuntime) startLocked() error {
 
 // joinRemote registers this computer's agentd with the remote plane,
 // retrying while the plane is unreachable.
-func (p *planeRuntime) joinRemote(ctx context.Context, cfg planeConfig) {
+// Over the tailnet agentd uses the desktop's forwarder (reach) rather than
+// a node of its own.
+func (p *planeRuntime) joinRemote(ctx context.Context, cfg planeConfig, reach string) {
 	for delay := 2 * time.Second; ; delay = min(delay*2, time.Minute) {
 		token, err := remoteJoinToken(ctx, cfg)
 		if err == nil {
@@ -83,7 +98,11 @@ func (p *planeRuntime) joinRemote(ctx context.Context, cfg planeConfig) {
 			if ctx.Err() == nil {
 				// Only the one-time token goes along; the plane credential
 				// stays with the desktop.
-				p.agentd = startAgentd(cfg.URL, p.dataDir, []string{"TANDEMESH_JOIN_TOKEN=" + token})
+				env := []string{"TANDEMESH_JOIN_TOKEN=" + token}
+				if cfg.RemoteTailscale.Enabled {
+					env = append(env, "TANDEMESH_PLANE_VIA="+reach)
+				}
+				p.agentd = startAgentd(cfg.URL, p.dataDir, env)
 				p.agentdErr = ""
 			}
 			p.mu.Unlock()
@@ -119,11 +138,28 @@ func (p *planeRuntime) stop() {
 	p.stopLocked()
 }
 
-// current is where the proxy sends API traffic and the credential it adds.
-func (p *planeRuntime) current() (*url.URL, string, bool) {
+// syncTailnetLocked starts or stops the node for a remote plane. Its login
+// survives a stop: the state stays in its folder.
+func (p *planeRuntime) syncTailnetLocked(on bool) {
+	if !on {
+		stopRemoteTailnet()
+		return
+	}
+	if err := startRemoteTailnet(p.dataDir, p.cfg.RemoteTailscale); err != nil {
+		log.Printf("remote plane tailnet: %v", err)
+	}
+}
+
+// current is where the proxy sends API traffic, the Host it sends, and the
+// credential it adds.
+func (p *planeRuntime) current() (*url.URL, string, string, bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return p.target, p.auth, p.cfg.Mode == "remote" && p.fixed == ""
+	host := p.host
+	if host == "" && p.target != nil {
+		host = p.target.Host
+	}
+	return p.target, host, p.auth, p.cfg.Mode == "remote" && p.fixed == ""
 }
 
 type planeStatus struct {
@@ -145,12 +181,16 @@ type planeStatus struct {
 	Hostname string `json:"hostname,omitempty"`
 	// Tailscale is the local plane's embedded tailnet node setting.
 	Tailscale tailscaleSetting `json:"tailscale"`
+	// RemoteTailscale is whether a remote plane is reached through this
+	// desktop's own node, and RemoteTailnet that node's status.
+	RemoteTailscale tailscaleSetting `json:"remoteTailscale"`
+	RemoteTailnet   json.RawMessage  `json:"remoteTailnet"`
 }
 
 func (p *planeRuntime) status() planeStatus {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	s := planeStatus{Configured: p.configured, Switchable: p.fixed == "", Mode: p.cfg.Mode, Agentd: p.agentd != nil, AgentdErr: p.agentdErr, Hostname: agentdHostname(), Tailscale: p.cfg.Tailscale}
+	s := planeStatus{Configured: p.configured, Switchable: p.fixed == "", Mode: p.cfg.Mode, Agentd: p.agentd != nil, AgentdErr: p.agentdErr, Hostname: agentdHostname(), Tailscale: p.cfg.Tailscale, RemoteTailscale: p.cfg.RemoteTailscale, RemoteTailnet: remoteTailnetStatus()}
 	if p.fixed != "" {
 		s.Configured, s.Mode, s.URL = true, "remote", p.fixed
 	} else if p.cfg.Mode == "remote" {
@@ -175,6 +215,9 @@ func (p *planeRuntime) apply(cfg planeConfig) error {
 	same := cfg == p.cfg && (cfg.Mode != "local" || p.plane != nil)
 	p.cfg, p.configured = cfg, true
 	if same {
+		if cfg.Mode == "local" {
+			p.syncTailnetLocked(false) // started for a sign-in that was not used
+		}
 		return nil
 	}
 	p.stopLocked()
@@ -184,18 +227,54 @@ func (p *planeRuntime) apply(cfg planeConfig) error {
 // setTailscale saves the embedded node setting and restarts a local plane
 // with it; the listen address changes with it, so a restart is needed.
 func (p *planeRuntime) setTailscale(ts tailscaleSetting) error {
-	ts.ControlURL = strings.TrimSpace(ts.ControlURL)
-	if ts.ControlURL != "" {
-		u, err := url.Parse(ts.ControlURL)
-		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
-			return fmt.Errorf("control server must be an http(s) URL")
-		}
+	control, err := validControlURL(ts.ControlURL)
+	if err != nil {
+		return err
 	}
+	ts.ControlURL = control
 	p.mu.Lock()
 	cfg := p.cfg
 	p.mu.Unlock()
 	cfg.Tailscale = ts
 	return p.apply(cfg)
+}
+
+// setRemoteTailscale starts this desktop's own node so the user can sign in
+// before choosing the remote plane, or stops it when nothing uses it. Only
+// the control server is saved here; whether the plane is reached through the
+// node is part of the plane choice, so the running connection never changes
+// under the form.
+func (p *planeRuntime) setRemoteTailscale(ts tailscaleSetting) error {
+	control, err := validControlURL(ts.ControlURL)
+	if err != nil {
+		return err
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	inUse := p.cfg.Mode == "remote" && p.cfg.RemoteTailscale.Enabled
+	if control != p.cfg.RemoteTailscale.ControlURL {
+		if inUse {
+			return errors.New("turn off Tailscale for the current plane before changing its control server")
+		}
+		cfg := p.cfg
+		cfg.RemoteTailscale.ControlURL = control
+		// Before the first choice nothing is saved, or the next launch
+		// would skip onboarding; choosing saves it with the rest.
+		if p.configured {
+			if err := savePlaneConfig(p.dataDir, cfg); err != nil {
+				return err
+			}
+		}
+		p.cfg = cfg
+		stopRemoteTailnet() // a running node keeps its control server
+	}
+	if ts.Enabled {
+		return startRemoteTailnet(p.dataDir, p.cfg.RemoteTailscale)
+	}
+	if !inUse {
+		stopRemoteTailnet()
+	}
+	return nil
 }
 
 type planeRequestBody struct {
@@ -205,19 +284,27 @@ type planeRequestBody struct {
 	// Migrate copies the local plane's data to the remote before switching.
 	Migrate bool `json:"migrate"`
 	History bool `json:"history"`
+	// Tailscale reaches the remote plane through this desktop's own node.
+	Tailscale bool `json:"tailscale"`
 }
 
 // resolve turns a request into a tested config. An empty credential for the
 // remote already in use keeps the saved one, since the UI never shows it.
 func (p *planeRuntime) resolve(ctx context.Context, body planeRequestBody) (planeConfig, string, error) {
 	p.mu.Lock()
-	// Moving the plane keeps the Tailscale choice for when it is local again.
-	ts := p.cfg.Tailscale
+	// Moving the plane keeps the Tailscale choices for when it moves back.
+	ts, remoteTS := p.cfg.Tailscale, p.cfg.RemoteTailscale
 	p.mu.Unlock()
 	if body.Mode != "remote" {
-		return planeConfig{Mode: "local", Tailscale: ts}, "", nil
+		return planeConfig{Mode: "local", Tailscale: ts, RemoteTailscale: remoteTS}, "", nil
 	}
-	cfg := planeConfig{Mode: "remote", URL: body.URL, Credential: body.Credential, Tailscale: ts}
+	remoteTS.Enabled = body.Tailscale
+	if remoteTS.Enabled {
+		if err := startRemoteTailnet(p.dataDir, remoteTS); err != nil {
+			return planeConfig{}, "", err
+		}
+	}
+	cfg := planeConfig{Mode: "remote", URL: body.URL, Credential: body.Credential, Tailscale: ts, RemoteTailscale: remoteTS}
 	p.mu.Lock()
 	if cfg.Credential == "" && p.cfg.Mode == "remote" {
 		if u, err := normalizePlaneURL(cfg.URL); err == nil && u == p.cfg.URL {
@@ -251,6 +338,21 @@ func (p *planeRuntime) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeJSON(w, http.StatusOK, p.status())
+	case r.URL.Path == "/desktop/plane/remote-tailscale" && r.Method == http.MethodPut:
+		if p.fixed != "" {
+			writeJSON(w, http.StatusConflict, map[string]string{"error": "the plane is set by TANDEMESH_PLANE_URL"})
+			return
+		}
+		var ts tailscaleSetting
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&ts); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		if err := p.setRemoteTailscale(ts); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, p.status())
 	case r.URL.Path == "/desktop/plane/test" && r.Method == http.MethodPost,
 		r.URL.Path == "/desktop/plane" && r.Method == http.MethodPut:
 		if p.fixed != "" {
@@ -267,6 +369,8 @@ func (p *planeRuntime) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			status := http.StatusBadGateway
 			if errors.Is(err, errPlaneUnauthorized) {
 				status = http.StatusUnauthorized
+			} else if errors.Is(err, errTailnetNotReady) {
+				status = http.StatusConflict
 			}
 			writeJSON(w, status, map[string]string{"error": err.Error()})
 			return

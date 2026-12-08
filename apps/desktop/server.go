@@ -24,7 +24,7 @@ type desktopServer struct {
 func startDesktopServer(addr string, rt *planeRuntime, webFS fs.FS, desktop http.Handler) (*desktopServer, string, error) {
 	// The target is read per request, so moving the plane needs no restart.
 	proxy := &httputil.ReverseProxy{Director: func(req *http.Request) {
-		target, auth, remote := rt.current()
+		target, host, auth, remote := rt.current()
 		if target == nil {
 			return
 		}
@@ -33,7 +33,7 @@ func startDesktopServer(addr string, rt *planeRuntime, webFS fs.FS, desktop http
 		req.URL.Path = strings.TrimRight(target.Path, "/") + req.URL.Path
 		if remote {
 			// A remote plane usually sits behind a TLS proxy routing on Host.
-			req.Host = target.Host
+			req.Host = host
 		}
 		if auth != "" {
 			req.Header.Set("Authorization", auth)
@@ -46,6 +46,7 @@ func startDesktopServer(addr string, rt *planeRuntime, webFS fs.FS, desktop http
 			desktop.ServeHTTP(w, r)
 			return
 		case strings.HasPrefix(r.URL.Path, "/api/"), r.URL.Path == "/auth/me", strings.HasPrefix(r.URL.Path, "/ws"):
+			rt.awaitTailnet(r.Context())
 			proxy.ServeHTTP(w, r)
 			return
 		}

@@ -96,7 +96,7 @@ func startLocalPlane(secrets planeSecrets, ts tailscaleSetting) (*localPlane, er
 		return nil, err
 	}
 	cmd := exec.Command(binary)
-	cmd.Env = append(os.Environ(),
+	cmd.Env = append(childEnv,
 		"TANDEMESH_PROFILE=local",
 		"TANDEMESH_AUTH=none",
 		"TANDEMESH_USER=me",

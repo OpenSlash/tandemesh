@@ -27,6 +27,9 @@ type planeConfig struct {
 	Auth       string `json:"auth,omitempty"` // bearer | basic | none
 	// Tailscale applies to the plane this desktop runs itself.
 	Tailscale tailscaleSetting `json:"tailscale,omitzero"`
+	// RemoteTailscale reaches a remote plane through this desktop's own
+	// embedded node.
+	RemoteTailscale tailscaleSetting `json:"remoteTailscale,omitzero"`
 }
 
 // tailscaleSetting turns on the local plane's embedded tailnet node.
@@ -90,7 +93,11 @@ var errPlaneUnauthorized = errors.New("the plane rejected the credential")
 var planeHTTP = &http.Client{Timeout: 15 * time.Second}
 
 func planeRequest(ctx context.Context, cfg planeConfig, method, path string) ([]byte, int, error) {
-	req, err := http.NewRequestWithContext(ctx, method, cfg.URL+path, nil)
+	base, err := reachURL(cfg)
+	if err != nil {
+		return nil, 0, err
+	}
+	req, err := http.NewRequestWithContext(ctx, method, base+path, nil)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -115,6 +122,9 @@ func probePlane(ctx context.Context, cfg planeConfig) (planeConfig, string, erro
 		return cfg, "", err
 	}
 	cfg.URL = u
+	if cfg.RemoteTailscale.Enabled && remoteTailnetState() != "running" {
+		return cfg, "", errTailnetNotReady
+	}
 	schemes := []string{"bearer", "basic"}
 	if cfg.Credential == "" {
 		schemes = []string{"none"}
@@ -188,7 +198,11 @@ func migrateToRemote(ctx context.Context, localURL, localToken string, remote pl
 		msg, _ := io.ReadAll(io.LimitReader(exported.Body, 4096))
 		return 0, fmt.Errorf("export from the local plane: HTTP %d %s", exported.StatusCode, msg)
 	}
-	importReq, err := http.NewRequestWithContext(ctx, http.MethodPost, remote.URL+"/api/v1/migration/import", exported.Body)
+	remoteBase, err := reachURL(remote)
+	if err != nil {
+		return 0, err
+	}
+	importReq, err := http.NewRequestWithContext(ctx, http.MethodPost, remoteBase+"/api/v1/migration/import", exported.Body)
 	if err != nil {
 		return 0, err
 	}

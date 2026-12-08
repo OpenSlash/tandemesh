@@ -106,6 +106,7 @@ func main() {
 	tsAuthKey := flag.String("tailscale-authkey", os.Getenv("TANDEMESH_TAILSCALE_AUTHKEY"), "Tailscale auth key; without one, agentd logs a login URL")
 	tsHostname := flag.String("tailscale-hostname", os.Getenv("TANDEMESH_TAILSCALE_HOSTNAME"), "device name on the tailnet (default tandemesh-<machine name>)")
 	tsControlURL := flag.String("tailscale-control-url", os.Getenv("TANDEMESH_TAILSCALE_CONTROL_URL"), "Headscale or another control server")
+	planeVia := flag.String("plane-via", os.Getenv("TANDEMESH_PLANE_VIA"), "reach the plane through this address (the desktop's tailnet forwarder); the machine stays registered under -plane")
 	tsDir := flag.String("tailscale-dir", os.Getenv("TANDEMESH_TAILSCALE_DIR"), "node key and state (default tailscale-agentd/ next to the state file)")
 	flag.Parse()
 
@@ -132,6 +133,9 @@ func main() {
 	// The machine token is saved under the plane's real address, which the
 	// tailnet forwarder below replaces for everything else.
 	planeID := *plane
+	if *planeVia != "" && !*useTailscale {
+		*plane = *planeVia
+	}
 	if *useTailscale {
 		node, local, err := joinTailnet(context.Background(), tailnet.Config{
 			Enabled:  true,

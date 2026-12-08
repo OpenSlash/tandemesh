@@ -1,5 +1,5 @@
 /** Calls to the desktop shell's own server (not the plane): updates and where the plane runs. */
-
+import type { TailscaleStatus } from './api'
 import { apiErrorFrom, networkError } from './errors'
 
 export interface DesktopUpdate {
@@ -45,6 +45,9 @@ export interface DesktopPlane {
   hostname?: string
   /** The local plane's embedded Tailscale node. */
   tailscale?: DesktopTailscale
+  /** Whether a remote plane is reached through this desktop's own node. */
+  remoteTailscale?: DesktopTailscale
+  remoteTailnet?: TailscaleStatus
 }
 
 export interface DesktopTailscale {
@@ -61,6 +64,8 @@ export interface DesktopPlaneInput {
   /** Copy the local plane's setup (and history) to the remote first. */
   migrate?: boolean
   history?: boolean
+  /** Reach the remote plane through this desktop's own Tailscale node. */
+  tailscale?: boolean
 }
 
 const jsonBody = (body: unknown) => ({
@@ -77,6 +82,9 @@ export const desktopApi = {
   /** Restarts the local plane with the embedded Tailscale node on or off. */
   setTailscale: (body: DesktopTailscale) =>
     desktopRequest<DesktopPlane>('/desktop/plane/tailscale', { method: 'PUT', ...jsonBody(body) }),
+  /** Starts or stops this desktop's own node for reaching a remote plane. */
+  setRemoteTailscale: (body: DesktopTailscale) =>
+    desktopRequest<DesktopPlane>('/desktop/plane/remote-tailscale', { method: 'PUT', ...jsonBody(body) }),
   checkUpdate: () => desktopRequest<DesktopUpdate>('/desktop/update'),
   installUpdate: () => desktopRequest<{ version: string }>('/desktop/update/install', { method: 'POST' }),
   /** Opens the native folder chooser; an empty path means cancelled. */

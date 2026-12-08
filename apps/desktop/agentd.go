@@ -78,7 +78,7 @@ func startAgentd(planeURL, dataDir string, env []string) *localAgentd {
 		"-drain", "0s",
 	)
 	// Passed through the environment so the tokens stay out of process listings.
-	cmd.Env = append(os.Environ(), env...)
+	cmd.Env = append(childEnv, env...)
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	if err := cmd.Start(); err != nil {
