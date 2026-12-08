@@ -481,7 +481,21 @@ func (s *Server) persistLiveFrame(hostID string, data []byte) {
 		if kind == "text" && looksLikePlan(text) {
 			kind = "plan"
 		}
+	case "error":
+		// A turn that failed says why in the transcript, not only on the
+		// screen of whoever was watching.
+		role = "system"
+		kind = "error"
+		text, _ = frame.Payload["message"].(string)
+	case "permission-cleared", "permission-response":
+		if requestID, _ := frame.Payload["request_id"].(string); requestID != "" {
+			s.live.answer(hostID, requestID)
+		}
+		return
 	case "permission-request":
+		if requestID, _ := frame.Payload["request_id"].(string); requestID != "" {
+			s.live.ask(hostID, requestID)
+		}
 		role = "system"
 		kind = "permission"
 		text, _ = frame.Payload["summary"].(string)
