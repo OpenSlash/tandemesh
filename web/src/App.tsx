@@ -57,6 +57,10 @@ export default function App() {
       .then((resp) => setAuth(resp.ok ? 'ok' : 'login'))
       .catch(() => setAuth('login'))
     if (isDesktopRuntime()) {
+      // The desktop app behaves like a native window: chrome is not
+      // selectable. Set here, not at module load: on macOS window.wails
+      // arrives only once the page has loaded.
+      document.documentElement.dataset.desktop = ''
       desktopApi.plane().then(
         (p) => {
           setLocalHostName(p.hostname)

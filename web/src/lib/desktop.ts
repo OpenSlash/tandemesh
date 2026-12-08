@@ -119,11 +119,13 @@ export async function openFlow(path: string): Promise<boolean> {
 /**
  * The desktop window does not follow links that open a new tab, so in the
  * app those go to the system browser instead; same-window links inside the
- * console are left to the router.
+ * console are left to the router. The check runs per click: on macOS the
+ * shell injects window.wails only once the page has loaded, after this
+ * module may already have run.
  */
 export function openExternalLinksInBrowser() {
-  if (!(window as unknown as { wails?: unknown }).wails) return
   document.addEventListener('click', (event) => {
+    if (!(window as unknown as { wails?: unknown }).wails) return
     if (event.defaultPrevented || event.button !== 0) return
     const link = (event.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null
     if (!link) return
