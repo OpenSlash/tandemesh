@@ -14,7 +14,14 @@ jest.mock('react-native', () => ({
 }))
 
 import { connect } from '../src/lib/connection'
-import { isTailnetUrl, routed } from '../src/lib/tailnet'
+import { isTailnetUrl, nodeHostname, routed } from '../src/lib/tailnet'
+
+test('names each node after its device as a DNS label', () => {
+  expect(nodeHostname('SM-A5070', 'k3f9')).toBe('tandemesh-sm-a5070-k3f9')
+  expect(nodeHostname('iphone', '0a1b')).toBe('tandemesh-iphone-0a1b')
+  expect(nodeHostname('Pixel 8 Pro_', 'zz9')).toBe('tandemesh-pixel-8-pro-zz9')
+  expect(nodeHostname('x'.repeat(80), 'abcd').length).toBeLessThanOrEqual(63)
+})
 
 test('recognizes plain-HTTP tailnet addresses only', () => {
   expect(isTailnetUrl('http://100.64.0.1')).toBe(true)

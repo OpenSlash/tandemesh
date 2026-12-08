@@ -1,4 +1,4 @@
-import { NativeModules, TurboModuleRegistry } from 'react-native'
+import { NativeModules, Platform, TurboModuleRegistry } from 'react-native'
 import { loadPreference, savePreference } from './preferences'
 
 // The built-in Tailscale node (ios/Tailnet, pkg/mobiletailnet). It joins the
@@ -31,10 +31,36 @@ const native = (NativeModules.TandemeshTailnet ??
 
 const ENABLED_KEY = 'tailnet.enabled'
 const CONTROL_KEY = 'tailnet.controlUrl'
-const HOSTNAME = 'tandemesh-phone'
+const HOSTNAME_KEY = 'tailnet.hostname'
 
 // tailnet "host:port" -> loopback "127.0.0.1:port", for this run of the node.
 const routes = new Map<string, string>()
+
+/**
+ * The node's name on the tailnet: the device kind and a random suffix, so
+ * every phone is told apart there, even two of the same model. Tailscale
+ * accepts only DNS labels.
+ */
+export function nodeHostname(kind: string, suffix: string): string {
+  const label = `tandemesh-${kind}-${suffix}`.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
+  return label.slice(0, 63).replace(/-+$/, '')
+}
+
+function deviceKind(): string {
+  const constants = Platform.constants as { Model?: string; interfaceIdiom?: string }
+  if (Platform.OS === 'android' && constants.Model) return constants.Model
+  if (Platform.OS === 'ios') return constants.interfaceIdiom === 'pad' ? 'ipad' : 'iphone'
+  return Platform.OS
+}
+
+// Picked once and kept, so the device keeps its name across launches.
+async function hostname(): Promise<string> {
+  const saved = await loadPreference(HOSTNAME_KEY)
+  if (saved) return saved
+  const name = nodeHostname(deviceKind(), Math.random().toString(36).slice(2, 6))
+  await savePreference(HOSTNAME_KEY, name)
+  return name
+}
 
 /** False on builds without the node (Android, or the native library was not built). */
 export function tailnetAvailable(): boolean {
@@ -50,7 +76,7 @@ export async function startTailnet(controlUrl: string): Promise<void> {
   if (!native) return
   await savePreference(ENABLED_KEY, '1')
   await savePreference(CONTROL_KEY, controlUrl.trim())
-  await native.start(HOSTNAME, controlUrl.trim(), '')
+  await native.start(await hostname(), controlUrl.trim(), '')
 }
 
 export async function stopTailnet(): Promise<void> {
@@ -64,7 +90,7 @@ export async function stopTailnet(): Promise<void> {
 export async function resumeTailnet(): Promise<void> {
   if (!native) return
   const { enabled, controlUrl } = await tailnetSettings()
-  if (enabled) await native.start(HOSTNAME, controlUrl, '')
+  if (enabled) await native.start(await hostname(), controlUrl, '')
 }
 
 export async function tailnetStatus(): Promise<TailnetStatus> {
