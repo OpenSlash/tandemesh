@@ -76,6 +76,14 @@ func (s *Store) ListAgentSessions(ctx context.Context, f SessionFilter, p Page) 
 	if f.Attention {
 		where = append(where, sessionAttention+" != ''")
 	}
+	if f.Role != "" {
+		where = append(where, "agent_id IN (SELECT id FROM agents WHERE role = ?)")
+		args = append(args, f.Role)
+	}
+	if f.ExcludeRole != "" {
+		where = append(where, "agent_id NOT IN (SELECT id FROM agents WHERE role = ?)")
+		args = append(args, f.ExcludeRole)
+	}
 	order, limit, err := p.keyset("updated_at_ms", "id", 100, 200, &where, &args)
 	if err != nil {
 		return nil, "", err
@@ -115,6 +123,10 @@ type SessionFilter struct {
 	Active bool
 	// Attention keeps sessions waiting on a person.
 	Attention bool
+	// Role keeps sessions of agents with this role, and ExcludeRole drops
+	// them: the assistant's chats are listed apart from other agents'.
+	Role        string
+	ExcludeRole string
 }
 
 // FindReusableAgentSession returns the latest active session for a task and

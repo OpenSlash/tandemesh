@@ -528,7 +528,8 @@ func (s *Server) listRuns(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	runs, next, err := s.store.PageRuns(r.Context(), store.RunFilter{Workspaces: scope, Status: r.URL.Query().Get("status"), Attention: r.URL.Query().Get("attention") == "1"}, pageOf(r))
+	runs, next, err := s.store.PageRuns(r.Context(), store.RunFilter{Workspaces: scope, Status: r.URL.Query().Get("status"), Attention: r.URL.Query().Get("attention") == "1",
+		ExcludeRole: strings.TrimSpace(r.URL.Query().Get("excludeRole"))}, pageOf(r))
 	if err != nil {
 		writeListErr(w, err)
 		return

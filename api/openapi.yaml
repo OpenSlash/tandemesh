@@ -33,6 +33,7 @@ paths:
           in: query
           schema: { type: string }
         - { name: attention, in: query, description: Only runs waiting on a person, schema: { type: string, enum: ["1"] } }
+        - { name: excludeRole, in: query, description: "Leave out runs of agents with this role, such as assistant", schema: { type: string } }
         - { $ref: "#/components/parameters/Limit" }
         - { $ref: "#/components/parameters/Cursor" }
       responses:
@@ -1731,6 +1732,8 @@ paths:
         - { name: status, in: query, schema: { type: string } }
         - { name: active, in: query, description: "Only sessions whose latest run is queued or under way, including waiting on an approval", schema: { type: string, enum: ["1"] } }
         - { name: attention, in: query, description: Only sessions waiting on a person, schema: { type: string, enum: ["1"] } }
+        - { name: role, in: query, description: "Only sessions of agents with this role, such as assistant", schema: { type: string } }
+        - { name: excludeRole, in: query, description: Leave out sessions of agents with this role, schema: { type: string } }
         - { $ref: "#/components/parameters/Limit" }
         - { $ref: "#/components/parameters/Cursor" }
       responses:

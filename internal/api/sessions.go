@@ -34,7 +34,8 @@ type createSessionRequest struct {
 
 func (s *Server) listSessions(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	filter := store.SessionFilter{Task: q.Get("taskId"), Agent: strings.TrimSpace(q.Get("agentId")), Status: q.Get("status"), Active: q.Get("active") == "1", Attention: q.Get("attention") == "1"}
+	filter := store.SessionFilter{Task: q.Get("taskId"), Agent: strings.TrimSpace(q.Get("agentId")), Status: q.Get("status"), Active: q.Get("active") == "1", Attention: q.Get("attention") == "1",
+		Role: strings.TrimSpace(q.Get("role")), ExcludeRole: strings.TrimSpace(q.Get("excludeRole"))}
 	// Without a workspace the list is not narrowed by workspace, as before.
 	if workspaceID := q.Get("workspaceId"); workspaceID != "" {
 		scope, ok := s.scopeOf(w, r, workspaceID)
@@ -131,7 +132,7 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if req.Title == "" {
-		req.Title = "Agent session"
+		req.Title = domain.DefaultSessionTitle
 	}
 	sess, err := s.store.CreateAgentSession(r.Context(), &domain.AgentSession{
 		WorkspaceID: req.WorkspaceID,
@@ -246,6 +247,13 @@ func (s *Server) createSessionRun(w http.ResponseWriter, r *http.Request) {
 	}
 	if agentID == "" {
 		agentID = "claude"
+	}
+	// A chat opened without a title (or with the default one) takes it from its first message, so a list
+	// of them, such as the assistant's history, tells them apart.
+	if title := strings.TrimSpace(sess.Title); title == "" || title == domain.DefaultSessionTitle {
+		if renamed, err := s.store.RenameAgentSession(r.Context(), sess.ID, domain.TitleFromPrompt(req.Prompt)); err == nil && renamed != nil {
+			sess = renamed
+		}
 	}
 	id := "run_" + ulid.Make().String()
 	prompt := req.Prompt

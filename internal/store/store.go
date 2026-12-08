@@ -221,7 +221,45 @@ func (s *Store) Migrate(ctx context.Context) error {
 	if err := s.migrateBindings(ctx); err != nil {
 		return fmt.Errorf("migrate bindings: %w", err)
 	}
+	if err := s.retitleAssistantChats(ctx); err != nil {
+		return fmt.Errorf("retitle assistant chats: %w", err)
+	}
 	return s.pruneOrphanedConnectionRows(ctx)
+}
+
+// retitleAssistantChats names the assistant's chats that carry its own name,
+// as every chat did before chats were named after their first message, so
+// its history tells them apart. Chats without a message keep their title.
+func (s *Store) retitleAssistantChats(ctx context.Context) error {
+	rows, err := s.db.QueryContext(ctx, `SELECT s.id,
+		COALESCE((SELECT r.prompt FROM runs r WHERE r.session_id = s.id ORDER BY r.created_at_ms LIMIT 1), '')
+		FROM agent_sessions s
+		WHERE s.title IN ('', 'Assistant', '助理', 'Agent session') AND s.agent_id IN (SELECT id FROM agents WHERE role = 'assistant')`)
+	if err != nil {
+		return err
+	}
+	titles := map[string]string{}
+	for rows.Next() {
+		var id, prompt string
+		if err := rows.Scan(&id, &prompt); err != nil {
+			_ = rows.Close()
+			return err
+		}
+		if title := domain.TitleFromPrompt(prompt); title != "" {
+			titles[id] = title
+		}
+	}
+	_ = rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for id, title := range titles {
+		// updated_at stays: renaming is not activity, and the history is ordered by it.
+		if _, err := s.db.ExecContext(ctx, `UPDATE agent_sessions SET title = ? WHERE id = ?`, title, id); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // migrateBindings folds the legacy bindings table into automations. New
@@ -999,6 +1037,9 @@ type RunFilter struct {
 	Status     string
 	// Attention keeps runs waiting on a person.
 	Attention bool
+	// ExcludeRole drops runs of agents with this role: the assistant's runs
+	// belong to its chats, not to the run history.
+	ExcludeRole string
 }
 
 // PageRuns returns one page of runs, newest first, for people browsing
@@ -1015,6 +1056,10 @@ func (s *Store) PageRuns(ctx context.Context, f RunFilter, p Page) ([]*domain.Ru
 	}
 	if f.Attention {
 		where = append(where, runAttention+" != ''")
+	}
+	if f.ExcludeRole != "" {
+		where = append(where, "agent_id NOT IN (SELECT id FROM agents WHERE role = ?)")
+		args = append(args, f.ExcludeRole)
 	}
 	order, limit, err := p.keyset("created_at_ms", "id", 100, 500, &where, &args)
 	if err != nil {

@@ -156,3 +156,86 @@ func TestActiveSessionsFollowLatestRun(t *testing.T) {
 		t.Fatalf("active sessions = %v", got)
 	}
 }
+
+// The assistant's chats are listed apart from other agents' by role.
+func TestSessionsFilterByAgentRole(t *testing.T) {
+	ctx := context.Background()
+	st := openPaged(t)
+	for _, a := range []*domain.Agent{
+		{ID: "agt_helper", WorkspaceID: "ws_default", Name: "Assistant", Backend: "codex", Role: "assistant"},
+		{ID: "agt_dev", WorkspaceID: "ws_default", Name: "Dev", Backend: "codex"},
+	} {
+		if err := st.UpsertAgent(ctx, a); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := st.CreateAgentSession(ctx, &domain.AgentSession{ID: "ses_" + a.ID, WorkspaceID: "ws_default", AgentID: a.ID, Mode: "chat", Title: "s"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct {
+		filter SessionFilter
+		want   string
+	}{
+		{SessionFilter{Role: "assistant"}, "ses_agt_helper"},
+		{SessionFilter{ExcludeRole: "assistant"}, "ses_agt_dev"},
+	} {
+		items, _, err := st.ListAgentSessions(ctx, tc.filter, Page{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(items) != 1 || items[0].ID != tc.want {
+			t.Fatalf("%+v: got %d sessions, want %s", tc.filter, len(items), tc.want)
+		}
+	}
+}
+
+// Assistant chats named after the assistant, as all were once, take the
+// first message as their title when the plane starts.
+func TestMigrateRetitlesAssistantChats(t *testing.T) {
+	ctx := context.Background()
+	st := openPaged(t)
+	if err := st.UpsertAgent(ctx, &domain.Agent{ID: "agt_helper", WorkspaceID: "ws_default", Name: "Assistant", Backend: "codex", Role: "assistant"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"ses_used", "ses_empty"} {
+		if _, err := st.CreateAgentSession(ctx, &domain.AgentSession{ID: id, WorkspaceID: "ws_default", AgentID: "agt_helper", Mode: "chat", Title: "Assistant"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := st.CreateRun(ctx, &domain.Run{ID: "run_1", SessionID: "ses_used", Prompt: "Which runs failed today?\nList them.", Status: domain.RunSucceeded, CreatedAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[string]string{"ses_used": "Which runs failed today?", "ses_empty": "Assistant"} {
+		got, err := st.GetAgentSession(ctx, id)
+		if err != nil || got.Title != want {
+			t.Fatalf("%s title = %q (err %v), want %q", id, got.Title, err, want)
+		}
+	}
+}
+
+// The assistant's runs stay out of the run history when asked.
+func TestRunsExcludeAgentRole(t *testing.T) {
+	ctx := context.Background()
+	st := openPaged(t)
+	for _, a := range []*domain.Agent{
+		{ID: "agt_helper", WorkspaceID: "ws_default", Name: "Assistant", Backend: "codex", Role: "assistant"},
+		{ID: "agt_dev", WorkspaceID: "ws_default", Name: "Dev", Backend: "codex"},
+	} {
+		if err := st.UpsertAgent(ctx, a); err != nil {
+			t.Fatal(err)
+		}
+		if err := st.CreateRun(ctx, &domain.Run{ID: "run_" + a.ID, WorkspaceID: "ws_default", AgentID: a.ID, Status: domain.RunSucceeded, CreatedAt: time.Now()}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	runs, _, err := st.PageRuns(ctx, RunFilter{ExcludeRole: "assistant"}, Page{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(runs) != 1 || runs[0].ID != "run_agt_dev" {
+		t.Fatalf("runs = %d, first %v", len(runs), runs)
+	}
+}
