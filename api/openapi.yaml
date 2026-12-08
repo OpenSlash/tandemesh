@@ -726,6 +726,57 @@ paths:
         "403": { description: The machine's owner turned remote terminals off }
         "404": { description: Machine not found }
         "422": { description: No online execution machine }
+  /api/v1/terminal-sessions/{id}/ws:
+    get:
+      summary: Stream a terminal over a WebSocket
+      description: |
+        Upgrades to a WebSocket of JSON frames. The plane sends
+        `{"type":"terminal","terminal":TerminalSession}` first and on every
+        state or program status change, and `{"type":"output","seq":n,"data":s}`
+        for output after `after`, then for new output. The client sends
+        `{"type":"input","data":s}` and `{"type":"resize","cols":c,"rows":r}`.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: after, in: query, schema: { type: integer }, description: Last output sequence the client has }
+      responses:
+        "101": { description: Switching to the WebSocket }
+        "404": { description: Terminal session not found }
+  /api/v1/agentd/terminals/{id}/ws:
+    get:
+      summary: agentd's WebSocket for a running terminal
+      description: |
+        agentd sends `{"type":"output","data":s}`; the plane sends input,
+        resize and `{"type":"close"}` frames as they happen. Without it agentd
+        posts output and polls input over HTTP.
+      security: [{ machineToken: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "101": { description: Switching to the WebSocket }
+        "404": { description: Terminal session not found }
+        "410": { description: Terminal session closed }
+  /api/v1/terminal-sessions/{id}/resize:
+    post:
+      summary: Resize a terminal's screen to fit its viewer
+      description: |
+        agentd applies the size with its next input poll. With several viewers
+        the last resize wins.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [cols, rows]
+              properties:
+                cols: { type: integer, minimum: 2, maximum: 500 }
+                rows: { type: integer, minimum: 1, maximum: 200 }
+      responses:
+        "200": { description: Recorded }
+        "400": { description: Size out of range (E_SIZE) }
+        "404": { description: Terminal session not found }
   /api/v1/terminal-sessions/{id}/status/seen:
     post:
       summary: Clear finished and failed program status a person has now seen

@@ -168,6 +168,39 @@ type terminalInputRequest struct {
 	Data string `json:"data"`
 }
 
+type terminalResizeRequest struct {
+	Cols int `json:"cols"`
+	Rows int `json:"rows"`
+}
+
+// resizeTerminal sets the size of the terminal's screen to fit its viewer.
+// With several viewers the last one to resize wins, as in tmux.
+func (s *Server) resizeTerminal(w http.ResponseWriter, r *http.Request) {
+	t, err := s.store.GetTerminalSession(r.Context(), chi.URLParam(r, "id"))
+	if err != nil || t == nil {
+		writeErr(w, http.StatusNotFound, "E_NOT_FOUND", "terminal session not found")
+		return
+	}
+	if !s.requireWorkspace(w, r, t.WorkspaceID) {
+		return
+	}
+	var req terminalResizeRequest
+	if err := decodeJSON(w, r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, "E_BODY", err.Error())
+		return
+	}
+	if req.Cols < 2 || req.Cols > 500 || req.Rows < 1 || req.Rows > 200 {
+		writeErr(w, http.StatusBadRequest, "E_SIZE", "cols must be 2-500 and rows 1-200")
+		return
+	}
+	if err := s.store.SetTerminalSize(r.Context(), t.ID, req.Cols, req.Rows); err != nil {
+		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+		return
+	}
+	s.terms.toAgent(t.ID, terminalFrame{Type: "resize", Cols: req.Cols, Rows: req.Rows})
+	writeJSON(w, http.StatusOK, map[string]int{"cols": req.Cols, "rows": req.Rows})
+}
+
 func (s *Server) terminalInput(w http.ResponseWriter, r *http.Request) {
 	t, err := s.store.GetTerminalSession(r.Context(), chi.URLParam(r, "id"))
 	if err != nil || t == nil {
@@ -186,7 +219,7 @@ func (s *Server) terminalInput(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "E_BODY", err.Error())
 		return
 	}
-	if err := s.store.AppendTerminalInput(r.Context(), t.ID, req.Data); err != nil {
+	if err := s.terminalInputTo(r.Context(), t.ID, req.Data); err != nil {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 		return
 	}
@@ -232,6 +265,8 @@ func (s *Server) closeTerminalSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.programEnded(r.Context(), t.ID)
+	s.closeTerminalAgent(t.ID)
+	s.terminalChanged(r.Context(), t.ID)
 	writeJSON(w, http.StatusOK, map[string]string{"status": "closed"})
 }
 
@@ -251,6 +286,7 @@ func (s *Server) seenTerminalStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.closeTerminalNotices(r.Context(), t.ID, domain.ProgramError)
+	s.terminalChanged(r.Context(), t.ID)
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
@@ -302,7 +338,8 @@ func (s *Server) agentdTerminalInput(w http.ResponseWriter, r *http.Request) {
 	if inputs == nil {
 		inputs = []domain.TerminalInput{}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"inputs": inputs})
+	// The size rides along so a resize needs no channel of its own.
+	writeJSON(w, http.StatusOK, map[string]any{"inputs": inputs, "cols": t.Cols, "rows": t.Rows})
 }
 
 type agentdTerminalOutputRequest struct {
@@ -316,7 +353,7 @@ func (s *Server) agentdTerminalOutput(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.Data != "" {
-		if _, err := s.store.AppendTerminalOutput(r.Context(), chi.URLParam(r, "id"), req.Data); err != nil {
+		if err := s.terminalOutputFrom(r.Context(), chi.URLParam(r, "id"), req.Data); err != nil {
 			writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 			return
 		}
@@ -346,6 +383,7 @@ func (s *Server) agentdTerminalState(w http.ResponseWriter, r *http.Request) {
 	if status != "running" {
 		s.programEnded(r.Context(), chi.URLParam(r, "id"))
 	}
+	s.terminalChanged(r.Context(), chi.URLParam(r, "id"))
 	writeJSON(w, http.StatusOK, map[string]string{"status": status})
 }
 
@@ -383,6 +421,7 @@ func (s *Server) agentdTerminalStatus(w http.ResponseWriter, r *http.Request) {
 		}
 		s.noticeProgramStatus(ctx, t, *e.Report, prev)
 	}
+	s.terminalChanged(ctx, t.ID)
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
@@ -418,7 +457,8 @@ func (s *Server) noticeProgramStatus(ctx context.Context, t *domain.TerminalSess
 	if detail == "" {
 		detail = r.Title
 	}
-	link := "/machines/" + t.MachineID
+	// Straight to the terminal: Direct lists terminals not tied to a session.
+	link := "/conversations?terminal=" + t.ID
 	if t.AgentSessionID != "" {
 		link = "/sessions?scope=all&session=" + t.AgentSessionID
 	}

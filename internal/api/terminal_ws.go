@@ -1,0 +1,347 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"strconv"
+	"sync"
+	"time"
+
+	"github.com/coder/websocket"
+	"github.com/go-chi/chi/v5"
+
+	"github.com/OpenSlash/tandemesh/internal/domain"
+)
+
+// Terminals stream over WebSockets: agentd keeps one per running terminal,
+// each viewer one per open panel, and the plane relays between them. Output
+// is still stored first, so a viewer that reconnects replays what it missed
+// and agentd's HTTP endpoints keep working for daemons without the socket.
+
+// terminalFrame is one message on a terminal socket, either way.
+type terminalFrame struct {
+	Type     string                  `json:"type"` // input, output, resize, terminal, close
+	Data     string                  `json:"data,omitempty"`
+	Seq      int                     `json:"seq,omitempty"`
+	Cols     int                     `json:"cols,omitempty"`
+	Rows     int                     `json:"rows,omitempty"`
+	Terminal *domain.TerminalSession `json:"terminal,omitempty"`
+}
+
+// terminalFrameLimit bounds one frame; agentd reads the PTY 32 KiB at a time.
+const terminalFrameLimit = 1 << 20
+
+// A viewer that falls this far behind is dropped; it reconnects and replays.
+const terminalViewerBuffer = 256
+
+type terminalPeer struct {
+	conn *websocket.Conn
+	send chan []byte
+	done chan struct{}
+	once sync.Once
+}
+
+func newTerminalPeer(conn *websocket.Conn) *terminalPeer {
+	return &terminalPeer{conn: conn, send: make(chan []byte, terminalViewerBuffer), done: make(chan struct{})}
+}
+
+func (p *terminalPeer) stop() { p.once.Do(func() { close(p.done) }) }
+
+// offer queues a frame without blocking the relay; a peer that cannot keep
+// up is stopped.
+func (p *terminalPeer) offer(data []byte) {
+	select {
+	case p.send <- data:
+	case <-p.done:
+	default:
+		p.stop()
+	}
+}
+
+// pump writes queued frames until the peer stops or the socket fails.
+func (p *terminalPeer) pump() {
+	defer p.stop()
+	ping := time.NewTicker(25 * time.Second)
+	defer ping.Stop()
+	for {
+		select {
+		case <-p.done:
+			return
+		case data := <-p.send:
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			err := p.conn.Write(ctx, websocket.MessageText, data)
+			cancel()
+			if err != nil {
+				return
+			}
+		case <-ping.C:
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			err := p.conn.Ping(ctx)
+			cancel()
+			if err != nil {
+				return
+			}
+		}
+	}
+}
+
+type terminalRoom struct {
+	agent   *terminalPeer
+	viewers map[*terminalPeer]struct{}
+}
+
+// terminalHub is the in-memory relay of terminal sockets.
+type terminalHub struct {
+	mu    sync.Mutex
+	rooms map[string]*terminalRoom
+}
+
+func newTerminalHub() *terminalHub { return &terminalHub{rooms: map[string]*terminalRoom{}} }
+
+func (h *terminalHub) room(id string) *terminalRoom {
+	r := h.rooms[id]
+	if r == nil {
+		r = &terminalRoom{viewers: map[*terminalPeer]struct{}{}}
+		h.rooms[id] = r
+	}
+	return r
+}
+
+func (h *terminalHub) dropIfEmpty(id string) {
+	if r := h.rooms[id]; r != nil && r.agent == nil && len(r.viewers) == 0 {
+		delete(h.rooms, id)
+	}
+}
+
+// toAgent sends a frame to the terminal's agentd and reports whether one is
+// connected.
+func (h *terminalHub) toAgent(id string, f terminalFrame) bool {
+	data, err := json.Marshal(f)
+	if err != nil {
+		return false
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	r := h.rooms[id]
+	if r == nil || r.agent == nil {
+		return false
+	}
+	r.agent.offer(data)
+	return true
+}
+
+func (h *terminalHub) toViewers(id string, f terminalFrame) {
+	data, err := json.Marshal(f)
+	if err != nil {
+		return
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if r := h.rooms[id]; r != nil {
+		for v := range r.viewers {
+			v.offer(data)
+		}
+	}
+}
+
+// terminalInputTo delivers input to the terminal: straight to its agentd
+// over the socket, or stored for an agentd that polls.
+func (s *Server) terminalInputTo(ctx context.Context, id, data string) error {
+	if s.terms.toAgent(id, terminalFrame{Type: "input", Data: data}) {
+		return nil
+	}
+	return s.store.AppendTerminalInput(ctx, id, data)
+}
+
+// terminalOutputFrom stores output and passes it to the terminal's viewers.
+func (s *Server) terminalOutputFrom(ctx context.Context, id, data string) error {
+	seq, err := s.store.AppendTerminalOutput(ctx, id, data)
+	if err != nil {
+		return err
+	}
+	s.terms.toViewers(id, terminalFrame{Type: "output", Seq: seq, Data: data})
+	return nil
+}
+
+// terminalChanged tells viewers the terminal's state or program status moved.
+func (s *Server) terminalChanged(ctx context.Context, id string) {
+	t, err := s.store.GetTerminalSession(ctx, id)
+	if err != nil || t == nil {
+		return
+	}
+	if err := s.attachProgramStatus(ctx, t); err != nil {
+		return
+	}
+	s.terms.toViewers(id, terminalFrame{Type: "terminal", Terminal: t})
+}
+
+// viewTerminal streams a terminal to a browser: the session, output after
+// ?after=, then everything new. Input and resizes come back the same way.
+func (s *Server) viewTerminal(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	t, err := s.store.GetTerminalSession(ctx, chi.URLParam(r, "id"))
+	if err != nil || t == nil {
+		writeErr(w, http.StatusNotFound, "E_NOT_FOUND", "terminal session not found")
+		return
+	}
+	if !s.requireWorkspace(w, r, t.WorkspaceID) {
+		return
+	}
+	// The desktop app proxies to a remote plane under another Host, so the
+	// origin cannot be matched; the credential checked above is the boundary,
+	// as for live hosts' sockets.
+	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
+	if err != nil {
+		return
+	}
+	conn.SetReadLimit(terminalFrameLimit)
+	peer := newTerminalPeer(conn)
+	s.terms.mu.Lock()
+	s.terms.room(t.ID).viewers[peer] = struct{}{}
+	s.terms.mu.Unlock()
+	defer func() {
+		peer.stop()
+		s.terms.mu.Lock()
+		if room := s.terms.rooms[t.ID]; room != nil {
+			delete(room.viewers, peer)
+			s.terms.dropIfEmpty(t.ID)
+		}
+		s.terms.mu.Unlock()
+		_ = conn.CloseNow()
+	}()
+	go peer.pump()
+
+	// Joined before the replay, so nothing falls between the two; the
+	// viewer skips sequences it already has.
+	if err := s.attachProgramStatus(ctx, t); err == nil {
+		if data, err := json.Marshal(terminalFrame{Type: "terminal", Terminal: t}); err == nil {
+			peer.offer(data)
+		}
+	}
+	after, _ := strconv.Atoi(r.URL.Query().Get("after"))
+	events, err := s.store.TerminalOutputSince(ctx, t.ID, after)
+	if err != nil {
+		return
+	}
+	for _, e := range events {
+		data, err := json.Marshal(terminalFrame{Type: "output", Seq: e.Seq, Data: e.Data})
+		if err != nil {
+			continue
+		}
+		select {
+		case peer.send <- data: // the replay waits for the writer rather than dropping
+		case <-peer.done:
+			return
+		}
+	}
+
+	go func() {
+		<-peer.done
+		_ = conn.CloseNow()
+	}()
+	for {
+		_, data, err := conn.Read(ctx)
+		if err != nil {
+			return
+		}
+		var f terminalFrame
+		if json.Unmarshal(data, &f) != nil {
+			continue
+		}
+		switch f.Type {
+		case "input":
+			if f.Data != "" {
+				if err := s.terminalInputTo(ctx, t.ID, f.Data); err != nil {
+					s.log.Warn("terminal input", "terminal", t.ID, "err", err)
+				}
+			}
+		case "resize":
+			if f.Cols < 2 || f.Cols > 500 || f.Rows < 1 || f.Rows > 200 {
+				continue
+			}
+			if err := s.store.SetTerminalSize(ctx, t.ID, f.Cols, f.Rows); err != nil {
+				s.log.Warn("terminal resize", "terminal", t.ID, "err", err)
+				continue
+			}
+			s.terms.toAgent(t.ID, terminalFrame{Type: "resize", Cols: f.Cols, Rows: f.Rows})
+		}
+	}
+}
+
+// agentdTerminalSocket is agentd's side of a running terminal: output in,
+// input, resizes and close out.
+func (s *Server) agentdTerminalSocket(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	t, err := s.store.GetTerminalSession(ctx, chi.URLParam(r, "id"))
+	if err != nil || t == nil {
+		writeErr(w, http.StatusNotFound, "E_NOT_FOUND", "terminal session not found")
+		return
+	}
+	if t.Status == "closed" {
+		writeErr(w, http.StatusGone, "E_TERMINAL_DONE", "terminal session closed")
+		return
+	}
+	// Daemons are not browsers; machineAuth checked the token and that the
+	// terminal is this machine's.
+	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
+	if err != nil {
+		return
+	}
+	conn.SetReadLimit(terminalFrameLimit)
+	peer := newTerminalPeer(conn)
+	s.terms.mu.Lock()
+	room := s.terms.room(t.ID)
+	if room.agent != nil {
+		room.agent.stop() // a reconnect replaces the old socket
+	}
+	room.agent = peer
+	s.terms.mu.Unlock()
+	defer func() {
+		peer.stop()
+		s.terms.mu.Lock()
+		if room := s.terms.rooms[t.ID]; room != nil && room.agent == peer {
+			room.agent = nil
+			s.terms.dropIfEmpty(t.ID)
+		}
+		s.terms.mu.Unlock()
+		_ = conn.CloseNow()
+	}()
+	go peer.pump()
+
+	// What was asked while it was not connected.
+	if data, err := json.Marshal(terminalFrame{Type: "resize", Cols: t.Cols, Rows: t.Rows}); err == nil && t.Cols > 0 && t.Rows > 0 {
+		peer.offer(data)
+	}
+	if pending, err := s.store.TakeTerminalInputs(ctx, t.ID); err == nil {
+		for _, in := range pending {
+			if data, err := json.Marshal(terminalFrame{Type: "input", Data: in.Data}); err == nil {
+				peer.offer(data)
+			}
+		}
+	}
+
+	go func() {
+		<-peer.done
+		_ = conn.CloseNow()
+	}()
+	for {
+		_, data, err := conn.Read(ctx)
+		if err != nil {
+			return
+		}
+		var f terminalFrame
+		if json.Unmarshal(data, &f) != nil || f.Type != "output" || f.Data == "" {
+			continue
+		}
+		if err := s.terminalOutputFrom(ctx, t.ID, f.Data); err != nil {
+			s.log.Warn("terminal output", "terminal", t.ID, "err", err)
+		}
+	}
+}
+
+// closeTerminalAgent tells agentd to end the shell now rather than at its
+// next poll.
+func (s *Server) closeTerminalAgent(id string) {
+	s.terms.toAgent(id, terminalFrame{Type: "close"})
+}

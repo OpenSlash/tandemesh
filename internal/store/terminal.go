@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"time"
 
 	"github.com/oklog/ulid/v2"
@@ -110,6 +111,15 @@ func (s *Store) SetTerminalStatus(ctx context.Context, id, status string, exitCo
 	_, err := s.db.ExecContext(ctx, `UPDATE terminal_sessions SET status = ?, exit_code = ?, last_seen_ms = ? WHERE id = ?`,
 		status, code, ms(time.Now().UTC()), id)
 	return err
+}
+
+// SetTerminalSize records the size the terminal's viewer wants; agentd
+// picks it up with the next input poll.
+func (s *Store) SetTerminalSize(ctx context.Context, id string, cols, rows int) error {
+	if _, err := s.db.ExecContext(ctx, `UPDATE terminal_sessions SET cols = ?, rows = ? WHERE id = ?`, cols, rows, id); err != nil {
+		return fmt.Errorf("set terminal size: %w", err)
+	}
+	return nil
 }
 
 // AppendTerminalOutput stores one output chunk and returns its sequence.

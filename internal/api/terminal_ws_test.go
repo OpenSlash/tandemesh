@@ -1,0 +1,93 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/coder/websocket"
+
+	"github.com/OpenSlash/tandemesh/internal/domain"
+)
+
+func readTerminalFrame(t *testing.T, ctx context.Context, conn *websocket.Conn, want string) terminalFrame {
+	t.Helper()
+	for {
+		_, raw, err := conn.Read(ctx)
+		if err != nil {
+			t.Fatalf("waiting for %s: %v", want, err)
+		}
+		var f terminalFrame
+		if err := json.Unmarshal(raw, &f); err != nil {
+			t.Fatal(err)
+		}
+		if f.Type == want {
+			return f
+		}
+	}
+}
+
+func TestTerminalSocketsRelayBothWays(t *testing.T) {
+	ts, st := newTestServerWithStore(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := st.UpsertMachine(ctx, &domain.Machine{ID: "mch_term", Name: "terminal host", Status: "online", Concurrency: 1}); err != nil {
+		t.Fatal(err)
+	}
+	mtk := testMachineToken(t, st, "mch_term")
+	term := postJSON[domain.TerminalSession](t, ts.URL+"/api/v1/terminal-sessions", map[string]any{"workspaceId": "ws_default", "machineId": "mch_term", "cols": 100, "rows": 30})
+	machineDo[map[string]string](t, http.MethodPost, ts.URL+"/api/v1/agentd/terminals/"+term.ID+"/state", mtk, map[string]any{"status": "running"})
+	// Output from before anyone watched, posted the old way.
+	machineDo[map[string]string](t, http.MethodPost, ts.URL+"/api/v1/agentd/terminals/"+term.ID+"/output", mtk, map[string]any{"data": "welcome\r\n"})
+
+	base := "ws" + strings.TrimPrefix(ts.URL, "http")
+	agent, _, err := websocket.Dial(ctx, base+"/api/v1/agentd/terminals/"+term.ID+"/ws",
+		&websocket.DialOptions{HTTPHeader: http.Header{machineTokenHeader: {mtk}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer agent.CloseNow()
+	if f := readTerminalFrame(t, ctx, agent, "resize"); f.Cols != 100 || f.Rows != 30 {
+		t.Fatalf("agentd starts at %dx%d", f.Cols, f.Rows)
+	}
+
+	viewer, _, err := websocket.Dial(ctx, base+"/api/v1/terminal-sessions/"+term.ID+"/ws?after=0", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer viewer.CloseNow()
+	if f := readTerminalFrame(t, ctx, viewer, "terminal"); f.Terminal == nil || f.Terminal.ID != term.ID {
+		t.Fatalf("first frame = %+v", f)
+	}
+	if f := readTerminalFrame(t, ctx, viewer, "output"); f.Data != "welcome\r\n" || f.Seq != 1 {
+		t.Fatalf("replay = %+v", f)
+	}
+
+	send := func(conn *websocket.Conn, f terminalFrame) {
+		raw, _ := json.Marshal(f)
+		if err := conn.Write(ctx, websocket.MessageText, raw); err != nil {
+			t.Fatal(err)
+		}
+	}
+	send(viewer, terminalFrame{Type: "input", Data: "ls\r"})
+	if f := readTerminalFrame(t, ctx, agent, "input"); f.Data != "ls\r" {
+		t.Fatalf("agentd got %+v", f)
+	}
+	send(viewer, terminalFrame{Type: "resize", Cols: 80, Rows: 24})
+	if f := readTerminalFrame(t, ctx, agent, "resize"); f.Cols != 80 || f.Rows != 24 {
+		t.Fatalf("agentd resize %+v", f)
+	}
+	send(agent, terminalFrame{Type: "output", Data: "file.txt\r\n"})
+	if f := readTerminalFrame(t, ctx, viewer, "output"); f.Data != "file.txt\r\n" || f.Seq != 2 {
+		t.Fatalf("viewer got %+v", f)
+	}
+
+	postJSON[map[string]string](t, ts.URL+"/api/v1/terminal-sessions/"+term.ID+"/close", nil)
+	readTerminalFrame(t, ctx, agent, "close")
+	if f := readTerminalFrame(t, ctx, viewer, "terminal"); f.Terminal.Status != "closed" {
+		t.Fatalf("viewer sees status %q", f.Terminal.Status)
+	}
+}

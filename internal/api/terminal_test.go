@@ -158,6 +158,7 @@ func TestTerminalProgramStatus(t *testing.T) {
 		}](t, ts.URL+"/api/v1/attention").Items
 	}
 	unreadTerminalNotices := func() int {
+		t.Helper()
 		items, _, err := st.ListNotifications(ctx, []string{"ws_default"}, "", true, store.Page{})
 		if err != nil {
 			t.Fatal(err)
@@ -165,6 +166,9 @@ func TestTerminalProgramStatus(t *testing.T) {
 		n := 0
 		for _, item := range items {
 			if item.Type == "terminal.blocked" || item.Type == "terminal.error" {
+				if item.Link != "/conversations?terminal="+term.ID {
+					t.Errorf("notice link = %q, want the terminal in Direct", item.Link)
+				}
 				n++
 			}
 		}
@@ -203,5 +207,32 @@ func TestTerminalProgramStatus(t *testing.T) {
 	postJSON[map[string]string](t, ts.URL+"/api/v1/terminal-sessions/"+term.ID+"/status/seen", nil)
 	if got := getAt[domain.TerminalSession](t, ts.URL+"/api/v1/terminal-sessions/"+term.ID); len(got.ProgramStatus) != 0 {
 		t.Fatalf("seen kept: %+v", got.ProgramStatus)
+	}
+}
+
+func TestTerminalResizeReachesAgentd(t *testing.T) {
+	ts, st := newTestServerWithStore(t)
+	if err := st.UpsertMachine(context.Background(), &domain.Machine{ID: "mch_term", Name: "terminal host", Status: "online", Concurrency: 1}); err != nil {
+		t.Fatal(err)
+	}
+	mtk := testMachineToken(t, st, "mch_term")
+	term := postJSON[domain.TerminalSession](t, ts.URL+"/api/v1/terminal-sessions", map[string]any{"workspaceId": "ws_default", "machineId": "mch_term", "cols": 120, "rows": 32})
+	postJSON[map[string]int](t, ts.URL+"/api/v1/terminal-sessions/"+term.ID+"/resize", map[string]any{"cols": 98, "rows": 41})
+	poll := machineDo[struct {
+		Cols int `json:"cols"`
+		Rows int `json:"rows"`
+	}](t, http.MethodGet, ts.URL+"/api/v1/agentd/terminals/"+term.ID+"/input", mtk, nil)
+	if poll.Cols != 98 || poll.Rows != 41 {
+		t.Fatalf("agentd sees %dx%d, want 98x41", poll.Cols, poll.Rows)
+	}
+
+	body, _ := json.Marshal(map[string]any{"cols": 0, "rows": 41})
+	resp, err := http.Post(ts.URL+"/api/v1/terminal-sessions/"+term.ID+"/resize", "application/json", bytes.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("zero cols: status %d, want 400", resp.StatusCode)
 	}
 }

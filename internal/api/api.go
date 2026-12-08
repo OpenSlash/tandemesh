@@ -49,6 +49,7 @@ type Server struct {
 	sched        *scheduler.Scheduler
 	hub          *hub.Hub
 	live         *liveHub
+	terms        *terminalHub
 	jobWake      jobWake
 	integrations *integration.Registry
 	vault        *credentials.Vault
@@ -74,7 +75,7 @@ func (s *Server) ConfigureGitHubApp(app *githubapp.Client) { s.githubApp = app }
 func New(cfg config.Config, st *store.Store, sch *scheduler.Scheduler, h *hub.Hub, reg *integration.Registry, vault *credentials.Vault, log *slog.Logger) *Server {
 	slots := min(max(cfg.ImportConcurrency, 1), 8)
 	var resolver tenancy.Resolver = tenancy.Local{Store: st, User: cfg.User}
-	server := &Server{cfg: cfg, tenancy: resolver, store: st, sched: sch, hub: h, integrations: reg, vault: vault, log: log, live: newLiveHub(), debounceState: debounceState{at: map[string]time.Time{}}, reminderState: reminderState{reminded: map[string]time.Time{}}, importSlots: make(chan struct{}, slots), importConns: map[string]chan struct{}{}}
+	server := &Server{cfg: cfg, tenancy: resolver, store: st, sched: sch, hub: h, integrations: reg, vault: vault, log: log, live: newLiveHub(), terms: newTerminalHub(), debounceState: debounceState{at: map[string]time.Time{}}, reminderState: reminderState{reminded: map[string]time.Time{}}, importSlots: make(chan struct{}, slots), importConns: map[string]chan struct{}{}}
 	go server.reapLiveHosts()
 	return server
 }
@@ -318,12 +319,15 @@ func (s *Server) Router() http.Handler {
 		r.Post("/terminal-sessions/{id}/input", s.terminalInput)
 		r.Get("/terminal-sessions/{id}/output", s.terminalOutput)
 		r.Post("/terminal-sessions/{id}/close", s.closeTerminalSession)
+		r.Post("/terminal-sessions/{id}/resize", s.resizeTerminal)
+		r.Get("/terminal-sessions/{id}/ws", s.viewTerminal)
 		r.Post("/terminal-sessions/{id}/status/seen", s.seenTerminalStatus)
 		r.Get("/agentd/terminals", s.agentdTerminals)
 		r.Get("/agentd/terminals/{id}/input", s.agentdTerminalInput)
 		r.Post("/agentd/terminals/{id}/output", s.agentdTerminalOutput)
 		r.Post("/agentd/terminals/{id}/state", s.agentdTerminalState)
 		r.Post("/agentd/terminals/{id}/status", s.agentdTerminalStatus)
+		r.Get("/agentd/terminals/{id}/ws", s.agentdTerminalSocket)
 		r.Get("/groups", s.listGroups)
 		r.Post("/groups", s.createGroup)
 		r.Get("/groups/{id}", s.getGroup)
