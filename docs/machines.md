@@ -145,10 +145,21 @@ in the folder you choose and relays the conversation through the plane, so the m
 needs to reach the plane. Closing the conversation stops the agent there. Machines running an
 agentd older than this feature are told to upgrade first.
 
+The list holds the conversations of every workspace and shows what each is doing: working on a turn, waiting for you to approve a
+tool call, or idle. Quitting the desktop app or stopping agentd stops its conversations' agents
+too; open a conversation again to resume it. Chats with the Tandemesh assistant are not listed
+here: they have their own **Assistant** page in the sidebar, with their history. Assistant runs stay out of the
+**Runs** list too, unless they wait on you.
+
+A chat's agent (an assistant chat or an agent session) keeps running on its machine for ten minutes
+after each reply, so the next message starts at once instead of launching the agent again. It
+stops sooner when the chat is stopped, when a turn fails, or when agentd quits.
+
 In the input box, `/` lists the agent's commands and `@` finds files in the conversation's
 folder; both come from that machine. In the desktop app, when the conversation runs on this
 computer, the paperclip adds files from anywhere on it through the system file chooser. The model menu lists the models the agent offers and
-switches between them. While the agent works, the send button stops the turn; typing a message
+switches between them. Codex and Claude Code run natively and also switch their permission and
+sandbox modes; other runtimes run over ACP and offer only the models they report. While the agent works, the send button stops the turn; typing a message
 instead queues it for when the turn ends.
 
 ## When a machine stops mid-run

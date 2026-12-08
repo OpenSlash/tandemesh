@@ -57,9 +57,10 @@ If none answers, the app shows **Cannot reach the desktop** with three ways forw
 - pick another saved address, or type a new one such as `http://192.168.1.20:8080`;
 - **Pair again**, for example after the plane moved to another computer.
 
-If the connection drops while you use the app, a banner at the top says it is reconnecting. The
-app retries every 15 seconds and when you bring it back to the foreground; tap the banner to
-retry at once.
+If the connection drops while you use the app, or while the app checks it again after you bring
+it back to the foreground, the screen dims and shows that it is reconnecting. The app retries every
+5 seconds; after about half a minute without an answer it shows the screen above, where you can
+retry, pick another address or pair again.
 
 **Settings → Addresses** in the app lists the saved addresses. Tap one to switch to it, or add
 a new one.
@@ -70,7 +71,7 @@ The **Tasks** tab has three views:
 
 - **My work** is your inbox across all workspaces, as on the web. Unread tasks have a dot.
   Swipe a task left to move it to **Later** or **Cleared**, or back to the inbox.
-- **Tasks** lists the tasks of the current workspace; tap the workspace name to switch.
+- **Tasks** lists the tasks of the current workspace.
 - **Runs** lists runs across all workspaces, newest first. Filter by status, or choose
   **Needs you** for the runs waiting on you.
 
@@ -82,16 +83,39 @@ On a run you can view its changes, open the issue or ticket it works on, cancel 
 runs, or retry it once it failed or was cancelled; the retry opens as a new run. While the run
 is in progress its status and transcript update every few seconds.
 
-## Sessions
+## Workspaces
 
-The **Sessions** tab has three views: **Chats** are live conversations with an agent on one of
-your machines, **Agent sessions** are the sessions of the current workspace, and **Needs you**
-lists the runs and sessions waiting on you across all workspaces, oldest first, with the
-reason: an approval, a question, a failed run you have not looked at, or a run that lost its
-machine. The badge on the tab counts them.
+The **Tasks** and **Agents** tabs follow the current workspace, shown in a row of its own at
+the top; tap it to switch. **Direct** and **Assistant** span every workspace and do not show it.
 
-Open one to act on it: approve or deny the tool call, answer the question, or mark the failure
-as seen. Once nothing waits on it, it leaves the list.
+## Agents
+
+The **Agents** tab has three views, as the desktop and web app has them:
+
+- **Agents** lists the agents of the current workspace; open one to see its sessions or start a
+  new one.
+- **Groups** lists the workspace's groups; open one to see its members and their roles, and a
+  member to see its sessions.
+- **Needs you** lists the runs and sessions waiting on you across all workspaces, oldest first,
+  with the reason: an approval, a question, a failed run you have not looked at, or a run that
+  lost its machine. The badge on the tab counts them. Open one to act on it: approve or deny
+  the tool call, answer the question, or mark the failure as seen. Once nothing waits on it, it
+  leaves the list.
+
+Agent replies render their Markdown: headings, lists, code blocks, tables and links.
+
+## Direct
+
+The **Direct** tab lists live conversations with an agent on one of your machines, from every
+workspace. Each row shows what the session is doing: **working**, **needs approval**, **idle**,
+or offline. Inside a conversation the same status shows under its title.
+
+## Assistant
+
+The **Assistant** tab opens on your chat with the Tandemesh assistant, kept apart from direct
+conversations and agent sessions. The clock button lists earlier chats, each named after its
+first message; the pen button starts a new one. Set the assistant up first from the desktop or
+web app (**Assistant** in the sidebar).
 
 ## Notifications
 
