@@ -22,7 +22,7 @@ turn it on later in **Settings → Privacy & Security → Local Network**.
 ### Over Tailscale without the Tailscale app
 
 When the plane runs its [built-in Tailscale node](plane.md#reach-the-plane-over-tailscale-without-the-tailscale-app),
-the iOS and HarmonyOS apps can join the tailnet themselves, with no Tailscale app and no VPN:
+the iOS, Android and HarmonyOS apps can join the tailnet themselves, with no Tailscale app and no VPN:
 
 1. On the pairing screen, or later in **Settings**, open **Tailscale (built in)** and choose
    **Turn on**. For Headscale, enter its URL first.
@@ -36,10 +36,11 @@ over plain HTTP; nothing else on the phone uses it. **Turn off** stops it; the T
 keeps working for those addresses as before.
 
 Builds from source include the node only when it was built first; otherwise the card does
-not appear. iOS: `scripts/build-mobile-tailnet.sh` (needs Go and gomobile). HarmonyOS:
+not appear. iOS: `scripts/build-mobile-tailnet.sh` (needs Go and gomobile). Android:
+`scripts/build-mobile-tailnet.sh android` (also needs `ANDROID_HOME` with an NDK). HarmonyOS:
 `scripts/build-ohos-tailnet.sh` (needs Go built from
 [openharmony-go](https://github.com/OpenSlash/openharmony-go) and DevEco Studio;
-arm64 devices only, not the emulator). Android does not have it yet.
+arm64 devices only, not the emulator).
 
 Without the built-in node, install a Tailscale client on the phone instead, sign it in to the
 same tailnet, and pair as usual. Tailscale publishes no HarmonyOS client; the community ones

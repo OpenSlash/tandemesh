@@ -1,6 +1,7 @@
 #!/bin/sh
 # Builds the embedded Tailscale node for the mobile app from pkg/mobiletailnet:
 #   ios      -> apps/mobile/ios/Tailnet/Tailnet.xcframework
+#   android  -> apps/mobile/android/app/libs/tailnet.aar (needs ANDROID_HOME with an NDK)
 # Needs gomobile: go install golang.org/x/mobile/cmd/gomobile@latest golang.org/x/mobile/cmd/gobind@latest
 set -eu
 cd "$(dirname "$0")/.."
@@ -10,5 +11,11 @@ case "$target" in
     gomobile bind -target ios,iossimulator -iosversion 15.1 \
       -o apps/mobile/ios/Tailnet/Tailnet.xcframework ./pkg/mobiletailnet
     ;;
-  *) echo "usage: $0 [ios]" >&2; exit 2 ;;
+  android)
+    mkdir -p apps/mobile/android/app/libs
+    gomobile bind -target android/arm64,android/amd64 -androidapi 24 \
+      -o apps/mobile/android/app/libs/tailnet.aar ./pkg/mobiletailnet
+    rm -f apps/mobile/android/app/libs/tailnet-sources.jar
+    ;;
+  *) echo "usage: $0 [ios|android]" >&2; exit 2 ;;
 esac

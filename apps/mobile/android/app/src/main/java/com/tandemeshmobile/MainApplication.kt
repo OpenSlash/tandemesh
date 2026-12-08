@@ -4,6 +4,7 @@ import android.app.Application
 import com.facebook.react.PackageList
 import com.facebook.react.ReactApplication
 import com.facebook.react.ReactHost
+import com.facebook.react.ReactPackage
 import com.facebook.react.ReactNativeApplicationEntryPoint.loadReactNative
 import com.facebook.react.defaults.DefaultReactHost.getDefaultReactHost
 
@@ -14,8 +15,7 @@ class MainApplication : Application(), ReactApplication {
       context = applicationContext,
       packageList =
         PackageList(this).packages.apply {
-          // Packages that cannot be autolinked yet can be added manually here, for example:
-          // add(MyReactNativePackage())
+          tailnetPackage()?.let { add(it) }
         },
     )
   }
@@ -25,3 +25,10 @@ class MainApplication : Application(), ReactApplication {
     loadReactNative(this)
   }
 }
+
+// The built-in Tailscale node is in the build only when its library was built
+// first (scripts/build-mobile-tailnet.sh android); see app/build.gradle.
+private fun tailnetPackage(): ReactPackage? =
+  runCatching {
+    Class.forName("com.tandemeshmobile.tailnet.TandemeshTailnetPackage").getDeclaredConstructor().newInstance() as ReactPackage
+  }.getOrNull()
