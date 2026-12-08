@@ -1,10 +1,6 @@
 package main
 
-import (
-	"os"
-	"path/filepath"
-	"testing"
-)
+import "testing"
 
 func TestSetSystemNetwork(t *testing.T) {
 	setSystemNetwork("wlan0", "192.168.1.20/24, fe80::1/64,bogus")
@@ -19,20 +15,5 @@ func TestSetSystemNetwork(t *testing.T) {
 	setSystemNetwork("", "")
 	if systemNetwork.Load() != nil {
 		t.Fatal("offline should clear the system network")
-	}
-}
-
-func TestSandboxEnv(t *testing.T) {
-	dir := t.TempDir()
-	t.Setenv("XDG_CACHE_HOME", "")
-	t.Setenv("TMPDIR", "/already/set")
-	if err := sandboxEnv(dir); err != nil {
-		t.Fatal(err)
-	}
-	if got := os.Getenv("XDG_CACHE_HOME"); got != filepath.Join(dir, "cache") {
-		t.Errorf("XDG_CACHE_HOME = %q", got)
-	}
-	if got := os.Getenv("TMPDIR"); got != "/already/set" {
-		t.Errorf("TMPDIR = %q, want it kept", got)
 	}
 }

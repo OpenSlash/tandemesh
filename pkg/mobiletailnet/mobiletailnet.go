@@ -12,8 +12,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net"
+	"os"
+	"path/filepath"
 	"strconv"
 	"sync"
 
@@ -37,6 +40,9 @@ func Start(dir, hostname, controlURL, authKey string) error {
 	defer mu.Unlock()
 	if node != nil {
 		return nil
+	}
+	if err := sandboxEnv(dir); err != nil {
+		return err
 	}
 	// The default logger writes to stderr; an app may route it elsewhere
 	// (HarmonyOS sends it to hilog).
@@ -113,4 +119,23 @@ func portOf(addr string) (int, error) {
 		return 0, err
 	}
 	return strconv.Atoi(port)
+}
+
+// sandboxEnv points the cache and temporary directories under dir when the
+// app process has none (Android and HarmonyOS set neither HOME nor TMPDIR):
+// Tailscale keeps state there and panics without one.
+func sandboxEnv(dir string) error {
+	for _, v := range []struct{ name, sub string }{{"XDG_CACHE_HOME", "cache"}, {"TMPDIR", "tmp"}} {
+		if os.Getenv(v.name) != "" {
+			continue
+		}
+		d := filepath.Join(dir, v.sub)
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			return fmt.Errorf("tailnet %s: %w", v.sub, err)
+		}
+		if err := os.Setenv(v.name, d); err != nil {
+			return fmt.Errorf("tailnet %s: %w", v.sub, err)
+		}
+	}
+	return nil
 }
