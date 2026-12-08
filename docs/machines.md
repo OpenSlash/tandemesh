@@ -8,7 +8,9 @@ any other macOS, Linux or Windows computer can join without the app.
 1. In Tandemesh open **Machines → Connect machine**, pick the machine's system and, if offered,
    the plane address that machine can reach.
 2. Copy the command and run it on that machine as your normal user (not root or Administrator).
-   It holds a one-time token that expires after 30 minutes.
+   It holds a one-time token that expires after 30 minutes. The command installs agentd as a
+   service and waits until the machine is connected, showing any error (or a Tailscale sign-in
+   link, below) on the way. Ctrl-C stops the wait, not agentd.
 
 macOS and Linux:
 
@@ -64,7 +66,8 @@ plane's **Tailscale (built in)** address in **Connect machine**; the command the
 
 - with `--tailscale-authkey` it joins at once. Create a one-off key in your tailnet's admin
   console; the installer keeps it in the service definition, readable only by you.
-- without one it logs a sign-in link (`tandemesh-agentd logs`); open it and approve the device.
+- without one the connect command stops and shows a sign-in link; open it, approve the device, and
+  the command finishes once the machine is connected.
 
 The node keeps its identity in `tailscale-agentd/` next to `agentd.json`, so after a restart it is the
 same device and the same machine. agentd reaches the plane through a forwarder on a loopback
@@ -206,7 +209,8 @@ When a machine's agentd does not match the plane's version, **Machines** says so
 ## Manage agentd on the machine
 
 ```bash
-tandemesh-agentd status      # the service and the planes it joined
+tandemesh-agentd status      # the service, where it is in joining, and the planes it joined
+tandemesh-agentd wait        # wait until it has joined, showing any Tailscale sign-in link
 tandemesh-agentd logs        # follow the log
 tandemesh-agentd uninstall   # remove the service, saved tokens and the binary
 ```
