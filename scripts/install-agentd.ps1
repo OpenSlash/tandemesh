@@ -80,9 +80,16 @@ try {
   $trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
   $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1)
   Register-ScheduledTask -TaskName 'Tandemesh agentd' -Action $action -Trigger $trigger -Settings $settings -Force | Out-Null
+  $since = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
   Start-ScheduledTask -TaskName 'Tandemesh agentd'
   Write-Host "tandemesh-agentd runs at logon (scheduled task 'Tandemesh agentd'). Logs: $log"
 } catch {
   Write-Host "Could not register a logon task ($_); starting in the foreground..."
   & $dest -plane $Plane -token $Token -labels 'os=windows,arch=amd64' -runner acp -workdir $work "-terminal=$terminal" @tsArgs
+}
+# Wait here until the task has joined, so the Tailscale sign-in link and any
+# error show in this window; Ctrl-C leaves agentd running.
+if ($since -and [Environment]::UserInteractive) {
+  $waitFor = if ($tsArgs.Count -gt 0 -and -not $TailscaleAuthKey) { '15m' } else { '2m' }
+  & $dest wait -since $since -timeout $waitFor
 }

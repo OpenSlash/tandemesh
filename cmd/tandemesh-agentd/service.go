@@ -34,6 +34,8 @@ func runSubcommand(args []string, stdout, stderr io.Writer) (bool, int) {
 		return true, cmdStatus(stdout)
 	case "logs":
 		return true, cmdLogs(stdout, stderr)
+	case "wait":
+		return true, cmdWait(args[1:], stdout, stderr)
 	case "uninstall":
 		return true, cmdUninstall(stdout, stderr)
 	case "mcp-bridge":
@@ -49,6 +51,7 @@ Usage:
   tandemesh-agentd [flags]     run the daemon (see -help for flags)
   tandemesh-agentd status      show the service and the planes it joined
   tandemesh-agentd logs        follow the service log
+  tandemesh-agentd wait        wait until the service has joined, showing any sign-in link
   tandemesh-agentd uninstall   stop and remove the service and saved tokens
   tandemesh-agentd live        run one agent session on a local WebSocket
 
@@ -123,9 +126,9 @@ func serviceState() (string, bool) {
 func cmdStatus(stdout io.Writer) int {
 	state, _ := serviceState()
 	fmt.Fprintf(stdout, "Service:  %s\n", state)
-	path := defaultStatePath()
-	if v := os.Getenv("TANDEMESH_AGENTD_STATE"); v != "" {
-		path = v
+	path := agentdStatePath()
+	if p, ok := readProgress(progressPath(path)); ok {
+		fmt.Fprintf(stdout, "Progress: %s (%s)\n", describeProgress(p), time.UnixMilli(p.UpdatedAt).Format(time.DateTime))
 	}
 	planes := make([]string, 0)
 	for plane := range loadState(path).Planes {

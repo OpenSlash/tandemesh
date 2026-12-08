@@ -120,6 +120,15 @@ run_foreground() {
   exec "$DEST" -plane "$PLANE" -token "$TOKEN" -labels "$LABELS" -runner acp -workdir "$WORK" -terminal="$TERMINAL"
 }
 
+# follow waits in the terminal until the service has joined, so the sign-in
+# link and any error show here rather than only in the log. Ctrl-C or a
+# non-interactive run leave agentd running in the background.
+follow() {
+  [ -t 1 ] || return 0
+  if [ "$TS" = on ] && [ -z "$TS_AUTHKEY" ]; then wait_for=15m; else wait_for=2m; fi
+  "$DEST" wait -since "$SINCE" -timeout "$wait_for" || true
+}
+
 xml() { printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g'; }
 
 if [ "$OS" = darwin ]; then
@@ -153,9 +162,11 @@ $(if [ "$TS" = on ]; then printf '    <key>TANDEMESH_TAILSCALE</key><string>on</
 PLIST
   chmod 600 "$PLIST"
   DOMAIN="gui/$(id -u)"
+  SINCE=$(date +%s)
   launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null || true
   if launchctl bootstrap "$DOMAIN" "$PLIST" 2>/dev/null || launchctl load -w "$PLIST" 2>/dev/null; then
     echo "tandemesh-agentd runs as a login service ($LABEL). Logs: $LOG"
+    follow
     exit 0
   fi
   run_foreground
@@ -186,10 +197,12 @@ UNIT
   chmod 600 "$UNIT"
   systemctl --user daemon-reload
   systemctl --user enable tandemesh-agentd.service >/dev/null
+  SINCE=$(date +%s)
   systemctl --user restart tandemesh-agentd.service
   # Without lingering the service stops at logout and waits for a login after boot.
   loginctl enable-linger "$(id -un)" 2>/dev/null || echo "Note: run 'sudo loginctl enable-linger $(id -un)' to keep agentd running without a login."
   echo "tandemesh-agentd runs as a user service. Logs: journalctl --user -u tandemesh-agentd -f"
+  follow
   exit 0
 fi
 

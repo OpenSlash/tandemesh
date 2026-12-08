@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net"
 	"net/url"
+	"time"
 
 	"github.com/OpenSlash/tandemesh/internal/tailnet"
 )
@@ -14,14 +15,18 @@ import (
 // that reaches the plane through it. Everything that talks to the plane,
 // including live sessions and agents calling its MCP server, uses that URL,
 // so none of them needs to know about the node.
-func joinTailnet(ctx context.Context, cfg tailnet.Config, plane string, log *slog.Logger) (*tailnet.Node, string, error) {
+func joinTailnet(ctx context.Context, cfg tailnet.Config, plane string, rep *reporter, log *slog.Logger) (*tailnet.Node, string, error) {
 	target, err := tailnetTarget(plane)
 	if err != nil {
 		return nil, "", err
 	}
 	log.Info("joining the tailnet", "hostname", cfg.Hostname, "plane", plane)
-	node, err := tailnet.Join(ctx, cfg, log)
+	node, err := tailnet.Begin(cfg, log)
 	if err != nil {
+		return nil, "", err
+	}
+	if err := awaitTailnet(ctx, node, rep, log, time.Second); err != nil {
+		_ = node.Close()
 		return nil, "", err
 	}
 	// The forwarder lives as long as the process; the node closes on exit.
@@ -32,6 +37,34 @@ func joinTailnet(ctx context.Context, cfg tailnet.Config, plane string, log *slo
 	}
 	log.Info("on the tailnet; reaching the plane through it", "via", local)
 	return node, "http://" + local, nil
+}
+
+// awaitTailnet waits until the node is on the tailnet, passing on its
+// sign-in link: agentd usually runs as a service, where nobody reads the log.
+func awaitTailnet(ctx context.Context, node interface {
+	Status(context.Context) tailnet.Status
+}, rep *reporter, log *slog.Logger, every time.Duration) error {
+	shown := ""
+	for {
+		st := node.Status(ctx)
+		switch st.State {
+		case tailnet.StateRunning:
+			return nil
+		case tailnet.StateError:
+			return fmt.Errorf("tailnet node: %s", st.Error)
+		case tailnet.StateNeedsLogin:
+			if st.LoginURL != "" && st.LoginURL != shown {
+				shown = st.LoginURL
+				log.Info("sign in to Tailscale to finish joining: open " + st.LoginURL)
+				rep.report(progress{State: progressNeedsLogin, LoginURL: st.LoginURL})
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(every):
+		}
+	}
 }
 
 // tailnetTarget is the plane's host and port on the tailnet. Only plain

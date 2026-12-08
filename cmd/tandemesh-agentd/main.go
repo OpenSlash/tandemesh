@@ -133,6 +133,8 @@ func main() {
 	// The machine token is saved under the plane's real address, which the
 	// tailnet forwarder below replaces for everything else.
 	planeID := *plane
+	rep := newReporter(*statePath, planeID)
+	rep.report(progress{State: progressStarting})
 	if *planeVia != "" && !*useTailscale {
 		*plane = *planeVia
 	}
@@ -146,9 +148,10 @@ func main() {
 			Dir:        firstNonEmpty(*tsDir, filepath.Join(filepath.Dir(*statePath), "tailscale-agentd")),
 			AuthKey:    *tsAuthKey,
 			ControlURL: *tsControlURL,
-		}, *plane, log)
+		}, *plane, rep, log)
 		if err != nil {
 			log.Error("tailscale", "err", err)
+			rep.report(progress{State: progressFailed, Error: "tailscale: " + err.Error()})
 			os.Exit(1)
 		}
 		defer node.Close()
@@ -179,15 +182,22 @@ func main() {
 	}
 	host.refresh(context.Background())
 
+	rep.report(progress{State: progressRegistering})
 	m, err := registerWithState(*statePath, planeID, *token, func(tok string) (*machine, error) {
 		return register(client, *plane, tok, *name, machineLabels(*labels, *allowTerminal), host, *concurrency, collectMetrics(*dataDir))
-	}, time.Sleep, func(format string, args ...any) { log.Warn(fmt.Sprintf(format, args...)) })
+	}, time.Sleep, func(format string, args ...any) {
+		msg := fmt.Sprintf(format, args...)
+		log.Warn(msg)
+		rep.report(progress{State: progressRegistering, Error: msg})
+	})
 	if err != nil {
 		log.Error("register", "err", err)
+		rep.report(progress{State: progressFailed, Error: err.Error()})
 		os.Exit(1)
 	}
 	setMachineToken(client, m.Token)
 	log.Info("registered", "machine", m.ID, "name", m.Name)
+	rep.report(progress{State: progressRegistered, Machine: m.Name})
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
