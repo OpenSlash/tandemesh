@@ -13,10 +13,9 @@ import (
 	"strconv"
 	"strings"
 	"time"
-)
 
-// errAgentClosed is the agent closing its stdout, usually by exiting.
-var errAgentClosed = errors.New("agent connection closed")
+	"github.com/OpenSlash/agent-bridge/acp"
+)
 
 // ProbeACP starts a launcher and asks it to initialize, the way a run
 // would, without opening a session. Finding the command is not enough: a
@@ -46,12 +45,10 @@ func ProbeACP(ctx context.Context, spec ACPBackendSpec, timeout time.Duration) (
 	if err := cmd.Start(); err != nil {
 		return ProbeResult{}, fmt.Errorf("cannot start %s: %w", filepath.Base(spec.Command), err)
 	}
-	client := newRPCClient(stdin, stdout)
-	client.onRequest = func(string, json.RawMessage) (any, *rpcError) {
-		return nil, &rpcError{Code: rpcMethodNotFound, Message: "not available while probing"}
-	}
-	_, caps, err := initializeACPCaps(ctx, client, "auto")
-	if errors.Is(err, errAgentClosed) {
+	// No handlers: the agent's requests are refused while probing.
+	client := acp.NewClient(stdin, stdout, acp.Handlers{})
+	_, caps, err := acp.Initialize(ctx, client, "auto", clientInfo)
+	if errors.Is(err, acp.ErrClosed) {
 		return ProbeResult{}, errors.New(startupFailure(cmd, waitExit(cmd, 2*time.Second), stderr.String()))
 	}
 	_ = cmd.Process.Kill()

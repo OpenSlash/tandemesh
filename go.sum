@@ -8,6 +8,10 @@ github.com/BurntSushi/toml v1.6.0 h1:dRaEfpa2VI55EwlIW72hMRHdWouJeRF7TPYhI+AUQjk
 github.com/BurntSushi/toml v1.6.0/go.mod h1:ukJfTF/6rtPPRCnwkur4qwRxa8vTRFBF0uk2lLoLwho=
 github.com/OpenSlash/agent-bridge v0.1.15 h1:AXc8IqaMmGwT5bE4GU5lbhhj1FSAFaNrurofR8mXyGw=
 github.com/OpenSlash/agent-bridge v0.1.15/go.mod h1:5JoZI6NPaa3n9nIEi9fIgDwcIuXnr81EMbC5pPcqLj8=
+github.com/OpenSlash/agent-bridge v0.1.16 h1:6w1ScsBe1m8RdjE7MOFjH2gwsACf2HdhC5zqjiTFer4=
+github.com/OpenSlash/agent-bridge v0.1.16/go.mod h1:5JoZI6NPaa3n9nIEi9fIgDwcIuXnr81EMbC5pPcqLj8=
+github.com/OpenSlash/agent-bridge v0.1.17 h1:WxZw7fMWyqk9k1p5lTaEML0ykAIJ94UxqHJifuLOZNE=
+github.com/OpenSlash/agent-bridge v0.1.17/go.mod h1:5JoZI6NPaa3n9nIEi9fIgDwcIuXnr81EMbC5pPcqLj8=
 github.com/akutz/memconn v0.1.0 h1:NawI0TORU4hcOMsMr11g7vwlCdkYeLKXBcxWu2W/P8A=
 github.com/akutz/memconn v0.1.0/go.mod h1:Jo8rI7m0NieZyLI5e2CDlRdRqRRB4S7Xp77ukDjH+Fw=
 github.com/alexbrainman/sspi v0.0.0-20250919150558-7d374ff0d59e h1:4dAU9FXIyQktpoUAgOJK3OTFc/xug0PCXYCqU0FgDKI=

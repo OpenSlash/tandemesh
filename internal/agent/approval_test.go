@@ -32,24 +32,3 @@ func TestRiskFor(t *testing.T) {
 		}
 	}
 }
-
-func TestPermissionOutcome(t *testing.T) {
-	params := []byte(`{"options":[
-		{"optionId":"allow_once","kind":"allow_once"},
-		{"optionId":"reject_once","kind":"reject_once"}
-	]}`)
-
-	allow := permissionOutcome(params, true)
-	if allow["outcome"].(map[string]any)["optionId"] != "allow_once" {
-		t.Fatalf("allow outcome = %+v", allow)
-	}
-	deny := permissionOutcome(params, false)
-	if deny["outcome"].(map[string]any)["optionId"] != "reject_once" {
-		t.Fatalf("deny outcome = %+v", deny)
-	}
-
-	empty := permissionOutcome(nil, false)
-	if empty["outcome"].(map[string]any)["outcome"] != "cancelled" {
-		t.Fatalf("empty deny outcome = %+v", empty)
-	}
-}

@@ -8,23 +8,20 @@ package agent
 import (
 	"context"
 	"time"
+
+	"github.com/OpenSlash/agent-bridge/acp"
 )
 
 // MCPServer is an MCP server exposed to the agent session.
-type MCPServer struct {
-	Name    string            `json:"name"`
-	Command string            `json:"command,omitempty"`
-	Args    []string          `json:"args,omitempty"`
-	Env     map[string]string `json:"env,omitempty"`
-	URL     string            `json:"url,omitempty"`
-	// Headers go with every request to a URL server (Streamable HTTP).
-	Headers map[string]string `json:"headers,omitempty"`
-}
+type MCPServer = acp.MCPServer
 
 // Spec describes one execution request.
 type Spec struct {
 	RunID     string
 	SessionID string // backend session to resume, when known
+	// ChatID is the Tandemesh session the run belongs to, if any; its turns
+	// may share one agent process.
+	ChatID string
 	// Resume: this attempt continues an interrupted one. ResumePrompt
 	// replaces Prompt when the session loads, since the agent already has
 	// the task in its history.

@@ -236,6 +236,8 @@ func main() {
 	// Sessions first: they hold no runs to hand back, and draining may outlast the
 	// time the desktop gives agentd before killing it.
 	lives.stopAll()
+	// Chat agents kept warm between turns run no work; stop them with the sessions.
+	agent.CloseWarm()
 	log.Info("agentd stopping", "drain", *drainTimeout)
 	d.drain(*drainTimeout, log)
 	<-loopDone
@@ -550,6 +552,7 @@ func execute(ctx context.Context, out sink, r *run, runner agent.Runner, workdir
 	spec := agent.Spec{
 		RunID:        r.ID,
 		SessionID:    r.SessionID,
+		ChatID:       r.SessionRecordID,
 		Resume:       r.Resume,
 		ResumePrompt: resumePrompt,
 		Repo:         r.Repo,

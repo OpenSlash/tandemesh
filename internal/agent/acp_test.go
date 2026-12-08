@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"slices"
 	"strings"
@@ -112,6 +113,10 @@ func TestACPHelperProcess(t *testing.T) {
 				}
 				notify(map[string]any{"sessionUpdate": "agent_message_chunk", "messageId": "msg_prompt",
 					"content": map[string]any{"type": "text", "text": "prompt=" + text}})
+			}
+			if os.Getenv("GO_WANT_ACP_PID") != "" {
+				notify(map[string]any{"sessionUpdate": "agent_message_chunk", "messageId": fmt.Sprint("msg_pid", id),
+					"content": map[string]any{"type": "text", "text": fmt.Sprint("pid=", os.Getpid())}})
 			}
 			if os.Getenv("GO_WANT_ACP_AUTO") != "" {
 				notify(map[string]any{"sessionUpdate": "agent_message_chunk", "messageId": "msg_mode",
@@ -287,46 +292,6 @@ func TestACPResumeNeedsLoadSession(t *testing.T) {
 	}
 }
 
-func TestACPErrorIncludesDetails(t *testing.T) {
-	runner := NewACP(ACPConfig{
-		Command: os.Args[0],
-		Args:    []string{"-test.run=TestACPHelperProcess"},
-		Env:     []string{"GO_WANT_ACP_HELPER=1", "GO_WANT_ACP_BROKEN=1"},
-		Timeout: 10 * time.Second,
-	})
-	res, err := runner.Run(context.Background(), Spec{RunID: "run_broken", Prompt: "hi", Workdir: t.TempDir()}, func(Event) {})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if res.Code != "E_AGENT_RPC" || !strings.Contains(res.Message, "failed to load configuration") {
-		t.Fatalf("res=%+v", res)
-	}
-}
-func TestToolArgsAndOutput(t *testing.T) {
-	if got := toolArgs(json.RawMessage(`{"command":"go test ./...","cwd":"/tmp"}`)); got != "go test ./..." {
-		t.Fatalf("args = %q", got)
-	}
-	if got := toolOutput(json.RawMessage(`[{"type":"content","content":{"type":"text","text":"ok"}}]`)); got != "ok" {
-		t.Fatalf("output = %q", got)
-	}
-}
-
-func TestPromptContentImages(t *testing.T) {
-	prompt := "look\n\n![shot](data:image/png;base64,aGVsbG8=)"
-	blocks := promptContent(prompt)
-	if len(blocks) != 2 {
-		t.Fatalf("blocks = %+v", blocks)
-	}
-	text := blocks[0].(map[string]any)["text"].(string)
-	if text != "look\n\n[image: shot]" {
-		t.Fatalf("text = %q", text)
-	}
-	image := blocks[1].(map[string]any)
-	if image["type"] != "image" || image["mimeType"] != "image/png" || image["data"] != "aGVsbG8=" {
-		t.Fatalf("image = %+v", image)
-	}
-}
-
 func TestReasoningEnv(t *testing.T) {
 	env := reasoningEnv("claude", "high")
 	if !contains(env, "MAX_THINKING_TOKENS=8192") || !contains(env, "TANDEMESH_REASONING=high") {
@@ -348,19 +313,6 @@ func contains(values []string, want string) bool {
 		}
 	}
 	return false
-}
-
-func TestPermissionQuestion(t *testing.T) {
-	params := json.RawMessage(`{"toolCall":{"title":"AskUserQuestion","rawInput":{"questions":[{"question":"Which branch?","options":[{"label":"main"},{"label":"release"}]}]},"options":[{"optionId":"allow_once","kind":"allow_once"}]}}`)
-	question, options, ok := permissionQuestion(params)
-	if !ok || question != "Which branch?" || len(options) != 2 || options[1] != "release" {
-		t.Fatalf("question=%q options=%v ok=%v", question, options, ok)
-	}
-	outcome := permissionQuestionOutcome(params, "release")
-	selected, _ := outcome["outcome"].(map[string]any)
-	if selected["optionId"] != "allow_once" {
-		t.Fatalf("outcome=%v", outcome)
-	}
 }
 
 func TestACPRunnerNegotiatesV2(t *testing.T) {
@@ -436,5 +388,46 @@ func TestProbeReportsLoadSession(t *testing.T) {
 				t.Fatalf("v2=%q load=%q: result %+v, %v", v2, load, res, err)
 			}
 		}
+	}
+}
+
+// A chat's turns share one agent process; a run outside a chat does not
+// leave its process behind.
+func TestACPKeepsChatProcessWarm(t *testing.T) {
+	t.Cleanup(CloseWarm)
+	runner := NewACP(ACPConfig{
+		Command: os.Args[0],
+		Args:    []string{"-test.run=TestACPHelperProcess"},
+		Env:     []string{"GO_WANT_ACP_HELPER=1", "GO_WANT_ACP_PID=1"},
+		Timeout: 10 * time.Second,
+	})
+	dir := t.TempDir()
+	turn := func(chat, session string) (pid string, sessionID string) {
+		t.Helper()
+		res, err := runner.Run(context.Background(), Spec{RunID: "run", ChatID: chat, SessionID: session, Prompt: "hi", Workdir: dir}, func(ev Event) {
+			if text, _ := ev.Payload["text"].(string); strings.HasPrefix(text, "pid=") && ev.Type == "agent.message" {
+				pid = text
+			}
+			if ev.Type == "agent.session.started" {
+				sessionID, _ = ev.Payload["sessionId"].(string)
+			}
+		})
+		if err != nil || res.Status != "succeeded" {
+			t.Fatalf("run: %v %+v", err, res)
+		}
+		return pid, sessionID
+	}
+	first, session := turn("ses_chat", "")
+	if second, _ := turn("ses_chat", session); second != first {
+		t.Fatalf("second turn ran in %s, first in %s", second, first)
+	}
+	if other, _ := turn("", ""); other == first {
+		t.Fatal("a run outside the chat reused its process")
+	}
+	warm.mu.Lock()
+	kept := len(warm.conns)
+	warm.mu.Unlock()
+	if kept != 1 {
+		t.Fatalf("kept %d processes, want 1", kept)
 	}
 }
