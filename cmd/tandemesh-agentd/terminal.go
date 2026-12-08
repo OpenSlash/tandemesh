@@ -34,6 +34,16 @@ type terminalInputChunk struct {
 	Data string `json:"data"`
 }
 
+// terminalPoll is one input poll: pending input and the size the viewer
+// wants (zero from a plane that does not send it).
+type terminalPoll struct {
+	Inputs []terminalInputChunk `json:"inputs"`
+	Cols   int                  `json:"cols"`
+	Rows   int                  `json:"rows"`
+}
+
+type terminalSize struct{ cols, rows int }
+
 func terminalLoop(ctx context.Context, c *http.Client, plane, machineID string, log *slog.Logger) {
 	ticker := time.NewTicker(2 * time.Second)
 	defer ticker.Stop()
@@ -93,6 +103,7 @@ func runTerminal(ctx context.Context, c *http.Client, plane, machineID string, t
 		return err
 	}
 
+	link := newTerminalLink(c, plane, t.ID, log)
 	outputDone := make(chan struct{})
 	go func() {
 		defer close(outputDone)
@@ -101,7 +112,7 @@ func runTerminal(ctx context.Context, c *http.Client, plane, machineID string, t
 		for {
 			n, err := sess.Read(buf)
 			if n > 0 {
-				terminalOutput(ctx, c, plane, t.ID, string(buf[:n]))
+				link.sendOutput(ctx, string(buf[:n]))
 				reportProgramStatus(ctx, c, plane, t.ID, status.Feed(buf[:n]), write, log)
 			}
 			if err != nil {
@@ -110,31 +121,17 @@ func runTerminal(ctx context.Context, c *http.Client, plane, machineID string, t
 		}
 	}()
 
+	// Input stops with the shell: its output ending means it is gone.
+	inputCtx, stopInput := context.WithCancel(ctx)
 	go func() {
-		ticker := time.NewTicker(300 * time.Millisecond)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				_ = sess.Close()
-				return
-			case <-outputDone:
-				return
-			case <-ticker.C:
-				inputs, closed, err := terminalInputs(ctx, c, plane, t.ID)
-				if err != nil || closed {
-					_ = sess.Close()
-					return
-				}
-				for _, in := range inputs {
-					if err := write([]byte(in.Data)); err != nil {
-						_ = sess.Close()
-						return
-					}
-				}
-			}
+		select {
+		case <-outputDone:
+		case <-ctx.Done():
+			_ = sess.Close()
 		}
+		stopInput()
 	}()
+	go link.serveInput(inputCtx, sess, terminalSize{t.Cols, t.Rows}, write)
 
 	code, waitErr := sess.Wait()
 	<-outputDone
@@ -186,26 +183,25 @@ func defaultShell() string {
 	return "/bin/sh"
 }
 
-func terminalInputs(ctx context.Context, c *http.Client, plane, id string) ([]terminalInputChunk, bool, error) {
+func terminalInputs(ctx context.Context, c *http.Client, plane, id string) (terminalPoll, bool, error) {
+	var poll terminalPoll
 	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, plane+"/api/v1/agentd/terminals/"+id+"/input", nil)
 	resp, err := c.Do(req)
 	if err != nil {
-		return nil, false, err
+		return poll, false, err
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode == http.StatusGone {
-		return nil, true, nil
+	// Gone: closed. Not found: the plane no longer knows it.
+	if resp.StatusCode == http.StatusGone || resp.StatusCode == http.StatusNotFound {
+		return poll, true, nil
 	}
 	if resp.StatusCode != http.StatusOK {
-		return nil, false, fmt.Errorf("status %d", resp.StatusCode)
+		return poll, false, fmt.Errorf("status %d", resp.StatusCode)
 	}
-	var body struct {
-		Inputs []terminalInputChunk `json:"inputs"`
+	if err := json.NewDecoder(resp.Body).Decode(&poll); err != nil {
+		return poll, false, err
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
-		return nil, false, err
-	}
-	return body.Inputs, false, nil
+	return poll, false, nil
 }
 
 func terminalOutput(ctx context.Context, c *http.Client, plane, id, data string) {
