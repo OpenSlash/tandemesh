@@ -125,6 +125,9 @@ func (s *Server) writeConversations(w http.ResponseWriter, r *http.Request, agen
 		writeListErr(w, err)
 		return
 	}
+	for _, item := range items {
+		s.describeLive(item)
+	}
 	writePage(w, "items", items, next)
 }
 
@@ -291,6 +294,7 @@ func (s *Server) getConversation(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 		return
 	}
+	s.describeLive(conversation)
 	writeJSON(w, http.StatusOK, map[string]any{"conversation": conversation, "messages": visibleConversationMessages(messages)})
 }
 
@@ -403,6 +407,16 @@ func (s *Server) closeConversation(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// describeLive fills in whether a conversation's session is connected and
+// what it is doing, from the tunnels this plane holds.
+func (s *Server) describeLive(c *domain.Conversation) {
+	if c.HostID == "" || c.Status != "active" {
+		return
+	}
+	c.Online = s.live.hasHost(c.HostID)
+	c.Activity = s.live.activity(c.HostID)
+}
+
 // persistLiveFrame stores conversation transcripts from the host tunnel.
 func (s *Server) persistLiveFrame(hostID string, data []byte) {
 	conversationID := s.live.conversationFor(hostID)
@@ -444,6 +458,7 @@ func (s *Server) persistLiveFrame(hostID string, data []byte) {
 		kind = "turn-end"
 		text = "turn"
 		clearTurn = true
+		s.live.answer(hostID, "")
 	case "input":
 		text, _ = frame.Payload["data"].(string)
 		role = "user"

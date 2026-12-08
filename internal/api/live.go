@@ -27,6 +27,9 @@ type liveHub struct {
 	turns         map[string]string
 	queued        map[string][]string
 	dispatching   map[string]bool
+	// asks holds each host's unanswered permission requests by request id,
+	// so conversation lists can show which sessions wait on a person.
+	asks map[string]map[string]struct{}
 }
 
 type liveHost struct {
@@ -62,6 +65,7 @@ func newLiveHub() *liveHub {
 		turns:         map[string]string{},
 		queued:        map[string][]string{},
 		dispatching:   map[string]bool{},
+		asks:          map[string]map[string]struct{}{},
 	}
 }
 
@@ -106,6 +110,48 @@ func (h *liveHub) setTurn(hostID, turnID string) {
 		h.turns[hostID] = turnID
 	}
 	h.mu.Unlock()
+}
+
+// ask records a permission request the host is waiting on.
+func (h *liveHub) ask(hostID, requestID string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.asks[hostID] == nil {
+		h.asks[hostID] = map[string]struct{}{}
+	}
+	h.asks[hostID][requestID] = struct{}{}
+}
+
+// answer drops a permission request; an empty id drops them all, as a turn
+// that ended leaves nothing to answer.
+func (h *liveHub) answer(hostID, requestID string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if requestID == "" {
+		delete(h.asks, hostID)
+		return
+	}
+	delete(h.asks[hostID], requestID)
+	if len(h.asks[hostID]) == 0 {
+		delete(h.asks, hostID)
+	}
+}
+
+// activity says what a connected host is doing: waiting on a permission,
+// working on a turn, or nothing ("") when it is idle or not connected.
+func (h *liveHub) activity(hostID string) string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.hosts[hostID] == nil {
+		return ""
+	}
+	if len(h.asks[hostID]) > 0 {
+		return domain.ConversationWaiting
+	}
+	if h.turns[hostID] != "" || h.dispatching[hostID] {
+		return domain.ConversationWorking
+	}
+	return ""
 }
 
 func (h *liveHub) turn(hostID string) string {
@@ -267,6 +313,7 @@ func (h *liveHub) unregister(host *liveHost) {
 	defer h.mu.Unlock()
 	if current := h.hosts[host.id]; current == host {
 		delete(h.hosts, host.id)
+		delete(h.asks, host.id)
 	}
 	for client := range host.clients {
 		_ = client.conn.Close(websocket.StatusGoingAway, "host disconnected")

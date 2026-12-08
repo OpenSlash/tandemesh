@@ -1043,13 +1043,23 @@ paths:
         - { $ref: "#/components/parameters/Cursor" }
       responses:
         "200":
-          description: Conversations in workspaces the user can access (all by default)
+          description: |
+            Conversations in workspaces the user can access (all by default).
+            Each also says whether its session is connected now (online) and
+            what it is doing (activity: working, waiting on a permission, or
+            absent when idle).
           content:
             application/json:
               schema:
                 type: object
                 properties:
-                  items: { type: array, items: { type: object } }
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        online: { type: boolean }
+                        activity: { type: string, enum: [working, waiting] }
                   nextCursor: { $ref: "#/components/schemas/NextCursor" }
         "400": { description: Invalid cursor }
     post:

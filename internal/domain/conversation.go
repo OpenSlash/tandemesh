@@ -6,20 +6,30 @@ import "time"
 // separate from execution sessions (AgentSession + Run): a conversation may
 // live for a long time and is attached to an agent, not to a task.
 type Conversation struct {
-	ID               string    `json:"id"`
-	WorkspaceID      string    `json:"workspaceId"`
-	AgentID          string    `json:"agentId"`
-	MachineID        string    `json:"machineId"`
-	RuntimeID        string    `json:"runtimeId"`
-	Title            string    `json:"title"`
-	Provider         string    `json:"provider"`
-	BackendSessionID string    `json:"backendSessionId,omitempty"`
-	HostID           string    `json:"hostId,omitempty"`
-	CWD              string    `json:"cwd,omitempty"`
-	Status           string    `json:"status"`
-	CreatedAt        time.Time `json:"createdAt"`
-	UpdatedAt        time.Time `json:"updatedAt"`
+	ID               string `json:"id"`
+	WorkspaceID      string `json:"workspaceId"`
+	AgentID          string `json:"agentId"`
+	MachineID        string `json:"machineId"`
+	RuntimeID        string `json:"runtimeId"`
+	Title            string `json:"title"`
+	Provider         string `json:"provider"`
+	BackendSessionID string `json:"backendSessionId,omitempty"`
+	HostID           string `json:"hostId,omitempty"`
+	CWD              string `json:"cwd,omitempty"`
+	Status           string `json:"status"`
+	// Online and Activity describe the live session right now; they are not
+	// stored. Activity is working, waiting (on a permission) or empty.
+	Online    bool      `json:"online"`
+	Activity  string    `json:"activity,omitempty"`
+	CreatedAt time.Time `json:"createdAt"`
+	UpdatedAt time.Time `json:"updatedAt"`
 }
+
+// What a connected conversation is doing, as Conversation.Activity reports it.
+const (
+	ConversationWorking = "working"
+	ConversationWaiting = "waiting"
+)
 
 // ConversationMessage is one persisted transcript entry.
 type ConversationMessage struct {
