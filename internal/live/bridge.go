@@ -125,16 +125,7 @@ func (b *Bridge) Start(ctx context.Context) error {
 	b.started = true
 	b.mu.Unlock()
 
-	_ = b.broadcast(protocol.Message{
-		Type: protocol.TypeKeepalive,
-		Payload: protocol.KeepalivePayload{
-			Mode:             "live",
-			RuntimeSessionID: session.RuntimeSessionID(),
-			Cwd:              b.cfg.WorkingDir,
-			PermissionMode:   b.cfg.PermissionMode,
-			SandboxMode:      b.cfg.SandboxMode,
-		},
-	})
+	_ = b.broadcast(b.startKeepalive(session))
 
 	go b.announceModels(session)
 
@@ -143,6 +134,22 @@ func (b *Bridge) Start(ctx context.Context) error {
 		"runtime", session.RuntimeID(),
 		"runtimeSession", session.RuntimeSessionID())
 	return nil
+}
+
+// startKeepalive is the first frame a session sends. Only a native session
+// takes a permission and a sandbox mode; an ACP or terminal session names
+// none, so clients offer no switch for them.
+func (b *Bridge) startKeepalive(session remote.Session) protocol.Message {
+	payload := protocol.KeepalivePayload{
+		Mode:             "live",
+		RuntimeSessionID: session.RuntimeSessionID(),
+		Cwd:              b.cfg.WorkingDir,
+	}
+	if _, native := session.(*remote.Service); native {
+		payload.PermissionMode = b.cfg.PermissionMode
+		payload.SandboxMode = b.cfg.SandboxMode
+	}
+	return protocol.Message{Type: protocol.TypeKeepalive, Payload: payload}
 }
 
 func (b *Bridge) broadcast(msg protocol.Message) error {
@@ -416,7 +423,7 @@ func (b *Bridge) handleClientMessage(msg protocol.Message) error {
 		if err := json.Unmarshal(raw, &payload); err != nil {
 			return err
 		}
-		return b.setModel(payload.Model)
+		return b.applyConfig(payload)
 	default:
 		return nil
 	}

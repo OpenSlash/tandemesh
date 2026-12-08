@@ -25,3 +25,52 @@ func TestListDirStaysInSessionFolder(t *testing.T) {
 		}
 	}
 }
+
+// fakeACP stands in for an ACP session: it switches models and nothing else.
+type fakeACP struct{ model string }
+
+func (f *fakeACP) SendInput(string) error                                     { return nil }
+func (f *fakeACP) Interrupt() error                                           { return nil }
+func (f *fakeACP) RespondPermission(protocol.PermissionResponsePayload) error { return nil }
+func (f *fakeACP) Stop() error                                                { return nil }
+func (f *fakeACP) SessionID() string                                          { return "s" }
+func (f *fakeACP) RuntimeID() string                                          { return "acp" }
+func (f *fakeACP) RuntimeSessionID() string                                   { return "s" }
+func (f *fakeACP) Commands(string) []protocol.SlashCommandEntry               { return nil }
+func (f *fakeACP) SetModel(model string) error                                { f.model = model; return nil }
+
+func TestApplyConfigOnACPSession(t *testing.T) {
+	acp := &fakeACP{}
+	b := New(Config{}, nil)
+	b.session = acp
+
+	if err := b.applyConfig(protocol.SessionConfigPayload{Model: "m2", ApplyModel: true}); err != nil || acp.model != "m2" {
+		t.Fatalf("model switch: err=%v model=%q", err, acp.model)
+	}
+	// A model sent along without apply_model is the current one, not a request.
+	if err := b.applyConfig(protocol.SessionConfigPayload{Model: "m3"}); err != nil || acp.model != "m2" {
+		t.Fatalf("unapplied model: err=%v model=%q", err, acp.model)
+	}
+	if err := b.applyConfig(protocol.SessionConfigPayload{PermissionMode: "plan"}); err == nil {
+		t.Fatal("an ACP session took a permission mode")
+	}
+}
+
+func TestApplyConfigWithoutSession(t *testing.T) {
+	if err := New(Config{}, nil).applyConfig(protocol.SessionConfigPayload{Model: "m", ApplyModel: true}); err == nil {
+		t.Fatal("applied config without a session")
+	}
+}
+
+// An ACP session takes no permission or sandbox mode, so its first keepalive
+// names none even when agentd was started with defaults for native sessions.
+func TestStartKeepaliveOmitsModesForACP(t *testing.T) {
+	b := New(Config{PermissionMode: "default", SandboxMode: "workspace-write", WorkingDir: "/w"}, nil)
+	payload, ok := b.startKeepalive(&fakeACP{}).Payload.(protocol.KeepalivePayload)
+	if !ok {
+		t.Fatal("keepalive payload type")
+	}
+	if payload.PermissionMode != "" || payload.SandboxMode != "" || payload.Cwd != "/w" {
+		t.Fatalf("ACP keepalive = %+v", payload)
+	}
+}

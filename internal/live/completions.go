@@ -103,27 +103,38 @@ func (b *Bridge) listDir(req protocol.ListDirPayload) protocol.ListDirResponsePa
 	return resp
 }
 
-func (b *Bridge) setModel(model string) error {
+// applyConfig switches the session's model, permission mode or sandbox mode, as
+// a client asked. Native Codex and Claude sessions take all three; ACP sessions
+// only a model, so asking them for a mode is an error rather than a silent no-op.
+func (b *Bridge) applyConfig(cfg protocol.SessionConfigPayload) error {
 	session := b.currentSession()
 	if session == nil {
 		return fmt.Errorf("session not started")
 	}
 	switch s := session.(type) {
-	case acpState:
-		return s.SetModel(model)
 	case *remote.Service:
-		if err := s.ApplySessionConfig(protocol.SessionConfigPayload{Model: model, ApplyModel: true}); err != nil {
-			return err
+		if err := s.ApplySessionConfig(cfg); err != nil {
+			return fmt.Errorf("apply session config: %w", err)
 		}
 		go b.announceModels(session)
 		return nil
+	case acpState:
+		if cfg.PermissionMode != "" || cfg.SandboxMode != "" {
+			return fmt.Errorf("this session cannot switch permission or sandbox mode")
+		}
+		if !cfg.ApplyModel {
+			return nil
+		}
+		return s.SetModel(cfg.Model)
 	default:
 		return fmt.Errorf("this session cannot switch models")
 	}
 }
 
 // announceModels tells clients which models the native Codex or Claude
-// session can switch to. Codex lists its models itself, so that is asked
+// session can switch to, with the model, permission mode and sandbox mode now in
+// effect: the plane replays this frame to clients that join later, so it must
+// carry the current state, not only the catalog. Codex lists its models itself, so that is asked
 // each time; ACP sessions announce theirs on their own.
 func (b *Bridge) announceModels(session remote.Session) {
 	service, ok := session.(*remote.Service)
@@ -160,6 +171,8 @@ func (b *Bridge) announceModels(session remote.Session) {
 		Payload: protocol.KeepalivePayload{
 			Mode:           "live",
 			Model:          service.CurrentModel(),
+			PermissionMode: service.CurrentPermissionMode(),
+			SandboxMode:    service.CurrentSandboxMode(),
 			Cwd:            b.cfg.WorkingDir,
 			RuntimeCatalog: catalog,
 		},
