@@ -56,6 +56,61 @@ func dataDirPath() string {
 	return filepath.Join(home, "Tandemesh")
 }
 
+// desktopAgentdState is the file where the desktop's agentd keeps its machine
+// tokens. It used to be agentd's default file, which a standalone agentd on
+// the same computer shares: that agentd then registered as the desktop's
+// machine. The first launch with its own file takes the tokens along, and
+// leaves the shared file to a standalone agentd if one is installed.
+func desktopAgentdState(dataDir string) string {
+	own := filepath.Join(dataDir, "desktop-agentd.json")
+	if _, err := os.Stat(own); err == nil {
+		return own
+	}
+	shared := sharedAgentdState()
+	raw, err := os.ReadFile(shared)
+	if err != nil {
+		return own // nothing to take along: a first launch
+	}
+	if err := os.MkdirAll(dataDir, 0o700); err != nil {
+		log.Printf("agentd state: %v; keeping the shared file", err)
+		return shared
+	}
+	if err := os.WriteFile(own, raw, 0o600); err != nil {
+		log.Printf("agentd state: %v; keeping the shared file", err)
+		return shared
+	}
+	if !standaloneAgentdInstalled() {
+		_ = os.Remove(shared) // the tokens now live in own; a leftover would only be taken by a future standalone agentd
+	}
+	return own
+}
+
+// standaloneAgentdInstalled reports whether the installer put agentd on this
+// computer (scripts/install-agentd.sh and .ps1 choose these paths).
+func standaloneAgentdInstalled() bool {
+	var path string
+	if runtime.GOOS == "windows" {
+		path = filepath.Join(os.Getenv("LOCALAPPDATA"), "Tandemesh", "tandemesh-agentd.exe")
+	} else {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return true // cannot tell: keep the shared file
+		}
+		path = filepath.Join(home, ".local", "bin", "tandemesh-agentd")
+	}
+	_, err := os.Stat(path)
+	return err == nil
+}
+
+// sharedAgentdState is agentd's own default state file.
+func sharedAgentdState() string {
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(dir, "tandemesh", "agentd.json")
+}
+
 // env carries the credentials agentd registers with.
 func startAgentd(planeURL, dataDir string, env []string) *localAgentd {
 	binary := findAgentdBinary()
@@ -73,6 +128,7 @@ func startAgentd(planeURL, dataDir string, env []string) *localAgentd {
 		"-labels", "os="+runtime.GOOS+",desktop",
 		"-runner", "acp",
 		"-workdir", workdir,
+		"-state", desktopAgentdState(dataDir),
 		// Quitting should not wait for runs to finish: they are handed back
 		// at once and resume on the next launch.
 		"-drain", "0s",

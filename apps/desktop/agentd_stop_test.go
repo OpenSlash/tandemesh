@@ -6,6 +6,8 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -41,5 +43,34 @@ func TestStopInterruptsAgentd(t *testing.T) {
 	}
 	if d := time.Since(start); d > 5*time.Second {
 		t.Fatalf("stop took %s", d)
+	}
+}
+
+// The desktop's agentd moves to its own state file and takes the machine
+// tokens along, so it stays the same machine.
+func TestDesktopAgentdStateTakesTokensAlong(t *testing.T) {
+	config := t.TempDir()
+	t.Setenv("HOME", config)
+	t.Setenv("XDG_CONFIG_HOME", config)
+	t.Setenv("APPDATA", config)
+	t.Setenv("LOCALAPPDATA", config)
+	shared := sharedAgentdState()
+	if err := os.MkdirAll(filepath.Dir(shared), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(shared, []byte(`{"planes":{"http://plane":"mch_token"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	dataDir := filepath.Join(t.TempDir(), "Tandemesh")
+	own := desktopAgentdState(dataDir)
+	raw, err := os.ReadFile(own)
+	if err != nil || !strings.Contains(string(raw), "mch_token") {
+		t.Fatalf("own state %s: %q, %v", own, raw, err)
+	}
+	if _, err := os.Stat(shared); !os.IsNotExist(err) {
+		t.Fatalf("shared state left for a standalone agentd that is not installed: %v", err)
+	}
+	if again := desktopAgentdState(dataDir); again != own {
+		t.Fatalf("second launch uses %s, want %s", again, own)
 	}
 }
