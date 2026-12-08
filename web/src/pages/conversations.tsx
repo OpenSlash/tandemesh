@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Folder, MessageSquare, Plus, Search, Trash2 } from 'lucide-react'
-import { api, type Conversation, type DirectoryListing } from '../lib/api'
+import { useSearchParams } from 'react-router-dom'
+import { Folder, MessageSquare, PanelRightClose, Plus, Search, SquareTerminal, Trash2 } from 'lucide-react'
+import { api, type Conversation, type DirectoryListing, type TerminalSession } from '../lib/api'
 import { useWorkspace } from '../lib/workspace'
 import { useI18n } from '../lib/i18n'
 import { cn } from '../lib/utils'
@@ -16,14 +17,33 @@ import { desktopApi } from '../lib/desktop'
 import { isLocalHost } from '../lib/hosts'
 import { isDesktopRuntime } from '../components/app-topbar'
 import { usePagedList } from '../lib/use-paged'
+import { mainProgramStatus, ProgramStatusBadge, TerminalPanel } from '../components/terminal-panel'
+
+// A selected terminal is kept in the same selection as conversations, under
+// this prefix, so picking one replaces the other.
+const TERMINAL = 'terminal:'
 
 export default function ConversationsPage() {
   const { t } = useI18n()
   const { workspaceId } = useWorkspace()
-  const [selected, setSelected] = useState('')
+  // ?terminal= opens that terminal, as notifications about it link here.
+  const [searchParams, setSearchParams] = useSearchParams()
+  const linkedTerminal = searchParams.get('terminal')
+  const [selected, setSelected] = useState(linkedTerminal ? TERMINAL + linkedTerminal : '')
+  useEffect(() => {
+    if (!linkedTerminal) return
+    setSelected(TERMINAL + linkedTerminal)
+    setSearchParams((params) => {
+      params.delete('terminal')
+      return params
+    }, { replace: true })
+  }, [linkedTerminal, setSearchParams])
   const [query, setQuery] = useState('')
   const [machineFilter, setMachineFilter] = useState('all')
   const [createOpen, setCreateOpen] = useState(false)
+  // What the new-item dialog starts: a conversation or a terminal.
+  const [createKind, setCreateKind] = useState<'conversation' | 'terminal'>('conversation')
+  const [sideTerminal, setSideTerminal] = useState(false)
   const [machineId, setMachineId] = useState('')
   const [runtimeId, setRuntimeId] = useState('')
   const [title, setTitle] = useState('')
@@ -49,6 +69,37 @@ export default function ConversationsPage() {
     refetchInterval: 5000,
   })
   const selectedConversation = conversations.find((conversation) => conversation.id === selected)
+  const selectedTerminalId = selected.startsWith(TERMINAL) ? selected.slice(TERMINAL.length) : ''
+
+  // Terminals not tied to an agent session: those opened here and machines'
+  // own. An ended one is gone with its shell.
+  const { data: terminalData, refetch: refetchTerminals } = useQuery({
+    queryKey: ['terminal-sessions', workspaceId],
+    queryFn: () => api.listTerminalSessions(workspaceId),
+    refetchInterval: 5000,
+  })
+  const terminals = useMemo(
+    () =>
+      (terminalData?.items ?? []).filter(
+        (terminal) => !terminal.agentSessionId && (terminal.status === 'pending' || terminal.status === 'running'),
+      ),
+    [terminalData],
+  )
+  // Ended terminals keep their output; the latest stay listed to read back
+  // and reopen in the same place.
+  const endedTerminals = useMemo(
+    () =>
+      (terminalData?.items ?? [])
+        .filter((terminal) => !terminal.agentSessionId && (terminal.status === 'exited' || terminal.status === 'closed'))
+        .filter((terminal) => machineFilter === 'all' || terminal.machineId === machineFilter)
+        .filter((terminal) => {
+          const text = query.trim().toLowerCase()
+          return !text || `${terminal.shell} ${terminal.cwd ?? ''}`.toLowerCase().includes(text)
+        })
+        .sort((a, b) => (b.lastSeenAt ?? b.createdAt).localeCompare(a.lastSeenAt ?? a.createdAt))
+        .slice(0, 20),
+    [terminalData, machineFilter, query],
+  )
   const selectedMachine = machines.find((machine) => machine.id === machineId)
   const runtimeOptions = (selectedMachine?.runtimeDetails ?? []).filter((runtime) => runtime.status === 'ready')
   const selectedRuntime = selectedMachine?.runtimeDetails?.find((runtime) => runtime.id === runtimeId)
@@ -101,9 +152,14 @@ export default function ConversationsPage() {
   }, [machines, machineId, runtimeId])
 
   useEffect(() => {
+    if (selectedTerminalId) {
+      // Keep a terminal selected that the list has not caught up with yet.
+      if (terminalData && !(terminalData.items ?? []).some((terminal) => terminal.id === selectedTerminalId)) setSelected('')
+      return
+    }
     if (!selected && conversations.length > 0) setSelected(conversations[0].id)
     if (selected && !conversations.some((conversation) => conversation.id === selected)) setSelected('')
-  }, [conversations, selected])
+  }, [conversations, selected, selectedTerminalId, terminalData])
 
   const filtered = useMemo(() => {
     const text = query.trim().toLowerCase()
@@ -114,14 +170,53 @@ export default function ConversationsPage() {
     })
   }, [conversations, query, machineFilter])
 
+  const filteredTerminals = useMemo(() => {
+    const text = query.trim().toLowerCase()
+    return terminals.filter((terminal) => {
+      if (machineFilter !== 'all' && terminal.machineId !== machineFilter) return false
+      if (!text) return true
+      const program = mainProgramStatus(terminal.programStatus)
+      return `${terminal.shell} ${terminal.cwd ?? ''} ${program?.app ?? ''}`.toLowerCase().includes(text)
+    })
+  }, [terminals, query, machineFilter])
+
   const groups = useMemo(() => {
-    const map = new Map<string, Conversation[]>()
-    for (const conversation of filtered) {
-      const key = conversation.machineId || '-'
-      map.set(key, [...(map.get(key) ?? []), conversation])
+    const map = new Map<string, { conversations: Conversation[]; terminals: TerminalSession[] }>()
+    const group = (key: string) => {
+      const found = map.get(key) ?? { conversations: [], terminals: [] }
+      map.set(key, found)
+      return found
     }
+    for (const conversation of filtered) group(conversation.machineId || '-').conversations.push(conversation)
+    for (const terminal of filteredTerminals) group(terminal.machineId || '-').terminals.push(terminal)
     return [...map.entries()]
-  }, [filtered])
+  }, [filtered, filteredTerminals])
+
+  const createTerminal = async () => {
+    if (!machineId) return
+    setCreating(true)
+    setActionError('')
+    try {
+      const created = await api.createTerminalSession({ workspaceId, machineId, cwd: cwd.trim(), cols: 120, rows: 32 })
+      await refetchTerminals()
+      setCreateOpen(false)
+      setSelected(TERMINAL + created.id)
+    } catch (error) {
+      setActionError(errorMessage(error))
+    } finally {
+      setCreating(false)
+    }
+  }
+
+  const closeTerminal = async (terminal: TerminalSession) => {
+    try {
+      await api.closeTerminalSession(terminal.id)
+      if (selectedTerminalId === terminal.id) setSelected('')
+      void refetchTerminals()
+    } catch (error) {
+      setActionError(errorMessage(error))
+    }
+  }
 
   const create = async () => {
     if (!machineId || !runtimeId) return
@@ -219,11 +314,24 @@ export default function ConversationsPage() {
         <div className="flex items-start justify-between gap-2 px-4 pb-2 pt-4">
           <div>
             <h1 className="text-[16px] font-semibold tracking-tight">{t('live.conversationsTitle')}</h1>
-            <p className="mt-0.5 text-[11px] text-muted">{hasMore ? `${conversations.length}+` : conversations.length} conversations</p>
+            <p className="mt-0.5 text-[11px] text-muted">
+              {hasMore ? `${conversations.length}+` : conversations.length} conversations
+              {terminals.length > 0 && ` · ${terminals.length} terminals`}
+            </p>
           </div>
-          <Button variant="primary" className="h-7" onClick={() => { setActionError(''); setCreateOpen(true) }}>
-            <Plus className="h-3.5 w-3.5" /> {t('live.start')}
-          </Button>
+          <div className="flex gap-1">
+            <Button
+              variant="ghost"
+              className="h-7"
+              title={t('live.newTerminalTitle')}
+              onClick={() => { setActionError(''); setCreateKind('terminal'); setCreateOpen(true) }}
+            >
+              <SquareTerminal className="h-3.5 w-3.5" /> {t('live.newTerminal')}
+            </Button>
+            <Button variant="primary" className="h-7" onClick={() => { setActionError(''); setCreateKind('conversation'); setCreateOpen(true) }}>
+              <Plus className="h-3.5 w-3.5" /> {t('live.start')}
+            </Button>
+          </div>
         </div>
         <div className="relative px-3 pb-2">
           <Search className="pointer-events-none absolute left-5 top-2 h-3.5 w-3.5 text-muted" />
@@ -245,7 +353,7 @@ export default function ConversationsPage() {
           />
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
-          {groups.map(([groupMachineId, items]) => {
+          {groups.map(([groupMachineId, { conversations: items, terminals: groupTerminals }]) => {
             const machine = machines.find((item) => item.id === groupMachineId)
             return (
               <div key={groupMachineId} className="mb-2">
@@ -298,10 +406,77 @@ export default function ConversationsPage() {
                     </button>
                   )
                 })}
+                {groupTerminals.map((terminal) => {
+                  const program = mainProgramStatus(terminal.programStatus)
+                  return (
+                    <button
+                      key={terminal.id}
+                      onClick={() => setSelected(TERMINAL + terminal.id)}
+                      className={cn(
+                        'group mb-0.5 flex w-full items-start gap-2 rounded-md px-2 py-2 text-left',
+                        selectedTerminalId === terminal.id ? 'bg-panel2 text-fg' : 'text-muted hover:bg-panel2/50 hover:text-fg',
+                      )}
+                    >
+                      <SquareTerminal className="mt-0.5 h-3.5 w-3.5 shrink-0 text-fg/80" />
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-center gap-1.5">
+                          <span className="truncate text-[12px]">{program?.app || terminal.shell || t('terminal.title')}</span>
+                          <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', terminal.status === 'running' ? 'bg-ok' : 'bg-muted/40')} />
+                        </span>
+                        <span className="mt-0.5 flex items-center gap-1 truncate text-[10px] text-muted" title={terminal.cwd || undefined}>
+                          <Folder className="h-2.5 w-2.5 shrink-0" />
+                          <span className="truncate">{terminal.cwd ? shortPath(terminal.cwd) : t('live.defaultFolder')}</span>
+                        </span>
+                        {program && (
+                          <span className="mt-1 flex">
+                            <ProgramStatusBadge status={program} compact />
+                          </span>
+                        )}
+                      </span>
+                      <span
+                        role="button"
+                        title={t('live.closeTerminal')}
+                        onClick={(event) => {
+                          event.stopPropagation()
+                          void closeTerminal(terminal)
+                        }}
+                        className="mt-0.5 rounded p-0.5 text-muted/60 opacity-0 hover:text-err group-hover:opacity-100"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </span>
+                    </button>
+                  )
+                })}
               </div>
             )
           })}
-          {filtered.length === 0 && <p className="px-2 py-4 text-[12px] text-muted">{t('live.none')}</p>}
+          {endedTerminals.length > 0 && (
+            <div className="mb-2">
+              <div className="px-2 py-1 text-[10px] uppercase tracking-wider text-muted/70">{t('live.recentTerminals')}</div>
+              {endedTerminals.map((terminal) => {
+                const machine = machines.find((item) => item.id === terminal.machineId)
+                return (
+                  <button
+                    key={terminal.id}
+                    onClick={() => setSelected(TERMINAL + terminal.id)}
+                    className={cn(
+                      'mb-0.5 flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left',
+                      selectedTerminalId === terminal.id ? 'bg-panel2 text-fg' : 'text-muted/80 hover:bg-panel2/50 hover:text-fg',
+                    )}
+                  >
+                    <SquareTerminal className="mt-0.5 h-3.5 w-3.5 shrink-0 opacity-60" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[12px]">{terminal.cwd ? shortPath(terminal.cwd) : t('live.defaultFolder')}</span>
+                      <span className="mt-0.5 block truncate text-[10px] text-muted/70">
+                        {machine?.name ?? terminal.machineId} · {new Date(terminal.lastSeenAt ?? terminal.createdAt).toLocaleString()}
+                      </span>
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+          )}
+          {filtered.length === 0 && filteredTerminals.length === 0 && endedTerminals.length === 0 && <p className="px-2 py-4 text-[12px] text-muted">{t('live.none')}</p>}
           {hasMore && (
             <button
               className="mt-1 w-full rounded-md px-2 py-1.5 text-[11.5px] text-muted hover:bg-panel2 hover:text-fg disabled:opacity-40"
@@ -314,21 +489,58 @@ export default function ConversationsPage() {
         </div>
       </aside>
 
-      <section className="min-w-0 flex-1">
-        {selectedConversation && !transcriptFresh ? (
+      <section className="flex min-w-0 flex-1">
+        {selectedTerminalId ? (
+          <div className="min-w-0 flex-1">
+            <TerminalPanel
+              key={selectedTerminalId}
+              workspaceId={workspaceId}
+              terminalId={selectedTerminalId}
+              fill
+              onTerminal={(terminal) => {
+                void refetchTerminals()
+                setSelected(TERMINAL + terminal.id)
+              }}
+            />
+          </div>
+        ) : selectedConversation && !transcriptFresh ? (
           <div className="flex h-full items-center justify-center text-[12px] text-muted">{t('common.loading')}</div>
         ) : selectedConversation ? (
-          <LiveSessionChat
-            key={`${selectedConversation.id}-${selectedHostOnline ? selectedConversation.hostId : 'stopped'}`}
-            hostId={selectedHostOnline ? selectedConversation.hostId : undefined}
-            name={selectedConversation.title}
-            runtime={selectedConversation.runtimeId}
-            initialMessages={transcript?.messages ?? []}
-            initialQueue={pendingInput}
-            resuming={resuming}
-            onResume={(text) => void resumeConversation(selectedConversation, text)}
-            pickFiles={conversationMachine && isLocalHost(conversationMachine) ? () => pickFiles(selectedConversation.cwd) : undefined}
-          />
+          <>
+            <div className="min-w-0 flex-1">
+              <LiveSessionChat
+                key={`${selectedConversation.id}-${selectedHostOnline ? selectedConversation.hostId : 'stopped'}`}
+                hostId={selectedHostOnline ? selectedConversation.hostId : undefined}
+                name={selectedConversation.title}
+                runtime={selectedConversation.runtimeId}
+                initialMessages={transcript?.messages ?? []}
+                initialQueue={pendingInput}
+                resuming={resuming}
+                onResume={(text) => void resumeConversation(selectedConversation, text)}
+                pickFiles={conversationMachine && isLocalHost(conversationMachine) ? () => pickFiles(selectedConversation.cwd) : undefined}
+                headerActions={
+                  <Button size="sm" variant="ghost" onClick={() => setSideTerminal((open) => !open)} title={t('live.sideTerminal')}>
+                    {sideTerminal ? <PanelRightClose className="h-3.5 w-3.5" /> : <SquareTerminal className="h-3.5 w-3.5" />}
+                    {t('live.sideTerminal')}
+                  </Button>
+                }
+              />
+            </div>
+            {sideTerminal && (
+              // The conversation's folder on its machine; a direct terminal in
+              // the same place is the same shell.
+              <div className="w-1/2 min-w-[360px] border-l border-line">
+                <TerminalPanel
+                  key={selectedConversation.id}
+                  workspaceId={workspaceId}
+                  machineId={selectedConversation.machineId}
+                  cwd={selectedConversation.cwd ?? ''}
+                  fill
+                  onTerminal={() => void refetchTerminals()}
+                />
+              </div>
+            )}
+          </>
         ) : (
           <div className="flex h-full flex-col items-center justify-center gap-2 text-muted">
             <MessageSquare className="h-7 w-7 opacity-30" />
@@ -338,7 +550,10 @@ export default function ConversationsPage() {
       </section>
 
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-        <DialogContent title={t('live.newTitle')} description={t('live.subtitle')}>
+        <DialogContent
+          title={createKind === 'terminal' ? t('live.newTerminalTitle') : t('live.newTitle')}
+          description={createKind === 'terminal' ? t('live.newTerminalHint') : t('live.subtitle')}
+        >
           <div className="flex flex-col gap-2">
             <MachineSelect
               machines={machines}
@@ -352,13 +567,17 @@ export default function ConversationsPage() {
                 setCwd('')
               }}
             />
-            <RuntimeSelect
-              runtimes={runtimeOptions.map((runtime) => ({ id: runtime.id, name: runtime.name, hint: runtime.version }))}
-              machines={machines}
-              value={runtimeId}
-              onChange={setRuntimeId}
-            />
-            <Input value={title} onChange={(event) => setTitle(event.target.value)} placeholder={t('live.hostName')} />
+            {createKind === 'conversation' && (
+              <>
+                <RuntimeSelect
+                  runtimes={runtimeOptions.map((runtime) => ({ id: runtime.id, name: runtime.name, hint: runtime.version }))}
+                  machines={machines}
+                  value={runtimeId}
+                  onChange={setRuntimeId}
+                />
+                <Input value={title} onChange={(event) => setTitle(event.target.value)} placeholder={t('live.hostName')} />
+              </>
+            )}
             <button
               type="button"
               onClick={() => void chooseFolder()}
@@ -371,9 +590,15 @@ export default function ConversationsPage() {
               <Button type="button" variant="ghost" onClick={() => setCreateOpen(false)}>
                 {t('common.cancel')}
               </Button>
-              <Button type="button" variant="primary" disabled={creating || !machineId || !runtimeId} onClick={() => void create()}>
-                {creating ? t('live.starting') : t('live.start')}
-              </Button>
+              {createKind === 'terminal' ? (
+                <Button type="button" variant="primary" disabled={creating || !machineId} onClick={() => void createTerminal()}>
+                  {creating ? t('live.starting') : t('live.start')}
+                </Button>
+              ) : (
+                <Button type="button" variant="primary" disabled={creating || !machineId || !runtimeId} onClick={() => void create()}>
+                  {creating ? t('live.starting') : t('live.start')}
+                </Button>
+              )}
             </div>
           </div>
         </DialogContent>

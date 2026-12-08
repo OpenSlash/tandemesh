@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { FileText, Paperclip, PlugZap, ShieldQuestion, SquareSlash, WifiOff } from 'lucide-react'
 import { useI18n } from '../lib/i18n'
 import { cn } from '../lib/utils'
@@ -134,6 +134,7 @@ export function LiveSessionChat({
   resuming = false,
   onResume,
   pickFiles,
+  headerActions,
 }: {
   /** The running session; without one the transcript is shown read only. */
   hostId?: string
@@ -149,6 +150,8 @@ export function LiveSessionChat({
   onResume?: (text?: string) => void
   /** Picks files from the system chooser, when the session runs on this computer. */
   pickFiles?: () => Promise<string[]>
+  /** Buttons at the end of the header. */
+  headerActions?: ReactNode
 }) {
   const { t } = useI18n()
   const [connected, setConnected] = useState(false)
@@ -423,6 +426,7 @@ export function LiveSessionChat({
             <WifiOff className="h-3 w-3" /> {t('live.offline')}
           </span>
         )}
+        {headerActions}
       </div>
 
       {error && <p className="border-b border-line px-3 py-1.5 text-[11.5px] text-err">{error}</p>}

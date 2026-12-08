@@ -2,29 +2,44 @@ import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Loader2, Power, RotateCw } from 'lucide-react'
 import { Terminal as XTerm } from '@xterm/xterm'
+import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
 import { api, type ProgramStatus, type TerminalSession } from '../lib/api'
 import { useI18n } from '../lib/i18n'
+import { useTheme } from '../lib/theme'
+import { MIN_CONTRAST, TERMINAL_FONT, TERMINAL_THEMES } from './terminal-theme'
 import { Button } from './ui/button'
 
 /**
  * A shell on an execution machine: an agent session's (opened where the
- * session ran, in its worktree) or a machine's own.
+ * session ran, in its worktree), one in a folder of a machine, or a
+ * machine's own (its default folder). With terminalId it shows that one.
  */
 export function TerminalPanel({
   workspaceId,
   agentSessionId,
   machineId,
+  cwd,
+  terminalId,
   initialInput,
+  fill,
+  onTerminal,
 }: {
   workspaceId: string
   agentSessionId?: string
   machineId?: string
+  cwd?: string
+  terminalId?: string
   /** Typed into the shell once it is up, without Enter: the user runs it. */
   initialInput?: string
+  /** Fills its container instead of a fixed height. */
+  fill?: boolean
+  /** Told when reopening replaces an ended terminal with a new one. */
+  onTerminal?: (terminal: TerminalSession) => void
 }) {
   const { t } = useI18n()
-  const target = { workspaceId, agentSessionId, machineId, cols: 120, rows: 32 }
+  const { resolved: appTheme } = useTheme()
+  const [size, setSize] = useState({ cols: 120, rows: 32 })
   const [terminal, setTerminal] = useState<TerminalSession | null>(null)
   const [error, setError] = useState('')
   const [hasOutput, setHasOutput] = useState(false)
@@ -35,6 +50,15 @@ export function TerminalPanel({
   const inputRef = useRef<(data: string) => void>(() => {})
   const sendQueue = useRef<Promise<unknown>>(Promise.resolve())
   const previousTerminalID = useRef('')
+  const socketRef = useRef<WebSocket | null>(null)
+  const endedRef = useRef(false)
+  // Sends over the socket when it is open; false means use HTTP instead.
+  const sendFrame = (frame: Omit<TerminalFrame, 'terminal' | 'seq'>) => {
+    const socket = socketRef.current
+    if (!socket || socket.readyState !== WebSocket.OPEN) return false
+    socket.send(JSON.stringify(frame))
+    return true
+  }
 
   const { data: list } = useQuery({
     queryKey: ['terminal-sessions', workspaceId],
@@ -42,13 +66,31 @@ export function TerminalPanel({
     refetchInterval: 5000,
   })
 
+  const target = {
+    workspaceId,
+    agentSessionId,
+    machineId: machineId ?? terminal?.machineId,
+    cwd: cwd ?? terminal?.cwd,
+    // The size that fits the panel, so the shell starts at it.
+    cols: termRef.current?.cols ?? size.cols,
+    rows: termRef.current?.rows ?? size.rows,
+  }
+
   useEffect(() => {
     if (terminal || created.current || !list) return
+    if (terminalId) {
+      const found = list.items.find((x) => x.id === terminalId)
+      if (found) setTerminal(found)
+      else setError(t('terminal.gone'))
+      return
+    }
     const existing = list.items.find(
       (x) =>
         x.status !== 'exited' &&
         x.status !== 'closed' &&
-        (agentSessionId ? x.agentSessionId === agentSessionId : !x.agentSessionId && x.machineId === machineId),
+        (agentSessionId
+          ? x.agentSessionId === agentSessionId
+          : !x.agentSessionId && x.machineId === machineId && (x.cwd ?? '') === (cwd ?? '')),
     )
     if (existing) {
       setTerminal(existing)
@@ -61,39 +103,81 @@ export function TerminalPanel({
       .catch((e) => setError(String(e.message ?? e)))
     // target is rebuilt every render from these props.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [list, agentSessionId, machineId, workspaceId, terminal])
+  }, [list, agentSessionId, machineId, cwd, terminalId, workspaceId, terminal])
 
   useEffect(() => {
     const host = hostRef.current
     if (!host) return
     const term = new XTerm({
       cursorBlink: true,
-      fontFamily: 'Consolas, "Cascadia Mono", monospace',
-      fontSize: 12,
-      lineHeight: 1.25,
+      fontFamily: TERMINAL_FONT,
+      fontSize: 13,
+      lineHeight: 1.2,
       scrollback: 5000,
-      theme: {
-        background: '#0b0d10',
-        foreground: '#d6e2ea',
-        cursor: '#f4f4f5',
-        selectionBackground: '#334155',
-        black: '#0b0d10',
-        brightBlack: '#64748b',
-      },
+      theme: TERMINAL_THEMES[appTheme],
+      minimumContrastRatio: MIN_CONTRAST[appTheme],
     })
+    const fit = new FitAddon()
+    term.loadAddon(fit)
     term.open(host)
-    term.resize(120, 32)
     termRef.current = term
+    // Fit to the panel whenever it changes size; a hidden panel has no size
+    // to fit and keeps the last one.
+    let frame = 0
+    const refit = () => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => {
+        if (host.clientWidth > 0 && host.clientHeight > 0 && fit.proposeDimensions()) fit.fit()
+      })
+    }
+    const observer = new ResizeObserver(refit)
+    observer.observe(host)
+    refit()
+    const resized = term.onResize(({ cols, rows }) => setSize({ cols, rows }))
     const disposable = term.onData((data) => inputRef.current(data))
     const parsed = term.onWriteParsed(() => term.refresh(0, term.rows - 1))
     term.focus()
     return () => {
+      cancelAnimationFrame(frame)
+      observer.disconnect()
+      resized.dispose()
       disposable.dispose()
       parsed.dispose()
       term.dispose()
       termRef.current = null
     }
+    // The theme is applied by its own effect; this one builds the terminal once.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  useEffect(() => {
+    const term = termRef.current
+    if (!term) return
+    term.options.theme = TERMINAL_THEMES[appTheme]
+    term.options.minimumContrastRatio = MIN_CONTRAST[appTheme]
+  }, [appTheme])
+
+  // Tell the machine the size that fits, once it settles, so full-screen
+  // programs draw to the panel. Only a running shell can take it.
+  const running = terminal?.status === 'running'
+  useEffect(() => {
+    if (!terminal?.id || !running) return
+    if (terminal.cols === size.cols && terminal.rows === size.rows) return
+    const timer = window.setTimeout(() => {
+      const applied = () => setTerminal((prev) => (prev && prev.id === terminal.id ? { ...prev, ...size } : prev))
+      if (sendFrame({ type: 'resize', ...size })) {
+        applied()
+        return
+      }
+      api
+        .resizeTerminal(terminal.id, size.cols, size.rows)
+        .then(applied)
+        .catch(() => undefined) // the next resize tries again
+    }, 100)
+    return () => window.clearTimeout(timer)
+    // terminal.cols/rows change only through this effect.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [terminal?.id, running, size.cols, size.rows])
 
   useEffect(() => {
     if (!terminal?.id) return
@@ -105,38 +189,62 @@ export function TerminalPanel({
     previousTerminalID.current = terminal.id
   }, [terminal?.id])
 
+  // Output, state and program status arrive over a socket as they happen;
+  // input and resizes go back the same way. A dropped socket reconnects and
+  // replays from the last output it has.
   useEffect(() => {
-    if (!terminal) return
-    let stop = false
-    const poll = async () => {
-      try {
-        const res = await api.terminalOutput(terminal.id, lastSeq.current)
-        if (stop) return
-        if (res.events.length > 0) {
-          lastSeq.current = res.events[res.events.length - 1].seq
-          const chunk = res.events.map((event) => event.data).join('')
-          termRef.current?.write(chunk)
+    if (!terminal?.id) return
+    const id = terminal.id
+    let stopped = false
+    let attempt = 0
+    let retryTimer = 0
+    let ws: WebSocket | null = null
+    const connect = () => {
+      const socket = new WebSocket(terminalSocketURL(id, lastSeq.current))
+      ws = socket
+      socket.onopen = () => {
+        attempt = 0
+        socketRef.current = socket
+        setError('')
+        const term = termRef.current
+        if (term) sendFrame({ type: 'resize', cols: term.cols, rows: term.rows })
+      }
+      socket.onmessage = (event) => {
+        let frame: TerminalFrame
+        try {
+          frame = JSON.parse(String(event.data)) as TerminalFrame
+        } catch {
+          return
+        }
+        if (frame.type === 'output' && frame.data && frame.seq && frame.seq > lastSeq.current) {
+          lastSeq.current = frame.seq
+          termRef.current?.write(frame.data)
           setHasOutput(true)
+        } else if (frame.type === 'terminal' && frame.terminal) {
+          const next = frame.terminal
+          // An absent programStatus means there is none now, not "unchanged".
+          setTerminal((prev) => (prev && prev.id === next.id ? { ...prev, ...next, programStatus: next.programStatus } : prev))
         }
-        setTerminal((prev) => (prev ? { ...prev, ...res.terminal } : res.terminal))
-        // An ended shell produces nothing more.
-        if (res.events.length === 0 && ['exited', 'closed'].includes(res.terminal.status)) {
-          stop = true
-          window.clearInterval(timer)
-        }
-      } catch (e) {
-        if (!stop) setError(String((e as Error).message ?? e))
+      }
+      socket.onclose = () => {
+        if (socketRef.current === socket) socketRef.current = null
+        if (stopped || endedRef.current) return
+        retryTimer = window.setTimeout(connect, Math.min(500 * 2 ** attempt++, 10_000))
       }
     }
-    void poll()
-    const timer = window.setInterval(poll, 120)
+    connect()
     return () => {
-      stop = true
-      window.clearInterval(timer)
+      stopped = true
+      window.clearTimeout(retryTimer)
+      ws?.close()
+      socketRef.current = null
     }
+    // sendFrame reads the socket ref; the connection follows the terminal id.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [terminal?.id])
 
   const ended = terminal?.status === 'exited' || terminal?.status === 'closed'
+  endedRef.current = ended
   const program = mainProgramStatus(terminal?.programStatus)
 
   // Finished and failed programs stay until someone has seen them; an open
@@ -151,6 +259,7 @@ export function TerminalPanel({
   }, [terminal?.id, finishedAt])
   const write = (data: string) => {
     if (!terminal || ended) return
+    if (sendFrame({ type: 'input', data })) return
     sendQueue.current = sendQueue.current
       .then(() => api.terminalInput(terminal.id, data))
       .catch((e) => setError(String((e as Error).message ?? e)))
@@ -174,35 +283,41 @@ export function TerminalPanel({
     mutationFn: () => api.closeTerminalSession(terminal!.id),
     onSuccess: () => setTerminal((prev) => (prev ? { ...prev, status: 'closed' } : prev)),
   })
-  const restart = useMutation({
+  // Only an ended terminal is reopened, so no shell is left running unseen.
+  const reopen = useMutation({
     mutationFn: () => api.createTerminalSession(target),
     onSuccess: (t) => {
       lastSeq.current = 0
       setHasOutput(false)
       termRef.current?.reset()
+      setError('')
       setTerminal(t)
+      onTerminal?.(t)
     },
   })
 
   return (
-    <div className="rounded-lg border border-line bg-[#0b0d10]">
+    <div className={fill ? 'flex h-full min-h-0 flex-col bg-panel' : 'flex flex-col rounded-lg border border-line bg-panel'}>
       <div className="flex items-center gap-2 border-b border-line px-3 py-1.5">
         <span className="text-[11px] font-medium uppercase tracking-wider text-muted">{t('terminal.title')}</span>
         <span className="font-mono text-[10px] text-muted/60">{terminal?.id.slice(-10)}</span>
         <span className={`text-[10px] ${ended ? 'text-muted' : 'text-ok'}`}>{terminal?.status ?? 'starting'}</span>
         {program && <ProgramStatusBadge status={program} />}
         <div className="ml-auto flex gap-1">
-          <Button size="sm" variant="ghost" onClick={() => restart.mutate()} disabled={restart.isPending}>
-            <RotateCw className="h-3 w-3" /> {t('terminal.restart')}
-          </Button>
-          <Button size="sm" variant="ghost" onClick={() => close.mutate()} disabled={!terminal || ended || close.isPending}>
-            <Power className="h-3 w-3" /> {t('terminal.close')}
-          </Button>
+          {ended || (!terminal && error && !terminalId) ? (
+            <Button size="sm" variant="ghost" onClick={() => reopen.mutate()} disabled={reopen.isPending}>
+              <RotateCw className="h-3 w-3" /> {t('terminal.reopen')}
+            </Button>
+          ) : (
+            <Button size="sm" variant="ghost" onClick={() => close.mutate()} disabled={!terminal || close.isPending}>
+              <Power className="h-3 w-3" /> {t('terminal.close')}
+            </Button>
+          )}
         </div>
       </div>
-      <div className="relative h-[560px] w-full overflow-hidden p-1">
+      <div className={`relative w-full overflow-hidden px-2 py-1.5 ${fill ? 'min-h-0 flex-1' : 'h-[560px]'}`}>
         <div ref={hostRef} className="h-full w-full" onClick={() => termRef.current?.focus()} />
-        {!hasOutput && !error && (
+        {!hasOutput && !error && !ended && (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center gap-2 text-[12px] text-muted">
             {(terminal?.status === 'pending' || !terminal) && <Loader2 className="h-3 w-3 animate-spin" />}
             {t('terminal.waiting')}
@@ -211,7 +326,7 @@ export function TerminalPanel({
       </div>
       {error && <p className="border-t border-line px-3 py-1 text-[11px] text-err">{error}</p>}
       <p className="border-t border-line px-3 py-1 text-[10px] text-muted/60">
-        {t('terminal.xtermHint')}
+        {size.cols}×{size.rows} · {t('terminal.xtermHint')}
       </p>
     </div>
   )
@@ -220,7 +335,7 @@ export function TerminalPanel({
 const PROGRAM_RANK: Record<ProgramStatus['state'], number> = { blocked: 4, error: 3, working: 2, done: 1, idle: 0 }
 
 /** The record that most needs a look: a wait, then a failure, work, a finish. */
-function mainProgramStatus(records?: ProgramStatus[]): ProgramStatus | undefined {
+export function mainProgramStatus(records?: ProgramStatus[]): ProgramStatus | undefined {
   const shown = (records ?? []).filter((r) => r.state !== 'idle')
   return shown.sort((a, b) => PROGRAM_RANK[b.state] - PROGRAM_RANK[a.state])[0]
 }
@@ -233,7 +348,7 @@ const PROGRAM_TONE: Record<ProgramStatus['state'], string> = {
   idle: 'text-muted',
 }
 
-function ProgramStatusBadge({ status }: { status: ProgramStatus }) {
+export function ProgramStatusBadge({ status, compact }: { status: ProgramStatus; compact?: boolean }) {
   const { t } = useI18n()
   const label =
     status.state === 'blocked' && status.kind
@@ -243,7 +358,7 @@ function ProgramStatusBadge({ status }: { status: ProgramStatus }) {
   const detail = status.msg || status.title
   return (
     <span
-      className={`flex min-w-0 max-w-[50%] items-center gap-1 rounded px-1.5 py-0.5 text-[10px] ${PROGRAM_TONE[status.state]}`}
+      className={`flex min-w-0 items-center gap-1 rounded px-1.5 py-0.5 text-[10px] ${compact ? 'max-w-full' : 'max-w-[50%]'} ${PROGRAM_TONE[status.state]}`}
       title={detail}
     >
       {status.state === 'working' && <Loader2 className="h-3 w-3 shrink-0 animate-spin" />}
@@ -252,7 +367,21 @@ function ProgramStatusBadge({ status }: { status: ProgramStatus }) {
         {label}
         {status.state === 'working' && status.progress !== undefined ? ` ${status.progress}%` : ''}
       </span>
-      {detail && <span className="truncate opacity-80">{detail}</span>}
+      {detail && !compact && <span className="truncate opacity-80">{detail}</span>}
     </span>
   )
+}
+
+interface TerminalFrame {
+  type: 'input' | 'output' | 'resize' | 'terminal' | 'close'
+  data?: string
+  seq?: number
+  cols?: number
+  rows?: number
+  terminal?: TerminalSession
+}
+
+function terminalSocketURL(id: string, after: number) {
+  const scheme = window.location.protocol === 'https:' ? 'wss' : 'ws'
+  return `${scheme}://${window.location.host}/api/v1/terminal-sessions/${encodeURIComponent(id)}/ws?after=${after}`
 }

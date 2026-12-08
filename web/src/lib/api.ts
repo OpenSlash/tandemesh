@@ -1435,6 +1435,8 @@ export const api = {
     request<{ status: string }>(`/api/v1/terminal-sessions/${id}/close`, { method: 'POST' }),
   seenTerminalStatus: (id: string) =>
     request<{ status: string }>(`/api/v1/terminal-sessions/${id}/status/seen`, { method: 'POST' }),
+  resizeTerminal: (id: string, cols: number, rows: number) =>
+    request<{ cols: number; rows: number }>(`/api/v1/terminal-sessions/${id}/resize`, { method: 'POST', body: JSON.stringify({ cols, rows }) }),
   worktrees: (params: { workspaceId?: string; taskId?: string; repo?: string; status?: string }) => {
     const q = new URLSearchParams()
     if (params.workspaceId) q.set('workspaceId', params.workspaceId)
