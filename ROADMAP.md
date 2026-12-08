@@ -1,6 +1,6 @@
 # Roadmap and progress
 
-Status: **2026-12-06**
+Status: **2026-12-08**
 
 Legend: ✅ done · 🟡 partial · ⬜ planned · ⛔ blocked
 
@@ -13,7 +13,7 @@ Legend: ✅ done · 🟡 partial · ⬜ planned · ⛔ blocked
 | M2 | more sources and plugins | 16 | 0 | 0 | ✅ |
 | M3 | team deployment | 0 | 1 | 5 | ⬜ |
 | M4 | unattended operation | 10 | 1 | 1 | 🟡 provider matrix resume scenario left |
-| M5 | reach without setup (embedded Tailscale) | 6 | 0 | 0 | ✅ plane, desktop, agentd, iOS, Android and HarmonyOS |
+| M5 | reach without setup (embedded Tailscale) | 7 | 0 | 0 | ✅ plane, desktop (local and remote), agentd, iOS, Android and HarmonyOS |
 
 Progress is counted in tasks, not effort. A task is done when the acceptance criteria in
 the design specification are met and covered by a test or a documented manual check.
@@ -147,6 +147,15 @@ are unchanged.
 | 4 | iOS app node (gomobile, chosen over TailscaleKit so Android shares it) | ✅ | `pkg/mobiletailnet`, `apps/mobile/ios/Tailnet`, `apps/mobile/src/lib/tailnet.ts`, `__tests__/tailnet.test.ts`; manual on the iOS simulator against Tailscale's test control server: joined, and the app's connection probe reached the plane through the node; on a real iPhone 12 mini against Tailscale's control server: signed in, paired with the desktop plane over its tailnet address while the Tailscale app was offline, and reconnected after an app restart | no background behaviour; plain HTTP only; optional in builds (needs gomobile) |
 | 5 | Android app node (gomobile, Kotlin native module) | ✅ | `scripts/build-mobile-tailnet.sh android`, `apps/mobile/android/app/src/tailnet`, `TestSandboxEnv`; manual on a real Android 11 phone against Tailscale's control server: signed in, joined the tailnet, paired with the desktop plane over its tailnet address and resumed with the saved login after an app restart. `net.Interfaces` worked, so no interface getter from Kotlin was needed | Wi-Fi to mobile data switch not run; no background behaviour; plain HTTP only; optional in builds (needs gomobile and an NDK) |
 | 6 | HarmonyOS app node (Go `GOOS=openharmony` from OpenSlash/openharmony-go, unpatched Tailscale 1.106.4, RNOH C++ TurboModule) | ✅ | `scripts/build-ohos-tailnet.sh`, `apps/mobile/harmony/tailnet`, `TestSandboxEnv`; manual on a real HarmonyOS phone against Tailscale's control server: signed in, joined the tailnet, paired with the desktop plane by QR code (system scanner), reached it over its tailnet address, resumed with the saved login after an app restart, and kept working across Wi-Fi and mobile data. The node sets its own cache and temp dirs, does not bind sockets to an interface (the sandbox denies SO_MARK and `/proc/net/route`), and logs to hilog | arm64 only; no background behaviour; plain HTTP only |
+| 7 | desktop on another network joins a remote plane through its own node; its agentd shares the node through the desktop's forwarder (`-plane-via`) | ✅ | `apps/desktop/tailnet.go`, `TestTailnetTarget`, `TestProbeWaitsForTailnetSignIn`, `TestRemoteTailscaleBeforeChoiceSavesNothing`; `docs/plane.md`; manual: a MacBook Air signed in from the plane form, switched to the plane's tailnet address and its agentd came online through the desktop's forwarder | app restart without a new sign-in not yet run; plain HTTP only |
+
+## Proposals (after the milestones)
+
+Not scheduled. Each needs its ADR accepted before work starts.
+
+| # | Proposal | Design | Notes |
+|---|---|---|---|
+| 1 | push notifications to the mobile app: the plane sends encrypted Web Push; a relay (`cmd/tandemesh-push`) forwards to APNs, FCM, Android vendor channels and HarmonyOS Push Kit; UnifiedPush without a relay | ADR 0007 (proposed, deferred) | until then: chat integrations and the in-app list |
 
 ## Next two weeks
 

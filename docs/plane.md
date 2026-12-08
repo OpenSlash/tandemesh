@@ -49,6 +49,22 @@ anywhere else. WireGuard already encrypts the traffic.
 
 The node does not send logs to Tailscale.
 
+### Join it from another desktop
+
+A desktop on another network can reach that plane through a built-in node of its own, also
+without the Tailscale app:
+
+1. Choose **Remote plane** (on first launch, or under **Settings → Plane → Move**) and tick
+   **Connect through built-in Tailscale**. Fill in the Headscale address first if the plane uses
+   one.
+2. Choose **Sign in to Tailscale** and approve the device in the same tailnet as the plane.
+3. Enter the plane's `http://` tailnet address from its **Settings → Mobile** card and its access
+   token, then **Test connection** and **Switch**.
+
+The desktop and its agentd share the node, so the computer is one device on the tailnet, named
+`tandemesh-<computer name>`. Its state stays in `tailscale-remote/` in the app's data folder.
+Only `http://` addresses work here; WireGuard already encrypts the traffic.
+
 ## Move to another plane
 
 **Settings → Plane → Move** switches this desktop to another plane. When you leave the plane on
