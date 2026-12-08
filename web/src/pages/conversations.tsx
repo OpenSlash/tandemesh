@@ -59,13 +59,14 @@ export default function ConversationsPage() {
   const machines = machinesData?.items ?? []
   const { data: runtimeCatalog } = useQuery({ queryKey: ['runtimes'], queryFn: api.runtimes })
   const registryIds = registryIdsByBackend(runtimeCatalog?.items ?? [], machines)
+  // Every workspace's: a machine's conversations are not one workspace's.
   const {
     items: conversations,
     refetch,
     hasMore,
     loadingMore,
     loadMore,
-  } = usePagedList(['conversations', workspaceId], (cursor) => api.conversations(workspaceId, cursor), {
+  } = usePagedList(['conversations', 'all'], (cursor) => api.conversations('all', cursor), {
     refetchInterval: 5000,
   })
   const selectedConversation = conversations.find((conversation) => conversation.id === selected)
@@ -364,7 +365,8 @@ export default function ConversationsPage() {
                 </div>
                 {items.map((conversation) => {
                   const runtime = machine?.runtimeDetails?.find((item) => item.id === conversation.runtimeId)
-                  const online = Boolean(conversation.hostId && liveHosts.some((host) => host.id === conversation.hostId))
+                  const online = conversation.online ?? Boolean(conversation.hostId && liveHosts.some((host) => host.id === conversation.hostId))
+                  const activity = online ? conversation.activity : undefined
                   return (
                     <button
                       key={conversation.id}
@@ -384,8 +386,16 @@ export default function ConversationsPage() {
                           <span className="truncate text-[12px]">{conversation.title}</span>
                           <span
                             title={online ? t('live.online') : conversation.status === 'closed' ? t('live.closed') : t('live.offlineStatus')}
-                            className={cn('h-1.5 w-1.5 shrink-0 rounded-full', online ? 'bg-ok' : 'bg-muted/40')}
+                            className={cn(
+                              'h-1.5 w-1.5 shrink-0 rounded-full',
+                              activity === 'waiting' ? 'bg-warn' : activity === 'working' ? 'bg-info' : online ? 'bg-ok' : 'bg-muted/40',
+                            )}
                           />
+                          {activity && (
+                            <span className={cn('ml-auto shrink-0 text-[10px]', activity === 'waiting' ? 'text-warn' : 'text-info')}>
+                              {activity === 'waiting' ? t('live.activityWaiting') : t('live.activityWorking')}
+                            </span>
+                          )}
                         </span>
                         <span className="mt-0.5 flex items-center gap-1 truncate text-[10px] text-muted" title={conversation.cwd || undefined}>
                           <Folder className="h-2.5 w-2.5 shrink-0" />

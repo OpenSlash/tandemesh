@@ -494,6 +494,7 @@ export default function Layout() {
             </div>
             <GlobalItem to="/tasks?scope=all" label={t('nav.tasks')} icon={ListTodo} />
             <GlobalItem to="/conversations" label={t('nav.direct')} icon={MessageSquare} />
+            <GlobalItem to="/assistant" label={t('nav.assistant')} icon={Sparkles} />
             <PinnableNavList
               id="globalMore"
               defaultPinned={['/dashboard']}

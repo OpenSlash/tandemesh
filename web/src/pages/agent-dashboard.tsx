@@ -8,6 +8,7 @@ import { cn } from '../lib/utils'
 import { useWorkspace } from '../lib/workspace'
 import { usePagedList } from '../lib/use-paged'
 import { useI18n } from '../lib/i18n'
+import { ASSISTANT_ROLE } from '../components/assistant-panel'
 
 type Column = 'needs' | 'working' | 'done' | 'idle'
 
@@ -46,12 +47,12 @@ export default function AgentDashboardPage() {
   // page back from the most recent.
   const { data: activeSessions } = useQuery({
     queryKey: ['sessions', 'all', 'active'],
-    queryFn: () => allPages((cursor) => api.sessions('all', undefined, undefined, undefined, { active: true, cursor }).then((page) => ({ items: page.sessions, nextCursor: page.nextCursor }))),
+    queryFn: () => allPages((cursor) => api.sessions('all', undefined, undefined, undefined, { active: true, cursor, excludeRole: ASSISTANT_ROLE }).then((page) => ({ items: page.sessions, nextCursor: page.nextCursor }))),
     refetchInterval: 4000,
   })
   const recent = usePagedList(
     ['sessions', 'all', 'recent'],
-    (cursor) => api.sessions('all', undefined, undefined, undefined, { cursor }).then((page) => ({ items: page.sessions, nextCursor: page.nextCursor })),
+    (cursor) => api.sessions('all', undefined, undefined, undefined, { cursor, excludeRole: ASSISTANT_ROLE }).then((page) => ({ items: page.sessions, nextCursor: page.nextCursor })),
     { refetchInterval: 4000 },
   )
   const isLoading = recent.isLoading

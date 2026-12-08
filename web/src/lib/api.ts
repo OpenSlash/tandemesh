@@ -271,6 +271,9 @@ export interface Conversation {
   hostId?: string
   cwd?: string
   status: string
+  /** Whether the session is connected now, and what it does: working, waiting on a permission, or idle when absent. */
+  online?: boolean
+  activity?: 'working' | 'waiting'
   createdAt: string
   updatedAt: string
 }
@@ -1179,8 +1182,12 @@ export const api = {
   /** status "attention" lists runs waiting on a person. */
   runs: (workspace: string, status?: string, cursor?: string) => {
     const query = new URLSearchParams({ workspace })
+    // Runs waiting on you include the assistant's; the history leaves them to its chats.
     if (status === 'attention') query.set('attention', '1')
-    else if (status) query.set('status', status)
+    else {
+      query.set('excludeRole', 'assistant')
+      if (status) query.set('status', status)
+    }
     if (cursor) query.set('cursor', cursor)
     return request<List<Run>>(`/api/v1/runs?${query.toString()}`)
   },
@@ -1334,13 +1341,15 @@ export const api = {
     request<{ tasks: Task[]; groups: Group[] }>(
       `/api/v1/search?q=${encodeURIComponent(q)}&workspace=${encodeURIComponent(workspace)}`,
     ),
-  sessions: (workspaceId: string, taskId?: string, status?: string, agentId?: string, page?: { cursor?: string; active?: boolean; attention?: boolean }) => {
+  sessions: (workspaceId: string, taskId?: string, status?: string, agentId?: string, page?: { cursor?: string; active?: boolean; attention?: boolean; role?: string; excludeRole?: string }) => {
     const query = new URLSearchParams({ workspaceId })
     if (taskId) query.set('taskId', taskId)
     if (status) query.set('status', status)
     if (agentId) query.set('agentId', agentId)
     if (page?.active) query.set('active', '1')
     if (page?.attention) query.set('attention', '1')
+    if (page?.role) query.set('role', page.role)
+    if (page?.excludeRole) query.set('excludeRole', page.excludeRole)
     if (page?.cursor) query.set('cursor', page.cursor)
     return request<{ sessions: AgentSession[]; nextCursor?: string }>(`/api/v1/sessions?${query.toString()}`)
   },

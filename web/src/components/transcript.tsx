@@ -186,6 +186,13 @@ export function TranscriptBlocks({
         if (message.kind === 'result' && previous?.kind === 'tool' && previous.runId === message.runId) {
           return null
         }
+        if (message.kind === 'error') {
+          return (
+            <div key={key} className="ml-10 whitespace-pre-wrap rounded-lg border border-err/30 bg-err/10 px-3 py-2 text-[11.5px] text-err">
+              {message.text}
+            </div>
+          )
+        }
         if (message.kind === 'thinking') {
           return (
             <details key={key} className="ml-10 text-[11px] text-muted">

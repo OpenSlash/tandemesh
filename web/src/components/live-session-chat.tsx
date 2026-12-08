@@ -10,7 +10,7 @@ import { Picker } from './host-select'
 type ChatMessage = {
   id: number
   role: 'user' | 'assistant' | 'system' | 'permission'
-  kind: 'text' | 'thinking' | 'tool' | 'command' | 'permission' | 'plan' | 'turn-start' | 'turn-end'
+  kind: 'text' | 'thinking' | 'tool' | 'command' | 'permission' | 'plan' | 'error' | 'turn-start' | 'turn-end'
   text: string
   requestId?: string
 }
@@ -36,13 +36,33 @@ function completionAt(text: string, caret: number): Completion | null {
 
 type ModelOption = { id: string; title?: string }
 
-/** Reads the models a keepalive frame offers. */
-function modelsFrom(payload: Record<string, unknown> | undefined): { model?: string; models?: ModelOption[] } {
+// The modes each native runtime takes (agent-bridge normalizes anything else away).
+const PERMISSION_MODES: Record<string, string[]> = {
+  codex: ['default', 'dontAsk', 'bypassPermissions'],
+  claude: ['default', 'acceptEdits', 'plan', 'bypassPermissions'],
+}
+const SANDBOX_MODES = ['read-only', 'workspace-write', 'danger-full-access']
+
+const nonEmpty = (value: unknown) => (typeof value === 'string' && value ? value : undefined)
+
+/**
+ * Reads what a keepalive frame says is in effect, and the models it offers. Only native
+ * Codex and Claude sessions report permission and sandbox modes; ACP sessions cannot
+ * switch them, so their pickers stay hidden.
+ */
+function configFrom(payload: Record<string, unknown> | undefined): {
+  model?: string
+  models?: ModelOption[]
+  permissionMode?: string
+  sandboxMode?: string
+} {
   if (!payload) return {}
-  const model = typeof payload.model === 'string' && payload.model ? payload.model : undefined
+  const model = nonEmpty(payload.model)
+  const permissionMode = nonEmpty(payload.permission_mode)
+  const sandboxMode = nonEmpty(payload.sandbox_mode)
   const catalog = Array.isArray(payload.runtime_catalog) ? (payload.runtime_catalog as { models?: ModelOption[] }[]) : []
   const entry = catalog.find((item) => Array.isArray(item.models) && item.models.length > 0)
-  return { model, models: entry?.models?.filter((item) => item && typeof item.id === 'string') }
+  return { model, permissionMode, sandboxMode, models: entry?.models?.filter((item) => item && typeof item.id === 'string') }
 }
 
 type Decoded = { role: ChatMessage['role']; kind: ChatMessage['kind']; text: string; append: boolean }
@@ -100,13 +120,13 @@ function contentText(content: unknown): string {
 
 type StoredMessage = { id: string; role: string; kind: string; text: string }
 
-const knownKinds = new Set<ChatMessage['kind']>(['thinking', 'tool', 'command', 'plan', 'turn-start', 'turn-end'])
+const knownKinds = new Set<ChatMessage['kind']>(['thinking', 'tool', 'command', 'plan', 'error', 'turn-start', 'turn-end'])
 
 /** Turns the saved transcript into chat items, joining streamed chunks of one reply. */
 function fromStored(stored: StoredMessage[], nextID: () => number): ChatMessage[] {
   const out: ChatMessage[] = []
   for (const message of stored) {
-    if (message.role === 'system' && message.kind !== 'permission') continue
+    if (message.role === 'system' && message.kind !== 'permission' && message.kind !== 'error') continue
     const role: ChatMessage['role'] = message.role === 'user' ? 'user' : message.role === 'assistant' ? 'assistant' : 'system'
     const kind = knownKinds.has(message.kind as ChatMessage['kind']) ? (message.kind as ChatMessage['kind']) : 'text'
     const last = out[out.length - 1]
@@ -174,6 +194,8 @@ export function LiveSessionChat({
   const requestTimer = useRef<number | undefined>(undefined)
   const [model, setModel] = useState('')
   const [models, setModels] = useState<ModelOption[]>([])
+  const [permissionMode, setPermissionMode] = useState('')
+  const [sandboxMode, setSandboxMode] = useState('')
 
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight })
@@ -188,6 +210,8 @@ export function LiveSessionChat({
     setPendingPermission(null)
     setModels([])
     setModel('')
+    setPermissionMode('')
+    setSandboxMode('')
     if (!hostId) return
     try {
       ws = new WebSocket(relayURL(hostId))
@@ -213,9 +237,11 @@ export function LiveSessionChat({
         return
       }
       if (msg.type === 'keepalive') {
-        const next = modelsFrom(msg.payload)
+        const next = configFrom(msg.payload)
         if (next.model) setModel(next.model)
         if (next.models?.length) setModels(next.models)
+        if (next.permissionMode) setPermissionMode(next.permissionMode)
+        if (next.sandboxMode) setSandboxMode(next.sandboxMode)
         return
       }
       if (msg.type === 'list-commands-response' || msg.type === 'list-dir-response') {
@@ -275,7 +301,8 @@ export function LiveSessionChat({
         return
       }
       if (msg.type === 'error') {
-        setError(String(msg.payload?.message ?? t('live.unknownError')))
+        const text = String(msg.payload?.message ?? t('live.unknownError'))
+        setMessages((prev) => [...prev, { id: nextID.current++, role: 'system', kind: 'error', text }])
       }
     }
     return () => {
@@ -385,11 +412,27 @@ export function LiveSessionChat({
     })
   }
 
-  const switchModel = (next: string) => {
-    if (next === model || socket.current?.readyState !== WebSocket.OPEN) return
-    socket.current.send(JSON.stringify({ type: 'session-config', payload: { model: next, apply_model: true } }))
-    setModel(next)
+  // Sends only the setting that changed; the keepalive that follows confirms it.
+  const sendConfig = (payload: Record<string, unknown>) => {
+    if (socket.current?.readyState !== WebSocket.OPEN) return false
+    socket.current.send(JSON.stringify({ type: 'session-config', payload }))
+    return true
   }
+  const switchModel = (next: string) => {
+    if (next !== model && sendConfig({ model: next, apply_model: true })) setModel(next)
+  }
+  const switchPermission = (next: string) => {
+    if (next !== permissionMode && sendConfig({ permission_mode: next })) setPermissionMode(next)
+  }
+  const switchSandbox = (next: string) => {
+    if (next !== sandboxMode && sendConfig({ sandbox_mode: next })) setSandboxMode(next)
+  }
+  const modeLabel = (kind: 'permission' | 'sandbox', value: string) => {
+    const key = `live.${kind}.${value}`
+    const label = t(key)
+    return label === key ? value : label
+  }
+  const permissionChoices = PERMISSION_MODES[runtime ?? ''] ?? [permissionMode]
 
   useEffect(() => {
     if (working || !controller || !connected || queue.length === 0) return
@@ -543,6 +586,26 @@ export function LiveSessionChat({
                 options={(model && !models.some((item) => item.id === model) ? [{ id: model }, ...models] : models).map((item) => ({ value: item.id, label: item.title || item.id }))}
                 onChange={switchModel}
                 className="max-w-[220px]"
+              />
+            )}
+            {hostId && permissionMode && (
+              <Picker
+                compact
+                value={permissionMode}
+                ariaLabel={t('live.permissionMode')}
+                options={permissionChoices.map((value) => ({ value, label: modeLabel('permission', value) }))}
+                onChange={switchPermission}
+                className="max-w-[180px]"
+              />
+            )}
+            {hostId && sandboxMode && (
+              <Picker
+                compact
+                value={sandboxMode}
+                ariaLabel={t('live.sandboxMode')}
+                options={SANDBOX_MODES.map((value) => ({ value, label: modeLabel('sandbox', value) }))}
+                onChange={switchSandbox}
+                className="max-w-[180px]"
               />
             )}
             </>

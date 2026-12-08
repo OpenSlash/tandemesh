@@ -18,6 +18,7 @@ import UsagePage from './pages/usage'
 import AgentsPage from './pages/agents'
 import AgentDetailPage from './pages/agent-detail'
 import ConversationsPage from './pages/conversations'
+import { AssistantPage } from './pages/assistant'
 import GroupsPage from './pages/groups'
 import WorkspacePage from './pages/workspace'
 import WorkspaceSettingsPage from './pages/workspace-settings'
@@ -123,6 +124,7 @@ export default function App() {
             <Route path="session-history" element={<SessionHistoryPage />} />
             <Route path="sessions" element={<Navigate to="/agents" replace />} />
             <Route path="conversations" element={<ConversationsPage />} />
+            <Route path="assistant" element={<AssistantPage />} />
             <Route path="sessions/:id" element={<SessionDetailPage />} />
             <Route path="audit" element={<AuditLogPage />} />
             <Route path="approvals" element={<ApprovalsPage />} />

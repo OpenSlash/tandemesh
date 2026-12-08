@@ -1,33 +1,37 @@
 import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, Loader2, Settings2, SquarePen, Wrench, X } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
+import { AlertTriangle, Loader2, Maximize2, SquarePen, X } from 'lucide-react'
 import { api, type Agent, type AgentSession, type Machine, type SessionMessage } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { useWorkspace } from '../lib/workspace'
 import { errorMessage } from '../lib/errors'
 import { isLocalHost } from '../lib/hosts'
 import { cn } from '../lib/utils'
-import { Markdown } from './markdown'
+import { TranscriptBlocks, type TranscriptEntry } from './transcript'
 import { Composer } from './composer'
 import { MachineSelect, RuntimeSelect } from './host-select'
 
 /** The role that gives an agent the plane's own tools (internal/assistant). */
-const ASSISTANT_ROLE = 'assistant'
+export const ASSISTANT_ROLE = 'assistant'
 /** The assistant's conversations live in the default workspace; its tools reach every workspace. */
-const ASSISTANT_WORKSPACE = 'ws_default'
+export const ASSISTANT_WORKSPACE = 'ws_default'
 const ACTIVE_RUN = new Set(['queued', 'leased', 'preparing', 'running', 'waiting_approval'])
 
-function isOnline(machine: Machine) {
+export function isOnline(machine: Machine) {
   return machine.status === 'online' && Date.now() - new Date(machine.lastSeen).getTime() < 45000
 }
 
 /**
  * The global assistant: an agent with the assistant role, which gets the
- * plane's MCP tools, in one ongoing conversation opened from every page.
+ * plane's MCP tools, in one ongoing conversation opened from every page. Its
+ * history and settings live on the assistant page; the panel opens it.
  */
 export function AssistantPanel({ onClose }: { onClose: () => void }) {
   const { t } = useI18n()
-  const [setup, setSetup] = useState(false)
+  const navigate = useNavigate()
+  // The chat on screen, which the assistant page opens on.
+  const [current, setCurrent] = useState('')
   // Bumped by the header's new-conversation button; the chat acts on it.
   const [newChat, setNewChat] = useState(0)
   const agents = useQuery({ queryKey: ['agents', 'all'], queryFn: () => api.agents('all') })
@@ -49,14 +53,22 @@ export function AssistantPanel({ onClose }: { onClose: () => void }) {
           </span>
         )}
         <div className="ml-auto flex items-center gap-1">
-          {assistant && !setup && (
+          {assistant && (
             <button type="button" className="rounded p-1 text-muted hover:text-fg" title={t('assistant.newChat')} onClick={() => setNewChat((n) => n + 1)}>
               <SquarePen className="h-3.5 w-3.5" />
             </button>
           )}
           {assistant && (
-            <button type="button" className="rounded p-1 text-muted hover:text-fg" title={t('assistant.settings')} onClick={() => setSetup(!setup)}>
-              <Settings2 className="h-3.5 w-3.5" />
+            <button
+              type="button"
+              className="rounded p-1 text-muted hover:text-fg"
+              title={t('assistant.openPage')}
+              onClick={() => {
+                navigate(current ? `/assistant?session=${encodeURIComponent(current)}` : '/assistant')
+                onClose()
+              }}
+            >
+              <Maximize2 className="h-3.5 w-3.5" />
             </button>
           )}
           <button type="button" className="rounded p-1 text-muted hover:text-fg" title={t('assistant.close')} onClick={onClose}>
@@ -68,8 +80,8 @@ export function AssistantPanel({ onClose }: { onClose: () => void }) {
         <div className="flex flex-1 items-center justify-center text-muted">
           <Loader2 className="h-4 w-4 animate-spin" />
         </div>
-      ) : !assistant || setup ? (
-        <AssistantSetup current={assistant} machines={online} onDone={() => setSetup(false)} />
+      ) : !assistant ? (
+        <AssistantSetup machines={online} onDone={() => undefined} />
       ) : (
         <>
           {!runnable && (
@@ -78,7 +90,7 @@ export function AssistantPanel({ onClose }: { onClose: () => void }) {
               {t('assistant.unavailable', { runtime: assistant.backend })}
             </p>
           )}
-          <AssistantChat agent={assistant} newChat={newChat} />
+          <AssistantChat agent={assistant} newChat={newChat} onCurrent={setCurrent} />
         </>
       )}
     </aside>
@@ -86,7 +98,7 @@ export function AssistantPanel({ onClose }: { onClose: () => void }) {
 }
 
 /** Picks the runtime and machine the assistant runs on, from what is ready now. */
-function AssistantSetup({ current, machines, onDone }: { current?: Agent; machines: Machine[]; onDone: () => void }) {
+export function AssistantSetup({ current, machines, onDone }: { current?: Agent; machines: Machine[]; onDone: () => void }) {
   const { t } = useI18n()
   const qc = useQueryClient()
   const { workspaces } = useWorkspace()
@@ -202,8 +214,25 @@ function AssistantSetup({ current, machines, onDone }: { current?: Agent; machin
   )
 }
 
-/** The assistant's ongoing conversation: the newest open session of the agent. */
-function AssistantChat({ agent, newChat: newChatRequests }: { agent: Agent; newChat: number }) {
+/**
+ * A chat with the assistant. In the panel it is the newest open session of
+ * the agent; on the assistant page sessionId picks one from the history, an
+ * empty id starts a new one and onSession hears which session that became.
+ */
+export function AssistantChat({
+  agent,
+  newChat: newChatRequests = 0,
+  sessionId,
+  onSession,
+  onCurrent,
+}: {
+  agent: Agent
+  newChat?: number
+  sessionId?: string
+  onSession?: (id: string) => void
+  /** Hears the session on screen, or '' for a chat not started yet. */
+  onCurrent?: (id: string) => void
+}) {
   const { t } = useI18n()
   const qc = useQueryClient()
   const [draft, setDraft] = useState('')
@@ -215,11 +244,19 @@ function AssistantChat({ agent, newChat: newChatRequests }: { agent: Agent; newC
     queryKey: ['assistant-sessions', agent.id],
     queryFn: () => api.sessions(ASSISTANT_WORKSPACE, undefined, undefined, agent.id),
   })
-  const session: AgentSession | undefined = fresh
-    ? undefined
-    : [...(sessions.data?.sessions ?? [])]
-        .filter((s) => s.status !== 'closed')
-        .sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''))[0]
+  const session: Pick<AgentSession, 'id'> | undefined =
+    sessionId !== undefined
+      ? sessionId
+        ? { id: sessionId }
+        : undefined
+      : fresh
+        ? undefined
+        : [...(sessions.data?.sessions ?? [])]
+            .filter((s) => s.status !== 'closed')
+            .sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''))[0]
+  useEffect(() => {
+    onCurrent?.(session?.id ?? '')
+  }, [session?.id, onCurrent])
   const detail = useQuery({
     queryKey: ['session', session?.id],
     queryFn: () => api.session(session!.id),
@@ -244,7 +281,8 @@ function AssistantChat({ agent, newChat: newChatRequests }: { agent: Agent; newC
     mutationFn: async (prompt: string) => {
       let id = session?.id
       if (!id) {
-        const created = await api.createSession({ workspaceId: ASSISTANT_WORKSPACE, agentId: agent.id, mode: 'chat', title: t('assistant.title') })
+        // Untitled: the plane names it after the first message.
+        const created = await api.createSession({ workspaceId: ASSISTANT_WORKSPACE, agentId: agent.id, mode: 'chat' })
         id = created.id
       }
       const run = await api.createSessionRun(id, { prompt })
@@ -254,6 +292,7 @@ function AssistantChat({ agent, newChat: newChatRequests }: { agent: Agent; newC
     onSuccess: (id) => {
       setDraft('')
       setFresh(false)
+      onSession?.(id)
       void qc.invalidateQueries({ queryKey: ['assistant-sessions', agent.id] })
       void qc.invalidateQueries({ queryKey: ['session', id] })
       void qc.invalidateQueries({ queryKey: ['session-messages', id] })
@@ -280,7 +319,7 @@ function AssistantChat({ agent, newChat: newChatRequests }: { agent: Agent; newC
     newChat.mutate()
   }, [newChatRequests]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const items = (messages.data?.messages ?? []).filter((m) => m.kind !== 'result' && m.kind !== 'status' && m.text.trim())
+  const items = transcriptOf(messages.data?.messages ?? [])
   const endRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     // Braces matter: scrollIntoView returns a promise in current browsers,
@@ -311,9 +350,7 @@ function AssistantChat({ agent, newChat: newChatRequests }: { agent: Agent; newC
             ))}
           </div>
         )}
-        {items.map((m, i) => (
-          <ChatItem key={m.id ?? `${m.runId}-${i}`} message={m} />
-        ))}
+        {items.length > 0 && <TranscriptBlocks messages={items} agentName={agent.name} busy={running} lastAssistantIndex={items.length - 1} />}
         {running && (
           <div className="flex items-center gap-1.5 text-[11px] text-muted">
             <Loader2 className="h-3 w-3 animate-spin" /> {t('assistant.working')}
@@ -338,45 +375,25 @@ function AssistantChat({ agent, newChat: newChatRequests }: { agent: Agent; newC
   )
 }
 
-/** Tool calls show as one line with the tool's name; plane tools drop their prefix. */
-function toolName(text: string) {
-  const name = text.split(/\s/, 1)[0] ?? text
-  return name.replace(/^mcp__tandemesh__/, '').replace(/^tandemesh[._/]/, '')
-}
+// Streamed pieces of one reply or thought, merged into one entry.
+const STREAMED = new Set(['message.chunk', 'thought'])
 
-function ChatItem({ message }: { message: SessionMessage }) {
-  const { t } = useI18n()
-  if (message.role === 'user') {
-    return (
-      <div className="ml-8 whitespace-pre-wrap rounded-lg bg-accent/10 px-2.5 py-1.5 text-[12px] leading-5">{message.text}</div>
-    )
-  }
-  if (message.kind === 'tool') {
-    return (
-      <div className="flex items-center gap-1.5 font-mono text-[10.5px] text-muted" title={message.text}>
-        <Wrench className="h-3 w-3" />
-        {toolName(message.text)}
-      </div>
-    )
-  }
-  if (message.kind === 'error') {
-    return <div className="rounded-md bg-err/10 px-2.5 py-1.5 text-[11.5px] text-err">{message.text}</div>
-  }
-  if (message.kind === 'thought') {
-    // The model's reasoning: there when wanted, out of the way of the answer.
-    return (
-      <details className="group text-[11px] text-muted">
-        <summary className="cursor-pointer select-none list-none hover:text-fg">
-          <span className="group-open:hidden">▸</span>
-          <span className="hidden group-open:inline">▾</span> {t('assistant.thinking')}
-        </summary>
-        <div className="mt-1 whitespace-pre-wrap border-l border-line2 pl-2 leading-5">{message.text}</div>
-      </details>
-    )
-  }
-  return (
-    <div className="text-[12px] leading-5">
-      <Markdown>{message.text}</Markdown>
-    </div>
-  )
+/**
+ * The assistant's run messages as the transcript every chat renders, direct
+ * conversations and agent sessions alike: streamed pieces joined, thoughts as
+ * thinking, and the run's bookkeeping left out.
+ */
+function transcriptOf(messages: SessionMessage[]): TranscriptEntry[] {
+  const out: TranscriptEntry[] = []
+  messages.forEach((m, i) => {
+    if (m.kind === 'status' || !m.text.trim()) return
+    const previous = out[out.length - 1]
+    const kind = m.kind === 'thought' ? 'thinking' : m.kind
+    if (STREAMED.has(m.kind) && previous && previous.runId === m.runId && previous.kind === kind && previous.role === m.role) {
+      previous.text += m.text
+      return
+    }
+    out.push({ id: m.id ?? `${m.runId}-${i}`, role: m.role === 'user' ? 'user' : 'assistant', kind, text: m.text, runId: m.runId })
+  })
+  return out
 }
