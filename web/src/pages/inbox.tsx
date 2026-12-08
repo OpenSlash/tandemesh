@@ -42,6 +42,9 @@ export default function InboxPage() {
   const count = (state: string) => counts?.counts[state as 'inbox' | 'later' | 'cleared'] ?? 0
   const currentTab = TABS.find((entry) => entry.value === tab)
   const workspaceName = workspaces.find((workspace) => workspace.id === scope)?.name
+  // Across workspaces, each row says whose task it is.
+  const rowWorkspace = (id: string) =>
+    scope === 'all' && workspaces.length > 1 ? workspaces.find((workspace) => workspace.id === id)?.name : undefined
 
   const move = useMutation({
     mutationFn: ({ id, state }: { id: string; state: 'inbox' | 'later' | 'cleared' }) =>
@@ -190,6 +193,7 @@ export default function InboxPage() {
           <InboxRow
             key={task.id}
             task={task}
+            workspace={rowWorkspace(task.workspaceId)}
             selected={selected.has(task.id)}
             selecting={selected.size > 0}
             onToggle={() => toggle(task.id)}
@@ -222,6 +226,7 @@ export default function InboxPage() {
 
 function InboxRow({
   task,
+  workspace,
   selected,
   selecting,
   onToggle,
@@ -229,6 +234,7 @@ function InboxRow({
   onMove,
 }: {
   task: Task
+  workspace?: string
   selected: boolean
   selecting: boolean
   onToggle: () => void
@@ -259,6 +265,7 @@ function InboxRow({
       >
         <Inbox className="h-3.5 w-3.5 shrink-0 text-muted" />
         <span className="truncate text-[12.5px]">{task.title || compactId(task.id, 10)}</span>
+        {workspace && <span className="shrink-0 rounded bg-panel2 px-1.5 py-0.5 text-[10.5px] text-muted">{workspace}</span>}
         <span className="shrink-0 font-mono text-[10.5px] text-muted">
           {task.provider} · {task.workId}
         </span>

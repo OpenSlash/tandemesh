@@ -30,6 +30,9 @@ export default function MyTasksPage() {
   const isLoading = shown.isLoading
   const countOf = (list: typeof all) => (list.hasMore ? `${list.items.length}+` : String(list.items.length))
   const workspaceName = workspaces.find((workspace) => workspace.id === scope)?.name
+  // Across workspaces, each row says whose task it is.
+  const rowWorkspace = (id: string) =>
+    scope === 'all' && workspaces.length > 1 ? workspaces.find((workspace) => workspace.id === id)?.name : undefined
 
   return (
     <div className="mx-auto max-w-[1180px] px-6 py-5">
@@ -95,6 +98,7 @@ export default function MyTasksPage() {
                   <Link to={`/tasks/${task.id}`} className="flex min-w-0 items-center gap-2 hover:text-accent2" title={task.title}>
                     <TaskSourceIcon provider={task.provider} local={task.origin === 'local'} />
                     <span className="truncate">{task.title || compactId(task.id, 10)}</span>
+                    {rowWorkspace(task.workspaceId) && <span className="shrink-0 rounded bg-panel2 px-1.5 py-0.5 text-[10.5px] text-muted">{rowWorkspace(task.workspaceId)}</span>}
                   </Link>
                 </td>
                 <td className="px-3 py-2">
