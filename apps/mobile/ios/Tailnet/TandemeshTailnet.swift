@@ -10,6 +10,13 @@ func tailnetStart(_ dir: String, _ hostname: String, _ control: String, _ authKe
   }
 }
 
+func tailnetResume() throws {
+  var err: NSError?
+  if !MobiletailnetResume(&err) {
+    throw err ?? NSError(domain: "Tailnet", code: 3)
+  }
+}
+
 func tailnetForward(_ target: String) throws -> Int {
   var port = 0
   var err: NSError?
@@ -52,6 +59,18 @@ final class TandemeshTailnet: NSObject {
     DispatchQueue.global(qos: .userInitiated).async {
       do {
         resolve(try tailnetForward(target))
+      } catch {
+        reject("E_TAILNET", error.localizedDescription, error)
+      }
+    }
+  }
+
+  /// After the app was in the background: reopens the loopback ports and rebinds.
+  @objc func resume(_ resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
+    DispatchQueue.global(qos: .userInitiated).async {
+      do {
+        try tailnetResume()
+        resolve(nil)
       } catch {
         reject("E_TAILNET", error.localizedDescription, error)
       }

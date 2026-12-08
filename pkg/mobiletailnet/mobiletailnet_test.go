@@ -20,3 +20,10 @@ func TestSandboxEnv(t *testing.T) {
 		t.Errorf("TMPDIR = %q, want it kept", got)
 	}
 }
+
+// The app calls Resume on every return to the foreground, with or without a node.
+func TestResumeWithoutNode(t *testing.T) {
+	if err := Resume(); err != nil {
+		t.Fatalf("Resume without a node: %v", err)
+	}
+}

@@ -26,10 +26,14 @@ import (
 var (
 	mu   sync.Mutex
 	node *tailnet.Node
-	// ctx lives as long as the node; its forwarders stop with it.
+	// ctx lives as long as the node.
 	ctx    context.Context
 	cancel context.CancelFunc
-	ports  map[string]int
+	// The forwarders live until the node stops or the app resumes, whichever
+	// comes first; fcancel closes their listeners.
+	fctx    context.Context
+	fcancel context.CancelFunc
+	ports   map[string]int
 )
 
 // Start brings up the node with its state in dir and returns at once. An
@@ -52,6 +56,7 @@ func Start(dir, hostname, controlURL, authKey string) error {
 	}
 	node, ports = n, map[string]int{}
 	ctx, cancel = context.WithCancel(context.Background())
+	fctx, fcancel = context.WithCancel(ctx)
 	return nil
 }
 
@@ -77,7 +82,7 @@ func Forward(target string) (int, error) {
 	if port, ok := ports[target]; ok {
 		return port, nil
 	}
-	addr, err := node.Forward(ctx, target)
+	addr, err := node.Forward(fctx, target)
 	if err != nil {
 		return 0, err
 	}
@@ -100,6 +105,24 @@ func NetworkChanged() error {
 	return n.Rebind(c)
 }
 
+// Resume is for an app coming back from the background. A suspended iOS app
+// loses its listening sockets and its UDP sockets go stale, so the loopback
+// ports are closed and forgotten (Forward opens new ones) and the node rebinds.
+func Resume() error {
+	mu.Lock()
+	n, c := node, ctx
+	if n != nil {
+		fcancel()
+		fctx, fcancel = context.WithCancel(ctx)
+		ports = map[string]int{}
+	}
+	mu.Unlock()
+	if n == nil {
+		return nil
+	}
+	return n.Rebind(c)
+}
+
 // Stop takes the node off the network; its state stays in dir for the next
 // Start.
 func Stop() {
@@ -110,7 +133,7 @@ func Stop() {
 	}
 	cancel()
 	_ = node.Close() // nothing to report to the app: the node is gone either way
-	node, ctx, cancel, ports = nil, nil, nil, nil
+	node, ctx, cancel, fctx, fcancel, ports = nil, nil, nil, nil, nil, nil
 }
 
 func portOf(addr string) (int, error) {

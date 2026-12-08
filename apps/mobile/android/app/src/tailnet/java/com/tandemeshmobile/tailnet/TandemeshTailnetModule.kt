@@ -49,6 +49,19 @@ class TandemeshTailnetModule(context: ReactApplicationContext) : ReactContextBas
     }
   }
 
+  // After the app was in the background: reopens the loopback ports and rebinds.
+  @ReactMethod
+  fun resume(promise: Promise) {
+    worker.execute {
+      try {
+        Mobiletailnet.resume()
+        promise.resolve(null)
+      } catch (e: Exception) {
+        promise.reject("E_TAILNET", e.message, e)
+      }
+    }
+  }
+
   @ReactMethod
   fun stop(promise: Promise) {
     worker.execute {

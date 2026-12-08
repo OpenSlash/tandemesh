@@ -22,6 +22,8 @@ interface NativeTailnet {
   start(hostname: string, controlURL: string, authKey: string): Promise<void>
   status(): Promise<string>
   forward(target: string): Promise<number>
+  // Not on every build yet (HarmonyOS); see wakeTailnet.
+  resume?(): Promise<void>
   stop(): Promise<void>
 }
 
@@ -91,6 +93,21 @@ export async function resumeTailnet(): Promise<void> {
   if (!native) return
   const { enabled, controlUrl } = await tailnetSettings()
   if (enabled) await native.start(await hostname(), controlUrl, '')
+}
+
+/**
+ * After the app was in the background. iOS takes a suspended app's listening
+ * sockets, so the loopback ports are dead: the node reopens them on the next
+ * prepareTailnet and rebinds its own sockets.
+ */
+export async function wakeTailnet(): Promise<void> {
+  if (!native?.resume) return
+  routes.clear()
+  try {
+    await native.resume()
+  } catch {
+    // A node that is not running has nothing to rebind; the probe reports the rest.
+  }
 }
 
 export async function tailnetStatus(): Promise<TailnetStatus> {
