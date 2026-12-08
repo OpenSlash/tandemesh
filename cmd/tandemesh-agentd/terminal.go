@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/OpenSlash/tandemesh/internal/pty"
+	"github.com/OpenSlash/tandemesh/internal/termstatus"
 )
 
 type terminalLease struct {
@@ -83,14 +84,25 @@ func runTerminal(ctx context.Context, c *http.Client, plane, machineID string, t
 	log.Info("terminal started", "terminal", t.ID, "shell", shell, "cwd", cwd)
 	terminalState(ctx, c, plane, t.ID, "running", nil)
 
+	// Input and probe replies both write to the PTY.
+	var writeMu sync.Mutex
+	write := func(data []byte) error {
+		writeMu.Lock()
+		defer writeMu.Unlock()
+		_, err := sess.Write(data)
+		return err
+	}
+
 	outputDone := make(chan struct{})
 	go func() {
 		defer close(outputDone)
+		var status termstatus.Parser
 		buf := make([]byte, 32*1024)
 		for {
 			n, err := sess.Read(buf)
 			if n > 0 {
 				terminalOutput(ctx, c, plane, t.ID, string(buf[:n]))
+				reportProgramStatus(ctx, c, plane, t.ID, status.Feed(buf[:n]), write, log)
 			}
 			if err != nil {
 				return
@@ -115,7 +127,7 @@ func runTerminal(ctx context.Context, c *http.Client, plane, machineID string, t
 					return
 				}
 				for _, in := range inputs {
-					if _, err := sess.Write([]byte(in.Data)); err != nil {
+					if err := write([]byte(in.Data)); err != nil {
 						_ = sess.Close()
 						return
 					}
@@ -202,6 +214,42 @@ func terminalOutput(ctx context.Context, c *http.Client, plane, id, data string)
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := c.Do(req)
 	if err != nil {
+		return
+	}
+	io.Copy(io.Discard, resp.Body)
+	resp.Body.Close()
+}
+
+// reportProgramStatus answers status probes in the terminal and sends the
+// reports and prompt marks to the plane, in the order they appeared.
+func reportProgramStatus(ctx context.Context, c *http.Client, plane, id string, events []termstatus.Event,
+	write func([]byte) error, log *slog.Logger) {
+	var updates []termstatus.Event
+	for _, e := range events {
+		if e.Probe {
+			if err := write([]byte(termstatus.ProbeReply)); err != nil {
+				log.Debug("terminal status probe reply", "terminal", id, "err", err)
+			}
+			continue
+		}
+		updates = append(updates, e)
+	}
+	if len(updates) == 0 {
+		return
+	}
+	raw, err := json.Marshal(map[string]any{"events": updates})
+	if err != nil {
+		return
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, plane+"/api/v1/agentd/terminals/"+id+"/status", bytes.NewReader(raw))
+	if err != nil {
+		return
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := c.Do(req)
+	if err != nil {
+		// Status is best-effort; the output itself already went through.
+		log.Debug("terminal status", "terminal", id, "err", err)
 		return
 	}
 	io.Copy(io.Discard, resp.Body)

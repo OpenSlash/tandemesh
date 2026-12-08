@@ -1095,7 +1095,36 @@ type TerminalSession struct {
 	ExitCode       *int       `json:"exitCode,omitempty"`
 	CreatedAt      time.Time  `json:"createdAt"`
 	LastSeenAt     *time.Time `json:"lastSeenAt,omitempty"`
+	// ProgramStatus is what programs in the terminal report about
+	// themselves (OSC 7501), one entry per record.
+	ProgramStatus []ProgramStatus `json:"programStatus,omitempty"`
 }
+
+// Program states a terminal program reports through OSC 7501.
+const (
+	ProgramIdle    = "idle"
+	ProgramWorking = "working"
+	ProgramDone    = "done"
+	ProgramBlocked = "blocked"
+	ProgramError   = "error"
+	// ProgramClear is not a state: it removes the record and those beneath it.
+	ProgramClear = "clear"
+)
+
+// ProgramStatus is one OSC 7501 record of a terminal. Title and Msg come from
+// the program and are untrusted display text.
+type ProgramStatus struct {
+	// ID is the record path, "" for the program's root record.
+	ID        string    `json:"id,omitempty"`
+	State     string    `json:"state"`
+	Kind      string    `json:"kind,omitempty"`
+	Progress  *int      `json:"progress,omitempty"`
+	App       string    `json:"app,omitempty"`
+	Title     string    `json:"title,omitempty"`
+	Msg       string    `json:"msg,omitempty"`
+	UpdatedAt time.Time `json:"updatedAt,omitzero"`
+}
+
 type SessionComment struct {
 	ID        string    `json:"id"`
 	SessionID string    `json:"sessionId"`
