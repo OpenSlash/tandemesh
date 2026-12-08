@@ -108,7 +108,17 @@ Agents installed by hand are found too, as long as they are on the PATH of your 
 
 A machine's page has **Terminal → Open terminal**: a shell on that machine, for installing
 CLIs, signing in or looking into problems without ssh. Agent sessions open their terminal on
-the machine that ran them.
+the machine that ran them, in the session's folder.
+
+To work on a machine by hand, for example to run an agent CLI yourself, use **Direct →
+Terminal**: pick a machine and a folder. The shell keeps running when you leave, and Direct
+lists it under its machine, next to the conversations, with what its program is doing. Click it
+to get back to it; the trash button closes it. Machine terminals are listed there too. A direct
+conversation's **Terminal** button opens a shell beside it, in the conversation's folder.
+
+A shell runs as long as agentd does: restarting agentd or the desktop app ends it. Ended
+terminals stay under **Recently ended** with everything they printed; **Reopen** starts a new
+shell on the same machine, in the same folder.
 
 The machine's owner decides: agentd started with `-terminal=false` (installer: `--no-terminal`)
 takes no terminals, and the plane refuses them.

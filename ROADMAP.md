@@ -12,7 +12,7 @@ Legend: ✅ done · 🟡 partial · ⬜ planned · ⛔ blocked
 | M1 | multi-machine and trust | 8 | 1 | 0 | 🟡 transport and trust landed |
 | M2 | more sources and plugins | 16 | 0 | 0 | ✅ |
 | M3 | team deployment | 0 | 1 | 5 | ⬜ |
-| M4 | unattended operation | 9 | 1 | 0 | 🟡 provider matrix resume scenario left |
+| M4 | unattended operation | 10 | 1 | 1 | 🟡 provider matrix resume scenario left |
 | M5 | reach without setup (embedded Tailscale) | 6 | 0 | 0 | ✅ plane, desktop, agentd, iOS, Android and HarmonyOS |
 
 Progress is counted in tasks, not effort. A task is done when the acceptance criteria in
@@ -130,6 +130,8 @@ Design: ADR 0003 (private notes). Ships in the order attention, CLI, resume, sec
 | 8 | system sleep notice on macOS, Windows and Linux | ✅ | `cmd/tandemesh-agentd/sleep_*.go`, `TestSleepHandsRunBackAndWakeResumesIt` | the standalone macOS agentd is built without cgo and cannot hear the notice; not yet tried on a real Windows or Linux sleep |
 | 9 | `docs/security.md` and outbound-call audit | ✅ | `docs/security.md`; plane commands owner/admin only and never from an assistant; agents and plane commands lose `TANDEMESH_` settings | the desktop update check has no off switch |
 | 10 | terminal program status (OSC 7501): badge, needs-you item and notification when a program waits | ✅ | `internal/termstatus`, `TestTerminalProgramStatus`, `TestBlockedTerminalNeedsAttention`; `docs/machines.md` | only programs that emit OSC 7501; tmux drops it |
+| 11 | terminals in Direct: open in a chosen folder, list and reopen, side terminal for conversations | ✅ | `web/src/pages/conversations.tsx`; `docs/machines.md` | session terminals stay with their session |
+| 12 | terminals that outlive agentd: a resident PTY host keeps shells running across agentd and desktop restarts, agentd reattaches | ⬜ | needs an ADR: host process, IPC, upgrades, cleanup; tmux rejected because it drops OSC 7501 | today a restart ends the shell; history stays readable |
 
 ## M5 — reach without setup (embedded Tailscale)
 
