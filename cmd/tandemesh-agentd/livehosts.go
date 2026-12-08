@@ -165,6 +165,28 @@ func (l *liveHosts) stop(raw json.RawMessage) error {
 	return nil
 }
 
+// stopAll ends every session when agentd stops. Each runs in its own process
+// group, so the signal agentd got never reaches it: left alone, it would keep
+// redialing the plane and keep its Codex thread locked, and the conversation
+// could not resume on the next launch.
+func (l *liveHosts) stopAll() {
+	l.mu.Lock()
+	procs := make([]*liveProc, 0, len(l.procs))
+	for _, proc := range l.procs {
+		procs = append(procs, proc)
+	}
+	l.mu.Unlock()
+	var wg sync.WaitGroup
+	for _, proc := range procs {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			l.kill(proc)
+		}()
+	}
+	wg.Wait()
+}
+
 func (l *liveHosts) kill(proc *liveProc) {
 	killProcessTree(proc.cmd)
 	select {

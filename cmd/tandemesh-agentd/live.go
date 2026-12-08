@@ -71,7 +71,12 @@ func runLive(args []string, stderr io.Writer) int {
 		logger.Error("start live session", "err", err)
 		return 1
 	}
-	defer func() { _ = bridge.Stop() }()
+	defer func() {
+		_ = bridge.Stop()
+		// The bridge signals only the agent it started; Codex's node launcher
+		// leaves its app-server behind, which would keep the thread locked.
+		endProcessGroup()
+	}()
 
 	if strings.TrimSpace(*plane) != "" {
 		id := strings.TrimSpace(*hostID)

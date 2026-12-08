@@ -191,7 +191,8 @@ func main() {
 
 	go heartbeat(d, client, *plane, m.ID, host, *dataDir, log)
 	var restart atomic.Bool
-	go machineJobLoop(ctx, client, *plane, m.ID, host, newLiveHosts(*plane, *localToken, m.Token, host, log), func() {
+	lives := newLiveHosts(*plane, *localToken, m.Token, host, log)
+	go machineJobLoop(ctx, client, *plane, m.ID, host, lives, func() {
 		restart.Store(true)
 		stop()
 	}, log)
@@ -232,6 +233,9 @@ func main() {
 		}
 	}()
 	<-ctx.Done()
+	// Sessions first: they hold no runs to hand back, and draining may outlast the
+	// time the desktop gives agentd before killing it.
+	lives.stopAll()
 	log.Info("agentd stopping", "drain", *drainTimeout)
 	d.drain(*drainTimeout, log)
 	<-loopDone

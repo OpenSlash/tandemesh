@@ -23,3 +23,7 @@ func killProcessTree(cmd *exec.Cmd) {
 	isolateProcess(kill)
 	_ = kill.Run()
 }
+
+// endProcessGroup has nothing to do on Windows: the bridge ends the agent's
+// whole tree with taskkill /T.
+func endProcessGroup() {}
