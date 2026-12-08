@@ -726,6 +726,45 @@ paths:
         "403": { description: The machine's owner turned remote terminals off }
         "404": { description: Machine not found }
         "422": { description: No online execution machine }
+  /api/v1/terminal-sessions/{id}/status/seen:
+    post:
+      summary: Clear finished and failed program status a person has now seen
+      description: |
+        Programs in a terminal report their status (OSC 7501); terminal
+        sessions carry it as programStatus. done and error records stay until
+        this is called or the terminal closes.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Cleared }
+        "404": { description: Terminal session not found }
+  /api/v1/agentd/terminals/{id}/status:
+    post:
+      summary: Report program status read from a terminal's output
+      description: |
+        agentd sends the OSC 7501 reports and new-prompt marks (OSC 133;A) of
+        a terminal in the order they appeared. A prompt clears working and
+        blocked records. Invalid reports are skipped.
+      security: [{ machineToken: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                events:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      report: { $ref: "#/components/schemas/ProgramStatus" }
+                      prompt: { type: boolean }
+      responses:
+        "200": { description: Applied }
+        "404": { description: Terminal session not found }
   /api/v1/machines/{id}/acp-installs:
     post:
       summary: Install an ACP Registry agent on a host
@@ -1705,9 +1744,9 @@ components:
       type: object
       description: Why a run or session waits on a person; absent when nothing waits.
       properties:
-        reason: { type: string, enum: [approval, question, interrupted, failed] }
+        reason: { type: string, enum: [approval, question, interrupted, failed, terminal] }
         since: { type: string, format: date-time }
-        ref: { type: string, description: "Approval, question or notification id; the run id when interrupted" }
+        ref: { type: string, description: "Approval, question or notification id; the run id when interrupted; terminal id and record id for terminal" }
     AttentionItem:
       allOf:
         - { $ref: "#/components/schemas/Attention" }
@@ -1720,6 +1759,21 @@ components:
             title: { type: string }
             owner: { type: string, description: Who is asked; empty is anyone in the workspace }
             count: { type: integer, description: Failures in a row, for a folded automation item }
+            terminalId: { type: string, description: For terminal items; answered in the terminal, not through the plane }
+            kind: { type: string, enum: [permission, question, auth], description: What a terminal program waits for }
+    ProgramStatus:
+      type: object
+      description: One record a program in a terminal reported about itself (OSC 7501). title and msg are untrusted display text.
+      required: [state]
+      properties:
+        id: { type: string, description: Record path; absent for the root record }
+        state: { type: string, enum: [idle, working, done, blocked, error, clear] }
+        kind: { type: string, enum: [permission, question, auth] }
+        progress: { type: integer, minimum: 0, maximum: 100 }
+        app: { type: string }
+        title: { type: string }
+        msg: { type: string }
+        updatedAt: { type: string, format: date-time }
     NextCursor:
       type: string
       description: Cursor of the next page; absent on the last page.

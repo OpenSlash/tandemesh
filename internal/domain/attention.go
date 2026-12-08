@@ -8,6 +8,9 @@ const (
 	AttentionQuestion    = "question"
 	AttentionInterrupted = "interrupted"
 	AttentionFailed      = "failed"
+	// AttentionTerminal is a program in a terminal waiting on a person
+	// (OSC 7501 blocked). It is answered in the terminal, not through the plane.
+	AttentionTerminal = "terminal"
 )
 
 // Attention is derived from approvals, questions and unread failure
@@ -31,4 +34,8 @@ type AttentionItem struct {
 	Owner string `json:"owner,omitempty"`
 	// Count is how many failures in a row a folded automation item holds.
 	Count int `json:"count,omitempty"`
+	// TerminalID and Kind (permission, question, auth) are set for
+	// terminal items.
+	TerminalID string `json:"terminalId,omitempty"`
+	Kind       string `json:"kind,omitempty"`
 }

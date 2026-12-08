@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/OpenSlash/tandemesh/internal/domain"
+	"github.com/OpenSlash/tandemesh/internal/store"
 )
 
 func TestTerminalSessionLifecycle(t *testing.T) {
@@ -136,5 +137,71 @@ func TestMachineOwnerCanRefuseTerminals(t *testing.T) {
 	resp.Body.Close()
 	if resp.StatusCode != http.StatusForbidden {
 		t.Fatalf("terminal on a refusing machine = %d", resp.StatusCode)
+	}
+}
+
+func TestTerminalProgramStatus(t *testing.T) {
+	ts, st := newTestServerWithStore(t)
+	ctx := context.Background()
+	if err := st.UpsertMachine(ctx, &domain.Machine{ID: "mch_term", Name: "terminal host", Status: "online", Concurrency: 1}); err != nil {
+		t.Fatal(err)
+	}
+	mtk := testMachineToken(t, st, "mch_term")
+	term := postJSON[domain.TerminalSession](t, ts.URL+"/api/v1/terminal-sessions", map[string]any{"workspaceId": "ws_default", "machineId": "mch_term"})
+	machineDo[map[string]string](t, http.MethodPost, ts.URL+"/api/v1/agentd/terminals/"+term.ID+"/state", mtk, map[string]any{"status": "running"})
+	report := func(events ...map[string]any) {
+		machineDo[map[string]string](t, http.MethodPost, ts.URL+"/api/v1/agentd/terminals/"+term.ID+"/status", mtk, map[string]any{"events": events})
+	}
+	attention := func() []domain.AttentionItem {
+		return getAt[struct {
+			Items []domain.AttentionItem `json:"items"`
+		}](t, ts.URL+"/api/v1/attention").Items
+	}
+	unreadTerminalNotices := func() int {
+		items, _, err := st.ListNotifications(ctx, []string{"ws_default"}, "", true, store.Page{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		n := 0
+		for _, item := range items {
+			if item.Type == "terminal.blocked" || item.Type == "terminal.error" {
+				n++
+			}
+		}
+		return n
+	}
+
+	report(map[string]any{"report": map[string]any{"state": "blocked", "kind": "permission", "app": "claude-code", "msg": "Run the tests?"}},
+		map[string]any{"report": map[string]any{"state": "bogus"}})
+	items := attention()
+	if len(items) != 1 || items[0].Reason != domain.AttentionTerminal || items[0].TerminalID != term.ID || items[0].Kind != "permission" {
+		t.Fatalf("attention = %+v", items)
+	}
+	report(map[string]any{"report": map[string]any{"state": "blocked", "kind": "permission", "app": "claude-code"}})
+	if n := unreadTerminalNotices(); n != 1 {
+		t.Fatalf("unread terminal notices = %d, want one folded notice", n)
+	}
+	got := getAt[domain.TerminalSession](t, ts.URL+"/api/v1/terminal-sessions/"+term.ID)
+	if len(got.ProgramStatus) != 1 || got.ProgramStatus[0].State != "blocked" {
+		t.Fatalf("programStatus = %+v", got.ProgramStatus)
+	}
+
+	// A new prompt ends the program: its wait and its notice go.
+	report(map[string]any{"prompt": true})
+	if items := attention(); len(items) != 0 {
+		t.Fatalf("attention after prompt = %+v", items)
+	}
+	if n := unreadTerminalNotices(); n != 0 {
+		t.Fatalf("unread terminal notices after prompt = %d", n)
+	}
+
+	// done stays until someone looks.
+	report(map[string]any{"report": map[string]any{"state": "done", "app": "cargo"}})
+	if got := getAt[domain.TerminalSession](t, ts.URL+"/api/v1/terminal-sessions/"+term.ID); len(got.ProgramStatus) != 1 {
+		t.Fatalf("done not kept: %+v", got.ProgramStatus)
+	}
+	postJSON[map[string]string](t, ts.URL+"/api/v1/terminal-sessions/"+term.ID+"/status/seen", nil)
+	if got := getAt[domain.TerminalSession](t, ts.URL+"/api/v1/terminal-sessions/"+term.ID); len(got.ProgramStatus) != 0 {
+		t.Fatalf("seen kept: %+v", got.ProgramStatus)
 	}
 }

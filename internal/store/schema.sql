@@ -770,6 +770,23 @@ CREATE TABLE IF NOT EXISTS terminal_inputs (
 );
 
 CREATE INDEX IF NOT EXISTS terminal_inputs_idx ON terminal_inputs(terminal_id, consumed, seq);
+
+-- What programs in a terminal report about themselves (OSC 7501), one row
+-- per record; record_id '' is the program's root record.
+CREATE TABLE IF NOT EXISTS terminal_status (
+    terminal_id   TEXT NOT NULL,
+    record_id     TEXT NOT NULL DEFAULT '',
+    state         TEXT NOT NULL,
+    kind          TEXT NOT NULL DEFAULT '',
+    progress      INTEGER,
+    app           TEXT NOT NULL DEFAULT '',
+    title         TEXT NOT NULL DEFAULT '',
+    msg           TEXT NOT NULL DEFAULT '',
+    updated_at_ms INTEGER NOT NULL,
+    PRIMARY KEY (terminal_id, record_id)
+);
+
+CREATE INDEX IF NOT EXISTS terminal_status_state_idx ON terminal_status(state, terminal_id);
 CREATE TABLE IF NOT EXISTS worktree_cleanups (
     id              TEXT PRIMARY KEY,
     worktree_id     TEXT NOT NULL,

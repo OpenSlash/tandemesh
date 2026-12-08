@@ -11,6 +11,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/OpenSlash/tandemesh/internal/domain"
+	"github.com/OpenSlash/tandemesh/internal/termstatus"
 )
 
 type createTerminalRequest struct {
@@ -35,6 +36,10 @@ func (s *Server) listTerminalSessions(w http.ResponseWriter, r *http.Request) {
 	}
 	if items == nil {
 		items = []*domain.TerminalSession{}
+	}
+	if err := s.attachProgramStatus(r.Context(), items...); err != nil {
+		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }
@@ -152,6 +157,10 @@ func (s *Server) getTerminalSession(w http.ResponseWriter, r *http.Request) {
 	if !s.requireWorkspace(w, r, t.WorkspaceID) {
 		return
 	}
+	if err := s.attachProgramStatus(r.Context(), t); err != nil {
+		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+		return
+	}
 	writeJSON(w, http.StatusOK, t)
 }
 
@@ -199,6 +208,10 @@ func (s *Server) terminalOutput(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 		return
 	}
+	if err := s.attachProgramStatus(r.Context(), t); err != nil {
+		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"terminal": t,
 		"events":   events,
@@ -218,7 +231,42 @@ func (s *Server) closeTerminalSession(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 		return
 	}
+	s.programEnded(r.Context(), t.ID)
 	writeJSON(w, http.StatusOK, map[string]string{"status": "closed"})
+}
+
+// seenTerminalStatus clears what a person has now seen: finished and failed
+// programs, which otherwise stay until the terminal closes.
+func (s *Server) seenTerminalStatus(w http.ResponseWriter, r *http.Request) {
+	t, err := s.store.GetTerminalSession(r.Context(), chi.URLParam(r, "id"))
+	if err != nil || t == nil {
+		writeErr(w, http.StatusNotFound, "E_NOT_FOUND", "terminal session not found")
+		return
+	}
+	if !s.requireWorkspace(w, r, t.WorkspaceID) {
+		return
+	}
+	if err := s.store.ClearProgramStates(r.Context(), t.ID, domain.ProgramDone, domain.ProgramError); err != nil {
+		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+		return
+	}
+	s.closeTerminalNotices(r.Context(), t.ID, domain.ProgramError)
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+func (s *Server) attachProgramStatus(ctx context.Context, terminals ...*domain.TerminalSession) error {
+	ids := make([]string, len(terminals))
+	for i, t := range terminals {
+		ids[i] = t.ID
+	}
+	status, err := s.store.ProgramStatus(ctx, ids...)
+	if err != nil {
+		return err
+	}
+	for _, t := range terminals {
+		t.ProgramStatus = status[t.ID]
+	}
+	return nil
 }
 
 // ---- agent daemon endpoints ----
@@ -295,7 +343,104 @@ func (s *Server) agentdTerminalState(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 		return
 	}
+	if status != "running" {
+		s.programEnded(r.Context(), chi.URLParam(r, "id"))
+	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": status})
+}
+
+type agentdTerminalStatusRequest struct {
+	Events []termstatus.Event `json:"events"`
+}
+
+// agentdTerminalStatus applies what programs in a terminal reported about
+// themselves (OSC 7501), in order. A new prompt means the program before it
+// is gone, so its working and blocked records go.
+func (s *Server) agentdTerminalStatus(w http.ResponseWriter, r *http.Request) {
+	var req agentdTerminalStatusRequest
+	if err := decodeJSON(w, r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, "E_BODY", err.Error())
+		return
+	}
+	ctx := r.Context()
+	t, err := s.store.GetTerminalSession(ctx, chi.URLParam(r, "id"))
+	if err != nil || t == nil {
+		writeErr(w, http.StatusNotFound, "E_NOT_FOUND", "terminal session not found")
+		return
+	}
+	for _, e := range req.Events {
+		if e.Prompt {
+			s.programEnded(ctx, t.ID)
+			continue
+		}
+		if e.Report == nil || !termstatus.Valid(*e.Report) {
+			continue // the daemon checked it already; a bad one is not worth failing the rest
+		}
+		prev, err := s.store.SetProgramStatus(ctx, t.ID, *e.Report)
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+			return
+		}
+		s.noticeProgramStatus(ctx, t, *e.Report, prev)
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+// programEnded drops the records of a program that is no longer running.
+func (s *Server) programEnded(ctx context.Context, terminalID string) {
+	if err := s.store.ClearProgramStates(ctx, terminalID, domain.ProgramWorking, domain.ProgramBlocked); err != nil {
+		s.log.Warn("clear terminal program status", "terminal", terminalID, "err", err)
+	}
+	s.closeTerminalNotices(ctx, terminalID, domain.ProgramBlocked)
+}
+
+func terminalNoticeKey(terminalID, recordID, state string) string {
+	return "terminal:" + state + ":" + terminalID + "/" + recordID
+}
+
+// noticeProgramStatus tells people when a program starts waiting on them or
+// fails. The dedupe key folds repeats while the notice is unread, and the
+// notice closes when the program moves on, so the next wait tells again.
+func (s *Server) noticeProgramStatus(ctx context.Context, t *domain.TerminalSession, r domain.ProgramStatus, prev string) {
+	if prev == domain.ProgramBlocked && r.State != domain.ProgramBlocked {
+		if err := s.store.CloseNotification(ctx, terminalNoticeKey(t.ID, r.ID, domain.ProgramBlocked)); err != nil {
+			s.log.Warn("close terminal notice", "terminal", t.ID, "err", err)
+		}
+	}
+	if r.State == prev || (r.State != domain.ProgramBlocked && r.State != domain.ProgramError) {
+		return
+	}
+	what := r.App
+	if what == "" {
+		what = t.Shell
+	}
+	detail := r.Msg
+	if detail == "" {
+		detail = r.Title
+	}
+	link := "/machines/" + t.MachineID
+	if t.AgentSessionID != "" {
+		link = "/sessions?scope=all&session=" + t.AgentSessionID
+	}
+	title, typ, chat := "终端等待你："+what, "terminal.blocked", "A program in a terminal is waiting for you: "+what
+	if r.State == domain.ProgramError {
+		title, typ, chat = "终端程序失败："+what, "terminal.error", "A program in a terminal failed: "+what
+	}
+	if detail != "" {
+		title += " · " + truncate(detail, 80)
+		chat += "\n> " + truncate(detail, 300)
+	}
+	s.openAttention(ctx, &domain.Notification{
+		WorkspaceID: t.WorkspaceID, Type: typ, Title: title, Body: detail, Link: link,
+		DedupeKey: terminalNoticeKey(t.ID, r.ID, r.State),
+	}, chat+"\n"+s.cfg.ExternalURL()+link)
+}
+
+// closeTerminalNotices closes a terminal's open notices of one state.
+func (s *Server) closeTerminalNotices(ctx context.Context, terminalID, state string) {
+	if err := s.store.CloseNotificationsWithPrefix(ctx, "terminal:"+state+":"+terminalID+"/"); err != nil {
+		s.log.Warn("close terminal notices", "terminal", terminalID, "err", err)
+	}
 }
 
 // sessionWorkdir is where the session's agent works: its persistent

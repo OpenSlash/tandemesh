@@ -69,6 +69,14 @@ func (s *Store) CloseNotification(ctx context.Context, key string) error {
 	return err
 }
 
+// CloseNotificationsWithPrefix marks every unread notification whose dedupe
+// key starts with prefix as read.
+func (s *Store) CloseNotificationsWithPrefix(ctx context.Context, prefix string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE notifications SET read_at_ms = ? WHERE dedupe_key LIKE ? ESCAPE '\' AND read_at_ms = 0`,
+		ms(time.Now()), escapeLike(prefix)+"%")
+	return err
+}
+
 // ListNotifications returns one page of notifications in the workspaces,
 // newest first.
 // user sees notifications addressed to them and those addressed to no one.
