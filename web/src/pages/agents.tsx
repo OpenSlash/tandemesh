@@ -8,7 +8,7 @@ import { useWorkspace } from '../lib/workspace'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { Dialog, DialogContent, DialogTrigger } from '../components/ui/dialog'
-import { AgentIcon, registryIdsByBackend } from '../components/agent-icon'
+import { AgentIcon, registryIdsByBackend, runtimeNamesById } from '../components/agent-icon'
 import { OsIcon, StatusDot } from '../components/host-select'
 import { isLocalHost } from '../lib/hosts'
 
@@ -41,6 +41,7 @@ export default function AgentsPage() {
   const machines = machinesData?.items ?? []
   const { data: runtimeCatalog } = useQuery({ queryKey: ['runtimes'], queryFn: api.runtimes })
   const registryIds = registryIdsByBackend(runtimeCatalog?.items ?? [], machines)
+  const nameOf = runtimeNamesById(runtimeCatalog?.items ?? [], machines)
   const available = new Set(
     machines.flatMap((machine) => [...machine.agents, ...Object.keys(machine.runtimes ?? {})]),
   )
@@ -121,7 +122,7 @@ export default function AgentsPage() {
       {machines.length > 0 && missing.length > 0 && (
         <div className="mt-3 flex items-start gap-2 rounded-md border border-warn/30 bg-warn/10 px-3 py-2 text-[11.5px] text-warn">
           <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-          {t('agents.missingRuntime', { backends: missing.join(', ') })}
+          {t('agents.missingRuntime', { backends: missing.map(nameOf).join(', ') })}
         </div>
       )}
 
@@ -191,7 +192,7 @@ export default function AgentsPage() {
             <div className="mt-2 flex flex-wrap gap-1 text-[10px]">
               <span className="inline-flex items-center gap-1 rounded border border-line2 px-1.5 py-0.5 text-muted">
                 <AgentIcon registryId={registryIds.get(a.backend)} name={a.backend} className="h-3 w-3" />
-                {a.backend}
+                {nameOf(a.backend)}
                 {a.model ? ` · ${a.model}` : ''}
               </span>
               {a.role && (
@@ -241,6 +242,7 @@ export default function AgentsPage() {
                 backend={editBackend}
                 machineId={editMachineId}
                 registryIds={registryIds}
+                nameOf={nameOf}
                 onChange={(nextBackend, nextMachine) => {
                   setEditBackend(nextBackend)
                   setEditMachineId(nextMachine)
@@ -254,6 +256,7 @@ export default function AgentsPage() {
               {t('agents.model')}
               <ModelSelect
                 backend={editBackend}
+                backendName={nameOf(editBackend)}
                 value={editModel}
                 customValue={editCustomModel}
                 onChange={setEditModel}
@@ -341,6 +344,7 @@ export function NewAgentDialog({ trigger, onCreated }: { trigger: ReactNode; onC
   const machines = machinesData?.items ?? []
   const { data: runtimeCatalog } = useQuery({ queryKey: ['runtimes'], queryFn: api.runtimes })
   const registryIds = registryIdsByBackend(runtimeCatalog?.items ?? [], machines)
+  const nameOf = runtimeNamesById(runtimeCatalog?.items ?? [], machines)
   const [open, setOpen] = useState(false)
   const [name, setName] = useState('')
   const [instructions, setInstructions] = useState('')
@@ -416,6 +420,7 @@ export function NewAgentDialog({ trigger, onCreated }: { trigger: ReactNode; onC
               backend={backend}
               machineId={machineId}
               registryIds={registryIds}
+                nameOf={nameOf}
               onChange={(nextBackend, nextMachine) => {
                 setBackend(nextBackend)
                 setMachineId(nextMachine)
@@ -429,6 +434,7 @@ export function NewAgentDialog({ trigger, onCreated }: { trigger: ReactNode; onC
             {t('agents.model')}
             <ModelSelect
               backend={backend}
+              backendName={nameOf(backend)}
               value={model}
               customValue={customModel}
               onChange={setModel}
@@ -527,12 +533,14 @@ function BackendHostSelect({
   backend,
   machineId,
   registryIds,
+  nameOf,
   onChange,
 }: {
   machines: Machine[]
   backend: string
   machineId: string
   registryIds: Map<string, string>
+  nameOf: (id: string) => string
   onChange: (backend: string, machineId: string) => void
 }) {
   const { t } = useI18n()
@@ -573,7 +581,7 @@ function BackendHostSelect({
         className="flex h-8 w-full items-center gap-2 rounded-md border border-line2 bg-panel px-2 text-left text-[13px] text-fg"
       >
         {icon(backend)}
-        <span className="truncate">{backend}</span>
+        <span className="truncate">{nameOf(backend)}</span>
         <span className="truncate text-[11.5px] text-muted">· {selectedHost?.label ?? t('agents.anyHost')}</span>
         <ChevronDown className="ml-auto h-3.5 w-3.5 shrink-0 text-muted" />
       </button>
@@ -601,7 +609,7 @@ function BackendHostSelect({
                     className={`flex w-full items-center gap-2 px-2 py-1.5 text-left text-[12.5px] hover:bg-panel2 ${selected ? 'bg-panel2 text-fg' : 'text-fg/90'}`}
                   >
                     {icon(value)}
-                    {value}
+                    {nameOf(value)}
                     {selected && <Check className="ml-auto h-3.5 w-3.5 text-accent2" />}
                   </button>
                 )
@@ -616,12 +624,14 @@ function BackendHostSelect({
 
 function ModelSelect({
   backend,
+  backendName,
   value,
   customValue,
   onChange,
   onCustomChange,
 }: {
   backend: string
+  backendName: string
   value: string
   customValue: string
   onChange: (value: string) => void
@@ -636,7 +646,7 @@ function ModelSelect({
         value={value}
         onChange={(event) => onChange(event.target.value)}
       >
-        <option value="">{t('agents.defaultModel')} · {backend}</option>
+        <option value="">{t('agents.defaultModel')} · {backendName}</option>
         {options.map((option) => (
           <option key={option} value={option}>
             {option}

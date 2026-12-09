@@ -6,7 +6,7 @@ import { api, type Machine } from '../lib/api'
 import { isLocalHost } from '../lib/hosts'
 import { useI18n } from '../lib/i18n'
 import { cn } from '../lib/utils'
-import { AgentIcon, registryIdsByBackend } from './agent-icon'
+import { AgentIcon, registryIdsByBackend, runtimeNamesById } from './agent-icon'
 import { machineOS } from './connect-machine-dialog'
 
 export interface PickerOption {
@@ -244,9 +244,10 @@ export function RuntimeSelect({
 }) {
   const { data: catalog } = useQuery({ queryKey: ['runtimes'], queryFn: api.runtimes })
   const registryIds = registryIdsByBackend(catalog?.items ?? [], machines)
+  const nameOf = runtimeNamesById(catalog?.items ?? [], machines)
   const options = runtimes.map((runtime) => ({
     value: runtime.id,
-    label: runtime.name || runtime.id,
+    label: nameOf(runtime.id),
     hint: runtime.hint,
     icon: <AgentIcon registryId={registryIds.get(runtime.id)} name={runtime.id} className="h-3.5 w-3.5" />,
   }))

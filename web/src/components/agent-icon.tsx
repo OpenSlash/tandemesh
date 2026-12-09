@@ -69,3 +69,20 @@ export function registryIdsByBackend(
   }
   return out
 }
+
+/** Official runtime names, from the ACP catalog and what hosts report; falls back to the id. */
+export function runtimeNamesById(
+  catalog: { id: string; name?: string }[],
+  machines: { runtimeDetails?: { id: string; name?: string }[] }[],
+): (id: string) => string {
+  const out = new Map<string, string>()
+  for (const machine of machines) {
+    for (const status of machine.runtimeDetails ?? []) {
+      if (status.name) out.set(status.id, status.name)
+    }
+  }
+  for (const runtime of catalog) {
+    if (runtime.name) out.set(runtime.id, runtime.name)
+  }
+  return (id) => out.get(id) ?? id
+}
