@@ -213,6 +213,7 @@ func (s *Server) getGroup(w http.ResponseWriter, r *http.Request) {
 type memberRequest struct {
 	AgentID string `json:"agentId"`
 	Role    string `json:"role"`
+	Duty    string `json:"duty"`
 }
 
 func (s *Server) addGroupMember(w http.ResponseWriter, r *http.Request) {
@@ -242,7 +243,7 @@ func (s *Server) addGroupMember(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "E_AGENT", "agent not found in this workspace")
 		return
 	}
-	member := &domain.GroupMember{GroupID: group.ID, AgentID: req.AgentID, Role: req.Role}
+	member := &domain.GroupMember{GroupID: group.ID, AgentID: req.AgentID, Role: req.Role, Duty: strings.TrimSpace(req.Duty)}
 	if err := s.store.SetGroupMember(r.Context(), member); err != nil {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 		return

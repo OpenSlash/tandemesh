@@ -262,6 +262,20 @@ func (a *Adapter) Transition(ctx context.Context, work domain.WorkRef, cred inte
 	return nil
 }
 
+// AddLabel implements integration.LabelWriter; GitLab creates a missing label.
+func (a *Adapter) AddLabel(ctx context.Context, work domain.WorkRef, cred integration.Credential, label string) error {
+	endpoint := projectEndpoint(a.base(cred), work.Instance) + "/issues/" + url.PathEscape(work.ID)
+	resp, err := a.do(ctx, http.MethodPut, endpoint, cred, map[string]string{"add_labels": label})
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 300 {
+		return fmt.Errorf("gitlab label: status %d", resp.StatusCode)
+	}
+	return nil
+}
+
 // ListStates implements integration.StateLister: an issue is open or closed.
 func (a *Adapter) ListStates(context.Context, integration.Credential, string) ([]integration.State, error) {
 	return []integration.State{

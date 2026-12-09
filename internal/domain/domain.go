@@ -711,11 +711,14 @@ type Group struct {
 }
 
 // GroupMember links an agent to a group with a role. A group has at most one
-// lead, who receives the group's tasks and decides who works on them.
+// lead, who receives the group's tasks and decides who works on them. Duty is
+// what the agent does in this group: an agent in several groups, or several
+// workspaces, has a duty in each, and none of its own.
 type GroupMember struct {
 	GroupID string `json:"groupId"`
 	AgentID string `json:"agentId"`
 	Role    string `json:"role"`
+	Duty    string `json:"duty,omitempty"`
 }
 
 // GroupMemory is a lesson a group keeps across tasks. It is an execution
@@ -735,6 +738,10 @@ const (
 	GroupPhaseWork    = "work"
 	GroupPhaseReview  = "review"
 	GroupPhaseSummary = "summary"
+
+	GroupKindInvestigate = "investigate"
+	GroupKindBug         = "bug"
+	GroupKindFeature     = "feature"
 
 	GroupRunRunning   = "running"
 	GroupRunSucceeded = "succeeded"
@@ -761,8 +768,10 @@ type GroupRun struct {
 	SummaryRunID string            `json:"summaryRunId,omitempty"`
 	Feedback     string            `json:"feedback,omitempty"`
 	Error        string            `json:"error,omitempty"`
-	CreatedAt    time.Time         `json:"createdAt"`
-	UpdatedAt    time.Time         `json:"updatedAt"`
+	// Kind is what the lead judged the task to be: investigate, bug or feature.
+	Kind      string    `json:"kind,omitempty"`
+	CreatedAt time.Time `json:"createdAt"`
+	UpdatedAt time.Time `json:"updatedAt"`
 }
 
 // GroupAssignment is one member's part of a group run.

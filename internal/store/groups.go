@@ -53,8 +53,8 @@ func (s *Store) SetGroupMember(ctx context.Context, m *domain.GroupMember) error
 			return err
 		}
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO group_members (group_id, agent_id, role) VALUES (?,?,?)
-		ON CONFLICT(group_id, agent_id) DO UPDATE SET role = excluded.role`, m.GroupID, m.AgentID, m.Role); err != nil {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO group_members (group_id, agent_id, role, duty) VALUES (?,?,?,?)
+		ON CONFLICT(group_id, agent_id) DO UPDATE SET role = excluded.role, duty = excluded.duty`, m.GroupID, m.AgentID, m.Role, m.Duty); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -119,12 +119,13 @@ type groupRunState struct {
 	SummaryRunID string                   `json:"summaryRunId,omitempty"`
 	Feedback     string                   `json:"feedback,omitempty"`
 	Error        string                   `json:"error,omitempty"`
+	Kind         string                   `json:"kind,omitempty"`
 }
 
 func groupRunStateOf(r *domain.GroupRun) string {
 	raw, _ := json.Marshal(groupRunState{
 		Phase: r.Phase, Round: r.Round, Repo: r.Repo, Sequential: r.Sequential, Assignments: r.Assignments,
-		PlanRunID: r.PlanRunID, ReviewRunID: r.ReviewRunID, SummaryRunID: r.SummaryRunID, Feedback: r.Feedback, Error: r.Error,
+		PlanRunID: r.PlanRunID, ReviewRunID: r.ReviewRunID, SummaryRunID: r.SummaryRunID, Feedback: r.Feedback, Error: r.Error, Kind: r.Kind,
 	})
 	return string(raw)
 }
@@ -164,6 +165,7 @@ func scanGroupRun(row interface{ Scan(...any) error }) (*domain.GroupRun, error)
 	}
 	r.Phase, r.Round, r.Repo, r.Sequential, r.Assignments = st.Phase, st.Round, st.Repo, st.Sequential, st.Assignments
 	r.PlanRunID, r.ReviewRunID, r.SummaryRunID, r.Feedback, r.Error = st.PlanRunID, st.ReviewRunID, st.SummaryRunID, st.Feedback, st.Error
+	r.Kind = st.Kind
 	if r.Assignments == nil {
 		r.Assignments = []domain.GroupAssignment{}
 	}

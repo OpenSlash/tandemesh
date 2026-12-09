@@ -142,6 +142,7 @@ func (s *Store) Migrate(ctx context.Context) error {
 		`ALTER TABLE tasks ADD COLUMN author TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE tasks ADD COLUMN auto_dispatched_at_ms INTEGER`,
 		`ALTER TABLE agents ADD COLUMN role TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE group_members ADD COLUMN duty TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE agents ADD COLUMN capabilities_json TEXT NOT NULL DEFAULT '[]'`,
 		`ALTER TABLE tasks ADD COLUMN assignee_group_id TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE assignment_rules ADD COLUMN group_id TEXT NOT NULL DEFAULT ''`,
@@ -961,7 +962,7 @@ func (s *Store) CreateGroup(ctx context.Context, g *domain.Group) error {
 
 // ListGroupMembers returns members of a group.
 func (s *Store) ListGroupMembers(ctx context.Context, groupID string) ([]*domain.GroupMember, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT group_id, agent_id, role FROM group_members WHERE group_id = ? ORDER BY agent_id`, groupID)
+	rows, err := s.db.QueryContext(ctx, `SELECT group_id, agent_id, role, duty FROM group_members WHERE group_id = ? ORDER BY agent_id`, groupID)
 	if err != nil {
 		return nil, err
 	}
@@ -969,7 +970,7 @@ func (s *Store) ListGroupMembers(ctx context.Context, groupID string) ([]*domain
 	var out []*domain.GroupMember
 	for rows.Next() {
 		var m domain.GroupMember
-		if err := rows.Scan(&m.GroupID, &m.AgentID, &m.Role); err != nil {
+		if err := rows.Scan(&m.GroupID, &m.AgentID, &m.Role, &m.Duty); err != nil {
 			return nil, err
 		}
 		out = append(out, &m)

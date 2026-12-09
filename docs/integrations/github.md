@@ -17,6 +17,9 @@ A bound repository syncs all its issues, open and closed; a closed issue's task 
 or cancelled when it was closed as not planned. Pull requests are not tasks: they are linked to
 the tasks they mention (see [Pull requests](#pull-requests)).
 
+When a group works an issue, its lead judges what the issue is and labels it `bug`, `feature` or
+`investigation` (GitHub creates a missing label). A read-only binding is never labelled.
+
 **Install on GitHub** adds more organizations or repositories. GitHub manages the app's
 permissions and its tokens renew themselves. A plane that GitHub cannot reach (one on your
 computer) syncs on a schedule instead of receiving webhooks.

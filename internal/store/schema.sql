@@ -185,6 +185,7 @@ CREATE TABLE IF NOT EXISTS group_members (
     group_id      TEXT NOT NULL,
     agent_id      TEXT NOT NULL,
     role          TEXT NOT NULL DEFAULT '',
+    duty          TEXT NOT NULL DEFAULT '',
     PRIMARY KEY (group_id, agent_id)
 );
 

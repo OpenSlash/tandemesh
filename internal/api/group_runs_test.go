@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"io"
 	"log/slog"
 	"net/http"
@@ -13,6 +14,7 @@ import (
 	"github.com/OpenSlash/tandemesh/internal/domain"
 	"github.com/OpenSlash/tandemesh/internal/hub"
 	"github.com/OpenSlash/tandemesh/internal/store"
+	"github.com/OpenSlash/tandemesh/pkg/integration"
 )
 
 func newGroupTestServer(t *testing.T) (*httptest.Server, *store.Store, *Server) {
@@ -259,5 +261,75 @@ func TestCharterMentionsRenderAsNames(t *testing.T) {
 	}
 	if strings.Contains(tm.brief("agt_lead", domain.RoleLead), "What the charter says about you") {
 		t.Fatal("lead is not mentioned")
+	}
+}
+
+func TestParsePlanReadsTheKind(t *testing.T) {
+	tm := &team{members: []*domain.GroupMember{{AgentID: "agt_a"}}}
+	for _, tc := range []struct{ out, kind string }{
+		{"```json\n{\"kind\": \"Bug\", \"assignments\": [{\"agentId\": \"agt_a\"}]}\n```", domain.GroupKindBug},
+		{"```json\n{\"kind\": \"feature\", \"assignments\": []}\n```", domain.GroupKindFeature},
+		{"```json\n{\"kind\": \"chore\", \"assignments\": []}\n```", ""},
+		{"no plan", ""},
+	} {
+		if _, _, kind := parsePlan(tc.out, tm); kind != tc.kind {
+			t.Errorf("parsePlan(%q) kind = %q, want %q", tc.out, kind, tc.kind)
+		}
+	}
+}
+
+// labelRecorder is a task platform that records labels it is asked to add.
+type labelRecorder struct{ labels []string }
+
+func (*labelRecorder) Comment(context.Context, domain.WorkRef, integration.Credential, string) (string, error) {
+	return "", nil
+}
+func (*labelRecorder) Transition(context.Context, domain.WorkRef, integration.Credential, string) error {
+	return nil
+}
+func (*labelRecorder) Attach(context.Context, domain.WorkRef, integration.Credential, string, string) error {
+	return nil
+}
+func (l *labelRecorder) AddLabel(_ context.Context, work domain.WorkRef, _ integration.Credential, label string) error {
+	l.labels = append(l.labels, work.Instance+"#"+work.ID+":"+label)
+	return nil
+}
+
+// The lead's judgement goes back as a label only through a binding that may write.
+func TestLabelTaskWritesOnlyThroughAWritableBinding(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "label.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	if err := st.Migrate(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	rec := &labelRecorder{}
+	reg := integration.NewRegistry()
+	if err := reg.Register(&integration.Integration{Manifest: integration.Manifest{ID: "github", Kind: integration.KindTask}, Work: rec}); err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	_ = st.UpsertConnection(ctx, &domain.Connection{ID: "conn_gh", Provider: "github", Enabled: true})
+	binding := &domain.ResourceBinding{ID: "bind_api", WorkspaceID: "ws_default", ConnectionID: "conn_gh", Provider: "github", ExternalID: "acme/api", Enabled: true, Direction: "read"}
+	if err := st.UpsertBinding(ctx, binding); err != nil {
+		t.Fatal(err)
+	}
+	srv := New(config.Config{}, st, nil, hub.New(), reg, testVault(t, st), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	task := &domain.Task{ID: "tsk_1", Provider: "github", Instance: "acme/api", WorkType: "issue", WorkID: "7"}
+	srv.labelTask(ctx, task, domain.GroupKindBug)
+	if len(rec.labels) != 0 {
+		t.Fatalf("read-only binding labelled %v", rec.labels)
+	}
+	binding.Direction = "read_write"
+	if err := st.UpsertBinding(ctx, binding); err != nil {
+		t.Fatal(err)
+	}
+	srv.labelTask(ctx, task, domain.GroupKindBug)
+	task.Labels = []string{"Bug"}
+	srv.labelTask(ctx, task, domain.GroupKindBug)
+	if len(rec.labels) != 1 || rec.labels[0] != "acme/api#7:bug" {
+		t.Fatalf("labels = %v", rec.labels)
 	}
 }

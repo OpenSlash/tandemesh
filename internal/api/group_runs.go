@@ -13,6 +13,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/OpenSlash/tandemesh/internal/domain"
+	"github.com/OpenSlash/tandemesh/pkg/integration"
 )
 
 const (
@@ -292,10 +293,13 @@ func (s *Server) stepPlan(ctx context.Context, gr *domain.GroupRun, task *domain
 	if !done || err != nil {
 		return false, err
 	}
-	gr.Assignments, gr.Sequential = parsePlan(output, t)
+	gr.Assignments, gr.Sequential, gr.Kind = parsePlan(output, t)
 	if len(gr.Assignments) == 0 {
 		// The lead answered without a usable plan: it keeps the task.
 		gr.Assignments = []domain.GroupAssignment{{AgentID: t.lead}}
+	}
+	if gr.Kind != "" {
+		s.labelTask(ctx, task, gr.Kind)
 	}
 	s.addTeamNote(ctx, task.ID, t.name(t.lead), planNote(gr, t))
 	gr.Phase = domain.GroupPhaseWork
@@ -307,14 +311,18 @@ Give a small task to one member. Split it only into parts that can be done
 on their own, and say what each part must deliver. You may assign yourself.
 End your reply with a JSON block:
 ` + "```json" + `
-{"sequential": false, "assignments": [{"agentId": "<member id>", "task": "<this member's part>"}]}
+{"kind": "bug", "sequential": false, "assignments": [{"agentId": "<member id>", "task": "<this member's part>"}]}
 ` + "```" + `
-Set "sequential" to true when each part needs the previous part's result.`
+Set "sequential" to true when each part needs the previous part's result.
+Add "kind" with what the task is:
+- "investigate": find the cause or answer a question and report; no code change.
+- "bug": a defect to fix.
+- "feature": a new request or a change of behaviour.`
 
 var jsonBlock = regexp.MustCompile("(?s)```(?:json)?\\s*(\\{.*?\\})\\s*```")
 
 // parsePlan reads the lead's assignments, keeping only team members.
-func parsePlan(output string, t *team) ([]domain.GroupAssignment, bool) {
+func parsePlan(output string, t *team) ([]domain.GroupAssignment, bool, string) {
 	raw := ""
 	if blocks := jsonBlock.FindAllStringSubmatch(output, -1); len(blocks) > 0 {
 		raw = blocks[len(blocks)-1][1]
@@ -322,14 +330,15 @@ func parsePlan(output string, t *team) ([]domain.GroupAssignment, bool) {
 		raw = output[start : end+1]
 	}
 	var plan struct {
-		Sequential  bool `json:"sequential"`
+		Kind        string `json:"kind"`
+		Sequential  bool   `json:"sequential"`
 		Assignments []struct {
 			AgentID string `json:"agentId"`
 			Task    string `json:"task"`
 		} `json:"assignments"`
 	}
 	if err := json.Unmarshal([]byte(raw), &plan); err != nil {
-		return nil, false
+		return nil, false, ""
 	}
 	var out []domain.GroupAssignment
 	for _, a := range plan.Assignments {
@@ -338,7 +347,48 @@ func parsePlan(output string, t *team) ([]domain.GroupAssignment, bool) {
 		}
 		out = append(out, domain.GroupAssignment{AgentID: a.AgentID, Task: strings.TrimSpace(a.Task)})
 	}
-	return out, plan.Sequential && len(out) > 1
+	kind := strings.ToLower(strings.TrimSpace(plan.Kind))
+	switch kind {
+	case domain.GroupKindInvestigate, domain.GroupKindBug, domain.GroupKindFeature:
+	default:
+		kind = ""
+	}
+	return out, plan.Sequential && len(out) > 1, kind
+}
+
+// kindLabels are the platform labels for what the lead judged a task to be.
+var kindLabels = map[string]string{
+	domain.GroupKindInvestigate: "investigation",
+	domain.GroupKindBug:         "bug",
+	domain.GroupKindFeature:     "feature",
+}
+
+// labelTask writes the lead's judgement back as a label, when the task's
+// binding may write and the platform takes labels. It never stops the run.
+func (s *Server) labelTask(ctx context.Context, task *domain.Task, kind string) {
+	label := kindLabels[kind]
+	if label == "" || task.Provider == "" || task.Provider == "local" || containsFold(task.Labels, label) {
+		return
+	}
+	binding, _ := s.store.FindBinding(ctx, task.Provider, task.Instance)
+	if binding == nil || binding.Direction == "read" {
+		return
+	}
+	ad, ok := s.integrations.Get(task.Provider)
+	if !ok || ad.Work == nil {
+		return
+	}
+	writer, ok := integration.As[integration.LabelWriter](ad.Work)
+	if !ok {
+		return
+	}
+	cred := s.providerCredential(ctx, task.Provider, binding.ConnectionID)
+	cred = s.accountCredential(ctx, task.Provider, binding.AccountID, cred)
+	if err := writer.AddLabel(ctx, domain.WorkRef{
+		Provider: task.Provider, Instance: task.Instance, Type: task.WorkType, ID: task.WorkID, URL: task.URL,
+	}, cred, label); err != nil {
+		s.log.Warn("label task", "task", task.ID, "label", label, "err", err)
+	}
 }
 
 func planNote(gr *domain.GroupRun, t *team) string {
@@ -346,6 +396,9 @@ func planNote(gr *domain.GroupRun, t *team) string {
 	mode := "in parallel"
 	if gr.Sequential {
 		mode = "one after another"
+	}
+	if gr.Kind != "" {
+		fmt.Fprintf(&b, "Kind: %s\n", gr.Kind)
 	}
 	fmt.Fprintf(&b, "Plan (%s):", mode)
 	for _, a := range gr.Assignments {

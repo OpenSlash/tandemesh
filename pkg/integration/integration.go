@@ -236,6 +236,12 @@ type AssigneeWriter interface {
 	Assign(ctx context.Context, work domain.WorkRef, cred Credential, assignee string) error
 }
 
+// LabelWriter adds a label to a work item, creating the label when the
+// platform allows.
+type LabelWriter interface {
+	AddLabel(ctx context.Context, work domain.WorkRef, cred Credential, label string) error
+}
+
 // WorkWriter covers write-back to a task source.
 type WorkWriter interface {
 	Comment(ctx context.Context, work domain.WorkRef, cred Credential, markdown string) (string, error)
