@@ -1637,6 +1637,22 @@ paths:
               schema: { $ref: "#/components/schemas/TailscaleStatus" }
         "403":
           description: Not an owner or admin
+  /api/v1/tailscale/logout:
+    post:
+      summary: Sign the embedded Tailscale node out
+      description: >-
+        Expires the node's key and asks for a new login URL, so the node can
+        join another account. Owners and admins only.
+      responses:
+        "200":
+          description: Status, with the new login URL once it is ready
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TailscaleStatus" }
+        "403":
+          description: Not an owner or admin
+        "409":
+          description: The node is not running
   /api/v1/mobile/devices/{id}:
     delete:
       summary: Revoke a paired mobile device
@@ -2268,6 +2284,7 @@ components:
           description: Where the plane answers on the tailnet, IPv4 addresses first.
           items: { type: string }
         loginUrl: { type: string, description: Present while the node waits for a login. }
+        account: { type: string, description: "Who the node is signed in as, such as alice@github." }
         controlUrl: { type: string }
         https: { type: boolean }
         error: { type: string }

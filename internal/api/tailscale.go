@@ -25,3 +25,16 @@ func (s *Server) getTailscale(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, s.tailnetStatus(r))
 }
+
+// logoutTailscale signs the embedded node out so it can join another
+// account; the status then carries a new login URL.
+func (s *Server) logoutTailscale(w http.ResponseWriter, r *http.Request) {
+	if !s.requireAdmin(w, r, "ws_default") {
+		return
+	}
+	if err := s.tailnet.Load().Logout(r.Context()); err != nil {
+		writeErr(w, http.StatusConflict, "E_TAILNET", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, s.tailnetStatus(r))
+}

@@ -150,6 +150,7 @@ func (s *Server) Router() http.Handler {
 		r.Post("/mobile/pairings/exchange", s.exchangeMobilePairing)
 		r.Get("/mobile/devices", s.listMobileDevices)
 		r.Get("/tailscale", s.getTailscale)
+		r.Post("/tailscale/logout", s.logoutTailscale)
 		r.Delete("/mobile/devices/{id}", s.revokeMobileDevice)
 		r.Get("/providers", s.listProviders)
 		r.Post("/providers/{id}/probe", s.probeProvider)

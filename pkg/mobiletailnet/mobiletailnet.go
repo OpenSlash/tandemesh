@@ -123,6 +123,17 @@ func Resume() error {
 	return n.Rebind(c)
 }
 
+// Logout signs the node out; Status then shows a new login URL.
+func Logout() error {
+	mu.Lock()
+	n, c := node, ctx
+	mu.Unlock()
+	if n == nil {
+		return errors.New("tailnet node is not started")
+	}
+	return n.Logout(c)
+}
+
 // Stop takes the node off the network; its state stays in dir for the next
 // Start.
 func Stop() {

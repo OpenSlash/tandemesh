@@ -54,11 +54,13 @@ type Status struct {
 	Addresses []string `json:"addresses,omitempty"`
 	// URLs are where the plane answers on the tailnet, addresses first:
 	// iOS refuses plain HTTP to names but not to IP addresses.
-	URLs       []string `json:"urls,omitempty"`
-	LoginURL   string   `json:"loginUrl,omitempty"`
-	ControlURL string   `json:"controlUrl,omitempty"`
-	HTTPS      bool     `json:"https"`
-	Error      string   `json:"error,omitempty"`
+	URLs     []string `json:"urls,omitempty"`
+	LoginURL string   `json:"loginUrl,omitempty"`
+	// Account is who the node is signed in as, such as alice@github.
+	Account    string `json:"account,omitempty"`
+	ControlURL string `json:"controlUrl,omitempty"`
+	HTTPS      bool   `json:"https"`
+	Error      string `json:"error,omitempty"`
 }
 
 // Node is a running embedded node. A nil *Node reports StateOff.
@@ -241,6 +243,9 @@ func (n *Node) Status(ctx context.Context) Status {
 	}
 	if st.Self != nil {
 		out.DNSName = strings.TrimSuffix(st.Self.DNSName, ".")
+		if u, ok := st.User[st.Self.UserID]; ok {
+			out.Account = u.LoginName
+		}
 	}
 	out.URLs = urls(out.Addresses, out.DNSName, n.cfg.HTTPS)
 	return out
@@ -280,6 +285,26 @@ func (n *Node) Rebind(ctx context.Context) error {
 	}
 	if err := lc.DebugAction(ctx, "restun"); err != nil {
 		return fmt.Errorf("tailnet restun: %w", err)
+	}
+	return nil
+}
+
+// Logout signs the node out and asks for a new login URL, so the node can be
+// added to another account. Its key expires; the device stays listed as
+// expired in the admin console until someone removes it.
+func (n *Node) Logout(ctx context.Context) error {
+	if n == nil {
+		return errors.New("tailnet node is not started")
+	}
+	lc, err := n.srv.LocalClient()
+	if err != nil {
+		return fmt.Errorf("tailnet local client: %w", err)
+	}
+	if err := lc.Logout(ctx); err != nil {
+		return fmt.Errorf("tailnet logout: %w", err)
+	}
+	if err := lc.StartLoginInteractive(ctx); err != nil {
+		return fmt.Errorf("tailnet login: %w", err)
 	}
 	return nil
 }

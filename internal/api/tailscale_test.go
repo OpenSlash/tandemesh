@@ -48,6 +48,21 @@ func TestTailscaleStatusOff(t *testing.T) {
 	}
 }
 
+// Signing out a node that is not running is refused, not a crash.
+func TestTailscaleLogoutWithoutNode(t *testing.T) {
+	srv := tailscaleTestServer(t, config.Config{Listen: "127.0.0.1:8080"})
+	ts := httptest.NewServer(srv.Router())
+	t.Cleanup(ts.Close)
+	resp, err := http.Post(ts.URL+"/api/v1/tailscale/logout", "application/json", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusConflict {
+		t.Fatalf("logout without a node = %d, want 409", resp.StatusCode)
+	}
+}
+
 // A plane that listens on loopback only cannot be reached on the LAN, so
 // pairing must not offer LAN addresses the phone would wait on.
 func TestPairingHostsSkipLANWhenLoopback(t *testing.T) {
