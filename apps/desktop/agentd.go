@@ -137,6 +137,7 @@ func startAgentd(planeURL, dataDir string, env []string) *localAgentd {
 	cmd.Env = append(childEnv, env...)
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
+	hideConsole(cmd)
 	if err := cmd.Start(); err != nil {
 		log.Printf("start agentd: %v", err)
 		return nil
