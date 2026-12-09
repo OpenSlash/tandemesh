@@ -55,7 +55,8 @@ func TestConformance(t *testing.T) {
 			_, _ = w.Write([]byte(`[{"name":"dots","full_name":"alice/dots"}]`))
 		case path == "/api/v1/repos/issues/search":
 			_, _ = w.Write([]byte("[" + issue("acme/api", 7) + "," + issue("acme/r01", 3) + "]"))
-		case path == "/api/v1/repos/acme/api/issues" && q.Get("assigned_by") == "alice":
+		case path == "/api/v1/repos/acme/api/issues" && r.Method == http.MethodGet && q.Get("assigned_by") == "":
+			// A binding reads the whole repository, not one person's issues.
 			_, _ = w.Write([]byte("[" + issue("acme/api", 7) + "]"))
 		case path == "/api/v1/repos/acme/api/issues/7/comments" && r.Method == http.MethodGet:
 			mu.Lock()

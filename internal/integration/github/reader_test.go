@@ -37,14 +37,14 @@ func TestListAssigned(t *testing.T) {
 	}
 }
 
+// A bound repository syncs all its open issues and never asks who the token
+// belongs to: a GitHub App installation token has no user.
 func TestListAssignedForInstance(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/user":
-			_, _ = w.Write([]byte(`{"login":"alice"}`))
 		case "/repos/acme/api/issues":
-			if got := r.URL.Query().Get("assignee"); got != "alice" {
-				t.Errorf("assignee = %q", got)
+			if got := r.URL.Query().Get("assignee"); got != "" {
+				t.Errorf("assignee = %q, want every issue", got)
 			}
 			_, _ = w.Write([]byte(`[{"number":7,"title":"flaky test","body":"details","html_url":"https://github.com/acme/api/issues/7","repository_url":"https://api.github.com/repos/acme/api","updated_at":"2026-10-30T10:00:00Z","labels":[{"name":"agent:fix"}],"assignee":{"login":"alice"}},{"number":8,"title":"a pull request","pull_request":{"url":"x"}}]`))
 		default:

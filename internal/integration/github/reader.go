@@ -14,7 +14,8 @@ import (
 	"github.com/OpenSlash/tandemesh/pkg/integration"
 )
 
-// ListAssigned implements integration.Reader.
+// ListAssigned implements integration.Reader: open issues assigned to the
+// token's user, or every open issue of the repository a binding names.
 func (a *Adapter) ListAssigned(ctx context.Context, cred integration.Credential, opts integration.ListOptions) ([]integration.WorkItem, error) {
 	if cred.AccessToken == "" {
 		return nil, fmt.Errorf("github: missing token")
@@ -25,32 +26,11 @@ func (a *Adapter) ListAssigned(ctx context.Context, cred integration.Credential,
 	}
 	endpoint := fmt.Sprintf("%s/issues?filter=assigned&state=open&per_page=%d", a.baseURLFor(cred), limit)
 	if instance := strings.Trim(opts.Instance, "/"); instance != "" {
-		login := cred.Account
-		if login == "" {
-			var user struct {
-				Login string `json:"login"`
-			}
-			req, err := http.NewRequestWithContext(ctx, http.MethodGet, a.baseURLFor(cred)+"/user", nil)
-			if err != nil {
-				return nil, err
-			}
-			req.Header.Set("Authorization", "Bearer "+cred.AccessToken)
-			req.Header.Set("Accept", "application/vnd.github+json")
-			resp, err := a.client().Do(req)
-			if err != nil {
-				return nil, err
-			}
-			defer resp.Body.Close()
-			if resp.StatusCode >= 300 {
-				return nil, fmt.Errorf("github user: status %d", resp.StatusCode)
-			}
-			if err := json.NewDecoder(resp.Body).Decode(&user); err != nil {
-				return nil, err
-			}
-			login = user.Login
-		}
-		endpoint = fmt.Sprintf("%s/repos/%s/issues?state=open&assignee=%s&per_page=%d",
-			a.baseURLFor(cred), instance, url.QueryEscape(login), limit)
+		// A binding syncs the whole repository, not one person's share: the
+		// connection may be a GitHub App, which has no user. Oldest changes
+		// first, so a repository larger than one page arrives over a few syncs.
+		endpoint = fmt.Sprintf("%s/repos/%s/issues?state=open&sort=updated&direction=asc&per_page=%d",
+			a.baseURLFor(cred), instance, limit)
 	}
 	if !opts.Since.IsZero() {
 		endpoint += "&since=" + url.QueryEscape(opts.Since.UTC().Format(time.RFC3339))

@@ -178,7 +178,7 @@ func issueGroup(state string) string {
 }
 
 // ListAssigned implements integration.Reader: open issues assigned to the
-// token's user, in one repository when a binding names it.
+// token's user, or every open issue of the repository a binding names.
 func (a *Adapter) ListAssigned(ctx context.Context, cred integration.Credential, opts integration.ListOptions) ([]integration.WorkItem, error) {
 	limit := opts.Limit
 	if limit <= 0 || limit > 50 {
@@ -188,11 +188,8 @@ func (a *Adapter) ListAssigned(ctx context.Context, cred integration.Credential,
 	repo := strings.Trim(opts.Instance, "/")
 	endpoint := fmt.Sprintf("%s/repos/issues/search?type=issues&state=open&assigned=true&limit=%d", api, limit)
 	if repo != "" {
-		account, err := a.CurrentAccount(ctx, cred)
-		if err != nil {
-			return nil, err
-		}
-		endpoint = fmt.Sprintf("%s/issues?type=issues&state=open&assigned_by=%s&limit=%d", repoEndpoint(api, repo), url.QueryEscape(account.Login), limit)
+		// A binding syncs every open issue of its repository, not one person's.
+		endpoint = fmt.Sprintf("%s/issues?type=issues&state=open&limit=%d", repoEndpoint(api, repo), limit)
 	}
 	var rows []issueRow
 	if err := a.call(ctx, http.MethodGet, endpoint, cred, nil, &rows); err != nil {
