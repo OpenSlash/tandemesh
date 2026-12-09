@@ -35,8 +35,15 @@ if ($Tailscale -or $TailscaleAuthKey -or $TailscaleControlUrl -or $env:TANDEMESH
   if ($TailscaleControlUrl) { $tsArgs += @('-tailscale-control-url', $TailscaleControlUrl) }
 }
 if (-not $Version) {
-  # Every release so far is a prerelease, which /releases/latest skips.
-  $Version = (Invoke-RestMethod 'https://api.github.com/repos/OpenSlash/tandemesh/releases?per_page=1')[0].tag_name
+  # Every release so far is a prerelease, which /releases/latest skips, and
+  # the list is not in version order (rc.9 comes before rc.10): sort it here.
+  # A release outranks its release candidates.
+  $tags = (Invoke-RestMethod 'https://api.github.com/repos/OpenSlash/tandemesh/releases?per_page=30').tag_name
+  $Version = $tags | Sort-Object `
+    { [version](($_.TrimStart('v') -split '-', 2)[0]) },
+    { if ($_ -match '-') { 0 } else { 1 } },
+    { if ($_ -match '-.*\.(\d+)$') { [int]$Matches[1] } else { 0 } } |
+    Select-Object -Last 1
 }
 $Version = $Version.TrimStart('v')
 

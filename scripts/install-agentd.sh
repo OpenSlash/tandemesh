@@ -63,10 +63,19 @@ case "$ARCH" in
   *) echo "unsupported architecture: $ARCH" >&2; exit 1 ;;
 esac
 
+# newest_version picks the highest of X.Y.Z or X.Y.Z-rc.N lines; a release
+# outranks its release candidates.
+newest_version() {
+  awk '{ n = split($0, p, /[.-]/); pre = index($0, "-") > 0
+         printf "%06d%06d%06d%d%06d %s\n", p[1], p[2], p[3], pre ? 0 : 1, pre ? p[n] : 0, $0 }' |
+    sort | tail -n 1 | cut -d' ' -f2
+}
+
 if [ -z "$VERSION" ]; then
-  # Every release so far is a prerelease, which /releases/latest skips.
-  VERSION=$(curl -fsSL "https://api.github.com/repos/OpenSlash/tandemesh/releases?per_page=1" |
-    sed -n 's/.*"tag_name": *"v\{0,1\}\([^"]*\)".*/\1/p' | head -n 1)
+  # Every release so far is a prerelease, which /releases/latest skips, and
+  # the list is not in version order (rc.9 comes before rc.10): sort it here.
+  VERSION=$(curl -fsSL "https://api.github.com/repos/OpenSlash/tandemesh/releases?per_page=30" |
+    sed -n 's/.*"tag_name": *"v\{0,1\}\([^"]*\)".*/\1/p' | newest_version)
   [ -n "$VERSION" ] || { echo "cannot find the newest release; pass --version" >&2; exit 1; }
 fi
 
