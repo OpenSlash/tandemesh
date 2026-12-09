@@ -385,6 +385,23 @@ func TestFeaturePlanWaitsForConfirmation(t *testing.T) {
 	}
 }
 
+func TestInvestigationEndsAtThePlan(t *testing.T) {
+	ts, st, srv := newGroupTestServer(t)
+	ctx := t.Context()
+	group := groupWithMembers(t, ts.URL, [2]string{"claude", "lead"}, [2]string{"codex", "implementer"})
+	task := importTask(t, ts.URL, "602")
+	gr := postJSON[domain.GroupRun](t, ts.URL+"/api/v1/tasks/"+task.ID+"/group-runs", map[string]any{"groupId": group.ID, "repo": "acme/api"})
+	if plan, _ := st.GetRun(ctx, gr.PlanRunID); !strings.Contains(plan.Prompt, "do it now") {
+		t.Fatalf("plan prompt does not let the lead investigate: %q", plan.Prompt)
+	}
+
+	finishRun(t, st, gr.PlanRunID, domain.RunSucceeded, "The cache key ignores the tenant.\n```json\n"+`{"kind": "investigate", "assignments": []}`+"\n```")
+	srv.AdvanceGroupRuns(ctx)
+	done, _ := st.GetGroupRun(ctx, gr.ID)
+	if done.Status != domain.GroupRunSucceeded || len(done.Assignments) != 0 || done.ReviewRunID != "" {
+		t.Fatalf("investigation = %+v", done)
+	}
+}
 
 func TestMembersShareTheGroupWorktree(t *testing.T) {
 	ts, st, _ := newGroupTestServer(t)

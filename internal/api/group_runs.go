@@ -299,6 +299,14 @@ func (s *Server) stepPlan(ctx context.Context, gr *domain.GroupRun, task *domain
 		return false, err
 	}
 	gr.Assignments, gr.Sequential, gr.Kind = parsePlan(output, t)
+	if gr.Kind == domain.GroupKindInvestigate && len(gr.Assignments) == 0 {
+		// The lead investigated while planning: its reply is the conclusion.
+		s.labelTask(ctx, task, gr.Kind)
+		s.addTeamNote(ctx, task.ID, t.name(t.lead), trimOutput(jsonBlock.ReplaceAllString(output, "")))
+		s.keepMemories(ctx, gr.GroupID, gr.PlanRunID, output)
+		gr.Status = domain.GroupRunSucceeded
+		return true, nil
+	}
 	if len(gr.Assignments) == 0 {
 		// The lead answered without a usable plan: it keeps the task.
 		gr.Assignments = []domain.GroupAssignment{{AgentID: t.lead}}
@@ -369,9 +377,13 @@ func (s *Server) stepConfirm(ctx context.Context, gr *domain.GroupRun, task *dom
 	return true, nil
 }
 
-const planInstructions = `As the lead, decide who on the team does what; do not do the work now.
-Give a small task to one member. Split it only into parts that can be done
-on their own, and say what each part must deliver. You may assign yourself.
+const planInstructions = `As the lead, first judge what the task is.
+If it only needs an investigation you can do yourself, do it now: report what
+you found, the cause, its impact and what you suggest, and leave
+"assignments" empty.
+Otherwise decide who on the team does what; do not do the work now. Give a
+small task to one member. Split it only into parts that can be done on their
+own, and say what each part must deliver. You may assign yourself.
 End your reply with a JSON block:
 ` + "```json" + `
 {"kind": "bug", "sequential": false, "assignments": [{"agentId": "<member id>", "task": "<this member's part>"}]}

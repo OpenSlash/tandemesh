@@ -73,7 +73,8 @@ single item that counts them ("failed 5 times in a row"), and the automation's n
 closes it. Marking the failure read in **Notifications** acknowledges it.
 
 When a group takes on a task, its lead first judges what it is: an investigation, a bug or a
-feature. A feature waits at the lead's plan: it shows up here, and on the task you **Approve** it
+feature. An investigation the lead can do alone ends there, with its conclusion on the task. A
+feature waits at the lead's plan: it shows up here, and on the task you **Approve** it
 or **Request changes**, which sends it back to the lead with your note. Members start only after
 an approval. When the task names a repository, the members work in one worktree, so the reviewer
 reads the implementer's changes and a second round builds on the first; members on another
