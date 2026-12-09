@@ -114,3 +114,56 @@ func TestSyncKeepsOnlyBoundResources(t *testing.T) {
 		t.Fatalf("tasks = %+v", tasks)
 	}
 }
+
+// sinceReader records the Since each sync asks for.
+type sinceReader struct{ since *[]time.Time }
+
+func (r sinceReader) ListAssigned(_ context.Context, _ integration.Credential, opts integration.ListOptions) ([]integration.WorkItem, error) {
+	*r.since = append(*r.since, opts.Since)
+	return nil, nil
+}
+
+// A cursor written before full passes existed (closed issues were not synced)
+// is read from the start once, then synced incrementally again.
+func TestOldBindingCursorGetsOneFullPass(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "sync.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	if err := st.Migrate(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	var since []time.Time
+	reg := integration.NewRegistry()
+	if err := reg.Register(&integration.Integration{
+		Manifest: integration.Manifest{ID: "github", Kind: integration.KindTask},
+		Reader:   sinceReader{since: &since},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	if err := st.UpsertConnection(ctx, &domain.Connection{ID: "conn_gh", Provider: "github", Enabled: true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpsertBinding(ctx, &domain.ResourceBinding{
+		ID: "bind_api", WorkspaceID: "ws_default", ConnectionID: "conn_gh", Provider: "github", ExternalID: "acme/api", Enabled: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	if err := st.SaveBindingSyncCursor(ctx, &domain.SyncCursor{ConnectionID: "conn_gh", BindingID: "bind_api", Cursor: old}); err != nil {
+		t.Fatal(err)
+	}
+	vault := testVault(t, st, integration.Credential{Provider: "github", Subject: "conn_gh", AccessToken: "tok"})
+	srv := New(config.Config{}, st, nil, hub.New(), reg, vault, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	srv.SyncConnections(ctx)
+	srv.SyncConnections(ctx)
+	if len(since) != 2 || !since[0].IsZero() {
+		t.Fatalf("since = %v, want a full pass first", since)
+	}
+	cursor, _ := st.GetBindingSyncCursor(ctx, "conn_gh", "bind_api")
+	if cursor.LastFullAt.IsZero() {
+		t.Fatal("full pass not recorded")
+	}
+}

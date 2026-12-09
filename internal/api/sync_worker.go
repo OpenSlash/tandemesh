@@ -99,6 +99,11 @@ func (s *Server) syncBinding(ctx context.Context, conn *domain.Connection, ad *i
 		syncLimit = 500
 	}
 	opts := integration.ListOptions{Instance: binding.ExternalID, Limit: syncLimit}
+	// A binding that never finished a full pass (or predates one: cursors
+	// written when only open issues synced) reads from the start once.
+	if cursor.LastFullAt.IsZero() {
+		cursor.Cursor = time.Time{}
+	}
 	if !cursor.Cursor.IsZero() {
 		opts.Since = cursor.Cursor
 	}
@@ -175,6 +180,9 @@ func (s *Server) syncBinding(ctx context.Context, conn *domain.Connection, ad *i
 	}
 	cursor.Cursor = latest
 	cursor.LastSyncedAt = time.Now().UTC()
+	if cursor.LastFullAt.IsZero() {
+		cursor.LastFullAt = cursor.LastSyncedAt
+	}
 	cursor.LastError = ""
 	_ = s.store.SaveBindingSyncCursor(ctx, cursor)
 	_ = s.store.SetBindingSyncState(ctx, binding.ID, cursor.LastSyncedAt, "")
