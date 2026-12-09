@@ -8,12 +8,21 @@ import (
 	"github.com/OpenSlash/tandemesh/internal/domain"
 )
 
+// me reports who is signed in and their role in the workspace asked about;
+// how the plane signs people in is in /capabilities.
 func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 	user := userOf(r)
 	if user == "" {
 		user = s.cfg.User
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"name": user})
+	workspaceID := r.URL.Query().Get("workspace")
+	if workspaceID == "" {
+		workspaceID = "ws_default"
+	}
+	writeJSON(w, http.StatusOK, map[string]string{
+		"name": user,
+		"role": s.workspaceRole(r.Context(), workspaceID),
+	})
 }
 
 type inboxRequest struct {

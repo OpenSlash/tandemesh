@@ -80,6 +80,22 @@ paths:
         "200": { description: JSON-RPC response or batch of responses }
         "202": { description: Only notifications were sent }
         "401": { description: Missing or wrong credentials }
+  /api/v1/me:
+    get:
+      summary: Who is signed in
+      parameters:
+        - { name: workspace, in: query, description: "Workspace for role; default ws_default", schema: { type: string } }
+      responses:
+        "200":
+          description: The signed-in user
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [name, role]
+                properties:
+                  name: { type: string }
+                  role: { type: string, description: "owner, admin, member or viewer in the workspace; empty without workspaces." }
   /api/v1/workspaces:
     get:
       summary: List workspaces the caller can see
