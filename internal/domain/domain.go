@@ -773,9 +773,12 @@ type GroupRun struct {
 	// Kind is what the lead judged the task to be: investigate, bug or feature.
 	Kind string `json:"kind,omitempty"`
 	// GateID is the decision a person makes on the plan, while confirming.
-	GateID    string    `json:"gateId,omitempty"`
-	CreatedAt time.Time `json:"createdAt"`
-	UpdatedAt time.Time `json:"updatedAt"`
+	GateID string `json:"gateId,omitempty"`
+	// WorktreeRunID is the run whose worktree every member works in, so each
+	// one sees the code the others changed.
+	WorktreeRunID string    `json:"worktreeRunId,omitempty"`
+	CreatedAt     time.Time `json:"createdAt"`
+	UpdatedAt     time.Time `json:"updatedAt"`
 }
 
 // GroupAssignment is one member's part of a group run.

@@ -9,10 +9,12 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/OpenSlash/tandemesh/internal/config"
 	"github.com/OpenSlash/tandemesh/internal/domain"
 	"github.com/OpenSlash/tandemesh/internal/hub"
+	"github.com/OpenSlash/tandemesh/internal/scheduler"
 	"github.com/OpenSlash/tandemesh/internal/store"
 	"github.com/OpenSlash/tandemesh/pkg/integration"
 )
@@ -380,5 +382,31 @@ func TestFeaturePlanWaitsForConfirmation(t *testing.T) {
 	}
 	if run, _ := st.GetRun(ctx, working.Assignments[0].RunID); strings.Contains(run.Prompt, "reviewer asked") {
 		t.Fatalf("plan feedback reached the member as a review: %q", run.Prompt)
+	}
+}
+
+
+func TestMembersShareTheGroupWorktree(t *testing.T) {
+	ts, st, _ := newGroupTestServer(t)
+	ctx := t.Context()
+	group := groupWithMembers(t, ts.URL, [2]string{"claude", "lead"}, [2]string{"codex", "implementer"})
+	task := importTask(t, ts.URL, "603")
+	gr := postJSON[domain.GroupRun](t, ts.URL+"/api/v1/tasks/"+task.ID+"/group-runs", map[string]any{"groupId": group.ID, "repo": "acme/api"})
+	if gr.WorktreeRunID != gr.PlanRunID {
+		t.Fatalf("worktree run = %q, want the plan run %q", gr.WorktreeRunID, gr.PlanRunID)
+	}
+	if _, ok, err := st.AssignRun(ctx, gr.PlanRunID, "mac", time.Now().Add(time.Minute)); err != nil || !ok {
+		t.Fatalf("assign: ok=%v err=%v", ok, err)
+	}
+	if err := st.MarkWorktreeReady(ctx, gr.PlanRunID, "/runs/plan/workspace", "tandemesh/plan"); err != nil {
+		t.Fatal(err)
+	}
+
+	later := &domain.Run{ID: "run_later", Repo: "acme/api", TaskID: task.ID}
+	if path, branch := scheduler.GroupWorktree(ctx, st, later, "mac"); path != "/runs/plan/workspace" || branch != "tandemesh/plan" {
+		t.Fatalf("same machine = %q %q", path, branch)
+	}
+	if path, _ := scheduler.GroupWorktree(ctx, st, later, "other"); path != "" {
+		t.Fatalf("another machine got %q", path)
 	}
 }

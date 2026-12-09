@@ -287,7 +287,7 @@ func (s *Server) stepPlan(ctx context.Context, gr *domain.GroupRun, task *domain
 		if gr.Feedback != "" {
 			prompt += "\n\nA person reviewed your previous plan and asked for changes:\n" + gr.Feedback + "\n"
 		}
-		run, err := s.createTaskRun(ctx, task, t.lead, domain.RoleLead, gr.Repo, "", prompt)
+		run, err := s.memberRun(ctx, gr, task, t.lead, domain.RoleLead, prompt)
 		if err != nil {
 			return false, err
 		}
@@ -508,7 +508,7 @@ func (s *Server) stepWork(ctx context.Context, gr *domain.GroupRun, task *domain
 			prompt += "\nThe reviewer asked for changes to the previous attempt:\n" + gr.Feedback + "\n"
 		}
 		prompt += memoryHint
-		run, err := s.createTaskRun(ctx, task, a.AgentID, role, gr.Repo, "", prompt)
+		run, err := s.memberRun(ctx, gr, task, a.AgentID, role, prompt)
 		if err != nil {
 			return false, err
 		}
@@ -547,7 +547,7 @@ func (s *Server) stepReview(ctx context.Context, gr *domain.GroupRun, task *doma
 			return false, err
 		}
 		prompt := t.brief(t.reviewer, domain.RoleReviewer) + "\nTask:\n" + base + "\n\nYour teammates' results:\n" + results + "\n" + reviewInstructions + memoryHint
-		run, err := s.createTaskRun(ctx, task, t.reviewer, domain.RoleReviewer, gr.Repo, "", prompt)
+		run, err := s.memberRun(ctx, gr, task, t.reviewer, domain.RoleReviewer, prompt)
 		if err != nil {
 			return false, err
 		}
@@ -579,7 +579,8 @@ func (s *Server) stepReview(ctx context.Context, gr *domain.GroupRun, task *doma
 }
 
 const reviewInstructions = `Review the work against the task: check it is correct and complete, not how
-it is phrased. End with exactly one line:
+it is phrased. Your teammates' code changes are in your working directory:
+read them with git status and git diff. End with exactly one line:
 VERDICT: APPROVED
 or
 VERDICT: CHANGES followed by what must change.`
@@ -608,7 +609,7 @@ func (s *Server) stepSummary(ctx context.Context, gr *domain.GroupRun, task *dom
 		}
 		prompt := t.brief(t.lead, domain.RoleLead) + "\nTask:\n" + base + "\n\nYour team's results:\n" + results +
 			"\nSum up the result for whoever asked for this task: what was done, where, and what is still open." + memoryHint
-		run, err := s.createTaskRun(ctx, task, t.lead, domain.RoleLead, gr.Repo, "", prompt)
+		run, err := s.memberRun(ctx, gr, task, t.lead, domain.RoleLead, prompt)
 		if err != nil {
 			return false, err
 		}
@@ -669,6 +670,20 @@ func (s *Server) assignmentResults(ctx context.Context, items []domain.GroupAssi
 		fmt.Fprintf(&b, "\n### %s: %s\n%s\n", t.name(a.AgentID), task, trimOutput(output))
 	}
 	return b.String(), true, nil
+}
+
+// memberRun starts a member's run in the group's worktree: the first run
+// with a repository makes it and later runs work in it, so a reviewer reads
+// the implementer's changes and a second round builds on the first.
+func (s *Server) memberRun(ctx context.Context, gr *domain.GroupRun, task *domain.Task, agentID, role, prompt string) (*domain.Run, error) {
+	run, err := s.createTaskRun(ctx, task, agentID, role, gr.Repo, "", prompt)
+	if err != nil {
+		return nil, err
+	}
+	if gr.Repo != "" && gr.WorktreeRunID == "" {
+		gr.WorktreeRunID = run.ID
+	}
+	return run, nil
 }
 
 func trimOutput(text string) string {

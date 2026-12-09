@@ -221,6 +221,10 @@ func (s *Scheduler) Tick(ctx context.Context) {
 			if resume.SessionID != "" {
 				sessionID = resume.SessionID
 			}
+			branch := run.Branch
+			if path, shared := GroupWorktree(ctx, s.store, run, m.ID); path != "" {
+				worktreePath, branch = path, shared
+			}
 			payload, _ := json.Marshal(map[string]any{
 				"resume":          resume.Resume,
 				"resumeWorktree":  resume.Worktree,
@@ -232,7 +236,7 @@ func (s *Scheduler) Tick(ctx context.Context) {
 				"sessionRecordId": run.SessionID,
 				"worktreePath":    worktreePath,
 				"base":            run.Base,
-				"branch":          run.Branch,
+				"branch":          branch,
 				"prompt":          run.Prompt,
 				"agentId":         run.AgentID,
 				"askTools":        tools.AskTools,
@@ -437,6 +441,32 @@ func ResumeOf(ctx context.Context, st *store.Store, run *domain.Run, machineID s
 		}
 	}
 	return out
+}
+
+// GroupWorktree returns the worktree a group's members share for this run's
+// task: the first member's, while the group works on the task and the
+// worktree is on machineID. Elsewhere the run gets its own worktree.
+func GroupWorktree(ctx context.Context, st *store.Store, run *domain.Run, machineID string) (path, branch string) {
+	if run.Repo == "" || run.TaskID == "" {
+		return "", ""
+	}
+	groups, err := st.ListGroupRuns(ctx, run.TaskID, domain.GroupRunRunning)
+	if err != nil || len(groups) == 0 {
+		return "", ""
+	}
+	first := groups[0].WorktreeRunID
+	if first == "" || first == run.ID {
+		return "", ""
+	}
+	owner, err := st.GetRun(ctx, first)
+	if err != nil || owner == nil || owner.MachineID != machineID {
+		return "", ""
+	}
+	wt, err := st.GetWorktreeByRun(ctx, first)
+	if err != nil || wt == nil || wt.Path == "" {
+		return "", ""
+	}
+	return wt.Path, wt.Branch
 }
 
 // RecordRequeued logs and records an event for each run that lost its

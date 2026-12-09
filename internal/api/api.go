@@ -1055,6 +1055,9 @@ func (s *Server) lease(w http.ResponseWriter, r *http.Request) {
 					}
 				}
 			}
+			if path, branch := scheduler.GroupWorktree(r.Context(), s.store, run, machineID); path != "" {
+				run.WorktreePath, run.Branch = path, branch
+			}
 			s.resolveRunWorkdir(r.Context(), run)
 			if s.vault != nil {
 				if cred, ok, err := s.vault.Get(r.Context(), "agent-env", run.AgentID); err == nil && ok && cred.AccessToken != "" {
