@@ -22,7 +22,7 @@ export function isOnline(machine: Machine) {
 }
 
 /**
- * The global assistant: an agent with the assistant role, which gets the
+ * The global assistant: the plane's own agent, which gets the
  * plane's MCP tools, in one ongoing conversation opened from every page. Its
  * history and settings live on the assistant page; the panel opens it.
  */
@@ -33,9 +33,9 @@ export function AssistantPanel({ onClose }: { onClose: () => void }) {
   const [current, setCurrent] = useState('')
   // Bumped by the header's new-conversation button; the chat acts on it.
   const [newChat, setNewChat] = useState(0)
-  const agents = useQuery({ queryKey: ['agents', 'assistant'], queryFn: () => api.agents('all', ASSISTANT_ROLE) })
+  const assistantQuery = useQuery({ queryKey: ['assistant'], queryFn: api.assistant })
   const machines = useQuery({ queryKey: ['machines'], queryFn: api.machines, refetchInterval: 15000 })
-  const assistant = agents.data?.items.find((agent) => agent.role === ASSISTANT_ROLE)
+  const assistant = assistantQuery.data?.agent ?? undefined
   const online = (machines.data?.items ?? []).filter(isOnline)
   const runnable = assistant
     ? online.some((m) => (!assistant.machineId || m.id === assistant.machineId) && m.runtimes?.[assistant.backend])
@@ -75,7 +75,7 @@ export function AssistantPanel({ onClose }: { onClose: () => void }) {
           </button>
         </div>
       </div>
-      {agents.isLoading || machines.isLoading ? (
+      {assistantQuery.isLoading || machines.isLoading ? (
         <div className="flex flex-1 items-center justify-center text-muted">
           <Loader2 className="h-4 w-4 animate-spin" />
         </div>
@@ -124,36 +124,11 @@ export function AssistantSetup({ current, machines, onDone }: { current?: Agent;
 
   const save = useMutation({
     mutationFn: async () => {
-      if (current) {
-        // The update replaces the agent and rejects read-only fields; send what it takes.
-        return api.updateAgent(current.id, {
-          name: current.name,
-          instructions: current.instructions,
-          model: current.model,
-          skills: current.skills ?? [],
-          repos: current.repos ?? [],
-          tools: current.tools,
-          backend: runtime,
-          machineId,
-          role: ASSISTANT_ROLE,
-          workspaceIds: [ASSISTANT_WORKSPACE],
-        })
-      }
-      return api.createAgent({
-        name: t('assistant.title'),
-        backend: runtime,
-        model: '',
-        skills: [],
-        repos: [],
-        role: ASSISTANT_ROLE,
-        machineId,
-        // Its home holds its conversations; no workspace's work can use it.
-        workspaceId: ASSISTANT_WORKSPACE,
-        workspaceIds: [ASSISTANT_WORKSPACE],
-      })
+      // Only this endpoint makes an agent the assistant; its name is set once.
+      return api.putAssistant({ name: current ? undefined : t('assistant.title'), backend: runtime, machineId })
     },
     onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ['agents'] })
+      void qc.invalidateQueries({ queryKey: ['assistant'] })
       onDone()
     },
   })

@@ -6,7 +6,7 @@ import { api } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { cn } from '../lib/utils'
 import { Button } from '../components/ui/button'
-import { ASSISTANT_ROLE, ASSISTANT_WORKSPACE, AssistantChat, AssistantSetup, isOnline } from '../components/assistant-panel'
+import { ASSISTANT_WORKSPACE, AssistantChat, AssistantSetup, isOnline } from '../components/assistant-panel'
 
 /**
  * The assistant's own place: its chats on the left, kept apart from direct
@@ -31,9 +31,9 @@ export function AssistantPage() {
   useEffect(() => {
     if (asked) pick(asked)
   }, [asked])
-  const agents = useQuery({ queryKey: ['agents', 'assistant'], queryFn: () => api.agents('all', ASSISTANT_ROLE) })
+  const assistantQuery = useQuery({ queryKey: ['assistant'], queryFn: api.assistant })
   const machines = useQuery({ queryKey: ['machines'], queryFn: api.machines, refetchInterval: 15000 })
-  const assistant = agents.data?.items.find((agent) => agent.role === ASSISTANT_ROLE)
+  const assistant = assistantQuery.data?.agent ?? undefined
   const online = (machines.data?.items ?? []).filter(isOnline)
   const runnable = assistant
     ? online.some((m) => (!assistant.machineId || m.id === assistant.machineId) && m.runtimes?.[assistant.backend])
@@ -50,7 +50,7 @@ export function AssistantPage() {
   const when = (iso?: string) =>
     iso ? new Date(iso).toLocaleString(lang === 'zh' ? 'zh-CN' : 'en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''
 
-  if (agents.isLoading || machines.isLoading) {
+  if (assistantQuery.isLoading || machines.isLoading) {
     return (
       <div className="flex h-full items-center justify-center text-muted">
         <Loader2 className="h-4 w-4 animate-spin" />

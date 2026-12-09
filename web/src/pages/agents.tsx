@@ -52,8 +52,6 @@ export default function AgentsPage() {
   const [editSessionMode, setEditSessionMode] = useState<'off' | 'task' | 'agent'>('off')
   const [editName, setEditName] = useState('')
   const [editInstructions, setEditInstructions] = useState('')
-  const [editRole, setEditRole] = useState('')
-  const [editCaps, setEditCaps] = useState('')
   const [editEnv, setEditEnv] = useState('')
   const [editBackend, setEditBackend] = useState('claude')
   const [editMachineId, setEditMachineId] = useState('')
@@ -68,14 +66,11 @@ export default function AgentsPage() {
       await api.updateAgent(editFor.id, {
         name: editName,
         instructions: editInstructions,
-        role: editRole,
-        capabilities: editCaps ? editCaps.split(',').map((s) => s.trim()).filter(Boolean) : [],
         backend: editBackend,
         model: editModel === '__custom' ? editCustomModel : editModel,
         machineId: editMachineId,
         skills: editSkills,
         tools: { ...(editFor.tools ?? {}), approval: { ...((editFor.tools?.approval as Record<string, unknown>) ?? {}), ask: editAskTools } },
-        repos: editFor.repos ?? [],
         sessionMode: editSessionMode,
         workspaceId: editWorkspaceIds[0] ?? editFor.workspaceId,
         workspaceIds: editWorkspaceIds,
@@ -147,8 +142,6 @@ export default function AgentsPage() {
                     setEditName(a.name)
                     setEditWorkspaceIds(a.workspaceIds?.length ? a.workspaceIds : [a.workspaceId])
                     setEditInstructions(a.instructions ?? '')
-                    setEditRole(a.role ?? '')
-                    setEditCaps((a.capabilities ?? []).join(','))
                     setEditEnv('')
                     setEditBackend(a.backend)
                     setEditMachineId(a.machineId ?? '')
@@ -195,21 +188,12 @@ export default function AgentsPage() {
                 {nameOf(a.backend)}
                 {a.model ? ` · ${a.model}` : ''}
               </span>
-              {a.role && (
-                <span className="rounded bg-panel2 px-1.5 py-0.5 text-muted">{a.role}</span>
-              )}
-              {(a.capabilities ?? []).map((c) => (
-                <span key={c} className="rounded bg-panel2 px-1.5 py-0.5 text-muted">{c}</span>
-              ))}
               {(a.skills ?? []).map((s) => (
                 <span key={s} className="rounded bg-accent/10 px-1.5 py-0.5 text-accent2">
                   {s}
                 </span>
               ))}
             </div>
-            {a.repos && a.repos.length > 0 && (
-              <p className="mt-2 truncate text-[11px] text-muted">{a.repos.join(', ')}</p>
-            )}
           </div>
         ))}
       </div>
@@ -272,6 +256,7 @@ export default function AgentsPage() {
                 placeholder={t('agents.instructionsPlaceholder')}
               />
               <p className="mt-1 text-[10.5px] text-muted/60">{t('agents.instructionsHint')}</p>
+              <InstructionTemplates value={editInstructions} onPick={setEditInstructions} />
             </label>
             <div className="text-[12px] text-muted">
               {t('agents.skills')}
@@ -283,19 +268,6 @@ export default function AgentsPage() {
               <ApprovalPolicy value={editAskTools} onChange={setEditAskTools} />
               <p className="mt-1 text-[10.5px] text-muted/60">{t('agents.approvalHint')}</p>
             </div>
-            <label className="text-[12px] text-muted">
-              {t('agents.role')}
-              <Input className="mt-1" value={editRole} onChange={(e) => setEditRole(e.target.value)} />
-            </label>
-            <label className="text-[12px] text-muted">
-              {t('agents.capabilities')}
-              <Input
-                className="mt-1"
-                value={editCaps}
-                onChange={(e) => setEditCaps(e.target.value)}
-                placeholder="code, review, deploy"
-              />
-            </label>
             <label className="text-[12px] text-muted">
               {t('agents.context')}
               <select
@@ -354,7 +326,6 @@ export function NewAgentDialog({ trigger, onCreated }: { trigger: ReactNode; onC
   const [customModel, setCustomModel] = useState('')
   const [skills, setSkills] = useState<string[]>([])
   const [askTools, setAskTools] = useState<string[]>([])
-  const [repos, setRepos] = useState('')
   const [sessionMode, setSessionMode] = useState<'off' | 'task' | 'agent'>('off')
   const [createWorkspaceIds, setCreateWorkspaceIds] = useState<string[]>([workspaceId])
 
@@ -370,7 +341,6 @@ export function NewAgentDialog({ trigger, onCreated }: { trigger: ReactNode; onC
         machineId: machineId || undefined,
         skills,
         tools: askTools.length > 0 ? { approval: { ask: askTools } } : undefined,
-        repos: repos ? repos.split(',').map((s) => s.trim()).filter(Boolean) : [],
         sessionMode,
       }),
     onSuccess: (agent) => {
@@ -381,7 +351,6 @@ export function NewAgentDialog({ trigger, onCreated }: { trigger: ReactNode; onC
       setCustomModel('')
       setSkills([])
       setAskTools([])
-      setRepos('')
       setSessionMode('off')
       qc.invalidateQueries({ queryKey: ['agents'] })
       onCreated?.(agent)
@@ -450,6 +419,7 @@ export function NewAgentDialog({ trigger, onCreated }: { trigger: ReactNode; onC
               placeholder={t('agents.instructionsPlaceholder')}
             />
             <p className="mt-1 text-[10.5px] text-muted/60">{t('agents.instructionsHint')}</p>
+            <InstructionTemplates value={instructions} onPick={setInstructions} />
           </label>
           <div className="text-[12px] text-muted">
             {t('agents.skills')}
@@ -461,10 +431,6 @@ export function NewAgentDialog({ trigger, onCreated }: { trigger: ReactNode; onC
             <ApprovalPolicy value={askTools} onChange={setAskTools} />
             <p className="mt-1 text-[10.5px] text-muted/60">{t('agents.approvalHint')}</p>
           </div>
-          <label className="text-[12px] text-muted">
-            {t('agents.reposCommaSeparated')}
-            <Input className="mt-1" value={repos} onChange={(e) => setRepos(e.target.value)} />
-          </label>
           <label className="text-[12px] text-muted">
             {t('agents.context')}
             <select
@@ -774,5 +740,29 @@ function SkillsPicker({ value, onChange }: { value: string[]; onChange: (value: 
         {visible.length === 0 && <p className="text-[11px] text-muted">{t('skills.noResults')}</p>}
       </div>
     </div>
+  )
+}
+const INSTRUCTION_TEMPLATES = ['investigate', 'fix', 'review', 'requirement'] as const
+
+/** Starting points for an agent's instructions; the text stays editable. */
+function InstructionTemplates({ value, onPick }: { value: string; onPick: (text: string) => void }) {
+  const { t } = useI18n()
+  return (
+    <span className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[10.5px] text-muted/70">
+      {t('agents.templates')}
+      {INSTRUCTION_TEMPLATES.map((id) => (
+        <button
+          key={id}
+          type="button"
+          className="rounded border border-line2 px-1.5 py-0.5 text-muted hover:bg-panel2 hover:text-fg"
+          onClick={() => {
+            if (value.trim() && !window.confirm(t('agents.templateReplace'))) return
+            onPick(t(`agents.template.${id}`))
+          }}
+        >
+          {t(`agents.template.${id}.name`)}
+        </button>
+      ))}
+    </span>
   )
 }

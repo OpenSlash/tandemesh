@@ -979,11 +979,10 @@ export interface Agent {
   name: string
   instructions: string
   backend: string
+  /** Set only on the assistant; the API never changes it. */
   role?: string
-  capabilities?: string[]
   model: string
   skills?: string[]
-  repos?: string[]
   sessionMode?: 'off' | 'task' | 'agent'
   tools?: Record<string, unknown>
 }
@@ -2033,21 +2032,22 @@ installSkill: (body: { workspaceId: string; name?: string; body?: string; source
   setSkillEnabled: (id: string, enabled: boolean) =>
     request<Skill>(`/api/v1/skills/${id}/enabled`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ enabled }) }),
 
-  /** Agents serving a workspace; the assistant only when asked for by role. */
-  agents: (workspace: string, role?: string) =>
-    request<List<Agent>>(`/api/v1/agents?workspace=${workspace}${role ? `&role=${encodeURIComponent(role)}` : ''}`),
+  /** Agents serving a workspace; never the assistant. */
+  agents: (workspace: string) => request<List<Agent>>(`/api/v1/agents?workspace=${workspace}`),
+  /** The plane's assistant, or null before it is set up. */
+  assistant: () => request<{ agent: Agent | null }>('/api/v1/assistant'),
+  putAssistant: (body: { name?: string; machineId: string; backend: string }) =>
+    request<{ agent: Agent }>('/api/v1/assistant', { method: 'PUT', headers: JSON_HEADERS, body: JSON.stringify(body) }),
   createAgent: (body: {
     name: string
     instructions?: string
     backend: string
     model: string
     skills: string[]
-    repos: string[]
     sessionMode?: 'off' | 'task' | 'agent'
     workspaceId: string
     workspaceIds?: string[]
     machineId?: string
-    role?: string
     tools?: Record<string, unknown>
   }) =>
     request<Agent>('/api/v1/agents', {
