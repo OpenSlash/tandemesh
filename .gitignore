@@ -17,3 +17,6 @@ go-test.json
 apps/mobile/ios/Tailnet/Tailnet.xcframework/
 apps/mobile/android/app/libs/tailnet.aar
 apps/mobile/android/app/libs/tailnet-sources.jar
+
+# Built by `go build .` inside a command directory
+/cmd/*/tandemesh*
