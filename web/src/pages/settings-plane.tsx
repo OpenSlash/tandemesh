@@ -145,7 +145,7 @@ function TailscaleSection() {
       </div>
       <p className="mt-0.5 text-[11.5px] text-muted">{t('tailscale.hint')}</p>
       {data.state === 'off' && !switchable && <p className="mt-3 text-[11.5px] text-muted">{t('tailscale.off')}</p>}
-      <div className="mt-3 divide-y divide-line rounded-md border border-line text-[11.5px]">
+      <div className="mt-3 divide-y divide-line border-t border-line text-[11.5px]">
         {data.state !== 'off' && (
           <NodeAccount
             node={data}
@@ -217,7 +217,7 @@ function RemoteTailscaleSection({ status }: { status: DesktopPlane }) {
         {t('tailscale.title')}
       </h2>
       <p className="mt-0.5 text-[11.5px] text-muted">{t('tailscale.remoteHint')}</p>
-      <div className="mt-3 divide-y divide-line rounded-md border border-line text-[11.5px]">
+      <div className="mt-3 divide-y divide-line border-t border-line text-[11.5px]">
         <NodeAccount
           node={node}
           needsLogin={t('tailscale.needsLoginRemote')}
@@ -238,7 +238,7 @@ function RemoteTailscaleSection({ status }: { status: DesktopPlane }) {
 
 function SettingRow({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return (
-    <div className="flex items-center gap-3 px-3 py-2">
+    <div className="flex items-center gap-3 py-2">
       <div className="min-w-0 flex-1">
         <p className="text-fg">{label}</p>
         {hint && <p className="text-[10.5px] text-muted">{hint}</p>}
@@ -264,7 +264,7 @@ function NodeAccount({
 }) {
   const { t } = useI18n()
   return (
-    <div className="px-3 py-2">
+    <div className="py-2">
       {(node.state === 'starting' || node.state === 'off') && <p className="text-muted">{t('tailscale.starting')}</p>}
       {node.state === 'error' && <p className="text-err">{t('tailscale.error', { error: node.error ?? '' })}</p>}
       {node.state === 'needs_login' && (
