@@ -82,7 +82,7 @@ Remove-Item $old -Force -ErrorAction SilentlyContinue
 if (Test-Path $dest) { Rename-Item $dest (Split-Path $old -Leaf) -Force }
 Move-Item -Force $tmp $dest
 
-# With a log file agentd closes the console window the logon task opens;
+# With a log file agentd hides the console window the logon task opens;
 # `tandemesh-agentd logs` follows the file.
 $log = Join-Path $dir 'agentd.log'
 $argv = (@('-plane', $Plane, '-token', $Token, '-labels', 'os=windows,arch=amd64', '-runner', 'acp', '-workdir', $work, "-terminal=$terminal", '-log-file', $log) + $tsArgs) |
