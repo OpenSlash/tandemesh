@@ -178,6 +178,7 @@ CREATE TABLE IF NOT EXISTS groups (
     workspace_id  TEXT NOT NULL,
     name          TEXT NOT NULL,
     description   TEXT NOT NULL DEFAULT '',
+    flow_json     TEXT NOT NULL DEFAULT '',
     created_at_ms INTEGER NOT NULL
 );
 

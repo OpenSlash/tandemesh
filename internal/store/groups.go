@@ -18,6 +18,33 @@ func (s *Store) UpdateGroup(ctx context.Context, id, name, description string) e
 	return err
 }
 
+// SetGroupFlow saves the group's own flow; nil goes back to the default.
+func (s *Store) SetGroupFlow(ctx context.Context, id string, flow *domain.GroupFlow) error {
+	raw := ""
+	if flow != nil {
+		data, err := json.Marshal(flow)
+		if err != nil {
+			return err
+		}
+		raw = string(data)
+	}
+	_, err := s.db.ExecContext(ctx, `UPDATE groups SET flow_json = ? WHERE id = ?`, raw, id)
+	return err
+}
+
+// groupFlowOf reads a stored flow. One that no longer parses is dropped, so
+// the group falls back to the default rather than stopping.
+func groupFlowOf(raw string) *domain.GroupFlow {
+	if raw == "" {
+		return nil
+	}
+	var flow domain.GroupFlow
+	if err := json.Unmarshal([]byte(raw), &flow); err != nil || len(flow.Steps) == 0 {
+		return nil
+	}
+	return &flow
+}
+
 // DeleteGroup removes a group with its members and memories. Tasks assigned
 // to it become unassigned.
 func (s *Store) DeleteGroup(ctx context.Context, id string) error {
@@ -122,12 +149,16 @@ type groupRunState struct {
 	Kind         string                   `json:"kind,omitempty"`
 	GateID       string                   `json:"gateId,omitempty"`
 	WorktreeRun  string                   `json:"worktreeRunId,omitempty"`
+	Flow         domain.GroupFlow         `json:"flow"`
+	Step         int                      `json:"step,omitempty"`
+	Planned      []domain.GroupAssignment `json:"planned,omitempty"`
 }
 
 func groupRunStateOf(r *domain.GroupRun) string {
 	raw, _ := json.Marshal(groupRunState{
 		Phase: r.Phase, Round: r.Round, Repo: r.Repo, Sequential: r.Sequential, Assignments: r.Assignments,
 		PlanRunID: r.PlanRunID, ReviewRunID: r.ReviewRunID, SummaryRunID: r.SummaryRunID, Feedback: r.Feedback, Error: r.Error, Kind: r.Kind, GateID: r.GateID, WorktreeRun: r.WorktreeRunID,
+		Flow: r.Flow, Step: r.Step, Planned: r.Planned,
 	})
 	return string(raw)
 }
@@ -168,6 +199,7 @@ func scanGroupRun(row interface{ Scan(...any) error }) (*domain.GroupRun, error)
 	r.Phase, r.Round, r.Repo, r.Sequential, r.Assignments = st.Phase, st.Round, st.Repo, st.Sequential, st.Assignments
 	r.PlanRunID, r.ReviewRunID, r.SummaryRunID, r.Feedback, r.Error = st.PlanRunID, st.ReviewRunID, st.SummaryRunID, st.Feedback, st.Error
 	r.Kind, r.GateID, r.WorktreeRunID = st.Kind, st.GateID, st.WorktreeRun
+	r.Flow, r.Step, r.Planned = st.Flow, st.Step, st.Planned
 	if r.Assignments == nil {
 		r.Assignments = []domain.GroupAssignment{}
 	}

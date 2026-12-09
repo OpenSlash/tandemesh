@@ -213,6 +213,7 @@ func (s *Store) Migrate(ctx context.Context) error {
 		`ALTER TABLE runs ADD COLUMN backend_session_id TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE runs ADD COLUMN affinity_machine_id TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE runs ADD COLUMN affinity_until_ms INTEGER NOT NULL DEFAULT 0`,
+		`ALTER TABLE groups ADD COLUMN flow_json TEXT NOT NULL DEFAULT ''`,
 		`UPDATE tasks SET execution_state = 'pending' WHERE status NOT IN ('done', 'cancelled') AND EXISTS (SELECT 1 FROM task_dependencies d JOIN tasks dep ON dep.id = d.depends_on WHERE d.task_id = tasks.id AND dep.status NOT IN ('done', 'cancelled'))`,
 	} {
 		if _, err := s.db.ExecContext(ctx, stmt); err != nil && !isDuplicateColumn(err) {
@@ -907,7 +908,7 @@ func (s *Store) SetWorkspaceWorkdir(ctx context.Context, id, workdir string) (*d
 
 // ListGroups returns groups in a workspace.
 func (s *Store) ListGroups(ctx context.Context, workspaceID string) ([]*domain.Group, error) {
-	q := `SELECT id, workspace_id, name, description, created_at_ms FROM groups`
+	q := `SELECT id, workspace_id, name, description, flow_json, created_at_ms FROM groups`
 	var args []any
 	if workspaceID != "" {
 		q += " WHERE workspace_id = ?"
@@ -923,12 +924,14 @@ func (s *Store) ListGroups(ctx context.Context, workspaceID string) ([]*domain.G
 	for rows.Next() {
 		var (
 			g       domain.Group
+			flow    string
 			created int64
 		)
-		if err := rows.Scan(&g.ID, &g.WorkspaceID, &g.Name, &g.Description, &created); err != nil {
+		if err := rows.Scan(&g.ID, &g.WorkspaceID, &g.Name, &g.Description, &flow, &created); err != nil {
 			return nil, err
 		}
 		g.CreatedAt = fromMS(created)
+		g.Flow = groupFlowOf(flow)
 		out = append(out, &g)
 	}
 	return out, rows.Err()
@@ -936,13 +939,14 @@ func (s *Store) ListGroups(ctx context.Context, workspaceID string) ([]*domain.G
 
 // GetGroup returns one group or nil.
 func (s *Store) GetGroup(ctx context.Context, id string) (*domain.Group, error) {
-	row := s.db.QueryRowContext(ctx, `SELECT id, workspace_id, name, description, created_at_ms
+	row := s.db.QueryRowContext(ctx, `SELECT id, workspace_id, name, description, flow_json, created_at_ms
 		FROM groups WHERE id = ?`, id)
 	var (
 		g       domain.Group
+		flow    string
 		created int64
 	)
-	err := row.Scan(&g.ID, &g.WorkspaceID, &g.Name, &g.Description, &created)
+	err := row.Scan(&g.ID, &g.WorkspaceID, &g.Name, &g.Description, &flow, &created)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
@@ -950,6 +954,7 @@ func (s *Store) GetGroup(ctx context.Context, id string) (*domain.Group, error) 
 		return nil, err
 	}
 	g.CreatedAt = fromMS(created)
+	g.Flow = groupFlowOf(flow)
 	return &g, nil
 }
 

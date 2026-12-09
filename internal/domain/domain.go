@@ -703,11 +703,13 @@ type Workspace struct {
 
 // Group is a named team of agents inside a workspace.
 type Group struct {
-	ID          string    `json:"id"`
-	WorkspaceID string    `json:"workspaceId"`
-	Name        string    `json:"name"`
-	Description string    `json:"description"`
-	CreatedAt   time.Time `json:"createdAt"`
+	ID          string `json:"id"`
+	WorkspaceID string `json:"workspaceId"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	// Flow is the group's own order of work; nil works the default flow.
+	Flow      *GroupFlow `json:"flow,omitempty"`
+	CreatedAt time.Time  `json:"createdAt"`
 }
 
 // GroupMember links an agent to a group with a role. A group has at most one
@@ -776,9 +778,16 @@ type GroupRun struct {
 	GateID string `json:"gateId,omitempty"`
 	// WorktreeRunID is the run whose worktree every member works in, so each
 	// one sees the code the others changed.
-	WorktreeRunID string    `json:"worktreeRunId,omitempty"`
-	CreatedAt     time.Time `json:"createdAt"`
-	UpdatedAt     time.Time `json:"updatedAt"`
+	WorktreeRunID string `json:"worktreeRunId,omitempty"`
+	// Flow is the flow this run follows, fixed when it starts; Step indexes
+	// the current step.
+	Flow GroupFlow `json:"flow"`
+	Step int       `json:"step"`
+	// Planned is the lead's plan: the parts each lead-assigned work step
+	// hands out.
+	Planned   []GroupAssignment `json:"planned,omitempty"`
+	CreatedAt time.Time         `json:"createdAt"`
+	UpdatedAt time.Time         `json:"updatedAt"`
 }
 
 // GroupAssignment is one member's part of a group run.
@@ -786,6 +795,8 @@ type GroupAssignment struct {
 	AgentID string `json:"agentId"`
 	Task    string `json:"task"`
 	RunID   string `json:"runId,omitempty"`
+	// Step is the flow step the part belongs to.
+	Step int `json:"step"`
 }
 
 type CommentThread struct {

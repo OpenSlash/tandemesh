@@ -1,7 +1,9 @@
 package api
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"io"
 	"log/slog"
 	"net/http"
@@ -349,7 +351,7 @@ func TestFeaturePlanWaitsForConfirmation(t *testing.T) {
 	finishRun(t, st, gr.PlanRunID, domain.RunSucceeded, featurePlan)
 	srv.AdvanceGroupRuns(ctx)
 	waiting, _ := st.GetGroupRun(ctx, gr.ID)
-	if waiting.Phase != domain.GroupPhaseConfirm || waiting.Kind != domain.GroupKindFeature || waiting.GateID == "" || waiting.Assignments[0].RunID != "" {
+	if waiting.Phase != domain.GroupPhaseConfirm || waiting.Kind != domain.GroupKindFeature || waiting.GateID == "" || len(waiting.Assignments) != 0 || len(waiting.Planned) != 1 {
 		t.Fatalf("confirm = %+v", waiting)
 	}
 	gate, _ := st.GetGate(ctx, waiting.GateID)
@@ -425,5 +427,82 @@ func TestMembersShareTheGroupWorktree(t *testing.T) {
 	}
 	if path, _ := scheduler.GroupWorktree(ctx, st, later, "other"); path != "" {
 		t.Fatalf("another machine got %q", path)
+	}
+}
+
+func TestGroupFollowsItsOwnFlow(t *testing.T) {
+	ts, st, srv := newGroupTestServer(t)
+	ctx := t.Context()
+	group := groupWithMembers(t, ts.URL, [2]string{"claude", "lead"}, [2]string{"codex", "implementer"}, [2]string{"gemini", "reviewer"})
+	flow := &domain.GroupFlow{Steps: []domain.GroupStep{
+		{ID: "plan", Kind: domain.StepPlan},
+		{ID: "confirm", Kind: domain.StepConfirm, When: []string{domain.GroupKindFeature}},
+		{ID: "test", Kind: domain.StepWork, AgentID: "codex", Prompt: "Write a failing test first.", When: []string{domain.GroupKindBug}},
+		{ID: "fix", Kind: domain.StepWork},
+		{ID: "review", Kind: domain.StepReview, MaxRounds: 1},
+	}}
+	if err := st.SetGroupFlow(ctx, group.ID, flow); err != nil {
+		t.Fatal(err)
+	}
+	task := importTask(t, ts.URL, "604")
+	gr := postJSON[domain.GroupRun](t, ts.URL+"/api/v1/tasks/"+task.ID+"/group-runs", map[string]any{"groupId": group.ID})
+	if len(gr.Flow.Steps) != 5 {
+		t.Fatalf("flow not fixed on the run: %+v", gr.Flow)
+	}
+
+	finishRun(t, st, gr.PlanRunID, domain.RunSucceeded, "```json\n"+`{"kind": "bug", "assignments": [{"agentId": "claude", "task": "fix the cache"}]}`+"\n```")
+	srv.AdvanceGroupRuns(ctx)
+	testing1, _ := st.GetGroupRun(ctx, gr.ID)
+	if testing1.Step != 2 || len(testing1.Assignments) != 1 || testing1.Assignments[0].AgentID != "codex" {
+		t.Fatalf("test step = %+v", testing1)
+	}
+	first, _ := st.GetRun(ctx, testing1.Assignments[0].RunID)
+	if !strings.Contains(first.Prompt, "Write a failing test first.") {
+		t.Fatalf("test prompt = %q", first.Prompt)
+	}
+
+	finishRun(t, st, first.ID, domain.RunSucceeded, "Added TestCacheKeyHasTenant, failing.")
+	srv.AdvanceGroupRuns(ctx)
+	fixing, _ := st.GetGroupRun(ctx, gr.ID)
+	if fixing.Step != 3 || len(fixing.Assignments) != 2 || fixing.Assignments[1].AgentID != "claude" {
+		t.Fatalf("fix step = %+v", fixing)
+	}
+	second, _ := st.GetRun(ctx, fixing.Assignments[1].RunID)
+	if !strings.Contains(second.Prompt, "TestCacheKeyHasTenant") || !strings.Contains(second.Prompt, "fix the cache") {
+		t.Fatalf("fix prompt lacks the earlier step: %q", second.Prompt)
+	}
+
+	finishRun(t, st, second.ID, domain.RunSucceeded, "Fixed.")
+	srv.AdvanceGroupRuns(ctx)
+	reviewing, _ := st.GetGroupRun(ctx, gr.ID)
+	finishRun(t, st, reviewing.ReviewRunID, domain.RunSucceeded, "VERDICT: CHANGES rename the test")
+	srv.AdvanceGroupRuns(ctx)
+	// One round allowed: the review's changes are noted but nothing reruns.
+	if done, _ := st.GetGroupRun(ctx, gr.ID); done.Status != domain.GroupRunSucceeded || done.Round != 0 {
+		t.Fatalf("done = %+v", done)
+	}
+}
+
+func TestGroupWithAnInvalidFlowDoesNotStart(t *testing.T) {
+	ts, st, _ := newGroupTestServer(t)
+	group := groupWithMembers(t, ts.URL, [2]string{"claude", "lead"}, [2]string{"codex", "implementer"})
+	flow := &domain.GroupFlow{Steps: []domain.GroupStep{
+		{ID: "plan", Kind: domain.StepPlan},
+		{ID: "confirm", Kind: domain.StepConfirm, When: []string{domain.GroupKindFeature}},
+		{ID: "work", Kind: domain.StepWork, AgentID: "gone"},
+	}}
+	if err := st.SetGroupFlow(t.Context(), group.ID, flow); err != nil {
+		t.Fatal(err)
+	}
+	task := importTask(t, ts.URL, "605")
+	body, _ := json.Marshal(map[string]any{"groupId": group.ID})
+	resp, err := http.Post(ts.URL+"/api/v1/tasks/"+task.ID+"/group-runs", "application/json", bytes.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	msg, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != http.StatusUnprocessableEntity || !strings.Contains(string(msg), "not in the group") {
+		t.Fatalf("status %d: %s", resp.StatusCode, msg)
 	}
 }

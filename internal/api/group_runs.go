@@ -17,9 +17,6 @@ import (
 )
 
 const (
-	// groupRounds caps work-review rounds, so a reviewer and a member who
-	// keep disagreeing cannot loop forever.
-	groupRounds = 3
 	// groupMemoryLimit is how many lessons go into a prompt, newest first.
 	groupMemoryLimit = 20
 	// groupMemoriesPerRun caps lessons one run can add.
@@ -74,6 +71,27 @@ func (s *Server) loadTeam(ctx context.Context, groupID string) (*team, error) {
 		t.lead = members[0].AgentID
 	}
 	return t, nil
+}
+
+// roles maps each member to its role, for checking a flow.
+func (t *team) roles() map[string]string {
+	out := make(map[string]string, len(t.members))
+	for _, m := range t.members {
+		out[m.AgentID] = m.Role
+	}
+	return out
+}
+
+// flow is the flow the group works: its own, checked against the members it
+// has now, or the default one.
+func (t *team) flow() (domain.GroupFlow, error) {
+	if t.group.Flow == nil {
+		return domain.DefaultGroupFlow(len(t.members), t.reviewer != ""), nil
+	}
+	if errs := t.group.Flow.Validate(t.roles()); len(errs) > 0 {
+		return domain.GroupFlow{}, fmt.Errorf("the group's flow is not valid: %s", strings.Join(errs, "; "))
+	}
+	return *t.group.Flow, nil
 }
 
 func (t *team) name(agentID string) string {
@@ -161,7 +179,12 @@ const memoryHint = "\nIf you learned something the team should remember on futur
 // startGroupRun hands a task to a group. The group becomes the task's
 // executor; its lead decides who works on it.
 func (s *Server) startGroupRun(ctx context.Context, task *domain.Task, groupID, repo string) (*domain.GroupRun, error) {
-	if _, err := s.loadTeam(ctx, groupID); err != nil {
+	t, err := s.loadTeam(ctx, groupID)
+	if err != nil {
+		return nil, err
+	}
+	flow, err := t.flow()
+	if err != nil {
 		return nil, err
 	}
 	running, err := s.store.ListGroupRuns(ctx, task.ID, domain.GroupRunRunning)
@@ -177,7 +200,7 @@ func (s *Server) startGroupRun(ctx context.Context, task *domain.Task, groupID, 
 	task.AssigneeGroupID, task.AssigneeAgentID = groupID, ""
 	gr := &domain.GroupRun{
 		WorkspaceID: task.WorkspaceID, GroupID: groupID, TaskID: task.ID,
-		Status: domain.GroupRunRunning, Phase: domain.GroupPhasePlan, Repo: repo,
+		Status: domain.GroupRunRunning, Phase: flow.Steps[0].Kind, Repo: repo, Flow: flow,
 	}
 	if err := s.store.CreateGroupRun(ctx, gr); err != nil {
 		return nil, err
@@ -242,8 +265,8 @@ func (s *Server) advanceGroupRun(ctx context.Context, id string) {
 	}
 }
 
-// stepGroupRun does what the current phase needs. It reports whether the run
-// moved on and should step again right away.
+// stepGroupRun does what the current step of the flow needs. It reports
+// whether the run moved on and should step again right away.
 func (s *Server) stepGroupRun(ctx context.Context, gr *domain.GroupRun) (bool, error) {
 	task, err := s.store.GetTask(ctx, gr.TaskID)
 	if err != nil {
@@ -256,73 +279,110 @@ func (s *Server) stepGroupRun(ctx context.Context, gr *domain.GroupRun) (bool, e
 	if err != nil {
 		return false, err
 	}
-	switch gr.Phase {
-	case domain.GroupPhasePlan:
-		return s.stepPlan(ctx, gr, task, t)
-	case domain.GroupPhaseConfirm:
-		return s.stepConfirm(ctx, gr, task)
-	case domain.GroupPhaseWork:
-		return s.stepWork(ctx, gr, task, t)
-	case domain.GroupPhaseReview:
-		return s.stepReview(ctx, gr, task, t)
-	case domain.GroupPhaseSummary:
-		return s.stepSummary(ctx, gr, task, t)
+	if len(gr.Flow.Steps) == 0 {
+		upgradeGroupRun(gr, t)
 	}
-	return false, fmt.Errorf("unknown phase %q", gr.Phase)
+	// Steps limited to other task kinds are passed over.
+	for gr.Step < len(gr.Flow.Steps) && !gr.Flow.Steps[gr.Step].RunsFor(gr.Kind) {
+		gr.Step++
+	}
+	if gr.Step >= len(gr.Flow.Steps) {
+		gr.Status = domain.GroupRunSucceeded
+		return true, nil
+	}
+	step := gr.Flow.Steps[gr.Step]
+	gr.Phase = step.Kind
+	switch step.Kind {
+	case domain.StepPlan:
+		return s.stepPlan(ctx, gr, task, t, step)
+	case domain.StepConfirm:
+		return s.stepConfirm(ctx, gr, task, t)
+	case domain.StepWork:
+		return s.stepWork(ctx, gr, task, t, step)
+	case domain.StepReview:
+		return s.stepReview(ctx, gr, task, t, step)
+	case domain.StepSummary:
+		return s.stepSummary(ctx, gr, task, t, step)
+	}
+	return false, fmt.Errorf("unknown step kind %q", step.Kind)
 }
 
-func (s *Server) stepPlan(ctx context.Context, gr *domain.GroupRun, task *domain.Task, t *team) (bool, error) {
-	// One member has nothing to delegate.
-	if len(t.members) == 1 {
-		gr.Assignments = []domain.GroupAssignment{{AgentID: t.lead}}
-		gr.Phase = domain.GroupPhaseWork
-		return true, nil
+// nextStep moves to the following step. Leaving a review ends its rounds.
+func nextStep(gr *domain.GroupRun) bool {
+	if gr.Step < len(gr.Flow.Steps) && gr.Flow.Steps[gr.Step].Kind == domain.StepReview {
+		gr.Round, gr.Feedback = 0, ""
+	}
+	gr.Step++
+	gr.ReviewRunID, gr.SummaryRunID = "", ""
+	return true
+}
+
+// upgradeGroupRun gives a run started before flows the default flow, at the
+// step matching its phase.
+func upgradeGroupRun(gr *domain.GroupRun, t *team) {
+	gr.Flow = domain.DefaultGroupFlow(len(t.members), t.reviewer != "")
+	gr.Step = len(gr.Flow.Steps)
+	work := 0
+	for i, step := range gr.Flow.Steps {
+		if step.Kind == gr.Phase && gr.Step == len(gr.Flow.Steps) {
+			gr.Step = i
+		}
+		if step.Kind == domain.StepWork {
+			work = i
+		}
+	}
+	for i := range gr.Assignments {
+		gr.Planned = append(gr.Planned, domain.GroupAssignment{AgentID: gr.Assignments[i].AgentID, Task: gr.Assignments[i].Task})
+		gr.Assignments[i].Step = work
+	}
+}
+
+func (s *Server) stepPlan(ctx context.Context, gr *domain.GroupRun, task *domain.Task, t *team, step domain.GroupStep) (bool, error) {
+	planner := step.AgentID
+	if planner == "" {
+		planner = t.lead
 	}
 	if gr.PlanRunID == "" {
 		base, err := s.taskPrompt(ctx, task, "")
 		if err != nil {
 			return false, err
 		}
-		prompt := t.brief(t.lead, domain.RoleLead) + "\nTask:\n" + base + "\n\n" + planInstructions
+		prompt := t.brief(planner, domain.RoleLead) + "\nTask:\n" + base + "\n\n" + planInstructions
 		if gr.Feedback != "" {
 			prompt += "\n\nA person reviewed your previous plan and asked for changes:\n" + gr.Feedback + "\n"
 		}
-		run, err := s.memberRun(ctx, gr, task, t.lead, domain.RoleLead, prompt)
+		run, err := s.memberRun(ctx, gr, task, planner, domain.RoleLead, prompt)
 		if err != nil {
 			return false, err
 		}
 		gr.PlanRunID = run.ID
 		return false, nil
 	}
-	output, done, err := s.runResult(ctx, gr.PlanRunID, t.name(t.lead))
+	output, done, err := s.runResult(ctx, gr.PlanRunID, t.name(planner))
 	if !done || err != nil {
 		return false, err
 	}
-	gr.Assignments, gr.Sequential, gr.Kind = parsePlan(output, t)
-	if gr.Kind == domain.GroupKindInvestigate && len(gr.Assignments) == 0 {
-		// The lead investigated while planning: its reply is the conclusion.
-		s.labelTask(ctx, task, gr.Kind)
-		s.addTeamNote(ctx, task.ID, t.name(t.lead), trimOutput(jsonBlock.ReplaceAllString(output, "")))
-		s.keepMemories(ctx, gr.GroupID, gr.PlanRunID, output)
-		gr.Status = domain.GroupRunSucceeded
-		return true, nil
-	}
-	if len(gr.Assignments) == 0 {
-		// The lead answered without a usable plan: it keeps the task.
-		gr.Assignments = []domain.GroupAssignment{{AgentID: t.lead}}
-	}
-	// The person's feedback went into this plan; the work phase reads only the reviewer's.
+	var parts []domain.GroupAssignment
+	parts, gr.Sequential, gr.Kind = parsePlan(output, t)
+	// The person's feedback went into this plan; work reads only the reviewer's.
 	gr.Feedback = ""
 	if gr.Kind != "" {
 		s.labelTask(ctx, task, gr.Kind)
 	}
-	note := planNote(gr, t)
-	s.addTeamNote(ctx, task.ID, t.name(t.lead), note)
-	if gr.Kind == domain.GroupKindFeature {
-		return false, s.askToConfirm(ctx, gr, task, t, output, note)
+	if gr.Kind == domain.GroupKindInvestigate && len(parts) == 0 {
+		// The lead investigated while planning: its reply is the conclusion.
+		s.addTeamNote(ctx, task.ID, t.name(planner), trimOutput(jsonBlock.ReplaceAllString(output, "")))
+		s.keepMemories(ctx, gr.GroupID, gr.PlanRunID, output)
+		gr.Status = domain.GroupRunSucceeded
+		return true, nil
 	}
-	gr.Phase = domain.GroupPhaseWork
-	return true, nil
+	if len(parts) == 0 {
+		// The lead answered without a usable plan: it keeps the task.
+		parts = []domain.GroupAssignment{{AgentID: t.lead}}
+	}
+	gr.Planned = parts
+	s.addTeamNote(ctx, task.ID, t.name(planner), planNote(gr, t))
+	return nextStep(gr), nil
 }
 
 // planApproved is the resolution that lets a confirmed plan go ahead; any
@@ -342,7 +402,6 @@ func (s *Server) askToConfirm(ctx context.Context, gr *domain.GroupRun, task *do
 		return err
 	}
 	gr.GateID = gate.ID
-	gr.Phase = domain.GroupPhaseConfirm
 	_ = s.store.SetTaskExecutionState(ctx, task.ID, domain.TaskExecutionBlocked)
 	s.recordTaskEvent(ctx, task.ID, "task.gate.created", map[string]any{"gateId": gate.ID, "question": question})
 	link := "/tasks/" + task.ID
@@ -354,8 +413,16 @@ func (s *Server) askToConfirm(ctx context.Context, gr *domain.GroupRun, task *do
 	return nil
 }
 
-// stepConfirm waits for the person's decision on the plan.
-func (s *Server) stepConfirm(ctx context.Context, gr *domain.GroupRun, task *domain.Task) (bool, error) {
+// stepConfirm asks a person to approve the plan, then waits for the
+// decision. Changes they ask for send the run back to the plan.
+func (s *Server) stepConfirm(ctx context.Context, gr *domain.GroupRun, task *domain.Task, t *team) (bool, error) {
+	if gr.GateID == "" {
+		output := ""
+		if gr.PlanRunID != "" {
+			output, _, _ = s.runResult(ctx, gr.PlanRunID, t.name(t.lead))
+		}
+		return false, s.askToConfirm(ctx, gr, task, t, output, planNote(gr, t))
+	}
 	gate, err := s.store.GetGate(ctx, gr.GateID)
 	if err != nil {
 		return false, err
@@ -366,12 +433,12 @@ func (s *Server) stepConfirm(ctx context.Context, gr *domain.GroupRun, task *dom
 	_ = s.store.CloseNotification(ctx, "gate:"+gr.GateID)
 	gr.GateID = ""
 	if gate == nil || strings.EqualFold(strings.TrimSpace(gate.Resolution), planApproved) {
-		gr.Phase = domain.GroupPhaseWork
-		return true, nil
+		return nextStep(gr), nil
 	}
 	gr.Feedback = strings.TrimSpace(gate.Resolution)
 	gr.PlanRunID = ""
-	gr.Phase = domain.GroupPhasePlan
+	// A flow that confirms has its plan first.
+	gr.Step = 0
 	s.addTeamNote(ctx, task.ID, "Tandemesh", "Plan sent back: "+gr.Feedback)
 	return true, nil
 }
@@ -475,7 +542,7 @@ func planNote(gr *domain.GroupRun, t *team) string {
 		fmt.Fprintf(&b, "Kind: %s\n", gr.Kind)
 	}
 	fmt.Fprintf(&b, "Plan (%s):", mode)
-	for _, a := range gr.Assignments {
+	for _, a := range gr.Planned {
 		task := a.Task
 		if task == "" {
 			task = "the whole task"
@@ -485,20 +552,46 @@ func planNote(gr *domain.GroupRun, t *team) string {
 	return b.String()
 }
 
-func (s *Server) stepWork(ctx context.Context, gr *domain.GroupRun, task *domain.Task, t *team) (bool, error) {
+// stepWork runs the step's parts: the lead's plan, or the step's own agent.
+// Each member reads the results of earlier steps; with a sequential plan,
+// also the parts before its own.
+func (s *Server) stepWork(ctx context.Context, gr *domain.GroupRun, task *domain.Task, t *team, step domain.GroupStep) (bool, error) {
+	if len(partsOf(gr, func(p int) bool { return p == gr.Step })) == 0 {
+		if step.AgentID != "" {
+			gr.Assignments = append(gr.Assignments, domain.GroupAssignment{AgentID: step.AgentID, Task: step.Prompt, Step: gr.Step})
+		} else {
+			planned := gr.Planned
+			if len(planned) == 0 {
+				planned = []domain.GroupAssignment{{AgentID: t.lead}}
+			}
+			for _, a := range planned {
+				gr.Assignments = append(gr.Assignments, domain.GroupAssignment{AgentID: a.AgentID, Task: a.Task, Step: gr.Step})
+			}
+		}
+	}
 	base, err := s.taskPrompt(ctx, task, "")
 	if err != nil {
 		return false, err
 	}
+	earlierSteps, _, err := s.assignmentResults(ctx, partsOf(gr, func(p int) bool { return p < gr.Step }), t)
+	if err != nil {
+		return false, err
+	}
+	sequential := gr.Sequential && step.AgentID == ""
+	var before []domain.GroupAssignment
 	for i := range gr.Assignments {
 		a := &gr.Assignments[i]
+		if a.Step != gr.Step {
+			continue
+		}
 		if a.RunID != "" {
+			before = append(before, *a)
 			continue
 		}
 		var earlier string
-		if gr.Sequential {
+		if sequential {
 			// One after another: start this part only once the parts before it are done.
-			results, done, err := s.assignmentResults(ctx, gr.Assignments[:i], t)
+			results, done, err := s.assignmentResults(ctx, before, t)
 			if !done || err != nil {
 				return false, err
 			}
@@ -510,7 +603,14 @@ func (s *Server) stepWork(ctx context.Context, gr *domain.GroupRun, task *domain
 		}
 		prompt := t.brief(a.AgentID, role) + "\nTask:\n" + base + "\n"
 		if a.Task != "" {
-			prompt += "\nYour part, assigned by the lead:\n" + a.Task + "\n"
+			if step.AgentID != "" {
+				prompt += "\nYour part in this step:\n" + a.Task + "\n"
+			} else {
+				prompt += "\nYour part, assigned by the lead:\n" + a.Task + "\n"
+			}
+		}
+		if earlierSteps != "" {
+			prompt += "\nResults of the earlier steps:\n" + earlierSteps
 		}
 		if earlier != "" {
 			prompt += "\nResults of the parts before yours:\n" + earlier
@@ -524,68 +624,91 @@ func (s *Server) stepWork(ctx context.Context, gr *domain.GroupRun, task *domain
 			return false, err
 		}
 		a.RunID = run.ID
-		if gr.Sequential {
+		if sequential {
 			return false, nil
 		}
+		before = append(before, *a)
 	}
-	if _, done, err := s.assignmentResults(ctx, gr.Assignments, t); !done || err != nil {
+	mine := partsOf(gr, func(p int) bool { return p == gr.Step })
+	if _, done, err := s.assignmentResults(ctx, mine, t); !done || err != nil {
 		return false, err
 	}
-	for _, a := range gr.Assignments {
+	for _, a := range mine {
 		output, _, _ := s.runResult(ctx, a.RunID, t.name(a.AgentID))
 		s.addTeamNote(ctx, task.ID, t.name(a.AgentID), trimOutput(output))
 		s.keepMemories(ctx, gr.GroupID, a.RunID, output)
 	}
-	switch {
-	case t.reviewer != "":
-		gr.Phase = domain.GroupPhaseReview
-	case len(gr.Assignments) > 1:
-		gr.Phase = domain.GroupPhaseSummary
-	default:
-		gr.Status = domain.GroupRunSucceeded
-	}
-	return true, nil
+	return nextStep(gr), nil
 }
 
-func (s *Server) stepReview(ctx context.Context, gr *domain.GroupRun, task *domain.Task, t *team) (bool, error) {
+// partsOf returns the parts whose step matches.
+func partsOf(gr *domain.GroupRun, match func(step int) bool) []domain.GroupAssignment {
+	var out []domain.GroupAssignment
+	for _, a := range gr.Assignments {
+		if match(a.Step) {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+// doneParts are the parts that have run, for review and summary.
+func doneParts(gr *domain.GroupRun) []domain.GroupAssignment {
+	var out []domain.GroupAssignment
+	for _, a := range gr.Assignments {
+		if a.RunID != "" {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+func (s *Server) stepReview(ctx context.Context, gr *domain.GroupRun, task *domain.Task, t *team, step domain.GroupStep) (bool, error) {
+	reviewer := step.AgentID
+	if reviewer == "" {
+		reviewer = t.reviewer
+	}
+	if reviewer == "" {
+		return nextStep(gr), nil
+	}
 	if gr.ReviewRunID == "" {
 		base, err := s.taskPrompt(ctx, task, "")
 		if err != nil {
 			return false, err
 		}
-		results, _, err := s.assignmentResults(ctx, gr.Assignments, t)
+		results, _, err := s.assignmentResults(ctx, doneParts(gr), t)
 		if err != nil {
 			return false, err
 		}
-		prompt := t.brief(t.reviewer, domain.RoleReviewer) + "\nTask:\n" + base + "\n\nYour teammates' results:\n" + results + "\n" + reviewInstructions + memoryHint
-		run, err := s.memberRun(ctx, gr, task, t.reviewer, domain.RoleReviewer, prompt)
+		prompt := t.brief(reviewer, domain.RoleReviewer) + "\nTask:\n" + base + "\n\nYour teammates' results:\n" + results + "\n" + reviewInstructions + memoryHint
+		run, err := s.memberRun(ctx, gr, task, reviewer, domain.RoleReviewer, prompt)
 		if err != nil {
 			return false, err
 		}
 		gr.ReviewRunID = run.ID
 		return false, nil
 	}
-	output, done, err := s.runResult(ctx, gr.ReviewRunID, t.name(t.reviewer))
+	output, done, err := s.runResult(ctx, gr.ReviewRunID, t.name(reviewer))
 	if !done || err != nil {
 		return false, err
 	}
 	s.keepMemories(ctx, gr.GroupID, gr.ReviewRunID, output)
-	s.addTeamNote(ctx, task.ID, t.name(t.reviewer), trimOutput(output))
-	if !approved(output) && gr.Round+1 < groupRounds {
-		gr.Round++
-		gr.Feedback = trimOutput(output)
-		gr.ReviewRunID = ""
-		for i := range gr.Assignments {
+	s.addTeamNote(ctx, task.ID, t.name(reviewer), trimOutput(output))
+	work := domain.WorkBefore(gr.Flow.Steps[:gr.Step], gr.Kind)
+	if approved(output) || gr.Round+1 >= step.Rounds() || work < 0 {
+		return nextStep(gr), nil
+	}
+	// Back to the work step, which runs again with the reviewer's feedback;
+	// the steps after it run again too.
+	gr.Round++
+	gr.Feedback = trimOutput(output)
+	gr.ReviewRunID = ""
+	for i := range gr.Assignments {
+		if gr.Assignments[i].Step >= work && gr.Assignments[i].Step < gr.Step {
 			gr.Assignments[i].RunID = ""
 		}
-		gr.Phase = domain.GroupPhaseWork
-		return true, nil
 	}
-	if len(gr.Assignments) > 1 {
-		gr.Phase = domain.GroupPhaseSummary
-	} else {
-		gr.Status = domain.GroupRunSucceeded
-	}
+	gr.Step = work
 	return true, nil
 }
 
@@ -608,32 +731,40 @@ func approved(output string) bool {
 	return !strings.EqualFold(matches[len(matches)-1][1], "CHANGES")
 }
 
-func (s *Server) stepSummary(ctx context.Context, gr *domain.GroupRun, task *domain.Task, t *team) (bool, error) {
+// stepSummary has the lead sum up when more than one part was done.
+func (s *Server) stepSummary(ctx context.Context, gr *domain.GroupRun, task *domain.Task, t *team, step domain.GroupStep) (bool, error) {
+	parts := doneParts(gr)
+	if len(parts) <= 1 {
+		return nextStep(gr), nil
+	}
+	author := step.AgentID
+	if author == "" {
+		author = t.lead
+	}
 	if gr.SummaryRunID == "" {
 		base, err := s.taskPrompt(ctx, task, "")
 		if err != nil {
 			return false, err
 		}
-		results, _, err := s.assignmentResults(ctx, gr.Assignments, t)
+		results, _, err := s.assignmentResults(ctx, parts, t)
 		if err != nil {
 			return false, err
 		}
-		prompt := t.brief(t.lead, domain.RoleLead) + "\nTask:\n" + base + "\n\nYour team's results:\n" + results +
+		prompt := t.brief(author, domain.RoleLead) + "\nTask:\n" + base + "\n\nYour team's results:\n" + results +
 			"\nSum up the result for whoever asked for this task: what was done, where, and what is still open." + memoryHint
-		run, err := s.memberRun(ctx, gr, task, t.lead, domain.RoleLead, prompt)
+		run, err := s.memberRun(ctx, gr, task, author, domain.RoleLead, prompt)
 		if err != nil {
 			return false, err
 		}
 		gr.SummaryRunID = run.ID
 		return false, nil
 	}
-	output, done, err := s.runResult(ctx, gr.SummaryRunID, t.name(t.lead))
+	output, done, err := s.runResult(ctx, gr.SummaryRunID, t.name(author))
 	if !done || err != nil {
 		return false, err
 	}
 	s.keepMemories(ctx, gr.GroupID, gr.SummaryRunID, output)
-	gr.Status = domain.GroupRunSucceeded
-	return true, nil
+	return nextStep(gr), nil
 }
 
 // runResult reports whether a run has ended and, if it succeeded, its reply.
