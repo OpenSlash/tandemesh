@@ -364,7 +364,7 @@ func TestFeaturePlanWaitsForConfirmation(t *testing.T) {
 	postJSON[domain.DecisionGate](t, ts.URL+"/api/v1/gates/"+waiting.GateID+"/resolve", map[string]any{"resolution": "CSV only, no Excel"})
 	srv.AdvanceGroupRuns(ctx)
 	replanned, _ := st.GetGroupRun(ctx, gr.ID)
-	if replanned.Phase != domain.GroupPhasePlan || replanned.PlanRunID == gr.PlanRunID || replanned.Round != 1 {
+	if replanned.Phase != domain.GroupPhasePlan || replanned.PlanRunID == gr.PlanRunID || replanned.Round != 0 {
 		t.Fatalf("replan = %+v", replanned)
 	}
 	if plan, _ := st.GetRun(ctx, replanned.PlanRunID); !strings.Contains(plan.Prompt, "CSV only, no Excel") {

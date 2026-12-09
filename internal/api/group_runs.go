@@ -371,7 +371,6 @@ func (s *Server) stepConfirm(ctx context.Context, gr *domain.GroupRun, task *dom
 	}
 	gr.Feedback = strings.TrimSpace(gate.Resolution)
 	gr.PlanRunID = ""
-	gr.Round++
 	gr.Phase = domain.GroupPhasePlan
 	s.addTeamNote(ctx, task.ID, "Tandemesh", "Plan sent back: "+gr.Feedback)
 	return true, nil
