@@ -498,6 +498,32 @@ export interface GroupAssignment {
   agentId: string
   task: string
   runId?: string
+  /** Index of the flow step the part belongs to. */
+  step?: number
+}
+
+export type GroupStepKind = 'plan' | 'confirm' | 'work' | 'review' | 'summary'
+export type GroupTaskKind = 'investigate' | 'bug' | 'feature'
+
+/** One step of a group's flow. Empty agentId means the step's usual owner. */
+export interface GroupStep {
+  id?: string
+  kind: GroupStepKind
+  agentId?: string
+  prompt?: string
+  when?: GroupTaskKind[]
+  maxRounds?: number
+}
+
+export interface GroupFlow {
+  steps: GroupStep[]
+}
+
+/** A group's flow in use: its own or the default, and what is wrong with it. */
+export interface GroupFlowView {
+  flow: GroupFlow
+  custom: boolean
+  errors: string[]
 }
 
 /** One task worked by a group: the lead plans, members work, a reviewer checks. */
@@ -506,8 +532,14 @@ export interface GroupRun {
   groupId: string
   taskId: string
   status: 'running' | 'succeeded' | 'failed' | 'cancelled'
-  phase: 'plan' | 'work' | 'review' | 'summary'
+  phase: GroupStepKind
   round: number
+  kind?: GroupTaskKind
+  /** The flow this run follows, fixed when it started; step indexes it. */
+  flow?: GroupFlow
+  step?: number
+  /** The lead's plan, before work starts. */
+  planned?: GroupAssignment[]
   sequential: boolean
   assignments: GroupAssignment[]
   planRunId?: string
@@ -1609,6 +1641,10 @@ export const api = {
   deleteGroup: (id: string) => request<void>(`/api/v1/groups/${id}`, { method: 'DELETE' }),
   removeGroupMember: (id: string, agentId: string) =>
     request<void>(`/api/v1/groups/${id}/members/${encodeURIComponent(agentId)}`, { method: 'DELETE' }),
+  groupFlow: (id: string) => request<GroupFlowView>(`/api/v1/groups/${id}/flow`),
+  putGroupFlow: (id: string, flow: GroupFlow) =>
+    request<GroupFlowView>(`/api/v1/groups/${id}/flow`, { method: 'PUT', headers: JSON_HEADERS, body: JSON.stringify(flow) }),
+  resetGroupFlow: (id: string) => request<GroupFlowView>(`/api/v1/groups/${id}/flow`, { method: 'DELETE' }),
   groupMemories: (id: string) => request<List<GroupMemory>>(`/api/v1/groups/${id}/memories`),
   addGroupMemory: (id: string, body: string) =>
     request<GroupMemory>(`/api/v1/groups/${id}/memories`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ body }) }),

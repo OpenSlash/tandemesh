@@ -80,6 +80,15 @@ an approval. When the task names a repository, the members work in one worktree,
 reads the implementer's changes and a second round builds on the first; members on another
 machine get their own worktree.
 
+A group works in that order unless you give it a **Flow** of its own on its page: steps of the
+kinds plan, confirm, work, review and summary, each optionally limited to some task kinds and
+given to one member. For example, add a work step for bugs that has the implementer write a
+failing test before the planned fix. Every save is checked: steps must name members, the plan
+comes first, features are confirmed before any work, and a review needs work before it and
+allows at most five rounds. A review asking for changes is the only step that goes back, so a
+flow always ends. Running tasks keep the flow they started with; **Use default** goes back to
+the built-in order.
+
 An item belongs to whoever started the run, or for automation runs to whoever created the
 automation. Runs and automations created before this feature belong to everyone in the
 workspace.

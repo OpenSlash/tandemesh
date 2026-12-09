@@ -132,6 +132,10 @@ Design: ADR 0003 (private notes). Ships in the order attention, CLI, resume, sec
 | 10 | terminal program status (OSC 7501): badge, needs-you item and notification when a program waits | ✅ | `internal/termstatus`, `TestTerminalProgramStatus`, `TestBlockedTerminalNeedsAttention`; `docs/machines.md` | only programs that emit OSC 7501; tmux drops it |
 | 11 | terminals in Direct: open in a chosen folder, list and reopen, side terminal for conversations | ✅ | `web/src/pages/conversations.tsx`; `docs/machines.md` | session terminals stay with their session |
 | 12 | terminals that outlive agentd: a resident PTY host keeps shells running across agentd and desktop restarts, agentd reattaches | ⬜ | needs an ADR: host process, IPC, upgrades, cleanup; tmux rejected because it drops OSC 7501 | today a restart ends the shell; history stays readable |
+| 13 | group triage: the lead judges investigation, bug or feature, labels it, and features wait for a person's approval | ✅ | `TestParsePlanReadsTheKind`, `TestFeaturePlanWaitsForConfirmation`, `TestInvestigationEndsAtThePlan` | labels only on GitHub and GitLab |
+| 14 | group members share one worktree per task | ✅ | `scheduler.GroupWorktree`, `TestMembersShareTheGroupWorktree` | members on another machine get their own |
+| 15 | per-group flow: checked steps, editor, runs keep their flow | ✅ | `internal/domain/group_flow.go`, `TestGroupFollowsItsOwnFlow`, `TestGroupFlowAPIChecksBeforeSaving` | |
+| 16 | charter drafts the flow: a model proposes, the checks judge, a person saves | ⬜ | | |
 
 ## M5 — reach without setup (embedded Tailscale)
 

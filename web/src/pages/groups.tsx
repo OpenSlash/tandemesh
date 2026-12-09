@@ -10,6 +10,7 @@ import { Input } from '../components/ui/input'
 import { Dialog, DialogContent, DialogTrigger } from '../components/ui/dialog'
 import { NewAgentDialog } from './agents'
 import { CharterEditor, charterToDisplay } from '../components/charter-editor'
+import { GroupFlowEditor } from '../components/group-flow-editor'
 
 const ROLES = ['lead', 'implementer', 'reviewer'] as const
 const textarea =
@@ -158,6 +159,7 @@ function GroupDetail({ group, onDeleted }: { group: Group; onDeleted: () => void
   const agentName = (id: string) => agents.find((a) => a.id === id)?.name ?? id
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ['group', group.id] })
+    qc.invalidateQueries({ queryKey: ['group-flow', group.id] })
     qc.invalidateQueries({ queryKey: ['groups', group.workspaceId] })
   }
 
@@ -321,6 +323,8 @@ function GroupDetail({ group, onDeleted }: { group: Group; onDeleted: () => void
           {members.length === 0 && <p className="text-[11.5px] text-muted">{t('groups.noMembers')}</p>}
         </div>
       </section>
+
+      <GroupFlowEditor groupId={group.id} members={members.map((m) => ({ id: m.agentId, name: agentName(m.agentId) }))} />
 
       <section>
         <h3 className="text-[12px] font-medium">{t('groups.memory')}</h3>

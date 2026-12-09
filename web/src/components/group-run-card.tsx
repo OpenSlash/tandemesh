@@ -7,6 +7,14 @@ import { Button } from './ui/button'
 
 const PHASES: GroupRun['phase'][] = ['plan', 'work', 'review', 'summary']
 
+/** The run's steps with their flow index, minus those limited to other task kinds. */
+function stepsOf(run: GroupRun) {
+  if (!run.flow) return PHASES.map((kind, index) => ({ kind, agentId: '', index }))
+  return run.flow.steps
+    .map((s, index) => ({ kind: s.kind, agentId: s.agentId ?? '', when: s.when, index }))
+    .filter((s) => !run.kind || !s.when?.length || s.when.includes(run.kind))
+}
+
 /** How the group last worked this task: its phases and who did what. */
 export function GroupRunCard({ taskId, agents, groups }: { taskId: string; agents: Agent[]; groups: Group[] }) {
   const { t } = useI18n()
@@ -24,8 +32,10 @@ export function GroupRunCard({ taskId, agents, groups }: { taskId: string; agent
   if (!run) return null
   const name = (id: string) => agents.find((a) => a.id === id)?.name ?? id
   const group = groups.find((g) => g.id === run.groupId)?.name ?? run.groupId
-  const current = PHASES.indexOf(run.phase)
+  const steps = stepsOf(run)
+  const current = run.flow ? (run.step ?? 0) : PHASES.indexOf(run.phase)
   const running = run.status === 'running'
+  const parts = run.assignments.length > 0 ? run.assignments : (run.planned ?? [])
 
   return (
     <div className="overflow-hidden rounded-lg border border-line">
@@ -41,23 +51,24 @@ export function GroupRunCard({ taskId, agents, groups }: { taskId: string; agent
           </Button>
         )}
       </header>
-      <div className="flex items-center gap-1.5 px-3 pt-2.5 text-[11px]">
-        {PHASES.map((phase, i) => {
-          const done = run.status === 'succeeded' || i < current
-          const active = running && i === current
+      <div className="flex flex-wrap items-center gap-1.5 px-3 pt-2.5 text-[11px]">
+        {steps.map((step, i) => {
+          const done = run.status === 'succeeded' || step.index < current
+          const active = running && step.index === current
           return (
-            <span key={phase} className="flex items-center gap-1.5">
+            <span key={step.index} className="flex items-center gap-1.5">
               {i > 0 && <span className="h-px w-4 bg-line2" />}
               <span className={`flex items-center gap-1 ${active ? 'text-accent2' : done ? 'text-fg' : 'text-muted/60'}`}>
                 {active ? <Loader2 className="h-3 w-3 animate-spin" /> : done ? <Check className="h-3 w-3" /> : null}
-                {t(`groupRun.phase.${phase}`)}
+                {t(`groupRun.phase.${step.kind}`)}
+                {step.agentId && ` · ${name(step.agentId)}`}
               </span>
             </span>
           )
         })}
       </div>
       <ul className="space-y-1 px-3 py-2.5">
-        {run.assignments.map((a, i) => (
+        {parts.map((a, i) => (
           <li key={`${a.agentId}-${i}`} className="flex items-start gap-2 text-[12px]">
             <span className="shrink-0 font-medium">{name(a.agentId)}</span>
             <span className="min-w-0 flex-1 text-muted">{a.task || t('groupRun.wholeTask')}</span>
@@ -68,7 +79,7 @@ export function GroupRunCard({ taskId, agents, groups }: { taskId: string; agent
             )}
           </li>
         ))}
-        {run.assignments.length === 0 && <li className="text-[11.5px] text-muted">{t('groupRun.planning')}</li>}
+        {parts.length === 0 && <li className="text-[11.5px] text-muted">{t('groupRun.planning')}</li>}
       </ul>
       {run.sequential && <p className="px-3 pb-2 text-[10.5px] text-muted">{t('groupRun.sequential')}</p>}
       {run.error && <p className="px-3 pb-2.5 text-[11.5px] text-err">{run.error}</p>}
