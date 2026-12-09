@@ -18,7 +18,7 @@ export default function MyTasksPage() {
   const [searchParams] = useSearchParams()
   const scope = searchParams.get('workspace') || 'all'
   const [view, setView] = useState<'active' | 'all'>('active')
-  const { data: me } = useQuery({ queryKey: ['me'], queryFn: api.me })
+  const { data: me } = useQuery({ queryKey: ['me'], queryFn: () => api.me() })
   const name = me?.name ?? ''
 
   const paged = (status?: string) => (cursor?: string) =>

@@ -1,5 +1,7 @@
 import { Link, NavLink, Outlet } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft, Info, Monitor, Palette, Server, Settings2, Smartphone, UserRound } from 'lucide-react'
+import { api } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { cn } from '../lib/utils'
 import { DesktopTitleBar, isDesktopRuntime } from '../components/app-topbar'
@@ -19,6 +21,9 @@ const groups = [
 
 export default function SettingsLayout() {
   const { t } = useI18n()
+  const { data: capabilities } = useQuery({ queryKey: ['capabilities'], queryFn: api.capabilities })
+  // A personal plane signs no one in: there is no account to show.
+  const personal = !capabilities || capabilities.authMode === 'none'
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-bg">
@@ -47,6 +52,7 @@ export default function SettingsLayout() {
                 </p>
                 {group.items
                   .filter((item) => item.to !== '/settings/plane' || isDesktopRuntime())
+                  .filter((item) => item.to !== '/settings/account' || !personal)
                   .map((item) => (
                   <NavLink
                     key={item.to}

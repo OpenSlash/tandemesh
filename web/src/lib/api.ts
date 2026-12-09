@@ -1338,7 +1338,9 @@ export const api = {
       headers: JSON_HEADERS,
       body: JSON.stringify(body),
     }),
-  me: () => request<{ name: string }>('/api/v1/me'),
+  /** Who is signed in, and their role (owner, admin, member, viewer) in the workspace. */
+  me: (workspace?: string) =>
+    request<{ name: string; role: string }>(`/api/v1/me${workspace ? `?workspace=${encodeURIComponent(workspace)}` : ''}`),
   search: (q: string, workspace: string) =>
     request<{ tasks: Task[]; groups: Group[] }>(
       `/api/v1/search?q=${encodeURIComponent(q)}&workspace=${encodeURIComponent(workspace)}`,

@@ -25,7 +25,7 @@ export default function InboxPage() {
   const [tab, setTab] = useState('inbox')
   const [onlyMine, setOnlyMine] = useState(false)
 
-  const { data: me } = useQuery({ queryKey: ['me'], queryFn: api.me })
+  const { data: me } = useQuery({ queryKey: ['me'], queryFn: () => api.me() })
   // The tab and "only mine" filter in the query, so pages stay full and the
   // tab counts cover every task, not just the loaded ones.
   const member = onlyMine ? me?.name : undefined

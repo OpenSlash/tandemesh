@@ -3,7 +3,6 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Boxes, MessageSquare, FileText, Mail, Bot, Plug, Plus, Copy, RefreshCw, Trash2 } from 'lucide-react'
 import { api, hasFeature, type Connection, type ConnectionBinding, type Provider } from '../lib/api'
-import { Link } from 'react-router-dom'
 import { useWorkspace } from '../lib/workspace'
 import { Dialog, DialogContent } from '../components/ui/dialog'
 import { Button } from '../components/ui/button'
@@ -38,6 +37,7 @@ export default function ProvidersPage() {
     refetchInterval: waiting ? 3000 : false,
   })
   const { data: capabilities } = useQuery({ queryKey: ['capabilities'], queryFn: api.capabilities })
+  const { data: me } = useQuery({ queryKey: ['me', workspaceId], queryFn: () => api.me(workspaceId) })
   const showWebhook = capabilities?.webhook ?? false
   const { data: importsData } = useQuery({
     queryKey: ['imports', workspaceId],
@@ -674,6 +674,9 @@ export default function ProvidersPage() {
                     setOauthOpen(true)
                   }}
                 />
+              )}
+              {isTask && capabilities && capabilities.authMode !== 'none' && (me?.role === 'owner' || me?.role === 'admin') && (
+                <MemberAccounts provider={provider} workspaceId={workspaceId} />
               )}
             </DetailSection>
 
@@ -1582,26 +1585,47 @@ function PersonalAccount({
 }) {
   const { t } = useI18n()
   const qc = useQueryClient()
+  const { data: me } = useQuery({ queryKey: ['me', workspaceId], queryFn: () => api.me(workspaceId) })
   const { data } = useQuery({ queryKey: ['member-identities', workspaceId], queryFn: () => api.memberIdentities(workspaceId) })
-  const mine = (data?.items ?? []).filter((item) => item.provider === provider.id && item.memberId === 'me')
+  const mine = (data?.items ?? []).filter((item) => item.provider === provider.id && item.memberId === me?.name)
+  const [login, setLogin] = useState('')
+  const [token, setToken] = useState('')
+  const invalidate = () => qc.invalidateQueries({ queryKey: ['member-identities', workspaceId] })
   const unlink = useMutation({
     mutationFn: async () => {
       for (const item of mine) await api.deleteMemberIdentity(item.id)
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['member-identities', workspaceId] }),
+    onSuccess: invalidate,
+  })
+  // Platforms without OAuth link with a username and a personal token,
+  // which the plane checks before saving.
+  const linkWithToken = useMutation({
+    mutationFn: () =>
+      api.createMemberIdentity(workspaceId, {
+        memberId: me?.name ?? 'me',
+        provider: provider.id,
+        externalId: login.trim(),
+        login: login.trim(),
+        token: token.trim(),
+      }),
+    onSuccess: () => {
+      setLogin('')
+      setToken('')
+      void invalidate()
+    },
   })
   const viaOAuth = MEMBER_OAUTH.includes(provider.id)
   const link = () => {
-    const params = new URLSearchParams({ workspace: workspaceId, memberId: 'me' })
+    const params = new URLSearchParams({ workspace: workspaceId, memberId: me?.name ?? 'me' })
     void openFlow(`/api/v1/integrations/${provider.id}/oauth/start?${params}`)
   }
-  const login = mine[0]?.login
+  const linked = mine[0]?.login
   return (
     <DetailCard
       title={t('providers.d.personalTitle', { name: provider.name })}
-      description={login ? t('providers.d.personalLinked', { login }) : t('providers.d.personalHint', { name: provider.name })}
+      description={linked ? t('providers.d.personalLinked', { login: linked }) : t('providers.d.personalHint', { name: provider.name })}
       action={
-        login ? (
+        linked ? (
           <Button size="sm" variant="ghost" disabled={unlink.isPending} onClick={() => unlink.mutate()}>
             {t('providers.d.unlink')}
           </Button>
@@ -1612,15 +1636,29 @@ function PersonalAccount({
         ) : undefined
       }
     >
-      {!login && !viaOAuth && (
-        <p>
-          {t('providers.d.personalToken', { name: provider.name })}{' '}
-          <Link to="/settings/account" className="text-accent2 underline-offset-2 hover:underline">
-            {t('providers.d.openAccount')}
-          </Link>
-        </p>
+      {!linked && !viaOAuth && (
+        <form
+          className="flex flex-wrap items-center gap-2"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (login.trim() && token.trim()) linkWithToken.mutate()
+          }}
+        >
+          <Input className="h-7 w-40" placeholder={t('providers.d.username')} value={login} onChange={(e) => setLogin(e.target.value)} />
+          <Input
+            className="h-7 min-w-0 flex-1"
+            type="password"
+            placeholder={t('providers.d.personalToken', { name: provider.name })}
+            value={token}
+            onChange={(e) => setToken(e.target.value)}
+          />
+          <Button type="submit" size="sm" variant="primary" disabled={!login.trim() || !token.trim() || linkWithToken.isPending}>
+            {t('providers.d.link', { name: provider.name })}
+          </Button>
+          {linkWithToken.error && <p className="w-full text-[11px] text-err">{errorMessage(linkWithToken.error)}</p>}
+        </form>
       )}
-      {!login && viaOAuth && !oauthReady && (
+      {!linked && viaOAuth && !oauthReady && (
         <p>
           {t('providers.d.personalNeedsOAuth', { name: provider.name })}{' '}
           <button type="button" className="text-accent2 underline-offset-2 hover:underline" onClick={onConfigureOAuth}>
@@ -1628,6 +1666,69 @@ function PersonalAccount({
           </button>
         </p>
       )}
+    </DetailCard>
+  )
+}
+
+/**
+ * Everyone's accounts on a platform, for admins of a team plane: who work
+ * can be assigned to. An admin may name a member's account here; a token is
+ * only ever added by its owner, in their own card above.
+ */
+function MemberAccounts({ provider, workspaceId }: { provider: Provider; workspaceId: string }) {
+  const { t } = useI18n()
+  const qc = useQueryClient()
+  const { data } = useQuery({ queryKey: ['member-identities', workspaceId], queryFn: () => api.memberIdentities(workspaceId) })
+  const items = (data?.items ?? []).filter((item) => item.provider === provider.id)
+  const [member, setMember] = useState('')
+  const [login, setLogin] = useState('')
+  const invalidate = () => qc.invalidateQueries({ queryKey: ['member-identities', workspaceId] })
+  const add = useMutation({
+    mutationFn: () =>
+      api.createMemberIdentity(workspaceId, { memberId: member.trim(), provider: provider.id, externalId: login.trim(), login: login.trim() }),
+    onSuccess: () => {
+      setMember('')
+      setLogin('')
+      void invalidate()
+    },
+  })
+  const remove = useMutation({ mutationFn: (id: string) => api.deleteMemberIdentity(id), onSuccess: invalidate })
+  return (
+    <DetailCard title={t('providers.d.membersTitle')} description={t('providers.d.membersHint', { name: provider.name })}>
+      {items.length === 0 ? (
+        <p>{t('providers.d.membersEmpty')}</p>
+      ) : (
+        <div className="divide-y divide-line border-t border-line">
+          {items.map((item) => (
+            <div key={item.id} className="flex items-center gap-3 py-1.5">
+              <span className="w-32 truncate text-fg">{item.memberId}</span>
+              <span className="min-w-0 flex-1 truncate font-mono">@{item.login || item.externalId}</span>
+              <button className="text-muted hover:text-err" title={t('providers.d.unlink')} onClick={() => remove.mutate(item.id)}>
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+      <form
+        className="mt-2 flex flex-wrap items-center gap-2"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (member.trim() && login.trim()) add.mutate()
+        }}
+      >
+        <Input className="h-7 w-32" placeholder={t('providers.d.member')} value={member} onChange={(e) => setMember(e.target.value)} />
+        <Input
+          className="h-7 min-w-0 flex-1"
+          placeholder={t('providers.d.memberLogin', { name: provider.name })}
+          value={login}
+          onChange={(e) => setLogin(e.target.value)}
+        />
+        <Button type="submit" size="sm" disabled={!member.trim() || !login.trim() || add.isPending}>
+          {t('common.add')}
+        </Button>
+        {(add.error || remove.error) && <p className="w-full text-[11px] text-err">{errorMessage(add.error ?? remove.error)}</p>}
+      </form>
     </DetailCard>
   )
 }

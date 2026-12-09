@@ -54,7 +54,13 @@ connection's **Bindings**. A repository or project syncs through one connection 
 workspace; binding it through another connection moves it there and keeps its settings.
 
 Connecting with your own token or OAuth also links that account as yours, so the comments and
-assignments you make through Tandemesh appear under your name.
+assignments you make through Tandemesh appear under your name. Each integration's page has a
+**Your account** card to link or unlink it: with OAuth for GitHub, GitLab, Jira and Linear,
+with your username and a personal token elsewhere.
+
+On a plane people sign in to, owners and admins also see **Members' accounts** there: who each
+member is on that platform, so work can be assigned to them before they link their own. Only a
+member can add their own token.
 
 Where the platform can reach your plane, Tandemesh registers a signed webhook so changes
 arrive at once. A plane on your computer usually cannot be reached, so it syncs on a schedule

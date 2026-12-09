@@ -52,7 +52,7 @@ export default function TaskDetailPage() {
   const agents = agentsData?.items ?? []
   const { data: me } = useQuery({
     queryKey: ['me'],
-    queryFn: api.me,
+    queryFn: () => api.me(),
   })
   const [assignMember, setAssignMember] = useState('')
   const [assignRun, setAssignRun] = useState(false)
