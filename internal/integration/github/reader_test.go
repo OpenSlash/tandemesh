@@ -46,6 +46,9 @@ func TestListAssignedForInstance(t *testing.T) {
 			if got := r.URL.Query().Get("assignee"); got != "" {
 				t.Errorf("assignee = %q, want every issue", got)
 			}
+			if got := r.URL.Query().Get("state"); got != "all" {
+				t.Errorf("state = %q, want closed issues too", got)
+			}
 			_, _ = w.Write([]byte(`[{"number":7,"title":"flaky test","body":"details","html_url":"https://github.com/acme/api/issues/7","repository_url":"https://api.github.com/repos/acme/api","updated_at":"2026-10-30T10:00:00Z","labels":[{"name":"agent:fix"}],"assignee":{"login":"alice"}},{"number":8,"title":"a pull request","pull_request":{"url":"x"}}]`))
 		default:
 			t.Errorf("path = %q", r.URL.Path)

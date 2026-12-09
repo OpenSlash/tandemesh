@@ -15,41 +15,30 @@ import (
 )
 
 // ListAssigned implements integration.Reader: open issues assigned to the
-// token's user, or every open issue of the repository a binding names.
+// token's user, or every issue, open or closed, of the repository a binding names.
 func (a *Adapter) ListAssigned(ctx context.Context, cred integration.Credential, opts integration.ListOptions) ([]integration.WorkItem, error) {
 	if cred.AccessToken == "" {
 		return nil, fmt.Errorf("github: missing token")
 	}
 	limit := opts.Limit
-	if limit <= 0 || limit > 100 {
+	if limit <= 0 {
 		limit = 30
 	}
-	endpoint := fmt.Sprintf("%s/issues?filter=assigned&state=open&per_page=%d", a.baseURLFor(cred), limit)
+	pages := 1
+	endpoint := fmt.Sprintf("%s/issues?filter=assigned&state=open&per_page=%d", a.baseURLFor(cred), min(limit, 100))
 	if instance := strings.Trim(opts.Instance, "/"); instance != "" {
 		// A binding syncs the whole repository, not one person's share: the
-		// connection may be a GitHub App, which has no user. Oldest changes
-		// first, so a repository larger than one page arrives over a few syncs.
-		endpoint = fmt.Sprintf("%s/repos/%s/issues?state=open&sort=updated&direction=asc&per_page=%d",
-			a.baseURLFor(cred), instance, limit)
+		// connection may be a GitHub App, which has no user. Closed issues
+		// come too, so a task follows its issue when it closes. Oldest
+		// changes first, so a large repository arrives over a few syncs.
+		pages = min((limit+99)/100, 10)
+		endpoint = fmt.Sprintf("%s/repos/%s/issues?state=all&sort=updated&direction=asc&per_page=%d",
+			a.baseURLFor(cred), instance, min(limit, 100))
 	}
 	if !opts.Since.IsZero() {
 		endpoint += "&since=" + url.QueryEscape(opts.Since.UTC().Format(time.RFC3339))
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Authorization", "Bearer "+cred.AccessToken)
-	req.Header.Set("Accept", "application/vnd.github+json")
-	resp, err := a.client().Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode >= 300 {
-		return nil, fmt.Errorf("github inbox: status %d", resp.StatusCode)
-	}
-	var rows []struct {
+	type issueRow struct {
 		Number        int             `json:"number"`
 		Title         string          `json:"title"`
 		Body          string          `json:"body"`
@@ -69,8 +58,32 @@ func (a *Adapter) ListAssigned(ctx context.Context, cred integration.Credential,
 			Login string `json:"login"`
 		} `json:"user"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&rows); err != nil {
-		return nil, err
+	var rows []issueRow
+	for page := 1; page <= pages; page++ {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint+"&page="+strconv.Itoa(page), nil)
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Authorization", "Bearer "+cred.AccessToken)
+		req.Header.Set("Accept", "application/vnd.github+json")
+		resp, err := a.client().Do(req)
+		if err != nil {
+			return nil, err
+		}
+		var batch []issueRow
+		if resp.StatusCode >= 300 {
+			resp.Body.Close()
+			return nil, fmt.Errorf("github inbox: status %d", resp.StatusCode)
+		}
+		err = json.NewDecoder(resp.Body).Decode(&batch)
+		resp.Body.Close()
+		if err != nil {
+			return nil, err
+		}
+		rows = append(rows, batch...)
+		if len(batch) < min(limit, 100) {
+			break
+		}
 	}
 	out := make([]integration.WorkItem, 0, len(rows))
 	for _, row := range rows {

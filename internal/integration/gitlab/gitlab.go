@@ -150,8 +150,9 @@ func (a *Adapter) ListAssigned(ctx context.Context, cred integration.Credential,
 	}
 	endpoint := base + "/api/v4/issues?scope=assigned_to_me&state=opened&per_page=" + strconv.Itoa(limit)
 	if project := strings.Trim(opts.Instance, "/"); project != "" {
-		// A binding syncs every open issue of its project, not one person's.
-		endpoint = projectEndpoint(base, project) + "/issues?state=opened&order_by=updated_at&per_page=" + strconv.Itoa(limit)
+		// A binding syncs every issue of its project, open or closed, so a
+		// task follows its issue when it closes.
+		endpoint = projectEndpoint(base, project) + "/issues?order_by=updated_at&sort=asc&per_page=" + strconv.Itoa(limit)
 	}
 	resp, err := a.do(ctx, http.MethodGet, endpoint, cred, nil)
 	if err != nil {

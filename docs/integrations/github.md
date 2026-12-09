@@ -13,6 +13,10 @@ Tandemesh connects through a GitHub App you own.
    workspace. Nothing is bound until you do; the rest can be picked from other workspaces
    later.
 
+A bound repository syncs all its issues, open and closed; a closed issue's task shows as done,
+or cancelled when it was closed as not planned. Pull requests are not tasks: they are linked to
+the tasks they mention (see [Pull requests](#pull-requests)).
+
 **Install on GitHub** adds more organizations or repositories. GitHub manages the app's
 permissions and its tokens renew themselves. A plane that GitHub cannot reach (one on your
 computer) syncs on a schedule instead of receiving webhooks.

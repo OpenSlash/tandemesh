@@ -95,7 +95,7 @@ func (s *Server) syncBinding(ctx context.Context, conn *domain.Connection, ad *i
 	workspaceID := binding.WorkspaceID
 	cursor, _ := s.store.GetBindingSyncCursor(ctx, conn.ID, binding.ID)
 	syncLimit := 100
-	if conn.Provider == "plane" {
+	if conn.Provider == "plane" || conn.Provider == "github" {
 		syncLimit = 500
 	}
 	opts := integration.ListOptions{Instance: binding.ExternalID, Limit: syncLimit}
