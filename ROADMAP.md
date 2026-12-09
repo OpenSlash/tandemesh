@@ -135,7 +135,7 @@ Design: ADR 0003 (private notes). Ships in the order attention, CLI, resume, sec
 | 13 | group triage: the lead judges investigation, bug or feature, labels it, and features wait for a person's approval | ✅ | `TestParsePlanReadsTheKind`, `TestFeaturePlanWaitsForConfirmation`, `TestInvestigationEndsAtThePlan` | labels only on GitHub and GitLab |
 | 14 | group members share one worktree per task | ✅ | `scheduler.GroupWorktree`, `TestMembersShareTheGroupWorktree` | members on another machine get their own |
 | 15 | per-group flow: checked steps, editor, runs keep their flow | ✅ | `internal/domain/group_flow.go`, `TestGroupFollowsItsOwnFlow`, `TestGroupFlowAPIChecksBeforeSaving` | |
-| 16 | charter drafts the flow: a model proposes, the checks judge, a person saves | ⬜ | | |
+| 16 | charter drafts the flow: a model proposes, the checks judge, a person saves | ✅ | `internal/api/group_flow_draft.go`, `TestCharterDraftsAFlowTheChecksAccept` | drafts live in memory and are lost on restart |
 
 ## M5 — reach without setup (embedded Tailscale)
 

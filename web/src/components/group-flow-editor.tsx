@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowDown, ArrowUp, Plus, RotateCcw, Trash2 } from 'lucide-react'
-import { api, type GroupStep, type GroupStepKind, type GroupTaskKind } from '../lib/api'
+import { ArrowDown, ArrowUp, Loader2, Plus, RotateCcw, Sparkles, Trash2 } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { api, type GroupFlowDraft, type GroupStep, type GroupStepKind, type GroupTaskKind } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { Button } from './ui/button'
 
@@ -13,22 +14,41 @@ const select = 'h-7 rounded-md border border-line2 bg-panel px-2 text-[11.5px]'
 export function GroupFlowEditor({
   groupId,
   members,
+  charterSaved,
 }: {
   groupId: string
   members: { id: string; name: string }[]
+  /** False while the charter has unsaved edits: drafts read the saved one. */
+  charterSaved: boolean
 }) {
   const { t } = useI18n()
   const qc = useQueryClient()
   const { data } = useQuery({ queryKey: ['group-flow', groupId], queryFn: () => api.groupFlow(groupId) })
   const [steps, setSteps] = useState<GroupStep[]>([])
+  // Reload only when the saved flow changes, so a refetch keeps unsaved edits and drafts.
+  const savedKey = data ? JSON.stringify(data.flow.steps) : ''
   useEffect(() => {
-    if (data) setSteps(data.flow.steps)
-  }, [data])
+    if (savedKey) setSteps(JSON.parse(savedKey) as GroupStep[])
+  }, [savedKey])
   const saved = (view: Awaited<ReturnType<typeof api.groupFlow>>) => {
     qc.setQueryData(['group-flow', groupId], view)
     setSteps(view.flow.steps)
   }
   const save = useMutation({ mutationFn: () => api.putGroupFlow(groupId, { steps }), onSuccess: saved })
+  const [draft, setDraft] = useState<GroupFlowDraft | null>(null)
+  const startDraft = useMutation({ mutationFn: () => api.draftGroupFlow(groupId), onSuccess: setDraft })
+  const drafting = draft?.status === 'drafting'
+  useEffect(() => {
+    if (!drafting) return
+    const timer = setInterval(async () => {
+      const next = await api.groupFlowDraft(groupId).catch(() => null)
+      if (!next) return
+      setDraft(next)
+      // The draft goes into the editor; nothing is kept until Save.
+      if (next.status === 'ready' && next.flow) setSteps(next.flow.steps)
+    }, 3000)
+    return () => clearInterval(timer)
+  }, [drafting, groupId])
   const reset = useMutation({ mutationFn: () => api.resetGroupFlow(groupId), onSuccess: saved })
   if (!data) return null
 
@@ -46,7 +66,13 @@ export function GroupFlowEditor({
     const when = steps[i].when ?? []
     update(i, { when: when.includes(kind) ? when.filter((k) => k !== kind) : [...when, kind] })
   }
-  const problems = save.error ? String(save.error.message).split('\n') : dirty ? [] : data.errors
+  const problems = save.error
+    ? String(save.error.message).split('\n')
+    : draft?.status === 'ready' && dirty
+      ? draft.errors
+      : dirty
+        ? []
+        : data.errors
 
   return (
     <section>
@@ -57,6 +83,21 @@ export function GroupFlowEditor({
         </span>
       </div>
       <p className="mt-0.5 text-[10.5px] text-muted/70">{t('groupFlow.hint')}</p>
+      {draft && (
+        <div className="mt-2 rounded border border-line2/60 bg-panel2/40 px-2 py-1.5 text-[11.5px]">
+          {drafting && (
+            <span className="flex items-center gap-1.5 text-muted">
+              <Loader2 className="h-3 w-3 animate-spin" /> {t('groupFlow.drafting', { attempt: draft.attempt })}
+              <Link to={`/runs/${draft.runId}`} className="text-accent2 hover:underline">
+                {t('groupRun.openRun')}
+              </Link>
+            </span>
+          )}
+          {draft.status === 'ready' && <p className="text-muted">{t('groupFlow.draftReady')}</p>}
+          {draft.status === 'failed' && <p className="text-err">{draft.error}</p>}
+          {draft.notes && <p className="mt-1 whitespace-pre-wrap">{draft.notes}</p>}
+        </div>
+      )}
       <ol className="mt-2 space-y-1.5">
         {steps.map((step, i) => (
           <li key={i} className="rounded border border-line2/60 px-2 py-1.5">
@@ -128,6 +169,7 @@ export function GroupFlowEditor({
         ))}
       </ol>
       <p className="mt-1 text-[10.5px] text-muted/70">{t('groupFlow.kindHint')}</p>
+      {startDraft.error && <p className="mt-2 text-[11.5px] text-err">{String(startDraft.error.message)}</p>}
       {problems.length > 0 && (
         <ul className="mt-2 space-y-0.5 rounded border border-err/40 bg-err/5 px-2 py-1.5 text-[11.5px] text-err">
           {problems.map((p) => (
@@ -138,6 +180,15 @@ export function GroupFlowEditor({
       <div className="mt-2 flex items-center gap-2">
         <Button size="sm" variant="ghost" onClick={() => setSteps((all) => [...all, { kind: 'work' }])}>
           <Plus className="h-3.5 w-3.5" /> {t('groupFlow.add')}
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          disabled={!charterSaved || drafting || startDraft.isPending}
+          title={charterSaved ? undefined : t('groupFlow.saveCharterFirst')}
+          onClick={() => startDraft.mutate()}
+        >
+          <Sparkles className="h-3.5 w-3.5" /> {t('groupFlow.draft')}
         </Button>
         {data.custom && (
           <Button size="sm" variant="ghost" disabled={reset.isPending} onClick={() => window.confirm(t('groupFlow.resetConfirm')) && reset.mutate()}>

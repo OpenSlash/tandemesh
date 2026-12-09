@@ -89,6 +89,10 @@ allows at most five rounds. A review asking for changes is the only step that go
 flow always ends. Running tasks keep the flow they started with; **Use default** goes back to
 the built-in order.
 
+**Draft from charter** has the group's lead turn the saved charter into a flow. The draft gets
+the same checks; one that fails goes back to the lead with the problems, up to three attempts.
+The draft lands in the editor with the lead's notes and is not used until you save it.
+
 An item belongs to whoever started the run, or for automation runs to whoever created the
 automation. Runs and automations created before this feature belong to everyone in the
 workspace.

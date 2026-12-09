@@ -519,6 +519,17 @@ export interface GroupFlow {
   steps: GroupStep[]
 }
 
+/** A flow the lead drafted from the charter; a person saves it or not. */
+export interface GroupFlowDraft {
+  status: 'drafting' | 'ready' | 'failed'
+  runId: string
+  attempt: number
+  flow?: GroupFlow
+  notes?: string
+  errors: string[]
+  error?: string
+}
+
 /** A group's flow in use: its own or the default, and what is wrong with it. */
 export interface GroupFlowView {
   flow: GroupFlow
@@ -1644,6 +1655,8 @@ export const api = {
   groupFlow: (id: string) => request<GroupFlowView>(`/api/v1/groups/${id}/flow`),
   putGroupFlow: (id: string, flow: GroupFlow) =>
     request<GroupFlowView>(`/api/v1/groups/${id}/flow`, { method: 'PUT', headers: JSON_HEADERS, body: JSON.stringify(flow) }),
+  draftGroupFlow: (id: string) => request<GroupFlowDraft>(`/api/v1/groups/${id}/flow/draft`, { method: 'POST' }),
+  groupFlowDraft: (id: string) => request<GroupFlowDraft>(`/api/v1/groups/${id}/flow/draft`),
   resetGroupFlow: (id: string) => request<GroupFlowView>(`/api/v1/groups/${id}/flow`, { method: 'DELETE' }),
   groupMemories: (id: string) => request<List<GroupMemory>>(`/api/v1/groups/${id}/memories`),
   addGroupMemory: (id: string, body: string) =>

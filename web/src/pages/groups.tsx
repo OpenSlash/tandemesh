@@ -324,7 +324,11 @@ function GroupDetail({ group, onDeleted }: { group: Group; onDeleted: () => void
         </div>
       </section>
 
-      <GroupFlowEditor groupId={group.id} members={members.map((m) => ({ id: m.agentId, name: agentName(m.agentId) }))} />
+      <GroupFlowEditor
+        groupId={group.id}
+        members={members.map((m) => ({ id: m.agentId, name: agentName(m.agentId) }))}
+        charterSaved={description === group.description && !!group.description.trim()}
+      />
 
       <section>
         <h3 className="text-[12px] font-medium">{t('groups.memory')}</h3>
