@@ -12,6 +12,7 @@ import { Input } from '../components/ui/input'
 import { WorkspaceAddProject } from '../components/workspace-add-project'
 import { BindingStateMapping } from '../components/binding-state-mapping'
 import { ExternalIdentitiesPanel } from '../components/external-identities-panel'
+import { CharterEditor } from '../components/charter-editor'
 
 export default function WorkspaceSettingsPage() {
   const { t } = useI18n()
@@ -22,6 +23,7 @@ export default function WorkspaceSettingsPage() {
   const workspace = workspaces.find((w) => w.id === id)
   const [name, setName] = useState(workspace?.name ?? '')
   const [workdir, setWorkdir] = useState(workspace?.workdir ?? '')
+  const [instructions, setInstructions] = useState(workspace?.instructions ?? '')
   const [addOpen, setAddOpen] = useState(false)
   const [mappingFor, setMappingFor] = useState('')
   const { data: connectionsData } = useQuery({
@@ -34,6 +36,7 @@ export default function WorkspaceSettingsPage() {
     if (workspace) {
       setName(workspace.name)
       setWorkdir(workspace.workdir ?? '')
+      setInstructions(workspace.instructions ?? '')
     }
   }, [workspace])
 
@@ -60,6 +63,16 @@ export default function WorkspaceSettingsPage() {
     },
   })
   const workdirChanged = workdir.trim() !== (workspace?.workdir ?? '')
+  const { data: agentsData } = useQuery({ queryKey: ['agents', id], queryFn: () => api.agents(id), enabled: Boolean(id) })
+  const agents = agentsData?.items ?? []
+  const agentName = (agentId: string) => agents.find((a) => a.id === agentId)?.name ?? agentId
+  const saveInstructions = useMutation({
+    mutationFn: () => api.updateWorkspace(id, { instructions: instructions.trim() }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['workspaces'] })
+    },
+  })
+  const instructionsChanged = instructions.trim() !== (workspace?.instructions ?? '')
   const pickWorkdir = useMutation({
     mutationFn: () => desktopApi.pickDirectory({ title: t('workspaceSettings.workdir'), current: workdir }),
     onSuccess: ({ path }) => {
@@ -156,6 +169,39 @@ export default function WorkspaceSettingsPage() {
         {saveWorkdir.isSuccess && <p className="mt-1 text-[10.5px] text-ok">{t('workspaceSettings.saved')}</p>}
         {saveWorkdir.isError && <p className="mt-1 text-[10.5px] text-err">{saveWorkdir.error.message}</p>}
         {pickWorkdir.isError && <p className="mt-1 text-[10.5px] text-err">{pickWorkdir.error.message}</p>}
+      </section>
+
+      <section className="mt-5 rounded-lg border border-line bg-panel/40 p-4">
+        <h2 className="text-[13px] font-medium">{t('workspaceSettings.instructions')}</h2>
+        <p className="mt-1 text-[11.5px] text-muted">{t('workspaceSettings.instructionsHint')}</p>
+        <form
+          className="mt-3"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (instructionsChanged) saveInstructions.mutate()
+          }}
+        >
+          <CharterEditor
+            className="w-full rounded-md border border-line2 bg-panel px-2 py-1.5 text-[12.5px] text-fg placeholder:text-muted/60 focus:outline-none focus:ring-1 focus:ring-accent2"
+            rows={6}
+            value={instructions}
+            placeholder={t('workspaceSettings.instructionsPlaceholder')}
+            onChange={(value) => {
+              setInstructions(value)
+              if (saveInstructions.isSuccess || saveInstructions.isError) saveInstructions.reset()
+            }}
+            members={agents.map((a) => ({ id: a.id, name: a.name }))}
+            nameOf={agentName}
+            template={false}
+          />
+          <div className="mt-2 flex items-center justify-end gap-2">
+            {saveInstructions.isSuccess && <p className="text-[10.5px] text-ok">{t('workspaceSettings.saved')}</p>}
+            {saveInstructions.isError && <p className="text-[10.5px] text-err">{saveInstructions.error.message}</p>}
+            <Button type="submit" variant="primary" disabled={!instructionsChanged || saveInstructions.isPending}>
+              {t('common.save')}
+            </Button>
+          </div>
+        </form>
       </section>
 
       <section className="mt-5 rounded-lg border border-line bg-panel/40 p-4">

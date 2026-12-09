@@ -434,6 +434,8 @@ export interface Workspace {
   name: string
   slug: string
   workdir?: string
+  /** Read by every agent working in the workspace; mentions are <@agentId>. */
+  instructions?: string
   createdAt: string
 }
 
@@ -1027,7 +1029,6 @@ export interface Agent {
   /** Set only on the assistant; the API never changes it. */
   role?: string
   model: string
-  skills?: string[]
   sessionMode?: 'off' | 'task' | 'agent'
   tools?: Record<string, unknown>
 }
@@ -1561,7 +1562,7 @@ export const api = {
       body: JSON.stringify(body),
     }),
   workspaces: () => request<List<Workspace>>('/api/v1/workspaces'),
-  updateWorkspace: (id: string, body: { name?: string; workdir?: string }) =>
+  updateWorkspace: (id: string, body: { name?: string; workdir?: string; instructions?: string }) =>
     request<Workspace>(`/api/v1/workspaces/${id}`, {
       method: 'PATCH',
       headers: JSON_HEADERS,
@@ -2074,8 +2075,8 @@ installSkill: (body: { workspaceId: string; name?: string; body?: string; source
     request<Skill>('/api/v1/skills/install', { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(body) }),
   skillMarket: (workspace: string) =>
     request<List<MarketSkill>>(`/api/v1/skills/market?workspace=${encodeURIComponent(workspace)}`),
-  installMarketSkill: (id: string, body: { workspaceId: string; agentIds?: string[] }) =>
-    request<{ skill: Skill; agents: number }>(`/api/v1/skills/market/${id}/install`, {
+  installMarketSkill: (id: string, body: { workspaceId: string }) =>
+    request<{ skill: Skill }>(`/api/v1/skills/market/${id}/install`, {
       method: 'POST',
       headers: JSON_HEADERS,
       body: JSON.stringify(body),
@@ -2094,7 +2095,6 @@ installSkill: (body: { workspaceId: string; name?: string; body?: string; source
     instructions?: string
     backend: string
     model: string
-    skills: string[]
     sessionMode?: 'off' | 'task' | 'agent'
     workspaceId: string
     workspaceIds?: string[]
@@ -2115,12 +2115,6 @@ installSkill: (body: { workspaceId: string; name?: string; body?: string; source
       body: JSON.stringify(body),
     }),
   agentEnv: (id: string) => request<{ keys: string[] }>(`/api/v1/agents/${id}/env`),
-  setAgentSkills: (id: string, skills: string[]) =>
-    request<Agent>(`/api/v1/agents/${id}/skills`, {
-      method: 'PUT',
-      headers: JSON_HEADERS,
-      body: JSON.stringify({ skills }),
-    }),
   putAgentEnv: (id: string, vars: Record<string, string>) =>
     request<{ keys: number }>(`/api/v1/agents/${id}/env`, {
       method: 'PUT',

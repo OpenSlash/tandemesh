@@ -266,7 +266,8 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
   })
   const agentName = agentsData?.items.find((agent) => agent.id === sess?.agentId)?.name
   const agentModel = sess?.model || agentsData?.items.find((agent) => agent.id === sess?.agentId)?.model
-  const agentSkills = agentsData?.items.find((agent) => agent.id === sess?.agentId)?.skills ?? []
+  const { data: skillsData } = useQuery({ queryKey: ['skills', workspaceId], queryFn: () => api.skills(workspaceId) })
+  const agentSkills = (skillsData?.items ?? []).filter((skill) => skill.enabled).map((skill) => skill.name)
   const { data: worktree } = useQuery({
     queryKey: ['worktree', sess?.worktreeId],
     queryFn: () => api.worktree(sess!.worktreeId!),

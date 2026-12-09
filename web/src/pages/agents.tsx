@@ -57,7 +57,6 @@ export default function AgentsPage() {
   const [editMachineId, setEditMachineId] = useState('')
   const [editModel, setEditModel] = useState('')
   const [editCustomModel, setEditCustomModel] = useState('')
-  const [editSkills, setEditSkills] = useState<string[]>([])
   const [editAskTools, setEditAskTools] = useState<string[]>([])
 
   const update = useMutation({
@@ -69,7 +68,6 @@ export default function AgentsPage() {
         backend: editBackend,
         model: editModel === '__custom' ? editCustomModel : editModel,
         machineId: editMachineId,
-        skills: editSkills,
         tools: { ...(editFor.tools ?? {}), approval: { ...((editFor.tools?.approval as Record<string, unknown>) ?? {}), ask: editAskTools } },
         sessionMode: editSessionMode,
         workspaceId: editWorkspaceIds[0] ?? editFor.workspaceId,
@@ -151,7 +149,6 @@ export default function AgentsPage() {
                     setEditCustomModel(
                       a.model && MODEL_OPTIONS[a.backend]?.includes(a.model) ? '' : a.model ?? '',
                     )
-                    setEditSkills(a.skills ?? [])
                     setEditAskTools(((a.tools?.approval as { ask?: string[] } | undefined)?.ask) ?? [])
                     api.agentEnv(a.id).then((r) => setEditEnv(r.keys.map((k) => k + '=').join('\\n'))).catch(() => {})
                   }}
@@ -188,11 +185,6 @@ export default function AgentsPage() {
                 {nameOf(a.backend)}
                 {a.model ? ` · ${a.model}` : ''}
               </span>
-              {(a.skills ?? []).map((s) => (
-                <span key={s} className="rounded bg-accent/10 px-1.5 py-0.5 text-accent2">
-                  {s}
-                </span>
-              ))}
             </div>
           </div>
         ))}
@@ -259,11 +251,6 @@ export default function AgentsPage() {
               <InstructionTemplates value={editInstructions} onPick={setEditInstructions} />
             </label>
             <div className="text-[12px] text-muted">
-              {t('agents.skills')}
-              <SkillsPicker value={editSkills} onChange={setEditSkills} />
-              <p className="mt-1 text-[10.5px] text-muted/60">{t('agents.skillsHint')}</p>
-            </div>
-            <div className="text-[12px] text-muted">
               {t('agents.approvalPolicy')}
               <ApprovalPolicy value={editAskTools} onChange={setEditAskTools} />
               <p className="mt-1 text-[10.5px] text-muted/60">{t('agents.approvalHint')}</p>
@@ -324,7 +311,6 @@ export function NewAgentDialog({ trigger, onCreated }: { trigger: ReactNode; onC
   const [machineId, setMachineId] = useState('')
   const [model, setModel] = useState('')
   const [customModel, setCustomModel] = useState('')
-  const [skills, setSkills] = useState<string[]>([])
   const [askTools, setAskTools] = useState<string[]>([])
   const [sessionMode, setSessionMode] = useState<'off' | 'task' | 'agent'>('off')
   const [createWorkspaceIds, setCreateWorkspaceIds] = useState<string[]>([workspaceId])
@@ -339,7 +325,6 @@ export function NewAgentDialog({ trigger, onCreated }: { trigger: ReactNode; onC
         workspaceId: createWorkspaceIds[0] ?? workspaceId,
         workspaceIds: createWorkspaceIds,
         machineId: machineId || undefined,
-        skills,
         tools: askTools.length > 0 ? { approval: { ask: askTools } } : undefined,
         sessionMode,
       }),
@@ -349,7 +334,6 @@ export function NewAgentDialog({ trigger, onCreated }: { trigger: ReactNode; onC
       setInstructions('')
       setModel('')
       setCustomModel('')
-      setSkills([])
       setAskTools([])
       setSessionMode('off')
       qc.invalidateQueries({ queryKey: ['agents'] })
@@ -421,11 +405,6 @@ export function NewAgentDialog({ trigger, onCreated }: { trigger: ReactNode; onC
             <p className="mt-1 text-[10.5px] text-muted/60">{t('agents.instructionsHint')}</p>
             <InstructionTemplates value={instructions} onPick={setInstructions} />
           </label>
-          <div className="text-[12px] text-muted">
-            {t('agents.skills')}
-            <SkillsPicker value={skills} onChange={setSkills} />
-            <p className="mt-1 text-[10.5px] text-muted/60">{t('agents.skillsHint')}</p>
-          </div>
           <div className="text-[12px] text-muted">
             {t('agents.approvalPolicy')}
             <ApprovalPolicy value={askTools} onChange={setAskTools} />
@@ -692,56 +671,6 @@ function ApprovalPolicy({ value, onChange }: { value: string[]; onChange: (value
   )
 }
 
-function SkillsPicker({ value, onChange }: { value: string[]; onChange: (value: string[]) => void }) {
-  const { t } = useI18n()
-  const { workspaceId } = useWorkspace()
-  const [query, setQuery] = useState('')
-  const { data } = useQuery({ queryKey: ['skills', workspaceId], queryFn: () => api.skills(workspaceId) })
-  const items = data?.items ?? []
-  const names = new Set(items.map((skill) => skill.name))
-  const extras = value.filter((name) => !names.has(name))
-  const all = [...items.map((skill) => skill.name), ...extras]
-  const visible = all.filter((name) => name.toLowerCase().includes(query.trim().toLowerCase()))
-
-  if (all.length === 0) {
-    return (
-      <p className="mt-1 rounded-md border border-line2 bg-panel px-2 py-2 text-[11px] text-muted">
-        {t('agents.noSkills')}
-      </p>
-    )
-  }
-
-  return (
-    <div className="mt-1 rounded-md border border-line2 bg-panel p-2">
-      <Input
-        className="mb-1 h-7"
-        value={query}
-        onChange={(event) => setQuery(event.target.value)}
-        placeholder={t('agents.searchSkills')}
-      />
-      <div className="flex max-h-24 flex-wrap gap-1 overflow-y-auto">
-        {visible.map((name) => {
-          const checked = value.includes(name)
-          return (
-            <label
-              key={name}
-              className="flex cursor-pointer items-center gap-1.5 rounded px-1.5 py-1 font-mono text-[11px] text-muted hover:text-fg"
-            >
-              <input
-                type="checkbox"
-                checked={checked}
-                onChange={() => onChange(checked ? value.filter((item) => item !== name) : [...value, name])}
-                className="accent-fg"
-              />
-              {name}
-            </label>
-          )
-        })}
-        {visible.length === 0 && <p className="text-[11px] text-muted">{t('skills.noResults')}</p>}
-      </div>
-    </div>
-  )
-}
 const INSTRUCTION_TEMPLATES = ['investigate', 'fix', 'review', 'requirement'] as const
 
 /** Starting points for an agent's instructions; the text stays editable. */

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Download, Plus, Search, Sparkles, Store, Trash2, UserPlus } from 'lucide-react'
+import { Download, Plus, Search, Sparkles, Store, Trash2 } from 'lucide-react'
 import { api, type MarketSkill, type Skill } from '../lib/api'
 import { useWorkspace } from '../lib/workspace'
 import { useI18n } from '../lib/i18n'
@@ -18,19 +18,8 @@ export default function SkillsPage() {
   })
   const items = data?.items ?? []
   const [query, setQuery] = useState('')
-  const [attachSkill, setAttachSkill] = useState<Skill | null>(null)
-  const [attachIds, setAttachIds] = useState<string[]>([])
-  const { data: agentsData } = useQuery({
-    queryKey: ['agents', 'all'],
-    queryFn: () => api.agents('all'),
-  })
-  const agents = (agentsData?.items ?? []).filter((agent) =>
-    (agent.workspaceIds?.length ? agent.workspaceIds : [agent.workspaceId]).includes(workspaceId),
-  )
   const [tab, setTab] = useState<'library' | 'market'>('library')
   const [marketQuery, setMarketQuery] = useState('')
-  const [marketSkill, setMarketSkill] = useState<MarketSkill | null>(null)
-  const [marketAgentIds, setMarketAgentIds] = useState<string[]>([])
   const { data: marketData } = useQuery({
     queryKey: ['skill-market', workspaceId],
     queryFn: () => api.skillMarket(workspaceId),
@@ -88,36 +77,11 @@ export default function SkillsPage() {
     mutationFn: (args: { id: string; enabled: boolean }) => api.setSkillEnabled(args.id, args.enabled),
     onSuccess: refresh,
   })
-  const attach = useMutation({
-    mutationFn: async () => {
-      if (!attachSkill) return
-      await Promise.all(
-        agents.map(async (agent) => {
-          const current = agent.skills ?? []
-          const has = current.includes(attachSkill.name)
-          const should = attachIds.includes(agent.id)
-          if (has === should) return
-          const next = should ? [...current, attachSkill.name] : current.filter((name) => name !== attachSkill.name)
-          await api.setAgentSkills(agent.id, next)
-        }),
-      )
-    },
-    onSuccess: () => {
-      setAttachSkill(null)
-      qc.invalidateQueries({ queryKey: ['agents'] })
-    },
-  })
   const installMarket = useMutation({
-    mutationFn: async () => {
-      if (!marketSkill) return
-      await api.installMarketSkill(marketSkill.id, { workspaceId, agentIds: marketAgentIds })
-    },
+    mutationFn: (skill: MarketSkill) => api.installMarketSkill(skill.id, { workspaceId }),
     onSuccess: () => {
-      setMarketSkill(null)
-      setMarketAgentIds([])
       refresh()
       qc.invalidateQueries({ queryKey: ['skill-market', workspaceId] })
-      qc.invalidateQueries({ queryKey: ['agents'] })
     },
   })
 
@@ -218,46 +182,6 @@ export default function SkillsPage() {
         />
       </div>
 
-      <Dialog open={!!attachSkill} onOpenChange={(open) => !open && setAttachSkill(null)}>
-        <DialogContent title={t('skills.attachTitle')} description={t('skills.attachHint')}>
-          <div className="flex flex-col gap-3">
-            <p className="font-mono text-[12px] text-fg">{attachSkill?.name}</p>
-            {agents.length === 0 && <p className="text-[12px] text-muted">{t('skills.noAgents')}</p>}
-            <div className="flex max-h-64 flex-col gap-1 overflow-y-auto">
-              {agents.map((agent) => {
-                const checked = attachIds.includes(agent.id)
-                return (
-                  <label
-                    key={agent.id}
-                    className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-[12px] text-muted hover:bg-panel2 hover:text-fg"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      onChange={() =>
-                        setAttachIds(checked ? attachIds.filter((id) => id !== agent.id) : [...attachIds, agent.id])
-                      }
-                      className="accent-fg"
-                    />
-                    {agent.name}
-                    <span className="ml-auto font-mono text-[10px] text-muted/60">{agent.backend}</span>
-                  </label>
-                )
-              })}
-            </div>
-            {attach.error && <p className="text-[12px] text-err">{String(attach.error.message)}</p>}
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="ghost" onClick={() => setAttachSkill(null)}>
-                {t('common.cancel')}
-              </Button>
-              <Button type="button" variant="primary" disabled={attach.isPending} onClick={() => attach.mutate()}>
-                {t('skills.attachSave')}
-              </Button>
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
-
       {isLoading && <p className="mt-4 text-[12px] text-muted">{t('common.loading')}</p>}
 
       {tab === 'library' && (
@@ -282,16 +206,6 @@ export default function SkillsPage() {
                   <pre className="mt-1 whitespace-pre-wrap break-words text-[11.5px] text-muted/90">{skill.body}</pre>
                 </div>
                 <button
-                  title={t('skills.addToAgent')}
-                  onClick={() => {
-                    setAttachSkill(skill)
-                    setAttachIds(agents.filter((agent) => (agent.skills ?? []).includes(skill.name)).map((agent) => agent.id))
-                  }}
-                  className="text-muted hover:text-fg"
-                >
-                  <UserPlus className="h-3.5 w-3.5" />
-                </button>
-                <button
                   onClick={() => toggle.mutate({ id: skill.id, enabled: !skill.enabled })}
                   className="text-[10px] text-muted hover:text-fg"
                 >
@@ -311,6 +225,9 @@ export default function SkillsPage() {
         </div>
       )}
 
+      {tab === 'market' && installMarket.error && (
+        <p className="mt-3 text-[12px] text-err">{String(installMarket.error.message)}</p>
+      )}
       {tab === 'market' && (
         <div className="mt-4 grid gap-2 md:grid-cols-2">
           {marketItems.map((skill) => (
@@ -337,10 +254,8 @@ export default function SkillsPage() {
                   <Button
                     size="sm"
                     variant="primary"
-                    onClick={() => {
-                      setMarketSkill(skill)
-                      setMarketAgentIds([])
-                    }}
+                    disabled={installMarket.isPending && installMarket.variables?.id === skill.id}
+                    onClick={() => installMarket.mutate(skill)}
                   >
                     {t('skills.marketInstall')}
                   </Button>
@@ -355,46 +270,6 @@ export default function SkillsPage() {
           )}
         </div>
       )}
-
-      <Dialog open={!!marketSkill} onOpenChange={(open) => !open && setMarketSkill(null)}>
-        <DialogContent title={t('skills.marketInstallTitle')} description={t('skills.marketInstallHint')}>
-          <div className="flex flex-col gap-3">
-            <p className="font-mono text-[12px] text-fg">{marketSkill?.name}</p>
-            <p className="text-[11.5px] text-muted">{marketSkill?.description}</p>
-            <div>
-              <p className="text-[11.5px] text-muted">{t('skills.marketAttachHint')}</p>
-              <div className="mt-1 flex max-h-52 flex-col gap-1 overflow-y-auto rounded-md border border-line2 bg-panel p-2">
-                {agents.map((agent) => {
-                  const checked = marketAgentIds.includes(agent.id)
-                  return (
-                    <label key={agent.id} className="flex items-center gap-2 px-1 py-0.5 text-[12px] text-muted hover:text-fg">
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={() =>
-                          setMarketAgentIds(checked ? marketAgentIds.filter((id) => id !== agent.id) : [...marketAgentIds, agent.id])
-                        }
-                        className="accent-fg"
-                      />
-                      {agent.name}
-                    </label>
-                  )
-                })}
-                {agents.length === 0 && <p className="text-[11px] text-muted">{t('skills.noAgents')}</p>}
-              </div>
-            </div>
-            {installMarket.error && <p className="text-[12px] text-err">{String(installMarket.error.message)}</p>}
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="ghost" onClick={() => setMarketSkill(null)}>
-                {t('common.cancel')}
-              </Button>
-              <Button type="button" variant="primary" disabled={installMarket.isPending} onClick={() => installMarket.mutate()}>
-                {t('skills.marketInstall')}
-              </Button>
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
     </div>
   )
 }
