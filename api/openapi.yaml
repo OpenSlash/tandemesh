@@ -1506,6 +1506,34 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/GroupFlowView" }
+  /api/v1/groups/{id}/flow/draft:
+    post:
+      summary: Have the group's lead draft a flow from the charter
+      description: >-
+        Starts a run of the lead that reads the saved charter and answers with a flow. The
+        draft is checked like a saved flow; a draft that fails goes back to the lead with the
+        problems, up to three attempts. A draft is never saved by itself: PUT the flow to keep it.
+        Drafts live in memory and are lost when the plane restarts.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "202":
+          description: Drafting
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GroupFlowDraft" }
+        "400": { description: "E_CHARTER: the group has no charter" }
+    get:
+      summary: The group's latest draft
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: The draft
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GroupFlowDraft" }
+        "404": { description: No draft }
   /api/v1/groups/{id}/memories:
     get:
       summary: List a group's memory, newest first
@@ -1992,6 +2020,16 @@ components:
         flow: { $ref: "#/components/schemas/GroupFlow" }
         custom: { type: boolean }
         errors: { type: array, items: { type: string } }
+    GroupFlowDraft:
+      type: object
+      properties:
+        status: { type: string, enum: [drafting, ready, failed] }
+        runId: { type: string }
+        attempt: { type: integer }
+        flow: { $ref: "#/components/schemas/GroupFlow" }
+        notes: { type: string, description: The lead's explanation of the draft }
+        errors: { type: array, items: { type: string }, description: Checks the final draft still fails }
+        error: { type: string }
     GroupMemory:
       type: object
       properties:

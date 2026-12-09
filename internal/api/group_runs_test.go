@@ -541,3 +541,46 @@ func TestGroupFlowAPIChecksBeforeSaving(t *testing.T) {
 		t.Fatalf("reset: %d %s", code, body)
 	}
 }
+
+func TestCharterDraftsAFlowTheChecksAccept(t *testing.T) {
+	ts, st, _ := newGroupTestServer(t)
+	ctx := t.Context()
+	group := groupWithMembers(t, ts.URL, [2]string{"claude", "lead"}, [2]string{"codex", "implementer"}, [2]string{"gemini", "reviewer"})
+	draft := postJSON[flowDraft](t, ts.URL+"/api/v1/groups/"+group.ID+"/flow/draft", map[string]any{})
+	first, _ := st.GetRun(ctx, draft.RunID)
+	if first.AgentID != "claude" || first.TaskID != "" || !strings.Contains(first.Prompt, "Ship small, tested changes.") || !strings.Contains(first.Prompt, "id codex, implementer") {
+		t.Fatalf("draft run = %s task=%q %q", first.AgentID, first.TaskID, first.Prompt)
+	}
+	poll := func() flowDraft {
+		resp, err := http.Get(ts.URL + "/api/v1/groups/" + group.ID + "/flow/draft")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		var out flowDraft
+		if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+
+	finishRun(t, st, first.ID, domain.RunSucceeded, "Plan then work.\n```json\n"+`{"steps": [{"kind": "plan"}, {"kind": "work"}]}`+"\n```")
+	retry := poll()
+	if retry.Status != "drafting" || retry.Attempt != 2 || retry.RunID == first.ID {
+		t.Fatalf("retry = %+v", retry)
+	}
+	second, _ := st.GetRun(ctx, retry.RunID)
+	if !strings.Contains(second.Prompt, "before a person confirms") {
+		t.Fatalf("fix prompt lacks the problems: %q", second.Prompt)
+	}
+
+	finishRun(t, st, second.ID, domain.RunSucceeded, "Fixed.\n```json\n"+
+		`{"steps": [{"kind": "plan"}, {"kind": "confirm", "when": ["feature"]}, {"kind": "work"}, {"kind": "review", "maxRounds": 2}]}`+"\n```")
+	ready := poll()
+	if ready.Status != "ready" || len(ready.Errors) != 0 || ready.Flow == nil || len(ready.Flow.Steps) != 4 || ready.Notes != "Fixed." {
+		t.Fatalf("ready = %+v", ready)
+	}
+	if g, _ := st.GetGroup(ctx, group.ID); g.Flow != nil {
+		t.Fatal("a draft was saved without a person")
+	}
+}
