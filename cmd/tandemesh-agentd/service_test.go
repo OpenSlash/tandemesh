@@ -60,3 +60,28 @@ func (b *syncBuffer) String() string {
 	defer b.mu.Unlock()
 	return b.buf.String()
 }
+
+func TestRemoveStateTakesProgressAndNodeAlong(t *testing.T) {
+	dir := t.TempDir()
+	state := filepath.Join(dir, "agentd.json")
+	desktop := filepath.Join(dir, "desktop-agentd.json")
+	for _, f := range []string{state, progressPath(state), desktop, filepath.Join(dir, "tailscale-agentd", "tailscaled.state")} {
+		if err := os.MkdirAll(filepath.Dir(f), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(f, []byte("{}"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var out bytes.Buffer
+	removeState(&out, state)
+	for _, gone := range []string{state, progressPath(state), filepath.Join(dir, "tailscale-agentd")} {
+		if _, err := os.Stat(gone); !os.IsNotExist(err) {
+			t.Fatalf("%s still there", gone)
+		}
+	}
+	// The desktop app's agentd keeps its own tokens beside it.
+	if _, err := os.Stat(desktop); err != nil {
+		t.Fatalf("desktop state removed: %v", err)
+	}
+}

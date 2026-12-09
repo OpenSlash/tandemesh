@@ -211,17 +211,32 @@ func cmdUninstall(stdout, stderr io.Writer) int {
 		run("schtasks", "/Delete", "/TN", windowsTask, "/F")
 		fmt.Fprintln(stdout, "removed the logon task")
 	}
-	path := defaultStatePath()
-	if v := os.Getenv("TANDEMESH_AGENTD_STATE"); v != "" {
-		path = v
-	}
-	removeFile(stdout, path)
+	removeState(stdout, agentdStatePath())
 	// Only the copy the installer placed; a desktop app bundles its own.
 	if exe, err := os.Executable(); err == nil && exe == installedBinary() {
 		removeFile(stdout, exe)
 	}
 	fmt.Fprintln(stdout, "The plane still lists this machine; remove it on the Hosts page.")
 	return 0
+}
+
+// removeState removes what agentd keeps next to its state file: the machine
+// tokens, the join progress and the default Tailscale node. A node kept with
+// -tailscale-dir elsewhere is left alone; agentd does not know it here.
+func removeState(stdout io.Writer, path string) {
+	if path == "" {
+		return
+	}
+	removeFile(stdout, path)
+	removeFile(stdout, progressPath(path))
+	node := filepath.Join(filepath.Dir(path), "tailscale-agentd")
+	if _, err := os.Stat(node); err == nil {
+		if err := os.RemoveAll(node); err != nil {
+			fmt.Fprintln(stdout, "could not remove", node+":", err)
+		} else {
+			fmt.Fprintln(stdout, "removed", node)
+		}
+	}
 }
 
 func removeFile(stdout io.Writer, path string) {

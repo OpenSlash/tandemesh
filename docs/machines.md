@@ -216,8 +216,9 @@ When a machine's agentd does not match the plane's version, **Machines** says so
 tandemesh-agentd status      # the service, where it is in joining, and the planes it joined
 tandemesh-agentd wait        # wait until it has joined, showing any Tailscale sign-in link
 tandemesh-agentd logs        # follow the log
-tandemesh-agentd uninstall   # remove the service, saved tokens and the binary
+tandemesh-agentd uninstall   # remove the service, saved tokens, Tailscale node and the binary
 ```
 
 On Windows run `"%LOCALAPPDATA%\Tandemesh\tandemesh-agentd.exe"` with the same commands.
-After uninstalling, remove the machine on the **Hosts** page.
+After uninstalling, remove the machine on the **Hosts** page, and for a Tailscale join the device
+in the Tailscale admin console.
