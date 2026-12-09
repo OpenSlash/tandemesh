@@ -68,7 +68,6 @@ func TestAgentAndBindingCRUD(t *testing.T) {
 		Name:        "fix-bug",
 		Backend:     "claude",
 		Skills:      []string{"go"},
-		Repos:       []string{"acme/api"},
 		Tools:       map[string]any{"ask": []any{"push"}},
 	}
 	if err := st.UpsertAgent(ctx, agent); err != nil {

@@ -128,18 +128,50 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Workspace" }
         "403": { description: Not an admin }
+  /api/v1/assistant:
+    get:
+      summary: The plane's assistant
+      description: The assistant is left out of agent lists and belongs to no workspace's work.
+      responses:
+        "200":
+          description: The assistant, or null before it is set up
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  agent: { allOf: [{ $ref: "#/components/schemas/Agent" }], nullable: true }
+    put:
+      summary: Set up the assistant or move it to another machine or runtime
+      description: The only way to make an agent the assistant; the agent endpoints never set a role.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [backend]
+              properties:
+                name: { type: string }
+                machineId: { type: string }
+                backend: { type: string }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { type: object, properties: { agent: { $ref: "#/components/schemas/Agent" } } }
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { type: object, properties: { agent: { $ref: "#/components/schemas/Agent" } } }
   /api/v1/agents:
     get:
       summary: List agents
       parameters:
         - { name: workspace, in: query, description: Only agents serving this workspace, schema: { type: string } }
-        - name: role
-          in: query
-          description: >-
-            Only agents with this role. Without it the assistant (role assistant)
-            is left out: it belongs to no workspace and is reached from its own
-            conversations.
-          schema: { type: string }
+        - { name: role, in: query, description: "Only agents with this role; without it the assistant is left out (see /api/v1/assistant)", schema: { type: string } }
       responses:
         "200":
           description: Agents
@@ -1965,11 +1997,9 @@ components:
         name: { type: string }
         instructions: { type: string }
         backend: { type: string, description: Runtime id, e.g. claude }
-        role: { type: string }
-        capabilities: { type: array, items: { type: string } }
+        role: { type: string, description: "Set only on the assistant (assistant); read-only" }
         model: { type: string }
         skills: { type: array, items: { type: string } }
-        repos: { type: array, items: { type: string } }
         sessionMode: { type: string, enum: ["off", task, agent] }
         tools: { type: object, additionalProperties: true, description: "Tool settings, e.g. {\"mcp\": [...]}" }
         createdAt: { type: string, format: date-time }
@@ -1983,11 +2013,8 @@ components:
         name: { type: string }
         instructions: { type: string }
         backend: { type: string }
-        role: { type: string }
-        capabilities: { type: array, items: { type: string } }
         model: { type: string }
         skills: { type: array, items: { type: string } }
-        repos: { type: array, items: { type: string } }
         tools: { type: object, additionalProperties: true }
         sessionMode: { type: string, enum: ["off", task, agent] }
     Runtime:

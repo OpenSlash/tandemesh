@@ -62,12 +62,15 @@ func TestAssistantRunsGetThePlaneToolsOverTheHTTPLease(t *testing.T) {
 	ts, st := newAssistantPlane(t)
 	ctx := t.Context()
 	mtk := testMachineToken(t, st, "mch_desk")
-	status, created := call(t, http.MethodPost, ts.URL+"/api/v1/agents", "desk-token", map[string]any{
-		"name": "Assistant", "backend": "claude", "role": assistant.Role,
-		"tools": map[string]any{"approval": map[string]any{"ask": []string{"Bash"}}},
-	})
+	status, out := call(t, http.MethodPut, ts.URL+"/api/v1/assistant", "desk-token", map[string]any{"backend": "claude"})
 	if status != http.StatusCreated {
-		t.Fatalf("create assistant = %d %v", status, created)
+		t.Fatalf("create assistant = %d %v", status, out)
+	}
+	created := out["agent"].(map[string]any)
+	stored, _ := st.GetAgent(ctx, created["id"].(string))
+	stored.Tools = map[string]any{"approval": map[string]any{"ask": []string{"Bash"}}}
+	if err := st.UpsertAgent(ctx, stored); err != nil {
+		t.Fatal(err)
 	}
 	status, sess := call(t, http.MethodPost, ts.URL+"/api/v1/sessions", "desk-token", map[string]any{"workspaceId": "ws_default", "mode": "chat", "agentId": created["id"]})
 	if status/100 != 2 {
@@ -121,13 +124,23 @@ func TestAssistantRunsGetThePlaneToolsOverTheHTTPLease(t *testing.T) {
 // is reached only from its own conversations.
 func TestAssistantIsHiddenAndBelongsToNoWorkspace(t *testing.T) {
 	ts, _ := newAssistantPlane(t)
-	status, created := call(t, http.MethodPost, ts.URL+"/api/v1/agents", "desk-token", map[string]any{
-		"name": "Assistant", "backend": "claude", "role": assistant.Role, "workspaceIds": []string{"ws_default"},
-	})
-	if status != http.StatusCreated {
-		t.Fatalf("create assistant = %d %v", status, created)
+	// Only its own endpoint makes an agent the assistant.
+	if status, out := call(t, http.MethodPost, ts.URL+"/api/v1/agents", "desk-token", map[string]any{
+		"name": "Assistant", "backend": "claude", "role": assistant.Role,
+	}); status != http.StatusBadRequest {
+		t.Fatalf("agent with a role = %d %v", status, out)
 	}
-	id := created["id"].(string)
+	status, out := call(t, http.MethodPut, ts.URL+"/api/v1/assistant", "desk-token", map[string]any{"backend": "claude"})
+	if status != http.StatusCreated {
+		t.Fatalf("create assistant = %d %v", status, out)
+	}
+	id := out["agent"].(map[string]any)["id"].(string)
+	if status, out := call(t, http.MethodPut, ts.URL+"/api/v1/assistant", "desk-token", map[string]any{"backend": "codex"}); status != http.StatusOK || out["agent"].(map[string]any)["id"] != id {
+		t.Fatalf("move assistant = %d %v", status, out)
+	}
+	if status, out := call(t, http.MethodPut, ts.URL+"/api/v1/agents/"+id, "desk-token", map[string]any{"name": "x", "backend": "claude"}); status != http.StatusBadRequest {
+		t.Fatalf("generic update of the assistant = %d %v", status, out)
+	}
 	listed := func(query string) bool {
 		_, out := call(t, http.MethodGet, ts.URL+"/api/v1/agents?"+query, "desk-token", nil)
 		items, _ := out["items"].([]any)
@@ -143,6 +156,9 @@ func TestAssistantIsHiddenAndBelongsToNoWorkspace(t *testing.T) {
 	}
 	if !listed("workspace=all&role=assistant") {
 		t.Fatal("assistant not found by its role")
+	}
+	if _, out := call(t, http.MethodGet, ts.URL+"/api/v1/assistant", "desk-token", nil); out["agent"].(map[string]any)["id"] != id {
+		t.Fatalf("assistant = %v", out)
 	}
 	if status, out := call(t, http.MethodPost, ts.URL+"/api/v1/automations", "desk-token", map[string]any{
 		"workspaceId": "ws_default", "kind": "schedule", "name": "triage", "schedule": "0 9 * * 1-5", "agentId": id, "prompt": "triage",

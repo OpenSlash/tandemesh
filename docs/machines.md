@@ -197,8 +197,6 @@ taking its machine down ends as failed. A run that lost its machine and is waiti
 queue with no session to continue shows under **Needs you** as interrupted and is posted once to
 your chat; the item closes when the run starts again. A run that will resume is not posted.
 
-To keep an agent from resuming, give it the capability `resume:never`.
-
 ## Upgrade
 
 When a machine's agentd does not match the plane's version, **Machines** says so:

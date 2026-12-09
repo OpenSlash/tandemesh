@@ -417,6 +417,8 @@ func (s *Server) Router() http.Handler {
 		r.Get("/agentd/machine-jobs/{machineId}", s.agentdMachineJobs)
 		r.Post("/agentd/machine-jobs/{machineId}/{id}", s.agentdMachineJobResult)
 
+		r.Get("/assistant", s.getAssistant)
+		r.Put("/assistant", s.putAssistant)
 		r.Get("/agents", s.listAgents)
 		r.Post("/agents", s.createAgent)
 		r.Get("/agents/{id}", s.getAgent)

@@ -20,11 +20,8 @@ type agentRequest struct {
 	Name         string         `json:"name"`
 	Instructions string         `json:"instructions"`
 	Backend      string         `json:"backend"`
-	Role         string         `json:"role"`
-	Capabilities []string       `json:"capabilities"`
 	Model        string         `json:"model"`
 	Skills       []string       `json:"skills"`
-	Repos        []string       `json:"repos"`
 	Tools        map[string]any `json:"tools"`
 	SessionMode  string         `json:"sessionMode"`
 }
@@ -99,8 +96,8 @@ func (s *Server) listAgents(w http.ResponseWriter, r *http.Request) {
 		}
 		agents = filtered
 	}
-	// The assistant is listed only when asked for by role, so it stays out
-	// of agent lists and pickers.
+	// The assistant stays out of agent lists and pickers; role=assistant
+	// still finds it for clients that look it up that way (read-only).
 	role := r.URL.Query().Get("role")
 	kept := make([]*domain.Agent, 0, len(agents))
 	for _, agent := range agents {
@@ -109,6 +106,100 @@ func (s *Server) listAgents(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": kept})
+}
+
+// findAssistant returns the plane's assistant agent, or nil before one is set up.
+func (s *Server) findAssistant(ctx context.Context) (*domain.Agent, error) {
+	agents, err := s.store.ListAgents(ctx, "")
+	if err != nil {
+		return nil, err
+	}
+	for _, agent := range agents {
+		if agent.Role == assistant.Role {
+			return agent, nil
+		}
+	}
+	return nil, nil
+}
+
+type assistantResponse struct {
+	Agent *domain.Agent `json:"agent"`
+}
+
+func (s *Server) getAssistant(w http.ResponseWriter, r *http.Request) {
+	if !s.requireWorkspace(w, r, assistantWorkspace) {
+		return
+	}
+	agent, err := s.findAssistant(r.Context())
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, assistantResponse{Agent: agent})
+}
+
+type assistantRequest struct {
+	Name      string `json:"name"`
+	MachineID string `json:"machineId"`
+	Backend   string `json:"backend"`
+}
+
+// assistantWorkspace holds the assistant's conversations; no workspace's work can use it.
+const assistantWorkspace = "ws_default"
+
+// putAssistant sets up the assistant or moves it to another machine or runtime.
+// Only this endpoint makes an agent the assistant: the agent API never sets a role.
+func (s *Server) putAssistant(w http.ResponseWriter, r *http.Request) {
+	if !s.requireWorkspace(w, r, assistantWorkspace) {
+		return
+	}
+	var req assistantRequest
+	if err := decodeJSON(w, r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, "E_BODY", err.Error())
+		return
+	}
+	if strings.TrimSpace(req.Backend) == "" {
+		writeErr(w, http.StatusBadRequest, "E_BACKEND", "backend is required")
+		return
+	}
+	if req.MachineID != "" {
+		machine, err := s.store.GetMachine(r.Context(), req.MachineID)
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+			return
+		}
+		if machine == nil {
+			writeErr(w, http.StatusBadRequest, "E_MACHINE", "machine not found")
+			return
+		}
+	}
+	agent, err := s.findAssistant(r.Context())
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+		return
+	}
+	status := http.StatusOK
+	if agent == nil {
+		status = http.StatusCreated
+		agent = &domain.Agent{
+			ID: "agt_" + ulid.Make().String(), Role: assistant.Role, Name: "Assistant",
+			WorkspaceID: assistantWorkspace, WorkspaceIDs: []string{assistantWorkspace}, SessionMode: "off",
+		}
+	}
+	if name := strings.TrimSpace(req.Name); name != "" {
+		agent.Name = name
+	}
+	agent.MachineID = req.MachineID
+	agent.Backend = req.Backend
+	if err := s.store.UpsertAgent(r.Context(), agent); err != nil {
+		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+		return
+	}
+	if err := s.store.SetAgentWorkspaces(r.Context(), agent.ID, []string{assistantWorkspace}); err != nil {
+		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+		return
+	}
+	writeJSON(w, status, assistantResponse{Agent: agent})
 }
 
 func (s *Server) createAgent(w http.ResponseWriter, r *http.Request) {
@@ -174,11 +265,8 @@ func (s *Server) createAgent(w http.ResponseWriter, r *http.Request) {
 		Name:         req.Name,
 		Instructions: req.Instructions,
 		Backend:      req.Backend,
-		Role:         req.Role,
-		Capabilities: req.Capabilities,
 		Model:        req.Model,
 		Skills:       req.Skills,
-		Repos:        req.Repos,
 		Tools:        req.Tools,
 		SessionMode:  normalizeSessionMode(req.SessionMode),
 	}
@@ -228,6 +316,10 @@ func (s *Server) updateAgent(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusForbidden, "E_FORBIDDEN", "not a member of any assigned workspace")
 		return
 	}
+	if existing.Role == assistant.Role {
+		writeErr(w, http.StatusBadRequest, "E_ASSISTANT", "the assistant is set up through /api/v1/assistant")
+		return
+	}
 	var req agentRequest
 	if err := decodeJSON(w, r, &req); err != nil {
 		writeErr(w, http.StatusBadRequest, "E_BODY", err.Error())
@@ -267,11 +359,8 @@ func (s *Server) updateAgent(w http.ResponseWriter, r *http.Request) {
 	if req.Backend != "" {
 		existing.Backend = req.Backend
 	}
-	existing.Role = req.Role
-	existing.Capabilities = req.Capabilities
 	existing.Model = req.Model
 	existing.Skills = req.Skills
-	existing.Repos = req.Repos
 	existing.Tools = req.Tools
 	existing.SessionMode = normalizeSessionMode(req.SessionMode)
 	existing.MachineID = req.MachineID

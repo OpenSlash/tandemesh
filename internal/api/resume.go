@@ -3,7 +3,6 @@ package api
 import (
 	"context"
 	"net/http"
-	"slices"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -12,10 +11,6 @@ import (
 	"github.com/OpenSlash/tandemesh/internal/scheduler"
 	"github.com/OpenSlash/tandemesh/internal/store"
 )
-
-// resumeNever is the agent capability that opts an agent out of resume, for
-// one that declares loadSession but does not keep its sessions.
-const resumeNever = "resume:never"
 
 func (s *Server) requeuePolicy() store.RequeuePolicy {
 	return store.RequeuePolicy{Now: time.Now().UTC(), MaxAttempts: s.cfg.MaxAttempts, Grace: s.cfg.ResumeGrace}
@@ -36,9 +31,6 @@ func (s *Server) captureBackendSession(ctx context.Context, runID string, payloa
 		if err := s.store.RecordSessionRun(ctx, run.SessionID, backendID, runID); err != nil {
 			s.log.Warn("record backend session", "run", runID, "err", err)
 		}
-	}
-	if a, err := s.store.GetAgent(ctx, run.AgentID); err == nil && a != nil && slices.Contains(a.Capabilities, resumeNever) {
-		return
 	}
 	if err := s.store.SetRunBackendSession(ctx, runID, backendID); err != nil {
 		s.log.Warn("record run backend session", "run", runID, "err", err)

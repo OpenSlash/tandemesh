@@ -6,7 +6,6 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
-	"strings"
 	"time"
 
 	"github.com/OpenSlash/tandemesh/internal/agent"
@@ -161,19 +160,17 @@ func (s *Scheduler) Tick(ctx context.Context) {
 		}
 		machineID := ""
 		backend := run.AgentID
-		var nodeLabels []string
 		if agent, err := s.store.GetAgent(ctx, run.AgentID); err == nil && agent != nil {
 			machineID = agent.MachineID
 			if agent.Backend != "" {
 				backend = agent.Backend
 			}
-			nodeLabels = nodeSelectors(agent.Capabilities)
 		}
 		if run.AffinityMachineID != "" {
 			// Only that machine has the agent session and the worktree.
 			machineID = run.AffinityMachineID
 		}
-		m := pickMachine(machines, busy, backend, machineID, nodeLabels)
+		m := pickMachine(machines, busy, backend, machineID)
 		if m == nil {
 			continue // no machine for this run; try the next one
 		}
@@ -331,7 +328,7 @@ func extractAskTools(tools map[string]any) []string {
 	return out
 }
 
-func pickMachine(machines []*domain.Machine, busy map[string]int, agentID, preferred string, required []string) *domain.Machine {
+func pickMachine(machines []*domain.Machine, busy map[string]int, agentID, preferred string) *domain.Machine {
 	var best *domain.Machine
 	bestLoad := 0.0
 	bestBusy := 0
@@ -354,9 +351,6 @@ func pickMachine(machines []*domain.Machine, busy map[string]int, agentID, prefe
 			continue
 		}
 		if !machineSupports(m, agentID) {
-			continue
-		}
-		if !hasAllLabels(m.Labels, required) {
 			continue
 		}
 		ratio := float64(load) / float64(capacity)
@@ -392,36 +386,6 @@ func (s *Scheduler) markStaleMachines(ctx context.Context, now time.Time) {
 	}
 }
 
-// nodeSelectors extracts node label constraints from agent capabilities.
-// Only capabilities prefixed with "node:" participate in scheduling.
-func nodeSelectors(capabilities []string) []string {
-	var out []string
-	for _, c := range capabilities {
-		if strings.HasPrefix(c, "node:") {
-			if label := strings.TrimSpace(strings.TrimPrefix(c, "node:")); label != "" {
-				out = append(out, label)
-			}
-		}
-	}
-	return out
-}
-
-// hasAllLabels reports whether every required label exists on the machine.
-func hasAllLabels(available, required []string) bool {
-	if len(required) == 0 {
-		return true
-	}
-	set := make(map[string]struct{}, len(available))
-	for _, l := range available {
-		set[l] = struct{}{}
-	}
-	for _, r := range required {
-		if _, ok := set[r]; !ok {
-			return false
-		}
-	}
-	return true
-}
 func hasAgents(available []string, wanted string) bool {
 	if wanted == "" || len(available) == 0 {
 		return true

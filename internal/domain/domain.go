@@ -327,22 +327,21 @@ const (
 // Agent is a persistent agent configuration. It is not a process: runs bind to
 // an agent, and the agent selects a runner backend.
 type Agent struct {
-	ID           string         `json:"id"`
-	WorkspaceID  string         `json:"workspaceId"`
-	WorkspaceIDs []string       `json:"workspaceIds,omitempty"`
-	MachineID    string         `json:"machineId,omitempty"`
-	Name         string         `json:"name"`
-	Instructions string         `json:"instructions"`
-	Backend      string         `json:"backend"`
-	Role         string         `json:"role"`
-	Capabilities []string       `json:"capabilities"`
-	Model        string         `json:"model"`
-	Skills       []string       `json:"skills"`
-	Repos        []string       `json:"repos"`
-	SessionMode  string         `json:"sessionMode,omitempty"`
-	Tools        map[string]any `json:"tools"`
-	CreatedAt    time.Time      `json:"createdAt"`
-	UpdatedAt    time.Time      `json:"updatedAt"`
+	ID           string   `json:"id"`
+	WorkspaceID  string   `json:"workspaceId"`
+	WorkspaceIDs []string `json:"workspaceIds,omitempty"`
+	MachineID    string   `json:"machineId,omitempty"`
+	Name         string   `json:"name"`
+	Instructions string   `json:"instructions"`
+	Backend      string   `json:"backend"`
+	// Role marks Tandemesh's own agents (the assistant); the API never sets it.
+	Role        string         `json:"role,omitempty"`
+	Model       string         `json:"model"`
+	Skills      []string       `json:"skills"`
+	SessionMode string         `json:"sessionMode,omitempty"`
+	Tools       map[string]any `json:"tools"`
+	CreatedAt   time.Time      `json:"createdAt"`
+	UpdatedAt   time.Time      `json:"updatedAt"`
 }
 
 // Trigger kinds for event automations.

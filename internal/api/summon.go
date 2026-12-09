@@ -42,11 +42,7 @@ func (s *Server) summonAgent(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 		return
 	}
-	repo := task.Instance
-	if len(agent.Repos) > 0 {
-		repo = agent.Repos[0]
-	}
-	run, err := s.createTaskRun(r.Context(), task, agent.ID, "lead", repo, "", prompt)
+	run, err := s.createTaskRun(r.Context(), task, agent.ID, "lead", task.Instance, "", prompt)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "E_RUN", err.Error())
 		return
@@ -78,21 +74,8 @@ func (s *Server) pickAgent(ctx context.Context, task *domain.Task) (*domain.Agen
 			continue
 		}
 		score := 0
-		for _, cap := range agent.Capabilities {
-			if cap != "" && strings.Contains(text, strings.ToLower(cap)) {
-				score += 3
-			}
-		}
 		for _, skill := range agent.Skills {
 			if skill != "" && strings.Contains(text, strings.ToLower(skill)) {
-				score += 2
-			}
-		}
-		if agent.Role != "" && strings.Contains(text, strings.ToLower(agent.Role)) {
-			score += 2
-		}
-		for _, repo := range agent.Repos {
-			if repo != "" && strings.Contains(strings.ToLower(task.Instance), strings.ToLower(repo)) {
 				score += 2
 			}
 		}

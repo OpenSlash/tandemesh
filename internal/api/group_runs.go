@@ -109,9 +109,6 @@ func (t *team) brief(agentID, role string) string {
 			role = domain.RoleLead
 		}
 		fmt.Fprintf(&b, "- %s (id %s, %s)", t.name(m.AgentID), m.AgentID, role)
-		if agent := t.agents[m.AgentID]; agent != nil && len(agent.Capabilities) > 0 {
-			b.WriteString(": " + strings.Join(agent.Capabilities, ", "))
-		}
 		b.WriteString("\n")
 	}
 	if len(t.memories) > 0 {

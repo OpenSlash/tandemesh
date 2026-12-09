@@ -1653,39 +1653,37 @@ func (s *Store) UpsertAgent(ctx context.Context, a *domain.Agent) error {
 		a.WorkspaceID = "ws_default"
 	}
 	skills, _ := json.Marshal(a.Skills)
-	repos, _ := json.Marshal(a.Repos)
 	tools, _ := json.Marshal(a.Tools)
-	caps, _ := json.Marshal(a.Capabilities)
 	now := time.Now().UTC()
 	if a.CreatedAt.IsZero() {
 		a.CreatedAt = now
 	}
 	a.UpdatedAt = now
 	_, err := s.db.ExecContext(ctx, `
-		INSERT INTO agents (id, workspace_id, machine_id, name, instructions, backend, role, capabilities_json, model, skills_json, repos_json, tools_json, session_mode, created_at_ms, updated_at_ms)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+		INSERT INTO agents (id, workspace_id, machine_id, name, instructions, backend, role, model, skills_json, tools_json, session_mode, created_at_ms, updated_at_ms)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
 		ON CONFLICT(id) DO UPDATE SET
 			machine_id = excluded.machine_id,
 			workspace_id = excluded.workspace_id,
 			name = excluded.name, instructions = excluded.instructions, backend = excluded.backend,
-			role = excluded.role, capabilities_json = excluded.capabilities_json,
-			model = excluded.model, skills_json = excluded.skills_json, repos_json = excluded.repos_json,
+			role = excluded.role,
+			model = excluded.model, skills_json = excluded.skills_json,
 			tools_json = excluded.tools_json, session_mode = excluded.session_mode, updated_at_ms = excluded.updated_at_ms`,
-		a.ID, a.WorkspaceID, a.MachineID, a.Name, a.Instructions, a.Backend, a.Role, string(caps), a.Model, string(skills), string(repos), string(tools), a.SessionMode, ms(a.CreatedAt), ms(a.UpdatedAt))
+		a.ID, a.WorkspaceID, a.MachineID, a.Name, a.Instructions, a.Backend, a.Role, a.Model, string(skills), string(tools), a.SessionMode, ms(a.CreatedAt), ms(a.UpdatedAt))
 	return err
 }
 
 // GetAgent returns one agent or nil.
 func (s *Store) GetAgent(ctx context.Context, id string) (*domain.Agent, error) {
 	var (
-		a                   domain.Agent
-		skills, repos, caps string
-		tools               string
-		created, upd        int64
+		a            domain.Agent
+		skills       string
+		tools        string
+		created, upd int64
 	)
-	err := s.db.QueryRowContext(ctx, `SELECT id, workspace_id, machine_id, name, instructions, backend, role, capabilities_json, model, skills_json, repos_json, tools_json, session_mode, created_at_ms, updated_at_ms
+	err := s.db.QueryRowContext(ctx, `SELECT id, workspace_id, machine_id, name, instructions, backend, role, model, skills_json, tools_json, session_mode, created_at_ms, updated_at_ms
 		FROM agents WHERE id = ?`, id).
-		Scan(&a.ID, &a.WorkspaceID, &a.MachineID, &a.Name, &a.Instructions, &a.Backend, &a.Role, &caps, &a.Model, &skills, &repos, &tools, &a.SessionMode, &created, &upd)
+		Scan(&a.ID, &a.WorkspaceID, &a.MachineID, &a.Name, &a.Instructions, &a.Backend, &a.Role, &a.Model, &skills, &tools, &a.SessionMode, &created, &upd)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
@@ -1693,9 +1691,7 @@ func (s *Store) GetAgent(ctx context.Context, id string) (*domain.Agent, error) 
 		return nil, err
 	}
 	_ = json.Unmarshal([]byte(skills), &a.Skills)
-	_ = json.Unmarshal([]byte(repos), &a.Repos)
 	_ = json.Unmarshal([]byte(tools), &a.Tools)
-	_ = json.Unmarshal([]byte(caps), &a.Capabilities)
 	a.CreatedAt = fromMS(created)
 	a.UpdatedAt = fromMS(upd)
 	if err := s.attachAgentWorkspaces(ctx, []*domain.Agent{&a}); err != nil {
@@ -1706,7 +1702,7 @@ func (s *Store) GetAgent(ctx context.Context, id string) (*domain.Agent, error) 
 
 // ListAgents returns agents in a workspace ordered by name.
 func (s *Store) ListAgents(ctx context.Context, workspaceID string) ([]*domain.Agent, error) {
-	q := `SELECT id, workspace_id, machine_id, name, instructions, backend, role, capabilities_json, model, skills_json, repos_json, tools_json, session_mode, created_at_ms, updated_at_ms FROM agents`
+	q := `SELECT id, workspace_id, machine_id, name, instructions, backend, role, model, skills_json, tools_json, session_mode, created_at_ms, updated_at_ms FROM agents`
 	args := []any{}
 	if workspaceID != "" {
 		q += ` WHERE workspace_id = ? OR EXISTS (SELECT 1 FROM agent_workspaces aw WHERE aw.agent_id = agents.id AND aw.workspace_id = ?)`
@@ -1721,18 +1717,16 @@ func (s *Store) ListAgents(ctx context.Context, workspaceID string) ([]*domain.A
 	var out []*domain.Agent
 	for rows.Next() {
 		var (
-			a                   domain.Agent
-			skills, repos, caps string
-			tools               string
-			created, upd        int64
+			a            domain.Agent
+			skills       string
+			tools        string
+			created, upd int64
 		)
-		if err := rows.Scan(&a.ID, &a.WorkspaceID, &a.MachineID, &a.Name, &a.Instructions, &a.Backend, &a.Role, &caps, &a.Model, &skills, &repos, &tools, &a.SessionMode, &created, &upd); err != nil {
+		if err := rows.Scan(&a.ID, &a.WorkspaceID, &a.MachineID, &a.Name, &a.Instructions, &a.Backend, &a.Role, &a.Model, &skills, &tools, &a.SessionMode, &created, &upd); err != nil {
 			return nil, err
 		}
 		_ = json.Unmarshal([]byte(skills), &a.Skills)
-		_ = json.Unmarshal([]byte(repos), &a.Repos)
 		_ = json.Unmarshal([]byte(tools), &a.Tools)
-		_ = json.Unmarshal([]byte(caps), &a.Capabilities)
 		a.CreatedAt = fromMS(created)
 		a.UpdatedAt = fromMS(upd)
 		out = append(out, &a)
