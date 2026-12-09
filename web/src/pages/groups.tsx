@@ -9,6 +9,7 @@ import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { Dialog, DialogContent, DialogTrigger } from '../components/ui/dialog'
 import { NewAgentDialog } from './agents'
+import { CharterEditor, charterToDisplay } from '../components/charter-editor'
 
 const ROLES = ['lead', 'implementer', 'reviewer'] as const
 const textarea =
@@ -31,6 +32,8 @@ export default function GroupsPage() {
   })
   const groups = data?.items ?? []
   const active = groups.find((g) => g.id === selected) ?? groups[0]
+  const { data: agentsData } = useQuery({ queryKey: ['agents', workspaceId], queryFn: () => api.agents(workspaceId) })
+  const agentName = (id: string) => agentsData?.items.find((a) => a.id === id)?.name ?? id
 
   const create = useMutation({
     mutationFn: () => api.createGroup({ workspaceId, name, description }),
@@ -108,7 +111,7 @@ export default function GroupsPage() {
                 <UsersRound className="h-3.5 w-3.5 text-muted" />
                 <span className="truncate text-[12.5px]">{group.name}</span>
               </div>
-              {group.description && <p className="mt-0.5 truncate text-[11px] text-muted">{group.description}</p>}
+              {group.description && <p className="mt-0.5 truncate text-[11px] text-muted">{charterToDisplay(group.description, agentName)}</p>}
             </button>
           ))}
           {!isLoading && groups.length === 0 && <p className="text-[12px] text-muted">{t('groups.empty')}</p>}
@@ -208,16 +211,18 @@ function GroupDetail({ group, onDeleted }: { group: Group; onDeleted: () => void
             <Trash2 className="h-3.5 w-3.5" /> {t('common.delete')}
           </Button>
         </div>
-        <label className="mt-3 block text-[12px] text-muted">
+        <div className="mt-3 text-[12px] text-muted">
           {t('groups.instructions')}
-          <textarea
+          <CharterEditor
             className={textarea}
             rows={6}
             value={description}
             placeholder={t('groups.instructionsPlaceholder')}
-            onChange={(e) => setDescription(e.target.value)}
+            onChange={setDescription}
+            members={members.map((m) => ({ id: m.agentId, name: agentName(m.agentId) }))}
+            nameOf={agentName}
           />
-        </label>
+        </div>
         <div className="mt-1 flex items-center justify-between">
           <span className="text-[10.5px] text-muted/70">{t('groups.instructionsHint')}</span>
           <Button size="sm" variant="primary" disabled={!dirty || !name.trim() || save.isPending} onClick={() => save.mutate()}>
