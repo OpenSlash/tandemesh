@@ -63,6 +63,17 @@ func (s *Server) createMemberIdentity(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "E_FIELDS", "memberId, provider and externalId are required")
 		return
 	}
+	// Admins may say who a member is on a platform, so work can be assigned
+	// to them, but a personal token is only ever its owner's to give.
+	if req.MemberID != s.actingUser(r) {
+		if !s.requireAdmin(w, r, workspaceID) {
+			return
+		}
+		if strings.TrimSpace(req.Token) != "" {
+			writeErr(w, http.StatusBadRequest, "E_TOKEN", "only the member can add their own token")
+			return
+		}
+	}
 	identity := &domain.MemberIdentity{
 		ID: "mid_" + ulid.Make().String(), WorkspaceID: workspaceID,
 		MemberID: req.MemberID, Provider: req.Provider, BaseURL: s.accountServer(req.Provider, req.BaseURL),
@@ -100,9 +111,9 @@ func (s *Server) deleteMemberIdentity(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "E_NOT_FOUND", "member identity not found")
 		return
 	}
-	// An account is its owner's to unlink, wherever it was linked.
-	if identity.MemberID != s.actingUser(r) {
-		writeErr(w, http.StatusForbidden, "E_FORBIDDEN", "only the member who linked this account can unlink it")
+	// An account is its owner's to unlink, wherever it was linked; admins
+	// may too, as they may link one for a member.
+	if identity.MemberID != s.actingUser(r) && !s.requireAdmin(w, r, identity.WorkspaceID) {
 		return
 	}
 	if _, err := s.store.DeleteMemberIdentity(r.Context(), identity.ID); err != nil {
