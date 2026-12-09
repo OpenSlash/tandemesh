@@ -11,6 +11,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/OpenSlash/tandemesh/internal/assistant"
 	"github.com/OpenSlash/tandemesh/internal/domain"
 	"github.com/OpenSlash/tandemesh/internal/history"
 )
@@ -228,6 +229,9 @@ func (s *Server) resumeSessionHistory(w http.ResponseWriter, r *http.Request) {
 	}
 	var agent *domain.Agent
 	for _, candidate := range agents {
+		if candidate.Role == assistant.Role {
+			continue // its conversations are its own; history goes to a workspace agent
+		}
 		if req.MachineID != "" && candidate.MachineID != req.MachineID {
 			continue
 		}

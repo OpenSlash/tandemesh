@@ -8,6 +8,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/oklog/ulid/v2"
 
+	"github.com/OpenSlash/tandemesh/internal/assistant"
 	"github.com/OpenSlash/tandemesh/internal/domain"
 )
 
@@ -47,7 +48,13 @@ func agentWorkspaces(agent *domain.Agent) []string {
 	return nil
 }
 
+// agentInWorkspace reports whether work in a workspace may use the agent.
+// The assistant belongs to none: it is reached from its own conversations,
+// never assigned tasks, automations or groups.
 func (s *Server) agentInWorkspace(agent *domain.Agent, workspaceID string) bool {
+	if agent.Role == assistant.Role {
+		return false
+	}
 	for _, id := range agentWorkspaces(agent) {
 		if id == workspaceID {
 			return true
@@ -92,10 +99,16 @@ func (s *Server) listAgents(w http.ResponseWriter, r *http.Request) {
 		}
 		agents = filtered
 	}
-	if agents == nil {
-		agents = []*domain.Agent{}
+	// The assistant is listed only when asked for by role, so it stays out
+	// of agent lists and pickers.
+	role := r.URL.Query().Get("role")
+	kept := make([]*domain.Agent, 0, len(agents))
+	for _, agent := range agents {
+		if agent.Role == role || (role == "" && agent.Role != assistant.Role) {
+			kept = append(kept, agent)
+		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": agents})
+	writeJSON(w, http.StatusOK, map[string]any{"items": kept})
 }
 
 func (s *Server) createAgent(w http.ResponseWriter, r *http.Request) {

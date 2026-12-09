@@ -133,6 +133,13 @@ paths:
       summary: List agents
       parameters:
         - { name: workspace, in: query, description: Only agents serving this workspace, schema: { type: string } }
+        - name: role
+          in: query
+          description: >-
+            Only agents with this role. Without it the assistant (role assistant)
+            is left out: it belongs to no workspace and is reached from its own
+            conversations.
+          schema: { type: string }
       responses:
         "200":
           description: Agents

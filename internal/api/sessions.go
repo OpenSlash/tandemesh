@@ -12,6 +12,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/oklog/ulid/v2"
 
+	"github.com/OpenSlash/tandemesh/internal/assistant"
 	"github.com/OpenSlash/tandemesh/internal/brand"
 	"github.com/OpenSlash/tandemesh/internal/domain"
 	"github.com/OpenSlash/tandemesh/internal/hub"
@@ -122,7 +123,9 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if agent != nil {
-			if !s.agentInWorkspace(agent, req.WorkspaceID) {
+			// The assistant's conversations live in its home workspace.
+			home := agent.Role == assistant.Role && agent.WorkspaceID == req.WorkspaceID
+			if !home && !s.agentInWorkspace(agent, req.WorkspaceID) {
 				writeErr(w, http.StatusBadRequest, "E_AGENT", "agent is not in this workspace")
 				return
 			}

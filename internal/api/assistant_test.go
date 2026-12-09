@@ -117,6 +117,43 @@ func TestAssistantRunsGetThePlaneToolsOverTheHTTPLease(t *testing.T) {
 	}
 }
 
+// The assistant stays out of agent lists and of every workspace's work: it
+// is reached only from its own conversations.
+func TestAssistantIsHiddenAndBelongsToNoWorkspace(t *testing.T) {
+	ts, _ := newAssistantPlane(t)
+	status, created := call(t, http.MethodPost, ts.URL+"/api/v1/agents", "desk-token", map[string]any{
+		"name": "Assistant", "backend": "claude", "role": assistant.Role, "workspaceIds": []string{"ws_default"},
+	})
+	if status != http.StatusCreated {
+		t.Fatalf("create assistant = %d %v", status, created)
+	}
+	id := created["id"].(string)
+	listed := func(query string) bool {
+		_, out := call(t, http.MethodGet, ts.URL+"/api/v1/agents?"+query, "desk-token", nil)
+		items, _ := out["items"].([]any)
+		for _, item := range items {
+			if item.(map[string]any)["id"] == id {
+				return true
+			}
+		}
+		return false
+	}
+	if listed("workspace=ws_default") || listed("workspace=all") {
+		t.Fatal("assistant listed among agents")
+	}
+	if !listed("workspace=all&role=assistant") {
+		t.Fatal("assistant not found by its role")
+	}
+	if status, out := call(t, http.MethodPost, ts.URL+"/api/v1/automations", "desk-token", map[string]any{
+		"workspaceId": "ws_default", "kind": "schedule", "name": "triage", "schedule": "0 9 * * 1-5", "agentId": id, "prompt": "triage",
+	}); status != http.StatusBadRequest || out["error"].(map[string]any)["code"] != "E_AGENT" {
+		t.Fatalf("automation on the assistant = %d %v", status, out)
+	}
+	if status, out := call(t, http.MethodPost, ts.URL+"/api/v1/sessions", "desk-token", map[string]any{"workspaceId": "ws_default", "mode": "chat", "agentId": id}); status/100 != 2 {
+		t.Fatalf("assistant conversation = %d %v", status, out)
+	}
+}
+
 func TestOtherAgentsGetNoPlaneTools(t *testing.T) {
 	ts, st := newAssistantPlane(t)
 	mtk := testMachineToken(t, st, "mch_desk")

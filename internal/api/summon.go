@@ -74,7 +74,7 @@ func (s *Server) pickAgent(ctx context.Context, task *domain.Task) (*domain.Agen
 	bestScore := -1
 	var best *domain.Agent
 	for _, agent := range agents {
-		if !agentAvailable(agent, online) {
+		if !agentAvailable(agent, online) || !s.agentInWorkspace(agent, task.WorkspaceID) {
 			continue
 		}
 		score := 0
