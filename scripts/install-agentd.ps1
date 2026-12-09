@@ -58,7 +58,12 @@ Invoke-WebRequest -UseBasicParsing "$ReleaseUrl/v$Version/$asset" -OutFile $tmp
 # Windows PowerShell cannot check the Ed25519 signature on the checksums;
 # agentd checks it on every upgrade, and this script is only as trustworthy
 # as where it was fetched from.
-$sums = (Invoke-WebRequest -UseBasicParsing "$ReleaseUrl/v$Version/agentd-checksums.txt").Content
+# GitHub serves it as application/octet-stream, for which Windows PowerShell
+# returns bytes as .Content; read it from a file instead.
+$sumsFile = "$tmp.sha256"
+Invoke-WebRequest -UseBasicParsing "$ReleaseUrl/v$Version/agentd-checksums.txt" -OutFile $sumsFile
+$sums = [IO.File]::ReadAllText($sumsFile)
+Remove-Item $sumsFile -Force
 $want = ($sums -split "`n" | Where-Object { $_ -match "\s\*?$([regex]::Escape($asset))\s*$" } | ForEach-Object { ($_ -split '\s+')[0] }) | Select-Object -First 1
 $got = (Get-FileHash -Algorithm SHA256 $tmp).Hash.ToLower()
 if (-not $want -or $want.ToLower() -ne $got) {
