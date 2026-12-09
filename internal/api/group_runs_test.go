@@ -506,3 +506,38 @@ func TestGroupWithAnInvalidFlowDoesNotStart(t *testing.T) {
 		t.Fatalf("status %d: %s", resp.StatusCode, msg)
 	}
 }
+
+func TestGroupFlowAPIChecksBeforeSaving(t *testing.T) {
+	ts, st, _ := newGroupTestServer(t)
+	group := groupWithMembers(t, ts.URL, [2]string{"claude", "lead"}, [2]string{"codex", "implementer"})
+	send := func(method string, body any) (int, string) {
+		raw, _ := json.Marshal(body)
+		req, _ := http.NewRequest(method, ts.URL+"/api/v1/groups/"+group.ID+"/flow", bytes.NewReader(raw))
+		req.Header.Set("Content-Type", "application/json")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		out, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, string(out)
+	}
+
+	if code, body := send(http.MethodGet, nil); code != http.StatusOK || !strings.Contains(body, `"custom":false`) || !strings.Contains(body, `"confirm"`) {
+		t.Fatalf("default: %d %s", code, body)
+	}
+	bad := map[string]any{"steps": []map[string]any{{"kind": "plan"}, {"kind": "work"}}}
+	if code, body := send(http.MethodPut, bad); code != http.StatusUnprocessableEntity || !strings.Contains(body, "before a person confirms") {
+		t.Fatalf("bad flow: %d %s", code, body)
+	}
+	if g, _ := st.GetGroup(t.Context(), group.ID); g.Flow != nil {
+		t.Fatal("an invalid flow was saved")
+	}
+	good := map[string]any{"steps": []map[string]any{{"kind": "plan"}, {"kind": "confirm", "when": []string{"feature"}}, {"kind": "work"}}}
+	if code, body := send(http.MethodPut, good); code != http.StatusOK || !strings.Contains(body, `"custom":true`) || !strings.Contains(body, `"confirm-2"`) {
+		t.Fatalf("good flow: %d %s", code, body)
+	}
+	if code, body := send(http.MethodDelete, nil); code != http.StatusOK || !strings.Contains(body, `"custom":false`) {
+		t.Fatalf("reset: %d %s", code, body)
+	}
+}

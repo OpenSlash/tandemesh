@@ -1462,6 +1462,50 @@ paths:
         - { name: agentId, in: path, required: true, schema: { type: string } }
       responses:
         "204": { description: Removed }
+  /api/v1/groups/{id}/flow:
+    get:
+      summary: The flow the group works tasks in
+      description: >-
+        The group's own flow when it set one, else the default (plan, confirm features,
+        work, review, summary). errors lists what is wrong with a saved flow for the
+        members the group has now; a group with errors does not start tasks.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: The flow in use
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GroupFlowView" }
+    put:
+      summary: Set the group's own flow
+      description: >-
+        Steps without an id get one. The flow is checked before it is saved: steps refer to
+        members, a plan comes first, features are confirmed before work, a review has work
+        before it and at most 5 rounds. Running tasks keep the flow they started with.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GroupFlow" }
+      responses:
+        "200":
+          description: The saved flow
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GroupFlowView" }
+        "422": { description: "E_FLOW: the flow failed its checks; error.errors lists every problem" }
+    delete:
+      summary: Go back to the default flow
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: The default flow
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GroupFlowView" }
   /api/v1/groups/{id}/memories:
     get:
       summary: List a group's memory, newest first
@@ -1924,6 +1968,30 @@ components:
         clientSecret: { type: string, description: Masked; never the secret itself }
         callbackUrl: { type: string }
         registerUrl: { type: string }
+    GroupStep:
+      type: object
+      required: [kind]
+      properties:
+        id: { type: string }
+        kind: { type: string, enum: [plan, confirm, work, review, summary] }
+        agentId: { type: string, description: "Who does the step; empty: the lead plans and sums up, the plan says who works, the reviewer reviews" }
+        prompt: { type: string, description: What a work step with its own agent asks of it }
+        when:
+          type: array
+          description: Task kinds the step runs for; empty runs it for every task
+          items: { type: string, enum: [investigate, bug, feature] }
+        maxRounds: { type: integer, minimum: 0, maximum: 5, description: "Review only: work-review rounds, default 3" }
+    GroupFlow:
+      type: object
+      required: [steps]
+      properties:
+        steps: { type: array, items: { $ref: "#/components/schemas/GroupStep" } }
+    GroupFlowView:
+      type: object
+      properties:
+        flow: { $ref: "#/components/schemas/GroupFlow" }
+        custom: { type: boolean }
+        errors: { type: array, items: { type: string } }
     GroupMemory:
       type: object
       properties:
@@ -1950,6 +2018,9 @@ components:
               agentId: { type: string }
               task: { type: string }
               runId: { type: string }
+              step: { type: integer, description: Index of the flow step the part belongs to }
+        flow: { $ref: "#/components/schemas/GroupFlow" }
+        step: { type: integer, description: Index of the current step in flow }
         planRunId: { type: string }
         reviewRunId: { type: string }
         summaryRunId: { type: string }
