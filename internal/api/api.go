@@ -908,11 +908,14 @@ func (s *Server) registerMachine(w http.ResponseWriter, r *http.Request) {
 	machineID := "mch_" + ulid.Make().String()
 	if known {
 		machineID = knownID
-	} else if existing, err := s.store.GetMachineByName(r.Context(), req.Name); err != nil {
+	} else if name, existingID, err := s.claimMachineName(r.Context(), req.Name); err != nil {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 		return
-	} else if existing != nil {
-		machineID = existing.ID
+	} else {
+		req.Name = name
+		if existingID != "" {
+			machineID = existingID
+		}
 	}
 	m := &domain.Machine{
 		ID:             machineID,
@@ -949,6 +952,30 @@ func (s *Server) registerMachine(w http.ResponseWriter, r *http.Request) {
 	}
 	s.log.Info("machine registered", "machine", m.ID, "name", m.Name, "returning", known)
 	writeJSON(w, http.StatusCreated, registeredMachine{Machine: m, MachineToken: token})
+}
+
+// claimMachineName picks the name a machine without a machine token joins
+// under. An offline machine of that name is taken over, since that is a
+// reinstall that lost its token. An online one is another agentd — the
+// desktop's and a standalone one on the same host share the hostname — so the
+// newcomer gets the next free name instead of silently merging into it.
+func (s *Server) claimMachineName(ctx context.Context, name string) (string, string, error) {
+	for n := 1; ; n++ {
+		candidate := name
+		if n > 1 {
+			candidate = fmt.Sprintf("%s-%d", name, n)
+		}
+		existing, err := s.store.GetMachineByName(ctx, candidate)
+		if err != nil {
+			return "", "", fmt.Errorf("look up machine %q: %w", candidate, err)
+		}
+		if existing == nil {
+			return candidate, "", nil
+		}
+		if existing.Status != "online" {
+			return candidate, existing.ID, nil
+		}
+	}
 }
 
 func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request) {

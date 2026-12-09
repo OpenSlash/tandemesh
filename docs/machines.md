@@ -44,6 +44,10 @@ you the command.
 The token is used once. agentd keeps the machine token it gets in your user configuration
 directory (`tandemesh/agentd.json`) and joins with that after every restart, as the same machine.
 
+The machine is named after the host. If a machine of that name is still online — the desktop
+app on the same computer runs its own agentd — the new one joins as `<host>-2`. If that machine
+is offline, the new one takes its place, as after a reinstall that lost its token.
+
 ### Installer options
 
 | Shell | PowerShell | Environment | Effect |

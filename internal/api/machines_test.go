@@ -101,9 +101,12 @@ func TestRuntimeCatalog(t *testing.T) {
 }
 
 func TestMachineIdentityIsStable(t *testing.T) {
-	ts := newTestServer(t)
-	body := map[string]any{"token": "", "name": "stable-host", "agents": []string{"claude"}, "concurrency": 1}
+	ts, st := newTestServerWithStore(t)
+	body := map[string]any{"token": "test-join-token", "name": "stable-host", "agents": []string{"claude"}, "concurrency": 1}
 	first := postJSON[domain.Machine](t, ts.URL+"/api/v1/machines/register", body)
+	if err := st.SetMachineStatus(t.Context(), first.ID, "offline"); err != nil {
+		t.Fatal(err)
+	}
 	second := postJSON[domain.Machine](t, ts.URL+"/api/v1/machines/register", body)
 	if first.ID != second.ID {
 		t.Fatalf("ids differ: %s vs %s", first.ID, second.ID)
@@ -150,10 +153,14 @@ func TestMachineTakeover(t *testing.T) {
 
 func TestReRegisteringExitsStaleTerminals(t *testing.T) {
 	ts, st := newTestServerWithStore(t)
-	register := func() domain.Machine {
-		return postJSON[domain.Machine](t, ts.URL+"/api/v1/machines/register", map[string]any{"token": "test-join-token", "name": "build-01", "agents": []string{"claude"}})
+	type registered struct {
+		domain.Machine
+		MachineToken string `json:"machineToken"`
 	}
-	machine := register()
+	register := func(token string) registered {
+		return postJSON[registered](t, ts.URL+"/api/v1/machines/register", map[string]any{"token": token, "name": "build-01", "agents": []string{"claude"}})
+	}
+	machine := register("test-join-token")
 	ctx := t.Context()
 	running := &domain.TerminalSession{WorkspaceID: "ws_default", MachineID: machine.ID, Status: "running"}
 	pending := &domain.TerminalSession{WorkspaceID: "ws_default", MachineID: machine.ID, Status: "pending"}
@@ -162,12 +169,30 @@ func TestReRegisteringExitsStaleTerminals(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	register()
+	register(machine.MachineToken)
 	if got, _ := st.GetTerminalSession(ctx, running.ID); got.Status != "exited" {
 		t.Fatalf("running terminal after restart = %s", got.Status)
 	}
 	if got, _ := st.GetTerminalSession(ctx, pending.ID); got.Status != "pending" {
 		t.Fatalf("pending terminal after restart = %s", got.Status)
+	}
+}
+
+func TestSecondAgentdOnTheSameHostGetsItsOwnMachine(t *testing.T) {
+	ts, _ := newTestServerWithStore(t)
+	type registered struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+	}
+	register := func() registered {
+		return postJSON[registered](t, ts.URL+"/api/v1/machines/register", map[string]any{"token": "test-join-token", "name": "Team-MacBook-Air"})
+	}
+	desktop, standalone, third := register(), register(), register()
+	if standalone.ID == desktop.ID || standalone.Name != "Team-MacBook-Air-2" {
+		t.Fatalf("desktop = %+v, standalone = %+v", desktop, standalone)
+	}
+	if third.Name != "Team-MacBook-Air-3" {
+		t.Fatalf("third = %+v", third)
 	}
 }
 

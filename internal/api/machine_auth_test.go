@@ -32,11 +32,15 @@ func TestRegisterIssuesMachineToken(t *testing.T) {
 		t.Fatalf("machine = %v, %v", m, err)
 	}
 
-	// Registering again rotates the token.
+	// A reinstall that lost its token comes back once the old agentd is
+	// offline; registering again rotates the token.
+	if err := st.SetMachineStatus(t.Context(), id, "offline"); err != nil {
+		t.Fatal(err)
+	}
 	_, again := doJSON(t, http.MethodPost, ts.URL+"/api/v1/machines/register", map[string]any{
 		"name": "builder", "token": "test-join-token",
 	})
-	if again["machineToken"] == token {
+	if again["id"] != id || again["machineToken"] == token {
 		t.Fatal("token not rotated")
 	}
 	if resp, _ := doJSON(t, http.MethodGet, ts.URL+"/api/v1/agentd/machine-jobs/"+id, nil, token); resp.StatusCode != http.StatusUnauthorized {
