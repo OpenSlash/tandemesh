@@ -475,6 +475,8 @@ export interface Group {
   workspaceId: string
   name: string
   description: string
+  /** The group's own flow; absent works the default. */
+  flow?: GroupFlow
   createdAt: string
 }
 

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Bot, Crown, Plus, Trash2, UserPlus, UsersRound } from 'lucide-react'
+import { ArrowLeft, Bot, Crown, Plus, Trash2, UserPlus, UsersRound, Workflow } from 'lucide-react'
 import { api, type Group } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { useWorkspace } from '../lib/workspace'
@@ -22,7 +22,7 @@ export default function GroupsPage() {
   const { t } = useI18n()
   const { workspaceId } = useWorkspace()
   const qc = useQueryClient()
-  const [selected, setSelected] = useState('')
+  const navigate = useNavigate()
   const [open, setOpen] = useState(false)
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
@@ -32,7 +32,6 @@ export default function GroupsPage() {
     queryFn: () => api.groups(workspaceId),
   })
   const groups = data?.items ?? []
-  const active = groups.find((g) => g.id === selected) ?? groups[0]
   const { data: agentsData } = useQuery({ queryKey: ['agents', workspaceId], queryFn: () => api.agents(workspaceId) })
   const agentName = (id: string) => agentsData?.items.find((a) => a.id === id)?.name ?? id
 
@@ -42,8 +41,8 @@ export default function GroupsPage() {
       setOpen(false)
       setName('')
       setDescription('')
-      setSelected(group.id)
       qc.invalidateQueries({ queryKey: ['groups', workspaceId] })
+      navigate(`/groups/${group.id}`)
     },
   })
 
@@ -98,34 +97,64 @@ export default function GroupsPage() {
 
       {isLoading && <p className="mt-6 text-[12px] text-muted">{t('common.loading')}</p>}
 
-      <div className="mt-4 grid grid-cols-[260px_minmax(0,1fr)] gap-4">
-        <div className="space-y-2">
-          {groups.map((group) => (
-            <button
-              key={group.id}
-              onClick={() => setSelected(group.id)}
-              className={`w-full rounded-lg border px-3 py-2 text-left ${
-                active?.id === group.id ? 'border-accent2/50 bg-panel2' : 'border-line bg-panel/40 hover:border-line2'
-              }`}
-            >
-              <div className="flex items-center gap-2">
-                <UsersRound className="h-3.5 w-3.5 text-muted" />
-                <span className="truncate text-[12.5px]">{group.name}</span>
-              </div>
-              {group.description && <p className="mt-0.5 truncate text-[11px] text-muted">{charterToDisplay(group.description, agentName)}</p>}
-            </button>
-          ))}
-          {!isLoading && groups.length === 0 && <p className="text-[12px] text-muted">{t('groups.empty')}</p>}
-        </div>
-
-        {active ? (
-          <GroupDetail key={active.id} group={active} onDeleted={() => setSelected('')} />
-        ) : (
-          <div className="rounded-lg border border-line bg-panel/30 p-4">
-            <p className="text-[12px] text-muted">{t('groups.selectPrompt')}</p>
-          </div>
-        )}
+      <div className="mt-4 grid grid-cols-2 gap-3">
+        {groups.map((group) => (
+          <GroupCard key={group.id} group={group} agentName={agentName} onOpen={() => navigate(`/groups/${group.id}`)} />
+        ))}
       </div>
+      {!isLoading && groups.length === 0 && <p className="mt-4 text-[12px] text-muted">{t('groups.empty')}</p>}
+    </div>
+  )
+}
+
+/** One group in the list: its charter, members and flow at a glance. */
+function GroupCard({ group, agentName, onOpen }: { group: Group; agentName: (id: string) => string; onOpen: () => void }) {
+  const { t } = useI18n()
+  const { data } = useQuery({ queryKey: ['group', group.id], queryFn: () => api.group(group.id) })
+  const members = data?.members ?? []
+  return (
+    <div onClick={onOpen} className="cursor-pointer rounded-lg border border-line bg-panel/40 p-3 hover:border-line2">
+      <div className="flex items-center gap-2">
+        <UsersRound className="h-3.5 w-3.5 text-accent2" />
+        <span className="text-[13px] font-medium">{group.name}</span>
+        <span className="ml-auto flex items-center gap-1 text-[10.5px] text-muted">
+          <Workflow className="h-3 w-3" />
+          {group.flow ? t('groups.flowSteps', { count: group.flow.steps.length }) : t('groupFlow.default')}
+        </span>
+      </div>
+      {group.description && (
+        <p className="mt-1 line-clamp-2 text-[11px] text-muted">{charterToDisplay(group.description, agentName)}</p>
+      )}
+      <div className="mt-2 flex flex-wrap gap-1 text-[10px]">
+        {members.map((m) => (
+          <span key={m.agentId} className="inline-flex items-center gap-1 rounded border border-line2 px-1.5 py-0.5 text-muted">
+            {m.role === 'lead' && <Crown className="h-3 w-3 text-accent2" />}
+            {agentName(m.agentId)}
+            <span className="text-muted/60">· {t(`roles.${m.role || 'implementer'}`)}</span>
+          </span>
+        ))}
+        {data && members.length === 0 && <span className="text-muted">{t('groups.noMembers')}</span>}
+      </div>
+    </div>
+  )
+}
+
+/** A group's own page: charter, members, flow and memory. */
+export function GroupDetailPage() {
+  const { t } = useI18n()
+  const { id = '' } = useParams()
+  const navigate = useNavigate()
+  const { data, isLoading } = useQuery({ queryKey: ['group', id], queryFn: () => api.group(id) })
+  return (
+    <div className="mx-auto max-w-[1180px] px-6 py-5">
+      <div className="flex items-center gap-2">
+        <Link to="/groups" className="text-muted hover:text-fg" aria-label={t('common.back')}>
+          <ArrowLeft className="h-4 w-4" />
+        </Link>
+        <span className="text-[12px] text-muted">{t('page.groups')}</span>
+      </div>
+      {isLoading && <p className="mt-6 text-[12px] text-muted">{t('common.loading')}</p>}
+      {data && <GroupDetail key={data.group.id} group={data.group} onDeleted={() => navigate('/groups')} />}
     </div>
   )
 }
@@ -199,138 +228,142 @@ function GroupDetail({ group, onDeleted }: { group: Group; onDeleted: () => void
   const error = save.error ?? remove.error ?? setMember.error ?? removeMember.error ?? addLesson.error ?? forget.error
 
   return (
-    <div className="space-y-4 rounded-lg border border-line bg-panel/30 p-4">
-      <section>
-        <div className="flex items-center gap-2">
-          <Input className="h-8 max-w-[320px] text-[14px] font-medium" value={name} onChange={(e) => setName(e.target.value)} />
-          <Button
-            size="sm"
-            variant="ghost"
-            className="ml-auto text-err"
-            disabled={remove.isPending}
-            onClick={() => window.confirm(t('groups.deleteConfirm', { name: group.name })) && remove.mutate()}
-          >
-            <Trash2 className="h-3.5 w-3.5" /> {t('common.delete')}
-          </Button>
-        </div>
-        <div className="mt-3 text-[12px] text-muted">
-          {t('groups.instructions')}
-          <CharterEditor
-            className={textarea}
-            rows={6}
-            value={description}
-            placeholder={t('groups.instructionsPlaceholder')}
-            onChange={setDescription}
-            members={members.map((m) => ({ id: m.agentId, name: agentName(m.agentId) }))}
-            nameOf={agentName}
-          />
-        </div>
-        <div className="mt-1 flex items-center justify-between">
-          <span className="text-[10.5px] text-muted/70">{t('groups.instructionsHint')}</span>
-          <Button size="sm" variant="primary" disabled={!dirty || !name.trim() || save.isPending} onClick={() => save.mutate()}>
-            {t('common.save')}
-          </Button>
-        </div>
-      </section>
+    <div className="mt-3 space-y-4">
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+        <section className="rounded-lg border border-line bg-panel/30 p-4">
+          <div className="flex items-center gap-2">
+            <Input className="h-8 max-w-[320px] text-[14px] font-medium" value={name} onChange={(e) => setName(e.target.value)} />
+            <Button
+              size="sm"
+              variant="ghost"
+              className="ml-auto text-err"
+              disabled={remove.isPending}
+              onClick={() => window.confirm(t('groups.deleteConfirm', { name: group.name })) && remove.mutate()}
+            >
+              <Trash2 className="h-3.5 w-3.5" /> {t('common.delete')}
+            </Button>
+          </div>
+          <div className="mt-3 text-[12px] text-muted">
+            {t('groups.instructions')}
+            <CharterEditor
+              className={textarea}
+              rows={6}
+              value={description}
+              placeholder={t('groups.instructionsPlaceholder')}
+              onChange={setDescription}
+              members={members.map((m) => ({ id: m.agentId, name: agentName(m.agentId) }))}
+              nameOf={agentName}
+            />
+          </div>
+          <div className="mt-1 flex items-center justify-between">
+            <span className="text-[10.5px] text-muted/70">{t('groups.instructionsHint')}</span>
+            <Button size="sm" variant="primary" disabled={!dirty || !name.trim() || save.isPending} onClick={() => save.mutate()}>
+              {t('common.save')}
+            </Button>
+          </div>
+        </section>
 
-      <section>
-        <div className="flex items-center justify-between">
-          <h3 className="text-[12px] font-medium">{t('groups.members')}</h3>
-          <Dialog open={addOpen} onOpenChange={setAddOpen}>
-            <DialogTrigger asChild>
-              <Button size="sm" variant="ghost">
-                <UserPlus className="h-3.5 w-3.5" /> {t('groups.addMember')}
-              </Button>
-            </DialogTrigger>
-            <DialogContent title={t('groups.addMember')} description={t('groups.addMemberHint')}>
-              <form
-                id="add-member"
-                className="flex flex-col gap-3"
-                onSubmit={(e) => {
-                  e.preventDefault()
-                  addMember(agentId)
-                }}
-              >
-                <label className="text-[12px] text-muted">
-                  {t('common.agent')}
-                  <select className={field} value={agentId} onChange={(e) => setAgentId(e.target.value)}>
-                    <option value="">{t('groups.pickAgent')}</option>
-                    {candidates.map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {a.name}
-                      </option>
-                    ))}
-                  </select>
-                  {candidates.length === 0 && (
-                    <span className="mt-1 block text-[10.5px] text-muted/70">{t('groups.noCandidates')}</span>
-                  )}
-                </label>
-                <label className="text-[12px] text-muted">
-                  {t('common.role')}
-                  <select className={field} value={role} onChange={(e) => setRole(e.target.value)}>
-                    {ROLES.map((r) => (
-                      <option key={r} value={r}>
-                        {t(`roles.${r}`)}
-                      </option>
-                    ))}
-                  </select>
-                  <span className="mt-1 block text-[10.5px] text-muted/70">{t(`groups.roleHint.${role}`)}</span>
-                </label>
-                {setMember.error && <p className="text-[12px] text-err">{String(setMember.error.message)}</p>}
-              </form>
-              {/* Outside the form: React bubbles the nested dialog's submit through its portal. */}
-              <div className="mt-4 flex items-center gap-2">
-                <NewAgentDialog
-                  trigger={
-                    <Button type="button" variant="ghost">
-                      <Bot className="h-3.5 w-3.5" /> {t('groups.newAgent')}
-                    </Button>
-                  }
-                  onCreated={(agent) => addMember(agent.id)}
-                />
-                <Button type="button" variant="ghost" className="ml-auto" onClick={() => setAddOpen(false)}>
-                  {t('common.cancel')}
+        <section className="rounded-lg border border-line bg-panel/30 p-4">
+          <div className="flex items-center justify-between">
+            <h3 className="text-[12px] font-medium">{t('groups.members')}</h3>
+            <Dialog open={addOpen} onOpenChange={setAddOpen}>
+              <DialogTrigger asChild>
+                <Button size="sm" variant="ghost">
+                  <UserPlus className="h-3.5 w-3.5" /> {t('groups.addMember')}
                 </Button>
-                <Button type="submit" form="add-member" variant="primary" disabled={!agentId || setMember.isPending}>
-                  {t('common.add')}
+              </DialogTrigger>
+              <DialogContent title={t('groups.addMember')} description={t('groups.addMemberHint')}>
+                <form
+                  id="add-member"
+                  className="flex flex-col gap-3"
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    addMember(agentId)
+                  }}
+                >
+                  <label className="text-[12px] text-muted">
+                    {t('common.agent')}
+                    <select className={field} value={agentId} onChange={(e) => setAgentId(e.target.value)}>
+                      <option value="">{t('groups.pickAgent')}</option>
+                      {candidates.map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.name}
+                        </option>
+                      ))}
+                    </select>
+                    {candidates.length === 0 && (
+                      <span className="mt-1 block text-[10.5px] text-muted/70">{t('groups.noCandidates')}</span>
+                    )}
+                  </label>
+                  <label className="text-[12px] text-muted">
+                    {t('common.role')}
+                    <select className={field} value={role} onChange={(e) => setRole(e.target.value)}>
+                      {ROLES.map((r) => (
+                        <option key={r} value={r}>
+                          {t(`roles.${r}`)}
+                        </option>
+                      ))}
+                    </select>
+                    <span className="mt-1 block text-[10.5px] text-muted/70">{t(`groups.roleHint.${role}`)}</span>
+                  </label>
+                  {setMember.error && <p className="text-[12px] text-err">{String(setMember.error.message)}</p>}
+                </form>
+                {/* Outside the form: React bubbles the nested dialog's submit through its portal. */}
+                <div className="mt-4 flex items-center gap-2">
+                  <NewAgentDialog
+                    trigger={
+                      <Button type="button" variant="ghost">
+                        <Bot className="h-3.5 w-3.5" /> {t('groups.newAgent')}
+                      </Button>
+                    }
+                    onCreated={(agent) => addMember(agent.id)}
+                  />
+                  <Button type="button" variant="ghost" className="ml-auto" onClick={() => setAddOpen(false)}>
+                    {t('common.cancel')}
+                  </Button>
+                  <Button type="submit" form="add-member" variant="primary" disabled={!agentId || setMember.isPending}>
+                    {t('common.add')}
+                  </Button>
+                </div>
+              </DialogContent>
+            </Dialog>
+          </div>
+          <p className="mt-0.5 text-[10.5px] text-muted/70">{t('groups.membersHint')}</p>
+          <div className="mt-2 space-y-1.5">
+            {members.map((m) => (
+              <div key={m.agentId} className="flex items-center gap-2 rounded border border-line2/60 px-2 py-1.5">
+                {m.role === 'lead' && <Crown className="h-3.5 w-3.5 text-accent2" />}
+                <span className="text-[12px]">{agentName(m.agentId)}</span>
+                <select
+                  className={`${select} ml-auto`}
+                  value={m.role || 'implementer'}
+                  onChange={(e) => setMember.mutate({ agentId: m.agentId, role: e.target.value })}
+                >
+                  {ROLES.map((r) => (
+                    <option key={r} value={r}>
+                      {t(`roles.${r}`)}
+                    </option>
+                  ))}
+                </select>
+                <Button size="sm" variant="ghost" onClick={() => removeMember.mutate(m.agentId)} aria-label={t('common.remove')}>
+                  <Trash2 className="h-3 w-3" />
                 </Button>
               </div>
-            </DialogContent>
-          </Dialog>
-        </div>
-        <p className="mt-0.5 text-[10.5px] text-muted/70">{t('groups.membersHint')}</p>
-        <div className="mt-2 space-y-1.5">
-          {members.map((m) => (
-            <div key={m.agentId} className="flex items-center gap-2 rounded border border-line2/60 px-2 py-1.5">
-              {m.role === 'lead' && <Crown className="h-3.5 w-3.5 text-accent2" />}
-              <span className="text-[12px]">{agentName(m.agentId)}</span>
-              <select
-                className={`${select} ml-auto`}
-                value={m.role || 'implementer'}
-                onChange={(e) => setMember.mutate({ agentId: m.agentId, role: e.target.value })}
-              >
-                {ROLES.map((r) => (
-                  <option key={r} value={r}>
-                    {t(`roles.${r}`)}
-                  </option>
-                ))}
-              </select>
-              <Button size="sm" variant="ghost" onClick={() => removeMember.mutate(m.agentId)} aria-label={t('common.remove')}>
-                <Trash2 className="h-3 w-3" />
-              </Button>
-            </div>
-          ))}
-          {members.length === 0 && <p className="text-[11.5px] text-muted">{t('groups.noMembers')}</p>}
-        </div>
-      </section>
+            ))}
+            {members.length === 0 && <p className="text-[11.5px] text-muted">{t('groups.noMembers')}</p>}
+          </div>
+        </section>
+      </div>
 
-      <GroupFlowEditor
-        groupId={group.id}
-        members={members.map((m) => ({ id: m.agentId, name: agentName(m.agentId) }))}
-        charterSaved={description === group.description && !!group.description.trim()}
-      />
+      <div className="rounded-lg border border-line bg-panel/30 p-4">
+        <GroupFlowEditor
+          groupId={group.id}
+          members={members.map((m) => ({ id: m.agentId, name: agentName(m.agentId) }))}
+          charterSaved={description === group.description && !!group.description.trim()}
+        />
+      </div>
 
-      <section>
+      <section className="rounded-lg border border-line bg-panel/30 p-4">
         <h3 className="text-[12px] font-medium">{t('groups.memory')}</h3>
         <p className="mt-0.5 text-[10.5px] text-muted/70">{t('groups.memoryHint')}</p>
         <ul className="mt-2 space-y-1">
