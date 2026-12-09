@@ -27,12 +27,12 @@ or run the plane on a server.
 The plane can join your tailnet as its own device. Nothing is installed on the computer, it does
 not touch the system VPN, and it works next to the Tailscale app or another VPN.
 
-1. In the desktop app, open **Settings → Mobile** and under **Tailscale (built in)** choose
+1. In the desktop app, open **Settings → Plane** and under **Tailscale (built in)** choose
    **Turn on** (fill in a Headscale address first if you use one). The plane restarts and from
    then on listens only on this computer and the tailnet, not the LAN; `TANDEMESH_LAN=1` keeps
    the LAN too. On a server, start the plane with `TANDEMESH_TAILSCALE=on`; it also needs
    `TANDEMESH_JOIN_TOKEN` and `TANDEMESH_MASTER_KEY`, like any plane others can reach.
-2. In **Settings → Mobile**, under **Tailscale (built in)** choose **Sign in to Tailscale**
+2. In **Settings → Plane**, under **Tailscale (built in)** choose **Sign in to Tailscale**
    and approve the device. On a server, set `TANDEMESH_TAILSCALE_AUTHKEY` instead.
 3. The card shows the plane's tailnet addresses. Phones paired from now on get them too.
 
@@ -58,7 +58,7 @@ without the Tailscale app:
    **Connect through built-in Tailscale**. Fill in the Headscale address first if the plane uses
    one.
 2. Choose **Sign in to Tailscale** and approve the device in the same tailnet as the plane.
-3. Enter the plane's `http://` tailnet address from its **Settings → Mobile** card and its access
+3. Enter the plane's `http://` tailnet address from its **Settings → Plane** page and its access
    token, then **Test connection** and **Switch**.
 
 The desktop and its agentd share the node, so the computer is one device on the tailnet, named

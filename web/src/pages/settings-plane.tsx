@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
-import { Check, Copy, Eye, EyeOff } from 'lucide-react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { CheckCircle2, Check, Copy, ExternalLink, Eye, EyeOff, Loader2, Network } from 'lucide-react'
 import { useI18n } from '../lib/i18n'
-import { api } from '../lib/api'
-import { desktopApi } from '../lib/desktop'
+import { api, type TailscaleStatus } from '../lib/api'
+import { desktopApi, type DesktopPlane } from '../lib/desktop'
+import { Button } from '../components/ui/button'
 import { isDesktopRuntime } from '../components/app-topbar'
 import { PlaneForm } from '../components/plane-setup'
 
@@ -44,6 +45,8 @@ export default function SettingsPlanePage() {
         </dl>
       </section>
 
+      {status?.mode === 'remote' ? <RemoteTailscaleSection status={status} /> : <TailscaleSection />}
+
       {status?.mode === 'local' && status.accessToken && (
         <section className="mt-4 rounded-lg border border-line bg-panel/40 p-4">
           <h2 className="text-[13px] font-medium">{t('plane.share')}</h2>
@@ -76,6 +79,146 @@ export default function SettingsPlanePage() {
         </section>
       )}
     </div>
+  )
+}
+
+// Shows the embedded tailnet node. Members without the admin role get 403
+// and see nothing: the login URL would join the node to their tailnet.
+function TailscaleSection() {
+  const { t } = useI18n()
+  const qc = useQueryClient()
+  const inDesktop = Boolean((window as unknown as { wails?: unknown }).wails)
+  // Only a plane this desktop runs itself can be switched from here.
+  const { data: desktopPlane } = useQuery({
+    queryKey: ['desktop-plane'],
+    queryFn: desktopApi.plane,
+    enabled: inDesktop,
+  })
+  const switchable = desktopPlane?.mode === 'local' && desktopPlane.switchable
+  const [controlUrl, setControlUrl] = useState<string | null>(null)
+  const toggle = useMutation({
+    mutationFn: (enabled: boolean) =>
+      desktopApi.setTailscale({ enabled, controlUrl: (controlUrl ?? desktopPlane?.tailscale?.controlUrl ?? '').trim() }),
+    onSuccess: (plane) => {
+      qc.setQueryData(['desktop-plane'], plane)
+      void qc.invalidateQueries({ queryKey: ['tailscale'] })
+    },
+  })
+  const { data, isError } = useQuery({
+    queryKey: ['tailscale'],
+    queryFn: api.tailscale,
+    // Poll while waiting on a login so the card turns green on its own.
+    refetchInterval: (query) => {
+      const state = (query.state.data as TailscaleStatus | undefined)?.state
+      return state === 'starting' || state === 'needs_login' ? 3000 : false
+    },
+  })
+  if (isError || !data) return null
+  return (
+    <section className="mt-4 rounded-lg border border-line bg-panel/40 p-4">
+      <h2 className="flex items-center gap-2 text-[13px] font-medium">
+        <Network className="h-3.5 w-3.5 text-muted" />
+        {t('tailscale.title')}
+      </h2>
+      <p className="mt-0.5 text-[11.5px] text-muted">{t('tailscale.hint')}</p>
+      <div className="mt-3 text-[11.5px]">
+        {switchable && (
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <Button
+              variant={desktopPlane?.tailscale?.enabled ? 'secondary' : 'primary'}
+              size="sm"
+              disabled={toggle.isPending}
+              onClick={() => toggle.mutate(!desktopPlane?.tailscale?.enabled)}
+            >
+              {toggle.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+              {desktopPlane?.tailscale?.enabled ? t('tailscale.turnOff') : t('tailscale.turnOn')}
+            </Button>
+            {!desktopPlane?.tailscale?.enabled && (
+              <input
+                className="min-w-[240px] flex-1 rounded-md border border-line bg-panel px-2 py-1 font-mono text-[11px]"
+                placeholder={t('tailscale.controlPlaceholder')}
+                value={controlUrl ?? desktopPlane?.tailscale?.controlUrl ?? ''}
+                onChange={(event) => setControlUrl(event.target.value)}
+              />
+            )}
+            <p className="w-full text-[10.5px] text-muted">{t('tailscale.restartHint')}</p>
+            {toggle.error && <p className="w-full text-[11px] text-err">{String(toggle.error.message)}</p>}
+          </div>
+        )}
+        {data.state === 'off' && !switchable && <p className="text-muted">{t('tailscale.off')}</p>}
+        {data.state === 'starting' && <p className="text-muted">{t('tailscale.starting')}</p>}
+        {data.state === 'error' && <p className="text-err">{t('tailscale.error', { error: data.error ?? '' })}</p>}
+        {data.state === 'needs_login' && (
+          <div className="flex items-center gap-3">
+            <p className="text-muted">{t('tailscale.needsLogin')}</p>
+            {data.loginUrl && (
+              <a
+                className="inline-flex items-center gap-1 text-[11.5px] text-accent2 hover:underline"
+                href={data.loginUrl}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <ExternalLink className="h-3.5 w-3.5" />
+                {t('tailscale.signIn')}
+              </a>
+            )}
+          </div>
+        )}
+        {data.state === 'running' && (
+          <div>
+            <p className="text-ok">
+              {t('tailscale.running')}
+              {data.dnsName ? ` · ${data.dnsName}` : ''}
+            </p>
+            {(data.urls ?? []).map((url) => (
+              <p key={url} className="mt-1 font-mono text-[11px] text-muted">{url}</p>
+            ))}
+          </div>
+        )}
+        {data.state !== 'off' && data.controlUrl && (
+          <p className="mt-2 text-[10.5px] text-muted">{t('tailscale.control', { url: data.controlUrl })}</p>
+        )}
+      </div>
+    </section>
+  )
+}
+
+// The node this desktop reaches a remote plane through. It is switched in the
+// connection form below, since it decides how the plane is reached.
+function RemoteTailscaleSection({ status }: { status: DesktopPlane }) {
+  const { t } = useI18n()
+  const node = status.remoteTailnet
+  if (!status.remoteTailscale?.enabled || !node) return null
+  return (
+    <section className="mt-4 rounded-lg border border-line bg-panel/40 p-4">
+      <h2 className="flex items-center gap-2 text-[13px] font-medium">
+        <Network className="h-3.5 w-3.5 text-muted" />
+        {t('tailscale.title')}
+      </h2>
+      <p className="mt-0.5 text-[11.5px] text-muted">{t('tailscale.remoteHint')}</p>
+      <div className="mt-3 text-[11.5px]">
+        {(node.state === 'starting' || node.state === 'off') && <p className="text-muted">{t('plane.tailnetStarting')}</p>}
+        {node.state === 'error' && <p className="text-err">{t('plane.tailnetError', { error: node.error ?? '' })}</p>}
+        {node.state === 'needs_login' && (
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="text-muted">{t('tailscale.needsLoginRemote')}</p>
+            {node.loginUrl && (
+              <a className="inline-flex items-center gap-1 text-accent2 hover:underline" href={node.loginUrl} target="_blank" rel="noreferrer">
+                <ExternalLink className="h-3.5 w-3.5" />
+                {t('tailscale.signIn')}
+              </a>
+            )}
+          </div>
+        )}
+        {node.state === 'running' && (
+          <p className="inline-flex items-center gap-1 text-ok">
+            <CheckCircle2 className="h-3.5 w-3.5" />
+            {t('plane.tailnetRunning', { name: node.dnsName || node.hostname || '' })}
+          </p>
+        )}
+        {node.controlUrl && <p className="mt-2 text-[10.5px] text-muted">{t('tailscale.control', { url: node.controlUrl })}</p>}
+      </div>
+    </section>
   )
 }
 
