@@ -138,7 +138,7 @@ export default function SettingsMobilePage() {
         )}
 
         {pairing && (
-          <div className="mt-4 rounded-md border border-line2 bg-panel2/40 p-4">
+          <div className="mt-4 border-t border-line pt-4">
             <div className="flex items-start justify-between gap-4">
               <div className="min-w-0 flex-1">
                 <p className="text-[10.5px] uppercase tracking-wider text-muted">{t('mobile.code')}</p>
@@ -206,9 +206,9 @@ export default function SettingsMobilePage() {
         ) : devices.length === 0 ? (
           <p className="mt-3 text-[11.5px] text-muted">{t('mobile.noDevices')}</p>
         ) : (
-          <div className="mt-3 divide-y divide-line rounded-md border border-line">
+          <div className="mt-3 divide-y divide-line border-t border-line">
             {devices.map((device: MobileDevice) => (
-              <div key={device.id} className="flex items-center gap-3 px-3 py-2">
+              <div key={device.id} className="flex items-center gap-3 py-2">
                 <Smartphone className="h-3.5 w-3.5 text-muted" />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-[12px]">{device.name || device.id}</p>
