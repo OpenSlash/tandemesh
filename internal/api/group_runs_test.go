@@ -233,3 +233,31 @@ func TestGroupHasOneLead(t *testing.T) {
 	}
 	resp.Body.Close()
 }
+
+// A charter mentions members by id: the prompt shows their current names,
+// flags anyone who left, and tells each member what is said about them.
+func TestCharterMentionsRenderAsNames(t *testing.T) {
+	tm := &team{
+		group: &domain.Group{Name: "api", Description: "Ship fixes.\n- <@agt_fix>: fix confirmed bugs\n- <@agt_gone>: triage"},
+		members: []*domain.GroupMember{
+			{AgentID: "agt_fix", Role: domain.RoleImplementer},
+			{AgentID: "agt_lead", Role: domain.RoleLead},
+		},
+		agents: map[string]*domain.Agent{
+			"agt_fix": {ID: "agt_fix", Name: "Fixer"}, "agt_lead": {ID: "agt_lead", Name: "Lead"}, "agt_gone": {ID: "agt_gone", Name: "Old"},
+		},
+		lead: "agt_lead",
+	}
+	brief := tm.brief("agt_fix", domain.RoleImplementer)
+	for _, want := range []string{"- @Fixer: fix confirmed bugs", "@Old (not in this team): triage", "What the charter says about you:\n- @Fixer: fix confirmed bugs"} {
+		if !strings.Contains(brief, want) {
+			t.Fatalf("brief lacks %q:\n%s", want, brief)
+		}
+	}
+	if strings.Contains(brief, "<@") {
+		t.Fatalf("raw mention left in brief:\n%s", brief)
+	}
+	if strings.Contains(tm.brief("agt_lead", domain.RoleLead), "What the charter says about you") {
+		t.Fatal("lead is not mentioned")
+	}
+}

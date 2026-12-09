@@ -82,6 +82,32 @@ func (t *team) name(agentID string) string {
 	return agentID
 }
 
+// mentionPattern matches a member mention in a group's charter. Mentions are
+// stored by agent id, so they survive a rename.
+var mentionPattern = regexp.MustCompile(`<@([A-Za-z0-9_-]+)>`)
+
+// charter renders the group's charter for a prompt, with mentions as names.
+func (t *team) charter(text string) string {
+	return mentionPattern.ReplaceAllStringFunc(text, func(token string) string {
+		id := mentionPattern.FindStringSubmatch(token)[1]
+		if t.member(id) == nil {
+			return "@" + t.name(id) + " (not in this team)"
+		}
+		return "@" + t.name(id)
+	})
+}
+
+// mentionsOf returns the charter's lines that mention one member, rendered.
+func (t *team) mentionsOf(text, agentID string) []string {
+	var out []string
+	for _, line := range strings.Split(text, "\n") {
+		if strings.Contains(line, "<@"+agentID+">") {
+			out = append(out, strings.TrimSpace(strings.TrimLeft(t.charter(line), "-* ")))
+		}
+	}
+	return out
+}
+
 func (t *team) member(agentID string) *domain.GroupMember {
 	for _, m := range t.members {
 		if m.AgentID == agentID {
@@ -96,8 +122,14 @@ func (t *team) member(agentID string) *domain.GroupMember {
 func (t *team) brief(agentID, role string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "You are %s, the %s of the team %q.\n", t.name(agentID), role, t.group.Name)
+	if m := t.member(agentID); m != nil && strings.TrimSpace(m.Duty) != "" {
+		b.WriteString("Your duty in this team: " + strings.TrimSpace(m.Duty) + "\n")
+	}
 	if text := strings.TrimSpace(t.group.Description); text != "" {
-		b.WriteString("\nTeam instructions:\n" + text + "\n")
+		b.WriteString("\nTeam charter (goals, rules and who does what):\n" + t.charter(text) + "\n")
+		if mine := t.mentionsOf(text, agentID); len(mine) > 0 {
+			b.WriteString("\nWhat the charter says about you:\n- " + strings.Join(mine, "\n- ") + "\n")
+		}
 	}
 	b.WriteString("\nTeam members:\n")
 	for _, m := range t.members {
@@ -109,6 +141,9 @@ func (t *team) brief(agentID, role string) string {
 			role = domain.RoleLead
 		}
 		fmt.Fprintf(&b, "- %s (id %s, %s)", t.name(m.AgentID), m.AgentID, role)
+		if duty := strings.TrimSpace(m.Duty); duty != "" {
+			b.WriteString(": " + duty)
+		}
 		b.WriteString("\n")
 	}
 	if len(t.memories) > 0 {

@@ -1412,8 +1412,11 @@ paths:
         "200": { description: text/event-stream of messages }
   /api/v1/groups/{id}:
     patch:
-      summary: Rename a group or change its instructions
-      description: description is the group's instructions; every member's prompt includes it.
+      summary: Rename a group or change its charter
+      description: >-
+        description is the group's charter: its goals, rules and who does what. Every
+        member's prompt includes it. Mention a member as <@agentId>; prompts show the
+        agent's current name, and each mentioned member also gets the lines about them.
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
       requestBody:
