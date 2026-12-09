@@ -71,3 +71,10 @@ Once connected, ask your assistant things like:
 
 The assistant sees tool results as JSON and links ids between tools, so it can chain these
 steps itself.
+
+## The built-in assistant
+
+The **Assistant** in the app is the same thing without any setup: pick a machine and one of its
+agent runtimes, and that agent gets these tools with your permissions. It is kept apart from your
+other agents: it is not listed under Agents and cannot be given tasks, automations or groups in
+any workspace. Change its machine or runtime from the assistant's settings.

@@ -31,7 +31,7 @@ export function AssistantPage() {
   useEffect(() => {
     if (asked) pick(asked)
   }, [asked])
-  const agents = useQuery({ queryKey: ['agents', 'all'], queryFn: () => api.agents('all') })
+  const agents = useQuery({ queryKey: ['agents', 'assistant'], queryFn: () => api.agents('all', ASSISTANT_ROLE) })
   const machines = useQuery({ queryKey: ['machines'], queryFn: api.machines, refetchInterval: 15000 })
   const assistant = agents.data?.items.find((agent) => agent.role === ASSISTANT_ROLE)
   const online = (machines.data?.items ?? []).filter(isOnline)

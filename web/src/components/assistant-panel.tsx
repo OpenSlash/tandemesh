@@ -4,7 +4,6 @@ import { useNavigate } from 'react-router-dom'
 import { AlertTriangle, Loader2, Maximize2, SquarePen, X } from 'lucide-react'
 import { api, type Agent, type AgentSession, type Machine, type SessionMessage } from '../lib/api'
 import { useI18n } from '../lib/i18n'
-import { useWorkspace } from '../lib/workspace'
 import { errorMessage } from '../lib/errors'
 import { isLocalHost } from '../lib/hosts'
 import { cn } from '../lib/utils'
@@ -34,7 +33,7 @@ export function AssistantPanel({ onClose }: { onClose: () => void }) {
   const [current, setCurrent] = useState('')
   // Bumped by the header's new-conversation button; the chat acts on it.
   const [newChat, setNewChat] = useState(0)
-  const agents = useQuery({ queryKey: ['agents', 'all'], queryFn: () => api.agents('all') })
+  const agents = useQuery({ queryKey: ['agents', 'assistant'], queryFn: () => api.agents('all', ASSISTANT_ROLE) })
   const machines = useQuery({ queryKey: ['machines'], queryFn: api.machines, refetchInterval: 15000 })
   const assistant = agents.data?.items.find((agent) => agent.role === ASSISTANT_ROLE)
   const online = (machines.data?.items ?? []).filter(isOnline)
@@ -101,7 +100,6 @@ export function AssistantPanel({ onClose }: { onClose: () => void }) {
 export function AssistantSetup({ current, machines, onDone }: { current?: Agent; machines: Machine[]; onDone: () => void }) {
   const { t } = useI18n()
   const qc = useQueryClient()
-  const { workspaces } = useWorkspace()
   // The machine comes first; the runtimes offered are the ones it can run.
   // "Any machine" offers every runtime some online machine can run.
   const hosts = machines.filter((m) => Object.keys(m.runtimes ?? {}).length > 0)
@@ -126,7 +124,6 @@ export function AssistantSetup({ current, machines, onDone }: { current?: Agent;
 
   const save = useMutation({
     mutationFn: async () => {
-      const workspaceIds = workspaces.map((w) => w.id)
       if (current) {
         // The update replaces the agent and rejects read-only fields; send what it takes.
         return api.updateAgent(current.id, {
@@ -139,7 +136,7 @@ export function AssistantSetup({ current, machines, onDone }: { current?: Agent;
           backend: runtime,
           machineId,
           role: ASSISTANT_ROLE,
-          workspaceIds: [...new Set([...(current.workspaceIds ?? []), ...workspaceIds])],
+          workspaceIds: [ASSISTANT_WORKSPACE],
         })
       }
       return api.createAgent({
@@ -150,8 +147,9 @@ export function AssistantSetup({ current, machines, onDone }: { current?: Agent;
         repos: [],
         role: ASSISTANT_ROLE,
         machineId,
+        // Its home holds its conversations; no workspace's work can use it.
         workspaceId: ASSISTANT_WORKSPACE,
-        workspaceIds: workspaceIds.length ? workspaceIds : [ASSISTANT_WORKSPACE],
+        workspaceIds: [ASSISTANT_WORKSPACE],
       })
     },
     onSuccess: () => {
