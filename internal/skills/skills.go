@@ -117,32 +117,59 @@ func Discover(dirs []string, names []string, maxBytes int) ([]Skill, error) {
 	return out, nil
 }
 
-// Prompt renders skills as a prompt prefix, bounded by maxBytes.
-func Prompt(items []Skill, maxBytes int) string {
+// Catalog renders skills as a list an agent reads on demand: one line per
+// skill with its file, so the prompt stays short however many there are and
+// the agent opens only the playbooks that fit the task.
+func Catalog(items []Skill) string {
 	if len(items) == 0 {
 		return ""
 	}
-	if maxBytes <= 0 {
-		maxBytes = 32 * 1024
-	}
 	var b strings.Builder
-	b.WriteString("Apply the following team skills where relevant.\n")
+	b.WriteString("Skills you can use. Each is a playbook in a file: when one fits the task, read its file first and follow it; ignore the others.\n")
 	for _, s := range items {
-		fmt.Fprintf(&b, "\n## Skill: %s\n", s.Name)
+		fmt.Fprintf(&b, "- %s", s.Name)
 		if s.Description != "" {
-			fmt.Fprintf(&b, "%s\n", s.Description)
+			fmt.Fprintf(&b, ": %s", s.Description)
 		}
-		b.WriteString(s.Body)
-		b.WriteString("\n")
-		if b.Len() >= maxBytes {
-			break
+		fmt.Fprintf(&b, "\n  file: %s\n", s.Path)
+	}
+	return b.String()
+}
+
+// Write saves skills as SKILL.md files under dir, one folder per skill, and
+// returns them with their paths.
+func Write(dir string, items []Skill) ([]Skill, error) {
+	out := make([]Skill, 0, len(items))
+	for _, s := range items {
+		folder := filepath.Join(dir, safeName(s.Name))
+		if err := os.MkdirAll(folder, 0o700); err != nil {
+			return out, err
 		}
+		path := filepath.Join(folder, "SKILL.md")
+		s.Description = strings.ReplaceAll(s.Description, "\n", " ")
+		if err := os.WriteFile(path, []byte(Render(s)), 0o600); err != nil {
+			return out, err
+		}
+		s.Path = path
+		out = append(out, s)
 	}
-	text := b.String()
-	if len(text) > maxBytes {
-		text = text[:maxBytes] + "\n\n[skills truncated]"
+	return out, nil
+}
+
+// safeName keeps a skill name usable as a folder name.
+func safeName(name string) string {
+	clean := strings.Map(func(r rune) rune {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '-', r == '_', r == '.':
+			return r
+		}
+		return '-'
+	}, strings.TrimSpace(name))
+	clean = strings.Trim(clean, ".")
+	if clean == "" {
+		clean = "skill"
 	}
-	return text
+	return clean
 }
 
 // Render renders a skill as a SKILL.md document with frontmatter.

@@ -9,7 +9,7 @@ import (
 	"github.com/OpenSlash/tandemesh/internal/domain"
 )
 
-func TestSkillsAndPromptInjection(t *testing.T) {
+func TestPromptCarriesInstructionsNotSkills(t *testing.T) {
 	ts := newTestServer(t)
 	skill := postJSON[domain.Skill](t, ts.URL+"/api/v1/skills", map[string]any{
 		"workspaceId": "ws_default", "name": "review-style",
@@ -28,8 +28,12 @@ func TestSkillsAndPromptInjection(t *testing.T) {
 	agent := postJSON[domain.Agent](t, ts.URL+"/api/v1/agents", map[string]any{
 		"workspaceId": "ws_default", "name": "style agent", "backend": "claude",
 		"instructions": "Only report after tests pass.",
-		"skills":       []string{"review-style"},
 	})
+	if resp, body := doJSON(t, http.MethodPatch, ts.URL+"/api/v1/workspaces/ws_default", map[string]any{
+		"instructions": "Write commit messages in English.\n<@" + agent.ID + "> runs the tests before replying.",
+	}); resp.StatusCode != http.StatusOK {
+		t.Fatalf("set instructions = %d %v", resp.StatusCode, body)
+	}
 	task := postJSON[domain.Task](t, ts.URL+"/api/v1/work/import", map[string]any{
 		"provider": "github", "instance": "acme/api", "type": "issue", "id": "601", "title": "skill task",
 	})
@@ -44,19 +48,19 @@ func TestSkillsAndPromptInjection(t *testing.T) {
 	if len(team.Items) != 1 {
 		t.Fatalf("team = %+v", team.Items)
 	}
-	if !strings.Contains(team.Items[0].Prompt, "Always check error handling first.") {
-		t.Fatalf("prompt missing skill body: %s", team.Items[0].Prompt)
+	prompt := team.Items[0].Prompt
+	if strings.Contains(prompt, "Always check error handling first.") {
+		t.Fatalf("skill bodies are read on demand, not inlined: %s", prompt)
 	}
-	if !strings.Contains(team.Items[0].Prompt, "Only report after tests pass.") {
-		t.Fatalf("prompt missing agent instructions: %s", team.Items[0].Prompt)
+	for _, want := range []string{"Only report after tests pass.", "Write commit messages in English.", "- @style agent runs the tests before replying."} {
+		if !strings.Contains(prompt, want) {
+			t.Fatalf("prompt missing %q: %s", want, prompt)
+		}
 	}
 }
 
 func TestSkillMarketInstall(t *testing.T) {
 	ts := newTestServer(t)
-	agent := postJSON[domain.Agent](t, ts.URL+"/api/v1/agents", map[string]any{
-		"workspaceId": "ws_default", "name": "market agent", "backend": "claude",
-	})
 	market := getJSON[struct {
 		Items []struct {
 			ID        string `json:"id"`
@@ -67,23 +71,12 @@ func TestSkillMarketInstall(t *testing.T) {
 		t.Fatalf("market = %+v", market.Items)
 	}
 	result := postJSON[struct {
-		Skill  domain.Skill `json:"skill"`
-		Agents int          `json:"agents"`
+		Skill domain.Skill `json:"skill"`
 	}](t, ts.URL+"/api/v1/skills/market/code-review/install", map[string]any{
-		"workspaceId": "ws_default", "agentIds": []string{agent.ID},
+		"workspaceId": "ws_default",
 	})
-	if result.Skill.Name != "code-review" || result.Skill.Source != "market" || result.Agents != 1 {
+	if result.Skill.Name != "code-review" || result.Skill.Source != "market" || !result.Skill.Enabled {
 		t.Fatalf("install = %+v", result)
-	}
-	updated := getJSON[domain.Agent](t, ts.URL+"/api/v1/agents/"+agent.ID)
-	found := false
-	for _, name := range updated.Skills {
-		if name == "code-review" {
-			found = true
-		}
-	}
-	if !found {
-		t.Fatalf("agent skills = %+v", updated.Skills)
 	}
 }
 
@@ -122,19 +115,4 @@ func TestSkillRegistryInstallAndToggle(t *testing.T) {
 		t.Fatalf("disabled = %+v", disabled)
 	}
 
-	agent := postJSON[domain.Agent](t, ts.URL+"/api/v1/agents", map[string]any{
-		"workspaceId": "ws_default", "name": "disabled style agent", "backend": "claude",
-		"skills": []string{"review-style"},
-	})
-	task := postJSON[domain.Task](t, ts.URL+"/api/v1/work/import", map[string]any{
-		"provider": "github", "instance": "acme/api", "type": "issue", "id": "602", "title": "disabled skill task",
-	})
-	team := postJSON[struct {
-		Items []domain.Run `json:"items"`
-	}](t, ts.URL+"/api/v1/tasks/"+task.ID+"/team", map[string]any{
-		"repo": "acme/api", "roles": []map[string]string{{"role": "lead", "agentId": agent.ID}},
-	})
-	if strings.Contains(team.Items[0].Prompt, "Always check error handling first.") {
-		t.Fatalf("disabled skill leaked into prompt: %s", team.Items[0].Prompt)
-	}
 }

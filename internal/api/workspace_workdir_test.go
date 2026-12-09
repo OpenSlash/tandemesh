@@ -27,6 +27,10 @@ func TestWorkspaceWorkdirUpdate(t *testing.T) {
 	if resp.StatusCode != http.StatusOK || body["workdir"] != "/Users/me/proj" {
 		t.Fatalf("rename kept workdir = %d %v", resp.StatusCode, body)
 	}
+	resp, body = doJSON(t, http.MethodPatch, url, map[string]any{"instructions": "  Reply in Chinese.  "})
+	if resp.StatusCode != http.StatusOK || body["instructions"] != "Reply in Chinese." || body["workdir"] != "/Users/me/proj" {
+		t.Fatalf("set instructions = %d %v", resp.StatusCode, body)
+	}
 	resp, body = doJSON(t, http.MethodPatch, url, map[string]any{"workdir": ""})
 	if resp.StatusCode != http.StatusOK || body["workdir"] != nil {
 		t.Fatalf("clear workdir = %d %v", resp.StatusCode, body)

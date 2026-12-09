@@ -100,8 +100,7 @@ func (s *Server) installSkillMarket(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req struct {
-		WorkspaceID string   `json:"workspaceId"`
-		AgentIDs    []string `json:"agentIds"`
+		WorkspaceID string `json:"workspaceId"`
 	}
 	if err := decodeJSON(w, r, &req); err != nil {
 		writeErr(w, http.StatusBadRequest, "E_BODY", err.Error())
@@ -139,31 +138,5 @@ func (s *Server) installSkillMarket(w http.ResponseWriter, r *http.Request) {
 		created = skill
 	}
 
-	attached := 0
-	for _, agentID := range req.AgentIDs {
-		agent, err := s.store.GetAgent(r.Context(), agentID)
-		if err != nil || agent == nil || !s.allowAgent(r.Context(), agent) {
-			continue
-		}
-		if !s.agentInWorkspace(agent, req.WorkspaceID) {
-			continue
-		}
-		has := false
-		for _, name := range agent.Skills {
-			if name == entry.Name {
-				has = true
-				break
-			}
-		}
-		if !has {
-			agent.Skills = append(agent.Skills, entry.Name)
-			if err := s.store.UpsertAgent(r.Context(), agent); err != nil {
-				writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
-				return
-			}
-		}
-		attached++
-	}
-
-	writeJSON(w, http.StatusCreated, map[string]any{"skill": created, "agents": attached})
+	writeJSON(w, http.StatusCreated, map[string]any{"skill": created})
 }

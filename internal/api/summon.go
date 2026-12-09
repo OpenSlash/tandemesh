@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -50,7 +49,7 @@ func (s *Server) summonAgent(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, map[string]any{"agent": agent, "run": run})
 }
 
-// pickAgent scores workspace agents by task text, capabilities, repos and host availability.
+// pickAgent prefers an online workspace agent bound to a machine.
 func (s *Server) pickAgent(ctx context.Context, task *domain.Task) (*domain.Agent, error) {
 	agents, err := s.store.ListAgents(ctx, task.WorkspaceID)
 	if err != nil {
@@ -66,7 +65,6 @@ func (s *Server) pickAgent(ctx context.Context, task *domain.Task) (*domain.Agen
 			online[m.ID] = m
 		}
 	}
-	text := strings.ToLower(task.Title + " " + task.Body + " " + strings.Join(task.Labels, " "))
 	bestScore := -1
 	var best *domain.Agent
 	for _, agent := range agents {
@@ -74,11 +72,6 @@ func (s *Server) pickAgent(ctx context.Context, task *domain.Task) (*domain.Agen
 			continue
 		}
 		score := 0
-		for _, skill := range agent.Skills {
-			if skill != "" && strings.Contains(text, strings.ToLower(skill)) {
-				score += 2
-			}
-		}
 		if agent.MachineID != "" {
 			score++
 		}

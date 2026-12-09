@@ -93,6 +93,17 @@ the built-in order.
 the same checks; one that fails goes back to the lead with the problems, up to three attempts.
 The draft lands in the editor with the lead's notes and is not used until you save it.
 
+**Workspace instructions** (workspace settings) are read by every agent working in the
+workspace, alone or in a group, before its own instructions. Type `@` to mention an agent; it
+also sees the lines that mention it. Repository files such as `AGENTS.md` still apply.
+
+**Skills** belong to the workspace: every enabled skill on the Skills page is available to every
+agent there, with nothing to attach. A run lists the skills by name and description and saves each
+as a `SKILL.md` file; the agent opens only the ones that fit the task, so adding skills does not
+lengthen every prompt. Install starter skills from **Skills → Marketplace**. Skills in the
+repository (`.agents/skills`, `.tandemesh/skills`) and in `~/.tandemesh/skills` on the machine are
+listed too; a workspace skill wins over a local one with the same name.
+
 An item belongs to whoever started the run, or for automation runs to whoever created the
 automation. Runs and automations created before this feature belong to everyone in the
 workspace.

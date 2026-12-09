@@ -337,7 +337,6 @@ type Agent struct {
 	// Role marks Tandemesh's own agents (the assistant); the API never sets it.
 	Role        string         `json:"role,omitempty"`
 	Model       string         `json:"model"`
-	Skills      []string       `json:"skills"`
 	SessionMode string         `json:"sessionMode,omitempty"`
 	Tools       map[string]any `json:"tools"`
 	CreatedAt   time.Time      `json:"createdAt"`
@@ -697,8 +696,11 @@ type Workspace struct {
 	Slug string `json:"slug"`
 	// Workdir is the directory on the execution machine where task runs
 	// without a repository start; it need not be a git checkout.
-	Workdir   string    `json:"workdir,omitempty"`
-	CreatedAt time.Time `json:"createdAt"`
+	Workdir string `json:"workdir,omitempty"`
+	// Instructions is what every agent working in the workspace reads, alone
+	// or in a group. Members are mentioned as <@agentId>.
+	Instructions string    `json:"instructions,omitempty"`
+	CreatedAt    time.Time `json:"createdAt"`
 }
 
 // Group is a named team of agents inside a workspace.

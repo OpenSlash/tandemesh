@@ -151,7 +151,7 @@ func readWS(ctx context.Context, d *drainer, client *http.Client, w *wsWriter, b
 				WorktreePath    string            `json:"worktreePath"`
 				AgentID         string            `json:"agentId"`
 				AskTools        []string          `json:"askTools"`
-				Skills          []string          `json:"skills"`
+				SkillDocs       []skillDoc        `json:"skillDocs"`
 				Model           string            `json:"model"`
 				Reasoning       string            `json:"reasoning"`
 				MCPServers      []agent.MCPServer `json:"mcpServers"`
@@ -174,7 +174,7 @@ func readWS(ctx context.Context, d *drainer, client *http.Client, w *wsWriter, b
 				WorktreePath:    spec.WorktreePath,
 				AgentID:         spec.AgentID,
 				AskTools:        spec.AskTools,
-				Skills:          spec.Skills,
+				SkillDocs:       spec.SkillDocs,
 				Model:           spec.Model,
 				Reasoning:       spec.Reasoning,
 				MCPServers:      spec.MCPServers,

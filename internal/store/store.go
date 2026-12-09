@@ -214,6 +214,7 @@ func (s *Store) Migrate(ctx context.Context) error {
 		`ALTER TABLE runs ADD COLUMN affinity_machine_id TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE runs ADD COLUMN affinity_until_ms INTEGER NOT NULL DEFAULT 0`,
 		`ALTER TABLE groups ADD COLUMN flow_json TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE workspaces ADD COLUMN instructions TEXT NOT NULL DEFAULT ''`,
 		`UPDATE tasks SET execution_state = 'pending' WHERE status NOT IN ('done', 'cancelled') AND EXISTS (SELECT 1 FROM task_dependencies d JOIN tasks dep ON dep.id = d.depends_on WHERE d.task_id = tasks.id AND dep.status NOT IN ('done', 'cancelled'))`,
 	} {
 		if _, err := s.db.ExecContext(ctx, stmt); err != nil && !isDuplicateColumn(err) {
@@ -835,7 +836,7 @@ func (s *Store) ListTaskNotes(ctx context.Context, taskID string) ([]*domain.Tas
 
 // ListWorkspaces returns all local workspaces.
 func (s *Store) ListWorkspaces(ctx context.Context) ([]*domain.Workspace, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, name, slug, workdir, created_at_ms FROM workspaces ORDER BY name`)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, name, slug, workdir, instructions, created_at_ms FROM workspaces ORDER BY name`)
 	if err != nil {
 		return nil, err
 	}
@@ -846,7 +847,7 @@ func (s *Store) ListWorkspaces(ctx context.Context) ([]*domain.Workspace, error)
 			w       domain.Workspace
 			created int64
 		)
-		if err := rows.Scan(&w.ID, &w.Name, &w.Slug, &w.Workdir, &created); err != nil {
+		if err := rows.Scan(&w.ID, &w.Name, &w.Slug, &w.Workdir, &w.Instructions, &created); err != nil {
 			return nil, err
 		}
 		w.CreatedAt = fromMS(created)
@@ -864,12 +865,12 @@ func (s *Store) CreateWorkspace(ctx context.Context, w *domain.Workspace) error 
 
 // GetWorkspace returns one workspace or nil.
 func (s *Store) GetWorkspace(ctx context.Context, id string) (*domain.Workspace, error) {
-	row := s.db.QueryRowContext(ctx, `SELECT id, name, slug, workdir, created_at_ms FROM workspaces WHERE id = ?`, id)
+	row := s.db.QueryRowContext(ctx, `SELECT id, name, slug, workdir, instructions, created_at_ms FROM workspaces WHERE id = ?`, id)
 	var (
 		w       domain.Workspace
 		created int64
 	)
-	err := row.Scan(&w.ID, &w.Name, &w.Slug, &w.Workdir, &created)
+	err := row.Scan(&w.ID, &w.Name, &w.Slug, &w.Workdir, &w.Instructions, &created)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
@@ -896,6 +897,19 @@ func (s *Store) UpdateWorkspaceName(ctx context.Context, id, name string) (*doma
 // SetWorkspaceWorkdir sets the directory task runs start in; empty clears it.
 func (s *Store) SetWorkspaceWorkdir(ctx context.Context, id, workdir string) (*domain.Workspace, error) {
 	res, err := s.db.ExecContext(ctx, `UPDATE workspaces SET workdir = ? WHERE id = ?`, workdir, id)
+	if err != nil {
+		return nil, err
+	}
+	n, _ := res.RowsAffected()
+	if n == 0 {
+		return nil, nil
+	}
+	return s.GetWorkspace(ctx, id)
+}
+
+// SetWorkspaceInstructions replaces what every agent in the workspace reads.
+func (s *Store) SetWorkspaceInstructions(ctx context.Context, id, instructions string) (*domain.Workspace, error) {
+	res, err := s.db.ExecContext(ctx, `UPDATE workspaces SET instructions = ? WHERE id = ?`, instructions, id)
 	if err != nil {
 		return nil, err
 	}
@@ -1658,7 +1672,6 @@ func (s *Store) UpsertAgent(ctx context.Context, a *domain.Agent) error {
 	if a.WorkspaceID == "" {
 		a.WorkspaceID = "ws_default"
 	}
-	skills, _ := json.Marshal(a.Skills)
 	tools, _ := json.Marshal(a.Tools)
 	now := time.Now().UTC()
 	if a.CreatedAt.IsZero() {
@@ -1675,7 +1688,7 @@ func (s *Store) UpsertAgent(ctx context.Context, a *domain.Agent) error {
 			role = excluded.role,
 			model = excluded.model, skills_json = excluded.skills_json,
 			tools_json = excluded.tools_json, session_mode = excluded.session_mode, updated_at_ms = excluded.updated_at_ms`,
-		a.ID, a.WorkspaceID, a.MachineID, a.Name, a.Instructions, a.Backend, a.Role, a.Model, string(skills), string(tools), a.SessionMode, ms(a.CreatedAt), ms(a.UpdatedAt))
+		a.ID, a.WorkspaceID, a.MachineID, a.Name, a.Instructions, a.Backend, a.Role, a.Model, "[]", string(tools), a.SessionMode, ms(a.CreatedAt), ms(a.UpdatedAt))
 	return err
 }
 
@@ -1683,20 +1696,19 @@ func (s *Store) UpsertAgent(ctx context.Context, a *domain.Agent) error {
 func (s *Store) GetAgent(ctx context.Context, id string) (*domain.Agent, error) {
 	var (
 		a            domain.Agent
-		skills       string
+		unusedSkills string // skills_json is no longer read: agents carry no skills
 		tools        string
 		created, upd int64
 	)
 	err := s.db.QueryRowContext(ctx, `SELECT id, workspace_id, machine_id, name, instructions, backend, role, model, skills_json, tools_json, session_mode, created_at_ms, updated_at_ms
 		FROM agents WHERE id = ?`, id).
-		Scan(&a.ID, &a.WorkspaceID, &a.MachineID, &a.Name, &a.Instructions, &a.Backend, &a.Role, &a.Model, &skills, &tools, &a.SessionMode, &created, &upd)
+		Scan(&a.ID, &a.WorkspaceID, &a.MachineID, &a.Name, &a.Instructions, &a.Backend, &a.Role, &a.Model, &unusedSkills, &tools, &a.SessionMode, &created, &upd)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	_ = json.Unmarshal([]byte(skills), &a.Skills)
 	_ = json.Unmarshal([]byte(tools), &a.Tools)
 	a.CreatedAt = fromMS(created)
 	a.UpdatedAt = fromMS(upd)
@@ -1724,14 +1736,13 @@ func (s *Store) ListAgents(ctx context.Context, workspaceID string) ([]*domain.A
 	for rows.Next() {
 		var (
 			a            domain.Agent
-			skills       string
+			unusedSkills string // skills_json is no longer read: agents carry no skills
 			tools        string
 			created, upd int64
 		)
-		if err := rows.Scan(&a.ID, &a.WorkspaceID, &a.MachineID, &a.Name, &a.Instructions, &a.Backend, &a.Role, &a.Model, &skills, &tools, &a.SessionMode, &created, &upd); err != nil {
+		if err := rows.Scan(&a.ID, &a.WorkspaceID, &a.MachineID, &a.Name, &a.Instructions, &a.Backend, &a.Role, &a.Model, &unusedSkills, &tools, &a.SessionMode, &created, &upd); err != nil {
 			return nil, err
 		}
-		_ = json.Unmarshal([]byte(skills), &a.Skills)
 		_ = json.Unmarshal([]byte(tools), &a.Tools)
 		a.CreatedAt = fromMS(created)
 		a.UpdatedAt = fromMS(upd)

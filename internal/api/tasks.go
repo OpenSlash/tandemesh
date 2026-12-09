@@ -363,7 +363,7 @@ func (s *Server) createTaskRun(ctx context.Context, task *domain.Task, agent, ro
 }
 
 func (s *Server) createTaskRunModel(ctx context.Context, task *domain.Task, agent, role, repo, base, prompt, model string) (*domain.Run, error) {
-	if prefix := s.skillPrompt(ctx, task.WorkspaceID, agent); prefix != "" {
+	if prefix := s.instructionsPrompt(ctx, task.WorkspaceID, agent); prefix != "" {
 		prompt = prefix + "\n\n" + prompt
 	}
 	id := "run_" + ulid.Make().String()

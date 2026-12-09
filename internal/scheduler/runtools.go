@@ -13,10 +13,35 @@ import (
 // RunTools is what a run's agent brings into its session. Both lease paths
 // (the WebSocket offer and the HTTP long poll) send the same.
 type RunTools struct {
-	AskTools   []string          `json:"askTools"`
-	Skills     []string          `json:"skills"`
+	AskTools []string `json:"askTools"`
+	// SkillDocs are the run's workspace skills. agentd saves them as files
+	// and lists them in the prompt; the agent reads the ones it needs.
+	SkillDocs  []SkillDoc        `json:"skillDocs"`
 	Model      string            `json:"model,omitempty"`
 	MCPServers []agent.MCPServer `json:"mcpServers"`
+}
+
+// SkillDoc is one skill as a run receives it.
+type SkillDoc struct {
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	Body        string `json:"body"`
+}
+
+// workspaceSkills returns the enabled skills of a workspace: every agent
+// working there may use them.
+func workspaceSkills(ctx context.Context, st *store.Store, workspaceID string) []SkillDoc {
+	out := []SkillDoc{}
+	items, err := st.ListSkills(ctx, workspaceID)
+	if err != nil {
+		return out
+	}
+	for _, s := range items {
+		if s.Enabled {
+			out = append(out, SkillDoc{Name: s.Name, Description: s.Description, Body: s.Body})
+		}
+	}
+	return out
 }
 
 // AssistantAuth signs the plane tokens given to assistant runs.
@@ -29,7 +54,7 @@ type AssistantAuth struct {
 // ToolsForRun reads the run's agent configuration. An assistant agent also
 // gets the plane's MCP server with a token acting for the session's user.
 func ToolsForRun(ctx context.Context, st *store.Store, run *domain.Run, auth AssistantAuth, now time.Time) RunTools {
-	out := RunTools{AskTools: []string{}, Skills: []string{}, Model: run.Model}
+	out := RunTools{AskTools: []string{}, SkillDocs: workspaceSkills(ctx, st, run.WorkspaceID), Model: run.Model}
 	if run.AgentID == "" {
 		return out
 	}
@@ -38,9 +63,6 @@ func ToolsForRun(ctx context.Context, st *store.Store, run *domain.Run, auth Ass
 		return out
 	}
 	out.AskTools = extractAskTools(a.Tools)
-	if a.Skills != nil {
-		out.Skills = a.Skills
-	}
 	if out.Model == "" {
 		out.Model = a.Model
 	}

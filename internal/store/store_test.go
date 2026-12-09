@@ -67,7 +67,6 @@ func TestAgentAndBindingCRUD(t *testing.T) {
 		WorkspaceID: "ws_default",
 		Name:        "fix-bug",
 		Backend:     "claude",
-		Skills:      []string{"go"},
 		Tools:       map[string]any{"ask": []any{"push"}},
 	}
 	if err := st.UpsertAgent(ctx, agent); err != nil {
@@ -77,7 +76,7 @@ func TestAgentAndBindingCRUD(t *testing.T) {
 	if err != nil || got == nil {
 		t.Fatalf("get agent: %v %v", got, err)
 	}
-	if got.Name != "fix-bug" || len(got.Skills) != 1 {
+	if got.Name != "fix-bug" {
 		t.Fatalf("unexpected agent: %+v", got)
 	}
 	agents, err := st.ListAgents(ctx, "ws_default")

@@ -444,7 +444,6 @@ func (s *Server) Router() http.Handler {
 		r.Delete("/conversations/{id}", s.closeConversation)
 		r.Get("/agents/{id}/env", s.getAgentEnv)
 		r.Put("/agents/{id}/env", s.putAgentEnv)
-		r.Put("/agents/{id}/skills", s.setAgentSkills)
 		r.Put("/agents/{id}", s.updateAgent)
 		r.Delete("/agents/{id}", s.deleteAgent)
 
@@ -1078,7 +1077,7 @@ func (s *Server) lease(w http.ResponseWriter, r *http.Request) {
 			if run.Model == "" {
 				run.Model = tools.Model
 			}
-			writeJSON(w, http.StatusOK, leasedRun{Run: run, AskTools: tools.AskTools, Skills: tools.Skills, MCPServers: tools.MCPServers})
+			writeJSON(w, http.StatusOK, leasedRun{Run: run, AskTools: tools.AskTools, SkillDocs: tools.SkillDocs, MCPServers: tools.MCPServers})
 			return
 		}
 		if time.Now().After(deadline) {
@@ -1283,9 +1282,9 @@ func writeErr(w http.ResponseWriter, code int, errCode, msg string) {
 // leasedRun is a run as agentd leases it: with what its agent brings.
 type leasedRun struct {
 	*domain.Run
-	AskTools   []string          `json:"askTools"`
-	Skills     []string          `json:"skills"`
-	MCPServers []agent.MCPServer `json:"mcpServers"`
+	AskTools   []string             `json:"askTools"`
+	SkillDocs  []scheduler.SkillDoc `json:"skillDocs"`
+	MCPServers []agent.MCPServer    `json:"mcpServers"`
 }
 
 func (s *Server) assistantAuth() scheduler.AssistantAuth {

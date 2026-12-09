@@ -56,9 +56,24 @@ func TestDiscoverFiltersAndDeduplicates(t *testing.T) {
 		t.Fatalf("filtered = %+v err=%v", one, err)
 	}
 
-	prompt := Prompt(all, 0)
-	if !strings.Contains(prompt, "Skill: deploy") || !strings.Contains(prompt, "Skill: review") {
-		t.Fatalf("prompt = %q", prompt)
+	catalog := Catalog(all)
+	if !strings.Contains(catalog, "- deploy: ship") || !strings.Contains(catalog, "file: "+all[1].Path) || strings.Contains(catalog, "body-a") {
+		t.Fatalf("catalog = %q", catalog)
+	}
+}
+
+func TestWriteSavesReadableSkills(t *testing.T) {
+	dir := t.TempDir()
+	written, err := Write(dir, []Skill{{Name: "code review/../x", Description: "check a diff", Body: "Look for bugs."}})
+	if err != nil || len(written) != 1 {
+		t.Fatalf("written = %+v err=%v", written, err)
+	}
+	if filepath.Dir(filepath.Dir(written[0].Path)) != dir {
+		t.Fatalf("path escaped the folder: %s", written[0].Path)
+	}
+	back, err := Discover([]string{dir}, nil, 0)
+	if err != nil || len(back) != 1 || back[0].Body != "Look for bugs." || back[0].Description != "check a diff" {
+		t.Fatalf("read back = %+v err=%v", back, err)
 	}
 }
 

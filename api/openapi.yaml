@@ -988,8 +988,8 @@ paths:
         "400": { description: Neither state nor read given, or an unknown state }
   /api/v1/workspaces/{id}:
     patch:
-      summary: Rename a workspace or set its working directory
-      description: Task runs with no repository start in `workdir` on the execution machine, in place; it need not be a git checkout. Omit a field to keep it; an empty workdir clears it.
+      summary: Rename a workspace, set its working directory or its instructions
+      description: Task runs with no repository start in `workdir` on the execution machine, in place; it need not be a git checkout. Every agent working in the workspace reads `instructions` before a task. Omit a field to keep it; an empty value clears it.
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
       requestBody:
@@ -1001,6 +1001,7 @@ paths:
               properties:
                 name: { type: string, maxLength: 80 }
                 workdir: { type: string, maxLength: 1024, description: Absolute path; "~/" expands on the execution machine }
+                instructions: { type: string, maxLength: 16384, description: "Read by every agent in the workspace; agents are mentioned as <@agentId>" }
       responses:
         "200":
           description: Workspace
@@ -1013,8 +1014,9 @@ paths:
                   name: { type: string }
                   slug: { type: string }
                   workdir: { type: string }
+                  instructions: { type: string }
                   createdAt: { type: string, format: date-time }
-        "400": { description: Missing name and workdir, or workdir is not absolute }
+        "400": { description: No field given, workdir is not absolute, or instructions are too long }
         "404": { description: Workspace not found }
   /api/v1/bindings/{id}/states:
     get:
@@ -2101,6 +2103,7 @@ components:
         name: { type: string }
         slug: { type: string }
         workdir: { type: string }
+        instructions: { type: string, description: "Read by every agent in the workspace; agents are mentioned as <@agentId>" }
         createdAt: { type: string, format: date-time }
     Agent:
       type: object
@@ -2114,7 +2117,6 @@ components:
         backend: { type: string, description: Runtime id, e.g. claude }
         role: { type: string, description: "Set only on the assistant (assistant); read-only" }
         model: { type: string }
-        skills: { type: array, items: { type: string } }
         sessionMode: { type: string, enum: ["off", task, agent] }
         tools: { type: object, additionalProperties: true, description: "Tool settings, e.g. {\"mcp\": [...]}" }
         createdAt: { type: string, format: date-time }
@@ -2129,7 +2131,7 @@ components:
         instructions: { type: string }
         backend: { type: string }
         model: { type: string }
-        skills: { type: array, items: { type: string } }
+        skills: { type: array, items: { type: string }, deprecated: true, description: "Ignored: agents use every enabled workspace skill on demand" }
         tools: { type: object, additionalProperties: true }
         sessionMode: { type: string, enum: ["off", task, agent] }
     Runtime:

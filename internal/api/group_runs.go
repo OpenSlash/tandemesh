@@ -127,6 +127,24 @@ func (t *team) mentionsOf(text, agentID string) []string {
 	return out
 }
 
+// renderMentions shows <@id> mentions as names.
+func renderMentions(text string, nameOf func(string) string) string {
+	return mentionPattern.ReplaceAllStringFunc(text, func(token string) string {
+		return "@" + nameOf(mentionPattern.FindStringSubmatch(token)[1])
+	})
+}
+
+// mentionLines returns the lines of text that mention one agent, rendered.
+func mentionLines(text, agentID string, nameOf func(string) string) []string {
+	var out []string
+	for _, line := range strings.Split(text, "\n") {
+		if strings.Contains(line, "<@"+agentID+">") {
+			out = append(out, strings.TrimSpace(strings.TrimLeft(renderMentions(line, nameOf), "-* ")))
+		}
+	}
+	return out
+}
+
 func (t *team) member(agentID string) *domain.GroupMember {
 	for _, m := range t.members {
 		if m.AgentID == agentID {

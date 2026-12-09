@@ -240,7 +240,7 @@ func (s *Scheduler) Tick(ctx context.Context) {
 				"prompt":          run.Prompt,
 				"agentId":         run.AgentID,
 				"askTools":        tools.AskTools,
-				"skills":          tools.Skills,
+				"skillDocs":       tools.SkillDocs,
 				"model":           tools.Model,
 				"reasoning":       reasoning,
 				"mcpServers":      tools.MCPServers,

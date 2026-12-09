@@ -59,7 +59,7 @@ type run struct {
 	AgentID         string            `json:"agentId"`
 	Backend         string            `json:"backend"`
 	AskTools        []string          `json:"askTools"`
-	Skills          []string          `json:"skills"`
+	SkillDocs       []skillDoc        `json:"skillDocs"`
 	MCPServers      []agent.MCPServer `json:"mcpServers"`
 	Model           string            `json:"model,omitempty"`
 	Reasoning       string            `json:"reasoning,omitempty"`
@@ -70,6 +70,52 @@ type run struct {
 	Resume         bool   `json:"resume"`
 	ResumeWorktree string `json:"resumeWorktree"`
 	Attempt        int    `json:"attempt"`
+}
+
+// skillDoc is a workspace skill as the plane sends it with a run.
+type skillDoc struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	Body        string `json:"body"`
+}
+
+// runSkills lists the skills a run's agent may open: the workspace's, saved
+// as files under skillDir, then the repository's and the user's own. A
+// workspace skill wins over a local one of the same name.
+func runSkills(r *run, runDir, skillDir string, log *slog.Logger) (string, []string) {
+	docs := make([]skills.Skill, 0, len(r.SkillDocs))
+	for _, d := range r.SkillDocs {
+		docs = append(docs, skills.Skill{Name: d.Name, Description: d.Description, Body: d.Body})
+	}
+	written, err := skills.Write(skillDir, docs)
+	if err != nil {
+		log.Warn("save workspace skills", "run", r.ID, "err", err)
+	}
+	dirs := []string{}
+	if runDir != "" {
+		dirs = append(dirs, filepath.Join(runDir, ".tandemesh", "skills"), filepath.Join(runDir, ".agents", "skills"))
+	}
+	if home, err := os.UserHomeDir(); err == nil {
+		dirs = append(dirs, filepath.Join(home, ".tandemesh", "skills"))
+	}
+	local, err := skills.Discover(dirs, nil, 32*1024)
+	if err != nil {
+		log.Warn("find local skills", "run", r.ID, "err", err)
+	}
+	seen := map[string]bool{}
+	var all []skills.Skill
+	for _, s := range append(written, local...) {
+		key := strings.ToLower(s.Name)
+		if !seen[key] {
+			seen[key] = true
+			all = append(all, s)
+		}
+	}
+	names := make([]string, 0, len(all))
+	for _, s := range all {
+		names = append(names, s.Name)
+	}
+	return skills.Catalog(all), names
 }
 
 func main() {
@@ -533,26 +579,11 @@ func execute(ctx context.Context, out sink, r *run, runner agent.Runner, workdir
 	}
 
 	prompt := r.Prompt
-	if len(r.Skills) > 0 {
-		dirs := []string{}
-		if runDir != "" {
-			dirs = append(dirs, filepath.Join(runDir, ".tandemesh", "skills"), filepath.Join(runDir, ".agents", "skills"))
-		}
-		if home, err := os.UserHomeDir(); err == nil {
-			dirs = append(dirs, filepath.Join(home, ".tandemesh", "skills"))
-		}
-		loaded, err := skills.Discover(dirs, r.Skills, 32*1024)
-		if err != nil {
-			log.Warn("load skills", "run", r.ID, "err", err)
-		}
-		if len(loaded) > 0 {
-			prompt = skills.Prompt(loaded, 32*1024) + "\n\n" + prompt
-			names := make([]string, 0, len(loaded))
-			for _, s := range loaded {
-				names = append(names, s.Name)
-			}
-			out.Event(ctx, r.ID, r.Fence, "skills.loaded", map[string]any{"skills": names})
-		}
+	skillDir := filepath.Join(os.TempDir(), "tandemesh-skills", r.ID)
+	defer os.RemoveAll(skillDir) //nolint:errcheck // a leftover temp dir is harmless
+	if catalog, names := runSkills(r, runDir, skillDir, log); catalog != "" {
+		prompt = catalog + "\n\n" + prompt
+		out.Event(ctx, r.ID, r.Fence, "skills.loaded", map[string]any{"skills": names})
 	}
 
 	resumePrompt := ""

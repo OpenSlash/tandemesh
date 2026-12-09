@@ -168,6 +168,7 @@ CREATE TABLE IF NOT EXISTS workspaces (
     name          TEXT NOT NULL,
     slug          TEXT NOT NULL,
     workdir       TEXT NOT NULL DEFAULT '',
+    instructions  TEXT NOT NULL DEFAULT '',
     created_at_ms INTEGER NOT NULL
 );
 

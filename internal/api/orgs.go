@@ -31,6 +31,8 @@ type workspaceRequest struct {
 	Slug string `json:"slug"`
 	// Workdir is optional on update; nil leaves it unchanged, "" clears it.
 	Workdir *string `json:"workdir"`
+	// Instructions is optional on update; nil leaves them unchanged.
+	Instructions *string `json:"instructions"`
 }
 
 func (s *Server) createWorkspace(w http.ResponseWriter, r *http.Request) {
@@ -68,7 +70,7 @@ func (s *Server) updateWorkspace(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name := strings.TrimSpace(req.Name)
-	if name == "" && req.Workdir == nil {
+	if name == "" && req.Workdir == nil && req.Instructions == nil {
 		writeErr(w, http.StatusBadRequest, "E_NAME", "name is required")
 		return
 	}
@@ -97,6 +99,17 @@ func (s *Server) updateWorkspace(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if ws, err = s.store.SetWorkspaceWorkdir(r.Context(), id, workdir); err != nil {
+			writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+			return
+		}
+	}
+	if req.Instructions != nil {
+		text := strings.TrimSpace(*req.Instructions)
+		if len(text) > 16*1024 {
+			writeErr(w, http.StatusBadRequest, "E_INSTRUCTIONS", "instructions are too long")
+			return
+		}
+		if ws, err = s.store.SetWorkspaceInstructions(r.Context(), id, text); err != nil {
 			writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 			return
 		}

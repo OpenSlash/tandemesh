@@ -49,7 +49,7 @@ the design specification are met and covered by a test or a documented manual ch
 | 24 | group team launch | ✅ | `/tasks/{id}/team` with groupId | templates |
 | 26 | workspace-scoped agents/bindings | ✅ | `workspace_id`, scoped lists, validation | — |
 | 27 | workspace-scoped automations | ✅ | `workspace_id`, scoped lists, agent validation | — |
-| 28 | skills | ✅ | workspace skills, CRUD, prompt injection | file sync |
+| 28 | skills | ✅ | workspace skills, CRUD, read on demand (M4-17) | file sync |
 | 29 | English/Chinese i18n | ✅ | i18n provider, shell/pages/settings translated | — |
 | 30 | light/dark theme | ✅ | theme provider, Settings appearance | — |
 | 31 | machine runtimes | ✅ | daemon CLI detection, machines page, agent availability warning | install flow |
@@ -136,6 +136,8 @@ Design: ADR 0003 (private notes). Ships in the order attention, CLI, resume, sec
 | 14 | group members share one worktree per task | ✅ | `scheduler.GroupWorktree`, `TestMembersShareTheGroupWorktree` | members on another machine get their own |
 | 15 | per-group flow: checked steps, editor, runs keep their flow | ✅ | `internal/domain/group_flow.go`, `TestGroupFollowsItsOwnFlow`, `TestGroupFlowAPIChecksBeforeSaving` | |
 | 16 | charter drafts the flow: a model proposes, the checks judge, a person saves | ✅ | `internal/api/group_flow_draft.go`, `TestCharterDraftsAFlowTheChecksAccept` | drafts live in memory and are lost on restart |
+| 17 | skills on demand: runs list every enabled workspace skill and the agent reads the ones it needs; agents no longer pick skills | ✅ | `skills.Catalog`, `TestRunsGetTheirWorkspaceEnabledSkills`, `TestRunSkillsListsWorkspaceSkillsFirst` | relies on the agent opening the file; no record of which skills it read |
+| 18 | workspace instructions read by every agent, with @mentions | ✅ | `TestPromptCarriesInstructionsNotSkills` | |
 
 ## M5 — reach without setup (embedded Tailscale)
 

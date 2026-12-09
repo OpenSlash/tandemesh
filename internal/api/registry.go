@@ -21,9 +21,11 @@ type agentRequest struct {
 	Instructions string         `json:"instructions"`
 	Backend      string         `json:"backend"`
 	Model        string         `json:"model"`
-	Skills       []string       `json:"skills"`
 	Tools        map[string]any `json:"tools"`
 	SessionMode  string         `json:"sessionMode"`
+	// Skills is ignored: agents use every workspace skill on demand now.
+	// Older clients still send it, so it must not fail the request.
+	Skills []string `json:"skills"`
 }
 
 func normalizeSessionMode(mode string) string {
@@ -266,7 +268,6 @@ func (s *Server) createAgent(w http.ResponseWriter, r *http.Request) {
 		Instructions: req.Instructions,
 		Backend:      req.Backend,
 		Model:        req.Model,
-		Skills:       req.Skills,
 		Tools:        req.Tools,
 		SessionMode:  normalizeSessionMode(req.SessionMode),
 	}
@@ -360,7 +361,6 @@ func (s *Server) updateAgent(w http.ResponseWriter, r *http.Request) {
 		existing.Backend = req.Backend
 	}
 	existing.Model = req.Model
-	existing.Skills = req.Skills
 	existing.Tools = req.Tools
 	existing.SessionMode = normalizeSessionMode(req.SessionMode)
 	existing.MachineID = req.MachineID
@@ -401,48 +401,4 @@ func (s *Server) deleteAgent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
-}
-
-type agentSkillsRequest struct {
-	Skills []string `json:"skills"`
-}
-
-func (s *Server) setAgentSkills(w http.ResponseWriter, r *http.Request) {
-	agent, err := s.store.GetAgent(r.Context(), chi.URLParam(r, "id"))
-	if err != nil {
-		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
-		return
-	}
-	if agent == nil {
-		writeErr(w, http.StatusNotFound, "E_NOT_FOUND", "agent not found")
-		return
-	}
-	if !s.allowAgent(r.Context(), agent) {
-		writeErr(w, http.StatusForbidden, "E_FORBIDDEN", "not a member of any assigned workspace")
-		return
-	}
-	var req agentSkillsRequest
-	if err := decodeJSON(w, r, &req); err != nil {
-		writeErr(w, http.StatusBadRequest, "E_BODY", err.Error())
-		return
-	}
-	seen := map[string]struct{}{}
-	skills := make([]string, 0, len(req.Skills))
-	for _, skill := range req.Skills {
-		skill = strings.TrimSpace(skill)
-		if skill == "" {
-			continue
-		}
-		if _, ok := seen[skill]; ok {
-			continue
-		}
-		seen[skill] = struct{}{}
-		skills = append(skills, skill)
-	}
-	agent.Skills = skills
-	if err := s.store.UpsertAgent(r.Context(), agent); err != nil {
-		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
-		return
-	}
-	writeJSON(w, http.StatusOK, agent)
 }
