@@ -4,6 +4,7 @@ import { Check, Loader2, Square } from 'lucide-react'
 import { api, type Agent, type Group, type GroupRun } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { Button } from './ui/button'
+import { GroupFlowGraph } from './group-flow-graph'
 
 const PHASES: GroupRun['phase'][] = ['plan', 'work', 'review', 'summary']
 
@@ -51,22 +52,34 @@ export function GroupRunCard({ taskId, agents, groups }: { taskId: string; agent
           </Button>
         )}
       </header>
-      <div className="flex flex-wrap items-center gap-1.5 px-3 pt-2.5 text-[11px]">
-        {steps.map((step, i) => {
-          const done = run.status === 'succeeded' || step.index < current
-          const active = running && step.index === current
-          return (
-            <span key={step.index} className="flex items-center gap-1.5">
-              {i > 0 && <span className="h-px w-4 bg-line2" />}
-              <span className={`flex items-center gap-1 ${active ? 'text-accent2' : done ? 'text-fg' : 'text-muted/60'}`}>
-                {active ? <Loader2 className="h-3 w-3 animate-spin" /> : done ? <Check className="h-3 w-3" /> : null}
-                {t(`groupRun.phase.${step.kind}`)}
-                {step.agentId && ` · ${name(step.agentId)}`}
+      {run.flow ? (
+        <div className="px-3 pt-2.5">
+          <GroupFlowGraph
+            steps={run.flow.steps}
+            nameOf={name}
+            kind={run.kind}
+            current={run.step ?? 0}
+            finished={run.status === 'succeeded'}
+          />
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center gap-1.5 px-3 pt-2.5 text-[11px]">
+          {steps.map((step, i) => {
+            const done = run.status === 'succeeded' || step.index < current
+            const active = running && step.index === current
+            return (
+              <span key={step.index} className="flex items-center gap-1.5">
+                {i > 0 && <span className="h-px w-4 bg-line2" />}
+                <span className={`flex items-center gap-1 ${active ? 'text-accent2' : done ? 'text-fg' : 'text-muted/60'}`}>
+                  {active ? <Loader2 className="h-3 w-3 animate-spin" /> : done ? <Check className="h-3 w-3" /> : null}
+                  {t(`groupRun.phase.${step.kind}`)}
+                  {step.agentId && ` · ${name(step.agentId)}`}
+                </span>
               </span>
-            </span>
-          )
-        })}
-      </div>
+            )
+          })}
+        </div>
+      )}
       <ul className="space-y-1 px-3 py-2.5">
         {parts.map((a, i) => (
           <li key={`${a.agentId}-${i}`} className="flex items-start gap-2 text-[12px]">

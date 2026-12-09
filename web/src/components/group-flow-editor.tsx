@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom'
 import { api, type GroupFlowDraft, type GroupStep, type GroupStepKind, type GroupTaskKind } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { Button } from './ui/button'
+import { GroupFlowGraph } from './group-flow-graph'
 
 const KINDS: GroupStepKind[] = ['plan', 'confirm', 'work', 'review', 'summary']
 const TASK_KINDS: GroupTaskKind[] = ['investigate', 'bug', 'feature']
@@ -98,6 +99,9 @@ export function GroupFlowEditor({
           {draft.notes && <p className="mt-1 whitespace-pre-wrap">{draft.notes}</p>}
         </div>
       )}
+      <div className="mt-2">
+        <GroupFlowGraph steps={steps} nameOf={(id) => members.find((m) => m.id === id)?.name ?? id} />
+      </div>
       <ol className="mt-2 space-y-1.5">
         {steps.map((step, i) => (
           <li key={i} className="rounded border border-line2/60 px-2 py-1.5">
