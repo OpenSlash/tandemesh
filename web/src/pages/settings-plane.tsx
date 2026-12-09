@@ -4,7 +4,7 @@ import { CheckCircle2, Check, Copy, ExternalLink, Eye, EyeOff, Loader2, Network 
 import { useI18n } from '../lib/i18n'
 import { api, type TailscaleStatus } from '../lib/api'
 import { desktopApi, type DesktopPlane } from '../lib/desktop'
-import { Button } from '../components/ui/button'
+import { Switch } from '../components/ui/switch'
 import { isDesktopRuntime } from '../components/app-topbar'
 import { PlaneForm } from '../components/plane-setup'
 
@@ -116,23 +116,25 @@ function TailscaleSection() {
   if (isError || !data) return null
   return (
     <section className="mt-4 rounded-lg border border-line bg-panel/40 p-4">
-      <h2 className="flex items-center gap-2 text-[13px] font-medium">
-        <Network className="h-3.5 w-3.5 text-muted" />
-        {t('tailscale.title')}
-      </h2>
+      <div className="flex items-center gap-2">
+        <h2 className="flex flex-1 items-center gap-2 text-[13px] font-medium">
+          <Network className="h-3.5 w-3.5 text-muted" />
+          {t('tailscale.title')}
+        </h2>
+        {toggle.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin text-muted" />}
+        {switchable && (
+          <Switch
+            aria-label={t('tailscale.title')}
+            checked={Boolean(desktopPlane?.tailscale?.enabled)}
+            disabled={toggle.isPending}
+            onChange={(on) => toggle.mutate(on)}
+          />
+        )}
+      </div>
       <p className="mt-0.5 text-[11.5px] text-muted">{t('tailscale.hint')}</p>
       <div className="mt-3 text-[11.5px]">
         {switchable && (
           <div className="mb-3 flex flex-wrap items-center gap-2">
-            <Button
-              variant={desktopPlane?.tailscale?.enabled ? 'secondary' : 'primary'}
-              size="sm"
-              disabled={toggle.isPending}
-              onClick={() => toggle.mutate(!desktopPlane?.tailscale?.enabled)}
-            >
-              {toggle.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
-              {desktopPlane?.tailscale?.enabled ? t('tailscale.turnOff') : t('tailscale.turnOn')}
-            </Button>
             {!desktopPlane?.tailscale?.enabled && (
               <input
                 className="min-w-[240px] flex-1 rounded-md border border-line bg-panel px-2 py-1 font-mono text-[11px]"

@@ -15,6 +15,7 @@ import { ResourcePicker, connectionScope, type ResourceSelection } from '../comp
 import { ProviderIcon } from '../components/provider-icon'
 import { Drawer } from '../components/ui/drawer'
 import { errorMessage } from '../lib/errors'
+import { Switch } from '../components/ui/switch'
 
 const GROUPS: { kind: Provider['kind']; labelKey: string; icon: typeof Boxes }[] = [
   { kind: 'task', labelKey: 'providers.groupTask', icon: Boxes },
@@ -1561,20 +1562,6 @@ function DetailCard({ title, description, action, children }: { title: string; d
       </div>
       {children && <div className="mt-3 text-[11.5px] leading-5 text-muted">{children}</div>}
     </div>
-  )
-}
-
-function Switch({ checked, onChange }: { checked: boolean; onChange: (checked: boolean) => void }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      onClick={() => onChange(!checked)}
-      className={cn('relative h-4 w-7 shrink-0 rounded-full transition-colors', checked ? 'bg-ok' : 'bg-line2')}
-    >
-      <span className={cn('absolute top-0.5 h-3 w-3 rounded-full bg-white transition-all', checked ? 'left-3.5' : 'left-0.5')} />
-    </button>
   )
 }
 

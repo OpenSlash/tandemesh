@@ -6,6 +6,7 @@ import { useI18n } from '../lib/i18n'
 import { useWorkspace } from '../lib/workspace'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
+import { Switch } from './ui/switch'
 
 export function AssignmentRulesPanel() {
   const { t } = useI18n()
@@ -110,7 +111,7 @@ export function AssignmentRulesPanel() {
           </select>
         </label>
         <label className="flex items-center gap-1.5 pb-1.5 text-[11px] text-muted">
-          <input type="checkbox" checked={autoDispatch} onChange={(e) => setAutoDispatch(e.target.checked)} />
+          <Switch checked={autoDispatch} onChange={setAutoDispatch} />
           {t('providers.autoDispatch')}
         </label>
         <Button type="submit" size="sm" variant="primary" disabled={(!agentId && !groupId) || add.isPending}>

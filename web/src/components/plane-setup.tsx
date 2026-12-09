@@ -7,6 +7,7 @@ import { useI18n } from '../lib/i18n'
 import { cn } from '../lib/utils'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
+import { Switch } from './ui/switch'
 
 /**
  * Chooses where the desktop's plane runs: on this computer, or on a LAN
@@ -197,13 +198,12 @@ function RemoteTailnet({
   return (
     <div className="flex flex-col gap-1.5 border-t border-line pt-2 text-[12px]">
       <label className="flex items-center gap-2">
-        <input
-          type="checkbox"
+        <Switch
           checked={enabled}
           disabled={toggle.isPending}
-          onChange={(e) => {
-            onChange(e.target.checked)
-            toggle.mutate(e.target.checked)
+          onChange={(on) => {
+            onChange(on)
+            toggle.mutate(on)
           }}
         />
         {t('plane.viaTailscale')}

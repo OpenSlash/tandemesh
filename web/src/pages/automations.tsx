@@ -10,6 +10,7 @@ import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { Dialog, DialogContent, DialogTrigger } from '../components/ui/dialog'
 import { AssignmentRulesPanel } from '../components/assignment-rules-panel'
+import { Switch } from '../components/ui/switch'
 
 const TRIGGERS = [
   { value: 'any', labelKey: 'automations.triggerAny' },
@@ -250,7 +251,7 @@ export default function AutomationsPage() {
                     <Input className="mt-1" type="number" value={grace} onChange={(e) => setGrace(Number(e.target.value))} />
                   </label>
                   <label className="flex items-center gap-2 text-[12px] text-muted">
-                    <input type="checkbox" checked={reuseSession} onChange={(e) => setReuseSession(e.target.checked)} />
+                    <Switch checked={reuseSession} onChange={setReuseSession} />
                     {t('automations.reuseSession')}
                   </label>
                 </>
@@ -295,7 +296,7 @@ export default function AutomationsPage() {
                     </label>
                   </div>
                   <label className="flex items-center gap-2 text-[12px] text-muted">
-                    <input type="checkbox" checked={statusWriteback} onChange={(e) => setStatusWriteback(e.target.checked)} />
+                    <Switch checked={statusWriteback} onChange={setStatusWriteback} />
                     {t('automations.writebackStatus')}
                   </label>
                   <label className="text-[12px] text-muted">

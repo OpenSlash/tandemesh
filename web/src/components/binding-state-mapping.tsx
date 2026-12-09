@@ -4,6 +4,7 @@ import { Loader2 } from 'lucide-react'
 import { api } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { Button } from './ui/button'
+import { Switch } from './ui/switch'
 
 const LOCAL_STATUSES = ['open', 'in_progress', 'done', 'cancelled'] as const
 type LocalStatus = (typeof LOCAL_STATUSES)[number]
@@ -107,11 +108,7 @@ export function BindingStateMapping({
 
       <div>
         <label className="flex items-center gap-2 font-medium text-fg">
-          <input
-            type="checkbox"
-            checked={settings[WRITEBACK] === 'true'}
-            onChange={(e) => set(WRITEBACK, e.target.checked ? 'true' : '')}
-          />
+          <Switch checked={settings[WRITEBACK] === 'true'} onChange={(on) => set(WRITEBACK, on ? 'true' : '')} />
           {t('stateMap.outbound')}
         </label>
         <p className="mt-0.5 text-[10.5px] text-muted">{t('stateMap.outboundHint')}</p>
