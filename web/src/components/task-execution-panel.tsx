@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { GitBranch, MessageSquare, ShieldQuestion } from 'lucide-react'
-import { api, type Run } from '../lib/api'
+import { api, type DecisionGate, type Run } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
@@ -56,7 +56,7 @@ export function TaskExecutionPanel({ taskId, runs, executionState }: { taskId: s
     onSuccess: () => { setGateQuestion(''); refresh() },
   })
   const resolveGate = useMutation({
-    mutationFn: (id: string) => api.resolveGate(id, 'resolved'),
+    mutationFn: ({ id, resolution }: { id: string; resolution: string }) => api.resolveGate(id, resolution),
     onSuccess: refresh,
   })
   const createAnnotation = useMutation({
@@ -159,14 +159,12 @@ export function TaskExecutionPanel({ taskId, runs, executionState }: { taskId: s
         </h2>
         <div className="mt-2 space-y-1.5">
           {gates.map((g) => (
-            <div key={g.id} className="flex items-center justify-between gap-2 text-[11px]">
-              <span className={g.status === 'open' ? 'text-warn' : 'text-muted/60'}>{g.question}</span>
-              {g.status === 'open' ? (
-                <Button size="sm" variant="ghost" onClick={() => resolveGate.mutate(g.id)}>{t('task.resolve')}</Button>
-              ) : (
-                <span className="text-muted/60">{g.resolution}</span>
-              )}
-            </div>
+            <GateItem
+              key={g.id}
+              gate={g}
+              busy={resolveGate.isPending}
+              onResolve={(resolution) => resolveGate.mutate({ id: g.id, resolution })}
+            />
           ))}
           <div className="mt-1.5 flex gap-2">
             <Input value={gateQuestion} onChange={(e) => setGateQuestion(e.target.value)} placeholder={t('task.gateQuestion')} />
@@ -232,6 +230,46 @@ export function TaskExecutionPanel({ taskId, runs, executionState }: { taskId: s
           <Input value={messageBody} onChange={(e) => setMessageBody(e.target.value)} placeholder={t('task.messagePlaceholder')} />
           <Button size="sm" variant="ghost" disabled={!messageBody || sendMessage.isPending} onClick={() => sendMessage.mutate()}>{t('task.sendMessage')}</Button>
         </div>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * One decision. A plan to confirm (its only option is "approved") is approved,
+ * or answered with what to change; any other gate is simply resolved.
+ */
+function GateItem({ gate, busy, onResolve }: { gate: DecisionGate; busy: boolean; onResolve: (resolution: string) => void }) {
+  const { t } = useI18n()
+  const [changes, setChanges] = useState('')
+  const confirm = gate.options?.length === 1 && gate.options[0] === 'approved'
+  if (gate.status !== 'open') {
+    return (
+      <div className="flex items-start justify-between gap-2 text-[11px] text-muted/60">
+        <span className="line-clamp-2 whitespace-pre-wrap">{gate.question}</span>
+        <span className="shrink-0">{gate.resolution === 'approved' ? t('task.approved') : gate.resolution}</span>
+      </div>
+    )
+  }
+  if (!confirm) {
+    return (
+      <div className="flex items-center justify-between gap-2 text-[11px]">
+        <span className="text-warn">{gate.question}</span>
+        <Button size="sm" variant="ghost" disabled={busy} onClick={() => onResolve('resolved')}>{t('task.resolve')}</Button>
+      </div>
+    )
+  }
+  return (
+    <div className="rounded border border-warn/40 p-2 text-[11.5px]">
+      <p className="max-h-72 overflow-y-auto whitespace-pre-wrap text-fg/90">{gate.question}</p>
+      <div className="mt-2 flex gap-2">
+        <Input value={changes} onChange={(e) => setChanges(e.target.value)} placeholder={t('task.requestChangesHint')} />
+        <Button size="sm" variant="ghost" disabled={busy || !changes.trim()} onClick={() => onResolve(changes.trim())}>
+          {t('task.requestChanges')}
+        </Button>
+        <Button size="sm" variant="primary" disabled={busy} onClick={() => onResolve('approved')}>
+          {t('task.approve')}
+        </Button>
       </div>
     </div>
   )
