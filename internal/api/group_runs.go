@@ -259,6 +259,8 @@ func (s *Server) stepGroupRun(ctx context.Context, gr *domain.GroupRun) (bool, e
 	switch gr.Phase {
 	case domain.GroupPhasePlan:
 		return s.stepPlan(ctx, gr, task, t)
+	case domain.GroupPhaseConfirm:
+		return s.stepConfirm(ctx, gr, task)
 	case domain.GroupPhaseWork:
 		return s.stepWork(ctx, gr, task, t)
 	case domain.GroupPhaseReview:
@@ -282,6 +284,9 @@ func (s *Server) stepPlan(ctx context.Context, gr *domain.GroupRun, task *domain
 			return false, err
 		}
 		prompt := t.brief(t.lead, domain.RoleLead) + "\nTask:\n" + base + "\n\n" + planInstructions
+		if gr.Feedback != "" {
+			prompt += "\n\nA person reviewed your previous plan and asked for changes:\n" + gr.Feedback + "\n"
+		}
 		run, err := s.createTaskRun(ctx, task, t.lead, domain.RoleLead, gr.Repo, "", prompt)
 		if err != nil {
 			return false, err
@@ -298,11 +303,69 @@ func (s *Server) stepPlan(ctx context.Context, gr *domain.GroupRun, task *domain
 		// The lead answered without a usable plan: it keeps the task.
 		gr.Assignments = []domain.GroupAssignment{{AgentID: t.lead}}
 	}
+	// The person's feedback went into this plan; the work phase reads only the reviewer's.
+	gr.Feedback = ""
 	if gr.Kind != "" {
 		s.labelTask(ctx, task, gr.Kind)
 	}
-	s.addTeamNote(ctx, task.ID, t.name(t.lead), planNote(gr, t))
+	note := planNote(gr, t)
+	s.addTeamNote(ctx, task.ID, t.name(t.lead), note)
+	if gr.Kind == domain.GroupKindFeature {
+		return false, s.askToConfirm(ctx, gr, task, t, output, note)
+	}
 	gr.Phase = domain.GroupPhaseWork
+	return true, nil
+}
+
+// planApproved is the resolution that lets a confirmed plan go ahead; any
+// other resolution is feedback the lead plans again with.
+const planApproved = "approved"
+
+// askToConfirm stops a feature at its plan: a person approves it, or answers
+// with changes, before any member works on it.
+func (s *Server) askToConfirm(ctx context.Context, gr *domain.GroupRun, task *domain.Task, t *team, output, note string) error {
+	proposal := strings.TrimSpace(jsonBlock.ReplaceAllString(output, ""))
+	question := fmt.Sprintf("%s planned this feature. Approve it, or reply with what to change.\n\n%s", t.name(t.lead), note)
+	if proposal != "" {
+		question += "\n\n" + truncate(proposal, 4000)
+	}
+	gate, err := s.store.CreateGate(ctx, task.ID, "", question, []string{planApproved})
+	if err != nil {
+		return err
+	}
+	gr.GateID = gate.ID
+	gr.Phase = domain.GroupPhaseConfirm
+	_ = s.store.SetTaskExecutionState(ctx, task.ID, domain.TaskExecutionBlocked)
+	s.recordTaskEvent(ctx, task.ID, "task.gate.created", map[string]any{"gateId": gate.ID, "question": question})
+	link := "/tasks/" + task.ID
+	s.openAttention(ctx, &domain.Notification{
+		WorkspaceID: task.WorkspaceID, Type: "plan.confirm",
+		Title: "确认方案：" + truncate(task.Title, 80), Body: question, Link: link,
+		DedupeKey: "gate:" + gate.ID,
+	}, fmt.Sprintf("A plan is waiting for your approval: %s\n%s", truncate(task.Title, 200), s.cfg.ExternalURL()+link))
+	return nil
+}
+
+// stepConfirm waits for the person's decision on the plan.
+func (s *Server) stepConfirm(ctx context.Context, gr *domain.GroupRun, task *domain.Task) (bool, error) {
+	gate, err := s.store.GetGate(ctx, gr.GateID)
+	if err != nil {
+		return false, err
+	}
+	if gate != nil && gate.Status == "open" {
+		return false, nil
+	}
+	_ = s.store.CloseNotification(ctx, "gate:"+gr.GateID)
+	gr.GateID = ""
+	if gate == nil || strings.EqualFold(strings.TrimSpace(gate.Resolution), planApproved) {
+		gr.Phase = domain.GroupPhaseWork
+		return true, nil
+	}
+	gr.Feedback = strings.TrimSpace(gate.Resolution)
+	gr.PlanRunID = ""
+	gr.Round++
+	gr.Phase = domain.GroupPhasePlan
+	s.addTeamNote(ctx, task.ID, "Tandemesh", "Plan sent back: "+gr.Feedback)
 	return true, nil
 }
 

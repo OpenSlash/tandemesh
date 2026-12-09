@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strings"
@@ -248,5 +249,12 @@ func (s *Server) resolveGate(w http.ResponseWriter, r *http.Request) {
 		_ = s.store.SetTaskExecutionState(r.Context(), g.TaskID, domain.TaskExecutionDispatched)
 	}
 	s.recordTaskEvent(r.Context(), g.TaskID, "task.gate.resolved", map[string]any{"gateId": g.ID, "resolution": req.Resolution})
+	_ = s.store.CloseNotification(r.Context(), "gate:"+g.ID)
+	// A group waiting on this decision goes on now rather than at its next tick.
+	if runs, err := s.store.ListGroupRuns(r.Context(), g.TaskID, domain.GroupRunRunning); err == nil {
+		for _, gr := range runs {
+			go s.advanceGroupRun(context.WithoutCancel(r.Context()), gr.ID)
+		}
+	}
 	writeJSON(w, http.StatusOK, updated)
 }

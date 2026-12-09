@@ -734,7 +734,9 @@ type GroupMemory struct {
 // Group run phases, in order. A run without a reviewer skips review; one
 // with a single piece of work skips the summary.
 const (
-	GroupPhasePlan    = "plan"
+	GroupPhasePlan = "plan"
+	// GroupPhaseConfirm waits for a person to approve the lead's plan for a feature.
+	GroupPhaseConfirm = "confirm"
 	GroupPhaseWork    = "work"
 	GroupPhaseReview  = "review"
 	GroupPhaseSummary = "summary"
@@ -769,7 +771,9 @@ type GroupRun struct {
 	Feedback     string            `json:"feedback,omitempty"`
 	Error        string            `json:"error,omitempty"`
 	// Kind is what the lead judged the task to be: investigate, bug or feature.
-	Kind      string    `json:"kind,omitempty"`
+	Kind string `json:"kind,omitempty"`
+	// GateID is the decision a person makes on the plan, while confirming.
+	GateID    string    `json:"gateId,omitempty"`
 	CreatedAt time.Time `json:"createdAt"`
 	UpdatedAt time.Time `json:"updatedAt"`
 }

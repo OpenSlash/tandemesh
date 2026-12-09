@@ -120,12 +120,13 @@ type groupRunState struct {
 	Feedback     string                   `json:"feedback,omitempty"`
 	Error        string                   `json:"error,omitempty"`
 	Kind         string                   `json:"kind,omitempty"`
+	GateID       string                   `json:"gateId,omitempty"`
 }
 
 func groupRunStateOf(r *domain.GroupRun) string {
 	raw, _ := json.Marshal(groupRunState{
 		Phase: r.Phase, Round: r.Round, Repo: r.Repo, Sequential: r.Sequential, Assignments: r.Assignments,
-		PlanRunID: r.PlanRunID, ReviewRunID: r.ReviewRunID, SummaryRunID: r.SummaryRunID, Feedback: r.Feedback, Error: r.Error, Kind: r.Kind,
+		PlanRunID: r.PlanRunID, ReviewRunID: r.ReviewRunID, SummaryRunID: r.SummaryRunID, Feedback: r.Feedback, Error: r.Error, Kind: r.Kind, GateID: r.GateID,
 	})
 	return string(raw)
 }
@@ -165,7 +166,7 @@ func scanGroupRun(row interface{ Scan(...any) error }) (*domain.GroupRun, error)
 	}
 	r.Phase, r.Round, r.Repo, r.Sequential, r.Assignments = st.Phase, st.Round, st.Repo, st.Sequential, st.Assignments
 	r.PlanRunID, r.ReviewRunID, r.SummaryRunID, r.Feedback, r.Error = st.PlanRunID, st.ReviewRunID, st.SummaryRunID, st.Feedback, st.Error
-	r.Kind = st.Kind
+	r.Kind, r.GateID = st.Kind, st.GateID
 	if r.Assignments == nil {
 		r.Assignments = []domain.GroupAssignment{}
 	}

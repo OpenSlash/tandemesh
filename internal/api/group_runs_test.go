@@ -333,3 +333,52 @@ func TestLabelTaskWritesOnlyThroughAWritableBinding(t *testing.T) {
 		t.Fatalf("labels = %v", rec.labels)
 	}
 }
+
+// A feature waits at its plan: changes send it back to the lead, and only
+// an approval lets members start.
+func TestFeaturePlanWaitsForConfirmation(t *testing.T) {
+	ts, st, srv := newGroupTestServer(t)
+	ctx := t.Context()
+	group := groupWithMembers(t, ts.URL, [2]string{"claude", "lead"}, [2]string{"codex", "implementer"})
+	task := importTask(t, ts.URL, "601")
+	gr := postJSON[domain.GroupRun](t, ts.URL+"/api/v1/tasks/"+task.ID+"/group-runs", map[string]any{"groupId": group.ID, "repo": "acme/api"})
+	featurePlan := "Add export.\n```json\n" + `{"kind": "feature", "assignments": [{"agentId": "codex", "task": "build export"}]}` + "\n```"
+
+	finishRun(t, st, gr.PlanRunID, domain.RunSucceeded, featurePlan)
+	srv.AdvanceGroupRuns(ctx)
+	waiting, _ := st.GetGroupRun(ctx, gr.ID)
+	if waiting.Phase != domain.GroupPhaseConfirm || waiting.Kind != domain.GroupKindFeature || waiting.GateID == "" || waiting.Assignments[0].RunID != "" {
+		t.Fatalf("confirm = %+v", waiting)
+	}
+	gate, _ := st.GetGate(ctx, waiting.GateID)
+	if gate == nil || !strings.Contains(gate.Question, "Add export.") || strings.Contains(gate.Question, "```") {
+		t.Fatalf("gate = %+v", gate)
+	}
+	srv.AdvanceGroupRuns(ctx)
+	if still, _ := st.GetGroupRun(ctx, gr.ID); still.Phase != domain.GroupPhaseConfirm {
+		t.Fatalf("moved on without a decision: %+v", still)
+	}
+
+	postJSON[domain.DecisionGate](t, ts.URL+"/api/v1/gates/"+waiting.GateID+"/resolve", map[string]any{"resolution": "CSV only, no Excel"})
+	srv.AdvanceGroupRuns(ctx)
+	replanned, _ := st.GetGroupRun(ctx, gr.ID)
+	if replanned.Phase != domain.GroupPhasePlan || replanned.PlanRunID == gr.PlanRunID || replanned.Round != 1 {
+		t.Fatalf("replan = %+v", replanned)
+	}
+	if plan, _ := st.GetRun(ctx, replanned.PlanRunID); !strings.Contains(plan.Prompt, "CSV only, no Excel") {
+		t.Fatalf("replan prompt lacks feedback: %q", plan.Prompt)
+	}
+
+	finishRun(t, st, replanned.PlanRunID, domain.RunSucceeded, featurePlan)
+	srv.AdvanceGroupRuns(ctx)
+	again, _ := st.GetGroupRun(ctx, gr.ID)
+	postJSON[domain.DecisionGate](t, ts.URL+"/api/v1/gates/"+again.GateID+"/resolve", map[string]any{"resolution": "approved"})
+	srv.AdvanceGroupRuns(ctx)
+	working, _ := st.GetGroupRun(ctx, gr.ID)
+	if working.Phase != domain.GroupPhaseWork || working.Assignments[0].RunID == "" || working.Feedback != "" {
+		t.Fatalf("work = %+v", working)
+	}
+	if run, _ := st.GetRun(ctx, working.Assignments[0].RunID); strings.Contains(run.Prompt, "reviewer asked") {
+		t.Fatalf("plan feedback reached the member as a review: %q", run.Prompt)
+	}
+}
