@@ -112,6 +112,9 @@ func startLocalPlane(secrets planeSecrets, ts tailscaleSetting) (*localPlane, er
 			"TANDEMESH_TAILSCALE_DIR="+filepath.Join(dataDir, "tailscale"),
 			"TANDEMESH_TAILSCALE_CONTROL_URL="+ts.ControlURL,
 		)
+		if ts.Hostname != "" {
+			cmd.Env = append(cmd.Env, "TANDEMESH_TAILSCALE_HOSTNAME="+ts.Hostname)
+		}
 	}
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr

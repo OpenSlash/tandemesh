@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -87,5 +88,26 @@ func TestRemoteTailscaleBeforeChoiceSavesNothing(t *testing.T) {
 	}
 	if err := p.setRemoteTailscale(tailscaleSetting{ControlURL: "headscale"}); err == nil {
 		t.Fatal("bad control URL accepted")
+	}
+}
+
+func TestValidHostname(t *testing.T) {
+	for _, tc := range []struct {
+		in, want string
+		ok       bool
+	}{
+		{"", "", true},
+		{" Team-Air ", "team-air", true},
+		{"a", "a", true},
+		{"-air", "", false},
+		{"air-", "", false},
+		{"air.local", "", false},
+		{"air laptop", "", false},
+		{strings.Repeat("a", 64), "", false},
+	} {
+		got, err := validHostname(tc.in)
+		if (err == nil) != tc.ok || (tc.ok && got != tc.want) {
+			t.Errorf("validHostname(%q) = %q, %v", tc.in, got, err)
+		}
 	}
 }

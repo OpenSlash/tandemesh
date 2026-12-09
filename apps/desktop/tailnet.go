@@ -35,7 +35,11 @@ func remoteTailnetDir(dataDir string) string {
 }
 
 func startRemoteTailnet(dataDir string, ts tailscaleSetting) error {
-	return mobiletailnet.Start(remoteTailnetDir(dataDir), tailnetHostname(agentdHostname()), ts.ControlURL, "")
+	name := ts.Hostname
+	if name == "" {
+		name = tailnetHostname(agentdHostname())
+	}
+	return mobiletailnet.Start(remoteTailnetDir(dataDir), name, ts.ControlURL, "")
 }
 
 func stopRemoteTailnet() {
@@ -116,6 +120,42 @@ func tailnetHostname(host string) string {
 		return "tandemesh"
 	}
 	return "tandemesh-" + name
+}
+
+// logoutRemoteTailnet signs this desktop's node out so it can join another
+// account; its status then carries a new login URL.
+func logoutRemoteTailnet() error { return mobiletailnet.Logout() }
+
+// validHostname accepts a DNS label: what the tailnet turns into the node's
+// name and address. Empty keeps the default.
+func validHostname(raw string) (string, error) {
+	name := strings.ToLower(strings.TrimSpace(raw))
+	if name == "" {
+		return "", nil
+	}
+	if len(name) > 63 || name[0] == '-' || name[len(name)-1] == '-' {
+		return "", errors.New("hostname must be 1-63 letters, digits or hyphens, not starting or ending with a hyphen")
+	}
+	for _, r := range name {
+		if (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '-' {
+			return "", errors.New("hostname must be 1-63 letters, digits or hyphens, not starting or ending with a hyphen")
+		}
+	}
+	return name, nil
+}
+
+// validTailscale checks and normalizes what the user typed for a node.
+func validTailscale(ts tailscaleSetting) (tailscaleSetting, error) {
+	control, err := validControlURL(ts.ControlURL)
+	if err != nil {
+		return ts, err
+	}
+	name, err := validHostname(ts.Hostname)
+	if err != nil {
+		return ts, err
+	}
+	ts.ControlURL, ts.Hostname = control, name
+	return ts, nil
 }
 
 func validControlURL(raw string) (string, error) {

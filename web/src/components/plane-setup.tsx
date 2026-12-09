@@ -180,6 +180,7 @@ function RemoteTailnet({
   const { t } = useI18n()
   const qc = useQueryClient()
   const [controlUrl, setControlUrl] = useState(current?.remoteTailscale?.controlUrl ?? '')
+  const [hostname, setHostname] = useState(current?.remoteTailscale?.hostname ?? '')
   const { data: plane } = useQuery({
     queryKey: ['desktop-plane'],
     queryFn: desktopApi.plane,
@@ -191,7 +192,8 @@ function RemoteTailnet({
     },
   })
   const toggle = useMutation({
-    mutationFn: (on: boolean) => desktopApi.setRemoteTailscale({ enabled: on, controlUrl: controlUrl.trim() }),
+    mutationFn: (on: boolean) =>
+      desktopApi.setRemoteTailscale({ enabled: on, controlUrl: controlUrl.trim(), hostname: hostname.trim() }),
     onSuccess: (next) => qc.setQueryData(['desktop-plane'], next),
   })
   const node = enabled ? plane?.remoteTailnet : undefined
@@ -210,12 +212,21 @@ function RemoteTailnet({
       </label>
       <p className="pl-5 text-[11px] leading-5 text-muted">{t('plane.viaTailscaleHint')}</p>
       {!enabled && (
-        <input
-          className="ml-5 rounded-md border border-line bg-panel px-2 py-1 font-mono text-[11px]"
-          placeholder={t('tailscale.controlPlaceholder')}
-          value={controlUrl}
-          onChange={(e) => setControlUrl(e.target.value)}
-        />
+        <div className="ml-5 flex gap-2">
+          <input
+            className="min-w-0 flex-1 rounded-md border border-line bg-panel px-2 py-1 font-mono text-[11px]"
+            placeholder={t('tailscale.controlPlaceholder')}
+            value={controlUrl}
+            onChange={(e) => setControlUrl(e.target.value)}
+          />
+          <input
+            className="min-w-0 flex-1 rounded-md border border-line bg-panel px-2 py-1 font-mono text-[11px]"
+            placeholder={current?.tailnetName ?? t('tailscale.hostname')}
+            title={t('tailscale.hostnameHint')}
+            value={hostname}
+            onChange={(e) => setHostname(e.target.value)}
+          />
+        </div>
       )}
       {toggle.error && <p className="pl-5 text-[11px] text-err">{toggle.error.message}</p>}
       {node && (

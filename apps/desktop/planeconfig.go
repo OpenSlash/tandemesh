@@ -37,6 +37,8 @@ type tailscaleSetting struct {
 	Enabled bool `json:"enabled"`
 	// ControlURL points at Headscale; empty means Tailscale's own.
 	ControlURL string `json:"controlUrl,omitempty"`
+	// Hostname names the node on the tailnet; empty means tandemesh-<host>.
+	Hostname string `json:"hostname,omitempty"`
 }
 
 const planeConfigFile = "plane.json"

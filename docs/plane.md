@@ -36,6 +36,11 @@ not touch the system VPN, and it works next to the Tailscale app or another VPN.
    and approve the device. On a server, set `TANDEMESH_TAILSCALE_AUTHKEY` instead.
 3. The card shows the plane's tailnet addresses. Phones paired from now on get them too.
 
+The card also shows the account the node is signed in to. **Sign out** takes it off that
+account and shows a new sign-in link, for moving the plane to another tailnet. While Tailscale
+is off you can change the control server and the **Hostname**, which names the device and its
+tailnet address.
+
 The plane answers on port 80 of its tailnet address, with the same token or password as
 anywhere else. WireGuard already encrypts the traffic.
 

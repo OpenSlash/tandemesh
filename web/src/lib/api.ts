@@ -1160,6 +1160,8 @@ export interface TailscaleStatus {
   addresses?: string[]
   urls?: string[]
   loginUrl?: string
+  /** Who the node is signed in as, such as alice@github. */
+  account?: string
   controlUrl?: string
   https: boolean
   error?: string
@@ -2078,6 +2080,7 @@ installSkill: (body: { workspaceId: string; name?: string; body?: string; source
     }),
   mobileDevices: () => request<{ items: MobileDevice[] }>('/api/v1/mobile/devices'),
   tailscale: () => request<TailscaleStatus>('/api/v1/tailscale'),
+  tailscaleLogout: () => request<TailscaleStatus>('/api/v1/tailscale/logout', { method: 'POST' }),
   revokeMobileDevice: (id: string) =>
     request<void>(`/api/v1/mobile/devices/${id}`, { method: 'DELETE' }),
 }

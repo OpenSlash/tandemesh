@@ -185,12 +185,14 @@ type planeStatus struct {
 	// desktop's own node, and RemoteTailnet that node's status.
 	RemoteTailscale tailscaleSetting `json:"remoteTailscale"`
 	RemoteTailnet   json.RawMessage  `json:"remoteTailnet"`
+	// TailnetName is what a node of this computer is called unless renamed.
+	TailnetName string `json:"tailnetName"`
 }
 
 func (p *planeRuntime) status() planeStatus {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	s := planeStatus{Configured: p.configured, Switchable: p.fixed == "", Mode: p.cfg.Mode, Agentd: p.agentd != nil, AgentdErr: p.agentdErr, Hostname: agentdHostname(), Tailscale: p.cfg.Tailscale, RemoteTailscale: p.cfg.RemoteTailscale, RemoteTailnet: remoteTailnetStatus()}
+	s := planeStatus{Configured: p.configured, Switchable: p.fixed == "", Mode: p.cfg.Mode, Agentd: p.agentd != nil, AgentdErr: p.agentdErr, Hostname: agentdHostname(), Tailscale: p.cfg.Tailscale, RemoteTailscale: p.cfg.RemoteTailscale, RemoteTailnet: remoteTailnetStatus(), TailnetName: tailnetHostname(agentdHostname())}
 	if p.fixed != "" {
 		s.Configured, s.Mode, s.URL = true, "remote", p.fixed
 	} else if p.cfg.Mode == "remote" {
@@ -227,11 +229,10 @@ func (p *planeRuntime) apply(cfg planeConfig) error {
 // setTailscale saves the embedded node setting and restarts a local plane
 // with it; the listen address changes with it, so a restart is needed.
 func (p *planeRuntime) setTailscale(ts tailscaleSetting) error {
-	control, err := validControlURL(ts.ControlURL)
+	ts, err := validTailscale(ts)
 	if err != nil {
 		return err
 	}
-	ts.ControlURL = control
 	p.mu.Lock()
 	cfg := p.cfg
 	p.mu.Unlock()
@@ -245,19 +246,20 @@ func (p *planeRuntime) setTailscale(ts tailscaleSetting) error {
 // node is part of the plane choice, so the running connection never changes
 // under the form.
 func (p *planeRuntime) setRemoteTailscale(ts tailscaleSetting) error {
-	control, err := validControlURL(ts.ControlURL)
+	ts, err := validTailscale(ts)
 	if err != nil {
 		return err
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	inUse := p.cfg.Mode == "remote" && p.cfg.RemoteTailscale.Enabled
-	if control != p.cfg.RemoteTailscale.ControlURL {
+	saved := p.cfg.RemoteTailscale
+	if ts.ControlURL != saved.ControlURL || ts.Hostname != saved.Hostname {
 		if inUse {
-			return errors.New("turn off Tailscale for the current plane before changing its control server")
+			return errors.New("turn off Tailscale for the current plane before changing its control server or name")
 		}
 		cfg := p.cfg
-		cfg.RemoteTailscale.ControlURL = control
+		cfg.RemoteTailscale.ControlURL, cfg.RemoteTailscale.Hostname = ts.ControlURL, ts.Hostname
 		// Before the first choice nothing is saved, or the next launch
 		// would skip onboarding; choosing saves it with the rest.
 		if p.configured {
@@ -266,7 +268,7 @@ func (p *planeRuntime) setRemoteTailscale(ts tailscaleSetting) error {
 			}
 		}
 		p.cfg = cfg
-		stopRemoteTailnet() // a running node keeps its control server
+		stopRemoteTailnet() // a running node keeps its control server and name
 	}
 	if ts.Enabled {
 		return startRemoteTailnet(p.dataDir, p.cfg.RemoteTailscale)
@@ -350,6 +352,12 @@ func (p *planeRuntime) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		if err := p.setRemoteTailscale(ts); err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, p.status())
+	case r.URL.Path == "/desktop/plane/remote-tailscale/logout" && r.Method == http.MethodPost:
+		if err := logoutRemoteTailnet(); err != nil {
+			writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
 			return
 		}
 		writeJSON(w, http.StatusOK, p.status())

@@ -48,12 +48,16 @@ export interface DesktopPlane {
   /** Whether a remote plane is reached through this desktop's own node. */
   remoteTailscale?: DesktopTailscale
   remoteTailnet?: TailscaleStatus
+  /** What a node of this computer is called unless renamed. */
+  tailnetName?: string
 }
 
 export interface DesktopTailscale {
   enabled: boolean
   /** Headscale or another control server; empty means Tailscale's. */
   controlUrl?: string
+  /** The node's name on the tailnet; empty means tandemesh-<host>. */
+  hostname?: string
 }
 
 export interface DesktopPlaneInput {
@@ -85,6 +89,8 @@ export const desktopApi = {
   /** Starts or stops this desktop's own node for reaching a remote plane. */
   setRemoteTailscale: (body: DesktopTailscale) =>
     desktopRequest<DesktopPlane>('/desktop/plane/remote-tailscale', { method: 'PUT', ...jsonBody(body) }),
+  /** Signs this desktop's node out; its status then has a new login URL. */
+  logoutRemoteTailscale: () => desktopRequest<DesktopPlane>('/desktop/plane/remote-tailscale/logout', { method: 'POST' }),
   checkUpdate: () => desktopRequest<DesktopUpdate>('/desktop/update'),
   installUpdate: () => desktopRequest<{ version: string }>('/desktop/update/install', { method: 'POST' }),
   /** Opens the native folder chooser; an empty path means cancelled. */

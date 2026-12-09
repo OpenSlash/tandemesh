@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CheckCircle2, Check, Copy, ExternalLink, Eye, EyeOff, Loader2, Network } from 'lucide-react'
 import { useI18n } from '../lib/i18n'
 import { api, type TailscaleStatus } from '../lib/api'
 import { desktopApi, type DesktopPlane } from '../lib/desktop'
+import { Button } from '../components/ui/button'
 import { Switch } from '../components/ui/switch'
 import { isDesktopRuntime } from '../components/app-topbar'
 import { PlaneForm } from '../components/plane-setup'
@@ -95,14 +96,24 @@ function TailscaleSection() {
     enabled: inDesktop,
   })
   const switchable = desktopPlane?.mode === 'local' && desktopPlane.switchable
+  const saved = desktopPlane?.tailscale
   const [controlUrl, setControlUrl] = useState<string | null>(null)
+  const [hostname, setHostname] = useState<string | null>(null)
   const toggle = useMutation({
     mutationFn: (enabled: boolean) =>
-      desktopApi.setTailscale({ enabled, controlUrl: (controlUrl ?? desktopPlane?.tailscale?.controlUrl ?? '').trim() }),
+      desktopApi.setTailscale({
+        enabled,
+        controlUrl: (controlUrl ?? saved?.controlUrl ?? '').trim(),
+        hostname: (hostname ?? saved?.hostname ?? '').trim(),
+      }),
     onSuccess: (plane) => {
       qc.setQueryData(['desktop-plane'], plane)
       void qc.invalidateQueries({ queryKey: ['tailscale'] })
     },
+  })
+  const logout = useMutation({
+    mutationFn: api.tailscaleLogout,
+    onSuccess: (status) => qc.setQueryData(['tailscale'], status),
   })
   const { data, isError } = useQuery({
     queryKey: ['tailscale'],
@@ -114,6 +125,7 @@ function TailscaleSection() {
     },
   })
   if (isError || !data) return null
+  const editable = switchable && !saved?.enabled
   return (
     <section className="mt-4 rounded-lg border border-line bg-panel/40 p-4">
       <div className="flex items-center gap-2">
@@ -125,62 +137,64 @@ function TailscaleSection() {
         {switchable && (
           <Switch
             aria-label={t('tailscale.title')}
-            checked={Boolean(desktopPlane?.tailscale?.enabled)}
+            checked={Boolean(saved?.enabled)}
             disabled={toggle.isPending}
             onChange={(on) => toggle.mutate(on)}
           />
         )}
       </div>
       <p className="mt-0.5 text-[11.5px] text-muted">{t('tailscale.hint')}</p>
-      <div className="mt-3 text-[11.5px]">
-        {switchable && (
-          <div className="mb-3 flex flex-wrap items-center gap-2">
-            {!desktopPlane?.tailscale?.enabled && (
-              <input
-                className="min-w-[240px] flex-1 rounded-md border border-line bg-panel px-2 py-1 font-mono text-[11px]"
-                placeholder={t('tailscale.controlPlaceholder')}
-                value={controlUrl ?? desktopPlane?.tailscale?.controlUrl ?? ''}
-                onChange={(event) => setControlUrl(event.target.value)}
-              />
-            )}
-            <p className="w-full text-[10.5px] text-muted">{t('tailscale.restartHint')}</p>
-            {toggle.error && <p className="w-full text-[11px] text-err">{String(toggle.error.message)}</p>}
-          </div>
+      {data.state === 'off' && !switchable && <p className="mt-3 text-[11.5px] text-muted">{t('tailscale.off')}</p>}
+      <div className="mt-3 divide-y divide-line rounded-md border border-line text-[11.5px]">
+        {data.state !== 'off' && (
+          <NodeAccount
+            node={data}
+            needsLogin={t('tailscale.needsLogin')}
+            onLogout={() => logout.mutate()}
+            loggingOut={logout.isPending}
+            error={logout.error?.message}
+          />
         )}
-        {data.state === 'off' && !switchable && <p className="text-muted">{t('tailscale.off')}</p>}
-        {data.state === 'starting' && <p className="text-muted">{t('tailscale.starting')}</p>}
-        {data.state === 'error' && <p className="text-err">{t('tailscale.error', { error: data.error ?? '' })}</p>}
-        {data.state === 'needs_login' && (
-          <div className="flex items-center gap-3">
-            <p className="text-muted">{t('tailscale.needsLogin')}</p>
-            {data.loginUrl && (
-              <a
-                className="inline-flex items-center gap-1 text-[11.5px] text-accent2 hover:underline"
-                href={data.loginUrl}
-                target="_blank"
-                rel="noreferrer"
-              >
-                <ExternalLink className="h-3.5 w-3.5" />
-                {t('tailscale.signIn')}
-              </a>
-            )}
-          </div>
+        {(switchable || data.state !== 'off') && (
+          <>
+            <SettingRow label={t('tailscale.controlServer')}>
+              {editable ? (
+                <input
+                  className="w-[260px] rounded-md border border-line bg-panel px-2 py-1 font-mono text-[11px]"
+                  placeholder={t('tailscale.controlPlaceholder')}
+                  value={controlUrl ?? saved?.controlUrl ?? ''}
+                  onChange={(event) => setControlUrl(event.target.value)}
+                />
+              ) : (
+                <span className="font-mono text-[11px] text-muted">{data.controlUrl || 'Tailscale'}</span>
+              )}
+            </SettingRow>
+            <SettingRow label={t('tailscale.hostname')} hint={t('tailscale.hostnameHint')}>
+              {editable ? (
+                <input
+                  className="w-[260px] rounded-md border border-line bg-panel px-2 py-1 font-mono text-[11px]"
+                  placeholder={desktopPlane?.tailnetName}
+                  value={hostname ?? saved?.hostname ?? ''}
+                  onChange={(event) => setHostname(event.target.value)}
+                />
+              ) : (
+                <span className="font-mono text-[11px] text-muted">{data.hostname || saved?.hostname || desktopPlane?.tailnetName}</span>
+              )}
+            </SettingRow>
+          </>
         )}
-        {data.state === 'running' && (
-          <div>
-            <p className="text-ok">
-              {t('tailscale.running')}
-              {data.dnsName ? ` · ${data.dnsName}` : ''}
-            </p>
-            {(data.urls ?? []).map((url) => (
-              <p key={url} className="mt-1 font-mono text-[11px] text-muted">{url}</p>
-            ))}
-          </div>
-        )}
-        {data.state !== 'off' && data.controlUrl && (
-          <p className="mt-2 text-[10.5px] text-muted">{t('tailscale.control', { url: data.controlUrl })}</p>
+        {data.state === 'running' && (data.urls ?? []).length > 0 && (
+          <SettingRow label={t('tailscale.addresses')}>
+            <div className="flex flex-col items-end gap-0.5">
+              {(data.urls ?? []).map((url) => (
+                <span key={url} className="font-mono text-[11px] text-muted">{url}</span>
+              ))}
+            </div>
+          </SettingRow>
         )}
       </div>
+      {switchable && <p className="mt-2 text-[10.5px] text-muted">{t('tailscale.restartHint')}</p>}
+      {toggle.error && <p className="mt-1 text-[11px] text-err">{String(toggle.error.message)}</p>}
     </section>
   )
 }
@@ -189,6 +203,11 @@ function TailscaleSection() {
 // connection form below, since it decides how the plane is reached.
 function RemoteTailscaleSection({ status }: { status: DesktopPlane }) {
   const { t } = useI18n()
+  const qc = useQueryClient()
+  const logout = useMutation({
+    mutationFn: desktopApi.logoutRemoteTailscale,
+    onSuccess: (plane) => qc.setQueryData(['desktop-plane'], plane),
+  })
   const node = status.remoteTailnet
   if (!status.remoteTailscale?.enabled || !node) return null
   return (
@@ -198,29 +217,91 @@ function RemoteTailscaleSection({ status }: { status: DesktopPlane }) {
         {t('tailscale.title')}
       </h2>
       <p className="mt-0.5 text-[11.5px] text-muted">{t('tailscale.remoteHint')}</p>
-      <div className="mt-3 text-[11.5px]">
-        {(node.state === 'starting' || node.state === 'off') && <p className="text-muted">{t('plane.tailnetStarting')}</p>}
-        {node.state === 'error' && <p className="text-err">{t('plane.tailnetError', { error: node.error ?? '' })}</p>}
-        {node.state === 'needs_login' && (
-          <div className="flex flex-wrap items-center gap-3">
-            <p className="text-muted">{t('tailscale.needsLoginRemote')}</p>
-            {node.loginUrl && (
-              <a className="inline-flex items-center gap-1 text-accent2 hover:underline" href={node.loginUrl} target="_blank" rel="noreferrer">
-                <ExternalLink className="h-3.5 w-3.5" />
-                {t('tailscale.signIn')}
-              </a>
-            )}
-          </div>
-        )}
-        {node.state === 'running' && (
-          <p className="inline-flex items-center gap-1 text-ok">
-            <CheckCircle2 className="h-3.5 w-3.5" />
-            {t('plane.tailnetRunning', { name: node.dnsName || node.hostname || '' })}
-          </p>
-        )}
-        {node.controlUrl && <p className="mt-2 text-[10.5px] text-muted">{t('tailscale.control', { url: node.controlUrl })}</p>}
+      <div className="mt-3 divide-y divide-line rounded-md border border-line text-[11.5px]">
+        <NodeAccount
+          node={node}
+          needsLogin={t('tailscale.needsLoginRemote')}
+          onLogout={() => logout.mutate()}
+          loggingOut={logout.isPending}
+          error={logout.error?.message}
+        />
+        <SettingRow label={t('tailscale.controlServer')}>
+          <span className="font-mono text-[11px] text-muted">{node.controlUrl || 'Tailscale'}</span>
+        </SettingRow>
+        <SettingRow label={t('tailscale.hostname')}>
+          <span className="font-mono text-[11px] text-muted">{node.hostname || status.tailnetName}</span>
+        </SettingRow>
       </div>
     </section>
+  )
+}
+
+function SettingRow({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+  return (
+    <div className="flex items-center gap-3 px-3 py-2">
+      <div className="min-w-0 flex-1">
+        <p className="text-fg">{label}</p>
+        {hint && <p className="text-[10.5px] text-muted">{hint}</p>}
+      </div>
+      {children}
+    </div>
+  )
+}
+
+// Who the node is signed in as, with a way out; or what it waits for.
+function NodeAccount({
+  node,
+  needsLogin,
+  onLogout,
+  loggingOut,
+  error,
+}: {
+  node: TailscaleStatus
+  needsLogin: string
+  onLogout: () => void
+  loggingOut: boolean
+  error?: string
+}) {
+  const { t } = useI18n()
+  return (
+    <div className="px-3 py-2">
+      {(node.state === 'starting' || node.state === 'off') && <p className="text-muted">{t('tailscale.starting')}</p>}
+      {node.state === 'error' && <p className="text-err">{t('tailscale.error', { error: node.error ?? '' })}</p>}
+      {node.state === 'needs_login' && (
+        <div className="flex flex-wrap items-center gap-3">
+          <p className="flex-1 text-muted">{needsLogin}</p>
+          {node.loginUrl && (
+            <a className="inline-flex items-center gap-1 text-accent2 hover:underline" href={node.loginUrl} target="_blank" rel="noreferrer">
+              <ExternalLink className="h-3.5 w-3.5" />
+              {t('tailscale.signIn')}
+            </a>
+          )}
+        </div>
+      )}
+      {node.state === 'running' && (
+        <div className="flex items-center gap-3">
+          <div className="min-w-0 flex-1">
+            <p className="inline-flex items-center gap-1 text-ok">
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              {t('tailscale.signedIn')}
+            </p>
+            {node.account && <p className="text-[10.5px] text-muted">{t('tailscale.signedInAs', { account: node.account })}</p>}
+          </div>
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={loggingOut}
+            onClick={() => {
+              if (window.confirm(t('tailscale.signOutConfirm'))) onLogout()
+            }}
+          >
+            {loggingOut && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+            {t('tailscale.signOut')}
+          </Button>
+        </div>
+      )}
+      {error && <p className="mt-1 text-[11px] text-err">{error}</p>}
+    </div>
   )
 }
 
