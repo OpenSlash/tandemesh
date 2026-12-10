@@ -82,7 +82,7 @@ func TestAgentWorksOnThePullRequestsBranch(t *testing.T) {
 }
 
 // groupOnPullRequest runs a group of one on pr until its member is done.
-func groupOnPullRequest(t *testing.T, pr integration.PullRequest) (*Server, *store.Store, *domain.Run, *domain.GroupRun) {
+func groupOnPullRequest(t *testing.T, pr integration.PullRequest) (*Server, *store.Store, *pullsReader, *domain.Run, *domain.GroupRun) {
 	t.Helper()
 	srv, st, reader, _ := deployFixture(t)
 	ctx := t.Context()
@@ -115,7 +115,7 @@ func groupOnPullRequest(t *testing.T, pr integration.PullRequest) (*Server, *sto
 	if done.Status != domain.GroupRunSucceeded {
 		t.Fatalf("group run = %+v", done)
 	}
-	return srv, st, run, done
+	return srv, st, reader, run, done
 }
 
 func pullRequestComment(t *testing.T, st *store.Store, gr *domain.GroupRun) string {
@@ -138,7 +138,7 @@ func TestGroupPushesToThePullRequest(t *testing.T) {
 		"unchanged": {"a1a1a1a new home page", "没有改动代码"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			srv, st, run, gr := groupOnPullRequest(t, deployPR(2, "a1a1a1a1a1a1"))
+			srv, st, reader, run, gr := groupOnPullRequest(t, deployPR(2, "a1a1a1a1a1a1"))
 			if run.Branch != "home" || !strings.Contains(run.Prompt, "Leave committing and pushing to Tandemesh") || !strings.Contains(run.Prompt, "Fix the typo.") {
 				t.Fatalf("member run on %s: %s", run.Branch, run.Prompt)
 			}
@@ -146,6 +146,10 @@ func TestGroupPushesToThePullRequest(t *testing.T) {
 			if job == nil || job.Action != "update" || !strings.HasPrefix(job.Message, "fixed the typo\n") {
 				t.Fatalf("job = %+v", job)
 			}
+			// The poll may see the push before the job reports it.
+			commit, _, _ := strings.Cut(tc.commit, " ")
+			reader.pulls[0].HeadSHA = commit
+			srv.SyncPullRequestEvents(t.Context())
 			srv.groupPublished(t.Context(), job, "succeeded", `{"lastCommit":"`+tc.commit+`"}`, "")
 			if got, _ := st.GetGroupRun(t.Context(), gr.ID); got.PullRequest == "" || got.PublishError != "" {
 				t.Fatalf("group run = %+v", got)
@@ -160,7 +164,7 @@ func TestGroupPushesToThePullRequest(t *testing.T) {
 func TestGroupOnlyReadsAFork(t *testing.T) {
 	pr := deployPR(2, "a1")
 	pr.HeadRepo = "eve/site"
-	_, st, run, gr := groupOnPullRequest(t, pr)
+	_, st, _, run, gr := groupOnPullRequest(t, pr)
 	if run.Base != "origin/pull/2/head" || run.Branch == "home" || !strings.Contains(run.Prompt, "Change no files") {
 		t.Fatalf("run %s %s: %s", run.Base, run.Branch, run.Prompt)
 	}

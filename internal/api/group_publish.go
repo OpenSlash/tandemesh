@@ -235,7 +235,13 @@ func (s *Server) pullRequestUpdated(ctx context.Context, gr *domain.GroupRun, re
 	}
 	_ = json.Unmarshal([]byte(result), &out) //nolint:errcheck // without a commit the push is reported as one
 	commit, _, _ := strings.Cut(out.LastCommit, " ")
-	if commit != "" && strings.HasPrefix(task.Revision, commit) {
+	// The task's own revision may already be the push: a poll sees it, and
+	// work handed to another machine is pushed on the way.
+	before := ""
+	if first := s.firstGroupRun(ctx, gr); first != nil {
+		before = first.Work.Revision
+	}
+	if commit != "" && strings.HasPrefix(before, commit) {
 		s.addTeamNote(ctx, gr.TaskID, "Tandemesh", "The group changed no code on the pull request.")
 		s.commentGroupResult(ctx, gr, "**"+brand.Name+" 小组结果**：没有改动代码。\n\n"+s.groupSummary(ctx, gr))
 		return
