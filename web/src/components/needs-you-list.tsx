@@ -10,7 +10,7 @@ import { Button } from './ui/button'
 // the person is asked to do there.
 function target(item: AttentionItem): { to: string; what: string; action: string } {
   if (item.reason === 'confirm' && item.taskId) {
-    return { to: `/tasks/${item.taskId}`, what: 'needsYou.confirmWhat', action: 'needsYou.confirmAction' }
+    return { to: `/tasks/${item.taskId}#decision`, what: 'needsYou.confirmWhat', action: 'needsYou.confirmAction' }
   }
   if (item.reason === 'failed' && item.taskId) {
     return { to: `/tasks/${item.taskId}`, what: 'needsYou.groupFailedWhat', action: 'needsYou.groupFailedAction' }

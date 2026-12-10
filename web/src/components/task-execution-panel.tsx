@@ -1,8 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { GitBranch, MessageSquare, ShieldQuestion } from 'lucide-react'
+import { GitBranch, MessageSquare, ShieldAlert, ShieldQuestion } from 'lucide-react'
 import { api, type DecisionGate, type Run } from '../lib/api'
 import { useI18n } from '../lib/i18n'
+import { cn } from '../lib/utils'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 
@@ -97,7 +99,8 @@ export function TaskExecutionPanel({ taskId, runs, executionState }: { taskId: s
   })
 
   const dispatches = dispatchesData?.dispatches ?? []
-  const gates = gatesData?.gates ?? []
+  // Open decisions show at the top of the task; this keeps the record.
+  const gates = (gatesData?.gates ?? []).filter((g) => g.status !== 'open')
   const annotations = annotationsData?.annotations ?? []
   const messages = messagesData?.messages ?? []
   const worktree = worktreesData?.worktrees?.[0]
@@ -236,6 +239,68 @@ export function TaskExecutionPanel({ taskId, runs, executionState }: { taskId: s
 }
 
 /**
+ * PendingDecision puts the task's open decisions above everything else. A
+ * link ending in #decision scrolls to it and flashes it, so Needs you lands
+ * on what it asks for.
+ */
+export function PendingDecision({ taskId }: { taskId: string }) {
+  const { t } = useI18n()
+  const qc = useQueryClient()
+  const { hash } = useLocation()
+  const ref = useRef<HTMLDivElement>(null)
+  const [flash, setFlash] = useState(false)
+  const { data } = useQuery({
+    queryKey: ['task-gates', taskId],
+    queryFn: () => api.listGates(taskId),
+    refetchInterval: 4000,
+  })
+  const resolve = useMutation({
+    mutationFn: ({ id, resolution }: { id: string; resolution: string }) => api.resolveGate(id, resolution),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['task-gates', taskId] })
+      void qc.invalidateQueries({ queryKey: ['task', taskId] })
+      void qc.invalidateQueries({ queryKey: ['attention'] })
+    },
+  })
+  const open = (data?.gates ?? []).filter((g) => g.status === 'open')
+  const ready = open.length > 0
+  useEffect(() => {
+    if (hash !== '#decision' || !ready) return
+    ref.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    setFlash(true)
+    const timer = setTimeout(() => setFlash(false), 2400)
+    return () => clearTimeout(timer)
+  }, [hash, ready])
+  if (!ready) return null
+  return (
+    <div
+      id="decision"
+      ref={ref}
+      className={cn(
+        'mt-5 scroll-mt-4 rounded-lg border border-warn/60 bg-warn/5 p-4 transition-shadow duration-500',
+        flash && 'ring-4 ring-warn/50',
+      )}
+    >
+      <h2 className="flex items-center gap-1.5 text-[13px] font-semibold text-warn">
+        <ShieldAlert className="h-4 w-4" />
+        {t('task.pendingDecision')}
+      </h2>
+      <p className="mt-0.5 text-[11.5px] text-muted">{t('task.pendingDecisionHint')}</p>
+      <div className="mt-3 space-y-2">
+        {open.map((g) => (
+          <GateItem
+            key={g.id}
+            gate={g}
+            busy={resolve.isPending}
+            onResolve={(resolution) => resolve.mutate({ id: g.id, resolution })}
+          />
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/**
  * One decision. A plan to confirm (its only option is "approved") is approved,
  * or answered with what to change; any other gate is simply resolved.
  */
@@ -261,7 +326,7 @@ function GateItem({ gate, busy, onResolve }: { gate: DecisionGate; busy: boolean
   }
   return (
     <div className="rounded border border-warn/40 p-2 text-[11.5px]">
-      <p className="max-h-72 overflow-y-auto whitespace-pre-wrap text-fg/90">{gate.question}</p>
+      <p className="max-h-[28rem] overflow-y-auto whitespace-pre-wrap text-[12.5px] leading-relaxed text-fg/90">{gate.question}</p>
       <div className="mt-2 flex gap-2">
         <Input value={changes} onChange={(e) => setChanges(e.target.value)} placeholder={t('task.requestChangesHint')} />
         <Button size="sm" variant="ghost" disabled={busy || !changes.trim()} onClick={() => onResolve(changes.trim())}>

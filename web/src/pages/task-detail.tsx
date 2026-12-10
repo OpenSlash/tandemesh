@@ -13,7 +13,7 @@ import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { Dialog, DialogContent, DialogTrigger } from '../components/ui/dialog'
 import { StatusBadge, statusLabel } from '../components/status'
-import { TaskExecutionPanel } from '../components/task-execution-panel'
+import { PendingDecision, TaskExecutionPanel } from '../components/task-execution-panel'
 import { TaskDiffPanel } from '../components/task-diff-panel'
 import { TaskWorkflowsPanel } from '../components/task-workflows-panel'
 import { TaskSessionsPanel } from '../components/task-sessions-panel'
@@ -294,7 +294,7 @@ export default function TaskDetailPage() {
   })
 
   return (
-    <div className="mx-auto max-w-[1180px] px-6 py-5">
+    <div className="mx-auto max-w-[1180px] px-6 py-5 2xl:max-w-[1760px]">
       <Link to="/tasks" className="inline-flex items-center gap-1 text-[12px] text-muted hover:text-fg">
         <ArrowLeft className="h-3.5 w-3.5" /> {t('page.tasks')}
       </Link>
@@ -476,305 +476,152 @@ export default function TaskDetailPage() {
             </div>
           </div>
 
-          <div className="mt-5 grid grid-cols-[minmax(0,1fr)_280px] gap-5">
-            <section className="space-y-4">
-              <div className="rounded-lg border border-line bg-panel/40 p-4">
-                <h2 className="text-[11px] font-medium uppercase tracking-wider text-muted">
-                  {t('common.description')}
-                </h2>
-                <p className="mt-2 whitespace-pre-wrap text-[12.5px] leading-relaxed text-fg/90">
-                  {task.body || t('task.noDescription')}
-                </p>
-              </div>
+          <PendingDecision taskId={id} />
 
-              <div className="rounded-lg border border-line bg-panel/40 p-4">
-                <h2 className="text-[11px] font-medium uppercase tracking-wider text-muted">
-                  {t('task.teamNotes')}
-                </h2>
-                <p className="mt-1 text-[11px] text-muted/70">{t('task.teamNotesHint')}</p>
-                <div className="mt-2 space-y-2">
-                  {(notes?.items ?? []).map((note) => (
-                    <div key={note.id} className="rounded border border-line2/60 px-2 py-1.5">
-                      <div className="flex gap-2 text-[10.5px] text-muted">
-                        <span>{note.author}</span>
-                        <span>{new Date(note.createdAt).toLocaleString()}</span>
-                      </div>
-                      <p className="mt-0.5 whitespace-pre-wrap text-[12px] text-fg/90">{note.body}</p>
-                    </div>
-                  ))}
-                  {(notes?.items ?? []).length === 0 && (
-                    <p className="text-[11.5px] text-muted">{t('task.noNotes')}</p>
-                  )}
-                </div>
-                <form
-                  className="mt-2 flex gap-2"
-                  onSubmit={(e) => {
-                    e.preventDefault()
-                    if (noteBody.trim()) addNote.mutate()
-                  }}
-                >
-                  <Input
-                    value={noteBody}
-                    onChange={(e) => setNoteBody(e.target.value)}
-                    placeholder={t('task.notePlaceholder')}
-                  />
-                  <Button type="submit" variant="ghost" disabled={!noteBody.trim() || addNote.isPending}>
-                    {t('common.add')}
-                  </Button>
-                </form>
-              </div>
-
-              <div className="rounded-lg border border-line bg-panel/40 p-4">
-                <div className="flex items-center justify-between gap-2">
+          <div className="mt-5 grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_280px] 2xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_300px]">
+            <div className="min-w-0 space-y-5 2xl:contents">
+              <section className="min-w-0 space-y-4">
+                <h2 className="text-[12px] font-semibold text-fg/80">{t('task.zoneTask')}</h2>
+                <div className="rounded-lg border border-line bg-panel/40 p-4">
                   <h2 className="text-[11px] font-medium uppercase tracking-wider text-muted">
-                    {t('task.pullRequests')} <span className="text-muted/60">{pullRequests?.items.length ?? 0}</span>
+                    {t('common.description')}
                   </h2>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={syncPullRequests.isPending || !can('pullRequests')}
-                    onClick={() => syncPullRequests.mutate()}
-                  >
-                    {t('task.refreshPullRequests')}
-                  </Button>
+                  <p className="mt-2 whitespace-pre-wrap text-[12.5px] leading-relaxed text-fg/90">
+                    {task.body || t('task.noDescription')}
+                  </p>
                 </div>
-                <div className="mt-2 space-y-2">
-                  {(pullRequests?.items ?? []).map((pr) => (
-                    <a
-                      key={pr.id}
-                      href={pr.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="flex items-center gap-2 rounded border border-line2/60 px-2 py-1.5 hover:text-fg"
-                    >
-                      <span className="font-mono text-[11px] text-muted">#{pr.number}</span>
-                      <span className="min-w-0 flex-1 truncate text-[12px]">{pr.title}</span>
-                      <span className="rounded bg-panel2 px-1.5 py-0.5 text-[10px] text-muted">{pr.state}</span>
-                      <ExternalLink className="h-3 w-3 text-muted" />
-                    </a>
-                  ))}
-                  {(pullRequests?.items ?? []).length === 0 && (
-                    <p className="text-[11.5px] text-muted">{t('task.noPullRequests')}</p>
-                  )}
-                </div>
-              </div>
 
-              <div className="rounded-lg border border-line bg-panel/40 p-4">
-                <div className="flex items-center justify-between gap-2">
+                <div className="rounded-lg border border-line bg-panel/40 p-4">
                   <h2 className="text-[11px] font-medium uppercase tracking-wider text-muted">
-                    {t('task.commits')} <span className="text-muted/60">{taskCommits?.items.length ?? 0}</span>
+                    {t('task.attachments')} <span className="text-muted/60">{taskAttachments?.items.length ?? 0}</span>
                   </h2>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={syncTaskCommits.isPending || !can('commits')}
-                    onClick={() => syncTaskCommits.mutate()}
-                  >
-                    {t('task.refreshCommits')}
-                  </Button>
-                </div>
-                <div className="mt-2 space-y-2">
-                  {(taskCommits?.items ?? []).map((commit) => (
-                    <a
-                      key={commit.id}
-                      href={commit.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="flex items-center gap-2 rounded border border-line2/60 px-2 py-1.5 hover:text-fg"
-                    >
-                      <span className="font-mono text-[11px] text-muted">{commit.sha.slice(0, 8)}</span>
-                      <span className="min-w-0 flex-1 truncate text-[12px]">{commit.message.split('\n')[0]}</span>
-                      <ExternalLink className="h-3 w-3 text-muted" />
-                    </a>
-                  ))}
-                  {(taskCommits?.items ?? []).length === 0 && (
-                    <p className="text-[11.5px] text-muted">{t('task.noCommits')}</p>
-                  )}
-                </div>
-              </div>
-
-              <div className="rounded-lg border border-line bg-panel/40 p-4">
-                <h2 className="text-[11px] font-medium uppercase tracking-wider text-muted">
-                  {t('task.attachments')} <span className="text-muted/60">{taskAttachments?.items.length ?? 0}</span>
-                </h2>
-                <div className="mt-2 space-y-2">
-                  {(taskAttachments?.items ?? []).map((attachment) => (
-                    <a
-                      key={attachment.id}
-                      href={`/api/v1/tasks/${id}/attachments/${attachment.id}/content`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="flex items-center gap-2 rounded border border-line2/60 px-2 py-1.5 hover:text-fg"
-                    >
-                      <span className="min-w-0 flex-1 truncate text-[12px]">{attachment.name}</span>
-                      <span className="text-[10px] text-muted">{attachment.author}</span>
-                      <ExternalLink className="h-3 w-3 text-muted" />
-                    </a>
-                  ))}
-                  {(taskAttachments?.items ?? []).length === 0 && (
-                    <p className="text-[11.5px] text-muted">{t('task.noAttachments')}</p>
-                  )}
-                </div>
-              </div>
-
-              <div className="rounded-lg border border-line bg-panel/40 p-4">
-                <h2 className="text-[11px] font-medium uppercase tracking-wider text-muted">
-                  {t('task.comments')} <span className="text-muted/60">{comments?.items.length ?? 0}</span>
-                </h2>
-                <div className="mt-2 space-y-2">
-                  {(comments?.items ?? []).map((comment) => (
-                    <div key={comment.id} className="rounded border border-line2/60 px-2 py-1.5">
-                      <div className="flex gap-2 text-[10.5px] text-muted">
-                        <span>{comment.author}</span>
-                        <span>{new Date(comment.createdAt).toLocaleString()}</span>
-                      </div>
-                      <p className="mt-0.5 whitespace-pre-wrap text-[12px] text-fg/90">{comment.body}</p>
-                    </div>
-                  ))}
-                  {(comments?.items ?? []).length === 0 && (
-                    <p className="text-[11.5px] text-muted">{t('task.noComments')}</p>
-                  )}
-                </div>
-                <form
-                  className="mt-2 flex gap-2"
-                  onSubmit={(e) => {
-                    e.preventDefault()
-                    if (commentBody.trim()) addComment.mutate()
-                  }}
-                >
-                  <Input
-                    value={commentBody}
-                    onChange={(e) => setCommentBody(e.target.value)}
-                    placeholder={t('task.commentPlaceholder')}
-                  />
-                  <Button
-                    type="submit"
-                    variant="ghost"
-                    disabled={!commentBody.trim() || addComment.isPending}
-                  >
-                    {t('task.comment')}
-                  </Button>
-                </form>
-              </div>
-
-              <div className="rounded-lg border border-line bg-panel/40 p-4">
-                <h2 className="text-[11px] font-medium uppercase tracking-wider text-muted">
-                  {t('task.platformComments')} <span className="text-muted/60">{commentThreads?.items.length ?? 0}</span>
-                </h2>
-                <div className="mt-2 space-y-3">
-                  {(commentThreads?.items ?? []).map((thread) => (
-                    <div key={thread.id} className="rounded border border-line2/60 p-2">
-                      <div className="flex items-center gap-2 text-[10.5px] text-muted">
-                        <span className="font-mono">{thread.source}</span>
-                        <span className="truncate">{thread.externalId}</span>
-                        <button
-                          className="ml-auto rounded border border-line2 px-1.5 py-0.5 hover:text-fg"
-                          onClick={() => resolveThread.mutate({ threadId: thread.id, resolved: !thread.resolved })}
-                        >
-                          {thread.resolved ? t('task.reopenThread') : t('task.resolveThread')}
-                        </button>
-                      </div>
-                      <div className="mt-1 space-y-1">
-                        {(commentThreads?.comments[thread.id] ?? []).map((comment) => (
-                          <div key={comment.id} className={comment.direction === 'outbound' ? 'pl-4' : ''}>
-                            <div className="flex gap-2 text-[10.5px] text-muted">
-                              <span>{comment.author}</span>
-                              <span>{new Date(comment.createdAt).toLocaleString()}</span>
-                            </div>
-                            <p className="mt-0.5 whitespace-pre-wrap text-[12px] text-fg/90">{comment.body}</p>
-                          </div>
-                        ))}
-                      </div>
-                      {!thread.resolved && (
-                        <form
-                          className="mt-2 flex gap-2"
-                          onSubmit={(e) => {
-                            e.preventDefault()
-                            if (platformBody.trim()) addPlatformComment.mutate({ threadId: thread.id, body: platformBody })
-                          }}
-                        >
-                          <Input
-                            value={platformBody}
-                            onChange={(e) => setPlatformBody(e.target.value)}
-                            placeholder={t('task.replyPlatform')}
-                          />
-                          <Button type="submit" variant="ghost" disabled={!platformBody.trim() || addPlatformComment.isPending}>
-                            {t('task.comment')}
-                          </Button>
-                        </form>
-                      )}
-                    </div>
-                  ))}
-                  {(commentThreads?.items ?? []).length === 0 && (
-                    <p className="text-[11.5px] text-muted">{t('task.noPlatformComments')}</p>
-                  )}
-                </div>
-              </div>
-
-              <div className="rounded-lg border border-line bg-panel/40 p-4">
-                <h2 className="text-[11px] font-medium uppercase tracking-wider text-muted">
-                  {t('task.relations')}
-                </h2>
-                <div className="mt-2 space-y-2 text-[12px]">
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="text-muted">{t('task.parent')}</span>
-                    <select
-                      value={task.parentId ?? ''}
-                      onChange={(e) => setParent.mutate(e.target.value)}
-                      className="max-w-[220px] rounded border border-line2 bg-panel px-1.5 py-0.5 text-[11px] text-muted"
-                    >
-                      <option value="">{t('common.none')}</option>
-                      {(workspaceTasks?.items ?? [])
-                        .filter((item) => item.id !== task.id)
-                        .map((item) => (
-                          <option key={item.id} value={item.id}>
-                            {item.title}
-                          </option>
-                        ))}
-                    </select>
-                  </div>
-
-                  <div>
-                    <p className="text-[11px] text-muted">{t('task.subtasks')}</p>
-                    {(children?.items ?? []).map((child) => (
-                      <Link
-                        key={child.id}
-                        to={`/tasks/${child.id}`}
-                        className="mt-1 block truncate text-[11.5px] text-accent2 hover:underline"
+                  <div className="mt-2 space-y-2">
+                    {(taskAttachments?.items ?? []).map((attachment) => (
+                      <a
+                        key={attachment.id}
+                        href={`/api/v1/tasks/${id}/attachments/${attachment.id}/content`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="flex items-center gap-2 rounded border border-line2/60 px-2 py-1.5 hover:text-fg"
                       >
-                        {child.title}
-                      </Link>
+                        <span className="min-w-0 flex-1 truncate text-[12px]">{attachment.name}</span>
+                        <span className="text-[10px] text-muted">{attachment.author}</span>
+                        <ExternalLink className="h-3 w-3 text-muted" />
+                      </a>
                     ))}
-                    {(children?.items ?? []).length === 0 && (
-                      <p className="text-[11px] text-muted/60">{t('common.none')}</p>
+                    {(taskAttachments?.items ?? []).length === 0 && (
+                      <p className="text-[11.5px] text-muted">{t('task.noAttachments')}</p>
                     )}
                   </div>
+                </div>
 
-                  <div>
-                    <p className="text-[11px] text-muted">{t('task.dependsOn')}</p>
-                    {(dependencies?.items ?? []).map((dep) => (
-                      <div key={dep.id} className="mt-1 flex items-center justify-between gap-2">
-                        <Link
-                          to={`/tasks/${dep.id}`}
-                          className="min-w-0 flex-1 truncate text-[11.5px] text-accent2 hover:underline"
-                        >
-                          {dep.title}
-                        </Link>
-                        <button
-                          onClick={() => removeDependency.mutate(dep.id)}
-                          className="text-[10px] text-muted hover:text-err"
-                        >
-                          {t('common.remove')}
-                        </button>
+                <div className="rounded-lg border border-line bg-panel/40 p-4">
+                  <h2 className="text-[11px] font-medium uppercase tracking-wider text-muted">
+                    {t('task.comments')} <span className="text-muted/60">{comments?.items.length ?? 0}</span>
+                  </h2>
+                  <div className="mt-2 space-y-2">
+                    {(comments?.items ?? []).map((comment) => (
+                      <div key={comment.id} className="rounded border border-line2/60 px-2 py-1.5">
+                        <div className="flex gap-2 text-[10.5px] text-muted">
+                          <span>{comment.author}</span>
+                          <span>{new Date(comment.createdAt).toLocaleString()}</span>
+                        </div>
+                        <p className="mt-0.5 whitespace-pre-wrap text-[12px] text-fg/90">{comment.body}</p>
                       </div>
                     ))}
-                    <div className="mt-1.5 flex gap-2">
+                    {(comments?.items ?? []).length === 0 && (
+                      <p className="text-[11.5px] text-muted">{t('task.noComments')}</p>
+                    )}
+                  </div>
+                  <form
+                    className="mt-2 flex gap-2"
+                    onSubmit={(e) => {
+                      e.preventDefault()
+                      if (commentBody.trim()) addComment.mutate()
+                    }}
+                  >
+                    <Input
+                      value={commentBody}
+                      onChange={(e) => setCommentBody(e.target.value)}
+                      placeholder={t('task.commentPlaceholder')}
+                    />
+                    <Button
+                      type="submit"
+                      variant="ghost"
+                      disabled={!commentBody.trim() || addComment.isPending}
+                    >
+                      {t('task.comment')}
+                    </Button>
+                  </form>
+                </div>
+
+                <div className="rounded-lg border border-line bg-panel/40 p-4">
+                  <h2 className="text-[11px] font-medium uppercase tracking-wider text-muted">
+                    {t('task.platformComments')} <span className="text-muted/60">{commentThreads?.items.length ?? 0}</span>
+                  </h2>
+                  <div className="mt-2 space-y-3">
+                    {(commentThreads?.items ?? []).map((thread) => (
+                      <div key={thread.id} className="rounded border border-line2/60 p-2">
+                        <div className="flex items-center gap-2 text-[10.5px] text-muted">
+                          <span className="font-mono">{thread.source}</span>
+                          <span className="truncate">{thread.externalId}</span>
+                          <button
+                            className="ml-auto rounded border border-line2 px-1.5 py-0.5 hover:text-fg"
+                            onClick={() => resolveThread.mutate({ threadId: thread.id, resolved: !thread.resolved })}
+                          >
+                            {thread.resolved ? t('task.reopenThread') : t('task.resolveThread')}
+                          </button>
+                        </div>
+                        <div className="mt-1 space-y-1">
+                          {(commentThreads?.comments[thread.id] ?? []).map((comment) => (
+                            <div key={comment.id} className={comment.direction === 'outbound' ? 'pl-4' : ''}>
+                              <div className="flex gap-2 text-[10.5px] text-muted">
+                                <span>{comment.author}</span>
+                                <span>{new Date(comment.createdAt).toLocaleString()}</span>
+                              </div>
+                              <p className="mt-0.5 whitespace-pre-wrap text-[12px] text-fg/90">{comment.body}</p>
+                            </div>
+                          ))}
+                        </div>
+                        {!thread.resolved && (
+                          <form
+                            className="mt-2 flex gap-2"
+                            onSubmit={(e) => {
+                              e.preventDefault()
+                              if (platformBody.trim()) addPlatformComment.mutate({ threadId: thread.id, body: platformBody })
+                            }}
+                          >
+                            <Input
+                              value={platformBody}
+                              onChange={(e) => setPlatformBody(e.target.value)}
+                              placeholder={t('task.replyPlatform')}
+                            />
+                            <Button type="submit" variant="ghost" disabled={!platformBody.trim() || addPlatformComment.isPending}>
+                              {t('task.comment')}
+                            </Button>
+                          </form>
+                        )}
+                      </div>
+                    ))}
+                    {(commentThreads?.items ?? []).length === 0 && (
+                      <p className="text-[11.5px] text-muted">{t('task.noPlatformComments')}</p>
+                    )}
+                  </div>
+                </div>
+
+                <div className="rounded-lg border border-line bg-panel/40 p-4">
+                  <h2 className="text-[11px] font-medium uppercase tracking-wider text-muted">
+                    {t('task.relations')}
+                  </h2>
+                  <div className="mt-2 space-y-2 text-[12px]">
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-muted">{t('task.parent')}</span>
                       <select
-                        value={depTarget}
-                        onChange={(e) => setDepTarget(e.target.value)}
-                        className="min-w-0 flex-1 rounded border border-line2 bg-panel px-1.5 py-0.5 text-[11px] text-muted"
+                        value={task.parentId ?? ''}
+                        onChange={(e) => setParent.mutate(e.target.value)}
+                        className="max-w-[220px] rounded border border-line2 bg-panel px-1.5 py-0.5 text-[11px] text-muted"
                       >
-                        <option value="">{t('task.addDependency')}</option>
+                        <option value="">{t('common.none')}</option>
                         {(workspaceTasks?.items ?? [])
                           .filter((item) => item.id !== task.id)
                           .map((item) => (
@@ -783,167 +630,328 @@ export default function TaskDetailPage() {
                             </option>
                           ))}
                       </select>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        disabled={!depTarget || addDependency.isPending}
-                        onClick={() => addDependency.mutate(depTarget)}
-                      >
-                        {t('common.add')}
-                      </Button>
+                    </div>
+
+                    <div>
+                      <p className="text-[11px] text-muted">{t('task.subtasks')}</p>
+                      {(children?.items ?? []).map((child) => (
+                        <Link
+                          key={child.id}
+                          to={`/tasks/${child.id}`}
+                          className="mt-1 block truncate text-[11.5px] text-accent2 hover:underline"
+                        >
+                          {child.title}
+                        </Link>
+                      ))}
+                      {(children?.items ?? []).length === 0 && (
+                        <p className="text-[11px] text-muted/60">{t('common.none')}</p>
+                      )}
+                    </div>
+
+                    <div>
+                      <p className="text-[11px] text-muted">{t('task.dependsOn')}</p>
+                      {(dependencies?.items ?? []).map((dep) => (
+                        <div key={dep.id} className="mt-1 flex items-center justify-between gap-2">
+                          <Link
+                            to={`/tasks/${dep.id}`}
+                            className="min-w-0 flex-1 truncate text-[11.5px] text-accent2 hover:underline"
+                          >
+                            {dep.title}
+                          </Link>
+                          <button
+                            onClick={() => removeDependency.mutate(dep.id)}
+                            className="text-[10px] text-muted hover:text-err"
+                          >
+                            {t('common.remove')}
+                          </button>
+                        </div>
+                      ))}
+                      <div className="mt-1.5 flex gap-2">
+                        <select
+                          value={depTarget}
+                          onChange={(e) => setDepTarget(e.target.value)}
+                          className="min-w-0 flex-1 rounded border border-line2 bg-panel px-1.5 py-0.5 text-[11px] text-muted"
+                        >
+                          <option value="">{t('task.addDependency')}</option>
+                          {(workspaceTasks?.items ?? [])
+                            .filter((item) => item.id !== task.id)
+                            .map((item) => (
+                              <option key={item.id} value={item.id}>
+                                {item.title}
+                              </option>
+                            ))}
+                        </select>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={!depTarget || addDependency.isPending}
+                          onClick={() => addDependency.mutate(depTarget)}
+                        >
+                          {t('common.add')}
+                        </Button>
+                      </div>
                     </div>
                   </div>
                 </div>
-              </div>
 
-              <TaskDiffPanel taskId={id} runs={runs} />
-
-              <TaskExecutionPanel taskId={id} runs={runs} executionState={task.executionState} />
-
-              <TaskWorkflowsPanel taskId={id} workspaceId={task.workspaceId} />
-
-              <TaskSessionsPanel taskId={id} workspaceId={task.workspaceId} />
-
-              <div className="rounded-lg border border-line bg-panel/40 p-4">
-                <h2 className="text-[11px] font-medium uppercase tracking-wider text-muted">
-                  {t('task.command')}
-                </h2>
-                <p className="mt-1 font-mono text-[11px] text-muted/70">
-                  {PRODUCT_COMMAND} team · {PRODUCT_COMMAND} run codex · {PRODUCT_COMMAND} note &lt;text&gt;
-                </p>
-                <form
-                  className="mt-2 flex gap-2"
-                  onSubmit={(e) => {
-                    e.preventDefault()
-                    if (command.trim()) sendCommand.mutate()
-                  }}
-                >
-                  <Input
-                    value={command}
-                    onChange={(e) => setCommand(e.target.value)}
-                    placeholder={`${PRODUCT_COMMAND} team`}
-                  />
-                  <Button type="submit" variant="primary" disabled={!command.trim() || sendCommand.isPending}>
-                    {t('task.send')}
-                  </Button>
-                </form>
-                {sendCommand.error && (
-                  <p className="mt-1 text-[11.5px] text-err">{String(sendCommand.error.message)}</p>
-                )}
-              </div>
-
-              <GroupRunCard taskId={id} agents={agents} groups={groups} />
-
-              <div className="overflow-hidden rounded-lg border border-line">
-                <header className="flex items-center justify-between border-b border-line bg-panel/60 px-3 py-2">
-                  <span className="text-[12px] font-medium">{t('task.agentsOnTask')}</span>
-                  <span className="text-[11px] text-muted">{t('runs.count', { count: runs.length })}</span>
-                </header>
-                {runs.length === 0 && (
-                  <p className="px-3 py-8 text-center text-[12px] text-muted">{t('task.noRuns')}</p>
-                )}
-                {runs.map((run) => (
-                  <Link
-                    key={run.id}
-                    to={`/runs/${run.id}`}
-                    className="flex items-center justify-between gap-3 border-b border-line/60 px-3 py-2 last:border-0 hover:bg-panel/40"
-                  >
-                    <div className="flex min-w-0 items-center gap-2">
-                      <Bot className="h-3.5 w-3.5 text-muted" />
-                      <span className="text-[12.5px]">{run.agentId}</span>
-                      {run.role && (
-                        <span className="rounded bg-panel2 px-1.5 py-0.5 text-[10px] text-muted">
-                          {run.role}
-                        </span>
-                      )}
-                      <span className="font-mono text-[10.5px] text-muted">{compactId(run.id, 8)}</span>
-                      {run.variantLabel && (
-                        <span className="rounded bg-accent/10 px-1.5 py-0.5 text-[10px] text-accent2">
-                          {run.variantLabel}
-                        </span>
-                      )}
-                    </div>
+                <div className="overflow-hidden rounded-lg border border-line">
+                  <header className="flex items-center justify-between border-b border-line bg-panel/60 px-3 py-2">
+                    <span className="text-[12px] font-medium">{t('task.activity')}</span>
                     <div className="flex items-center gap-2">
-                      <span className="text-[10.5px] text-muted">
-                        {new Date(run.createdAt).toLocaleTimeString()}
+                      {activity?.hasMore && (
+                        <button
+                          onClick={() => setActivityOffset(Math.max(0, (activity?.offset ?? 0) - 100))}
+                          className="text-[10.5px] text-accent2 hover:underline"
+                        >
+                          {t('task.loadOlder')}
+                        </button>
+                      )}
+                      <span className="text-[11px] text-muted">
+                        {t('common.events', { count: activity?.total ?? 0 })}
                       </span>
-                      <StatusBadge status={run.status} />
                     </div>
-                  </Link>
-                ))}
-              </div>
+                  </header>
+                  {(activity?.items ?? []).length === 0 && (
+                    <p className="px-3 py-8 text-center text-[12px] text-muted">{t('task.activityEmpty')}</p>
+                  )}
+                  {mergeMessageChunks(activity?.items ?? []).map((item, index) => (
+                    <div
+                      key={`${item.source}-${item.type}-${item.ts}-${index}`}
+                      className="flex gap-3 border-b border-line/60 px-3 py-2 last:border-0"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-baseline gap-2">
+                          <span className="font-mono text-[11px] text-muted">{item.type}</span>
+                          {item.actor && <span className="text-[10.5px] text-fg/70">{item.actor}</span>}
+                          {item.agentId && <span className="text-[10.5px] text-muted/80">{item.agentId}</span>}
+                          <span className="text-[10px] text-muted/60">
+                            {new Date(item.ts).toLocaleTimeString()}
+                          </span>
+                        </div>
+                        {activityText(item, t) && (
+                          <p className="mt-0.5 break-words text-[12px] text-fg/90">{activityText(item, t)}</p>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </section>
 
-              {pipeline && (
-                <div className="rounded-lg border border-line bg-panel/40 p-3">
-                  <div className="flex items-center gap-2">
-                    <span className="text-[11px] font-medium uppercase tracking-wider text-muted">{t('task.pipeline')}</span>
-                    <span className="rounded bg-panel2 px-1.5 py-0.5 text-[10px]">{pipeline.status || '—'}</span>
-                    {pipeline.ref && <span className="font-mono text-[10.5px] text-muted">{pipeline.ref}</span>}
-                    {pipeline.url && (
-                      <a href={pipeline.url} target="_blank" rel="noreferrer" className="ml-auto text-muted hover:text-fg">
-                        <ExternalLink className="h-3.5 w-3.5" />
-                      </a>
+              <section className="min-w-0 space-y-4">
+                <h2 className="text-[12px] font-semibold text-fg/80">{t('task.zoneWork')}</h2>
+                <GroupRunCard taskId={id} agents={agents} groups={groups} />
+
+                <div className="rounded-lg border border-line bg-panel/40 p-4">
+                  <h2 className="text-[11px] font-medium uppercase tracking-wider text-muted">
+                    {t('task.teamNotes')}
+                  </h2>
+                  <p className="mt-1 text-[11px] text-muted/70">{t('task.teamNotesHint')}</p>
+                  <div className="mt-2 space-y-2">
+                    {(notes?.items ?? []).map((note) => (
+                      <div key={note.id} className="rounded border border-line2/60 px-2 py-1.5">
+                        <div className="flex gap-2 text-[10.5px] text-muted">
+                          <span>{note.author}</span>
+                          <span>{new Date(note.createdAt).toLocaleString()}</span>
+                        </div>
+                        <p className="mt-0.5 whitespace-pre-wrap text-[12px] text-fg/90">{note.body}</p>
+                      </div>
+                    ))}
+                    {(notes?.items ?? []).length === 0 && (
+                      <p className="text-[11.5px] text-muted">{t('task.noNotes')}</p>
                     )}
                   </div>
-                  {pipeline.sha && <p className="mt-1 font-mono text-[10.5px] text-muted">{pipeline.sha.slice(0, 8)}</p>}
-                  {pipelineFollowups.length > 0 && (
-                    <div className="mt-1 flex flex-wrap items-center gap-2 text-[10.5px] text-muted">
-                      <span>{t('task.pipelineRepairs', { count: pipelineFollowups.length })}</span>
-                      {pipelineFollowups.slice(0, 3).map((item, index) => {
-                        const runId = typeof item.payload?.runId === 'string' ? item.payload.runId : ''
-                        return runId ? (
-                          <Link key={`${runId}-${index}`} to={`/runs/${runId}`} className="text-accent2 hover:underline">
-                            {compactId(runId, 8)}
-                          </Link>
-                        ) : null
-                      })}
+                  <form
+                    className="mt-2 flex gap-2"
+                    onSubmit={(e) => {
+                      e.preventDefault()
+                      if (noteBody.trim()) addNote.mutate()
+                    }}
+                  >
+                    <Input
+                      value={noteBody}
+                      onChange={(e) => setNoteBody(e.target.value)}
+                      placeholder={t('task.notePlaceholder')}
+                    />
+                    <Button type="submit" variant="ghost" disabled={!noteBody.trim() || addNote.isPending}>
+                      {t('common.add')}
+                    </Button>
+                  </form>
+                </div>
+
+                <div className="overflow-hidden rounded-lg border border-line">
+                  <header className="flex items-center justify-between border-b border-line bg-panel/60 px-3 py-2">
+                    <span className="text-[12px] font-medium">{t('task.agentsOnTask')}</span>
+                    <span className="text-[11px] text-muted">{t('runs.count', { count: runs.length })}</span>
+                  </header>
+                  {runs.length === 0 && (
+                    <p className="px-3 py-8 text-center text-[12px] text-muted">{t('task.noRuns')}</p>
+                  )}
+                  {runs.map((run) => (
+                    <Link
+                      key={run.id}
+                      to={`/runs/${run.id}`}
+                      className="flex items-center justify-between gap-3 border-b border-line/60 px-3 py-2 last:border-0 hover:bg-panel/40"
+                    >
+                      <div className="flex min-w-0 items-center gap-2">
+                        <Bot className="h-3.5 w-3.5 text-muted" />
+                        <span className="text-[12.5px]">{run.agentId}</span>
+                        {run.role && (
+                          <span className="rounded bg-panel2 px-1.5 py-0.5 text-[10px] text-muted">
+                            {run.role}
+                          </span>
+                        )}
+                        <span className="font-mono text-[10.5px] text-muted">{compactId(run.id, 8)}</span>
+                        {run.variantLabel && (
+                          <span className="rounded bg-accent/10 px-1.5 py-0.5 text-[10px] text-accent2">
+                            {run.variantLabel}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-[10.5px] text-muted">
+                          {new Date(run.createdAt).toLocaleTimeString()}
+                        </span>
+                        <StatusBadge status={run.status} />
+                      </div>
+                    </Link>
+                  ))}
+                </div>
+
+                <div className="rounded-lg border border-line bg-panel/40 p-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="text-[11px] font-medium uppercase tracking-wider text-muted">
+                      {t('task.pullRequests')} <span className="text-muted/60">{pullRequests?.items.length ?? 0}</span>
+                    </h2>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={syncPullRequests.isPending || !can('pullRequests')}
+                      onClick={() => syncPullRequests.mutate()}
+                    >
+                      {t('task.refreshPullRequests')}
+                    </Button>
+                  </div>
+                  <div className="mt-2 space-y-2">
+                    {(pullRequests?.items ?? []).map((pr) => (
+                      <a
+                        key={pr.id}
+                        href={pr.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="flex items-center gap-2 rounded border border-line2/60 px-2 py-1.5 hover:text-fg"
+                      >
+                        <span className="font-mono text-[11px] text-muted">#{pr.number}</span>
+                        <span className="min-w-0 flex-1 truncate text-[12px]">{pr.title}</span>
+                        <span className="rounded bg-panel2 px-1.5 py-0.5 text-[10px] text-muted">{pr.state}</span>
+                        <ExternalLink className="h-3 w-3 text-muted" />
+                      </a>
+                    ))}
+                    {(pullRequests?.items ?? []).length === 0 && (
+                      <p className="text-[11.5px] text-muted">{t('task.noPullRequests')}</p>
+                    )}
+                  </div>
+                </div>
+
+                <div className="rounded-lg border border-line bg-panel/40 p-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="text-[11px] font-medium uppercase tracking-wider text-muted">
+                      {t('task.commits')} <span className="text-muted/60">{taskCommits?.items.length ?? 0}</span>
+                    </h2>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={syncTaskCommits.isPending || !can('commits')}
+                      onClick={() => syncTaskCommits.mutate()}
+                    >
+                      {t('task.refreshCommits')}
+                    </Button>
+                  </div>
+                  <div className="mt-2 space-y-2">
+                    {(taskCommits?.items ?? []).map((commit) => (
+                      <a
+                        key={commit.id}
+                        href={commit.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="flex items-center gap-2 rounded border border-line2/60 px-2 py-1.5 hover:text-fg"
+                      >
+                        <span className="font-mono text-[11px] text-muted">{commit.sha.slice(0, 8)}</span>
+                        <span className="min-w-0 flex-1 truncate text-[12px]">{commit.message.split('\n')[0]}</span>
+                        <ExternalLink className="h-3 w-3 text-muted" />
+                      </a>
+                    ))}
+                    {(taskCommits?.items ?? []).length === 0 && (
+                      <p className="text-[11.5px] text-muted">{t('task.noCommits')}</p>
+                    )}
+                  </div>
+                </div>
+
+                <TaskDiffPanel taskId={id} runs={runs} />
+
+                <TaskExecutionPanel taskId={id} runs={runs} executionState={task.executionState} />
+
+                {pipeline && (
+                  <div className="rounded-lg border border-line bg-panel/40 p-3">
+                    <div className="flex items-center gap-2">
+                      <span className="text-[11px] font-medium uppercase tracking-wider text-muted">{t('task.pipeline')}</span>
+                      <span className="rounded bg-panel2 px-1.5 py-0.5 text-[10px]">{pipeline.status || '—'}</span>
+                      {pipeline.ref && <span className="font-mono text-[10.5px] text-muted">{pipeline.ref}</span>}
+                      {pipeline.url && (
+                        <a href={pipeline.url} target="_blank" rel="noreferrer" className="ml-auto text-muted hover:text-fg">
+                          <ExternalLink className="h-3.5 w-3.5" />
+                        </a>
+                      )}
                     </div>
+                    {pipeline.sha && <p className="mt-1 font-mono text-[10.5px] text-muted">{pipeline.sha.slice(0, 8)}</p>}
+                    {pipelineFollowups.length > 0 && (
+                      <div className="mt-1 flex flex-wrap items-center gap-2 text-[10.5px] text-muted">
+                        <span>{t('task.pipelineRepairs', { count: pipelineFollowups.length })}</span>
+                        {pipelineFollowups.slice(0, 3).map((item, index) => {
+                          const runId = typeof item.payload?.runId === 'string' ? item.payload.runId : ''
+                          return runId ? (
+                            <Link key={`${runId}-${index}`} to={`/runs/${runId}`} className="text-accent2 hover:underline">
+                              {compactId(runId, 8)}
+                            </Link>
+                          ) : null
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                <TaskSessionsPanel taskId={id} workspaceId={task.workspaceId} />
+
+                <TaskWorkflowsPanel taskId={id} workspaceId={task.workspaceId} />
+
+                <div className="rounded-lg border border-line bg-panel/40 p-4">
+                  <h2 className="text-[11px] font-medium uppercase tracking-wider text-muted">
+                    {t('task.command')}
+                  </h2>
+                  <p className="mt-1 font-mono text-[11px] text-muted/70">
+                    {PRODUCT_COMMAND} team · {PRODUCT_COMMAND} run codex · {PRODUCT_COMMAND} note &lt;text&gt;
+                  </p>
+                  <form
+                    className="mt-2 flex gap-2"
+                    onSubmit={(e) => {
+                      e.preventDefault()
+                      if (command.trim()) sendCommand.mutate()
+                    }}
+                  >
+                    <Input
+                      value={command}
+                      onChange={(e) => setCommand(e.target.value)}
+                      placeholder={`${PRODUCT_COMMAND} team`}
+                    />
+                    <Button type="submit" variant="primary" disabled={!command.trim() || sendCommand.isPending}>
+                      {t('task.send')}
+                    </Button>
+                  </form>
+                  {sendCommand.error && (
+                    <p className="mt-1 text-[11.5px] text-err">{String(sendCommand.error.message)}</p>
                   )}
                 </div>
-              )}
-
-              <div className="overflow-hidden rounded-lg border border-line">
-                <header className="flex items-center justify-between border-b border-line bg-panel/60 px-3 py-2">
-                  <span className="text-[12px] font-medium">{t('task.activity')}</span>
-                  <div className="flex items-center gap-2">
-                    {activity?.hasMore && (
-                      <button
-                        onClick={() => setActivityOffset(Math.max(0, (activity?.offset ?? 0) - 100))}
-                        className="text-[10.5px] text-accent2 hover:underline"
-                      >
-                        {t('task.loadOlder')}
-                      </button>
-                    )}
-                    <span className="text-[11px] text-muted">
-                      {t('common.events', { count: activity?.total ?? 0 })}
-                    </span>
-                  </div>
-                </header>
-                {(activity?.items ?? []).length === 0 && (
-                  <p className="px-3 py-8 text-center text-[12px] text-muted">{t('task.activityEmpty')}</p>
-                )}
-                {mergeMessageChunks(activity?.items ?? []).map((item, index) => (
-                  <div
-                    key={`${item.source}-${item.type}-${item.ts}-${index}`}
-                    className="flex gap-3 border-b border-line/60 px-3 py-2 last:border-0"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-baseline gap-2">
-                        <span className="font-mono text-[11px] text-muted">{item.type}</span>
-                        {item.actor && <span className="text-[10.5px] text-fg/70">{item.actor}</span>}
-                        {item.agentId && <span className="text-[10.5px] text-muted/80">{item.agentId}</span>}
-                        <span className="text-[10px] text-muted/60">
-                          {new Date(item.ts).toLocaleTimeString()}
-                        </span>
-                      </div>
-                      {activityText(item, t) && (
-                        <p className="mt-0.5 break-words text-[12px] text-fg/90">{activityText(item, t)}</p>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </section>
+              </section>
+            </div>
 
             <aside className="space-y-4">
               <div className="rounded-lg border border-line bg-panel/40 p-3">
