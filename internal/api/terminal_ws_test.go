@@ -134,4 +134,11 @@ func TestArchivingASessionAsksToCloseItsIdleTerminal(t *testing.T) {
 	if got, _ := st.GetTerminalSession(ctx, term.ID); got.Status != "running" {
 		t.Fatalf("the plane closed the terminal itself: %s", got.Status)
 	}
+	// A terminal a program kept open is listed as its archived session's.
+	list := getJSON[struct {
+		Items []domain.TerminalSession `json:"items"`
+	}](t, ts.URL+"/api/v1/terminal-sessions?workspace=ws_default")
+	if len(list.Items) != 1 || !list.Items[0].SessionArchived {
+		t.Fatalf("listed terminals = %+v", list.Items)
+	}
 }

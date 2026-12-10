@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
-import { Folder, MessageSquare, PanelRightClose, Plus, Search, SquareTerminal, Trash2 } from 'lucide-react'
+import { Archive, Folder, MessageSquare, PanelRightClose, Plus, Search, SquareTerminal, Trash2 } from 'lucide-react'
 import { api, type Conversation, type DirectoryListing, type TerminalSession } from '../lib/api'
 import { useWorkspace } from '../lib/workspace'
 import { useI18n } from '../lib/i18n'
@@ -73,7 +73,8 @@ export default function ConversationsPage() {
   const selectedTerminalId = selected.startsWith(TERMINAL) ? selected.slice(TERMINAL.length) : ''
 
   // Terminals not tied to an agent session: those opened here and machines'
-  // own. An ended one is gone with its shell.
+  // own, and those an archived session left running a program. An ended one
+  // is gone with its shell.
   const { data: terminalData, refetch: refetchTerminals } = useQuery({
     queryKey: ['terminal-sessions', workspaceId],
     queryFn: () => api.listTerminalSessions(workspaceId),
@@ -82,7 +83,9 @@ export default function ConversationsPage() {
   const terminals = useMemo(
     () =>
       (terminalData?.items ?? []).filter(
-        (terminal) => !terminal.agentSessionId && (terminal.status === 'pending' || terminal.status === 'running'),
+        (terminal) =>
+          (!terminal.agentSessionId || terminal.sessionArchived) &&
+          (terminal.status === 'pending' || terminal.status === 'running'),
       ),
     [terminalData],
   )
@@ -437,6 +440,12 @@ export default function ConversationsPage() {
                           <Folder className="h-2.5 w-2.5 shrink-0" />
                           <span className="truncate">{terminal.cwd ? shortPath(terminal.cwd) : t('live.defaultFolder')}</span>
                         </span>
+                        {terminal.sessionArchived && (
+                          <span className="mt-0.5 flex items-center gap-1 truncate text-[10px] text-muted">
+                            <Archive className="h-2.5 w-2.5 shrink-0" />
+                            <span className="truncate">{t('live.archivedSessionTerminal')}</span>
+                          </span>
+                        )}
                         {program && (
                           <span className="mt-1 flex">
                             <ProgramStatusBadge status={program} compact />

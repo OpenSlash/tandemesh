@@ -299,8 +299,15 @@ func (s *Server) attachProgramStatus(ctx context.Context, terminals ...*domain.T
 	if err != nil {
 		return err
 	}
+	archived := map[string]bool{}
 	for _, t := range terminals {
 		t.ProgramStatus = status[t.ID]
+		if t.AgentSessionID != "" {
+			if _, seen := archived[t.AgentSessionID]; !seen {
+				archived[t.AgentSessionID] = s.sessionArchived(ctx, t.AgentSessionID)
+			}
+			t.SessionArchived = archived[t.AgentSessionID]
+		}
 	}
 	return nil
 }

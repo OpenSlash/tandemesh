@@ -1138,6 +1138,10 @@ type TerminalSession struct {
 	// ProgramStatus is what programs in the terminal report about
 	// themselves (OSC 7501), one entry per record.
 	ProgramStatus []ProgramStatus `json:"programStatus,omitempty"`
+	// SessionArchived: the agent session it was opened beside is archived.
+	// A program running in it kept it open; it waits for the person to
+	// close it.
+	SessionArchived bool `json:"sessionArchived,omitempty"`
 }
 
 // Program states a terminal program reports through OSC 7501.

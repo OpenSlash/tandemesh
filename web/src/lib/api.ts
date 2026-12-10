@@ -345,6 +345,8 @@ export interface TerminalSession {
   createdAt: string
   lastSeenAt?: string
   programStatus?: ProgramStatus[]
+  /** Its agent session is archived; a program running in it kept it open. */
+  sessionArchived?: boolean
 }
 
 /** What a program in a terminal reports about itself (OSC 7501). title and msg are untrusted text. */
