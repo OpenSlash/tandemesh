@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/oklog/ulid/v2"
@@ -152,6 +153,10 @@ func (s *Server) memberCredentialFor(ctx context.Context, task *domain.Task, mem
 		if cred, ok, err := s.vault.Ensure(ctx, task.Provider, identity.CredentialSubject); ok && cred.AccessToken != "" {
 			if err != nil {
 				s.log.Warn("refresh member token", "provider", task.Provider, "err", err)
+				// The platform would refuse it; act as if none was connected.
+				if time.Now().After(cred.ExpiresAt) {
+					continue
+				}
 			}
 			return cred, true
 		}

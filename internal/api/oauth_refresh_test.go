@@ -1,13 +1,17 @@
 package api
 
 import (
+	"context"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/OpenSlash/tandemesh/internal/config"
+	"github.com/OpenSlash/tandemesh/internal/credentials"
+	"github.com/OpenSlash/tandemesh/internal/domain"
 	"github.com/OpenSlash/tandemesh/internal/hub"
 	"github.com/OpenSlash/tandemesh/pkg/integration"
 )
@@ -35,5 +39,36 @@ func TestOAuthRefreshClientUsesSavedApp(t *testing.T) {
 	}
 	if _, ok := srv.OAuthRefreshClient(t.Context(), integration.Credential{Provider: "outline"}); ok {
 		t.Fatal("refresh client for a provider without OAuth")
+	}
+}
+
+// A person's account that the platform no longer honours counts as not
+// connected, so the repository's connection is used instead.
+func TestDeadPersonalAccountIsNotUsed(t *testing.T) {
+	platform := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = io.WriteString(w, "<html>")
+	}))
+	t.Cleanup(platform.Close)
+	srv, st, _, _ := deployFixture(t)
+	ctx := t.Context()
+	cred := integration.Credential{Provider: "github", Subject: "mid:1", AccessToken: "old", RefreshToken: "r", ExpiresAt: time.Now().Add(time.Hour)}
+	srv.vault = testVault(t, st, cred)
+	srv.vault.RefreshClient = func(context.Context, integration.Credential) (credentials.OAuthClient, bool) {
+		return credentials.OAuthClient{TokenURL: platform.URL}, true
+	}
+	if err := st.UpsertMemberIdentity(ctx, &domain.MemberIdentity{ID: "mid_1", MemberID: "alice", Provider: "github", ExternalID: "1", CredentialSubject: "mid:1"}); err != nil {
+		t.Fatal(err)
+	}
+	task := &domain.Task{Provider: "github", Instance: "acme/site"}
+	if _, ok := srv.memberCredentialFor(ctx, task, "alice"); !ok {
+		t.Fatal("a live account is not used")
+	}
+	cred.ExpiresAt = time.Now().Add(-time.Hour)
+	if err := srv.vault.Put(ctx, cred); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := srv.memberCredentialFor(ctx, task, "alice"); ok {
+		t.Fatal("an expired account is used")
 	}
 }

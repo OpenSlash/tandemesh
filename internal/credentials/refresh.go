@@ -89,7 +89,7 @@ func (v *Vault) refresh(ctx context.Context, provider string, cred integration.C
 		Description  string `json:"error_description"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
-		return cred, err
+		return cred, fmt.Errorf("oauth refresh: status %d: %w", resp.StatusCode, err)
 	}
 	if resp.StatusCode >= 300 || out.AccessToken == "" {
 		return cred, fmt.Errorf("oauth refresh: status %d %s %s", resp.StatusCode, out.Error, out.Description)
