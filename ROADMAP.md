@@ -138,6 +138,7 @@ Design: ADR 0003 (private notes). Ships in the order attention, CLI, resume, sec
 | 16 | charter drafts the flow: a model proposes, the checks judge, a person saves | ✅ | `internal/api/group_flow_draft.go`, `TestCharterDraftsAFlowTheChecksAccept` | drafts live in memory and are lost on restart |
 | 17 | skills on demand: runs list every enabled workspace skill and the agent reads the ones it needs; agents no longer pick skills | ✅ | `skills.Catalog`, `TestRunsGetTheirWorkspaceEnabledSkills`, `TestRunSkillsListsWorkspaceSkillsFirst` | relies on the agent opening the file; no record of which skills it read |
 | 18 | workspace instructions: plain text every agent reads; hard rules rank first, then charter, agent, workspace defaults | ✅ | `TestPromptCarriesInstructionsNotSkills`, `TestCharterMentionsRenderAsNames` | ranking is stated in the prompt, not enforced |
+| 19 | a group's finished work becomes a draft pull request: commit, push and open from the machine, link on the task | ✅ | `internal/api/group_publish.go`, `TestFinishedGroupWorkOpensADraftPullRequest`, `TestInvestigationPublishesNothing` | needs `gh` or `glab` signed in on the machine; members on another machine are not published |
 
 ## M5 — reach without setup (embedded Tailscale)
 

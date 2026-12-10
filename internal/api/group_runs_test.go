@@ -584,3 +584,70 @@ func TestCharterDraftsAFlowTheChecksAccept(t *testing.T) {
 		t.Fatal("a draft was saved without a person")
 	}
 }
+
+func TestFinishedGroupWorkOpensADraftPullRequest(t *testing.T) {
+	ts, st, srv := newGroupTestServer(t)
+	ctx := t.Context()
+	group := groupWithMembers(t, ts.URL, [2]string{"claude", "lead"}, [2]string{"codex", "implementer"})
+	task := importTask(t, ts.URL, "605")
+	gr := postJSON[domain.GroupRun](t, ts.URL+"/api/v1/tasks/"+task.ID+"/group-runs", map[string]any{"groupId": group.ID, "repo": "acme/api"})
+	if _, ok, err := st.AssignRun(ctx, gr.PlanRunID, "mac", time.Now().Add(time.Minute)); err != nil || !ok {
+		t.Fatalf("assign: ok=%v err=%v", ok, err)
+	}
+	if err := st.MarkWorktreeReady(ctx, gr.PlanRunID, "/runs/plan/workspace", "tandemesh/plan"); err != nil {
+		t.Fatal(err)
+	}
+	// The plan run was leased to the machine, so it finishes from there.
+	if _, err := st.AppendEvent(ctx, gr.PlanRunID, "agent.message.complete", map[string]any{"role": "assistant", "text": "```json\n" + `{"kind": "bug", "assignments": [{"agentId": "claude", "task": "fix the cache"}]}` + "\n```"}); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := st.UpdateStatus(ctx, gr.PlanRunID, domain.RunLeased, domain.RunSucceeded, "", ""); err != nil || !ok {
+		t.Fatalf("finish plan: ok=%v err=%v", ok, err)
+	}
+	srv.AdvanceGroupRuns(ctx)
+	working, _ := st.GetGroupRun(ctx, gr.ID)
+	finishRun(t, st, working.Assignments[0].RunID, domain.RunSucceeded, "Fixed.")
+	srv.AdvanceGroupRuns(ctx)
+
+	done, _ := st.GetGroupRun(ctx, gr.ID)
+	if done.Status != domain.GroupRunSucceeded || done.PublishJobID == "" {
+		t.Fatalf("finished run = %+v", done)
+	}
+	job, _ := st.GetGitJob(ctx, done.PublishJobID)
+	if job.Action != "publish" || job.MachineID != "mac" || job.Path != "/runs/plan/workspace" || !strings.HasPrefix(job.Message, task.Title) {
+		t.Fatalf("publish job = %+v", job)
+	}
+	srv.AdvanceGroupRuns(ctx)
+	if again, _ := st.GetGroupRun(ctx, gr.ID); again.PublishJobID != job.ID {
+		t.Fatalf("published twice: %q then %q", job.ID, again.PublishJobID)
+	}
+
+	// What the result handler does once agentd reports the job.
+	srv.groupPublished(ctx, job, "succeeded", `{"url":"https://github.com/acme/api/pull/9"}`, "")
+	published, _ := st.GetGroupRun(ctx, gr.ID)
+	if published.PullRequest != "https://github.com/acme/api/pull/9" {
+		t.Fatalf("pull request = %+v", published)
+	}
+	notes, _ := st.ListTaskNotes(ctx, task.ID)
+	told := false
+	for _, n := range notes {
+		told = told || strings.Contains(n.Body, "https://github.com/acme/api/pull/9")
+	}
+	if !told {
+		t.Fatalf("no note names the pull request: %+v", notes)
+	}
+}
+
+func TestInvestigationPublishesNothing(t *testing.T) {
+	ts, st, srv := newGroupTestServer(t)
+	ctx := t.Context()
+	group := groupWithMembers(t, ts.URL, [2]string{"claude", "lead"}, [2]string{"codex", "implementer"})
+	task := importTask(t, ts.URL, "606")
+	gr := postJSON[domain.GroupRun](t, ts.URL+"/api/v1/tasks/"+task.ID+"/group-runs", map[string]any{"groupId": group.ID, "repo": "acme/api"})
+	finishRun(t, st, gr.PlanRunID, domain.RunSucceeded, "The cache is fine.\n```json\n"+`{"kind": "investigate", "assignments": []}`+"\n```")
+	srv.AdvanceGroupRuns(ctx)
+	done, _ := st.GetGroupRun(ctx, gr.ID)
+	if done.Status != domain.GroupRunSucceeded || done.PublishJobID != "" || done.PublishError != "" {
+		t.Fatalf("investigation = %+v", done)
+	}
+}

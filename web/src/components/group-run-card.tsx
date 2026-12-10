@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, Loader2, Square } from 'lucide-react'
+import { Check, GitPullRequest, Loader2, Square } from 'lucide-react'
 import { api, type Agent, type Group, type GroupRun } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { Button } from './ui/button'
@@ -96,6 +96,24 @@ export function GroupRunCard({ taskId, agents, groups }: { taskId: string; agent
       </ul>
       {run.sequential && <p className="px-3 pb-2 text-[10.5px] text-muted">{t('groupRun.sequential')}</p>}
       {run.error && <p className="px-3 pb-2.5 text-[11.5px] text-err">{run.error}</p>}
+      {run.pullRequest && (
+        <a
+          href={run.pullRequest}
+          target="_blank"
+          rel="noreferrer"
+          className="flex items-center gap-1.5 px-3 pb-2.5 text-[11.5px] text-accent2 hover:underline"
+        >
+          <GitPullRequest className="h-3.5 w-3.5" /> {t('groupRun.pullRequest')}
+        </a>
+      )}
+      {!run.pullRequest && run.publishJobId && !run.publishError && (
+        <p className="flex items-center gap-1.5 px-3 pb-2.5 text-[11.5px] text-muted">
+          <Loader2 className="h-3.5 w-3.5 animate-spin" /> {t('groupRun.publishing')}
+        </p>
+      )}
+      {run.publishError && (
+        <p className="px-3 pb-2.5 text-[11.5px] text-err">{t('groupRun.publishFailed', { error: run.publishError })}</p>
+      )}
     </div>
   )
 }

@@ -1,0 +1,111 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
+
+	"github.com/OpenSlash/tandemesh/internal/domain"
+)
+
+// publishAction is the git job that commits what a group left in its shared
+// worktree, pushes the branch and opens a draft pull request.
+const publishAction = "publish"
+
+// publishGroupWork queues that job once a flow ends with work in a
+// repository. Tandemesh stops at the draft: a person reviews and merges.
+// An investigation changes no code, so it publishes nothing.
+func (s *Server) publishGroupWork(ctx context.Context, gr *domain.GroupRun) {
+	if gr.Status != domain.GroupRunSucceeded || gr.WorktreeRunID == "" || gr.PublishJobID != "" || gr.Kind == domain.GroupKindInvestigate {
+		return
+	}
+	fail := func(reason string) {
+		gr.PublishError = reason
+		s.addTeamNote(ctx, gr.TaskID, "Tandemesh", "The work was not published: "+reason)
+	}
+	run, err := s.store.GetRun(ctx, gr.WorktreeRunID)
+	if err != nil || run == nil || run.MachineID == "" {
+		fail("the shared worktree has no execution machine")
+		return
+	}
+	wt, err := s.store.GetWorktreeByRun(ctx, run.ID)
+	if err != nil || wt == nil || wt.Path == "" {
+		fail("the shared worktree was not recorded")
+		return
+	}
+	task, err := s.store.GetTask(ctx, gr.TaskID)
+	if err != nil || task == nil {
+		fail("the task is gone")
+		return
+	}
+	job, err := s.store.CreateGitJob(ctx, &domain.GitJob{
+		WorktreeID: wt.ID,
+		MachineID:  run.MachineID,
+		Path:       wt.Path,
+		Action:     publishAction,
+		Message:    publishMessage(task),
+	})
+	if err != nil {
+		fail(err.Error())
+		return
+	}
+	gr.PublishJobID = job.ID
+}
+
+// publishMessage is the commit message, which also fills the pull request.
+func publishMessage(task *domain.Task) string {
+	title := strings.TrimSpace(task.Title)
+	if title == "" {
+		title = "Work on " + task.ID
+	}
+	msg := title
+	if task.URL != "" {
+		msg += "\n\nRefs: " + task.URL
+	}
+	return msg
+}
+
+// groupPublished records what the publish job did on its group run and
+// tells the task where the draft is.
+func (s *Server) groupPublished(ctx context.Context, job *domain.GitJob, status, result, errMsg string) {
+	wt, err := s.store.GetWorktree(ctx, job.WorktreeID)
+	if err != nil || wt == nil {
+		return
+	}
+	run, err := s.store.GetRun(ctx, wt.RunID)
+	if err != nil || run == nil || run.TaskID == "" {
+		return
+	}
+	s.groupMu.Lock()
+	defer s.groupMu.Unlock()
+	runs, err := s.store.ListGroupRuns(ctx, run.TaskID, "")
+	if err != nil {
+		return
+	}
+	for _, gr := range runs {
+		if gr.PublishJobID != job.ID {
+			continue
+		}
+		var out struct {
+			URL string `json:"url"`
+		}
+		if result != "" {
+			_ = json.Unmarshal([]byte(result), &out) //nolint:errcheck // a result without a URL counts as a failure below
+		}
+		if status == "succeeded" && out.URL != "" {
+			gr.PullRequest = out.URL
+			s.addTeamNote(ctx, gr.TaskID, "Tandemesh", fmt.Sprintf("Draft pull request opened: %s\nReview it and merge it when it is ready; Tandemesh never merges.", out.URL))
+		} else {
+			if errMsg == "" {
+				errMsg = "no pull request was opened"
+			}
+			gr.PublishError = errMsg
+			s.addTeamNote(ctx, gr.TaskID, "Tandemesh", "The work stayed on its branch and was not published: "+errMsg)
+		}
+		if err := s.store.UpdateGroupRun(ctx, gr); err != nil {
+			s.log.Warn("save published group run", "groupRun", gr.ID, "err", err)
+		}
+		return
+	}
+}

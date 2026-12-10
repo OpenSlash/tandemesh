@@ -85,6 +85,13 @@ func runGitJob(ctx context.Context, c *http.Client, plane, dataDir, gitPath stri
 		var url string
 		url, err = svc.CreatePR(ctx, path)
 		result = map[string]string{"url": url}
+	case "publish":
+		// A group's finished work: commit what is left, push, open a draft.
+		if _, err = svc.Ship(ctx, path, job.Message); err == nil {
+			var url string
+			url, err = svc.CreatePR(ctx, path)
+			result = map[string]string{"url": url}
+		}
 	case "pr_status":
 		var state gitops.PRState
 		state, err = svc.PRStatus(ctx, path)

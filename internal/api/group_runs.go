@@ -257,6 +257,7 @@ func (s *Server) advanceGroupRun(ctx context.Context, id string) {
 		if err != nil {
 			gr.Status, gr.Error = domain.GroupRunFailed, err.Error()
 		}
+		s.publishGroupWork(ctx, gr)
 		if err := s.store.UpdateGroupRun(ctx, gr); err != nil {
 			s.log.Warn("save group run", "groupRun", gr.ID, "err", err)
 			return

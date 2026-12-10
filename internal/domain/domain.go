@@ -781,6 +781,12 @@ type GroupRun struct {
 	// WorktreeRunID is the run whose worktree every member works in, so each
 	// one sees the code the others changed.
 	WorktreeRunID string `json:"worktreeRunId,omitempty"`
+	// PublishJobID is the git job that commits, pushes and opens a draft pull
+	// request for the shared worktree once the flow ends. PullRequest is its
+	// URL; PublishError says why it could not be opened. People merge.
+	PublishJobID string `json:"publishJobId,omitempty"`
+	PullRequest  string `json:"pullRequest,omitempty"`
+	PublishError string `json:"publishError,omitempty"`
 	// Flow is the flow this run follows, fixed when it starts; Step indexes
 	// the current step.
 	Flow GroupFlow `json:"flow"`

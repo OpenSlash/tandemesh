@@ -130,3 +130,10 @@ func TestCreatePROpensADraft(t *testing.T) {
 		t.Fatalf("gh args = %q", args)
 	}
 }
+
+func TestLastURLSkipsWarnings(t *testing.T) {
+	out := "Warning: 2 uncommitted changes\n\nhttps://github.com/acme/api/pull/9\n"
+	if got := lastURL(out); got != "https://github.com/acme/api/pull/9" {
+		t.Fatalf("lastURL = %q", got)
+	}
+}

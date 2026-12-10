@@ -562,6 +562,10 @@ export interface GroupRun {
   summaryRunId?: string
   feedback?: string
   error?: string
+  /** Set once the finished work is committed, pushed and a draft opened. */
+  publishJobId?: string
+  pullRequest?: string
+  publishError?: string
   createdAt: string
 }
 

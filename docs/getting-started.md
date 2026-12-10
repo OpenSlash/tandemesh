@@ -78,7 +78,11 @@ feature waits at the lead's plan: it shows up here, and on the task you **Approv
 or **Request changes**, which sends it back to the lead with your note. Members start only after
 an approval. When the task names a repository, the members work in one worktree, so the reviewer
 reads the implementer's changes and a second round builds on the first; members on another
-machine get their own worktree.
+machine get their own worktree. The worktree lives under `~/.tandemesh/runs/` on the machine, on a
+`tandemesh/…` branch. When the flow ends with work done, Tandemesh commits what is left, pushes the
+branch and opens a **draft** pull request, linked on the task. You review and merge it; Tandemesh
+never merges. This needs `gh` signed in on that machine (`glab` for GitLab) and push access to the
+repository. A task with no repository works in the workspace's folder in place and is not published.
 
 A group works in that order unless you give it a **Flow** of its own on its page: steps of the
 kinds plan, confirm, work, review and summary, each optionally limited to some task kinds and

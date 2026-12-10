@@ -210,7 +210,19 @@ func (s *Service) CreatePR(ctx context.Context, dir string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("gh pr create: %w: %s", err, strings.TrimSpace(string(out)))
 	}
-	return strings.TrimSpace(string(out)), nil
+	return lastURL(string(out)), nil
+}
+
+// lastURL picks the pull request link out of gh's output, which may carry
+// warnings before it.
+func lastURL(out string) string {
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	for i := len(lines) - 1; i >= 0; i-- {
+		if line := strings.TrimSpace(lines[i]); strings.HasPrefix(line, "https://") || strings.HasPrefix(line, "http://") {
+			return line
+		}
+	}
+	return strings.TrimSpace(out)
 }
 
 func (s *Service) remoteURL(ctx context.Context, dir string) (string, error) {

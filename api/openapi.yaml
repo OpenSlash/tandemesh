@@ -2069,6 +2069,9 @@ components:
         kind: { type: string, enum: [investigate, bug, feature], description: What the lead judged the task to be }
         gateId: { type: string, description: The decision on the plan while the phase is confirm }
         worktreeRunId: { type: string, description: The run whose worktree every member works in }
+        publishJobId: { type: string, description: Git job that commits, pushes and opens a draft pull request when the flow ends with work in a repository }
+        pullRequest: { type: string, description: URL of that draft pull request; a person reviews and merges it }
+        publishError: { type: string, description: Why the work was not published; it stays on its branch }
     CatalogItem:
       type: object
       required: [id, name]
