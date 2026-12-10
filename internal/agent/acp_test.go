@@ -103,6 +103,10 @@ func TestACPHelperProcess(t *testing.T) {
 			notify(map[string]any{"sessionUpdate": "state_update", "state": "idle", "stopReason": "restored"})
 			_ = enc.Encode(map[string]any{"jsonrpc": "2.0", "id": id, "result": map[string]any{}})
 		case "session/prompt":
+			if os.Getenv("GO_WANT_ACP_HANG") == "1" {
+				// A model that never answers: no update, no reply.
+				continue
+			}
 			if os.Getenv("GO_WANT_ACP_LOAD") != "" {
 				params, _ := msg["params"].(map[string]any)
 				blocks, _ := params["prompt"].([]any)
@@ -183,6 +187,24 @@ func TestACPRunner(t *testing.T) {
 	}
 	if !sawTool {
 		t.Fatalf("missing tool call event: %+v", events)
+	}
+}
+
+func TestACPEndsAQuietTurn(t *testing.T) {
+	runner := NewACP(ACPConfig{
+		Command:     os.Args[0],
+		Args:        []string{"-test.run=TestACPHelperProcess"},
+		Env:         []string{"GO_WANT_ACP_HELPER=1", "GO_WANT_ACP_HANG=1"},
+		Timeout:     time.Minute,
+		IdleTimeout: 2 * time.Second,
+	})
+	start := time.Now()
+	res, err := runner.Run(context.Background(), Spec{RunID: "run_quiet", Prompt: "hello", Workdir: t.TempDir()}, func(Event) {})
+	if err != nil {
+		t.Fatalf("run: %v", err)
+	}
+	if res.Code != CodeIdle || time.Since(start) > 30*time.Second {
+		t.Fatalf("result = %+v after %s", res, time.Since(start))
 	}
 }
 

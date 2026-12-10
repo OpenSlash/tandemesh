@@ -187,6 +187,11 @@ the same session in the same worktree. The events show `run.resumed`.
   the plane), the run starts fresh on another machine and records `run.resume_skipped`.
   A run that was waiting for your approval keeps waiting while its machine is gone; if the
   approval expires first, the run is taken back and queued again.
+- **Agent went quiet**: when the agent produces nothing for 5 minutes (`-idle` or
+  `TANDEMESH_AGENT_IDLE` on agentd; `0` turns it off), usually because its model stopped
+  answering, agentd hands the run back and it continues the same session. A running tool and a
+  question or approval waiting on you do not count as quiet. The machine keeps taking work, and
+  the events show `run.interrupted` with the reason `agent_idle`.
 
 A run that cannot continue starts fresh with its prompt, and the events say why: the agent
 does not support loading a session, the session would not load, or the worktree is gone. The

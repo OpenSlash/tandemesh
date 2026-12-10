@@ -149,6 +149,7 @@ func main() {
 	logFile := flag.String("log-file", os.Getenv("TANDEMESH_AGENTD_LOG"), "write the log to this file instead of the console")
 	statePath := flag.String("state", env("TANDEMESH_AGENTD_STATE", defaultStatePath()), "file that keeps the machine token across restarts")
 	drainTimeout := flag.Duration("drain", 15*time.Second, "on stop, how long runs may finish before they are handed back to resume later")
+	flag.DurationVar(&agentIdle, "idle", envDuration("TANDEMESH_AGENT_IDLE", 5*time.Minute), "hand a run back to try again after its agent produced nothing for this long (0 = never)")
 	useTailscale := flag.Bool("tailscale", os.Getenv("TANDEMESH_TAILSCALE") == "on", "reach the plane through a built-in Tailscale node")
 	tsAuthKey := flag.String("tailscale-authkey", os.Getenv("TANDEMESH_TAILSCALE_AUTHKEY"), "Tailscale auth key; without one, agentd logs a login URL")
 	tsHostname := flag.String("tailscale-hostname", os.Getenv("TANDEMESH_TAILSCALE_HOSTNAME"), "device name on the tailnet (default tandemesh-<machine name>)")
@@ -311,16 +312,29 @@ func main() {
 	log.Info("agentd stopped")
 }
 
+// agentIdle is how long an agent may produce nothing before its run is
+// handed back to try again.
+var agentIdle time.Duration
+
+// envDuration reads a duration from the environment, or def.
+func envDuration(key string, def time.Duration) time.Duration {
+	if d, err := time.ParseDuration(os.Getenv(key)); err == nil {
+		return d
+	}
+	return def
+}
+
 // newRunner builds the configured runner. In ACP mode it also returns the
 // router whose backends the runtime host fills in from detection.
 func newRunner(mode, command, args, grpcAddr string, log *slog.Logger) (agent.Runner, *agent.Router) {
 	switch mode {
 	case "acp":
 		router := &agent.Router{Default: agent.NewACP(agent.ACPConfig{
-			Command:   command,
-			Args:      strings.Fields(args),
-			Logger:    log,
-			MCPBridge: stdioMCPBridge,
+			Command:     command,
+			Args:        strings.Fields(args),
+			Logger:      log,
+			MCPBridge:   stdioMCPBridge,
+			IdleTimeout: agentIdle,
 		})}
 		return router, router
 	case "grpc":
@@ -677,6 +691,13 @@ func execute(ctx context.Context, out sink, r *run, runner agent.Runner, workdir
 	res, err := runner.Run(ctx, spec, emit)
 	if reason := interruptReason(ctx); reason != "" {
 		reportInterrupt(ctx, c, plane, r, reason, log)
+		return
+	}
+	// An agent that went quiet is usually its model not answering; the
+	// plane requeues the run to continue its session, up to its attempts.
+	if err == nil && res.Code == agent.CodeIdle {
+		log.Warn("agent produced no output; handing the run back", "run", r.ID, "idle", agentIdle)
+		reportInterrupt(ctx, c, plane, r, "agent_idle", log)
 		return
 	}
 	if err != nil {

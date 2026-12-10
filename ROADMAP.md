@@ -140,6 +140,7 @@ Design: ADR 0003 (private notes). Ships in the order attention, CLI, resume, sec
 | 18 | workspace instructions: plain text every agent reads; hard rules rank first, then charter, agent, workspace defaults | ✅ | `TestPromptCarriesInstructionsNotSkills`, `TestCharterMentionsRenderAsNames` | ranking is stated in the prompt, not enforced |
 | 19 | a group's finished work becomes a draft pull request: commit, push and open from the machine, link on the task | ✅ | `internal/api/group_publish.go`, `TestFinishedGroupWorkOpensADraftPullRequest`, `TestInvestigationPublishesNothing` | needs `gh` or `glab` signed in on the machine; members on another machine are not published |
 | 20 | a review still asking for changes after its last round fails the group and tells a person, instead of finishing | ✅ | `TestGroupFollowsItsOwnFlow` | |
+| 21 | a run whose agent goes quiet (no output, no tool or person pending) for 5 minutes is handed back and continues its session | ✅ | `internal/agent/idle.go`, `TestACPEndsAQuietTurn`, `TestQuietAgentRunIsTriedAgain` | counts against `TANDEMESH_MAX_ATTEMPTS`; ACP runners only |
 
 ## M5 — reach without setup (embedded Tailscale)
 

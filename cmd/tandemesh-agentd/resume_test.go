@@ -72,6 +72,11 @@ type agentdProc struct {
 
 func (p *resumePlane) startAgentd(t *testing.T, token string) (*agentdProc, *machine) {
 	t.Helper()
+	return p.startAgentdWith(t, token, agent.NewMock(150*time.Millisecond))
+}
+
+func (p *resumePlane) startAgentdWith(t *testing.T, token string, runner agent.Runner) (*agentdProc, *machine) {
+	t.Helper()
 	net := &cuttable{base: http.DefaultTransport}
 	c := newPlaneClient(p.url, "", 35*time.Second)
 	c.Transport.(*planeAuthTransport).base = net
@@ -84,7 +89,7 @@ func (p *resumePlane) startAgentd(t *testing.T, token string) (*agentdProc, *mac
 	proc := &agentdProc{net: net, d: newDrainer(), cancel: cancel, done: make(chan struct{})}
 	go func() {
 		defer close(proc.done)
-		leaseLoop(ctx, proc.d, c, p.url, m.ID, 2, agent.NewMock(150*time.Millisecond), t.TempDir(), nil, p.log)
+		leaseLoop(ctx, proc.d, c, p.url, m.ID, 2, runner, t.TempDir(), nil, p.log)
 	}()
 	return proc, m
 }
@@ -288,5 +293,51 @@ func TestAgentdRunsAsManyAsItRegistered(t *testing.T) {
 	if !at("run_b", domain.EventRunStarted).Before(at("run_a", domain.EventRunFinished)) ||
 		!at("run_a", domain.EventRunStarted).Before(at("run_b", domain.EventRunFinished)) {
 		t.Fatal("runs ran one after the other")
+	}
+}
+
+// quietOnce goes quiet on its first attempt, as a model that never answers
+// does, and finishes on the next.
+type quietOnce struct{ calls atomic.Int32 }
+
+func (q *quietOnce) Name() string { return "quiet-once" }
+
+func (q *quietOnce) Run(ctx context.Context, spec agent.Spec, emit agent.Emitter) (agent.Result, error) {
+	if q.calls.Add(1) == 1 {
+		emit(agent.Event{Type: "agent.session.started", Payload: map[string]any{"sessionId": "sess_quiet"}})
+		return agent.Result{Status: "failed", Code: agent.CodeIdle, Message: "no output for 5m0s"}, nil
+	}
+	return agent.Result{Status: "succeeded"}, nil
+}
+
+// A run whose agent went quiet goes back to the queue and runs again,
+// while its machine stays online.
+func TestQuietAgentRunIsTriedAgain(t *testing.T) {
+	p := startPlane(t)
+	runner := &quietOnce{}
+	proc, m := p.startAgentdWith(t, "join", runner)
+	defer proc.cancel()
+	if err := p.st.CreateRun(context.Background(), &domain.Run{ID: "run_quiet", AgentID: "claude", Prompt: "fix it"}); err != nil {
+		t.Fatal(err)
+	}
+	r := p.waitRun(t, "run_quiet", func(r *domain.Run) bool { return r.Status == domain.RunSucceeded })
+	if runner.calls.Load() != 2 || r.Attempt != 1 {
+		t.Fatalf("calls = %d, attempt = %d", runner.calls.Load(), r.Attempt)
+	}
+	if mach, err := p.st.GetMachine(context.Background(), m.ID); err != nil || mach.Status == "offline" {
+		t.Fatalf("machine = %+v, %v", mach, err)
+	}
+	evs, err := p.st.ListEvents(context.Background(), "run_quiet", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var reason string
+	for _, ev := range evs {
+		if ev.Type == domain.EventRunInterrupted {
+			reason, _ = ev.Payload["reason"].(string)
+		}
+	}
+	if reason != "agent_idle" {
+		t.Fatalf("interrupt reason = %q", reason)
 	}
 }

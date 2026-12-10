@@ -1244,7 +1244,8 @@ function activityText(item: TaskActivityItem, t: TFunction, agentName: (id?: str
       return ''
     case 'run.lease_expired':
     case 'run.interrupted':
-      return p.failed ? t('act.gaveUp') : ''
+      if (p.failed) return t('act.gaveUp')
+      return p.reason === 'agent_idle' ? t('act.agentIdle') : ''
     case 'task.gate.created':
       return String(p.question ?? '').split('\n')[0]
     case 'workspace.ready':

@@ -63,8 +63,11 @@ func (s *Server) interruptRun(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusConflict, "E_FENCE", "run is not held with this fence")
 		return
 	}
-	if err := s.store.SetMachineStatus(r.Context(), q.Run.MachineID, "offline"); err != nil {
-		s.log.Warn("mark stopping machine offline", "machine", q.Run.MachineID, "err", err)
+	// A quiet agent says nothing about its machine, which keeps working.
+	if req.Reason != "agent_idle" {
+		if err := s.store.SetMachineStatus(r.Context(), q.Run.MachineID, "offline"); err != nil {
+			s.log.Warn("mark stopping machine offline", "machine", q.Run.MachineID, "err", err)
+		}
 	}
 	scheduler.RecordRequeued(r.Context(), s.store, s.log, []store.Requeued{*q}, domain.EventRunInterrupted, req.Reason)
 	s.AnnounceRequeued(r.Context(), []store.Requeued{*q})

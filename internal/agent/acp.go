@@ -25,12 +25,14 @@ var clientInfo = acp.ClientInfo{Name: brand.Name, Version: "0.1.0", FS: true}
 
 // ACPConfig configures the ACP runner.
 type ACPConfig struct {
-	Command  string        // e.g. "npx" or "claude-code-acp"
-	Args     []string      // e.g. []string{"-y", "@zed-industries/claude-code-acp"}
-	Env      []string      // extra environment variables
-	Timeout  time.Duration // overall prompt timeout (0 = spec timeout or 30m)
-	Protocol string        // auto|1|2 (default auto)
-	Logger   *slog.Logger
+	Command string        // e.g. "npx" or "claude-code-acp"
+	Args    []string      // e.g. []string{"-y", "@zed-industries/claude-code-acp"}
+	Env     []string      // extra environment variables
+	Timeout time.Duration // overall prompt timeout (0 = spec timeout or 30m)
+	// IdleTimeout ends a turn that produced nothing for this long (0 = off).
+	IdleTimeout time.Duration
+	Protocol    string // auto|1|2 (default auto)
+	Logger      *slog.Logger
 	// MCPBridge turns an HTTP MCP server into a stdio one, for agents that
 	// cannot reach MCP servers over HTTP themselves. Nil drops such servers.
 	MCPBridge func(MCPServer) (MCPServer, bool)
@@ -67,8 +69,29 @@ func (a *ACP) Run(ctx context.Context, spec Spec, emit Emitter) (Result, error) 
 	if timeout <= 0 {
 		timeout = a.cfg.Timeout
 	}
-	runCtx, cancel := context.WithTimeout(ctx, timeout)
+	base, stopIdle := context.WithCancelCause(ctx)
+	defer stopIdle(nil)
+	runCtx, cancel := context.WithTimeout(base, timeout)
 	defer cancel()
+	var idle *idleWatch
+	if a.cfg.IdleTimeout > 0 {
+		idle = newIdleWatch(a.cfg.IdleTimeout)
+		go idle.watch(runCtx, func() { stopIdle(ErrIdle) })
+		// A question or approval waits on a person; it is not the agent
+		// going quiet.
+		if ask := spec.Ask; ask != nil {
+			spec.Ask = func(ctx context.Context, question string, options []string) (string, error) {
+				defer idle.hold()()
+				return ask(ctx, question, options)
+			}
+		}
+		if approve := spec.Approve; approve != nil {
+			spec.Approve = func(ctx context.Context, tool, command, risk string) (bool, error) {
+				defer idle.hold()()
+				return approve(ctx, tool, command, risk)
+			}
+		}
+	}
 
 	// Updates arrive on the connection's reader while Run emits its own
 	// events; callers get them one at a time.
@@ -77,6 +100,9 @@ func (a *ACP) Run(ctx context.Context, spec Spec, emit Emitter) (Result, error) 
 	emit = func(ev Event) {
 		emitMu.Lock()
 		defer emitMu.Unlock()
+		if idle != nil {
+			idle.event(ev)
+		}
 		callerEmit(ev)
 	}
 
@@ -151,6 +177,9 @@ func (a *ACP) Run(ctx context.Context, spec Spec, emit Emitter) (Result, error) 
 		}
 	}
 	stopReason, err := turn.Prompt(runCtx, conn.client, conn.negotiated, conn.sessionID, acp.PromptBlocks(prompt), timeout)
+	if errors.Is(context.Cause(base), ErrIdle) {
+		return Result{Status: "failed", Code: CodeIdle, Message: fmt.Sprintf("no output for %s", a.cfg.IdleTimeout)}, nil
+	}
 	if errors.Is(err, acp.ErrNoIdle) {
 		return failed("E_AGENT_TIMEOUT", err), nil
 	}
