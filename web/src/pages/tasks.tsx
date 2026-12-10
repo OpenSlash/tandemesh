@@ -169,7 +169,7 @@ export default function TasksPage() {
   })
 
   return (
-    <div className="mx-auto max-w-[1180px] px-6 py-5">
+    <div className="px-6 py-5">
       <div className="flex flex-col gap-3">
         <div>
           <div className="flex items-center justify-between">
@@ -352,7 +352,7 @@ export default function TasksPage() {
       {isLoading && <p className="mt-6 text-[12px] text-muted">{t('common.loading')}</p>}
 
       {view === 'board' ? (
-        <div className="mt-4 grid grid-cols-3 gap-3">
+        <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
           {COLUMNS.map((column) => {
             const cards = items.filter((task) => task.status === column.status)
             return (
@@ -395,8 +395,10 @@ export default function TasksPage() {
             <colgroup>
               <col />
               <col className="w-[104px]" />
-              <col className="w-[120px]" />
-              <col className="w-[160px]" />
+              <col className="w-[120px] 2xl:w-[180px]" />
+              {/* On a wide screen the latest comment takes a share of the
+                  extra width so it reads instead of truncating at once. */}
+              <col className="w-[160px] xl:w-[24%]" />
               <col className="w-[140px]" />
               <col className="w-[150px]" />
             </colgroup>
