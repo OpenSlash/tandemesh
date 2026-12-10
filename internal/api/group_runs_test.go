@@ -477,9 +477,15 @@ func TestGroupFollowsItsOwnFlow(t *testing.T) {
 	reviewing, _ := st.GetGroupRun(ctx, gr.ID)
 	finishRun(t, st, reviewing.ReviewRunID, domain.RunSucceeded, "VERDICT: CHANGES rename the test")
 	srv.AdvanceGroupRuns(ctx)
-	// One round allowed: the review's changes are noted but nothing reruns.
-	if done, _ := st.GetGroupRun(ctx, gr.ID); done.Status != domain.GroupRunSucceeded || done.Round != 0 {
+	// One round allowed and it still asks for changes: the run stops as
+	// unfinished, is not published, and a person is told.
+	done, _ := st.GetGroupRun(ctx, gr.ID)
+	if done.Status != domain.GroupRunFailed || done.Round != 0 || !strings.Contains(done.Error, "rename the test") || done.PublishJobID != "" {
 		t.Fatalf("done = %+v", done)
+	}
+	items, _, err := st.ListNotifications(ctx, []string{done.WorkspaceID}, "", true, store.Page{Limit: 10})
+	if err != nil || len(items) == 0 || items[0].Type != "group.failed" {
+		t.Fatalf("notifications = %+v err=%v", items, err)
 	}
 }
 

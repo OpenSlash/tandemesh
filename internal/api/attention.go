@@ -131,6 +131,21 @@ func (s *Server) notifyRunFailed(ctx context.Context, run *domain.Run, message s
 	}, chat+"\n"+s.cfg.ExternalURL()+link)
 }
 
+// notifyGroupFailed tells the workspace a group stopped without finishing,
+// such as a review that still asks for changes after its last round.
+func (s *Server) notifyGroupFailed(ctx context.Context, gr *domain.GroupRun) {
+	title := gr.TaskID
+	if task, err := s.store.GetTask(ctx, gr.TaskID); err == nil && task != nil && task.Title != "" {
+		title = task.Title
+	}
+	link := "/tasks/" + gr.TaskID
+	s.openAttention(ctx, &domain.Notification{
+		WorkspaceID: gr.WorkspaceID, Type: "group.failed",
+		Title: "小组未完成：" + title, Body: gr.Error, Link: link,
+		DedupeKey: "failed:group:" + gr.ID,
+	}, fmt.Sprintf("A group stopped without finishing: %s\n%s\n%s", title, truncate(gr.Error, 300), s.cfg.ExternalURL()+link))
+}
+
 // AnnounceRequeued tells people about runs that lost their machine: a run
 // out of attempts failed, and one with no session to continue starts over.
 // A run that will resume where it stopped needs no one.

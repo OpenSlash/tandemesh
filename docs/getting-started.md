@@ -91,7 +91,8 @@ given to one member. For example, add a work step for bugs that has the implemen
 failing test before the planned fix. Every save is checked: steps must name members, the plan
 comes first, features are confirmed before any work, and a review needs work before it and
 allows at most five rounds. A review asking for changes is the only step that goes back, so a
-flow always ends. Running tasks keep the flow they started with; **Use default** goes back to
+flow always ends. If the review still asks for changes after its last round, the group stops
+as failed, publishes nothing and shows up in **Needs you**. Running tasks keep the flow they started with; **Use default** goes back to
 the built-in order.
 
 **Draft from charter** has the group's lead turn the saved charter into a flow. The draft gets

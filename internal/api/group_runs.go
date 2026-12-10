@@ -256,6 +256,7 @@ func (s *Server) advanceGroupRun(ctx context.Context, id string) {
 		next, err := s.stepGroupRun(ctx, gr)
 		if err != nil {
 			gr.Status, gr.Error = domain.GroupRunFailed, err.Error()
+			s.notifyGroupFailed(ctx, gr)
 		}
 		s.publishGroupWork(ctx, gr)
 		if err := s.store.UpdateGroupRun(ctx, gr); err != nil {
@@ -698,8 +699,13 @@ func (s *Server) stepReview(ctx context.Context, gr *domain.GroupRun, task *doma
 	s.keepMemories(ctx, gr.GroupID, gr.ReviewRunID, output)
 	s.addTeamNote(ctx, task.ID, t.name(reviewer), trimOutput(output))
 	work := domain.WorkBefore(gr.Flow.Steps[:gr.Step], gr.Kind)
-	if approved(output) || gr.Round+1 >= step.Rounds() || work < 0 {
+	if approved(output) || work < 0 {
 		return nextStep(gr), nil
+	}
+	if gr.Round+1 >= step.Rounds() {
+		// Unfinished work must not read as done or be published: a person
+		// decides what happens next.
+		return false, fmt.Errorf("the review still asks for changes after %d rounds: %s", step.Rounds(), truncate(lastVerdict(output), 300))
 	}
 	// Back to the work step, which runs again with the reviewer's feedback;
 	// the steps after it run again too.
@@ -723,6 +729,19 @@ or
 VERDICT: CHANGES followed by what must change.`
 
 var verdictLine = regexp.MustCompile(`(?im)^\W*VERDICT:\s*(\w+)`)
+
+// lastVerdict is the reviewer's verdict line, or its whole reply without one.
+func lastVerdict(output string) string {
+	lines := verdictLine.FindAllStringIndex(output, -1)
+	if len(lines) == 0 {
+		return strings.TrimSpace(output)
+	}
+	rest := output[lines[len(lines)-1][0]:]
+	if i := strings.IndexByte(rest, '\n'); i >= 0 {
+		rest = rest[:i]
+	}
+	return strings.TrimSpace(rest)
+}
 
 // approved reads the reviewer's verdict. Without one the work stands: an
 // unclear review is not a reason to redo it.
