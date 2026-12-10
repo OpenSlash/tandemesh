@@ -1029,3 +1029,116 @@ func TestFailedHandOverStopsTheGroup(t *testing.T) {
 		t.Fatalf("group = %+v", failed)
 	}
 }
+
+// plannedOnMachines runs a group whose lead plans on machine "mac" and
+// assigns parts, with each agent placed on the machine given ("" for an
+// agent that may run anywhere).
+func plannedOnMachines(t *testing.T, machines map[string]string, members [][2]string, assignments string) (*store.Store, *Server, domain.GroupRun) {
+	t.Helper()
+	ts, st, srv := newGroupTestServer(t)
+	ctx := t.Context()
+	for id, machine := range machines {
+		if err := st.UpsertAgent(ctx, &domain.Agent{ID: id, WorkspaceID: "ws_default", Name: id, Backend: id, MachineID: machine}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	group := groupWithMembers(t, ts.URL, members...)
+	task := importTask(t, ts.URL, "608")
+	gr := postJSON[domain.GroupRun](t, ts.URL+"/api/v1/tasks/"+task.ID+"/group-runs", map[string]any{"groupId": group.ID, "repo": "acme/api"})
+	runOn(t, st, gr.PlanRunID, "mac", "/mac/plan/workspace", "tandemesh/plan")
+	finishLeased(t, st, gr.PlanRunID, "```json\n"+`{"kind": "bug", "assignments": `+assignments+`}`+"\n```")
+	srv.AdvanceGroupRuns(ctx)
+	return st, srv, gr
+}
+
+// runOn leases a run to machine and records its worktree there.
+func runOn(t *testing.T, st *store.Store, runID, machine, path, branch string) {
+	t.Helper()
+	if _, ok, err := st.AssignRun(t.Context(), runID, machine, time.Now().Add(time.Minute)); err != nil || !ok {
+		t.Fatalf("assign %s: ok=%v err=%v", runID, ok, err)
+	}
+	if err := st.MarkWorktreeReady(t.Context(), runID, path, branch); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func finishLeased(t *testing.T, st *store.Store, runID, reply string) {
+	t.Helper()
+	if _, err := st.AppendEvent(t.Context(), runID, "agent.message.complete", map[string]any{"role": "assistant", "text": reply}); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := st.UpdateStatus(t.Context(), runID, domain.RunLeased, domain.RunSucceeded, "", ""); err != nil || !ok {
+		t.Fatalf("finish %s: ok=%v err=%v", runID, ok, err)
+	}
+}
+
+// Parts of one step that span machines go one after another: the second
+// starts from what the first pushed, not beside it from older work.
+func TestPartsAcrossMachinesRunOneAfterAnother(t *testing.T) {
+	st, srv, gr := plannedOnMachines(t,
+		map[string]string{"claude": "mac", "codex": "pc", "gemini": "mac"},
+		[][2]string{{"claude", "lead"}, {"codex", "implementer"}, {"gemini", "implementer"}},
+		`[{"agentId": "codex", "task": "fix the API"}, {"agentId": "gemini", "task": "fix the UI"}]`)
+	ctx := t.Context()
+
+	first, _ := st.GetGroupRun(ctx, gr.ID)
+	if err := st.FinishGitJob(ctx, first.HandoffJobID, "succeeded", "{}", ""); err != nil {
+		t.Fatal(err)
+	}
+	srv.AdvanceGroupRuns(ctx)
+	started, _ := st.GetGroupRun(ctx, gr.ID)
+	if started.Assignments[0].RunID == "" || started.Assignments[1].RunID != "" {
+		t.Fatalf("parts across machines did not wait for each other: %+v", started.Assignments)
+	}
+
+	runOn(t, st, started.Assignments[0].RunID, "pc", "/pc/api/workspace", "tandemesh/plan")
+	finishLeased(t, st, started.Assignments[0].RunID, "API fixed.")
+	srv.AdvanceGroupRuns(ctx)
+	back, _ := st.GetGroupRun(ctx, gr.ID)
+	job, _ := st.GetGitJob(ctx, back.HandoffJobID)
+	if back.Assignments[1].RunID != "" || job == nil || job.MachineID != "pc" || job.Path != "/pc/api/workspace" {
+		t.Fatalf("the second part did not wait for the first part's push: %+v job=%+v", back.Assignments, job)
+	}
+	if err := st.FinishGitJob(ctx, job.ID, "succeeded", "{}", ""); err != nil {
+		t.Fatal(err)
+	}
+	srv.AdvanceGroupRuns(ctx)
+	done, _ := st.GetGroupRun(ctx, gr.ID)
+	second, _ := st.GetRun(ctx, done.Assignments[1].RunID)
+	if second == nil || second.Base != "origin/tandemesh/plan" || done.WorktreeRunID != second.ID {
+		t.Fatalf("second part = %+v, group worktree %s", second, done.WorktreeRunID)
+	}
+}
+
+// Parts on the group's own machine still run side by side.
+func TestPartsOnOneMachineRunSideBySide(t *testing.T) {
+	st, _, gr := plannedOnMachines(t,
+		map[string]string{"claude": "mac", "codex": "mac", "gemini": "mac"},
+		[][2]string{{"claude", "lead"}, {"codex", "implementer"}, {"gemini", "implementer"}},
+		`[{"agentId": "codex", "task": "fix the API"}, {"agentId": "gemini", "task": "fix the UI"}]`)
+	got, _ := st.GetGroupRun(t.Context(), gr.ID)
+	if got.HandoffJobID != "" || got.Assignments[0].RunID == "" || got.Assignments[1].RunID == "" {
+		t.Fatalf("parts on one machine did not start together: %+v", got)
+	}
+}
+
+// A member whose agent may run anywhere works where the group's work is,
+// with nothing to hand over.
+func TestUnplacedMemberIsPinnedToTheGroupsMachine(t *testing.T) {
+	st, _, gr := plannedOnMachines(t,
+		map[string]string{"claude": "mac", "codex": ""},
+		[][2]string{{"claude", "lead"}, {"codex", "implementer"}},
+		`[{"agentId": "codex", "task": "fix it"}]`)
+	ctx := t.Context()
+	got, _ := st.GetGroupRun(ctx, gr.ID)
+	if got.HandoffJobID != "" || got.Assignments[0].RunID == "" {
+		t.Fatalf("an unplaced member waited for a hand-over: %+v", got)
+	}
+	run, _ := st.GetRun(ctx, got.Assignments[0].RunID)
+	if run.AffinityMachineID != "mac" || run.AffinityUntil != nil || run.Base != "" {
+		t.Fatalf("member run = affinity %q until %v base %q", run.AffinityMachineID, run.AffinityUntil, run.Base)
+	}
+	if got.WorktreeRunID != gr.PlanRunID {
+		t.Fatalf("the group's worktree moved to %s", got.WorktreeRunID)
+	}
+}
