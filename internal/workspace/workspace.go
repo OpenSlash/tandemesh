@@ -94,19 +94,9 @@ func (m *Manager) Prepare(ctx context.Context, req Request) (*Workspace, error) 
 		return nil, fmt.Errorf("fetch %s: %w: %s", req.Repo, err, strings.TrimSpace(out))
 	}
 
-	base := strings.TrimSpace(req.Base)
-	if base == "" {
-		base = "main"
-	}
-	if _, err := m.git(ctx, cache, "rev-parse", "--verify", "--quiet", base+"^{commit}"); err != nil {
-		if handedOver(base) {
-			// Starting from the default branch would drop the work handed over.
-			return nil, fmt.Errorf("handed-over branch %s is not on the remote", base)
-		}
-		if out2, err2 := m.git(ctx, cache, "rev-parse", "--verify", "--quiet", "HEAD^{commit}"); err2 != nil {
-			return nil, fmt.Errorf("resolve base %q: %w: %s", base, err, strings.TrimSpace(out2))
-		}
-		base = "HEAD"
+	base, err := m.resolveBase(ctx, cache, req.Base)
+	if err != nil {
+		return nil, err
 	}
 
 	branch := strings.TrimSpace(req.Branch)
@@ -121,7 +111,7 @@ func (m *Manager) Prepare(ctx context.Context, req Request) (*Workspace, error) 
 	if err := os.MkdirAll(filepath.Dir(dir), 0o755); err != nil {
 		return nil, err
 	}
-	if err := m.releaseBranch(ctx, cache, base, branch, dir); err != nil {
+	if err := m.releaseBranch(ctx, cache, req.Base, branch, dir); err != nil {
 		return nil, err
 	}
 	if out, err := m.git(ctx, cache, "worktree", "add", "--force", "-B", branch, dir, base); err != nil {
@@ -158,19 +148,9 @@ func (m *Manager) PrepareSession(ctx context.Context, req Request) (*Workspace, 
 		return nil, fmt.Errorf("fetch %s: %w: %s", req.Repo, err, strings.TrimSpace(out))
 	}
 
-	base := strings.TrimSpace(req.Base)
-	if base == "" {
-		base = "main"
-	}
-	if _, err := m.git(ctx, cache, "rev-parse", "--verify", "--quiet", base+"^{commit}"); err != nil {
-		if handedOver(base) {
-			// Starting from the default branch would drop the work handed over.
-			return nil, fmt.Errorf("handed-over branch %s is not on the remote", base)
-		}
-		if out2, err2 := m.git(ctx, cache, "rev-parse", "--verify", "--quiet", "HEAD^{commit}"); err2 != nil {
-			return nil, fmt.Errorf("resolve base %q: %w: %s", base, err, strings.TrimSpace(out2))
-		}
-		base = "HEAD"
+	base, err := m.resolveBase(ctx, cache, req.Base)
+	if err != nil {
+		return nil, err
 	}
 
 	branch := strings.TrimSpace(req.Branch)
@@ -184,7 +164,7 @@ func (m *Manager) PrepareSession(ctx context.Context, req Request) (*Workspace, 
 		// machine: the session's old checkout is behind it. What this
 		// session did before was pushed when the work left this machine.
 		if handedOver(req.Base) {
-			if err := m.releaseBranch(ctx, cache, base, branch, dir); err != nil {
+			if err := m.releaseBranch(ctx, cache, req.Base, branch, dir); err != nil {
 				return nil, err
 			}
 			if out, err := m.git(ctx, dir, "checkout", "--force", "-B", branch, base); err != nil {
@@ -199,7 +179,7 @@ func (m *Manager) PrepareSession(ctx context.Context, req Request) (*Workspace, 
 	if err := os.MkdirAll(filepath.Dir(dir), 0o755); err != nil {
 		return nil, err
 	}
-	if err := m.releaseBranch(ctx, cache, base, branch, dir); err != nil {
+	if err := m.releaseBranch(ctx, cache, req.Base, branch, dir); err != nil {
 		return nil, err
 	}
 	if out, err := m.git(ctx, cache, "worktree", "add", "--force", "-B", branch, dir, base); err != nil {
@@ -209,6 +189,35 @@ func (m *Manager) PrepareSession(ctx context.Context, req Request) (*Workspace, 
 		return nil, fmt.Errorf("worktree setup: %w", err)
 	}
 	return &Workspace{Dir: dir, Branch: branch, Repo: cache}, nil
+}
+
+// resolveBase is what a run's branch starts from. A plain branch name means
+// the one on the remote: the cache's own copy stays where the clone left it.
+func (m *Manager) resolveBase(ctx context.Context, cache, requested string) (string, error) {
+	base := strings.TrimSpace(requested)
+	if base == "" {
+		base = "main"
+	}
+	resolve := func(ref string) string {
+		out, err := m.git(ctx, cache, "rev-parse", "--verify", "--quiet", ref+"^{commit}")
+		if err != nil {
+			return ""
+		}
+		return strings.TrimSpace(out)
+	}
+	if handedOver(base) {
+		if resolve(base) == "" {
+			// Starting from the default branch would drop the work handed over.
+			return "", fmt.Errorf("handed-over branch %s is not on the remote", base)
+		}
+		return base, nil
+	}
+	for _, ref := range []string{"origin/" + base, base, "origin/HEAD", "HEAD"} {
+		if commit := resolve(ref); commit != "" {
+			return commit, nil
+		}
+	}
+	return "", fmt.Errorf("resolve base %q: the repository has no such branch and no default one", base)
 }
 
 // handedOver tells whether base names a branch pushed from another machine

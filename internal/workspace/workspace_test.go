@@ -222,3 +222,32 @@ func TestHandedOverWorkMovesBetweenMachines(t *testing.T) {
 		t.Fatal("a missing handed-over branch fell back to the default branch")
 	}
 }
+
+// The cache is cloned once; a later run must see what was merged since.
+func TestPrepareStartsFromTheRemoteBranch(t *testing.T) {
+	git := gitBin(t)
+	ctx := context.Background()
+	source := t.TempDir()
+	initRepo(t, git, source)
+	m := New(t.TempDir(), git, time.Hour, nil)
+	if _, err := m.Prepare(ctx, Request{RunID: "run_one", Repo: source, Base: "main"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(source, "merged.txt"), []byte("new\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"add", "."}, {"commit", "-m", "merged"}} {
+		if out, err := m.git(ctx, source, args...); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+	}
+	for _, base := range []string{"main", "no-such-branch"} {
+		ws, err := m.Prepare(ctx, Request{RunID: "run_" + base, Repo: source, Base: base})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(filepath.Join(ws.Dir, "merged.txt")); err != nil {
+			t.Fatalf("base %s: the run started from the stale cache: %v", base, err)
+		}
+	}
+}
