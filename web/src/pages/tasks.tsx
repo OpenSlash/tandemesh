@@ -2,7 +2,7 @@ import { useI18n, type TFunction } from '../lib/i18n'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Bot, Columns3, LayoutList, Pencil, Trash2 } from 'lucide-react'
+import { Bot, Columns3, LayoutList, Maximize2, Pencil, Trash2, X } from 'lucide-react'
 import { TaskSourceIcon } from '../components/provider-icon'
 import { api, type Task, type TaskActivityItem } from '../lib/api'
 import { ExecutorSelect } from '../components/executor-select'
@@ -14,6 +14,7 @@ import { Input } from '../components/ui/input'
 import { Dialog, DialogContent, DialogTrigger } from '../components/ui/dialog'
 import { TaskStatusBadge, taskStatusDot } from '../components/status'
 import { Markdown } from '../components/markdown'
+import { PendingDecision } from '../components/task-execution-panel'
 
 const TABS = [
   { value: '', labelKey: 'common.all' },
@@ -417,7 +418,7 @@ export default function TasksPage() {
                       to={`/tasks/${task.id}`}
                       className="flex min-w-0 items-center gap-2 text-fg hover:text-accent2"
                       title={task.title}
-                      onClick={(e) => { e.preventDefault(); setDrawerId(task.id) }}
+                      onClick={(e) => { if (opensElsewhere(e)) return; e.preventDefault(); setDrawerId(task.id) }}
                     >
                       <TaskSourceIcon provider={task.provider} local={task.origin === 'local'} />
                       <span className="truncate">{task.title || compactId(task.id, 10)}</span>
@@ -507,7 +508,7 @@ function TaskCard({ task, onDragStart, onOpen, agentNames, groupNames }: { task:
       to={`/tasks/${task.id}`}
       draggable
       onDragStart={onDragStart}
-      onClick={(e) => { e.preventDefault(); onOpen() }}
+      onClick={(e) => { if (opensElsewhere(e)) return; e.preventDefault(); onOpen() }}
       className="block cursor-grab rounded-md border border-line bg-panel/70 p-2.5 hover:border-line2"
     >
       <div className="flex items-start justify-between gap-2">
@@ -547,6 +548,12 @@ function TaskCard({ task, onDragStart, onOpen, agentNames, groupNames }: { task:
       )}
     </Link>
   )
+}
+
+// opensElsewhere is a click the browser should keep: a new tab or window
+// for the full task page.
+function opensElsewhere(e: React.MouseEvent) {
+  return e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0
 }
 
 function TaskDrawer({ id, onClose }: { id: string; onClose: () => void }) {
@@ -609,6 +616,12 @@ function TaskDrawer({ id, onClose }: { id: string; onClose: () => void }) {
   }, [task?.id, task?.assigneeAgentId, task?.assigneeGroupId])
   const agentName = (agentId?: string) =>
     agentId ? (agentsData?.items ?? []).find((a) => a.id === agentId)?.name ?? agentId : ''
+  useEffect(() => {
+    if (!id) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [id, onClose])
   if (!id) return null
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-black/40" onClick={onClose}>
@@ -626,7 +639,27 @@ function TaskDrawer({ id, onClose }: { id: string; onClose: () => void }) {
               {task?.provider} - {task?.workId} - {t('tasks.author')} {task?.author || '-'} - {t('tasks.platformAssignee')} {task?.assignee || '-'}
             </p>
           </div>
-          <Button size="sm" variant="ghost" onClick={onClose}>{t('common.close')}</Button>
+          <div className="flex shrink-0 items-center gap-1">
+            <Link
+              to={`/tasks/${id}`}
+              title={t('tasks.openFull')}
+              aria-label={t('tasks.openFull')}
+              className="flex h-7 w-7 items-center justify-center rounded-md text-muted hover:bg-panel2 hover:text-fg"
+            >
+              <Maximize2 className="h-4 w-4" />
+            </Link>
+            <button
+              onClick={onClose}
+              title={t('common.close')}
+              aria-label={t('common.close')}
+              className="flex h-7 w-7 items-center justify-center rounded-md text-muted hover:bg-panel2 hover:text-fg"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+        <div className="mt-3">
+          <PendingDecision taskId={id} />
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <ExecutorSelect
@@ -647,7 +680,6 @@ function TaskDrawer({ id, onClose }: { id: string; onClose: () => void }) {
           <Button size="sm" variant="ghost" disabled={(task?.activeRuns ?? 0) > 0 || (!agent && !group) || start.isPending} onClick={() => start.mutate()}>
             {(task?.activeRuns ?? 0) > 0 || start.isPending ? 'Running...' : t('task.start')}
           </Button>
-          <Link to={`/tasks/${id}`} className="ml-auto text-[11px] text-accent2 hover:underline">{t('meta.openLink')}</Link>
         </div>
         <label className="mt-2 block text-[11px] text-muted">
           {t('task.promptOptional')}
