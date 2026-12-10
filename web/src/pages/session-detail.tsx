@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { ArrowLeft, Bot, Check, ChevronDown, Copy, FileCode2, FilePenLine, FileText, ExternalLink, FolderSearch, GitBranch, Globe, HelpCircle, Loader2, Paperclip, Pencil, RefreshCw, RotateCcw, Search, Share2, ShieldCheck, Slash, Sparkles, Square, Terminal, Upload, Wrench, X } from 'lucide-react'
-import { PlanDecisionBar } from '../components/task-execution-panel'
+import { PlanDiscussionBanner } from '../components/task-execution-panel'
 import { TranscriptBlocks, type TranscriptEntry } from '../components/transcript'
 import { Composer } from '../components/composer'
 import { allPages, api, type Approval, type SessionComment, type SessionMessage, type SessionShare, type PRState } from '../lib/api'
@@ -177,6 +177,20 @@ function scrollParent(el: HTMLElement | null): HTMLElement | null {
   return null
 }
 
+// lastAgentReply is the agent's latest answer: the streamed message pieces
+// after its last tool call or system note.
+function lastAgentReply(messages: SessionMessage[]): string | undefined {
+  const parts: string[] = []
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i]
+    const isText = m.role === 'assistant' && (m.kind === 'text' || m.kind.startsWith('message'))
+    if (isText) parts.unshift(m.text)
+    else if (parts.length > 0 || m.role === 'user') break
+  }
+  const text = parts.join('').trim()
+  return text || undefined
+}
+
 export default function SessionDetailPage() {
   const { id = '' } = useParams()
   return <SessionDetail id={id} />
@@ -261,9 +275,12 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
   const paneSessions = paneSessionsData ?? []
   const sess = data?.session
   const { workspaceId } = useWorkspace()
+  // The session's own workspace names its agent; the one selected in the
+  // sidebar may be another.
+  const agentsWorkspace = sess?.workspaceId || workspaceId
   const { data: agentsData } = useQuery({
-    queryKey: ['agents', workspaceId],
-    queryFn: () => api.agents(workspaceId),
+    queryKey: ['agents', agentsWorkspace],
+    queryFn: () => api.agents(agentsWorkspace),
   })
   const agentName = agentsData?.items.find((agent) => agent.id === sess?.agentId)?.name
   const agentModel = sess?.model || agentsData?.items.find((agent) => agent.id === sess?.agentId)?.model
@@ -522,7 +539,7 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
   const displayMessages = messageSearch.trim()
     ? messages.filter((message) => message.text.toLowerCase().includes(messageSearch.trim().toLowerCase()))
     : messages
-  const lastReply = [...messages].reverse().find((message) => message.role === 'assistant' && message.kind === 'text')?.text
+  const lastReply = lastAgentReply(messages)
   const lastAssistantIndex = displayMessages.reduce((index, message, i) => (message.role === 'assistant' ? i : index), -1)
   const transcriptReady = Boolean(msgData)
 
@@ -1425,7 +1442,7 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
         </div>
       </div>
 
-      {sess?.taskId && <PlanDecisionBar taskId={sess.taskId} lastReply={lastReply} />}
+      {sess?.taskId && <PlanDiscussionBanner taskId={sess.taskId} lastReply={lastReply} />}
       <div className="mt-2 flex gap-1 border-b border-line">
         {(['chat', 'terminal', 'diff'] as const).map((value) => (
           <button

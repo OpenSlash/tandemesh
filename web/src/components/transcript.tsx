@@ -71,7 +71,7 @@ export function TranscriptBlocks({
   const copy = (key: string, text: string) => onCopy?.(key, text)
 
   return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-2">
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-2">
       {messages.map((message, index) => {
         const key = messageKey(message, index)
         const previous = messages[index - 1]

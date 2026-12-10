@@ -83,8 +83,9 @@ feature waits at the lead's plan: it shows up here, and on the task you **Approv
 approving goes with the approval (**Approve with note**): the members and the reviewer work to it,
 and the plan is not redone. To talk the plan through first, **Discuss with the lead** opens a chat
 with the lead that already has the task and the plan; the lead answers and reads the code but
-changes nothing. The chat shows the same decision at its top, so you can approve or send the plan
-back there, filling the box with the lead's last reply if it summed up the changes. Members start
+changes nothing. While the plan waits, the chat says so at its top with a way back to the
+decision; **Take the last reply back to decide** puts the lead's last answer in the box, to
+approve with or send back. Members start
 only after an approval. When the task names a repository, the members work in one worktree, so the reviewer
 reads the implementer's changes and a second round builds on the first; members on another
 machine get their own worktree. The repository is cloned once into `~/.tandemesh/repos/` on the machine

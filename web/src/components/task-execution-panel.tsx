@@ -248,7 +248,8 @@ export function TaskExecutionPanel({ taskId, runs, executionState }: { taskId: s
 export function PendingDecision({ taskId }: { taskId: string }) {
   const { t } = useI18n()
   const qc = useQueryClient()
-  const { hash } = useLocation()
+  const { hash, state } = useLocation()
+  const draft = (state as { decisionDraft?: string } | null)?.decisionDraft
   const ref = useRef<HTMLDivElement>(null)
   const [flash, setFlash] = useState(false)
   const { data } = useQuery({
@@ -291,6 +292,7 @@ export function PendingDecision({ taskId }: { taskId: string }) {
             onResolve={(resolution) => resolve.mutate({ id: g.id, resolution })}
             onDiscuss={discuss.canDiscuss(g.id) ? () => discuss.open(g.id) : undefined}
             discussing={discuss.pending}
+            initialNote={draft}
           />
         ))}
       </div>
@@ -336,36 +338,35 @@ function useDiscussPlan(taskId: string) {
 }
 
 /**
- * PlanDecisionBar sits on a chat about a task while its plan waits for a
- * decision, so a person can decide where they discussed it. lastReply is the
- * agent's latest answer, which can fill the box as the changes to send back.
+ * PlanDiscussionBanner tells a chat about a task that its plan still waits
+ * for a decision, and takes the person back to decide, optionally carrying
+ * the agent's last reply as the text to approve with or send back.
  */
-export function PlanDecisionBar({ taskId, lastReply }: { taskId: string; lastReply?: string }) {
+export function PlanDiscussionBanner({ taskId, lastReply }: { taskId: string; lastReply?: string }) {
   const { t } = useI18n()
+  const navigate = useNavigate()
   const { data } = useQuery({
     queryKey: ['task-gates', taskId],
     queryFn: () => api.listGates(taskId),
     refetchInterval: 4000,
   })
-  const resolve = useResolveGate(taskId)
-  const open = (data?.gates ?? []).filter((g) => g.status === 'open' && g.options?.length === 1 && g.options[0] === 'approved')
-  if (open.length === 0) return null
+  const waiting = (data?.gates ?? []).some((g) => g.status === 'open' && g.options?.length === 1 && g.options[0] === 'approved')
+  if (!waiting) return null
+  const back = (draft?: string) => navigate(`/tasks/${taskId}#decision`, { state: draft ? { decisionDraft: draft } : undefined })
   return (
-    <div className="mt-2 space-y-2 rounded-lg border border-warn/60 bg-warn/5 p-3">
-      <p className="flex items-center gap-1.5 text-[12px] font-semibold text-warn">
-        <ShieldAlert className="h-3.5 w-3.5" />
-        {t('session.planDecision')}
-      </p>
-      {open.map((g) => (
-        <GateItem
-          key={g.id}
-          gate={g}
-          compact
-          lastReply={lastReply}
-          busy={resolve.isPending}
-          onResolve={(resolution) => resolve.mutate({ id: g.id, resolution })}
-        />
-      ))}
+    <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-y border-warn/40 bg-warn/5 px-2 py-1.5 text-[12px]">
+      <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-warn" />
+      <span className="text-warn">{t('session.planWaiting')}</span>
+      <span className="ml-auto flex items-center gap-3">
+        {lastReply && (
+          <button className="text-accent2 hover:underline" title={t('session.backWithReplyHint')} onClick={() => back(lastReply)}>
+            {t('session.backWithReply')}
+          </button>
+        )}
+        <button className="text-muted hover:text-fg" onClick={() => back()}>
+          {t('session.backToDecide')}
+        </button>
+      </span>
     </div>
   )
 }
@@ -382,20 +383,18 @@ function resolutionText(resolution: string | undefined, t: (key: string) => stri
 /**
  * One decision. A plan to confirm (its only option is "approved") is approved,
  * optionally with a note, sent back with what to change, or talked through
- * with the lead first; any other gate is simply resolved. compact folds the
- * plan away, for a page that already shows the discussion.
+ * with the lead first; any other gate is simply resolved.
  */
-function GateItem({ gate, busy, onResolve, onDiscuss, discussing, compact, lastReply }: {
+function GateItem({ gate, busy, onResolve, onDiscuss, discussing, initialNote }: {
   gate: DecisionGate
   busy: boolean
   onResolve: (resolution: string) => void
   onDiscuss?: () => void
   discussing?: boolean
-  compact?: boolean
-  lastReply?: string
+  initialNote?: string
 }) {
   const { t } = useI18n()
-  const [changes, setChanges] = useState('')
+  const [changes, setChanges] = useState(initialNote ?? '')
   const confirm = gate.options?.length === 1 && gate.options[0] === 'approved'
   if (gate.status !== 'open') {
     return (
@@ -414,15 +413,8 @@ function GateItem({ gate, busy, onResolve, onDiscuss, discussing, compact, lastR
     )
   }
   return (
-    <div className="rounded border border-warn/40 p-2 text-[11.5px]">
-      {compact ? (
-        <details>
-          <summary className="cursor-pointer text-[11.5px] text-muted hover:text-fg">{t('session.showPlan')}</summary>
-          <div className="mt-1 max-h-[20rem] overflow-y-auto"><Markdown>{gate.question}</Markdown></div>
-        </details>
-      ) : (
-        <div className="max-h-[28rem] overflow-y-auto"><Markdown>{gate.question}</Markdown></div>
-      )}
+    <div className="text-[11.5px]">
+      <div className="max-h-[28rem] overflow-y-auto"><Markdown>{gate.question}</Markdown></div>
       <textarea
         value={changes}
         onChange={(e) => setChanges(e.target.value)}
@@ -434,11 +426,6 @@ function GateItem({ gate, busy, onResolve, onDiscuss, discussing, compact, lastR
         {onDiscuss && (
           <Button size="sm" variant="ghost" className="mr-auto" disabled={discussing} title={t('task.discussHint')} onClick={onDiscuss}>
             <MessagesSquare className="h-3.5 w-3.5" /> {t('task.discuss')}
-          </Button>
-        )}
-        {lastReply && (
-          <Button size="sm" variant="ghost" className="mr-auto" onClick={() => setChanges(lastReply)}>
-            {t('session.fillFromReply')}
           </Button>
         )}
         <Button
