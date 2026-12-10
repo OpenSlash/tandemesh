@@ -21,7 +21,9 @@ export default function ApprovalsPage() {
   const { workspaces } = useWorkspace()
   const [scope, setScope] = useState('all')
   const { items, isLoading, error, hasMore, loadingMore, loadMore } = usePagedList(
-    ['approvals', scope],
+    // Not ['approvals', scope]: the shell's badge reads ['approvals', 'all'] as
+    // one page, and an infinite query under the same key breaks it.
+    ['approvals', 'page', scope],
     (cursor) => api.approvals(scope, cursor),
     { refetchInterval: 3000 },
   )
