@@ -527,6 +527,38 @@ func TestGroupFollowsItsOwnFlow(t *testing.T) {
 	}
 }
 
+// A member in a step the flow names still gets the lead's plan, and is told
+// a person approved it, so a task asking for a plan first is not planned
+// again instead of done.
+func TestNamedStepWorksToTheApprovedPlan(t *testing.T) {
+	ts, st, srv := newGroupTestServer(t)
+	ctx := t.Context()
+	group := groupWithMembers(t, ts.URL, [2]string{"claude", "lead"}, [2]string{"codex", "implementer"})
+	flow := &domain.GroupFlow{Steps: []domain.GroupStep{
+		{ID: "plan", Kind: domain.StepPlan},
+		{ID: "confirm", Kind: domain.StepConfirm, When: []string{domain.GroupKindFeature}},
+		{ID: "build", Kind: domain.StepWork, AgentID: "codex", Prompt: "Implement the approved request with tests."},
+	}}
+	if err := st.SetGroupFlow(ctx, group.ID, flow); err != nil {
+		t.Fatal(err)
+	}
+	task := importTask(t, ts.URL, "606")
+	gr := postJSON[domain.GroupRun](t, ts.URL+"/api/v1/tasks/"+task.ID+"/group-runs", map[string]any{"groupId": group.ID})
+	finishRun(t, st, gr.PlanRunID, domain.RunSucceeded, "Export at GET /books/export.csv, RFC 4180 quoting.\n```json\n"+`{"kind": "feature", "assignments": [{"agentId": "codex", "task": "build export"}]}`+"\n```")
+	srv.AdvanceGroupRuns(ctx)
+	waiting, _ := st.GetGroupRun(ctx, gr.ID)
+	postJSON[domain.DecisionGate](t, ts.URL+"/api/v1/gates/"+waiting.GateID+"/resolve", map[string]any{"resolution": "approved"})
+	srv.AdvanceGroupRuns(ctx)
+	working, _ := st.GetGroupRun(ctx, gr.ID)
+	if len(working.Assignments) != 1 || working.Assignments[0].RunID == "" {
+		t.Fatalf("work = %+v", working)
+	}
+	run, _ := st.GetRun(ctx, working.Assignments[0].RunID)
+	if !strings.Contains(run.Prompt, "GET /books/export.csv") || !strings.Contains(run.Prompt, "approved this plan") || strings.Contains(run.Prompt, "```") {
+		t.Fatalf("member prompt = %q", run.Prompt)
+	}
+}
+
 func TestGroupWithAnInvalidFlowDoesNotStart(t *testing.T) {
 	ts, st, _ := newGroupTestServer(t)
 	group := groupWithMembers(t, ts.URL, [2]string{"claude", "lead"}, [2]string{"codex", "implementer"})

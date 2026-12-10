@@ -611,6 +611,10 @@ func (s *Server) stepWork(ctx context.Context, gr *domain.GroupRun, task *domain
 	if err != nil {
 		return false, err
 	}
+	plan, err := s.planBrief(ctx, gr, t)
+	if err != nil {
+		return false, err
+	}
 	sequential := gr.Sequential && step.AgentID == ""
 	var before []domain.GroupAssignment
 	for i := range gr.Assignments {
@@ -635,7 +639,7 @@ func (s *Server) stepWork(ctx context.Context, gr *domain.GroupRun, task *domain
 		if m := t.member(a.AgentID); m != nil && m.Role != "" {
 			role = m.Role
 		}
-		prompt := t.brief(a.AgentID, role) + "\nTask:\n" + base + "\n"
+		prompt := t.brief(a.AgentID, role) + "\nTask:\n" + base + "\n" + plan
 		if a.Task != "" {
 			if step.AgentID != "" {
 				prompt += "\nYour part in this step:\n" + a.Task + "\n"
@@ -685,6 +689,40 @@ func partsOf(gr *domain.GroupRun, match func(step int) bool) []domain.GroupAssig
 		}
 	}
 	return out
+}
+
+// planBrief gives a member the lead's plan, and says when a person already
+// approved it. A member in a step the flow names gets no part from the lead,
+// and a task that asks for a plan first would otherwise have it plan again
+// instead of doing the work.
+func (s *Server) planBrief(ctx context.Context, gr *domain.GroupRun, t *team) (string, error) {
+	if gr.PlanRunID == "" {
+		return "", nil
+	}
+	output, _, err := s.runResult(ctx, gr.PlanRunID, t.name(t.lead))
+	if err != nil {
+		return "", err
+	}
+	plan := strings.TrimSpace(jsonBlock.ReplaceAllString(output, ""))
+	if plan == "" {
+		return "", nil
+	}
+	out := "\nThe lead's plan:\n" + truncate(plan, 4000) + "\n"
+	if planConfirmed(gr) {
+		out += "\nA person has approved this plan. Do the work now: do not propose a plan again or wait for another confirmation.\n"
+	}
+	return out, nil
+}
+
+// planConfirmed tells whether a confirm step before the current one ran for
+// this kind of task, so the plan carried a person's approval.
+func planConfirmed(gr *domain.GroupRun) bool {
+	for i := 0; i < gr.Step && i < len(gr.Flow.Steps); i++ {
+		if step := gr.Flow.Steps[i]; step.Kind == domain.StepConfirm && step.RunsFor(gr.Kind) {
+			return true
+		}
+	}
+	return false
 }
 
 // doneParts are the parts that have run, for review and summary.
