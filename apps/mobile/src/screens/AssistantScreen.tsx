@@ -137,7 +137,7 @@ export function AssistantScreen() {
 const makeStyles = (c: ThemeColors) =>
   StyleSheet.create({
     titleWrap: { flex: 1, justifyContent: 'center' },
-    title: { color: c.fg, fontSize: 15, fontWeight: '600' },
+    title: { color: c.fg, fontSize: 17, fontWeight: '700' },
     center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
     empty: { color: c.muted, fontSize: 13, lineHeight: 19, textAlign: 'center' },
     backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', paddingHorizontal: 10 },

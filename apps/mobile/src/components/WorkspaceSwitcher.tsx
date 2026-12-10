@@ -7,10 +7,10 @@ import { useTheme, type ThemeColors } from '../lib/theme'
 import { useTopInset } from './Screen'
 
 /**
- * The current workspace as a row of its own above the top bar of the tabs that follow it
- * (Tasks and Agents); Direct and the assistant span every workspace and do not show it.
+ * The current workspace, and the way to switch it, in the top bar of the tabs that follow
+ * it (Tasks and Agents); Direct and the assistant span every workspace and do not show it.
  */
-export function WorkspaceBar() {
+export function WorkspacePicker() {
   const { workspace, workspaces, selectWorkspace } = useWorkspace()
   const { t } = useI18n()
   const { colors } = useTheme()
@@ -22,15 +22,18 @@ export function WorkspaceBar() {
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${t('settings.workspace')}: ${workspace.name}`}
-        style={({ pressed }) => [styles.bar, pressed && styles.pressed]}
+        hitSlop={6}
+        style={({ pressed }) => [styles.pill, pressed && styles.pressed]}
         onPress={() => setOpen(true)}
       >
         <View style={styles.avatar}>
           <Text style={styles.initial}>{initial(workspace.name)}</Text>
         </View>
-        <Text style={styles.label}>{t('settings.workspace')}</Text>
-        <Text style={styles.name} numberOfLines={1}>{workspace.name}</Text>
-        <ChevronDown size={16} color={colors.muted} />
+        <View style={styles.titles}>
+          <Text style={styles.label} numberOfLines={1}>{t('settings.workspace')}</Text>
+          <Text style={styles.name} numberOfLines={1}>{workspace.name}</Text>
+        </View>
+        <ChevronDown size={15} color={colors.muted} strokeWidth={2} />
       </Pressable>
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
         <Pressable style={styles.backdrop} onPress={() => setOpen(false)}>
@@ -48,7 +51,7 @@ export function WorkspaceBar() {
                   }}
                 >
                   <View style={[styles.avatar, styles.optionAvatar]}>
-                    <Text style={styles.initial}>{initial(item.name)}</Text>
+                    <Text style={[styles.initial, styles.optionInitial]}>{initial(item.name)}</Text>
                   </View>
                   <Text style={[styles.optionText, current && styles.optionCurrent]} numberOfLines={1}>{item.name}</Text>
                   {current ? <Check size={17} color={colors.fg} /> : null}
@@ -67,7 +70,7 @@ function Sheet({ children }: { children: React.ReactNode }) {
   const top = useTopInset()
   const { colors } = useTheme()
   const styles = useMemo(() => makeStyles(colors), [colors])
-  return <View style={[styles.sheet, { marginTop: top + 44 }]}>{children}</View>
+  return <View style={[styles.sheet, { marginTop: top + 56 }]}>{children}</View>
 }
 
 function initial(name: string) {
@@ -76,22 +79,25 @@ function initial(name: string) {
 
 const makeStyles = (c: ThemeColors) =>
   StyleSheet.create({
-    bar: {
+    pill: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 8,
-      height: 40,
-      paddingHorizontal: 16,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: c.line,
-      backgroundColor: c.panel,
+      gap: 10,
+      flexShrink: 1,
+      alignSelf: 'flex-start',
+      marginLeft: -6,
+      paddingLeft: 6,
+      paddingRight: 10,
+      paddingVertical: 4,
+      borderRadius: 12,
     },
-    label: { color: c.muted, fontSize: 12 },
-    name: { flex: 1, color: c.fg, fontSize: 14, fontWeight: '600' },
+    titles: { flexShrink: 1, minWidth: 0 },
+    label: { color: c.muted, fontSize: 11, lineHeight: 14 },
+    name: { color: c.fg, fontSize: 16, lineHeight: 20, fontWeight: '700' },
     avatar: {
-      width: 22,
-      height: 22,
-      borderRadius: 6,
+      width: 34,
+      height: 34,
+      borderRadius: 10,
       alignItems: 'center',
       justifyContent: 'center',
       borderWidth: 1,
@@ -99,7 +105,8 @@ const makeStyles = (c: ThemeColors) =>
       backgroundColor: c.panel2,
     },
     pressed: { opacity: 0.7 },
-    initial: { color: c.fg, fontSize: 11, fontWeight: '700' },
+    initial: { color: c.fg, fontSize: 14, fontWeight: '700' },
+    optionInitial: { fontSize: 12 },
     backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', paddingHorizontal: 10 },
     sheet: {
       borderRadius: 12,
@@ -110,7 +117,7 @@ const makeStyles = (c: ThemeColors) =>
     },
     heading: { color: c.muted, fontSize: 11, fontWeight: '600', letterSpacing: 0.6, textTransform: 'uppercase', paddingHorizontal: 14, paddingVertical: 8 },
     option: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 10 },
-    optionAvatar: { width: 26, height: 26 },
+    optionAvatar: { width: 28, height: 28, borderRadius: 8 },
     optionText: { flex: 1, color: c.fgSoft, fontSize: 15 },
     optionCurrent: { color: c.fg, fontWeight: '600' },
   })

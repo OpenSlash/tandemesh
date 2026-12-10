@@ -85,8 +85,8 @@ is in progress its status and transcript update every few seconds.
 
 ## Workspaces
 
-The **Tasks** and **Agents** tabs follow the current workspace, shown in a row of its own at
-the top; tap it to switch. **Direct** and **Assistant** span every workspace and do not show it.
+The **Tasks** and **Agents** tabs follow the current workspace, shown at the top left; tap it
+to switch. **Direct** and **Assistant** span every workspace and do not show it.
 
 ## Agents
 

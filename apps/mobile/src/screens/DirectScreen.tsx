@@ -528,7 +528,7 @@ const makeStyles = (c: ThemeColors) =>
   StyleSheet.create({
     fill: { flex: 1 },
     titleWrap: { flex: 1, justifyContent: 'center' },
-    title: { color: c.fg, fontSize: 15, fontWeight: '600' },
+    title: { color: c.fg, fontSize: 17, fontWeight: '700' },
     center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
     empty: { color: c.muted, fontSize: 13, textAlign: 'center' },
     list: { paddingBottom: 120 },
