@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { ArrowLeft, Bot, Check, ChevronDown, Copy, FileCode2, FilePenLine, FileText, ExternalLink, FolderSearch, GitBranch, Globe, HelpCircle, Loader2, Paperclip, Pencil, RefreshCw, RotateCcw, Search, Share2, ShieldCheck, Slash, Sparkles, Square, Terminal, Upload, Wrench, X } from 'lucide-react'
+import { PlanDecisionBar } from '../components/task-execution-panel'
 import { TranscriptBlocks, type TranscriptEntry } from '../components/transcript'
 import { Composer } from '../components/composer'
 import { allPages, api, type Approval, type SessionComment, type SessionMessage, type SessionShare, type PRState } from '../lib/api'
@@ -521,6 +522,7 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
   const displayMessages = messageSearch.trim()
     ? messages.filter((message) => message.text.toLowerCase().includes(messageSearch.trim().toLowerCase()))
     : messages
+  const lastReply = [...messages].reverse().find((message) => message.role === 'assistant' && message.kind === 'text')?.text
   const lastAssistantIndex = displayMessages.reduce((index, message, i) => (message.role === 'assistant' ? i : index), -1)
   const transcriptReady = Boolean(msgData)
 
@@ -1423,6 +1425,7 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
         </div>
       </div>
 
+      {sess?.taskId && <PlanDecisionBar taskId={sess.taskId} lastReply={lastReply} />}
       <div className="mt-2 flex gap-1 border-b border-line">
         {(['chat', 'terminal', 'diff'] as const).map((value) => (
           <button

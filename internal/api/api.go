@@ -350,6 +350,7 @@ func (s *Server) Router() http.Handler {
 		r.Get("/tasks/{id}/group-runs", s.listTaskGroupRuns)
 		r.Post("/tasks/{id}/group-runs", s.createGroupRun)
 		r.Post("/group-runs/{id}/cancel", s.cancelGroupRun)
+		r.Post("/group-runs/{id}/discuss", s.discussGroupPlan)
 		r.Get("/me", s.me)
 		r.Get("/search", s.search)
 		r.Get("/runs/{id}/events", s.streamEvents)

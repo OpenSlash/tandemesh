@@ -752,3 +752,29 @@ func TestNeedsYouPointsAtTheTask(t *testing.T) {
 		}
 	}
 }
+
+func TestDiscussThePlanWithTheLead(t *testing.T) {
+	ts, st, srv := newGroupTestServer(t)
+	ctx := t.Context()
+	group := groupWithMembers(t, ts.URL, [2]string{"claude", "lead"}, [2]string{"codex", "implementer"})
+	task := importTask(t, ts.URL, "605")
+	gr := postJSON[domain.GroupRun](t, ts.URL+"/api/v1/tasks/"+task.ID+"/group-runs", map[string]any{"groupId": group.ID, "repo": "acme/api"})
+	finishRun(t, st, gr.PlanRunID, domain.RunSucceeded, "Add export as CSV.\n```json\n"+`{"kind": "feature", "assignments": [{"agentId": "codex", "task": "build export"}]}`+"\n```")
+	srv.AdvanceGroupRuns(ctx)
+
+	sess := postJSON[domain.AgentSession](t, ts.URL+"/api/v1/group-runs/"+gr.ID+"/discuss", map[string]any{})
+	if sess.AgentID != "claude" || sess.TaskID != task.ID || sess.Repo != "acme/api" {
+		t.Fatalf("session = %+v", sess)
+	}
+	stored, _ := st.GetAgentSession(ctx, sess.ID)
+	if !strings.Contains(stored.Context, "Add export as CSV.") || !strings.Contains(stored.Context, "Do not change files") {
+		t.Fatalf("seed = %q", stored.Context)
+	}
+	again := postJSON[domain.AgentSession](t, ts.URL+"/api/v1/group-runs/"+gr.ID+"/discuss", map[string]any{})
+	if again.ID != sess.ID {
+		t.Fatalf("asked again opened %s, want %s", again.ID, sess.ID)
+	}
+	if waiting, _ := st.GetGroupRun(ctx, gr.ID); waiting.Phase != domain.GroupPhaseConfirm {
+		t.Fatalf("discussing moved the run on: %+v", waiting)
+	}
+}

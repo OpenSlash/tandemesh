@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { useLocation } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { GitBranch, MessageSquare, ShieldAlert, ShieldQuestion } from 'lucide-react'
+import { GitBranch, MessageSquare, MessagesSquare, ShieldAlert, ShieldQuestion } from 'lucide-react'
 import { api, type DecisionGate, type Run } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { Markdown } from './markdown'
@@ -256,14 +256,8 @@ export function PendingDecision({ taskId }: { taskId: string }) {
     queryFn: () => api.listGates(taskId),
     refetchInterval: 4000,
   })
-  const resolve = useMutation({
-    mutationFn: ({ id, resolution }: { id: string; resolution: string }) => api.resolveGate(id, resolution),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ['task-gates', taskId] })
-      void qc.invalidateQueries({ queryKey: ['task', taskId] })
-      void qc.invalidateQueries({ queryKey: ['attention'] })
-    },
-  })
+  const resolve = useResolveGate(taskId)
+  const discuss = useDiscussPlan(taskId)
   const open = (data?.gates ?? []).filter((g) => g.status === 'open')
   const ready = open.length > 0
   useEffect(() => {
@@ -295,6 +289,8 @@ export function PendingDecision({ taskId }: { taskId: string }) {
             gate={g}
             busy={resolve.isPending}
             onResolve={(resolution) => resolve.mutate({ id: g.id, resolution })}
+            onDiscuss={discuss.canDiscuss(g.id) ? () => discuss.open(g.id) : undefined}
+            discussing={discuss.pending}
           />
         ))}
       </div>
@@ -302,10 +298,78 @@ export function PendingDecision({ taskId }: { taskId: string }) {
   )
 }
 
+function useResolveGate(taskId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, resolution }: { id: string; resolution: string }) => api.resolveGate(id, resolution),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['task-gates', taskId] })
+      void qc.invalidateQueries({ queryKey: ['task', taskId] })
+      void qc.invalidateQueries({ queryKey: ['task-group-runs', taskId] })
+      void qc.invalidateQueries({ queryKey: ['attention'] })
+    },
+  })
+}
+
+// useDiscussPlan opens a chat with the lead about a plan gate, when the gate
+// belongs to a group run waiting on it.
+function useDiscussPlan(taskId: string) {
+  const navigate = useNavigate()
+  const { data } = useQuery({
+    queryKey: ['task-group-runs', taskId],
+    queryFn: () => api.taskGroupRuns(taskId),
+    refetchInterval: 5000,
+  })
+  const runFor = (gateId: string) => (data?.items ?? []).find((gr) => gr.gateId === gateId && gr.status === 'running')
+  const start = useMutation({
+    mutationFn: (groupRunId: string) => api.discussGroupPlan(groupRunId),
+    onSuccess: (session) => navigate(`/sessions/${session.id}`),
+  })
+  return {
+    canDiscuss: (gateId: string) => !!runFor(gateId),
+    open: (gateId: string) => {
+      const gr = runFor(gateId)
+      if (gr) start.mutate(gr.id)
+    },
+    pending: start.isPending,
+  }
+}
+
 /**
- * One decision. A plan to confirm (its only option is "approved") is approved,
- * or answered with what to change; any other gate is simply resolved.
+ * PlanDecisionBar sits on a chat about a task while its plan waits for a
+ * decision, so a person can decide where they discussed it. lastReply is the
+ * agent's latest answer, which can fill the box as the changes to send back.
  */
+export function PlanDecisionBar({ taskId, lastReply }: { taskId: string; lastReply?: string }) {
+  const { t } = useI18n()
+  const { data } = useQuery({
+    queryKey: ['task-gates', taskId],
+    queryFn: () => api.listGates(taskId),
+    refetchInterval: 4000,
+  })
+  const resolve = useResolveGate(taskId)
+  const open = (data?.gates ?? []).filter((g) => g.status === 'open' && g.options?.length === 1 && g.options[0] === 'approved')
+  if (open.length === 0) return null
+  return (
+    <div className="mt-2 space-y-2 rounded-lg border border-warn/60 bg-warn/5 p-3">
+      <p className="flex items-center gap-1.5 text-[12px] font-semibold text-warn">
+        <ShieldAlert className="h-3.5 w-3.5" />
+        {t('session.planDecision')}
+      </p>
+      {open.map((g) => (
+        <GateItem
+          key={g.id}
+          gate={g}
+          compact
+          lastReply={lastReply}
+          busy={resolve.isPending}
+          onResolve={(resolution) => resolve.mutate({ id: g.id, resolution })}
+        />
+      ))}
+    </div>
+  )
+}
+
 // resolutionText shows a recorded plan decision: approved, approved with a
 // note, or the changes asked for.
 function resolutionText(resolution: string | undefined, t: (key: string) => string): string {
@@ -315,7 +379,21 @@ function resolutionText(resolution: string | undefined, t: (key: string) => stri
   return note ? `${t('task.approved')} · ${note}` : t('task.approved')
 }
 
-function GateItem({ gate, busy, onResolve }: { gate: DecisionGate; busy: boolean; onResolve: (resolution: string) => void }) {
+/**
+ * One decision. A plan to confirm (its only option is "approved") is approved,
+ * optionally with a note, sent back with what to change, or talked through
+ * with the lead first; any other gate is simply resolved. compact folds the
+ * plan away, for a page that already shows the discussion.
+ */
+function GateItem({ gate, busy, onResolve, onDiscuss, discussing, compact, lastReply }: {
+  gate: DecisionGate
+  busy: boolean
+  onResolve: (resolution: string) => void
+  onDiscuss?: () => void
+  discussing?: boolean
+  compact?: boolean
+  lastReply?: string
+}) {
   const { t } = useI18n()
   const [changes, setChanges] = useState('')
   const confirm = gate.options?.length === 1 && gate.options[0] === 'approved'
@@ -337,7 +415,14 @@ function GateItem({ gate, busy, onResolve }: { gate: DecisionGate; busy: boolean
   }
   return (
     <div className="rounded border border-warn/40 p-2 text-[11.5px]">
-      <div className="max-h-[28rem] overflow-y-auto"><Markdown>{gate.question}</Markdown></div>
+      {compact ? (
+        <details>
+          <summary className="cursor-pointer text-[11.5px] text-muted hover:text-fg">{t('session.showPlan')}</summary>
+          <div className="mt-1 max-h-[20rem] overflow-y-auto"><Markdown>{gate.question}</Markdown></div>
+        </details>
+      ) : (
+        <div className="max-h-[28rem] overflow-y-auto"><Markdown>{gate.question}</Markdown></div>
+      )}
       <textarea
         value={changes}
         onChange={(e) => setChanges(e.target.value)}
@@ -346,6 +431,16 @@ function GateItem({ gate, busy, onResolve }: { gate: DecisionGate; busy: boolean
         className="mt-2 w-full rounded-md border border-line2 bg-panel px-2 py-1.5 text-[12px] text-fg placeholder:text-muted/60 focus:outline-none focus:ring-1 focus:ring-accent2"
       />
       <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
+        {onDiscuss && (
+          <Button size="sm" variant="ghost" className="mr-auto" disabled={discussing} title={t('task.discussHint')} onClick={onDiscuss}>
+            <MessagesSquare className="h-3.5 w-3.5" /> {t('task.discuss')}
+          </Button>
+        )}
+        {lastReply && (
+          <Button size="sm" variant="ghost" className="mr-auto" onClick={() => setChanges(lastReply)}>
+            {t('session.fillFromReply')}
+          </Button>
+        )}
         <Button
           size="sm"
           variant="ghost"

@@ -1583,6 +1583,16 @@ paths:
         - { name: memoryId, in: path, required: true, schema: { type: string } }
       responses:
         "204": { description: Deleted }
+  /api/v1/group-runs/{id}/discuss:
+    post:
+      summary: Open a chat with the group's lead about the plan waiting for a decision
+      description: The chat is seeded with the task and the plan, and the lead is told not to change files. Asking again for the same plan returns the chat already open. Nothing is decided in the chat; the plan is approved or sent back on its gate.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "201": { description: Chat opened }
+        "200": { description: The chat already open for this plan }
+        "409": { description: No plan is waiting for a decision, or the group has no lead }
   /api/v1/tasks/{id}/group-runs:
     get:
       summary: List the times groups worked this task, newest first

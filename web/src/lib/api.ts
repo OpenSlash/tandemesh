@@ -563,6 +563,8 @@ export interface GroupRun {
   reviewRunId?: string
   summaryRunId?: string
   feedback?: string
+  approvalNote?: string
+  gateId?: string
   error?: string
   /** Set once the finished work is committed, pushed and a draft opened. */
   publishJobId?: string
@@ -1678,6 +1680,7 @@ export const api = {
   startGroupRun: (taskId: string, body: { groupId: string; repo?: string }) =>
     request<GroupRun>(`/api/v1/tasks/${taskId}/group-runs`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(body) }),
   cancelGroupRun: (id: string) => request<GroupRun>(`/api/v1/group-runs/${id}/cancel`, { method: 'POST' }),
+  discussGroupPlan: (id: string) => request<AgentSession>(`/api/v1/group-runs/${id}/discuss`, { method: 'POST' }),
 
   work: (provider: string, instance?: string) => {
     const query = new URLSearchParams({ provider })
