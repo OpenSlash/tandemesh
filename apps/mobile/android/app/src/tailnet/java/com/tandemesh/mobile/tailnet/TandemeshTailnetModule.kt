@@ -1,4 +1,4 @@
-package com.tandemeshmobile.tailnet
+package com.tandemesh.mobile.tailnet
 
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext

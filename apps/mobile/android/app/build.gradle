@@ -81,12 +81,12 @@ android {
     buildToolsVersion rootProject.ext.buildToolsVersion
     compileSdk rootProject.ext.compileSdkVersion
 
-    namespace "com.tandemeshmobile"
+    namespace "com.tandemesh.mobile"
     if (tailnetAar.exists()) {
         sourceSets.main.java.srcDirs += 'src/tailnet/java'
     }
     defaultConfig {
-        applicationId "com.openslash.tandemesh.mobile"
+        applicationId "com.tandemesh.mobile"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1

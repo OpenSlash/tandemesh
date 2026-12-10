@@ -1,4 +1,4 @@
-package com.tandemeshmobile.tailnet
+package com.tandemesh.mobile.tailnet
 
 import com.facebook.react.ReactPackage
 import com.facebook.react.bridge.NativeModule

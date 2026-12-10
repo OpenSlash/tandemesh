@@ -1,4 +1,4 @@
-package com.tandemeshmobile
+package com.tandemesh.mobile
 
 import android.app.Application
 import com.facebook.react.PackageList
@@ -30,5 +30,5 @@ class MainApplication : Application(), ReactApplication {
 // first (scripts/build-mobile-tailnet.sh android); see app/build.gradle.
 private fun tailnetPackage(): ReactPackage? =
   runCatching {
-    Class.forName("com.tandemeshmobile.tailnet.TandemeshTailnetPackage").getDeclaredConstructor().newInstance() as ReactPackage
+    Class.forName("com.tandemesh.mobile.tailnet.TandemeshTailnetPackage").getDeclaredConstructor().newInstance() as ReactPackage
   }.getOrNull()

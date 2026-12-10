@@ -2,7 +2,7 @@ import { Platform } from 'react-native'
 
 const isHarmony = (Platform.OS as string) === 'harmony'
 const KEY_PREFIX = 'tandemesh.pref.'
-const KEYCHAIN_SERVICE_PREFIX = 'com.openslash.tandemesh.pref.'
+const KEYCHAIN_SERVICE_PREFIX = 'com.tandemesh.mobile.pref.'
 
 function harmonyStorage(): {
   getItem: (key: string) => Promise<string | null>

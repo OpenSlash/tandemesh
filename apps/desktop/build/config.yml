@@ -7,7 +7,7 @@ version: '3'
 info:
   companyName: "OpenSlash" # The name of the company
   productName: "Tandemesh" # The name of the application
-  productIdentifier: "com.openslash.tandemesh" # The unique product identifier
+  productIdentifier: "com.tandemesh.desktop" # The unique product identifier
   description: "Local-first agent execution plane" # The application description
   copyright: "(c) 2026, OpenSlash" # Copyright text
   comments: "Tandemesh Desktop" # Comments

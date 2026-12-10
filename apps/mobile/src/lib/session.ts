@@ -1,7 +1,7 @@
 import { Platform } from 'react-native'
 import { normalizeBaseUrl } from './api'
 
-const SERVICE = 'com.openslash.tandemesh.session'
+const SERVICE = 'com.tandemesh.mobile.session'
 const USERNAME = 'tandemesh'
 const STORAGE_KEY = 'tandemesh.mobile.session'
 const isHarmony = (Platform.OS as string) === 'harmony'
