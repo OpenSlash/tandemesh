@@ -183,18 +183,36 @@ wails3 task darwin:sign SIGN_IDENTITY="Developer ID Application: ..."
 wails3 task darwin:release SIGN_IDENTITY="Developer ID Application: ..." NOTARY_PROFILE=<profile>
 ```
 
-Releases are built by `.github/workflows/release-desktop.yml`. Push a tag to publish one:
+Releases are built by `.github/workflows/release.yml`. Push a tag to publish one:
 
 ```bash
 git tag v0.2.0 && git push origin v0.2.0        # release
 git tag v0.2.0-rc.1 && git push origin v0.2.0-rc.1  # prerelease, not offered as an update
 ```
 
-The workflow builds the universal macOS app and the Windows installer, signs the update manifests
-with the `TANDEMESH_UPDATE_KEY` secret and publishes everything to one release. Installed apps poll
+The workflow builds the universal macOS app, the Windows installer and the Android APK, signs
+the update manifests with the `TANDEMESH_UPDATE_KEY` secret and publishes everything to one
+release. Installed apps poll
 `releases/latest/download/update-<os>-<arch>.json` and only accept manifests signed with that key;
 generate a new pair with `go run ./tools/sign-update -genkey` (and update `updatePublicKey`) only
 if the key is lost, since existing installs will then need a manual reinstall.
+
+The Android APK is signed with an upload key kept in four repository secrets. Create the key once
+and keep a copy outside GitHub: an app signed with a different key cannot update an installed one.
+
+```bash
+keytool -genkeypair -v -keystore tandemesh-upload.jks -alias tandemesh \
+  -keyalg RSA -keysize 4096 -validity 10000
+base64 -i tandemesh-upload.jks | gh secret set TANDEMESH_ANDROID_KEYSTORE_BASE64
+gh secret set TANDEMESH_ANDROID_KEYSTORE_PASSWORD
+gh secret set TANDEMESH_ANDROID_KEY_ALIAS --body tandemesh
+gh secret set TANDEMESH_ANDROID_KEY_PASSWORD
+```
+
+`.github/workflows/android.yml` also builds the APK on every change to the mobile app; without the
+secrets those builds are signed with the debug key and are for testing only. The version comes
+from the tag: `vX.Y.Z` becomes version code `X*1000000 + Y*10000 + Z*100 + 99`, and a candidate
+`-rc.N` ends in `N` instead, so it sorts before the release.
 
 All checks must pass before opening a pull request. If a check cannot run in your environment,
 explain why in the pull request.

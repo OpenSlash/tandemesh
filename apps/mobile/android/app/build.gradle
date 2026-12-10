@@ -76,6 +76,11 @@ def jscFlavor = 'io.github.react-native-community:jsc-android:2026004.+'
 // Without it the app builds as before and shows no Tailscale card.
 def tailnetAar = file('libs/tailnet.aar')
 
+// Release signing comes from the environment (CI secrets, or a developer's own
+// keystore); without it a release build is signed with the debug key and must
+// not be distributed.
+def releaseKeystore = System.getenv('TANDEMESH_ANDROID_KEYSTORE')
+
 android {
     ndkVersion rootProject.ext.ndkVersion
     buildToolsVersion rootProject.ext.buildToolsVersion
@@ -89,8 +94,9 @@ android {
         applicationId "com.tandemesh.mobile"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        // CI passes the release tag's version; local builds stay at 1 / 1.0.
+        versionCode (project.findProperty('tandemeshVersionCode') ?: '1').toInteger()
+        versionName project.findProperty('tandemeshVersionName') ?: '1.0'
     }
     signingConfigs {
         debug {
@@ -99,15 +105,21 @@ android {
             keyAlias 'androiddebugkey'
             keyPassword 'android'
         }
+        if (releaseKeystore) {
+            release {
+                storeFile file(releaseKeystore)
+                storePassword System.getenv('TANDEMESH_ANDROID_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('TANDEMESH_ANDROID_KEY_ALIAS')
+                keyPassword System.getenv('TANDEMESH_ANDROID_KEY_PASSWORD')
+            }
+        }
     }
     buildTypes {
         debug {
             signingConfig signingConfigs.debug
         }
         release {
-            // Caution! In production, you need to generate your own keystore file.
-            // see https://reactnative.dev/docs/signed-apk-android.
-            signingConfig signingConfigs.debug
+            signingConfig releaseKeystore ? signingConfigs.release : signingConfigs.debug
             minifyEnabled enableProguardInReleaseBuilds
             proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"
         }

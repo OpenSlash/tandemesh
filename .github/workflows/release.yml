@@ -1,10 +1,10 @@
-# Builds the desktop app for macOS and Windows, and agentd for every platform
-# a machine can join from, when a v* tag is pushed and publishes them to one
-# GitHub release. Builds are not code-signed by Apple
+# Builds the desktop app for macOS and Windows, the Android app (android.yml),
+# and agentd for every platform a machine can join from, when a v* tag is pushed
+# and publishes them to one GitHub release. Builds are not code-signed by Apple
 # or Microsoft; update manifests are signed with TANDEMESH_UPDATE_KEY so the
 # installed apps can verify them. Tags with a hyphen (v0.2.0-rc.1) become
 # prereleases, which releases/latest/download never serves to the apps.
-name: Release desktop
+name: Release
 
 on:
   push:
@@ -42,6 +42,8 @@ jobs:
           **macOS** — download `Tandemesh.dmg` and drag Tandemesh to Applications. The app is not notarized, so macOS blocks the first launch: open **System Settings → Privacy & Security** and choose **Open Anyway**, or run `xattr -dr com.apple.quarantine /Applications/Tandemesh.app`.
 
           **Windows** — run `Tandemesh-Setup-amd64.exe`. SmartScreen may warn about an unknown publisher; choose **More info → Run anyway**.
+
+          **Android** — download `Tandemesh-android.apk` on the phone and open it; allow installing apps from your browser or file manager when Android asks.
 
           Installed apps update themselves from here.
           NOTES
@@ -162,8 +164,26 @@ jobs:
       - name: Upload
         run: gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber dist/*
 
+  android:
+    needs: draft
+    uses: ./.github/workflows/android.yml
+    with:
+      tag: ${{ github.ref_name }}
+    secrets: inherit
+
+  android-upload:
+    needs: android
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: android-apk
+          path: dist
+      - name: Upload
+        run: gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber dist/*
+
   publish:
-    needs: [macos, windows, agentd]
+    needs: [macos, windows, agentd, android-upload]
     runs-on: ubuntu-latest
     steps:
       - run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false
