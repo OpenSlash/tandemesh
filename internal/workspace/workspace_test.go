@@ -251,3 +251,84 @@ func TestPrepareStartsFromTheRemoteBranch(t *testing.T) {
 		}
 	}
 }
+
+func TestPullRequestHeadIsCheckedOut(t *testing.T) {
+	git := gitBin(t)
+	ctx := context.Background()
+	source := t.TempDir()
+	initRepo(t, git, source)
+	m := New(t.TempDir(), git, time.Hour, nil)
+	// What a fork pushed is on the remote under refs/pull only.
+	for _, args := range [][]string{
+		{"checkout", "--quiet", "-b", "tmp"}, {"commit", "--quiet", "--allow-empty", "-m", "from a fork"},
+		{"update-ref", "refs/pull/7/head", "HEAD"}, {"checkout", "--quiet", "main"}, {"branch", "-D", "tmp"},
+	} {
+		if out, err := m.git(ctx, source, args...); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+	}
+	for _, id := range []string{"run_1", "run_2"} {
+		ws, err := m.Prepare(ctx, Request{RunID: id, Repo: source, Base: "origin/pull/7/head"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if out, _ := m.git(ctx, ws.Dir, "log", "-1", "--format=%s"); strings.TrimSpace(out) != "from a fork" {
+			t.Fatalf("head = %q", out)
+		}
+	}
+	if _, err := m.Prepare(ctx, Request{RunID: "run_3", Repo: source, Base: "origin/pull/8/head"}); err == nil {
+		t.Fatal("a missing pull request fell back to the default branch")
+	}
+}
+
+// A second run on a pull request must not drop what the first left there.
+func TestSessionKeepsWorkNotPushedYet(t *testing.T) {
+	git := gitBin(t)
+	ctx := context.Background()
+	source := t.TempDir()
+	initRepo(t, git, source)
+	m := New(t.TempDir(), git, time.Hour, nil)
+	run := func(dir string, args ...string) string {
+		t.Helper()
+		out, err := m.git(ctx, dir, append([]string{"-c", "user.name=T", "-c", "user.email=t@e.st"}, args...)...)
+		if err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+		return out
+	}
+	run(source, "branch", "fix")
+	req := Request{RunID: "ses_1", Repo: source, Base: "origin/fix", Branch: "fix"}
+	prepare := func() *Workspace {
+		t.Helper()
+		ws, err := m.PrepareSession(ctx, req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ws
+	}
+	ws := prepare()
+	run(ws.Dir, "config", "user.name", "T")
+	run(ws.Dir, "config", "user.email", "t@e.st")
+	draft := filepath.Join(ws.Dir, "draft.txt")
+	if err := os.WriteFile(draft, []byte("wip\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run(ws.Dir, "commit", "--allow-empty", "-m", "not pushed")
+	prepare()
+	if _, err := os.Stat(draft); err != nil {
+		t.Fatalf("uncommitted work was dropped: %v", err)
+	}
+	if out := run(ws.Dir, "log", "-1", "--format=%s"); strings.TrimSpace(out) != "not pushed" {
+		t.Fatalf("the commit was dropped: %q", out)
+	}
+	// Someone pushed to the branch: the session takes it, its draft put aside.
+	run(source, "checkout", "--quiet", "fix")
+	run(source, "commit", "--allow-empty", "-m", "by a person")
+	prepare()
+	if out := run(ws.Dir, "log", "-1", "--format=%s"); strings.TrimSpace(out) != "by a person" {
+		t.Fatalf("head = %q", out)
+	}
+	if out := run(ws.Dir, "stash", "list"); !strings.Contains(out, "before taking over") {
+		t.Fatalf("the draft was not put aside: %q", out)
+	}
+}

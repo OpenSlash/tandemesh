@@ -306,8 +306,7 @@ func (s *Server) taskPrompt(ctx context.Context, task *domain.Task, override str
 		prompt += "\n\n" + task.Body
 	}
 	if task.WorkType == domain.WorkPullRequest {
-		prompt += fmt.Sprintf("\n\nThis task is an existing pull request: %s (#%s in %s, head commit %s). Work on that one; do not open another.",
-			task.URL, task.WorkID, task.Instance, task.Revision)
+		prompt += pullRequestBrief(task)
 	}
 	if override != "" {
 		prompt += "\n\nAdditional instructions:\n" + override
@@ -374,6 +373,13 @@ func (s *Server) createTaskRunModel(ctx context.Context, task *domain.Task, agen
 // newTaskRun creates a task's run. An empty branch names a new one after
 // the run; a group member continuing handed-over work names the group's.
 func (s *Server) newTaskRun(ctx context.Context, task *domain.Task, agent, role, repo, base, branch, prompt, model string) (*domain.Run, error) {
+	if task.WorkType == domain.WorkPullRequest && branch == "" {
+		checkout, err := pullRequestCheckout(task)
+		if err != nil {
+			return nil, err
+		}
+		repo, base, branch = checkout.Repo, checkout.Base, checkout.Branch
+	}
 	if prefix := s.instructionsPrompt(ctx, task.WorkspaceID, agent); prefix != "" {
 		prompt = prefix + "\n\n" + prompt
 	}

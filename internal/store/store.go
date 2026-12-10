@@ -215,6 +215,9 @@ func (s *Store) Migrate(ctx context.Context) error {
 		`ALTER TABLE runs ADD COLUMN affinity_until_ms INTEGER NOT NULL DEFAULT 0`,
 		`ALTER TABLE groups ADD COLUMN flow_json TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE workspaces ADD COLUMN instructions TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE tasks ADD COLUMN head_branch TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE tasks ADD COLUMN head_repo TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE tasks ADD COLUMN base_branch TEXT NOT NULL DEFAULT ''`,
 		`UPDATE tasks SET execution_state = 'pending' WHERE status NOT IN ('done', 'cancelled') AND EXISTS (SELECT 1 FROM task_dependencies d JOIN tasks dep ON dep.id = d.depends_on WHERE d.task_id = tasks.id AND dep.status NOT IN ('done', 'cancelled'))`,
 	} {
 		if _, err := s.db.ExecContext(ctx, stmt); err != nil && !isDuplicateColumn(err) {
@@ -504,6 +507,13 @@ func (s *Store) EnsureTaskIn(ctx context.Context, workspaceID string, work domai
 	return s.GetTask(ctx, id)
 }
 
+// SetTaskBranches records which branch a pull request's task is on, and the
+// one it goes into.
+func (s *Store) SetTaskBranches(ctx context.Context, id, head, headRepo, base string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE tasks SET head_branch = ?, head_repo = ?, base_branch = ? WHERE id = ?`, head, headRepo, base, id)
+	return err
+}
+
 // SetTaskPlatformState records the external state and optionally maps local status.
 func (s *Store) SetTaskPlatformState(ctx context.Context, id, state, group, localStatus string) error {
 	now := ms(time.Now())
@@ -566,7 +576,7 @@ func (s *Store) SetTaskExecutionState(ctx context.Context, id, state string) err
 
 // GetTask returns one task projection or nil.
 func (s *Store) GetTask(ctx context.Context, id string) (*domain.Task, error) {
-	row := s.db.QueryRowContext(ctx, `SELECT id, workspace_id, provider, instance, work_type, work_id, url, revision,
+	row := s.db.QueryRowContext(ctx, `SELECT id, workspace_id, provider, instance, work_type, work_id, url, revision, head_branch, head_repo, base_branch,
 		title, body, labels, author, assignee, assignee_agent_id, assignee_group_id, assignee_member_id, origin, status, platform_state, platform_state_group, execution_state, created_at_ms, updated_at_ms, synced_at_ms,
 		inbox_state, inbox_read_at_ms, iteration_id, done_at_ms, parent_id, auto_dispatched_at_ms,
 		(SELECT COUNT(*) FROM runs WHERE runs.task_id = tasks.id),
@@ -640,7 +650,7 @@ func (s *Store) AllTasks(ctx context.Context, filter TaskFilter) ([]*domain.Task
 // PageTasks returns one page of tasks and the cursor of the next page, ""
 // on the last one.
 func (s *Store) PageTasks(ctx context.Context, filter TaskFilter) ([]*domain.Task, string, error) {
-	q := `SELECT id, workspace_id, provider, instance, work_type, work_id, url, revision,
+	q := `SELECT id, workspace_id, provider, instance, work_type, work_id, url, revision, head_branch, head_repo, base_branch,
 		title, body, labels, author, assignee, assignee_agent_id, assignee_group_id, assignee_member_id, origin, status, platform_state, platform_state_group, execution_state, created_at_ms, updated_at_ms, synced_at_ms,
 		inbox_state, inbox_read_at_ms, iteration_id, done_at_ms, parent_id, auto_dispatched_at_ms,
 		(SELECT COUNT(*) FROM runs WHERE runs.task_id = tasks.id),
@@ -1017,7 +1027,7 @@ func scanTask(sc interface{ Scan(...any) error }) (*domain.Task, error) {
 		lastCommentBy            sql.NullString
 		lastFinished             sql.NullString
 	)
-	err := sc.Scan(&t.ID, &t.WorkspaceID, &t.Provider, &t.Instance, &t.WorkType, &t.WorkID, &t.URL, &t.Revision,
+	err := sc.Scan(&t.ID, &t.WorkspaceID, &t.Provider, &t.Instance, &t.WorkType, &t.WorkID, &t.URL, &t.Revision, &t.HeadBranch, &t.HeadRepo, &t.BaseBranch,
 		&t.Title, &t.Body, &labels, &t.Author, &t.Assignee, &t.AssigneeAgentID, &t.AssigneeGroupID, &t.AssigneeMemberID, &t.Origin, &t.Status, &t.PlatformState, &t.PlatformStateGroup, &t.ExecutionState, &created, &updated, &synced,
 		&t.InboxState, &readAt, &t.IterationID, &doneAt, &t.ParentID, &autoDispatched,
 		&t.RunCount, &t.ActiveRuns, &t.FailedRuns, &t.Succeeded, &lastFinished,

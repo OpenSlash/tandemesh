@@ -162,10 +162,18 @@ func (m *Manager) PrepareSession(ctx context.Context, req Request) (*Workspace, 
 	if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil {
 		// A base on origin is a group's work handed over from another
 		// machine: the session's old checkout is behind it. What this
-		// session did before was pushed when the work left this machine.
-		if handedOver(req.Base) {
+		// session did before was pushed when the work left this machine. A
+		// checkout that already has the base is ahead of it, and may hold
+		// work not pushed yet.
+		if handedOver(req.Base) && !m.hasBase(ctx, dir, base, branch) {
 			if err := m.releaseBranch(ctx, cache, req.Base, branch, dir); err != nil {
 				return nil, err
+			}
+			if out, err := m.git(ctx, dir, "status", "--porcelain"); err == nil && strings.TrimSpace(out) != "" {
+				// Put aside, not lost: git stash list has it.
+				if out, err := m.git(ctx, dir, "stash", "push", "--include-untracked", "-m", "before taking over "+base); err != nil {
+					return nil, fmt.Errorf("put aside changes in %s: %w: %s", dir, err, strings.TrimSpace(out))
+				}
 			}
 			if out, err := m.git(ctx, dir, "checkout", "--force", "-B", branch, base); err != nil {
 				return nil, fmt.Errorf("take over %s: %w: %s", base, err, strings.TrimSpace(out))
@@ -191,6 +199,10 @@ func (m *Manager) PrepareSession(ctx context.Context, req Request) (*Workspace, 
 	return &Workspace{Dir: dir, Branch: branch, Repo: cache}, nil
 }
 
+// pullHead is where platforms keep a pull or merge request's head, also
+// when its branch is in a fork or deleted.
+var pullHead = regexp.MustCompile(`^(pull|merge-requests)/[0-9]+/head$`)
+
 // resolveBase is what a run's branch starts from. A plain branch name means
 // the one on the remote: the cache's own copy stays where the clone left it.
 func (m *Manager) resolveBase(ctx context.Context, cache, requested string) (string, error) {
@@ -206,6 +218,12 @@ func (m *Manager) resolveBase(ctx context.Context, cache, requested string) (str
 		return strings.TrimSpace(out)
 	}
 	if handedOver(base) {
+		// A pull request's head is fetched by name: clones leave it out.
+		if ref := strings.TrimPrefix(base, "origin/"); pullHead.MatchString(ref) {
+			if out, err := m.git(ctx, cache, "fetch", "--quiet", "origin", "+refs/"+ref+":refs/remotes/"+base); err != nil {
+				return "", fmt.Errorf("fetch %s: %w: %s", ref, err, strings.TrimSpace(out))
+			}
+		}
 		if resolve(base) == "" {
 			// Starting from the default branch would drop the work handed over.
 			return "", fmt.Errorf("handed-over branch %s is not on the remote", base)
@@ -218,6 +236,16 @@ func (m *Manager) resolveBase(ctx context.Context, cache, requested string) (str
 		}
 	}
 	return "", fmt.Errorf("resolve base %q: the repository has no such branch and no default one", base)
+}
+
+// hasBase tells whether the checkout is on branch and contains base.
+func (m *Manager) hasBase(ctx context.Context, dir, base, branch string) bool {
+	out, err := m.git(ctx, dir, "symbolic-ref", "--quiet", "--short", "HEAD")
+	if err != nil || strings.TrimSpace(out) != branch {
+		return false
+	}
+	_, err = m.git(ctx, dir, "merge-base", "--is-ancestor", base, "HEAD")
+	return err == nil
 }
 
 // handedOver tells whether base names a branch pushed from another machine

@@ -1634,7 +1634,8 @@ paths:
               type: object
               properties:
                 groupId: { type: string, description: Defaults to the task's assigned group }
-                repo: { type: string }
+                repo: { type: string, description: A pull request's task always uses its own repository }
+                prompt: { type: string, description: What the group should do; added to the task's notes }
       responses:
         "201":
           description: The group run
@@ -2189,6 +2190,9 @@ components:
         provider: { type: string, description: "local, or the tracker it mirrors (github, linear, jira, ...)" }
         workType: { type: string, description: "issue, pull_request, ..." }
         parentId: { type: string, description: The task this is a subtask of }
+        headBranch: { type: string, description: A pull request's branch }
+        headRepo: { type: string, description: The repository that branch is in; a fork's differs from the task's }
+        baseBranch: { type: string, description: The branch a pull request goes into }
         platformState: { type: string, description: "The state on its platform; for a pull request draft, open, merged or closed" }
         url: { type: string }
         title: { type: string }

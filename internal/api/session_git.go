@@ -241,7 +241,7 @@ func (s *Server) agentdGitJobResult(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 		return
 	}
-	if job, err := s.store.GetGitJob(r.Context(), chi.URLParam(r, "id")); err == nil && job != nil && job.Action == publishAction {
+	if job, err := s.store.GetGitJob(r.Context(), chi.URLParam(r, "id")); err == nil && job != nil && (job.Action == publishAction || job.Action == updateAction) {
 		s.groupPublished(r.Context(), job, req.Status, result, req.Error)
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": req.Status})

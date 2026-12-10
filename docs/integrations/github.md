@@ -59,8 +59,13 @@ A pull request for another task is its subtask, folded under it in the list: the
 made the branch, or else the only issue it mentions. Set another parent on the task's page.
 
 New pull requests start no agent, whatever the assignment rules say; assign them yourself, or
-[run an agent on pull requests](#run-an-agent-on-pull-requests). An assigned agent is told which
-pull request the task is, but works on a new branch for now.
+[run an agent on pull requests](#run-an-agent-on-pull-requests).
+
+Work on a pull request happens on its own branch. Say what to do when you start it, such as "fix
+the failing test"; without that the agent reviews it and changes nothing. A group's changes are
+pushed to the same pull request when it finishes, and its report is commented there; a single agent
+pushes its own. Pull requests from forks, and closed ones, are only read: nothing is pushed.
+Tandemesh never merges.
 
 When a pull request is linked to a task, Tandemesh can comment the task link on it: turn on
 **Backlink** for the repository in the GitHub details.

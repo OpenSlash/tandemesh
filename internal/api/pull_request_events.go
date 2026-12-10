@@ -179,6 +179,17 @@ func (s *Server) pullRequestRun(ctx context.Context, a *domain.Automation, repo 
 		base = "main"
 	}
 	id := "run_" + ulid.Make().String()
+	clone, branch := repo, brand.BranchPrefix()+id[len(id)-8:]
+	// An open one is worked on where it is; a merged one from its target.
+	if checkout, err := pullRequestCheckout(&domain.Task{
+		Provider: a.Provider, Instance: repo, WorkID: strconv.Itoa(pr.Number), URL: pr.URL,
+		PlatformState: state, HeadBranch: pr.Branch, HeadRepo: pr.HeadRepo, BaseBranch: pr.Base,
+	}); err == nil && state == "open" {
+		clone, base = checkout.Repo, checkout.Base
+		if checkout.Branch != "" {
+			branch = checkout.Branch
+		}
+	}
 	run := &domain.Run{
 		ID:          id,
 		WorkspaceID: a.WorkspaceID,
@@ -191,9 +202,9 @@ func (s *Server) pullRequestRun(ctx context.Context, a *domain.Automation, repo 
 		AgentID:      a.AgentID,
 		Status:       domain.RunQueued,
 		Priority:     a.Priority,
-		Repo:         repo,
+		Repo:         clone,
 		Base:         base,
-		Branch:       brand.BranchPrefix() + id[len(id)-8:],
+		Branch:       branch,
 		Prompt:       prompt,
 		CreatedAt:    time.Now().UTC(),
 	}

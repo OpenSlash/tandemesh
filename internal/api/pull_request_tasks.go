@@ -39,6 +39,11 @@ func (s *Server) syncPullRequestTask(ctx context.Context, binding *domain.Resour
 	if labels == nil {
 		labels = []string{}
 	}
+	if old != nil && (old.HeadBranch != pr.Branch || old.HeadRepo != pr.HeadRepo || old.BaseBranch != pr.Base) {
+		if err := s.store.SetTaskBranches(ctx, old.ID, pr.Branch, pr.HeadRepo, pr.Base); err != nil {
+			s.log.Warn("pull request branches", "task", old.ID, "err", err)
+		}
+	}
 	// Polls come every minute; writing an unchanged task would put it on
 	// top of every list.
 	if old != nil && old.Title == pr.Title && old.Body == pr.Body && old.URL == pr.URL && old.Revision == pr.HeadSHA &&
@@ -57,6 +62,11 @@ func (s *Server) syncPullRequestTask(ctx context.Context, binding *domain.Resour
 	if err != nil || task == nil {
 		s.log.Warn("pull request task", "repo", repo, "number", pr.Number, "err", err)
 		return
+	}
+	if old == nil {
+		if err := s.store.SetTaskBranches(ctx, task.ID, pr.Branch, pr.HeadRepo, pr.Base); err != nil {
+			s.log.Warn("pull request branches", "task", task.ID, "err", err)
+		}
 	}
 	// Only a change on the platform moves the task: a push must not undo
 	// "in progress". State maps are about issues and do not apply.

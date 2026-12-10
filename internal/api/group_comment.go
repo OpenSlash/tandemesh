@@ -83,7 +83,7 @@ func (s *Server) taskAutomation(ctx context.Context, workspaceID, provider, inst
 		return nil
 	}
 	for _, candidate := range automations {
-		if candidate.Schedule != "" || candidate.Provider != provider || !candidate.Enabled {
+		if candidate.Schedule != "" || candidate.Provider != provider || !candidate.Enabled || pullRequestTrigger(candidate) {
 			continue
 		}
 		if candidate.Instance == "" || domain.InstanceCovers(candidate.Instance, instance) {

@@ -196,6 +196,13 @@ func (s *Server) startGroupRun(ctx context.Context, task *domain.Task, groupID, 
 	if len(running) > 0 {
 		return nil, errGroupRunActive
 	}
+	if task.WorkType == domain.WorkPullRequest {
+		checkout, err := pullRequestCheckout(task)
+		if err != nil {
+			return nil, err
+		}
+		repo = checkout.Repo
+	}
 	if err := s.store.SetTaskAssigneeGroup(ctx, task.ID, groupID); err != nil {
 		return nil, err
 	}
@@ -265,7 +272,7 @@ func (s *Server) advanceGroupRun(ctx context.Context, id string) {
 		s.publishGroupWork(ctx, gr)
 		// Work that changes code is commented once its pull request is
 		// open (groupPublished); the rest as soon as the group finishes.
-		if gr.Status == domain.GroupRunSucceeded && (gr.Kind == domain.GroupKindInvestigate || gr.WorktreeRunID == "") {
+		if gr.Status == domain.GroupRunSucceeded && (gr.Kind == domain.GroupKindInvestigate || gr.WorktreeRunID == "" || s.readsOnly(ctx, gr)) {
 			t, _ := s.loadTeam(ctx, gr.GroupID)
 			s.commentGroupResult(ctx, gr, s.groupConclusion(ctx, gr, t))
 		}
@@ -523,6 +530,19 @@ Leave committing, pushing and the pull request to Tandemesh: it opens a draft
 pull request with your changes when the group finishes. Change the files, then
 ` + reportHint
 
+// publishNote tells a member where its changes go.
+func publishNote(gr *domain.GroupRun, task *domain.Task) string {
+	switch {
+	case gr.Repo == "":
+		return ""
+	case task.WorkType != domain.WorkPullRequest:
+		return publishHint
+	case pullRequestPushable(task):
+		return "\nLeave committing and pushing to Tandemesh: it pushes your changes to the pull\nrequest's branch when the group finishes. If the task asks for changes, change the files; then\n" + reportHint
+	}
+	return "\nChange no files; " + reportHint
+}
+
 // reportHint asks for the report a pull request is described with, marked
 // so the narration before it stays out.
 const reportHint = "end your reply with a line starting with `REPORT:` and, after it, a short report for the pull request: what changed, how it was checked, and what is still open. Readers see it on the pull request itself, so leave out committing, pushing and opening it.\n"
@@ -716,9 +736,7 @@ func (s *Server) stepWork(ctx context.Context, gr *domain.GroupRun, task *domain
 			prompt += "\nResults of the parts before yours:\n" + earlier
 		}
 		prompt += approvalNote(gr)
-		if gr.Repo != "" {
-			prompt += publishHint
-		}
+		prompt += publishNote(gr, task)
 		if gr.Feedback != "" {
 			prompt += "\nThe reviewer asked for changes to the previous attempt:\n" + gr.Feedback + "\n"
 			if gr.Repo != "" {
@@ -1092,6 +1110,7 @@ func (s *Server) createGroupRun(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		GroupID string `json:"groupId"`
 		Repo    string `json:"repo"`
+		Prompt  string `json:"prompt"`
 	}
 	if err := decodeJSON(w, r, &req); err != nil {
 		writeErr(w, http.StatusBadRequest, "E_BODY", err.Error())
@@ -1113,6 +1132,8 @@ func (s *Server) createGroupRun(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusConflict, "E_NOT_READY", "task is waiting on dependencies or a decision gate")
 		return
 	}
+	// On the task's notes every member reads it, in every step.
+	s.addTeamNote(r.Context(), task.ID, userOf(r), req.Prompt)
 	gr, err := s.startGroupRun(r.Context(), task, group.ID, req.Repo)
 	if errors.Is(err, errGroupRunActive) {
 		writeErr(w, http.StatusConflict, "E_ACTIVE", err.Error())

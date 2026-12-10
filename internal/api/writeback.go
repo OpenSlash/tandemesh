@@ -34,7 +34,7 @@ func (s *Server) enqueueWritebacks(ctx context.Context, run *domain.Run) {
 			return
 		}
 		for _, candidate := range automations {
-			if candidate.Schedule != "" || candidate.Provider != run.Work.Provider || !candidate.Enabled {
+			if candidate.Schedule != "" || candidate.Provider != run.Work.Provider || !candidate.Enabled || pullRequestTrigger(candidate) {
 				continue
 			}
 			if candidate.Instance == "" || domain.InstanceCovers(candidate.Instance, run.Work.Instance) {

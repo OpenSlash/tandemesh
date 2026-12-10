@@ -15,11 +15,26 @@ import (
 // worktree, pushes the branch and opens a draft pull request.
 const publishAction = "publish"
 
+// updateAction is the git job for work on an existing pull request: commit
+// and push its branch, open nothing. Machines run it as "ship".
+const updateAction = "update"
+
+// readsOnly tells whether the group works on a pull request it may not push
+// to, so its report is all there is.
+func (s *Server) readsOnly(ctx context.Context, gr *domain.GroupRun) bool {
+	task, err := s.store.GetTask(ctx, gr.TaskID)
+	return err == nil && task != nil && task.WorkType == domain.WorkPullRequest && !pullRequestPushable(task)
+}
+
 // publishGroupWork queues that job once a flow ends with work in a
 // repository. Tandemesh stops at the draft: a person reviews and merges.
 // An investigation changes no code, so it publishes nothing.
 func (s *Server) publishGroupWork(ctx context.Context, gr *domain.GroupRun) {
 	if gr.Status != domain.GroupRunSucceeded || gr.WorktreeRunID == "" || gr.PublishJobID != "" || gr.Kind == domain.GroupKindInvestigate {
+		return
+	}
+	task, err := s.store.GetTask(ctx, gr.TaskID)
+	if err == nil && task != nil && task.WorkType == domain.WorkPullRequest && !pullRequestPushable(task) {
 		return
 	}
 	fail := func(reason string) {
@@ -36,17 +51,21 @@ func (s *Server) publishGroupWork(ctx context.Context, gr *domain.GroupRun) {
 		fail("the shared worktree was not recorded")
 		return
 	}
-	task, err := s.store.GetTask(ctx, gr.TaskID)
-	if err != nil || task == nil {
+	if task == nil {
 		fail("the task is gone")
 		return
+	}
+	summary := s.groupSummary(ctx, gr)
+	action, message := publishAction, publishMessage(task, summary)
+	if task.WorkType == domain.WorkPullRequest {
+		action, message = updateAction, updateMessage(task, summary)
 	}
 	job, err := s.store.CreateGitJob(ctx, &domain.GitJob{
 		WorktreeID: wt.ID,
 		MachineID:  run.MachineID,
 		Path:       wt.Path,
-		Action:     publishAction,
-		Message:    publishMessage(task, s.groupSummary(ctx, gr)),
+		Action:     action,
+		Message:    message,
 	})
 	if err != nil {
 		fail(err.Error())
@@ -70,6 +89,20 @@ func publishMessage(task *domain.Task, summary string) string {
 		msg += "\n\nRefs: " + task.URL
 	}
 	return msg
+}
+
+// updateMessage commits work on an existing pull request: what changed this
+// time. The pull request's title already says what it is about.
+func updateMessage(task *domain.Task, summary string) string {
+	subject, _, _ := strings.Cut(strings.TrimSpace(summary), "\n")
+	subject = strings.TrimSpace(strings.TrimLeft(subject, "#*- "))
+	if subject == "" {
+		return publishMessage(task, summary)
+	}
+	if runes := []rune(subject); len(runes) > 72 {
+		subject = string(runes[:71]) + "…"
+	}
+	return subject + "\n\n" + strings.TrimSpace(summary)
 }
 
 // groupSummary describes the work for the pull request: the summary step's
@@ -157,13 +190,18 @@ func (s *Server) groupPublished(ctx context.Context, job *domain.GitJob, status,
 		if result != "" {
 			_ = json.Unmarshal([]byte(result), &out) //nolint:errcheck // a result without a URL counts as a failure below
 		}
-		if status == "succeeded" && out.URL != "" {
+		if status == "succeeded" && job.Action == updateAction {
+			s.pullRequestUpdated(ctx, gr, result)
+		} else if status == "succeeded" && out.URL != "" {
 			gr.PullRequest = out.URL
 			s.addTeamNote(ctx, gr.TaskID, "Tandemesh", fmt.Sprintf("Draft pull request opened: %s\nReview it and merge it when it is ready; Tandemesh never merges.", out.URL))
 			s.commentGroupResult(ctx, gr, "**"+brand.Name+" 小组已开草稿 PR**："+out.URL+"\n\n"+s.groupSummary(ctx, gr))
 		} else {
 			if errMsg == "" {
 				errMsg = "no pull request was opened"
+				if job.Action == updateAction {
+					errMsg = "the push failed"
+				}
 			}
 			// GitHub refuses a pull request for a branch with nothing on it;
 			// say what that means instead of passing its error on.
@@ -182,4 +220,26 @@ func (s *Server) groupPublished(ctx context.Context, job *domain.GitJob, status,
 		}
 		return
 	}
+}
+
+// pullRequestUpdated tells the task, and the pull request, what a group's
+// work on it came to: new commits, or a review that changed nothing.
+func (s *Server) pullRequestUpdated(ctx context.Context, gr *domain.GroupRun, result string) {
+	task, err := s.store.GetTask(ctx, gr.TaskID)
+	if err != nil || task == nil {
+		return
+	}
+	gr.PullRequest = task.URL
+	var out struct {
+		LastCommit string `json:"lastCommit"`
+	}
+	_ = json.Unmarshal([]byte(result), &out) //nolint:errcheck // without a commit the push is reported as one
+	commit, _, _ := strings.Cut(out.LastCommit, " ")
+	if commit != "" && strings.HasPrefix(task.Revision, commit) {
+		s.addTeamNote(ctx, gr.TaskID, "Tandemesh", "The group changed no code on the pull request.")
+		s.commentGroupResult(ctx, gr, "**"+brand.Name+" 小组结果**：没有改动代码。\n\n"+s.groupSummary(ctx, gr))
+		return
+	}
+	s.addTeamNote(ctx, gr.TaskID, "Tandemesh", fmt.Sprintf("Pushed %s to %s. Review it and merge it when it is ready; Tandemesh never merges.", commit, task.URL))
+	s.commentGroupResult(ctx, gr, "**"+brand.Name+" 小组已推送修改**："+commit+"\n\n"+s.groupSummary(ctx, gr))
 }

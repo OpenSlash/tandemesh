@@ -552,14 +552,18 @@ type Automation struct {
 // Task is the projection of an external work item. The source system remains
 // the record; this row exists so the workspace can be task-first.
 type Task struct {
-	ID                 string              `json:"id"`
-	WorkspaceID        string              `json:"workspaceId"`
-	Provider           string              `json:"provider"`
-	Instance           string              `json:"instance"`
-	WorkType           string              `json:"workType"`
-	WorkID             string              `json:"workId"`
-	URL                string              `json:"url"`
-	Revision           string              `json:"revision"`
+	ID          string `json:"id"`
+	WorkspaceID string `json:"workspaceId"`
+	Provider    string `json:"provider"`
+	Instance    string `json:"instance"`
+	WorkType    string `json:"workType"`
+	WorkID      string `json:"workId"`
+	URL         string `json:"url"`
+	Revision    string `json:"revision"`
+	// A pull request's branches; HeadRepo differs from Instance for a fork.
+	HeadBranch         string              `json:"headBranch,omitempty"`
+	HeadRepo           string              `json:"headRepo,omitempty"`
+	BaseBranch         string              `json:"baseBranch,omitempty"`
 	Title              string              `json:"title"`
 	Body               string              `json:"body"`
 	Labels             []string            `json:"labels"`
