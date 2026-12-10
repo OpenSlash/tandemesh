@@ -11,8 +11,6 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
-
-	"github.com/OpenSlash/tandemesh/internal/pty"
 )
 
 // A terminal streams over a WebSocket to the plane when it can: output goes
@@ -104,7 +102,14 @@ func (l *terminalLink) dial(ctx context.Context) (*websocket.Conn, error) {
 
 // serveInput feeds the PTY until ctx ends or the plane closes the terminal:
 // from the socket while it is up, from polling while it is not.
-func (l *terminalLink) serveInput(ctx context.Context, sess pty.Session, size terminalSize, write func([]byte) error) {
+// terminalShell is what the plane can do to a terminal's shell.
+type terminalShell interface {
+	Resize(cols, rows uint16) error
+	Close() error
+	CloseIfIdle() error
+}
+
+func (l *terminalLink) serveInput(ctx context.Context, sess terminalShell, size terminalSize, write func([]byte) error) {
 	resize := func(cols, rows int) {
 		if cols <= 0 || rows <= 0 || (cols == size.cols && rows == size.rows) {
 			return
@@ -114,6 +119,18 @@ func (l *terminalLink) serveInput(ctx context.Context, sess pty.Session, size te
 			return
 		}
 		size = terminalSize{cols, rows}
+	}
+	// The plane asks once, when the terminal's session is archived; a
+	// program running then keeps the shell, and it stays until closed.
+	asked := false
+	idle := func() {
+		if asked {
+			return
+		}
+		asked = true
+		if err := sess.CloseIfIdle(); err != nil {
+			l.log.Debug("terminal close if idle", "terminal", l.id, "err", err)
+		}
 	}
 	backoff := 2 * time.Second
 	for ctx.Err() == nil {
@@ -127,7 +144,7 @@ func (l *terminalLink) serveInput(ctx context.Context, sess pty.Session, size te
 			l.mu.Lock()
 			l.conn = conn
 			l.mu.Unlock()
-			closed := l.readSocket(ctx, conn, resize, write)
+			closed := l.readSocket(ctx, conn, resize, idle, write)
 			l.drop(conn)
 			if closed {
 				_ = sess.Close()
@@ -137,7 +154,7 @@ func (l *terminalLink) serveInput(ctx context.Context, sess pty.Session, size te
 		}
 		l.log.Debug("terminal socket dial", "terminal", l.id, "err", err)
 		// Poll until it is time to try the socket again.
-		if l.pollFor(ctx, backoff, resize, write) {
+		if l.pollFor(ctx, backoff, resize, idle, write) {
 			_ = sess.Close()
 			return
 		}
@@ -147,7 +164,7 @@ func (l *terminalLink) serveInput(ctx context.Context, sess pty.Session, size te
 
 // readSocket applies frames from the plane and reports whether the plane
 // closed the terminal.
-func (l *terminalLink) readSocket(ctx context.Context, conn *websocket.Conn, resize func(int, int), write func([]byte) error) bool {
+func (l *terminalLink) readSocket(ctx context.Context, conn *websocket.Conn, resize func(int, int), idle func(), write func([]byte) error) bool {
 	for {
 		_, raw, err := conn.Read(ctx)
 		if err != nil {
@@ -164,6 +181,8 @@ func (l *terminalLink) readSocket(ctx context.Context, conn *websocket.Conn, res
 			}
 		case "resize":
 			resize(f.Cols, f.Rows)
+		case "closeIfIdle":
+			idle()
 		case "close":
 			return true
 		}
@@ -172,7 +191,7 @@ func (l *terminalLink) readSocket(ctx context.Context, conn *websocket.Conn, res
 
 // pollFor polls input over HTTP for d and reports whether the plane closed
 // the terminal.
-func (l *terminalLink) pollFor(ctx context.Context, d time.Duration, resize func(int, int), write func([]byte) error) bool {
+func (l *terminalLink) pollFor(ctx context.Context, d time.Duration, resize func(int, int), idle func(), write func([]byte) error) bool {
 	until := time.NewTimer(d)
 	defer until.Stop()
 	tick := time.NewTicker(300 * time.Millisecond)
@@ -192,6 +211,9 @@ func (l *terminalLink) pollFor(ctx context.Context, d time.Duration, resize func
 				continue
 			}
 			resize(poll.Cols, poll.Rows)
+			if poll.CloseIfIdle {
+				idle()
+			}
 			for _, in := range poll.Inputs {
 				if err := write([]byte(in.Data)); err != nil {
 					return true

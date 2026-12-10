@@ -80,7 +80,7 @@ func (p *resumePlane) startAgentdWith(t *testing.T, token string, runner agent.R
 	net := &cuttable{base: http.DefaultTransport}
 	c := newPlaneClient(p.url, "", 35*time.Second)
 	c.Transport.(*planeAuthTransport).base = net
-	m, err := register(c, p.url, token, "box", nil, &runtimeHost{log: p.log}, 2, nil)
+	m, err := register(c, p.url, token, "box", nil, &runtimeHost{log: p.log}, 2, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

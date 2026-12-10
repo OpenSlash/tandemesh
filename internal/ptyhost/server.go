@@ -119,6 +119,21 @@ func (s *Server) Serve(ln net.Listener) error {
 	}
 }
 
+// Pipe connects to the host from inside its own process. It is the
+// fallback where no host process can be started: shells then end with the
+// process, as they did before the host existed.
+func (s *Server) Pipe() (net.Conn, error) {
+	s.init()
+	select {
+	case <-s.done:
+		return nil, ErrNoHost
+	default:
+	}
+	client, server := net.Pipe()
+	go s.serveConn(server)
+	return client, nil
+}
+
 // Done is closed when the host stops.
 func (s *Server) Done() <-chan struct{} {
 	s.init()

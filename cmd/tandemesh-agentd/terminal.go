@@ -16,7 +16,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/OpenSlash/tandemesh/internal/pty"
+	"github.com/OpenSlash/tandemesh/internal/ptyhost"
 	"github.com/OpenSlash/tandemesh/internal/termstatus"
 )
 
@@ -40,14 +40,38 @@ type terminalPoll struct {
 	Inputs []terminalInputChunk `json:"inputs"`
 	Cols   int                  `json:"cols"`
 	Rows   int                  `json:"rows"`
+	// CloseIfIdle: the terminal's session was archived.
+	CloseIfIdle bool `json:"closeIfIdle,omitempty"`
 }
 
 type terminalSize struct{ cols, rows int }
 
-func terminalLoop(ctx context.Context, c *http.Client, plane, machineID string, log *slog.Logger) {
+// terminalLoop starts shells for terminals the plane opens on this
+// machine, and first resumes relaying the ones the host kept while agentd
+// was away.
+func terminalLoop(ctx context.Context, c *http.Client, plane, machineID string, th *terminalHost, kept []ptyhost.Shell, log *slog.Logger) {
+	var active sync.Map
+	start := func(t terminalLease, resume bool, offset int64) {
+		if _, loaded := active.LoadOrStore(t.ID, true); loaded {
+			return
+		}
+		go func() {
+			defer active.Delete(t.ID)
+			runTerminal(ctx, c, plane, t, th, resume, offset, log)
+		}()
+	}
+	th.offsets.keepOnly(kept)
+	for _, sh := range kept {
+		// Without a saved offset, resume at the end: replaying the buffer
+		// would repeat output the plane already has.
+		offset, ok := th.offsets.get(sh.ID)
+		if !ok {
+			offset = sh.End
+		}
+		start(terminalLease{ID: sh.ID}, true, offset)
+	}
 	ticker := time.NewTicker(2 * time.Second)
 	defer ticker.Stop()
-	var active sync.Map
 	for {
 		select {
 		case <-ctx.Done():
@@ -67,78 +91,129 @@ func terminalLoop(ctx context.Context, c *http.Client, plane, machineID string, 
 				continue
 			}
 			for _, t := range body.Items {
-				if _, loaded := active.LoadOrStore(t.ID, true); loaded {
-					continue
-				}
-				go func(t terminalLease) {
-					defer active.Delete(t.ID)
-					runTerminal(ctx, c, plane, machineID, t, log)
-				}(t)
+				start(t, false, 0)
 			}
 		}
 	}
 }
 
-func runTerminal(ctx context.Context, c *http.Client, plane, machineID string, t terminalLease, log *slog.Logger) {
-	shell := strings.TrimSpace(t.Shell)
-	if shell == "" {
-		shell = defaultShell()
+// hostShell is a terminal's shell in the host, through the stream that
+// follows it; the stream is replaced when agentd reattaches.
+type hostShell struct {
+	mu     sync.Mutex
+	stream *ptyhost.Stream
+}
+
+func (h *hostShell) current() *ptyhost.Stream {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.stream
+}
+
+func (h *hostShell) swap(s *ptyhost.Stream) {
+	h.mu.Lock()
+	h.stream = s
+	h.mu.Unlock()
+}
+
+func (h *hostShell) Write(p []byte) error { return h.current().Input(p) }
+func (h *hostShell) Close() error         { return h.current().Close() }
+func (h *hostShell) CloseIfIdle() error   { return h.current().CloseIfIdle() }
+func (h *hostShell) Resize(cols, rows uint16) error {
+	return h.current().Resize(int(cols), int(rows))
+}
+
+// truncatedNote marks, in the terminal's history, output the host could
+// not keep while agentd was away.
+const truncatedNote = "\r\n\x1b[2m[Tandemesh: some output from while agentd was stopped is missing]\x1b[0m\r\n"
+
+// runTerminal relays one shell between the host and the plane. A resumed
+// terminal reattaches at offset instead of starting a shell. When agentd
+// stops, the shell stays in the host; it ends when the plane closes the
+// terminal or the shell exits.
+func runTerminal(ctx context.Context, c *http.Client, plane string, t terminalLease, th *terminalHost, resume bool, offset int64, log *slog.Logger) {
+	host, err := th.ensure()
+	var stream *ptyhost.Stream
+	if err == nil {
+		if resume {
+			stream, err = host.Attach(t.ID, offset)
+		} else {
+			shell := strings.TrimSpace(t.Shell)
+			if shell == "" {
+				shell = defaultShell()
+			}
+			cwd := terminalDir(t.Cwd)
+			stream, err = host.Open(t.ID, terminalCommand(shell), cwd, t.Cols, t.Rows)
+			if err == nil {
+				log.Info("terminal started", "terminal", t.ID, "shell", shell, "cwd", cwd)
+			}
+		}
 	}
-	cwd := terminalDir(t.Cwd)
-	sess, err := pty.Start(terminalCommand(shell), cwd, uint16(t.Cols), uint16(t.Rows))
 	if err != nil {
-		log.Warn("terminal start", "terminal", t.ID, "err", err)
+		log.Warn("terminal start", "terminal", t.ID, "resume", resume, "err", err)
 		terminalState(ctx, c, plane, t.ID, "exited", intPtr(1))
 		return
 	}
-	log.Info("terminal started", "terminal", t.ID, "shell", shell, "cwd", cwd)
-	terminalState(ctx, c, plane, t.ID, "running", nil)
-
-	// Input and probe replies both write to the PTY.
-	var writeMu sync.Mutex
-	write := func(data []byte) error {
-		writeMu.Lock()
-		defer writeMu.Unlock()
-		_, err := sess.Write(data)
-		return err
+	if resume {
+		log.Info("terminal resumed", "terminal", t.ID, "offset", offset)
+	} else {
+		terminalState(ctx, c, plane, t.ID, "running", nil)
 	}
 
+	sh := &hostShell{stream: stream}
 	link := newTerminalLink(c, plane, t.ID, log)
-	outputDone := make(chan struct{})
+	inputCtx, stopInput := context.WithCancel(ctx)
+	defer stopInput()
+	go link.serveInput(inputCtx, sh, terminalSize{t.Cols, t.Rows}, sh.Write)
+	// Stopping agentd only lets go of the shell.
 	go func() {
-		defer close(outputDone)
-		var status termstatus.Parser
-		buf := make([]byte, 32*1024)
-		for {
-			n, err := sess.Read(buf)
-			if n > 0 {
-				link.sendOutput(ctx, string(buf[:n]))
-				reportProgramStatus(ctx, c, plane, t.ID, status.Feed(buf[:n]), write, log)
-			}
-			if err != nil {
+		<-ctx.Done()
+		_ = sh.current().Detach()
+	}()
+
+	var status termstatus.Parser
+	for {
+		f, err := sh.current().Recv()
+		if err != nil {
+			if ctx.Err() != nil {
 				return
 			}
+			// The host cut this follower off, or went away: follow again
+			// from the last offset relayed. A host that is gone took the
+			// shell with it.
+			next, _ := th.offsets.get(t.ID)
+			again, attachErr := host.Attach(t.ID, next)
+			if attachErr != nil {
+				log.Warn("terminal lost", "terminal", t.ID, "err", err, "reattach", attachErr)
+				th.offsets.forget(t.ID)
+				terminalState(ctx, c, plane, t.ID, "exited", nil)
+				return
+			}
+			sh.swap(again)
+			continue
 		}
-	}()
-
-	// Input stops with the shell: its output ending means it is gone.
-	inputCtx, stopInput := context.WithCancel(ctx)
-	go func() {
-		select {
-		case <-outputDone:
-		case <-ctx.Done():
-			_ = sess.Close()
+		switch f.Type {
+		case "output":
+			if f.Truncated {
+				link.sendOutput(ctx, truncatedNote)
+			}
+			if len(f.Data) > 0 {
+				link.sendOutput(ctx, string(f.Data))
+				reportProgramStatus(ctx, c, plane, t.ID, status.Feed(f.Data), sh.Write, log)
+			}
+			th.offsets.set(t.ID, f.Offset+int64(len(f.Data)))
+		case "exited":
+			stopInput()
+			th.offsets.forget(t.ID)
+			if err := host.Forget(t.ID); err != nil {
+				log.Debug("forget shell", "terminal", t.ID, "err", err)
+			}
+			terminalState(ctx, c, plane, t.ID, "exited", f.Code)
+			return
+		case "idle":
+			log.Info("terminal of an archived session", "terminal", t.ID, "closed", f.Closed)
 		}
-		stopInput()
-	}()
-	go link.serveInput(inputCtx, sess, terminalSize{t.Cols, t.Rows}, write)
-
-	code, waitErr := sess.Wait()
-	<-outputDone
-	if waitErr != nil {
-		log.Warn("terminal wait", "terminal", t.ID, "err", waitErr)
 	}
-	terminalState(ctx, c, plane, t.ID, "exited", &code)
 }
 
 func terminalCommand(shell string) string {

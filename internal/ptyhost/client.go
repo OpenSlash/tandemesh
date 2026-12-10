@@ -15,6 +15,8 @@ type Client struct {
 	Path string
 	// Version is agentd's, sent in hello for the host's log.
 	Version string
+	// Dial replaces the socket, for a host inside this process.
+	Dial func() (net.Conn, error)
 }
 
 // Hello reports the running host's protocol and version.
@@ -28,7 +30,13 @@ func (c Client) Hello() (Frame, error) {
 }
 
 func (c Client) dial() (net.Conn, Frame, error) {
-	conn, err := net.DialTimeout("unix", c.Path, 2*time.Second)
+	var conn net.Conn
+	var err error
+	if c.Dial != nil {
+		conn, err = c.Dial()
+	} else {
+		conn, err = net.DialTimeout("unix", c.Path, 2*time.Second)
+	}
 	if err != nil {
 		return nil, Frame{}, fmt.Errorf("%w: %v", ErrNoHost, err)
 	}

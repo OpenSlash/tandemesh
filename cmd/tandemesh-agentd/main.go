@@ -27,6 +27,7 @@ import (
 	"github.com/OpenSlash/tandemesh/internal/config"
 	"github.com/OpenSlash/tandemesh/internal/domain"
 	"github.com/OpenSlash/tandemesh/internal/plugin"
+	"github.com/OpenSlash/tandemesh/internal/ptyhost"
 	"github.com/OpenSlash/tandemesh/internal/skills"
 	"github.com/OpenSlash/tandemesh/internal/tailnet"
 	"github.com/OpenSlash/tandemesh/internal/workspace"
@@ -230,9 +231,18 @@ func main() {
 	}
 	host.refresh(context.Background())
 
+	// Shells the terminal host kept while agentd was stopped: the plane
+	// keeps their terminals open instead of marking them exited.
+	var th *terminalHost
+	var kept []ptyhost.Shell
+	if *allowTerminal {
+		th = newTerminalHost(*statePath, log)
+		kept = th.kept()
+	}
+
 	rep.report(progress{State: progressRegistering})
 	m, err := registerWithState(*statePath, planeID, *token, func(tok string) (*machine, error) {
-		return register(client, *plane, tok, *name, machineLabels(*labels, *allowTerminal), host, *concurrency, collectMetrics(*dataDir))
+		return register(client, *plane, tok, *name, machineLabels(*labels, *allowTerminal), host, *concurrency, collectMetrics(*dataDir), th, kept)
 	}, time.Sleep, func(format string, args ...any) {
 		msg := fmt.Sprintf(format, args...)
 		log.Warn(msg)
@@ -258,8 +268,16 @@ func main() {
 		restart.Store(true)
 		stop()
 	}, log)
+	// A restart replaces this process, so offsets are saved before it.
+	waitOffsets := func() {}
 	if *allowTerminal {
-		go terminalLoop(ctx, client, *plane, m.ID, log)
+		go terminalLoop(ctx, client, *plane, m.ID, th, kept, log)
+		offsetsSaved := make(chan struct{})
+		go func() {
+			defer close(offsetsSaved)
+			th.offsets.saveLoop(ctx.Done(), log)
+		}()
+		waitOffsets = func() { <-offsetsSaved }
 	}
 	go gitJobLoop(ctx, client, *plane, m.ID, *dataDir, *gitPath, log)
 	go historyScanLoop(ctx, client, *plane, m.ID, log)
@@ -303,6 +321,7 @@ func main() {
 	log.Info("agentd stopping", "drain", *drainTimeout)
 	d.drain(*drainTimeout, log)
 	<-loopDone
+	waitOffsets()
 	if restart.Load() {
 		log.Info("agentd upgraded; restarting")
 		if err := restartSelf(); err != nil {
@@ -348,8 +367,12 @@ func newRunner(mode, command, args, grpcAddr string, log *slog.Logger) (agent.Ru
 	return agent.NewMock(500 * time.Millisecond), nil
 }
 
-func register(c *http.Client, plane, token, name string, labels []string, host *runtimeHost, concurrency int, metrics *domain.MachineMetrics) (*machine, error) {
+func register(c *http.Client, plane, token, name string, labels []string, host *runtimeHost, concurrency int, metrics *domain.MachineMetrics, th *terminalHost, kept []ptyhost.Shell) (*machine, error) {
 	payload := host.report()
+	if th != nil {
+		payload["terminalHost"] = true
+		payload["keptTerminals"] = keptIDs(kept)
+	}
 	payload["token"] = token
 	payload["name"] = name
 	payload["labels"] = labels

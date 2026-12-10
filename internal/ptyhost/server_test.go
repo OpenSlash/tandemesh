@@ -372,3 +372,18 @@ func TestShutdownEndsShells(t *testing.T) {
 		t.Fatalf("hello after shutdown: %v", err)
 	}
 }
+
+// A host inside the process serves the same protocol over a pipe.
+func TestAHostInsideTheProcess(t *testing.T) {
+	srv := &Server{}
+	_, fake := startServer(t, srv)
+	c := Client{Dial: srv.Pipe}
+	s, err := c.Open("t1", "sh-1", "", 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFake(t, fake, "sh-1").emit(t, "hi")
+	if f := recv(t, s); string(f.Data) != "hi" {
+		t.Fatalf("output = %+v", f)
+	}
+}
