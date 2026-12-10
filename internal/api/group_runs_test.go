@@ -145,6 +145,10 @@ func TestGroupLeadPlansMembersWorkReviewerLoops(t *testing.T) {
 	if done.Status != domain.GroupRunSucceeded {
 		t.Fatalf("done = %+v", done)
 	}
+	// The summary, not the last member's report, describes the result.
+	if got := srv.groupSummary(ctx, done); got != "Both fixed." {
+		t.Fatalf("group summary = %q", got)
+	}
 	memories, _ := st.ListGroupMemories(ctx, group.ID, 10)
 	if len(memories) != 2 {
 		t.Fatalf("memories = %+v", memories)

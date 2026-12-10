@@ -316,12 +316,21 @@ func (s *Server) stepGroupRun(ctx context.Context, gr *domain.GroupRun) (bool, e
 }
 
 // nextStep moves to the following step. Leaving a review ends its rounds.
+// The summary's run is kept once written: the pull request and the issue
+// comment are described with it after the flow ends.
 func nextStep(gr *domain.GroupRun) bool {
-	if gr.Step < len(gr.Flow.Steps) && gr.Flow.Steps[gr.Step].Kind == domain.StepReview {
+	leaving := ""
+	if gr.Step < len(gr.Flow.Steps) {
+		leaving = gr.Flow.Steps[gr.Step].Kind
+	}
+	if leaving == domain.StepReview {
 		gr.Round, gr.Feedback = 0, ""
 	}
 	gr.Step++
-	gr.ReviewRunID, gr.SummaryRunID = "", ""
+	gr.ReviewRunID = ""
+	if leaving != domain.StepSummary {
+		gr.SummaryRunID = ""
+	}
 	return true
 }
 
