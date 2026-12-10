@@ -573,6 +573,7 @@ func (s *Store) GetTask(ctx context.Context, id string) (*domain.Task, error) {
 		(SELECT COUNT(*) FROM runs WHERE runs.task_id = tasks.id AND runs.status IN ('queued','leased','preparing','running','waiting_approval','finalizing')),
 		(SELECT COUNT(*) FROM runs WHERE runs.task_id = tasks.id AND runs.status = 'failed'),
 		(SELECT COUNT(*) FROM runs WHERE runs.task_id = tasks.id AND runs.status = 'succeeded'),
+		(SELECT status FROM runs WHERE runs.task_id = tasks.id AND runs.status IN ('succeeded','failed','cancelled') ORDER BY COALESCE(ended_at_ms, created_at_ms) DESC LIMIT 1),
 		(SELECT agent_id FROM runs WHERE runs.task_id = tasks.id AND runs.status IN ('queued','leased','preparing','running','waiting_approval') ORDER BY started_at_ms DESC LIMIT 1),
 		(SELECT COUNT(*) FROM task_comments WHERE task_comments.task_id = tasks.id),
 		(SELECT body FROM task_comments WHERE task_comments.task_id = tasks.id ORDER BY created_at_ms DESC LIMIT 1),
@@ -645,6 +646,7 @@ func (s *Store) PageTasks(ctx context.Context, filter TaskFilter) ([]*domain.Tas
 		(SELECT COUNT(*) FROM runs WHERE runs.task_id = tasks.id AND runs.status IN ('queued','leased','preparing','running','waiting_approval','finalizing')),
 		(SELECT COUNT(*) FROM runs WHERE runs.task_id = tasks.id AND runs.status = 'failed'),
 		(SELECT COUNT(*) FROM runs WHERE runs.task_id = tasks.id AND runs.status = 'succeeded'),
+		(SELECT status FROM runs WHERE runs.task_id = tasks.id AND runs.status IN ('succeeded','failed','cancelled') ORDER BY COALESCE(ended_at_ms, created_at_ms) DESC LIMIT 1),
 		(SELECT agent_id FROM runs WHERE runs.task_id = tasks.id AND runs.status IN ('queued','leased','preparing','running','waiting_approval') ORDER BY started_at_ms DESC LIMIT 1),
 		(SELECT COUNT(*) FROM task_comments WHERE task_comments.task_id = tasks.id),
 		(SELECT body FROM task_comments WHERE task_comments.task_id = tasks.id ORDER BY created_at_ms DESC LIMIT 1),
@@ -1008,11 +1010,12 @@ func scanTask(sc interface{ Scan(...any) error }) (*domain.Task, error) {
 		activeAgent              sql.NullString
 		lastComment              sql.NullString
 		lastCommentBy            sql.NullString
+		lastFinished             sql.NullString
 	)
 	err := sc.Scan(&t.ID, &t.WorkspaceID, &t.Provider, &t.Instance, &t.WorkType, &t.WorkID, &t.URL, &t.Revision,
 		&t.Title, &t.Body, &labels, &t.Author, &t.Assignee, &t.AssigneeAgentID, &t.AssigneeGroupID, &t.AssigneeMemberID, &t.Origin, &t.Status, &t.PlatformState, &t.PlatformStateGroup, &t.ExecutionState, &created, &updated, &synced,
 		&t.InboxState, &readAt, &t.IterationID, &doneAt, &t.ParentID, &autoDispatched,
-		&t.RunCount, &t.ActiveRuns, &t.FailedRuns, &t.Succeeded,
+		&t.RunCount, &t.ActiveRuns, &t.FailedRuns, &t.Succeeded, &lastFinished,
 		&activeAgent, &t.CommentCount, &lastComment, &lastCommentBy)
 	if err == sql.ErrNoRows {
 		return nil, nil
@@ -1020,7 +1023,9 @@ func scanTask(sc interface{ Scan(...any) error }) (*domain.Task, error) {
 	if err != nil {
 		return nil, err
 	}
-	t.ReadyToClose = t.RunCount > 0 && t.ActiveRuns == 0 && t.FailedRuns == 0 && t.Succeeded > 0
+	// The latest outcome counts: a run that failed and was tried again, or a
+	// group that recovered, should not keep the task from being closed.
+	t.ReadyToClose = t.ActiveRuns == 0 && domain.RunStatus(lastFinished.String) == domain.RunSucceeded
 	_ = json.Unmarshal([]byte(labels), &t.Labels)
 	t.CreatedAt = fromMS(created)
 	t.UpdatedAt = fromMS(updated)

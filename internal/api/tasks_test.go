@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/OpenSlash/tandemesh/internal/config"
 	"github.com/OpenSlash/tandemesh/internal/domain"
@@ -99,6 +101,21 @@ func TestTaskProjectionAndRun(t *testing.T) {
 	readyTask, _ := st.GetTask(ctx, task.ID)
 	if !readyTask.ReadyToClose || readyTask.Succeeded != 1 || readyTask.ActiveRuns != 0 {
 		t.Fatalf("ready task = %+v", readyTask)
+	}
+	// A later failure takes readiness away; a success after it gives it back.
+	for i, status := range []domain.RunStatus{domain.RunFailed, domain.RunSucceeded} {
+		again := &domain.Run{ID: fmt.Sprintf("run_again_%d", i), TaskID: task.ID, AgentID: "codex", Prompt: "again"}
+		if err := st.CreateRun(ctx, again); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(2 * time.Millisecond)
+		if ok, err := st.UpdateStatus(ctx, again.ID, domain.RunQueued, status, "", ""); err != nil || !ok {
+			t.Fatalf("finish run: %v %v", ok, err)
+		}
+		got, _ := st.GetTask(ctx, task.ID)
+		if got.ReadyToClose != (status == domain.RunSucceeded) {
+			t.Fatalf("after a %s run: ready = %v", status, got.ReadyToClose)
+		}
 	}
 
 	team, _ := json.Marshal(map[string]any{
