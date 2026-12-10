@@ -612,7 +612,7 @@ func TestFinishedGroupWorkOpensADraftPullRequest(t *testing.T) {
 	}
 	srv.AdvanceGroupRuns(ctx)
 	working, _ := st.GetGroupRun(ctx, gr.ID)
-	finishRun(t, st, working.Assignments[0].RunID, domain.RunSucceeded, "Fixed.")
+	finishRun(t, st, working.Assignments[0].RunID, domain.RunSucceeded, "根因：缓存键缺少租户。已修复并补测试。")
 	srv.AdvanceGroupRuns(ctx)
 
 	done, _ := st.GetGroupRun(ctx, gr.ID)
@@ -620,7 +620,7 @@ func TestFinishedGroupWorkOpensADraftPullRequest(t *testing.T) {
 		t.Fatalf("finished run = %+v", done)
 	}
 	job, _ := st.GetGitJob(ctx, done.PublishJobID)
-	if job.Action != "publish" || job.MachineID != "mac" || job.Path != "/runs/plan/workspace" || !strings.HasPrefix(job.Message, task.Title) {
+	if job.Action != "publish" || job.MachineID != "mac" || job.Path != "/runs/plan/workspace" || !strings.HasPrefix(job.Message, task.Title+"\n\n根因：缓存键缺少租户。") {
 		t.Fatalf("publish job = %+v", job)
 	}
 	srv.AdvanceGroupRuns(ctx)

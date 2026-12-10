@@ -44,7 +44,7 @@ func (s *Server) publishGroupWork(ctx context.Context, gr *domain.GroupRun) {
 		MachineID:  run.MachineID,
 		Path:       wt.Path,
 		Action:     publishAction,
-		Message:    publishMessage(task),
+		Message:    publishMessage(task, s.groupSummary(ctx, gr)),
 	})
 	if err != nil {
 		fail(err.Error())
@@ -53,17 +53,40 @@ func (s *Server) publishGroupWork(ctx context.Context, gr *domain.GroupRun) {
 	gr.PublishJobID = job.ID
 }
 
-// publishMessage is the commit message, which also fills the pull request.
-func publishMessage(task *domain.Task) string {
+// publishMessage is the commit message and the pull request: the task's
+// title, then the group's summary, which says what changed and why.
+func publishMessage(task *domain.Task, summary string) string {
 	title := strings.TrimSpace(task.Title)
 	if title == "" {
 		title = "Work on " + task.ID
 	}
 	msg := title
+	if summary != "" {
+		msg += "\n\n" + summary
+	}
 	if task.URL != "" {
 		msg += "\n\nRefs: " + task.URL
 	}
 	return msg
+}
+
+// groupSummary describes the work for the pull request: the summary step's
+// reply, or with one part done and so no summary, that part's own report.
+// Its machine-readable block is dropped.
+func (s *Server) groupSummary(ctx context.Context, gr *domain.GroupRun) string {
+	runID := gr.SummaryRunID
+	if runID == "" {
+		parts := doneParts(gr)
+		if len(parts) == 0 {
+			return ""
+		}
+		runID = parts[len(parts)-1].RunID
+	}
+	output, done, err := s.runResult(ctx, runID, "summary")
+	if !done || err != nil {
+		return ""
+	}
+	return strings.TrimSpace(jsonBlock.ReplaceAllString(trimOutput(output), ""))
 }
 
 // groupPublished records what the publish job did on its group run and

@@ -88,8 +88,11 @@ func runGitJob(ctx context.Context, c *http.Client, plane, dataDir, gitPath stri
 	case "publish":
 		// A group's finished work: commit what is left, push, open a draft.
 		if _, err = svc.Ship(ctx, path, job.Message); err == nil {
+			// The message's first line titles the pull request; the rest,
+			// the group's summary, describes it.
+			title, body, _ := strings.Cut(job.Message, "\n")
 			var url string
-			url, err = svc.CreatePR(ctx, path)
+			url, err = svc.CreateDraftPR(ctx, path, strings.TrimSpace(title), strings.TrimSpace(body))
 			result = map[string]string{"url": url}
 		}
 	case "pr_status":

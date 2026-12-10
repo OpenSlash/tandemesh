@@ -84,8 +84,10 @@ reads the implementer's changes and a second round builds on the first; members 
 machine get their own worktree. The repository is cloned once into `~/.tandemesh/repos/` on the machine
 (a GitHub `owner/name` goes through `gh`, so it uses your sign-in), and the worktree lives under
 `~/.tandemesh/` on a `tandemesh/…` branch. When the flow ends with work done, Tandemesh commits what is left, pushes the
-branch and opens a **draft** pull request, linked on the task. You review and merge it; Tandemesh
-never merges. This needs `gh` signed in on that machine (`glab` for GitLab) and push access to the
+branch and opens a **draft** pull request, linked on the task. The pull request is titled after the
+task and described by the group's summary, or by the one member's report when only one did the
+work. If a pull request for the branch is already open, it is linked as it is. You review and merge
+it; Tandemesh never merges. This needs `gh` signed in on that machine (`glab` for GitLab) and push access to the
 repository. A task with no repository works in the workspace's folder in place and is not published.
 
 A group works in that order unless you give it a **Flow** of its own on its page: steps of the

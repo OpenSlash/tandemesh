@@ -193,6 +193,12 @@ func (s *Service) Ship(ctx context.Context, dir, message string) (Status, error)
 // or the Bitbucket API. Drafts keep the decision to review and merge with a
 // person: Tandemesh never merges.
 func (s *Service) CreatePR(ctx context.Context, dir string) (string, error) {
+	return s.CreateDraftPR(ctx, dir, "", "")
+}
+
+// CreateDraftPR opens a draft pull request titled title with body; an empty
+// title fills both from the commits. GitLab and Bitbucket always fill.
+func (s *Service) CreateDraftPR(ctx context.Context, dir, title, body string) (string, error) {
 	status, err := s.Inspect(ctx, dir)
 	if err != nil {
 		return "", err
@@ -204,7 +210,13 @@ func (s *Service) CreatePR(ctx context.Context, dir string) (string, error) {
 	}
 	runCtx, cancel := context.WithTimeout(ctx, 120*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(runCtx, s.GH, "pr", "create", "--draft", "--fill", "--head", status.Branch)
+	args := []string{"pr", "create", "--draft", "--head", status.Branch}
+	if title != "" {
+		args = append(args, "--title", title, "--body", body)
+	} else {
+		args = append(args, "--fill")
+	}
+	cmd := exec.CommandContext(runCtx, s.GH, args...)
 	cmd.Dir = dir
 	out, err := cmd.CombinedOutput()
 	if err != nil {

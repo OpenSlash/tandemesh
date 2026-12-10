@@ -159,7 +159,42 @@ func TestCreatePRReusesAnOpenPullRequest(t *testing.T) {
 	}
 	svc := New()
 	svc.GH = gh
-	if url, err := svc.CreatePR(context.Background(), work); err != nil || url != "https://github.com/acme/api/pull/7" {
+	if url, err := svc.CreateDraftPR(context.Background(), work, "Fix paging", "根因"); err != nil || url != "https://github.com/acme/api/pull/7" {
 		t.Fatalf("create = %q, %v", url, err)
+	}
+}
+
+func TestCreateDraftPRUsesTheGivenDescription(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not available")
+	}
+	root := t.TempDir()
+	work := filepath.Join(root, "work")
+	if err := os.Mkdir(work, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	git(t, work, "init", "-b", "feature")
+	git(t, work, "config", "user.name", "Test")
+	git(t, work, "config", "user.email", "test@example.com")
+	git(t, work, "remote", "add", "origin", "https://github.com/acme/api.git")
+	git(t, work, "commit", "--allow-empty", "-m", "init")
+	argsFile := filepath.Join(root, "args")
+	gh := filepath.Join(root, "gh")
+	script := "#!/bin/sh\nfor a in \"$@\"; do echo \"$a\"; done > " + argsFile + "\necho https://github.com/acme/api/pull/3\n"
+	if err := os.WriteFile(gh, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	svc := New()
+	svc.GH = gh
+	if _, err := svc.CreateDraftPR(context.Background(), work, "Fix paging", "根因：偏移量\n测试：通过"); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(argsFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	args := string(raw)
+	if !strings.Contains(args, "--title\nFix paging\n--body\n根因：偏移量\n测试：通过") || strings.Contains(args, "--fill") {
+		t.Fatalf("gh args = %q", args)
 	}
 }
