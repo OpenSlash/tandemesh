@@ -91,8 +91,11 @@ changes nothing. While the plan waits, the chat says so at its top with a way ba
 decision; **Take the last reply back to decide** puts the lead's last answer in the box, to
 approve with or send back. Members start
 only after an approval. When the task names a repository, the members work in one worktree, so the reviewer
-reads the implementer's changes and a second round builds on the first; members on another
-machine get their own worktree. The repository is cloned once into `~/.tandemesh/repos/` on the machine
+reads the implementer's changes and a second round builds on the first. When the next member's
+agent runs on another machine, the machine with the work commits it and pushes the branch, and
+the member continues from that branch there; parts of one step that span machines then run one
+after another. A member whose agent may run anywhere works on the machine that has the work.
+The commits pushed this way end up in the pull request. The repository is cloned once into `~/.tandemesh/repos/` on the machine
 (a GitHub `owner/name` goes through `gh`, so it uses your sign-in), and the worktree lives under
 `~/.tandemesh/` on a `tandemesh/…` branch. When the flow ends with work done, Tandemesh commits what is left, pushes the
 branch and opens a **draft** pull request, linked on the task. The pull request is titled after the

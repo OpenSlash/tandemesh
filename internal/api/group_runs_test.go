@@ -937,3 +937,94 @@ func TestGroupResultIsCommentedOnce(t *testing.T) {
 		t.Fatalf("opted-out binding queued %d", len(got))
 	}
 }
+
+// A member on another machine continues from the branch: the machine with
+// the group's worktree pushes it first, and the member's worktree becomes
+// the group's.
+func TestMemberOnAnotherMachineContinuesFromTheBranch(t *testing.T) {
+	ts, st, srv := newGroupTestServer(t)
+	ctx := t.Context()
+	for id, machine := range map[string]string{"claude": "mac", "codex": "pc"} {
+		if err := st.UpsertAgent(ctx, &domain.Agent{ID: id, WorkspaceID: "ws_default", Name: id, Backend: id, MachineID: machine}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	group := groupWithMembers(t, ts.URL, [2]string{"claude", "lead"}, [2]string{"codex", "implementer"})
+	task := importTask(t, ts.URL, "606")
+	gr := postJSON[domain.GroupRun](t, ts.URL+"/api/v1/tasks/"+task.ID+"/group-runs", map[string]any{"groupId": group.ID, "repo": "acme/api"})
+	if _, ok, err := st.AssignRun(ctx, gr.PlanRunID, "mac", time.Now().Add(time.Minute)); err != nil || !ok {
+		t.Fatalf("assign plan: ok=%v err=%v", ok, err)
+	}
+	if err := st.MarkWorktreeReady(ctx, gr.PlanRunID, "/mac/plan/workspace", "tandemesh/plan"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.AppendEvent(ctx, gr.PlanRunID, "agent.message.complete", map[string]any{"role": "assistant", "text": "```json\n" + `{"kind": "bug", "assignments": [{"agentId": "codex", "task": "fix it"}]}` + "\n```"}); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := st.UpdateStatus(ctx, gr.PlanRunID, domain.RunLeased, domain.RunSucceeded, "", ""); err != nil || !ok {
+		t.Fatalf("finish plan: ok=%v err=%v", ok, err)
+	}
+	srv.AdvanceGroupRuns(ctx)
+
+	waiting, _ := st.GetGroupRun(ctx, gr.ID)
+	if waiting.HandoffJobID == "" || len(waiting.Assignments) != 1 || waiting.Assignments[0].RunID != "" {
+		t.Fatalf("member started before the hand-over: %+v", waiting)
+	}
+	job, _ := st.GetGitJob(ctx, waiting.HandoffJobID)
+	if job == nil || job.Action != handoffAction || job.MachineID != "mac" || job.Path != "/mac/plan/workspace" {
+		t.Fatalf("hand-over job = %+v", job)
+	}
+	srv.AdvanceGroupRuns(ctx)
+	if still, _ := st.GetGroupRun(ctx, gr.ID); still.Assignments[0].RunID != "" {
+		t.Fatal("member started while the push was pending")
+	}
+
+	if err := st.FinishGitJob(ctx, job.ID, "succeeded", "{}", ""); err != nil {
+		t.Fatal(err)
+	}
+	srv.AdvanceGroupRuns(ctx)
+	moved, _ := st.GetGroupRun(ctx, gr.ID)
+	member, _ := st.GetRun(ctx, moved.Assignments[0].RunID)
+	if member == nil || member.Base != "origin/tandemesh/plan" || member.Branch != "tandemesh/plan" {
+		t.Fatalf("member run = %+v", member)
+	}
+	if moved.WorktreeRunID != member.ID || moved.HandoffJobID != "" {
+		t.Fatalf("the group's worktree did not move: %+v", moved)
+	}
+}
+
+// A push that fails stops the group with the reason.
+func TestFailedHandOverStopsTheGroup(t *testing.T) {
+	ts, st, srv := newGroupTestServer(t)
+	ctx := t.Context()
+	for id, machine := range map[string]string{"claude": "mac", "codex": "pc"} {
+		if err := st.UpsertAgent(ctx, &domain.Agent{ID: id, WorkspaceID: "ws_default", Name: id, Backend: id, MachineID: machine}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	group := groupWithMembers(t, ts.URL, [2]string{"claude", "lead"}, [2]string{"codex", "implementer"})
+	task := importTask(t, ts.URL, "607")
+	gr := postJSON[domain.GroupRun](t, ts.URL+"/api/v1/tasks/"+task.ID+"/group-runs", map[string]any{"groupId": group.ID, "repo": "acme/api"})
+	if _, ok, err := st.AssignRun(ctx, gr.PlanRunID, "mac", time.Now().Add(time.Minute)); err != nil || !ok {
+		t.Fatalf("assign plan: ok=%v err=%v", ok, err)
+	}
+	if err := st.MarkWorktreeReady(ctx, gr.PlanRunID, "/mac/plan/workspace", "tandemesh/plan"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.AppendEvent(ctx, gr.PlanRunID, "agent.message.complete", map[string]any{"role": "assistant", "text": "```json\n" + `{"kind": "bug", "assignments": [{"agentId": "codex", "task": "fix it"}]}` + "\n```"}); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := st.UpdateStatus(ctx, gr.PlanRunID, domain.RunLeased, domain.RunSucceeded, "", ""); err != nil || !ok {
+		t.Fatalf("finish plan: ok=%v err=%v", ok, err)
+	}
+	srv.AdvanceGroupRuns(ctx)
+	waiting, _ := st.GetGroupRun(ctx, gr.ID)
+	if err := st.FinishGitJob(ctx, waiting.HandoffJobID, "failed", "", "permission denied"); err != nil {
+		t.Fatal(err)
+	}
+	srv.AdvanceGroupRuns(ctx)
+	failed, _ := st.GetGroupRun(ctx, gr.ID)
+	if failed.Status != domain.GroupRunFailed || !strings.Contains(failed.Error, "permission denied") {
+		t.Fatalf("group = %+v", failed)
+	}
+}

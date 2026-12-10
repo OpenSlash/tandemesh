@@ -378,6 +378,9 @@ func (s *Server) stepPlan(ctx context.Context, gr *domain.GroupRun, task *domain
 			prompt += "\n\nA person reviewed your previous plan and asked for changes:\n" + gr.Feedback + "\n"
 		}
 		run, err := s.memberRun(ctx, gr, task, planner, domain.RoleLead, prompt)
+		if errors.Is(err, errHandingOff) {
+			return false, nil
+		}
 		if err != nil {
 			return false, err
 		}
@@ -674,7 +677,7 @@ func (s *Server) stepWork(ctx context.Context, gr *domain.GroupRun, task *domain
 	if err != nil {
 		return false, err
 	}
-	sequential := gr.Sequential && step.AgentID == ""
+	sequential := (gr.Sequential && step.AgentID == "") || s.crossesMachines(ctx, gr)
 	var before []domain.GroupAssignment
 	for i := range gr.Assignments {
 		a := &gr.Assignments[i]
@@ -726,6 +729,9 @@ func (s *Server) stepWork(ctx context.Context, gr *domain.GroupRun, task *domain
 		}
 		prompt += memoryHint
 		run, err := s.memberRun(ctx, gr, task, a.AgentID, role, prompt)
+		if errors.Is(err, errHandingOff) {
+			return false, nil
+		}
 		if err != nil {
 			return false, err
 		}
@@ -822,6 +828,9 @@ func (s *Server) stepReview(ctx context.Context, gr *domain.GroupRun, task *doma
 		}
 		prompt := t.brief(reviewer, domain.RoleReviewer) + "\nTask:\n" + base + "\n" + approvalNote(gr) + "\nYour teammates' results:\n" + results + "\n" + reviewInstructions + memoryHint
 		run, err := s.memberRun(ctx, gr, task, reviewer, domain.RoleReviewer, prompt)
+		if errors.Is(err, errHandingOff) {
+			return false, nil
+		}
 		if err != nil {
 			return false, err
 		}
@@ -859,7 +868,10 @@ func (s *Server) stepReview(ctx context.Context, gr *domain.GroupRun, task *doma
 
 const reviewInstructions = `Review the work against the task: check it is correct and complete, not how
 it is phrased. Your teammates' code changes are in your working directory:
-read them with git status and git diff. End with exactly one line:
+read them with git status and git diff. Work handed over from another
+machine is already committed on this branch, so also compare it with the
+base: git log origin/HEAD..HEAD and git diff origin/HEAD...HEAD. End with
+exactly one line:
 VERDICT: APPROVED
 or
 VERDICT: CHANGES followed by what must change.`
@@ -915,6 +927,9 @@ func (s *Server) stepSummary(ctx context.Context, gr *domain.GroupRun, task *dom
 		}
 		prompt += memoryHint
 		run, err := s.memberRun(ctx, gr, task, author, domain.RoleLead, prompt)
+		if errors.Is(err, errHandingOff) {
+			return false, nil
+		}
 		if err != nil {
 			return false, err
 		}
@@ -979,12 +994,24 @@ func (s *Server) assignmentResults(ctx context.Context, items []domain.GroupAssi
 // memberRun starts a member's run in the group's worktree: the first run
 // with a repository makes it and later runs work in it, so a reviewer reads
 // the implementer's changes and a second round builds on the first.
+//
+// A member on another machine first waits for the work to be handed over
+// (errHandingOff); see handOver.
 func (s *Server) memberRun(ctx context.Context, gr *domain.GroupRun, task *domain.Task, agentID, role, prompt string) (*domain.Run, error) {
-	run, err := s.createTaskRun(ctx, task, agentID, role, gr.Repo, "", prompt)
+	h, err := s.handOver(ctx, gr, task, agentID)
 	if err != nil {
 		return nil, err
 	}
-	if gr.Repo != "" && gr.WorktreeRunID == "" {
+	run, err := s.newTaskRun(ctx, task, agentID, role, gr.Repo, h.base, h.branch, prompt, "")
+	if err != nil {
+		return nil, err
+	}
+	if h.pinTo != "" {
+		if err := s.store.PinRun(ctx, run.ID, h.pinTo); err != nil {
+			s.log.Warn("pin member run to the group's machine", "run", run.ID, "err", err)
+		}
+	}
+	if gr.Repo != "" && (gr.WorktreeRunID == "" || h.moves) {
 		gr.WorktreeRunID = run.ID
 	}
 	return run, nil

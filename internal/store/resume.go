@@ -197,3 +197,11 @@ func (s *Store) requeue(ctx context.Context, r *domain.Run, planned bool, p Requ
 	}
 	return res, nil
 }
+
+// PinRun makes a queued run wait for machineID, with no deadline: a group
+// member whose agent may run anywhere works where the group's worktree is.
+func (s *Store) PinRun(ctx context.Context, id, machineID string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE runs SET affinity_machine_id = ?, affinity_until_ms = 0
+		WHERE id = ? AND status = 'queued'`, machineID, id)
+	return err
+}

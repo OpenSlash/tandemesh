@@ -156,6 +156,7 @@ type groupRunState struct {
 	PullRequest  string                   `json:"pullRequest,omitempty"`
 	PublishError string                   `json:"publishError,omitempty"`
 	ApprovalNote string                   `json:"approvalNote,omitempty"`
+	HandoffJob   string                   `json:"handoffJobId,omitempty"`
 }
 
 func groupRunStateOf(r *domain.GroupRun) string {
@@ -164,7 +165,7 @@ func groupRunStateOf(r *domain.GroupRun) string {
 		PlanRunID: r.PlanRunID, ReviewRunID: r.ReviewRunID, SummaryRunID: r.SummaryRunID, Feedback: r.Feedback, Error: r.Error, Kind: r.Kind, GateID: r.GateID, WorktreeRun: r.WorktreeRunID,
 		Flow: r.Flow, Step: r.Step, Planned: r.Planned,
 		PublishJob: r.PublishJobID, PullRequest: r.PullRequest, PublishError: r.PublishError,
-		ApprovalNote: r.ApprovalNote,
+		ApprovalNote: r.ApprovalNote, HandoffJob: r.HandoffJobID,
 	})
 	return string(raw)
 }
@@ -207,7 +208,7 @@ func scanGroupRun(row interface{ Scan(...any) error }) (*domain.GroupRun, error)
 	r.Kind, r.GateID, r.WorktreeRunID = st.Kind, st.GateID, st.WorktreeRun
 	r.Flow, r.Step, r.Planned = st.Flow, st.Step, st.Planned
 	r.PublishJobID, r.PullRequest, r.PublishError = st.PublishJob, st.PullRequest, st.PublishError
-	r.ApprovalNote = st.ApprovalNote
+	r.ApprovalNote, r.HandoffJobID = st.ApprovalNote, st.HandoffJob
 	if r.Assignments == nil {
 		r.Assignments = []domain.GroupAssignment{}
 	}

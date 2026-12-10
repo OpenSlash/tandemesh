@@ -788,6 +788,9 @@ type GroupRun struct {
 	// request for the shared worktree once the flow ends. PullRequest is its
 	// URL; PublishError says why it could not be opened. People merge.
 	PublishJobID string `json:"publishJobId,omitempty"`
+	// HandoffJobID pushes the group's work from the machine that holds it,
+	// so a member on another machine can continue from the branch.
+	HandoffJobID string `json:"handoffJobId,omitempty"`
 	PullRequest  string `json:"pullRequest,omitempty"`
 	PublishError string `json:"publishError,omitempty"`
 	// Flow is the flow this run follows, fixed when it starts; Step indexes

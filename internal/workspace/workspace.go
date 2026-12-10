@@ -99,6 +99,10 @@ func (m *Manager) Prepare(ctx context.Context, req Request) (*Workspace, error) 
 		base = "main"
 	}
 	if _, err := m.git(ctx, cache, "rev-parse", "--verify", "--quiet", base+"^{commit}"); err != nil {
+		if handedOver(base) {
+			// Starting from the default branch would drop the work handed over.
+			return nil, fmt.Errorf("handed-over branch %s is not on the remote", base)
+		}
 		if out2, err2 := m.git(ctx, cache, "rev-parse", "--verify", "--quiet", "HEAD^{commit}"); err2 != nil {
 			return nil, fmt.Errorf("resolve base %q: %w: %s", base, err, strings.TrimSpace(out2))
 		}
@@ -156,6 +160,10 @@ func (m *Manager) PrepareSession(ctx context.Context, req Request) (*Workspace, 
 		base = "main"
 	}
 	if _, err := m.git(ctx, cache, "rev-parse", "--verify", "--quiet", base+"^{commit}"); err != nil {
+		if handedOver(base) {
+			// Starting from the default branch would drop the work handed over.
+			return nil, fmt.Errorf("handed-over branch %s is not on the remote", base)
+		}
 		if out2, err2 := m.git(ctx, cache, "rev-parse", "--verify", "--quiet", "HEAD^{commit}"); err2 != nil {
 			return nil, fmt.Errorf("resolve base %q: %w: %s", base, err, strings.TrimSpace(out2))
 		}
@@ -169,6 +177,14 @@ func (m *Manager) PrepareSession(ctx context.Context, req Request) (*Workspace, 
 
 	dir := filepath.Join(m.Root, "sessions", req.RunID, "workspace")
 	if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil {
+		// A base on origin is a group's work handed over from another
+		// machine: the session's old checkout is behind it. What this
+		// session did before was pushed when the work left this machine.
+		if handedOver(req.Base) {
+			if out, err := m.git(ctx, dir, "checkout", "--force", "-B", branch, base); err != nil {
+				return nil, fmt.Errorf("take over %s: %w: %s", base, err, strings.TrimSpace(out))
+			}
+		}
 		return &Workspace{Dir: dir, Branch: branch, Repo: cache}, nil
 	}
 	if err := m.removeWorktree(ctx, cache, dir); err != nil {
@@ -184,6 +200,12 @@ func (m *Manager) PrepareSession(ctx context.Context, req Request) (*Workspace, 
 		return nil, fmt.Errorf("worktree setup: %w", err)
 	}
 	return &Workspace{Dir: dir, Branch: branch, Repo: cache}, nil
+}
+
+// handedOver tells whether base names a branch pushed from another machine
+// for this run to continue.
+func handedOver(base string) bool {
+	return strings.HasPrefix(strings.TrimSpace(base), "origin/")
 }
 
 // Cleanup removes a run's worktree. Missing workspaces are not an error.

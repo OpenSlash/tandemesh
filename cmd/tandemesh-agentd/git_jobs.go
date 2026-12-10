@@ -95,6 +95,12 @@ func runGitJob(ctx context.Context, c *http.Client, plane, dataDir, gitPath stri
 			url, err = svc.CreateDraftPR(ctx, path, strings.TrimSpace(title), strings.TrimSpace(body))
 			result = map[string]string{"url": url}
 		}
+	case "handoff":
+		// A group member on another machine continues from this branch:
+		// commit what is left and push it, without opening anything.
+		var status gitops.Status
+		status, err = svc.Ship(ctx, path, job.Message)
+		result = status
 	case "pr_status":
 		var state gitops.PRState
 		state, err = svc.PRStatus(ctx, path)

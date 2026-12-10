@@ -363,10 +363,19 @@ func (s *Server) createTaskRun(ctx context.Context, task *domain.Task, agent, ro
 }
 
 func (s *Server) createTaskRunModel(ctx context.Context, task *domain.Task, agent, role, repo, base, prompt, model string) (*domain.Run, error) {
+	return s.newTaskRun(ctx, task, agent, role, repo, base, "", prompt, model)
+}
+
+// newTaskRun creates a task's run. An empty branch names a new one after
+// the run; a group member continuing handed-over work names the group's.
+func (s *Server) newTaskRun(ctx context.Context, task *domain.Task, agent, role, repo, base, branch, prompt, model string) (*domain.Run, error) {
 	if prefix := s.instructionsPrompt(ctx, task.WorkspaceID, agent); prefix != "" {
 		prompt = prefix + "\n\n" + prompt
 	}
 	id := "run_" + ulid.Make().String()
+	if branch == "" {
+		branch = brand.BranchPrefix() + id[len(id)-8:]
+	}
 	run := &domain.Run{
 		ID:          id,
 		WorkspaceID: task.WorkspaceID,
@@ -381,7 +390,7 @@ func (s *Server) createTaskRunModel(ctx context.Context, task *domain.Task, agen
 		Status:    domain.RunQueued,
 		Repo:      repo,
 		Base:      base,
-		Branch:    brand.BranchPrefix() + id[len(id)-8:],
+		Branch:    branch,
 		Prompt:    prompt,
 		Model:     model,
 		SessionID: s.ensureTaskRunSession(ctx, task, agent, repo, base),

@@ -148,3 +148,60 @@ func TestCloneSourceResolvesGitHubShorthand(t *testing.T) {
 		}
 	}
 }
+
+// A group's work moves between machines through its branch: each machine
+// starts from what the previous one pushed, and a machine coming back to
+// a session it worked in before takes the newer branch over.
+func TestHandedOverWorkMovesBetweenMachines(t *testing.T) {
+	git := gitBin(t)
+	source := t.TempDir()
+	initRepo(t, git, source)
+	ctx := context.Background()
+	run := func(dir string, args ...string) {
+		t.Helper()
+		cmd := exec.Command(git, args...)
+		cmd.Dir = dir
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+	}
+	commitAndPush := func(dir, file string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, file), []byte(file+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		run(dir, "add", "-A")
+		run(dir, "-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-m", file)
+		run(dir, "push", "-u", "origin", "HEAD")
+	}
+	const branch = "tandemesh/grp1"
+	machineA := New(filepath.Join(t.TempDir(), "a"), git, time.Hour, nil)
+	machineB := New(filepath.Join(t.TempDir(), "b"), git, time.Hour, nil)
+
+	a, err := machineA.PrepareSession(ctx, Request{RunID: "ses_A", Repo: source, Base: "main", Branch: branch})
+	if err != nil {
+		t.Fatal(err)
+	}
+	commitAndPush(a.Dir, "a.txt")
+
+	b, err := machineB.Prepare(ctx, Request{RunID: "run_B", Repo: source, Base: "origin/" + branch, Branch: branch})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(b.Dir, "a.txt")); err != nil {
+		t.Fatalf("machine B lacks the handed-over work: %v", err)
+	}
+	commitAndPush(b.Dir, "b.txt")
+
+	back, err := machineA.PrepareSession(ctx, Request{RunID: "ses_A", Repo: source, Base: "origin/" + branch, Branch: branch})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(back.Dir, "b.txt")); err != nil {
+		t.Fatalf("machine A did not take the newer branch over: %v", err)
+	}
+
+	if _, err := machineB.Prepare(ctx, Request{RunID: "run_C", Repo: source, Base: "origin/tandemesh/missing", Branch: "x"}); err == nil {
+		t.Fatal("a missing handed-over branch fell back to the default branch")
+	}
+}
