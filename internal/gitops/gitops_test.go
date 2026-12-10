@@ -137,3 +137,29 @@ func TestLastURLSkipsWarnings(t *testing.T) {
 		t.Fatalf("lastURL = %q", got)
 	}
 }
+
+func TestCreatePRReusesAnOpenPullRequest(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not available")
+	}
+	root := t.TempDir()
+	work := filepath.Join(root, "work")
+	if err := os.Mkdir(work, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	git(t, work, "init", "-b", "feature")
+	git(t, work, "config", "user.name", "Test")
+	git(t, work, "config", "user.email", "test@example.com")
+	git(t, work, "remote", "add", "origin", "https://github.com/acme/api.git")
+	git(t, work, "commit", "--allow-empty", "-m", "init")
+	gh := filepath.Join(root, "gh")
+	script := "#!/bin/sh\necho 'a pull request for branch \"feature\" into branch \"main\" already exists:'\necho https://github.com/acme/api/pull/7\nexit 1\n"
+	if err := os.WriteFile(gh, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	svc := New()
+	svc.GH = gh
+	if url, err := svc.CreatePR(context.Background(), work); err != nil || url != "https://github.com/acme/api/pull/7" {
+		t.Fatalf("create = %q, %v", url, err)
+	}
+}

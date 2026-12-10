@@ -208,6 +208,11 @@ func (s *Service) CreatePR(ctx context.Context, dir string) (string, error) {
 	cmd.Dir = dir
 	out, err := cmd.CombinedOutput()
 	if err != nil {
+		// The branch was just pushed, so an open pull request for it, such
+		// as one the agent opened itself, already shows the latest work.
+		if url := lastURL(string(out)); strings.Contains(string(out), "already exists") && strings.HasPrefix(url, "http") {
+			return url, nil
+		}
 		return "", fmt.Errorf("gh pr create: %w: %s", err, strings.TrimSpace(string(out)))
 	}
 	return lastURL(string(out)), nil
