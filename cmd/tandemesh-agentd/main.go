@@ -18,6 +18,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -286,10 +287,10 @@ func main() {
 		if *transport == "ws" {
 			if err := wsLoop(d, client, *plane, m.Token, m.ID, runner, *workdir, mgr, log); err != nil {
 				log.Warn("websocket transport ended; falling back to http", "err", err)
-				leaseLoop(ctx, d, client, *plane, m.ID, runner, *workdir, mgr, log)
+				leaseLoop(ctx, d, client, *plane, m.ID, *concurrency, runner, *workdir, mgr, log)
 			}
 		} else {
-			leaseLoop(ctx, d, client, *plane, m.ID, runner, *workdir, mgr, log)
+			leaseLoop(ctx, d, client, *plane, m.ID, *concurrency, runner, *workdir, mgr, log)
 		}
 	}()
 	<-ctx.Done()
@@ -421,59 +422,91 @@ func renewOnce(ctx context.Context, c *http.Client, plane, machineID string, r *
 	}
 }
 
-// leaseLoop takes one run at a time until ctx ends. A run in progress then
-// carries on under the drainer.
-func leaseLoop(ctx context.Context, d *drainer, c *http.Client, plane, machineID string, runner agent.Runner, workdir string, mgr *workspace.Manager, log *slog.Logger) {
+// leaseLoop takes up to slots runs at once until ctx ends: the plane leases
+// as many as the machine registered, and a run nobody takes expires. Runs in
+// progress then carry on under the drainer.
+func leaseLoop(ctx context.Context, d *drainer, c *http.Client, plane, machineID string, slots int, runner agent.Runner, workdir string, mgr *workspace.Manager, log *slog.Logger) {
 	events := &httpSink{c: c, plane: plane}
+	if slots < 1 {
+		slots = 1
+	}
+	free := make(chan struct{}, slots)
+	for range slots {
+		free <- struct{}{}
+	}
+	var mu sync.Mutex
+	inFlight := map[string]bool{}
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		default:
+		case <-free:
 		}
+		release := func() { free <- struct{}{} }
 		if d.asleep.Load() {
+			release()
 			sleepCtx(ctx, time.Second)
 			continue
 		}
 		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, plane+"/api/v1/agentd/lease?machineId="+machineID+"&wait=25s", nil)
 		resp, err := c.Do(req)
 		if err != nil {
+			release()
 			log.Warn("lease poll", "err", err)
-			time.Sleep(2 * time.Second)
+			sleepCtx(ctx, 2*time.Second)
 			continue
 		}
 		if resp.StatusCode == http.StatusNoContent {
 			resp.Body.Close()
+			release()
 			continue
 		}
 		if resp.StatusCode != http.StatusOK {
 			resp.Body.Close()
-			time.Sleep(2 * time.Second)
+			release()
+			sleepCtx(ctx, 2*time.Second)
 			continue
 		}
 		var r run
 		err = json.NewDecoder(resp.Body).Decode(&r)
 		resp.Body.Close()
 		if err != nil {
+			release()
 			log.Warn("decode lease", "err", err)
 			continue
 		}
+		mu.Lock()
+		taken := inFlight[r.ID]
+		if !taken {
+			inFlight[r.ID] = true
+		}
+		mu.Unlock()
+		if taken {
+			// The plane still lists a run just started as leased until its
+			// start report lands; ask again shortly.
+			release()
+			sleepCtx(ctx, 300*time.Millisecond)
+			continue
+		}
 		if reason := d.paused(); reason != "" {
+			mu.Lock()
+			delete(inFlight, r.ID)
+			mu.Unlock()
+			release()
 			reportInterrupt(ctx, c, plane, &r, reason, log)
 			continue
 		}
-		done := make(chan struct{})
 		untrack := d.track()
-		go func() {
-			defer close(done)
-			defer untrack()
+		go func(r run) {
+			defer func() {
+				mu.Lock()
+				delete(inFlight, r.ID)
+				mu.Unlock()
+				untrack()
+				release()
+			}()
 			execute(d.runContext(), events, &r, runner, workdir, mgr, c, plane, machineID, log)
-		}()
-		select {
-		case <-done:
-		case <-ctx.Done():
-			return
-		}
+		}(r)
 	}
 }
 

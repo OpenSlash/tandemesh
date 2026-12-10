@@ -84,7 +84,7 @@ func (p *resumePlane) startAgentd(t *testing.T, token string) (*agentdProc, *mac
 	proc := &agentdProc{net: net, d: newDrainer(), cancel: cancel, done: make(chan struct{})}
 	go func() {
 		defer close(proc.done)
-		leaseLoop(ctx, proc.d, c, p.url, m.ID, agent.NewMock(150*time.Millisecond), t.TempDir(), nil, p.log)
+		leaseLoop(ctx, proc.d, c, p.url, m.ID, 2, agent.NewMock(150*time.Millisecond), t.TempDir(), nil, p.log)
 	}()
 	return proc, m
 }
@@ -254,5 +254,39 @@ func TestSleepHandsRunBackAndWakeResumesIt(t *testing.T) {
 	}
 	if reason != "system_sleep" || !contains(p.eventTypes(t, "run_sleep"), domain.EventRunResumed) {
 		t.Fatalf("interrupt reason %q, events %v", reason, p.eventTypes(t, "run_sleep"))
+	}
+}
+
+// The plane leases as many runs as the machine registered; agentd runs them
+// side by side instead of leaving the second to expire.
+func TestAgentdRunsAsManyAsItRegistered(t *testing.T) {
+	p := startPlane(t)
+	proc, _ := p.startAgentd(t, "join")
+	defer proc.cancel()
+	ctx := context.Background()
+	for _, id := range []string{"run_a", "run_b"} {
+		if err := p.st.CreateRun(ctx, &domain.Run{ID: id, AgentID: "claude", Prompt: "fix it"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	done := func(r *domain.Run) bool { return r.Status == domain.RunSucceeded }
+	p.waitRun(t, "run_a", done)
+	p.waitRun(t, "run_b", done)
+	at := func(id, typ string) time.Time {
+		evs, err := p.st.ListEvents(ctx, id, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, ev := range evs {
+			if ev.Type == typ {
+				return ev.TS
+			}
+		}
+		t.Fatalf("%s has no %s", id, typ)
+		return time.Time{}
+	}
+	if !at("run_b", domain.EventRunStarted).Before(at("run_a", domain.EventRunFinished)) ||
+		!at("run_a", domain.EventRunStarted).Before(at("run_b", domain.EventRunFinished)) {
+		t.Fatal("runs ran one after the other")
 	}
 }
