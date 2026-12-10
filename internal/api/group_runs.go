@@ -525,7 +525,7 @@ pull request with your changes when the group finishes. Change the files, then
 
 // reportHint asks for the report a pull request is described with, marked
 // so the narration before it stays out.
-const reportHint = "end your reply with a line starting with `REPORT:` and, after it, a short report for the pull request: what changed, how it was checked, and what is still open.\n"
+const reportHint = "end your reply with a line starting with `REPORT:` and, after it, a short report for the pull request: what changed, how it was checked, and what is still open. Readers see it on the pull request itself, so leave out committing, pushing and opening it.\n"
 
 // reworkReport keeps a reworked part's report about the whole change: the
 // last report describes the pull request.
