@@ -466,6 +466,15 @@ type PullRequest struct {
 	Branch            string
 	Author            string
 	AuthorAssociation string
+	// The rest lets a pull request start automations; a reader that leaves
+	// HeadSHA empty only links pull requests to tasks.
+	HeadSHA  string
+	HeadRepo string // the repository the branch is in; a fork's differs
+	Base     string
+	Labels   []string
+	Draft    bool
+	MergedAt time.Time // zero unless merged
+	MergeSHA string
 }
 
 // Commit is a source-control commit that may reference a task.

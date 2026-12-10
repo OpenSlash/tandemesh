@@ -43,10 +43,7 @@ func (s *Server) githubAppWebhook(w http.ResponseWriter, r *http.Request) {
 	}
 	var pr githubAppPRPayload
 	if err := json.Unmarshal(body, &pr); err == nil && pr.PullRequest.Number > 0 {
-		deliveryID := s.recordAppDelivery(r.Context(), r.Header.Get("X-GitHub-Delivery"), "pull_request", body)
-		linked := s.linkGitHubPullRequestEvent(r.Context(), pr)
-		_ = s.store.UpdateWebhookDelivery(r.Context(), deliveryID, "accepted", "", "")
-		writeJSON(w, http.StatusAccepted, map[string]any{"linked": linked})
+		writeJSON(w, http.StatusAccepted, s.receivePullRequest(r.Context(), r.Header.Get("X-GitHub-Delivery"), "", body, nil))
 		return
 	}
 	var push githubAppPushPayload

@@ -78,6 +78,14 @@ func (a *Adapter) Verify(r *http.Request, body []byte) error {
 
 // Parse implements integration.Webhook.
 func (a *Adapter) Parse(body []byte) (integration.Event, error) {
+	var pull struct {
+		PullRequest struct {
+			HTMLURL string `json:"html_url"`
+		} `json:"pull_request"`
+	}
+	if err := json.Unmarshal(body, &pull); err == nil && pull.PullRequest.HTMLURL != "" {
+		return integration.Event{Delivery: pull.PullRequest.HTMLURL, Kind: "pull_request", Raw: body}, nil
+	}
 	p, err := ingress.ParseGitHub(body)
 	if err != nil {
 		return integration.Event{}, err

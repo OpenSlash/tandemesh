@@ -51,3 +51,22 @@ paste it.
 
 When a pull request is linked to a task, Tandemesh can comment the task link on it: turn on
 **Backlink** for the repository in the GitHub details.
+
+### Run an agent on pull requests
+
+An event automation with the trigger **Pull request (GitHub)** starts its agent on the pull
+requests of a bound repository: when one opens, for each push to it, and when it is merged. The
+agent is told the repository, number, head commit and merge commit. The other triggers, **Any
+event** included, are about issues.
+
+**Value** narrows it: comma-separated words, such as `deploy, 部署`. A pull request counts when one
+of them is its label or a whole word in its title; adding the label later counts too. Empty means
+every pull request.
+
+- Each commit starts one run. Reverting a label and adding it again does not start another.
+- Pull requests already there when the automation first sees the repository, or that change while
+  it is off, start nothing until their next push or merge. Changing the value starts over.
+- Drafts, pull requests closed without merging, and pull requests from forks whose author is not a
+  member or collaborator never start one.
+- A plane that GitHub cannot reach checks once a minute, looking at the 100 most recently updated
+  pull requests.

@@ -1606,6 +1606,13 @@ func (s *Store) ClaimIdempotency(ctx context.Context, key, runID string) (bool, 
 	return n == 1, nil
 }
 
+// IdempotencyClaimed reports whether a key has been claimed.
+func (s *Store) IdempotencyClaimed(ctx context.Context, key string) (bool, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM idempotency WHERE key = ?`, key).Scan(&n)
+	return n > 0, err
+}
+
 // Audit appends an audit record.
 func (s *Store) Audit(ctx context.Context, actor, action, target, ip string, meta map[string]any) error {
 	raw, _ := json.Marshal(meta)

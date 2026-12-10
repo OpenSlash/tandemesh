@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"time"
 
 	"github.com/oklog/ulid/v2"
 
@@ -22,9 +23,23 @@ type githubAppPRPayload struct {
 		Body    string `json:"body"`
 		State   string `json:"state"`
 		Merged  bool   `json:"merged"`
-		Head    struct {
-			Ref string `json:"ref"`
+		Draft   bool   `json:"draft"`
+		// MergedAt is null until merged, which decodes to the zero time.
+		MergedAt       time.Time `json:"merged_at"`
+		MergeCommitSHA string    `json:"merge_commit_sha"`
+		Labels         []struct {
+			Name string `json:"name"`
+		} `json:"labels"`
+		Head struct {
+			Ref  string `json:"ref"`
+			SHA  string `json:"sha"`
+			Repo struct {
+				FullName string `json:"full_name"`
+			} `json:"repo"`
 		} `json:"head"`
+		Base struct {
+			Ref string `json:"ref"`
+		} `json:"base"`
 		User struct {
 			Login string `json:"login"`
 		} `json:"user"`
@@ -57,6 +72,24 @@ type githubAppPushPayload struct {
 	} `json:"head_commit"`
 }
 
+func (p githubAppPRPayload) pullRequest() integration.PullRequest {
+	pr := p.PullRequest
+	state := pr.State
+	if pr.Merged {
+		state = "merged"
+	}
+	labels := make([]string, 0, len(pr.Labels))
+	for _, l := range pr.Labels {
+		labels = append(labels, l.Name)
+	}
+	return integration.PullRequest{
+		Number: pr.Number, URL: pr.HTMLURL, Title: pr.Title, Body: pr.Body,
+		State: state, Branch: pr.Head.Ref, Author: pr.User.Login, AuthorAssociation: pr.AuthorAssociation,
+		HeadSHA: pr.Head.SHA, HeadRepo: pr.Head.Repo.FullName, Base: pr.Base.Ref, Labels: labels,
+		Draft: pr.Draft, MergedAt: pr.MergedAt, MergeSHA: pr.MergeCommitSHA,
+	}
+}
+
 func (s *Server) linkGitHubPullRequestEvent(ctx context.Context, payload githubAppPRPayload) int {
 	if payload.Repository.FullName == "" || payload.PullRequest.Number == 0 {
 		return 0
@@ -71,16 +104,7 @@ func (s *Server) linkGitHubPullRequestEvent(ctx context.Context, payload githubA
 	if err != nil {
 		return 0
 	}
-	state := payload.PullRequest.State
-	if payload.PullRequest.Merged {
-		state = "merged"
-	}
-	pr := integration.PullRequest{
-		Number: payload.PullRequest.Number, URL: payload.PullRequest.HTMLURL,
-		Title: payload.PullRequest.Title, Body: payload.PullRequest.Body,
-		State: state, Branch: payload.PullRequest.Head.Ref,
-		Author: payload.PullRequest.User.Login, AuthorAssociation: payload.PullRequest.AuthorAssociation,
-	}
+	pr := payload.pullRequest()
 	linked := 0
 	for _, task := range tasks {
 		if !trustedPullRequest(binding, pr) || !taskKeyMatches(task, pr) {

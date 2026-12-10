@@ -351,6 +351,8 @@ const (
 	TriggerLabel   = "label"
 	TriggerAssign  = "assign"
 	TriggerComment = "comment"
+	// TriggerPullRequest is separate from TriggerAny, which is about issues.
+	TriggerPullRequest = "pull_request"
 )
 
 // Approval is a pending human decision for a tool call.

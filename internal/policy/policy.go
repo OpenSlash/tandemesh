@@ -47,6 +47,8 @@ func Match(b *domain.Automation, ev integration.Event) bool {
 			command = brand.Command()
 		}
 		return strings.HasPrefix(strings.ToLower(strings.TrimSpace(ev.Text)), strings.ToLower(command))
+	case domain.TriggerPullRequest:
+		return false // started by pull requests, never by an issue event
 	case "rule":
 		return matchRule(b.TriggerValue, ev)
 	}

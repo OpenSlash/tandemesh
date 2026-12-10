@@ -19,6 +19,7 @@ const TRIGGERS = [
   { value: 'label', labelKey: 'automations.triggerLabel' },
   { value: 'assign', labelKey: 'automations.triggerAssign' },
   { value: 'comment', labelKey: 'automations.triggerComment' },
+  { value: 'pull_request', labelKey: 'automations.triggerPullRequest' },
   { value: 'pipeline', labelKey: 'automations.triggerPipeline' },
   { value: 'rule', labelKey: 'automations.triggerRule' },
 ]

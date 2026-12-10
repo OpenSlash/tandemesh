@@ -2231,7 +2231,7 @@ components:
         schedule: { type: string, description: Standard 5-field cron }
         provider: { type: string }
         instance: { type: string }
-        triggerKind: { type: string, enum: [any, created, updated, label, assign, comment] }
+        triggerKind: { type: string, enum: [any, created, updated, label, assign, comment, pull_request] }
         triggerValue: { type: string }
         prompt: { type: string }
         repo: { type: string }

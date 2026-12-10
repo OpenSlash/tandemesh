@@ -99,6 +99,10 @@ func (s *Server) connectionWebhook(w http.ResponseWriter, r *http.Request, provi
 	if ev == nil {
 		return
 	}
+	if provider == "github" && ev.Kind == "pull_request" {
+		writeJSON(w, http.StatusAccepted, s.receivePullRequest(ctx, deliveryKey(r, *ev), conn.ID, body, nil))
+		return
+	}
 	bindings, _ := s.store.ListConnectionBindings(ctx, conn.ID)
 	automations, _ := s.store.ListConnectionAutomations(ctx, conn.ID)
 	if ev.Kind == "pipeline" || ev.Kind == "merge_request" {
@@ -221,6 +225,10 @@ func (s *Server) automationWebhook(w http.ResponseWriter, r *http.Request, provi
 	}
 	ad, ev := s.readEvent(w, r, provider, automation.ConnectionID, automation.ID, body)
 	if ev == nil {
+		return
+	}
+	if provider == "github" && ev.Kind == "pull_request" {
+		writeJSON(w, http.StatusAccepted, s.receivePullRequest(ctx, deliveryKey(r, *ev), automation.ID, body, automation))
 		return
 	}
 	if ev.Kind == "pipeline" || ev.Kind == "merge_request" {
