@@ -43,7 +43,7 @@ func (s *Server) commentGroupResult(ctx context.Context, gr *domain.GroupRun, bo
 		ID:       "wb_group_" + gr.ID,
 		RunID:    gr.PlanRunID,
 		Provider: task.Provider, ConnectionID: binding.ConnectionID, AccountID: binding.AccountID,
-		Action:   "comment",
+		Action: "comment",
 		Work: domain.WorkRef{
 			Provider: task.Provider, Instance: task.Instance, Type: task.WorkType, ID: task.WorkID, URL: task.URL,
 		},
