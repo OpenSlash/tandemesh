@@ -14,10 +14,15 @@ import (
 )
 
 type unixSession struct {
-	p    gopty.Pty
-	cmd  *gopty.Cmd
-	once sync.Once
+	p      gopty.Pty
+	cmd    *gopty.Cmd
+	once   sync.Once
+	ptyEnd sync.Once
 }
+
+// closePty closes the pseudo terminal once: Wait and Close both do, from
+// different goroutines, and the pty's own Close is not safe for that.
+func (s *unixSession) closePty() { s.ptyEnd.Do(func() { _ = s.p.Close() }) }
 
 // Start launches command inside a kernel pseudo terminal, so shells run
 // interactively: they print a prompt, echo input and handle job control,
@@ -64,7 +69,7 @@ func (s *unixSession) Resize(cols, rows uint16) error {
 
 func (s *unixSession) Wait() (int, error) {
 	err := s.cmd.Wait()
-	_ = s.p.Close()
+	s.closePty()
 	if state := s.cmd.ProcessState; state != nil {
 		if status, ok := state.Sys().(syscall.WaitStatus); ok && status.Signaled() {
 			return 128 + int(status.Signal()), nil
@@ -80,7 +85,7 @@ func (s *unixSession) Close() error {
 		if s.cmd.Process != nil {
 			_ = s.cmd.Process.Signal(syscall.SIGHUP)
 		}
-		_ = s.p.Close()
+		s.closePty()
 	})
 	return nil
 }
