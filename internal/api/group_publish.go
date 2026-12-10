@@ -91,7 +91,10 @@ func (s *Server) groupSummary(ctx context.Context, gr *domain.GroupRun) string {
 	return reportOf(jsonBlock.ReplaceAllString(trimOutput(s.finalAgentMessage(ctx, runID)), ""))
 }
 
-var reportLine = regexp.MustCompile(`(?m)^[^\w\n]*REPORT:\**[ \t]*`)
+// reportLine marks the report. It is not anchored to a line: codex joins
+// the messages of a turn without a newline, so the marker can follow the
+// last sentence of the narration directly.
+var reportLine = regexp.MustCompile(`\**REPORT:\**[ \t]*`)
 
 // reportOf is the part of a reply after its last REPORT: line, without
 // MEMORY: lessons; a reply with no such line is kept whole. Some runtimes

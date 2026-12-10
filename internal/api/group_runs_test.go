@@ -865,6 +865,7 @@ func TestReportOfKeepsOnlyTheReport(t *testing.T) {
 		{"我先看代码。\n改完了。\nREPORT: 修复缓存键。\n- 补了测试\nMEMORY: 缓存键要带租户", "修复缓存键。\n- 补了测试"},
 		{"**REPORT:**\n导出 CSV。", "导出 CSV。"},
 		{"只有一段说明。", "只有一段说明。"},
+		{"尚未得到测试结果。REPORT: 根因是检查与扣减分开加锁。", "根因是检查与扣减分开加锁。"},
 	} {
 		if got := reportOf(c.in); got != c.want {
 			t.Errorf("reportOf(%q) = %q, want %q", c.in, got, c.want)
