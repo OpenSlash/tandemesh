@@ -685,7 +685,15 @@ func TestFinishedGroupWorkOpensADraftPullRequest(t *testing.T) {
 	}
 	srv.AdvanceGroupRuns(ctx)
 	working, _ := st.GetGroupRun(ctx, gr.ID)
-	finishRun(t, st, working.Assignments[0].RunID, domain.RunSucceeded, "根因：缓存键缺少租户。已修复并补测试。")
+	member, _ := st.GetRun(ctx, working.Assignments[0].RunID)
+	if !strings.Contains(member.Prompt, "Leave committing, pushing and the pull request to Tandemesh") {
+		t.Fatalf("member prompt lets it publish: %q", member.Prompt)
+	}
+	// Narration before the report stays out of the pull request.
+	if _, err := st.AppendEvent(ctx, member.ID, "agent.message.complete", map[string]any{"role": "assistant", "text": "我先看看缓存代码。"}); err != nil {
+		t.Fatal(err)
+	}
+	finishRun(t, st, member.ID, domain.RunSucceeded, "根因：缓存键缺少租户。已修复并补测试。")
 	srv.AdvanceGroupRuns(ctx)
 
 	done, _ := st.GetGroupRun(ctx, gr.ID)
@@ -693,7 +701,7 @@ func TestFinishedGroupWorkOpensADraftPullRequest(t *testing.T) {
 		t.Fatalf("finished run = %+v", done)
 	}
 	job, _ := st.GetGitJob(ctx, done.PublishJobID)
-	if job.Action != "publish" || job.MachineID != "mac" || job.Path != "/runs/plan/workspace" || !strings.HasPrefix(job.Message, task.Title+"\n\n根因：缓存键缺少租户。") {
+	if job.Action != "publish" || job.MachineID != "mac" || job.Path != "/runs/plan/workspace" || !strings.HasPrefix(job.Message, task.Title+"\n\n根因：缓存键缺少租户。") || strings.Contains(job.Message, "我先看看") {
 		t.Fatalf("publish job = %+v", job)
 	}
 	srv.AdvanceGroupRuns(ctx)

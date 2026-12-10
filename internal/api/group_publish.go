@@ -82,11 +82,33 @@ func (s *Server) groupSummary(ctx context.Context, gr *domain.GroupRun) string {
 		}
 		runID = parts[len(parts)-1].RunID
 	}
-	output, done, err := s.runResult(ctx, runID, "summary")
-	if !done || err != nil {
+	if _, done, err := s.runResult(ctx, runID, "summary"); !done || err != nil {
 		return ""
 	}
-	return strings.TrimSpace(jsonBlock.ReplaceAllString(trimOutput(output), ""))
+	// The final message is the agent's report; earlier ones narrate the
+	// steps it was taking and do not belong in a pull request.
+	return strings.TrimSpace(jsonBlock.ReplaceAllString(trimOutput(s.finalAgentMessage(ctx, runID)), ""))
+}
+
+// finalAgentMessage is the last complete message the agent wrote in a run.
+func (s *Server) finalAgentMessage(ctx context.Context, runID string) string {
+	events, err := s.store.ListEventsTail(ctx, runID, 500)
+	if err != nil {
+		return ""
+	}
+	for i := len(events) - 1; i >= 0; i-- {
+		ev := events[i]
+		if ev.Type != "agent.message.complete" {
+			continue
+		}
+		if role, _ := ev.Payload["role"].(string); role != "assistant" {
+			continue
+		}
+		if text, _ := ev.Payload["text"].(string); strings.TrimSpace(text) != "" {
+			return text
+		}
+	}
+	return ""
 }
 
 // groupPublished records what the publish job did on its group run and

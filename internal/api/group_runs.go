@@ -497,6 +497,15 @@ Add "kind" with what the task is:
 - "bug": a defect to fix.
 - "feature": a new request or a change of behaviour.`
 
+// publishHint keeps members off the branch's history: Tandemesh commits,
+// pushes and opens the draft pull request once the group finishes, and a
+// member doing it too either races it or reports that it could not.
+const publishHint = `
+Leave committing, pushing and the pull request to Tandemesh: it opens a draft
+pull request with your changes when the group finishes. Change the files and
+report what you did.
+`
+
 // confirmNote tells the lead that a person approves its plan for these
 // kinds before anyone starts, so a task asking for "a plan first" is
 // answered by this plan, and members get the work itself.
@@ -682,6 +691,9 @@ func (s *Server) stepWork(ctx context.Context, gr *domain.GroupRun, task *domain
 			prompt += "\nResults of the parts before yours:\n" + earlier
 		}
 		prompt += approvalNote(gr)
+		if gr.Repo != "" {
+			prompt += publishHint
+		}
 		if gr.Feedback != "" {
 			prompt += "\nThe reviewer asked for changes to the previous attempt:\n" + gr.Feedback + "\n"
 		}
