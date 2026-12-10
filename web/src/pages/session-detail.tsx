@@ -192,6 +192,24 @@ function lastAgentReply(messages: SessionMessage[]): string | undefined {
   return text || undefined
 }
 
+const BUSY = ['queued', 'leased', 'preparing', 'running', 'finalizing']
+
+function busy0(status?: string): boolean {
+  return BUSY.includes(status ?? '')
+}
+
+// useNow is the current time, refreshed every interval ms while interval > 0.
+function useNow(interval: number): number {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (!interval) return
+    setNow(Date.now())
+    const timer = setInterval(() => setNow(Date.now()), interval)
+    return () => clearInterval(timer)
+  }, [interval])
+  return now
+}
+
 export default function SessionDetailPage() {
   const { id = '' } = useParams()
   return <SessionDetail id={id} />
@@ -537,6 +555,13 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
     return merged
   }, [msgData?.messages])
   const lastTool = [...messages].reverse().find((message) => message.kind === 'tool')
+  // How long the agent has said nothing, so a turn stuck on its model reads
+  // as stuck instead of busy.
+  const now = useNow(busy0(data?.session?.lastRunStatus) ? 15000 : 0)
+  const lastActivity = messages.length > 0 ? messages[messages.length - 1].ts : 0
+  // A tool that is still running (tests, a build) is quiet on purpose.
+  const toolRunning = messages.length > 0 && messages[messages.length - 1].kind === 'tool'
+  const silentMinutes = lastActivity && !toolRunning ? Math.floor((now - lastActivity) / 60000) : 0
   const displayMessages = messageSearch.trim()
     ? messages.filter((message) => message.text.toLowerCase().includes(messageSearch.trim().toLowerCase()))
     : messages
@@ -740,7 +765,7 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
       void qc.invalidateQueries({ queryKey: ['sessions'] })
     },
   })
-  const busy = ['queued', 'leased', 'preparing', 'running', 'finalizing'].includes(sess?.lastRunStatus ?? '')
+  const busy = busy0(sess?.lastRunStatus)
   const waiting = sess?.lastRunStatus === 'waiting_approval'
   const queued = sess?.lastRunStatus === 'queued'
   const tailId = messages[messages.length - 1]?.id
@@ -945,8 +970,15 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
           <div className="text-[12px] text-muted">
             <span className="font-medium text-fg/80">{queued ? t('session.queued') : t('session.workingStatus')}</span>
             <p className="mt-0.5">
-              {queued ? 'This turn starts after the current run.' : lastTool ? `Running ${lastTool.text.split(' ')[0]}…` : 'The agent is running this turn.'}
+              {queued
+                ? t('session.queuedHint')
+                : lastTool
+                  ? t('session.runningTool', { tool: lastTool.text.split(' ')[0] })
+                  : t('session.runningTurn')}
             </p>
+            {!queued && silentMinutes >= 3 && (
+              <p className="mt-0.5 text-warn">{t('session.silent', { minutes: silentMinutes })}</p>
+            )}
           </div>
         </div>
       )}
