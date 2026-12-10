@@ -10,6 +10,7 @@ import { Input } from '../components/ui/input'
 import { Dialog, DialogContent, DialogTrigger } from '../components/ui/dialog'
 import { NewAgentDialog } from './agents'
 import { CharterEditor, charterToDisplay } from '../components/charter-editor'
+import { AgentTabs } from '../components/agent-tabs'
 import { GroupFlowEditor } from '../components/group-flow-editor'
 
 const ROLES = ['lead', 'implementer', 'reviewer'] as const
@@ -48,6 +49,7 @@ export default function GroupsPage() {
 
   return (
     <div className="mx-auto max-w-[1180px] px-6 py-5">
+      <AgentTabs />
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-[18px] font-semibold tracking-tight">{t('page.groups')}</h1>

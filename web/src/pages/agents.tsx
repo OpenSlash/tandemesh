@@ -10,6 +10,7 @@ import { Input } from '../components/ui/input'
 import { Dialog, DialogContent, DialogTrigger } from '../components/ui/dialog'
 import { AgentIcon, registryIdsByBackend, runtimeNamesById } from '../components/agent-icon'
 import { OsIcon, StatusDot } from '../components/host-select'
+import { AgentTabs } from '../components/agent-tabs'
 import { isLocalHost } from '../lib/hosts'
 
 const MODEL_OPTIONS: Record<string, string[]> = {
@@ -92,6 +93,7 @@ export default function AgentsPage() {
 
   return (
     <div className="mx-auto max-w-[1180px] px-6 py-5">
+      {scope !== 'all' && <AgentTabs />}
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-[18px] font-semibold tracking-tight">{t('page.agents')}</h1>

@@ -9,7 +9,6 @@ import {
   BellRing,
   CalendarClock,
   Bot,
-  UsersRound,
   Plug,
   Search,
   Settings2,
@@ -54,9 +53,11 @@ interface NavEntry {
 
 // current is false for a workspace other than the selected one: workspace
 // routes are shared, so only the selected workspace may show them as active.
-function NavItem({ to, label, icon: Icon, badge, onClick, current = true }: NavEntry & { current?: boolean }) {
+function NavItem({ to, label, icon: Icon, badge, onClick, also, current = true }: NavEntry & { current?: boolean }) {
   const location = useLocation()
   const globalScope = location.search.includes('scope=all')
+  // also lists sections shown as tabs of this item, e.g. groups under agents.
+  const alias = also?.some((prefix) => location.pathname === prefix || location.pathname.startsWith(prefix + '/')) ?? false
   return (
     <NavLink
       to={to}
@@ -64,7 +65,7 @@ function NavItem({ to, label, icon: Icon, badge, onClick, current = true }: NavE
       className={({ isActive }) =>
         cn(
           'flex h-8 items-center gap-2 rounded-md px-2 text-[13px] text-muted transition-colors',
-          isActive && !globalScope && current ? 'bg-panel2 text-fg' : 'hover:bg-panel2/60 hover:text-fg',
+          (isActive || alias) && !globalScope && current ? 'bg-panel2 text-fg' : 'hover:bg-panel2/60 hover:text-fg',
         )
       }
     >
@@ -678,8 +679,7 @@ function WorkspaceNav({ onNavigate, current = true }: { onNavigate?: () => void;
         items={[
           { to: '/tasks', label: t('nav.tasks'), icon: ListTodo },
           { to: '/iterations', label: t('nav.iterations'), icon: CalendarClock },
-          { to: '/groups', label: t('nav.groups'), icon: UsersRound },
-          { to: '/agents', label: t('nav.agents'), icon: Bot },
+          { to: '/agents', label: t('nav.agents'), icon: Bot, also: ['/groups'] },
           { to: '/automations', label: t('nav.automations'), icon: Activity },
           { to: '/workflows', label: t('nav.workflows'), icon: Workflow },
           { to: '/usage', label: t('nav.usage'), icon: Activity },

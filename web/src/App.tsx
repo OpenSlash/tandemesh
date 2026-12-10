@@ -16,6 +16,7 @@ import WorkflowsPage from './pages/workflows'
 import WorkflowEditorPage from './pages/workflow-editor-page'
 import UsagePage from './pages/usage'
 import AgentsPage from './pages/agents'
+import AgentInstructionsPage from './pages/agent-instructions'
 import AgentDetailPage from './pages/agent-detail'
 import ConversationsPage from './pages/conversations'
 import { AssistantPage } from './pages/assistant'
@@ -138,6 +139,7 @@ export default function App() {
             <Route path="workflows/:id/edit" element={<WorkflowEditorPage />} />
             <Route path="usage" element={<UsagePage />} />
             <Route path="agents" element={<AgentsPage />} />
+            <Route path="agents/instructions" element={<AgentInstructionsPage />} />
             <Route path="agents/:id" element={<AgentDetailPage />} />
             <Route path="groups" element={<GroupsPage />} />
             <Route path="groups/:id" element={<GroupDetailPage />} />

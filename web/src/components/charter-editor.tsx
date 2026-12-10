@@ -43,7 +43,6 @@ export function CharterEditor({
   className,
   rows,
   placeholder,
-  template = true,
 }: {
   value: string
   onChange: (stored: string) => void
@@ -52,8 +51,6 @@ export function CharterEditor({
   className?: string
   rows?: number
   placeholder?: string
-  /** Offer the group charter template; off where the text is not a charter. */
-  template?: boolean
 }) {
   const { t } = useI18n()
   const ref = useRef<HTMLTextAreaElement>(null)
@@ -154,7 +151,7 @@ export function CharterEditor({
       )}
       <div className="mt-1 flex flex-wrap items-center gap-2 text-[10.5px] text-muted/70">
         <span>{t('groups.charterMentionHint')}</span>
-        {template && members.length > 0 && (
+        {members.length > 0 && (
           <button type="button" className="rounded border border-line2 px-1.5 py-0.5 text-muted hover:bg-panel2 hover:text-fg" onClick={fillTemplate}>
             {t('groups.charterTemplate')}
           </button>
