@@ -214,7 +214,7 @@ function runTitle(run: Run) {
   return (run.role === 'chat' ? prompt || title : title || prompt) || run.work?.id || run.id
 }
 
-/** Runs across workspaces, newest first, with the web's status filters. */
+/** Runs of the current workspace, newest first, with the web's status filters. */
 export function RunList() {
   const { host, token } = useSession()
   const { t } = useI18n()
@@ -222,9 +222,9 @@ export function RunList() {
   const { colors } = useTheme()
   const styles = useMemo(() => makeStyles(colors), [colors])
   const [client] = useState(() => new TandemeshClient(host, token))
-  const workspaceName = useWorkspaceName()
+  const { workspace } = useWorkspace()
   const [filter, setFilter] = useState<RunFilter>('')
-  const load = useCallback(async () => (await client.runs(filter)).items, [client, filter])
+  const load = useCallback(async () => (await client.runs(workspace.id, filter)).items, [client, workspace.id, filter])
   const state = useList<Run>(load)
 
   return (
@@ -249,7 +249,7 @@ export function RunList() {
               <>
                 <StatusBadge status={run.status} />
                 {run.attention ? <AttentionTag reason={run.attention.reason} /> : null}
-                <MetaText>{[workspaceName(run.workspaceId), run.agentId, shortTime(run.createdAt)].filter(Boolean).join(' · ')}</MetaText>
+                <MetaText>{[run.agentId, shortTime(run.createdAt)].filter(Boolean).join(' · ')}</MetaText>
               </>
             }
           />

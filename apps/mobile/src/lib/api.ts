@@ -399,14 +399,14 @@ export class TandemeshClient {
     return this.request<unknown>(`/api/v1/tasks/${encodeURIComponent(id)}/read`, { method: 'POST' })
   }
 
-  /** Runs across all workspaces; status "attention" lists the runs waiting on a person. */
-  runs(status = '') {
+  /** Runs of one workspace; status "attention" lists the runs waiting on a person. */
+  runs(workspaceId: string, status = '') {
     // Runs waiting on you include the assistant's; the history leaves them to its chats.
     const filter =
       status === 'attention'
         ? '&attention=1'
         : `&excludeRole=${ASSISTANT_ROLE}${status ? `&status=${encodeURIComponent(status)}` : ''}`
-    return this.request<ListResponse<Run>>(`/api/v1/runs?workspace=all${filter}`)
+    return this.request<ListResponse<Run>>(`/api/v1/runs?workspace=${encodeURIComponent(workspaceId)}${filter}`)
   }
 
   task(id: string) {

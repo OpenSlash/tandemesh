@@ -72,7 +72,7 @@ The **Tasks** tab has three views:
 - **My work** is your inbox across all workspaces, as on the web. Unread tasks have a dot.
   Swipe a task left to move it to **Later** or **Cleared**, or back to the inbox.
 - **Tasks** lists the tasks of the current workspace.
-- **Runs** lists runs across all workspaces, newest first. Filter by status, or choose
+- **Runs** lists the runs of the current workspace, newest first. Filter by status, or choose
   **Needs you** for the runs waiting on you.
 
 On a task, **Start agent** runs an agent on it: pick the agent, and optionally a repository and
