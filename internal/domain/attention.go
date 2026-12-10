@@ -28,9 +28,9 @@ type Attention struct {
 // AttentionItem is one open item in the "needs you" list.
 type AttentionItem struct {
 	Attention
-	WorkspaceID  string `json:"workspaceId"`
-	RunID        string `json:"runId,omitempty"`
-	SessionID    string `json:"sessionId,omitempty"`
+	WorkspaceID string `json:"workspaceId"`
+	RunID       string `json:"runId,omitempty"`
+	SessionID   string `json:"sessionId,omitempty"`
 	// TaskID is set for items answered on a task: a plan to confirm or a
 	// group that stopped.
 	TaskID       string `json:"taskId,omitempty"`
