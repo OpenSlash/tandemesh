@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import { AppTabBarView, HARMONY_BOTTOM, type AppTabItem } from './components/AppTabBar'
 import { PairScreen } from './screens/PairScreen'
+import { MineScreen } from './screens/MineScreen'
 import { TasksScreen } from './screens/TasksScreen'
 import { NotificationsScreen } from './screens/NotificationsScreen'
 import { SettingsScreen, SettingsSectionScreen } from './screens/SettingsScreen'
@@ -24,7 +25,7 @@ import { ThemedStatusBar } from './components/ThemedStatusBar'
 import { clearSession, loadSession, saveSession, type MobileSession } from './lib/session'
 import { resumeTailnet } from './lib/tailnet'
 
-type Tab = 'tasks' | 'agents' | 'direct' | 'assistant'
+type Tab = 'mine' | 'tasks' | 'agents' | 'direct' | 'assistant'
 
 interface RouteState {
   name: RouteName
@@ -85,7 +86,7 @@ function Home() {
   const { t } = useI18n()
   const { colors } = useTheme()
   const styles = useMemo(() => makeStyles(colors), [colors])
-  const [tab, setTab] = useState<Tab>('tasks')
+  const [tab, setTab] = useState<Tab>('mine')
   // A stack, so a page opened from another (settings, then one section) goes back to it.
   const [stack, setStack] = useState<RouteState[]>([])
   const route = stack[stack.length - 1] ?? null
@@ -99,8 +100,9 @@ function Home() {
   }
   const wide = width >= 720 && width > height
   const tabs: AppTabItem[] = [
+    { key: 'mine', label: t('tabs.mine'), icon: 'mine', badge: needsYou },
     { key: 'tasks', label: t('tabs.tasks'), icon: 'tasks' },
-    { key: 'agents', label: t('tabs.agents'), icon: 'agents', badge: needsYou },
+    { key: 'agents', label: t('tabs.agents'), icon: 'agents' },
     { key: 'direct', label: t('tabs.direct'), icon: 'direct' },
     { key: 'assistant', label: t('tabs.assistant'), icon: 'assistant' },
   ]
@@ -125,6 +127,7 @@ function Home() {
     </>
   ) : (
     <>
+      {tab === 'mine' ? <MineScreen /> : null}
       {tab === 'tasks' ? <TasksScreen /> : null}
       {tab === 'agents' ? <AgentsScreen /> : null}
       {tab === 'direct' ? <DirectScreen /> : null}

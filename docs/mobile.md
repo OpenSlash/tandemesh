@@ -65,15 +65,26 @@ retry, pick another address or pair again.
 **Settings → Addresses** in the app lists the saved addresses. Tap one to switch to it, or add
 a new one.
 
+## Mine
+
+The **Mine** tab gathers what is yours across every workspace, so it shows no workspace
+switcher. It has two views:
+
+- **My tasks** is your inbox, as on the web. Unread tasks have a dot. Swipe a task left to move
+  it to **Later** or **Cleared**, or back to the inbox.
+- **Needs you** lists the runs and sessions waiting on you, oldest first, with the reason: an
+  approval, a question, a failed run you have not looked at, or a run that lost its machine.
+  The badge on the tab counts them. Open one to act on it: approve or deny the tool call,
+  answer the question, or mark the failure as seen. Once nothing waits on it, it leaves the
+  list.
+
 ## Tasks and runs
 
-The **Tasks** tab has three views:
+The **Tasks** tab has two views for the current workspace:
 
-- **My work** is your inbox across all workspaces, as on the web. Unread tasks have a dot.
-  Swipe a task left to move it to **Later** or **Cleared**, or back to the inbox.
-- **Tasks** lists the tasks of the current workspace.
-- **Runs** lists the runs of the current workspace, newest first. Filter by status, or choose
-  **Needs you** for the runs waiting on you.
+- **Tasks** lists the workspace's tasks.
+- **Runs** lists the workspace's runs, newest first. Filter by status, or choose **Needs you**
+  for the runs waiting on you.
 
 On a task, **Start agent** runs an agent on it: pick the agent, and optionally a repository and
 extra instructions. The task also lists its runs, comments and linked pull requests; tap a pull
@@ -86,21 +97,15 @@ is in progress its status and transcript update every few seconds.
 ## Workspaces
 
 The **Tasks** and **Agents** tabs follow the current workspace, shown at the top left; tap it
-to switch. **Direct** and **Assistant** span every workspace and do not show it.
+to switch. **Mine**, **Direct** and **Assistant** span every workspace and do not show it.
 
 ## Agents
 
-The **Agents** tab has three views, as the desktop and web app has them:
+The **Agents** tab has two views for the current workspace, as the desktop and web app has them:
 
-- **Agents** lists the agents of the current workspace; open one to see its sessions or start a
-  new one.
+- **Agents** lists the workspace's agents; open one to see its sessions or start a new one.
 - **Groups** lists the workspace's groups; open one to see its members and their roles, and a
   member to see its sessions.
-- **Needs you** lists the runs and sessions waiting on you across all workspaces, oldest first,
-  with the reason: an approval, a question, a failed run you have not looked at, or a run that
-  lost its machine. The badge on the tab counts them. Open one to act on it: approve or deny
-  the tool call, answer the question, or mark the failure as seen. Once nothing waits on it, it
-  leaves the list.
 
 Agent replies render their Markdown: headings, lists, code blocks, tables and links.
 

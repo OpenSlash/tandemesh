@@ -5,6 +5,7 @@ import { loadPreference, savePreference } from './preferences'
 export type Lang = 'en' | 'zh'
 
 const en = {
+  'tabs.mine': 'Mine',
   'tabs.tasks': 'Tasks',
   'tabs.agents': 'Agents',
   'chat.stop': 'Stop',
@@ -40,7 +41,7 @@ const en = {
   'attention.interruptedHint': 'The run lost its machine and will start over on the next free one.',
   'sessions.viewAgent': 'Agents',
   'sessions.empty': 'No agent sessions yet.',
-  'tasks.view.inbox': 'My work',
+  'tasks.view.inbox': 'My tasks',
   'tasks.view.tasks': 'Tasks',
   'tasks.view.runs': 'Runs',
   'inbox.inbox': 'Inbox',
@@ -273,6 +274,7 @@ const en = {
 }
 
 const zh: typeof en = {
+  'tabs.mine': '我的',
   'tabs.tasks': '任务',
   'tabs.agents': 'Agent',
   'chat.stop': '停止',
@@ -308,7 +310,7 @@ const zh: typeof en = {
   'attention.interruptedHint': '这次运行丢失了机器，会在下一台空闲机器上重新开始。',
   'sessions.viewAgent': 'Agent',
   'sessions.empty': '还没有 Agent 会话。',
-  'tasks.view.inbox': '我的工作',
+  'tasks.view.inbox': '我的任务',
   'tasks.view.tasks': '任务',
   'tasks.view.runs': '运行',
   'inbox.inbox': '收件箱',

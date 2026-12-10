@@ -1,9 +1,10 @@
-import { Bot, ListTodo, MessageSquare, Sparkles } from 'lucide-react-native'
+import { Bot, Inbox, ListTodo, MessageSquare, Sparkles } from 'lucide-react-native'
 
-export type TabIconName = 'tasks' | 'agents' | 'direct' | 'assistant'
+export type TabIconName = 'mine' | 'tasks' | 'agents' | 'direct' | 'assistant'
 
 // The icons the web rail uses for the same places (web/src/components/layout.tsx).
 const ICONS = {
+  mine: Inbox,
   tasks: ListTodo,
   agents: Bot,
   direct: MessageSquare,

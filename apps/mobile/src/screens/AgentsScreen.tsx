@@ -2,15 +2,13 @@ import { useState } from 'react'
 import { Screen } from '../components/Screen'
 import { TopBar } from '../components/TopBar'
 import { Segmented } from '../components/FilterChips'
-import { AgentList, AttentionList, GroupList } from '../components/WorkLists'
+import { AgentList, GroupList } from '../components/WorkLists'
 import { useI18n } from '../lib/i18n'
-import { useBadges } from '../lib/useBadges'
 
-/** The workspace's agents and groups, and what waits on you, as the web's Agents section has them. */
+/** The workspace's agents and groups; what waits on you is on the Mine tab. */
 export function AgentsScreen() {
   const { t } = useI18n()
-  const { needsYou } = useBadges()
-  const [view, setView] = useState<'agents' | 'groups' | 'needsYou'>('agents')
+  const [view, setView] = useState<'agents' | 'groups'>('agents')
   return (
     <Screen>
       <TopBar workspace>
@@ -20,11 +18,10 @@ export function AgentsScreen() {
           items={[
             { key: 'agents', label: t('sessions.viewAgent') },
             { key: 'groups', label: t('sessions.viewGroups') },
-            { key: 'needsYou', label: t('sessions.filterNeedsYou'), count: needsYou },
           ]}
         />
       </TopBar>
-      {view === 'needsYou' ? <AttentionList /> : view === 'groups' ? <GroupList /> : <AgentList />}
+      {view === 'groups' ? <GroupList /> : <AgentList />}
     </Screen>
   )
 }

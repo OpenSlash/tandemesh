@@ -33,6 +33,7 @@ export interface AppTabItem {
 }
 
 const TAB_META: Record<string, { icon: TabIconName; label: TranslationKey }> = {
+  Mine: { icon: 'mine', label: 'tabs.mine' },
   Tasks: { icon: 'tasks', label: 'tabs.tasks' },
   Agents: { icon: 'agents', label: 'tabs.agents' },
   Direct: { icon: 'direct', label: 'tabs.direct' },
