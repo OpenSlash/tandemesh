@@ -11,6 +11,7 @@ import { Input } from '../components/ui/input'
 import { Dialog, DialogContent, DialogTrigger } from '../components/ui/dialog'
 import { StatusBadge } from '../components/status'
 import { usePagedList } from '../lib/use-paged'
+import { NeedsYouList } from '../components/needs-you-list'
 
 const FILTERS: { key: string; labelKey: string }[] = [
   { key: '', labelKey: 'common.all' },
@@ -134,9 +135,13 @@ export default function RunsPage() {
             {t(f.labelKey)}
           </button>
         ))}
-        <span className="ml-auto text-[12px] text-muted">{t('runs.count', { count: hasMore ? `${runs.length}+` : runs.length })}</span>
+        {filter !== 'attention' && <span className="ml-auto text-[12px] text-muted">{t('runs.count', { count: hasMore ? `${runs.length}+` : runs.length })}</span>}
       </div>
 
+      {filter === 'attention' ? (
+        <NeedsYouList />
+      ) : (
+      <>
       {error && <p className="mt-4 text-[12px] text-err">{String(error.message)}</p>}
       {isLoading && <p className="mt-6 text-[12px] text-muted">{t('common.loading')}</p>}
 
@@ -179,6 +184,8 @@ export default function RunsPage() {
             {loadingMore ? t('common.loading') : t('common.loadMore')}
           </Button>
         </div>
+      )}
+      </>
       )}
     </div>
   )

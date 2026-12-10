@@ -40,7 +40,7 @@ export interface WorkRef {
 
 /** Why a run or session waits on a person. */
 export interface Attention {
-  reason: 'approval' | 'question' | 'interrupted' | 'failed' | 'terminal'
+  reason: 'approval' | 'question' | 'interrupted' | 'failed' | 'terminal' | 'confirm'
   since: string
   ref: string
 }
@@ -49,6 +49,8 @@ export interface AttentionItem extends Attention {
   workspaceId: string
   runId?: string
   sessionId?: string
+  /** Set when the item is answered on a task: a plan to confirm, a group that stopped. */
+  taskId?: string
   automationId?: string
   title: string
   owner?: string
