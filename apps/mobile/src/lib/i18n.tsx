@@ -333,7 +333,7 @@ const zh: typeof en = {
   'settings.usageIn': '输入 Token',
   'settings.usageOut': '输出 Token',
   'common.all': '全部',
-  'sessions.filterNeedsYou': '需要我',
+  'sessions.filterNeedsYou': '待我处理',
   'attention.approval': '待审批',
   'attention.question': '待回答',
   'attention.interrupted': '已中断',

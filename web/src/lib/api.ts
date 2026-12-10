@@ -1281,7 +1281,7 @@ export const api = {
   /** Open items waiting on a person, oldest first. */
   attention: (workspace = 'all', mine = false) =>
     request<List<AttentionItem>>(`/api/v1/attention?workspace=${encodeURIComponent(workspace)}${mine ? '&mine=1' : ''}`),
-  /** Counts of the acting user's My Work tasks in each state. */
+  /** Counts of the acting user's tasks (My tasks) in each state. */
   inboxCounts: (workspace: string, member?: string) => {
     const query = new URLSearchParams({ workspace })
     if (member) query.set('member', member)
