@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"io"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 
@@ -345,8 +346,10 @@ func (s *Server) exportSkills(w http.ResponseWriter, r *http.Request) {
 }
 
 // instructionsPrompt is what an agent reads before any task: the
-// workspace's instructions, with the lines that mention it, then its own.
-// Skills are not here: agentd lists them for the agent to open on demand.
+// workspace's instructions, then its own. Workspace instructions are plain
+// text for everyone; tasks go to an agent or a group, and who does what
+// belongs in a group's charter. Skills are not here: agentd lists them for
+// the agent to open on demand.
 func (s *Server) instructionsPrompt(ctx context.Context, workspaceID, agentID string) string {
 	if agentID == "" {
 		return ""
@@ -356,32 +359,45 @@ func (s *Server) instructionsPrompt(ctx context.Context, workspaceID, agentID st
 		return ""
 	}
 	var parts []string
-	if ws, err := s.store.GetWorkspace(ctx, workspaceID); err == nil && ws != nil && strings.TrimSpace(ws.Instructions) != "" {
-		nameOf := s.agentNamer(ctx)
-		text := "Workspace instructions (how work is done here):\n" + renderMentions(ws.Instructions, nameOf)
-		if mine := mentionLines(ws.Instructions, agentID, nameOf); len(mine) > 0 {
-			text += "\n\nWhat the workspace instructions say about you:\n- " + strings.Join(mine, "\n- ")
+	ownHeader := "Agent instructions:"
+	if ws, err := s.store.GetWorkspace(ctx, workspaceID); err == nil && ws != nil {
+		if text := workspacePrompt(ws.Instructions); text != "" {
+			parts = append(parts, text)
+			ownHeader = "Agent instructions (yours; they replace the workspace defaults above where they differ):"
 		}
-		parts = append(parts, text)
 	}
 	if instructions := strings.TrimSpace(agent.Instructions); instructions != "" {
-		parts = append(parts, "Agent instructions:\n"+instructions)
+		parts = append(parts, ownHeader+"\n"+instructions)
 	}
 	return strings.Join(parts, "\n\n")
 }
 
-// agentNamer looks agents up by id once per call site, for mentions.
-func (s *Server) agentNamer(ctx context.Context) func(string) string {
-	cache := map[string]string{}
-	return func(id string) string {
-		if name, ok := cache[id]; ok {
-			return name
+// hardRule matches a line the workspace insists on. Splitting the lines
+// into rules and defaults, rather than explaining a ranking, is what models
+// follow reliably when an agent's own instructions disagree.
+var hardRule = regexp.MustCompile(`(?i)\b(must|never)\b|必须|禁止|不得|严禁`)
+
+// workspacePrompt renders workspace instructions as hard rules that nothing
+// overrides and defaults that a charter, an agent or the task may replace.
+func workspacePrompt(text string) string {
+	var rules, defaults []string
+	for _, line := range strings.Split(text, "\n") {
+		line = strings.TrimSpace(strings.TrimLeft(strings.TrimSpace(line), "-*•"))
+		if line == "" {
+			continue
 		}
-		name := id
-		if agent, err := s.store.GetAgent(ctx, id); err == nil && agent != nil && agent.Name != "" {
-			name = agent.Name
+		if hardRule.MatchString(line) {
+			rules = append(rules, line)
+		} else {
+			defaults = append(defaults, line)
 		}
-		cache[id] = name
-		return name
 	}
+	var parts []string
+	if len(rules) > 0 {
+		parts = append(parts, "Workspace hard rules (always follow; nothing below overrides them):\n- "+strings.Join(rules, "\n- "))
+	}
+	if len(defaults) > 0 {
+		parts = append(parts, "Workspace defaults (follow only where your own instructions, a team charter or the task say nothing different):\n- "+strings.Join(defaults, "\n- "))
+	}
+	return strings.Join(parts, "\n\n")
 }

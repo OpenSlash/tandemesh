@@ -127,24 +127,6 @@ func (t *team) mentionsOf(text, agentID string) []string {
 	return out
 }
 
-// renderMentions shows <@id> mentions as names.
-func renderMentions(text string, nameOf func(string) string) string {
-	return mentionPattern.ReplaceAllStringFunc(text, func(token string) string {
-		return "@" + nameOf(mentionPattern.FindStringSubmatch(token)[1])
-	})
-}
-
-// mentionLines returns the lines of text that mention one agent, rendered.
-func mentionLines(text, agentID string, nameOf func(string) string) []string {
-	var out []string
-	for _, line := range strings.Split(text, "\n") {
-		if strings.Contains(line, "<@"+agentID+">") {
-			out = append(out, strings.TrimSpace(strings.TrimLeft(renderMentions(line, nameOf), "-* ")))
-		}
-	}
-	return out
-}
-
 func (t *team) member(agentID string) *domain.GroupMember {
 	for _, m := range t.members {
 		if m.AgentID == agentID {
@@ -167,6 +149,7 @@ func (t *team) brief(agentID, role string) string {
 		if mine := t.mentionsOf(text, agentID); len(mine) > 0 {
 			b.WriteString("\nWhat the charter says about you:\n- " + strings.Join(mine, "\n- ") + "\n")
 		}
+		b.WriteString("The charter replaces your own agent instructions and the workspace defaults where they differ; the workspace hard rules still apply.\n")
 	}
 	b.WriteString("\nTeam members:\n")
 	for _, m := range t.members {

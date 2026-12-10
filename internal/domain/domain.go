@@ -697,8 +697,8 @@ type Workspace struct {
 	// Workdir is the directory on the execution machine where task runs
 	// without a repository start; it need not be a git checkout.
 	Workdir string `json:"workdir,omitempty"`
-	// Instructions is what every agent working in the workspace reads, alone
-	// or in a group. Members are mentioned as <@agentId>.
+	// Instructions is plain text every agent working in the workspace reads,
+	// alone or in a group; who does what belongs in a group's charter.
 	Instructions string    `json:"instructions,omitempty"`
 	CreatedAt    time.Time `json:"createdAt"`
 }

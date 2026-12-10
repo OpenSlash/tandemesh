@@ -93,9 +93,11 @@ the built-in order.
 the same checks; one that fails goes back to the lead with the problems, up to three attempts.
 The draft lands in the editor with the lead's notes and is not used until you save it.
 
-**Workspace instructions** (workspace settings) are read by every agent working in the
-workspace, alone or in a group, before its own instructions. Type `@` to mention an agent; it
-also sees the lines that mention it. Repository files such as `AGENTS.md` still apply.
+**Workspace instructions** (**Agents → Instructions**) are plain text every agent in the
+workspace reads before a task, alone or in a group: language, commit and PR rules, safety limits.
+Who does what belongs in a group's charter. A line that says *must*, *must not* or *never* (or 必须, 禁止) is a
+hard rule nothing may override; anything else is a default that a group's charter and an agent's
+own instructions win over. Repository files such as `AGENTS.md` still apply.
 
 **Skills** belong to the workspace: every enabled skill on the Skills page is available to every
 agent there, with nothing to attach. A run lists the skills by name and description and saves each

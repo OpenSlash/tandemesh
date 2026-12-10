@@ -255,7 +255,7 @@ func TestCharterMentionsRenderAsNames(t *testing.T) {
 		lead: "agt_lead",
 	}
 	brief := tm.brief("agt_fix", domain.RoleImplementer)
-	for _, want := range []string{"- @Fixer: fix confirmed bugs", "@Old (not in this team): triage", "What the charter says about you:\n- @Fixer: fix confirmed bugs"} {
+	for _, want := range []string{"- @Fixer: fix confirmed bugs", "@Old (not in this team): triage", "What the charter says about you:\n- @Fixer: fix confirmed bugs", "The charter replaces your own agent instructions"} {
 		if !strings.Contains(brief, want) {
 			t.Fatalf("brief lacks %q:\n%s", want, brief)
 		}
