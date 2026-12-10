@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { AlertTriangle, Loader2, Settings2, SquarePen } from 'lucide-react'
 import { api } from '../lib/api'
-import { useI18n } from '../lib/i18n'
+import { LANGUAGES, useI18n } from '../lib/i18n'
 import { cn } from '../lib/utils'
 import { Button } from '../components/ui/button'
 import { ASSISTANT_WORKSPACE, AssistantChat, AssistantSetup, isOnline } from '../components/assistant-panel'
@@ -48,7 +48,7 @@ export function AssistantPage() {
   const history = [...(sessions.data?.sessions ?? [])].sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''))
   const current = selected ?? history[0]?.id ?? ''
   const when = (iso?: string) =>
-    iso ? new Date(iso).toLocaleString(lang === 'zh' ? 'zh-CN' : 'en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''
+    iso ? new Date(iso).toLocaleString(LANGUAGES[lang].locale, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''
 
   if (assistantQuery.isLoading || machines.isLoading) {
     return (

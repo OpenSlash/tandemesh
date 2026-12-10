@@ -1,5 +1,5 @@
 import { Check, ChevronsUpDown, Languages, LayoutList, Monitor, Moon, Sun } from 'lucide-react'
-import { useI18n, type Lang } from '../lib/i18n'
+import { LANGUAGES, useI18n, type Lang } from '../lib/i18n'
 import { useWorkspace } from '../lib/workspace'
 import { useTheme, type Theme } from '../lib/theme'
 import { cn } from '../lib/utils'
@@ -50,7 +50,7 @@ export default function SettingsAppearancePage() {
         </div>
         <p className="mt-1 text-[11.5px] text-muted">{t('settings.languageHint')}</p>
         <div className="mt-3 flex gap-2">
-          {(['en', 'zh'] as Lang[]).map((code) => (
+          {(Object.keys(LANGUAGES) as Lang[]).map((code) => (
             <button
               key={code}
               onClick={() => setLang(code)}
@@ -61,7 +61,7 @@ export default function SettingsAppearancePage() {
                   : 'border-line2 text-muted hover:text-fg',
               )}
             >
-              {code === 'en' ? 'English' : '中文'}
+              {LANGUAGES[code].name}
               {lang === code && <Check className="h-3.5 w-3.5 text-accent2" />}
             </button>
           ))}

@@ -83,7 +83,7 @@ All three must be green before a commit: `go build ./...`, `go test ./...`,
 - Strict TS; no `any` unless isolated and justified.
 - Functional components and hooks; no class components.
 - Keep data fetching in one place per view; no ad-hoc `fetch` chains in components.
-- User-facing copy lives in components for now; extract to i18n before the second locale.
+- User-facing copy lives in `web/src/locales`, one file per language, and is read with `t()`.
 
 ### API and schema
 

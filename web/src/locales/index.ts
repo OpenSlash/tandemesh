@@ -1,0 +1,13 @@
+import type { Messages } from './en'
+
+/**
+ * The languages to choose from. To add one, write its messages in a file
+ * here and list it: the type check names any message it lacks. Each is
+ * downloaded only when it is used.
+ */
+export const LANGUAGES = {
+  en: { name: 'English', locale: 'en-US', load: () => import('./en') },
+  zh: { name: '中文', locale: 'zh-CN', load: () => import('./zh') },
+} satisfies Record<string, { name: string; locale: string; load: () => Promise<{ default: Messages }> }>
+
+export type Lang = keyof typeof LANGUAGES
