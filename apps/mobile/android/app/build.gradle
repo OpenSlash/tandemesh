@@ -95,8 +95,8 @@ android {
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         // CI passes the release tag's version; local builds stay at 1 / 1.0.
-        versionCode (project.findProperty('tandemeshVersionCode') ?: '1').toInteger()
-        versionName project.findProperty('tandemeshVersionName') ?: '1.0'
+        versionCode = (project.findProperty('tandemeshVersionCode') ?: '1').toInteger()
+        versionName = project.findProperty('tandemeshVersionName') ?: '1.0'
     }
     signingConfigs {
         debug {
