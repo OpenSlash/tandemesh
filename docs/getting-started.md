@@ -69,8 +69,9 @@ See [Platforms](integrations.md) for what each platform supports and its setup s
 Agents often run with nobody watching. **Needs you** in the sidebar lists everything waiting on
 you, oldest first: tool calls to approve, questions an agent asked, group plans to approve,
 groups that stopped without finishing, failed runs you have not looked at, and runs that lost
-their machine and will start over. Each item says what to do and has a button that opens the
-place to do it; a failed run you have read can be dismissed. A plan to approve opens its task at
+their machine and will start over. A tool call is approved or denied right there, with its
+command and risk shown; every other item says what to do and has a button that opens the place
+to do it. A failed run you have read can be dismissed. A plan to approve opens its task at
 **Waiting for your decision**, pinned above the rest of the page. A failed run inside a group is
 not listed on its own: the group stops and lists one item on its task. Runs and sessions have the same filter, and the mobile app has the same list under
 **Sessions → Needs you**.
