@@ -19,6 +19,15 @@ import (
 	"github.com/OpenSlash/tandemesh/internal/ptyhost"
 )
 
+// TestMain lets the test binary be the terminal host when agentd starts
+// one, as the agentd binary is in production.
+func TestMain(m *testing.M) {
+	if len(os.Args) > 1 && os.Args[1] == "pty-host" {
+		os.Exit(runPTYHost(os.Args[2:], os.Stderr))
+	}
+	os.Exit(m.Run())
+}
+
 // fakeTerminalPlane records what agentd sends for one terminal and hands
 // it queued input.
 type fakeTerminalPlane struct {
@@ -194,5 +203,29 @@ func waitForOutput(t *testing.T, s *ptyhost.Stream, want string) {
 	case <-done:
 	case <-time.After(15 * time.Second):
 		t.Fatalf("shell never printed %q", want)
+	}
+}
+
+// A host that has gone (idle, or ended by stop-terminals) is started
+// again for the next terminal instead of being dialled forever.
+func TestAGoneHostIsStartedAgain(t *testing.T) {
+	dir, err := os.MkdirTemp("/tmp", "tth")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	th := newTerminalHost(filepath.Join(dir, "agentd.json"), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	gone := ptyhost.Client{Path: th.socket, Version: version}
+	th.client = &gone
+	c, err := th.ensure()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = c.Shutdown() })
+	if th.inProcess != nil {
+		t.Fatal("no host process started; agentd fell back to one inside itself")
+	}
+	if _, err := c.Hello(); err != nil {
+		t.Fatalf("no host after ensure: %v", err)
 	}
 }

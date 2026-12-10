@@ -76,7 +76,15 @@ func (h *terminalHost) ensure() (ptyhost.Client, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.client != nil {
-		return *h.client, nil
+		// A host exits after ten idle minutes, or when stop-terminals ends
+		// it; the next terminal then starts a new one.
+		if h.inProcess != nil {
+			return *h.client, nil
+		}
+		if _, err := h.client.Hello(); err == nil {
+			return *h.client, nil
+		}
+		h.client = nil
 	}
 	c := ptyhost.Client{Path: h.socket, Version: version}
 	if hello, err := c.Hello(); err == nil && hello.Version != version {

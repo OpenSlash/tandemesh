@@ -37,6 +37,7 @@ type Server struct {
 	attached   int
 	lastActive time.Time
 	ln         net.Listener
+	pumps      sync.WaitGroup
 	done       chan struct{}
 	stopOnce   sync.Once
 }
@@ -105,6 +106,7 @@ func (s *Server) Serve(ln net.Listener) error {
 		if err != nil {
 			select {
 			case <-s.done:
+				s.drain(2 * time.Second)
 				return nil
 			default:
 				return err
@@ -117,6 +119,22 @@ func (s *Server) Serve(ln net.Listener) error {
 		}
 		go s.serveConn(conn)
 	}
+}
+
+// drain waits, up to d, for shells told to end to exit, so agentd hears
+// their exit codes before the host process goes.
+func (s *Server) drain(d time.Duration) {
+	ended := make(chan struct{})
+	go func() {
+		s.pumps.Wait()
+		close(ended)
+	}()
+	select {
+	case <-ended:
+	case <-time.After(d):
+	}
+	// The exits are queued to followers; give their writers a moment.
+	time.Sleep(100 * time.Millisecond)
 }
 
 // Pipe connects to the host from inside its own process. It is the
@@ -393,7 +411,11 @@ func (s *Server) open(f Frame) (*shell, error) {
 	s.shells[f.ID] = sh
 	s.mu.Unlock()
 	s.Log.Info("shell started", "shell", f.ID, "command", f.Command, "cwd", f.Cwd)
-	go s.pump(sh)
+	s.pumps.Add(1)
+	go func() {
+		defer s.pumps.Done()
+		s.pump(sh)
+	}()
 	return sh, nil
 }
 
