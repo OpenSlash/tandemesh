@@ -1,12 +1,14 @@
 package main
 
 import (
+	"context"
 	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -149,6 +151,32 @@ func startAgentd(planeURL, dataDir string, env []string) *localAgentd {
 		log.Printf("attach agentd job: %v", err)
 	}
 	return &localAgentd{cmd: cmd}
+}
+
+// keepTerminals is set by the update paths before they quit: the app comes
+// back at once, and terminals and the programs in them carry on. Every
+// other quit ends them (ADR 0008).
+var keepTerminals atomic.Bool
+
+// stopTerminalsOnQuit ends the shells agentd's terminal host keeps, unless
+// the app quits to update. A person who quits expects their machine to
+// stop running things.
+func stopTerminalsOnQuit(dataDir string) {
+	if keepTerminals.Load() {
+		return
+	}
+	binary := findAgentdBinary()
+	if binary == "" {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, binary, "stop-terminals", "-state", desktopAgentdState(dataDir))
+	cmd.Env = childEnv
+	hideConsole(cmd)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		log.Printf("stop terminals: %v: %s", err, out)
+	}
 }
 
 func (a *localAgentd) Stop() {

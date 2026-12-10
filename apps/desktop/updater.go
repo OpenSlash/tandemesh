@@ -218,6 +218,7 @@ func checkForUpdates(app *application.App, manual bool) {
 				app.Dialog.Error().SetTitle("Update failed").SetMessage(err.Error()).Show()
 				return
 			}
+			keepTerminals.Store(true)
 			app.Quit()
 		}()
 	})

@@ -50,6 +50,8 @@ func main() {
 		if err != nil {
 			fatal("load plane secrets: %v", err)
 		}
+		// Added first, so it runs last: after agentd has let go of them.
+		cleanups = append(cleanups, func() { stopTerminalsOnQuit(dataDirPath()) })
 		rt := newPlaneRuntime(dataDirPath(), secrets, fixed)
 		if err := rt.start(); err != nil {
 			fatal("start plane: %v", err)

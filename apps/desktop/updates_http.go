@@ -102,6 +102,7 @@ func (c *updateController) install(w http.ResponseWriter) {
 	writeJSON(w, http.StatusAccepted, map[string]string{"version": manifest.Version})
 	if app != nil {
 		// Let the response reach the page before the app goes away.
+		keepTerminals.Store(true)
 		time.AfterFunc(500*time.Millisecond, app.Quit)
 	}
 }

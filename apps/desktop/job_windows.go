@@ -24,7 +24,9 @@ func ensureJob() error {
 			return
 		}
 		info := windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION{}
-		info.BasicLimitInformation.LimitFlags = windows.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+		// Breakaway lets agentd's terminal host leave the job, so shells
+		// outlive a relaunch; quitting ends them on purpose instead.
+		info.BasicLimitInformation.LimitFlags = windows.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | windows.JOB_OBJECT_LIMIT_BREAKAWAY_OK
 		_, jobErr = windows.SetInformationJobObject(
 			job,
 			windows.JobObjectExtendedLimitInformation,
