@@ -99,13 +99,20 @@ func (s *Server) connectionWebhook(w http.ResponseWriter, r *http.Request, provi
 	if ev == nil {
 		return
 	}
-	if provider == "github" && ev.Kind == "pull_request" {
-		writeJSON(w, http.StatusAccepted, s.receivePullRequest(ctx, deliveryKey(r, *ev), conn.ID, body, nil))
+	bindings, _ := s.store.ListConnectionBindings(ctx, conn.ID)
+	if ev.PullRequest != nil {
+		var binding *domain.ResourceBinding
+		for _, b := range bindings {
+			if b.Enabled && domain.InstanceCovers(b.ExternalID, ev.PullRequest.Repo) {
+				binding = b
+				break
+			}
+		}
+		writeJSON(w, http.StatusAccepted, s.receivePullRequest(ctx, provider, deliveryKey(r, *ev), conn.ID, *ev, binding, nil))
 		return
 	}
-	bindings, _ := s.store.ListConnectionBindings(ctx, conn.ID)
 	automations, _ := s.store.ListConnectionAutomations(ctx, conn.ID)
-	if ev.Kind == "pipeline" || ev.Kind == "merge_request" {
+	if ev.Kind == "pipeline" {
 		deliveryID := s.recordDelivery(ctx, provider, conn.ID, ev.Delivery, ev.Kind, body)
 		linked, queued := 0, 0
 		seen := map[string]bool{}
@@ -114,17 +121,11 @@ func (s *Server) connectionWebhook(w http.ResponseWriter, r *http.Request, provi
 				continue
 			}
 			seen[b.WorkspaceID] = true
-			if ev.Kind == "pipeline" {
-				linked += s.linkGitLabPipeline(ctx, body, b.WorkspaceID)
-			} else {
-				linked += s.linkGitLabMergeRequest(ctx, body, b.WorkspaceID)
-			}
+			linked += s.linkGitLabPipeline(ctx, body, b.WorkspaceID)
 		}
-		if ev.Kind == "pipeline" {
-			for _, a := range automations {
-				if a.Enabled {
-					queued += s.enqueuePipelineFollowUp(ctx, body, a)
-				}
+		for _, a := range automations {
+			if a.Enabled {
+				queued += s.enqueuePipelineFollowUp(ctx, body, a)
 			}
 		}
 		_ = s.store.UpdateWebhookDelivery(ctx, deliveryID, "accepted", "", "")
@@ -227,20 +228,20 @@ func (s *Server) automationWebhook(w http.ResponseWriter, r *http.Request, provi
 	if ev == nil {
 		return
 	}
-	if provider == "github" && ev.Kind == "pull_request" {
-		writeJSON(w, http.StatusAccepted, s.receivePullRequest(ctx, deliveryKey(r, *ev), automation.ID, body, automation))
+	if ev.PullRequest != nil {
+		// A hook for one automation says nothing about other workspaces.
+		binding, _ := s.store.FindBinding(ctx, provider, ev.PullRequest.Repo)
+		if binding != nil && binding.WorkspaceID != automation.WorkspaceID {
+			binding = nil
+		}
+		writeJSON(w, http.StatusAccepted, s.receivePullRequest(ctx, provider, deliveryKey(r, *ev), automation.ID, *ev, binding, automation))
 		return
 	}
-	if ev.Kind == "pipeline" || ev.Kind == "merge_request" {
+	if ev.Kind == "pipeline" {
 		deliveryID := s.recordDelivery(ctx, provider, automation.ID, ev.Delivery, ev.Kind, body)
-		var resp map[string]any
-		if ev.Kind == "pipeline" {
-			resp = map[string]any{
-				"linked": s.linkGitLabPipeline(ctx, body, automation.WorkspaceID),
-				"queued": s.enqueuePipelineFollowUp(ctx, body, automation),
-			}
-		} else {
-			resp = map[string]any{"linked": s.linkGitLabMergeRequest(ctx, body, automation.WorkspaceID)}
+		resp := map[string]any{
+			"linked": s.linkGitLabPipeline(ctx, body, automation.WorkspaceID),
+			"queued": s.enqueuePipelineFollowUp(ctx, body, automation),
 		}
 		_ = s.store.UpdateWebhookDelivery(ctx, deliveryID, "accepted", "", "")
 		writeJSON(w, http.StatusAccepted, resp)

@@ -83,7 +83,7 @@ func (s *Server) enqueueWritebacks(ctx context.Context, run *domain.Run) {
 		})
 	}
 
-	if s.cfg.WritebackState {
+	if s.cfg.WritebackState && run.Work.Type != domain.WorkPullRequest {
 		if target, _ := b.Writeback["transition"].(string); target != "" &&
 			run.Status == domain.RunSucceeded && hasCapability(ad, integration.CapTransition) {
 			items = append(items, &domain.Writeback{

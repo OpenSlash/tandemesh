@@ -41,10 +41,12 @@ func (s *Server) githubAppWebhook(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusUnauthorized, "E_SIG", "signature verification failed")
 		return
 	}
-	var pr githubAppPRPayload
-	if err := json.Unmarshal(body, &pr); err == nil && pr.PullRequest.Number > 0 {
-		writeJSON(w, http.StatusAccepted, s.receivePullRequest(r.Context(), r.Header.Get("X-GitHub-Delivery"), "", body, nil))
-		return
+	if ad, ok := s.integrations.Get("github"); ok && ad.Webhook != nil {
+		if ev, err := ad.Webhook.Parse(body); err == nil && ev.PullRequest != nil {
+			binding, _ := s.store.FindBinding(r.Context(), "github", ev.PullRequest.Repo)
+			writeJSON(w, http.StatusAccepted, s.receivePullRequest(r.Context(), "github", r.Header.Get("X-GitHub-Delivery"), "", ev, binding, nil))
+			return
+		}
 	}
 	var push githubAppPushPayload
 	if err := json.Unmarshal(body, &push); err == nil && len(push.Commits) > 0 {

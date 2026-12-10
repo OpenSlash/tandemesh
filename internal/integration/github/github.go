@@ -78,13 +78,8 @@ func (a *Adapter) Verify(r *http.Request, body []byte) error {
 
 // Parse implements integration.Webhook.
 func (a *Adapter) Parse(body []byte) (integration.Event, error) {
-	var pull struct {
-		PullRequest struct {
-			HTMLURL string `json:"html_url"`
-		} `json:"pull_request"`
-	}
-	if err := json.Unmarshal(body, &pull); err == nil && pull.PullRequest.HTMLURL != "" {
-		return integration.Event{Delivery: pull.PullRequest.HTMLURL, Kind: "pull_request", Raw: body}, nil
+	if ev := parsePullRequest(body); ev != nil {
+		return *ev, nil
 	}
 	p, err := ingress.ParseGitHub(body)
 	if err != nil {
@@ -161,6 +156,9 @@ func (a *Adapter) Attach(ctx context.Context, work domain.WorkRef, cred integrat
 // Transition implements integration.WorkWriter. GitHub only exposes open and
 // closed, so unsupported targets return integration.ErrUnsupported.
 func (a *Adapter) Transition(ctx context.Context, work domain.WorkRef, cred integration.Credential, to string) error {
+	if work.Type == domain.WorkPullRequest {
+		return integration.ErrUnsupported // closing one discards it unmerged
+	}
 	state := ""
 	switch strings.ToLower(to) {
 	case "closed", "done", "completed":

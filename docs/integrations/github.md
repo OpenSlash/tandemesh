@@ -14,8 +14,8 @@ Tandemesh connects through a GitHub App you own.
    later.
 
 A bound repository syncs all its issues, open and closed; a closed issue's task shows as done,
-or cancelled when it was closed as not planned. Pull requests are not tasks: they are linked to
-the tasks they mention (see [Pull requests](#pull-requests)).
+or cancelled when it was closed as not planned. Open pull requests are tasks too (see
+[Pull requests](#pull-requests)).
 
 When a group works an issue, its lead judges what the issue is and labels it `bug`, `feature` or
 `investigation` (GitHub creates a missing label). A read-only binding is never labelled.
@@ -49,15 +49,27 @@ paste it.
 
 ## Pull requests
 
+Each open pull request of a bound repository is a task, listed with its issues; the **Type**
+filter on the Tasks page shows one or the other. It follows GitHub: merged is done, closed
+without merging is cancelled. Changing its status in Tandemesh never closes or merges it there.
+Pull requests closed before the repository was bound are not imported, and the 100 most recently
+updated are watched.
+
+A pull request for another task is its subtask, folded under it in the list: the task whose run
+made the branch, or else the only issue it mentions. Set another parent on the task's page.
+
+New pull requests start no agent, whatever the assignment rules say; assign them yourself, or
+[run an agent on pull requests](#run-an-agent-on-pull-requests). An assigned agent is told which
+pull request the task is, but works on a new branch for now.
+
 When a pull request is linked to a task, Tandemesh can comment the task link on it: turn on
 **Backlink** for the repository in the GitHub details.
 
 ### Run an agent on pull requests
 
-An event automation with the trigger **Pull request (GitHub)** starts its agent on the pull
+An event automation with the trigger **Pull request** starts its agent on the pull
 requests of a bound repository: when one opens, for each push to it, and when it is merged. The
-agent is told the repository, number, head commit and merge commit. **Pull request merged
-(GitHub)** waits for the merge; use it to deploy. The other triggers, **Any
+agent is told the repository, number, head commit and merge commit. **Pull request merged** waits for the merge; use it to deploy. The other triggers, **Any
 event** included, are about issues.
 
 **Value** narrows it: comma-separated words, such as `deploy, 部署`. A pull request counts when one
@@ -69,5 +81,4 @@ every pull request.
   it is off, start nothing until their next push or merge. Changing the value starts over.
 - Drafts, pull requests closed without merging, and pull requests from forks whose author is not a
   member or collaborator never start one.
-- A plane that GitHub cannot reach checks once a minute, looking at the 100 most recently updated
-  pull requests.
+- A plane that GitHub cannot reach checks once a minute.

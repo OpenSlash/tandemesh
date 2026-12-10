@@ -1,6 +1,7 @@
 package gitlab
 
 import (
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -62,12 +63,12 @@ func TestListPullRequests(t *testing.T) {
 		if r.URL.Path != "/api/v4/projects/acme/api/merge_requests" {
 			t.Errorf("path = %s", r.URL.Path)
 		}
-		_, _ = w.Write([]byte(`[{"iid":3,"title":"MR","state":"opened","web_url":"https://gitlab.test/mr/3","source_branch":"ENG-7","author":{"name":"Alice"}}]`))
+		_, _ = w.Write([]byte(`[{"iid":3,"title":"MR","state":"opened","sha":"abc","target_branch":"main","labels":["x"],"source_project_id":1,"target_project_id":1,"web_url":"https://gitlab.test/mr/3","source_branch":"ENG-7","author":{"name":"Alice"}}]`))
 	}))
 	defer srv.Close()
 	a := &Adapter{HTTPClient: srv.Client(), BaseURL: srv.URL}
 	items, err := a.ListPullRequests(t.Context(), integration.Credential{AccessToken: "tok"}, "acme/api")
-	if err != nil || len(items) != 1 || items[0].Number != 3 {
+	if err != nil || len(items) != 1 || items[0].Number != 3 || items[0].Status() != "open" || items[0].HeadSHA != "abc" || items[0].HeadRepo != "acme/api" {
 		t.Fatalf("items = %+v, err = %v", items, err)
 	}
 }
@@ -142,5 +143,28 @@ func TestOpenAttachment(t *testing.T) {
 	raw, _ := io.ReadAll(body)
 	if string(raw) != "pdf" || contentType != "application/pdf" {
 		t.Fatalf("body = %q, type = %s", raw, contentType)
+	}
+}
+
+// Merge requests and issues number separately, so a comment for one must
+// not land on the issue of the same number.
+func TestMergeRequestWritesGoToTheMergeRequest(t *testing.T) {
+	var path string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		path = r.URL.Path
+		_, _ = w.Write([]byte(`{"id":1}`))
+	}))
+	defer srv.Close()
+	a := &Adapter{HTTPClient: srv.Client(), BaseURL: srv.URL}
+	ref := domain.WorkRef{Provider: "gitlab", Instance: "acme/api", Type: domain.WorkPullRequest, ID: "7"}
+	if _, err := a.Comment(t.Context(), ref, integration.Credential{AccessToken: "tok"}, "hi"); err != nil {
+		t.Fatal(err)
+	}
+	if path != "/api/v4/projects/acme/api/merge_requests/7/notes" {
+		t.Fatalf("path = %s", path)
+	}
+	path = ""
+	if err := a.Transition(t.Context(), ref, integration.Credential{AccessToken: "tok"}, "done"); !errors.Is(err, integration.ErrUnsupported) || path != "" {
+		t.Fatalf("transition: err = %v, path = %q", err, path)
 	}
 }

@@ -61,26 +61,7 @@ func (s *Server) SyncPullRequests(ctx context.Context) int {
 			pulls, err := reader.ListPullRequests(ctx, cred, binding.ExternalID)
 			if err == nil {
 				for _, pr := range pulls {
-					if !trustedPullRequest(binding, pr) {
-						continue
-					}
-					for _, task := range tasks {
-						if !taskKeyMatches(task, pr) {
-							continue
-						}
-						link := &domain.TaskPullRequest{
-							ID: "pr_" + ulid.Make().String(), TaskID: task.ID, WorkspaceID: task.WorkspaceID,
-							Provider: binding.Provider, Repo: binding.ExternalID, Number: pr.Number,
-							URL: pr.URL, Title: pr.Title, State: pr.State, Branch: pr.Branch, Author: pr.Author,
-						}
-						if err := s.store.UpsertTaskPullRequest(ctx, link); err == nil {
-							s.backlinkTaskPullRequest(ctx, task, link)
-							linked++
-						}
-						if pr.Author != "" {
-							_, _ = s.store.EnsureExternalIdentity(ctx, task.WorkspaceID, binding.Provider, pr.Author, pr.Author, "")
-						}
-					}
+					linked += s.linkPullRequest(ctx, binding, binding.ExternalID, pr, tasks)
 				}
 			}
 		}

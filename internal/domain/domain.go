@@ -57,6 +57,9 @@ type WorkRef struct {
 	Revision string `json:"revision"`
 }
 
+// WorkPullRequest is the WorkRef type of a pull or merge request.
+const WorkPullRequest = "pull_request"
+
 // Snapshot is an immutable, audit-only capture taken when the run is created.
 type Snapshot struct {
 	Title       string   `json:"title"`

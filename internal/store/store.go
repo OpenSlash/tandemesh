@@ -587,6 +587,7 @@ type TaskFilter struct {
 	Workspace string
 	Status    string
 	Provider  string
+	Type      string
 	Instance  string
 	Label     string
 	Agent     string
@@ -719,6 +720,10 @@ func taskWhere(filter TaskFilter) ([]string, []any) {
 	if filter.Provider != "" {
 		where = append(where, "provider = ?")
 		args = append(args, filter.Provider)
+	}
+	if filter.Type != "" {
+		where = append(where, "work_type = ?")
+		args = append(args, filter.Type)
 	}
 	if filter.Instance != "" {
 		where = append(where, "instance = ?")

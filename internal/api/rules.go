@@ -117,7 +117,8 @@ func (s *Server) deleteAssignmentRule(w http.ResponseWriter, r *http.Request) {
 func (s *Server) applyAssignmentRules(ctx context.Context, task *domain.Task) *domain.Run {
 	// Closed tasks (done or cancelled on the platform) are not routed or
 	// dispatched; syncing an old closed issue must not start an agent.
-	if task == nil || domain.TaskClosed(task.Status) {
+	// Nor are pull requests: an agent's own would start the next agent.
+	if task == nil || domain.TaskClosed(task.Status) || task.WorkType == domain.WorkPullRequest {
 		return nil
 	}
 	rules, err := s.store.ListAssignmentRules(ctx, task.WorkspaceID)

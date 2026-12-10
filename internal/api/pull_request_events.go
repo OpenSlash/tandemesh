@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"regexp"
 	"slices"
@@ -14,14 +13,15 @@ import (
 
 	"github.com/OpenSlash/tandemesh/internal/brand"
 	"github.com/OpenSlash/tandemesh/internal/domain"
+	"github.com/OpenSlash/tandemesh/internal/store"
 	"github.com/OpenSlash/tandemesh/pkg/integration"
 )
 
-// pullRequestEventInterval is how often bound repositories with a pull
-// request automation are polled: most planes cannot be reached by webhooks.
+// pullRequestEventInterval is how often bound repositories' pull requests
+// are polled: most planes cannot be reached by webhooks.
 const pullRequestEventInterval = time.Minute
 
-// PullRequestEventLoop starts pull request automations by polling.
+// PullRequestEventLoop polls pull requests for their tasks and automations.
 func (s *Server) PullRequestEventLoop(ctx context.Context) {
 	ticker := time.NewTicker(pullRequestEventInterval)
 	defer ticker.Stop()
@@ -35,8 +35,9 @@ func (s *Server) PullRequestEventLoop(ctx context.Context) {
 	}
 }
 
-// SyncPullRequestEvents looks at every bound repository a pull request
-// automation covers and returns how many runs it started.
+// SyncPullRequestEvents syncs every bound repository's pull requests into
+// tasks, starts the automations they concern and returns how many runs that
+// made.
 func (s *Server) SyncPullRequestEvents(ctx context.Context) int {
 	const lock = "sync:pull-request-events"
 	locked, err := s.store.AcquireSyncLock(ctx, lock, syncOwner(), 10*time.Minute)
@@ -63,9 +64,6 @@ func (s *Server) SyncPullRequestEvents(ctx context.Context) int {
 			continue
 		}
 		automations := s.pullRequestAutomations(ctx, binding.WorkspaceID, binding.Provider, binding.ConnectionID, binding.ExternalID)
-		if len(automations) == 0 {
-			continue
-		}
 		cred := s.providerCredential(ctx, binding.Provider, binding.ConnectionID)
 		cred = s.accountCredential(ctx, binding.Provider, binding.AccountID, cred)
 		pulls, err := reader.ListPullRequests(ctx, cred, binding.ExternalID)
@@ -74,6 +72,9 @@ func (s *Server) SyncPullRequestEvents(ctx context.Context) int {
 			continue
 		}
 		slices.Reverse(pulls) // listed newest first; run in the order they happened
+		for _, pr := range pulls {
+			s.syncPullRequestTask(ctx, binding, binding.ExternalID, pr)
+		}
 		for _, a := range automations {
 			n, err := s.pollPullRequests(ctx, a, binding.ExternalID, pulls)
 			if err != nil {
@@ -182,7 +183,7 @@ func (s *Server) pullRequestRun(ctx context.Context, a *domain.Automation, repo 
 		ID:          id,
 		WorkspaceID: a.WorkspaceID,
 		Work: domain.WorkRef{
-			Provider: a.Provider, Instance: repo, Type: "pull_request",
+			Provider: a.Provider, Instance: repo, Type: domain.WorkPullRequest,
 			ID: strconv.Itoa(pr.Number), URL: pr.URL, Revision: revision,
 		},
 		Snapshot:     domain.Snapshot{Title: pr.Title, Labels: pr.Labels, Author: pr.Author, Status: state},
@@ -195,6 +196,9 @@ func (s *Server) pullRequestRun(ctx context.Context, a *domain.Automation, repo 
 		Branch:       brand.BranchPrefix() + id[len(id)-8:],
 		Prompt:       prompt,
 		CreatedAt:    time.Now().UTC(),
+	}
+	if task, err := s.store.GetTask(ctx, store.TaskID(run.Work)); err == nil && task != nil && task.WorkspaceID == a.WorkspaceID {
+		run.TaskID = task.ID
 	}
 	if err := s.store.CreateRun(ctx, run); err != nil {
 		return "", fmt.Errorf("start run for %s#%d: %w", repo, pr.Number, err)
@@ -259,54 +263,39 @@ func pullRequestMatches(value string, pr integration.PullRequest) bool {
 	return any
 }
 
-// pullRequestActions are the webhook actions that can make a pull request
-// new to an automation.
-var pullRequestActions = []string{"opened", "reopened", "synchronize", "labeled", "edited", "ready_for_review", "closed"}
-
-// startPullRequestRuns starts the automations a pull request webhook
-// concerns. only, when set, limits it to the automation the hook points at.
-func (s *Server) startPullRequestRuns(ctx context.Context, payload githubAppPRPayload, only *domain.Automation) []string {
-	repo := payload.Repository.FullName
-	if repo == "" || !slices.Contains(pullRequestActions, payload.Action) {
-		return nil
+// receivePullRequest handles a verified pull request delivery: the task it
+// is, the tasks it mentions and the automations it concerns. binding is its
+// repository's, if bound; only, when set, is the automation the hook points at.
+func (s *Server) receivePullRequest(ctx context.Context, provider, delivery, target string, ev integration.Event, binding *domain.ResourceBinding, only *domain.Automation) map[string]any {
+	repo, pr := ev.PullRequest.Repo, ev.PullRequest.PullRequest
+	deliveryID := s.recordDelivery(ctx, provider, target, delivery, ev.Kind, ev.Raw)
+	linked := 0
+	if binding != nil {
+		s.syncPullRequestTask(ctx, binding, repo, pr)
+		linked = s.linkPullRequest(ctx, binding, repo, pr, nil)
 	}
 	var automations []*domain.Automation
-	if only != nil {
+	switch {
+	case !ev.PullRequest.Changed:
+	case only != nil:
 		if pullRequestTrigger(only) && (only.Instance == "" || domain.InstanceCovers(only.Instance, repo)) {
 			automations = append(automations, only)
 		}
-	} else if binding, _ := s.store.FindBinding(ctx, "github", repo); binding != nil {
-		automations = s.pullRequestAutomations(ctx, binding.WorkspaceID, "github", binding.ConnectionID, repo)
+	case binding != nil:
+		automations = s.pullRequestAutomations(ctx, binding.WorkspaceID, provider, binding.ConnectionID, repo)
 	}
 	var runs []string
+	runID := ""
 	for _, a := range automations {
 		// Even disabled, so the change is noted as by a poll.
-		id, err := s.pullRequestRun(ctx, a, repo, payload.pullRequest(), a.Enabled)
+		id, err := s.pullRequestRun(ctx, a, repo, pr, a.Enabled)
 		if err != nil {
 			s.log.Warn("pull request event", "repo", repo, "automation", a.ID, "err", err)
 		}
 		if id != "" {
 			runs = append(runs, id)
+			runID = id
 		}
-	}
-	return runs
-}
-
-// receivePullRequest handles a verified pull request delivery.
-func (s *Server) receivePullRequest(ctx context.Context, delivery, target string, body []byte, only *domain.Automation) map[string]any {
-	var payload githubAppPRPayload
-	if err := json.Unmarshal(body, &payload); err != nil {
-		return map[string]any{"skipped": "E_PAYLOAD"}
-	}
-	deliveryID := s.recordDelivery(ctx, "github", target, delivery, "pull_request", body)
-	linked := 0
-	if only == nil {
-		linked = s.linkGitHubPullRequestEvent(ctx, payload)
-	}
-	runs := s.startPullRequestRuns(ctx, payload, only)
-	runID := ""
-	if len(runs) > 0 {
-		runID = runs[len(runs)-1]
 	}
 	_ = s.store.UpdateWebhookDelivery(ctx, deliveryID, "accepted", "", runID)
 	return map[string]any{"linked": linked, "runIds": runs}

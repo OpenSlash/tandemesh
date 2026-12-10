@@ -29,6 +29,7 @@ func (s *Server) listTasks(w http.ResponseWriter, r *http.Request) {
 		Workspaces: scope,
 		Status:     r.URL.Query().Get("status"),
 		Provider:   r.URL.Query().Get("provider"),
+		Type:       r.URL.Query().Get("type"),
 		Label:      r.URL.Query().Get("label"),
 		Agent:      r.URL.Query().Get("agent"),
 		Assignee:   r.URL.Query().Get("assignee"),
@@ -303,6 +304,10 @@ func (s *Server) taskPrompt(ctx context.Context, task *domain.Task, override str
 	prompt := task.Title
 	if task.Body != "" {
 		prompt += "\n\n" + task.Body
+	}
+	if task.WorkType == domain.WorkPullRequest {
+		prompt += fmt.Sprintf("\n\nThis task is an existing pull request: %s (#%s in %s, head commit %s). Work on that one; do not open another.",
+			task.URL, task.WorkID, task.Instance, task.Revision)
 	}
 	if override != "" {
 		prompt += "\n\nAdditional instructions:\n" + override

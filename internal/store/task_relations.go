@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"time"
 
@@ -130,4 +131,15 @@ func (s *Store) PromoteDependents(ctx context.Context, completedTaskID string) (
 		}
 	}
 	return ids, nil
+}
+
+// TaskOfBranch returns the task whose run made a branch, or "".
+func (s *Store) TaskOfBranch(ctx context.Context, workspaceID, repo, branch string) (string, error) {
+	var id string
+	err := s.db.QueryRowContext(ctx, `SELECT task_id FROM runs WHERE workspace_id = ? AND repo = ? AND branch = ? AND task_id != ''
+		ORDER BY created_at_ms DESC LIMIT 1`, workspaceID, repo, branch).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return id, err
 }

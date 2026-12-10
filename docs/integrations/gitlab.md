@@ -10,3 +10,9 @@ under the connect dialog's advanced section.
 
 Then pick the projects that sync into the current workspace. Tandemesh registers a signed
 webhook on each project you bind when GitLab can reach your plane.
+
+## Merge requests
+
+Open merge requests are tasks, and automations can start on them, as
+[on GitHub](github.md#pull-requests). The trigger's value, the rules on forks and the folding
+under an issue are the same.

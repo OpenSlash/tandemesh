@@ -85,9 +85,14 @@ func TestUnregisterWebhook(t *testing.T) {
 }
 
 func TestParseMergeRequest(t *testing.T) {
-	body := []byte(`{"object_kind":"merge_request","user":{"name":"Alice"},"project":{"path_with_namespace":"acme/api"},"object_attributes":{"iid":9,"title":"ENG-7 fix","state":"opened","url":"https://gitlab.test/mr/9","source_branch":"ENG-7"}}`)
+	body := []byte(`{"object_kind":"merge_request","user":{"name":"Alice"},"project":{"path_with_namespace":"acme/api"},"labels":[{"title":"deploy"}],"object_attributes":{"iid":9,"title":"ENG-7 fix","state":"merged","action":"merge","url":"https://gitlab.test/mr/9","source_branch":"ENG-7","target_branch":"main","source_project_id":1,"target_project_id":1,"updated_at":"2026-01-02 03:04:05 UTC","last_commit":{"id":"abc"}}}`)
 	ev, err := (&Adapter{}).Parse(body)
-	if err != nil || ev.Kind != "merge_request" {
+	if err != nil || ev.PullRequest == nil || !ev.PullRequest.Changed || ev.PullRequest.Repo != "acme/api" {
 		t.Fatalf("event = %+v, err = %v", ev, err)
+	}
+	pr := ev.PullRequest.PullRequest
+	if pr.Status() != "merged" || pr.HeadSHA != "abc" || pr.MergeSHA != "abc" || pr.HeadRepo != "acme/api" || pr.Base != "main" ||
+		len(pr.Labels) != 1 || pr.MergedAt.Year() != 2026 {
+		t.Fatalf("merge request = %+v", pr)
 	}
 }

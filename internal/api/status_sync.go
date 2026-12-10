@@ -84,7 +84,8 @@ func targetStateName(b *domain.Automation, status string) string {
 // A binding with writebackStatus on opts in by itself; otherwise the
 // deployment-wide flag and the automation's status option both have to be on.
 func (s *Server) enqueueStatusWriteback(ctx context.Context, task *domain.Task, status string) {
-	if task == nil {
+	// A pull request's state is the platform's: "done" would close it unmerged.
+	if task == nil || task.WorkType == domain.WorkPullRequest {
 		return
 	}
 	binding, _ := s.store.FindBinding(ctx, task.Provider, task.Instance)

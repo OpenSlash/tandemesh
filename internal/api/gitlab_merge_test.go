@@ -5,9 +5,11 @@ import (
 	"log/slog"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/OpenSlash/tandemesh/internal/domain"
 	"github.com/OpenSlash/tandemesh/internal/store"
+	"github.com/OpenSlash/tandemesh/pkg/integration"
 )
 
 func TestLinkGitLabMergeRequest(t *testing.T) {
@@ -27,8 +29,9 @@ func TestLinkGitLabMergeRequest(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := &Server{store: st, log: slog.New(slog.NewTextHandler(io.Discard, nil))}
-	raw := []byte(`{"user":{"name":"Alice"},"project":{"path_with_namespace":"acme/api"},"object_attributes":{"iid":9,"title":"ENG-7 fix","state":"merged","url":"https://gitlab.test/mr/9","source_branch":"ENG-7"}}`)
-	if linked := s.linkGitLabMergeRequest(ctx, raw, "ws_default"); linked != 1 {
+	binding := &domain.ResourceBinding{WorkspaceID: "ws_default", Provider: "gitlab", ExternalID: "acme/api"}
+	pr := integration.PullRequest{Number: 9, URL: "https://gitlab.test/mr/9", Title: "ENG-7 fix", State: "closed", MergedAt: time.Now(), Branch: "ENG-7"}
+	if linked := s.linkPullRequest(ctx, binding, "acme/api", pr, nil); linked != 1 {
 		t.Fatalf("linked = %d", linked)
 	}
 	items, err := st.ListTaskPullRequests(ctx, task.ID)

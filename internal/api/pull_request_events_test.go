@@ -245,3 +245,113 @@ func signGitHub(secret, body string) string {
 	mac.Write([]byte(body))
 	return "sha256=" + hex.EncodeToString(mac.Sum(nil))
 }
+
+func pullRequestTask(t *testing.T, st *store.Store, number string) *domain.Task {
+	t.Helper()
+	task, err := st.GetTask(t.Context(), store.TaskID(domain.WorkRef{Provider: "github", Instance: "acme/site", Type: domain.WorkPullRequest, ID: number}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return task
+}
+
+func TestOpenPullRequestsBecomeTasks(t *testing.T) {
+	srv, st, reader, _ := deployFixture(t)
+	ctx := t.Context()
+	closed := deployPR(1, "old")
+	closed.State = "closed"
+	draft := deployPR(2, "a1")
+	draft.Draft = true
+	reader.pulls = []integration.PullRequest{draft, closed}
+	srv.SyncPullRequestEvents(ctx)
+	if pullRequestTask(t, st, "1") != nil {
+		t.Fatal("a closed pull request was imported")
+	}
+	task := pullRequestTask(t, st, "2")
+	if task == nil || task.PlatformState != "draft" || task.Status != domain.TaskOpen || task.WorkType != domain.WorkPullRequest {
+		t.Fatalf("draft = %+v", task)
+	}
+
+	// Work in progress here survives a push; the merge finishes it.
+	if err := st.SetTaskStatus(ctx, task.ID, domain.TaskInProgress); err != nil {
+		t.Fatal(err)
+	}
+	reader.pulls[0].HeadSHA = "a2"
+	srv.SyncPullRequestEvents(ctx)
+	if got := pullRequestTask(t, st, "2"); got.Status != domain.TaskInProgress || got.Revision != "a2" {
+		t.Fatalf("after a push: %s %s", got.Status, got.Revision)
+	}
+	before := pullRequestTask(t, st, "2").UpdatedAt
+	time.Sleep(5 * time.Millisecond)
+	srv.SyncPullRequestEvents(ctx)
+	if got := pullRequestTask(t, st, "2"); !got.UpdatedAt.Equal(before) {
+		t.Fatal("an unchanged pull request was written again")
+	}
+	reader.pulls[0].Draft, reader.pulls[0].State, reader.pulls[0].MergedAt = false, "closed", time.Now()
+	srv.SyncPullRequestEvents(ctx)
+	if got := pullRequestTask(t, st, "2"); got.Status != domain.TaskDone || got.PlatformState != "merged" {
+		t.Fatalf("after the merge: %s %s", got.Status, got.PlatformState)
+	}
+}
+
+func TestClosedUnmergedPullRequestIsCancelled(t *testing.T) {
+	srv, st, reader, _ := deployFixture(t)
+	reader.pulls = []integration.PullRequest{deployPR(2, "a1")}
+	srv.SyncPullRequestEvents(t.Context())
+	reader.pulls[0].State = "closed"
+	srv.SyncPullRequestEvents(t.Context())
+	if got := pullRequestTask(t, st, "2"); got.Status != domain.TaskCancelled {
+		t.Fatalf("status = %s", got.Status)
+	}
+}
+
+func TestPullRequestIsASubtaskOfItsIssue(t *testing.T) {
+	srv, st, reader, _ := deployFixture(t)
+	ctx := t.Context()
+	issue := func(id string) *domain.Task {
+		task, err := st.EnsureTaskIn(ctx, "ws_default", domain.WorkRef{Provider: "github", Instance: "acme/site", Type: "issue", ID: id}, domain.Snapshot{Title: "issue " + id})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return task
+	}
+	seven, eight := issue("7"), issue("8")
+	if err := st.CreateRun(ctx, &domain.Run{ID: "run_x", WorkspaceID: "ws_default", TaskID: eight.ID, Repo: "acme/site", Branch: "tandemesh/X", Status: domain.RunSucceeded}); err != nil {
+		t.Fatal(err)
+	}
+	one, two, made, fork := deployPR(21, "a"), deployPR(22, "b"), deployPR(23, "c"), deployPR(24, "d")
+	one.Body = "fixes #7"
+	two.Body = "see #7 and #8"
+	made.Branch = "tandemesh/X"
+	fork.Branch, fork.HeadRepo = "tandemesh/X", "mallory/site"
+	reader.pulls = []integration.PullRequest{one, two, made, fork}
+	srv.SyncPullRequestEvents(ctx)
+	for number, want := range map[string]string{"21": seven.ID, "22": "", "23": eight.ID, "24": ""} {
+		if got := pullRequestTask(t, st, number); got.ParentID != want {
+			t.Errorf("#%s: parent = %q, want %q", number, got.ParentID, want)
+		}
+	}
+}
+
+// An agent's own pull request must not start the next agent, and finishing
+// a pull request's task here must not close it on the platform.
+func TestPullRequestTasksStartAndCloseNothing(t *testing.T) {
+	srv, st, reader, _ := deployFixture(t)
+	ctx := t.Context()
+	if err := st.UpsertAssignmentRule(ctx, &domain.AssignmentRule{ID: "rule_all", WorkspaceID: "ws_default", AgentID: "claude", AutoDispatch: true, Policy: "always", Enabled: true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpsertBinding(ctx, &domain.ResourceBinding{ID: "bind_gh", WorkspaceID: "ws_default", ConnectionID: "conn_gh", Provider: "github", ExternalID: "acme/site", Direction: "read_write", Enabled: true, Settings: map[string]string{settingWritebackStatus: "true"}}); err != nil {
+		t.Fatal(err)
+	}
+	reader.pulls = []integration.PullRequest{deployPR(2, "a1")}
+	srv.SyncPullRequestEvents(ctx)
+	task := pullRequestTask(t, st, "2")
+	if run := srv.applyAssignmentRules(ctx, task); run != nil || task.AssigneeAgentID != "" {
+		t.Fatalf("run = %+v, assignee = %q", run, task.AssigneeAgentID)
+	}
+	srv.enqueueStatusWriteback(ctx, task, domain.TaskDone)
+	if due, err := st.DueWritebacks(ctx, time.Now().Add(time.Hour), 10); err != nil || len(due) != 0 {
+		t.Fatalf("writebacks = %+v, err = %v", due, err)
+	}
+}

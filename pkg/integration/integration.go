@@ -190,7 +190,9 @@ type Event struct {
 	Attachments []Attachment        `json:"attachments,omitempty"`
 	Fields      map[string][]string `json:"fields,omitempty"`
 	Text        string              `json:"text,omitempty"`
-	Raw         json.RawMessage     `json:"raw,omitempty"`
+	// PullRequest is set instead of the rest when the event is about one.
+	PullRequest *PullRequestEvent `json:"pullRequest,omitempty"`
+	Raw         json.RawMessage   `json:"raw,omitempty"`
 }
 
 // Webhook covers task sources and any provider that pushes events.
@@ -475,6 +477,30 @@ type PullRequest struct {
 	Draft    bool
 	MergedAt time.Time // zero unless merged
 	MergeSHA string
+	Assignee string
+}
+
+// PullRequestEvent is a webhook event about a pull or merge request.
+type PullRequestEvent struct {
+	Repo        string
+	PullRequest PullRequest
+	// Changed is whether it was opened, pushed to, edited, labelled, merged
+	// or closed, as opposed to, say, reviewed.
+	Changed bool
+}
+
+// Status is the pull request's state on every platform: draft, open,
+// merged or closed (without merging).
+func (p PullRequest) Status() string {
+	switch {
+	case !p.MergedAt.IsZero():
+		return "merged"
+	case p.State != "open":
+		return "closed"
+	case p.Draft:
+		return "draft"
+	}
+	return "open"
 }
 
 // Commit is a source-control commit that may reference a task.

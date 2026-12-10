@@ -2,6 +2,7 @@ package gitlab
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -211,13 +212,22 @@ func issueGroup(state string) string {
 	}
 }
 
+// itemPath is the API path of an issue or a merge request, which number
+// separately on GitLab.
+func itemPath(work domain.WorkRef) string {
+	if work.Type == domain.WorkPullRequest {
+		return "/merge_requests/" + url.PathEscape(work.ID)
+	}
+	return "/issues/" + url.PathEscape(work.ID)
+}
+
 // Comment implements integration.WorkWriter.
 func (a *Adapter) Comment(ctx context.Context, work domain.WorkRef, cred integration.Credential, markdown string) (string, error) {
 	// Sync reads notes back; the marker keeps this one from echoing.
 	if !strings.Contains(markdown, integration.OutboundCommentMarker) {
 		markdown += "\n\n" + integration.OutboundCommentMarker
 	}
-	endpoint := projectEndpoint(a.base(cred), work.Instance) + "/issues/" + url.PathEscape(work.ID) + "/notes"
+	endpoint := projectEndpoint(a.base(cred), work.Instance) + itemPath(work) + "/notes"
 	resp, err := a.do(ctx, http.MethodPost, endpoint, cred, map[string]string{"body": markdown})
 	if err != nil {
 		return "", err
@@ -241,6 +251,9 @@ func (a *Adapter) Attach(ctx context.Context, work domain.WorkRef, cred integrat
 
 // Transition implements integration.WorkWriter.
 func (a *Adapter) Transition(ctx context.Context, work domain.WorkRef, cred integration.Credential, to string) error {
+	if work.Type == domain.WorkPullRequest {
+		return integration.ErrUnsupported // closing one discards it unmerged
+	}
 	event := ""
 	switch strings.ToLower(to) {
 	case "closed", "close", "done", "completed":
@@ -250,7 +263,7 @@ func (a *Adapter) Transition(ctx context.Context, work domain.WorkRef, cred inte
 	default:
 		return integration.ErrUnsupported
 	}
-	endpoint := projectEndpoint(a.base(cred), work.Instance) + "/issues/" + url.PathEscape(work.ID)
+	endpoint := projectEndpoint(a.base(cred), work.Instance) + itemPath(work)
 	resp, err := a.do(ctx, http.MethodPut, endpoint, cred, map[string]string{"state_event": event})
 	if err != nil {
 		return err
@@ -264,7 +277,7 @@ func (a *Adapter) Transition(ctx context.Context, work domain.WorkRef, cred inte
 
 // AddLabel implements integration.LabelWriter; GitLab creates a missing label.
 func (a *Adapter) AddLabel(ctx context.Context, work domain.WorkRef, cred integration.Credential, label string) error {
-	endpoint := projectEndpoint(a.base(cred), work.Instance) + "/issues/" + url.PathEscape(work.ID)
+	endpoint := projectEndpoint(a.base(cred), work.Instance) + itemPath(work)
 	resp, err := a.do(ctx, http.MethodPut, endpoint, cred, map[string]string{"add_labels": label})
 	if err != nil {
 		return err
@@ -290,7 +303,7 @@ func (a *Adapter) Assign(ctx context.Context, work domain.WorkRef, cred integrat
 	if err != nil {
 		return fmt.Errorf("gitlab: assignee must be a numeric user id")
 	}
-	endpoint := projectEndpoint(a.base(cred), work.Instance) + "/issues/" + url.PathEscape(work.ID)
+	endpoint := projectEndpoint(a.base(cred), work.Instance) + itemPath(work)
 	resp, err := a.do(ctx, http.MethodPut, endpoint, cred, map[string]any{"assignee_ids": []int{id}})
 	if err != nil {
 		return err
@@ -334,7 +347,7 @@ func (a *Adapter) SearchUsers(ctx context.Context, cred integration.Credential, 
 
 // ListPullRequests implements integration.PullRequestReader.
 func (a *Adapter) ListPullRequests(ctx context.Context, cred integration.Credential, repo string) ([]integration.PullRequest, error) {
-	endpoint := projectEndpoint(a.base(cred), repo) + "/merge_requests?state=all&per_page=100"
+	endpoint := projectEndpoint(a.base(cred), repo) + "/merge_requests?state=all&order_by=updated_at&sort=desc&per_page=100"
 	resp, err := a.do(ctx, http.MethodGet, endpoint, cred, nil)
 	if err != nil {
 		return nil, err
@@ -344,27 +357,65 @@ func (a *Adapter) ListPullRequests(ctx context.Context, cred integration.Credent
 		return nil, fmt.Errorf("gitlab merge requests: status %d", resp.StatusCode)
 	}
 	var rows []struct {
-		IID          int    `json:"iid"`
-		Title        string `json:"title"`
-		Description  string `json:"description"`
-		State        string `json:"state"`
-		WebURL       string `json:"web_url"`
-		SourceBranch string `json:"source_branch"`
-		Author       struct {
+		IID             int      `json:"iid"`
+		Title           string   `json:"title"`
+		Description     string   `json:"description"`
+		State           string   `json:"state"`
+		WebURL          string   `json:"web_url"`
+		SourceBranch    string   `json:"source_branch"`
+		TargetBranch    string   `json:"target_branch"`
+		SourceProjectID int      `json:"source_project_id"`
+		TargetProjectID int      `json:"target_project_id"`
+		SHA             string   `json:"sha"`
+		MergeCommitSHA  string   `json:"merge_commit_sha"`
+		SquashCommitSHA string   `json:"squash_commit_sha"`
+		Draft           bool     `json:"draft"`
+		Labels          []string `json:"labels"`
+		UpdatedAt       string   `json:"updated_at"`
+		MergedAt        string   `json:"merged_at"`
+		Author          struct {
 			Name string `json:"name"`
 		} `json:"author"`
+		Assignee struct {
+			Name string `json:"name"`
+		} `json:"assignee"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&rows); err != nil {
 		return nil, err
 	}
 	out := make([]integration.PullRequest, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, integration.PullRequest{
+		pr := integration.PullRequest{
 			Number: row.IID, URL: row.WebURL, Title: row.Title, Body: row.Description,
-			State: row.State, Branch: row.SourceBranch, Author: row.Author.Name,
-		})
+			Branch: row.SourceBranch, Base: row.TargetBranch, Author: row.Author.Name, Assignee: row.Assignee.Name,
+			HeadSHA: row.SHA, Draft: row.Draft, Labels: row.Labels,
+		}
+		if row.SourceProjectID == row.TargetProjectID {
+			pr.HeadRepo = repo
+		}
+		out = append(out, mergeState(pr, row.State, cmp.Or(row.MergedAt, row.UpdatedAt), cmp.Or(row.MergeCommitSHA, row.SquashCommitSHA)))
 	}
 	return out, nil
+}
+
+// mergeState fills in a merge request's state in the terms every platform
+// shares. A fast-forward merge has no commit of its own: the head is it.
+func mergeState(pr integration.PullRequest, state, mergedAt, mergeSHA string) integration.PullRequest {
+	pr.State = "closed"
+	switch state {
+	case "opened":
+		pr.State = "open"
+	case "merged":
+		pr.MergeSHA = cmp.Or(mergeSHA, pr.HeadSHA)
+		pr.MergedAt = time.Now().UTC()
+		for _, layout := range []string{time.RFC3339, "2006-01-02 15:04:05 MST"} {
+			if at, err := time.Parse(layout, mergedAt); err == nil {
+				pr.MergedAt = at
+				break
+			}
+		}
+	}
+	return pr
 }
 
 // RegisterWebhook implements integration.WebhookRegistrar.
@@ -511,7 +562,7 @@ func (a *Adapter) SearchIssues(ctx context.Context, cred integration.Credential,
 
 // ListComments implements integration.CommentReader.
 func (a *Adapter) ListComments(ctx context.Context, cred integration.Credential, work domain.WorkRef) ([]integration.Comment, error) {
-	endpoint := projectEndpoint(a.base(cred), work.Instance) + "/issues/" + url.PathEscape(work.ID) + "/notes?per_page=100&sort=asc&order_by=created_at"
+	endpoint := projectEndpoint(a.base(cred), work.Instance) + itemPath(work) + "/notes?per_page=100&sort=asc&order_by=created_at"
 	resp, err := a.do(ctx, http.MethodGet, endpoint, cred, nil)
 	if err != nil {
 		return nil, err

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -84,6 +85,12 @@ type gitlabEvent struct {
 
 // Parse implements integration.Webhook.
 func (a *Adapter) Parse(body []byte) (integration.Event, error) {
+	var head struct {
+		ObjectKind string `json:"object_kind"`
+	}
+	if err := json.Unmarshal(body, &head); err == nil && head.ObjectKind == "merge_request" {
+		return parseMergeRequest(body)
+	}
 	var p gitlabEvent
 	if err := json.Unmarshal(body, &p); err != nil {
 		return integration.Event{}, fmt.Errorf("gitlab: decode payload: %w", err)
@@ -102,9 +109,6 @@ func (a *Adapter) Parse(body []byte) (integration.Event, error) {
 	}
 	if kind == "pipeline" {
 		return integration.Event{Delivery: p.ObjectAttributes.URL + ":" + p.ObjectAttributes.SHA, Kind: "pipeline", Actor: p.User.Name, Raw: body}, nil
-	}
-	if kind == "merge_request" {
-		return integration.Event{Delivery: p.ObjectAttributes.URL + ":" + p.ObjectAttributes.UpdatedAt, Kind: "merge_request", Actor: p.User.Name, Raw: body}, nil
 	}
 	if kind != "issue" && kind != "comment" {
 		return integration.Event{Kind: "skip"}, nil
@@ -181,4 +185,64 @@ func (a *Adapter) Normalize(ev integration.Event) (domain.WorkRef, domain.Snapsh
 func hash(value string) string {
 	sum := sha256.Sum256([]byte(strings.TrimSpace(value)))
 	return fmt.Sprintf("%x", sum[:12])
+}
+
+// parseMergeRequest has its own payload type: merge request labels are
+// objects, and its attributes are not an issue's.
+func parseMergeRequest(body []byte) (integration.Event, error) {
+	var p struct {
+		User struct {
+			Name string `json:"name"`
+		} `json:"user"`
+		Project struct {
+			PathWithNamespace string `json:"path_with_namespace"`
+		} `json:"project"`
+		Labels []struct {
+			Title string `json:"title"`
+		} `json:"labels"`
+		ObjectAttributes struct {
+			IID             int    `json:"iid"`
+			Title           string `json:"title"`
+			Description     string `json:"description"`
+			State           string `json:"state"`
+			Action          string `json:"action"`
+			URL             string `json:"url"`
+			UpdatedAt       string `json:"updated_at"`
+			SourceBranch    string `json:"source_branch"`
+			TargetBranch    string `json:"target_branch"`
+			SourceProjectID int    `json:"source_project_id"`
+			TargetProjectID int    `json:"target_project_id"`
+			MergeCommitSHA  string `json:"merge_commit_sha"`
+			Draft           bool   `json:"draft"`
+			LastCommit      struct {
+				ID string `json:"id"`
+			} `json:"last_commit"`
+		} `json:"object_attributes"`
+	}
+	if err := json.Unmarshal(body, &p); err != nil {
+		return integration.Event{}, fmt.Errorf("gitlab: decode merge request: %w", err)
+	}
+	if p.Project.PathWithNamespace == "" {
+		return integration.Event{}, errors.New("gitlab: missing project")
+	}
+	mr := p.ObjectAttributes
+	labels := make([]string, 0, len(p.Labels))
+	for _, l := range p.Labels {
+		labels = append(labels, l.Title)
+	}
+	pr := integration.PullRequest{
+		Number: mr.IID, URL: mr.URL, Title: mr.Title, Body: mr.Description, Author: p.User.Name,
+		Branch: mr.SourceBranch, Base: mr.TargetBranch, HeadSHA: mr.LastCommit.ID, Draft: mr.Draft, Labels: labels,
+	}
+	if mr.SourceProjectID == mr.TargetProjectID {
+		pr.HeadRepo = p.Project.PathWithNamespace
+	}
+	return integration.Event{
+		Delivery: mr.URL + ":" + mr.UpdatedAt, Kind: domain.WorkPullRequest, Actor: p.User.Name, Raw: body,
+		PullRequest: &integration.PullRequestEvent{
+			Repo:        p.Project.PathWithNamespace,
+			PullRequest: mergeState(pr, mr.State, mr.UpdatedAt, mr.MergeCommitSHA),
+			Changed:     slices.Contains([]string{"open", "reopen", "update", "merge", "close"}, mr.Action),
+		},
+	}, nil
 }

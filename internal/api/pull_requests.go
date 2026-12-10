@@ -97,6 +97,11 @@ func taskKeyMatches(task *domain.Task, pr integration.PullRequest) bool {
 }
 
 func taskKeyInText(task *domain.Task, text string) bool {
+	// "#9" in a commit or pull request means the issue; on GitLab merge
+	// requests share those numbers.
+	if task.WorkType == domain.WorkPullRequest {
+		return false
+	}
 	key := strings.TrimSpace(task.WorkID)
 	if key == "" {
 		return false

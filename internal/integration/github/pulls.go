@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/OpenSlash/tandemesh/internal/domain"
 	"github.com/OpenSlash/tandemesh/pkg/integration"
 )
 
@@ -37,6 +39,49 @@ type pullRow struct {
 	User struct {
 		Login string `json:"login"`
 	} `json:"user"`
+	Assignee struct {
+		Login string `json:"login"`
+	} `json:"assignee"`
+}
+
+func (row pullRow) pullRequest() integration.PullRequest {
+	labels := make([]string, 0, len(row.Labels))
+	for _, l := range row.Labels {
+		labels = append(labels, l.Name)
+	}
+	return integration.PullRequest{
+		Number: row.Number, URL: row.HTMLURL, Title: row.Title, Body: row.Body,
+		State: row.State, Branch: row.Head.Ref, Author: row.User.Login, AuthorAssociation: row.AuthorAssociation,
+		HeadSHA: row.Head.SHA, HeadRepo: row.Head.Repo.FullName, Base: row.Base.Ref, Labels: labels,
+		Draft: row.Draft, MergedAt: row.MergedAt, MergeSHA: row.MergeCommitSHA, Assignee: row.Assignee.Login,
+	}
+}
+
+// pullRequestActions are the webhook actions that change a pull request.
+var pullRequestActions = []string{"opened", "reopened", "synchronize", "labeled", "unlabeled", "edited", "ready_for_review", "converted_to_draft", "closed"}
+
+// parsePullRequest returns the event of a pull request payload, or nil.
+func parsePullRequest(body []byte) *integration.Event {
+	var p struct {
+		Action      string  `json:"action"`
+		PullRequest pullRow `json:"pull_request"`
+		Repository  struct {
+			FullName string `json:"full_name"`
+		} `json:"repository"`
+		Sender struct {
+			Login string `json:"login"`
+		} `json:"sender"`
+	}
+	if err := json.Unmarshal(body, &p); err != nil || p.PullRequest.Number == 0 || p.Repository.FullName == "" {
+		return nil
+	}
+	return &integration.Event{
+		Delivery: p.PullRequest.HTMLURL, Kind: domain.WorkPullRequest, Actor: p.Sender.Login, Raw: body,
+		PullRequest: &integration.PullRequestEvent{
+			Repo: p.Repository.FullName, PullRequest: p.PullRequest.pullRequest(),
+			Changed: slices.Contains(pullRequestActions, p.Action),
+		},
+	}
 }
 
 // ListPullRequests implements integration.PullRequestReader.
@@ -65,16 +110,7 @@ func (a *Adapter) ListPullRequests(ctx context.Context, cred integration.Credent
 	}
 	out := make([]integration.PullRequest, 0, len(rows))
 	for _, row := range rows {
-		labels := make([]string, 0, len(row.Labels))
-		for _, l := range row.Labels {
-			labels = append(labels, l.Name)
-		}
-		out = append(out, integration.PullRequest{
-			Number: row.Number, URL: row.HTMLURL, Title: row.Title, Body: row.Body,
-			State: row.State, Branch: row.Head.Ref, Author: row.User.Login, AuthorAssociation: row.AuthorAssociation,
-			HeadSHA: row.Head.SHA, HeadRepo: row.Head.Repo.FullName, Base: row.Base.Ref, Labels: labels,
-			Draft: row.Draft, MergedAt: row.MergedAt, MergeSHA: row.MergeCommitSHA,
-		})
+		out = append(out, row.pullRequest())
 	}
 	return out, nil
 }

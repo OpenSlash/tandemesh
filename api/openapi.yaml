@@ -245,6 +245,7 @@ paths:
         - { name: assignee, in: query, schema: { type: string } }
         - { name: label, in: query, schema: { type: string } }
         - { name: provider, in: query, schema: { type: string } }
+        - { name: type, in: query, description: "What the task is on its platform, such as issue or pull_request", schema: { type: string } }
         - { name: unassigned, in: query, schema: { type: string, enum: ["1"] } }
         - { name: member, in: query, description: Tasks assigned to this member, directly or through a linked platform account, schema: { type: string } }
         - { name: inbox, in: query, description: Tasks in this My Work state for the acting user, schema: { type: string, enum: [inbox, later, cleared] } }
@@ -2186,6 +2187,9 @@ components:
         id: { type: string }
         workspaceId: { type: string }
         provider: { type: string, description: "local, or the tracker it mirrors (github, linear, jira, ...)" }
+        workType: { type: string, description: "issue, pull_request, ..." }
+        parentId: { type: string, description: The task this is a subtask of }
+        platformState: { type: string, description: "The state on its platform; for a pull request draft, open, merged or closed" }
         url: { type: string }
         title: { type: string }
         body: { type: string }
