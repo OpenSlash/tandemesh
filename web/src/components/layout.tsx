@@ -5,7 +5,6 @@ import {
   Activity,
   Inbox,
   ListTodo,
-  ShieldCheck,
   BellRing,
   CalendarClock,
   Bot,
@@ -377,18 +376,12 @@ export default function Layout() {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  const { data: approvals } = useQuery({
-    queryKey: ['approvals', 'all'],
-    queryFn: () => api.approvals('all'),
-    refetchInterval: 30000,
-  })
   const { data: inboxCounts } = useQuery({
     queryKey: ['inbox-tasks', 'all', 'counts', ''],
     queryFn: () => api.inboxCounts('all'),
     refetchInterval: 30000,
   })
   const unreadAll = inboxCounts?.unread ?? 0
-  const pendingApprovals = approvals?.items.length ?? 0
   const { data: attention } = useQuery({
     queryKey: ['attention', 'all', 'mine'],
     queryFn: () => api.attention('all', true),
@@ -474,12 +467,6 @@ export default function Layout() {
               label={t('nav.needsYou')}
               icon={BellRing}
               badge={needsYou}
-            />
-            <GlobalItem
-              to="/approvals"
-              label={t('nav.approvals')}
-              icon={ShieldCheck}
-              badge={pendingApprovals}
             />
             <GlobalItem
               to="/notifications"

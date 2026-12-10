@@ -10,7 +10,6 @@ import TasksPage from './pages/tasks'
 import TaskDetailPage from './pages/task-detail'
 import RunsPage from './pages/runs'
 import RunDetailPage from './pages/run-detail'
-import ApprovalsPage from './pages/approvals'
 import AutomationsPage from './pages/automations'
 import WorkflowsPage from './pages/workflows'
 import WorkflowEditorPage from './pages/workflow-editor-page'
@@ -132,7 +131,6 @@ export default function App() {
             <Route path="assistant" element={<AssistantPage />} />
             <Route path="sessions/:id" element={<SessionDetailPage />} />
             <Route path="audit" element={<AuditLogPage />} />
-            <Route path="approvals" element={<ApprovalsPage />} />
             <Route path="automations" element={<AutomationsPage />} />
             <Route path="workflows" element={<WorkflowsPage />} />
             <Route path="workflows/new" element={<WorkflowEditorPage />} />

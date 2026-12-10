@@ -1,9 +1,9 @@
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { TerminalSquare } from 'lucide-react'
-import { api, type AttentionItem } from '../lib/api'
+import { api, type Approval, type AttentionItem } from '../lib/api'
 import { useI18n } from '../lib/i18n'
-import { age } from '../lib/utils'
+import { age, cn } from '../lib/utils'
 import { Button } from './ui/button'
 
 // target is where an item is answered, and the copy keys that say what
@@ -36,6 +36,21 @@ export function NeedsYouList() {
     mutationFn: (id: string) => api.markNotificationRead(id),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ['attention'] }),
   })
+  // An approval is decided here: the command and its risk are all a
+  // person needs, so it does not send them to the run.
+  const { data: approvalData } = useQuery({
+    queryKey: ['approvals', 'all'],
+    queryFn: () => api.approvals('all'),
+    refetchInterval: 3000,
+  })
+  const approvals = new Map<string, Approval>((approvalData?.items ?? []).map((a) => [a.id, a]))
+  const decide = useMutation({
+    mutationFn: ({ id, decision }: { id: string; decision: 'approved' | 'denied' }) => api.decide(id, decision),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['approvals'] })
+      void qc.invalidateQueries({ queryKey: ['attention'] })
+    },
+  })
   const items = data?.items ?? []
 
   if (error) return <p className="mt-4 text-[12px] text-err">{String(error.message)}</p>
@@ -53,12 +68,25 @@ export function NeedsYouList() {
       {items.map((item) => {
         const { to, what, action } = target(item)
         const dismissable = item.reason === 'failed' && !item.taskId
+        const approval = item.reason === 'approval' ? approvals.get(item.ref) : undefined
+        const risk = approval?.risk?.toLowerCase() || 'medium'
         return (
           <li key={`${item.reason}:${item.ref}`} className="flex items-center gap-3 px-3 py-2.5 text-[12.5px]">
             <span className="shrink-0 rounded bg-warn/15 px-1.5 py-0.5 text-[10.5px] text-warn">{t(`attention.${item.reason}`)}</span>
             <div className="min-w-0 flex-1">
-              <p className="truncate text-fg/90">{item.title}</p>
-              <p className="mt-0.5 text-[11.5px] text-muted">{t(what)}</p>
+              <p className="flex items-center gap-2 truncate text-fg/90">
+                {item.title}
+                {approval && (
+                  <span className={cn('rounded border px-1 text-[10px]', risk === 'high' ? 'border-err/40 text-err' : 'border-warn/40 text-warn')}>
+                    {t('needsYou.risk', { risk: ['low', 'medium', 'high'].includes(risk) ? t(`risk.${risk}`) : risk })}
+                  </span>
+                )}
+              </p>
+              {approval?.command ? (
+                <pre className="mt-1 truncate font-mono text-[11.5px] text-fg/70" title={approval.command}>{approval.command}</pre>
+              ) : (
+                <p className="mt-0.5 text-[11.5px] text-muted">{t(what)}</p>
+              )}
             </div>
             <span className="shrink-0 text-[11px] text-muted">{age(item.since)}</span>
             {dismissable && (
@@ -66,9 +94,23 @@ export function NeedsYouList() {
                 {t('needsYou.dismiss')}
               </Button>
             )}
-            <Button size="sm" variant="primary" onClick={() => navigate(to)}>
-              {t(action)}
-            </Button>
+            {approval ? (
+              <>
+                <Button size="sm" variant="ghost" onClick={() => navigate(to)}>
+                  {t('needsYou.openRun')}
+                </Button>
+                <Button size="sm" variant="ghost" disabled={decide.isPending} onClick={() => decide.mutate({ id: approval.id, decision: 'denied' })}>
+                  {t('approvals.deny')}
+                </Button>
+                <Button size="sm" variant="primary" disabled={decide.isPending} onClick={() => decide.mutate({ id: approval.id, decision: 'approved' })}>
+                  {t('approvals.approve')}
+                </Button>
+              </>
+            ) : (
+              <Button size="sm" variant="primary" onClick={() => navigate(to)}>
+                {t(action)}
+              </Button>
+            )}
           </li>
         )
       })}

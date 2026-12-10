@@ -129,7 +129,7 @@ func (s *Server) notifyApproval(ctx context.Context, approval *domain.Approval) 
 	if run, err := s.store.GetRun(ctx, approval.RunID); err == nil && run != nil {
 		s.openAttention(ctx, &domain.Notification{
 			WorkspaceID: run.WorkspaceID, Type: "approval.requested", UserID: s.ownerOf(ctx, run),
-			Title: "需要审批：" + approval.Tool, Body: approval.Command, Link: "/approvals",
+			Title: "需要审批：" + approval.Tool, Body: approval.Command, Link: "/runs?scope=all&filter=attention",
 			DedupeKey: "approval:" + approval.ID,
 		}, "")
 	}
