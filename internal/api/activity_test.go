@@ -36,3 +36,34 @@ func TestActivityPagination(t *testing.T) {
 		t.Fatalf("oldest page = %+v", oldest)
 	}
 }
+
+func TestActivityMilestonesSkipAgentOutput(t *testing.T) {
+	ts, st, _ := newGroupTestServer(t)
+	task := importTask(t, ts.URL, "202")
+	run := postJSON[domain.Run](t, ts.URL+"/api/v1/tasks/"+task.ID+"/runs", map[string]any{"agentId": "claude"})
+	for i := 0; i < 300; i++ {
+		if _, err := st.AppendEvent(t.Context(), run.ID, "agent.message", map[string]any{"text": "chunk"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := st.AppendEvent(t.Context(), run.ID, domain.EventRunFinished, map[string]any{"status": "succeeded"}); err != nil {
+		t.Fatal(err)
+	}
+	page := getJSON[struct {
+		Items []taskActivityItem `json:"items"`
+	}](t, ts.URL+"/api/v1/tasks/"+task.ID+"/activity?view=milestones&limit=50")
+	var created, finished bool
+	for _, item := range page.Items {
+		switch item.Type {
+		case "agent.message":
+			t.Fatalf("milestones carry agent output: %+v", item)
+		case domain.EventRunCreated:
+			created = true
+		case domain.EventRunFinished:
+			finished = true
+		}
+	}
+	if !created || !finished {
+		t.Fatalf("milestones = %+v", page.Items)
+	}
+}

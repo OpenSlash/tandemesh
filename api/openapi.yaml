@@ -372,6 +372,17 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/TaskComment" }
+  /api/v1/tasks/{id}/activity:
+    get:
+      summary: Task timeline of task actions and run events
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, default: 100, maximum: 500 } }
+        - { name: offset, in: query, description: Start of the page; omitted is the latest page, schema: { type: integer } }
+        - { name: view, in: query, description: "milestones keeps decisions and run outcomes, without agent output or tool calls", schema: { type: string, enum: [milestones] } }
+      responses:
+        "200":
+          description: One page, oldest first
   /api/v1/tasks/{id}/runs:
     post:
       summary: Have an agent work on a task

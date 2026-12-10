@@ -25,7 +25,20 @@ type taskActivityItem struct {
 	Payload map[string]any `json:"payload,omitempty"`
 }
 
-// taskActivity merges task-level actions with per-run events.
+// milestoneTypes are the events that tell a task's story: what was decided
+// and how each run went. Agent output and tool calls stay on the run.
+var milestoneTypes = map[string]bool{
+	"task.imported": true, "task.status": true, "task.dispatch": true, "task.note": true,
+	"task.gate.created": true, "task.gate.resolved": true, "task.dispatch.completed": true,
+	"task.promoted": true, "task.pipeline": true, "task.pipeline_followup": true,
+	domain.EventRunCreated: true, domain.EventRunStarted: true, domain.EventRunFinished: true,
+	"run.error": true, "run.lease_expired": true, domain.EventRunInterrupted: true,
+	domain.EventRunResumed: true, "workspace.ready": true, "approval.requested": true,
+}
+
+// taskActivity merges task-level actions with per-run events. With
+// view=milestones it keeps only milestoneTypes, so a page is not filled
+// with one run's output.
 func (s *Server) taskActivity(w http.ResponseWriter, r *http.Request) {
 	task, err := s.store.GetTask(r.Context(), chi.URLParam(r, "id"))
 	if err != nil {
@@ -40,6 +53,8 @@ func (s *Server) taskActivity(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	milestones := r.URL.Query().Get("view") == "milestones"
+	keep := func(typ string) bool { return !milestones || milestoneTypes[typ] }
 	items := make([]taskActivityItem, 0, 16)
 	events, err := s.store.ListTaskEvents(r.Context(), task.ID)
 	if err != nil {
@@ -47,6 +62,9 @@ func (s *Server) taskActivity(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, ev := range events {
+		if !keep(ev.Type) {
+			continue
+		}
 		items = append(items, taskActivityItem{
 			Source: "task", Type: ev.Type, TS: ev.CreatedAt, Actor: ev.Actor, Payload: ev.Payload,
 		})
@@ -62,10 +80,13 @@ func (s *Server) taskActivity(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			continue
 		}
-		if len(runEvents) > 200 {
+		if !milestones && len(runEvents) > 200 {
 			runEvents = runEvents[len(runEvents)-200:]
 		}
 		for _, ev := range runEvents {
+			if !keep(ev.Type) {
+				continue
+			}
 			items = append(items, taskActivityItem{
 				Source: "run", Type: ev.Type, TS: ev.TS, RunID: run.ID,
 				AgentID: run.AgentID, Seq: ev.Seq, Payload: ev.Payload,

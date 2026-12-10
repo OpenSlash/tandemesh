@@ -1352,8 +1352,9 @@ export const api = {
     request<{ items: TaskCommit[]; linked: number }>(`/api/v1/tasks/${id}/commits/sync`, { method: 'POST' }),
   deleteTaskPullRequest: (id: string) =>
     request<void>(`/api/v1/pull-requests/${id}`, { method: 'DELETE' }),
-  taskActivity: (id: string, limit = 100, offset?: number) => {
+  taskActivity: (id: string, limit = 100, offset?: number, view?: 'milestones') => {
     const query = new URLSearchParams({ limit: String(limit) })
+    if (view) query.set('view', view)
     if (offset !== undefined) query.set('offset', String(offset))
     return request<{
       items: TaskActivityItem[]

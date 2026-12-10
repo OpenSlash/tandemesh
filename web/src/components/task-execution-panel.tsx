@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { GitBranch, MessageSquare, ShieldAlert, ShieldQuestion } from 'lucide-react'
 import { api, type DecisionGate, type Run } from '../lib/api'
 import { useI18n } from '../lib/i18n'
+import { Markdown } from './markdown'
 import { cn } from '../lib/utils'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
@@ -319,14 +320,14 @@ function GateItem({ gate, busy, onResolve }: { gate: DecisionGate; busy: boolean
   if (!confirm) {
     return (
       <div className="flex items-center justify-between gap-2 text-[11px]">
-        <span className="text-warn">{gate.question}</span>
+        <Markdown className="text-warn">{gate.question}</Markdown>
         <Button size="sm" variant="ghost" disabled={busy} onClick={() => onResolve('resolved')}>{t('task.resolve')}</Button>
       </div>
     )
   }
   return (
     <div className="rounded border border-warn/40 p-2 text-[11.5px]">
-      <p className="max-h-[28rem] overflow-y-auto whitespace-pre-wrap text-[12.5px] leading-relaxed text-fg/90">{gate.question}</p>
+      <div className="max-h-[28rem] overflow-y-auto"><Markdown>{gate.question}</Markdown></div>
       <div className="mt-2 flex gap-2">
         <Input value={changes} onChange={(e) => setChanges(e.target.value)} placeholder={t('task.requestChangesHint')} />
         <Button size="sm" variant="ghost" disabled={busy || !changes.trim()} onClick={() => onResolve(changes.trim())}>
