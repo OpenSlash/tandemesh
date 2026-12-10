@@ -850,3 +850,15 @@ func TestDiscussThePlanWithTheLead(t *testing.T) {
 		t.Fatalf("discussing moved the run on: %+v", waiting)
 	}
 }
+
+func TestReportOfKeepsOnlyTheReport(t *testing.T) {
+	for _, c := range []struct{ in, want string }{
+		{"我先看代码。\n改完了。\nREPORT: 修复缓存键。\n- 补了测试\nMEMORY: 缓存键要带租户", "修复缓存键。\n- 补了测试"},
+		{"**REPORT:**\n导出 CSV。", "导出 CSV。"},
+		{"只有一段说明。", "只有一段说明。"},
+	} {
+		if got := reportOf(c.in); got != c.want {
+			t.Errorf("reportOf(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}

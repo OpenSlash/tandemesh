@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/OpenSlash/tandemesh/internal/domain"
@@ -87,7 +88,21 @@ func (s *Server) groupSummary(ctx context.Context, gr *domain.GroupRun) string {
 	}
 	// The final message is the agent's report; earlier ones narrate the
 	// steps it was taking and do not belong in a pull request.
-	return strings.TrimSpace(jsonBlock.ReplaceAllString(trimOutput(s.finalAgentMessage(ctx, runID)), ""))
+	return reportOf(jsonBlock.ReplaceAllString(trimOutput(s.finalAgentMessage(ctx, runID)), ""))
+}
+
+var reportLine = regexp.MustCompile(`(?m)^[^\w\n]*REPORT:\**[ \t]*`)
+
+// reportOf is the part of a reply after its last REPORT: line, without
+// MEMORY: lessons; a reply with no such line is kept whole. Some runtimes
+// send a whole run as one message, so the marker is what separates the
+// report from the narration before it.
+func reportOf(text string) string {
+	if locs := reportLine.FindAllStringIndex(text, -1); len(locs) > 0 {
+		text = text[locs[len(locs)-1][1]:]
+	}
+	text = memoryLine.ReplaceAllString(text, "")
+	return strings.TrimSpace(text)
 }
 
 // finalAgentMessage is the last complete message the agent wrote in a run.

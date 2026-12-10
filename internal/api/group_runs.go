@@ -502,9 +502,12 @@ Add "kind" with what the task is:
 // member doing it too either races it or reports that it could not.
 const publishHint = `
 Leave committing, pushing and the pull request to Tandemesh: it opens a draft
-pull request with your changes when the group finishes. Change the files and
-report what you did.
-`
+pull request with your changes when the group finishes. Change the files, then
+` + reportHint
+
+// reportHint asks for the report a pull request is described with, marked
+// so the narration before it stays out.
+const reportHint = "end your reply with a line starting with `REPORT:` and, after it, a short report for the pull request: what changed, how it was checked, and what is still open.\n"
 
 // confirmNote tells the lead that a person approves its plan for these
 // kinds before anyone starts, so a task asking for "a plan first" is
@@ -882,7 +885,11 @@ func (s *Server) stepSummary(ctx context.Context, gr *domain.GroupRun, task *dom
 			return false, err
 		}
 		prompt := t.brief(author, domain.RoleLead) + "\nTask:\n" + base + "\n\nYour team's results:\n" + results +
-			"\nSum up the result for whoever asked for this task: what was done, where, and what is still open." + memoryHint
+			"\nSum up the result for whoever asked for this task: what was done, where, and what is still open."
+		if gr.Repo != "" {
+			prompt += "\nThis becomes the pull request's description: " + reportHint
+		}
+		prompt += memoryHint
 		run, err := s.memberRun(ctx, gr, task, author, domain.RoleLead, prompt)
 		if err != nil {
 			return false, err
@@ -978,7 +985,9 @@ func (s *Server) addTeamNote(ctx context.Context, taskID, author, body string) {
 	}
 }
 
-var memoryLine = regexp.MustCompile(`(?m)^\W*MEMORY:\s*(.+)$`)
+// Leading markup only within the line: \W also matches newlines and
+// non-ASCII text, which let a match swallow the lines before it.
+var memoryLine = regexp.MustCompile(`(?m)^[^\w\n]*MEMORY:[ \t]*(.+)$`)
 
 // keepMemories stores the lessons a run marked with MEMORY: lines.
 func (s *Server) keepMemories(ctx context.Context, groupID, runID, output string) {
