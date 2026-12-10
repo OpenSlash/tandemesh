@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/oklog/ulid/v2"
 
 	"github.com/OpenSlash/tandemesh/internal/domain"
 	"github.com/OpenSlash/tandemesh/pkg/integration"
@@ -842,7 +843,8 @@ func (s *Server) addTeamNote(ctx context.Context, taskID, author, body string) {
 	if strings.TrimSpace(body) == "" {
 		return
 	}
-	if err := s.store.AddTaskNote(ctx, &domain.TaskNote{TaskID: taskID, Author: author, Body: body}); err != nil {
+	note := &domain.TaskNote{ID: "note_" + ulid.Make().String(), TaskID: taskID, Author: author, Body: body, CreatedAt: time.Now().UTC()}
+	if err := s.store.AddTaskNote(ctx, note); err != nil {
 		s.log.Warn("add team note", "task", taskID, "err", err)
 	}
 }
