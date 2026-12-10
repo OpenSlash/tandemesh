@@ -1126,6 +1126,7 @@ export interface ConnectionBinding {
   externalId: string
   name: string
   kind: string
+  direction?: string
   enabled: boolean
   settings?: Record<string, string>
 }

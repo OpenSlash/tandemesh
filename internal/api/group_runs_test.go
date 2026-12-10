@@ -876,3 +876,64 @@ func TestReportOfKeepsOnlyTheReport(t *testing.T) {
 		}
 	}
 }
+
+// A finished group comments its result on the issue once, only through a
+// writable binding that has not opted out.
+func TestGroupResultIsCommentedOnce(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "comment.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	if err := st.Migrate(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	reg := integration.NewRegistry()
+	if err := reg.Register(&integration.Integration{Manifest: integration.Manifest{ID: "github", Kind: integration.KindTask}, Work: &labelRecorder{}}); err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	_ = st.UpsertConnection(ctx, &domain.Connection{ID: "conn_gh", Provider: "github", Enabled: true})
+	binding := &domain.ResourceBinding{ID: "bind_api", WorkspaceID: "ws_default", ConnectionID: "conn_gh", Provider: "github", ExternalID: "acme/api", Enabled: true, Direction: "read"}
+	if err := st.UpsertBinding(ctx, binding); err != nil {
+		t.Fatal(err)
+	}
+	task, err := st.EnsureTaskIn(ctx, "ws_default", domain.WorkRef{Provider: "github", Instance: "acme/api", Type: "issue", ID: "7"}, domain.Snapshot{Title: "oversold"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := New(config.Config{}, st, nil, hub.New(), reg, testVault(t, st), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	queued := func() []*domain.Writeback {
+		items, err := st.DueWritebacks(ctx, time.Now().Add(time.Minute), 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return items
+	}
+
+	gr := &domain.GroupRun{ID: "grun_1", TaskID: task.ID, PlanRunID: "run_plan"}
+	srv.commentGroupResult(ctx, gr, "The check and the decrement are not atomic.")
+	if got := queued(); len(got) != 0 {
+		t.Fatalf("read-only binding queued %+v", got)
+	}
+
+	binding.Direction = "read_write"
+	if err := st.UpsertBinding(ctx, binding); err != nil {
+		t.Fatal(err)
+	}
+	srv.commentGroupResult(ctx, gr, "The check and the decrement are not atomic.")
+	srv.commentGroupResult(ctx, gr, "The check and the decrement are not atomic.")
+	got := queued()
+	if len(got) != 1 || got[0].Action != "comment" || got[0].Work.ID != "7" || !strings.Contains(got[0].Markdown, "not atomic") {
+		t.Fatalf("queued = %+v", got)
+	}
+
+	binding.Settings = map[string]string{"groupComment": "false"}
+	if err := st.UpsertBinding(ctx, binding); err != nil {
+		t.Fatal(err)
+	}
+	srv.commentGroupResult(ctx, &domain.GroupRun{ID: "grun_2", TaskID: task.ID, PlanRunID: "run_plan2"}, "Again.")
+	if got := queued(); len(got) != 1 {
+		t.Fatalf("opted-out binding queued %d", len(got))
+	}
+}

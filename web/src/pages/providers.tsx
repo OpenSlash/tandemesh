@@ -335,6 +335,16 @@ export default function ProvidersPage() {
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ['connections'] }),
   })
+  // Group results are commented by default; only the opt-out is stored.
+  const toggleGroupComment = useMutation({
+    mutationFn: ({ binding, on }: { binding: ConnectionBinding; on: boolean }) => {
+      const settings = { ...(binding.settings ?? {}) }
+      if (on) delete settings.groupComment
+      else settings.groupComment = 'false'
+      return api.patchBinding(binding.id, { settings })
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['connections'] }),
+  })
   const removeBinding = useMutation({
     mutationFn: (id: string) => api.deleteBinding(id),
     onSuccess: () => {
@@ -705,8 +715,17 @@ export default function ProvidersPage() {
                           <div key={binding.id} className="flex items-center gap-2 py-2 text-[12px]">
                             <span className="min-w-0 truncate text-fg">{binding.name || binding.externalId}</span>
                             <span className="rounded border border-line2 px-1.5 py-0.5 text-[10px] text-muted">{workspaceName(binding.workspaceId)}</span>
+                            {isTask && binding.direction !== 'read' && (
+                              <label className="ml-auto flex items-center gap-1.5 text-[11px] text-muted" title={t('providers.d.groupCommentHint')}>
+                                <Switch
+                                  checked={binding.settings?.groupComment !== 'false'}
+                                  onChange={(on) => toggleGroupComment.mutate({ binding, on })}
+                                />
+                                {t('providers.d.groupComment')}
+                              </label>
+                            )}
                             {backlinks && (
-                              <label className="ml-auto flex items-center gap-1.5 text-[11px] text-muted" title={t('providers.d.backlinkHint')}>
+                              <label className={cn('flex items-center gap-1.5 text-[11px] text-muted', !(isTask && binding.direction !== 'read') && 'ml-auto')} title={t('providers.d.backlinkHint')}>
                                 <Switch
                                   checked={binding.settings?.backlink === 'true'}
                                   onChange={(on) => toggleBacklink.mutate({ binding, on })}
@@ -715,7 +734,7 @@ export default function ProvidersPage() {
                               </label>
                             )}
                             <button
-                              className={cn('text-muted hover:text-err', !backlinks && 'ml-auto')}
+                              className={cn('text-muted hover:text-err', !backlinks && !(isTask && binding.direction !== 'read') && 'ml-auto')}
                               onClick={() => removeBinding.mutate(binding.id)}
                               aria-label={t('providers.delete')}
                             >

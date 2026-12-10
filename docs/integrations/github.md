@@ -20,6 +20,11 @@ the tasks they mention (see [Pull requests](#pull-requests)).
 When a group works an issue, its lead judges what the issue is and labels it `bug`, `feature` or
 `investigation` (GitHub creates a missing label). A read-only binding is never labelled.
 
+When the group finishes, it comments once on the issue: an investigation's conclusion, or the
+draft pull request with its report, or that it changed no code. A failed group and a plan waiting
+for approval are not commented. Turn **Group results** off for a repository in the GitHub details
+to stop these comments; they are also skipped when an automation already writes results back.
+
 **Install on GitHub** adds more organizations or repositories. GitHub manages the app's
 permissions and its tokens renew themselves. A plane that GitHub cannot reach (one on your
 computer) syncs on a schedule instead of receiving webhooks.

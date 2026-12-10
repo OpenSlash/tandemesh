@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/OpenSlash/tandemesh/internal/brand"
 	"github.com/OpenSlash/tandemesh/internal/domain"
 )
 
@@ -159,6 +160,7 @@ func (s *Server) groupPublished(ctx context.Context, job *domain.GitJob, status,
 		if status == "succeeded" && out.URL != "" {
 			gr.PullRequest = out.URL
 			s.addTeamNote(ctx, gr.TaskID, "Tandemesh", fmt.Sprintf("Draft pull request opened: %s\nReview it and merge it when it is ready; Tandemesh never merges.", out.URL))
+			s.commentGroupResult(ctx, gr, "**"+brand.Name+" 小组已开草稿 PR**："+out.URL+"\n\n"+s.groupSummary(ctx, gr))
 		} else {
 			if errMsg == "" {
 				errMsg = "no pull request was opened"
@@ -170,6 +172,10 @@ func (s *Server) groupPublished(ctx context.Context, job *domain.GitJob, status,
 			}
 			gr.PublishError = errMsg
 			s.addTeamNote(ctx, gr.TaskID, "Tandemesh", "The work stayed on its branch and was not published: "+errMsg)
+			// No change is a result worth telling; a failed push is not.
+			if strings.Contains(errMsg, "changed no code") {
+				s.commentGroupResult(ctx, gr, "**"+brand.Name+" 小组结果**：没有改动代码，未开 PR。\n\n"+s.groupSummary(ctx, gr))
+			}
 		}
 		if err := s.store.UpdateGroupRun(ctx, gr); err != nil {
 			s.log.Warn("save published group run", "groupRun", gr.ID, "err", err)
