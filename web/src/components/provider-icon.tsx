@@ -11,7 +11,6 @@ import {
   siPlane,
   siTelegram,
 } from 'simple-icons'
-import { ListTodo } from 'lucide-react'
 import { cn } from '../lib/utils'
 import { InitialIcon } from './agent-icon'
 
@@ -72,11 +71,12 @@ export function ProviderIcon({ id, className }: { id: string; className?: string
   )
 }
 
-/** Where a task comes from: its platform's icon, or a checklist for local tasks. */
+/** Where a task comes from: its platform's icon; nothing for local tasks. */
 export function TaskSourceIcon({ provider, local, className }: { provider: string; local?: boolean; className?: string }) {
+  if (local) return null
   return (
-    <span title={local ? 'local' : provider} className="inline-flex shrink-0 text-muted">
-      {local ? <ListTodo className={cn('h-3.5 w-3.5', className)} /> : <ProviderIcon id={provider} className={cn('h-3.5 w-3.5', className)} />}
+    <span title={provider} className="inline-flex shrink-0 align-middle text-muted">
+      <ProviderIcon id={provider} className={cn('h-3.5 w-3.5', className)} />
     </span>
   )
 }

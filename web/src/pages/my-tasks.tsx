@@ -7,6 +7,7 @@ import { useWorkspace } from '../lib/workspace'
 import { cn, compactId } from '../lib/utils'
 import { TaskStatusBadge } from '../components/status'
 import { TaskSourceIcon } from '../components/provider-icon'
+import { TaskTypeIcon } from '../components/task-type-icon'
 import { WorkspaceFilter } from '../components/workspace-filter'
 import { MyWorkTabs } from '../components/my-work-tabs'
 import { usePagedList } from '../lib/use-paged'
@@ -96,6 +97,7 @@ export default function MyTasksPage() {
               <tr key={task.id} className="border-t border-line text-[12.5px] hover:bg-panel/40">
                 <td className="px-3 py-2">
                   <Link to={`/tasks/${task.id}`} className="flex min-w-0 items-center gap-2 hover:text-accent2" title={task.title}>
+                    <TaskTypeIcon task={task} />
                     <TaskSourceIcon provider={task.provider} local={task.origin === 'local'} />
                     <span className="truncate">{task.title || compactId(task.id, 10)}</span>
                     {rowWorkspace(task.workspaceId) && <span className="shrink-0 rounded bg-panel2 px-1.5 py-0.5 text-[10.5px] text-muted">{rowWorkspace(task.workspaceId)}</span>}

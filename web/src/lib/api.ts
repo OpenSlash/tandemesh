@@ -1685,7 +1685,7 @@ export const api = {
     request<void>(`/api/v1/groups/${id}/memories/${memoryId}`, { method: 'DELETE' }),
   taskGroupRuns: (taskId: string) => request<List<GroupRun>>(`/api/v1/tasks/${taskId}/group-runs`),
   /** Hands the task to a group; its lead decides who works on it. */
-  startGroupRun: (taskId: string, body: { groupId: string; repo?: string }) =>
+  startGroupRun: (taskId: string, body: { groupId: string; repo?: string; prompt?: string }) =>
     request<GroupRun>(`/api/v1/tasks/${taskId}/group-runs`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(body) }),
   cancelGroupRun: (id: string) => request<GroupRun>(`/api/v1/group-runs/${id}/cancel`, { method: 'POST' }),
   discussGroupPlan: (id: string) => request<AgentSession>(`/api/v1/group-runs/${id}/discuss`, { method: 'POST' }),

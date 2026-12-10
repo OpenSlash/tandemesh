@@ -1,3 +1,4 @@
+import { TaskTypeIcon } from '../components/task-type-icon'
 import { agentLabel } from '../lib/agent-label'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
@@ -278,7 +279,7 @@ export default function TaskDetailPage() {
 
   const start = useMutation({
     mutationFn: async () => {
-      if (assignGroup) return api.startGroupRun(id, { groupId: assignGroup, repo })
+      if (assignGroup) return api.startGroupRun(id, { groupId: assignGroup, repo, prompt: prompt || undefined })
       if (agentId) await api.assignTask(id, { agentId })
       return api.startTaskRun(id, { agentId, repo, role, prompt: prompt || undefined })
     },
@@ -325,6 +326,7 @@ export default function TaskDetailPage() {
             <div className="min-w-0">
               <h1 className="truncate text-[18px] font-semibold tracking-tight">{task.title}</h1>
               <div className="mt-1 flex items-center gap-2 text-[11.5px] text-muted">
+                <TaskTypeIcon task={task} />
                 <span>{task.provider}</span>
                 <span>·</span>
                 <span className="font-mono">{task.workId}</span>

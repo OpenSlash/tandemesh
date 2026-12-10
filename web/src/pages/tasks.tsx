@@ -3,8 +3,9 @@ import { useI18n, type TFunction } from '../lib/i18n'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Bot, ChevronDown, ChevronRight, Columns3, GitPullRequest, LayoutList, Maximize2, Pencil, Trash2, X } from 'lucide-react'
+import { Bot, ChevronDown, ChevronRight, Columns3, LayoutList, Maximize2, Pencil, Trash2, X } from 'lucide-react'
 import { TaskSourceIcon } from '../components/provider-icon'
+import { TaskTypeIcon } from '../components/task-type-icon'
 import { api, type Task, type TaskActivityItem } from '../lib/api'
 import { ExecutorSelect } from '../components/executor-select'
 import { useWorkspace } from '../lib/workspace'
@@ -449,10 +450,11 @@ export default function TasksPage() {
                       title={task.title}
                       onClick={(e) => { if (opensElsewhere(e)) return; e.preventDefault(); setDrawerId(task.id) }}
                     >
-                      <TaskSourceIcon provider={task.provider} local={task.origin === 'local'} />
+                      <TaskTypeIcon task={task} />
                       <span className="truncate">{task.title || compactId(task.id, 10)}</span>
                     </Link>
                     <div className="mt-0.5 truncate font-mono text-[10.5px] text-muted">
+                      <TaskSourceIcon provider={task.provider} local={task.origin === 'local'} className="mr-1 h-3 w-3" />
                       {task.workType === 'pull_request' ? (
                         <PullRequestTag task={task} />
                       ) : (
@@ -573,6 +575,7 @@ function TaskCard({ task, onDragStart, onOpen, agentNames, groupNames }: { task:
         </span>
       </div>
       <div className="mt-1.5 flex items-center gap-2 text-[10.5px] text-muted">
+        <TaskTypeIcon task={task} className="h-3 w-3" />
         <TaskSourceIcon provider={task.provider} local={task.origin === 'local'} className="h-3 w-3" />
         {task.workType === 'pull_request' ? <PullRequestTag task={task} /> : <span className="truncate font-mono">{task.workId}</span>}
         {task.readyToClose && (
@@ -601,7 +604,7 @@ function PullRequestTag({ task }: { task: Task }) {
   const state = task.platformState ?? ''
   return (
     <span className="inline-flex items-center gap-1 align-middle">
-      <GitPullRequest className="h-3 w-3" />#{task.workId}
+      #{task.workId}
       {['draft', 'open', 'merged', 'closed'].includes(state) && <span>· {t(`pullRequest.${state}`)}</span>}
     </span>
   )
@@ -649,7 +652,7 @@ function TaskDrawer({ id, onClose }: { id: string; onClose: () => void }) {
   })
   const start = useMutation({
     mutationFn: async () => {
-      if (group) return api.startGroupRun(id, { groupId: group })
+      if (group) return api.startGroupRun(id, { groupId: group, prompt: extra.trim() || undefined })
       if (agent) await api.assignTask(id, { agentId: agent })
       return api.startTaskRun(id, { agentId: agent, repo: '', role: 'lead', prompt: extra.trim() || undefined })
     },
@@ -689,6 +692,7 @@ function TaskDrawer({ id, onClose }: { id: string; onClose: () => void }) {
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
+              {task && <TaskTypeIcon task={task} className="h-4 w-4" />}
               <h2 className="text-[18px] font-semibold">{task?.title ?? t('common.loading')}</h2>
               <TaskStatusBadge status={task?.status ?? 'open'} />
             </div>
