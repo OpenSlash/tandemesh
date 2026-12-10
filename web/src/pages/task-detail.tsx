@@ -1,3 +1,4 @@
+import { agentLabel } from '../lib/agent-label'
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -51,7 +52,7 @@ export default function TaskDetailPage() {
     enabled: !!task?.workspaceId,
   })
   const agents = agentsData?.items ?? []
-  const agentName = (agentId?: string) => agents.find((a) => a.id === agentId)?.name ?? agentId ?? ''
+  const agentName = (agentId?: string) => agentLabel(agentsData?.items, agentId, t)
   const { data: me } = useQuery({
     queryKey: ['me'],
     queryFn: () => api.me(),

@@ -1,3 +1,4 @@
+import { agentLabel } from '../lib/agent-label'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -34,7 +35,7 @@ export default function GroupsPage() {
   })
   const groups = data?.items ?? []
   const { data: agentsData } = useQuery({ queryKey: ['agents', workspaceId], queryFn: () => api.agents(workspaceId) })
-  const agentName = (id: string) => agentsData?.items.find((a) => a.id === id)?.name ?? id
+  const agentName = (id: string) => agentLabel(agentsData?.items, id, t)
 
   const create = useMutation({
     mutationFn: () => api.createGroup({ workspaceId, name, description }),

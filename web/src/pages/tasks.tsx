@@ -1,3 +1,4 @@
+import { agentLabel } from '../lib/agent-label'
 import { useI18n, type TFunction } from '../lib/i18n'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
@@ -617,7 +618,7 @@ function TaskDrawer({ id, onClose }: { id: string; onClose: () => void }) {
     setGroup(task.assigneeGroupId ?? '')
   }, [task?.id, task?.assigneeAgentId, task?.assigneeGroupId])
   const agentName = (agentId?: string) =>
-    agentId ? (agentsData?.items ?? []).find((a) => a.id === agentId)?.name ?? agentId : ''
+    agentLabel(agentsData?.items, agentId, t)
   useEffect(() => {
     if (!id) return
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
@@ -706,7 +707,7 @@ function TaskDrawer({ id, onClose }: { id: string; onClose: () => void }) {
               <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-fg/10 text-[10px] font-medium text-fg">
                 {(agentName(run.agentId) || "?").slice(0, 1)}
               </span>
-              <span>{agentName(run.agentId)}</span>
+              <span title={run.agentId}>{agentName(run.agentId)}</span>
               <span className="text-[10.5px] text-muted">{run.role ? roleLabel(t, run.role) : ''}</span>
               <span className="ml-auto text-[10.5px] text-muted">{statusLabel(t, run.status)}</span>
             </Link>

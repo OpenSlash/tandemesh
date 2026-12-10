@@ -1,3 +1,4 @@
+import { agentLabel } from '../lib/agent-label'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -1396,7 +1397,7 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
             </button>
           )}
           <p className="truncate text-[11px] text-muted">
-            {agentName ?? sess?.agentId} · {sess?.backend || sess?.mode}
+            {agentLabel(agentsData?.items, sess?.agentId, t)} · {sess?.backend || sess?.mode}
             {agentModel ? ` · ${agentModel}` : ''}
             {sess?.reasoning ? ` · ${sess.reasoning} reasoning` : ''}
             {sess?.createdBy ? ` · ${sess.createdBy}` : ''} ·{' '}
