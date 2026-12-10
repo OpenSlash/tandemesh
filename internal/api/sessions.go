@@ -744,6 +744,7 @@ func (s *Server) archiveSession(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 		return
 	}
+	s.closeIdleSessionTerminals(r.Context(), sess.ID)
 	writeJSON(w, http.StatusOK, updated)
 }
 

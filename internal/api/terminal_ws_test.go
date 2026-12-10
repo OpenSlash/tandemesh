@@ -91,3 +91,47 @@ func TestTerminalSocketsRelayBothWays(t *testing.T) {
 		t.Fatalf("viewer sees status %q", f.Terminal.Status)
 	}
 }
+
+// Archiving a session asks agentd to close its side terminal if idle, over
+// the socket and, for an agentd without one, in the input poll.
+func TestArchivingASessionAsksToCloseItsIdleTerminal(t *testing.T) {
+	ts, st := newTestServerWithStore(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := st.UpsertMachine(ctx, &domain.Machine{ID: "mch_term", Name: "terminal host", Status: "online", Concurrency: 1}); err != nil {
+		t.Fatal(err)
+	}
+	mtk := testMachineToken(t, st, "mch_term")
+	sess := postJSON[domain.AgentSession](t, ts.URL+"/api/v1/sessions", map[string]any{
+		"workspaceId": "ws_default", "mode": "chat", "agentId": "claude",
+	})
+	term := postJSON[domain.TerminalSession](t, ts.URL+"/api/v1/terminal-sessions", map[string]any{
+		"workspaceId": "ws_default", "machineId": "mch_term", "agentSessionId": sess.ID,
+	})
+	machineDo[map[string]string](t, http.MethodPost, ts.URL+"/api/v1/agentd/terminals/"+term.ID+"/state", mtk, map[string]any{"status": "running"})
+	poll := func() bool {
+		return machineDo[struct {
+			CloseIfIdle bool `json:"closeIfIdle"`
+		}](t, http.MethodGet, ts.URL+"/api/v1/agentd/terminals/"+term.ID+"/input", mtk, nil).CloseIfIdle
+	}
+	if poll() {
+		t.Fatal("a terminal of an active session was asked to close")
+	}
+
+	base := "ws" + strings.TrimPrefix(ts.URL, "http")
+	agent, _, err := websocket.Dial(ctx, base+"/api/v1/agentd/terminals/"+term.ID+"/ws",
+		&websocket.DialOptions{HTTPHeader: http.Header{machineTokenHeader: {mtk}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer agent.CloseNow()
+	readTerminalFrame(t, ctx, agent, "resize")
+	postJSON[domain.AgentSession](t, ts.URL+"/api/v1/sessions/"+sess.ID+"/archive", map[string]any{})
+	readTerminalFrame(t, ctx, agent, "closeIfIdle")
+	if !poll() {
+		t.Fatal("the input poll did not carry the request")
+	}
+	if got, _ := st.GetTerminalSession(ctx, term.ID); got.Status != "running" {
+		t.Fatalf("the plane closed the terminal itself: %s", got.Status)
+	}
+}

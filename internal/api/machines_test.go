@@ -219,3 +219,31 @@ func TestMachineRegistersAgainWithItsMachineToken(t *testing.T) {
 		t.Fatalf("forged machine token = %d", resp.StatusCode)
 	}
 }
+
+// An agentd whose terminal host kept shells across its restart keeps their
+// terminals open; the others ended with it.
+func TestReRegisteringKeepsTerminalsTheHostKept(t *testing.T) {
+	ts, st := newTestServerWithStore(t)
+	type registered struct {
+		domain.Machine
+		MachineToken string `json:"machineToken"`
+	}
+	machine := postJSON[registered](t, ts.URL+"/api/v1/machines/register", map[string]any{"token": "test-join-token", "name": "build-01"})
+	ctx := t.Context()
+	kept := &domain.TerminalSession{WorkspaceID: "ws_default", MachineID: machine.ID, Status: "running"}
+	lost := &domain.TerminalSession{WorkspaceID: "ws_default", MachineID: machine.ID, Status: "running"}
+	for _, term := range []*domain.TerminalSession{kept, lost} {
+		if err := st.CreateTerminalSession(ctx, term); err != nil {
+			t.Fatal(err)
+		}
+	}
+	postJSON[registered](t, ts.URL+"/api/v1/machines/register", map[string]any{
+		"token": machine.MachineToken, "name": "build-01", "terminalHost": true, "keptTerminals": []string{kept.ID},
+	})
+	if got, _ := st.GetTerminalSession(ctx, kept.ID); got.Status != "running" {
+		t.Fatalf("kept terminal = %s", got.Status)
+	}
+	if got, _ := st.GetTerminalSession(ctx, lost.ID); got.Status != "exited" {
+		t.Fatalf("terminal the host did not keep = %s", got.Status)
+	}
+}

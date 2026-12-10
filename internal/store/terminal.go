@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/oklog/ulid/v2"
@@ -91,15 +92,44 @@ func (s *Store) PendingTerminalSessions(ctx context.Context, machineID string) (
 	return out, rows.Err()
 }
 
-// ExitMachineTerminals marks a machine's running terminals exited. A daemon
-// that registers again has restarted, and its shells died with it.
-func (s *Store) ExitMachineTerminals(ctx context.Context, machineID string) (int64, error) {
-	res, err := s.db.ExecContext(ctx, `UPDATE terminal_sessions SET status = 'exited', last_seen_ms = ?
-		WHERE machine_id = ? AND status = 'running'`, ms(time.Now().UTC()), machineID)
+// ExitMachineTerminals marks a machine's running terminals exited, except
+// those in keep. A daemon that registers again has restarted: its shells
+// died with it, unless its terminal host kept them.
+func (s *Store) ExitMachineTerminals(ctx context.Context, machineID string, keep []string) (int64, error) {
+	query := `UPDATE terminal_sessions SET status = 'exited', last_seen_ms = ?
+		WHERE machine_id = ? AND status = 'running'`
+	args := []any{ms(time.Now().UTC()), machineID}
+	if len(keep) > 0 {
+		query += ` AND id NOT IN (?` + strings.Repeat(",?", len(keep)-1) + `)`
+		for _, id := range keep {
+			args = append(args, id)
+		}
+	}
+	res, err := s.db.ExecContext(ctx, query, args...)
 	if err != nil {
 		return 0, err
 	}
 	return res.RowsAffected()
+}
+
+// RunningSessionTerminals returns the running terminals opened beside an
+// agent session.
+func (s *Store) RunningSessionTerminals(ctx context.Context, sessionID string) ([]*domain.TerminalSession, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT `+terminalColumns+` FROM terminal_sessions
+		WHERE agent_session_id = ? AND status = 'running'`, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []*domain.TerminalSession
+	for rows.Next() {
+		t, err := scanTerminalSession(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
 }
 
 // SetTerminalStatus updates status and last seen time.

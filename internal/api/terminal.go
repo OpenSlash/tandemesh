@@ -338,8 +338,11 @@ func (s *Server) agentdTerminalInput(w http.ResponseWriter, r *http.Request) {
 	if inputs == nil {
 		inputs = []domain.TerminalInput{}
 	}
-	// The size rides along so a resize needs no channel of its own.
-	writeJSON(w, http.StatusOK, map[string]any{"inputs": inputs, "cols": t.Cols, "rows": t.Rows})
+	// The size rides along so a resize needs no channel of its own, and so
+	// does an archived session's request to close its idle terminal, for an
+	// agentd whose socket was down when it was archived.
+	writeJSON(w, http.StatusOK, map[string]any{"inputs": inputs, "cols": t.Cols, "rows": t.Rows,
+		"closeIfIdle": s.sessionArchived(r.Context(), t.AgentSessionID)})
 }
 
 type agentdTerminalOutputRequest struct {

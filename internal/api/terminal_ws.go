@@ -21,7 +21,7 @@ import (
 
 // terminalFrame is one message on a terminal socket, either way.
 type terminalFrame struct {
-	Type     string                  `json:"type"` // input, output, resize, terminal, close
+	Type     string                  `json:"type"` // input, output, resize, terminal, close, closeIfIdle
 	Data     string                  `json:"data,omitempty"`
 	Seq      int                     `json:"seq,omitempty"`
 	Cols     int                     `json:"cols,omitempty"`
@@ -344,4 +344,27 @@ func (s *Server) agentdTerminalSocket(w http.ResponseWriter, r *http.Request) {
 // next poll.
 func (s *Server) closeTerminalAgent(id string) {
 	s.terms.toAgent(id, terminalFrame{Type: "close"})
+}
+
+// closeIdleSessionTerminals asks agentd to close an archived session's side
+// terminals that sit at their prompt. One running a program stays, for the
+// person to close: archiving says the work is done, not that a dev server
+// or a build may be killed.
+func (s *Server) closeIdleSessionTerminals(ctx context.Context, sessionID string) {
+	terminals, err := s.store.RunningSessionTerminals(ctx, sessionID)
+	if err != nil {
+		s.log.Warn("archived session terminals", "session", sessionID, "err", err)
+		return
+	}
+	for _, t := range terminals {
+		s.terms.toAgent(t.ID, terminalFrame{Type: "closeIfIdle"})
+	}
+}
+
+func (s *Server) sessionArchived(ctx context.Context, sessionID string) bool {
+	if sessionID == "" {
+		return false
+	}
+	sess, err := s.store.GetAgentSession(ctx, sessionID)
+	return err == nil && sess != nil && sess.Status == "archived"
 }

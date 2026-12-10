@@ -2468,6 +2468,15 @@ components:
           items: { type: string }
         concurrency: { type: integer }
         version: { type: string }
+        terminalHost:
+          type: boolean
+          description: agentd keeps shells in a terminal host that outlives its restarts.
+        keptTerminals:
+          type: array
+          items: { type: string }
+          description: >-
+            With terminalHost, the terminals whose shells the host still runs; the plane
+            keeps them open and marks the machine's other running terminals exited.
     MobilePairing:
       type: object
       properties:

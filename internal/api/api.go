@@ -793,6 +793,10 @@ type registerMachineRequest struct {
 	Concurrency    int                    `json:"concurrency"`
 	Version        string                 `json:"version"`
 	Metrics        *domain.MachineMetrics `json:"metrics,omitempty"`
+	// TerminalHost: agentd keeps shells in a host that outlives it, and
+	// KeptTerminals are the ones still running there.
+	TerminalHost  bool     `json:"terminalHost,omitempty"`
+	KeptTerminals []string `json:"keptTerminals,omitempty"`
 }
 
 func (s *Server) setMachineStatus(w http.ResponseWriter, r *http.Request) {
@@ -948,7 +952,11 @@ func (s *Server) registerMachine(w http.ResponseWriter, r *http.Request) {
 	}
 	// Registration means agentd (re)started; runs it held before are orphans.
 	s.reconcileMachine(r.Context(), m.ID)
-	if n, err := s.store.ExitMachineTerminals(r.Context(), m.ID); err != nil {
+	var keep []string
+	if req.TerminalHost {
+		keep = req.KeptTerminals
+	}
+	if n, err := s.store.ExitMachineTerminals(r.Context(), m.ID, keep); err != nil {
 		s.log.Warn("exit stale terminals", "machine", m.ID, "err", err)
 	} else if n > 0 {
 		s.log.Info("exited stale terminals", "machine", m.ID, "terminals", n)
