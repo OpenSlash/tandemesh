@@ -64,7 +64,7 @@ func (s *Server) handOver(ctx context.Context, gr *domain.GroupRun, task *domain
 			MachineID:  head.MachineID,
 			Path:       wt.Path,
 			Action:     handoffAction,
-			Message:    strings.TrimSpace(task.Title) + " (work in progress)",
+			Message:    handoffMessage(task.Title, s.agentName(ctx, head.AgentID)),
 		})
 		if err != nil {
 			return handover{}, fmt.Errorf("hand the work over: %w", err)
@@ -120,4 +120,21 @@ func (s *Server) crossesMachines(ctx context.Context, gr *domain.GroupRun) bool 
 		}
 	}
 	return parts > 1 && away
+}
+
+// handoffMessage commits a member's part. Its commit stays in the pull
+// request, so it reads like the others there: the task, then whose part.
+func handoffMessage(title, member string) string {
+	msg := strings.TrimSpace(title)
+	if member != "" {
+		msg += "\n\n" + member + "'s part, continued by the next member on another machine."
+	}
+	return msg
+}
+
+func (s *Server) agentName(ctx context.Context, id string) string {
+	if agent, _ := s.store.GetAgent(ctx, id); agent != nil && agent.Name != "" {
+		return agent.Name
+	}
+	return id
 }

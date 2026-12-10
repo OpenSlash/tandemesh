@@ -971,7 +971,8 @@ func TestMemberOnAnotherMachineContinuesFromTheBranch(t *testing.T) {
 		t.Fatalf("member started before the hand-over: %+v", waiting)
 	}
 	job, _ := st.GetGitJob(ctx, waiting.HandoffJobID)
-	if job == nil || job.Action != handoffAction || job.MachineID != "mac" || job.Path != "/mac/plan/workspace" {
+	if job == nil || job.Action != handoffAction || job.MachineID != "mac" || job.Path != "/mac/plan/workspace" ||
+		job.Message != "fix checkout\n\nclaude's part, continued by the next member on another machine." {
 		t.Fatalf("hand-over job = %+v", job)
 	}
 	srv.AdvanceGroupRuns(ctx)
