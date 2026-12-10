@@ -10,6 +10,8 @@ import { cn } from '../lib/utils'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 
+const execStates = new Set(['pending', 'ready', 'dispatched', 'completed', 'failed', 'blocked'])
+
 export function TaskExecutionPanel({ taskId, runs, executionState }: { taskId: string; runs: Run[]; executionState?: string }) {
   const { t } = useI18n()
   const qc = useQueryClient()
@@ -113,7 +115,7 @@ export function TaskExecutionPanel({ taskId, runs, executionState }: { taskId: s
         <h2 className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-muted">
           <GitBranch className="h-3.5 w-3.5" />
           {t('task.execution')}
-          {executionState && <span className="ml-auto normal-case tracking-normal text-accent2">{executionState}</span>}
+          {executionState && <span className="ml-auto normal-case tracking-normal text-accent2">{execStates.has(executionState) ? t(`task.exec.${executionState}`) : executionState}</span>}
         </h2>
         <div className="mt-2 space-y-1.5">
           {dispatches.map((d) => (
