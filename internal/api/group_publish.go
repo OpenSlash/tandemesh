@@ -123,6 +123,11 @@ func (s *Server) groupPublished(ctx context.Context, job *domain.GitJob, status,
 			if errMsg == "" {
 				errMsg = "no pull request was opened"
 			}
+			// GitHub refuses a pull request for a branch with nothing on it;
+			// say what that means instead of passing its error on.
+			if strings.Contains(errMsg, "No commits between") {
+				errMsg = "the members changed no code, so there was nothing to open a pull request for"
+			}
 			gr.PublishError = errMsg
 			s.addTeamNote(ctx, gr.TaskID, "Tandemesh", "The work stayed on its branch and was not published: "+errMsg)
 		}

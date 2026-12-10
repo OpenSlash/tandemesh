@@ -714,6 +714,35 @@ func TestFinishedGroupWorkOpensADraftPullRequest(t *testing.T) {
 	}
 }
 
+func TestEmptyPublishSaysNothingChanged(t *testing.T) {
+	ts, st, srv := newGroupTestServer(t)
+	ctx := t.Context()
+	group := groupWithMembers(t, ts.URL, [2]string{"claude", "lead"}, [2]string{"codex", "implementer"})
+	task := importTask(t, ts.URL, "607")
+	gr := postJSON[domain.GroupRun](t, ts.URL+"/api/v1/tasks/"+task.ID+"/group-runs", map[string]any{"groupId": group.ID, "repo": "acme/api"})
+	if _, ok, err := st.AssignRun(ctx, gr.PlanRunID, "mac", time.Now().Add(time.Minute)); err != nil || !ok {
+		t.Fatalf("assign: ok=%v err=%v", ok, err)
+	}
+	if err := st.MarkWorktreeReady(ctx, gr.PlanRunID, "/runs/plan/workspace", "tandemesh/plan"); err != nil {
+		t.Fatal(err)
+	}
+	wt, err := st.GetWorktreeByRun(ctx, gr.PlanRunID)
+	if err != nil || wt == nil {
+		t.Fatalf("worktree = %+v err=%v", wt, err)
+	}
+	job := &domain.GitJob{ID: "git_empty", WorktreeID: wt.ID, Action: "publish"}
+	stored, _ := st.GetGroupRun(ctx, gr.ID)
+	stored.PublishJobID = job.ID
+	if err := st.UpdateGroupRun(ctx, stored); err != nil {
+		t.Fatal(err)
+	}
+	srv.groupPublished(ctx, job, "failed", "", "gh pr create: exit status 1: pull request create failed: GraphQL: No commits between main and tandemesh/plan (createPullRequest)")
+	done, _ := st.GetGroupRun(ctx, gr.ID)
+	if !strings.Contains(done.PublishError, "changed no code") {
+		t.Fatalf("publish error = %q", done.PublishError)
+	}
+}
+
 func TestInvestigationPublishesNothing(t *testing.T) {
 	ts, st, srv := newGroupTestServer(t)
 	ctx := t.Context()
