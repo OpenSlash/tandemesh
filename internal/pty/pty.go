@@ -13,4 +13,7 @@ type Session interface {
 	Close() error
 	Wait() (int, error)
 	Pid() int
+	// Busy tells whether a program other than the shell itself is running
+	// in the terminal: a dev server, a build, an editor.
+	Busy() (bool, error)
 }

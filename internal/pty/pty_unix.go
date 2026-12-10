@@ -10,6 +10,7 @@ import (
 	"syscall"
 
 	gopty "github.com/aymanbagabas/go-pty"
+	"golang.org/x/sys/unix"
 )
 
 type unixSession struct {
@@ -46,6 +47,16 @@ func Start(command, cwd string, cols, rows uint16) (Session, error) {
 func (s *unixSession) Read(p []byte) (int, error)  { return s.p.Read(p) }
 func (s *unixSession) Write(p []byte) (int, error) { return s.p.Write(p) }
 func (s *unixSession) Pid() int                    { return s.cmd.Process.Pid }
+
+// Busy compares the terminal's foreground process group with the shell's:
+// a shell waiting at its prompt holds the foreground itself.
+func (s *unixSession) Busy() (bool, error) {
+	pgrp, err := unix.IoctlGetInt(int(s.p.Fd()), unix.TIOCGPGRP)
+	if err != nil {
+		return false, err
+	}
+	return pgrp != s.cmd.Process.Pid, nil
+}
 
 func (s *unixSession) Resize(cols, rows uint16) error {
 	return s.p.Resize(int(cols), int(rows))
