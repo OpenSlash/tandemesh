@@ -87,8 +87,8 @@ func (m *Manager) Prepare(ctx context.Context, req Request) (*Workspace, error) 
 		return nil, err
 	}
 	if _, err := os.Stat(cache); os.IsNotExist(err) {
-		if out, err := m.git(ctx, "", "clone", "--quiet", "--", req.Repo, cache); err != nil {
-			return nil, fmt.Errorf("clone %s: %w: %s", req.Repo, err, strings.TrimSpace(out))
+		if err := m.clone(ctx, req.Repo, cache); err != nil {
+			return nil, err
 		}
 	} else if out, err := m.git(ctx, cache, "fetch", "--quiet", "--all", "--prune"); err != nil {
 		return nil, fmt.Errorf("fetch %s: %w: %s", req.Repo, err, strings.TrimSpace(out))
@@ -144,8 +144,8 @@ func (m *Manager) PrepareSession(ctx context.Context, req Request) (*Workspace, 
 		return nil, err
 	}
 	if _, err := os.Stat(cache); os.IsNotExist(err) {
-		if out, err := m.git(ctx, "", "clone", "--quiet", "--", req.Repo, cache); err != nil {
-			return nil, fmt.Errorf("clone %s: %w: %s", req.Repo, err, strings.TrimSpace(out))
+		if err := m.clone(ctx, req.Repo, cache); err != nil {
+			return nil, err
 		}
 	} else if out, err := m.git(ctx, cache, "fetch", "--quiet", "--all", "--prune"); err != nil {
 		return nil, fmt.Errorf("fetch %s: %w: %s", req.Repo, err, strings.TrimSpace(out))
@@ -270,6 +270,47 @@ func (m *Manager) removeWorktree(ctx context.Context, cache, dir string) error {
 		if err := os.RemoveAll(dir); err != nil {
 			return fmt.Errorf("remove %s: %w (git: %s)", dir, err, strings.TrimSpace(out))
 		}
+	}
+	return nil
+}
+
+// ownerRepo matches a GitHub owner/name shorthand, as tasks name their
+// repository.
+var ownerRepo = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
+
+// cloneSource says how to clone repo: a GitHub shorthand that is not a local
+// directory goes through gh, which signs in and picks the protocol the user
+// chose, or https when gh is missing; anything else goes to git as is.
+func cloneSource(repo string, haveGH bool) (useGH bool, source string) {
+	if !ownerRepo.MatchString(repo) {
+		return false, repo
+	}
+	if info, err := os.Stat(repo); err == nil && info.IsDir() {
+		return false, repo
+	}
+	if haveGH {
+		return true, repo
+	}
+	return false, "https://github.com/" + repo + ".git"
+}
+
+func (m *Manager) clone(ctx context.Context, repo, cache string) error {
+	_, ghErr := exec.LookPath("gh")
+	useGH, source := cloneSource(repo, ghErr == nil)
+	var (
+		out []byte
+		err error
+	)
+	if useGH {
+		cmd := exec.CommandContext(ctx, "gh", "repo", "clone", source, cache, "--", "--quiet")
+		out, err = cmd.CombinedOutput()
+	} else {
+		var text string
+		text, err = m.git(ctx, "", "clone", "--quiet", "--", source, cache)
+		out = []byte(text)
+	}
+	if err != nil {
+		return fmt.Errorf("clone %s: %w: %s", repo, err, strings.TrimSpace(string(out)))
 	}
 	return nil
 }

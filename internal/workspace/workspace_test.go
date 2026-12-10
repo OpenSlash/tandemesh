@@ -127,3 +127,24 @@ func TestPrepareSessionReusesWorktree(t *testing.T) {
 		t.Fatalf("session worktree missing file: %v", err)
 	}
 }
+
+func TestCloneSourceResolvesGitHubShorthand(t *testing.T) {
+	local := t.TempDir()
+	for _, tc := range []struct {
+		repo   string
+		haveGH bool
+		useGH  bool
+		source string
+	}{
+		{"acme/api", true, true, "acme/api"},
+		{"acme/api", false, false, "https://github.com/acme/api.git"},
+		{"https://gitlab.com/acme/api.git", true, false, "https://gitlab.com/acme/api.git"},
+		{"git@github.com:acme/api.git", true, false, "git@github.com:acme/api.git"},
+		{local, true, false, local},
+	} {
+		useGH, source := cloneSource(tc.repo, tc.haveGH)
+		if useGH != tc.useGH || source != tc.source {
+			t.Errorf("cloneSource(%q, %v) = %v %q", tc.repo, tc.haveGH, useGH, source)
+		}
+	}
+}
