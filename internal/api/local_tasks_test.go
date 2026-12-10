@@ -45,3 +45,62 @@ func TestLocalTaskCreateAndAssign(t *testing.T) {
 		t.Fatalf("updated = %+v", updated)
 	}
 }
+
+func TestDeleteLocalTask(t *testing.T) {
+	ts, st := newTestServerWithStore(t)
+	ctx := t.Context()
+	resp, err := http.Post(ts.URL+"/api/v1/tasks", "application/json", bytes.NewReader([]byte(`{"workspaceId":"ws_default","title":"Copied issue"}`)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var task domain.Task
+	if err := json.NewDecoder(resp.Body).Decode(&task); err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if err := st.AddTaskNote(ctx, &domain.TaskNote{TaskID: task.ID, Author: "lead", Body: "plan"}); err != nil {
+		t.Fatal(err)
+	}
+	run := &domain.Run{ID: "run_del", TaskID: task.ID, AgentID: "codex", Prompt: "do it"}
+	if err := st.CreateRun(ctx, run); err != nil {
+		t.Fatal(err)
+	}
+	del := func(id string) int {
+		req, _ := http.NewRequest(http.MethodDelete, ts.URL+"/api/v1/tasks/"+id, nil)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return resp.StatusCode
+	}
+
+	// A queued run is work under way.
+	if code := del(task.ID); code != http.StatusConflict {
+		t.Fatalf("delete with a queued run = %d", code)
+	}
+	if ok, err := st.UpdateStatus(ctx, run.ID, domain.RunQueued, domain.RunSucceeded, "", ""); err != nil || !ok {
+		t.Fatalf("finish run: %v %v", ok, err)
+	}
+	if code := del(task.ID); code != http.StatusNoContent {
+		t.Fatalf("delete = %d", code)
+	}
+	if got, _ := st.GetTask(ctx, task.ID); got != nil {
+		t.Fatalf("task still there: %+v", got)
+	}
+	if notes, _ := st.ListTaskNotes(ctx, task.ID); len(notes) != 0 {
+		t.Fatalf("notes left: %+v", notes)
+	}
+	// The run stays in the history, unlinked.
+	if kept, _ := st.GetRun(ctx, run.ID); kept == nil || kept.TaskID != "" {
+		t.Fatalf("run = %+v", kept)
+	}
+
+	synced, err := st.EnsureTaskIn(ctx, "ws_default", domain.WorkRef{Provider: "github", Instance: "acme/api", Type: "issue", ID: "7"}, domain.Snapshot{Title: "synced"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code := del(synced.ID); code != http.StatusBadRequest {
+		t.Fatalf("delete synced = %d", code)
+	}
+}

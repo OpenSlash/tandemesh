@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
 
@@ -9,6 +10,7 @@ import (
 	"github.com/oklog/ulid/v2"
 
 	"github.com/OpenSlash/tandemesh/internal/domain"
+	"github.com/OpenSlash/tandemesh/internal/store"
 )
 
 type localTaskRequest struct {
@@ -179,4 +181,39 @@ func (s *Server) notifyTaskAssignment(ctx context.Context, task *domain.Task, me
 		ID: "notif_" + ulid.Make().String(), WorkspaceID: task.WorkspaceID, Type: "task_assigned",
 		Title: "Task assigned: " + task.Title, Body: login + " was assigned", Link: "/tasks/" + task.ID,
 	})
+}
+
+// deleteLocalTask deletes a task created in Tandemesh. Synced tasks belong
+// to their tracker, which would bring them back.
+func (s *Server) deleteLocalTask(w http.ResponseWriter, r *http.Request) {
+	task, err := s.store.GetTask(r.Context(), chi.URLParam(r, "id"))
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+		return
+	}
+	if task == nil {
+		writeErr(w, http.StatusNotFound, "E_NOT_FOUND", "task not found")
+		return
+	}
+	if !s.requireTask(w, r, task) {
+		return
+	}
+	if task.Provider != "local" {
+		writeErr(w, http.StatusBadRequest, "E_NOT_LOCAL", "only tasks created in Tandemesh can be deleted; close a synced task in its tracker")
+		return
+	}
+	ok, err := s.store.DeleteLocalTask(r.Context(), task.ID)
+	if errors.Is(err, store.ErrTaskBusy) {
+		writeErr(w, http.StatusConflict, "E_TASK_BUSY", "stop the task's runs and group first")
+		return
+	}
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+		return
+	}
+	if !ok {
+		writeErr(w, http.StatusNotFound, "E_NOT_FOUND", "task not found")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

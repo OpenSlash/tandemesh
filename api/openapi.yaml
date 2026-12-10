@@ -296,6 +296,16 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Task" }
         "404": { description: Not found }
+    delete:
+      summary: Delete a task created in Tandemesh
+      description: Removes the task with its notes, comments, decisions and group runs. Runs stay in the history without the link. Synced tasks cannot be deleted.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "204": { description: Deleted }
+        "400": { description: The task is synced from a tracker }
+        "404": { description: Not found }
+        "409": { description: The task has active runs or a running group }
     patch:
       summary: Change a task's status
       description: Closing it promotes tasks that depend on it; tracker tasks get the status written back.

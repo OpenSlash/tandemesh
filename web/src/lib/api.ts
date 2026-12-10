@@ -1289,6 +1289,7 @@ export const api = {
     )
   },
   task: (id: string) => request<{ task: Task; runs: Run[] }>(`/api/v1/tasks/${id}`),
+  deleteTask: (id: string) => request<void>(`/api/v1/tasks/${id}`, { method: 'DELETE' }),
   documents: (workspaceId: string) =>
     request<{ documents: Document[] }>(`/api/v1/documents?workspaceId=${encodeURIComponent(workspaceId)}`),
   createDocument: (body: { workspaceId: string; title: string; body: string; tags?: string[] }) =>

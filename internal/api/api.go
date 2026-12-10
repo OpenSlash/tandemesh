@@ -174,6 +174,7 @@ func (s *Server) Router() http.Handler {
 		r.Get("/tasks", s.listTasks)
 		r.Post("/tasks", s.createLocalTask)
 		r.Get("/tasks/{id}", s.getTask)
+		r.Delete("/tasks/{id}", s.deleteLocalTask)
 		r.Patch("/tasks/{id}", s.patchTask)
 		r.Post("/tasks/{id}/assignee", s.assignTaskMember)
 		r.Patch("/tasks/{id}/member-assignee", s.assignLocalMember)

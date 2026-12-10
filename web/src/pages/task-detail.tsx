@@ -1,8 +1,8 @@
 import { agentLabel } from '../lib/agent-label'
 import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, ExternalLink, Play, Bot, Users } from 'lucide-react'
+import { ArrowLeft, ExternalLink, Play, Bot, Trash2, Users } from 'lucide-react'
 import { PRODUCT_COMMAND } from '../lib/brand'
 import { allPages, api, hasFeature, type TaskActivityItem } from '../lib/api'
 import { ExecutorSelect } from '../components/executor-select'
@@ -223,6 +223,14 @@ export default function TaskDetailPage() {
     mutationFn: (status: string) => api.patchTask(id, status),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['task', id] }),
   })
+  const navigate = useNavigate()
+  const removeTask = useMutation({
+    mutationFn: () => api.deleteTask(id),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['tasks'] })
+      navigate('/tasks')
+    },
+  })
   const addNote = useMutation({
     mutationFn: () => api.addTaskNote(id, noteBody),
     onSuccess: () => {
@@ -353,6 +361,18 @@ export default function TaskDetailPage() {
               {task.readyToClose && task.status !== 'done' && (
                 <Button variant="ghost" size="sm" onClick={() => setStatus.mutate('done')}>
                   {t('task.markDone')}
+                </Button>
+              )}
+              {task.provider === 'local' && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="text-err"
+                  title={removeTask.error instanceof Error ? removeTask.error.message : t('task.deleteHint')}
+                  disabled={removeTask.isPending}
+                  onClick={() => window.confirm(t('task.deleteConfirm', { title: task.title })) && removeTask.mutate()}
+                >
+                  <Trash2 className="h-3.5 w-3.5" /> {t('common.delete')}
                 </Button>
               )}
               <Dialog open={teamOpen} onOpenChange={setTeamOpen}>
