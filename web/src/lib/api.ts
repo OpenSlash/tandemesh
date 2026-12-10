@@ -147,6 +147,8 @@ export interface Task {
   assigneeAgentId: string
   assigneeGroupId?: string
   status: string
+  /** For a pull request: draft, open, merged or closed. */
+  platformState?: string
   executionState?: string
   inboxState: string
   inboxReadAt?: string
@@ -1256,6 +1258,7 @@ export const api = {
     workspace?: string
     status?: string
     provider?: string
+    type?: string
     label?: string
     agent?: string
     inbox?: string
@@ -1274,6 +1277,7 @@ export const api = {
     if (params?.iteration) query.set('iteration', params.iteration)
     if (params?.status) query.set('status', params.status)
     if (params?.provider) query.set('provider', params.provider)
+    if (params?.type) query.set('type', params.type)
     if (params?.label) query.set('label', params.label)
     if (params?.agent) query.set('agent', params.agent)
     if (params?.unassigned) query.set('unassigned', '1')

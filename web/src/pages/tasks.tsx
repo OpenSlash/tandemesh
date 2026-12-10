@@ -3,7 +3,7 @@ import { useI18n, type TFunction } from '../lib/i18n'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Bot, Columns3, LayoutList, Maximize2, Pencil, Trash2, X } from 'lucide-react'
+import { Bot, ChevronDown, ChevronRight, Columns3, GitPullRequest, LayoutList, Maximize2, Pencil, Trash2, X } from 'lucide-react'
 import { TaskSourceIcon } from '../components/provider-icon'
 import { api, type Task, type TaskActivityItem } from '../lib/api'
 import { ExecutorSelect } from '../components/executor-select'
@@ -48,6 +48,8 @@ export default function TasksPage() {
   const [iteration, setIteration] = useState('')
   const [unassigned, setUnassigned] = useState(false)
   const [provider, setProvider] = useState('')
+  const [type, setType] = useState('')
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({})
   const [drawerId, setDrawerId] = useState('')
   const [activeView, setActiveView] = useState('')
   const [saveOpen, setSaveOpen] = useState(false)
@@ -83,7 +85,7 @@ export default function TasksPage() {
     mutationFn: () =>
       api.createSavedView(workspaceId, {
         name: viewName,
-        filters: { status, label, agent, iteration },
+        filters: { status, label, agent, iteration, type },
       }),
     onSuccess: (v) => {
       setSaveOpen(false)
@@ -115,6 +117,7 @@ export default function TasksPage() {
     setLabel(view.filters.label ?? '')
     setAgent(view.filters.agent ?? '')
     setIteration(view.filters.iteration ?? '')
+    setType(view.filters.type ?? '')
   }
 
   const { data: iterationsData } = useQuery({
@@ -125,7 +128,7 @@ export default function TasksPage() {
 
   const effectiveStatus = view === 'board' ? '' : status
   const { items, isLoading, error, hasMore, loadingMore, loadMore } = usePagedList(
-    ['tasks', 'paged', scope, effectiveStatus, label, agent, iteration, unassigned, provider],
+    ['tasks', 'paged', scope, effectiveStatus, label, agent, iteration, unassigned, provider, type],
     (cursor) =>
       api.tasks({
         workspace: scope,
@@ -135,6 +138,7 @@ export default function TasksPage() {
         iteration: iteration || undefined,
         unassigned: unassigned || undefined,
         provider: provider || undefined,
+        type: type || undefined,
         cursor,
       }),
     { refetchInterval: 5000 },
@@ -168,6 +172,19 @@ export default function TasksPage() {
     mutationFn: ({ id, status }: { id: string; status: string }) => api.patchTask(id, status),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['tasks'] }),
   })
+
+  // A pull request shows under the task it is for, when both are listed.
+  const listed = new Set(items.map((task) => task.id))
+  const parentOf = (task: Task) =>
+    task.workType === 'pull_request' && task.parentId && listed.has(task.parentId) ? task.parentId : ''
+  const pulls: Record<string, Task[]> = {}
+  for (const task of items) {
+    const parent = parentOf(task)
+    if (parent) (pulls[parent] ??= []).push(task)
+  }
+  const rows = items
+    .filter((task) => !parentOf(task))
+    .flatMap((task) => [task, ...(expanded[task.id] ? pulls[task.id] ?? [] : [])])
 
   return (
     <div className="px-6 py-5">
@@ -279,6 +296,15 @@ export default function TasksPage() {
                 {source === 'automation' ? t('tasks.sourceAutomation') : source === 'manual' ? t('tasks.sourceManual') : source}
               </option>
             ))}
+          </select>
+          <select
+            value={type}
+            onChange={(e) => setType(e.target.value)}
+            className="h-7 rounded-md border border-line2 bg-panel px-1.5 text-[11.5px] text-muted"
+          >
+            <option value="">{t('tasks.filterType')}</option>
+            <option value="issue">Issue</option>
+            <option value="pull_request">Pull request</option>
           </select>
           <select
             value={iteration}
@@ -414,9 +440,9 @@ export default function TasksPage() {
               </tr>
             </thead>
             <tbody>
-              {items.map((task) => (
+              {rows.map((task) => (
                 <tr key={task.id} className="border-t border-line text-[12.5px] hover:bg-panel/40">
-                  <td className="px-3 py-2">
+                  <td className={cn('px-3 py-2', parentOf(task) && 'pl-9')}>
                     <Link
                       to={`/tasks/${task.id}`}
                       className="flex min-w-0 items-center gap-2 text-fg hover:text-accent2"
@@ -427,7 +453,23 @@ export default function TasksPage() {
                       <span className="truncate">{task.title || compactId(task.id, 10)}</span>
                     </Link>
                     <div className="mt-0.5 truncate font-mono text-[10.5px] text-muted">
-                      {task.workType} · {task.workId}
+                      {task.workType === 'pull_request' ? (
+                        <PullRequestTag task={task} />
+                      ) : (
+                        <>
+                          {task.workType} · {task.workId}
+                        </>
+                      )}
+                      {pulls[task.id] && (
+                        <button
+                          className="ml-2 inline-flex items-center gap-0.5 align-middle hover:text-fg"
+                          aria-expanded={Boolean(expanded[task.id])}
+                          onClick={() => setExpanded((v) => ({ ...v, [task.id]: !v[task.id] }))}
+                        >
+                          {expanded[task.id] ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
+                          {t('tasks.pullRequestCount', { count: pulls[task.id].length })}
+                        </button>
+                      )}
                       {allScope && (
                         <span className="ml-2 rounded bg-panel2 px-1 text-[10px] text-muted">
                           {workspaces.find((w) => w.id === task.workspaceId)?.name ??
@@ -532,7 +574,7 @@ function TaskCard({ task, onDragStart, onOpen, agentNames, groupNames }: { task:
       </div>
       <div className="mt-1.5 flex items-center gap-2 text-[10.5px] text-muted">
         <TaskSourceIcon provider={task.provider} local={task.origin === 'local'} className="h-3 w-3" />
-        <span className="truncate font-mono">{task.workId}</span>
+        {task.workType === 'pull_request' ? <PullRequestTag task={task} /> : <span className="truncate font-mono">{task.workId}</span>}
         {task.readyToClose && (
           <span className="rounded bg-ok/15 px-1.5 py-0.5 text-[9.5px] text-ok">
             {t('common.ready')}
@@ -550,6 +592,18 @@ function TaskCard({ task, onDragStart, onOpen, agentNames, groupNames }: { task:
         </div>
       )}
     </Link>
+  )
+}
+
+/** A pull request's number and its state on the platform. */
+function PullRequestTag({ task }: { task: Task }) {
+  const { t } = useI18n()
+  const state = task.platformState ?? ''
+  return (
+    <span className="inline-flex items-center gap-1 align-middle">
+      <GitPullRequest className="h-3 w-3" />#{task.workId}
+      {['draft', 'open', 'merged', 'closed'].includes(state) && <span>· {t(`pullRequest.${state}`)}</span>}
+    </span>
   )
 }
 
@@ -639,7 +693,7 @@ function TaskDrawer({ id, onClose }: { id: string; onClose: () => void }) {
               <TaskStatusBadge status={task?.status ?? 'open'} />
             </div>
             <p className="mt-1 text-[11px] text-muted">
-              {task?.provider} - {task?.workId} - {t('tasks.author')} {task?.author || '-'} - {t('tasks.platformAssignee')} {task?.assignee || '-'}
+              {task?.provider} - {task?.workType === 'pull_request' ? <PullRequestTag task={task} /> : task?.workId} - {t('tasks.author')} {task?.author || '-'} - {t('tasks.platformAssignee')} {task?.assignee || '-'}
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-1">
