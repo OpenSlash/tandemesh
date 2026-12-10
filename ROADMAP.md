@@ -144,6 +144,7 @@ Design: ADR 0003 (private notes). Ships in the order attention, CLI, resume, sec
 | 22 | a finished group comments its result on the tracker issue once: conclusion, draft pull request or no change; per-repository opt-out | ✅ | `internal/api/group_comment.go`, `TestGroupResultIsCommentedOnce` | skipped when an automation writes results back |
 | 23 | delete a task created in Tandemesh; its runs stay, unlinked | ✅ | `TestDeleteLocalTask` | synced tasks are closed in their tracker |
 | 24 | group members on different machines work on one branch: the machine with the work pushes it, the next member continues from it | ✅ | `internal/api/group_handoff.go`, `TestMemberOnAnotherMachineContinuesFromTheBranch`, `TestHandedOverWorkMovesBetweenMachines` | parts of one step that span machines run one after another; needs push access on each machine |
+| 25 | terminal shells outlive agentd restarts, upgrades and desktop relaunches; quitting ends them; archiving a conversation closes its idle terminal | ✅ | `internal/ptyhost`, `cmd/tandemesh-agentd/terminal_host.go`, `TestATerminalOutlivesAgentd`, `TestReattachResumesAtTheOffset` | Windows built but not yet run on a Windows machine; a reboot ends shells |
 
 ## M5 — reach without setup (embedded Tailscale)
 

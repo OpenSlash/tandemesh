@@ -123,9 +123,20 @@ lists it under its machine, next to the conversations, with what its program is 
 to get back to it; the trash button closes it. Machine terminals are listed there too. A direct
 conversation's **Terminal** button opens a shell beside it, in the conversation's folder.
 
-A shell runs as long as agentd does: restarting agentd or the desktop app ends it. Ended
-terminals stay under **Recently ended** with everything they printed; **Reopen** starts a new
-shell on the same machine, in the same folder.
+Shells outlive agentd. A restart, an upgrade, agentd crashing or the desktop app relaunching
+to install an update leaves them running, with the programs in them; when agentd is back, the
+terminal carries on and shows what was printed meanwhile. Each shell keeps its last 1 MiB of
+output for that (16 MiB for all of a machine's shells); after a longer gap the terminal says
+some output is missing. Quitting the desktop app ends every shell, and so does
+`tandemesh-agentd stop-terminals`. A reboot ends them too. A shell keeps the environment it
+started with: after an upgrade, reopen a terminal to pick up a new `PATH`.
+
+Archiving a conversation closes its terminal if the shell sits at its prompt. One still running
+a program (a dev server, a build) stays open: it moves to the terminal list, marked as from an
+archived conversation, until you close it.
+
+Ended terminals stay under **Recently ended** with everything they printed; **Reopen** starts a
+new shell on the same machine, in the same folder.
 
 The machine's owner decides: agentd started with `-terminal=false` (installer: `--no-terminal`)
 takes no terminals, and the plane refuses them.
