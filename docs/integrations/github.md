@@ -56,7 +56,8 @@ When a pull request is linked to a task, Tandemesh can comment the task link on 
 
 An event automation with the trigger **Pull request (GitHub)** starts its agent on the pull
 requests of a bound repository: when one opens, for each push to it, and when it is merged. The
-agent is told the repository, number, head commit and merge commit. The other triggers, **Any
+agent is told the repository, number, head commit and merge commit. **Pull request merged
+(GitHub)** waits for the merge; use it to deploy. The other triggers, **Any
 event** included, are about issues.
 
 **Value** narrows it: comma-separated words, such as `deploy, 部署`. A pull request counts when one

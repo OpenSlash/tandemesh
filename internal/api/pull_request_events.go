@@ -92,7 +92,7 @@ func (s *Server) SyncPullRequestEvents(ctx context.Context) int {
 func (s *Server) pollPullRequests(ctx context.Context, a *domain.Automation, repo string, pulls []integration.PullRequest) (int, error) {
 	// Changing what the automation matches starts over, or pull requests
 	// the old value passed over would all count as new.
-	baseline := "pr-baseline:" + a.ID + ":" + repo + ":" + a.TriggerValue
+	baseline := "pr-baseline:" + a.ID + ":" + repo + ":" + a.TriggerKind + ":" + a.TriggerValue
 	known, err := s.store.IdempotencyClaimed(ctx, baseline)
 	if err != nil {
 		return 0, err
@@ -113,6 +113,10 @@ func (s *Server) pollPullRequests(ctx context.Context, a *domain.Automation, rep
 	return started, err
 }
 
+func pullRequestTrigger(a *domain.Automation) bool {
+	return a.TriggerKind == domain.TriggerPullRequest || a.TriggerKind == domain.TriggerPullRequestMerged
+}
+
 // pullRequestAutomations returns a workspace's pull request automations for
 // a repository, disabled ones included.
 func (s *Server) pullRequestAutomations(ctx context.Context, workspaceID, provider, connectionID, repo string) []*domain.Automation {
@@ -123,7 +127,7 @@ func (s *Server) pullRequestAutomations(ctx context.Context, workspaceID, provid
 	}
 	var out []*domain.Automation
 	for _, a := range all {
-		if a.TriggerKind == domain.TriggerPullRequest && a.Schedule == "" && a.Provider == provider &&
+		if pullRequestTrigger(a) && a.Schedule == "" && a.Provider == provider &&
 			(a.ConnectionID == "" || a.ConnectionID == connectionID) &&
 			(a.Instance == "" || domain.InstanceCovers(a.Instance, repo)) {
 			out = append(out, a)
@@ -153,7 +157,7 @@ func (s *Server) pullRequestRun(ctx context.Context, a *domain.Automation, repo 
 		if pr.MergeSHA != "" {
 			revision = pr.MergeSHA
 		}
-	case pr.State != "open":
+	case pr.State != "open" || a.TriggerKind == domain.TriggerPullRequestMerged:
 		return "", nil
 	}
 	key := fmt.Sprintf("pr:%s:%s#%d:%s:%s", a.ID, repo, pr.Number, state, revision)
@@ -268,7 +272,7 @@ func (s *Server) startPullRequestRuns(ctx context.Context, payload githubAppPRPa
 	}
 	var automations []*domain.Automation
 	if only != nil {
-		if only.TriggerKind == domain.TriggerPullRequest && (only.Instance == "" || domain.InstanceCovers(only.Instance, repo)) {
+		if pullRequestTrigger(only) && (only.Instance == "" || domain.InstanceCovers(only.Instance, repo)) {
 			automations = append(automations, only)
 		}
 	} else if binding, _ := s.store.FindBinding(ctx, "github", repo); binding != nil {

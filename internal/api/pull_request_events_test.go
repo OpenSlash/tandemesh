@@ -118,6 +118,26 @@ func TestPollingStartsARunForEachChange(t *testing.T) {
 	}
 }
 
+func TestMergedTriggerWaitsForTheMerge(t *testing.T) {
+	srv, st, reader, a := deployFixture(t)
+	a.TriggerKind = domain.TriggerPullRequestMerged
+	if err := st.UpsertAutomation(t.Context(), a); err != nil {
+		t.Fatal(err)
+	}
+	// Open before the automation first looked: merging it still counts.
+	pr := deployPR(2, "a1")
+	reader.pulls = []integration.PullRequest{pr}
+	srv.SyncPullRequestEvents(t.Context())
+	reader.pulls[0].HeadSHA = "a2"
+	if n := srv.SyncPullRequestEvents(t.Context()); n != 0 {
+		t.Fatalf("open pull request started %d runs", n)
+	}
+	reader.pulls[0].State, reader.pulls[0].MergedAt, reader.pulls[0].MergeSHA = "closed", time.Now(), "m1"
+	if n := srv.SyncPullRequestEvents(t.Context()); n != 1 {
+		t.Fatalf("merge started %d runs", n)
+	}
+}
+
 func TestPullRequestsThatDoNotStartRuns(t *testing.T) {
 	cases := map[string]func(*integration.PullRequest){
 		"draft":                 func(p *integration.PullRequest) { p.Draft = true },

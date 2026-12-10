@@ -353,6 +353,9 @@ const (
 	TriggerComment = "comment"
 	// TriggerPullRequest is separate from TriggerAny, which is about issues.
 	TriggerPullRequest = "pull_request"
+	// TriggerPullRequestMerged is for work that must wait for the merge,
+	// such as deploying.
+	TriggerPullRequestMerged = "pull_request_merged"
 )
 
 // Approval is a pending human decision for a tool call.

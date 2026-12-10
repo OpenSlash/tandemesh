@@ -327,6 +327,9 @@ func (s *Server) updateEventAutomation(w http.ResponseWriter, r *http.Request, i
 	if req.TriggerValue != "" {
 		b.TriggerValue = req.TriggerValue
 	}
+	if req.Prompt != "" {
+		b.Prompt = req.Prompt
+	}
 	if req.Writeback != nil {
 		if b.Writeback == nil {
 			b.Writeback = map[string]any{}
