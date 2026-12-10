@@ -509,6 +509,10 @@ pull request with your changes when the group finishes. Change the files, then
 // so the narration before it stays out.
 const reportHint = "end your reply with a line starting with `REPORT:` and, after it, a short report for the pull request: what changed, how it was checked, and what is still open.\n"
 
+// reworkReport keeps a reworked part's report about the whole change: the
+// last report describes the pull request.
+const reworkReport = "Your REPORT describes the whole change as the pull request will show it, including the earlier attempt's work, not only what this round fixed. Write it for the pull request's readers, not as a reply to the reviewer.\n"
+
 // confirmNote tells the lead that a person approves its plan for these
 // kinds before anyone starts, so a task asking for "a plan first" is
 // answered by this plan, and members get the work itself.
@@ -699,6 +703,11 @@ func (s *Server) stepWork(ctx context.Context, gr *domain.GroupRun, task *domain
 		}
 		if gr.Feedback != "" {
 			prompt += "\nThe reviewer asked for changes to the previous attempt:\n" + gr.Feedback + "\n"
+			if gr.Repo != "" {
+				// The pull request shows every round's changes, so its
+				// description must too, not only this round's fix.
+				prompt += reworkReport
+			}
 		}
 		prompt += memoryHint
 		run, err := s.memberRun(ctx, gr, task, a.AgentID, role, prompt)

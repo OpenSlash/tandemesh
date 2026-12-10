@@ -120,6 +120,10 @@ func TestGroupLeadPlansMembersWorkReviewerLoops(t *testing.T) {
 	if !strings.Contains(retry.Prompt, "add a regression test") || !strings.Contains(retry.Prompt, "run make test before pushing") {
 		t.Fatalf("retry prompt lacks feedback or memory: %q", retry.Prompt)
 	}
+	// With a repo, the reworked report describes the whole pull request.
+	if strings.Contains(retry.Prompt, reworkReport) != (gr.Repo != "") {
+		t.Fatalf("rework report hint with repo %q: %q", gr.Repo, retry.Prompt)
+	}
 
 	finishRun(t, st, gr3.Assignments[0].RunID, domain.RunSucceeded, "API fixed with a test.")
 	finishRun(t, st, gr3.Assignments[1].RunID, domain.RunSucceeded, "UI fixed.")
