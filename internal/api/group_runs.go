@@ -382,7 +382,7 @@ func (s *Server) stepPlan(ctx context.Context, gr *domain.GroupRun, task *domain
 	}
 	if gr.Kind == domain.GroupKindInvestigate && len(parts) == 0 {
 		// The lead investigated while planning: its reply is the conclusion.
-		s.addTeamNote(ctx, task.ID, t.name(planner), trimOutput(jsonBlock.ReplaceAllString(output, "")))
+		s.addTeamNote(ctx, task.ID, t.name(planner), reportOf(jsonBlock.ReplaceAllString(trimOutput(output), "")))
 		s.keepMemories(ctx, gr.GroupID, gr.PlanRunID, output)
 		gr.Status = domain.GroupRunSucceeded
 		return true, nil
@@ -481,9 +481,9 @@ func (s *Server) stepConfirm(ctx context.Context, gr *domain.GroupRun, task *dom
 }
 
 const planInstructions = `As the lead, first judge what the task is.
-If it only needs an investigation you can do yourself, do it now: report what
-you found, the cause, its impact and what you suggest, and leave
-"assignments" empty.
+If it only needs an investigation you can do yourself, do it now, then start
+a line with ` + "`REPORT:`" + ` and, after it, report what you found, the cause, its
+impact and what you suggest; leave "assignments" empty.
 Otherwise decide who on the team does what; do not do the work now. Give a
 small task to one member. Split it only into parts that can be done on their
 own, and say what each part must deliver. You may assign yourself.

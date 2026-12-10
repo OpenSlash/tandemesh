@@ -438,11 +438,16 @@ func TestInvestigationEndsAtThePlan(t *testing.T) {
 		t.Fatalf("plan prompt does not let the lead investigate: %q", plan.Prompt)
 	}
 
-	finishRun(t, st, gr.PlanRunID, domain.RunSucceeded, "The cache key ignores the tenant.\n```json\n"+`{"kind": "investigate", "assignments": []}`+"\n```")
+	finishRun(t, st, gr.PlanRunID, domain.RunSucceeded, "Let me read the cache code.\nREPORT: The cache key ignores the tenant.\n```json\n"+`{"kind": "investigate", "assignments": []}`+"\n```")
 	srv.AdvanceGroupRuns(ctx)
 	done, _ := st.GetGroupRun(ctx, gr.ID)
 	if done.Status != domain.GroupRunSucceeded || len(done.Assignments) != 0 || done.ReviewRunID != "" {
 		t.Fatalf("investigation = %+v", done)
+	}
+	// The conclusion goes on the task without the lead's narration.
+	notes, err := st.ListTaskNotes(ctx, task.ID)
+	if err != nil || len(notes) == 0 || notes[len(notes)-1].Body != "The cache key ignores the tenant." {
+		t.Fatalf("notes = %+v, %v", notes, err)
 	}
 }
 
