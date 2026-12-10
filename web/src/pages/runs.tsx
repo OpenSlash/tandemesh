@@ -69,7 +69,7 @@ export default function RunsPage() {
   const machineNames = new Map((machinesData?.items ?? []).map((m) => [m.id, m.name]))
 
   return (
-    <div className="mx-auto max-w-[1180px] px-6 py-5">
+    <div className="px-6 py-5">
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-[18px] font-semibold tracking-tight">{t('page.runs')}</h1>

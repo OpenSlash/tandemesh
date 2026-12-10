@@ -35,7 +35,7 @@ export default function MyTasksPage() {
     scope === 'all' && workspaces.length > 1 ? workspaces.find((workspace) => workspace.id === id)?.name : undefined
 
   return (
-    <div className="mx-auto max-w-[1180px] px-6 py-5">
+    <div className="px-6 py-5">
       <MyWorkTabs current="assigned" />
       <div className="flex items-start justify-between gap-3">
         <div>

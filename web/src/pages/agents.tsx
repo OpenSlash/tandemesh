@@ -92,7 +92,7 @@ export default function AgentsPage() {
   })
 
   return (
-    <div className="mx-auto max-w-[1180px] px-6 py-5">
+    <div className="px-6 py-5">
       {scope !== 'all' && <AgentTabs />}
       <div className="flex items-center justify-between">
         <div>
@@ -124,7 +124,7 @@ export default function AgentsPage() {
       {error && <p className="mt-4 text-[12px] text-err">{String(error.message)}</p>}
       {isLoading && <p className="mt-6 text-[12px] text-muted">{t('common.loading')}</p>}
 
-      <div className="mt-4 grid grid-cols-2 gap-3">
+      <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
         {items.map((a) => (
           <div key={a.id} onClick={() => navigate(`/agents/${a.id}`)} className="cursor-pointer rounded-lg border border-line bg-panel/40 p-3 hover:border-line2">
             <div className="flex items-center justify-between">

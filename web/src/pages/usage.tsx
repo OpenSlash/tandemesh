@@ -20,7 +20,7 @@ export default function UsagePage() {
   const items = data?.items ?? []
 
   return (
-    <div className="mx-auto max-w-[1180px] px-6 py-5">
+    <div className="px-6 py-5">
       <div className="flex items-start justify-between gap-3">
         <div>
           <h1 className="text-[18px] font-semibold tracking-tight">{t('usage.title')}</h1>

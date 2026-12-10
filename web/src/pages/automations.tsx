@@ -157,7 +157,7 @@ export default function AutomationsPage() {
     name.trim() !== '' && (triggerType === 'scheduled' ? prompt.trim() !== '' : instance.trim() !== '')
 
   return (
-    <div className="mx-auto max-w-[1180px] px-6 py-5">
+    <div className="px-6 py-5">
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-[18px] font-semibold tracking-tight">{t('page.automations')}</h1>

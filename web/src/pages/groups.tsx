@@ -48,7 +48,7 @@ export default function GroupsPage() {
   })
 
   return (
-    <div className="mx-auto max-w-[1180px] px-6 py-5">
+    <div className="px-6 py-5">
       <AgentTabs />
       <div className="flex items-center justify-between">
         <div>
@@ -99,7 +99,7 @@ export default function GroupsPage() {
 
       {isLoading && <p className="mt-6 text-[12px] text-muted">{t('common.loading')}</p>}
 
-      <div className="mt-4 grid grid-cols-2 gap-3">
+      <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
         {groups.map((group) => (
           <GroupCard key={group.id} group={group} agentName={agentName} onOpen={() => navigate(`/groups/${group.id}`)} />
         ))}
@@ -148,7 +148,7 @@ export function GroupDetailPage() {
   const navigate = useNavigate()
   const { data, isLoading } = useQuery({ queryKey: ['group', id], queryFn: () => api.group(id) })
   return (
-    <div className="mx-auto max-w-[1180px] px-6 py-5">
+    <div className="px-6 py-5">
       <div className="flex items-center gap-2">
         <Link to="/groups" className="text-muted hover:text-fg" aria-label={t('common.back')}>
           <ArrowLeft className="h-4 w-4" />
