@@ -395,25 +395,29 @@ func renewLoop(ctx context.Context, c *http.Client, plane, machineID string, r *
 	ticker := time.NewTicker(10 * time.Second)
 	defer ticker.Stop()
 	for {
+		renewOnce(ctx, c, plane, machineID, r, log)
 		select {
 		case <-ctx.Done():
 			return
 		case <-stop:
 			return
 		case <-ticker.C:
-			raw, _ := json.Marshal(map[string]any{"machineId": machineID, "fence": r.Fence})
-			req, _ := http.NewRequestWithContext(ctx, http.MethodPost, plane+"/api/v1/agentd/runs/"+r.ID+"/renew", bytes.NewReader(raw))
-			req.Header.Set("Content-Type", "application/json")
-			resp, err := c.Do(req)
-			if err != nil {
-				log.Warn("renew lease", "run", r.ID, "err", err)
-				continue
-			}
-			resp.Body.Close()
-			if resp.StatusCode >= 300 {
-				log.Warn("renew lease", "run", r.ID, "status", resp.StatusCode)
-			}
 		}
+	}
+}
+
+func renewOnce(ctx context.Context, c *http.Client, plane, machineID string, r *run, log *slog.Logger) {
+	raw, _ := json.Marshal(map[string]any{"machineId": machineID, "fence": r.Fence})
+	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, plane+"/api/v1/agentd/runs/"+r.ID+"/renew", bytes.NewReader(raw))
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := c.Do(req)
+	if err != nil {
+		log.Warn("renew lease", "run", r.ID, "err", err)
+		return
+	}
+	resp.Body.Close()
+	if resp.StatusCode >= 300 {
+		log.Warn("renew lease", "run", r.ID, "status", resp.StatusCode)
 	}
 }
 
@@ -479,10 +483,12 @@ func execute(ctx context.Context, out sink, r *run, runner agent.Runner, workdir
 	defer cancel()
 	ctx = runCtx
 	go watchCancel(ctx, c, plane, r.ID, cancel, log)
-	out.Started(ctx, r.ID, r.Fence)
+	// Renew before reporting the start: over WebSocket that report can wait
+	// behind other runs' events for longer than the lease lasts.
 	stopRenew := make(chan struct{})
 	go renewLoop(ctx, c, plane, machineID, r, stopRenew, log)
 	defer close(stopRenew)
+	out.Started(ctx, r.ID, r.Fence)
 
 	runDir := workdir
 	dirReady := false
