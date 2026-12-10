@@ -11,7 +11,7 @@ import { cn, compactId } from '../lib/utils'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { Dialog, DialogContent, DialogTrigger } from '../components/ui/dialog'
-import { StatusBadge, statusLabel } from '../components/status'
+import { StatusBadge, roleLabel, statusLabel } from '../components/status'
 import { PendingDecision, TaskExecutionPanel } from '../components/task-execution-panel'
 import { TaskDiffPanel } from '../components/task-diff-panel'
 import { Fold } from '../components/fold'
@@ -780,7 +780,7 @@ export default function TaskDetailPage() {
                         <span className="text-[12.5px]" title={run.agentId}>{agentName(run.agentId)}</span>
                         {run.role && (
                           <span className="rounded bg-panel2 px-1.5 py-0.5 text-[10px] text-muted">
-                            {labelOr(t, `roles.${run.role}`, run.role)}
+                            {roleLabel(t, run.role)}
                           </span>
                         )}
                         <span className="font-mono text-[10.5px] text-muted">{compactId(run.id, 8)}</span>
@@ -1222,7 +1222,7 @@ function activityText(item: TaskActivityItem, t: TFunction, agentName: (id?: str
       return String(p.body ?? '')
     case 'task.dispatch':
       return p.role
-        ? t('task.actDispatchedRole', { agent: agentName(String(p.agent ?? 'agent')), role: labelOr(t, `roles.${String(p.role)}`, String(p.role)) })
+        ? t('task.actDispatchedRole', { agent: agentName(String(p.agent ?? 'agent')), role: roleLabel(t, String(p.role)) })
         : t('task.actDispatched', { agent: agentName(String(p.agent ?? 'agent')) })
     case 'task.imported':
       return t('task.actImported', { provider: String(p.provider ?? 'source') })

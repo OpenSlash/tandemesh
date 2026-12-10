@@ -5,6 +5,7 @@ import { GitBranch, MessageSquare, ShieldAlert, ShieldQuestion } from 'lucide-re
 import { api, type DecisionGate, type Run } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { Markdown } from './markdown'
+import { stepLabel } from './status'
 import { cn } from '../lib/utils'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
@@ -119,7 +120,7 @@ export function TaskExecutionPanel({ taskId, runs, executionState }: { taskId: s
             <div key={d.id} className="flex items-center justify-between gap-2 rounded border border-line2 bg-panel px-2 py-1 text-[11px]">
               <span className="font-mono text-muted/70">{d.id.slice(-10)}</span>
               <span className="text-muted">#{d.attempt}</span>
-              <span className={d.status === 'succeeded' ? 'text-ok' : d.status === 'failed' ? 'text-err' : 'text-muted'}>{d.status}</span>
+              <span className={d.status === 'succeeded' ? 'text-ok' : d.status === 'failed' ? 'text-err' : 'text-muted'}>{stepLabel(t, d.status)}</span>
               <span className="truncate text-muted/60">{d.result}</span>
             </div>
           ))}

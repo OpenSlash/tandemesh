@@ -22,6 +22,19 @@ export function statusLabel(t: TFunction, status: string): string {
   return label === key ? status : label
 }
 
+// stepLabel names the state of work that is not an approval: a dispatch,
+// workflow or node that is pending has only not started yet.
+export function stepLabel(t: TFunction, status: string): string {
+  return statusLabel(t, status === 'pending' ? 'queued' : status)
+}
+
+// roleLabel names a run's role in a group, falling back to the raw role.
+export function roleLabel(t: TFunction, role: string): string {
+  const key = `roles.${role}`
+  const label = t(key)
+  return label === key ? role : label
+}
+
 export function StatusBadge({ status }: { status: RunStatus }) {
   const { t } = useI18n()
   const s = STATUS[status] ?? STATUS.queued

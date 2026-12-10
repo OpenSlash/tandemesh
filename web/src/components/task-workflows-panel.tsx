@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { stepLabel } from './status'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Play, Workflow } from 'lucide-react'
 import { api } from '../lib/api'
@@ -51,7 +52,7 @@ export function TaskWorkflowsPanel({ taskId, workspaceId }: { taskId: string; wo
         {runs.slice(0, 5).map((run) => (
           <a key={run.id} href={`/workflows?run=${run.id}`} className="flex items-center gap-2 rounded border border-line2 px-2 py-1 text-[11px] hover:bg-panel2/50">
             <span className="font-mono text-[10px] text-muted">{run.id.slice(0, 14)}</span>
-            <span className={cn('ml-auto', run.status === 'succeeded' ? 'text-ok' : run.status === 'failed' ? 'text-err' : 'text-warn')}>{run.status}</span>
+            <span className={cn('ml-auto', run.status === 'succeeded' ? 'text-ok' : run.status === 'failed' ? 'text-err' : 'text-warn')}>{stepLabel(t, run.status)}</span>
           </a>
         ))}
         {runs.length === 0 && <p className="text-[10.5px] text-muted">{t('taskWorkflows.empty')}</p>}

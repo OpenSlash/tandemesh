@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { stepLabel } from '../components/status'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, Pencil, Play, Plus, RotateCcw, Trash2, Workflow as WorkflowIcon, X } from 'lucide-react'
@@ -111,7 +112,7 @@ export default function WorkflowsPage() {
               {runs.map((item) => (
                 <button key={item.id} onClick={() => setSelected(item.id)} className={cn('w-full rounded border px-2 py-1 text-left text-[11px]', selected === item.id ? 'border-accent2/60 bg-panel2' : 'border-line2 hover:bg-panel2/50')}>
                   <span className="font-mono">{item.id.slice(0, 14)}</span>
-                  <span className="ml-2 text-muted">{item.status}</span>
+                  <span className="ml-2 text-muted">{stepLabel(t, item.status)}</span>
                 </button>
               ))}
               {runs.length === 0 && <p className="text-[11px] text-muted">{t('workflows.noRuns')}</p>}
@@ -126,7 +127,7 @@ export default function WorkflowsPage() {
             <>
               <div className="flex items-center gap-2">
                 <span className="text-[13px] font-medium">{run.id}</span>
-                <span className={cn('rounded px-1.5 py-0.5 text-[10px]', run.status === 'succeeded' ? 'bg-ok/10 text-ok' : run.status === 'failed' ? 'bg-err/10 text-err' : 'bg-warn/10 text-warn')}>{run.status}</span>
+                <span className={cn('rounded px-1.5 py-0.5 text-[10px]', run.status === 'succeeded' ? 'bg-ok/10 text-ok' : run.status === 'failed' ? 'bg-err/10 text-err' : 'bg-warn/10 text-warn')}>{stepLabel(t, run.status)}</span>
                 {run.taskId && <span className="font-mono text-[10px] text-muted">{run.taskId}</span>}
                 <WorkflowGraph nodes={workflows.find((wf) => wf.id === run.workflowId)?.nodes ?? []} run={run} />
                 {(run.status === 'running' || run.status === 'waiting') && (
@@ -139,7 +140,7 @@ export default function WorkflowsPage() {
                     <div className="flex items-center gap-2">
                       <span className="text-[11.5px] font-medium">{node.name || node.nodeId}</span>
                       <span className="text-[10px] uppercase tracking-wide text-muted">{node.kind}</span>
-                      <span className={cn('ml-auto text-[10px]', node.status === 'succeeded' ? 'text-ok' : node.status === 'failed' ? 'text-err' : node.status === 'waiting' ? 'text-warn' : 'text-muted')}>{node.status}</span>
+                      <span className={cn('ml-auto text-[10px]', node.status === 'succeeded' ? 'text-ok' : node.status === 'failed' ? 'text-err' : node.status === 'waiting' ? 'text-warn' : 'text-muted')}>{stepLabel(t, node.status)}</span>
                     </div>
                     {node.output && <pre className="mt-1 max-h-32 overflow-auto whitespace-pre-wrap rounded bg-black/20 p-1.5 text-[10px] text-muted">{node.output}</pre>}
                     {node.error && <p className="mt-1 text-[10.5px] text-err">{node.error}</p>}

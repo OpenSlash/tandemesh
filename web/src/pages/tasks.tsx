@@ -12,7 +12,7 @@ import { cn, compactId } from '../lib/utils'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { Dialog, DialogContent, DialogTrigger } from '../components/ui/dialog'
-import { TaskStatusBadge, taskStatusDot } from '../components/status'
+import { TaskStatusBadge, roleLabel, statusLabel, taskStatusDot } from '../components/status'
 import { Markdown } from '../components/markdown'
 import { PendingDecision } from '../components/task-execution-panel'
 
@@ -705,8 +705,8 @@ function TaskDrawer({ id, onClose }: { id: string; onClose: () => void }) {
                 {(agentName(run.agentId) || "?").slice(0, 1)}
               </span>
               <span>{agentName(run.agentId)}</span>
-              <span className="text-[10.5px] text-muted">{run.role}</span>
-              <span className="ml-auto text-[10.5px] text-muted">{run.status}</span>
+              <span className="text-[10.5px] text-muted">{run.role ? roleLabel(t, run.role) : ''}</span>
+              <span className="ml-auto text-[10.5px] text-muted">{statusLabel(t, run.status)}</span>
             </Link>
           ))}
         </div>
