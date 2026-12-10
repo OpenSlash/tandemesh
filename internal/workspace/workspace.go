@@ -121,6 +121,9 @@ func (m *Manager) Prepare(ctx context.Context, req Request) (*Workspace, error) 
 	if err := os.MkdirAll(filepath.Dir(dir), 0o755); err != nil {
 		return nil, err
 	}
+	if err := m.releaseBranch(ctx, cache, base, branch, dir); err != nil {
+		return nil, err
+	}
 	if out, err := m.git(ctx, cache, "worktree", "add", "--force", "-B", branch, dir, base); err != nil {
 		return nil, fmt.Errorf("worktree add: %w: %s", err, strings.TrimSpace(out))
 	}
@@ -181,6 +184,9 @@ func (m *Manager) PrepareSession(ctx context.Context, req Request) (*Workspace, 
 		// machine: the session's old checkout is behind it. What this
 		// session did before was pushed when the work left this machine.
 		if handedOver(req.Base) {
+			if err := m.releaseBranch(ctx, cache, base, branch, dir); err != nil {
+				return nil, err
+			}
 			if out, err := m.git(ctx, dir, "checkout", "--force", "-B", branch, base); err != nil {
 				return nil, fmt.Errorf("take over %s: %w: %s", base, err, strings.TrimSpace(out))
 			}
@@ -191,6 +197,9 @@ func (m *Manager) PrepareSession(ctx context.Context, req Request) (*Workspace, 
 		m.Logger.Warn("clean stale session worktree", "session", req.RunID, "err", err)
 	}
 	if err := os.MkdirAll(filepath.Dir(dir), 0o755); err != nil {
+		return nil, err
+	}
+	if err := m.releaseBranch(ctx, cache, base, branch, dir); err != nil {
 		return nil, err
 	}
 	if out, err := m.git(ctx, cache, "worktree", "add", "--force", "-B", branch, dir, base); err != nil {
@@ -206,6 +215,41 @@ func (m *Manager) PrepareSession(ctx context.Context, req Request) (*Workspace, 
 // for this run to continue.
 func handedOver(base string) bool {
 	return strings.HasPrefix(strings.TrimSpace(base), "origin/")
+}
+
+// releaseBranch lets work handed back to this machine take its branch
+// over: an earlier worktree here may still have it checked out, and git
+// keeps a branch in one worktree only. That worktree's work was pushed
+// when the work left this machine, so it is detached in place, files kept.
+func (m *Manager) releaseBranch(ctx context.Context, cache, base, branch, keep string) error {
+	if !handedOver(base) {
+		return nil
+	}
+	out, err := m.git(ctx, cache, "worktree", "list", "--porcelain")
+	if err != nil {
+		return fmt.Errorf("list worktrees: %w: %s", err, strings.TrimSpace(out))
+	}
+	path := ""
+	for _, line := range strings.Split(out, "\n") {
+		if p, ok := strings.CutPrefix(line, "worktree "); ok {
+			path = p
+		}
+		if line == "branch refs/heads/"+branch && path != "" && !samePath(path, keep) {
+			if out, err := m.git(ctx, path, "checkout", "--detach"); err != nil {
+				return fmt.Errorf("release %s from %s: %w: %s", branch, path, err, strings.TrimSpace(out))
+			}
+		}
+	}
+	return nil
+}
+
+func samePath(a, b string) bool {
+	ra, errA := filepath.EvalSymlinks(a)
+	rb, errB := filepath.EvalSymlinks(b)
+	if errA != nil || errB != nil {
+		return filepath.Clean(a) == filepath.Clean(b)
+	}
+	return ra == rb
 }
 
 // Cleanup removes a run's worktree. Missing workspaces are not an error.

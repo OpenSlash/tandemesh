@@ -201,6 +201,23 @@ func TestHandedOverWorkMovesBetweenMachines(t *testing.T) {
 		t.Fatalf("machine A did not take the newer branch over: %v", err)
 	}
 
+	// The work comes back to machine A in a new run while its first
+	// session still holds the branch.
+	commitAndPush(back.Dir, "a2.txt")
+	if _, err := machineB.Prepare(ctx, Request{RunID: "run_B2", Repo: source, Base: "origin/" + branch, Branch: branch}); err != nil {
+		t.Fatal(err)
+	}
+	again, err := machineA.Prepare(ctx, Request{RunID: "run_A2", Repo: source, Base: "origin/" + branch, Branch: branch})
+	if err != nil {
+		t.Fatalf("a new run on machine A could not take the branch over: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(again.Dir, "a2.txt")); err != nil {
+		t.Fatalf("machine A's new run lacks the work: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(back.Dir, "a2.txt")); err != nil {
+		t.Fatalf("the released worktree lost its files: %v", err)
+	}
+
 	if _, err := machineB.Prepare(ctx, Request{RunID: "run_C", Repo: source, Base: "origin/tandemesh/missing", Branch: "x"}); err == nil {
 		t.Fatal("a missing handed-over branch fell back to the default branch")
 	}
