@@ -1604,6 +1604,67 @@ paths:
         "201": { description: Chat opened }
         "200": { description: The chat already open for this plan }
         "409": { description: No plan is waiting for a decision, or the group has no lead }
+  /api/v1/tasks/{id}/merge:
+    get:
+      summary: Whether a pull request can be merged
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Its readiness, and what merging it starts
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MergeStatus" }
+        "400": { description: "The task is not a pull request, or its platform cannot merge from here" }
+    post:
+      summary: Merge a pull request
+      description: |
+        For a person: calls from an agent's tools are refused. Merges with the
+        person's own account when they connected one.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [headSha]
+              properties:
+                headSha: { type: string, description: The commit that was looked at; a newer one is refused }
+                method: { type: string, enum: [merge, squash, rebase], description: Defaults to the first one allowed }
+      responses:
+        "204": { description: Merged }
+        "403": { description: The caller is an agent }
+        "409": { description: "It changed, is a draft, conflicts, or the platform refused" }
+  /api/v1/tasks/{id}/merge/ready:
+    post:
+      summary: Take a pull request out of draft
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "204": { description: Ready }
+        "403": { description: The caller is an agent }
+  /api/v1/tasks/{id}/merge/check:
+    post:
+      summary: Have an agent check whether a pull request is ready
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                agentId: { type: string, description: "Defaults to the assigned agent, or the assigned group's reviewer" }
+      responses:
+        "201":
+          description: The run
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Run" }
+        "400": { description: Nobody to ask }
+        "409": { description: The task is already running }
   /api/v1/tasks/{id}/group-runs:
     get:
       summary: List the times groups worked this task, newest first
@@ -2182,6 +2243,29 @@ components:
         command: { type: string }
         acp: { type: boolean }
         registryId: { type: string, description: ACP Registry agent providing its launcher }
+    MergeStatus:
+      type: object
+      properties:
+        state: { type: string, enum: [draft, open, merged, closed] }
+        headSha: { type: string }
+        base: { type: string }
+        merge: { type: string, enum: [clean, conflict, behind, blocked, unknown] }
+        checks: { type: string, enum: [none, pending, passing, failing, unknown] }
+        failedChecks: { type: array, items: { type: string } }
+        review: { type: string, description: "approved, changes_requested, review_required or empty" }
+        methods: { type: array, items: { type: string } }
+        automations: { type: array, items: { type: string }, description: Names of the automations merging starts }
+        check:
+          type: object
+          nullable: true
+          description: An agent's latest check
+          properties:
+            runId: { type: string }
+            agentId: { type: string }
+            status: { type: string }
+            ready: { type: boolean, nullable: true }
+            report: { type: string }
+            stale: { type: boolean, description: The pull request has changed since }
     Task:
       type: object
       properties:

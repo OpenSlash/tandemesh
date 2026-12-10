@@ -65,7 +65,15 @@ Work on a pull request happens on its own branch. Say what to do when you start 
 the failing test"; without that the agent reviews it and changes nothing. A group's changes are
 pushed to the same pull request when it finishes, and its report is commented there; a single agent
 pushes its own. Pull requests from forks, and closed ones, are only read: nothing is pushed.
-Tandemesh never merges.
+
+### Merge
+
+An open pull request's task shows whether it can be merged: conflicts, checks and reviews. **Ask
+the agent to check** has the assigned agent, or the group's reviewer, read the change, run the
+tests and say whether it is ready. **Merge** asks you to confirm, and names the automations it
+will start, such as a deployment. A draft is marked ready first. Agents cannot merge through
+Tandemesh; what GitHub requires of a merge still applies. Merging uses your own GitHub account when
+you connected one, and the repository's connection otherwise, which needs write access.
 
 When a pull request is linked to a task, Tandemesh can comment the task link on it: turn on
 **Backlink** for the repository in the GitHub details.

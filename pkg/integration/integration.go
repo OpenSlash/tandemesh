@@ -18,6 +18,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -478,6 +479,47 @@ type PullRequest struct {
 	MergedAt time.Time // zero unless merged
 	MergeSHA string
 	Assignee string
+}
+
+// Ways to merge, and whether the platform would let it happen.
+const (
+	MergeCommit = "merge"
+	MergeSquash = "squash"
+	MergeRebase = "rebase"
+
+	MergeClean    = "clean"
+	MergeConflict = "conflict"
+	MergeBehind   = "behind"  // the target moved on and must be merged in first
+	MergeBlocked  = "blocked" // a rule of the repository is not met
+	MergeUnknown  = "unknown" // the platform is still working it out
+)
+
+// SortMergeMethods puts methods in the order platforms offer them.
+func SortMergeMethods(methods []string) []string {
+	order := []string{MergeCommit, MergeSquash, MergeRebase}
+	slices.SortFunc(methods, func(a, b string) int { return slices.Index(order, a) - slices.Index(order, b) })
+	return methods
+}
+
+// MergeStatus is what a person looks at before merging a pull request.
+type MergeStatus struct {
+	State        string   `json:"state"` // draft, open, merged or closed
+	HeadSHA      string   `json:"headSha"`
+	Base         string   `json:"base"`
+	Merge        string   `json:"merge"`  // one of the Merge* results
+	Checks       string   `json:"checks"` // none, pending, passing, failing or unknown
+	FailedChecks []string `json:"failedChecks"`
+	Review       string   `json:"review"` // approved, changes_requested, review_required or empty
+	Methods      []string `json:"methods"`
+}
+
+// PullRequestMerger merges pull requests for a person who asked for it.
+// Merge refuses when the head is no longer headSHA: what is merged is what
+// was looked at.
+type PullRequestMerger interface {
+	MergeStatus(ctx context.Context, cred Credential, repo string, number int) (MergeStatus, error)
+	MarkReady(ctx context.Context, cred Credential, repo string, number int) error
+	Merge(ctx context.Context, cred Credential, repo string, number int, headSHA, method string) error
 }
 
 // PullRequestEvent is a webhook event about a pull or merge request.

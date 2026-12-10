@@ -5,6 +5,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Bot, ChevronDown, ChevronRight, Columns3, LayoutList, Maximize2, Pencil, Trash2, X } from 'lucide-react'
 import { TaskSourceIcon } from '../components/provider-icon'
+import { PullRequestPanel } from '../components/pull-request-panel'
 import { TaskTypeIcon } from '../components/task-type-icon'
 import { api, type Task, type TaskActivityItem } from '../lib/api'
 import { ExecutorSelect } from '../components/executor-select'
@@ -752,6 +753,11 @@ function TaskDrawer({ id, onClose }: { id: string; onClose: () => void }) {
             placeholder={t('task.promptPlaceholder')}
           />
         </label>
+        {task?.workType === 'pull_request' && (
+          <div className="mt-4">
+            <PullRequestPanel task={task} />
+          </div>
+        )}
         <div className="mt-4">
           <Markdown>{task?.body || t('task.noDescription')}</Markdown>
         </div>

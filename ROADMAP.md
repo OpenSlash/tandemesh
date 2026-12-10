@@ -146,8 +146,9 @@ Design: ADR 0003 (private notes). Ships in the order attention, CLI, resume, sec
 | 24 | group members on different machines work on one branch: the machine with the work pushes it, the next member continues from it | ✅ | `internal/api/group_handoff.go`, `TestMemberOnAnotherMachineContinuesFromTheBranch`, `TestHandedOverWorkMovesBetweenMachines` | parts of one step that span machines run one after another; needs push access on each machine |
 | 25 | terminal shells outlive agentd restarts, upgrades and desktop relaunches; quitting ends them; archiving a conversation closes its idle terminal | ✅ | `internal/ptyhost`, `cmd/tandemesh-agentd/terminal_host.go`, `TestATerminalOutlivesAgentd`, `TestReattachResumesAtTheOffset` | Windows built but not yet run on a Windows machine; a reboot ends shells |
 | 26 | automations start on GitHub pull requests: opened, pushed to, merged | ✅ | `internal/api/pull_request_events.go`, `TestPollingStartsARunForEachChange`, `TestWebhookAndPollStartOneRun` | — |
-| 27 | pull requests are tasks: list, state, subtasks of their issue (GitHub, GitLab) | 🟡 | `internal/api/pull_request_tasks.go`, `TestOpenPullRequestsBecomeTasks` | next: merge; Gitea and Gitee |
+| 27 | pull requests are tasks: list, state, subtasks of their issue (GitHub, GitLab) | 🟡 | `internal/api/pull_request_tasks.go`, `TestOpenPullRequestsBecomeTasks` | next: Gitea and Gitee |
 | 28 | work assigned on a pull request happens on its own branch; forks are only read | 🟡 | `internal/api/pull_request_work.go`, `TestAgentWorksOnThePullRequestsBranch`, `TestGroupPushesToThePullRequest`, `TestGroupOnlyReadsAFork` | not run against a real GitLab |
+| 29 | merge a pull request: readiness from the platform, a check by an agent, merged by a person | ✅ | `internal/api/pull_request_merge.go`, `TestPersonMergesWhatTheyLookedAt`, `TestAgentChecksReadiness` | not run against a real GitLab |
 
 ## M5 — reach without setup (embedded Tailscale)
 

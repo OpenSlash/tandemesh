@@ -127,6 +127,21 @@ export interface AgentQuestion {
   expiresAt?: string
 }
 
+/** Whether a pull request can be merged, and what merging it sets off. */
+export interface MergeStatus {
+  state: 'draft' | 'open' | 'merged' | 'closed'
+  headSha: string
+  base: string
+  merge: 'clean' | 'conflict' | 'behind' | 'blocked' | 'unknown'
+  checks: 'none' | 'pending' | 'passing' | 'failing' | 'unknown'
+  failedChecks: string[]
+  review: string
+  methods: string[]
+  automations: string[]
+  /** The latest time an agent was asked; ready is null without a verdict. */
+  check: { runId: string; agentId: string; status: RunStatus; ready: boolean | null; report?: string; stale: boolean } | null
+}
+
 export interface Task {
   id: string
   workspaceId: string
@@ -1350,6 +1365,13 @@ export const api = {
     }),
   taskPullRequests: (id: string) =>
     request<{ items: TaskPullRequest[] }>(`/api/v1/tasks/${id}/pull-requests`),
+  mergeStatus: (id: string) => request<MergeStatus>(`/api/v1/tasks/${id}/merge`),
+  mergePullRequest: (id: string, body: { headSha: string; method: string }) =>
+    request<void>(`/api/v1/tasks/${id}/merge`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(body) }),
+  markPullRequestReady: (id: string) => request<void>(`/api/v1/tasks/${id}/merge/ready`, { method: 'POST' }),
+  /** Has the assigned agent look at whether the pull request is ready. */
+  checkPullRequest: (id: string) =>
+    request<Run>(`/api/v1/tasks/${id}/merge/check`, { method: 'POST', headers: JSON_HEADERS, body: '{}' }),
   syncTaskPullRequests: (id: string) =>
     request<{ items: TaskPullRequest[]; linked: number }>(`/api/v1/tasks/${id}/pull-requests/sync`, { method: 'POST' }),
   taskAttachments: (id: string) =>

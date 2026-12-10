@@ -1,3 +1,4 @@
+import { PullRequestPanel } from '../components/pull-request-panel'
 import { TaskTypeIcon } from '../components/task-type-icon'
 import { agentLabel } from '../lib/agent-label'
 import { useEffect, useState } from 'react'
@@ -513,6 +514,7 @@ export default function TaskDetailPage() {
             <div className="min-w-0 space-y-5 2xl:contents">
               <section className="min-w-0 space-y-4">
                 <h2 className="text-[12px] font-semibold text-fg/80">{t('task.zoneTask')}</h2>
+                {task.workType === 'pull_request' && <PullRequestPanel task={task} />}
                 <div className="rounded-lg border border-line bg-panel/40 p-4">
                   <h2 className="text-[11px] font-medium uppercase tracking-wider text-muted">
                     {t('common.description')}

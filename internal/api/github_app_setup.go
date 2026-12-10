@@ -142,6 +142,7 @@ func (s *Server) githubAppManifestFor() map[string]any {
 		"public": true,
 		"default_permissions": map[string]string{
 			"issues": "write", "pull_requests": "write", "contents": "write", "metadata": "read",
+			"checks": "read", "statuses": "read",
 		},
 	}
 	// GitHub must reach the webhook, so a plane only on this computer skips

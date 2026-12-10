@@ -896,6 +896,9 @@ VERDICT: CHANGES followed by what must change.`
 
 var verdictLine = regexp.MustCompile(`(?im)^\W*VERDICT:\s*(\w+)`)
 
+// verdictLineWhole is a verdict line to its end.
+var verdictLineWhole = regexp.MustCompile(`(?im)^[^\w\n]*VERDICT:.*$`)
+
 // lastVerdict is the reviewer's verdict line, or its whole reply without one.
 func lastVerdict(output string) string {
 	lines := verdictLine.FindAllStringIndex(output, -1)
