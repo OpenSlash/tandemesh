@@ -1,6 +1,6 @@
 {
   "app": {
-    "bundleName": "com.openslash.tandemesh",
+    "bundleName": "com.openslash.tandemesh.mobile",
     "vendor": "OpenSlash",
     "versionCode": 1000000,
     "versionName": "1.0.0",
