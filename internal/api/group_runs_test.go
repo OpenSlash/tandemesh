@@ -369,6 +369,9 @@ func TestFeaturePlanWaitsForConfirmation(t *testing.T) {
 	if replanned.Phase != domain.GroupPhasePlan || replanned.PlanRunID == gr.PlanRunID || replanned.Round != 0 {
 		t.Fatalf("replan = %+v", replanned)
 	}
+	if plan, _ := st.GetRun(ctx, gr.PlanRunID); !strings.Contains(plan.Prompt, "this plan is the plan the task asks to confirm") {
+		t.Fatalf("plan prompt does not say the plan is confirmed: %q", plan.Prompt)
+	}
 	if plan, _ := st.GetRun(ctx, replanned.PlanRunID); !strings.Contains(plan.Prompt, "CSV only, no Excel") {
 		t.Fatalf("replan prompt lacks feedback: %q", plan.Prompt)
 	}

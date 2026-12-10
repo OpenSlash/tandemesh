@@ -356,6 +356,9 @@ func (s *Server) stepPlan(ctx context.Context, gr *domain.GroupRun, task *domain
 			return false, err
 		}
 		prompt := t.brief(planner, domain.RoleLead) + "\nTask:\n" + base + "\n\n" + planInstructions
+		if kinds := confirmedKinds(gr.Flow); len(kinds) > 0 {
+			prompt += fmt.Sprintf(confirmNote, strings.Join(kinds, ", "))
+		}
 		if gr.Feedback != "" {
 			prompt += "\n\nA person reviewed your previous plan and asked for changes:\n" + gr.Feedback + "\n"
 		}
@@ -493,6 +496,31 @@ Add "kind" with what the task is:
 - "investigate": find the cause or answer a question and report; no code change.
 - "bug": a defect to fix.
 - "feature": a new request or a change of behaviour.`
+
+// confirmNote tells the lead that a person approves its plan for these
+// kinds before anyone starts, so a task asking for "a plan first" is
+// answered by this plan, and members get the work itself.
+const confirmNote = `
+
+For a %s, a person reviews and approves this plan before members start:
+this plan is the plan the task asks to confirm. Assign the work itself, as it
+will be done once approved; do not assign anyone to write another plan or to
+wait for a confirmation.`
+
+// confirmedKinds are the task kinds the flow asks a person to confirm.
+func confirmedKinds(flow domain.GroupFlow) []string {
+	var kinds []string
+	for _, step := range flow.Steps {
+		if step.Kind != domain.StepConfirm {
+			continue
+		}
+		if len(step.When) == 0 {
+			return []string{"task of any kind"}
+		}
+		kinds = append(kinds, step.When...)
+	}
+	return kinds
+}
 
 var jsonBlock = regexp.MustCompile("(?s)```(?:json)?\\s*(\\{.*?\\})\\s*```")
 
