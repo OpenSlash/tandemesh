@@ -115,6 +115,10 @@ func (s *Server) notifyQuestion(ctx context.Context, run *domain.Run, q *domain.
 // notifyRunFailed records a failure. Failures of one automation fold into
 // a single item that counts them; manual runs get one item each.
 func (s *Server) notifyRunFailed(ctx context.Context, run *domain.Run, message string) {
+	if s.inGroupRun(ctx, run) {
+		// The group stops on it and raises one item on the task instead.
+		return
+	}
 	key := "failed:run:" + run.ID
 	title := "运行失败：" + run.Snapshot.Title
 	chat := fmt.Sprintf("Run failed: %s\n%s", run.Snapshot.Title, truncate(message, 300))
@@ -142,8 +146,20 @@ func (s *Server) notifyGroupFailed(ctx context.Context, gr *domain.GroupRun) {
 	s.openAttention(ctx, &domain.Notification{
 		WorkspaceID: gr.WorkspaceID, Type: "group.failed",
 		Title: "小组未完成：" + title, Body: gr.Error, Link: link,
-		DedupeKey: "failed:group:" + gr.ID,
+		DedupeKey: groupFailedKey(gr.TaskID),
 	}, fmt.Sprintf("A group stopped without finishing: %s\n%s\n%s", title, truncate(gr.Error, 300), s.cfg.ExternalURL()+link))
+}
+
+func groupFailedKey(taskID string) string { return "failed:group:" + taskID }
+
+// inGroupRun reports whether run is a member's run in a group working on
+// its task.
+func (s *Server) inGroupRun(ctx context.Context, run *domain.Run) bool {
+	if run.TaskID == "" {
+		return false
+	}
+	groups, err := s.store.ListGroupRuns(ctx, run.TaskID, domain.GroupRunRunning)
+	return err == nil && len(groups) > 0
 }
 
 // AnnounceRequeued tells people about runs that lost their machine: a run

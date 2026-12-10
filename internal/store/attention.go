@@ -58,31 +58,37 @@ func parseAttention(raw string) *domain.Attention {
 func (s *Store) ListAttention(ctx context.Context, workspaces []string) ([]*domain.AttentionItem, error) {
 	var args []any
 	q := `SELECT 'approval', a.id, a.requested_at_ms, r.workspace_id, r.id, r.session_id, r.automation_id, a.tool,
-			COALESCE(NULLIF(r.created_by, ''), au.created_by, ''), '', ''
+			COALESCE(NULLIF(r.created_by, ''), au.created_by, ''), '', '', ''
 		FROM approvals a JOIN runs r ON r.id = a.run_id LEFT JOIN automations au ON au.id = r.automation_id
 		WHERE a.status = 'pending' AND ` + inClause("r.workspace_id", workspaces, &args) + `
 	UNION ALL
 	SELECT 'question', q.id, q.created_at_ms, s.workspace_id, q.run_id, q.session_id, COALESCE(r.automation_id, ''), q.question,
-			COALESCE(NULLIF(r.created_by, ''), NULLIF(au.created_by, ''), s.created_by, ''), '', ''
+			COALESCE(NULLIF(r.created_by, ''), NULLIF(au.created_by, ''), s.created_by, ''), '', '', ''
 		FROM agent_questions q JOIN agent_sessions s ON s.id = q.session_id
 			LEFT JOIN runs r ON r.id = q.run_id LEFT JOIN automations au ON au.id = r.automation_id
 		WHERE q.status = 'pending' AND ` + inClause("s.workspace_id", workspaces, &args) + `
 	UNION ALL
 	SELECT 'failed', n.id, n.created_at_ms, n.workspace_id, COALESCE(r.id, ''), COALESCE(r.session_id, ''), COALESCE(r.automation_id, ''), n.title,
-			n.user_id, '', ''
+			n.user_id, '', '', ''
 		FROM notifications n LEFT JOIN runs r ON n.link = '/runs/' || r.id
 		WHERE n.type = 'run.failed' AND n.dedupe_key != '' AND n.read_at_ms = 0 AND ` + inClause("n.workspace_id", workspaces, &args) + `
 	UNION ALL
 	SELECT 'interrupted', runs.id, (SELECT COALESCE(MAX(e.ts_ms), runs.created_at_ms) FROM run_events e WHERE e.run_id = runs.id),
 			runs.workspace_id, runs.id, runs.session_id, runs.automation_id,
-			COALESCE(NULLIF(runs.prompt, ''), runs.work_id), COALESCE(NULLIF(runs.created_by, ''), au.created_by, ''), '', ''
+			COALESCE(NULLIF(runs.prompt, ''), runs.work_id), COALESCE(NULLIF(runs.created_by, ''), au.created_by, ''), '', '', ''
 		FROM runs LEFT JOIN automations au ON au.id = runs.automation_id
 		WHERE ` + runInterrupted + ` AND ` + inClause("runs.workspace_id", workspaces, &args) + `
 	UNION ALL
 	SELECT 'terminal', ts.terminal_id || '/' || ts.record_id, ts.updated_at_ms, t.workspace_id, '', t.agent_session_id, '',
-			COALESCE(NULLIF(ts.msg, ''), NULLIF(ts.title, ''), NULLIF(ts.app, ''), t.shell), '', ts.terminal_id, ts.kind
+			COALESCE(NULLIF(ts.msg, ''), NULLIF(ts.title, ''), NULLIF(ts.app, ''), t.shell), '', ts.terminal_id, ts.kind, ''
 		FROM terminal_status ts JOIN terminal_sessions t ON t.id = ts.terminal_id
 		WHERE ts.state = 'blocked' AND t.status = 'running' AND ` + inClause("t.workspace_id", workspaces, &args) + `
+	UNION ALL
+	SELECT CASE n.type WHEN 'plan.confirm' THEN 'confirm' ELSE 'failed' END, n.id, n.created_at_ms, n.workspace_id,
+			'', '', '', n.title, n.user_id, '', '', SUBSTR(n.link, 8)
+		FROM notifications n
+		WHERE n.type IN ('plan.confirm', 'group.failed') AND n.link LIKE '/tasks/%' AND n.read_at_ms = 0
+			AND ` + inClause("n.workspace_id", workspaces, &args) + `
 	ORDER BY 3 ASC, 2 ASC`
 	rows, err := s.db.QueryContext(ctx, q, args...)
 	if err != nil {
@@ -96,7 +102,7 @@ func (s *Store) ListAttention(ctx context.Context, workspaces []string) ([]*doma
 			since int64
 		)
 		if err := rows.Scan(&item.Reason, &item.Ref, &since, &item.WorkspaceID, &item.RunID, &item.SessionID,
-			&item.AutomationID, &item.Title, &item.Owner, &item.TerminalID, &item.Kind); err != nil {
+			&item.AutomationID, &item.Title, &item.Owner, &item.TerminalID, &item.Kind, &item.TaskID); err != nil {
 			return nil, err
 		}
 		item.Since = fromMS(since)

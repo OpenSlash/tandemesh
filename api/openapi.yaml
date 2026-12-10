@@ -1956,7 +1956,7 @@ components:
       type: object
       description: Why a run or session waits on a person; absent when nothing waits.
       properties:
-        reason: { type: string, enum: [approval, question, interrupted, failed, terminal] }
+        reason: { type: string, enum: [approval, question, interrupted, failed, terminal, confirm] }
         since: { type: string, format: date-time }
         ref: { type: string, description: "Approval, question or notification id; the run id when interrupted; terminal id and record id for terminal" }
     AttentionItem:
@@ -1967,6 +1967,7 @@ components:
             workspaceId: { type: string }
             runId: { type: string }
             sessionId: { type: string }
+            taskId: { type: string, description: "For items answered on a task: a group plan to confirm, or a group that stopped" }
             automationId: { type: string }
             title: { type: string }
             owner: { type: string, description: Who is asked; empty is anyone in the workspace }

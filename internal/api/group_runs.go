@@ -207,6 +207,10 @@ func (s *Server) startGroupRun(ctx context.Context, task *domain.Task, groupID, 
 	if err := s.store.CreateGroupRun(ctx, gr); err != nil {
 		return nil, err
 	}
+	// A fresh start answers the item for the group that stopped before.
+	if err := s.store.CloseNotification(ctx, groupFailedKey(task.ID)); err != nil {
+		s.log.Warn("close group failure", "task", task.ID, "err", err)
+	}
 	s.advanceGroupRun(ctx, gr.ID)
 	if fresh, _ := s.store.GetGroupRun(ctx, gr.ID); fresh != nil {
 		return fresh, nil

@@ -8,6 +8,9 @@ const (
 	AttentionQuestion    = "question"
 	AttentionInterrupted = "interrupted"
 	AttentionFailed      = "failed"
+	// AttentionConfirm is a group's plan waiting for a person to approve it
+	// on the task.
+	AttentionConfirm = "confirm"
 	// AttentionTerminal is a program in a terminal waiting on a person
 	// (OSC 7501 blocked). It is answered in the terminal, not through the plane.
 	AttentionTerminal = "terminal"
@@ -28,6 +31,9 @@ type AttentionItem struct {
 	WorkspaceID  string `json:"workspaceId"`
 	RunID        string `json:"runId,omitempty"`
 	SessionID    string `json:"sessionId,omitempty"`
+	// TaskID is set for items answered on a task: a plan to confirm or a
+	// group that stopped.
+	TaskID       string `json:"taskId,omitempty"`
 	AutomationID string `json:"automationId,omitempty"`
 	Title        string `json:"title"`
 	// Owner is who is asked; empty means anyone in the workspace.

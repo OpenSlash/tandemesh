@@ -657,3 +657,60 @@ func TestInvestigationPublishesNothing(t *testing.T) {
 		t.Fatalf("investigation = %+v", done)
 	}
 }
+
+func TestNeedsYouPointsAtTheTask(t *testing.T) {
+	ts, st, srv := newGroupTestServer(t)
+	ctx := t.Context()
+	group := groupWithMembers(t, ts.URL, [2]string{"claude", "lead"}, [2]string{"codex", "implementer"})
+	attention := func() []*domain.AttentionItem {
+		t.Helper()
+		items, err := st.ListAttention(ctx, []string{"ws_default"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return items
+	}
+
+	feature := importTask(t, ts.URL, "611")
+	gr := postJSON[domain.GroupRun](t, ts.URL+"/api/v1/tasks/"+feature.ID+"/group-runs", map[string]any{"groupId": group.ID, "repo": "acme/api"})
+	finishRun(t, st, gr.PlanRunID, domain.RunSucceeded, "```json\n"+`{"kind": "feature", "assignments": [{"agentId": "codex", "task": "build export"}]}`+"\n```")
+	srv.AdvanceGroupRuns(ctx)
+	if items := attention(); len(items) != 1 || items[0].Reason != domain.AttentionConfirm || items[0].TaskID != feature.ID {
+		t.Fatalf("plan to confirm = %+v", items)
+	}
+	waiting, _ := st.GetGroupRun(ctx, gr.ID)
+	postJSON[domain.DecisionGate](t, ts.URL+"/api/v1/gates/"+waiting.GateID+"/resolve", map[string]any{"resolution": "approved"})
+	if items := attention(); len(items) != 0 {
+		t.Fatalf("approved plan still listed: %+v", items)
+	}
+
+	// A member's failed run stops the group: one item on the task, none on
+	// the run, and a new start clears it.
+	bug := importTask(t, ts.URL, "612")
+	gr2 := postJSON[domain.GroupRun](t, ts.URL+"/api/v1/tasks/"+bug.ID+"/group-runs", map[string]any{"groupId": group.ID, "repo": "acme/api"})
+	finishRun(t, st, gr2.PlanRunID, domain.RunSucceeded, "```json\n"+`{"kind": "bug", "assignments": [{"agentId": "codex", "task": "fix it"}]}`+"\n```")
+	srv.AdvanceGroupRuns(ctx)
+	working, _ := st.GetGroupRun(ctx, gr2.ID)
+	member, _ := st.GetRun(ctx, working.Assignments[0].RunID)
+	srv.runFinished(ctx, member, domain.RunFailed, "boom")
+	finishRun(t, st, member.ID, domain.RunFailed, "boom")
+	srv.AdvanceGroupRuns(ctx)
+	var onTask []*domain.AttentionItem
+	for _, item := range attention() {
+		if item.RunID == member.ID {
+			t.Fatalf("member run listed on its own: %+v", item)
+		}
+		if item.TaskID == bug.ID && item.Reason == domain.AttentionFailed {
+			onTask = append(onTask, item)
+		}
+	}
+	if len(onTask) != 1 {
+		t.Fatalf("group failure items = %+v", onTask)
+	}
+	postJSON[domain.GroupRun](t, ts.URL+"/api/v1/tasks/"+bug.ID+"/group-runs", map[string]any{"groupId": group.ID, "repo": "acme/api"})
+	for _, item := range attention() {
+		if item.TaskID == bug.ID {
+			t.Fatalf("restarted group still listed: %+v", item)
+		}
+	}
+}
