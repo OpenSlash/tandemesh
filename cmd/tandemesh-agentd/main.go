@@ -543,6 +543,14 @@ func execute(ctx context.Context, out sink, r *run, runner agent.Runner, workdir
 			log.Warn("create session dir", "run", r.ID, "err", err)
 		}
 	}
+	if !dirReady && mgr == nil && r.Repo != "" {
+		// Running without the repository would leave the agent in an empty
+		// folder, searching the disk for code to change.
+		msg := "this machine does not prepare repositories: start agentd with -workspace to work on " + r.Repo
+		out.Event(ctx, r.ID, r.Fence, "run.error", map[string]any{"code": "E_WORKSPACE", "message": msg})
+		out.Finish(ctx, r.ID, r.Fence, "failed", "E_WORKSPACE", msg)
+		return
+	}
 	if !dirReady && mgr != nil && r.Repo != "" {
 		var ws *workspace.Workspace
 		var err error

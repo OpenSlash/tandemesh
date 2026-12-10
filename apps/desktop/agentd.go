@@ -128,6 +128,9 @@ func startAgentd(planeURL, dataDir string, env []string) *localAgentd {
 		"-labels", "os="+runtime.GOOS+",desktop",
 		"-runner", "acp",
 		"-workdir", workdir,
+		// Tasks that name a repository get their own clone and worktree under
+		// ~/.tandemesh instead of running without the code.
+		"-workspace",
 		"-state", desktopAgentdState(dataDir),
 		// Quitting should not wait for runs to finish: they are handed back
 		// at once and resume on the next launch.
