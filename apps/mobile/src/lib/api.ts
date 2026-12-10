@@ -529,8 +529,10 @@ export class TandemeshClient {
     return this.request<{ group: Group; members: GroupMember[] }>(`/api/v1/groups/${encodeURIComponent(id)}`)
   }
 
-  agents(workspaceId: string) {
-    return this.request<{ items: Agent[] }>(`/api/v1/agents?workspace=${encodeURIComponent(workspaceId)}`)
+  /** Agents serving a workspace; the plane lists the assistant only when asked for by role. */
+  agents(workspaceId: string, role?: string) {
+    const filter = role ? `&role=${encodeURIComponent(role)}` : ''
+    return this.request<{ items: Agent[] }>(`/api/v1/agents?workspace=${encodeURIComponent(workspaceId)}${filter}`)
   }
 
   machines() {

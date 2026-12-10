@@ -43,7 +43,7 @@ export function AssistantScreen() {
   useEffect(() => {
     void (async () => {
       try {
-        const agents = await client.agents('all')
+        const agents = await client.agents('all', ASSISTANT_ROLE)
         const found = agents.items.find((agent) => agent.role === ASSISTANT_ROLE) ?? null
         setAssistant(found)
         if (!found) return
