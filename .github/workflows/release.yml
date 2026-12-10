@@ -3,7 +3,7 @@
 # and publishes them to one GitHub release. Builds are not code-signed by Apple
 # or Microsoft; update manifests are signed with TANDEMESH_UPDATE_KEY so the
 # installed apps can verify them. Tags with a hyphen (v0.2.0-rc.1) become
-# prereleases, which releases/latest/download never serves to the apps.
+# prereleases, which the apps offer only to those running one.
 name: Release
 
 on:

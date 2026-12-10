@@ -58,15 +58,14 @@ func (c *updateController) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 func (c *updateController) check(w http.ResponseWriter, r *http.Request) {
 	status := updateStatus{Version: version}
-	url := updateManifestURL()
-	if url == "" {
+	if updateManifestURL() == "" {
 		writeJSON(w, http.StatusOK, status)
 		return
 	}
 	status.Supported = true
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
-	manifest, err := fetchUpdate(ctx, url)
+	manifest, err := findUpdate(ctx)
 	if err != nil {
 		writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
 		return

@@ -187,13 +187,14 @@ Releases are built by `.github/workflows/release.yml`. Push a tag to publish one
 
 ```bash
 git tag v0.2.0 && git push origin v0.2.0        # release
-git tag v0.2.0-rc.1 && git push origin v0.2.0-rc.1  # prerelease, not offered as an update
+git tag v0.2.0-rc.1 && git push origin v0.2.0-rc.1  # prerelease, offered to those running one
 ```
 
 The workflow builds the universal macOS app, the Windows installer and the Android APK, signs
 the update manifests with the `TANDEMESH_UPDATE_KEY` secret and publishes everything to one
 release. Installed apps poll
-`releases/latest/download/update-<os>-<arch>.json` and only accept manifests signed with that key;
+`releases/latest/download/update-<os>-<arch>.json`, or every release's when they run a prerelease,
+and only accept manifests signed with that key;
 generate a new pair with `go run ./tools/sign-update -genkey` (and update `updatePublicKey`) only
 if the key is lost, since existing installs will then need a manual reinstall.
 

@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path"
+	"strings"
 	"testing"
 
 	"changeme/updatesig"
@@ -25,7 +27,10 @@ func TestCompareVersions(t *testing.T) {
 		{"0.1.0", "0.1.0-8-g02029c9", 0},
 		{"0.2.0", "0.2.0-rc.1", 1},
 		{"0.2.0-rc.1", "0.2.0", -1},
-		{"0.2.0-rc.2", "0.2.0-rc.1", 0},
+		{"0.2.0-rc.2", "0.2.0-rc.1", 1},
+		{"v0.2.0-rc.9", "0.2.0-rc.11", -1},
+		{"0.2.0-rc.11-9-g02029c9", "0.2.0-rc.11", 0},
+		{"0.2.0-rc.11-9-g02029c9", "0.2.0-rc.12", -1},
 		{"0.2.0-rc.1", "0.1.0-77-g02029c9", 1},
 	}
 	for _, tt := range tests {
@@ -105,6 +110,53 @@ func TestFetchUpdate(t *testing.T) {
 	for _, path := range []string{"/unsigned", "/tampered"} {
 		if _, err := fetchUpdate(ctx, srv.URL+path); err == nil {
 			t.Errorf("%s manifest accepted", path)
+		}
+	}
+}
+
+func TestPrereleaseIsOfferedTheNextOne(t *testing.T) {
+	pub, priv, err := updatesig.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldKey, oldBase := updatePublicKey, releaseBase
+	t.Cleanup(func() { updatePublicKey, releaseBase = oldKey, oldBase })
+	updatePublicKey = pub
+	published := map[string]bool{"/releases/download/v0.1.0-rc.11/": true, "/releases/download/v0.1.0-rc.10/": true, "/releases/latest/download/": false}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/releases.atom" {
+			// A moved tag out of order, and one still being published.
+			for _, tag := range []string{"v0.1.0-rc.9", "v0.1.0-rc.10", "v0.1.0-rc.12", "v0.1.0-rc.11"} {
+				_, _ = w.Write([]byte(`<link rel="alternate" type="text/html" href="https://github.com/o/r/releases/tag/` + tag + `"/>`))
+			}
+			return
+		}
+		dir, name := path.Split(r.URL.Path)
+		if !published[dir] || name != manifestName() {
+			http.NotFound(w, r)
+			return
+		}
+		m := updatesig.Manifest{Version: strings.TrimPrefix(path.Base(dir), "v"), URL: "http://x/a.zip", SHA256: "ab"}
+		if err := updatesig.Sign(&m, priv); err != nil {
+			t.Error(err)
+		}
+		_ = json.NewEncoder(w).Encode(m)
+	}))
+	defer srv.Close()
+	releaseBase = srv.URL + "/releases"
+	t.Setenv("TANDEMESH_UPDATE_URL", "")
+	for from, want := range map[string]string{"0.1.0-rc.9": "0.1.0-rc.11", "0.1.0-rc.11": "", "0.1.0-rc.11-9-g02029c9": "", "0.1.0": ""} {
+		withVersion(t, from)
+		m, err := findUpdate(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := ""
+		if m != nil {
+			got = m.Version
+		}
+		if got != want {
+			t.Errorf("from %s: offered %q, want %q", from, got, want)
 		}
 	}
 }
