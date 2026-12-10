@@ -54,7 +54,9 @@ func (s *Server) handOver(ctx context.Context, gr *domain.GroupRun, task *domain
 		return handover{}, err
 	}
 	if wt == nil || wt.Path == "" || wt.Branch == "" {
-		return handover{}, errors.New("the group's worktree was not recorded, so its work cannot move to another machine")
+		// Its machine ran the member without the repository: an agentd that
+		// does not prepare worktrees (no -workspace) has nothing to push.
+		return handover{}, fmt.Errorf("run %s on machine %s did not prepare the repository, so the group's work cannot move on from it: start that machine's agentd with -workspace", head.ID, head.MachineID)
 	}
 	if gr.HandoffJobID == "" {
 		job, err := s.store.CreateGitJob(ctx, &domain.GitJob{
