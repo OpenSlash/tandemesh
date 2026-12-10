@@ -774,6 +774,9 @@ type GroupRun struct {
 	SummaryRunID string            `json:"summaryRunId,omitempty"`
 	Feedback     string            `json:"feedback,omitempty"`
 	Error        string            `json:"error,omitempty"`
+	// ApprovalNote is what the person added when approving the plan; the
+	// members and the reviewer work to it.
+	ApprovalNote string `json:"approvalNote,omitempty"`
 	// Kind is what the lead judged the task to be: investigate, bug or feature.
 	Kind string `json:"kind,omitempty"`
 	// GateID is the decision a person makes on the plan, while confirming.

@@ -387,6 +387,44 @@ func TestFeaturePlanWaitsForConfirmation(t *testing.T) {
 	}
 }
 
+func TestApprovalNoteReachesTheMembers(t *testing.T) {
+	ts, st, srv := newGroupTestServer(t)
+	ctx := t.Context()
+	group := groupWithMembers(t, ts.URL, [2]string{"claude", "lead"}, [2]string{"codex", "implementer"})
+	task := importTask(t, ts.URL, "604")
+	gr := postJSON[domain.GroupRun](t, ts.URL+"/api/v1/tasks/"+task.ID+"/group-runs", map[string]any{"groupId": group.ID, "repo": "acme/api"})
+	finishRun(t, st, gr.PlanRunID, domain.RunSucceeded, "Add export.\n```json\n"+`{"kind": "feature", "assignments": [{"agentId": "codex", "task": "build export"}]}`+"\n```")
+	srv.AdvanceGroupRuns(ctx)
+	waiting, _ := st.GetGroupRun(ctx, gr.ID)
+
+	postJSON[domain.DecisionGate](t, ts.URL+"/api/v1/gates/"+waiting.GateID+"/resolve", map[string]any{"resolution": "approved\nUse PostgreSQL, not SQLite."})
+	srv.AdvanceGroupRuns(ctx)
+	working, _ := st.GetGroupRun(ctx, gr.ID)
+	if working.Phase != domain.GroupPhaseWork || working.ApprovalNote != "Use PostgreSQL, not SQLite." {
+		t.Fatalf("work = %+v", working)
+	}
+	if run, _ := st.GetRun(ctx, working.Assignments[0].RunID); !strings.Contains(run.Prompt, "Use PostgreSQL, not SQLite.") {
+		t.Fatalf("member prompt lacks the note: %q", run.Prompt)
+	}
+}
+
+func TestParseApproval(t *testing.T) {
+	for _, c := range []struct {
+		in       string
+		approved bool
+		note     string
+	}{
+		{"approved", true, ""},
+		{" Approved \n\n keep the API ", true, "keep the API"},
+		{"approved by me? no, CSV only", false, ""},
+		{"CSV only", false, ""},
+	} {
+		if ok, note := parseApproval(c.in); ok != c.approved || note != c.note {
+			t.Errorf("parseApproval(%q) = %v %q", c.in, ok, note)
+		}
+	}
+}
+
 func TestInvestigationEndsAtThePlan(t *testing.T) {
 	ts, st, srv := newGroupTestServer(t)
 	ctx := t.Context()

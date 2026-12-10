@@ -397,6 +397,25 @@ func (s *Server) stepPlan(ctx context.Context, gr *domain.GroupRun, task *domain
 // other resolution is feedback the lead plans again with.
 const planApproved = "approved"
 
+// parseApproval reads a plan decision. "approved" alone approves; a first
+// line "approved" followed by text approves with that text as a note the
+// members follow. Anything else asks for changes.
+func parseApproval(resolution string) (bool, string) {
+	first, rest, _ := strings.Cut(strings.TrimSpace(resolution), "\n")
+	if !strings.EqualFold(strings.TrimSpace(first), planApproved) {
+		return false, ""
+	}
+	return true, strings.TrimSpace(rest)
+}
+
+// approvalNote is the person's note on the approved plan, for a prompt.
+func approvalNote(gr *domain.GroupRun) string {
+	if gr.ApprovalNote == "" {
+		return ""
+	}
+	return "\nThe person who approved the plan added:\n" + gr.ApprovalNote + "\n"
+}
+
 // askToConfirm stops a feature at its plan: a person approves it, or answers
 // with changes, before any member works on it.
 func (s *Server) askToConfirm(ctx context.Context, gr *domain.GroupRun, task *domain.Task, t *team, output, note string) error {
@@ -440,11 +459,18 @@ func (s *Server) stepConfirm(ctx context.Context, gr *domain.GroupRun, task *dom
 	}
 	_ = s.store.CloseNotification(ctx, "gate:"+gr.GateID)
 	gr.GateID = ""
-	if gate == nil || strings.EqualFold(strings.TrimSpace(gate.Resolution), planApproved) {
+	if gate == nil {
+		return nextStep(gr), nil
+	}
+	if approved, note := parseApproval(gate.Resolution); approved {
+		gr.ApprovalNote = note
+		if note != "" {
+			s.addTeamNote(ctx, task.ID, "Tandemesh", "Plan approved with a note: "+note)
+		}
 		return nextStep(gr), nil
 	}
 	gr.Feedback = strings.TrimSpace(gate.Resolution)
-	gr.PlanRunID = ""
+	gr.PlanRunID, gr.ApprovalNote = "", ""
 	// A flow that confirms has its plan first.
 	gr.Step = 0
 	s.addTeamNote(ctx, task.ID, "Tandemesh", "Plan sent back: "+gr.Feedback)
@@ -623,6 +649,7 @@ func (s *Server) stepWork(ctx context.Context, gr *domain.GroupRun, task *domain
 		if earlier != "" {
 			prompt += "\nResults of the parts before yours:\n" + earlier
 		}
+		prompt += approvalNote(gr)
 		if gr.Feedback != "" {
 			prompt += "\nThe reviewer asked for changes to the previous attempt:\n" + gr.Feedback + "\n"
 		}
@@ -688,7 +715,7 @@ func (s *Server) stepReview(ctx context.Context, gr *domain.GroupRun, task *doma
 		if err != nil {
 			return false, err
 		}
-		prompt := t.brief(reviewer, domain.RoleReviewer) + "\nTask:\n" + base + "\n\nYour teammates' results:\n" + results + "\n" + reviewInstructions + memoryHint
+		prompt := t.brief(reviewer, domain.RoleReviewer) + "\nTask:\n" + base + "\n" + approvalNote(gr) + "\nYour teammates' results:\n" + results + "\n" + reviewInstructions + memoryHint
 		run, err := s.memberRun(ctx, gr, task, reviewer, domain.RoleReviewer, prompt)
 		if err != nil {
 			return false, err

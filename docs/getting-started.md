@@ -78,9 +78,10 @@ closes it. Marking the failure read in **Notifications** acknowledges it.
 
 When a group takes on a task, its lead first judges what it is: an investigation, a bug or a
 feature. An investigation the lead can do alone ends there, with its conclusion on the task. A
-feature waits at the lead's plan: it shows up here, and on the task you **Approve** it
-or **Request changes**, which sends it back to the lead with your note. Members start only after
-an approval. When the task names a repository, the members work in one worktree, so the reviewer
+feature waits at the lead's plan: it shows up here, and on the task you **Approve** it or
+**Send back to redo**, which has the lead plan again with what you wrote. Text you type before
+approving goes with the approval (**Approve with note**): the members and the reviewer work to it,
+and the plan is not redone. Members start only after an approval. When the task names a repository, the members work in one worktree, so the reviewer
 reads the implementer's changes and a second round builds on the first; members on another
 machine get their own worktree. The repository is cloned once into `~/.tandemesh/repos/` on the machine
 (a GitHub `owner/name` goes through `gh`, so it uses your sign-in), and the worktree lives under

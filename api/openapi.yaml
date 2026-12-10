@@ -2078,6 +2078,7 @@ components:
         summaryRunId: { type: string }
         feedback: { type: string }
         error: { type: string }
+        approvalNote: { type: string, description: What the person added when approving the plan; members and the reviewer work to it }
         kind: { type: string, enum: [investigate, bug, feature], description: What the lead judged the task to be }
         gateId: { type: string, description: The decision on the plan while the phase is confirm }
         worktreeRunId: { type: string, description: The run whose worktree every member works in }

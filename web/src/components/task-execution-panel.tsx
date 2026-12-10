@@ -306,6 +306,15 @@ export function PendingDecision({ taskId }: { taskId: string }) {
  * One decision. A plan to confirm (its only option is "approved") is approved,
  * or answered with what to change; any other gate is simply resolved.
  */
+// resolutionText shows a recorded plan decision: approved, approved with a
+// note, or the changes asked for.
+function resolutionText(resolution: string | undefined, t: (key: string) => string): string {
+  const [first, ...rest] = (resolution ?? '').trim().split('\n')
+  if (first.trim().toLowerCase() !== 'approved') return resolution ?? ''
+  const note = rest.join('\n').trim()
+  return note ? `${t('task.approved')} · ${note}` : t('task.approved')
+}
+
 function GateItem({ gate, busy, onResolve }: { gate: DecisionGate; busy: boolean; onResolve: (resolution: string) => void }) {
   const { t } = useI18n()
   const [changes, setChanges] = useState('')
@@ -314,7 +323,7 @@ function GateItem({ gate, busy, onResolve }: { gate: DecisionGate; busy: boolean
     return (
       <div className="flex items-start justify-between gap-2 text-[11px] text-muted/60">
         <span className="line-clamp-2 whitespace-pre-wrap">{gate.question}</span>
-        <span className="shrink-0">{gate.resolution === 'approved' ? t('task.approved') : gate.resolution}</span>
+        <span className="shrink-0">{resolutionText(gate.resolution, t)}</span>
       </div>
     )
   }
@@ -329,13 +338,32 @@ function GateItem({ gate, busy, onResolve }: { gate: DecisionGate; busy: boolean
   return (
     <div className="rounded border border-warn/40 p-2 text-[11.5px]">
       <div className="max-h-[28rem] overflow-y-auto"><Markdown>{gate.question}</Markdown></div>
-      <div className="mt-2 flex gap-2">
-        <Input value={changes} onChange={(e) => setChanges(e.target.value)} placeholder={t('task.requestChangesHint')} />
-        <Button size="sm" variant="ghost" disabled={busy || !changes.trim()} onClick={() => onResolve(changes.trim())}>
-          {t('task.requestChanges')}
+      <textarea
+        value={changes}
+        onChange={(e) => setChanges(e.target.value)}
+        rows={2}
+        placeholder={t('task.decisionHint')}
+        className="mt-2 w-full rounded-md border border-line2 bg-panel px-2 py-1.5 text-[12px] text-fg placeholder:text-muted/60 focus:outline-none focus:ring-1 focus:ring-accent2"
+      />
+      <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
+        <Button
+          size="sm"
+          variant="ghost"
+          disabled={busy || !changes.trim()}
+          title={t('task.sendBackHint')}
+          onClick={() => onResolve(changes.trim())}
+        >
+          {t('task.sendBack')}
         </Button>
-        <Button size="sm" variant="primary" disabled={busy} onClick={() => onResolve('approved')}>
-          {t('task.approve')}
+        {/* Text typed before approving travels with the approval as a note
+            the members follow, instead of being dropped. */}
+        <Button
+          size="sm"
+          variant="primary"
+          disabled={busy}
+          onClick={() => onResolve(changes.trim() ? `approved\n${changes.trim()}` : 'approved')}
+        >
+          {changes.trim() ? t('task.approveWithNote') : t('task.approve')}
         </Button>
       </div>
     </div>
