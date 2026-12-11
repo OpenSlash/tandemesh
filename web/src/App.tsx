@@ -42,6 +42,7 @@ import { PlaneOnboarding } from './components/plane-setup'
 import { isDesktopRuntime } from './components/app-topbar'
 import { desktopApi, type DesktopPlane } from './lib/desktop'
 import { setLocalHostName } from './lib/hosts'
+import { UpdateProgress } from './components/update-progress'
 import { AskHost } from './components/ui/ask'
 
 export default function App() {
@@ -113,6 +114,7 @@ export default function App() {
     <I18nProvider>
       <WorkspaceProvider>
         <AskHost />
+        <UpdateProgress />
         <Routes>
           <Route element={<Layout />}>
             <Route index element={<Navigate to="/tasks" replace />} />

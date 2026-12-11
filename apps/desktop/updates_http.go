@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"log"
 	"net/http"
 	"sync"
 	"time"
@@ -16,6 +17,28 @@ type updateController struct {
 	mu      sync.Mutex
 	app     *application.App
 	pending *updateManifest
+	// progress is the update under way, or the one that failed last.
+	progress updateProgress
+	// installPackage replaces installUpdate in tests.
+	installPackage func(string) error
+}
+
+const (
+	updateDownloading = "downloading"
+	updateInstalling  = "installing"
+	updateRestarting  = "restarting"
+	updateFailed      = "failed"
+)
+
+type updateProgress struct {
+	// Phase is empty until an update starts.
+	Phase    string `json:"phase"`
+	Version  string `json:"version,omitempty"`
+	Received int64  `json:"received"`
+	// Total is 0 when the server does not say how large the download is.
+	Total     int64  `json:"total"`
+	ElapsedMS int64  `json:"elapsedMs"`
+	Error     string `json:"error,omitempty"`
 }
 
 type updateStatus struct {
@@ -41,6 +64,11 @@ func (c *updateController) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.URL.Path == "/desktop/update" && r.Method == http.MethodGet:
 		c.check(w, r)
+	case r.URL.Path == "/desktop/update/progress" && r.Method == http.MethodGet:
+		c.mu.Lock()
+		progress := c.progress
+		c.mu.Unlock()
+		writeJSON(w, http.StatusOK, progress)
 	case r.URL.Path == "/desktop/update/install" && r.Method == http.MethodPost:
 		c.install(w)
 	case r.URL.Path == "/desktop/pick-directory" && r.Method == http.MethodPost:
@@ -80,30 +108,69 @@ func (c *updateController) check(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, status)
 }
 
-// install downloads and hands over the update found by the last check, then
-// quits so the installer can replace the app and relaunch it.
+// install starts the update found by the last check.
 func (c *updateController) install(w http.ResponseWriter) {
 	c.mu.Lock()
-	manifest, app := c.pending, c.app
+	manifest := c.pending
 	c.mu.Unlock()
 	if manifest == nil {
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "no update available; check first"})
 		return
 	}
-	pkg, err := downloadUpdate(context.Background(), manifest)
-	if err == nil {
-		err = installUpdate(pkg)
-	}
-	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+	c.start(manifest)
+	writeJSON(w, http.StatusAccepted, map[string]string{"version": manifest.Version})
+}
+
+// start downloads the update and hands it over in the background, then quits
+// so the installer can replace the app and relaunch it. It does nothing while
+// an update is already under way.
+func (c *updateController) start(manifest *updateManifest) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if phase := c.progress.Phase; phase != "" && phase != updateFailed {
 		return
 	}
-	writeJSON(w, http.StatusAccepted, map[string]string{"version": manifest.Version})
-	if app != nil {
-		// Let the response reach the page before the app goes away.
-		keepTerminals.Store(true)
-		time.AfterFunc(500*time.Millisecond, app.Quit)
+	c.pending = manifest
+	c.progress = updateProgress{Phase: updateDownloading, Version: manifest.Version}
+	go c.run(manifest)
+}
+
+func (c *updateController) run(manifest *updateManifest) {
+	started := time.Now()
+	pkg, err := downloadUpdate(context.Background(), manifest, func(received, total int64) {
+		c.report(func(p *updateProgress) {
+			p.Received, p.Total = received, max(total, 0)
+			p.ElapsedMS = time.Since(started).Milliseconds()
+		})
+	})
+	if err == nil {
+		c.report(func(p *updateProgress) { p.Phase = updateInstalling })
+		install := c.installPackage
+		if install == nil {
+			install = installUpdate
+		}
+		err = install(pkg)
 	}
+	if err != nil {
+		log.Printf("update: %v", err)
+		c.report(func(p *updateProgress) { p.Phase, p.Error = updateFailed, err.Error() })
+		return
+	}
+	c.report(func(p *updateProgress) { p.Phase = updateRestarting })
+	c.mu.Lock()
+	app := c.app
+	c.mu.Unlock()
+	if app != nil {
+		// Let the page say so before the app goes away.
+		keepTerminals.Store(true)
+		time.AfterFunc(time.Second, app.Quit)
+	}
+}
+
+func (c *updateController) report(change func(*updateProgress)) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	change(&c.progress)
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

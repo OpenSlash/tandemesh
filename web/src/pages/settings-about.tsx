@@ -1,8 +1,9 @@
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { CheckCircle2, Download, Loader2, RefreshCw } from 'lucide-react'
 import { useI18n } from '../lib/i18n'
 import { desktopApi } from '../lib/desktop'
 import { isDesktopRuntime } from '../components/app-topbar'
+import { useInstallUpdate, useUpdateProgress } from '../components/update-progress'
 import { Button } from '../components/ui/button'
 
 export default function SettingsAboutPage() {
@@ -31,7 +32,9 @@ function DesktopUpdates() {
   const { t } = useI18n()
   // Shares its cache with the sidebar badge, so a check here updates both.
   const check = useQuery({ queryKey: ['desktop-update'], queryFn: desktopApi.checkUpdate, retry: false })
-  const install = useMutation({ mutationFn: desktopApi.installUpdate })
+  const install = useInstallUpdate()
+  const { progress, underWay } = useUpdateProgress()
+  const busy = install.isPending || underWay
   const status = check.data
 
   if (status && !status.supported) {
@@ -40,7 +43,7 @@ function DesktopUpdates() {
   return (
     <div className="mt-2 flex flex-col gap-3">
       <div className="flex items-center gap-3">
-        <Button variant="secondary" size="sm" disabled={check.isFetching || install.isPending} onClick={() => void check.refetch()}>
+        <Button variant="secondary" size="sm" disabled={check.isFetching || busy} onClick={() => void check.refetch()}>
           {check.isFetching ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
           {check.isFetching ? t('about.checking') : t('about.check')}
         </Button>
@@ -55,9 +58,9 @@ function DesktopUpdates() {
         <div className="rounded-md border border-accent2/40 bg-accent/5 p-3">
           <p className="text-[12.5px] font-medium">{t('about.available', { version: status.available })}</p>
           {status.notes && <p className="mt-1 whitespace-pre-wrap break-words text-[11.5px] text-muted">{status.notes}</p>}
-          <Button className="mt-2" variant="primary" size="sm" disabled={install.isPending || install.isSuccess} onClick={() => install.mutate()}>
-            {install.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
-            {install.isPending ? t('about.installing') : install.isSuccess ? t('about.restarting') : t('about.install')}
+          <Button className="mt-2" variant="primary" size="sm" disabled={busy} onClick={() => install.mutate()}>
+            {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+            {!busy ? t('about.install') : progress?.phase === 'restarting' ? t('about.restarting') : t('about.installing')}
           </Button>
           {install.error && <p className="mt-2 text-[11.5px] text-err">{install.error.message}</p>}
         </div>

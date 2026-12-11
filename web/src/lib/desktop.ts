@@ -10,6 +10,18 @@ export interface DesktopUpdate {
   notes?: string
 }
 
+/** The update under way, or the one that failed last. */
+export interface DesktopUpdateProgress {
+  /** Empty until an update starts. */
+  phase: '' | 'downloading' | 'installing' | 'restarting' | 'failed'
+  version?: string
+  received: number
+  /** 0 when the size is not known. */
+  total: number
+  elapsedMs: number
+  error?: string
+}
+
 async function desktopRequest<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response
   try {
@@ -92,6 +104,8 @@ export const desktopApi = {
   /** Signs this desktop's node out; its status then has a new login URL. */
   logoutRemoteTailscale: () => desktopRequest<DesktopPlane>('/desktop/plane/remote-tailscale/logout', { method: 'POST' }),
   checkUpdate: () => desktopRequest<DesktopUpdate>('/desktop/update'),
+  updateProgress: () => desktopRequest<DesktopUpdateProgress>('/desktop/update/progress'),
+  /** Starts the update in the background; see updateProgress. */
   installUpdate: () => desktopRequest<{ version: string }>('/desktop/update/install', { method: 'POST' }),
   /** Opens the native folder chooser; an empty path means cancelled. */
   pickDirectory: (body: { title?: string; current?: string }) =>

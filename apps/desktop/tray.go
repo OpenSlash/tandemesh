@@ -18,7 +18,7 @@ var (
 	trayIcon []byte
 )
 
-func installTray(app *application.App, window application.Window) {
+func installTray(app *application.App, window application.Window, updates *updateController) {
 	tray := app.SystemTray.New()
 	if runtime.GOOS == "darwin" {
 		tray.SetTemplateIcon(trayTemplateIcon)
@@ -45,7 +45,7 @@ func installTray(app *application.App, window application.Window) {
 	menu.Add("Show " + productName).OnClick(func(*application.Context) { show() })
 	menu.Add(productName + " " + version).SetEnabled(false)
 	menu.Add("Check for updates").OnClick(func(*application.Context) {
-		go checkForUpdates(app, true)
+		go checkForUpdates(app, window, updates, true)
 	})
 	menu.AddCheckbox("Start at login", isAutostartEnabled()).OnClick(func(ctx *application.Context) {
 		enabled := ctx.ClickedMenuItem().Checked()

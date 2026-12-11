@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -181,16 +182,31 @@ func fetchUpdate(ctx context.Context, url string) (*updateManifest, error) {
 	return &manifest, nil
 }
 
+// downloadStall is how long a download may go without receiving anything.
+var downloadStall = time.Minute
+
+var errDownloadStalled = errors.New("the download stalled; check the network and try again")
+
+type writerFunc func(p []byte) (int, error)
+
+func (f writerFunc) Write(p []byte) (int, error) { return f(p) }
+
 // downloadUpdate saves the package into a fresh temporary directory and
 // rejects it unless its SHA-256 matches the manifest.
-func downloadUpdate(ctx context.Context, manifest *updateManifest) (string, error) {
+// It reports the bytes received so far and in all, the latter -1 when the
+// server does not say. A download that stalls fails instead of hanging.
+func downloadUpdate(ctx context.Context, manifest *updateManifest, progress func(received, total int64)) (string, error) {
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	stall := time.AfterFunc(downloadStall, func() { cancel(errDownloadStalled) })
+	defer stall.Stop()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, manifest.URL, nil)
 	if err != nil {
 		return "", err
 	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return "", err
+		return "", cmp.Or(context.Cause(ctx), err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
@@ -210,9 +226,17 @@ func downloadUpdate(ctx context.Context, manifest *updateManifest) (string, erro
 		return "", err
 	}
 	hash := sha256.New()
-	if _, err := io.Copy(io.MultiWriter(file, hash), resp.Body); err != nil {
+	var received int64
+	count := writerFunc(func(p []byte) (int, error) {
+		stall.Reset(downloadStall)
+		received += int64(len(p))
+		progress(received, resp.ContentLength)
+		return len(p), nil
+	})
+	if _, err := io.Copy(io.MultiWriter(file, hash, count), resp.Body); err != nil {
 		file.Close()
-		return "", fmt.Errorf("download: %w", err)
+		_ = os.RemoveAll(dir)
+		return "", fmt.Errorf("download: %w", cmp.Or(context.Cause(ctx), err))
 	}
 	if err := file.Close(); err != nil {
 		return "", err
@@ -229,7 +253,7 @@ var updateChecking atomic.Bool
 // checkForUpdates asks the user to update when a newer release exists. A
 // manual check also reports "up to date" and errors; a background check
 // stays quiet about both.
-func checkForUpdates(app *application.App, manual bool) {
+func checkForUpdates(app *application.App, window application.Window, updates *updateController, manual bool) {
 	if !updateChecking.CompareAndSwap(false, true) {
 		return
 	}
@@ -262,29 +286,20 @@ func checkForUpdates(app *application.App, manual bool) {
 	}
 	question := app.Dialog.Question().SetTitle("Update " + productName).SetMessage(message)
 	question.AddButton("Update and restart").OnClick(func() {
-		go func() {
-			pkg, err := downloadUpdate(context.Background(), manifest)
-			if err == nil {
-				err = installUpdate(pkg)
-			}
-			if err != nil {
-				log.Printf("update: %v", err)
-				app.Dialog.Error().SetTitle("Update failed").SetMessage(err.Error()).Show()
-				return
-			}
-			keepTerminals.Store(true)
-			app.Quit()
-		}()
+		updates.start(manifest)
+		// The window shows how far the download is.
+		window.Show()
+		window.Focus()
 	})
 	question.AddButton("Later")
 	question.Show()
 }
 
 // runUpdateChecks checks shortly after launch and then every updateInterval.
-func runUpdateChecks(app *application.App) {
+func runUpdateChecks(app *application.App, window application.Window, updates *updateController) {
 	time.Sleep(10 * time.Second)
 	for {
-		checkForUpdates(app, false)
+		checkForUpdates(app, window, updates, false)
 		time.Sleep(updateInterval)
 	}
 }

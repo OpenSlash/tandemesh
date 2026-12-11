@@ -5,12 +5,14 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path"
 	"strings"
 	"testing"
+	"time"
 
 	"changeme/updatesig"
 )
@@ -161,6 +163,8 @@ func TestPrereleaseIsOfferedTheNextOne(t *testing.T) {
 	}
 }
 
+func ignoreProgress(int64, int64) {}
+
 func TestDownloadUpdateChecksum(t *testing.T) {
 	body := []byte("package")
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(body) }))
@@ -168,14 +172,33 @@ func TestDownloadUpdateChecksum(t *testing.T) {
 	sum := sha256.Sum256(body)
 	ctx := context.Background()
 
-	path, err := downloadUpdate(ctx, &updateManifest{URL: srv.URL + "/Tandemesh.zip", SHA256: hex.EncodeToString(sum[:])})
+	path, err := downloadUpdate(ctx, &updateManifest{URL: srv.URL + "/Tandemesh.zip", SHA256: hex.EncodeToString(sum[:])}, ignoreProgress)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := os.ReadFile(path); string(got) != "package" {
 		t.Fatalf("downloaded %q", got)
 	}
-	if _, err := downloadUpdate(ctx, &updateManifest{URL: srv.URL + "/Tandemesh.zip", SHA256: "00"}); err == nil {
+	if _, err := downloadUpdate(ctx, &updateManifest{URL: srv.URL + "/Tandemesh.zip", SHA256: "00"}, ignoreProgress); err == nil {
 		t.Fatal("bad checksum accepted")
+	}
+}
+
+func TestDownloadUpdateGivesUpWhenStalled(t *testing.T) {
+	old := downloadStall
+	downloadStall = 50 * time.Millisecond
+	t.Cleanup(func() { downloadStall = old })
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Length", "10")
+		_, _ = w.Write([]byte("pack"))
+		w.(http.Flusher).Flush()
+		<-release
+	}))
+	defer srv.Close()
+	defer close(release)
+	_, err := downloadUpdate(context.Background(), &updateManifest{URL: srv.URL + "/a.zip"}, ignoreProgress)
+	if !errors.Is(err, errDownloadStalled) {
+		t.Fatalf("got %v", err)
 	}
 }

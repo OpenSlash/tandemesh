@@ -121,8 +121,8 @@ func main() {
 		boot.launch()
 	}
 	window := app.Window.NewWithOptions(options)
-	installTray(app, window)
-	go runUpdateChecks(app)
+	installTray(app, window, updates)
+	go runUpdateChecks(app, window, updates)
 
 	if err := app.Run(); err != nil {
 		log.Fatal(err)
