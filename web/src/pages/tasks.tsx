@@ -63,17 +63,15 @@ export default function TasksPage() {
   const [newTitle, setNewTitle] = useState('')
   const [newBody, setNewBody] = useState('')
   const [newLabels, setNewLabels] = useState('')
-  const [newAgent, setNewAgent] = useState('')
-  const [newMember, setNewMember] = useState('')
+  const [newWorkspace, setNewWorkspace] = useState('')
   const createTask = useMutation({
-    mutationFn: () => api.createTask({ title: newTitle, body: newBody, workspaceId, agentId: newAgent || undefined, memberId: newMember || undefined, labels: newLabels.split(',').map((v) => v.trim()).filter(Boolean) }),
+    mutationFn: () => api.createTask({ title: newTitle.trim(), body: newBody, workspaceId: (allScope && newWorkspace) || workspaceId, labels: newLabels.split(/[,，]/).map((v) => v.trim()).filter(Boolean) }),
     onSuccess: (task) => {
       setCreateOpen(false)
       setNewTitle('')
       setNewBody('')
       setNewLabels('')
-      setNewAgent('')
-      setNewMember('')
+      setNewWorkspace('')
       qc.invalidateQueries({ queryKey: ['tasks'] })
       navigate(`/tasks/${task.id}`)
     },
@@ -197,6 +195,65 @@ export default function TasksPage() {
             <h1 className="text-[18px] font-semibold tracking-tight">{t('page.tasks')}</h1>
             <Button size="sm" variant="primary" onClick={() => setCreateOpen(true)}>{t('tasks.newTask')}</Button>
           </div>
+          <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+            <DialogContent title={t('tasks.newTask')} description={t('tasks.newTaskHint')}>
+              <form
+                className="flex flex-col gap-3"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  if (newTitle.trim() && !createTask.isPending) createTask.mutate()
+                }}
+              >
+                {allScope && (
+                  <label className="text-[12px] text-muted">
+                    {t('tasks.newTaskWorkspace')}
+                    <select
+                      className="mt-1 h-8 w-full rounded-md border border-line2 bg-panel px-2 text-[13px]"
+                      value={newWorkspace || workspaceId}
+                      onChange={(e) => setNewWorkspace(e.target.value)}
+                    >
+                      {workspaces.map((w) => (
+                        <option key={w.id} value={w.id}>
+                          {w.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                <label className="text-[12px] text-muted">
+                  {t('tasks.newTaskTitle')}
+                  <Input className="mt-1" autoFocus value={newTitle} onChange={(e) => setNewTitle(e.target.value)} />
+                </label>
+                <label className="text-[12px] text-muted">
+                  {t('common.description')}
+                  <textarea
+                    className="mt-1 w-full rounded-md border border-line2 bg-panel px-2 py-1.5 text-[13px] text-fg placeholder:text-muted/60 focus:outline-none focus:ring-1 focus:ring-accent2"
+                    rows={5}
+                    value={newBody}
+                    onChange={(e) => setNewBody(e.target.value)}
+                  />
+                </label>
+                <label className="text-[12px] text-muted">
+                  {t('common.labels')}
+                  <Input
+                    className="mt-1"
+                    value={newLabels}
+                    onChange={(e) => setNewLabels(e.target.value)}
+                    placeholder={t('tasks.newTaskLabels')}
+                  />
+                </label>
+                {createTask.error && <p className="text-[12px] text-err">{String(createTask.error.message)}</p>}
+                <div className="flex justify-end gap-2">
+                  <Button type="button" variant="ghost" onClick={() => setCreateOpen(false)}>
+                    {t('common.cancel')}
+                  </Button>
+                  <Button type="submit" variant="primary" disabled={!newTitle.trim() || createTask.isPending}>
+                    {t('common.create')}
+                  </Button>
+                </div>
+              </form>
+            </DialogContent>
+          </Dialog>
           <p className="mt-0.5 text-[12px] text-muted">{t('tasks.subtitle')}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
