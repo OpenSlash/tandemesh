@@ -1470,7 +1470,6 @@ const zh: Messages = {
   'providers.detailsDescription': '连接与配置',
   'rules.title': '自动指派',
   'rules.hint': '新 Issue 自动指派给某个 Agent 或小组。',
-  'rules.new': '新建规则',
   'rules.edit': '编辑规则',
   'rules.newIssue': '新 Issue',
   'rules.anySource': '所有已绑定的仓库和项目',

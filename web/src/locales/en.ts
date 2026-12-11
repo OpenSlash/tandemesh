@@ -1473,7 +1473,6 @@ const en = {
   'providers.detailsDescription': 'Connections and configuration',
   'rules.title': 'Auto-assign',
   'rules.hint': 'New issues are handed to an agent or a group on their own.',
-  'rules.new': 'New rule',
   'rules.edit': 'Edit rule',
   'rules.newIssue': 'New issue',
   'rules.anySource': 'Any bound repository or project',

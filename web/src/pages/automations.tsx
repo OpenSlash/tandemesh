@@ -7,7 +7,6 @@ import { useI18n } from '../lib/i18n'
 import { useWorkspace } from '../lib/workspace'
 import { cn } from '../lib/utils'
 import { Button } from '../components/ui/button'
-import { AssignmentRuleDialog } from '../components/assignment-rule-dialog'
 import { Switch } from '../components/ui/switch'
 import { AutomationDialog, triggerLabelKey } from '../components/automation-dialog'
 import { SourceIcon, useSourceName } from '../components/source'
@@ -52,7 +51,7 @@ export default function AutomationsPage() {
   const rules = useQuery({ queryKey: ['assignment-rules', workspaceId], queryFn: () => api.assignmentRules(workspaceId) })
   const { data: groups } = useQuery({ queryKey: ['groups', workspaceId], queryFn: () => api.groups(workspaceId) })
   const sourceName = useSourceName()
-  // What a dialog is open on: one to edit, or a new one.
+  // What the dialog is open on: one to edit, or a new one.
   const [editing, setEditing] = useState<UnifiedAutomation>()
   const [editingRule, setEditingRule] = useState<AssignmentRule>()
   const [creating, setCreating] = useState(false)
@@ -135,18 +134,16 @@ export default function AutomationsPage() {
           <p className="mt-0.5 text-[12px] text-muted">{t('automations.unifiedSubtitle')}</p>
         </div>
         <Button variant="primary" onClick={() => setCreating(true)}>
-          <Plus className="h-3.5 w-3.5" /> {t(tab === 'assign' ? 'rules.new' : 'automations.new')}
+          <Plus className="h-3.5 w-3.5" /> {t('automations.new')}
         </Button>
-        {(editing || (creating && tab !== 'assign')) && (
+        {(creating || editing || editingRule) && (
           <AutomationDialog
-            key={editing?.id ?? 'new'}
+            key={editing?.id ?? editingRule?.id ?? 'new'}
             automation={editing}
-            kind={tab === 'event' ? 'event' : 'schedule'}
+            rule={editingRule}
+            kind={tab === 'assign' || tab === 'event' ? tab : 'schedule'}
             onClose={closeDialog}
           />
-        )}
-        {(editingRule || (creating && tab === 'assign')) && (
-          <AssignmentRuleDialog key={editingRule?.id ?? 'new'} rule={editingRule} onClose={closeDialog} />
         )}
       </div>
 

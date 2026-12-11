@@ -6,7 +6,6 @@ import { useWorkspace } from '../lib/workspace'
 import { ExecutorSelect, type Executor } from './executor-select'
 import { SourceIcon, useSourceName } from './source'
 import { Button } from './ui/button'
-import { Dialog, DialogContent } from './ui/dialog'
 import { Input } from './ui/input'
 import { Picker, type PickerOption } from './ui/select'
 import { Switch } from './ui/switch'
@@ -14,7 +13,7 @@ import { Switch } from './ui/switch'
 const sourceKey = (provider: string, instance: string) => (provider || instance ? `${provider} ${instance}` : '')
 
 /** Makes or edits a rule that hands synced issues to an agent or a group. */
-export function AssignmentRuleDialog({ rule, onClose }: { rule?: AssignmentRule; onClose: () => void }) {
+export function AssignmentRuleForm({ rule, onClose }: { rule?: AssignmentRule; onClose: () => void }) {
   const { t } = useI18n()
   const qc = useQueryClient()
   const { workspaceId } = useWorkspace()
@@ -66,48 +65,44 @@ export function AssignmentRuleDialog({ rule, onClose }: { rule?: AssignmentRule;
   })
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent title={t(rule ? 'rules.edit' : 'rules.new')} description={t('rules.hint')}>
-        <form
-          className="flex flex-col gap-3 [&>label]:text-[12px] [&>label]:text-muted"
-          onSubmit={(e) => {
-            e.preventDefault()
-            save.mutate()
-          }}
-        >
-          <label>
-            {t('rules.source')}
-            <Picker className="mt-1" value={source} onChange={setSource} options={sources} ariaLabel={t('rules.source')} />
-          </label>
-          <label>
-            {t('rules.label')}
-            <Input className="mt-1" value={label} placeholder="bug" onChange={(e) => setLabel(e.target.value)} />
-          </label>
-          <label>
-            {t('rules.assignTo')}
-            <ExecutorSelect className="mt-1" agents={agents?.items ?? []} groups={groups?.items ?? []} value={executor} onChange={setExecutor} emptyLabel={t('rules.choose')} />
-          </label>
-          <label>
-            {t('rules.repo')}
-            <Input className="mt-1" value={repo} placeholder="owner/repo" onChange={(e) => setRepo(e.target.value)} />
-          </label>
-          <label>
-            {t('rules.name')}
-            <Input className="mt-1" value={name} onChange={(e) => setName(e.target.value)} />
-          </label>
-          <label className="flex items-center gap-2">
-            <Switch checked={autoDispatch} onChange={setAutoDispatch} />
-            {t('rules.startNow')}
-          </label>
-          {save.error && <p className="text-[12px] text-err">{String(save.error.message)}</p>}
-          <div className="mt-1 flex justify-end gap-2">
-            <Button type="button" variant="ghost" onClick={onClose}>{t('common.cancel')}</Button>
-            <Button type="submit" variant="primary" disabled={(!executor.agentId && !executor.groupId) || save.isPending}>
-              {t(rule ? 'common.save' : 'common.create')}
-            </Button>
-          </div>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <form
+      className="flex flex-col gap-3 [&>label]:text-[12px] [&>label]:text-muted"
+      onSubmit={(e) => {
+        e.preventDefault()
+        save.mutate()
+      }}
+    >
+      <label>
+        {t('rules.source')}
+        <Picker className="mt-1" value={source} onChange={setSource} options={sources} ariaLabel={t('rules.source')} />
+      </label>
+      <label>
+        {t('rules.label')}
+        <Input className="mt-1" value={label} placeholder="bug" onChange={(e) => setLabel(e.target.value)} />
+      </label>
+      <label>
+        {t('rules.assignTo')}
+        <ExecutorSelect className="mt-1" agents={agents?.items ?? []} groups={groups?.items ?? []} value={executor} onChange={setExecutor} emptyLabel={t('rules.choose')} />
+      </label>
+      <label>
+        {t('rules.repo')}
+        <Input className="mt-1" value={repo} placeholder="owner/repo" onChange={(e) => setRepo(e.target.value)} />
+      </label>
+      <label>
+        {t('rules.name')}
+        <Input className="mt-1" value={name} onChange={(e) => setName(e.target.value)} />
+      </label>
+      <label className="flex items-center gap-2">
+        <Switch checked={autoDispatch} onChange={setAutoDispatch} />
+        {t('rules.startNow')}
+      </label>
+      {save.error && <p className="text-[12px] text-err">{String(save.error.message)}</p>}
+      <div className="mt-1 flex justify-end gap-2">
+        <Button type="button" variant="ghost" onClick={onClose}>{t('common.cancel')}</Button>
+        <Button type="submit" variant="primary" disabled={(!executor.agentId && !executor.groupId) || save.isPending}>
+          {t(rule ? 'common.save' : 'common.create')}
+        </Button>
+      </div>
+    </form>
   )
 }
