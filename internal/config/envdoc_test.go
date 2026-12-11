@@ -71,3 +71,14 @@ func set(items []string) map[string]bool {
 	}
 	return out
 }
+
+func TestCheckSecretsRejectsShortPairingCode(t *testing.T) {
+	cfg := Config{Listen: "127.0.0.1:8080", MobilePairingCode: "AB-12"}
+	if err := cfg.CheckSecrets(); err == nil {
+		t.Fatal("short fixed pairing code accepted")
+	}
+	cfg.MobilePairingCode = "ABCD-1234"
+	if err := cfg.CheckSecrets(); err != nil {
+		t.Fatal(err)
+	}
+}

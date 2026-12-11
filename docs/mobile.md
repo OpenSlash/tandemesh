@@ -19,6 +19,12 @@ it; allow installing apps from your browser or file manager when Android asks. T
    cannot scan it, choose **Enter address and code** and type the address and code shown under
    the QR code, or paste the pairing link into the address field.
 
+A plane that others must pair with without your desktop, such as a temporary plane for app
+store review, can take a fixed code instead: set `TANDEMESH_MOBILE_PAIRING_CODE` to at least
+eight characters, for example `REVW-2026`. That code never expires and pairs any number of
+phones, so share it only for as long as the plane runs, and remove it afterwards. Paired phones
+appear under **Settings → Mobile devices**, where you can revoke them.
+
 The QR code carries every address the plane can be reached at: its LAN addresses, a Tailscale
 address when the computer is on a tailnet, and the configured public URL if there is one. The
 app keeps all of them.

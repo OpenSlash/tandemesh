@@ -163,9 +163,16 @@ func (s *Server) exchangeMobilePairing(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "E_INTERNAL", "generate token")
 		return
 	}
-	token, err := s.store.ConsumeMobilePairing(r.Context(), hashCredential(code),
-		"mtk_"+ulid.Make().String(), hashCredential(rawToken), deviceName,
-		strings.TrimSpace(req.Platform), nowMS())
+	tokenID, platform, now := "mtk_"+ulid.Make().String(), strings.TrimSpace(req.Platform), nowMS()
+	var token *domain.MobileToken
+	if fixed := normalizePairingCode(s.cfg.MobilePairingCode); fixed != "" && constantTimeEqual(code, fixed) {
+		token = &domain.MobileToken{ID: tokenID, UserID: s.cfg.User, TokenHash: hashCredential(rawToken),
+			DeviceName: deviceName, Platform: platform, CreatedAtMS: now}
+		err = s.store.CreateMobileToken(r.Context(), token)
+	} else {
+		token, err = s.store.ConsumeMobilePairing(r.Context(), hashCredential(code),
+			tokenID, hashCredential(rawToken), deviceName, platform, now)
+	}
 	if err != nil {
 		writeErr(w, http.StatusUnauthorized, "E_PAIRING_INVALID", "pairing code is invalid or expired")
 		return

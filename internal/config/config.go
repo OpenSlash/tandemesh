@@ -62,6 +62,9 @@ type Config struct {
 	User                string
 	SessionKey          string
 	AllowHeaderAuth     bool
+	// MobilePairingCode is a fixed, reusable pairing code, for a plane that
+	// app store reviewers pair with. Empty disables it.
+	MobilePairingCode string
 
 	// LocalRebuild drops locally derived tables on start (TANDEMESH_LOCAL_REBUILD=1).
 	LocalRebuild bool
@@ -133,6 +136,7 @@ func Load() Config {
 		User:                   env("TANDEMESH_USER", "me"),
 		SessionKey:             env("TANDEMESH_SESSION_KEY", env("TANDEMESH_APPROVAL_KEY", env("TANDEMESH_JOIN_TOKEN", DefaultJoinToken))),
 		AllowHeaderAuth:        env("TANDEMESH_ALLOW_HEADER_AUTH", "on") == "on",
+		MobilePairingCode:      env("TANDEMESH_MOBILE_PAIRING_CODE", ""),
 		LocalRebuild:           env("TANDEMESH_LOCAL_REBUILD", "") == "1",
 		AttachmentDir:          env("TANDEMESH_ATTACHMENT_DIR", ""),
 		SyncInterval:           duration("TANDEMESH_SYNC_INTERVAL", 5*time.Minute),
@@ -229,6 +233,10 @@ func (c Config) Loopback() bool {
 // approval links or decrypt stored credentials. The embedded tailnet node
 // makes the plane reachable as much as a LAN listener does.
 func (c Config) CheckSecrets() error {
+	// The fixed code never expires, so a short one could be guessed.
+	if code := strings.NewReplacer("-", "", " ", "").Replace(c.MobilePairingCode); code != "" && len(code) < 8 {
+		return fmt.Errorf("TANDEMESH_MOBILE_PAIRING_CODE needs at least 8 characters")
+	}
 	if (c.Loopback() && !c.Tailscale.Enabled) || c.AllowInsecure {
 		return nil
 	}

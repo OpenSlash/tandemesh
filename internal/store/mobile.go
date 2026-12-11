@@ -98,6 +98,17 @@ func (s *Store) ConsumeMobilePairing(ctx context.Context, codeHash, tokenID, tok
 	return token, nil
 }
 
+// CreateMobileToken stores a device token issued without a pairing record.
+func (s *Store) CreateMobileToken(ctx context.Context, t *domain.MobileToken) error {
+	if _, err := s.db.ExecContext(ctx, `INSERT INTO mobile_tokens
+		(id, user_id, token_hash, device_name, platform, created_at_ms)
+		VALUES (?, ?, ?, ?, ?, ?)`,
+		t.ID, t.UserID, t.TokenHash, t.DeviceName, t.Platform, t.CreatedAtMS); err != nil {
+		return fmt.Errorf("create mobile token: %w", err)
+	}
+	return nil
+}
+
 // FindMobileToken returns the active device for a token hash and refreshes its
 // last-used timestamp. Revoked and unknown tokens return ErrNotFound.
 func (s *Store) FindMobileToken(ctx context.Context, tokenHash string, nowMS int64) (*domain.MobileToken, error) {

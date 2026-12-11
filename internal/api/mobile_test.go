@@ -132,3 +132,38 @@ func TestMobilePairingFlow(t *testing.T) {
 		t.Fatalf("revoked token status = %d", resp.StatusCode)
 	}
 }
+
+func TestMobileFixedPairingCode(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "mobile.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	if err := st.Migrate(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	cfg := config.Config{User: "me", LocalToken: "desk-token", MobilePairingCode: "REVW-2026"}
+	srv := New(cfg, st, nil, hub.New(), testRegistry(), nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	ts := httptest.NewServer(srv.Router())
+	t.Cleanup(ts.Close)
+
+	exchange := func(code string) int {
+		body, _ := json.Marshal(map[string]string{"code": code, "deviceName": "iPhone", "platform": "ios"})
+		resp, err := http.Post(ts.URL+"/api/v1/mobile/pairings/exchange", "application/json", bytes.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return resp.StatusCode
+	}
+
+	// The fixed code works for several phones, in any spelling.
+	for _, code := range []string{"REVW-2026", "revw2026"} {
+		if status := exchange(code); status != http.StatusOK {
+			t.Fatalf("fixed code %q status = %d", code, status)
+		}
+	}
+	if status := exchange("REVW-2027"); status != http.StatusUnauthorized {
+		t.Fatalf("wrong code status = %d", status)
+	}
+}
