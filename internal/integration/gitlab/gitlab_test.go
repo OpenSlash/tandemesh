@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/OpenSlash/tandemesh/internal/domain"
 	"github.com/OpenSlash/tandemesh/pkg/integration"
@@ -63,12 +64,15 @@ func TestListPullRequests(t *testing.T) {
 		if r.URL.Path != "/api/v4/projects/acme/api/merge_requests" {
 			t.Errorf("path = %s", r.URL.Path)
 		}
-		_, _ = w.Write([]byte(`[{"iid":3,"title":"MR","state":"opened","sha":"abc","target_branch":"main","labels":["x"],"source_project_id":1,"target_project_id":1,"web_url":"https://gitlab.test/mr/3","source_branch":"ENG-7","author":{"name":"Alice"}}]`))
+		_, _ = w.Write([]byte(`[{"iid":3,"title":"MR","state":"opened","sha":"abc","target_branch":"main","labels":["x"],"source_project_id":1,"target_project_id":1,"web_url":"https://gitlab.test/mr/3","source_branch":"ENG-7","author":{"name":"Alice"}},
+			{"iid":4,"state":"merged","merged_at":"2026-01-02T03:04:05.000Z","updated_at":"2026-05-01T00:00:00.000Z"},
+			{"iid":5,"state":"closed","closed_at":"2026-02-03T04:05:06.000Z","updated_at":"2026-05-01T00:00:00.000Z"}]`))
 	}))
 	defer srv.Close()
 	a := &Adapter{HTTPClient: srv.Client(), BaseURL: srv.URL}
 	items, err := a.ListPullRequests(t.Context(), integration.Credential{AccessToken: "tok"}, "acme/api")
-	if err != nil || len(items) != 1 || items[0].Number != 3 || items[0].Status() != "open" || items[0].HeadSHA != "abc" || items[0].HeadRepo != "acme/api" {
+	if err != nil || len(items) != 3 || items[0].Number != 3 || !items[0].ClosedAt.IsZero() ||
+		items[1].ClosedAt.Month() != time.January || items[2].ClosedAt.Month() != time.February || items[0].Status() != "open" || items[0].HeadSHA != "abc" || items[0].HeadRepo != "acme/api" {
 		t.Fatalf("items = %+v, err = %v", items, err)
 	}
 }

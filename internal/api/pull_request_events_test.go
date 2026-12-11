@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -291,6 +292,32 @@ func TestOpenPullRequestsBecomeTasks(t *testing.T) {
 	srv.SyncPullRequestEvents(ctx)
 	if got := pullRequestTask(t, st, "2"); got.Status != domain.TaskDone || got.PlatformState != "merged" {
 		t.Fatalf("after the merge: %s %s", got.Status, got.PlatformState)
+	}
+}
+
+func TestPullRequestsClosedSinceBindingBecomeTasks(t *testing.T) {
+	srv, st, reader, _ := deployFixture(t)
+	closed := func(number int, at time.Time, merged bool) integration.PullRequest {
+		pr := deployPR(number, "sha"+strconv.Itoa(number))
+		pr.State, pr.ClosedAt = "closed", at
+		if merged {
+			pr.MergedAt = at
+		}
+		return pr
+	}
+	since, before := time.Now().Add(time.Second), time.Now().Add(-time.Hour)
+	reader.pulls = []integration.PullRequest{
+		closed(1, since, true), closed(2, since, false), closed(3, before, true), closed(4, before, false), closed(5, time.Time{}, false),
+	}
+	srv.SyncPullRequestEvents(t.Context())
+	for number, want := range map[string]string{"1": domain.TaskDone, "2": domain.TaskCancelled, "3": "", "4": "", "5": ""} {
+		got := ""
+		if task := pullRequestTask(t, st, number); task != nil {
+			got = task.Status
+		}
+		if got != want {
+			t.Errorf("pull request %s: status %q, want %q", number, got, want)
+		}
 	}
 }
 

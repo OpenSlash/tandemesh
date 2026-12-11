@@ -52,7 +52,8 @@ paste it.
 Each open pull request of a bound repository is a task, listed with its issues; the **Type**
 filter on the Tasks page shows one or the other. It follows GitHub: merged is done, closed
 without merging is cancelled. Changing its status in Tandemesh never closes or merges it there.
-Pull requests closed before the repository was bound are not imported, and the 100 most recently
+Pull requests closed before the repository was bound are not imported; one opened and merged since
+is, however quickly. The 100 most recently
 updated are watched.
 
 A pull request for another task is its subtask, folded under it in the list: the task whose run

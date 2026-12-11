@@ -479,6 +479,9 @@ type PullRequest struct {
 	MergedAt time.Time // zero unless merged
 	MergeSHA string
 	Assignee string
+	// ClosedAt is when it was merged or closed; zero while open. One closed
+	// before its repository was bound, or at an unknown time, is no task.
+	ClosedAt time.Time
 }
 
 // Ways to merge, and whether the platform would let it happen.

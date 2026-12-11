@@ -237,6 +237,10 @@ func parseMergeRequest(body []byte) (integration.Event, error) {
 	if mr.SourceProjectID == mr.TargetProjectID {
 		pr.HeadRepo = p.Project.PathWithNamespace
 	}
+	// Any later edit moves updated_at too; only these say when it closed.
+	if mr.Action == "merge" || mr.Action == "close" {
+		pr.ClosedAt, _ = parseTime(mr.UpdatedAt)
+	}
 	return integration.Event{
 		Delivery: mr.URL + ":" + mr.UpdatedAt, Kind: domain.WorkPullRequest, Actor: p.User.Name, Raw: body,
 		PullRequest: &integration.PullRequestEvent{

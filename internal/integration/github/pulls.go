@@ -23,6 +23,7 @@ type pullRow struct {
 	Draft             bool      `json:"draft"`
 	MergeCommitSHA    string    `json:"merge_commit_sha"`
 	MergedAt          time.Time `json:"merged_at"`
+	ClosedAt          time.Time `json:"closed_at"`
 	Labels            []struct {
 		Name string `json:"name"`
 	} `json:"labels"`
@@ -54,6 +55,7 @@ func (row pullRow) pullRequest() integration.PullRequest {
 		State: row.State, Branch: row.Head.Ref, Author: row.User.Login, AuthorAssociation: row.AuthorAssociation,
 		HeadSHA: row.Head.SHA, HeadRepo: row.Head.Repo.FullName, Base: row.Base.Ref, Labels: labels,
 		Draft: row.Draft, MergedAt: row.MergedAt, MergeSHA: row.MergeCommitSHA, Assignee: row.Assignee.Login,
+		ClosedAt: row.ClosedAt,
 	}
 }
 

@@ -19,8 +19,9 @@ var pullRequestGroups = map[string]string{
 }
 
 // syncPullRequestTask mirrors a pull request as a task of its repository's
-// workspace. One already closed when first seen is not imported. Nothing
-// starts an agent on it: see applyAssignmentRules.
+// workspace. One closed before the repository was bound is not imported; one
+// opened and merged between two polls is. Nothing starts an agent on it: see
+// applyAssignmentRules.
 func (s *Server) syncPullRequestTask(ctx context.Context, binding *domain.ResourceBinding, repo string, pr integration.PullRequest) {
 	ref := domain.WorkRef{
 		Provider: binding.Provider, Instance: repo, Type: domain.WorkPullRequest,
@@ -32,7 +33,7 @@ func (s *Server) syncPullRequestTask(ctx context.Context, binding *domain.Resour
 		s.log.Warn("pull request task", "repo", repo, "number", pr.Number, "err", err)
 		return
 	}
-	if old == nil && (state == "merged" || state == "closed" || !trustedPullRequest(binding, pr)) {
+	if old == nil && (closedBeforeBinding(binding, pr) || !trustedPullRequest(binding, pr)) {
 		return
 	}
 	labels := pr.Labels
@@ -88,6 +89,16 @@ func (s *Server) syncPullRequestTask(ctx context.Context, binding *domain.Resour
 			_ = s.store.SetTaskParent(ctx, task.ID, parent)
 		}
 	}
+}
+
+// closedBeforeBinding reports whether a pull request is history the binding
+// does not bring in. One closed at an unknown time counts as history.
+func closedBeforeBinding(binding *domain.ResourceBinding, pr integration.PullRequest) bool {
+	switch pr.Status() {
+	case "merged", "closed":
+		return pr.ClosedAt.IsZero() || pr.ClosedAt.Before(binding.CreatedAt)
+	}
+	return false
 }
 
 // pullRequestParent is the task a pull request is for: the one whose run

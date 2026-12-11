@@ -92,7 +92,7 @@ func TestParseMergeRequest(t *testing.T) {
 	}
 	pr := ev.PullRequest.PullRequest
 	if pr.Status() != "merged" || pr.HeadSHA != "abc" || pr.MergeSHA != "abc" || pr.HeadRepo != "acme/api" || pr.Base != "main" ||
-		len(pr.Labels) != 1 || pr.MergedAt.Year() != 2026 {
+		len(pr.Labels) != 1 || pr.MergedAt.Year() != 2026 || !pr.ClosedAt.Equal(pr.MergedAt) {
 		t.Fatalf("merge request = %+v", pr)
 	}
 }

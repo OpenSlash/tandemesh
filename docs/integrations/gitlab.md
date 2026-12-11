@@ -14,5 +14,5 @@ webhook on each project you bind when GitLab can reach your plane.
 ## Merge requests
 
 Open merge requests are tasks, and automations can start on them, as
-[on GitHub](github.md#pull-requests). The trigger's value, the rules on forks and the folding
-under an issue are the same.
+[on GitHub](github.md#pull-requests). Which closed ones are imported, the trigger's value, the
+rules on forks and the folding under an issue are the same.

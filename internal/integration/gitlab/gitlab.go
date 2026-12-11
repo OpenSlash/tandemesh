@@ -373,6 +373,7 @@ func (a *Adapter) ListPullRequests(ctx context.Context, cred integration.Credent
 		Labels          []string `json:"labels"`
 		UpdatedAt       string   `json:"updated_at"`
 		MergedAt        string   `json:"merged_at"`
+		ClosedAt        string   `json:"closed_at"`
 		Author          struct {
 			Name string `json:"name"`
 		} `json:"author"`
@@ -393,6 +394,9 @@ func (a *Adapter) ListPullRequests(ctx context.Context, cred integration.Credent
 		if row.SourceProjectID == row.TargetProjectID {
 			pr.HeadRepo = repo
 		}
+		if row.State != "opened" {
+			pr.ClosedAt, _ = parseTime(cmp.Or(row.MergedAt, row.ClosedAt))
+		}
 		out = append(out, mergeState(pr, row.State, cmp.Or(row.MergedAt, row.UpdatedAt), cmp.Or(row.MergeCommitSHA, row.SquashCommitSHA)))
 	}
 	return out, nil
@@ -408,14 +412,21 @@ func mergeState(pr integration.PullRequest, state, mergedAt, mergeSHA string) in
 	case "merged":
 		pr.MergeSHA = cmp.Or(mergeSHA, pr.HeadSHA)
 		pr.MergedAt = time.Now().UTC()
-		for _, layout := range []string{time.RFC3339, "2006-01-02 15:04:05 MST"} {
-			if at, err := time.Parse(layout, mergedAt); err == nil {
-				pr.MergedAt = at
-				break
-			}
+		if at, ok := parseTime(mergedAt); ok {
+			pr.MergedAt = at
 		}
 	}
 	return pr
+}
+
+// parseTime reads a time as the API or as a webhook writes it.
+func parseTime(value string) (time.Time, bool) {
+	for _, layout := range []string{time.RFC3339, "2006-01-02 15:04:05 MST"} {
+		if at, err := time.Parse(layout, value); err == nil {
+			return at, true
+		}
+	}
+	return time.Time{}, false
 }
 
 // RegisterWebhook implements integration.WebhookRegistrar.
