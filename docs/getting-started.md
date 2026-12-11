@@ -82,7 +82,8 @@ closes it. Dismissing the failure in **Needs you** acknowledges it.
 
 **Notifications** tells you about work that is done: a group's result, a task an agent finished,
 and an automation that ran, or for a scheduled one, that works again after failing. Chats are not
-announced. A dot marks new ones until you open the page.
+announced. A dot in the sidebar shows that some are unread. Opening one, or marking it read, moves
+it out of **Unread**; **All** keeps the history.
 
 When a group takes on a task, its lead first judges what it is: an investigation, a bug or a
 feature. An investigation the lead can do alone ends there, with its conclusion on the task. A

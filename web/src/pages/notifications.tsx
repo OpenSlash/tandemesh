@@ -1,12 +1,13 @@
-import { useEffect, useRef, useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { Bell } from 'lucide-react'
+import { Bell, Check, CheckCheck } from 'lucide-react'
 import { api } from '../lib/api'
 import { useWorkspace } from '../lib/workspace'
 import { useI18n } from '../lib/i18n'
 import { Button } from '../components/ui/button'
 import { usePagedList } from '../lib/use-paged'
+import { cn } from '../lib/utils'
 import { Select } from '../components/ui/select'
 
 export default function NotificationsPage() {
@@ -14,22 +15,20 @@ export default function NotificationsPage() {
   const qc = useQueryClient()
   const { workspaces } = useWorkspace()
   const [scope, setScope] = useState('all')
-  const { items, hasMore, loadingMore, loadMore } = usePagedList(
-    ['notifications', scope],
-    (cursor) => api.notifications(scope, { cursor }).then((page) => ({ items: page.notifications, nextCursor: page.nextCursor })),
+  // Unread first: what has been read is only a click away, not in the way.
+  const [tab, setTab] = useState<'unread' | 'all'>('unread')
+  const { items, isLoading, hasMore, loadingMore, loadMore } = usePagedList(
+    ['notifications', 'list', scope, tab],
+    (cursor) =>
+      api
+        .notifications(scope, { cursor, unread: tab === 'unread' })
+        .then((page) => ({ items: page.notifications, nextCursor: page.nextCursor })),
     { refetchInterval: 15000 },
   )
-  // Seeing the list reads it. What was new stays marked until the page is left.
-  const fresh = useRef(new Set<string>())
-  const unread = items.filter((item) => !item.readAt).map((item) => item.id).join()
-  if (unread) for (const id of unread.split(',')) fresh.current.add(id)
-  useEffect(() => {
-    if (!unread) return
-    api.markAllNotificationsRead(scope).then(
-      () => qc.invalidateQueries({ queryKey: ['notifications'] }),
-      () => {},
-    )
-  }, [unread, scope, qc])
+  const refresh = () => qc.invalidateQueries({ queryKey: ['notifications'] })
+  const markRead = useMutation({ mutationFn: (id: string) => api.markNotificationRead(id), onSuccess: refresh })
+  const markAllRead = useMutation({ mutationFn: () => api.markAllNotificationsRead(scope), onSuccess: refresh })
+  const hasUnread = items.some((item) => !item.readAt)
 
   return (
     <div className="mx-auto max-w-[900px] px-6 py-5">
@@ -56,24 +55,48 @@ export default function NotificationsPage() {
         </div>
       </div>
 
-      <div className="mt-4 flex flex-col gap-2">
-        {items.length === 0 && (
+      <div className="mt-4 flex items-center gap-4 border-b border-line">
+        {(['unread', 'all'] as const).map((value) => (
+          <button
+            key={value}
+            onClick={() => setTab(value)}
+            className={cn(
+              '-mb-px border-b-2 px-0.5 pb-2 text-[12px]',
+              tab === value ? 'border-accent2 text-fg' : 'border-transparent text-muted hover:text-fg',
+            )}
+          >
+            {value === 'unread' ? t('notifications.unread') : t('common.all')}
+          </button>
+        ))}
+        <Button
+          size="sm"
+          variant="ghost"
+          className="mb-1 ml-auto"
+          disabled={!hasUnread || markAllRead.isPending}
+          onClick={() => markAllRead.mutate()}
+        >
+          <CheckCheck className="h-3.5 w-3.5" /> {t('notifications.markAllRead')}
+        </Button>
+      </div>
+
+      <div className="mt-3 flex flex-col gap-2">
+        {items.length === 0 && !isLoading && (
           <div className="rounded-lg border border-line bg-panel px-4 py-10 text-center text-[13px] text-muted">
             <Bell className="mx-auto mb-2 h-5 w-5 opacity-50" />
-            {t('notifications.empty')}
+            {t(tab === 'unread' ? 'notifications.noUnread' : 'notifications.empty')}
           </div>
         )}
         {items.map((item) => (
           <div
             key={item.id}
-            className={`flex items-start gap-3 rounded-lg border px-4 py-3 ${
-              fresh.current.has(item.id) ? 'border-accent/40 bg-panel' : 'border-line bg-panel/50'
-            }`}
+            className={cn(
+              'flex items-start gap-3 rounded-lg border px-4 py-3',
+              item.readAt ? 'border-line/60 opacity-60' : 'border-line2 bg-panel',
+            )}
           >
             <span
-              className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${
-                fresh.current.has(item.id) ? 'bg-fg' : 'bg-transparent'
-              }`}
+              title={item.readAt ? undefined : t('notifications.unread')}
+              className={cn('mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full', !item.readAt && 'bg-fg')}
             />
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
@@ -83,12 +106,26 @@ export default function NotificationsPage() {
               <div className="mt-1 flex items-center gap-3 text-[11px] text-muted/60">
                 <span>{new Date(item.createdAt).toLocaleString()}</span>
                 {item.link && (
-                  <Link to={item.link} className="text-fg hover:underline">
+                  <Link
+                    to={item.link}
+                    className="text-fg hover:underline"
+                    onClick={() => !item.readAt && markRead.mutate(item.id)}
+                  >
                     {t('notifications.open')}
                   </Link>
                 )}
               </div>
             </div>
+            {!item.readAt && (
+              <button
+                title={t('inbox.markRead')}
+                aria-label={t('inbox.markRead')}
+                className="shrink-0 rounded p-1 text-muted hover:bg-panel2 hover:text-fg"
+                onClick={() => markRead.mutate(item.id)}
+              >
+                <Check className="h-3.5 w-3.5" />
+              </button>
+            )}
           </div>
         ))}
       </div>
