@@ -19,6 +19,10 @@
   <img src="docs/images/tour.webp" alt="The task list shows what waits on you; approving from a phone sets the agent going, and a group of agents takes a task to a draft pull request." width="900">
 </p>
 
+The whole film, 45 seconds with sound:
+
+https://github.com/user-attachments/assets/223208d0-f97a-4f33-bea2-920ae33dee5d
+
 ---
 
 Tandemesh is a **local-first agent execution plane**. It picks up work from GitHub, Jira, Linear
