@@ -9,6 +9,16 @@
     <link rel="manifest" href="/site.webmanifest" />
     <meta name="theme-color" content="#0B0C0E" />
     <title>Tandemesh</title>
+    <script>
+      // The theme before the first paint; the app takes over from here (lib/theme.tsx).
+      try {
+        const theme = localStorage.getItem('tandemesh.theme')
+        const dark = theme === 'system' ? matchMedia('(prefers-color-scheme: dark)').matches : theme !== 'light'
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+      } catch {
+        // No storage: the app's default applies.
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>
