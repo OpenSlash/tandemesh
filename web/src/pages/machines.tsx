@@ -10,6 +10,7 @@ import { Button } from '../components/ui/button'
 import { ConnectMachineDialog, machineOS } from '../components/connect-machine-dialog'
 import { MachinesTabs } from '../components/machines-tabs'
 import { AgentIcon } from '../components/agent-icon'
+import { Select } from '../components/ui/select'
 
 export default function MachinesPage() {
   const { t } = useI18n()
@@ -249,10 +250,10 @@ function TakeoverControl({ machine, machines }: { machine: Machine; machines: Ma
     <div className="mt-3 border-t border-line pt-3">
       <p className="text-[11px] text-muted">{t('machines.takeoverHint')}</p>
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        <select
+        <Select
+          size="sm"
           value={target}
-          onChange={(e) => setTarget(e.target.value)}
-          className="h-7 rounded-md border border-line2 bg-panel px-2 text-[11.5px] text-fg"
+          onChange={setTarget}
         >
           <option value="">{t('machines.takeoverTarget')}</option>
           {others.map((m) => (
@@ -260,7 +261,7 @@ function TakeoverControl({ machine, machines }: { machine: Machine; machines: Ma
               {m.name}
             </option>
           ))}
-        </select>
+        </Select>
         <Button size="sm" variant="primary" disabled={!target || takeover.isPending} onClick={() => takeover.mutate()}>
           {t('machines.takeover')}
         </Button>

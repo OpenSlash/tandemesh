@@ -5,6 +5,7 @@ import { api } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { Button } from './ui/button'
 import { Switch } from './ui/switch'
+import { Select } from './ui/select'
 
 const LOCAL_STATUSES = ['open', 'in_progress', 'done', 'cancelled'] as const
 type LocalStatus = (typeof LOCAL_STATUSES)[number]
@@ -90,16 +91,16 @@ export function BindingStateMapping({
               <div key={state.id} className="contents">
                 <span className="truncate text-fg">{state.name}</span>
                 <span className="text-[10px] text-muted">{groupLabel(state.group)}</span>
-                <select
-                  className="h-7 rounded-md border border-line2 bg-panel px-1.5 text-[11px]"
+                <Select
+                  size="sm"
                   value={settings[IN + keyOf(state)] ?? ''}
-                  onChange={(e) => set(IN + keyOf(state), e.target.value)}
+                  onChange={(chosen) => set(IN + keyOf(state), chosen)}
                 >
                   <option value="">{fallback ? t('stateMap.default', { status: t(`status.${fallback}`) }) : t('stateMap.unchanged')}</option>
                   {LOCAL_STATUSES.map((status) => (
                     <option key={status} value={status}>{t(`status.${status}`)}</option>
                   ))}
-                </select>
+                </Select>
               </div>
             )
           })}
@@ -119,16 +120,16 @@ export function BindingStateMapping({
               return (
                 <div key={status} className="contents">
                   <span className="text-fg">{t(`status.${status}`)}</span>
-                  <select
-                    className="h-7 rounded-md border border-line2 bg-panel px-1.5 text-[11px]"
+                  <Select
+                    size="sm"
                     value={settings[OUT + status] ?? ''}
-                    onChange={(e) => set(OUT + status, e.target.value)}
+                    onChange={(chosen) => set(OUT + status, chosen)}
                   >
                     <option value="">{auto ? t('stateMap.auto', { state: auto.name }) : t('stateMap.noWriteback')}</option>
                     {states.map((state) => (
                       <option key={state.id} value={keyOf(state)}>{state.name}</option>
                     ))}
-                  </select>
+                  </Select>
                 </div>
               )
             })}

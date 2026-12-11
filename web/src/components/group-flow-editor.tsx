@@ -6,6 +6,7 @@ import { api, type GroupFlowDraft, type GroupStep, type GroupStepKind, type Grou
 import { useI18n } from '../lib/i18n'
 import { Button } from './ui/button'
 import { GroupFlowGraph } from './group-flow-graph'
+import { Select } from './ui/select'
 
 const KINDS: GroupStepKind[] = ['plan', 'confirm', 'work', 'review', 'summary']
 const TASK_KINDS: GroupTaskKind[] = ['investigate', 'bug', 'feature']
@@ -107,22 +108,22 @@ export function GroupFlowEditor({
           <li key={i} className="rounded border border-line2/60 px-2 py-1.5">
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="w-4 text-[11px] text-muted">{i + 1}</span>
-              <select className={select} value={step.kind} onChange={(e) => update(i, { kind: e.target.value as GroupStepKind })}>
+              <Select size="sm" value={step.kind} onChange={(chosen) => update(i, { kind: chosen as GroupStepKind })}>
                 {KINDS.map((k) => (
                   <option key={k} value={k}>
                     {t(`groupRun.phase.${k}`)}
                   </option>
                 ))}
-              </select>
+              </Select>
               {step.kind !== 'confirm' && (
-                <select className={select} value={step.agentId ?? ''} onChange={(e) => update(i, { agentId: e.target.value })}>
+                <Select size="sm" value={step.agentId ?? ''} onChange={(chosen) => update(i, { agentId: chosen })}>
                   <option value="">{t(`groupFlow.owner.${step.kind}`)}</option>
                   {members.map((m) => (
                     <option key={m.id} value={m.id}>
                       {m.name}
                     </option>
                   ))}
-                </select>
+                </Select>
               )}
               {step.kind === 'review' && (
                 <label className="flex items-center gap-1 text-[11px] text-muted">

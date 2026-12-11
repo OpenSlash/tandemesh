@@ -8,6 +8,7 @@ import { cn } from '../lib/utils'
 import { Markdown } from './markdown'
 import { Button } from './ui/button'
 import { Dialog, DialogContent } from './ui/dialog'
+import { Select } from './ui/select'
 
 const ACTIVE = ['queued', 'leased', 'preparing', 'running', 'waiting_approval', 'finalizing']
 
@@ -122,13 +123,13 @@ export function PullRequestPanel({ task }: { task: Task }) {
               )}
               <label className="block text-muted">
                 {t('merge.method')}
-                <select
-                  className="mt-1 h-8 w-full rounded-md border border-line2 bg-panel px-2 text-[13px] text-fg"
+                <Select
+                  className="mt-1"
                   value={method || status.methods[0]}
-                  onChange={(e) => setMethod(e.target.value)}
+                  onChange={setMethod}
                 >
                   {status.methods.map((m) => <option key={m} value={m}>{t(`merge.method.${m}`)}</option>)}
-                </select>
+                </Select>
               </label>
               {merge.error && <p className="text-err">{merge.error.message}</p>}
               <div className="flex justify-end gap-2">

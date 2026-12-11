@@ -15,6 +15,7 @@ import { Button } from '../components/ui/button'
 import { Dialog, DialogContent } from '../components/ui/dialog'
 import { Input } from '../components/ui/input'
 import { TerminalPanel } from '../components/terminal-panel'
+import { Select } from '../components/ui/select'
 
 const INLINE_IMAGE = /!\[([^\]]*)\]\((data:image\/[^)]+)\)/g
 
@@ -1014,13 +1015,13 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
         {modifiedFiles.length > 0 && (
           <div className="flex items-center gap-1">
             <button onClick={() => goToDiffFile(diffFileCursor - 1)} className="px-1 text-[12px] text-muted hover:text-fg" title={t('session.prevFile')}>‹</button>
-            <select
+            <Select
+              size="sm"
               value={modifiedFiles[Math.min(diffFileCursor, modifiedFiles.length - 1)] ?? ''}
-              onChange={(event) => goToDiffFile(modifiedFiles.indexOf(event.target.value))}
-              className="max-w-[260px] truncate rounded border border-line bg-panel px-1 py-0.5 font-mono text-[10px] text-fg"
+              onChange={(chosen) => goToDiffFile(modifiedFiles.indexOf(chosen))}
             >
               {modifiedFiles.map((file) => <option key={file} value={file}>{file}</option>)}
-            </select>
+            </Select>
             <button onClick={() => goToDiffFile(diffFileCursor + 1)} className="px-1 text-[12px] text-muted hover:text-fg" title={t('session.nextFile')}>›</button>
           </div>
         )}
@@ -1353,16 +1354,18 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
         className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-line bg-panel/20"
       >
         <div className="flex shrink-0 items-center gap-2 border-b border-line px-2 py-1">
-          <select
+          <Select
+            size="sm"
+            compact
+            className="max-w-[190px]"
             value={leafSessionId}
-            onChange={(event) => setPaneTree((tree) => replacePaneNode(tree, node.id, { ...node, sessionId: event.target.value }))}
-            aria-label={t('session.paneSession')}
-            className="min-w-0 max-w-[190px] truncate bg-transparent text-[10px] text-fg/80"
+            onChange={(chosen) => setPaneTree((tree) => replacePaneNode(tree, node.id, { ...node, sessionId: chosen }))}
+            ariaLabel={t('session.paneSession')}
             title={leafTitle}
           >
             {!paneSessions.some((item) => item.id === leafSessionId) && <option value={leafSessionId}>{leafTitle}</option>}
             {paneSessions.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
-          </select>
+          </Select>
           <span className="shrink-0 text-[9px] uppercase tracking-wider text-muted">
             {node.view === 'chat' ? t('session.chatTab') : node.view === 'terminal' ? t('session.terminalTab') : t('session.diffTab')}
           </span>
@@ -1509,16 +1512,16 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
         </button>
         {split && (
           <>
-            <select
+            <Select
+              size="sm"
               value={newPaneView}
-              onChange={(event) => setNewPaneView(event.target.value as PaneView)}
-              className="rounded border border-line bg-panel px-1.5 text-[10.5px] text-muted"
+              onChange={(chosen) => setNewPaneView(chosen as PaneView)}
               title={t('session.newPaneView')}
             >
               <option value="chat">{t('session.newPaneChat')}</option>
               <option value="diff">{t('session.newPaneDiff')}</option>
               <option value="terminal">{t('session.newPaneTerminal')}</option>
-            </select>
+            </Select>
             <button
               onClick={() => setPaneTree(panePreset(id))}
               className="rounded border border-line bg-panel px-1.5 text-[10.5px] text-muted hover:text-fg"

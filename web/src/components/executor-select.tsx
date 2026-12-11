@@ -1,5 +1,6 @@
 import type { Agent, Group } from '../lib/api'
 import { useI18n } from '../lib/i18n'
+import { Select } from './ui/select'
 
 /** A task's executor: one agent or one group, never both. */
 export interface Executor {
@@ -17,6 +18,7 @@ export function ExecutorSelect({
   value,
   onChange,
   className,
+  size,
   emptyLabel,
 }: {
   agents: Agent[]
@@ -24,6 +26,7 @@ export function ExecutorSelect({
   value: Executor
   onChange: (value: Executor) => void
   className?: string
+  size?: 'md' | 'sm'
   /** The empty choice's label; it reads as a prompt unless given. */
   emptyLabel?: string
 }) {
@@ -32,11 +35,12 @@ export function ExecutorSelect({
   const missingAgent = value.agentId && !value.groupId && !agents.some((a) => a.id === value.agentId)
   const missingGroup = value.groupId && !groups.some((g) => g.id === value.groupId)
   return (
-    <select
+    <Select
       className={className}
+      size={size}
       value={current}
-      onChange={(e) => {
-        const [kind, ...rest] = e.target.value.split(':')
+      onChange={(chosen) => {
+        const [kind, ...rest] = chosen.split(':')
         const id = rest.join(':')
         onChange(kind === 'group' ? { groupId: id } : kind === 'agent' ? { agentId: id } : {})
       }}
@@ -60,6 +64,6 @@ export function ExecutorSelect({
           ))}
         </optgroup>
       )}
-    </select>
+    </Select>
   )
 }

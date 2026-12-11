@@ -22,6 +22,7 @@ import { Fold } from '../components/fold'
 import { Markdown } from '../components/markdown'
 import { TaskWorkflowsPanel } from '../components/task-workflows-panel'
 import { TaskSessionsPanel } from '../components/task-sessions-panel'
+import { Select } from '../components/ui/select'
 
 export default function TaskDetailPage() {
   const { t } = useI18n()
@@ -335,16 +336,16 @@ export default function TaskDetailPage() {
                       ? agents.find((a) => a.id === task.assigneeAgentId)?.name ?? compactId(task.assigneeAgentId, 8)
                       : t('tasks.unassigned')}
                 </span>
-                <select
+                <Select
+                  size="sm"
                   value={task.status}
-                  onChange={(e) => setStatus.mutate(e.target.value)}
-                  className="rounded border border-line2 bg-panel px-1.5 py-0.5 text-[10.5px] text-muted"
+                  onChange={(chosen) => setStatus.mutate(chosen)}
                 >
                   <option value="open">{t('status.open')}</option>
                   <option value="in_progress">{t('status.in_progress')}</option>
                   <option value="done">{t('status.done')}</option>
                   <option value="cancelled">{t('status.cancelled')}</option>
-                </select>
+                </Select>
                 {task.url && (
                   <a
                     href={task.url}
@@ -439,7 +440,7 @@ export default function TaskDetailPage() {
                   <label className="text-[12px] text-muted">
                     {t('tasks.executor')}
                     <ExecutorSelect
-                      className="mt-1 h-8 w-full rounded-md border border-line2 bg-panel px-2 text-[13px]"
+                      className="mt-1"
                       agents={agents}
                       groups={groups}
                       value={{ agentId, groupId: assignGroup }}
@@ -452,15 +453,15 @@ export default function TaskDetailPage() {
                   {!assignGroup && (
                   <label className="text-[12px] text-muted">
                     {t('common.role')}
-                    <select
-                      className="mt-1 h-8 w-full rounded-md border border-line2 bg-panel px-2 text-[13px]"
+                    <Select
+                      className="mt-1"
                       value={role}
-                      onChange={(e) => setRole(e.target.value)}
+                      onChange={setRole}
                     >
                       <option value="lead">{t('roles.lead')}</option>
                       <option value="implementer">{t('roles.implementer')}</option>
                       <option value="reviewer">{t('roles.reviewer')}</option>
-                    </select>
+                    </Select>
                   </label>
                   )}
                   <label className="text-[12px] text-muted">
@@ -656,10 +657,11 @@ export default function TaskDetailPage() {
                     <div className="mt-2 space-y-2 text-[12px]">
                       <div className="flex items-center justify-between gap-3">
                         <span className="text-muted">{t('task.parent')}</span>
-                        <select
+                        <Select
+                          size="sm"
+                          className="max-w-[220px]"
                           value={task.parentId ?? ''}
-                          onChange={(e) => setParent.mutate(e.target.value)}
-                          className="max-w-[220px] rounded border border-line2 bg-panel px-1.5 py-0.5 text-[11px] text-muted"
+                          onChange={(chosen) => setParent.mutate(chosen)}
                         >
                           <option value="">{t('common.none')}</option>
                           {(workspaceTasks?.items ?? [])
@@ -669,7 +671,7 @@ export default function TaskDetailPage() {
                                 {item.title}
                               </option>
                             ))}
-                        </select>
+                        </Select>
                       </div>
 
                       <div>
@@ -707,10 +709,11 @@ export default function TaskDetailPage() {
                           </div>
                         ))}
                         <div className="mt-1.5 flex gap-2">
-                          <select
+                          <Select
+                            size="sm"
+                            className="min-w-0 flex-1 max-w-none"
                             value={depTarget}
-                            onChange={(e) => setDepTarget(e.target.value)}
-                            className="min-w-0 flex-1 rounded border border-line2 bg-panel px-1.5 py-0.5 text-[11px] text-muted"
+                            onChange={setDepTarget}
                           >
                             <option value="">{t('task.addDependency')}</option>
                             {(workspaceTasks?.items ?? [])
@@ -720,7 +723,7 @@ export default function TaskDetailPage() {
                                   {item.title}
                                 </option>
                               ))}
-                          </select>
+                          </Select>
                           <Button
                             size="sm"
                             variant="ghost"
@@ -978,14 +981,15 @@ export default function TaskDetailPage() {
                   <Meta label={t('meta.assignee')} value={task.assignee || '—'} />
                   {task.assigneeMemberId && <Meta label={t('meta.member')} value={task.assigneeMemberId} />}
                   <div className="flex items-center gap-1.5">
-                    <select
-                      className="h-7 min-w-0 flex-1 rounded-md border border-line2 bg-panel px-1 text-[11px]"
+                    <Select
+                      size="sm"
+                      className="min-w-0 flex-1 max-w-none"
                       value={assignMember}
-                      onChange={(e) => setAssignMember(e.target.value)}
+                      onChange={setAssignMember}
                     >
                       <option value="">{t('task.assignMember')}</option>
                       {me?.name && <option value={me.name}>{me.name}</option>}
-                    </select>
+                    </Select>
                     {task.origin === 'local' && (
                       <label className="flex items-center gap-1 text-[10.5px] text-muted">
                         <input type="checkbox" checked={assignRun} onChange={(e) => setAssignRun(e.target.checked)} />
@@ -1023,17 +1027,17 @@ export default function TaskDetailPage() {
                             <button onClick={() => setFieldComponent(componentValues.filter((entry) => entry !== value).join(', '))}>×</button>
                           </span>
                         ))}
-                        <select
-                          className="h-7 rounded-md border border-line2 bg-panel px-1 text-[10px]"
+                        <Select
+                          size="sm"
                           value=""
-                          onChange={(e) => {
-                            if (!e.target.value || componentValues.includes(e.target.value)) return
-                            setFieldComponent([...componentValues, e.target.value].join(', '))
+                          onChange={(chosen) => {
+                            if (!chosen || componentValues.includes(chosen)) return
+                            setFieldComponent([...componentValues, chosen].join(', '))
                           }}
                         >
                           <option value="">+ component</option>
                           {(fieldOptions?.options.components ?? []).map((option) => <option key={option} value={option}>{option}</option>)}
-                        </select>
+                        </Select>
                       </div>
                       <div className="flex flex-wrap items-center gap-1">
                         {versionValues.map((value) => (
@@ -1042,17 +1046,17 @@ export default function TaskDetailPage() {
                             <button onClick={() => setFieldVersion(versionValues.filter((entry) => entry !== value).join(', '))}>×</button>
                           </span>
                         ))}
-                        <select
-                          className="h-7 rounded-md border border-line2 bg-panel px-1 text-[10px]"
+                        <Select
+                          size="sm"
                           value=""
-                          onChange={(e) => {
-                            if (!e.target.value || versionValues.includes(e.target.value)) return
-                            setFieldVersion([...versionValues, e.target.value].join(', '))
+                          onChange={(chosen) => {
+                            if (!chosen || versionValues.includes(chosen)) return
+                            setFieldVersion([...versionValues, chosen].join(', '))
                           }}
                         >
                           <option value="">+ version</option>
                           {(fieldOptions?.options.fixVersions ?? []).map((option) => <option key={option} value={option}>{option}</option>)}
-                        </select>
+                        </Select>
                       </div>
                       <Button
                         size="sm"
@@ -1085,14 +1089,15 @@ export default function TaskDetailPage() {
                           <label key={name} className="flex items-center gap-1.5 text-[10.5px] text-muted">
                             <span className="w-24 truncate">{name}</span>
                             {meta?.allowed && meta.allowed.length > 0 ? (
-                              <select
-                                className="h-7 flex-1 rounded-md border border-line2 bg-panel px-1 text-[11px]"
+                              <Select
+                                size="sm"
+                                className="flex-1 max-w-none"
                                 value={value}
-                                onChange={(e) => setCustomDrafts((prev) => ({ ...prev, [name]: e.target.value }))}
+                                onChange={(chosen) => setCustomDrafts((prev) => ({ ...prev, [name]: chosen }))}
                               >
                                 <option value="">—</option>
                                 {meta.allowed.map((option) => <option key={option} value={option}>{option}</option>)}
-                              </select>
+                              </Select>
                             ) : (
                               <Input
                                 className="h-7 flex-1"
@@ -1130,10 +1135,11 @@ export default function TaskDetailPage() {
                   <div className="flex items-center justify-between gap-3">
                     <dt className="text-muted">{t('meta.iteration')}</dt>
                     <dd>
-                      <select
+                      <Select
+                        size="sm"
+                        className="max-w-[140px]"
                         value={task.iterationId ?? ''}
-                        onChange={(e) => setIteration.mutate(e.target.value)}
-                        className="max-w-[140px] rounded border border-line2 bg-panel px-1.5 py-0.5 text-[11px] text-muted"
+                        onChange={(chosen) => setIteration.mutate(chosen)}
                       >
                         <option value="">{t('common.none')}</option>
                         {iterations.map((it) => (
@@ -1141,7 +1147,7 @@ export default function TaskDetailPage() {
                             {it.name}
                           </option>
                         ))}
-                      </select>
+                      </Select>
                     </dd>
                   </div>
                   <Meta label={t('meta.synced')} value={new Date(task.syncedAt).toLocaleString()} />

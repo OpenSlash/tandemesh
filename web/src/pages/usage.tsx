@@ -5,6 +5,7 @@ import { api } from '../lib/api'
 import { useWorkspace } from '../lib/workspace'
 import { useI18n } from '../lib/i18n'
 import { cn } from '../lib/utils'
+import { Select } from '../components/ui/select'
 
 function formatTokens(value: number) {
   if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`
@@ -26,11 +27,11 @@ export default function UsagePage() {
           <h1 className="text-[18px] font-semibold tracking-tight">{t('usage.title')}</h1>
           <p className="mt-0.5 text-[12px] text-muted">{t('usage.subtitle')}</p>
         </div>
-        <select className="h-8 rounded-md border border-line2 bg-panel px-2 text-[11.5px] text-muted" value={days} onChange={(e) => setDays(Number(e.target.value))}>
+        <Select size="sm" value={days} onChange={(chosen) => setDays(Number(chosen))}>
           <option value={7}>{t('usage.days7')}</option>
           <option value={30}>{t('usage.days30')}</option>
           <option value={90}>{t('usage.days90')}</option>
-        </select>
+        </Select>
       </div>
 
       <div className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-4">

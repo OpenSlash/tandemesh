@@ -11,6 +11,7 @@ import { Input } from '../components/ui/input'
 import { Dialog, DialogContent, DialogTrigger } from '../components/ui/dialog'
 import { AssignmentRulesPanel } from '../components/assignment-rules-panel'
 import { Switch } from '../components/ui/switch'
+import { Select } from '../components/ui/select'
 
 const TRIGGERS = [
   { value: 'any', labelKey: 'automations.triggerAny' },
@@ -212,10 +213,10 @@ export default function AutomationsPage() {
               </label>
               <label className="text-[12px] text-muted">
                 {t('common.agent')}
-                <select
-                  className="mt-1 h-8 w-full rounded-md border border-line2 bg-panel px-2 text-[13px]"
+                <Select
+                  className="mt-1"
                   value={agentId}
-                  onChange={(e) => setAgentId(e.target.value)}
+                  onChange={setAgentId}
                 >
                   <option value="claude">claude</option>
                   {(agents?.items ?? []).map((a) => (
@@ -223,7 +224,7 @@ export default function AutomationsPage() {
                       {a.name}
                     </option>
                   ))}
-                </select>
+                </Select>
               </label>
 
               {triggerType === 'scheduled' ? (
@@ -261,17 +262,17 @@ export default function AutomationsPage() {
                 <>
                   <label className="text-[12px] text-muted">
                     {t('meta.provider')}
-                    <select
-                      className="mt-1 h-8 w-full rounded-md border border-line2 bg-panel px-2 text-[13px]"
+                    <Select
+                      className="mt-1"
                       value={provider}
-                      onChange={(e) => setProvider(e.target.value)}
+                      onChange={setProvider}
                     >
                       {taskProviders.map((p) => (
                         <option key={p.id} value={p.id}>
                           {p.name}
                         </option>
                       ))}
-                    </select>
+                    </Select>
                   </label>
                   <label className="text-[12px] text-muted">
                     {t('meta.instance')}
@@ -280,17 +281,17 @@ export default function AutomationsPage() {
                   <div className="grid grid-cols-2 gap-2">
                     <label className="text-[12px] text-muted">
                       {t('automations.trigger')}
-                      <select
-                        className="mt-1 h-8 w-full rounded-md border border-line2 bg-panel px-2 text-[13px]"
+                      <Select
+                        className="mt-1"
                         value={triggerKind}
-                        onChange={(e) => setTriggerKind(e.target.value)}
+                        onChange={setTriggerKind}
                       >
                         {TRIGGERS.map((trigger) => (
                           <option key={trigger.value} value={trigger.value}>
                             {t(trigger.labelKey)}
                           </option>
                         ))}
-                      </select>
+                      </Select>
                     </label>
                     <label className="text-[12px] text-muted">
                       {t('automations.value')}

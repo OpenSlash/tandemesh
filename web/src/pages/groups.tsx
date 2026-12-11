@@ -13,12 +13,11 @@ import { NewAgentDialog } from './agents'
 import { CharterEditor, charterToDisplay } from '../components/charter-editor'
 import { AgentTabs } from '../components/agent-tabs'
 import { GroupFlowEditor } from '../components/group-flow-editor'
+import { Select } from '../components/ui/select'
 
 const ROLES = ['lead', 'implementer', 'reviewer'] as const
 const textarea =
   'mt-1 w-full rounded-md border border-line2 bg-panel px-2 py-1.5 text-[12.5px] text-fg placeholder:text-muted/60 focus:outline-none focus:ring-1 focus:ring-accent2'
-const select = 'h-7 rounded-md border border-line2 bg-panel px-2 text-[11.5px]'
-const field = 'mt-1 h-8 w-full rounded-md border border-line2 bg-panel px-2 text-[13px] text-fg'
 
 export default function GroupsPage() {
   const { t } = useI18n()
@@ -286,27 +285,27 @@ function GroupDetail({ group, onDeleted }: { group: Group; onDeleted: () => void
                 >
                   <label className="text-[12px] text-muted">
                     {t('common.agent')}
-                    <select className={field} value={agentId} onChange={(e) => setAgentId(e.target.value)}>
+                    <Select className="mt-1" value={agentId} onChange={setAgentId}>
                       <option value="">{t('groups.pickAgent')}</option>
                       {candidates.map((a) => (
                         <option key={a.id} value={a.id}>
                           {a.name}
                         </option>
                       ))}
-                    </select>
+                    </Select>
                     {candidates.length === 0 && (
                       <span className="mt-1 block text-[10.5px] text-muted/70">{t('groups.noCandidates')}</span>
                     )}
                   </label>
                   <label className="text-[12px] text-muted">
                     {t('common.role')}
-                    <select className={field} value={role} onChange={(e) => setRole(e.target.value)}>
+                    <Select className="mt-1" value={role} onChange={setRole}>
                       {ROLES.map((r) => (
                         <option key={r} value={r}>
                           {t(`roles.${r}`)}
                         </option>
                       ))}
-                    </select>
+                    </Select>
                     <span className="mt-1 block text-[10.5px] text-muted/70">{t(`groups.roleHint.${role}`)}</span>
                   </label>
                   {setMember.error && <p className="text-[12px] text-err">{String(setMember.error.message)}</p>}
@@ -337,17 +336,18 @@ function GroupDetail({ group, onDeleted }: { group: Group; onDeleted: () => void
               <div key={m.agentId} className="flex items-center gap-2 rounded border border-line2/60 px-2 py-1.5">
                 {m.role === 'lead' && <Crown className="h-3.5 w-3.5 text-accent2" />}
                 <span className="text-[12px]">{agentName(m.agentId)}</span>
-                <select
-                  className={`${select} ml-auto`}
+                <Select
+                  size="sm"
+                  className="ml-auto"
                   value={m.role || 'implementer'}
-                  onChange={(e) => setMember.mutate({ agentId: m.agentId, role: e.target.value })}
+                  onChange={(chosen) => setMember.mutate({ agentId: m.agentId, role: chosen })}
                 >
                   {ROLES.map((r) => (
                     <option key={r} value={r}>
                       {t(`roles.${r}`)}
                     </option>
                   ))}
-                </select>
+                </Select>
                 <Button size="sm" variant="ghost" onClick={() => removeMember.mutate(m.agentId)} aria-label={t('common.remove')}>
                   <Trash2 className="h-3 w-3" />
                 </Button>

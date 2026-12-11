@@ -8,6 +8,7 @@ import { Button } from '../components/ui/button'
 import { usePagedList } from '../lib/use-paged'
 import { Input } from '../components/ui/input'
 import { cn } from '../lib/utils'
+import { Select } from '../components/ui/select'
 
 const ACTION_TONE: Record<string, string> = {
   GET: 'text-muted',
@@ -63,14 +64,14 @@ export default function AuditLogPage() {
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <select value={actor} onChange={(event) => setActor(event.target.value)} className="rounded-md border border-line bg-panel px-2 py-1 text-[11px] text-muted">
+        <Select size="sm" value={actor} onChange={setActor}>
           <option value="all">{t('audit.allActors')}</option>
           {actors.map((value) => <option key={value} value={value}>{value}</option>)}
-        </select>
-        <select value={action} onChange={(event) => setAction(event.target.value)} className="rounded-md border border-line bg-panel px-2 py-1 text-[11px] text-muted">
+        </Select>
+        <Select size="sm" value={action} onChange={setAction}>
           <option value="all">{t('audit.allMethods')}</option>
           {actions.map((value) => <option key={value} value={value}>{value}</option>)}
-        </select>
+        </Select>
         <span className="text-[10.5px] text-muted">{t('audit.entries', { filtered: filtered.length, total: logs.length })}</span>
       </div>
 

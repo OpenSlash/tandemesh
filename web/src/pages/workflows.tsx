@@ -11,6 +11,7 @@ import { Dialog, DialogContent } from '../components/ui/dialog'
 import { cn } from '../lib/utils'
 import { WorkflowGraph } from '../components/workflow-graph'
 import { errorMessage } from '../lib/errors'
+import { Select } from '../components/ui/select'
 
 export default function WorkflowsPage() {
   const { workspaceId } = useWorkspace()
@@ -183,10 +184,10 @@ export default function WorkflowsPage() {
         <DialogContent title={t('workflows.runTitle', { name: runFor?.name ?? '' })} description={t('workflows.runHint')}>
           <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); start.mutate() }}>
             <label className="text-[11px] text-muted">{t('workflows.taskOptional')}
-              <select className="mt-1 h-8 w-full rounded-md border border-line2 bg-panel px-2 text-[12px]" value={taskId} onChange={(e) => setTaskId(e.target.value)}>
+              <Select className="mt-1" value={taskId} onChange={setTaskId}>
                 <option value="">{t('workflows.noTask')}</option>
                 {tasks.map((task) => <option key={task.id} value={task.id}>{task.title}</option>)}
-              </select>
+              </Select>
             </label>
             <div className="flex justify-end"><Button type="submit" variant="primary" disabled={start.isPending}><Play className="h-3 w-3" /> {t('workflows.start')}</Button></div>
           </form>

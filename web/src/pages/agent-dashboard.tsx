@@ -9,6 +9,7 @@ import { useWorkspace } from '../lib/workspace'
 import { usePagedList } from '../lib/use-paged'
 import { useI18n } from '../lib/i18n'
 import { ASSISTANT_ROLE } from '../components/assistant-panel'
+import { Select } from '../components/ui/select'
 
 type Column = 'needs' | 'working' | 'done' | 'idle'
 
@@ -124,31 +125,31 @@ export default function AgentDashboardPage() {
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <select
+        <Select
+          size="sm"
           value={repoFilter}
-          onChange={(event) => setRepoFilter(event.target.value)}
-          className="rounded-md border border-line bg-panel px-2 py-1 text-[11px] text-muted"
+          onChange={setRepoFilter}
         >
           <option value="all">{t('dashboard.allProjects')}</option>
           {repos.map((repo) => <option key={repo} value={repo}>{repo}</option>)}
-        </select>
-        <select
+        </Select>
+        <Select
+          size="sm"
           value={agentFilter}
-          onChange={(event) => setAgentFilter(event.target.value)}
-          className="rounded-md border border-line bg-panel px-2 py-1 text-[11px] text-muted"
+          onChange={setAgentFilter}
         >
           <option value="all">{t('dashboard.allAgents')}</option>
           {agents.map((agent) => <option key={agent} value={agent}>{agent}</option>)}
-        </select>
-        <select
+        </Select>
+        <Select
+          size="sm"
           value={timeFilter}
-          onChange={(event) => setTimeFilter(event.target.value as 'all' | '24h' | '7d')}
-          className="rounded-md border border-line bg-panel px-2 py-1 text-[11px] text-muted"
+          onChange={(chosen) => setTimeFilter(chosen as 'all' | '24h' | '7d')}
         >
           <option value="all">{t('dashboard.anyTime')}</option>
           <option value="24h">{t('dashboard.last24')}</option>
           <option value="7d">{t('dashboard.last7')}</option>
-        </select>
+        </Select>
         <span className="text-[10.5px] text-muted">{t('dashboard.sessions', { count: recent.hasMore ? `${filtered.length}+` : filtered.length })}</span>
         {recent.hasMore && (
           <button

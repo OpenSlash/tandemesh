@@ -40,6 +40,7 @@ import { AssistantPanel } from './assistant-panel'
 import { Dialog, DialogContent } from './ui/dialog'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
+import { Select } from './ui/select'
 
 interface NavEntry {
   to: string
@@ -526,18 +527,19 @@ export default function Layout() {
 
           {workspaceMode === 'select' ? (
             <div className="flex items-center gap-1 desktop-sidebar-hide">
-              <select
+              <Select
+                size="sm"
+                className="min-w-0 flex-1 max-w-none"
                 value={workspaceId}
-                onChange={(e) => setWorkspaceId(e.target.value)}
+                onChange={setWorkspaceId}
                 title={t('shell.workspaces')}
-                className="h-7 min-w-0 flex-1 rounded-md border border-line2 bg-panel px-2 text-[11.5px] text-fg"
               >
                 {workspaces.map((w) => (
                   <option key={w.id} value={w.id}>
                     {w.name}
                   </option>
                 ))}
-              </select>
+              </Select>
               <WorkspaceMenu id={workspaceId} />
             </div>
           ) : (

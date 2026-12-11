@@ -7,6 +7,7 @@ import { useWorkspace } from '../lib/workspace'
 import { useI18n } from '../lib/i18n'
 import { Button } from '../components/ui/button'
 import { usePagedList } from '../lib/use-paged'
+import { Select } from '../components/ui/select'
 
 export default function NotificationsPage() {
   const { t } = useI18n()
@@ -40,10 +41,10 @@ export default function NotificationsPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <select
+          <Select
+            size="sm"
             value={scope}
-            onChange={(event) => setScope(event.target.value)}
-            className="h-7 rounded-md border border-line2 bg-panel px-2 text-[11.5px] text-fg"
+            onChange={setScope}
           >
             <option value="all">{t('shell.allWorkspaces')}</option>
             {workspaces.map((workspace) => (
@@ -51,7 +52,7 @@ export default function NotificationsPage() {
                 {workspace.name}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
       </div>
 

@@ -6,6 +6,7 @@ import { useI18n } from '../lib/i18n'
 import { useWorkspace } from '../lib/workspace'
 import { Input } from './ui/input'
 import { ApiError } from '../lib/errors'
+import { Select } from './ui/select'
 
 function useDebounced<T>(value: T, ms = 400) {
   const [debounced, setDebounced] = useState(value)
@@ -207,16 +208,16 @@ export function ResourcePicker({
         <label className="text-[12px] text-muted">
           {t('resource.group')} *
           {groupList.length > 0 ? (
-            <select
-              className="mt-1 h-8 w-full rounded-md border border-line2 bg-panel px-2 text-[12px]"
+            <Select
+              className="mt-1"
               value={group}
-              onChange={(e) => setGroupInput(e.target.value)}
+              onChange={setGroupInput}
             >
               <option value="">{t('resource.selectGroup')}</option>
               {groupList.map((item) => (
                 <option key={item.id} value={item.slug ?? item.id}>{item.name}</option>
               ))}
-            </select>
+            </Select>
           ) : (
             <Input className="mt-1" value={groupInput} onChange={(e) => setGroupInput(e.target.value)} placeholder="my-workspace" />
           )}

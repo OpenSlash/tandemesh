@@ -15,6 +15,7 @@ import { ProviderIcon } from '../components/provider-icon'
 import { Drawer } from '../components/ui/drawer'
 import { errorMessage } from '../lib/errors'
 import { Switch } from '../components/ui/switch'
+import { Select } from '../components/ui/select'
 
 const GROUPS: { kind: Provider['kind']; labelKey: string; icon: typeof Boxes }[] = [
   { kind: 'task', labelKey: 'providers.groupTask', icon: Boxes },
@@ -941,17 +942,17 @@ export default function ProvidersPage() {
                       onChange={(e) => setFieldValue(field.key, e.target.value)}
                     />
                   ) : field.type === 'select' ? (
-                    <select
-                      className="mt-1 h-8 w-full rounded-md border border-line2 bg-panel px-2 text-[12px]"
+                    <Select
+                      className="mt-1"
                       autoFocus={index === 0}
                       value={value}
-                      onChange={(e) => setFieldValue(field.key, e.target.value)}
+                      onChange={(chosen) => setFieldValue(field.key, chosen)}
                     >
                       <option value="">{field.placeholder || '-'}</option>
                       {(field.options ?? []).map((option) => (
                         <option key={option} value={option}>{option}</option>
                       ))}
-                    </select>
+                    </Select>
                   ) : (
                     <Input
                       className="mt-1"
@@ -999,14 +1000,14 @@ export default function ProvidersPage() {
               <>
                 <label className="text-[12px] text-muted">
                   {t('providers.syncDirection')}
-                  <select
-                    className="mt-1 h-8 w-full rounded-md border border-line2 bg-panel px-2 text-[12px]"
+                  <Select
+                    className="mt-1"
                     value={syncDirection}
-                    onChange={(e) => setSyncDirection(e.target.value)}
+                    onChange={setSyncDirection}
                   >
                     <option value="read_write">{t('providers.syncReadWrite')}</option>
                     <option value="read">{t('providers.syncRead')}</option>
-                  </select>
+                  </Select>
                 </label>
                 {!oauthFlow && !configFields.some((field) => field.key === 'webhookSecret') && (
                   <label className="text-[12px] text-muted">
@@ -1109,15 +1110,15 @@ export default function ProvidersPage() {
             >
               <label className="text-[11px] text-muted">
                 {t('providers.accountKind')}
-                <select
-                  className="mt-1 h-8 rounded-md border border-line2 bg-panel px-2 text-[11px]"
+                <Select
+                  className="mt-1"
                   value={accountKind}
-                  onChange={(e) => setAccountKind(e.target.value)}
+                  onChange={setAccountKind}
                 >
                   <option value="user">{t('providers.accountUser')}</option>
                   <option value="org">{t('providers.accountOrg')}</option>
                   <option value="bot">{t('providers.accountBot')}</option>
-                </select>
+                </Select>
               </label>
               <label className="text-[11px] text-muted">
                 {t('providers.token')}
@@ -1198,36 +1199,36 @@ export default function ProvidersPage() {
               <div className="flex flex-wrap items-end gap-2">
               <label className="flex flex-col text-[11px] text-muted">
                 {t('providers.bindingWorkspace')}
-                <select
-                  className="mt-1 h-8 rounded-md border border-line2 bg-panel px-2 text-[11px]"
+                <Select
+                  className="mt-1"
                   value={bindingTarget}
-                  onChange={(e) => {
-                    setBindingWorkspace(e.target.value)
+                  onChange={(chosen) => {
+                    setBindingWorkspace(chosen)
                   }}
                 >
                   {workspaces.map((w) => (
                     <option key={w.id} value={w.id}>{w.name}</option>
                   ))}
-                </select>
+                </Select>
               </label>
               <label className="flex flex-col text-[11px] text-muted">
                 {t('providers.syncDirection')}
-                <select
-                  className="mt-1 h-8 rounded-md border border-line2 bg-panel px-2 text-[11px]"
+                <Select
+                  className="mt-1"
                   value={bindingDirection}
-                  onChange={(e) => setBindingDirection(e.target.value as 'read' | 'read_write')}
+                  onChange={(chosen) => setBindingDirection(chosen as 'read' | 'read_write')}
                 >
                   <option value="read_write">{t('providers.syncReadWrite')}</option>
                   <option value="read">{t('providers.syncRead')}</option>
-                </select>
+                </Select>
               </label>
               {(bindingAccountsData?.items ?? []).length > 1 && (
               <label className="flex flex-col text-[11px] text-muted">
                 {t('providers.account')}
-                <select
-                  className="mt-1 h-8 rounded-md border border-line2 bg-panel px-2 text-[11px]"
+                <Select
+                  className="mt-1"
                   value={bindingAccountID}
-                  onChange={(e) => setBindingAccountID(e.target.value)}
+                  onChange={setBindingAccountID}
                 >
                   <option value="">{t('providers.defaultAccount')}</option>
                   {(bindingAccountsData?.items ?? []).map((account) => (
@@ -1235,7 +1236,7 @@ export default function ProvidersPage() {
                       {account.login || account.email || account.id}
                     </option>
                   ))}
-                </select>
+                </Select>
               </label>
               )}
               </div>

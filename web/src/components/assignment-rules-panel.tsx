@@ -7,6 +7,7 @@ import { useWorkspace } from '../lib/workspace'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { Switch } from './ui/switch'
+import { Select } from './ui/select'
 
 export function AssignmentRulesPanel() {
   const { t } = useI18n()
@@ -98,17 +99,17 @@ export function AssignmentRulesPanel() {
         </label>
         <label className="text-[11px] text-muted">
           {t('providers.agent')}
-          <select className="mt-1 h-7 rounded-md border border-line2 bg-panel px-2 text-[11px]" value={agentId} onChange={(e) => setAgentId(e.target.value)}>
+          <Select size="sm" className="mt-1" value={agentId} onChange={setAgentId}>
             <option value="">-</option>
             {agents.map((agent) => <option key={agent.id} value={agent.id}>{agent.name}</option>)}
-          </select>
+          </Select>
         </label>
         <label className="text-[11px] text-muted">
           {t('providers.group')}
-          <select className="mt-1 h-7 rounded-md border border-line2 bg-panel px-2 text-[11px]" value={groupId} onChange={(e) => setGroupId(e.target.value)}>
+          <Select size="sm" className="mt-1" value={groupId} onChange={setGroupId}>
             <option value="">-</option>
             {groups.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}
-          </select>
+          </Select>
         </label>
         <label className="flex items-center gap-1.5 pb-1.5 text-[11px] text-muted">
           <Switch checked={autoDispatch} onChange={setAutoDispatch} />

@@ -3,6 +3,7 @@ import { Minus, Search, Sparkles, Square, X } from 'lucide-react'
 import { Window } from '@wailsio/runtime'
 import { useI18n } from '../lib/i18n'
 import type { WorkspaceMode } from '../lib/workspace'
+import { Select } from './ui/select'
 
 export function isDesktopRuntime(): boolean {
   return typeof window !== 'undefined' && Boolean((window as unknown as { wails?: unknown }).wails)
@@ -100,17 +101,18 @@ export function AppTopbar({
       <Brand nativeControls={nativeControls}>
         {/* With every workspace listed in the sidebar there is nothing to switch here. */}
         {workspaceMode === 'select' && (
-          <select
+          <Select
+            size="sm"
+            className="min-w-0 flex-1 max-w-none"
             value={workspaceId}
-            onChange={(event) => onWorkspace(event.target.value)}
+            onChange={onWorkspace}
             title={t('shell.workspaces')}
             style={desktop ? noDrag : undefined}
-            className="h-7 min-w-0 flex-1 rounded-md border border-line2 bg-panel px-2 text-[11.5px] text-fg"
           >
             {workspaces.map((workspace) => (
               <option key={workspace.id} value={workspace.id}>{workspace.name}</option>
             ))}
-          </select>
+          </Select>
         )}
       </Brand>
 

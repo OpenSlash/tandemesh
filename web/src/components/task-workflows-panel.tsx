@@ -6,6 +6,7 @@ import { api } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { Button } from './ui/button'
 import { cn } from '../lib/utils'
+import { Select } from './ui/select'
 
 export function TaskWorkflowsPanel({ taskId, workspaceId }: { taskId: string; workspaceId: string }) {
   const { t } = useI18n()
@@ -35,14 +36,15 @@ export function TaskWorkflowsPanel({ taskId, workspaceId }: { taskId: string; wo
         <span className="ml-auto text-[10px] text-muted">{t('runs.count', { count: runs.length })}</span>
       </div>
       <div className="mt-2 flex flex-wrap items-end gap-2">
-        <select
-          className="h-7 min-w-52 rounded-md border border-line2 bg-panel px-2 text-[11px]"
+        <Select
+          size="sm"
+          className="min-w-52"
           value={workflowId}
-          onChange={(e) => setWorkflowId(e.target.value)}
+          onChange={setWorkflowId}
         >
           <option value="">{t('taskWorkflows.select')}</option>
           {workflows.map((wf) => <option key={wf.id} value={wf.id}>{wf.name}</option>)}
-        </select>
+        </Select>
         <Button size="sm" variant="primary" disabled={!workflowId || start.isPending} onClick={() => start.mutate()}>
           <Play className="h-3 w-3" /> {t('common.start')}
         </Button>

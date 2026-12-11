@@ -2,6 +2,7 @@ import type { WorkflowNode } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
+import { Select } from './ui/select'
 
 export function WorkflowNodeBuilder({ nodes, onChange }: { nodes: WorkflowNode[]; onChange: (nodes: WorkflowNode[]) => void }) {
   const { t } = useI18n()
@@ -23,7 +24,7 @@ export function WorkflowNodeBuilder({ nodes, onChange }: { nodes: WorkflowNode[]
             <div className="flex flex-wrap items-end gap-1.5">
               <label className="text-[10px] text-muted">{t('workflows.id')}<Input className="mt-0.5 h-7 w-24" value={node.id} onChange={(e) => update(index, { id: e.target.value })} /></label>
               <label className="text-[10px] text-muted">{t('workflows.kind')}
-                <select className="mt-0.5 h-7 rounded border border-line2 bg-panel px-1 text-[11px]" value={node.kind} onChange={(e) => update(index, { kind: e.target.value as WorkflowNode['kind'] })}>
+                <Select size="sm" className="mt-0.5" value={node.kind} onChange={(chosen) => update(index, { kind: chosen as WorkflowNode['kind'] })}>
                   <option value="script">script</option>
                   <option value="parallel">parallel</option>
                   <option value="fanout">fanout</option>
@@ -32,7 +33,7 @@ export function WorkflowNodeBuilder({ nodes, onChange }: { nodes: WorkflowNode[]
                   <option value="gate">gate</option>
                   <option value="condition">condition</option>
                   <option value="workflow">workflow</option>
-                </select>
+                </Select>
               </label>
               <label className="text-[10px] text-muted">{t('workflows.nodeName')}<Input className="mt-0.5 h-7 w-32" value={node.name} onChange={(e) => update(index, { name: e.target.value })} /></label>
               {node.kind === 'script' && <label className="text-[10px] text-muted">{t('workflows.command')}<Input className="mt-0.5 h-7 w-64" value={node.command ?? ''} onChange={(e) => update(index, { command: e.target.value })} /></label>}

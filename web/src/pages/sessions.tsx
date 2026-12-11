@@ -12,6 +12,7 @@ import { Dialog, DialogContent, DialogTrigger } from '../components/ui/dialog'
 import { SessionDetail } from './session-detail'
 import { LiveSessionChat } from '../components/live-session-chat'
 import { usePagedList } from '../lib/use-paged'
+import { Select } from '../components/ui/select'
 
 function sessionState(status: string, lastRunStatus?: string) {
   if (status === 'closed') return 'closed'
@@ -231,10 +232,9 @@ export default function SessionsPage() {
                 }}
               >
                 <Input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t('sessions.title')} />
-                <select
+                <Select
                   value={selectedAgentId}
-                  onChange={(e) => setAgentId(e.target.value)}
-                  className="rounded-md border border-line2 bg-panel px-2 py-1.5 text-[12px] text-fg"
+                  onChange={setAgentId}
                 >
                   {agents.length === 0 && <option value="claude">claude</option>}
                   {agents.map((agent) => (
@@ -242,15 +242,14 @@ export default function SessionsPage() {
                       {agent.name} · {agent.backend}
                     </option>
                   ))}
-                </select>
+                </Select>
                 <div className="flex flex-col gap-2">
-                  <select
+                  <Select
                     value={repoChoice}
-                    onChange={(event) => {
-                      const value = event.target.value
-                      setRepoChoice(value)
+                    onChange={(chosen) => {
+                      setRepoChoice(chosen)
                       setWorktreeId('')
-                      const found = repositories.find((item) => item.repo === value)
+                      const found = repositories.find((item) => item.repo === chosen)
                       if (found) {
                         setRepo(found.repo)
                         setBase(found.baseRef || 'main')
@@ -259,7 +258,6 @@ export default function SessionsPage() {
                         setBase('main')
                       }
                     }}
-                    className="rounded-md border border-line2 bg-panel px-2 py-1.5 text-[12px] text-fg"
                   >
                     <option value="">{t('sessions.customRepo')}</option>
                     {repositories.map((item) => (
@@ -267,20 +265,18 @@ export default function SessionsPage() {
                         {item.repo} · {item.worktreeCount} worktree{item.worktreeCount === 1 ? '' : 's'}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                   {!repoChoice && (
                     <Input value={repo} onChange={(e) => setRepo(e.target.value)} placeholder={t('sessions.repoPlaceholder')} />
                   )}
                   {repo && (
-                    <select
+                    <Select
                       value={worktreeId}
-                      onChange={(event) => {
-                        const value = event.target.value
-                        setWorktreeId(value)
-                        const wt = worktrees.find((item) => item.id === value)
+                      onChange={(chosen) => {
+                        setWorktreeId(chosen)
+                        const wt = worktrees.find((item) => item.id === chosen)
                         if (wt) setBase(wt.baseRef || 'main')
                       }}
-                      className="rounded-md border border-line2 bg-panel px-2 py-1.5 text-[12px] text-fg"
                     >
                       <option value="">{t('sessions.newWorktree')}</option>
                       {worktrees.map((wt) => (
@@ -288,21 +284,21 @@ export default function SessionsPage() {
                           {wt.branch || wt.id} · {wt.status}
                         </option>
                       ))}
-                    </select>
+                    </Select>
                   )}
                   <Input value={base} onChange={(e) => setBase(e.target.value)} placeholder={t('sessions.baseRef')} disabled={Boolean(worktreeId)} />
                 </div>
                 <Input value={model} onChange={(e) => setModel(e.target.value)} placeholder={t('sessions.modelOverride')} />
-                <select value={reasoning} onChange={(e) => setReasoning(e.target.value)} className="rounded-md border border-line2 bg-panel px-2 py-1.5 text-[12px] text-fg">
+                <Select value={reasoning} onChange={setReasoning}>
                   <option value="">{t('sessions.reasoningDefault')}</option>
                   <option value="low">{t('sessions.reasoningLow')}</option>
                   <option value="medium">{t('sessions.reasoningMedium')}</option>
                   <option value="high">{t('sessions.reasoningHigh')}</option>
-                </select>
-                <select value={mode} onChange={(e) => setMode(e.target.value)} className="rounded-md border border-line2 bg-panel px-2 py-1.5 text-[12px] text-fg">
+                </Select>
+                <Select value={mode} onChange={setMode}>
                   <option value="chat">{t('sessions.chat')}</option>
                   <option value="terminal">{t('sessions.terminal')}</option>
-                </select>
+                </Select>
                 {create.error && <p className="text-[12px] text-err">{String(create.error.message)}</p>}
                 <div className="flex justify-end gap-2">
                   <Button type="button" variant="ghost" onClick={() => setOpen(false)}>{t('common.cancel')}</Button>

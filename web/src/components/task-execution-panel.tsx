@@ -9,6 +9,7 @@ import { stepLabel } from './status'
 import { cn } from '../lib/utils'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
+import { Select } from './ui/select'
 
 const execStates = new Set(['pending', 'ready', 'dispatched', 'completed', 'failed', 'blocked'])
 
@@ -143,12 +144,12 @@ export function TaskExecutionPanel({ taskId, runs, executionState }: { taskId: s
             {worktree.checkpointComment && <p className="text-muted">{worktree.checkpointComment}</p>}
             <div className="mt-2 flex gap-1.5">
               <Input value={checkpoint} onChange={(e) => setCheckpoint(e.target.value)} placeholder={t('task.checkpointPlaceholder')} />
-              <select value={workspaceStatus} onChange={(e) => setWorkspaceStatus(e.target.value)} className="rounded border border-line2 bg-panel px-1.5 py-0.5 text-[11px] text-muted">
+              <Select size="sm" value={workspaceStatus} onChange={setWorkspaceStatus}>
                 <option value="todo">{t('workspaceStatus.todo')}</option>
                 <option value="in-progress">{t('workspaceStatus.inProgress')}</option>
                 <option value="in-review">{t('workspaceStatus.inReview')}</option>
                 <option value="completed">{t('workspaceStatus.completed')}</option>
-              </select>
+              </Select>
               <Button size="sm" variant="ghost" disabled={!checkpoint || saveCheckpoint.isPending} onClick={() => saveCheckpoint.mutate(worktree.id)}>{t('common.save')}</Button>
             </div>
             <div className="flex justify-end gap-1.5">
@@ -218,12 +219,12 @@ export function TaskExecutionPanel({ taskId, runs, executionState }: { taskId: s
             <MessageSquare className="h-3.5 w-3.5" />
             {t('task.messages')}
           </h2>
-          <select value={targetRun} onChange={(e) => setTargetRun(e.target.value)} className="rounded border border-line2 bg-panel px-1.5 py-0.5 text-[11px] text-muted">
+          <Select size="sm" value={targetRun} onChange={setTargetRun}>
             <option value="">{t('task.recipientAll')}</option>
             {runs.map((run) => (
               <option key={run.id} value={run.id}>{run.agentId || run.id.slice(-8)}</option>
             ))}
-          </select>
+          </Select>
         </div>
         <div className="mt-2 max-h-40 space-y-1 overflow-auto">
           {messages.map((m) => (

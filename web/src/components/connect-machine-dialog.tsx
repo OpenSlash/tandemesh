@@ -6,6 +6,7 @@ import { useI18n } from '../lib/i18n'
 import { Button } from './ui/button'
 import { Dialog, DialogContent, DialogTrigger } from './ui/dialog'
 import { cn } from '../lib/utils'
+import { Select } from './ui/select'
 
 export type HostOS = 'windows' | 'macos' | 'linux'
 
@@ -123,10 +124,11 @@ export function ConnectMachineDialog({
             <Terminal className="h-3.5 w-3.5 text-muted" />
             {t('machines.connectCommand')}
             {lanHosts.length > 1 && baseURL !== info?.baseUrl ? (
-              <select
+              <Select
+                size="sm"
+                className="ml-auto"
                 value={baseURL}
-                onChange={(e) => setPicked(e.target.value)}
-                className="ml-auto h-6 rounded border border-line bg-panel px-1 text-[11px] font-normal"
+                onChange={setPicked}
                 title={t('machines.planeAddress')}
               >
                 {lanHosts.map((h) => (
@@ -134,7 +136,7 @@ export function ConnectMachineDialog({
                     {h.host} ({h.name})
                   </option>
                 ))}
-              </select>
+              </Select>
             ) : null}
           </div>
           <div className="mt-2 rounded-md bg-[#111] p-3">

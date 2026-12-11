@@ -19,6 +19,7 @@ import { Dialog, DialogContent, DialogTrigger } from '../components/ui/dialog'
 import { TaskStatusBadge, taskStatusDot } from '../components/status'
 import { Markdown } from '../components/markdown'
 import { PendingDecision } from '../components/task-execution-panel'
+import { Select } from '../components/ui/select'
 
 const TABS = [
   { value: '', labelKey: 'common.all' },
@@ -207,17 +208,17 @@ export default function TasksPage() {
                 {allScope && (
                   <label className="text-[12px] text-muted">
                     {t('tasks.newTaskWorkspace')}
-                    <select
-                      className="mt-1 h-8 w-full rounded-md border border-line2 bg-panel px-2 text-[13px]"
+                    <Select
+                      className="mt-1"
                       value={newWorkspace || workspaceId}
-                      onChange={(e) => setNewWorkspace(e.target.value)}
+                      onChange={setNewWorkspace}
                     >
                       {workspaces.map((w) => (
                         <option key={w.id} value={w.id}>
                           {w.name}
                         </option>
                       ))}
-                    </select>
+                    </Select>
                   </label>
                 )}
                 <label className="text-[12px] text-muted">
@@ -257,10 +258,10 @@ export default function TasksPage() {
           <p className="mt-0.5 text-[12px] text-muted">{t('tasks.subtitle')}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <select
+          <Select
+            size="sm"
             value={activeView}
-            onChange={(e) => applyView(e.target.value)}
-            className="h-7 rounded-md border border-line2 bg-panel px-1.5 text-[11.5px] text-muted"
+            onChange={applyView}
           >
             <option value="">{t('tasks.views')}</option>
             {views.map((v) => (
@@ -268,7 +269,7 @@ export default function TasksPage() {
                 {v.name}
               </option>
             ))}
-          </select>
+          </Select>
           {activeView && (
             <>
               <button
@@ -345,10 +346,10 @@ export default function TasksPage() {
               </form>
             </DialogContent>
           </Dialog>
-          <select
+          <Select
+            size="sm"
             value={provider}
-            onChange={(e) => setProvider(e.target.value)}
-            className="h-7 rounded-md border border-line2 bg-panel px-1.5 text-[11.5px] text-muted"
+            onChange={setProvider}
           >
             <option value="">{t('tasks.filterSource')}</option>
             {sources.map((source) => (
@@ -356,20 +357,20 @@ export default function TasksPage() {
                 {source === 'automation' ? t('tasks.sourceAutomation') : source === 'manual' ? t('tasks.sourceManual') : source}
               </option>
             ))}
-          </select>
-          <select
+          </Select>
+          <Select
+            size="sm"
             value={type}
-            onChange={(e) => setType(e.target.value)}
-            className="h-7 rounded-md border border-line2 bg-panel px-1.5 text-[11.5px] text-muted"
+            onChange={setType}
           >
             <option value="">{t('tasks.filterType')}</option>
             <option value="issue">Issue</option>
             <option value="pull_request">Pull request</option>
-          </select>
-          <select
+          </Select>
+          <Select
+            size="sm"
             value={iteration}
-            onChange={(e) => setIteration(e.target.value)}
-            className="h-7 rounded-md border border-line2 bg-panel px-1.5 text-[11.5px] text-muted"
+            onChange={setIteration}
           >
             <option value="">{t('nav.iterations')}</option>
             {iterations.map((it) => (
@@ -377,7 +378,7 @@ export default function TasksPage() {
                 {it.name}
               </option>
             ))}
-          </select>
+          </Select>
           <input
             value={label}
             onChange={(e) => setLabel(e.target.value)}
@@ -775,7 +776,7 @@ function TaskDrawer({ id, onClose }: { id: string; onClose: () => void }) {
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <ExecutorSelect
-            className="h-7 rounded border border-line2 bg-panel px-2 text-[11px]"
+            size="sm"
             agents={agentsData?.items ?? []}
             groups={groupsData?.items ?? []}
             value={{ agentId: agent, groupId: group }}

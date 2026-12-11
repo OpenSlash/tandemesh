@@ -5,7 +5,7 @@ import { cn } from '../lib/utils'
 import { Button } from './ui/button'
 import { TranscriptBlocks } from './transcript'
 import { Composer } from './composer'
-import { Picker } from './host-select'
+import { Picker } from './ui/select'
 
 type ChatMessage = {
   id: number

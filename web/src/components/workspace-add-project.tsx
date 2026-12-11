@@ -6,6 +6,7 @@ import { Button } from './ui/button'
 import { ResourcePicker, connectionScope, type ResourceSelection } from './resource-picker'
 import { useI18n } from '../lib/i18n'
 import { errorMessage } from '../lib/errors'
+import { Select } from './ui/select'
 
 export function WorkspaceAddProject({
   workspaceId,
@@ -53,11 +54,11 @@ export function WorkspaceAddProject({
         <div className="flex flex-col gap-3">
           <label className="text-[12px] text-muted">
             {t('addProject.connection')}
-            <select
-              className="mt-1 h-8 w-full rounded-md border border-line2 bg-panel px-2 text-[12px]"
+            <Select
+              className="mt-1"
               value={connectionId}
-              onChange={(e) => {
-                setConnectionId(e.target.value)
+              onChange={(chosen) => {
+                setConnectionId(chosen)
                 setMessage('')
               }}
             >
@@ -67,7 +68,7 @@ export function WorkspaceAddProject({
                   {item.name || item.provider} · {item.provider}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
 
           {connection && (

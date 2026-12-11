@@ -1,6 +1,7 @@
 import { useSearchParams } from 'react-router-dom'
 import { useWorkspace } from '../lib/workspace'
 import { useI18n } from '../lib/i18n'
+import { Select } from './ui/select'
 
 export function WorkspaceFilter() {
   const { t } = useI18n()
@@ -9,17 +10,17 @@ export function WorkspaceFilter() {
   const selected = searchParams.get('workspace') || 'all'
 
   return (
-    <select
+    <Select
+      size="sm"
       value={selected}
-      onChange={(event) => {
+      onChange={(chosen) => {
         const next = new URLSearchParams(searchParams)
         next.delete('scope')
-        if (event.target.value === 'all') next.delete('workspace')
-        else next.set('workspace', event.target.value)
+        if (chosen === 'all') next.delete('workspace')
+        else next.set('workspace', chosen)
         setSearchParams(next)
       }}
       title={t('common.allWorkspaces')}
-      className="h-7 rounded-md border border-line2 bg-panel px-2 text-[11.5px] text-fg"
     >
       <option value="all">{t('common.allWorkspaces')}</option>
       {workspaces.map((workspace) => (
@@ -27,6 +28,6 @@ export function WorkspaceFilter() {
           {workspace.name}
         </option>
       ))}
-    </select>
+    </Select>
   )
 }

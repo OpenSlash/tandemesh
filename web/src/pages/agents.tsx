@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Bot, Check, ChevronDown, Plus, Trash2, AlertTriangle } from 'lucide-react'
+import { Bot, Plus, Trash2, AlertTriangle } from 'lucide-react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { api, type Agent, type Machine } from '../lib/api'
 import { useI18n } from '../lib/i18n'
@@ -12,6 +12,7 @@ import { AgentIcon, registryIdsByBackend, runtimeNamesById } from '../components
 import { OsIcon, StatusDot } from '../components/host-select'
 import { AgentTabs } from '../components/agent-tabs'
 import { isLocalHost } from '../lib/hosts'
+import { Picker, Select } from '../components/ui/select'
 
 const MODEL_OPTIONS: Record<string, string[]> = {
   claude: ['claude-sonnet-4-5', 'claude-opus-4-1', 'claude-haiku-4-5'],
@@ -259,15 +260,15 @@ export default function AgentsPage() {
             </div>
             <label className="text-[12px] text-muted">
               {t('agents.context')}
-              <select
-                className="mt-1 w-full rounded-md border border-line2 bg-panel px-2 py-1.5 text-[12px] text-fg"
+              <Select
+                className="mt-1"
                 value={editSessionMode}
-                onChange={(e) => setEditSessionMode(e.target.value as 'off' | 'task' | 'agent')}
+                onChange={(chosen) => setEditSessionMode(chosen as 'off' | 'task' | 'agent')}
               >
                 <option value="off">{t('agents.contextOff')}</option>
                 <option value="task">{t('agents.contextTask')}</option>
                 <option value="agent">{t('agents.contextAgent')}</option>
-              </select>
+              </Select>
             </label>
             <label className="text-[12px] text-muted">
               {t('agents.env')}
@@ -414,15 +415,15 @@ export function NewAgentDialog({ trigger, onCreated }: { trigger: ReactNode; onC
           </div>
           <label className="text-[12px] text-muted">
             {t('agents.context')}
-            <select
-              className="mt-1 w-full rounded-md border border-line2 bg-panel px-2 py-1.5 text-[12px] text-fg"
+            <Select
+              className="mt-1"
               value={sessionMode}
-              onChange={(e) => setSessionMode(e.target.value as 'off' | 'task' | 'agent')}
+              onChange={(chosen) => setSessionMode(chosen as 'off' | 'task' | 'agent')}
             >
               <option value="off">{t('agents.contextOff')}</option>
               <option value="task">{t('agents.contextTask')}</option>
               <option value="agent">{t('agents.contextAgent')}</option>
-            </select>
+            </Select>
             <p className="mt-1 text-[10.5px] text-muted/60">{t('agents.contextHint')}</p>
           </label>
           {create.error && <p className="text-[12px] text-err">{String(create.error.message)}</p>}
@@ -491,18 +492,6 @@ function BackendHostSelect({
   onChange: (backend: string, machineId: string) => void
 }) {
   const { t } = useI18n()
-  const [open, setOpen] = useState(false)
-  const rootRef = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!open) return
-    const close = (event: MouseEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false)
-    }
-    // Escape is left to the surrounding dialog, which closes on it.
-    document.addEventListener('mousedown', close)
-    return () => document.removeEventListener('mousedown', close)
-  }, [open])
-
   const groups = machines
     .filter((machine) => machine.status === 'online' || machine.id === machineId)
     .map((machine) => ({
@@ -518,54 +507,36 @@ function BackendHostSelect({
   const selectedHost = groups.find((group) => group.id === machineId)
   const icon = (value: string) => <AgentIcon registryId={registryIds.get(value)} name={value} className="h-3.5 w-3.5" />
 
+  const options = sections.flatMap((section) =>
+    section.backends.map((id) => ({
+      value: `${section.id}::${id}`,
+      label: nameOf(id),
+      icon: icon(id),
+      detail: `· ${section.machine ? section.label : t('agents.anyHost')}`,
+      group: {
+        id: section.id || 'any',
+        label: (
+          <>
+            {section.machine && <OsIcon labels={section.machine.labels} className="h-3 w-3" />}
+            <span className="truncate">{section.label}</span>
+            {section.machine && <StatusDot online={section.machine.status === 'online'} />}
+          </>
+        ),
+      },
+    })),
+  )
+
   return (
-    <div ref={rootRef} className="relative mt-1">
-      <button
-        type="button"
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        onClick={() => setOpen((value) => !value)}
-        className="flex h-8 w-full items-center gap-2 rounded-md border border-line2 bg-panel px-2 text-left text-[13px] text-fg"
-      >
-        {icon(backend)}
-        <span className="truncate">{nameOf(backend)}</span>
-        <span className="truncate text-[11.5px] text-muted">· {selectedHost?.label ?? t('agents.anyHost')}</span>
-        <ChevronDown className="ml-auto h-3.5 w-3.5 shrink-0 text-muted" />
-      </button>
-      {open && (
-        <div role="listbox" className="absolute z-50 mt-1 max-h-72 w-full overflow-y-auto rounded-md border border-line2 bg-panel py-1 shadow-lg">
-          {sections.map((section) => (
-            <div key={section.id || 'any'}>
-              <p className="flex items-center gap-1.5 px-2 pb-0.5 pt-1.5 text-[10px] uppercase tracking-wider text-muted/70">
-                {section.machine && <OsIcon labels={section.machine.labels} className="h-3 w-3" />}
-                <span className="truncate">{section.label}</span>
-                {section.machine && <StatusDot online={section.machine.status === 'online'} />}
-              </p>
-              {section.backends.map((value) => {
-                const selected = value === backend && section.id === (selectedHost ? machineId : '')
-                return (
-                  <button
-                    key={`${section.id}::${value}`}
-                    type="button"
-                    role="option"
-                    aria-selected={selected}
-                    onClick={() => {
-                      onChange(value, section.id)
-                      setOpen(false)
-                    }}
-                    className={`flex w-full items-center gap-2 px-2 py-1.5 text-left text-[12.5px] hover:bg-panel2 ${selected ? 'bg-panel2 text-fg' : 'text-fg/90'}`}
-                  >
-                    {icon(value)}
-                    {nameOf(value)}
-                    {selected && <Check className="ml-auto h-3.5 w-3.5 text-accent2" />}
-                  </button>
-                )
-              })}
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
+    <Picker
+      className="mt-1"
+      value={`${selectedHost ? machineId : ''}::${backend}`}
+      options={options}
+      placeholder={nameOf(backend)}
+      onChange={(next) => {
+        const [host, ...id] = next.split('::')
+        onChange(id.join('::'), host)
+      }}
+    />
   )
 }
 
@@ -588,10 +559,10 @@ function ModelSelect({
   const options = MODEL_OPTIONS[backend] ?? []
   return (
     <>
-      <select
-        className="mt-1 h-8 w-full rounded-md border border-line2 bg-panel px-2 text-[13px]"
+      <Select
+        className="mt-1"
         value={value}
-        onChange={(event) => onChange(event.target.value)}
+        onChange={onChange}
       >
         <option value="">{t('agents.defaultModel')} · {backendName}</option>
         {options.map((option) => (
@@ -600,7 +571,7 @@ function ModelSelect({
           </option>
         ))}
         <option value="__custom">{t('agents.customModel')}</option>
-      </select>
+      </Select>
       {value === '__custom' && (
         <Input
           className="mt-1"
