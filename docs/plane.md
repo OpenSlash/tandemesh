@@ -1,6 +1,6 @@
 # Where the plane runs
 
-The plane holds your setup (workspaces, agents, integrations, automations, workflows, tasks) and
+The plane holds your setup (workspaces, agents, integrations, automations, tasks) and
 the run history. Machines connect to it; they never need to reach each other.
 
 | Option | Good for | Machines reach it over |
@@ -76,7 +76,7 @@ Only `http://` addresses work here; WireGuard already encrypts the traffic.
 this computer you can bring its data along:
 
 - **Move this computer's data to the remote plane** copies the setup: workspaces, agents,
-  integrations and their credentials, automations, workflows, skills and tasks.
+  integrations and their credentials, automations, skills and tasks.
 - **Include run and conversation history** also copies runs, sessions and conversations.
 
 Things to know:

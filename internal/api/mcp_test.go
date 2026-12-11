@@ -153,7 +153,7 @@ func TestMCPToolsActWithTheCallersCredentials(t *testing.T) {
 	}
 }
 
-func TestMCPToolsManageAutomationsAndWorkflows(t *testing.T) {
+func TestMCPToolsManageAutomations(t *testing.T) {
 	ts := newTestServer(t)
 	c := &mcpClient{t: t, url: ts.URL}
 	if _, errText := c.tool("create_automation", map[string]any{"name": "x", "agentId": "claude"}); !strings.Contains(errText, "schedule") {
@@ -172,31 +172,6 @@ func TestMCPToolsManageAutomationsAndWorkflows(t *testing.T) {
 	list, _ := c.tool("list_automations", map[string]any{})
 	if len(list.([]any)) != 1 {
 		t.Fatalf("list_automations = %v", list)
-	}
-
-	wf, errText := c.tool("create_workflow", map[string]any{"name": "Ship", "nodes": []map[string]any{
-		{"id": "gate", "kind": "gate", "name": "Approve", "needs": []string{"test"}},
-		{"id": "build", "kind": "script", "command": "make build"},
-		{"id": "test", "kind": "script", "command": "make test", "needs": []string{"build"}},
-	}})
-	if errText != "" {
-		t.Fatal(errText)
-	}
-	x := map[string]float64{}
-	for _, n := range wf.(map[string]any)["nodes"].([]any) {
-		node := n.(map[string]any)
-		x[node["id"].(string)] = node["position"].(map[string]any)["x"].(float64)
-	}
-	if !(x["build"] < x["test"] && x["test"] < x["gate"]) {
-		t.Fatalf("layout does not follow the flow: %v", x)
-	}
-	wfID := wf.(map[string]any)["id"].(string)
-	renamed, errText := c.tool("update_workflow", map[string]any{"id": wfID, "name": "Ship it"})
-	if errText != "" || renamed.(map[string]any)["name"] != "Ship it" || len(renamed.(map[string]any)["nodes"].([]any)) != 3 {
-		t.Fatalf("update_workflow = %v %s", renamed, errText)
-	}
-	if _, errText := c.tool("create_workflow", map[string]any{"name": "Bad", "nodes": []map[string]any{{"id": "a", "kind": "script"}}}); !strings.Contains(errText, "needs a command") {
-		t.Fatalf("invalid workflow = %q", errText)
 	}
 }
 

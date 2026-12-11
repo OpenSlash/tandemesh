@@ -20,7 +20,6 @@ import { PendingDecision, TaskExecutionPanel } from '../components/task-executio
 import { TaskDiffPanel } from '../components/task-diff-panel'
 import { Fold } from '../components/fold'
 import { Markdown } from '../components/markdown'
-import { TaskWorkflowsPanel } from '../components/task-workflows-panel'
 import { TaskSessionsPanel } from '../components/task-sessions-panel'
 import { Select } from '../components/ui/select'
 import { confirmAction } from '../components/ui/ask'
@@ -943,8 +942,6 @@ export default function TaskDetailPage() {
 
                 <Fold title={t('task.foldSessions')} hint={t('task.foldSessionsHint')}>
                   <TaskSessionsPanel taskId={id} workspaceId={task.workspaceId} />
-
-                  <TaskWorkflowsPanel taskId={id} workspaceId={task.workspaceId} />
                 </Fold>
 
                 <Fold title={t('task.command')} hint={t('task.commandHint')}>

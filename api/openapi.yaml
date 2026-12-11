@@ -560,93 +560,6 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Run" }
         "422": { description: The automation's precheck declined }
-  /api/v1/workflows:
-    get:
-      summary: List workflows
-      parameters:
-        - { name: workspace, in: query, schema: { type: string } }
-      responses:
-        "200":
-          description: Workflows
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  items: { type: array, items: { $ref: "#/components/schemas/Workflow" } }
-    post:
-      summary: Create a workflow
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/WorkflowRequest" }
-      responses:
-        "201":
-          description: Created
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Workflow" }
-        "400": { description: "Invalid graph: missing fields per node kind, duplicate ids, dangling references or a cycle" }
-        "403": { description: "Script and parallel steps run on the plane host: adding or changing one needs an owner or admin, and an assistant token may not" }
-  /api/v1/workflows/{id}:
-    get:
-      summary: Get a workflow
-      parameters:
-        - { name: id, in: path, required: true, schema: { type: string } }
-      responses:
-        "200":
-          description: Workflow
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Workflow" }
-        "404": { description: Not found }
-    put:
-      summary: Replace a workflow's name, description and nodes
-      parameters:
-        - { name: id, in: path, required: true, schema: { type: string } }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/WorkflowRequest" }
-      responses:
-        "200":
-          description: Updated
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Workflow" }
-        "403": { description: "Script and parallel steps run on the plane host: adding or changing one needs an owner or admin, and an assistant token may not" }
-  /api/v1/workflows/{id}/runs:
-    post:
-      summary: Run a workflow
-      parameters:
-        - { name: id, in: path, required: true, schema: { type: string } }
-      requestBody:
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                taskId: { type: string, description: Required when the workflow has agent steps }
-      responses:
-        "202":
-          description: Started
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/WorkflowRun" }
-  /api/v1/workflow-runs/{id}:
-    get:
-      summary: Get a workflow run and the state of each step
-      parameters:
-        - { name: id, in: path, required: true, schema: { type: string } }
-      responses:
-        "200":
-          description: Workflow run
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/WorkflowRun" }
-        "404": { description: Not found }
   /api/v1/connections:
     get:
       summary: Connected trackers and other systems
@@ -1792,7 +1705,7 @@ paths:
       summary: Export this plane's setup for another plane
       description: |
         Returns a migration bundle: workspaces, agents, groups, connections,
-        credentials, rules, automations, workflows, skills and tasks, plus
+        credentials, rules, automations, skills and tasks, plus
         run and conversation history when history is true. Credentials are
         re-encrypted with the passphrase. Machines, worktrees, terminals,
         mobile tokens, sync state and the audit log are not exported.
@@ -2020,25 +1933,6 @@ paths:
                 type: object
                 properties:
                   documents: { type: array, items: { type: object } }
-                  nextCursor: { $ref: "#/components/schemas/NextCursor" }
-        "400": { description: Invalid cursor }
-  /api/v1/workflow-runs:
-    get:
-      summary: List workflow runs, newest first
-      parameters:
-        - { name: workspace, in: query, schema: { type: string } }
-        - { name: task, in: query, schema: { type: string } }
-        - { $ref: "#/components/parameters/Limit" }
-        - { $ref: "#/components/parameters/Cursor" }
-      responses:
-        "200":
-          description: Workflow runs
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  items: { type: array, items: { $ref: "#/components/schemas/WorkflowRun" } }
                   nextCursor: { $ref: "#/components/schemas/NextCursor" }
         "400": { description: Invalid cursor }
   /api/v1/search:
@@ -2532,76 +2426,6 @@ components:
         precheck: { type: string }
         missedGraceSeconds: { type: integer }
         reuseSession: { type: boolean }
-    WorkflowNode:
-      type: object
-      required: [id, kind]
-      properties:
-        id: { type: string }
-        kind: { type: string, enum: [agent, fanout, merge, script, parallel, condition, gate, workflow] }
-        name: { type: string }
-        agentId: { type: string }
-        agentIds: { type: array, items: { type: string } }
-        prompt: { type: string }
-        command: { type: string }
-        commands: { type: array, items: { type: string } }
-        when: { type: string }
-        workflowId: { type: string }
-        needs: { type: array, items: { type: string } }
-        next: { type: string }
-        onFail: { type: string }
-        retries: { type: integer }
-        retryDelaySeconds: { type: integer }
-        timeoutSeconds: { type: integer }
-        role: { type: string }
-        model: { type: string }
-        position:
-          type: object
-          properties:
-            x: { type: number }
-            y: { type: number }
-    Workflow:
-      type: object
-      properties:
-        id: { type: string }
-        workspaceId: { type: string }
-        name: { type: string }
-        description: { type: string }
-        nodes: { type: array, items: { $ref: "#/components/schemas/WorkflowNode" } }
-        createdAt: { type: string, format: date-time }
-        updatedAt: { type: string, format: date-time }
-    WorkflowRequest:
-      type: object
-      required: [name, nodes]
-      properties:
-        workspaceId: { type: string }
-        name: { type: string }
-        description: { type: string }
-        nodes: { type: array, items: { $ref: "#/components/schemas/WorkflowNode" } }
-    WorkflowRun:
-      type: object
-      properties:
-        id: { type: string }
-        workflowId: { type: string }
-        workspaceId: { type: string }
-        taskId: { type: string }
-        status: { type: string, enum: [running, waiting, succeeded, failed, cancelled] }
-        currentNode: { type: string }
-        error: { type: string }
-        nodes:
-          type: array
-          items:
-            type: object
-            properties:
-              nodeId: { type: string }
-              kind: { type: string }
-              name: { type: string }
-              status: { type: string, enum: [pending, running, waiting, succeeded, failed, skipped] }
-              error: { type: string }
-              runId: { type: string }
-              startedAt: { type: string, format: date-time }
-              finishedAt: { type: string, format: date-time }
-        createdAt: { type: string, format: date-time }
-        updatedAt: { type: string, format: date-time }
     Connection:
       type: object
       properties:

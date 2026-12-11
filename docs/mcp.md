@@ -2,15 +2,14 @@
 
 The plane serves the [Model Context Protocol](https://modelcontextprotocol.io) at
 `/api/v1/mcp` (Streamable HTTP), so an AI assistant can set Tandemesh up and run it for you:
-"create a workspace for payments", "add a reviewer agent on Claude", "schedule a weekly summary",
-"draw a workflow where two agents review in parallel before a human approves".
+"create a workspace for payments", "add a reviewer agent on Claude", "schedule a weekly summary".
 
 | Tools for | What they do |
 |---|---|
 | Overview | workspaces, online machines and their runtimes, active and failed runs, stuck tasks, pending approvals |
 | Workspaces, agents, machines | list and create workspaces; create and change agents; see runtimes per machine |
 | Tasks and runs | list, create, assign, move and comment on tasks; start, inspect and cancel runs |
-| Automations and workflows | scheduled and event automations; draw, change and run workflows |
+| Automations | scheduled and event automations |
 | Repositories and projects | see what each workspace has bound; bind more to it, or unbind them |
 | Integrations and approvals | see what is connected and how to connect more; decide pending tool calls |
 
@@ -69,7 +68,6 @@ Once connected, ask your assistant things like:
 - "Bind the acme/api and acme/web repositories to the payments workspace."
 - "Create a reviewer agent on Claude for the payments workspace."
 - "Every weekday at 9, have the triage agent go through new issues."
-- "Draw a workflow: Claude implements, Claude and Codex review in parallel, a human approves."
 - "Move the refund rounding task to in progress and assign it to the reviewer."
 
 The assistant sees tool results as JSON and links ids between tools, so it can chain these

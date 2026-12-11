@@ -18,7 +18,7 @@ var taskOwned = []string{
 
 // taskReferenced are execution facts that outlive the task: they lose the
 // link but stay in the history.
-var taskReferenced = []string{"runs", "agent_messages", "worktrees", "agent_sessions", "workflow_runs"}
+var taskReferenced = []string{"runs", "agent_messages", "worktrees", "agent_sessions"}
 
 // DeleteLocalTask removes a task created in Tandemesh and what belongs to
 // it. Runs and other execution records stay, unlinked. A task synced from a

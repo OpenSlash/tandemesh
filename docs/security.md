@@ -7,8 +7,8 @@ are. To report a vulnerability, see [SECURITY.md](../SECURITY.md).
 
 - **The plane** holds execution records: runs, events, machines, agents, approvals, the audit
   log, and the credentials you connect, encrypted. It does not run agents. The one thing it
-  does run is shell commands that you write yourself: workflow script steps and automation
-  prechecks (see [Commands on the plane](#commands-on-the-plane)).
+  does run is shell commands that you write yourself: automation prechecks
+  (see [Commands on the plane](#commands-on-the-plane)).
 - **agentd** runs on each machine. It holds your code, the worktrees and the agent processes.
   Agents run there as the user agentd runs as.
 - **The desktop app** starts a plane and an agentd on your computer and shows the console.
@@ -60,8 +60,7 @@ encrypted with TLS.
 
 ## Commands on the plane
 
-Workflow script and parallel steps and automation prechecks run as shell commands on the
-plane's host, as the user the plane runs as. They are not sandboxed. So:
+Automation prechecks run as shell commands on the plane's host, as the user the plane runs as. They are not sandboxed. So:
 
 - only a workspace owner or admin can add or change one;
 - an assistant cannot, even acting for an owner, because it reads untrusted content and could

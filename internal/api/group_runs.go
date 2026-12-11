@@ -981,11 +981,30 @@ func (s *Server) runResult(ctx context.Context, runID, who string) (string, bool
 	if run.Status != domain.RunSucceeded {
 		return "", true, fmt.Errorf("%s's run %s %s", who, runID, run.Status)
 	}
-	output := ""
-	if artifacts := s.agentRunArtifacts(ctx, runID); len(artifacts) > 0 {
-		output = artifacts[0].Content
+	return s.agentOutput(ctx, runID), true, nil
+}
+
+// agentOutput is what the agent said in a run, or the end of it when long.
+func (s *Server) agentOutput(ctx context.Context, runID string) string {
+	const most = 64 * 1024
+	events, err := s.store.ListEventsTail(ctx, runID, 500)
+	if err != nil {
+		return ""
 	}
-	return output, true, nil
+	var said []string
+	for _, event := range events {
+		if event.Type != "agent.message.complete" {
+			continue
+		}
+		if role, _ := event.Payload["role"].(string); role != "assistant" {
+			continue
+		}
+		if text, _ := event.Payload["text"].(string); text != "" {
+			said = append(said, text)
+		}
+	}
+	out := strings.Join(said, "\n\n")
+	return out[max(0, len(out)-most):]
 }
 
 // assignmentResults quotes each finished part for the next prompt. done is
@@ -1023,7 +1042,7 @@ func (s *Server) memberRun(ctx context.Context, gr *domain.GroupRun, task *domai
 	if err != nil {
 		return nil, err
 	}
-	run, err := s.newTaskRun(ctx, task, agentID, role, gr.Repo, h.base, h.branch, prompt, "")
+	run, err := s.newTaskRun(ctx, task, agentID, role, gr.Repo, h.base, h.branch, prompt)
 	if err != nil {
 		return nil, err
 	}

@@ -897,29 +897,6 @@ export interface Automation {
   createdAt: string
 }
 
-export interface WorkflowNode {
-  id: string
-  kind: 'script' | 'parallel' | 'fanout' | 'merge' | 'gate' | 'agent' | 'workflow' | 'condition'
-  name: string
-  agentId?: string
-  agentIds?: string[]
-  agents?: { agentId: string; prompt?: string; model?: string; role?: string }[]
-  role?: string
-  model?: string
-  workflowId?: string
-  prompt?: string
-  command?: string
-  commands?: string[]
-  when?: string
-  next?: string
-  needs?: string[]
-  position?: { x: number; y: number }
-  onFail?: string
-  retries?: number
-  retryDelaySeconds?: number
-  timeoutSeconds?: number
-}
-
 export interface UsageTotals {
   runs: number
   /** The runs whose agent said what it spent. */
@@ -944,56 +921,6 @@ export interface ACPRegistryEntry {
   repository?: string
   website?: string
   license?: string
-}
-export interface WorkflowTemplate {
-  id: string
-  name: string
-  description: string
-  nodes: WorkflowNode[]
-}
-
-export interface Workflow {
-  id: string
-  workspaceId: string
-  name: string
-  description: string
-  nodes: WorkflowNode[]
-  createdAt: string
-  updatedAt: string
-}
-
-export interface WorkflowArtifact {
-  name: string
-  path: string
-  size: number
-  content?: string
-}
-
-export interface WorkflowNodeRun {
-  nodeId: string
-  kind: string
-  name: string
-  status: string
-  output?: string
-  error?: string
-  runId?: string
-  childRunIds?: string[]
-  artifacts?: WorkflowArtifact[]
-  startedAt?: string
-  finishedAt?: string
-}
-
-export interface WorkflowRun {
-  id: string
-  workflowId: string
-  workspaceId: string
-  taskId?: string
-  status: string
-  currentNode?: string
-  nodes: WorkflowNodeRun[]
-  error?: string
-  createdAt: string
-  updatedAt: string
 }
 export interface UnifiedAutomation {
   id: string
@@ -1963,29 +1890,8 @@ export const api = {
     request<{ ok: boolean; error?: string }>(`/api/v1/providers/${encodeURIComponent(id)}/probe`, {
       method: 'POST',
     }),
-  workflowTemplates: () => request<List<WorkflowTemplate>>('/api/v1/workflow-templates'),
   acpRegistry: (q = '') => request<{ items: ACPRegistryEntry[]; fetchedAt: string }>(`/api/v1/acp/registry?q=${encodeURIComponent(q)}`),
   usage: (workspace: string, days = 30) => request<UsageSummary>(`/api/v1/usage?workspace=${workspace}&days=${days}`),
-  workflows: (workspace: string) =>
-    request<List<Workflow>>(`/api/v1/workflows?workspace=${workspace}`),
-  createWorkflow: (body: { workspaceId: string; name: string; description?: string; nodes: WorkflowNode[] }) =>
-    request<Workflow>('/api/v1/workflows', { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(body) }),
-  updateWorkflow: (id: string, body: { workspaceId: string; name: string; description?: string; nodes: WorkflowNode[] }) =>
-    request<Workflow>(`/api/v1/workflows/${id}`, { method: 'PUT', headers: JSON_HEADERS, body: JSON.stringify(body) }),
-  deleteWorkflow: (id: string) =>
-    request<void>(`/api/v1/workflows/${id}`, { method: 'DELETE' }),
-  startWorkflow: (id: string, body: { taskId?: string }) =>
-    request<WorkflowRun>(`/api/v1/workflows/${id}/runs`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(body) }),
-  workflowRuns: (workspace: string, task?: string) =>
-    request<List<WorkflowRun>>(`/api/v1/workflow-runs?workspace=${workspace}${task ? `&task=${encodeURIComponent(task)}` : ''}`),
-  workflowRun: (id: string) =>
-    request<WorkflowRun>(`/api/v1/workflow-runs/${id}`),
-  retryWorkflowRun: (id: string, nodeId?: string) =>
-    request<WorkflowRun>(`/api/v1/workflow-runs/${id}/retry`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ nodeId }) }),
-  cancelWorkflowRun: (id: string) =>
-    request<WorkflowRun>(`/api/v1/workflow-runs/${id}/cancel`, { method: 'POST' }),
-  gateWorkflowRun: (id: string, body: { nodeId?: string; action: 'approve' | 'reject' | 'retry'; target?: string; note?: string }) =>
-    request<WorkflowRun>(`/api/v1/workflow-runs/${id}/gate`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(body) }),
   automations: (workspace: string) =>
     request<List<UnifiedAutomation>>(`/api/v1/automations?workspace=${workspace}`),
   createAutomation: (body: {

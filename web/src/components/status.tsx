@@ -22,8 +22,8 @@ export function statusLabel(t: TFunction, status: string): string {
   return label === key ? status : label
 }
 
-// stepLabel names the state of work that is not an approval: a dispatch,
-// workflow or node that is pending has only not started yet.
+// stepLabel names the state of work that is not an approval: a dispatch
+// that is pending has only not started yet.
 export function stepLabel(t: TFunction, status: string): string {
   return statusLabel(t, status === 'pending' ? 'queued' : status)
 }

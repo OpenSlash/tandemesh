@@ -17,15 +17,14 @@ var taskMirrorTables = []string{
 }
 
 // PruneUnboundTask removes a synced task its workspace no longer binds. A
-// task with execution history (runs, sessions, dispatches or workflow runs)
+// task with execution history (runs, sessions or dispatches)
 // is kept and marked unbound instead, so that history stays reachable.
 func (s *Store) PruneUnboundTask(ctx context.Context, id string) (deleted bool, err error) {
 	var executed bool
 	err = s.db.QueryRowContext(ctx, `SELECT
 		EXISTS (SELECT 1 FROM runs WHERE task_id = ?) OR
 		EXISTS (SELECT 1 FROM agent_sessions WHERE task_id = ?) OR
-		EXISTS (SELECT 1 FROM dispatches WHERE task_id = ?) OR
-		EXISTS (SELECT 1 FROM workflow_runs WHERE task_id = ?)`, id, id, id, id).Scan(&executed)
+		EXISTS (SELECT 1 FROM dispatches WHERE task_id = ?)`, id, id, id).Scan(&executed)
 	if err != nil {
 		return false, fmt.Errorf("prune task %s: %w", id, err)
 	}

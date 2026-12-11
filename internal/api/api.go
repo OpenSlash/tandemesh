@@ -63,12 +63,11 @@ type Server struct {
 	tailnet      atomic.Pointer[tailnet.Node]
 	debounceState
 	reminderState
-	metricsMu     sync.Mutex
-	httpCounts    map[string]int
-	importSlots   chan struct{}
-	importConnMu  sync.Mutex
-	importConns   map[string]chan struct{}
-	workflowLocks sync.Map
+	metricsMu    sync.Mutex
+	httpCounts   map[string]int
+	importSlots  chan struct{}
+	importConnMu sync.Mutex
+	importConns  map[string]chan struct{}
 }
 
 // ConfigureGitHubApp enables GitHub App installation authentication.
@@ -139,7 +138,6 @@ func (s *Server) Router() http.Handler {
 		r.Get("/fs/files", s.listFiles)
 		r.Get("/acp/registry", s.acpRegistry)
 		r.Get("/acp/icons/{id}", s.acpIcon)
-		r.Post("/workflow-artifacts/cleanup", s.cleanupWorkflowArtifacts)
 		r.Get("/version", func(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusOK, map[string]string{"version": Version})
 		})
@@ -477,20 +475,7 @@ func (s *Server) Router() http.Handler {
 		r.Delete("/automations/{id}", s.deleteAutomation)
 		r.Post("/automations/{id}/run", s.runAutomation)
 
-		r.Get("/workflow-templates", s.listWorkflowTemplates)
 		r.Get("/usage", s.usageSummary)
-		r.Get("/workflows", s.listWorkflows)
-		r.Post("/workflows", s.createWorkflow)
-		r.Get("/workflows/{id}", s.getWorkflow)
-		r.Put("/workflows/{id}", s.updateWorkflow)
-		r.Delete("/workflows/{id}", s.deleteWorkflow)
-		r.Post("/workflows/{id}/runs", s.startWorkflow)
-		r.Get("/workflow-runs", s.listWorkflowRuns)
-		r.Get("/workflow-runs/{id}", s.getWorkflowRun)
-		r.Post("/workflow-runs/{id}/gate", s.gateWorkflowRun)
-		r.Post("/workflow-runs/{id}/retry", s.retryWorkflowRun)
-		r.Post("/workflow-runs/{id}/cancel", s.cancelWorkflowRun)
-		r.Get("/workflow-runs/{id}/artifacts/{nodeId}/*", s.downloadWorkflowArtifact)
 
 		r.Get("/agentd/lease", s.lease)
 		r.Post("/agentd/runs/{id}/renew", s.renewLease)

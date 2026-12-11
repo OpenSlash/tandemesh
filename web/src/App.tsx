@@ -10,8 +10,6 @@ import TaskDetailPage from './pages/task-detail'
 import RunsPage from './pages/runs'
 import RunDetailPage from './pages/run-detail'
 import AutomationsPage from './pages/automations'
-import WorkflowsPage from './pages/workflows'
-import WorkflowEditorPage from './pages/workflow-editor-page'
 import UsagePage from './pages/usage'
 import AgentsPage from './pages/agents'
 import AgentInstructionsPage from './pages/agent-instructions'
@@ -132,9 +130,6 @@ export default function App() {
             <Route path="sessions/:id" element={<SessionDetailPage />} />
             <Route path="audit" element={<AuditLogPage />} />
             <Route path="automations" element={<AutomationsPage />} />
-            <Route path="workflows" element={<WorkflowsPage />} />
-            <Route path="workflows/new" element={<WorkflowEditorPage />} />
-            <Route path="workflows/:id/edit" element={<WorkflowEditorPage />} />
             <Route path="usage" element={<UsagePage />} />
             <Route path="agents" element={<AgentsPage />} />
             <Route path="agents/instructions" element={<AgentInstructionsPage />} />

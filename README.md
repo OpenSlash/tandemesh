@@ -32,8 +32,8 @@ events, approvals and artifacts. Your code and credentials stay on the machines 
   including Claude Code, Codex, Gemini CLI, Cursor Agent, Qwen Code, OpenCode and DeepSeek.
 - **Humans stay in control.** Risky tool calls wait for approval, every run is recorded, and
   Tandemesh opens draft PRs. It never merges.
-- **Fits your workflow.** Trigger runs from issues, comments and webhooks; chain agents with a
-  visual workflow editor; follow progress from desktop, web or phone.
+- **Fits your workflow.** Trigger runs from issues, comments and webhooks; let a group of agents
+  plan, work and review together; follow progress from desktop, web or phone.
 
 ## How it works
 
@@ -43,7 +43,7 @@ events, approvals and artifacts. Your code and credentials stay on the machines 
                      ▼
 ┌──────────────────────────────────────────┐      Desktop · Web · Mobile
 │  tandemesh-plane   control plane         │◀──── HTTP + WebSocket
-│  tasks · runs · approvals · workflows    │
+│  tasks · runs · approvals · groups       │
 └──────────────────────────────────────────┘
                      │  leases / events
                      ▼
@@ -67,14 +67,14 @@ daemon that owns the workspace, the agent process, Git and the filesystem.
   ([plugins](docs/plugins.md)). See [platforms](docs/integrations.md).
 - **Agents:** built-in ACP backends, custom ACP commands, an ACP Registry browser and managed
   installers (binary, `npx`, `uvx`).
-- **Workflows:** sequential and DAG steps, parallel branches, fan-out and merge, gates,
-  conditions, retries, timeouts and child workflows.
+- **Groups:** agents that share a task: one plans, members work, another reviews and sends work
+  back, and a person confirms where you ask for it.
 - **Isolation:** one Git worktree per run, cleaned up automatically.
 - **Approvals:** pause on sensitive tool calls and approve from any client.
 - **AI tools:** an [MCP endpoint](docs/mcp.md) lets Claude Code, Codex and
-  other assistants set up workspaces, agents, automations and workflows and move tasks forward.
+  other assistants set up workspaces, agents and automations, and move tasks forward.
 - **Clients:**
-  - **Web** control panel with a visual workflow editor.
+  - **Web** control panel.
   - **Desktop** app for Windows and macOS that runs everything locally, with tray and autostart.
   - **Mobile** app for Android, iOS and HarmonyOS to follow sessions, review diffs and approve on
     the go ([guide](docs/mobile.md)).

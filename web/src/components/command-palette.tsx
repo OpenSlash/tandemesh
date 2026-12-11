@@ -39,7 +39,6 @@ const PAGES = [
   ['/agents', 'nav.agents'],
   ['/groups', 'page.groups'],
   ['/automations', 'nav.automations'],
-  ['/workflows', 'nav.workflows'],
   ['/runs', 'nav.runs'],
   ['/iterations', 'nav.iterations'],
   ['/documents', 'nav.documents'],

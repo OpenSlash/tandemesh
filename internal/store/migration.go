@@ -18,7 +18,7 @@ var MigrationConfigTables = []string{
 	"agents", "agent_workspaces",
 	"groups", "group_members", "group_memories",
 	"connections", "connection_accounts", "credentials", "oauth_apps",
-	"resource_bindings", "assignment_rules", "automations", "workflows",
+	"resource_bindings", "assignment_rules", "automations",
 	"skills", "saved_views", "external_identities", "member_identities",
 	"iterations", "task_fields",
 	"tasks", "task_inbox", "task_dependencies", "task_notes", "task_comments",
@@ -32,7 +32,7 @@ var MigrationHistoryTables = []string{
 	"agent_sessions", "session_messages", "session_comments",
 	"agent_conversations", "conversation_messages", "agent_messages",
 	"agent_questions", "diff_annotations",
-	"group_runs", "workflow_runs", "workflow_artifacts",
+	"group_runs",
 }
 
 func migrationTable(table string) error {

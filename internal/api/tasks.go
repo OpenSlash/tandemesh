@@ -363,16 +363,12 @@ func (s *Server) ensureTaskRunSession(ctx context.Context, task *domain.Task, ag
 
 // createTaskRun persists one run under a task.
 func (s *Server) createTaskRun(ctx context.Context, task *domain.Task, agent, role, repo, base, prompt string) (*domain.Run, error) {
-	return s.createTaskRunModel(ctx, task, agent, role, repo, base, prompt, "")
-}
-
-func (s *Server) createTaskRunModel(ctx context.Context, task *domain.Task, agent, role, repo, base, prompt, model string) (*domain.Run, error) {
-	return s.newTaskRun(ctx, task, agent, role, repo, base, "", prompt, model)
+	return s.newTaskRun(ctx, task, agent, role, repo, base, "", prompt)
 }
 
 // newTaskRun creates a task's run. An empty branch names a new one after
 // the run; a group member continuing handed-over work names the group's.
-func (s *Server) newTaskRun(ctx context.Context, task *domain.Task, agent, role, repo, base, branch, prompt, model string) (*domain.Run, error) {
+func (s *Server) newTaskRun(ctx context.Context, task *domain.Task, agent, role, repo, base, branch, prompt string) (*domain.Run, error) {
 	if task.WorkType == domain.WorkPullRequest && branch == "" {
 		checkout, err := pullRequestCheckout(task)
 		if err != nil {
@@ -403,7 +399,6 @@ func (s *Server) newTaskRun(ctx context.Context, task *domain.Task, agent, role,
 		Base:      base,
 		Branch:    branch,
 		Prompt:    prompt,
-		Model:     model,
 		SessionID: s.ensureTaskRunSession(ctx, task, agent, repo, base),
 		TaskID:    task.ID,
 		Role:      role,

@@ -6,16 +6,14 @@ import (
 	"strings"
 
 	"github.com/OpenSlash/tandemesh/internal/domain"
-	"github.com/OpenSlash/tandemesh/internal/store"
 )
 
 // noticeRunDone tells the run's owner that work they are not watching
-// finished. Chats are watched, a group tells once for all its members, a
-// workflow goes on after a step, and a schedule would tell too often, so it
-// tells only when it works again.
+// finished. Chats are watched, a group tells once for all its members, and
+// a schedule would tell too often, so it tells only when it works again.
 func (s *Server) noticeRunDone(ctx context.Context, run *domain.Run) {
 	if run.TaskID == "" && run.AutomationID == "" || run.Role == "chat" || run.Role == "review" ||
-		s.groupMemberRun(ctx, run) || s.workflowStepRun(ctx, run) {
+		s.groupMemberRun(ctx, run) {
 		return
 	}
 	title := run.Snapshot.Title
@@ -59,22 +57,6 @@ func (s *Server) groupMemberRun(ctx context.Context, run *domain.Run) bool {
 		return gr.Status == domain.GroupRunRunning ||
 			run.ID == gr.PlanRunID || run.ID == gr.ReviewRunID || run.ID == gr.SummaryRunID ||
 			slices.ContainsFunc(gr.Assignments, func(a domain.GroupAssignment) bool { return a.RunID == run.ID })
-	})
-}
-
-// workflowStepRun reports whether run is a step of a workflow.
-func (s *Server) workflowStepRun(ctx context.Context, run *domain.Run) bool {
-	if run.TaskID == "" {
-		return false
-	}
-	flows, _, err := s.store.ListWorkflowRuns(ctx, run.WorkspaceID, run.TaskID, store.Page{})
-	if err != nil {
-		return false
-	}
-	return slices.ContainsFunc(flows, func(flow *domain.WorkflowRun) bool {
-		return slices.ContainsFunc(flow.Nodes, func(n domain.WorkflowNodeRun) bool {
-			return n.RunID == run.ID || slices.Contains(n.ChildRunIDs, run.ID)
-		})
 	})
 }
 
