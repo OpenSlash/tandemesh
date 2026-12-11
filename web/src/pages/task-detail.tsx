@@ -4,7 +4,7 @@ import { TaskTypeIcon } from '../components/task-type-icon'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, ExternalLink, Play, Bot, Trash2, Users } from 'lucide-react'
+import { ArrowLeft, ExternalLink, Play, Trash2, Users } from 'lucide-react'
 import { PRODUCT_COMMAND } from '../lib/brand'
 import { allPages, api, hasFeature } from '../lib/api'
 import { ExecutorSelect } from '../components/executor-select'
@@ -26,6 +26,7 @@ import { confirmAction } from '../components/ui/ask'
 import { Checkbox } from '../components/ui/checkbox'
 import { Textarea } from '../components/ui/textarea'
 import { useAgentName } from '../lib/agent-label'
+import { AgentName, AgentSelect } from '../components/agent-name'
 
 export default function TaskDetailPage() {
   const { t } = useI18n()
@@ -336,7 +337,7 @@ export default function TaskDetailPage() {
                   {t('tasks.localAssignShort')}{task.assigneeGroupId
                     ? groups.find((g) => g.id === task.assigneeGroupId)?.name ?? compactId(task.assigneeGroupId, 8)
                     : task.assigneeAgentId
-                      ? agentName(task.assigneeAgentId)
+                      ? <AgentName id={task.assigneeAgentId} />
                       : t('tasks.unassigned')}
                 </span>
                 <Select
@@ -407,10 +408,11 @@ export default function TaskDetailPage() {
                     {(['lead', 'implementer', 'reviewer'] as const).map((r) => (
                         <label key={r} className="text-[12px] text-muted">
                           {t(`roles.${r}`)}
-                          <Input
+                          <AgentSelect
                             className="mt-1"
+                            ids={['claude', 'codex', ...agents.map((a) => a.id)]}
                             value={teamAgents[r]}
-                            onChange={(e) => setTeamAgents({ ...teamAgents, [r]: e.target.value })}
+                            onChange={(id) => setTeamAgents({ ...teamAgents, [r]: id })}
                           />
                         </label>
                       ))}
@@ -763,8 +765,7 @@ export default function TaskDetailPage() {
                       className="flex items-center justify-between gap-3 border-b border-line/60 px-3 py-2 last:border-0 hover:bg-panel/40"
                     >
                       <div className="flex min-w-0 items-center gap-2">
-                        <Bot className="h-3.5 w-3.5 text-muted" />
-                        <span className="text-[12.5px]" title={run.agentId}>{agentName(run.agentId)}</span>
+                        <AgentName id={run.agentId} className="text-[12.5px]" />
                         {run.role && (
                           <span className="rounded bg-panel2 px-1.5 py-0.5 text-[10px] text-muted">
                             {roleLabel(t, run.role)}

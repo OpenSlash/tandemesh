@@ -1,9 +1,10 @@
 import { Link, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, Bot, TerminalSquare } from 'lucide-react'
+import { ArrowLeft, TerminalSquare } from 'lucide-react'
 import { api, type AgentSession } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { usePagedList } from '../lib/use-paged'
+import { AgentRuntimeIcon } from '../components/agent-name'
 
 export default function AgentDetailPage() {
   const { id = '' } = useParams()
@@ -28,7 +29,7 @@ export default function AgentDetailPage() {
         <Link to="/agents" className="text-muted hover:text-fg" aria-label={t('common.back')}>
           <ArrowLeft className="h-4 w-4" />
         </Link>
-        <Bot className="h-4 w-4 text-accent2" />
+        <AgentRuntimeIcon id={agent.id} className="h-4 w-4" />
         <div className="min-w-0">
           <h1 className="truncate text-[15px] font-semibold">{agent.name}</h1>
           <p className="truncate text-[10.5px] text-muted">

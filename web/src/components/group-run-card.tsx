@@ -6,6 +6,7 @@ import { useI18n } from '../lib/i18n'
 import { Button } from './ui/button'
 import { GroupFlowGraph } from './group-flow-graph'
 import { useAgentName } from '../lib/agent-label'
+import { AgentName } from './agent-name'
 
 const PHASES: GroupRun['phase'][] = ['plan', 'work', 'review', 'summary']
 
@@ -74,7 +75,7 @@ export function GroupRunCard({ taskId, groups }: { taskId: string; groups: Group
                 <span className={`flex items-center gap-1 ${active ? 'text-accent2' : done ? 'text-fg' : 'text-muted/60'}`}>
                   {active ? <Loader2 className="h-3 w-3 animate-spin" /> : done ? <Check className="h-3 w-3" /> : null}
                   {t(`groupRun.phase.${step.kind}`)}
-                  {step.agentId && ` · ${name(step.agentId)}`}
+                  {step.agentId && <> · <AgentName id={step.agentId} /></>}
                 </span>
               </span>
             )
@@ -84,7 +85,7 @@ export function GroupRunCard({ taskId, groups }: { taskId: string; groups: Group
       <ul className="space-y-1 px-3 py-2.5">
         {parts.map((a, i) => (
           <li key={`${a.agentId}-${i}`} className="flex items-start gap-2 text-[12px]">
-            <span className="shrink-0 font-medium">{name(a.agentId)}</span>
+            <AgentName id={a.agentId} className="shrink-0 font-medium" />
             <span className="min-w-0 flex-1 text-muted">{a.task || t('groupRun.wholeTask')}</span>
             {a.runId && (
               <Link to={`/runs/${a.runId}`} className="shrink-0 text-[11px] text-accent2 hover:underline">

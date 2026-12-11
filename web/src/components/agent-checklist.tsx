@@ -1,9 +1,8 @@
-import { useAgentName } from '../lib/agent-label'
 import { Checkbox } from './ui/checkbox'
+import { AgentName } from './agent-name'
 
 /** Picks several agents by name. Those already picked show even when not among the choices. */
 export function AgentChecklist({ ids, value, onChange }: { ids: string[]; value: string[]; onChange: (value: string[]) => void }) {
-  const agentName = useAgentName()
   return (
     <div className="mt-1 flex max-h-28 flex-wrap gap-1 overflow-y-auto rounded-md border border-line2 bg-panel p-2">
       {[...new Set([...value, ...ids])].map((id) => (
@@ -12,7 +11,7 @@ export function AgentChecklist({ ids, value, onChange }: { ids: string[]; value:
             checked={value.includes(id)}
             onChange={(checked) => onChange(checked ? [...value, id] : value.filter((other) => other !== id))}
           />
-          {agentName(id)}
+          <AgentName id={id} />
         </label>
       ))}
     </div>

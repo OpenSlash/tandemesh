@@ -17,6 +17,7 @@ import { TerminalPanel } from '../components/terminal-panel'
 import { Select } from '../components/ui/select'
 import { Textarea } from '../components/ui/textarea'
 import { useAgentName } from '../lib/agent-label'
+import { AgentName } from '../components/agent-name'
 
 const INLINE_IMAGE = /!\[([^\]]*)\]\((data:image\/[^)]+)\)/g
 
@@ -1434,7 +1435,7 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
             </button>
           )}
           <p className="truncate text-[11px] text-muted">
-            {agentName} · {sess?.backend || sess?.mode}
+            <AgentName id={sess?.agentId} /> · {sess?.backend || sess?.mode}
             {agentModel ? ` · ${agentModel}` : ''}
             {sess?.reasoning ? ` · ${sess.reasoning} reasoning` : ''}
             {sess?.createdBy ? ` · ${sess.createdBy}` : ''} ·{' '}

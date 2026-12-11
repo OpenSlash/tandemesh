@@ -12,8 +12,7 @@ import { Dialog, DialogContent, DialogTrigger } from '../components/ui/dialog'
 import { StatusBadge } from '../components/status'
 import { usePagedList } from '../lib/use-paged'
 import { NeedsYouList } from '../components/needs-you-list'
-import { useAgentName } from '../lib/agent-label'
-import { Select } from '../components/ui/select'
+import { AgentName, AgentSelect } from '../components/agent-name'
 
 const FILTERS: { key: string; labelKey: string }[] = [
   { key: '', labelKey: 'common.all' },
@@ -67,7 +66,6 @@ export default function RunsPage() {
     queryFn: () => api.agents(workspaceId),
   })
   const { data: machinesData } = useQuery({ queryKey: ['machines'], queryFn: () => api.machines() })
-  const agentName = useAgentName()
   const machineNames = new Map((machinesData?.items ?? []).map((m) => [m.id, m.name]))
 
   return (
@@ -97,14 +95,7 @@ export default function RunsPage() {
               </label>
               <label className="text-[12px] text-muted">
                 {t('common.agent')}
-                <Select className="mt-1" value={agent} onChange={setAgent}>
-                  <option value="claude">claude</option>
-                  {(agentsData?.items ?? []).map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.name}
-                    </option>
-                  ))}
-                </Select>
+                <AgentSelect className="mt-1" ids={['claude', ...(agentsData?.items ?? []).map((a) => a.id)]} value={agent} onChange={setAgent} />
               </label>
               <label className="text-[12px] text-muted">
                 {t('runs.taskLabel')}
@@ -172,7 +163,6 @@ export default function RunsPage() {
               <Row
                 key={run.id}
                 run={run}
-                agentName={agentName(run.agentId)}
                 machineName={run.machineId ? machineNames.get(run.machineId) : undefined}
                 onOpen={() => navigate(`/runs/${run.id}`)}
               />
@@ -210,12 +200,10 @@ function runTitle(run: Run) {
 
 function Row({
   run,
-  agentName,
   machineName,
   onOpen,
 }: {
   run: Run
-  agentName: string
   machineName?: string
   onOpen: () => void
 }) {
@@ -258,7 +246,7 @@ function Row({
         {run.repo ? shortRepo(run.repo) : '—'}
       </td>
       <td className="truncate px-3 py-2 text-muted" title={run.agentId}>
-        {agentName || '—'}
+        {run.agentId ? <AgentName id={run.agentId} /> : '—'}
       </td>
       <td className="truncate px-3 py-2 text-muted" title={run.machineId}>
         {machineName || (run.machineId ? refId(run.machineId, 8) : '—')}

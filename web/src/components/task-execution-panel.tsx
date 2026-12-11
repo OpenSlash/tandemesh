@@ -12,6 +12,7 @@ import { Input } from './ui/input'
 import { Select } from './ui/select'
 import { Textarea } from './ui/textarea'
 import { useAgentName } from '../lib/agent-label'
+import { AgentRuntimeIcon } from './agent-name'
 
 const execStates = new Set(['pending', 'ready', 'dispatched', 'completed', 'failed', 'blocked'])
 
@@ -222,7 +223,12 @@ export function TaskExecutionPanel({ taskId, runs, executionState }: { taskId: s
             <MessageSquare className="h-3.5 w-3.5" />
             {t('task.messages')}
           </h2>
-          <Select size="sm" value={targetRun} onChange={setTargetRun}>
+          <Select
+            size="sm"
+            value={targetRun}
+            onChange={setTargetRun}
+            icon={(runId) => <AgentRuntimeIcon id={runs.find((run) => run.id === runId)?.agentId} className="h-3.5 w-3.5" />}
+          >
             <option value="">{t('task.recipientAll')}</option>
             {runs.map((run) => (
               <option key={run.id} value={run.id}>{agentName(run.agentId) || run.id.slice(-8)}</option>

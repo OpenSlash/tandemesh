@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -21,6 +21,7 @@ import { Dialog, DialogContent, DialogTrigger } from '../components/ui/dialog'
 import { StatusBadge, statusLabel } from '../components/status'
 import { useAgentName } from '../lib/agent-label'
 import { AgentChecklist } from '../components/agent-checklist'
+import { AgentName, AgentRuntimeIcon } from '../components/agent-name'
 
 export default function RunDetailPage() {
   const { t } = useI18n()
@@ -179,7 +180,7 @@ export default function RunDetailPage() {
             </h2>
             <dl className="mt-2 space-y-2 text-[12px]">
               <Meta label={t('common.status')} value={run ? statusLabel(t, run.status) : '—'} />
-              <Meta label={t('common.agent')} value={agentName(run?.agentId) || '—'} />
+              <Meta label={t('common.agent')} value={run?.agentId ? <AgentName id={run.agentId} /> : '—'} />
               <Meta
                 label={t('runs.colMachine')}
                 value={run?.machineId ? refId(run.machineId, 10) : '—'}
@@ -269,7 +270,10 @@ export default function RunDetailPage() {
                     to={`/runs/${v.id}`}
                     className="flex items-center justify-between gap-2 rounded px-1 py-0.5 text-[12px] hover:bg-panel2"
                   >
-                    <span className="truncate text-fg/90">{agentName(v.variantLabel || v.agentId)}</span>
+                    <span className="flex min-w-0 items-center gap-1.5 text-fg/90">
+                      <AgentRuntimeIcon id={v.agentId} />
+                      <span className="truncate">{agentName(v.variantLabel || v.agentId)}</span>
+                    </span>
                     <StatusBadge status={v.status} />
                   </Link>
                 ))}
@@ -284,7 +288,7 @@ export default function RunDetailPage() {
   )
 }
 
-function Meta({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
+function Meta({ label, value, mono }: { label: string; value: ReactNode; mono?: boolean }) {
   return (
     <div className="flex justify-between gap-3">
       <dt className="text-muted">{label}</dt>

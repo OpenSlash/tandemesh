@@ -14,6 +14,7 @@ import { LiveSessionChat } from '../components/live-session-chat'
 import { usePagedList } from '../lib/use-paged'
 import { Select } from '../components/ui/select'
 import { useAgentName } from '../lib/agent-label'
+import { AgentName, AgentSelect } from '../components/agent-name'
 
 function sessionState(status: string, lastRunStatus?: string) {
   if (status === 'closed') return 'closed'
@@ -234,17 +235,11 @@ export default function SessionsPage() {
                 }}
               >
                 <Input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t('sessions.title')} />
-                <Select
+                <AgentSelect
+                  ids={agents.length === 0 ? ['claude'] : agents.map((agent) => agent.id)}
                   value={selectedAgentId}
                   onChange={setAgentId}
-                >
-                  {agents.length === 0 && <option value="claude">claude</option>}
-                  {agents.map((agent) => (
-                    <option key={agent.id} value={agent.id}>
-                      {agent.name} · {agent.backend}
-                    </option>
-                  ))}
-                </Select>
+                />
                 <div className="flex flex-col gap-2">
                   <Select
                     value={repoChoice}
@@ -418,7 +413,7 @@ export default function SessionsPage() {
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[12px]">{session.title}</span>
                       <span className="mt-0.5 block truncate text-[10.5px] text-muted">
-                        {agentName(session.agentId)} · {session.mode}
+                        <AgentName id={session.agentId} /> · {session.mode}
                       </span>
                     </span>
                     {state === 'waiting' && <span className="text-[10px] text-warn">!</span>}

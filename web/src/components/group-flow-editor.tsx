@@ -9,6 +9,7 @@ import { GroupFlowGraph } from './group-flow-graph'
 import { Select } from './ui/select'
 import { confirmAction } from './ui/ask'
 import { Input } from './ui/input'
+import { AgentSelect } from './agent-name'
 
 const KINDS: GroupStepKind[] = ['plan', 'confirm', 'work', 'review', 'summary']
 const TASK_KINDS: GroupTaskKind[] = ['investigate', 'bug', 'feature']
@@ -117,14 +118,13 @@ export function GroupFlowEditor({
                 ))}
               </Select>
               {step.kind !== 'confirm' && (
-                <Select size="sm" value={step.agentId ?? ''} onChange={(chosen) => update(i, { agentId: chosen })}>
-                  <option value="">{t(`groupFlow.owner.${step.kind}`)}</option>
-                  {members.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.name}
-                    </option>
-                  ))}
-                </Select>
+                <AgentSelect
+                  size="sm"
+                  ids={members.map((m) => m.id)}
+                  value={step.agentId ?? ''}
+                  onChange={(chosen) => update(i, { agentId: chosen })}
+                  empty={t(`groupFlow.owner.${step.kind}`)}
+                />
               )}
               {step.kind === 'review' && (
                 <label className="flex items-center gap-1 text-[11px] text-muted">

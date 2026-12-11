@@ -1,7 +1,9 @@
+import { UsersRound } from 'lucide-react'
 import type { Agent, Group } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { Select } from './ui/select'
 import { useAgentName } from '../lib/agent-label'
+import { AgentRuntimeIcon } from './agent-name'
 
 /** A task's executor: one agent or one group, never both. */
 export interface Executor {
@@ -41,6 +43,13 @@ export function ExecutorSelect({
       className={className}
       size={size}
       value={current}
+      icon={(choice) =>
+        choice.startsWith('agent:') ? (
+          <AgentRuntimeIcon id={choice.slice('agent:'.length)} className="h-3.5 w-3.5" />
+        ) : choice ? (
+          <UsersRound className="h-3.5 w-3.5 shrink-0" />
+        ) : null
+      }
       onChange={(chosen) => {
         const [kind, ...rest] = chosen.split(':')
         const id = rest.join(':')

@@ -3,7 +3,6 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronDown, ChevronRight, CircleDot, Columns3, GitPullRequest, LayoutList, ListTodo, Maximize2, Pencil, Plus, Trash2, Zap } from 'lucide-react'
-import { AgentIcon, registryIdsByBackend } from '../components/agent-icon'
 import { ProviderIcon, TaskSourceIcon } from '../components/provider-icon'
 import { PullRequestPanel } from '../components/pull-request-panel'
 import { TaskActivity } from '../components/task-activity'
@@ -25,6 +24,7 @@ import { Textarea } from '../components/ui/textarea'
 import { Drawer } from '../components/ui/drawer'
 import { useAgentName } from '../lib/agent-label'
 import { providerName } from '../lib/errors'
+import { AgentName, AgentRuntimeIcon, AgentSelect } from '../components/agent-name'
 
 // The choice in the views dropdown that saves a new one; ids never look like it.
 const NEW_VIEW = '+'
@@ -197,13 +197,6 @@ export default function TasksPage() {
         : source === 'manual'
           ? t('tasks.sourceManual')
           : (providersData?.items.find((p) => p.id === source)?.name ?? providerName(source))
-  const { data: catalogData } = useQuery({ queryKey: ['runtimes'], queryFn: api.runtimes })
-  const { data: machinesData } = useQuery({ queryKey: ['machines'], queryFn: api.machines })
-  const registryIds = registryIdsByBackend(catalogData?.items ?? [], machinesData?.items ?? [])
-  const agentIcon = (id: string) => {
-    const backend = agentsData?.items.find((a) => a.id === id)?.backend
-    return backend && <AgentIcon registryId={registryIds.get(backend)} name={backend} className="h-3.5 w-3.5" />
-  }
   const { data: groupsData } = useQuery({
     queryKey: ['groups', scope],
     queryFn: () => api.groups(scope),
@@ -427,15 +420,14 @@ export default function TasksPage() {
             placeholder={t('tasks.filterLabel')}
             className="h-7 w-[120px] text-[11.5px]"
           />
-          <Select size="sm" name={t('tasks.agent')} value={agent} onChange={setAgent} icon={agentIcon}>
-            <option value="">{t('common.all')}</option>
-            {agent && !agentsData?.items.some((a) => a.id === agent) && <option value={agent}>{agentName(agent)}</option>}
-            {(agentsData?.items ?? []).map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.name}
-              </option>
-            ))}
-          </Select>
+          <AgentSelect
+            size="sm"
+            name={t('tasks.agent')}
+            ids={(agentsData?.items ?? []).map((a) => a.id)}
+            value={agent}
+            onChange={setAgent}
+            empty={t('common.all')}
+          />
           <label className="flex items-center gap-1.5 text-[11px] text-muted">
             <Checkbox checked={unassigned} onChange={setUnassigned} />
             {t('tasks.unassigned')}
@@ -612,9 +604,12 @@ export default function TasksPage() {
                   </td>
                   <td className="truncate px-3 py-2 text-[11.5px] text-muted">
                     {task.activeAgentId ? (
-                      <span className="text-ok">{t('tasks.runningBy', { name: actorName(task.activeAgentId) })}</span>
+                      <span className="flex min-w-0 items-center gap-1.5 text-ok">
+                        <AgentRuntimeIcon id={task.activeAgentId} />
+                        <span className="truncate">{t('tasks.runningBy', { name: actorName(task.activeAgentId) })}</span>
+                      </span>
                     ) : task.assigneeAgentId ? (
-                      <span>Agent · {actorName(task.assigneeAgentId)}</span>
+                      <AgentName id={task.assigneeAgentId} />
                     ) : task.assigneeGroupId ? (
                       <span>{t('tasks.groupBy', { name: actorName(task.assigneeGroupId) })}</span>
                     ) : (
@@ -668,7 +663,7 @@ function TaskCard({ task, onDragStart, onOpen, actorName }: { task: Task; onDrag
         <span
           title={executorName || t('tasks.unassigned')}
           className={cn(
-            'shrink-0 rounded-full border px-1.5 py-0.5 text-[9.5px] font-medium',
+            'flex shrink-0 items-center gap-1 rounded-full border px-1.5 py-0.5 text-[9.5px] font-medium',
             task.activeAgentId
               ? 'border-ok/40 bg-ok/10 text-ok'
               : executor
@@ -676,6 +671,7 @@ function TaskCard({ task, onDragStart, onOpen, actorName }: { task: Task; onDrag
                 : 'border-line2 bg-panel2 text-muted/60',
           )}
         >
+          <AgentRuntimeIcon id={executor} />
           {executorName ? executorName.slice(0, 1) : '—'}
         </span>
       </div>

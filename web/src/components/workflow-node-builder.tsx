@@ -4,25 +4,17 @@ import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { Select } from './ui/select'
 import { useQuery } from '@tanstack/react-query'
-import { useAgentName } from '../lib/agent-label'
 import { useWorkspace } from '../lib/workspace'
 import { AgentChecklist } from './agent-checklist'
+import { AgentSelect } from './agent-name'
 
 export function WorkflowNodeBuilder({ nodes, onChange }: { nodes: WorkflowNode[]; onChange: (nodes: WorkflowNode[]) => void }) {
   const { t } = useI18n()
-  const agentName = useAgentName()
   const { workspaceId } = useWorkspace()
   const { data } = useQuery({ queryKey: ['agents', workspaceId], queryFn: () => api.agents(workspaceId) })
   const agentIds = (data?.items ?? []).map((agent) => agent.id)
   const agentSelect = (index: number, value = '') => (
-    <Select size="sm" className="mt-0.5" value={value} onChange={(chosen) => update(index, { agentId: chosen })}>
-      <option value="">-</option>
-      {[...new Set([...(value ? [value] : []), ...agentIds])].map((id) => (
-        <option key={id} value={id}>
-          {agentName(id)}
-        </option>
-      ))}
-    </Select>
+    <AgentSelect size="sm" className="mt-0.5" ids={agentIds} value={value} onChange={(chosen) => update(index, { agentId: chosen })} empty="-" />
   )
   const update = (index: number, patch: Partial<WorkflowNode>) => {
     onChange(nodes.map((node, i) => (i === index ? { ...node, ...patch } : node)))

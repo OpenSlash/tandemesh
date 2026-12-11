@@ -16,6 +16,7 @@ import { Select } from '../components/ui/select'
 import { confirmAction } from '../components/ui/ask'
 import { Textarea } from '../components/ui/textarea'
 import { useAgentName } from '../lib/agent-label'
+import { AgentName, AgentSelect } from '../components/agent-name'
 
 const ROLES = ['lead', 'implementer', 'reviewer'] as const
 export default function GroupsPage() {
@@ -129,7 +130,7 @@ function GroupCard({ group, agentName, onOpen }: { group: Group; agentName: (id:
         {members.map((m) => (
           <span key={m.agentId} className="inline-flex items-center gap-1 rounded border border-line2 px-1.5 py-0.5 text-muted">
             {m.role === 'lead' && <Crown className="h-3 w-3 text-accent2" />}
-            {agentName(m.agentId)}
+            <AgentName id={m.agentId} />
             <span className="text-muted/60">· {t(`roles.${m.role || 'implementer'}`)}</span>
           </span>
         ))}
@@ -285,14 +286,7 @@ function GroupDetail({ group, onDeleted }: { group: Group; onDeleted: () => void
                 >
                   <label className="text-[12px] text-muted">
                     {t('common.agent')}
-                    <Select className="mt-1" value={agentId} onChange={setAgentId}>
-                      <option value="">{t('groups.pickAgent')}</option>
-                      {candidates.map((a) => (
-                        <option key={a.id} value={a.id}>
-                          {a.name}
-                        </option>
-                      ))}
-                    </Select>
+                    <AgentSelect className="mt-1" ids={candidates.map((a) => a.id)} value={agentId} onChange={setAgentId} empty={t('groups.pickAgent')} />
                     {candidates.length === 0 && (
                       <span className="mt-1 block text-[10.5px] text-muted/70">{t('groups.noCandidates')}</span>
                     )}
@@ -335,7 +329,7 @@ function GroupDetail({ group, onDeleted }: { group: Group; onDeleted: () => void
             {members.map((m) => (
               <div key={m.agentId} className="flex items-center gap-2 rounded border border-line2/60 px-2 py-1.5">
                 {m.role === 'lead' && <Crown className="h-3.5 w-3.5 text-accent2" />}
-                <span className="text-[12px]">{agentName(m.agentId)}</span>
+                <AgentName id={m.agentId} className="text-[12px]" />
                 <Select
                   size="sm"
                   className="ml-auto"

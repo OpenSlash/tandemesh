@@ -8,7 +8,7 @@ import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { Switch } from './ui/switch'
 import { Select } from './ui/select'
-import { useAgentName } from '../lib/agent-label'
+import { AgentName, AgentSelect } from './agent-name'
 
 export function AssignmentRulesPanel() {
   const { t } = useI18n()
@@ -23,7 +23,6 @@ export function AssignmentRulesPanel() {
   const [autoDispatch, setAutoDispatch] = useState(true)
 
   const { data } = useQuery({ queryKey: ['automations', workspaceId], queryFn: () => api.automations(workspaceId) })
-  const agentName = useAgentName()
   const { data: agentsData } = useQuery({ queryKey: ['agents', workspaceId], queryFn: () => api.agents(workspaceId) })
   const { data: groupsData } = useQuery({ queryKey: ['groups', workspaceId], queryFn: () => api.groups(workspaceId) })
   const rules = (data?.items ?? []).filter((item) => item.triggerKind === 'task.synced')
@@ -68,7 +67,7 @@ export function AssignmentRulesPanel() {
             <span className="font-mono text-[10.5px] text-muted">{rule.provider || '*'}</span>
             <span className="font-mono text-[10.5px] text-muted">{rule.instance || '*'}</span>
             {rule.triggerValue && <span className="rounded bg-panel2 px-1.5 py-0.5 text-[10px]">{rule.triggerValue}</span>}
-            <span className="ml-auto text-[10.5px] text-muted">{agentName(rule.agentId)}</span>
+            <AgentName id={rule.agentId} className="ml-auto text-[10.5px] text-muted" />
             <button className="text-muted hover:text-err" onClick={() => remove.mutate(rule.id)}>
               <Trash2 className="h-3.5 w-3.5" />
             </button>
@@ -101,10 +100,7 @@ export function AssignmentRulesPanel() {
         </label>
         <label className="text-[11px] text-muted">
           {t('providers.agent')}
-          <Select size="sm" className="mt-1" value={agentId} onChange={setAgentId}>
-            <option value="">-</option>
-            {agents.map((agent) => <option key={agent.id} value={agent.id}>{agent.name}</option>)}
-          </Select>
+          <AgentSelect size="sm" className="mt-1" ids={agents.map((agent) => agent.id)} value={agentId} onChange={setAgentId} empty="-" />
         </label>
         <label className="text-[11px] text-muted">
           {t('providers.group')}

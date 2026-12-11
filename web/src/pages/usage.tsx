@@ -6,7 +6,7 @@ import { useWorkspace } from '../lib/workspace'
 import { useI18n } from '../lib/i18n'
 import { cn } from '../lib/utils'
 import { Select } from '../components/ui/select'
-import { useAgentName } from '../lib/agent-label'
+import { AgentName } from '../components/agent-name'
 
 function formatTokens(value: number) {
   if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`
@@ -16,7 +16,6 @@ function formatTokens(value: number) {
 
 export default function UsagePage() {
   const { workspaceId } = useWorkspace()
-  const agentName = useAgentName()
   const { t } = useI18n()
   const [days, setDays] = useState(30)
   const { data, isLoading } = useQuery({ queryKey: ['usage', workspaceId, days], queryFn: () => api.usage(workspaceId, days) })
@@ -65,7 +64,7 @@ export default function UsagePage() {
           <tbody>
             {items.map((row) => (
               <tr key={`${row.agentId}-${row.model}`} className="border-t border-line/60">
-                <td className="px-3 py-2">{agentName(row.agentId) || '-'}</td>
+                <td className="px-3 py-2">{row.agentId ? <AgentName id={row.agentId} /> : '-'}</td>
                 <td className="px-3 py-2 text-muted">{row.model || '-'}</td>
                 <td className="px-3 py-2">{row.runs}</td>
                 <td className={cn('px-3 py-2', row.inputTokens > 0 && 'text-fg')}>{formatTokens(row.inputTokens)}</td>

@@ -11,6 +11,7 @@ import { useI18n } from '../lib/i18n'
 import { ASSISTANT_ROLE } from '../components/assistant-panel'
 import { Select } from '../components/ui/select'
 import { useAgentName } from '../lib/agent-label'
+import { AgentName, AgentSelect } from '../components/agent-name'
 
 type Column = 'needs' | 'working' | 'done' | 'idle'
 
@@ -135,14 +136,13 @@ export default function AgentDashboardPage() {
           <option value="all">{t('dashboard.allProjects')}</option>
           {repos.map((repo) => <option key={repo} value={repo}>{repo}</option>)}
         </Select>
-        <Select
+        <AgentSelect
           size="sm"
-          value={agentFilter}
-          onChange={setAgentFilter}
-        >
-          <option value="all">{t('dashboard.allAgents')}</option>
-          {agents.map((agent) => <option key={agent} value={agent}>{agentName(agent)}</option>)}
-        </Select>
+          ids={agents}
+          value={agentFilter === 'all' ? '' : agentFilter}
+          onChange={(id) => setAgentFilter(id || 'all')}
+          empty={t('dashboard.allAgents')}
+        />
         <Select
           size="sm"
           value={timeFilter}
@@ -235,7 +235,7 @@ export default function AgentDashboardPage() {
                         <span className="shrink-0 text-[10px] text-muted">{age(session.updatedAt)}</span>
                       </div>
                       <div className="mt-1.5 flex items-center gap-2 text-[10px] text-muted">
-                        <span className="truncate">{agentName(session.agentId)}</span>
+                        <AgentName id={session.agentId} />
                         <span className="ml-auto shrink-0 uppercase">{session.lastRunStatus ?? session.status}</span>
                       </div>
                     </Link>

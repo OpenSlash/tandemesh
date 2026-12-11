@@ -6,6 +6,7 @@ import { api, type Run, type TaskActivityItem } from '../lib/api'
 import { useI18n, type TFunction } from '../lib/i18n'
 import { Markdown } from './markdown'
 import { StatusBadge, roleLabel, statusLabel } from './status'
+import { AgentName } from './agent-name'
 
 const DONE = ['succeeded', 'failed', 'cancelled']
 
@@ -54,7 +55,7 @@ export function TaskActivity({ taskId, runs, agentName }: { taskId: string; runs
 
 function EventLine({ item, agentName, className }: { item: TaskActivityItem; agentName: Named; className?: string }) {
   const { t } = useI18n()
-  const who = item.agentId ? agentName(item.agentId) : item.actor
+  const who = item.agentId ? <AgentName id={item.agentId} /> : item.actor
   return (
     <p className={className}>
       <span className="break-words text-[12px] text-muted">
@@ -89,7 +90,7 @@ function RunEntry({ run, agentName, events, startOpen }: { run: Run; agentName: 
       <div className="flex items-center gap-2 text-[12px]">
         <button className="flex min-w-0 flex-1 items-center gap-2 text-left" aria-expanded={open} onClick={() => setChosen(!open)}>
           <Chevron className="h-3.5 w-3.5 shrink-0 text-muted" />
-          <span className="truncate font-medium">{agentName(run.agentId)}</span>
+          <AgentName id={run.agentId} className="font-medium" />
           {run.role && <span className="shrink-0 text-[10.5px] text-muted">{roleLabel(t, run.role)}</span>}
           <span className="shrink-0 text-[10.5px] text-muted/70">{new Date(run.createdAt).toLocaleString()}</span>
         </button>
