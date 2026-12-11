@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowRight, Pencil, Plus, Trash2, UsersRound } from 'lucide-react'
+import { ArrowRight, Pencil, Trash2, UsersRound } from 'lucide-react'
 import { api, type AssignmentRule } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { useWorkspace } from '../lib/workspace'
@@ -13,13 +13,13 @@ import { Input } from './ui/input'
 import { Picker, type PickerOption } from './ui/select'
 import { Switch } from './ui/switch'
 
-/** The rules that hand synced issues to an agent or a group. */
-export function AssignmentRulesPanel() {
+/** The rules that hand synced issues to an agent or a group. The page has the button that makes one. */
+export function AssignmentRulesPanel({ creating, onDone }: { creating: boolean; onDone: () => void }) {
   const { t } = useI18n()
   const { workspaceId } = useWorkspace()
   const qc = useQueryClient()
   const sourceName = useSourceName()
-  const [editing, setEditing] = useState<AssignmentRule | 'new'>()
+  const [editing, setEditing] = useState<AssignmentRule>()
 
   const { data } = useQuery({ queryKey: ['assignment-rules', workspaceId], queryFn: () => api.assignmentRules(workspaceId) })
   const { data: groups } = useQuery({ queryKey: ['groups', workspaceId], queryFn: () => api.groups(workspaceId) })
@@ -33,17 +33,9 @@ export function AssignmentRulesPanel() {
   const remove = useMutation({ mutationFn: (id: string) => api.deleteAssignmentRule(id), onSuccess: invalidate })
 
   return (
-    <section className="mt-8">
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-[13px] font-medium">{t('rules.title')}</h2>
-          <p className="mt-0.5 text-[11.5px] text-muted">{t('rules.hint')}</p>
-        </div>
-        <Button size="sm" onClick={() => setEditing('new')}>
-          <Plus className="h-3.5 w-3.5" /> {t('rules.new')}
-        </Button>
-      </div>
-      <div className="mt-2 space-y-2">
+    <section className="mt-4">
+      <p className="text-[12px] text-muted">{t('rules.hint')}</p>
+      <div className="mt-3 space-y-2">
         {rules.map((rule) => (
           <div key={rule.id} className="flex items-center gap-3 rounded-lg border border-line bg-panel/40 px-3 py-2.5">
             <div className="min-w-0 flex-1">
@@ -78,10 +70,19 @@ export function AssignmentRulesPanel() {
             </button>
           </div>
         ))}
-        {rules.length === 0 && <p className="text-[11.5px] text-muted">{t('rules.empty')}</p>}
+        {data && rules.length === 0 && (
+          <p className="rounded-lg border border-line px-3 py-10 text-center text-[12px] text-muted">{t('rules.empty')}</p>
+        )}
       </div>
-      {editing && (
-        <RuleDialog key={editing === 'new' ? 'new' : editing.id} rule={editing === 'new' ? undefined : editing} onClose={() => setEditing(undefined)} />
+      {(creating || editing) && (
+        <RuleDialog
+          key={editing?.id ?? 'new'}
+          rule={editing}
+          onClose={() => {
+            setEditing(undefined)
+            onDone()
+          }}
+        />
       )}
     </section>
   )
