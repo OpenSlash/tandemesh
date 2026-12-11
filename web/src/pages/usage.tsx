@@ -1,25 +1,24 @@
-﻿import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { Activity } from 'lucide-react'
-import { api } from '../lib/api'
+import { api, type UsageTotals } from '../lib/api'
 import { useWorkspace } from '../lib/workspace'
 import { useI18n } from '../lib/i18n'
-import { cn } from '../lib/utils'
+import { formatTokens, totalTokens } from '../lib/usage'
 import { Select } from '../components/ui/select'
 import { AgentName } from '../components/agent-name'
-
-function formatTokens(value: number) {
-  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`
-  if (value >= 1_000) return `${(value / 1_000).toFixed(1)}k`
-  return String(value)
-}
+import { UsageTrend } from '../components/usage-trend'
 
 export default function UsagePage() {
-  const { workspaceId } = useWorkspace()
+  const { workspaceId, workspaces } = useWorkspace()
+  const [searchParams] = useSearchParams()
+  const scope = searchParams.get('scope') === 'all' ? 'all' : workspaceId
   const { t } = useI18n()
   const [days, setDays] = useState(30)
-  const { data, isLoading } = useQuery({ queryKey: ['usage', workspaceId, days], queryFn: () => api.usage(workspaceId, days) })
-  const items = data?.items ?? []
+  const { data, isLoading, error } = useQuery({ queryKey: ['usage', scope, days], queryFn: () => api.usage(scope, days) })
+  // Tokens nobody reported are unknown, not zero.
+  const reported = (data?.reportedRuns ?? 0) > 0
+  const tokens = (value: number) => (reported ? formatTokens(value) : '—')
 
   return (
     <div className="px-6 py-5">
@@ -35,48 +34,113 @@ export default function UsagePage() {
         </Select>
       </div>
 
-      <div className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-4">
-        {[
-          [t('usage.runs'), data?.runs ?? 0],
-          [t('usage.input'), data?.inputTokens ?? 0],
-          [t('usage.output'), data?.outputTokens ?? 0],
-          [t('usage.cacheRead'), data?.cacheReadTokens ?? 0],
-        ].map(([label, value]) => (
-          <div key={String(label)} className="rounded-lg border border-line bg-panel/40 p-3">
-            <p className="text-[10px] uppercase tracking-wider text-muted">{label}</p>
-            <p className="mt-1 text-[20px] font-semibold tabular-nums">{formatTokens(Number(value))}</p>
+      {isLoading && <p className="mt-5 text-[12px] text-muted">{t('usage.loading')}</p>}
+      {error && <p className="mt-5 text-[12px] text-err">{String(error.message)}</p>}
+      {data && data.runs === 0 && <p className="mt-5 text-[12px] text-muted">{t('usage.empty')}</p>}
+      {data && data.runs > 0 && (
+        <>
+          <div className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-5">
+            <Tile label={t('usage.total')} value={tokens(totalTokens(data))} />
+            <Tile label={t('usage.input')} value={tokens(data.inputTokens)} />
+            <Tile label={t('usage.output')} value={tokens(data.outputTokens)} />
+            <Tile label={t('usage.cacheRead')} value={tokens(data.cacheReadTokens)} />
+            <Tile label={t('usage.runs')} value={String(data.runs)} />
           </div>
-        ))}
-      </div>
+          {data.reportedRuns < data.runs && (
+            <p className="mt-2 text-[11.5px] text-muted">{t('usage.coverage', { reported: data.reportedRuns, runs: data.runs })}</p>
+          )}
 
-      <div className="mt-5 overflow-hidden rounded-lg border border-line">
-        <table className="w-full text-left text-[11.5px]">
-          <thead className="bg-panel/80 text-[10px] uppercase tracking-wider text-muted">
-            <tr>
-              <th className="px-3 py-2 font-medium">{t('usage.agent')}</th>
-              <th className="px-3 py-2 font-medium">{t('usage.model')}</th>
-              <th className="px-3 py-2 font-medium">{t('usage.runs')}</th>
-              <th className="px-3 py-2 font-medium">{t('usage.input')}</th>
-              <th className="px-3 py-2 font-medium">{t('usage.output')}</th>
-              <th className="px-3 py-2 font-medium">{t('usage.cacheRead')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((row) => (
-              <tr key={`${row.agentId}-${row.model}`} className="border-t border-line/60">
-                <td className="px-3 py-2">{row.agentId ? <AgentName id={row.agentId} /> : '-'}</td>
-                <td className="px-3 py-2 text-muted">{row.model || '-'}</td>
-                <td className="px-3 py-2">{row.runs}</td>
-                <td className={cn('px-3 py-2', row.inputTokens > 0 && 'text-fg')}>{formatTokens(row.inputTokens)}</td>
-                <td className="px-3 py-2">{formatTokens(row.outputTokens)}</td>
-                <td className="px-3 py-2 text-muted">{formatTokens(row.cacheReadTokens)}</td>
-              </tr>
+          {reported && (
+            <div className="mt-5 rounded-lg border border-line bg-panel/40 p-3">
+              <h2 className="text-[11px] uppercase tracking-wider text-muted">{t('usage.daily')}</h2>
+              <UsageTrend points={data.points} className="mt-4 h-28" />
+              <div className="mt-1 flex justify-between text-[10.5px] text-muted">
+                <span>{data.points[0]?.date}</span>
+                <span>{data.points.at(-1)?.date}</span>
+              </div>
+            </div>
+          )}
+
+          {data.tasks.length > 0 && (
+            <UsageTable
+              first={t('usage.topTasks')}
+              second={scope === 'all' ? t('shell.workspaces') : undefined}
+              rows={data.tasks.map((row) => ({
+                key: row.taskId,
+                first: <Link className="block max-w-[420px] truncate hover:underline" to={`/tasks/${row.taskId}`}>{row.title || row.taskId}</Link>,
+                second: workspaces.find((w) => w.id === row.workspaceId)?.name ?? '—',
+                usage: row,
+              }))}
+            />
+          )}
+          <UsageTable
+            first={t('usage.agent')}
+            second={t('usage.model')}
+            rows={data.items.map((row) => ({
+              key: `${row.agentId}-${row.model}`,
+              first: row.agentId ? <AgentName id={row.agentId} /> : '—',
+              second: row.model || '—',
+              usage: row,
+            }))}
+          />
+        </>
+      )}
+    </div>
+  )
+}
+
+function Tile({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-lg border border-line bg-panel/40 p-3">
+      <p className="text-[10px] uppercase tracking-wider text-muted">{label}</p>
+      <p className="mt-1 text-[20px] font-semibold">{value}</p>
+    </div>
+  )
+}
+
+function UsageTable({
+  first,
+  second,
+  rows,
+}: {
+  first: string
+  second?: string
+  rows: { key: string; first: ReactNode; second: ReactNode; usage: UsageTotals }[]
+}) {
+  const { t } = useI18n()
+  const number = 'px-3 py-2 text-right tabular-nums'
+  return (
+    <div className="mt-5 overflow-x-auto rounded-lg border border-line">
+      <table className="w-full whitespace-nowrap text-left text-[11.5px]">
+        <thead className="bg-panel/80 text-[10px] uppercase tracking-wider text-muted">
+          <tr>
+            <th className="px-3 py-2 font-medium">{first}</th>
+            {second && <th className="px-3 py-2 font-medium">{second}</th>}
+            {['runs', 'total', 'input', 'output', 'cacheRead'].map((column) => (
+              <th key={column} className="px-3 py-2 text-right font-medium">{t(`usage.${column}`)}</th>
             ))}
-          </tbody>
-        </table>
-        {isLoading && <p className="p-4 text-[11.5px] text-muted">{t('usage.loading')}</p>}
-        {!isLoading && items.length === 0 && <p className="p-4 text-[11.5px] text-muted">{t('usage.empty')}</p>}
-      </div>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(({ key, usage, ...row }) => (
+            <tr key={key} className="border-t border-line/60">
+              <td className="px-3 py-2">{row.first}</td>
+              {second && <td className="px-3 py-2 text-muted">{row.second}</td>}
+              <td className={number}>{usage.runs}</td>
+              {usage.reportedRuns > 0 ? (
+                <>
+                  <td className={number}>{formatTokens(totalTokens(usage))}</td>
+                  <td className={number}>{formatTokens(usage.inputTokens)}</td>
+                  <td className={number}>{formatTokens(usage.outputTokens)}</td>
+                  <td className={number}>{formatTokens(usage.cacheReadTokens)}</td>
+                </>
+              ) : (
+                <td colSpan={4} className="px-3 py-2 text-right text-muted">{t('usage.notReported')}</td>
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   )
 }

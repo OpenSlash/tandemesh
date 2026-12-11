@@ -24,6 +24,7 @@ import {
   LayoutDashboard,
   ScrollText,
   Workflow,
+  ChartColumn,
   MoreHorizontal,
   Menu,
   Plus,
@@ -499,6 +500,7 @@ export default function Layout() {
                 { to: '/dashboard', label: t('nav.agentDashboard'), icon: LayoutDashboard },
                 { to: '/runs?scope=all', label: t('nav.runs'), icon: Activity },
                 { to: '/agents?scope=all', label: t('nav.agents'), icon: Bot },
+                { to: '/usage?scope=all', label: t('nav.usage'), icon: ChartColumn },
               ]}
             />
           </div>
@@ -679,7 +681,7 @@ function WorkspaceNav({ onNavigate, current = true }: { onNavigate?: () => void;
           { to: '/agents', label: t('nav.agents'), icon: Bot, also: ['/groups'] },
           { to: '/automations', label: t('nav.automations'), icon: Activity },
           { to: '/workflows', label: t('nav.workflows'), icon: Workflow },
-          { to: '/usage', label: t('nav.usage'), icon: Activity },
+          { to: '/usage', label: t('nav.usage'), icon: ChartColumn },
           { to: '/runs', label: t('nav.runs'), icon: Activity },
           { to: '/documents', label: t('nav.documents'), icon: FileText },
         ]}

@@ -5,8 +5,9 @@ import { AlertCircle, Check, Clock, Loader2, Search } from 'lucide-react'
 import { allPages, api, type AgentSession } from '../lib/api'
 import { Input } from '../components/ui/input'
 import { cn } from '../lib/utils'
-import { useWorkspace } from '../lib/workspace'
 import { usePagedList } from '../lib/use-paged'
+import { formatTokens, totalTokens } from '../lib/usage'
+import { UsageTrend } from '../components/usage-trend'
 import { useI18n } from '../lib/i18n'
 import { ASSISTANT_ROLE } from '../components/assistant-panel'
 import { Select } from '../components/ui/select'
@@ -39,7 +40,6 @@ function age(iso: string) {
 }
 
 export default function AgentDashboardPage() {
-  const { workspaceId } = useWorkspace()
   const agentName = useAgentName()
   const { t } = useI18n()
   const [query, setQuery] = useState('')
@@ -66,8 +66,8 @@ export default function AgentDashboardPage() {
     refetchInterval: 4000,
   })
   const { data: usage } = useQuery({
-    queryKey: ['usage-trend', workspaceId],
-    queryFn: () => api.usageTrend(workspaceId, 14),
+    queryKey: ['usage', 'all', 14],
+    queryFn: () => api.usage('all', 14),
     refetchInterval: 30000,
   })
   const sessions = useMemo(() => {
@@ -92,22 +92,6 @@ export default function AgentDashboardPage() {
     const text = `${session.title} ${session.repo ?? ''} ${agentName(session.agentId)}`.toLowerCase()
     return text.includes(query.trim().toLowerCase())
   })
-  const rawUsage = usage as unknown as {
-    totalTokens?: number
-    totalCost?: number
-    totalRuns?: number
-    runs?: number
-    inputTokens?: number
-    outputTokens?: number
-    cacheReadTokens?: number
-    cacheWriteTokens?: number
-    points?: { date: string; tokens: number; cost: number }[]
-  } | undefined
-  const usagePoints = rawUsage?.points ?? []
-  const totalTokens = rawUsage?.totalTokens ?? ((rawUsage?.inputTokens ?? 0) + (rawUsage?.outputTokens ?? 0) + (rawUsage?.cacheReadTokens ?? 0) + (rawUsage?.cacheWriteTokens ?? 0))
-  const totalCost = rawUsage?.totalCost ?? 0
-  const totalRuns = rawUsage?.totalRuns ?? rawUsage?.runs ?? 0
-  const maxUsage = Math.max(1, ...usagePoints.map((point) => point.tokens ?? 0))
   const grouped = (column: Column) =>
     filtered.filter((session) => {
       if (column === 'needs' && session.lastRunId && pendingRuns.has(session.lastRunId)) return true
@@ -164,30 +148,17 @@ export default function AgentDashboardPage() {
         )}
       </div>
 
-      {rawUsage && (
+      {usage && (
         <div className="mt-3 flex items-center gap-6 rounded-lg border border-line bg-panel/30 px-3 py-2">
           <div>
             <p className="text-[9.5px] uppercase tracking-wider text-muted">{t('dashboard.tokens')}</p>
-            <p className="text-[14px] font-medium">{totalTokens >= 1_000_000 ? `${(totalTokens / 1_000_000).toFixed(1)}M` : totalTokens >= 1000 ? `${(totalTokens / 1000).toFixed(1)}K` : totalTokens}</p>
-          </div>
-          <div>
-            <p className="text-[9.5px] uppercase tracking-wider text-muted">{t('dashboard.cost')}</p>
-            <p className="text-[14px] font-medium">${totalCost.toFixed(2)}</p>
+            <p className="text-[14px] font-medium">{usage.reportedRuns > 0 ? formatTokens(totalTokens(usage)) : '—'}</p>
           </div>
           <div>
             <p className="text-[9.5px] uppercase tracking-wider text-muted">{t('dashboard.runs')}</p>
-            <p className="text-[14px] font-medium">{totalRuns}</p>
+            <p className="text-[14px] font-medium">{usage.runs}</p>
           </div>
-          <div className="ml-auto flex h-12 items-end gap-1">
-            {usagePoints.map((point) => (
-              <div
-                key={point.date}
-                title={`${point.date}: ${point.tokens} tokens · $${(point.cost ?? 0).toFixed(2)}`}
-                className="w-1.5 rounded-t bg-fg/35 hover:bg-fg"
-                style={{ height: `${Math.max(2, Math.round(((point.tokens ?? 0) / maxUsage) * 44))}px` }}
-              />
-            ))}
-          </div>
+          <UsageTrend points={usage.points} className="ml-auto h-12 w-56" />
         </div>
       )}
 

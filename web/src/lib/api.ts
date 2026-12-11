@@ -920,20 +920,21 @@ export interface WorkflowNode {
   timeoutSeconds?: number
 }
 
-export interface UsageRow {
-  agentId: string
-  model: string
+export interface UsageTotals {
   runs: number
+  /** The runs whose agent said what it spent. */
+  reportedRuns: number
+  /** Without the cached ones. */
   inputTokens: number
   outputTokens: number
   cacheReadTokens: number
   cacheWriteTokens: number
 }
 
-export interface UsageSummary extends UsageRow {
-  from: number
-  to: number
-  items: UsageRow[]
+export interface UsageSummary extends UsageTotals {
+  items: (UsageTotals & { agentId: string; model: string })[]
+  tasks: (UsageTotals & { taskId: string; title: string; workspaceId: string })[]
+  points: { date: string; tokens: number; runs: number }[]
 }
 export interface ACPRegistryEntry {
   id: string
@@ -1445,8 +1446,6 @@ export const api = {
     request<{ auditLogs: AuditLog[]; nextCursor?: string }>(
       `/api/v1/audit-logs?workspaceId=${encodeURIComponent(workspaceId)}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
     ),
-  usageTrend: (workspaceId: string, days = 14) =>
-    request<{ points: { date: string; tokens: number; cost: number; runs: number }[]; totalTokens: number; totalCost: number; totalRuns: number }>(`/api/v1/usage/trend?workspaceId=${encodeURIComponent(workspaceId)}&days=${days}`),
   sessionHistory: (query?: string) =>
     request<{ items: HistoryEntry[]; host: string }>(`/api/v1/session-history?all=1${query ? `&query=${encodeURIComponent(query)}` : ''}`),
   scanHistory: () =>
