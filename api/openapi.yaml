@@ -437,6 +437,59 @@ paths:
                   items: { type: array, items: { $ref: "#/components/schemas/Approval" } }
                   nextCursor: { $ref: "#/components/schemas/NextCursor" }
         "400": { description: Invalid cursor }
+  /api/v1/assignment-rules:
+    get:
+      summary: List the rules that assign synced issues
+      parameters:
+        - { name: workspace, in: query, description: Default ws_default, schema: { type: string } }
+      responses:
+        "200":
+          description: Rules, the first match wins
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/AssignmentRule" } }
+    post:
+      summary: Create a rule
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AssignmentRule" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AssignmentRule" }
+        "400": { description: "Neither agent nor group, or one outside the workspace" }
+  /api/v1/assignment-rules/{id}:
+    put:
+      summary: Change a rule
+      description: Fields left out keep their value.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AssignmentRule" }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AssignmentRule" }
+        "404": { description: Not found }
+    delete:
+      summary: Delete a rule
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "204": { description: Deleted }
+        "404": { description: Not found }
   /api/v1/automations:
     get:
       summary: List automations
@@ -2337,6 +2390,25 @@ components:
         missedGraceSeconds: { type: integer }
         reuseSession: { type: boolean }
         writeback: { type: object, additionalProperties: true }
+    AssignmentRule:
+      type: object
+      properties:
+        id: { type: string, readOnly: true }
+        workspaceId: { type: string }
+        name: { type: string }
+        provider: { type: string, description: Empty matches any }
+        instance: { type: string, description: Repository or project; an owner covers all of its own }
+        label: { type: string }
+        author: { type: string }
+        assignee: { type: string }
+        agentId: { type: string, description: Ignored when groupId is set }
+        groupId: { type: string }
+        repo: { type: string, description: Repository the work is done in }
+        autoDispatch: { type: boolean, description: Start working as soon as it is assigned }
+        policy: { type: string, enum: [manual, conditional, always] }
+        enabled: { type: boolean }
+        priority: { type: integer }
+        createdAt: { type: string, format: date-time, readOnly: true }
     AutomationRequest:
       type: object
       properties:

@@ -245,6 +245,7 @@ func (s *Server) Router() http.Handler {
 		r.Patch("/tasks/{id}/assignee", s.setTaskAssignee)
 		r.Get("/assignment-rules", s.listAssignmentRules)
 		r.Post("/assignment-rules", s.createAssignmentRule)
+		r.Put("/assignment-rules/{id}", s.updateAssignmentRule)
 		r.Delete("/assignment-rules/{id}", s.deleteAssignmentRule)
 		r.Patch("/tasks/{id}/iteration", s.setTaskIteration)
 		r.Patch("/tasks/{id}/parent", s.setTaskParent)

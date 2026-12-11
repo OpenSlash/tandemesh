@@ -1,6 +1,7 @@
 package api
 
 import (
+	"net/http"
 	"strings"
 	"testing"
 
@@ -104,5 +105,63 @@ func TestAssignmentRulesAutoDispatch(t *testing.T) {
 	})
 	if skipped.AssigneeAgentID != "" || skipped.AutoDispatchedAt != nil {
 		t.Fatalf("disabled rule applied: %+v", skipped)
+	}
+}
+
+func TestAssignmentRuleCanBeChanged(t *testing.T) {
+	ts, st := newTestServerWithStore(t)
+	agent := postJSON[domain.Agent](t, ts.URL+"/api/v1/agents", map[string]any{"workspaceId": "ws_default", "name": "dev", "backend": "claude"})
+	if err := st.CreateGroup(t.Context(), &domain.Group{ID: "grp_1", WorkspaceID: "ws_default", Name: "Team"}); err != nil {
+		t.Fatal(err)
+	}
+	rule := postJSON[domain.AssignmentRule](t, ts.URL+"/api/v1/assignment-rules", map[string]any{
+		"provider": "github", "instance": "acme", "label": "bug", "agentId": agent.ID, "autoDispatch": true,
+	})
+	if !rule.Enabled || rule.Policy != "conditional" {
+		t.Fatalf("created: %+v", rule)
+	}
+	change := func(body map[string]any) domain.AssignmentRule {
+		t.Helper()
+		status, got := doAs[domain.AssignmentRule](t, http.MethodPut, ts.URL+"/api/v1/assignment-rules/"+rule.ID, "alice", body)
+		if status != http.StatusOK {
+			t.Fatalf("%v: %d", body, status)
+		}
+		return got
+	}
+	if got := change(map[string]any{"enabled": false}); got.Enabled || got.AgentID != agent.ID || got.Label != "bug" || !got.AutoDispatch {
+		t.Fatalf("paused: %+v", got)
+	}
+	got := change(map[string]any{"enabled": true, "groupId": "grp_1", "label": "", "autoDispatch": false})
+	if got.GroupID != "grp_1" || got.AgentID != "" || got.Label != "" || got.AutoDispatch || got.Policy != "manual" {
+		t.Fatalf("to a group: %+v", got)
+	}
+	// An owner covers its repositories.
+	task := postJSON[domain.Task](t, ts.URL+"/api/v1/work/import", map[string]any{
+		"provider": "github", "instance": "acme/api", "type": "issue", "id": "7", "title": "Broken",
+	})
+	if task.AssigneeGroupID != "grp_1" {
+		t.Fatalf("assigned to %q", task.AssigneeGroupID)
+	}
+	if status, _ := doAs[map[string]any](t, http.MethodPut, ts.URL+"/api/v1/assignment-rules/"+rule.ID, "alice", map[string]any{"groupId": ""}); status != http.StatusBadRequest {
+		t.Fatalf("a rule for nobody: %d", status)
+	}
+}
+
+func TestRoutingAutomationsBecomeAssignmentRules(t *testing.T) {
+	_, st := newTestServerWithStore(t)
+	ctx := t.Context()
+	if err := st.UpsertAutomation(ctx, &domain.Automation{ID: "auto_old", WorkspaceID: "ws_default", Name: "Bugs", Provider: "github", Instance: "acme/api",
+		AgentID: "claude", TriggerKind: "task.synced", TriggerValue: "bug", Writeback: map[string]any{"groupId": "grp_1", "autoDispatch": true}, Enabled: true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	rules, _ := st.ListAssignmentRules(ctx, "ws_default")
+	if len(rules) != 1 || rules[0].GroupID != "grp_1" || rules[0].AgentID != "" || rules[0].Label != "bug" || !rules[0].AutoDispatch || !rules[0].Enabled {
+		t.Fatalf("rules = %+v", rules)
+	}
+	if a, _ := st.GetAutomation(ctx, "auto_old"); a != nil {
+		t.Fatal("the automation is still there")
 	}
 }

@@ -28,21 +28,80 @@ func (s *Server) listAssignmentRules(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }
 
+// assignmentRuleRequest creates a rule, or changes the fields it carries.
 type assignmentRuleRequest struct {
-	WorkspaceID  string `json:"workspaceId"`
-	Name         string `json:"name"`
-	Provider     string `json:"provider"`
-	Instance     string `json:"instance"`
-	Label        string `json:"label"`
-	Author       string `json:"author"`
-	Assignee     string `json:"assignee"`
-	AgentID      string `json:"agentId"`
-	GroupID      string `json:"groupId"`
-	Repo         string `json:"repo"`
-	AutoDispatch bool   `json:"autoDispatch"`
-	Policy       string `json:"policy"`
-	Enabled      *bool  `json:"enabled"`
-	Priority     int    `json:"priority"`
+	WorkspaceID  string  `json:"workspaceId"`
+	Name         *string `json:"name"`
+	Provider     *string `json:"provider"`
+	Instance     *string `json:"instance"`
+	Label        *string `json:"label"`
+	Author       *string `json:"author"`
+	Assignee     *string `json:"assignee"`
+	AgentID      *string `json:"agentId"`
+	GroupID      *string `json:"groupId"`
+	Repo         *string `json:"repo"`
+	AutoDispatch *bool   `json:"autoDispatch"`
+	Policy       string  `json:"policy"`
+	Enabled      *bool   `json:"enabled"`
+	Priority     *int    `json:"priority"`
+}
+
+// saveAssignmentRule applies a request to a rule and answers with it.
+func (s *Server) saveAssignmentRule(w http.ResponseWriter, r *http.Request, rule *domain.AssignmentRule, req assignmentRuleRequest, status int) {
+	for _, f := range []struct{ field, value *string }{
+		{&rule.Name, req.Name}, {&rule.Provider, req.Provider}, {&rule.Instance, req.Instance}, {&rule.Label, req.Label},
+		{&rule.Author, req.Author}, {&rule.Assignee, req.Assignee}, {&rule.Repo, req.Repo},
+		{&rule.AgentID, req.AgentID}, {&rule.GroupID, req.GroupID},
+	} {
+		if f.value != nil {
+			*f.field = strings.TrimSpace(*f.value)
+		}
+	}
+	if req.AutoDispatch != nil {
+		rule.AutoDispatch = *req.AutoDispatch
+		switch {
+		case !rule.AutoDispatch:
+			rule.Policy = "manual"
+		case rule.Policy == "" || rule.Policy == "manual":
+			rule.Policy = "conditional"
+		}
+	}
+	if req.Policy != "" {
+		rule.Policy = req.Policy
+		rule.AutoDispatch = req.Policy != "manual"
+	}
+	if rule.Policy == "" {
+		rule.Policy = "manual"
+	}
+	if req.Enabled != nil {
+		rule.Enabled = *req.Enabled
+	}
+	if req.Priority != nil {
+		rule.Priority = *req.Priority
+	}
+	switch {
+	case rule.GroupID != "":
+		rule.AgentID = ""
+		group, err := s.store.GetGroup(r.Context(), rule.GroupID)
+		if err != nil || group == nil || group.WorkspaceID != rule.WorkspaceID {
+			writeErr(w, http.StatusBadRequest, "E_GROUP", "group not found in this workspace")
+			return
+		}
+	case rule.AgentID != "":
+		agent, err := s.store.GetAgent(r.Context(), rule.AgentID)
+		if err != nil || agent == nil || !s.agentInWorkspace(agent, rule.WorkspaceID) {
+			writeErr(w, http.StatusBadRequest, "E_AGENT", "agent not found in this workspace")
+			return
+		}
+	default:
+		writeErr(w, http.StatusBadRequest, "E_AGENT", "agentId or groupId is required")
+		return
+	}
+	if err := s.store.UpsertAssignmentRule(r.Context(), rule); err != nil {
+		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+		return
+	}
+	writeJSON(w, status, rule)
 }
 
 func (s *Server) createAssignmentRule(w http.ResponseWriter, r *http.Request) {
@@ -51,63 +110,51 @@ func (s *Server) createAssignmentRule(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "E_BODY", err.Error())
 		return
 	}
-	if req.AgentID == "" && req.GroupID == "" {
-		writeErr(w, http.StatusBadRequest, "E_AGENT", "agentId or groupId is required")
-		return
-	}
 	if req.WorkspaceID == "" {
 		req.WorkspaceID = "ws_default"
 	}
 	if !s.requireWorkspace(w, r, req.WorkspaceID) {
 		return
 	}
-	if req.GroupID != "" {
-		group, err := s.store.GetGroup(r.Context(), req.GroupID)
-		if err != nil || group == nil || group.WorkspaceID != req.WorkspaceID {
-			writeErr(w, http.StatusBadRequest, "E_GROUP", "group not found in this workspace")
-			return
-		}
-	} else {
-		agent, err := s.store.GetAgent(r.Context(), req.AgentID)
-		if err != nil || agent == nil || !s.agentInWorkspace(agent, req.WorkspaceID) {
-			writeErr(w, http.StatusBadRequest, "E_AGENT", "agent not found in this workspace")
-			return
-		}
-	}
-	enabled := true
-	if req.Enabled != nil {
-		enabled = *req.Enabled
-	}
-	policy := req.Policy
-	if policy == "" {
-		if req.AutoDispatch {
-			policy = "conditional"
-		} else {
-			policy = "manual"
-		}
-	}
-	rule := &domain.AssignmentRule{
-		ID: "rule_" + ulid.Make().String(), WorkspaceID: req.WorkspaceID,
-		Name: req.Name, Provider: req.Provider, Instance: req.Instance,
-		Label: req.Label, Author: req.Author, Assignee: req.Assignee,
-		AgentID: req.AgentID, GroupID: req.GroupID, Repo: req.Repo, AutoDispatch: policy != "manual", Policy: policy,
-		Enabled: enabled, Priority: req.Priority,
-	}
-	if err := s.store.UpsertAssignmentRule(r.Context(), rule); err != nil {
+	rule := &domain.AssignmentRule{ID: "rule_" + ulid.Make().String(), WorkspaceID: req.WorkspaceID, Enabled: true}
+	s.saveAssignmentRule(w, r, rule, req, http.StatusCreated)
+}
+
+// requestedRule is the rule a request names, or nil once it was refused.
+func (s *Server) requestedRule(w http.ResponseWriter, r *http.Request) *domain.AssignmentRule {
+	rule, err := s.store.GetAssignmentRule(r.Context(), chi.URLParam(r, "id"))
+	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+		return nil
+	}
+	if rule == nil {
+		writeErr(w, http.StatusNotFound, "E_NOT_FOUND", "rule not found")
+		return nil
+	}
+	if !s.requireWorkspace(w, r, rule.WorkspaceID) {
+		return nil
+	}
+	return rule
+}
+
+func (s *Server) updateAssignmentRule(w http.ResponseWriter, r *http.Request) {
+	var req assignmentRuleRequest
+	if err := decodeJSON(w, r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, "E_BODY", err.Error())
 		return
 	}
-	writeJSON(w, http.StatusCreated, rule)
+	if rule := s.requestedRule(w, r); rule != nil {
+		s.saveAssignmentRule(w, r, rule, req, http.StatusOK)
+	}
 }
 
 func (s *Server) deleteAssignmentRule(w http.ResponseWriter, r *http.Request) {
-	ok, err := s.store.DeleteAssignmentRule(r.Context(), chi.URLParam(r, "id"))
-	if err != nil {
-		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+	rule := s.requestedRule(w, r)
+	if rule == nil {
 		return
 	}
-	if !ok {
-		writeErr(w, http.StatusNotFound, "E_NOT_FOUND", "rule not found")
+	if _, err := s.store.DeleteAssignmentRule(r.Context(), rule.ID); err != nil {
+		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -125,28 +172,6 @@ func (s *Server) applyAssignmentRules(ctx context.Context, task *domain.Task) *d
 	if err != nil {
 		return nil
 	}
-	if automations, err := s.store.ListAutomations(ctx, task.WorkspaceID); err == nil {
-		for _, automation := range automations {
-			if !automation.Enabled || automation.TriggerKind != "task.synced" || automation.Schedule != "" {
-				continue
-			}
-			groupID, _ := automation.Writeback["groupId"].(string)
-			policy, _ := automation.Writeback["policy"].(string)
-			author, _ := automation.Writeback["author"].(string)
-			assignee, _ := automation.Writeback["assignee"].(string)
-			autoDispatch, _ := automation.Writeback["autoDispatch"].(bool)
-			if policy == "" {
-				policy = "conditional"
-			}
-			rules = append(rules, &domain.AssignmentRule{
-				ID: automation.ID, WorkspaceID: automation.WorkspaceID, Name: automation.Name,
-				Provider: automation.Provider, Instance: automation.Instance, Label: automation.TriggerValue,
-				Author: author, Assignee: assignee, AgentID: automation.AgentID, GroupID: groupID,
-				Repo: automation.Repo, AutoDispatch: autoDispatch, Policy: policy, Enabled: automation.Enabled,
-				Priority: automation.Priority, CreatedAt: automation.CreatedAt,
-			})
-		}
-	}
 	mappedAuthor, mappedAssignee := "", ""
 	if item, err := s.store.ResolveExternalIdentity(ctx, task.WorkspaceID, task.Provider, task.Author); err == nil && item != nil {
 		mappedAuthor = item.MemberID
@@ -161,7 +186,7 @@ func (s *Server) applyAssignmentRules(ctx context.Context, task *domain.Task) *d
 		if rule.Policy != "always" && rule.Provider != "" && rule.Provider != task.Provider {
 			continue
 		}
-		if rule.Policy != "always" && rule.Instance != "" && rule.Instance != task.Instance {
+		if rule.Policy != "always" && rule.Instance != "" && !domain.InstanceCovers(rule.Instance, task.Instance) {
 			continue
 		}
 		if rule.Policy != "always" && rule.Label != "" && !containsFold(task.Labels, rule.Label) {

@@ -2,38 +2,104 @@ package store
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"time"
 
 	"github.com/OpenSlash/tandemesh/internal/domain"
 )
 
+const ruleColumns = `SELECT id, workspace_id, name, provider, instance, label, author, assignee,
+	agent_id, group_id, repo, auto_dispatch, policy, enabled, priority, created_at_ms FROM assignment_rules`
+
+func scanRule(row interface{ Scan(...any) error }) (*domain.AssignmentRule, error) {
+	var (
+		r                     domain.AssignmentRule
+		autoDispatch, enabled int
+		created               int64
+	)
+	if err := row.Scan(&r.ID, &r.WorkspaceID, &r.Name, &r.Provider, &r.Instance, &r.Label, &r.Author,
+		&r.Assignee, &r.AgentID, &r.GroupID, &r.Repo, &autoDispatch, &r.Policy, &enabled, &r.Priority, &created); err != nil {
+		return nil, err
+	}
+	r.AutoDispatch, r.Enabled, r.CreatedAt = autoDispatch == 1, enabled == 1, fromMS(created)
+	return &r, nil
+}
+
+// GetAssignmentRule returns a rule, or nil when there is none.
+func (s *Store) GetAssignmentRule(ctx context.Context, id string) (*domain.AssignmentRule, error) {
+	r, err := scanRule(s.db.QueryRowContext(ctx, ruleColumns+` WHERE id = ?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	return r, err
+}
+
 // ListAssignmentRules returns workspace rules ordered by priority.
 func (s *Store) ListAssignmentRules(ctx context.Context, workspaceID string) ([]*domain.AssignmentRule, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, workspace_id, name, provider, instance, label, author, assignee,
-		agent_id, group_id, repo, auto_dispatch, policy, enabled, priority, created_at_ms
-		FROM assignment_rules WHERE workspace_id = ? ORDER BY priority DESC, created_at_ms ASC`, workspaceID)
+	rows, err := s.db.QueryContext(ctx, ruleColumns+` WHERE workspace_id = ? ORDER BY priority DESC, created_at_ms ASC`, workspaceID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	var out []*domain.AssignmentRule
 	for rows.Next() {
-		var (
-			r            domain.AssignmentRule
-			autoDispatch int
-			enabled      int
-			created      int64
-		)
-		if err := rows.Scan(&r.ID, &r.WorkspaceID, &r.Name, &r.Provider, &r.Instance, &r.Label, &r.Author,
-			&r.Assignee, &r.AgentID, &r.GroupID, &r.Repo, &autoDispatch, &r.Policy, &enabled, &r.Priority, &created); err != nil {
+		r, err := scanRule(rows)
+		if err != nil {
 			return nil, err
 		}
-		r.AutoDispatch = autoDispatch == 1
-		r.Enabled = enabled == 1
-		r.CreatedAt = fromMS(created)
-		out = append(out, &r)
+		out = append(out, r)
 	}
 	return out, rows.Err()
+}
+
+// moveRoutingAutomations turns the automations that assigned synced tasks,
+// as the automations page once made them, into assignment rules.
+func (s *Store) moveRoutingAutomations(ctx context.Context) error {
+	rows, err := s.db.QueryContext(ctx, `SELECT id FROM automations WHERE trigger_kind = 'task.synced'`)
+	if err != nil {
+		return err
+	}
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			_ = rows.Close()
+			return err
+		}
+		ids = append(ids, id)
+	}
+	_ = rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, id := range ids {
+		a, err := s.GetAutomation(ctx, id)
+		if err != nil || a == nil {
+			return err
+		}
+		option := func(key string) string { v, _ := a.Writeback[key].(string); return v }
+		auto, _ := a.Writeback["autoDispatch"].(bool)
+		rule := &domain.AssignmentRule{
+			ID: a.ID, WorkspaceID: a.WorkspaceID, Name: a.Name, Provider: a.Provider, Instance: a.Instance,
+			Label: a.TriggerValue, Author: option("author"), Assignee: option("assignee"),
+			AgentID: a.AgentID, GroupID: option("groupId"), Repo: a.Repo, AutoDispatch: auto, Policy: option("policy"),
+			Enabled: a.Enabled, Priority: a.Priority, CreatedAt: a.CreatedAt,
+		}
+		if rule.GroupID != "" {
+			rule.AgentID = ""
+		}
+		if rule.Policy == "" {
+			rule.Policy = "conditional"
+		}
+		if err := s.UpsertAssignmentRule(ctx, rule); err != nil {
+			return err
+		}
+		if _, err := s.DeleteAutomation(ctx, id); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // UpsertAssignmentRule stores a rule.

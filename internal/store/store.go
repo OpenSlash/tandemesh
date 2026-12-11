@@ -228,6 +228,9 @@ func (s *Store) Migrate(ctx context.Context) error {
 	if err := s.migrateBindings(ctx); err != nil {
 		return fmt.Errorf("migrate bindings: %w", err)
 	}
+	if err := s.moveRoutingAutomations(ctx); err != nil {
+		return fmt.Errorf("move routing automations: %w", err)
+	}
 	if err := s.retitleAssistantChats(ctx); err != nil {
 		return fmt.Errorf("retitle assistant chats: %w", err)
 	}
