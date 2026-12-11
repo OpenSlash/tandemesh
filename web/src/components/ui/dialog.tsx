@@ -19,10 +19,11 @@ export function DialogContent({
 }) {
   return (
     <DialogPrimitive.Portal>
-      <DialogPrimitive.Overlay className="fixed inset-0 z-40 bg-black/60 backdrop-blur-[1px]" />
+      <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/60" />
       <DialogPrimitive.Content
         className={cn(
-          'fixed left-1/2 top-1/2 z-50 w-[440px] max-w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2',
+          // Centred by margins: a transform can land on half a pixel and blur the text.
+          'fixed inset-0 z-50 m-auto h-fit w-[440px] max-w-[calc(100vw-2rem)]',
           // Tall content scrolls inside the dialog instead of leaving the window.
           'flex max-h-[calc(100dvh-2rem)] flex-col',
           'rounded-lg border border-line2 bg-panel p-5 shadow-2xl focus:outline-none',
