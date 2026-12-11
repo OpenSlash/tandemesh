@@ -9,23 +9,27 @@ import (
 )
 
 type unifiedAutomation struct {
-	ID           string     `json:"id"`
-	Kind         string     `json:"kind"` // schedule | event
-	Name         string     `json:"name"`
-	Enabled      bool       `json:"enabled"`
-	AgentID      string     `json:"agentId"`
-	TriggerKind  string     `json:"triggerKind"`
-	TriggerValue string     `json:"triggerValue,omitempty"`
-	Provider     string     `json:"provider,omitempty"`
-	Instance     string     `json:"instance,omitempty"`
-	ConnectionID string     `json:"connectionId,omitempty"`
-	Schedule     string     `json:"schedule,omitempty"`
-	Prompt       string     `json:"prompt,omitempty"`
-	Repo         string     `json:"repo,omitempty"`
-	NextRun      *time.Time `json:"nextRun,omitempty"`
-	LastRun      *time.Time `json:"lastRun,omitempty"`
-	LastStatus   string     `json:"lastStatus,omitempty"`
-	LastError    string     `json:"lastError,omitempty"`
+	ID                 string         `json:"id"`
+	Kind               string         `json:"kind"` // schedule | event
+	Name               string         `json:"name"`
+	Enabled            bool           `json:"enabled"`
+	AgentID            string         `json:"agentId"`
+	TriggerKind        string         `json:"triggerKind"`
+	TriggerValue       string         `json:"triggerValue,omitempty"`
+	Provider           string         `json:"provider,omitempty"`
+	Instance           string         `json:"instance,omitempty"`
+	ConnectionID       string         `json:"connectionId,omitempty"`
+	Schedule           string         `json:"schedule,omitempty"`
+	Prompt             string         `json:"prompt,omitempty"`
+	Repo               string         `json:"repo,omitempty"`
+	NextRun            *time.Time     `json:"nextRun,omitempty"`
+	LastRun            *time.Time     `json:"lastRun,omitempty"`
+	LastStatus         string         `json:"lastStatus,omitempty"`
+	LastError          string         `json:"lastError,omitempty"`
+	Precheck           string         `json:"precheck,omitempty"`
+	MissedGraceSeconds int            `json:"missedGraceSeconds,omitempty"`
+	ReuseSession       bool           `json:"reuseSession,omitempty"`
+	Writeback          map[string]any `json:"writeback,omitempty"`
 }
 
 func automationView(a *domain.Automation) unifiedAutomation {
@@ -39,6 +43,7 @@ func automationView(a *domain.Automation) unifiedAutomation {
 		Provider: a.Provider, Instance: a.Instance, ConnectionID: a.ConnectionID, Schedule: a.Schedule,
 		Prompt: a.Prompt, Repo: a.Repo,
 		NextRun: a.NextRun, LastRun: a.LastRun, LastStatus: a.LastStatus, LastError: a.LastError,
+		Precheck: a.Precheck, MissedGraceSeconds: a.MissedGraceSeconds, ReuseSession: a.ReuseSession, Writeback: a.Writeback,
 	}
 }
 

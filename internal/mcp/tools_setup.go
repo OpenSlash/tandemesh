@@ -119,8 +119,9 @@ func setupTools() []Tool {
 				"prompt":       str("what the agent does"),
 				"agentId":      str("agent that runs"),
 				"repo":         str("repository"),
-				"triggerKind":  enum("event that triggers it", "any", "created", "updated", "label", "assign", "comment"),
-				"triggerValue": str("label name or assignee"),
+				"instance":     str("repository or project its events come from, e.g. acme/api; an owner alone covers all of its repositories"),
+				"triggerKind":  enum("event that triggers it", "any", "created", "updated", "label", "assign", "comment", "pull_request", "pull_request_merged"),
+				"triggerValue": str("label name or assignee; for pull requests, words to find in labels or the title"),
 			}, "id"),
 			Run: updateAutomation,
 		},
@@ -373,28 +374,8 @@ func updateAutomation(ctx context.Context, c Caller, args json.RawMessage) (any,
 	if err := required("id", id); err != nil {
 		return nil, err
 	}
-	// The REST update overwrites prompt and repo; start from what is there.
-	current, err := call(ctx, c, http.MethodGet, "/api/v1/automations/"+url.PathEscape(id), nil, nil)
-	if err != nil {
-		return nil, err
-	}
-	merged := pick(current, "name", "enabled", "agentId", "schedule", "prompt", "repo", "provider", "instance", "triggerKind", "triggerValue")
-	if cur, _ := current.(map[string]any); cur != nil {
-		if b, ok := cur["base"].(string); ok && b != "" {
-			merged["base"] = b
-		}
-		if s, _ := cur["schedule"].(string); s == "" {
-			merged["kind"] = "event"
-		} else {
-			merged["kind"] = "schedule"
-		}
-	}
-	for k, v := range a {
-		if k != "id" {
-			merged[k] = v
-		}
-	}
-	v, err := call(ctx, c, http.MethodPut, "/api/v1/automations/"+url.PathEscape(id), nil, merged)
+	delete(a, "id")
+	v, err := call(ctx, c, http.MethodPut, "/api/v1/automations/"+url.PathEscape(id), nil, a)
 	return pick(v, automationFields...), err
 }
 

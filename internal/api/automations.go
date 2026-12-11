@@ -2,6 +2,7 @@ package api
 
 import (
 	"errors"
+	"maps"
 	"net/http"
 	"strings"
 	"time"
@@ -20,14 +21,14 @@ type automationRequest struct {
 	Name               string            `json:"name"`
 	Schedule           string            `json:"schedule"`
 	AgentID            string            `json:"agentId"`
-	Repo               string            `json:"repo"`
-	Base               string            `json:"base"`
-	Prompt             string            `json:"prompt"`
+	Repo               *string           `json:"repo"`
+	Base               *string           `json:"base"`
+	Prompt             *string           `json:"prompt"`
 	Enabled            *bool             `json:"enabled"`
 	Provider           string            `json:"provider"`
-	Instance           string            `json:"instance"`
+	Instance           *string           `json:"instance"`
 	TriggerKind        string            `json:"triggerKind"`
-	TriggerValue       string            `json:"triggerValue"`
+	TriggerValue       *string           `json:"triggerValue"`
 	ConnectionID       string            `json:"connectionId"`
 	Writeback          map[string]any    `json:"writeback"`
 	StateMap           map[string]string `json:"stateMap"`
@@ -82,9 +83,9 @@ func (s *Server) createAutomation(w http.ResponseWriter, r *http.Request) {
 		Name:               req.Name,
 		Schedule:           req.Schedule,
 		AgentID:            req.AgentID,
-		Repo:               req.Repo,
-		Base:               req.Base,
-		Prompt:             req.Prompt,
+		Repo:               derefString(req.Repo),
+		Base:               derefString(req.Base),
+		Prompt:             derefString(req.Prompt),
 		Enabled:            enabled,
 		Precheck:           derefString(req.Precheck),
 		MissedGraceSeconds: derefInt(req.MissedGraceSeconds),
@@ -119,18 +120,15 @@ func (s *Server) getAutomation(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, automationView(a))
 }
 
+// updateAutomation changes the fields a request carries and keeps the rest.
+// An automation stays the kind it was made as.
 func (s *Server) updateAutomation(w http.ResponseWriter, r *http.Request) {
-	id := chi.URLParam(r, "id")
 	var req automationRequest
 	if err := decodeJSON(w, r, &req); err != nil {
 		writeErr(w, http.StatusBadRequest, "E_BODY", err.Error())
 		return
 	}
-	if req.Kind == "event" {
-		s.updateEventAutomation(w, r, id, req)
-		return
-	}
-	a, err := s.store.GetAutomation(r.Context(), id)
+	a, err := s.store.GetAutomation(r.Context(), chi.URLParam(r, "id"))
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 		return
@@ -142,22 +140,42 @@ func (s *Server) updateAutomation(w http.ResponseWriter, r *http.Request) {
 	if !s.requireWorkspace(w, r, a.WorkspaceID) {
 		return
 	}
-	if req.Schedule != "" {
-		if _, err := cron.ParseStandard(req.Schedule); err != nil {
-			writeErr(w, http.StatusBadRequest, "E_SCHEDULE", "invalid cron schedule")
-			return
-		}
-		a.Schedule = req.Schedule
-	}
 	if req.Name != "" {
 		a.Name = req.Name
 	}
-	if req.AgentID != "" {
+	if req.AgentID != "" && req.AgentID != a.AgentID {
+		if agent, err := s.store.GetAgent(r.Context(), req.AgentID); err != nil {
+			writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+			return
+		} else if agent != nil && !s.agentInWorkspace(agent, a.WorkspaceID) {
+			writeErr(w, http.StatusBadRequest, "E_AGENT", "agent is not in this workspace")
+			return
+		}
 		a.AgentID = req.AgentID
 	}
-	a.Repo = req.Repo
-	a.Base = req.Base
-	a.Prompt = req.Prompt
+	for _, f := range []struct{ field, value *string }{
+		{&a.Repo, req.Repo}, {&a.Base, req.Base}, {&a.Prompt, req.Prompt},
+		{&a.Instance, req.Instance}, {&a.TriggerValue, req.TriggerValue},
+	} {
+		if f.value != nil {
+			*f.field = *f.value
+		}
+	}
+	if req.Provider != "" {
+		a.Provider = req.Provider
+	}
+	if req.TriggerKind != "" {
+		a.TriggerKind = req.TriggerKind
+	}
+	if req.Writeback != nil {
+		if a.Writeback == nil {
+			a.Writeback = map[string]any{}
+		}
+		maps.Copy(a.Writeback, req.Writeback)
+	}
+	if req.StateMap != nil {
+		a.StateMap = req.StateMap
+	}
 	if req.Precheck != nil {
 		if p := strings.TrimSpace(*req.Precheck); p != "" && p != strings.TrimSpace(a.Precheck) && !s.requireCommandAuthor(w, r, a.WorkspaceID) {
 			return
@@ -173,12 +191,20 @@ func (s *Server) updateAutomation(w http.ResponseWriter, r *http.Request) {
 	if req.Enabled != nil {
 		a.Enabled = *req.Enabled
 	}
-	schedule, _ := cron.ParseStandard(a.Schedule)
-	if a.Enabled {
-		next := schedule.Next(time.Now().UTC())
-		a.NextRun = &next
-	} else {
+	if a.Schedule != "" {
+		if req.Schedule != "" {
+			a.Schedule = req.Schedule
+		}
+		schedule, err := cron.ParseStandard(a.Schedule)
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, "E_SCHEDULE", "invalid cron schedule")
+			return
+		}
 		a.NextRun = nil
+		if a.Enabled {
+			next := schedule.Next(time.Now().UTC())
+			a.NextRun = &next
+		}
 	}
 	if err := s.store.UpsertAutomation(r.Context(), a); err != nil {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
@@ -276,10 +302,10 @@ func (s *Server) createEventAutomation(w http.ResponseWriter, r *http.Request, r
 	}
 	automation := &domain.Automation{
 		ID: "auto_" + ulid.Make().String(), WorkspaceID: req.WorkspaceID,
-		Name: req.Name, Provider: req.Provider, Instance: req.Instance,
-		AgentID: req.AgentID, TriggerKind: req.TriggerKind, TriggerValue: req.TriggerValue,
+		Name: req.Name, Provider: req.Provider, Instance: derefString(req.Instance),
+		AgentID: req.AgentID, TriggerKind: req.TriggerKind, TriggerValue: derefString(req.TriggerValue),
 		Writeback: req.Writeback, StateMap: req.StateMap, ConnectionID: req.ConnectionID,
-		Priority: req.Priority, Enabled: enabled, Base: "main", Prompt: req.Prompt,
+		Priority: req.Priority, Enabled: enabled, Base: "main", Prompt: derefString(req.Prompt),
 		CreatedAt: time.Now().UTC(), CreatedBy: s.actingUser(r),
 	}
 	if err := s.store.UpsertAutomation(r.Context(), automation); err != nil {
@@ -287,68 +313,6 @@ func (s *Server) createEventAutomation(w http.ResponseWriter, r *http.Request, r
 		return
 	}
 	writeJSON(w, http.StatusCreated, automationView(automation))
-}
-
-func (s *Server) updateEventAutomation(w http.ResponseWriter, r *http.Request, id string, req automationRequest) {
-	b, err := s.store.GetAutomation(r.Context(), id)
-	if err != nil {
-		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
-		return
-	}
-	if b == nil {
-		writeErr(w, http.StatusNotFound, "E_NOT_FOUND", "automation not found")
-		return
-	}
-	if !s.requireWorkspace(w, r, b.WorkspaceID) {
-		return
-	}
-	if req.Name != "" {
-		b.Name = req.Name
-	}
-	if req.Provider != "" {
-		b.Provider = req.Provider
-	}
-	if req.Instance != "" {
-		b.Instance = req.Instance
-	}
-	if req.AgentID != "" {
-		if agent, err := s.store.GetAgent(r.Context(), req.AgentID); err != nil {
-			writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
-			return
-		} else if agent != nil && !s.agentInWorkspace(agent, b.WorkspaceID) {
-			writeErr(w, http.StatusBadRequest, "E_AGENT", "agent is not in this workspace")
-			return
-		}
-		b.AgentID = req.AgentID
-	}
-	if req.TriggerKind != "" {
-		b.TriggerKind = req.TriggerKind
-	}
-	if req.TriggerValue != "" {
-		b.TriggerValue = req.TriggerValue
-	}
-	if req.Prompt != "" {
-		b.Prompt = req.Prompt
-	}
-	if req.Writeback != nil {
-		if b.Writeback == nil {
-			b.Writeback = map[string]any{}
-		}
-		for key, value := range req.Writeback {
-			b.Writeback[key] = value
-		}
-	}
-	if req.StateMap != nil {
-		b.StateMap = req.StateMap
-	}
-	if req.Enabled != nil {
-		b.Enabled = *req.Enabled
-	}
-	if err := s.store.UpsertAutomation(r.Context(), b); err != nil {
-		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
-		return
-	}
-	writeJSON(w, http.StatusOK, automationView(b))
 }
 
 func derefString(v *string) string {

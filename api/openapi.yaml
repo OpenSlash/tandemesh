@@ -480,7 +480,7 @@ paths:
         "404": { description: Not found }
     put:
       summary: Update an automation
-      description: Empty name, schedule, agent and trigger fields keep their value; repo, base and prompt are replaced.
+      description: Fields left out keep their value, as do an empty name, schedule, agent, provider or trigger kind. writeback is merged. A scheduled automation stays scheduled, an event one stays on events.
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
       requestBody:
@@ -2333,6 +2333,10 @@ components:
         lastRun: { type: string, format: date-time }
         lastStatus: { type: string }
         lastError: { type: string }
+        precheck: { type: string }
+        missedGraceSeconds: { type: integer }
+        reuseSession: { type: boolean }
+        writeback: { type: object, additionalProperties: true }
     AutomationRequest:
       type: object
       properties:
