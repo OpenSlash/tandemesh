@@ -2,45 +2,12 @@ package api
 
 import (
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/OpenSlash/tandemesh/internal/domain"
 	"github.com/OpenSlash/tandemesh/internal/store"
 	"github.com/OpenSlash/tandemesh/pkg/integration"
 )
-
-// listWork asks a task source for items assigned to the credential owner.
-func (s *Server) listWork(w http.ResponseWriter, r *http.Request) {
-	provider := r.URL.Query().Get("provider")
-	if provider == "" {
-		writeErr(w, http.StatusBadRequest, "E_PROVIDER", "provider is required")
-		return
-	}
-	ad, ok := s.integrations.Get(provider)
-	if !ok || ad.Reader == nil {
-		writeErr(w, http.StatusBadRequest, "E_PROVIDER", "provider does not support an inbox: "+provider)
-		return
-	}
-	cred := s.providerCredential(r.Context(), provider)
-	if cred.AccessToken == "" {
-		writeErr(w, http.StatusBadRequest, "E_CREDENTIAL", "no credential configured for "+provider)
-		return
-	}
-	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
-	items, err := ad.Reader.ListAssigned(r.Context(), cred, integration.ListOptions{
-		Instance: r.URL.Query().Get("instance"),
-		Limit:    limit,
-	})
-	if err != nil {
-		writeErr(w, http.StatusBadGateway, "E_INBOX", err.Error())
-		return
-	}
-	if items == nil {
-		items = []integration.WorkItem{}
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": items, "provider": provider})
-}
 
 type syncWorkRequest struct {
 	Provider     string `json:"provider"`

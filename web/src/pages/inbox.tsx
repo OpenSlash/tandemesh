@@ -2,7 +2,7 @@ import { useI18n } from '../lib/i18n'
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CheckCheck, Inbox, Search, Trash2, UserRound } from 'lucide-react'
+import { CheckCheck, Inbox, Trash2, UserRound } from 'lucide-react'
 import { api, type Task } from '../lib/api'
 import { useWorkspace } from '../lib/workspace'
 import { cn, compactId } from '../lib/utils'
@@ -101,12 +101,6 @@ export default function InboxPage() {
             <UserRound className="h-3.5 w-3.5" />
             {t('inbox.onlyMine')}
           </button>
-          <Link
-            to="/discover"
-            className="inline-flex items-center gap-1.5 rounded-md border border-line px-2 py-1 text-[11.5px] text-muted hover:text-fg"
-          >
-            <Search className="h-3.5 w-3.5" /> {t('inbox.discoverAssigned')}
-          </Link>
         </div>
       </div>
 

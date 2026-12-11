@@ -592,22 +592,6 @@ export interface GroupRun {
   createdAt: string
 }
 
-export interface WorkItem {
-  ref: {
-    provider: string
-    instance: string
-    type: string
-    id: string
-    url: string
-    revision: string
-  }
-  title: string
-  body?: string
-  labels?: string[]
-  assignee?: string
-  updated: string
-}
-
 export interface RuntimeInfo {
   id: string
   name: string
@@ -1712,11 +1696,6 @@ export const api = {
   cancelGroupRun: (id: string) => request<GroupRun>(`/api/v1/group-runs/${id}/cancel`, { method: 'POST' }),
   discussGroupPlan: (id: string) => request<AgentSession>(`/api/v1/group-runs/${id}/discuss`, { method: 'POST' }),
 
-  work: (provider: string, instance?: string) => {
-    const query = new URLSearchParams({ provider })
-    if (instance) query.set('instance', instance)
-    return request<{ items: WorkItem[]; provider: string }>(`/api/v1/work?${query.toString()}`)
-  },
   connectProvider: (body: {
     provider: string
     token: string
@@ -1915,24 +1894,6 @@ export const api = {
       method: 'POST',
       headers: JSON_HEADERS,
       body: JSON.stringify({ provider, instance, workspaceId, connectionId }),
-    }),
-  importWork: (item: WorkItem, workspaceId?: string) =>
-    request<Task>('/api/v1/work/import', {
-      method: 'POST',
-      headers: JSON_HEADERS,
-      body: JSON.stringify({
-        provider: item.ref.provider,
-        instance: item.ref.instance,
-        type: item.ref.type,
-        id: item.ref.id,
-        url: item.ref.url,
-        revision: item.ref.revision,
-        title: item.title,
-        body: item.body ?? '',
-        labels: item.labels ?? [],
-        assignee: item.assignee ?? '',
-        workspaceId,
-      }),
     }),
   summonTask: (id: string) =>
     request<{ agent: Agent; run: Run }>(`/api/v1/tasks/${id}/summon`, { method: 'POST' }),

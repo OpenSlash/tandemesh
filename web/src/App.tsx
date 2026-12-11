@@ -4,7 +4,6 @@ import { WorkspaceProvider } from './lib/workspace'
 import { I18nProvider, useI18n } from './lib/i18n'
 import Layout from './components/layout'
 import InboxPage from './pages/inbox'
-import DiscoverPage from './pages/discover'
 import MyTasksPage from './pages/my-tasks'
 import TasksPage from './pages/tasks'
 import TaskDetailPage from './pages/task-detail'
@@ -120,7 +119,6 @@ export default function App() {
           <Route element={<Layout />}>
             <Route index element={<Navigate to="/tasks" replace />} />
             <Route path="inbox" element={<InboxPage />} />
-            <Route path="discover" element={<DiscoverPage />} />
             <Route path="my-tasks" element={<MyTasksPage />} />
             <Route path="tasks" element={<TasksPage />} />
             <Route path="tasks/:id" element={<TaskDetailPage />} />
