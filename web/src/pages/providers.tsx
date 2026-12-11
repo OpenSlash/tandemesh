@@ -17,7 +17,6 @@ import { errorMessage } from '../lib/errors'
 import { Switch } from '../components/ui/switch'
 import { Select } from '../components/ui/select'
 import { askText, confirmAction } from '../components/ui/ask'
-import { Checkbox } from '../components/ui/checkbox'
 import { Textarea } from '../components/ui/textarea'
 
 const GROUPS: { kind: Provider['kind']; labelKey: string; icon: typeof Boxes }[] = [
@@ -1247,13 +1246,13 @@ export default function ProvidersPage() {
               <div className="flex flex-wrap gap-3">
               {bindingOptions.includes('backlink') && (
               <label className="flex items-center gap-1.5 text-[11px] text-muted">
-                <Checkbox checked={bindingBacklink} onChange={setBindingBacklink} />
+                <Switch checked={bindingBacklink} onChange={setBindingBacklink} />
                 {t('providers.prBacklink')}
               </label>
               )}
               {bindingOptions.includes('trustedAuthorsOnly') && (
               <label className="flex items-center gap-1.5 text-[11px] text-muted">
-                <Checkbox checked={bindingTrusted} onChange={setBindingTrusted} />
+                <Switch checked={bindingTrusted} onChange={setBindingTrusted} />
                 {t('providers.trustedAuthorsOnly')}
               </label>
               )}
@@ -1361,7 +1360,7 @@ export default function ProvidersPage() {
               </label>
             ))}
             <label className="flex items-center gap-2 text-[12px] text-muted">
-              <Checkbox checked={editEnabled} onChange={setEditEnabled} />
+              <Switch checked={editEnabled} onChange={setEditEnabled} />
               {t('providers.enabled')}
             </label>
             {saveEdit.error && <p className="text-[12px] text-err">{String(saveEdit.error.message)}</p>}

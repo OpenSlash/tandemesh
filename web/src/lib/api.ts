@@ -1007,6 +1007,10 @@ export interface UnifiedAutomation {
   schedule?: string
   prompt?: string
   repo?: string
+  precheck?: string
+  missedGraceSeconds?: number
+  reuseSession?: boolean
+  writeback?: Record<string, unknown>
   nextRun?: string
   lastRun?: string
   lastStatus?: string

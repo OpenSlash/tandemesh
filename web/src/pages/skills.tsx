@@ -4,6 +4,7 @@ import { Download, Plus, Search, Sparkles, Store, Trash2 } from 'lucide-react'
 import { api, type MarketSkill, type Skill } from '../lib/api'
 import { useWorkspace } from '../lib/workspace'
 import { useI18n } from '../lib/i18n'
+import { Switch } from '../components/ui/switch'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { Dialog, DialogContent, DialogTrigger } from '../components/ui/dialog'
@@ -199,19 +200,15 @@ export default function SkillsPage() {
                     {(skill.tags ?? []).map((tag) => (
                       <span key={tag} className="rounded bg-panel px-1 text-[10px] text-muted">#{tag}</span>
                     ))}
-                    <span className={skill.enabled ? 'text-[10px] text-ok' : 'text-[10px] text-muted'}>
-                      {skill.enabled ? t('skills.enabled') : t('skills.disabled')}
-                    </span>
                     <span className="text-[10px] text-muted">{skill.description}</span>
                   </div>
                   <pre className="mt-1 whitespace-pre-wrap break-words text-[11.5px] text-muted/90">{skill.body}</pre>
                 </div>
-                <button
-                  onClick={() => toggle.mutate({ id: skill.id, enabled: !skill.enabled })}
-                  className="text-[10px] text-muted hover:text-fg"
-                >
-                  {skill.enabled ? t('skills.disable') : t('skills.enable')}
-                </button>
+                <Switch
+                  aria-label={skill.name}
+                  checked={skill.enabled}
+                  onChange={(enabled) => toggle.mutate({ id: skill.id, enabled })}
+                />
                 <button title={t('common.delete')} onClick={() => remove.mutate(skill.id)} className="text-muted hover:text-err">
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>

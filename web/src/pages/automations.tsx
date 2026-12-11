@@ -1,35 +1,19 @@
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CalendarClock, Play, Plus, Trash2, Zap } from 'lucide-react'
+import { CalendarClock, Pencil, Play, Plus, Trash2, Zap } from 'lucide-react'
 import { api, type UnifiedAutomation } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { useWorkspace } from '../lib/workspace'
 import { cn } from '../lib/utils'
 import { Button } from '../components/ui/button'
-import { Input } from '../components/ui/input'
-import { Dialog, DialogContent, DialogTrigger } from '../components/ui/dialog'
 import { AssignmentRulesPanel } from '../components/assignment-rules-panel'
 import { Switch } from '../components/ui/switch'
-import { Select } from '../components/ui/select'
-import { Textarea } from '../components/ui/textarea'
-import { AgentName, AgentSelect } from '../components/agent-name'
-
-const TRIGGERS = [
-  { value: 'any', labelKey: 'automations.triggerAny' },
-  { value: 'created', labelKey: 'automations.triggerCreated' },
-  { value: 'updated', labelKey: 'automations.triggerUpdated' },
-  { value: 'label', labelKey: 'automations.triggerLabel' },
-  { value: 'assign', labelKey: 'automations.triggerAssign' },
-  { value: 'comment', labelKey: 'automations.triggerComment' },
-  { value: 'pull_request', labelKey: 'automations.triggerPullRequest' },
-  { value: 'pull_request_merged', labelKey: 'automations.triggerPullRequestMerged' },
-  { value: 'pipeline', labelKey: 'automations.triggerPipeline' },
-  { value: 'rule', labelKey: 'automations.triggerRule' },
-]
+import { AutomationDialog, triggerLabelKey } from '../components/automation-dialog'
+import { SourceIcon } from '../components/source'
+import { AgentName } from '../components/agent-name'
 
 type Tab = 'all' | 'scheduled' | 'event'
-type TriggerType = 'scheduled' | 'event'
 
 export default function AutomationsPage() {
   const { t } = useI18n()
@@ -47,94 +31,24 @@ export default function AutomationsPage() {
     queryKey: ['automations', workspaceId],
     queryFn: () => api.automations(workspaceId),
   })
-  const { data: agents } = useQuery({
-    queryKey: ['agents', workspaceId],
-    queryFn: () => api.agents(workspaceId),
-  })
-  const { data: providers } = useQuery({ queryKey: ['providers'], queryFn: api.providers })
-  const taskProviders = (providers?.items ?? []).filter((p) => p.kind === 'task')
-
-  const [open, setOpen] = useState(false)
-  const [triggerType, setTriggerType] = useState<TriggerType>('scheduled')
-  const [name, setName] = useState('')
-  const [agentId, setAgentId] = useState('claude')
-  const [repo, setRepo] = useState('acme/api')
-  const [schedule, setSchedule] = useState('0 9 * * 1-5')
-  const [prompt, setPrompt] = useState('')
-  const [precheck, setPrecheck] = useState('')
-  const [grace, setGrace] = useState(0)
-  const [reuseSession, setReuseSession] = useState(false)
-  const [provider, setProvider] = useState('github')
-  const [instance, setInstance] = useState('acme/api')
-  const [triggerKind, setTriggerKind] = useState('label')
-  const [triggerValue, setTriggerValue] = useState('agent:fix')
-  const [statusWriteback, setStatusWriteback] = useState(false)
-  const [pipelineRetries, setPipelineRetries] = useState(3)
-  const [pipelineBranches, setPipelineBranches] = useState('')
-  const [pipelineLabels, setPipelineLabels] = useState('')
-  const [pipelineCooldown, setPipelineCooldown] = useState(0)
-  const [customFields, setCustomFields] = useState('')
+  // What the dialog is open on: one to edit, or a new one.
+  const [editing, setEditing] = useState<UnifiedAutomation>()
+  const [creating, setCreating] = useState(false)
 
   const invalidate = () => {
     qc.invalidateQueries({ queryKey: ['automations', workspaceId] })
   }
-  const createScheduled = useMutation({
-    mutationFn: () =>
-      api.createAutomation({
-        kind: 'schedule',
-        workspaceId,
-        name,
-        schedule,
-        agentId,
-        repo,
-        prompt,
-        precheck: precheck || undefined,
-        missedGraceSeconds: grace,
-        reuseSession,
-        enabled: true,
-      }),
-    onSuccess: resetAndClose,
-  })
-  const createEvent = useMutation({
-    mutationFn: () =>
-      api.createAutomation({
-        kind: 'event',
-        workspaceId,
-        name,
-        provider,
-        instance,
-        agentId,
-        triggerKind,
-        triggerValue,
-        writeback: {
-          status: statusWriteback,
-          pipelineMaxRetries: pipelineRetries,
-          pipelineBranches,
-          pipelineLabels,
-          pipelineCooldownSeconds: pipelineCooldown,
-          customFields,
-        },
-        enabled: true,
-      }),
-    onSuccess: resetAndClose,
-  })
-  function resetAndClose() {
-    setOpen(false)
-    setName('')
-    setPrompt('')
-    setPrecheck('')
-    setGrace(0)
-    setReuseSession(false)
-    invalidate()
-  }
   const toggle = useMutation({
-    mutationFn: ({ kind, id, enabled }: { kind: 'schedule' | 'event'; id: string; enabled: boolean }) =>
-      api.updateAutomation(id, { kind, enabled }),
+    mutationFn: ({ id, enabled }: { id: string; enabled: boolean }) => api.updateAutomation(id, { enabled }),
     onSuccess: invalidate,
   })
   const runNow = useMutation({ mutationFn: (id: string) => api.runAutomation(id), onSuccess: invalidate })
-  const removeSchedule = useMutation({ mutationFn: (id: string) => api.deleteAutomation(id), onSuccess: invalidate })
+  const remove = useMutation({ mutationFn: (id: string) => api.deleteAutomation(id), onSuccess: invalidate })
 
+  const triggerName = (kind: string) => {
+    const key = triggerLabelKey(kind)
+    return key ? t(key) : kind
+  }
   const rows = (data?.items ?? [])
     .filter((row: UnifiedAutomation) => row.triggerKind !== 'task.synced')
     .filter((row: UnifiedAutomation) =>
@@ -145,21 +59,16 @@ export default function AutomationsPage() {
       trigger:
         row.kind === 'schedule'
           ? row.schedule ?? ''
-          : `${row.provider} · ${row.triggerKind}${row.triggerValue ? `: ${row.triggerValue}` : ''}`,
+          : [triggerName(row.triggerKind), row.triggerValue].filter(Boolean).join(': '),
       timing:
         row.kind === 'schedule'
           ? row.enabled && row.nextRun
             ? new Date(row.nextRun).toLocaleString()
             : t('common.paused')
           : row.instance || t('automations.anyInstance'),
-      detail: row.kind === 'schedule' ? row.prompt ?? '' : row.triggerValue ?? '',
+      detail: row.prompt ?? '',
       status: row.lastStatus ?? '',
     }))
-
-  const createError = triggerType === 'scheduled' ? createScheduled.error : createEvent.error
-  const creating = triggerType === 'scheduled' ? createScheduled.isPending : createEvent.isPending
-  const canCreate =
-    name.trim() !== '' && (triggerType === 'scheduled' ? prompt.trim() !== '' : instance.trim() !== '')
 
   return (
     <div className="px-6 py-5">
@@ -168,185 +77,20 @@ export default function AutomationsPage() {
           <h1 className="text-[18px] font-semibold tracking-tight">{t('page.automations')}</h1>
           <p className="mt-0.5 text-[12px] text-muted">{t('automations.unifiedSubtitle')}</p>
         </div>
-        <Dialog
-          open={open}
-          onOpenChange={(value) => {
-            setOpen(value)
-            if (value) setTriggerType(tab === 'event' ? 'event' : 'scheduled')
-          }}
-        >
-          <DialogTrigger asChild>
-            <Button variant="primary">
-              <Plus className="h-3.5 w-3.5" /> {t('automations.new')}
-            </Button>
-          </DialogTrigger>
-          <DialogContent
-            title={t('automations.new')}
-            description={t('automations.unifiedNewHint')}
-           
-          >
-            <form
-              className="flex flex-col gap-3"
-              onSubmit={(e) => {
-                e.preventDefault()
-                if (triggerType === 'scheduled') createScheduled.mutate()
-                else createEvent.mutate()
-              }}
-            >
-              <div className="flex gap-1 rounded-md bg-panel2 p-1">
-                {(['scheduled', 'event'] as TriggerType[]).map((value) => (
-                  <button
-                    key={value}
-                    type="button"
-                    onClick={() => setTriggerType(value)}
-                    className={cn(
-                      'flex h-7 flex-1 items-center justify-center gap-1 rounded text-[11.5px]',
-                      triggerType === value ? 'bg-panel text-fg shadow-sm' : 'text-muted hover:text-fg',
-                    )}
-                  >
-                    {value === 'scheduled' ? <CalendarClock className="h-3.5 w-3.5" /> : <Zap className="h-3.5 w-3.5" />}
-                    {value === 'scheduled' ? t('automations.typeSchedule') : t('automations.typeEvent')}
-                  </button>
-                ))}
-              </div>
-              <label className="text-[12px] text-muted">
-                {t('common.name')}
-                <Input className="mt-1" value={name} onChange={(e) => setName(e.target.value)} />
-              </label>
-              <label className="text-[12px] text-muted">
-                {t('common.agent')}
-                <AgentSelect
-                  className="mt-1"
-                  ids={['claude', ...(agents?.items ?? []).map((a) => a.id)]}
-                  value={agentId}
-                  onChange={setAgentId}
-                />
-              </label>
-
-              {triggerType === 'scheduled' ? (
-                <>
-                  <label className="text-[12px] text-muted">
-                    {t('automations.schedule')}
-                    <Input className="mt-1 font-mono" value={schedule} onChange={(e) => setSchedule(e.target.value)} />
-                  </label>
-                  <label className="text-[12px] text-muted">
-                    {t('common.repository')}
-                    <Input className="mt-1" value={repo} onChange={(e) => setRepo(e.target.value)} />
-                  </label>
-                  <label className="text-[12px] text-muted">
-                    {t('common.prompt')}
-                    <Textarea
-                      className="mt-1 min-h-20"
-                      value={prompt}
-                      onChange={(e) => setPrompt(e.target.value)}
-                    />
-                  </label>
-                  <label className="text-[12px] text-muted">
-                    {t('automations.precheck')}
-                    <Input className="mt-1 font-mono" value={precheck} onChange={(e) => setPrecheck(e.target.value)} placeholder="npm run precheck" />
-                  </label>
-                  <label className="text-[12px] text-muted">
-                    {t('automations.missedGrace')}
-                    <Input className="mt-1" type="number" value={grace} onChange={(e) => setGrace(Number(e.target.value))} />
-                  </label>
-                  <label className="flex items-center gap-2 text-[12px] text-muted">
-                    <Switch checked={reuseSession} onChange={setReuseSession} />
-                    {t('automations.reuseSession')}
-                  </label>
-                </>
-              ) : (
-                <>
-                  <label className="text-[12px] text-muted">
-                    {t('meta.provider')}
-                    <Select
-                      className="mt-1"
-                      value={provider}
-                      onChange={setProvider}
-                    >
-                      {taskProviders.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.name}
-                        </option>
-                      ))}
-                    </Select>
-                  </label>
-                  <label className="text-[12px] text-muted">
-                    {t('meta.instance')}
-                    <Input className="mt-1" value={instance} onChange={(e) => setInstance(e.target.value)} />
-                  </label>
-                  <div className="grid grid-cols-2 gap-2">
-                    <label className="text-[12px] text-muted">
-                      {t('automations.trigger')}
-                      <Select
-                        className="mt-1"
-                        value={triggerKind}
-                        onChange={setTriggerKind}
-                      >
-                        {TRIGGERS.map((trigger) => (
-                          <option key={trigger.value} value={trigger.value}>
-                            {t(trigger.labelKey)}
-                          </option>
-                        ))}
-                      </Select>
-                    </label>
-                    <label className="text-[12px] text-muted">
-                      {t('automations.value')}
-                      <Input className="mt-1" value={triggerValue} onChange={(e) => setTriggerValue(e.target.value)} />
-                    </label>
-                  </div>
-                  <label className="flex items-center gap-2 text-[12px] text-muted">
-                    <Switch checked={statusWriteback} onChange={setStatusWriteback} />
-                    {t('automations.writebackStatus')}
-                  </label>
-                  <label className="text-[12px] text-muted">
-                    {t('automations.customFields')}
-                    <Input className="mt-1" value={customFields} onChange={(e) => setCustomFields(e.target.value)} placeholder="customfield_10010=Story Points" />
-                  </label>
-                  {triggerKind === 'pipeline' && (
-                    <div className="grid grid-cols-2 gap-2 rounded-md border border-line bg-panel/40 p-2">
-                      <label className="text-[12px] text-muted">
-                        {t('automations.pipelineRetries')}
-                        <Input
-                          className="mt-1"
-                          type="number"
-                          value={pipelineRetries}
-                          onChange={(e) => setPipelineRetries(Number(e.target.value))}
-                        />
-                      </label>
-                      <label className="text-[12px] text-muted">
-                        {t('automations.pipelineCooldown')}
-                        <Input
-                          className="mt-1"
-                          type="number"
-                          value={pipelineCooldown}
-                          onChange={(e) => setPipelineCooldown(Number(e.target.value))}
-                        />
-                      </label>
-                      <label className="text-[12px] text-muted">
-                        {t('automations.pipelineBranches')}
-                        <Input className="mt-1" value={pipelineBranches} onChange={(e) => setPipelineBranches(e.target.value)} placeholder="main,release/*" />
-                      </label>
-                      <label className="text-[12px] text-muted">
-                        {t('automations.pipelineLabels')}
-                        <Input className="mt-1" value={pipelineLabels} onChange={(e) => setPipelineLabels(e.target.value)} placeholder="bug,critical" />
-                      </label>
-                    </div>
-                  )}
-                </>
-              )}
-
-              {createError && <p className="text-[12px] text-err">{String(createError.message)}</p>}
-              <div className="mt-1 flex justify-end gap-2">
-                <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
-                  {t('common.cancel')}
-                </Button>
-                <Button type="submit" variant="primary" disabled={!canCreate || creating}>
-                  {t('common.create')}
-                </Button>
-              </div>
-            </form>
-          </DialogContent>
-        </Dialog>
+        <Button variant="primary" onClick={() => setCreating(true)}>
+          <Plus className="h-3.5 w-3.5" /> {t('automations.new')}
+        </Button>
+        {(creating || editing) && (
+          <AutomationDialog
+            key={editing?.id ?? 'new'}
+            automation={editing}
+            kind={tab === 'event' ? 'event' : 'schedule'}
+            onClose={() => {
+              setCreating(false)
+              setEditing(undefined)
+            }}
+          />
+        )}
       </div>
 
       <div className="mt-3 flex gap-1 border-b border-line">
@@ -372,67 +116,64 @@ export default function AutomationsPage() {
       {isLoading && <p className="mt-6 text-[12px] text-muted">{t('common.loading')}</p>}
 
       <div className="mt-4 overflow-hidden rounded-lg border border-line">
-        <table className="w-full text-left">
+        <table className="w-full table-fixed text-left">
           <thead>
             <tr className="bg-panel/80 text-[11px] uppercase tracking-wider text-muted/80">
               <th className="px-3 py-2 font-medium">{t('common.name')}</th>
-              <th className="px-3 py-2 font-medium">{t('automations.colTrigger')}</th>
-              <th className="px-3 py-2 font-medium">{t('common.agent')}</th>
-              <th className="px-3 py-2 font-medium">{t('automations.colTiming')}</th>
-              <th className="w-32 px-3 py-2 font-medium">{t('common.actions')}</th>
+              <th className="w-[190px] px-3 py-2 font-medium">{t('automations.colTrigger')}</th>
+              <th className="w-[170px] px-3 py-2 font-medium">{t('common.agent')}</th>
+              <th className="w-[170px] px-3 py-2 font-medium">{t('automations.colTiming')}</th>
+              <th className="w-[140px] px-3 py-2 font-medium">{t('common.actions')}</th>
             </tr>
           </thead>
           <tbody>
             {rows.map((row) => (
               <tr key={`${row.kind}-${row.id}`} className="border-t border-line text-[12.5px]">
                 <td className="px-3 py-2">
-                  <div className="flex items-center gap-2">
+                  <div className="flex min-w-0 items-center gap-2">
                     {row.kind === 'schedule' ? (
-                      <CalendarClock className={cn('h-3.5 w-3.5', row.enabled ? 'text-accent2' : 'text-muted')} />
+                      <CalendarClock className={cn('h-3.5 w-3.5 shrink-0', row.enabled ? 'text-accent2' : 'text-muted')} />
                     ) : (
-                      <Zap className={cn('h-3.5 w-3.5', row.enabled ? 'text-accent2' : 'text-muted')} />
+                      <Zap className={cn('h-3.5 w-3.5 shrink-0', row.enabled ? 'text-accent2' : 'text-muted')} />
                     )}
-                    <span>{row.name}</span>
-                    <span className="rounded bg-panel2 px-1 text-[10px] text-muted">
+                    <span className="truncate" title={row.name}>{row.name}</span>
+                    <span className="shrink-0 rounded bg-panel2 px-1 text-[10px] text-muted">
                       {row.kind === 'schedule' ? t('automations.typeSchedule') : t('automations.typeEvent')}
                     </span>
                   </div>
-                  <div className="mt-0.5 truncate text-[11px] text-muted">{row.detail}</div>
+                  <div className="mt-0.5 truncate text-[11px] text-muted" title={row.detail}>{row.detail}</div>
                   {row.status && <div className="mt-0.5 text-[10px] text-muted">{row.status}</div>}
                 </td>
-                <td className="px-3 py-2 font-mono text-[11.5px] text-muted">{row.trigger}</td>
+                <td className="px-3 py-2 text-[11.5px] text-muted">
+                  {row.kind === 'schedule' ? (
+                    <span className="font-mono">{row.trigger}</span>
+                  ) : (
+                    <span className="flex items-center gap-1.5">
+                      <SourceIcon source={row.provider ?? ''} /> {row.trigger}
+                    </span>
+                  )}
+                </td>
                 <td className="px-3 py-2 text-muted"><AgentName id={row.agentId} /></td>
-                <td className="px-3 py-2 text-[11.5px] text-muted">{row.timing}</td>
+                <td className="break-words px-3 py-2 text-[11.5px] text-muted">{row.timing}</td>
                 <td className="px-3 py-2">
-                  <div className="flex items-center gap-2">
-                    {row.kind === 'schedule' ? (
-                      <>
-                        <button className="text-muted hover:text-fg" onClick={() => runNow.mutate(row.id)} title={t('automations.runNow')}>
-                          <Play className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          className={cn('text-[11px]', row.enabled ? 'text-ok' : 'text-muted')}
-                          onClick={() => toggle.mutate({ kind: 'schedule', id: row.id, enabled: !row.enabled })}
-                        >
-                          {row.enabled ? t('common.enabled') : t('common.paused')}
-                        </button>
-                        <button className="text-muted hover:text-err" onClick={() => removeSchedule.mutate(row.id)} title={t('common.delete')}>
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </>
-                    ) : (
-                      <>
-                        <button
-                          className={cn('text-[11px]', row.enabled ? 'text-ok' : 'text-muted')}
-                          onClick={() => toggle.mutate({ kind: 'event', id: row.id, enabled: !row.enabled })}
-                        >
-                          {row.enabled ? t('common.enabled') : t('common.paused')}
-                        </button>
-                        <button className="text-muted hover:text-err" onClick={() => removeSchedule.mutate(row.id)} title={t('common.delete')}>
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </>
+                  <div className="flex items-center gap-3">
+                    <Switch
+                      aria-label={t('automations.active', { name: row.name })}
+                      checked={row.enabled}
+                      disabled={toggle.isPending}
+                      onChange={(enabled) => toggle.mutate({ id: row.id, enabled })}
+                    />
+                    <button className="text-muted hover:text-fg" onClick={() => setEditing(row)} title={t('common.edit')} aria-label={t('common.edit')}>
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
+                    {row.kind === 'schedule' && (
+                      <button className="text-muted hover:text-fg" onClick={() => runNow.mutate(row.id)} title={t('automations.runNow')} aria-label={t('automations.runNow')}>
+                        <Play className="h-3.5 w-3.5" />
+                      </button>
                     )}
+                    <button className="text-muted hover:text-err" onClick={() => remove.mutate(row.id)} title={t('common.delete')} aria-label={t('common.delete')}>
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
                   </div>
                 </td>
               </tr>
