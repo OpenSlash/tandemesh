@@ -2,8 +2,8 @@ import { useI18n } from '../lib/i18n'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronDown, ChevronRight, CircleDot, Columns3, GitPullRequest, LayoutList, ListTodo, Maximize2, Pencil, Plus, Trash2, Zap } from 'lucide-react'
-import { ProviderIcon, TaskSourceIcon } from '../components/provider-icon'
+import { ChevronDown, ChevronRight, CircleDot, Columns3, GitPullRequest, LayoutList, Maximize2, Pencil, Plus, Trash2 } from 'lucide-react'
+import { TaskSourceIcon } from '../components/provider-icon'
 import { PullRequestPanel } from '../components/pull-request-panel'
 import { TaskActivity } from '../components/task-activity'
 import { TaskTypeIcon } from '../components/task-type-icon'
@@ -23,21 +23,13 @@ import { Checkbox } from '../components/ui/checkbox'
 import { Textarea } from '../components/ui/textarea'
 import { Drawer } from '../components/ui/drawer'
 import { useAgentName } from '../lib/agent-label'
-import { providerName } from '../lib/errors'
 import { AgentName, AgentRuntimeIcon, AgentSelect } from '../components/agent-name'
+import { SourceIcon, SourceName, useSourceName } from '../components/source'
 
 // The choice in the views dropdown that saves a new one; ids never look like it.
 const NEW_VIEW = '+'
 
 const ICON = 'h-3.5 w-3.5 shrink-0'
-
-/** A source's icon: its platform's, or what a task made here came from. */
-function sourceIcon(source: string) {
-  if (!source) return null
-  if (source === 'automation') return <Zap className={ICON} />
-  if (source === 'local' || source === 'manual') return <ListTodo className={ICON} />
-  return <ProviderIcon id={source} className={ICON} />
-}
 
 function typeIcon(type: string) {
   if (type === 'issue') return <CircleDot className={ICON} />
@@ -188,15 +180,7 @@ export default function TasksPage() {
     queryKey: ['agents', scope],
     queryFn: () => api.agents(scope),
   })
-  const { data: providersData } = useQuery({ queryKey: ['providers'], queryFn: api.providers })
-  const sourceName = (source: string) =>
-    source === 'local'
-      ? t('tasks.typeLocal')
-      : source === 'automation'
-        ? t('tasks.sourceAutomation')
-        : source === 'manual'
-          ? t('tasks.sourceManual')
-          : (providersData?.items.find((p) => p.id === source)?.name ?? providerName(source))
+  const sourceName = useSourceName()
   const { data: groupsData } = useQuery({
     queryKey: ['groups', scope],
     queryFn: () => api.groups(scope),
@@ -381,7 +365,7 @@ export default function TasksPage() {
             name={t('tasks.filterSource')}
             value={provider}
             onChange={setProvider}
-            icon={sourceIcon}
+            icon={(source) => source && <SourceIcon source={source} />}
           >
             <option value="">{t('common.all')}</option>
             {sources.map((source) => (
@@ -783,7 +767,7 @@ function TaskDrawer({ id, onClose }: { id: string; onClose: () => void }) {
       }
       description={
         <>
-          {task && (task.origin === 'local' ? t('tasks.typeLocal') : providerName(task.provider))} - {task?.workType === 'pull_request' ? <PullRequestTag task={task} /> : task?.workId} - {t('tasks.author')} {task?.author || '-'} - {t('tasks.platformAssignee')} {task?.assignee || '-'}
+          {task && <SourceName source={task.origin === 'local' ? 'local' : task.provider} />} - {task?.workType === 'pull_request' ? <PullRequestTag task={task} /> : task?.workId} - {t('tasks.author')} {task?.author || '-'} - {t('tasks.platformAssignee')} {task?.assignee || '-'}
         </>
       }
       actions={

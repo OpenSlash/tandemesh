@@ -22,6 +22,7 @@ import { StatusBadge, statusLabel } from '../components/status'
 import { useAgentName } from '../lib/agent-label'
 import { AgentChecklist } from '../components/agent-checklist'
 import { AgentName, AgentRuntimeIcon } from '../components/agent-name'
+import { SourceName, sourceOf } from '../components/source'
 
 export default function RunDetailPage() {
   const { t } = useI18n()
@@ -219,7 +220,7 @@ export default function RunDetailPage() {
               {t('common.source')}
             </h2>
             <dl className="mt-2 space-y-2 text-[12px]">
-              <Meta label={t('meta.provider')} value={run?.work.provider ?? '—'} />
+              <Meta label={t('meta.provider')} value={run ? <SourceName source={sourceOf(run.work)} /> : '—'} />
               <Meta label={t('meta.id')} value={run?.work.id ?? '—'} mono />
               {run?.work.url && (
                 <div className="flex justify-between gap-3">

@@ -1,7 +1,7 @@
 import { PullRequestPanel } from '../components/pull-request-panel'
 import { TaskActivity } from '../components/task-activity'
 import { TaskTypeIcon } from '../components/task-type-icon'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, ExternalLink, Play, Trash2, Users } from 'lucide-react'
@@ -27,6 +27,7 @@ import { Checkbox } from '../components/ui/checkbox'
 import { Textarea } from '../components/ui/textarea'
 import { useAgentName } from '../lib/agent-label'
 import { AgentName, AgentSelect } from '../components/agent-name'
+import { SourceName } from '../components/source'
 
 export default function TaskDetailPage() {
   const { t } = useI18n()
@@ -330,7 +331,7 @@ export default function TaskDetailPage() {
               <h1 className="truncate text-[18px] font-semibold tracking-tight">{task.title}</h1>
               <div className="mt-1 flex items-center gap-2 text-[11.5px] text-muted">
                 <TaskTypeIcon task={task} />
-                <span>{task.provider}</span>
+                <SourceName source={task.provider} />
                 <span>·</span>
                 <span className="font-mono">{task.workId}</span>
                 <span className="rounded bg-accent/10 px-1.5 py-0.5 text-[10.5px] text-accent2">
@@ -979,7 +980,7 @@ export default function TaskDetailPage() {
                   {t('common.source')}
                 </h2>
                 <dl className="mt-2 space-y-2 text-[12px]">
-                  <Meta label={t('meta.provider')} value={task.provider} />
+                  <Meta label={t('meta.provider')} value={<SourceName source={task.provider} />} />
                   <Meta label={t('meta.instance')} value={task.instance} />
                   <Meta label={t('meta.type')} value={task.workType} />
                   <Meta label={t('meta.id')} value={task.workId} mono />
@@ -1185,7 +1186,7 @@ export default function TaskDetailPage() {
   )
 }
 
-function Meta({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
+function Meta({ label, value, mono }: { label: string; value: ReactNode; mono?: boolean }) {
   return (
     <div className="flex justify-between gap-3">
       <dt className="text-muted">{label}</dt>

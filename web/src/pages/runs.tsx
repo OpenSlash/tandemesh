@@ -13,6 +13,7 @@ import { StatusBadge } from '../components/status'
 import { usePagedList } from '../lib/use-paged'
 import { NeedsYouList } from '../components/needs-you-list'
 import { AgentName, AgentSelect } from '../components/agent-name'
+import { SourceName, sourceOf } from '../components/source'
 
 const FILTERS: { key: string; labelKey: string }[] = [
   { key: '', labelKey: 'common.all' },
@@ -208,8 +209,6 @@ function Row({
   onOpen: () => void
 }) {
   const { t } = useI18n()
-  const session = run.work.type === 'session'
-  const origin = session ? t('runs.fromSession') : run.work.provider
   const title = runTitle(run)
   return (
     <tr
@@ -225,7 +224,7 @@ function Row({
       <td className="px-3 py-2 font-mono text-[11.5px] text-muted">{refId(run.id)}</td>
       <td className="px-3 py-2">
         <div className="flex min-w-0 items-center gap-2" title={`${run.work.provider}:${run.work.id}`}>
-          <span className="shrink-0 rounded bg-panel2 px-1.5 py-0.5 text-[10.5px] text-muted">{origin}</span>
+          <SourceName source={sourceOf(run.work)} className="shrink-0 rounded bg-panel2 px-1.5 py-0.5 text-[10.5px] text-muted" />
           {run.work.url ? (
             <a
               href={run.work.url}
