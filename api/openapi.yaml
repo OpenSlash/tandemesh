@@ -2062,6 +2062,53 @@ paths:
                   automations: { type: array, items: { type: object } }
                   rules: { type: array, items: { $ref: "#/components/schemas/AssignmentRule" } }
         "403": { description: Not a member of the workspace }
+  /api/v1/usage:
+    get:
+      summary: What runs spent over the last days, by agent, task and day
+      parameters:
+        - { name: workspace, in: query, description: "Default ws_default; all for every workspace you can access", schema: { type: string } }
+        - { name: days, in: query, description: "Days up to today, 1 to 365", schema: { type: integer, default: 30 } }
+      responses:
+        "200":
+          description: >-
+            Totals, then the parts. runs counts every run; reportedRuns those whose agent said what
+            it spent. inputTokens leaves out cached tokens.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/UsageTotals" }
+                  - type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          allOf:
+                            - { $ref: "#/components/schemas/UsageTotals" }
+                            - type: object
+                              properties:
+                                agentId: { type: string }
+                                model: { type: string }
+                      tasks:
+                        type: array
+                        description: The ten tasks that spent the most
+                        items:
+                          allOf:
+                            - { $ref: "#/components/schemas/UsageTotals" }
+                            - type: object
+                              properties:
+                                taskId: { type: string }
+                                title: { type: string }
+                                workspaceId: { type: string }
+                      points:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            date: { type: string, format: date }
+                            tokens: { type: integer }
+                            runs: { type: integer }
+        "403": { description: Not a member of the workspace }
   /api/v1/sessions:
     get:
       summary: List agent sessions, newest first
@@ -2144,6 +2191,15 @@ components:
       name: X-Tandemesh-Machine-Token
       description: Issued at machine registration; scoped to that machine.
   schemas:
+    UsageTotals:
+      type: object
+      properties:
+        runs: { type: integer }
+        reportedRuns: { type: integer }
+        inputTokens: { type: integer }
+        outputTokens: { type: integer }
+        cacheReadTokens: { type: integer }
+        cacheWriteTokens: { type: integer }
     Attention:
       type: object
       description: Why a run or session waits on a person; absent when nothing waits.

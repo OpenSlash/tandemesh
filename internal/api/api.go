@@ -137,7 +137,6 @@ func (s *Server) Router() http.Handler {
 		r.Get("/mcp", s.serveMCP)
 		r.Get("/fs/dirs", s.listDirectories)
 		r.Get("/fs/files", s.listFiles)
-		r.Get("/usage/trend", s.usageTrend)
 		r.Get("/acp/registry", s.acpRegistry)
 		r.Get("/acp/icons/{id}", s.acpIcon)
 		r.Post("/workflow-artifacts/cleanup", s.cleanupWorkflowArtifacts)
