@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"strings"
 	"testing"
@@ -22,6 +23,7 @@ func TestBrokerLeaseTakeoverReachesHost(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer host.Close(websocket.StatusNormalClosure, "test done")
+	waitForHost(t, ts.URL, "host-test")
 
 	attach := "ws" + ts.URL[4:] + "/api/v1/live/hosts/host-test/ws?client=mobile"
 	first, _, err := websocket.Dial(context.Background(), attach, nil)
@@ -92,6 +94,27 @@ func readLease(t *testing.T, conn *websocket.Conn, wantController bool) {
 	}
 }
 
+// waitForHost returns once clients can attach to the host: its own dial
+// returns before the plane has registered it.
+func waitForHost(t *testing.T, planeURL, id string) {
+	t.Helper()
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+		resp, err := http.Get(planeURL + "/api/v1/live/hosts")
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, err := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(body), `"`+id+`"`) {
+			return
+		}
+	}
+	t.Fatalf("host %s never came online", id)
+}
+
 func machineDial(token string) *websocket.DialOptions {
 	return &websocket.DialOptions{HTTPHeader: http.Header{machineTokenHeader: []string{token}}}
 }
@@ -159,6 +182,7 @@ func TestLiveCompletionsAndModelsReachEveryClient(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	waitForHost(t, ts.URL, "h-complete")
 	attach := "ws" + ts.URL[4:] + "/api/v1/live/hosts/h-complete/ws?client=web"
 	first, _, err := websocket.Dial(ctx, attach, nil)
 	if err != nil {
