@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Download, Plus, Search, Sparkles, Store, Trash2 } from 'lucide-react'
+import { Download, Plus, Search, Sparkles, Trash2, TriangleAlert, X } from 'lucide-react'
 import { api, type MarketSkill, type Skill } from '../lib/api'
 import { useWorkspace } from '../lib/workspace'
 import { useI18n } from '../lib/i18n'
@@ -9,6 +9,8 @@ import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { Dialog, DialogContent, DialogTrigger } from '../components/ui/dialog'
 import { Textarea } from '../components/ui/textarea'
+import { confirmAction } from '../components/ui/ask'
+import { Markdown } from '../components/markdown'
 
 export default function SkillsPage() {
   const { t } = useI18n()
@@ -22,7 +24,7 @@ export default function SkillsPage() {
   const [query, setQuery] = useState('')
   const [tab, setTab] = useState<'library' | 'market'>('library')
   const [marketQuery, setMarketQuery] = useState('')
-  const { data: marketData } = useQuery({
+  const { data: marketData, isLoading: marketLoading, error: marketError } = useQuery({
     queryKey: ['skill-market', workspaceId],
     queryFn: () => api.skillMarket(workspaceId),
     enabled: tab === 'market',
@@ -31,6 +33,7 @@ export default function SkillsPage() {
     const text = `${skill.name} ${skill.description} ${skill.author} ${(skill.tags ?? []).join(' ')}`.toLowerCase()
     return text.includes(marketQuery.trim().toLowerCase())
   })
+  const sources = marketData?.sources ?? []
   const filtered = items.filter((skill) => {
     const text = `${skill.name} ${skill.description} ${(skill.tags ?? []).join(' ')}`.toLowerCase()
     return text.includes(query.trim().toLowerCase())
@@ -45,6 +48,10 @@ export default function SkillsPage() {
 
   const [installOpen, setInstallOpen] = useState(false)
   const [sourceUrl, setSourceUrl] = useState('')
+
+  const [sourceOpen, setSourceOpen] = useState(false)
+  const [repo, setRepo] = useState('')
+  const [preview, setPreview] = useState<MarketSkill | null>(null)
 
   const refresh = () => qc.invalidateQueries({ queryKey: ['skills', workspaceId] })
   const create = useMutation({
@@ -85,6 +92,21 @@ export default function SkillsPage() {
       refresh()
       qc.invalidateQueries({ queryKey: ['skill-market', workspaceId] })
     },
+  })
+
+  // Sources are the same in every workspace.
+  const refreshMarket = () => qc.invalidateQueries({ queryKey: ['skill-market'] })
+  const addSource = useMutation({
+    mutationFn: () => api.addSkillSource(repo),
+    onSuccess: () => {
+      setSourceOpen(false)
+      setRepo('')
+      refreshMarket()
+    },
+  })
+  const removeSource = useMutation({
+    mutationFn: (name: string) => api.removeSkillSource(name),
+    onSuccess: refreshMarket,
   })
 
   return (
@@ -184,7 +206,7 @@ export default function SkillsPage() {
         />
       </div>
 
-      {isLoading && <p className="mt-4 text-[12px] text-muted">{t('common.loading')}</p>}
+      {(tab === 'library' ? isLoading : marketLoading) && <p className="mt-4 text-[12px] text-muted">{t('common.loading')}</p>}
 
       {tab === 'library' && (
         <div className="mt-4 space-y-2">
@@ -223,9 +245,73 @@ export default function SkillsPage() {
         </div>
       )}
 
-      {tab === 'market' && installMarket.error && (
-        <p className="mt-3 text-[12px] text-err">{String(installMarket.error.message)}</p>
+      {tab === 'market' && (marketError || installMarket.error || removeSource.error) && (
+        <p className="mt-3 text-[12px] text-err">{(marketError || installMarket.error || removeSource.error)?.message}</p>
       )}
+      {tab === 'market' && (
+        <div className="mt-3 flex flex-wrap items-center gap-1.5">
+          {sources.map((source) => (
+            <span
+              key={source.repo}
+              title={source.error}
+              className="inline-flex items-center gap-1.5 rounded-md border border-line bg-panel/40 px-2 py-1 text-[11.5px]"
+            >
+              {source.error && <TriangleAlert className="h-3 w-3 text-err" />}
+              {source.repo}
+              <span className={source.error ? 'text-err' : 'text-muted'}>
+                {source.error ? t('skills.sourceFailed') : source.skills}
+              </span>
+              <button
+                aria-label={t('skills.sourceRemove', { repo: source.repo })}
+                className="text-muted hover:text-err"
+                onClick={async () => {
+                  if (await confirmAction({ action: t('common.remove'), message: t('skills.sourceRemoveConfirm', { repo: source.repo }), danger: true })) removeSource.mutate(source.repo)
+                }}
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </span>
+          ))}
+          <Dialog
+            open={sourceOpen}
+            onOpenChange={(next) => {
+              setSourceOpen(next)
+              addSource.reset()
+            }}
+          >
+            <DialogTrigger asChild>
+              <Button variant="ghost" size="sm">
+                <Plus className="h-3.5 w-3.5" /> {t('skills.sourceAdd')}
+              </Button>
+            </DialogTrigger>
+            <DialogContent title={t('skills.sourceAdd')} description={t('skills.sourceHint')}>
+              <form
+                className="flex flex-col gap-3"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  addSource.mutate()
+                }}
+              >
+                <Input autoFocus value={repo} onChange={(e) => setRepo(e.target.value)} placeholder="anthropics/skills" />
+                {addSource.error && <p className="text-[12px] text-err">{addSource.error.message}</p>}
+                <div className="flex justify-end gap-2">
+                  <Button type="button" variant="ghost" onClick={() => setSourceOpen(false)}>{t('common.cancel')}</Button>
+                  <Button type="submit" variant="primary" disabled={!repo.trim() || addSource.isPending}>
+                    {addSource.isPending ? t('common.loading') : t('common.add')}
+                  </Button>
+                </div>
+              </form>
+            </DialogContent>
+          </Dialog>
+        </div>
+      )}
+      <Dialog open={!!preview} onOpenChange={(next) => !next && setPreview(null)}>
+        {preview && (
+          <DialogContent title={preview.name} description={preview.author} className="w-[720px]">
+            <Markdown>{preview.body}</Markdown>
+          </DialogContent>
+        )}
+      </Dialog>
       {tab === 'market' && (
         <div className="mt-4 grid gap-2 md:grid-cols-2">
           {marketItems.map((skill) => (
@@ -233,17 +319,16 @@ export default function SkillsPage() {
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
-                    <Store className="h-3.5 w-3.5 text-muted" />
-                    <span className="font-mono text-[12.5px] font-medium">{skill.name}</span>
-                    <span className="text-[10px] text-muted">v{skill.version}</span>
+                    <button className="font-mono text-[12.5px] font-medium hover:underline" onClick={() => setPreview(skill)}>{skill.name}</button>
+                    {skill.version && <span className="text-[10px] text-muted">v{skill.version}</span>}
                   </div>
-                  <p className="mt-1 text-[11.5px] text-muted">{skill.description}</p>
+                  <p className="mt-1 line-clamp-3 text-[11.5px] text-muted" title={skill.description}>{skill.description}</p>
                   <div className="mt-1 flex flex-wrap gap-1">
                     {(skill.tags ?? []).map((tag) => (
                       <span key={tag} className="rounded bg-panel2 px-1 text-[10px] text-muted">#{tag}</span>
                     ))}
-                    <span className="text-[10px] text-muted">by {skill.author}</span>
-                    {skill.source && <span className="rounded bg-panel2 px-1 text-[10px] text-muted">{skill.source}</span>}
+                    <span className="text-[10px] text-muted">{skill.author}</span>
+                    {!!skill.extraFiles && <span className="text-[10px] text-warn">{t('skills.extraFiles', { count: skill.extraFiles })}</span>}
                   </div>
                 </div>
                 {skill.installed ? (
@@ -261,9 +346,9 @@ export default function SkillsPage() {
               </div>
             </div>
           ))}
-          {marketItems.length === 0 && (
+          {!marketLoading && marketItems.length === 0 && (
             <p className="rounded-lg border border-dashed border-line2 px-4 py-10 text-center text-[12px] text-muted md:col-span-2">
-              {t('skills.marketEmpty')}
+              {marketData?.items.length ? t('skills.noResults') : t('skills.marketEmpty')}
             </p>
           )}
         </div>

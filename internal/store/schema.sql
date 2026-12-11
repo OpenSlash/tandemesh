@@ -138,6 +138,12 @@ CREATE TABLE IF NOT EXISTS skills (
     updated_at_ms INTEGER NOT NULL
 );
 
+-- GitHub repositories the skill market lists, for every workspace.
+CREATE TABLE IF NOT EXISTS skill_sources (
+    repo          TEXT PRIMARY KEY,
+    created_at_ms INTEGER NOT NULL
+);
+
 CREATE UNIQUE INDEX IF NOT EXISTS skills_workspace_name_idx ON skills(workspace_id, name);
 
 CREATE TABLE IF NOT EXISTS task_dependencies (

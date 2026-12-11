@@ -455,6 +455,8 @@ func (s *Server) Router() http.Handler {
 		r.Post("/skills/install", s.installSkill)
 		r.Get("/skills/export", s.exportSkills)
 		r.Get("/skills/market", s.listSkillMarket)
+		r.Post("/skills/sources", s.addSkillSource)
+		r.Delete("/skills/sources", s.removeSkillSource)
 		r.Post("/skills/market/{id}/install", s.installSkillMarket)
 		r.Get("/skills/{id}", s.getSkill)
 		r.Put("/skills/{id}", s.updateSkill)

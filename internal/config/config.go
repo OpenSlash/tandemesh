@@ -38,7 +38,6 @@ type Config struct {
 	AgentdReleaseURL      string
 	SkillMarketFile       string
 	SkillMarketURL        string
-	SkillMarketRepos      string
 	// PluginDir holds integration plugin executables; empty means a
 	// plugins directory next to the database.
 	PluginDir              string
@@ -114,7 +113,6 @@ func Load() Config {
 		AgentdReleaseURL:       env("TANDEMESH_AGENTD_RELEASE_URL", "https://github.com/OpenSlash/tandemesh/releases/download"),
 		SkillMarketFile:        env("TANDEMESH_SKILL_MARKET_FILE", ""),
 		SkillMarketURL:         env("TANDEMESH_SKILL_MARKET_URL", ""),
-		SkillMarketRepos:       env("TANDEMESH_SKILL_MARKET_REPOS", ""),
 		PluginDir:              env("TANDEMESH_PLUGIN_DIR", ""),
 		GitHubWebhookSecret:    env("TANDEMESH_GITHUB_WEBHOOK_SECRET", ""),
 		LinearWebhookSecret:    env("TANDEMESH_LINEAR_WEBHOOK_SECRET", ""),

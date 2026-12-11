@@ -32,7 +32,7 @@ func Parse(data []byte) (Skill, error) {
 		if idx := strings.Index(rest, "\n---"); idx >= 0 {
 			front := rest[:idx]
 			body = rest[idx+4:]
-			for _, line := range strings.Split(front, "\n") {
+			for _, line := range unfold(front) {
 				key, value, ok := strings.Cut(line, ":")
 				if !ok {
 					continue
@@ -61,6 +61,43 @@ func Parse(data []byte) (Skill, error) {
 		return Skill{}, errors.New("skill: missing name")
 	}
 	return skill, nil
+}
+
+// unfold returns the top-level lines of a frontmatter, each with the
+// indented lines below it joined on: many skills spread their description
+// over several lines (description: >).
+func unfold(front string) []string {
+	var out []string
+	for _, line := range strings.Split(front, "\n") {
+		text := strings.TrimSpace(line)
+		if text == "" {
+			continue
+		}
+		if len(out) == 0 || !strings.HasPrefix(line, " ") && !strings.HasPrefix(line, "\t") && !strings.HasPrefix(line, "- ") {
+			out = append(out, text)
+			continue
+		}
+		last := &out[len(out)-1]
+		key, value, _ := strings.Cut(*last, ":")
+		switch strings.TrimSpace(value) {
+		case "", ">", ">-", ">+", "|", "|-", "|+":
+			value = ""
+		}
+		*last = key + ": " + strings.TrimSpace(value+listSep(value, text)+strings.TrimPrefix(text, "- "))
+	}
+	return out
+}
+
+// listSep is what joins a folded line to the ones above: a comma for list
+// items, a space for text.
+func listSep(value, text string) string {
+	switch {
+	case value == "":
+		return ""
+	case strings.HasPrefix(text, "- "):
+		return ", "
+	}
+	return " "
 }
 
 // Discover loads skills from the given directories, optionally filtered by

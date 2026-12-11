@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"time"
 
 	"github.com/OpenSlash/tandemesh/internal/domain"
@@ -113,4 +114,41 @@ func boolInt(v bool) int {
 		return 1
 	}
 	return 0
+}
+
+// ListSkillSources returns the repositories the skill market lists, as they
+// were added.
+func (s *Store) ListSkillSources(ctx context.Context) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT repo FROM skill_sources ORDER BY created_at_ms, repo`)
+	if err != nil {
+		return nil, fmt.Errorf("list skill sources: %w", err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var repo string
+		if err := rows.Scan(&repo); err != nil {
+			return nil, fmt.Errorf("list skill sources: %w", err)
+		}
+		out = append(out, repo)
+	}
+	return out, rows.Err()
+}
+
+// AddSkillSource adds a repository to the skill market.
+func (s *Store) AddSkillSource(ctx context.Context, repo string) error {
+	if _, err := s.db.ExecContext(ctx, `INSERT INTO skill_sources (repo, created_at_ms) VALUES (?,?) ON CONFLICT DO NOTHING`,
+		repo, ms(time.Now())); err != nil {
+		return fmt.Errorf("add skill source: %w", err)
+	}
+	return nil
+}
+
+// RemoveSkillSource takes a repository out of the skill market. Skills
+// installed from it stay.
+func (s *Store) RemoveSkillSource(ctx context.Context, repo string) error {
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM skill_sources WHERE repo = ?`, repo); err != nil {
+		return fmt.Errorf("remove skill source: %w", err)
+	}
+	return nil
 }

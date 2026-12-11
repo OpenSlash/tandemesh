@@ -692,6 +692,15 @@ export interface MarketSkill {
   installed: boolean
   source?: string
   sourceUrl?: string
+  /** Files beside SKILL.md, which are not installed. */
+  extraFiles?: number
+}
+
+/** A GitHub repository the skill market lists. */
+export interface SkillSource {
+  repo: string
+  skills: number
+  error?: string
 }
 
 export interface TaskComment {
@@ -1973,7 +1982,11 @@ export const api = {
 installSkill: (body: { workspaceId: string; name?: string; body?: string; sourceUrl?: string; version?: string; source?: string; tags?: string[] }) =>
     request<Skill>('/api/v1/skills/install', { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(body) }),
   skillMarket: (workspace: string) =>
-    request<List<MarketSkill>>(`/api/v1/skills/market?workspace=${encodeURIComponent(workspace)}`),
+    request<List<MarketSkill> & { sources: SkillSource[] }>(`/api/v1/skills/market?workspace=${encodeURIComponent(workspace)}`),
+  addSkillSource: (repo: string) =>
+    request<SkillSource>('/api/v1/skills/sources', { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ repo }) }),
+  removeSkillSource: (repo: string) =>
+    request<void>(`/api/v1/skills/sources?repo=${encodeURIComponent(repo)}`, { method: 'DELETE' }),
   installMarketSkill: (id: string, body: { workspaceId: string }) =>
     request<{ skill: Skill }>(`/api/v1/skills/market/${id}/install`, {
       method: 'POST',

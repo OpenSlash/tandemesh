@@ -83,3 +83,13 @@ func TestDiscoverMissingDir(t *testing.T) {
 		t.Fatalf("items = %+v err=%v", items, err)
 	}
 }
+
+func TestParseFoldedFrontmatter(t *testing.T) {
+	s, err := Parse([]byte("---\nname: pdf\ndescription: |\n  Fill forms.\n\n  Use when: a PDF is named.\nmetadata:\n  name: not-this\ntags:\n  - docs\n  - forms\n---\nBody"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Name != "pdf" || s.Description != "Fill forms. Use when: a PDF is named." || len(s.Tags) != 2 || s.Tags[1] != "forms" || s.Body != "Body" {
+		t.Fatalf("skill = %+v", s)
+	}
+}

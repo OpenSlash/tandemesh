@@ -83,7 +83,7 @@ is every outbound connection it makes:
 | `github.com/OpenSlash/tandemesh` releases | agentd | when you upgrade a machine (`TANDEMESH_AGENTD_RELEASE_URL` points elsewhere) |
 | `github.com/OpenSlash/tandemesh` releases | desktop app | update check 10 seconds after launch and every 6 hours (`TANDEMESH_UPDATE_URL` points elsewhere) |
 | Tailscale's control server (or your `TANDEMESH_TAILSCALE_CONTROL_URL`) and DERP relays, then your tailnet's devices | plane | only with `TANDEMESH_TAILSCALE=on`; no logs are sent to Tailscale |
-| Your skill catalog and GitHub repositories | plane | only when `TANDEMESH_SKILL_MARKET_URL` or `TANDEMESH_SKILL_MARKET_REPOS` is set, when you open the skill market |
+| Your skill catalog and GitHub repositories | plane | only after you add a repository or set `TANDEMESH_SKILL_MARKET_URL`, when you open the skill market |
 
 The install commands the console shows download from GitHub when you run them.
 

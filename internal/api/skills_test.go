@@ -3,10 +3,12 @@ package api
 import (
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"github.com/OpenSlash/tandemesh/internal/domain"
+	"github.com/OpenSlash/tandemesh/internal/skillmarket"
 )
 
 func TestPromptCarriesInstructionsNotSkills(t *testing.T) {
@@ -62,24 +64,68 @@ func TestPromptCarriesInstructionsNotSkills(t *testing.T) {
 	}
 }
 
-func TestSkillMarketInstall(t *testing.T) {
+func TestSkillMarketFromGitHub(t *testing.T) {
+	github := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/repos/acme/skills":
+			_, _ = io.WriteString(w, `{"full_name":"Acme/skills","default_branch":"main"}`)
+		case "/repos/Acme/skills/git/trees/main":
+			_, _ = io.WriteString(w, `{"tree":[{"path":"pdf/SKILL.md","type":"blob"},{"path":"pdf/fill.py","type":"blob"}]}`)
+		case "/Acme/skills/main/pdf/SKILL.md":
+			_, _ = io.WriteString(w, "---\nname: pdf\ndescription: >\n  Read and\n  fill PDFs\n---\n\n# PDF")
+		case "/repos/acme/empty":
+			_, _ = io.WriteString(w, `{"full_name":"acme/empty","default_branch":"main"}`)
+		case "/repos/acme/empty/git/trees/main":
+			_, _ = io.WriteString(w, `{"tree":[{"path":"README.md","type":"blob"}]}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer github.Close()
+	api, raw := skillmarket.GitHubAPI, skillmarket.GitHubRaw
+	skillmarket.GitHubAPI, skillmarket.GitHubRaw = github.URL, github.URL
+	defer func() { skillmarket.GitHubAPI, skillmarket.GitHubRaw = api, raw }()
+
 	ts := newTestServer(t)
-	market := getJSON[struct {
+	type market struct {
 		Items []struct {
-			ID        string `json:"id"`
-			Installed bool   `json:"installed"`
-		} `json:"items"`
-	}](t, ts.URL+"/api/v1/skills/market?workspace=ws_default")
-	if len(market.Items) < 3 || market.Items[0].Installed {
-		t.Fatalf("market = %+v", market.Items)
+			ID, Name, Description string
+			ExtraFiles            int
+			Installed             bool
+		}
+		Sources []skillSource
+	}
+	read := func() market { return getJSON[market](t, ts.URL+"/api/v1/skills/market?workspace=ws_default") }
+	if m := read(); len(m.Items) != 0 || len(m.Sources) != 0 {
+		t.Fatalf("a new market = %+v, want it empty", m)
+	}
+	for repo, want := range map[string]int{"nonsense": 400, "acme/empty": 422, "acme/missing": 502} {
+		if resp, _ := doJSON(t, http.MethodPost, ts.URL+"/api/v1/skills/sources", map[string]any{"repo": repo}); resp.StatusCode != want {
+			t.Errorf("add %s = %d, want %d", repo, resp.StatusCode, want)
+		}
+	}
+	source := postJSON[skillSource](t, ts.URL+"/api/v1/skills/sources", map[string]any{"repo": "https://github.com/acme/skills"})
+	if source.Repo != "Acme/skills" || source.Skills != 1 {
+		t.Fatalf("source = %+v", source)
+	}
+	m := read()
+	if len(m.Sources) != 1 || len(m.Items) != 1 || m.Items[0].Description != "Read and fill PDFs" || m.Items[0].ExtraFiles != 1 {
+		t.Fatalf("market = %+v", m)
 	}
 	result := postJSON[struct {
 		Skill domain.Skill `json:"skill"`
-	}](t, ts.URL+"/api/v1/skills/market/code-review/install", map[string]any{
-		"workspaceId": "ws_default",
-	})
-	if result.Skill.Name != "code-review" || result.Skill.Source != "market" || !result.Skill.Enabled {
+	}](t, ts.URL+"/api/v1/skills/market/"+m.Items[0].ID+"/install", map[string]any{"workspaceId": "ws_default"})
+	if result.Skill.Name != "pdf" || result.Skill.Source != "market" || !result.Skill.Enabled {
 		t.Fatalf("install = %+v", result)
+	}
+	if !read().Items[0].Installed {
+		t.Fatal("the market does not show the skill as installed")
+	}
+	if resp, _ := doJSON(t, http.MethodDelete, ts.URL+"/api/v1/skills/sources?repo=Acme/skills", nil); resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("remove = %d", resp.StatusCode)
+	}
+	if m := read(); len(m.Sources) != 0 || len(m.Items) != 0 {
+		t.Fatalf("market without the source = %+v", m)
 	}
 }
 

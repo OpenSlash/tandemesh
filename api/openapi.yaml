@@ -1935,6 +1935,49 @@ paths:
                   documents: { type: array, items: { type: object } }
                   nextCursor: { $ref: "#/components/schemas/NextCursor" }
         "400": { description: Invalid cursor }
+  /api/v1/skills/market:
+    get:
+      summary: Skills the added GitHub repositories and the configured catalog offer
+      parameters:
+        - { name: workspace, in: query, schema: { type: string } }
+        - { name: q, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: Skills, and the repositories they come from
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/MarketSkill" } }
+                  sources: { type: array, items: { $ref: "#/components/schemas/SkillSource" } }
+  /api/v1/skills/sources:
+    post:
+      summary: Add a GitHub repository to the skill market
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [repo]
+              properties:
+                repo: { type: string, description: owner/name or a GitHub address }
+      responses:
+        "201":
+          description: Added
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SkillSource" }
+        "400": { description: Not a GitHub repository }
+        "422": { description: The repository has no SKILL.md }
+        "502": { description: GitHub could not be read }
+    delete:
+      summary: Remove a repository from the skill market; installed skills stay
+      parameters:
+        - { name: repo, in: query, required: true, schema: { type: string } }
+      responses:
+        "204": { description: Removed }
   /api/v1/search:
     get:
       summary: Find tasks, agents, groups, conversations and automations by name
@@ -2426,6 +2469,26 @@ components:
         precheck: { type: string }
         missedGraceSeconds: { type: integer }
         reuseSession: { type: boolean }
+    SkillSource:
+      type: object
+      properties:
+        repo: { type: string }
+        skills: { type: integer }
+        error: { type: string, description: Why the repository could not be read }
+    MarketSkill:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        description: { type: string }
+        version: { type: string }
+        author: { type: string }
+        tags: { type: array, items: { type: string } }
+        body: { type: string }
+        source: { type: string }
+        sourceUrl: { type: string }
+        extraFiles: { type: integer, description: Files beside SKILL.md, which are not installed }
+        installed: { type: boolean }
     Connection:
       type: object
       properties:

@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
 
@@ -17,40 +18,92 @@ type marketSkill struct {
 	Installed bool `json:"installed"`
 }
 
-func (s *Server) skillMarketEntries(ctx context.Context) ([]skillmarket.Entry, error) {
+// skillSource is a repository the market lists, and why it could not be read.
+type skillSource struct {
+	Repo   string `json:"repo"`
+	Skills int    `json:"skills"`
+	Error  string `json:"error,omitempty"`
+}
+
+func (s *Server) skillMarketEntries(ctx context.Context) ([]skillmarket.Entry, []skillSource, error) {
 	entries, err := skillmarket.Load(s.cfg.SkillMarketFile)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	var repos []string
-	for _, repo := range strings.Split(s.cfg.SkillMarketRepos, ",") {
-		if repo = strings.TrimSpace(repo); repo != "" {
-			repos = append(repos, repo)
-		}
-	}
-	if strings.TrimSpace(s.cfg.SkillMarketURL) != "" || len(repos) > 0 {
-		remote, err := skillmarket.Fetch(ctx, s.cfg.SkillMarketURL, repos, s.providerCredential(ctx, "github").AccessToken)
+	if url := strings.TrimSpace(s.cfg.SkillMarketURL); url != "" {
+		remote, err := skillmarket.FetchCatalog(ctx, url)
 		if err != nil {
 			if s.log != nil {
 				s.log.Warn("skill market source", "err", err)
 			}
-		} else {
-			entries = append(entries, remote...)
 		}
+		entries = append(entries, remote...)
 	}
-	seen := map[string]struct{}{}
-	out := make([]skillmarket.Entry, 0, len(entries))
-	for _, entry := range entries {
-		if entry.Name == "" {
-			continue
-		}
-		if _, ok := seen[entry.Name]; ok {
-			continue
-		}
-		seen[entry.Name] = struct{}{}
-		out = append(out, entry)
+	repos, err := s.store.ListSkillSources(ctx)
+	if err != nil {
+		return nil, nil, err
 	}
-	return out, nil
+	sources := make([]skillSource, 0, len(repos))
+	for _, name := range repos {
+		source := skillSource{Repo: name}
+		repo, err := s.fetchSkillRepo(ctx, name)
+		if err != nil {
+			source.Error = err.Error()
+		}
+		source.Skills = len(repo.Entries)
+		sources = append(sources, source)
+		entries = append(entries, repo.Entries...)
+	}
+	return entries, sources, nil
+}
+
+func (s *Server) fetchSkillRepo(ctx context.Context, repo string) (skillmarket.Repo, error) {
+	return skillmarket.FetchRepo(ctx, repo, s.providerCredential(ctx, "github").AccessToken)
+}
+
+// addSkillSource adds a GitHub repository to the market once it has proved
+// to hold skills.
+func (s *Server) addSkillSource(w http.ResponseWriter, r *http.Request) {
+	if !s.requireAdmin(w, r, "ws_default") {
+		return
+	}
+	var req struct {
+		Repo string `json:"repo"`
+	}
+	if err := decodeJSON(w, r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, "E_BODY", err.Error())
+		return
+	}
+	name := skillmarket.ParseRepo(req.Repo)
+	if name == "" {
+		writeErr(w, http.StatusBadRequest, "E_REPO", "repo must be owner/name or a GitHub address")
+		return
+	}
+	repo, err := s.fetchSkillRepo(r.Context(), name)
+	if errors.Is(err, skillmarket.ErrNoSkills) {
+		writeErr(w, http.StatusUnprocessableEntity, "E_NO_SKILLS", err.Error())
+		return
+	}
+	if err != nil {
+		writeErr(w, http.StatusBadGateway, "E_FETCH", err.Error())
+		return
+	}
+	if err := s.store.AddSkillSource(r.Context(), repo.Name); err != nil {
+		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusCreated, skillSource{Repo: repo.Name, Skills: len(repo.Entries)})
+}
+
+func (s *Server) removeSkillSource(w http.ResponseWriter, r *http.Request) {
+	if !s.requireAdmin(w, r, "ws_default") {
+		return
+	}
+	if err := s.store.RemoveSkillSource(r.Context(), r.URL.Query().Get("repo")); err != nil {
+		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *Server) listSkillMarket(w http.ResponseWriter, r *http.Request) {
@@ -61,7 +114,7 @@ func (s *Server) listSkillMarket(w http.ResponseWriter, r *http.Request) {
 	if !s.requireWorkspace(w, r, workspaceID) {
 		return
 	}
-	entries, err := s.skillMarketEntries(r.Context())
+	entries, sources, err := s.skillMarketEntries(r.Context())
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "E_MARKET", err.Error())
 		return
@@ -77,12 +130,12 @@ func (s *Server) listSkillMarket(w http.ResponseWriter, r *http.Request) {
 	for _, entry := range entries {
 		items = append(items, marketSkill{Entry: entry, Installed: installed[entry.Name]})
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+	writeJSON(w, http.StatusOK, map[string]any{"items": items, "sources": sources})
 }
 
 func (s *Server) installSkillMarket(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
-	entries, err := s.skillMarketEntries(r.Context())
+	entries, _, err := s.skillMarketEntries(r.Context())
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "E_MARKET", err.Error())
 		return
