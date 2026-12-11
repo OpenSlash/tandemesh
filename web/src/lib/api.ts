@@ -1080,6 +1080,7 @@ export interface AssignmentRule {
   author: string
   assignee: string
   agentId: string
+  groupId: string
   repo: string
   autoDispatch: boolean
   enabled: boolean
@@ -1767,24 +1768,10 @@ export const api = {
     request<void>('/api/v1/integrations/' + provider + '/oauth/config', { method: 'DELETE' }),
   assignmentRules: (workspace: string) =>
     request<List<AssignmentRule>>(`/api/v1/assignment-rules?workspace=${workspace}`),
-  createAssignmentRule: (body: {
-    workspaceId: string
-    name: string
-    provider?: string
-    instance?: string
-    label?: string
-    agentId?: string
-  agentIds?: string[]
-  agents?: { agentId: string; prompt?: string; model?: string; role?: string }[]
-    groupId?: string
-    repo?: string
-    autoDispatch: boolean
-  }) =>
-    request<AssignmentRule>('/api/v1/assignment-rules', {
-      method: 'POST',
-      headers: JSON_HEADERS,
-      body: JSON.stringify(body),
-    }),
+  createAssignmentRule: (body: Partial<AssignmentRule> & { workspaceId: string }) =>
+    request<AssignmentRule>('/api/v1/assignment-rules', { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(body) }),
+  updateAssignmentRule: (id: string, body: Partial<AssignmentRule>) =>
+    request<AssignmentRule>(`/api/v1/assignment-rules/${id}`, { method: 'PUT', headers: JSON_HEADERS, body: JSON.stringify(body) }),
   deleteAssignmentRule: (id: string) =>
     request<void>(`/api/v1/assignment-rules/${id}`, { method: 'DELETE' }),
   registerWebhook: (id: string) =>

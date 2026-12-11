@@ -66,6 +66,13 @@ Where the platform can reach your plane, Tandemesh registers a signed webhook so
 arrive at once. A plane on your computer usually cannot be reached, so it syncs on a schedule
 instead: every five minutes by default, or `TANDEMESH_SYNC_INTERVAL` on a server.
 
+#### Auto-assign
+
+**Automations → Auto-assign** hands new issues to an agent or a group, so nobody has to sort
+them. A rule matches the repository or project an issue is in and, if you like, one label.
+**Start right away** makes the assignee begin at once; without it the issue waits for you to
+start it. The first matching rule wins. Closed issues and pull requests are left alone.
+
 ### Chat
 
 Chat platforms receive approval cards and reminders. The card's buttons open a link to

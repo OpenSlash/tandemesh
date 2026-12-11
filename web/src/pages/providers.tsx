@@ -52,18 +52,6 @@ export default function ProvidersPage() {
     queryFn: () => api.importRuntime(),
     refetchInterval: 5000,
   })
-  const { data: rulesData } = useQuery({
-    queryKey: ['assignment-rules', workspaceId],
-    queryFn: () => api.assignmentRules(workspaceId),
-  })
-  const { data: agentsData } = useQuery({
-    queryKey: ['agents', workspaceId],
-    queryFn: () => api.agents(workspaceId),
-  })
-  const { data: groupsData } = useQuery({
-    queryKey: ['groups', workspaceId],
-    queryFn: () => api.groups(workspaceId),
-  })
   const { data: githubOAuth } = useQuery({
     queryKey: ['github-oauth'],
     queryFn: api.githubOAuthStatus,
@@ -79,17 +67,7 @@ export default function ProvidersPage() {
   const jiraConnection = connections.find((connection) => connection.provider === 'jira')
   const gitlabConnection = connections.find((connection) => connection.provider === 'gitlab')
   const imports = importsData?.items ?? []
-  const rules = rulesData?.items ?? []
-  const agents = agentsData?.items ?? []
-  const groups = groupsData?.items ?? []
   const items = data?.items ?? []
-  const [ruleName, setRuleName] = useState('')
-  const [ruleProvider, setRuleProvider] = useState('')
-  const [ruleInstance, setRuleInstance] = useState('')
-  const [ruleLabel, setRuleLabel] = useState('')
-  const [ruleAgent, setRuleAgent] = useState('')
-  const [ruleGroup, setRuleGroup] = useState('')
-  const [ruleAuto, setRuleAuto] = useState(false)
   const [results, setResults] = useState<Record<string, string>>({})
   const [connectFor, setConnectFor] = useState('')
   const [oauthOpen, setOauthOpen] = useState(false)
