@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Bot, Crown, Plus, Trash2, UserPlus, UsersRound, Workflow } from 'lucide-react'
 import { api, type Group } from '../lib/api'
@@ -21,7 +21,10 @@ import { AgentName, AgentSelect } from '../components/agent-name'
 const ROLES = ['lead', 'implementer', 'reviewer'] as const
 export default function GroupsPage() {
   const { t } = useI18n()
-  const { workspaceId } = useWorkspace()
+  const { workspaceId, workspaces } = useWorkspace()
+  const [searchParams] = useSearchParams()
+  const all = searchParams.get('scope') === 'all'
+  const scope = all ? 'all' : workspaceId
   const qc = useQueryClient()
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
@@ -29,8 +32,8 @@ export default function GroupsPage() {
   const [description, setDescription] = useState('')
 
   const { data, isLoading } = useQuery({
-    queryKey: ['groups', workspaceId],
-    queryFn: () => api.groups(workspaceId),
+    queryKey: ['groups', scope],
+    queryFn: () => api.groups(scope),
   })
   const groups = data?.items ?? []
   const agentName = useAgentName()
@@ -41,66 +44,75 @@ export default function GroupsPage() {
       setOpen(false)
       setName('')
       setDescription('')
-      qc.invalidateQueries({ queryKey: ['groups', workspaceId] })
+      qc.invalidateQueries({ queryKey: ['groups'] })
       navigate(`/groups/${group.id}`)
     },
   })
 
   return (
     <div className="px-6 py-5">
-      <AgentTabs />
+      <AgentTabs all={all} />
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-[18px] font-semibold tracking-tight">{t('page.groups')}</h1>
           <p className="mt-0.5 text-[12px] text-muted">{t('groups.subtitle')}</p>
         </div>
-        <Dialog open={open} onOpenChange={setOpen}>
-          <DialogTrigger asChild>
-            <Button variant="primary" size="sm">
-              <Plus className="h-3.5 w-3.5" /> {t('groups.new')}
-            </Button>
-          </DialogTrigger>
-          <DialogContent title={t('groups.new')} description={t('groups.newHint')}>
-            <form
-              className="flex flex-col gap-3"
-              onSubmit={(e) => {
-                e.preventDefault()
-                create.mutate()
-              }}
-            >
-              <label className="text-[12px] text-muted">
-                {t('common.name')}
-                <Input className="mt-1" value={name} onChange={(e) => setName(e.target.value)} />
-              </label>
-              <label className="text-[12px] text-muted">
-                {t('groups.instructions')}
-                <Textarea
-                  className="mt-1"
-                  rows={5}
-                  value={description}
-                  placeholder={t('groups.instructionsPlaceholder')}
-                  onChange={(e) => setDescription(e.target.value)}
-                />
-              </label>
-              {create.error && <p className="text-[12px] text-err">{String(create.error.message)}</p>}
-              <div className="flex justify-end gap-2">
-                <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
-                  {t('common.cancel')}
-                </Button>
-                <Button type="submit" variant="primary" disabled={!name.trim() || create.isPending}>
-                  {t('common.create')}
-                </Button>
-              </div>
-            </form>
-          </DialogContent>
-        </Dialog>
+        {/* A group is made in its workspace. */}
+        {!all && (
+          <Dialog open={open} onOpenChange={setOpen}>
+            <DialogTrigger asChild>
+              <Button variant="primary" size="sm">
+                <Plus className="h-3.5 w-3.5" /> {t('groups.new')}
+              </Button>
+            </DialogTrigger>
+            <DialogContent title={t('groups.new')} description={t('groups.newHint')}>
+              <form
+                className="flex flex-col gap-3"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  create.mutate()
+                }}
+              >
+                <label className="text-[12px] text-muted">
+                  {t('common.name')}
+                  <Input className="mt-1" value={name} onChange={(e) => setName(e.target.value)} />
+                </label>
+                <label className="text-[12px] text-muted">
+                  {t('groups.instructions')}
+                  <Textarea
+                    className="mt-1"
+                    rows={5}
+                    value={description}
+                    placeholder={t('groups.instructionsPlaceholder')}
+                    onChange={(e) => setDescription(e.target.value)}
+                  />
+                </label>
+                {create.error && <p className="text-[12px] text-err">{String(create.error.message)}</p>}
+                <div className="flex justify-end gap-2">
+                  <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
+                    {t('common.cancel')}
+                  </Button>
+                  <Button type="submit" variant="primary" disabled={!name.trim() || create.isPending}>
+                    {t('common.create')}
+                  </Button>
+                </div>
+              </form>
+            </DialogContent>
+          </Dialog>
+        )}
       </div>
 
       {isLoading && <p className="mt-6 text-[12px] text-muted">{t('common.loading')}</p>}
 
       <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
         {groups.map((group) => (
-          <GroupCard key={group.id} group={group} agentName={agentName} onOpen={() => navigate(`/groups/${group.id}`)} />
+          <GroupCard
+            key={group.id}
+            group={group}
+            workspace={all ? (workspaces.find((w) => w.id === group.workspaceId)?.name ?? group.workspaceId) : undefined}
+            agentName={agentName}
+            onOpen={() => navigate(`/groups/${group.id}${all ? '?scope=all' : ''}`)}
+          />
         ))}
       </div>
       {!isLoading && groups.length === 0 && <p className="mt-4 text-[12px] text-muted">{t('groups.empty')}</p>}
@@ -109,7 +121,7 @@ export default function GroupsPage() {
 }
 
 /** One group in the list: its charter, members and flow at a glance. */
-function GroupCard({ group, agentName, onOpen }: { group: Group; agentName: (id: string) => string; onOpen: () => void }) {
+function GroupCard({ group, workspace, agentName, onOpen }: { group: Group; /** Named where groups of several are listed. */ workspace?: string; agentName: (id: string) => string; onOpen: () => void }) {
   const { t } = useI18n()
   const { data } = useQuery({ queryKey: ['group', group.id], queryFn: () => api.group(group.id) })
   const members = data?.members ?? []
@@ -123,6 +135,7 @@ function GroupCard({ group, agentName, onOpen }: { group: Group; agentName: (id:
           {group.flow ? t('groups.flowSteps', { count: group.flow.steps.length }) : t('groupFlow.default')}
         </span>
       </div>
+      {workspace && <p className="mt-1 text-[10.5px] text-muted">{t('groups.workspace', { name: workspace })}</p>}
       {group.description && (
         <p className="mt-1 line-clamp-2 text-[11px] text-muted">{charterToDisplay(group.description, agentName)}</p>
       )}
@@ -145,17 +158,19 @@ export function GroupDetailPage() {
   const { t } = useI18n()
   const { id = '' } = useParams()
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const list = searchParams.get('scope') === 'all' ? '/groups?scope=all' : '/groups'
   const { data, isLoading } = useQuery({ queryKey: ['group', id], queryFn: () => api.group(id) })
   return (
     <div className="px-6 py-5">
       <div className="flex items-center gap-2">
-        <Link to="/groups" className="text-muted hover:text-fg" aria-label={t('common.back')}>
+        <Link to={list} className="text-muted hover:text-fg" aria-label={t('common.back')}>
           <ArrowLeft className="h-4 w-4" />
         </Link>
         <span className="text-[12px] text-muted">{t('page.groups')}</span>
       </div>
       {isLoading && <p className="mt-6 text-[12px] text-muted">{t('common.loading')}</p>}
-      {data && <GroupDetail key={data.group.id} group={data.group} onDeleted={() => navigate('/groups')} />}
+      {data && <GroupDetail key={data.group.id} group={data.group} onDeleted={() => navigate(list)} />}
     </div>
   )
 }
@@ -190,7 +205,7 @@ function GroupDetail({ group, onDeleted }: { group: Group; onDeleted: () => void
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ['group', group.id] })
     qc.invalidateQueries({ queryKey: ['group-flow', group.id] })
-    qc.invalidateQueries({ queryKey: ['groups', group.workspaceId] })
+    qc.invalidateQueries({ queryKey: ['groups'] })
   }
 
   const save = useMutation({ mutationFn: () => api.updateGroup(group.id, { name, description }), onSuccess: refresh })
@@ -198,7 +213,7 @@ function GroupDetail({ group, onDeleted }: { group: Group; onDeleted: () => void
     mutationFn: () => api.deleteGroup(group.id),
     onSuccess: () => {
       onDeleted()
-      qc.invalidateQueries({ queryKey: ['groups', group.workspaceId] })
+      qc.invalidateQueries({ queryKey: ['groups'] })
     },
   })
   const setMember = useMutation({

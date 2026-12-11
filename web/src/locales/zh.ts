@@ -1008,6 +1008,7 @@ const zh: Messages = {
   'groups.subtitle': '小组作为一个执行者接收任务，由组长决定谁来做。',
   'groups.new': '新建小组',
   'groups.newHint': '小组隶属于当前工作区。',
+  'groups.workspace': '工作区：{name}',
   'groups.empty': '此工作区还没有小组。',
   'groups.noDescription': '没有描述',
   'groups.noMembers': '还没有成员。',

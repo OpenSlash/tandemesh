@@ -2,20 +2,23 @@ import { NavLink } from 'react-router-dom'
 import { useI18n } from '../lib/i18n'
 import { cn } from '../lib/utils'
 
-/** Switches between a workspace's agents, its groups and the instructions they all read. */
-export function AgentTabs() {
+/**
+ * Switches between a workspace's agents, its groups and the instructions they
+ * all read; for all workspaces, between their agents and their groups.
+ */
+export function AgentTabs({ all = false }: { all?: boolean }) {
   const { t } = useI18n()
   const tabs = [
     { to: '/agents', label: t('page.agents'), end: true },
     { to: '/groups', label: t('page.groups'), end: false },
-    { to: '/agents/instructions', label: t('agentTabs.instructions'), end: true },
+    ...(all ? [] : [{ to: '/agents/instructions', label: t('agentTabs.instructions'), end: true }]),
   ]
   return (
     <div className="mb-4 flex gap-1 border-b border-line">
       {tabs.map((tab) => (
         <NavLink
           key={tab.to}
-          to={tab.to}
+          to={all ? `${tab.to}?scope=all` : tab.to}
           end={tab.end}
           className={({ isActive }) =>
             cn(

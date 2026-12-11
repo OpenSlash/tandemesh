@@ -97,7 +97,7 @@ export default function AgentsPage() {
 
   return (
     <div className="px-6 py-5">
-      {scope !== 'all' && <AgentTabs />}
+      <AgentTabs all={scope === 'all'} />
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-[18px] font-semibold tracking-tight">{t('page.agents')}</h1>

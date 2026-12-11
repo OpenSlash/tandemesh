@@ -1011,6 +1011,7 @@ const en = {
   'groups.subtitle': 'A group takes a task as one executor: its lead decides who works on it.',
   'groups.new': 'New group',
   'groups.newHint': 'A group lives inside the current workspace.',
+  'groups.workspace': 'Workspace: {name}',
   'groups.empty': 'No groups in this workspace yet.',
   'groups.noDescription': 'No description',
   'groups.noMembers': 'No members yet.',
