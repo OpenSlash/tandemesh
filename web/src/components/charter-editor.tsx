@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useI18n } from '../lib/i18n'
+import { confirmAction } from './ui/ask'
 
 /** A member that can be mentioned in a group's charter. */
 export interface CharterMember {
@@ -94,8 +95,8 @@ export function CharterEditor({
       el.setSelectionRange(at, at)
     })
   }
-  const fillTemplate = () => {
-    if (display.trim() && !window.confirm(t('groups.charterReplace'))) return
+  const fillTemplate = async () => {
+    if (display.trim() && !(await confirmAction({ action: t('groups.charterTemplate'), message: t('groups.charterReplace') }))) return
     const lines = members.map((m) => `- @${m.name}: `)
     update(`${t('groups.charterTemplateGoal')}\n\n${t('groups.charterTemplateDuties')}\n${lines.join('\n')}\n\n${t('groups.charterTemplateRules')}\n- `)
   }

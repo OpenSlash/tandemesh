@@ -45,6 +45,7 @@ import { PlaneOnboarding } from './components/plane-setup'
 import { isDesktopRuntime } from './components/app-topbar'
 import { desktopApi, type DesktopPlane } from './lib/desktop'
 import { setLocalHostName } from './lib/hosts'
+import { AskHost } from './components/ui/ask'
 
 export default function App() {
   const [auth, setAuth] = useState<'loading' | 'ok' | 'login'>('loading')
@@ -114,6 +115,7 @@ export default function App() {
   return (
     <I18nProvider>
       <WorkspaceProvider>
+        <AskHost />
         <Routes>
           <Route element={<Layout />}>
             <Route index element={<Navigate to="/tasks" replace />} />

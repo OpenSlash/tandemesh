@@ -7,6 +7,7 @@ import { useI18n } from '../lib/i18n'
 import { Button } from './ui/button'
 import { GroupFlowGraph } from './group-flow-graph'
 import { Select } from './ui/select'
+import { confirmAction } from './ui/ask'
 
 const KINDS: GroupStepKind[] = ['plan', 'confirm', 'work', 'review', 'summary']
 const TASK_KINDS: GroupTaskKind[] = ['investigate', 'bug', 'feature']
@@ -196,7 +197,14 @@ export function GroupFlowEditor({
           <Sparkles className="h-3.5 w-3.5" /> {t('groupFlow.draft')}
         </Button>
         {data.custom && (
-          <Button size="sm" variant="ghost" disabled={reset.isPending} onClick={() => window.confirm(t('groupFlow.resetConfirm')) && reset.mutate()}>
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={reset.isPending}
+            onClick={async () => {
+              if (await confirmAction({ action: t('groupFlow.reset'), message: t('groupFlow.resetConfirm') })) reset.mutate()
+            }}
+          >
             <RotateCcw className="h-3.5 w-3.5" /> {t('groupFlow.reset')}
           </Button>
         )}

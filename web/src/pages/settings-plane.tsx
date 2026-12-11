@@ -8,6 +8,7 @@ import { Button } from '../components/ui/button'
 import { Switch } from '../components/ui/switch'
 import { isDesktopRuntime } from '../components/app-topbar'
 import { PlaneForm } from '../components/plane-setup'
+import { confirmAction } from '../components/ui/ask'
 
 export default function SettingsPlanePage() {
   const { t } = useI18n()
@@ -291,8 +292,8 @@ function NodeAccount({
             variant="secondary"
             size="sm"
             disabled={loggingOut}
-            onClick={() => {
-              if (window.confirm(t('tailscale.signOutConfirm'))) onLogout()
+            onClick={async () => {
+              if (await confirmAction({ action: t('tailscale.signOut'), message: t('tailscale.signOutConfirm'), danger: true })) onLogout()
             }}
           >
             {loggingOut && <Loader2 className="h-3.5 w-3.5 animate-spin" />}

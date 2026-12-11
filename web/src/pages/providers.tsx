@@ -16,6 +16,7 @@ import { Drawer } from '../components/ui/drawer'
 import { errorMessage } from '../lib/errors'
 import { Switch } from '../components/ui/switch'
 import { Select } from '../components/ui/select'
+import { askText, confirmAction } from '../components/ui/ask'
 
 const GROUPS: { kind: Provider['kind']; labelKey: string; icon: typeof Boxes }[] = [
   { kind: 'task', labelKey: 'providers.groupTask', icon: Boxes },
@@ -791,8 +792,8 @@ export default function ProvidersPage() {
                       size="sm"
                       variant="ghost"
                       disabled={createImport.isPending}
-                      onClick={() => {
-                        const jql = window.prompt(t('providers.importJql'), 'project = ENG ORDER BY updated DESC')
+                      onClick={async () => {
+                        const jql = await askText({ action: t('providers.importJira'), message: t('providers.importJql'), initial: 'project = ENG ORDER BY updated DESC' })
                         if (jql?.trim()) createImport.mutate({ jql: jql.trim() })
                       }}
                     >
@@ -836,8 +837,8 @@ export default function ProvidersPage() {
                       size="sm"
                       variant="ghost"
                       disabled={createGitlabImport.isPending}
-                      onClick={() => {
-                        const query = window.prompt(t('providers.importGitlabQuery'), 'bug')
+                      onClick={async () => {
+                        const query = await askText({ action: t('providers.importGitlab'), message: t('providers.importGitlabQuery'), initial: 'bug' })
                         if (query?.trim()) createGitlabImport.mutate(query.trim())
                       }}
                     >
@@ -1546,7 +1547,9 @@ function GithubConnect({
               type="button"
               className="text-muted hover:text-err"
               disabled={forget.isPending}
-              onClick={() => window.confirm(t('providers.github.forgetConfirm')) && forget.mutate()}
+              onClick={async () => {
+                if (await confirmAction({ action: t('providers.github.forgetApp'), message: t('providers.github.forgetConfirm'), danger: true })) forget.mutate()
+              }}
             >
               {t('providers.github.forgetApp')}
             </button>

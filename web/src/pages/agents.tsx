@@ -13,6 +13,7 @@ import { OsIcon, StatusDot } from '../components/host-select'
 import { AgentTabs } from '../components/agent-tabs'
 import { isLocalHost } from '../lib/hosts'
 import { Picker, Select } from '../components/ui/select'
+import { confirmAction } from '../components/ui/ask'
 
 const MODEL_OPTIONS: Record<string, string[]> = {
   claude: ['claude-sonnet-4-5', 'claude-opus-4-1', 'claude-haiku-4-5'],
@@ -657,8 +658,8 @@ function InstructionTemplates({ value, onPick }: { value: string; onPick: (text:
           key={id}
           type="button"
           className="rounded border border-line2 px-1.5 py-0.5 text-muted hover:bg-panel2 hover:text-fg"
-          onClick={() => {
-            if (value.trim() && !window.confirm(t('agents.templateReplace'))) return
+          onClick={async () => {
+            if (value.trim() && !(await confirmAction({ action: t('groups.charterTemplate'), message: t('agents.templateReplace') }))) return
             onPick(t(`agents.template.${id}`))
           }}
         >

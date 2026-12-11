@@ -23,6 +23,7 @@ import { Markdown } from '../components/markdown'
 import { TaskWorkflowsPanel } from '../components/task-workflows-panel'
 import { TaskSessionsPanel } from '../components/task-sessions-panel'
 import { Select } from '../components/ui/select'
+import { confirmAction } from '../components/ui/ask'
 
 export default function TaskDetailPage() {
   const { t } = useI18n()
@@ -371,7 +372,9 @@ export default function TaskDetailPage() {
                   className="text-err"
                   title={removeTask.error instanceof Error ? removeTask.error.message : t('task.deleteHint')}
                   disabled={removeTask.isPending}
-                  onClick={() => window.confirm(t('task.deleteConfirm', { title: task.title })) && removeTask.mutate()}
+                  onClick={async () => {
+                    if (await confirmAction({ action: t('common.delete'), message: t('task.deleteConfirm', { title: task.title }), danger: true })) removeTask.mutate()
+                  }}
                 >
                   <Trash2 className="h-3.5 w-3.5" /> {t('common.delete')}
                 </Button>

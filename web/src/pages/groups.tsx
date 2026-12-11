@@ -14,6 +14,7 @@ import { CharterEditor, charterToDisplay } from '../components/charter-editor'
 import { AgentTabs } from '../components/agent-tabs'
 import { GroupFlowEditor } from '../components/group-flow-editor'
 import { Select } from '../components/ui/select'
+import { confirmAction } from '../components/ui/ask'
 
 const ROLES = ['lead', 'implementer', 'reviewer'] as const
 const textarea =
@@ -240,7 +241,9 @@ function GroupDetail({ group, onDeleted }: { group: Group; onDeleted: () => void
               variant="ghost"
               className="ml-auto text-err"
               disabled={remove.isPending}
-              onClick={() => window.confirm(t('groups.deleteConfirm', { name: group.name })) && remove.mutate()}
+              onClick={async () => {
+                if (await confirmAction({ action: t('common.delete'), message: t('groups.deleteConfirm', { name: group.name }), danger: true })) remove.mutate()
+              }}
             >
               <Trash2 className="h-3.5 w-3.5" /> {t('common.delete')}
             </Button>
