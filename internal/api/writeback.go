@@ -55,14 +55,22 @@ func (s *Server) enqueueWritebacks(ctx context.Context, run *domain.Run) {
 
 	runURL := s.publicRunURL(run.ID)
 	now := time.Now().UTC()
-	accountID := s.store.BindingAccountID(ctx, b.Provider, b.ConnectionID, run.Work.Instance)
+	connectionID := b.ConnectionID
+	if connectionID == "" {
+		// An automation for every repository of an owner names no
+		// connection; the bound repository has one.
+		if binding, _ := s.store.FindBinding(ctx, b.Provider, run.Work.Instance); binding != nil && binding.WorkspaceID == run.WorkspaceID {
+			connectionID = binding.ConnectionID
+		}
+	}
+	accountID := s.store.BindingAccountID(ctx, b.Provider, connectionID, run.Work.Instance)
 	var items []*domain.Writeback
 
 	if boolOption(b.Writeback, "comment", true) {
 		items = append(items, &domain.Writeback{
 			ID:       "wb_" + ulid.Make().String(),
 			RunID:    run.ID,
-			Provider: b.Provider, ConnectionID: b.ConnectionID, AccountID: accountID,
+			Provider: b.Provider, ConnectionID: connectionID, AccountID: accountID,
 			Action:   "comment",
 			Work:     run.Work,
 			Markdown: commentMarkdown(run, s.writebackDetails(ctx, run), runURL, b.Writeback),
@@ -74,7 +82,7 @@ func (s *Server) enqueueWritebacks(ctx context.Context, run *domain.Run) {
 		items = append(items, &domain.Writeback{
 			ID:       "wb_" + ulid.Make().String(),
 			RunID:    run.ID,
-			Provider: b.Provider, ConnectionID: b.ConnectionID, AccountID: accountID,
+			Provider: b.Provider, ConnectionID: connectionID, AccountID: accountID,
 			Action: "attach",
 			Work:   run.Work,
 			URL:    runURL,
@@ -89,7 +97,7 @@ func (s *Server) enqueueWritebacks(ctx context.Context, run *domain.Run) {
 			items = append(items, &domain.Writeback{
 				ID:       "wb_" + ulid.Make().String(),
 				RunID:    run.ID,
-				Provider: b.Provider, ConnectionID: b.ConnectionID, AccountID: accountID,
+				Provider: b.Provider, ConnectionID: connectionID, AccountID: accountID,
 				Action: "transition",
 				Work:   run.Work,
 				URL:    target,

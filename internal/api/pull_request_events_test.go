@@ -321,6 +321,41 @@ func TestPullRequestsClosedSinceBindingBecomeTasks(t *testing.T) {
 	}
 }
 
+func TestAPullRequestThatStartsARunIsATask(t *testing.T) {
+	srv, st, reader, _ := deployFixture(t)
+	ctx := t.Context()
+	pr := deployPR(1, "a1")
+	pr.Title, pr.State, pr.MergeSHA = "new home page", "closed", "m1"
+	pr.MergedAt = time.Now().Add(-time.Minute) // after the automation, before the binding
+	pr.ClosedAt = pr.MergedAt
+	reader.pulls = []integration.PullRequest{pr}
+	srv.SyncPullRequestEvents(ctx)
+	if pullRequestTask(t, st, "1") != nil {
+		t.Fatal("imported before it started anything")
+	}
+	reader.pulls[0].Labels = []string{"deploy"}
+	if n := srv.SyncPullRequestEvents(ctx); n != 1 {
+		t.Fatalf("started %d runs", n)
+	}
+	task := pullRequestTask(t, st, "1")
+	if task == nil || task.Status != domain.TaskDone {
+		t.Fatalf("task = %+v", task)
+	}
+	runs, err := st.ListRuns(ctx, "ws_default", "", 10)
+	if err != nil || len(runs) != 1 || runs[0].TaskID != task.ID {
+		t.Fatalf("runs = %+v, %v", runs, err)
+	}
+
+	// The automation names no connection: its result goes out on the one
+	// the repository is bound through.
+	runs[0].Status = domain.RunSucceeded
+	srv.enqueueWritebacks(ctx, runs[0])
+	due, err := st.DueWritebacks(ctx, time.Now().Add(time.Minute), 10)
+	if err != nil || len(due) != 1 || due[0].ConnectionID != "conn_gh" {
+		t.Fatalf("writebacks = %+v, %v", due, err)
+	}
+}
+
 func TestClosedUnmergedPullRequestIsCancelled(t *testing.T) {
 	srv, st, reader, _ := deployFixture(t)
 	reader.pulls = []integration.PullRequest{deployPR(2, "a1")}

@@ -20,9 +20,9 @@ var pullRequestGroups = map[string]string{
 
 // syncPullRequestTask mirrors a pull request as a task of its repository's
 // workspace. One closed before the repository was bound is not imported; one
-// opened and merged between two polls is. Nothing starts an agent on it: see
-// applyAssignmentRules.
-func (s *Server) syncPullRequestTask(ctx context.Context, binding *domain.ResourceBinding, repo string, pr integration.PullRequest) {
+// opened and merged between two polls is, and so is any that started an
+// automation. Nothing else starts an agent on it: see applyAssignmentRules.
+func (s *Server) syncPullRequestTask(ctx context.Context, binding *domain.ResourceBinding, repo string, pr integration.PullRequest, started bool) {
 	ref := domain.WorkRef{
 		Provider: binding.Provider, Instance: repo, Type: domain.WorkPullRequest,
 		ID: strconv.Itoa(pr.Number), URL: pr.URL, Revision: pr.HeadSHA,
@@ -33,7 +33,7 @@ func (s *Server) syncPullRequestTask(ctx context.Context, binding *domain.Resour
 		s.log.Warn("pull request task", "repo", repo, "number", pr.Number, "err", err)
 		return
 	}
-	if old == nil && (closedBeforeBinding(binding, pr) || !trustedPullRequest(binding, pr)) {
+	if old == nil && (!started && closedBeforeBinding(binding, pr) || !trustedPullRequest(binding, pr)) {
 		return
 	}
 	labels := pr.Labels
