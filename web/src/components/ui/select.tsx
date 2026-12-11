@@ -13,7 +13,7 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, ChevronDown } from 'lucide-react'
-import { cn } from '../../lib/utils'
+import { cn, isComposing } from '../../lib/utils'
 
 export interface PickerOption {
   value: string
@@ -134,7 +134,7 @@ export function Picker({
 
   const onKeyDown = (event: KeyboardEvent) => {
     const { key } = event
-    if (event.nativeEvent.isComposing) return
+    if (isComposing(event)) return
     if (!open) {
       if (key === 'ArrowDown' || key === 'ArrowUp' || key === 'Enter' || key === ' ') {
         event.preventDefault()

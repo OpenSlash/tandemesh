@@ -5,7 +5,7 @@ import { Activity, ArrowRight, Layers, ListTodo, MessageSquare, Plus, Search, Us
 import { api } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { recentTasks } from '../lib/recent'
-import { cn } from '../lib/utils'
+import { cn, isComposing } from '../lib/utils'
 import { useWorkspace } from '../lib/workspace'
 import { AgentRuntimeIcon } from './agent-name'
 import { Dialog, DialogContent } from './ui/dialog'
@@ -184,7 +184,7 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
 
   const onKeyDown = (e: KeyboardEvent) => {
     // While an input method is composing, these keys are its own.
-    if (e.nativeEvent.isComposing || e.keyCode === 229) return
+    if (isComposing(e)) return
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault()
       if (entries.length) setActive((current + (e.key === 'ArrowDown' ? 1 : entries.length - 1)) % entries.length)

@@ -1,8 +1,18 @@
+import type { KeyboardEvent } from 'react'
 import { clsx, type ClassValue } from 'clsx'
 import { twMerge } from 'tailwind-merge'
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
+}
+
+/**
+ * Whether a key press belongs to an input method, such as the Enter that
+ * picks a Chinese word. WebKit, which the desktop app uses, ends the
+ * composition before that Enter arrives; only its keyCode 229 tells.
+ */
+export function isComposing(event: KeyboardEvent) {
+  return event.nativeEvent.isComposing || event.keyCode === 229
 }
 
 export function shortId(id: string, n = 8) {

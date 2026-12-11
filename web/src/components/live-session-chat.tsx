@@ -376,7 +376,7 @@ export function LiveSessionChat({
   }
 
   const completionKeys = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (!completion || suggestions.length === 0 || event.nativeEvent.isComposing) return false
+    if (!completion || suggestions.length === 0) return false
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       const step = event.key === 'ArrowDown' ? 1 : -1
       setHighlight((current) => (current + step + suggestions.length) % suggestions.length)

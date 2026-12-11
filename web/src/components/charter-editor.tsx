@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useI18n } from '../lib/i18n'
 import { confirmAction } from './ui/ask'
 import { Textarea } from './ui/textarea'
+import { isComposing } from '../lib/utils'
 
 /** A member that can be mentioned in a group's charter. */
 export interface CharterMember {
@@ -119,7 +120,7 @@ export function CharterEditor({
         onClick={(e) => trackQuery(e.currentTarget)}
         onBlur={() => setTimeout(() => setQuery(null), 150)}
         onKeyDown={(e) => {
-          if (options.length === 0) return
+          if (options.length === 0 || isComposing(e)) return
           if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
             e.preventDefault()
             setActive((i) => (i + (e.key === 'ArrowDown' ? 1 : options.length - 1)) % options.length)

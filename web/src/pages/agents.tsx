@@ -16,6 +16,7 @@ import { Picker, Select } from '../components/ui/select'
 import { confirmAction } from '../components/ui/ask'
 import { Checkbox } from '../components/ui/checkbox'
 import { Textarea } from '../components/ui/textarea'
+import { isComposing } from '../lib/utils'
 
 const MODEL_OPTIONS: Record<string, string[]> = {
   claude: ['claude-sonnet-4-5', 'claude-opus-4-1', 'claude-haiku-4-5'],
@@ -621,7 +622,7 @@ function ApprovalPolicy({ value, onChange }: { value: string[]; onChange: (value
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === 'Enter') {
+            if (event.key === 'Enter' && !isComposing(event)) {
               event.preventDefault()
               add()
             }

@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { Loader2, Send, Square } from 'lucide-react'
-import { cn } from '../lib/utils'
+import { cn, isComposing } from '../lib/utils'
 
 /**
  * The chat input shared by live sessions, agent sessions and the assistant:
@@ -73,11 +73,12 @@ export function Composer({
         rows={minRows}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => {
+          if (isComposing(e)) return
           if (onKeyDown?.(e)) {
             e.preventDefault()
             return
           }
-          if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
+          if (e.key !== 'Enter') return
           const wanted = modEnter ? e.metaKey || e.ctrlKey : !e.shiftKey
           if (!wanted) return
           e.preventDefault()

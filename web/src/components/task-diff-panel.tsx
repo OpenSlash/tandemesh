@@ -5,6 +5,7 @@ import { api, type DiffAnnotation, type Run } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
+import { isComposing } from '../lib/utils'
 
 type DiffLine = {
   kind: 'add' | 'del' | 'ctx' | 'hunk'
@@ -204,6 +205,7 @@ export function TaskDiffPanel({ taskId, runs }: { taskId: string; runs: Run[] })
                               placeholder={t('diff.placeholder')}
                               className="h-7 min-w-0 flex-1 font-sans text-[11.5px]"
                               onKeyDown={(e) => {
+                                if (isComposing(e)) return
                                 if (e.key === 'Enter' && body.trim()) add.mutate()
                                 if (e.key === 'Escape') setSelected(null)
                               }}

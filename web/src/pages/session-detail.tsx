@@ -18,6 +18,7 @@ import { Select } from '../components/ui/select'
 import { Textarea } from '../components/ui/textarea'
 import { useAgentName } from '../lib/agent-label'
 import { AgentName } from '../components/agent-name'
+import { isComposing } from '../lib/utils'
 
 const INLINE_IMAGE = /!\[([^\]]*)\]\((data:image\/[^)]+)\)/g
 
@@ -886,7 +887,7 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
           onChange={(event) => setQuestionDrafts((drafts) => ({ ...drafts, [question.id]: event.target.value }))}
           placeholder={t('session.typeAnswer')}
           onKeyDown={(event) => {
-            if (event.key === 'Enter' && (questionDrafts[question.id] ?? '').trim()) {
+            if (event.key === 'Enter' && !isComposing(event) && (questionDrafts[question.id] ?? '').trim()) {
               event.preventDefault()
               answerQuestion.mutate({ questionId: question.id, answer: questionDrafts[question.id].trim() })
             }
@@ -1413,6 +1414,7 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
                 else setEditingTitle(false)
               }}
               onKeyDown={(event) => {
+                if (isComposing(event)) return
                 if (event.key === 'Enter') {
                   event.preventDefault()
                   const next = titleDraft.trim()
