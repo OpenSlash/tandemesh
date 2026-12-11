@@ -12,7 +12,7 @@
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License: Apache-2.0"></a>
   <img src="https://img.shields.io/badge/go-1.27%2B-00ADD8" alt="Go 1.27+">
-  <img src="https://img.shields.io/badge/status-early%20development-orange" alt="Status: early development">
+  <a href="https://github.com/OpenSlash/tandemesh/releases"><img src="https://img.shields.io/github/v/release/OpenSlash/tandemesh?include_prereleases" alt="Latest version"></a>
 </p>
 
 ---
@@ -145,8 +145,8 @@ Common settings (see [`.env.example`](.env.example) for all of them):
 
 ## Status
 
-Tandemesh is in early development. The single-user, local workflow is usable today; team
-deployment is in progress. See the [roadmap](ROADMAP.md).
+Tandemesh 0.1 is for one person running agents on one or more of their machines. Team deployment
+is not ready yet, and the API may change before 1.0. See the [roadmap](ROADMAP.md).
 
 By design, Tandemesh does **not** include accounts or seat management, a model gateway or billing,
 or auto-merge.
