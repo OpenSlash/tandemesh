@@ -11,6 +11,7 @@ import { ChatMessage, ChatWorking, chatListStyle, type ChatItem } from '../compo
 import { ChatComposer } from '../components/chat/ChatComposer'
 import { userFacingError } from '../lib/errors'
 import { useI18n } from '../lib/i18n'
+import { useAgentName } from '../lib/useAgentName'
 
 // A run in one of these is under way; waiting_approval waits on a person.
 const ACTIVE_RUN = new Set(['queued', 'leased', 'preparing', 'running', 'waiting_approval', 'finalizing'])
@@ -51,6 +52,7 @@ export function SessionChat({
   bottomGap?: number
 }) {
   const { t } = useI18n()
+  const agentName = useAgentName()
   const id = sessionId
   const { host, token } = useSession()
   const { colors } = useTheme()
@@ -174,7 +176,7 @@ export function SessionChat({
             <Text style={[styles.subtitle, styles.statusLabel]}>
               {waiting ? t('live.activityWaiting') : working ? t('live.activityWorking') : t('live.activityIdle')}
             </Text>
-            <Text style={[styles.subtitle, styles.fill]} numberOfLines={1}>{session?.backend || session?.agentId}</Text>
+            <Text style={[styles.subtitle, styles.fill]} numberOfLines={1}>{[agentName(session?.agentId), session?.backend].filter(Boolean).join(' · ')}</Text>
           </View>
         </View>
       )}

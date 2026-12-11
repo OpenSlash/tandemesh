@@ -9,6 +9,7 @@ import { useTheme, type ThemeColors } from '../lib/theme'
 import { useSession } from '../lib/SessionContext'
 import { userFacingError } from '../lib/errors'
 import { useI18n } from '../lib/i18n'
+import { useAgentName } from '../lib/useAgentName'
 
 const TERMINAL = ['succeeded', 'failed', 'cancelled']
 // The web refreshes a run every 2 s; the transcript endpoint returns only the latest
@@ -25,6 +26,7 @@ interface TranscriptEntry {
 export function RunDetailScreen() {
   const { t } = useI18n()
   const { params } = useRouter()
+  const agentName = useAgentName()
   const { colors } = useTheme()
   const styles = useMemo(() => makeStyles(colors), [colors])
 
@@ -138,7 +140,7 @@ export function RunDetailScreen() {
         {live ? <Text style={styles.live}>{t('run.live')}</Text> : null}
       </View>
       {error ? <Text style={styles.error}>{error}</Text> : null}
-      <Text style={styles.meta}>{run.agentId || run.id}</Text>
+      <Text style={styles.meta}>{agentName(run.agentId) || run.id}</Text>
       <View style={styles.actions}>
         <Button label={t('run.viewDiff')} size="sm" onPress={() => router.navigate('Diff', { id: run.id })} />
         {run.work?.url ? (

@@ -14,6 +14,7 @@ import {
 import { Check, Info, List, ShieldQuestion, X } from 'lucide-react-native'
 import { useTheme, tint, type ThemeColors } from '../lib/theme'
 import { useI18n, type TranslationKey } from '../lib/i18n'
+import { useAgentName } from '../lib/useAgentName'
 import { isNetworkError, userFacingError } from '../lib/errors'
 import { removePreference } from '../lib/preferences'
 import { routed } from '../lib/tailnet'
@@ -166,6 +167,7 @@ export function LiveSessionPanel({
   children?: ReactNode
 }) {
   const { t } = useI18n()
+  const agentName = useAgentName()
   const { colors } = useTheme()
   const { host, token: planeToken } = useSession()
   const styles = useMemo(() => makeStyles(colors), [colors])
@@ -762,7 +764,7 @@ export function LiveSessionPanel({
           <View style={styles.detailSheet}>
             <Text style={styles.detailTitle}>{t('live.details')}</Text>
             <Text style={styles.detailRow}>{t('live.detail.runtime')} · {conversation?.runtimeId ?? '—'}</Text>
-            <Text style={styles.detailRow}>{t('live.detail.agent')} · {conversation?.agentId ?? '—'}</Text>
+            <Text style={styles.detailRow}>{t('live.detail.agent')} · {agentName(conversation?.agentId) || '—'}</Text>
             <Text style={styles.detailRow}>{t('live.detail.cwd')} · {conversation?.cwd ?? '—'}</Text>
             <Text style={styles.detailRow}>{t('live.detail.status')} · {connected ? t('live.connected') : t('live.disconnected')}</Text>
             <Text style={styles.detailRow}>{t('live.detail.model')} · {modelLabel(currentModel)}</Text>

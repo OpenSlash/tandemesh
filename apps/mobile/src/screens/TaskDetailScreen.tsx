@@ -20,6 +20,7 @@ import { StartRunSheet } from '../components/StartRunSheet'
 import { StatusBadge, TaskStatusBadge, useStatusLabel } from '../components/Status'
 import { userFacingError } from '../lib/errors'
 import { useI18n } from '../lib/i18n'
+import { useAgentName } from '../lib/useAgentName'
 
 const STATUSES = ['open', 'in_progress', 'done']
 
@@ -27,6 +28,7 @@ export function TaskDetailScreen() {
   const { t } = useI18n()
   const statusLabel = useStatusLabel()
   const { params } = useRouter()
+  const agentName = useAgentName()
   const { colors } = useTheme()
   const styles = useMemo(() => makeStyles(colors), [colors])
 
@@ -161,7 +163,7 @@ export function TaskDetailScreen() {
           {runs.map((run) => (
             <Row
               key={run.id}
-              title={run.agentId || run.id}
+              title={agentName(run.agentId) || run.id}
               meta={
                 <>
                   <StatusBadge status={run.status} />

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactElement } from 'react'
 import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native'
 import { ASSISTANT_ROLE, TandemeshClient, type Agent, type AgentSession, type Group, type AttentionItem, type InboxState, type Machine, type Run, type Task } from '../lib/api'
+import { useAgentName } from '../lib/useAgentName'
 import { useBadges } from '../lib/useBadges'
 import { userFacingError } from '../lib/errors'
 import { useI18n, type TranslationKey } from '../lib/i18n'
@@ -217,6 +218,7 @@ function runTitle(run: Run) {
 /** Runs of the current workspace, newest first, with the web's status filters. */
 export function RunList() {
   const { host, token } = useSession()
+  const agentName = useAgentName()
   const { t } = useI18n()
   const router = useRouter()
   const { colors } = useTheme()
@@ -249,7 +251,7 @@ export function RunList() {
               <>
                 <StatusBadge status={run.status} />
                 {run.attention ? <AttentionTag reason={run.attention.reason} /> : null}
-                <MetaText>{[run.agentId, shortTime(run.createdAt)].filter(Boolean).join(' · ')}</MetaText>
+                <MetaText>{[agentName(run.agentId), shortTime(run.createdAt)].filter(Boolean).join(' · ')}</MetaText>
               </>
             }
           />

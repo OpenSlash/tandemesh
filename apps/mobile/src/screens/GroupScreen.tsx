@@ -3,6 +3,7 @@ import { StyleSheet, Text, View } from 'react-native'
 import { ChevronRight } from 'lucide-react-native'
 import { TandemeshClient, type Agent, type GroupMember } from '../lib/api'
 import { useI18n, type TranslationKey } from '../lib/i18n'
+import { useAgentName } from '../lib/useAgentName'
 import { useRouter } from '../lib/RouterContext'
 import { useSession } from '../lib/SessionContext'
 import { useTheme, type ThemeColors } from '../lib/theme'
@@ -22,6 +23,7 @@ type Member = GroupMember & { agent?: Agent }
 export function GroupScreen() {
   const { t } = useI18n()
   const { params, navigate } = useRouter()
+  const agentName = useAgentName()
   const { host, token } = useSession()
   const { colors } = useTheme()
   const styles = useMemo(() => makeStyles(colors), [colors])
@@ -49,9 +51,9 @@ export function GroupScreen() {
         keyOf={(member) => member.agentId}
         render={(member) => (
           <Row
-            title={member.agent?.name ?? member.agentId}
+            title={member.agent?.name ?? agentName(member.agentId)}
             leading={<RuntimeIcon name={member.agent?.backend ?? ''} size={16} />}
-            onPress={() => navigate('AgentSessions', { id: member.agentId, name: member.agent?.name ?? member.agentId })}
+            onPress={() => navigate('AgentSessions', { id: member.agentId, name: member.agent?.name ?? agentName(member.agentId) })}
             meta={<MetaText>{[ROLE_LABELS[member.role] ? t(ROLE_LABELS[member.role]) : member.role, member.agent?.backend].filter(Boolean).join(' · ')}</MetaText>}
             trailing={<ChevronRight color={colors.faint} size={15} />}
           />
