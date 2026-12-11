@@ -1,14 +1,14 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Download, Plus, Search, Sparkles, Trash2, TriangleAlert, X } from 'lucide-react'
+import { Download, Pencil, Plus, Search, Sparkles, Trash2, TriangleAlert, X } from 'lucide-react'
 import { api, type MarketSkill, type Skill } from '../lib/api'
 import { useWorkspace } from '../lib/workspace'
+import { askAssistant } from '../lib/assistant'
 import { useI18n } from '../lib/i18n'
 import { Switch } from '../components/ui/switch'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { Dialog, DialogContent, DialogTrigger } from '../components/ui/dialog'
-import { Textarea } from '../components/ui/textarea'
 import { confirmAction } from '../components/ui/ask'
 import { Markdown } from '../components/markdown'
 
@@ -18,13 +18,66 @@ function githubFolder(sourceUrl?: string) {
   return match ? { repo: match[1], url: `https://github.com/${match[1]}/tree/${match[2]}/${match[3]}` } : null
 }
 
+// SkillFiles lists what a skill brings beside SKILL.md. An installed one's
+// files open; a market one's are only named.
+function SkillFiles({ skill }: { skill: Skill | MarketSkill }) {
+  const { t } = useI18n()
+  const [open, setOpen] = useState(false)
+  const installed = 'enabled' in skill
+  const { data, isLoading, error } = useQuery({
+    queryKey: ['skill-files', skill.id, installed && skill.updatedAt],
+    queryFn: () => api.skillFiles(skill.id),
+    enabled: open && installed,
+  })
+  const files: { path: string; content?: string }[] = data?.items ?? (installed ? (skill.files ?? []) : (skill.files ?? []).map((path) => ({ path })))
+  return (
+    <details
+      className="mt-2 rounded-md border border-line p-2 text-[11.5px]"
+      onToggle={(e) => e.target === e.currentTarget && setOpen(e.currentTarget.open)}
+    >
+      <summary className="cursor-pointer text-muted">
+        {t('skills.fileCount', { count: files.length })} · {t('skills.filesHint')}
+      </summary>
+      {isLoading && <p className="mt-1 text-muted">{t('common.loading')}</p>}
+      {error && <p className="mt-1 text-err">{error.message}</p>}
+      <div className="mt-1 font-mono text-[11px] text-muted">
+        {files.map((file) =>
+          file.content !== undefined ? (
+            <details key={file.path}>
+              <summary className="cursor-pointer break-all">{file.path}</summary>
+              <pre className="my-1 max-h-80 overflow-auto whitespace-pre-wrap rounded bg-panel2 p-2 text-fg">
+                {fileText(file.content) ?? t('skills.notText')}
+              </pre>
+            </details>
+          ) : (
+            <p key={file.path} className="break-all">{file.path}</p>
+          ),
+        )}
+      </div>
+    </details>
+  )
+}
+
+// fileText decodes a file, or returns nothing when it is not text.
+function fileText(base64 = '') {
+  try {
+    const text = new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(atob(base64), (c) => c.charCodeAt(0)))
+    return text.includes('\0') ? undefined : text
+  } catch {
+    return undefined
+  }
+}
+
 export default function SkillsPage() {
   const { t } = useI18n()
-  const { workspaceId } = useWorkspace()
+  const { workspaceId, workspaces } = useWorkspace()
+  const workspace = workspaces.find((w) => w.id === workspaceId)
   const qc = useQueryClient()
   const { data, isLoading } = useQuery({
     queryKey: ['skills', workspaceId],
     queryFn: () => api.skills(workspaceId),
+    // The assistant may save one while this page is open.
+    refetchInterval: 5000,
   })
   const items = data?.items ?? []
   const [query, setQuery] = useState('')
@@ -45,13 +98,6 @@ export default function SkillsPage() {
     return text.includes(query.trim().toLowerCase())
   })
 
-  const [open, setOpen] = useState(false)
-  const [name, setName] = useState('')
-  const [description, setDescription] = useState('')
-  const [version, setVersion] = useState('')
-  const [tags, setTags] = useState('')
-  const [body, setBody] = useState('')
-
   const [installOpen, setInstallOpen] = useState(false)
   const [sourceUrl, setSourceUrl] = useState('')
 
@@ -60,22 +106,6 @@ export default function SkillsPage() {
   const [preview, setPreview] = useState<Skill | MarketSkill | null>(null)
 
   const refresh = () => qc.invalidateQueries({ queryKey: ['skills', workspaceId] })
-  const create = useMutation({
-    mutationFn: () =>
-      api.createSkill({
-        workspaceId, name, description, body, version: version || undefined,
-        source: 'manual', tags: tags ? tags.split(',').map((x) => x.trim()).filter(Boolean) : undefined,
-      }),
-    onSuccess: () => {
-      setOpen(false)
-      setName('')
-      setDescription('')
-      setVersion('')
-      setTags('')
-      setBody('')
-      refresh()
-    },
-  })
   const install = useMutation({
     mutationFn: () => api.installSkill({ workspaceId, sourceUrl }),
     onSuccess: () => {
@@ -146,41 +176,9 @@ export default function SkillsPage() {
               </form>
             </DialogContent>
           </Dialog>
-          <Dialog open={open} onOpenChange={setOpen}>
-            <DialogTrigger asChild>
-              <Button variant="primary" size="sm">
-                <Plus className="h-3.5 w-3.5" /> {t('common.create')}
-              </Button>
-            </DialogTrigger>
-            <DialogContent title={t('skills.new')} description={t('skills.newHint')}>
-              <form
-                className="flex flex-col gap-3"
-                onSubmit={(e) => {
-                  e.preventDefault()
-                  create.mutate()
-                }}
-              >
-                <Input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder={t('skills.name')} />
-                <Input value={description} onChange={(e) => setDescription(e.target.value)} placeholder={t('skills.description')} />
-                <div className="flex gap-2">
-                  <Input value={version} onChange={(e) => setVersion(e.target.value)} placeholder={t('skills.version')} />
-                  <Input value={tags} onChange={(e) => setTags(e.target.value)} placeholder={t('skills.tags')} />
-                </div>
-                <Textarea
-                  value={body}
-                  onChange={(e) => setBody(e.target.value)}
-                  rows={8}
-                  placeholder={t('skills.body')}
-                  className="font-mono text-[12px]"
-                />
-                {create.error && <p className="text-[12px] text-err">{String(create.error.message)}</p>}
-                <div className="flex justify-end gap-2">
-                  <Button type="button" variant="ghost" onClick={() => setOpen(false)}>{t('common.cancel')}</Button>
-                  <Button type="submit" variant="primary" disabled={!name || create.isPending}>{t('common.create')}</Button>
-                </div>
-              </form>
-            </DialogContent>
-          </Dialog>
+          <Button variant="primary" size="sm" onClick={() => askAssistant(t('skills.createDraft', { workspace: workspace?.name ?? workspaceId }))}>
+            <Sparkles className="h-3.5 w-3.5" /> {t('skills.create')}
+          </Button>
         </div>
       </div>
 
@@ -224,7 +222,8 @@ export default function SkillsPage() {
                   <div className="flex flex-wrap items-center gap-2">
                     <button className="font-mono text-[12.5px] font-medium hover:underline" onClick={() => setPreview(skill)}>{skill.name}</button>
                     {skill.version && <span className="rounded bg-panel px-1 text-[10px] text-muted">v{skill.version}</span>}
-                    <span className="text-[10px] text-muted">{githubFolder(skill.sourceUrl)?.repo ?? skill.source}</span>
+                    <span className="text-[10px] text-muted">{githubFolder(skill.sourceUrl)?.repo ?? (skill.source === 'assistant' ? t('skills.fromAssistant') : skill.source)}</span>
+                    {skill.source === 'assistant' && !skill.enabled && <span className="text-[10px] text-warn">{t('skills.review')}</span>}
                     {!!skill.files?.length && <span className="text-[10px] text-muted">{t('skills.fileCount', { count: skill.files.length })}</span>}
                     {(skill.tags ?? []).map((tag) => (
                       <span key={tag} className="rounded bg-panel px-1 text-[10px] text-muted">#{tag}</span>
@@ -237,6 +236,13 @@ export default function SkillsPage() {
                   checked={skill.enabled}
                   onChange={(enabled) => toggle.mutate({ id: skill.id, enabled })}
                 />
+                <button
+                  title={t('skills.change')}
+                  onClick={() => askAssistant(t('skills.changeDraft', { workspace: workspace?.name ?? workspaceId, name: skill.name }))}
+                  className="text-muted hover:text-fg"
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                </button>
                 <button title={t('common.delete')} onClick={() => remove.mutate(skill.id)} className="text-muted hover:text-err">
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>
@@ -320,15 +326,7 @@ export default function SkillsPage() {
               </a>
             )}
             {!!preview.files?.length && (
-              <details className="mt-2 rounded-md border border-line p-2 text-[11.5px]">
-                <summary className="cursor-pointer text-muted">{t('skills.fileCount', { count: preview.files.length })} · {t('skills.filesHint')}</summary>
-                <ul className="mt-1 font-mono text-[11px] text-muted">
-                  {preview.files.map((file) => {
-                    const path = typeof file === 'string' ? file : file.path
-                    return <li key={path} className="break-all">{path}</li>
-                  })}
-                </ul>
-              </details>
+              <SkillFiles skill={preview} />
             )}
             <Markdown className="mt-3">{preview.body}</Markdown>
           </DialogContent>

@@ -134,7 +134,9 @@ agent there, with nothing to attach. A run lists the skills by name and descript
 as files; the agent opens only the ones that fit the task, so adding skills does not
 lengthen every prompt. Under **Skills → Marketplace**, add GitHub
 repositories that hold `SKILL.md` files and install skills from them. A skill brings its
-whole folder, up to 20 MB, and agents may run the scripts in it: read a skill before you install it. Skills in the
+whole folder, up to 20 MB, and agents may run the scripts in it: read a skill before you install it.
+**Create with the assistant** has the [assistant](mcp.md) write one, files included. It stays off until
+you have read it and turned it on. Skills in the
 repository (`.agents/skills`, `.tandemesh/skills`) and in `~/.tandemesh/skills` on the machine are
 listed too; a workspace skill wins over a local one with the same name.
 

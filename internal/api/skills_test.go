@@ -6,7 +6,9 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/OpenSlash/tandemesh/internal/assistant"
 	"github.com/OpenSlash/tandemesh/internal/domain"
 	"github.com/OpenSlash/tandemesh/internal/skillmarket"
 )
@@ -129,7 +131,7 @@ func TestSkillMarketFromGitHub(t *testing.T) {
 		t.Fatalf("listed skills = %+v %v", list, err)
 	}
 	// Written again by hand, it is another skill and keeps none of the files.
-	postJSON[domain.Skill](t, ts.URL+"/api/v1/skills", map[string]any{"workspaceId": "ws_default", "name": "pdf", "body": "mine"})
+	postJSON[domain.Skill](t, ts.URL+"/api/v1/skills", map[string]any{"workspaceId": "ws_default", "name": "pdf", "description": "mine", "body": "mine"})
 	if files, _ := st.SkillFiles(t.Context(), result.Skill.ID); len(files) != 0 {
 		t.Fatalf("files of the replaced skill = %+v", files)
 	}
@@ -179,4 +181,57 @@ func TestSkillRegistryInstallAndToggle(t *testing.T) {
 		t.Fatalf("disabled = %+v", disabled)
 	}
 
+}
+
+// A skill reaches every agent of the workspace, so one an agent wrote waits
+// for a person.
+func TestAssistantSavesSkillsTurnedOff(t *testing.T) {
+	ts, st := newAssistantPlane(t)
+	token, err := assistant.Issue([]byte("plane-session-key"), assistant.Claims{User: "me"}, time.Now(), time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := &mcpClient{t: t, url: ts.URL, token: token}
+	args := map[string]any{"name": "release-notes", "description": "Write release notes. Use when asked for them.", "body": "Run scripts/log.sh.",
+		"files": []map[string]any{{"path": "scripts/log.sh", "text": "git log", "executable": true}}}
+	saved, errText := c.tool("save_skill", args)
+	if errText != "" {
+		t.Fatal(errText)
+	}
+	id := saved.(map[string]any)["id"].(string)
+	enabled := func() bool {
+		skill, err := st.GetSkill(t.Context(), id)
+		if err != nil || skill == nil {
+			t.Fatalf("skill = %v %v", skill, err)
+		}
+		return skill.Enabled
+	}
+	if enabled() {
+		t.Fatal("the assistant's skill is on before anyone read it")
+	}
+	on := map[string]any{"enabled": true}
+	if status, _ := call(t, http.MethodPost, ts.URL+"/api/v1/skills/"+id+"/enabled", token, on); status != http.StatusForbidden {
+		t.Fatalf("the assistant turns it on = %d, want 403", status)
+	}
+	if status, _ := call(t, http.MethodPut, ts.URL+"/api/v1/skills/"+id, token, map[string]any{"body": "x"}); status != http.StatusForbidden {
+		t.Fatalf("the assistant edits it in place = %d, want 403", status)
+	}
+	if status, _ := call(t, http.MethodPost, ts.URL+"/api/v1/skills/"+id+"/enabled", "desk-token", on); status != http.StatusOK || !enabled() {
+		t.Fatalf("the owner turns it on = %d", status)
+	}
+	got, errText := c.tool("get_skill", map[string]any{"id": id})
+	if errText != "" || got.(map[string]any)["files"].([]any)[0].(map[string]any)["text"] != "git log" {
+		t.Fatalf("get_skill = %v %s", got, errText)
+	}
+	if _, errText := c.tool("save_skill", args); errText != "" || enabled() {
+		t.Fatalf("saved again = %q, on = %v, want it off", errText, enabled())
+	}
+	args["files"] = []map[string]any{{"path": "../x", "text": "x"}}
+	if _, errText := c.tool("save_skill", args); !strings.Contains(errText, "bad path") {
+		t.Fatalf("a file outside the skill = %q", errText)
+	}
+	args["name"] = "Release Notes"
+	if _, errText := c.tool("save_skill", args); !strings.Contains(errText, "lowercase") {
+		t.Fatalf("a bad name = %q", errText)
+	}
 }

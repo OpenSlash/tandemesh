@@ -37,6 +37,7 @@ import { useI18n } from '../lib/i18n'
 import CommandPalette from './command-palette'
 import { AppTopbar, isDesktopRuntime, isMacPlatform } from './app-topbar'
 import { AssistantPanel } from './assistant-panel'
+import { onAskAssistant } from '../lib/assistant'
 import { Dialog, DialogContent } from './ui/dialog'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
@@ -338,6 +339,15 @@ export default function Layout() {
   const [searchOpen, setSearchOpen] = useState(false)
   const navigate = useNavigate()
   const [assistantOpen, setAssistantOpen] = useState(false)
+  const [assistantDraft, setAssistantDraft] = useState<{ text: string }>()
+  useEffect(
+    () =>
+      onAskAssistant((text) => {
+        setAssistantDraft({ text })
+        setAssistantOpen(true)
+      }),
+    [],
+  )
   const [createOpen, setCreateOpen] = useState(false)
   const [newWorkspaceName, setNewWorkspaceName] = useState('')
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({})
@@ -627,7 +637,15 @@ export default function Layout() {
         </div>
         <Outlet />
       </main>
-      {assistantOpen && <AssistantPanel onClose={() => setAssistantOpen(false)} />}
+      {assistantOpen && (
+        <AssistantPanel
+          draft={assistantDraft}
+          onClose={() => {
+            setAssistantOpen(false)
+            setAssistantDraft(undefined)
+          }}
+        />
+      )}
       <CommandPalette open={searchOpen} onOpenChange={setSearchOpen} />
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
         <DialogContent title={t('shell.newWorkspace')} description={t('shell.newWorkspaceHint')}>

@@ -185,7 +185,7 @@ func (s *Server) installSkillMarket(w http.ResponseWriter, r *http.Request) {
 		Source:      "market",
 		SourceURL:   sourceURL,
 		Tags:        entry.Tags,
-		Enabled:     true,
+		Enabled:     !byAgent(r),
 		Body:        entry.Body,
 	}
 	if bundle != nil {

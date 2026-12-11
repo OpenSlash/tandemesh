@@ -28,6 +28,21 @@ type skillRequest struct {
 	Tags        []string `json:"tags"`
 	Enabled     *bool    `json:"enabled"`
 	Body        string   `json:"body"`
+	Files       []struct {
+		Path       string `json:"path"`
+		Text       string `json:"text"`
+		Executable bool   `json:"executable"`
+	} `json:"files"`
+}
+
+// skillName is what the Agent Skills format allows.
+var skillName = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
+
+// byAgent reports whether an agent, not a person, makes a request. What it
+// asks for may come from a ticket or a web page it read.
+func byAgent(r *http.Request) bool {
+	_, assistant := assistantClaims(r.Context())
+	return assistant || r.Header.Get("X-Tandemesh-Via") != ""
 }
 
 type skillInstallRequest struct {
@@ -82,8 +97,18 @@ func (s *Server) createSkill(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "E_BODY", err.Error())
 		return
 	}
-	if strings.TrimSpace(req.Name) == "" {
-		writeErr(w, http.StatusBadRequest, "E_NAME", "name is required")
+	req.Name = strings.TrimSpace(req.Name)
+	if len(req.Name) > 64 || !skillName.MatchString(req.Name) {
+		writeErr(w, http.StatusBadRequest, "E_NAME", "name must be lowercase letters, digits and hyphens, up to 64")
+		return
+	}
+	files := make([]domain.SkillFile, len(req.Files))
+	for i, f := range req.Files {
+		files[i] = domain.SkillFile{Path: f.Path, Content: []byte(f.Text), Executable: f.Executable}
+		files[i].Sum()
+	}
+	if err := domain.ValidateSkillFiles(files); err != nil {
+		writeErr(w, http.StatusBadRequest, "E_FILES", err.Error())
 		return
 	}
 	if req.WorkspaceID == "" {
@@ -100,9 +125,14 @@ func (s *Server) createSkill(w http.ResponseWriter, r *http.Request) {
 	if source == "" {
 		source = "manual"
 	}
+	if byAgent(r) {
+		// Every agent of the workspace would follow it: a person reads it
+		// first and turns it on.
+		enabled, source = false, "assistant"
+	}
 	skill := &domain.Skill{
-		ID: "skl_" + ulid.Make().String(), WorkspaceID: req.WorkspaceID,
-		Name: strings.TrimSpace(req.Name), Description: req.Description, Version: req.Version,
+		ID: "skl_" + ulid.Make().String(), WorkspaceID: req.WorkspaceID, Files: files,
+		Name: req.Name, Description: req.Description, Version: req.Version,
 		Source: source, SourceURL: req.SourceURL, Tags: req.Tags, Enabled: enabled, Body: req.Body,
 	}
 	created, err := s.store.InstallSkill(r.Context(), skill)
@@ -114,6 +144,10 @@ func (s *Server) createSkill(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) updateSkill(w http.ResponseWriter, r *http.Request) {
+	if byAgent(r) {
+		writeErr(w, http.StatusForbidden, "E_FORBIDDEN", "an agent saves a skill again instead, which turns it off until a person reads it")
+		return
+	}
 	skill, err := s.store.GetSkill(r.Context(), chi.URLParam(r, "id"))
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
@@ -203,6 +237,10 @@ func (s *Server) setSkillEnabled(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "E_BODY", err.Error())
 		return
 	}
+	if req.Enabled && byAgent(r) {
+		writeErr(w, http.StatusForbidden, "E_FORBIDDEN", "turning a skill on takes a person")
+		return
+	}
 	updated, err := s.store.SetSkillEnabled(r.Context(), skill.ID, req.Enabled)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
@@ -278,9 +316,9 @@ func (s *Server) installSkill(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sum := sha256.Sum256(raw)
-	enabled := true
+	enabled := !byAgent(r)
 	if req.Enabled != nil {
-		enabled = *req.Enabled
+		enabled = enabled && *req.Enabled
 	}
 	skill := &domain.Skill{
 		ID: "skl_" + ulid.Make().String(), WorkspaceID: req.WorkspaceID, Name: name,
@@ -311,6 +349,24 @@ func fetchSkillMD(ctx context.Context, address string) ([]byte, error) {
 		return nil, errors.New("source returned " + resp.Status)
 	}
 	return io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+}
+
+// skillFiles returns a skill's files with their content.
+func (s *Server) skillFiles(w http.ResponseWriter, r *http.Request) {
+	skill, err := s.store.GetSkill(r.Context(), chi.URLParam(r, "id"))
+	if err != nil || skill == nil {
+		writeErr(w, http.StatusNotFound, "E_NOT_FOUND", "skill not found")
+		return
+	}
+	if !s.requireWorkspace(w, r, skill.WorkspaceID) {
+		return
+	}
+	files, err := s.store.SkillFiles(r.Context(), skill.ID)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": files})
 }
 
 // agentdRunSkill gives a machine the files of a skill its run may use.

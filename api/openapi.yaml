@@ -1935,6 +1935,42 @@ paths:
                   documents: { type: array, items: { type: object } }
                   nextCursor: { $ref: "#/components/schemas/NextCursor" }
         "400": { description: Invalid cursor }
+  /api/v1/skills:
+    post:
+      summary: Create a skill, or replace the one of its name
+      description: A skill an agent saves is turned off until a person turns it on.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, description, body]
+              properties:
+                workspaceId: { type: string }
+                name: { type: string, pattern: "^[a-z0-9]+(-[a-z0-9]+)*$", maxLength: 64 }
+                description: { type: string }
+                body: { type: string }
+                files:
+                  type: array
+                  items:
+                    type: object
+                    required: [path, text]
+                    properties:
+                      path: { type: string }
+                      text: { type: string }
+                      executable: { type: boolean }
+      responses:
+        "201": { description: The skill }
+        "400": { description: A bad name or file path }
+  /api/v1/skills/{id}/files:
+    get:
+      summary: A skill's files beside SKILL.md, with base64 content
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Files }
+        "404": { description: Not found }
   /api/v1/skills/market:
     get:
       summary: Skills the added GitHub repositories and the configured catalog offer

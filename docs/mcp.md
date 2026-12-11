@@ -10,6 +10,7 @@ The plane serves the [Model Context Protocol](https://modelcontextprotocol.io) a
 | Workspaces, agents, machines | list and create workspaces; create and change agents; see runtimes per machine |
 | Tasks and runs | list, create, assign, move and comment on tasks; start, inspect and cancel runs |
 | Automations | scheduled and event automations |
+| Skills | list, read, create and change skills; one it saves stays off until you turn it on |
 | Repositories and projects | see what each workspace has bound; bind more to it, or unbind them |
 | Integrations and approvals | see what is connected and how to connect more; decide pending tool calls |
 
@@ -68,6 +69,7 @@ Once connected, ask your assistant things like:
 - "Bind the acme/api and acme/web repositories to the payments workspace."
 - "Create a reviewer agent on Claude for the payments workspace."
 - "Every weekday at 9, have the triage agent go through new issues."
+- "Create a skill for writing release notes the way we do."
 - "Move the refund rounding task to in progress and assign it to the reviewer."
 
 The assistant sees tool results as JSON and links ids between tools, so it can chain these

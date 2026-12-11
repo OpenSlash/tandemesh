@@ -26,7 +26,7 @@ export function isOnline(machine: Machine) {
  * plane's MCP tools, in one ongoing conversation opened from every page. Its
  * history and settings live on the assistant page; the panel opens it.
  */
-export function AssistantPanel({ onClose }: { onClose: () => void }) {
+export function AssistantPanel({ draft, onClose }: { draft?: { text: string }; onClose: () => void }) {
   const { t } = useI18n()
   const navigate = useNavigate()
   // The chat on screen, which the assistant page opens on.
@@ -89,7 +89,7 @@ export function AssistantPanel({ onClose }: { onClose: () => void }) {
               {t('assistant.unavailable', { runtime: assistant.backend })}
             </p>
           )}
-          <AssistantChat agent={assistant} newChat={newChat} onCurrent={setCurrent} />
+          <AssistantChat agent={assistant} newChat={newChat} starter={draft} onCurrent={setCurrent} />
         </>
       )}
     </aside>
@@ -195,12 +195,15 @@ export function AssistantSetup({ current, machines, onDone }: { current?: Agent;
 export function AssistantChat({
   agent,
   newChat: newChatRequests = 0,
+  starter,
   sessionId,
   onSession,
   onCurrent,
 }: {
   agent: Agent
   newChat?: number
+  /** The start of a message: a new object opens a new chat with it. */
+  starter?: { text: string }
   sessionId?: string
   onSession?: (id: string) => void
   /** Hears the session on screen, or '' for a chat not started yet. */
@@ -283,6 +286,14 @@ export function AssistantChat({
       void qc.invalidateQueries({ queryKey: ['assistant-sessions', agent.id] })
     },
   })
+  const input = useRef<HTMLTextAreaElement>(null)
+  useEffect(() => {
+    if (!starter) return
+    setFresh(true)
+    setPendingRun('')
+    setDraft(starter.text)
+    input.current?.focus()
+  }, [starter])
   // A request from the header; the initial count is not one.
   const handled = useRef(newChatRequests)
   useEffect(() => {
@@ -334,6 +345,7 @@ export function AssistantChat({
       <div className="shrink-0 border-t border-line p-2">
         {send.error && <p className="px-1 pb-1 text-[11px] text-err">{errorMessage(send.error)}</p>}
         <Composer
+          inputRef={input}
           value={draft}
           onChange={setDraft}
           onSubmit={submit}

@@ -140,7 +140,7 @@ var (
 // Tools is the plane's tool set. Each tool reaches the plane through its
 // REST routes as the calling user.
 func Tools() []Tool {
-	return slices.Concat(workTools(), setupTools(), bindingTools())
+	return slices.Concat(workTools(), setupTools(), skillTools(), bindingTools())
 }
 
 func workTools() []Tool {

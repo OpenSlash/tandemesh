@@ -1968,23 +1968,13 @@ export const api = {
   setMachineStatus: (id: string, status: string) =>
     request<{ status: string }>(`/api/v1/machines/${id}/status`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ status }) }),
   skills: (workspace: string) => request<List<Skill>>(`/api/v1/skills?workspace=${workspace}`),
-  createSkill: (body: { workspaceId: string; name: string; description: string; body: string; version?: string; source?: string; tags?: string[]; enabled?: boolean }) =>
-    request<Skill>('/api/v1/skills', {
-      method: 'POST',
-      headers: JSON_HEADERS,
-      body: JSON.stringify(body),
-    }),
-  updateSkill: (id: string, body: { name: string; description: string; body: string }) =>
-    request<Skill>(`/api/v1/skills/${id}`, {
-      method: 'PUT',
-      headers: JSON_HEADERS,
-      body: JSON.stringify(body),
-    }),
   deleteSkill: (id: string) => request<void>(`/api/v1/skills/${id}`, { method: 'DELETE' }),
 installSkill: (body: { workspaceId: string; name?: string; body?: string; sourceUrl?: string; version?: string; source?: string; tags?: string[] }) =>
     request<Skill>('/api/v1/skills/install', { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(body) }),
   skillMarket: (workspace: string) =>
     request<List<MarketSkill> & { sources: SkillSource[] }>(`/api/v1/skills/market?workspace=${encodeURIComponent(workspace)}`),
+  skillFiles: (id: string) =>
+    request<List<{ path: string; size: number; content?: string }>>(`/api/v1/skills/${id}/files`),
   addSkillSource: (repo: string) =>
     request<SkillSource>('/api/v1/skills/sources', { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ repo }) }),
   removeSkillSource: (repo: string) =>

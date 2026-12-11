@@ -59,7 +59,7 @@ type mergeTarget struct {
 func (s *Server) mergeTask(w http.ResponseWriter, r *http.Request, write bool) (mergeTarget, bool) {
 	var m mergeTarget
 	// An agent could otherwise merge through the plane's tools.
-	if _, assistant := assistantClaims(r.Context()); write && (assistant || r.Header.Get("X-Tandemesh-Via") != "") {
+	if write && byAgent(r) {
 		writeErr(w, http.StatusForbidden, "E_FORBIDDEN", "merging takes a person")
 		return m, false
 	}

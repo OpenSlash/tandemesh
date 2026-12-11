@@ -461,6 +461,7 @@ func (s *Server) Router() http.Handler {
 		r.Get("/skills/{id}", s.getSkill)
 		r.Put("/skills/{id}", s.updateSkill)
 		r.Delete("/skills/{id}", s.deleteSkill)
+		r.Get("/skills/{id}/files", s.skillFiles)
 		r.Get("/skills/{id}/raw", s.rawSkill)
 		r.Post("/skills/{id}/enabled", s.setSkillEnabled)
 
