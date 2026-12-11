@@ -35,6 +35,7 @@ func (s *Server) listTasks(w http.ResponseWriter, r *http.Request) {
 		Assignee:   r.URL.Query().Get("assignee"),
 		Member:     r.URL.Query().Get("member"),
 		Iteration:  r.URL.Query().Get("iteration"),
+		Execution:  r.URL.Query().Get("execution"),
 		Unassigned: r.URL.Query().Get("unassigned") == "1",
 		Inbox:      r.URL.Query().Get("inbox"),
 		InboxUser:  s.actingUser(r),

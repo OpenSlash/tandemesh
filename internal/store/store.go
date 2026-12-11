@@ -209,6 +209,7 @@ func (s *Store) Migrate(ctx context.Context) error {
 		`CREATE INDEX IF NOT EXISTS agent_questions_run_idx ON agent_questions(run_id, status)`,
 		`CREATE INDEX IF NOT EXISTS approvals_run_idx ON approvals(run_id, status)`,
 		`CREATE INDEX IF NOT EXISTS runs_session_idx ON runs(session_id, created_at_ms)`,
+		`CREATE INDEX IF NOT EXISTS runs_task_idx ON runs(task_id, created_at_ms)`,
 		// Resume: the agent session to continue, and the machine that has it.
 		`ALTER TABLE runs ADD COLUMN backend_session_id TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE runs ADD COLUMN affinity_machine_id TEXT NOT NULL DEFAULT ''`,
@@ -577,9 +578,8 @@ func (s *Store) SetTaskExecutionState(ctx context.Context, id, state string) err
 	return err
 }
 
-// GetTask returns one task projection or nil.
-func (s *Store) GetTask(ctx context.Context, id string) (*domain.Task, error) {
-	row := s.db.QueryRowContext(ctx, `SELECT id, workspace_id, provider, instance, work_type, work_id, url, revision, head_branch, head_repo, base_branch,
+// taskSelect reads what scanTask scans.
+const taskSelect = `SELECT id, workspace_id, provider, instance, work_type, work_id, url, revision, head_branch, head_repo, base_branch,
 		title, body, labels, author, assignee, assignee_agent_id, assignee_group_id, assignee_member_id, origin, status, platform_state, platform_state_group, execution_state, created_at_ms, updated_at_ms, synced_at_ms,
 		inbox_state, inbox_read_at_ms, iteration_id, done_at_ms, parent_id, auto_dispatched_at_ms,
 		(SELECT COUNT(*) FROM runs WHERE runs.task_id = tasks.id),
@@ -590,9 +590,18 @@ func (s *Store) GetTask(ctx context.Context, id string) (*domain.Task, error) {
 		(SELECT agent_id FROM runs WHERE runs.task_id = tasks.id AND runs.status IN ('queued','leased','preparing','running','waiting_approval') ORDER BY started_at_ms DESC LIMIT 1),
 		(SELECT COUNT(*) FROM task_comments WHERE task_comments.task_id = tasks.id),
 		(SELECT body FROM task_comments WHERE task_comments.task_id = tasks.id ORDER BY created_at_ms DESC LIMIT 1),
-		(SELECT author FROM task_comments WHERE task_comments.task_id = tasks.id ORDER BY created_at_ms DESC LIMIT 1)
-		FROM tasks WHERE id = ?`, id)
-	return scanTask(row)
+		(SELECT author FROM task_comments WHERE task_comments.task_id = tasks.id ORDER BY created_at_ms DESC LIMIT 1),
+		` + taskExecution + `
+		FROM tasks`
+
+// GetTask returns one task projection or nil.
+func (s *Store) GetTask(ctx context.Context, id string) (*domain.Task, error) {
+	row := s.db.QueryRowContext(ctx, taskSelect+" WHERE id = ?", id)
+	t, err := scanTask(row)
+	if err != nil || t == nil {
+		return t, err
+	}
+	return t, s.locateExecutions(ctx, []*domain.Task{t})
 }
 
 // TaskFilter narrows a task list.
@@ -610,7 +619,9 @@ type TaskFilter struct {
 	Assignee  string
 	// Member keeps tasks assigned to this member: locally, or on the
 	// platform through one of the member's linked or mapped accounts.
-	Member     string
+	Member string
+	// Execution keeps tasks whose execution is in this state.
+	Execution  string
 	Iteration  string
 	Parent     string
 	Query      string
@@ -653,19 +664,7 @@ func (s *Store) AllTasks(ctx context.Context, filter TaskFilter) ([]*domain.Task
 // PageTasks returns one page of tasks and the cursor of the next page, ""
 // on the last one.
 func (s *Store) PageTasks(ctx context.Context, filter TaskFilter) ([]*domain.Task, string, error) {
-	q := `SELECT id, workspace_id, provider, instance, work_type, work_id, url, revision, head_branch, head_repo, base_branch,
-		title, body, labels, author, assignee, assignee_agent_id, assignee_group_id, assignee_member_id, origin, status, platform_state, platform_state_group, execution_state, created_at_ms, updated_at_ms, synced_at_ms,
-		inbox_state, inbox_read_at_ms, iteration_id, done_at_ms, parent_id, auto_dispatched_at_ms,
-		(SELECT COUNT(*) FROM runs WHERE runs.task_id = tasks.id),
-		(SELECT COUNT(*) FROM runs WHERE runs.task_id = tasks.id AND runs.status IN ('queued','leased','preparing','running','waiting_approval','finalizing')),
-		(SELECT COUNT(*) FROM runs WHERE runs.task_id = tasks.id AND runs.status = 'failed'),
-		(SELECT COUNT(*) FROM runs WHERE runs.task_id = tasks.id AND runs.status = 'succeeded'),
-		(SELECT status FROM runs WHERE runs.task_id = tasks.id AND runs.status IN ('succeeded','failed','cancelled') ORDER BY COALESCE(ended_at_ms, created_at_ms) DESC LIMIT 1),
-		(SELECT agent_id FROM runs WHERE runs.task_id = tasks.id AND runs.status IN ('queued','leased','preparing','running','waiting_approval') ORDER BY started_at_ms DESC LIMIT 1),
-		(SELECT COUNT(*) FROM task_comments WHERE task_comments.task_id = tasks.id),
-		(SELECT body FROM task_comments WHERE task_comments.task_id = tasks.id ORDER BY created_at_ms DESC LIMIT 1),
-		(SELECT author FROM task_comments WHERE task_comments.task_id = tasks.id ORDER BY created_at_ms DESC LIMIT 1)
-		FROM tasks`
+	q := taskSelect
 	where, args := taskWhere(filter)
 	order, limit, err := Page{Limit: filter.Limit, Cursor: filter.Cursor}.keyset("updated_at_ms", "id", 100, 200, &where, &args)
 	if err != nil {
@@ -689,8 +688,9 @@ func (s *Store) PageTasks(ctx context.Context, filter TaskFilter) ([]*domain.Tas
 	if err := rows.Err(); err != nil {
 		return nil, "", err
 	}
+	_ = rows.Close() // SQLite has one connection, which the next query needs.
 	out, next := paged(out, limit, func(t *domain.Task) (int64, string) { return ms(t.UpdatedAt), t.ID })
-	return out, next, nil
+	return out, next, s.locateExecutions(ctx, out)
 }
 
 // taskInboxState is a task's inbox state for one user (the first
@@ -749,6 +749,10 @@ func taskWhere(filter TaskFilter) ([]string, []any) {
 	if filter.Agent != "" {
 		where = append(where, "EXISTS (SELECT 1 FROM runs WHERE runs.task_id = tasks.id AND runs.agent_id = ?)")
 		args = append(args, filter.Agent)
+	}
+	if filter.Execution != "" {
+		where = append(where, taskExecution+" LIKE ?")
+		args = append(args, filter.Execution+"|%")
 	}
 	if filter.Inbox != "" {
 		where = append(where, taskInboxState+" = ?")
@@ -1029,12 +1033,13 @@ func scanTask(sc interface{ Scan(...any) error }) (*domain.Task, error) {
 		lastComment              sql.NullString
 		lastCommentBy            sql.NullString
 		lastFinished             sql.NullString
+		execution                string
 	)
 	err := sc.Scan(&t.ID, &t.WorkspaceID, &t.Provider, &t.Instance, &t.WorkType, &t.WorkID, &t.URL, &t.Revision, &t.HeadBranch, &t.HeadRepo, &t.BaseBranch,
 		&t.Title, &t.Body, &labels, &t.Author, &t.Assignee, &t.AssigneeAgentID, &t.AssigneeGroupID, &t.AssigneeMemberID, &t.Origin, &t.Status, &t.PlatformState, &t.PlatformStateGroup, &t.ExecutionState, &created, &updated, &synced,
 		&t.InboxState, &readAt, &t.IterationID, &doneAt, &t.ParentID, &autoDispatched,
 		&t.RunCount, &t.ActiveRuns, &t.FailedRuns, &t.Succeeded, &lastFinished,
-		&activeAgent, &t.CommentCount, &lastComment, &lastCommentBy)
+		&activeAgent, &t.CommentCount, &lastComment, &lastCommentBy, &execution)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
@@ -1051,6 +1056,7 @@ func scanTask(sc interface{ Scan(...any) error }) (*domain.Task, error) {
 	t.InboxReadAt = fromNull(readAt)
 	t.DoneAt = fromNull(doneAt)
 	t.AutoDispatchedAt = fromNull(autoDispatched)
+	t.Execution = parseExecution(execution)
 	if activeAgent.Valid {
 		t.ActiveAgentID = activeAgent.String
 	}

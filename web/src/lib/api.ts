@@ -144,6 +144,18 @@ export interface MergeStatus {
   check: { runId: string; agentId: string; status: RunStatus; ready: boolean | null; report?: string; stale: boolean } | null
 }
 
+export interface TaskExecution {
+  state: 'needs_you' | 'running' | 'queued' | 'failed'
+  /** Why it needs a person. */
+  reason?: 'approval' | 'question' | 'confirm' | 'interrupted' | 'failed'
+  runId?: string
+  sessionId?: string
+  agentId?: string
+  machineId?: string
+  machineName?: string
+  since: string
+}
+
 export interface Task {
   id: string
   workspaceId: string
@@ -167,6 +179,8 @@ export interface Task {
   /** For a pull request: draft, open, merged or closed. */
   platformState?: string
   executionState?: string
+  /** Where agents are with the task; absent when nothing happens on it. */
+  execution?: TaskExecution
   inboxState: string
   inboxReadAt?: string
   iterationId?: string
@@ -1202,6 +1216,7 @@ export const api = {
   tasks: (params?: {
     workspace?: string
     status?: string
+    execution?: string
     provider?: string
     type?: string
     label?: string
@@ -1221,6 +1236,7 @@ export const api = {
     if (params?.member) query.set('member', params.member)
     if (params?.iteration) query.set('iteration', params.iteration)
     if (params?.status) query.set('status', params.status)
+    if (params?.execution) query.set('execution', params.execution)
     if (params?.provider) query.set('provider', params.provider)
     if (params?.type) query.set('type', params.type)
     if (params?.label) query.set('label', params.label)

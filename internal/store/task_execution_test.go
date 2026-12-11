@@ -1,0 +1,126 @@
+package store
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/OpenSlash/tandemesh/internal/domain"
+)
+
+func TestTaskExecution(t *testing.T) {
+	ctx := context.Background()
+	start := time.Now().UTC().Add(-time.Hour)
+	run := func(st *Store, task, id string, status domain.RunStatus, after time.Duration) {
+		t.Helper()
+		if err := st.CreateRun(ctx, &domain.Run{ID: id, TaskID: task, AgentID: "agt", SessionID: "ses", Status: status,
+			Work: domain.WorkRef{Provider: "github", Instance: "a/b", Type: "issue", ID: "1"}, CreatedAt: start.Add(after)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	notify := func(st *Store, kind, link string) {
+		t.Helper()
+		if _, err := st.OpenNotification(ctx, &domain.Notification{ID: "ntf_" + kind, WorkspaceID: "ws_default", Type: kind, Link: link, DedupeKey: kind + link}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tests := []struct {
+		name          string
+		setup         func(st *Store, task string)
+		state, reason string
+	}{
+		{"untouched", func(*Store, string) {}, "", ""},
+		{"queued", func(st *Store, task string) { run(st, task, "r1", domain.RunQueued, 0) }, "queued", ""},
+		{"running", func(st *Store, task string) {
+			run(st, task, "r1", domain.RunFailed, 0)
+			run(st, task, "r2", domain.RunRunning, time.Minute)
+		}, "running", ""},
+		{"approval", func(st *Store, task string) {
+			run(st, task, "r1", domain.RunWaitingApproval, 0)
+			if err := st.CreateApproval(ctx, &domain.Approval{ID: "a1", RunID: "r1", Tool: "bash", RequestedAt: start, ExpiresAt: start.Add(2 * time.Hour)}); err != nil {
+				t.Fatal(err)
+			}
+		}, "needs_you", "approval"},
+		{"plan to confirm", func(st *Store, task string) {
+			run(st, task, "r1", domain.RunSucceeded, 0)
+			notify(st, "plan.confirm", "/tasks/"+task)
+		}, "needs_you", "confirm"},
+		{"group between members", func(st *Store, task string) {
+			run(st, task, "r1", domain.RunSucceeded, 0)
+			if err := st.CreateGroupRun(ctx, &domain.GroupRun{WorkspaceID: "ws_default", GroupID: "g", TaskID: task, Status: domain.GroupRunRunning}); err != nil {
+				t.Fatal(err)
+			}
+		}, "running", ""},
+		{"failure not seen", func(st *Store, task string) {
+			run(st, task, "r1", domain.RunFailed, 0)
+			notify(st, "run.failed", "/runs/r1")
+		}, "needs_you", "failed"},
+		{"failure seen", func(st *Store, task string) { run(st, task, "r1", domain.RunFailed, 0) }, "failed", ""},
+		{"recovered", func(st *Store, task string) {
+			run(st, task, "r1", domain.RunFailed, 0)
+			run(st, task, "r2", domain.RunSucceeded, time.Minute)
+		}, "", ""},
+		{"failed but closed", func(st *Store, task string) {
+			run(st, task, "r1", domain.RunFailed, 0)
+			if err := st.SetTaskStatus(ctx, task, domain.TaskDone); err != nil {
+				t.Fatal(err)
+			}
+		}, "", ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			st := testStore(t)
+			task, err := st.EnsureTask(ctx, domain.WorkRef{Provider: "github", Instance: "a/b", Type: "issue", ID: "1"}, domain.Snapshot{Title: "x"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			tc.setup(st, task.ID)
+			got, err := st.GetTask(ctx, task.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			e := got.Execution
+			if e == nil {
+				e = &domain.TaskExecution{}
+			}
+			if e.State != tc.state || e.Reason != tc.reason {
+				t.Fatalf("execution = %+v", e)
+			}
+			for _, state := range []string{"needs_you", "running", "queued", "failed"} {
+				listed, err := st.ListTasks(ctx, TaskFilter{Execution: state})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if (len(listed) == 1) != (state == tc.state) {
+					t.Fatalf("filter %s lists %d", state, len(listed))
+				}
+			}
+		})
+	}
+}
+
+func TestTaskExecutionSaysWhere(t *testing.T) {
+	st, ctx := testStore(t), context.Background()
+	work := domain.WorkRef{Provider: "github", Instance: "a/b", Type: "issue", ID: "1"}
+	task, err := st.EnsureTask(ctx, work, domain.Snapshot{Title: "x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpsertMachine(ctx, &domain.Machine{ID: "m1", Name: "MacBook Air"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.CreateRun(ctx, &domain.Run{ID: "r1", TaskID: task.ID, AgentID: "agt", SessionID: "ses", Work: work, Status: domain.RunRunning, CreatedAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.db.ExecContext(ctx, `UPDATE runs SET machine_id = 'm1' WHERE id = 'r1'`); err != nil {
+		t.Fatal(err)
+	}
+	tasks, err := st.ListTasks(ctx, TaskFilter{})
+	if err != nil || len(tasks) != 1 || tasks[0].Execution == nil {
+		t.Fatalf("tasks %v, %v", tasks, err)
+	}
+	e := tasks[0].Execution
+	if e.RunID != "r1" || e.AgentID != "agt" || e.SessionID != "ses" || e.MachineName != "MacBook Air" || e.Since.IsZero() {
+		t.Fatalf("execution = %+v", e)
+	}
+}

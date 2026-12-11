@@ -2,9 +2,11 @@ import { useI18n } from '../lib/i18n'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronDown, ChevronRight, CircleDot, Columns3, GitPullRequest, LayoutList, Maximize2, Pencil, Plus, Trash2 } from 'lucide-react'
+import { ChevronDown, ChevronRight, CircleDot, Columns3, GitPullRequest, LayoutList, Maximize2, Pencil, Plus, Trash2, UsersRound } from 'lucide-react'
 import { TaskSourceIcon } from '../components/provider-icon'
 import { PullRequestPanel } from '../components/pull-request-panel'
+import { ColumnChooser, useColumns } from '../components/column-chooser'
+import { TaskExecutionState } from '../components/task-execution'
 import { TaskActivity } from '../components/task-activity'
 import { TaskTypeIcon } from '../components/task-type-icon'
 import { api, type Task } from '../lib/api'
@@ -44,6 +46,45 @@ const TABS = [
   { value: 'cancelled', labelKey: 'status.cancelled' },
 ]
 
+// The list's columns after the task itself, in order.
+const LIST_COLUMNS = ['status', 'execution', 'assigned', 'labels', 'comment', 'source', 'priority', 'iteration', 'author', 'runs', 'created', 'updated'] as const
+type ListColumn = (typeof LIST_COLUMNS)[number]
+
+const DEFAULT_COLUMNS: readonly ListColumn[] = ['status', 'execution', 'assigned', 'updated']
+
+const COLUMN_LABEL: Record<ListColumn, string> = {
+  status: 'common.status',
+  execution: 'tasks.colExecution',
+  assigned: 'tasks.colAssigned',
+  labels: 'common.labels',
+  comment: 'tasks.colLatestComment',
+  source: 'tasks.filterSource',
+  priority: 'tasks.colPriority',
+  iteration: 'tasks.colIteration',
+  author: 'tasks.colAuthor',
+  runs: 'tasks.colRuns',
+  created: 'tasks.colCreated',
+  updated: 'common.updated',
+}
+
+const COLUMN_WIDTH: Record<ListColumn, number> = {
+  status: 104,
+  execution: 190,
+  assigned: 170,
+  labels: 150,
+  comment: 240,
+  source: 120,
+  priority: 96,
+  iteration: 130,
+  author: 120,
+  runs: 80,
+  created: 160,
+  updated: 160,
+}
+
+/** Choices of where agents are with a task. */
+const EXECUTION_CHIPS = ['needs_you', 'running'] as const
+
 const COLUMNS = [
   { status: 'open', labelKey: 'status.open' },
   { status: 'in_progress', labelKey: 'status.in_progress' },
@@ -60,6 +101,8 @@ export default function TasksPage() {
   const scope = searchParams.get('scope') === 'all' ? 'all' : workspaceId
   const allScope = scope === 'all'
   const [status, setStatus] = useState('')
+  const [execution, setExecution] = useState('')
+  const { chosen: columns, save: setColumns, reset: resetColumns } = useColumns('tandemesh.tasks.columns', LIST_COLUMNS, DEFAULT_COLUMNS)
   const [view, setView] = useState<'list' | 'board'>('list')
   const [dragId, setDragId] = useState('')
   const [label, setLabel] = useState('')
@@ -112,7 +155,7 @@ export default function TasksPage() {
     mutationFn: () =>
       api.createSavedView(workspaceId, {
         name: viewName,
-        filters: { status, label, agent, iteration, type },
+        filters: { status, execution, label, agent, iteration, type },
       }),
     onSuccess: (v) => {
       setSaveOpen(false)
@@ -146,6 +189,7 @@ export default function TasksPage() {
       setUnassigned(false)
     }
     setStatus(view?.filters.status ?? '')
+    setExecution(view?.filters.execution ?? '')
     setLabel(view?.filters.label ?? '')
     setAgent(view?.filters.agent ?? '')
     setIteration(view?.filters.iteration ?? '')
@@ -157,14 +201,16 @@ export default function TasksPage() {
     queryFn: () => api.iterations(workspaceId),
   })
   const iterations = iterationsData?.items ?? []
+  const iterationName = (id?: string) => iterations.find((it) => it.id === id)?.name ?? ''
 
   const effectiveStatus = view === 'board' ? '' : status
   const { items, isLoading, error, hasMore, loadingMore, loadMore } = usePagedList(
-    ['tasks', 'paged', scope, effectiveStatus, label, agent, iteration, unassigned, provider, type],
+    ['tasks', 'paged', scope, effectiveStatus, execution, label, agent, iteration, unassigned, provider, type],
     (cursor) =>
       api.tasks({
         workspace: scope,
         status: effectiveStatus || undefined,
+        execution: execution || undefined,
         label: label || undefined,
         agent: agent || undefined,
         iteration: iteration || undefined,
@@ -426,6 +472,18 @@ export default function TasksPage() {
             <Checkbox checked={unassigned} onChange={setUnassigned} />
             {t('tasks.unassigned')}
           </label>
+          <div className="flex items-center gap-1 rounded-md border border-line bg-panel/60 p-0.5">
+            {EXECUTION_CHIPS.map((state) => (
+              <button
+                key={state}
+                aria-pressed={execution === state}
+                onClick={() => setExecution(execution === state ? '' : state)}
+                className={cn('rounded px-2 py-1 text-[11.5px]', execution === state ? 'bg-panel2 text-fg' : 'text-muted hover:text-fg')}
+              >
+                {t(`execution.${state}`)}
+              </button>
+            ))}
+          </div>
           {view === 'list' && (
             <div className="flex items-center gap-1 rounded-md border border-line bg-panel/60 p-0.5">
               {TABS.map((tab) => (
@@ -464,6 +522,14 @@ export default function TasksPage() {
               <Columns3 className="h-3.5 w-3.5" />
             </button>
           </div>
+          {view === 'list' && (
+            <ColumnChooser
+              columns={LIST_COLUMNS.map((key) => ({ key, label: t(COLUMN_LABEL[key]) }))}
+              chosen={columns}
+              onChange={setColumns}
+              onReset={resetColumns}
+            />
+          )}
         </div>
       </div>
 
@@ -510,25 +576,19 @@ export default function TasksPage() {
       ) : (
         <div className="mt-4 overflow-x-auto rounded-lg border border-line">
           {/* Fixed layout so a long title truncates instead of squeezing the other columns. */}
-          <table className="w-full min-w-[820px] table-fixed text-left">
+          <table className="w-full table-fixed text-left" style={{ minWidth: 340 + columns.reduce((sum, key) => sum + COLUMN_WIDTH[key], 0) }}>
             <colgroup>
               <col />
-              <col className="w-[104px]" />
-              <col className="w-[120px] 2xl:w-[180px]" />
-              {/* On a wide screen the latest comment takes a share of the
-                  extra width so it reads instead of truncating at once. */}
-              <col className="w-[160px] xl:w-[24%]" />
-              <col className="w-[140px]" />
-              <col className="w-[150px]" />
+              {columns.map((key) => (
+                <col key={key} style={{ width: COLUMN_WIDTH[key] }} />
+              ))}
             </colgroup>
             <thead>
               <tr className="bg-panel/80 text-[11px] uppercase tracking-wider text-muted/80">
                 <th className="px-3 py-2 font-medium">{t('tasks.colTask')}</th>
-                <th className="px-3 py-2 font-medium">{t('common.status')}</th>
-                <th className="px-3 py-2 font-medium">{t('common.labels')}</th>
-                <th className="px-3 py-2 font-medium">{t('tasks.colLatestComment')}</th>
-                <th className="px-3 py-2 font-medium">{t('tasks.colExecution')}</th>
-                <th className="px-3 py-2 font-medium">{t('common.updated')}</th>
+                {columns.map((key) => (
+                  <th key={key} className="truncate px-3 py-2 font-medium">{t(COLUMN_LABEL[key])}</th>
+                ))}
               </tr>
             </thead>
             <tbody>
@@ -571,48 +631,11 @@ export default function TasksPage() {
                       )}
                     </div>
                   </td>
-                  <td className="px-3 py-2">
-                    <TaskStatusBadge status={task.status} />
-                  </td>
-                  <td className="px-3 py-2">
-                    <div className="flex flex-wrap gap-1">
-                      {(task.labels ?? []).slice(0, 3).map((label) => (
-                        <span
-                          key={label}
-                          className="rounded bg-accent/10 px-1.5 py-0.5 text-[10px] text-accent2"
-                        >
-                          {label}
-                        </span>
-                      ))}
-                    </div>
-                  </td>
-                  <td className="px-3 py-2 text-[11.5px] text-muted">
-                    {task.lastComment ? (
-                      <span className="block truncate" title={task.lastComment}>
-                        <span className="text-fg/70">{task.lastCommentBy}: </span>
-                        {task.lastComment}
-                      </span>
-                    ) : (
-                      <span className="text-muted/50">—</span>
-                    )}
-                  </td>
-                  <td className="truncate px-3 py-2 text-[11.5px] text-muted">
-                    {task.activeAgentId ? (
-                      <span className="flex min-w-0 items-center gap-1.5 text-ok">
-                        <AgentRuntimeIcon id={task.activeAgentId} />
-                        <span className="truncate">{t('tasks.runningBy', { name: actorName(task.activeAgentId) })}</span>
-                      </span>
-                    ) : task.assigneeAgentId ? (
-                      <AgentName id={task.assigneeAgentId} />
-                    ) : task.assigneeGroupId ? (
-                      <span>{t('tasks.groupBy', { name: actorName(task.assigneeGroupId) })}</span>
-                    ) : (
-                      <span className="text-muted/50">{t('tasks.unassigned')}</span>
-                    )}
-                  </td>
-                  <td className="truncate px-3 py-2 text-[11.5px] text-muted">
-                    {new Date(task.updatedAt).toLocaleString()}
-                  </td>
+                  {columns.map((key) => (
+                    <td key={key} className="truncate px-3 py-2 text-[11.5px] text-muted">
+                      <TaskCell column={key} task={task} actorName={actorName} iterationName={iterationName} />
+                    </td>
+                  ))}
                 </tr>
               ))}
             </tbody>
@@ -638,6 +661,71 @@ export default function TasksPage() {
       <TaskDrawer id={drawerId} onClose={() => setDrawerId('')} />
     </div>
   )
+}
+
+function TaskCell({
+  column,
+  task,
+  actorName,
+  iterationName,
+}: {
+  column: ListColumn
+  task: Task
+  actorName: (id?: string) => string
+  iterationName: (id?: string) => string
+}) {
+  const { t } = useI18n()
+  const none = <span className="text-muted/50">—</span>
+  switch (column) {
+    case 'status':
+      return <TaskStatusBadge status={task.status} />
+    case 'execution':
+      return <TaskExecutionState task={task} />
+    case 'assigned':
+      if (task.assigneeAgentId) return <AgentName id={task.assigneeAgentId} />
+      if (task.assigneeGroupId) {
+        return (
+          <span className="inline-flex min-w-0 max-w-full items-center gap-1.5 align-bottom">
+            <UsersRound className={ICON} aria-label={t('tasks.group')} />
+            <span className="truncate">{actorName(task.assigneeGroupId)}</span>
+          </span>
+        )
+      }
+      return <span className="text-muted/50">{t('tasks.unassigned')}</span>
+    case 'labels':
+      if (!task.labels?.length) return none
+      return (
+        <div className="flex flex-wrap gap-1">
+          {task.labels.slice(0, 3).map((label) => (
+            <span key={label} className="rounded bg-accent/10 px-1.5 py-0.5 text-[10px] text-accent2">
+              {label}
+            </span>
+          ))}
+        </div>
+      )
+    case 'comment':
+      if (!task.lastComment) return none
+      return (
+        <span title={task.lastComment}>
+          <span className="text-fg/70">{task.lastCommentBy}: </span>
+          {task.lastComment}
+        </span>
+      )
+    case 'source':
+      return <SourceName source={task.origin === 'local' ? 'local' : task.provider} />
+    case 'priority':
+      return task.fields?.priority?.join(', ') || none
+    case 'iteration':
+      return iterationName(task.iterationId) || none
+    case 'author':
+      return task.author || none
+    case 'runs':
+      return task.runCount || none
+    case 'created':
+      return new Date(task.createdAt).toLocaleString()
+    case 'updated':
+      return new Date(task.updatedAt).toLocaleString()
+  }
 }
 
 function TaskCard({ task, onDragStart, onOpen, actorName }: { task: Task; onDragStart: () => void; onOpen: () => void; actorName: (id?: string) => string }) {
@@ -680,6 +768,7 @@ function TaskCard({ task, onDragStart, onOpen, actorName }: { task: Task; onDrag
         )}
         <span className="ml-auto">{t('runs.count', { count: task.runCount ?? 0 })}</span>
       </div>
+      <TaskExecutionState task={task} link={false} className="mt-1.5" />
       {(task.labels ?? []).length > 0 && (
         <div className="mt-1.5 flex flex-wrap gap-1">
           {(task.labels ?? []).slice(0, 2).map((label) => (

@@ -1,0 +1,44 @@
+import { Link } from 'react-router-dom'
+import type { Task, TaskExecution } from '../lib/api'
+import { useI18n } from '../lib/i18n'
+import { age, cn } from '../lib/utils'
+
+const STATE: Record<TaskExecution['state'], { className: string; dot: string }> = {
+  needs_you: { className: 'text-warn', dot: 'bg-warn' },
+  running: { className: 'text-info', dot: 'bg-info animate-pulse' },
+  queued: { className: 'text-muted', dot: 'bg-muted' },
+  failed: { className: 'text-err', dot: 'bg-err' },
+}
+
+// where is the page on which the person does something about it.
+function where(task: Task, execution: TaskExecution): string {
+  if (execution.reason === 'confirm') return `/tasks/${task.id}#decision`
+  if (execution.reason === 'question' && execution.sessionId) return `/sessions/${execution.sessionId}`
+  return execution.runId ? `/runs/${execution.runId}` : `/tasks/${task.id}`
+}
+
+/** Where agents are with a task: what it waits for, or the machine it runs on and for how long. */
+export function TaskExecutionState({ task, link = true, className }: { task: Task; link?: boolean; className?: string }) {
+  const { t } = useI18n()
+  const execution = task.execution
+  if (!execution) return link ? <span className="text-muted/50">—</span> : null
+  const { className: tint, dot } = STATE[execution.state]
+  const label = execution.reason ? t(`attention.${execution.reason}`) : ''
+  const detail = [label, execution.machineName, age(execution.since)].filter(Boolean).join(' · ')
+  const body = (
+    <>
+      <span className={cn('flex items-center gap-1.5 font-medium', tint)}>
+        <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', dot)} />
+        <span className="truncate">{t(`execution.${execution.state}`)}</span>
+      </span>
+      <span className="mt-0.5 block truncate text-[10.5px] text-muted">{detail}</span>
+    </>
+  )
+  const box = cn('block min-w-0 text-[11.5px]', className)
+  if (!link) return <span className={box} title={detail}>{body}</span>
+  return (
+    <Link to={where(task, execution)} className={cn(box, 'rounded hover:underline')} title={detail}>
+      {body}
+    </Link>
+  )
+}

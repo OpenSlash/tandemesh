@@ -52,6 +52,10 @@ Most agents also need you to sign in once in their own CLI (for example run `cla
 3. Assign the task to your agent. The run appears on the task with its live output, and asks
    you before sensitive tool calls when approvals are on.
 
+In the task list, **Status** is the task's state on its platform, and **Execution** is where the
+agents are: what the task waits on you for, or the machine it runs on and for how long. Click it
+to go there. **Columns** chooses what the list shows, such as labels or the latest comment.
+
 A task you created can be deleted from its page, with its notes, comments, decisions and group
 runs; its runs stay in the history. A task synced from a tracker is closed there instead.
 

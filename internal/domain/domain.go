@@ -579,6 +579,7 @@ type Task struct {
 	PlatformState      string              `json:"platformState"`
 	PlatformStateGroup string              `json:"platformStateGroup"`
 	ExecutionState     string              `json:"executionState"`
+	Execution          *TaskExecution      `json:"execution,omitempty"`
 	InboxState         string              `json:"inboxState"`
 	InboxReadAt        *time.Time          `json:"inboxReadAt,omitempty"`
 	IterationID        string              `json:"iterationId,omitempty"`
@@ -596,6 +597,28 @@ type Task struct {
 	CreatedAt          time.Time           `json:"createdAt"`
 	UpdatedAt          time.Time           `json:"updatedAt"`
 	SyncedAt           time.Time           `json:"syncedAt"`
+}
+
+// Where agents are with a task, next to its status on its platform.
+const (
+	ExecutionNeedsYou = "needs_you"
+	ExecutionRunning  = "running"
+	ExecutionQueued   = "queued"
+	ExecutionFailed   = "failed"
+)
+
+// TaskExecution is where agents are with a task; a task nothing happens on
+// has none. It is derived on read.
+type TaskExecution struct {
+	State string `json:"state"`
+	// Reason is the attention reason when the task needs a person.
+	Reason      string    `json:"reason,omitempty"`
+	RunID       string    `json:"runId,omitempty"`
+	SessionID   string    `json:"sessionId,omitempty"`
+	AgentID     string    `json:"agentId,omitempty"`
+	MachineID   string    `json:"machineId,omitempty"`
+	MachineName string    `json:"machineName,omitempty"`
+	Since       time.Time `json:"since"`
 }
 
 type ImportBatch struct {

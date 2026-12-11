@@ -7,6 +7,7 @@ import { useWorkspace } from '../lib/workspace'
 import { cn, compactId } from '../lib/utils'
 import { TaskStatusBadge } from '../components/status'
 import { TaskSourceIcon } from '../components/provider-icon'
+import { TaskExecutionState } from '../components/task-execution'
 import { TaskTypeIcon } from '../components/task-type-icon'
 import { WorkspaceFilter } from '../components/workspace-filter'
 import { MyWorkTabs } from '../components/my-work-tabs'
@@ -88,7 +89,7 @@ export default function MyTasksPage() {
             <tr className="bg-panel/80 text-[11px] uppercase tracking-wider text-muted/80">
               <th className="px-3 py-2 font-medium">{t('tasks.colTask')}</th>
               <th className="px-3 py-2 font-medium">{t('common.status')}</th>
-              <th className="px-3 py-2 font-medium">{t('tasks.colAgents')}</th>
+              <th className="px-3 py-2 font-medium">{t('tasks.colExecution')}</th>
               <th className="px-3 py-2 font-medium">{t('common.updated')}</th>
             </tr>
           </thead>
@@ -107,10 +108,7 @@ export default function MyTasksPage() {
                   <TaskStatusBadge status={task.status} />
                 </td>
                 <td className="px-3 py-2 text-muted">
-                  {t('tasks.runsSummaryShort', {
-                    succeeded: task.succeededRuns,
-                    active: task.activeRuns,
-                  })}
+                  <TaskExecutionState task={task} />
                 </td>
                 <td className="px-3 py-2 text-[11.5px] text-muted">
                   {new Date(task.updatedAt).toLocaleString()}
