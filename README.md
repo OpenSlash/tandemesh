@@ -45,26 +45,14 @@ events, approvals and artifacts. Your code and credentials stay on the machines 
 
 ## How it works
 
-```text
- GitHub · Jira · Linear · Notion · Slack · ...
-                     │  webhooks / polling
-                     ▼
-┌──────────────────────────────────────────┐      Desktop · Web · Mobile
-│  tandemesh-plane   control plane         │◀──── HTTP + WebSocket
-│  tasks · runs · approvals · groups       │
-└──────────────────────────────────────────┘
-                     │  leases / events
-                     ▼
-┌──────────────────────────────────────────┐
-│  tandemesh-agentd  on each machine       │
-│  git worktrees · terminals · approvals   │
-└──────────────────────────────────────────┘
-                     │  ACP over stdio
-                     ▼
-     Claude Code · Codex · Gemini CLI · ...
-```
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/architecture-dark.svg">
+    <img src="docs/images/architecture-light.svg" alt="Issues and comments from your team's tools reach the plane, which desktop, web and mobile connect to; it sends runs to agentd on each of your machines, which starts the coding agents." width="900">
+  </picture>
+</p>
 
-The control plane schedules and records; it never executes agent code. Each machine runs a small
+The plane schedules and records; it never executes agent code. Each machine runs agentd, a small
 daemon that owns the workspace, the agent process, Git and the filesystem.
 
 ## Features
