@@ -10,6 +10,7 @@ import (
 	"database/sql"
 	"database/sql/driver"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/jackc/pgx/v5/stdlib"
@@ -86,8 +87,18 @@ func (c *conn) IsValid() bool {
 	return true
 }
 
+var (
+	ddl     = regexp.MustCompile(`^\s*(CREATE|ALTER) TABLE\b`)
+	integer = regexp.MustCompile(`\bINTEGER\b`)
+)
+
 // Rebind converts "?" placeholders to "$n", skipping single-quoted literals.
+// Columns declared INTEGER become BIGINT: SQLite's hold 64 bits, as
+// millisecond times need, and Postgres' only 32.
 func Rebind(query string) string {
+	if ddl.MatchString(query) {
+		query = integer.ReplaceAllString(query, "BIGINT")
+	}
 	var b strings.Builder
 	b.Grow(len(query) + 8)
 	n := 1
