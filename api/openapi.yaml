@@ -2041,6 +2041,27 @@ paths:
                   items: { type: array, items: { $ref: "#/components/schemas/WorkflowRun" } }
                   nextCursor: { $ref: "#/components/schemas/NextCursor" }
         "400": { description: Invalid cursor }
+  /api/v1/search:
+    get:
+      summary: Find tasks, agents, groups, conversations and automations by name
+      parameters:
+        - { name: q, in: query, required: true, schema: { type: string } }
+        - { name: workspace, in: query, description: "Default ws_default; all for every workspace you can access", schema: { type: string } }
+      responses:
+        "200":
+          description: The matches of each kind
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  tasks: { type: array, items: { type: object } }
+                  groups: { type: array, items: { type: object } }
+                  agents: { type: array, items: { type: object } }
+                  conversations: { type: array, items: { type: object } }
+                  automations: { type: array, items: { type: object } }
+                  rules: { type: array, items: { $ref: "#/components/schemas/AssignmentRule" } }
+        "403": { description: Not a member of the workspace }
   /api/v1/sessions:
     get:
       summary: List agent sessions, newest first
