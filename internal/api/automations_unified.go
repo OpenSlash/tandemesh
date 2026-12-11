@@ -18,6 +18,7 @@ type unifiedAutomation struct {
 	TriggerValue string     `json:"triggerValue,omitempty"`
 	Provider     string     `json:"provider,omitempty"`
 	Instance     string     `json:"instance,omitempty"`
+	ConnectionID string     `json:"connectionId,omitempty"`
 	Schedule     string     `json:"schedule,omitempty"`
 	Prompt       string     `json:"prompt,omitempty"`
 	Repo         string     `json:"repo,omitempty"`
@@ -35,7 +36,7 @@ func automationView(a *domain.Automation) unifiedAutomation {
 	return unifiedAutomation{
 		ID: a.ID, Kind: kind, Name: a.Name, Enabled: a.Enabled, AgentID: a.AgentID,
 		TriggerKind: a.TriggerKind, TriggerValue: a.TriggerValue,
-		Provider: a.Provider, Instance: a.Instance, Schedule: a.Schedule,
+		Provider: a.Provider, Instance: a.Instance, ConnectionID: a.ConnectionID, Schedule: a.Schedule,
 		Prompt: a.Prompt, Repo: a.Repo,
 		NextRun: a.NextRun, LastRun: a.LastRun, LastStatus: a.LastStatus, LastError: a.LastError,
 	}

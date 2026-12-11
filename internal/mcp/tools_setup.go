@@ -299,7 +299,7 @@ func setupTools() []Tool {
 					if m, _ := p.(map[string]any); m["id"] == a.Provider {
 						return map[string]any{
 							"provider": pick(m, "id", "name", "auth", "authOptions", "configFields"),
-							"next":     "Ask the user to open Integrations (the /providers page) in the Tandemesh app and connect " + a.Provider + " there; list_integrations shows it once connected.",
+							"next":     "Ask the user to open Integrations (the /providers page) in the Tandemesh app and connect " + a.Provider + " there; list_integrations shows it once connected, and bind_resource then brings its repositories or projects into a workspace.",
 						}, nil
 					}
 				}

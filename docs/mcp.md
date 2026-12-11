@@ -11,11 +11,13 @@ The plane serves the [Model Context Protocol](https://modelcontextprotocol.io) a
 | Workspaces, agents, machines | list and create workspaces; create and change agents; see runtimes per machine |
 | Tasks and runs | list, create, assign, move and comment on tasks; start, inspect and cancel runs |
 | Automations and workflows | scheduled and event automations; draw, change and run workflows |
+| Repositories and projects | see what each workspace has bound; bind more to it, or unbind them |
 | Integrations and approvals | see what is connected and how to connect more; decide pending tool calls |
 
 Every tool runs through the plane's REST API with your credentials, so it can do nothing you could
 not do in the app. Credentials for integrations are never passed to the model: the assistant sends
-you to the app to connect them. Deleting things is not offered.
+you to the app to connect them. Deleting things is not offered, except unbinding a repository or
+project: the assistant first says which automations go with it, and asks.
 
 ## Connect a client
 
@@ -64,6 +66,7 @@ Once connected, ask your assistant things like:
 
 - "How is the work going? Anything stuck?"
 - "Which machines are online and what can they run?"
+- "Bind the acme/api and acme/web repositories to the payments workspace."
 - "Create a reviewer agent on Claude for the payments workspace."
 - "Every weekday at 9, have the triage agent go through new issues."
 - "Draw a workflow: Claude implements, Claude and Codex review in parallel, a human approves."

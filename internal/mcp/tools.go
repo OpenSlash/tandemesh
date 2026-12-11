@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -139,7 +140,7 @@ var (
 // Tools is the plane's tool set. Each tool reaches the plane through its
 // REST routes as the calling user.
 func Tools() []Tool {
-	return append(workTools(), setupTools()...)
+	return slices.Concat(workTools(), setupTools(), bindingTools())
 }
 
 func workTools() []Tool {

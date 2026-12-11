@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/OpenSlash/tandemesh/internal/domain"
 )
 
 type mcpClient struct {
@@ -223,5 +225,74 @@ func TestMCPToolsForIntegrationsAndApprovals(t *testing.T) {
 	}
 	if _, errText := c.tool("decide_approval", map[string]any{"id": "apr_missing", "decision": "approved"}); errText == "" {
 		t.Fatal("deciding a missing approval succeeded")
+	}
+}
+
+func TestMCPToolsBindResourcesToWorkspaces(t *testing.T) {
+	ts, st := newTestServerWithStore(t)
+	ctx := t.Context()
+	if err := st.CreateWorkspace(ctx, &domain.Workspace{ID: "ws_other", Name: "Other", Slug: "other"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpsertConnection(ctx, &domain.Connection{ID: "conn_a", Provider: "plane", Enabled: true}); err != nil {
+		t.Fatal(err)
+	}
+	c := &mcpClient{t: t, url: ts.URL}
+	bind := func(resource, workspace string) (map[string]any, string) {
+		v, errText := c.tool("bind_resource", map[string]any{"connectionId": "conn_a", "externalId": resource, "workspaceId": workspace})
+		m, _ := v.(map[string]any)
+		return m, errText
+	}
+	first, errText := bind("acme/p1", "ws_default")
+	if errText != "" {
+		t.Fatal(errText)
+	}
+	id := first["binding"].(map[string]any)["id"].(string)
+	// A workspace takes several resources.
+	if _, errText := bind("acme/p2", "ws_default"); errText != "" {
+		t.Fatal(errText)
+	}
+	// Binding again changes nothing, the settings made since included.
+	kept, _ := st.GetBinding(ctx, id)
+	kept.Settings = map[string]string{"backlink": "true"}
+	if err := st.UpsertBinding(ctx, kept); err != nil {
+		t.Fatal(err)
+	}
+	if again, errText := bind("acme/p1", "ws_default"); errText != "" || again["note"] == nil {
+		t.Fatalf("binding twice = %v %s", again, errText)
+	}
+	if kept, _ = st.GetBinding(ctx, id); kept.Settings["backlink"] != "true" {
+		t.Fatalf("binding twice reset the settings: %+v", kept)
+	}
+	if _, errText := bind("acme/p1", "ws_other"); !strings.Contains(errText, "already bound") {
+		t.Fatalf("binding into a second workspace = %q", errText)
+	}
+	if list, errText := c.tool("list_bindings", map[string]any{"workspaceId": "ws_default"}); errText != "" || len(list.([]any)) != 2 {
+		t.Fatalf("list_bindings = %v %s", list, errText)
+	}
+	if list, _ := c.tool("list_bindings", map[string]any{"workspaceId": "ws_other"}); len(list.([]any)) != 0 {
+		t.Fatalf("bindings of another workspace = %v", list)
+	}
+
+	// Unbinding says what goes, and goes ahead only once confirmed.
+	if err := st.UpsertAutomation(ctx, &domain.Automation{ID: "auto_1", WorkspaceID: "ws_default", Name: "Fix it", Provider: "plane",
+		Instance: "acme/p1", ConnectionID: "conn_a", AgentID: "codex", TriggerKind: domain.TriggerCreated, Enabled: true}); err != nil {
+		t.Fatal(err)
+	}
+	preview, errText := c.tool("unbind_resource", map[string]any{"id": id})
+	if errText != "" || len(preview.(map[string]any)["automationsDeleted"].([]any)) != 1 {
+		t.Fatalf("unbind preview = %v %s", preview, errText)
+	}
+	if b, _ := st.GetBinding(ctx, id); b == nil {
+		t.Fatal("unbound without confirmation")
+	}
+	if _, errText := c.tool("unbind_resource", map[string]any{"id": id, "confirm": true}); errText != "" {
+		t.Fatal(errText)
+	}
+	if b, _ := st.GetBinding(ctx, id); b != nil {
+		t.Fatalf("still bound: %+v", b)
+	}
+	if _, errText := c.tool("list_bindable_resources", map[string]any{"connectionId": "conn_missing"}); !strings.Contains(errText, "unknown connection") {
+		t.Fatalf("missing connection = %q", errText)
 	}
 }
