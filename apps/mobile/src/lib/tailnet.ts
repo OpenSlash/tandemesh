@@ -1,4 +1,5 @@
 import { NativeModules, Platform, TurboModuleRegistry } from 'react-native'
+import { deviceSuffix } from './device'
 import { loadPreference, savePreference } from './preferences'
 
 // The built-in Tailscale node (ios/Tailnet, pkg/mobiletailnet). It joins the
@@ -39,9 +40,10 @@ const HOSTNAME_KEY = 'tailnet.hostname'
 const routes = new Map<string, string>()
 
 /**
- * The node's name on the tailnet: the device kind and a random suffix, so
- * every phone is told apart there, even two of the same model. Tailscale
- * accepts only DNS labels.
+ * The node's name on the tailnet: the device kind and the device's suffix
+ * (src/lib/device.ts), so every phone is told apart there, even two of the
+ * same model, and matches its name on the plane. Tailscale accepts only DNS
+ * labels.
  */
 export function nodeHostname(kind: string, suffix: string): string {
   const label = `tandemesh-${kind}-${suffix}`.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
@@ -59,7 +61,7 @@ function deviceKind(): string {
 async function hostname(): Promise<string> {
   const saved = await loadPreference(HOSTNAME_KEY)
   if (saved) return saved
-  const name = nodeHostname(deviceKind(), Math.random().toString(36).slice(2, 6))
+  const name = nodeHostname(deviceKind(), await deviceSuffix())
   await savePreference(HOSTNAME_KEY, name)
   return name
 }

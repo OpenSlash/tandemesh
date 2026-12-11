@@ -1,7 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ActivityIndicator, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { ActivityIndicator, StyleSheet, View, useWindowDimensions } from 'react-native'
 import { AppTabBarView, HARMONY_BOTTOM, type AppTabItem } from './components/AppTabBar'
-import { PairScreen } from './screens/PairScreen'
+import { PairManualScreen, PairStartScreen, PairTailnetScreen } from './screens/PairScreen'
+import { PairingProvider } from './lib/PairingContext'
+import { StackHeader } from './components/StackHeader'
+import { hasHeader, routeTitle } from './navigation/routes'
+import { useStack, type RouteState } from './navigation/useStack'
 import { MineScreen } from './screens/MineScreen'
 import { TasksScreen } from './screens/TasksScreen'
 import { NotificationsScreen } from './screens/NotificationsScreen'
@@ -18,7 +22,7 @@ import { AssistantScreen } from './screens/AssistantScreen'
 import { ConversationScreen } from './screens/ConversationScreen'
 import { ConnectionGate } from './components/ConnectionGate'
 import { BadgesProvider, useBadges } from './lib/useBadges'
-import { RouterContext, type RouteName } from './lib/RouterContext'
+import { RouterContext, type RouterValue } from './lib/RouterContext'
 import { useI18n } from './lib/i18n'
 import { useTheme, type ThemeColors } from './lib/theme'
 import { ThemedStatusBar } from './components/ThemedStatusBar'
@@ -26,11 +30,6 @@ import { clearSession, loadSession, saveSession, type MobileSession } from './li
 import { resumeTailnet } from './lib/tailnet'
 
 type Tab = 'mine' | 'tasks' | 'agents' | 'direct' | 'assistant'
-
-interface RouteState {
-  name: RouteName
-  params?: Record<string, string>
-}
 
 export default function HarmonyApp() {
   const { colors } = useTheme()
@@ -65,12 +64,14 @@ export default function HarmonyApp() {
   }
   if (!session) {
     return (
-      <PairScreen
+      <PairingProvider
         onPaired={async (next) => {
           await saveSession(next)
           setSession(next)
         }}
-      />
+      >
+        <PairFlow />
+      </PairingProvider>
     )
   }
   return (
@@ -88,16 +89,9 @@ function Home() {
   const styles = useMemo(() => makeStyles(colors), [colors])
   const [tab, setTab] = useState<Tab>('mine')
   // A stack, so a page opened from another (settings, then one section) goes back to it.
-  const [stack, setStack] = useState<RouteState[]>([])
-  const route = stack[stack.length - 1] ?? null
+  const { route, router } = useStack()
   const { width, height } = useWindowDimensions()
   const { needsYou } = useBadges()
-
-  const router = {
-    params: route?.params,
-    navigate: (name: RouteName, params?: Record<string, string>) => setStack((current) => [...current, { name, params }]),
-    back: () => setStack((current) => current.slice(0, -1)),
-  }
   const wide = width >= 720 && width > height
   const tabs: AppTabItem[] = [
     { key: 'mine', label: t('tabs.mine'), icon: 'mine', badge: needsYou },
@@ -110,21 +104,7 @@ function Home() {
     <AppTabBarView items={tabs} active={tab} onChange={(key) => setTab(key as Tab)} bottomInset={HARMONY_BOTTOM} />
   )
   const content = route ? (
-    <>
-      <Pressable style={styles.back} onPress={router.back}>
-        <Text style={styles.backText}>‹ {t('common.back')}</Text>
-      </Pressable>
-      {route.name === 'TaskDetail' ? <TaskDetailScreen /> : null}
-      {route.name === 'SessionDetail' ? <SessionDetailScreen /> : null}
-      {route.name === 'AgentSessions' ? <AgentSessionsScreen /> : null}
-      {route.name === 'Group' ? <GroupScreen /> : null}
-      {route.name === 'Conversation' ? <ConversationScreen /> : null}
-      {route.name === 'RunDetail' ? <RunDetailScreen /> : null}
-      {route.name === 'Diff' ? <DiffScreen /> : null}
-      {route.name === 'Notifications' ? <NotificationsScreen /> : null}
-      {route.name === 'Settings' ? <SettingsScreen /> : null}
-      {route.name === 'SettingsSection' ? <SettingsSectionScreen key={route.params?.section} /> : null}
-    </>
+    <StackPage route={route} router={router} />
   ) : (
     <>
       {tab === 'mine' ? <MineScreen /> : null}
@@ -155,12 +135,51 @@ function Home() {
   )
 }
 
+/** The pairing pages, under the same header as the pages of the app once paired. */
+function PairFlow() {
+  const { colors } = useTheme()
+  const styles = useMemo(() => makeStyles(colors), [colors])
+  const { route, router } = useStack()
+  return (
+    <RouterContext.Provider value={router}>
+      <View style={styles.screen}>
+        <ThemedStatusBar />
+        {route ? <StackPage route={route} router={router} /> : <PairStartScreen />}
+      </View>
+    </RouterContext.Provider>
+  )
+}
+
+const PAGES: Record<RouteState['name'], (route: RouteState) => ReactNode> = {
+  TaskDetail: () => <TaskDetailScreen />,
+  RunDetail: () => <RunDetailScreen />,
+  Diff: () => <DiffScreen />,
+  SessionDetail: () => <SessionDetailScreen />,
+  AgentSessions: () => <AgentSessionsScreen />,
+  Group: () => <GroupScreen />,
+  Conversation: () => <ConversationScreen />,
+  Notifications: () => <NotificationsScreen />,
+  Settings: () => <SettingsScreen />,
+  SettingsSection: (route) => <SettingsSectionScreen key={route.params?.section} />,
+  PairManual: () => <PairManualScreen />,
+  PairTailnet: () => <PairTailnetScreen />,
+}
+
+/** A pushed page with the header the native stack gives it on iOS and Android. */
+function StackPage({ route, router }: { route: RouteState; router: RouterValue }) {
+  const { t } = useI18n()
+  return (
+    <>
+      {hasHeader(route.name) ? <StackHeader title={routeTitle(route.name, route.params, t)} onBack={router.back} /> : null}
+      {PAGES[route.name](route)}
+    </>
+  )
+}
+
 const makeStyles = (c: ThemeColors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: c.bg, paddingTop: 32 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: c.bg, paddingTop: 32 },
   body: { flex: 1 },
   wide: { flex: 1, flexDirection: 'row' },
   error: { color: c.err, fontSize: 12 },
-  back: { paddingHorizontal: 16, paddingVertical: 10 },
-  backText: { color: c.muted, fontSize: 13 },
 })

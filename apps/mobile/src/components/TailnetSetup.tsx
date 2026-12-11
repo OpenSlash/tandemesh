@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Linking, StyleSheet, Text, TextInput, View, type StyleProp, type ViewStyle } from 'react-native'
+import { Linking, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native'
 import { useI18n } from '../lib/i18n'
 import { useTheme, type ThemeColors } from '../lib/theme'
 import {
@@ -11,6 +11,7 @@ import {
   type TailnetStatus,
 } from '../lib/tailnet'
 import { Button } from './Button'
+import { TextField } from './TextField'
 
 // Turns the built-in Tailscale node on and off and walks through its login, as plain
 // content for a page of its own (settings, pairing) under that page's title.
@@ -80,14 +81,14 @@ export function TailnetSetup({ style }: { style?: StyleProp<ViewStyle> }) {
       ) : null}
       {status.state === 'error' ? <Text style={styles.error}>{status.error || t('tailnet.failed')}</Text> : null}
       {!on ? (
-        <TextInput
+        <TextField
           value={controlUrl}
           onChangeText={setControlUrl}
           autoCapitalize="none"
           autoCorrect={false}
+          keyboardType="url"
           placeholder={t('tailnet.controlPlaceholder')}
-          placeholderTextColor={colors.faint}
-          style={styles.input}
+          style={styles.field}
         />
       ) : null}
       <Button
@@ -110,16 +111,6 @@ const makeStyles = (c: ThemeColors) =>
     value: { color: c.fg, fontSize: 14, marginTop: 10 },
     ok: { color: c.ok, fontSize: 14, marginTop: 10 },
     error: { color: c.err, fontSize: 12, marginTop: 6 },
-    input: {
-      marginTop: 8,
-      borderRadius: 6,
-      borderWidth: 1,
-      borderColor: c.line2,
-      backgroundColor: c.panel2,
-      color: c.fg,
-      paddingHorizontal: 12,
-      paddingVertical: 11,
-      fontSize: 15,
-    },
+    field: { marginTop: 14 },
     button: { marginTop: 14 },
   })

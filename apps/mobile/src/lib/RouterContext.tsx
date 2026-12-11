@@ -1,6 +1,18 @@
 import { createContext, useContext } from 'react'
 
-export type RouteName = 'TaskDetail' | 'RunDetail' | 'Diff' | 'SessionDetail' | 'AgentSessions' | 'Group' | 'Conversation' | 'Notifications' | 'Settings' | 'SettingsSection'
+export type RouteName =
+  | 'TaskDetail'
+  | 'RunDetail'
+  | 'Diff'
+  | 'SessionDetail'
+  | 'AgentSessions'
+  | 'Group'
+  | 'Conversation'
+  | 'Notifications'
+  | 'Settings'
+  | 'SettingsSection'
+  | 'PairManual'
+  | 'PairTailnet'
 
 export interface RouterValue {
   params: Record<string, string> | undefined

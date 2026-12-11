@@ -10,4 +10,7 @@ export type RootStackParamList = {
   Notifications: undefined
   Settings: undefined
   SettingsSection: { section: string }
+  PairStart: undefined
+  PairManual: undefined
+  PairTailnet: undefined
 }

@@ -3,7 +3,9 @@ import { ActivityIndicator, Linking, StyleSheet, View } from 'react-native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { NavigationContainer, DarkTheme, DefaultTheme } from '@react-navigation/native'
 import { createNativeStackNavigator } from '@react-navigation/native-stack'
-import { PairScreen } from './screens/PairScreen'
+import { PairManualScreen, PairStartScreen, PairTailnetScreen } from './screens/PairScreen'
+import { PairingProvider } from './lib/PairingContext'
+import { stackOptions } from './navigation/routes'
 import { MainTabs } from './screens/MainTabs'
 import { TaskDetailScreen } from './screens/TaskDetailScreen'
 import { RunDetailScreen } from './screens/RunDetailScreen'
@@ -16,7 +18,7 @@ import { withNativeRouter } from './navigation/native-router'
 import { parsePairingLink } from './lib/api'
 import { ConnectionGate } from './components/ConnectionGate'
 import { NotificationsScreen } from './screens/NotificationsScreen'
-import { SECTION_TITLES, SettingsScreen, SettingsSectionScreen, type SettingsSection } from './screens/SettingsScreen'
+import { SettingsScreen, SettingsSectionScreen } from './screens/SettingsScreen'
 import { BadgesProvider } from './lib/useBadges'
 import { clearSession, loadSession, saveSession, type MobileSession } from './lib/session'
 import type { RootStackParamList } from './navigation/types'
@@ -42,6 +44,9 @@ const Conversation = withNativeRouter(ConversationScreen)
 const Notifications = withNativeRouter(NotificationsScreen)
 const Settings = withNativeRouter(SettingsScreen)
 const SettingsSectionPage = withNativeRouter(SettingsSectionScreen)
+const PairStart = withNativeRouter(PairStartScreen)
+const PairManual = withNativeRouter(PairManualScreen)
+const PairTailnet = withNativeRouter(PairTailnetScreen)
 
 function App() {
   const { colors, isDark } = useTheme()
@@ -97,12 +102,15 @@ function App() {
     )
   }
 
+  // Both stacks title and style their pages from navigation/routes.
+  const screenOptions = ({ route }: { route: { name: string; params?: object } }) => stackOptions(colors, t, route)
+
   if (!paired) {
     return (
       <SafeAreaProvider>
-      <View style={styles.root}>
-        <PairScreen
-          // Remount when a pairing link arrives while this screen is open.
+      <NavigationContainer theme={navigationTheme}>
+        <PairingProvider
+          // Start over when a pairing link arrives while pairing.
           key={`${pairLink.host ?? ''}|${pairLink.code ?? ''}`}
           initialHost={pairLink.host}
           initialCode={pairLink.code}
@@ -110,8 +118,14 @@ function App() {
             await saveSession(next)
             setPaired(next)
           }}
-        />
-      </View>
+        >
+          <Stack.Navigator screenOptions={screenOptions}>
+            <Stack.Screen name="PairStart" component={PairStart} />
+            <Stack.Screen name="PairManual" component={PairManual} />
+            <Stack.Screen name="PairTailnet" component={PairTailnet} />
+          </Stack.Navigator>
+        </PairingProvider>
+      </NavigationContainer>
       </SafeAreaProvider>
     )
   }
@@ -121,30 +135,18 @@ function App() {
     <ConnectionGate session={paired} onSessionChange={updateSession} onSignOut={signOut}>
       <BadgesProvider>
       <NavigationContainer theme={navigationTheme}>
-        <Stack.Navigator
-          screenOptions={{
-            headerStyle: { backgroundColor: colors.panel },
-            headerTintColor: colors.fg,
-            // The previous screen is often the tab bar, whose route name ("Main") is not a title.
-            headerBackButtonDisplayMode: 'minimal',
-            contentStyle: { backgroundColor: colors.bg },
-          }}
-        >
-          <Stack.Screen name="Main" component={MainTabs} options={{ headerShown: false }} />
-          <Stack.Screen name="TaskDetail" component={TaskDetail} options={{ title: t('task.title') }} />
-          <Stack.Screen name="RunDetail" component={RunDetail} options={{ title: t('run.title') }} />
-          <Stack.Screen name="Diff" component={Diff} options={{ title: t('diff.title') }} />
-          <Stack.Screen name="SessionDetail" component={SessionDetail} options={{ title: t('session.title') }} />
-          <Stack.Screen name="AgentSessions" component={AgentSessions} options={{ title: t('agents.sessionsTitle') }} />
-          <Stack.Screen name="Group" component={Group} options={{ title: t('groups.title') }} />
-          <Stack.Screen name="Conversation" component={Conversation} options={{ headerShown: false }} />
-          <Stack.Screen name="Notifications" component={Notifications} options={{ title: t('notifications.title') }} />
-          <Stack.Screen name="Settings" component={Settings} options={{ title: t('settings.title') }} />
-          <Stack.Screen
-            name="SettingsSection"
-            component={SettingsSectionPage}
-            options={({ route }) => ({ title: t(SECTION_TITLES[route.params.section as SettingsSection] ?? 'settings.title') })}
-          />
+        <Stack.Navigator screenOptions={screenOptions}>
+          <Stack.Screen name="Main" component={MainTabs} />
+          <Stack.Screen name="TaskDetail" component={TaskDetail} />
+          <Stack.Screen name="RunDetail" component={RunDetail} />
+          <Stack.Screen name="Diff" component={Diff} />
+          <Stack.Screen name="SessionDetail" component={SessionDetail} />
+          <Stack.Screen name="AgentSessions" component={AgentSessions} />
+          <Stack.Screen name="Group" component={Group} />
+          <Stack.Screen name="Conversation" component={Conversation} />
+          <Stack.Screen name="Notifications" component={Notifications} />
+          <Stack.Screen name="Settings" component={Settings} />
+          <Stack.Screen name="SettingsSection" component={SettingsSectionPage} />
         </Stack.Navigator>
       </NavigationContainer>
       </BadgesProvider>
