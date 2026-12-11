@@ -4,6 +4,13 @@ The mobile app for Android, iOS and HarmonyOS lets you follow sessions, review d
 approvals away from your desk. It talks to your plane directly; nothing goes through a
 Tandemesh server.
 
+## Install
+
+**Android**: download `Tandemesh-android.apk` from the
+[latest release](https://github.com/OpenSlash/tandemesh/releases/latest) on the phone and open
+it; allow installing apps from your browser or file manager when Android asks. The APK runs on
+64-bit ARM phones (arm64), which covers current Android phones, not on x86 emulators.
+
 ## Pair a phone
 
 1. On the desktop or in the web panel open **Settings → Mobile devices** and choose

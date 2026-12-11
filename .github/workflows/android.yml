@@ -70,7 +70,8 @@ jobs:
         run: |
           # The versions pinned in go.mod.
           go install golang.org/x/mobile/cmd/gomobile golang.org/x/mobile/cmd/gobind
-          scripts/build-mobile-tailnet.sh android
+          # Phones are arm64; x86_64 serves only emulators on x86 hosts.
+          ANDROID_TARGETS=android/arm64 scripts/build-mobile-tailnet.sh android
 
       - name: Install JS dependencies
         working-directory: apps/mobile
@@ -104,9 +105,8 @@ jobs:
           TANDEMESH_ANDROID_KEY_ALIAS: ${{ secrets.TANDEMESH_ANDROID_KEY_ALIAS }}
           TANDEMESH_ANDROID_KEY_PASSWORD: ${{ secrets.TANDEMESH_ANDROID_KEY_PASSWORD }}
         run: |
-          # The Tailscale node is built for these two ABIs only.
           ./gradlew assembleRelease --no-daemon \
-            -PreactNativeArchitectures=arm64-v8a,x86_64 $GRADLE_VERSION_ARGS
+            -PreactNativeArchitectures=arm64-v8a $GRADLE_VERSION_ARGS
           mkdir -p "$GITHUB_WORKSPACE/dist"
           cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/dist/Tandemesh-android.apk"
           (cd "$GITHUB_WORKSPACE/dist" && sha256sum Tandemesh-android.apk > Tandemesh-android.apk.sha256)

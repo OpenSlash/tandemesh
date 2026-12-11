@@ -13,7 +13,8 @@ case "$target" in
     ;;
   android)
     mkdir -p apps/mobile/android/app/libs
-    gomobile bind -target android/arm64,android/amd64 -androidapi 24 \
+    # arm64 for phones, amd64 for the emulator on x86 hosts; release builds set arm64 only.
+    gomobile bind -target "${ANDROID_TARGETS:-android/arm64,android/amd64}" -androidapi 24 \
       -o apps/mobile/android/app/libs/tailnet.aar ./pkg/mobiletailnet
     rm -f apps/mobile/android/app/libs/tailnet-sources.jar
     ;;
