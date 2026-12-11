@@ -318,14 +318,22 @@ function optionsOf(children: ReactNode, group?: PickerOption['group']): PickerOp
   })
 }
 
-/** The app's dropdown, its choices written as `option` and `optgroup` as in a native select. */
+/**
+ * The app's dropdown, its choices written as `option` and `optgroup` as in a
+ * native select. Those hold text only, so `icon` gives the icon of a value.
+ */
 export function Select({
   value,
   onChange,
   children,
+  icon,
   ...rest
-}: Omit<PickerProps, 'value' | 'options' | 'placeholder'> & { value: string | number; children: ReactNode }) {
-  const options = optionsOf(children)
+}: Omit<PickerProps, 'value' | 'options' | 'placeholder'> & {
+  value: string | number
+  children: ReactNode
+  icon?: (value: string) => ReactNode
+}) {
+  const options = optionsOf(children).map((option) => (icon ? { ...option, icon: icon(option.value) } : option))
   const current = String(value)
   // As in a native select, a value no longer listed shows the first choice.
   const shown = options.some((option) => option.value === current) ? current : options[0]?.value ?? ''

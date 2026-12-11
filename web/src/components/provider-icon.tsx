@@ -11,6 +11,7 @@ import {
   siPlane,
   siTelegram,
 } from 'simple-icons'
+import { providerName } from '../lib/errors'
 import { cn } from '../lib/utils'
 import { InitialIcon } from './agent-icon'
 
@@ -75,7 +76,7 @@ export function ProviderIcon({ id, className }: { id: string; className?: string
 export function TaskSourceIcon({ provider, local, className }: { provider: string; local?: boolean; className?: string }) {
   if (local) return null
   return (
-    <span title={provider} className="inline-flex shrink-0 align-middle text-muted">
+    <span title={providerName(provider)} className="inline-flex shrink-0 align-middle text-muted">
       <ProviderIcon id={provider} className={cn('h-3.5 w-3.5', className)} />
     </span>
   )

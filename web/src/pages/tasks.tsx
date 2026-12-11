@@ -2,8 +2,9 @@ import { useI18n } from '../lib/i18n'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronDown, ChevronRight, Columns3, LayoutList, Maximize2, Pencil, Plus, Trash2 } from 'lucide-react'
-import { TaskSourceIcon } from '../components/provider-icon'
+import { ChevronDown, ChevronRight, CircleDot, Columns3, GitPullRequest, LayoutList, ListTodo, Maximize2, Pencil, Plus, Trash2, Zap } from 'lucide-react'
+import { AgentIcon, registryIdsByBackend } from '../components/agent-icon'
+import { ProviderIcon, TaskSourceIcon } from '../components/provider-icon'
 import { PullRequestPanel } from '../components/pull-request-panel'
 import { TaskActivity } from '../components/task-activity'
 import { TaskTypeIcon } from '../components/task-type-icon'
@@ -23,9 +24,25 @@ import { Checkbox } from '../components/ui/checkbox'
 import { Textarea } from '../components/ui/textarea'
 import { Drawer } from '../components/ui/drawer'
 import { useAgentName } from '../lib/agent-label'
+import { providerName } from '../lib/errors'
 
 // The choice in the views dropdown that saves a new one; ids never look like it.
 const NEW_VIEW = '+'
+
+const ICON = 'h-3.5 w-3.5 shrink-0'
+
+/** A source's icon: its platform's, or what a task made here came from. */
+function sourceIcon(source: string) {
+  if (!source) return null
+  if (source === 'automation') return <Zap className={ICON} />
+  if (source === 'local' || source === 'manual') return <ListTodo className={ICON} />
+  return <ProviderIcon id={source} className={ICON} />
+}
+
+function typeIcon(type: string) {
+  if (type === 'issue') return <CircleDot className={ICON} />
+  return type === 'pull_request' ? <GitPullRequest className={ICON} /> : null
+}
 
 const TABS = [
   { value: '', labelKey: 'common.all' },
@@ -166,6 +183,22 @@ export default function TasksPage() {
     queryKey: ['agents', scope],
     queryFn: () => api.agents(scope),
   })
+  const { data: providersData } = useQuery({ queryKey: ['providers'], queryFn: api.providers })
+  const sourceName = (source: string) =>
+    source === 'local'
+      ? t('tasks.typeLocal')
+      : source === 'automation'
+        ? t('tasks.sourceAutomation')
+        : source === 'manual'
+          ? t('tasks.sourceManual')
+          : (providersData?.items.find((p) => p.id === source)?.name ?? providerName(source))
+  const { data: catalogData } = useQuery({ queryKey: ['runtimes'], queryFn: api.runtimes })
+  const { data: machinesData } = useQuery({ queryKey: ['machines'], queryFn: api.machines })
+  const registryIds = registryIdsByBackend(catalogData?.items ?? [], machinesData?.items ?? [])
+  const agentIcon = (id: string) => {
+    const backend = agentsData?.items.find((a) => a.id === id)?.backend
+    return backend && <AgentIcon registryId={registryIds.get(backend)} name={backend} className="h-3.5 w-3.5" />
+  }
   const { data: groupsData } = useQuery({
     queryKey: ['groups', scope],
     queryFn: () => api.groups(scope),
@@ -348,11 +381,12 @@ export default function TasksPage() {
             size="sm"
             value={provider}
             onChange={setProvider}
+            icon={sourceIcon}
           >
             <option value="">{t('tasks.filterSource')}</option>
             {sources.map((source) => (
               <option key={source} value={source}>
-                {source === 'automation' ? t('tasks.sourceAutomation') : source === 'manual' ? t('tasks.sourceManual') : source}
+                {sourceName(source)}
               </option>
             ))}
           </Select>
@@ -360,10 +394,11 @@ export default function TasksPage() {
             size="sm"
             value={type}
             onChange={setType}
+            icon={typeIcon}
           >
             <option value="">{t('tasks.filterType')}</option>
-            <option value="issue">Issue</option>
-            <option value="pull_request">Pull request</option>
+            <option value="issue">{t('tasks.typeIssue')}</option>
+            <option value="pull_request">{t('tasks.typePullRequest')}</option>
           </Select>
           <Select
             size="sm"
@@ -383,7 +418,7 @@ export default function TasksPage() {
             placeholder={t('tasks.filterLabel')}
             className="h-7 w-[120px] text-[11.5px]"
           />
-          <Select size="sm" value={agent} onChange={setAgent}>
+          <Select size="sm" value={agent} onChange={setAgent} icon={agentIcon}>
             <option value="">{t('tasks.agent')}</option>
             {agent && !agentsData?.items.some((a) => a.id === agent) && <option value={agent}>{agentName(agent)}</option>}
             {(agentsData?.items ?? []).map((a) => (
@@ -743,7 +778,7 @@ function TaskDrawer({ id, onClose }: { id: string; onClose: () => void }) {
       }
       description={
         <>
-          {task?.provider} - {task?.workType === 'pull_request' ? <PullRequestTag task={task} /> : task?.workId} - {t('tasks.author')} {task?.author || '-'} - {t('tasks.platformAssignee')} {task?.assignee || '-'}
+          {task && (task.origin === 'local' ? t('tasks.typeLocal') : providerName(task.provider))} - {task?.workType === 'pull_request' ? <PullRequestTag task={task} /> : task?.workId} - {t('tasks.author')} {task?.author || '-'} - {t('tasks.platformAssignee')} {task?.assignee || '-'}
         </>
       }
       actions={

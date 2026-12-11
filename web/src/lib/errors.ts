@@ -42,7 +42,8 @@ const providerNames: Record<string, string> = {
   wecom: 'WeCom',
 }
 
-function providerName(id: string) {
+/** A provider's official name; plugins, which are not listed here, get their id capitalized. */
+export function providerName(id: string) {
   const key = id.toLowerCase()
   return providerNames[key] ?? key.charAt(0).toUpperCase() + key.slice(1)
 }
