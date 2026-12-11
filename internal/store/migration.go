@@ -19,7 +19,7 @@ var MigrationConfigTables = []string{
 	"groups", "group_members", "group_memories",
 	"connections", "connection_accounts", "credentials", "oauth_apps",
 	"resource_bindings", "assignment_rules", "automations",
-	"skills", "skill_sources", "saved_views", "external_identities", "member_identities",
+	"skills", "skill_files", "skill_sources", "saved_views", "external_identities", "member_identities",
 	"iterations", "task_fields",
 	"tasks", "task_inbox", "task_dependencies", "task_notes", "task_comments",
 	"task_events", "task_pull_requests", "task_commits",

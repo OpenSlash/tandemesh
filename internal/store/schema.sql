@@ -138,6 +138,17 @@ CREATE TABLE IF NOT EXISTS skills (
     updated_at_ms INTEGER NOT NULL
 );
 
+-- What a skill brings beside its SKILL.md. Content is base64.
+CREATE TABLE IF NOT EXISTS skill_files (
+    skill_id      TEXT NOT NULL,
+    path          TEXT NOT NULL,
+    executable    INTEGER NOT NULL DEFAULT 0,
+    size          INTEGER NOT NULL,
+    checksum      TEXT NOT NULL,
+    content       TEXT NOT NULL,
+    PRIMARY KEY (skill_id, path)
+);
+
 -- GitHub repositories the skill market lists, for every workspace.
 CREATE TABLE IF NOT EXISTS skill_sources (
     repo          TEXT PRIMARY KEY,

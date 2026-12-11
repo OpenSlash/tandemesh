@@ -2487,7 +2487,7 @@ components:
         body: { type: string }
         source: { type: string }
         sourceUrl: { type: string }
-        extraFiles: { type: integer, description: Files beside SKILL.md, which are not installed }
+        files: { type: array, items: { type: string }, description: Paths of the files installed with SKILL.md }
         installed: { type: boolean }
     Connection:
       type: object

@@ -12,6 +12,12 @@ import { Textarea } from '../components/ui/textarea'
 import { confirmAction } from '../components/ui/ask'
 import { Markdown } from '../components/markdown'
 
+// githubFolder finds the folder of a skill that came from GitHub.
+function githubFolder(sourceUrl?: string) {
+  const match = sourceUrl?.match(/^https:\/\/raw\.githubusercontent\.com\/([^/]+\/[^/]+)\/([^/]+)\/(.*?)\/?SKILL\.md$/i)
+  return match ? { repo: match[1], url: `https://github.com/${match[1]}/tree/${match[2]}/${match[3]}` } : null
+}
+
 export default function SkillsPage() {
   const { t } = useI18n()
   const { workspaceId } = useWorkspace()
@@ -51,7 +57,7 @@ export default function SkillsPage() {
 
   const [sourceOpen, setSourceOpen] = useState(false)
   const [repo, setRepo] = useState('')
-  const [preview, setPreview] = useState<MarketSkill | null>(null)
+  const [preview, setPreview] = useState<Skill | MarketSkill | null>(null)
 
   const refresh = () => qc.invalidateQueries({ queryKey: ['skills', workspaceId] })
   const create = useMutation({
@@ -216,15 +222,15 @@ export default function SkillsPage() {
                 <Sparkles className="mt-0.5 h-4 w-4 text-accent2" />
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-[12.5px] font-medium">{skill.name}</span>
+                    <button className="font-mono text-[12.5px] font-medium hover:underline" onClick={() => setPreview(skill)}>{skill.name}</button>
                     {skill.version && <span className="rounded bg-panel px-1 text-[10px] text-muted">v{skill.version}</span>}
-                    <span className="text-[10px] text-muted">{skill.source}</span>
+                    <span className="text-[10px] text-muted">{githubFolder(skill.sourceUrl)?.repo ?? skill.source}</span>
+                    {!!skill.files?.length && <span className="text-[10px] text-muted">{t('skills.fileCount', { count: skill.files.length })}</span>}
                     {(skill.tags ?? []).map((tag) => (
                       <span key={tag} className="rounded bg-panel px-1 text-[10px] text-muted">#{tag}</span>
                     ))}
-                    <span className="text-[10px] text-muted">{skill.description}</span>
                   </div>
-                  <pre className="mt-1 whitespace-pre-wrap break-words text-[11.5px] text-muted/90">{skill.body}</pre>
+                  <p className="mt-1 line-clamp-3 break-words text-[11.5px] text-muted">{skill.description || skill.body}</p>
                 </div>
                 <Switch
                   aria-label={skill.name}
@@ -307,8 +313,24 @@ export default function SkillsPage() {
       )}
       <Dialog open={!!preview} onOpenChange={(next) => !next && setPreview(null)}>
         {preview && (
-          <DialogContent title={preview.name} description={preview.author} className="w-[720px]">
-            <Markdown>{preview.body}</Markdown>
+          <DialogContent title={preview.name} description={githubFolder(preview.sourceUrl)?.repo} className="w-[720px]">
+            {githubFolder(preview.sourceUrl) && (
+              <a href={githubFolder(preview.sourceUrl)?.url} target="_blank" rel="noreferrer" className="text-[12px] text-accent2 hover:underline">
+                {t('skills.viewOnGitHub')}
+              </a>
+            )}
+            {!!preview.files?.length && (
+              <details className="mt-2 rounded-md border border-line p-2 text-[11.5px]">
+                <summary className="cursor-pointer text-muted">{t('skills.fileCount', { count: preview.files.length })} · {t('skills.filesHint')}</summary>
+                <ul className="mt-1 font-mono text-[11px] text-muted">
+                  {preview.files.map((file) => {
+                    const path = typeof file === 'string' ? file : file.path
+                    return <li key={path} className="break-all">{path}</li>
+                  })}
+                </ul>
+              </details>
+            )}
+            <Markdown className="mt-3">{preview.body}</Markdown>
           </DialogContent>
         )}
       </Dialog>
@@ -328,7 +350,7 @@ export default function SkillsPage() {
                       <span key={tag} className="rounded bg-panel2 px-1 text-[10px] text-muted">#{tag}</span>
                     ))}
                     <span className="text-[10px] text-muted">{skill.author}</span>
-                    {!!skill.extraFiles && <span className="text-[10px] text-warn">{t('skills.extraFiles', { count: skill.extraFiles })}</span>}
+                    {!!skill.files?.length && <span className="text-[10px] text-muted">{t('skills.fileCount', { count: skill.files.length })}</span>}
                   </div>
                 </div>
                 {skill.installed ? (

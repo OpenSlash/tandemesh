@@ -23,9 +23,13 @@ type RunTools struct {
 
 // SkillDoc is one skill as a run receives it.
 type SkillDoc struct {
+	ID          string `json:"id"`
 	Name        string `json:"name"`
 	Description string `json:"description,omitempty"`
 	Body        string `json:"body"`
+	// FilesChecksum identifies the files beside SKILL.md, which agentd
+	// fetches once and keeps. Empty when there are none.
+	FilesChecksum string `json:"filesChecksum,omitempty"`
 }
 
 // workspaceSkills returns the enabled skills of a workspace: every agent
@@ -38,7 +42,7 @@ func workspaceSkills(ctx context.Context, st *store.Store, workspaceID string) [
 	}
 	for _, s := range items {
 		if s.Enabled {
-			out = append(out, SkillDoc{Name: s.Name, Description: s.Description, Body: s.Body})
+			out = append(out, SkillDoc{ID: s.ID, Name: s.Name, Description: s.Description, Body: s.Body, FilesChecksum: domain.SkillFilesChecksum(s.Files)})
 		}
 	}
 	return out

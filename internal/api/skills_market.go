@@ -58,7 +58,7 @@ func (s *Server) skillMarketEntries(ctx context.Context) ([]skillmarket.Entry, [
 }
 
 func (s *Server) fetchSkillRepo(ctx context.Context, repo string) (skillmarket.Repo, error) {
-	return skillmarket.FetchRepo(ctx, repo, s.providerCredential(ctx, "github").AccessToken)
+	return skillmarket.FetchRepo(ctx, repo, s.githubTokens(ctx))
 }
 
 // addSkillSource adds a GitHub repository to the market once it has proved
@@ -166,6 +166,12 @@ func (s *Server) installSkillMarket(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	bundle, err := s.fetchSkillBundle(r.Context(), entry.SourceURL)
+	if err != nil {
+		writeErr(w, http.StatusBadGateway, "E_FETCH", err.Error())
+		return
+	}
+
 	sourceURL := entry.SourceURL
 	if sourceURL == "" {
 		sourceURL = "tandemesh://skill-market/" + entry.ID
@@ -182,14 +188,38 @@ func (s *Server) installSkillMarket(w http.ResponseWriter, r *http.Request) {
 		Enabled:     true,
 		Body:        entry.Body,
 	}
-	if err := s.store.UpsertSkill(r.Context(), skill); err != nil {
+	if bundle != nil {
+		skill.Files = bundle.Files
+	}
+	created, err := s.store.InstallSkill(r.Context(), skill)
+	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 		return
 	}
-	created, _ := s.store.GetSkillByName(r.Context(), req.WorkspaceID, entry.Name)
-	if created == nil {
-		created = skill
-	}
-
 	writeJSON(w, http.StatusCreated, map[string]any{"skill": created})
+}
+
+// fetchSkillBundle downloads the folder of a skill on GitHub, or returns nil
+// when it is somewhere else.
+func (s *Server) fetchSkillBundle(ctx context.Context, address string) (*skillmarket.Bundle, error) {
+	return skillmarket.FetchBundle(ctx, address, s.githubTokens(ctx))
+}
+
+// githubTokens are the plane's credentials for github.com.
+func (s *Server) githubTokens(ctx context.Context) []string {
+	conns, err := s.store.ListConnections(ctx, "github")
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, conn := range conns {
+		// A token for a company's own GitHub must not reach github.com.
+		if !conn.Enabled || conn.BaseURL != "" && conn.BaseURL != "https://api.github.com" && conn.BaseURL != "https://github.com" {
+			continue
+		}
+		if token := s.providerCredential(ctx, "github", conn.ID).AccessToken; token != "" {
+			out = append(out, token)
+		}
+	}
+	return out
 }

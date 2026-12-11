@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -45,12 +46,34 @@ func TestParseRepo(t *testing.T) {
 	}
 }
 
-func TestExtraFiles(t *testing.T) {
-	files := []string{"README.md", "SKILL.md", "scripts/run.py", "pdf/SKILL.md", "pdf/LICENSE.txt", "pdf/scripts/a.py", "pdf/forms.md", "pdfs/x.md"}
-	if n := extraFiles(files, "pdf/SKILL.md"); n != 2 {
-		t.Errorf("nested skill = %d, want 2", n)
+func TestBeside(t *testing.T) {
+	var files []node
+	for _, p := range []string{"README.md", "SKILL.md", "scripts/run.py", "pdf/SKILL.md", "pdf/scripts/a.py", "pdfs/x.md"} {
+		files = append(files, node{Path: p})
 	}
-	if n := extraFiles(files, "SKILL.md"); n != 1 {
-		t.Errorf("skill at the top = %d, want 1", n)
+	if got := strings.Join(names(beside(files, "pdf/SKILL.md")), ","); got != "scripts/a.py" {
+		t.Errorf("nested skill brings %s", got)
+	}
+	if got := strings.Join(names(beside(files, "SKILL.md")), ","); got != "scripts/run.py" {
+		t.Errorf("skill at the top brings %s", got)
+	}
+}
+
+func TestParseLocation(t *testing.T) {
+	want := location{"acme/skills", "main", "a b/SKILL.md"}
+	for _, address := range []string{
+		"https://raw.githubusercontent.com/acme/skills/main/a%20b/SKILL.md",
+		"https://raw.githubusercontent.com/acme/skills/refs/heads/main/a%20b/SKILL.md",
+		"https://github.com/acme/skills/blob/main/a%20b/SKILL.md?plain=1",
+		"https://github.com/acme/skills/tree/main/a%20b",
+	} {
+		if got, ok := parseLocation(address); !ok || got != want {
+			t.Errorf("parseLocation(%q) = %+v %v", address, got, ok)
+		}
+	}
+	for _, address := range []string{"https://example.com/SKILL.md", "https://github.com/acme/skills", "https://github.com/acme/skills/issues/1/x"} {
+		if got, ok := parseLocation(address); ok {
+			t.Errorf("parseLocation(%q) = %+v, want none", address, got)
+		}
 	}
 }

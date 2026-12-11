@@ -76,18 +76,28 @@ type run struct {
 
 // skillDoc is a workspace skill as the plane sends it with a run.
 type skillDoc struct {
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	Body        string `json:"body"`
+	ID            string `json:"id"`
+	FilesChecksum string `json:"filesChecksum"`
+	Name          string `json:"name"`
+	Description   string `json:"description"`
+	Body          string `json:"body"`
 }
 
 // runSkills lists the skills a run's agent may open: the workspace's, saved
 // as files under skillDir, then the repository's and the user's own. A
 // workspace skill wins over a local one of the same name.
-func runSkills(r *run, runDir, skillDir string, log *slog.Logger) (string, []string) {
+func runSkills(r *run, runDir, skillDir string, files func(skillDoc) ([]domain.SkillFile, error), log *slog.Logger) (string, []string) {
 	docs := make([]skills.Skill, 0, len(r.SkillDocs))
 	for _, d := range r.SkillDocs {
-		docs = append(docs, skills.Skill{Name: d.Name, Description: d.Description, Body: d.Body})
+		s := skills.Skill{Name: d.Name, Description: d.Description, Body: d.Body}
+		if d.FilesChecksum != "" {
+			var err error
+			if s.Files, err = files(d); err != nil {
+				// Its SKILL.md alone may still help.
+				log.Warn("fetch skill files", "run", r.ID, "skill", d.Name, "err", err)
+			}
+		}
+		docs = append(docs, s)
 	}
 	written, err := skills.Write(skillDir, docs)
 	if err != nil {
@@ -663,9 +673,11 @@ func execute(ctx context.Context, out sink, r *run, runner agent.Runner, workdir
 	}
 
 	prompt := r.Prompt
-	skillDir := filepath.Join(os.TempDir(), "tandemesh-skills", r.ID)
-	defer os.RemoveAll(skillDir) //nolint:errcheck // a leftover temp dir is harmless
-	if catalog, names := runSkills(r, runDir, skillDir, log); catalog != "" {
+	skillDir, removeSkills := runSkillDir(runDir, r.ID)
+	defer removeSkills()
+	if catalog, names := runSkills(r, runDir, skillDir, func(d skillDoc) ([]domain.SkillFile, error) {
+		return skillFiles(ctx, c, plane, r.ID, d)
+	}, log); catalog != "" {
 		prompt = catalog + "\n\n" + prompt
 		out.Event(ctx, r.ID, r.Fence, "skills.loaded", map[string]any{"skills": names})
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"io"
 	"net/http"
 	"regexp"
@@ -104,13 +105,10 @@ func (s *Server) createSkill(w http.ResponseWriter, r *http.Request) {
 		Name: strings.TrimSpace(req.Name), Description: req.Description, Version: req.Version,
 		Source: source, SourceURL: req.SourceURL, Tags: req.Tags, Enabled: enabled, Body: req.Body,
 	}
-	if err := s.store.UpsertSkill(r.Context(), skill); err != nil {
+	created, err := s.store.InstallSkill(r.Context(), skill)
+	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 		return
-	}
-	created, _ := s.store.GetSkillByName(r.Context(), skill.WorkspaceID, skill.Name)
-	if created == nil {
-		created = skill
 	}
 	writeJSON(w, http.StatusCreated, created)
 }
@@ -226,6 +224,7 @@ func (s *Server) installSkill(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	raw := []byte(req.Body)
+	var files []domain.SkillFile
 	source := req.Source
 	if source == "" {
 		source = "manual"
@@ -235,23 +234,17 @@ func (s *Server) installSkill(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusBadRequest, "E_URL", "sourceUrl must be http(s)")
 			return
 		}
-		client := &http.Client{Timeout: 15 * time.Second}
-		resp, err := client.Get(req.SourceURL)
+		bundle, err := s.fetchSkillBundle(r.Context(), req.SourceURL)
 		if err != nil {
 			writeErr(w, http.StatusBadGateway, "E_FETCH", err.Error())
 			return
 		}
-		defer resp.Body.Close()
-		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-			writeErr(w, http.StatusBadGateway, "E_FETCH", "source returned "+resp.Status)
-			return
-		}
-		data, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-		if err != nil {
+		if bundle != nil {
+			raw, files, req.SourceURL = bundle.SkillMD, bundle.Files, bundle.SourceURL
+		} else if raw, err = fetchSkillMD(r.Context(), req.SourceURL); err != nil {
 			writeErr(w, http.StatusBadGateway, "E_FETCH", err.Error())
 			return
 		}
-		raw = data
 		source = "url"
 	}
 	if len(raw) == 0 {
@@ -292,17 +285,56 @@ func (s *Server) installSkill(w http.ResponseWriter, r *http.Request) {
 	skill := &domain.Skill{
 		ID: "skl_" + ulid.Make().String(), WorkspaceID: req.WorkspaceID, Name: name,
 		Description: description, Version: version, Source: source, SourceURL: req.SourceURL,
-		Tags: tags, Enabled: enabled, Checksum: hex.EncodeToString(sum[:]), Body: body,
+		Tags: tags, Enabled: enabled, Checksum: hex.EncodeToString(sum[:]), Body: body, Files: files,
 	}
-	if err := s.store.UpsertSkill(r.Context(), skill); err != nil {
+	installed, err := s.store.InstallSkill(r.Context(), skill)
+	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 		return
 	}
-	installed, _ := s.store.GetSkillByName(r.Context(), skill.WorkspaceID, skill.Name)
-	if installed == nil {
-		installed = skill
-	}
 	writeJSON(w, http.StatusCreated, installed)
+}
+
+// fetchSkillMD downloads a single SKILL.md.
+func fetchSkillMD(ctx context.Context, address string) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
+	if err != nil {
+		return nil, err
+	}
+	client := &http.Client{Timeout: 15 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, errors.New("source returned " + resp.Status)
+	}
+	return io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+}
+
+// agentdRunSkill gives a machine the files of a skill its run may use.
+func (s *Server) agentdRunSkill(w http.ResponseWriter, r *http.Request) {
+	run, err := s.store.GetRun(r.Context(), chi.URLParam(r, "id"))
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+		return
+	}
+	skill, err := s.store.GetSkill(r.Context(), chi.URLParam(r, "skillId"))
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+		return
+	}
+	if run == nil || skill == nil || skill.WorkspaceID != run.WorkspaceID {
+		writeErr(w, http.StatusNotFound, "E_NOT_FOUND", "skill not found")
+		return
+	}
+	files, err := s.store.SkillFiles(r.Context(), skill.ID)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"files": files})
 }
 
 func (s *Server) rawSkill(w http.ResponseWriter, r *http.Request) {
@@ -335,8 +367,14 @@ func (s *Server) exportSkills(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]map[string]any, 0, len(items))
 	for _, skill := range items {
+		files, err := s.store.SkillFiles(r.Context(), skill.ID)
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+			return
+		}
 		out = append(out, map[string]any{
 			"id": skill.ID, "name": skill.Name, "version": skill.Version, "enabled": skill.Enabled,
+			"files": files,
 			"markdown": skillslib.Render(skillslib.Skill{
 				Name: skill.Name, Description: skill.Description, Version: skill.Version, Tags: skill.Tags, Body: skill.Body,
 			}),

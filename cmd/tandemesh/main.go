@@ -12,6 +12,9 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/OpenSlash/tandemesh/internal/domain"
+	"github.com/OpenSlash/tandemesh/internal/skills"
 )
 
 const version = "0.1.0-dev"
@@ -385,8 +388,9 @@ func skillsCommand(server string, args []string) {
 		}
 		var out struct {
 			Items []struct {
-				Name     string `json:"name"`
-				Markdown string `json:"markdown"`
+				Name     string             `json:"name"`
+				Markdown string             `json:"markdown"`
+				Files    []domain.SkillFile `json:"files"`
 			} `json:"items"`
 		}
 		getJSON(server+"/api/v1/skills/export?workspace="+ws, &out)
@@ -397,6 +401,10 @@ func skillsCommand(server string, args []string) {
 				os.Exit(1)
 			}
 			if err := os.WriteFile(filepath.Join(target, "SKILL.md"), []byte(sk.Markdown), 0o644); err != nil {
+				fmt.Fprintln(os.Stderr, "error:", err)
+				os.Exit(1)
+			}
+			if err := skills.WriteFiles(target, sk.Files); err != nil {
 				fmt.Fprintln(os.Stderr, "error:", err)
 				os.Exit(1)
 			}

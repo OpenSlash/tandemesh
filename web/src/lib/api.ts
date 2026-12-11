@@ -676,6 +676,8 @@ export interface Skill {
   tags?: string[]
   enabled: boolean
   checksum?: string
+  /** Files beside SKILL.md. */
+  files?: { path: string; size: number }[]
   body: string
   createdAt: string
   updatedAt: string
@@ -692,8 +694,8 @@ export interface MarketSkill {
   installed: boolean
   source?: string
   sourceUrl?: string
-  /** Files beside SKILL.md, which are not installed. */
-  extraFiles?: number
+  /** Paths of the files installed with SKILL.md. */
+  files?: string[]
 }
 
 /** A GitHub repository the skill market lists. */

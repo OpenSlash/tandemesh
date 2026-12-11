@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/OpenSlash/tandemesh/internal/domain"
 )
 
 // Skill is one playbook.
@@ -19,6 +21,7 @@ type Skill struct {
 	Tags        []string
 	Body        string
 	Path        string
+	Files       []domain.SkillFile
 }
 
 // Parse reads a SKILL.md document. Frontmatter is optional but recommended.
@@ -162,7 +165,7 @@ func Catalog(items []Skill) string {
 		return ""
 	}
 	var b strings.Builder
-	b.WriteString("Skills you can use. Each is a playbook in a file: when one fits the task, read its file first and follow it; ignore the others.\n")
+	b.WriteString("Skills you can use. Each is a playbook in a file: when one fits the task, read its file first and follow it; ignore the others. Paths a playbook mentions are relative to its file.\n")
 	for _, s := range items {
 		fmt.Fprintf(&b, "- %s", s.Name)
 		if s.Description != "" {
@@ -187,10 +190,34 @@ func Write(dir string, items []Skill) ([]Skill, error) {
 		if err := os.WriteFile(path, []byte(Render(s)), 0o600); err != nil {
 			return out, err
 		}
+		if err := WriteFiles(folder, s.Files); err != nil {
+			return out, fmt.Errorf("skill %s: %w", s.Name, err)
+		}
 		s.Path = path
 		out = append(out, s)
 	}
 	return out, nil
+}
+
+// WriteFiles saves what a skill brings beside its SKILL.md under folder.
+func WriteFiles(folder string, files []domain.SkillFile) error {
+	if err := domain.ValidateSkillFiles(files); err != nil {
+		return err
+	}
+	for _, f := range files {
+		path := filepath.Join(folder, filepath.FromSlash(f.Path))
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			return err
+		}
+		mode := os.FileMode(0o600)
+		if f.Executable {
+			mode = 0o700
+		}
+		if err := os.WriteFile(path, f.Content, mode); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // safeName keeps a skill name usable as a folder name.

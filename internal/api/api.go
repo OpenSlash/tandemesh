@@ -489,6 +489,7 @@ func (s *Server) Router() http.Handler {
 		r.Post("/agentd/runs/{id}/interrupt", s.interruptRun)
 		r.Get("/agentd/runs/{id}/status", s.agentdRunStatus)
 		r.Post("/agentd/runs/{id}/usage", s.runUsage)
+		r.Get("/agentd/runs/{id}/skills/{skillId}", s.agentdRunSkill)
 	})
 
 	r.Get("/oauth/result", s.oauthResult)

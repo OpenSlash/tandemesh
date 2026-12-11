@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"time"
@@ -15,6 +16,90 @@ const skillColumns = `id, workspace_id, name, description, version, source, sour
 
 // UpsertSkill creates or updates a workspace skill by name.
 func (s *Store) UpsertSkill(ctx context.Context, skill *domain.Skill) error {
+	return upsertSkill(ctx, s.db, skill)
+}
+
+type execer interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}
+
+// InstallSkill creates a skill, or replaces the one of its name along with
+// the files it brought. It returns the skill as stored.
+func (s *Store) InstallSkill(ctx context.Context, skill *domain.Skill) (*domain.Skill, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := upsertSkill(ctx, tx, skill); err != nil {
+		return nil, fmt.Errorf("install skill: %w", err)
+	}
+	var id string
+	if err := tx.QueryRowContext(ctx, `SELECT id FROM skills WHERE workspace_id = ? AND name = ?`, skill.WorkspaceID, skill.Name).Scan(&id); err != nil {
+		return nil, fmt.Errorf("install skill: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM skill_files WHERE skill_id = ?`, id); err != nil {
+		return nil, fmt.Errorf("replace skill files: %w", err)
+	}
+	for _, f := range skill.Files {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO skill_files (skill_id, path, executable, size, checksum, content) VALUES (?,?,?,?,?,?)`,
+			id, f.Path, boolInt(f.Executable), f.Size, f.Checksum, base64.StdEncoding.EncodeToString(f.Content)); err != nil {
+			return nil, fmt.Errorf("save skill file %s: %w", f.Path, err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return s.GetSkill(ctx, id)
+}
+
+// SkillFiles returns a skill's files with their content.
+func (s *Store) SkillFiles(ctx context.Context, skillID string) ([]domain.SkillFile, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT path, executable, size, checksum, content FROM skill_files WHERE skill_id = ? ORDER BY path`, skillID)
+	if err != nil {
+		return nil, fmt.Errorf("read skill files: %w", err)
+	}
+	defer rows.Close()
+	out := []domain.SkillFile{}
+	for rows.Next() {
+		var f domain.SkillFile
+		var executable int
+		var content string
+		if err := rows.Scan(&f.Path, &executable, &f.Size, &f.Checksum, &content); err != nil {
+			return nil, fmt.Errorf("read skill files: %w", err)
+		}
+		if f.Content, err = base64.StdEncoding.DecodeString(content); err != nil {
+			return nil, fmt.Errorf("read skill file %s: %w", f.Path, err)
+		}
+		f.Executable = executable != 0
+		out = append(out, f)
+	}
+	return out, rows.Err()
+}
+
+// listSkillFiles names the files of a workspace's skills, by skill.
+func (s *Store) listSkillFiles(ctx context.Context, workspaceID string) (map[string][]domain.SkillFile, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT f.skill_id, f.path, f.executable, f.size, f.checksum FROM skill_files f
+		JOIN skills k ON k.id = f.skill_id WHERE k.workspace_id = ? ORDER BY f.path`, workspaceID)
+	if err != nil {
+		return nil, fmt.Errorf("list skill files: %w", err)
+	}
+	defer rows.Close()
+	out := map[string][]domain.SkillFile{}
+	for rows.Next() {
+		var id string
+		var f domain.SkillFile
+		var executable int
+		if err := rows.Scan(&id, &f.Path, &executable, &f.Size, &f.Checksum); err != nil {
+			return nil, fmt.Errorf("list skill files: %w", err)
+		}
+		f.Executable = executable != 0
+		out[id] = append(out[id], f)
+	}
+	return out, rows.Err()
+}
+
+func upsertSkill(ctx context.Context, db execer, skill *domain.Skill) error {
 	now := time.Now().UTC()
 	if skill.CreatedAt.IsZero() {
 		skill.CreatedAt = now
@@ -27,7 +112,7 @@ func (s *Store) UpsertSkill(ctx context.Context, skill *domain.Skill) error {
 	if err != nil {
 		return err
 	}
-	_, err = s.db.ExecContext(ctx, `INSERT INTO skills
+	_, err = db.ExecContext(ctx, `INSERT INTO skills
 		(id, workspace_id, name, description, version, source, source_url, tags_json, enabled, checksum, body, created_at_ms, updated_at_ms)
 		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
 		ON CONFLICT(workspace_id, name) DO UPDATE SET
@@ -54,7 +139,19 @@ func (s *Store) ListSkills(ctx context.Context, workspaceID string) ([]*domain.S
 		}
 		out = append(out, sk)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	// The store may have one connection, which open rows hold.
+	_ = rows.Close()
+	files, err := s.listSkillFiles(ctx, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	for _, sk := range out {
+		sk.Files = files[sk.ID]
+	}
+	return out, nil
 }
 
 // GetSkill returns one skill by id or nil.
@@ -82,6 +179,9 @@ func (s *Store) DeleteSkill(ctx context.Context, id string) (bool, error) {
 	res, err := s.db.ExecContext(ctx, `DELETE FROM skills WHERE id = ?`, id)
 	if err != nil {
 		return false, err
+	}
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM skill_files WHERE skill_id = ?`, id); err != nil {
+		return false, fmt.Errorf("delete skill files: %w", err)
 	}
 	n, _ := res.RowsAffected()
 	return n > 0, nil

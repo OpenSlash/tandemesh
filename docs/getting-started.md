@@ -131,10 +131,10 @@ own instructions win over. Repository files such as `AGENTS.md` still apply.
 
 **Skills** belong to the workspace: every enabled skill on the Skills page is available to every
 agent there, with nothing to attach. A run lists the skills by name and description and saves each
-as a `SKILL.md` file; the agent opens only the ones that fit the task, so adding skills does not
+as files; the agent opens only the ones that fit the task, so adding skills does not
 lengthen every prompt. Under **Skills → Marketplace**, add GitHub
-repositories that hold `SKILL.md` files and install skills from them. Only `SKILL.md` is installed,
-so a skill that relies on scripts or other files may not work; read a skill before you install it. Skills in the
+repositories that hold `SKILL.md` files and install skills from them. A skill brings its
+whole folder, up to 20 MB, and agents may run the scripts in it: read a skill before you install it. Skills in the
 repository (`.agents/skills`, `.tandemesh/skills`) and in `~/.tandemesh/skills` on the machine are
 listed too; a workspace skill wins over a local one with the same name.
 

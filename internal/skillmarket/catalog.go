@@ -19,8 +19,8 @@ type Entry struct {
 	Body        string   `json:"body"`
 	Source      string   `json:"source,omitempty"`
 	SourceURL   string   `json:"sourceUrl,omitempty"`
-	// ExtraFiles counts the files beside SKILL.md, which are not installed.
-	ExtraFiles int `json:"extraFiles,omitempty"`
+	// Files are the paths the skill brings beside its SKILL.md.
+	Files []string `json:"files,omitempty"`
 }
 
 // Load reads a catalog from a JSON file. No file is an empty catalog.

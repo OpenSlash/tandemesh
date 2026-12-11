@@ -70,9 +70,11 @@ func TestSkillMarketFromGitHub(t *testing.T) {
 		case "/repos/acme/skills":
 			_, _ = io.WriteString(w, `{"full_name":"Acme/skills","default_branch":"main"}`)
 		case "/repos/Acme/skills/git/trees/main":
-			_, _ = io.WriteString(w, `{"tree":[{"path":"pdf/SKILL.md","type":"blob"},{"path":"pdf/fill.py","type":"blob"}]}`)
+			_, _ = io.WriteString(w, `{"tree":[{"path":"pdf/SKILL.md","type":"blob"},{"path":"pdf/fill.py","type":"blob","mode":"100755","size":5}]}`)
 		case "/Acme/skills/main/pdf/SKILL.md":
 			_, _ = io.WriteString(w, "---\nname: pdf\ndescription: >\n  Read and\n  fill PDFs\n---\n\n# PDF")
+		case "/Acme/skills/main/pdf/fill.py":
+			_, _ = io.WriteString(w, "\xff\x00fill")
 		case "/repos/acme/empty":
 			_, _ = io.WriteString(w, `{"full_name":"acme/empty","default_branch":"main"}`)
 		case "/repos/acme/empty/git/trees/main":
@@ -86,11 +88,11 @@ func TestSkillMarketFromGitHub(t *testing.T) {
 	skillmarket.GitHubAPI, skillmarket.GitHubRaw = github.URL, github.URL
 	defer func() { skillmarket.GitHubAPI, skillmarket.GitHubRaw = api, raw }()
 
-	ts := newTestServer(t)
+	ts, st := newTestServerWithStore(t)
 	type market struct {
 		Items []struct {
 			ID, Name, Description string
-			ExtraFiles            int
+			Files                 []string
 			Installed             bool
 		}
 		Sources []skillSource
@@ -109,7 +111,7 @@ func TestSkillMarketFromGitHub(t *testing.T) {
 		t.Fatalf("source = %+v", source)
 	}
 	m := read()
-	if len(m.Sources) != 1 || len(m.Items) != 1 || m.Items[0].Description != "Read and fill PDFs" || m.Items[0].ExtraFiles != 1 {
+	if len(m.Sources) != 1 || len(m.Items) != 1 || m.Items[0].Description != "Read and fill PDFs" || len(m.Items[0].Files) != 1 {
 		t.Fatalf("market = %+v", m)
 	}
 	result := postJSON[struct {
@@ -117,6 +119,19 @@ func TestSkillMarketFromGitHub(t *testing.T) {
 	}](t, ts.URL+"/api/v1/skills/market/"+m.Items[0].ID+"/install", map[string]any{"workspaceId": "ws_default"})
 	if result.Skill.Name != "pdf" || result.Skill.Source != "market" || !result.Skill.Enabled {
 		t.Fatalf("install = %+v", result)
+	}
+	files, err := st.SkillFiles(t.Context(), result.Skill.ID)
+	if err != nil || len(files) != 1 || files[0].Path != "fill.py" || !files[0].Executable || string(files[0].Content) != "\xff\x00fill" {
+		t.Fatalf("installed files = %+v %v", files, err)
+	}
+	list, err := st.ListSkills(t.Context(), "ws_default")
+	if err != nil || len(list) != 1 || len(list[0].Files) != 1 || list[0].Files[0].Content != nil {
+		t.Fatalf("listed skills = %+v %v", list, err)
+	}
+	// Written again by hand, it is another skill and keeps none of the files.
+	postJSON[domain.Skill](t, ts.URL+"/api/v1/skills", map[string]any{"workspaceId": "ws_default", "name": "pdf", "body": "mine"})
+	if files, _ := st.SkillFiles(t.Context(), result.Skill.ID); len(files) != 0 {
+		t.Fatalf("files of the replaced skill = %+v", files)
 	}
 	if !read().Items[0].Installed {
 		t.Fatal("the market does not show the skill as installed")

@@ -937,19 +937,21 @@ type IterationStats struct {
 
 // Skill is a workspace-scoped playbook injected into agent prompts.
 type Skill struct {
-	ID          string    `json:"id"`
-	WorkspaceID string    `json:"workspaceId"`
-	Name        string    `json:"name"`
-	Description string    `json:"description"`
-	Version     string    `json:"version,omitempty"`
-	Source      string    `json:"source"`
-	SourceURL   string    `json:"sourceUrl,omitempty"`
-	Tags        []string  `json:"tags,omitempty"`
-	Enabled     bool      `json:"enabled"`
-	Checksum    string    `json:"checksum,omitempty"`
-	Body        string    `json:"body"`
-	CreatedAt   time.Time `json:"createdAt"`
-	UpdatedAt   time.Time `json:"updatedAt"`
+	ID          string   `json:"id"`
+	WorkspaceID string   `json:"workspaceId"`
+	Name        string   `json:"name"`
+	Description string   `json:"description"`
+	Version     string   `json:"version,omitempty"`
+	Source      string   `json:"source"`
+	SourceURL   string   `json:"sourceUrl,omitempty"`
+	Tags        []string `json:"tags,omitempty"`
+	Enabled     bool     `json:"enabled"`
+	Checksum    string   `json:"checksum,omitempty"`
+	Body        string   `json:"body"`
+	// Files are what the skill brings beside its SKILL.md, without content.
+	Files     []SkillFile `json:"files,omitempty"`
+	CreatedAt time.Time   `json:"createdAt"`
+	UpdatedAt time.Time   `json:"updatedAt"`
 }
 
 // TaskComment is a local discussion entry on a task.
