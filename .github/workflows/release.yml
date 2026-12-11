@@ -45,7 +45,7 @@ jobs:
 
           **Android** — download `Tandemesh-android.apk` on the phone and open it; allow installing apps from your browser or file manager when Android asks.
 
-          Installed apps update themselves from here.
+          Installed desktop apps update themselves from here; on Android, install the new APK.
           NOTES
           )"
 

@@ -198,6 +198,9 @@ and only accept manifests signed with that key;
 generate a new pair with `go run ./tools/sign-update -genkey` (and update `updatePublicKey`) only
 if the key is lost, since existing installs will then need a manual reinstall.
 
+The notes come from the commits since the last release. To write them by hand instead, commit
+`.github/release-notes/<tag>.md` before pushing the tag.
+
 The Android APK is signed with an upload key kept in four repository secrets. Create the key once
 and keep a copy outside GitHub: an app signed with a different key cannot update an installed one.
 
