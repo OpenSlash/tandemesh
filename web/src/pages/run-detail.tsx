@@ -1,20 +1,11 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import {
-  AlertTriangle,
-  ArrowLeft,
-  CheckCircle2,
-  Circle,
-  GitCompare,
-  MessageSquare,
-  ShieldCheck,
-  SquareTerminal,
-} from 'lucide-react'
+import { ArrowLeft, GitCompare, Zap } from 'lucide-react'
 import { api, type RunEvent } from '../lib/api'
-import { useI18n, type TFunction } from '../lib/i18n'
-import { mergeMessageChunks } from '../lib/events'
-import { cn, compactId, refId } from '../lib/utils'
+import { useI18n } from '../lib/i18n'
+import { runTitle, useAutomationName } from '../lib/run'
+import { cn, refId } from '../lib/utils'
 import { Button } from '../components/ui/button'
 import { useWorkspace } from '../lib/workspace'
 import { Dialog, DialogContent, DialogTrigger } from '../components/ui/dialog'
@@ -22,6 +13,8 @@ import { StatusBadge, statusLabel } from '../components/status'
 import { useAgentName } from '../lib/agent-label'
 import { AgentChecklist } from '../components/agent-checklist'
 import { AgentName, AgentRuntimeIcon } from '../components/agent-name'
+import { Markdown } from '../components/markdown'
+import { RunTimeline, runResult } from '../components/run-timeline'
 import { SourceName, sourceOf } from '../components/source'
 
 export default function RunDetailPage() {
@@ -72,19 +65,37 @@ export default function RunDetailPage() {
 
   useEffect(() => {
     setEvents([])
+    // A long run replays thousands of events; render them in batches.
+    const all: RunEvent[] = []
+    let timer: number | undefined
+    const flush = () => {
+      timer = undefined
+      setEvents([...all])
+    }
     const es = new EventSource(`/api/v1/runs/${id}/events?after=0`)
     es.onmessage = (e) => {
       try {
         const ev = JSON.parse(e.data) as RunEvent
-        setEvents((prev) => (prev.some((x) => x.seq === ev.seq) ? prev : [...prev, ev].slice(-500)))
+        // A reconnect starts over from the first event.
+        if (all.length > 0 && ev.seq <= all[all.length - 1].seq) return
+        all.push(ev)
+        timer ??= window.setTimeout(flush, 100)
       } catch {
         /* ignore malformed frames */
       }
     }
     es.addEventListener('end', () => es.close())
-    return () => es.close()
+    return () => {
+      es.close()
+      window.clearTimeout(timer)
+    }
   }, [id])
 
+  const automationName = useAutomationName(run ? [run] : [])
+  const automation = run && automationName(run)
+  const { data: machines } = useQuery({ queryKey: ['machines'], queryFn: () => api.machines() })
+  const machineName = (mid: string) => machines?.items.find((m) => m.id === mid)?.name ?? refId(mid, 10)
+  const result = useMemo(() => runResult(events), [events])
   const terminal = run ? ['succeeded', 'failed', 'cancelled'].includes(run.status) : false
 
   return (
@@ -94,14 +105,19 @@ export default function RunDetailPage() {
       </Link>
 
       <div className="mt-3 flex items-start justify-between">
-        <div>
+        <div className="min-w-0">
           <div className="flex items-center gap-3">
-            <h1 className="font-mono text-[15px] text-fg">{run ? compactId(run.id, 10) : '…'}</h1>
+            <h1 className="truncate text-[15px] font-medium text-fg">{run ? runTitle(run) : '…'}</h1>
             {run && <StatusBadge status={run.status} />}
           </div>
           <p className="mt-1 text-[12px] text-muted">
             {run?.repo || t('runs.noRepository')} · {run?.branch || t('runs.noBranch')}
           </p>
+          {automation && (
+            <p className="mt-1 flex items-center gap-1 text-[12px] text-muted">
+              <Zap aria-hidden className="h-3 w-3 shrink-0" /> <span className="truncate">{automation}</span>
+            </p>
+          )}
           {run?.taskId && (
             <Link
               to={`/tasks/${run.taskId}`}
@@ -111,7 +127,7 @@ export default function RunDetailPage() {
             </Link>
           )}
         </div>
-        <div className="flex gap-2">
+        <div className="flex shrink-0 gap-2">
           <Dialog open={compareOpen} onOpenChange={setCompareOpen}>
             <DialogTrigger asChild>
               <Button variant="ghost" size="sm">
@@ -164,15 +180,21 @@ export default function RunDetailPage() {
       {error && <p className="mt-4 text-[12px] text-err">{String(error.message)}</p>}
 
       <div className="mt-5 grid grid-cols-[minmax(0,1fr)_280px] gap-5">
-        <section className="min-w-0 overflow-hidden rounded-lg border border-line">
-          <header className="flex items-center justify-between border-b border-line bg-panel/60 px-3 py-2">
-            <span className="text-[12px] font-medium text-fg">{t('runs.timeline')}</span>
-            <span className="text-[11px] text-muted">
-              {t('common.events', { count: events.length })}
-            </span>
-          </header>
-          <Timeline events={events} />
-        </section>
+        <div className="min-w-0 space-y-4">
+          {terminal && result && (
+            <section className="rounded-lg border border-line bg-panel/40 p-3">
+              <h2 className="mb-1 text-[12px] font-medium text-fg">{t('runs.result')}</h2>
+              <Markdown>{result}</Markdown>
+            </section>
+          )}
+          <section className="overflow-hidden rounded-lg border border-line">
+            <header className="flex items-center justify-between border-b border-line bg-panel/60 px-3 py-2">
+              <span className="text-[12px] font-medium text-fg">{t('runs.timeline')}</span>
+              <span className="text-[11px] text-muted">{t('runs.timelineOrder')}</span>
+            </header>
+            <RunTimeline events={events} live={!terminal} machineName={machineName} />
+          </section>
+        </div>
 
         <aside className="space-y-4">
           <div className="rounded-lg border border-line bg-panel/40 p-3">
@@ -184,12 +206,11 @@ export default function RunDetailPage() {
               <Meta label={t('common.agent')} value={run?.agentId ? <AgentName id={run.agentId} /> : '—'} />
               <Meta
                 label={t('runs.colMachine')}
-                value={run?.machineId ? refId(run.machineId, 10) : '—'}
-                mono
+                value={run?.machineId ? machineName(run.machineId) : '—'}
               />
               <Meta label={t('runs.attempt')} value={String(run?.attempt ?? 0)} />
-              <Meta label={t('runs.fence')} value={String(run?.fence ?? 0)} mono />
               <Meta label={t('runs.priority')} value={String(run?.priority ?? 0)} />
+              <Meta label={t('runs.id')} value={run ? <span title={run.id}>…{run.id.slice(-8)}</span> : '—'} mono />
             </dl>
           </div>
 
@@ -221,7 +242,11 @@ export default function RunDetailPage() {
             </h2>
             <dl className="mt-2 space-y-2 text-[12px]">
               <Meta label={t('meta.provider')} value={run ? <SourceName source={sourceOf(run.work)} /> : '—'} />
-              <Meta label={t('meta.id')} value={run?.work.id ?? '—'} mono />
+              <Meta
+                label={t(run?.work.type === 'pull_request' ? 'runs.prNumber' : run?.work.type === 'issue' ? 'runs.issueNumber' : 'meta.id')}
+                value={run?.work.id ?? '—'}
+                mono
+              />
               {run?.work.url && (
                 <div className="flex justify-between gap-3">
                   <dt className="text-muted">{t('meta.link')}</dt>
@@ -296,98 +321,4 @@ function Meta({ label, value, mono }: { label: string; value: ReactNode; mono?: 
       <dd className={cn('truncate text-right text-fg/90', mono && 'font-mono text-[11.5px]')}>{value}</dd>
     </div>
   )
-}
-
-function Timeline({ events }: { events: RunEvent[] }) {
-  const { t } = useI18n()
-  const ref = useRef<HTMLDivElement>(null)
-  const items = useMemo(
-    () => mergeMessageChunks(events).map((ev) => ({ ev, text: describe(ev, t) })),
-    [events, t],
-  )
-
-  useEffect(() => {
-    const el = ref.current
-    if (el) el.scrollTop = el.scrollHeight
-  }, [items])
-
-  if (items.length === 0) {
-    return (
-      <div className="flex h-[320px] items-center justify-center text-[12px] text-muted">
-        {t('runs.waitingEvents')}
-      </div>
-    )
-  }
-
-  return (
-    <div ref={ref} className="max-h-[560px] overflow-y-auto">
-      {items.map(({ ev, text }) => {
-        const Icon = iconFor(ev.type)
-        return (
-          <div key={ev.seq} className="flex gap-3 border-b border-line/60 px-3 py-2 last:border-0">
-            <Icon className={cn('mt-0.5 h-3.5 w-3.5 shrink-0', colorFor(ev.type))} />
-            <div className="min-w-0 flex-1">
-              <div className="flex items-baseline gap-2">
-                <span className="font-mono text-[11px] text-muted">{ev.type}</span>
-                <span className="text-[10px] text-muted/60">
-                  {new Date(ev.ts).toLocaleTimeString()}
-                </span>
-              </div>
-              {text && <p className="mt-0.5 break-words text-[12.5px] text-fg/90">{text}</p>}
-            </div>
-          </div>
-        )
-      })}
-    </div>
-  )
-}
-
-function describe(ev: RunEvent, t: TFunction): string {
-  const p = (ev.payload ?? {}) as Record<string, unknown>
-  switch (ev.type) {
-    case 'agent.message':
-      return String(p.text ?? '')
-    case 'tool.call':
-      return [p.name, p.args].filter(Boolean).join(' · ')
-    case 'tool.result':
-      return statusLabel(t, String(p.status ?? 'done'))
-    case 'run.leased':
-      return t('runs.actLeased', {
-        machine: String(p.machine ?? 'machine'),
-        fence: String(p.fence ?? ''),
-      })
-    case 'workspace.ready':
-      return p.branch
-        ? t('runs.actWorktree', { branch: String(p.branch) })
-        : t('runs.actWorkdir', { path: String(p.path ?? '') })
-    case 'approval.requested':
-      return t('runs.actNeedsApproval', {
-        tool: String(p.tool ?? 'tool'),
-        risk: String(p.risk ?? ''),
-      })
-    case 'run.finished':
-      return statusLabel(t, String(p.status ?? ''))
-    case 'run.error':
-      return `${String(p.code ?? '')} ${String(p.message ?? '')}`
-    default:
-      return ''
-  }
-}
-
-function iconFor(type: string) {
-  if (type.startsWith('tool')) return SquareTerminal
-  if (type.startsWith('approval')) return ShieldCheck
-  if (type.includes('error') || type === 'run.finished') return AlertTriangle
-  if (type === 'agent.message') return MessageSquare
-  if (type === 'run.created') return Circle
-  if (type === 'workspace.ready') return CheckCircle2
-  return Circle
-}
-
-function colorFor(type: string) {
-  if (type.startsWith('tool')) return 'text-accent2'
-  if (type.startsWith('approval')) return 'text-warn'
-  if (type.includes('error')) return 'text-err'
-  if (type === 'run.finished') return 'text-ok'
-  return 'text-muted'
 }

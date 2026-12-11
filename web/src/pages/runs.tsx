@@ -2,8 +2,9 @@ import { useI18n } from '../lib/i18n'
 import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowUpRight, Plus, TerminalSquare } from 'lucide-react'
+import { ArrowUpRight, Plus, TerminalSquare, Zap } from 'lucide-react'
 import { api, type Run } from '../lib/api'
+import { runTitle, useAutomationName } from '../lib/run'
 import { useWorkspace } from '../lib/workspace'
 import { age, cn, refId } from '../lib/utils'
 import { Button } from '../components/ui/button'
@@ -67,6 +68,7 @@ export default function RunsPage() {
     queryFn: () => api.agents(workspaceId),
   })
   const { data: machinesData } = useQuery({ queryKey: ['machines'], queryFn: () => api.machines() })
+  const automationName = useAutomationName(runs)
   const machineNames = new Map((machinesData?.items ?? []).map((m) => [m.id, m.name]))
 
   return (
@@ -151,10 +153,9 @@ export default function RunsPage() {
           <thead>
             <tr className="bg-panel/80 text-[11px] uppercase tracking-wider text-muted/80">
               <th className="w-[110px] px-3 py-2 font-medium">{t('common.status')}</th>
-              <th className="w-[120px] px-3 py-2 font-medium">{t('runs.colRun')}</th>
               <th className="px-3 py-2 font-medium">{t('common.source')}</th>
               <th className="w-[150px] px-3 py-2 font-medium">{t('runs.colRepo')}</th>
-              <th className="w-[110px] px-3 py-2 font-medium">{t('common.agent')}</th>
+              <th className="w-[170px] px-3 py-2 font-medium">{t('common.agent')}</th>
               <th className="w-[120px] px-3 py-2 font-medium">{t('runs.colMachine')}</th>
               <th className="w-[70px] px-3 py-2 text-right font-medium">{t('runs.colAge')}</th>
             </tr>
@@ -164,6 +165,7 @@ export default function RunsPage() {
               <Row
                 key={run.id}
                 run={run}
+                automation={automationName(run)}
                 machineName={run.machineId ? machineNames.get(run.machineId) : undefined}
                 onOpen={() => navigate(`/runs/${run.id}`)}
               />
@@ -191,20 +193,14 @@ export default function RunsPage() {
   )
 }
 
-// runTitle names what a run worked on: the chat message for a session turn,
-// whose snapshot only repeats the session, else the work item's title.
-function runTitle(run: Run) {
-  const prompt = run.prompt?.trim().split('\n')[0]
-  const title = run.snapshot?.title?.trim()
-  return (run.role === 'chat' ? prompt || title : title || prompt) || run.work.id
-}
-
 function Row({
   run,
+  automation,
   machineName,
   onOpen,
 }: {
   run: Run
+  automation?: string
   machineName?: string
   onOpen: () => void
 }) {
@@ -221,7 +217,6 @@ function Row({
           <span className="ml-1.5 rounded bg-warn/15 px-1 text-[10px] text-warn">{t(`attention.${run.attention.reason}`)}</span>
         )}
       </td>
-      <td className="px-3 py-2 font-mono text-[11.5px] text-muted">{refId(run.id)}</td>
       <td className="px-3 py-2">
         <div className="flex min-w-0 items-center gap-2" title={`${run.work.provider}:${run.work.id}`}>
           <SourceName source={sourceOf(run.work)} className="shrink-0 rounded bg-panel2 px-1.5 py-0.5 text-[10.5px] text-muted" />
@@ -240,6 +235,12 @@ function Row({
             <span className="truncate text-fg/90">{title}</span>
           )}
         </div>
+        {automation && (
+          <p className="mt-0.5 flex items-center gap-1 text-[11px] text-muted" title={automation}>
+            <Zap aria-hidden className="h-3 w-3 shrink-0" />
+            <span className="truncate">{automation}</span>
+          </p>
+        )}
       </td>
       <td className="truncate px-3 py-2 text-muted" title={run.repo}>
         {run.repo ? shortRepo(run.repo) : '—'}

@@ -62,6 +62,8 @@ export interface AttentionItem extends Attention {
 
 export interface Run {
   attention?: Attention
+  automationId?: string
+  workspaceId?: string
   createdBy?: string
   id: string
   work: WorkRef
