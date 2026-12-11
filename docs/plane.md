@@ -101,8 +101,6 @@ docker compose up -d
 
 - `TANDEMESH_JOIN_TOKEN` lets machines join; `TANDEMESH_MASTER_KEY` encrypts stored
   credentials. Keep both secret and keep the master key: credentials cannot be read without it.
-- SQLite is the default. For teams, `docker compose --profile postgres up` and point
-  `TANDEMESH_DB_PATH` at Postgres.
 - `TANDEMESH_LOCAL_TOKEN` makes every browser and API request carry that token as a bearer
   token. Desktops connect with it as the credential.
 

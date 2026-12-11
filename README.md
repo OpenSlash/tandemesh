@@ -78,7 +78,7 @@ daemon that owns the workspace, the agent process, Git and the filesystem.
   - **Desktop** app for Windows and macOS that runs everything locally, with tray and autostart.
   - **Mobile** app for Android, iOS and HarmonyOS to follow sessions, review diffs and approve on
     the go ([guide](docs/mobile.md)).
-- **Storage:** SQLite by default, Postgres optional.
+- **Storage:** SQLite, in one file.
 
 ## Quick start
 
@@ -131,7 +131,7 @@ Common settings (see [`.env.example`](.env.example) for all of them):
 | Variable | Default | Purpose |
 |---|---|---|
 | `TANDEMESH_LISTEN` | `127.0.0.1:8080` | HTTP listen address |
-| `TANDEMESH_DB_PATH` | `tandemesh.db` | SQLite file or `postgres://` DSN |
+| `TANDEMESH_DB_PATH` | `tandemesh.db` | SQLite file |
 | `TANDEMESH_JOIN_TOKEN` | `dev-join-token` (loopback only) | token machines use to register |
 | `TANDEMESH_MASTER_KEY` | empty (loopback only) | encrypts stored credentials |
 | `TANDEMESH_LOCAL_TOKEN` | empty | require a bearer token for browser and API traffic |
