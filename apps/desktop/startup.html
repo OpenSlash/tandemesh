@@ -1,0 +1,83 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <title>Tandemesh</title>
+    <style>
+      :root { --bg: #08090a; --fg: #e8e8e8; --muted: #8a8f98; --line: #2a2d31; --fin: #f5f6f7; color-scheme: dark; }
+      [data-theme='light'] { --bg: #f7f7f8; --fg: #1b1c1f; --muted: #667085; --line: #d6d8dd; --fin: #0b0c0e; color-scheme: light; }
+      html, body { height: 100%; margin: 0; }
+      body {
+        display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+        background: var(--bg); color: var(--fg); font: 13px/1.5 ui-sans-serif, system-ui, sans-serif;
+        cursor: default; user-select: none; --wails-draggable: drag;
+      }
+      svg { width: 72px; height: 72px; fill: var(--fin); }
+      #text { margin: 0; color: var(--muted); }
+      pre {
+        max-width: 640px; max-height: 40vh; margin: 0; padding: 10px 12px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
+        border: 1px solid var(--line); border-radius: 8px; font: 11.5px/1.5 ui-monospace, monospace; user-select: text; --wails-draggable: no-drag;
+      }
+      #buttons { display: flex; gap: 8px; --wails-draggable: no-drag; }
+      button { padding: 5px 14px; border: 1px solid var(--line); border-radius: 6px; background: none; color: var(--fg); font: inherit; }
+      [hidden] { display: none !important; }
+    </style>
+  </head>
+  <body>
+    <svg viewBox="30 40 190 190" aria-hidden="true"><path d="M44 216 C62 156 112 96 176 58 C168 116 178 170 206 216 Z" /></svg>
+    <p id="text" role="status"></p>
+    <pre id="reason" hidden></pre>
+    <div id="buttons" hidden><button id="retry"></button><button id="quit"></button></div>
+    <script>
+      // Set when there is no server to ask and starting has failed for good.
+      const failure = null
+      const el = (id) => document.getElementById(id)
+      let theme = 'dark'
+      let lang = ''
+      try {
+        // The same choices the console makes: see web/src/lib/theme.tsx and i18n.tsx.
+        theme = localStorage.getItem('tandemesh.theme') || 'dark'
+        lang = localStorage.getItem('tandemesh.lang') || ''
+      } catch {
+        // No storage on a page without an address.
+      }
+      if (theme === 'system') theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+      document.documentElement.dataset.theme = theme
+      const copy = (lang || navigator.language).startsWith('zh')
+        ? { starting: '正在启动…', failed: '启动失败', retry: '重试', quit: '退出' }
+        : { starting: 'Starting…', failed: 'Could not start', retry: 'Try again', quit: 'Quit' }
+      el('retry').textContent = copy.retry
+      el('quit').textContent = copy.quit
+
+      const show = (reason) => {
+        el('text').textContent = reason ? copy.failed : copy.starting
+        el('reason').textContent = reason || ''
+        el('reason').hidden = !reason
+        el('buttons').hidden = !reason || failure !== null
+      }
+      const call = (path, method) => fetch('/desktop/startup' + path, { method, headers: { 'X-Tandemesh-Desktop': '1' } })
+      const poll = async () => {
+        try {
+          const now = await (await call('', 'GET')).json()
+          if (now.state === 'ready') return location.reload()
+          if (now.state === 'failed') return show(now.error)
+        } catch {
+          // Ask again.
+        }
+        setTimeout(poll, 150)
+      }
+      el('retry').onclick = async () => {
+        show()
+        await call('/retry', 'POST').catch(() => {})
+        void poll()
+      }
+      el('quit').onclick = () => call('/quit', 'POST')
+
+      show(failure)
+      if (failure === null) {
+        void call('/theme?is=' + theme, 'PUT').catch(() => {})
+        void poll()
+      }
+    </script>
+  </body>
+</html>

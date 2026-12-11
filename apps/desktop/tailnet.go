@@ -22,7 +22,8 @@ import (
 // forwarder; its agentd goes through the same forwarder, so the computer is
 // one device on the tailnet.
 
-// childEnv is the environment before the node starts: the node sets cache
+// childEnv is the environment before the node starts, with the login shell's
+// PATH once main has it: the node sets cache
 // and temp directories for itself (see mobiletailnet), which agentd, its
 // agents and the local plane must not inherit.
 var childEnv = os.Environ()

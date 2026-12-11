@@ -10,13 +10,43 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
 type localPlane struct {
-	cmd  *exec.Cmd
-	URL  string
-	Port int
+	cmd    *exec.Cmd
+	exited <-chan struct{}
+	URL    string
+	Port   int
+}
+
+// lastOutput passes the plane's output on and keeps the end of it, which
+// says why a plane that did not come up gave up.
+type lastOutput struct {
+	mu   sync.Mutex
+	tail []byte
+}
+
+func (o *lastOutput) Write(b []byte) (int, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.tail = append(o.tail, b...)
+	if extra := len(o.tail) - 4096; extra > 0 {
+		o.tail = append([]byte(nil), o.tail[extra:]...)
+	}
+	// The app has no terminal when started from Finder; that must not end
+	// the plane.
+	_, _ = os.Stdout.Write(b)
+	return len(b), nil
+}
+
+// line is the last line written.
+func (o *lastOutput) line() string {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	text := strings.TrimSpace(string(o.tail))
+	return text[strings.LastIndexByte(text, '\n')+1:]
 }
 
 func findPlaneBinary() string {
@@ -116,8 +146,10 @@ func startLocalPlane(secrets planeSecrets, ts tailscaleSetting) (*localPlane, er
 			cmd.Env = append(cmd.Env, "TANDEMESH_TAILSCALE_HOSTNAME="+ts.Hostname)
 		}
 	}
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
+	output := &lastOutput{}
+	cmd.Stdout, cmd.Stderr = output, output
+	// What the plane started may hold its output open after it ends.
+	cmd.WaitDelay = 2 * time.Second
 	hideConsole(cmd)
 	if err := cmd.Start(); err != nil {
 		return nil, err
@@ -125,6 +157,11 @@ func startLocalPlane(secrets planeSecrets, ts tailscaleSetting) (*localPlane, er
 	if err := attachToJob(cmd); err != nil {
 		fmt.Fprintf(os.Stderr, "attach plane job: %v\n", err)
 	}
+	exited := make(chan struct{})
+	go func() {
+		_ = cmd.Wait() // a non-zero exit is expected after Kill
+		close(exited)
+	}()
 	url := fmt.Sprintf("http://127.0.0.1:%d", port)
 	deadline := time.Now().Add(15 * time.Second)
 	for time.Now().Before(deadline) {
@@ -132,16 +169,18 @@ func startLocalPlane(secrets planeSecrets, ts tailscaleSetting) (*localPlane, er
 		if err == nil {
 			resp.Body.Close()
 			if resp.StatusCode < 500 {
-				return &localPlane{cmd: cmd, URL: url, Port: port}, nil
+				return &localPlane{cmd: cmd, exited: exited, URL: url, Port: port}, nil
 			}
 		}
-		if cmd.ProcessState != nil && cmd.ProcessState.Exited() {
-			return nil, fmt.Errorf("tandemesh-plane exited during startup")
+		select {
+		case <-exited:
+			return nil, fmt.Errorf("tandemesh-plane exited during startup: %s", output.line())
+		case <-time.After(100 * time.Millisecond):
 		}
-		time.Sleep(200 * time.Millisecond)
 	}
 	_ = cmd.Process.Kill()
-	return nil, fmt.Errorf("tandemesh-plane did not become ready")
+	<-exited
+	return nil, fmt.Errorf("tandemesh-plane did not become ready: %s", output.line())
 }
 
 func (p *localPlane) Stop() {
@@ -149,7 +188,7 @@ func (p *localPlane) Stop() {
 		return
 	}
 	_ = p.cmd.Process.Kill()
-	_, _ = p.cmd.Process.Wait()
+	<-p.exited
 }
 
 // listenAddr picks the plane's interface. Mobile pairing needs the plane to

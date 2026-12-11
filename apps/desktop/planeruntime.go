@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"net/url"
@@ -20,7 +21,9 @@ type planeRuntime struct {
 	// cannot switch it from the app.
 	fixed string
 
-	mu         sync.Mutex
+	mu sync.Mutex
+	// closed is set once the app quits, so a start still under way ends there.
+	closed     bool
 	cfg        planeConfig
 	configured bool
 	plane      *localPlane
@@ -44,6 +47,16 @@ func newPlaneRuntime(dataDir string, secrets planeSecrets, fixed string) *planeR
 func (p *planeRuntime) start() error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if p.closed {
+		return errors.New("the app is quitting")
+	}
+	if p.secrets == (planeSecrets{}) {
+		secrets, err := loadPlaneSecrets(p.dataDir)
+		if err != nil {
+			return fmt.Errorf("load plane secrets: %w", err)
+		}
+		p.secrets = secrets
+	}
 	return p.startLocked()
 }
 
@@ -135,6 +148,7 @@ func (p *planeRuntime) stopLocked() {
 func (p *planeRuntime) stop() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	p.closed = true
 	p.stopLocked()
 }
 

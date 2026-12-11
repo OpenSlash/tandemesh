@@ -20,8 +20,9 @@ type desktopServer struct {
 // startDesktopServer serves the built web UI and proxies API traffic to the
 // local plane. It keeps the browser-facing origin same-origin, so the existing
 // relative /api, /auth and /ws URLs keep working. /desktop/ goes to the
-// shell itself (updates).
-func startDesktopServer(addr string, rt *planeRuntime, webFS fs.FS, desktop http.Handler) (*desktopServer, string, error) {
+// shell itself (updates). Until boot has the plane ready, it serves the
+// startup page; a nil boot is ready.
+func startDesktopServer(addr string, rt *planeRuntime, boot *startup, webFS fs.FS, desktop http.Handler) (*desktopServer, string, error) {
 	// The target is read per request, so moving the plane needs no restart.
 	proxy := &httputil.ReverseProxy{Director: func(req *http.Request) {
 		target, host, auth, remote := rt.current()
@@ -40,7 +41,7 @@ func startDesktopServer(addr string, rt *planeRuntime, webFS fs.FS, desktop http
 		}
 	}}
 	files := http.FileServer(http.FS(webFS))
-	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	var handler http.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case strings.HasPrefix(r.URL.Path, "/desktop/"):
 			desktop.ServeHTTP(w, r)
@@ -65,6 +66,9 @@ func startDesktopServer(addr string, rt *planeRuntime, webFS fs.FS, desktop http
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_, _ = w.Write(index)
 	})
+	if boot != nil {
+		handler = boot.until(handler)
+	}
 
 	listener, err := net.Listen("tcp", addr)
 	if err != nil {

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"log"
 	"net/http"
 	"os"
@@ -18,8 +19,6 @@ func main() {
 		return
 	}
 	defer lock.Close()
-	inheritLoginShellPath()
-
 	// Cocoa ends the process from its own terminate path, so deferred calls in
 	// main never run on Cmd+Q. Every exit path goes through shutdown instead,
 	// or plane and agentd outlive the app.
@@ -33,43 +32,40 @@ func main() {
 		})
 	}
 	defer shutdown()
-	fatal := func(format string, args ...any) {
-		shutdown()
-		log.Fatalf(format, args...)
-	}
-
 	webURL := os.Getenv("TANDEMESH_WEB_URL")
-	var server *desktopServer
 	updates := &updateController{}
+	var boot *startup
+	var startErr error
 	if webURL == "" {
 		fixed := os.Getenv("TANDEMESH_PLANE_URL")
 		if fixed == "" && (os.Getenv("TANDEMESH_MANAGE_PLANE") == "0" || findPlaneBinary() == "") {
 			fixed = "http://127.0.0.1:8080"
 		}
-		secrets, err := loadPlaneSecrets(dataDirPath())
-		if err != nil {
-			fatal("load plane secrets: %v", err)
-		}
 		// Added first, so it runs last: after agentd has let go of them.
 		cleanups = append(cleanups, func() { stopTerminalsOnQuit(dataDirPath()) })
-		rt := newPlaneRuntime(dataDirPath(), secrets, fixed)
-		if err := rt.start(); err != nil {
-			fatal("start plane: %v", err)
-		}
+		rt := newPlaneRuntime(dataDirPath(), planeSecrets{}, fixed)
 		cleanups = append(cleanups, rt.stop)
 		desktop := http.NewServeMux()
 		desktop.Handle("/desktop/plane", rt)
 		desktop.Handle("/desktop/plane/", rt)
 		desktop.Handle("/desktop/", updates)
+		boot = &startup{dataDir: dataDirPath(), run: func() error {
+			// Asking the login shell takes a second, so it waits until here.
+			inheritLoginShellPath()
+			childEnv = os.Environ()
+			return rt.start()
+		}}
+		var server *desktopServer
 		addr, err := desktopAddr(dataDirPath())
-		if err != nil {
-			fatal("pick desktop port: %v", err)
+		if err == nil {
+			server, webURL, err = startDesktopServer(addr, rt, boot, desktopWebFS(), desktop)
 		}
-		server, webURL, err = startDesktopServer(addr, rt, desktopWebFS(), desktop)
 		if err != nil {
-			fatal("start desktop server: %v", err)
+			log.Printf("start desktop server: %v", err)
+			startErr = fmt.Errorf("start desktop server: %w", err)
+		} else {
+			cleanups = append(cleanups, func() { _ = server.server.Close() })
 		}
-		cleanups = append(cleanups, func() { _ = server.server.Close() })
 	}
 
 	app := application.New(application.Options{
@@ -93,7 +89,7 @@ func main() {
 		app.Quit()
 	}()
 
-	window := app.Window.NewWithOptions(application.WebviewWindowOptions{
+	options := application.WebviewWindowOptions{
 		Title:     productName,
 		Width:     1440,
 		Height:    900,
@@ -115,9 +111,16 @@ func main() {
 		Windows: application.WindowsWindow{
 			NonClientRegionSupport: true,
 		},
-		BackgroundColour: application.NewRGB(6, 7, 15),
+		BackgroundColour: windowBackground(dataDirPath()),
 		URL:              webURL,
-	})
+	}
+	if startErr != nil {
+		options.HTML = startupFailure(startErr)
+	} else if boot != nil {
+		boot.quit = app.Quit
+		boot.launch()
+	}
+	window := app.Window.NewWithOptions(options)
 	installTray(app, window)
 	go runUpdateChecks(app)
 
