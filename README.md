@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/tour.webp" alt="The task list shows what waits on you; approving from a phone sets the agent going, and a group of agents takes a task to a draft pull request." width="900">
+  <img src="docs/images/tour.webp" alt="Work from several machines comes into one task list; approving from a phone sets an agent going." width="900">
 </p>
 
 The whole film, 45 seconds with sound:
