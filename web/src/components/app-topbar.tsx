@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Minus, Search, Sparkles, Square, X } from 'lucide-react'
+import { useLocation, useNavigate, useNavigationType } from 'react-router-dom'
+import { ChevronLeft, ChevronRight, Minus, Search, Sparkles, Square, X } from 'lucide-react'
 import { Window } from '@wailsio/runtime'
 import { useI18n } from '../lib/i18n'
 import type { WorkspaceMode } from '../lib/workspace'
@@ -9,7 +10,7 @@ export function isDesktopRuntime(): boolean {
   return typeof window !== 'undefined' && Boolean((window as unknown as { wails?: unknown }).wails)
 }
 
-function isMacPlatform(): boolean {
+export function isMacPlatform(): boolean {
   return typeof navigator !== 'undefined' && /Mac/i.test(navigator.userAgent)
 }
 
@@ -72,6 +73,33 @@ export function DesktopTitleBar() {
   )
 }
 
+/** Back and forward, which the desktop app has no browser to give. */
+function HistoryButtons() {
+  const { t } = useI18n()
+  const navigate = useNavigate()
+  const location = useLocation()
+  // The router numbers the entries; the furthest one reached may be ahead.
+  const index = (window.history.state as { idx?: number } | null)?.idx ?? 0
+  const [last, setLast] = useState(index)
+  const type = useNavigationType()
+  useEffect(() => {
+    // A new page drops what was ahead of it.
+    setLast((before) => (type === 'PUSH' ? index : Math.max(before, index)))
+  }, [location.key, type, index])
+  const mac = isMacPlatform()
+  const button = 'flex h-7 w-7 items-center justify-center rounded-md text-muted enabled:hover:bg-panel2 enabled:hover:text-fg disabled:opacity-40'
+  return (
+    <div className="mr-2 flex shrink-0 gap-0.5" style={noDrag}>
+      <button type="button" className={button} disabled={index <= 0} onClick={() => navigate(-1)} title={`${t('shell.back')} (${mac ? '⌘[' : 'Alt+←'})`} aria-label={t('shell.back')}>
+        <ChevronLeft className="h-4 w-4" />
+      </button>
+      <button type="button" className={button} disabled={index >= last} onClick={() => navigate(1)} title={`${t('shell.forward')} (${mac ? '⌘]' : 'Alt+→'})`} aria-label={t('shell.forward')}>
+        <ChevronRight className="h-4 w-4" />
+      </button>
+    </div>
+  )
+}
+
 export function AppTopbar({
   onSearch,
   onAssistant,
@@ -117,9 +145,11 @@ export function AppTopbar({
       </Brand>
 
       <div className="flex min-w-0 flex-1 justify-center px-3">
+        {desktop && <HistoryButtons />}
         <button
           type="button"
           onClick={onSearch}
+          style={desktop ? noDrag : undefined}
           className="flex h-7 w-[420px] max-w-[42vw] items-center gap-2 rounded-md border border-line2 bg-panel px-3 text-[11.5px] text-muted hover:text-fg"
         >
           <Search className="h-3.5 w-3.5" />

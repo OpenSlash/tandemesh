@@ -1417,7 +1417,7 @@ export const api = {
   me: (workspace?: string) =>
     request<{ name: string; role: string }>(`/api/v1/me${workspace ? `?workspace=${encodeURIComponent(workspace)}` : ''}`),
   search: (q: string, workspace: string) =>
-    request<{ tasks: Task[]; groups: Group[] }>(
+    request<{ tasks: Task[]; groups: Group[]; agents: Agent[]; conversations: Conversation[]; automations: { id: string; workspaceId: string; name: string }[]; rules: AssignmentRule[] }>(
       `/api/v1/search?q=${encodeURIComponent(q)}&workspace=${encodeURIComponent(workspace)}`,
     ),
   sessions: (workspaceId: string, taskId?: string, status?: string, agentId?: string, page?: { cursor?: string; active?: boolean; attention?: boolean; role?: string; excludeRole?: string }) => {

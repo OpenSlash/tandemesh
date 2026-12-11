@@ -1,4 +1,4 @@
-import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -35,7 +35,7 @@ import { desktopApi } from '../lib/desktop'
 import { useWorkspace } from '../lib/workspace'
 import { useI18n } from '../lib/i18n'
 import CommandPalette from './command-palette'
-import { AppTopbar, isDesktopRuntime } from './app-topbar'
+import { AppTopbar, isDesktopRuntime, isMacPlatform } from './app-topbar'
 import { AssistantPanel } from './assistant-panel'
 import { Dialog, DialogContent } from './ui/dialog'
 import { Button } from './ui/button'
@@ -336,6 +336,7 @@ export default function Layout() {
   const desktop = isDesktopRuntime()
   const qc = useQueryClient()
   const [searchOpen, setSearchOpen] = useState(false)
+  const navigate = useNavigate()
   const [assistantOpen, setAssistantOpen] = useState(false)
   const [createOpen, setCreateOpen] = useState(false)
   const [newWorkspaceName, setNewWorkspaceName] = useState('')
@@ -370,6 +371,11 @@ export default function Layout() {
         e.preventDefault()
         setAssistantOpen((open) => !open)
       }
+      const step = e.metaKey && !e.shiftKey ? { '[': -1, ']': 1 }[e.key] : e.altKey && !e.metaKey && !e.ctrlKey && !isMacPlatform() ? { ArrowLeft: -1, ArrowRight: 1 }[e.key] : undefined
+      if (isDesktopRuntime() && step) {
+        e.preventDefault()
+        navigate(step)
+      }
       // The desktop app is not a browser: reloading drops the page state
       // and shows a blank window while the plane answers again.
       if (isDesktopRuntime() && (e.key === 'F5' || ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'r'))) {
@@ -378,7 +384,7 @@ export default function Layout() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [])
+  }, [navigate])
 
   const { data: inboxCounts } = useQuery({
     queryKey: ['inbox-tasks', 'all', 'counts', ''],

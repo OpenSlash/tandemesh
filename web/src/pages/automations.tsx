@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CalendarClock, Pencil, Play, Plus, Trash2, UserCheck, UsersRound, Zap } from 'lucide-react'
@@ -55,6 +55,22 @@ export default function AutomationsPage() {
   const [editing, setEditing] = useState<UnifiedAutomation>()
   const [editingRule, setEditingRule] = useState<AssignmentRule>()
   const [creating, setCreating] = useState(false)
+  // The search opens the dialog with a link, once what it names is here.
+  const wantsNew = searchParams.has('new')
+  const wanted = searchParams.get('edit')
+  const wantedAutomation = data?.items?.find((a) => a.id === wanted)
+  const wantedRule = rules.data?.items?.find((r) => r.id === wanted)
+  useEffect(() => {
+    if (!wantsNew && !wantedAutomation && !wantedRule) return
+    setCreating(wantsNew)
+    setEditing(wantedAutomation)
+    setEditingRule(wantedRule)
+    setSearchParams((params) => {
+      params.delete('new')
+      params.delete('edit')
+      return params
+    }, { replace: true })
+  }, [wantsNew, wantedAutomation, wantedRule, setSearchParams])
 
   const closeDialog = () => {
     setCreating(false)

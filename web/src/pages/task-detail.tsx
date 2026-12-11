@@ -9,6 +9,7 @@ import { PRODUCT_COMMAND } from '../lib/brand'
 import { allPages, api, hasFeature } from '../lib/api'
 import { ExecutorSelect } from '../components/executor-select'
 import { GroupRunCard } from '../components/group-run-card'
+import { rememberTask } from '../lib/recent'
 import { useI18n } from '../lib/i18n'
 import { cn, compactId } from '../lib/utils'
 import { Button } from '../components/ui/button'
@@ -119,6 +120,10 @@ export default function TaskDetailPage() {
         .map(([key, values]) => [key, values.join(', ')]),
     ))
   }, [task?.id, task?.labels, task?.fields])
+
+  useEffect(() => {
+    if (task?.id) rememberTask({ id: task.id, title: task.title, workspaceId: task.workspaceId })
+  }, [task?.id, task?.title, task?.workspaceId])
 
   const { data: iterationsData } = useQuery({
     queryKey: ['iterations', task?.workspaceId],

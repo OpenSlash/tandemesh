@@ -29,15 +29,18 @@ export default function ConversationsPage() {
   // ?terminal= opens that terminal, as notifications about it link here.
   const [searchParams, setSearchParams] = useSearchParams()
   const linkedTerminal = searchParams.get('terminal')
-  const [selected, setSelected] = useState(linkedTerminal ? TERMINAL + linkedTerminal : '')
+  const linkedConversation = searchParams.get('conversation')
+  const linked = linkedTerminal ? TERMINAL + linkedTerminal : (linkedConversation ?? '')
+  const [selected, setSelected] = useState(linked)
   useEffect(() => {
-    if (!linkedTerminal) return
-    setSelected(TERMINAL + linkedTerminal)
+    if (!linked) return
+    setSelected(linked)
     setSearchParams((params) => {
       params.delete('terminal')
+      params.delete('conversation')
       return params
     }, { replace: true })
-  }, [linkedTerminal, setSearchParams])
+  }, [linked, setSearchParams])
   const [query, setQuery] = useState('')
   const [machineFilter, setMachineFilter] = useState('all')
   const [createOpen, setCreateOpen] = useState(false)
@@ -70,6 +73,11 @@ export default function ConversationsPage() {
     refetchInterval: 5000,
   })
   const selectedConversation = conversations.find((conversation) => conversation.id === selected)
+  // One opened by a link may be older than what is loaded.
+  const missing = selected !== '' && !selected.startsWith(TERMINAL) && !selectedConversation
+  useEffect(() => {
+    if (missing && hasMore && !loadingMore) loadMore()
+  }, [missing, hasMore, loadingMore, loadMore])
   const selectedTerminalId = selected.startsWith(TERMINAL) ? selected.slice(TERMINAL.length) : ''
 
   // Terminals not tied to an agent session: those opened here and machines'

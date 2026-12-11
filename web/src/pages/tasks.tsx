@@ -56,7 +56,7 @@ export default function TasksPage() {
   const qc = useQueryClient()
   const navigate = useNavigate()
   const { workspaceId, workspaces } = useWorkspace()
-  const [searchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams()
   const scope = searchParams.get('scope') === 'all' ? 'all' : workspaceId
   const allScope = scope === 'all'
   const [status, setStatus] = useState('')
@@ -76,6 +76,16 @@ export default function TasksPage() {
   const [renameOpen, setRenameOpen] = useState(false)
   const [renameName, setRenameName] = useState('')
   const [createOpen, setCreateOpen] = useState(false)
+  // The search opens the dialog with a link.
+  const wantsNew = searchParams.has('new')
+  useEffect(() => {
+    if (!wantsNew) return
+    setCreateOpen(true)
+    setSearchParams((params) => {
+      params.delete('new')
+      return params
+    }, { replace: true })
+  }, [wantsNew, setSearchParams])
   const [newTitle, setNewTitle] = useState('')
   const [newBody, setNewBody] = useState('')
   const [newLabels, setNewLabels] = useState('')
