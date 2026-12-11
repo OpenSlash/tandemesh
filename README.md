@@ -15,6 +15,10 @@
   <a href="https://github.com/OpenSlash/tandemesh/releases"><img src="https://img.shields.io/github/v/release/OpenSlash/tandemesh?include_prereleases" alt="Latest version"></a>
 </p>
 
+<p align="center">
+  <img src="docs/images/tour.webp" alt="The task list shows what waits on you; approving from a phone sets the agent going, and a group of agents takes a task to a draft pull request." width="900">
+</p>
+
 ---
 
 Tandemesh is a **local-first agent execution plane**. It picks up work from GitHub, Jira, Linear
