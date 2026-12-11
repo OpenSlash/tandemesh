@@ -62,13 +62,11 @@ type Event struct {
 
 // Usage reports token consumption when the backend exposes it.
 type Usage struct {
-	InputTokens      int     `json:"inputTokens"`
-	OutputTokens     int     `json:"outputTokens"`
-	CacheReadTokens  int     `json:"cacheReadTokens"`
-	CacheWriteTokens int     `json:"cacheWriteTokens"`
-	CostUSD          float64 `json:"costUsd"`
-	Estimated        bool    `json:"estimated"`
-	Model            string  `json:"model,omitempty"`
+	InputTokens      int    `json:"inputTokens"`
+	OutputTokens     int    `json:"outputTokens"`
+	CacheReadTokens  int    `json:"cacheReadTokens"`
+	CacheWriteTokens int    `json:"cacheWriteTokens"`
+	Model            string `json:"model,omitempty"`
 }
 
 // Result is the terminal outcome of a run.

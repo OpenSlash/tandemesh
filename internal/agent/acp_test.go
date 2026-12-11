@@ -145,6 +145,7 @@ func TestACPHelperProcess(t *testing.T) {
 			} else {
 				_ = enc.Encode(map[string]any{"jsonrpc": "2.0", "id": id, "result": map[string]any{
 					"stopReason": "end_turn",
+					"usage":      map[string]any{"inputTokens": 1, "outputTokens": 2, "cachedReadTokens": 3, "cachedWriteTokens": 4},
 				}})
 			}
 		}
@@ -171,6 +172,9 @@ func TestACPRunner(t *testing.T) {
 	}
 	if res.Status != "succeeded" {
 		t.Fatalf("status = %q, message = %q", res.Status, res.Message)
+	}
+	if want := (Usage{InputTokens: 1, OutputTokens: 2, CacheReadTokens: 3, CacheWriteTokens: 4}); res.Usage == nil || *res.Usage != want {
+		t.Fatalf("usage = %+v", res.Usage)
 	}
 
 	var sawMessage, sawTool bool

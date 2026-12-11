@@ -730,7 +730,7 @@ func execute(ctx context.Context, out sink, r *run, runner agent.Runner, workdir
 		post(ctx, c, plane+"/api/v1/agentd/runs/"+r.ID+"/usage", map[string]any{
 			"inputTokens": res.Usage.InputTokens, "outputTokens": res.Usage.OutputTokens,
 			"cacheReadTokens": res.Usage.CacheReadTokens, "cacheWriteTokens": res.Usage.CacheWriteTokens,
-			"costUsd": res.Usage.CostUSD, "estimated": res.Usage.Estimated, "model": res.Usage.Model, "fence": r.Fence,
+			"model": res.Usage.Model, "fence": r.Fence,
 		})
 	}
 	// A diff of the user's own directory would mix in their unrelated work.

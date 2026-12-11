@@ -1,7 +1,6 @@
 package agent
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -106,12 +105,10 @@ func (a *ACP) Run(ctx context.Context, spec Spec, emit Emitter) (Result, error) 
 		callerEmit(ev)
 	}
 
-	textBytes := 0
 	var assistantText, thoughtText strings.Builder
 	trackedEmit := func(ev Event) {
 		if ev.Type == "agent.message" {
 			if text, ok := ev.Payload["text"].(string); ok {
-				textBytes += len(text)
 				if role, _ := ev.Payload["role"].(string); role == "thought" {
 					thoughtText.WriteString(text)
 				} else {
@@ -187,7 +184,7 @@ func (a *ACP) Run(ctx context.Context, spec Spec, emit Emitter) (Result, error) 
 		return rpcFailure(err, conn.stderr.String()), nil
 	}
 	if stopReason == "cancelled" {
-		return Result{Status: "failed", Code: "E_CANCELLED", Message: "prompt cancelled"}, nil
+		return Result{Status: "failed", Code: "E_CANCELLED", Message: "prompt cancelled", Usage: usageOf(turn)}, nil
 	}
 
 	if assistantText.Len() > 0 {
@@ -203,14 +200,9 @@ func (a *ACP) Run(ctx context.Context, spec Spec, emit Emitter) (Result, error) 
 	emit(Event{Type: "agent.message", Payload: map[string]any{
 		"text": "prompt finished: " + stopReason,
 	}})
-	usage := readClaudeUsage(conn.sessionID)
-	if usage != nil && usage.OutputTokens == 0 && textBytes > 0 {
-		usage.OutputTokens = textBytes / 4
-		usage.Estimated = true
-	}
 	// Only a turn that ended cleanly leaves the agent fit for the next one.
 	keep = key != ""
-	return Result{Status: "succeeded", Usage: usage}, nil
+	return Result{Status: "succeeded", Usage: usageOf(turn)}, nil
 }
 
 // open starts the agent process, initializes it and opens or resumes the
@@ -528,73 +520,16 @@ func rpcFailure(err error, stderr string) Result {
 	return Result{Status: "failed", Code: code, Message: msg}
 }
 
-// readClaudeUsage sums token usage from the Claude Code session transcript.
-func readClaudeUsage(sessionID string) *Usage {
-	for i := 0; i < 12; i++ {
-		if usage := readClaudeUsageOnce(sessionID); usage != nil && usage.InputTokens+usage.OutputTokens > 0 {
-			return usage
-		}
-		time.Sleep(250 * time.Millisecond)
-	}
-	return nil
-}
-
-func readClaudeUsageOnce(sessionID string) *Usage {
-	if sessionID == "" {
+// usageOf is what the turn spent, as its agent reported it; nil when the
+// agent does not report usage.
+func usageOf(turn *acp.Turn) *Usage {
+	spent := turn.Usage()
+	if spent == nil {
 		return nil
 	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return nil
+	return &Usage{
+		InputTokens: spent.InputTokens, OutputTokens: spent.OutputTokens,
+		CacheReadTokens: spent.CachedReadTokens, CacheWriteTokens: spent.CachedWriteTokens,
+		Model: spent.Model,
 	}
-	files, _ := filepath.Glob(filepath.Join(home, ".claude", "projects", "*", sessionID+".jsonl"))
-	if len(files) == 0 {
-		return nil
-	}
-	type usageLine struct {
-		Type    string `json:"type"`
-		Message struct {
-			ID    string `json:"id"`
-			Model string `json:"model"`
-			Usage struct {
-				InputTokens      int `json:"input_tokens"`
-				OutputTokens     int `json:"output_tokens"`
-				CacheReadTokens  int `json:"cache_read_input_tokens"`
-				CacheWriteTokens int `json:"cache_creation_input_tokens"`
-			} `json:"usage"`
-		} `json:"message"`
-	}
-	perMessage := map[string]usageLine{}
-	for _, file := range files {
-		f, err := os.Open(file)
-		if err != nil {
-			continue
-		}
-		scanner := bufio.NewScanner(f)
-		scanner.Buffer(make([]byte, 1024*1024), 8*1024*1024)
-		for scanner.Scan() {
-			var line usageLine
-			if err := json.Unmarshal(scanner.Bytes(), &line); err != nil {
-				continue
-			}
-			if line.Type == "assistant" && line.Message.ID != "" {
-				perMessage[line.Message.ID] = line
-			}
-		}
-		f.Close()
-	}
-	if len(perMessage) == 0 {
-		return nil
-	}
-	var u Usage
-	for _, line := range perMessage {
-		u.InputTokens += line.Message.Usage.InputTokens
-		u.OutputTokens += line.Message.Usage.OutputTokens
-		u.CacheReadTokens += line.Message.Usage.CacheReadTokens
-		u.CacheWriteTokens += line.Message.Usage.CacheWriteTokens
-		if line.Message.Model != "" {
-			u.Model = line.Message.Model
-		}
-	}
-	return &u
 }
