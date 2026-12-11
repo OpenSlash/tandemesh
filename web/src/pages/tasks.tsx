@@ -1,13 +1,14 @@
 import { agentLabel } from '../lib/agent-label'
-import { useI18n, type TFunction } from '../lib/i18n'
+import { useI18n } from '../lib/i18n'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Bot, ChevronDown, ChevronRight, Columns3, LayoutList, Maximize2, Pencil, Trash2, X } from 'lucide-react'
 import { TaskSourceIcon } from '../components/provider-icon'
 import { PullRequestPanel } from '../components/pull-request-panel'
+import { TaskActivity } from '../components/task-activity'
 import { TaskTypeIcon } from '../components/task-type-icon'
-import { api, type Task, type TaskActivityItem } from '../lib/api'
+import { api, type Task } from '../lib/api'
 import { ExecutorSelect } from '../components/executor-select'
 import { useWorkspace } from '../lib/workspace'
 import { usePagedList } from '../lib/use-paged'
@@ -15,7 +16,7 @@ import { cn, compactId } from '../lib/utils'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { Dialog, DialogContent, DialogTrigger } from '../components/ui/dialog'
-import { TaskStatusBadge, roleLabel, statusLabel, taskStatusDot } from '../components/status'
+import { TaskStatusBadge, taskStatusDot } from '../components/status'
 import { Markdown } from '../components/markdown'
 import { PendingDecision } from '../components/task-execution-panel'
 
@@ -629,13 +630,6 @@ function TaskDrawer({ id, onClose }: { id: string; onClose: () => void }) {
   const task = data?.task
   const runs = data?.runs ?? []
   const tokens = runs.reduce((sum, run) => sum + (run.inputTokens ?? 0) + (run.outputTokens ?? 0), 0)
-  const latestRun = runs[runs.length - 1]
-  const { data: transcript } = useQuery({
-    queryKey: ['drawer-transcript', latestRun?.id],
-    queryFn: () => api.runTranscript(latestRun!.id),
-    enabled: !!latestRun,
-    refetchInterval: 3000,
-  })
   const { data: platformComments } = useQuery({
     queryKey: ['drawer-platform-comments', id],
     queryFn: () => api.listPlatformComments(id),
@@ -667,7 +661,6 @@ function TaskDrawer({ id, onClose }: { id: string; onClose: () => void }) {
     onSuccess: (result) => {
       setAgent(result.agent.id)
       qc.invalidateQueries({ queryKey: ['drawer-task', id] })
-      qc.invalidateQueries({ queryKey: ['drawer-transcript', result.run.id] })
     },
   })
   useEffect(() => {
@@ -761,47 +754,13 @@ function TaskDrawer({ id, onClose }: { id: string; onClose: () => void }) {
         <div className="mt-4">
           <Markdown>{task?.body || t('task.noDescription')}</Markdown>
         </div>
-        <div className="mt-4 rounded-lg border border-line p-3">
-          <div className="flex items-center justify-between text-[11px] text-muted">
-            <span>{t('task.agentsOnTask')} · {runs.length}</span>
+        <div className="mt-4 overflow-hidden rounded-lg border border-line">
+          <div className="flex items-center justify-between border-b border-line bg-panel/60 px-3 py-2 text-[11px] text-muted">
+            <span>{t('task.activity')} · {t('runs.count', { count: runs.length })}</span>
             <span>tokens: {tokens}</span>
           </div>
-          {[...runs].reverse().map((run) => (
-            <Link key={run.id} to={`/runs/${run.id}`} className="mt-2 flex items-center gap-2 text-[12px] hover:text-accent2">
-              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-fg/10 text-[10px] font-medium text-fg">
-                {(agentName(run.agentId) || "?").slice(0, 1)}
-              </span>
-              <span title={run.agentId}>{agentName(run.agentId)}</span>
-              <span className="text-[10.5px] text-muted">{run.role ? roleLabel(t, run.role) : ''}</span>
-              <span className="ml-auto text-[10.5px] text-muted">{statusLabel(t, run.status)}</span>
-            </Link>
-          ))}
+          <TaskActivity taskId={id} runs={runs} agentName={agentName} />
         </div>
-        <div className="mt-4 rounded-lg border border-line p-3">
-          <p className="text-[11px] text-muted">{t('task.activity')}</p>
-          {(transcript?.items ?? []).length === 0 && (
-            <p className="mt-2 text-[11.5px] text-muted/60">{t('task.activityEmpty')}</p>
-          )}
-          {(transcript?.items ?? []).map((block, i) => (
-            <div key={i} className="mt-2 flex items-start gap-2 text-[11.5px]">
-              <span className="shrink-0 font-mono text-[10px] text-muted/70">
-                {new Date(block.tsMs).toLocaleTimeString()}
-              </span>
-              <div className="min-w-0 flex-1">
-                {block.kind === 'thought' ? (
-                  <div className="text-[11px] italic text-muted">
-                  {t('tasks.thinking')}<Markdown className="text-[11px] italic text-muted">{block.text}</Markdown>
-                </div>
-                ) : block.kind === 'tool' ? (
-                  <p className="truncate font-mono text-[10.5px] text-accent2">🔧 {block.text}</p>
-                ) : block.kind === 'status' ? (
-                  <p className="text-[10.5px] text-muted">{block.text}</p>
-                ) : (
-                  <Markdown>{block.text}</Markdown>
-                )}
-              </div>
-            </div>
-          ))}
         {!!(platformComments?.items ?? []).length && (
           <div className="mt-3 rounded-lg border border-line p-3">
             <p className="text-[11px] text-muted">{t('tasks.platformComments')}</p>
@@ -813,57 +772,7 @@ function TaskDrawer({ id, onClose }: { id: string; onClose: () => void }) {
             ))}
           </div>
         )}
-        </div>
       </aside>
     </div>
   )
-}
-function drawerActivityText(item: TaskActivityItem, _t: TFunction): string {
-  const p = (item.payload ?? {}) as Record<string, unknown>
-  switch (item.type) {
-    case 'agent.message':
-      return String(p.text ?? '')
-    case 'run.finished':
-      return String(p.status ?? '')
-    case 'run.error':
-      return `${String(p.code ?? '')} ${String(p.message ?? '')}`
-    case 'tool.call':
-      return [p.name, p.args].filter(Boolean).join(' · ')
-    case 'task.status':
-      return `${String(p.from ?? '')} → ${String(p.to ?? '')}`
-    default:
-      return String(p.text ?? p.message ?? p.status ?? '')
-  }
-}
-
-interface TranscriptBlock {
-  kind: 'message' | 'thought' | 'tool' | 'status'
-  text: string
-  ts: string
-}
-
-function transcriptBlocks(items: TaskActivityItem[]): TranscriptBlock[] {
-  const sorted = [...items].sort((a, b) => Date.parse(a.ts) - Date.parse(b.ts))
-  const out: TranscriptBlock[] = []
-  for (const item of sorted) {
-    const p = (item.payload ?? {}) as Record<string, unknown>
-    if (item.type === 'agent.message') {
-      const text = String(p.text ?? '')
-      if (!text) continue
-      const kind = p.role === 'thought' ? 'thought' : 'message'
-      const last = out[out.length - 1]
-      if (kind === 'message' && last?.kind === 'message' && last.ts.slice(0, 16) === item.ts.slice(0, 16)) {
-        last.text += text
-      } else {
-        out.push({ kind, text, ts: item.ts })
-      }
-    } else if (item.type === 'tool.call') {
-      out.push({ kind: 'tool', text: [p.name, p.args].filter(Boolean).join(' '), ts: item.ts })
-    } else if (item.type === 'tool.result') {
-      out.push({ kind: 'status', text: `${String(p.toolCallId ?? 'tool')} · ${String(p.status ?? '')}`, ts: item.ts })
-    } else if (item.type === 'run.finished') {
-      out.push({ kind: 'status', text: `run ${String(p.status ?? '')}`, ts: item.ts })
-    }
-  }
-  return out
 }

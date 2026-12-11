@@ -1,4 +1,5 @@
 import { PullRequestPanel } from '../components/pull-request-panel'
+import { TaskActivity } from '../components/task-activity'
 import { TaskTypeIcon } from '../components/task-type-icon'
 import { agentLabel } from '../lib/agent-label'
 import { useEffect, useState } from 'react'
@@ -6,15 +7,15 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, ExternalLink, Play, Bot, Trash2, Users } from 'lucide-react'
 import { PRODUCT_COMMAND } from '../lib/brand'
-import { allPages, api, hasFeature, type TaskActivityItem } from '../lib/api'
+import { allPages, api, hasFeature } from '../lib/api'
 import { ExecutorSelect } from '../components/executor-select'
 import { GroupRunCard } from '../components/group-run-card'
-import { useI18n, type TFunction } from '../lib/i18n'
+import { useI18n } from '../lib/i18n'
 import { cn, compactId } from '../lib/utils'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { Dialog, DialogContent, DialogTrigger } from '../components/ui/dialog'
-import { StatusBadge, roleLabel, statusLabel } from '../components/status'
+import { StatusBadge, roleLabel } from '../components/status'
 import { PendingDecision, TaskExecutionPanel } from '../components/task-execution-panel'
 import { TaskDiffPanel } from '../components/task-diff-panel'
 import { Fold } from '../components/fold'
@@ -148,15 +149,11 @@ export default function TaskDetailPage() {
   useEffect(() => {
     api.markTaskRead(id).catch(() => {})
   }, [id])
-  const [activityOffset, setActivityOffset] = useState<number | undefined>(undefined)
   const { data: activity } = useQuery({
-    queryKey: ['task-activity', id, activityOffset],
-    queryFn: () => api.taskActivity(id, 100, activityOffset, 'milestones'),
+    queryKey: ['task-activity', id],
+    queryFn: () => api.taskActivity(id, 500, undefined, 'milestones'),
     refetchInterval: 4000,
   })
-  // The task's milestones: agent output and tool calls belong to each run's
-  // own page, which a milestone links to.
-  const milestones = (activity?.items ?? []).filter((item) => MILESTONES.has(item.type))
   const pipelineFollowups = (activity?.items ?? []).filter((item) => item.type === 'task.pipeline_followup')
   const pipeline = (activity?.items ?? []).find((item) => item.type === 'task.pipeline')?.payload as
     | { status?: string; ref?: string; sha?: string; url?: string }
@@ -529,51 +526,8 @@ export default function TaskDetailPage() {
                 <div className="overflow-hidden rounded-lg border border-line">
                   <header className="flex items-center justify-between border-b border-line bg-panel/60 px-3 py-2">
                     <span className="text-[12px] font-medium">{t('task.activity')}</span>
-                    <div className="flex items-center gap-2">
-                      {activity?.hasMore && (
-                        <button
-                          onClick={() => setActivityOffset(Math.max(0, (activity?.offset ?? 0) - 100))}
-                          className="text-[10.5px] text-accent2 hover:underline"
-                        >
-                          {t('task.loadOlder')}
-                        </button>
-                      )}
-                      <span className="text-[11px] text-muted">{t('task.activityHint')}</span>
-                    </div>
                   </header>
-                  {milestones.length === 0 && (
-                    <p className="px-3 py-8 text-center text-[12px] text-muted">{t('task.activityEmpty')}</p>
-                  )}
-                  {milestones.map((item, index) => {
-                    const text = activityText(item, t, agentName)
-                    const row = (
-                      <div className="flex items-baseline gap-2">
-                        <span className="w-[64px] shrink-0 text-[10.5px] text-muted/70">
-                          {new Date(item.ts).toLocaleTimeString()}
-                        </span>
-                        <span className="min-w-0 flex-1 text-[12px] text-fg/90">
-                          <span className="text-muted">{activityLabel(item.type, t)}</span>
-                          {(item.agentId || item.actor) && (
-                            <span className="ml-1.5 text-fg/80">{item.agentId ? agentName(item.agentId) : item.actor}</span>
-                          )}
-                          {text && <span className="ml-1.5 break-words text-fg/70">{text}</span>}
-                        </span>
-                      </div>
-                    )
-                    return item.runId ? (
-                      <Link
-                        key={`${item.source}-${item.type}-${item.ts}-${index}`}
-                        to={`/runs/${item.runId}`}
-                        className="block border-b border-line/60 px-3 py-1.5 last:border-0 hover:bg-panel/40"
-                      >
-                        {row}
-                      </Link>
-                    ) : (
-                      <div key={`${item.source}-${item.type}-${item.ts}-${index}`} className="border-b border-line/60 px-3 py-1.5 last:border-0">
-                        {row}
-                      </div>
-                    )
-                  })}
+                  <TaskActivity taskId={id} runs={runs} agentName={agentName} />
                 </div>
 
                 <Fold title={t('task.foldTaskMore')} hint={t('task.foldTaskMoreHint', { attachments: taskAttachments?.items.length ?? 0, comments: (comments?.items.length ?? 0) + (commentThreads?.items.length ?? 0) })}>
@@ -1218,69 +1172,6 @@ export default function TaskDetailPage() {
       )}
     </div>
   )
-}
-
-const MILESTONES = new Set([
-  'task.imported', 'task.status', 'task.dispatch', 'task.note', 'task.gate.created', 'task.gate.resolved',
-  'task.dispatch.completed', 'task.promoted', 'run.created', 'run.started', 'run.finished', 'run.error',
-  'run.lease_expired', 'run.interrupted', 'run.resumed', 'workspace.ready', 'approval.requested',
-])
-
-// labelOr is the translation under key, or fallback where there is none.
-function labelOr(t: TFunction, key: string, fallback: string): string {
-  const label = t(key)
-  return label === key ? fallback : label
-}
-
-function activityLabel(type: string, t: TFunction): string {
-  return labelOr(t, `act.${type}`, type)
-}
-
-function activityText(item: TaskActivityItem, t: TFunction, agentName: (id?: string) => string = (id) => id ?? ''): string {
-  const p = item.payload ?? {}
-  switch (item.type) {
-    case 'task.status':
-      return `${String(p.from ?? '')} → ${String(p.to ?? '')}`
-    case 'task.inbox':
-      return `${String(p.from ?? '')} → ${String(p.to ?? '')}`
-    case 'task.note':
-      return String(p.body ?? '')
-    case 'task.dispatch':
-      return p.role
-        ? t('task.actDispatchedRole', { agent: agentName(String(p.agent ?? 'agent')), role: roleLabel(t, String(p.role)) })
-        : t('task.actDispatched', { agent: agentName(String(p.agent ?? 'agent')) })
-    case 'task.imported':
-      return t('task.actImported', { provider: String(p.provider ?? 'source') })
-    case 'agent.message':
-      return String(p.text ?? '')
-    case 'tool.call':
-      return [p.name, p.args].filter(Boolean).join(' · ')
-    case 'tool.result':
-      return statusLabel(t, String(p.status ?? 'done'))
-    case 'approval.requested':
-      return t('task.actNeedsApproval', { tool: String(p.tool ?? 'tool') })
-    case 'run.finished':
-      return statusLabel(t, String(p.status ?? ''))
-    case 'run.error':
-      return `${String(p.code ?? '')} ${String(p.message ?? '')}`
-    case 'run.created':
-    case 'run.started':
-      return ''
-    case 'run.lease_expired':
-    case 'run.interrupted':
-      if (p.failed) return t('act.gaveUp')
-      return p.reason === 'agent_idle' ? t('act.agentIdle') : ''
-    case 'task.gate.created':
-      return String(p.question ?? '').split('\n')[0]
-    case 'workspace.ready':
-      return p.branch
-        ? t('task.actWorktree', { branch: String(p.branch) })
-        : t('runs.actWorkdir', { path: String(p.path ?? '') })
-    case 'skills.loaded':
-      return t('task.actSkills', { skills: (p.skills as string[] | undefined)?.join(', ') ?? '' })
-    default:
-      return ''
-  }
 }
 
 function Meta({ label, value, mono }: { label: string; value: string; mono?: boolean }) {

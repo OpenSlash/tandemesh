@@ -1252,7 +1252,7 @@ export interface MobileDevice {
 export const api = {
   runDiff: (runId: string) => request<{ runId: string; diff: string; truncated: boolean }>(`/api/v1/runs/${runId}/diff`),
   runTranscript: (id: string, before?: number) =>
-    request<{ items: { kind: string; text: string; tsMs: number; seq: number }[]; runId: string }>(`/api/v1/runs/${id}/transcript${before ? `?before=${before}` : ''}`),
+    request<{ items: { kind: string; text: string; tsMs: number; seq: number }[]; runId: string }>(`/api/v1/runs/${id}/transcript?limit=500${before ? `&before=${before}` : ''}`),
 
   /** status "attention" lists runs waiting on a person. */
   runs: (workspace: string, status?: string, cursor?: string) => {
