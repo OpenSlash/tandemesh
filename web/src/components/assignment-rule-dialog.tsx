@@ -1,10 +1,8 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowRight, Pencil, Trash2, UsersRound } from 'lucide-react'
 import { api, type AssignmentRule } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { useWorkspace } from '../lib/workspace'
-import { AgentName } from './agent-name'
 import { ExecutorSelect, type Executor } from './executor-select'
 import { SourceIcon, useSourceName } from './source'
 import { Button } from './ui/button'
@@ -13,84 +11,10 @@ import { Input } from './ui/input'
 import { Picker, type PickerOption } from './ui/select'
 import { Switch } from './ui/switch'
 
-/** The rules that hand synced issues to an agent or a group. The page has the button that makes one. */
-export function AssignmentRulesPanel({ creating, onDone }: { creating: boolean; onDone: () => void }) {
-  const { t } = useI18n()
-  const { workspaceId } = useWorkspace()
-  const qc = useQueryClient()
-  const sourceName = useSourceName()
-  const [editing, setEditing] = useState<AssignmentRule>()
-
-  const { data } = useQuery({ queryKey: ['assignment-rules', workspaceId], queryFn: () => api.assignmentRules(workspaceId) })
-  const { data: groups } = useQuery({ queryKey: ['groups', workspaceId], queryFn: () => api.groups(workspaceId) })
-  const rules = data?.items ?? []
-
-  const invalidate = () => qc.invalidateQueries({ queryKey: ['assignment-rules', workspaceId] })
-  const toggle = useMutation({
-    mutationFn: ({ id, enabled }: { id: string; enabled: boolean }) => api.updateAssignmentRule(id, { enabled }),
-    onSuccess: invalidate,
-  })
-  const remove = useMutation({ mutationFn: (id: string) => api.deleteAssignmentRule(id), onSuccess: invalidate })
-
-  return (
-    <section className="mt-4">
-      <p className="text-[12px] text-muted">{t('rules.hint')}</p>
-      <div className="mt-3 space-y-2">
-        {rules.map((rule) => (
-          <div key={rule.id} className="flex items-center gap-3 rounded-lg border border-line bg-panel/40 px-3 py-2.5">
-            <div className="min-w-0 flex-1">
-              {rule.name && <p className="truncate text-[12.5px]" title={rule.name}>{rule.name}</p>}
-              <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-1.5 text-[11.5px] text-muted">
-                {rule.provider && <SourceIcon source={rule.provider} />}
-                <span className="truncate">{rule.instance || (rule.provider ? sourceName(rule.provider) : t('rules.anySource'))}</span>
-                {rule.label && <span className="rounded bg-panel2 px-1.5 py-0.5 text-[10px]">{rule.label}</span>}
-                <ArrowRight aria-hidden className="h-3 w-3 shrink-0" />
-                {rule.groupId ? (
-                  <span className="inline-flex items-center gap-1.5 text-fg/90">
-                    <UsersRound aria-hidden className="h-3.5 w-3.5 shrink-0" />
-                    {groups?.items.find((g) => g.id === rule.groupId)?.name ?? rule.groupId}
-                  </span>
-                ) : (
-                  <AgentName id={rule.agentId} className="text-fg/90" />
-                )}
-                <span>· {t(rule.autoDispatch ? 'rules.startsNow' : 'rules.onlyAssigns')}</span>
-              </div>
-            </div>
-            <Switch
-              aria-label={t('automations.active', { name: rule.name || t('rules.title') })}
-              checked={rule.enabled}
-              disabled={toggle.isPending}
-              onChange={(enabled) => toggle.mutate({ id: rule.id, enabled })}
-            />
-            <button className="text-muted hover:text-fg" onClick={() => setEditing(rule)} title={t('common.edit')} aria-label={t('common.edit')}>
-              <Pencil className="h-3.5 w-3.5" />
-            </button>
-            <button className="text-muted hover:text-err" onClick={() => remove.mutate(rule.id)} title={t('common.delete')} aria-label={t('common.delete')}>
-              <Trash2 className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        ))}
-        {data && rules.length === 0 && (
-          <p className="rounded-lg border border-line px-3 py-10 text-center text-[12px] text-muted">{t('rules.empty')}</p>
-        )}
-      </div>
-      {(creating || editing) && (
-        <RuleDialog
-          key={editing?.id ?? 'new'}
-          rule={editing}
-          onClose={() => {
-            setEditing(undefined)
-            onDone()
-          }}
-        />
-      )}
-    </section>
-  )
-}
-
 const sourceKey = (provider: string, instance: string) => (provider || instance ? `${provider} ${instance}` : '')
 
-function RuleDialog({ rule, onClose }: { rule?: AssignmentRule; onClose: () => void }) {
+/** Makes or edits a rule that hands synced issues to an agent or a group. */
+export function AssignmentRuleDialog({ rule, onClose }: { rule?: AssignmentRule; onClose: () => void }) {
   const { t } = useI18n()
   const qc = useQueryClient()
   const { workspaceId } = useWorkspace()
