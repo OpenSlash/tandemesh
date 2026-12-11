@@ -149,16 +149,18 @@ func (s *Server) listGroups(w http.ResponseWriter, r *http.Request) {
 	if workspaceID == "" {
 		workspaceID = "ws_default"
 	}
-	if !s.requireWorkspace(w, r, workspaceID) {
+	scope, ok := s.scopeOf(w, r, workspaceID)
+	if !ok {
 		return
 	}
-	items, err := s.store.ListGroups(r.Context(), workspaceID)
-	if err != nil {
-		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
-		return
-	}
-	if items == nil {
-		items = []*domain.Group{}
+	items := []*domain.Group{}
+	for _, id := range scope {
+		groups, err := s.store.ListGroups(r.Context(), id)
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+			return
+		}
+		items = append(items, groups...)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }

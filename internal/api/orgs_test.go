@@ -173,3 +173,23 @@ func postJSON[T any](t *testing.T, url string, body any) T {
 	}
 	return result
 }
+
+func TestGroupsOfEveryWorkspace(t *testing.T) {
+	ts, st := newTestServerWithStore(t)
+	if err := st.CreateWorkspace(t.Context(), &domain.Workspace{ID: "ws_two", Name: "Two", Slug: "two"}); err != nil {
+		t.Fatal(err)
+	}
+	for id, ws := range map[string]string{"grp_1": "ws_default", "grp_2": "ws_two"} {
+		if err := st.CreateGroup(t.Context(), &domain.Group{ID: id, WorkspaceID: ws, Name: id}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	type page struct{ Items []domain.Group }
+	count := func(workspace string) int {
+		return len(getJSON[page](t, ts.URL+"/api/v1/groups?workspace="+workspace).Items)
+	}
+	// The default workspace comes with a group of its own.
+	if first, two, all := count("ws_default"), count("ws_two"), count("all"); two != 1 || all != first+two {
+		t.Fatalf("%d groups in one workspace, %d in the other, %d in all", first, two, all)
+	}
+}

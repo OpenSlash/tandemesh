@@ -1487,6 +1487,29 @@ paths:
         - { name: Last-Event-ID, in: header, schema: { type: string } }
       responses:
         "200": { description: text/event-stream of messages }
+  /api/v1/groups:
+    get:
+      summary: List groups
+      parameters:
+        - { name: workspace, in: query, description: "Default ws_default; all for every workspace you can access", schema: { type: string } }
+      responses:
+        "200":
+          description: Groups
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string }
+                        workspaceId: { type: string }
+                        name: { type: string }
+                        description: { type: string }
+        "403": { description: Not a member of the workspace }
   /api/v1/groups/{id}:
     patch:
       summary: Rename a group or change its charter
