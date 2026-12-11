@@ -8,6 +8,7 @@ import { cn } from '../lib/utils'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { Switch } from './ui/switch'
+import { Checkbox } from './ui/checkbox'
 
 /**
  * Chooses where the desktop's plane runs: on this computer, or on a LAN
@@ -120,11 +121,11 @@ export function PlaneForm({ current, submitLabel }: { current?: DesktopPlane; su
           {canMigrate && (
             <div className="flex flex-col gap-1 border-t border-line pt-2 text-[12px]">
               <label className="flex items-center gap-2">
-                <input type="checkbox" checked={migrate} onChange={(e) => setMigrate(e.target.checked)} />
+                <Checkbox checked={migrate} onChange={setMigrate} />
                 {t('plane.migrate')}
               </label>
               <label className={cn('flex items-center gap-2 pl-5', !migrate && 'opacity-50')}>
-                <input type="checkbox" checked={history} disabled={!migrate} onChange={(e) => setHistory(e.target.checked)} />
+                <Checkbox checked={history} disabled={!migrate} onChange={setHistory} />
                 {t('plane.migrateHistory')}
               </label>
               <p className="pl-5 text-[11px] leading-5 text-muted">{t('plane.migrateHint')}</p>
@@ -213,14 +214,14 @@ function RemoteTailnet({
       <p className="pl-5 text-[11px] leading-5 text-muted">{t('plane.viaTailscaleHint')}</p>
       {!enabled && (
         <div className="ml-5 flex gap-2">
-          <input
-            className="min-w-0 flex-1 rounded-md border border-line bg-panel px-2 py-1 font-mono text-[11px]"
+          <Input
+            className="h-7 min-w-0 flex-1 font-mono text-[11.5px]"
             placeholder={t('tailscale.controlPlaceholder')}
             value={controlUrl}
             onChange={(e) => setControlUrl(e.target.value)}
           />
-          <input
-            className="min-w-0 flex-1 rounded-md border border-line bg-panel px-2 py-1 font-mono text-[11px]"
+          <Input
+            className="h-7 min-w-0 flex-1 font-mono text-[11.5px]"
             placeholder={current?.tailnetName ?? t('tailscale.hostname')}
             title={t('tailscale.hostnameHint')}
             value={hostname}

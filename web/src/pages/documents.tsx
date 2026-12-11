@@ -6,6 +6,7 @@ import { useWorkspace } from '../lib/workspace'
 import { useI18n } from '../lib/i18n'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
+import { Textarea } from '../components/ui/textarea'
 
 export default function DocumentsPage() {
   const { workspaceId } = useWorkspace()
@@ -125,7 +126,7 @@ export default function DocumentsPage() {
             </Button>
           )}
         </div>
-        <textarea
+        <Textarea
           value={body}
           onChange={(e) => setBody(e.target.value)}
           placeholder={t('documents.bodyPlaceholder')}

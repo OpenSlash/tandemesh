@@ -8,10 +8,10 @@ import { Button } from './ui/button'
 import { GroupFlowGraph } from './group-flow-graph'
 import { Select } from './ui/select'
 import { confirmAction } from './ui/ask'
+import { Input } from './ui/input'
 
 const KINDS: GroupStepKind[] = ['plan', 'confirm', 'work', 'review', 'summary']
 const TASK_KINDS: GroupTaskKind[] = ['investigate', 'bug', 'feature']
-const select = 'h-7 rounded-md border border-line2 bg-panel px-2 text-[11.5px]'
 
 /** Edits the order a group works in. The plane checks every save. */
 export function GroupFlowEditor({
@@ -129,11 +129,11 @@ export function GroupFlowEditor({
               {step.kind === 'review' && (
                 <label className="flex items-center gap-1 text-[11px] text-muted">
                   {t('groupFlow.rounds')}
-                  <input
+                  <Input
                     type="number"
                     min={1}
                     max={5}
-                    className={`${select} w-12`}
+                    className="h-7 w-14 text-[11.5px]"
                     value={step.maxRounds || 3}
                     onChange={(e) => update(i, { maxRounds: Number(e.target.value) })}
                   />
@@ -164,8 +164,8 @@ export function GroupFlowEditor({
               </span>
             </div>
             {step.kind === 'work' && step.agentId && (
-              <input
-                className="mt-1.5 h-7 w-full rounded-md border border-line2 bg-panel px-2 text-[12px]"
+              <Input
+                className="mt-1.5 h-7 text-[11.5px]"
                 value={step.prompt ?? ''}
                 placeholder={t('groupFlow.promptPlaceholder')}
                 onChange={(e) => update(i, { prompt: e.target.value })}

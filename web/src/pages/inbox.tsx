@@ -9,6 +9,7 @@ import { cn, compactId } from '../lib/utils'
 import { WorkspaceFilter } from '../components/workspace-filter'
 import { MyWorkTabs } from '../components/my-work-tabs'
 import { usePagedList } from '../lib/use-paged'
+import { Checkbox } from '../components/ui/checkbox'
 
 const TABS = [
   { value: 'inbox', labelKey: 'inbox.tabInbox' },
@@ -129,8 +130,7 @@ export default function InboxPage() {
 
       {items.length > 0 && (
         <div className="mt-2 flex flex-wrap items-center gap-2 px-1 py-1.5">
-          <input
-            type="checkbox"
+          <Checkbox
             aria-label={t('inbox.selectAll')}
             checked={allSelected}
             onChange={() => setSelected(allSelected ? new Set() : new Set(items.map((task) => task.id)))}
@@ -245,8 +245,7 @@ function InboxRow({
   const unread = !task.inboxReadAt && task.inboxState === 'inbox'
   return (
     <div className={cn('group flex items-center gap-3 border-b border-line px-1 py-2.5', selected && 'bg-panel2/60')}>
-      <input
-        type="checkbox"
+      <Checkbox
         aria-label={task.title}
         checked={selected}
         onChange={onToggle}

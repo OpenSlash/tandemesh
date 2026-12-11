@@ -24,6 +24,8 @@ import { TaskWorkflowsPanel } from '../components/task-workflows-panel'
 import { TaskSessionsPanel } from '../components/task-sessions-panel'
 import { Select } from '../components/ui/select'
 import { confirmAction } from '../components/ui/ask'
+import { Checkbox } from '../components/ui/checkbox'
+import { Textarea } from '../components/ui/textarea'
 
 export default function TaskDetailPage() {
   const { t } = useI18n()
@@ -478,8 +480,8 @@ export default function TaskDetailPage() {
                   </label>
                   <label className="text-[12px] text-muted">
                     {t('task.promptOptional')}
-                    <textarea
-                      className="mt-1 min-h-[72px] w-full rounded-md border border-line2 bg-panel px-2 py-1.5 text-[13px] text-fg placeholder:text-muted/60 focus:outline-none focus:ring-1 focus:ring-accent2"
+                    <Textarea
+                      className="mt-1 min-h-[72px]"
                       rows={3}
                       value={prompt}
                       onChange={(e) => setPrompt(e.target.value)}
@@ -995,7 +997,7 @@ export default function TaskDetailPage() {
                     </Select>
                     {task.origin === 'local' && (
                       <label className="flex items-center gap-1 text-[10.5px] text-muted">
-                        <input type="checkbox" checked={assignRun} onChange={(e) => setAssignRun(e.target.checked)} />
+                        <Checkbox checked={assignRun} onChange={setAssignRun} />
                         {t('task.assignAndStart')}
                       </label>
                     )}
@@ -1011,18 +1013,17 @@ export default function TaskDetailPage() {
                   {assignTaskMember.error && <p className="text-[10.5px] text-err">{String(assignTaskMember.error.message)}</p>}
                   {can('fields.catalog') && (
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <Input list="jira-priorities" className="h-7 w-24" value={fieldPriority} onChange={(e) => setFieldPriority(e.target.value)} placeholder={t('task.priority')} />
-                      <Input list="jira-components" className="h-7 w-28" value={fieldComponent} onChange={(e) => setFieldComponent(e.target.value)} placeholder={t('task.component')} />
-                      <Input list="jira-versions" className="h-7 w-28" value={fieldVersion} onChange={(e) => setFieldVersion(e.target.value)} placeholder={t('task.fixVersion')} />
-                      <datalist id="jira-priorities">
-                        {(fieldOptions?.options.priority ?? []).map((option) => <option key={option} value={option} />)}
-                      </datalist>
-                      <datalist id="jira-components">
-                        {(fieldOptions?.options.components ?? []).map((option) => <option key={option} value={option} />)}
-                      </datalist>
-                      <datalist id="jira-versions">
-                        {(fieldOptions?.options.fixVersions ?? []).map((option) => <option key={option} value={option} />)}
-                      </datalist>
+                      {fieldOptions?.options.priority?.length ? (
+                        <Select size="sm" ariaLabel={t('task.priority')} value={fieldPriority} onChange={setFieldPriority}>
+                          <option value="">{t('task.priority')}</option>
+                          {/* A priority the platform no longer offers stays as it is. */}
+                          {[...new Set([...(fieldPriority ? [fieldPriority] : []), ...fieldOptions.options.priority])].map((option) => <option key={option} value={option}>{option}</option>)}
+                        </Select>
+                      ) : (
+                        <Input className="h-7 w-24" value={fieldPriority} onChange={(e) => setFieldPriority(e.target.value)} placeholder={t('task.priority')} />
+                      )}
+                      <Input className="h-7 w-28" value={fieldComponent} onChange={(e) => setFieldComponent(e.target.value)} placeholder={t('task.component')} />
+                      <Input className="h-7 w-28" value={fieldVersion} onChange={(e) => setFieldVersion(e.target.value)} placeholder={t('task.fixVersion')} />
                       <div className="flex flex-wrap items-center gap-1">
                         {componentValues.map((value) => (
                           <span key={value} className="flex items-center gap-1 rounded bg-panel2 px-1.5 py-0.5 text-[10px]">

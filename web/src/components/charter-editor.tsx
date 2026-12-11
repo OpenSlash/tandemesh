@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useI18n } from '../lib/i18n'
 import { confirmAction } from './ui/ask'
+import { Textarea } from './ui/textarea'
 
 /** A member that can be mentioned in a group's charter. */
 export interface CharterMember {
@@ -105,7 +106,7 @@ export function CharterEditor({
 
   return (
     <div className="relative">
-      <textarea
+      <Textarea
         ref={ref}
         className={className}
         rows={rows}

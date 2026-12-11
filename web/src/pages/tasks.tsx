@@ -3,7 +3,7 @@ import { useI18n } from '../lib/i18n'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Bot, ChevronDown, ChevronRight, Columns3, LayoutList, Maximize2, Pencil, Trash2, X } from 'lucide-react'
+import { ChevronDown, ChevronRight, Columns3, LayoutList, Maximize2, Pencil, Trash2 } from 'lucide-react'
 import { TaskSourceIcon } from '../components/provider-icon'
 import { PullRequestPanel } from '../components/pull-request-panel'
 import { TaskActivity } from '../components/task-activity'
@@ -20,6 +20,9 @@ import { TaskStatusBadge, taskStatusDot } from '../components/status'
 import { Markdown } from '../components/markdown'
 import { PendingDecision } from '../components/task-execution-panel'
 import { Select } from '../components/ui/select'
+import { Checkbox } from '../components/ui/checkbox'
+import { Textarea } from '../components/ui/textarea'
+import { Drawer } from '../components/ui/drawer'
 
 const TABS = [
   { value: '', labelKey: 'common.all' },
@@ -227,8 +230,8 @@ export default function TasksPage() {
                 </label>
                 <label className="text-[12px] text-muted">
                   {t('common.description')}
-                  <textarea
-                    className="mt-1 w-full rounded-md border border-line2 bg-panel px-2 py-1.5 text-[13px] text-fg placeholder:text-muted/60 focus:outline-none focus:ring-1 focus:ring-accent2"
+                  <Textarea
+                    className="mt-1"
                     rows={5}
                     value={newBody}
                     onChange={(e) => setNewBody(e.target.value)}
@@ -379,20 +382,20 @@ export default function TasksPage() {
               </option>
             ))}
           </Select>
-          <input
+          <Input
             value={label}
             onChange={(e) => setLabel(e.target.value)}
             placeholder={t('tasks.filterLabel')}
-            className="h-7 w-[120px] rounded-md border border-line2 bg-panel px-2 text-[11.5px] text-fg placeholder:text-muted/60"
+            className="h-7 w-[120px] text-[11.5px]"
           />
-          <input
+          <Input
             value={agent}
             onChange={(e) => setAgent(e.target.value)}
             placeholder={t('tasks.filterAgent')}
-            className="h-7 w-[110px] rounded-md border border-line2 bg-panel px-2 text-[11.5px] text-fg placeholder:text-muted/60"
+            className="h-7 w-[110px] text-[11.5px]"
           />
           <label className="flex items-center gap-1.5 text-[11px] text-muted">
-            <input type="checkbox" checked={unassigned} onChange={(e) => setUnassigned(e.target.checked)} />
+            <Checkbox checked={unassigned} onChange={setUnassigned} />
             {t('tasks.unassigned')}
           </label>
           {view === 'list' && (
@@ -728,109 +731,94 @@ function TaskDrawer({ id, onClose }: { id: string; onClose: () => void }) {
   }, [task?.id, task?.assigneeAgentId, task?.assigneeGroupId])
   const agentName = (agentId?: string) =>
     agentLabel(agentsData?.items, agentId, t)
-  useEffect(() => {
-    if (!id) return
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [id, onClose])
   if (!id) return null
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/40" onClick={onClose}>
-      <aside
-        className="h-full w-[760px] max-w-[95vw] overflow-y-auto border-l border-line bg-panel p-5"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              {task && <TaskTypeIcon task={task} className="h-4 w-4" />}
-              <h2 className="text-[18px] font-semibold">{task?.title ?? t('common.loading')}</h2>
-              <TaskStatusBadge status={task?.status ?? 'open'} />
-            </div>
-            <p className="mt-1 text-[11px] text-muted">
-              {task?.provider} - {task?.workType === 'pull_request' ? <PullRequestTag task={task} /> : task?.workId} - {t('tasks.author')} {task?.author || '-'} - {t('tasks.platformAssignee')} {task?.assignee || '-'}
-            </p>
-          </div>
-          <div className="flex shrink-0 items-center gap-1">
-            <Link
-              to={`/tasks/${id}`}
-              title={t('tasks.openFull')}
-              aria-label={t('tasks.openFull')}
-              className="flex h-7 w-7 items-center justify-center rounded-md text-muted hover:bg-panel2 hover:text-fg"
-            >
-              <Maximize2 className="h-4 w-4" />
-            </Link>
-            <button
-              onClick={onClose}
-              title={t('common.close')}
-              aria-label={t('common.close')}
-              className="flex h-7 w-7 items-center justify-center rounded-md text-muted hover:bg-panel2 hover:text-fg"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-        </div>
-        <div className="mt-3">
-          <PendingDecision taskId={id} />
-        </div>
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <ExecutorSelect
-            size="sm"
-            agents={agentsData?.items ?? []}
-            groups={groupsData?.items ?? []}
-            value={{ agentId: agent, groupId: group }}
-            emptyLabel={t('tasks.unassigned')}
-            onChange={(next) => {
-              setAgent(next.agentId ?? '')
-              setGroup(next.groupId ?? '')
-              assign.mutate(next)
-            }}
-          />
-          <Button size="sm" variant="primary" disabled={(task?.activeRuns ?? 0) > 0 || summon.isPending || start.isPending} onClick={() => summon.mutate()}>
-            {(task?.activeRuns ?? 0) > 0 ? t('tasks.summonRunning') : t('tasks.summonAgent')}
-          </Button>
-          <Button size="sm" variant="ghost" disabled={(task?.activeRuns ?? 0) > 0 || (!agent && !group) || start.isPending} onClick={() => start.mutate()}>
-            {(task?.activeRuns ?? 0) > 0 || start.isPending ? 'Running...' : t('task.start')}
-          </Button>
-        </div>
-        <label className="mt-2 block text-[11px] text-muted">
-          {t('task.promptOptional')}
-          <textarea
-            className="mt-1 min-h-[52px] w-full rounded-md border border-line2 bg-panel px-2 py-1.5 text-[12px] text-fg placeholder:text-muted/60 focus:outline-none focus:ring-1 focus:ring-accent2"
-            rows={2}
-            value={extra}
-            onChange={(e) => setExtra(e.target.value)}
-            placeholder={t('task.promptPlaceholder')}
-          />
-        </label>
-        {task?.workType === 'pull_request' && (
-          <div className="mt-4">
-            <PullRequestPanel task={task} />
-          </div>
-        )}
+    <Drawer
+      open
+      onOpenChange={(open) => !open && onClose()}
+      className="w-[760px]"
+      title={
+        <>
+          {task && <TaskTypeIcon task={task} className="h-4 w-4" />}
+          <span className="min-w-0">{task?.title ?? t('common.loading')}</span>
+          <TaskStatusBadge status={task?.status ?? 'open'} />
+        </>
+      }
+      description={
+        <>
+          {task?.provider} - {task?.workType === 'pull_request' ? <PullRequestTag task={task} /> : task?.workId} - {t('tasks.author')} {task?.author || '-'} - {t('tasks.platformAssignee')} {task?.assignee || '-'}
+        </>
+      }
+      actions={
+        <Link
+          to={`/tasks/${id}`}
+          title={t('tasks.openFull')}
+          aria-label={t('tasks.openFull')}
+          className="flex h-7 w-7 items-center justify-center rounded-md text-muted hover:bg-panel2 hover:text-fg"
+        >
+          <Maximize2 className="h-4 w-4" />
+        </Link>
+      }
+    >
+      <div>
+        <PendingDecision taskId={id} />
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <ExecutorSelect
+          size="sm"
+          agents={agentsData?.items ?? []}
+          groups={groupsData?.items ?? []}
+          value={{ agentId: agent, groupId: group }}
+          emptyLabel={t('tasks.unassigned')}
+          onChange={(next) => {
+            setAgent(next.agentId ?? '')
+            setGroup(next.groupId ?? '')
+            assign.mutate(next)
+          }}
+        />
+        <Button size="sm" variant="primary" disabled={(task?.activeRuns ?? 0) > 0 || summon.isPending || start.isPending} onClick={() => summon.mutate()}>
+          {(task?.activeRuns ?? 0) > 0 ? t('tasks.summonRunning') : t('tasks.summonAgent')}
+        </Button>
+        <Button size="sm" variant="ghost" disabled={(task?.activeRuns ?? 0) > 0 || (!agent && !group) || start.isPending} onClick={() => start.mutate()}>
+          {(task?.activeRuns ?? 0) > 0 || start.isPending ? 'Running...' : t('task.start')}
+        </Button>
+      </div>
+      <label className="mt-2 block text-[11px] text-muted">
+        {t('task.promptOptional')}
+        <Textarea
+          className="mt-1 min-h-[52px]"
+          rows={2}
+          value={extra}
+          onChange={(e) => setExtra(e.target.value)}
+          placeholder={t('task.promptPlaceholder')}
+        />
+      </label>
+      {task?.workType === 'pull_request' && (
         <div className="mt-4">
-          <Markdown>{task?.body || t('task.noDescription')}</Markdown>
+          <PullRequestPanel task={task} />
         </div>
-        <div className="mt-4 overflow-hidden rounded-lg border border-line">
-          <div className="flex items-center justify-between border-b border-line bg-panel/60 px-3 py-2 text-[11px] text-muted">
-            <span>{t('task.activity')} · {t('runs.count', { count: runs.length })}</span>
-            <span>tokens: {tokens}</span>
-          </div>
-          <TaskActivity taskId={id} runs={runs} agentName={agentName} />
+      )}
+      <div className="mt-4">
+        <Markdown>{task?.body || t('task.noDescription')}</Markdown>
+      </div>
+      <div className="mt-4 overflow-hidden rounded-lg border border-line">
+        <div className="flex items-center justify-between border-b border-line bg-panel/60 px-3 py-2 text-[11px] text-muted">
+          <span>{t('task.activity')} · {t('runs.count', { count: runs.length })}</span>
+          <span>tokens: {tokens}</span>
         </div>
-        {!!(platformComments?.items ?? []).length && (
-          <div className="mt-3 rounded-lg border border-line p-3">
-            <p className="text-[11px] text-muted">{t('tasks.platformComments')}</p>
-            {(platformComments?.items ?? []).map((comment) => (
-              <div key={comment.id} className="mt-2 text-[11.5px]">
-                <p className="text-[10.5px] text-muted/70">{comment.author || comment.provider}</p>
-                <Markdown>{comment.body}</Markdown>
-              </div>
-            ))}
-          </div>
-        )}
-      </aside>
-    </div>
+        <TaskActivity taskId={id} runs={runs} agentName={agentName} />
+      </div>
+      {!!(platformComments?.items ?? []).length && (
+        <div className="mt-3 rounded-lg border border-line p-3">
+          <p className="text-[11px] text-muted">{t('tasks.platformComments')}</p>
+          {(platformComments?.items ?? []).map((comment) => (
+            <div key={comment.id} className="mt-2 text-[11.5px]">
+              <p className="text-[10.5px] text-muted/70">{comment.author || comment.provider}</p>
+              <Markdown>{comment.body}</Markdown>
+            </div>
+          ))}
+        </div>
+      )}
+    </Drawer>
   )
 }

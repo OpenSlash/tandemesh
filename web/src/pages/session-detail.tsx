@@ -16,6 +16,7 @@ import { Dialog, DialogContent } from '../components/ui/dialog'
 import { Input } from '../components/ui/input'
 import { TerminalPanel } from '../components/terminal-panel'
 import { Select } from '../components/ui/select'
+import { Textarea } from '../components/ui/textarea'
 
 const INLINE_IMAGE = /!\[([^\]]*)\]\((data:image\/[^)]+)\)/g
 
@@ -1116,12 +1117,12 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
                       <span className="mr-1 text-[9.5px] uppercase text-warn">{comment.status}</span>
                       {editingCommentId === comment.id ? (
                         <div className="mt-1">
-                          <textarea
+                          <Textarea
                             autoFocus
                             value={commentDraft}
                             onChange={(event) => setCommentDraft(event.target.value)}
                             rows={2}
-                            className="w-full resize-none rounded border border-line2 bg-panel px-2 py-1 text-[11px] text-fg"
+                            className="resize-none"
                           />
                           <div className="mt-1 flex justify-end gap-1">
                             <Button size="sm" variant="ghost" onClick={() => setEditingCommentId(null)}>{t('common.cancel')}</Button>
@@ -1174,13 +1175,13 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
                   ))}
                   {editing && (
                     <div className="ml-12 border-l border-line bg-panel2/50 p-2">
-                      <textarea
+                      <Textarea
                         autoFocus
                         value={commentBody}
                         onChange={(event) => setCommentBody(event.target.value)}
                         rows={2}
                         placeholder={`Comment on ${row.file}:${row.line}`}
-                        className="w-full resize-none rounded border border-line2 bg-panel px-2 py-1 text-[11.5px] text-fg"
+                        className="resize-none"
                       />
                       <div className="mt-1 flex justify-end gap-1">
                         <Button size="sm" variant="ghost" onClick={() => setCommentTarget(null)}>{t('common.cancel')}</Button>

@@ -4,6 +4,7 @@ import { Check, MessageSquarePlus, Send } from 'lucide-react'
 import { api, type DiffAnnotation, type Run } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { Button } from './ui/button'
+import { Input } from './ui/input'
 
 type DiffLine = {
   kind: 'add' | 'del' | 'ctx' | 'hunk'
@@ -196,12 +197,12 @@ export function TaskDiffPanel({ taskId, runs }: { taskId: string; runs: Run[] })
                         ))}
                         {isSelected && (
                           <div className="flex gap-1 border-l-2 border-accent2 bg-panel/80 px-2 py-1.5">
-                            <input
+                            <Input
                               autoFocus
                               value={body}
                               onChange={(e) => setBody(e.target.value)}
                               placeholder={t('diff.placeholder')}
-                              className="min-w-0 flex-1 rounded border border-line2 bg-panel px-1.5 py-0.5 font-sans text-[11px] text-fg"
+                              className="h-7 min-w-0 flex-1 font-sans text-[11.5px]"
                               onKeyDown={(e) => {
                                 if (e.key === 'Enter' && body.trim()) add.mutate()
                                 if (e.key === 'Escape') setSelected(null)

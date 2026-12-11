@@ -12,6 +12,7 @@ import { Dialog, DialogContent, DialogTrigger } from '../components/ui/dialog'
 import { AssignmentRulesPanel } from '../components/assignment-rules-panel'
 import { Switch } from '../components/ui/switch'
 import { Select } from '../components/ui/select'
+import { Textarea } from '../components/ui/textarea'
 
 const TRIGGERS = [
   { value: 'any', labelKey: 'automations.triggerAny' },
@@ -239,8 +240,8 @@ export default function AutomationsPage() {
                   </label>
                   <label className="text-[12px] text-muted">
                     {t('common.prompt')}
-                    <textarea
-                      className="mt-1 min-h-20 w-full rounded-md border border-line2 bg-panel px-2 py-1 text-[12px]"
+                    <Textarea
+                      className="mt-1 min-h-20"
                       value={prompt}
                       onChange={(e) => setPrompt(e.target.value)}
                     />

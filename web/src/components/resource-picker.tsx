@@ -7,6 +7,7 @@ import { useWorkspace } from '../lib/workspace'
 import { Input } from './ui/input'
 import { ApiError } from '../lib/errors'
 import { Select } from './ui/select'
+import { Checkbox } from './ui/checkbox'
 
 function useDebounced<T>(value: T, ms = 400) {
   const [debounced, setDebounced] = useState(value)
@@ -182,8 +183,7 @@ export function ResourcePicker({
     const disabled = forceDisabled || Boolean(status)
     return (
       <label key={instance} className={`flex items-start gap-2 rounded px-1.5 py-1 text-[12px] ${disabled ? 'opacity-50' : 'hover:bg-panel2/60'}`}>
-        <input
-          type="checkbox"
+        <Checkbox
           className="mt-0.5"
           checked={status?.here || selected.includes(instance) || (forceDisabled && wholeGroup)}
           disabled={disabled}

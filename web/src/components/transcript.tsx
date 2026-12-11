@@ -14,6 +14,7 @@ import {
 import { useI18n } from '../lib/i18n'
 import { Button } from './ui/button'
 import { cn } from '../lib/utils'
+import { Textarea } from './ui/textarea'
 
 export type TranscriptEntry = {
   id: string
@@ -84,12 +85,12 @@ export function TranscriptBlocks({
             return (
               <div key={key} className="flex justify-end">
                 <div className="w-full max-w-[78%] rounded-2xl border border-line bg-panel2 p-2">
-                  <textarea
+                  <Textarea
                     autoFocus
                     value={draft || message.text}
                     onChange={(event) => setDraft(event.target.value)}
                     rows={3}
-                    className="w-full resize-none rounded border border-line2 bg-panel px-2 py-1.5 text-[12.5px] text-fg"
+                    className="resize-none"
                   />
                   <div className="mt-1 flex justify-end gap-1">
                     <Button size="sm" variant="ghost" onClick={onCancelEdit}>

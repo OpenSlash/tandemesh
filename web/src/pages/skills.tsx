@@ -7,6 +7,7 @@ import { useI18n } from '../lib/i18n'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { Dialog, DialogContent, DialogTrigger } from '../components/ui/dialog'
+import { Textarea } from '../components/ui/textarea'
 
 export default function SkillsPage() {
   const { t } = useI18n()
@@ -136,12 +137,12 @@ export default function SkillsPage() {
                   <Input value={version} onChange={(e) => setVersion(e.target.value)} placeholder={t('skills.version')} />
                   <Input value={tags} onChange={(e) => setTags(e.target.value)} placeholder={t('skills.tags')} />
                 </div>
-                <textarea
+                <Textarea
                   value={body}
                   onChange={(e) => setBody(e.target.value)}
                   rows={8}
                   placeholder={t('skills.body')}
-                  className="w-full rounded-md border border-line2 bg-panel px-2 py-1.5 font-mono text-[12px] text-fg placeholder:text-muted/60"
+                  className="font-mono text-[12px]"
                 />
                 {create.error && <p className="text-[12px] text-err">{String(create.error.message)}</p>}
                 <div className="flex justify-end gap-2">

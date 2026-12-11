@@ -9,6 +9,7 @@ import { Switch } from '../components/ui/switch'
 import { isDesktopRuntime } from '../components/app-topbar'
 import { PlaneForm } from '../components/plane-setup'
 import { confirmAction } from '../components/ui/ask'
+import { Input } from '../components/ui/input'
 
 export default function SettingsPlanePage() {
   const { t } = useI18n()
@@ -160,8 +161,8 @@ function TailscaleSection() {
           <>
             <SettingRow label={t('tailscale.controlServer')}>
               {editable ? (
-                <input
-                  className="w-[260px] rounded-md border border-line bg-panel px-2 py-1 font-mono text-[11px]"
+                <Input
+                  className="h-7 w-[260px] font-mono text-[11.5px]"
                   placeholder={t('tailscale.controlPlaceholder')}
                   value={controlUrl ?? saved?.controlUrl ?? ''}
                   onChange={(event) => setControlUrl(event.target.value)}
@@ -172,8 +173,8 @@ function TailscaleSection() {
             </SettingRow>
             <SettingRow label={t('tailscale.hostname')} hint={t('tailscale.hostnameHint')}>
               {editable ? (
-                <input
-                  className="w-[260px] rounded-md border border-line bg-panel px-2 py-1 font-mono text-[11px]"
+                <Input
+                  className="h-7 w-[260px] font-mono text-[11.5px]"
                   placeholder={desktopPlane?.tailnetName}
                   value={hostname ?? saved?.hostname ?? ''}
                   onChange={(event) => setHostname(event.target.value)}

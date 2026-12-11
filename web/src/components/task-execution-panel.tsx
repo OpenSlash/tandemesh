@@ -10,6 +10,7 @@ import { cn } from '../lib/utils'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { Select } from './ui/select'
+import { Textarea } from './ui/textarea'
 
 const execStates = new Set(['pending', 'ready', 'dispatched', 'completed', 'failed', 'blocked'])
 
@@ -418,12 +419,12 @@ function GateItem({ gate, busy, onResolve, onDiscuss, discussing, initialNote }:
   return (
     <div className="text-[11.5px]">
       <div className="max-h-[28rem] overflow-y-auto"><Markdown>{gate.question}</Markdown></div>
-      <textarea
+      <Textarea
         value={changes}
         onChange={(e) => setChanges(e.target.value)}
         rows={2}
         placeholder={t('task.decisionHint')}
-        className="mt-2 w-full rounded-md border border-line2 bg-panel px-2 py-1.5 text-[12px] text-fg placeholder:text-muted/60 focus:outline-none focus:ring-1 focus:ring-accent2"
+        className="mt-2"
       />
       <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
         {onDiscuss && (

@@ -17,6 +17,8 @@ import { errorMessage } from '../lib/errors'
 import { Switch } from '../components/ui/switch'
 import { Select } from '../components/ui/select'
 import { askText, confirmAction } from '../components/ui/ask'
+import { Checkbox } from '../components/ui/checkbox'
+import { Textarea } from '../components/ui/textarea'
 
 const GROUPS: { kind: Provider['kind']; labelKey: string; icon: typeof Boxes }[] = [
   { kind: 'task', labelKey: 'providers.groupTask', icon: Boxes },
@@ -590,7 +592,7 @@ export default function ProvidersPage() {
         const isTask = provider.kind === 'task'
         const backlinks = provider.features.includes('pullRequests')
         return (
-          <div className="mt-6 space-y-7">
+          <div className="space-y-7">
             <DetailSection title={t('providers.d.connection')}>
               <DetailCard
                 title={t('providers.d.teamTitle', { name: provider.name })}
@@ -935,8 +937,8 @@ export default function ProvidersPage() {
                 <label key={field.key} className="text-[12px] text-muted">
                   {label}{field.required ? ' *' : ''}
                   {field.type === 'textarea' ? (
-                    <textarea
-                      className="mt-1 min-h-20 w-full rounded-md border border-line2 bg-panel px-2 py-1 text-[12px]"
+                    <Textarea
+                      className="mt-1 min-h-20"
                       autoFocus={index === 0}
                       value={value}
                       placeholder={field.placeholder}
@@ -1245,13 +1247,13 @@ export default function ProvidersPage() {
               <div className="flex flex-wrap gap-3">
               {bindingOptions.includes('backlink') && (
               <label className="flex items-center gap-1.5 text-[11px] text-muted">
-                <input type="checkbox" checked={bindingBacklink} onChange={(e) => setBindingBacklink(e.target.checked)} />
+                <Checkbox checked={bindingBacklink} onChange={setBindingBacklink} />
                 {t('providers.prBacklink')}
               </label>
               )}
               {bindingOptions.includes('trustedAuthorsOnly') && (
               <label className="flex items-center gap-1.5 text-[11px] text-muted">
-                <input type="checkbox" checked={bindingTrusted} onChange={(e) => setBindingTrusted(e.target.checked)} />
+                <Checkbox checked={bindingTrusted} onChange={setBindingTrusted} />
                 {t('providers.trustedAuthorsOnly')}
               </label>
               )}
@@ -1359,7 +1361,7 @@ export default function ProvidersPage() {
               </label>
             ))}
             <label className="flex items-center gap-2 text-[12px] text-muted">
-              <input type="checkbox" checked={editEnabled} onChange={(e) => setEditEnabled(e.target.checked)} />
+              <Checkbox checked={editEnabled} onChange={setEditEnabled} />
               {t('providers.enabled')}
             </label>
             {saveEdit.error && <p className="text-[12px] text-err">{String(saveEdit.error.message)}</p>}

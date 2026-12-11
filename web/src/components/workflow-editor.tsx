@@ -6,6 +6,7 @@ import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { WorkflowCanvas } from './workflow-canvas'
 import { WorkflowNodeBuilder } from './workflow-node-builder'
+import { Textarea } from './ui/textarea'
 
 function parseNodes(text: string): WorkflowNode[] {
   try {
@@ -105,8 +106,8 @@ export function WorkflowEditor({
             <WorkflowNodeBuilder nodes={parseNodes(nodesText)} onChange={(next) => onNodes(JSON.stringify(next, null, 2))} />
             <details className="mt-4">
               <summary className="cursor-pointer text-[10.5px] uppercase tracking-wider text-muted">{t('workflows.json')}</summary>
-              <textarea
-                className="mt-2 min-h-52 w-full rounded-md border border-line2 bg-panel p-2 font-mono text-[11px]"
+              <Textarea
+                className="mt-2 min-h-52 p-2 font-mono text-[12px]"
                 value={nodesText}
                 onChange={(e) => onNodes(e.target.value)}
               />

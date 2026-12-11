@@ -5,6 +5,7 @@ import { useI18n } from '../lib/i18n'
 import { useWorkspace } from '../lib/workspace'
 import { Button } from '../components/ui/button'
 import { AgentTabs } from '../components/agent-tabs'
+import { Textarea } from '../components/ui/textarea'
 
 /** Plain text every agent in the workspace reads before a task, alone or in a group. */
 export default function AgentInstructionsPage() {
@@ -34,8 +35,7 @@ export default function AgentInstructionsPage() {
           if (changed) save.mutate()
         }}
       >
-        <textarea
-          className="w-full rounded-md border border-line2 bg-panel px-2 py-1.5 text-[12.5px] text-fg placeholder:text-muted/60 focus:outline-none focus:ring-1 focus:ring-accent2"
+        <Textarea
           rows={14}
           maxLength={16384}
           value={text}

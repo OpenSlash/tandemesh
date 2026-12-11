@@ -15,11 +15,9 @@ import { AgentTabs } from '../components/agent-tabs'
 import { GroupFlowEditor } from '../components/group-flow-editor'
 import { Select } from '../components/ui/select'
 import { confirmAction } from '../components/ui/ask'
+import { Textarea } from '../components/ui/textarea'
 
 const ROLES = ['lead', 'implementer', 'reviewer'] as const
-const textarea =
-  'mt-1 w-full rounded-md border border-line2 bg-panel px-2 py-1.5 text-[12.5px] text-fg placeholder:text-muted/60 focus:outline-none focus:ring-1 focus:ring-accent2'
-
 export default function GroupsPage() {
   const { t } = useI18n()
   const { workspaceId } = useWorkspace()
@@ -76,8 +74,8 @@ export default function GroupsPage() {
               </label>
               <label className="text-[12px] text-muted">
                 {t('groups.instructions')}
-                <textarea
-                  className={textarea}
+                <Textarea
+                  className="mt-1"
                   rows={5}
                   value={description}
                   placeholder={t('groups.instructionsPlaceholder')}
@@ -251,7 +249,7 @@ function GroupDetail({ group, onDeleted }: { group: Group; onDeleted: () => void
           <div className="mt-3 text-[12px] text-muted">
             {t('groups.instructions')}
             <CharterEditor
-              className={textarea}
+              className="mt-1"
               rows={6}
               value={description}
               placeholder={t('groups.instructionsPlaceholder')}

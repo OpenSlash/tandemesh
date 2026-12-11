@@ -14,6 +14,8 @@ import { AgentTabs } from '../components/agent-tabs'
 import { isLocalHost } from '../lib/hosts'
 import { Picker, Select } from '../components/ui/select'
 import { confirmAction } from '../components/ui/ask'
+import { Checkbox } from '../components/ui/checkbox'
+import { Textarea } from '../components/ui/textarea'
 
 const MODEL_OPTIONS: Record<string, string[]> = {
   claude: ['claude-sonnet-4-5', 'claude-opus-4-1', 'claude-haiku-4-5'],
@@ -245,8 +247,8 @@ export default function AgentsPage() {
             </label>
             <label className="text-[12px] text-muted">
               {t('agents.instructions')}
-              <textarea
-                className="mt-1 min-h-24 w-full rounded-md border border-line2 bg-panel px-2 py-1 text-[12px] leading-5"
+              <Textarea
+                className="mt-1 min-h-24"
                 value={editInstructions}
                 onChange={(e) => setEditInstructions(e.target.value)}
                 placeholder={t('agents.instructionsPlaceholder')}
@@ -273,8 +275,8 @@ export default function AgentsPage() {
             </label>
             <label className="text-[12px] text-muted">
               {t('agents.env')}
-              <textarea
-                className="mt-1 min-h-24 w-full rounded-md border border-line2 bg-panel px-2 py-1 font-mono text-[11px]"
+              <Textarea
+                className="mt-1 min-h-24 font-mono text-[12px]"
                 value={editEnv}
                 onChange={(e) => setEditEnv(e.target.value)}
                 placeholder={'SERVICE_API_KEY=...\nANOTHER_KEY=...'}
@@ -400,8 +402,8 @@ export function NewAgentDialog({ trigger, onCreated }: { trigger: ReactNode; onC
           </label>
           <label className="text-[12px] text-muted">
             {t('agents.instructions')}
-            <textarea
-              className="mt-1 min-h-24 w-full rounded-md border border-line2 bg-panel px-2 py-1 text-[12px] leading-5"
+            <Textarea
+              className="mt-1 min-h-24"
               value={instructions}
               onChange={(e) => setInstructions(e.target.value)}
               placeholder={t('agents.instructionsPlaceholder')}
@@ -459,15 +461,13 @@ function WorkspacePicker({
             key={workspace.id}
             className="flex cursor-pointer items-center gap-1.5 rounded px-1.5 py-1 text-[11.5px] text-muted hover:text-fg"
           >
-            <input
-              type="checkbox"
+            <Checkbox
               checked={checked}
               onChange={() =>
                 onChange(
                   checked ? value.filter((id) => id !== workspace.id) : [...value, workspace.id],
                 )
               }
-              className="accent-fg"
             />
             {workspace.name}
           </label>
