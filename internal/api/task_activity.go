@@ -2,7 +2,9 @@ package api
 
 import (
 	"context"
+	"maps"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"time"
@@ -76,12 +78,14 @@ func (s *Server) taskActivity(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, run := range runs {
-		runEvents, err := s.store.ListEvents(r.Context(), run.ID, 0)
+		var runEvents []domain.Event
+		if milestones {
+			runEvents, err = s.store.ListEventsOfTypes(r.Context(), run.ID, slices.Collect(maps.Keys(milestoneTypes))...)
+		} else {
+			runEvents, err = s.store.ListEventsTail(r.Context(), run.ID, 200)
+		}
 		if err != nil {
 			continue
-		}
-		if !milestones && len(runEvents) > 200 {
-			runEvents = runEvents[len(runEvents)-200:]
 		}
 		for _, ev := range runEvents {
 			if !keep(ev.Type) {

@@ -32,28 +32,13 @@ func (s *Server) runTranscript(w http.ResponseWriter, r *http.Request) {
 		limit = 120
 	}
 	before, _ := strconv.Atoi(r.URL.Query().Get("before"))
-	var events []domain.Event
-	if before > 0 {
-		events, err = s.store.ListEventsBefore(r.Context(), run.ID, before, limit)
-	} else {
-		events, err = s.store.ListEventsTail(r.Context(), run.ID, limit)
-	}
+	events, err := s.store.ListTranscriptEvents(r.Context(), run.ID, before, limit)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 		return
 	}
-	hasComplete := false
-	for _, ev := range events {
-		if ev.Type == "agent.message.complete" {
-			hasComplete = true
-			break
-		}
-	}
 	blocks := make([]transcriptBlock, 0, len(events))
 	for _, ev := range events {
-		if hasComplete && ev.Type == "agent.message" {
-			continue
-		}
 		block := aggregateEvent(ev)
 		if block == nil {
 			continue

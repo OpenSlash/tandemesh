@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -1289,6 +1290,30 @@ func (s *Store) ListEvents(ctx context.Context, runID string, after int) ([]doma
 		out = append(out, ev)
 	}
 	return out, rows.Err()
+}
+
+// ListEventsOfTypes returns a run's events of the given types, oldest first,
+// however much its agent wrote in between.
+func (s *Store) ListEventsOfTypes(ctx context.Context, runID string, types ...string) ([]domain.Event, error) {
+	args := []any{runID}
+	for _, typ := range types {
+		args = append(args, typ)
+	}
+	marks := strings.TrimSuffix(strings.Repeat("?,", len(types)), ",")
+	return s.listEventsQuery(ctx, `SELECT run_id, seq, ts_ms, type, payload FROM run_events WHERE run_id = ? AND type IN (`+marks+`) ORDER BY seq DESC`, args...)
+}
+
+// ListTranscriptEvents returns a run's newest events, older than before when
+// it is set, in chronological order. It leaves out the pieces of messages
+// that were later recorded whole, which would crowd out everything else.
+func (s *Store) ListTranscriptEvents(ctx context.Context, runID string, before, limit int) ([]domain.Event, error) {
+	if before <= 0 {
+		before = math.MaxInt32
+	}
+	return s.listEventsQuery(ctx, `SELECT run_id, seq, ts_ms, type, payload FROM run_events
+		WHERE run_id = ? AND seq < ? AND (type <> 'agent.message' OR seq > (
+			SELECT COALESCE(MAX(seq), 0) FROM run_events WHERE run_id = ? AND type = 'agent.message.complete'))
+		ORDER BY seq DESC LIMIT ?`, runID, before, runID, limit)
 }
 
 // ListEventsTail returns the newest events in chronological order.

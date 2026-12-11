@@ -407,7 +407,7 @@ func (s *Server) sessionDiff(w http.ResponseWriter, r *http.Request) {
 	}
 	for ri := len(runs) - 1; ri >= 0; ri-- {
 		run := runs[ri]
-		events, err := s.store.ListEvents(r.Context(), run.ID, 0)
+		events, err := s.store.ListEventsOfTypes(r.Context(), run.ID, "workspace.diff")
 		if err != nil {
 			writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 			return
