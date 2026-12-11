@@ -137,12 +137,17 @@ export default function TasksPage() {
   const applyView = (id: string) => {
     setActiveView(id)
     const view = views.find((v) => v.id === id)
-    if (!view) return
-    setStatus(view.filters.status ?? '')
-    setLabel(view.filters.label ?? '')
-    setAgent(view.filters.agent ?? '')
-    setIteration(view.filters.iteration ?? '')
-    setType(view.filters.type ?? '')
+    if (id && !view) return
+    // No view is every task, so what a view does not hold goes too.
+    if (!view) {
+      setProvider('')
+      setUnassigned(false)
+    }
+    setStatus(view?.filters.status ?? '')
+    setLabel(view?.filters.label ?? '')
+    setAgent(view?.filters.agent ?? '')
+    setIteration(view?.filters.iteration ?? '')
+    setType(view?.filters.type ?? '')
   }
 
   const { data: iterationsData } = useQuery({
@@ -298,10 +303,11 @@ export default function TasksPage() {
         <div className="flex flex-wrap items-center gap-2">
           <Picker
             size="sm"
+            name={t('tasks.views')}
             value={activeView}
             onChange={(id) => (id === NEW_VIEW ? setSaveOpen(true) : applyView(id))}
             options={[
-              { value: '', label: t('tasks.views') },
+              { value: '', label: t('common.all') },
               ...views.map((v) => ({ value: v.id, label: v.name })),
               { value: NEW_VIEW, label: t('tasks.saveView'), icon: <Plus className="h-3.5 w-3.5 text-muted" />, divided: true },
             ]}
@@ -379,11 +385,12 @@ export default function TasksPage() {
           </Dialog>
           <Select
             size="sm"
+            name={t('tasks.filterSource')}
             value={provider}
             onChange={setProvider}
             icon={sourceIcon}
           >
-            <option value="">{t('tasks.filterSource')}</option>
+            <option value="">{t('common.all')}</option>
             {sources.map((source) => (
               <option key={source} value={source}>
                 {sourceName(source)}
@@ -392,20 +399,22 @@ export default function TasksPage() {
           </Select>
           <Select
             size="sm"
+            name={t('tasks.filterType')}
             value={type}
             onChange={setType}
             icon={typeIcon}
           >
-            <option value="">{t('tasks.filterType')}</option>
+            <option value="">{t('common.all')}</option>
             <option value="issue">{t('tasks.typeIssue')}</option>
             <option value="pull_request">{t('tasks.typePullRequest')}</option>
           </Select>
           <Select
             size="sm"
+            name={t('nav.iterations')}
             value={iteration}
             onChange={setIteration}
           >
-            <option value="">{t('nav.iterations')}</option>
+            <option value="">{t('common.all')}</option>
             {iterations.map((it) => (
               <option key={it.id} value={it.id}>
                 {it.name}
@@ -418,8 +427,8 @@ export default function TasksPage() {
             placeholder={t('tasks.filterLabel')}
             className="h-7 w-[120px] text-[11.5px]"
           />
-          <Select size="sm" value={agent} onChange={setAgent} icon={agentIcon}>
-            <option value="">{t('tasks.agent')}</option>
+          <Select size="sm" name={t('tasks.agent')} value={agent} onChange={setAgent} icon={agentIcon}>
+            <option value="">{t('common.all')}</option>
             {agent && !agentsData?.items.some((a) => a.id === agent) && <option value={agent}>{agentName(agent)}</option>}
             {(agentsData?.items ?? []).map((a) => (
               <option key={a.id} value={a.id}>

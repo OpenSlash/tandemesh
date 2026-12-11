@@ -37,6 +37,11 @@ interface PickerProps {
   className?: string
   style?: CSSProperties
   placeholder?: string
+  /**
+   * For filters: what is chosen here. The button always says it, followed by
+   * the choice unless that is the empty one, which stands for no filter.
+   */
+  name?: string
   ariaLabel?: string
   title?: string
   /** md for forms, sm for filters and toolbars. */
@@ -65,6 +70,7 @@ export function Picker({
   className,
   style,
   placeholder,
+  name,
   ariaLabel,
   title,
   size = 'md',
@@ -241,8 +247,9 @@ export function Picker({
           compact ? 'h-7 text-muted hover:bg-panel2 hover:text-fg' : 'border border-line2 bg-panel',
         )}
       >
+        {name && <span className={cn('shrink-0', value && 'text-muted')}>{name}</span>}
         {selected?.icon}
-        <span className="truncate">{selected?.label ?? placeholder ?? ''}</span>
+        {(!name || value) && <span className="truncate">{selected?.label ?? placeholder ?? ''}</span>}
         {(selected?.detail || selected?.hint) && (
           <span className="truncate text-[11px] text-muted">{selected.detail ?? selected.hint}</span>
         )}
