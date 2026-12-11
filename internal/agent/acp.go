@@ -250,7 +250,7 @@ func (a *ACP) open(runCtx context.Context, spec Spec, emit Emitter, handlers acp
 	}
 
 	negotiated, caps, err := acp.Initialize(runCtx, client, a.cfg.Protocol, clientInfo)
-	if errors.Is(err, acp.ErrClosed) {
+	if agentGone(err) {
 		// "connection closed: EOF" says nothing; say what exited and why.
 		msg := startupFailure(cmd, waitExit(cmd, 2*time.Second), stderr.String())
 		return fail(Result{Status: "failed", Code: "E_AGENT_START", Message: msg})

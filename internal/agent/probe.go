@@ -48,7 +48,7 @@ func ProbeACP(ctx context.Context, spec ACPBackendSpec, timeout time.Duration) (
 	// No handlers: the agent's requests are refused while probing.
 	client := acp.NewClient(stdin, stdout, acp.Handlers{})
 	_, caps, err := acp.Initialize(ctx, client, "auto", clientInfo)
-	if errors.Is(err, acp.ErrClosed) {
+	if agentGone(err) {
 		return ProbeResult{}, errors.New(startupFailure(cmd, waitExit(cmd, 2*time.Second), stderr.String()))
 	}
 	_ = cmd.Process.Kill()
@@ -67,6 +67,13 @@ type ProbeResult struct {
 	// LoadSession is whether the agent can continue an earlier session, so
 	// an interrupted run resumes; nil when it did not answer in time.
 	LoadSession *bool
+}
+
+// agentGone reports whether err means the agent's process ended. Writing to
+// one that is already gone fails on the pipe, before its closed output shows.
+func agentGone(err error) bool {
+	var pipe *os.PathError
+	return errors.Is(err, acp.ErrClosed) || errors.As(err, &pipe)
 }
 
 // waitExit waits for an agent that closed its output to exit.

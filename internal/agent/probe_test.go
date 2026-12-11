@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
@@ -155,5 +156,20 @@ func TestProbesThatFailAtOnceDoNotRace(t *testing.T) {
 		if len(det.Backends) != 0 {
 			t.Fatalf("backends left after every probe failed: %v", det.Backends)
 		}
+	}
+}
+
+func TestAgentGoneWhenItsPipeBroke(t *testing.T) {
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = r.Close()
+	defer w.Close()
+	if _, err := w.Write([]byte("x")); !agentGone(fmt.Errorf("initialize: %w", err)) {
+		t.Fatalf("%v is not seen as the agent having gone", err)
+	}
+	if agentGone(errors.New("refused")) {
+		t.Fatal("an answer is seen as the agent having gone")
 	}
 }
