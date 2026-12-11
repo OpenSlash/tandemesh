@@ -39,6 +39,7 @@ func (s *Server) publishGroupWork(ctx context.Context, gr *domain.GroupRun) {
 	}
 	fail := func(reason string) {
 		gr.PublishError = reason
+		s.notifyGroupUnpublished(ctx, gr)
 		s.addTeamNote(ctx, gr.TaskID, "Tandemesh", "The work was not published: "+reason)
 	}
 	run, err := s.store.GetRun(ctx, gr.WorktreeRunID)
@@ -195,7 +196,7 @@ func (s *Server) groupPublished(ctx context.Context, job *domain.GitJob, status,
 		} else if status == "succeeded" && out.URL != "" {
 			gr.PullRequest = out.URL
 			s.addTeamNote(ctx, gr.TaskID, "Tandemesh", fmt.Sprintf("Draft pull request opened: %s\nReview it and merge it when it is ready; Tandemesh never merges.", out.URL))
-			s.commentGroupResult(ctx, gr, "**"+brand.Name+" 小组已开草稿 PR**："+out.URL+"\n\n"+s.groupSummary(ctx, gr))
+			s.reportGroupResult(ctx, gr, "**"+brand.Name+" 小组已开草稿 PR**："+out.URL+"\n\n"+s.groupSummary(ctx, gr))
 		} else {
 			if errMsg == "" {
 				errMsg = "no pull request was opened"
@@ -210,9 +211,12 @@ func (s *Server) groupPublished(ctx context.Context, job *domain.GitJob, status,
 			}
 			gr.PublishError = errMsg
 			s.addTeamNote(ctx, gr.TaskID, "Tandemesh", "The work stayed on its branch and was not published: "+errMsg)
-			// No change is a result worth telling; a failed push is not.
+			// No change is a result like any other; a failed push is for a
+			// person to sort out.
 			if strings.Contains(errMsg, "changed no code") {
-				s.commentGroupResult(ctx, gr, "**"+brand.Name+" 小组结果**：没有改动代码，未开 PR。\n\n"+s.groupSummary(ctx, gr))
+				s.reportGroupResult(ctx, gr, "**"+brand.Name+" 小组结果**：没有改动代码，未开 PR。\n\n"+s.groupSummary(ctx, gr))
+			} else {
+				s.notifyGroupUnpublished(ctx, gr)
 			}
 		}
 		if err := s.store.UpdateGroupRun(ctx, gr); err != nil {
@@ -243,9 +247,9 @@ func (s *Server) pullRequestUpdated(ctx context.Context, gr *domain.GroupRun, re
 	}
 	if commit != "" && strings.HasPrefix(before, commit) {
 		s.addTeamNote(ctx, gr.TaskID, "Tandemesh", "The group changed no code on the pull request.")
-		s.commentGroupResult(ctx, gr, "**"+brand.Name+" 小组结果**：没有改动代码。\n\n"+s.groupSummary(ctx, gr))
+		s.reportGroupResult(ctx, gr, "**"+brand.Name+" 小组结果**：没有改动代码。\n\n"+s.groupSummary(ctx, gr))
 		return
 	}
 	s.addTeamNote(ctx, gr.TaskID, "Tandemesh", fmt.Sprintf("Pushed %s to %s. Review it and merge it when it is ready; Tandemesh never merges.", commit, task.URL))
-	s.commentGroupResult(ctx, gr, "**"+brand.Name+" 小组已推送修改**："+commit+"\n\n"+s.groupSummary(ctx, gr))
+	s.reportGroupResult(ctx, gr, "**"+brand.Name+" 小组已推送修改**："+commit+"\n\n"+s.groupSummary(ctx, gr))
 }

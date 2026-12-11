@@ -1893,6 +1893,7 @@ paths:
   /api/v1/notifications:
     get:
       summary: List notifications, newest first
+      description: Work that is done. What waits on a person is under /api/v1/attention.
       parameters:
         - { name: workspaceId, in: query, required: true, description: "Workspace id, or all", schema: { type: string } }
         - { name: unread, in: query, schema: { type: string, enum: ["1"] } }

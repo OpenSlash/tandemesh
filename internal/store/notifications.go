@@ -78,12 +78,15 @@ func (s *Store) CloseNotificationsWithPrefix(ctx context.Context, prefix string)
 }
 
 // ListNotifications returns one page of notifications in the workspaces,
-// newest first.
+// newest first, of the given types only when there are any.
 // user sees notifications addressed to them and those addressed to no one.
-func (s *Store) ListNotifications(ctx context.Context, workspaces []string, user string, unreadOnly bool, p Page) ([]*domain.Notification, string, error) {
+func (s *Store) ListNotifications(ctx context.Context, workspaces []string, user string, unreadOnly bool, p Page, types ...string) ([]*domain.Notification, string, error) {
 	var args []any
 	where := []string{inClause("workspace_id", workspaces, &args), "(user_id = '' OR user_id = ?)"}
 	args = append(args, user)
+	if len(types) > 0 {
+		where = append(where, inClause("type", types, &args))
+	}
 	if unreadOnly {
 		where = append(where, "read_at_ms = 0")
 	}
@@ -126,7 +129,10 @@ func (s *Store) MarkNotificationRead(ctx context.Context, id string) error {
 	return err
 }
 
-func (s *Store) MarkAllNotificationsRead(ctx context.Context, workspaceID string) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE notifications SET read_at_ms = ? WHERE workspace_id = ? AND read_at_ms = 0`, ms(time.Now()), workspaceID)
+// MarkAllNotificationsRead marks a workspace's notifications of the given
+// types read.
+func (s *Store) MarkAllNotificationsRead(ctx context.Context, workspaceID string, types ...string) error {
+	args := []any{ms(time.Now()), workspaceID}
+	_, err := s.db.ExecContext(ctx, `UPDATE notifications SET read_at_ms = ? WHERE workspace_id = ? AND read_at_ms = 0 AND `+inClause("type", types, &args), args...)
 	return err
 }

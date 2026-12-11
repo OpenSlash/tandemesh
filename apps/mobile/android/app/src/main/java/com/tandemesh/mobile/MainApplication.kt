@@ -15,6 +15,7 @@ class MainApplication : Application(), ReactApplication {
       context = applicationContext,
       packageList =
         PackageList(this).packages.apply {
+          add(TandemeshDevicePackage())
           tailnetPackage()?.let { add(it) }
         },
     )

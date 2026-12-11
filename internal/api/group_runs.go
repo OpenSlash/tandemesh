@@ -274,7 +274,7 @@ func (s *Server) advanceGroupRun(ctx context.Context, id string) {
 		// open (groupPublished); the rest as soon as the group finishes.
 		if gr.Status == domain.GroupRunSucceeded && (gr.Kind == domain.GroupKindInvestigate || gr.WorktreeRunID == "" || s.readsOnly(ctx, gr)) {
 			t, _ := s.loadTeam(ctx, gr.GroupID)
-			s.commentGroupResult(ctx, gr, s.groupConclusion(ctx, gr, t))
+			s.reportGroupResult(ctx, gr, s.groupConclusion(ctx, gr, t))
 		}
 		if err := s.store.UpdateGroupRun(ctx, gr); err != nil {
 			s.log.Warn("save group run", "groupRun", gr.ID, "err", err)

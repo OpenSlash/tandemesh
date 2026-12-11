@@ -138,16 +138,32 @@ func (s *Server) notifyRunFailed(ctx context.Context, run *domain.Run, message s
 // notifyGroupFailed tells the workspace a group stopped without finishing,
 // such as a review that still asks for changes after its last round.
 func (s *Server) notifyGroupFailed(ctx context.Context, gr *domain.GroupRun) {
-	title := gr.TaskID
-	if task, err := s.store.GetTask(ctx, gr.TaskID); err == nil && task != nil && task.Title != "" {
-		title = task.Title
-	}
+	title := s.taskTitle(ctx, gr.TaskID)
 	link := "/tasks/" + gr.TaskID
 	s.openAttention(ctx, &domain.Notification{
 		WorkspaceID: gr.WorkspaceID, Type: "group.failed",
 		Title: "小组未完成：" + title, Body: gr.Error, Link: link,
 		DedupeKey: groupFailedKey(gr.TaskID),
 	}, fmt.Sprintf("A group stopped without finishing: %s\n%s\n%s", title, truncate(gr.Error, 300), s.cfg.ExternalURL()+link))
+}
+
+// notifyGroupUnpublished tells the workspace a group finished but its work
+// is still on the machine.
+func (s *Server) notifyGroupUnpublished(ctx context.Context, gr *domain.GroupRun) {
+	link := "/tasks/" + gr.TaskID
+	title := s.taskTitle(ctx, gr.TaskID)
+	s.openAttention(ctx, &domain.Notification{
+		WorkspaceID: gr.WorkspaceID, Type: "group.failed",
+		Title: "小组已完成，但改动没能推送：" + title, Body: gr.PublishError, Link: link,
+		DedupeKey: groupFailedKey(gr.TaskID),
+	}, fmt.Sprintf("A group finished, but its work was not published: %s\n%s\n%s", title, truncate(gr.PublishError, 300), s.cfg.ExternalURL()+link))
+}
+
+func (s *Server) taskTitle(ctx context.Context, taskID string) string {
+	if task, err := s.store.GetTask(ctx, taskID); err == nil && task != nil && task.Title != "" {
+		return task.Title
+	}
+	return taskID
 }
 
 func groupFailedKey(taskID string) string { return "failed:group:" + taskID }
@@ -197,6 +213,7 @@ func (s *Server) runFinished(ctx context.Context, run *domain.Run, status domain
 	if status == domain.RunFailed {
 		s.notifyRunFailed(ctx, run, message)
 	} else {
+		s.noticeRunDone(ctx, run)
 		s.runSucceeded(ctx, run)
 	}
 }

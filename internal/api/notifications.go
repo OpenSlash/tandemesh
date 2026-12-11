@@ -10,6 +10,16 @@ import (
 	"github.com/OpenSlash/tandemesh/internal/domain"
 )
 
+// Notifications of these types only inform: work is done. All others also
+// wait on a person, so Needs you lists them, until they are dealt with.
+const (
+	noticeRunDone       = "run.succeeded"
+	noticeGroupDone     = "group.succeeded"
+	noticeTerminalError = "terminal.error"
+)
+
+var noticeTypes = []string{noticeRunDone, noticeGroupDone, noticeTerminalError}
+
 func (s *Server) pushNotification(ctx context.Context, workspaceID, typ, title, body, link string) {
 	if workspaceID == "" {
 		return
@@ -37,7 +47,7 @@ func (s *Server) listNotifications(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	items, next, err := s.store.ListNotifications(r.Context(), scope, s.actingUser(r), r.URL.Query().Get("unread") == "1", pageOf(r))
+	items, next, err := s.store.ListNotifications(r.Context(), scope, s.actingUser(r), r.URL.Query().Get("unread") == "1", pageOf(r), noticeTypes...)
 	if err != nil {
 		writeListErr(w, err)
 		return
@@ -69,7 +79,7 @@ func (s *Server) markAllNotificationsRead(w http.ResponseWriter, r *http.Request
 			if !s.allowWorkspace(r.Context(), workspace.ID) {
 				continue
 			}
-			_ = s.store.MarkAllNotificationsRead(r.Context(), workspace.ID)
+			_ = s.store.MarkAllNotificationsRead(r.Context(), workspace.ID, noticeTypes...)
 		}
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 		return
@@ -77,7 +87,7 @@ func (s *Server) markAllNotificationsRead(w http.ResponseWriter, r *http.Request
 	if !s.requireWorkspace(w, r, workspaceID) {
 		return
 	}
-	if err := s.store.MarkAllNotificationsRead(r.Context(), workspaceID); err != nil {
+	if err := s.store.MarkAllNotificationsRead(r.Context(), workspaceID, noticeTypes...); err != nil {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 		return
 	}

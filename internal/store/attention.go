@@ -87,7 +87,7 @@ func (s *Store) ListAttention(ctx context.Context, workspaces []string) ([]*doma
 	SELECT CASE n.type WHEN 'plan.confirm' THEN 'confirm' ELSE 'failed' END, n.id, n.created_at_ms, n.workspace_id,
 			'', '', '', n.title, n.user_id, '', '', SUBSTR(n.link, 8)
 		FROM notifications n
-		WHERE n.type IN ('plan.confirm', 'group.failed') AND n.link LIKE '/tasks/%' AND n.read_at_ms = 0
+		WHERE n.type IN ('plan.confirm', 'group.failed', 'dispatch.failed') AND n.link LIKE '/tasks/%' AND n.read_at_ms = 0
 			AND ` + inClause("n.workspace_id", workspaces, &args) + `
 	ORDER BY 3 ASC, 2 ASC`
 	rows, err := s.db.QueryContext(ctx, q, args...)
@@ -119,6 +119,15 @@ func (s *Store) ListAttention(ctx context.Context, workspaces []string) ([]*doma
 		}
 	}
 	return out, nil
+}
+
+// Recovered reports whether the automation's run before this one failed.
+func (s *Store) Recovered(ctx context.Context, run *domain.Run) (bool, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM runs WHERE automation_id = ? AND status = ?
+		AND created_at_ms = (SELECT MAX(created_at_ms) FROM runs WHERE automation_id = ? AND id <> ? AND status IN (?, ?))`,
+		run.AutomationID, string(domain.RunFailed), run.AutomationID, run.ID, string(domain.RunSucceeded), string(domain.RunFailed)).Scan(&n)
+	return n > 0, err
 }
 
 // FailStreak counts an automation's failed runs since its last success.

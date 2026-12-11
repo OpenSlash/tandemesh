@@ -537,7 +537,7 @@ func TestGroupFollowsItsOwnFlow(t *testing.T) {
 	if done.Status != domain.GroupRunFailed || done.Round != 0 || !strings.Contains(done.Error, "rename the test") || done.PublishJobID != "" {
 		t.Fatalf("done = %+v", done)
 	}
-	items, _, err := st.ListNotifications(ctx, []string{done.WorkspaceID}, "", true, store.Page{Limit: 10})
+	items, _, err := st.ListNotifications(ctx, []string{done.WorkspaceID}, "", true, store.Page{Limit: 10}, "group.failed")
 	if err != nil || len(items) == 0 || items[0].Type != "group.failed" {
 		t.Fatalf("notifications = %+v err=%v", items, err)
 	}

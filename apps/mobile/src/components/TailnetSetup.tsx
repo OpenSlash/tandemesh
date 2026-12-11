@@ -12,9 +12,10 @@ import {
 } from '../lib/tailnet'
 import { Button } from './Button'
 
-// Turns the built-in Tailscale node on and off and walks through its login.
+// Turns the built-in Tailscale node on and off and walks through its login, as plain
+// content for a page of its own (settings, pairing) under that page's title.
 // Renders nothing on builds without the node.
-export function TailnetCard({ style }: { style?: StyleProp<ViewStyle> }) {
+export function TailnetSetup({ style }: { style?: StyleProp<ViewStyle> }) {
   const { t } = useI18n()
   const { colors } = useTheme()
   const styles = useMemo(() => makeStyles(colors), [colors])
@@ -55,8 +56,7 @@ export function TailnetCard({ style }: { style?: StyleProp<ViewStyle> }) {
 
   const on = status.state !== 'off'
   return (
-    <View style={[styles.card, style]}>
-      <Text style={styles.label}>{t('tailnet.title')}</Text>
+    <View style={[styles.root, style]}>
       <Text style={styles.hint}>{t('tailnet.hint')}</Text>
       {status.state === 'starting' ? <Text style={styles.value}>{t('tailnet.starting')}</Text> : null}
       {status.state === 'needs_login' ? (
@@ -66,7 +66,6 @@ export function TailnetCard({ style }: { style?: StyleProp<ViewStyle> }) {
             <Button
               label={t('tailnet.signIn')}
               variant="primary"
-              size="sm"
               onPress={() => void Linking.openURL(status.loginUrl ?? '')}
               style={styles.button}
             />
@@ -94,7 +93,6 @@ export function TailnetCard({ style }: { style?: StyleProp<ViewStyle> }) {
       <Button
         label={on ? t('tailnet.turnOff') : t('tailnet.turnOn')}
         variant={on ? 'secondary' : 'primary'}
-        size="sm"
         loading={busy}
         disabled={busy}
         onPress={() => void run(on ? stopTailnet : () => startTailnet(controlUrl))}
@@ -107,11 +105,10 @@ export function TailnetCard({ style }: { style?: StyleProp<ViewStyle> }) {
 
 const makeStyles = (c: ThemeColors) =>
   StyleSheet.create({
-    card: { marginHorizontal: 16, marginTop: 16, borderRadius: 8, borderWidth: 1, borderColor: c.line, backgroundColor: c.panel, padding: 14, gap: 4 },
-    label: { color: c.muted, fontSize: 10, textTransform: 'uppercase', letterSpacing: 1, marginTop: 6 },
-    hint: { color: c.muted, fontSize: 12 },
-    value: { color: c.fg, fontSize: 13, marginTop: 6 },
-    ok: { color: c.ok, fontSize: 13, marginTop: 6 },
+    root: { gap: 4 },
+    hint: { color: c.muted, fontSize: 14, lineHeight: 20 },
+    value: { color: c.fg, fontSize: 14, marginTop: 10 },
+    ok: { color: c.ok, fontSize: 14, marginTop: 10 },
     error: { color: c.err, fontSize: 12, marginTop: 6 },
     input: {
       marginTop: 8,
@@ -121,8 +118,8 @@ const makeStyles = (c: ThemeColors) =>
       backgroundColor: c.panel2,
       color: c.fg,
       paddingHorizontal: 12,
-      paddingVertical: 9,
-      fontSize: 13,
+      paddingVertical: 11,
+      fontSize: 15,
     },
-    button: { marginTop: 10, alignSelf: 'flex-start' },
+    button: { marginTop: 14 },
   })

@@ -15,8 +15,9 @@ it; allow installing apps from your browser or file manager when Android asks. T
 
 1. On the desktop or in the web panel open **Settings → Mobile devices** and choose
    **Generate code**. The code is valid for five minutes and works once.
-2. In the app choose **Scan pairing QR code** and point the camera at the code. Or type the
-   address and code shown under the QR code.
+2. In the app choose **Scan pairing QR code** and point the camera at the code. When the camera
+   cannot scan it, choose **Enter address and code** and type the address and code shown under
+   the QR code, or paste the pairing link into the address field.
 
 The QR code carries every address the plane can be reached at: its LAN addresses, a Tailscale
 address when the computer is on a tailnet, and the configured public URL if there is one. The
@@ -31,8 +32,8 @@ turn it on later in **Settings → Privacy & Security → Local Network**.
 When the plane runs its [built-in Tailscale node](plane.md#reach-the-plane-over-tailscale-without-the-tailscale-app),
 the iOS, Android and HarmonyOS apps can join the tailnet themselves, with no Tailscale app and no VPN:
 
-1. On the pairing screen, or later in **Settings**, open **Tailscale (built in)** and choose
-   **Turn on**. For Headscale, enter its URL first.
+1. On the pairing screen choose **Connect over Tailscale**, or later open **Settings →
+   Tailscale (built in)**, and choose **Turn on**. For Headscale, enter its URL first.
 2. Choose **Sign in to Tailscale** and approve the phone in the browser. The card then says
    **On the tailnet**.
 3. Pair as usual. The plane's tailnet address in the QR code is now reachable.
@@ -132,7 +133,8 @@ web app (**Assistant** in the sidebar).
 ## Notifications
 
 The bell at the top right of each tab opens the notification centre for the current workspace;
-its badge counts unread notifications.
+its badge counts unread notifications. They tell of work that is done; what waits on you is under
+**Needs you**.
 
 ## Machines and usage
 

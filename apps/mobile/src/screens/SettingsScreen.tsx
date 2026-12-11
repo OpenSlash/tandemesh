@@ -5,7 +5,7 @@ import { useConnection } from '../components/ConnectionGate'
 import { HostList } from '../components/HostList'
 import { MachineList, UsageView } from '../components/PlaneOverview'
 import { SectionHeader } from '../components/Row'
-import { TailnetCard } from '../components/TailnetCard'
+import { TailnetSetup } from '../components/TailnetSetup'
 import { useI18n, type Lang, type TranslationKey } from '../lib/i18n'
 import { useRouter } from '../lib/RouterContext'
 import { useSession } from '../lib/SessionContext'
@@ -104,7 +104,7 @@ export function SettingsSectionScreen() {
 
   let body: ReactNode = null
   if (section === 'addresses') body = <View style={styles.padded}><HostList hosts={hosts} current={host} onPick={switchHost} /></View>
-  if (section === 'tailnet') body = <TailnetCard style={styles.tailnet} />
+  if (section === 'tailnet') body = <TailnetSetup style={styles.tailnet} />
   if (section === 'machines') body = <MachineList />
   if (section === 'usage') body = <UsageView />
   if (section === 'workspace') {
@@ -157,7 +157,7 @@ const makeStyles = (c: ThemeColors) =>
     screen: { flex: 1, backgroundColor: c.bg },
     content: { paddingBottom: 40 },
     padded: { padding: 16 },
-    tailnet: { marginHorizontal: 16 },
+    tailnet: { marginHorizontal: 16, marginTop: 16 },
     gap: { height: 24 },
     row: {
       flexDirection: 'row',

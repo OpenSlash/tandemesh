@@ -46,6 +46,8 @@ interface NavEntry {
   label: string
   icon: typeof Activity
   badge?: number
+  /** Something new, without saying how much. */
+  dot?: boolean
   also?: string[]
   onClick?: () => void
 }
@@ -79,7 +81,7 @@ function NavItem({ to, label, icon: Icon, badge, onClick, also, current = true }
   )
 }
 
-function GlobalItem({ to, label, icon: Icon, badge, also }: NavEntry) {
+function GlobalItem({ to, label, icon: Icon, badge, dot, also }: NavEntry) {
   const location = useLocation()
   const [path, query] = to.split('?')
   const alias = also?.includes(location.pathname) ?? false
@@ -101,6 +103,7 @@ function GlobalItem({ to, label, icon: Icon, badge, also }: NavEntry) {
           {badge > 99 ? '99+' : badge}
         </span>
       )}
+      {dot && <span className="ml-auto mr-1.5 h-1.5 w-1.5 rounded-full bg-fg" />}
     </NavLink>
   )
 }
@@ -390,11 +393,10 @@ export default function Layout() {
   const needsYou = attention?.items.length ?? 0
   const { data: notifications } = useQuery({
     queryKey: ['notifications', 'all', 'unread'],
-    // The badge shows 99+ beyond that, so one page of unread is enough.
-    queryFn: () => api.notifications('all', { unread: true, limit: 100 }),
+    queryFn: () => api.notifications('all', { unread: true, limit: 1 }),
     refetchInterval: 30000,
   })
-  const unreadNotifications = notifications?.notifications.length ?? 0
+  const unreadNotifications = Boolean(notifications?.notifications.length)
   const { data: capabilities } = useQuery({ queryKey: ['capabilities'], queryFn: api.capabilities })
   const { data: desktopUpdate } = useQuery({
     queryKey: ['desktop-update'],
@@ -472,7 +474,7 @@ export default function Layout() {
               to="/notifications"
               label={t('nav.notifications')}
               icon={Bell}
-              badge={unreadNotifications}
+              dot={unreadNotifications}
             />
           </div>
 

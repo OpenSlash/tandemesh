@@ -74,7 +74,6 @@ func (s *Server) createLocalTask(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		task.AssigneeMemberID, task.Assignee = req.MemberID, login
-		s.notifyTaskAssignment(r.Context(), task, req.MemberID, login)
 	}
 	if req.AgentID != "" {
 		if err := s.store.SetTaskAssignee(r.Context(), task.ID, req.AgentID); err != nil {
@@ -127,7 +126,6 @@ func (s *Server) assignLocalMember(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	task.AssigneeMemberID, task.Assignee, task.AssigneeAgentID, task.AssigneeGroupID = req.MemberID, login, "", ""
-	s.notifyTaskAssignment(r.Context(), task, req.MemberID, login)
 	if !req.AutoDispatch {
 		writeJSON(w, http.StatusOK, task)
 		return
@@ -174,13 +172,6 @@ func (s *Server) workspaceMemberExists(_ context.Context, _ string, memberID str
 		local = "me"
 	}
 	return memberID == local
-}
-
-func (s *Server) notifyTaskAssignment(ctx context.Context, task *domain.Task, memberID, login string) {
-	_ = s.store.CreateNotification(ctx, &domain.Notification{
-		ID: "notif_" + ulid.Make().String(), WorkspaceID: task.WorkspaceID, Type: "task_assigned",
-		Title: "Task assigned: " + task.Title, Body: login + " was assigned", Link: "/tasks/" + task.ID,
-	})
 }
 
 // deleteLocalTask deletes a task created in Tandemesh. Synced tasks belong

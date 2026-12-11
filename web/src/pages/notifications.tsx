@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { Bell } from 'lucide-react'
@@ -18,15 +18,17 @@ export default function NotificationsPage() {
     (cursor) => api.notifications(scope, { cursor }).then((page) => ({ items: page.notifications, nextCursor: page.nextCursor })),
     { refetchInterval: 15000 },
   )
-  const { data: unreadPage } = useQuery({
-    queryKey: ['notifications', scope, 'unread'],
-    queryFn: () => api.notifications(scope, { unread: true, limit: 100 }),
-    refetchInterval: 15000,
-  })
-  const unreadCount = unreadPage?.notifications.length ?? 0
-  const unread = unreadPage?.nextCursor ? `${unreadCount}+` : unreadCount
-
-  const refresh = () => qc.invalidateQueries({ queryKey: ['notifications', scope] })
+  // Seeing the list reads it. What was new stays marked until the page is left.
+  const fresh = useRef(new Set<string>())
+  const unread = items.filter((item) => !item.readAt).map((item) => item.id).join()
+  if (unread) for (const id of unread.split(',')) fresh.current.add(id)
+  useEffect(() => {
+    if (!unread) return
+    api.markAllNotificationsRead(scope).then(
+      () => qc.invalidateQueries({ queryKey: ['notifications'] }),
+      () => {},
+    )
+  }, [unread, scope, qc])
 
   return (
     <div className="mx-auto max-w-[900px] px-6 py-5">
@@ -34,7 +36,7 @@ export default function NotificationsPage() {
         <div>
           <h1 className="text-[16px] font-semibold">{t('nav.notifications')}</h1>
           <p className="mt-0.5 text-[12px] text-muted">
-            {unreadCount > 0 ? `${unread} unread` : t('notifications.empty')}
+            {t('notifications.hint')}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -50,17 +52,6 @@ export default function NotificationsPage() {
               </option>
             ))}
           </select>
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={unread === 0}
-            onClick={async () => {
-              await api.markAllNotificationsRead(scope)
-              refresh()
-            }}
-          >
-            {t('notifications.markAll')}
-          </Button>
         </div>
       </div>
 
@@ -75,18 +66,17 @@ export default function NotificationsPage() {
           <div
             key={item.id}
             className={`flex items-start gap-3 rounded-lg border px-4 py-3 ${
-              item.readAt ? 'border-line bg-panel/50' : 'border-accent/40 bg-panel'
+              fresh.current.has(item.id) ? 'border-accent/40 bg-panel' : 'border-line bg-panel/50'
             }`}
           >
             <span
               className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${
-                item.readAt ? 'bg-transparent' : 'bg-fg'
+                fresh.current.has(item.id) ? 'bg-fg' : 'bg-transparent'
               }`}
             />
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
                 <span className="text-[13px] font-medium">{item.title}</span>
-                <span className="text-[10.5px] uppercase text-muted/60">{item.type}</span>
               </div>
               {item.body && <p className="mt-0.5 whitespace-pre-wrap text-[12px] text-muted">{item.body}</p>}
               <div className="mt-1 flex items-center gap-3 text-[11px] text-muted/60">
@@ -98,18 +88,6 @@ export default function NotificationsPage() {
                 )}
               </div>
             </div>
-            {!item.readAt && (
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={async () => {
-                  await api.markNotificationRead(item.id)
-                  refresh()
-                }}
-              >
-                {t('notifications.markRead')}
-              </Button>
-            )}
           </div>
         ))}
       </div>

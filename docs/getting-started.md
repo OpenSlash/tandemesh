@@ -78,7 +78,11 @@ not listed on its own: the group stops and lists one item on its task. Runs and 
 
 Each item is posted once to your connected chat. Repeated failures of one automation stay a
 single item that counts them ("failed 5 times in a row"), and the automation's next success
-closes it. Marking the failure read in **Notifications** acknowledges it.
+closes it. Dismissing the failure in **Needs you** acknowledges it.
+
+**Notifications** tells you about work that is done: a group's result, a task an agent finished,
+and an automation that ran, or for a scheduled one, that works again after failing. Chats are not
+announced. A dot marks new ones until you open the page.
 
 When a group takes on a task, its lead first judges what it is: an investigation, a bug or a
 feature. An investigation the lead can do alone ends there, with its conclusion on the task. A
