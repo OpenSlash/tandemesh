@@ -700,7 +700,7 @@ const en = {
   'tasks.views': 'Views',
   'tasks.renameView': 'Rename view',
   'tasks.deleteView': 'Delete view',
-  'tasks.saveView': 'Save view',
+  'tasks.saveView': 'New view',
   'tasks.saveViewHint': 'Stores the current status, label and agent filters.',
   'tasks.viewName': 'View name',
   'tasks.filterLabel': 'filter label',

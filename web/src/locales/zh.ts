@@ -700,7 +700,7 @@ const zh: Messages = {
   'tasks.views': '视图',
   'tasks.renameView': '重命名视图',
   'tasks.deleteView': '删除视图',
-  'tasks.saveView': '保存视图',
+  'tasks.saveView': '新建视图',
   'tasks.saveViewHint': '保存当前的状态、标签和 Agent 筛选条件。',
   'tasks.viewName': '视图名称',
   'tasks.filterLabel': '筛选标签',

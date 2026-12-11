@@ -2,7 +2,7 @@ import { useI18n } from '../lib/i18n'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronDown, ChevronRight, Columns3, LayoutList, Maximize2, Pencil, Trash2 } from 'lucide-react'
+import { ChevronDown, ChevronRight, Columns3, LayoutList, Maximize2, Pencil, Plus, Trash2 } from 'lucide-react'
 import { TaskSourceIcon } from '../components/provider-icon'
 import { PullRequestPanel } from '../components/pull-request-panel'
 import { TaskActivity } from '../components/task-activity'
@@ -14,15 +14,18 @@ import { usePagedList } from '../lib/use-paged'
 import { cn, compactId } from '../lib/utils'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
-import { Dialog, DialogContent, DialogTrigger } from '../components/ui/dialog'
+import { Dialog, DialogContent } from '../components/ui/dialog'
 import { TaskStatusBadge, taskStatusDot } from '../components/status'
 import { Markdown } from '../components/markdown'
 import { PendingDecision } from '../components/task-execution-panel'
-import { Select } from '../components/ui/select'
+import { Picker, Select } from '../components/ui/select'
 import { Checkbox } from '../components/ui/checkbox'
 import { Textarea } from '../components/ui/textarea'
 import { Drawer } from '../components/ui/drawer'
 import { useAgentName } from '../lib/agent-label'
+
+// The choice in the views dropdown that saves a new one; ids never look like it.
+const NEW_VIEW = '+'
 
 const TABS = [
   { value: '', labelKey: 'common.all' },
@@ -260,18 +263,16 @@ export default function TasksPage() {
           <p className="mt-0.5 text-[12px] text-muted">{t('tasks.subtitle')}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Select
+          <Picker
             size="sm"
             value={activeView}
-            onChange={applyView}
-          >
-            <option value="">{t('tasks.views')}</option>
-            {views.map((v) => (
-              <option key={v.id} value={v.id}>
-                {v.name}
-              </option>
-            ))}
-          </Select>
+            onChange={(id) => (id === NEW_VIEW ? setSaveOpen(true) : applyView(id))}
+            options={[
+              { value: '', label: t('tasks.views') },
+              ...views.map((v) => ({ value: v.id, label: v.name })),
+              { value: NEW_VIEW, label: t('tasks.saveView'), icon: <Plus className="h-3.5 w-3.5 text-muted" />, divided: true },
+            ]}
+          />
           {activeView && (
             <>
               <button
@@ -316,11 +317,6 @@ export default function TasksPage() {
             </DialogContent>
           </Dialog>
           <Dialog open={saveOpen} onOpenChange={setSaveOpen}>
-            <DialogTrigger asChild>
-              <Button variant="ghost" size="sm">
-                {t('tasks.saveView')}
-              </Button>
-            </DialogTrigger>
             <DialogContent title={t('tasks.saveView')} description={t('tasks.saveViewHint')}>
               <form
                 className="flex flex-col gap-3"

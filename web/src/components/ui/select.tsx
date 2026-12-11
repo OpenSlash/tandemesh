@@ -24,6 +24,8 @@ export interface PickerOption {
   detail?: string
   trailing?: ReactNode
   disabled?: boolean
+  /** Set apart from the options before it by a line. */
+  divided?: boolean
   /** Consecutive options of one group share a heading. */
   group?: { id: string; label: ReactNode }
 }
@@ -266,6 +268,7 @@ export function Picker({
                     {option.group.label}
                   </div>
                 )}
+                {option.divided && <div className="my-1 border-t border-line" />}
                 <div
                   id={`${id}-${index}`}
                   data-index={index}
