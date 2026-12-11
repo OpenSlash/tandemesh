@@ -16,9 +16,11 @@ import { useI18n, type TFunction } from '../lib/i18n'
 import { mergeMessageChunks } from '../lib/events'
 import { cn, compactId, refId } from '../lib/utils'
 import { Button } from '../components/ui/button'
-import { Input } from '../components/ui/input'
+import { useWorkspace } from '../lib/workspace'
 import { Dialog, DialogContent, DialogTrigger } from '../components/ui/dialog'
 import { StatusBadge, statusLabel } from '../components/status'
+import { useAgentName } from '../lib/agent-label'
+import { AgentChecklist } from '../components/agent-checklist'
 
 export default function RunDetailPage() {
   const { t } = useI18n()
@@ -26,7 +28,9 @@ export default function RunDetailPage() {
   const qc = useQueryClient()
   const navigate = useNavigate()
   const [events, setEvents] = useState<RunEvent[]>([])
-  const [agents, setAgents] = useState('claude,codex')
+  const [agents, setAgents] = useState(['claude', 'codex'])
+  const agentName = useAgentName()
+  const { workspaceId } = useWorkspace()
   const [compareOpen, setCompareOpen] = useState(false)
 
   const { data: run, error } = useQuery({
@@ -34,6 +38,7 @@ export default function RunDetailPage() {
     queryFn: () => api.run(id),
     refetchInterval: 2000,
   })
+  const { data: agentsData } = useQuery({ queryKey: ['agents', workspaceId], queryFn: () => api.agents(workspaceId), enabled: compareOpen })
   const { data: variants } = useQuery({
     queryKey: ['variants', id],
     queryFn: () => api.runVariants(id),
@@ -55,10 +60,7 @@ export default function RunDetailPage() {
     mutationFn: () =>
       api.createVariants(
         id,
-        agents
-          .split(',')
-          .map((a) => a.trim())
-          .filter(Boolean),
+        agents,
       ),
     onSuccess: () => {
       setCompareOpen(false)
@@ -122,10 +124,14 @@ export default function RunDetailPage() {
                   createVariants.mutate()
                 }}
               >
-                <label className="text-[12px] text-muted">
-                  {t('runs.agentsCommaSeparated')}
-                  <Input className="mt-1" value={agents} onChange={(e) => setAgents(e.target.value)} />
-                </label>
+                <div className="text-[12px] text-muted">
+                  {t('common.agent')}
+                  <AgentChecklist
+                    ids={['claude', 'codex', ...(agentsData?.items ?? []).map((a) => a.id)]}
+                    value={agents}
+                    onChange={setAgents}
+                  />
+                </div>
                 {createVariants.error && (
                   <p className="text-[12px] text-err">{String(createVariants.error.message)}</p>
                 )}
@@ -133,7 +139,7 @@ export default function RunDetailPage() {
                   <Button type="button" variant="ghost" onClick={() => setCompareOpen(false)}>
                     {t('common.cancel')}
                   </Button>
-                  <Button type="submit" variant="primary" disabled={createVariants.isPending}>
+                  <Button type="submit" variant="primary" disabled={agents.length === 0 || createVariants.isPending}>
                     {t('runs.startVariants')}
                   </Button>
                 </div>
@@ -173,7 +179,7 @@ export default function RunDetailPage() {
             </h2>
             <dl className="mt-2 space-y-2 text-[12px]">
               <Meta label={t('common.status')} value={run ? statusLabel(t, run.status) : '—'} />
-              <Meta label={t('common.agent')} value={run?.agentId ?? '—'} />
+              <Meta label={t('common.agent')} value={agentName(run?.agentId) || '—'} />
               <Meta
                 label={t('runs.colMachine')}
                 value={run?.machineId ? refId(run.machineId, 10) : '—'}
@@ -263,7 +269,7 @@ export default function RunDetailPage() {
                     to={`/runs/${v.id}`}
                     className="flex items-center justify-between gap-2 rounded px-1 py-0.5 text-[12px] hover:bg-panel2"
                   >
-                    <span className="truncate text-fg/90">{v.variantLabel || v.agentId}</span>
+                    <span className="truncate text-fg/90">{agentName(v.variantLabel || v.agentId)}</span>
                     <StatusBadge status={v.status} />
                   </Link>
                 ))}

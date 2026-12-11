@@ -1,7 +1,6 @@
 import { PullRequestPanel } from '../components/pull-request-panel'
 import { TaskActivity } from '../components/task-activity'
 import { TaskTypeIcon } from '../components/task-type-icon'
-import { agentLabel } from '../lib/agent-label'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -26,6 +25,7 @@ import { Select } from '../components/ui/select'
 import { confirmAction } from '../components/ui/ask'
 import { Checkbox } from '../components/ui/checkbox'
 import { Textarea } from '../components/ui/textarea'
+import { useAgentName } from '../lib/agent-label'
 
 export default function TaskDetailPage() {
   const { t } = useI18n()
@@ -59,7 +59,7 @@ export default function TaskDetailPage() {
     enabled: !!task?.workspaceId,
   })
   const agents = agentsData?.items ?? []
-  const agentName = (agentId?: string) => agentLabel(agentsData?.items, agentId, t)
+  const agentName = useAgentName()
   const { data: me } = useQuery({
     queryKey: ['me'],
     queryFn: () => api.me(),
@@ -336,7 +336,7 @@ export default function TaskDetailPage() {
                   {t('tasks.localAssignShort')}{task.assigneeGroupId
                     ? groups.find((g) => g.id === task.assigneeGroupId)?.name ?? compactId(task.assigneeGroupId, 8)
                     : task.assigneeAgentId
-                      ? agents.find((a) => a.id === task.assigneeAgentId)?.name ?? compactId(task.assigneeAgentId, 8)
+                      ? agentName(task.assigneeAgentId)
                       : t('tasks.unassigned')}
                 </span>
                 <Select
@@ -746,7 +746,7 @@ export default function TaskDetailPage() {
 
               <section className="min-w-0 space-y-4">
                 <h2 className="text-[12px] font-semibold text-fg/80">{t('task.zoneWork')}</h2>
-                <GroupRunCard taskId={id} agents={agents} groups={groups} />
+                <GroupRunCard taskId={id} groups={groups} />
 
                 <div className="overflow-hidden rounded-lg border border-line">
                   <header className="flex items-center justify-between border-b border-line bg-panel/60 px-3 py-2">

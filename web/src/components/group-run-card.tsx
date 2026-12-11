@@ -1,10 +1,11 @@
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, GitPullRequest, Loader2, Square } from 'lucide-react'
-import { api, type Agent, type Group, type GroupRun } from '../lib/api'
+import { api, type Group, type GroupRun } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { Button } from './ui/button'
 import { GroupFlowGraph } from './group-flow-graph'
+import { useAgentName } from '../lib/agent-label'
 
 const PHASES: GroupRun['phase'][] = ['plan', 'work', 'review', 'summary']
 
@@ -17,9 +18,10 @@ function stepsOf(run: GroupRun) {
 }
 
 /** How the group last worked this task: its phases and who did what. */
-export function GroupRunCard({ taskId, agents, groups }: { taskId: string; agents: Agent[]; groups: Group[] }) {
+export function GroupRunCard({ taskId, groups }: { taskId: string; groups: Group[] }) {
   const { t } = useI18n()
   const qc = useQueryClient()
+  const name = useAgentName()
   const { data } = useQuery({
     queryKey: ['task-group-runs', taskId],
     queryFn: () => api.taskGroupRuns(taskId),
@@ -31,7 +33,6 @@ export function GroupRunCard({ taskId, agents, groups }: { taskId: string; agent
     onSuccess: () => qc.invalidateQueries({ queryKey: ['task-group-runs', taskId] }),
   })
   if (!run) return null
-  const name = (id: string) => agents.find((a) => a.id === id)?.name ?? id
   const group = groups.find((g) => g.id === run.groupId)?.name ?? run.groupId
   const steps = stepsOf(run)
   const current = run.flow ? (run.step ?? 0) : PHASES.indexOf(run.phase)

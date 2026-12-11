@@ -11,10 +11,12 @@ import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { Select } from './ui/select'
 import { Textarea } from './ui/textarea'
+import { useAgentName } from '../lib/agent-label'
 
 const execStates = new Set(['pending', 'ready', 'dispatched', 'completed', 'failed', 'blocked'])
 
 export function TaskExecutionPanel({ taskId, runs, executionState }: { taskId: string; runs: Run[]; executionState?: string }) {
+  const agentName = useAgentName()
   const { t } = useI18n()
   const qc = useQueryClient()
   const [gateQuestion, setGateQuestion] = useState('')
@@ -223,7 +225,7 @@ export function TaskExecutionPanel({ taskId, runs, executionState }: { taskId: s
           <Select size="sm" value={targetRun} onChange={setTargetRun}>
             <option value="">{t('task.recipientAll')}</option>
             {runs.map((run) => (
-              <option key={run.id} value={run.id}>{run.agentId || run.id.slice(-8)}</option>
+              <option key={run.id} value={run.id}>{agentName(run.agentId) || run.id.slice(-8)}</option>
             ))}
           </Select>
         </div>

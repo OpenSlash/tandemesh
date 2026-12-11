@@ -10,6 +10,7 @@ import { usePagedList } from '../lib/use-paged'
 import { useI18n } from '../lib/i18n'
 import { ASSISTANT_ROLE } from '../components/assistant-panel'
 import { Select } from '../components/ui/select'
+import { useAgentName } from '../lib/agent-label'
 
 type Column = 'needs' | 'working' | 'done' | 'idle'
 
@@ -38,6 +39,7 @@ function age(iso: string) {
 
 export default function AgentDashboardPage() {
   const { workspaceId } = useWorkspace()
+  const agentName = useAgentName()
   const { t } = useI18n()
   const [query, setQuery] = useState('')
   const [repoFilter, setRepoFilter] = useState('all')
@@ -77,7 +79,7 @@ export default function AgentDashboardPage() {
     [pendingApprovals],
   )
   const repos = useMemo(() => [...new Set(sessions.map((session) => session.repo).filter(Boolean))].sort(), [sessions])
-  const agents = useMemo(() => [...new Set(sessions.map((session) => session.agentId).filter(Boolean))].sort(), [sessions])
+  const agents = useMemo(() => [...new Set(sessions.map((session) => session.agentId).filter(Boolean))], [sessions]).sort((a, b) => agentName(a).localeCompare(agentName(b)))
   const filtered = sessions.filter((session) => {
     if (session.status === 'closed' && session.lastRunStatus !== 'succeeded') return false
     if (repoFilter !== 'all' && session.repo !== repoFilter) return false
@@ -86,7 +88,7 @@ export default function AgentDashboardPage() {
       const cutoff = Date.now() - (timeFilter === '24h' ? 24 : 24 * 7) * 3600_000
       if (new Date(session.updatedAt).getTime() < cutoff) return false
     }
-    const text = `${session.title} ${session.repo ?? ''} ${session.agentId}`.toLowerCase()
+    const text = `${session.title} ${session.repo ?? ''} ${agentName(session.agentId)}`.toLowerCase()
     return text.includes(query.trim().toLowerCase())
   })
   const rawUsage = usage as unknown as {
@@ -139,7 +141,7 @@ export default function AgentDashboardPage() {
           onChange={setAgentFilter}
         >
           <option value="all">{t('dashboard.allAgents')}</option>
-          {agents.map((agent) => <option key={agent} value={agent}>{agent}</option>)}
+          {agents.map((agent) => <option key={agent} value={agent}>{agentName(agent)}</option>)}
         </Select>
         <Select
           size="sm"
@@ -233,7 +235,7 @@ export default function AgentDashboardPage() {
                         <span className="shrink-0 text-[10px] text-muted">{age(session.updatedAt)}</span>
                       </div>
                       <div className="mt-1.5 flex items-center gap-2 text-[10px] text-muted">
-                        <span className="truncate">{session.agentId}</span>
+                        <span className="truncate">{agentName(session.agentId)}</span>
                         <span className="ml-auto shrink-0 uppercase">{session.lastRunStatus ?? session.status}</span>
                       </div>
                     </Link>

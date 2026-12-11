@@ -1,4 +1,3 @@
-import { agentLabel } from '../lib/agent-label'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -17,6 +16,7 @@ import { Input } from '../components/ui/input'
 import { TerminalPanel } from '../components/terminal-panel'
 import { Select } from '../components/ui/select'
 import { Textarea } from '../components/ui/textarea'
+import { useAgentName } from '../lib/agent-label'
 
 const INLINE_IMAGE = /!\[([^\]]*)\]\((data:image\/[^)]+)\)/g
 
@@ -303,7 +303,8 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
     queryKey: ['agents', agentsWorkspace],
     queryFn: () => api.agents(agentsWorkspace),
   })
-  const agentName = agentsData?.items.find((agent) => agent.id === sess?.agentId)?.name
+  const nameAgent = useAgentName()
+  const agentName = nameAgent(sess?.agentId)
   const agentModel = sess?.model || agentsData?.items.find((agent) => agent.id === sess?.agentId)?.model
   const { data: skillsData } = useQuery({ queryKey: ['skills', workspaceId], queryFn: () => api.skills(workspaceId) })
   const agentSkills = (skillsData?.items ?? []).filter((skill) => skill.enabled).map((skill) => skill.name)
@@ -944,7 +945,7 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
           ts: m.ts,
           runId: m.runId,
         }))}
-        agentName={agentName ?? undefined}
+        agentName={agentName || undefined}
         busy={busy}
         lastAssistantIndex={lastAssistantIndex}
         copiedKey={copiedKey}
@@ -1433,7 +1434,7 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
             </button>
           )}
           <p className="truncate text-[11px] text-muted">
-            {agentLabel(agentsData?.items, sess?.agentId, t)} · {sess?.backend || sess?.mode}
+            {agentName} · {sess?.backend || sess?.mode}
             {agentModel ? ` · ${agentModel}` : ''}
             {sess?.reasoning ? ` · ${sess.reasoning} reasoning` : ''}
             {sess?.createdBy ? ` · ${sess.createdBy}` : ''} ·{' '}

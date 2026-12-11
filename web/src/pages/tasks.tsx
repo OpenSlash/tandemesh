@@ -1,4 +1,3 @@
-import { agentLabel } from '../lib/agent-label'
 import { useI18n } from '../lib/i18n'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
@@ -23,6 +22,7 @@ import { Select } from '../components/ui/select'
 import { Checkbox } from '../components/ui/checkbox'
 import { Textarea } from '../components/ui/textarea'
 import { Drawer } from '../components/ui/drawer'
+import { useAgentName } from '../lib/agent-label'
 
 const TABS = [
   { value: '', labelKey: 'common.all' },
@@ -167,11 +167,10 @@ export default function TasksPage() {
     queryKey: ['groups', scope],
     queryFn: () => api.groups(scope),
   })
-  const agentNames: Record<string, string> = {}
-  for (const a of agentsData?.items ?? []) agentNames[a.id] = a.name
+  const agentName = useAgentName()
   const groupNames: Record<string, string> = {}
   for (const g of groupsData?.items ?? []) groupNames[g.id] = g.name
-  const actorName = (id?: string) => (id ? agentNames[id] || groupNames[id] || compactId(id, 8) : '')
+  const actorName = (id?: string) => (id ? groupNames[id] || agentName(id) : '')
 
   const patch = useMutation({
     mutationFn: ({ id, status }: { id: string; status: string }) => api.patchTask(id, status),
@@ -388,12 +387,15 @@ export default function TasksPage() {
             placeholder={t('tasks.filterLabel')}
             className="h-7 w-[120px] text-[11.5px]"
           />
-          <Input
-            value={agent}
-            onChange={(e) => setAgent(e.target.value)}
-            placeholder={t('tasks.filterAgent')}
-            className="h-7 w-[110px] text-[11.5px]"
-          />
+          <Select size="sm" value={agent} onChange={setAgent}>
+            <option value="">{t('tasks.agent')}</option>
+            {agent && !agentsData?.items.some((a) => a.id === agent) && <option value={agent}>{agentName(agent)}</option>}
+            {(agentsData?.items ?? []).map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name}
+              </option>
+            ))}
+          </Select>
           <label className="flex items-center gap-1.5 text-[11px] text-muted">
             <Checkbox checked={unassigned} onChange={setUnassigned} />
             {t('tasks.unassigned')}
@@ -467,7 +469,7 @@ export default function TasksPage() {
                 </div>
                 <div className="space-y-2">
                   {cards.map((task) => (
-                    <TaskCard key={task.id} task={task} onDragStart={() => setDragId(task.id)} onOpen={() => setDrawerId(task.id)} agentNames={agentNames} groupNames={groupNames} />
+                    <TaskCard key={task.id} task={task} onDragStart={() => setDragId(task.id)} onOpen={() => setDrawerId(task.id)} actorName={actorName} />
                   ))}
                   {cards.length === 0 && (
                     <p className="px-1 py-6 text-center text-[11px] text-muted/60">
@@ -609,10 +611,10 @@ export default function TasksPage() {
   )
 }
 
-function TaskCard({ task, onDragStart, onOpen, agentNames, groupNames }: { task: Task; onDragStart: () => void; onOpen: () => void; agentNames: Record<string, string>; groupNames: Record<string, string> }) {
+function TaskCard({ task, onDragStart, onOpen, actorName }: { task: Task; onDragStart: () => void; onOpen: () => void; actorName: (id?: string) => string }) {
   const { t } = useI18n()
   const executor = task.activeAgentId || task.assigneeAgentId || task.assigneeGroupId
-  const executorName = executor ? agentNames[executor] || groupNames[executor] || compactId(executor, 8) : ''
+  const executorName = actorName(executor)
   return (
     <Link
       to={`/tasks/${task.id}`}
@@ -729,8 +731,7 @@ function TaskDrawer({ id, onClose }: { id: string; onClose: () => void }) {
     setAgent(task.assigneeAgentId ?? '')
     setGroup(task.assigneeGroupId ?? '')
   }, [task?.id, task?.assigneeAgentId, task?.assigneeGroupId])
-  const agentName = (agentId?: string) =>
-    agentLabel(agentsData?.items, agentId, t)
+  const agentName = useAgentName()
   if (!id) return null
   return (
     <Drawer

@@ -1,6 +1,7 @@
 import type { Agent, Group } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { Select } from './ui/select'
+import { useAgentName } from '../lib/agent-label'
 
 /** A task's executor: one agent or one group, never both. */
 export interface Executor {
@@ -31,6 +32,7 @@ export function ExecutorSelect({
   emptyLabel?: string
 }) {
   const { t } = useI18n()
+  const agentName = useAgentName()
   const current = value.groupId ? `group:${value.groupId}` : value.agentId ? `agent:${value.agentId}` : ''
   const missingAgent = value.agentId && !value.groupId && !agents.some((a) => a.id === value.agentId)
   const missingGroup = value.groupId && !groups.some((g) => g.id === value.groupId)
@@ -47,7 +49,7 @@ export function ExecutorSelect({
     >
       <option value="">{emptyLabel ?? t('tasks.executor')}</option>
       <optgroup label={t('tasks.agent')}>
-        {missingAgent && <option value={`agent:${value.agentId}`}>{value.agentId}</option>}
+        {missingAgent && <option value={`agent:${value.agentId}`}>{agentName(value.agentId)}</option>}
         {agents.map((a) => (
           <option key={a.id} value={`agent:${a.id}`}>
             {a.name}

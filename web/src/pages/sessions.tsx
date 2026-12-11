@@ -13,6 +13,7 @@ import { SessionDetail } from './session-detail'
 import { LiveSessionChat } from '../components/live-session-chat'
 import { usePagedList } from '../lib/use-paged'
 import { Select } from '../components/ui/select'
+import { useAgentName } from '../lib/agent-label'
 
 function sessionState(status: string, lastRunStatus?: string) {
   if (status === 'closed') return 'closed'
@@ -27,6 +28,7 @@ function sessionState(status: string, lastRunStatus?: string) {
 export default function SessionsPage() {
   const { t } = useI18n()
   const { workspaceId } = useWorkspace()
+  const agentName = useAgentName()
   const [searchParams, setSearchParams] = useSearchParams()
   const scope = searchParams.get('scope') === 'all' ? 'all' : workspaceId
   const qc = useQueryClient()
@@ -141,7 +143,7 @@ export default function SessionsPage() {
   }
 
   const filtered = items.filter((item) => {
-    const text = `${item.title} ${item.repo ?? ''} ${item.agentId}`.toLowerCase()
+    const text = `${item.title} ${item.repo ?? ''} ${agentName(item.agentId)}`.toLowerCase()
     return text.includes(query.trim().toLowerCase())
   })
   const groups = useMemo(() => {
@@ -416,7 +418,7 @@ export default function SessionsPage() {
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[12px]">{session.title}</span>
                       <span className="mt-0.5 block truncate text-[10.5px] text-muted">
-                        {agents.find((agent) => agent.id === session.agentId)?.name ?? session.agentId} · {session.mode}
+                        {agentName(session.agentId)} · {session.mode}
                       </span>
                     </span>
                     {state === 'waiting' && <span className="text-[10px] text-warn">!</span>}

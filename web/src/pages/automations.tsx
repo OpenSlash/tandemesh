@@ -13,6 +13,7 @@ import { AssignmentRulesPanel } from '../components/assignment-rules-panel'
 import { Switch } from '../components/ui/switch'
 import { Select } from '../components/ui/select'
 import { Textarea } from '../components/ui/textarea'
+import { useAgentName } from '../lib/agent-label'
 
 const TRIGGERS = [
   { value: 'any', labelKey: 'automations.triggerAny' },
@@ -46,6 +47,7 @@ export default function AutomationsPage() {
     queryKey: ['automations', workspaceId],
     queryFn: () => api.automations(workspaceId),
   })
+  const agentName = useAgentName()
   const { data: agents } = useQuery({
     queryKey: ['agents', workspaceId],
     queryFn: () => api.agents(workspaceId),
@@ -406,7 +408,7 @@ export default function AutomationsPage() {
                   {row.status && <div className="mt-0.5 text-[10px] text-muted">{row.status}</div>}
                 </td>
                 <td className="px-3 py-2 font-mono text-[11.5px] text-muted">{row.trigger}</td>
-                <td className="px-3 py-2 text-muted">{row.agentId}</td>
+                <td className="px-3 py-2 text-muted">{agentName(row.agentId)}</td>
                 <td className="px-3 py-2 text-[11.5px] text-muted">{row.timing}</td>
                 <td className="px-3 py-2">
                   <div className="flex items-center gap-2">

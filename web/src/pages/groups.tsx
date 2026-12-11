@@ -1,4 +1,3 @@
-import { agentLabel } from '../lib/agent-label'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -16,6 +15,7 @@ import { GroupFlowEditor } from '../components/group-flow-editor'
 import { Select } from '../components/ui/select'
 import { confirmAction } from '../components/ui/ask'
 import { Textarea } from '../components/ui/textarea'
+import { useAgentName } from '../lib/agent-label'
 
 const ROLES = ['lead', 'implementer', 'reviewer'] as const
 export default function GroupsPage() {
@@ -32,8 +32,7 @@ export default function GroupsPage() {
     queryFn: () => api.groups(workspaceId),
   })
   const groups = data?.items ?? []
-  const { data: agentsData } = useQuery({ queryKey: ['agents', workspaceId], queryFn: () => api.agents(workspaceId) })
-  const agentName = (id: string) => agentLabel(agentsData?.items, id, t)
+  const agentName = useAgentName()
 
   const create = useMutation({
     mutationFn: () => api.createGroup({ workspaceId, name, description }),
@@ -186,7 +185,7 @@ function GroupDetail({ group, onDeleted }: { group: Group; onDeleted: () => void
   const members = detail?.members ?? []
   const agents = agentsData?.items ?? []
   const candidates = agents.filter((a) => !members.some((m) => m.agentId === a.id))
-  const agentName = (id: string) => agents.find((a) => a.id === id)?.name ?? id
+  const agentName = useAgentName()
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ['group', group.id] })
     qc.invalidateQueries({ queryKey: ['group-flow', group.id] })
