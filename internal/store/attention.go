@@ -53,11 +53,12 @@ func parseAttention(raw string) *domain.Attention {
 }
 
 // ListAttention returns every open attention item in the workspaces,
-// oldest first. An item's owner is the run's creator, else its
+// oldest first. An approval is titled by the command it would run, which is
+// what a person decides on, else by its tool. An item's owner is the run's creator, else its
 // automation's, else the session's; empty means anyone in the workspace.
 func (s *Store) ListAttention(ctx context.Context, workspaces []string) ([]*domain.AttentionItem, error) {
 	var args []any
-	q := `SELECT 'approval', a.id, a.requested_at_ms, r.workspace_id, r.id, r.session_id, r.automation_id, a.tool,
+	q := `SELECT 'approval', a.id, a.requested_at_ms, r.workspace_id, r.id, r.session_id, r.automation_id, COALESCE(NULLIF(a.command, ''), a.tool),
 			COALESCE(NULLIF(r.created_by, ''), au.created_by, ''), '', '', ''
 		FROM approvals a JOIN runs r ON r.id = a.run_id LEFT JOIN automations au ON au.id = r.automation_id
 		WHERE a.status = 'pending' AND ` + inClause("r.workspace_id", workspaces, &args) + `

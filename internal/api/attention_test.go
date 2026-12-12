@@ -71,7 +71,7 @@ func TestApprovalOpensAndClearsAttention(t *testing.T) {
 	list := getAt[struct {
 		Items []domain.AttentionItem `json:"items"`
 	}](t, ts.URL+"/api/v1/attention?mine=1")
-	if len(list.Items) != 1 || list.Items[0].Owner != "alice" || list.Items[0].RunID != "run_1" {
+	if len(list.Items) != 1 || list.Items[0].Owner != "alice" || list.Items[0].RunID != "run_1" || list.Items[0].Title != "git push" {
 		t.Fatalf("attention list = %+v", list.Items)
 	}
 	if _, err := st.DecideApproval(ctx, "apr_1", domain.ApprovalApproved, "alice"); err != nil {
