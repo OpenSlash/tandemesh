@@ -208,6 +208,15 @@ export interface AttentionItem extends Attention {
   count?: number
 }
 
+export interface Approval {
+  id: string
+  runId: string
+  tool: string
+  command?: string
+  risk?: string
+  status: string
+}
+
 export interface AgentQuestion {
   id: string
   sessionId: string
@@ -479,6 +488,10 @@ export class TandemeshClient {
     return this.request<{ items: { kind: string; text: string; tsMs: number; seq: number }[]; runId: string }>(
       `/api/v1/runs/${id}/transcript`,
     )
+  }
+
+  approval(id: string) {
+    return this.request<Approval>(`/api/v1/approvals/${id}`)
   }
 
   decideApproval(id: string, decision: 'approved' | 'denied') {

@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import { StyleSheet, Text, TextInput, View, type StyleProp, type ViewStyle } from 'react-native'
-import { TandemeshClient, type AgentQuestion, type Attention } from '../lib/api'
+import { TandemeshClient, type AgentQuestion, type Approval, type Attention } from '../lib/api'
 import { userFacingError } from '../lib/errors'
 import { useI18n, type TranslationKey } from '../lib/i18n'
 import { useBadges } from '../lib/useBadges'
 import { useSession } from '../lib/SessionContext'
 import { tint, useTheme, type ThemeColors } from '../lib/theme'
 import { Button } from './Button'
+import { MONO } from './Markdown'
 
 // Same colours as the web's attention reasons: approvals and questions block an agent.
 const REASON_TONE: Record<Attention['reason'], 'warn' | 'info' | 'err' | 'muted'> = {
@@ -67,6 +68,8 @@ export function AttentionPanel({ attention, sessionId, onResolved, style }: Pane
       <AttentionTag reason={attention.reason} />
       {attention.reason === 'interrupted' ? <Text style={styles.hint}>{t('attention.interruptedHint')}</Text> : null}
 
+      {attention.reason === 'approval' ? <ApprovalRequest approvalId={attention.ref} client={client} /> : null}
+
       {attention.reason === 'approval' ? (
         <View style={styles.actions}>
           <Button
@@ -110,6 +113,42 @@ export function AttentionPanel({ attention, sessionId, onResolved, style }: Pane
       ) : null}
 
       {error ? <Text style={styles.error}>{error}</Text> : null}
+    </View>
+  )
+}
+
+// Attention carries only the approval id; what the agent wants to run lives on
+// the approval, and nobody should approve a command they cannot see.
+function ApprovalRequest({ approvalId, client }: { approvalId: string; client: TandemeshClient }) {
+  const { t } = useI18n()
+  const { colors } = useTheme()
+  const styles = useMemo(() => makeStyles(colors), [colors])
+  const [approval, setApproval] = useState<Approval | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    client
+      .approval(approvalId)
+      .then((result) => {
+        if (!cancelled) setApproval(result)
+      })
+      .catch(() => {
+        // The run's transcript shows the tool call too; the buttons still work.
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [client, approvalId])
+
+  if (!approval) return null
+  return (
+    <View style={styles.request}>
+      <Text style={styles.requestLabel}>{t('attention.wantsToRun', { tool: approval.tool })}</Text>
+      {approval.command ? (
+        <Text style={styles.command} selectable>
+          {approval.command}
+        </Text>
+      ) : null}
     </View>
   )
 }
@@ -192,6 +231,19 @@ const makeStyles = (c: ThemeColors) =>
   StyleSheet.create({
     panel: { gap: 10, borderRadius: 8, borderWidth: 1, borderColor: c.line, backgroundColor: c.panel, padding: 12 },
     hint: { color: c.muted, fontSize: 12, lineHeight: 18 },
+    request: { gap: 6 },
+    requestLabel: { color: c.muted, fontSize: 12 },
+    command: {
+      fontFamily: MONO,
+      fontSize: 12.5,
+      lineHeight: 18,
+      color: c.fg,
+      backgroundColor: c.panel2,
+      borderRadius: 6,
+      paddingHorizontal: 10,
+      paddingVertical: 8,
+      overflow: 'hidden',
+    },
     actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
     question: { color: c.fgSoft, fontSize: 13, lineHeight: 19, marginBottom: 10 },
     answerRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10 },
