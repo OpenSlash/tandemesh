@@ -160,3 +160,33 @@ func TestApprovals(t *testing.T) {
 		t.Fatalf("unexpected approval: %+v err=%v", got, err)
 	}
 }
+
+func TestCancelRunExpiresPendingApprovals(t *testing.T) {
+	st := testStore(t)
+	ctx := context.Background()
+	run := &domain.Run{
+		ID:        "run_cancel",
+		Work:      domain.WorkRef{Provider: "manual", Type: "task", ID: "1"},
+		Status:    domain.RunWaitingApproval,
+		CreatedAt: time.Now().UTC(),
+	}
+	if err := st.CreateRun(ctx, run); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	if err := st.CreateApproval(ctx, &domain.Approval{ID: "apr_cancel", RunID: run.ID, Tool: "bash",
+		Status: domain.ApprovalPending, RequestedAt: now, ExpiresAt: now.Add(time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := st.CancelRun(ctx, run.ID); err != nil || !ok {
+		t.Fatalf("cancel = %v %v", ok, err)
+	}
+	got, err := st.GetApproval(ctx, "apr_cancel")
+	if err != nil || got.Status != domain.ApprovalExpired {
+		t.Fatalf("approval = %+v err=%v", got, err)
+	}
+	// Cancelling again reports that the run had already ended.
+	if ok, err := st.CancelRun(ctx, run.ID); err != nil || ok {
+		t.Fatalf("second cancel = %v %v", ok, err)
+	}
+}

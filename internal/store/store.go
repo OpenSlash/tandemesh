@@ -1671,14 +1671,34 @@ func (s *Store) Audit(ctx context.Context, actor, action, target, ip string, met
 
 // CancelRun cancels a non-terminal run.
 func (s *Store) CancelRun(ctx context.Context, id string) (bool, error) {
-	res, err := s.db.ExecContext(ctx, `UPDATE runs SET status = ?, ended_at_ms = ?
-		WHERE id = ? AND status NOT IN ('succeeded','failed','cancelled')`,
-		string(domain.RunCancelled), ms(time.Now()), id)
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("cancel run: %w", err)
 	}
-	n, _ := res.RowsAffected()
-	return n > 0, nil
+	defer func() { _ = tx.Rollback() }()
+	now := ms(time.Now())
+	res, err := tx.ExecContext(ctx, `UPDATE runs SET status = ?, ended_at_ms = ?
+		WHERE id = ? AND status NOT IN ('succeeded','failed','cancelled')`,
+		string(domain.RunCancelled), now, id)
+	if err != nil {
+		return false, fmt.Errorf("cancel run: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return false, nil
+	}
+	// Nobody can act on what a cancelled run was waiting for, so it must not
+	// keep the run in anyone's queue.
+	if _, err := tx.ExecContext(ctx, `UPDATE approvals SET status = ?, decided_at_ms = ? WHERE run_id = ? AND status = ?`,
+		domain.ApprovalExpired, now, id, domain.ApprovalPending); err != nil {
+		return false, fmt.Errorf("cancel run: expire approvals: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE agent_questions SET status = 'expired' WHERE run_id = ? AND status = 'pending'`, id); err != nil {
+		return false, fmt.Errorf("cancel run: expire questions: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return false, fmt.Errorf("cancel run: %w", err)
+	}
+	return true, nil
 }
 
 // CheckFence reports whether the run's current fence matches.
