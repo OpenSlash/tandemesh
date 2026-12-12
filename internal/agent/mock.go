@@ -43,28 +43,34 @@ func (m *Mock) Run(ctx context.Context, spec Spec, emit Emitter) (Result, error)
 		}
 		emit(Event{Type: "agent.message", Payload: map[string]any{"text": "mock answer: " + answer}})
 	}
-	// Like an ACP agent, the mock asks before its tool call when the agent's
-	// approval policy names the tool, so demos can show an approval.
+	// Like an ACP agent, the mock announces its tool call, then asks before
+	// running it when the agent's approval policy names the tool, so demos
+	// show an approval with its context in the transcript.
+	step := func(ev Event) bool {
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(m.StepDelay):
+			emit(ev)
+			return true
+		}
+	}
+	cancelled := func() Result { return Result{Status: "failed", Code: "E_CANCELLED", Message: ctx.Err().Error()} }
+	if !step(Event{Type: "agent.message", Payload: map[string]any{"text": "I'll run the test suite first.", "runId": spec.RunID}}) ||
+		!step(Event{Type: "tool.call", Payload: map[string]any{"name": "bash", "args": "go test ./..."}}) {
+		return cancelled(), nil
+	}
 	result := Event{Type: "tool.result", Payload: map[string]any{"status": "ok", "durationMs": 120}}
+	done := "All tests pass. The change is ready for review."
 	if spec.Approve != nil && ShouldAsk("bash", spec.AskTools) {
 		ok, err := spec.Approve(ctx, "bash", "go test ./...", RiskFor("bash"))
 		if err != nil || !ok {
 			result = Event{Type: "tool.result", Payload: map[string]any{"status": "denied"}}
+			done = "Skipped the tests, as asked. Nothing else changed."
 		}
 	}
-	steps := []Event{
-		{Type: "agent.message", Payload: map[string]any{"text": "mock agent started", "runId": spec.RunID}},
-		{Type: "tool.call", Payload: map[string]any{"name": "bash", "args": "go test ./..."}},
-		result,
-		{Type: "agent.message", Payload: map[string]any{"text": "mock agent finished"}},
-	}
-	for _, ev := range steps {
-		select {
-		case <-ctx.Done():
-			return Result{Status: "failed", Code: "E_CANCELLED", Message: ctx.Err().Error()}, nil
-		case <-time.After(m.StepDelay):
-			emit(ev)
-		}
+	if !step(result) || !step(Event{Type: "agent.message", Payload: map[string]any{"text": done}}) {
+		return cancelled(), nil
 	}
 	return Result{Status: "succeeded"}, nil
 }
