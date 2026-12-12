@@ -12,10 +12,10 @@ until curl -fs "$plane_url/healthz" >/dev/null; do sleep 0.2; done
 export PLANE_URL="$plane_url"
 /app/seed.sh prune || echo "seed: prune failed" >&2
 
-rm -f /data/agentd.json # its machine was just deleted
+rm -f /tmp/agentd.json # its machine was just deleted
 # -idle 0: a run waiting for the reviewer's approval must not be handed back.
 /app/tandemesh-agentd -plane "$plane_url" -name "Build Mac" -labels os=macos \
-  -agents claude,codex -runner mock -terminal=false -idle 0 -state /data/agentd.json &
+  -agents claude,codex -runner mock -terminal=false -idle 0 -state /tmp/agentd.json &
 agentd=$!
 
 /app/seed.sh || echo "seed: failed; the plane keeps running" >&2
