@@ -82,6 +82,13 @@ if [ -z "$(agent_id "Claude Code")" ]; then
     [ -z "$(active queued)$(active leased)$(active running)" ] && break
     sleep 0.5
   done
+  # Finished work is done on the tracker too; a few tasks wait for an agent.
+  api GET "/tasks?workspace=all" | jq -r '.items[] | select(.succeededRuns > 0 and .activeRuns == 0) | .id' | while read -r id; do
+    api PATCH "/tasks/$id" -d '{"status": "done"}' >/dev/null
+  done
+  for title in "Add rate limiting to the public API" "Write the v3 migration guide"; do
+    api POST /tasks -d "$(jq -n --arg t "$title" '{workspaceId: "ws_default", title: $t}')" >/dev/null
+  done
 fi
 
 top_up
