@@ -43,10 +43,19 @@ func (m *Mock) Run(ctx context.Context, spec Spec, emit Emitter) (Result, error)
 		}
 		emit(Event{Type: "agent.message", Payload: map[string]any{"text": "mock answer: " + answer}})
 	}
+	// Like an ACP agent, the mock asks before its tool call when the agent's
+	// approval policy names the tool, so demos can show an approval.
+	result := Event{Type: "tool.result", Payload: map[string]any{"status": "ok", "durationMs": 120}}
+	if spec.Approve != nil && ShouldAsk("bash", spec.AskTools) {
+		ok, err := spec.Approve(ctx, "bash", "go test ./...", RiskFor("bash"))
+		if err != nil || !ok {
+			result = Event{Type: "tool.result", Payload: map[string]any{"status": "denied"}}
+		}
+	}
 	steps := []Event{
 		{Type: "agent.message", Payload: map[string]any{"text": "mock agent started", "runId": spec.RunID}},
 		{Type: "tool.call", Payload: map[string]any{"name": "bash", "args": "go test ./..."}},
-		{Type: "tool.result", Payload: map[string]any{"status": "ok", "durationMs": 120}},
+		result,
 		{Type: "agent.message", Payload: map[string]any{"text": "mock agent finished"}},
 	}
 	for _, ev := range steps {

@@ -54,3 +54,38 @@ func TestMockHonoursCancellation(t *testing.T) {
 		t.Fatalf("code = %q", res.Code)
 	}
 }
+
+func TestMockAsksBeforeToolsInPolicy(t *testing.T) {
+	cases := []struct {
+		name     string
+		ask      []string
+		allow    bool
+		asked    bool
+		toolDone string
+	}{
+		{name: "not in policy", ask: nil, allow: true, asked: false, toolDone: "ok"},
+		{name: "allowed", ask: []string{"bash"}, allow: true, asked: true, toolDone: "ok"},
+		{name: "denied", ask: []string{"bash"}, allow: false, asked: true, toolDone: "denied"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			asked := false
+			spec := Spec{RunID: "run_test", AskTools: tc.ask, Approve: func(context.Context, string, string, string) (bool, error) {
+				asked = true
+				return tc.allow, nil
+			}}
+			var status any
+			res, err := NewMock(time.Millisecond).Run(context.Background(), spec, func(ev Event) {
+				if ev.Type == "tool.result" {
+					status = ev.Payload["status"]
+				}
+			})
+			if err != nil || res.Status != "succeeded" {
+				t.Fatalf("run: %v %+v", err, res)
+			}
+			if asked != tc.asked || status != tc.toolDone {
+				t.Fatalf("asked = %v, tool result = %v", asked, status)
+			}
+		})
+	}
+}
