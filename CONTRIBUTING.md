@@ -218,6 +218,16 @@ secrets those builds are signed with the debug key and are for testing only. The
 from the tag: `vX.Y.Z` becomes version code `X*1000000 + Y*10000 + Z*100 + 99`, and a candidate
 `-rc.N` ends in `N` instead, so it sorts before the release.
 
+App store reviewers need a plane to pair with. `deploy/review/` runs one on Cloud Run: the plane,
+agentd with the mock runner and sample data, behind a fixed pairing code. It scales to zero and
+keeps its database in Cloud Storage through Litestream, so it costs nothing while idle. Deploy it
+before submitting a build and give the URL and code in the review notes:
+
+```bash
+PROJECT=<gcp-project> ./deploy/review/deploy.sh        # prints the URL and pairing code
+PROJECT=<gcp-project> ./deploy/review/deploy.sh down   # after approval
+```
+
 All checks must pass before opening a pull request. If a check cannot run in your environment,
 explain why in the pull request.
 
