@@ -38,7 +38,7 @@ func main() {
 	}
 
 	go func() {
-		log.Info("tandemesh plane listening", "addr", cfg.Listen, "db", cfg.DBPath)
+		log.Info("tandemesh plane listening", "addr", cfg.Listen, "db", cfg.DBLabel())
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Error("listen", "err", err)
 			stop()

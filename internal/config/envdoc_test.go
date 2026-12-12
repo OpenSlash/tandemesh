@@ -82,3 +82,17 @@ func TestCheckSecretsRejectsShortPairingCode(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestPostgresDSNIsNotAPath(t *testing.T) {
+	cfg := Config{DBPath: "postgresql://owner:s3cret@db.example.com/tandemesh?sslmode=require"}
+	if got := cfg.DataDir(); got != "." {
+		t.Errorf("DataDir = %q, want the working directory", got)
+	}
+	if got := cfg.DBLabel(); strings.Contains(got, "s3cret") {
+		t.Errorf("DBLabel = %q leaks the password", got)
+	}
+	sqlite := Config{DBPath: "/data/tandemesh.db"}
+	if got := sqlite.DataDir(); got != "/data" {
+		t.Errorf("SQLite DataDir = %q, want /data", got)
+	}
+}

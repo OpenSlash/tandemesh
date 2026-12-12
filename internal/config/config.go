@@ -6,6 +6,7 @@ package config
 import (
 	"fmt"
 	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -147,7 +148,7 @@ func Load() Config {
 	cfg.Tailscale = Tailscale{
 		Enabled:    env("TANDEMESH_TAILSCALE", "") == "on",
 		Hostname:   env("TANDEMESH_TAILSCALE_HOSTNAME", TailscaleHostname(computerName())),
-		Dir:        env("TANDEMESH_TAILSCALE_DIR", filepath.Join(filepath.Dir(cfg.DBPath), "tailscale")),
+		Dir:        env("TANDEMESH_TAILSCALE_DIR", filepath.Join(cfg.DataDir(), "tailscale")),
 		AuthKey:    env("TANDEMESH_TAILSCALE_AUTHKEY", ""),
 		ControlURL: env("TANDEMESH_TAILSCALE_CONTROL_URL", ""),
 		HTTPS:      env("TANDEMESH_TAILSCALE_HTTPS", "") == "on",
@@ -213,6 +214,33 @@ func oauthClients(environ []string) map[string]OAuthClient {
 
 func defaultDBPath() string {
 	return "tandemesh.db"
+}
+
+// postgres reports whether DBPath is a Postgres DSN rather than a SQLite file.
+func (c Config) postgres() bool {
+	return strings.HasPrefix(c.DBPath, "postgres://") || strings.HasPrefix(c.DBPath, "postgresql://")
+}
+
+// DataDir is where the plane keeps files beside its database: the SQLite
+// file's directory, or the working directory when the database is Postgres,
+// whose DSN is not a path.
+func (c Config) DataDir() string {
+	if c.postgres() {
+		return "."
+	}
+	return filepath.Dir(c.DBPath)
+}
+
+// DBLabel names the database for logs: a Postgres DSN carries a password.
+func (c Config) DBLabel() string {
+	if !c.postgres() {
+		return c.DBPath
+	}
+	u, err := url.Parse(c.DBPath)
+	if err != nil {
+		return "postgres"
+	}
+	return u.Redacted()
 }
 
 // Loopback reports whether Listen binds only the loopback interface.

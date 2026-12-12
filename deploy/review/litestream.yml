@@ -1,4 +1,0 @@
-dbs:
-  - path: /data/tandemesh.db
-    replica:
-      url: gs://${REVIEW_BUCKET}/tandemesh

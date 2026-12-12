@@ -90,7 +90,7 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger) (*App, error)
 	runCtx, cancel := context.WithCancel(ctx)
 	pluginDir := cfg.PluginDir
 	if pluginDir == "" {
-		pluginDir = filepath.Join(filepath.Dir(cfg.DBPath), "plugins")
+		pluginDir = filepath.Join(cfg.DataDir(), "plugins")
 	}
 	remote.LoadDir(runCtx, pluginDir, registry, log)
 	ghapp := githubapp.New(cfg.GitHubAppID, cfg.GitHubAppSlug, cfg.GitHubAppPrivateKey, cfg.GitHubAPIURL)

@@ -18,7 +18,7 @@ func (s *Server) attachmentDir() string {
 	if s.cfg.AttachmentDir != "" {
 		return s.cfg.AttachmentDir
 	}
-	return filepath.Join(filepath.Dir(s.cfg.DBPath), "attachments")
+	return filepath.Join(s.cfg.DataDir(), "attachments")
 }
 
 // downloadTaskAttachment streams an attachment through the control plane and
