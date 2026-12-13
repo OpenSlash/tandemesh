@@ -284,7 +284,11 @@ committing.
 - Strict TypeScript; avoid `any`.
 - Functional components and hooks.
 - Keep data fetching out of presentational components.
-- User-facing copy belongs in the i18n dictionary; add both `en` and `zh` entries.
+- User-facing copy belongs in the locale files, with an entry in every language: `web/src/locales`
+  for the panel, `apps/mobile/src/locales` for the app, `apps/desktop/i18n.go` for the tray and
+  dialogs. The type check names any message a language lacks. A message that counts something gets
+  plural forms (`key#one`); format dates with `formatDateTime` and its siblings, not
+  `toLocaleString()`. Words and tone for each language are in `web/src/locales/GLOSSARY.md`.
 
 ### API and schema
 
