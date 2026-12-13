@@ -3,7 +3,7 @@ import type { BottomTabBarProps } from '@react-navigation/bottom-tabs'
 import { TabIcon, type TabIconName } from './TabIcon'
 import { useI18n, type TranslationKey } from '../lib/i18n'
 import { tint, useTheme } from '../lib/theme'
-import { useBottomInset } from './Screen'
+import { useBottomInset, useSideInsets } from './Screen'
 import { useLayout } from '../lib/layout'
 
 // The pill and the space above it; see styles.pill and styles.bottomWrap.
@@ -11,6 +11,22 @@ const PILL_HEIGHT = 60
 const PILL_TOP = 8
 // HarmonyOS reports no inset; its tab bar keeps this much off the bottom edge.
 export const HARMONY_BOTTOM = 18
+// The rail's width, labelled and compact, and the space on either side of it.
+const RAIL_WIDTH = 84
+const COMPACT_RAIL_WIDTH = 64
+const RAIL_GAP = 14
+
+/**
+ * How far the floating rail reaches into a page from the left edge, so the page
+ * can start beside it. The rail floats like the pill: docked in the layout, its
+ * shadow was cut off in a straight line by the page next to it.
+ */
+export function useRailClearance() {
+  const { rail, compactRail } = useLayout()
+  const { left } = useSideInsets()
+  if (!rail) return 0
+  return Math.max(left, RAIL_GAP) + (compactRail ? COMPACT_RAIL_WIDTH : RAIL_WIDTH) + RAIL_GAP
+}
 
 /**
  * How far the floating tab bar reaches into a Screen from its bottom edge, so
@@ -68,7 +84,7 @@ export function AppTabBarView({
         vertical ? styles.railWrap : styles.bottomWrap,
         !vertical && { paddingBottom: Math.max(bottomInset, 12) },
         compactRail && styles.railWrapCompact,
-        vertical && { paddingLeft: Math.max(leftInset, 14), paddingTop: topInset + (compactRail ? 8 : 16) },
+        vertical && { paddingLeft: Math.max(leftInset, RAIL_GAP), paddingTop: topInset + (compactRail ? 8 : 16) },
       ]}
     >
       <View style={[styles.bar, vertical ? styles.rail : styles.pill, compactRail && styles.railCompact, { backgroundColor: tint(colors.panel, 0.96), borderColor: colors.line }]}>
@@ -140,8 +156,8 @@ export function AppTabBar({
 const styles = StyleSheet.create({
   wrap: { backgroundColor: 'transparent' },
   bottomWrap: { position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 20, paddingHorizontal: 26, paddingTop: 8 },
-  railWrap: { paddingHorizontal: 14, paddingVertical: 16 },
-  railWrapCompact: { paddingVertical: 8 },
+  railWrap: { position: 'absolute', left: 0, top: 0, zIndex: 20, paddingRight: RAIL_GAP, paddingBottom: 16 },
+  railWrapCompact: { paddingBottom: 8 },
   bar: {
     borderWidth: 1,
     shadowColor: '#000',
@@ -158,12 +174,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
   },
   rail: {
-    width: 84,
+    width: RAIL_WIDTH,
     borderRadius: 26,
     paddingVertical: 12,
     gap: 8,
   },
-  railCompact: { width: 64, borderRadius: 22, paddingVertical: 8, gap: 4 },
+  railCompact: { width: COMPACT_RAIL_WIDTH, borderRadius: 22, paddingVertical: 8, gap: 4 },
   item: { position: 'relative', alignItems: 'center', justifyContent: 'center', borderRadius: 22 },
   itemHorizontal: { flex: 1, height: 46, gap: 2 },
   itemVertical: { height: 62, gap: 4, marginHorizontal: 6 },

@@ -7,7 +7,6 @@ import { DirectScreen } from './DirectScreen'
 import { AssistantScreen } from './AssistantScreen'
 import { withNativeRouter } from '../navigation/native-router'
 import { AppTabBar } from '../components/AppTabBar'
-import { useLayout } from '../lib/layout'
 
 const Tab = createBottomTabNavigator()
 
@@ -20,7 +19,6 @@ const DirectTab = withNativeRouter(DirectScreen, { besideRail: true })
 const AssistantTab = withNativeRouter(AssistantScreen, { besideRail: true })
 
 export function MainTabs() {
-  const { rail } = useLayout()
   const { needsYou } = useBadges()
 
   return (
@@ -30,7 +28,6 @@ export function MainTabs() {
       tabBar={(props) => <AppTabBar {...props} badges={{ Mine: needsYou }} />}
       screenOptions={{
         headerShown: false,
-        tabBarPosition: rail ? 'left' : 'bottom',
         tabBarHideOnKeyboard: true,
       }}
     >

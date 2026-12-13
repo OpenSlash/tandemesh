@@ -5,7 +5,6 @@ import { PairManualScreen, PairStartScreen, PairTailnetScreen } from './screens/
 import { PairingProvider } from './lib/PairingContext'
 import { StackHeader } from './components/StackHeader'
 import { ContentColumn } from './components/ContentColumn'
-import { useLayout } from './lib/layout'
 import { hasHeader, routeTitle } from './navigation/routes'
 import { useStack, type RouteState } from './navigation/useStack'
 import { MineScreen } from './screens/MineScreen'
@@ -93,7 +92,6 @@ function Home() {
   // A stack, so a page opened from another (settings, then one section) goes back to it.
   const { route, router } = useStack()
   const { needsYou } = useBadges()
-  const { rail: wide } = useLayout()
   const tabs: AppTabItem[] = [
     { key: 'mine', label: t('tabs.mine'), icon: 'mine', badge: needsYou },
     { key: 'tasks', label: t('tabs.tasks'), icon: 'tasks' },
@@ -123,17 +121,11 @@ function Home() {
     <RouterContext.Provider value={router}>
       <View style={styles.screen}>
         <ThemedStatusBar />
-        {wide && !route ? (
-          <View style={styles.wide}>
-            {tabBar}
-            <View style={styles.body}>{content}</View>
-          </View>
-        ) : (
-          <>
-            <View style={styles.body}>{content}</View>
-            {route ? null : tabBar}
-          </>
-        )}
+        {/* The tab bar floats over the pages, as a pill or a rail; see AppTabBarView. */}
+        <View style={styles.body}>
+          {content}
+          {route ? null : tabBar}
+        </View>
       </View>
     </RouterContext.Provider>
   )
@@ -184,6 +176,5 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: c.bg, paddingTop: 32 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: c.bg, paddingTop: 32 },
   body: { flex: 1 },
-  wide: { flex: 1, flexDirection: 'row' },
   error: { color: c.err, fontSize: 12 },
 })
