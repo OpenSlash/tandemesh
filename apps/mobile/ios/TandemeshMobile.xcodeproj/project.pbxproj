@@ -31,6 +31,7 @@
 		C3A1F0E2B4D6487A9E1F2A03 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		C3A1F0E2B4D6487A9E1F2A04 /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = zh-Hans; path = zh-Hans.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		C3A1F0E2B4D6487A9E1F2A05 /* zh-Hant */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = zh-Hant; path = zh-Hant.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		C3A1F0E2B4D6487A9E1F2A06 /* ja */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ja; path = ja.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -152,6 +153,7 @@
 				Base,
 				"zh-Hans",
 				"zh-Hant",
+				ja,
 			);
 			mainGroup = 83CBB9F61A601CBA00E9B192;
 			productRefGroup = 83CBBA001A601CBA00E9B192 /* Products */;
@@ -271,6 +273,7 @@
 				C3A1F0E2B4D6487A9E1F2A03 /* en */,
 				C3A1F0E2B4D6487A9E1F2A04 /* zh-Hans */,
 				C3A1F0E2B4D6487A9E1F2A05 /* zh-Hant */,
+				C3A1F0E2B4D6487A9E1F2A06 /* ja */,
 			);
 			name = InfoPlist.strings;
 			path = TandemeshMobile;

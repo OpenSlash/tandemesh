@@ -1,0 +1,17 @@
+{
+  "show": "{product} を表示",
+  "checkUpdates": "アップデートを確認",
+  "autostart": "ログイン時に起動",
+  "quit": "終了",
+  "noSelfUpdate": "このバージョンは自動でアップデートされません。",
+  "checkFailed": "アップデートの確認に失敗しました",
+  "latest": "最新バージョンです。",
+  "available": "新しいバージョン {new} が利用できます（現在は {current}）。",
+  "updateTitle": "{product} をアップデート",
+  "updateNow": "アップデートして再起動",
+  "later": "後で",
+  "startup.starting": "起動中…",
+  "startup.failed": "起動できませんでした",
+  "startup.retry": "再試行",
+  "startup.quit": "終了"
+}
