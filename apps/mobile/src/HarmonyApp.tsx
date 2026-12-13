@@ -110,7 +110,7 @@ function Home() {
       <StackPage route={route} router={router} />
     </ContentColumn>
   ) : (
-    <ContentColumn>
+    <ContentColumn besideRail>
       {tab === 'mine' ? <MineScreen /> : null}
       {tab === 'tasks' ? <TasksScreen /> : null}
       {tab === 'agents' ? <AgentsScreen /> : null}

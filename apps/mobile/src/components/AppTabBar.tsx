@@ -47,6 +47,7 @@ export function AppTabBarView({
   onChange,
   bottomInset = 0,
   leftInset = 0,
+  topInset = 0,
 }: {
   items: AppTabItem[]
   active: string
@@ -54,6 +55,8 @@ export function AppTabBarView({
   bottomInset?: number
   /** The notch's side when a phone lies on its side; the rail sits there. */
   leftInset?: number
+  /** The status bar, which a rail would run under on a tablet. */
+  topInset?: number
 }) {
   const { colors } = useTheme()
   const { rail: vertical, compactRail } = useLayout()
@@ -64,8 +67,8 @@ export function AppTabBarView({
         styles.wrap,
         vertical ? styles.railWrap : styles.bottomWrap,
         !vertical && { paddingBottom: Math.max(bottomInset, 12) },
-        vertical && { paddingLeft: Math.max(leftInset, 14) },
         compactRail && styles.railWrapCompact,
+        vertical && { paddingLeft: Math.max(leftInset, 14), paddingTop: topInset + (compactRail ? 8 : 16) },
       ]}
     >
       <View style={[styles.bar, vertical ? styles.rail : styles.pill, compactRail && styles.railCompact, { backgroundColor: tint(colors.panel, 0.96), borderColor: colors.line }]}>
@@ -121,6 +124,7 @@ export function AppTabBar({
       active={state.routes[state.index]?.key ?? ''}
       bottomInset={insets.bottom}
       leftInset={insets.left}
+      topInset={insets.top}
       onChange={(key) => {
         const route = state.routes.find((candidate) => candidate.key === key)
         if (!route) return

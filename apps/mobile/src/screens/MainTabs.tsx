@@ -13,11 +13,11 @@ const Tab = createBottomTabNavigator()
 
 // Wrapped once at module level: a new component type per render would remount every tab
 // whenever the badge poll updates state.
-const MineTab = withNativeRouter(MineScreen)
-const TasksTab = withNativeRouter(TasksScreen)
-const AgentsTab = withNativeRouter(AgentsScreen)
-const DirectTab = withNativeRouter(DirectScreen)
-const AssistantTab = withNativeRouter(AssistantScreen)
+const MineTab = withNativeRouter(MineScreen, { besideRail: true })
+const TasksTab = withNativeRouter(TasksScreen, { besideRail: true })
+const AgentsTab = withNativeRouter(AgentsScreen, { besideRail: true })
+const DirectTab = withNativeRouter(DirectScreen, { besideRail: true })
+const AssistantTab = withNativeRouter(AssistantScreen, { besideRail: true })
 
 export function MainTabs() {
   const { rail } = useLayout()

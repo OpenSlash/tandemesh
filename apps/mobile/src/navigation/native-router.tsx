@@ -3,8 +3,11 @@ import { useNavigation, useRoute } from '@react-navigation/native'
 import { RouterContext, type RouteName } from '../lib/RouterContext'
 import { ContentColumn } from '../components/ContentColumn'
 
-/** full: the page takes the window's whole width instead of a readable column. */
-export function withNativeRouter(Component: ComponentType, { full = false }: { full?: boolean } = {}) {
+/** Options as for ContentColumn: full for the window's whole width, besideRail for a tab's page. */
+export function withNativeRouter(
+  Component: ComponentType,
+  { full = false, besideRail = false }: { full?: boolean; besideRail?: boolean } = {},
+) {
   return function NativeRoutedScreen() {
     const navigation = useNavigation<any>()
     const route = useRoute<any>()
@@ -16,7 +19,7 @@ export function withNativeRouter(Component: ComponentType, { full = false }: { f
           back: () => navigation.goBack(),
         }}
       >
-        <ContentColumn full={full}>
+        <ContentColumn full={full} besideRail={besideRail}>
           <Component />
         </ContentColumn>
       </RouterContext.Provider>

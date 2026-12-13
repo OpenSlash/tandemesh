@@ -1,4 +1,4 @@
-import type { PropsWithChildren } from 'react'
+import { createContext, useContext, type PropsWithChildren } from 'react'
 import { Platform, StyleSheet, View } from 'react-native'
 import { useTheme } from '../lib/theme'
 
@@ -20,10 +20,25 @@ export const useTopInset: () => number =
     ? () => 32
     : () => (require('react-native-safe-area-context').useSafeAreaInsets() as { top: number }).top
 
+// The notch's sides when a phone lies on its side.
+export const useSideInsets: () => { left: number; right: number } =
+  (Platform.OS as string) === 'harmony'
+    ? () => ({ left: 0, right: 0 })
+    : () => require('react-native-safe-area-context').useSafeAreaInsets() as { left: number; right: number }
+
+/** True inside a ContentColumn, which keeps clear of the sides already. */
+export const SidesHandled = createContext(false)
+const TOP_AND_BOTTOM = { edges: ['top', 'bottom'] }
+
 export function Screen({ children }: PropsWithChildren) {
   const { colors } = useTheme()
+  // The native view pads by the window's insets wherever it sits, so beside the
+  // tab rail it would pad for a notch that the rail already clears.
+  const edges = useContext(SidesHandled) ? TOP_AND_BOTTOM : {}
   return (
-    <SafeAreaView style={[styles.screen, { backgroundColor: colors.bg }]}>{children}</SafeAreaView>
+    <SafeAreaView style={[styles.screen, { backgroundColor: colors.bg }]} {...edges}>
+      {children}
+    </SafeAreaView>
   )
 }
 

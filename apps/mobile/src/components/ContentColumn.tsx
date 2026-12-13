@@ -1,10 +1,24 @@
 import type { PropsWithChildren } from 'react'
 import { StyleSheet, View } from 'react-native'
-import { CONTENT_MAX_WIDTH } from '../lib/layout'
+import { CONTENT_MAX_WIDTH, useLayout } from '../lib/layout'
+import { SidesHandled, useSideInsets } from './Screen'
 
-/** Keeps a page to a readable width on wide windows; pass full for pages that need the width, such as a diff. */
-export function ContentColumn({ full, children }: PropsWithChildren<{ full?: boolean }>) {
-  return <View style={full ? styles.full : styles.column}>{children}</View>
+/**
+ * Keeps a page to a readable width on wide windows and clear of the notch when a
+ * phone lies on its side. full: the page needs the width, such as a diff.
+ * besideRail: a tab's page, which the tab rail already keeps off the left edge.
+ */
+export function ContentColumn({ full, besideRail, children }: PropsWithChildren<{ full?: boolean; besideRail?: boolean }>) {
+  const { rail } = useLayout()
+  const { left, right } = useSideInsets()
+  const sides = { paddingLeft: besideRail && rail ? 0 : left, paddingRight: right }
+  return (
+    <View style={[styles.full, sides]}>
+      <View style={full ? styles.full : styles.column}>
+        <SidesHandled.Provider value>{children}</SidesHandled.Provider>
+      </View>
+    </View>
+  )
 }
 
 const styles = StyleSheet.create({
