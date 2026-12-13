@@ -8,26 +8,30 @@ import { useTheme, type ThemeColors } from '../lib/theme'
  * The top of a pushed page on HarmonyOS, which has no native stack: a back chevron and
  * a centred title, drawn to match the iOS and Android header (navigation/routes.ts).
  */
-export function StackHeader({ title, onBack }: { title: string; onBack: () => void }) {
+/** topInset: the status bar above, which the bar's colour fills as the native header's does. */
+export function StackHeader({ title, onBack, topInset = 0 }: { title: string; onBack: () => void; topInset?: number }) {
   const { t } = useI18n()
   const { colors } = useTheme()
   const styles = useMemo(() => makeStyles(colors), [colors])
   return (
-    <View style={styles.bar}>
+    <View style={[styles.bar, { height: BAR_HEIGHT + topInset, paddingTop: topInset }]}>
       <Text style={styles.title} numberOfLines={1}>
         {title}
       </Text>
-      <Pressable accessibilityRole="button" accessibilityLabel={t('common.back')} hitSlop={8} style={styles.back} onPress={onBack}>
-        <ChevronLeft size={26} color={colors.fg} strokeWidth={2} />
+      <Pressable accessibilityRole="button" accessibilityLabel={t('common.back')} hitSlop={8} style={[styles.back, { top: topInset }]} onPress={onBack}>
+        <View style={styles.backCircle}>
+          <ChevronLeft size={24} color={colors.fg} strokeWidth={2} />
+        </View>
       </Pressable>
     </View>
   )
 }
 
+const BAR_HEIGHT = 44
+
 const makeStyles = (c: ThemeColors) =>
   StyleSheet.create({
     bar: {
-      height: 44,
       justifyContent: 'center',
       backgroundColor: c.panel,
       borderBottomWidth: StyleSheet.hairlineWidth,
@@ -35,5 +39,19 @@ const makeStyles = (c: ThemeColors) =>
     },
     // Centred across the whole bar, as the native header does, whatever the back button's width.
     title: { color: c.fg, fontSize: 17, fontWeight: '600', textAlign: 'center', paddingHorizontal: 56 },
-    back: { position: 'absolute', left: 6, top: 0, bottom: 0, width: 44, justifyContent: 'center', alignItems: 'center' },
+    back: { position: 'absolute', left: 8, top: 0, bottom: 0, justifyContent: 'center' },
+    // A round button with a soft shadow, like the back button of the iOS 26 header.
+    backCircle: {
+      width: 38,
+      height: 38,
+      borderRadius: 19,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: c.panel,
+      shadowColor: '#000',
+      shadowOpacity: 0.12,
+      shadowRadius: 8,
+      shadowOffset: { width: 0, height: 2 },
+      elevation: 3,
+    },
   })

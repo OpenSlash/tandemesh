@@ -14,10 +14,13 @@ export const useBottomInset: () => number =
     ? () => 0
     : () => (require('react-native-safe-area-context').useSafeAreaInsets() as { bottom: number }).bottom
 
+// HarmonyOS reports no insets; its status bar is this tall.
+export const HARMONY_STATUS_BAR = 32
+
 // Height of the status bar area, for overlays that sit outside a Screen.
 export const useTopInset: () => number =
   (Platform.OS as string) === 'harmony'
-    ? () => 32
+    ? () => HARMONY_STATUS_BAR
     : () => (require('react-native-safe-area-context').useSafeAreaInsets() as { top: number }).top
 
 // The notch's sides when a phone lies on its side.

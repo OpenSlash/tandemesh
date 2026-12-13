@@ -5,6 +5,7 @@ import { PairManualScreen, PairStartScreen, PairTailnetScreen } from './screens/
 import { PairingProvider } from './lib/PairingContext'
 import { StackHeader } from './components/StackHeader'
 import { ContentColumn } from './components/ContentColumn'
+import { HARMONY_STATUS_BAR } from './components/Screen'
 import { hasHeader, routeTitle } from './navigation/routes'
 import { useStack, type RouteState } from './navigation/useStack'
 import { MineScreen } from './screens/MineScreen'
@@ -100,21 +101,20 @@ function Home() {
     { key: 'assistant', label: t('tabs.assistant'), icon: 'assistant' },
   ]
   const tabBar = (
-    <AppTabBarView items={tabs} active={tab} onChange={(key) => setTab(key as Tab)} bottomInset={HARMONY_BOTTOM} />
+    <AppTabBarView items={tabs} active={tab} onChange={(key) => setTab(key as Tab)} bottomInset={HARMONY_BOTTOM} topInset={HARMONY_STATUS_BAR} />
   )
-  // Diff lines are long and scroll sideways; they use all the width there is.
   const content = route ? (
-    <ContentColumn full={route.name === 'Diff'}>
-      <StackPage route={route} router={router} />
-    </ContentColumn>
+    <StackPage route={route} router={router} />
   ) : (
-    <ContentColumn besideRail>
-      {tab === 'mine' ? <MineScreen /> : null}
-      {tab === 'tasks' ? <TasksScreen /> : null}
-      {tab === 'agents' ? <AgentsScreen /> : null}
-      {tab === 'direct' ? <DirectScreen /> : null}
-      {tab === 'assistant' ? <AssistantScreen /> : null}
-    </ContentColumn>
+    <View style={styles.underStatusBar}>
+      <ContentColumn besideRail>
+        {tab === 'mine' ? <MineScreen /> : null}
+        {tab === 'tasks' ? <TasksScreen /> : null}
+        {tab === 'agents' ? <AgentsScreen /> : null}
+        {tab === 'direct' ? <DirectScreen /> : null}
+        {tab === 'assistant' ? <AssistantScreen /> : null}
+      </ContentColumn>
+    </View>
   )
 
   return (
@@ -140,7 +140,15 @@ function PairFlow() {
     <RouterContext.Provider value={router}>
       <View style={styles.screen}>
         <ThemedStatusBar />
-        <ContentColumn>{route ? <StackPage route={route} router={router} /> : <PairStartScreen />}</ContentColumn>
+        {route ? (
+          <StackPage route={route} router={router} />
+        ) : (
+          <View style={styles.underStatusBar}>
+            <ContentColumn>
+              <PairStartScreen />
+            </ContentColumn>
+          </View>
+        )}
       </View>
     </RouterContext.Provider>
   )
@@ -166,15 +174,24 @@ function StackPage({ route, router }: { route: RouteState; router: RouterValue }
   const { t } = useI18n()
   return (
     <>
-      {hasHeader(route.name) ? <StackHeader title={routeTitle(route.name, route.params, t)} onBack={router.back} /> : null}
-      {PAGES[route.name](route)}
+      {/* The header spans the window and fills the status bar, like the native one; the page sits in a column below. */}
+      {hasHeader(route.name) ? (
+        <StackHeader title={routeTitle(route.name, route.params, t)} onBack={router.back} topInset={HARMONY_STATUS_BAR} />
+      ) : (
+        <View style={fixed.statusBar} />
+      )}
+      {/* Diff lines are long and scroll sideways; they use all the width there is. */}
+      <ContentColumn full={route.name === 'Diff'}>{PAGES[route.name](route)}</ContentColumn>
     </>
   )
 }
 
 const makeStyles = (c: ThemeColors) => StyleSheet.create({
-  screen: { flex: 1, backgroundColor: c.bg, paddingTop: 32 },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: c.bg, paddingTop: 32 },
+  screen: { flex: 1, backgroundColor: c.bg },
+  underStatusBar: { flex: 1, paddingTop: HARMONY_STATUS_BAR },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: c.bg, paddingTop: HARMONY_STATUS_BAR },
   body: { flex: 1 },
   error: { color: c.err, fontSize: 12 },
 })
+
+const fixed = StyleSheet.create({ statusBar: { height: HARMONY_STATUS_BAR } })
