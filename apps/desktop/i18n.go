@@ -1,7 +1,9 @@
 package main
 
 import (
+	"embed"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"os"
 	"os/exec"
@@ -14,33 +16,49 @@ import (
 // desktopText is what the shell itself says, outside the web panel: the
 // tray menu and the update dialogs. To add a language, add its messages
 // here and to the panel's locales; a missing message reads English.
-var desktopText = map[string]map[string]string{
-	"en": {
-		"show":         "Show {product}",
-		"checkUpdates": "Check for updates",
-		"autostart":    "Start at login",
-		"quit":         "Quit",
-		"noSelfUpdate": "This build does not update itself.",
-		"checkFailed":  "Update check failed",
-		"latest":       "You are on the latest version.",
-		"available":    "Version {new} is available. You have {current}.",
-		"updateTitle":  "Update {product}",
-		"updateNow":    "Update and restart",
-		"later":        "Later",
-	},
-	"zh": {
-		"show":         "显示 {product}",
-		"checkUpdates": "检查更新",
-		"autostart":    "登录时启动",
-		"quit":         "退出",
-		"noSelfUpdate": "这个版本不会自动更新。",
-		"checkFailed":  "检查更新失败",
-		"latest":       "已是最新版本。",
-		"available":    "新版本 {new} 可用，当前是 {current}。",
-		"updateTitle":  "更新 {product}",
-		"updateNow":    "更新并重启",
-		"later":        "稍后",
-	},
+// What the shell itself says, outside the web panel: the tray menu, the
+// update dialogs and the startup page. One file per language in locales;
+// to add a language, add its file there. A missing message reads English.
+//
+//go:embed locales/*.json
+var localeFiles embed.FS
+
+var desktopText = loadDesktopText()
+
+func loadDesktopText() map[string]map[string]string {
+	entries, err := localeFiles.ReadDir("locales")
+	if err != nil {
+		panic(err) // embedded at build time
+	}
+	text := map[string]map[string]string{}
+	for _, entry := range entries {
+		raw, err := localeFiles.ReadFile("locales/" + entry.Name())
+		if err != nil {
+			panic(err)
+		}
+		var messages map[string]string
+		if err := json.Unmarshal(raw, &messages); err != nil {
+			panic(fmt.Sprintf("locales/%s: %v", entry.Name(), err)) // TestDesktopTextComplete catches it first
+		}
+		text[strings.TrimSuffix(entry.Name(), ".json")] = messages
+	}
+	return text
+}
+
+// startupCopy is what the startup page says in each language, for the page
+// to pick from before the panel has told the shell anything.
+func startupCopy() string {
+	copies := map[string]map[string]string{}
+	for lang, messages := range desktopText {
+		copies[lang] = map[string]string{}
+		for key, value := range messages {
+			if name, ok := strings.CutPrefix(key, "startup."); ok {
+				copies[lang][name] = value
+			}
+		}
+	}
+	raw, _ := json.Marshal(copies) // strings only; JSON escapes <, so it cannot close the script
+	return string(raw)
 }
 
 var (

@@ -43,11 +43,8 @@
       }
       if (theme === 'system') theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
       document.documentElement.dataset.theme = theme
-      // To add a language, add it here, in the panel's locales and in i18n.go.
-      const copies = {
-        en: { starting: 'Starting…', failed: 'Could not start', retry: 'Try again', quit: 'Quit' },
-        zh: { starting: '正在启动…', failed: '启动失败', retry: '重试', quit: '退出' },
-      }
+      // Filled in by the shell from apps/desktop/locales.
+      const copies = {}
       const match = (tag) => {
         const lower = String(tag).toLowerCase()
         if (lower.startsWith('zh')) return /-(hant|tw|hk|mo)\b/.test(lower) && copies['zh-Hant'] ? 'zh-Hant' : 'zh'

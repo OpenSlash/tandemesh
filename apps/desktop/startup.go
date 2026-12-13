@@ -14,7 +14,10 @@ import (
 )
 
 //go:embed startup.html
-var startupPage string
+var startupTemplate string
+
+// startupPage is the startup page with what it says in every language.
+var startupPage = strings.Replace(startupTemplate, "const copies = {}", "const copies = "+startupCopy(), 1)
 
 // startupFailure is the page for a start that failed before there was a
 // server to say so.

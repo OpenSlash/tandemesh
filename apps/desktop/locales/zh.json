@@ -1,0 +1,17 @@
+{
+  "show": "显示 {product}",
+  "checkUpdates": "检查更新",
+  "autostart": "登录时启动",
+  "quit": "退出",
+  "noSelfUpdate": "这个版本不会自动更新。",
+  "checkFailed": "检查更新失败",
+  "latest": "已是最新版本。",
+  "available": "新版本 {new} 可用，当前是 {current}。",
+  "updateTitle": "更新 {product}",
+  "updateNow": "更新并重启",
+  "later": "稍后",
+  "startup.starting": "正在启动…",
+  "startup.failed": "启动失败",
+  "startup.retry": "重试",
+  "startup.quit": "退出"
+}

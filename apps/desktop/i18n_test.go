@@ -1,6 +1,9 @@
 package main
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestMatchLanguage(t *testing.T) {
 	for tag, want := range map[string]string{
@@ -25,6 +28,19 @@ func TestDesktopTextComplete(t *testing.T) {
 			if messages[key] == "" {
 				t.Errorf("%s lacks %q", lang, key)
 			}
+		}
+	}
+}
+
+// The startup page picks its words before the panel runs, so it carries
+// every language's.
+func TestStartupPageCarriesEveryLanguage(t *testing.T) {
+	if strings.Contains(startupPage, "const copies = {}") {
+		t.Fatal("startup copy was not filled in")
+	}
+	for lang, messages := range desktopText {
+		if !strings.Contains(startupPage, messages["startup.starting"]) {
+			t.Errorf("startup page lacks %s", lang)
 		}
 	}
 }

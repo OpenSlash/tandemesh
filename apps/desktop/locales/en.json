@@ -1,0 +1,17 @@
+{
+  "show": "Show {product}",
+  "checkUpdates": "Check for updates",
+  "autostart": "Start at login",
+  "quit": "Quit",
+  "noSelfUpdate": "This build does not update itself.",
+  "checkFailed": "Update check failed",
+  "latest": "You are on the latest version.",
+  "available": "Version {new} is available. You have {current}.",
+  "updateTitle": "Update {product}",
+  "updateNow": "Update and restart",
+  "later": "Later",
+  "startup.starting": "Starting…",
+  "startup.failed": "Could not start",
+  "startup.retry": "Try again",
+  "startup.quit": "Quit"
+}

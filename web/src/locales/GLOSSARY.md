@@ -1,8 +1,8 @@
 # Translation glossary
 
 Every translation of Tandemesh uses these words: the web panel (`web/src/locales`), the desktop
-shell (`apps/desktop/i18n.go`, `apps/desktop/startup.html`), the mobile app
-(`apps/mobile/src/locales`) and the website. When a term here does not fit a sentence, rephrase the
+shell (`apps/desktop/locales`), the mobile app (`apps/mobile/src/locales`) and the website
+(`src/i18n` in the website repository). When a term here does not fit a sentence, rephrase the
 sentence; do not pick another word for the term.
 
 ## Rules
