@@ -27,7 +27,8 @@ export function StackHeader({ title, onBack, topInset = 0 }: { title: string; on
   )
 }
 
-const BAR_HEIGHT = 44
+// Room for the round back button with space above and below it, as the iOS 26 header leaves.
+const BAR_HEIGHT = 56
 
 const makeStyles = (c: ThemeColors) =>
   StyleSheet.create({
@@ -42,9 +43,9 @@ const makeStyles = (c: ThemeColors) =>
     back: { position: 'absolute', left: 8, top: 0, bottom: 0, justifyContent: 'center' },
     // A round button with a soft shadow, like the back button of the iOS 26 header.
     backCircle: {
-      width: 38,
-      height: 38,
-      borderRadius: 19,
+      width: 40,
+      height: 40,
+      borderRadius: 20,
       alignItems: 'center',
       justifyContent: 'center',
       backgroundColor: c.panel,
