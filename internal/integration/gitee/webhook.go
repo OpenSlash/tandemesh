@@ -133,7 +133,7 @@ func (a *Adapter) Normalize(ev integration.Event) (domain.WorkRef, domain.Snapsh
 	}
 	if ev.Kind == "comment" {
 		snap.BodyHash = hash(ev.Text)
-		return item.Ref, snap, "评论：" + ev.Text, "", nil
+		return item.Ref, snap, "Comment: " + ev.Text, "", nil
 	}
 	prompt := "Fix the following Gitee issue.\n\nNumber: " + item.Ref.ID + "\nTitle: " + item.Title + "\nURL: " + item.Ref.URL
 	return item.Ref, snap, prompt, "", nil

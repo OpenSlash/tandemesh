@@ -168,7 +168,7 @@ func (a *Adapter) Normalize(ev integration.Event) (domain.WorkRef, domain.Snapsh
 	}
 	if ev.Kind == "comment" {
 		snap.BodyHash = hash(ev.Text)
-		return work, snap, "评论：" + ev.Text, "", nil
+		return work, snap, "Comment: " + ev.Text, "", nil
 	}
 	if ev.Kind == "close" || ev.Kind == "closed" {
 		snap.Status = "closed"

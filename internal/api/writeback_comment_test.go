@@ -37,12 +37,12 @@ func TestLastAgentReply(t *testing.T) {
 func TestSummaryMarkdown(t *testing.T) {
 	run := &domain.Run{ID: "run_1", Status: domain.RunSucceeded, Branch: "tandemesh/abc"}
 	got := commentMarkdown(run, writebackDetail{Agent: "Codex", Reply: "Done."}, "", nil)
-	for _, want := range []string{"成功", "Codex", "Done.", "<!-- tandemesh:run=run_1 -->"} {
+	for _, want := range []string{"succeeded", "Codex", "Done.", "<!-- tandemesh:run=run_1 -->"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in %q", want, got)
 		}
 	}
-	for _, unwanted := range []string{"仓库", "查看执行详情", "  \n"} {
+	for _, unwanted := range []string{"Repository", "View the run", "  \n"} {
 		if strings.Contains(got, unwanted) {
 			t.Errorf("unexpected %q in %q", unwanted, got)
 		}

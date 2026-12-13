@@ -196,7 +196,7 @@ func (s *Server) groupPublished(ctx context.Context, job *domain.GitJob, status,
 		} else if status == "succeeded" && out.URL != "" {
 			gr.PullRequest = out.URL
 			s.addTeamNote(ctx, gr.TaskID, "Tandemesh", fmt.Sprintf("Draft pull request opened: %s\nReview it and merge it when it is ready; Tandemesh never merges.", out.URL))
-			s.reportGroupResult(ctx, gr, "**"+brand.Name+" 小组已开草稿 PR**："+out.URL+"\n\n"+s.groupSummary(ctx, gr))
+			s.reportGroupResult(ctx, gr, "**"+brand.Name+" group opened a draft pull request**: "+out.URL+"\n\n"+s.groupSummary(ctx, gr))
 		} else {
 			if errMsg == "" {
 				errMsg = "no pull request was opened"
@@ -214,7 +214,7 @@ func (s *Server) groupPublished(ctx context.Context, job *domain.GitJob, status,
 			// No change is a result like any other; a failed push is for a
 			// person to sort out.
 			if strings.Contains(errMsg, "changed no code") {
-				s.reportGroupResult(ctx, gr, "**"+brand.Name+" 小组结果**：没有改动代码，未开 PR。\n\n"+s.groupSummary(ctx, gr))
+				s.reportGroupResult(ctx, gr, "**"+brand.Name+" group result**: no code changed, so no pull request.\n\n"+s.groupSummary(ctx, gr))
 			} else {
 				s.notifyGroupUnpublished(ctx, gr)
 			}
@@ -247,9 +247,9 @@ func (s *Server) pullRequestUpdated(ctx context.Context, gr *domain.GroupRun, re
 	}
 	if commit != "" && strings.HasPrefix(before, commit) {
 		s.addTeamNote(ctx, gr.TaskID, "Tandemesh", "The group changed no code on the pull request.")
-		s.reportGroupResult(ctx, gr, "**"+brand.Name+" 小组结果**：没有改动代码。\n\n"+s.groupSummary(ctx, gr))
+		s.reportGroupResult(ctx, gr, "**"+brand.Name+" group result**: no code changed.\n\n"+s.groupSummary(ctx, gr))
 		return
 	}
 	s.addTeamNote(ctx, gr.TaskID, "Tandemesh", fmt.Sprintf("Pushed %s to %s. Review it and merge it when it is ready; Tandemesh never merges.", commit, task.URL))
-	s.reportGroupResult(ctx, gr, "**"+brand.Name+" 小组已推送修改**："+commit+"\n\n"+s.groupSummary(ctx, gr))
+	s.reportGroupResult(ctx, gr, "**"+brand.Name+" group pushed its changes**: "+commit+"\n\n"+s.groupSummary(ctx, gr))
 }

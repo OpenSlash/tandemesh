@@ -244,7 +244,7 @@ func (a *Adapter) Normalize(ev integration.Event) (domain.WorkRef, domain.Snapsh
 	}
 	prompt := "Fix the following Jira issue.\n\nKey: " + p.Issue.Key + "\nTitle: " + p.Issue.Fields.Summary + "\nURL: " + work.URL
 	if ev.Kind == "comment" {
-		prompt = "评论：" + ev.Text
+		prompt = "Comment: " + ev.Text
 	}
 	return work, snap, prompt, "", nil
 }

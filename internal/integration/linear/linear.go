@@ -184,7 +184,7 @@ func (a *Adapter) Normalize(ev integration.Event) (domain.WorkRef, domain.Snapsh
 		instance := issue.Team.Key
 		work := domain.WorkRef{Provider: "linear", Instance: instance, Type: "issue", ID: issueKey(issue.Identifier, issue.ID), URL: issue.URL, Revision: issue.UpdatedAt}
 		snap := domain.Snapshot{Title: issue.Title, BodyHash: hash(issue.Title), Labels: ev.Labels, Author: ev.Actor}
-		return work, snap, "评论：" + ev.Text, "", nil
+		return work, snap, "Comment: " + ev.Text, "", nil
 	}
 	// Bindings select teams, so the team key is the instance.
 	instance := p.Data.Team.Key

@@ -36,7 +36,7 @@ func (s *Server) commentGroupResult(ctx context.Context, gr *domain.GroupRun, bo
 		return
 	}
 	if link := s.publicTaskURL(task.ID); link != "" {
-		body += "\n\n[在 " + brand.Name + " 中查看](" + link + ")"
+		body += "\n\n[View in " + brand.Name + "](" + link + ")"
 	}
 	item := &domain.Writeback{
 		// One comment per group run, however often the group is stepped.
@@ -65,12 +65,12 @@ func (s *Server) groupConclusion(ctx context.Context, gr *domain.GroupRun, t *te
 	if report == "" {
 		return ""
 	}
-	head := "**" + brand.Name + " 小组结果**"
+	head := "**" + brand.Name + " group result**"
 	if gr.Kind == domain.GroupKindInvestigate {
-		head = "**" + brand.Name + " 小组排查结论**"
+		head = "**" + brand.Name + " group findings**"
 	}
 	if t != nil && t.lead != "" {
-		head += "（" + t.name(t.lead) + "）"
+		head += " (" + t.name(t.lead) + ")"
 	}
 	return head + "\n\n" + report
 }

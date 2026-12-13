@@ -134,8 +134,8 @@ func pullRequestComment(t *testing.T, st *store.Store, gr *domain.GroupRun) stri
 
 func TestGroupPushesToThePullRequest(t *testing.T) {
 	for name, tc := range map[string]struct{ commit, want string }{
-		"changed":   {"b2c3d4e fix the typo", "已推送修改"},
-		"unchanged": {"a1a1a1a new home page", "没有改动代码"},
+		"changed":   {"b2c3d4e fix the typo", "pushed its changes"},
+		"unchanged": {"a1a1a1a new home page", "no code changed"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			srv, st, reader, run, gr := groupOnPullRequest(t, deployPR(2, "a1a1a1a1a1a1"))

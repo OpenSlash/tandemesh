@@ -374,7 +374,7 @@ func (s *Server) startAutomationRun(ctx context.Context, automation *domain.Auto
 	prompt := in.prompt
 	if ev.Kind == "comment" {
 		if text := strings.TrimSpace(ev.Text); text != "" {
-			prompt = "评论：" + text
+			prompt = "Comment: " + text
 		}
 	}
 	if s.claimBurst(ctx, automation.ID+":"+work.Type+":"+work.Instance+":"+work.ID) {

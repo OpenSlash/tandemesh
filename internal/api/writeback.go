@@ -190,9 +190,9 @@ func lastAgentReply(events []domain.Event) string {
 const maxReplyRunes = 1500
 
 var runStatusLabel = map[domain.RunStatus]string{
-	domain.RunSucceeded: "✅ 成功",
-	domain.RunFailed:    "❌ 失败",
-	domain.RunCancelled: "⏹ 已取消",
+	domain.RunSucceeded: "✅ succeeded",
+	domain.RunFailed:    "❌ failed",
+	domain.RunCancelled: "⏹ cancelled",
 }
 
 func summaryMarkdown(run *domain.Run, d writebackDetail, runURL string) string {
@@ -201,20 +201,20 @@ func summaryMarkdown(run *domain.Run, d writebackDetail, runURL string) string {
 		status = string(run.Status)
 	}
 	var lines []string
-	head := "**" + brand.Name + " 执行结果：" + status + "**"
+	head := "**" + brand.Name + " run " + status + "**"
 	if d.Agent != "" {
-		head += "（" + d.Agent + "）"
+		head += " (" + d.Agent + ")"
 	}
 	lines = append(lines, head)
 	if run.Repo != "" {
-		meta := "仓库 `" + run.Repo + "`"
+		meta := "Repository `" + run.Repo + "`"
 		if run.Branch != "" {
-			meta += "，分支 `" + run.Branch + "`"
+			meta += ", branch `" + run.Branch + "`"
 		}
 		lines = append(lines, meta)
 	}
 	if run.ErrorCode != "" {
-		lines = append(lines, "错误：`"+run.ErrorCode+"` "+run.ErrorMessage)
+		lines = append(lines, "Error: `"+run.ErrorCode+"` "+run.ErrorMessage)
 	}
 	if d.Reply != "" {
 		reply := []rune(d.Reply)
@@ -225,7 +225,7 @@ func summaryMarkdown(run *domain.Run, d writebackDetail, runURL string) string {
 		lines = append(lines, text)
 	}
 	if runURL != "" {
-		lines = append(lines, "[查看执行详情]("+runURL+")")
+		lines = append(lines, "[View the run]("+runURL+")")
 	}
 	return strings.Join(lines, "\n\n")
 }

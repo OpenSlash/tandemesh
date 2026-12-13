@@ -55,7 +55,7 @@ func (s *Server) discussGroupPlan(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusConflict, "E_LEAD", "the group has no lead")
 		return
 	}
-	title := "讨论计划 · " + truncate(task.Title, 60)
+	title := "Discuss the plan · " + truncate(task.Title, 60)
 	if open, err := s.store.FindReusableAgentSession(ctx, gr.WorkspaceID, task.ID, t.lead); err == nil && open != nil &&
 		open.Title == title && !open.CreatedAt.Before(gate.CreatedAt) {
 		writeJSON(w, http.StatusOK, open)

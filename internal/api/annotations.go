@@ -128,7 +128,7 @@ func (s *Server) sendAnnotations(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var b strings.Builder
-	b.WriteString("请根据下面的 diff 行级评审意见修改代码。每条意见都锚定到文件和行，请逐条处理；完成后说明修改点。\n\n")
+	b.WriteString("Change the code to address the review comments on the diff below. Each one is anchored to a file and line; handle them one by one, then say what you changed.\n\n")
 	for _, n := range notes {
 		fmt.Fprintf(&b, "- %s:%d", n.FilePath, n.Line)
 		if n.Side != "" {
@@ -145,7 +145,7 @@ func (s *Server) sendAnnotations(w http.ResponseWriter, r *http.Request) {
 		Sender:      userOf(r),
 		Recipient:   target.ID,
 		Type:        "review",
-		Subject:     "Diff 评审意见",
+		Subject:     "Diff review comments",
 		Body:        prompt,
 		Status:      "unread",
 	}
