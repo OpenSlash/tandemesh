@@ -1,5 +1,5 @@
 import { createContext, useContext, type PropsWithChildren } from 'react'
-import { Platform, StyleSheet, View } from 'react-native'
+import { Platform, StatusBar, StyleSheet, View } from 'react-native'
 import { useTheme } from '../lib/theme'
 
 const SafeAreaView =
@@ -14,8 +14,9 @@ export const useBottomInset: () => number =
     ? () => 0
     : () => (require('react-native-safe-area-context').useSafeAreaInsets() as { bottom: number }).bottom
 
-// HarmonyOS reports no insets; its status bar is this tall.
-export const HARMONY_STATUS_BAR = 32
+// HarmonyOS has no safe-area insets for React Native, but RNOH measures the status bar
+// from the window's avoid area, in vp. 32 is a fallback for when it cannot.
+export const HARMONY_STATUS_BAR = ((Platform.OS as string) === 'harmony' ? StatusBar.currentHeight : undefined) ?? 32
 
 // Height of the status bar area, for overlays that sit outside a Screen.
 export const useTopInset: () => number =
