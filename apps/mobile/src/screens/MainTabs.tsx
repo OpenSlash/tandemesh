@@ -1,4 +1,3 @@
-import { useWindowDimensions } from 'react-native'
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs'
 import { useBadges } from '../lib/useBadges'
 import { MineScreen } from './MineScreen'
@@ -8,6 +7,7 @@ import { DirectScreen } from './DirectScreen'
 import { AssistantScreen } from './AssistantScreen'
 import { withNativeRouter } from '../navigation/native-router'
 import { AppTabBar } from '../components/AppTabBar'
+import { useLayout } from '../lib/layout'
 
 const Tab = createBottomTabNavigator()
 
@@ -20,7 +20,7 @@ const DirectTab = withNativeRouter(DirectScreen)
 const AssistantTab = withNativeRouter(AssistantScreen)
 
 export function MainTabs() {
-  const { width, height } = useWindowDimensions()
+  const { rail } = useLayout()
   const { needsYou } = useBadges()
 
   return (
@@ -30,7 +30,7 @@ export function MainTabs() {
       tabBar={(props) => <AppTabBar {...props} badges={{ Mine: needsYou }} />}
       screenOptions={{
         headerShown: false,
-        tabBarPosition: width >= 720 && width > height ? 'left' : 'bottom',
+        tabBarPosition: rail ? 'left' : 'bottom',
         tabBarHideOnKeyboard: true,
       }}
     >

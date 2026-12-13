@@ -36,7 +36,8 @@ const Stack = createNativeStackNavigator<RootStackParamList>()
 // Wrapped once: a new component type per render would remount the screen.
 const TaskDetail = withNativeRouter(TaskDetailScreen)
 const RunDetail = withNativeRouter(RunDetailScreen)
-const Diff = withNativeRouter(DiffScreen)
+// Diff lines are long and scroll sideways; they use all the width there is.
+const Diff = withNativeRouter(DiffScreen, { full: true })
 const SessionDetail = withNativeRouter(SessionDetailScreen)
 const AgentSessions = withNativeRouter(AgentSessionsScreen)
 const Group = withNativeRouter(GroupScreen)

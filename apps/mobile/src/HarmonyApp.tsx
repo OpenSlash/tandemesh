@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { ActivityIndicator, StyleSheet, View, useWindowDimensions } from 'react-native'
+import { ActivityIndicator, StyleSheet, View } from 'react-native'
 import { AppTabBarView, HARMONY_BOTTOM, type AppTabItem } from './components/AppTabBar'
 import { PairManualScreen, PairStartScreen, PairTailnetScreen } from './screens/PairScreen'
 import { PairingProvider } from './lib/PairingContext'
 import { StackHeader } from './components/StackHeader'
+import { ContentColumn } from './components/ContentColumn'
+import { useLayout } from './lib/layout'
 import { hasHeader, routeTitle } from './navigation/routes'
 import { useStack, type RouteState } from './navigation/useStack'
 import { MineScreen } from './screens/MineScreen'
@@ -90,9 +92,8 @@ function Home() {
   const [tab, setTab] = useState<Tab>('mine')
   // A stack, so a page opened from another (settings, then one section) goes back to it.
   const { route, router } = useStack()
-  const { width, height } = useWindowDimensions()
   const { needsYou } = useBadges()
-  const wide = width >= 720 && width > height
+  const { rail: wide } = useLayout()
   const tabs: AppTabItem[] = [
     { key: 'mine', label: t('tabs.mine'), icon: 'mine', badge: needsYou },
     { key: 'tasks', label: t('tabs.tasks'), icon: 'tasks' },
@@ -103,16 +104,19 @@ function Home() {
   const tabBar = (
     <AppTabBarView items={tabs} active={tab} onChange={(key) => setTab(key as Tab)} bottomInset={HARMONY_BOTTOM} />
   )
+  // Diff lines are long and scroll sideways; they use all the width there is.
   const content = route ? (
-    <StackPage route={route} router={router} />
+    <ContentColumn full={route.name === 'Diff'}>
+      <StackPage route={route} router={router} />
+    </ContentColumn>
   ) : (
-    <>
+    <ContentColumn>
       {tab === 'mine' ? <MineScreen /> : null}
       {tab === 'tasks' ? <TasksScreen /> : null}
       {tab === 'agents' ? <AgentsScreen /> : null}
       {tab === 'direct' ? <DirectScreen /> : null}
       {tab === 'assistant' ? <AssistantScreen /> : null}
-    </>
+    </ContentColumn>
   )
 
   return (
@@ -144,7 +148,7 @@ function PairFlow() {
     <RouterContext.Provider value={router}>
       <View style={styles.screen}>
         <ThemedStatusBar />
-        {route ? <StackPage route={route} router={router} /> : <PairStartScreen />}
+        <ContentColumn>{route ? <StackPage route={route} router={router} /> : <PairStartScreen />}</ContentColumn>
       </View>
     </RouterContext.Provider>
   )

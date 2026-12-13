@@ -1,9 +1,10 @@
-import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native'
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs'
 import { TabIcon, type TabIconName } from './TabIcon'
 import { useI18n, type TranslationKey } from '../lib/i18n'
 import { tint, useTheme } from '../lib/theme'
 import { useBottomInset } from './Screen'
+import { useLayout } from '../lib/layout'
 
 // The pill and the space above it; see styles.pill and styles.bottomWrap.
 const PILL_HEIGHT = 60
@@ -17,9 +18,9 @@ export const HARMONY_BOTTOM = 18
  * on their own. A side rail covers nothing.
  */
 export function useTabBarClearance() {
-  const { width, height } = useWindowDimensions()
+  const { rail } = useLayout()
   const inset = useBottomInset()
-  if (width >= 720 && width > height) return 0
+  if (rail) return 0
   const harmony = (Platform.OS as string) === 'harmony'
   // A Screen already pads for the inset; the bar's own bottom padding is at least 12.
   return PILL_TOP + PILL_HEIGHT + Math.max(harmony ? HARMONY_BOTTOM : inset, 12) - inset
@@ -45,15 +46,17 @@ export function AppTabBarView({
   active,
   onChange,
   bottomInset = 0,
+  leftInset = 0,
 }: {
   items: AppTabItem[]
   active: string
   onChange: (key: string) => void
   bottomInset?: number
+  /** The notch's side when a phone lies on its side; the rail sits there. */
+  leftInset?: number
 }) {
-  const { width, height } = useWindowDimensions()
   const { colors } = useTheme()
-  const vertical = width >= 720 && width > height
+  const { rail: vertical, compactRail } = useLayout()
 
   return (
     <View
@@ -61,9 +64,11 @@ export function AppTabBarView({
         styles.wrap,
         vertical ? styles.railWrap : styles.bottomWrap,
         !vertical && { paddingBottom: Math.max(bottomInset, 12) },
+        vertical && { paddingLeft: Math.max(leftInset, 14) },
+        compactRail && styles.railWrapCompact,
       ]}
     >
-      <View style={[styles.bar, vertical ? styles.rail : styles.pill, { backgroundColor: tint(colors.panel, 0.96), borderColor: colors.line }]}>
+      <View style={[styles.bar, vertical ? styles.rail : styles.pill, compactRail && styles.railCompact, { backgroundColor: tint(colors.panel, 0.96), borderColor: colors.line }]}>
         {items.map((item) => {
           const focused = active === item.key
           const iconColor = focused ? colors.fg : colors.muted
@@ -75,7 +80,7 @@ export function AppTabBarView({
               accessibilityLabel={item.label}
               android_ripple={{ color: colors.line, borderless: true }}
               onPress={() => onChange(item.key)}
-              style={[styles.item, vertical ? styles.itemVertical : styles.itemHorizontal, focused && { backgroundColor: colors.panel2 }]}
+              style={[styles.item, vertical ? styles.itemVertical : styles.itemHorizontal, compactRail && styles.itemCompact, focused && { backgroundColor: colors.panel2 }]}
             >
               <TabIcon name={item.icon} color={iconColor} />
               {item.badge ? (
@@ -84,9 +89,11 @@ export function AppTabBarView({
                   <Text style={[styles.badgeText, { color: colors.bg }]}>{item.badge > 9 ? '9+' : item.badge}</Text>
                 </View>
               ) : null}
-              <Text style={[styles.label, focused && styles.labelActive, { color: iconColor }]} numberOfLines={1}>
-                {item.label}
-              </Text>
+              {compactRail ? null : (
+                <Text style={[styles.label, focused && styles.labelActive, { color: iconColor }]} numberOfLines={1}>
+                  {item.label}
+                </Text>
+              )}
             </Pressable>
           )
         })}
@@ -113,6 +120,7 @@ export function AppTabBar({
       items={items}
       active={state.routes[state.index]?.key ?? ''}
       bottomInset={insets.bottom}
+      leftInset={insets.left}
       onChange={(key) => {
         const route = state.routes.find((candidate) => candidate.key === key)
         if (!route) return
@@ -129,6 +137,7 @@ const styles = StyleSheet.create({
   wrap: { backgroundColor: 'transparent' },
   bottomWrap: { position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 20, paddingHorizontal: 26, paddingTop: 8 },
   railWrap: { paddingHorizontal: 14, paddingVertical: 16 },
+  railWrapCompact: { paddingVertical: 8 },
   bar: {
     borderWidth: 1,
     shadowColor: '#000',
@@ -150,9 +159,11 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     gap: 8,
   },
+  railCompact: { width: 64, borderRadius: 22, paddingVertical: 8, gap: 4 },
   item: { position: 'relative', alignItems: 'center', justifyContent: 'center', borderRadius: 22 },
   itemHorizontal: { flex: 1, height: 46, gap: 2 },
   itemVertical: { height: 62, gap: 4, marginHorizontal: 6 },
+  itemCompact: { height: 46 },
   label: { fontSize: 9.5, letterSpacing: 0.2 },
   labelActive: { fontWeight: '600' },
   badge: { position: 'absolute', top: 2, right: 8, minWidth: 15, height: 15, borderRadius: 8, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3 },
