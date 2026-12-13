@@ -1897,7 +1897,7 @@ paths:
               schema:
                 type: object
                 properties:
-                  notifications: { type: array, items: { type: object } }
+                  notifications: { type: array, items: { $ref: "#/components/schemas/Notification" } }
                   nextCursor: { $ref: "#/components/schemas/NextCursor" }
         "400": { description: Invalid cursor }
   /api/v1/audit-logs:
@@ -2174,6 +2174,20 @@ components:
         outputTokens: { type: integer }
         cacheReadTokens: { type: integer }
         cacheWriteTokens: { type: integer }
+    Notification:
+      type: object
+      properties:
+        id: { type: string }
+        workspaceId: { type: string }
+        type:
+          type: string
+          description: What happened, which clients word in the reader's language
+          enum: [run.succeeded, automation.recovered, group.succeeded, terminal.error]
+        title: { type: string, description: "What it is about, such as a task title; no wording of the event" }
+        body: { type: string }
+        link: { type: string }
+        readAt: { type: string, format: date-time }
+        createdAt: { type: string, format: date-time }
     Attention:
       type: object
       description: Why a run or session waits on a person; absent when nothing waits.

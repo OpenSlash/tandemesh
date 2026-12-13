@@ -472,9 +472,9 @@ func (s *Server) noticeProgramStatus(ctx context.Context, t *domain.TerminalSess
 	if t.AgentSessionID != "" {
 		link = "/sessions?scope=all&session=" + t.AgentSessionID
 	}
-	title, typ, chat := "终端等待你："+what, "terminal.blocked", "A program in a terminal is waiting for you: "+what
+	title, typ, chat := what, "terminal.blocked", "A program in a terminal is waiting for you: "+what
 	if r.State == domain.ProgramError {
-		title, typ, chat = "终端程序失败："+what, noticeTerminalError, "A program in a terminal failed: "+what
+		typ, chat = noticeTerminalError, "A program in a terminal failed: "+what
 	}
 	if detail != "" {
 		title += " · " + truncate(detail, 80)

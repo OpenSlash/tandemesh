@@ -462,7 +462,7 @@ func (s *Server) askToConfirm(ctx context.Context, gr *domain.GroupRun, task *do
 	link := "/tasks/" + task.ID
 	s.openAttention(ctx, &domain.Notification{
 		WorkspaceID: task.WorkspaceID, Type: "plan.confirm",
-		Title: "确认方案：" + truncate(task.Title, 80), Body: question, Link: link,
+		Title: truncate(task.Title, 80), Body: question, Link: link,
 		DedupeKey: "gate:" + gate.ID,
 	}, fmt.Sprintf("A plan is waiting for your approval: %s\n%s", truncate(task.Title, 200), s.cfg.ExternalURL()+link))
 	return nil

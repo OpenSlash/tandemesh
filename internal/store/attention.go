@@ -88,7 +88,7 @@ func (s *Store) ListAttention(ctx context.Context, workspaces []string) ([]*doma
 	SELECT CASE n.type WHEN 'plan.confirm' THEN 'confirm' ELSE 'failed' END, n.id, n.created_at_ms, n.workspace_id,
 			'', '', '', n.title, n.user_id, '', '', SUBSTR(n.link, 8)
 		FROM notifications n
-		WHERE n.type IN ('plan.confirm', 'group.failed', 'dispatch.failed') AND n.link LIKE '/tasks/%' AND n.read_at_ms = 0
+		WHERE n.type IN ('plan.confirm', 'group.failed', 'group.unpublished', 'dispatch.failed') AND n.link LIKE '/tasks/%' AND n.read_at_ms = 0
 			AND ` + inClause("n.workspace_id", workspaces, &args) + `
 	ORDER BY 3 ASC, 2 ASC`
 	rows, err := s.db.QueryContext(ctx, q, args...)

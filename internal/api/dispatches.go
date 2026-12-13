@@ -156,7 +156,7 @@ func (s *Server) completeDispatch(w http.ResponseWriter, r *http.Request) {
 		"dispatchId": d.ID, "outcome": req.Outcome, "filesModified": req.FilesModified,
 	})
 	if req.Outcome == "failed" {
-		s.pushNotification(r.Context(), d.WorkspaceID, "dispatch.failed", "任务执行失败："+task.Title, req.Result, "/tasks/"+d.TaskID)
+		s.pushNotification(r.Context(), d.WorkspaceID, "dispatch.failed", task.Title, req.Result, "/tasks/"+d.TaskID)
 	}
 	for _, pid := range promoted {
 		s.recordTaskEvent(r.Context(), pid, "task.promoted", map[string]any{"completed": d.TaskID})

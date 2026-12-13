@@ -12,13 +12,18 @@ import (
 
 // Notifications of these types only inform: work is done. All others also
 // wait on a person, so Needs you lists them, until they are dealt with.
+//
+// A notification's title names only what it is about, such as a task or a
+// tool; its type says what happened, and each client words that in its
+// reader's language. The plane cannot: it does not know who will read it.
 const (
 	noticeRunDone       = "run.succeeded"
+	noticeRecovered     = "automation.recovered"
 	noticeGroupDone     = "group.succeeded"
 	noticeTerminalError = "terminal.error"
 )
 
-var noticeTypes = []string{noticeRunDone, noticeGroupDone, noticeTerminalError}
+var noticeTypes = []string{noticeRunDone, noticeRecovered, noticeGroupDone, noticeTerminalError}
 
 func (s *Server) pushNotification(ctx context.Context, workspaceID, typ, title, body, link string) {
 	if workspaceID == "" {

@@ -10,6 +10,14 @@ import { usePagedList } from '../lib/use-paged'
 import { cn } from '../lib/utils'
 import { Select } from '../components/ui/select'
 
+// The plane titles a notification with what it is about; what happened is
+// its type, worded here in the reader's language.
+const WORDED = new Set(['run.succeeded', 'automation.recovered', 'group.succeeded', 'terminal.error'])
+
+function noticeTitle(t: (key: string, vars?: Record<string, string>) => string, item: { type: string; title: string }) {
+  return WORDED.has(item.type) ? t(`notice.${item.type}`, { subject: item.title }) : item.title
+}
+
 export default function NotificationsPage() {
   const { t } = useI18n()
   const qc = useQueryClient()
@@ -100,7 +108,7 @@ export default function NotificationsPage() {
             />
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
-                <span className="text-[13px] font-medium">{item.title}</span>
+                <span className="text-[13px] font-medium">{noticeTitle(t, item)}</span>
               </div>
               {item.body && <p className="mt-0.5 whitespace-pre-wrap text-[12px] text-muted">{item.body}</p>}
               <div className="mt-1 flex items-center gap-3 text-[11px] text-muted/60">

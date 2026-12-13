@@ -107,7 +107,7 @@ func (s *Server) notifyQuestion(ctx context.Context, run *domain.Run, q *domain.
 	link := "/sessions?scope=all&session=" + q.SessionID
 	s.openAttention(ctx, &domain.Notification{
 		WorkspaceID: run.WorkspaceID, Type: "question.asked", UserID: s.ownerOf(ctx, run),
-		Title: "Agent 提问：" + truncate(q.Question, 80), Body: q.Question, Link: link,
+		Title: truncate(q.Question, 80), Body: q.Question, Link: link,
 		DedupeKey: "question:" + q.ID,
 	}, fmt.Sprintf("An agent is waiting for an answer:\n> %s\nAnswer: %s", truncate(q.Question, 300), s.cfg.ExternalURL()+link))
 }
@@ -120,12 +120,13 @@ func (s *Server) notifyRunFailed(ctx context.Context, run *domain.Run, message s
 		return
 	}
 	key := "failed:run:" + run.ID
-	title := "运行失败：" + run.Snapshot.Title
+	title := run.Snapshot.Title
 	chat := fmt.Sprintf("Run failed: %s\n%s", run.Snapshot.Title, truncate(message, 300))
 	if run.AutomationID != "" {
 		key = "failed:automation:" + run.AutomationID
 		if n, err := s.store.FailStreak(ctx, run.AutomationID); err == nil && n > 1 {
-			title = fmt.Sprintf("运行失败（连续 %d 次）：%s", n, run.Snapshot.Title)
+			// A count reads the same in every language.
+			title = fmt.Sprintf("%s ×%d", run.Snapshot.Title, n)
 		}
 	}
 	link := "/runs/" + run.ID
@@ -142,7 +143,7 @@ func (s *Server) notifyGroupFailed(ctx context.Context, gr *domain.GroupRun) {
 	link := "/tasks/" + gr.TaskID
 	s.openAttention(ctx, &domain.Notification{
 		WorkspaceID: gr.WorkspaceID, Type: "group.failed",
-		Title: "小组未完成：" + title, Body: gr.Error, Link: link,
+		Title: title, Body: gr.Error, Link: link,
 		DedupeKey: groupFailedKey(gr.TaskID),
 	}, fmt.Sprintf("A group stopped without finishing: %s\n%s\n%s", title, truncate(gr.Error, 300), s.cfg.ExternalURL()+link))
 }
@@ -153,8 +154,8 @@ func (s *Server) notifyGroupUnpublished(ctx context.Context, gr *domain.GroupRun
 	link := "/tasks/" + gr.TaskID
 	title := s.taskTitle(ctx, gr.TaskID)
 	s.openAttention(ctx, &domain.Notification{
-		WorkspaceID: gr.WorkspaceID, Type: "group.failed",
-		Title: "小组已完成，但改动没能推送：" + title, Body: gr.PublishError, Link: link,
+		WorkspaceID: gr.WorkspaceID, Type: noticeGroupUnpublished,
+		Title: title, Body: gr.PublishError, Link: link,
 		DedupeKey: groupFailedKey(gr.TaskID),
 	}, fmt.Sprintf("A group finished, but its work was not published: %s\n%s\n%s", title, truncate(gr.PublishError, 300), s.cfg.ExternalURL()+link))
 }
@@ -167,6 +168,10 @@ func (s *Server) taskTitle(ctx context.Context, taskID string) string {
 }
 
 func groupFailedKey(taskID string) string { return "failed:group:" + taskID }
+
+// noticeGroupUnpublished is a group that finished but could not push its
+// work; Needs you lists it with the groups that failed.
+const noticeGroupUnpublished = "group.unpublished"
 
 // inGroupRun reports whether run is a member's run in a group working on
 // its task.
@@ -190,7 +195,7 @@ func (s *Server) AnnounceRequeued(ctx context.Context, runs []store.Requeued) {
 			link := "/runs/" + q.Run.ID
 			s.openAttention(ctx, &domain.Notification{
 				WorkspaceID: q.Run.WorkspaceID, Type: "run.interrupted", UserID: s.ownerOf(ctx, q.Run),
-				Title: "运行中断：" + q.Run.Snapshot.Title, Body: "机器中途离开，且没有可续的会话；它会在下一台空闲机器上从头开始。",
+				Title: q.Run.Snapshot.Title, Body: "Its machine went away with no session to continue; it starts over on the next free machine.",
 				Link: link, DedupeKey: interruptedKey(q.Run.ID),
 			}, fmt.Sprintf("Run interrupted: %s\nIts machine went away with no session to continue; it starts over on the next free machine.\n%s",
 				q.Run.Snapshot.Title, s.cfg.ExternalURL()+link))

@@ -3,7 +3,7 @@ import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, Text, View } f
 import { MetaText, Row } from '../components/Row'
 import { useTheme, type ThemeColors } from '../lib/theme'
 import { TandemeshClient } from '../lib/api'
-import { useI18n } from '../lib/i18n'
+import { useI18n, type TranslationKey } from '../lib/i18n'
 import { useSession } from '../lib/SessionContext'
 import { useWorkspace } from '../lib/WorkspaceContext'
 import { userFacingError } from '../lib/errors'
@@ -11,10 +11,15 @@ import { useBadges } from '../lib/useBadges'
 
 interface Notification {
   id: string
+  type: string
   title: string
   body?: string
   readAt?: string
 }
+
+// The plane titles a notification with what it is about; what happened is
+// its type, worded here in the reader's language.
+const WORDED = new Set(['run.succeeded', 'automation.recovered', 'group.succeeded', 'terminal.error'])
 
 export function NotificationsScreen() {
   const { host, token } = useSession()
@@ -98,7 +103,7 @@ export function NotificationsScreen() {
           }
           renderItem={({ item }) => (
             <Row
-              title={item.title}
+              title={WORDED.has(item.type) ? t(`notice.${item.type}` as TranslationKey, { subject: item.title }) : item.title}
               dim={Boolean(item.readAt)}
               leading={<View style={[styles.dot, !item.readAt && styles.unread]} />}
               meta={item.body ? <MetaText>{item.body}</MetaText> : undefined}

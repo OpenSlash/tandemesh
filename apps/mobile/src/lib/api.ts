@@ -658,7 +658,7 @@ export class TandemeshClient {
   }
 
   notifications(workspaceId: string, unreadOnly = false) {
-    return this.request<{ notifications: { id: string; title: string; body?: string; readAt?: string }[]; nextCursor?: string }>(
+    return this.request<{ notifications: { id: string; type: string; title: string; body?: string; readAt?: string }[]; nextCursor?: string }>(
       `/api/v1/notifications?workspaceId=${encodeURIComponent(workspaceId)}${unreadOnly ? '&unread=1&limit=100' : ''}`,
     )
   }

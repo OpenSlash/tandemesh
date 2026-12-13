@@ -17,7 +17,7 @@ func notices(t *testing.T, st *store.Store) []string {
 	}
 	out := []string{}
 	for _, n := range items {
-		out = append(out, n.Title+" | "+n.Body+" | "+n.Link)
+		out = append(out, n.Type+" | "+n.Title+" | "+n.Body+" | "+n.Link)
 	}
 	return out
 }
@@ -78,7 +78,7 @@ func TestScheduleTellsWhenItWorksAgain(t *testing.T) {
 		srv.runFinished(ctx, run, status, "boom")
 	}
 	got := notices(t, st)
-	if len(got) != 1 || !strings.Contains(got[0], "已恢复正常：巡检") || !strings.Contains(got[0], "run_c") {
+	if len(got) != 1 || !strings.HasPrefix(got[0], "automation.recovered | 巡检 |") || !strings.Contains(got[0], "run_c") {
 		t.Fatalf("notices = %q", got)
 	}
 }

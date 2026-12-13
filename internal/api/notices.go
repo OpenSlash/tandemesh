@@ -20,7 +20,7 @@ func (s *Server) noticeRunDone(ctx context.Context, run *domain.Run) {
 	if title == "" {
 		title = s.taskTitle(ctx, run.TaskID)
 	}
-	title = "已完成：" + title
+	typ := noticeRunDone
 	if run.AutomationID != "" {
 		a, err := s.store.GetAutomation(ctx, run.AutomationID)
 		if err != nil || a == nil {
@@ -30,7 +30,7 @@ func (s *Server) noticeRunDone(ctx context.Context, run *domain.Run) {
 			if recovered, err := s.store.Recovered(ctx, run); err != nil || !recovered {
 				return
 			}
-			title = "已恢复正常：" + a.Name
+			typ, title = noticeRecovered, a.Name
 		}
 	}
 	link := "/runs/" + run.ID
@@ -38,7 +38,7 @@ func (s *Server) noticeRunDone(ctx context.Context, run *domain.Run) {
 		link = "/tasks/" + run.TaskID
 	}
 	s.openAttention(ctx, &domain.Notification{
-		WorkspaceID: run.WorkspaceID, Type: noticeRunDone, UserID: s.ownerOf(ctx, run),
+		WorkspaceID: run.WorkspaceID, Type: typ, UserID: s.ownerOf(ctx, run),
 		Title: title, Body: gist(s.finalAgentMessage(ctx, run.ID)), Link: link, DedupeKey: "done:run:" + run.ID,
 	}, "")
 }
@@ -65,7 +65,7 @@ func (s *Server) groupMemberRun(ctx context.Context, run *domain.Run) bool {
 func (s *Server) reportGroupResult(ctx context.Context, gr *domain.GroupRun, body string) {
 	head, report, _ := strings.Cut(body, "\n\n")
 	s.openAttention(ctx, &domain.Notification{
-		WorkspaceID: gr.WorkspaceID, Type: noticeGroupDone, Title: "小组已完成：" + s.taskTitle(ctx, gr.TaskID),
+		WorkspaceID: gr.WorkspaceID, Type: noticeGroupDone, Title: s.taskTitle(ctx, gr.TaskID),
 		Body: strings.TrimSpace(strings.ReplaceAll(head, "**", "") + "\n" + gist(report)),
 		Link: "/tasks/" + gr.TaskID, DedupeKey: "done:group:" + gr.ID,
 	}, "")

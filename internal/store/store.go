@@ -234,6 +234,9 @@ func (s *Store) Migrate(ctx context.Context) error {
 	if err := s.retitleAssistantChats(ctx); err != nil {
 		return fmt.Errorf("retitle assistant chats: %w", err)
 	}
+	if err := s.retitleNotices(ctx); err != nil {
+		return fmt.Errorf("retitle notices: %w", err)
+	}
 	return s.pruneOrphanedConnectionRows(ctx)
 }
 
