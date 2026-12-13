@@ -260,7 +260,7 @@ func checkForUpdates(app *application.App, window application.Window, updates *u
 	defer updateChecking.Store(false)
 	if updateManifestURL() == "" {
 		if manual {
-			app.Dialog.Info().SetTitle(productName + " " + version).SetMessage("This build does not update itself.").Show()
+			app.Dialog.Info().SetTitle(productName + " " + version).SetMessage(text("noSelfUpdate")).Show()
 		}
 		return
 	}
@@ -270,28 +270,28 @@ func checkForUpdates(app *application.App, window application.Window, updates *u
 	if err != nil {
 		log.Printf("update check: %v", err)
 		if manual {
-			app.Dialog.Error().SetTitle("Update check failed").SetMessage(err.Error()).Show()
+			app.Dialog.Error().SetTitle(text("checkFailed")).SetMessage(err.Error()).Show()
 		}
 		return
 	}
 	if manifest == nil {
 		if manual {
-			app.Dialog.Info().SetTitle(productName + " " + version).SetMessage("You are on the latest version.").Show()
+			app.Dialog.Info().SetTitle(productName + " " + version).SetMessage(text("latest")).Show()
 		}
 		return
 	}
-	message := "Version " + manifest.Version + " is available. You have " + version + "."
+	message := text("available", "new", manifest.Version, "current", version)
 	if notes := strings.TrimSpace(manifest.Notes); notes != "" {
 		message += "\n\n" + notes
 	}
-	question := app.Dialog.Question().SetTitle("Update " + productName).SetMessage(message)
-	question.AddButton("Update and restart").OnClick(func() {
+	question := app.Dialog.Question().SetTitle(text("updateTitle")).SetMessage(message)
+	question.AddButton(text("updateNow")).OnClick(func() {
 		updates.start(manifest)
 		// The window shows how far the download is.
 		window.Show()
 		window.Focus()
 	})
-	question.AddButton("Later")
+	question.AddButton(text("later"))
 	question.Show()
 }
 

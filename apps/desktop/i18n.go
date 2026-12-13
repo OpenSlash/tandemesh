@@ -1,0 +1,132 @@
+package main
+
+import (
+	"encoding/json"
+	"net/http"
+	"os"
+	"os/exec"
+	"regexp"
+	"runtime"
+	"strings"
+	"sync"
+)
+
+// desktopText is what the shell itself says, outside the web panel: the
+// tray menu and the update dialogs. To add a language, add its messages
+// here and to the panel's locales; a missing message reads English.
+var desktopText = map[string]map[string]string{
+	"en": {
+		"show":         "Show {product}",
+		"checkUpdates": "Check for updates",
+		"autostart":    "Start at login",
+		"quit":         "Quit",
+		"noSelfUpdate": "This build does not update itself.",
+		"checkFailed":  "Update check failed",
+		"latest":       "You are on the latest version.",
+		"available":    "Version {new} is available. You have {current}.",
+		"updateTitle":  "Update {product}",
+		"updateNow":    "Update and restart",
+		"later":        "Later",
+	},
+	"zh": {
+		"show":         "显示 {product}",
+		"checkUpdates": "检查更新",
+		"autostart":    "登录时启动",
+		"quit":         "退出",
+		"noSelfUpdate": "这个版本不会自动更新。",
+		"checkFailed":  "检查更新失败",
+		"latest":       "已是最新版本。",
+		"available":    "新版本 {new} 可用，当前是 {current}。",
+		"updateTitle":  "更新 {product}",
+		"updateNow":    "更新并重启",
+		"later":        "稍后",
+	},
+}
+
+var (
+	langMu      sync.Mutex
+	currentLang = matchLanguage(systemLocale())
+	// onLanguage runs after the language changes, so the tray relabels.
+	onLanguage func()
+)
+
+// text is a message in the language shown, with {name} filled from pairs.
+func text(key string, pairs ...string) string {
+	langMu.Lock()
+	lang := currentLang
+	langMu.Unlock()
+	s, ok := desktopText[lang][key]
+	if !ok {
+		s = desktopText["en"][key]
+	}
+	s = strings.ReplaceAll(s, "{product}", productName)
+	for i := 0; i+1 < len(pairs); i += 2 {
+		s = strings.ReplaceAll(s, "{"+pairs[i]+"}", pairs[i+1])
+	}
+	return s
+}
+
+var hantRegion = regexp.MustCompile(`[-_](hant|tw|hk|mo)\b`)
+
+// matchLanguage maps a locale such as zh_Hant_TW or de-CH to a language
+// the shell has, the same way the web panel does; English otherwise.
+func matchLanguage(tag string) string {
+	lower := strings.ToLower(strings.TrimSpace(tag))
+	parts := strings.FieldsFunc(lower, func(r rune) bool { return r == '-' || r == '_' || r == '.' })
+	if len(parts) == 0 {
+		return "en"
+	}
+	candidates := parts[:1]
+	if strings.HasPrefix(lower, "zh") {
+		candidates = []string{"zh"}
+		if hantRegion.MatchString(lower) {
+			candidates = []string{"zh-Hant", "zh"}
+		}
+	}
+	for _, code := range candidates {
+		if _, ok := desktopText[code]; ok {
+			return code
+		}
+	}
+	return "en"
+}
+
+// systemLocale is the person's language before the panel says which one
+// they chose. Apps opened from the Dock or Start menu get no LANG.
+func systemLocale() string {
+	for _, name := range []string{"LC_ALL", "LC_MESSAGES", "LANG"} {
+		if v := os.Getenv(name); v != "" && v != "C" && v != "POSIX" {
+			return v
+		}
+	}
+	if runtime.GOOS == "darwin" {
+		if out, err := exec.Command("defaults", "read", "-g", "AppleLocale").Output(); err == nil {
+			return string(out)
+		}
+	}
+	return windowsLocale()
+}
+
+// setLanguage takes the language the web panel shows.
+func setLanguage(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Lang string `json:"lang"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	lang := body.Lang
+	if _, ok := desktopText[lang]; !ok {
+		lang = matchLanguage(lang)
+	}
+	langMu.Lock()
+	changed := lang != currentLang
+	currentLang = lang
+	hook := onLanguage
+	langMu.Unlock()
+	if changed && hook != nil {
+		hook()
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"lang": lang})
+}

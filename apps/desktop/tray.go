@@ -42,12 +42,12 @@ func installTray(app *application.App, window application.Window, updates *updat
 	})
 
 	menu := app.NewMenu()
-	menu.Add("Show " + productName).OnClick(func(*application.Context) { show() })
+	showItem := menu.Add(text("show")).OnClick(func(*application.Context) { show() })
 	menu.Add(productName + " " + version).SetEnabled(false)
-	menu.Add("Check for updates").OnClick(func(*application.Context) {
+	checkItem := menu.Add(text("checkUpdates")).OnClick(func(*application.Context) {
 		go checkForUpdates(app, window, updates, true)
 	})
-	menu.AddCheckbox("Start at login", isAutostartEnabled()).OnClick(func(ctx *application.Context) {
+	autostartItem := menu.AddCheckbox(text("autostart"), isAutostartEnabled()).OnClick(func(ctx *application.Context) {
 		enabled := ctx.ClickedMenuItem().Checked()
 		if err := setAutostart(enabled); err != nil {
 			log.Printf("autostart: %v", err)
@@ -55,9 +55,18 @@ func installTray(app *application.App, window application.Window, updates *updat
 		}
 	})
 	menu.AddSeparator()
-	menu.Add("Quit").OnClick(func(*application.Context) {
+	quitItem := menu.Add(text("quit")).OnClick(func(*application.Context) {
 		app.Quit()
 	})
+	langMu.Lock()
+	onLanguage = func() {
+		showItem.SetLabel(text("show"))
+		checkItem.SetLabel(text("checkUpdates"))
+		autostartItem.SetLabel(text("autostart"))
+		quitItem.SetLabel(text("quit"))
+		menu.Update()
+	}
+	langMu.Unlock()
 	// No attached window: that is meant for small tray popovers and would
 	// move the main window under the menu bar. A click opens the menu.
 	tray.SetMenu(menu)
