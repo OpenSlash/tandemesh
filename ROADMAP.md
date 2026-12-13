@@ -149,6 +149,7 @@ Design: ADR 0003 (private notes). Ships in the order attention, CLI, resume, sec
 | 27 | pull requests are tasks: list, state, subtasks of their issue (GitHub, GitLab) | 🟡 | `internal/api/pull_request_tasks.go`, `TestOpenPullRequestsBecomeTasks` | next: Gitea and Gitee |
 | 28 | work assigned on a pull request happens on its own branch; forks are only read | 🟡 | `internal/api/pull_request_work.go`, `TestAgentWorksOnThePullRequestsBranch`, `TestGroupPushesToThePullRequest`, `TestGroupOnlyReadsAFork` | not run against a real GitLab |
 | 29 | merge a pull request: readiness from the platform, a check by an agent, merged by a person | ✅ | `internal/api/pull_request_merge.go`, `TestPersonMergesWhatTheyLookedAt`, `TestAgentChecksReadiness` | not run against a real GitLab |
+| 30 | flows, phase 1: generic steps (agent, person, publish; slots; free, verdict, parts, gather) and group runs stepped by them | ✅ | `internal/domain/flow.go`, `TestGroupFlowConvertsBackUnchanged`, `TestFlowValidation`; every group prompt unchanged | design: ADR 0011 (private notes); flows are not yet their own objects, single agents do not run them yet |
 
 ## M5 — reach without setup (embedded Tailscale)
 
