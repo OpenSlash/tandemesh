@@ -10,10 +10,10 @@ func TestMatchLanguage(t *testing.T) {
 		"en_US.UTF-8": "en",
 		"zh_CN":       "zh",
 		"zh-Hans-CN":  "zh",
-		// Until Traditional Chinese has its own messages, it reads Simplified.
-		"zh_Hant_TW": "zh",
-		"sw-KE":      "en",
-		"":           "en",
+		"zh_Hant_TW":  "zh-Hant",
+		"zh-HK":       "zh-Hant",
+		"sw-KE":       "en",
+		"":            "en",
 	} {
 		if got := matchLanguage(tag); got != want {
 			t.Errorf("matchLanguage(%q) = %q, want %q", tag, got, want)

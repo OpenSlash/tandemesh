@@ -1,5 +1,6 @@
 import en, { type Messages } from './en'
 import zh from './zh'
+import zhHant from './zh-Hant'
 
 /**
  * The languages to choose from. To add one, write its messages in a file
@@ -8,6 +9,7 @@ import zh from './zh'
 export const LANGUAGES = {
   en: { name: 'English', locale: 'en-US', messages: en },
   zh: { name: '简体中文', locale: 'zh-CN', messages: zh },
+  'zh-Hant': { name: '繁體中文', locale: 'zh-TW', messages: zhHant },
 } satisfies Record<string, { name: string; locale: string; messages: Messages }>
 
 export type Lang = keyof typeof LANGUAGES

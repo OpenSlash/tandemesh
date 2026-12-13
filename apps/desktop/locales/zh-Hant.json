@@ -1,0 +1,17 @@
+{
+  "show": "顯示 {product}",
+  "checkUpdates": "檢查更新",
+  "autostart": "登入時啟動",
+  "quit": "結束",
+  "noSelfUpdate": "這個版本不會自動更新。",
+  "checkFailed": "檢查更新失敗",
+  "latest": "已是最新版本。",
+  "available": "新版本 {new} 可用，目前是 {current}。",
+  "updateTitle": "更新 {product}",
+  "updateNow": "更新並重啟",
+  "later": "稍後",
+  "startup.starting": "正在啟動…",
+  "startup.failed": "啟動失敗",
+  "startup.retry": "重試",
+  "startup.quit": "結束"
+}

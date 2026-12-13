@@ -7,9 +7,9 @@ test.each([
   ['en-US', 'en'],
   ['zh-Hans-CN', 'zh'],
   ['zh_CN', 'zh'],
-  // Until Traditional Chinese has its own messages, it reads Simplified.
-  ['zh-Hant-TW', 'zh'],
-  ['zh_HK', 'zh'],
+  ['zh-Hant-TW', 'zh-Hant'],
+  ['zh_HK', 'zh-Hant'],
+  ['zh-TW', 'zh-Hant'],
   ['sw-KE', undefined],
 ])('%s reads %s', (tag, want) => {
   expect(matchLanguage(tag)).toBe(want)
