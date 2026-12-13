@@ -284,7 +284,7 @@ func TestParsePlanReadsTheKind(t *testing.T) {
 		{"```json\n{\"kind\": \"chore\", \"assignments\": []}\n```", ""},
 		{"no plan", ""},
 	} {
-		if _, _, kind := parsePlan(tc.out, tm); kind != tc.kind {
+		if _, _, kind := parsePlan(tc.out, tm, domain.GroupKinds); kind != tc.kind {
 			t.Errorf("parsePlan(%q) kind = %q, want %q", tc.out, kind, tc.kind)
 		}
 	}
