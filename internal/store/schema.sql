@@ -1114,3 +1114,8 @@ CREATE TABLE IF NOT EXISTS conversation_messages (
 );
 CREATE INDEX IF NOT EXISTS conversation_messages_idx ON conversation_messages(conversation_id, created_at_ms, id);
 
+
+-- One-off data changes that have run, so one that must not repeat does not.
+CREATE TABLE IF NOT EXISTS schema_marks (
+  name TEXT PRIMARY KEY
+);

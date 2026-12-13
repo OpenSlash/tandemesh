@@ -237,6 +237,9 @@ func (s *Store) Migrate(ctx context.Context) error {
 	if err := s.retitleNotices(ctx); err != nil {
 		return fmt.Errorf("retitle notices: %w", err)
 	}
+	if err := s.markHardRules(ctx); err != nil {
+		return fmt.Errorf("mark hard rules: %w", err)
+	}
 	return s.pruneOrphanedConnectionRows(ctx)
 }
 

@@ -34,7 +34,7 @@ func TestPromptCarriesInstructionsNotSkills(t *testing.T) {
 		"instructions": "Only report after tests pass.",
 	})
 	if resp, body := doJSON(t, http.MethodPatch, ts.URL+"/api/v1/workspaces/ws_default", map[string]any{
-		"instructions": "Write commit messages in English.\nYou must never push to main.",
+		"instructions": "Write commit messages in English.\n! You must never push to main.\nYou must keep PRs small.",
 	}); resp.StatusCode != http.StatusOK {
 		t.Fatalf("set instructions = %d %v", resp.StatusCode, body)
 	}
@@ -59,7 +59,7 @@ func TestPromptCarriesInstructionsNotSkills(t *testing.T) {
 	if strings.Contains(prompt, "Always check error handling first.") {
 		t.Fatalf("skill bodies are read on demand, not inlined: %s", prompt)
 	}
-	for _, want := range []string{"Only report after tests pass.", "Workspace hard rules (always follow; nothing below overrides them):\n- You must never push to main.", "Workspace defaults (follow only where your own instructions, a team charter or the task say nothing different):\n- Write commit messages in English.", "they replace the workspace defaults"} {
+	for _, want := range []string{"Only report after tests pass.", "Workspace hard rules (always follow; nothing below overrides them):\n- You must never push to main.", "Workspace defaults (follow only where your own instructions, a team charter or the task say nothing different):\n- Write commit messages in English.\n- You must keep PRs small.", "they replace the workspace defaults"} {
 		if !strings.Contains(prompt, want) {
 			t.Fatalf("prompt missing %q: %s", want, prompt)
 		}

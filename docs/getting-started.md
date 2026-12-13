@@ -129,9 +129,10 @@ The draft lands in the editor with the lead's notes and is not used until you sa
 
 **Workspace instructions** (**Agents → Instructions**) are plain text every agent in the
 workspace reads before a task, alone or in a group: language, commit and PR rules, safety limits.
-Who does what belongs in a group's charter. A line that says *must*, *must not* or *never* (or 必须, 禁止) is a
-hard rule nothing may override; anything else is a default that a group's charter and an agent's
-own instructions win over. Repository files such as `AGENTS.md` still apply.
+Who does what belongs in a group's charter. A line that starts with `!` is a hard rule nothing may
+override, in whatever language it is written; anything else is a default that a group's charter and
+an agent's own instructions win over. Instructions saved before this mark existed got it on the
+lines that said *must*, *never*, 必须 or 禁止. Repository files such as `AGENTS.md` still apply.
 
 **Skills** belong to the workspace: every enabled skill on the Skills page is available to every
 agent there, with nothing to attach. A run lists the skills by name and description and saves each

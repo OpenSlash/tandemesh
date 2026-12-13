@@ -466,10 +466,11 @@ func (s *Server) instructionsPrompt(ctx context.Context, workspaceID, agentID st
 	return strings.Join(parts, "\n\n")
 }
 
-// hardRule matches a line the workspace insists on. Splitting the lines
-// into rules and defaults, rather than explaining a ranking, is what models
-// follow reliably when an agent's own instructions disagree.
-var hardRule = regexp.MustCompile(`(?i)\b(must|never)\b|必须|禁止|不得|严禁`)
+// A line that starts with "!" is a hard rule. A mark rather than words like
+// "must" works in every language the instructions are written in. Splitting
+// the lines into rules and defaults, rather than explaining a ranking, is
+// what models follow reliably when an agent's own instructions disagree.
+const hardRuleMark = "!"
 
 // workspacePrompt renders workspace instructions as hard rules that nothing
 // overrides and defaults that a charter, an agent or the task may replace.
@@ -480,8 +481,10 @@ func workspacePrompt(text string) string {
 		if line == "" {
 			continue
 		}
-		if hardRule.MatchString(line) {
-			rules = append(rules, line)
+		if rule, ok := strings.CutPrefix(line, hardRuleMark); ok {
+			if rule = strings.TrimSpace(rule); rule != "" {
+				rules = append(rules, rule)
+			}
 		} else {
 			defaults = append(defaults, line)
 		}
