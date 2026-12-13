@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
+import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
+import { Modal } from './Modal'
 import { TandemeshClient, type Agent, type Run } from '../lib/api'
 import { userFacingError } from '../lib/errors'
 import { useI18n } from '../lib/i18n'
@@ -7,6 +8,7 @@ import { useSession } from '../lib/SessionContext'
 import { useWorkspace } from '../lib/WorkspaceContext'
 import { useTheme, type ThemeColors } from '../lib/theme'
 import { Button } from './Button'
+import { DIALOG_WIDTH } from '../lib/layout'
 
 interface Props {
   taskId: string
@@ -132,7 +134,7 @@ export function StartRunSheet({ taskId, defaultAgentId, onClose, onStarted }: Pr
 const makeStyles = (c: ThemeColors) =>
   StyleSheet.create({
     backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'center', padding: 20 },
-    dialog: { maxHeight: '85%', borderRadius: 12, borderWidth: 1, borderColor: c.line, backgroundColor: c.panel, padding: 18 },
+    dialog: { ...DIALOG_WIDTH, maxHeight: '85%', borderRadius: 12, borderWidth: 1, borderColor: c.line, backgroundColor: c.panel, padding: 18 },
     title: { color: c.fg, fontSize: 16, fontWeight: '600' },
     body: { paddingTop: 4 },
     label: { color: c.muted, fontSize: 12, marginTop: 14, marginBottom: 6 },

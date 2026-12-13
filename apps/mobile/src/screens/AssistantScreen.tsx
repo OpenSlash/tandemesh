@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Modal } from '../components/Modal'
 import { Check, History, SquarePen } from 'lucide-react-native'
 import { ASSISTANT_ROLE, ASSISTANT_WORKSPACE, TandemeshClient, type Agent, type AgentSession } from '../lib/api'
 import { useI18n } from '../lib/i18n'

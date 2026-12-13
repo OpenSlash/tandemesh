@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native'
+import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { Modal } from './Modal'
 import { Check, ChevronDown } from 'lucide-react-native'
 import { useI18n } from '../lib/i18n'
 import { useWorkspace } from '../lib/WorkspaceContext'

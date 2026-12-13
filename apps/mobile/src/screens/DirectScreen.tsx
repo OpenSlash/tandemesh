@@ -1,17 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import {
-  ActivityIndicator,
-  Alert,
-  FlatList,
-  Modal,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native'
+import { ActivityIndicator, Alert, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
+import { Modal } from '../components/Modal'
 import { Screen } from '../components/Screen'
 import { useTheme, type ThemeColors } from '../lib/theme'
 import { TandemeshClient, type Conversation, type DirectoryListing, type HistoryEntry, type LiveHost, type Machine } from '../lib/api'
@@ -27,6 +16,7 @@ import { useStatusLabel } from '../components/Status'
 import { IconButton, TopBar } from '../components/TopBar'
 import { MetaText, Row, SectionHeader } from '../components/Row'
 import { OsIcon, RuntimeIcon, StatusDot } from '../components/HostIcons'
+import { DIALOG_WIDTH } from '../lib/layout'
 
 /**
  * Direct: live conversations with an agent on one of your machines, across
@@ -371,77 +361,80 @@ export function DirectScreen() {
         <Pressable style={styles.backdrop} onPress={() => setCreateOpen(false)}>
           <View style={styles.dialog}>
             <Text style={styles.dialogTitle}>{t('live.newTitle')}</Text>
-            <Text style={styles.sectionLabel}>{t('live.hostLabel')}</Text>
-            {machines.map((machine) => (
-              <Pressable
-                key={machine.id}
-                style={[styles.agentRow, machine.id === machineId && styles.agentActive]}
-                onPress={() => {
-                  setMachineId(machine.id)
-                  setRuntimeId(firstReady(machine))
-                  setRuntimeOpen(false)
-                }}
-              >
-                <Text style={styles.agentName}>{machine.name}</Text>
-                <Text style={styles.agentMeta}>{statusLabel(machine.status)}</Text>
+            {/* Scrolls when hosts and runtimes outgrow a short window, such as a phone on its side. */}
+            <ScrollView style={styles.dialogBody} contentContainerStyle={styles.dialogBodyContent} keyboardShouldPersistTaps="handled">
+              <Text style={styles.sectionLabel}>{t('live.hostLabel')}</Text>
+              {machines.map((machine) => (
+                <Pressable
+                  key={machine.id}
+                  style={[styles.agentRow, machine.id === machineId && styles.agentActive]}
+                  onPress={() => {
+                    setMachineId(machine.id)
+                    setRuntimeId(firstReady(machine))
+                    setRuntimeOpen(false)
+                  }}
+                >
+                  <Text style={styles.agentName}>{machine.name}</Text>
+                  <Text style={styles.agentMeta}>{statusLabel(machine.status)}</Text>
+                </Pressable>
+              ))}
+              <Text style={styles.sectionLabel}>{t('live.runtimeLabel')}</Text>
+              <Pressable style={styles.dropdown} onPress={() => setRuntimeOpen((open) => !open)}>
+                <View style={styles.fill}>
+                  <Text style={styles.agentName}>{selectedRuntime?.name ?? t('live.selectRuntime')}</Text>
+                  <Text style={styles.agentMeta}>
+                    {selectedRuntime ? selectedRuntime.version || selectedRuntime.id : t('live.selectRuntime')}
+                  </Text>
+                </View>
+                <ChevronDown color={colors.muted} size={17} />
               </Pressable>
-            ))}
-            <Text style={styles.sectionLabel}>{t('live.runtimeLabel')}</Text>
-            <Pressable style={styles.dropdown} onPress={() => setRuntimeOpen((open) => !open)}>
-              <View style={styles.fill}>
-                <Text style={styles.agentName}>{selectedRuntime?.name ?? t('live.selectRuntime')}</Text>
-                <Text style={styles.agentMeta}>
-                  {selectedRuntime ? selectedRuntime.version || selectedRuntime.id : t('live.selectRuntime')}
+              {runtimeOpen && (
+                <View style={styles.dropdownMenu}>
+                  {runtimeOptions.map((runtime) => (
+                    <Pressable
+                      key={runtime.id}
+                      style={[styles.dropdownItem, runtime.id === runtimeId && styles.dropdownItemActive]}
+                      onPress={() => {
+                        setRuntimeId(runtime.id)
+                        setRuntimeOpen(false)
+                      }}
+                    >
+                      <View style={styles.fill}>
+                        <Text style={styles.agentName}>{runtime.name}</Text>
+                        <Text style={styles.agentMeta}>{runtime.version || runtime.id}</Text>
+                      </View>
+                      {runtime.id === runtimeId ? <Check color={colors.accent} size={16} /> : null}
+                    </Pressable>
+                  ))}
+                  {runtimeOptions.length === 0 ? (
+                    <Text style={styles.warn}>{t('live.noRuntimes')}</Text>
+                  ) : null}
+                </View>
+              )}
+              <TextInput
+                value={title}
+                onChangeText={setTitle}
+                placeholder={t('live.hostName')}
+                placeholderTextColor={colors.muted}
+                style={styles.input}
+              />
+              <Pressable style={styles.folderButton} onPress={() => void openFolder(cwd)}>
+                <Text style={styles.folderLabel}>{t('live.chooseFolder')}</Text>
+                <Text style={styles.folderPath} numberOfLines={1}>
+                  {cwd || t('live.selectFolder')}
                 </Text>
-              </View>
-              <ChevronDown color={colors.muted} size={17} />
-            </Pressable>
-            {runtimeOpen && (
-              <View style={styles.dropdownMenu}>
-                {runtimeOptions.map((runtime) => (
-                  <Pressable
-                    key={runtime.id}
-                    style={[styles.dropdownItem, runtime.id === runtimeId && styles.dropdownItemActive]}
-                    onPress={() => {
-                      setRuntimeId(runtime.id)
-                      setRuntimeOpen(false)
-                    }}
-                  >
-                    <View style={styles.fill}>
-                      <Text style={styles.agentName}>{runtime.name}</Text>
-                      <Text style={styles.agentMeta}>{runtime.version || runtime.id}</Text>
-                    </View>
-                    {runtime.id === runtimeId ? <Check color={colors.accent} size={16} /> : null}
-                  </Pressable>
-                ))}
-                {runtimeOptions.length === 0 ? (
-                  <Text style={styles.warn}>{t('live.noRuntimes')}</Text>
-                ) : null}
-              </View>
-            )}
-            <TextInput
-              value={title}
-              onChangeText={setTitle}
-              placeholder={t('live.hostName')}
-              placeholderTextColor={colors.muted}
-              style={styles.input}
-            />
-            <Pressable style={styles.folderButton} onPress={() => void openFolder(cwd)}>
-              <Text style={styles.folderLabel}>{t('live.chooseFolder')}</Text>
-              <Text style={styles.folderPath} numberOfLines={1}>
-                {cwd || t('live.selectFolder')}
-              </Text>
-            </Pressable>
-            <Pressable
-              style={[styles.historyButton, !cwd.trim() && styles.disabled]}
-              disabled={!cwd.trim()}
-              onPress={() => void openHistory()}
-            >
-              <Text style={styles.historyButtonText}>{t('live.resumeHistory')}</Text>
-              <Text style={styles.folderPath} numberOfLines={1}>
-                {cwd ? `${t('live.resumeHistoryHint')} · ${cwd}` : t('live.selectFolderFirst')}
-              </Text>
-            </Pressable>
+              </Pressable>
+              <Pressable
+                style={[styles.historyButton, !cwd.trim() && styles.disabled]}
+                disabled={!cwd.trim()}
+                onPress={() => void openHistory()}
+              >
+                <Text style={styles.historyButtonText}>{t('live.resumeHistory')}</Text>
+                <Text style={styles.folderPath} numberOfLines={1}>
+                  {cwd ? `${t('live.resumeHistoryHint')} · ${cwd}` : t('live.selectFolderFirst')}
+                </Text>
+              </Pressable>
+            </ScrollView>
             <View style={styles.dialogActions}>
               <Button label={t('common.cancel')} variant="ghost" onPress={() => setCreateOpen(false)} />
               <Button
@@ -534,7 +527,9 @@ const makeStyles = (c: ThemeColors) =>
     list: { paddingBottom: 120 },
     groupTitle: { flexShrink: 1, color: c.muted, fontSize: 11, fontWeight: '600', letterSpacing: 0.6, textTransform: 'uppercase' },
     backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'center', padding: 24 },
-    dialog: { borderRadius: 12, borderWidth: 1, borderColor: c.line, backgroundColor: c.panel, padding: 18, gap: 8 },
+    dialogBody: { flexShrink: 1 },
+    dialogBodyContent: { gap: 8 },
+    dialog: { ...DIALOG_WIDTH, maxHeight: '100%', borderRadius: 12, borderWidth: 1, borderColor: c.line, backgroundColor: c.panel, padding: 18, gap: 8 },
     dialogTitle: { color: c.fg, fontSize: 16, fontWeight: '600', marginBottom: 4 },
     historyButton: {
       borderRadius: 6,

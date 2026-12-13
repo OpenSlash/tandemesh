@@ -3,7 +3,6 @@ import {
   Alert,
   Keyboard,
   KeyboardAvoidingView,
-  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -11,6 +10,7 @@ import {
   Text,
   View,
 } from 'react-native'
+import { Modal } from './Modal'
 import { Check, Info, List, ShieldQuestion, X } from 'lucide-react-native'
 import { useTheme, tint, type ThemeColors } from '../lib/theme'
 import { useI18n, type TranslationKey } from '../lib/i18n'
@@ -25,6 +25,7 @@ import { useTopInset } from './Screen'
 import { ChatMessage, ChatWorking, chatListStyle, type ChatItem } from './chat/ChatMessage'
 import { ChatComposer, ComposerChip } from './chat/ChatComposer'
 import { StatusDot } from './HostIcons'
+import { DIALOG_WIDTH } from '../lib/layout'
 
 type Role = 'user' | 'assistant' | 'system' | 'permission'
 type Kind = 'text' | 'thinking' | 'tool' | 'plan' | 'command' | 'permission' | 'error' | 'turn-start' | 'turn-end'
@@ -956,6 +957,7 @@ const makeStyles = (c: ThemeColors) =>
     suggestionText: { color: c.fg, fontSize: 12.5 },
     detailBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
     detailSheet: {
+      ...DIALOG_WIDTH,
       backgroundColor: c.bg,
       borderTopLeftRadius: 18,
       borderTopRightRadius: 18,

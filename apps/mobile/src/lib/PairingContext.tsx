@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Alert, Modal, PermissionsAndroid, Platform, Pressable, StyleSheet, Text, TurboModuleRegistry, View } from 'react-native'
+import { Alert, PermissionsAndroid, Platform, Pressable, StyleSheet, Text, TurboModuleRegistry, View } from 'react-native'
+import { Modal } from '../components/Modal'
 import type { TurboModule } from 'react-native'
 import { Camera, CameraType } from 'react-native-camera-kit'
 import { exchangePairing, parsePairingLink, type PairingHost } from './api'

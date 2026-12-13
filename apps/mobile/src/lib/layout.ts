@@ -9,6 +9,8 @@ export const RAIL_MIN_WIDTH = 600
 export const SHORT_MAX_HEIGHT = 500
 /** Content wider than this is centred: longer lines are hard to read. */
 export const CONTENT_MAX_WIDTH = 760
+/** Dialogs and sheets stay this narrow, centred, instead of spanning a wide window. */
+export const DIALOG_WIDTH = { width: '100%', maxWidth: 560, alignSelf: 'center' } as const
 
 export interface Layout {
   rail: boolean

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Modal } from '../components/Modal'
 import { useTheme, type ThemeColors } from '../lib/theme'
 import { TandemeshClient, type Conversation } from '../lib/api'
 import { useSession } from '../lib/SessionContext'
@@ -7,6 +8,7 @@ import { useRouter } from '../lib/RouterContext'
 import { useI18n } from '../lib/i18n'
 import { LiveSessionPanel } from '../components/LiveSessionPanel'
 import { userFacingError } from '../lib/errors'
+import { DIALOG_WIDTH } from '../lib/layout'
 
 export function ConversationScreen() {
   const { host, token } = useSession()
@@ -107,6 +109,7 @@ const makeStyles = (c: ThemeColors) =>
     loading: { color: c.muted, fontSize: 12, marginTop: 10 },
     backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'flex-end' },
     sheet: {
+      ...DIALOG_WIDTH,
       maxHeight: '70%',
       backgroundColor: c.bg,
       borderTopLeftRadius: 18,
