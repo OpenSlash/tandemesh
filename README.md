@@ -118,7 +118,8 @@ with exactly your permissions. See [AI tools (MCP)](docs/mcp.md) for the setup.
 
 User guides live in [`docs/`](docs/README.md): [getting started](docs/getting-started.md),
 [where the plane runs](docs/plane.md), [platforms](docs/integrations.md), [machines](docs/machines.md),
-[mobile app](docs/mobile.md), [plugins](docs/plugins.md) and [AI tools](docs/mcp.md).
+[mobile app](docs/mobile.md), [plugins](docs/plugins.md), [AI tools](docs/mcp.md) and
+[best practices](docs/best-practices.md).
 
 ## Configuration
 

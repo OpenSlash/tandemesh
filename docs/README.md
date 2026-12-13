@@ -14,6 +14,8 @@ on tasks from the trackers you already use.
 - [Integration plugins](plugins.md): add platforms Tandemesh does not ship with.
 - [AI tools (MCP)](mcp.md): let Claude Code, Codex or another assistant set Tandemesh up and move
   work forward for you.
+- [Best practices](best-practices.md): one agent or a group, where guidance goes, and keeping a
+  person in the loop.
 - [Security](security.md): what runs where, what Tandemesh sends out, and its limits.
 
 Running from source or contributing? See the [README](../README.md#quick-start) and
