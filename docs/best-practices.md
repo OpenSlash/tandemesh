@@ -40,6 +40,28 @@ A group is slower and costs more than one agent. It earns that in three places:
 Avoid splitting a group by profession: a frontend agent, a backend agent, a designer. The model
 behind them is often the same, and the handovers between them cost more than the split gives.
 
+## One agent with a reviewer
+
+For an independent review without a plan or handovers, make a group of two: the agent that does
+the work as implementer and another as reviewer. On the group's page, give it a **Flow** of two
+steps: a work step done by the implementer, then a review step done by the reviewer. The reviewer
+reads the change in a fresh session and either approves it or sends it back with what must
+change, up to the rounds you set; then Tandemesh opens the draft pull request. Pick the reviewer
+on another runtime from the implementer.
+
+## When to skip the review
+
+A review doubles the cost of a task, so keep it for work where a mistake is expensive or hard to
+see. Skip it when:
+
+- the task changes no code: an investigation, a question, a report;
+- the change is small and well covered by tests and CI, such as a typo or a dependency bump;
+- the work is a throwaway prototype;
+- you are in a conversation with the agent and read every change yourself.
+
+You still review every pull request before you merge it. The agent's review only makes sure that
+what reaches you is worth your time.
+
 ## Keep groups small
 
 - Start with a lead, one implementer and one reviewer. Add members only for work that can run at
