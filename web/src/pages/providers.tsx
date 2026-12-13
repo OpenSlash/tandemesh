@@ -1,4 +1,4 @@
-import { useI18n } from '../lib/i18n'
+import { useI18n, formatDateTime, formatTime } from '../lib/i18n'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Boxes, MessageSquare, FileText, Mail, Bot, Plug, Plus, Copy, RefreshCw, Trash2 } from 'lucide-react'
@@ -1145,7 +1145,7 @@ export default function ProvidersPage() {
                   {binding.lastError ? (
                     <span className="max-w-40 truncate text-[10px] text-err" title={binding.lastError}>{binding.lastError}</span>
                   ) : binding.lastSyncedAt ? (
-                    <span className="text-[10px] text-muted">{new Date(binding.lastSyncedAt).toLocaleString()}</span>
+                    <span className="text-[10px] text-muted">{formatDateTime(binding.lastSyncedAt)}</span>
                   ) : null}
                   <button
                     className="text-muted hover:text-err"
@@ -1391,7 +1391,7 @@ function ConnectionDeliveries({ automationId }: { automationId: string }) {
           <span className="text-muted">{item.kind}</span>
           <span className="truncate text-muted/70">{item.reason}</span>
           <span className="ml-auto font-mono text-[10px] text-muted/60">
-            {new Date(item.createdAt).toLocaleTimeString()}
+            {formatTime(item.createdAt)}
           </span>
           <button
             className="text-accent2 hover:underline"
@@ -1416,7 +1416,7 @@ function ConnectionSyncStatus({ connectionId }: { connectionId: string }) {
   return (
     <div className="mt-1 flex flex-wrap items-center gap-1 text-[10.5px] text-muted">
       <span>{t('providers.sync')}</span>
-      <span>{cursor.lastSyncedAt ? new Date(cursor.lastSyncedAt).toLocaleString() : t('providers.notSynced')}</span>
+      <span>{cursor.lastSyncedAt ? formatDateTime(cursor.lastSyncedAt) : t('providers.notSynced')}</span>
       {cursor.lastError ? (
         <span className="text-err">Error: {cursor.lastError}</span>
       ) : (

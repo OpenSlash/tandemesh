@@ -177,7 +177,7 @@ export default function WorkspaceSettingsPage() {
                 <span className="font-medium">{connection.name || connection.provider}</span>
                 <span className="text-[10px] uppercase tracking-wide text-muted">{connection.provider}</span>
                 <span className="ml-auto text-[10.5px] text-muted">
-                  {(connection.bindings?.length ?? 0) === 1 ? t('workspaceSettings.projectCountOne') : t('workspaceSettings.projectCount', { count: connection.bindings?.length ?? 0 })}
+                  {t('workspaceSettings.projectCount', { count: connection.bindings?.length ?? 0 })}
                 </span>
               </div>
               {(connection.bindings ?? []).map((binding) => (

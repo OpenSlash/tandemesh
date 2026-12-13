@@ -9,7 +9,7 @@ import { TranscriptBlocks, type TranscriptEntry } from '../components/transcript
 import { Composer } from '../components/composer'
 import { allPages, api, type Approval, type SessionComment, type SessionMessage, type SessionShare, type PRState } from '../lib/api'
 import { useWorkspace } from '../lib/workspace'
-import { useI18n } from '../lib/i18n'
+import { useI18n, formatDateTime, formatTime } from '../lib/i18n'
 import { Button } from '../components/ui/button'
 import { Dialog, DialogContent } from '../components/ui/dialog'
 import { Input } from '../components/ui/input'
@@ -865,7 +865,7 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
         <span className="font-medium">{t('session.agentQuestion')}</span>
       </div>
       <p className="mt-1.5 whitespace-pre-wrap text-[12.5px] text-fg">{question.question}</p>
-      {question.expiresAt && <p className="mt-1 text-[10px] text-muted">Expires {new Date(question.expiresAt).toLocaleTimeString()}</p>}
+      {question.expiresAt && <p className="mt-1 text-[10px] text-muted">{t('session.questionExpires', { when: formatTime(question.expiresAt) })}</p>}
       {question.options && question.options.length > 0 && (
         <div className="mt-2 flex flex-wrap gap-1.5">
           {question.options.map((option) => (
@@ -1650,7 +1650,7 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
                 onFocus={(event) => event.target.select()}
               />
               <p className="text-[10.5px] text-muted">
-                {t('session.expires', { when: share.expiresAt ? new Date(share.expiresAt).toLocaleString() : t('session.never') })}
+                {t('session.expires', { when: share.expiresAt ? formatDateTime(share.expiresAt) : t('session.never') })}
               </p>
               <div className="flex justify-end gap-2">
                 <Button

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { Check, ChevronRight, TerminalSquare, X } from 'lucide-react'
 import type { RunEvent } from '../lib/api'
 import { mergeMessageChunks } from '../lib/events'
-import { useI18n, type TFunction } from '../lib/i18n'
+import { useI18n, type TFunction, formatTime } from '../lib/i18n'
 import { cn } from '../lib/utils'
 import { Markdown } from './markdown'
 import { statusLabel } from './status'
@@ -98,7 +98,7 @@ export function RunTimeline({ events, live, machineName }: { events: RunEvent[];
       {rows.map((row) => (
         <div key={row.seq} className="flex gap-3 border-b border-line/60 px-3 py-2 last:border-0">
           <span className="w-[64px] shrink-0 pt-0.5 text-[10.5px] tabular-nums text-muted/70">
-            {new Date(row.ts).toLocaleTimeString([], { hour12: false })}
+            {formatTime(row.ts, { hour12: false })}
           </span>
           <div className="min-w-0 flex-1">
             {row.kind === 'say' && <Markdown>{row.text}</Markdown>}

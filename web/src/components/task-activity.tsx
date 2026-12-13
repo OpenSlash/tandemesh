@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { api, type Run, type TaskActivityItem } from '../lib/api'
-import { useI18n, type TFunction } from '../lib/i18n'
+import { useI18n, type TFunction, formatDateTime } from '../lib/i18n'
 import { Markdown } from './markdown'
 import { StatusBadge, roleLabel, statusLabel } from './status'
 import { AgentName } from './agent-name'
@@ -59,7 +59,7 @@ function EventLine({ item, agentName, className }: { item: TaskActivityItem; age
   return (
     <p className={className}>
       <span className="break-words text-[12px] text-muted">
-        <span className="mr-2 text-[10.5px] text-muted/70">{new Date(item.ts).toLocaleString()}</span>
+        <span className="mr-2 text-[10.5px] text-muted/70">{formatDateTime(item.ts)}</span>
         {labelOr(t, `act.${item.type}`, item.type)}
         {who && <span className="ml-1.5 text-fg/80">{who}</span>}
         <span className="ml-1.5 text-fg/70">{eventText(item, t, agentName)}</span>
@@ -92,7 +92,7 @@ function RunEntry({ run, agentName, events, startOpen }: { run: Run; agentName: 
           <Chevron className="h-3.5 w-3.5 shrink-0 text-muted" />
           <AgentName id={run.agentId} className="font-medium" />
           {run.role && <span className="shrink-0 text-[10.5px] text-muted">{roleLabel(t, run.role)}</span>}
-          <span className="shrink-0 text-[10.5px] text-muted/70">{new Date(run.createdAt).toLocaleString()}</span>
+          <span className="shrink-0 text-[10.5px] text-muted/70">{formatDateTime(run.createdAt)}</span>
         </button>
         <StatusBadge status={run.status} />
         <Link to={`/runs/${run.id}`} className="shrink-0 text-[11px] text-accent2 hover:underline">{t('task.openRun')}</Link>

@@ -1,4 +1,4 @@
-import { useI18n } from '../lib/i18n'
+import { useI18n, formatDateTime } from '../lib/i18n'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -722,9 +722,9 @@ function TaskCell({
     case 'runs':
       return task.runCount || none
     case 'created':
-      return new Date(task.createdAt).toLocaleString()
+      return formatDateTime(task.createdAt)
     case 'updated':
-      return new Date(task.updatedAt).toLocaleString()
+      return formatDateTime(task.updatedAt)
   }
 }
 

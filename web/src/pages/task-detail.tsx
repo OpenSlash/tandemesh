@@ -10,7 +10,7 @@ import { allPages, api, hasFeature } from '../lib/api'
 import { ExecutorSelect } from '../components/executor-select'
 import { GroupRunCard } from '../components/group-run-card'
 import { rememberTask } from '../lib/recent'
-import { useI18n } from '../lib/i18n'
+import { useI18n, formatDateTime, formatTime } from '../lib/i18n'
 import { cn, compactId } from '../lib/utils'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
@@ -577,7 +577,7 @@ export default function TaskDetailPage() {
                         <div key={comment.id} className="rounded border border-line2/60 px-2 py-1.5">
                           <div className="flex gap-2 text-[10.5px] text-muted">
                             <span>{comment.author}</span>
-                            <span>{new Date(comment.createdAt).toLocaleString()}</span>
+                            <span>{formatDateTime(comment.createdAt)}</span>
                           </div>
                           <p className="mt-0.5 whitespace-pre-wrap text-[12px] text-fg/90">{comment.body}</p>
                         </div>
@@ -630,7 +630,7 @@ export default function TaskDetailPage() {
                               <div key={comment.id} className={comment.direction === 'outbound' ? 'pl-4' : ''}>
                                 <div className="flex gap-2 text-[10.5px] text-muted">
                                   <span>{comment.author}</span>
-                                  <span>{new Date(comment.createdAt).toLocaleString()}</span>
+                                  <span>{formatDateTime(comment.createdAt)}</span>
                                 </div>
                                 <p className="mt-0.5 whitespace-pre-wrap text-[12px] text-fg/90">{comment.body}</p>
                               </div>
@@ -785,7 +785,7 @@ export default function TaskDetailPage() {
                       </div>
                       <div className="flex items-center gap-2">
                         <span className="text-[10.5px] text-muted">
-                          {new Date(run.createdAt).toLocaleTimeString()}
+                          {formatTime(run.createdAt)}
                         </span>
                         <StatusBadge status={run.status} />
                       </div>
@@ -803,7 +803,7 @@ export default function TaskDetailPage() {
                       <div key={note.id} className="rounded border border-line2/60 px-2 py-1.5">
                         <div className="flex gap-2 text-[10.5px] text-muted">
                           <span>{note.author}</span>
-                          <span>{new Date(note.createdAt).toLocaleString()}</span>
+                          <span>{formatDateTime(note.createdAt)}</span>
                         </div>
                         <Markdown className="mt-0.5 text-[12px]">{note.body}</Markdown>
                       </div>
@@ -1043,7 +1043,7 @@ export default function TaskDetailPage() {
                             setFieldComponent([...componentValues, chosen].join(', '))
                           }}
                         >
-                          <option value="">+ component</option>
+                          <option value="">{t('task.addComponent')}</option>
                           {(fieldOptions?.options.components ?? []).map((option) => <option key={option} value={option}>{option}</option>)}
                         </Select>
                       </div>
@@ -1062,7 +1062,7 @@ export default function TaskDetailPage() {
                             setFieldVersion([...versionValues, chosen].join(', '))
                           }}
                         >
-                          <option value="">+ version</option>
+                          <option value="">{t('task.addVersion')}</option>
                           {(fieldOptions?.options.fixVersions ?? []).map((option) => <option key={option} value={option}>{option}</option>)}
                         </Select>
                       </div>
@@ -1158,7 +1158,7 @@ export default function TaskDetailPage() {
                       </Select>
                     </dd>
                   </div>
-                  <Meta label={t('meta.synced')} value={new Date(task.syncedAt).toLocaleString()} />
+                  <Meta label={t('meta.synced')} value={formatDateTime(task.syncedAt)} />
                 </dl>
               </div>
 

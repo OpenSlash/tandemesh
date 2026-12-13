@@ -4,11 +4,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, Copy, Loader2, Smartphone, Trash2 } from 'lucide-react'
 import { api, type MobileDevice, type MobileHost } from '../lib/api'
 import { Link } from 'react-router-dom'
-import { useI18n } from '../lib/i18n'
+import { useI18n, formatDateTime } from '../lib/i18n'
 import { Button } from '../components/ui/button'
 
 function formatWhen(value: number) {
-  return value ? new Date(value).toLocaleString() : '—'
+  return value ? formatDateTime(value) : '—'
 }
 
 export default function SettingsMobilePage() {
@@ -43,7 +43,7 @@ export default function SettingsMobilePage() {
               url: fallbackHost,
               host: window.location.hostname,
               kind: 'local',
-              name: 'This device',
+              name: t('mobileSettings.thisDevice'),
               port: window.location.port,
             },
           ]

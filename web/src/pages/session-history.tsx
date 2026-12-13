@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { History, Loader2, Play, RefreshCw, Search } from 'lucide-react'
 import { api, type HistoryEntry } from '../lib/api'
 import { useWorkspace } from '../lib/workspace'
-import { useI18n } from '../lib/i18n'
+import { useI18n, formatDateTime } from '../lib/i18n'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 
@@ -118,7 +118,7 @@ export default function SessionHistoryPage() {
                   {entry.preview && <p className="mt-1.5 line-clamp-2 text-[11.5px] text-muted">{entry.preview}</p>}
                 </div>
                 <div className="flex shrink-0 flex-col items-end gap-2">
-                  <span className="text-[10px] text-muted">{new Date(entry.updatedAt).toLocaleString()}</span>
+                  <span className="text-[10px] text-muted">{formatDateTime(entry.updatedAt)}</span>
                   <Button
                     size="sm"
                     variant="primary"

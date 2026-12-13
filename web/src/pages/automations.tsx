@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CalendarClock, Pencil, Play, Plus, Trash2, UserCheck, UsersRound, Zap } from 'lucide-react'
 import { api, type AssignmentRule, type UnifiedAutomation } from '../lib/api'
-import { useI18n } from '../lib/i18n'
+import { useI18n, formatDateTime } from '../lib/i18n'
 import { useWorkspace } from '../lib/workspace'
 import { cn } from '../lib/utils'
 import { Button } from '../components/ui/button'
@@ -112,7 +112,7 @@ export default function AutomationsPage() {
     timing:
       row.kind === 'schedule'
         ? row.enabled && row.nextRun
-          ? new Date(row.nextRun).toLocaleString()
+          ? formatDateTime(row.nextRun)
           : t('common.paused')
         : row.instance || t('automations.anyInstance'),
     detail: row.prompt ?? '',

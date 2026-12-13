@@ -94,6 +94,7 @@ const en = {
   'dashboard.last24': 'Last 24 hours',
   'dashboard.last7': 'Last 7 days',
   'dashboard.sessions': '{count} sessions',
+  'dashboard.sessions#one': '{count} session',
   'dashboard.loadOlder': 'Load older sessions',
   'dashboard.tokens': 'Tokens · 14d',
   'dashboard.runs': 'Runs · 14d',
@@ -182,6 +183,7 @@ const en = {
   'session.copyLink': 'Copy link',
   'session.revoke': 'Revoke',
   'session.expires': 'Expires {when} · read-only',
+  'session.questionExpires': 'Expires {when}',
   'session.never': 'never',
   'session.worktreeTitle': 'Session worktree',
   'session.worktreeLifecycle': 'Worktree lifecycle',
@@ -248,6 +250,7 @@ const en = {
   'skills.sourceRemove': 'Remove {repo}',
   'skills.sourceRemoveConfirm': 'Remove {repo} from the marketplace? Skills installed from it stay.',
   'skills.fileCount': '{count} files',
+  'skills.fileCount#one': '{count} file',
   'skills.filesHint': 'they come with the skill, and agents may run them',
   'skills.viewOnGitHub': 'View on GitHub',
   'skills.marketEmpty': 'No skills here yet. Add a GitHub repository that holds SKILL.md files.',
@@ -726,6 +729,7 @@ const en = {
   'tasks.filterSource': 'Source',
   'tasks.filterType': 'Type',
   'tasks.pullRequestCount': '{count} pull requests',
+  'tasks.pullRequestCount#one': '{count} pull request',
   'tasks.typeIssue': 'Issue',
   'tasks.typePullRequest': 'Pull request',
   'merge.title': 'Merge',
@@ -873,8 +877,10 @@ const en = {
   'task.activity': 'Activity',
   'task.pipeline': 'Pipeline',
   'task.pipelineRepairs': '{count} repair runs',
+  'task.pipelineRepairs#one': '{count} repair run',
   'task.openRun': 'Open run',
   'task.steps': 'Steps: {count} tool calls',
+  'task.steps#one': 'Steps: {count} tool call',
   'task.noAnswer': 'This run left no answer.',
   'task.activityEmpty': 'Agent activity will appear here.',
   'task.actDispatched': 'started {agent}',
@@ -941,6 +947,7 @@ const en = {
   'runs.starting': 'Starting…',
   'runs.startRun': 'Start run',
   'runs.count': '{count} runs',
+  'runs.count#one': '{count} run',
   'runs.nothingNeedsYou': 'Nothing is waiting on you.',
   'runs.colRepo': 'Repo',
   'runs.fromSession': 'Session',
@@ -977,6 +984,7 @@ const en = {
   'runs.prNumber': 'Pull request',
   'runs.issueNumber': 'Issue',
   'runs.steps': '{count} steps',
+  'runs.steps#one': '{count} step',
   'runs.stepsFailed': '{count} failed',
   'runs.evLeased': 'Handed to {machine}',
   'runs.evBranch': 'Workspace ready on branch {branch}',
@@ -1316,12 +1324,13 @@ const en = {
   'providers.bindings': 'Bindings',
   'providers.bindingsHint': 'Pick the repositories or projects this connection syncs into a workspace. Each belongs to one workspace; you can skip this and pick later from the connection.',
   'providers.bindingWorkspace': 'Workspace',
-  'providers.webhooksRegistered': 'Webhook registered for {count} resource(s).',
+  'providers.webhooksRegistered': 'Webhook registered for {count} resources.',
+  'providers.webhooksRegistered#one': 'Webhook registered for {count} resource.',
   'providers.noBindings': 'No bindings yet.',
   'providers.bindLater': 'Later',
   'providers.bindAndSync': 'Bind and sync',
   'providers.syncing': 'Syncing…',
-  'providers.boundSynced': 'Bound {bound} resource(s) and synced {count} item(s).',
+  'providers.boundSynced': 'Resources bound: {bound}. Items synced: {count}.',
   'common.done': 'Done',
   'providers.identities': 'External identities',
   'providers.memberIdentities': 'Member identities',
@@ -1437,7 +1446,7 @@ const en = {
   'workspaceSettings.bindings': 'Project bindings',
   'workspaceSettings.bindingsHint': 'External projects bound to this workspace. Connections are shared across workspaces.',
   'workspaceSettings.projectCount': '{count} projects',
-  'workspaceSettings.projectCountOne': '1 project',
+  'workspaceSettings.projectCount#one': '{count} project',
   'workspaceSettings.removeBinding': 'Remove binding',
   'workspaceSettings.noBindings': 'No projects bound to this workspace.',
   'providers.details': 'Details',
@@ -1503,6 +1512,7 @@ const en = {
   'tasks.platformComments': 'Platform comments',
   'providers.addConnection': 'Add connection',
   'providers.projectCount': '{count} projects',
+  'providers.projectCount#one': '{count} project',
   'providers.defaultUrl': 'default',
   'providers.importRuntime': '{active}/{concurrency} active · {queued} queued',
   'providers.connectionNameFor': '{name} connection',
@@ -1578,9 +1588,18 @@ const en = {
   'session.comment': 'Comment',
   'session.resumeHint': 'Resuming the agent CLI with this session’s backend id.',
   'session.noResumeHint': 'No backend session yet; the terminal starts the agent CLI without resume.',
+  'mobileSettings.thisDevice': 'This device',
+  'task.addComponent': '+ component',
+  'task.addVersion': '+ version',
 }
 
-/** Every language has exactly these messages. */
-export type Messages = Record<keyof typeof en, string>
+type Plain<K> = K extends `${string}#${string}` ? never : K
+
+/**
+ * Every language has exactly these messages. Plural forms (`key#one` and
+ * the like) are each language's own: it adds the ones its grammar needs.
+ */
+export type Messages = Record<Plain<keyof typeof en>, string> &
+  Partial<Record<`${string}#${'zero' | 'one' | 'two' | 'few' | 'many'}`, string>>
 
 export default en

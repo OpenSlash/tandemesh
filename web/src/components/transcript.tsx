@@ -11,7 +11,7 @@ import {
   ShieldQuestion,
   TerminalSquare,
 } from 'lucide-react'
-import { useI18n } from '../lib/i18n'
+import { useI18n, formatTime } from '../lib/i18n'
 import { Button } from './ui/button'
 import { cn } from '../lib/utils'
 import { Textarea } from './ui/textarea'
@@ -227,7 +227,7 @@ export function TranscriptBlocks({
             <div className="min-w-0 flex-1">
               <div className="mb-1 flex items-center gap-2 text-[10.5px] text-muted">
                 <span className="font-medium text-fg/80">{agentName ?? 'Agent'}</span>
-                {message.ts ? <span>{new Date(message.ts).toLocaleTimeString()}</span> : null}
+                {message.ts ? <span>{formatTime(message.ts)}</span> : null}
                 {onCopy && (
                   <button
                     onClick={() => copy(key, message.text)}

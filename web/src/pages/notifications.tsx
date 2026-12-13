@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom'
 import { Bell, Check, CheckCheck } from 'lucide-react'
 import { api } from '../lib/api'
 import { useWorkspace } from '../lib/workspace'
-import { useI18n } from '../lib/i18n'
+import { useI18n, formatDateTime } from '../lib/i18n'
 import { Button } from '../components/ui/button'
 import { usePagedList } from '../lib/use-paged'
 import { cn } from '../lib/utils'
@@ -112,7 +112,7 @@ export default function NotificationsPage() {
               </div>
               {item.body && <p className="mt-0.5 whitespace-pre-wrap text-[12px] text-muted">{item.body}</p>}
               <div className="mt-1 flex items-center gap-3 text-[11px] text-muted/60">
-                <span>{new Date(item.createdAt).toLocaleString()}</span>
+                <span>{formatDateTime(item.createdAt)}</span>
                 {item.link && (
                   <Link
                     to={item.link}

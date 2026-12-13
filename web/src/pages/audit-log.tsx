@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Loader2, RefreshCw, ScrollText, Search } from 'lucide-react'
 import { api, type AuditLog } from '../lib/api'
 import { useWorkspace } from '../lib/workspace'
-import { useI18n } from '../lib/i18n'
+import { useI18n, formatTime } from '../lib/i18n'
 import { Button } from '../components/ui/button'
 import { usePagedList } from '../lib/use-paged'
 import { Input } from '../components/ui/input'
@@ -102,7 +102,7 @@ export default function AuditLogPage() {
               {filtered.map((entry: AuditLog) => (
                 <tr key={entry.id} className="align-top text-[11.5px] hover:bg-panel2/40">
                   <td className="whitespace-nowrap border-b border-line/60 px-3 py-2 text-[10px] text-muted">
-                    {new Date(entry.createdAt).toLocaleTimeString()}
+                    {formatTime(entry.createdAt)}
                   </td>
                   <td className="truncate border-b border-line/60 px-3 py-2 text-muted">{entry.actor || t('audit.anonymous')}</td>
                   <td className={cn('border-b border-line/60 px-3 py-2 font-mono text-[10px] font-medium', actionTone(entry.action))}>

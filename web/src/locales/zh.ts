@@ -184,6 +184,7 @@ const zh: Messages = {
   'session.copyLink': '复制链接',
   'session.revoke': '撤销',
   'session.expires': '到期 {when} · 只读',
+  'session.questionExpires': '{when} 到期',
   'session.never': '永不过期',
   'session.worktreeTitle': '会话 Worktree',
   'session.worktreeLifecycle': 'Worktree 生命周期',
@@ -1434,7 +1435,6 @@ const zh: Messages = {
   'workspaceSettings.bindings': '项目绑定',
   'workspaceSettings.bindingsHint': '绑定到当前工作区的外部项目。连接在各工作区之间共享。',
   'workspaceSettings.projectCount': '{count} 个项目',
-  'workspaceSettings.projectCountOne': '1 个项目',
   'workspaceSettings.removeBinding': '移除绑定',
   'workspaceSettings.noBindings': '当前工作区还没有绑定项目。',
   'providers.details': '详情',
@@ -1578,6 +1578,9 @@ const zh: Messages = {
   'session.comment': '评论',
   'session.resumeHint': '使用该会话的后端 ID 恢复 Agent CLI。',
   'session.noResumeHint': '还没有后端会话，终端会直接启动 Agent CLI，不做恢复。',
+  'mobileSettings.thisDevice': '本机',
+  'task.addComponent': '+ 组件',
+  'task.addVersion': '+ 版本',
 }
 
 export default zh

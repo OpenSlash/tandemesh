@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { FileText, Plus, Trash2 } from 'lucide-react'
 import { api, type Document } from '../lib/api'
 import { useWorkspace } from '../lib/workspace'
-import { useI18n } from '../lib/i18n'
+import { useI18n, formatDate } from '../lib/i18n'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { Textarea } from '../components/ui/textarea'
@@ -91,7 +91,7 @@ export default function DocumentsPage() {
               <div className="min-w-0">
                 <div className="truncate text-[12.5px] font-medium">{doc.title}</div>
                 <div className="truncate text-[11px] text-muted/60">
-                  {new Date(doc.updatedAt).toLocaleDateString()}
+                  {formatDate(doc.updatedAt)}
                 </div>
               </div>
             </button>

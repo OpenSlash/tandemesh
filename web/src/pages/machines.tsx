@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Monitor, Cpu, Terminal, Power, PauseCircle, ArrowUpCircle } from 'lucide-react'
 import { api, waitForMachineJob, type Machine } from '../lib/api'
 import { errorMessage } from '../lib/errors'
-import { useI18n } from '../lib/i18n'
+import { useI18n, formatDateTime } from '../lib/i18n'
 import { cn } from '../lib/utils'
 import { Button } from '../components/ui/button'
 import { ConnectMachineDialog, machineOS } from '../components/connect-machine-dialog'
@@ -83,7 +83,7 @@ export default function MachinesPage() {
                 </div>
                 <div className="flex items-center gap-3 text-[11px] text-muted">
                   <span>{t('machines.slots')}: {machine.concurrency}</span>
-                  <span>{new Date(machine.lastSeen).toLocaleString()}</span>
+                  <span>{formatDateTime(machine.lastSeen)}</span>
                   <MachineStatusControl machine={machine} />
                 </div>
               </div>

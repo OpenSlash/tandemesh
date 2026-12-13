@@ -14,7 +14,7 @@ import {
   Terminal,
 } from 'lucide-react'
 import { api, waitForMachineJob, type MachineJob, type RuntimeInfo, type RuntimeStatus } from '../lib/api'
-import { useI18n } from '../lib/i18n'
+import { useI18n, formatDateTime } from '../lib/i18n'
 import { cn } from '../lib/utils'
 import { AgentIcon } from '../components/agent-icon'
 import { TerminalPanel } from '../components/terminal-panel'
@@ -118,7 +118,7 @@ export default function MachineDetailPage() {
             <Metric
               icon={Clock3}
               label={t('machines.lastSeen')}
-              value={new Date(machine.lastSeen).toLocaleString()}
+              value={formatDateTime(machine.lastSeen)}
             />
           </div>
 

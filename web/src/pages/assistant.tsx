@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { AlertTriangle, Loader2, Settings2, SquarePen } from 'lucide-react'
 import { api } from '../lib/api'
-import { LANGUAGES, useI18n } from '../lib/i18n'
+import { useI18n, formatDateTime } from '../lib/i18n'
 import { cn } from '../lib/utils'
 import { Button } from '../components/ui/button'
 import { ASSISTANT_WORKSPACE, AssistantChat, AssistantSetup, isOnline } from '../components/assistant-panel'
@@ -13,7 +13,7 @@ import { ASSISTANT_WORKSPACE, AssistantChat, AssistantSetup, isOnline } from '..
  * conversations and other agents' sessions, and the chat picked on the right.
  */
 export function AssistantPage() {
-  const { t, lang } = useI18n()
+  const { t } = useI18n()
   const [setup, setSetup] = useState(false)
   // '' is a new chat; it becomes the session the first message creates.
   // The panel opens this page on the chat it shows.
@@ -48,7 +48,7 @@ export function AssistantPage() {
   const history = [...(sessions.data?.sessions ?? [])].sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''))
   const current = selected ?? history[0]?.id ?? ''
   const when = (iso?: string) =>
-    iso ? new Date(iso).toLocaleString(LANGUAGES[lang].locale, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''
+    iso ? formatDateTime(iso, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''
 
   if (assistantQuery.isLoading || machines.isLoading) {
     return (

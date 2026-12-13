@@ -120,6 +120,8 @@ export const desktopApi = {
   openUrl: (url: string) => desktopRequest<{ opened: boolean }>('/desktop/open-url', { method: 'POST', ...jsonBody({ url }) }),
   /** Opens the macOS pane that lets the app read protected folders. */
   openPrivacySettings: () => desktopRequest<{ opened: boolean }>('/desktop/privacy-settings', { method: 'POST' }),
+  /** Has the tray and the shell's dialogs speak the panel's language. */
+  setLanguage: (lang: string) => desktopRequest<{ lang: string }>('/desktop/language', { method: 'POST', ...jsonBody({ lang }) }),
 }
 
 /**

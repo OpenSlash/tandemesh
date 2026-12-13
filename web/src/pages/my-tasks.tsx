@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../lib/api'
-import { useI18n } from '../lib/i18n'
+import { useI18n, formatDateTime } from '../lib/i18n'
 import { useWorkspace } from '../lib/workspace'
 import { cn, compactId } from '../lib/utils'
 import { TaskStatusBadge } from '../components/status'
@@ -111,7 +111,7 @@ export default function MyTasksPage() {
                   <TaskExecutionState task={task} />
                 </td>
                 <td className="px-3 py-2 text-[11.5px] text-muted">
-                  {new Date(task.updatedAt).toLocaleString()}
+                  {formatDateTime(task.updatedAt)}
                 </td>
               </tr>
             ))}

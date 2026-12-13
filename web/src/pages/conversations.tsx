@@ -4,7 +4,7 @@ import { useSearchParams } from 'react-router-dom'
 import { Archive, Folder, MessageSquare, PanelRightClose, Plus, Search, SquareTerminal, Trash2 } from 'lucide-react'
 import { api, type Conversation, type DirectoryListing, type TerminalSession } from '../lib/api'
 import { useWorkspace } from '../lib/workspace'
-import { useI18n } from '../lib/i18n'
+import { useI18n, formatDateTime } from '../lib/i18n'
 import { cn } from '../lib/utils'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
@@ -495,7 +495,7 @@ export default function ConversationsPage() {
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[12px]">{terminal.cwd ? shortPath(terminal.cwd) : t('live.defaultFolder')}</span>
                       <span className="mt-0.5 block truncate text-[10px] text-muted/70">
-                        {machine?.name ?? terminal.machineId} · {new Date(terminal.lastSeenAt ?? terminal.createdAt).toLocaleString()}
+                        {machine?.name ?? terminal.machineId} · {formatDateTime(terminal.lastSeenAt ?? terminal.createdAt)}
                       </span>
                     </span>
                   </button>

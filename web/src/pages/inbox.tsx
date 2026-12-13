@@ -1,4 +1,4 @@
-import { useI18n } from '../lib/i18n'
+import { useI18n, formatDate } from '../lib/i18n'
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -269,7 +269,7 @@ function InboxRow({
         )}
       </Link>
       <span className="hidden shrink-0 text-[10.5px] text-muted sm:block">
-        {new Date(task.updatedAt).toLocaleDateString()}
+        {formatDate(task.updatedAt)}
       </span>
       <div className="flex shrink-0 items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
         {task.inboxState !== 'later' && (
