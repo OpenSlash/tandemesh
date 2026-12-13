@@ -6,7 +6,7 @@ import { HostList } from '../components/HostList'
 import { MachineList, UsageView } from '../components/PlaneOverview'
 import { SectionHeader } from '../components/Row'
 import { TailnetSetup } from '../components/TailnetSetup'
-import { useI18n, type Lang, type TranslationKey } from '../lib/i18n'
+import { LANGUAGES, useI18n, type Lang, type TranslationKey } from '../lib/i18n'
 import { useRouter } from '../lib/RouterContext'
 import { useSession } from '../lib/SessionContext'
 import { tailnetAvailable, tailnetStatus, type TailnetStatus } from '../lib/tailnet'
@@ -28,10 +28,7 @@ export const SECTION_TITLES: Record<SettingsSection, TranslationKey> = {
   theme: 'settings.theme',
 }
 
-const LANGS: [Lang, string][] = [
-  ['en', 'English'],
-  ['zh', '中文'],
-]
+const LANGS = Object.entries(LANGUAGES).map(([code, { name }]) => [code, name]) as [Lang, string][]
 
 /**
  * Settings are rare, so they sit behind the gear in the top bar: a grouped menu whose

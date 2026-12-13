@@ -4,7 +4,7 @@ import { ASSISTANT_ROLE, TandemeshClient, type Agent, type AgentSession, type Gr
 import { useAgentName } from '../lib/useAgentName'
 import { useBadges } from '../lib/useBadges'
 import { userFacingError } from '../lib/errors'
-import { useI18n, type TranslationKey } from '../lib/i18n'
+import { formatDate, formatTime, useI18n, type TranslationKey } from '../lib/i18n'
 import { useRouter } from '../lib/RouterContext'
 import { useSession } from '../lib/SessionContext'
 import { useWorkspace } from '../lib/WorkspaceContext'
@@ -437,8 +437,8 @@ export function shortTime(value?: string) {
   if (Number.isNaN(date.getTime())) return ''
   const sameDay = date.toDateString() === new Date().toDateString()
   return sameDay
-    ? date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-    : date.toLocaleDateString([], { month: 'short', day: 'numeric' })
+    ? formatTime(date, { hour: '2-digit', minute: '2-digit' })
+    : formatDate(date, { month: 'short', day: 'numeric' })
 }
 
 const makeStyles = (c: ThemeColors) =>
