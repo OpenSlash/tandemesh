@@ -131,11 +131,16 @@ func limitQuery(q url.Values, limit int) url.Values {
 var (
 	taskFields    = []string{"id", "workspaceId", "title", "status", "executionState", "provider", "url", "labels", "assigneeAgentId", "assigneeGroupId", "assignee", "activeRuns", "failedRuns", "succeededRuns", "updatedAt"}
 	runFields     = []string{"id", "workspaceId", "taskId", "agentId", "backend", "machineId", "status", "errorCode", "errorMessage", "branch", "createdAt", "startedAt", "endedAt"}
-	agentFields   = []string{"id", "name", "backend", "role", "model", "machineId", "workspaceIds", "instructions", "skills", "repos"}
+	agentFields   = []string{"id", "name", "backend", "role", "model", "machineId", "workspaceIds", "instructions", "skills", "repos", "sessionMode"}
 	machineFields = []string{"id", "name", "status", "version", "labels", "runtimes", "lastSeen"}
 	// agentWritable are the fields PUT /agents/{id} takes; it rejects others.
 	agentWritable = []string{"workspaceIds", "machineId", "name", "instructions", "backend", "role", "capabilities", "model", "skills", "repos", "tools", "sessionMode"}
 )
+
+// sessionModeProp is the agent's context setting, which the panel calls
+// Context.
+var sessionModeProp = enum("context: off starts every run fresh (default); task resumes the same task's earlier session; agent keeps one session across all its tasks",
+	"off", "task", "agent")
 
 // Tools is the plane's tool set. Each tool reaches the plane through its
 // REST routes as the calling user.
@@ -229,6 +234,7 @@ func workTools() []Tool {
 				"workspaceIds": strList("workspaces it serves; default ws_default"),
 				"skills":       strList("skill ids to load"),
 				"repos":        strList("repositories it works on, owner/name"),
+				"sessionMode":  sessionModeProp,
 			}, "name", "backend"),
 			Run: func(ctx context.Context, c Caller, args json.RawMessage) (any, error) {
 				a, err := decode[map[string]any](args)
@@ -258,6 +264,7 @@ func workTools() []Tool {
 				"workspaceIds": strList("workspaces it serves"),
 				"skills":       strList("skill ids"),
 				"repos":        strList("repositories"),
+				"sessionMode":  sessionModeProp,
 			}, "id"),
 			Run: updateAgent,
 		},

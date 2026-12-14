@@ -133,7 +133,8 @@ func (s *Server) handle(ctx context.Context, c Caller, msg json.RawMessage) (res
 				"Ids returned by one tool are what the others take. Before changing many things at once, or deciding " +
 				"an approval, say what you will do and wait for the user. After a change, say briefly what changed, " +
 				"with names and ids. Tools act with the user's own permissions; integrations are connected by the " +
-				"user in the Tandemesh app.",
+				"user in the Tandemesh app. Read and change Tandemesh only through these tools, never through its " +
+				"database, files or source code on this machine; when no tool does what the user asks, say so.",
 		}
 	case "ping":
 		resp.Result = map[string]any{}

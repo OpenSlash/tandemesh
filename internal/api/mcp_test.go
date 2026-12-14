@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -109,6 +110,13 @@ func TestMCPToolsSetUpAndAdvanceWorkThroughTheAPI(t *testing.T) {
 	updated, errText := c.tool("update_agent", map[string]any{"id": agentID, "model": "opus"})
 	if errText != "" || updated.(map[string]any)["instructions"] != "Review carefully" || updated.(map[string]any)["model"] != "opus" {
 		t.Fatalf("update_agent = %v %s", updated, errText)
+	}
+	// The context setting is read and changed through the tools, not the database.
+	if shared, errText := c.tool("update_agent", map[string]any{"id": agentID, "sessionMode": "agent"}); errText != "" || shared.(map[string]any)["sessionMode"] != "agent" {
+		t.Fatalf("update_agent sessionMode = %v %s", shared, errText)
+	}
+	if listed, _ := c.tool("list_agents", map[string]any{"workspaceId": wsID}); !strings.Contains(fmt.Sprint(listed), "sessionMode:agent") {
+		t.Fatalf("list_agents = %v", listed)
 	}
 	task, errText := c.tool("create_task", map[string]any{"title": "Fix refund rounding", "workspaceId": wsID})
 	if errText != "" {
