@@ -35,13 +35,14 @@ func (s *Server) webhook(w http.ResponseWriter, r *http.Request) {
 	s.automationWebhook(w, r, provider, target, body)
 }
 
-// inboundEvent is a verified, parsed and normalized platform event.
+// inboundEvent is a normalized event from a webhook or platform sync.
 type inboundEvent struct {
-	ev       integration.Event
-	work     domain.WorkRef
-	snap     domain.Snapshot
-	prompt   string
-	delivery string
+	ev            integration.Event
+	work          domain.WorkRef
+	snap          domain.Snapshot
+	prompt        string
+	delivery      string
+	polledComment bool
 }
 
 // readEvent verifies and parses a delivery. It answers the request itself and
@@ -376,13 +377,16 @@ func (s *Server) startAutomationRun(ctx context.Context, automation *domain.Auto
 	if ev.Kind == "comment" {
 		if text := strings.TrimSpace(ev.Text); text != "" {
 			prompt = "Comment: " + text
+			if in.polledComment {
+				prompt = "Comment from Plane work item " + work.URL + ":\n\n> " + strings.ReplaceAll(text, "\n", "\n> ")
+			}
 		}
 	}
-	if s.claimBurst(ctx, automation.ID+":"+work.Type+":"+work.Instance+":"+work.ID) {
+	if !in.polledComment && s.claimBurst(ctx, automation.ID+":"+work.Type+":"+work.Instance+":"+work.ID) {
 		return "dropped", "DEBOUNCED", "", nil
 	}
 	key := automation.ID + ":" + in.delivery
-	if ev.Kind == "comment" {
+	if ev.Kind == "comment" && !in.polledComment {
 		key += ":" + shortHash(ev.Text)
 	}
 	claimed, err := s.store.ClaimIdempotency(ctx, key, "")
@@ -419,6 +423,11 @@ func (s *Server) startAutomationRun(ctx context.Context, automation *domain.Auto
 		run.TaskID = task.ID
 	}
 	if err := s.store.CreateRun(ctx, run); err != nil {
+		if in.polledComment {
+			if releaseErr := s.store.ReleaseIdempotency(ctx, key); releaseErr != nil {
+				s.log.Warn("release comment automation claim", "key", key, "err", releaseErr)
+			}
+		}
 		return "", "", "", err
 	}
 	if run.TaskID != "" {

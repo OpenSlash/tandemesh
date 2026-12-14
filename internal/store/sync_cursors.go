@@ -73,11 +73,11 @@ func (s *Store) TouchSyncCursor(ctx context.Context, connectionID string, at tim
 
 // GetBindingSyncCursor returns the cursor for one binding.
 func (s *Store) GetBindingSyncCursor(ctx context.Context, connectionID, bindingID string) (*domain.SyncCursor, error) {
-	var cursor, synced, full int64
+	var cursor, synced, full, commentSince int64
 	var errText string
-	err := s.db.QueryRowContext(ctx, `SELECT cursor_ms, last_synced_at_ms, last_full_ms, last_error
+	err := s.db.QueryRowContext(ctx, `SELECT cursor_ms, last_synced_at_ms, last_full_ms, last_error, comment_automation_since_ms
 		FROM binding_sync_cursors WHERE connection_id = ? AND binding_id = ?`, connectionID, bindingID).
-		Scan(&cursor, &synced, &full, &errText)
+		Scan(&cursor, &synced, &full, &errText, &commentSince)
 	if err == sql.ErrNoRows {
 		return &domain.SyncCursor{ConnectionID: connectionID, BindingID: bindingID}, nil
 	}
@@ -87,18 +87,19 @@ func (s *Store) GetBindingSyncCursor(ctx context.Context, connectionID, bindingI
 	return &domain.SyncCursor{
 		ConnectionID: connectionID, BindingID: bindingID,
 		Cursor: fromMS(cursor), LastSyncedAt: fromMS(synced),
-		LastFullAt: fromMS(full), LastError: errText,
+		LastFullAt: fromMS(full), LastError: errText, CommentAutomationSince: fromMS(commentSince),
 	}, nil
 }
 
 // SaveBindingSyncCursor upserts the cursor for one binding.
 func (s *Store) SaveBindingSyncCursor(ctx context.Context, c *domain.SyncCursor) error {
 	_, err := s.db.ExecContext(ctx, `INSERT INTO binding_sync_cursors
-		(connection_id, binding_id, cursor_ms, last_synced_at_ms, last_full_ms, last_error)
-		VALUES (?,?,?,?,?,?)
+		(connection_id, binding_id, cursor_ms, last_synced_at_ms, last_full_ms, last_error, comment_automation_since_ms)
+		VALUES (?,?,?,?,?,?,?)
 		ON CONFLICT(connection_id, binding_id) DO UPDATE SET
 			cursor_ms = excluded.cursor_ms, last_synced_at_ms = excluded.last_synced_at_ms,
-			last_full_ms = excluded.last_full_ms, last_error = excluded.last_error`,
-		c.ConnectionID, c.BindingID, ms(c.Cursor), ms(c.LastSyncedAt), ms(c.LastFullAt), c.LastError)
+			last_full_ms = excluded.last_full_ms, last_error = excluded.last_error,
+			comment_automation_since_ms = excluded.comment_automation_since_ms`,
+		c.ConnectionID, c.BindingID, ms(c.Cursor), ms(c.LastSyncedAt), ms(c.LastFullAt), c.LastError, ms(c.CommentAutomationSince))
 	return err
 }

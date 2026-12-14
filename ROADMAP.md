@@ -67,6 +67,7 @@ the design specification are met and covered by a test or a documented manual ch
 | 43 | GitHub OAuth | ✅ | code flow, signed state, binding | app credentials |
 | 44 | connection records | ✅ | status, per-connection credentials, reconnect, health loop | — |
 | 45 | real Plane e2e | ✅ | AIVIDEO-76 run + comment writeback | labels/assignees |
+| 46 | Plane comment automations during polling | ✅ | [#1](https://github.com/OpenSlash/tandemesh/issues/1), `TestPlanePollingDispatchesNewCommentsOnUnchangedWorkItem` | — |
 
 ## M1 — multi-machine and trust
 

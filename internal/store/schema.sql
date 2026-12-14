@@ -547,6 +547,7 @@ CREATE TABLE IF NOT EXISTS binding_sync_cursors (
     last_synced_at_ms INTEGER NOT NULL DEFAULT 0,
     last_full_ms      INTEGER NOT NULL DEFAULT 0,
     last_error        TEXT NOT NULL DEFAULT '',
+    comment_automation_since_ms INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (connection_id, binding_id)
 );
 CREATE TABLE IF NOT EXISTS external_comments (

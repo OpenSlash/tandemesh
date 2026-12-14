@@ -96,6 +96,7 @@ func (s *Store) Migrate(ctx context.Context) error {
 	// Additive migrations for databases created before a column existed.
 	for _, stmt := range []string{
 		`ALTER TABLE machines ADD COLUMN token_hash TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE binding_sync_cursors ADD COLUMN comment_automation_since_ms INTEGER NOT NULL DEFAULT 0`,
 		// Connections stopped belonging to a workspace.
 		`DROP INDEX IF EXISTS connections_scope_idx`,
 		`DROP INDEX IF EXISTS connections_workspace_idx`,
@@ -1662,6 +1663,12 @@ func (s *Store) ClaimIdempotency(ctx context.Context, key, runID string) (bool, 
 	}
 	n, _ := res.RowsAffected()
 	return n == 1, nil
+}
+
+// ReleaseIdempotency allows a failed operation to retry its claim.
+func (s *Store) ReleaseIdempotency(ctx context.Context, key string) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM idempotency WHERE key = ?`, key)
+	return err
 }
 
 // IdempotencyClaimed reports whether a key has been claimed.

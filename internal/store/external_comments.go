@@ -24,6 +24,13 @@ func (s *Store) UpsertExternalComment(ctx context.Context, c *domain.ExternalCom
 	return err
 }
 
+// ExternalCommentExists reports whether a platform comment has been imported.
+func (s *Store) ExternalCommentExists(ctx context.Context, id string) (bool, error) {
+	var exists bool
+	err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM external_comments WHERE id = ?)`, id).Scan(&exists)
+	return exists, err
+}
+
 // ListExternalComments returns platform comments for a task.
 func (s *Store) ListExternalComments(ctx context.Context, taskID string, limit int) ([]*domain.ExternalComment, error) {
 	if limit <= 0 || limit > 200 {
