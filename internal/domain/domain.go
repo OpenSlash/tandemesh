@@ -830,7 +830,7 @@ type GroupRun struct {
 	PublishError string `json:"publishError,omitempty"`
 	// Flow is the flow this run follows, fixed when it starts; Step indexes
 	// the current step.
-	Flow GroupFlow `json:"flow"`
+	Flow GroupFlow `json:"flow,omitzero"`
 	Step int       `json:"step"`
 	// Planned is the lead's plan: the parts each lead-assigned work step
 	// hands out.
