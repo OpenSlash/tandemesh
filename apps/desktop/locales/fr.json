@@ -1,0 +1,17 @@
+{
+  "show": "Afficher {product}",
+  "checkUpdates": "Rechercher des mises à jour",
+  "autostart": "Lancer à l'ouverture de session",
+  "quit": "Quitter",
+  "noSelfUpdate": "Cette version ne se met pas à jour d'elle-même.",
+  "checkFailed": "Échec de la recherche de mises à jour",
+  "latest": "Vous avez la dernière version.",
+  "available": "La version {new} est disponible. Vous avez la {current}.",
+  "updateTitle": "Mise à jour de {product}",
+  "updateNow": "Mettre à jour et redémarrer",
+  "later": "Plus tard",
+  "startup.starting": "Démarrage…",
+  "startup.failed": "Démarrage impossible",
+  "startup.retry": "Réessayer",
+  "startup.quit": "Quitter"
+}

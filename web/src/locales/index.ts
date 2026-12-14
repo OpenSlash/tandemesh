@@ -11,6 +11,7 @@ export const LANGUAGES = {
   'zh-Hant': { name: '繁體中文', locale: 'zh-TW', load: () => import('./zh-Hant') },
   ja: { name: '日本語', locale: 'ja-JP', load: () => import('./ja') },
   ko: { name: '한국어', locale: 'ko-KR', load: () => import('./ko') },
+  fr: { name: 'Français', locale: 'fr-FR', load: () => import('./fr') },
 } satisfies Record<string, { name: string; locale: string; load: () => Promise<{ default: Messages }> }>
 
 export type Lang = keyof typeof LANGUAGES
