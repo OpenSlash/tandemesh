@@ -80,4 +80,5 @@ steps itself.
 The **Assistant** in the app is the same thing without any setup: pick a machine and one of its
 agent runtimes, and that agent gets these tools with your permissions. It is kept apart from your
 other agents: it is not listed under Agents and cannot be given tasks, automations or groups in
-any workspace. Change its machine or runtime from the assistant's settings.
+any workspace. It does draft a group's flow from the group's charter when the group is in its
+workspace. Change its machine or runtime from the assistant's settings.

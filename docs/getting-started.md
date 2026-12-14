@@ -106,26 +106,42 @@ the member continues from that branch there; parts of one step that span machine
 after another. A member whose agent may run anywhere works on the machine that has the work.
 The commits pushed this way end up in the pull request. The repository is cloned once into `~/.tandemesh/repos/` on the machine
 (a GitHub `owner/name` goes through `gh`, so it uses your sign-in), and the worktree lives under
-`~/.tandemesh/` on a `tandemesh/…` branch. When the flow ends with work done, Tandemesh commits what is left, pushes the
+`~/.tandemesh/` on a `tandemesh/…` branch. When the flow ends with work done and its last step
+opens a pull request, as the default does, Tandemesh commits what is left, pushes the
 branch and opens a **draft** pull request, linked on the task. The pull request is titled after the
 task and described by the group's summary, or by the one member's report when only one did the
 work. If a pull request for the branch is already open, it is linked as it is. You review and merge
 it; Tandemesh never merges. This needs `gh` signed in on that machine (`glab` for GitLab) and push access to the
 repository. A task with no repository works in the workspace's folder in place and is not published.
 
-A group works in that order unless you give it a **Flow** of its own on its page: steps of the
-kinds plan, confirm, work, review and summary, each optionally limited to some task kinds and
-given to one member. For example, add a work step for bugs that has the implementer write a
-failing test before the planned fix. Every save is checked: steps must name members, the plan
-comes first, features are confirmed before any work, and a review needs work before it and
-allows at most five rounds. A review asking for changes is the only step that goes back, so a
-flow always ends. If the review still asks for changes after its last round, the group stops
-as failed, publishes nothing and shows up in **Needs you**. Running tasks keep the flow they started with; **Use default** goes back to
-the built-in order.
+A group works in that order unless you give it a **Flow** of its own on its page, drawn as a
+graph above its steps. Steps run from top to bottom:
 
-**Draft from charter** has the group's lead turn the saved charter into a flow. The draft gets
-the same checks; one that fails goes back to the lead with the problems, up to three attempts.
-The draft lands in the editor with the lead's notes and is not used until you save it.
+- An **agent step** is done by a role (lead, implementer, reviewer), taken by the member with
+  that role, or by a member you pick. It may change files or only read. Its result can split the
+  work into parts and say what kind of task it is, check the work and send it back with what
+  must change (at most five rounds), or sum up the parts. A step can be limited to some kinds of
+  task, for example a step for bugs that writes a failing test before the fix.
+- A **person step** waits for you to approve, or to send the flow back to an earlier agent step.
+- The last step can **open a draft pull request** and **comment the result on the tracker**.
+  With neither, the changes stay in the worktree on the machine for you to check and push.
+
+Only a person or a check sends the flow back, a bounded number of times, so a flow always ends.
+Every save is checked, and a role no member has is an error unless only a review uses it; that
+review is then skipped. If a review still asks for changes after its last round, the group stops
+as failed, publishes nothing and shows up in **Needs you**. Running tasks keep the flow they
+started with; **Use default** goes back to the built-in order.
+
+**Draft from charter** turns the saved charter into a flow. The assistant drafts it when it works
+in the group's workspace, otherwise the group's lead. The draft gets the same checks; one that
+fails goes back with the problems, up to three attempts. It lands in the editor with the
+drafter's notes and is not used until you save it.
+
+An automation can go to a group instead of an agent (**Who does it**). The group works through
+its flow, so it needs a task: an event that comes with one, such as a labelled issue, hands that
+task over with the automation's prompt as a note. A schedule, or an event without a task, hands
+over the automation's own task, whose description is the prompt; when the group is still on it,
+the next run is skipped.
 
 **Workspace instructions** (**Agents → Instructions**) are plain text every agent in the
 workspace reads before a task, alone or in a group: language, commit and PR rules, safety limits.
