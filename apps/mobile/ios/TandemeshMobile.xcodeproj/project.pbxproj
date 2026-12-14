@@ -34,6 +34,7 @@
 		C3A1F0E2B4D6487A9E1F2A06 /* ja */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ja; path = ja.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		C3A1F0E2B4D6487A9E1F2A07 /* ko */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ko; path = ko.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		C3A1F0E2B4D6487A9E1F2A08 /* fr */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = fr; path = fr.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		C3A1F0E2B4D6487A9E1F2A09 /* de */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = de; path = de.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -158,6 +159,7 @@
 				ja,
 				ko,
 				fr,
+				de,
 			);
 			mainGroup = 83CBB9F61A601CBA00E9B192;
 			productRefGroup = 83CBBA001A601CBA00E9B192 /* Products */;
@@ -280,6 +282,7 @@
 				C3A1F0E2B4D6487A9E1F2A06 /* ja */,
 				C3A1F0E2B4D6487A9E1F2A07 /* ko */,
 				C3A1F0E2B4D6487A9E1F2A08 /* fr */,
+				C3A1F0E2B4D6487A9E1F2A09 /* de */,
 			);
 			name = InfoPlist.strings;
 			path = TandemeshMobile;

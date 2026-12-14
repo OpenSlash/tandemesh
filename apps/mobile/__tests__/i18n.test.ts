@@ -13,6 +13,7 @@ test.each([
   ['ja-JP', 'ja'],
   ['ko_KR', 'ko'],
   ['fr-CA', 'fr'],
+  ['de-AT', 'de'],
   ['sw-KE', undefined],
 ])('%s reads %s', (tag, want) => {
   expect(matchLanguage(tag)).toBe(want)

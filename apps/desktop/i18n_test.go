@@ -15,6 +15,7 @@ func TestMatchLanguage(t *testing.T) {
 		"ja_JP.UTF-8": "ja",
 		"ko-KR":       "ko",
 		"fr_BE":       "fr",
+		"de_CH.UTF-8": "de",
 		"sw-KE":       "en",
 		"":            "en",
 	} {

@@ -1,0 +1,17 @@
+{
+  "show": "{product} anzeigen",
+  "checkUpdates": "Nach Updates suchen",
+  "autostart": "Bei der Anmeldung starten",
+  "quit": "Beenden",
+  "noSelfUpdate": "Dieser Build aktualisiert sich nicht selbst.",
+  "checkFailed": "Update-Prüfung fehlgeschlagen",
+  "latest": "Du hast die neueste Version.",
+  "available": "Version {new} ist verfügbar. Du hast {current}.",
+  "updateTitle": "{product}-Update",
+  "updateNow": "Aktualisieren und neu starten",
+  "later": "Später",
+  "startup.starting": "Wird gestartet…",
+  "startup.failed": "Start nicht möglich",
+  "startup.retry": "Erneut versuchen",
+  "startup.quit": "Beenden"
+}
