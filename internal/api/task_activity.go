@@ -30,7 +30,7 @@ type taskActivityItem struct {
 // milestoneTypes are the events that tell a task's story: what was decided
 // and how each run went. Agent output and tool calls stay on the run.
 var milestoneTypes = map[string]bool{
-	"task.imported": true, "task.status": true, "task.dispatch": true, "task.note": true,
+	"task.imported": true, "task.status": true, "task.dispatch": true, "task.note": true, "task.comment": true,
 	"task.gate.created": true, "task.gate.resolved": true, "task.dispatch.completed": true,
 	"task.promoted": true, "task.pipeline": true, "task.pipeline_followup": true,
 	domain.EventRunCreated: true, domain.EventRunStarted: true, domain.EventRunFinished: true,

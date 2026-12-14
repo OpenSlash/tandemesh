@@ -378,12 +378,26 @@ paths:
               properties:
                 body: { type: string }
                 author: { type: string }
+                start:
+                  type: boolean
+                  description: >-
+                    Also hand the comment to the task's agent. It goes on in the agent's latest
+                    session on the task, or starts the task with the comment as extra instructions.
       responses:
         "201":
-          description: Created
+          description: >-
+            The comment; with start, an object holding the comment and the run it started.
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/TaskComment" }
+              schema:
+                oneOf:
+                  - { $ref: "#/components/schemas/TaskComment" }
+                  - type: object
+                    properties:
+                      comment: { $ref: "#/components/schemas/TaskComment" }
+                      run: { $ref: "#/components/schemas/Run" }
+        "409":
+          description: The task is already running (E_ACTIVE) or no agent has taken it (E_NO_AGENT)
   /api/v1/tasks/{id}/activity:
     get:
       summary: Task timeline of task actions and run events

@@ -364,12 +364,14 @@ func (s *Server) ensureTaskRunSession(ctx context.Context, task *domain.Task, ag
 
 // createTaskRun persists one run under a task.
 func (s *Server) createTaskRun(ctx context.Context, task *domain.Task, agent, role, repo, base, prompt string) (*domain.Run, error) {
-	return s.newTaskRun(ctx, task, agent, role, repo, base, "", prompt)
+	return s.newTaskRun(ctx, task, agent, role, repo, base, "", "", prompt)
 }
 
 // newTaskRun creates a task's run. An empty branch names a new one after
 // the run; a group member continuing handed-over work names the group's.
-func (s *Server) newTaskRun(ctx context.Context, task *domain.Task, agent, role, repo, base, branch, prompt string) (*domain.Run, error) {
+// An empty session is the one the agent's context setting picks; a reply
+// on the task names the session the agent worked in.
+func (s *Server) newTaskRun(ctx context.Context, task *domain.Task, agent, role, repo, base, branch, session, prompt string) (*domain.Run, error) {
 	if task.WorkType == domain.WorkPullRequest && branch == "" {
 		checkout, err := pullRequestCheckout(task)
 		if err != nil {
@@ -379,6 +381,9 @@ func (s *Server) newTaskRun(ctx context.Context, task *domain.Task, agent, role,
 	}
 	if prefix := s.instructionsPrompt(ctx, task.WorkspaceID, agent); prefix != "" {
 		prompt = prefix + "\n\n" + prompt
+	}
+	if session == "" {
+		session = s.ensureTaskRunSession(ctx, task, agent, repo, base)
 	}
 	id := "run_" + ulid.Make().String()
 	if branch == "" {
@@ -400,7 +405,7 @@ func (s *Server) newTaskRun(ctx context.Context, task *domain.Task, agent, role,
 		Base:      base,
 		Branch:    branch,
 		Prompt:    prompt,
-		SessionID: s.ensureTaskRunSession(ctx, task, agent, repo, base),
+		SessionID: session,
 		TaskID:    task.ID,
 		Role:      role,
 		CreatedAt: time.Now().UTC(),

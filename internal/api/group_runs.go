@@ -1176,7 +1176,7 @@ func (s *Server) memberRun(ctx context.Context, gr *domain.GroupRun, task *domai
 	if err != nil {
 		return nil, err
 	}
-	run, err := s.newTaskRun(ctx, task, agentID, role, gr.Repo, h.base, h.branch, prompt)
+	run, err := s.newTaskRun(ctx, task, agentID, role, gr.Repo, h.base, h.branch, "", prompt)
 	if err != nil {
 		return nil, err
 	}

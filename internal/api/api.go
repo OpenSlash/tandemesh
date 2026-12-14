@@ -217,7 +217,6 @@ func (s *Server) Router() http.Handler {
 		r.Post("/tasks/{id}/runs", s.startTaskRun)
 		r.Post("/tasks/{id}/summon", s.summonAgent)
 		r.Post("/tasks/{id}/team", s.startTaskTeam)
-		r.Post("/tasks/{id}/command", s.taskCommand)
 		r.Post("/work/sync", s.syncWork)
 		r.Post("/work/import", s.importWork)
 		r.Post("/workspaces/{workspace}/imports/jira", s.createJiraImport)

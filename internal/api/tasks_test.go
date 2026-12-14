@@ -160,36 +160,6 @@ func TestTaskProjectionAndRun(t *testing.T) {
 		t.Fatalf("filtered = %+v", filtered.Items)
 	}
 
-	noteCmd, _ := json.Marshal(map[string]string{"text": "/tandemesh note verify on staging"})
-	noteCmdResp, err := http.Post(ts.URL+"/api/v1/tasks/"+task.ID+"/command", "application/json", bytes.NewReader(noteCmd))
-	if err != nil {
-		t.Fatal(err)
-	}
-	noteCmdRaw, _ := io.ReadAll(noteCmdResp.Body)
-	noteCmdResp.Body.Close()
-	if noteCmdResp.StatusCode != http.StatusCreated || !strings.Contains(string(noteCmdRaw), `"action":"note"`) {
-		t.Fatalf("note command = %d %s", noteCmdResp.StatusCode, noteCmdRaw)
-	}
-	allNotes, _ := st.ListTaskNotes(ctx, task.ID)
-	if len(allNotes) != 2 {
-		t.Fatalf("notes = %d", len(allNotes))
-	}
-
-	runCmd, _ := json.Marshal(map[string]string{"text": "/tandemesh run codex", "repo": "acme/api"})
-	runCmdResp, err := http.Post(ts.URL+"/api/v1/tasks/"+task.ID+"/command", "application/json", bytes.NewReader(runCmd))
-	if err != nil {
-		t.Fatal(err)
-	}
-	runCmdRaw, _ := io.ReadAll(runCmdResp.Body)
-	runCmdResp.Body.Close()
-	var commandRun struct {
-		Action string     `json:"action"`
-		Run    domain.Run `json:"run"`
-	}
-	if err := json.Unmarshal(runCmdRaw, &commandRun); err != nil || commandRun.Action != "run" || commandRun.Run.Role != "implementer" {
-		t.Fatalf("run command = %s err=%v", runCmdRaw, err)
-	}
-
 	actResp, err := http.Get(ts.URL + "/api/v1/tasks/" + task.ID + "/activity")
 	if err != nil {
 		t.Fatal(err)
