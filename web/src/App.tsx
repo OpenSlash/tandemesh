@@ -17,6 +17,7 @@ import AgentDetailPage from './pages/agent-detail'
 import ConversationsPage from './pages/conversations'
 import { AssistantPage } from './pages/assistant'
 import GroupsPage, { GroupDetailPage } from './pages/groups'
+import FlowsPage, { FlowDetailPage } from './pages/flows'
 import WorkspacePage from './pages/workspace'
 import WorkspaceSettingsPage from './pages/workspace-settings'
 import IterationsPage from './pages/iterations'
@@ -138,6 +139,8 @@ export default function App() {
             <Route path="agents/:id" element={<AgentDetailPage />} />
             <Route path="groups" element={<GroupsPage />} />
             <Route path="groups/:id" element={<GroupDetailPage />} />
+            <Route path="flows" element={<FlowsPage />} />
+            <Route path="flows/:id" element={<FlowDetailPage />} />
             <Route path="workspace" element={<WorkspacePage />} />
             <Route path="workspaces/:id/settings" element={<WorkspaceSettingsPage />} />
             <Route path="iterations" element={<IterationsPage />} />

@@ -3,14 +3,16 @@ import { useI18n } from '../lib/i18n'
 import { cn } from '../lib/utils'
 
 /**
- * Switches between a workspace's agents, its groups and the instructions they
- * all read; for all workspaces, between their agents and their groups.
+ * Switches between a workspace's agents, its groups, its flows and the
+ * instructions they all read; for all workspaces, between their agents,
+ * groups and flows.
  */
 export function AgentTabs({ all = false }: { all?: boolean }) {
   const { t } = useI18n()
   const tabs = [
     { to: '/agents', label: t('page.agents'), end: true },
     { to: '/groups', label: t('page.groups'), end: false },
+    { to: '/flows', label: t('page.flows'), end: false },
     ...(all ? [] : [{ to: '/agents/instructions', label: t('agentTabs.instructions'), end: true }]),
   ]
   return (
