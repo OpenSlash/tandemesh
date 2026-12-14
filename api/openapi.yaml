@@ -1746,12 +1746,14 @@ paths:
                 properties:
                   items: { type: array, items: { $ref: "#/components/schemas/GroupRun" } }
     post:
-      summary: Hand a task to a group
+      summary: Hand a task to a group, or to agents through a flow
       description: |
         The group becomes the task's executor. Its lead plans who does what,
         members work (at once or one after another), a reviewer can send the
         work back (at most three rounds), and the lead sums up. Members'
         results go to the task notes; MEMORY lines go to the group memory.
+        With flowId instead, agents fill the flow's slots and take its steps;
+        the flow's publish step says whether a draft pull request is opened.
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
       requestBody:
@@ -1763,6 +1765,9 @@ paths:
                 groupId: { type: string, description: Defaults to the task's assigned group }
                 repo: { type: string, description: A pull request's task always uses its own repository }
                 prompt: { type: string, description: What the group should do; added to the task's notes }
+                flowId: { type: string, description: "Runs a saved flow or a template (one-agent, work-and-review, investigate) with agents instead of a group; not with groupId" }
+                agentId: { type: string, description: "With flowId: the agent that fills every slot slots leaves empty" }
+                slots: { type: object, additionalProperties: { type: string }, description: "With flowId: the agent for each slot, e.g. reviewer" }
       responses:
         "201":
           description: The group run
@@ -2340,6 +2345,7 @@ components:
         back: { type: string, description: "Person and verdict steps: the earlier agent step to send the flow back to" }
         rounds: { type: integer, minimum: 0, maximum: 5, description: "Verdict steps: how often it may send the flow back, default 3" }
         pullRequest: { type: boolean, description: "Publish steps: commit, push and open a draft pull request when the task has a repository; otherwise the changes stay in the worktree" }
+        comment: { type: boolean, description: "Publish steps: comment the result on the task's tracker item" }
     FlowInput:
       type: object
       required: [name, steps]
@@ -2391,7 +2397,10 @@ components:
       type: object
       properties:
         id: { type: string }
-        groupId: { type: string }
+        groupId: { type: string, description: Empty for a flow run with agents }
+        flowId: { type: string, description: "The saved flow or template a run without a group started from" }
+        spec: { $ref: "#/components/schemas/Flow", description: The steps a run without a group follows }
+        slots: { type: object, additionalProperties: { type: string }, description: The agent filling each slot }
         taskId: { type: string }
         status: { type: string, enum: [running, succeeded, failed, cancelled] }
         phase: { type: string, enum: [plan, confirm, work, review, summary] }

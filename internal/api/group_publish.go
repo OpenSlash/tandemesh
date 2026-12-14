@@ -33,6 +33,11 @@ func (s *Server) publishGroupWork(ctx context.Context, gr *domain.GroupRun) {
 	if gr.Status != domain.GroupRunSucceeded || gr.WorktreeRunID == "" || gr.PublishJobID != "" || gr.Kind == domain.GroupKindInvestigate {
 		return
 	}
+	if !flowOf(gr).OpensPullRequest() {
+		// Called once, as the run ends: a finished run is not stepped again.
+		s.addTeamNote(ctx, gr.TaskID, "Tandemesh", "The changes were not pushed: they stay in the worktree for a person to check and push.")
+		return
+	}
 	task, err := s.store.GetTask(ctx, gr.TaskID)
 	if err == nil && task != nil && task.WorkType == domain.WorkPullRequest && !pullRequestPushable(task) {
 		return

@@ -46,7 +46,7 @@ func (s *Server) discussGroupPlan(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "E_NOT_FOUND", "task not found")
 		return
 	}
-	t, err := s.loadTeam(ctx, gr.GroupID)
+	t, err := s.runTeam(ctx, gr)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 		return

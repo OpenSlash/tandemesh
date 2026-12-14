@@ -54,7 +54,7 @@ func TestGroupStepsBecomeGenericSteps(t *testing.T) {
 		{ID: "work", Kind: FlowAgent},
 		{ID: "review", Kind: FlowAgent, Slot: SlotReviewer, Access: AccessRead, Result: ResultVerdict, Rounds: DefaultReviewRounds},
 		{ID: "summary", Kind: FlowAgent, Slot: SlotLead, Access: AccessRead, Result: ResultGather},
-		{ID: "publish", Kind: FlowPublish, PullRequest: true},
+		{ID: "publish", Kind: FlowPublish, PullRequest: true, Comment: true},
 	}
 	if !reflect.DeepEqual(flow.Steps, want) {
 		t.Fatalf("steps = %+v", flow.Steps)
@@ -92,6 +92,7 @@ func TestFlowValidation(t *testing.T) {
 		{"two parts steps", []FlowStep{sort, {ID: "s2", Kind: FlowAgent, Slot: "a", Result: ResultParts}}, "second parts step"},
 		{"gather without parts", []FlowStep{work, {ID: "g", Kind: FlowAgent, Slot: "a", Result: ResultGather}}, "no parts step before it"},
 		{"pull request off publish", []FlowStep{{ID: "x", Kind: FlowAgent, Slot: "a", PullRequest: true}}, "only a publish step"},
+		{"comment off publish", []FlowStep{{ID: "x", Kind: FlowAgent, Slot: "a", Comment: true}}, "only a publish step"},
 		{"verdict without slot", []FlowStep{work, {ID: "c", Kind: FlowAgent, Result: ResultVerdict}}, "has no slot"},
 	}
 	for _, tt := range tests {
@@ -119,8 +120,8 @@ func TestTemplatesAreValid(t *testing.T) {
 		if errs := flow.Validate(); len(errs) > 0 {
 			t.Errorf("%s: %v", flow.ID, errs)
 		}
-		if flow.OpensPullRequest() {
-			t.Errorf("%s opens a pull request; people turn that on", flow.ID)
+		if flow.OpensPullRequest() || flow.Comments() {
+			t.Errorf("%s publishes; people turn that on", flow.ID)
 		}
 	}
 	if got := FlowTemplates()[1].Slots(); !reflect.DeepEqual(got, []string{SlotImplementer, SlotReviewer}) {

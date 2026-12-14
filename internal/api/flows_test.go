@@ -2,6 +2,8 @@ package api
 
 import (
 	"net/http"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/OpenSlash/tandemesh/internal/domain"
@@ -54,5 +56,80 @@ func TestFlowsAreSavedCheckedAndListed(t *testing.T) {
 	}
 	if status, _ := doAs[any](t, http.MethodPost, ts.URL+"/api/v1/flows", "", map[string]any{"name": "", "steps": review.Steps}); status != http.StatusBadRequest {
 		t.Fatalf("nameless flow = %d", status)
+	}
+}
+
+func TestOneAgentRunsAFlowWithAReviewer(t *testing.T) {
+	ts, st, srv := newGroupTestServer(t)
+	ctx := t.Context()
+	task := importTask(t, ts.URL, "701")
+	gr := postJSON[domain.GroupRun](t, ts.URL+"/api/v1/tasks/"+task.ID+"/group-runs", map[string]any{
+		"flowId": "work-and-review", "agentId": "codex", "slots": map[string]string{"reviewer": "gemini"}, "repo": "acme/api",
+	})
+	if gr.GroupID != "" || gr.Spec == nil || gr.Phase != domain.GroupPhaseWork || len(gr.Assignments) != 1 {
+		t.Fatalf("started = %+v", gr)
+	}
+	work, _ := st.GetRun(ctx, gr.Assignments[0].RunID)
+	if work.AgentID != "codex" || !strings.Contains(work.Prompt, "gemini: reviewer") || !strings.Contains(work.Prompt, "they check your changes") || strings.Contains(work.Prompt, "pull request") {
+		t.Fatalf("work run = %s %q", work.AgentID, work.Prompt)
+	}
+	if got, _ := st.GetTask(ctx, task.ID); got.AssigneeAgentID != "codex" {
+		t.Fatalf("assignee = %q", got.AssigneeAgentID)
+	}
+
+	finishRun(t, st, work.ID, domain.RunSucceeded, "Fixed.\nREPORT: fixed")
+	srv.AdvanceGroupRuns(ctx)
+	review, _ := st.GetGroupRun(ctx, gr.ID)
+	if review.Phase != domain.GroupPhaseReview || review.ReviewRunID == "" {
+		t.Fatalf("review = %+v", review)
+	}
+	if run, _ := st.GetRun(ctx, review.ReviewRunID); run.AgentID != "gemini" {
+		t.Fatalf("reviewed by %s", run.AgentID)
+	}
+	finishRun(t, st, review.ReviewRunID, domain.RunSucceeded, "VERDICT: CHANGES add a test")
+	srv.AdvanceGroupRuns(ctx)
+	again, _ := st.GetGroupRun(ctx, gr.ID)
+	if again.Phase != domain.GroupPhaseWork || again.Round != 1 {
+		t.Fatalf("second round = %+v", again)
+	}
+	retry, _ := st.GetRun(ctx, again.Assignments[0].RunID)
+	if !strings.Contains(retry.Prompt, "add a test") || strings.Contains(retry.Prompt, reworkReport) {
+		t.Fatalf("retry prompt = %q", retry.Prompt)
+	}
+	finishRun(t, st, retry.ID, domain.RunSucceeded, "Fixed with a test.")
+	srv.AdvanceGroupRuns(ctx)
+	last, _ := st.GetGroupRun(ctx, gr.ID)
+	finishRun(t, st, last.ReviewRunID, domain.RunSucceeded, "VERDICT: APPROVED")
+	srv.AdvanceGroupRuns(ctx)
+	done, _ := st.GetGroupRun(ctx, gr.ID)
+	if done.Status != domain.GroupRunSucceeded || done.PublishJobID != "" {
+		t.Fatalf("done = %+v", done)
+	}
+	notes, _ := st.ListTaskNotes(ctx, task.ID)
+	if !slices.ContainsFunc(notes, func(n *domain.TaskNote) bool { return strings.Contains(n.Body, "were not pushed") }) {
+		t.Fatalf("notes = %+v", notes)
+	}
+}
+
+func TestOneAgentAloneReadsOnlyTheTask(t *testing.T) {
+	ts, st, _ := newGroupTestServer(t)
+	task := importTask(t, ts.URL, "702")
+	gr := postJSON[domain.GroupRun](t, ts.URL+"/api/v1/tasks/"+task.ID+"/group-runs", map[string]any{"flowId": "one-agent", "agentId": "codex"})
+	run, _ := st.GetRun(t.Context(), gr.Assignments[0].RunID)
+	if !strings.HasPrefix(run.Prompt, "\nTask:\n") || strings.Contains(run.Prompt, "MEMORY") {
+		t.Fatalf("prompt = %q", run.Prompt)
+	}
+}
+
+func TestFlowNeedsEverySlotFilled(t *testing.T) {
+	ts, _, _ := newGroupTestServer(t)
+	task := importTask(t, ts.URL, "703")
+	status, _ := doAs[any](t, http.MethodPost, ts.URL+"/api/v1/tasks/"+task.ID+"/group-runs", "", map[string]any{"flowId": "work-and-review"})
+	if status != http.StatusUnprocessableEntity {
+		t.Fatalf("unfilled flow = %d", status)
+	}
+	status, _ = doAs[any](t, http.MethodPost, ts.URL+"/api/v1/tasks/"+task.ID+"/group-runs", "", map[string]any{"flowId": "flow_missing", "agentId": "codex"})
+	if status != http.StatusBadRequest {
+		t.Fatalf("unknown flow = %d", status)
 	}
 }

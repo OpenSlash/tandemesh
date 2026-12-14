@@ -18,8 +18,12 @@ import (
 // results back for the task.
 func (s *Server) commentGroupResult(ctx context.Context, gr *domain.GroupRun, body string) {
 	body = strings.TrimSpace(body)
-	if body == "" {
+	if body == "" || !flowOf(gr).Comments() {
 		return
+	}
+	runID := gr.PlanRunID
+	if first := s.firstGroupRun(ctx, gr); runID == "" && first != nil {
+		runID = first.ID
 	}
 	task, err := s.store.GetTask(ctx, gr.TaskID)
 	if err != nil || task == nil || task.Provider == "" || task.Provider == "local" {
@@ -41,13 +45,13 @@ func (s *Server) commentGroupResult(ctx context.Context, gr *domain.GroupRun, bo
 	item := &domain.Writeback{
 		// One comment per group run, however often the group is stepped.
 		ID:       "wb_group_" + gr.ID,
-		RunID:    gr.PlanRunID,
+		RunID:    runID,
 		Provider: task.Provider, ConnectionID: binding.ConnectionID, AccountID: binding.AccountID,
 		Action: "comment",
 		Work: domain.WorkRef{
 			Provider: task.Provider, Instance: task.Instance, Type: task.WorkType, ID: task.WorkID, URL: task.URL,
 		},
-		Markdown: body + "\n\n" + runMarker(gr.PlanRunID),
+		Markdown: body + "\n\n" + runMarker(runID),
 		NextAt:   time.Now().UTC(),
 	}
 	if err := s.store.EnqueueWriteback(ctx, item); err != nil {

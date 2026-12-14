@@ -834,7 +834,13 @@ type GroupRun struct {
 	Step int       `json:"step"`
 	// Planned is the lead's plan: the parts each lead-assigned work step
 	// hands out.
-	Planned   []GroupAssignment `json:"planned,omitempty"`
+	Planned []GroupAssignment `json:"planned,omitempty"`
+	// FlowID is the saved flow a run without a group started from, and
+	// Spec the steps it copied; a group's run follows Flow. Slots says
+	// which agent fills each of Spec's slots.
+	FlowID    string            `json:"flowId,omitempty"`
+	Spec      *Flow             `json:"spec,omitempty"`
+	Slots     map[string]string `json:"slots,omitempty"`
 	CreatedAt time.Time         `json:"createdAt"`
 	UpdatedAt time.Time         `json:"updatedAt"`
 }

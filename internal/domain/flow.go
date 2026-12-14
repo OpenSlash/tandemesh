@@ -124,6 +124,9 @@ type FlowStep struct {
 	// draft pull request, when the task has a repository. Without it the
 	// changes stay in the worktree for a person to check and push.
 	PullRequest bool `json:"pullRequest,omitempty"`
+	// Comment has a publish step post the result on the task's tracker
+	// item, where the tracker takes comments.
+	Comment bool `json:"comment,omitempty"`
 }
 
 // RunsFor reports whether the step runs for a task with this label.
@@ -141,6 +144,13 @@ func (s FlowStep) Changes() bool {
 func (f Flow) OpensPullRequest() bool {
 	n := len(f.Steps)
 	return n > 0 && f.Steps[n-1].Kind == FlowPublish && f.Steps[n-1].PullRequest
+}
+
+// Comments reports whether the flow ends by commenting its result on the
+// task's tracker item.
+func (f Flow) Comments() bool {
+	n := len(f.Steps)
+	return n > 0 && f.Steps[n-1].Kind == FlowPublish && f.Steps[n-1].Comment
 }
 
 // MaxRounds is the verdict's round cap, with the default filled in.
@@ -195,8 +205,8 @@ func (f Flow) Validate() []string {
 				add("%s ends for %q, which it does not label", name, label)
 			}
 		}
-		if s.PullRequest && s.Kind != FlowPublish {
-			add("%s opens a pull request, which only a publish step does", name)
+		if (s.PullRequest || s.Comment) && s.Kind != FlowPublish {
+			add("%s publishes, which only a publish step does", name)
 		}
 		if s.Rounds != 0 && s.Result != ResultVerdict {
 			add("%s sets rounds, which only a verdict has", name)
@@ -292,7 +302,7 @@ func (f GroupFlow) Flow() Flow {
 	for n := 2; used[publish]; n++ {
 		publish = fmt.Sprintf("publish-%d", n)
 	}
-	return Flow{Steps: append(out.Steps, FlowStep{ID: publish, Kind: FlowPublish, PullRequest: true})}
+	return Flow{Steps: append(out.Steps, FlowStep{ID: publish, Kind: FlowPublish, PullRequest: true, Comment: true})}
 }
 
 // GroupFlow turns a flow made from a group flow back into one, for the
@@ -303,7 +313,7 @@ func (f Flow) GroupFlow() (GroupFlow, bool) {
 	for i, s := range f.Steps {
 		g := GroupStep{ID: s.ID, When: slices.Clone(s.When)}
 		switch {
-		case s.Kind == FlowPublish && i == len(f.Steps)-1 && s.PullRequest:
+		case s.Kind == FlowPublish && i == len(f.Steps)-1 && s.PullRequest && s.Comment:
 			continue
 		case s.Kind == FlowPerson:
 			g.Kind = StepConfirm
