@@ -88,6 +88,11 @@ func aggregateEvent(ev domain.Event) *transcriptBlock {
 		return &transcriptBlock{Kind: "tool", Text: joinNonEmpty(name, args), TS: ev.TS.UnixMilli(), Seq: ev.Seq}
 	case "tool.result":
 		status, _ := p["status"].(string)
+		// A tool reports that it started before it reports how it ended;
+		// only the end is worth a line, beside the call it answers.
+		if status == "pending" || status == "in_progress" {
+			return nil
+		}
 		output, _ := p["output"].(string)
 		text := status
 		if output != "" {

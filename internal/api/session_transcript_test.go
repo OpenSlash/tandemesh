@@ -97,3 +97,28 @@ func TestTranscriptMergesAcrossReadBatches(t *testing.T) {
 		t.Fatalf("page = %d blocks, %d chars, before=%q", len(page.Messages), len(page.Messages[0].Text), page.Before)
 	}
 }
+
+// A tool reports that it started and then how it ended; only the end is a
+// result, so it sits beside its call rather than alone in the chat.
+func TestToolResultsKeepOnlyHowTheToolEnded(t *testing.T) {
+	cases := []struct {
+		status, output, want string
+	}{
+		{"in_progress", "", ""},
+		{"pending", "", ""},
+		{"in_progress", `[{"type":"terminal"}]`, ""},
+		{"completed", "", "completed"},
+		{"completed", "a.go:1: match", "completed: a.go:1: match"},
+		{"failed", "exit 1", "failed: exit 1"},
+	}
+	for _, c := range cases {
+		block := aggregateEvent(domain.Event{Type: "tool.result", Payload: map[string]any{"status": c.status, "output": c.output}})
+		got := ""
+		if block != nil {
+			got = block.Text
+		}
+		if got != c.want {
+			t.Errorf("%s %q = %q, want %q", c.status, c.output, got, c.want)
+		}
+	}
+}

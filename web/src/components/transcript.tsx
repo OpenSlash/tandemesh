@@ -76,7 +76,6 @@ export function TranscriptBlocks({
       {messages.map((message, index) => {
         const key = messageKey(message, index)
         const previous = messages[index - 1]
-        const next = messages[index + 1]
         if (message.kind === 'turn-start' || message.kind === 'turn-end') {
           return null
         }
@@ -155,7 +154,9 @@ export function TranscriptBlocks({
           const space = message.text.indexOf(' ')
           const tool = space > 0 ? message.text.slice(0, space) : message.text
           const args = space > 0 ? message.text.slice(space + 1) : ''
-          const result = next?.kind === 'result' && next.runId === message.runId ? next : null
+          // A tool reports progress before its final result; the last one says how it ended.
+          let result: typeof message | null = null
+          for (let j = index + 1; messages[j]?.kind === 'result' && messages[j].runId === message.runId; j++) result = messages[j]
           const resultText = result?.text ?? ''
           const divider = resultText.indexOf(': ')
           const resultStatus = divider >= 0 ? resultText.slice(0, divider) : resultText
@@ -184,8 +185,10 @@ export function TranscriptBlocks({
             </details>
           )
         }
-        if (message.kind === 'result' && previous?.kind === 'tool' && previous.runId === message.runId) {
-          return null
+        if (message.kind === 'result') {
+          let j = index - 1
+          while (messages[j]?.kind === 'result' && messages[j].runId === message.runId) j--
+          if (messages[j]?.kind === 'tool' && messages[j].runId === message.runId) return null
         }
         if (message.kind === 'error') {
           return (
