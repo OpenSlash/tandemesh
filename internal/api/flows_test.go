@@ -292,3 +292,39 @@ func TestAssignmentRuleStartsAFlow(t *testing.T) {
 		t.Fatalf("work = %+v", work)
 	}
 }
+
+func TestDescriptionDraftsAFlowTheChecksAccept(t *testing.T) {
+	ts, st, _ := newGroupTestServer(t)
+	ctx := t.Context()
+	agent := postJSON[domain.Agent](t, ts.URL+"/api/v1/agents", map[string]any{"workspaceId": "ws_default", "name": "drafter", "backend": "claude"})
+	type draftView struct {
+		ID, Status, RunID string
+		Attempt           int
+		Flow              *domain.Flow
+		Errors            []string
+	}
+	draft := postJSON[draftView](t, ts.URL+"/api/v1/flows/draft", map[string]any{"agentId": agent.ID, "description": "Fix it, have another agent check, I push myself."})
+	first, _ := st.GetRun(ctx, draft.RunID)
+	if first.AgentID != agent.ID || first.TaskID != "" || !strings.Contains(first.Prompt, "I push myself.") {
+		t.Fatalf("draft run = %s %q", first.AgentID, first.Prompt)
+	}
+	poll := func() draftView {
+		_, out := doAs[draftView](t, http.MethodGet, ts.URL+"/api/v1/flows/draft/"+draft.ID, "", nil)
+		return out
+	}
+	// A verdict with nothing to send back to fails the checks and goes back.
+	finishRun(t, st, first.ID, domain.RunSucceeded, "```json\n"+`{"steps": [{"kind": "agent", "slot": "reviewer", "result": "verdict"}]}`+"\n```")
+	retry := poll()
+	if retry.Status != "drafting" || retry.Attempt != 2 {
+		t.Fatalf("retry = %+v", retry)
+	}
+	if second, _ := st.GetRun(ctx, retry.RunID); !strings.Contains(second.Prompt, "no step before it that changes the work") {
+		t.Fatalf("fix prompt lacks the problems: %q", second.Prompt)
+	}
+	finishRun(t, st, retry.RunID, domain.RunSucceeded, "Work, then review.\n```json\n"+
+		`{"name": "Fix and check", "steps": [{"kind": "agent", "slot": "implementer"}, {"kind": "agent", "slot": "reviewer", "access": "read", "result": "verdict"}, {"kind": "publish"}]}`+"\n```")
+	ready := poll()
+	if ready.Status != "ready" || len(ready.Errors) != 0 || ready.Flow == nil || ready.Flow.Name != "Fix and check" || ready.Flow.Steps[0].ID == "" {
+		t.Fatalf("ready = %+v", ready)
+	}
+}

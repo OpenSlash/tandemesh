@@ -1521,6 +1521,42 @@ paths:
               schema: { $ref: "#/components/schemas/Flow" }
         "400": { description: "E_NAME: name is required" }
         "422": { description: "E_FLOW: the flow failed its checks; error.errors lists every problem" }
+  /api/v1/flows/draft:
+    post:
+      summary: Have an agent draft a flow from a description
+      description: >-
+        The agent reads the description and proposes a flow, which is checked; a draft that
+        fails the checks goes back to the agent with the problems, up to three attempts. Nothing
+        is saved: the person reviews the draft and creates the flow. Drafts are kept in memory.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [agentId, description]
+              properties:
+                workspaceId: { type: string, default: ws_default }
+                agentId: { type: string }
+                description: { type: string }
+      responses:
+        "202":
+          description: The draft, drafting
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FlowDraft" }
+        "400": { description: "E_DESCRIPTION, E_AGENT" }
+  /api/v1/flows/draft/{id}:
+    get:
+      summary: Read a flow draft, moving it on when its run finished
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: The draft
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FlowDraft" }
+        "404": { description: No such draft }
   /api/v1/flows/{id}:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }
@@ -2420,6 +2456,17 @@ components:
           allOf: [{ $ref: "#/components/schemas/Flow" }]
         custom: { type: boolean }
         errors: { type: array, items: { type: string } }
+    FlowDraft:
+      type: object
+      properties:
+        id: { type: string }
+        status: { type: string, enum: [drafting, ready, failed] }
+        runId: { type: string }
+        attempt: { type: integer }
+        flow: { $ref: "#/components/schemas/Flow" }
+        notes: { type: string }
+        errors: { type: array, items: { type: string } }
+        error: { type: string }
     GroupFlowDraft:
       type: object
       properties:
