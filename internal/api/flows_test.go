@@ -265,3 +265,30 @@ func TestGroupOwnFlowCanKeepTheWorkLocal(t *testing.T) {
 		t.Fatalf("done = %+v", done)
 	}
 }
+
+func TestAssignmentRuleStartsAFlow(t *testing.T) {
+	ts, st, _ := newGroupTestServer(t)
+	ctx := t.Context()
+	dev := postJSON[domain.Agent](t, ts.URL+"/api/v1/agents", map[string]any{"workspaceId": "ws_default", "name": "dev", "backend": "claude"})
+	checker := postJSON[domain.Agent](t, ts.URL+"/api/v1/agents", map[string]any{"workspaceId": "ws_default", "name": "checker", "backend": "codex"})
+	if status, _ := doAs[any](t, http.MethodPost, ts.URL+"/api/v1/assignment-rules", "", map[string]any{
+		"provider": "github", "label": "bug", "agentId": dev.ID, "flowId": "no-such-flow", "autoDispatch": true,
+	}); status != http.StatusBadRequest {
+		t.Fatalf("a rule with an unknown flow: %d", status)
+	}
+	rule := postJSON[domain.AssignmentRule](t, ts.URL+"/api/v1/assignment-rules", map[string]any{
+		"provider": "github", "agentId": dev.ID, "flowId": "work-and-review", "slots": map[string]string{"reviewer": checker.ID, "nobody": checker.ID},
+		"autoDispatch": true, "repo": "acme/api",
+	})
+	if rule.FlowID != "work-and-review" || len(rule.Slots) != 1 || rule.Slots["reviewer"] != checker.ID {
+		t.Fatalf("rule = %+v", rule)
+	}
+	task := importTask(t, ts.URL, "901")
+	runs, _ := st.ListGroupRuns(ctx, task.ID, domain.GroupRunRunning)
+	if len(runs) != 1 || runs[0].Spec == nil || runs[0].Slots["implementer"] != dev.ID || runs[0].Slots["reviewer"] != checker.ID {
+		t.Fatalf("flow runs = %+v", runs)
+	}
+	if work, _ := st.GetRun(ctx, runs[0].Assignments[0].RunID); work == nil || work.AgentID != dev.ID {
+		t.Fatalf("work = %+v", work)
+	}
+}

@@ -370,6 +370,8 @@ CREATE TABLE IF NOT EXISTS assignment_rules (
     assignee       TEXT NOT NULL DEFAULT '',
     agent_id       TEXT NOT NULL DEFAULT '',
     group_id       TEXT NOT NULL DEFAULT '',
+    flow_id        TEXT NOT NULL DEFAULT '',
+    slots_json     TEXT NOT NULL DEFAULT '{}',
     repo           TEXT NOT NULL DEFAULT '',
     auto_dispatch  INTEGER NOT NULL DEFAULT 0,
     policy         TEXT NOT NULL DEFAULT 'manual',

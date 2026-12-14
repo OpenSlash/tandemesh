@@ -2668,6 +2668,15 @@ components:
         assignee: { type: string }
         agentId: { type: string, description: Ignored when groupId is set }
         groupId: { type: string }
+        flowId:
+          type: string
+          description: >-
+            For an agent rule: a saved flow or template the agent takes the task through.
+            Ignored for a group, which works its own flow or the shared one it chose.
+        slots:
+          type: object
+          additionalProperties: { type: string }
+          description: Agents for the flow's other slots; the rule's agent fills the rest
         repo: { type: string, description: Repository the work is done in }
         autoDispatch: { type: boolean, description: Start working as soon as it is assigned }
         policy: { type: string, enum: [manual, conditional, always] }

@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -30,20 +31,22 @@ func (s *Server) listAssignmentRules(w http.ResponseWriter, r *http.Request) {
 
 // assignmentRuleRequest creates a rule, or changes the fields it carries.
 type assignmentRuleRequest struct {
-	WorkspaceID  string  `json:"workspaceId"`
-	Name         *string `json:"name"`
-	Provider     *string `json:"provider"`
-	Instance     *string `json:"instance"`
-	Label        *string `json:"label"`
-	Author       *string `json:"author"`
-	Assignee     *string `json:"assignee"`
-	AgentID      *string `json:"agentId"`
-	GroupID      *string `json:"groupId"`
-	Repo         *string `json:"repo"`
-	AutoDispatch *bool   `json:"autoDispatch"`
-	Policy       string  `json:"policy"`
-	Enabled      *bool   `json:"enabled"`
-	Priority     *int    `json:"priority"`
+	WorkspaceID  string            `json:"workspaceId"`
+	Name         *string           `json:"name"`
+	Provider     *string           `json:"provider"`
+	Instance     *string           `json:"instance"`
+	Label        *string           `json:"label"`
+	Author       *string           `json:"author"`
+	Assignee     *string           `json:"assignee"`
+	AgentID      *string           `json:"agentId"`
+	GroupID      *string           `json:"groupId"`
+	FlowID       *string           `json:"flowId"`
+	Slots        map[string]string `json:"slots"`
+	Repo         *string           `json:"repo"`
+	AutoDispatch *bool             `json:"autoDispatch"`
+	Policy       string            `json:"policy"`
+	Enabled      *bool             `json:"enabled"`
+	Priority     *int              `json:"priority"`
 }
 
 // saveAssignmentRule applies a request to a rule and answers with it.
@@ -51,7 +54,7 @@ func (s *Server) saveAssignmentRule(w http.ResponseWriter, r *http.Request, rule
 	for _, f := range []struct{ field, value *string }{
 		{&rule.Name, req.Name}, {&rule.Provider, req.Provider}, {&rule.Instance, req.Instance}, {&rule.Label, req.Label},
 		{&rule.Author, req.Author}, {&rule.Assignee, req.Assignee}, {&rule.Repo, req.Repo},
-		{&rule.AgentID, req.AgentID}, {&rule.GroupID, req.GroupID},
+		{&rule.AgentID, req.AgentID}, {&rule.GroupID, req.GroupID}, {&rule.FlowID, req.FlowID},
 	} {
 		if f.value != nil {
 			*f.field = strings.TrimSpace(*f.value)
@@ -73,6 +76,9 @@ func (s *Server) saveAssignmentRule(w http.ResponseWriter, r *http.Request, rule
 	if rule.Policy == "" {
 		rule.Policy = "manual"
 	}
+	if req.Slots != nil {
+		rule.Slots = req.Slots
+	}
 	if req.Enabled != nil {
 		rule.Enabled = *req.Enabled
 	}
@@ -81,7 +87,8 @@ func (s *Server) saveAssignmentRule(w http.ResponseWriter, r *http.Request, rule
 	}
 	switch {
 	case rule.GroupID != "":
-		rule.AgentID = ""
+		// A group works its own flow, or the shared one it chose.
+		rule.AgentID, rule.FlowID, rule.Slots = "", "", nil
 		group, err := s.store.GetGroup(r.Context(), rule.GroupID)
 		if err != nil || group == nil || group.WorkspaceID != rule.WorkspaceID {
 			writeErr(w, http.StatusBadRequest, "E_GROUP", "group not found in this workspace")
@@ -92,6 +99,25 @@ func (s *Server) saveAssignmentRule(w http.ResponseWriter, r *http.Request, rule
 		if err != nil || agent == nil || !s.agentInWorkspace(agent, rule.WorkspaceID) {
 			writeErr(w, http.StatusBadRequest, "E_AGENT", "agent not found in this workspace")
 			return
+		}
+		if rule.FlowID == "" {
+			rule.Slots = nil
+			break
+		}
+		flow, err := s.flowByID(r.Context(), rule.WorkspaceID, rule.FlowID)
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, "E_FLOW", err.Error())
+			return
+		}
+		for slot, agentID := range rule.Slots {
+			if agentID == "" || !slices.Contains(flow.Slots(), slot) {
+				delete(rule.Slots, slot)
+				continue
+			}
+			if agent, err := s.store.GetAgent(r.Context(), agentID); err != nil || agent == nil || !s.agentInWorkspace(agent, rule.WorkspaceID) {
+				writeErr(w, http.StatusBadRequest, "E_AGENT", "agent "+agentID+" not found in this workspace")
+				return
+			}
 		}
 	default:
 		writeErr(w, http.StatusBadRequest, "E_AGENT", "agentId or groupId is required")
@@ -224,6 +250,9 @@ func (s *Server) applyAssignmentRules(ctx context.Context, task *domain.Task) *d
 		if !rule.AutoDispatch || task.AutoDispatchedAt != nil || task.ActiveRuns > 0 {
 			return nil
 		}
+		if rule.FlowID != "" {
+			return s.dispatchRuleFlow(ctx, task, rule)
+		}
 		prompt, err := s.taskPrompt(ctx, task, "")
 		if err != nil {
 			return nil
@@ -238,6 +267,25 @@ func (s *Server) applyAssignmentRules(ctx context.Context, task *domain.Task) *d
 		return run
 	}
 	return nil
+}
+
+// dispatchRuleFlow has the rule's agent take the task through the rule's
+// flow, and returns the flow's first run.
+func (s *Server) dispatchRuleFlow(ctx context.Context, task *domain.Task, rule *domain.AssignmentRule) *domain.Run {
+	flow, err := s.flowByID(ctx, task.WorkspaceID, rule.FlowID)
+	if err != nil {
+		s.log.Warn("auto-dispatch through a flow", "task", task.ID, "flow", rule.FlowID, "err", err)
+		return nil
+	}
+	gr, err := s.startFlowRun(ctx, task, flow, rule.AgentID, rule.Slots, rule.Repo)
+	if err != nil {
+		s.log.Warn("auto-dispatch through a flow", "task", task.ID, "flow", rule.FlowID, "err", err)
+		return nil
+	}
+	now := time.Now().UTC()
+	_ = s.store.SetTaskAutoDispatched(ctx, task.ID, now)
+	task.AutoDispatchedAt = &now
+	return s.firstGroupRun(ctx, gr)
 }
 
 func actorMatches(external, mapped, expected string) bool {

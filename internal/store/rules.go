@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -10,18 +11,20 @@ import (
 )
 
 const ruleColumns = `SELECT id, workspace_id, name, provider, instance, label, author, assignee,
-	agent_id, group_id, repo, auto_dispatch, policy, enabled, priority, created_at_ms FROM assignment_rules`
+	agent_id, group_id, flow_id, slots_json, repo, auto_dispatch, policy, enabled, priority, created_at_ms FROM assignment_rules`
 
 func scanRule(row interface{ Scan(...any) error }) (*domain.AssignmentRule, error) {
 	var (
 		r                     domain.AssignmentRule
 		autoDispatch, enabled int
 		created               int64
+		slots                 string
 	)
 	if err := row.Scan(&r.ID, &r.WorkspaceID, &r.Name, &r.Provider, &r.Instance, &r.Label, &r.Author,
-		&r.Assignee, &r.AgentID, &r.GroupID, &r.Repo, &autoDispatch, &r.Policy, &enabled, &r.Priority, &created); err != nil {
+		&r.Assignee, &r.AgentID, &r.GroupID, &r.FlowID, &slots, &r.Repo, &autoDispatch, &r.Policy, &enabled, &r.Priority, &created); err != nil {
 		return nil, err
 	}
+	r.Slots = slotsOf(slots)
 	r.AutoDispatch, r.Enabled, r.CreatedAt = autoDispatch == 1, enabled == 1, fromMS(created)
 	return &r, nil
 }
@@ -117,17 +120,22 @@ func (s *Store) UpsertAssignmentRule(ctx context.Context, r *domain.AssignmentRu
 	if r.Enabled {
 		enabled = 1
 	}
-	_, err := s.db.ExecContext(ctx, `INSERT INTO assignment_rules
-		(id, workspace_id, name, provider, instance, label, author, assignee, agent_id, group_id, repo,
+	slots, err := json.Marshal(r.Slots)
+	if err != nil || r.Slots == nil {
+		slots = []byte("{}")
+	}
+	_, err = s.db.ExecContext(ctx, `INSERT INTO assignment_rules
+		(id, workspace_id, name, provider, instance, label, author, assignee, agent_id, group_id, flow_id, slots_json, repo,
 		 auto_dispatch, policy, enabled, priority, created_at_ms)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 		ON CONFLICT(id) DO UPDATE SET
 			name = excluded.name, provider = excluded.provider, instance = excluded.instance,
 			label = excluded.label, author = excluded.author, assignee = excluded.assignee,
-			agent_id = excluded.agent_id, group_id = excluded.group_id, repo = excluded.repo, auto_dispatch = excluded.auto_dispatch,
+			agent_id = excluded.agent_id, group_id = excluded.group_id, flow_id = excluded.flow_id, slots_json = excluded.slots_json,
+			repo = excluded.repo, auto_dispatch = excluded.auto_dispatch,
 			enabled = excluded.enabled, priority = excluded.priority, policy = excluded.policy`,
 		r.ID, r.WorkspaceID, r.Name, r.Provider, r.Instance, r.Label, r.Author, r.Assignee,
-		r.AgentID, r.GroupID, r.Repo, auto, r.Policy, enabled, r.Priority, ms(r.CreatedAt))
+		r.AgentID, r.GroupID, r.FlowID, string(slots), r.Repo, auto, r.Policy, enabled, r.Priority, ms(r.CreatedAt))
 	return err
 }
 

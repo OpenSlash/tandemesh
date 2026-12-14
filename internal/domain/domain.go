@@ -475,22 +475,26 @@ type ResourceBinding struct {
 }
 
 type AssignmentRule struct {
-	ID           string    `json:"id"`
-	WorkspaceID  string    `json:"workspaceId"`
-	Name         string    `json:"name"`
-	Provider     string    `json:"provider"`
-	Instance     string    `json:"instance"`
-	Label        string    `json:"label"`
-	Author       string    `json:"author"`
-	Assignee     string    `json:"assignee"`
-	AgentID      string    `json:"agentId"`
-	GroupID      string    `json:"groupId"`
-	Repo         string    `json:"repo"`
-	AutoDispatch bool      `json:"autoDispatch"`
-	Policy       string    `json:"policy"`
-	Enabled      bool      `json:"enabled"`
-	Priority     int       `json:"priority"`
-	CreatedAt    time.Time `json:"createdAt"`
+	ID          string `json:"id"`
+	WorkspaceID string `json:"workspaceId"`
+	Name        string `json:"name"`
+	Provider    string `json:"provider"`
+	Instance    string `json:"instance"`
+	Label       string `json:"label"`
+	Author      string `json:"author"`
+	Assignee    string `json:"assignee"`
+	AgentID     string `json:"agentId"`
+	GroupID     string `json:"groupId"`
+	// FlowID has the agent take the task through a flow, with Slots naming
+	// the agents for its other slots; the agent fills the rest.
+	FlowID       string            `json:"flowId,omitempty"`
+	Slots        map[string]string `json:"slots,omitempty"`
+	Repo         string            `json:"repo"`
+	AutoDispatch bool              `json:"autoDispatch"`
+	Policy       string            `json:"policy"`
+	Enabled      bool              `json:"enabled"`
+	Priority     int               `json:"priority"`
+	CreatedAt    time.Time         `json:"createdAt"`
 }
 
 // Connection statuses.

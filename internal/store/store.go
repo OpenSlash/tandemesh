@@ -218,6 +218,8 @@ func (s *Store) Migrate(ctx context.Context) error {
 		`ALTER TABLE groups ADD COLUMN flow_id TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE groups ADD COLUMN slots_json TEXT NOT NULL DEFAULT '{}'`,
 		`ALTER TABLE groups ADD COLUMN own_flow_json TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE assignment_rules ADD COLUMN flow_id TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE assignment_rules ADD COLUMN slots_json TEXT NOT NULL DEFAULT '{}'`,
 		`ALTER TABLE workspaces ADD COLUMN instructions TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE tasks ADD COLUMN head_branch TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE tasks ADD COLUMN head_repo TEXT NOT NULL DEFAULT ''`,
