@@ -745,8 +745,12 @@ type Group struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
 	// Flow is the group's own order of work; nil works the default flow.
-	Flow      *GroupFlow `json:"flow,omitempty"`
-	CreatedAt time.Time  `json:"createdAt"`
+	Flow *GroupFlow `json:"flow,omitempty"`
+	// FlowID has the group work a saved flow or a template instead, with
+	// Slots naming the member that takes each of its slots.
+	FlowID    string            `json:"flowId,omitempty"`
+	Slots     map[string]string `json:"slots,omitempty"`
+	CreatedAt time.Time         `json:"createdAt"`
 }
 
 // GroupMember links an agent to a group with a role. A group has at most one

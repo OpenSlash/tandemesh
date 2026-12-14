@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
@@ -134,4 +135,58 @@ func (s *Server) deleteFlow(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// putGroupSharedFlow has a group work a saved flow or a template, or its own
+// flow again when flowId is empty. slots names the member for a slot; slots
+// left out go to the member whose role matches when a task starts.
+func (s *Server) putGroupSharedFlow(w http.ResponseWriter, r *http.Request) {
+	group := s.groupFor(w, r)
+	if group == nil {
+		return
+	}
+	var req struct {
+		FlowID string            `json:"flowId"`
+		Slots  map[string]string `json:"slots"`
+	}
+	if err := decodeJSON(w, r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, "E_BODY", err.Error())
+		return
+	}
+	if req.FlowID != "" {
+		flow, err := s.flowByID(r.Context(), group.WorkspaceID, req.FlowID)
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, "E_FLOW", err.Error())
+			return
+		}
+		members, err := s.store.ListGroupMembers(r.Context(), group.ID)
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+			return
+		}
+		for slot, agentID := range req.Slots {
+			if agentID == "" {
+				delete(req.Slots, slot)
+				continue
+			}
+			if !slices.Contains(flow.Slots(), slot) {
+				writeErr(w, http.StatusBadRequest, "E_SLOT", "the flow has no slot "+slot)
+				return
+			}
+			if !slices.ContainsFunc(members, func(m *domain.GroupMember) bool { return m.AgentID == agentID }) {
+				writeErr(w, http.StatusBadRequest, "E_SLOT", agentID+" is not in the group")
+				return
+			}
+		}
+	}
+	if err := s.store.SetGroupSharedFlow(r.Context(), group.ID, req.FlowID, req.Slots); err != nil {
+		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+		return
+	}
+	saved, err := s.store.GetGroup(r.Context(), group.ID)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, saved)
 }

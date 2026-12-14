@@ -345,6 +345,7 @@ func (s *Server) Router() http.Handler {
 		r.Post("/groups/{id}/memories", s.addGroupMemory)
 		r.Delete("/groups/{id}/memories/{memoryId}", s.deleteGroupMemory)
 		r.Get("/groups/{id}/flow", s.getGroupFlow)
+		r.Put("/groups/{id}/shared-flow", s.putGroupSharedFlow)
 		r.Put("/groups/{id}/flow", s.putGroupFlow)
 		r.Delete("/groups/{id}/flow", s.deleteGroupFlow)
 		r.Post("/groups/{id}/flow/draft", s.draftGroupFlow)

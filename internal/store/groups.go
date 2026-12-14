@@ -32,6 +32,33 @@ func (s *Store) SetGroupFlow(ctx context.Context, id string, flow *domain.GroupF
 	return err
 }
 
+// SetGroupSharedFlow has the group work a saved flow or a template, with
+// slots saying which member takes each slot. An empty flowID goes back to
+// the group's own flow.
+func (s *Store) SetGroupSharedFlow(ctx context.Context, id, flowID string, slots map[string]string) error {
+	if flowID == "" {
+		slots = nil
+	}
+	raw, err := json.Marshal(slots)
+	if err != nil {
+		return err
+	}
+	if slots == nil {
+		raw = []byte("{}")
+	}
+	_, err = s.db.ExecContext(ctx, `UPDATE groups SET flow_id = ?, slots_json = ? WHERE id = ?`, flowID, string(raw), id)
+	return err
+}
+
+// slotsOf reads stored slot fillings; unreadable ones count as none.
+func slotsOf(raw string) map[string]string {
+	var out map[string]string
+	if json.Unmarshal([]byte(raw), &out) != nil || len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
 // groupFlowOf reads a stored flow. One that no longer parses is dropped, so
 // the group falls back to the default rather than stopping.
 func groupFlowOf(raw string) *domain.GroupFlow {

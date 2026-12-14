@@ -133,3 +133,61 @@ func TestFlowNeedsEverySlotFilled(t *testing.T) {
 		t.Fatalf("unknown flow = %d", status)
 	}
 }
+
+func TestGroupWorksASharedFlow(t *testing.T) {
+	ts, st, srv := newGroupTestServer(t)
+	ctx := t.Context()
+	group := groupWithMembers(t, ts.URL, [2]string{"claude", "lead"}, [2]string{"codex", "implementer"}, [2]string{"gemini", "reviewer"})
+	status, _ := doAs[any](t, http.MethodPut, ts.URL+"/api/v1/groups/"+group.ID+"/shared-flow", "", map[string]any{"flowId": "work-and-review", "slots": map[string]string{"reviewer": "stranger"}})
+	if status != http.StatusBadRequest {
+		t.Fatalf("a stranger took a slot: %d", status)
+	}
+	status, saved := doAs[domain.Group](t, http.MethodPut, ts.URL+"/api/v1/groups/"+group.ID+"/shared-flow", "", map[string]any{"flowId": "work-and-review"})
+	if status != http.StatusOK || saved.FlowID != "work-and-review" {
+		t.Fatalf("shared flow: %d %+v", status, saved)
+	}
+
+	task := importTask(t, ts.URL, "711")
+	gr := postJSON[domain.GroupRun](t, ts.URL+"/api/v1/tasks/"+task.ID+"/group-runs", map[string]any{"groupId": group.ID, "repo": "acme/api"})
+	if gr.GroupID != group.ID || gr.Spec == nil || gr.Slots["implementer"] != "codex" || gr.Slots["reviewer"] != "gemini" {
+		t.Fatalf("started = %+v", gr)
+	}
+	work, _ := st.GetRun(ctx, gr.Assignments[0].RunID)
+	// Members still read the charter and keep the group's lessons.
+	if work.AgentID != "codex" || !strings.Contains(work.Prompt, "Ship small, tested changes.") || !strings.Contains(work.Prompt, "MEMORY:") {
+		t.Fatalf("work run = %s %q", work.AgentID, work.Prompt)
+	}
+	finishRun(t, st, work.ID, domain.RunSucceeded, "Fixed.\nMEMORY: checkout tests need a clock")
+	srv.AdvanceGroupRuns(ctx)
+	review, _ := st.GetGroupRun(ctx, gr.ID)
+	if run, _ := st.GetRun(ctx, review.ReviewRunID); run == nil || run.AgentID != "gemini" {
+		t.Fatalf("review = %+v", review)
+	}
+	finishRun(t, st, review.ReviewRunID, domain.RunSucceeded, "VERDICT: APPROVED")
+	srv.AdvanceGroupRuns(ctx)
+	if done, _ := st.GetGroupRun(ctx, gr.ID); done.Status != domain.GroupRunSucceeded || done.PublishJobID != "" {
+		t.Fatalf("done = %+v", done)
+	}
+	if memories, _ := st.ListGroupMemories(ctx, group.ID, 10); len(memories) != 1 {
+		t.Fatalf("memories = %+v", memories)
+	}
+
+	// Back to its own flow.
+	if status, saved := doAs[domain.Group](t, http.MethodPut, ts.URL+"/api/v1/groups/"+group.ID+"/shared-flow", "", map[string]any{"flowId": ""}); status != http.StatusOK || saved.FlowID != "" {
+		t.Fatalf("own flow again: %d %+v", status, saved)
+	}
+}
+
+func TestGroupWithoutAReviewerPassesTheReview(t *testing.T) {
+	ts, st, srv := newGroupTestServer(t)
+	ctx := t.Context()
+	group := groupWithMembers(t, ts.URL, [2]string{"claude", "lead"}, [2]string{"codex", "implementer"})
+	doAs[any](t, http.MethodPut, ts.URL+"/api/v1/groups/"+group.ID+"/shared-flow", "", map[string]any{"flowId": "work-and-review"})
+	task := importTask(t, ts.URL, "712")
+	gr := postJSON[domain.GroupRun](t, ts.URL+"/api/v1/tasks/"+task.ID+"/group-runs", map[string]any{"groupId": group.ID})
+	finishRun(t, st, gr.Assignments[0].RunID, domain.RunSucceeded, "Done.")
+	srv.AdvanceGroupRuns(ctx)
+	if done, _ := st.GetGroupRun(ctx, gr.ID); done.Status != domain.GroupRunSucceeded || done.ReviewRunID != "" {
+		t.Fatalf("done = %+v", done)
+	}
+}

@@ -1596,6 +1596,27 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/GroupFlowView" }
+  /api/v1/groups/{id}/shared-flow:
+    put:
+      summary: Have the group work a saved flow or a template
+      description: >-
+        Instead of its own flow, the group works the flow flowId names. slots names the member
+        for a slot; a slot left out goes to the member whose role is the slot's name, lead to
+        the lead. A review slot no member takes is passed over. Members still read the charter
+        and keep the group's lessons. An empty flowId goes back to the group's own flow.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                flowId: { type: string }
+                slots: { type: object, additionalProperties: { type: string } }
+      responses:
+        "200": { description: "The group, with flowId and slots" }
+        "400": { description: "E_FLOW: no such flow; E_SLOT: the flow has no such slot or the agent is not a member" }
   /api/v1/groups/{id}/flow/draft:
     post:
       summary: Have the group's lead draft a flow from the charter

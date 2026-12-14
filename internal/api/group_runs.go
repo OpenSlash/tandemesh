@@ -39,18 +39,25 @@ type team struct {
 	// the flow names them.
 	slots map[string]string
 	order []string
+	// solo marks agents sharing a flow without a group: no charter, no
+	// roster of members, no lessons.
+	solo bool
 }
 
 // runTeam is who does a run's steps: its group, or the agents filling the
 // slots of a flow started without one.
 func (s *Server) runTeam(ctx context.Context, gr *domain.GroupRun) (*team, error) {
 	if gr.GroupID != "" {
-		return s.loadTeam(ctx, gr.GroupID)
+		t, err := s.loadTeam(ctx, gr.GroupID)
+		if err == nil && gr.Spec != nil {
+			t.slots, t.order = gr.Slots, gr.Spec.Slots()
+		}
+		return t, err
 	}
 	if gr.Spec == nil {
 		return nil, errors.New("the run has neither a group nor a flow")
 	}
-	t := &team{group: &domain.Group{}, agents: map[string]*domain.Agent{}, slots: gr.Slots, order: gr.Spec.Slots()}
+	t := &team{group: &domain.Group{}, agents: map[string]*domain.Agent{}, slots: gr.Slots, order: gr.Spec.Slots(), solo: true}
 	for _, slot := range t.order {
 		id := gr.Slots[slot]
 		if id == "" {
@@ -189,7 +196,7 @@ func (t *team) member(agentID string) *domain.GroupMember {
 // group learn who else takes part.
 func (t *team) brief(agentID, role string) string {
 	var b strings.Builder
-	if t.slots != nil {
+	if t.solo {
 		if len(t.members) <= 1 {
 			return ""
 		}
@@ -239,7 +246,7 @@ const memoryHint = "\nIf you learned something the team should remember on futur
 // memoryHint asks a group's members for lessons; agents in a flow without a
 // group keep none.
 func (t *team) memoryHint() string {
-	if t.slots != nil {
+	if t.solo {
 		return ""
 	}
 	return memoryHint
@@ -252,8 +259,16 @@ func (s *Server) startGroupRun(ctx context.Context, task *domain.Task, groupID, 
 	if err != nil {
 		return nil, err
 	}
-	flow, err := t.flow()
-	if err != nil {
+	var (
+		flow  domain.GroupFlow
+		spec  *domain.Flow
+		slots map[string]string
+	)
+	if t.group.FlowID != "" {
+		if spec, slots, err = s.groupSharedFlow(ctx, t); err != nil {
+			return nil, err
+		}
+	} else if flow, err = t.flow(); err != nil {
 		return nil, err
 	}
 	running, err := s.store.ListGroupRuns(ctx, task.ID, domain.GroupRunRunning)
@@ -276,7 +291,12 @@ func (s *Server) startGroupRun(ctx context.Context, task *domain.Task, groupID, 
 	task.AssigneeGroupID, task.AssigneeAgentID = groupID, ""
 	gr := &domain.GroupRun{
 		WorkspaceID: task.WorkspaceID, GroupID: groupID, TaskID: task.ID,
-		Status: domain.GroupRunRunning, Phase: flow.Steps[0].Kind, Repo: repo, Flow: flow,
+		Status: domain.GroupRunRunning, Repo: repo, Flow: flow,
+	}
+	if spec != nil {
+		gr.FlowID, gr.Spec, gr.Slots, gr.Phase = t.group.FlowID, spec, slots, phaseOf(spec.Steps[0])
+	} else {
+		gr.Phase = flow.Steps[0].Kind
 	}
 	if err := s.store.CreateGroupRun(ctx, gr); err != nil {
 		return nil, err
@@ -293,6 +313,42 @@ func (s *Server) startGroupRun(ctx context.Context, task *domain.Task, groupID, 
 }
 
 var errGroupRunActive = errors.New("the group is already working on this task")
+
+// groupSharedFlow is the saved flow or template a group works, with the
+// member that takes each slot: the one the group named, else the lead for
+// lead, the reviewer for reviewer, or the member whose role is the slot's
+// name. A slot only verdicts use may stay empty: with no one to review,
+// the review is passed over, as a group without a reviewer always has.
+func (s *Server) groupSharedFlow(ctx context.Context, t *team) (*domain.Flow, map[string]string, error) {
+	flow, err := s.flowByID(ctx, t.group.WorkspaceID, t.group.FlowID)
+	if err != nil {
+		return nil, nil, fmt.Errorf("the group's flow: %w", err)
+	}
+	if errs := flow.Validate(); len(errs) > 0 {
+		return nil, nil, fmt.Errorf("the group's flow is not valid: %s", strings.Join(errs, "; "))
+	}
+	slots := map[string]string{}
+	for _, slot := range flow.Slots() {
+		id := t.group.Slots[slot]
+		if t.member(id) == nil {
+			id = ""
+		}
+		for _, m := range t.members {
+			if id == "" && m.Role == slot {
+				id = m.AgentID
+			}
+		}
+		switch {
+		case id != "":
+		case slot == domain.SlotLead:
+			id = t.lead
+		case slices.ContainsFunc(flow.Steps, func(s domain.FlowStep) bool { return s.Slot == slot && s.Result != domain.ResultVerdict }):
+			return nil, nil, fmt.Errorf("no member of the group takes the slot %q", slot)
+		}
+		slots[slot] = id
+	}
+	return &domain.Flow{Name: flow.Name, Steps: flow.Steps}, slots, nil
+}
 
 // flowByID finds a saved flow of the workspace, or a template by its id.
 func (s *Server) flowByID(ctx context.Context, workspaceID, id string) (*domain.Flow, error) {

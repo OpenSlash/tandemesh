@@ -215,6 +215,8 @@ func (s *Store) Migrate(ctx context.Context) error {
 		`ALTER TABLE runs ADD COLUMN affinity_machine_id TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE runs ADD COLUMN affinity_until_ms INTEGER NOT NULL DEFAULT 0`,
 		`ALTER TABLE groups ADD COLUMN flow_json TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE groups ADD COLUMN flow_id TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE groups ADD COLUMN slots_json TEXT NOT NULL DEFAULT '{}'`,
 		`ALTER TABLE workspaces ADD COLUMN instructions TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE tasks ADD COLUMN head_branch TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE tasks ADD COLUMN head_repo TEXT NOT NULL DEFAULT ''`,
@@ -952,7 +954,7 @@ func (s *Store) SetWorkspaceInstructions(ctx context.Context, id, instructions s
 
 // ListGroups returns groups in a workspace.
 func (s *Store) ListGroups(ctx context.Context, workspaceID string) ([]*domain.Group, error) {
-	q := `SELECT id, workspace_id, name, description, flow_json, created_at_ms FROM groups`
+	q := `SELECT id, workspace_id, name, description, flow_json, flow_id, slots_json, created_at_ms FROM groups`
 	var args []any
 	if workspaceID != "" {
 		q += " WHERE workspace_id = ?"
@@ -967,15 +969,16 @@ func (s *Store) ListGroups(ctx context.Context, workspaceID string) ([]*domain.G
 	var out []*domain.Group
 	for rows.Next() {
 		var (
-			g       domain.Group
-			flow    string
-			created int64
+			g           domain.Group
+			flow, slots string
+			created     int64
 		)
-		if err := rows.Scan(&g.ID, &g.WorkspaceID, &g.Name, &g.Description, &flow, &created); err != nil {
+		if err := rows.Scan(&g.ID, &g.WorkspaceID, &g.Name, &g.Description, &flow, &g.FlowID, &slots, &created); err != nil {
 			return nil, err
 		}
 		g.CreatedAt = fromMS(created)
 		g.Flow = groupFlowOf(flow)
+		g.Slots = slotsOf(slots)
 		out = append(out, &g)
 	}
 	return out, rows.Err()
@@ -983,14 +986,14 @@ func (s *Store) ListGroups(ctx context.Context, workspaceID string) ([]*domain.G
 
 // GetGroup returns one group or nil.
 func (s *Store) GetGroup(ctx context.Context, id string) (*domain.Group, error) {
-	row := s.db.QueryRowContext(ctx, `SELECT id, workspace_id, name, description, flow_json, created_at_ms
+	row := s.db.QueryRowContext(ctx, `SELECT id, workspace_id, name, description, flow_json, flow_id, slots_json, created_at_ms
 		FROM groups WHERE id = ?`, id)
 	var (
-		g       domain.Group
-		flow    string
-		created int64
+		g           domain.Group
+		flow, slots string
+		created     int64
 	)
-	err := row.Scan(&g.ID, &g.WorkspaceID, &g.Name, &g.Description, &flow, &created)
+	err := row.Scan(&g.ID, &g.WorkspaceID, &g.Name, &g.Description, &flow, &g.FlowID, &slots, &created)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
@@ -999,6 +1002,7 @@ func (s *Store) GetGroup(ctx context.Context, id string) (*domain.Group, error) 
 	}
 	g.CreatedAt = fromMS(created)
 	g.Flow = groupFlowOf(flow)
+	g.Slots = slotsOf(slots)
 	return &g, nil
 }
 
