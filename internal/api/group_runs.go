@@ -264,12 +264,13 @@ func (s *Server) startGroupRun(ctx context.Context, task *domain.Task, groupID, 
 		spec  *domain.Flow
 		slots map[string]string
 	)
-	if t.group.FlowID != "" {
-		if spec, slots, err = s.groupSharedFlow(ctx, t); err != nil {
+	if spec, slots, err = s.groupSpec(ctx, t); err != nil {
+		return nil, err
+	}
+	if spec == nil {
+		if flow, err = t.flow(); err != nil {
 			return nil, err
 		}
-	} else if flow, err = t.flow(); err != nil {
-		return nil, err
 	}
 	running, err := s.store.ListGroupRuns(ctx, task.ID, domain.GroupRunRunning)
 	if err != nil {
@@ -314,24 +315,47 @@ func (s *Server) startGroupRun(ctx context.Context, task *domain.Task, groupID, 
 
 var errGroupRunActive = errors.New("the group is already working on this task")
 
-// groupSharedFlow is the saved flow or template a group works, with the
-// member that takes each slot: the one the group named, else the lead for
-// lead, the reviewer for reviewer, or the member whose role is the slot's
-// name. A slot only verdicts use may stay empty: with no one to review,
-// the review is passed over, as a group without a reviewer always has.
-func (s *Server) groupSharedFlow(ctx context.Context, t *team) (*domain.Flow, map[string]string, error) {
-	flow, err := s.flowByID(ctx, t.group.WorkspaceID, t.group.FlowID)
-	if err != nil {
-		return nil, nil, fmt.Errorf("the group's flow: %w", err)
+// groupSpec is the flow a group works in the steps every flow uses: the
+// shared flow it chose or its own; nil for a group on a flow saved before
+// flows had slots, or on the default.
+func (s *Server) groupSpec(ctx context.Context, t *team) (*domain.Flow, map[string]string, error) {
+	var flow *domain.Flow
+	switch {
+	case t.group.FlowID != "":
+		shared, err := s.flowByID(ctx, t.group.WorkspaceID, t.group.FlowID)
+		if err != nil {
+			return nil, nil, fmt.Errorf("the group's flow: %w", err)
+		}
+		flow = shared
+	case t.group.OwnFlow != nil:
+		flow = t.group.OwnFlow
+	default:
+		return nil, nil, nil
 	}
 	if errs := flow.Validate(); len(errs) > 0 {
 		return nil, nil, fmt.Errorf("the group's flow is not valid: %s", strings.Join(errs, "; "))
 	}
+	slots, err := t.fillSlots(*flow)
+	if err != nil {
+		return nil, nil, err
+	}
+	return &domain.Flow{Name: flow.Name, Steps: flow.Steps}, slots, nil
+}
+
+// fillSlots names the member that takes each slot of a flow: the one the
+// group named, the member whose id is the slot, else the lead for lead or
+// the member whose role is the slot's name. A slot only verdicts use may
+// stay empty: with no one to review, the review is passed over, as a group
+// without a reviewer always has.
+func (t *team) fillSlots(flow domain.Flow) (map[string]string, error) {
 	slots := map[string]string{}
 	for _, slot := range flow.Slots() {
 		id := t.group.Slots[slot]
 		if t.member(id) == nil {
 			id = ""
+		}
+		if id == "" && t.member(slot) != nil {
+			id = slot
 		}
 		for _, m := range t.members {
 			if id == "" && m.Role == slot {
@@ -343,11 +367,11 @@ func (s *Server) groupSharedFlow(ctx context.Context, t *team) (*domain.Flow, ma
 		case slot == domain.SlotLead:
 			id = t.lead
 		case slices.ContainsFunc(flow.Steps, func(s domain.FlowStep) bool { return s.Slot == slot && s.Result != domain.ResultVerdict }):
-			return nil, nil, fmt.Errorf("no member of the group takes the slot %q", slot)
+			return nil, fmt.Errorf("no member of the group takes the slot %q", slot)
 		}
 		slots[slot] = id
 	}
-	return &domain.Flow{Name: flow.Name, Steps: flow.Steps}, slots, nil
+	return slots, nil
 }
 
 // flowByID finds a saved flow of the workspace, or a template by its id.

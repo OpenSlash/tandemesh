@@ -24,6 +24,8 @@ type flowDraft struct {
 	RunID   string            `json:"runId"`
 	Attempt int               `json:"attempt"`
 	Flow    *domain.GroupFlow `json:"flow,omitempty"`
+	// Spec is the draft in the steps every flow uses, for the editor.
+	Spec *domain.Flow `json:"spec,omitempty"`
 	// Notes is the lead's explanation of the draft.
 	Notes  string   `json:"notes,omitempty"`
 	Errors []string `json:"errors"`
@@ -123,6 +125,10 @@ func (s *Server) advanceFlowDraft(ctx context.Context, group *domain.Group, draf
 		return nil
 	}
 	draft.Status, draft.Flow, draft.Errors = "ready", flow, errs
+	if flow != nil {
+		spec := flow.Flow()
+		draft.Spec = &spec
+	}
 	if draft.Errors == nil {
 		draft.Errors = []string{}
 	}

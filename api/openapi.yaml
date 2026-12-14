@@ -1596,6 +1596,27 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/GroupFlowView" }
+  /api/v1/groups/{id}/own-flow:
+    put:
+      summary: Save the group's own flow in the steps every flow uses
+      description: >-
+        Replaces the group's own flow and has the group work it rather than a shared flow.
+        Slots are filled by members: a member's id, lead, or the role of the same name. The flow
+        is checked first; a slot no member takes is an error unless only a review uses it.
+        GET /groups/{id}/flow returns it as spec.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FlowInput" }
+      responses:
+        "200":
+          description: The saved flow
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GroupFlowView" }
+        "422": { description: "E_FLOW: the flow failed its checks; error.errors lists every problem" }
   /api/v1/groups/{id}/shared-flow:
     put:
       summary: Have the group work a saved flow or a template
@@ -2394,6 +2415,9 @@ components:
       type: object
       properties:
         flow: { $ref: "#/components/schemas/GroupFlow" }
+        spec:
+          description: The group's own flow in the steps every flow uses
+          allOf: [{ $ref: "#/components/schemas/Flow" }]
         custom: { type: boolean }
         errors: { type: array, items: { type: string } }
     GroupFlowDraft:
@@ -2403,6 +2427,7 @@ components:
         runId: { type: string }
         attempt: { type: integer }
         flow: { $ref: "#/components/schemas/GroupFlow" }
+        spec: { $ref: "#/components/schemas/Flow" }
         notes: { type: string, description: The lead's explanation of the draft }
         errors: { type: array, items: { type: string }, description: Checks the final draft still fails }
         error: { type: string }

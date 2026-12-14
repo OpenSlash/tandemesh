@@ -746,6 +746,9 @@ type Group struct {
 	Description string `json:"description"`
 	// Flow is the group's own order of work; nil works the default flow.
 	Flow *GroupFlow `json:"flow,omitempty"`
+	// OwnFlow is the group's own flow in the steps every flow uses. It
+	// replaces Flow once the group saves its flow again.
+	OwnFlow *Flow `json:"ownFlow,omitempty"`
 	// FlowID has the group work a saved flow or a template instead, with
 	// Slots naming the member that takes each of its slots.
 	FlowID    string            `json:"flowId,omitempty"`

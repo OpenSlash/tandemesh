@@ -200,6 +200,7 @@ CREATE TABLE IF NOT EXISTS groups (
     name          TEXT NOT NULL,
     description   TEXT NOT NULL DEFAULT '',
     flow_json     TEXT NOT NULL DEFAULT '',
+    own_flow_json TEXT NOT NULL DEFAULT '',
     flow_id       TEXT NOT NULL DEFAULT '',
     slots_json    TEXT NOT NULL DEFAULT '{}',
     created_at_ms INTEGER NOT NULL

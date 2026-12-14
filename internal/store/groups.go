@@ -28,8 +28,28 @@ func (s *Store) SetGroupFlow(ctx context.Context, id string, flow *domain.GroupF
 		}
 		raw = string(data)
 	}
-	_, err := s.db.ExecContext(ctx, `UPDATE groups SET flow_json = ? WHERE id = ?`, raw, id)
+	_, err := s.db.ExecContext(ctx, `UPDATE groups SET flow_json = ?, own_flow_json = '' WHERE id = ?`, raw, id)
 	return err
+}
+
+// SetGroupOwnFlow saves the group's own flow in the steps every flow uses,
+// and has the group work it rather than a shared one.
+func (s *Store) SetGroupOwnFlow(ctx context.Context, id string, flow domain.Flow) error {
+	raw, err := json.Marshal(domain.Flow{Steps: flow.Steps})
+	if err != nil {
+		return err
+	}
+	_, err = s.db.ExecContext(ctx, `UPDATE groups SET own_flow_json = ?, flow_json = '', flow_id = '', slots_json = '{}' WHERE id = ?`, string(raw), id)
+	return err
+}
+
+// ownFlowOf reads a stored own flow; an unreadable one counts as none.
+func ownFlowOf(raw string) *domain.Flow {
+	var flow domain.Flow
+	if raw == "" || json.Unmarshal([]byte(raw), &flow) != nil || len(flow.Steps) == 0 {
+		return nil
+	}
+	return &flow
 }
 
 // SetGroupSharedFlow has the group work a saved flow or a template, with

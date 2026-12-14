@@ -191,3 +191,77 @@ func TestGroupWithoutAReviewerPassesTheReview(t *testing.T) {
 		t.Fatalf("done = %+v", done)
 	}
 }
+
+// A group's own flow in generic steps runs the same prompts as the flow it
+// was converted from, step by step.
+func TestGroupOwnFlowRunsLikeTheFlowItCameFrom(t *testing.T) {
+	ts, st, srv := newGroupTestServer(t)
+	ctx := t.Context()
+	members := [][2]string{{"claude", "lead"}, {"codex", "implementer"}, {"gemini", "reviewer"}}
+	before := groupWithMembers(t, ts.URL, members...)
+	after := groupWithMembers(t, ts.URL, members...)
+	_, view := doAs[groupFlowView](t, http.MethodGet, ts.URL+"/api/v1/groups/"+before.ID+"/flow", "", nil)
+	if status, saved := doAs[groupFlowView](t, http.MethodPut, ts.URL+"/api/v1/groups/"+after.ID+"/own-flow", "", view.Spec); status != http.StatusOK || !saved.Custom {
+		t.Fatalf("own flow: %d %+v", status, saved)
+	}
+
+	prompts := func(group domain.Group, issue string) []string {
+		task := importTask(t, ts.URL, issue)
+		gr := postJSON[domain.GroupRun](t, ts.URL+"/api/v1/tasks/"+task.ID+"/group-runs", map[string]any{"groupId": group.ID, "repo": "acme/api"})
+		clean := func(runID string) string {
+			run, _ := st.GetRun(ctx, runID)
+			return strings.NewReplacer(task.ID, "TASK", issue, "N", group.ID, "GROUP").Replace(run.Prompt)
+		}
+		out := []string{clean(gr.PlanRunID)}
+		finishRun(t, st, gr.PlanRunID, domain.RunSucceeded, "Split it.\n```json\n"+
+			`{"kind": "bug", "assignments": [{"agentId": "codex", "task": "fix the API"}]}`+"\n```")
+		srv.AdvanceGroupRuns(ctx)
+		work, _ := st.GetGroupRun(ctx, gr.ID)
+		out = append(out, clean(work.Assignments[0].RunID))
+		finishRun(t, st, work.Assignments[0].RunID, domain.RunSucceeded, "API fixed.")
+		srv.AdvanceGroupRuns(ctx)
+		review, _ := st.GetGroupRun(ctx, gr.ID)
+		out = append(out, clean(review.ReviewRunID))
+		finishRun(t, st, review.ReviewRunID, domain.RunSucceeded, "VERDICT: CHANGES add a test")
+		srv.AdvanceGroupRuns(ctx)
+		rework, _ := st.GetGroupRun(ctx, gr.ID)
+		return append(out, clean(rework.Assignments[0].RunID))
+	}
+	old, now := prompts(before, "801"), prompts(after, "802")
+	for i := range old {
+		if old[i] != now[i] {
+			t.Fatalf("prompt %d differs:\n--- before\n%s\n--- after\n%s", i, old[i], now[i])
+		}
+	}
+}
+
+func TestGroupOwnFlowCanKeepTheWorkLocal(t *testing.T) {
+	ts, st, srv := newGroupTestServer(t)
+	ctx := t.Context()
+	group := groupWithMembers(t, ts.URL, [2]string{"claude", "lead"}, [2]string{"codex", "implementer"}, [2]string{"gemini", "reviewer"})
+	flow := domain.Flow{Steps: []domain.FlowStep{
+		{ID: "work", Kind: domain.FlowAgent, Slot: "codex"},
+		{ID: "review", Kind: domain.FlowAgent, Slot: "reviewer", Access: domain.AccessRead, Result: domain.ResultVerdict},
+		{ID: "publish", Kind: domain.FlowPublish},
+	}}
+	if status, _ := doAs[any](t, http.MethodPut, ts.URL+"/api/v1/groups/"+group.ID+"/own-flow", "", domain.Flow{Steps: []domain.FlowStep{{ID: "work", Kind: domain.FlowAgent, Slot: "security"}}}); status != http.StatusUnprocessableEntity {
+		t.Fatalf("a slot nobody takes was saved: %d", status)
+	}
+	if status, _ := doAs[any](t, http.MethodPut, ts.URL+"/api/v1/groups/"+group.ID+"/own-flow", "", flow); status != http.StatusOK {
+		t.Fatalf("own flow: %d", status)
+	}
+	task := importTask(t, ts.URL, "803")
+	gr := postJSON[domain.GroupRun](t, ts.URL+"/api/v1/tasks/"+task.ID+"/group-runs", map[string]any{"groupId": group.ID, "repo": "acme/api"})
+	work, _ := st.GetRun(ctx, gr.Assignments[0].RunID)
+	if work.AgentID != "codex" || !strings.Contains(work.Prompt, "Ship small, tested changes.") {
+		t.Fatalf("work = %s %q", work.AgentID, work.Prompt)
+	}
+	finishRun(t, st, work.ID, domain.RunSucceeded, "Done.")
+	srv.AdvanceGroupRuns(ctx)
+	review, _ := st.GetGroupRun(ctx, gr.ID)
+	finishRun(t, st, review.ReviewRunID, domain.RunSucceeded, "VERDICT: APPROVED")
+	srv.AdvanceGroupRuns(ctx)
+	if done, _ := st.GetGroupRun(ctx, gr.ID); done.Status != domain.GroupRunSucceeded || done.PublishJobID != "" {
+		t.Fatalf("done = %+v", done)
+	}
+}
