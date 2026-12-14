@@ -695,7 +695,7 @@ function WorkspaceNav({ onNavigate, current = true }: { onNavigate?: () => void;
         items={[
           { to: '/tasks', label: t('nav.tasks'), icon: ListTodo },
           { to: '/iterations', label: t('nav.iterations'), icon: CalendarClock },
-          { to: '/agents', label: t('nav.agents'), icon: Bot, also: ['/groups', '/flows'] },
+          { to: '/agents', label: t('nav.agents'), icon: Bot, also: ['/groups'] },
           { to: '/automations', label: t('nav.automations'), icon: Activity },
           { to: '/usage', label: t('nav.usage'), icon: ChartColumn },
           { to: '/runs', label: t('nav.runs'), icon: Activity },

@@ -7,7 +7,6 @@ import { Button } from './ui/button'
 import { GroupFlowGraph } from './group-flow-graph'
 import { useAgentName } from '../lib/agent-label'
 import { AgentName } from './agent-name'
-import { useFlowName } from './flow-editor'
 import { FlowGraph } from './flow-graph'
 
 const PHASES: GroupRun['phase'][] = ['plan', 'work', 'review', 'summary']
@@ -25,7 +24,6 @@ export function GroupRunCard({ taskId, groups }: { taskId: string; groups: Group
   const { t } = useI18n()
   const qc = useQueryClient()
   const name = useAgentName()
-  const flowName = useFlowName()
   const { data } = useQuery({
     queryKey: ['task-group-runs', taskId],
     queryFn: () => api.taskGroupRuns(taskId),
@@ -46,9 +44,7 @@ export function GroupRunCard({ taskId, groups }: { taskId: string; groups: Group
   return (
     <div className="overflow-hidden rounded-lg border border-line">
       <header className="flex items-center gap-2 border-b border-line bg-panel/60 px-3 py-2">
-        <span className="text-[12px] font-medium">
-          {run.spec ? t('groupRun.flowTitle', { flow: flowName({ id: run.flowId ?? '', name: run.spec.name }) }) : t('groupRun.title', { group })}
-        </span>
+        <span className="text-[12px] font-medium">{t('groupRun.title', { group })}</span>
         <span className={`text-[11px] ${run.status === 'failed' ? 'text-err' : 'text-muted'}`}>
           {t(`groupRun.status.${run.status}`)}
           {run.round > 0 && ` · ${t('groupRun.round', { round: run.round + 1 })}`}

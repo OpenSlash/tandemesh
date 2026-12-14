@@ -132,7 +132,9 @@ function GroupCard({ group, workspace, agentName, onOpen }: { group: Group; /** 
         <span className="text-[13px] font-medium">{group.name}</span>
         <span className="ml-auto flex items-center gap-1 text-[10.5px] text-muted">
           <Workflow className="h-3 w-3" />
-          {group.flow ? t('groups.flowSteps', { count: group.flow.steps.length }) : t('groupFlow.default')}
+          {group.ownFlow || group.flow
+            ? t('groups.flowSteps', { count: (group.ownFlow ?? group.flow)?.steps.length ?? 0 })
+            : t('groupFlow.default')}
         </span>
       </div>
       {workspace && <p className="mt-1 text-[10.5px] text-muted">{t('groups.workspace', { name: workspace })}</p>}
@@ -370,7 +372,7 @@ function GroupDetail({ group, onDeleted }: { group: Group; onDeleted: () => void
       <div className="rounded-lg border border-line bg-panel/30 p-4">
         <GroupFlowEditor
           groupId={group.id}
-          members={members.map((m) => ({ id: m.agentId, name: agentName(m.agentId) }))}
+          members={members.map((m) => m.agentId)}
           charterSaved={description === group.description && !!group.description.trim()}
         />
       </div>

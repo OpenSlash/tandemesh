@@ -105,6 +105,7 @@ export default function AutomationsPage() {
     enabled: row.enabled,
     provider: row.provider ?? '',
     agentId: row.agentId,
+    group: row.groupId && (groups?.items.find((g) => g.id === row.groupId)?.name ?? row.groupId),
     trigger:
       row.kind === 'schedule'
         ? row.schedule ?? ''
@@ -187,7 +188,7 @@ export default function AutomationsPage() {
             <tr className="bg-panel/80 text-[11px] uppercase tracking-wider text-muted/80">
               <th className="px-3 py-2 font-medium">{t('common.name')}</th>
               <th className="w-[190px] px-3 py-2 font-medium">{t('automations.colTrigger')}</th>
-              <th className="w-[170px] px-3 py-2 font-medium">{t('common.agent')}</th>
+              <th className="w-[170px] px-3 py-2 font-medium">{t('tasks.executor')}</th>
               <th className="w-[170px] px-3 py-2 font-medium">{t('automations.colTiming')}</th>
               <th className="w-[140px] px-3 py-2 font-medium">{t('common.actions')}</th>
             </tr>

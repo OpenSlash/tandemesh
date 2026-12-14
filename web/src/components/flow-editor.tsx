@@ -1,37 +1,50 @@
-import { useEffect, useState } from 'react'
-import { ArrowDown, ArrowUp, Check, Loader2, Plus, Trash2 } from 'lucide-react'
-import { useQuery } from '@tanstack/react-query'
-import { api, type FlowStep } from '../lib/api'
+import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react'
+import { type FlowStep } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { Select } from './ui/select'
 import { Textarea } from './ui/textarea'
-import { AgentName, AgentSelect } from './agent-name'
+import { useAgentName } from '../lib/agent-label'
 
 /** Slots with a name in every language; any other name shows as written. */
 const BUILT_IN_SLOTS = ['implementer', 'reviewer', 'lead']
 
-/** A slot's name for people: translated when built in, as written otherwise. */
+/** What a lead's split calls a task unless the flow says otherwise. */
+const TASK_LABELS = ['investigate', 'bug', 'feature']
+
+/**
+ * A slot's name for people: translated when built in, the agent's name when
+ * a group member's id, as written otherwise.
+ */
 export function useSlotName() {
   const { t } = useI18n()
-  return (slot: string) => (BUILT_IN_SLOTS.includes(slot) ? t(`roles.${slot}`) : slot)
+  const agentName = useAgentName()
+  return (slot: string) => (BUILT_IN_SLOTS.includes(slot) ? t(`roles.${slot}`) : agentName(slot) || slot)
 }
 
-/** The name a template or step shows: translated for templates, as saved otherwise. */
-export function useFlowName() {
+/** A task label's name: translated when Tandemesh's own, as written otherwise. */
+export function useLabelName() {
   const { t } = useI18n()
-  return (flow: { id: string; name: string }) => {
-    const key = `flows.template.${flow.id}`
-    const name = t(key)
-    return name === key ? flow.name : name
-  }
+  return (label: string) => (TASK_LABELS.includes(label) ? t(`groupFlow.kind.${label}`) : label)
 }
 
-/** Edits a flow's steps. The plane checks every save. */
-export function FlowStepsEditor({ steps, onChange }: { steps: FlowStep[]; onChange: (steps: FlowStep[]) => void }) {
+/**
+ * Edits a group's flow. A slot is a built-in role or one of the members;
+ * the plane checks every save.
+ */
+export function FlowStepsEditor({
+  steps,
+  onChange,
+  members,
+}: {
+  steps: FlowStep[]
+  onChange: (steps: FlowStep[]) => void
+  members: string[]
+}) {
   const { t } = useI18n()
   const slotName = useSlotName()
+  const labelName = useLabelName()
   const update = (i: number, patch: Partial<FlowStep>) => onChange(steps.map((s, j) => (j === i ? clean({ ...s, ...patch }) : s)))
   const move = (i: number, by: number) => {
     const next = [...steps]
@@ -59,6 +72,8 @@ export function FlowStepsEditor({ steps, onChange }: { steps: FlowStep[]; onChan
       <ol className="space-y-1.5">
         {steps.map((step, i) => {
           const earlier = steps.slice(0, i).filter((s) => s.kind === 'agent')
+          const split = earlier.find((s) => s.result === 'parts')
+          const otherSplit = steps.some((s, j) => j !== i && s.result === 'parts')
           return (
             <li key={step.id || i} className="rounded border border-line2/60 px-2 py-1.5">
               <div className="flex flex-wrap items-center gap-1.5">
@@ -66,19 +81,35 @@ export function FlowStepsEditor({ steps, onChange }: { steps: FlowStep[]; onChan
                 <span className="text-[12px] font-medium">{t(`flows.kind.${step.kind}`)}</span>
                 {step.kind === 'agent' && (
                   <>
-                    <SlotInput value={step.slot ?? ''} onChange={(slot) => update(i, { slot })} />
+                    <SlotInput
+                      value={step.slot ?? ''}
+                      members={members}
+                      byPlan={!!split && !step.result}
+                      onChange={(slot) => update(i, { slot })}
+                    />
                     <Select size="sm" value={step.access ?? 'change'} onChange={(v) => update(i, { access: v as FlowStep['access'] })}>
                       <option value="change">{t('flows.access.change')}</option>
                       <option value="read">{t('flows.access.read')}</option>
                     </Select>
-                    {step.result === 'parts' || step.result === 'gather' ? (
-                      <span className="text-[11px] text-muted">{t(`flows.result.${step.result}`)}</span>
-                    ) : (
-                      <Select size="sm" value={step.result || 'free'} onChange={(v) => update(i, { result: v === 'free' ? '' : (v as FlowStep['result']) })}>
-                        <option value="free">{t('flows.result.free')}</option>
-                        <option value="verdict">{t('flows.result.verdict')}</option>
-                      </Select>
-                    )}
+                    <Select
+                      size="sm"
+                      value={step.result || 'free'}
+                      onChange={(v) => {
+                        const result = v === 'free' ? '' : (v as FlowStep['result'])
+                        const slot = step.slot || (result === 'verdict' ? 'reviewer' : result ? 'lead' : '')
+                        update(i, {
+                          result,
+                          slot,
+                          ...(result === 'parts' ? { labels: TASK_LABELS, ends: ['investigate'], access: 'read' as const } : {}),
+                          ...(result === 'gather' || result === 'verdict' ? { access: 'read' as const } : {}),
+                        })
+                      }}
+                    >
+                      <option value="free">{t('flows.result.free')}</option>
+                      <option value="verdict">{t('flows.result.verdict')}</option>
+                      {(!otherSplit || step.result === 'parts') && <option value="parts">{t('flows.result.parts')}</option>}
+                      {(split || step.result === 'gather') && <option value="gather">{t('flows.result.gather')}</option>}
+                    </Select>
                   </>
                 )}
                 {(step.kind === 'person' || step.result === 'verdict') && (
@@ -120,6 +151,23 @@ export function FlowStepsEditor({ steps, onChange }: { steps: FlowStep[]; onChan
                   </>
                 )}
                 <span className="ml-auto flex items-center gap-1">
+                  {split &&
+                    (split.labels ?? []).map((label) => (
+                      <button
+                        key={label}
+                        type="button"
+                        title={t('flows.whenHint')}
+                        onClick={() => {
+                          const when = step.when ?? []
+                          update(i, { when: when.includes(label) ? when.filter((l) => l !== label) : [...when, label] })
+                        }}
+                        className={`rounded px-1.5 py-0.5 text-[10.5px] ${
+                          step.when?.includes(label) ? 'bg-accent2/15 text-accent2' : 'text-muted/70 hover:text-fg'
+                        }`}
+                      >
+                        {labelName(label)}
+                      </button>
+                    ))}
                   <Button size="sm" variant="ghost" disabled={i === 0} onClick={() => move(i, -1)} aria-label={t('groupFlow.up')}>
                     <ArrowUp className="h-3 w-3" />
                   </Button>
@@ -140,6 +188,7 @@ export function FlowStepsEditor({ steps, onChange }: { steps: FlowStep[]; onChan
                   onChange={(e) => update(i, { ask: e.target.value })}
                 />
               )}
+              {step.result === 'parts' && <p className="mt-1 text-[10.5px] text-muted/70">{t('flows.partsHint')}</p>}
               {step.kind === 'publish' && !step.pullRequest && (
                 <p className="mt-1 text-[10.5px] text-muted/70">{t('flows.pullRequestHint')}</p>
               )}
@@ -147,7 +196,7 @@ export function FlowStepsEditor({ steps, onChange }: { steps: FlowStep[]; onChan
           )
         })}
       </ol>
-      <p className="mt-1 text-[10.5px] text-muted/70">{t('flows.slotHint')}</p>
+      <p className="mt-1 text-[10.5px] text-muted/70">{t('flows.slotHintGroup')}</p>
       <div className="mt-2 flex flex-wrap items-center gap-1">
         <Button size="sm" variant="ghost" onClick={() => add('agent')}>
           <Plus className="h-3.5 w-3.5" /> {t('flows.addAgent')}
@@ -165,39 +214,29 @@ export function FlowStepsEditor({ steps, onChange }: { steps: FlowStep[]; onChan
   )
 }
 
-/** Picks a built-in slot, or takes a name of the person's own. */
-function SlotInput({ value, onChange }: { value: string; onChange: (slot: string) => void }) {
+/** Picks who takes a step: a built-in role, a member, or the parts of a split. */
+function SlotInput({
+  value,
+  onChange,
+  members,
+  byPlan,
+}: {
+  value: string
+  onChange: (slot: string) => void
+  members: string[]
+  byPlan: boolean
+}) {
   const { t } = useI18n()
   const slotName = useSlotName()
-  const [custom, setCustom] = useState(!!value && !BUILT_IN_SLOTS.includes(value))
   return (
-    <>
-      <Select
-        size="sm"
-        value={custom ? '' : value}
-        aria-label={t('flows.slot')}
-        onChange={(v) => {
-          setCustom(v === '')
-          onChange(v === '' ? '' : v)
-        }}
-      >
-        {BUILT_IN_SLOTS.map((s) => (
-          <option key={s} value={s}>
-            {slotName(s)}
-          </option>
-        ))}
-        <option value="">{t('flows.slotCustom')}</option>
-      </Select>
-      {custom && (
-        <Input
-          className="h-7 w-32 text-[11.5px]"
-          value={value}
-          placeholder={t('flows.slot')}
-          aria-label={t('flows.slot')}
-          onChange={(e) => onChange(e.target.value.trim())}
-        />
-      )}
-    </>
+    <Select size="sm" value={value} aria-label={t('flows.slot')} onChange={onChange}>
+      {byPlan && <option value="">{t('flows.slotParts')}</option>}
+      {[...BUILT_IN_SLOTS, ...members].map((id) => (
+        <option key={id} value={id}>
+          {slotName(id)}
+        </option>
+      ))}
+    </Select>
   )
 }
 
@@ -226,6 +265,11 @@ function clean(step: FlowStep): FlowStep {
   if (out.access === 'change') delete out.access
   if (!out.ask) delete out.ask
   if (out.result !== 'verdict') delete out.rounds
+  if (out.result !== 'parts') {
+    delete out.labels
+    delete out.ends
+  }
+  if (!out.when?.length) delete out.when
   if (out.kind !== 'person' && out.result !== 'verdict') delete out.back
   if (!out.back) delete out.back
   if (out.kind !== 'publish') {
@@ -235,134 +279,4 @@ function clean(step: FlowStep): FlowStep {
   if (!out.pullRequest) delete out.pullRequest
   if (!out.comment) delete out.comment
   return out
-}
-
-/** A flow's steps in a line: who takes each, and how far a run has come. */
-export function FlowLine({
-  steps,
-  slots,
-  current,
-  running,
-  finished,
-}: {
-  steps: FlowStep[]
-  slots?: Record<string, string>
-  current?: number
-  running?: boolean
-  finished?: boolean
-}) {
-  const { t } = useI18n()
-  const slotName = useSlotName()
-  return (
-    <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-      {steps.map((step, i) => {
-        const done = finished || (current !== undefined && i < current)
-        const active = running && i === current
-        return (
-          <span key={step.id || i} className="flex items-center gap-1.5">
-            {i > 0 && <span className="h-px w-4 bg-line2" />}
-            <span className={`flex items-center gap-1 ${active ? 'text-accent2' : done || current === undefined ? 'text-fg' : 'text-muted/60'}`}>
-              {active ? <Loader2 className="h-3 w-3 animate-spin" /> : done ? <Check className="h-3 w-3" /> : null}
-              {step.kind === 'agent' ? (
-                <>
-                  {step.slot ? slotName(step.slot) : t('flows.slotParts')}
-                  {slots?.[step.slot ?? ''] && (
-                    <>
-                      {' · '}
-                      <AgentName id={slots[step.slot ?? '']} />
-                    </>
-                  )}
-                  {step.result === 'verdict' && <span className="text-muted">({t('flows.result.verdict')})</span>}
-                </>
-              ) : step.kind === 'publish' ? (
-                step.pullRequest ? t('flows.publishPullRequest') : step.comment ? t('flows.publishComment') : t('flows.publishKeep')
-              ) : (
-                t('flows.kind.person')
-              )}
-            </span>
-          </span>
-        )
-      })}
-    </div>
-  )
-}
-
-/** Keeps edits apart from the saved flow, reloading only when that changes. */
-export function useFlowDraft(saved: FlowStep[] | undefined) {
-  const key = saved ? JSON.stringify(saved) : ''
-  const [steps, setSteps] = useState<FlowStep[]>([])
-  useEffect(() => {
-    if (key) setSteps(JSON.parse(key) as FlowStep[])
-  }, [key])
-  return { steps, setSteps, dirty: key !== '' && JSON.stringify(steps) !== key }
-}
-
-/**
- * Picks how an agent takes a task: alone as before, or through a flow, with
- * an agent for each slot the agent does not fill itself.
- */
-export function FlowPicker({
-  workspaceId,
-  agentId,
-  agentIds,
-  flowId,
-  onFlow,
-  slots,
-  onSlots,
-}: {
-  workspaceId: string
-  agentId: string
-  agentIds: string[]
-  flowId: string
-  onFlow: (id: string) => void
-  slots: Record<string, string>
-  onSlots: (slots: Record<string, string>) => void
-}) {
-  const { t } = useI18n()
-  const flowName = useFlowName()
-  const slotName = useSlotName()
-  const { data: templates } = useQuery({ queryKey: ['flow-templates'], queryFn: api.flowTemplates })
-  const { data: saved } = useQuery({ queryKey: ['flows', workspaceId], queryFn: () => api.flows(workspaceId), enabled: !!workspaceId })
-  const flows = [...(templates?.items ?? []), ...(saved?.items ?? [])]
-  const chosen = flows.find((f) => f.id === flowId)
-  const others = [...new Set((chosen?.steps ?? []).filter((s) => s.kind === 'agent' && s.slot && s.slot !== 'implementer').map((s) => s.slot!))]
-  return (
-    <>
-      <label className="text-[12px] text-muted">
-        {t('task.flow')}
-        <Select className="mt-1" value={flowId} onChange={onFlow}>
-          <option value="">{t('task.flowNone')}</option>
-          <optgroup label={t('flows.templates')}>
-            {(templates?.items ?? []).map((f) => (
-              <option key={f.id} value={f.id}>
-                {flowName(f)}
-              </option>
-            ))}
-          </optgroup>
-          {(saved?.items.length ?? 0) > 0 && (
-            <optgroup label={t('flows.saved')}>
-              {saved!.items.map((f) => (
-                <option key={f.id} value={f.id}>
-                  {f.name}
-                </option>
-              ))}
-            </optgroup>
-          )}
-        </Select>
-      </label>
-      {chosen && <FlowLine steps={chosen.steps} />}
-      {others.map((slot) => (
-        <label key={slot} className="text-[12px] text-muted">
-          {t('task.slotAgent', { slot: slotName(slot) })}
-          <AgentSelect
-            className="mt-1"
-            ids={agentIds}
-            value={slots[slot] || agentId}
-            onChange={(id) => onSlots({ ...slots, [slot]: id })}
-          />
-        </label>
-      ))}
-      {others.some((slot) => (slots[slot] || agentId) === agentId) && <p className="text-[11px] text-muted">{t('task.slotSameAgent')}</p>}
-    </>
-  )
 }

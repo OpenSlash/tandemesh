@@ -2,7 +2,7 @@ import type { FlowStep } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { cn } from '../lib/utils'
 import { useAgentName } from '../lib/agent-label'
-import { useSlotName } from './flow-editor'
+import { useLabelName, useSlotName } from './flow-editor'
 
 const W = 124
 const H = 54
@@ -41,6 +41,7 @@ export function FlowGraph({
   const { t } = useI18n()
   const slotName = useSlotName()
   const agentName = useAgentName()
+  const labelName = useLabelName()
   if (steps.length === 0) return null
   const loops = steps.map((step, i) => ({ step, i, to: backTarget(steps, i) })).filter((l) => l.to >= 0 && l.to < l.i)
   const width = PAD * 2 + steps.length * W + (steps.length - 1) * GAP
@@ -130,7 +131,7 @@ export function FlowGraph({
               </text>
               {step.when?.length ? (
                 <text x={x(i) + 8} y={PAD + 49} className="fill-accent2 text-[9.5px]">
-                  {clip(step.when.join(' · '), 18)}
+                  {clip(step.when.map(labelName).join(' · '), 18)}
                 </text>
               ) : null}
             </g>

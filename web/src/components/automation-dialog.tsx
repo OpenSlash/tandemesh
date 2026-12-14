@@ -5,7 +5,7 @@ import { api, type AssignmentRule, type UnifiedAutomation } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { cn } from '../lib/utils'
 import { useWorkspace } from '../lib/workspace'
-import { AgentSelect } from './agent-name'
+import { ExecutorSelect } from './executor-select'
 import { AssignmentRuleForm } from './assignment-rule-form'
 import { Button } from './ui/button'
 import { Dialog, DialogContent } from './ui/dialog'
@@ -88,7 +88,8 @@ function AutomationForm({ automation, kind, onClose }: { automation?: UnifiedAut
   const wb = automation?.writeback ?? {}
   const [form, setForm] = useState({
     name: automation?.name ?? '',
-    agentId: automation?.agentId ?? 'claude',
+    agentId: automation?.groupId ? '' : (automation?.agentId ?? 'claude'),
+    groupId: automation?.groupId ?? '',
     prompt: automation?.prompt ?? '',
     schedule: automation?.schedule || '0 9 * * 1-5',
     repo: automation?.repo ?? '',
@@ -118,15 +119,16 @@ function AutomationForm({ automation, kind, onClose }: { automation?: UnifiedAut
   })
 
   const { data: agents } = useQuery({ queryKey: ['agents', workspaceId], queryFn: () => api.agents(workspaceId) })
+  const { data: groups } = useQuery({ queryKey: ['groups', workspaceId], queryFn: () => api.groups(workspaceId) })
   const { data: providers } = useQuery({ queryKey: ['providers'], queryFn: api.providers })
 
   const save = useMutation({
     mutationFn: () => {
-      const { name, agentId, prompt, schedule, repo, precheck, missedGraceSeconds, reuseSession, provider, instance, triggerKind, triggerValue, ...writeback } = form
+      const { name, agentId, groupId, prompt, schedule, repo, precheck, missedGraceSeconds, reuseSession, provider, instance, triggerKind, triggerValue, ...writeback } = form
       const body =
         kind === 'schedule'
-          ? { name, agentId, prompt, schedule, repo, precheck, missedGraceSeconds, reuseSession }
-          : { name, agentId, prompt, provider, instance: instance.trim(), triggerKind, triggerValue, writeback }
+          ? { name, agentId, groupId, prompt, schedule, repo, precheck, missedGraceSeconds, reuseSession: reuseSession && !groupId }
+          : { name, agentId, groupId, prompt, provider, instance: instance.trim(), triggerKind, triggerValue, writeback }
       return automation
         ? api.updateAutomation(automation.id, body)
         : api.createAutomation({ ...body, kind, workspaceId, enabled: true })
@@ -152,8 +154,15 @@ function AutomationForm({ automation, kind, onClose }: { automation?: UnifiedAut
       <Field label={t('common.name')}>
         <Input className="mt-1" {...text('name')} />
       </Field>
-      <Field label={t('common.agent')}>
-        <AgentSelect className="mt-1" ids={[...new Set(['claude', form.agentId, ...(agents?.items ?? []).map((a) => a.id)])]} value={form.agentId} onChange={set('agentId')} />
+      <Field label={t('automations.executor')}>
+        <ExecutorSelect
+          className="mt-1"
+          agents={agents?.items ?? []}
+          groups={groups?.items ?? []}
+          value={{ agentId: form.agentId || undefined, groupId: form.groupId || undefined }}
+          onChange={(v) => setForm((f) => ({ ...f, agentId: v.groupId ? '' : (v.agentId ?? ''), groupId: v.groupId ?? '' }))}
+        />
+        {form.groupId && <p className="mt-1 text-[10.5px] text-muted/70">{t(kind === 'schedule' ? 'automations.groupHintSchedule' : 'automations.groupHintEvent')}</p>}
       </Field>
 
       {kind === 'schedule' ? (
@@ -205,10 +214,12 @@ function AutomationForm({ automation, kind, onClose }: { automation?: UnifiedAut
           <Field label={t('automations.missedGrace')}>
             <Input className="mt-1" {...number('missedGraceSeconds')} />
           </Field>
-          <label className="flex items-center gap-2 text-[12px] text-muted">
-            <Switch checked={form.reuseSession} onChange={set('reuseSession')} />
-            {t('automations.reuseSession')}
-          </label>
+          {!form.groupId && (
+            <label className="flex items-center gap-2 text-[12px] text-muted">
+              <Switch checked={form.reuseSession} onChange={set('reuseSession')} />
+              {t('automations.reuseSession')}
+            </label>
+          )}
         </>
       ) : (
         <>

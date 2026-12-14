@@ -8,7 +8,6 @@ import { ArrowLeft, ExternalLink, Play, Trash2, Users } from 'lucide-react'
 import { PRODUCT_COMMAND } from '../lib/brand'
 import { allPages, api, hasFeature } from '../lib/api'
 import { ExecutorSelect } from '../components/executor-select'
-import { FlowPicker } from '../components/flow-editor'
 import { GroupRunCard } from '../components/group-run-card'
 import { rememberTask } from '../lib/recent'
 import { useI18n, formatDateTime, formatTime } from '../lib/i18n'
@@ -39,8 +38,6 @@ export default function TaskDetailPage() {
   const [repo, setRepo] = useState('')
   const [prompt, setPrompt] = useState('')
   const [role, setRole] = useState('implementer')
-  const [flowId, setFlowId] = useState('')
-  const [slots, setSlots] = useState<Record<string, string>>({})
   const [noteBody, setNoteBody] = useState('')
   const [commentBody, setCommentBody] = useState('')
   const [platformBody, setPlatformBody] = useState('')
@@ -291,7 +288,6 @@ export default function TaskDetailPage() {
   const start = useMutation({
     mutationFn: async () => {
       if (assignGroup) return api.startGroupRun(id, { groupId: assignGroup, repo, prompt: prompt || undefined })
-      if (flowId) return api.startGroupRun(id, { flowId, agentId, slots, repo, prompt: prompt || undefined })
       if (agentId) await api.assignTask(id, { agentId })
       return api.startTaskRun(id, { agentId, repo, role, prompt: prompt || undefined })
     },
@@ -466,18 +462,7 @@ export default function TaskDetailPage() {
                       }}
                     />
                   </label>
-                  {!assignGroup && agentId && task && (
-                    <FlowPicker
-                      workspaceId={task.workspaceId}
-                      agentId={agentId}
-                      agentIds={['claude', 'codex', ...agents.map((a) => a.id)]}
-                      flowId={flowId}
-                      onFlow={setFlowId}
-                      slots={slots}
-                      onSlots={setSlots}
-                    />
-                  )}
-                  {!assignGroup && !flowId && (
+                  {!assignGroup && (
                   <label className="text-[12px] text-muted">
                     {t('common.role')}
                     <Select

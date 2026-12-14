@@ -514,8 +514,10 @@ export interface Group {
   workspaceId: string
   name: string
   description: string
-  /** The group's own flow; absent works the default. */
+  /** The group's flow as saved before flows had slots; absent works the default. */
   flow?: GroupFlow
+  /** The group's own flow; it replaces flow once saved. */
+  ownFlow?: Flow
   createdAt: string
 }
 
@@ -560,12 +562,12 @@ export interface GroupFlow {
   steps: GroupStep[]
 }
 
-/** A flow the lead drafted from the charter; a person saves it or not. */
+/** A flow drafted from the charter; a person saves it or not. */
 export interface GroupFlowDraft {
   status: 'drafting' | 'ready' | 'failed'
   runId: string
   attempt: number
-  flow?: GroupFlow
+  spec?: Flow
   notes?: string
   errors: string[]
   error?: string
@@ -574,11 +576,13 @@ export interface GroupFlowDraft {
 /** A group's flow in use: its own or the default, and what is wrong with it. */
 export interface GroupFlowView {
   flow: GroupFlow
+  /** The group's own flow in the steps every flow uses. */
+  spec: Flow
   custom: boolean
   errors: string[]
 }
 
-/** One step of a flow. It names a slot, filled with an agent when a run starts. */
+/** One step of a flow. It names a slot, filled with a member when a run starts. */
 export interface FlowStep {
   id: string
   kind: 'agent' | 'person' | 'publish'
@@ -595,34 +599,16 @@ export interface FlowStep {
   comment?: boolean
 }
 
-/** How agents execute a task: a saved flow, or a template people start from. */
+/** The steps a group takes a task through. */
 export interface Flow {
-  id: string
-  workspaceId?: string
-  name: string
-  description?: string
-  steps: FlowStep[]
-  createdAt?: string
-  updatedAt?: string
-}
-
-export interface FlowInput {
-  workspaceId?: string
-  name: string
-  description?: string
   steps: FlowStep[]
 }
 
-/**
- * One task worked by a group (the lead plans, members work, a reviewer
- * checks), or by agents filling a flow's slots.
- */
+/** One task worked by a group through its flow. */
 export interface GroupRun {
   id: string
-  /** Empty for a flow run with agents. */
   groupId: string
-  flowId?: string
-  /** The steps a run without a group follows; step indexes them. */
+  /** The group's own flow, copied when the run started; step indexes it. */
   spec?: Flow
   slots?: Record<string, string>
   taskId: string
@@ -996,6 +982,8 @@ export interface UnifiedAutomation {
   name: string
   enabled: boolean
   agentId: string
+  /** A group takes the work through its flow instead of the agent. */
+  groupId?: string
   triggerKind: string
   triggerValue?: string
   provider?: string
@@ -1686,6 +1674,8 @@ export const api = {
     request<GroupFlowView>(`/api/v1/groups/${id}/flow`, { method: 'PUT', headers: JSON_HEADERS, body: JSON.stringify(flow) }),
   draftGroupFlow: (id: string) => request<GroupFlowDraft>(`/api/v1/groups/${id}/flow/draft`, { method: 'POST' }),
   groupFlowDraft: (id: string) => request<GroupFlowDraft>(`/api/v1/groups/${id}/flow/draft`),
+  putGroupOwnFlow: (id: string, steps: FlowStep[]) =>
+    request<GroupFlowView>(`/api/v1/groups/${id}/own-flow`, { method: 'PUT', headers: JSON_HEADERS, body: JSON.stringify({ steps }) }),
   resetGroupFlow: (id: string) => request<GroupFlowView>(`/api/v1/groups/${id}/flow`, { method: 'DELETE' }),
   groupMemories: (id: string) => request<List<GroupMemory>>(`/api/v1/groups/${id}/memories`),
   addGroupMemory: (id: string, body: string) =>
@@ -1694,19 +1684,8 @@ export const api = {
     request<void>(`/api/v1/groups/${id}/memories/${memoryId}`, { method: 'DELETE' }),
   taskGroupRuns: (taskId: string) => request<List<GroupRun>>(`/api/v1/tasks/${taskId}/group-runs`),
   /** Hands the task to a group; its lead decides who works on it. */
-  startGroupRun: (
-    taskId: string,
-    body: { groupId?: string; flowId?: string; agentId?: string; slots?: Record<string, string>; repo?: string; prompt?: string },
-  ) =>
+  startGroupRun: (taskId: string, body: { groupId: string; repo?: string; prompt?: string }) =>
     request<GroupRun>(`/api/v1/tasks/${taskId}/group-runs`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(body) }),
-  flowTemplates: () => request<List<Flow>>('/api/v1/flow-templates'),
-  flow: (id: string) => request<Flow>(`/api/v1/flows/${id}`),
-  flows: (workspace: string) => request<List<Flow>>(`/api/v1/flows?workspace=${encodeURIComponent(workspace)}`),
-  createFlow: (body: FlowInput) =>
-    request<Flow>('/api/v1/flows', { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(body) }),
-  updateFlow: (id: string, body: FlowInput) =>
-    request<Flow>(`/api/v1/flows/${id}`, { method: 'PUT', headers: JSON_HEADERS, body: JSON.stringify(body) }),
-  deleteFlow: (id: string) => request<void>(`/api/v1/flows/${id}`, { method: 'DELETE' }),
   cancelGroupRun: (id: string) => request<GroupRun>(`/api/v1/group-runs/${id}/cancel`, { method: 'POST' }),
   discussGroupPlan: (id: string) => request<AgentSession>(`/api/v1/group-runs/${id}/discuss`, { method: 'POST' }),
 
@@ -1981,6 +1960,7 @@ export const api = {
     name: string
     schedule?: string
     agentId: string
+    groupId?: string
     repo?: string
     prompt?: string
     precheck?: string

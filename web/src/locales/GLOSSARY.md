@@ -48,6 +48,10 @@ sentence; do not pick another word for the term.
 | charter | 章程 | 章程 | 行動指針 | 운영 지침 | charte | Leitlinien |
 | hard rule | 硬性规则 | 硬性規則 | 必須ルール | 필수 규칙 | règle absolue | verbindliche Regel |
 | default (instruction) | 默认做法 | 預設做法 | 既定の方針 | 기본 지침 | consigne par défaut | Standardvorgabe |
+| flow | 流程 | 流程 | フロー | 플로 | flux | Ablauf |
+| slot (in a flow) | 位置 | 位置 | 担当枠 | 역할 칸 | rôle | Rolle |
+| implementer | 实现者 | 實作者 | 実装担当 | 구현 담당 | réalisateur | Umsetzer |
+| reviewer | 评审者 | 評審者 | レビュー担当 | 리뷰 담당 | relecteur | Prüfer |
 | plan (a group's, to approve) | 方案 | 方案 | プラン | 계획 | plan | Plan |
 | approval | 审批 | 核准 | 承認 | 승인 | approbation | Freigabe |
 | approve / deny | 批准 / 拒绝 | 核准 / 拒絕 | 承認 / 拒否 | 승인 / 거부 | approuver / refuser | freigeben / ablehnen |
