@@ -114,4 +114,3 @@ func TestFlowValidation(t *testing.T) {
 		t.Fatalf("valid flow: %v", errs)
 	}
 }
-
