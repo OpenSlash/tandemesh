@@ -51,6 +51,9 @@ Most agents also need you to sign in once in their own CLI (for example run `cla
 2. **Tasks:** create a task, or connect a tracker under **Integrations** to see its issues.
 3. Assign the task to your agent. The run appears on the task with its live output, and asks
    you before sensitive tool calls when approvals are on.
+4. When the agent is done, copy its result from the run, or reply in the task's comments.
+   **Send** only leaves a comment; **Send and start agent** also hands it to the task's agent,
+   which goes on in the session where it did the earlier work, so it still knows what it found.
 
 In the task list, **Status** is the task's state on its platform, and **Execution** is where the
 agents are: what the task waits on you for, or the machine it runs on and for how long. Click it
