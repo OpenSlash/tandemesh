@@ -424,6 +424,12 @@ func (s *Server) startAutomationRun(ctx context.Context, automation *domain.Auto
 	if run.TaskID != "" {
 		_ = s.store.SetTaskStatus(ctx, run.TaskID, domain.TaskInProgress)
 	}
+	// A task no one has taken goes to the agent the automation hands it to.
+	if task != nil && task.AssigneeAgentID == "" && task.AssigneeGroupID == "" {
+		if err := s.store.SetTaskAssignee(ctx, task.ID, agentID); err != nil {
+			s.log.Warn("assign automation task", "task", task.ID, "err", err)
+		}
+	}
 	_, _ = s.store.AppendEvent(ctx, id, domain.EventRunCreated, map[string]any{
 		"provider": automation.Provider,
 		"url":      work.URL,

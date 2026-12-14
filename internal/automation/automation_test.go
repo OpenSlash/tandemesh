@@ -168,3 +168,28 @@ func TestAutomationReusesSession(t *testing.T) {
 		t.Fatalf("second session = %q want %q", second.SessionID, first.SessionID)
 	}
 }
+
+// The task an automation starts is assigned to its agent, so replies on the
+// task reach that agent.
+func TestAutomationAssignsItsTaskToItsAgent(t *testing.T) {
+	st := testStore(t)
+	ctx := context.Background()
+	a := &domain.Automation{
+		ID: "auto_assign", WorkspaceID: "ws_default", Name: "nightly triage", Schedule: "0 * * * *",
+		AgentID: "codex", Enabled: true,
+	}
+	if err := st.UpsertAutomation(ctx, a); err != nil {
+		t.Fatal(err)
+	}
+	run, err := StartRun(ctx, st, a, time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	task, err := st.GetTask(ctx, run.TaskID)
+	if err != nil || task == nil {
+		t.Fatalf("task = %+v err=%v", task, err)
+	}
+	if task.AssigneeAgentID != "codex" {
+		t.Fatalf("assignee = %q, want codex", task.AssigneeAgentID)
+	}
+}

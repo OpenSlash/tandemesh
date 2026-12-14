@@ -101,6 +101,9 @@ func TestGitHubWebhookUsesAutomation(t *testing.T) {
 	if runs[0].AgentID != "agt_fix" || runs[0].AutomationID != binding.ID {
 		t.Fatalf("run not bound: %+v", runs[0])
 	}
+	if task, _ := st.GetTask(ctx, runs[0].TaskID); task == nil || task.AssigneeAgentID != "agt_fix" {
+		t.Fatalf("task not assigned to the automation's agent: %+v", task)
+	}
 }
 
 func TestGitHubWebhookSkipsDisabledAutomation(t *testing.T) {

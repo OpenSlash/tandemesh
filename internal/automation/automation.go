@@ -213,6 +213,11 @@ func StartRun(ctx context.Context, st *store.Store, a *domain.Automation, now ti
 	}
 	if run.TaskID != "" {
 		_ = st.SetTaskStatus(ctx, run.TaskID, domain.TaskInProgress)
+		// The agent the automation hands the task to is the one it's assigned
+		// to, so replies on the task reach that agent.
+		if err := st.SetTaskAssignee(ctx, run.TaskID, a.AgentID); err != nil {
+			return nil, fmt.Errorf("assign automation task: %w", err)
+		}
 	}
 	if sessionID != "" {
 		_ = st.RecordSessionRun(ctx, sessionID, "", run.ID)
