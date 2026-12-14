@@ -1476,6 +1476,82 @@ paths:
         - { name: agentId, in: path, required: true, schema: { type: string } }
       responses:
         "204": { description: Removed }
+  /api/v1/flow-templates:
+    get:
+      summary: Flows Tandemesh starts people with
+      description: One agent, Work and review, Investigate. People copy one and save it as a flow.
+      responses:
+        "200":
+          description: Templates
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/Flow" } }
+  /api/v1/flows:
+    get:
+      summary: List a workspace's flows
+      parameters:
+        - { name: workspace, in: query, schema: { type: string, default: ws_default }, description: "A workspace id, or all" }
+      responses:
+        "200":
+          description: Flows by name
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/Flow" } }
+    post:
+      summary: Save a flow
+      description: >-
+        The steps are checked before saving: ids are unique, a verdict or a person sends the
+        flow back only to an earlier agent step, a verdict allows 1 to 5 rounds, a step limited
+        to labels follows the step that labels, and a publish step comes last.
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FlowInput" }
+      responses:
+        "201":
+          description: The saved flow
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Flow" }
+        "400": { description: "E_NAME: name is required" }
+        "422": { description: "E_FLOW: the flow failed its checks; error.errors lists every problem" }
+  /api/v1/flows/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      summary: Get a flow
+      responses:
+        "200":
+          description: The flow
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Flow" }
+        "404": { description: Not found }
+    put:
+      summary: Replace a flow's name, description and steps
+      description: Runs under way keep the steps they started with.
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FlowInput" }
+      responses:
+        "200":
+          description: The saved flow
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Flow" }
+        "422": { description: "E_FLOW: the flow failed its checks; error.errors lists every problem" }
+    delete:
+      summary: Delete a flow
+      description: Runs under way keep the steps they started with.
+      responses:
+        "204": { description: Deleted }
   /api/v1/groups/{id}/flow:
     get:
       summary: The flow the group works tasks in
@@ -2248,6 +2324,40 @@ components:
           description: Task kinds the step runs for; empty runs it for every task
           items: { type: string, enum: [investigate, bug, feature] }
         maxRounds: { type: integer, minimum: 0, maximum: 5, description: "Review only: work-review rounds, default 3" }
+    FlowStep:
+      type: object
+      required: [id, kind]
+      properties:
+        id: { type: string }
+        kind: { type: string, enum: [agent, person, publish] }
+        slot: { type: string, description: "Agent steps: who does it, filled when a run starts; empty runs the parts an earlier parts step handed out" }
+        ask: { type: string, description: "Agent steps: what the step asks; empty uses the result's built-in instruction" }
+        access: { type: string, enum: [change, read], description: "Agent steps: whether it may change the worktree; default change" }
+        result: { type: string, enum: ["", verdict, parts, gather], description: "Agent steps: free (empty), a verdict that can send the flow back, parts for a later step, or a gathering of the parts" }
+        labels: { type: array, items: { type: string }, description: "Parts steps: what the step may call the task" }
+        ends: { type: array, items: { type: string }, description: "Parts steps: labels for which handing out no parts answers the task" }
+        when: { type: array, items: { type: string }, description: Labels the step runs for; empty runs it for every task }
+        back: { type: string, description: "Person and verdict steps: the earlier agent step to send the flow back to" }
+        rounds: { type: integer, minimum: 0, maximum: 5, description: "Verdict steps: how often it may send the flow back, default 3" }
+        pullRequest: { type: boolean, description: "Publish steps: commit, push and open a draft pull request when the task has a repository; otherwise the changes stay in the worktree" }
+    FlowInput:
+      type: object
+      required: [name, steps]
+      properties:
+        workspaceId: { type: string, default: ws_default }
+        name: { type: string }
+        description: { type: string }
+        steps: { type: array, items: { $ref: "#/components/schemas/FlowStep" } }
+    Flow:
+      type: object
+      properties:
+        id: { type: string }
+        workspaceId: { type: string }
+        name: { type: string }
+        description: { type: string }
+        steps: { type: array, items: { $ref: "#/components/schemas/FlowStep" } }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
     GroupFlow:
       type: object
       required: [steps]

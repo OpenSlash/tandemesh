@@ -203,6 +203,19 @@ CREATE TABLE IF NOT EXISTS groups (
     created_at_ms INTEGER NOT NULL
 );
 
+-- Flows are how agents execute a task: saved steps people reuse. Runs copy
+-- the steps they follow, so editing a flow changes no run under way.
+CREATE TABLE IF NOT EXISTS flows (
+    id            TEXT PRIMARY KEY,
+    workspace_id  TEXT NOT NULL,
+    name          TEXT NOT NULL,
+    description   TEXT NOT NULL DEFAULT '',
+    steps_json    TEXT NOT NULL DEFAULT '[]',
+    created_at_ms INTEGER NOT NULL,
+    updated_at_ms INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS flows_workspace_idx ON flows(workspace_id);
+
 CREATE TABLE IF NOT EXISTS group_members (
     group_id      TEXT NOT NULL,
     agent_id      TEXT NOT NULL,

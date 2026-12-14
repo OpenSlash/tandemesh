@@ -3,6 +3,7 @@ package domain
 import (
 	"fmt"
 	"slices"
+	"time"
 )
 
 // Kinds of a flow step.
@@ -48,7 +49,51 @@ const (
 // the only ways back are a verdict or a person sending the flow to an earlier
 // step, a bounded number of times, so every flow ends.
 type Flow struct {
-	Steps []FlowStep `json:"steps"`
+	// A saved flow has an id, a workspace and a name; the flow a run copies
+	// keeps only its steps.
+	ID          string     `json:"id,omitempty"`
+	WorkspaceID string     `json:"workspaceId,omitempty"`
+	Name        string     `json:"name,omitempty"`
+	Description string     `json:"description,omitempty"`
+	Steps       []FlowStep `json:"steps"`
+	CreatedAt   time.Time  `json:"createdAt,omitzero"`
+	UpdatedAt   time.Time  `json:"updatedAt,omitzero"`
+}
+
+// Slots every template fills.
+const (
+	SlotImplementer = "implementer"
+)
+
+// FlowTemplates are the flows Tandemesh starts people with. They are copied,
+// never run by reference, so changing one later changes no saved flow.
+func FlowTemplates() []Flow {
+	return []Flow{
+		{ID: "one-agent", Name: "One agent", Description: "One agent does the task.", Steps: []FlowStep{
+			{ID: "work", Kind: FlowAgent, Slot: SlotImplementer},
+			{ID: "publish", Kind: FlowPublish},
+		}},
+		{ID: "work-and-review", Name: "Work and review", Description: "One agent does the task; another checks it in a fresh session and sends it back until it passes.", Steps: []FlowStep{
+			{ID: "work", Kind: FlowAgent, Slot: SlotImplementer},
+			{ID: "review", Kind: FlowAgent, Slot: SlotReviewer, Access: AccessRead, Result: ResultVerdict, Rounds: DefaultReviewRounds},
+			{ID: "publish", Kind: FlowPublish},
+		}},
+		{ID: "investigate", Name: "Investigate", Description: "One agent finds the cause or answers the question, and changes nothing.", Steps: []FlowStep{
+			{ID: "investigate", Kind: FlowAgent, Slot: SlotImplementer, Access: AccessRead},
+			{ID: "publish", Kind: FlowPublish},
+		}},
+	}
+}
+
+// Slots lists the slots the flow's agent steps name, in order.
+func (f Flow) Slots() []string {
+	var out []string
+	for _, s := range f.Steps {
+		if s.Kind == FlowAgent && s.Slot != "" && !slices.Contains(out, s.Slot) {
+			out = append(out, s.Slot)
+		}
+	}
+	return out
 }
 
 // FlowStep is one step of a flow. It names a slot, not an agent: whoever
@@ -75,6 +120,10 @@ type FlowStep struct {
 	Back string `json:"back,omitempty"`
 	// Rounds caps how often a verdict sends the flow back.
 	Rounds int `json:"rounds,omitempty"`
+	// PullRequest has a publish step commit and push the work and open a
+	// draft pull request, when the task has a repository. Without it the
+	// changes stay in the worktree for a person to check and push.
+	PullRequest bool `json:"pullRequest,omitempty"`
 }
 
 // RunsFor reports whether the step runs for a task with this label.
@@ -85,6 +134,13 @@ func (s FlowStep) RunsFor(label string) bool {
 // Changes reports whether the step may change the worktree.
 func (s FlowStep) Changes() bool {
 	return s.Kind == FlowAgent && s.Access != AccessRead
+}
+
+// OpensPullRequest reports whether the flow ends by opening a draft pull
+// request for the work.
+func (f Flow) OpensPullRequest() bool {
+	n := len(f.Steps)
+	return n > 0 && f.Steps[n-1].Kind == FlowPublish && f.Steps[n-1].PullRequest
 }
 
 // MaxRounds is the verdict's round cap, with the default filled in.
@@ -138,6 +194,9 @@ func (f Flow) Validate() []string {
 			if !slices.Contains(s.Labels, label) {
 				add("%s ends for %q, which it does not label", name, label)
 			}
+		}
+		if s.PullRequest && s.Kind != FlowPublish {
+			add("%s opens a pull request, which only a publish step does", name)
 		}
 		if s.Rounds != 0 && s.Result != ResultVerdict {
 			add("%s sets rounds, which only a verdict has", name)
@@ -233,7 +292,7 @@ func (f GroupFlow) Flow() Flow {
 	for n := 2; used[publish]; n++ {
 		publish = fmt.Sprintf("publish-%d", n)
 	}
-	return Flow{Steps: append(out.Steps, FlowStep{ID: publish, Kind: FlowPublish})}
+	return Flow{Steps: append(out.Steps, FlowStep{ID: publish, Kind: FlowPublish, PullRequest: true})}
 }
 
 // GroupFlow turns a flow made from a group flow back into one, for the
@@ -244,7 +303,7 @@ func (f Flow) GroupFlow() (GroupFlow, bool) {
 	for i, s := range f.Steps {
 		g := GroupStep{ID: s.ID, When: slices.Clone(s.When)}
 		switch {
-		case s.Kind == FlowPublish && i == len(f.Steps)-1:
+		case s.Kind == FlowPublish && i == len(f.Steps)-1 && s.PullRequest:
 			continue
 		case s.Kind == FlowPerson:
 			g.Kind = StepConfirm
