@@ -225,7 +225,6 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
   const [prompt, setPrompt] = useState('')
   const [attachments, setAttachments] = useState<{ name: string; content: string; image?: boolean; dataUrl?: string }[]>([])
   const [skillsOpen, setSkillsOpen] = useState(false)
-  const [copiedKey, setCopiedKey] = useState('')
   const [questionDrafts, setQuestionDrafts] = useState<Record<string, string>>({})
   const [searchOpen, setSearchOpen] = useState(false)
   const [messageSearch, setMessageSearch] = useState('')
@@ -790,11 +789,6 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
       return next
     })
   }
-  const copyMessage = (key: string, text: string) => {
-    void navigator.clipboard.writeText(text)
-    setCopiedKey(key)
-    window.setTimeout(() => setCopiedKey(''), 1200)
-  }
   const splitPane = (id: string, direction: 'row' | 'column') => {
     const node = findPaneNode(paneTree, id)
     if (!node || node.type !== 'leaf') return
@@ -950,8 +944,6 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
         agentName={agentName || undefined}
         busy={busy}
         lastAssistantIndex={lastAssistantIndex}
-        copiedKey={copiedKey}
-        onCopy={copyMessage}
         editingMessageId={editingMessageId}
         savingEdit={editMessage.isPending}
         onStartEdit={(messageId, text) => {

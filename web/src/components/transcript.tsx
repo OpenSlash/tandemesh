@@ -31,8 +31,6 @@ type TranscriptBlocksProps = {
   agentName?: string
   busy?: boolean
   lastAssistantIndex?: number
-  copiedKey?: string
-  onCopy?: (key: string, text: string) => void
   onStartEdit?: (messageId: string, text: string) => void
   onSaveEdit?: (messageId: string, text: string) => void
   onCancelEdit?: () => void
@@ -50,8 +48,6 @@ export function TranscriptBlocks({
   agentName,
   busy,
   lastAssistantIndex,
-  copiedKey,
-  onCopy,
   onStartEdit,
   onSaveEdit,
   onCancelEdit,
@@ -62,6 +58,7 @@ export function TranscriptBlocks({
 }: TranscriptBlocksProps) {
   const { t } = useI18n()
   const [draft, setDraft] = useState('')
+  const [copiedKey, setCopiedKey] = useState('')
 
   if (messages.length === 0) {
     return <p className="py-6 text-center text-[12px] text-muted">{empty ?? t('live.empty')}</p>
@@ -69,7 +66,11 @@ export function TranscriptBlocks({
 
   const messageKey = (message: TranscriptEntry, index: number) =>
     message.id || `${message.runId ?? 'message'}-${index}`
-  const copy = (key: string, text: string) => onCopy?.(key, text)
+  const copy = (key: string, text: string) => {
+    void navigator.clipboard.writeText(text)
+    setCopiedKey(key)
+    window.setTimeout(() => setCopiedKey(''), 1200)
+  }
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-2">
@@ -122,15 +123,13 @@ export function TranscriptBlocks({
                   <Pencil className="h-3.5 w-3.5" />
                 </button>
               )}
-              {onCopy && (
-                <button
-                  onClick={() => copy(key, message.text)}
-                  className="text-muted opacity-0 transition-opacity hover:text-fg group-hover:opacity-100"
-                  title={t('session.copyMessage')}
-                >
-                  {copiedKey === key ? <Check className="h-3.5 w-3.5 text-ok" /> : <Copy className="h-3.5 w-3.5" />}
-                </button>
-              )}
+                            <button
+                onClick={() => copy(key, message.text)}
+                className="text-muted opacity-0 transition-opacity hover:text-fg group-hover:opacity-100"
+                title={t('session.copyMessage')}
+              >
+                {copiedKey === key ? <Check className="h-3.5 w-3.5 text-ok" /> : <Copy className="h-3.5 w-3.5" />}
+              </button>
               <div
                 className={cn(
                   'max-w-[78%] whitespace-pre-wrap rounded-2xl bg-panel2 px-4 py-2.5 text-[12.5px] leading-relaxed text-fg',
@@ -231,15 +230,13 @@ export function TranscriptBlocks({
               <div className="mb-1 flex items-center gap-2 text-[10.5px] text-muted">
                 <span className="font-medium text-fg/80">{agentName ?? 'Agent'}</span>
                 {message.ts ? <span>{formatTime(message.ts)}</span> : null}
-                {onCopy && (
-                  <button
-                    onClick={() => copy(key, message.text)}
-                    className="text-muted opacity-0 transition-opacity hover:text-fg group-hover:opacity-100"
-                    title={t('session.copyMessage')}
-                  >
-                    {copiedKey === key ? <Check className="h-3 w-3 text-ok" /> : <Copy className="h-3 w-3" />}
-                  </button>
-                )}
+                                <button
+                  onClick={() => copy(key, message.text)}
+                  className="text-muted opacity-0 transition-opacity hover:text-fg group-hover:opacity-100"
+                  title={t('session.copyMessage')}
+                >
+                  {copiedKey === key ? <Check className="h-3 w-3 text-ok" /> : <Copy className="h-3 w-3" />}
+                </button>
                 {onRegenerate && index === lastAssistantIndex && !busy && (
                   <button
                     onClick={onRegenerate}

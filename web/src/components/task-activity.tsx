@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { ChevronDown, ChevronRight } from 'lucide-react'
+import { Check, ChevronDown, ChevronRight, Copy } from 'lucide-react'
 import { api, type Run, type TaskActivityItem } from '../lib/api'
 import { useI18n, type TFunction, formatDateTime } from '../lib/i18n'
 import { Markdown } from './markdown'
@@ -12,7 +12,7 @@ const DONE = ['succeeded', 'failed', 'cancelled']
 
 // What is worth a line of its own. How a run began and ended is on the run.
 const NOTED = new Set([
-  'task.imported', 'task.status', 'task.dispatch', 'task.note', 'task.gate.created', 'task.gate.resolved',
+  'task.imported', 'task.status', 'task.dispatch', 'task.note', 'task.comment', 'task.gate.created', 'task.gate.resolved',
   'task.dispatch.completed', 'task.promoted', 'run.error', 'run.lease_expired', 'run.interrupted', 'run.resumed',
   'approval.requested',
 ])
@@ -110,10 +110,36 @@ function RunEntry({ run, agentName, events, startOpen }: { run: Run; agentName: 
               </div>
             </details>
           )}
-          {answer ? <Markdown>{answer}</Markdown> : data && !run.errorMessage && <p className="text-muted">{t('task.noAnswer')}</p>}
+          {answer ? (
+            <div className="group relative">
+              <CopyButton text={answer} className="absolute right-0 top-0" />
+              <Markdown>{answer}</Markdown>
+            </div>
+          ) : (
+            data && !run.errorMessage && <p className="text-muted">{t('task.noAnswer')}</p>
+          )}
         </div>
       )}
     </div>
+  )
+}
+
+function CopyButton({ text, className }: { text: string; className?: string }) {
+  const { t } = useI18n()
+  const [copied, setCopied] = useState(false)
+  return (
+    <button
+      type="button"
+      title={t('common.copy')}
+      className={`rounded border border-line bg-panel p-1 text-muted hover:text-fg ${className ?? ''}`}
+      onClick={() => {
+        void navigator.clipboard.writeText(text)
+        setCopied(true)
+        window.setTimeout(() => setCopied(false), 1200)
+      }}
+    >
+      {copied ? <Check className="h-3.5 w-3.5 text-ok" /> : <Copy className="h-3.5 w-3.5" />}
+    </button>
   )
 }
 
@@ -129,6 +155,7 @@ function eventText(item: TaskActivityItem, t: TFunction, agentName: Named): stri
     case 'task.status':
       return `${statusLabel(t, String(p.from ?? ''))} → ${statusLabel(t, String(p.to ?? ''))}`
     case 'task.note':
+    case 'task.comment':
       return String(p.body ?? '')
     case 'task.dispatch':
       return p.role

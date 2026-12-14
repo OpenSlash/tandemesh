@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, GitCompare, Zap } from 'lucide-react'
+import { ArrowLeft, Check, Copy, GitCompare, Zap } from 'lucide-react'
 import { api, type RunEvent } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { runTitle, useAutomationName } from '../lib/run'
@@ -23,6 +23,7 @@ export default function RunDetailPage() {
   const qc = useQueryClient()
   const navigate = useNavigate()
   const [events, setEvents] = useState<RunEvent[]>([])
+  const [copied, setCopied] = useState(false)
   const [agents, setAgents] = useState(['claude', 'codex'])
   const agentName = useAgentName()
   const { workspaceId } = useWorkspace()
@@ -183,7 +184,21 @@ export default function RunDetailPage() {
         <div className="min-w-0 space-y-4">
           {terminal && result && (
             <section className="rounded-lg border border-line bg-panel/40 p-3">
-              <h2 className="mb-1 text-[12px] font-medium text-fg">{t('runs.result')}</h2>
+              <div className="mb-1 flex items-center justify-between">
+                <h2 className="text-[12px] font-medium text-fg">{t('runs.result')}</h2>
+                <button
+                  type="button"
+                  className="text-muted hover:text-fg"
+                  title={t('common.copy')}
+                  onClick={() => {
+                    void navigator.clipboard.writeText(result)
+                    setCopied(true)
+                    window.setTimeout(() => setCopied(false), 1200)
+                  }}
+                >
+                  {copied ? <Check className="h-3.5 w-3.5 text-ok" /> : <Copy className="h-3.5 w-3.5" />}
+                </button>
+              </div>
               <Markdown>{result}</Markdown>
             </section>
           )}

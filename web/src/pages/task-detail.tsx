@@ -5,7 +5,6 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, ExternalLink, Play, Trash2, Users } from 'lucide-react'
-import { PRODUCT_COMMAND } from '../lib/brand'
 import { allPages, api, hasFeature } from '../lib/api'
 import { ExecutorSelect } from '../components/executor-select'
 import { GroupRunCard } from '../components/group-run-card'
@@ -42,7 +41,6 @@ export default function TaskDetailPage() {
   const [commentBody, setCommentBody] = useState('')
   const [platformBody, setPlatformBody] = useState('')
   const [depTarget, setDepTarget] = useState('')
-  const [command, setCommand] = useState('')
   const [open, setOpen] = useState(false)
   const [teamOpen, setTeamOpen] = useState(false)
   const [teamRepo, setTeamRepo] = useState('')
@@ -55,6 +53,14 @@ export default function TaskDetailPage() {
   })
   const task = data?.task
   const runs = data?.runs ?? []
+  // Why "send and start" can't run now; empty when it can.
+  const commentAgentHint = !task
+    ? ''
+    : task.activeRuns > 0
+      ? t('task.commentAgentBusy')
+      : !task.assigneeAgentId && runs.length === 0
+        ? t('task.commentNoAgent')
+        : ''
   const { data: agentsData } = useQuery({
     queryKey: ['agents', task?.workspaceId],
     queryFn: () => api.agents(task!.workspaceId),
@@ -172,10 +178,6 @@ export default function TaskDetailPage() {
     queryKey: ['task-notes', id],
     queryFn: () => api.taskNotes(id),
   })
-  const { data: comments } = useQuery({
-    queryKey: ['task-comments', id],
-    queryFn: () => api.taskComments(id),
-  })
   const { data: pullRequests } = useQuery({
     queryKey: ['task-pull-requests', id],
     queryFn: () => api.taskPullRequests(id),
@@ -248,9 +250,13 @@ export default function TaskDetailPage() {
     },
   })
   const addComment = useMutation({
-    mutationFn: () => api.addTaskComment(id, commentBody),
+    mutationFn: async (startAgent: boolean) => {
+      if (startAgent) await api.commentAndStart(id, commentBody)
+      else await api.addTaskComment(id, commentBody)
+    },
     onSuccess: () => {
       setCommentBody('')
+      qc.invalidateQueries({ queryKey: ['task', id] })
       qc.invalidateQueries({ queryKey: ['task-comments', id] })
       qc.invalidateQueries({ queryKey: ['task-activity', id] })
     },
@@ -275,16 +281,6 @@ export default function TaskDetailPage() {
     mutationFn: (dependsOn: string) => api.removeTaskDependency(id, dependsOn),
     onSuccess: invalidateRelations,
   })
-  const sendCommand = useMutation({
-    mutationFn: () => api.taskCommand(id, { text: command, repo }),
-    onSuccess: () => {
-      setCommand('')
-      qc.invalidateQueries({ queryKey: ['task', id] })
-      qc.invalidateQueries({ queryKey: ['task-notes', id] })
-      qc.invalidateQueries({ queryKey: ['task-activity', id] })
-    },
-  })
-
   const start = useMutation({
     mutationFn: async () => {
       if (assignGroup) return api.startGroupRun(id, { groupId: assignGroup, repo, prompt: prompt || undefined })
@@ -541,9 +537,43 @@ export default function TaskDetailPage() {
                     <span className="text-[12px] font-medium">{t('task.activity')}</span>
                   </header>
                   <TaskActivity taskId={id} runs={runs} agentName={agentName} />
+                  <div className="border-t border-line bg-panel/40 p-3">
+                    <form
+                      className="flex gap-2"
+                      onSubmit={(e) => {
+                        e.preventDefault()
+                        if (commentBody.trim()) addComment.mutate(false)
+                      }}
+                    >
+                      <Input
+                        value={commentBody}
+                        onChange={(e) => setCommentBody(e.target.value)}
+                        placeholder={t('task.commentPlaceholder')}
+                      />
+                      <Button
+                        type="submit"
+                        variant="ghost"
+                        disabled={!commentBody.trim() || addComment.isPending}
+                      >
+                        {t('task.send')}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="primary"
+                        title={commentAgentHint || t('task.commentAndStartHint')}
+                        disabled={!commentBody.trim() || addComment.isPending || Boolean(commentAgentHint)}
+                        onClick={() => addComment.mutate(true)}
+                      >
+                        {t('task.commentAndStart')}
+                      </Button>
+                    </form>
+                    {addComment.error && (
+                      <p className="mt-1 text-[11.5px] text-err">{String(addComment.error.message)}</p>
+                    )}
+                  </div>
                 </div>
 
-                <Fold title={t('task.foldTaskMore')} hint={t('task.foldTaskMoreHint', { attachments: taskAttachments?.items.length ?? 0, comments: (comments?.items.length ?? 0) + (commentThreads?.items.length ?? 0) })}>
+                <Fold title={t('task.foldTaskMore')} hint={t('task.foldTaskMoreHint', { attachments: taskAttachments?.items.length ?? 0, comments: commentThreads?.items.length ?? 0 })}>
                   <div className="rounded-lg border border-line bg-panel/40 p-4">
                     <h2 className="text-[11px] font-medium uppercase tracking-wider text-muted">
                       {t('task.attachments')} <span className="text-muted/60">{taskAttachments?.items.length ?? 0}</span>
@@ -566,46 +596,6 @@ export default function TaskDetailPage() {
                         <p className="text-[11.5px] text-muted">{t('task.noAttachments')}</p>
                       )}
                     </div>
-                  </div>
-
-                  <div className="rounded-lg border border-line bg-panel/40 p-4">
-                    <h2 className="text-[11px] font-medium uppercase tracking-wider text-muted">
-                      {t('task.comments')} <span className="text-muted/60">{comments?.items.length ?? 0}</span>
-                    </h2>
-                    <div className="mt-2 space-y-2">
-                      {(comments?.items ?? []).map((comment) => (
-                        <div key={comment.id} className="rounded border border-line2/60 px-2 py-1.5">
-                          <div className="flex gap-2 text-[10.5px] text-muted">
-                            <span>{comment.author}</span>
-                            <span>{formatDateTime(comment.createdAt)}</span>
-                          </div>
-                          <p className="mt-0.5 whitespace-pre-wrap text-[12px] text-fg/90">{comment.body}</p>
-                        </div>
-                      ))}
-                      {(comments?.items ?? []).length === 0 && (
-                        <p className="text-[11.5px] text-muted">{t('task.noComments')}</p>
-                      )}
-                    </div>
-                    <form
-                      className="mt-2 flex gap-2"
-                      onSubmit={(e) => {
-                        e.preventDefault()
-                        if (commentBody.trim()) addComment.mutate()
-                      }}
-                    >
-                      <Input
-                        value={commentBody}
-                        onChange={(e) => setCommentBody(e.target.value)}
-                        placeholder={t('task.commentPlaceholder')}
-                      />
-                      <Button
-                        type="submit"
-                        variant="ghost"
-                        disabled={!commentBody.trim() || addComment.isPending}
-                      >
-                        {t('task.comment')}
-                      </Button>
-                    </form>
                   </div>
 
                   <div className="rounded-lg border border-line bg-panel/40 p-4">
@@ -944,35 +934,6 @@ export default function TaskDetailPage() {
                   <TaskSessionsPanel taskId={id} workspaceId={task.workspaceId} />
                 </Fold>
 
-                <Fold title={t('task.command')} hint={t('task.commandHint')}>
-                  <div className="rounded-lg border border-line bg-panel/40 p-4">
-                    <h2 className="text-[11px] font-medium uppercase tracking-wider text-muted">
-                      {t('task.command')}
-                    </h2>
-                    <p className="mt-1 font-mono text-[11px] text-muted/70">
-                      {PRODUCT_COMMAND} team · {PRODUCT_COMMAND} run codex · {PRODUCT_COMMAND} note &lt;text&gt;
-                    </p>
-                    <form
-                      className="mt-2 flex gap-2"
-                      onSubmit={(e) => {
-                        e.preventDefault()
-                        if (command.trim()) sendCommand.mutate()
-                      }}
-                    >
-                      <Input
-                        value={command}
-                        onChange={(e) => setCommand(e.target.value)}
-                        placeholder={`${PRODUCT_COMMAND} team`}
-                      />
-                      <Button type="submit" variant="primary" disabled={!command.trim() || sendCommand.isPending}>
-                        {t('task.send')}
-                      </Button>
-                    </form>
-                    {sendCommand.error && (
-                      <p className="mt-1 text-[11.5px] text-err">{String(sendCommand.error.message)}</p>
-                    )}
-                  </div>
-                </Fold>
               </section>
             </div>
 

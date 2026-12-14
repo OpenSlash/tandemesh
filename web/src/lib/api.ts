@@ -1891,12 +1891,6 @@ export const api = {
       headers: JSON_HEADERS,
       body: JSON.stringify(body),
     }),
-  taskCommand: (id: string, body: { text: string; author?: string; repo?: string }) =>
-    request<{ action: string }>(`/api/v1/tasks/${id}/command`, {
-      method: 'POST',
-      headers: JSON_HEADERS,
-      body: JSON.stringify(body),
-    }),
   taskNotes: (id: string) => request<List<TaskNote>>(`/api/v1/tasks/${id}/notes`),
   taskComments: (id: string) => request<List<TaskComment>>(`/api/v1/tasks/${id}/comments`),
   addTaskComment: (id: string, body: string, author = 'human') =>
@@ -1904,6 +1898,13 @@ export const api = {
       method: 'POST',
       headers: JSON_HEADERS,
       body: JSON.stringify({ body, author }),
+    }),
+  /** Comments and hands the words to the task's agent, which goes on in its session on the task. */
+  commentAndStart: (id: string, body: string, author = 'human') =>
+    request<{ comment: TaskComment; run: Run }>(`/api/v1/tasks/${id}/comments`, {
+      method: 'POST',
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ body, author, start: true }),
     }),
   addTaskNote: (id: string, body: string, author = 'human') =>
     request<TaskNote>(`/api/v1/tasks/${id}/notes`, {
