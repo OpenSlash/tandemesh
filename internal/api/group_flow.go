@@ -104,8 +104,7 @@ func ownFlowErrors(t *team, flow domain.Flow) []string {
 }
 
 // putGroupOwnFlow saves a group's own flow in the steps every flow uses,
-// once it passes every check and members take all its slots. The group then
-// works it rather than a shared flow.
+// once it passes every check and members take all its slots.
 func (s *Server) putGroupOwnFlow(w http.ResponseWriter, r *http.Request) {
 	group := s.groupFor(w, r)
 	if group == nil {
@@ -121,8 +120,6 @@ func (s *Server) putGroupOwnFlow(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusUnprocessableEntity, "E_GROUP", err.Error())
 		return
 	}
-	// Slots the group names are kept; a shared flow's choices are not.
-	t.group.Slots = nil
 	if errs := ownFlowErrors(t, flow); len(errs) > 0 {
 		writeFlowErrors(w, errs)
 		return
@@ -131,7 +128,7 @@ func (s *Server) putGroupOwnFlow(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 		return
 	}
-	group.OwnFlow, group.Flow, group.FlowID, group.Slots = &domain.Flow{Steps: flow.Steps}, nil, "", nil
+	group.OwnFlow, group.Flow = &domain.Flow{Steps: flow.Steps}, nil
 	writeJSON(w, http.StatusOK, s.groupFlowView(r, group))
 }
 
@@ -145,11 +142,7 @@ func (s *Server) deleteGroupFlow(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 		return
 	}
-	if err := s.store.SetGroupSharedFlow(r.Context(), group.ID, "", nil); err != nil {
-		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
-		return
-	}
-	group.Flow, group.OwnFlow, group.FlowID, group.Slots = nil, nil, "", nil
+	group.Flow, group.OwnFlow = nil, nil
 	writeJSON(w, http.StatusOK, s.groupFlowView(r, group))
 }
 

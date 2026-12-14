@@ -1476,118 +1476,6 @@ paths:
         - { name: agentId, in: path, required: true, schema: { type: string } }
       responses:
         "204": { description: Removed }
-  /api/v1/flow-templates:
-    get:
-      summary: Flows Tandemesh starts people with
-      description: One agent, Work and review, Investigate. People copy one and save it as a flow.
-      responses:
-        "200":
-          description: Templates
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  items: { type: array, items: { $ref: "#/components/schemas/Flow" } }
-  /api/v1/flows:
-    get:
-      summary: List a workspace's flows
-      parameters:
-        - { name: workspace, in: query, schema: { type: string, default: ws_default }, description: "A workspace id, or all" }
-      responses:
-        "200":
-          description: Flows by name
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  items: { type: array, items: { $ref: "#/components/schemas/Flow" } }
-    post:
-      summary: Save a flow
-      description: >-
-        The steps are checked before saving: ids are unique, a verdict or a person sends the
-        flow back only to an earlier agent step, a verdict allows 1 to 5 rounds, a step limited
-        to labels follows the step that labels, and a publish step comes last.
-      requestBody:
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/FlowInput" }
-      responses:
-        "201":
-          description: The saved flow
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Flow" }
-        "400": { description: "E_NAME: name is required" }
-        "422": { description: "E_FLOW: the flow failed its checks; error.errors lists every problem" }
-  /api/v1/flows/draft:
-    post:
-      summary: Have an agent draft a flow from a description
-      description: >-
-        The agent reads the description and proposes a flow, which is checked; a draft that
-        fails the checks goes back to the agent with the problems, up to three attempts. Nothing
-        is saved: the person reviews the draft and creates the flow. Drafts are kept in memory.
-      requestBody:
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [agentId, description]
-              properties:
-                workspaceId: { type: string, default: ws_default }
-                agentId: { type: string }
-                description: { type: string }
-      responses:
-        "202":
-          description: The draft, drafting
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/FlowDraft" }
-        "400": { description: "E_DESCRIPTION, E_AGENT" }
-  /api/v1/flows/draft/{id}:
-    get:
-      summary: Read a flow draft, moving it on when its run finished
-      parameters:
-        - { name: id, in: path, required: true, schema: { type: string } }
-      responses:
-        "200":
-          description: The draft
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/FlowDraft" }
-        "404": { description: No such draft }
-  /api/v1/flows/{id}:
-    parameters:
-      - { name: id, in: path, required: true, schema: { type: string } }
-    get:
-      summary: Get a flow
-      responses:
-        "200":
-          description: The flow
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Flow" }
-        "404": { description: Not found }
-    put:
-      summary: Replace a flow's name, description and steps
-      description: Runs under way keep the steps they started with.
-      requestBody:
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/FlowInput" }
-      responses:
-        "200":
-          description: The saved flow
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Flow" }
-        "422": { description: "E_FLOW: the flow failed its checks; error.errors lists every problem" }
-    delete:
-      summary: Delete a flow
-      description: Runs under way keep the steps they started with.
-      responses:
-        "204": { description: Deleted }
   /api/v1/groups/{id}/flow:
     get:
       summary: The flow the group works tasks in
@@ -1636,7 +1524,7 @@ paths:
     put:
       summary: Save the group's own flow in the steps every flow uses
       description: >-
-        Replaces the group's own flow and has the group work it rather than a shared flow.
+        Replaces the group's own flow.
         Slots are filled by members: a member's id, lead, or the role of the same name. The flow
         is checked first; a slot no member takes is an error unless only a review uses it.
         GET /groups/{id}/flow returns it as spec.
@@ -1645,7 +1533,7 @@ paths:
       requestBody:
         content:
           application/json:
-            schema: { $ref: "#/components/schemas/FlowInput" }
+            schema: { $ref: "#/components/schemas/Flow" }
       responses:
         "200":
           description: The saved flow
@@ -1653,27 +1541,6 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/GroupFlowView" }
         "422": { description: "E_FLOW: the flow failed its checks; error.errors lists every problem" }
-  /api/v1/groups/{id}/shared-flow:
-    put:
-      summary: Have the group work a saved flow or a template
-      description: >-
-        Instead of its own flow, the group works the flow flowId names. slots names the member
-        for a slot; a slot left out goes to the member whose role is the slot's name, lead to
-        the lead. A review slot no member takes is passed over. Members still read the charter
-        and keep the group's lessons. An empty flowId goes back to the group's own flow.
-      parameters:
-        - { name: id, in: path, required: true, schema: { type: string } }
-      requestBody:
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                flowId: { type: string }
-                slots: { type: object, additionalProperties: { type: string } }
-      responses:
-        "200": { description: "The group, with flowId and slots" }
-        "400": { description: "E_FLOW: no such flow; E_SLOT: the flow has no such slot or the agent is not a member" }
   /api/v1/groups/{id}/flow/draft:
     post:
       summary: Have the group's lead draft a flow from the charter
@@ -1824,14 +1691,12 @@ paths:
                 properties:
                   items: { type: array, items: { $ref: "#/components/schemas/GroupRun" } }
     post:
-      summary: Hand a task to a group, or to agents through a flow
+      summary: Hand a task to a group
       description: |
         The group becomes the task's executor. Its lead plans who does what,
         members work (at once or one after another), a reviewer can send the
         work back (at most three rounds), and the lead sums up. Members'
         results go to the task notes; MEMORY lines go to the group memory.
-        With flowId instead, agents fill the flow's slots and take its steps;
-        the flow's publish step says whether a draft pull request is opened.
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
       requestBody:
@@ -1843,9 +1708,6 @@ paths:
                 groupId: { type: string, description: Defaults to the task's assigned group }
                 repo: { type: string, description: A pull request's task always uses its own repository }
                 prompt: { type: string, description: What the group should do; added to the task's notes }
-                flowId: { type: string, description: "Runs a saved flow or a template (one-agent, work-and-review, investigate) with agents instead of a group; not with groupId" }
-                agentId: { type: string, description: "With flowId: the agent that fills every slot slots leaves empty" }
-                slots: { type: object, additionalProperties: { type: string }, description: "With flowId: the agent for each slot, e.g. reviewer" }
       responses:
         "201":
           description: The group run
@@ -2424,24 +2286,11 @@ components:
         rounds: { type: integer, minimum: 0, maximum: 5, description: "Verdict steps: how often it may send the flow back, default 3" }
         pullRequest: { type: boolean, description: "Publish steps: commit, push and open a draft pull request when the task has a repository; otherwise the changes stay in the worktree" }
         comment: { type: boolean, description: "Publish steps: comment the result on the task's tracker item" }
-    FlowInput:
-      type: object
-      required: [name, steps]
-      properties:
-        workspaceId: { type: string, default: ws_default }
-        name: { type: string }
-        description: { type: string }
-        steps: { type: array, items: { $ref: "#/components/schemas/FlowStep" } }
     Flow:
       type: object
+      required: [steps]
       properties:
-        id: { type: string }
-        workspaceId: { type: string }
-        name: { type: string }
-        description: { type: string }
         steps: { type: array, items: { $ref: "#/components/schemas/FlowStep" } }
-        createdAt: { type: string, format: date-time }
-        updatedAt: { type: string, format: date-time }
     GroupFlow:
       type: object
       required: [steps]
@@ -2456,26 +2305,14 @@ components:
           allOf: [{ $ref: "#/components/schemas/Flow" }]
         custom: { type: boolean }
         errors: { type: array, items: { type: string } }
-    FlowDraft:
-      type: object
-      properties:
-        id: { type: string }
-        status: { type: string, enum: [drafting, ready, failed] }
-        runId: { type: string }
-        attempt: { type: integer }
-        flow: { $ref: "#/components/schemas/Flow" }
-        notes: { type: string }
-        errors: { type: array, items: { type: string } }
-        error: { type: string }
     GroupFlowDraft:
       type: object
       properties:
         status: { type: string, enum: [drafting, ready, failed] }
         runId: { type: string }
         attempt: { type: integer }
-        flow: { $ref: "#/components/schemas/GroupFlow" }
         spec: { $ref: "#/components/schemas/Flow" }
-        notes: { type: string, description: The lead's explanation of the draft }
+        notes: { type: string, description: The drafter's explanation of the draft }
         errors: { type: array, items: { type: string }, description: Checks the final draft still fails }
         error: { type: string }
     GroupMemory:
@@ -2490,10 +2327,9 @@ components:
       type: object
       properties:
         id: { type: string }
-        groupId: { type: string, description: Empty for a flow run with agents }
-        flowId: { type: string, description: "The saved flow or template a run without a group started from" }
-        spec: { $ref: "#/components/schemas/Flow", description: The steps a run without a group follows }
-        slots: { type: object, additionalProperties: { type: string }, description: The agent filling each slot }
+        groupId: { type: string }
+        spec: { $ref: "#/components/schemas/Flow", description: "The group's own flow, copied when the run started; empty for a run on an older flow" }
+        slots: { type: object, additionalProperties: { type: string }, description: The member filling each slot of spec }
         taskId: { type: string }
         status: { type: string, enum: [running, succeeded, failed, cancelled] }
         phase: { type: string, enum: [plan, confirm, work, review, summary] }
@@ -2716,15 +2552,6 @@ components:
         assignee: { type: string }
         agentId: { type: string, description: Ignored when groupId is set }
         groupId: { type: string }
-        flowId:
-          type: string
-          description: >-
-            For an agent rule: a saved flow or template the agent takes the task through.
-            Ignored for a group, which works its own flow or the shared one it chose.
-        slots:
-          type: object
-          additionalProperties: { type: string }
-          description: Agents for the flow's other slots; the rule's agent fills the rest
         repo: { type: string, description: Repository the work is done in }
         autoDispatch: { type: boolean, description: Start working as soon as it is assigned }
         policy: { type: string, enum: [manual, conditional, always] }

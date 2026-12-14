@@ -44,8 +44,7 @@ type Server struct {
 	root http.Handler
 	// groupMu serializes group run steps: the loop and handlers both advance them.
 	groupMu sync.Mutex
-	// flowDrafts holds each group's latest flow draft by group id, and
-	// drafts of flows from a description by draft id. A draft
+	// flowDrafts holds each group's latest flow draft by group id. A draft
 	// is only a proposal, so losing it on restart costs a redraft.
 	flowDrafts   sync.Map
 	cfg          config.Config
@@ -346,20 +345,11 @@ func (s *Server) Router() http.Handler {
 		r.Post("/groups/{id}/memories", s.addGroupMemory)
 		r.Delete("/groups/{id}/memories/{memoryId}", s.deleteGroupMemory)
 		r.Get("/groups/{id}/flow", s.getGroupFlow)
-		r.Put("/groups/{id}/shared-flow", s.putGroupSharedFlow)
 		r.Put("/groups/{id}/own-flow", s.putGroupOwnFlow)
-		r.Post("/flows/draft", s.draftFlow)
-		r.Get("/flows/draft/{id}", s.getFlowDraft)
 		r.Put("/groups/{id}/flow", s.putGroupFlow)
 		r.Delete("/groups/{id}/flow", s.deleteGroupFlow)
 		r.Post("/groups/{id}/flow/draft", s.draftGroupFlow)
 		r.Get("/groups/{id}/flow/draft", s.getGroupFlowDraft)
-		r.Get("/flow-templates", s.listFlowTemplates)
-		r.Get("/flows", s.listFlows)
-		r.Post("/flows", s.createFlow)
-		r.Get("/flows/{id}", s.getFlow)
-		r.Put("/flows/{id}", s.updateFlow)
-		r.Delete("/flows/{id}", s.deleteFlow)
 		r.Get("/tasks/{id}/group-runs", s.listTaskGroupRuns)
 		r.Post("/tasks/{id}/group-runs", s.createGroupRun)
 		r.Post("/group-runs/{id}/cancel", s.cancelGroupRun)

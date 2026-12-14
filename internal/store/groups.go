@@ -32,14 +32,13 @@ func (s *Store) SetGroupFlow(ctx context.Context, id string, flow *domain.GroupF
 	return err
 }
 
-// SetGroupOwnFlow saves the group's own flow in the steps every flow uses,
-// and has the group work it rather than a shared one.
+// SetGroupOwnFlow saves the group's own flow in the steps every flow uses.
 func (s *Store) SetGroupOwnFlow(ctx context.Context, id string, flow domain.Flow) error {
 	raw, err := json.Marshal(domain.Flow{Steps: flow.Steps})
 	if err != nil {
 		return err
 	}
-	_, err = s.db.ExecContext(ctx, `UPDATE groups SET own_flow_json = ?, flow_json = '', flow_id = '', slots_json = '{}' WHERE id = ?`, string(raw), id)
+	_, err = s.db.ExecContext(ctx, `UPDATE groups SET own_flow_json = ?, flow_json = '' WHERE id = ?`, string(raw), id)
 	return err
 }
 
@@ -50,33 +49,6 @@ func ownFlowOf(raw string) *domain.Flow {
 		return nil
 	}
 	return &flow
-}
-
-// SetGroupSharedFlow has the group work a saved flow or a template, with
-// slots saying which member takes each slot. An empty flowID goes back to
-// the group's own flow.
-func (s *Store) SetGroupSharedFlow(ctx context.Context, id, flowID string, slots map[string]string) error {
-	if flowID == "" {
-		slots = nil
-	}
-	raw, err := json.Marshal(slots)
-	if err != nil {
-		return err
-	}
-	if slots == nil {
-		raw = []byte("{}")
-	}
-	_, err = s.db.ExecContext(ctx, `UPDATE groups SET flow_id = ?, slots_json = ? WHERE id = ?`, flowID, string(raw), id)
-	return err
-}
-
-// slotsOf reads stored slot fillings; unreadable ones count as none.
-func slotsOf(raw string) map[string]string {
-	var out map[string]string
-	if json.Unmarshal([]byte(raw), &out) != nil || len(out) == 0 {
-		return nil
-	}
-	return out
 }
 
 // groupFlowOf reads a stored flow. One that no longer parses is dropped, so
@@ -204,7 +176,6 @@ type groupRunState struct {
 	PublishError string                   `json:"publishError,omitempty"`
 	ApprovalNote string                   `json:"approvalNote,omitempty"`
 	HandoffJob   string                   `json:"handoffJobId,omitempty"`
-	FlowID       string                   `json:"flowId,omitempty"`
 	Spec         *domain.Flow             `json:"spec,omitempty"`
 	Slots        map[string]string        `json:"slots,omitempty"`
 }
@@ -216,7 +187,7 @@ func groupRunStateOf(r *domain.GroupRun) string {
 		Flow: r.Flow, Step: r.Step, Planned: r.Planned,
 		PublishJob: r.PublishJobID, PullRequest: r.PullRequest, PublishError: r.PublishError,
 		ApprovalNote: r.ApprovalNote, HandoffJob: r.HandoffJobID,
-		FlowID: r.FlowID, Spec: r.Spec, Slots: r.Slots,
+		Spec: r.Spec, Slots: r.Slots,
 	})
 	return string(raw)
 }
@@ -260,7 +231,7 @@ func scanGroupRun(row interface{ Scan(...any) error }) (*domain.GroupRun, error)
 	r.Flow, r.Step, r.Planned = st.Flow, st.Step, st.Planned
 	r.PublishJobID, r.PullRequest, r.PublishError = st.PublishJob, st.PullRequest, st.PublishError
 	r.ApprovalNote, r.HandoffJobID = st.ApprovalNote, st.HandoffJob
-	r.FlowID, r.Spec, r.Slots = st.FlowID, st.Spec, st.Slots
+	r.Spec, r.Slots = st.Spec, st.Slots
 	if r.Assignments == nil {
 		r.Assignments = []domain.GroupAssignment{}
 	}

@@ -3,7 +3,6 @@ package domain
 import (
 	"fmt"
 	"slices"
-	"time"
 )
 
 // Kinds of a flow step.
@@ -49,40 +48,7 @@ const (
 // the only ways back are a verdict or a person sending the flow to an earlier
 // step, a bounded number of times, so every flow ends.
 type Flow struct {
-	// A saved flow has an id, a workspace and a name; the flow a run copies
-	// keeps only its steps.
-	ID          string     `json:"id,omitempty"`
-	WorkspaceID string     `json:"workspaceId,omitempty"`
-	Name        string     `json:"name,omitempty"`
-	Description string     `json:"description,omitempty"`
-	Steps       []FlowStep `json:"steps"`
-	CreatedAt   time.Time  `json:"createdAt,omitzero"`
-	UpdatedAt   time.Time  `json:"updatedAt,omitzero"`
-}
-
-// Slots every template fills.
-const (
-	SlotImplementer = "implementer"
-)
-
-// FlowTemplates are the flows Tandemesh starts people with. They are copied,
-// never run by reference, so changing one later changes no saved flow.
-func FlowTemplates() []Flow {
-	return []Flow{
-		{ID: "one-agent", Name: "One agent", Description: "One agent does the task.", Steps: []FlowStep{
-			{ID: "work", Kind: FlowAgent, Slot: SlotImplementer},
-			{ID: "publish", Kind: FlowPublish},
-		}},
-		{ID: "work-and-review", Name: "Work and review", Description: "One agent does the task; another checks it in a fresh session and sends it back until it passes.", Steps: []FlowStep{
-			{ID: "work", Kind: FlowAgent, Slot: SlotImplementer},
-			{ID: "review", Kind: FlowAgent, Slot: SlotReviewer, Access: AccessRead, Result: ResultVerdict, Rounds: DefaultReviewRounds},
-			{ID: "publish", Kind: FlowPublish},
-		}},
-		{ID: "investigate", Name: "Investigate", Description: "One agent finds the cause or answers the question, and changes nothing.", Steps: []FlowStep{
-			{ID: "investigate", Kind: FlowAgent, Slot: SlotImplementer, Access: AccessRead},
-			{ID: "publish", Kind: FlowPublish},
-		}},
-	}
+	Steps []FlowStep `json:"steps"`
 }
 
 // Slots lists the slots the flow's agent steps name, in order.

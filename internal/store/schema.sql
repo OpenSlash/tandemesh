@@ -201,23 +201,8 @@ CREATE TABLE IF NOT EXISTS groups (
     description   TEXT NOT NULL DEFAULT '',
     flow_json     TEXT NOT NULL DEFAULT '',
     own_flow_json TEXT NOT NULL DEFAULT '',
-    flow_id       TEXT NOT NULL DEFAULT '',
-    slots_json    TEXT NOT NULL DEFAULT '{}',
     created_at_ms INTEGER NOT NULL
 );
-
--- Flows are how agents execute a task: saved steps people reuse. Runs copy
--- the steps they follow, so editing a flow changes no run under way.
-CREATE TABLE IF NOT EXISTS flows (
-    id            TEXT PRIMARY KEY,
-    workspace_id  TEXT NOT NULL,
-    name          TEXT NOT NULL,
-    description   TEXT NOT NULL DEFAULT '',
-    steps_json    TEXT NOT NULL DEFAULT '[]',
-    created_at_ms INTEGER NOT NULL,
-    updated_at_ms INTEGER NOT NULL
-);
-CREATE INDEX IF NOT EXISTS flows_workspace_idx ON flows(workspace_id);
 
 CREATE TABLE IF NOT EXISTS group_members (
     group_id      TEXT NOT NULL,
@@ -370,8 +355,6 @@ CREATE TABLE IF NOT EXISTS assignment_rules (
     assignee       TEXT NOT NULL DEFAULT '',
     agent_id       TEXT NOT NULL DEFAULT '',
     group_id       TEXT NOT NULL DEFAULT '',
-    flow_id        TEXT NOT NULL DEFAULT '',
-    slots_json     TEXT NOT NULL DEFAULT '{}',
     repo           TEXT NOT NULL DEFAULT '',
     auto_dispatch  INTEGER NOT NULL DEFAULT 0,
     policy         TEXT NOT NULL DEFAULT 'manual',

@@ -35,50 +35,20 @@ type team struct {
 	memories []*domain.GroupMemory
 	lead     string
 	reviewer string
-	// slots fills a flow's slots for a run without a group, in the order
-	// the flow names them.
+	// slots fills the slots of the flow a run copied, in the order the
+	// flow names them.
 	slots map[string]string
 	order []string
-	// solo marks agents sharing a flow without a group: no charter, no
-	// roster of members, no lessons.
-	solo bool
 }
 
-// runTeam is who does a run's steps: its group, or the agents filling the
-// slots of a flow started without one.
+// runTeam is the group doing a run's steps, with the members filling the
+// slots of the flow the run copied.
 func (s *Server) runTeam(ctx context.Context, gr *domain.GroupRun) (*team, error) {
-	if gr.GroupID != "" {
-		t, err := s.loadTeam(ctx, gr.GroupID)
-		if err == nil && gr.Spec != nil {
-			t.slots, t.order = gr.Slots, gr.Spec.Slots()
-		}
-		return t, err
+	t, err := s.loadTeam(ctx, gr.GroupID)
+	if err == nil && gr.Spec != nil {
+		t.slots, t.order = gr.Slots, gr.Spec.Slots()
 	}
-	if gr.Spec == nil {
-		return nil, errors.New("the run has neither a group nor a flow")
-	}
-	t := &team{group: &domain.Group{}, agents: map[string]*domain.Agent{}, slots: gr.Slots, order: gr.Spec.Slots(), solo: true}
-	for _, slot := range t.order {
-		id := gr.Slots[slot]
-		if id == "" {
-			return nil, fmt.Errorf("no agent fills the slot %q", slot)
-		}
-		if t.member(id) != nil {
-			continue
-		}
-		t.members = append(t.members, &domain.GroupMember{AgentID: id, Role: slot})
-		if agent, _ := s.store.GetAgent(ctx, id); agent != nil {
-			t.agents[id] = agent
-		}
-	}
-	if len(t.members) == 0 {
-		return nil, errors.New("the flow has no agent")
-	}
-	t.lead = t.members[0].AgentID
-	if id := gr.Slots[domain.SlotImplementer]; id != "" {
-		t.lead = id
-	}
-	return t, nil
+	return t, err
 }
 
 // flowOf is the flow a run follows.
@@ -191,21 +161,9 @@ func (t *team) member(agentID string) *domain.GroupMember {
 }
 
 // brief is what every member reads first: who they are, the group's
-// instructions, the roster and what the group has learned. An agent working
-// alone reads nothing more than the task; agents sharing a flow without a
-// group learn who else takes part.
+// instructions, the roster and what the group has learned.
 func (t *team) brief(agentID, role string) string {
 	var b strings.Builder
-	if t.solo {
-		if len(t.members) <= 1 {
-			return ""
-		}
-		fmt.Fprintf(&b, "You are %s, the %s in a flow of agents taking this task in steps; each step reads what the earlier ones did.\nAgents in this flow:\n", t.name(agentID), role)
-		for _, slot := range t.order {
-			fmt.Fprintf(&b, "- %s: %s\n", t.name(t.slots[slot]), slot)
-		}
-		return b.String()
-	}
 	fmt.Fprintf(&b, "You are %s, the %s of the team %q.\n", t.name(agentID), role, t.group.Name)
 	if m := t.member(agentID); m != nil && strings.TrimSpace(m.Duty) != "" {
 		b.WriteString("Your duty in this team: " + strings.TrimSpace(m.Duty) + "\n")
@@ -242,15 +200,6 @@ func (t *team) brief(agentID, role string) string {
 }
 
 const memoryHint = "\nIf you learned something the team should remember on future tasks, end with one line per lesson starting with `MEMORY:`."
-
-// memoryHint asks a group's members for lessons; agents in a flow without a
-// group keep none.
-func (t *team) memoryHint() string {
-	if t.solo {
-		return ""
-	}
-	return memoryHint
-}
 
 // startGroupRun hands a task to a group. The group becomes the task's
 // executor; its lead decides who works on it.
@@ -295,7 +244,7 @@ func (s *Server) startGroupRun(ctx context.Context, task *domain.Task, groupID, 
 		Status: domain.GroupRunRunning, Repo: repo, Flow: flow,
 	}
 	if spec != nil {
-		gr.FlowID, gr.Spec, gr.Slots, gr.Phase = t.group.FlowID, spec, slots, phaseOf(spec.Steps[0])
+		gr.Spec, gr.Slots, gr.Phase = spec, slots, phaseOf(spec.Steps[0])
 	} else {
 		gr.Phase = flow.Steps[0].Kind
 	}
@@ -315,21 +264,12 @@ func (s *Server) startGroupRun(ctx context.Context, task *domain.Task, groupID, 
 
 var errGroupRunActive = errors.New("the group is already working on this task")
 
-// groupSpec is the flow a group works in the steps every flow uses: the
-// shared flow it chose or its own; nil for a group on a flow saved before
-// flows had slots, or on the default.
-func (s *Server) groupSpec(ctx context.Context, t *team) (*domain.Flow, map[string]string, error) {
-	var flow *domain.Flow
-	switch {
-	case t.group.FlowID != "":
-		shared, err := s.flowByID(ctx, t.group.WorkspaceID, t.group.FlowID)
-		if err != nil {
-			return nil, nil, fmt.Errorf("the group's flow: %w", err)
-		}
-		flow = shared
-	case t.group.OwnFlow != nil:
-		flow = t.group.OwnFlow
-	default:
+// groupSpec is the group's own flow in the steps every flow uses, with the
+// member filling each slot; nil for a group on a flow saved before flows had
+// slots, or on the default.
+func (s *Server) groupSpec(_ context.Context, t *team) (*domain.Flow, map[string]string, error) {
+	flow := t.group.OwnFlow
+	if flow == nil {
 		return nil, nil, nil
 	}
 	if errs := flow.Validate(); len(errs) > 0 {
@@ -339,22 +279,19 @@ func (s *Server) groupSpec(ctx context.Context, t *team) (*domain.Flow, map[stri
 	if err != nil {
 		return nil, nil, err
 	}
-	return &domain.Flow{Name: flow.Name, Steps: flow.Steps}, slots, nil
+	return &domain.Flow{Steps: flow.Steps}, slots, nil
 }
 
-// fillSlots names the member that takes each slot of a flow: the one the
-// group named, the member whose id is the slot, else the lead for lead or
-// the member whose role is the slot's name. A slot only verdicts use may
+// fillSlots names the member that takes each slot of a flow: the member
+// whose id is the slot, else the member whose role is the slot's name, or
+// the lead for lead. A slot only verdicts use may
 // stay empty: with no one to review, the review is passed over, as a group
 // without a reviewer always has.
 func (t *team) fillSlots(flow domain.Flow) (map[string]string, error) {
 	slots := map[string]string{}
 	for _, slot := range flow.Slots() {
-		id := t.group.Slots[slot]
-		if t.member(id) == nil {
-			id = ""
-		}
-		if id == "" && t.member(slot) != nil {
+		id := ""
+		if t.member(slot) != nil {
 			id = slot
 		}
 		for _, m := range t.members {
@@ -372,79 +309,6 @@ func (t *team) fillSlots(flow domain.Flow) (map[string]string, error) {
 		slots[slot] = id
 	}
 	return slots, nil
-}
-
-// flowByID finds a saved flow of the workspace, or a template by its id.
-func (s *Server) flowByID(ctx context.Context, workspaceID, id string) (*domain.Flow, error) {
-	for _, template := range domain.FlowTemplates() {
-		if template.ID == id {
-			return &template, nil
-		}
-	}
-	flow, err := s.store.GetFlow(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	if flow == nil || flow.WorkspaceID != workspaceID {
-		return nil, errors.New("flow not found in this workspace")
-	}
-	return flow, nil
-}
-
-// startFlowRun has agents work a task through a flow, without a group.
-// agentID fills every slot slots leaves empty, so one agent can run a flow
-// alone or with others in some of its slots.
-func (s *Server) startFlowRun(ctx context.Context, task *domain.Task, flow *domain.Flow, agentID string, slots map[string]string, repo string) (*domain.GroupRun, error) {
-	if errs := flow.Validate(); len(errs) > 0 {
-		return nil, fmt.Errorf("the flow is not valid: %s", strings.Join(errs, "; "))
-	}
-	filled := map[string]string{}
-	for _, slot := range flow.Slots() {
-		id := strings.TrimSpace(slots[slot])
-		if id == "" {
-			id = agentID
-		}
-		if id == "" {
-			return nil, fmt.Errorf("no agent fills the slot %q", slot)
-		}
-		if agent, _ := s.store.GetAgent(ctx, id); agent != nil && !s.agentInWorkspace(agent, task.WorkspaceID) {
-			return nil, fmt.Errorf("agent %s is not in this workspace", id)
-		}
-		filled[slot] = id
-	}
-	running, err := s.store.ListGroupRuns(ctx, task.ID, domain.GroupRunRunning)
-	if err != nil {
-		return nil, err
-	}
-	if len(running) > 0 {
-		return nil, errGroupRunActive
-	}
-	if task.WorkType == domain.WorkPullRequest {
-		checkout, err := pullRequestCheckout(task)
-		if err != nil {
-			return nil, err
-		}
-		repo = checkout.Repo
-	}
-	spec := &domain.Flow{Name: flow.Name, Steps: flow.Steps}
-	gr := &domain.GroupRun{
-		WorkspaceID: task.WorkspaceID, TaskID: task.ID, Status: domain.GroupRunRunning,
-		Phase: phaseOf(spec.Steps[0]), Repo: repo, FlowID: flow.ID, Spec: spec, Slots: filled,
-	}
-	if lead := filled[domain.SlotImplementer]; lead != "" {
-		if err := s.store.SetTaskAssignee(ctx, task.ID, lead); err != nil {
-			return nil, err
-		}
-		task.AssigneeAgentID, task.AssigneeGroupID = lead, ""
-	}
-	if err := s.store.CreateGroupRun(ctx, gr); err != nil {
-		return nil, err
-	}
-	s.advanceGroupRun(ctx, gr.ID)
-	if fresh, _ := s.store.GetGroupRun(ctx, gr.ID); fresh != nil {
-		return fresh, nil
-	}
-	return gr, nil
 }
 
 // GroupRunLoop advances group runs as their members' runs finish. Polling
@@ -1002,7 +866,7 @@ func (s *Server) stepWork(ctx context.Context, gr *domain.GroupRun, task *domain
 				prompt += reworkReport
 			}
 		}
-		prompt += t.memoryHint()
+		prompt += memoryHint
 		run, err := s.memberRun(ctx, gr, task, a.AgentID, role, prompt)
 		if errors.Is(err, errHandingOff) {
 			return false, nil
@@ -1098,7 +962,7 @@ func (s *Server) stepReview(ctx context.Context, gr *domain.GroupRun, task *doma
 		if err != nil {
 			return false, err
 		}
-		prompt := t.brief(reviewer, domain.RoleReviewer) + "\nTask:\n" + base + "\n" + approvalNote(gr) + "\nYour teammates' results:\n" + results + "\n" + reviewInstructions + t.memoryHint()
+		prompt := t.brief(reviewer, domain.RoleReviewer) + "\nTask:\n" + base + "\n" + approvalNote(gr) + "\nYour teammates' results:\n" + results + "\n" + reviewInstructions + memoryHint
 		run, err := s.memberRun(ctx, gr, task, reviewer, domain.RoleReviewer, prompt)
 		if errors.Is(err, errHandingOff) {
 			return false, nil
@@ -1216,7 +1080,7 @@ func (s *Server) stepSummary(ctx context.Context, gr *domain.GroupRun, task *dom
 		if gr.Repo != "" && flowOf(gr).OpensPullRequest() {
 			prompt += "\nThis becomes the pull request's description: " + reportHint
 		}
-		prompt += t.memoryHint()
+		prompt += memoryHint
 		run, err := s.memberRun(ctx, gr, task, author, domain.RoleLead, prompt)
 		if errors.Is(err, errHandingOff) {
 			return false, nil
@@ -1407,38 +1271,18 @@ func (s *Server) createGroupRun(w http.ResponseWriter, r *http.Request) {
 		GroupID string `json:"groupId"`
 		Repo    string `json:"repo"`
 		Prompt  string `json:"prompt"`
-		// FlowID runs a flow without a group: AgentID fills every slot
-		// Slots leaves empty.
-		FlowID  string            `json:"flowId"`
-		AgentID string            `json:"agentId"`
-		Slots   map[string]string `json:"slots"`
 	}
 	if err := decodeJSON(w, r, &req); err != nil {
 		writeErr(w, http.StatusBadRequest, "E_BODY", err.Error())
 		return
 	}
-	var (
-		group *domain.Group
-		flow  *domain.Flow
-	)
-	if req.FlowID != "" {
-		if req.GroupID != "" {
-			writeErr(w, http.StatusBadRequest, "E_FLOW", "a group works in its own flow; start a flow with agents instead")
-			return
-		}
-		if flow, err = s.flowByID(r.Context(), task.WorkspaceID, req.FlowID); err != nil {
-			writeErr(w, http.StatusBadRequest, "E_FLOW", err.Error())
-			return
-		}
-	} else {
-		if req.GroupID == "" {
-			req.GroupID = task.AssigneeGroupID
-		}
-		group, err = s.store.GetGroup(r.Context(), req.GroupID)
-		if err != nil || group == nil || group.WorkspaceID != task.WorkspaceID {
-			writeErr(w, http.StatusBadRequest, "E_GROUP", "group not found in this workspace")
-			return
-		}
+	if req.GroupID == "" {
+		req.GroupID = task.AssigneeGroupID
+	}
+	group, err := s.store.GetGroup(r.Context(), req.GroupID)
+	if err != nil || group == nil || group.WorkspaceID != task.WorkspaceID {
+		writeErr(w, http.StatusBadRequest, "E_GROUP", "group not found in this workspace")
+		return
 	}
 	if task.ActiveRuns > 0 {
 		writeErr(w, http.StatusConflict, "E_ACTIVE", "task is already running")
@@ -1450,12 +1294,7 @@ func (s *Server) createGroupRun(w http.ResponseWriter, r *http.Request) {
 	}
 	// On the task's notes every member reads it, in every step.
 	s.addTeamNote(r.Context(), task.ID, userOf(r), req.Prompt)
-	var gr *domain.GroupRun
-	if flow != nil {
-		gr, err = s.startFlowRun(r.Context(), task, flow, req.AgentID, req.Slots, req.Repo)
-	} else {
-		gr, err = s.startGroupRun(r.Context(), task, group.ID, req.Repo)
-	}
+	gr, err := s.startGroupRun(r.Context(), task, group.ID, req.Repo)
 	if errors.Is(err, errGroupRunActive) {
 		writeErr(w, http.StatusConflict, "E_ACTIVE", err.Error())
 		return

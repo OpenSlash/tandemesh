@@ -475,26 +475,22 @@ type ResourceBinding struct {
 }
 
 type AssignmentRule struct {
-	ID          string `json:"id"`
-	WorkspaceID string `json:"workspaceId"`
-	Name        string `json:"name"`
-	Provider    string `json:"provider"`
-	Instance    string `json:"instance"`
-	Label       string `json:"label"`
-	Author      string `json:"author"`
-	Assignee    string `json:"assignee"`
-	AgentID     string `json:"agentId"`
-	GroupID     string `json:"groupId"`
-	// FlowID has the agent take the task through a flow, with Slots naming
-	// the agents for its other slots; the agent fills the rest.
-	FlowID       string            `json:"flowId,omitempty"`
-	Slots        map[string]string `json:"slots,omitempty"`
-	Repo         string            `json:"repo"`
-	AutoDispatch bool              `json:"autoDispatch"`
-	Policy       string            `json:"policy"`
-	Enabled      bool              `json:"enabled"`
-	Priority     int               `json:"priority"`
-	CreatedAt    time.Time         `json:"createdAt"`
+	ID           string    `json:"id"`
+	WorkspaceID  string    `json:"workspaceId"`
+	Name         string    `json:"name"`
+	Provider     string    `json:"provider"`
+	Instance     string    `json:"instance"`
+	Label        string    `json:"label"`
+	Author       string    `json:"author"`
+	Assignee     string    `json:"assignee"`
+	AgentID      string    `json:"agentId"`
+	GroupID      string    `json:"groupId"`
+	Repo         string    `json:"repo"`
+	AutoDispatch bool      `json:"autoDispatch"`
+	Policy       string    `json:"policy"`
+	Enabled      bool      `json:"enabled"`
+	Priority     int       `json:"priority"`
+	CreatedAt    time.Time `json:"createdAt"`
 }
 
 // Connection statuses.
@@ -755,12 +751,8 @@ type Group struct {
 	Flow *GroupFlow `json:"flow,omitempty"`
 	// OwnFlow is the group's own flow in the steps every flow uses. It
 	// replaces Flow once the group saves its flow again.
-	OwnFlow *Flow `json:"ownFlow,omitempty"`
-	// FlowID has the group work a saved flow or a template instead, with
-	// Slots naming the member that takes each of its slots.
-	FlowID    string            `json:"flowId,omitempty"`
-	Slots     map[string]string `json:"slots,omitempty"`
-	CreatedAt time.Time         `json:"createdAt"`
+	OwnFlow   *Flow     `json:"ownFlow,omitempty"`
+	CreatedAt time.Time `json:"createdAt"`
 }
 
 // GroupMember links an agent to a group with a role. A group has at most one
@@ -849,10 +841,9 @@ type GroupRun struct {
 	// Planned is the lead's plan: the parts each lead-assigned work step
 	// hands out.
 	Planned []GroupAssignment `json:"planned,omitempty"`
-	// FlowID is the saved flow a run without a group started from, and
-	// Spec the steps it copied; a group's run follows Flow. Slots says
-	// which agent fills each of Spec's slots.
-	FlowID    string            `json:"flowId,omitempty"`
+	// Spec is the group's own flow the run copied when it started; a run
+	// without it follows Flow. Slots says which member fills each of
+	// Spec's slots.
 	Spec      *Flow             `json:"spec,omitempty"`
 	Slots     map[string]string `json:"slots,omitempty"`
 	CreatedAt time.Time         `json:"createdAt"`

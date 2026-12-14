@@ -115,16 +115,3 @@ func TestFlowValidation(t *testing.T) {
 	}
 }
 
-func TestTemplatesAreValid(t *testing.T) {
-	for _, flow := range FlowTemplates() {
-		if errs := flow.Validate(); len(errs) > 0 {
-			t.Errorf("%s: %v", flow.ID, errs)
-		}
-		if flow.OpensPullRequest() || flow.Comments() {
-			t.Errorf("%s publishes; people turn that on", flow.ID)
-		}
-	}
-	if got := FlowTemplates()[1].Slots(); !reflect.DeepEqual(got, []string{SlotImplementer, SlotReviewer}) {
-		t.Fatalf("slots = %v", got)
-	}
-}
