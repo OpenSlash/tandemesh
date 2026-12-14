@@ -3,6 +3,7 @@ import { LANGUAGES, useI18n, type Lang } from '../lib/i18n'
 import { useWorkspace } from '../lib/workspace'
 import { useTheme, type Theme } from '../lib/theme'
 import { cn } from '../lib/utils'
+import { Picker } from '../components/ui/select'
 
 export default function SettingsAppearancePage() {
   const { lang, setLang, t } = useI18n()
@@ -49,23 +50,13 @@ export default function SettingsAppearancePage() {
           <h2 className="text-[13px] font-medium">{t('settings.language')}</h2>
         </div>
         <p className="mt-1 text-[11.5px] text-muted">{t('settings.languageHint')}</p>
-        <div className="mt-3 flex gap-2">
-          {(Object.keys(LANGUAGES) as Lang[]).map((code) => (
-            <button
-              key={code}
-              onClick={() => setLang(code)}
-              className={cn(
-                'flex h-8 items-center gap-2 rounded-md border px-3 text-[12.5px]',
-                lang === code
-                  ? 'border-accent2/60 bg-panel2 text-fg'
-                  : 'border-line2 text-muted hover:text-fg',
-              )}
-            >
-              {LANGUAGES[code].name}
-              {lang === code && <Check className="h-3.5 w-3.5 text-accent2" />}
-            </button>
-          ))}
-        </div>
+        <Picker
+          className="mt-3 w-[220px]"
+          ariaLabel={t('settings.language')}
+          value={lang}
+          options={(Object.keys(LANGUAGES) as Lang[]).map((code) => ({ value: code, label: LANGUAGES[code].name }))}
+          onChange={(code) => setLang(code as Lang)}
+        />
       </section>
 
       <section className="mt-4 rounded-lg border border-line bg-panel/40 p-4">
