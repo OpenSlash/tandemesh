@@ -13,6 +13,7 @@ func TestMatchLanguage(t *testing.T) {
 		"zh_Hant_TW":  "zh-Hant",
 		"zh-HK":       "zh-Hant",
 		"ja_JP.UTF-8": "ja",
+		"ko-KR":       "ko",
 		"sw-KE":       "en",
 		"":            "en",
 	} {

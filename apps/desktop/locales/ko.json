@@ -1,0 +1,17 @@
+{
+  "show": "{product} 보기",
+  "checkUpdates": "업데이트 확인",
+  "autostart": "로그인할 때 시작",
+  "quit": "종료",
+  "noSelfUpdate": "이 빌드는 자동으로 업데이트되지 않아요.",
+  "checkFailed": "업데이트 확인 실패",
+  "latest": "최신 버전이에요.",
+  "available": "버전 {new}을(를) 사용할 수 있어요. 현재 버전은 {current}이에요.",
+  "updateTitle": "{product} 업데이트",
+  "updateNow": "업데이트하고 다시 시작",
+  "later": "나중에",
+  "startup.starting": "시작하는 중…",
+  "startup.failed": "시작할 수 없어요",
+  "startup.retry": "다시 시도",
+  "startup.quit": "종료"
+}
