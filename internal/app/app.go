@@ -131,7 +131,6 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger) (*App, error)
 	}
 	go wb.Run(runCtx)
 	go connections.New(st, registry, vault, log).Run(runCtx)
-	go automation.New(st, log).Run(runCtx)
 
 	sch := scheduler.New(st, h, cfg.LeaseTTL, cfg.MaxAttempts, log)
 	sch.SetLimits(cfg.MaxActivePerWorkspace, cfg.MaxActivePerAgent)
@@ -140,6 +139,9 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger) (*App, error)
 
 	server := api.New(cfg, st, sch, h, registry, vault, log)
 	sch.SetRequeueHook(server.AnnounceRequeued)
+	automations := automation.New(st, log)
+	automations.StartGroup = server.StartAutomationGroup
+	go automations.Run(runCtx)
 	go sch.Run(runCtx)
 	// Refresh uses the same OAuth apps as sign-in, including ones saved in the UI.
 	vault.RefreshClient = server.OAuthRefreshClient

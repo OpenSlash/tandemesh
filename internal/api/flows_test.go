@@ -328,3 +328,59 @@ func TestDescriptionDraftsAFlowTheChecksAccept(t *testing.T) {
 		t.Fatalf("ready = %+v", ready)
 	}
 }
+
+func TestScheduledAutomationHandsItsTaskToAGroup(t *testing.T) {
+	ts, st, _ := newGroupTestServer(t)
+	ctx := t.Context()
+	group := groupWithMembers(t, ts.URL, [2]string{"claude", "lead"}, [2]string{"codex", "implementer"})
+	if status, _ := doAs[any](t, http.MethodPost, ts.URL+"/api/v1/automations", "", map[string]any{
+		"kind": "schedule", "name": "Nightly", "schedule": "0 3 * * *", "groupId": "grp_missing", "prompt": "x",
+	}); status != http.StatusBadRequest {
+		t.Fatalf("a missing group: %d", status)
+	}
+	auto := postJSON[unifiedAutomation](t, ts.URL+"/api/v1/automations", map[string]any{
+		"kind": "schedule", "name": "Weekly dependencies", "schedule": "0 9 * * 1", "groupId": group.ID, "prompt": "Check for dependency updates.",
+	})
+	if auto.GroupID != group.ID || auto.AgentID != "" {
+		t.Fatalf("automation = %+v", auto)
+	}
+	status, run := doAs[domain.Run](t, http.MethodPost, ts.URL+"/api/v1/automations/"+auto.ID+"/run", "", nil)
+	if status != http.StatusAccepted || run.AgentID != "claude" || run.TaskID == "" {
+		t.Fatalf("run now: %d %+v", status, run)
+	}
+	task, _ := st.GetTask(ctx, run.TaskID)
+	if task.Title != "Weekly dependencies" || task.Body != "Check for dependency updates." || !strings.Contains(run.Prompt, "Check for dependency updates.") {
+		t.Fatalf("task = %q %q, plan prompt = %q", task.Title, task.Body, run.Prompt)
+	}
+	if runs, _ := st.ListGroupRuns(ctx, task.ID, domain.GroupRunRunning); len(runs) != 1 || runs[0].GroupID != group.ID {
+		t.Fatalf("group runs = %+v", runs)
+	}
+	// The same automation again, while the group still works on it, does not start twice.
+	if status, _ := doAs[any](t, http.MethodPost, ts.URL+"/api/v1/automations/"+auto.ID+"/run", "", nil); status == http.StatusAccepted {
+		t.Fatal("started a second group run on the same task")
+	}
+}
+
+func TestEventAutomationHandsTheEventToAGroup(t *testing.T) {
+	ts, st, _ := newGroupTestServer(t)
+	ctx := t.Context()
+	group := groupWithMembers(t, ts.URL, [2]string{"claude", "lead"}, [2]string{"codex", "implementer"})
+	if err := st.UpsertAutomation(ctx, &domain.Automation{
+		ID: "auto_group", WorkspaceID: "ws_default", Provider: "github", Instance: "acme/api", GroupID: group.ID,
+		TriggerKind: domain.TriggerLabel, TriggerValue: "agent:fix", Prompt: "Add a regression test.", Enabled: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	resp, err := http.Post(ts.URL+"/webhooks/github/auto_group", "application/json", strings.NewReader(issuePayload))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusAccepted {
+		t.Fatalf("status = %d", resp.StatusCode)
+	}
+	runs, _ := st.ListRuns(ctx, "", "", 10)
+	if len(runs) != 1 || runs[0].AgentID != "claude" || !strings.Contains(runs[0].Prompt, "Add a regression test.") || !strings.Contains(runs[0].Prompt, "flaky test") {
+		t.Fatalf("runs = %+v", runs)
+	}
+}

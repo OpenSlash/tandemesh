@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
@@ -367,7 +368,7 @@ func (s *Server) startAutomationRun(ctx context.Context, automation *domain.Auto
 	if skip := automationSkip(automation, in); skip != "" {
 		return "dropped", skip, "", nil
 	}
-	if strings.TrimSpace(automation.AgentID) == "" && (task == nil || task.AssigneeAgentID == "") {
+	if automation.GroupID == "" && strings.TrimSpace(automation.AgentID) == "" && (task == nil || task.AssigneeAgentID == "") {
 		return "synced", "NO_AGENT", "", nil
 	}
 	ev, work := in.ev, in.work
@@ -390,6 +391,9 @@ func (s *Server) startAutomationRun(ctx context.Context, automation *domain.Auto
 	}
 	if !claimed {
 		return "deduped", "", "", nil
+	}
+	if automation.GroupID != "" {
+		return s.handEventToGroup(ctx, automation, in, task, prompt, remote)
 	}
 	agentID := automation.AgentID
 	if task != nil && task.AssigneeAgentID != "" {
@@ -430,4 +434,31 @@ func (s *Server) startAutomationRun(ctx context.Context, automation *domain.Auto
 		"work":       work.ID,
 	})
 	return "accepted", "", id, nil
+}
+
+// handEventToGroup has the automation's group take the event: its task when
+// it has one, with the automation's prompt and any comment as a team note,
+// or else the automation's own task, which asks what the event asks.
+func (s *Server) handEventToGroup(ctx context.Context, automation *domain.Automation, in inboundEvent, task *domain.Task, prompt, remote string) (status, reason, runID string, err error) {
+	ask := strings.TrimSpace(automation.Prompt)
+	if task == nil {
+		ask = strings.TrimSpace(ask + "\n\n" + prompt)
+	} else if in.ev.Kind == "comment" {
+		ask = strings.TrimSpace(ask + "\n\n" + prompt)
+	}
+	run, err := s.startAutomationGroup(ctx, automation, task, ask)
+	if errors.Is(err, errGroupRunActive) {
+		return "dropped", "GROUP_BUSY", "", nil
+	}
+	if err != nil {
+		return "", "", "", err
+	}
+	_ = s.store.Audit(ctx, in.ev.Actor, "webhook."+automation.Provider, automation.GroupID, remote, map[string]any{
+		"automation": automation.ID,
+		"work":       in.work.ID,
+	})
+	if run == nil {
+		return "accepted", "", "", nil
+	}
+	return "accepted", "", run.ID, nil
 }

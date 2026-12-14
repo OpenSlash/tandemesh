@@ -40,6 +40,9 @@ type Runner struct {
 	Store *store.Store
 	Log   *slog.Logger
 	Now   func() time.Time
+	// StartGroup hands an automation to its group, which takes it through
+	// its flow. Without it, group automations fail to start.
+	StartGroup func(ctx context.Context, a *domain.Automation) (*domain.Run, error)
 }
 
 // New creates a runner.
@@ -92,7 +95,7 @@ func (r *Runner) Tick(ctx context.Context) (int, error) {
 				continue
 			}
 		}
-		if _, err := StartRun(ctx, r.Store, a, now); err != nil {
+		if _, err := r.start(ctx, a, now); err != nil {
 			var pre *PrecheckError
 			if errors.As(err, &pre) {
 				r.Log.Warn("automation precheck failed", "automation", a.ID, "err", err)
@@ -109,6 +112,20 @@ func (r *Runner) Tick(ctx context.Context) (int, error) {
 		started++
 	}
 	return started, nil
+}
+
+// start starts the automation's run, or hands it to its group.
+func (r *Runner) start(ctx context.Context, a *domain.Automation, now time.Time) (*domain.Run, error) {
+	if a.GroupID == "" {
+		return StartRun(ctx, r.Store, a, now)
+	}
+	if err := RunPrecheck(ctx, a); err != nil {
+		return nil, err
+	}
+	if r.StartGroup == nil {
+		return nil, errors.New("groups cannot take automations here")
+	}
+	return r.StartGroup(ctx, a)
 }
 
 // RunPrecheck executes the optional precheck command.

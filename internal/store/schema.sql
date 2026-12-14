@@ -513,6 +513,7 @@ CREATE TABLE IF NOT EXISTS automations (
     connection_id TEXT NOT NULL DEFAULT '',
     priority      INTEGER NOT NULL DEFAULT 0,
     agent_id      TEXT NOT NULL,
+    group_id      TEXT NOT NULL DEFAULT '',
     repo          TEXT NOT NULL DEFAULT '',
     base          TEXT NOT NULL DEFAULT 'main',
     prompt        TEXT NOT NULL DEFAULT '',

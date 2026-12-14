@@ -220,6 +220,7 @@ func (s *Store) Migrate(ctx context.Context) error {
 		`ALTER TABLE groups ADD COLUMN own_flow_json TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE assignment_rules ADD COLUMN flow_id TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE assignment_rules ADD COLUMN slots_json TEXT NOT NULL DEFAULT '{}'`,
+		`ALTER TABLE automations ADD COLUMN group_id TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE workspaces ADD COLUMN instructions TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE tasks ADD COLUMN head_branch TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE tasks ADD COLUMN head_repo TEXT NOT NULL DEFAULT ''`,
@@ -2218,7 +2219,7 @@ func (s *Store) DeleteCredential(ctx context.Context, provider, subject string) 
 }
 
 const automationColumns = `id, workspace_id, name, schedule, provider, instance, trigger_kind, trigger_value,
-	writeback_json, state_map, connection_id, priority, agent_id, repo, base, prompt, enabled, precheck,
+	writeback_json, state_map, connection_id, priority, agent_id, group_id, repo, base, prompt, enabled, precheck,
 	missed_grace_secs, session_id, reuse_session, last_status, last_error, next_run_ms, last_run_ms, created_at_ms, created_by`
 
 // UpsertAutomation creates or replaces a scheduled or event automation.
@@ -2248,23 +2249,23 @@ func (s *Store) UpsertAutomation(ctx context.Context, a *domain.Automation) erro
 	}
 	_, err := s.db.ExecContext(ctx, `INSERT INTO automations
 		(id, workspace_id, name, schedule, provider, instance, trigger_kind, trigger_value,
-		 writeback_json, state_map, connection_id, priority, agent_id, repo, base, prompt, enabled, precheck,
+		 writeback_json, state_map, connection_id, priority, agent_id, group_id, repo, base, prompt, enabled, precheck,
 		 missed_grace_secs, session_id, reuse_session, last_status, last_error, next_run_ms, last_run_ms, created_at_ms, created_by)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 		ON CONFLICT(id) DO UPDATE SET
 			name = excluded.name, schedule = excluded.schedule,
 			provider = excluded.provider, instance = excluded.instance,
 			trigger_kind = excluded.trigger_kind, trigger_value = excluded.trigger_value,
 			writeback_json = excluded.writeback_json, state_map = excluded.state_map,
 			connection_id = excluded.connection_id, priority = excluded.priority,
-			agent_id = excluded.agent_id, repo = excluded.repo, base = excluded.base, prompt = excluded.prompt,
+			agent_id = excluded.agent_id, group_id = excluded.group_id, repo = excluded.repo, base = excluded.base, prompt = excluded.prompt,
 			enabled = excluded.enabled, precheck = excluded.precheck, missed_grace_secs = excluded.missed_grace_secs,
 			session_id = excluded.session_id, reuse_session = excluded.reuse_session,
 			last_status = excluded.last_status, last_error = excluded.last_error,
 			next_run_ms = excluded.next_run_ms, last_run_ms = excluded.last_run_ms`,
 		a.ID, a.WorkspaceID, a.Name, a.Schedule, a.Provider, a.Instance, a.TriggerKind, a.TriggerValue,
 		string(writeback), string(stateMap), a.ConnectionID, a.Priority,
-		a.AgentID, a.Repo, a.Base, a.Prompt, enabled, a.Precheck,
+		a.AgentID, a.GroupID, a.Repo, a.Base, a.Prompt, enabled, a.Precheck,
 		a.MissedGraceSeconds, a.SessionID, reuse, a.LastStatus, a.LastError, next, last, ms(a.CreatedAt), a.CreatedBy)
 	return err
 }
@@ -2366,7 +2367,7 @@ func scanAutomation(sc interface{ Scan(...any) error }) (*domain.Automation, err
 	)
 	if err := sc.Scan(&a.ID, &a.WorkspaceID, &a.Name, &a.Schedule, &a.Provider, &a.Instance,
 		&a.TriggerKind, &a.TriggerValue, &writeback, &stateMap, &a.ConnectionID, &a.Priority,
-		&a.AgentID, &a.Repo, &a.Base, &a.Prompt, &enabled,
+		&a.AgentID, &a.GroupID, &a.Repo, &a.Base, &a.Prompt, &enabled,
 		&a.Precheck, &a.MissedGraceSeconds, &a.SessionID, &reuse, &a.LastStatus, &a.LastError, &next, &last, &created, &a.CreatedBy); err != nil {
 		if err == sql.ErrNoRows {
 			return nil, nil

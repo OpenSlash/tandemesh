@@ -2686,6 +2686,7 @@ components:
         name: { type: string }
         enabled: { type: boolean }
         agentId: { type: string }
+        groupId: { type: string, description: "A group takes the work through its flow instead: the event's task, or the automation's own task with the prompt. agentId is then empty." }
         schedule: { type: string, description: Standard 5-field cron }
         provider: { type: string }
         instance: { type: string }
@@ -2738,6 +2739,7 @@ components:
         name: { type: string }
         schedule: { type: string }
         agentId: { type: string }
+        groupId: { type: string, description: "A group takes the work through its flow instead: the event's task, or the automation's own task with the prompt. agentId is then empty." }
         repo: { type: string }
         base: { type: string }
         prompt: { type: string }

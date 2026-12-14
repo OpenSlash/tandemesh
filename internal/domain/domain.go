@@ -524,33 +524,36 @@ type Writeback struct {
 
 // Automation is a unified scheduled or event-triggered agent action.
 type Automation struct {
-	ID                 string            `json:"id"`
-	WorkspaceID        string            `json:"workspaceId"`
-	Name               string            `json:"name"`
-	Schedule           string            `json:"schedule,omitempty"`
-	Provider           string            `json:"provider,omitempty"`
-	Instance           string            `json:"instance,omitempty"`
-	TriggerKind        string            `json:"triggerKind,omitempty"`
-	TriggerValue       string            `json:"triggerValue,omitempty"`
-	Writeback          map[string]any    `json:"writeback,omitempty"`
-	StateMap           map[string]string `json:"stateMap,omitempty"`
-	ConnectionID       string            `json:"connectionId,omitempty"`
-	Priority           int               `json:"priority,omitempty"`
-	AgentID            string            `json:"agentId"`
-	Repo               string            `json:"repo"`
-	Base               string            `json:"base"`
-	Prompt             string            `json:"prompt"`
-	Enabled            bool              `json:"enabled"`
-	Precheck           string            `json:"precheck,omitempty"`
-	MissedGraceSeconds int               `json:"missedGraceSeconds"`
-	SessionID          string            `json:"sessionId,omitempty"`
-	ReuseSession       bool              `json:"reuseSession"`
-	LastStatus         string            `json:"lastStatus,omitempty"`
-	LastError          string            `json:"lastError,omitempty"`
-	CreatedBy          string            `json:"createdBy,omitempty"`
-	NextRun            *time.Time        `json:"nextRun,omitempty"`
-	LastRun            *time.Time        `json:"lastRun,omitempty"`
-	CreatedAt          time.Time         `json:"createdAt"`
+	ID           string            `json:"id"`
+	WorkspaceID  string            `json:"workspaceId"`
+	Name         string            `json:"name"`
+	Schedule     string            `json:"schedule,omitempty"`
+	Provider     string            `json:"provider,omitempty"`
+	Instance     string            `json:"instance,omitempty"`
+	TriggerKind  string            `json:"triggerKind,omitempty"`
+	TriggerValue string            `json:"triggerValue,omitempty"`
+	Writeback    map[string]any    `json:"writeback,omitempty"`
+	StateMap     map[string]string `json:"stateMap,omitempty"`
+	ConnectionID string            `json:"connectionId,omitempty"`
+	Priority     int               `json:"priority,omitempty"`
+	AgentID      string            `json:"agentId"`
+	// GroupID hands the work to a group instead, which takes it through its
+	// flow: the event's task, or the automation's own task with the prompt.
+	GroupID            string     `json:"groupId,omitempty"`
+	Repo               string     `json:"repo"`
+	Base               string     `json:"base"`
+	Prompt             string     `json:"prompt"`
+	Enabled            bool       `json:"enabled"`
+	Precheck           string     `json:"precheck,omitempty"`
+	MissedGraceSeconds int        `json:"missedGraceSeconds"`
+	SessionID          string     `json:"sessionId,omitempty"`
+	ReuseSession       bool       `json:"reuseSession"`
+	LastStatus         string     `json:"lastStatus,omitempty"`
+	LastError          string     `json:"lastError,omitempty"`
+	CreatedBy          string     `json:"createdBy,omitempty"`
+	NextRun            *time.Time `json:"nextRun,omitempty"`
+	LastRun            *time.Time `json:"lastRun,omitempty"`
+	CreatedAt          time.Time  `json:"createdAt"`
 }
 
 // Task is the projection of an external work item. The source system remains

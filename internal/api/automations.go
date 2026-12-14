@@ -1,7 +1,9 @@
 package api
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"net/http"
 	"strings"
@@ -21,6 +23,7 @@ type automationRequest struct {
 	Name               string            `json:"name"`
 	Schedule           string            `json:"schedule"`
 	AgentID            string            `json:"agentId"`
+	GroupID            *string           `json:"groupId"`
 	Repo               *string           `json:"repo"`
 	Base               *string           `json:"base"`
 	Prompt             *string           `json:"prompt"`
@@ -57,20 +60,13 @@ func (s *Server) createAutomation(w http.ResponseWriter, r *http.Request) {
 	if req.Enabled != nil {
 		enabled = *req.Enabled
 	}
-	if req.AgentID == "" {
-		req.AgentID = "claude"
-	}
 	if req.WorkspaceID == "" {
 		req.WorkspaceID = "ws_default"
 	}
 	if !s.requireWorkspace(w, r, req.WorkspaceID) {
 		return
 	}
-	if agent, err := s.store.GetAgent(r.Context(), req.AgentID); err != nil {
-		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
-		return
-	} else if agent != nil && !s.agentInWorkspace(agent, req.WorkspaceID) {
-		writeErr(w, http.StatusBadRequest, "E_AGENT", "agent is not in this workspace")
+	if !s.automationExecutor(w, r, req.WorkspaceID, &req) {
 		return
 	}
 	if strings.TrimSpace(derefString(req.Precheck)) != "" && !s.requireCommandAuthor(w, r, req.WorkspaceID) {
@@ -83,6 +79,7 @@ func (s *Server) createAutomation(w http.ResponseWriter, r *http.Request) {
 		Name:               req.Name,
 		Schedule:           req.Schedule,
 		AgentID:            req.AgentID,
+		GroupID:            derefString(req.GroupID),
 		Repo:               derefString(req.Repo),
 		Base:               derefString(req.Base),
 		Prompt:             derefString(req.Prompt),
@@ -143,15 +140,15 @@ func (s *Server) updateAutomation(w http.ResponseWriter, r *http.Request) {
 	if req.Name != "" {
 		a.Name = req.Name
 	}
-	if req.AgentID != "" && req.AgentID != a.AgentID {
-		if agent, err := s.store.GetAgent(r.Context(), req.AgentID); err != nil {
-			writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
-			return
-		} else if agent != nil && !s.agentInWorkspace(agent, a.WorkspaceID) {
-			writeErr(w, http.StatusBadRequest, "E_AGENT", "agent is not in this workspace")
+	if req.AgentID != "" || req.GroupID != nil {
+		if req.GroupID == nil && req.AgentID != "" {
+			empty := ""
+			req.GroupID = &empty
+		}
+		if !s.automationExecutor(w, r, a.WorkspaceID, &req) {
 			return
 		}
-		a.AgentID = req.AgentID
+		a.AgentID, a.GroupID = req.AgentID, derefString(req.GroupID)
 	}
 	for _, f := range []struct{ field, value *string }{
 		{&a.Repo, req.Repo}, {&a.Base, req.Base}, {&a.Prompt, req.Prompt},
@@ -257,7 +254,14 @@ func (s *Server) runAutomation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := time.Now().UTC()
-	run, err := automation.StartRun(r.Context(), s.store, a, now)
+	var run *domain.Run
+	if a.GroupID != "" {
+		if err = automation.RunPrecheck(r.Context(), a); err == nil {
+			run, err = s.StartAutomationGroup(r.Context(), a)
+		}
+	} else {
+		run, err = automation.StartRun(r.Context(), s.store, a, now)
+	}
 	if err != nil {
 		var pre *automation.PrecheckError
 		if errors.As(err, &pre) {
@@ -283,14 +287,7 @@ func (s *Server) createEventAutomation(w http.ResponseWriter, r *http.Request, r
 	if !s.requireWorkspace(w, r, req.WorkspaceID) {
 		return
 	}
-	if req.AgentID == "" {
-		req.AgentID = "claude"
-	}
-	if agent, err := s.store.GetAgent(r.Context(), req.AgentID); err != nil {
-		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
-		return
-	} else if agent != nil && !s.agentInWorkspace(agent, req.WorkspaceID) {
-		writeErr(w, http.StatusBadRequest, "E_AGENT", "agent is not in this workspace")
+	if !s.automationExecutor(w, r, req.WorkspaceID, &req) {
 		return
 	}
 	if req.TriggerKind == "" {
@@ -303,7 +300,7 @@ func (s *Server) createEventAutomation(w http.ResponseWriter, r *http.Request, r
 	automation := &domain.Automation{
 		ID: "auto_" + ulid.Make().String(), WorkspaceID: req.WorkspaceID,
 		Name: req.Name, Provider: req.Provider, Instance: derefString(req.Instance),
-		AgentID: req.AgentID, TriggerKind: req.TriggerKind, TriggerValue: derefString(req.TriggerValue),
+		AgentID: req.AgentID, GroupID: derefString(req.GroupID), TriggerKind: req.TriggerKind, TriggerValue: derefString(req.TriggerValue),
 		Writeback: req.Writeback, StateMap: req.StateMap, ConnectionID: req.ConnectionID,
 		Priority: req.Priority, Enabled: enabled, Base: "main", Prompt: derefString(req.Prompt),
 		CreatedAt: time.Now().UTC(), CreatedBy: s.actingUser(r),
@@ -313,6 +310,65 @@ func (s *Server) createEventAutomation(w http.ResponseWriter, r *http.Request, r
 		return
 	}
 	writeJSON(w, http.StatusCreated, automationView(automation))
+}
+
+// automationExecutor checks who takes an automation: a group when groupId
+// is set, else the agent, claude unless named. It answers the request when
+// neither is in the workspace.
+func (s *Server) automationExecutor(w http.ResponseWriter, r *http.Request, workspaceID string, req *automationRequest) bool {
+	if id := strings.TrimSpace(derefString(req.GroupID)); id != "" {
+		group, err := s.store.GetGroup(r.Context(), id)
+		if err != nil || group == nil || group.WorkspaceID != workspaceID {
+			writeErr(w, http.StatusBadRequest, "E_GROUP", "group not found in this workspace")
+			return false
+		}
+		req.GroupID, req.AgentID = &id, ""
+		return true
+	}
+	if req.AgentID == "" {
+		req.AgentID = "claude"
+	}
+	if agent, err := s.store.GetAgent(r.Context(), req.AgentID); err != nil {
+		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+		return false
+	} else if agent != nil && !s.agentInWorkspace(agent, workspaceID) {
+		writeErr(w, http.StatusBadRequest, "E_AGENT", "agent is not in this workspace")
+		return false
+	}
+	return true
+}
+
+// StartAutomationGroup hands an automation to its group. The group takes
+// the event's task through its flow with the automation's prompt as a team
+// note; without one, it takes the automation's own task, whose body is the
+// prompt. It returns the flow's first run.
+func (s *Server) StartAutomationGroup(ctx context.Context, a *domain.Automation) (*domain.Run, error) {
+	return s.startAutomationGroup(ctx, a, nil, a.Prompt)
+}
+
+// startAutomationGroup gives the group the task, with what the automation
+// asks as a team note; without a task, the automation's own task asks it.
+func (s *Server) startAutomationGroup(ctx context.Context, a *domain.Automation, task *domain.Task, ask string) (*domain.Run, error) {
+	note := ask
+	if task == nil {
+		note = ""
+		kind := "event"
+		if a.Schedule != "" {
+			kind = "schedule"
+		}
+		ref := domain.WorkRef{Provider: "automation", Instance: kind, Type: kind, ID: a.ID}
+		own, err := s.store.EnsureTaskIn(ctx, a.WorkspaceID, ref, domain.Snapshot{Title: a.Name, Body: ask})
+		if err != nil {
+			return nil, fmt.Errorf("the automation's task: %w", err)
+		}
+		task = own
+	}
+	s.addTeamNote(ctx, task.ID, "automation "+a.Name, note)
+	gr, err := s.startGroupRun(ctx, task, a.GroupID, a.Repo)
+	if err != nil {
+		return nil, err
+	}
+	return s.firstGroupRun(ctx, gr), nil
 }
 
 func derefString(v *string) string {
