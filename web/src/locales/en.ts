@@ -1085,7 +1085,6 @@ const en = {
   'flows.slotParts': 'Parts of the plan',
   'flows.personDetail': 'Approve or send back',
   'flows.personBack': 'Changes asked',
-  'flows.stepCount#one': '{count} step',
   'flows.hint': 'Steps run top to bottom. Only a person, or an agent that passes or sends back, can send the flow back to an earlier agent step, and only a set number of times.',
   'flows.kind.agent': 'Agent',
   'flows.kind.person': 'Person approves',
