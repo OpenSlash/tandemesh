@@ -1543,12 +1543,14 @@ paths:
         "422": { description: "E_FLOW: the flow failed its checks; error.errors lists every problem" }
   /api/v1/groups/{id}/flow/draft:
     post:
-      summary: Have the group's lead draft a flow from the charter
+      summary: Draft the group's flow from its charter
       description: >-
-        Starts a run of the lead that reads the saved charter and answers with a flow. The
-        draft is checked like a saved flow; a draft that fails goes back to the lead with the
-        problems, up to three attempts. A draft is never saved by itself: PUT the flow to keep it.
-        Drafts live in memory and are lost when the plane restarts.
+        Starts a run of the assistant, or of the group's lead when the assistant works in another
+        workspace or is not set up, that reads the saved charter and answers with a flow in
+        generic steps (spec). The draft is checked as PUT /groups/{id}/own-flow checks it; a
+        draft that fails goes back to the drafter with the problems, up to three attempts. A
+        draft is never saved by itself: PUT it to own-flow to keep it. Drafts live in memory and
+        are lost when the plane restarts.
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
       responses:

@@ -638,13 +638,25 @@ func TestCharterDraftsAFlowTheChecksAccept(t *testing.T) {
 	ts, st, _ := newGroupTestServer(t)
 	ctx := t.Context()
 	group := groupWithMembers(t, ts.URL, [2]string{"claude", "lead"}, [2]string{"codex", "implementer"}, [2]string{"gemini", "reviewer"})
-	draft := postJSON[flowDraft](t, ts.URL+"/api/v1/groups/"+group.ID+"/flow/draft", map[string]any{})
+	url := ts.URL + "/api/v1/groups/" + group.ID + "/flow/draft"
+	if draft := postJSON[flowDraft](t, url, map[string]any{}); draft.RunID == "" {
+		t.Fatalf("draft = %+v", draft)
+	} else if run, _ := st.GetRun(ctx, draft.RunID); run.AgentID != "claude" {
+		t.Fatalf("without an assistant the lead drafts, not %s", run.AgentID)
+	}
+
+	status, assistant := doAs[assistantResponse](t, http.MethodPut, ts.URL+"/api/v1/assistant", "", map[string]any{"backend": "claude"})
+	if status != http.StatusCreated || assistant.Agent == nil {
+		t.Fatalf("assistant: %d %+v", status, assistant)
+	}
+	draft := postJSON[flowDraft](t, url, map[string]any{})
 	first, _ := st.GetRun(ctx, draft.RunID)
-	if first.AgentID != "claude" || first.TaskID != "" || !strings.Contains(first.Prompt, "Ship small, tested changes.") || !strings.Contains(first.Prompt, "id codex, implementer") {
+	if first.AgentID != assistant.Agent.ID || first.TaskID != "" || !strings.Contains(first.Prompt, "Ship small, tested changes.") ||
+		!strings.Contains(first.Prompt, "id codex, implementer") || !strings.Contains(first.Prompt, `"result":"parts"`) {
 		t.Fatalf("draft run = %s task=%q %q", first.AgentID, first.TaskID, first.Prompt)
 	}
 	poll := func() flowDraft {
-		resp, err := http.Get(ts.URL + "/api/v1/groups/" + group.ID + "/flow/draft")
+		resp, err := http.Get(url)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -656,23 +668,23 @@ func TestCharterDraftsAFlowTheChecksAccept(t *testing.T) {
 		return out
 	}
 
-	finishRun(t, st, first.ID, domain.RunSucceeded, "Plan then work.\n```json\n"+`{"steps": [{"kind": "plan"}, {"kind": "work"}]}`+"\n```")
+	finishRun(t, st, first.ID, domain.RunSucceeded, "A security pass.\n```json\n"+`{"steps": [{"kind": "agent", "slot": "security"}]}`+"\n```")
 	retry := poll()
 	if retry.Status != "drafting" || retry.Attempt != 2 || retry.RunID == first.ID {
 		t.Fatalf("retry = %+v", retry)
 	}
 	second, _ := st.GetRun(ctx, retry.RunID)
-	if !strings.Contains(second.Prompt, "before a person confirms") {
+	if second.AgentID != assistant.Agent.ID || !strings.Contains(second.Prompt, `takes the slot "security"`) {
 		t.Fatalf("fix prompt lacks the problems: %q", second.Prompt)
 	}
 
-	finishRun(t, st, second.ID, domain.RunSucceeded, "Fixed.\n```json\n"+
-		`{"steps": [{"kind": "plan"}, {"kind": "confirm", "when": ["feature"]}, {"kind": "work"}, {"kind": "review", "maxRounds": 2}]}`+"\n```")
+	finishRun(t, st, second.ID, domain.RunSucceeded, "Fixed.\n```json\n"+`{"steps": [{"id": "work", "kind": "agent", "slot": "implementer"}, `+
+		`{"id": "review", "kind": "agent", "slot": "reviewer", "access": "read", "result": "verdict", "rounds": 2}, {"kind": "publish"}]}`+"\n```")
 	ready := poll()
-	if ready.Status != "ready" || len(ready.Errors) != 0 || ready.Flow == nil || len(ready.Flow.Steps) != 4 || ready.Notes != "Fixed." {
+	if ready.Status != "ready" || len(ready.Errors) != 0 || ready.Spec == nil || len(ready.Spec.Steps) != 3 || ready.Spec.Steps[2].ID != "step-3" || ready.Notes != "Fixed." {
 		t.Fatalf("ready = %+v", ready)
 	}
-	if g, _ := st.GetGroup(ctx, group.ID); g.Flow != nil {
+	if g, _ := st.GetGroup(ctx, group.ID); g.OwnFlow != nil || g.Flow != nil {
 		t.Fatal("a draft was saved without a person")
 	}
 }
