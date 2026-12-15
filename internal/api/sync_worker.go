@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/OpenSlash/tandemesh/internal/domain"
+	"github.com/OpenSlash/tandemesh/internal/store"
 	"github.com/OpenSlash/tandemesh/pkg/integration"
 )
 
@@ -93,7 +94,11 @@ func (s *Server) SyncConnections(ctx context.Context) int {
 func (s *Server) syncBinding(ctx context.Context, conn *domain.Connection, ad *integration.Integration, cred integration.Credential, binding *domain.ResourceBinding) int {
 	cred = s.accountCredential(ctx, conn.Provider, binding.AccountID, cred)
 	workspaceID := binding.WorkspaceID
-	cursor, _ := s.store.GetBindingSyncCursor(ctx, conn.ID, binding.ID)
+	cursor, err := s.store.GetBindingSyncCursor(ctx, conn.ID, binding.ID)
+	if err != nil {
+		s.log.Warn("read binding sync cursor", "binding", binding.ID, "err", err)
+		return 0
+	}
 	syncLimit := 100
 	if conn.Provider == "plane" || conn.Provider == "github" {
 		syncLimit = 500
@@ -118,8 +123,20 @@ func (s *Server) syncBinding(ctx context.Context, conn *domain.Connection, ad *i
 	}
 	stateMap := map[string]string{}
 	conflict := "platform"
+	var commentAutomations []*domain.Automation
 	if automations, err := s.store.ListAutomations(ctx, workspaceID); err == nil {
 		fallback := false
+		for _, automation := range automations {
+			if automation.ConnectionID != conn.ID {
+				continue
+			}
+			if conn.Provider == "plane" && binding.Enabled && automation.Enabled &&
+				automation.Schedule == "" && automation.TriggerKind == domain.TriggerComment &&
+				(automation.Instance == "" || domain.InstanceCovers(automation.Instance, binding.ExternalID) ||
+					domain.InstanceCovers(binding.ExternalID, automation.Instance)) {
+				commentAutomations = append(commentAutomations, automation)
+			}
+		}
 		for _, automation := range automations {
 			if automation.ConnectionID != conn.ID {
 				continue
@@ -137,13 +154,18 @@ func (s *Server) syncBinding(ctx context.Context, conn *domain.Connection, ad *i
 			}
 		}
 	}
+	if len(commentAutomations) > 0 && cursor.CommentAutomationSince.IsZero() {
+		// An upgraded binding may have historical comments it never imported.
+		cursor.CommentAutomationSince = time.Now().UTC()
+		if err := s.store.SaveBindingSyncCursor(ctx, cursor); err != nil {
+			s.log.Warn("initialize comment automation cutoff", "binding", binding.ID, "err", err)
+			return 0
+		}
+	}
 	synced := 0
 	latest := cursor.Cursor
 	scope := strings.TrimRight(binding.ExternalID, "/")
 	for _, item := range items {
-		if !cursor.Cursor.IsZero() && !item.Updated.After(cursor.Cursor) {
-			continue
-		}
 		// One resource belongs to one workspace: never sync an item the
 		// binding does not cover, even if the platform returned it.
 		if !domain.InstanceCovers(scope, item.Ref.Instance) {
@@ -153,6 +175,21 @@ func (s *Server) syncBinding(ctx context.Context, conn *domain.Connection, ad *i
 			Title: item.Title, Body: item.Body, Labels: item.Labels,
 			Author: item.Author, Assignee: item.Assignee,
 			Status: item.Status, StatusGroup: item.StatusGroup, StatusID: item.StatusID,
+		}
+		if !cursor.Cursor.IsZero() && !item.Updated.After(cursor.Cursor) {
+			// Plane comments can change independently of the parent work item.
+			if len(commentAutomations) == 0 {
+				continue
+			}
+			task, err := s.store.GetTask(ctx, store.TaskID(item.Ref))
+			if err != nil {
+				s.log.Warn("read task for comment sync", "work", item.Ref.ID, "err", err)
+				continue
+			}
+			if task != nil {
+				s.syncBindingComments(ctx, ad, cred, task, item.Ref, snap, cursor.CommentAutomationSince, commentAutomations)
+				continue
+			}
 		}
 		task, err := s.store.EnsureTaskIn(ctx, workspaceID, item.Ref, snap)
 		if err != nil {
@@ -170,8 +207,7 @@ func (s *Server) syncBinding(ctx context.Context, conn *domain.Connection, ad *i
 		}
 		_ = s.store.ReplaceTaskAttachments(ctx, task.ID, conn.Provider, "issue", attachments)
 		_ = s.store.ReplaceTaskFields(ctx, task.ID, conn.Provider, item.Fields)
-		s.syncPlatformComments(ctx, ad, cred, conn.Provider, task.ID, item.Ref)
-		_ = s.store.TouchTaskComments(ctx, task.ID)
+		s.syncBindingComments(ctx, ad, cred, task, item.Ref, snap, cursor.CommentAutomationSince, commentAutomations)
 		s.applyAssignmentRules(ctx, task)
 		if item.Updated.After(latest) {
 			latest = item.Updated
@@ -189,13 +225,47 @@ func (s *Server) syncBinding(ctx context.Context, conn *domain.Connection, ad *i
 	return synced
 }
 
-func (s *Server) syncPlatformComments(ctx context.Context, ad *integration.Integration, cred integration.Credential, provider, taskID string, ref domain.WorkRef) {
+func (s *Server) syncBindingComments(ctx context.Context, ad *integration.Integration, cred integration.Credential, task *domain.Task, ref domain.WorkRef, snap domain.Snapshot, since time.Time, automations []*domain.Automation) {
+	var dispatch func(integration.Comment) error
+	if !since.IsZero() && len(automations) > 0 {
+		dispatch = func(comment integration.Comment) error {
+			// Older comments and edits to imported comments are already part of the work item's history.
+			if comment.ID == "" || !comment.CreatedAt.After(since) {
+				return nil
+			}
+			seen, err := s.store.ExternalCommentExists(ctx, "pc_"+task.ID+"_"+comment.ID)
+			if err != nil || seen {
+				return err
+			}
+			in := inboundEvent{
+				ev:   integration.Event{Kind: "comment", Actor: comment.Author, Text: comment.Body},
+				work: ref, snap: snap, delivery: "plane-comment:" + task.ID + ":" + comment.ID, polledComment: true,
+			}
+			for _, automation := range automations {
+				if task.WorkspaceID != automation.WorkspaceID || comment.CreatedAt.Before(automation.CreatedAt) {
+					continue
+				}
+				if _, _, _, err := s.startAutomationRun(ctx, automation, in, task, ""); err != nil {
+					return fmt.Errorf("start comment automation %s: %w", automation.ID, err)
+				}
+			}
+			return nil
+		}
+	}
+	s.syncPlatformComments(ctx, ad, cred, task.Provider, task.ID, ref, dispatch)
+	if err := s.store.TouchTaskComments(ctx, task.ID); err != nil {
+		s.log.Warn("touch synced task comments", "task", task.ID, "err", err)
+	}
+}
+
+func (s *Server) syncPlatformComments(ctx context.Context, ad *integration.Integration, cred integration.Credential, provider, taskID string, ref domain.WorkRef, dispatch func(integration.Comment) error) {
 	reader, ok := integration.As[integration.CommentReader](ad.Reader)
 	if !ok {
 		return
 	}
 	comments, err := reader.ListComments(ctx, cred, ref)
 	if err != nil {
+		s.log.Warn("read platform comments", "task", taskID, "err", err)
 		return
 	}
 	workspaceID := ""
@@ -216,10 +286,16 @@ func (s *Server) syncPlatformComments(ctx context.Context, ad *integration.Integ
 		if strings.Contains(comment.Body, integration.OutboundCommentMarker) {
 			continue
 		}
+		if dispatch != nil {
+			if err := dispatch(comment); err != nil {
+				s.log.Warn("dispatch synced comment", "task", taskID, "comment", comment.ID, "err", err)
+				continue
+			}
+		}
 		if workspaceID != "" && comment.Author != "" {
 			_, _ = s.store.EnsureExternalIdentity(ctx, workspaceID, provider, comment.Author, comment.Author, "")
 		}
-		_ = s.store.UpsertExternalComment(ctx, &domain.ExternalComment{
+		if err := s.store.UpsertExternalComment(ctx, &domain.ExternalComment{
 			ID:               "pc_" + taskID + "_" + comment.ID,
 			TaskID:           taskID,
 			Provider:         provider,
@@ -230,7 +306,9 @@ func (s *Server) syncPlatformComments(ctx context.Context, ad *integration.Integ
 			AuthorExternalID: comment.Author,
 			Direction:        "inbound",
 			CreatedAt:        comment.CreatedAt,
-		})
+		}); err != nil {
+			s.log.Warn("save synced comment", "task", taskID, "comment", comment.ID, "err", err)
+		}
 		for _, attachment := range comment.Attachments {
 			commentAttachments = append(commentAttachments, &domain.TaskAttachment{
 				ID: "att_" + taskID + "_" + attachment.ID, TaskID: taskID, Provider: provider,

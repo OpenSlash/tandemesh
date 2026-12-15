@@ -22,7 +22,9 @@ type commentRow struct {
 }
 
 type commentPage struct {
-	Results []commentRow `json:"results"`
+	Results         []commentRow `json:"results"`
+	NextCursor      string       `json:"next_cursor"`
+	NextPageResults bool         `json:"next_page_results"`
 }
 
 func (a *Adapter) ListComments(ctx context.Context, cred integration.Credential, ref domain.WorkRef) ([]integration.Comment, error) {
@@ -31,20 +33,42 @@ func (a *Adapter) ListComments(ctx context.Context, cred integration.Credential,
 		return nil, err
 	}
 	path := fmt.Sprintf("/workspaces/%s/projects/%s/issues/%s/comments/?per_page=100", url.PathEscape(slug), url.PathEscape(project), url.PathEscape(ref.ID))
-	raw, status, err := a.do(ctx, "GET", a.apiAt(cred, path), cred, nil)
-	if err != nil {
-		if status == 404 {
-			return nil, nil
-		}
-		return nil, err
-	}
 	var list []commentRow
-	if json.Unmarshal(raw, &list) != nil {
-		var page commentPage
-		if err := json.Unmarshal(raw, &page); err != nil {
+	cursor := ""
+	seenCursors := map[string]bool{}
+	for {
+		pagePath := path
+		if cursor != "" {
+			pagePath += "&cursor=" + url.QueryEscape(cursor)
+		}
+		raw, status, err := a.do(ctx, "GET", a.apiAt(cred, pagePath), cred, nil)
+		if err != nil {
+			if status == 404 && cursor == "" {
+				return nil, nil
+			}
 			return nil, err
 		}
-		list = page.Results
+		var rows []commentRow
+		if json.Unmarshal(raw, &rows) == nil {
+			list = append(list, rows...)
+			break
+		}
+		var page commentPage
+		if err := json.Unmarshal(raw, &page); err != nil {
+			return nil, fmt.Errorf("plane: decode comments: %w", err)
+		}
+		list = append(list, page.Results...)
+		if !page.NextPageResults {
+			break
+		}
+		if page.NextCursor == "" || seenCursors[page.NextCursor] {
+			return nil, fmt.Errorf("plane: invalid comments pagination cursor")
+		}
+		cursor = page.NextCursor
+		seenCursors[cursor] = true
+	}
+	if len(list) == 0 {
+		return nil, nil
 	}
 	out := make([]integration.Comment, 0, len(list))
 	members := a.memberIndex(ctx, cred, slug)

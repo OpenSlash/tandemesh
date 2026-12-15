@@ -900,12 +900,13 @@ type ExternalComment struct {
 }
 
 type SyncCursor struct {
-	ConnectionID string    `json:"connectionId"`
-	BindingID    string    `json:"bindingId,omitempty"`
-	Cursor       time.Time `json:"cursor"`
-	LastSyncedAt time.Time `json:"lastSyncedAt"`
-	LastFullAt   time.Time `json:"lastFullAt"`
-	LastError    string    `json:"lastError"`
+	ConnectionID           string    `json:"connectionId"`
+	BindingID              string    `json:"bindingId,omitempty"`
+	Cursor                 time.Time `json:"cursor"`
+	LastSyncedAt           time.Time `json:"lastSyncedAt"`
+	LastFullAt             time.Time `json:"lastFullAt"`
+	CommentAutomationSince time.Time `json:"-"`
+	LastError              string    `json:"lastError"`
 }
 
 type WebhookDelivery struct {

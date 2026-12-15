@@ -11,3 +11,12 @@ Works with Plane Cloud and self-hosted Plane.
 Tandemesh registers a workspace webhook, scoped to the bound project, when Plane can reach
 your plane. Comments Tandemesh writes carry a hidden marker, so they are not read back as new
 instructions.
+
+To run an automation from a Plane work item comment, select the **Comment** trigger
+and set the text the comment must contain, such as `/tandemesh`. Point the automation
+at the connected Plane project and choose an agent or group.
+
+Tandemesh checks for new comments during regular sync, including when the work item
+itself has not changed. The default sync interval is five minutes. This works on a
+local installation without an incoming webhook. When comment polling starts for a project, it imports existing comments without
+starting runs. Editing an imported comment does not start a run.
