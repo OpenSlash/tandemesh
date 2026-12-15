@@ -184,8 +184,9 @@ export default function RunDetailPage() {
         <div className="min-w-0 space-y-4">
           {terminal && result && (
             <section className="rounded-lg border border-line bg-panel/40 p-3">
-              <div className="mb-1 flex items-center justify-between">
-                <h2 className="text-[12px] font-medium text-fg">{t('runs.result')}</h2>
+              <h2 className="mb-1 text-[12px] font-medium text-fg">{t('runs.result')}</h2>
+              <Markdown>{result}</Markdown>
+              <div className="mt-1 flex justify-end">
                 <button
                   type="button"
                   className="text-muted hover:text-fg"
@@ -199,7 +200,6 @@ export default function RunDetailPage() {
                   {copied ? <Check className="h-3.5 w-3.5 text-ok" /> : <Copy className="h-3.5 w-3.5" />}
                 </button>
               </div>
-              <Markdown>{result}</Markdown>
             </section>
           )}
           <section className="overflow-hidden rounded-lg border border-line">

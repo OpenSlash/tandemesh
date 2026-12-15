@@ -93,12 +93,12 @@ body {
   .desktop-sidebar-hide { display: none; }
 }
 
-/* Desktop: like a native app, only text you edit or code you may copy selects. */
+/* Desktop: like a native app, only editable text, code and marked output select. */
 html[data-desktop] body {
   -webkit-user-select: none;
   user-select: none;
 }
-html[data-desktop] :is(input, textarea, [contenteditable]:not([contenteditable='false']), pre, code) {
+html[data-desktop] :is(input, textarea, [contenteditable]:not([contenteditable='false']), pre, code, .select-text) {
   -webkit-user-select: text;
   user-select: text;
 }

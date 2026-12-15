@@ -9,12 +9,11 @@ import { allPages, api, hasFeature } from '../lib/api'
 import { ExecutorSelect } from '../components/executor-select'
 import { GroupRunCard } from '../components/group-run-card'
 import { rememberTask } from '../lib/recent'
-import { useI18n, formatDateTime, formatTime } from '../lib/i18n'
+import { useI18n, formatDateTime } from '../lib/i18n'
 import { cn, compactId } from '../lib/utils'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { Dialog, DialogContent, DialogTrigger } from '../components/ui/dialog'
-import { StatusBadge, roleLabel } from '../components/status'
 import { PendingDecision, TaskExecutionPanel } from '../components/task-execution-panel'
 import { TaskDiffPanel } from '../components/task-diff-panel'
 import { Fold } from '../components/fold'
@@ -43,6 +42,7 @@ export default function TaskDetailPage() {
   const [depTarget, setDepTarget] = useState('')
   const [open, setOpen] = useState(false)
   const [teamOpen, setTeamOpen] = useState(false)
+  const [activityTab, setActivityTab] = useState<'activity' | 'sessions'>('activity')
   const [teamRepo, setTeamRepo] = useState('')
   const [teamAgents, setTeamAgents] = useState({ lead: 'claude', implementer: 'codex', reviewer: 'claude' })
 
@@ -174,6 +174,19 @@ export default function TaskDetailPage() {
   const pipeline = (activity?.items ?? []).find((item) => item.type === 'task.pipeline')?.payload as
     | { status?: string; ref?: string; sha?: string; url?: string }
     | undefined
+  const { data: taskSessionsData } = useQuery({
+    queryKey: ['task-sessions', id],
+    queryFn: () => api.sessions(task!.workspaceId, id),
+    enabled: !!task?.workspaceId,
+    refetchInterval: 5000,
+  })
+  const taskSessions = taskSessionsData?.sessions ?? []
+  useEffect(() => {
+    setActivityTab('activity')
+  }, [id])
+  useEffect(() => {
+    if (activityTab === 'sessions' && taskSessions.length === 0) setActivityTab('activity')
+  }, [activityTab, taskSessions.length])
   const { data: notes } = useQuery({
     queryKey: ['task-notes', id],
     queryFn: () => api.taskNotes(id),
@@ -534,43 +547,75 @@ export default function TaskDetailPage() {
 
                 <div className="overflow-hidden rounded-lg border border-line">
                   <header className="flex items-center justify-between border-b border-line bg-panel/60 px-3 py-2">
-                    <span className="text-[12px] font-medium">{t('task.activity')}</span>
-                  </header>
-                  <TaskActivity taskId={id} runs={runs} agentName={agentName} />
-                  <div className="border-t border-line bg-panel/40 p-3">
-                    <form
-                      className="flex gap-2"
-                      onSubmit={(e) => {
-                        e.preventDefault()
-                        if (commentBody.trim()) addComment.mutate(false)
-                      }}
-                    >
-                      <Input
-                        value={commentBody}
-                        onChange={(e) => setCommentBody(e.target.value)}
-                        placeholder={t('task.commentPlaceholder')}
-                      />
-                      <Button
-                        type="submit"
-                        variant="ghost"
-                        disabled={!commentBody.trim() || addComment.isPending}
-                      >
-                        {t('task.send')}
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="primary"
-                        title={commentAgentHint || t('task.commentAndStartHint')}
-                        disabled={!commentBody.trim() || addComment.isPending || Boolean(commentAgentHint)}
-                        onClick={() => addComment.mutate(true)}
-                      >
-                        {t('task.commentAndStart')}
-                      </Button>
-                    </form>
-                    {addComment.error && (
-                      <p className="mt-1 text-[11.5px] text-err">{String(addComment.error.message)}</p>
+                    {taskSessions.length > 0 ? (
+                      <div role="tablist" className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={activityTab === 'activity'}
+                          className={activityTab === 'activity' ? 'rounded bg-panel2 px-2 py-0.5 text-[12px] font-medium text-fg' : 'rounded px-2 py-0.5 text-[12px] text-muted hover:text-fg'}
+                          onClick={() => setActivityTab('activity')}
+                        >
+                          {t('task.activity')}
+                        </button>
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={activityTab === 'sessions'}
+                          title={t('task.foldSessionsHint')}
+                          className={activityTab === 'sessions' ? 'rounded bg-panel2 px-2 py-0.5 text-[12px] font-medium text-fg' : 'rounded px-2 py-0.5 text-[12px] text-muted hover:text-fg'}
+                          onClick={() => setActivityTab('sessions')}
+                        >
+                          {t('task.foldSessions')}{' '}
+                          <span className="text-[10px] text-muted">{taskSessions.length}</span>
+                        </button>
+                      </div>
+                    ) : (
+                      <span className="text-[12px] font-medium">{t('task.activity')}</span>
                     )}
-                  </div>
+                    <span className="text-[10.5px] text-muted">{t('runs.count', { count: runs.length })}</span>
+                  </header>
+                  {activityTab === 'sessions' && taskSessions.length > 0 ? (
+                    <TaskSessionsPanel sessions={taskSessions} />
+                  ) : (
+                    <>
+                      <TaskActivity taskId={id} runs={runs} agentName={agentName} />
+                      <div className="border-t border-line bg-panel/40 p-3">
+                        <form
+                          className="flex gap-2"
+                          onSubmit={(e) => {
+                            e.preventDefault()
+                            if (commentBody.trim()) addComment.mutate(false)
+                          }}
+                        >
+                          <Input
+                            value={commentBody}
+                            onChange={(e) => setCommentBody(e.target.value)}
+                            placeholder={t('task.commentPlaceholder')}
+                          />
+                          <Button
+                            type="submit"
+                            variant="ghost"
+                            disabled={!commentBody.trim() || addComment.isPending}
+                          >
+                            {t('task.send')}
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="primary"
+                            title={commentAgentHint || t('task.commentAndStartHint')}
+                            disabled={!commentBody.trim() || addComment.isPending || Boolean(commentAgentHint)}
+                            onClick={() => addComment.mutate(true)}
+                          >
+                            {t('task.commentAndStart')}
+                          </Button>
+                        </form>
+                        {addComment.error && (
+                          <p className="mt-1 text-[11.5px] text-err">{String(addComment.error.message)}</p>
+                        )}
+                      </div>
+                    </>
+                  )}
                 </div>
 
                 <Fold title={t('task.foldTaskMore')} hint={t('task.foldTaskMoreHint', { attachments: taskAttachments?.items.length ?? 0, comments: commentThreads?.items.length ?? 0 })}>
@@ -745,44 +790,6 @@ export default function TaskDetailPage() {
                 <h2 className="text-[12px] font-semibold text-fg/80">{t('task.zoneWork')}</h2>
                 <GroupRunCard taskId={id} groups={groups} />
 
-                <div className="overflow-hidden rounded-lg border border-line">
-                  <header className="flex items-center justify-between border-b border-line bg-panel/60 px-3 py-2">
-                    <span className="text-[12px] font-medium">{t('task.agentsOnTask')}</span>
-                    <span className="text-[11px] text-muted">{t('runs.count', { count: runs.length })}</span>
-                  </header>
-                  {runs.length === 0 && (
-                    <p className="px-3 py-8 text-center text-[12px] text-muted">{t('task.noRuns')}</p>
-                  )}
-                  {runs.map((run) => (
-                    <Link
-                      key={run.id}
-                      to={`/runs/${run.id}`}
-                      className="flex items-center justify-between gap-3 border-b border-line/60 px-3 py-2 last:border-0 hover:bg-panel/40"
-                    >
-                      <div className="flex min-w-0 items-center gap-2">
-                        <AgentName id={run.agentId} className="text-[12.5px]" />
-                        {run.role && (
-                          <span className="rounded bg-panel2 px-1.5 py-0.5 text-[10px] text-muted">
-                            {roleLabel(t, run.role)}
-                          </span>
-                        )}
-                        <span className="font-mono text-[10.5px] text-muted">{compactId(run.id, 8)}</span>
-                        {run.variantLabel && (
-                          <span className="rounded bg-accent/10 px-1.5 py-0.5 text-[10px] text-accent2">
-                            {run.variantLabel}
-                          </span>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-[10.5px] text-muted">
-                          {formatTime(run.createdAt)}
-                        </span>
-                        <StatusBadge status={run.status} />
-                      </div>
-                    </Link>
-                  ))}
-                </div>
-
                 <div className="rounded-lg border border-line bg-panel/40 p-4">
                   <h2 className="text-[11px] font-medium uppercase tracking-wider text-muted">
                     {t('task.teamNotes')}
@@ -928,10 +935,6 @@ export default function TaskDetailPage() {
                       )}
                     </div>
                   )}
-                </Fold>
-
-                <Fold title={t('task.foldSessions')} hint={t('task.foldSessionsHint')}>
-                  <TaskSessionsPanel taskId={id} workspaceId={task.workspaceId} />
                 </Fold>
 
               </section>

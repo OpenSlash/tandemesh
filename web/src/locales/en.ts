@@ -796,9 +796,9 @@ const en = {
   'task.assignMember': 'Assign member',
   'task.start': 'Start',
   'task.noDescription': 'No description in the source.',
-  'task.teamNotes': 'Team notes',
+  'task.teamNotes': 'Task notes',
   'task.teamNotesHint':
-    'Local instructions, appended to the next agent prompt. Not written to the source.',
+    "Local instructions appended to the next agent run's prompt. Not written to the source.",
   'task.noNotes': 'No notes yet.',
   'task.notePlaceholder': 'Add an instruction for the agents',
   'task.comments': 'Comments',

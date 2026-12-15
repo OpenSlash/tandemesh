@@ -213,10 +213,12 @@ async function main() {
     assert.equal(await page.getByText('Fix login redirect').count() > 0, true, 'task fixture should render')
 
     await page.getByText('Fix login redirect').first().click()
-    await page.getByRole('link', { name: 'open' }).click()
+    await page.getByRole('link', { name: 'Open the full task page' }).click()
     await page.waitForURL(/\/tasks\/task_1$/)
     await page.getByRole('heading', { name: 'Fix login redirect', exact: true }).waitFor()
     await page.getByText('Users are redirected to the wrong page after SSO login.').waitFor()
+    assert.equal(await page.getByText('Agents on this task').count(), 0, 'separate run list should be gone')
+    assert.ok(await page.getByRole('link', { name: 'Open run' }).count() > 0, 'activity should link to the run')
 
     await page.goto(`${baseURL}/notifications`, { waitUntil: 'networkidle' })
     await page.getByText('Agent finished run_1').waitFor()

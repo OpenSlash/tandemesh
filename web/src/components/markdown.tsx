@@ -4,7 +4,7 @@ import { cn } from '../lib/utils'
 
 export function Markdown({ children, className }: { children: string; className?: string }) {
   return (
-    <div className={cn('min-w-0 text-[12.5px] leading-relaxed text-fg/90', className)}>
+    <div className={cn('select-text min-w-0 text-[12.5px] leading-relaxed text-fg/90', className)}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         components={{

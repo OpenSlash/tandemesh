@@ -19,7 +19,7 @@ const NOTED = new Set([
 
 type Named = (id?: string) => string
 
-/** A task's story, newest first: what people decided, and what each run did. */
+/** A task's story, oldest first: what people decided, and what each run did. */
 export function TaskActivity({ taskId, runs, agentName }: { taskId: string; runs: Run[]; agentName: Named }) {
   const { t } = useI18n()
   const { data } = useQuery({
@@ -32,10 +32,10 @@ export function TaskActivity({ taskId, runs, agentName }: { taskId: string; runs
   const rows = [
     ...events.filter((e) => !e.runId).map((event) => ({ at: Date.parse(event.ts), event, run: undefined })),
     ...runs.map((run) => ({ at: Date.parse(run.createdAt), event: undefined, run })),
-  ].sort((a, b) => b.at - a.at)
+  ].sort((a, b) => a.at - b.at)
   if (rows.length === 0) return <p className="px-3 py-6 text-center text-[12px] text-muted">{t('task.activityEmpty')}</p>
   return (
-    <div className="divide-y divide-line/60">
+    <div className="select-text divide-y divide-line/60">
       {rows.map(({ event, run }, i) =>
         run ? (
           <RunEntry
@@ -92,6 +92,11 @@ function RunEntry({ run, agentName, events, startOpen }: { run: Run; agentName: 
           <Chevron className="h-3.5 w-3.5 shrink-0 text-muted" />
           <AgentName id={run.agentId} className="font-medium" />
           {run.role && <span className="shrink-0 text-[10.5px] text-muted">{roleLabel(t, run.role)}</span>}
+          {run.variantLabel && (
+            <span className="shrink-0 rounded bg-accent/10 px-1.5 py-0.5 text-[10px] text-accent2">
+              {run.variantLabel}
+            </span>
+          )}
           <span className="shrink-0 text-[10.5px] text-muted/70">{formatDateTime(run.createdAt)}</span>
         </button>
         <StatusBadge status={run.status} />
@@ -111,9 +116,11 @@ function RunEntry({ run, agentName, events, startOpen }: { run: Run; agentName: 
             </details>
           )}
           {answer ? (
-            <div className="group relative">
-              <CopyButton text={answer} className="absolute right-0 top-0" />
+            <div className="group">
               <Markdown>{answer}</Markdown>
+              <div className="mt-1 flex justify-end">
+                <CopyButton text={answer} />
+              </div>
             </div>
           ) : (
             data && !run.errorMessage && <p className="text-muted">{t('task.noAnswer')}</p>
@@ -124,14 +131,14 @@ function RunEntry({ run, agentName, events, startOpen }: { run: Run; agentName: 
   )
 }
 
-function CopyButton({ text, className }: { text: string; className?: string }) {
+function CopyButton({ text }: { text: string }) {
   const { t } = useI18n()
   const [copied, setCopied] = useState(false)
   return (
     <button
       type="button"
       title={t('common.copy')}
-      className={`rounded border border-line bg-panel p-1 text-muted hover:text-fg ${className ?? ''}`}
+      className="rounded border border-line bg-panel p-1 text-muted hover:text-fg"
       onClick={() => {
         void navigator.clipboard.writeText(text)
         setCopied(true)
