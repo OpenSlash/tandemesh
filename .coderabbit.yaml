@@ -1,0 +1,70 @@
+# CodeRabbit configuration.
+# Schema: https://www.coderabbit.ai/integrations/schema.v2.json
+language: en-US
+
+reviews:
+  profile: chill
+  high_level_summary: true
+  review_status: true
+  poem: false
+  in_progress_fortune: false
+
+  auto_review:
+    enabled: true
+    drafts: false
+    auto_incremental_review: true
+    # Dependency bumps are verified by CI and reviewed separately.
+    ignore_usernames:
+      - "dependabot[bot]"
+
+  # Exclusions only: every other path remains in scope.
+  path_filters:
+    # User docs and release notes
+    - "!docs/**"
+    - "!ROADMAP.md"
+    - "!.github/release-notes/**"
+
+    # Generated and build output
+    - "!design/**"
+    - "!**/dist/**"
+    - "!**/webdist/**"
+    - "!**/node_modules/**"
+    - "!**/vendor/**"
+    - "!**/bin/**"
+    - "!**/.tmp/**"
+    - "!internal/api/artifacts/**"
+    - "!apps/mobile/android/app/libs/**"
+    - "!apps/mobile/android/**/build/**"
+    - "!apps/mobile/ios/Tailnet/**"
+    - "!apps/mobile/ios/Pods/**"
+    - "!apps/mobile/harmony/**/build/**"
+    - "!apps/mobile/harmony/entry/libs/**"
+    - "!apps/tandemesh-desktop/**"
+
+    # Lock files
+    - "!**/pnpm-lock.yaml"
+    - "!**/package-lock.json"
+    - "!**/yarn.lock"
+    - "!**/go.sum"
+
+    # Binary assets
+    - "!**/*.svg"
+    - "!**/*.png"
+    - "!**/*.webp"
+    - "!**/*.jpg"
+    - "!**/*.jpeg"
+    - "!**/*.gif"
+    - "!**/*.ico"
+    - "!**/*.woff"
+    - "!**/*.woff2"
+    - "!**/*.ttf"
+    - "!**/*.eot"
+    - "!**/*.pdf"
+    - "!**/*.zip"
+    - "!**/*.apk"
+    - "!**/*.so"
+    - "!**/*.dll"
+    - "!**/*.exe"
+    - "!**/*.db"
+    - "!**/*.db-shm"
+    - "!**/*.db-wal"
