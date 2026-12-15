@@ -16,7 +16,7 @@
     "@react-native-ohos/async-storage": "1.21.2",
     "@react-native-ohos/react-native-secure-key-store": "2.1.1",
     "@react-native-ohos/react-native-svg": "15.13.0",
-    "@react-native/new-app-screen": "0.82.0",
+    "@react-native/new-app-screen": "0.84.1",
     "@react-navigation/bottom-tabs": "^7.22.0",
     "@react-navigation/native": "^7.5.2",
     "@react-navigation/native-stack": "^7.21.1",
