@@ -38,7 +38,7 @@
     "@react-native-community/cli-platform-ios": "20.0.0",
     "@react-native-oh/react-native-harmony-cli": "0.82.30",
     "@react-native/babel-preset": "0.82.0",
-    "@react-native/codegen": "0.82.0",
+    "@react-native/codegen": "0.89.0",
     "@react-native/eslint-config": "0.82.0",
     "@react-native/gradle-plugin": "0.82.0",
     "@react-native/metro-config": "0.82.0",
