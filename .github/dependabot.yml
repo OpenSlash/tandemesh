@@ -48,6 +48,8 @@ updates:
       - dependency-name: "*"
         update-types:
           - version-update:semver-major
+      # Wails CLI, Go module and @wailsio/runtime are upgraded together.
+      - dependency-name: "github.com/wailsapp/wails/v3"
     commit-message:
       prefix: build
       include: scope
@@ -72,6 +74,8 @@ updates:
       - dependency-name: "*"
         update-types:
           - version-update:semver-major
+      # Wails runtime is upgraded with the CLI and Go module.
+      - dependency-name: "@wailsio/runtime"
     commit-message:
       prefix: build
       include: scope

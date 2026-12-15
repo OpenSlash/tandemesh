@@ -41,8 +41,12 @@ Requirements:
 - Node 20+ (CI uses Node 24)
 - pnpm
 - optional: a supported ACP agent CLI for real execution
-- optional: Wails 3 (`go install github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0`) for desktop;
+- optional: Wails 3 (`go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0`) for desktop;
   NSIS on Windows, Xcode on macOS
+
+Keep the Wails CLI, the Wails Go module in `apps/desktop/go.mod`, and `@wailsio/runtime` in
+`web/package.json` and `apps/desktop/frontend/package.json` on the same version. Wails releases
+these three in lockstep; see the [Wails release policy](https://v3.wails.io/contributing/release-policy/).
 
 Install the repository-local Git hook once:
 

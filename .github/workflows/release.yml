@@ -19,7 +19,7 @@ concurrency:
 
 env:
   TAG: ${{ github.ref_name }}
-  WAILS_VERSION: v3.0.0
+  WAILS_VERSION: v3.1.0
   GH_TOKEN: ${{ github.token }}
 
 jobs:
