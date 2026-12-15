@@ -14,7 +14,7 @@ require (
 	github.com/robfig/cron/v3 v3.0.1
 	golang.org/x/mobile v0.0.0-20261202152028-1141fba19917
 	golang.org/x/sys v0.50.0
-	google.golang.org/grpc v1.80.0
+	google.golang.org/grpc v1.86.0
 	google.golang.org/protobuf v1.36.12
 	modernc.org/sqlite v1.61.0
 	tailscale.com v1.106.4
@@ -72,7 +72,7 @@ require (
 	golang.org/x/tools v0.53.0 // indirect
 	golang.zx2c4.com/wintun v0.0.0-20230126152724-0fa3db229ce2 // indirect
 	golang.zx2c4.com/wireguard/windows v1.0.1 // indirect
-	google.golang.org/genproto/googleapis/rpc v0.0.0-20260401024825-9d38bb4040a9 // indirect
+	google.golang.org/genproto/googleapis/rpc v0.0.0-20260921155816-b14227669459 // indirect
 	gvisor.dev/gvisor v0.0.0-20261117040555-0303b2605d5e // indirect
 	modernc.org/libc v1.79.0 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
