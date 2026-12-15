@@ -6,17 +6,20 @@ Guidance for AI coding agents and human contributors working in this repository.
 
 Tandemesh is an **agent execution plane**. External systems (Jira, Linear, GitHub, Notion,
 Outlook, Slack) remain the source of truth for tasks, documents and conversations.
-Tandemesh only stores execution facts: runs, events, machines, agents, approvals and
-artifacts.
+Tandemesh stores execution facts (runs, events, machines, agents, approvals, artifacts) and
+local projections of external work for scheduling; it never becomes the system of record.
 
 Hard boundaries — do not cross them:
 
-- No `tasks`, `documents` or `messages` tables. Ever.
-- No auto-merge. Tandemesh opens draft PRs; humans merge.
+- External systems (GitHub, Jira, Linear, Plane, Notion, Outlook, Slack) remain the source of
+  truth. Local `tasks`, `task_comments`, `documents` and message tables are projections or
+  execution history; never make them the only copy of external state.
+- Tandemesh never auto-merges work it produces. It opens draft PRs; humans merge.
 - No model gateway, billing or seat management.
 - No cloud-only features in the self-hosted core.
 
-If a change needs one of these, stop and open a design discussion first.
+If a change needs one of these, stop and open a design discussion first: open a feature request
+and describe the boundary it touches.
 
 ## Repository layout
 
@@ -46,24 +49,41 @@ any other internal package. `store` must not import `api`.
 
 ## Build, test, run
 
-Requires Go 1.24+ (verified with 1.27.3) and Node 20+ for the web UI.
+Requires Go 1.27.4+ (matching `go.mod`) and Node 20+ (CI uses Node 24) for the web UI.
 
 ```bash
+# Go
 go build ./...
 go test ./...
 go vet ./...
+gofmt -l cmd internal pkg   # must print nothing; run gofmt -w on any file listed
+```
 
-# local run
+```bash
+# web
+pnpm --dir web install
+pnpm --dir web exec tsc --noEmit
+pnpm --dir web build
+```
+
+```bash
+# mobile (see apps/mobile/README.md)
+pnpm --dir apps/mobile install
+pnpm --dir apps/mobile typecheck
+pnpm --dir apps/mobile test
+```
+
+Local run:
+
+```bash
 go run ./cmd/tandemesh-plane
 go run ./cmd/tandemesh-agentd -name dev-1
 go run ./cmd/tandemesh run --repo=acme/api --prompt="fix the flaky test"
-
-# web
-cd web && pnpm install && pnpm dev
 ```
 
-All three must be green before a commit: `go build ./...`, `go test ./...`,
-`go vet ./...`. For web changes also run `pnpm build` and `pnpm exec tsc --noEmit`.
+`go build ./...`, `go test ./...`, `go vet ./...` and `gofmt` must be clean, and the checks for
+changed web/mobile apps must pass, before requesting review. CI runs the same commands on every
+pull request; see [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow and fork approval note.
 
 ## Coding conventions
 
@@ -127,10 +147,15 @@ docs(readme): document the M0 quick start
 
 ## Pull requests
 
-- One issue per PR; keep the diff reviewable.
-- PR description: what changed, why, how it was verified, and known limits.
+- One issue or logical change per PR; keep the diff reviewable.
+- Draft PRs are welcome for early feedback. Mark the PR ready for review when you want a review.
+- Fork contributors: CI may wait at `action_required` until a maintainer approves the workflow run;
+  ask in a PR comment if that happens. Do not bypass checks to force a run.
+- PR description: what changed, why, how it was verified, and known limits. Link the issue with
+  `Closes #N` so it closes when the PR merges.
 - Include test evidence (commands and output) for behaviour changes.
 - Do not commit generated artifacts (`bin/`, `web/dist/`, databases).
+- See [CONTRIBUTING.md](CONTRIBUTING.md) for the full PR workflow, checks and merge policy.
 
 ## Security rules
 
@@ -148,7 +173,8 @@ docs(readme): document the M0 quick start
   published and linked from the README. No design notes, plans or internals there.
 - Contributor documentation (setup, layout, builds, releases) lives in `CONTRIBUTING.md`.
 - Design decisions go to `notes/adr/NNNN-*.md` and research notes to `notes/research/`.
-  `notes/` is excluded from git and stays private.
+  `notes/` is excluded from git and stays private. Older private notes that remain in the local
+  working tree under ignored `docs/` paths (see `.gitignore`) must not be committed.
 - When user-facing behaviour changes, update the matching page in `docs/` in the same change.
 - Keep the README accurate: it is the only document most visitors read.
 
@@ -156,7 +182,8 @@ docs(readme): document the M0 quick start
 
 A change is done when:
 
-1. `go build ./...`, `go test ./...`, `go vet ./...` pass.
+1. `gofmt`, `go build ./...`, `go test ./...` and `go vet ./...` pass, and the checks for changed
+   web/mobile apps pass.
 2. New behaviour has a test, or the PR explains why not.
 3. The API contract and docs are updated when interfaces change.
 4. `ROADMAP.md` is updated when a task changes state.

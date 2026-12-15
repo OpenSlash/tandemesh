@@ -11,8 +11,9 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License: Apache-2.0"></a>
-  <img src="https://img.shields.io/badge/go-1.27%2B-00ADD8" alt="Go 1.27+">
+  <img src="https://img.shields.io/badge/go-1.27.4%2B-00ADD8" alt="Go 1.27.4+">
   <a href="https://github.com/OpenSlash/tandemesh/releases"><img src="https://img.shields.io/github/v/release/OpenSlash/tandemesh?include_prereleases" alt="Latest version"></a>
+  <a href="https://github.com/OpenSlash/tandemesh/actions/workflows/ci.yml"><img src="https://github.com/OpenSlash/tandemesh/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
 </p>
 
 <p align="center">
@@ -29,8 +30,9 @@ Tandemesh is a **local-first agent execution plane**. It picks up work from GitH
 and other systems, hands it to coding agents such as Claude Code, Codex or Gemini CLI running on
 your machines, and writes the results back as comments and draft pull requests.
 
-Your issue tracker stays the source of truth. Tandemesh only records how work was executed: runs,
-events, approvals and artifacts. Your code and credentials stay on the machines you control.
+Your issue tracker stays the source of truth. Tandemesh keeps a local projection for scheduling
+and records how work was executed: runs, events, approvals and artifacts. Your code and
+credentials stay on the machines you control.
 
 ## Why Tandemesh
 
@@ -78,7 +80,7 @@ daemon that owns the workspace, the agent process, Git and the filesystem.
 
 ## Quick start
 
-You need Go 1.27+, Node 20+ with pnpm, and at least one agent CLI with an ACP adapter (for example
+You need Go 1.27.4+, Node 20+ with pnpm, and at least one agent CLI with an ACP adapter (for example
 Claude Code with `claude-agent-acp`).
 
 ```bash
@@ -150,8 +152,11 @@ or auto-merge.
 
 ## Contributing
 
-Contributions are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) covers setup, the repository layout,
-builds, packaging and commit conventions.
+Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) for setup, checks, the pull
+request workflow and commit conventions, and [AGENTS.md](AGENTS.md) for repository boundaries.
+Use the [issue forms](https://github.com/OpenSlash/tandemesh/issues/new/choose) for bugs and
+feature requests. By participating, you agree to follow the
+[Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## License
 

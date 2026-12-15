@@ -13,10 +13,21 @@ web/dist/
 notes/
 go-test.json
 
+# Older private design notes kept in the working tree; public docs live in docs/README.md.
+docs/adr/
+docs/research/
+docs/[0-9][0-9]-*.md
+docs/next-phase.md
+docs/workflows.md
+
+# Generated build and runtime artifacts.
+dist/
+apps/tandemesh-desktop/
+internal/api/artifacts/
+
 # Built by scripts/build-mobile-tailnet.sh
 apps/mobile/ios/Tailnet/Tailnet.xcframework/
-apps/mobile/android/app/libs/tailnet.aar
-apps/mobile/android/app/libs/tailnet-sources.jar
+apps/mobile/android/app/libs/
 
 # Built by `go build .` inside a command directory
 /cmd/*/tandemesh*

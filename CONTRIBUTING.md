@@ -11,17 +11,34 @@ expectations.
 The short version:
 
 - External systems remain the source of truth for tasks, documents and conversations.
-- The control plane stores execution facts only.
+- The control plane stores execution facts and local projections; it never becomes the system of
+  record.
 - The control plane never executes agent code.
 - No auto-merge, billing, seat management or cloud-only core features.
 - All project documentation is written in English.
+
+By participating, you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+## Issues and design discussions
+
+Search existing issues before opening a new one. Use the
+[issue forms](https://github.com/OpenSlash/tandemesh/issues/new/choose):
+
+- **Bug report** for reproducible problems; include the version or commit, platform, steps and
+  logs. Remove tokens, secrets and personal data before posting.
+- **Feature request** for new capabilities or changes; describe the problem before the solution.
+
+Security problems must go through [SECURITY.md](SECURITY.md), not a public issue. Changes that
+touch a hard boundary in [AGENTS.md](AGENTS.md) should start as a feature request (`enhancement`)
+so the design can be discussed before code is written. For usage questions, open a blank issue
+(a maintainer can add the `question` label).
 
 ## Development setup
 
 Requirements:
 
-- Go 1.27+
-- Node 20+
+- Go 1.27.4+ (matching `go.mod`)
+- Node 20+ (CI uses Node 24)
 - pnpm
 - optional: a supported ACP agent CLI for real execution
 - optional: Wails 3 (`go install github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0`) for desktop;
@@ -139,6 +156,7 @@ source in the package, and credit substantial ports in `NOTICE`.
 From the repository root:
 
 ```bash
+gofmt -l cmd internal pkg   # must print nothing; run gofmt -w on any file listed
 go build ./...
 go test ./...
 go vet ./...
@@ -147,11 +165,22 @@ go vet ./...
 Web:
 
 ```bash
-cd web
-pnpm install
-pnpm exec tsc --noEmit
-pnpm run build
+pnpm --dir web install
+pnpm --dir web exec tsc --noEmit
+pnpm --dir web run build
 ```
+
+Mobile (Android, iOS and HarmonyOS; see [apps/mobile/README.md](apps/mobile/README.md)):
+
+```bash
+pnpm --dir apps/mobile install
+pnpm --dir apps/mobile typecheck
+pnpm --dir apps/mobile test
+```
+
+CI runs the same checks on every pull request (the `go`, `web` and `mobile` jobs). Android builds
+only when mobile-related paths change, and releases run on `v*` tags; see
+[`.github/workflows`](.github/workflows) for the exact triggers.
 
 Desktop from source (looks for the sidecars in `../../bin` and the UI in `../../web/dist`):
 
@@ -230,8 +259,8 @@ PROJECT=<gcp-project> ./deploy/review/deploy.sh        # prints the URL and pair
 PROJECT=<gcp-project> ./deploy/review/deploy.sh down   # after approval
 ```
 
-All checks must pass before opening a pull request. If a check cannot run in your environment,
-explain why in the pull request.
+Run the checks for your change before requesting review. If a check cannot run in your
+environment, explain why in the pull request; a maintainer can help.
 
 ## Commit messages
 
@@ -261,12 +290,36 @@ committing.
 
 ## Pull requests
 
-- One issue or logical change per pull request.
-- Keep the diff reviewable.
-- Describe what changed, why, how it was verified, and known limits.
-- Include test commands and relevant output for behaviour changes.
+- One issue or logical change per pull request; keep the diff reviewable.
+- Draft pull requests are welcome for early feedback. Click **Ready for review** when you want a
+  review; `Closes #123` in the description links the issue and closes it when the PR merges.
+- Describe what changed, why, how it was verified, and known limits. The
+  [PR template](.github/pull_request_template.md) has the same sections.
+- Include test commands and relevant output for behaviour changes, or explain why a check could
+  not run.
 - Update `api/openapi.yaml` when routes or payloads change.
 - Update `README.md` or `docs/` when user-facing behaviour changes.
+- Keep the PR title and commits in Conventional Commits form (see
+  [Commit messages](#commit-messages)).
+
+### CI and first-time contributors
+
+CI runs on every pull request from `.github/workflows/ci.yml`; the `go`, `web` and `mobile` jobs
+must pass. Android builds only for mobile-related paths.
+
+For security, GitHub may hold a workflow run from a first-time fork contributor at
+`action_required` until a maintainer approves it. If that happens, ask in a PR comment; a
+maintainer must click **Approve and run workflows** in the Actions run. Do not push empty commits
+or bypass checks to force a run. If a later push is held again, a maintainer can approve it the
+same way.
+
+### Review and merge
+
+A maintainer reviews once CI is green. Address feedback with new commits on the same branch;
+avoid force-pushing after review has started unless a maintainer asks. Only maintainers merge.
+Maintainers use **Squash and merge** by default, so the PR title must follow Conventional Commits;
+a clean multi-commit PR may be rebased instead. Behaviour changes need a test or an explanation,
+and user-facing changes need docs.
 
 ## Code style
 

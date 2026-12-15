@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/OpenSlash/tandemesh/security/advisories/new
+    about: Report security issues privately through GitHub Security Advisories.
+  - name: Documentation
+    url: https://github.com/OpenSlash/tandemesh/tree/main/docs
+    about: Setup, integrations and usage guides.

@@ -1,0 +1,42 @@
+name: Feature request
+description: Suggest a new capability or an improvement
+title: "[Feature]: "
+labels:
+  - enhancement
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for suggesting an improvement. Describe the problem first; the solution is easier
+        to judge in context.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem are you trying to solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: What should Tandemesh do? Include alternatives you considered.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Control plane / API
+        - Web panel
+        - Desktop app
+        - Mobile app
+        - Agents / ACP
+        - Integrations
+        - Docs / contributor experience
+        - Other
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: Links, screenshots, prior art or constraints.
