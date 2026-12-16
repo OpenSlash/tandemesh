@@ -691,6 +691,9 @@ function TaskCell({
           </span>
         )
       }
+      if ((task.origin === 'local' || task.provider === 'local') && task.assigneeMemberId) {
+        return <span className="truncate">{task.assignee || task.assigneeMemberId}</span>
+      }
       return <span className="text-muted/50">{t('tasks.unassigned')}</span>
     case 'labels':
       if (!task.labels?.length) return none
@@ -730,8 +733,9 @@ function TaskCell({
 
 function TaskCard({ task, onDragStart, onOpen, actorName }: { task: Task; onDragStart: () => void; onOpen: () => void; actorName: (id?: string) => string }) {
   const { t } = useI18n()
-  const executor = task.activeAgentId || task.assigneeAgentId || task.assigneeGroupId
-  const executorName = actorName(executor)
+  const localMember = task.origin === 'local' || task.provider === 'local' ? task.assigneeMemberId : ''
+  const executor = task.activeAgentId || task.assigneeAgentId || task.assigneeGroupId || localMember
+  const executorName = actorName(executor) || (localMember ? task.assignee || localMember : '')
   return (
     <Link
       to={`/tasks/${task.id}`}

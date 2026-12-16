@@ -906,6 +906,8 @@ export interface Provider {
   features: ProviderFeature[]
   /** Per-binding switches the platform supports; each is a binding setting. */
   bindingOptions?: ('backlink' | 'trustedAuthorsOnly')[]
+  /** Structured fields the platform can show and edit. */
+  fieldSchema?: { key: string; labelKey: string; type?: string; multi?: boolean; labelPrefix?: string }[]
 }
 
 export type ProviderFeature =
@@ -918,6 +920,7 @@ export type ProviderFeature =
   | 'catalog'
   | 'fields.catalog'
   | 'fields.metadata'
+  | 'fields.update'
   | 'users.search'
 
 /** Reports whether a provider's adapter implements a feature. */
@@ -1329,7 +1332,7 @@ export const api = {
       headers: JSON_HEADERS,
       body: JSON.stringify({ body, threadId }),
     }),
-  updateTaskFields: (id: string, body: { priority?: string; components?: string[]; fixVersions?: string[]; customFields?: Record<string, string> }) =>
+  updateTaskFields: (id: string, body: { fields?: Record<string, string[]>; priority?: string; components?: string[]; fixVersions?: string[]; customFields?: Record<string, string> }) =>
     request<{ status: string }>(`/api/v1/tasks/${id}/fields`, {
       method: 'PATCH',
       headers: JSON_HEADERS,
