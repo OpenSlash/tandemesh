@@ -132,16 +132,16 @@ type SessionFilter struct {
 // FindReusableAgentSession returns the latest active session for a task and
 // agent. An empty taskID selects an agent-level persistent session.
 func (s *Store) FindReusableAgentSession(ctx context.Context, workspaceID, taskID, agentID string) (*domain.AgentSession, error) {
-	return s.findReusableAgentSession(ctx, workspaceID, taskID, agentID, "")
+	return s.findReusableAgentSession(ctx, workspaceID, taskID, agentID, "", true)
 }
 
 // FindReusableAgentSessionForRepo scopes agent-level session reuse to one
 // repository so a shared session never reuses another repository's checkout.
 func (s *Store) FindReusableAgentSessionForRepo(ctx context.Context, workspaceID, taskID, agentID, repo string) (*domain.AgentSession, error) {
-	return s.findReusableAgentSession(ctx, workspaceID, taskID, agentID, repo)
+	return s.findReusableAgentSession(ctx, workspaceID, taskID, agentID, repo, false)
 }
 
-func (s *Store) findReusableAgentSession(ctx context.Context, workspaceID, taskID, agentID, repo string) (*domain.AgentSession, error) {
+func (s *Store) findReusableAgentSession(ctx context.Context, workspaceID, taskID, agentID, repo string, wildcardRepo bool) (*domain.AgentSession, error) {
 	q := `SELECT id, workspace_id, task_id, agent_id, backend, model, reasoning, mode, title, repo, base, worktree_id, status,
 (SELECT status FROM runs r WHERE r.session_id = agent_sessions.id ORDER BY r.created_at_ms DESC LIMIT 1),
 backend_session_id, last_run_id, created_by, created_at_ms, updated_at_ms, seed_context, closed_at_ms, ` + sessionAttention + `
@@ -149,7 +149,7 @@ FROM agent_sessions WHERE workspace_id = ? AND agent_id = ? AND status = 'active
 	args := []any{workspaceID, agentID}
 	if taskID == "" {
 		q += " AND task_id = ''"
-		if repo != "" {
+		if !wildcardRepo {
 			q += " AND repo = ?"
 			args = append(args, repo)
 		}

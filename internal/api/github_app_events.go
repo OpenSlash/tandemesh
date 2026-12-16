@@ -14,7 +14,7 @@ import (
 // in the commit message. The binding carries the workspace authority, so a
 // push verified for one connection cannot write into another workspace.
 func (s *Server) linkPushEvent(ctx context.Context, provider string, payload *integration.PushEvent, binding *domain.ResourceBinding) int {
-	if payload == nil || payload.Repo == "" || binding == nil {
+	if payload == nil || payload.Repo == "" || binding == nil || !domain.InstanceCovers(binding.ExternalID, payload.Repo) {
 		return 0
 	}
 	tasks, err := s.store.AllTasks(ctx, store.TaskFilter{

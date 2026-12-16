@@ -45,3 +45,22 @@ func TestParseAssigneeChangeIsAssigned(t *testing.T) {
 		t.Fatalf("normalize: skip=%q err=%v", skip, err)
 	}
 }
+
+func TestParseUnassignmentPresence(t *testing.T) {
+	body := []byte(`{"event":"issue","action":"updated","webhook_id":"wh-1","data":{"id":"issue-1","name":"Fix it","description_stripped":"Body","project":"proj-1","workspace_slug":"acme","permalink":"https://plane.test/acme/projects/proj-1/issues/7","updated_at":"2026-01-01T00:00:00Z","assignee_details":[]},"activity":{"field":"assignees","actor":{"display_name":"alice"}}}`)
+	ev, err := (&Adapter{}).Parse(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !ev.AssigneeKnown || ev.Assignee != "" {
+		t.Fatalf("assignee = %q known=%v", ev.Assignee, ev.AssigneeKnown)
+	}
+	without := []byte(`{"event":"issue","action":"updated","webhook_id":"wh-1","data":{"id":"issue-1","name":"Fix it","description_stripped":"Body","project":"proj-1","workspace_slug":"acme","permalink":"https://plane.test/acme/projects/proj-1/issues/7","updated_at":"2026-01-01T00:00:00Z"},"activity":{"field":"assignees","actor":{"display_name":"alice"}}}`)
+	ev, err = (&Adapter{}).Parse(without)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ev.AssigneeKnown {
+		t.Fatal("omitted assignees marked known")
+	}
+}

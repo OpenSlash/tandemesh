@@ -71,22 +71,42 @@ func (s *Store) UpsertBinding(ctx context.Context, b *domain.ResourceBinding) er
 	// A binding takeover moves the project to another connection. Event
 	// automations created without an explicit connection were pinned to the
 	// old one; follow the project to its new connection.
-	var moved []string
+	type automationMove struct {
+		id, connectionID, instance string
+	}
+	var moved []automationMove
 	if len(previous) > 0 {
-		automations, _ := s.ListAutomations(ctx, b.WorkspaceID)
+		automations, err := s.ListAutomations(ctx, b.WorkspaceID)
+		if err != nil {
+			return fmt.Errorf("takeover: list automations: %w", err)
+		}
 		for _, automation := range automations {
-			if automation.Schedule != "" || automation.Provider != b.Provider || automation.ConnectionID == "" {
+			if automation.Schedule != "" || !automation.ConnectionInferred || automation.Provider != b.Provider || automation.ConnectionID == "" {
 				continue
 			}
 			for _, prior := range previous {
 				if automation.ConnectionID != prior.ConnectionID {
 					continue
 				}
-				if automation.Instance == "" || domain.InstanceCovers(prior.ExternalID, automation.Instance) ||
-					domain.InstanceCovers(automation.Instance, prior.ExternalID) {
-					moved = append(moved, automation.ID)
-					break
+				if automation.Instance == "" || !domain.InstanceCovers(prior.ExternalID, automation.Instance) {
+					continue
 				}
+				// A broader automation (for example the whole owner) still
+				// covers resources that remain on the old connection.
+				if automation.Instance != prior.ExternalID && domain.InstanceCovers(automation.Instance, prior.ExternalID) {
+					continue
+				}
+				// Do not hand an in-flight run's automation to the successor
+				// connection while that run may still write back.
+				active, err := s.HasActiveRunsForAutomation(ctx, automation.ID)
+				if err != nil {
+					return fmt.Errorf("takeover: check active runs: %w", err)
+				}
+				if active {
+					continue
+				}
+				moved = append(moved, automationMove{id: automation.ID, connectionID: automation.ConnectionID, instance: automation.Instance})
+				break
 			}
 		}
 	}
@@ -114,8 +134,10 @@ func (s *Store) UpsertBinding(ctx context.Context, b *domain.ResourceBinding) er
 	if err != nil {
 		return err
 	}
-	for _, id := range moved {
-		if _, err := tx.ExecContext(ctx, `UPDATE automations SET connection_id = ? WHERE id = ?`, b.ConnectionID, id); err != nil {
+	for _, move := range moved {
+		if _, err := tx.ExecContext(ctx, `UPDATE automations SET connection_id = ?
+			WHERE id = ? AND connection_id = ? AND provider = ? AND instance = ? AND schedule = '' AND connection_inferred = 1`,
+			b.ConnectionID, move.id, move.connectionID, b.Provider, move.instance); err != nil {
 			return fmt.Errorf("move automation connection: %w", err)
 		}
 	}

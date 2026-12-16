@@ -112,18 +112,14 @@ func TestTaskFieldsGenericUpdate(t *testing.T) {
 	if detail.Task.Fields["priority"][0] != "High" || detail.Task.Fields["components"][0] != "API" || len(detail.Task.Fields["fixVersions"]) != 0 || detail.Task.Fields["Story Points"][0] != "5" {
 		t.Fatalf("projection = %+v", detail.Task.Fields)
 	}
+	want := map[string]bool{"bug": true, "priority:High": true, "component:API": true}
 	for _, label := range detail.Task.Labels {
 		if label == "fixVersion:1.2" {
 			t.Fatalf("cleared field left derived label: %v", detail.Task.Labels)
 		}
+		delete(want, label)
 	}
-	hasPriority := false
-	for _, label := range detail.Task.Labels {
-		if label == "priority:High" || label == "component:API" || label == "bug" {
-			hasPriority = true
-		}
-	}
-	if !hasPriority {
-		t.Fatalf("labels = %v", detail.Task.Labels)
+	if len(want) != 0 {
+		t.Fatalf("labels = %v, missing %v", detail.Task.Labels, want)
 	}
 }

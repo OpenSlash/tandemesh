@@ -14,22 +14,19 @@ func (s *Server) StartScheduledAutomation(ctx context.Context, a *domain.Automat
 	if err := automation.RunPrecheck(ctx, a); err != nil {
 		return nil, err
 	}
-	ref := domain.WorkRef{Provider: "automation", Instance: "schedule", Type: "schedule", ID: a.ID}
 	workspaceID := a.WorkspaceID
 	if workspaceID == "" {
 		workspaceID = "ws_default"
 	}
+	ref := domain.WorkRef{Provider: "automation", Instance: "schedule", Type: "schedule", ID: a.ID}
+	if workspaceID != "ws_default" {
+		// Keep schedule task history scoped to its workspace; legacy schedule
+		// tasks created before workspaces were separate stay in ws_default.
+		ref.ID = a.ID + "@" + workspaceID
+	}
 	task, err := s.store.EnsureTaskIn(ctx, workspaceID, ref, domain.Snapshot{Title: a.Name})
 	if err != nil || task == nil {
 		return nil, err
-	}
-	if task.WorkspaceID != workspaceID {
-		// Scheduled tasks created before the shared run builder lived in
-		// ws_default; move them so their runs stay in the configured workspace.
-		if err := s.store.MoveTaskWorkspace(ctx, task.ID, workspaceID); err != nil {
-			return nil, err
-		}
-		task.WorkspaceID = workspaceID
 	}
 	sessionID := ""
 	if a.ReuseSession {

@@ -191,8 +191,10 @@ func (s *Server) updateAutomation(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.ConnectionID != "" {
 		a.ConnectionID = req.ConnectionID
+		a.ConnectionInferred = false
 	} else if a.ConnectionID == "" || a.Provider != oldProvider || a.Instance != oldInstance {
 		a.ConnectionID = s.automationConnectionID(r.Context(), a.WorkspaceID, a.Provider, a.Instance)
+		a.ConnectionInferred = a.ConnectionID != ""
 	}
 	if a.Schedule != "" {
 		if req.Schedule != "" {
@@ -304,14 +306,16 @@ func (s *Server) createEventAutomation(w http.ResponseWriter, r *http.Request, r
 		enabled = *req.Enabled
 	}
 	connectionID := req.ConnectionID
+	inferred := false
 	if connectionID == "" {
 		connectionID = s.automationConnectionID(r.Context(), req.WorkspaceID, req.Provider, derefString(req.Instance))
+		inferred = connectionID != ""
 	}
 	automation := &domain.Automation{
 		ID: "auto_" + ulid.Make().String(), WorkspaceID: req.WorkspaceID,
 		Name: req.Name, Provider: req.Provider, Instance: derefString(req.Instance),
 		AgentID: req.AgentID, GroupID: derefString(req.GroupID), TriggerKind: req.TriggerKind, TriggerValue: derefString(req.TriggerValue),
-		Writeback: req.Writeback, StateMap: req.StateMap, ConnectionID: connectionID,
+		Writeback: req.Writeback, StateMap: req.StateMap, ConnectionID: connectionID, ConnectionInferred: inferred,
 		Priority: req.Priority, Enabled: enabled, Base: "main", Prompt: derefString(req.Prompt),
 		CreatedAt: time.Now().UTC(), CreatedBy: s.actingUser(r),
 	}

@@ -155,20 +155,24 @@ func (a *Adapter) Parse(body []byte) (integration.Event, error) {
 	if len(p.Assignees) > 0 {
 		assignee = p.Assignees[0].Name
 	}
+	var raw map[string]json.RawMessage
+	_ = json.Unmarshal(body, &raw)
+	_, assigneeKnown := raw["assignees"]
 	description := p.ObjectAttributes.Description
 	if p.Issue != nil {
 		description = p.Issue.Description
 	}
 	return integration.Event{
-		Delivery:    p.ObjectAttributes.URL + ":" + p.ObjectAttributes.UpdatedAt,
-		Kind:        kind,
-		CommentID:   commentID,
-		Actor:       p.User.Name,
-		Labels:      labels,
-		Assignee:    assignee,
-		Attachments: attachmentsFromDescription(description, p.Project.WebURL),
-		Text:        text,
-		Raw:         body,
+		Delivery:      p.ObjectAttributes.URL + ":" + p.ObjectAttributes.UpdatedAt,
+		Kind:          kind,
+		CommentID:     commentID,
+		Actor:         p.User.Name,
+		Labels:        labels,
+		Assignee:      assignee,
+		AssigneeKnown: assigneeKnown,
+		Attachments:   attachmentsFromDescription(description, p.Project.WebURL),
+		Text:          text,
+		Raw:           body,
 	}, nil
 }
 

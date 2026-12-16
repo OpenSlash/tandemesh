@@ -531,8 +531,12 @@ type Automation struct {
 	Writeback    map[string]any    `json:"writeback,omitempty"`
 	StateMap     map[string]string `json:"stateMap,omitempty"`
 	ConnectionID string            `json:"connectionId,omitempty"`
-	Priority     int               `json:"priority,omitempty"`
-	AgentID      string            `json:"agentId"`
+	// ConnectionInferred records that ConnectionID was inferred from the
+	// project binding rather than chosen explicitly, so a binding takeover may
+	// follow the project. It is internal state.
+	ConnectionInferred bool   `json:"-"`
+	Priority           int    `json:"priority,omitempty"`
+	AgentID            string `json:"agentId"`
 	// GroupID hands the work to a group instead, which takes it through its
 	// flow: the event's task, or the automation's own task with the prompt.
 	GroupID            string     `json:"groupId,omitempty"`

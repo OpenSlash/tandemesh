@@ -167,6 +167,11 @@ func (a *Adapter) Parse(body []byte) (integration.Event, error) {
 	if p.Data.Assignee != nil {
 		assignee = p.Data.Assignee.Name
 	}
+	var raw struct {
+		Data map[string]json.RawMessage `json:"data"`
+	}
+	_ = json.Unmarshal(body, &raw)
+	_, assigneeKnown := raw.Data["assignee"]
 	kind := p.Action
 	text := ""
 	commentID := ""
@@ -184,14 +189,15 @@ func (a *Adapter) Parse(body []byte) (integration.Event, error) {
 		}
 	}
 	return integration.Event{
-		Delivery:  issueID + ":" + p.Data.UpdatedAt,
-		Kind:      kind,
-		CommentID: commentID,
-		Actor:     p.Actor.Name,
-		Labels:    labels,
-		Assignee:  assignee,
-		Text:      text,
-		Raw:       body,
+		Delivery:      issueID + ":" + p.Data.UpdatedAt,
+		Kind:          kind,
+		CommentID:     commentID,
+		Actor:         p.Actor.Name,
+		Labels:        labels,
+		Assignee:      assignee,
+		AssigneeKnown: assigneeKnown,
+		Text:          text,
+		Raw:           body,
 	}, nil
 }
 

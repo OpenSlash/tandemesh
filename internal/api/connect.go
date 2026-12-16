@@ -369,6 +369,12 @@ func (s *Server) deleteConnectionByID(w http.ResponseWriter, r *http.Request) {
 				if err := unreg.UnregisterWebhook(r.Context(), cred, scope, s.registrationHookURL(conn, scope)); err != nil {
 					s.log.Warn("unregister webhook", "connection", conn.ID, "scope", scope, "err", err)
 				}
+				// Hooks registered before per-hook URLs still use the base URL.
+				if legacy := s.connectionHookURL(conn); legacy != s.registrationHookURL(conn, scope) {
+					if err := unreg.UnregisterWebhook(r.Context(), cred, scope, legacy); err != nil {
+						s.log.Warn("unregister legacy webhook", "connection", conn.ID, "scope", scope, "err", err)
+					}
+				}
 				if s.vault != nil {
 					_, _ = s.vault.Delete(r.Context(), conn.Provider, "webhook:"+conn.ID+":"+scope)
 				}

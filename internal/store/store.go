@@ -105,6 +105,7 @@ func (s *Store) Migrate(ctx context.Context) error {
 		`ALTER TABLE runs ADD COLUMN task_id TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE runs ADD COLUMN role TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE tasks ADD COLUMN workspace_id TEXT NOT NULL DEFAULT 'ws_default'`,
+		`ALTER TABLE automations ADD COLUMN connection_inferred INTEGER NOT NULL DEFAULT 0`,
 		`ALTER TABLE tasks ADD COLUMN inbox_state TEXT NOT NULL DEFAULT 'inbox'`,
 		`ALTER TABLE tasks ADD COLUMN inbox_read_at_ms INTEGER`,
 		`ALTER TABLE tasks ADD COLUMN iteration_id TEXT NOT NULL DEFAULT ''`,
@@ -559,17 +560,6 @@ func (s *Store) SetTaskOrigin(ctx context.Context, id, origin string) error {
 	return err
 }
 
-// MoveTaskWorkspace rehomes a task (and its future runs) into another
-// workspace. Used to migrate legacy scheduled tasks created in ws_default.
-func (s *Store) MoveTaskWorkspace(ctx context.Context, id, workspaceID string) error {
-	if workspaceID == "" {
-		workspaceID = "ws_default"
-	}
-	_, err := s.db.ExecContext(ctx, `UPDATE tasks SET workspace_id = ?, updated_at_ms = ? WHERE id = ? AND workspace_id <> ?`,
-		workspaceID, ms(time.Now()), id, workspaceID)
-	return err
-}
-
 // SetTaskMemberAssignee assigns a workspace member and clears agent/group assignments.
 func (s *Store) SetTaskMemberAssignee(ctx context.Context, id, memberID, login string) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE tasks SET assignee_member_id = ?, assignee = ?, assignee_agent_id = '', assignee_group_id = '', updated_at_ms = ? WHERE id = ?`,
@@ -600,17 +590,6 @@ func (s *Store) SetTaskAssignee(ctx context.Context, id, agentID string) error {
 func (s *Store) SetTaskStatus(ctx context.Context, id, status string) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE tasks SET status = ?, updated_at_ms = ? WHERE id = ?`,
 		status, ms(time.Now()), id)
-	return err
-}
-
-// SetTaskLabels replaces a task's labels, used when structured field edits
-// change the derived labels the task list filters read.
-func (s *Store) SetTaskLabels(ctx context.Context, id string, labels []string) error {
-	raw, err := json.Marshal(labels)
-	if err != nil {
-		return err
-	}
-	_, err = s.db.ExecContext(ctx, `UPDATE tasks SET labels = ?, updated_at_ms = ? WHERE id = ?`, string(raw), ms(time.Now()), id)
 	return err
 }
 
@@ -2256,7 +2235,7 @@ func (s *Store) DeleteCredential(ctx context.Context, provider, subject string) 
 }
 
 const automationColumns = `id, workspace_id, name, schedule, provider, instance, trigger_kind, trigger_value,
-	writeback_json, state_map, connection_id, priority, agent_id, group_id, repo, base, prompt, enabled, precheck,
+	writeback_json, state_map, connection_id, connection_inferred, priority, agent_id, group_id, repo, base, prompt, enabled, precheck,
 	missed_grace_secs, session_id, reuse_session, last_status, last_error, next_run_ms, last_run_ms, created_at_ms, created_by`
 
 // UpsertAutomation creates or replaces a scheduled or event automation.
@@ -2275,6 +2254,10 @@ func (s *Store) UpsertAutomation(ctx context.Context, a *domain.Automation) erro
 	if a.ReuseSession {
 		reuse = 1
 	}
+	inferred := 0
+	if a.ConnectionInferred {
+		inferred = 1
+	}
 	writeback, _ := json.Marshal(a.Writeback)
 	stateMap, _ := json.Marshal(a.StateMap)
 	var next, last any
@@ -2286,22 +2269,22 @@ func (s *Store) UpsertAutomation(ctx context.Context, a *domain.Automation) erro
 	}
 	_, err := s.db.ExecContext(ctx, `INSERT INTO automations
 		(id, workspace_id, name, schedule, provider, instance, trigger_kind, trigger_value,
-		 writeback_json, state_map, connection_id, priority, agent_id, group_id, repo, base, prompt, enabled, precheck,
+		 writeback_json, state_map, connection_id, connection_inferred, priority, agent_id, group_id, repo, base, prompt, enabled, precheck,
 		 missed_grace_secs, session_id, reuse_session, last_status, last_error, next_run_ms, last_run_ms, created_at_ms, created_by)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 		ON CONFLICT(id) DO UPDATE SET
 			name = excluded.name, schedule = excluded.schedule,
 			provider = excluded.provider, instance = excluded.instance,
 			trigger_kind = excluded.trigger_kind, trigger_value = excluded.trigger_value,
 			writeback_json = excluded.writeback_json, state_map = excluded.state_map,
-			connection_id = excluded.connection_id, priority = excluded.priority,
+			connection_id = excluded.connection_id, connection_inferred = excluded.connection_inferred, priority = excluded.priority,
 			agent_id = excluded.agent_id, group_id = excluded.group_id, repo = excluded.repo, base = excluded.base, prompt = excluded.prompt,
 			enabled = excluded.enabled, precheck = excluded.precheck, missed_grace_secs = excluded.missed_grace_secs,
 			session_id = excluded.session_id, reuse_session = excluded.reuse_session,
 			last_status = excluded.last_status, last_error = excluded.last_error,
 			next_run_ms = excluded.next_run_ms, last_run_ms = excluded.last_run_ms`,
 		a.ID, a.WorkspaceID, a.Name, a.Schedule, a.Provider, a.Instance, a.TriggerKind, a.TriggerValue,
-		string(writeback), string(stateMap), a.ConnectionID, a.Priority,
+		string(writeback), string(stateMap), a.ConnectionID, inferred, a.Priority,
 		a.AgentID, a.GroupID, a.Repo, a.Base, a.Prompt, enabled, a.Precheck,
 		a.MissedGraceSeconds, a.SessionID, reuse, a.LastStatus, a.LastError, next, last, ms(a.CreatedAt), a.CreatedBy)
 	return err
@@ -2348,6 +2331,15 @@ func (s *Store) ListConnectionAutomations(ctx context.Context, connectionID stri
 		out = append(out, a)
 	}
 	return out, rows.Err()
+}
+
+// HasActiveRunsForAutomation reports whether an automation has a run that has
+// not reached a terminal state.
+func (s *Store) HasActiveRunsForAutomation(ctx context.Context, automationID string) (bool, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM runs
+		WHERE automation_id = ? AND status NOT IN ('succeeded', 'failed', 'cancelled')`, automationID).Scan(&n)
+	return n > 0, err
 }
 
 // DeleteAutomation removes an automation.
@@ -2397,13 +2389,14 @@ func scanAutomation(sc interface{ Scan(...any) error }) (*domain.Automation, err
 		a                   domain.Automation
 		enabled             int
 		reuse               int
+		inferred            int
 		writeback, stateMap string
 		next                sql.NullInt64
 		last                sql.NullInt64
 		created             int64
 	)
 	if err := sc.Scan(&a.ID, &a.WorkspaceID, &a.Name, &a.Schedule, &a.Provider, &a.Instance,
-		&a.TriggerKind, &a.TriggerValue, &writeback, &stateMap, &a.ConnectionID, &a.Priority,
+		&a.TriggerKind, &a.TriggerValue, &writeback, &stateMap, &a.ConnectionID, &inferred, &a.Priority,
 		&a.AgentID, &a.GroupID, &a.Repo, &a.Base, &a.Prompt, &enabled,
 		&a.Precheck, &a.MissedGraceSeconds, &a.SessionID, &reuse, &a.LastStatus, &a.LastError, &next, &last, &created, &a.CreatedBy); err != nil {
 		if err == sql.ErrNoRows {
@@ -2415,6 +2408,7 @@ func scanAutomation(sc interface{ Scan(...any) error }) (*domain.Automation, err
 	_ = json.Unmarshal([]byte(stateMap), &a.StateMap)
 	a.Enabled = enabled == 1
 	a.ReuseSession = reuse == 1
+	a.ConnectionInferred = inferred == 1
 	a.NextRun = fromNull(next)
 	a.LastRun = fromNull(last)
 	a.CreatedAt = fromMS(created)

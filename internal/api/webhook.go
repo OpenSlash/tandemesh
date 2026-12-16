@@ -460,8 +460,17 @@ func (s *Server) startAutomationRun(ctx context.Context, automation *domain.Auto
 	if !claimed {
 		return "deduped", "", "", nil
 	}
+	release := func() {
+		if err := s.store.ReleaseIdempotency(ctx, key); err != nil {
+			s.log.Warn("release automation claim", "key", key, "err", err)
+		}
+	}
 	if automation.GroupID != "" {
-		return s.handEventToGroup(ctx, automation, in, task, eventPrompt, remote)
+		status, reason, runID, err := s.handEventToGroup(ctx, automation, in, task, eventPrompt, remote)
+		if err != nil {
+			release()
+		}
+		return status, reason, runID, err
 	}
 	agentID := automation.AgentID
 	if task != nil && task.AssigneeAgentID != "" {
@@ -486,11 +495,6 @@ func (s *Server) startAutomationRun(ctx context.Context, automation *domain.Auto
 	base := strings.TrimSpace(automation.Base)
 	if base == "" {
 		base = "main"
-	}
-	release := func() {
-		if err := s.store.ReleaseIdempotency(ctx, key); err != nil {
-			s.log.Warn("release automation claim", "key", key, "err", err)
-		}
 	}
 	if task != nil {
 		var err error

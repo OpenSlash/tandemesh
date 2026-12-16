@@ -84,6 +84,12 @@ func (a *Adapter) Parse(body []byte) (integration.Event, error) {
 	for _, l := range p.Issue.Labels {
 		ev.Labels = append(ev.Labels, l.Name)
 	}
+	var raw struct {
+		Issue map[string]json.RawMessage `json:"issue"`
+	}
+	_ = json.Unmarshal(body, &raw)
+	_, assigneeKnown := raw.Issue["assignees"]
+	ev.AssigneeKnown = assigneeKnown
 	if len(p.Issue.Assignees) > 0 {
 		ev.Assignee = p.Issue.Assignees[0].Login
 	}

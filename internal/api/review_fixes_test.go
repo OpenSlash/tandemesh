@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -30,7 +31,7 @@ func reviewStore(t *testing.T) *store.Store {
 	return st
 }
 
-func TestReviewScheduledAutomationMigratesLegacyTask(t *testing.T) {
+func TestReviewScheduledAutomationKeepsLegacyTaskHistory(t *testing.T) {
 	st := reviewStore(t)
 	ctx := t.Context()
 	auto := &domain.Automation{
@@ -51,12 +52,15 @@ func TestReviewScheduledAutomationMigratesLegacyTask(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if run.WorkspaceID != "ws_other" {
+	if run.WorkspaceID != "ws_other" || run.TaskID == legacy.ID {
 		t.Fatalf("run workspace = %q", run.WorkspaceID)
 	}
-	task, err := st.GetTask(ctx, legacy.ID)
+	if old, err := st.GetTask(ctx, legacy.ID); err != nil || old == nil || old.WorkspaceID != "ws_default" {
+		t.Fatalf("legacy task moved: %+v err=%v", old, err)
+	}
+	task, err := st.GetTask(ctx, run.TaskID)
 	if err != nil || task == nil || task.WorkspaceID != "ws_other" {
-		t.Fatalf("legacy task = %+v err=%v", task, err)
+		t.Fatalf("workspace task = %+v err=%v", task, err)
 	}
 }
 
@@ -102,6 +106,13 @@ func TestReviewAgentSessionReuseScopedByRepo(t *testing.T) {
 	if first == "" || other == "" || first == other || again != first {
 		t.Fatalf("sessions = %q %q %q", first, other, again)
 	}
+	repoFreeA, _ := st.EnsureTaskIn(ctx, "ws_default", domain.WorkRef{Provider: "jira", Instance: "site", Type: "issue", ID: "3"}, domain.Snapshot{Title: "C"})
+	repoFreeB, _ := st.EnsureTaskIn(ctx, "ws_default", domain.WorkRef{Provider: "jira", Instance: "site", Type: "issue", ID: "4"}, domain.Snapshot{Title: "D"})
+	empty := srv.ensureTaskRunSession(ctx, repoFreeA, "agt_repo", "", "main")
+	emptyAgain := srv.ensureTaskRunSession(ctx, repoFreeB, "agt_repo", "", "main")
+	if empty == "" || empty == first || emptyAgain != empty {
+		t.Fatalf("repo-free sessions = %q %q %q", empty, emptyAgain, first)
+	}
 }
 
 func TestReviewPushLinksOnlyAuthorizedWorkspace(t *testing.T) {
@@ -128,6 +139,11 @@ func TestReviewPushLinksOnlyAuthorizedWorkspace(t *testing.T) {
 	}
 	if links, _ := st.ListTaskCommits(ctx, taskB.ID); len(links) != 0 {
 		t.Fatalf("other workspace links = %+v", links)
+	}
+	if linked := srv.linkPushEvent(ctx, "github", push, &domain.ResourceBinding{
+		ID: "bind_other", WorkspaceID: "ws_default", Provider: "github", ExternalID: "acme/other", Enabled: true,
+	}); linked != 0 {
+		t.Fatalf("binding for another repository linked %d", linked)
 	}
 }
 
@@ -214,5 +230,122 @@ func TestReviewPolledIssueRetryPreservesCreatedKind(t *testing.T) {
 	srv.SyncConnections(ctx)
 	if after, _ := st.ListRuns(ctx, "ws_default", "", 10); len(after) != 1 {
 		t.Fatalf("duplicate runs = %+v", after)
+	}
+}
+
+func TestReviewBindingTakeoverMigratesOnlyInferredExactAutomations(t *testing.T) {
+	st := reviewStore(t)
+	ctx := t.Context()
+	if err := st.UpsertBinding(ctx, &domain.ResourceBinding{
+		ID: "bind_a", WorkspaceID: "ws_default", ConnectionID: "conn_a",
+		Provider: "github", ExternalID: "acme/api", Enabled: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	makeAuto := func(id, instance, connectionID string, inferred bool) *domain.Automation {
+		return &domain.Automation{
+			ID: id, WorkspaceID: "ws_default", Provider: "github", Instance: instance,
+			ConnectionID: connectionID, ConnectionInferred: inferred,
+			AgentID: "claude", TriggerKind: domain.TriggerAny, Enabled: true,
+		}
+	}
+	for _, auto := range []*domain.Automation{
+		makeAuto("auto_inferred", "acme/api", "conn_a", true),
+		makeAuto("auto_explicit", "acme/api", "conn_a", false),
+		makeAuto("auto_broad", "acme", "conn_a", true),
+	} {
+		if err := st.UpsertAutomation(ctx, auto); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := st.UpsertBinding(ctx, &domain.ResourceBinding{
+		ID: "bind_b", WorkspaceID: "ws_default", ConnectionID: "conn_b",
+		Provider: "github", ExternalID: "acme/api", Enabled: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		id, want string
+	}{
+		{"auto_inferred", "conn_b"},
+		{"auto_explicit", "conn_a"},
+		{"auto_broad", "conn_a"},
+	} {
+		got, err := st.GetAutomation(ctx, tc.id)
+		if err != nil || got == nil || got.ConnectionID != tc.want {
+			t.Fatalf("%s connection = %+v err=%v", tc.id, got, err)
+		}
+	}
+}
+
+func TestReviewGroupFailureReleasesEventClaim(t *testing.T) {
+	st := reviewStore(t)
+	ctx := t.Context()
+	task, err := st.EnsureTaskIn(ctx, "ws_default", domain.WorkRef{Provider: "github", Instance: "acme/api", Type: "issue", ID: "9", Revision: "r1"}, domain.Snapshot{Title: "Group"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	work := domain.WorkRef{Provider: "github", Instance: "acme/api", Type: "issue", ID: "9", Revision: "r1"}
+	snap := domain.Snapshot{Title: "Group"}
+	auto := &domain.Automation{ID: "auto_grp", WorkspaceID: "ws_default", Provider: "github", Instance: "acme/api",
+		GroupID: "missing-group", TriggerKind: domain.TriggerAny, Prompt: "Group run.", Enabled: true}
+	srv := New(config.Config{}, st, nil, hub.New(), testRegistry(), nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	in := inboundEvent{ev: integration.Event{Kind: "updated", Actor: "alice"}, work: work, snap: snap, delivery: "d1"}
+	if _, _, _, err := srv.startAutomationRun(ctx, auto, in, task, ""); err == nil {
+		t.Fatal("missing group did not fail")
+	}
+	auto.GroupID = ""
+	auto.AgentID = "claude"
+	status, _, runID, err := srv.startAutomationRun(ctx, auto, in, task, "")
+	if err != nil || status != "accepted" || runID == "" {
+		t.Fatalf("retry after group failure: status=%q run=%q err=%v", status, runID, err)
+	}
+}
+
+func TestReviewCommentReadFailureKeepsCursor(t *testing.T) {
+	st := reviewStore(t)
+	ctx := t.Context()
+	reg := testRegistry()
+	gh, _ := reg.Get("github")
+	reader := &issuePollReader{}
+	gh.Reader = reader
+	if err := st.UpsertConnection(ctx, &domain.Connection{ID: "conn_gh", Provider: "github", Enabled: true, Status: domain.ConnectionConnected}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpsertBinding(ctx, &domain.ResourceBinding{
+		ID: "bind_gh", WorkspaceID: "ws_default", ConnectionID: "conn_gh",
+		Provider: "github", ExternalID: "acme/api", Enabled: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC().Truncate(time.Millisecond)
+	item := integration.WorkItem{
+		Ref:   domain.WorkRef{Provider: "github", Instance: "acme/api", Type: "issue", ID: "77", Revision: "r1"},
+		Title: "Comments", Updated: now,
+	}
+	reader.items = []integration.WorkItem{item}
+	srv := New(config.Config{}, st, nil, hub.New(), reg, testVault(t, st, integration.Credential{Provider: "github", Subject: "conn_gh", AccessToken: "tok"}), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	srv.SyncConnections(ctx)
+	before, _ := st.GetBindingSyncCursor(ctx, "conn_gh", "bind_gh")
+	task, _ := st.GetTask(ctx, store.TaskID(item.Ref))
+	reader.items[0].Updated = now.Add(time.Second)
+	reader.comments = []integration.Comment{{ID: "c1", Author: "alice", Body: "hello", CreatedAt: now.Add(2 * time.Second)}}
+	reader.commentsErr = errors.New("page 2 failed")
+	srv.SyncConnections(ctx)
+	afterFail, _ := st.GetBindingSyncCursor(ctx, "conn_gh", "bind_gh")
+	if afterFail == nil || afterFail.LastError == "" || !afterFail.Cursor.Equal(before.Cursor) {
+		t.Fatalf("cursor after comment failure = %+v, before = %v", afterFail, before.Cursor)
+	}
+	if seen, _ := st.ExternalCommentExists(ctx, "pc_"+task.ID+"_c1"); seen {
+		t.Fatal("comment stored despite failed pagination")
+	}
+	reader.commentsErr = nil
+	srv.SyncConnections(ctx)
+	after, _ := st.GetBindingSyncCursor(ctx, "conn_gh", "bind_gh")
+	if after.LastError != "" || !after.Cursor.After(before.Cursor) {
+		t.Fatalf("cursor after retry = %+v", after)
+	}
+	if seen, _ := st.ExternalCommentExists(ctx, "pc_"+task.ID+"_c1"); !seen {
+		t.Fatal("comment not stored after retry")
 	}
 }

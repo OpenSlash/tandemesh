@@ -97,13 +97,19 @@ func (a *Adapter) Parse(body []byte) (integration.Event, error) {
 		return integration.Event{}, errors.New("gitee: missing repository")
 	}
 	item := p.Issue.item(p.Repository.FullName)
+	var raw struct {
+		Issue map[string]json.RawMessage `json:"issue"`
+	}
+	_ = json.Unmarshal(body, &raw)
+	_, assigneeKnown := raw.Issue["assignee"]
 	ev := integration.Event{
-		Delivery: item.Ref.URL + ":" + item.Ref.Revision,
-		Kind:     p.Action,
-		Actor:    p.Sender.Login,
-		Labels:   item.Labels,
-		Assignee: item.Assignee,
-		Raw:      body,
+		Delivery:      item.Ref.URL + ":" + item.Ref.Revision,
+		Kind:          p.Action,
+		Actor:         p.Sender.Login,
+		Labels:        item.Labels,
+		Assignee:      item.Assignee,
+		AssigneeKnown: assigneeKnown,
+		Raw:           body,
 	}
 	if kind, ok := issueKinds[p.Action]; ok {
 		ev.Kind = kind

@@ -292,6 +292,7 @@ func (a *Adapter) ListStates(context.Context, integration.Credential, string) ([
 // ListComments implements integration.CommentReader.
 func (a *Adapter) ListComments(ctx context.Context, cred integration.Credential, work domain.WorkRef) ([]integration.Comment, error) {
 	out := make([]integration.Comment, 0)
+	seen := map[int64]bool{}
 	for page := 1; ; page++ {
 		var rows []struct {
 			ID   int64  `json:"id"`
@@ -309,11 +310,17 @@ func (a *Adapter) ListComments(ctx context.Context, cred integration.Credential,
 		if err != nil {
 			return nil, fmt.Errorf("gitee comments: %w", err)
 		}
+		added := 0
 		for _, row := range rows {
+			if seen[row.ID] {
+				continue
+			}
+			seen[row.ID] = true
+			added++
 			created, _ := time.Parse(time.RFC3339, row.CreatedAt)
 			out = append(out, integration.Comment{ID: strconv.FormatInt(row.ID, 10), Author: row.User.Login, Body: row.Body, CreatedAt: created})
 		}
-		if len(rows) < 100 {
+		if len(rows) < 100 || added == 0 {
 			return out, nil
 		}
 	}

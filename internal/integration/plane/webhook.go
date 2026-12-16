@@ -94,6 +94,9 @@ func (a *Adapter) Parse(body []byte) (integration.Event, error) {
 	if err != nil {
 		return integration.Event{}, err
 	}
+	var rawData map[string]json.RawMessage
+	_ = json.Unmarshal(p.Data, &rawData)
+	_, assigneeKnown := rawData["assignee_details"]
 	labels := webhookLabelNames(issue)
 	kind := p.Action
 	if kind == "" {
@@ -114,13 +117,14 @@ func (a *Adapter) Parse(body []byte) (integration.Event, error) {
 		delivery = issue.ID + ":" + p.Action + ":" + issue.UpdatedAt
 	}
 	ev := integration.Event{
-		Delivery: delivery,
-		Kind:     kind,
-		Actor:    p.Activity.Actor.DisplayName,
-		Labels:   labels,
-		Assignee: webhookAssigneeName(issue),
-		Text:     issue.Description,
-		Raw:      body,
+		Delivery:      delivery,
+		Kind:          kind,
+		Actor:         p.Activity.Actor.DisplayName,
+		Labels:        labels,
+		Assignee:      webhookAssigneeName(issue),
+		AssigneeKnown: assigneeKnown,
+		Text:          issue.Description,
+		Raw:           body,
 	}
 	if kind == "comment" {
 		type comment struct {

@@ -17,8 +17,9 @@ import (
 )
 
 type issuePollReader struct {
-	items    []integration.WorkItem
-	comments []integration.Comment
+	items       []integration.WorkItem
+	comments    []integration.Comment
+	commentsErr error
 }
 
 func (r *issuePollReader) ListAssigned(context.Context, integration.Credential, integration.ListOptions) ([]integration.WorkItem, error) {
@@ -26,6 +27,9 @@ func (r *issuePollReader) ListAssigned(context.Context, integration.Credential, 
 }
 
 func (r *issuePollReader) ListComments(context.Context, integration.Credential, domain.WorkRef) ([]integration.Comment, error) {
+	if r.commentsErr != nil {
+		return nil, r.commentsErr
+	}
 	return append([]integration.Comment(nil), r.comments...), nil
 }
 

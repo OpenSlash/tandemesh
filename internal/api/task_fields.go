@@ -8,6 +8,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/OpenSlash/tandemesh/internal/domain"
+	"github.com/OpenSlash/tandemesh/internal/store"
 	"github.com/OpenSlash/tandemesh/pkg/integration"
 )
 
@@ -205,53 +206,24 @@ func (s *Server) updateTaskFields(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Keep legacy "prefix:value" labels in step with the structured projection,
-	// so a cleared field cannot be restored by a stale derived label.
+	// so a cleared field cannot be restored by a stale derived label. This
+	// reads current labels and fields under the task lock.
 	if ad, ok := s.integrations.Get(task.Provider); ok {
-		items, _ := s.store.ListTaskFields(r.Context(), task.ID)
-		projection := map[string][]string{}
-		for _, item := range items {
-			projection[item.Key] = append(projection[item.Key], item.Value)
-		}
+		var labelSchema []store.FieldLabelPrefix
 		for _, field := range ad.Manifest.FieldSchema {
-			if _, changed := projected[field.Key]; changed || len(projection[field.Key]) > 0 || field.LabelPrefix == "" {
-				continue
-			}
-			prefix := strings.ToLower(field.LabelPrefix)
-			for _, label := range task.Labels {
-				if strings.HasPrefix(strings.ToLower(label), prefix) && len(label) > len(prefix) {
-					projection[field.Key] = append(projection[field.Key], label[len(prefix):])
-				}
+			if field.LabelPrefix != "" {
+				labelSchema = append(labelSchema, store.FieldLabelPrefix{Key: field.Key, Prefix: field.LabelPrefix})
 			}
 		}
-		labels := make([]string, 0, len(task.Labels))
-		for _, label := range task.Labels {
-			derived := false
-			for _, field := range ad.Manifest.FieldSchema {
-				if field.LabelPrefix == "" {
-					continue
-				}
-				prefix := strings.ToLower(field.LabelPrefix)
-				if strings.HasPrefix(strings.ToLower(label), prefix) {
-					derived = true
-					break
-				}
+		if len(labelSchema) > 0 {
+			changed := map[string]bool{}
+			for key := range projected {
+				changed[key] = true
 			}
-			if !derived {
-				labels = append(labels, label)
+			if err := s.store.ReconcileTaskFieldLabels(r.Context(), task.ID, labelSchema, changed); err != nil {
+				writeErr(w, http.StatusInternalServerError, "E_PROJECTION", "fields were updated on the source but reconciling local labels failed: "+err.Error())
+				return
 			}
-		}
-		for _, field := range ad.Manifest.FieldSchema {
-			if field.LabelPrefix == "" {
-				continue
-			}
-			for _, value := range projection[field.Key] {
-				if value != "" {
-					labels = append(labels, field.LabelPrefix+value)
-				}
-			}
-		}
-		if err := s.store.SetTaskLabels(r.Context(), task.ID, labels); err != nil {
-			s.log.Warn("reconcile task labels after field update", "task", task.ID, "err", err)
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"status": "updated"})
