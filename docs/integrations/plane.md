@@ -12,6 +12,10 @@ Tandemesh registers a workspace webhook, scoped to the bound project, when Plane
 your plane. Comments Tandemesh writes carry a hidden marker, so they are not read back as new
 instructions.
 
+Plane generates the webhook signing secret and returns it only when the webhook is created;
+Tandemesh stores it automatically during registration. If you register the webhook
+manually, paste its secret when connecting.
+
 To run an automation from a Plane work item comment, select the **Comment** trigger
 and set the text the comment must contain, such as `/tandemesh`. Point the automation
 at the connected Plane project and choose an agent or group.

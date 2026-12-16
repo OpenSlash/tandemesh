@@ -66,12 +66,29 @@ Where the platform can reach your plane, Tandemesh registers a signed webhook so
 arrive at once. A plane on your computer usually cannot be reached, so it syncs on a schedule
 instead: every five minutes by default, or `TANDEMESH_SYNC_INTERVAL` on a server.
 
+Sync is also a fallback for automation triggers: issue events seen by polling start the same
+issue automations as webhooks, deduplicated by the work revision. Comments are polled on every
+platform and deduplicated by comment id, so a command delivered by both webhook and sync runs
+once; Plane skips comment webhooks, so sync is its only path. PR, pipeline and scheduled runs
+use the same task run builder as issue runs.
+
+Webhook signatures use the per-connection secret entered when connecting; without one, the
+adapter's environment secret is used. The public profile requires a secret by default, and
+`TANDEMESH_WEBHOOK_REQUIRE_SECRET=1` enforces it in any profile. Plane's automatic webhook
+registration captures the signing secret Plane generates; Jira's registration cannot send a
+secret, so configure the same secret in Jira and when connecting.
+
 #### Auto-assign
 
 **Automations → Auto-assign** hands new issues to an agent or a group, so nobody has to sort
 them. A rule matches the repository or project an issue is in and, if you like, one label.
 **Start right away** makes the assignee begin at once; without it the issue waits for you to
 start it. The first matching rule wins. Closed issues and pull requests are left alone.
+
+Structured fields (priority, components, fix versions and mapped custom fields) can be viewed
+and edited on a task when its provider exposes field options and updates (currently Jira) and
+the binding is writable; the editor is driven by the provider's field schema. Other sources
+remain read-only for those fields.
 
 ### Chat
 
