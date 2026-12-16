@@ -76,7 +76,36 @@ func TestUpdateCustomFields(t *testing.T) {
 	defer srv.Close()
 	a := &Adapter{HTTPClient: srv.Client()}
 	err := a.UpdateFields(t.Context(), domain.WorkRef{Instance: srv.URL, ID: "ENG-1"}, integration.Credential{AccessToken: "tok"},
-		integration.FieldUpdate{Values: map[string][]string{"customfield_10010": {"5"}}})
+		integration.FieldUpdate{Values: map[string][]string{"customfield_10010": {"5"}}, Types: map[string]string{"customfield_10010": "number"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestUpdateCustomFieldSerializesByType(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Fields map[string]any `json:"fields"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		if body.Fields["customfield_code"] != "001" {
+			t.Errorf("string field = %#v", body.Fields["customfield_code"])
+		}
+		if option, ok := body.Fields["customfield_select"].(map[string]any); !ok || option["value"] != "Blue" {
+			t.Errorf("option field = %#v", body.Fields["customfield_select"])
+		}
+		if body.Fields["customfield_flag"] != true {
+			t.Errorf("boolean field = %#v", body.Fields["customfield_flag"])
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer srv.Close()
+	a := &Adapter{HTTPClient: srv.Client()}
+	err := a.UpdateFields(t.Context(), domain.WorkRef{Instance: srv.URL, ID: "ENG-1"}, integration.Credential{AccessToken: "tok"},
+		integration.FieldUpdate{
+			Values: map[string][]string{"customfield_code": {"001"}, "customfield_select": {"Blue"}, "customfield_flag": {"true"}},
+			Types:  map[string]string{"customfield_code": "string", "customfield_select": "option", "customfield_flag": "boolean"},
+		})
 	if err != nil {
 		t.Fatal(err)
 	}

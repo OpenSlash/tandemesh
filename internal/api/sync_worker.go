@@ -165,6 +165,7 @@ func (s *Server) syncBinding(ctx context.Context, conn *domain.Connection, ad *i
 	}
 	synced := 0
 	latest := cursor.Cursor
+	dispatchFailed := false
 	scope := strings.TrimRight(binding.ExternalID, "/")
 	for _, item := range items {
 		// One resource belongs to one workspace: never sync an item the
@@ -213,12 +214,25 @@ func (s *Server) syncBinding(ctx context.Context, conn *domain.Connection, ad *i
 		s.syncBindingComments(ctx, ad, cred, task, item.Ref, snap, cursor.CommentAutomationSince, commentAutomations)
 		auto := s.applyAssignmentRules(ctx, task)
 		if auto == nil && !baseline {
-			s.dispatchPolledIssueAutomations(ctx, conn, workspaceID, task, item, existing == nil)
+			if err := s.dispatchPolledIssueAutomations(ctx, conn, workspaceID, task, item, existing == nil); err != nil {
+				// Leave the cursor before this item so the failed trigger is
+				// retried; tasks already synced are idempotent to re-observe.
+				cursor.LastError = err.Error()
+				cursor.LastSyncedAt = time.Now().UTC()
+				_ = s.store.SaveBindingSyncCursor(ctx, cursor)
+				_ = s.store.SetBindingSyncState(ctx, binding.ID, cursor.LastSyncedAt, cursor.LastError)
+				s.log.Warn("polled issue automation", "binding", binding.ID, "task", task.ID, "err", err)
+				dispatchFailed = true
+				break
+			}
 		}
 		if item.Updated.After(latest) {
 			latest = item.Updated
 		}
 		synced++
+	}
+	if dispatchFailed {
+		return synced
 	}
 	cursor.Cursor = latest
 	cursor.LastSyncedAt = time.Now().UTC()
@@ -234,13 +248,24 @@ func (s *Server) syncBinding(ctx context.Context, conn *domain.Connection, ad *i
 // dispatchPolledIssueAutomations runs issue automations for an item that sync
 // observed change. The first pass only establishes a baseline; webhook and
 // later poll deliveries dedupe on the task revision.
-func (s *Server) dispatchPolledIssueAutomations(ctx context.Context, conn *domain.Connection, workspaceID string, task *domain.Task, item integration.WorkItem, created bool) {
+func (s *Server) dispatchPolledIssueAutomations(ctx context.Context, conn *domain.Connection, workspaceID string, task *domain.Task, item integration.WorkItem, created bool) error {
+	// A retry sees the task already projected, so remember that this revision
+	// was first observed as created until its automations have started.
+	kindKey := "poll-issue-kind:" + task.ID + ":" + item.Ref.Revision
+	createdKind := created
+	if createdKind {
+		if _, err := s.store.ClaimIdempotency(ctx, kindKey, task.ID); err != nil {
+			return err
+		}
+	} else if claimed, err := s.store.IdempotencyClaimed(ctx, kindKey); err == nil && claimed {
+		createdKind = true
+	}
 	automations, err := s.store.ListConnectionAutomations(ctx, conn.ID)
 	if err != nil {
-		return
+		return err
 	}
 	kind := "updated"
-	if created {
+	if createdKind {
 		kind = "created"
 	}
 	in := inboundEvent{
@@ -268,8 +293,15 @@ func (s *Server) dispatchPolledIssueAutomations(ctx context.Context, conn *domai
 		}
 		if _, _, _, err := s.startAutomationRun(ctx, a, in, task, ""); err != nil {
 			s.log.Warn("polled issue automation", "automation", a.ID, "task", task.ID, "err", err)
+			return fmt.Errorf("automation %s: %w", a.ID, err)
 		}
 	}
+	if createdKind {
+		if err := s.store.ReleaseIdempotency(ctx, kindKey); err != nil {
+			s.log.Warn("release polled issue kind", "key", kindKey, "err", err)
+		}
+	}
+	return nil
 }
 
 func (s *Server) syncBindingComments(ctx context.Context, ad *integration.Integration, cred integration.Credential, task *domain.Task, ref domain.WorkRef, snap domain.Snapshot, since time.Time, automations []*domain.Automation) {

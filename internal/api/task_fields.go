@@ -46,7 +46,7 @@ func (s *Server) updateTaskFields(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "E_BODY", err.Error())
 		return
 	}
-	binding, _ := s.store.FindBinding(r.Context(), task.Provider, task.Instance)
+	binding, _ := s.store.FindBindingForWorkspace(r.Context(), task.WorkspaceID, task.Provider, task.Instance)
 	if binding == nil {
 		writeErr(w, http.StatusBadRequest, "E_BINDING", "no binding for task instance")
 		return
@@ -89,15 +89,22 @@ func (s *Server) updateTaskFields(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "E_FIELDS", "no fields to update")
 		return
 	}
-	schemaKeys := map[string]bool{}
-	for _, key := range s.fieldSchemaKeys(task.Provider) {
-		schemaKeys[key] = true
+	schemaByKey := map[string]integration.FieldSchema{}
+	if ad, ok := s.integrations.Get(task.Provider); ok {
+		for _, field := range ad.Manifest.FieldSchema {
+			schemaByKey[field.Key] = field
+		}
 	}
 	resolved := map[string][]string{}
+	resolvedTypes := map[string]string{}
 	projected := map[string][]string{}
 	custom := map[string][]string{}
 	for key, values := range requested {
-		if schemaKeys[key] {
+		if schema, ok := schemaByKey[key]; ok {
+			if !schema.Multi && len(values) > 1 {
+				writeErr(w, http.StatusBadRequest, "E_FIELDS", key+" accepts only one value")
+				return
+			}
 			resolved[key] = values
 			projected[key] = values
 		} else {
@@ -126,31 +133,27 @@ func (s *Server) updateTaskFields(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		byKey := map[string]integration.FieldMetadata{}
+		metaByID := map[string]integration.FieldMetadata{}
 		for _, item := range items {
-			name := displayByID[item.ID]
-			if name == "" {
-				name = item.Name
-			}
-			byKey[item.ID] = item
-			if name != "" {
-				byKey[name] = item
-				if displayByID[item.ID] == "" {
-					displayByID[item.ID] = name
-				}
+			metaByID[item.ID] = item
+			if displayByID[item.ID] == "" {
+				displayByID[item.ID] = item.Name
 			}
 		}
 		for name, values := range custom {
 			id := idByName[name]
 			if id == "" {
-				if meta, ok := byKey[name]; ok {
-					id = meta.ID
-				} else {
-					writeErr(w, http.StatusBadRequest, "E_FIELDS", "unknown custom field: "+name)
-					return
-				}
+				writeErr(w, http.StatusBadRequest, "E_FIELDS", "unknown custom field: "+name)
+				return
 			}
-			if meta, ok := byKey[id]; ok {
+			if len(values) > 1 {
+				writeErr(w, http.StatusBadRequest, "E_FIELDS", name+" accepts only one value")
+				return
+			}
+			if meta, ok := metaByID[id]; ok {
+				if meta.Type != "" {
+					resolvedTypes[id] = meta.Type
+				}
 				value := ""
 				if len(values) > 0 {
 					value = values[0]
@@ -193,11 +196,64 @@ func (s *Server) updateTaskFields(w http.ResponseWriter, r *http.Request) {
 		Provider: task.Provider, Instance: task.Instance, Type: task.WorkType,
 		ID: task.WorkID, URL: task.URL, Revision: task.Revision,
 	}
-	if err := writer.UpdateFields(r.Context(), ref, cred, integration.FieldUpdate{Values: resolved}); err != nil {
+	if err := writer.UpdateFields(r.Context(), ref, cred, integration.FieldUpdate{Values: resolved, Types: resolvedTypes}); err != nil {
 		writeErr(w, http.StatusBadGateway, "E_FIELDS", err.Error())
 		return
 	}
-	_ = s.store.MergeTaskFields(r.Context(), task.ID, task.Provider, projected)
+	if err := s.store.MergeTaskFields(r.Context(), task.ID, task.Provider, projected); err != nil {
+		writeErr(w, http.StatusInternalServerError, "E_PROJECTION", "fields were updated on the source but the local projection failed: "+err.Error())
+		return
+	}
+	// Keep legacy "prefix:value" labels in step with the structured projection,
+	// so a cleared field cannot be restored by a stale derived label.
+	if ad, ok := s.integrations.Get(task.Provider); ok {
+		items, _ := s.store.ListTaskFields(r.Context(), task.ID)
+		projection := map[string][]string{}
+		for _, item := range items {
+			projection[item.Key] = append(projection[item.Key], item.Value)
+		}
+		for _, field := range ad.Manifest.FieldSchema {
+			if _, changed := projected[field.Key]; changed || len(projection[field.Key]) > 0 || field.LabelPrefix == "" {
+				continue
+			}
+			prefix := strings.ToLower(field.LabelPrefix)
+			for _, label := range task.Labels {
+				if strings.HasPrefix(strings.ToLower(label), prefix) && len(label) > len(prefix) {
+					projection[field.Key] = append(projection[field.Key], label[len(prefix):])
+				}
+			}
+		}
+		labels := make([]string, 0, len(task.Labels))
+		for _, label := range task.Labels {
+			derived := false
+			for _, field := range ad.Manifest.FieldSchema {
+				if field.LabelPrefix == "" {
+					continue
+				}
+				prefix := strings.ToLower(field.LabelPrefix)
+				if strings.HasPrefix(strings.ToLower(label), prefix) {
+					derived = true
+					break
+				}
+			}
+			if !derived {
+				labels = append(labels, label)
+			}
+		}
+		for _, field := range ad.Manifest.FieldSchema {
+			if field.LabelPrefix == "" {
+				continue
+			}
+			for _, value := range projection[field.Key] {
+				if value != "" {
+					labels = append(labels, field.LabelPrefix+value)
+				}
+			}
+		}
+		if err := s.store.SetTaskLabels(r.Context(), task.ID, labels); err != nil {
+			s.log.Warn("reconcile task labels after field update", "task", task.ID, "err", err)
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"status": "updated"})
 }
 
@@ -210,7 +266,7 @@ func (s *Server) taskFieldOptions(w http.ResponseWriter, r *http.Request) {
 	if !s.requireWorkspace(w, r, task.WorkspaceID) {
 		return
 	}
-	binding, _ := s.store.FindBinding(r.Context(), task.Provider, task.Instance)
+	binding, _ := s.store.FindBindingForWorkspace(r.Context(), task.WorkspaceID, task.Provider, task.Instance)
 	if binding == nil {
 		writeErr(w, http.StatusBadRequest, "E_BINDING", "no binding for task instance")
 		return
@@ -248,7 +304,7 @@ func (s *Server) taskFieldMetadata(w http.ResponseWriter, r *http.Request) {
 	if !s.requireWorkspace(w, r, task.WorkspaceID) {
 		return
 	}
-	binding, _ := s.store.FindBinding(r.Context(), task.Provider, task.Instance)
+	binding, _ := s.store.FindBindingForWorkspace(r.Context(), task.WorkspaceID, task.Provider, task.Instance)
 	if binding == nil {
 		writeErr(w, http.StatusBadRequest, "E_BINDING", "no binding for task instance")
 		return

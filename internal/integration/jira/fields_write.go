@@ -62,7 +62,27 @@ func (a *Adapter) UpdateFields(ctx context.Context, work domain.WorkRef, cred in
 				fields[key] = nil
 				continue
 			}
-			fields[key] = coerceFieldValue(values[0])
+			value := values[0]
+			switch strings.ToLower(update.Types[key]) {
+			case "number":
+				number, err := strconv.ParseFloat(value, 64)
+				if err != nil {
+					return fmt.Errorf("jira field %s: %w", key, err)
+				}
+				fields[key] = number
+			case "boolean":
+				boolean, err := strconv.ParseBool(value)
+				if err != nil {
+					return fmt.Errorf("jira field %s: %w", key, err)
+				}
+				fields[key] = boolean
+			case "option", "select":
+				fields[key] = map[string]string{"value": value}
+			default:
+				// Unknown or omitted type: preserve the string; guessing a
+				// number would corrupt values such as "001".
+				fields[key] = value
+			}
 		}
 	}
 	if len(fields) == 0 {
@@ -78,16 +98,6 @@ func (a *Adapter) UpdateFields(ctx context.Context, work domain.WorkRef, cred in
 		return fmt.Errorf("jira fields: status %d", resp.StatusCode)
 	}
 	return nil
-}
-
-func coerceFieldValue(value string) any {
-	if number, err := strconv.ParseFloat(value, 64); err == nil {
-		return number
-	}
-	if boolean, err := strconv.ParseBool(value); err == nil {
-		return boolean
-	}
-	return value
 }
 
 func (a *Adapter) lookupID(ctx context.Context, endpoint string, cred integration.Credential, name string) (string, error) {

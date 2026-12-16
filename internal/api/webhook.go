@@ -103,6 +103,10 @@ func (s *Server) connectionWebhook(w http.ResponseWriter, r *http.Request, provi
 	if ev == nil {
 		return
 	}
+	if ev.Kind == "skip" {
+		writeJSON(w, http.StatusOK, map[string]string{"skipped": "SKIP_EVENT"})
+		return
+	}
 	bindings, _ := s.store.ListConnectionBindings(ctx, conn.ID)
 	if ev.PullRequest != nil {
 		var binding *domain.ResourceBinding
@@ -145,7 +149,7 @@ func (s *Server) connectionWebhook(w http.ResponseWriter, r *http.Request, provi
 				continue
 			}
 			seen[b.WorkspaceID] = true
-			linked += s.linkPushEvent(ctx, provider, ev.Push)
+			linked += s.linkPushEvent(ctx, provider, ev.Push, b)
 		}
 		_ = s.store.UpdateWebhookDelivery(ctx, deliveryID, "accepted", "", "")
 		writeJSON(w, http.StatusAccepted, map[string]any{"linked": linked})
@@ -247,6 +251,10 @@ func (s *Server) automationWebhook(w http.ResponseWriter, r *http.Request, provi
 	if ev == nil {
 		return
 	}
+	if ev.Kind == "skip" {
+		writeJSON(w, http.StatusOK, map[string]string{"skipped": "SKIP_EVENT"})
+		return
+	}
 	if ev.PullRequest != nil {
 		// A hook for one automation says nothing about other workspaces.
 		binding, _ := s.store.FindBinding(ctx, provider, ev.PullRequest.Repo)
@@ -268,7 +276,10 @@ func (s *Server) automationWebhook(w http.ResponseWriter, r *http.Request, provi
 	}
 	if ev.Push != nil {
 		deliveryID := s.recordDelivery(ctx, provider, automation.ID, deliveryKey(r, *ev), ev.Kind, body)
-		linked := s.linkPushEvent(ctx, provider, ev.Push)
+		linked := 0
+		if binding, _ := s.store.FindBinding(ctx, provider, ev.Push.Repo); binding != nil && binding.WorkspaceID == automation.WorkspaceID {
+			linked = s.linkPushEvent(ctx, provider, ev.Push, binding)
+		}
 		_ = s.store.UpdateWebhookDelivery(ctx, deliveryID, "accepted", "", "")
 		writeJSON(w, http.StatusAccepted, map[string]any{"linked": linked})
 		return
@@ -338,7 +349,7 @@ func (s *Server) projectEventTask(ctx context.Context, workspaceID string, in in
 		if in.snap.Author == "" {
 			in.snap.Author = existing.Author
 		}
-		if in.snap.Assignee == "" {
+		if !in.ev.AssigneeKnown && in.snap.Assignee == "" {
 			in.snap.Assignee = existing.Assignee
 		}
 		if in.snap.Status == "" {
@@ -491,6 +502,8 @@ func (s *Server) startAutomationRun(ctx context.Context, automation *domain.Auto
 		run, err := s.newTaskRun(ctx, task, agentID, "", repo, base, "", "", prompt, taskRunOptions{
 			AutomationID: automation.ID,
 			Priority:     automation.Priority,
+			Work:         &work,
+			Snapshot:     &in.snap,
 		})
 		if err != nil {
 			release()

@@ -69,7 +69,7 @@ func New(secret string) *integration.Integration {
 			FieldSchema: []integration.FieldSchema{
 				{Key: "priority", LabelKey: "task.priority", LabelPrefix: "priority:"},
 				{Key: "components", LabelKey: "task.component", Multi: true, LabelPrefix: "component:"},
-				{Key: "fixVersions", LabelKey: "task.fixVersion", Multi: true, LabelPrefix: "fixversion:"},
+				{Key: "fixVersions", LabelKey: "task.fixVersion", Multi: true, LabelPrefix: "fixVersion:"},
 			},
 		},
 		Webhook:   a,
@@ -169,6 +169,16 @@ func (a *Adapter) Parse(body []byte) (integration.Event, error) {
 	if err := json.Unmarshal(body, &p); err != nil {
 		return integration.Event{}, fmt.Errorf("jira: decode payload: %w", err)
 	}
+	var rawFields struct {
+		Issue struct {
+			Fields map[string]json.RawMessage `json:"fields"`
+		} `json:"issue"`
+	}
+	_ = json.Unmarshal(body, &rawFields)
+	hasField := func(name string) bool {
+		_, ok := rawFields.Issue.Fields[name]
+		return ok
+	}
 	if p.Issue.Key == "" {
 		return integration.Event{}, errors.New("jira: missing issue key")
 	}
@@ -194,6 +204,18 @@ func (a *Adapter) Parse(body []byte) (integration.Event, error) {
 			ID: attachment.ID, Name: attachment.Filename, URL: attachment.Content,
 			Mime: attachment.MimeType, Size: attachment.Size, Author: attachment.Author.DisplayName,
 		})
+	}
+	fields := jiraFields(priority, components, versions)
+	// A webhook that explicitly carries a cleared field must emit an empty
+	// value list so the projection clears it; omitted fields stay absent.
+	if hasField("priority") && priority == "" {
+		fields["priority"] = []string{}
+	}
+	if hasField("components") && len(components) == 0 {
+		fields["components"] = []string{}
+	}
+	if hasField("fixVersions") && len(versions) == 0 {
+		fields["fixVersions"] = []string{}
 	}
 	kind := p.WebhookEvent
 	text := ""
@@ -221,9 +243,10 @@ func (a *Adapter) Parse(body []byte) (integration.Event, error) {
 		Actor:            p.User.DisplayName,
 		Labels:           projectFields(p.Issue.Fields.Labels, priority, components, versions),
 		Assignee:         assignee,
-		Fields:           jiraFields(priority, components, versions),
+		AssigneeKnown:    hasField("assignee"),
+		Fields:           fields,
 		Attachments:      attachments,
-		AttachmentsKnown: true,
+		AttachmentsKnown: hasField("attachment"),
 		Text:             text,
 		Raw:              body,
 	}, nil

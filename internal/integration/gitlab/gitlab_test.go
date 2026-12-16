@@ -1,6 +1,7 @@
 package gitlab
 
 import (
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -119,6 +120,34 @@ func TestListComments(t *testing.T) {
 	items, err := a.ListComments(t.Context(), integration.Credential{AccessToken: "tok"}, domain.WorkRef{Instance: "acme/api", ID: "7"})
 	if err != nil || len(items) != 1 || items[0].Body != "hello ![s](/uploads/a/s.pdf)" || items[0].Author != "Alice" || len(items[0].Attachments) != 1 {
 		t.Fatalf("items = %+v, err = %v", items, err)
+	}
+}
+
+func TestListCommentsPaginates(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		rows := make([]map[string]any, 0)
+		if r.URL.Query().Get("page") == "2" {
+			rows = append(rows, map[string]any{"id": 101, "body": "last", "system": false, "author": map[string]string{"name": "Alice"}, "created_at": "2026-01-01T00:00:01Z"})
+		} else {
+			for i := 1; i <= 100; i++ {
+				rows = append(rows, map[string]any{"id": i, "body": "note", "system": false, "author": map[string]string{"name": "Alice"}, "created_at": "2026-01-01T00:00:00Z"})
+			}
+		}
+		_ = json.NewEncoder(w).Encode(rows)
+	}))
+	defer srv.Close()
+	a := &Adapter{HTTPClient: srv.Client(), BaseURL: srv.URL}
+	items, err := a.ListComments(t.Context(), integration.Credential{AccessToken: "tok"}, domain.WorkRef{Instance: "acme/api", ID: "7"})
+	if err != nil || len(items) != 101 || items[100].Body != "last" {
+		t.Fatalf("items = %d, err = %v", len(items), err)
+	}
+}
+
+func TestNormalizeRevisionMatchesLegacyAndRESTTimestamps(t *testing.T) {
+	legacy := normalizeRevision("2026-01-01 00:00:00 UTC")
+	rest := normalizeRevision("2026-01-01T00:00:00.000Z")
+	if legacy != rest || legacy != "2026-01-01T00:00:00Z" {
+		t.Fatalf("legacy = %q, rest = %q", legacy, rest)
 	}
 }
 

@@ -68,6 +68,28 @@ func (s *Store) UpsertBinding(ctx context.Context, b *domain.ResourceBinding) er
 	if b.Enabled {
 		enabled = 1
 	}
+	// A binding takeover moves the project to another connection. Event
+	// automations created without an explicit connection were pinned to the
+	// old one; follow the project to its new connection.
+	var moved []string
+	if len(previous) > 0 {
+		automations, _ := s.ListAutomations(ctx, b.WorkspaceID)
+		for _, automation := range automations {
+			if automation.Schedule != "" || automation.Provider != b.Provider || automation.ConnectionID == "" {
+				continue
+			}
+			for _, prior := range previous {
+				if automation.ConnectionID != prior.ConnectionID {
+					continue
+				}
+				if automation.Instance == "" || domain.InstanceCovers(prior.ExternalID, automation.Instance) ||
+					domain.InstanceCovers(automation.Instance, prior.ExternalID) {
+					moved = append(moved, automation.ID)
+					break
+				}
+			}
+		}
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -91,6 +113,11 @@ func (s *Store) UpsertBinding(ctx context.Context, b *domain.ResourceBinding) er
 		b.AccountID, string(settings), enabled, ms(b.CreatedAt), ms(b.UpdatedAt))
 	if err != nil {
 		return err
+	}
+	for _, id := range moved {
+		if _, err := tx.ExecContext(ctx, `UPDATE automations SET connection_id = ? WHERE id = ?`, b.ConnectionID, id); err != nil {
+			return fmt.Errorf("move automation connection: %w", err)
+		}
 	}
 	return tx.Commit()
 }
@@ -225,6 +252,28 @@ func (s *Store) FindBinding(ctx context.Context, provider, externalID string) (*
 	for scope := externalID; scope != ""; {
 		row := s.db.QueryRowContext(ctx, bindingColumns+` FROM resource_bindings
 			WHERE provider = ? AND external_id = ? AND enabled = 1 ORDER BY updated_at_ms DESC LIMIT 1`, provider, scope)
+		binding, err := scanBinding(row)
+		if err == nil {
+			return binding, nil
+		}
+		if err != sql.ErrNoRows {
+			return nil, err
+		}
+		i := strings.LastIndex(scope, "/")
+		if i < 0 {
+			break
+		}
+		scope = scope[:i]
+	}
+	return nil, nil
+}
+
+// FindBindingForWorkspace finds the enabled binding for a resource inside one
+// workspace, so task-scoped writes cannot use another workspace's credentials.
+func (s *Store) FindBindingForWorkspace(ctx context.Context, workspaceID, provider, externalID string) (*domain.ResourceBinding, error) {
+	for scope := externalID; scope != ""; {
+		row := s.db.QueryRowContext(ctx, bindingColumns+` FROM resource_bindings
+WHERE workspace_id = ? AND provider = ? AND external_id = ? AND enabled = 1 ORDER BY updated_at_ms DESC LIMIT 1`, workspaceID, provider, scope)
 		binding, err := scanBinding(row)
 		if err == nil {
 			return binding, nil

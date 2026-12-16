@@ -347,7 +347,7 @@ func (s *Server) ensureTaskRunSession(ctx context.Context, task *domain.Task, ag
 		taskID = ""
 	}
 	if mode == "task" || mode == "agent" {
-		if existing, _ := s.store.FindReusableAgentSession(ctx, task.WorkspaceID, taskID, agentID); existing != nil {
+		if existing, _ := s.store.FindReusableAgentSessionForRepo(ctx, task.WorkspaceID, taskID, agentID, repo); existing != nil {
 			return existing.ID
 		}
 	}
@@ -390,7 +390,9 @@ func (s *Server) newTaskRun(ctx context.Context, task *domain.Task, agent, role,
 	if prefix := s.instructionsPrompt(ctx, task.WorkspaceID, agent); prefix != "" {
 		prompt = prefix + "\n\n" + prompt
 	}
-	if session == "" {
+	if opts.FreshSession {
+		session = ""
+	} else if session == "" {
 		session = s.ensureTaskRunSession(ctx, task, agent, repo, base)
 	}
 	id := "run_" + ulid.Make().String()
@@ -407,7 +409,9 @@ func (s *Server) newTaskRun(ctx context.Context, task *domain.Task, agent, role,
 		work = *opts.Work
 	}
 	snap := domain.Snapshot{
-		Title: task.Title, Body: task.Body, Labels: task.Labels, Author: task.Assignee,
+		Title: task.Title, Body: task.Body, Labels: task.Labels,
+		Author: task.Author, Assignee: task.Assignee,
+		Status: task.PlatformState, StatusGroup: task.PlatformStateGroup,
 	}
 	if opts.Snapshot != nil {
 		snap = *opts.Snapshot
@@ -430,7 +434,8 @@ func (s *Server) newTaskRun(ctx context.Context, task *domain.Task, agent, role,
 		Role:         role,
 		CreatedAt:    time.Now().UTC(),
 	}
-	if err := s.store.CreateRun(ctx, run); err != nil {
+	dispatch, err := s.store.CreateRunWithDispatch(ctx, run, task, 1)
+	if err != nil {
 		return nil, err
 	}
 	if repo != "" {
@@ -444,10 +449,6 @@ func (s *Server) newTaskRun(ctx context.Context, task *domain.Task, agent, role,
 			StartRef:    base,
 			Status:      "creating",
 		})
-	}
-	dispatch, err := s.store.CreateDispatch(ctx, task, id, agent, 1)
-	if err != nil {
-		return nil, err
 	}
 	if !opts.PreserveStatus {
 		_ = s.store.SetTaskStatus(ctx, task.ID, domain.TaskInProgress)
@@ -472,6 +473,9 @@ type taskRunOptions struct {
 	PreserveStatus bool
 	// ReuseSession keeps a stable directory: no branch or worktree.
 	ReuseSession bool
+	// FreshSession skips the agent's session setting and starts a new ACP
+	// session, for example a scheduled run without session reuse.
+	FreshSession bool
 	// Work and Snapshot override the task projection for source-specific runs.
 	Work     *domain.WorkRef
 	Snapshot *domain.Snapshot

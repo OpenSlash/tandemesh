@@ -204,11 +204,14 @@ type Event struct {
 	Kind     string `json:"kind"`
 	// CommentID identifies a comment so a webhook and a poll that see the same
 	// comment start an automation only once.
-	CommentID   string       `json:"commentId,omitempty"`
-	Actor       string       `json:"actor"`
-	Labels      []string     `json:"labels,omitempty"`
-	Assignee    string       `json:"assignee,omitempty"`
-	Attachments []Attachment `json:"attachments,omitempty"`
+	CommentID string   `json:"commentId,omitempty"`
+	Actor     string   `json:"actor"`
+	Labels    []string `json:"labels,omitempty"`
+	Assignee  string   `json:"assignee,omitempty"`
+	// AssigneeKnown marks the payload as carrying assignment information even
+	// when Assignee is empty (an explicit unassignment).
+	AssigneeKnown bool         `json:"assigneeKnown,omitempty"`
+	Attachments   []Attachment `json:"attachments,omitempty"`
 	// AttachmentsKnown marks the attachment list as complete (even when empty),
 	// so the event can replace the task's attachment projection.
 	AttachmentsKnown bool                `json:"attachmentsKnown,omitempty"`
@@ -248,6 +251,10 @@ type UserSearcher interface {
 // empty value list asks the provider to clear it.
 type FieldUpdate struct {
 	Values map[string][]string
+	// Types optionally carries the provider field type for each key (for
+	// example number, boolean or option) so a writer can serialize values
+	// without another metadata lookup.
+	Types map[string]string
 }
 
 // FieldCatalog exposes provider field value candidates.

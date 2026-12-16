@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/OpenSlash/tandemesh/internal/config"
+	"github.com/OpenSlash/tandemesh/internal/credentials"
 	"github.com/OpenSlash/tandemesh/internal/domain"
 	"github.com/OpenSlash/tandemesh/internal/hub"
 	"github.com/OpenSlash/tandemesh/internal/integration/github"
@@ -47,6 +48,65 @@ func TestVerifyWebhookRequiresSecretWhenConfigured(t *testing.T) {
 	}
 }
 
+func TestVerifyWebhookSelectsPerHookSecret(t *testing.T) {
+	body := []byte(`{"zen":"keep it logically awesome"}`)
+	st, err := store.Open(filepath.Join(t.TempDir(), "hook-secret.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if err := st.Migrate(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	vault := testVault(t, st, integration.Credential{Provider: "github", Subject: "webhook:conn:acme/api", AccessToken: "hook-secret"})
+	reg := integration.NewRegistry()
+	if err := reg.Register(github.New("")); err != nil {
+		t.Fatal(err)
+	}
+	srv := New(config.Config{WebhookRequireSecret: true}, st, nil, hub.New(), reg, vault, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	ad, _ := reg.Get("github")
+	req := httptest.NewRequest(http.MethodPost, "/webhooks/github/conn?hook=acme%2Fapi", nil)
+	mac := hmac.New(sha256.New, []byte("hook-secret"))
+	mac.Write(body)
+	req.Header.Set("X-Hub-Signature-256", "sha256="+hex.EncodeToString(mac.Sum(nil)))
+	if err := srv.verifyWebhook(t.Context(), "github", "conn", ad.Webhook, req, body); err != nil {
+		t.Fatalf("per-hook secret rejected: %v", err)
+	}
+	unsigned := httptest.NewRequest(http.MethodPost, "/webhooks/github/conn?hook=acme%2Fapi", nil)
+	if err := srv.verifyWebhook(t.Context(), "github", "conn", ad.Webhook, unsigned, body); err == nil {
+		t.Fatal("unsigned request accepted for a hook with a stored secret")
+	}
+}
+
+func TestVerifyWebhookRejectsUnreadableSecret(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "bad-secret.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	ctx := t.Context()
+	if err := st.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	other, err := credentials.New(st, "other-master-key", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := other.Put(ctx, integration.Credential{Provider: "github", Subject: "webhook:conn_gh", AccessToken: "unreadable"}); err != nil {
+		t.Fatal(err)
+	}
+	reg := integration.NewRegistry()
+	if err := reg.Register(github.New("")); err != nil {
+		t.Fatal(err)
+	}
+	srv := New(config.Config{}, st, nil, hub.New(), reg, testVault(t, st), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	ad, _ := reg.Get("github")
+	req := httptest.NewRequest(http.MethodPost, "/webhooks/github/conn_gh", nil)
+	if err := srv.verifyWebhook(ctx, "github", "conn_gh", ad.Webhook, req, []byte(`{}`)); err == nil {
+		t.Fatal("unreadable stored secret fell back to unsigned verification")
+	}
+}
+
 type generatedSecretRegistrar struct{}
 
 func (generatedSecretRegistrar) RegisterWebhook(context.Context, integration.Credential, string, string, string) (string, error) {
@@ -76,5 +136,9 @@ func TestRegisterWebhookStoresGeneratedSecret(t *testing.T) {
 	stored, ok, err := vault.Get(t.Context(), "plane", "webhook:conn_plane")
 	if err != nil || !ok || stored.AccessToken != "plane_wh_generated" {
 		t.Fatalf("stored secret = %+v ok=%v err=%v", stored, ok, err)
+	}
+	hook, ok, err := vault.Get(t.Context(), "plane", "webhook:conn_plane:ws")
+	if err != nil || !ok || hook.AccessToken != "plane_wh_generated" {
+		t.Fatalf("stored hook secret = %+v ok=%v err=%v", hook, ok, err)
 	}
 }

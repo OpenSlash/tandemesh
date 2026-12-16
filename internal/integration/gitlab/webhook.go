@@ -191,7 +191,7 @@ func (a *Adapter) Normalize(ev integration.Event) (domain.WorkRef, domain.Snapsh
 	}
 	work := domain.WorkRef{
 		Provider: "gitlab", Instance: p.Project.PathWithNamespace, Type: "issue",
-		ID: strconv.Itoa(iid), URL: url, Revision: updated,
+		ID: strconv.Itoa(iid), URL: url, Revision: normalizeRevision(updated),
 	}
 	snap := domain.Snapshot{
 		Title: title, Body: body, Labels: ev.Labels,

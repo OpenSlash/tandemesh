@@ -98,6 +98,8 @@ func (p *proxy) Implements(target any) bool {
 	switch target.(type) {
 	case *integration.SecretVerifier:
 		return p.slots[slotWebhookSecret]
+	case *integration.SecretConfigured:
+		return p.slots[slotSecretConfigured]
 	case *integration.WebhookUnregistrar:
 		return p.slots[slotUnregistrar]
 	case *integration.CatalogReader, *integration.AccountReader:
@@ -198,6 +200,16 @@ func (p *proxy) VerifyWithSecret(r *http.Request, body []byte, secret string) er
 	ctx, cancel := noCtx()
 	defer cancel()
 	return p.c.call(ctx, methodVerifySecret, params{Request: wireRequest(r), Body: body, Secret: secret}, nil)
+}
+
+func (p *proxy) HasWebhookSecret() bool {
+	ctx, cancel := noCtx()
+	defer cancel()
+	var configured bool
+	if err := p.c.call(ctx, methodSecretConfigured, params{}, &configured); err != nil {
+		return false
+	}
+	return configured
 }
 
 func (p *proxy) RegisterWebhook(ctx context.Context, cr integration.Credential, instance, url, secret string) (string, error) {

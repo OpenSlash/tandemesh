@@ -59,6 +59,7 @@ func (t *taskFull) VerifyWithSecret(_ *http.Request, _ []byte, secret string) er
 	t.got["secret"] = secret
 	return nil
 }
+func (t *taskFull) HasWebhookSecret() bool { return true }
 func (t *taskFull) UnregisterWebhook(_ context.Context, _ integration.Credential, instance, url string) error {
 	t.got["unregister"] = instance + " " + url
 	return nil
@@ -135,6 +136,10 @@ func TestOptionalInterfacesAcrossTheWire(t *testing.T) {
 	}
 	if err := verifier.VerifyWithSecret(httptestRequest(), nil, "s3"); err != nil || stub.got["secret"] != "s3" {
 		t.Fatalf("verify: %v %q", err, stub.got["secret"])
+	}
+	configured, ok := integration.As[integration.SecretConfigured](it.Webhook)
+	if !ok || !configured.HasWebhookSecret() {
+		t.Fatalf("SecretConfigured not served: %v", ok)
 	}
 	unreg, ok := integration.As[integration.WebhookUnregistrar](it.Work)
 	if !ok || unreg.UnregisterWebhook(ctx, cred, "acme/api", "https://h") != nil || stub.got["unregister"] != "acme/api https://h" {

@@ -175,6 +175,13 @@ func (s *server) table() map[string]handler {
 			},
 		})
 	}
+	if c, ok := find[integration.SecretConfigured](it); ok {
+		serve(slotSecretConfigured, map[string]handler{
+			methodSecretConfigured: func(context.Context, params) (any, error) {
+				return c.HasWebhookSecret(), nil
+			},
+		})
+	}
 	if r := it.Registrar; r != nil {
 		serve(slotRegistrar, map[string]handler{
 			methodRegister: func(ctx context.Context, q params) (any, error) {

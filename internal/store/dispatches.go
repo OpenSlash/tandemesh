@@ -23,14 +23,46 @@ var ErrDispatchDone = errors.New("dispatch already completed")
 
 // CreateDispatch records a new execution attempt for a task.
 func (s *Store) CreateDispatch(ctx context.Context, task *domain.Task, runID, agentID string, attempt int) (*domain.Dispatch, error) {
-	if attempt <= 0 {
-		attempt = 1
-	}
-	now := time.Now().UTC()
 	failures, err := s.ConsecutiveDispatchFailures(ctx, task.ID)
 	if err != nil {
 		return nil, err
 	}
+	return insertDispatch(ctx, s.db, task, runID, agentID, attempt, failures)
+}
+
+// CreateRunWithDispatch inserts a queued run and its first dispatch in one
+// transaction, so a dispatch failure cannot leave schedulable work behind.
+func (s *Store) CreateRunWithDispatch(ctx context.Context, r *domain.Run, task *domain.Task, attempt int) (*domain.Dispatch, error) {
+	if attempt <= 0 {
+		attempt = 1
+	}
+	failures, err := s.ConsecutiveDispatchFailures(ctx, task.ID)
+	if err != nil {
+		return nil, err
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := insertRun(ctx, tx, r); err != nil {
+		return nil, err
+	}
+	d, err := insertDispatch(ctx, tx, task, r.ID, r.AgentID, attempt, failures)
+	if err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return d, nil
+}
+
+func insertDispatch(ctx context.Context, exec sqlExecer, task *domain.Task, runID, agentID string, attempt, failures int) (*domain.Dispatch, error) {
+	if attempt <= 0 {
+		attempt = 1
+	}
+	now := time.Now().UTC()
 	d := &domain.Dispatch{
 		ID:           "dsp_" + ulid.Make().String(),
 		TaskID:       task.ID,
@@ -43,14 +75,14 @@ func (s *Store) CreateDispatch(ctx context.Context, task *domain.Task, runID, ag
 		CreatedAt:    now,
 		UpdatedAt:    now,
 	}
-	_, err = s.db.ExecContext(ctx, `INSERT INTO dispatches
+	_, err := exec.ExecContext(ctx, `INSERT INTO dispatches
 		(id, task_id, workspace_id, run_id, agent_id, attempt, status, failure_count, created_at_ms, updated_at_ms)
 		VALUES (?,?,?,?,?,?,?,?,?,?)`,
 		d.ID, d.TaskID, d.WorkspaceID, d.RunID, d.AgentID, d.Attempt, d.Status, d.FailureCount, ms(now), ms(now))
 	if err != nil {
 		return nil, err
 	}
-	_, _ = s.db.ExecContext(ctx, `UPDATE tasks SET execution_state = ?, updated_at_ms = ? WHERE id = ?`,
+	_, _ = exec.ExecContext(ctx, `UPDATE tasks SET execution_state = ?, updated_at_ms = ? WHERE id = ?`,
 		domain.TaskExecutionDispatched, ms(now), task.ID)
 	return d, nil
 }

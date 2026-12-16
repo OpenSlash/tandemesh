@@ -11,13 +11,10 @@ import (
 )
 
 // linkPushEvent links commits in a normalized push to tasks whose key appears
-// in the commit message.
-func (s *Server) linkPushEvent(ctx context.Context, provider string, payload *integration.PushEvent) int {
-	if payload == nil || payload.Repo == "" {
-		return 0
-	}
-	binding, _ := s.store.FindBinding(ctx, provider, payload.Repo)
-	if binding == nil {
+// in the commit message. The binding carries the workspace authority, so a
+// push verified for one connection cannot write into another workspace.
+func (s *Server) linkPushEvent(ctx context.Context, provider string, payload *integration.PushEvent, binding *domain.ResourceBinding) int {
+	if payload == nil || payload.Repo == "" || binding == nil {
 		return 0
 	}
 	tasks, err := s.store.AllTasks(ctx, store.TaskFilter{

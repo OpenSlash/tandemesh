@@ -329,7 +329,7 @@ func (s *Server) oauthCallback(w http.ResponseWriter, r *http.Request) {
 					return
 				}
 				if ad.Registrar != nil {
-					if _, err := s.registerConnWebhook(r.Context(), ad, conn, cred, state.Instance, s.connectionHookURL(conn), ""); err != nil {
+					if _, err := s.registerConnWebhook(r.Context(), ad, conn, cred, state.Instance, s.registrationHookURL(conn, state.Instance), ""); err != nil {
 						s.log.Warn("oauth auto-register webhook", "provider", provider, "err", err)
 					}
 				}

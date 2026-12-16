@@ -15,16 +15,28 @@ func (s *Server) StartScheduledAutomation(ctx context.Context, a *domain.Automat
 		return nil, err
 	}
 	ref := domain.WorkRef{Provider: "automation", Instance: "schedule", Type: "schedule", ID: a.ID}
-	task, err := s.store.EnsureTaskIn(ctx, a.WorkspaceID, ref, domain.Snapshot{Title: a.Name})
+	workspaceID := a.WorkspaceID
+	if workspaceID == "" {
+		workspaceID = "ws_default"
+	}
+	task, err := s.store.EnsureTaskIn(ctx, workspaceID, ref, domain.Snapshot{Title: a.Name})
 	if err != nil || task == nil {
 		return nil, err
+	}
+	if task.WorkspaceID != workspaceID {
+		// Scheduled tasks created before the shared run builder lived in
+		// ws_default; move them so their runs stay in the configured workspace.
+		if err := s.store.MoveTaskWorkspace(ctx, task.ID, workspaceID); err != nil {
+			return nil, err
+		}
+		task.WorkspaceID = workspaceID
 	}
 	sessionID := ""
 	if a.ReuseSession {
 		sessionID = a.SessionID
 		if sessionID == "" {
 			sess, err := s.store.CreateAgentSession(ctx, &domain.AgentSession{
-				WorkspaceID: a.WorkspaceID, AgentID: a.AgentID, Mode: "chat", Title: a.Name,
+				WorkspaceID: workspaceID, AgentID: a.AgentID, Mode: "chat", Title: a.Name,
 			})
 			if err != nil {
 				return nil, err
@@ -52,6 +64,7 @@ func (s *Server) StartScheduledAutomation(ctx context.Context, a *domain.Automat
 		AutomationID: a.ID,
 		Priority:     a.Priority,
 		ReuseSession: a.ReuseSession,
+		FreshSession: !a.ReuseSession,
 	})
 	if err != nil {
 		return nil, err

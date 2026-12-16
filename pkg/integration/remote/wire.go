@@ -15,9 +15,9 @@
 // The first Call is "initialize", which returns the protocol version, the
 // manifest and the slots the plugin serves: the integration's slots and the
 // optional interfaces it implements. New optional interfaces are new slot
-// names, so they extend protocol 1 without breaking either side: a plane
+// names, so they extend the protocol without breaking either side: a plane
 // ignores slots it does not know, and treats slots a plugin does not list as
-// unsupported.
+// unsupported. Incompatible changes to an existing payload bump Protocol.
 package remote
 
 import (
@@ -30,7 +30,8 @@ import (
 )
 
 // Protocol is the wire protocol version; the plane refuses any other.
-const Protocol = 1
+// Version 2 changes FieldUpdate to a values map.
+const Protocol = 2
 
 // AddrEnv names the socket a plugin listens on, as unix:<path>.
 const AddrEnv = "TANDEMESH_PLUGIN_ADDR"
@@ -41,63 +42,65 @@ const serviceName = "tandemesh.integration.v1.Plugin"
 // name of the first integration slot whose value implements them; the
 // core may look for them on any slot.
 const (
-	slotWebhook        = "webhook"
-	slotWebhookSecret  = "webhook.secret"
-	slotRegistrar      = "registrar"
-	slotUnregistrar    = "registrar.unregister"
-	slotWork           = "work"
-	slotChat           = "chat"
-	slotApprover       = "approver"
-	slotListener       = "listener"
-	slotDocs           = "docs"
-	slotProbe          = "probe"
-	slotReader         = "reader" // with catalog and account, as the task profile requires
-	slotCommentReader  = "reader.comments"
-	slotStates         = "states"
-	slotUsers          = "users.search"
-	slotFieldCatalog   = "fields.catalog"
-	slotFieldMetadata  = "fields.metadata"
-	slotFieldWriter    = "fields.update"
-	slotAssign         = "work.assign"
-	slotImport         = "import"
-	slotImportPage     = "import.page"
-	slotPullRequests   = "pullRequests"
-	slotCommits        = "commits"
-	slotCommitsForRef  = "commits.ref"
-	slotAttachments    = "attachments"
-	methodInitialize   = "initialize"
-	methodCanListen    = "listener.canListen"
-	methodVerify       = "webhook.verify"
-	methodVerifySecret = "webhook.verifyWithSecret"
-	methodParse        = "webhook.parse"
-	methodNormalize    = "webhook.normalize"
-	methodRegister     = "registrar.register"
-	methodUnregister   = "registrar.unregister"
-	methodComment      = "work.comment"
-	methodTransition   = "work.transition"
-	methodAttach       = "work.attach"
-	methodAssign       = "work.assign"
-	methodSend         = "chat.send"
-	methodUpdate       = "chat.update"
-	methodApproval     = "approver.requestApproval"
-	methodSearch       = "docs.search"
-	methodFetch        = "docs.fetch"
-	methodProbe        = "probe.probe"
-	methodListAssigned = "reader.listAssigned"
-	methodWorkspaces   = "reader.listWorkspaces"
-	methodProjects     = "reader.listProjects"
-	methodAccount      = "reader.currentAccount"
-	methodComments     = "reader.listComments"
-	methodStates       = "states.listStates"
-	methodUsers        = "users.search"
-	methodFieldOptions = "fields.listOptions"
-	methodFieldMeta    = "fields.listMetadata"
-	methodFieldUpdate  = "fields.update"
-	methodImport       = "import.search"
-	methodImportPage   = "import.searchPage"
-	methodPullRequests = "pullRequests.list"
-	methodCommits      = "commits.list"
-	methodCommitsRef   = "commits.listForRef"
+	slotWebhook            = "webhook"
+	slotWebhookSecret      = "webhook.secret"
+	slotSecretConfigured   = "webhook.secretConfigured"
+	slotRegistrar          = "registrar"
+	slotUnregistrar        = "registrar.unregister"
+	slotWork               = "work"
+	slotChat               = "chat"
+	slotApprover           = "approver"
+	slotListener           = "listener"
+	slotDocs               = "docs"
+	slotProbe              = "probe"
+	slotReader             = "reader" // with catalog and account, as the task profile requires
+	slotCommentReader      = "reader.comments"
+	slotStates             = "states"
+	slotUsers              = "users.search"
+	slotFieldCatalog       = "fields.catalog"
+	slotFieldMetadata      = "fields.metadata"
+	slotFieldWriter        = "fields.update"
+	slotAssign             = "work.assign"
+	slotImport             = "import"
+	slotImportPage         = "import.page"
+	slotPullRequests       = "pullRequests"
+	slotCommits            = "commits"
+	slotCommitsForRef      = "commits.ref"
+	slotAttachments        = "attachments"
+	methodInitialize       = "initialize"
+	methodCanListen        = "listener.canListen"
+	methodVerify           = "webhook.verify"
+	methodVerifySecret     = "webhook.verifyWithSecret"
+	methodSecretConfigured = "webhook.secretConfigured"
+	methodParse            = "webhook.parse"
+	methodNormalize        = "webhook.normalize"
+	methodRegister         = "registrar.register"
+	methodUnregister       = "registrar.unregister"
+	methodComment          = "work.comment"
+	methodTransition       = "work.transition"
+	methodAttach           = "work.attach"
+	methodAssign           = "work.assign"
+	methodSend             = "chat.send"
+	methodUpdate           = "chat.update"
+	methodApproval         = "approver.requestApproval"
+	methodSearch           = "docs.search"
+	methodFetch            = "docs.fetch"
+	methodProbe            = "probe.probe"
+	methodListAssigned     = "reader.listAssigned"
+	methodWorkspaces       = "reader.listWorkspaces"
+	methodProjects         = "reader.listProjects"
+	methodAccount          = "reader.currentAccount"
+	methodComments         = "reader.listComments"
+	methodStates           = "states.listStates"
+	methodUsers            = "users.search"
+	methodFieldOptions     = "fields.listOptions"
+	methodFieldMeta        = "fields.listMetadata"
+	methodFieldUpdate      = "fields.update"
+	methodImport           = "import.search"
+	methodImportPage       = "import.searchPage"
+	methodPullRequests     = "pullRequests.list"
+	methodCommits          = "commits.list"
+	methodCommitsRef       = "commits.listForRef"
 )
 
 type initResult struct {

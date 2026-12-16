@@ -396,6 +396,14 @@ func fromNull(v sql.NullInt64) *time.Time {
 
 // CreateRun inserts a new run in queued state.
 func (s *Store) CreateRun(ctx context.Context, r *domain.Run) error {
+	return insertRun(ctx, s.db, r)
+}
+
+type sqlExecer interface {
+	ExecContext(context.Context, string, ...any) (sql.Result, error)
+}
+
+func insertRun(ctx context.Context, exec sqlExecer, r *domain.Run) error {
 	if r.Status == "" {
 		r.Status = domain.RunQueued
 	}
@@ -406,10 +414,10 @@ func (s *Store) CreateRun(ctx context.Context, r *domain.Run) error {
 	if err != nil {
 		return err
 	}
-	_, err = s.db.ExecContext(ctx, `
-		INSERT INTO runs (id, workspace_id, provider, instance, work_type, work_id, work_url, work_revision,
-			snapshot_json, automation_id, agent_id, status, priority, attempt, fence, repo, base, branch, prompt, created_at_ms,
-			variant_of, variant_label, task_id, role, session_id, created_by)
+	_, err = exec.ExecContext(ctx, `
+INSERT INTO runs (id, workspace_id, provider, instance, work_type, work_id, work_url, work_revision,
+snapshot_json, automation_id, agent_id, status, priority, attempt, fence, repo, base, branch, prompt, created_at_ms,
+variant_of, variant_label, task_id, role, session_id, created_by)
 		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		r.ID, r.WorkspaceID, r.Work.Provider, r.Work.Instance, r.Work.Type, r.Work.ID, r.Work.URL, r.Work.Revision,
 		string(snap), r.AutomationID, r.AgentID, string(r.Status), r.Priority, r.Attempt, r.Fence,
@@ -551,6 +559,17 @@ func (s *Store) SetTaskOrigin(ctx context.Context, id, origin string) error {
 	return err
 }
 
+// MoveTaskWorkspace rehomes a task (and its future runs) into another
+// workspace. Used to migrate legacy scheduled tasks created in ws_default.
+func (s *Store) MoveTaskWorkspace(ctx context.Context, id, workspaceID string) error {
+	if workspaceID == "" {
+		workspaceID = "ws_default"
+	}
+	_, err := s.db.ExecContext(ctx, `UPDATE tasks SET workspace_id = ?, updated_at_ms = ? WHERE id = ? AND workspace_id <> ?`,
+		workspaceID, ms(time.Now()), id, workspaceID)
+	return err
+}
+
 // SetTaskMemberAssignee assigns a workspace member and clears agent/group assignments.
 func (s *Store) SetTaskMemberAssignee(ctx context.Context, id, memberID, login string) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE tasks SET assignee_member_id = ?, assignee = ?, assignee_agent_id = '', assignee_group_id = '', updated_at_ms = ? WHERE id = ?`,
@@ -560,14 +579,18 @@ func (s *Store) SetTaskMemberAssignee(ctx context.Context, id, memberID, login s
 
 // SetTaskAssigneeGroup assigns a group and clears any agent assignment.
 func (s *Store) SetTaskAssigneeGroup(ctx context.Context, id, groupID string) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE tasks SET assignee_group_id = ?, assignee_agent_id = '', updated_at_ms = ? WHERE id = ?`,
+	_, err := s.db.ExecContext(ctx, `UPDATE tasks SET assignee_group_id = ?, assignee_agent_id = '',
+		assignee_member_id = CASE WHEN origin = 'local' OR provider = 'local' THEN '' ELSE assignee_member_id END,
+		updated_at_ms = ? WHERE id = ?`,
 		groupID, ms(time.Now()), id)
 	return err
 }
 
 // SetTaskAssignee records the agent responsible for a task (empty clears it).
 func (s *Store) SetTaskAssignee(ctx context.Context, id, agentID string) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE tasks SET assignee_agent_id = ?, assignee_group_id = '', updated_at_ms = ? WHERE id = ?`,
+	_, err := s.db.ExecContext(ctx, `UPDATE tasks SET assignee_agent_id = ?, assignee_group_id = '',
+		assignee_member_id = CASE WHEN origin = 'local' OR provider = 'local' THEN '' ELSE assignee_member_id END,
+		updated_at_ms = ? WHERE id = ?`,
 		agentID, ms(time.Now()), id)
 	return err
 }
@@ -577,6 +600,17 @@ func (s *Store) SetTaskAssignee(ctx context.Context, id, agentID string) error {
 func (s *Store) SetTaskStatus(ctx context.Context, id, status string) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE tasks SET status = ?, updated_at_ms = ? WHERE id = ?`,
 		status, ms(time.Now()), id)
+	return err
+}
+
+// SetTaskLabels replaces a task's labels, used when structured field edits
+// change the derived labels the task list filters read.
+func (s *Store) SetTaskLabels(ctx context.Context, id string, labels []string) error {
+	raw, err := json.Marshal(labels)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.ExecContext(ctx, `UPDATE tasks SET labels = ?, updated_at_ms = ? WHERE id = ?`, string(raw), ms(time.Now()), id)
 	return err
 }
 

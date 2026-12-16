@@ -2,10 +2,19 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"strings"
 
 	"github.com/OpenSlash/tandemesh/internal/domain"
 )
+
+// lockTaskRow serializes concurrent field replacements for one task on both
+// SQLite and PostgreSQL. An update of the task row takes the row lock on
+// PostgreSQL; on SQLite it takes the database write lock.
+func lockTaskRow(ctx context.Context, tx *sql.Tx, taskID string) error {
+	_, err := tx.ExecContext(ctx, `UPDATE tasks SET updated_at_ms = updated_at_ms WHERE id = ?`, taskID)
+	return err
+}
 
 // ReplaceTaskFields replaces the structured field projection for a task.
 func (s *Store) ReplaceTaskFields(ctx context.Context, taskID, provider string, fields map[string][]string) error {
@@ -14,6 +23,9 @@ func (s *Store) ReplaceTaskFields(ctx context.Context, taskID, provider string, 
 		return err
 	}
 	defer tx.Rollback()
+	if err := lockTaskRow(ctx, tx, taskID); err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM task_fields WHERE task_id = ?`, taskID); err != nil {
 		return err
 	}
@@ -40,6 +52,9 @@ func (s *Store) MergeTaskFields(ctx context.Context, taskID, provider string, fi
 		return err
 	}
 	defer tx.Rollback()
+	if err := lockTaskRow(ctx, tx, taskID); err != nil {
+		return err
+	}
 	for key, values := range fields {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM task_fields WHERE task_id = ? AND key = ?`, taskID, key); err != nil {
 			return err
@@ -76,6 +91,9 @@ func (s *Store) SyncTaskFields(ctx context.Context, taskID, provider string, man
 		return err
 	}
 	defer tx.Rollback()
+	if err := lockTaskRow(ctx, tx, taskID); err != nil {
+		return err
+	}
 	placeholders := make([]string, 0, len(keys))
 	args := []any{taskID}
 	for key := range keys {

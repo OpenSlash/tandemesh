@@ -53,7 +53,11 @@ func TestTaskFieldsGenericUpdate(t *testing.T) {
 	if err := reg.Register(&integration.Integration{
 		Manifest: integration.Manifest{
 			ID: "fakefields", Kind: integration.KindTask,
-			FieldSchema: []integration.FieldSchema{{Key: "priority"}, {Key: "components"}, {Key: "fixVersions"}},
+			FieldSchema: []integration.FieldSchema{
+				{Key: "priority", LabelPrefix: "priority:"},
+				{Key: "components", Multi: true, LabelPrefix: "component:"},
+				{Key: "fixVersions", Multi: true, LabelPrefix: "fixVersion:"},
+			},
 		},
 		Work: work,
 	}); err != nil {
@@ -70,7 +74,7 @@ func TestTaskFieldsGenericUpdate(t *testing.T) {
 	}
 	task, err := st.EnsureTaskIn(ctx, "ws_default", domain.WorkRef{
 		Provider: "fakefields", Instance: "acme/p1", Type: "issue", ID: "1",
-	}, domain.Snapshot{Title: "Fields"})
+	}, domain.Snapshot{Title: "Fields", Labels: []string{"bug", "priority:High", "component:API", "fixVersion:1.2"}})
 	if err != nil || task == nil {
 		t.Fatalf("ensure task: %+v %v", task, err)
 	}
@@ -85,6 +89,12 @@ func TestTaskFieldsGenericUpdate(t *testing.T) {
 	ts := httptest.NewServer(srv.Router())
 	t.Cleanup(ts.Close)
 	status, _ := doAs[map[string]any](t, http.MethodPatch, ts.URL+"/api/v1/tasks/"+task.ID+"/fields", "alice", map[string]any{
+		"fields": map[string][]string{"priority": {"High", "Low"}},
+	})
+	if status != http.StatusBadRequest {
+		t.Fatalf("multi-value scalar status = %d", status)
+	}
+	status, _ = doAs[map[string]any](t, http.MethodPatch, ts.URL+"/api/v1/tasks/"+task.ID+"/fields", "alice", map[string]any{
 		"fields": map[string][]string{"priority": {"High"}, "components": {"API"}, "fixVersions": {}, "Story Points": {"5"}},
 	})
 	if status != http.StatusOK {
@@ -93,10 +103,27 @@ func TestTaskFieldsGenericUpdate(t *testing.T) {
 	if got := work.got.Values; got["priority"][0] != "High" || got["components"][0] != "API" || len(got["fixVersions"]) != 0 || got["customfield_1"][0] != "5" {
 		t.Fatalf("provider got = %+v", got)
 	}
+	if work.got.Types["customfield_1"] != "number" {
+		t.Fatalf("provider field types = %+v", work.got.Types)
+	}
 	detail := getAt[struct {
 		Task domain.Task `json:"task"`
 	}](t, ts.URL+"/api/v1/tasks/"+task.ID)
 	if detail.Task.Fields["priority"][0] != "High" || detail.Task.Fields["components"][0] != "API" || len(detail.Task.Fields["fixVersions"]) != 0 || detail.Task.Fields["Story Points"][0] != "5" {
 		t.Fatalf("projection = %+v", detail.Task.Fields)
+	}
+	for _, label := range detail.Task.Labels {
+		if label == "fixVersion:1.2" {
+			t.Fatalf("cleared field left derived label: %v", detail.Task.Labels)
+		}
+	}
+	hasPriority := false
+	for _, label := range detail.Task.Labels {
+		if label == "priority:High" || label == "component:API" || label == "bug" {
+			hasPriority = true
+		}
+	}
+	if !hasPriority {
+		t.Fatalf("labels = %v", detail.Task.Labels)
 	}
 }

@@ -195,7 +195,7 @@ func (s *Server) connectProvider(w http.ResponseWriter, r *http.Request) {
 		}
 		response["binding"] = binding
 		if ad.Registrar != nil {
-			if id, err := s.registerConnWebhook(r.Context(), ad, conn, cred, instance, s.connectionHookURL(conn), fields["webhookSecret"]); err != nil {
+			if id, err := s.registerConnWebhook(r.Context(), ad, conn, cred, instance, s.registrationHookURL(conn, instance), fields["webhookSecret"]); err != nil {
 				s.log.Warn("auto-register webhook", "provider", req.Provider, "err", err)
 			} else {
 				response["webhookId"] = id
@@ -366,8 +366,11 @@ func (s *Server) deleteConnectionByID(w http.ResponseWriter, r *http.Request) {
 				if scope == "" {
 					continue
 				}
-				if err := unreg.UnregisterWebhook(r.Context(), cred, scope, s.connectionHookURL(conn)); err != nil {
+				if err := unreg.UnregisterWebhook(r.Context(), cred, scope, s.registrationHookURL(conn, scope)); err != nil {
 					s.log.Warn("unregister webhook", "connection", conn.ID, "scope", scope, "err", err)
+				}
+				if s.vault != nil {
+					_, _ = s.vault.Delete(r.Context(), conn.Provider, "webhook:"+conn.ID+":"+scope)
 				}
 			}
 		}
@@ -419,10 +422,17 @@ func (s *Server) verifyWebhook(ctx context.Context, provider, connectionID strin
 	if s.vault != nil {
 		subjects := []string{"webhook"}
 		if connectionID != "" {
+			if hook := r.URL.Query().Get("hook"); hook != "" {
+				subjects = append([]string{"webhook:" + connectionID + ":" + hook}, subjects...)
+			}
 			subjects = append([]string{"webhook:" + connectionID}, subjects...)
 		}
 		for _, subject := range subjects {
-			if cred, ok, err := s.vault.Get(ctx, provider, subject); err == nil && ok && cred.AccessToken != "" {
+			cred, ok, err := s.vault.Get(ctx, provider, subject)
+			if err != nil {
+				return errors.New("webhook secret lookup failed")
+			}
+			if ok && cred.AccessToken != "" {
 				if verifier, ok := integration.As[integration.SecretVerifier](wh); ok {
 					return verifier.VerifyWithSecret(r, body, cred.AccessToken)
 				}

@@ -80,7 +80,7 @@ type event struct {
 }
 
 // issueKinds maps Gitee issue actions to the kinds automations match.
-var issueKinds = map[string]string{"open": "opened", "close": "closed", "reopen": "reopened", "update": "edited", "state_change": "status"}
+var issueKinds = map[string]string{"open": "opened", "close": "closed", "reopen": "reopened", "update": "edited", "state_change": "status", "assign": "assigned"}
 
 // Parse implements integration.Webhook.
 func (a *Adapter) Parse(body []byte) (integration.Event, error) {

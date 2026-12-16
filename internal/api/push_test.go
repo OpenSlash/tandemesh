@@ -27,17 +27,18 @@ func TestLinkPushEvent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := st.UpsertBinding(ctx, &domain.ResourceBinding{
+	binding := &domain.ResourceBinding{
 		ID: "bind_gh", WorkspaceID: "ws_default", Provider: "github",
 		ExternalID: "acme/api", Enabled: true,
-	}); err != nil {
+	}
+	if err := st.UpsertBinding(ctx, binding); err != nil {
 		t.Fatal(err)
 	}
 	s := &Server{store: st, log: slog.New(slog.NewTextHandler(io.Discard, nil))}
 	push := &integration.PushEvent{Ref: "refs/heads/main", Repo: "acme/api", Commits: []integration.PushCommit{
 		{ID: "abc", URL: "https://github.com/acme/api/commit/abc", Message: "ENG-7 fix", Author: "alice"},
 	}}
-	if linked := s.linkPushEvent(ctx, "github", push); linked != 1 {
+	if linked := s.linkPushEvent(ctx, "github", push, binding); linked != 1 {
 		t.Fatalf("linked = %d", linked)
 	}
 	links, err := st.ListTaskCommits(ctx, task.ID)

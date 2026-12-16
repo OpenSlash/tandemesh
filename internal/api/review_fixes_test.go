@@ -1,0 +1,218 @@
+package api
+
+import (
+	"bytes"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/OpenSlash/tandemesh/internal/config"
+	"github.com/OpenSlash/tandemesh/internal/domain"
+	"github.com/OpenSlash/tandemesh/internal/hub"
+	"github.com/OpenSlash/tandemesh/internal/store"
+	"github.com/OpenSlash/tandemesh/pkg/integration"
+)
+
+func reviewStore(t *testing.T) *store.Store {
+	t.Helper()
+	st, err := store.Open(filepath.Join(t.TempDir(), "review.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	if err := st.Migrate(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	return st
+}
+
+func TestReviewScheduledAutomationMigratesLegacyTask(t *testing.T) {
+	st := reviewStore(t)
+	ctx := t.Context()
+	auto := &domain.Automation{
+		ID: "auto_sched_legacy", WorkspaceID: "ws_other", Name: "Nightly",
+		Schedule: "0 9 * * *", AgentID: "claude", Prompt: "Run", Enabled: true, Base: "main",
+	}
+	if err := st.UpsertAutomation(ctx, auto); err != nil {
+		t.Fatal(err)
+	}
+	legacy, err := st.EnsureTaskIn(ctx, "ws_default", domain.WorkRef{
+		Provider: "automation", Instance: "schedule", Type: "schedule", ID: auto.ID,
+	}, domain.Snapshot{Title: "Nightly"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := New(config.Config{}, st, nil, hub.New(), testRegistry(), nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	run, err := srv.StartScheduledAutomation(ctx, auto, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if run.WorkspaceID != "ws_other" {
+		t.Fatalf("run workspace = %q", run.WorkspaceID)
+	}
+	task, err := st.GetTask(ctx, legacy.ID)
+	if err != nil || task == nil || task.WorkspaceID != "ws_other" {
+		t.Fatalf("legacy task = %+v err=%v", task, err)
+	}
+}
+
+func TestReviewScheduledAutomationFreshSession(t *testing.T) {
+	st := reviewStore(t)
+	ctx := t.Context()
+	if err := st.UpsertAgent(ctx, &domain.Agent{ID: "agt_fresh", WorkspaceID: "ws_default", Name: "Agent", SessionMode: "agent"}); err != nil {
+		t.Fatal(err)
+	}
+	auto := &domain.Automation{
+		ID: "auto_sched_fresh", WorkspaceID: "ws_default", Name: "Fresh",
+		Schedule: "0 9 * * *", AgentID: "agt_fresh", Prompt: "Run", Enabled: true, Base: "main",
+	}
+	if err := st.UpsertAutomation(ctx, auto); err != nil {
+		t.Fatal(err)
+	}
+	srv := New(config.Config{}, st, nil, hub.New(), testRegistry(), nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	first, err := srv.StartScheduledAutomation(ctx, auto, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := srv.StartScheduledAutomation(ctx, auto, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.SessionID != "" || second.SessionID != "" {
+		t.Fatalf("non-reuse schedule sessions = %q, %q", first.SessionID, second.SessionID)
+	}
+}
+
+func TestReviewAgentSessionReuseScopedByRepo(t *testing.T) {
+	st := reviewStore(t)
+	ctx := t.Context()
+	if err := st.UpsertAgent(ctx, &domain.Agent{ID: "agt_repo", WorkspaceID: "ws_default", Name: "Agent", SessionMode: "agent"}); err != nil {
+		t.Fatal(err)
+	}
+	taskA, _ := st.EnsureTaskIn(ctx, "ws_default", domain.WorkRef{Provider: "github", Instance: "acme/a", Type: "issue", ID: "1"}, domain.Snapshot{Title: "A"})
+	taskB, _ := st.EnsureTaskIn(ctx, "ws_default", domain.WorkRef{Provider: "github", Instance: "acme/b", Type: "issue", ID: "2"}, domain.Snapshot{Title: "B"})
+	srv := &Server{store: st, log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	first := srv.ensureTaskRunSession(ctx, taskA, "agt_repo", "acme/a", "main")
+	other := srv.ensureTaskRunSession(ctx, taskB, "agt_repo", "acme/b", "main")
+	again := srv.ensureTaskRunSession(ctx, taskA, "agt_repo", "acme/a", "main")
+	if first == "" || other == "" || first == other || again != first {
+		t.Fatalf("sessions = %q %q %q", first, other, again)
+	}
+}
+
+func TestReviewPushLinksOnlyAuthorizedWorkspace(t *testing.T) {
+	st := reviewStore(t)
+	ctx := t.Context()
+	bindingA := &domain.ResourceBinding{ID: "bind_a", WorkspaceID: "ws_default", Provider: "github", ExternalID: "acme/api", Enabled: true}
+	bindingB := &domain.ResourceBinding{ID: "bind_b", WorkspaceID: "ws_other", Provider: "github", ExternalID: "acme/api", Enabled: true}
+	for _, binding := range []*domain.ResourceBinding{bindingA, bindingB} {
+		if err := st.UpsertBinding(ctx, binding); err != nil {
+			t.Fatal(err)
+		}
+	}
+	taskA, _ := st.EnsureTaskIn(ctx, "ws_default", domain.WorkRef{Provider: "github", Instance: "acme/api", Type: "issue", ID: "ENG-7"}, domain.Snapshot{Title: "A"})
+	taskB, _ := st.EnsureTaskIn(ctx, "ws_other", domain.WorkRef{Provider: "github", Instance: "acme/api", Type: "issue", ID: "ENG-8"}, domain.Snapshot{Title: "B"})
+	srv := &Server{store: st, log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	push := &integration.PushEvent{Ref: "refs/heads/main", Repo: "acme/api", Commits: []integration.PushCommit{
+		{ID: "abc", Message: "ENG-7 ENG-8 fix", Author: "alice"},
+	}}
+	if linked := srv.linkPushEvent(ctx, "github", push, bindingA); linked != 1 {
+		t.Fatalf("linked = %d", linked)
+	}
+	if links, _ := st.ListTaskCommits(ctx, taskA.ID); len(links) != 1 {
+		t.Fatalf("authorized task links = %+v", links)
+	}
+	if links, _ := st.ListTaskCommits(ctx, taskB.ID); len(links) != 0 {
+		t.Fatalf("other workspace links = %+v", links)
+	}
+}
+
+func TestReviewPullRequestCommentIsSkippedByConnectionRoute(t *testing.T) {
+	st := reviewStore(t)
+	ctx := t.Context()
+	if err := st.UpsertConnection(ctx, &domain.Connection{ID: "conn_gh", Provider: "github", Enabled: true, Status: domain.ConnectionConnected}); err != nil {
+		t.Fatal(err)
+	}
+	srv := New(config.Config{}, st, nil, hub.New(), testRegistry(), nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	ts := httptest.NewServer(srv.Router())
+	t.Cleanup(ts.Close)
+	body := `{"action":"created","issue":{"number":7,"title":"fix","html_url":"https://github.com/acme/api/pull/7","updated_at":"2026-01-01T00:00:00Z","pull_request":{}},"comment":{"id":3,"body":"retry","user":{"login":"alice"}},"repository":{"full_name":"acme/api","html_url":"https://github.com/acme/api"},"sender":{"login":"alice"}}`
+	resp, err := http.Post(ts.URL+"/webhooks/github/conn_gh", "application/json", bytes.NewBufferString(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d", resp.StatusCode)
+	}
+	if tasks, _ := st.AllTasks(ctx, store.TaskFilter{Workspace: "ws_default"}); len(tasks) != 0 {
+		t.Fatalf("PR comment created tasks: %+v", tasks)
+	}
+}
+
+func TestReviewPolledIssueRetryPreservesCreatedKind(t *testing.T) {
+	st := reviewStore(t)
+	ctx := t.Context()
+	reg := testRegistry()
+	gh, _ := reg.Get("github")
+	reader := &issuePollReader{}
+	gh.Reader = reader
+	if err := st.UpsertConnection(ctx, &domain.Connection{ID: "conn_gh", Provider: "github", Enabled: true, Status: domain.ConnectionConnected}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpsertBinding(ctx, &domain.ResourceBinding{
+		ID: "bind_gh", WorkspaceID: "ws_default", ConnectionID: "conn_gh",
+		Provider: "github", ExternalID: "acme/api", Enabled: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	auto := &domain.Automation{
+		ID: "auto_retry", WorkspaceID: "ws_default", Provider: "github", Instance: "acme/api",
+		ConnectionID: "conn_gh", GroupID: "missing-group", TriggerKind: domain.TriggerAny,
+		Prompt: "Fix it.", Enabled: true, CreatedAt: time.Now().Add(-time.Hour),
+	}
+	created := &domain.Automation{
+		ID: "auto_created", WorkspaceID: "ws_default", Provider: "github", Instance: "acme/api",
+		ConnectionID: "conn_gh", AgentID: "claude", TriggerKind: domain.TriggerCreated,
+		Prompt: "Created.", Enabled: true, CreatedAt: time.Now(),
+	}
+	if err := st.UpsertAutomation(ctx, auto); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpsertAutomation(ctx, created); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC().Truncate(time.Millisecond)
+	srv := New(config.Config{}, st, nil, hub.New(), reg, testVault(t, st, integration.Credential{Provider: "github", Subject: "conn_gh", AccessToken: "tok"}), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	srv.SyncConnections(ctx) // baseline
+	reader.items = []integration.WorkItem{{
+		Ref:   domain.WorkRef{Provider: "github", Instance: "acme/api", Type: "issue", ID: "42", Revision: "r1"},
+		Title: "Retry me", Updated: now,
+	}}
+	before, _ := st.GetBindingSyncCursor(ctx, "conn_gh", "bind_gh")
+	srv.SyncConnections(ctx) // fails on the missing group before auto_created
+	if runs, _ := st.ListRuns(ctx, "ws_default", "", 10); len(runs) != 0 {
+		t.Fatalf("failed dispatch started %d runs", len(runs))
+	}
+	cursor, _ := st.GetBindingSyncCursor(ctx, "conn_gh", "bind_gh")
+	if cursor == nil || cursor.LastError == "" || !cursor.Cursor.Equal(before.Cursor) {
+		t.Fatalf("cursor after failed dispatch = %+v", cursor)
+	}
+	auto.Enabled = false
+	if err := st.UpsertAutomation(ctx, auto); err != nil {
+		t.Fatal(err)
+	}
+	srv.SyncConnections(ctx) // retry must still count as created
+	runs, _ := st.ListRuns(ctx, "ws_default", "", 10)
+	if len(runs) != 1 || runs[0].AutomationID != "auto_created" {
+		t.Fatalf("runs after retry = %+v", runs)
+	}
+	srv.SyncConnections(ctx)
+	if after, _ := st.ListRuns(ctx, "ws_default", "", 10); len(after) != 1 {
+		t.Fatalf("duplicate runs = %+v", after)
+	}
+}
