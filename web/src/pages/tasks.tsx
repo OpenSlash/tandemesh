@@ -734,8 +734,9 @@ function TaskCell({
 function TaskCard({ task, onDragStart, onOpen, actorName }: { task: Task; onDragStart: () => void; onOpen: () => void; actorName: (id?: string) => string }) {
   const { t } = useI18n()
   const localMember = task.origin === 'local' || task.provider === 'local' ? task.assigneeMemberId : ''
+  const localMemberName = localMember ? task.assignee || localMember : ''
   const executor = task.activeAgentId || task.assigneeAgentId || task.assigneeGroupId || localMember
-  const executorName = actorName(executor) || (localMember ? task.assignee || localMember : '')
+  const executorName = localMember && executor === localMember ? localMemberName : actorName(executor) || localMemberName
   return (
     <Link
       to={`/tasks/${task.id}`}
