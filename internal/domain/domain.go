@@ -559,10 +559,12 @@ type Task struct {
 	WorkspaceID string `json:"workspaceId"`
 	Provider    string `json:"provider"`
 	Instance    string `json:"instance"`
-	WorkType    string `json:"workType"`
-	WorkID      string `json:"workId"`
-	URL         string `json:"url"`
-	Revision    string `json:"revision"`
+	// InstanceName is the display name of the source project, derived on read.
+	InstanceName string `json:"instanceName,omitempty"`
+	WorkType     string `json:"workType"`
+	WorkID       string `json:"workId"`
+	URL          string `json:"url"`
+	Revision     string `json:"revision"`
 	// A pull request's branches; HeadRepo differs from Instance for a fork.
 	HeadBranch         string              `json:"headBranch,omitempty"`
 	HeadRepo           string              `json:"headRepo,omitempty"`

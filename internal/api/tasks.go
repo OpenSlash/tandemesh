@@ -137,6 +137,7 @@ func (s *Server) getTask(w http.ResponseWriter, r *http.Request) {
 	}
 	s.enrichTaskAssignees(r.Context(), []*domain.Task{task})
 	s.enrichTaskFields(r.Context(), []*domain.Task{task})
+	task.InstanceName = s.taskInstanceName(r.Context(), task)
 	if err := s.applyTaskInbox(r.Context(), s.actingUser(r), []*domain.Task{task}); err != nil {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 		return

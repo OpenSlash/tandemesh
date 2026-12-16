@@ -26,10 +26,12 @@ import { Textarea } from '../components/ui/textarea'
 import { useAgentName } from '../lib/agent-label'
 import { AgentName, AgentSelect } from '../components/agent-name'
 import { SourceName } from '../components/source'
+import { useWorkspace } from '../lib/workspace'
 
 export default function TaskDetailPage() {
   const { t } = useI18n()
   const { id = '' } = useParams()
+  const { workspaces } = useWorkspace()
   const qc = useQueryClient()
   const [agentId, setAgentId] = useState('claude')
   const [assignGroup, setAssignGroup] = useState('')
@@ -327,6 +329,40 @@ export default function TaskDetailPage() {
       qc.invalidateQueries({ queryKey: ['task', id] })
     },
   })
+  const isLocalTask = task?.origin === 'local' || task?.provider === 'local'
+  const sourceProjectName = task?.instanceName || task?.instance || ''
+  const workspaceName = workspaces.find((workspace) => workspace.id === task?.workspaceId)?.name ?? ''
+  const memberAssignment = task ? (
+    <>
+      {task.assigneeMemberId && <Meta label={t('meta.member')} value={task.assigneeMemberId} />}
+      <div className="flex items-center gap-1.5">
+        <Select
+          size="sm"
+          className="min-w-0 flex-1 max-w-none"
+          value={assignMember}
+          onChange={setAssignMember}
+        >
+          <option value="">{t('task.assignMember')}</option>
+          {me?.name && <option value={me.name}>{me.name}</option>}
+        </Select>
+        {isLocalTask && (
+          <label className="flex items-center gap-1 text-[10.5px] text-muted">
+            <Checkbox checked={assignRun} onChange={setAssignRun} />
+            {t('task.assignAndStart')}
+          </label>
+        )}
+        <Button
+          size="sm"
+          variant="ghost"
+          disabled={!assignMember || assignTaskMember.isPending}
+          onClick={() => assignTaskMember.mutate()}
+        >
+          {t('task.assign')}
+        </Button>
+      </div>
+      {assignTaskMember.error && <p className="text-[10.5px] text-err">{String(assignTaskMember.error.message)}</p>}
+    </>
+  ) : null
 
   return (
     <div className="mx-auto max-w-[1180px] px-6 py-5 2xl:max-w-[1760px]">
@@ -352,7 +388,9 @@ export default function TaskDetailPage() {
                     ? groups.find((g) => g.id === task.assigneeGroupId)?.name ?? compactId(task.assigneeGroupId, 8)
                     : task.assigneeAgentId
                       ? <AgentName id={task.assigneeAgentId} />
-                      : t('tasks.unassigned')}
+                      : isLocalTask && task.assigneeMemberId
+                        ? task.assignee || task.assigneeMemberId
+                        : t('tasks.unassigned')}
                 </span>
                 <Select
                   size="sm"
@@ -947,38 +985,19 @@ export default function TaskDetailPage() {
                 </h2>
                 <dl className="mt-2 space-y-2 text-[12px]">
                   <Meta label={t('meta.provider')} value={<SourceName source={task.provider} />} />
-                  <Meta label={t('meta.instance')} value={task.instance} />
+                  <Meta
+                    label={t('meta.project')}
+                    value={
+                      <span title={sourceProjectName === task.instance ? task.instance : `${sourceProjectName} · ${task.instance}`}>
+                        {sourceProjectName || '—'}
+                      </span>
+                    }
+                  />
                   <Meta label={t('meta.type')} value={task.workType} />
                   <Meta label={t('meta.id')} value={task.workId} mono />
-                  <Meta label={t('meta.author')} value={task.author || '—'} />
-                  <Meta label={t('meta.assignee')} value={task.assignee || '—'} />
-                  {task.assigneeMemberId && <Meta label={t('meta.member')} value={task.assigneeMemberId} />}
-                  <div className="flex items-center gap-1.5">
-                    <Select
-                      size="sm"
-                      className="min-w-0 flex-1 max-w-none"
-                      value={assignMember}
-                      onChange={setAssignMember}
-                    >
-                      <option value="">{t('task.assignMember')}</option>
-                      {me?.name && <option value={me.name}>{me.name}</option>}
-                    </Select>
-                    {task.origin === 'local' && (
-                      <label className="flex items-center gap-1 text-[10.5px] text-muted">
-                        <Checkbox checked={assignRun} onChange={setAssignRun} />
-                        {t('task.assignAndStart')}
-                      </label>
-                    )}
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      disabled={!assignMember || assignTaskMember.isPending}
-                      onClick={() => assignTaskMember.mutate()}
-                    >
-                      {t('task.assign')}
-                    </Button>
-                  </div>
-                  {assignTaskMember.error && <p className="text-[10.5px] text-err">{String(assignTaskMember.error.message)}</p>}
+                  {!isLocalTask && <Meta label={t('meta.author')} value={task.author || '—'} />}
+                  {!isLocalTask && <Meta label={t('meta.assignee')} value={task.assignee || '—'} />}
+                  {!isLocalTask && memberAssignment}
                   {can('fields.catalog') && (
                     <div className="flex flex-wrap items-center gap-1.5">
                       {fieldOptions?.options.priority?.length ? (
@@ -1091,11 +1110,31 @@ export default function TaskDetailPage() {
                       </Button>
                     </div>
                   )}
-                  <Meta
-                    label={t('meta.revision')}
-                    value={task.revision ? compactId(task.revision, 12) : '—'}
-                    mono
-                  />
+                  {!isLocalTask && (
+                    <>
+                      <Meta
+                        label={t('meta.revision')}
+                        value={task.revision ? compactId(task.revision, 12) : '—'}
+                        mono
+                      />
+                      <Meta label={t('meta.synced')} value={formatDateTime(task.syncedAt)} />
+                    </>
+                  )}
+                </dl>
+              </div>
+
+              <div className="rounded-lg border border-line bg-panel/40 p-3">
+                <h2 className="text-[11px] font-medium uppercase tracking-wider text-muted">
+                  {t('task.info')}
+                </h2>
+                <dl className="mt-2 space-y-2 text-[12px]">
+                  {workspaceName && (
+                    <Meta
+                      label={t('nav.workspace')}
+                      value={<span title={task.workspaceId}>{workspaceName}</span>}
+                    />
+                  )}
+                  {isLocalTask && memberAssignment}
                   <Meta
                     label={t('meta.runs')}
                     value={t('tasks.runsSummary', {
@@ -1122,7 +1161,6 @@ export default function TaskDetailPage() {
                       </Select>
                     </dd>
                   </div>
-                  <Meta label={t('meta.synced')} value={formatDateTime(task.syncedAt)} />
                 </dl>
               </div>
 

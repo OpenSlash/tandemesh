@@ -26,6 +26,7 @@ const task = {
   workspaceId: 'ws_default',
   provider: 'manual',
   instance: 'default',
+  instanceName: 'Default project',
   workType: 'task',
   workId: 'ORC-1',
   url: 'https://example.test/ORC-1',
@@ -219,6 +220,8 @@ async function main() {
     await page.getByText('Users are redirected to the wrong page after SSO login.').waitFor()
     assert.equal(await page.getByText('Agents on this task').count(), 0, 'separate run list should be gone')
     assert.ok(await page.getByRole('link', { name: 'Open run' }).count() > 0, 'activity should link to the run')
+    await page.getByText('Task info', { exact: true }).waitFor()
+    await page.getByText('Default project', { exact: true }).waitFor()
 
     await page.goto(`${baseURL}/notifications`, { waitUntil: 'networkidle' })
     await page.getByText('Agent finished run_1').waitFor()

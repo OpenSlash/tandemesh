@@ -161,6 +161,8 @@ export interface Task {
   workspaceId: string
   provider: string
   instance: string
+  /** Display name of the source project, resolved by the API. */
+  instanceName?: string
   workType: string
   workId: string
   url: string
