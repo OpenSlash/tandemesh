@@ -48,6 +48,7 @@ func (s *Server) listTasks(w http.ResponseWriter, r *http.Request) {
 	}
 	s.enrichTaskAssignees(r.Context(), items)
 	s.enrichTaskFields(r.Context(), items)
+	s.enrichTaskInstanceNames(r.Context(), items)
 	if err := s.applyTaskInbox(r.Context(), s.actingUser(r), items); err != nil {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 		return
@@ -103,6 +104,7 @@ func (s *Server) setTaskAssignee(w http.ResponseWriter, r *http.Request) {
 		}
 		task.AssigneeGroupID = req.GroupID
 		task.AssigneeAgentID = ""
+		s.enrichTaskInstanceNames(r.Context(), []*domain.Task{task})
 		writeJSON(w, http.StatusOK, task)
 		return
 	}
@@ -119,6 +121,7 @@ func (s *Server) setTaskAssignee(w http.ResponseWriter, r *http.Request) {
 	}
 	task.AssigneeAgentID = req.AgentID
 	task.AssigneeGroupID = ""
+	s.enrichTaskInstanceNames(r.Context(), []*domain.Task{task})
 	writeJSON(w, http.StatusOK, task)
 }
 
@@ -137,7 +140,7 @@ func (s *Server) getTask(w http.ResponseWriter, r *http.Request) {
 	}
 	s.enrichTaskAssignees(r.Context(), []*domain.Task{task})
 	s.enrichTaskFields(r.Context(), []*domain.Task{task})
-	task.InstanceName = s.taskInstanceName(r.Context(), task)
+	s.enrichTaskInstanceNames(r.Context(), []*domain.Task{task})
 	if err := s.applyTaskInbox(r.Context(), s.actingUser(r), []*domain.Task{task}); err != nil {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 		return
@@ -372,7 +375,11 @@ func (s *Server) createTaskRun(ctx context.Context, task *domain.Task, agent, ro
 // the run; a group member continuing handed-over work names the group's.
 // An empty session is the one the agent's context setting picks; a reply
 // on the task names the session the agent worked in.
-func (s *Server) newTaskRun(ctx context.Context, task *domain.Task, agent, role, repo, base, branch, session, prompt string) (*domain.Run, error) {
+func (s *Server) newTaskRun(ctx context.Context, task *domain.Task, agent, role, repo, base, branch, session, prompt string, options ...taskRunOptions) (*domain.Run, error) {
+	var opts taskRunOptions
+	if len(options) > 0 {
+		opts = options[0]
+	}
 	if task.WorkType == domain.WorkPullRequest && branch == "" {
 		checkout, err := pullRequestCheckout(task)
 		if err != nil {
@@ -387,29 +394,41 @@ func (s *Server) newTaskRun(ctx context.Context, task *domain.Task, agent, role,
 		session = s.ensureTaskRunSession(ctx, task, agent, repo, base)
 	}
 	id := "run_" + ulid.Make().String()
-	if branch == "" {
+	if opts.ReuseSession {
+		branch = ""
+	} else if branch == "" {
 		branch = brand.BranchPrefix() + id[len(id)-8:]
 	}
+	work := domain.WorkRef{
+		Provider: task.Provider, Instance: task.Instance, Type: task.WorkType,
+		ID: task.WorkID, URL: task.URL, Revision: task.Revision,
+	}
+	if opts.Work != nil {
+		work = *opts.Work
+	}
+	snap := domain.Snapshot{
+		Title: task.Title, Body: task.Body, Labels: task.Labels, Author: task.Assignee,
+	}
+	if opts.Snapshot != nil {
+		snap = *opts.Snapshot
+	}
 	run := &domain.Run{
-		ID:          id,
-		WorkspaceID: task.WorkspaceID,
-		Work: domain.WorkRef{
-			Provider: task.Provider, Instance: task.Instance, Type: task.WorkType,
-			ID: task.WorkID, URL: task.URL, Revision: task.Revision,
-		},
-		Snapshot: domain.Snapshot{
-			Title: task.Title, Body: task.Body, Labels: task.Labels, Author: task.Assignee,
-		},
-		AgentID:   agent,
-		Status:    domain.RunQueued,
-		Repo:      repo,
-		Base:      base,
-		Branch:    branch,
-		Prompt:    prompt,
-		SessionID: session,
-		TaskID:    task.ID,
-		Role:      role,
-		CreatedAt: time.Now().UTC(),
+		ID:           id,
+		WorkspaceID:  task.WorkspaceID,
+		Work:         work,
+		Snapshot:     snap,
+		AgentID:      agent,
+		AutomationID: opts.AutomationID,
+		Status:       domain.RunQueued,
+		Priority:     opts.Priority,
+		Repo:         repo,
+		Base:         base,
+		Branch:       branch,
+		Prompt:       prompt,
+		SessionID:    session,
+		TaskID:       task.ID,
+		Role:         role,
+		CreatedAt:    time.Now().UTC(),
 	}
 	if err := s.store.CreateRun(ctx, run); err != nil {
 		return nil, err
@@ -430,7 +449,9 @@ func (s *Server) newTaskRun(ctx context.Context, task *domain.Task, agent, role,
 	if err != nil {
 		return nil, err
 	}
-	_ = s.store.SetTaskStatus(ctx, task.ID, domain.TaskInProgress)
+	if !opts.PreserveStatus {
+		_ = s.store.SetTaskStatus(ctx, task.ID, domain.TaskInProgress)
+	}
 	_, _ = s.store.AppendEvent(ctx, id, domain.EventRunCreated, map[string]any{
 		"taskId":     task.ID,
 		"agent":      run.AgentID,
@@ -441,4 +462,17 @@ func (s *Server) newTaskRun(ctx context.Context, task *domain.Task, agent, role,
 		"runId": id, "dispatchId": dispatch.ID, "agent": run.AgentID, "role": run.Role,
 	})
 	return run, nil
+}
+
+// taskRunOptions carries event-run metadata the shared task run builder needs.
+type taskRunOptions struct {
+	AutomationID string
+	Priority     int
+	// PreserveStatus keeps a closed/merged task's status (PR runs).
+	PreserveStatus bool
+	// ReuseSession keeps a stable directory: no branch or worktree.
+	ReuseSession bool
+	// Work and Snapshot override the task projection for source-specific runs.
+	Work     *domain.WorkRef
+	Snapshot *domain.Snapshot
 }

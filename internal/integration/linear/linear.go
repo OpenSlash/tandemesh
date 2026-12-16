@@ -71,6 +71,16 @@ func (a *Adapter) Verify(r *http.Request, body []byte) error {
 	if a.Secret == "" {
 		return nil // development mode
 	}
+	return a.VerifyWithSecret(r, body, a.Secret)
+}
+
+func (a *Adapter) HasWebhookSecret() bool { return a.Secret != "" }
+
+// VerifyWithSecret verifies with the connection's configured webhook secret.
+func (a *Adapter) VerifyWithSecret(r *http.Request, body []byte, secret string) error {
+	if secret == "" {
+		return errors.New("linear: webhook secret is not configured")
+	}
 	sig := r.Header.Get("Linear-Signature")
 	if sig == "" {
 		return errors.New("linear: missing signature")
@@ -79,7 +89,7 @@ func (a *Adapter) Verify(r *http.Request, body []byte) error {
 	if err != nil {
 		return errors.New("linear: malformed signature")
 	}
-	mac := hmac.New(sha256.New, []byte(a.Secret))
+	mac := hmac.New(sha256.New, []byte(secret))
 	mac.Write(body)
 	if !hmac.Equal(want, mac.Sum(nil)) {
 		return errors.New("linear: signature mismatch")
@@ -88,9 +98,10 @@ func (a *Adapter) Verify(r *http.Request, body []byte) error {
 }
 
 type payload struct {
-	Action         string `json:"action"`
-	Type           string `json:"type"`
-	OrganizationID string `json:"organizationId"`
+	Action         string                     `json:"action"`
+	Type           string                     `json:"type"`
+	OrganizationID string                     `json:"organizationId"`
+	UpdatedFrom    map[string]json.RawMessage `json:"updatedFrom"`
 	Data           struct {
 		ID         string `json:"id"`
 		Identifier string `json:"identifier"`
@@ -158,18 +169,29 @@ func (a *Adapter) Parse(body []byte) (integration.Event, error) {
 	}
 	kind := p.Action
 	text := ""
+	commentID := ""
 	if p.Type == "Comment" {
 		kind = "comment"
 		text = p.Data.Body
+		commentID = p.Data.ID
+	}
+	if kind == "update" {
+		for _, field := range []string{"assigneeId", "assignee", "assignee_id"} {
+			if _, ok := p.UpdatedFrom[field]; ok {
+				kind = "assigned"
+				break
+			}
+		}
 	}
 	return integration.Event{
-		Delivery: issueID + ":" + p.Data.UpdatedAt,
-		Kind:     kind,
-		Actor:    p.Actor.Name,
-		Labels:   labels,
-		Assignee: assignee,
-		Text:     text,
-		Raw:      body,
+		Delivery:  issueID + ":" + p.Data.UpdatedAt,
+		Kind:      kind,
+		CommentID: commentID,
+		Actor:     p.Actor.Name,
+		Labels:    labels,
+		Assignee:  assignee,
+		Text:      text,
+		Raw:       body,
 	}, nil
 }
 
@@ -183,7 +205,7 @@ func (a *Adapter) Normalize(ev integration.Event) (domain.WorkRef, domain.Snapsh
 		issue := p.Data.Issue
 		instance := issue.Team.Key
 		work := domain.WorkRef{Provider: "linear", Instance: instance, Type: "issue", ID: issueKey(issue.Identifier, issue.ID), URL: issue.URL, Revision: issue.UpdatedAt}
-		snap := domain.Snapshot{Title: issue.Title, BodyHash: hash(issue.Title), Labels: ev.Labels, Author: ev.Actor}
+		snap := domain.Snapshot{Title: issue.Title, BodyHash: hash(issue.Title), Labels: ev.Labels, Author: ev.Actor, Assignee: ev.Assignee}
 		return work, snap, "Comment: " + ev.Text, "", nil
 	}
 	// Bindings select teams, so the team key is the instance.
@@ -201,8 +223,9 @@ func (a *Adapter) Normalize(ev integration.Event) (domain.WorkRef, domain.Snapsh
 		BodyHash: hash(p.Data.Title),
 		Labels:   ev.Labels,
 		Author:   ev.Actor,
+		Assignee: ev.Assignee,
 	}
-	if ev.Kind != "create" && ev.Kind != "update" {
+	if ev.Kind != "create" && ev.Kind != "update" && ev.Kind != "assigned" {
 		return work, snap, "", "SKIP_EVENT_ACTION", nil
 	}
 	prompt := "Fix the following Linear issue.\n\nTitle: " + p.Data.Title + "\nURL: " + p.Data.URL

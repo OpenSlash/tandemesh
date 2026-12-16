@@ -58,12 +58,15 @@ type GitHubPayload struct {
 		Assignee struct {
 			Login string `json:"login"`
 		} `json:"assignee"`
+		// Present when the issue payload is actually a pull request.
+		PullRequest *struct{} `json:"pull_request"`
 	} `json:"issue"`
 	Repository struct {
 		FullName string `json:"full_name"`
 		HTMLURL  string `json:"html_url"`
 	} `json:"repository"`
 	Comment struct {
+		ID   int64  `json:"id"`
 		Body string `json:"body"`
 		User struct {
 			Login string `json:"login"`

@@ -27,7 +27,7 @@ func (s *Server) registerBindingWebhook(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	url := s.connectionHookURL(conn)
-	webhookID, err := ad.Registrar.RegisterWebhook(r.Context(), s.providerCredential(r.Context(), conn.Provider, conn.ID), binding.ExternalID, url, s.webhookSecret(r.Context(), conn))
+	webhookID, err := s.registerConnWebhook(r.Context(), ad, conn, s.providerCredential(r.Context(), conn.Provider, conn.ID), binding.ExternalID, url, s.webhookSecret(r.Context(), conn))
 	if err != nil {
 		writeErr(w, http.StatusBadGateway, "E_WEBHOOK", err.Error())
 		return

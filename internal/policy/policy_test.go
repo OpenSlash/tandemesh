@@ -8,7 +8,7 @@ import (
 )
 
 func TestMatchKinds(t *testing.T) {
-	ev := integration.Event{Kind: "labeled", Labels: []string{"agent:fix"}, Assignee: "alice", Text: "/tandemesh fix"}
+	ev := integration.Event{Kind: "assigned", Labels: []string{"agent:fix"}, Assignee: "alice", Text: "/tandemesh fix"}
 	cases := []struct {
 		name    string
 		binding domain.Automation

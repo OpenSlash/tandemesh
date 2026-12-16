@@ -12,10 +12,24 @@ import (
 )
 
 type taskFieldsRequest struct {
+	// Fields is the generic shape: canonical field keys or custom field names,
+	// each with its values. An empty list clears the field.
+	Fields map[string][]string `json:"fields"`
+	// Legacy single-field shape, kept for older clients.
 	Priority     string            `json:"priority"`
 	Components   []string          `json:"components"`
 	FixVersions  []string          `json:"fixVersions"`
 	CustomFields map[string]string `json:"customFields"`
+}
+
+func cleanFieldValues(values []string) []string {
+	out := make([]string, 0, len(values))
+	for _, value := range values {
+		if trimmed := strings.TrimSpace(value); trimmed != "" {
+			out = append(out, trimmed)
+		}
+	}
+	return out
 }
 
 func (s *Server) updateTaskFields(w http.ResponseWriter, r *http.Request) {
@@ -53,58 +67,99 @@ func (s *Server) updateTaskFields(w http.ResponseWriter, r *http.Request) {
 	}
 	cred := s.providerCredential(r.Context(), task.Provider, binding.ConnectionID)
 	cred = s.accountCredential(r.Context(), task.Provider, binding.AccountID, cred)
-	customIDs := map[string]string{}
-	customFieldNames := map[string]string{}
-	if len(req.CustomFields) > 0 {
-		automation := s.automationForTask(r.Context(), task)
-		if automation == nil || automation.Writeback == nil {
-			writeErr(w, http.StatusBadRequest, "E_FIELDS", "custom field mapping is not configured")
-			return
+	requested := map[string][]string{}
+	for key, values := range req.Fields {
+		requested[key] = cleanFieldValues(values)
+	}
+	if len(req.Fields) == 0 {
+		if req.Priority != "" {
+			requested["priority"] = []string{strings.TrimSpace(req.Priority)}
 		}
-		raw, _ := automation.Writeback["customFields"].(string)
-		for id, name := range parseCustomFields(raw) {
-			customFieldNames[id] = name
-			customIDs[name] = id
+		if len(req.Components) > 0 {
+			requested["components"] = cleanFieldValues(req.Components)
+		}
+		if len(req.FixVersions) > 0 {
+			requested["fixVersions"] = cleanFieldValues(req.FixVersions)
 		}
 		for name, value := range req.CustomFields {
-			id, ok := customIDs[name]
-			if !ok {
-				writeErr(w, http.StatusBadRequest, "E_FIELDS", "unknown custom field: "+name)
+			requested[name] = cleanFieldValues([]string{value})
+		}
+	}
+	if len(requested) == 0 {
+		writeErr(w, http.StatusBadRequest, "E_FIELDS", "no fields to update")
+		return
+	}
+	schemaKeys := map[string]bool{}
+	for _, key := range s.fieldSchemaKeys(task.Provider) {
+		schemaKeys[key] = true
+	}
+	resolved := map[string][]string{}
+	projected := map[string][]string{}
+	custom := map[string][]string{}
+	for key, values := range requested {
+		if schemaKeys[key] {
+			resolved[key] = values
+			projected[key] = values
+		} else {
+			custom[key] = values
+		}
+	}
+	if len(custom) > 0 {
+		automation := s.automationForTask(r.Context(), task)
+		displayByID := map[string]string{}
+		idByName := map[string]string{}
+		if automation != nil && automation.Writeback != nil {
+			if raw, ok := automation.Writeback["customFields"].(string); ok {
+				for id, name := range parseCustomFields(raw) {
+					displayByID[id] = name
+					idByName[name] = id
+				}
+			}
+		}
+		metadata, _ := integration.As[integration.FieldMetadataReader](ad.Work)
+		var items []integration.FieldMetadata
+		if metadata != nil {
+			var err error
+			items, err = metadata.ListFieldMetadata(r.Context(), cred, task.Instance, task.WorkID)
+			if err != nil {
+				writeErr(w, http.StatusBadGateway, "E_FIELDS", err.Error())
 				return
 			}
-			customIDs[id] = value
 		}
-	}
-	requested := map[string]string{}
-	for key, value := range customIDs {
-		if strings.HasPrefix(key, "customfield_") {
-			requested[key] = value
-		}
-	}
-	if len(req.CustomFields) > 0 {
-		if metadata, ok := integration.As[integration.FieldMetadataReader](ad.Work); ok {
-			items, err := metadata.ListFieldMetadata(r.Context(), cred, task.Instance, task.WorkID)
-			if err == nil {
-				byName := map[string]integration.FieldMetadata{}
-				for _, item := range items {
-					name := customFieldNames[item.ID]
-					if name == "" {
-						name = item.Name
-					}
-					byName[name] = item
+		byKey := map[string]integration.FieldMetadata{}
+		for _, item := range items {
+			name := displayByID[item.ID]
+			if name == "" {
+				name = item.Name
+			}
+			byKey[item.ID] = item
+			if name != "" {
+				byKey[name] = item
+				if displayByID[item.ID] == "" {
+					displayByID[item.ID] = name
 				}
-				for name, value := range req.CustomFields {
-					meta, ok := byName[name]
-					if !ok {
-						continue
-					}
-					if value == "" && meta.Required {
-						writeErr(w, http.StatusBadRequest, "E_FIELDS", name+" is required")
-						return
-					}
-					if value == "" {
-						continue
-					}
+			}
+		}
+		for name, values := range custom {
+			id := idByName[name]
+			if id == "" {
+				if meta, ok := byKey[name]; ok {
+					id = meta.ID
+				} else {
+					writeErr(w, http.StatusBadRequest, "E_FIELDS", "unknown custom field: "+name)
+					return
+				}
+			}
+			if meta, ok := byKey[id]; ok {
+				value := ""
+				if len(values) > 0 {
+					value = values[0]
+				}
+				if value == "" && meta.Required {
+					writeErr(w, http.StatusBadRequest, "E_FIELDS", name+" is required")
+					return
+				}
+				if value != "" {
 					if meta.Type == "number" {
 						if _, err := strconv.ParseFloat(value, 64); err != nil {
 							writeErr(w, http.StatusBadRequest, "E_FIELDS", name+" must be a number")
@@ -126,18 +181,23 @@ func (s *Server) updateTaskFields(w http.ResponseWriter, r *http.Request) {
 					}
 				}
 			}
+			display := displayByID[id]
+			if display == "" {
+				display = name
+			}
+			resolved[id] = values
+			projected[display] = values
 		}
 	}
 	ref := domain.WorkRef{
 		Provider: task.Provider, Instance: task.Instance, Type: task.WorkType,
 		ID: task.WorkID, URL: task.URL, Revision: task.Revision,
 	}
-	if err := writer.UpdateFields(r.Context(), ref, cred, integration.FieldUpdate{
-		Priority: req.Priority, Components: req.Components, FixVersions: req.FixVersions, CustomFields: requested,
-	}); err != nil {
+	if err := writer.UpdateFields(r.Context(), ref, cred, integration.FieldUpdate{Values: resolved}); err != nil {
 		writeErr(w, http.StatusBadGateway, "E_FIELDS", err.Error())
 		return
 	}
+	_ = s.store.MergeTaskFields(r.Context(), task.ID, task.Provider, projected)
 	writeJSON(w, http.StatusOK, map[string]any{"status": "updated"})
 }
 

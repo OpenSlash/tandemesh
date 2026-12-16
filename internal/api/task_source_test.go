@@ -50,6 +50,21 @@ func TestTaskDetailNamesSourceProject(t *testing.T) {
 			if detail.Task.InstanceName != tc.want {
 				t.Fatalf("instanceName = %q, want %q", detail.Task.InstanceName, tc.want)
 			}
+			list := getAt[struct {
+				Items []domain.Task `json:"items"`
+			}](t, ts.URL+"/api/v1/tasks?workspace="+tc.workspace)
+			found := false
+			for _, item := range list.Items {
+				if item.ID == task.ID {
+					found = true
+					if item.InstanceName != tc.want {
+						t.Fatalf("list instanceName = %q, want %q", item.InstanceName, tc.want)
+					}
+				}
+			}
+			if !found {
+				t.Fatalf("task %s missing from list", task.ID)
+			}
 		})
 	}
 }

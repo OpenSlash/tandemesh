@@ -10,7 +10,9 @@ import (
 func (s *Server) enrichTaskAssignees(ctx context.Context, tasks []*domain.Task) {
 	cache := map[string]string{}
 	for _, task := range tasks {
-		if task == nil || task.Assignee == "" {
+		// A local task's assignee_member_id is its real local assignment, not a
+		// mapping of a platform assignee. Do not overwrite it with an empty map.
+		if task == nil || task.Assignee == "" || task.Provider == "local" || task.Origin == "local" {
 			continue
 		}
 		key := task.WorkspaceID + "|" + task.Provider + "|" + task.Assignee

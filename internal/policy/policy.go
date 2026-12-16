@@ -40,7 +40,9 @@ func Match(b *domain.Automation, ev integration.Event) bool {
 		}
 		return false
 	case domain.TriggerAssign:
-		return strings.EqualFold(ev.Kind, "assigned") || ev.Assignee != ""
+		// Assignment is an explicit provider action (for example GitHub's
+		// "assigned"), not merely an event that happens to carry an assignee.
+		return strings.EqualFold(ev.Kind, "assigned")
 	case domain.TriggerComment:
 		command := strings.TrimSpace(b.TriggerValue)
 		if command == "" {

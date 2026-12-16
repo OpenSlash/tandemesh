@@ -1,0 +1,80 @@
+package api
+
+import (
+	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"testing"
+
+	"github.com/OpenSlash/tandemesh/internal/config"
+	"github.com/OpenSlash/tandemesh/internal/domain"
+	"github.com/OpenSlash/tandemesh/internal/hub"
+	"github.com/OpenSlash/tandemesh/internal/integration/github"
+	"github.com/OpenSlash/tandemesh/internal/store"
+	"github.com/OpenSlash/tandemesh/pkg/integration"
+)
+
+func TestVerifyWebhookRequiresSecretWhenConfigured(t *testing.T) {
+	body := []byte(`{"zen":"keep it logically awesome"}`)
+	plain := integration.NewRegistry()
+	if err := plain.Register(github.New("")); err != nil {
+		t.Fatal(err)
+	}
+	srv := New(config.Config{WebhookRequireSecret: true}, nil, nil, hub.New(), plain, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	ad, _ := plain.Get("github")
+	req := httptest.NewRequest(http.MethodPost, "/webhooks/github/bind", nil)
+	if err := srv.verifyWebhook(t.Context(), "github", "conn", ad.Webhook, req, body); err == nil {
+		t.Fatal("unsigned webhook accepted with require-secret on")
+	}
+	env := integration.NewRegistry()
+	if err := env.Register(github.New("env-secret")); err != nil {
+		t.Fatal(err)
+	}
+	srv = New(config.Config{WebhookRequireSecret: true}, nil, nil, hub.New(), env, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	ad, _ = env.Get("github")
+	req = httptest.NewRequest(http.MethodPost, "/webhooks/github/bind", nil)
+	mac := hmac.New(sha256.New, []byte("env-secret"))
+	mac.Write(body)
+	req.Header.Set("X-Hub-Signature-256", "sha256="+hex.EncodeToString(mac.Sum(nil)))
+	if err := srv.verifyWebhook(t.Context(), "github", "conn", ad.Webhook, req, body); err != nil {
+		t.Fatalf("signed webhook with adapter secret rejected: %v", err)
+	}
+}
+
+type generatedSecretRegistrar struct{}
+
+func (generatedSecretRegistrar) RegisterWebhook(context.Context, integration.Credential, string, string, string) (string, error) {
+	return "wh_1", nil
+}
+func (generatedSecretRegistrar) RegisterWebhookWithSecret(context.Context, integration.Credential, string, string, string) (string, string, error) {
+	return "wh_1", "plane_wh_generated", nil
+}
+
+func TestRegisterWebhookStoresGeneratedSecret(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "secret.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if err := st.Migrate(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	vault := testVault(t, st)
+	srv := New(config.Config{}, st, nil, hub.New(), integration.NewRegistry(), vault, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	conn := &domain.Connection{ID: "conn_plane", Provider: "plane"}
+	ad := &integration.Integration{Manifest: integration.Manifest{ID: "plane"}, Registrar: generatedSecretRegistrar{}}
+	id, err := srv.registerConnWebhook(t.Context(), ad, conn, integration.Credential{Provider: "plane"}, "ws", "https://hook.test", "")
+	if err != nil || id != "wh_1" {
+		t.Fatalf("register = %q err=%v", id, err)
+	}
+	stored, ok, err := vault.Get(t.Context(), "plane", "webhook:conn_plane")
+	if err != nil || !ok || stored.AccessToken != "plane_wh_generated" {
+		t.Fatalf("stored secret = %+v ok=%v err=%v", stored, ok, err)
+	}
+}

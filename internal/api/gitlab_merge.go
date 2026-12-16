@@ -2,65 +2,41 @@ package api
 
 import (
 	"context"
-	"encoding/json"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/oklog/ulid/v2"
-
-	"github.com/OpenSlash/tandemesh/internal/brand"
 	"github.com/OpenSlash/tandemesh/internal/domain"
 	"github.com/OpenSlash/tandemesh/internal/store"
+	"github.com/OpenSlash/tandemesh/pkg/integration"
 )
 
-type gitlabPipelinePayload struct {
-	User struct {
-		Name string `json:"name"`
-	} `json:"user"`
-	Project struct {
-		PathWithNamespace string `json:"path_with_namespace"`
-	} `json:"project"`
-	ObjectAttributes struct {
-		ID     int    `json:"id"`
-		Ref    string `json:"ref"`
-		Status string `json:"status"`
-		URL    string `json:"url"`
-		SHA    string `json:"sha"`
-	} `json:"object_attributes"`
-	Commit struct {
-		Message string `json:"message"`
-		Title   string `json:"title"`
-	} `json:"commit"`
-}
-
-// linkGitLabPipeline records pipeline status on tasks referenced by the ref or
+// linkPipeline records pipeline status on tasks referenced by the ref or
 // commit message.
-func (s *Server) linkGitLabPipeline(ctx context.Context, raw []byte, workspaceID string) int {
-	var payload gitlabPipelinePayload
-	if err := json.Unmarshal(raw, &payload); err != nil {
+func (s *Server) linkPipeline(ctx context.Context, provider string, payload *integration.PipelineEvent, workspaceID string) int {
+	if payload == nil {
 		return 0
 	}
-	project := payload.Project.PathWithNamespace
+	project := payload.Project
 	if project == "" {
 		return 0
 	}
 	tasks, err := s.store.AllTasks(ctx, store.TaskFilter{
-		Workspace: workspaceID, Provider: "gitlab", Instance: project,
+		Workspace: workspaceID, Provider: provider, Instance: project,
 	})
 	if err != nil {
 		return 0
 	}
-	text := payload.ObjectAttributes.Ref + " " + payload.Commit.Message + " " + payload.Commit.Title
+	text := payload.Ref + " " + payload.CommitMessage + " " + payload.CommitTitle
 	linked := 0
 	for _, task := range tasks {
 		if !taskKeyInText(task, text) {
 			continue
 		}
 		s.recordTaskEvent(ctx, task.ID, "task.pipeline", map[string]any{
-			"status": payload.ObjectAttributes.Status, "ref": payload.ObjectAttributes.Ref,
-			"sha": payload.ObjectAttributes.SHA, "url": payload.ObjectAttributes.URL,
+			"status": payload.Status, "ref": payload.Ref,
+			"sha": payload.SHA, "url": payload.URL,
 		})
 		linked++
 	}
@@ -69,35 +45,34 @@ func (s *Server) linkGitLabPipeline(ctx context.Context, raw []byte, workspaceID
 
 // enqueuePipelineFollowUp creates one repair run per matching task when a
 // pipeline fails and the automation uses the pipeline trigger.
-func (s *Server) enqueuePipelineFollowUp(ctx context.Context, raw []byte, automation *domain.Automation) int {
+func (s *Server) enqueuePipelineFollowUp(ctx context.Context, provider string, payload *integration.PipelineEvent, automation *domain.Automation) int {
 	if automation == nil || automation.TriggerKind != "pipeline" || !automation.Enabled {
 		return 0
 	}
-	var payload gitlabPipelinePayload
-	if err := json.Unmarshal(raw, &payload); err != nil || payload.ObjectAttributes.Status != "failed" {
+	if payload == nil || payload.Status != "failed" {
 		return 0
 	}
-	project := payload.Project.PathWithNamespace
+	project := payload.Project
 	if project == "" {
 		return 0
 	}
 	tasks, err := s.store.AllTasks(ctx, store.TaskFilter{
-		Workspace: automation.WorkspaceID, Provider: "gitlab", Instance: project,
+		Workspace: automation.WorkspaceID, Provider: provider, Instance: project,
 	})
 	if err != nil {
 		return 0
 	}
-	text := payload.ObjectAttributes.Ref + " " + payload.Commit.Message
+	text := payload.Ref + " " + payload.CommitMessage
 	queued := 0
 	for _, task := range tasks {
 		if !taskKeyInText(task, text) {
 			continue
 		}
 		events, _ := s.store.ListTaskEvents(ctx, task.ID)
-		if !pipelineFollowUpAllowed(events, automation, task, payload.ObjectAttributes.Ref) {
+		if !pipelineFollowUpAllowed(events, automation, task, payload.Ref) {
 			continue
 		}
-		key := "gitlab:pipeline:" + project + ":" + strconv.Itoa(payload.ObjectAttributes.ID) + ":" + payload.ObjectAttributes.SHA
+		key := provider + ":pipeline:" + project + ":" + payload.ID + ":" + payload.SHA + ":" + automation.ID + ":" + task.ID
 		claimed, err := s.store.ClaimIdempotency(ctx, key, task.ID)
 		if err != nil || !claimed {
 			continue
@@ -106,28 +81,30 @@ func (s *Server) enqueuePipelineFollowUp(ctx context.Context, raw []byte, automa
 		if agentID == "" {
 			agentID = "claude"
 		}
-		runID := "run_" + ulid.Make().String()
-		run := &domain.Run{
-			ID: runID, WorkspaceID: task.WorkspaceID, Work: domain.WorkRef{
-				Provider: task.Provider, Instance: task.Instance, Type: task.WorkType,
-				ID: task.WorkID, URL: task.URL, Revision: task.Revision,
-			},
-			Snapshot:     domain.Snapshot{Title: task.Title, Body: task.Body, Labels: task.Labels},
-			AutomationID: automation.ID, AgentID: agentID, Status: domain.RunQueued,
-			Priority: automation.Priority, Repo: task.Instance, Base: "main",
-			Branch:    brand.BranchPrefix() + runID[len(runID)-8:],
-			Prompt:    "GitLab pipeline failed. Investigate and fix it.\n\nPipeline: " + payload.ObjectAttributes.URL + "\nRef: " + payload.ObjectAttributes.Ref + "\nSHA: " + payload.ObjectAttributes.SHA,
-			CreatedAt: time.Now().UTC(),
-		}
-		if task.ID != "" {
-			run.TaskID = task.ID
-		}
-		if err := s.store.CreateRun(ctx, run); err != nil {
+		prompt, err := s.taskPrompt(ctx, task, "Pipeline failed. Investigate and fix it.\n\nPipeline: "+
+			payload.URL+"\nRef: "+payload.Ref+"\nSHA: "+payload.SHA)
+		if err != nil {
+			_ = s.store.ReleaseIdempotency(ctx, key)
 			continue
 		}
-		_ = s.store.SetTaskStatus(ctx, task.ID, domain.TaskInProgress)
+		repo := strings.TrimSpace(automation.Repo)
+		if repo == "" {
+			repo = task.Instance
+		}
+		base := strings.TrimSpace(automation.Base)
+		if base == "" {
+			base = "main"
+		}
+		run, err := s.newTaskRun(ctx, task, agentID, "", repo, base, "", "", prompt, taskRunOptions{
+			AutomationID: automation.ID,
+			Priority:     automation.Priority,
+		})
+		if err != nil {
+			_ = s.store.ReleaseIdempotency(ctx, key)
+			continue
+		}
 		s.recordTaskEvent(ctx, task.ID, "task.pipeline_followup", map[string]any{
-			"runId": run.ID, "pipeline": payload.ObjectAttributes.URL, "automationId": automation.ID,
+			"runId": run.ID, "pipeline": payload.URL, "automationId": automation.ID,
 		})
 		queued++
 	}

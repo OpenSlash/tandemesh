@@ -22,7 +22,9 @@ type webhookPayload struct {
 	WorkspaceID string          `json:"workspace_id"`
 	Data        json.RawMessage `json:"data"`
 	Activity    struct {
-		Actor struct {
+		Field     string `json:"field"`
+		FieldName string `json:"field_name"`
+		Actor     struct {
 			DisplayName string `json:"display_name"`
 		} `json:"actor"`
 	} `json:"activity"`
@@ -51,8 +53,13 @@ func (a *Adapter) credentialSecret() string {
 
 // Verify implements integration.Webhook using Plane's HMAC-SHA256 signature.
 func (a *Adapter) Verify(r *http.Request, body []byte) error {
+	if a.Secret == "" {
+		return nil // development mode, matching the other task sources
+	}
 	return a.VerifyWithSecret(r, body, a.Secret)
 }
+
+func (a *Adapter) HasWebhookSecret() bool { return a.Secret != "" }
 
 // VerifyWithSecret checks the HMAC signature with a per-connection secret.
 func (a *Adapter) VerifyWithSecret(r *http.Request, body []byte, secret string) error {
@@ -91,6 +98,16 @@ func (a *Adapter) Parse(body []byte) (integration.Event, error) {
 	kind := p.Action
 	if kind == "" {
 		kind = p.Event
+	}
+	if kind == "update" || kind == "updated" {
+		field := p.Activity.Field
+		if field == "" {
+			field = p.Activity.FieldName
+		}
+		switch field {
+		case "assignee", "assignees", "assignee_ids":
+			kind = "assigned"
+		}
 	}
 	delivery := p.WebhookID + ":" + p.Action + ":" + issue.UpdatedAt
 	if p.WebhookID == "" {
@@ -173,7 +190,8 @@ func (a *Adapter) Normalize(ev integration.Event) (domain.WorkRef, domain.Snapsh
 		ID: issue.ID, URL: url, Revision: issue.UpdatedAt,
 	}
 	snap := domain.Snapshot{
-		Title: issue.Name, Body: body, Labels: webhookLabelNames(issue), Author: webhookAssigneeName(issue),
+		Title: issue.Name, Body: body, Labels: webhookLabelNames(issue),
+		Author: webhookAssigneeName(issue), Assignee: webhookAssigneeName(issue),
 	}
 	prompt := issue.Name
 	if body != "" {

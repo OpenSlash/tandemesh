@@ -141,6 +141,7 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger) (*App, error)
 	sch.SetRequeueHook(server.AnnounceRequeued)
 	automations := automation.New(st, log)
 	automations.StartGroup = server.StartAutomationGroup
+	automations.StartRun = server.StartScheduledAutomation
 	go automations.Run(runCtx)
 	go sch.Run(runCtx)
 	// Refresh uses the same OAuth apps as sign-in, including ones saved in the UI.

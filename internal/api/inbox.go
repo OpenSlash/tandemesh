@@ -69,6 +69,7 @@ func (s *Server) setTaskInbox(w http.ResponseWriter, r *http.Request) {
 		"from": from, "to": req.State, "user": user,
 	})
 	_ = s.applyTaskInbox(r.Context(), user, []*domain.Task{task})
+	s.enrichTaskInstanceNames(r.Context(), []*domain.Task{task})
 	writeJSON(w, http.StatusOK, task)
 }
 

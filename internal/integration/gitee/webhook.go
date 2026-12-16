@@ -54,6 +54,8 @@ func (a *Adapter) VerifyWithSecret(r *http.Request, _ []byte, secret string) err
 	return nil
 }
 
+func (a *Adapter) HasWebhookSecret() bool { return a.Secret != "" }
+
 func sign(ts, secret string) string {
 	mac := hmac.New(sha256.New, []byte(secret))
 	mac.Write([]byte(ts + "\n" + secret))
@@ -112,6 +114,9 @@ func (a *Adapter) Parse(body []byte) (integration.Event, error) {
 		}
 		ev.Kind = "comment"
 		ev.Text = p.Comment.Body
+		if p.Comment.ID != 0 {
+			ev.CommentID = strconv.FormatInt(p.Comment.ID, 10)
+		}
 		ev.Delivery = item.Ref.URL + "#note_" + strconv.FormatInt(p.Comment.ID, 10)
 	}
 	return ev, nil

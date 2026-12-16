@@ -57,8 +57,8 @@ func TestLinkGitLabPipeline(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := &Server{store: st, log: slog.New(slog.NewTextHandler(io.Discard, nil))}
-	raw := []byte(`{"user":{"name":"Alice"},"project":{"path_with_namespace":"acme/api"},"object_attributes":{"id":1,"ref":"ENG-7","status":"success","url":"https://gitlab.test/pipeline/1","sha":"abc"},"commit":{"message":"ENG-7 fix"}}`)
-	if linked := s.linkGitLabPipeline(ctx, raw, "ws_default"); linked != 1 {
+	pipeline := &integration.PipelineEvent{ID: "1", Project: "acme/api", Ref: "ENG-7", Status: "success", URL: "https://gitlab.test/pipeline/1", SHA: "abc", CommitMessage: "ENG-7 fix"}
+	if linked := s.linkPipeline(ctx, "gitlab", pipeline, "ws_default"); linked != 1 {
 		t.Fatalf("linked = %d", linked)
 	}
 	events, err := st.ListTaskEvents(ctx, task.ID)
@@ -88,11 +88,11 @@ func TestEnqueuePipelineFollowUp(t *testing.T) {
 		ID: "auto_1", WorkspaceID: "ws_default", Provider: "gitlab", Instance: "acme/api",
 		TriggerKind: "pipeline", AgentID: "codex", Enabled: true,
 	}
-	raw := []byte(`{"project":{"path_with_namespace":"acme/api"},"object_attributes":{"id":1,"ref":"ENG-7","status":"failed","url":"https://gitlab.test/pipeline/1","sha":"abc"},"commit":{"message":"ENG-7 fix"}}`)
-	if queued := s.enqueuePipelineFollowUp(ctx, raw, automation); queued != 1 {
+	pipeline := &integration.PipelineEvent{ID: "1", Project: "acme/api", Ref: "ENG-7", Status: "failed", URL: "https://gitlab.test/pipeline/1", SHA: "abc", CommitMessage: "ENG-7 fix"}
+	if queued := s.enqueuePipelineFollowUp(ctx, "gitlab", pipeline, automation); queued != 1 {
 		t.Fatalf("queued = %d", queued)
 	}
-	if queued := s.enqueuePipelineFollowUp(ctx, raw, automation); queued != 0 {
+	if queued := s.enqueuePipelineFollowUp(ctx, "gitlab", pipeline, automation); queued != 0 {
 		t.Fatalf("duplicate queued = %d", queued)
 	}
 	runs, err := st.ListRunsByTask(ctx, task.ID)

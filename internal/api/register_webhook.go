@@ -8,6 +8,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/OpenSlash/tandemesh/internal/domain"
+	"github.com/OpenSlash/tandemesh/pkg/integration"
 )
 
 // connectionHookURL is where a platform delivers events for a connection.
@@ -24,6 +25,24 @@ func (s *Server) webhookSecret(ctx context.Context, conn *domain.Connection) str
 		return stored.AccessToken
 	}
 	return ""
+}
+
+// registerConnWebhook registers a webhook and persists a platform-generated
+// signing secret when the provider returns one (Plane does, Jira does not).
+func (s *Server) registerConnWebhook(ctx context.Context, ad *integration.Integration, conn *domain.Connection, cred integration.Credential, scope, url, secret string) (string, error) {
+	if registrar, ok := integration.As[integration.WebhookSecretRegistrar](ad.Registrar); ok {
+		id, generated, err := registrar.RegisterWebhookWithSecret(ctx, cred, scope, url, secret)
+		if err != nil {
+			return "", err
+		}
+		if generated != "" && s.vault != nil {
+			_ = s.vault.Put(ctx, integration.Credential{
+				Provider: conn.Provider, Subject: "webhook:" + conn.ID, AccessToken: generated,
+			})
+		}
+		return id, nil
+	}
+	return ad.Registrar.RegisterWebhook(ctx, cred, scope, url, secret)
 }
 
 func (s *Server) connectionWebhookURL(w http.ResponseWriter, r *http.Request) {
@@ -64,7 +83,7 @@ func (s *Server) registerConnectionWebhook(w http.ResponseWriter, r *http.Reques
 	cred := s.providerCredential(r.Context(), conn.Provider, conn.ID)
 	var ids []string
 	for _, scope := range scopes {
-		id, err := ad.Registrar.RegisterWebhook(r.Context(), cred, scope, url, secret)
+		id, err := s.registerConnWebhook(r.Context(), ad, conn, cred, scope, url, secret)
 		if err != nil {
 			writeErr(w, http.StatusBadGateway, "E_WEBHOOK", err.Error())
 			return

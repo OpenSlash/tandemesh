@@ -44,6 +44,20 @@ func TestLocalTaskCreateAndAssign(t *testing.T) {
 	if updated.AssigneeMemberID != "alice" || updated.Assignee != "alice" {
 		t.Fatalf("updated = %+v", updated)
 	}
+	detail := getAt[struct {
+		Task domain.Task `json:"task"`
+	}](t, ts.URL+"/api/v1/tasks/"+task.ID)
+	if detail.Task.AssigneeMemberID != "alice" {
+		t.Fatalf("GET lost local member: %+v", detail.Task)
+	}
+	unassigned := getAt[struct {
+		Items []domain.Task `json:"items"`
+	}](t, ts.URL+"/api/v1/tasks?workspace=ws_default&unassigned=1")
+	for _, item := range unassigned.Items {
+		if item.ID == task.ID {
+			t.Fatalf("locally assigned task listed as unassigned: %+v", item)
+		}
+	}
 }
 
 func TestDeleteLocalTask(t *testing.T) {

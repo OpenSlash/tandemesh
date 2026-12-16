@@ -13,27 +13,52 @@ func (s *Server) taskInstanceName(ctx context.Context, task *domain.Task) string
 	if task == nil {
 		return ""
 	}
-	if task.Provider == "local" || task.Origin == "local" || (task.Instance != "" && task.Instance == task.WorkspaceID) {
-		if workspace, err := s.store.GetWorkspace(ctx, task.WorkspaceID); err == nil && workspace != nil && workspace.Name != "" {
-			return workspace.Name
+	s.enrichTaskInstanceNames(ctx, []*domain.Task{task})
+	return task.InstanceName
+}
+
+// enrichTaskInstanceNames fills InstanceName for a page of tasks while loading
+// bindings and workspace names once per workspace.
+func (s *Server) enrichTaskInstanceNames(ctx context.Context, tasks []*domain.Task) {
+	bindings := map[string][]*domain.ResourceBinding{}
+	workspaces := map[string]string{}
+	for _, task := range tasks {
+		if task == nil || task.InstanceName != "" {
+			continue
 		}
-		return task.Instance
-	}
-	bindings, err := s.store.ListBindings(ctx, task.WorkspaceID, "")
-	if err == nil {
-		bestScope, name := -1, ""
-		for _, binding := range bindings {
-			if binding.Provider != task.Provider || binding.Name == "" || binding.Name == binding.ExternalID ||
-				!domain.InstanceCovers(binding.ExternalID, task.Instance) {
+		if task.Provider == "local" || task.Origin == "local" || (task.Instance != "" && task.Instance == task.WorkspaceID) {
+			name, ok := workspaces[task.WorkspaceID]
+			if !ok {
+				if workspace, err := s.store.GetWorkspace(ctx, task.WorkspaceID); err == nil && workspace != nil {
+					name = workspace.Name
+				}
+				workspaces[task.WorkspaceID] = name
+			}
+			if name != "" {
+				task.InstanceName = name
 				continue
 			}
-			if len(binding.ExternalID) > bestScope {
-				bestScope, name = len(binding.ExternalID), binding.Name
+		} else {
+			list, ok := bindings[task.WorkspaceID]
+			if !ok {
+				list, _ = s.store.ListBindings(ctx, task.WorkspaceID, "")
+				bindings[task.WorkspaceID] = list
+			}
+			bestScope, name := -1, ""
+			for _, binding := range list {
+				if binding.Provider != task.Provider || binding.Name == "" || binding.Name == binding.ExternalID ||
+					!domain.InstanceCovers(binding.ExternalID, task.Instance) {
+					continue
+				}
+				if len(binding.ExternalID) > bestScope {
+					bestScope, name = len(binding.ExternalID), binding.Name
+				}
+			}
+			if name != "" {
+				task.InstanceName = name
+				continue
 			}
 		}
-		if name != "" {
-			return name
-		}
+		task.InstanceName = task.Instance
 	}
-	return task.Instance
 }

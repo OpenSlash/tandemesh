@@ -350,6 +350,86 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Task" }
         "400": { description: Agent or group not in the task's workspace }
+  /api/v1/tasks/{id}/fields:
+    patch:
+      summary: Update a task's structured fields on its source
+      description: Only providers exposing fields.update accept this call; the binding must be writable.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                fields:
+                  type: object
+                  description: "Canonical field keys or custom field display names, each with its values; an empty list clears"
+                  additionalProperties:
+                    type: array
+                    items: { type: string }
+                priority: { type: string, deprecated: true, description: "Legacy single-field shape" }
+                components: { type: array, items: { type: string }, deprecated: true }
+                fixVersions: { type: array, items: { type: string }, deprecated: true }
+                customFields: { type: object, additionalProperties: { type: string }, deprecated: true }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, enum: [updated] }
+        "400": { description: Unsupported fields, unknown custom field or binding missing }
+        "409": { description: Binding is read-only }
+        "502": { description: Source rejected the field update }
+  /api/v1/tasks/{id}/field-options:
+    get:
+      summary: Field value candidates for a task's source
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Options keyed by the canonical field key
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  options:
+                    type: object
+                    additionalProperties:
+                      type: array
+                      items: { type: string }
+        "400": { description: Provider does not expose field options }
+  /api/v1/tasks/{id}/field-metadata:
+    get:
+      summary: Editable custom field metadata for a task
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Metadata keyed by display name
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  fields:
+                    type: object
+                    additionalProperties:
+                      type: object
+                      properties:
+                        id: { type: string }
+                        name: { type: string }
+                        required: { type: boolean }
+                        type: { type: string }
+                        allowed:
+                          type: array
+                          items: { type: string }
+        "400": { description: Provider does not expose field metadata }
   /api/v1/tasks/{id}/comments:
     get:
       summary: Comments on a task
@@ -2478,7 +2558,13 @@ components:
         id: { type: string }
         workspaceId: { type: string }
         provider: { type: string, description: "local, or the tracker it mirrors (github, linear, jira, ...)" }
+        instance: { type: string, description: "Raw source instance: repository, project, team or site identifier; for local work, the workspace id" }
+        instanceName: { type: string, description: "Display name of the source project, resolved from its binding; for local work, the workspace name" }
         workType: { type: string, description: "issue, pull_request, ..." }
+        workId: { type: string, description: "Identifier of the work item on its source" }
+        origin: { type: string, description: "local for tasks made in Tandemesh; external for synced work" }
+        author: { type: string, description: "Author on the source platform" }
+        revision: { type: string, description: "Source revision; for a pull request, its head or merge commit" }
         parentId: { type: string, description: The task this is a subtask of }
         headBranch: { type: string, description: A pull request's branch }
         headRepo: { type: string, description: The repository that branch is in; a fork's differs from the task's }
@@ -2503,11 +2589,21 @@ components:
             machineName: { type: string }
             since: { type: string, format: date-time }
         assignee: { type: string }
+        assigneeMemberId: { type: string, description: "A local member assignment for local tasks, or the member mapped to the platform assignee" }
         assigneeAgentId: { type: string }
         assigneeGroupId: { type: string }
+        fields:
+          type: object
+          description: Structured fields exposed by the source, keyed by canonical field key
+          additionalProperties:
+            type: array
+            items: { type: string }
+        iterationId: { type: string }
+        runCount: { type: integer }
         activeRuns: { type: integer }
         failedRuns: { type: integer }
         succeededRuns: { type: integer }
+        syncedAt: { type: string, format: date-time }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
     TaskComment:
@@ -2654,6 +2750,32 @@ components:
               default: { type: boolean }
         capabilities: { type: array, items: { type: string } }
         features: { type: array, items: { type: string } }
+        syncLimit: { type: integer, description: "Page size the source returns efficiently; 0 means the core default" }
+        bindingOptions:
+          type: array
+          items: { type: string }
+        configFields:
+          type: array
+          items:
+            type: object
+            properties:
+              key: { type: string }
+              labelKey: { type: string }
+              type: { type: string }
+              required: { type: boolean }
+              secret: { type: boolean }
+              placeholder: { type: string }
+        fieldSchema:
+          type: array
+          description: Structured fields the provider can show and edit
+          items:
+            type: object
+            properties:
+              key: { type: string }
+              labelKey: { type: string }
+              type: { type: string }
+              multi: { type: boolean }
+              labelPrefix: { type: string, description: "Legacy label prefix when a task predates structured projection" }
     Run:
       type: object
       properties:

@@ -3,7 +3,6 @@ package api
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"io"
 	"net/http"
 
@@ -42,19 +41,24 @@ func (s *Server) githubAppWebhook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if ad, ok := s.integrations.Get("github"); ok && ad.Webhook != nil {
-		if ev, err := ad.Webhook.Parse(body); err == nil && ev.PullRequest != nil {
-			binding, _ := s.store.FindBinding(r.Context(), "github", ev.PullRequest.Repo)
-			writeJSON(w, http.StatusAccepted, s.receivePullRequest(r.Context(), "github", r.Header.Get("X-GitHub-Delivery"), "", ev, binding, nil))
-			return
+		if ev, err := ad.Webhook.Parse(body); err == nil {
+			if ev.Push != nil {
+				deliveryID := s.recordAppDelivery(r.Context(), r.Header.Get("X-GitHub-Delivery"), "push", body)
+				linked := s.linkPushEvent(r.Context(), "github", ev.Push)
+				_ = s.store.UpdateWebhookDelivery(r.Context(), deliveryID, "accepted", "", "")
+				writeJSON(w, http.StatusAccepted, map[string]any{"linked": linked})
+				return
+			}
+			if ev.PullRequest != nil {
+				binding, _ := s.store.FindBinding(r.Context(), "github", ev.PullRequest.Repo)
+				writeJSON(w, http.StatusAccepted, s.receivePullRequest(r.Context(), "github", r.Header.Get("X-GitHub-Delivery"), "", ev, binding, nil))
+				return
+			}
+			if ev.Kind == "skip" {
+				writeJSON(w, http.StatusOK, map[string]string{"skipped": "SKIP_EVENT"})
+				return
+			}
 		}
-	}
-	var push githubAppPushPayload
-	if err := json.Unmarshal(body, &push); err == nil && len(push.Commits) > 0 {
-		deliveryID := s.recordAppDelivery(r.Context(), r.Header.Get("X-GitHub-Delivery"), "push", body)
-		linked := s.linkGitHubPushEvent(r.Context(), push)
-		_ = s.store.UpdateWebhookDelivery(r.Context(), deliveryID, "accepted", "", "")
-		writeJSON(w, http.StatusAccepted, map[string]any{"linked": linked})
-		return
 	}
 	payload, err := ingress.ParseGitHub(body)
 	if err != nil {

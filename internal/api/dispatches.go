@@ -140,6 +140,9 @@ func (s *Server) completeDispatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if errors.Is(err, store.ErrDispatchDone) {
+		if updated != nil {
+			s.enrichTaskInstanceNames(r.Context(), []*domain.Task{updated})
+		}
 		writeJSON(w, http.StatusOK, map[string]any{"task": updated, "duplicate": true})
 		return
 	}
@@ -160,6 +163,9 @@ func (s *Server) completeDispatch(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, pid := range promoted {
 		s.recordTaskEvent(r.Context(), pid, "task.promoted", map[string]any{"completed": d.TaskID})
+	}
+	if updated != nil {
+		s.enrichTaskInstanceNames(r.Context(), []*domain.Task{updated})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"task": updated, "promoted": promoted})
 }

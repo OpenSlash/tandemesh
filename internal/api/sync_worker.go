@@ -99,14 +99,15 @@ func (s *Server) syncBinding(ctx context.Context, conn *domain.Connection, ad *i
 		s.log.Warn("read binding sync cursor", "binding", binding.ID, "err", err)
 		return 0
 	}
-	syncLimit := 100
-	if conn.Provider == "plane" || conn.Provider == "github" {
-		syncLimit = 500
+	syncLimit := ad.Manifest.SyncLimit
+	if syncLimit <= 0 {
+		syncLimit = 100
 	}
 	opts := integration.ListOptions{Instance: binding.ExternalID, Limit: syncLimit}
 	// A binding that never finished a full pass (or predates one: cursors
 	// written when only open issues synced) reads from the start once.
-	if cursor.LastFullAt.IsZero() {
+	baseline := cursor.LastFullAt.IsZero()
+	if baseline {
 		cursor.Cursor = time.Time{}
 	}
 	if !cursor.Cursor.IsZero() {
@@ -130,7 +131,7 @@ func (s *Server) syncBinding(ctx context.Context, conn *domain.Connection, ad *i
 			if automation.ConnectionID != conn.ID {
 				continue
 			}
-			if conn.Provider == "plane" && binding.Enabled && automation.Enabled &&
+			if binding.Enabled && automation.Enabled &&
 				automation.Schedule == "" && automation.TriggerKind == domain.TriggerComment &&
 				(automation.Instance == "" || domain.InstanceCovers(automation.Instance, binding.ExternalID) ||
 					domain.InstanceCovers(binding.ExternalID, automation.Instance)) {
@@ -191,6 +192,7 @@ func (s *Server) syncBinding(ctx context.Context, conn *domain.Connection, ad *i
 				continue
 			}
 		}
+		existing, _ := s.store.GetTask(ctx, store.TaskID(item.Ref))
 		task, err := s.store.EnsureTaskIn(ctx, workspaceID, item.Ref, snap)
 		if err != nil {
 			continue
@@ -206,9 +208,13 @@ func (s *Server) syncBinding(ctx context.Context, conn *domain.Connection, ad *i
 			})
 		}
 		_ = s.store.ReplaceTaskAttachments(ctx, task.ID, conn.Provider, "issue", attachments)
-		_ = s.store.ReplaceTaskFields(ctx, task.ID, conn.Provider, item.Fields)
+		// Replace the provider's standard keys while keeping custom fields.
+		_ = s.syncTaskFields(ctx, task.ID, conn.Provider, item.Fields)
 		s.syncBindingComments(ctx, ad, cred, task, item.Ref, snap, cursor.CommentAutomationSince, commentAutomations)
-		s.applyAssignmentRules(ctx, task)
+		auto := s.applyAssignmentRules(ctx, task)
+		if auto == nil && !baseline {
+			s.dispatchPolledIssueAutomations(ctx, conn, workspaceID, task, item, existing == nil)
+		}
 		if item.Updated.After(latest) {
 			latest = item.Updated
 		}
@@ -225,6 +231,47 @@ func (s *Server) syncBinding(ctx context.Context, conn *domain.Connection, ad *i
 	return synced
 }
 
+// dispatchPolledIssueAutomations runs issue automations for an item that sync
+// observed change. The first pass only establishes a baseline; webhook and
+// later poll deliveries dedupe on the task revision.
+func (s *Server) dispatchPolledIssueAutomations(ctx context.Context, conn *domain.Connection, workspaceID string, task *domain.Task, item integration.WorkItem, created bool) {
+	automations, err := s.store.ListConnectionAutomations(ctx, conn.ID)
+	if err != nil {
+		return
+	}
+	kind := "updated"
+	if created {
+		kind = "created"
+	}
+	in := inboundEvent{
+		ev: integration.Event{
+			Kind: kind, Actor: item.Author, Assignee: item.Assignee, Labels: item.Labels,
+			Text: item.Body, Fields: item.Fields,
+		},
+		work: item.Ref,
+		snap: domain.Snapshot{
+			Title: item.Title, Body: item.Body, Labels: item.Labels,
+			Author: item.Author, Assignee: item.Assignee,
+			Status: item.Status, StatusGroup: item.StatusGroup, StatusID: item.StatusID,
+		},
+		delivery: "poll-issue:" + task.ID + ":" + kind,
+	}
+	for _, a := range automations {
+		if !a.Enabled || a.Schedule != "" || a.WorkspaceID != workspaceID {
+			continue
+		}
+		if a.Instance != "" && !domain.InstanceCovers(a.Instance, item.Ref.Instance) {
+			continue
+		}
+		if a.TriggerKind == domain.TriggerComment || pullRequestTrigger(a) || a.TriggerKind == "pipeline" {
+			continue
+		}
+		if _, _, _, err := s.startAutomationRun(ctx, a, in, task, ""); err != nil {
+			s.log.Warn("polled issue automation", "automation", a.ID, "task", task.ID, "err", err)
+		}
+	}
+}
+
 func (s *Server) syncBindingComments(ctx context.Context, ad *integration.Integration, cred integration.Credential, task *domain.Task, ref domain.WorkRef, snap domain.Snapshot, since time.Time, automations []*domain.Automation) {
 	var dispatch func(integration.Comment) error
 	if !since.IsZero() && len(automations) > 0 {
@@ -238,8 +285,8 @@ func (s *Server) syncBindingComments(ctx context.Context, ad *integration.Integr
 				return err
 			}
 			in := inboundEvent{
-				ev:   integration.Event{Kind: "comment", Actor: comment.Author, Text: comment.Body},
-				work: ref, snap: snap, delivery: "plane-comment:" + task.ID + ":" + comment.ID, polledComment: true,
+				ev:   integration.Event{Kind: "comment", CommentID: comment.ID, Actor: comment.Author, Text: comment.Body},
+				work: ref, snap: snap, delivery: "poll-comment:" + ref.Provider + ":" + task.ID + ":" + comment.ID, polledComment: true,
 			}
 			for _, automation := range automations {
 				if task.WorkspaceID != automation.WorkspaceID || comment.CreatedAt.Before(automation.CreatedAt) {

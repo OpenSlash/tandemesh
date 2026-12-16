@@ -18,39 +18,52 @@ func (a *Adapter) UpdateFields(ctx context.Context, work domain.WorkRef, cred in
 	base := strings.TrimRight(work.Instance, "/")
 	fields := map[string]any{}
 
-	if update.Priority != "" {
-		id, err := a.lookupID(ctx, base+"/rest/api/2/priority", cred, update.Priority)
-		if err != nil {
-			return err
-		}
-		fields["priority"] = map[string]string{"id": id}
-	}
-	if len(update.Components) > 0 {
-		project := strings.SplitN(work.ID, "-", 2)[0]
-		ids := make([]map[string]string, 0, len(update.Components))
-		for _, name := range update.Components {
-			id, err := a.lookupID(ctx, base+"/rest/api/2/project/"+url.PathEscape(project)+"/components", cred, name)
+	project := strings.SplitN(work.ID, "-", 2)[0]
+	for key, values := range update.Values {
+		switch key {
+		case "priority":
+			if len(values) == 0 || strings.TrimSpace(values[0]) == "" {
+				fields["priority"] = nil
+				continue
+			}
+			id, err := a.lookupID(ctx, base+"/rest/api/2/priority", cred, values[0])
 			if err != nil {
 				return err
 			}
-			ids = append(ids, map[string]string{"id": id})
-		}
-		fields["components"] = ids
-	}
-	if len(update.FixVersions) > 0 {
-		project := strings.SplitN(work.ID, "-", 2)[0]
-		ids := make([]map[string]string, 0, len(update.FixVersions))
-		for _, name := range update.FixVersions {
-			id, err := a.lookupID(ctx, base+"/rest/api/2/project/"+url.PathEscape(project)+"/versions", cred, name)
-			if err != nil {
-				return err
+			fields["priority"] = map[string]string{"id": id}
+		case "components":
+			ids := make([]map[string]string, 0, len(values))
+			for _, name := range values {
+				if strings.TrimSpace(name) == "" {
+					continue
+				}
+				id, err := a.lookupID(ctx, base+"/rest/api/2/project/"+url.PathEscape(project)+"/components", cred, name)
+				if err != nil {
+					return err
+				}
+				ids = append(ids, map[string]string{"id": id})
 			}
-			ids = append(ids, map[string]string{"id": id})
+			fields["components"] = ids
+		case "fixVersions":
+			ids := make([]map[string]string, 0, len(values))
+			for _, name := range values {
+				if strings.TrimSpace(name) == "" {
+					continue
+				}
+				id, err := a.lookupID(ctx, base+"/rest/api/2/project/"+url.PathEscape(project)+"/versions", cred, name)
+				if err != nil {
+					return err
+				}
+				ids = append(ids, map[string]string{"id": id})
+			}
+			fields["fixVersions"] = ids
+		default:
+			if len(values) == 0 || strings.TrimSpace(values[0]) == "" {
+				fields[key] = nil
+				continue
+			}
+			fields[key] = coerceFieldValue(values[0])
 		}
-		fields["fixVersions"] = ids
-	}
-	for id, value := range update.CustomFields {
-		fields[id] = coerceFieldValue(value)
 	}
 	if len(fields) == 0 {
 		return nil

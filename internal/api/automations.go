@@ -137,6 +137,7 @@ func (s *Server) updateAutomation(w http.ResponseWriter, r *http.Request) {
 	if !s.requireWorkspace(w, r, a.WorkspaceID) {
 		return
 	}
+	oldProvider, oldInstance := a.Provider, a.Instance
 	if req.Name != "" {
 		a.Name = req.Name
 	}
@@ -187,6 +188,11 @@ func (s *Server) updateAutomation(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Enabled != nil {
 		a.Enabled = *req.Enabled
+	}
+	if req.ConnectionID != "" {
+		a.ConnectionID = req.ConnectionID
+	} else if a.ConnectionID == "" || a.Provider != oldProvider || a.Instance != oldInstance {
+		a.ConnectionID = s.automationConnectionID(r.Context(), a.WorkspaceID, a.Provider, a.Instance)
 	}
 	if a.Schedule != "" {
 		if req.Schedule != "" {
@@ -260,7 +266,7 @@ func (s *Server) runAutomation(w http.ResponseWriter, r *http.Request) {
 			run, err = s.StartAutomationGroup(r.Context(), a)
 		}
 	} else {
-		run, err = automation.StartRun(r.Context(), s.store, a, now)
+		run, err = s.StartScheduledAutomation(r.Context(), a, now)
 	}
 	if err != nil {
 		var pre *automation.PrecheckError
@@ -297,11 +303,15 @@ func (s *Server) createEventAutomation(w http.ResponseWriter, r *http.Request, r
 	if req.Enabled != nil {
 		enabled = *req.Enabled
 	}
+	connectionID := req.ConnectionID
+	if connectionID == "" {
+		connectionID = s.automationConnectionID(r.Context(), req.WorkspaceID, req.Provider, derefString(req.Instance))
+	}
 	automation := &domain.Automation{
 		ID: "auto_" + ulid.Make().String(), WorkspaceID: req.WorkspaceID,
 		Name: req.Name, Provider: req.Provider, Instance: derefString(req.Instance),
 		AgentID: req.AgentID, GroupID: derefString(req.GroupID), TriggerKind: req.TriggerKind, TriggerValue: derefString(req.TriggerValue),
-		Writeback: req.Writeback, StateMap: req.StateMap, ConnectionID: req.ConnectionID,
+		Writeback: req.Writeback, StateMap: req.StateMap, ConnectionID: connectionID,
 		Priority: req.Priority, Enabled: enabled, Base: "main", Prompt: derefString(req.Prompt),
 		CreatedAt: time.Now().UTC(), CreatedBy: s.actingUser(r),
 	}
@@ -310,6 +320,20 @@ func (s *Server) createEventAutomation(w http.ResponseWriter, r *http.Request, r
 		return
 	}
 	writeJSON(w, http.StatusCreated, automationView(automation))
+}
+
+// automationConnectionID finds the connection a project binding uses, so an
+// event automation created by the UI/MCP (which may not name a connection) is
+// reachable from the connection's webhook.
+func (s *Server) automationConnectionID(ctx context.Context, workspaceID, provider, instance string) string {
+	if provider == "" || strings.TrimSpace(instance) == "" {
+		return ""
+	}
+	binding, err := s.store.FindBinding(ctx, provider, strings.TrimSpace(instance))
+	if err != nil || binding == nil || binding.WorkspaceID != workspaceID {
+		return ""
+	}
+	return binding.ConnectionID
 }
 
 // automationExecutor checks who takes an automation: a group when groupId

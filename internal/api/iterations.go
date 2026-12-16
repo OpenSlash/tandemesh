@@ -159,5 +159,6 @@ func (s *Server) setTaskIteration(w http.ResponseWriter, r *http.Request) {
 		"from": task.IterationID, "to": req.IterationID,
 	})
 	task.IterationID = req.IterationID
+	s.enrichTaskInstanceNames(r.Context(), []*domain.Task{task})
 	writeJSON(w, http.StatusOK, task)
 }

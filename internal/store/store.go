@@ -714,7 +714,9 @@ func taskWhere(filter TaskFilter) ([]string, []any) {
 	where := []string{"platform_state != '" + domain.PlatformStateUnbound + "'"}
 	var args []any
 	if filter.Unassigned {
-		where = append(where, "(assignee_agent_id = '' AND assignee_group_id = '')")
+		// A local task assigned to a member is assigned; for external tasks,
+		// assignee_member_id is only the member mapped from the platform user.
+		where = append(where, "(assignee_agent_id = '' AND assignee_group_id = '' AND (assignee_member_id = '' OR (origin != 'local' AND provider != 'local')))")
 	}
 	if filter.Workspace != "" {
 		where = append(where, "workspace_id = ?")

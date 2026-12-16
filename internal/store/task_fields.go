@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"strings"
 
 	"github.com/OpenSlash/tandemesh/internal/domain"
 )
@@ -14,6 +15,74 @@ func (s *Store) ReplaceTaskFields(ctx context.Context, taskID, provider string, 
 	}
 	defer tx.Rollback()
 	if _, err := tx.ExecContext(ctx, `DELETE FROM task_fields WHERE task_id = ?`, taskID); err != nil {
+		return err
+	}
+	for key, values := range fields {
+		for _, value := range values {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO task_fields(task_id, provider, key, value)
+				VALUES (?,?,?,?)`, taskID, provider, key, value); err != nil {
+				return err
+			}
+		}
+	}
+	return tx.Commit()
+}
+
+// MergeTaskFields replaces only the keys present in fields, leaving the rest
+// of the projection (for example Jira custom fields) intact. Empty fields is a
+// no-op, so an event that does not carry structured fields cannot erase them.
+func (s *Store) MergeTaskFields(ctx context.Context, taskID, provider string, fields map[string][]string) error {
+	if len(fields) == 0 {
+		return nil
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for key, values := range fields {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM task_fields WHERE task_id = ? AND key = ?`, taskID, key); err != nil {
+			return err
+		}
+		for _, value := range values {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO task_fields(task_id, provider, key, value)
+				VALUES (?,?,?,?)`, taskID, provider, key, value); err != nil {
+				return err
+			}
+		}
+	}
+	return tx.Commit()
+}
+
+// SyncTaskFields replaces the provider-managed field keys while preserving
+// other keys (such as custom fields). managed lists the schema keys the
+// provider owns; keys present in fields are also replaced, including clearing a
+// key when its value list is empty.
+func (s *Store) SyncTaskFields(ctx context.Context, taskID, provider string, managed []string, fields map[string][]string) error {
+	keys := map[string]bool{}
+	for _, key := range managed {
+		if key != "" {
+			keys[key] = true
+		}
+	}
+	for key := range fields {
+		keys[key] = true
+	}
+	if len(keys) == 0 {
+		return nil
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	placeholders := make([]string, 0, len(keys))
+	args := []any{taskID}
+	for key := range keys {
+		placeholders = append(placeholders, "?")
+		args = append(args, key)
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM task_fields WHERE task_id = ? AND key IN (`+strings.Join(placeholders, ",")+`)`, args...); err != nil {
 		return err
 	}
 	for key, values := range fields {

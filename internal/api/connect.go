@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -194,7 +195,7 @@ func (s *Server) connectProvider(w http.ResponseWriter, r *http.Request) {
 		}
 		response["binding"] = binding
 		if ad.Registrar != nil {
-			if id, err := ad.Registrar.RegisterWebhook(r.Context(), cred, instance, s.connectionHookURL(conn), fields["webhookSecret"]); err != nil {
+			if id, err := s.registerConnWebhook(r.Context(), ad, conn, cred, instance, s.connectionHookURL(conn), fields["webhookSecret"]); err != nil {
 				s.log.Warn("auto-register webhook", "provider", req.Provider, "err", err)
 			} else {
 				response["webhookId"] = id
@@ -426,6 +427,11 @@ func (s *Server) verifyWebhook(ctx context.Context, provider, connectionID strin
 					return verifier.VerifyWithSecret(r, body, cred.AccessToken)
 				}
 			}
+		}
+	}
+	if s.cfg.WebhookRequireSecret {
+		if holder, ok := integration.As[integration.SecretConfigured](wh); !ok || !holder.HasWebhookSecret() {
+			return errors.New("webhook secret is not configured")
 		}
 	}
 	return wh.Verify(r, body)

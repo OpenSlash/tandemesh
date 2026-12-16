@@ -43,6 +43,9 @@ type Runner struct {
 	// StartGroup hands an automation to its group, which takes it through
 	// its flow. Without it, group automations fail to start.
 	StartGroup func(ctx context.Context, a *domain.Automation) (*domain.Run, error)
+	// StartRun builds a scheduled run with the caller's shared task run
+	// builder. Without it the built-in minimal builder is used.
+	StartRun func(ctx context.Context, a *domain.Automation, now time.Time) (*domain.Run, error)
 }
 
 // New creates a runner.
@@ -117,6 +120,9 @@ func (r *Runner) Tick(ctx context.Context) (int, error) {
 // start starts the automation's run, or hands it to its group.
 func (r *Runner) start(ctx context.Context, a *domain.Automation, now time.Time) (*domain.Run, error) {
 	if a.GroupID == "" {
+		if r.StartRun != nil {
+			return r.StartRun(ctx, a, now)
+		}
 		return StartRun(ctx, r.Store, a, now)
 	}
 	if err := RunPrecheck(ctx, a); err != nil {
