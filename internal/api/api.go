@@ -169,6 +169,7 @@ func (s *Server) Router() http.Handler {
 		r.Post("/runs/{id}/variants", s.createVariants)
 
 		r.Get("/tasks", s.listTasks)
+		r.Get("/tasks/sources", s.listTaskSources)
 		r.Post("/tasks", s.createLocalTask)
 		r.Get("/tasks/{id}", s.getTask)
 		r.Delete("/tasks/{id}", s.deleteLocalTask)

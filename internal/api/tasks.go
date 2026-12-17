@@ -26,21 +26,24 @@ func (s *Server) listTasks(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	items, next, err := s.store.PageTasks(r.Context(), store.TaskFilter{
-		Workspaces: scope,
-		Status:     r.URL.Query().Get("status"),
-		Provider:   r.URL.Query().Get("provider"),
-		Type:       r.URL.Query().Get("type"),
-		Label:      r.URL.Query().Get("label"),
-		Agent:      r.URL.Query().Get("agent"),
-		Assignee:   r.URL.Query().Get("assignee"),
-		Member:     r.URL.Query().Get("member"),
-		Iteration:  r.URL.Query().Get("iteration"),
-		Execution:  r.URL.Query().Get("execution"),
-		Unassigned: r.URL.Query().Get("unassigned") == "1",
-		Inbox:      r.URL.Query().Get("inbox"),
-		InboxUser:  s.actingUser(r),
-		Limit:      limit,
-		Cursor:     r.URL.Query().Get("cursor"),
+		Workspaces:    scope,
+		Status:        r.URL.Query().Get("status"),
+		Provider:      r.URL.Query().Get("provider"),
+		Instance:      r.URL.Query().Get("instance"),
+		Type:          r.URL.Query().Get("type"),
+		Label:         r.URL.Query().Get("label"),
+		Agent:         r.URL.Query().Get("agent"),
+		Assignee:      r.URL.Query().Get("assignee"),
+		AssigneeAgent: r.URL.Query().Get("assigneeAgent"),
+		AssigneeGroup: r.URL.Query().Get("assigneeGroup"),
+		Member:        r.URL.Query().Get("member"),
+		Iteration:     r.URL.Query().Get("iteration"),
+		Execution:     r.URL.Query().Get("execution"),
+		Unassigned:    r.URL.Query().Get("unassigned") == "1",
+		Inbox:         r.URL.Query().Get("inbox"),
+		InboxUser:     s.actingUser(r),
+		Limit:         limit,
+		Cursor:        r.URL.Query().Get("cursor"),
 	})
 	if err != nil {
 		writeListErr(w, err)
@@ -538,4 +541,36 @@ type taskRunOptions struct {
 	// revision claim that selected it.
 	ClaimKey   string
 	ClaimToken string
+}
+
+// taskSource is a project tasks come from, named for people.
+type taskSource struct {
+	store.TaskSource
+	Name string `json:"name"`
+}
+
+// listTaskSources lists the projects tasks come from, so the task list can
+// filter one project of a platform.
+func (s *Server) listTaskSources(w http.ResponseWriter, r *http.Request) {
+	workspaceID := r.URL.Query().Get("workspace")
+	if workspaceID == "" {
+		workspaceID = "ws_default"
+	}
+	scope, ok := s.scopeOf(w, r, workspaceID)
+	if !ok {
+		return
+	}
+	sources, err := s.store.ListTaskSources(r.Context(), store.TaskFilter{Workspaces: scope})
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+		return
+	}
+	items := make([]taskSource, 0, len(sources))
+	for _, source := range sources {
+		// Names come from the bindings of the workspace the project is in.
+		probe := &domain.Task{Provider: source.Provider, Instance: source.Instance, WorkspaceID: source.WorkspaceID}
+		s.enrichTaskInstanceNames(r.Context(), []*domain.Task{probe})
+		items = append(items, taskSource{TaskSource: source, Name: probe.InstanceName})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }

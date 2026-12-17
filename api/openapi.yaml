@@ -246,8 +246,11 @@ paths:
         - { name: assignee, in: query, schema: { type: string } }
         - { name: label, in: query, schema: { type: string } }
         - { name: provider, in: query, schema: { type: string } }
+        - { name: instance, in: query, description: The platform project tasks come from, such as a repository or Plane project, schema: { type: string } }
         - { name: type, in: query, description: "What the task is on its platform, such as issue or pull_request", schema: { type: string } }
-        - { name: unassigned, in: query, schema: { type: string, enum: ["1"] } }
+        - { name: unassigned, in: query, description: "Tasks no one has: no platform assignee, member, agent or group", schema: { type: string, enum: ["1"] } }
+        - { name: assigneeAgent, in: query, description: Tasks assigned to this agent in Tandemesh, schema: { type: string } }
+        - { name: assigneeGroup, in: query, description: Tasks assigned to this group in Tandemesh, schema: { type: string } }
         - { name: member, in: query, description: Tasks assigned to this member, directly or through a linked platform account, schema: { type: string } }
         - { name: inbox, in: query, description: Tasks in this My Work state for the acting user, schema: { type: string, enum: [inbox, later, cleared] } }
         - { $ref: "#/components/parameters/Limit" }
@@ -286,6 +289,31 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Task" }
+  /api/v1/tasks/sources:
+    get:
+      summary: List the projects tasks come from
+      description: >-
+        One entry per platform project that has tasks, by the project each task is in, so a binding
+        that covers a whole platform workspace still lists each project.
+      parameters:
+        - { name: workspace, in: query, description: Workspace id, or all, schema: { type: string } }
+      responses:
+        '200':
+          description: Projects with their names and task counts
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        provider: { type: string }
+                        instance: { type: string }
+                        name: { type: string }
+                        count: { type: integer }
   /api/v1/tasks/{id}:
     get:
       summary: Get a task

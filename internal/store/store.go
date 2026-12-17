@@ -825,6 +825,10 @@ type TaskFilter struct {
 	Inbox     string
 	InboxUser string
 	Assignee  string
+	// AssigneeAgent and AssigneeGroup keep tasks assigned to this agent or
+	// group in Tandemesh; Agent keeps tasks an agent has run on.
+	AssigneeAgent string
+	AssigneeGroup string
 	// Member keeps tasks assigned to this member: locally, or on the
 	// platform through one of the member's linked or mapped accounts.
 	Member string
@@ -913,9 +917,16 @@ func taskWhere(filter TaskFilter) ([]string, []any) {
 	where := []string{"platform_state != '" + domain.PlatformStateUnbound + "'"}
 	var args []any
 	if filter.Unassigned {
-		// A local task assigned to a member is assigned; for external tasks,
-		// assignee_member_id is only the member mapped from the platform user.
-		where = append(where, "(assignee_agent_id = '' AND assignee_group_id = '' AND (assignee_member_id = '' OR (origin != 'local' AND provider != 'local')))")
+		// No one has it: no one on the platform, no member, agent or group.
+		where = append(where, "(assignee_agent_id = '' AND assignee_group_id = '' AND assignee_member_id = '' AND assignee = '')")
+	}
+	if filter.AssigneeAgent != "" {
+		where = append(where, "assignee_agent_id = ?")
+		args = append(args, filter.AssigneeAgent)
+	}
+	if filter.AssigneeGroup != "" {
+		where = append(where, "assignee_group_id = ?")
+		args = append(args, filter.AssigneeGroup)
 	}
 	if filter.Workspace != "" {
 		where = append(where, "workspace_id = ?")
@@ -2816,4 +2827,35 @@ func (s *Store) CountOnlineMachines(ctx context.Context, since time.Time) (int, 
 	var n int
 	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM machines WHERE status = 'online' AND last_seen_ms >= ?`, ms(since)).Scan(&n)
 	return n, err
+}
+
+// TaskSource is one platform project that tasks come from, with how many.
+type TaskSource struct {
+	Provider string `json:"provider"`
+	Instance string `json:"instance"`
+	Count    int    `json:"count"`
+	// WorkspaceID is a workspace the project is in, whose bindings name it.
+	WorkspaceID string `json:"-"`
+}
+
+// ListTaskSources lists the projects the filter's tasks come from, by the
+// project each task is in rather than by binding, so a binding that covers a
+// whole platform workspace still lists each project.
+func (s *Store) ListTaskSources(ctx context.Context, filter TaskFilter) ([]TaskSource, error) {
+	where, args := taskWhere(filter)
+	rows, err := s.db.QueryContext(ctx, `SELECT provider, instance, COUNT(*), MIN(workspace_id) FROM tasks WHERE `+strings.Join(where, " AND ")+`
+		GROUP BY provider, instance ORDER BY provider, instance`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("list task sources: %w", err)
+	}
+	defer rows.Close()
+	var out []TaskSource
+	for rows.Next() {
+		var item TaskSource
+		if err := rows.Scan(&item.Provider, &item.Instance, &item.Count, &item.WorkspaceID); err != nil {
+			return nil, err
+		}
+		out = append(out, item)
+	}
+	return out, rows.Err()
 }
