@@ -354,8 +354,8 @@ func (s *Server) dispatchPolledIssueAutomations(ctx context.Context, conn *domai
 				s.log.Warn("polled issue automation", "automation", a.ID, "task", task.ID, "err", err)
 				return "", fmt.Errorf("automation %s: %w", a.ID, err)
 			}
-			if status == "dropped" && reason == "GROUP_BUSY" {
-				return "", fmt.Errorf("automation %s: group is busy", a.ID)
+			if status == "dropped" && pollRetries(reason) {
+				return "", fmt.Errorf("automation %s: %s", a.ID, reason)
 			}
 		}
 	}
@@ -389,8 +389,8 @@ func (s *Server) syncBindingComments(ctx context.Context, ad *integration.Integr
 				if err != nil {
 					return fmt.Errorf("start comment automation %s: %w", automation.ID, err)
 				}
-				if status == "dropped" && reason == "GROUP_BUSY" {
-					return fmt.Errorf("start comment automation %s: group is busy", automation.ID)
+				if status == "dropped" && pollRetries(reason) {
+					return fmt.Errorf("start comment automation %s: %s", automation.ID, reason)
 				}
 			}
 			return nil
@@ -487,4 +487,12 @@ func parseCustomFields(raw string) map[string]string {
 		}
 	}
 	return out
+}
+
+// pollRetries reports whether a dropped event is left for the next poll
+// rather than passed by the cursor: a busy group, or a claim another
+// delivery took over, which may yet fail and release the event with no run.
+// Should the other delivery succeed, the next poll finds it done.
+func pollRetries(reason string) bool {
+	return reason == "GROUP_BUSY" || reason == "CLAIM_LOST"
 }
