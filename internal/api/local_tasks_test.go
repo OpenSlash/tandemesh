@@ -91,8 +91,8 @@ func TestLocalTaskCreateAndAssign(t *testing.T) {
 			t.Fatal(err)
 		}
 		resp.Body.Close()
-		if response.AssigneeMemberID != "" {
-			t.Fatalf("assign %s response kept member %q", body, response.AssigneeMemberID)
+		if response.AssigneeMemberID != "" || response.Assignee != "" {
+			t.Fatalf("assign %s response kept member %q login %q", body, response.AssigneeMemberID, response.Assignee)
 		}
 	}
 	unassigned = getAt[struct {

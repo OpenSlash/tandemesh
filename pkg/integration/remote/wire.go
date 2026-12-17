@@ -29,8 +29,9 @@ import (
 	"github.com/OpenSlash/tandemesh/pkg/integration"
 )
 
-// Protocol is the wire protocol version; the plane refuses any other.
-// Version 2 changes FieldUpdate to a values map.
+// Protocol is the current wire protocol version. Version 2 changes FieldUpdate
+// to a values map; the plane still accepts version 1 plugins and disables only
+// the incompatible fields.update slot for them.
 const Protocol = 2
 
 // AddrEnv names the socket a plugin listens on, as unix:<path>.

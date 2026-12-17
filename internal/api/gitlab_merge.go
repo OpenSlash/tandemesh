@@ -99,6 +99,7 @@ func (s *Server) enqueuePipelineFollowUp(ctx context.Context, provider string, p
 			AutomationID:         automation.ID,
 			Priority:             automation.Priority,
 			ExpectedConnectionID: automation.ConnectionID,
+			CheckConnection:      automation.ConnectionID != "",
 		})
 		if err != nil {
 			_ = s.store.ReleaseIdempotency(ctx, key)

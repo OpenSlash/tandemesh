@@ -155,6 +155,8 @@ func (s *Store) DeleteGroupMemory(ctx context.Context, groupID, id string) error
 // groupRunState is the part of a group run kept as JSON: it changes shape
 // with the plan and is only read whole.
 type groupRunState struct {
+	AutomationID string                   `json:"automationId,omitempty"`
+	Revision     string                   `json:"revision,omitempty"`
 	Phase        string                   `json:"phase"`
 	Round        int                      `json:"round"`
 	Repo         string                   `json:"repo,omitempty"`
@@ -182,7 +184,7 @@ type groupRunState struct {
 
 func groupRunStateOf(r *domain.GroupRun) string {
 	raw, _ := json.Marshal(groupRunState{
-		Phase: r.Phase, Round: r.Round, Repo: r.Repo, Sequential: r.Sequential, Assignments: r.Assignments,
+		AutomationID: r.AutomationID, Revision: r.Revision, Phase: r.Phase, Round: r.Round, Repo: r.Repo, Sequential: r.Sequential, Assignments: r.Assignments,
 		PlanRunID: r.PlanRunID, ReviewRunID: r.ReviewRunID, SummaryRunID: r.SummaryRunID, Feedback: r.Feedback, Error: r.Error, Kind: r.Kind, GateID: r.GateID, WorktreeRun: r.WorktreeRunID,
 		Flow: r.Flow, Step: r.Step, Planned: r.Planned,
 		PublishJob: r.PublishJobID, PullRequest: r.PullRequest, PublishError: r.PublishError,
@@ -194,12 +196,38 @@ func groupRunStateOf(r *domain.GroupRun) string {
 
 // CreateGroupRun inserts a group run.
 func (s *Store) CreateGroupRun(ctx context.Context, r *domain.GroupRun) error {
+	return insertGroupRun(ctx, s.db, r)
+}
+
+// CreateGroupRunForAutomation admits a group run only if the automation still
+// belongs to the connection that selected the event, under the automation
+// row lock shared with binding takeover.
+func (s *Store) CreateGroupRunForAutomation(ctx context.Context, r *domain.GroupRun, expectedConnectionID string) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	// Best-effort rollback after a failed insert or commit.
+	defer func() { _ = tx.Rollback() }()
+	if err := lockAutomationForRun(ctx, tx, r.AutomationID); err != nil {
+		return err
+	}
+	if err := verifyAutomationConnection(ctx, tx, r.AutomationID, expectedConnectionID, true); err != nil {
+		return err
+	}
+	if err := insertGroupRun(ctx, tx, r); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func insertGroupRun(ctx context.Context, exec sqlExecer, r *domain.GroupRun) error {
 	if r.ID == "" {
 		r.ID = "grun_" + ulid.Make().String()
 	}
 	now := time.Now().UTC()
 	r.CreatedAt, r.UpdatedAt = now, now
-	_, err := s.db.ExecContext(ctx, `INSERT INTO group_runs (id, workspace_id, group_id, task_id, status, state_json, created_at_ms, updated_at_ms)
+	_, err := exec.ExecContext(ctx, `INSERT INTO group_runs (id, workspace_id, group_id, task_id, status, state_json, created_at_ms, updated_at_ms)
 		VALUES (?,?,?,?,?,?,?,?)`, r.ID, r.WorkspaceID, r.GroupID, r.TaskID, r.Status, groupRunStateOf(r), ms(now), ms(now))
 	return err
 }
@@ -226,6 +254,8 @@ func scanGroupRun(row interface{ Scan(...any) error }) (*domain.GroupRun, error)
 		return nil, fmt.Errorf("group run %s state: %w", r.ID, err)
 	}
 	r.Phase, r.Round, r.Repo, r.Sequential, r.Assignments = st.Phase, st.Round, st.Repo, st.Sequential, st.Assignments
+	r.AutomationID = st.AutomationID
+	r.Revision = st.Revision
 	r.PlanRunID, r.ReviewRunID, r.SummaryRunID, r.Feedback, r.Error = st.PlanRunID, st.ReviewRunID, st.SummaryRunID, st.Feedback, st.Error
 	r.Kind, r.GateID, r.WorktreeRunID = st.Kind, st.GateID, st.WorktreeRun
 	r.Flow, r.Step, r.Planned = st.Flow, st.Step, st.Planned

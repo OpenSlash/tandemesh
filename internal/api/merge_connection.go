@@ -1,9 +1,12 @@
 package api
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
+
+	"github.com/OpenSlash/tandemesh/internal/store"
 )
 
 // mergeConnection moves a source connection's bindings and automations onto a
@@ -33,10 +36,16 @@ func (s *Server) mergeConnection(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		b.ConnectionID = target.ID
-		if err := s.store.UpsertBinding(r.Context(), b); err == nil {
-			existing[key] = true
-			moved++
+		if err := s.store.UpsertBinding(r.Context(), b); err != nil {
+			if errors.Is(err, store.ErrBindingTakeoverActive) {
+				writeBindingUpsertError(w, err)
+				return
+			}
+			writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+			return
 		}
+		existing[key] = true
+		moved++
 	}
 	if automations, err := s.store.ListConnectionAutomations(r.Context(), source.ID); err == nil {
 		for _, a := range automations {

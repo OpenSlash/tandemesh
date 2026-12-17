@@ -342,6 +342,87 @@ func TestReviewBindingTakeoverBlockedByActiveRun(t *testing.T) {
 	}
 }
 
+func TestReviewInferredAutomationsFollowEffectiveBinding(t *testing.T) {
+	st := reviewStore(t)
+	ctx := t.Context()
+	for _, binding := range []*domain.ResourceBinding{
+		{ID: "bind_owner", WorkspaceID: "ws_default", ConnectionID: "conn_a", Provider: "github", ExternalID: "acme", Enabled: true},
+		{ID: "bind_api", WorkspaceID: "ws_default", ConnectionID: "conn_a", Provider: "github", ExternalID: "acme/api", Enabled: true},
+	} {
+		if err := st.UpsertBinding(ctx, binding); err != nil {
+			t.Fatal(err)
+		}
+	}
+	makeAuto := func(id, instance string, inferred bool) {
+		t.Helper()
+		if err := st.UpsertAutomation(ctx, &domain.Automation{
+			ID: id, WorkspaceID: "ws_default", Provider: "github", Instance: instance,
+			ConnectionID: "conn_a", ConnectionInferred: inferred, AgentID: "claude",
+			TriggerKind: domain.TriggerAny, Enabled: true,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	makeAuto("auto_exact", "acme/api", true)
+	makeAuto("auto_broad", "acme", true)
+	// Moving the parent leaves the exact binding and its automation unchanged;
+	// the broad automation follows its own effective binding.
+	if err := st.UpsertBinding(ctx, &domain.ResourceBinding{
+		ID: "bind_owner", WorkspaceID: "ws_default", ConnectionID: "conn_b", Provider: "github", ExternalID: "acme", Enabled: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if auto, _ := st.GetAutomation(ctx, "auto_exact"); auto == nil || auto.ConnectionID != "conn_a" {
+		t.Fatalf("exact automation moved with parent: %+v", auto)
+	}
+	if auto, _ := st.GetAutomation(ctx, "auto_broad"); auto == nil || auto.ConnectionID != "conn_b" {
+		t.Fatalf("broad automation did not follow parent: %+v", auto)
+	}
+	// Adding a more-specific binding moves the inferred automation that uses
+	// it, but not an automation explicitly pinned to the old connection.
+	makeAuto("auto_explicit", "acme/api", false)
+	if err := st.UpsertBinding(ctx, &domain.ResourceBinding{
+		ID: "bind_api", WorkspaceID: "ws_default", ConnectionID: "conn_b", Provider: "github", ExternalID: "acme/api", Enabled: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if auto, _ := st.GetAutomation(ctx, "auto_exact"); auto == nil || auto.ConnectionID != "conn_b" {
+		t.Fatalf("exact automation did not follow more-specific binding: %+v", auto)
+	}
+	if auto, _ := st.GetAutomation(ctx, "auto_explicit"); auto == nil || auto.ConnectionID != "conn_a" {
+		t.Fatalf("explicit automation moved: %+v", auto)
+	}
+}
+
+func TestReviewGroupRunBlocksTakeover(t *testing.T) {
+	st := reviewStore(t)
+	ctx := t.Context()
+	if err := st.UpsertBinding(ctx, &domain.ResourceBinding{
+		ID: "bind_a", WorkspaceID: "ws_default", ConnectionID: "conn_a", Provider: "github", ExternalID: "acme/api", Enabled: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpsertAutomation(ctx, &domain.Automation{
+		ID: "auto_group", WorkspaceID: "ws_default", Provider: "github", Instance: "acme/api",
+		ConnectionID: "conn_a", ConnectionInferred: true, GroupID: "grp_1",
+		TriggerKind: domain.TriggerAny, Enabled: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.CreateGroupRun(ctx, &domain.GroupRun{
+		WorkspaceID: "ws_default", GroupID: "grp_1", TaskID: "task_1", AutomationID: "auto_group",
+		Status: domain.GroupRunRunning,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	err := st.UpsertBinding(ctx, &domain.ResourceBinding{
+		ID: "bind_b", WorkspaceID: "ws_default", ConnectionID: "conn_b", Provider: "github", ExternalID: "acme/api", Enabled: true,
+	})
+	if !errors.Is(err, store.ErrBindingTakeoverActive) {
+		t.Fatalf("takeover with active group run err = %v", err)
+	}
+}
+
 func TestReviewGroupFailureReleasesEventClaim(t *testing.T) {
 	st := reviewStore(t)
 	ctx := t.Context()
@@ -449,11 +530,18 @@ func TestReviewCreatedMarkerSurvivesCommentFailure(t *testing.T) {
 	if runs, _ := st.ListRuns(ctx, "ws_default", "", 10); len(runs) != 0 {
 		t.Fatalf("run started while comments failed: %+v", runs)
 	}
+	// The issue is edited before the retry: the pending creation must still
+	// dispatch as created under its original revision.
+	reader.items[0].Ref.Revision = "r2"
+	reader.items[0].Title = "Edited while comments were unavailable"
 	reader.commentsErr = nil
 	srv.SyncConnections(ctx)
 	runs, _ := st.ListRuns(ctx, "ws_default", "", 10)
 	if len(runs) != 1 || runs[0].AutomationID != "auto_created_retry" {
 		t.Fatalf("created automation after comment recovery = %+v", runs)
+	}
+	if runs[0].Work.Revision != "r1" {
+		t.Fatalf("created run revision = %q, want original r1", runs[0].Work.Revision)
 	}
 }
 
@@ -505,9 +593,64 @@ func TestReviewStaleAutomationEventDropped(t *testing.T) {
 	}
 	// The atomic admission guard also rejects a stale expected connection.
 	if _, err := srv.newTaskRun(ctx, task, "claude", "", "", "main", "", "", "x", taskRunOptions{
-		AutomationID: "auto_stale", ExpectedConnectionID: "conn_a",
+		AutomationID: "auto_stale", ExpectedConnectionID: "conn_a", CheckConnection: true,
 	}); !errors.Is(err, store.ErrAutomationConnectionChanged) {
 		t.Fatalf("stale admission err = %v", err)
+	}
+	var sessions int
+	if err := st.DB().QueryRowContext(ctx, `SELECT COUNT(*) FROM agent_sessions`).Scan(&sessions); err != nil || sessions != 0 {
+		t.Fatalf("rejected admission left %d sessions (err=%v)", sessions, err)
+	}
+	// An observed empty connection is checked separately from "unchecked".
+	if err := st.CreateRunForAutomationConnection(ctx, &domain.Run{
+		ID: "run_unpinned", WorkspaceID: "ws_default", AutomationID: "auto_stale",
+		Work: domain.WorkRef{Provider: "github", Instance: "acme/api", Type: "issue", ID: "5"}, AgentID: "claude",
+	}, "", true); !errors.Is(err, store.ErrAutomationConnectionChanged) {
+		t.Fatalf("observed-empty admission err = %v", err)
+	}
+}
+
+func TestReviewPushLinkRequiresVerifiedConnection(t *testing.T) {
+	st := reviewStore(t)
+	ctx := t.Context()
+	for _, conn := range []*domain.Connection{
+		{ID: "conn_a", Provider: "github", BaseURL: "https://a.test", Enabled: true, Status: domain.ConnectionConnected},
+		{ID: "conn_b", Provider: "github", BaseURL: "https://b.test", Enabled: true, Status: domain.ConnectionConnected},
+	} {
+		if err := st.UpsertConnection(ctx, conn); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The binding moved to conn_b, while the automation URL is pinned to conn_a.
+	if err := st.UpsertBinding(ctx, &domain.ResourceBinding{
+		ID: "bind_api", WorkspaceID: "ws_default", ConnectionID: "conn_b", Provider: "github", ExternalID: "acme/api", Enabled: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpsertAutomation(ctx, &domain.Automation{
+		ID: "auto_old", WorkspaceID: "ws_default", Provider: "github", Instance: "acme/api",
+		ConnectionID: "conn_a", AgentID: "claude", TriggerKind: domain.TriggerAny, Enabled: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	task, err := st.EnsureTaskIn(ctx, "ws_default", domain.WorkRef{Provider: "github", Instance: "acme/api", Type: "issue", ID: "ENG-9"}, domain.Snapshot{Title: "Push"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := New(config.Config{}, st, nil, hub.New(), testRegistry(), nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	ts := httptest.NewServer(srv.Router())
+	t.Cleanup(ts.Close)
+	body := `{"ref":"refs/heads/main","repository":{"full_name":"acme/api"},"commits":[{"id":"abc","url":"https://github.com/acme/api/commit/abc","message":"ENG-9 fix","author":{"name":"Alice","username":"alice"}}]}`
+	resp, err := http.Post(ts.URL+"/webhooks/github/auto_old", "application/json", bytes.NewBufferString(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusAccepted {
+		t.Fatalf("push status = %d", resp.StatusCode)
+	}
+	if links, _ := st.ListTaskCommits(ctx, task.ID); len(links) != 0 {
+		t.Fatalf("old connection linked through moved binding: %+v", links)
 	}
 }
 
@@ -554,12 +697,14 @@ func TestReviewPolledHeldClaimKeepsCursor(t *testing.T) {
 	if runs, _ := st.ListRuns(ctx, "ws_default", "", 10); len(runs) != 0 {
 		t.Fatalf("held claim started runs: %+v", runs)
 	}
-	if err := st.ReleaseIdempotency(ctx, claimKey); err != nil {
+	// A crashed claimant's unaccepted claim becomes reclaimable after the lease.
+	if _, err := st.DB().ExecContext(ctx, `UPDATE idempotency SET created_ms = ? WHERE key = ?`,
+		time.Now().Add(-10*time.Minute).UnixMilli(), claimKey); err != nil {
 		t.Fatal(err)
 	}
 	srv.SyncConnections(ctx)
 	if runs, _ := st.ListRuns(ctx, "ws_default", "", 10); len(runs) != 1 {
-		t.Fatalf("runs after claim released = %+v", runs)
+		t.Fatalf("runs after stale claim reclaimed = %+v", runs)
 	}
 }
 

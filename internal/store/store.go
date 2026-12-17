@@ -417,8 +417,8 @@ func (s *Store) CreateRun(ctx context.Context, r *domain.Run) error {
 
 // CreateRunForAutomationConnection inserts a run only if the automation still
 // belongs to the connection that selected the event.
-func (s *Store) CreateRunForAutomationConnection(ctx context.Context, r *domain.Run, expectedConnectionID string) error {
-	if expectedConnectionID == "" {
+func (s *Store) CreateRunForAutomationConnection(ctx context.Context, r *domain.Run, expectedConnectionID string, checkConnection bool) error {
+	if !checkConnection {
 		return s.CreateRun(ctx, r)
 	}
 	if r.AutomationID == "" {
@@ -433,7 +433,7 @@ func (s *Store) CreateRunForAutomationConnection(ctx context.Context, r *domain.
 	if err := lockAutomationForRun(ctx, tx, r.AutomationID); err != nil {
 		return err
 	}
-	if err := verifyAutomationConnection(ctx, tx, r.AutomationID, expectedConnectionID); err != nil {
+	if err := verifyAutomationConnection(ctx, tx, r.AutomationID, expectedConnectionID, checkConnection); err != nil {
 		return err
 	}
 	if err := insertRun(ctx, tx, r); err != nil {
@@ -456,8 +456,8 @@ func lockAutomationForRun(ctx context.Context, tx *sql.Tx, automationID string) 
 // automation that a binding takeover has since moved to another connection.
 var ErrAutomationConnectionChanged = errors.New("automation connection changed before run admission")
 
-func verifyAutomationConnection(ctx context.Context, tx *sql.Tx, automationID, expectedConnectionID string) error {
-	if expectedConnectionID == "" {
+func verifyAutomationConnection(ctx context.Context, tx *sql.Tx, automationID, expectedConnectionID string, checkConnection bool) error {
+	if !checkConnection {
 		return nil
 	}
 	var current string
@@ -621,7 +621,7 @@ ON CONFLICT(provider, instance, work_type, work_id) DO NOTHING`,
 	if created {
 		if markerKey != "" {
 			if _, err := tx.ExecContext(ctx, `INSERT INTO idempotency (key, run_id, created_ms) VALUES (?,?,?)
-				ON CONFLICT DO NOTHING`, markerKey, id, ms(now)); err != nil {
+				ON CONFLICT DO NOTHING`, markerKey, work.Revision, ms(now)); err != nil {
 				return nil, false, err
 			}
 		}
@@ -684,8 +684,9 @@ func (s *Store) SetTaskMemberAssignee(ctx context.Context, id, memberID, login s
 // SetTaskAssigneeGroup assigns a group and clears any agent assignment.
 func (s *Store) SetTaskAssigneeGroup(ctx context.Context, id, groupID string) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE tasks SET assignee_group_id = ?, assignee_agent_id = '',
-		assignee_member_id = CASE WHEN origin = 'local' OR provider = 'local' THEN '' ELSE assignee_member_id END,
-		updated_at_ms = ? WHERE id = ?`,
+	assignee_member_id = CASE WHEN origin = 'local' OR provider = 'local' THEN '' ELSE assignee_member_id END,
+	assignee = CASE WHEN origin = 'local' OR provider = 'local' THEN '' ELSE assignee END,
+	updated_at_ms = ? WHERE id = ?`,
 		groupID, ms(time.Now()), id)
 	return err
 }
@@ -693,8 +694,9 @@ func (s *Store) SetTaskAssigneeGroup(ctx context.Context, id, groupID string) er
 // SetTaskAssignee records the agent responsible for a task (empty clears it).
 func (s *Store) SetTaskAssignee(ctx context.Context, id, agentID string) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE tasks SET assignee_agent_id = ?, assignee_group_id = '',
-		assignee_member_id = CASE WHEN origin = 'local' OR provider = 'local' THEN '' ELSE assignee_member_id END,
-		updated_at_ms = ? WHERE id = ?`,
+	assignee_member_id = CASE WHEN origin = 'local' OR provider = 'local' THEN '' ELSE assignee_member_id END,
+	assignee = CASE WHEN origin = 'local' OR provider = 'local' THEN '' ELSE assignee END,
+	updated_at_ms = ? WHERE id = ?`,
 		agentID, ms(time.Now()), id)
 	return err
 }
@@ -1818,6 +1820,33 @@ func (s *Store) IdempotencyRunID(ctx context.Context, key string) (string, error
 	return runID, err
 }
 
+// IdempotencyClaim returns the recorded run ID, claim creation time and
+// whether the key exists.
+func (s *Store) IdempotencyClaim(ctx context.Context, key string) (string, time.Time, bool, error) {
+	var runID string
+	var created int64
+	err := s.db.QueryRowContext(ctx, `SELECT run_id, created_ms FROM idempotency WHERE key = ?`, key).Scan(&runID, &created)
+	if err == sql.ErrNoRows {
+		return "", time.Time{}, false, nil
+	}
+	if err != nil {
+		return "", time.Time{}, false, err
+	}
+	return runID, fromMS(created), true, nil
+}
+
+// ReclaimIdempotency removes an unaccepted claim whose claimant has not
+// recorded a run within lease, so a crashed process cannot block retries.
+func (s *Store) ReclaimIdempotency(ctx context.Context, key string, lease time.Duration) (bool, error) {
+	res, err := s.db.ExecContext(ctx, `DELETE FROM idempotency
+		WHERE key = ? AND run_id = '' AND created_ms <= ?`, key, ms(time.Now().Add(-lease)))
+	if err != nil {
+		return false, err
+	}
+	n, _ := res.RowsAffected()
+	return n > 0, nil
+}
+
 // SetIdempotencyRunID records the accepted run on an existing claim.
 func (s *Store) SetIdempotencyRunID(ctx context.Context, key, runID string) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE idempotency SET run_id = ? WHERE key = ?`, runID, key)
@@ -1828,16 +1857,35 @@ func (s *Store) SetIdempotencyRunID(ctx context.Context, key, runID string) erro
 // issue revision already exists. It is fallback evidence for a polled event
 // whose claim was created by another delivery but whose run ID was not
 // recorded on the claim.
-func (s *Store) HasAutomationRunForRevision(ctx context.Context, automationID, taskID, revision, groupID string) (bool, error) {
+func (s *Store) HasAutomationRunForRevision(ctx context.Context, automationID, taskID, revision string) (bool, error) {
 	var n int
-	if groupID != "" {
-		err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM group_runs WHERE task_id = ? AND group_id = ?`,
-			taskID, groupID).Scan(&n)
-		return n > 0, err
-	}
 	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM runs
 		WHERE automation_id = ? AND task_id = ? AND work_revision = ?`, automationID, taskID, revision).Scan(&n)
-	return n > 0, err
+	if err != nil || n > 0 {
+		return n > 0, err
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT state_json FROM group_runs WHERE task_id = ?`, taskID)
+	if err != nil {
+		return false, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var raw string
+		if err := rows.Scan(&raw); err != nil {
+			return false, err
+		}
+		var state struct {
+			AutomationID string `json:"automationId"`
+			Revision     string `json:"revision"`
+		}
+		if err := json.Unmarshal([]byte(raw), &state); err != nil {
+			continue
+		}
+		if state.AutomationID == automationID && state.Revision != "" && state.Revision == revision {
+			return true, nil
+		}
+	}
+	return false, rows.Err()
 }
 
 // Audit appends an audit record.
@@ -2477,44 +2525,63 @@ func resolveInferredConnection(ctx context.Context, tx *sql.Tx, workspaceID, pro
 		return "", nil
 	}
 	for attempt := 0; attempt < 3; attempt++ {
-		found := false
-		for scope := instance; scope != ""; {
-			var id string
-			err := tx.QueryRowContext(ctx, `SELECT id FROM resource_bindings
-				WHERE workspace_id = ? AND provider = ? AND external_id = ? AND enabled = 1
-				ORDER BY updated_at_ms DESC LIMIT 1`, workspaceID, provider, scope).Scan(&id)
-			if err == sql.ErrNoRows {
-				i := strings.LastIndex(scope, "/")
-				if i < 0 {
-					break
-				}
-				scope = scope[:i]
-				continue
-			}
-			if err != nil {
-				return "", err
-			}
-			found = true
-			if _, err := tx.ExecContext(ctx, `UPDATE resource_bindings SET updated_at_ms = updated_at_ms WHERE id = ?`, id); err != nil {
-				return "", err
-			}
-			var connectionID string
-			err = tx.QueryRowContext(ctx, `SELECT connection_id FROM resource_bindings
-				WHERE id = ? AND workspace_id = ? AND provider = ? AND external_id = ? AND enabled = 1`,
-				id, workspaceID, provider, scope).Scan(&connectionID)
-			if err == sql.ErrNoRows {
-				break // replaced while acquiring the lock; resolve again
-			}
-			if err != nil {
-				return "", err
-			}
-			return connectionID, nil
+		id, connectionID, found, err := findInferredBinding(ctx, tx, workspaceID, provider, instance)
+		if err != nil {
+			return "", err
 		}
 		if !found {
 			return "", nil
 		}
+		if _, err := tx.ExecContext(ctx, `UPDATE resource_bindings SET updated_at_ms = updated_at_ms WHERE id = ?`, id); err != nil {
+			return "", err
+		}
+		err = tx.QueryRowContext(ctx, `SELECT connection_id FROM resource_bindings
+			WHERE id = ? AND workspace_id = ? AND provider = ? AND enabled = 1`, id, workspaceID, provider).Scan(&connectionID)
+		if err == sql.ErrNoRows {
+			continue // replaced while acquiring the lock; resolve again
+		}
+		if err != nil {
+			return "", err
+		}
+		return connectionID, nil
 	}
 	return "", fmt.Errorf("binding for %s changed while resolving inferred connection", instance)
+}
+
+// findInferredBinding returns the most specific enabled binding covering
+// instance, walking up from the full path.
+func findInferredBinding(ctx context.Context, tx *sql.Tx, workspaceID, provider, instance string) (id, connectionID string, found bool, err error) {
+	for scope := instance; scope != ""; {
+		err = tx.QueryRowContext(ctx, `SELECT id, connection_id FROM resource_bindings
+			WHERE workspace_id = ? AND provider = ? AND external_id = ? AND enabled = 1
+			ORDER BY updated_at_ms DESC LIMIT 1`, workspaceID, provider, scope).Scan(&id, &connectionID)
+		if err == nil {
+			return id, connectionID, true, nil
+		}
+		if err != sql.ErrNoRows {
+			return "", "", false, err
+		}
+		i := strings.LastIndex(scope, "/")
+		if i < 0 {
+			break
+		}
+		scope = scope[:i]
+	}
+	return "", "", false, nil
+}
+
+// effectiveInferredConnection reads the current binding connection without
+// locking; takeover reconciliation uses it after locking the automation row.
+func effectiveInferredConnection(ctx context.Context, tx *sql.Tx, workspaceID, provider, instance string) (string, error) {
+	instance = strings.TrimSpace(instance)
+	if provider == "" || instance == "" {
+		return "", nil
+	}
+	_, connectionID, found, err := findInferredBinding(ctx, tx, workspaceID, provider, instance)
+	if err != nil || !found {
+		return "", err
+	}
+	return connectionID, nil
 }
 
 // GetAutomation returns one automation or nil.

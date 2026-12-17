@@ -204,6 +204,13 @@ const memoryHint = "\nIf you learned something the team should remember on futur
 // startGroupRun hands a task to a group. The group becomes the task's
 // executor; its lead decides who works on it.
 func (s *Server) startGroupRun(ctx context.Context, task *domain.Task, groupID, repo string) (*domain.GroupRun, error) {
+	return s.startGroupRunWithAutomation(ctx, task, groupID, repo, "", "", "", false)
+}
+
+// startGroupRunWithAutomation records automation ownership on the group run
+// and, when check is set, verifies the automation's connection under its row
+// lock before admitting the run.
+func (s *Server) startGroupRunWithAutomation(ctx context.Context, task *domain.Task, groupID, repo, automationID, expectedConnectionID, revision string, check bool) (*domain.GroupRun, error) {
 	t, err := s.loadTeam(ctx, groupID)
 	if err != nil {
 		return nil, err
@@ -241,15 +248,21 @@ func (s *Server) startGroupRun(ctx context.Context, task *domain.Task, groupID, 
 	task.AssigneeGroupID, task.AssigneeAgentID = groupID, ""
 	gr := &domain.GroupRun{
 		WorkspaceID: task.WorkspaceID, GroupID: groupID, TaskID: task.ID,
-		Status: domain.GroupRunRunning, Repo: repo, Flow: flow,
+		AutomationID: automationID, Revision: revision, Status: domain.GroupRunRunning, Repo: repo, Flow: flow,
 	}
 	if spec != nil {
 		gr.Spec, gr.Slots, gr.Phase = spec, slots, phaseOf(spec.Steps[0])
 	} else {
 		gr.Phase = flow.Steps[0].Kind
 	}
-	if err := s.store.CreateGroupRun(ctx, gr); err != nil {
-		return nil, err
+	var createErr error
+	if check {
+		createErr = s.store.CreateGroupRunForAutomation(ctx, gr, expectedConnectionID)
+	} else {
+		createErr = s.store.CreateGroupRun(ctx, gr)
+	}
+	if createErr != nil {
+		return nil, createErr
 	}
 	// A fresh start answers the item for the group that stopped before.
 	if err := s.store.CloseNotification(ctx, groupFailedKey(task.ID)); err != nil {

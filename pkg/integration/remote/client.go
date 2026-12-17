@@ -40,14 +40,15 @@ func handshake(ctx context.Context, conn *grpc.ClientConn) (*integration.Integra
 	if err := c.call(ctx, methodInitialize, params{}, &init, grpc.WaitForReady(true)); err != nil {
 		return nil, fmt.Errorf("plugin handshake: %w", err)
 	}
-	if init.Protocol != Protocol {
-		return nil, fmt.Errorf("plugin %q speaks protocol %d; this plane speaks %d", init.Manifest.ID, init.Protocol, Protocol)
+	if init.Protocol != 1 && init.Protocol != Protocol {
+		return nil, fmt.Errorf("plugin %q speaks unsupported protocol %d; this plane supports 1 and %d", init.Manifest.ID, init.Protocol, Protocol)
 	}
 	c.id = init.Manifest.ID
 	p := &proxy{c: c, slots: map[string]bool{}}
 	for _, slot := range init.Slots {
 		p.slots[slot] = true
 	}
+	applyProtocolCompatibility(p, init.Protocol)
 	it := &integration.Integration{Manifest: init.Manifest}
 	// One proxy serves every slot, as an in-tree adapter usually does, so the
 	// core finds an optional interface on whichever slot it looks.
@@ -92,6 +93,14 @@ func handshake(ctx context.Context, conn *grpc.ClientConn) (*integration.Integra
 type proxy struct {
 	c     *client
 	slots map[string]bool
+}
+
+// applyProtocolCompatibility hides slots whose payload changed in a newer
+// protocol while keeping the rest of an older plugin usable.
+func applyProtocolCompatibility(p *proxy, version int) {
+	if version < 2 {
+		delete(p.slots, slotFieldWriter)
+	}
 }
 
 func (p *proxy) Implements(target any) bool {

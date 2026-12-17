@@ -345,7 +345,7 @@ func (s *Server) automationConnectionID(ctx context.Context, workspaceID, provid
 	}
 	binding, err := s.store.FindBindingForWorkspace(ctx, workspaceID, provider, strings.TrimSpace(instance))
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("resolve automation binding: %w", err)
 	}
 	if binding == nil {
 		return "", nil
@@ -384,12 +384,12 @@ func (s *Server) automationExecutor(w http.ResponseWriter, r *http.Request, work
 // note; without one, it takes the automation's own task, whose body is the
 // prompt. It returns the flow's first run.
 func (s *Server) StartAutomationGroup(ctx context.Context, a *domain.Automation) (*domain.Run, error) {
-	return s.startAutomationGroup(ctx, a, nil, a.Prompt)
+	return s.startAutomationGroup(ctx, a, nil, a.Prompt, "")
 }
 
 // startAutomationGroup gives the group the task, with what the automation
 // asks as a team note; without a task, the automation's own task asks it.
-func (s *Server) startAutomationGroup(ctx context.Context, a *domain.Automation, task *domain.Task, ask string) (*domain.Run, error) {
+func (s *Server) startAutomationGroup(ctx context.Context, a *domain.Automation, task *domain.Task, ask, revision string) (*domain.Run, error) {
 	note := ask
 	if task == nil {
 		note = ""
@@ -405,7 +405,7 @@ func (s *Server) startAutomationGroup(ctx context.Context, a *domain.Automation,
 		task = own
 	}
 	s.addTeamNote(ctx, task.ID, "automation "+a.Name, note)
-	gr, err := s.startGroupRun(ctx, task, a.GroupID, a.Repo)
+	gr, err := s.startGroupRunWithAutomation(ctx, task, a.GroupID, a.Repo, a.ID, a.ConnectionID, revision, true)
 	if err != nil {
 		return nil, err
 	}

@@ -19,6 +19,10 @@ import (
 	"github.com/OpenSlash/tandemesh/pkg/integration"
 )
 
+// automationClaimLease bounds how long an unaccepted automation claim (no run
+// recorded yet) can block retries before it is reclaimed.
+const automationClaimLease = 2 * time.Minute
+
 // webhook receives platform events at /webhooks/{provider}/{target}. The
 // target is a connection (events are routed to workspaces by its bindings) or
 // a single automation (a hook configured by hand for one workspace).
@@ -314,7 +318,10 @@ func (s *Server) automationWebhook(w http.ResponseWriter, r *http.Request, provi
 	if ev.Push != nil {
 		deliveryID := s.recordDelivery(ctx, provider, automation.ID, deliveryKey(r, *ev), ev.Kind, body)
 		linked := 0
-		if binding, _ := s.store.FindBinding(ctx, provider, ev.Push.Repo); binding != nil && binding.WorkspaceID == automation.WorkspaceID {
+		// A connection-pinned automation may only link through a binding that
+		// still belongs to that verified connection.
+		if binding, _ := s.store.FindBindingForWorkspace(ctx, automation.WorkspaceID, provider, ev.Push.Repo); binding != nil &&
+			(automation.ConnectionID == "" || binding.ConnectionID == automation.ConnectionID) {
 			linked = s.linkPushEvent(ctx, provider, ev.Push, binding)
 		}
 		_ = s.store.UpdateWebhookDelivery(ctx, deliveryID, "accepted", "", "")
@@ -490,36 +497,59 @@ func (s *Server) startAutomationRun(ctx context.Context, automation *domain.Auto
 		// observe the same change start the same automation only once.
 		key = automation.ID + ":event:" + work.Provider + ":" + work.Instance + ":" + work.Type + ":" + work.ID + ":" + work.Revision
 	}
-	claimed, err := s.store.ClaimIdempotency(ctx, key, "")
-	if err != nil {
-		return "", "", "", err
-	}
-	if !claimed {
-		if in.polled {
-			runID, err := s.store.IdempotencyRunID(ctx, key)
+	claimed := false
+	for attempt := 0; attempt < 3; attempt++ {
+		claimed, err = s.store.ClaimIdempotency(ctx, key, "")
+		if err != nil {
+			return "", "", "", err
+		}
+		if claimed {
+			break
+		}
+		runID, _, exists, err := s.store.IdempotencyClaim(ctx, key)
+		if err != nil {
+			return "", "", "", err
+		}
+		if !exists {
+			continue
+		}
+		if runID != "" {
+			return "deduped", "", "", nil
+		}
+		if in.polled && task != nil && !in.polledComment {
+			found, err := s.store.HasAutomationRunForRevision(ctx, automation.ID, task.ID, work.Revision)
 			if err != nil {
 				return "", "", "", err
 			}
-			if runID != "" {
+			if found {
 				return "deduped", "", "", nil
 			}
-			if task != nil && !in.polledComment {
-				found, err := s.store.HasAutomationRunForRevision(ctx, automation.ID, task.ID, work.Revision, automation.GroupID)
-				if err != nil {
-					return "", "", "", err
-				}
-				if found {
-					return "deduped", "", "", nil
-				}
-			}
-			// The claim is held by another delivery that has not recorded a
-			// run yet; do not acknowledge the polled revision as handled.
+		}
+		// A claimant that never admitted work (for example a crashed process)
+		// releases its claim through the lease; a confirmed run stays durable.
+		reclaimed, err := s.store.ReclaimIdempotency(ctx, key, automationClaimLease)
+		if err != nil {
+			return "", "", "", err
+		}
+		if reclaimed {
+			continue
+		}
+		if in.polled {
+			// A live claimant has not recorded a run yet; do not acknowledge
+			// the polled revision as handled.
+			return "", "", "", fmt.Errorf("automation %s: revision claim is still pending", automation.ID)
+		}
+		return "deduped", "", "", nil
+	}
+	if !claimed {
+		if in.polled {
 			return "", "", "", fmt.Errorf("automation %s: revision claim is still pending", automation.ID)
 		}
 		return "deduped", "", "", nil
 	}
 	release := func() {
-		if err := s.store.ReleaseIdempotency(ctx, key); err != nil {
+		// Clean up even when the request context was canceled.
+		if err := s.store.ReleaseIdempotency(context.WithoutCancel(ctx), key); err != nil {
 			s.log.Warn("release automation claim", "key", key, "err", err)
 		}
 	}
@@ -527,7 +557,7 @@ func (s *Server) startAutomationRun(ctx context.Context, automation *domain.Auto
 		if runID == "" {
 			runID = "started"
 		}
-		if err := s.store.SetIdempotencyRunID(ctx, key, runID); err != nil {
+		if err := s.store.SetIdempotencyRunID(context.WithoutCancel(ctx), key, runID); err != nil {
 			s.log.Warn("record automation run id", "key", key, "run", runID, "err", err)
 		}
 	}
@@ -544,7 +574,14 @@ func (s *Server) startAutomationRun(ctx context.Context, automation *domain.Auto
 	}
 	if automation.GroupID != "" {
 		status, reason, runID, err := s.handEventToGroup(ctx, automation, in, task, eventPrompt, remote)
-		if err != nil || status == "dropped" {
+		if err != nil {
+			release()
+			if errors.Is(err, store.ErrAutomationConnectionChanged) {
+				return "dropped", "CONNECTION_CHANGED", "", nil
+			}
+			return "", "", "", err
+		}
+		if status == "dropped" {
 			release()
 			return status, reason, runID, err
 		}
@@ -588,6 +625,7 @@ func (s *Server) startAutomationRun(ctx context.Context, automation *domain.Auto
 			Work:                 &work,
 			Snapshot:             &in.snap,
 			ExpectedConnectionID: automation.ConnectionID,
+			CheckConnection:      automation.ConnectionID != "",
 		})
 		if err != nil {
 			release()
@@ -625,7 +663,7 @@ func (s *Server) startAutomationRun(ctx context.Context, automation *domain.Auto
 		Prompt:       prompt,
 		CreatedAt:    time.Now().UTC(),
 	}
-	if err := s.store.CreateRunForAutomationConnection(ctx, run, automation.ConnectionID); err != nil {
+	if err := s.store.CreateRunForAutomationConnection(ctx, run, automation.ConnectionID, automation.ConnectionID != ""); err != nil {
 		release()
 		if errors.Is(err, store.ErrAutomationConnectionChanged) {
 			return "dropped", "CONNECTION_CHANGED", "", nil
@@ -655,7 +693,7 @@ func (s *Server) handEventToGroup(ctx context.Context, automation *domain.Automa
 	} else if in.ev.Kind == "comment" {
 		ask = strings.TrimSpace(ask + "\n\n" + prompt)
 	}
-	run, err := s.startAutomationGroup(ctx, automation, task, ask)
+	run, err := s.startAutomationGroup(ctx, automation, task, ask, in.work.Revision)
 	if errors.Is(err, errGroupRunActive) {
 		return "dropped", "GROUP_BUSY", "", nil
 	}

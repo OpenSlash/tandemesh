@@ -270,6 +270,14 @@ func (s *Store) RenameAgentSession(ctx context.Context, id, title string) (*doma
 	return s.GetAgentSession(ctx, id)
 }
 
+// DeleteUnusedAgentSession removes a session created for a run that was never
+// admitted. Sessions with any run are left alone.
+func (s *Store) DeleteUnusedAgentSession(ctx context.Context, id string) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM agent_sessions WHERE id = ? AND NOT EXISTS
+		(SELECT 1 FROM runs WHERE session_id = ?)`, id, id)
+	return err
+}
+
 // ArchiveAgentSession hides a session without deleting its history.
 func (s *Store) ArchiveAgentSession(ctx context.Context, id string) (*domain.AgentSession, error) {
 	if _, err := s.db.ExecContext(ctx, `UPDATE agent_sessions SET status = 'archived', updated_at_ms = ? WHERE id = ?`,

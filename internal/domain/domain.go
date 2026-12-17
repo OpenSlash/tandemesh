@@ -810,6 +810,8 @@ type GroupRun struct {
 	WorkspaceID  string            `json:"workspaceId"`
 	GroupID      string            `json:"groupId"`
 	TaskID       string            `json:"taskId"`
+	AutomationID string            `json:"automationId,omitempty"`
+	Revision     string            `json:"revision,omitempty"`
 	Status       string            `json:"status"`
 	Phase        string            `json:"phase"`
 	Round        int               `json:"round"`

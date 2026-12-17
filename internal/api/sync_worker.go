@@ -205,7 +205,7 @@ func (s *Server) syncBinding(ctx context.Context, conn *domain.Connection, ad *i
 		existing, _ := s.store.GetTask(ctx, store.TaskID(item.Ref))
 		markerKey := ""
 		if !baseline && existing == nil {
-			markerKey = "poll-issue-kind:" + store.TaskID(item.Ref) + ":" + item.Ref.Revision
+			markerKey = "poll-issue-kind:" + store.TaskID(item.Ref)
 		}
 		task, created, err := s.store.EnsureTaskInWithMarker(ctx, workspaceID, item.Ref, snap, markerKey)
 		if err != nil {
@@ -292,14 +292,18 @@ func (s *Server) syncBinding(ctx context.Context, conn *domain.Connection, ad *i
 func (s *Server) dispatchPolledIssueAutomations(ctx context.Context, conn *domain.Connection, workspaceID string, task *domain.Task, item integration.WorkItem, created bool) (string, error) {
 	// A retry sees the task already projected, so remember that this revision
 	// was first observed as created until its automations have started.
-	kindKey := "poll-issue-kind:" + task.ID + ":" + item.Ref.Revision
+	kindKey := "poll-issue-kind:" + task.ID
 	createdKind := created
+	originalRevision := item.Ref.Revision
 	if createdKind {
 		if _, err := s.store.ClaimIdempotency(ctx, kindKey, task.ID); err != nil {
 			return "", err
 		}
 	} else if claimed, err := s.store.IdempotencyClaimed(ctx, kindKey); err == nil && claimed {
 		createdKind = true
+		if rev, err := s.store.IdempotencyRunID(ctx, kindKey); err == nil && rev != "" {
+			originalRevision = rev
+		}
 	}
 	automations, err := s.store.ListConnectionAutomations(ctx, conn.ID)
 	if err != nil {
@@ -309,12 +313,18 @@ func (s *Server) dispatchPolledIssueAutomations(ctx context.Context, conn *domai
 	if createdKind {
 		kind = "created"
 	}
+	eventWork := item.Ref
+	if createdKind && originalRevision != "" {
+		// Keep the revision first observed as created for event deduplication,
+		// even when the issue was edited before the retry.
+		eventWork.Revision = originalRevision
+	}
 	in := inboundEvent{
 		ev: integration.Event{
 			Kind: kind, Actor: item.Author, Assignee: item.Assignee, Labels: item.Labels,
 			Text: item.Body, Fields: item.Fields,
 		},
-		work: item.Ref,
+		work: eventWork,
 		snap: domain.Snapshot{
 			Title: item.Title, Body: item.Body, Labels: item.Labels,
 			Author: item.Author, Assignee: item.Assignee,
@@ -332,9 +342,13 @@ func (s *Server) dispatchPolledIssueAutomations(ctx context.Context, conn *domai
 		if a.TriggerKind == domain.TriggerComment || pullRequestTrigger(a) || a.TriggerKind == "pipeline" {
 			continue
 		}
-		if _, _, _, err := s.startAutomationRun(ctx, a, in, task, ""); err != nil {
+		status, reason, _, err := s.startAutomationRun(ctx, a, in, task, "")
+		if err != nil {
 			s.log.Warn("polled issue automation", "automation", a.ID, "task", task.ID, "err", err)
 			return "", fmt.Errorf("automation %s: %w", a.ID, err)
+		}
+		if status == "dropped" && reason == "GROUP_BUSY" {
+			return "", fmt.Errorf("automation %s: group is busy", a.ID)
 		}
 	}
 	if createdKind {
@@ -363,8 +377,12 @@ func (s *Server) syncBindingComments(ctx context.Context, ad *integration.Integr
 				if task.WorkspaceID != automation.WorkspaceID || comment.CreatedAt.Before(automation.CreatedAt) {
 					continue
 				}
-				if _, _, _, err := s.startAutomationRun(ctx, automation, in, task, ""); err != nil {
+				status, reason, _, err := s.startAutomationRun(ctx, automation, in, task, "")
+				if err != nil {
 					return fmt.Errorf("start comment automation %s: %w", automation.ID, err)
+				}
+				if status == "dropped" && reason == "GROUP_BUSY" {
+					return fmt.Errorf("start comment automation %s: group is busy", automation.ID)
 				}
 			}
 			return nil
