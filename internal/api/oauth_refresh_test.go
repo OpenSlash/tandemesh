@@ -72,3 +72,24 @@ func TestDeadPersonalAccountIsNotUsed(t *testing.T) {
 		t.Fatal("an expired account is used")
 	}
 }
+
+// A personal token linked before servers were recorded must still go to
+// the self-hosted server the account is on, not the platform's cloud.
+func TestPersonalTokenGoesToTheAccountsServer(t *testing.T) {
+	srv, st, _, _ := deployFixture(t)
+	ctx := t.Context()
+	srv.vault = testVault(t, st, integration.Credential{Provider: "plane", Subject: "mid:p", AccessToken: "tok"})
+	if err := st.UpsertConnection(ctx, &domain.Connection{ID: "conn_p", Provider: "plane", BaseURL: "https://plane.example.test", Enabled: true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpsertBinding(ctx, &domain.ResourceBinding{ID: "bind_p", WorkspaceID: "ws_default", ConnectionID: "conn_p", Provider: "plane", ExternalID: "acme/p1", Enabled: true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpsertMemberIdentity(ctx, &domain.MemberIdentity{ID: "mid_p", MemberID: "alice", Provider: "plane", BaseURL: "https://plane.example.test", ExternalID: "u1", CredentialSubject: "mid:p"}); err != nil {
+		t.Fatal(err)
+	}
+	cred, ok := srv.memberCredentialFor(ctx, &domain.Task{Provider: "plane", Instance: "acme/p1"}, "alice")
+	if !ok || cred.BaseURL != "https://plane.example.test" {
+		t.Fatalf("credential = %q ok=%v", cred.BaseURL, ok)
+	}
+}

@@ -158,6 +158,11 @@ func (s *Server) memberCredentialFor(ctx context.Context, task *domain.Task, mem
 					continue
 				}
 			}
+			// Tokens linked before servers were recorded carry none; without
+			// one the call would go to the platform's cloud service.
+			if cred.BaseURL == "" {
+				cred.BaseURL = identity.BaseURL
+			}
 			return cred, true
 		}
 	}
