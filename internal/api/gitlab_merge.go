@@ -96,8 +96,9 @@ func (s *Server) enqueuePipelineFollowUp(ctx context.Context, provider string, p
 			base = "main"
 		}
 		run, err := s.newTaskRun(ctx, task, agentID, "", repo, base, "", "", prompt, taskRunOptions{
-			AutomationID: automation.ID,
-			Priority:     automation.Priority,
+			AutomationID:         automation.ID,
+			Priority:             automation.Priority,
+			ExpectedConnectionID: automation.ConnectionID,
 		})
 		if err != nil {
 			_ = s.store.ReleaseIdempotency(ctx, key)

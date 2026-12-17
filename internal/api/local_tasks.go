@@ -81,10 +81,9 @@ func (s *Server) createLocalTask(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		task.AssigneeAgentID = req.AgentID
+		clearLocalTaskMember(task)
 	}
-	if fresh, err := s.store.GetTask(r.Context(), task.ID); err == nil && fresh != nil {
-		task = fresh
-	}
+	task = s.reloadTaskAfterAssignment(r.Context(), task)
 	s.enrichTaskInstanceNames(r.Context(), []*domain.Task{task})
 	writeJSON(w, http.StatusCreated, task)
 }

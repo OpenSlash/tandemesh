@@ -432,10 +432,10 @@ func (s *Server) verifyWebhook(ctx context.Context, provider, connectionID strin
 		type subjectRef struct{ subject, scope string }
 		refs := []subjectRef{{subject: "webhook"}}
 		if connectionID != "" {
+			refs = append([]subjectRef{{subject: "webhook:" + connectionID}}, refs...)
 			if hook := r.URL.Query().Get("hook"); hook != "" {
 				refs = append([]subjectRef{{subject: "webhook:" + connectionID + ":" + hook, scope: hook}}, refs...)
 			}
-			refs = append([]subjectRef{{subject: "webhook:" + connectionID}}, refs...)
 		}
 		for _, ref := range refs {
 			cred, ok, err := s.vault.Get(ctx, provider, ref.subject)

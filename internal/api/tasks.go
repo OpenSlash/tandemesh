@@ -104,9 +104,8 @@ func (s *Server) setTaskAssignee(w http.ResponseWriter, r *http.Request) {
 		}
 		task.AssigneeGroupID = req.GroupID
 		task.AssigneeAgentID = ""
-		if fresh, err := s.store.GetTask(r.Context(), task.ID); err == nil && fresh != nil {
-			task = fresh
-		}
+		clearLocalTaskMember(task)
+		task = s.reloadTaskAfterAssignment(r.Context(), task)
 		s.enrichTaskInstanceNames(r.Context(), []*domain.Task{task})
 		writeJSON(w, http.StatusOK, task)
 		return
@@ -124,11 +123,32 @@ func (s *Server) setTaskAssignee(w http.ResponseWriter, r *http.Request) {
 	}
 	task.AssigneeAgentID = req.AgentID
 	task.AssigneeGroupID = ""
-	if fresh, err := s.store.GetTask(r.Context(), task.ID); err == nil && fresh != nil {
-		task = fresh
-	}
+	clearLocalTaskMember(task)
+	task = s.reloadTaskAfterAssignment(r.Context(), task)
 	s.enrichTaskInstanceNames(r.Context(), []*domain.Task{task})
 	writeJSON(w, http.StatusOK, task)
+}
+
+// clearLocalTaskMember mirrors the store clearing a local member when an
+// agent or group takes over, so a failed reload cannot return stale state.
+func clearLocalTaskMember(task *domain.Task) {
+	if task.Origin == "local" || task.Provider == "local" {
+		task.AssigneeMemberID = ""
+	}
+}
+
+// reloadTaskAfterAssignment returns the persisted task; on a read error the
+// caller's already-updated state is returned and the error is logged.
+func (s *Server) reloadTaskAfterAssignment(ctx context.Context, task *domain.Task) *domain.Task {
+	fresh, err := s.store.GetTask(ctx, task.ID)
+	if err != nil {
+		s.log.Warn("reload task after assignment", "task", task.ID, "err", err)
+		return task
+	}
+	if fresh == nil {
+		return task
+	}
+	return fresh
 }
 
 func (s *Server) getTask(w http.ResponseWriter, r *http.Request) {
@@ -440,7 +460,7 @@ func (s *Server) newTaskRun(ctx context.Context, task *domain.Task, agent, role,
 		Role:         role,
 		CreatedAt:    time.Now().UTC(),
 	}
-	dispatch, err := s.store.CreateRunWithDispatch(ctx, run, task, 1)
+	dispatch, err := s.store.CreateRunWithDispatch(ctx, run, task, 1, opts.ExpectedConnectionID)
 	if err != nil {
 		return nil, err
 	}
@@ -485,4 +505,7 @@ type taskRunOptions struct {
 	// Work and Snapshot override the task projection for source-specific runs.
 	Work     *domain.WorkRef
 	Snapshot *domain.Snapshot
+	// ExpectedConnectionID requires the automation to still belong to the
+	// connection that selected the event when the run is admitted.
+	ExpectedConnectionID string
 }

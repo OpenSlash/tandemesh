@@ -80,34 +80,6 @@ func (s *Store) UpsertBinding(ctx context.Context, b *domain.ResourceBinding) er
 	type automationMove struct {
 		id, connectionID, instance string
 	}
-	var moved []automationMove
-	if len(previous) > 0 {
-		automations, err := s.ListAutomations(ctx, b.WorkspaceID)
-		if err != nil {
-			return fmt.Errorf("takeover: list automations: %w", err)
-		}
-		for _, automation := range automations {
-			if automation.Schedule != "" || !automation.ConnectionInferred || automation.Provider != b.Provider || automation.ConnectionID == "" {
-				continue
-			}
-			for _, prior := range previous {
-				if automation.ConnectionID != prior.ConnectionID {
-					continue
-				}
-				if automation.Instance == "" || !domain.InstanceCovers(prior.ExternalID, automation.Instance) {
-					continue
-				}
-				// A broader automation (for example the whole owner) still
-				// covers resources that remain on the old connection.
-				if automation.Instance != prior.ExternalID && domain.InstanceCovers(automation.Instance, prior.ExternalID) {
-					continue
-				}
-				moved = append(moved, automationMove{id: automation.ID, connectionID: automation.ConnectionID, instance: automation.Instance})
-				break
-			}
-		}
-	}
-	sort.Slice(moved, func(i, j int) bool { return moved[i].id < moved[j].id })
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -143,6 +115,37 @@ func (s *Store) UpsertBinding(ctx context.Context, b *domain.ResourceBinding) er
 	if err != nil {
 		return err
 	}
+	// Select after locking/replacing the binding rows. Inferred automation
+	// saves take the same binding row lock, so a save that raced with this
+	// takeover either lands before this read or resolves the new connection.
+	var moved []automationMove
+	if len(previous) > 0 {
+		automations, err := listAutomationsExec(ctx, tx, b.WorkspaceID)
+		if err != nil {
+			return fmt.Errorf("takeover: list automations: %w", err)
+		}
+		for _, automation := range automations {
+			if automation.Schedule != "" || !automation.ConnectionInferred || automation.Provider != b.Provider || automation.ConnectionID == "" {
+				continue
+			}
+			for _, prior := range previous {
+				if automation.ConnectionID != prior.ConnectionID {
+					continue
+				}
+				if automation.Instance == "" || !domain.InstanceCovers(prior.ExternalID, automation.Instance) {
+					continue
+				}
+				// A broader automation (for example the whole owner) still
+				// covers resources that remain on the old connection.
+				if automation.Instance != prior.ExternalID && domain.InstanceCovers(automation.Instance, prior.ExternalID) {
+					continue
+				}
+				moved = append(moved, automationMove{id: automation.ID, connectionID: automation.ConnectionID, instance: automation.Instance})
+				break
+			}
+		}
+	}
+	sort.Slice(moved, func(i, j int) bool { return moved[i].id < moved[j].id })
 	for _, move := range moved {
 		// Lock the automation row and check active runs in the same transaction.
 		// Run creation takes the same row lock, so a run cannot be inserted

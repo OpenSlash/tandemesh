@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -97,7 +98,10 @@ func eventWithinHookScope(ad *integration.Integration, ev integration.Event, sco
 		}
 	}
 	if target == "" {
-		return true
+		// Harmless skipped events may have no target; an actionable scoped
+		// event without a repository/project must not fall back to the
+		// connection's default binding.
+		return ev.Kind == "skip"
 	}
 	return domain.InstanceCovers(scope, target)
 }
@@ -491,6 +495,27 @@ func (s *Server) startAutomationRun(ctx context.Context, automation *domain.Auto
 		return "", "", "", err
 	}
 	if !claimed {
+		if in.polled {
+			runID, err := s.store.IdempotencyRunID(ctx, key)
+			if err != nil {
+				return "", "", "", err
+			}
+			if runID != "" {
+				return "deduped", "", "", nil
+			}
+			if task != nil && !in.polledComment {
+				found, err := s.store.HasAutomationRunForRevision(ctx, automation.ID, task.ID, work.Revision, automation.GroupID)
+				if err != nil {
+					return "", "", "", err
+				}
+				if found {
+					return "deduped", "", "", nil
+				}
+			}
+			// The claim is held by another delivery that has not recorded a
+			// run yet; do not acknowledge the polled revision as handled.
+			return "", "", "", fmt.Errorf("automation %s: revision claim is still pending", automation.ID)
+		}
 		return "deduped", "", "", nil
 	}
 	release := func() {
@@ -498,11 +523,32 @@ func (s *Server) startAutomationRun(ctx context.Context, automation *domain.Auto
 			s.log.Warn("release automation claim", "key", key, "err", err)
 		}
 	}
-	if automation.GroupID != "" {
-		status, reason, runID, err := s.handEventToGroup(ctx, automation, in, task, eventPrompt, remote)
+	markAccepted := func(runID string) {
+		if runID == "" {
+			runID = "started"
+		}
+		if err := s.store.SetIdempotencyRunID(ctx, key, runID); err != nil {
+			s.log.Warn("record automation run id", "key", key, "run", runID, "err", err)
+		}
+	}
+	if automation.ConnectionID != "" {
+		current, err := s.store.GetAutomation(ctx, automation.ID)
 		if err != nil {
 			release()
+			return "", "", "", err
 		}
+		if current == nil || current.ConnectionID != automation.ConnectionID {
+			release()
+			return "dropped", "CONNECTION_CHANGED", "", nil
+		}
+	}
+	if automation.GroupID != "" {
+		status, reason, runID, err := s.handEventToGroup(ctx, automation, in, task, eventPrompt, remote)
+		if err != nil || status == "dropped" {
+			release()
+			return status, reason, runID, err
+		}
+		markAccepted(runID)
 		return status, reason, runID, err
 	}
 	agentID := automation.AgentID
@@ -537,15 +583,20 @@ func (s *Server) startAutomationRun(ctx context.Context, automation *domain.Auto
 			return "", "", "", err
 		}
 		run, err := s.newTaskRun(ctx, task, agentID, "", repo, base, "", "", prompt, taskRunOptions{
-			AutomationID: automation.ID,
-			Priority:     automation.Priority,
-			Work:         &work,
-			Snapshot:     &in.snap,
+			AutomationID:         automation.ID,
+			Priority:             automation.Priority,
+			Work:                 &work,
+			Snapshot:             &in.snap,
+			ExpectedConnectionID: automation.ConnectionID,
 		})
 		if err != nil {
 			release()
+			if errors.Is(err, store.ErrAutomationConnectionChanged) {
+				return "dropped", "CONNECTION_CHANGED", "", nil
+			}
 			return "", "", "", err
 		}
+		markAccepted(run.ID)
 		// A task no one has taken goes to the agent the automation hands it to.
 		if task.AssigneeAgentID == "" && task.AssigneeGroupID == "" {
 			if err := s.store.SetTaskAssignee(ctx, task.ID, agentID); err != nil {
@@ -574,10 +625,14 @@ func (s *Server) startAutomationRun(ctx context.Context, automation *domain.Auto
 		Prompt:       prompt,
 		CreatedAt:    time.Now().UTC(),
 	}
-	if err := s.store.CreateRun(ctx, run); err != nil {
+	if err := s.store.CreateRunForAutomationConnection(ctx, run, automation.ConnectionID); err != nil {
 		release()
+		if errors.Is(err, store.ErrAutomationConnectionChanged) {
+			return "dropped", "CONNECTION_CHANGED", "", nil
+		}
 		return "", "", "", err
 	}
+	markAccepted(id)
 	_, _ = s.store.AppendEvent(ctx, id, domain.EventRunCreated, map[string]any{
 		"provider": automation.Provider,
 		"url":      work.URL,

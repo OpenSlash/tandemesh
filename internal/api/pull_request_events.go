@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"slices"
@@ -207,14 +208,18 @@ func (s *Server) pullRequestRun(ctx context.Context, a *domain.Automation, repo 
 			return "", fmt.Errorf("prompt for %s#%d: %w", repo, pr.Number, err)
 		}
 		run, err := s.newTaskRun(ctx, task, a.AgentID, "", clone, base, branch, "", taskPrompt, taskRunOptions{
-			AutomationID:   a.ID,
-			Priority:       a.Priority,
-			PreserveStatus: true,
-			Work:           &work,
-			Snapshot:       &snap,
+			AutomationID:         a.ID,
+			Priority:             a.Priority,
+			PreserveStatus:       true,
+			Work:                 &work,
+			Snapshot:             &snap,
+			ExpectedConnectionID: a.ConnectionID,
 		})
 		if err != nil {
 			release()
+			if errors.Is(err, store.ErrAutomationConnectionChanged) {
+				return "", nil
+			}
 			return "", fmt.Errorf("start run for %s#%d: %w", repo, pr.Number, err)
 		}
 		if task.AssigneeAgentID == "" && task.AssigneeGroupID == "" {
@@ -235,8 +240,11 @@ func (s *Server) pullRequestRun(ctx context.Context, a *domain.Automation, repo 
 		AutomationID: a.ID, AgentID: a.AgentID, Status: domain.RunQueued, Priority: a.Priority,
 		Repo: clone, Base: base, Branch: branch, Prompt: prompt, CreatedAt: time.Now().UTC(),
 	}
-	if err := s.store.CreateRun(ctx, run); err != nil {
+	if err := s.store.CreateRunForAutomationConnection(ctx, run, a.ConnectionID); err != nil {
 		release()
+		if errors.Is(err, store.ErrAutomationConnectionChanged) {
+			return "", nil
+		}
 		return "", fmt.Errorf("start run for %s#%d: %w", repo, pr.Number, err)
 	}
 	_, _ = s.store.AppendEvent(ctx, id, domain.EventRunCreated, map[string]any{

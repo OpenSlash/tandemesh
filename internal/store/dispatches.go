@@ -32,7 +32,7 @@ func (s *Store) CreateDispatch(ctx context.Context, task *domain.Task, runID, ag
 
 // CreateRunWithDispatch inserts a queued run and its first dispatch in one
 // transaction, so a dispatch failure cannot leave schedulable work behind.
-func (s *Store) CreateRunWithDispatch(ctx context.Context, r *domain.Run, task *domain.Task, attempt int) (*domain.Dispatch, error) {
+func (s *Store) CreateRunWithDispatch(ctx context.Context, r *domain.Run, task *domain.Task, attempt int, expectedConnectionID string) (*domain.Dispatch, error) {
 	if attempt <= 0 {
 		attempt = 1
 	}
@@ -46,6 +46,9 @@ func (s *Store) CreateRunWithDispatch(ctx context.Context, r *domain.Run, task *
 	}
 	defer func() { _ = tx.Rollback() }()
 	if err := lockAutomationForRun(ctx, tx, r.AutomationID); err != nil {
+		return nil, err
+	}
+	if err := verifyAutomationConnection(ctx, tx, r.AutomationID, expectedConnectionID); err != nil {
 		return nil, err
 	}
 	if err := insertRun(ctx, tx, r); err != nil {

@@ -81,6 +81,42 @@ func TestVerifyWebhookSelectsPerHookSecret(t *testing.T) {
 	}
 }
 
+func TestVerifyWebhookPrefersScopedSecret(t *testing.T) {
+	body := []byte(`{"zen":"keep it logically awesome"}`)
+	st, err := store.Open(filepath.Join(t.TempDir(), "both-secrets.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if err := st.Migrate(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	vault := testVault(t, st,
+		integration.Credential{Provider: "github", Subject: "webhook:conn", AccessToken: "connection-secret"},
+		integration.Credential{Provider: "github", Subject: "webhook:conn:acme/api", AccessToken: "hook-secret"},
+		integration.Credential{Provider: "github", Subject: "webhook-hooks:conn", AccessToken: "1"},
+	)
+	reg := integration.NewRegistry()
+	if err := reg.Register(github.New("")); err != nil {
+		t.Fatal(err)
+	}
+	srv := New(config.Config{WebhookRequireSecret: true}, st, nil, hub.New(), reg, vault, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	ad, _ := reg.Get("github")
+	signed := func(secret, target string) *http.Request {
+		req := httptest.NewRequest(http.MethodPost, target, nil)
+		mac := hmac.New(sha256.New, []byte(secret))
+		mac.Write(body)
+		req.Header.Set("X-Hub-Signature-256", "sha256="+hex.EncodeToString(mac.Sum(nil)))
+		return req
+	}
+	if scope, err := srv.verifyWebhook(t.Context(), "github", "conn", ad.Webhook, signed("hook-secret", "/webhooks/github/conn?hook=acme%2Fapi"), body); err != nil || scope != "acme/api" {
+		t.Fatalf("scoped delivery with both secrets: scope=%q err=%v", scope, err)
+	}
+	if scope, err := srv.verifyWebhook(t.Context(), "github", "conn", ad.Webhook, signed("connection-secret", "/webhooks/github/conn"), body); err != nil || scope != "" {
+		t.Fatalf("unscoped delivery: scope=%q err=%v", scope, err)
+	}
+}
+
 func TestVerifyWebhookRejectsUnreadableSecret(t *testing.T) {
 	st, err := store.Open(filepath.Join(t.TempDir(), "bad-secret.db"))
 	if err != nil {
@@ -184,5 +220,11 @@ func TestEventWithinHookScope(t *testing.T) {
 	ev := integration.Event{Push: &integration.PushEvent{Repo: "acme/api"}}
 	if !eventWithinHookScope(ad, ev, "acme/api") || eventWithinHookScope(ad, ev, "acme/other") {
 		t.Fatal("push scope check failed")
+	}
+	if eventWithinHookScope(ad, integration.Event{Kind: "opened"}, "acme/api") {
+		t.Fatal("empty actionable target accepted")
+	}
+	if !eventWithinHookScope(ad, integration.Event{Kind: "skip"}, "acme/api") {
+		t.Fatal("skipped event rejected")
 	}
 }

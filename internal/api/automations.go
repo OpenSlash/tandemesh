@@ -193,7 +193,12 @@ func (s *Server) updateAutomation(w http.ResponseWriter, r *http.Request) {
 		a.ConnectionID = req.ConnectionID
 		a.ConnectionInferred = false
 	} else if a.ConnectionID == "" || a.Provider != oldProvider || a.Instance != oldInstance {
-		a.ConnectionID = s.automationConnectionID(r.Context(), a.WorkspaceID, a.Provider, a.Instance)
+		connectionID, err := s.automationConnectionID(r.Context(), a.WorkspaceID, a.Provider, a.Instance)
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+			return
+		}
+		a.ConnectionID = connectionID
 		a.ConnectionInferred = a.ConnectionID != ""
 	}
 	if a.Schedule != "" {
@@ -308,7 +313,12 @@ func (s *Server) createEventAutomation(w http.ResponseWriter, r *http.Request, r
 	connectionID := req.ConnectionID
 	inferred := false
 	if connectionID == "" {
-		connectionID = s.automationConnectionID(r.Context(), req.WorkspaceID, req.Provider, derefString(req.Instance))
+		resolved, err := s.automationConnectionID(r.Context(), req.WorkspaceID, req.Provider, derefString(req.Instance))
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+			return
+		}
+		connectionID = resolved
 		inferred = connectionID != ""
 	}
 	automation := &domain.Automation{
@@ -329,15 +339,18 @@ func (s *Server) createEventAutomation(w http.ResponseWriter, r *http.Request, r
 // automationConnectionID finds the connection a project binding uses, so an
 // event automation created by the UI/MCP (which may not name a connection) is
 // reachable from the connection's webhook.
-func (s *Server) automationConnectionID(ctx context.Context, workspaceID, provider, instance string) string {
+func (s *Server) automationConnectionID(ctx context.Context, workspaceID, provider, instance string) (string, error) {
 	if provider == "" || strings.TrimSpace(instance) == "" {
-		return ""
+		return "", nil
 	}
-	binding, err := s.store.FindBinding(ctx, provider, strings.TrimSpace(instance))
-	if err != nil || binding == nil || binding.WorkspaceID != workspaceID {
-		return ""
+	binding, err := s.store.FindBindingForWorkspace(ctx, workspaceID, provider, strings.TrimSpace(instance))
+	if err != nil {
+		return "", err
 	}
-	return binding.ConnectionID
+	if binding == nil {
+		return "", nil
+	}
+	return binding.ConnectionID, nil
 }
 
 // automationExecutor checks who takes an automation: a group when groupId

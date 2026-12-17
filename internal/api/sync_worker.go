@@ -203,9 +203,22 @@ func (s *Server) syncBinding(ctx context.Context, conn *domain.Connection, ad *i
 			}
 		}
 		existing, _ := s.store.GetTask(ctx, store.TaskID(item.Ref))
-		task, err := s.store.EnsureTaskIn(ctx, workspaceID, item.Ref, snap)
+		markerKey := ""
+		if !baseline && existing == nil {
+			markerKey = "poll-issue-kind:" + store.TaskID(item.Ref) + ":" + item.Ref.Revision
+		}
+		task, created, err := s.store.EnsureTaskInWithMarker(ctx, workspaceID, item.Ref, snap, markerKey)
 		if err != nil {
-			continue
+			cursor.LastError = err.Error()
+			cursor.LastSyncedAt = time.Now().UTC()
+			_ = s.store.SaveBindingSyncCursor(ctx, cursor)
+			_ = s.store.SetBindingSyncState(ctx, binding.ID, cursor.LastSyncedAt, cursor.LastError)
+			s.log.Warn("ensure synced task", "binding", binding.ID, "err", err)
+			dispatchFailed = true
+			break
+		}
+		if markerKey != "" && created {
+			pendingKindKeys = append(pendingKindKeys, markerKey)
 		}
 		s.applyPlatformState(ctx, task, snap, stateMap, conflict)
 		attachments := make([]*domain.TaskAttachment, 0, len(item.Attachments))
@@ -220,21 +233,6 @@ func (s *Server) syncBinding(ctx context.Context, conn *domain.Connection, ad *i
 		_ = s.store.ReplaceTaskAttachments(ctx, task.ID, conn.Provider, "issue", attachments)
 		// Replace the provider's standard keys while keeping custom fields.
 		_ = s.syncTaskFields(ctx, task.ID, conn.Provider, item.Fields)
-		if !baseline && existing == nil {
-			// Record the created classification before comment sync can fail,
-			// and keep it until the batch cursor commits.
-			kindKey := "poll-issue-kind:" + task.ID + ":" + item.Ref.Revision
-			if _, err := s.store.ClaimIdempotency(ctx, kindKey, task.ID); err != nil {
-				cursor.LastError = err.Error()
-				cursor.LastSyncedAt = time.Now().UTC()
-				_ = s.store.SaveBindingSyncCursor(ctx, cursor)
-				_ = s.store.SetBindingSyncState(ctx, binding.ID, cursor.LastSyncedAt, cursor.LastError)
-				s.log.Warn("record polled issue kind", "binding", binding.ID, "task", task.ID, "err", err)
-				dispatchFailed = true
-				break
-			}
-			pendingKindKeys = append(pendingKindKeys, kindKey)
-		}
 		if err := s.syncBindingComments(ctx, ad, cred, task, item.Ref, snap, cursor.CommentAutomationSince, commentAutomations); err != nil {
 			cursor.LastError = err.Error()
 			cursor.LastSyncedAt = time.Now().UTC()
@@ -246,7 +244,7 @@ func (s *Server) syncBinding(ctx context.Context, conn *domain.Connection, ad *i
 		}
 		auto := s.applyAssignmentRules(ctx, task)
 		if auto == nil && !baseline {
-			kindKey, err := s.dispatchPolledIssueAutomations(ctx, conn, workspaceID, task, item, existing == nil)
+			kindKey, err := s.dispatchPolledIssueAutomations(ctx, conn, workspaceID, task, item, created)
 			if err != nil {
 				// Leave the cursor before this item so the failed trigger is
 				// retried; tasks already synced are idempotent to re-observe.

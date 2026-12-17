@@ -41,6 +41,8 @@ func (s *Server) mergeConnection(w http.ResponseWriter, r *http.Request) {
 	if automations, err := s.store.ListConnectionAutomations(r.Context(), source.ID); err == nil {
 		for _, a := range automations {
 			a.ConnectionID = target.ID
+			// The merge deliberately assigns the successor connection.
+			a.ConnectionInferred = false
 			_ = s.store.UpsertAutomation(r.Context(), a)
 		}
 	}

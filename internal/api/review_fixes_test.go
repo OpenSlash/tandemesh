@@ -242,6 +242,12 @@ func TestReviewBindingTakeoverMigratesOnlyInferredExactAutomations(t *testing.T)
 	}); err != nil {
 		t.Fatal(err)
 	}
+	if err := st.UpsertBinding(ctx, &domain.ResourceBinding{
+		ID: "bind_owner", WorkspaceID: "ws_default", ConnectionID: "conn_a",
+		Provider: "github", ExternalID: "acme", Enabled: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
 	makeAuto := func(id, instance, connectionID string, inferred bool) *domain.Automation {
 		return &domain.Automation{
 			ID: id, WorkspaceID: "ws_default", Provider: "github", Instance: instance,
@@ -286,6 +292,15 @@ func TestReviewBindingTakeoverMigratesOnlyInferredExactAutomations(t *testing.T)
 	copied, err := st.GetBindingSyncCursor(ctx, "conn_b", "bind_a")
 	if err != nil || copied == nil || !copied.Cursor.Equal(cursorAt) || copied.LastError != "pending trigger" {
 		t.Fatalf("migrated cursor = %+v err=%v", copied, err)
+	}
+	// An inferred save racing or following the takeover resolves the current
+	// binding connection instead of keeping the stale one it read earlier.
+	late := makeAuto("auto_late", "acme/api", "conn_a", true)
+	if err := st.UpsertAutomation(ctx, late); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := st.GetAutomation(ctx, "auto_late"); got == nil || got.ConnectionID != "conn_b" {
+		t.Fatalf("late inferred automation = %+v", got)
 	}
 }
 
@@ -439,6 +454,112 @@ func TestReviewCreatedMarkerSurvivesCommentFailure(t *testing.T) {
 	runs, _ := st.ListRuns(ctx, "ws_default", "", 10)
 	if len(runs) != 1 || runs[0].AutomationID != "auto_created_retry" {
 		t.Fatalf("created automation after comment recovery = %+v", runs)
+	}
+}
+
+func TestReviewStaleAutomationEventDropped(t *testing.T) {
+	st := reviewStore(t)
+	ctx := t.Context()
+	if err := st.UpsertBinding(ctx, &domain.ResourceBinding{
+		ID: "bind_a", WorkspaceID: "ws_default", ConnectionID: "conn_a",
+		Provider: "github", ExternalID: "acme/api", Enabled: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpsertAutomation(ctx, &domain.Automation{
+		ID: "auto_stale", WorkspaceID: "ws_default", Provider: "github", Instance: "acme/api",
+		ConnectionID: "conn_a", ConnectionInferred: true, AgentID: "claude",
+		TriggerKind: domain.TriggerAny, Enabled: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	task, err := st.EnsureTaskIn(ctx, "ws_default", domain.WorkRef{Provider: "github", Instance: "acme/api", Type: "issue", ID: "5", Revision: "r1"}, domain.Snapshot{Title: "Fix"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Move the project and automation to conn_b before the predecessor event is
+	// admitted.
+	if err := st.UpsertBinding(ctx, &domain.ResourceBinding{
+		ID: "bind_b", WorkspaceID: "ws_default", ConnectionID: "conn_b",
+		Provider: "github", ExternalID: "acme/api", Enabled: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	srv := New(config.Config{}, st, nil, hub.New(), testRegistry(), nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	stale := &domain.Automation{
+		ID: "auto_stale", WorkspaceID: "ws_default", Provider: "github", Instance: "acme/api",
+		ConnectionID: "conn_a", ConnectionInferred: true, AgentID: "claude",
+		TriggerKind: domain.TriggerAny, Enabled: true,
+	}
+	in := inboundEvent{
+		ev:   integration.Event{Kind: "updated", Actor: "alice"},
+		work: domain.WorkRef{Provider: "github", Instance: "acme/api", Type: "issue", ID: "5", Revision: "r1"},
+		snap: domain.Snapshot{Title: "Fix"}, delivery: "d1",
+	}
+	status, reason, runID, err := srv.startAutomationRun(ctx, stale, in, task, "")
+	if err != nil || status != "dropped" || reason != "CONNECTION_CHANGED" || runID != "" {
+		t.Fatalf("stale event: status=%q reason=%q run=%q err=%v", status, reason, runID, err)
+	}
+	if runs, _ := st.ListRuns(ctx, "ws_default", "", 10); len(runs) != 0 {
+		t.Fatalf("stale event created runs: %+v", runs)
+	}
+	// The atomic admission guard also rejects a stale expected connection.
+	if _, err := srv.newTaskRun(ctx, task, "claude", "", "", "main", "", "", "x", taskRunOptions{
+		AutomationID: "auto_stale", ExpectedConnectionID: "conn_a",
+	}); !errors.Is(err, store.ErrAutomationConnectionChanged) {
+		t.Fatalf("stale admission err = %v", err)
+	}
+}
+
+func TestReviewPolledHeldClaimKeepsCursor(t *testing.T) {
+	st := reviewStore(t)
+	ctx := t.Context()
+	reg := testRegistry()
+	gh, _ := reg.Get("github")
+	reader := &issuePollReader{}
+	gh.Reader = reader
+	if err := st.UpsertConnection(ctx, &domain.Connection{ID: "conn_gh", Provider: "github", Enabled: true, Status: domain.ConnectionConnected}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpsertBinding(ctx, &domain.ResourceBinding{
+		ID: "bind_gh", WorkspaceID: "ws_default", ConnectionID: "conn_gh",
+		Provider: "github", ExternalID: "acme/api", Enabled: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpsertAutomation(ctx, &domain.Automation{
+		ID: "auto_claim", WorkspaceID: "ws_default", Provider: "github", Instance: "acme/api",
+		ConnectionID: "conn_gh", AgentID: "claude", TriggerKind: domain.TriggerAny,
+		Prompt: "Run.", Enabled: true, CreatedAt: time.Now().Add(-time.Hour),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	srv := New(config.Config{WebhookDebounce: time.Minute}, st, nil, hub.New(), reg, testVault(t, st, integration.Credential{Provider: "github", Subject: "conn_gh", AccessToken: "tok"}), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	srv.SyncConnections(ctx) // baseline
+	now := time.Now().UTC().Truncate(time.Millisecond)
+	reader.items = []integration.WorkItem{{
+		Ref:   domain.WorkRef{Provider: "github", Instance: "acme/api", Type: "issue", ID: "91", Revision: "r1"},
+		Title: "Held claim", Updated: now,
+	}}
+	// Simulate a webhook that claimed the revision but has not admitted a run.
+	claimKey := "auto_claim:event:github:acme/api:issue:91:r1"
+	if ok, err := st.ClaimIdempotency(ctx, claimKey, ""); err != nil || !ok {
+		t.Fatalf("seed claim: ok=%v err=%v", ok, err)
+	}
+	srv.SyncConnections(ctx)
+	cursor, _ := st.GetBindingSyncCursor(ctx, "conn_gh", "bind_gh")
+	if cursor == nil || cursor.LastError == "" || !cursor.Cursor.IsZero() {
+		t.Fatalf("cursor after held claim = %+v", cursor)
+	}
+	if runs, _ := st.ListRuns(ctx, "ws_default", "", 10); len(runs) != 0 {
+		t.Fatalf("held claim started runs: %+v", runs)
+	}
+	if err := st.ReleaseIdempotency(ctx, claimKey); err != nil {
+		t.Fatal(err)
+	}
+	srv.SyncConnections(ctx)
+	if runs, _ := st.ListRuns(ctx, "ws_default", "", 10); len(runs) != 1 {
+		t.Fatalf("runs after claim released = %+v", runs)
 	}
 }
 
