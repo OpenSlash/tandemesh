@@ -244,7 +244,7 @@ func (s *Server) pullRequestRun(ctx context.Context, a *domain.Automation, repo 
 		AutomationID: a.ID, AgentID: a.AgentID, Status: domain.RunQueued, Priority: a.Priority,
 		Repo: clone, Base: base, Branch: branch, Prompt: prompt, CreatedAt: time.Now().UTC(),
 	}
-	if err := s.store.CreateRunForAutomationConnection(ctx, run, a.ConnectionID, true); err != nil {
+	if err := s.store.CreateRunForAutomationConnection(ctx, run, a.ConnectionID, true, "", ""); err != nil {
 		release()
 		if errors.Is(err, store.ErrAutomationConnectionChanged) {
 			return "", nil

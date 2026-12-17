@@ -30,8 +30,8 @@ import (
 )
 
 // Protocol is the current wire protocol version. Version 2 changes FieldUpdate
-// to a values map; the plane still accepts version 1 plugins and disables only
-// the incompatible fields.update slot for them.
+// to a values map; the plane still accepts version 1 plugins and translates
+// field updates back to the legacy payload for them.
 const Protocol = 2
 
 // AddrEnv names the socket a plugin listens on, as unix:<path>.
@@ -129,7 +129,7 @@ type params struct {
 	Request  *request                  `json:"request,omitempty"`
 	Project  string                    `json:"project,omitempty"`
 	StartAt  int                       `json:"startAt,omitempty"`
-	Update   *integration.FieldUpdate  `json:"update,omitempty"`
+	Update   json.RawMessage           `json:"update,omitempty"`
 	File     *integration.Attachment   `json:"file,omitempty"`
 }
 

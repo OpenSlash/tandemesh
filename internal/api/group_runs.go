@@ -204,13 +204,13 @@ const memoryHint = "\nIf you learned something the team should remember on futur
 // startGroupRun hands a task to a group. The group becomes the task's
 // executor; its lead decides who works on it.
 func (s *Server) startGroupRun(ctx context.Context, task *domain.Task, groupID, repo string) (*domain.GroupRun, error) {
-	return s.startGroupRunWithAutomation(ctx, task, groupID, repo, "", "", "", false)
+	return s.startGroupRunWithAutomation(ctx, task, groupID, repo, "", "", "", "", "", false)
 }
 
 // startGroupRunWithAutomation records automation ownership on the group run
 // and, when check is set, verifies the automation's connection under its row
 // lock before admitting the run.
-func (s *Server) startGroupRunWithAutomation(ctx context.Context, task *domain.Task, groupID, repo, automationID, expectedConnectionID, revision string, check bool) (*domain.GroupRun, error) {
+func (s *Server) startGroupRunWithAutomation(ctx context.Context, task *domain.Task, groupID, repo, automationID, expectedConnectionID, revision, claimKey, claimToken string, check bool) (*domain.GroupRun, error) {
 	t, err := s.loadTeam(ctx, groupID)
 	if err != nil {
 		return nil, err
@@ -242,10 +242,12 @@ func (s *Server) startGroupRunWithAutomation(ctx context.Context, task *domain.T
 		}
 		repo = checkout.Repo
 	}
-	if err := s.store.SetTaskAssigneeGroup(ctx, task.ID, groupID); err != nil {
-		return nil, err
+	if !check {
+		if err := s.store.SetTaskAssigneeGroup(ctx, task.ID, groupID); err != nil {
+			return nil, err
+		}
+		task.AssigneeGroupID, task.AssigneeAgentID = groupID, ""
 	}
-	task.AssigneeGroupID, task.AssigneeAgentID = groupID, ""
 	gr := &domain.GroupRun{
 		WorkspaceID: task.WorkspaceID, GroupID: groupID, TaskID: task.ID,
 		AutomationID: automationID, Revision: revision, Status: domain.GroupRunRunning, Repo: repo, Flow: flow,
@@ -257,12 +259,16 @@ func (s *Server) startGroupRunWithAutomation(ctx context.Context, task *domain.T
 	}
 	var createErr error
 	if check {
-		createErr = s.store.CreateGroupRunForAutomation(ctx, gr, expectedConnectionID)
+		createErr = s.store.CreateGroupRunForAutomation(ctx, gr, expectedConnectionID, claimKey, claimToken)
 	} else {
 		createErr = s.store.CreateGroupRun(ctx, gr)
 	}
 	if createErr != nil {
 		return nil, createErr
+	}
+	if check {
+		task.AssigneeGroupID, task.AssigneeAgentID = groupID, ""
+		clearLocalTaskMember(task)
 	}
 	// A fresh start answers the item for the group that stopped before.
 	if err := s.store.CloseNotification(ctx, groupFailedKey(task.ID)); err != nil {

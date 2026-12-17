@@ -32,7 +32,7 @@ func (s *Store) CreateDispatch(ctx context.Context, task *domain.Task, runID, ag
 
 // CreateRunWithDispatch inserts a queued run and its first dispatch in one
 // transaction, so a dispatch failure cannot leave schedulable work behind.
-func (s *Store) CreateRunWithDispatch(ctx context.Context, r *domain.Run, task *domain.Task, attempt int, expectedConnectionID string, checkConnection bool) (*domain.Dispatch, error) {
+func (s *Store) CreateRunWithDispatch(ctx context.Context, r *domain.Run, task *domain.Task, attempt int, expectedConnectionID string, checkConnection bool, claimKey, claimToken string) (*domain.Dispatch, error) {
 	if attempt <= 0 {
 		attempt = 1
 	}
@@ -49,6 +49,9 @@ func (s *Store) CreateRunWithDispatch(ctx context.Context, r *domain.Run, task *
 		return nil, err
 	}
 	if err := verifyAutomationConnection(ctx, tx, r.AutomationID, expectedConnectionID, checkConnection); err != nil {
+		return nil, err
+	}
+	if err := acceptAutomationClaim(ctx, tx, claimKey, claimToken, r.ID); err != nil {
 		return nil, err
 	}
 	if err := insertRun(ctx, tx, r); err != nil {
@@ -238,7 +241,14 @@ func (s *Store) CompleteDispatch(ctx context.Context, id, taskID, outcome, resul
 		updated_at_ms = ?, ended_at_ms = ? WHERE id = ?`, status, strings.ToLower(outcome), result, string(filesJSON), ms(now), ms(now), id); err != nil {
 		return nil, nil, err
 	}
-	if !preserveTaskStatus {
+	if preserveTaskStatus {
+		// Keep the closed PR task's status and completion time, but still
+		// record whether the dispatch completed or failed.
+		if _, err := tx.ExecContext(ctx, `UPDATE tasks SET execution_state = ?, updated_at_ms = ? WHERE id = ?`,
+			execState, ms(now), d.TaskID); err != nil {
+			return nil, nil, err
+		}
+	} else {
 		if _, err := tx.ExecContext(ctx, `UPDATE tasks SET status = ?, execution_state = ?, done_at_ms = ?, updated_at_ms = ? WHERE id = ?`,
 			taskStatus, execState, func() any {
 				if taskStatus == domain.TaskDone {

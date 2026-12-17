@@ -417,11 +417,11 @@ func (s *Store) CreateRun(ctx context.Context, r *domain.Run) error {
 
 // CreateRunForAutomationConnection inserts a run only if the automation still
 // belongs to the connection that selected the event.
-func (s *Store) CreateRunForAutomationConnection(ctx context.Context, r *domain.Run, expectedConnectionID string, checkConnection bool) error {
-	if !checkConnection {
+func (s *Store) CreateRunForAutomationConnection(ctx context.Context, r *domain.Run, expectedConnectionID string, checkConnection bool, claimKey, claimToken string) error {
+	if !checkConnection && claimKey == "" {
 		return s.CreateRun(ctx, r)
 	}
-	if r.AutomationID == "" {
+	if checkConnection && r.AutomationID == "" {
 		return fmt.Errorf("%w: run has no automation", ErrAutomationConnectionChanged)
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -430,10 +430,15 @@ func (s *Store) CreateRunForAutomationConnection(ctx context.Context, r *domain.
 	}
 	// Best-effort rollback after a failed insert or commit.
 	defer func() { _ = tx.Rollback() }()
-	if err := lockAutomationForRun(ctx, tx, r.AutomationID); err != nil {
-		return err
+	if r.AutomationID != "" {
+		if err := lockAutomationForRun(ctx, tx, r.AutomationID); err != nil {
+			return err
+		}
 	}
 	if err := verifyAutomationConnection(ctx, tx, r.AutomationID, expectedConnectionID, checkConnection); err != nil {
+		return err
+	}
+	if err := acceptAutomationClaim(ctx, tx, claimKey, claimToken, r.ID); err != nil {
 		return err
 	}
 	if err := insertRun(ctx, tx, r); err != nil {
@@ -452,9 +457,39 @@ func lockAutomationForRun(ctx context.Context, tx *sql.Tx, automationID string) 
 	return err
 }
 
+// lockWorkspaceScope serializes binding changes with inferred automation
+// saves in one workspace, including first-time binding creation where no
+// binding row exists yet to lock.
+func lockWorkspaceScope(ctx context.Context, tx *sql.Tx, workspaceID string) error {
+	if workspaceID == "" {
+		workspaceID = "ws_default"
+	}
+	_, err := tx.ExecContext(ctx, `UPDATE workspaces SET name = name WHERE id = ?`, workspaceID)
+	return err
+}
+
 // ErrAutomationConnectionChanged rejects admission of an event selected for an
 // automation that a binding takeover has since moved to another connection.
 var ErrAutomationConnectionChanged = errors.New("automation connection changed before run admission")
+
+// ErrAutomationClaimLost rejects admission when another claimant replaced the
+// revision claim (for example after this claimant's lease expired).
+var ErrAutomationClaimLost = errors.New("automation claim was replaced before admission")
+
+func acceptAutomationClaim(ctx context.Context, tx *sql.Tx, key, token, runID string) error {
+	if key == "" {
+		return nil
+	}
+	res, err := tx.ExecContext(ctx, `UPDATE idempotency SET run_id = ? WHERE key = ? AND run_id = ?`, runID, key, token)
+	if err != nil {
+		return err
+	}
+	n, _ := res.RowsAffected()
+	if n != 1 {
+		return fmt.Errorf("%w: %s", ErrAutomationClaimLost, key)
+	}
+	return nil
+}
 
 func verifyAutomationConnection(ctx context.Context, tx *sql.Tx, automationID, expectedConnectionID string, checkConnection bool) error {
 	if !checkConnection {
@@ -1839,7 +1874,7 @@ func (s *Store) IdempotencyClaim(ctx context.Context, key string) (string, time.
 // recorded a run within lease, so a crashed process cannot block retries.
 func (s *Store) ReclaimIdempotency(ctx context.Context, key string, lease time.Duration) (bool, error) {
 	res, err := s.db.ExecContext(ctx, `DELETE FROM idempotency
-		WHERE key = ? AND run_id = '' AND created_ms <= ?`, key, ms(time.Now().Add(-lease)))
+		WHERE key = ? AND (run_id = '' OR run_id LIKE 'pending:%') AND created_ms <= ?`, key, ms(time.Now().Add(-lease)))
 	if err != nil {
 		return false, err
 	}
@@ -1847,9 +1882,10 @@ func (s *Store) ReclaimIdempotency(ctx context.Context, key string, lease time.D
 	return n > 0, nil
 }
 
-// SetIdempotencyRunID records the accepted run on an existing claim.
-func (s *Store) SetIdempotencyRunID(ctx context.Context, key, runID string) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE idempotency SET run_id = ? WHERE key = ?`, runID, key)
+// ReleaseIdempotencyOwner releases a claim only while this owner still holds
+// it, so a replaced claimant cannot delete its replacement's claim.
+func (s *Store) ReleaseIdempotencyOwner(ctx context.Context, key, owner string) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM idempotency WHERE key = ? AND run_id = ?`, key, owner)
 	return err
 }
 
@@ -2449,6 +2485,9 @@ func (s *Store) UpsertAutomation(ctx context.Context, a *domain.Automation) erro
 		}
 		// Best-effort rollback after a failed statement or commit.
 		defer func() { _ = tx.Rollback() }()
+		if err := lockWorkspaceScope(ctx, tx, a.WorkspaceID); err != nil {
+			return fmt.Errorf("upsert automation: lock workspace: %w", err)
+		}
 		connectionID, err := resolveInferredConnection(ctx, tx, a.WorkspaceID, a.Provider, a.Instance)
 		if err != nil {
 			return fmt.Errorf("upsert automation: resolve connection: %w", err)

@@ -287,10 +287,14 @@ func (s *server) table() map[string]handler {
 	if f, ok := find[integration.FieldWriter](it); ok {
 		serve(slotFieldWriter, map[string]handler{
 			methodFieldUpdate: func(ctx context.Context, q params) (any, error) {
-				if q.Update == nil {
+				if len(q.Update) == 0 {
 					return nil, errors.New("fields.update: no update")
 				}
-				return nil, f.UpdateFields(ctx, workOf(q), *q.Cred, *q.Update)
+				var update integration.FieldUpdate
+				if err := json.Unmarshal(q.Update, &update); err != nil {
+					return nil, fmt.Errorf("fields.update: %w", err)
+				}
+				return nil, f.UpdateFields(ctx, workOf(q), *q.Cred, update)
 			},
 		})
 	}

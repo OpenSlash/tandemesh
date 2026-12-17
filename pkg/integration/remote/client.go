@@ -48,7 +48,7 @@ func handshake(ctx context.Context, conn *grpc.ClientConn) (*integration.Integra
 	for _, slot := range init.Slots {
 		p.slots[slot] = true
 	}
-	applyProtocolCompatibility(p, init.Protocol)
+	p.protocol = init.Protocol
 	it := &integration.Integration{Manifest: init.Manifest}
 	// One proxy serves every slot, as an in-tree adapter usually does, so the
 	// core finds an optional interface on whichever slot it looks.
@@ -91,16 +91,9 @@ func handshake(ctx context.Context, conn *grpc.ClientConn) (*integration.Integra
 // proxy carries every slot method to the plugin; Implements tells the core
 // which optional interfaces the plugin really serves.
 type proxy struct {
-	c     *client
-	slots map[string]bool
-}
-
-// applyProtocolCompatibility hides slots whose payload changed in a newer
-// protocol while keeping the rest of an older plugin usable.
-func applyProtocolCompatibility(p *proxy, version int) {
-	if version < 2 {
-		delete(p.slots, slotFieldWriter)
-	}
+	c        *client
+	slots    map[string]bool
+	protocol int
 }
 
 func (p *proxy) Implements(target any) bool {
@@ -363,7 +356,42 @@ func (p *proxy) ListFieldMetadata(ctx context.Context, cr integration.Credential
 }
 
 func (p *proxy) UpdateFields(ctx context.Context, ref domain.WorkRef, cr integration.Credential, update integration.FieldUpdate) error {
-	return p.c.call(ctx, methodFieldUpdate, params{Cred: cred(cr), Work: &ref, Update: &update}, nil)
+	payload := any(update)
+	if p.protocol > 0 && p.protocol < 2 {
+		payload = legacyFieldUpdate(update)
+	}
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return err
+	}
+	return p.c.call(ctx, methodFieldUpdate, params{Cred: cred(cr), Work: &ref, Update: raw}, nil)
+}
+
+// legacyFieldUpdate translates the protocol-2 values map to the field update
+// payload protocol-1 plugins expect.
+func legacyFieldUpdate(update integration.FieldUpdate) map[string]any {
+	first := func(key string) string {
+		if values := update.Values[key]; len(values) > 0 {
+			return values[0]
+		}
+		return ""
+	}
+	custom := map[string]string{}
+	for key, values := range update.Values {
+		switch key {
+		case "priority", "components", "fixVersions":
+			continue
+		}
+		if len(values) > 0 {
+			custom[key] = values[0]
+		}
+	}
+	return map[string]any{
+		"priority":     first("priority"),
+		"components":   update.Values["components"],
+		"fixVersions":  update.Values["fixVersions"],
+		"customFields": custom,
+	}
 }
 
 func (p *proxy) Assign(ctx context.Context, ref domain.WorkRef, cr integration.Credential, assignee string) error {

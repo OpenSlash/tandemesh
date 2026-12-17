@@ -423,6 +423,72 @@ func TestReviewGroupRunBlocksTakeover(t *testing.T) {
 	}
 }
 
+func TestReviewGroupAdmissionRejectsWithoutAssignment(t *testing.T) {
+	st := reviewStore(t)
+	ctx := t.Context()
+	task, err := st.EnsureTaskIn(ctx, "ws_default", domain.WorkRef{Provider: "github", Instance: "acme/api", Type: "issue", ID: "77"}, domain.Snapshot{Title: "Group"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpsertAutomation(ctx, &domain.Automation{
+		ID: "auto_group_adm", WorkspaceID: "ws_default", Provider: "github", Instance: "acme/api",
+		ConnectionID: "conn_b", GroupID: "grp_adm", TriggerKind: domain.TriggerAny, Enabled: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	gr := &domain.GroupRun{
+		WorkspaceID: "ws_default", GroupID: "grp_adm", TaskID: task.ID, AutomationID: "auto_group_adm",
+		Status: domain.GroupRunRunning,
+	}
+	if err := st.CreateGroupRunForAutomation(ctx, gr, "conn_a", "", ""); !errors.Is(err, store.ErrAutomationConnectionChanged) {
+		t.Fatalf("stale group admission err = %v", err)
+	}
+	if fresh, _ := st.GetTask(ctx, task.ID); fresh == nil || fresh.AssigneeGroupID != "" {
+		t.Fatalf("rejected group admission changed assignment: %+v", fresh)
+	}
+	if err := st.CreateGroupRunForAutomation(ctx, gr, "conn_b", "", ""); err != nil {
+		t.Fatalf("valid group admission: %v", err)
+	}
+	if fresh, _ := st.GetTask(ctx, task.ID); fresh == nil || fresh.AssigneeGroupID != "grp_adm" {
+		t.Fatalf("group admission did not assign group: %+v", fresh)
+	}
+}
+
+func TestReviewClaimFencingAtomic(t *testing.T) {
+	st := reviewStore(t)
+	ctx := t.Context()
+	if err := st.UpsertAutomation(ctx, &domain.Automation{
+		ID: "auto_fence", WorkspaceID: "ws_default", Provider: "github", Instance: "acme/api",
+		ConnectionID: "conn_a", AgentID: "claude", TriggerKind: domain.TriggerAny, Enabled: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	task, err := st.EnsureTaskIn(ctx, "ws_default", domain.WorkRef{Provider: "github", Instance: "acme/api", Type: "issue", ID: "78"}, domain.Snapshot{Title: "Fence"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := "auto_fence:event:github:acme/api:issue:78:r1"
+	if ok, err := st.ClaimIdempotency(ctx, key, "pending:owner"); err != nil || !ok {
+		t.Fatalf("seed claim: ok=%v err=%v", ok, err)
+	}
+	run := &domain.Run{
+		ID: "run_fenced", WorkspaceID: "ws_default", AutomationID: "auto_fence", AgentID: "claude",
+		Work: domain.WorkRef{Provider: "github", Instance: "acme/api", Type: "issue", ID: "78", Revision: "r1"},
+	}
+	if _, err := st.CreateRunWithDispatch(ctx, run, task, 1, "conn_a", true, key, "pending:wrong"); !errors.Is(err, store.ErrAutomationClaimLost) {
+		t.Fatalf("wrong owner admission err = %v", err)
+	}
+	if runs, _ := st.ListRuns(ctx, "ws_default", "", 10); len(runs) != 0 {
+		t.Fatalf("claim-lost admission inserted runs: %+v", runs)
+	}
+	if _, err := st.CreateRunWithDispatch(ctx, run, task, 1, "conn_a", true, key, "pending:owner"); err != nil {
+		t.Fatalf("owner admission: %v", err)
+	}
+	if id, _ := st.IdempotencyRunID(ctx, key); id != "run_fenced" {
+		t.Fatalf("recorded run id = %q", id)
+	}
+}
+
 func TestReviewGroupFailureReleasesEventClaim(t *testing.T) {
 	st := reviewStore(t)
 	ctx := t.Context()
@@ -518,6 +584,13 @@ func TestReviewCreatedMarkerSurvivesCommentFailure(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	if err := st.UpsertAutomation(ctx, &domain.Automation{
+		ID: "auto_updated_retry", WorkspaceID: "ws_default", Provider: "github", Instance: "acme/api",
+		ConnectionID: "conn_gh", AgentID: "claude", TriggerKind: domain.TriggerUpdated,
+		Prompt: "Updated only.", Enabled: true, CreatedAt: time.Now().Add(-time.Hour),
+	}); err != nil {
+		t.Fatal(err)
+	}
 	srv := New(config.Config{WebhookDebounce: time.Minute}, st, nil, hub.New(), reg, testVault(t, st, integration.Credential{Provider: "github", Subject: "conn_gh", AccessToken: "tok"}), slog.New(slog.NewTextHandler(io.Discard, nil)))
 	srv.SyncConnections(ctx) // baseline with no items
 	now := time.Now().UTC().Truncate(time.Millisecond)
@@ -537,11 +610,18 @@ func TestReviewCreatedMarkerSurvivesCommentFailure(t *testing.T) {
 	reader.commentsErr = nil
 	srv.SyncConnections(ctx)
 	runs, _ := st.ListRuns(ctx, "ws_default", "", 10)
-	if len(runs) != 1 || runs[0].AutomationID != "auto_created_retry" {
+	if len(runs) != 2 {
 		t.Fatalf("created automation after comment recovery = %+v", runs)
 	}
-	if runs[0].Work.Revision != "r1" {
-		t.Fatalf("created run revision = %q, want original r1", runs[0].Work.Revision)
+	byAuto := map[string]*domain.Run{}
+	for _, run := range runs {
+		byAuto[run.AutomationID] = run
+	}
+	if run := byAuto["auto_created_retry"]; run == nil || run.Work.Revision != "r1" {
+		t.Fatalf("created run revision = %+v, want original r1", run)
+	}
+	if run := byAuto["auto_updated_retry"]; run == nil || run.Work.Revision != "r2" {
+		t.Fatalf("updated run revision = %+v, want current r2", run)
 	}
 }
 
@@ -598,14 +678,14 @@ func TestReviewStaleAutomationEventDropped(t *testing.T) {
 		t.Fatalf("stale admission err = %v", err)
 	}
 	var sessions int
-	if err := st.DB().QueryRowContext(ctx, `SELECT COUNT(*) FROM agent_sessions`).Scan(&sessions); err != nil || sessions != 0 {
-		t.Fatalf("rejected admission left %d sessions (err=%v)", sessions, err)
+	if err := st.DB().QueryRowContext(ctx, `SELECT COUNT(*) FROM agent_sessions WHERE status = 'active'`).Scan(&sessions); err != nil || sessions != 0 {
+		t.Fatalf("rejected admission left %d active sessions (err=%v)", sessions, err)
 	}
 	// An observed empty connection is checked separately from "unchecked".
 	if err := st.CreateRunForAutomationConnection(ctx, &domain.Run{
 		ID: "run_unpinned", WorkspaceID: "ws_default", AutomationID: "auto_stale",
 		Work: domain.WorkRef{Provider: "github", Instance: "acme/api", Type: "issue", ID: "5"}, AgentID: "claude",
-	}, "", true); !errors.Is(err, store.ErrAutomationConnectionChanged) {
+	}, "", true, "", ""); !errors.Is(err, store.ErrAutomationConnectionChanged) {
 		t.Fatalf("observed-empty admission err = %v", err)
 	}
 }

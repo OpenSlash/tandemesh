@@ -478,11 +478,11 @@ func (s *Server) newTaskRun(ctx context.Context, task *domain.Task, agent, role,
 		Role:         role,
 		CreatedAt:    time.Now().UTC(),
 	}
-	dispatch, err := s.store.CreateRunWithDispatch(ctx, run, task, 1, opts.ExpectedConnectionID, opts.CheckConnection)
+	dispatch, err := s.store.CreateRunWithDispatch(ctx, run, task, 1, opts.ExpectedConnectionID, opts.CheckConnection, opts.ClaimKey, opts.ClaimToken)
 	if err != nil {
 		if createdSession && session != "" {
-			if derr := s.store.DeleteUnusedAgentSession(context.WithoutCancel(ctx), session); derr != nil {
-				s.log.Warn("remove session after rejected run", "session", session, "err", derr)
+			if derr := s.store.ArchiveUnusedAgentSession(context.WithoutCancel(ctx), session); derr != nil {
+				s.log.Warn("archive session after rejected run", "session", session, "err", derr)
 			}
 		}
 		return nil, err
@@ -534,4 +534,8 @@ type taskRunOptions struct {
 	// CheckConnection also compares an observed empty connection, preventing
 	// a concurrently pinned automation from slipping through as "unchecked".
 	CheckConnection bool
+	// ClaimKey and ClaimToken fence this run's admission to the automation
+	// revision claim that selected it.
+	ClaimKey   string
+	ClaimToken string
 }

@@ -38,6 +38,9 @@ func (s *Store) UpsertBinding(ctx context.Context, b *domain.ResourceBinding) er
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if err := lockWorkspaceScope(ctx, tx, b.WorkspaceID); err != nil {
+		return fmt.Errorf("lock workspace for binding: %w", err)
+	}
 	// Re-read and lock the current binding rows inside the transaction. A
 	// concurrent takeover may have moved the resource; in that case recompute
 	// from its current owner instead of replacing from a stale snapshot.

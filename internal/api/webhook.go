@@ -52,6 +52,9 @@ type inboundEvent struct {
 	// polled marks events discovered by sync, which are already deduplicated
 	// by revision/comment id and must not be dropped by webhook burst debounce.
 	polled bool
+	// claimKey/claimToken carry the automation revision claim into admission.
+	claimKey   string
+	claimToken string
 }
 
 // readEvent verifies and parses a delivery. It answers the request itself and
@@ -498,8 +501,9 @@ func (s *Server) startAutomationRun(ctx context.Context, automation *domain.Auto
 		key = automation.ID + ":event:" + work.Provider + ":" + work.Instance + ":" + work.Type + ":" + work.ID + ":" + work.Revision
 	}
 	claimed := false
+	token := "pending:" + ulid.Make().String()
 	for attempt := 0; attempt < 3; attempt++ {
-		claimed, err = s.store.ClaimIdempotency(ctx, key, "")
+		claimed, err = s.store.ClaimIdempotency(ctx, key, token)
 		if err != nil {
 			return "", "", "", err
 		}
@@ -513,7 +517,8 @@ func (s *Server) startAutomationRun(ctx context.Context, automation *domain.Auto
 		if !exists {
 			continue
 		}
-		if runID != "" {
+		pending := runID == "" || strings.HasPrefix(runID, "pending:")
+		if !pending {
 			return "deduped", "", "", nil
 		}
 		if in.polled && task != nil && !in.polledComment {
@@ -549,18 +554,11 @@ func (s *Server) startAutomationRun(ctx context.Context, automation *domain.Auto
 	}
 	release := func() {
 		// Clean up even when the request context was canceled.
-		if err := s.store.ReleaseIdempotency(context.WithoutCancel(ctx), key); err != nil {
+		if err := s.store.ReleaseIdempotencyOwner(context.WithoutCancel(ctx), key, token); err != nil {
 			s.log.Warn("release automation claim", "key", key, "err", err)
 		}
 	}
-	markAccepted := func(runID string) {
-		if runID == "" {
-			runID = "started"
-		}
-		if err := s.store.SetIdempotencyRunID(context.WithoutCancel(ctx), key, runID); err != nil {
-			s.log.Warn("record automation run id", "key", key, "run", runID, "err", err)
-		}
-	}
+	in.claimKey, in.claimToken = key, token
 	if automation.ConnectionID != "" {
 		current, err := s.store.GetAutomation(ctx, automation.ID)
 		if err != nil {
@@ -579,13 +577,15 @@ func (s *Server) startAutomationRun(ctx context.Context, automation *domain.Auto
 			if errors.Is(err, store.ErrAutomationConnectionChanged) {
 				return "dropped", "CONNECTION_CHANGED", "", nil
 			}
+			if errors.Is(err, store.ErrAutomationClaimLost) {
+				return "dropped", "CLAIM_LOST", "", nil
+			}
 			return "", "", "", err
 		}
 		if status == "dropped" {
 			release()
 			return status, reason, runID, err
 		}
-		markAccepted(runID)
 		return status, reason, runID, err
 	}
 	agentID := automation.AgentID
@@ -626,15 +626,19 @@ func (s *Server) startAutomationRun(ctx context.Context, automation *domain.Auto
 			Snapshot:             &in.snap,
 			ExpectedConnectionID: automation.ConnectionID,
 			CheckConnection:      automation.ConnectionID != "",
+			ClaimKey:             key,
+			ClaimToken:           token,
 		})
 		if err != nil {
 			release()
 			if errors.Is(err, store.ErrAutomationConnectionChanged) {
 				return "dropped", "CONNECTION_CHANGED", "", nil
 			}
+			if errors.Is(err, store.ErrAutomationClaimLost) {
+				return "dropped", "CLAIM_LOST", "", nil
+			}
 			return "", "", "", err
 		}
-		markAccepted(run.ID)
 		// A task no one has taken goes to the agent the automation hands it to.
 		if task.AssigneeAgentID == "" && task.AssigneeGroupID == "" {
 			if err := s.store.SetTaskAssignee(ctx, task.ID, agentID); err != nil {
@@ -663,14 +667,16 @@ func (s *Server) startAutomationRun(ctx context.Context, automation *domain.Auto
 		Prompt:       prompt,
 		CreatedAt:    time.Now().UTC(),
 	}
-	if err := s.store.CreateRunForAutomationConnection(ctx, run, automation.ConnectionID, automation.ConnectionID != ""); err != nil {
+	if err := s.store.CreateRunForAutomationConnection(ctx, run, automation.ConnectionID, automation.ConnectionID != "", key, token); err != nil {
 		release()
 		if errors.Is(err, store.ErrAutomationConnectionChanged) {
 			return "dropped", "CONNECTION_CHANGED", "", nil
 		}
+		if errors.Is(err, store.ErrAutomationClaimLost) {
+			return "dropped", "CLAIM_LOST", "", nil
+		}
 		return "", "", "", err
 	}
-	markAccepted(id)
 	_, _ = s.store.AppendEvent(ctx, id, domain.EventRunCreated, map[string]any{
 		"provider": automation.Provider,
 		"url":      work.URL,
@@ -693,7 +699,7 @@ func (s *Server) handEventToGroup(ctx context.Context, automation *domain.Automa
 	} else if in.ev.Kind == "comment" {
 		ask = strings.TrimSpace(ask + "\n\n" + prompt)
 	}
-	run, err := s.startAutomationGroup(ctx, automation, task, ask, in.work.Revision)
+	run, err := s.startAutomationGroup(ctx, automation, task, ask, in.work.Revision, in.claimKey, in.claimToken)
 	if errors.Is(err, errGroupRunActive) {
 		return "dropped", "GROUP_BUSY", "", nil
 	}

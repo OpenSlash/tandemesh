@@ -309,46 +309,54 @@ func (s *Server) dispatchPolledIssueAutomations(ctx context.Context, conn *domai
 	if err != nil {
 		return "", err
 	}
-	kind := "updated"
+	type polledEvent struct{ kind, revision string }
+	var events []polledEvent
 	if createdKind {
-		kind = "created"
+		// The creation is acknowledged under its original revision. If the
+		// issue was edited before this retry, also dispatch the current update.
+		events = append(events, polledEvent{kind: "created", revision: originalRevision})
+		if item.Ref.Revision != "" && item.Ref.Revision != originalRevision {
+			events = append(events, polledEvent{kind: "updated", revision: item.Ref.Revision})
+		}
+	} else {
+		events = append(events, polledEvent{kind: "updated", revision: item.Ref.Revision})
 	}
-	eventWork := item.Ref
-	if createdKind && originalRevision != "" {
-		// Keep the revision first observed as created for event deduplication,
-		// even when the issue was edited before the retry.
-		eventWork.Revision = originalRevision
-	}
-	in := inboundEvent{
-		ev: integration.Event{
-			Kind: kind, Actor: item.Author, Assignee: item.Assignee, Labels: item.Labels,
-			Text: item.Body, Fields: item.Fields,
-		},
-		work: eventWork,
-		snap: domain.Snapshot{
-			Title: item.Title, Body: item.Body, Labels: item.Labels,
-			Author: item.Author, Assignee: item.Assignee,
-			Status: item.Status, StatusGroup: item.StatusGroup, StatusID: item.StatusID,
-		},
-		delivery: "poll-issue:" + task.ID + ":" + kind, polled: true,
-	}
-	for _, a := range automations {
-		if !a.Enabled || a.Schedule != "" || a.WorkspaceID != workspaceID {
-			continue
+	for _, event := range events {
+		eventWork := item.Ref
+		if event.revision != "" {
+			eventWork.Revision = event.revision
 		}
-		if a.Instance != "" && !domain.InstanceCovers(a.Instance, item.Ref.Instance) {
-			continue
+		in := inboundEvent{
+			ev: integration.Event{
+				Kind: event.kind, Actor: item.Author, Assignee: item.Assignee, Labels: item.Labels,
+				Text: item.Body, Fields: item.Fields,
+			},
+			work: eventWork,
+			snap: domain.Snapshot{
+				Title: item.Title, Body: item.Body, Labels: item.Labels,
+				Author: item.Author, Assignee: item.Assignee,
+				Status: item.Status, StatusGroup: item.StatusGroup, StatusID: item.StatusID,
+			},
+			delivery: "poll-issue:" + task.ID + ":" + event.kind, polled: true,
 		}
-		if a.TriggerKind == domain.TriggerComment || pullRequestTrigger(a) || a.TriggerKind == "pipeline" {
-			continue
-		}
-		status, reason, _, err := s.startAutomationRun(ctx, a, in, task, "")
-		if err != nil {
-			s.log.Warn("polled issue automation", "automation", a.ID, "task", task.ID, "err", err)
-			return "", fmt.Errorf("automation %s: %w", a.ID, err)
-		}
-		if status == "dropped" && reason == "GROUP_BUSY" {
-			return "", fmt.Errorf("automation %s: group is busy", a.ID)
+		for _, a := range automations {
+			if !a.Enabled || a.Schedule != "" || a.WorkspaceID != workspaceID {
+				continue
+			}
+			if a.Instance != "" && !domain.InstanceCovers(a.Instance, item.Ref.Instance) {
+				continue
+			}
+			if a.TriggerKind == domain.TriggerComment || pullRequestTrigger(a) || a.TriggerKind == "pipeline" {
+				continue
+			}
+			status, reason, _, err := s.startAutomationRun(ctx, a, in, task, "")
+			if err != nil {
+				s.log.Warn("polled issue automation", "automation", a.ID, "task", task.ID, "err", err)
+				return "", fmt.Errorf("automation %s: %w", a.ID, err)
+			}
+			if status == "dropped" && reason == "GROUP_BUSY" {
+				return "", fmt.Errorf("automation %s: group is busy", a.ID)
+			}
 		}
 	}
 	if createdKind {
