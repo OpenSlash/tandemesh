@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"time"
 
@@ -148,36 +149,41 @@ func (s *Store) ListTaskFields(ctx context.Context, taskID string) ([]*domain.Ta
 func (s *Store) ReconcileTaskFieldLabels(ctx context.Context, taskID string, schema []FieldLabelPrefix, changed map[string]bool) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return err
+		return fmt.Errorf("reconcile task labels: begin: %w", err)
 	}
+	// Best-effort rollback after a failed statement or commit.
 	defer func() { _ = tx.Rollback() }()
 	if err := lockTaskRow(ctx, tx, taskID); err != nil {
-		return err
+		return fmt.Errorf("reconcile task labels: lock task: %w", err)
 	}
 	var raw string
 	if err := tx.QueryRowContext(ctx, `SELECT labels FROM tasks WHERE id = ?`, taskID).Scan(&raw); err != nil {
-		return err
+		return fmt.Errorf("reconcile task labels: read task labels: %w", err)
 	}
 	var labels []string
-	_ = json.Unmarshal([]byte(raw), &labels)
+	if err := json.Unmarshal([]byte(raw), &labels); err != nil {
+		return fmt.Errorf("reconcile task labels: decode labels: %w", err)
+	}
 	rows, err := tx.QueryContext(ctx, `SELECT key, value FROM task_fields WHERE task_id = ? ORDER BY key, value`, taskID)
 	if err != nil {
-		return err
+		return fmt.Errorf("reconcile task labels: read fields: %w", err)
 	}
 	projection := map[string][]string{}
 	for rows.Next() {
 		var key, value string
 		if err := rows.Scan(&key, &value); err != nil {
 			_ = rows.Close()
-			return err
+			return fmt.Errorf("reconcile task labels: scan field: %w", err)
 		}
 		projection[key] = append(projection[key], value)
 	}
 	if err := rows.Err(); err != nil {
 		_ = rows.Close()
-		return err
+		return fmt.Errorf("reconcile task labels: iterate fields: %w", err)
 	}
-	_ = rows.Close()
+	if err := rows.Close(); err != nil {
+		return fmt.Errorf("reconcile task labels: close fields: %w", err)
+	}
 
 	matches := func(label, prefix string) bool {
 		return prefix != "" && strings.HasPrefix(strings.ToLower(label), strings.ToLower(prefix))
@@ -215,11 +221,14 @@ func (s *Store) ReconcileTaskFieldLabels(ctx context.Context, taskID string, sch
 	}
 	out, err := json.Marshal(kept)
 	if err != nil {
-		return err
+		return fmt.Errorf("reconcile task labels: encode labels: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE tasks SET labels = ?, updated_at_ms = ? WHERE id = ?`,
 		string(out), ms(time.Now()), taskID); err != nil {
-		return err
+		return fmt.Errorf("reconcile task labels: write labels: %w", err)
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("reconcile task labels: commit: %w", err)
+	}
+	return nil
 }

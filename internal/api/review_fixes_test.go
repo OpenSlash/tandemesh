@@ -203,7 +203,7 @@ func TestReviewPolledIssueRetryPreservesCreatedKind(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Now().UTC().Truncate(time.Millisecond)
-	srv := New(config.Config{}, st, nil, hub.New(), reg, testVault(t, st, integration.Credential{Provider: "github", Subject: "conn_gh", AccessToken: "tok"}), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	srv := New(config.Config{WebhookDebounce: time.Minute}, st, nil, hub.New(), reg, testVault(t, st, integration.Credential{Provider: "github", Subject: "conn_gh", AccessToken: "tok"}), slog.New(slog.NewTextHandler(io.Discard, nil)))
 	srv.SyncConnections(ctx) // baseline
 	reader.items = []integration.WorkItem{{
 		Ref:   domain.WorkRef{Provider: "github", Instance: "acme/api", Type: "issue", ID: "42", Revision: "r1"},
@@ -258,6 +258,13 @@ func TestReviewBindingTakeoverMigratesOnlyInferredExactAutomations(t *testing.T)
 			t.Fatal(err)
 		}
 	}
+	cursorAt := time.Now().UTC().Truncate(time.Millisecond)
+	if err := st.SaveBindingSyncCursor(ctx, &domain.SyncCursor{
+		ConnectionID: "conn_a", BindingID: "bind_a", Cursor: cursorAt,
+		LastFullAt: cursorAt, LastError: "pending trigger",
+	}); err != nil {
+		t.Fatal(err)
+	}
 	if err := st.UpsertBinding(ctx, &domain.ResourceBinding{
 		ID: "bind_b", WorkspaceID: "ws_default", ConnectionID: "conn_b",
 		Provider: "github", ExternalID: "acme/api", Enabled: true,
@@ -275,6 +282,48 @@ func TestReviewBindingTakeoverMigratesOnlyInferredExactAutomations(t *testing.T)
 		if err != nil || got == nil || got.ConnectionID != tc.want {
 			t.Fatalf("%s connection = %+v err=%v", tc.id, got, err)
 		}
+	}
+	copied, err := st.GetBindingSyncCursor(ctx, "conn_b", "bind_a")
+	if err != nil || copied == nil || !copied.Cursor.Equal(cursorAt) || copied.LastError != "pending trigger" {
+		t.Fatalf("migrated cursor = %+v err=%v", copied, err)
+	}
+}
+
+func TestReviewBindingTakeoverBlockedByActiveRun(t *testing.T) {
+	st := reviewStore(t)
+	ctx := t.Context()
+	if err := st.UpsertBinding(ctx, &domain.ResourceBinding{
+		ID: "bind_a", WorkspaceID: "ws_default", ConnectionID: "conn_a",
+		Provider: "github", ExternalID: "acme/api", Enabled: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpsertAutomation(ctx, &domain.Automation{
+		ID: "auto_active", WorkspaceID: "ws_default", Provider: "github", Instance: "acme/api",
+		ConnectionID: "conn_a", ConnectionInferred: true, AgentID: "claude",
+		TriggerKind: domain.TriggerAny, Enabled: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.CreateRun(ctx, &domain.Run{
+		ID: "run_active", WorkspaceID: "ws_default", AutomationID: "auto_active", AgentID: "claude",
+		Status: domain.RunRunning, Work: domain.WorkRef{Provider: "github", Instance: "acme/api", Type: "issue", ID: "1"},
+		CreatedAt: time.Now().UTC(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	err := st.UpsertBinding(ctx, &domain.ResourceBinding{
+		ID: "bind_b", WorkspaceID: "ws_default", ConnectionID: "conn_b",
+		Provider: "github", ExternalID: "acme/api", Enabled: true,
+	})
+	if !errors.Is(err, store.ErrBindingTakeoverActive) {
+		t.Fatalf("takeover err = %v, want ErrBindingTakeoverActive", err)
+	}
+	if binding, _ := st.FindBindingForWorkspace(ctx, "ws_default", "github", "acme/api"); binding == nil || binding.ConnectionID != "conn_a" {
+		t.Fatalf("binding changed during rejected takeover: %+v", binding)
+	}
+	if auto, _ := st.GetAutomation(ctx, "auto_active"); auto == nil || auto.ConnectionID != "conn_a" {
+		t.Fatalf("automation moved during rejected takeover: %+v", auto)
 	}
 }
 
@@ -347,5 +396,84 @@ func TestReviewCommentReadFailureKeepsCursor(t *testing.T) {
 	}
 	if seen, _ := st.ExternalCommentExists(ctx, "pc_"+task.ID+"_c1"); !seen {
 		t.Fatal("comment not stored after retry")
+	}
+}
+
+func TestReviewCreatedMarkerSurvivesCommentFailure(t *testing.T) {
+	st := reviewStore(t)
+	ctx := t.Context()
+	reg := testRegistry()
+	gh, _ := reg.Get("github")
+	reader := &issuePollReader{}
+	gh.Reader = reader
+	if err := st.UpsertConnection(ctx, &domain.Connection{ID: "conn_gh", Provider: "github", Enabled: true, Status: domain.ConnectionConnected}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpsertBinding(ctx, &domain.ResourceBinding{
+		ID: "bind_gh", WorkspaceID: "ws_default", ConnectionID: "conn_gh",
+		Provider: "github", ExternalID: "acme/api", Enabled: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpsertAutomation(ctx, &domain.Automation{
+		ID: "auto_created_retry", WorkspaceID: "ws_default", Provider: "github", Instance: "acme/api",
+		ConnectionID: "conn_gh", AgentID: "claude", TriggerKind: domain.TriggerCreated,
+		Prompt: "Created only.", Enabled: true, CreatedAt: time.Now().Add(-time.Hour),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	srv := New(config.Config{WebhookDebounce: time.Minute}, st, nil, hub.New(), reg, testVault(t, st, integration.Credential{Provider: "github", Subject: "conn_gh", AccessToken: "tok"}), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	srv.SyncConnections(ctx) // baseline with no items
+	now := time.Now().UTC().Truncate(time.Millisecond)
+	reader.items = []integration.WorkItem{{
+		Ref:   domain.WorkRef{Provider: "github", Instance: "acme/api", Type: "issue", ID: "88", Revision: "r1"},
+		Title: "New issue", Updated: now,
+	}}
+	reader.commentsErr = errors.New("comments unavailable")
+	srv.SyncConnections(ctx)
+	if runs, _ := st.ListRuns(ctx, "ws_default", "", 10); len(runs) != 0 {
+		t.Fatalf("run started while comments failed: %+v", runs)
+	}
+	reader.commentsErr = nil
+	srv.SyncConnections(ctx)
+	runs, _ := st.ListRuns(ctx, "ws_default", "", 10)
+	if len(runs) != 1 || runs[0].AutomationID != "auto_created_retry" {
+		t.Fatalf("created automation after comment recovery = %+v", runs)
+	}
+}
+
+func TestReviewPushDedupesAfterBindingCoverage(t *testing.T) {
+	st := reviewStore(t)
+	ctx := t.Context()
+	if err := st.UpsertConnection(ctx, &domain.Connection{ID: "conn_gh", Provider: "github", Enabled: true, Status: domain.ConnectionConnected}); err != nil {
+		t.Fatal(err)
+	}
+	for _, binding := range []*domain.ResourceBinding{
+		{ID: "bind_other", WorkspaceID: "ws_default", ConnectionID: "conn_gh", Provider: "github", ExternalID: "acme/other", Enabled: true, CreatedAt: time.Now().Add(-time.Minute)},
+		{ID: "bind_api", WorkspaceID: "ws_default", ConnectionID: "conn_gh", Provider: "github", ExternalID: "acme/api", Enabled: true, CreatedAt: time.Now()},
+	} {
+		if err := st.UpsertBinding(ctx, binding); err != nil {
+			t.Fatal(err)
+		}
+	}
+	task, err := st.EnsureTaskIn(ctx, "ws_default", domain.WorkRef{Provider: "github", Instance: "acme/api", Type: "issue", ID: "ENG-7"}, domain.Snapshot{Title: "Fix"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := New(config.Config{}, st, nil, hub.New(), testRegistry(), nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	ts := httptest.NewServer(srv.Router())
+	t.Cleanup(ts.Close)
+	body := `{"ref":"refs/heads/main","repository":{"full_name":"acme/api"},"commits":[{"id":"abc","url":"https://github.com/acme/api/commit/abc","message":"ENG-7 fix","author":{"name":"Alice","username":"alice"}}]}`
+	resp, err := http.Post(ts.URL+"/webhooks/github/conn_gh", "application/json", bytes.NewBufferString(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusAccepted {
+		t.Fatalf("push status = %d", resp.StatusCode)
+	}
+	links, _ := st.ListTaskCommits(ctx, task.ID)
+	if len(links) != 1 {
+		t.Fatalf("push links = %+v", links)
 	}
 }

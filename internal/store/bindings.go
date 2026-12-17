@@ -4,12 +4,18 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
 	"github.com/OpenSlash/tandemesh/internal/domain"
 )
+
+// ErrBindingTakeoverActive rejects a binding takeover while one of the
+// automations that would follow the binding still has a non-terminal run.
+var ErrBindingTakeoverActive = errors.New("binding takeover blocked by an active automation run")
 
 // UpsertBinding stores one resource binding for a connection.
 func (s *Store) UpsertBinding(ctx context.Context, b *domain.ResourceBinding) error {
@@ -96,25 +102,28 @@ func (s *Store) UpsertBinding(ctx context.Context, b *domain.ResourceBinding) er
 				if automation.Instance != prior.ExternalID && domain.InstanceCovers(automation.Instance, prior.ExternalID) {
 					continue
 				}
-				// Do not hand an in-flight run's automation to the successor
-				// connection while that run may still write back.
-				active, err := s.HasActiveRunsForAutomation(ctx, automation.ID)
-				if err != nil {
-					return fmt.Errorf("takeover: check active runs: %w", err)
-				}
-				if active {
-					continue
-				}
 				moved = append(moved, automationMove{id: automation.ID, connectionID: automation.ConnectionID, instance: automation.Instance})
 				break
 			}
 		}
 	}
+	sort.Slice(moved, func(i, j int) bool { return moved[i].id < moved[j].id })
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
+	// Carry pending sync state (including failed issue triggers) to the new
+	// connection so takeover does not turn into a fresh baseline.
+	for _, prior := range previous {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO binding_sync_cursors
+			(connection_id, binding_id, cursor_ms, last_synced_at_ms, last_full_ms, last_error, comment_automation_since_ms)
+			SELECT ?, binding_id, cursor_ms, last_synced_at_ms, last_full_ms, last_error, comment_automation_since_ms
+			FROM binding_sync_cursors WHERE connection_id = ? AND binding_id = ?
+			ON CONFLICT(connection_id, binding_id) DO NOTHING`, b.ConnectionID, prior.ConnectionID, b.ID); err != nil {
+			return fmt.Errorf("takeover: migrate sync cursor: %w", err)
+		}
+	}
 	for _, other := range previous {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM resource_bindings WHERE id = ?`, other.ID); err != nil {
 			return fmt.Errorf("take over binding: %w", err)
@@ -135,6 +144,20 @@ func (s *Store) UpsertBinding(ctx context.Context, b *domain.ResourceBinding) er
 		return err
 	}
 	for _, move := range moved {
+		// Lock the automation row and check active runs in the same transaction.
+		// Run creation takes the same row lock, so a run cannot be inserted
+		// between this check and the move.
+		if _, err := tx.ExecContext(ctx, `UPDATE automations SET connection_inferred = connection_inferred WHERE id = ?`, move.id); err != nil {
+			return fmt.Errorf("takeover: lock automation %s: %w", move.id, err)
+		}
+		var active int
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM runs
+			WHERE automation_id = ? AND status NOT IN ('succeeded', 'failed', 'cancelled')`, move.id).Scan(&active); err != nil {
+			return fmt.Errorf("takeover: check active runs for %s: %w", move.id, err)
+		}
+		if active > 0 {
+			return fmt.Errorf("%w: %s", ErrBindingTakeoverActive, move.id)
+		}
 		if _, err := tx.ExecContext(ctx, `UPDATE automations SET connection_id = ?
 			WHERE id = ? AND connection_id = ? AND provider = ? AND instance = ? AND schedule = '' AND connection_inferred = 1`,
 			b.ConnectionID, move.id, move.connectionID, b.Provider, move.instance); err != nil {

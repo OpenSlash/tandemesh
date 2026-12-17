@@ -220,6 +220,21 @@ func (s *Server) syncBinding(ctx context.Context, conn *domain.Connection, ad *i
 		_ = s.store.ReplaceTaskAttachments(ctx, task.ID, conn.Provider, "issue", attachments)
 		// Replace the provider's standard keys while keeping custom fields.
 		_ = s.syncTaskFields(ctx, task.ID, conn.Provider, item.Fields)
+		if !baseline && existing == nil {
+			// Record the created classification before comment sync can fail,
+			// and keep it until the batch cursor commits.
+			kindKey := "poll-issue-kind:" + task.ID + ":" + item.Ref.Revision
+			if _, err := s.store.ClaimIdempotency(ctx, kindKey, task.ID); err != nil {
+				cursor.LastError = err.Error()
+				cursor.LastSyncedAt = time.Now().UTC()
+				_ = s.store.SaveBindingSyncCursor(ctx, cursor)
+				_ = s.store.SetBindingSyncState(ctx, binding.ID, cursor.LastSyncedAt, cursor.LastError)
+				s.log.Warn("record polled issue kind", "binding", binding.ID, "task", task.ID, "err", err)
+				dispatchFailed = true
+				break
+			}
+			pendingKindKeys = append(pendingKindKeys, kindKey)
+		}
 		if err := s.syncBindingComments(ctx, ad, cred, task, item.Ref, snap, cursor.CommentAutomationSince, commentAutomations); err != nil {
 			cursor.LastError = err.Error()
 			cursor.LastSyncedAt = time.Now().UTC()
@@ -307,7 +322,7 @@ func (s *Server) dispatchPolledIssueAutomations(ctx context.Context, conn *domai
 			Author: item.Author, Assignee: item.Assignee,
 			Status: item.Status, StatusGroup: item.StatusGroup, StatusID: item.StatusID,
 		},
-		delivery: "poll-issue:" + task.ID + ":" + kind,
+		delivery: "poll-issue:" + task.ID + ":" + kind, polled: true,
 	}
 	for _, a := range automations {
 		if !a.Enabled || a.Schedule != "" || a.WorkspaceID != workspaceID {
@@ -344,7 +359,7 @@ func (s *Server) syncBindingComments(ctx context.Context, ad *integration.Integr
 			}
 			in := inboundEvent{
 				ev:   integration.Event{Kind: "comment", CommentID: comment.ID, Actor: comment.Author, Text: comment.Body},
-				work: ref, snap: snap, delivery: "poll-comment:" + ref.Provider + ":" + task.ID + ":" + comment.ID, polledComment: true,
+				work: ref, snap: snap, delivery: "poll-comment:" + ref.Provider + ":" + task.ID + ":" + comment.ID, polledComment: true, polled: true,
 			}
 			for _, automation := range automations {
 				if task.WorkspaceID != automation.WorkspaceID || comment.CreatedAt.Before(automation.CreatedAt) {

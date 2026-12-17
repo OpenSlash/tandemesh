@@ -104,6 +104,9 @@ func (s *Server) setTaskAssignee(w http.ResponseWriter, r *http.Request) {
 		}
 		task.AssigneeGroupID = req.GroupID
 		task.AssigneeAgentID = ""
+		if fresh, err := s.store.GetTask(r.Context(), task.ID); err == nil && fresh != nil {
+			task = fresh
+		}
 		s.enrichTaskInstanceNames(r.Context(), []*domain.Task{task})
 		writeJSON(w, http.StatusOK, task)
 		return
@@ -121,6 +124,9 @@ func (s *Server) setTaskAssignee(w http.ResponseWriter, r *http.Request) {
 	}
 	task.AssigneeAgentID = req.AgentID
 	task.AssigneeGroupID = ""
+	if fresh, err := s.store.GetTask(r.Context(), task.ID); err == nil && fresh != nil {
+		task = fresh
+	}
 	s.enrichTaskInstanceNames(r.Context(), []*domain.Task{task})
 	writeJSON(w, http.StatusOK, task)
 }

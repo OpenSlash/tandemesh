@@ -63,4 +63,13 @@ func TestParseUnassignmentPresence(t *testing.T) {
 	if ev.AssigneeKnown {
 		t.Fatal("omitted assignees marked known")
 	}
+	// Nested data.issue form uses the same presence semantics.
+	nested := []byte(`{"event":"issue","action":"updated","webhook_id":"wh-1","data":{"issue":{"id":"issue-1","name":"Fix it","description_stripped":"Body","project":"proj-1","workspace_slug":"acme","permalink":"https://plane.test/acme/projects/proj-1/issues/7","updated_at":"2026-01-01T00:00:00Z","assignee_details":[]}},"activity":{"field":"assignees","actor":{"display_name":"alice"}}}`)
+	ev, err = (&Adapter{}).Parse(nested)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !ev.AssigneeKnown || ev.Assignee != "" {
+		t.Fatalf("nested assignee = %q known=%v", ev.Assignee, ev.AssigneeKnown)
+	}
 }

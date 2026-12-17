@@ -397,7 +397,32 @@ func fromNull(v sql.NullInt64) *time.Time {
 
 // CreateRun inserts a new run in queued state.
 func (s *Store) CreateRun(ctx context.Context, r *domain.Run) error {
-	return insertRun(ctx, s.db, r)
+	if r.AutomationID == "" {
+		return insertRun(ctx, s.db, r)
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	// Best-effort rollback after a failed insert or commit.
+	defer func() { _ = tx.Rollback() }()
+	if err := lockAutomationForRun(ctx, tx, r.AutomationID); err != nil {
+		return err
+	}
+	if err := insertRun(ctx, tx, r); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// lockAutomationForRun takes the automation row lock in a run-creation
+// transaction so binding takeover can exclude concurrent run insertion.
+func lockAutomationForRun(ctx context.Context, tx *sql.Tx, automationID string) error {
+	if automationID == "" {
+		return nil
+	}
+	_, err := tx.ExecContext(ctx, `UPDATE automations SET connection_inferred = connection_inferred WHERE id = ?`, automationID)
+	return err
 }
 
 type sqlExecer interface {

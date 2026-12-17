@@ -94,9 +94,7 @@ func (a *Adapter) Parse(body []byte) (integration.Event, error) {
 	if err != nil {
 		return integration.Event{}, err
 	}
-	var rawData map[string]json.RawMessage
-	_ = json.Unmarshal(p.Data, &rawData)
-	_, assigneeKnown := rawData["assignee_details"]
+	_, assigneeKnown := selectedIssueRaw(p.Data)["assignee_details"]
 	labels := webhookLabelNames(issue)
 	kind := p.Action
 	if kind == "" {
@@ -222,6 +220,22 @@ func issueFromWebhook(raw json.RawMessage) (webhookIssue, error) {
 		return *nested.Issue, nil
 	}
 	return webhookIssue{}, fmt.Errorf("plane: webhook has no issue")
+}
+
+// selectedIssueRaw returns the object issueFromWebhook picks, so field presence
+// checks match the issue actually decoded (flat data or data.issue).
+func selectedIssueRaw(raw json.RawMessage) map[string]json.RawMessage {
+	var direct map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &direct); err == nil {
+		if id, ok := direct["id"]; ok && string(id) != `""` && string(id) != "null" {
+			return direct
+		}
+	}
+	var nested struct {
+		Issue map[string]json.RawMessage `json:"issue"`
+	}
+	_ = json.Unmarshal(raw, &nested)
+	return nested.Issue
 }
 
 func stripHTML(s string) string {

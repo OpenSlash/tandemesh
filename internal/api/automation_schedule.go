@@ -18,12 +18,7 @@ func (s *Server) StartScheduledAutomation(ctx context.Context, a *domain.Automat
 	if workspaceID == "" {
 		workspaceID = "ws_default"
 	}
-	ref := domain.WorkRef{Provider: "automation", Instance: "schedule", Type: "schedule", ID: a.ID}
-	if workspaceID != "ws_default" {
-		// Keep schedule task history scoped to its workspace; legacy schedule
-		// tasks created before workspaces were separate stay in ws_default.
-		ref.ID = a.ID + "@" + workspaceID
-	}
+	ref := automationTaskRef(a, "schedule")
 	task, err := s.store.EnsureTaskIn(ctx, workspaceID, ref, domain.Snapshot{Title: a.Name})
 	if err != nil || task == nil {
 		return nil, err
@@ -73,4 +68,15 @@ func (s *Server) StartScheduledAutomation(ctx context.Context, a *domain.Automat
 		_ = s.store.RecordSessionRun(ctx, sessionID, "", run.ID)
 	}
 	return run, nil
+}
+
+// automationTaskRef names an automation's own task. Non-default workspaces
+// use a distinct id so legacy schedule tasks in ws_default keep their history
+// while agent and group paths resolve the same workspace-scoped task.
+func automationTaskRef(a *domain.Automation, kind string) domain.WorkRef {
+	id := a.ID
+	if a.WorkspaceID != "" && a.WorkspaceID != "ws_default" {
+		id = a.ID + "@" + a.WorkspaceID
+	}
+	return domain.WorkRef{Provider: "automation", Instance: kind, Type: kind, ID: id}
 }

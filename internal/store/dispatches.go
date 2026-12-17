@@ -45,6 +45,9 @@ func (s *Store) CreateRunWithDispatch(ctx context.Context, r *domain.Run, task *
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if err := lockAutomationForRun(ctx, tx, r.AutomationID); err != nil {
+		return nil, err
+	}
 	if err := insertRun(ctx, tx, r); err != nil {
 		return nil, err
 	}

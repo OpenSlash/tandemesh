@@ -384,7 +384,7 @@ func (s *Server) startAutomationGroup(ctx context.Context, a *domain.Automation,
 		if a.Schedule != "" {
 			kind = "schedule"
 		}
-		ref := domain.WorkRef{Provider: "automation", Instance: kind, Type: kind, ID: a.ID}
+		ref := automationTaskRef(a, kind)
 		own, err := s.store.EnsureTaskIn(ctx, a.WorkspaceID, ref, domain.Snapshot{Title: a.Name, Body: ask})
 		if err != nil {
 			return nil, fmt.Errorf("the automation's task: %w", err)

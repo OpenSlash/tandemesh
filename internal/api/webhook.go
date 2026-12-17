@@ -44,6 +44,9 @@ type inboundEvent struct {
 	prompt        string
 	delivery      string
 	polledComment bool
+	// polled marks events discovered by sync, which are already deduplicated
+	// by revision/comment id and must not be dropped by webhook burst debounce.
+	polled bool
 }
 
 // readEvent verifies and parses a delivery. It answers the request itself and
@@ -54,19 +57,49 @@ func (s *Server) readEvent(w http.ResponseWriter, r *http.Request, provider, con
 		writeErr(w, http.StatusBadRequest, "E_PROVIDER", "integration does not support webhooks: "+provider)
 		return nil, nil
 	}
+	hookScope := ""
 	if !isReplayRequest(r) && !appWebhookVerified(r.Context()) {
-		if err := s.verifyWebhook(r.Context(), provider, connectionID, ad.Webhook, r, body); err != nil {
+		scope, err := s.verifyWebhook(r.Context(), provider, connectionID, ad.Webhook, r, body)
+		if err != nil {
 			s.log.Warn("bad webhook signature", "provider", provider, "target", target, "ip", r.RemoteAddr)
 			writeErr(w, http.StatusUnauthorized, "E_SIG", "signature verification failed")
 			return nil, nil
 		}
+		hookScope = scope
 	}
 	ev, err := ad.Webhook.Parse(body)
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, "E_PAYLOAD", err.Error())
 		return nil, nil
 	}
+	if hookScope != "" && !eventWithinHookScope(ad, ev, hookScope) {
+		s.log.Warn("webhook scope mismatch", "provider", provider, "scope", hookScope, "target", target, "ip", r.RemoteAddr)
+		writeErr(w, http.StatusForbidden, "E_SCOPE", "webhook scope does not cover this event")
+		return nil, nil
+	}
 	return ad, &ev
+}
+
+// eventWithinHookScope checks that an event's repository/project is covered by
+// the scope of the per-hook credential that authenticated it.
+func eventWithinHookScope(ad *integration.Integration, ev integration.Event, scope string) bool {
+	target := ""
+	switch {
+	case ev.PullRequest != nil:
+		target = ev.PullRequest.Repo
+	case ev.Pipeline != nil:
+		target = ev.Pipeline.Project
+	case ev.Push != nil:
+		target = ev.Push.Repo
+	case ad.Webhook != nil:
+		if work, _, _, _, err := ad.Webhook.Normalize(ev); err == nil {
+			target = work.Instance
+		}
+	}
+	if target == "" {
+		return true
+	}
+	return domain.InstanceCovers(scope, target)
 }
 
 func deliveryKey(r *http.Request, ev integration.Event) string {
@@ -145,7 +178,7 @@ func (s *Server) connectionWebhook(w http.ResponseWriter, r *http.Request, provi
 		linked := 0
 		seen := map[string]bool{}
 		for _, b := range bindings {
-			if !b.Enabled || seen[b.WorkspaceID] {
+			if !b.Enabled || !domain.InstanceCovers(b.ExternalID, ev.Push.Repo) || seen[b.WorkspaceID] {
 				continue
 			}
 			seen[b.WorkspaceID] = true
@@ -436,7 +469,7 @@ func (s *Server) startAutomationRun(ctx context.Context, automation *domain.Auto
 			}
 		}
 	}
-	if !in.polledComment && s.claimBurst(ctx, automation.ID+":"+work.Type+":"+work.Instance+":"+work.ID) {
+	if !in.polledComment && !in.polled && s.claimBurst(ctx, automation.ID+":"+work.Type+":"+work.Instance+":"+work.ID) {
 		return "dropped", "DEBOUNCED", "", nil
 	}
 	key := automation.ID + ":" + in.delivery

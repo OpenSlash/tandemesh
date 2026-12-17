@@ -81,9 +81,18 @@ func TestLocalTaskCreateAndAssign(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		resp.Body.Close()
 		if resp.StatusCode != http.StatusOK {
+			resp.Body.Close()
 			t.Fatalf("assign %s = %d", body, resp.StatusCode)
+		}
+		var response domain.Task
+		if err := json.NewDecoder(resp.Body).Decode(&response); err != nil {
+			resp.Body.Close()
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if response.AssigneeMemberID != "" {
+			t.Fatalf("assign %s response kept member %q", body, response.AssigneeMemberID)
 		}
 	}
 	unassigned = getAt[struct {

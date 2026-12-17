@@ -52,16 +52,18 @@ func (s *Server) registerConnWebhook(ctx context.Context, ad *integration.Integr
 			if s.vault == nil {
 				return id, fmt.Errorf("webhook %s was created but no vault is configured to store its signing secret", id)
 			}
-			subject := "webhook:" + conn.ID
-			if err := s.vault.Put(ctx, integration.Credential{Provider: conn.Provider, Subject: subject, AccessToken: generated}); err != nil {
-				return id, fmt.Errorf("webhook %s was created but storing its signing secret failed: %w", id, err)
+			if scope == "" {
+				return id, fmt.Errorf("webhook %s was created but its generated signing secret has no scope", id)
 			}
-			if scope != "" {
-				if err := s.vault.Put(ctx, integration.Credential{
-					Provider: conn.Provider, Subject: subject + ":" + scope, AccessToken: generated,
-				}); err != nil {
-					return id, fmt.Errorf("webhook %s was created but storing its per-hook signing secret failed: %w", id, err)
-				}
+			if err := s.vault.Put(ctx, integration.Credential{
+				Provider: conn.Provider, Subject: "webhook-hooks:" + conn.ID, AccessToken: "1",
+			}); err != nil {
+				return id, fmt.Errorf("webhook %s was created but recording its hook scope failed: %w", id, err)
+			}
+			if err := s.vault.Put(ctx, integration.Credential{
+				Provider: conn.Provider, Subject: "webhook:" + conn.ID + ":" + scope, AccessToken: generated,
+			}); err != nil {
+				return id, fmt.Errorf("webhook %s was created but storing its per-hook signing secret failed: %w", id, err)
 			}
 		}
 		return id, nil
