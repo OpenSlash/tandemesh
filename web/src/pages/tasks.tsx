@@ -2,7 +2,7 @@ import { useI18n, formatDateTime } from '../lib/i18n'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronDown, ChevronRight, CircleDot, Columns3, GitPullRequest, LayoutList, Maximize2, Pencil, Plus, Trash2, UsersRound } from 'lucide-react'
+import { ChevronDown, ChevronRight, CircleDot, Columns3, GitPullRequest, LayoutList, Maximize2, Pencil, Plus, Trash2 } from 'lucide-react'
 import { TaskSourceIcon } from '../components/provider-icon'
 import { PullRequestPanel } from '../components/pull-request-panel'
 import { ColumnChooser, useColumns } from '../components/column-chooser'
@@ -21,12 +21,16 @@ import { TaskStatusBadge, taskStatusDot } from '../components/status'
 import { Markdown } from '../components/markdown'
 import { PendingDecision } from '../components/task-execution-panel'
 import { Picker, Select } from '../components/ui/select'
-import { Checkbox } from '../components/ui/checkbox'
 import { Textarea } from '../components/ui/textarea'
 import { Drawer } from '../components/ui/drawer'
+import { TaskCommentBox } from '../components/task-comment-box'
+import { Assignees } from '../components/assignees'
 import { useAgentName } from '../lib/agent-label'
-import { AgentName, AgentRuntimeIcon, AgentSelect } from '../components/agent-name'
+import { AgentRuntimeIcon } from '../components/agent-name'
 import { SourceIcon, SourceName, useSourceName } from '../components/source'
+
+// Joins a source and one of its projects in the source filter's value.
+const PROJECT_SEP = '::'
 
 // The choice in the views dropdown that saves a new one; ids never look like it.
 const NEW_VIEW = '+'
@@ -106,10 +110,12 @@ export default function TasksPage() {
   const [view, setView] = useState<'list' | 'board'>('list')
   const [dragId, setDragId] = useState('')
   const [label, setLabel] = useState('')
-  const [agent, setAgent] = useState('')
+  // Who has the task: '' anyone, 'me', 'none', or 'agent:<id>' / 'group:<id>'.
+  const [owner, setOwner] = useState('')
+  const { data: me } = useQuery({ queryKey: ['me'], queryFn: () => api.me() })
   const [iteration, setIteration] = useState('')
-  const [unassigned, setUnassigned] = useState(false)
   const [provider, setProvider] = useState('')
+  const [instance, setInstance] = useState('')
   const [type, setType] = useState('')
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
   const [drawerId, setDrawerId] = useState('')
@@ -155,7 +161,7 @@ export default function TasksPage() {
     mutationFn: () =>
       api.createSavedView(workspaceId, {
         name: viewName,
-        filters: { status, execution, label, agent, iteration, type },
+        filters: { status, execution, label, owner, iteration, type, provider, instance },
       }),
     onSuccess: (v) => {
       setSaveOpen(false)
@@ -184,14 +190,12 @@ export default function TasksPage() {
     const view = views.find((v) => v.id === id)
     if (id && !view) return
     // No view is every task, so what a view does not hold goes too.
-    if (!view) {
-      setProvider('')
-      setUnassigned(false)
-    }
+    setProvider(view?.filters.provider ?? '')
+    setInstance(view?.filters.instance ?? '')
     setStatus(view?.filters.status ?? '')
     setExecution(view?.filters.execution ?? '')
     setLabel(view?.filters.label ?? '')
-    setAgent(view?.filters.agent ?? '')
+    setOwner(view?.filters.owner ?? (view?.filters.agent ? `agent:${view.filters.agent}` : ''))
     setIteration(view?.filters.iteration ?? '')
     setType(view?.filters.type ?? '')
   }
@@ -205,17 +209,20 @@ export default function TasksPage() {
 
   const effectiveStatus = view === 'board' ? '' : status
   const { items, isLoading, error, hasMore, loadingMore, loadMore } = usePagedList(
-    ['tasks', 'paged', scope, effectiveStatus, execution, label, agent, iteration, unassigned, provider, type],
+    ['tasks', 'paged', scope, effectiveStatus, execution, label, owner, me?.name, iteration, provider, instance, type],
     (cursor) =>
       api.tasks({
         workspace: scope,
         status: effectiveStatus || undefined,
         execution: execution || undefined,
         label: label || undefined,
-        agent: agent || undefined,
+        member: owner === 'me' ? me?.name || 'me' : undefined,
+        unassigned: owner === 'none' || undefined,
+        assigneeAgent: owner.startsWith('agent:') ? owner.slice(6) : undefined,
+        assigneeGroup: owner.startsWith('group:') ? owner.slice(6) : undefined,
         iteration: iteration || undefined,
-        unassigned: unassigned || undefined,
         provider: provider || undefined,
+        instance: instance || undefined,
         type: type || undefined,
         cursor,
       }),
@@ -232,6 +239,13 @@ export default function TasksPage() {
     if (item.provider === 'manual' || item.provider === 'automation') sourceSet.add(item.provider)
   }
   const sources = Array.from(sourceSet)
+  // A platform with several projects lists them, by the project each task
+  // is in, so one project can be picked.
+  const { data: sourcesData } = useQuery({
+    queryKey: ['task-sources', scope],
+    queryFn: () => api.taskSources(scope),
+  })
+  const projectsOf = (source: string) => (sourcesData?.items ?? []).filter((item) => item.provider === source && item.instance)
   const { data: agentsData } = useQuery({
     queryKey: ['agents', scope],
     queryFn: () => api.agents(scope),
@@ -419,16 +433,35 @@ export default function TasksPage() {
           <Select
             size="sm"
             name={t('tasks.filterSource')}
-            value={provider}
-            onChange={setProvider}
-            icon={(source) => source && <SourceIcon source={source} />}
+            value={instance ? `${provider}${PROJECT_SEP}${instance}` : provider}
+            onChange={(value) => {
+              const [source, project = ''] = value.split(PROJECT_SEP)
+              setProvider(source)
+              setInstance(project)
+            }}
+            icon={(value) => value && <SourceIcon source={value.split(PROJECT_SEP)[0]} />}
           >
             <option value="">{t('common.all')}</option>
-            {sources.map((source) => (
-              <option key={source} value={source}>
-                {sourceName(source)}
-              </option>
-            ))}
+            {sources.map((source) => {
+              const projects = projectsOf(source)
+              if (projects.length < 2) {
+                return (
+                  <option key={source} value={source}>
+                    {sourceName(source)}
+                  </option>
+                )
+              }
+              return (
+                <optgroup key={source} label={sourceName(source)}>
+                  <option value={source}>{t('tasks.allProjects', { source: sourceName(source) })}</option>
+                  {projects.map((project) => (
+                    <option key={project.instance} value={`${source}${PROJECT_SEP}${project.instance}`}>
+                      {project.name || project.instance}
+                    </option>
+                  ))}
+                </optgroup>
+              )
+            })}
           </Select>
           <Select
             size="sm"
@@ -460,18 +493,25 @@ export default function TasksPage() {
             placeholder={t('tasks.filterLabel')}
             className="h-7 w-[120px] text-[11.5px]"
           />
-          <AgentSelect
-            size="sm"
-            name={t('tasks.agent')}
-            ids={(agentsData?.items ?? []).map((a) => a.id)}
-            value={agent}
-            onChange={setAgent}
-            empty={t('common.all')}
-          />
-          <label className="flex items-center gap-1.5 text-[11px] text-muted">
-            <Checkbox checked={unassigned} onChange={setUnassigned} />
-            {t('tasks.unassigned')}
-          </label>
+          <Select size="sm" name={t('tasks.owner')} value={owner} onChange={setOwner}>
+            <option value="">{t('common.all')}</option>
+            <option value="me">{t('tasks.ownerMe')}</option>
+            <option value="none">{t('tasks.unassigned')}</option>
+            {(agentsData?.items ?? []).some((a) => !a.role) && (
+              <optgroup label="Agent">
+                {(agentsData?.items ?? []).filter((a) => !a.role).map((a) => (
+                  <option key={a.id} value={`agent:${a.id}`}>{a.name}</option>
+                ))}
+              </optgroup>
+            )}
+            {(groupsData?.items ?? []).length > 0 && (
+              <optgroup label={t('tasks.group')}>
+                {(groupsData?.items ?? []).map((g) => (
+                  <option key={g.id} value={`group:${g.id}`}>{g.name}</option>
+                ))}
+              </optgroup>
+            )}
+          </Select>
           <div className="flex items-center gap-1 rounded-md border border-line bg-panel/60 p-0.5">
             {EXECUTION_CHIPS.map((state) => (
               <button
@@ -682,19 +722,7 @@ function TaskCell({
     case 'execution':
       return <TaskExecutionState task={task} />
     case 'assigned':
-      if (task.assigneeAgentId) return <AgentName id={task.assigneeAgentId} />
-      if (task.assigneeGroupId) {
-        return (
-          <span className="inline-flex min-w-0 max-w-full items-center gap-1.5 align-bottom">
-            <UsersRound className={ICON} aria-label={t('tasks.group')} />
-            <span className="truncate">{actorName(task.assigneeGroupId)}</span>
-          </span>
-        )
-      }
-      if ((task.origin === 'local' || task.provider === 'local') && task.assigneeMemberId) {
-        return <span className="truncate">{task.assignee || task.assigneeMemberId}</span>
-      }
-      return <span className="text-muted/50">{t('tasks.unassigned')}</span>
+      return <Assignees task={task} groupName={(id) => actorName(id)} />
     case 'labels':
       if (!task.labels?.length) return none
       return (
@@ -816,13 +844,6 @@ function TaskDrawer({ id, onClose }: { id: string; onClose: () => void }) {
   const [extra, setExtra] = useState('')
   const task = data?.task
   const runs = data?.runs ?? []
-  const tokens = runs.reduce((sum, run) => sum + (run.inputTokens ?? 0) + (run.outputTokens ?? 0), 0)
-  const { data: platformComments } = useQuery({
-    queryKey: ['drawer-platform-comments', id],
-    queryFn: () => api.listPlatformComments(id),
-    enabled: !!id,
-    refetchInterval: 30000,
-  })
   // Choosing who runs the task is the assignment: automations triggered for
   // this task and Start use it, so it is saved as soon as it changes.
   const assign = useMutation({
@@ -862,6 +883,7 @@ function TaskDrawer({ id, onClose }: { id: string; onClose: () => void }) {
       open
       onOpenChange={(open) => !open && onClose()}
       className="w-[760px]"
+      footer={task && <TaskCommentBox task={task} />}
       title={
         <>
           {task && <TaskTypeIcon task={task} className="h-4 w-4" />}
@@ -871,7 +893,7 @@ function TaskDrawer({ id, onClose }: { id: string; onClose: () => void }) {
       }
       description={
         <>
-          {task && <SourceName source={task.origin === 'local' ? 'local' : task.provider} />} - {task?.workType === 'pull_request' ? <PullRequestTag task={task} /> : task?.workId} - {t('tasks.author')} {task?.author || '-'} - {t('tasks.platformAssignee')} {task?.assignee || '-'}
+          {task && <SourceName source={task.origin === 'local' ? 'local' : task.provider} />} - {task?.workType === 'pull_request' ? <PullRequestTag task={task} /> : task?.workId}
         </>
       }
       actions={
@@ -929,21 +951,14 @@ function TaskDrawer({ id, onClose }: { id: string; onClose: () => void }) {
       <div className="mt-4 overflow-hidden rounded-lg border border-line">
         <div className="flex items-center justify-between border-b border-line bg-panel/60 px-3 py-2 text-[11px] text-muted">
           <span>{t('task.activity')} · {t('runs.count', { count: runs.length })}</span>
-          <span>tokens: {tokens}</span>
         </div>
-        <TaskActivity taskId={id} runs={runs} agentName={agentName} />
+        <TaskActivity
+          taskId={id}
+          runs={runs}
+          agentName={agentName}
+          provider={task && task.origin !== 'local' && task.provider !== 'local' ? task.provider : undefined}
+        />
       </div>
-      {!!(platformComments?.items ?? []).length && (
-        <div className="mt-3 rounded-lg border border-line p-3">
-          <p className="text-[11px] text-muted">{t('tasks.platformComments')}</p>
-          {(platformComments?.items ?? []).map((comment) => (
-            <div key={comment.id} className="mt-2 text-[11.5px]">
-              <p className="text-[10.5px] text-muted/70">{comment.author || comment.provider}</p>
-              <Markdown>{comment.body}</Markdown>
-            </div>
-          ))}
-        </div>
-      )}
     </Drawer>
   )
 }

@@ -1254,6 +1254,8 @@ export const api = {
     status?: string
     execution?: string
     provider?: string
+    /** One project of the provider, such as a repository or Plane project. */
+    instance?: string
     type?: string
     label?: string
     agent?: string
@@ -1262,6 +1264,8 @@ export const api = {
     member?: string
     iteration?: string
     unassigned?: boolean
+    assigneeAgent?: string
+    assigneeGroup?: string
     cursor?: string
   }) => {
     const query = new URLSearchParams()
@@ -1274,13 +1278,21 @@ export const api = {
     if (params?.status) query.set('status', params.status)
     if (params?.execution) query.set('execution', params.execution)
     if (params?.provider) query.set('provider', params.provider)
+    if (params?.instance) query.set('instance', params.instance)
     if (params?.type) query.set('type', params.type)
     if (params?.label) query.set('label', params.label)
     if (params?.agent) query.set('agent', params.agent)
     if (params?.unassigned) query.set('unassigned', '1')
+    if (params?.assigneeAgent) query.set('assigneeAgent', params.assigneeAgent)
+    if (params?.assigneeGroup) query.set('assigneeGroup', params.assigneeGroup)
     const suffix = query.toString() ? `?${query.toString()}` : ''
     return request<List<Task>>(`/api/v1/tasks${suffix}`)
   },
+  /** The projects tasks come from, by the project each task is in. */
+  taskSources: (workspace: string) =>
+    request<List<{ provider: string; instance: string; name: string; count: number }>>(
+      `/api/v1/tasks/sources?workspace=${encodeURIComponent(workspace)}`,
+    ),
   /** Open items waiting on a person, oldest first. */
   attention: (workspace = 'all', mine = false) =>
     request<List<AttentionItem>>(`/api/v1/attention?workspace=${encodeURIComponent(workspace)}${mine ? '&mine=1' : ''}`),
@@ -1898,18 +1910,19 @@ export const api = {
     }),
   taskNotes: (id: string) => request<List<TaskNote>>(`/api/v1/tasks/${id}/notes`),
   taskComments: (id: string) => request<List<TaskComment>>(`/api/v1/tasks/${id}/comments`),
-  addTaskComment: (id: string, body: string, author = 'human') =>
+  /** Without an author, the comment is the signed-in user's. */
+  addTaskComment: (id: string, body: string, author = '') =>
     request<TaskComment>(`/api/v1/tasks/${id}/comments`, {
       method: 'POST',
       headers: JSON_HEADERS,
       body: JSON.stringify({ body, author }),
     }),
-  /** Comments and hands the words to the task's agent, which goes on in its session on the task. */
-  commentAndStart: (id: string, body: string, author = 'human') =>
-    request<{ comment: TaskComment; run: Run }>(`/api/v1/tasks/${id}/comments`, {
+  /** Comments, here or on the platform, and hands the words to the task's agent, which goes on in its session on the task. */
+  commentAndStart: (id: string, body: string, platform = false, agentId = '') =>
+    request<{ comment?: TaskComment; platformComment?: ExternalComment; run: Run }>(`/api/v1/tasks/${id}/comments`, {
       method: 'POST',
       headers: JSON_HEADERS,
-      body: JSON.stringify({ body, author, start: true }),
+      body: JSON.stringify({ body, start: true, platform, agentId: agentId || undefined }),
     }),
   addTaskNote: (id: string, body: string, author = 'human') =>
     request<TaskNote>(`/api/v1/tasks/${id}/notes`, {

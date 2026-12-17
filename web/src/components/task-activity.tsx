@@ -2,58 +2,167 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Check, ChevronDown, ChevronRight, Copy } from 'lucide-react'
-import { api, type Run, type TaskActivityItem } from '../lib/api'
+import { api, type ExternalComment, type Run, type TaskActivityItem } from '../lib/api'
 import { useI18n, type TFunction, formatDateTime } from '../lib/i18n'
 import { Markdown } from './markdown'
 import { StatusBadge, roleLabel, statusLabel } from './status'
 import { AgentName } from './agent-name'
+import { SourceName } from './source'
 
 const DONE = ['succeeded', 'failed', 'cancelled']
 
 // What is worth a line of its own. How a run began and ended is on the run.
 const NOTED = new Set([
-  'task.imported', 'task.status', 'task.dispatch', 'task.note', 'task.comment', 'task.gate.created', 'task.gate.resolved',
+  'task.imported', 'task.status', 'task.assignee', 'task.dispatch', 'task.note', 'task.gate.created', 'task.gate.resolved',
   'task.dispatch.completed', 'task.promoted', 'run.error', 'run.lease_expired', 'run.interrupted', 'run.resumed',
   'approval.requested',
 ])
 
 type Named = (id?: string) => string
 
-/** A task's story, oldest first: what people decided, and what each run did. */
-export function TaskActivity({ taskId, runs, agentName }: { taskId: string; runs: Run[]; agentName: Named }) {
+type Row =
+  | { at: number; kind: 'event'; event: TaskActivityItem }
+  | { at: number; kind: 'run'; run: Run }
+  | { at: number; kind: 'comment'; comment: Said }
+
+/** A comment, said in Tandemesh or on the task's platform. */
+type Said = { author: string; body: string; ts: string; provider?: string; outbound?: boolean }
+
+export type ActivityOrder = 'asc' | 'desc'
+
+/**
+ * A task's story: what people said here and on its platform, what they
+ * decided, and what each run did, in the order chosen.
+ */
+export function TaskActivity({ taskId, runs, agentName, groupName, provider, order = 'asc' }: {
+  taskId: string
+  runs: Run[]
+  agentName: Named
+  groupName?: Named
+  /** The task's platform; its comments join the story. */
+  provider?: string
+  order?: ActivityOrder
+}) {
   const { t } = useI18n()
   const { data } = useQuery({
     queryKey: ['task-activity', taskId],
     queryFn: () => api.taskActivity(taskId, 500, undefined, 'milestones'),
     refetchInterval: 4000,
   })
-  const events = (data?.items ?? []).filter((item) => NOTED.has(item.type))
+  const { data: platform } = useQuery({
+    queryKey: ['task-platform-comments', taskId],
+    queryFn: () => api.listPlatformComments(taskId),
+    enabled: Boolean(provider),
+    refetchInterval: 15000,
+  })
+  const items = data?.items ?? []
+  const events = items.filter((item) => NOTED.has(item.type))
   const newest = runs.reduce<Run | undefined>((a, b) => (a && a.createdAt > b.createdAt ? a : b), undefined)
-  const rows = [
-    ...events.filter((e) => !e.runId).map((event) => ({ at: Date.parse(event.ts), event, run: undefined })),
-    ...runs.map((run) => ({ at: Date.parse(run.createdAt), event: undefined, run })),
-  ].sort((a, b) => a.at - b.at)
+  // Starting an agent and its dispatch finishing are what the run's own row
+  // shows; the row names who started it instead of a line of its own.
+  const runIds = new Set(runs.map((run) => run.id))
+  const startedBy = new Map<string, string>()
+  const dispatchRun = new Map<string, string>()
+  for (const e of events) {
+    const runId = String(e.payload?.runId ?? '')
+    if (e.type === 'task.dispatch' && runIds.has(runId)) {
+      startedBy.set(runId, e.actor ?? '')
+      dispatchRun.set(String(e.payload?.dispatchId ?? ''), runId)
+    }
+  }
+  const onARun = (e: TaskActivityItem) =>
+    (e.type === 'task.dispatch' && runIds.has(String(e.payload?.runId ?? ''))) ||
+    (e.type === 'task.dispatch.completed' && dispatchRun.has(String(e.payload?.dispatchId ?? '')))
+  const rows: Row[] = [
+    ...events.filter((e) => !e.runId && !onARun(e)).map((event): Row => ({ at: Date.parse(event.ts), kind: 'event', event })),
+    ...runs.map((run): Row => ({ at: Date.parse(run.createdAt), kind: 'run', run })),
+    ...items
+      .filter((item) => item.type === 'task.comment')
+      .map((item): Row => ({
+        at: Date.parse(item.ts),
+        kind: 'comment',
+        comment: { author: String(item.payload?.author ?? item.actor ?? ''), body: String(item.payload?.body ?? ''), ts: item.ts },
+      })),
+    ...(platform?.items ?? []).map((c: ExternalComment): Row => ({
+      at: Date.parse(c.createdAt),
+      kind: 'comment',
+      comment: { author: c.author, body: c.body, ts: c.createdAt, provider: c.provider, outbound: c.direction === 'outbound' },
+    })),
+  ].sort((a, b) => (order === 'asc' ? a.at - b.at : b.at - a.at))
   if (rows.length === 0) return <p className="px-3 py-6 text-center text-[12px] text-muted">{t('task.activityEmpty')}</p>
   return (
     <div className="select-text divide-y divide-line/60">
-      {rows.map(({ event, run }, i) =>
-        run ? (
+      {rows.map((row, i) =>
+        row.kind === 'run' ? (
           <RunEntry
-            key={run.id}
-            run={run}
+            key={row.run.id}
+            run={row.run}
             agentName={agentName}
-            events={events.filter((e) => e.runId === run.id)}
-            startOpen={run.id === newest?.id || !DONE.includes(run.status)}
+            events={events.filter((e) => e.runId === row.run.id)}
+            startedBy={startedBy.get(row.run.id)}
+            startOpen={row.run.id === newest?.id || !DONE.includes(row.run.status)}
           />
+        ) : row.kind === 'comment' ? (
+          <CommentEntry key={`comment-${row.comment.ts}-${i}`} comment={row.comment} />
         ) : (
-          <EventLine key={`${event!.type}-${event!.ts}-${i}`} item={event!} agentName={agentName} className="px-3 py-1.5" />
+          <EventLine key={`${row.event.type}-${row.event.ts}-${i}`} item={row.event} agentName={agentName} groupName={groupName} className="px-3 py-1.5" />
         ),
       )}
     </div>
   )
 }
 
-function EventLine({ item, agentName, className }: { item: TaskActivityItem; agentName: Named; className?: string }) {
+/** One comment: who said it, where, and what. */
+function CommentEntry({ comment }: { comment: Said }) {
+  const { t } = useI18n()
+  const { data: me } = useQuery({ queryKey: ['me'], queryFn: () => api.me() })
+  // Comments kept here before they carried a name say "human"; all are yours.
+  const yours = comment.outbound || (!comment.provider && (comment.author === 'human' || comment.author === me?.name))
+  return (
+    <div className="px-3 py-2">
+      <div className="flex items-center gap-2 text-[10.5px] text-muted">
+        <span className="font-medium text-fg/80">{yours ? t('task.commentByYou') : comment.author || '—'}</span>
+        {comment.provider && (
+          <span className="rounded bg-panel2 px-1.5 py-0.5">
+            <SourceName source={comment.provider} />
+          </span>
+        )}
+        <span className="text-muted/70">{formatDateTime(comment.ts)}</span>
+      </div>
+      <Markdown className="mt-1 text-[12px]">{comment.body}</Markdown>
+    </div>
+  )
+}
+
+/** Who a task went to, and by what: a person, a rule, an automation or the platform. */
+function AssigneeText({ item, agentName, groupName }: { item: TaskActivityItem; agentName: Named; groupName?: Named }) {
+  const { t } = useI18n()
+  const p = item.payload ?? {}
+  const agent = String(p.agentId ?? '')
+  const group = String(p.groupId ?? '')
+  const member = String(p.memberId ?? '')
+  const login = String(p.assignee ?? '')
+  const to = agent
+    ? agentName(agent)
+    : group
+      ? (groupName?.(group) ?? group)
+      : member === 'me'
+        ? t('task.commentByYou')
+        : login || member || t('act.unassigned')
+  const name = String(p.viaName ?? '')
+  return (
+    <span className="ml-1.5 text-fg/70">
+      → <span className="text-fg/80">{to}</span>
+      {p.via === 'platform' && (
+        <span className="ml-1.5 text-muted">{t('act.viaPlatform')} <SourceName source={String(p.provider ?? '')} /></span>
+      )}
+      {p.via === 'rule' && <span className="ml-1.5 text-muted">{t('act.viaRule', { name })}</span>}
+      {p.via === 'automation' && <span className="ml-1.5 text-muted">{t('act.viaAutomation', { name })}</span>}
+    </span>
+  )
+}
+
+function EventLine({ item, agentName, groupName, className }: { item: TaskActivityItem; agentName: Named; groupName?: Named; className?: string }) {
   const { t } = useI18n()
   const who = item.agentId ? <AgentName id={item.agentId} /> : item.actor
   return (
@@ -62,14 +171,23 @@ function EventLine({ item, agentName, className }: { item: TaskActivityItem; age
         <span className="mr-2 text-[10.5px] text-muted/70">{formatDateTime(item.ts)}</span>
         {labelOr(t, `act.${item.type}`, item.type)}
         {who && <span className="ml-1.5 text-fg/80">{who}</span>}
-        <span className="ml-1.5 text-fg/70">{eventText(item, t, agentName)}</span>
+        {item.type === 'task.assignee'
+          ? <AssigneeText item={item} agentName={agentName} groupName={groupName} />
+          : <span className="ml-1.5 text-fg/70">{eventText(item, t, agentName)}</span>}
       </span>
     </p>
   )
 }
 
 /** One run: what the agent answered, with the steps it took folded away. */
-function RunEntry({ run, agentName, events, startOpen }: { run: Run; agentName: Named; events: TaskActivityItem[]; startOpen: boolean }) {
+function RunEntry({ run, agentName, events, startOpen, startedBy }: {
+  run: Run
+  agentName: Named
+  events: TaskActivityItem[]
+  startOpen: boolean
+  /** Who started the run, when someone did. */
+  startedBy?: string
+}) {
   const { t } = useI18n()
   const [chosen, setChosen] = useState<boolean>()
   const open = chosen ?? startOpen
@@ -98,6 +216,7 @@ function RunEntry({ run, agentName, events, startOpen }: { run: Run; agentName: 
             </span>
           )}
           <span className="shrink-0 text-[10.5px] text-muted/70">{formatDateTime(run.createdAt)}</span>
+          {startedBy && <span className="truncate text-[10.5px] text-muted/70">{t('task.startedBy', { who: startedBy === 'me' ? t('task.commentByYou') : startedBy })}</span>}
         </button>
         <StatusBadge status={run.status} />
         <Link to={`/runs/${run.id}`} className="shrink-0 text-[11px] text-accent2 hover:underline">{t('task.openRun')}</Link>
@@ -162,7 +281,6 @@ function eventText(item: TaskActivityItem, t: TFunction, agentName: Named): stri
     case 'task.status':
       return `${statusLabel(t, String(p.from ?? ''))} → ${statusLabel(t, String(p.to ?? ''))}`
     case 'task.note':
-    case 'task.comment':
       return String(p.body ?? '')
     case 'task.dispatch':
       return p.role

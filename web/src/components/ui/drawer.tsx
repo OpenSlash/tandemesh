@@ -10,6 +10,7 @@ export function Drawer({
   description,
   actions,
   className,
+  footer,
   children,
 }: {
   open: boolean
@@ -19,6 +20,8 @@ export function Drawer({
   /** Icon buttons beside the close button. */
   actions?: ReactNode
   className?: string
+  /** Stays at the bottom while the content scrolls, such as an input. */
+  footer?: ReactNode
   children: ReactNode
 }) {
   const { t } = useI18n()
@@ -59,6 +62,7 @@ export function Drawer({
           </div>
         </header>
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
+        {footer && <footer className="shrink-0 border-t border-line px-5 py-3">{footer}</footer>}
       </aside>
     </div>
   )

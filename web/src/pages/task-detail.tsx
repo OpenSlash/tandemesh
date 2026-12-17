@@ -1,10 +1,11 @@
 import { PullRequestPanel } from '../components/pull-request-panel'
-import { TaskActivity } from '../components/task-activity'
+import { TaskActivity, type ActivityOrder } from '../components/task-activity'
+import { TaskCommentBox } from '../components/task-comment-box'
 import { TaskTypeIcon } from '../components/task-type-icon'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, ExternalLink, Play, Trash2, Users } from 'lucide-react'
+import { ArrowDownUp, ArrowLeft, ExternalLink, Play, Trash2, Users } from 'lucide-react'
 import { allPages, api, hasFeature } from '../lib/api'
 import { ExecutorSelect } from '../components/executor-select'
 import { GroupRunCard } from '../components/group-run-card'
@@ -25,7 +26,7 @@ import { Checkbox } from '../components/ui/checkbox'
 import { Textarea } from '../components/ui/textarea'
 import { useAgentName } from '../lib/agent-label'
 import { AgentName, AgentSelect } from '../components/agent-name'
-import { SourceName } from '../components/source'
+import { SourceName, useSourceName } from '../components/source'
 import { useWorkspace } from '../lib/workspace'
 
 export default function TaskDetailPage() {
@@ -39,12 +40,13 @@ export default function TaskDetailPage() {
   const [prompt, setPrompt] = useState('')
   const [role, setRole] = useState('implementer')
   const [noteBody, setNoteBody] = useState('')
-  const [commentBody, setCommentBody] = useState('')
-  const [platformBody, setPlatformBody] = useState('')
   const [depTarget, setDepTarget] = useState('')
   const [open, setOpen] = useState(false)
   const [teamOpen, setTeamOpen] = useState(false)
   const [activityTab, setActivityTab] = useState<'activity' | 'sessions'>('activity')
+  const [activityOrder, setActivityOrder] = useState<ActivityOrder>(() =>
+    window.localStorage.getItem('tandemesh.task.activityOrder') === 'desc' ? 'desc' : 'asc',
+  )
   const [teamRepo, setTeamRepo] = useState('')
   const [teamAgents, setTeamAgents] = useState({ lead: 'claude', implementer: 'codex', reviewer: 'claude' })
 
@@ -55,14 +57,6 @@ export default function TaskDetailPage() {
   })
   const task = data?.task
   const runs = data?.runs ?? []
-  // Why "send and start" can't run now; empty when it can.
-  const commentAgentHint = !task
-    ? ''
-    : task.activeRuns > 0
-      ? t('task.commentAgentBusy')
-      : !task.assigneeAgentId && runs.length === 0
-        ? t('task.commentNoAgent')
-        : ''
   const { data: agentsData } = useQuery({
     queryKey: ['agents', task?.workspaceId],
     queryFn: () => api.agents(task!.workspaceId),
@@ -74,12 +68,11 @@ export default function TaskDetailPage() {
     queryKey: ['me'],
     queryFn: () => api.me(),
   })
-  const [assignMember, setAssignMember] = useState('')
   const [assignRun, setAssignRun] = useState(false)
   const assignTaskMember = useMutation({
     mutationFn: () => task?.origin === 'local'
-      ? api.assignLocalMember(id, assignMember, assignMember, assignRun)
-      : api.assignTaskMember(id, assignMember),
+      ? api.assignLocalMember(id, me?.name ?? '', me?.name ?? '', assignRun)
+      : api.assignTaskMember(id, me?.name ?? ''),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['task', id] }),
   })
   const [fieldDrafts, setFieldDrafts] = useState<Record<string, string>>({})
@@ -243,23 +236,6 @@ export default function TaskDetailPage() {
     queryKey: ['task-attachments', id],
     queryFn: () => api.taskAttachments(id),
   })
-  const { data: commentThreads } = useQuery({
-    queryKey: ['task-comment-threads', id],
-    queryFn: () => api.commentThreads(id),
-  })
-  const addPlatformComment = useMutation({
-    mutationFn: ({ threadId, body }: { threadId?: string; body: string }) => api.addPlatformComment(id, body, threadId),
-    onSuccess: () => {
-      setPlatformBody('')
-      qc.invalidateQueries({ queryKey: ['task-comment-threads', id] })
-    },
-  })
-  const resolveThread = useMutation({
-    mutationFn: ({ threadId, resolved }: { threadId: string; resolved: boolean }) =>
-      api.resolveCommentThread(id, threadId, resolved),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['task-comment-threads', id] }),
-  })
-
   const setStatus = useMutation({
     mutationFn: (status: string) => api.patchTask(id, status),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['task', id] }),
@@ -277,18 +253,6 @@ export default function TaskDetailPage() {
     onSuccess: () => {
       setNoteBody('')
       qc.invalidateQueries({ queryKey: ['task-notes', id] })
-    },
-  })
-  const addComment = useMutation({
-    mutationFn: async (startAgent: boolean) => {
-      if (startAgent) await api.commentAndStart(id, commentBody)
-      else await api.addTaskComment(id, commentBody)
-    },
-    onSuccess: () => {
-      setCommentBody('')
-      qc.invalidateQueries({ queryKey: ['task', id] })
-      qc.invalidateQueries({ queryKey: ['task-comments', id] })
-      qc.invalidateQueries({ queryKey: ['task-activity', id] })
     },
   })
   const invalidateRelations = () => {
@@ -345,21 +309,14 @@ export default function TaskDetailPage() {
     },
   })
   const isLocalTask = task?.origin === 'local' || task?.provider === 'local'
+  const sourceLabel = useSourceName()
   const sourceProjectName = task?.instanceName || task?.instance || ''
   const workspaceName = workspaces.find((workspace) => workspace.id === task?.workspaceId)?.name ?? ''
-  const memberAssignment = task ? (
+  // There is one member: you. Assigning goes to your identity on the task's
+  // platform, or keeps a local task with you.
+  const memberAssignment = task && me?.name ? (
     <>
-      {task.assigneeMemberId && <Meta label={t('meta.member')} value={task.assigneeMemberId} />}
       <div className="flex items-center gap-1.5">
-        <Select
-          size="sm"
-          className="min-w-0 flex-1 max-w-none"
-          value={assignMember}
-          onChange={setAssignMember}
-        >
-          <option value="">{t('task.assignMember')}</option>
-          {me?.name && <option value={me.name}>{me.name}</option>}
-        </Select>
         {isLocalTask && (
           <label className="flex items-center gap-1 text-[10.5px] text-muted">
             <Checkbox checked={assignRun} onChange={setAssignRun} />
@@ -369,14 +326,20 @@ export default function TaskDetailPage() {
         <Button
           size="sm"
           variant="ghost"
-          disabled={!assignMember || assignTaskMember.isPending}
+          disabled={assignTaskMember.isPending || (isLocalTask && task.assigneeMemberId === me.name)}
           onClick={() => assignTaskMember.mutate()}
         >
-          {t('task.assign')}
+          {t('task.assignToMe')}
         </Button>
       </div>
       {assignTaskMember.error && <p className="text-[10.5px] text-err">{String(assignTaskMember.error.message)}</p>}
     </>
+  ) : null
+  const composerBox = task ? (
+    <TaskCommentBox
+      task={task}
+      className={cn('bg-panel/40 p-3', activityOrder === 'asc' ? 'border-t border-line' : 'border-b border-line')}
+    />
   ) : null
 
   return (
@@ -626,217 +589,43 @@ export default function TaskDetailPage() {
                     ) : (
                       <span className="text-[12px] font-medium">{t('task.activity')}</span>
                     )}
-                    <span className="text-[10.5px] text-muted">{t('runs.count', { count: runs.length })}</span>
+                    <div className="flex items-center gap-2">
+                      <span className="text-[10.5px] text-muted">{t('runs.count', { count: runs.length })}</span>
+                      {activityTab === 'activity' && (
+                        <button
+                          type="button"
+                          className="flex items-center gap-1 rounded px-1.5 py-0.5 text-[10.5px] text-muted hover:text-fg"
+                          title={t('task.activityOrderHint')}
+                          onClick={() => {
+                            const next = activityOrder === 'asc' ? 'desc' : 'asc'
+                            setActivityOrder(next)
+                            window.localStorage.setItem('tandemesh.task.activityOrder', next)
+                          }}
+                        >
+                          <ArrowDownUp className="h-3 w-3" />
+                          {activityOrder === 'asc' ? t('task.oldestFirst') : t('task.newestFirst')}
+                        </button>
+                      )}
+                    </div>
                   </header>
                   {activityTab === 'sessions' && taskSessions.length > 0 ? (
                     <TaskSessionsPanel sessions={taskSessions} />
                   ) : (
                     <>
-                      <TaskActivity taskId={id} runs={runs} agentName={agentName} />
-                      <div className="border-t border-line bg-panel/40 p-3">
-                        <form
-                          className="flex gap-2"
-                          onSubmit={(e) => {
-                            e.preventDefault()
-                            if (commentBody.trim()) addComment.mutate(false)
-                          }}
-                        >
-                          <Input
-                            value={commentBody}
-                            onChange={(e) => setCommentBody(e.target.value)}
-                            placeholder={t('task.commentPlaceholder')}
-                          />
-                          <Button
-                            type="submit"
-                            variant="ghost"
-                            disabled={!commentBody.trim() || addComment.isPending}
-                          >
-                            {t('task.send')}
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="primary"
-                            title={commentAgentHint || t('task.commentAndStartHint')}
-                            disabled={!commentBody.trim() || addComment.isPending || Boolean(commentAgentHint)}
-                            onClick={() => addComment.mutate(true)}
-                          >
-                            {t('task.commentAndStart')}
-                          </Button>
-                        </form>
-                        {addComment.error && (
-                          <p className="mt-1 text-[11.5px] text-err">{String(addComment.error.message)}</p>
-                        )}
-                      </div>
+                      {activityOrder === 'desc' && composerBox}
+                      <TaskActivity
+                        taskId={id}
+                        runs={runs}
+                        agentName={agentName}
+                        groupName={(gid) => groups.find((g) => g.id === gid)?.name ?? compactId(gid ?? '', 8)}
+                        provider={isLocalTask ? undefined : task.provider}
+                        order={activityOrder}
+                      />
+                      {activityOrder === 'asc' && composerBox}
                     </>
                   )}
                 </div>
 
-                <Fold title={t('task.foldTaskMore')} hint={t('task.foldTaskMoreHint', { attachments: taskAttachments?.items.length ?? 0, comments: commentThreads?.items.length ?? 0 })}>
-                  <div className="rounded-lg border border-line bg-panel/40 p-4">
-                    <h2 className="text-[11px] font-medium uppercase tracking-wider text-muted">
-                      {t('task.attachments')} <span className="text-muted/60">{taskAttachments?.items.length ?? 0}</span>
-                    </h2>
-                    <div className="mt-2 space-y-2">
-                      {(taskAttachments?.items ?? []).map((attachment) => (
-                        <a
-                          key={attachment.id}
-                          href={`/api/v1/tasks/${id}/attachments/${attachment.id}/content`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="flex items-center gap-2 rounded border border-line2/60 px-2 py-1.5 hover:text-fg"
-                        >
-                          <span className="min-w-0 flex-1 truncate text-[12px]">{attachment.name}</span>
-                          <span className="text-[10px] text-muted">{attachment.author}</span>
-                          <ExternalLink className="h-3 w-3 text-muted" />
-                        </a>
-                      ))}
-                      {(taskAttachments?.items ?? []).length === 0 && (
-                        <p className="text-[11.5px] text-muted">{t('task.noAttachments')}</p>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="rounded-lg border border-line bg-panel/40 p-4">
-                    <h2 className="text-[11px] font-medium uppercase tracking-wider text-muted">
-                      {t('task.platformComments')} <span className="text-muted/60">{commentThreads?.items.length ?? 0}</span>
-                    </h2>
-                    <div className="mt-2 space-y-3">
-                      {(commentThreads?.items ?? []).map((thread) => (
-                        <div key={thread.id} className="rounded border border-line2/60 p-2">
-                          <div className="flex items-center gap-2 text-[10.5px] text-muted">
-                            <span className="font-mono">{thread.source}</span>
-                            <span className="truncate">{thread.externalId}</span>
-                            <button
-                              className="ml-auto rounded border border-line2 px-1.5 py-0.5 hover:text-fg"
-                              onClick={() => resolveThread.mutate({ threadId: thread.id, resolved: !thread.resolved })}
-                            >
-                              {thread.resolved ? t('task.reopenThread') : t('task.resolveThread')}
-                            </button>
-                          </div>
-                          <div className="mt-1 space-y-1">
-                            {(commentThreads?.comments[thread.id] ?? []).map((comment) => (
-                              <div key={comment.id} className={comment.direction === 'outbound' ? 'pl-4' : ''}>
-                                <div className="flex gap-2 text-[10.5px] text-muted">
-                                  <span>{comment.author}</span>
-                                  <span>{formatDateTime(comment.createdAt)}</span>
-                                </div>
-                                <p className="mt-0.5 whitespace-pre-wrap text-[12px] text-fg/90">{comment.body}</p>
-                              </div>
-                            ))}
-                          </div>
-                          {!thread.resolved && (
-                            <form
-                              className="mt-2 flex gap-2"
-                              onSubmit={(e) => {
-                                e.preventDefault()
-                                if (platformBody.trim()) addPlatformComment.mutate({ threadId: thread.id, body: platformBody })
-                              }}
-                            >
-                              <Input
-                                value={platformBody}
-                                onChange={(e) => setPlatformBody(e.target.value)}
-                                placeholder={t('task.replyPlatform')}
-                              />
-                              <Button type="submit" variant="ghost" disabled={!platformBody.trim() || addPlatformComment.isPending}>
-                                {t('task.comment')}
-                              </Button>
-                            </form>
-                          )}
-                        </div>
-                      ))}
-                      {(commentThreads?.items ?? []).length === 0 && (
-                        <p className="text-[11.5px] text-muted">{t('task.noPlatformComments')}</p>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="rounded-lg border border-line bg-panel/40 p-4">
-                    <h2 className="text-[11px] font-medium uppercase tracking-wider text-muted">
-                      {t('task.relations')}
-                    </h2>
-                    <div className="mt-2 space-y-2 text-[12px]">
-                      <div className="flex items-center justify-between gap-3">
-                        <span className="text-muted">{t('task.parent')}</span>
-                        <Select
-                          size="sm"
-                          className="max-w-[220px]"
-                          value={task.parentId ?? ''}
-                          onChange={(chosen) => setParent.mutate(chosen)}
-                        >
-                          <option value="">{t('common.none')}</option>
-                          {(workspaceTasks?.items ?? [])
-                            .filter((item) => item.id !== task.id)
-                            .map((item) => (
-                              <option key={item.id} value={item.id}>
-                                {item.title}
-                              </option>
-                            ))}
-                        </Select>
-                      </div>
-
-                      <div>
-                        <p className="text-[11px] text-muted">{t('task.subtasks')}</p>
-                        {(children?.items ?? []).map((child) => (
-                          <Link
-                            key={child.id}
-                            to={`/tasks/${child.id}`}
-                            className="mt-1 block truncate text-[11.5px] text-accent2 hover:underline"
-                          >
-                            {child.title}
-                          </Link>
-                        ))}
-                        {(children?.items ?? []).length === 0 && (
-                          <p className="text-[11px] text-muted/60">{t('common.none')}</p>
-                        )}
-                      </div>
-
-                      <div>
-                        <p className="text-[11px] text-muted">{t('task.dependsOn')}</p>
-                        {(dependencies?.items ?? []).map((dep) => (
-                          <div key={dep.id} className="mt-1 flex items-center justify-between gap-2">
-                            <Link
-                              to={`/tasks/${dep.id}`}
-                              className="min-w-0 flex-1 truncate text-[11.5px] text-accent2 hover:underline"
-                            >
-                              {dep.title}
-                            </Link>
-                            <button
-                              onClick={() => removeDependency.mutate(dep.id)}
-                              className="text-[10px] text-muted hover:text-err"
-                            >
-                              {t('common.remove')}
-                            </button>
-                          </div>
-                        ))}
-                        <div className="mt-1.5 flex gap-2">
-                          <Select
-                            size="sm"
-                            className="min-w-0 flex-1 max-w-none"
-                            value={depTarget}
-                            onChange={setDepTarget}
-                          >
-                            <option value="">{t('task.addDependency')}</option>
-                            {(workspaceTasks?.items ?? [])
-                              .filter((item) => item.id !== task.id)
-                              .map((item) => (
-                                <option key={item.id} value={item.id}>
-                                  {item.title}
-                                </option>
-                              ))}
-                          </Select>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            disabled={!depTarget || addDependency.isPending}
-                            onClick={() => addDependency.mutate(depTarget)}
-                          >
-                            {t('common.add')}
-                          </Button>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </Fold>
               </section>
 
               <section className="min-w-0 space-y-4">
@@ -995,9 +784,21 @@ export default function TaskDetailPage() {
 
             <aside className="space-y-4">
               <div className="rounded-lg border border-line bg-panel/40 p-3">
-                <h2 className="text-[11px] font-medium uppercase tracking-wider text-muted">
-                  {t('common.source')}
-                </h2>
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-[11px] font-medium uppercase tracking-wider text-muted">
+                    {t('common.source')}
+                  </h2>
+                  {task.url && !isLocalTask && (
+                    <a
+                      href={task.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 text-[11px] text-accent2 hover:underline"
+                    >
+                      {t('task.openOn', { source: sourceLabel(task.provider) })} <ExternalLink className="h-3 w-3" />
+                    </a>
+                  )}
+                </div>
                 <dl className="mt-2 space-y-2 text-[12px]">
                   <Meta label={t('meta.provider')} value={<SourceName source={task.provider} />} />
                   <Meta
@@ -1146,6 +947,7 @@ export default function TaskDetailPage() {
                       value={<span title={task.workspaceId}>{workspaceName}</span>}
                     />
                   )}
+                  {isLocalTask && <Meta label={t('meta.assignee')} value={task.assignee || '—'} />}
                   {isLocalTask && memberAssignment}
                   <Meta
                     label={t('meta.runs')}
@@ -1155,6 +957,7 @@ export default function TaskDetailPage() {
                       failed: task.failedRuns,
                     })}
                   />
+                  <Meta label="Tokens" value={runs.reduce((sum, run) => sum + (run.inputTokens ?? 0) + (run.outputTokens ?? 0), 0).toLocaleString()} />
                   <div className="flex items-center justify-between gap-3">
                     <dt className="text-muted">{t('meta.iteration')}</dt>
                     <dd>
@@ -1174,6 +977,117 @@ export default function TaskDetailPage() {
                     </dd>
                   </div>
                 </dl>
+              </div>
+
+              <div className="rounded-lg border border-line bg-panel/40 p-3">
+                <h2 className="text-[11px] font-medium uppercase tracking-wider text-muted">
+                  {t('task.relations')}
+                </h2>
+                <div className="mt-2 space-y-2 text-[12px]">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-muted">{t('task.parent')}</span>
+                    <Select
+                      size="sm"
+                      className="max-w-[220px]"
+                      value={task.parentId ?? ''}
+                      onChange={(chosen) => setParent.mutate(chosen)}
+                    >
+                      <option value="">{t('common.none')}</option>
+                      {(workspaceTasks?.items ?? [])
+                        .filter((item) => item.id !== task.id)
+                        .map((item) => (
+                          <option key={item.id} value={item.id}>
+                            {item.title}
+                          </option>
+                        ))}
+                    </Select>
+                  </div>
+
+                  <div>
+                    <p className="text-[11px] text-muted">{t('task.subtasks')}</p>
+                    {(children?.items ?? []).map((child) => (
+                      <Link
+                        key={child.id}
+                        to={`/tasks/${child.id}`}
+                        className="mt-1 block truncate text-[11.5px] text-accent2 hover:underline"
+                      >
+                        {child.title}
+                      </Link>
+                    ))}
+                    {(children?.items ?? []).length === 0 && (
+                      <p className="text-[11px] text-muted/60">{t('common.none')}</p>
+                    )}
+                  </div>
+
+                  <div>
+                    <p className="text-[11px] text-muted">{t('task.dependsOn')}</p>
+                    {(dependencies?.items ?? []).map((dep) => (
+                      <div key={dep.id} className="mt-1 flex items-center justify-between gap-2">
+                        <Link
+                          to={`/tasks/${dep.id}`}
+                          className="min-w-0 flex-1 truncate text-[11.5px] text-accent2 hover:underline"
+                        >
+                          {dep.title}
+                        </Link>
+                        <button
+                          onClick={() => removeDependency.mutate(dep.id)}
+                          className="text-[10px] text-muted hover:text-err"
+                        >
+                          {t('common.remove')}
+                        </button>
+                      </div>
+                    ))}
+                    <div className="mt-1.5 flex gap-2">
+                      <Select
+                        size="sm"
+                        className="min-w-0 flex-1 max-w-none"
+                        value={depTarget}
+                        onChange={setDepTarget}
+                      >
+                        <option value="">{t('task.addDependency')}</option>
+                        {(workspaceTasks?.items ?? [])
+                          .filter((item) => item.id !== task.id)
+                          .map((item) => (
+                            <option key={item.id} value={item.id}>
+                              {item.title}
+                            </option>
+                          ))}
+                      </Select>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={!depTarget || addDependency.isPending}
+                        onClick={() => addDependency.mutate(depTarget)}
+                      >
+                        {t('common.add')}
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="rounded-lg border border-line bg-panel/40 p-3">
+                <h2 className="text-[11px] font-medium uppercase tracking-wider text-muted">
+                  {t('task.attachments')} <span className="text-muted/60">{taskAttachments?.items.length ?? 0}</span>
+                </h2>
+                <div className="mt-2 space-y-2">
+                  {(taskAttachments?.items ?? []).map((attachment) => (
+                    <a
+                      key={attachment.id}
+                      href={`/api/v1/tasks/${id}/attachments/${attachment.id}/content`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="flex items-center gap-2 rounded border border-line2/60 px-2 py-1.5 hover:text-fg"
+                    >
+                      <span className="min-w-0 flex-1 truncate text-[12px]">{attachment.name}</span>
+                      <span className="text-[10px] text-muted">{attachment.author}</span>
+                      <ExternalLink className="h-3 w-3 text-muted" />
+                    </a>
+                  ))}
+                  {(taskAttachments?.items ?? []).length === 0 && (
+                    <p className="text-[11.5px] text-muted">{t('task.noAttachments')}</p>
+                  )}
+                </div>
               </div>
 
               <div className="rounded-lg border border-line bg-panel/40 p-3">
