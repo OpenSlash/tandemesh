@@ -440,13 +440,13 @@ func TestReviewGroupAdmissionRejectsWithoutAssignment(t *testing.T) {
 		WorkspaceID: "ws_default", GroupID: "grp_adm", TaskID: task.ID, AutomationID: "auto_group_adm",
 		Status: domain.GroupRunRunning,
 	}
-	if err := st.CreateGroupRunForAutomation(ctx, gr, "conn_a", "", ""); !errors.Is(err, store.ErrAutomationConnectionChanged) {
+	if err := st.CreateGroupRunForAutomation(ctx, gr, "conn_a", "", "", store.AssignedBy{Via: store.AssignedByAutomation}); !errors.Is(err, store.ErrAutomationConnectionChanged) {
 		t.Fatalf("stale group admission err = %v", err)
 	}
 	if fresh, _ := st.GetTask(ctx, task.ID); fresh == nil || fresh.AssigneeGroupID != "" {
 		t.Fatalf("rejected group admission changed assignment: %+v", fresh)
 	}
-	if err := st.CreateGroupRunForAutomation(ctx, gr, "conn_b", "", ""); err != nil {
+	if err := st.CreateGroupRunForAutomation(ctx, gr, "conn_b", "", "", store.AssignedBy{Via: store.AssignedByAutomation}); err != nil {
 		t.Fatalf("valid group admission: %v", err)
 	}
 	if fresh, _ := st.GetTask(ctx, task.ID); fresh == nil || fresh.AssigneeGroupID != "grp_adm" {

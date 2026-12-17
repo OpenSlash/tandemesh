@@ -661,6 +661,16 @@ ON CONFLICT(provider, instance, work_type, work_id) DO NOTHING`,
 			}
 		}
 	} else {
+		var oldAssignee string
+		if err := tx.QueryRowContext(ctx, `SELECT assignee FROM tasks WHERE id = ?`, id).Scan(&oldAssignee); err != nil {
+			return nil, false, fmt.Errorf("read assignee: %w", err)
+		}
+		// The platform reassigned it: say so on the task, once per change.
+		if oldAssignee != snap.Assignee {
+			if err := addPlatformAssigneeTx(ctx, tx, id, work.Provider, snap.Assignee); err != nil {
+				return nil, false, err
+			}
+		}
 		if _, err := tx.ExecContext(ctx, `UPDATE tasks SET
 			url = ?, revision = ?, title = ?, body = ?, labels = ?, author = ?, assignee = ?,
 			platform_state = ?, platform_state_group = ?, updated_at_ms = ?, synced_at_ms = ?
@@ -710,30 +720,55 @@ func (s *Store) SetTaskOrigin(ctx context.Context, id, origin string) error {
 }
 
 // SetTaskMemberAssignee assigns a workspace member and clears agent/group assignments.
-func (s *Store) SetTaskMemberAssignee(ctx context.Context, id, memberID, login string) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE tasks SET assignee_member_id = ?, assignee = ?, assignee_agent_id = '', assignee_group_id = '', updated_at_ms = ? WHERE id = ?`,
-		memberID, login, ms(time.Now()), id)
-	return err
+func (s *Store) SetTaskMemberAssignee(ctx context.Context, id, memberID, login string, by AssignedBy) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	// Best-effort rollback after a failed statement or commit.
+	defer func() { _ = tx.Rollback() }()
+	var oldMember string
+	if err := tx.QueryRowContext(ctx, `SELECT assignee_member_id FROM tasks WHERE id = ?`, id).Scan(&oldMember); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		return fmt.Errorf("read assignee: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE tasks SET assignee_member_id = ?, assignee = ?, assignee_agent_id = '', assignee_group_id = '', updated_at_ms = ? WHERE id = ?`,
+		memberID, login, ms(time.Now()), id); err != nil {
+		return err
+	}
+	if oldMember != memberID {
+		if err := addTaskEventTx(ctx, tx, id, by.Actor, "task.assignee", assigneePayload(map[string]any{
+			"memberId": memberID, "assignee": login,
+		}, by)); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 // SetTaskAssigneeGroup assigns a group and clears any agent assignment.
-func (s *Store) SetTaskAssigneeGroup(ctx context.Context, id, groupID string) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE tasks SET assignee_group_id = ?, assignee_agent_id = '',
-	assignee_member_id = CASE WHEN origin = 'local' OR provider = 'local' THEN '' ELSE assignee_member_id END,
-	assignee = CASE WHEN origin = 'local' OR provider = 'local' THEN '' ELSE assignee END,
-	updated_at_ms = ? WHERE id = ?`,
-		groupID, ms(time.Now()), id)
-	return err
+func (s *Store) SetTaskAssigneeGroup(ctx context.Context, id, groupID string, by AssignedBy) error {
+	return s.assignTask(ctx, id, "", groupID, by)
 }
 
 // SetTaskAssignee records the agent responsible for a task (empty clears it).
-func (s *Store) SetTaskAssignee(ctx context.Context, id, agentID string) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE tasks SET assignee_agent_id = ?, assignee_group_id = '',
-	assignee_member_id = CASE WHEN origin = 'local' OR provider = 'local' THEN '' ELSE assignee_member_id END,
-	assignee = CASE WHEN origin = 'local' OR provider = 'local' THEN '' ELSE assignee END,
-	updated_at_ms = ? WHERE id = ?`,
-		agentID, ms(time.Now()), id)
-	return err
+func (s *Store) SetTaskAssignee(ctx context.Context, id, agentID string, by AssignedBy) error {
+	return s.assignTask(ctx, id, agentID, "", by)
+}
+
+func (s *Store) assignTask(ctx context.Context, id, agentID, groupID string, by AssignedBy) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	// Best-effort rollback after a failed statement or commit.
+	defer func() { _ = tx.Rollback() }()
+	if err := assignTaskTx(ctx, tx, id, agentID, groupID, by); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // SetTaskStatus updates the local projection status. The source system may

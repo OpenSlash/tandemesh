@@ -69,14 +69,14 @@ func (s *Server) createLocalTask(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusBadRequest, "E_MEMBER", "member not found in this workspace")
 			return
 		}
-		if err := s.store.SetTaskMemberAssignee(r.Context(), task.ID, req.MemberID, login); err != nil {
+		if err := s.store.SetTaskMemberAssignee(r.Context(), task.ID, req.MemberID, login, s.assignedByHand(r)); err != nil {
 			writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 			return
 		}
 		task.AssigneeMemberID, task.Assignee = req.MemberID, login
 	}
 	if req.AgentID != "" {
-		if err := s.store.SetTaskAssignee(r.Context(), task.ID, req.AgentID); err != nil {
+		if err := s.store.SetTaskAssignee(r.Context(), task.ID, req.AgentID, s.assignedByHand(r)); err != nil {
 			writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 			return
 		}
@@ -124,7 +124,7 @@ func (s *Server) assignLocalMember(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "E_MEMBER", "member not found in this workspace")
 		return
 	}
-	if err := s.store.SetTaskMemberAssignee(r.Context(), task.ID, req.MemberID, login); err != nil {
+	if err := s.store.SetTaskMemberAssignee(r.Context(), task.ID, req.MemberID, login, s.assignedByHand(r)); err != nil {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 		return
 	}

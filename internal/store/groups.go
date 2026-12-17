@@ -202,7 +202,7 @@ func (s *Store) CreateGroupRun(ctx context.Context, r *domain.GroupRun) error {
 // CreateGroupRunForAutomation admits a group run only if the automation still
 // belongs to the connection that selected the event, under the automation
 // row lock shared with binding takeover.
-func (s *Store) CreateGroupRunForAutomation(ctx context.Context, r *domain.GroupRun, expectedConnectionID, claimKey, claimToken string) error {
+func (s *Store) CreateGroupRunForAutomation(ctx context.Context, r *domain.GroupRun, expectedConnectionID, claimKey, claimToken string, by AssignedBy) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -215,10 +215,7 @@ func (s *Store) CreateGroupRunForAutomation(ctx context.Context, r *domain.Group
 	if err := verifyAutomationConnection(ctx, tx, r.AutomationID, expectedConnectionID, true); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE tasks SET assignee_group_id = ?, assignee_agent_id = '',
-		assignee_member_id = CASE WHEN origin = 'local' OR provider = 'local' THEN '' ELSE assignee_member_id END,
-		assignee = CASE WHEN origin = 'local' OR provider = 'local' THEN '' ELSE assignee END,
-		updated_at_ms = ? WHERE id = ?`, r.GroupID, ms(time.Now()), r.TaskID); err != nil {
+	if err := assignTaskTx(ctx, tx, r.TaskID, "", r.GroupID, by); err != nil {
 		return err
 	}
 	if err := insertGroupRun(ctx, tx, r); err != nil {

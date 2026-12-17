@@ -243,7 +243,7 @@ func (s *Server) startGroupRunWithAutomation(ctx context.Context, task *domain.T
 		repo = checkout.Repo
 	}
 	if !check {
-		if err := s.store.SetTaskAssigneeGroup(ctx, task.ID, groupID); err != nil {
+		if err := s.store.SetTaskAssigneeGroup(ctx, task.ID, groupID, s.groupAssignedBy(ctx, automationID)); err != nil {
 			return nil, err
 		}
 		task.AssigneeGroupID, task.AssigneeAgentID = groupID, ""
@@ -259,7 +259,7 @@ func (s *Server) startGroupRunWithAutomation(ctx context.Context, task *domain.T
 	}
 	var createErr error
 	if check {
-		createErr = s.store.CreateGroupRunForAutomation(ctx, gr, expectedConnectionID, claimKey, claimToken)
+		createErr = s.store.CreateGroupRunForAutomation(ctx, gr, expectedConnectionID, claimKey, claimToken, s.groupAssignedBy(ctx, automationID))
 	} else {
 		createErr = s.store.CreateGroupRun(ctx, gr)
 	}

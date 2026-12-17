@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/OpenSlash/tandemesh/internal/domain"
+	"github.com/OpenSlash/tandemesh/internal/store"
 )
 
 // "Send and start" hands a comment to the task's agent, which goes on in the
@@ -18,7 +19,7 @@ func TestCommentStartsTheTaskAgentInItsSession(t *testing.T) {
 	if code := postStatus(t, url, map[string]any{"body": "look again", "start": true}); code != http.StatusConflict {
 		t.Fatalf("no agent yet = %d, want 409", code)
 	}
-	if err := st.SetTaskAssignee(t.Context(), task.ID, "codex"); err != nil {
+	if err := st.SetTaskAssignee(t.Context(), task.ID, "codex", store.AssignedBy{}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -77,7 +78,7 @@ func TestCommentStartFilesTheRunUnderTheTask(t *testing.T) {
 		t.Fatal(err)
 	}
 	task := mustTask(t, st, "2", "slow search")
-	if err := st.SetTaskAssignee(t.Context(), task.ID, "agt_ctx"); err != nil {
+	if err := st.SetTaskAssignee(t.Context(), task.ID, "agt_ctx", store.AssignedBy{}); err != nil {
 		t.Fatal(err)
 	}
 	url := ts.URL + "/api/v1/tasks/" + task.ID + "/comments"

@@ -6,6 +6,7 @@ import (
 
 	"github.com/OpenSlash/tandemesh/internal/automation"
 	"github.com/OpenSlash/tandemesh/internal/domain"
+	"github.com/OpenSlash/tandemesh/internal/store"
 )
 
 // StartScheduledAutomation starts a cron automation through the same task run
@@ -61,7 +62,7 @@ func (s *Server) StartScheduledAutomation(ctx context.Context, a *domain.Automat
 	if err != nil {
 		return nil, err
 	}
-	if err := s.store.SetTaskAssignee(ctx, task.ID, a.AgentID); err != nil {
+	if err := s.store.SetTaskAssignee(ctx, task.ID, a.AgentID, store.AssignedBy{Via: store.AssignedByAutomation, Name: a.Name}); err != nil {
 		return nil, err
 	}
 	if sessionID != "" {

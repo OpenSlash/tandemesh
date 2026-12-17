@@ -7,6 +7,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/OpenSlash/tandemesh/internal/domain"
+	"github.com/OpenSlash/tandemesh/internal/store"
 	"github.com/OpenSlash/tandemesh/pkg/integration"
 )
 
@@ -92,7 +93,7 @@ func (s *Server) assignTaskMember(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.recordTaskEvent(r.Context(), task.ID, "task.assignee", map[string]any{
-		"memberId": req.MemberID, "provider": task.Provider, "assignee": assignee,
+		"memberId": req.MemberID, "provider": task.Provider, "assignee": assignee, "via": store.AssignedByHand,
 	})
 	writeJSON(w, http.StatusOK, map[string]any{"assignee": assignee, "identity": identity})
 }

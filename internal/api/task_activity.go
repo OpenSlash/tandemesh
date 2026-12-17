@@ -13,6 +13,7 @@ import (
 	"github.com/oklog/ulid/v2"
 
 	"github.com/OpenSlash/tandemesh/internal/domain"
+	"github.com/OpenSlash/tandemesh/internal/store"
 )
 
 // taskActivityItem is one normalized entry in a task timeline.
@@ -30,7 +31,7 @@ type taskActivityItem struct {
 // milestoneTypes are the events that tell a task's story: what was decided
 // and how each run went. Agent output and tool calls stay on the run.
 var milestoneTypes = map[string]bool{
-	"task.imported": true, "task.status": true, "task.dispatch": true, "task.note": true, "task.comment": true,
+	"task.imported": true, "task.status": true, "task.dispatch": true, "task.note": true, "task.comment": true, "task.assignee": true,
 	"task.gate.created": true, "task.gate.resolved": true, "task.dispatch.completed": true,
 	"task.promoted": true, "task.pipeline": true, "task.pipeline_followup": true,
 	domain.EventRunCreated: true, domain.EventRunStarted: true, domain.EventRunFinished: true,
@@ -190,4 +191,26 @@ func (s *Server) recordTaskEvent(ctx context.Context, taskID, typ string, payloa
 		Type:    typ,
 		Payload: payload,
 	})
+}
+
+// assignedByHand is the person assigning a task through a request.
+func (s *Server) assignedByHand(r *http.Request) store.AssignedBy {
+	return store.AssignedBy{Actor: s.actingUser(r), Via: store.AssignedByHand}
+}
+
+// groupAssignedBy is who hands a task to a group: its automation, or else
+// the person starting the group.
+func (s *Server) groupAssignedBy(ctx context.Context, automationID string) store.AssignedBy {
+	if automationID != "" {
+		by := store.AssignedBy{Via: store.AssignedByAutomation}
+		if a, err := s.store.GetAutomation(ctx, automationID); err == nil && a != nil {
+			by.Name = a.Name
+		}
+		return by
+	}
+	actor := s.cfg.User
+	if actor == "" {
+		actor = "me"
+	}
+	return store.AssignedBy{Actor: actor, Via: store.AssignedByHand}
 }

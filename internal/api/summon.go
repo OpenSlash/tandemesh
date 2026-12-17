@@ -30,7 +30,7 @@ func (s *Server) summonAgent(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "E_AGENT", err.Error())
 		return
 	}
-	if err := s.store.SetTaskAssignee(r.Context(), task.ID, agent.ID); err != nil {
+	if err := s.store.SetTaskAssignee(r.Context(), task.ID, agent.ID, s.assignedByHand(r)); err != nil {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 		return
 	}

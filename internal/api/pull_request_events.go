@@ -227,7 +227,7 @@ func (s *Server) pullRequestRun(ctx context.Context, a *domain.Automation, repo 
 			return "", fmt.Errorf("start run for %s#%d: %w", repo, pr.Number, err)
 		}
 		if task.AssigneeAgentID == "" && task.AssigneeGroupID == "" {
-			if err := s.store.SetTaskAssignee(ctx, task.ID, a.AgentID); err != nil {
+			if err := s.store.SetTaskAssignee(ctx, task.ID, a.AgentID, store.AssignedBy{Via: store.AssignedByAutomation, Name: a.Name}); err != nil {
 				s.log.Warn("assign pull request task", "task", task.ID, "err", err)
 			}
 		}

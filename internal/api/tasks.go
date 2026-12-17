@@ -98,7 +98,7 @@ func (s *Server) setTaskAssignee(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusBadRequest, "E_GROUP", "group not found in this workspace")
 			return
 		}
-		if err := s.store.SetTaskAssigneeGroup(r.Context(), task.ID, req.GroupID); err != nil {
+		if err := s.store.SetTaskAssigneeGroup(r.Context(), task.ID, req.GroupID, s.assignedByHand(r)); err != nil {
 			writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 			return
 		}
@@ -117,7 +117,7 @@ func (s *Server) setTaskAssignee(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if err := s.store.SetTaskAssignee(r.Context(), task.ID, req.AgentID); err != nil {
+	if err := s.store.SetTaskAssignee(r.Context(), task.ID, req.AgentID, s.assignedByHand(r)); err != nil {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 		return
 	}

@@ -10,6 +10,7 @@ import (
 	"github.com/oklog/ulid/v2"
 
 	"github.com/OpenSlash/tandemesh/internal/domain"
+	"github.com/OpenSlash/tandemesh/internal/store"
 )
 
 func (s *Server) listAssignmentRules(w http.ResponseWriter, r *http.Request) {
@@ -199,7 +200,7 @@ func (s *Server) applyAssignmentRules(ctx context.Context, task *domain.Task) *d
 			continue
 		}
 		if rule.GroupID != "" {
-			if err := s.store.SetTaskAssigneeGroup(ctx, task.ID, rule.GroupID); err != nil {
+			if err := s.store.SetTaskAssigneeGroup(ctx, task.ID, rule.GroupID, store.AssignedBy{Via: store.AssignedByRule, Name: rule.Name}); err != nil {
 				return nil
 			}
 			task.AssigneeGroupID = rule.GroupID
@@ -217,7 +218,7 @@ func (s *Server) applyAssignmentRules(ctx context.Context, task *domain.Task) *d
 			task.AutoDispatchedAt = &now
 			return s.firstGroupRun(ctx, gr)
 		}
-		if err := s.store.SetTaskAssignee(ctx, task.ID, rule.AgentID); err != nil {
+		if err := s.store.SetTaskAssignee(ctx, task.ID, rule.AgentID, store.AssignedBy{Via: store.AssignedByRule, Name: rule.Name}); err != nil {
 			return nil
 		}
 		task.AssigneeAgentID = rule.AgentID
