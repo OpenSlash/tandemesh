@@ -358,7 +358,11 @@ func (p *proxy) ListFieldMetadata(ctx context.Context, cr integration.Credential
 func (p *proxy) UpdateFields(ctx context.Context, ref domain.WorkRef, cr integration.Credential, update integration.FieldUpdate) error {
 	payload := any(update)
 	if p.protocol > 0 && p.protocol < 2 {
-		payload = legacyFieldUpdate(update)
+		legacy, err := legacyFieldUpdate(update)
+		if err != nil {
+			return err
+		}
+		payload = legacy
 	}
 	raw, err := json.Marshal(payload)
 	if err != nil {
@@ -368,8 +372,16 @@ func (p *proxy) UpdateFields(ctx context.Context, ref domain.WorkRef, cr integra
 }
 
 // legacyFieldUpdate translates the protocol-2 values map to the field update
-// payload protocol-1 plugins expect.
-func legacyFieldUpdate(update integration.FieldUpdate) map[string]any {
+// payload protocol-1 plugins expect. Protocol 1 sends a custom field as one
+// string, so a cleared one goes as ""; it reads an empty priority, component
+// or version list as "unchanged", so clearing those is refused rather than
+// reported as done.
+func legacyFieldUpdate(update integration.FieldUpdate) (map[string]any, error) {
+	for _, key := range []string{"priority", "components", "fixVersions"} {
+		if values, ok := update.Values[key]; ok && len(values) == 0 {
+			return nil, fmt.Errorf("clear %s: the plugin speaks protocol 1, which cannot clear it", key)
+		}
+	}
 	first := func(key string) string {
 		if values := update.Values[key]; len(values) > 0 {
 			return values[0]
@@ -382,6 +394,7 @@ func legacyFieldUpdate(update integration.FieldUpdate) map[string]any {
 		case "priority", "components", "fixVersions":
 			continue
 		}
+		custom[key] = ""
 		if len(values) > 0 {
 			custom[key] = values[0]
 		}
@@ -391,7 +404,7 @@ func legacyFieldUpdate(update integration.FieldUpdate) map[string]any {
 		"components":   update.Values["components"],
 		"fixVersions":  update.Values["fixVersions"],
 		"customFields": custom,
-	}
+	}, nil
 }
 
 func (p *proxy) Assign(ctx context.Context, ref domain.WorkRef, cr integration.Credential, assignee string) error {
