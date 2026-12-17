@@ -51,13 +51,22 @@ Most agents also need you to sign in once in their own CLI (for example run `cla
 2. **Tasks:** create a task, or connect a tracker under **Integrations** to see its issues.
 3. Assign the task to your agent. The run appears on the task with its live output, and asks
    you before sensitive tool calls when approvals are on.
-4. When the agent is done, copy its result from the run, or reply in the task's comments.
-   **Send** only leaves a comment; **Send and start agent** also hands it to the task's agent,
-   which goes on in the session where it did the earlier work, so it still knows what it found.
+4. The task's **Activity** keeps everything in one timeline: what the agents did and answered,
+   and comments made in Tandemesh or on the task's platform. Switch between oldest and newest
+   first at its top. A comment stays in Tandemesh. Type `@` and pick an agent to have it act on
+   the comment: it goes on in the session where it did the earlier work, so it still knows what
+   it found. For a task from a platform, tick **Also post to …** to post the comment there too.
+   **Open in …** beside the source opens the original task on its platform.
 
 In the task list, **Status** is the task's state on its platform, and **Execution** is where the
 agents are: what the task waits on you for, or the machine it runs on and for how long. Click it
-to go there. **Columns** chooses what the list shows, such as labels or the latest comment.
+to go there. **Columns** chooses what the list shows, such as labels or the latest comment. When a
+platform has tasks from several projects, **Source** lists each project under it, so you can
+show one; a saved view keeps the source and project too.
+
+**Assignee** shows everyone who has the task: the person on its platform, with the platform's
+icon on their face, and the agent or group working on it in Tandemesh. Filter it by **Me** (assigned
+to you here or on the platform), **Unassigned** (no one at all), or one agent or group.
 
 A task you created can be deleted from its page, with its notes, comments, decisions and group
 runs; its runs stay in the history. A task synced from a tracker is closed there instead.
