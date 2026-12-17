@@ -89,6 +89,18 @@ func TestIssuePollingRunsAutomationsFromBaseline(t *testing.T) {
 	if !strings.Contains(runs[0].Prompt, "Polled prompt.") || !strings.Contains(runs[0].Prompt, "updated") {
 		t.Fatalf("prompt = %q", runs[0].Prompt)
 	}
+	// A new revision with the same content, such as the comment a run
+	// writes back when it ends, is no update: it must not start the next run.
+	if _, err := st.UpdateStatus(ctx, runs[0].ID, runs[0].Status, domain.RunSucceeded, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	item.Ref.Revision = "r3"
+	item.Updated = now.Add(1500 * time.Millisecond)
+	reader.items = []integration.WorkItem{item}
+	srv.SyncConnections(ctx)
+	if again, _ := st.ListRuns(ctx, "ws_default", "", 10); len(again) != 1 {
+		t.Fatalf("a revision-only change started a run: %d runs", len(again))
+	}
 	// A new item after the baseline is a created event and also runs.
 	fresh := integration.WorkItem{
 		Ref:   domain.WorkRef{Provider: "github", Instance: "acme/api", Type: "issue", ID: "12", Revision: "r1"},

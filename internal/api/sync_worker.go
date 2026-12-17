@@ -203,6 +203,11 @@ func (s *Server) syncBinding(ctx context.Context, conn *domain.Connection, ad *i
 			}
 		}
 		existing, _ := s.store.GetTask(ctx, store.TaskID(item.Ref))
+		var oldFields []*domain.TaskField
+		if existing != nil {
+			oldFields, _ = s.store.ListTaskFields(ctx, existing.ID)
+		}
+		changed := existing == nil || workItemChanged(existing, oldFields, conn.Provider, s.fieldSchemaKeys(conn.Provider), snap, item.Fields)
 		markerKey := ""
 		if !baseline && existing == nil {
 			markerKey = "poll-issue-kind:" + store.TaskID(item.Ref)
@@ -244,7 +249,7 @@ func (s *Server) syncBinding(ctx context.Context, conn *domain.Connection, ad *i
 		}
 		auto := s.applyAssignmentRules(ctx, task)
 		if auto == nil && !baseline {
-			kindKey, err := s.dispatchPolledIssueAutomations(ctx, conn, workspaceID, task, item, created)
+			kindKey, err := s.dispatchPolledIssueAutomations(ctx, conn, workspaceID, task, item, created, changed)
 			if err != nil {
 				// Leave the cursor before this item so the failed trigger is
 				// retried; tasks already synced are idempotent to re-observe.
@@ -288,8 +293,11 @@ func (s *Server) syncBinding(ctx context.Context, conn *domain.Connection, ad *i
 
 // dispatchPolledIssueAutomations runs issue automations for an item that sync
 // observed change. The first pass only establishes a baseline; webhook and
-// later poll deliveries dedupe on the task revision.
-func (s *Server) dispatchPolledIssueAutomations(ctx context.Context, conn *domain.Connection, workspaceID string, task *domain.Task, item integration.WorkItem, created bool) (string, error) {
+// later poll deliveries dedupe on the task revision. changed says whether the
+// item's content changed: a new revision alone (a comment, including the one
+// Tandemesh writes back when a run ends) is no update, or every run would
+// start the next.
+func (s *Server) dispatchPolledIssueAutomations(ctx context.Context, conn *domain.Connection, workspaceID string, task *domain.Task, item integration.WorkItem, created, changed bool) (string, error) {
 	// A retry sees the task already projected, so remember that this revision
 	// was first observed as created until its automations have started.
 	kindKey := "poll-issue-kind:" + task.ID
@@ -318,7 +326,7 @@ func (s *Server) dispatchPolledIssueAutomations(ctx context.Context, conn *domai
 		if item.Ref.Revision != "" && item.Ref.Revision != originalRevision {
 			events = append(events, polledEvent{kind: "updated", revision: item.Ref.Revision})
 		}
-	} else {
+	} else if changed {
 		events = append(events, polledEvent{kind: "updated", revision: item.Ref.Revision})
 	}
 	for _, event := range events {
@@ -495,4 +503,51 @@ func parseCustomFields(raw string) map[string]string {
 // Should the other delivery succeed, the next poll finds it done.
 func pollRetries(reason string) bool {
 	return reason == "GROUP_BUSY" || reason == "CLAIM_LOST"
+}
+
+// workItemChanged reports whether a polled item differs from its projection
+// in anything a person edits: title, description, labels, assignee, state or
+// the platform's fields.
+func workItemChanged(task *domain.Task, oldFields []*domain.TaskField, provider string, managed []string, snap domain.Snapshot, fields map[string][]string) bool {
+	if task.Title != snap.Title || task.Body != snap.Body || task.Assignee != snap.Assignee ||
+		task.PlatformState != snap.Status || task.PlatformStateGroup != snap.StatusGroup {
+		return true
+	}
+	if !sameSet(task.Labels, snap.Labels) {
+		return true
+	}
+	old := map[string][]string{}
+	for _, field := range oldFields {
+		if field.Provider == provider {
+			old[field.Key] = append(old[field.Key], field.Value)
+		}
+	}
+	for key, values := range fields {
+		if !sameSet(old[key], values) {
+			return true
+		}
+	}
+	for _, key := range managed {
+		if _, ok := fields[key]; !ok && len(old[key]) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+func sameSet(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	seen := map[string]int{}
+	for _, v := range a {
+		seen[v]++
+	}
+	for _, v := range b {
+		if seen[v] == 0 {
+			return false
+		}
+		seen[v]--
+	}
+	return true
 }
