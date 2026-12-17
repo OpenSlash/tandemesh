@@ -102,7 +102,7 @@ send their own telemetry. Tandemesh does not control that; use each agent's own 
 - An assistant reaches the plane's tools with the rights of the user who opened its session,
   apart from saving commands that run on the plane.
 - The desktop update check cannot be turned off, only pointed at another address.
-- The macOS app is not notarized and the Windows installer is not code-signed. Updates are still
-  checked against the release key.
+- The macOS app is signed with a Developer ID and notarized; the Windows installer is not
+  code-signed yet. Updates are checked against the release key either way.
 - The standalone macOS agentd cannot hear system sleep, so a sleeping machine counts as lost
   (see [Machines](machines.md#when-a-machine-stops-mid-run)).

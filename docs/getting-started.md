@@ -13,11 +13,8 @@
 
 Download it from [Releases](https://github.com/OpenSlash/tandemesh/releases):
 `Tandemesh.dmg` for macOS (Apple silicon and Intel) or `Tandemesh-Setup-amd64.exe` for Windows.
-The builds are not notarized or code-signed yet, so the first launch needs one extra step:
-
-- **macOS:** System Settings → Privacy & Security → **Open Anyway**, or
-  `xattr -dr com.apple.quarantine /Applications/Tandemesh.app`.
-- **Windows:** SmartScreen → **More info** → **Run anyway**.
+The macOS app is signed and notarized by Apple. The Windows installer is not code-signed yet, so
+SmartScreen may warn on first launch: choose **More info** → **Run anyway**.
 
 After that the app updates itself.
 

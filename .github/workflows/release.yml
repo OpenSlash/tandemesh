@@ -39,7 +39,7 @@ jobs:
 
           ## Install
 
-          **macOS** — download `Tandemesh.dmg` and drag Tandemesh to Applications. The app is not notarized, so macOS blocks the first launch: open **System Settings → Privacy & Security** and choose **Open Anyway**, or run `xattr -dr com.apple.quarantine /Applications/Tandemesh.app`.
+          **macOS** — download `Tandemesh.dmg` and drag Tandemesh to Applications. The app is signed and notarized by Apple.
 
           **Windows** — run `Tandemesh-Setup-amd64.exe`. SmartScreen may warn about an unknown publisher; choose **More info → Run anyway**.
 
@@ -69,19 +69,68 @@ jobs:
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
       - run: go install github.com/wailsapp/wails/v3/cmd/wails3@$WAILS_VERSION
-      - name: Build universal app, DMG and update manifest
+      - name: Import signing certificate
+        env:
+          MACOS_CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+        run: |
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          keychain_password="$(openssl rand -hex 16)"
+          echo "$MACOS_CERT_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          security import "$RUNNER_TEMP/cert.p12" -k "$keychain" -P "$MACOS_CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -k "$keychain_password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          rm "$RUNNER_TEMP/cert.p12"
+          identity="$(security find-identity -v -p codesigning "$keychain" | grep -o '"Developer ID Application: [^"]*"' | head -1 | tr -d '"')"
+          test -n "$identity"
+          echo "SIGN_IDENTITY=$identity" >> "$GITHUB_ENV"
+      - name: Build universal app
+        working-directory: apps/desktop
+        run: wails3 task darwin:package:universal VERSION="${TAG#v}"
+      - name: Sign, notarize and staple
+        working-directory: apps/desktop
+        env:
+          APPLE_NOTARY_KEY: ${{ secrets.APPLE_NOTARY_KEY }}
+          APPLE_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
+          APPLE_NOTARY_ISSUER: ${{ secrets.APPLE_NOTARY_ISSUER }}
+        run: |
+          app=bin/Tandemesh.app
+          xattr -cr "$app"
+          # Nested executables first; --deep is not used for distribution.
+          for exe in tandemesh-plane tandemesh-agentd; do
+            codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "$app/Contents/MacOS/$exe"
+          done
+          codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "$app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          rm -f bin/Tandemesh.dmg
+          wails3 task darwin:create:dmg
+          codesign --force --timestamp --sign "$SIGN_IDENTITY" bin/Tandemesh.dmg
+          key="$RUNNER_TEMP/notary.p8"
+          printf '%s' "$APPLE_NOTARY_KEY" > "$key"
+          # Notarizing the DMG also notarizes the app inside it, so both can be stapled.
+          xcrun notarytool submit bin/Tandemesh.dmg --key "$key" \
+            --key-id "$APPLE_NOTARY_KEY_ID" --issuer "$APPLE_NOTARY_ISSUER" --wait --timeout 30m
+          rm "$key"
+          xcrun stapler staple bin/Tandemesh.dmg
+          xcrun stapler staple "$app"
+          spctl -a -vvv -t exec "$app"
+          spctl -a -vvv -t open --context context:primary-signature bin/Tandemesh.dmg
+      - name: Update manifest
         working-directory: apps/desktop
         env:
           TANDEMESH_UPDATE_KEY: ${{ secrets.TANDEMESH_UPDATE_KEY }}
         run: |
-          version="${TAG#v}"
-          wails3 task darwin:package:universal VERSION="$version"
-          wails3 task darwin:create:dmg
-          wails3 task darwin:update:archive VERSION="$version" ARCH=universal \
+          wails3 task darwin:update:archive VERSION="${TAG#v}" ARCH=universal \
             NOTES="https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG"
           # One universal bundle serves both architectures.
           cp bin/update-darwin-universal.json bin/update-darwin-arm64.json
           cp bin/update-darwin-universal.json bin/update-darwin-amd64.json
+      - name: Remove signing keychain
+        if: always()
+        run: security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true
       - name: Upload
         working-directory: apps/desktop
         run: |
