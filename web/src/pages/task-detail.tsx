@@ -82,23 +82,24 @@ export default function TaskDetailPage() {
       : api.assignTaskMember(id, assignMember),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['task', id] }),
   })
-  const [fieldPriority, setFieldPriority] = useState('')
-  const [fieldComponent, setFieldComponent] = useState('')
-  const [fieldVersion, setFieldVersion] = useState('')
+  const [fieldDrafts, setFieldDrafts] = useState<Record<string, string>>({})
   const [customDrafts, setCustomDrafts] = useState<Record<string, string>>({})
   const splitValues = (value: string) => value.split(',').map((entry) => entry.trim()).filter(Boolean)
-  const componentValues = splitValues(fieldComponent)
-  const versionValues = splitValues(fieldVersion)
   const saveCustomFields = useMutation({
-    mutationFn: () => api.updateTaskFields(id, { customFields: customDrafts }),
+    mutationFn: () =>
+      api.updateTaskFields(id, {
+        fields: Object.fromEntries(
+          Object.entries(customDrafts).map(([name, value]) => [name, value.trim() ? [value.trim()] : []]),
+        ),
+      }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['task', id] }),
   })
   const updateTaskFields = useMutation({
     mutationFn: () =>
       api.updateTaskFields(id, {
-        priority: fieldPriority || undefined,
-        components: fieldComponent ? fieldComponent.split(',').map((value) => value.trim()).filter(Boolean) : undefined,
-        fixVersions: fieldVersion ? fieldVersion.split(',').map((value) => value.trim()).filter(Boolean) : undefined,
+        fields: Object.fromEntries(
+          fieldSchema.filter(fieldChanged).map((field) => [field.key, fieldValues(field)]),
+        ),
       }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['task', id] }),
   })
@@ -111,23 +112,6 @@ export default function TaskDetailPage() {
       setAssignGroup('')
     }
   }, [task?.assigneeAgentId, task?.assigneeGroupId])
-  useEffect(() => {
-    const value = (key: string, prefix: string) =>
-      task?.fields?.[key]?.[0] ??
-      task?.labels?.find((label) => label.toLowerCase().startsWith(prefix))?.slice(prefix.length) ??
-      ''
-    if (!task) return
-    setFieldPriority(value('priority', 'priority:'))
-    setFieldComponent((task.fields?.components ?? []).join(', ') || value('components', 'component:'))
-    setFieldVersion((task.fields?.fixVersions ?? []).join(', ') || value('fixVersions', 'fixversion:'))
-    const known = new Set(['priority', 'components', 'fixVersions'])
-    setCustomDrafts(Object.fromEntries(
-      Object.entries(task.fields ?? {})
-        .filter(([key]) => !known.has(key))
-        .map(([key, values]) => [key, values.join(', ')]),
-    ))
-  }, [task?.id, task?.labels, task?.fields])
-
   useEffect(() => {
     if (task?.id) rememberTask({ id: task.id, title: task.title, workspaceId: task.workspaceId })
   }, [task?.id, task?.title, task?.workspaceId])
@@ -211,6 +195,37 @@ export default function TaskDetailPage() {
   })
   const { data: providerList } = useQuery({ queryKey: ['providers'], queryFn: api.providers })
   const can = (feature: Parameters<typeof hasFeature>[2]) => hasFeature(providerList?.items, task?.provider, feature)
+  const fieldSchema = providerList?.items.find((provider) => provider.id === task?.provider)?.fieldSchema ?? []
+  const fieldValues = (field: { key: string; multi?: boolean }) => {
+    const raw = fieldDrafts[field.key] ?? ''
+    return field.multi ? splitValues(raw) : raw.trim() ? [raw.trim()] : []
+  }
+  const fieldChanged = (field: { key: string; multi?: boolean }) => {
+    const values = fieldValues(field)
+    const original = task?.fields?.[field.key] ?? []
+    return values.length !== original.length || values.some((value, index) => value !== original[index])
+  }
+  const hasFieldChanges = fieldSchema.some(fieldChanged)
+  useEffect(() => {
+    if (!task) return
+    const schema = providerList?.items.find((provider) => provider.id === task.provider)?.fieldSchema ?? []
+    const known = new Set(schema.map((field) => field.key))
+    const next: Record<string, string> = {}
+    for (const field of schema) {
+      const live = (task.fields?.[field.key] ?? []).join(', ')
+      const prefix = field.labelPrefix?.toLowerCase()
+      const legacy = prefix
+        ? task.labels?.find((label) => label.toLowerCase().startsWith(prefix))?.slice(prefix.length) ?? ''
+        : ''
+      next[field.key] = live || legacy
+    }
+    setFieldDrafts(next)
+    setCustomDrafts(Object.fromEntries(
+      Object.entries(task.fields ?? {})
+        .filter(([key]) => !known.has(key))
+        .map(([key, values]) => [key, values.join(', ')]),
+    ))
+  }, [task?.id, task?.labels, task?.fields, providerList])
   const { data: fieldOptions } = useQuery({
     queryKey: ['task-field-options', id],
     queryFn: () => api.taskFieldOptions(id),
@@ -223,7 +238,7 @@ export default function TaskDetailPage() {
   })
   // Pull requests and commits come from the task's code host; other
   // trackers have none, so the panels only show where they can fill.
-  const hasCodeHost = task?.provider === 'github' || task?.provider === 'gitlab' || (pullRequests?.items.length ?? 0) > 0 || (taskCommits?.items.length ?? 0) > 0
+  const hasCodeHost = can('pullRequests') || can('commits') || (pullRequests?.items.length ?? 0) > 0 || (taskCommits?.items.length ?? 0) > 0
   const { data: taskAttachments } = useQuery({
     queryKey: ['task-attachments', id],
     queryFn: () => api.taskAttachments(id),
@@ -998,61 +1013,58 @@ export default function TaskDetailPage() {
                   {!isLocalTask && <Meta label={t('meta.author')} value={task.author || '—'} />}
                   {!isLocalTask && <Meta label={t('meta.assignee')} value={task.assignee || '—'} />}
                   {!isLocalTask && memberAssignment}
-                  {can('fields.catalog') && (
+                  {can('fields.catalog') && can('fields.update') && fieldSchema.length > 0 && (
                     <div className="flex flex-wrap items-center gap-1.5">
-                      {fieldOptions?.options.priority?.length ? (
-                        <Select size="sm" ariaLabel={t('task.priority')} value={fieldPriority} onChange={setFieldPriority}>
-                          <option value="">{t('task.priority')}</option>
-                          {/* A priority the platform no longer offers stays as it is. */}
-                          {[...new Set([...(fieldPriority ? [fieldPriority] : []), ...fieldOptions.options.priority])].map((option) => <option key={option} value={option}>{option}</option>)}
-                        </Select>
-                      ) : (
-                        <Input className="h-7 w-24" value={fieldPriority} onChange={(e) => setFieldPriority(e.target.value)} placeholder={t('task.priority')} />
-                      )}
-                      <Input className="h-7 w-28" value={fieldComponent} onChange={(e) => setFieldComponent(e.target.value)} placeholder={t('task.component')} />
-                      <Input className="h-7 w-28" value={fieldVersion} onChange={(e) => setFieldVersion(e.target.value)} placeholder={t('task.fixVersion')} />
-                      <div className="flex flex-wrap items-center gap-1">
-                        {componentValues.map((value) => (
-                          <span key={value} className="flex items-center gap-1 rounded bg-panel2 px-1.5 py-0.5 text-[10px]">
-                            {value}
-                            <button onClick={() => setFieldComponent(componentValues.filter((entry) => entry !== value).join(', '))}>×</button>
-                          </span>
-                        ))}
-                        <Select
-                          size="sm"
-                          value=""
-                          onChange={(chosen) => {
-                            if (!chosen || componentValues.includes(chosen)) return
-                            setFieldComponent([...componentValues, chosen].join(', '))
-                          }}
-                        >
-                          <option value="">{t('task.addComponent')}</option>
-                          {(fieldOptions?.options.components ?? []).map((option) => <option key={option} value={option}>{option}</option>)}
-                        </Select>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-1">
-                        {versionValues.map((value) => (
-                          <span key={value} className="flex items-center gap-1 rounded bg-panel2 px-1.5 py-0.5 text-[10px]">
-                            {value}
-                            <button onClick={() => setFieldVersion(versionValues.filter((entry) => entry !== value).join(', '))}>×</button>
-                          </span>
-                        ))}
-                        <Select
-                          size="sm"
-                          value=""
-                          onChange={(chosen) => {
-                            if (!chosen || versionValues.includes(chosen)) return
-                            setFieldVersion([...versionValues, chosen].join(', '))
-                          }}
-                        >
-                          <option value="">{t('task.addVersion')}</option>
-                          {(fieldOptions?.options.fixVersions ?? []).map((option) => <option key={option} value={option}>{option}</option>)}
-                        </Select>
-                      </div>
+                      {fieldSchema.map((field) => {
+                        const label = t(field.labelKey)
+                        const options = fieldOptions?.options[field.key] ?? []
+                        const value = fieldDrafts[field.key] ?? ''
+                        const values = splitValues(value)
+                        const onChange = (next: string) => setFieldDrafts((prev) => ({ ...prev, [field.key]: next }))
+                        if (field.multi) {
+                          return (
+                            <div key={field.key} className="flex flex-wrap items-center gap-1">
+                              {options.length > 0 ? (
+                                <>
+                                  {values.map((entry) => (
+                                    <span key={entry} className="flex items-center gap-1 rounded bg-panel2 px-1.5 py-0.5 text-[10px]">
+                                      {entry}
+                                      <button type="button" onClick={() => onChange(values.filter((item) => item !== entry).join(', '))}>×</button>
+                                    </span>
+                                  ))}
+                                  <Select
+                                    size="sm"
+                                    ariaLabel={label}
+                                    value=""
+                                    onChange={(chosen) => {
+                                      if (!chosen || values.includes(chosen)) return
+                                      onChange([...values, chosen].join(', '))
+                                    }}
+                                  >
+                                    <option value="">{t('common.add')} {label}</option>
+                                    {options.map((option) => <option key={option} value={option}>{option}</option>)}
+                                  </Select>
+                                </>
+                              ) : (
+                                <Input className="h-7 w-32" value={value} onChange={(e) => onChange(e.target.value)} placeholder={label} />
+                              )}
+                            </div>
+                          )
+                        }
+                        if (options.length > 0) {
+                          return (
+                            <Select key={field.key} size="sm" ariaLabel={label} value={value} onChange={onChange}>
+                              <option value="">{label}</option>
+                              {[...new Set([...(value ? [value] : []), ...options])].map((option) => <option key={option} value={option}>{option}</option>)}
+                            </Select>
+                          )
+                        }
+                        return <Input key={field.key} className="h-7 w-24" value={value} onChange={(e) => onChange(e.target.value)} placeholder={label} />
+                      })}
                       <Button
                         size="sm"
                         variant="ghost"
-                        disabled={updateTaskFields.isPending || (!fieldPriority && !fieldComponent && !fieldVersion)}
+                        disabled={updateTaskFields.isPending || !hasFieldChanges}
                         onClick={() => updateTaskFields.mutate()}
                       >
                         {t('task.updateFields')}
@@ -1072,7 +1084,7 @@ export default function TaskDetailPage() {
                       </div>
                     ) : null
                   })()}
-                  {can('fields.metadata') && Object.keys(customDrafts).length > 0 && (
+                  {can('fields.metadata') && can('fields.update') && Object.keys(customDrafts).length > 0 && (
                     <div className="space-y-1">
                       {Object.entries(customDrafts).map(([name, value]) => {
                         const meta = fieldMetadata?.fields[name]

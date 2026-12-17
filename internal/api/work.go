@@ -180,5 +180,6 @@ func (s *Server) importWork(w http.ResponseWriter, r *http.Request) {
 	s.recordTaskEvent(r.Context(), task.ID, "task.imported", map[string]any{
 		"provider": req.Provider, "workId": req.ID, "assignee": req.Assignee,
 	})
+	s.enrichTaskInstanceNames(r.Context(), []*domain.Task{task})
 	writeJSON(w, http.StatusCreated, task)
 }

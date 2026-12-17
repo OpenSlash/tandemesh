@@ -99,14 +99,15 @@ func (s *Server) syncBinding(ctx context.Context, conn *domain.Connection, ad *i
 		s.log.Warn("read binding sync cursor", "binding", binding.ID, "err", err)
 		return 0
 	}
-	syncLimit := 100
-	if conn.Provider == "plane" || conn.Provider == "github" {
-		syncLimit = 500
+	syncLimit := ad.Manifest.SyncLimit
+	if syncLimit <= 0 {
+		syncLimit = 100
 	}
 	opts := integration.ListOptions{Instance: binding.ExternalID, Limit: syncLimit}
 	// A binding that never finished a full pass (or predates one: cursors
 	// written when only open issues synced) reads from the start once.
-	if cursor.LastFullAt.IsZero() {
+	baseline := cursor.LastFullAt.IsZero()
+	if baseline {
 		cursor.Cursor = time.Time{}
 	}
 	if !cursor.Cursor.IsZero() {
@@ -130,7 +131,7 @@ func (s *Server) syncBinding(ctx context.Context, conn *domain.Connection, ad *i
 			if automation.ConnectionID != conn.ID {
 				continue
 			}
-			if conn.Provider == "plane" && binding.Enabled && automation.Enabled &&
+			if binding.Enabled && automation.Enabled &&
 				automation.Schedule == "" && automation.TriggerKind == domain.TriggerComment &&
 				(automation.Instance == "" || domain.InstanceCovers(automation.Instance, binding.ExternalID) ||
 					domain.InstanceCovers(binding.ExternalID, automation.Instance)) {
@@ -164,6 +165,8 @@ func (s *Server) syncBinding(ctx context.Context, conn *domain.Connection, ad *i
 	}
 	synced := 0
 	latest := cursor.Cursor
+	dispatchFailed := false
+	var pendingKindKeys []string
 	scope := strings.TrimRight(binding.ExternalID, "/")
 	for _, item := range items {
 		// One resource belongs to one workspace: never sync an item the
@@ -187,13 +190,35 @@ func (s *Server) syncBinding(ctx context.Context, conn *domain.Connection, ad *i
 				continue
 			}
 			if task != nil {
-				s.syncBindingComments(ctx, ad, cred, task, item.Ref, snap, cursor.CommentAutomationSince, commentAutomations)
+				if err := s.syncBindingComments(ctx, ad, cred, task, item.Ref, snap, cursor.CommentAutomationSince, commentAutomations); err != nil {
+					cursor.LastError = err.Error()
+					cursor.LastSyncedAt = time.Now().UTC()
+					_ = s.store.SaveBindingSyncCursor(ctx, cursor)
+					_ = s.store.SetBindingSyncState(ctx, binding.ID, cursor.LastSyncedAt, cursor.LastError)
+					s.log.Warn("sync binding comments", "binding", binding.ID, "task", task.ID, "err", err)
+					dispatchFailed = true
+					break
+				}
 				continue
 			}
 		}
-		task, err := s.store.EnsureTaskIn(ctx, workspaceID, item.Ref, snap)
+		existing, _ := s.store.GetTask(ctx, store.TaskID(item.Ref))
+		markerKey := ""
+		if !baseline && existing == nil {
+			markerKey = "poll-issue-kind:" + store.TaskID(item.Ref)
+		}
+		task, created, err := s.store.EnsureTaskInWithMarker(ctx, workspaceID, item.Ref, snap, markerKey)
 		if err != nil {
-			continue
+			cursor.LastError = err.Error()
+			cursor.LastSyncedAt = time.Now().UTC()
+			_ = s.store.SaveBindingSyncCursor(ctx, cursor)
+			_ = s.store.SetBindingSyncState(ctx, binding.ID, cursor.LastSyncedAt, cursor.LastError)
+			s.log.Warn("ensure synced task", "binding", binding.ID, "err", err)
+			dispatchFailed = true
+			break
+		}
+		if markerKey != "" && created {
+			pendingKindKeys = append(pendingKindKeys, markerKey)
 		}
 		s.applyPlatformState(ctx, task, snap, stateMap, conflict)
 		attachments := make([]*domain.TaskAttachment, 0, len(item.Attachments))
@@ -206,13 +231,42 @@ func (s *Server) syncBinding(ctx context.Context, conn *domain.Connection, ad *i
 			})
 		}
 		_ = s.store.ReplaceTaskAttachments(ctx, task.ID, conn.Provider, "issue", attachments)
-		_ = s.store.ReplaceTaskFields(ctx, task.ID, conn.Provider, item.Fields)
-		s.syncBindingComments(ctx, ad, cred, task, item.Ref, snap, cursor.CommentAutomationSince, commentAutomations)
-		s.applyAssignmentRules(ctx, task)
+		// Replace the provider's standard keys while keeping custom fields.
+		_ = s.syncTaskFields(ctx, task.ID, conn.Provider, item.Fields)
+		if err := s.syncBindingComments(ctx, ad, cred, task, item.Ref, snap, cursor.CommentAutomationSince, commentAutomations); err != nil {
+			cursor.LastError = err.Error()
+			cursor.LastSyncedAt = time.Now().UTC()
+			_ = s.store.SaveBindingSyncCursor(ctx, cursor)
+			_ = s.store.SetBindingSyncState(ctx, binding.ID, cursor.LastSyncedAt, cursor.LastError)
+			s.log.Warn("sync binding comments", "binding", binding.ID, "task", task.ID, "err", err)
+			dispatchFailed = true
+			break
+		}
+		auto := s.applyAssignmentRules(ctx, task)
+		if auto == nil && !baseline {
+			kindKey, err := s.dispatchPolledIssueAutomations(ctx, conn, workspaceID, task, item, created)
+			if err != nil {
+				// Leave the cursor before this item so the failed trigger is
+				// retried; tasks already synced are idempotent to re-observe.
+				cursor.LastError = err.Error()
+				cursor.LastSyncedAt = time.Now().UTC()
+				_ = s.store.SaveBindingSyncCursor(ctx, cursor)
+				_ = s.store.SetBindingSyncState(ctx, binding.ID, cursor.LastSyncedAt, cursor.LastError)
+				s.log.Warn("polled issue automation", "binding", binding.ID, "task", task.ID, "err", err)
+				dispatchFailed = true
+				break
+			}
+			if kindKey != "" {
+				pendingKindKeys = append(pendingKindKeys, kindKey)
+			}
+		}
 		if item.Updated.After(latest) {
 			latest = item.Updated
 		}
 		synced++
+	}
+	if dispatchFailed {
+		return synced
 	}
 	cursor.Cursor = latest
 	cursor.LastSyncedAt = time.Now().UTC()
@@ -222,10 +276,96 @@ func (s *Server) syncBinding(ctx context.Context, conn *domain.Connection, ad *i
 	cursor.LastError = ""
 	_ = s.store.SaveBindingSyncCursor(ctx, cursor)
 	_ = s.store.SetBindingSyncState(ctx, binding.ID, cursor.LastSyncedAt, "")
+	// Event-kind markers are only released after the batch cursor commits; if
+	// a later item failed, earlier created items keep their original kind.
+	for _, key := range pendingKindKeys {
+		if err := s.store.ReleaseIdempotency(ctx, key); err != nil {
+			s.log.Warn("release polled issue kind", "key", key, "err", err)
+		}
+	}
 	return synced
 }
 
-func (s *Server) syncBindingComments(ctx context.Context, ad *integration.Integration, cred integration.Credential, task *domain.Task, ref domain.WorkRef, snap domain.Snapshot, since time.Time, automations []*domain.Automation) {
+// dispatchPolledIssueAutomations runs issue automations for an item that sync
+// observed change. The first pass only establishes a baseline; webhook and
+// later poll deliveries dedupe on the task revision.
+func (s *Server) dispatchPolledIssueAutomations(ctx context.Context, conn *domain.Connection, workspaceID string, task *domain.Task, item integration.WorkItem, created bool) (string, error) {
+	// A retry sees the task already projected, so remember that this revision
+	// was first observed as created until its automations have started.
+	kindKey := "poll-issue-kind:" + task.ID
+	createdKind := created
+	originalRevision := item.Ref.Revision
+	if createdKind {
+		if _, err := s.store.ClaimIdempotency(ctx, kindKey, task.ID); err != nil {
+			return "", err
+		}
+	} else if claimed, err := s.store.IdempotencyClaimed(ctx, kindKey); err == nil && claimed {
+		createdKind = true
+		if rev, err := s.store.IdempotencyRunID(ctx, kindKey); err == nil && rev != "" {
+			originalRevision = rev
+		}
+	}
+	automations, err := s.store.ListConnectionAutomations(ctx, conn.ID)
+	if err != nil {
+		return "", err
+	}
+	type polledEvent struct{ kind, revision string }
+	var events []polledEvent
+	if createdKind {
+		// The creation is acknowledged under its original revision. If the
+		// issue was edited before this retry, also dispatch the current update.
+		events = append(events, polledEvent{kind: "created", revision: originalRevision})
+		if item.Ref.Revision != "" && item.Ref.Revision != originalRevision {
+			events = append(events, polledEvent{kind: "updated", revision: item.Ref.Revision})
+		}
+	} else {
+		events = append(events, polledEvent{kind: "updated", revision: item.Ref.Revision})
+	}
+	for _, event := range events {
+		eventWork := item.Ref
+		if event.revision != "" {
+			eventWork.Revision = event.revision
+		}
+		in := inboundEvent{
+			ev: integration.Event{
+				Kind: event.kind, Actor: item.Author, Assignee: item.Assignee, Labels: item.Labels,
+				Text: item.Body, Fields: item.Fields,
+			},
+			work: eventWork,
+			snap: domain.Snapshot{
+				Title: item.Title, Body: item.Body, Labels: item.Labels,
+				Author: item.Author, Assignee: item.Assignee,
+				Status: item.Status, StatusGroup: item.StatusGroup, StatusID: item.StatusID,
+			},
+			delivery: "poll-issue:" + task.ID + ":" + event.kind, polled: true,
+		}
+		for _, a := range automations {
+			if !a.Enabled || a.Schedule != "" || a.WorkspaceID != workspaceID {
+				continue
+			}
+			if a.Instance != "" && !domain.InstanceCovers(a.Instance, item.Ref.Instance) {
+				continue
+			}
+			if a.TriggerKind == domain.TriggerComment || pullRequestTrigger(a) || a.TriggerKind == "pipeline" {
+				continue
+			}
+			status, reason, _, err := s.startAutomationRun(ctx, a, in, task, "")
+			if err != nil {
+				s.log.Warn("polled issue automation", "automation", a.ID, "task", task.ID, "err", err)
+				return "", fmt.Errorf("automation %s: %w", a.ID, err)
+			}
+			if status == "dropped" && pollRetries(reason) {
+				return "", fmt.Errorf("automation %s: %s", a.ID, reason)
+			}
+		}
+	}
+	if createdKind {
+		return kindKey, nil
+	}
+	return "", nil
+}
+
+func (s *Server) syncBindingComments(ctx context.Context, ad *integration.Integration, cred integration.Credential, task *domain.Task, ref domain.WorkRef, snap domain.Snapshot, since time.Time, automations []*domain.Automation) error {
 	var dispatch func(integration.Comment) error
 	if !since.IsZero() && len(automations) > 0 {
 		dispatch = func(comment integration.Comment) error {
@@ -238,35 +378,42 @@ func (s *Server) syncBindingComments(ctx context.Context, ad *integration.Integr
 				return err
 			}
 			in := inboundEvent{
-				ev:   integration.Event{Kind: "comment", Actor: comment.Author, Text: comment.Body},
-				work: ref, snap: snap, delivery: "plane-comment:" + task.ID + ":" + comment.ID, polledComment: true,
+				ev:   integration.Event{Kind: "comment", CommentID: comment.ID, Actor: comment.Author, Text: comment.Body},
+				work: ref, snap: snap, delivery: "poll-comment:" + ref.Provider + ":" + task.ID + ":" + comment.ID, polledComment: true, polled: true,
 			}
 			for _, automation := range automations {
 				if task.WorkspaceID != automation.WorkspaceID || comment.CreatedAt.Before(automation.CreatedAt) {
 					continue
 				}
-				if _, _, _, err := s.startAutomationRun(ctx, automation, in, task, ""); err != nil {
+				status, reason, _, err := s.startAutomationRun(ctx, automation, in, task, "")
+				if err != nil {
 					return fmt.Errorf("start comment automation %s: %w", automation.ID, err)
+				}
+				if status == "dropped" && pollRetries(reason) {
+					return fmt.Errorf("start comment automation %s: %s", automation.ID, reason)
 				}
 			}
 			return nil
 		}
 	}
-	s.syncPlatformComments(ctx, ad, cred, task.Provider, task.ID, ref, dispatch)
+	if err := s.syncPlatformComments(ctx, ad, cred, task.Provider, task.ID, ref, dispatch); err != nil {
+		return err
+	}
 	if err := s.store.TouchTaskComments(ctx, task.ID); err != nil {
 		s.log.Warn("touch synced task comments", "task", task.ID, "err", err)
 	}
+	return nil
 }
 
-func (s *Server) syncPlatformComments(ctx context.Context, ad *integration.Integration, cred integration.Credential, provider, taskID string, ref domain.WorkRef, dispatch func(integration.Comment) error) {
+func (s *Server) syncPlatformComments(ctx context.Context, ad *integration.Integration, cred integration.Credential, provider, taskID string, ref domain.WorkRef, dispatch func(integration.Comment) error) error {
 	reader, ok := integration.As[integration.CommentReader](ad.Reader)
 	if !ok {
-		return
+		return nil
 	}
 	comments, err := reader.ListComments(ctx, cred, ref)
 	if err != nil {
 		s.log.Warn("read platform comments", "task", taskID, "err", err)
-		return
+		return fmt.Errorf("read platform comments: %w", err)
 	}
 	workspaceID := ""
 	if task, err := s.store.GetTask(ctx, taskID); err == nil && task != nil {
@@ -289,7 +436,7 @@ func (s *Server) syncPlatformComments(ctx context.Context, ad *integration.Integ
 		if dispatch != nil {
 			if err := dispatch(comment); err != nil {
 				s.log.Warn("dispatch synced comment", "task", taskID, "comment", comment.ID, "err", err)
-				continue
+				return fmt.Errorf("dispatch comment %s: %w", comment.ID, err)
 			}
 		}
 		if workspaceID != "" && comment.Author != "" {
@@ -319,6 +466,7 @@ func (s *Server) syncPlatformComments(ctx context.Context, ad *integration.Integ
 		}
 	}
 	_ = s.store.ReplaceTaskAttachments(ctx, taskID, provider, "comment", commentAttachments)
+	return nil
 }
 
 func parseCustomFields(raw string) map[string]string {
@@ -339,4 +487,12 @@ func parseCustomFields(raw string) map[string]string {
 		}
 	}
 	return out
+}
+
+// pollRetries reports whether a dropped event is left for the next poll
+// rather than passed by the cursor: a busy group, or a claim another
+// delivery took over, which may yet fail and release the event with no run.
+// Should the other delivery succeed, the next poll finds it done.
+func pollRetries(reason string) bool {
+	return reason == "GROUP_BUSY" || reason == "CLAIM_LOST"
 }

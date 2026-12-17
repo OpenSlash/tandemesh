@@ -54,6 +54,8 @@ func (a *Adapter) VerifyWithSecret(r *http.Request, _ []byte, secret string) err
 	return nil
 }
 
+func (a *Adapter) HasWebhookSecret() bool { return a.Secret != "" }
+
 func sign(ts, secret string) string {
 	mac := hmac.New(sha256.New, []byte(secret))
 	mac.Write([]byte(ts + "\n" + secret))
@@ -78,7 +80,7 @@ type event struct {
 }
 
 // issueKinds maps Gitee issue actions to the kinds automations match.
-var issueKinds = map[string]string{"open": "opened", "close": "closed", "reopen": "reopened", "update": "edited", "state_change": "status"}
+var issueKinds = map[string]string{"open": "opened", "close": "closed", "reopen": "reopened", "update": "edited", "state_change": "status", "assign": "assigned"}
 
 // Parse implements integration.Webhook.
 func (a *Adapter) Parse(body []byte) (integration.Event, error) {
@@ -95,13 +97,19 @@ func (a *Adapter) Parse(body []byte) (integration.Event, error) {
 		return integration.Event{}, errors.New("gitee: missing repository")
 	}
 	item := p.Issue.item(p.Repository.FullName)
+	var raw struct {
+		Issue map[string]json.RawMessage `json:"issue"`
+	}
+	_ = json.Unmarshal(body, &raw)
+	_, assigneeKnown := raw.Issue["assignee"]
 	ev := integration.Event{
-		Delivery: item.Ref.URL + ":" + item.Ref.Revision,
-		Kind:     p.Action,
-		Actor:    p.Sender.Login,
-		Labels:   item.Labels,
-		Assignee: item.Assignee,
-		Raw:      body,
+		Delivery:      item.Ref.URL + ":" + item.Ref.Revision,
+		Kind:          p.Action,
+		Actor:         p.Sender.Login,
+		Labels:        item.Labels,
+		Assignee:      item.Assignee,
+		AssigneeKnown: assigneeKnown,
+		Raw:           body,
 	}
 	if kind, ok := issueKinds[p.Action]; ok {
 		ev.Kind = kind
@@ -112,6 +120,9 @@ func (a *Adapter) Parse(body []byte) (integration.Event, error) {
 		}
 		ev.Kind = "comment"
 		ev.Text = p.Comment.Body
+		if p.Comment.ID != 0 {
+			ev.CommentID = strconv.FormatInt(p.Comment.ID, 10)
+		}
 		ev.Delivery = item.Ref.URL + "#note_" + strconv.FormatInt(p.Comment.ID, 10)
 	}
 	return ev, nil

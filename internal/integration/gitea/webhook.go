@@ -42,6 +42,8 @@ func (a *Adapter) VerifyWithSecret(r *http.Request, body []byte, secret string) 
 	return nil
 }
 
+func (a *Adapter) HasWebhookSecret() bool { return a.Secret != "" }
+
 type event struct {
 	Action string    `json:"action"`
 	Issue  *issueRow `json:"issue"`
@@ -82,6 +84,12 @@ func (a *Adapter) Parse(body []byte) (integration.Event, error) {
 	for _, l := range p.Issue.Labels {
 		ev.Labels = append(ev.Labels, l.Name)
 	}
+	var raw struct {
+		Issue map[string]json.RawMessage `json:"issue"`
+	}
+	_ = json.Unmarshal(body, &raw)
+	_, assigneeKnown := raw.Issue["assignees"]
+	ev.AssigneeKnown = assigneeKnown
 	if len(p.Issue.Assignees) > 0 {
 		ev.Assignee = p.Issue.Assignees[0].Login
 	}
@@ -91,6 +99,9 @@ func (a *Adapter) Parse(body []byte) (integration.Event, error) {
 		}
 		ev.Kind = "comment"
 		ev.Text = p.Comment.Body
+		if p.Comment.ID != 0 {
+			ev.CommentID = strconv.FormatInt(p.Comment.ID, 10)
+		}
 		ev.Delivery = p.Issue.HTMLURL + "#comment-" + strconv.FormatInt(p.Comment.ID, 10)
 	}
 	return ev, nil

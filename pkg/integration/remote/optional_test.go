@@ -59,6 +59,7 @@ func (t *taskFull) VerifyWithSecret(_ *http.Request, _ []byte, secret string) er
 	t.got["secret"] = secret
 	return nil
 }
+func (t *taskFull) HasWebhookSecret() bool { return true }
 func (t *taskFull) UnregisterWebhook(_ context.Context, _ integration.Credential, instance, url string) error {
 	t.got["unregister"] = instance + " " + url
 	return nil
@@ -76,7 +77,7 @@ func (t *taskFull) ListFieldMetadata(_ context.Context, _ integration.Credential
 	return []integration.FieldMetadata{{ID: "priority", Name: issue, Required: true}}, nil
 }
 func (t *taskFull) UpdateFields(_ context.Context, work domain.WorkRef, _ integration.Credential, u integration.FieldUpdate) error {
-	t.got["fields"] = work.ID + " " + u.Priority + " " + u.CustomFields["team"]
+	t.got["fields"] = work.ID + " " + u.Values["priority"][0] + " " + u.Values["team"][0]
 	return nil
 }
 func (t *taskFull) Assign(_ context.Context, work domain.WorkRef, _ integration.Credential, assignee string) error {
@@ -136,6 +137,10 @@ func TestOptionalInterfacesAcrossTheWire(t *testing.T) {
 	if err := verifier.VerifyWithSecret(httptestRequest(), nil, "s3"); err != nil || stub.got["secret"] != "s3" {
 		t.Fatalf("verify: %v %q", err, stub.got["secret"])
 	}
+	configured, ok := integration.As[integration.SecretConfigured](it.Webhook)
+	if !ok || !configured.HasWebhookSecret() {
+		t.Fatalf("SecretConfigured not served: %v", ok)
+	}
 	unreg, ok := integration.As[integration.WebhookUnregistrar](it.Work)
 	if !ok || unreg.UnregisterWebhook(ctx, cred, "acme/api", "https://h") != nil || stub.got["unregister"] != "acme/api https://h" {
 		t.Fatalf("unregister: %v %q", ok, stub.got["unregister"])
@@ -162,7 +167,7 @@ func TestOptionalInterfacesAcrossTheWire(t *testing.T) {
 		t.Fatalf("field metadata: %v %+v", err, m)
 	}
 	fields, _ := integration.As[integration.FieldWriter](it.Work)
-	if err := fields.UpdateFields(ctx, work, cred, integration.FieldUpdate{Priority: "High", CustomFields: map[string]string{"team": "core"}}); err != nil || stub.got["fields"] != "7 High core" {
+	if err := fields.UpdateFields(ctx, work, cred, integration.FieldUpdate{Values: map[string][]string{"priority": {"High"}, "team": {"core"}}}); err != nil || stub.got["fields"] != "7 High core" {
 		t.Fatalf("fields: %v %q", err, stub.got["fields"])
 	}
 	assign, _ := integration.As[integration.AssigneeWriter](it.Work)

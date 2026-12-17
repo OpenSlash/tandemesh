@@ -325,11 +325,11 @@ func (s *Server) oauthCallback(w http.ResponseWriter, r *http.Request) {
 				binding := s.newBinding(conn, state.Workspace, state.Instance, state.Instance, state.SyncDirection)
 				binding.AccountID = account.ID
 				if err := s.store.UpsertBinding(r.Context(), binding); err != nil {
-					writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+					writeBindingUpsertError(w, err)
 					return
 				}
 				if ad.Registrar != nil {
-					if _, err := ad.Registrar.RegisterWebhook(r.Context(), cred, state.Instance, s.connectionHookURL(conn), ""); err != nil {
+					if _, err := s.registerConnWebhook(r.Context(), ad, conn, cred, state.Instance, s.registrationHookURL(conn, state.Instance), ""); err != nil {
 						s.log.Warn("oauth auto-register webhook", "provider", provider, "err", err)
 					}
 				}

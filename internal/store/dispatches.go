@@ -23,14 +23,55 @@ var ErrDispatchDone = errors.New("dispatch already completed")
 
 // CreateDispatch records a new execution attempt for a task.
 func (s *Store) CreateDispatch(ctx context.Context, task *domain.Task, runID, agentID string, attempt int) (*domain.Dispatch, error) {
-	if attempt <= 0 {
-		attempt = 1
-	}
-	now := time.Now().UTC()
 	failures, err := s.ConsecutiveDispatchFailures(ctx, task.ID)
 	if err != nil {
 		return nil, err
 	}
+	return insertDispatch(ctx, s.db, task, runID, agentID, attempt, failures)
+}
+
+// CreateRunWithDispatch inserts a queued run and its first dispatch in one
+// transaction, so a dispatch failure cannot leave schedulable work behind.
+func (s *Store) CreateRunWithDispatch(ctx context.Context, r *domain.Run, task *domain.Task, attempt int, expectedConnectionID string, checkConnection bool, claimKey, claimToken string) (*domain.Dispatch, error) {
+	if attempt <= 0 {
+		attempt = 1
+	}
+	failures, err := s.ConsecutiveDispatchFailures(ctx, task.ID)
+	if err != nil {
+		return nil, err
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := lockAutomationForRun(ctx, tx, r.AutomationID); err != nil {
+		return nil, err
+	}
+	if err := verifyAutomationConnection(ctx, tx, r.AutomationID, expectedConnectionID, checkConnection); err != nil {
+		return nil, err
+	}
+	if err := acceptAutomationClaim(ctx, tx, claimKey, claimToken, r.ID); err != nil {
+		return nil, err
+	}
+	if err := insertRun(ctx, tx, r); err != nil {
+		return nil, err
+	}
+	d, err := insertDispatch(ctx, tx, task, r.ID, r.AgentID, attempt, failures)
+	if err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return d, nil
+}
+
+func insertDispatch(ctx context.Context, exec sqlExecer, task *domain.Task, runID, agentID string, attempt, failures int) (*domain.Dispatch, error) {
+	if attempt <= 0 {
+		attempt = 1
+	}
+	now := time.Now().UTC()
 	d := &domain.Dispatch{
 		ID:           "dsp_" + ulid.Make().String(),
 		TaskID:       task.ID,
@@ -43,14 +84,14 @@ func (s *Store) CreateDispatch(ctx context.Context, task *domain.Task, runID, ag
 		CreatedAt:    now,
 		UpdatedAt:    now,
 	}
-	_, err = s.db.ExecContext(ctx, `INSERT INTO dispatches
+	_, err := exec.ExecContext(ctx, `INSERT INTO dispatches
 		(id, task_id, workspace_id, run_id, agent_id, attempt, status, failure_count, created_at_ms, updated_at_ms)
 		VALUES (?,?,?,?,?,?,?,?,?,?)`,
 		d.ID, d.TaskID, d.WorkspaceID, d.RunID, d.AgentID, d.Attempt, d.Status, d.FailureCount, ms(now), ms(now))
 	if err != nil {
 		return nil, err
 	}
-	_, _ = s.db.ExecContext(ctx, `UPDATE tasks SET execution_state = ?, updated_at_ms = ? WHERE id = ?`,
+	_, _ = exec.ExecContext(ctx, `UPDATE tasks SET execution_state = ?, updated_at_ms = ? WHERE id = ?`,
 		domain.TaskExecutionDispatched, ms(now), task.ID)
 	return d, nil
 }
@@ -182,6 +223,13 @@ func (s *Store) CompleteDispatch(ctx context.Context, id, taskID, outcome, resul
 		taskStatus = domain.TaskOpen
 		execState = domain.TaskExecutionFailed
 	}
+	preserveTaskStatus := false
+	if task, err := s.GetTask(ctx, d.TaskID); err == nil && task != nil &&
+		task.WorkType == domain.WorkPullRequest && domain.TaskClosed(task.Status) {
+		// A merged/closed pull request task stays closed even when its
+		// automation run fails; the failed dispatch and run remain visible.
+		preserveTaskStatus = true
+	}
 	filesJSON, _ := json.Marshal(files)
 
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -193,17 +241,26 @@ func (s *Store) CompleteDispatch(ctx context.Context, id, taskID, outcome, resul
 		updated_at_ms = ?, ended_at_ms = ? WHERE id = ?`, status, strings.ToLower(outcome), result, string(filesJSON), ms(now), ms(now), id); err != nil {
 		return nil, nil, err
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE tasks SET status = ?, execution_state = ?, done_at_ms = ?, updated_at_ms = ? WHERE id = ?`,
-		taskStatus, execState, func() any {
-			if taskStatus == domain.TaskDone {
-				return ms(now)
-			}
-			return nil
-		}(), ms(now), d.TaskID); err != nil {
-		return nil, nil, err
+	if preserveTaskStatus {
+		// Keep the closed PR task's status and completion time, but still
+		// record whether the dispatch completed or failed.
+		if _, err := tx.ExecContext(ctx, `UPDATE tasks SET execution_state = ?, updated_at_ms = ? WHERE id = ?`,
+			execState, ms(now), d.TaskID); err != nil {
+			return nil, nil, err
+		}
+	} else {
+		if _, err := tx.ExecContext(ctx, `UPDATE tasks SET status = ?, execution_state = ?, done_at_ms = ?, updated_at_ms = ? WHERE id = ?`,
+			taskStatus, execState, func() any {
+				if taskStatus == domain.TaskDone {
+					return ms(now)
+				}
+				return nil
+			}(), ms(now), d.TaskID); err != nil {
+			return nil, nil, err
+		}
 	}
 	var promoted []string
-	if taskStatus == domain.TaskDone {
+	if taskStatus == domain.TaskDone && !preserveTaskStatus {
 		rows, err := tx.QueryContext(ctx, `SELECT d.task_id FROM task_dependencies d JOIN tasks t ON t.id = d.task_id
 			WHERE d.depends_on = ? AND t.status NOT IN (?, ?) AND t.execution_state = ?
 			AND NOT EXISTS (SELECT 1 FROM task_dependencies d2 JOIN tasks dep ON dep.id = d2.depends_on

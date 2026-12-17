@@ -81,7 +81,10 @@ func (s *Server) createLocalTask(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		task.AssigneeAgentID = req.AgentID
+		clearLocalTaskMember(task)
 	}
+	task = s.reloadTaskAfterAssignment(r.Context(), task)
+	s.enrichTaskInstanceNames(r.Context(), []*domain.Task{task})
 	writeJSON(w, http.StatusCreated, task)
 }
 
@@ -127,6 +130,7 @@ func (s *Server) assignLocalMember(w http.ResponseWriter, r *http.Request) {
 	}
 	task.AssigneeMemberID, task.Assignee, task.AssigneeAgentID, task.AssigneeGroupID = req.MemberID, login, "", ""
 	if !req.AutoDispatch {
+		s.enrichTaskInstanceNames(r.Context(), []*domain.Task{task})
 		writeJSON(w, http.StatusOK, task)
 		return
 	}
@@ -160,6 +164,7 @@ func (s *Server) assignLocalMember(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "E_RUN", err.Error())
 		return
 	}
+	s.enrichTaskInstanceNames(r.Context(), []*domain.Task{task})
 	writeJSON(w, http.StatusOK, map[string]any{"task": task, "run": run})
 }
 

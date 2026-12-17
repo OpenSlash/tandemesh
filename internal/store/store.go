@@ -105,6 +105,7 @@ func (s *Store) Migrate(ctx context.Context) error {
 		`ALTER TABLE runs ADD COLUMN task_id TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE runs ADD COLUMN role TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE tasks ADD COLUMN workspace_id TEXT NOT NULL DEFAULT 'ws_default'`,
+		`ALTER TABLE automations ADD COLUMN connection_inferred INTEGER NOT NULL DEFAULT 0`,
 		`ALTER TABLE tasks ADD COLUMN inbox_state TEXT NOT NULL DEFAULT 'inbox'`,
 		`ALTER TABLE tasks ADD COLUMN inbox_read_at_ms INTEGER`,
 		`ALTER TABLE tasks ADD COLUMN iteration_id TEXT NOT NULL DEFAULT ''`,
@@ -396,6 +397,128 @@ func fromNull(v sql.NullInt64) *time.Time {
 
 // CreateRun inserts a new run in queued state.
 func (s *Store) CreateRun(ctx context.Context, r *domain.Run) error {
+	if r.AutomationID == "" {
+		return insertRun(ctx, s.db, r)
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	// Best-effort rollback after a failed insert or commit.
+	defer func() { _ = tx.Rollback() }()
+	if err := lockAutomationForRun(ctx, tx, r.AutomationID); err != nil {
+		return err
+	}
+	if err := insertRun(ctx, tx, r); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// CreateRunForAutomationConnection inserts a run only if the automation still
+// belongs to the connection that selected the event.
+func (s *Store) CreateRunForAutomationConnection(ctx context.Context, r *domain.Run, expectedConnectionID string, checkConnection bool, claimKey, claimToken string) error {
+	if !checkConnection && claimKey == "" {
+		return s.CreateRun(ctx, r)
+	}
+	if checkConnection && r.AutomationID == "" {
+		return fmt.Errorf("%w: run has no automation", ErrAutomationConnectionChanged)
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	// Best-effort rollback after a failed insert or commit.
+	defer func() { _ = tx.Rollback() }()
+	if r.AutomationID != "" {
+		if err := lockAutomationForRun(ctx, tx, r.AutomationID); err != nil {
+			return err
+		}
+	}
+	if err := verifyAutomationConnection(ctx, tx, r.AutomationID, expectedConnectionID, checkConnection); err != nil {
+		return err
+	}
+	if err := acceptAutomationClaim(ctx, tx, claimKey, claimToken, r.ID); err != nil {
+		return err
+	}
+	if err := insertRun(ctx, tx, r); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// lockAutomationForRun takes the automation row lock in a run-creation
+// transaction so binding takeover can exclude concurrent run insertion.
+func lockAutomationForRun(ctx context.Context, tx *sql.Tx, automationID string) error {
+	if automationID == "" {
+		return nil
+	}
+	_, err := tx.ExecContext(ctx, `UPDATE automations SET connection_inferred = connection_inferred WHERE id = ?`, automationID)
+	return err
+}
+
+// lockWorkspaceScope serializes binding changes with inferred automation
+// saves in one workspace, including first-time binding creation where no
+// binding row exists yet to lock.
+func lockWorkspaceScope(ctx context.Context, tx *sql.Tx, workspaceID string) error {
+	if workspaceID == "" {
+		workspaceID = "ws_default"
+	}
+	_, err := tx.ExecContext(ctx, `UPDATE workspaces SET name = name WHERE id = ?`, workspaceID)
+	return err
+}
+
+// ErrAutomationConnectionChanged rejects admission of an event selected for an
+// automation that a binding takeover has since moved to another connection.
+var ErrAutomationConnectionChanged = errors.New("automation connection changed before run admission")
+
+// ErrAutomationClaimLost rejects admission when another claimant replaced the
+// revision claim (for example after this claimant's lease expired).
+var ErrAutomationClaimLost = errors.New("automation claim was replaced before admission")
+
+func acceptAutomationClaim(ctx context.Context, tx *sql.Tx, key, token, runID string) error {
+	if key == "" {
+		return nil
+	}
+	res, err := tx.ExecContext(ctx, `UPDATE idempotency SET run_id = ? WHERE key = ? AND run_id = ?`, runID, key, token)
+	if err != nil {
+		return err
+	}
+	n, _ := res.RowsAffected()
+	if n != 1 {
+		return fmt.Errorf("%w: %s", ErrAutomationClaimLost, key)
+	}
+	return nil
+}
+
+func verifyAutomationConnection(ctx context.Context, tx *sql.Tx, automationID, expectedConnectionID string, checkConnection bool) error {
+	if !checkConnection {
+		return nil
+	}
+	var current string
+	err := tx.QueryRowContext(ctx, `SELECT connection_id FROM automations WHERE id = ?`, automationID).Scan(&current)
+	if err == sql.ErrNoRows {
+		return fmt.Errorf("%w: %s", ErrAutomationConnectionChanged, automationID)
+	}
+	if err != nil {
+		return err
+	}
+	if current != expectedConnectionID {
+		return fmt.Errorf("%w: %s", ErrAutomationConnectionChanged, automationID)
+	}
+	return nil
+}
+
+type sqlExecer interface {
+	ExecContext(context.Context, string, ...any) (sql.Result, error)
+}
+
+type sqlQueryExecer interface {
+	sqlExecer
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}
+
+func insertRun(ctx context.Context, exec sqlExecer, r *domain.Run) error {
 	if r.Status == "" {
 		r.Status = domain.RunQueued
 	}
@@ -406,10 +529,10 @@ func (s *Store) CreateRun(ctx context.Context, r *domain.Run) error {
 	if err != nil {
 		return err
 	}
-	_, err = s.db.ExecContext(ctx, `
-		INSERT INTO runs (id, workspace_id, provider, instance, work_type, work_id, work_url, work_revision,
-			snapshot_json, automation_id, agent_id, status, priority, attempt, fence, repo, base, branch, prompt, created_at_ms,
-			variant_of, variant_label, task_id, role, session_id, created_by)
+	_, err = exec.ExecContext(ctx, `
+INSERT INTO runs (id, workspace_id, provider, instance, work_type, work_id, work_url, work_revision,
+snapshot_json, automation_id, agent_id, status, priority, attempt, fence, repo, base, branch, prompt, created_at_ms,
+variant_of, variant_label, task_id, role, session_id, created_by)
 		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		r.ID, r.WorkspaceID, r.Work.Provider, r.Work.Instance, r.Work.Type, r.Work.ID, r.Work.URL, r.Work.Revision,
 		string(snap), r.AutomationID, r.AgentID, string(r.Status), r.Priority, r.Attempt, r.Fence,
@@ -496,28 +619,63 @@ func (s *Store) EnsureTask(ctx context.Context, work domain.WorkRef, snap domain
 
 // EnsureTaskIn upserts a task projection inside a workspace.
 func (s *Store) EnsureTaskIn(ctx context.Context, workspaceID string, work domain.WorkRef, snap domain.Snapshot) (*domain.Task, error) {
+	task, _, err := s.EnsureTaskInWithMarker(ctx, workspaceID, work, snap, "")
+	return task, err
+}
+
+// EnsureTaskInWithMarker creates or updates a synced task. When this call
+// creates the task, markerKey (if set) is claimed in the same transaction, so
+// a failed marker write cannot leave a task that a later poll misclassifies as
+// previously seen. It reports whether this call created the task.
+func (s *Store) EnsureTaskInWithMarker(ctx context.Context, workspaceID string, work domain.WorkRef, snap domain.Snapshot, markerKey string) (*domain.Task, bool, error) {
 	if workspaceID == "" {
 		workspaceID = "ws_default"
 	}
 	id := TaskID(work)
 	labels, _ := json.Marshal(snap.Labels)
 	now := time.Now().UTC()
-	_, err := s.db.ExecContext(ctx, `INSERT INTO tasks
-		(id, workspace_id, provider, instance, work_type, work_id, url, revision, title, body, labels, author, assignee, status, platform_state, platform_state_group,
-		 created_at_ms, updated_at_ms, synced_at_ms)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-		ON CONFLICT(provider, instance, work_type, work_id) DO UPDATE SET
-			url = excluded.url, revision = excluded.revision, title = excluded.title, body = excluded.body,
-			labels = excluded.labels, author = excluded.author, assignee = excluded.assignee,
-			platform_state = excluded.platform_state, platform_state_group = excluded.platform_state_group,
-			updated_at_ms = excluded.updated_at_ms, synced_at_ms = excluded.synced_at_ms`,
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, false, err
+	}
+	// Best-effort rollback after a failed statement or commit.
+	defer func() { _ = tx.Rollback() }()
+	res, err := tx.ExecContext(ctx, `INSERT INTO tasks
+(id, workspace_id, provider, instance, work_type, work_id, url, revision, title, body, labels, author, assignee, status, platform_state, platform_state_group,
+created_at_ms, updated_at_ms, synced_at_ms)
+VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+ON CONFLICT(provider, instance, work_type, work_id) DO NOTHING`,
 		id, workspaceID, work.Provider, work.Instance, work.Type, work.ID, work.URL, work.Revision,
 		snap.Title, snap.Body, string(labels), snap.Author, snap.Assignee, domain.TaskOpen, snap.Status, snap.StatusGroup,
 		ms(now), ms(now), ms(now))
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	return s.GetTask(ctx, id)
+	n, _ := res.RowsAffected()
+	created := n == 1
+	if created {
+		if markerKey != "" {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO idempotency (key, run_id, created_ms) VALUES (?,?,?)
+				ON CONFLICT DO NOTHING`, markerKey, work.Revision, ms(now)); err != nil {
+				return nil, false, err
+			}
+		}
+	} else {
+		if _, err := tx.ExecContext(ctx, `UPDATE tasks SET
+			url = ?, revision = ?, title = ?, body = ?, labels = ?, author = ?, assignee = ?,
+			platform_state = ?, platform_state_group = ?, updated_at_ms = ?, synced_at_ms = ?
+			WHERE provider = ? AND instance = ? AND work_type = ? AND work_id = ?`,
+			work.URL, work.Revision, snap.Title, snap.Body, string(labels), snap.Author, snap.Assignee,
+			snap.Status, snap.StatusGroup, ms(now), ms(now),
+			work.Provider, work.Instance, work.Type, work.ID); err != nil {
+			return nil, false, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, false, err
+	}
+	task, err := s.GetTask(ctx, id)
+	return task, created, err
 }
 
 // SetTaskBranches records which branch a pull request's task is on, and the
@@ -560,14 +718,20 @@ func (s *Store) SetTaskMemberAssignee(ctx context.Context, id, memberID, login s
 
 // SetTaskAssigneeGroup assigns a group and clears any agent assignment.
 func (s *Store) SetTaskAssigneeGroup(ctx context.Context, id, groupID string) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE tasks SET assignee_group_id = ?, assignee_agent_id = '', updated_at_ms = ? WHERE id = ?`,
+	_, err := s.db.ExecContext(ctx, `UPDATE tasks SET assignee_group_id = ?, assignee_agent_id = '',
+	assignee_member_id = CASE WHEN origin = 'local' OR provider = 'local' THEN '' ELSE assignee_member_id END,
+	assignee = CASE WHEN origin = 'local' OR provider = 'local' THEN '' ELSE assignee END,
+	updated_at_ms = ? WHERE id = ?`,
 		groupID, ms(time.Now()), id)
 	return err
 }
 
 // SetTaskAssignee records the agent responsible for a task (empty clears it).
 func (s *Store) SetTaskAssignee(ctx context.Context, id, agentID string) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE tasks SET assignee_agent_id = ?, assignee_group_id = '', updated_at_ms = ? WHERE id = ?`,
+	_, err := s.db.ExecContext(ctx, `UPDATE tasks SET assignee_agent_id = ?, assignee_group_id = '',
+	assignee_member_id = CASE WHEN origin = 'local' OR provider = 'local' THEN '' ELSE assignee_member_id END,
+	assignee = CASE WHEN origin = 'local' OR provider = 'local' THEN '' ELSE assignee END,
+	updated_at_ms = ? WHERE id = ?`,
 		agentID, ms(time.Now()), id)
 	return err
 }
@@ -714,7 +878,9 @@ func taskWhere(filter TaskFilter) ([]string, []any) {
 	where := []string{"platform_state != '" + domain.PlatformStateUnbound + "'"}
 	var args []any
 	if filter.Unassigned {
-		where = append(where, "(assignee_agent_id = '' AND assignee_group_id = '')")
+		// A local task assigned to a member is assigned; for external tasks,
+		// assignee_member_id is only the member mapped from the platform user.
+		where = append(where, "(assignee_agent_id = '' AND assignee_group_id = '' AND (assignee_member_id = '' OR (origin != 'local' AND provider != 'local')))")
 	}
 	if filter.Workspace != "" {
 		where = append(where, "workspace_id = ?")
@@ -1678,6 +1844,86 @@ func (s *Store) IdempotencyClaimed(ctx context.Context, key string) (bool, error
 	return n > 0, err
 }
 
+// IdempotencyRunID returns the run recorded for a claim, empty while the
+// claimant is still admitting work or after a failed admission.
+func (s *Store) IdempotencyRunID(ctx context.Context, key string) (string, error) {
+	var runID string
+	err := s.db.QueryRowContext(ctx, `SELECT run_id FROM idempotency WHERE key = ?`, key).Scan(&runID)
+	if err == sql.ErrNoRows {
+		return "", nil
+	}
+	return runID, err
+}
+
+// IdempotencyClaim returns the recorded run ID, claim creation time and
+// whether the key exists.
+func (s *Store) IdempotencyClaim(ctx context.Context, key string) (string, time.Time, bool, error) {
+	var runID string
+	var created int64
+	err := s.db.QueryRowContext(ctx, `SELECT run_id, created_ms FROM idempotency WHERE key = ?`, key).Scan(&runID, &created)
+	if err == sql.ErrNoRows {
+		return "", time.Time{}, false, nil
+	}
+	if err != nil {
+		return "", time.Time{}, false, err
+	}
+	return runID, fromMS(created), true, nil
+}
+
+// ReclaimIdempotency removes an unaccepted claim whose claimant has not
+// recorded a run within lease, so a crashed process cannot block retries.
+func (s *Store) ReclaimIdempotency(ctx context.Context, key string, lease time.Duration) (bool, error) {
+	res, err := s.db.ExecContext(ctx, `DELETE FROM idempotency
+		WHERE key = ? AND (run_id = '' OR run_id LIKE 'pending:%') AND created_ms <= ?`, key, ms(time.Now().Add(-lease)))
+	if err != nil {
+		return false, err
+	}
+	n, _ := res.RowsAffected()
+	return n > 0, nil
+}
+
+// ReleaseIdempotencyOwner releases a claim only while this owner still holds
+// it, so a replaced claimant cannot delete its replacement's claim.
+func (s *Store) ReleaseIdempotencyOwner(ctx context.Context, key, owner string) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM idempotency WHERE key = ? AND run_id = ?`, key, owner)
+	return err
+}
+
+// HasAutomationRunForRevision reports whether a run for this automation and
+// issue revision already exists. It is fallback evidence for a polled event
+// whose claim was created by another delivery but whose run ID was not
+// recorded on the claim.
+func (s *Store) HasAutomationRunForRevision(ctx context.Context, automationID, taskID, revision string) (bool, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM runs
+		WHERE automation_id = ? AND task_id = ? AND work_revision = ?`, automationID, taskID, revision).Scan(&n)
+	if err != nil || n > 0 {
+		return n > 0, err
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT state_json FROM group_runs WHERE task_id = ?`, taskID)
+	if err != nil {
+		return false, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var raw string
+		if err := rows.Scan(&raw); err != nil {
+			return false, err
+		}
+		var state struct {
+			AutomationID string `json:"automationId"`
+			Revision     string `json:"revision"`
+		}
+		if err := json.Unmarshal([]byte(raw), &state); err != nil {
+			continue
+		}
+		if state.AutomationID == automationID && state.Revision != "" && state.Revision == revision {
+			return true, nil
+		}
+	}
+	return false, rows.Err()
+}
+
 // Audit appends an audit record.
 func (s *Store) Audit(ctx context.Context, actor, action, target, ip string, meta map[string]any) error {
 	raw, _ := json.Marshal(meta)
@@ -2220,11 +2466,45 @@ func (s *Store) DeleteCredential(ctx context.Context, provider, subject string) 
 }
 
 const automationColumns = `id, workspace_id, name, schedule, provider, instance, trigger_kind, trigger_value,
-	writeback_json, state_map, connection_id, priority, agent_id, group_id, repo, base, prompt, enabled, precheck,
+	writeback_json, state_map, connection_id, connection_inferred, priority, agent_id, group_id, repo, base, prompt, enabled, precheck,
 	missed_grace_secs, session_id, reuse_session, last_status, last_error, next_run_ms, last_run_ms, created_at_ms, created_by`
 
 // UpsertAutomation creates or replaces a scheduled or event automation.
 func (s *Store) UpsertAutomation(ctx context.Context, a *domain.Automation) error {
+	if a.WorkspaceID == "" {
+		a.WorkspaceID = "ws_default"
+	}
+	if a.ConnectionInferred {
+		// Inferred automations follow the project binding. Resolve and write
+		// under the binding row lock so a concurrent binding takeover either
+		// precedes this write (and the new connection is used) or follows it
+		// (and the takeover sees and moves the automation).
+		tx, err := s.db.BeginTx(ctx, nil)
+		if err != nil {
+			return fmt.Errorf("upsert automation: begin: %w", err)
+		}
+		// Best-effort rollback after a failed statement or commit.
+		defer func() { _ = tx.Rollback() }()
+		if err := lockWorkspaceScope(ctx, tx, a.WorkspaceID); err != nil {
+			return fmt.Errorf("upsert automation: lock workspace: %w", err)
+		}
+		connectionID, err := resolveInferredConnection(ctx, tx, a.WorkspaceID, a.Provider, a.Instance)
+		if err != nil {
+			return fmt.Errorf("upsert automation: resolve connection: %w", err)
+		}
+		a.ConnectionID = connectionID
+		if err := upsertAutomationExec(ctx, tx, a); err != nil {
+			return err
+		}
+		if err := tx.Commit(); err != nil {
+			return fmt.Errorf("upsert automation: commit: %w", err)
+		}
+		return nil
+	}
+	return upsertAutomationExec(ctx, s.db, a)
+}
+
+func upsertAutomationExec(ctx context.Context, exec sqlExecer, a *domain.Automation) error {
 	if a.CreatedAt.IsZero() {
 		a.CreatedAt = time.Now().UTC()
 	}
@@ -2239,6 +2519,10 @@ func (s *Store) UpsertAutomation(ctx context.Context, a *domain.Automation) erro
 	if a.ReuseSession {
 		reuse = 1
 	}
+	inferred := 0
+	if a.ConnectionInferred {
+		inferred = 1
+	}
 	writeback, _ := json.Marshal(a.Writeback)
 	stateMap, _ := json.Marshal(a.StateMap)
 	var next, last any
@@ -2248,27 +2532,95 @@ func (s *Store) UpsertAutomation(ctx context.Context, a *domain.Automation) erro
 	if a.LastRun != nil {
 		last = ms(*a.LastRun)
 	}
-	_, err := s.db.ExecContext(ctx, `INSERT INTO automations
+	_, err := exec.ExecContext(ctx, `INSERT INTO automations
 		(id, workspace_id, name, schedule, provider, instance, trigger_kind, trigger_value,
-		 writeback_json, state_map, connection_id, priority, agent_id, group_id, repo, base, prompt, enabled, precheck,
+		 writeback_json, state_map, connection_id, connection_inferred, priority, agent_id, group_id, repo, base, prompt, enabled, precheck,
 		 missed_grace_secs, session_id, reuse_session, last_status, last_error, next_run_ms, last_run_ms, created_at_ms, created_by)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 		ON CONFLICT(id) DO UPDATE SET
 			name = excluded.name, schedule = excluded.schedule,
 			provider = excluded.provider, instance = excluded.instance,
 			trigger_kind = excluded.trigger_kind, trigger_value = excluded.trigger_value,
 			writeback_json = excluded.writeback_json, state_map = excluded.state_map,
-			connection_id = excluded.connection_id, priority = excluded.priority,
+			connection_id = excluded.connection_id, connection_inferred = excluded.connection_inferred, priority = excluded.priority,
 			agent_id = excluded.agent_id, group_id = excluded.group_id, repo = excluded.repo, base = excluded.base, prompt = excluded.prompt,
 			enabled = excluded.enabled, precheck = excluded.precheck, missed_grace_secs = excluded.missed_grace_secs,
 			session_id = excluded.session_id, reuse_session = excluded.reuse_session,
 			last_status = excluded.last_status, last_error = excluded.last_error,
 			next_run_ms = excluded.next_run_ms, last_run_ms = excluded.last_run_ms`,
 		a.ID, a.WorkspaceID, a.Name, a.Schedule, a.Provider, a.Instance, a.TriggerKind, a.TriggerValue,
-		string(writeback), string(stateMap), a.ConnectionID, a.Priority,
+		string(writeback), string(stateMap), a.ConnectionID, inferred, a.Priority,
 		a.AgentID, a.GroupID, a.Repo, a.Base, a.Prompt, enabled, a.Precheck,
 		a.MissedGraceSeconds, a.SessionID, reuse, a.LastStatus, a.LastError, next, last, ms(a.CreatedAt), a.CreatedBy)
 	return err
+}
+
+// resolveInferredConnection locks the current binding covering instance and
+// returns its connection. It retries if a takeover replaces the row while the
+// lock is being acquired.
+func resolveInferredConnection(ctx context.Context, tx *sql.Tx, workspaceID, provider, instance string) (string, error) {
+	instance = strings.TrimSpace(instance)
+	if provider == "" || instance == "" {
+		return "", nil
+	}
+	for attempt := 0; attempt < 3; attempt++ {
+		id, connectionID, found, err := findInferredBinding(ctx, tx, workspaceID, provider, instance)
+		if err != nil {
+			return "", err
+		}
+		if !found {
+			return "", nil
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE resource_bindings SET updated_at_ms = updated_at_ms WHERE id = ?`, id); err != nil {
+			return "", err
+		}
+		err = tx.QueryRowContext(ctx, `SELECT connection_id FROM resource_bindings
+			WHERE id = ? AND workspace_id = ? AND provider = ? AND enabled = 1`, id, workspaceID, provider).Scan(&connectionID)
+		if err == sql.ErrNoRows {
+			continue // replaced while acquiring the lock; resolve again
+		}
+		if err != nil {
+			return "", err
+		}
+		return connectionID, nil
+	}
+	return "", fmt.Errorf("binding for %s changed while resolving inferred connection", instance)
+}
+
+// findInferredBinding returns the most specific enabled binding covering
+// instance, walking up from the full path.
+func findInferredBinding(ctx context.Context, tx *sql.Tx, workspaceID, provider, instance string) (id, connectionID string, found bool, err error) {
+	for scope := instance; scope != ""; {
+		err = tx.QueryRowContext(ctx, `SELECT id, connection_id FROM resource_bindings
+			WHERE workspace_id = ? AND provider = ? AND external_id = ? AND enabled = 1
+			ORDER BY updated_at_ms DESC LIMIT 1`, workspaceID, provider, scope).Scan(&id, &connectionID)
+		if err == nil {
+			return id, connectionID, true, nil
+		}
+		if err != sql.ErrNoRows {
+			return "", "", false, err
+		}
+		i := strings.LastIndex(scope, "/")
+		if i < 0 {
+			break
+		}
+		scope = scope[:i]
+	}
+	return "", "", false, nil
+}
+
+// effectiveInferredConnection reads the current binding connection without
+// locking; takeover reconciliation uses it after locking the automation row.
+func effectiveInferredConnection(ctx context.Context, tx *sql.Tx, workspaceID, provider, instance string) (string, error) {
+	instance = strings.TrimSpace(instance)
+	if provider == "" || instance == "" {
+		return "", nil
+	}
+	_, connectionID, found, err := findInferredBinding(ctx, tx, workspaceID, provider, instance)
+	if err != nil || !found {
+		return "", err
+	}
+	return connectionID, nil
 }
 
 // GetAutomation returns one automation or nil.
@@ -2279,7 +2631,11 @@ func (s *Store) GetAutomation(ctx context.Context, id string) (*domain.Automatio
 
 // ListAutomations returns automations in a workspace.
 func (s *Store) ListAutomations(ctx context.Context, workspaceID string) ([]*domain.Automation, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+automationColumns+` FROM automations WHERE workspace_id = ? ORDER BY created_at_ms DESC`, workspaceID)
+	return listAutomationsExec(ctx, s.db, workspaceID)
+}
+
+func listAutomationsExec(ctx context.Context, exec sqlQueryExecer, workspaceID string) ([]*domain.Automation, error) {
+	rows, err := exec.QueryContext(ctx, `SELECT `+automationColumns+` FROM automations WHERE workspace_id = ? ORDER BY created_at_ms DESC`, workspaceID)
 	if err != nil {
 		return nil, err
 	}
@@ -2361,13 +2717,14 @@ func scanAutomation(sc interface{ Scan(...any) error }) (*domain.Automation, err
 		a                   domain.Automation
 		enabled             int
 		reuse               int
+		inferred            int
 		writeback, stateMap string
 		next                sql.NullInt64
 		last                sql.NullInt64
 		created             int64
 	)
 	if err := sc.Scan(&a.ID, &a.WorkspaceID, &a.Name, &a.Schedule, &a.Provider, &a.Instance,
-		&a.TriggerKind, &a.TriggerValue, &writeback, &stateMap, &a.ConnectionID, &a.Priority,
+		&a.TriggerKind, &a.TriggerValue, &writeback, &stateMap, &a.ConnectionID, &inferred, &a.Priority,
 		&a.AgentID, &a.GroupID, &a.Repo, &a.Base, &a.Prompt, &enabled,
 		&a.Precheck, &a.MissedGraceSeconds, &a.SessionID, &reuse, &a.LastStatus, &a.LastError, &next, &last, &created, &a.CreatedBy); err != nil {
 		if err == sql.ErrNoRows {
@@ -2379,6 +2736,7 @@ func scanAutomation(sc interface{ Scan(...any) error }) (*domain.Automation, err
 	_ = json.Unmarshal([]byte(stateMap), &a.StateMap)
 	a.Enabled = enabled == 1
 	a.ReuseSession = reuse == 1
+	a.ConnectionInferred = inferred == 1
 	a.NextRun = fromNull(next)
 	a.LastRun = fromNull(last)
 	a.CreatedAt = fromMS(created)

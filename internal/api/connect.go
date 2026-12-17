@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -80,7 +81,7 @@ func (s *Server) connectProvider(w http.ResponseWriter, r *http.Request) {
 		}
 		binding := s.newBinding(source, workspaceID, instance, req.Name, "read_write")
 		if err := s.store.UpsertBinding(r.Context(), binding); err != nil {
-			writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+			writeBindingUpsertError(w, err)
 			return
 		}
 		writeJSON(w, http.StatusCreated, map[string]any{"provider": req.Provider, "connection": source, "binding": binding, "probe": "ok"})
@@ -189,12 +190,12 @@ func (s *Server) connectProvider(w http.ResponseWriter, r *http.Request) {
 		binding := s.newBinding(conn, workspaceID, instance, req.Name, direction)
 		binding.AccountID = account.ID
 		if err := s.store.UpsertBinding(r.Context(), binding); err != nil {
-			writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+			writeBindingUpsertError(w, err)
 			return
 		}
 		response["binding"] = binding
 		if ad.Registrar != nil {
-			if id, err := ad.Registrar.RegisterWebhook(r.Context(), cred, instance, s.connectionHookURL(conn), fields["webhookSecret"]); err != nil {
+			if id, err := s.registerConnWebhook(r.Context(), ad, conn, cred, instance, s.registrationHookURL(conn, instance), fields["webhookSecret"]); err != nil {
 				s.log.Warn("auto-register webhook", "provider", req.Provider, "err", err)
 			} else {
 				response["webhookId"] = id
@@ -365,8 +366,17 @@ func (s *Server) deleteConnectionByID(w http.ResponseWriter, r *http.Request) {
 				if scope == "" {
 					continue
 				}
-				if err := unreg.UnregisterWebhook(r.Context(), cred, scope, s.connectionHookURL(conn)); err != nil {
+				if err := unreg.UnregisterWebhook(r.Context(), cred, scope, s.registrationHookURL(conn, scope)); err != nil {
 					s.log.Warn("unregister webhook", "connection", conn.ID, "scope", scope, "err", err)
+				}
+				// Hooks registered before per-hook URLs still use the base URL.
+				if legacy := s.connectionHookURL(conn); legacy != s.registrationHookURL(conn, scope) {
+					if err := unreg.UnregisterWebhook(r.Context(), cred, scope, legacy); err != nil {
+						s.log.Warn("unregister legacy webhook", "connection", conn.ID, "scope", scope, "err", err)
+					}
+				}
+				if s.vault != nil {
+					_, _ = s.vault.Delete(r.Context(), conn.Provider, "webhook:"+conn.ID+":"+scope)
 				}
 			}
 		}
@@ -374,6 +384,7 @@ func (s *Server) deleteConnectionByID(w http.ResponseWriter, r *http.Request) {
 	if s.vault != nil {
 		_, _ = s.vault.Delete(r.Context(), conn.Provider, conn.ID)
 		_, _ = s.vault.Delete(r.Context(), conn.Provider, "webhook:"+conn.ID)
+		_, _ = s.vault.Delete(r.Context(), conn.Provider, "webhook-hooks:"+conn.ID)
 	}
 	// The store removes bindings and automations with the connection; the
 	// tasks synced through those bindings go too.
@@ -414,21 +425,56 @@ func (s *Server) deleteConnection(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (s *Server) verifyWebhook(ctx context.Context, provider, connectionID string, wh integration.Webhook, r *http.Request, body []byte) error {
+// verifyWebhook returns the hook scope when a platform-generated per-hook
+// credential authenticated the delivery, so ingress can enforce that scope.
+func (s *Server) verifyWebhook(ctx context.Context, provider, connectionID string, wh integration.Webhook, r *http.Request, body []byte) (string, error) {
 	if s.vault != nil {
-		subjects := []string{"webhook"}
+		type subjectRef struct{ subject, scope string }
+		refs := []subjectRef{{subject: "webhook"}}
 		if connectionID != "" {
-			subjects = append([]string{"webhook:" + connectionID}, subjects...)
+			refs = append([]subjectRef{{subject: "webhook:" + connectionID}}, refs...)
+			if hook := r.URL.Query().Get("hook"); hook != "" {
+				refs = append([]subjectRef{{subject: "webhook:" + connectionID + ":" + hook, scope: hook}}, refs...)
+			}
 		}
-		for _, subject := range subjects {
-			if cred, ok, err := s.vault.Get(ctx, provider, subject); err == nil && ok && cred.AccessToken != "" {
+		for _, ref := range refs {
+			cred, ok, err := s.vault.Get(ctx, provider, ref.subject)
+			if err != nil {
+				return "", errors.New("webhook secret lookup failed")
+			}
+			if ok && cred.AccessToken != "" {
 				if verifier, ok := integration.As[integration.SecretVerifier](wh); ok {
-					return verifier.VerifyWithSecret(r, body, cred.AccessToken)
+					if err := verifier.VerifyWithSecret(r, body, cred.AccessToken); err != nil {
+						return "", err
+					}
+					return ref.scope, nil
+				}
+			}
+		}
+		if connectionID != "" {
+			marker, ok, err := s.vault.Get(ctx, provider, "webhook-hooks:"+connectionID)
+			if err != nil {
+				return "", errors.New("webhook secret lookup failed")
+			}
+			if ok && marker.AccessToken != "" {
+				// Generated per-hook credentials are scoped; only a deliberate
+				// connection-wide secret (already tried above) or an adapter
+				// environment secret may authenticate an unscoped delivery.
+				if holder, ok := integration.As[integration.SecretConfigured](wh); !ok || !holder.HasWebhookSecret() {
+					return "", errors.New("webhook hook scope is missing or does not match")
 				}
 			}
 		}
 	}
-	return wh.Verify(r, body)
+	if s.cfg.WebhookRequireSecret {
+		if holder, ok := integration.As[integration.SecretConfigured](wh); !ok || !holder.HasWebhookSecret() {
+			return "", errors.New("webhook secret is not configured")
+		}
+	}
+	if err := wh.Verify(r, body); err != nil {
+		return "", err
+	}
+	return "", nil
 }
 
 type patchConnectionRequest struct {

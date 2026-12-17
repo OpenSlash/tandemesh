@@ -26,11 +26,11 @@ func (s *Server) registerBindingWebhook(w http.ResponseWriter, r *http.Request) 
 		writeErr(w, http.StatusBadRequest, "E_UNSUPPORTED", "provider does not support webhook registration")
 		return
 	}
-	url := s.connectionHookURL(conn)
-	webhookID, err := ad.Registrar.RegisterWebhook(r.Context(), s.providerCredential(r.Context(), conn.Provider, conn.ID), binding.ExternalID, url, s.webhookSecret(r.Context(), conn))
+	url := s.registrationHookURL(conn, binding.ExternalID)
+	webhookID, err := s.registerConnWebhook(r.Context(), ad, conn, s.providerCredential(r.Context(), conn.Provider, conn.ID), binding.ExternalID, url, s.webhookSecret(r.Context(), conn))
 	if err != nil {
 		writeErr(w, http.StatusBadGateway, "E_WEBHOOK", err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"webhookId": webhookID, "url": url, "bindingId": binding.ID})
+	writeJSON(w, http.StatusOK, map[string]any{"webhookId": webhookID, "url": s.connectionHookURL(conn), "bindingId": binding.ID})
 }

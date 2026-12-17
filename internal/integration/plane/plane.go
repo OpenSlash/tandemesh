@@ -37,6 +37,7 @@ func New(secret string) *integration.Integration {
 			Name:         "Plane",
 			Kind:         integration.KindTask,
 			Auth:         integration.AuthToken,
+			SyncLimit:    500,
 			Capabilities: []integration.Capability{integration.CapWebhook, integration.CapComment, integration.CapTransition},
 			ConfigFields: []integration.ConfigField{
 				{Key: "token", LabelKey: "providers.token", Type: "password", Required: true, Secret: true},

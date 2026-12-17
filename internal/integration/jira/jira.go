@@ -66,6 +66,11 @@ func New(secret string) *integration.Integration {
 				{Key: "instance", LabelKey: "providers.jiraSite", Type: "url", Required: true, Placeholder: "https://company.atlassian.net"},
 				{Key: "webhookSecret", LabelKey: "providers.webhookSecret", Type: "password", Secret: true},
 			},
+			FieldSchema: []integration.FieldSchema{
+				{Key: "priority", LabelKey: "task.priority", LabelPrefix: "priority:"},
+				{Key: "components", LabelKey: "task.component", Multi: true, LabelPrefix: "component:"},
+				{Key: "fixVersions", LabelKey: "task.fixVersion", Multi: true, LabelPrefix: "fixVersion:"},
+			},
 		},
 		Webhook:   a,
 		Registrar: a,
@@ -82,6 +87,16 @@ func (a *Adapter) Verify(r *http.Request, body []byte) error {
 	if a.Secret == "" {
 		return nil
 	}
+	return a.VerifyWithSecret(r, body, a.Secret)
+}
+
+func (a *Adapter) HasWebhookSecret() bool { return a.Secret != "" }
+
+// VerifyWithSecret verifies with the connection's configured webhook secret.
+func (a *Adapter) VerifyWithSecret(r *http.Request, body []byte, secret string) error {
+	if secret == "" {
+		return errors.New("jira: webhook secret is not configured")
+	}
 	sig := r.Header.Get("X-Hub-Signature")
 	const prefix = "sha256="
 	if !strings.HasPrefix(sig, prefix) {
@@ -91,7 +106,7 @@ func (a *Adapter) Verify(r *http.Request, body []byte) error {
 	if err != nil {
 		return errors.New("jira: malformed signature")
 	}
-	mac := hmac.New(sha256.New, []byte(a.Secret))
+	mac := hmac.New(sha256.New, []byte(secret))
 	mac.Write(body)
 	if !hmac.Equal(want, mac.Sum(nil)) {
 		return errors.New("jira: signature mismatch")
@@ -145,9 +160,24 @@ func (a *Adapter) Parse(body []byte) (integration.Event, error) {
 				DisplayName string `json:"displayName"`
 			} `json:"author"`
 		} `json:"comment"`
+		Changelog struct {
+			Items []struct {
+				Field string `json:"field"`
+			} `json:"items"`
+		} `json:"changelog"`
 	}
 	if err := json.Unmarshal(body, &p); err != nil {
 		return integration.Event{}, fmt.Errorf("jira: decode payload: %w", err)
+	}
+	var rawFields struct {
+		Issue struct {
+			Fields map[string]json.RawMessage `json:"fields"`
+		} `json:"issue"`
+	}
+	_ = json.Unmarshal(body, &rawFields)
+	hasField := func(name string) bool {
+		_, ok := rawFields.Issue.Fields[name]
+		return ok
 	}
 	if p.Issue.Key == "" {
 		return integration.Event{}, errors.New("jira: missing issue key")
@@ -175,24 +205,50 @@ func (a *Adapter) Parse(body []byte) (integration.Event, error) {
 			Mime: attachment.MimeType, Size: attachment.Size, Author: attachment.Author.DisplayName,
 		})
 	}
+	fields := jiraFields(priority, components, versions)
+	// A webhook that explicitly carries a cleared field must emit an empty
+	// value list so the projection clears it; omitted fields stay absent.
+	if hasField("priority") && priority == "" {
+		fields["priority"] = []string{}
+	}
+	if hasField("components") && len(components) == 0 {
+		fields["components"] = []string{}
+	}
+	if hasField("fixVersions") && len(versions) == 0 {
+		fields["fixVersions"] = []string{}
+	}
 	kind := p.WebhookEvent
 	text := ""
+	commentID := ""
 	if strings.HasPrefix(kind, "comment_") {
 		kind = "comment"
+		commentID = p.Comment.ID
 		text = p.Comment.Body
 		if _, ours := a.written.Load(p.Comment.ID); ours && p.Comment.ID != "" {
 			text += "\n\n" + integration.OutboundCommentMarker
 		}
 	}
+	if kind == "jira:issue_updated" {
+		for _, item := range p.Changelog.Items {
+			if item.Field == "assignee" {
+				kind = "assigned"
+				break
+			}
+		}
+	}
 	return integration.Event{
-		Delivery:    p.Issue.Key + ":" + p.Issue.Fields.Updated,
-		Kind:        kind,
-		Actor:       p.User.DisplayName,
-		Labels:      projectFields(p.Issue.Fields.Labels, priority, components, versions),
-		Assignee:    assignee,
-		Attachments: attachments,
-		Text:        text,
-		Raw:         body,
+		Delivery:         p.Issue.Key + ":" + p.Issue.Fields.Updated,
+		Kind:             kind,
+		CommentID:        commentID,
+		Actor:            p.User.DisplayName,
+		Labels:           projectFields(p.Issue.Fields.Labels, priority, components, versions),
+		Assignee:         assignee,
+		AssigneeKnown:    hasField("assignee"),
+		Fields:           fields,
+		Attachments:      attachments,
+		AttachmentsKnown: hasField("attachment"),
+		Text:             text,
+		Raw:              body,
 	}, nil
 }
 
@@ -236,9 +292,10 @@ func (a *Adapter) Normalize(ev integration.Event) (domain.WorkRef, domain.Snapsh
 		BodyHash: hash(p.Issue.Fields.Summary),
 		Labels:   ev.Labels,
 		Author:   ev.Actor,
+		Assignee: ev.Assignee,
 	}
 	switch ev.Kind {
-	case "jira:issue_created", "jira:issue_updated", "comment":
+	case "jira:issue_created", "jira:issue_updated", "assigned", "comment":
 	default:
 		return work, snap, "", "SKIP_EVENT_ACTION", nil
 	}

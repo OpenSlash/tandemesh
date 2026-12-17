@@ -178,7 +178,7 @@ func (a *Adapter) ListAssigned(ctx context.Context, cred integration.Credential,
 		out = append(out, integration.WorkItem{
 			Ref: domain.WorkRef{
 				Provider: "gitlab", Instance: project, Type: "issue",
-				ID: strconv.Itoa(row.IID), URL: row.WebURL, Revision: row.UpdatedAt,
+				ID: strconv.Itoa(row.IID), URL: row.WebURL, Revision: normalizeRevision(row.UpdatedAt),
 			},
 			Title: row.Title, Body: row.Description, Labels: row.Labels, Author: row.Author.Name,
 			Assignee: assignee, Status: row.State, StatusGroup: issueGroup(row.State),
@@ -429,6 +429,15 @@ func parseTime(value string) (time.Time, bool) {
 	return time.Time{}, false
 }
 
+// normalizeRevision makes legacy webhook timestamps ("... UTC") and REST
+// timestamps ("...Z") produce the same event key for one update.
+func normalizeRevision(value string) string {
+	if at, ok := parseTime(value); ok {
+		return at.UTC().Format(time.RFC3339Nano)
+	}
+	return value
+}
+
 // RegisterWebhook implements integration.WebhookRegistrar.
 func (a *Adapter) RegisterWebhook(ctx context.Context, cred integration.Credential, instance, hookURL, secret string) (string, error) {
 	endpoint := projectEndpoint(a.base(cred), instance) + "/hooks"
@@ -561,7 +570,7 @@ func (a *Adapter) SearchIssues(ctx context.Context, cred integration.Credential,
 		out = append(out, integration.WorkItem{
 			Ref: domain.WorkRef{
 				Provider: "gitlab", Instance: instance, Type: "issue",
-				ID: strconv.Itoa(row.IID), URL: row.WebURL, Revision: row.UpdatedAt,
+				ID: strconv.Itoa(row.IID), URL: row.WebURL, Revision: normalizeRevision(row.UpdatedAt),
 			},
 			Title: row.Title, Body: row.Description, Labels: row.Labels, Author: row.Author.Name,
 			Assignee: assignee, Status: row.State, StatusGroup: issueGroup(row.State),
@@ -573,42 +582,50 @@ func (a *Adapter) SearchIssues(ctx context.Context, cred integration.Credential,
 
 // ListComments implements integration.CommentReader.
 func (a *Adapter) ListComments(ctx context.Context, cred integration.Credential, work domain.WorkRef) ([]integration.Comment, error) {
-	endpoint := projectEndpoint(a.base(cred), work.Instance) + itemPath(work) + "/notes?per_page=100&sort=asc&order_by=created_at"
-	resp, err := a.do(ctx, http.MethodGet, endpoint, cred, nil)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode == http.StatusNotFound {
-		return nil, nil
-	}
-	if resp.StatusCode >= 300 {
-		return nil, fmt.Errorf("gitlab comments: status %d", resp.StatusCode)
-	}
-	var rows []struct {
-		ID     int    `json:"id"`
-		Body   string `json:"body"`
-		System bool   `json:"system"`
-		Author struct {
-			Name string `json:"name"`
-		} `json:"author"`
-		CreatedAt string `json:"created_at"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&rows); err != nil {
-		return nil, err
-	}
-	out := make([]integration.Comment, 0, len(rows))
-	for _, row := range rows {
-		if row.System {
-			continue
+	base := projectEndpoint(a.base(cred), work.Instance) + itemPath(work) + "/notes?per_page=100&sort=asc&order_by=created_at"
+	out := make([]integration.Comment, 0)
+	for page := 1; ; page++ {
+		endpoint := base + "&page=" + strconv.Itoa(page)
+		resp, err := a.do(ctx, http.MethodGet, endpoint, cred, nil)
+		if err != nil {
+			return nil, err
 		}
-		created, _ := time.Parse(time.RFC3339, row.CreatedAt)
-		out = append(out, integration.Comment{
-			ID: strconv.Itoa(row.ID), Author: row.Author.Name, Body: row.Body,
-			Attachments: attachmentsFromDescription(row.Body, a.base(cred)+"/"+work.Instance), CreatedAt: created,
-		})
+		if resp.StatusCode == http.StatusNotFound {
+			_ = resp.Body.Close()
+			return out, nil
+		}
+		if resp.StatusCode >= 300 {
+			_ = resp.Body.Close()
+			return nil, fmt.Errorf("gitlab comments: status %d", resp.StatusCode)
+		}
+		var rows []struct {
+			ID     int    `json:"id"`
+			Body   string `json:"body"`
+			System bool   `json:"system"`
+			Author struct {
+				Name string `json:"name"`
+			} `json:"author"`
+			CreatedAt string `json:"created_at"`
+		}
+		err = json.NewDecoder(resp.Body).Decode(&rows)
+		_ = resp.Body.Close()
+		if err != nil {
+			return nil, err
+		}
+		for _, row := range rows {
+			if row.System {
+				continue
+			}
+			created, _ := time.Parse(time.RFC3339, row.CreatedAt)
+			out = append(out, integration.Comment{
+				ID: strconv.Itoa(row.ID), Author: row.Author.Name, Body: row.Body,
+				Attachments: attachmentsFromDescription(row.Body, a.base(cred)+"/"+work.Instance), CreatedAt: created,
+			})
+		}
+		if len(rows) < 100 {
+			return out, nil
+		}
 	}
-	return out, nil
 }
 
 var uploadPattern = regexp.MustCompile(`(?:!\[[^\]]*\]\()?(/uploads/[^\s\)]+)`)

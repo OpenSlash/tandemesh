@@ -13,3 +13,7 @@ project's own workflow: Tandemesh picks an allowed transition to the state it is
 Tandemesh registers a webhook for issue and comment events when Jira can reach your plane.
 Jira may only allow this for an OAuth app; otherwise changes arrive with the regular sync
 (every five minutes by default).
+
+Jira's webhook registration cannot send a signing secret. If you enter a webhook secret
+when connecting, configure the same secret on the Jira side; otherwise deliveries are
+rejected when webhook secrets are required (the public profile requires one by default).

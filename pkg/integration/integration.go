@@ -123,6 +123,23 @@ type Manifest struct {
 	OAuth *OAuthSpec `json:"oauth,omitempty"`
 	// BindingOptions lists the per-binding switches the platform supports.
 	BindingOptions []string `json:"bindingOptions,omitempty"`
+	// FieldSchema describes the structured fields a task source can show and
+	// edit. Providers without it expose no field editor.
+	FieldSchema []FieldSchema `json:"fieldSchema,omitempty"`
+	// SyncLimit is the page size a task source can efficiently return. Zero
+	// means the core default.
+	SyncLimit int `json:"syncLimit,omitempty"`
+}
+
+// FieldSchema describes one editable structured field.
+type FieldSchema struct {
+	Key      string `json:"key"`
+	LabelKey string `json:"labelKey"`
+	Type     string `json:"type,omitempty"`
+	Multi    bool   `json:"multi,omitempty"`
+	// LabelPrefix is the legacy label convention for this field when a task
+	// predates structured field projection (for example "priority:").
+	LabelPrefix string `json:"labelPrefix,omitempty"`
 }
 
 // OAuthSpec is what the core needs to run an authorization-code flow and
@@ -183,17 +200,30 @@ type Credential struct {
 // needs (labels, assignee) are lifted into generic fields so the core never
 // parses provider payloads.
 type Event struct {
-	Delivery    string              `json:"delivery"`
-	Kind        string              `json:"kind"`
-	Actor       string              `json:"actor"`
-	Labels      []string            `json:"labels,omitempty"`
-	Assignee    string              `json:"assignee,omitempty"`
-	Attachments []Attachment        `json:"attachments,omitempty"`
-	Fields      map[string][]string `json:"fields,omitempty"`
-	Text        string              `json:"text,omitempty"`
+	Delivery string `json:"delivery"`
+	Kind     string `json:"kind"`
+	// CommentID identifies a comment so a webhook and a poll that see the same
+	// comment start an automation only once.
+	CommentID string   `json:"commentId,omitempty"`
+	Actor     string   `json:"actor"`
+	Labels    []string `json:"labels,omitempty"`
+	Assignee  string   `json:"assignee,omitempty"`
+	// AssigneeKnown marks the payload as carrying assignment information even
+	// when Assignee is empty (an explicit unassignment).
+	AssigneeKnown bool         `json:"assigneeKnown,omitempty"`
+	Attachments   []Attachment `json:"attachments,omitempty"`
+	// AttachmentsKnown marks the attachment list as complete (even when empty),
+	// so the event can replace the task's attachment projection.
+	AttachmentsKnown bool                `json:"attachmentsKnown,omitempty"`
+	Fields           map[string][]string `json:"fields,omitempty"`
+	Text             string              `json:"text,omitempty"`
 	// PullRequest is set instead of the rest when the event is about one.
 	PullRequest *PullRequestEvent `json:"pullRequest,omitempty"`
-	Raw         json.RawMessage   `json:"raw,omitempty"`
+	// Pipeline is set for a build pipeline event.
+	Pipeline *PipelineEvent `json:"pipeline,omitempty"`
+	// Push is set for a repository push event.
+	Push *PushEvent      `json:"push,omitempty"`
+	Raw  json.RawMessage `json:"raw,omitempty"`
 }
 
 // Webhook covers task sources and any provider that pushes events.
@@ -216,12 +246,15 @@ type UserSearcher interface {
 	SearchUsers(ctx context.Context, cred Credential, query string, limit int) ([]User, error)
 }
 
-// FieldUpdate is a provider-neutral issue field update.
+// FieldUpdate updates structured fields by canonical key (priority, components,
+// fixVersions) or by a provider field id (for custom fields). A key with an
+// empty value list asks the provider to clear it.
 type FieldUpdate struct {
-	Priority     string
-	Components   []string
-	FixVersions  []string
-	CustomFields map[string]string
+	Values map[string][]string
+	// Types optionally carries the provider field type for each key (for
+	// example number, boolean or option) so a writer can serialize values
+	// without another metadata lookup.
+	Types map[string]string
 }
 
 // FieldCatalog exposes provider field value candidates.
@@ -341,6 +374,12 @@ type WebhookRegistrar interface {
 	RegisterWebhook(ctx context.Context, cred Credential, instance, url, secret string) (string, error)
 }
 
+// WebhookSecretRegistrar is implemented by platforms that generate the webhook
+// signing secret themselves and return it only at creation time.
+type WebhookSecretRegistrar interface {
+	RegisterWebhookWithSecret(ctx context.Context, cred Credential, instance, url, secret string) (id, webhookSecret string, err error)
+}
+
 type Integration struct {
 	Manifest  Manifest
 	Webhook   Webhook
@@ -370,6 +409,13 @@ type StateLister interface {
 // SecretVerifier verifies webhooks with a per-connection secret.
 type SecretVerifier interface {
 	VerifyWithSecret(r *http.Request, body []byte, secret string) error
+}
+
+// SecretConfigured reports whether the adapter has a webhook secret from its
+// own configuration (environment), used as the fallback when no per-connection
+// secret is stored.
+type SecretConfigured interface {
+	HasWebhookSecret() bool
 }
 
 // Prober checks that a credential actually works against the provider.
@@ -423,6 +469,33 @@ type Attachment struct {
 	Size      int64     `json:"size,omitempty"`
 	Author    string    `json:"author,omitempty"`
 	CreatedAt time.Time `json:"createdAt,omitempty"`
+}
+
+// PipelineEvent is a normalized build pipeline event from a code host.
+type PipelineEvent struct {
+	ID            string `json:"id,omitempty"`
+	Project       string `json:"project,omitempty"`
+	Ref           string `json:"ref,omitempty"`
+	SHA           string `json:"sha,omitempty"`
+	Status        string `json:"status,omitempty"`
+	URL           string `json:"url,omitempty"`
+	CommitMessage string `json:"commitMessage,omitempty"`
+	CommitTitle   string `json:"commitTitle,omitempty"`
+}
+
+// PushCommit is one commit in a normalized push event.
+type PushCommit struct {
+	ID      string `json:"id"`
+	URL     string `json:"url,omitempty"`
+	Message string `json:"message,omitempty"`
+	Author  string `json:"author,omitempty"`
+}
+
+// PushEvent is a normalized repository push event from a code host.
+type PushEvent struct {
+	Ref     string       `json:"ref,omitempty"`
+	Repo    string       `json:"repo"`
+	Commits []PushCommit `json:"commits"`
 }
 
 // ImportPager searches one page of historical work items.
@@ -666,6 +739,7 @@ const (
 	FeatureCatalog         Feature = "catalog"
 	FeatureFieldCatalog    Feature = "fields.catalog"
 	FeatureFieldMetadata   Feature = "fields.metadata"
+	FeatureFieldUpdate     Feature = "fields.update"
 	FeatureUserSearch      Feature = "users.search"
 )
 
@@ -697,6 +771,8 @@ func (i *Integration) Features() []Feature {
 	add(ok, FeatureFieldCatalog)
 	_, ok = As[FieldMetadataReader](i.Work)
 	add(ok, FeatureFieldMetadata)
+	_, ok = As[FieldWriter](i.Work)
+	add(ok, FeatureFieldUpdate)
 	return out
 }
 

@@ -40,14 +40,15 @@ func handshake(ctx context.Context, conn *grpc.ClientConn) (*integration.Integra
 	if err := c.call(ctx, methodInitialize, params{}, &init, grpc.WaitForReady(true)); err != nil {
 		return nil, fmt.Errorf("plugin handshake: %w", err)
 	}
-	if init.Protocol != Protocol {
-		return nil, fmt.Errorf("plugin %q speaks protocol %d; this plane speaks %d", init.Manifest.ID, init.Protocol, Protocol)
+	if init.Protocol != 1 && init.Protocol != Protocol {
+		return nil, fmt.Errorf("plugin %q speaks unsupported protocol %d; this plane supports 1 and %d", init.Manifest.ID, init.Protocol, Protocol)
 	}
 	c.id = init.Manifest.ID
 	p := &proxy{c: c, slots: map[string]bool{}}
 	for _, slot := range init.Slots {
 		p.slots[slot] = true
 	}
+	p.protocol = init.Protocol
 	it := &integration.Integration{Manifest: init.Manifest}
 	// One proxy serves every slot, as an in-tree adapter usually does, so the
 	// core finds an optional interface on whichever slot it looks.
@@ -90,14 +91,17 @@ func handshake(ctx context.Context, conn *grpc.ClientConn) (*integration.Integra
 // proxy carries every slot method to the plugin; Implements tells the core
 // which optional interfaces the plugin really serves.
 type proxy struct {
-	c     *client
-	slots map[string]bool
+	c        *client
+	slots    map[string]bool
+	protocol int
 }
 
 func (p *proxy) Implements(target any) bool {
 	switch target.(type) {
 	case *integration.SecretVerifier:
 		return p.slots[slotWebhookSecret]
+	case *integration.SecretConfigured:
+		return p.slots[slotSecretConfigured]
 	case *integration.WebhookUnregistrar:
 		return p.slots[slotUnregistrar]
 	case *integration.CatalogReader, *integration.AccountReader:
@@ -198,6 +202,16 @@ func (p *proxy) VerifyWithSecret(r *http.Request, body []byte, secret string) er
 	ctx, cancel := noCtx()
 	defer cancel()
 	return p.c.call(ctx, methodVerifySecret, params{Request: wireRequest(r), Body: body, Secret: secret}, nil)
+}
+
+func (p *proxy) HasWebhookSecret() bool {
+	ctx, cancel := noCtx()
+	defer cancel()
+	var configured bool
+	if err := p.c.call(ctx, methodSecretConfigured, params{}, &configured); err != nil {
+		return false
+	}
+	return configured
 }
 
 func (p *proxy) RegisterWebhook(ctx context.Context, cr integration.Credential, instance, url, secret string) (string, error) {
@@ -342,7 +356,55 @@ func (p *proxy) ListFieldMetadata(ctx context.Context, cr integration.Credential
 }
 
 func (p *proxy) UpdateFields(ctx context.Context, ref domain.WorkRef, cr integration.Credential, update integration.FieldUpdate) error {
-	return p.c.call(ctx, methodFieldUpdate, params{Cred: cred(cr), Work: &ref, Update: &update}, nil)
+	payload := any(update)
+	if p.protocol > 0 && p.protocol < 2 {
+		legacy, err := legacyFieldUpdate(update)
+		if err != nil {
+			return err
+		}
+		payload = legacy
+	}
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return err
+	}
+	return p.c.call(ctx, methodFieldUpdate, params{Cred: cred(cr), Work: &ref, Update: raw}, nil)
+}
+
+// legacyFieldUpdate translates the protocol-2 values map to the field update
+// payload protocol-1 plugins expect. Protocol 1 sends a custom field as one
+// string, so a cleared one goes as ""; it reads an empty priority, component
+// or version list as "unchanged", so clearing those is refused rather than
+// reported as done.
+func legacyFieldUpdate(update integration.FieldUpdate) (map[string]any, error) {
+	for _, key := range []string{"priority", "components", "fixVersions"} {
+		if values, ok := update.Values[key]; ok && len(values) == 0 {
+			return nil, fmt.Errorf("clear %s: the plugin speaks protocol 1, which cannot clear it", key)
+		}
+	}
+	first := func(key string) string {
+		if values := update.Values[key]; len(values) > 0 {
+			return values[0]
+		}
+		return ""
+	}
+	custom := map[string]string{}
+	for key, values := range update.Values {
+		switch key {
+		case "priority", "components", "fixVersions":
+			continue
+		}
+		custom[key] = ""
+		if len(values) > 0 {
+			custom[key] = values[0]
+		}
+	}
+	return map[string]any{
+		"priority":     first("priority"),
+		"components":   update.Values["components"],
+		"fixVersions":  update.Values["fixVersions"],
+		"customFields": custom,
+	}, nil
 }
 
 func (p *proxy) Assign(ctx context.Context, ref domain.WorkRef, cr integration.Credential, assignee string) error {

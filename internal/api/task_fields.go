@@ -8,14 +8,29 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/OpenSlash/tandemesh/internal/domain"
+	"github.com/OpenSlash/tandemesh/internal/store"
 	"github.com/OpenSlash/tandemesh/pkg/integration"
 )
 
 type taskFieldsRequest struct {
+	// Fields is the generic shape: canonical field keys or custom field names,
+	// each with its values. An empty list clears the field.
+	Fields map[string][]string `json:"fields"`
+	// Legacy single-field shape, kept for older clients.
 	Priority     string            `json:"priority"`
 	Components   []string          `json:"components"`
 	FixVersions  []string          `json:"fixVersions"`
 	CustomFields map[string]string `json:"customFields"`
+}
+
+func cleanFieldValues(values []string) []string {
+	out := make([]string, 0, len(values))
+	for _, value := range values {
+		if trimmed := strings.TrimSpace(value); trimmed != "" {
+			out = append(out, trimmed)
+		}
+	}
+	return out
 }
 
 func (s *Server) updateTaskFields(w http.ResponseWriter, r *http.Request) {
@@ -32,7 +47,7 @@ func (s *Server) updateTaskFields(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "E_BODY", err.Error())
 		return
 	}
-	binding, _ := s.store.FindBinding(r.Context(), task.Provider, task.Instance)
+	binding, _ := s.store.FindBindingForWorkspace(r.Context(), task.WorkspaceID, task.Provider, task.Instance)
 	if binding == nil {
 		writeErr(w, http.StatusBadRequest, "E_BINDING", "no binding for task instance")
 		return
@@ -53,58 +68,102 @@ func (s *Server) updateTaskFields(w http.ResponseWriter, r *http.Request) {
 	}
 	cred := s.providerCredential(r.Context(), task.Provider, binding.ConnectionID)
 	cred = s.accountCredential(r.Context(), task.Provider, binding.AccountID, cred)
-	customIDs := map[string]string{}
-	customFieldNames := map[string]string{}
-	if len(req.CustomFields) > 0 {
-		automation := s.automationForTask(r.Context(), task)
-		if automation == nil || automation.Writeback == nil {
-			writeErr(w, http.StatusBadRequest, "E_FIELDS", "custom field mapping is not configured")
-			return
+	requested := map[string][]string{}
+	for key, values := range req.Fields {
+		requested[key] = cleanFieldValues(values)
+	}
+	if len(req.Fields) == 0 {
+		if req.Priority != "" {
+			requested["priority"] = []string{strings.TrimSpace(req.Priority)}
 		}
-		raw, _ := automation.Writeback["customFields"].(string)
-		for id, name := range parseCustomFields(raw) {
-			customFieldNames[id] = name
-			customIDs[name] = id
+		if len(req.Components) > 0 {
+			requested["components"] = cleanFieldValues(req.Components)
+		}
+		if len(req.FixVersions) > 0 {
+			requested["fixVersions"] = cleanFieldValues(req.FixVersions)
 		}
 		for name, value := range req.CustomFields {
-			id, ok := customIDs[name]
-			if !ok {
+			requested[name] = cleanFieldValues([]string{value})
+		}
+	}
+	if len(requested) == 0 {
+		writeErr(w, http.StatusBadRequest, "E_FIELDS", "no fields to update")
+		return
+	}
+	schemaByKey := map[string]integration.FieldSchema{}
+	if ad, ok := s.integrations.Get(task.Provider); ok {
+		for _, field := range ad.Manifest.FieldSchema {
+			schemaByKey[field.Key] = field
+		}
+	}
+	resolved := map[string][]string{}
+	resolvedTypes := map[string]string{}
+	projected := map[string][]string{}
+	custom := map[string][]string{}
+	for key, values := range requested {
+		if schema, ok := schemaByKey[key]; ok {
+			if !schema.Multi && len(values) > 1 {
+				writeErr(w, http.StatusBadRequest, "E_FIELDS", key+" accepts only one value")
+				return
+			}
+			resolved[key] = values
+			projected[key] = values
+		} else {
+			custom[key] = values
+		}
+	}
+	if len(custom) > 0 {
+		automation := s.automationForTask(r.Context(), task)
+		displayByID := map[string]string{}
+		idByName := map[string]string{}
+		if automation != nil && automation.Writeback != nil {
+			if raw, ok := automation.Writeback["customFields"].(string); ok {
+				for id, name := range parseCustomFields(raw) {
+					displayByID[id] = name
+					idByName[name] = id
+				}
+			}
+		}
+		metadata, _ := integration.As[integration.FieldMetadataReader](ad.Work)
+		var items []integration.FieldMetadata
+		if metadata != nil {
+			var err error
+			items, err = metadata.ListFieldMetadata(r.Context(), cred, task.Instance, task.WorkID)
+			if err != nil {
+				writeErr(w, http.StatusBadGateway, "E_FIELDS", err.Error())
+				return
+			}
+		}
+		metaByID := map[string]integration.FieldMetadata{}
+		for _, item := range items {
+			metaByID[item.ID] = item
+			if displayByID[item.ID] == "" {
+				displayByID[item.ID] = item.Name
+			}
+		}
+		for name, values := range custom {
+			id := idByName[name]
+			if id == "" {
 				writeErr(w, http.StatusBadRequest, "E_FIELDS", "unknown custom field: "+name)
 				return
 			}
-			customIDs[id] = value
-		}
-	}
-	requested := map[string]string{}
-	for key, value := range customIDs {
-		if strings.HasPrefix(key, "customfield_") {
-			requested[key] = value
-		}
-	}
-	if len(req.CustomFields) > 0 {
-		if metadata, ok := integration.As[integration.FieldMetadataReader](ad.Work); ok {
-			items, err := metadata.ListFieldMetadata(r.Context(), cred, task.Instance, task.WorkID)
-			if err == nil {
-				byName := map[string]integration.FieldMetadata{}
-				for _, item := range items {
-					name := customFieldNames[item.ID]
-					if name == "" {
-						name = item.Name
-					}
-					byName[name] = item
+			if len(values) > 1 {
+				writeErr(w, http.StatusBadRequest, "E_FIELDS", name+" accepts only one value")
+				return
+			}
+			if meta, ok := metaByID[id]; ok {
+				if meta.Type != "" {
+					resolvedTypes[id] = meta.Type
 				}
-				for name, value := range req.CustomFields {
-					meta, ok := byName[name]
-					if !ok {
-						continue
-					}
-					if value == "" && meta.Required {
-						writeErr(w, http.StatusBadRequest, "E_FIELDS", name+" is required")
-						return
-					}
-					if value == "" {
-						continue
-					}
+				value := ""
+				if len(values) > 0 {
+					value = values[0]
+				}
+				if value == "" && meta.Required {
+					writeErr(w, http.StatusBadRequest, "E_FIELDS", name+" is required")
+					return
+				}
+				if value != "" {
 					if meta.Type == "number" {
 						if _, err := strconv.ParseFloat(value, 64); err != nil {
 							writeErr(w, http.StatusBadRequest, "E_FIELDS", name+" must be a number")
@@ -126,17 +185,46 @@ func (s *Server) updateTaskFields(w http.ResponseWriter, r *http.Request) {
 					}
 				}
 			}
+			display := displayByID[id]
+			if display == "" {
+				display = name
+			}
+			resolved[id] = values
+			projected[display] = values
 		}
 	}
 	ref := domain.WorkRef{
 		Provider: task.Provider, Instance: task.Instance, Type: task.WorkType,
 		ID: task.WorkID, URL: task.URL, Revision: task.Revision,
 	}
-	if err := writer.UpdateFields(r.Context(), ref, cred, integration.FieldUpdate{
-		Priority: req.Priority, Components: req.Components, FixVersions: req.FixVersions, CustomFields: requested,
-	}); err != nil {
+	if err := writer.UpdateFields(r.Context(), ref, cred, integration.FieldUpdate{Values: resolved, Types: resolvedTypes}); err != nil {
 		writeErr(w, http.StatusBadGateway, "E_FIELDS", err.Error())
 		return
+	}
+	if err := s.store.MergeTaskFields(r.Context(), task.ID, task.Provider, projected); err != nil {
+		writeErr(w, http.StatusInternalServerError, "E_PROJECTION", "fields were updated on the source but the local projection failed: "+err.Error())
+		return
+	}
+	// Keep legacy "prefix:value" labels in step with the structured projection,
+	// so a cleared field cannot be restored by a stale derived label. This
+	// reads current labels and fields under the task lock.
+	if ad, ok := s.integrations.Get(task.Provider); ok {
+		var labelSchema []store.FieldLabelPrefix
+		for _, field := range ad.Manifest.FieldSchema {
+			if field.LabelPrefix != "" {
+				labelSchema = append(labelSchema, store.FieldLabelPrefix{Key: field.Key, Prefix: field.LabelPrefix})
+			}
+		}
+		if len(labelSchema) > 0 {
+			changed := map[string]bool{}
+			for key := range projected {
+				changed[key] = true
+			}
+			if err := s.store.ReconcileTaskFieldLabels(r.Context(), task.ID, labelSchema, changed); err != nil {
+				writeErr(w, http.StatusInternalServerError, "E_PROJECTION", "fields were updated on the source but reconciling local labels failed: "+err.Error())
+				return
+			}
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"status": "updated"})
 }
@@ -150,7 +238,7 @@ func (s *Server) taskFieldOptions(w http.ResponseWriter, r *http.Request) {
 	if !s.requireWorkspace(w, r, task.WorkspaceID) {
 		return
 	}
-	binding, _ := s.store.FindBinding(r.Context(), task.Provider, task.Instance)
+	binding, _ := s.store.FindBindingForWorkspace(r.Context(), task.WorkspaceID, task.Provider, task.Instance)
 	if binding == nil {
 		writeErr(w, http.StatusBadRequest, "E_BINDING", "no binding for task instance")
 		return
@@ -188,7 +276,7 @@ func (s *Server) taskFieldMetadata(w http.ResponseWriter, r *http.Request) {
 	if !s.requireWorkspace(w, r, task.WorkspaceID) {
 		return
 	}
-	binding, _ := s.store.FindBinding(r.Context(), task.Provider, task.Instance)
+	binding, _ := s.store.FindBindingForWorkspace(r.Context(), task.WorkspaceID, task.Provider, task.Instance)
 	if binding == nil {
 		writeErr(w, http.StatusBadRequest, "E_BINDING", "no binding for task instance")
 		return

@@ -276,7 +276,7 @@ func (s *Server) githubOAuthCallback(w http.ResponseWriter, r *http.Request) {
 		if boundElsewhere(bound, "github", state.Instance, state.Workspace) == nil {
 			binding := s.newBinding(conn, state.Workspace, state.Instance, state.Instance, "read_write")
 			if err := s.store.UpsertBinding(r.Context(), binding); err != nil {
-				writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+				writeBindingUpsertError(w, err)
 				return
 			}
 		}

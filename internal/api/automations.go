@@ -137,6 +137,7 @@ func (s *Server) updateAutomation(w http.ResponseWriter, r *http.Request) {
 	if !s.requireWorkspace(w, r, a.WorkspaceID) {
 		return
 	}
+	oldProvider, oldInstance := a.Provider, a.Instance
 	if req.Name != "" {
 		a.Name = req.Name
 	}
@@ -187,6 +188,18 @@ func (s *Server) updateAutomation(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Enabled != nil {
 		a.Enabled = *req.Enabled
+	}
+	if req.ConnectionID != "" {
+		a.ConnectionID = req.ConnectionID
+		a.ConnectionInferred = false
+	} else if a.ConnectionID == "" || a.Provider != oldProvider || a.Instance != oldInstance {
+		connectionID, err := s.automationConnectionID(r.Context(), a.WorkspaceID, a.Provider, a.Instance)
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+			return
+		}
+		a.ConnectionID = connectionID
+		a.ConnectionInferred = a.ConnectionID != ""
 	}
 	if a.Schedule != "" {
 		if req.Schedule != "" {
@@ -260,7 +273,7 @@ func (s *Server) runAutomation(w http.ResponseWriter, r *http.Request) {
 			run, err = s.StartAutomationGroup(r.Context(), a)
 		}
 	} else {
-		run, err = automation.StartRun(r.Context(), s.store, a, now)
+		run, err = s.StartScheduledAutomation(r.Context(), a, now)
 	}
 	if err != nil {
 		var pre *automation.PrecheckError
@@ -297,11 +310,22 @@ func (s *Server) createEventAutomation(w http.ResponseWriter, r *http.Request, r
 	if req.Enabled != nil {
 		enabled = *req.Enabled
 	}
+	connectionID := req.ConnectionID
+	inferred := false
+	if connectionID == "" {
+		resolved, err := s.automationConnectionID(r.Context(), req.WorkspaceID, req.Provider, derefString(req.Instance))
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+			return
+		}
+		connectionID = resolved
+		inferred = connectionID != ""
+	}
 	automation := &domain.Automation{
 		ID: "auto_" + ulid.Make().String(), WorkspaceID: req.WorkspaceID,
 		Name: req.Name, Provider: req.Provider, Instance: derefString(req.Instance),
 		AgentID: req.AgentID, GroupID: derefString(req.GroupID), TriggerKind: req.TriggerKind, TriggerValue: derefString(req.TriggerValue),
-		Writeback: req.Writeback, StateMap: req.StateMap, ConnectionID: req.ConnectionID,
+		Writeback: req.Writeback, StateMap: req.StateMap, ConnectionID: connectionID, ConnectionInferred: inferred,
 		Priority: req.Priority, Enabled: enabled, Base: "main", Prompt: derefString(req.Prompt),
 		CreatedAt: time.Now().UTC(), CreatedBy: s.actingUser(r),
 	}
@@ -310,6 +334,23 @@ func (s *Server) createEventAutomation(w http.ResponseWriter, r *http.Request, r
 		return
 	}
 	writeJSON(w, http.StatusCreated, automationView(automation))
+}
+
+// automationConnectionID finds the connection a project binding uses, so an
+// event automation created by the UI/MCP (which may not name a connection) is
+// reachable from the connection's webhook.
+func (s *Server) automationConnectionID(ctx context.Context, workspaceID, provider, instance string) (string, error) {
+	if provider == "" || strings.TrimSpace(instance) == "" {
+		return "", nil
+	}
+	binding, err := s.store.FindBindingForWorkspace(ctx, workspaceID, provider, strings.TrimSpace(instance))
+	if err != nil {
+		return "", fmt.Errorf("resolve automation binding: %w", err)
+	}
+	if binding == nil {
+		return "", nil
+	}
+	return binding.ConnectionID, nil
 }
 
 // automationExecutor checks who takes an automation: a group when groupId
@@ -343,12 +384,12 @@ func (s *Server) automationExecutor(w http.ResponseWriter, r *http.Request, work
 // note; without one, it takes the automation's own task, whose body is the
 // prompt. It returns the flow's first run.
 func (s *Server) StartAutomationGroup(ctx context.Context, a *domain.Automation) (*domain.Run, error) {
-	return s.startAutomationGroup(ctx, a, nil, a.Prompt)
+	return s.startAutomationGroup(ctx, a, nil, a.Prompt, "", "", "")
 }
 
 // startAutomationGroup gives the group the task, with what the automation
 // asks as a team note; without a task, the automation's own task asks it.
-func (s *Server) startAutomationGroup(ctx context.Context, a *domain.Automation, task *domain.Task, ask string) (*domain.Run, error) {
+func (s *Server) startAutomationGroup(ctx context.Context, a *domain.Automation, task *domain.Task, ask, revision, claimKey, claimToken string) (*domain.Run, error) {
 	note := ask
 	if task == nil {
 		note = ""
@@ -356,7 +397,7 @@ func (s *Server) startAutomationGroup(ctx context.Context, a *domain.Automation,
 		if a.Schedule != "" {
 			kind = "schedule"
 		}
-		ref := domain.WorkRef{Provider: "automation", Instance: kind, Type: kind, ID: a.ID}
+		ref := automationTaskRef(a, kind)
 		own, err := s.store.EnsureTaskIn(ctx, a.WorkspaceID, ref, domain.Snapshot{Title: a.Name, Body: ask})
 		if err != nil {
 			return nil, fmt.Errorf("the automation's task: %w", err)
@@ -364,7 +405,7 @@ func (s *Server) startAutomationGroup(ctx context.Context, a *domain.Automation,
 		task = own
 	}
 	s.addTeamNote(ctx, task.ID, "automation "+a.Name, note)
-	gr, err := s.startGroupRun(ctx, task, a.GroupID, a.Repo)
+	gr, err := s.startGroupRunWithAutomation(ctx, task, a.GroupID, a.Repo, a.ID, a.ConnectionID, revision, claimKey, claimToken, true)
 	if err != nil {
 		return nil, err
 	}

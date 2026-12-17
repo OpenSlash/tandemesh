@@ -10,7 +10,7 @@ import (
 )
 
 func TestLocalTaskCreateAndAssign(t *testing.T) {
-	ts, _ := newTestServerWithStore(t)
+	ts, st := newTestServerWithStore(t)
 	body := []byte(`{"workspaceId":"ws_default","title":"Local task","body":"do it","labels":["agent"]}`)
 	resp, err := http.Post(ts.URL+"/api/v1/tasks", "application/json", bytes.NewReader(body))
 	if err != nil {
@@ -43,6 +43,69 @@ func TestLocalTaskCreateAndAssign(t *testing.T) {
 	}
 	if updated.AssigneeMemberID != "alice" || updated.Assignee != "alice" {
 		t.Fatalf("updated = %+v", updated)
+	}
+	detail := getAt[struct {
+		Task domain.Task `json:"task"`
+	}](t, ts.URL+"/api/v1/tasks/"+task.ID)
+	if detail.Task.AssigneeMemberID != "alice" {
+		t.Fatalf("GET lost local member: %+v", detail.Task)
+	}
+	listResp, err := http.Get(ts.URL + "/api/v1/tasks?workspace=ws_default&unassigned=1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if listResp.StatusCode != http.StatusOK {
+		t.Fatalf("unassigned list status = %d", listResp.StatusCode)
+	}
+	var unassigned struct {
+		Items []domain.Task `json:"items"`
+	}
+	if err := json.NewDecoder(listResp.Body).Decode(&unassigned); err != nil {
+		t.Fatal(err)
+	}
+	listResp.Body.Close()
+	for _, item := range unassigned.Items {
+		if item.ID == task.ID {
+			t.Fatalf("locally assigned task listed as unassigned: %+v", item)
+		}
+	}
+	// Replacing the local member with an agent and then unassigning must not
+	// leave the old member ID behind.
+	if err := st.UpsertAgent(t.Context(), &domain.Agent{ID: "agt_unassign", WorkspaceID: "ws_default", Name: "Agent"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, body := range []string{`{"agentId":"agt_unassign"}`, `{}`} {
+		req, _ := http.NewRequest(http.MethodPatch, ts.URL+"/api/v1/tasks/"+task.ID+"/assignee", bytes.NewReader([]byte(body)))
+		req.Header.Set("Content-Type", "application/json")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if resp.StatusCode != http.StatusOK {
+			resp.Body.Close()
+			t.Fatalf("assign %s = %d", body, resp.StatusCode)
+		}
+		var response domain.Task
+		if err := json.NewDecoder(resp.Body).Decode(&response); err != nil {
+			resp.Body.Close()
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if response.AssigneeMemberID != "" || response.Assignee != "" {
+			t.Fatalf("assign %s response kept member %q login %q", body, response.AssigneeMemberID, response.Assignee)
+		}
+	}
+	unassigned = getAt[struct {
+		Items []domain.Task `json:"items"`
+	}](t, ts.URL+"/api/v1/tasks?workspace=ws_default&unassigned=1")
+	found := false
+	for _, item := range unassigned.Items {
+		if item.ID == task.ID {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("unassigned task missing after clearing local member: %+v", unassigned.Items)
 	}
 }
 

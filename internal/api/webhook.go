@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -14,8 +15,13 @@ import (
 	"github.com/OpenSlash/tandemesh/internal/brand"
 	"github.com/OpenSlash/tandemesh/internal/domain"
 	"github.com/OpenSlash/tandemesh/internal/policy"
+	"github.com/OpenSlash/tandemesh/internal/store"
 	"github.com/OpenSlash/tandemesh/pkg/integration"
 )
+
+// automationClaimLease bounds how long an unaccepted automation claim (no run
+// recorded yet) can block retries before it is reclaimed.
+const automationClaimLease = 2 * time.Minute
 
 // webhook receives platform events at /webhooks/{provider}/{target}. The
 // target is a connection (events are routed to workspaces by its bindings) or
@@ -43,6 +49,12 @@ type inboundEvent struct {
 	prompt        string
 	delivery      string
 	polledComment bool
+	// polled marks events discovered by sync, which are already deduplicated
+	// by revision/comment id and must not be dropped by webhook burst debounce.
+	polled bool
+	// claimKey/claimToken carry the automation revision claim into admission.
+	claimKey   string
+	claimToken string
 }
 
 // readEvent verifies and parses a delivery. It answers the request itself and
@@ -53,19 +65,52 @@ func (s *Server) readEvent(w http.ResponseWriter, r *http.Request, provider, con
 		writeErr(w, http.StatusBadRequest, "E_PROVIDER", "integration does not support webhooks: "+provider)
 		return nil, nil
 	}
+	hookScope := ""
 	if !isReplayRequest(r) && !appWebhookVerified(r.Context()) {
-		if err := s.verifyWebhook(r.Context(), provider, connectionID, ad.Webhook, r, body); err != nil {
+		scope, err := s.verifyWebhook(r.Context(), provider, connectionID, ad.Webhook, r, body)
+		if err != nil {
 			s.log.Warn("bad webhook signature", "provider", provider, "target", target, "ip", r.RemoteAddr)
 			writeErr(w, http.StatusUnauthorized, "E_SIG", "signature verification failed")
 			return nil, nil
 		}
+		hookScope = scope
 	}
 	ev, err := ad.Webhook.Parse(body)
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, "E_PAYLOAD", err.Error())
 		return nil, nil
 	}
+	if hookScope != "" && !eventWithinHookScope(ad, ev, hookScope) {
+		s.log.Warn("webhook scope mismatch", "provider", provider, "scope", hookScope, "target", target, "ip", r.RemoteAddr)
+		writeErr(w, http.StatusForbidden, "E_SCOPE", "webhook scope does not cover this event")
+		return nil, nil
+	}
 	return ad, &ev
+}
+
+// eventWithinHookScope checks that an event's repository/project is covered by
+// the scope of the per-hook credential that authenticated it.
+func eventWithinHookScope(ad *integration.Integration, ev integration.Event, scope string) bool {
+	target := ""
+	switch {
+	case ev.PullRequest != nil:
+		target = ev.PullRequest.Repo
+	case ev.Pipeline != nil:
+		target = ev.Pipeline.Project
+	case ev.Push != nil:
+		target = ev.Push.Repo
+	case ad.Webhook != nil:
+		if work, _, _, _, err := ad.Webhook.Normalize(ev); err == nil {
+			target = work.Instance
+		}
+	}
+	if target == "" {
+		// Harmless skipped events may have no target; an actionable scoped
+		// event without a repository/project must not fall back to the
+		// connection's default binding.
+		return ev.Kind == "skip"
+	}
+	return domain.InstanceCovers(scope, target)
 }
 
 func deliveryKey(r *http.Request, ev integration.Event) string {
@@ -74,7 +119,8 @@ func deliveryKey(r *http.Request, ev integration.Event) string {
 		delivery = ev.Delivery
 	}
 	if replayID := r.Header.Get("X-Tandemesh-Replay"); replayID != "" {
-		delivery = "replay:" + replayID + ":" + ulid.Make().String()
+		// Replaying the same delivery is idempotent; use its stable key.
+		delivery = "replay:" + replayID
 	}
 	return delivery
 }
@@ -101,6 +147,10 @@ func (s *Server) connectionWebhook(w http.ResponseWriter, r *http.Request, provi
 	if ev == nil {
 		return
 	}
+	if ev.Kind == "skip" {
+		writeJSON(w, http.StatusOK, map[string]string{"skipped": "SKIP_EVENT"})
+		return
+	}
 	bindings, _ := s.store.ListConnectionBindings(ctx, conn.ID)
 	if ev.PullRequest != nil {
 		var binding *domain.ResourceBinding
@@ -123,15 +173,30 @@ func (s *Server) connectionWebhook(w http.ResponseWriter, r *http.Request, provi
 				continue
 			}
 			seen[b.WorkspaceID] = true
-			linked += s.linkGitLabPipeline(ctx, body, b.WorkspaceID)
+			linked += s.linkPipeline(ctx, provider, ev.Pipeline, b.WorkspaceID)
 		}
 		for _, a := range automations {
 			if a.Enabled {
-				queued += s.enqueuePipelineFollowUp(ctx, body, a)
+				queued += s.enqueuePipelineFollowUp(ctx, provider, ev.Pipeline, a)
 			}
 		}
 		_ = s.store.UpdateWebhookDelivery(ctx, deliveryID, "accepted", "", "")
 		writeJSON(w, http.StatusAccepted, map[string]any{"linked": linked, "queued": queued})
+		return
+	}
+	if ev.Push != nil {
+		deliveryID := s.recordDelivery(ctx, provider, conn.ID, deliveryKey(r, *ev), ev.Kind, body)
+		linked := 0
+		seen := map[string]bool{}
+		for _, b := range bindings {
+			if !b.Enabled || !domain.InstanceCovers(b.ExternalID, ev.Push.Repo) || seen[b.WorkspaceID] {
+				continue
+			}
+			seen[b.WorkspaceID] = true
+			linked += s.linkPushEvent(ctx, provider, ev.Push, b)
+		}
+		_ = s.store.UpdateWebhookDelivery(ctx, deliveryID, "accepted", "", "")
+		writeJSON(w, http.StatusAccepted, map[string]any{"linked": linked})
 		return
 	}
 
@@ -230,6 +295,10 @@ func (s *Server) automationWebhook(w http.ResponseWriter, r *http.Request, provi
 	if ev == nil {
 		return
 	}
+	if ev.Kind == "skip" {
+		writeJSON(w, http.StatusOK, map[string]string{"skipped": "SKIP_EVENT"})
+		return
+	}
 	if ev.PullRequest != nil {
 		// A hook for one automation says nothing about other workspaces.
 		binding, _ := s.store.FindBinding(ctx, provider, ev.PullRequest.Repo)
@@ -242,11 +311,24 @@ func (s *Server) automationWebhook(w http.ResponseWriter, r *http.Request, provi
 	if ev.Kind == "pipeline" {
 		deliveryID := s.recordDelivery(ctx, provider, automation.ID, ev.Delivery, ev.Kind, body)
 		resp := map[string]any{
-			"linked": s.linkGitLabPipeline(ctx, body, automation.WorkspaceID),
-			"queued": s.enqueuePipelineFollowUp(ctx, body, automation),
+			"linked": s.linkPipeline(ctx, provider, ev.Pipeline, automation.WorkspaceID),
+			"queued": s.enqueuePipelineFollowUp(ctx, provider, ev.Pipeline, automation),
 		}
 		_ = s.store.UpdateWebhookDelivery(ctx, deliveryID, "accepted", "", "")
 		writeJSON(w, http.StatusAccepted, resp)
+		return
+	}
+	if ev.Push != nil {
+		deliveryID := s.recordDelivery(ctx, provider, automation.ID, deliveryKey(r, *ev), ev.Kind, body)
+		linked := 0
+		// A connection-pinned automation may only link through a binding that
+		// still belongs to that verified connection.
+		if binding, _ := s.store.FindBindingForWorkspace(ctx, automation.WorkspaceID, provider, ev.Push.Repo); binding != nil &&
+			(automation.ConnectionID == "" || binding.ConnectionID == automation.ConnectionID) {
+			linked = s.linkPushEvent(ctx, provider, ev.Push, binding)
+		}
+		_ = s.store.UpdateWebhookDelivery(ctx, deliveryID, "accepted", "", "")
+		writeJSON(w, http.StatusAccepted, map[string]any{"linked": linked})
 		return
 	}
 	in := inboundEvent{ev: *ev, delivery: deliveryKey(r, *ev)}
@@ -306,12 +388,28 @@ func (s *Server) recordDelivery(ctx context.Context, provider, target, delivery,
 // projectEventTask syncs the event's item into a workspace. Assignment rules
 // may start a run on their own; it is returned so no automation runs too.
 func (s *Server) projectEventTask(ctx context.Context, workspaceID string, in inboundEvent, stateMap map[string]string, conflict string) (*domain.Task, *domain.Run, string) {
+	// A webhook often carries only part of the snapshot (for example no
+	// assignee or platform state). Preserve what sync already knows instead of
+	// overwriting it with empty strings; polling still replaces the full snapshot.
+	eventSnap := in.snap
+	if existing, err := s.store.GetTask(ctx, store.TaskID(in.work)); err == nil && existing != nil {
+		if in.snap.Author == "" {
+			in.snap.Author = existing.Author
+		}
+		if !in.ev.AssigneeKnown && in.snap.Assignee == "" {
+			in.snap.Assignee = existing.Assignee
+		}
+		if in.snap.Status == "" {
+			in.snap.Status = existing.PlatformState
+			in.snap.StatusGroup = existing.PlatformStateGroup
+		}
+	}
 	task, err := s.store.EnsureTaskIn(ctx, workspaceID, in.work, in.snap)
 	if err != nil || task == nil {
 		return nil, nil, ""
 	}
 	degraded := ""
-	if len(in.ev.Attachments) > 0 || strings.HasPrefix(in.ev.Kind, "jira:issue_") {
+	if len(in.ev.Attachments) > 0 || in.ev.AttachmentsKnown {
 		attachments := make([]*domain.TaskAttachment, 0, len(in.ev.Attachments))
 		for _, attachment := range in.ev.Attachments {
 			attachments = append(attachments, &domain.TaskAttachment{
@@ -324,10 +422,12 @@ func (s *Server) projectEventTask(ctx context.Context, workspaceID string, in in
 			degraded = err.Error()
 		}
 	}
-	if err := s.store.ReplaceTaskFields(ctx, task.ID, task.Provider, in.ev.Fields); err != nil {
-		degraded = err.Error()
+	if len(in.ev.Fields) > 0 {
+		if err := s.syncTaskFields(ctx, task.ID, task.Provider, in.ev.Fields); err != nil {
+			degraded = err.Error()
+		}
 	}
-	s.applyPlatformState(ctx, task, in.snap, stateMap, conflict)
+	s.applyPlatformState(ctx, task, eventSnap, stateMap, conflict)
 	if auto := s.applyAssignmentRules(ctx, task); auto != nil {
 		return task, auto, degraded
 	}
@@ -337,6 +437,7 @@ func (s *Server) projectEventTask(ctx context.Context, workspaceID string, in in
 // automationSkip reports why an automation ignores an event, or "".
 func automationSkip(automation *domain.Automation, in inboundEvent) string {
 	ev := in.ev
+	ev.Kind = canonicalEventKind(in.work.Provider, ev.Kind)
 	switch {
 	case ev.Kind == "comment" && automation.TriggerKind != domain.TriggerComment:
 		return "SKIP_COMMENT"
@@ -373,35 +474,182 @@ func (s *Server) startAutomationRun(ctx context.Context, automation *domain.Auto
 		return "synced", "NO_AGENT", "", nil
 	}
 	ev, work := in.ev, in.work
-	prompt := in.prompt
+	eventPrompt := in.prompt
 	if ev.Kind == "comment" {
 		if text := strings.TrimSpace(ev.Text); text != "" {
-			prompt = "Comment: " + text
+			eventPrompt = "Comment: " + text
 			if in.polledComment {
-				prompt = "Comment from Plane work item " + work.URL + ":\n\n> " + strings.ReplaceAll(text, "\n", "\n> ")
+				eventPrompt = "Comment from " + work.Provider + " work item " + work.URL + ":\n\n> " + strings.ReplaceAll(text, "\n", "\n> ")
 			}
 		}
 	}
-	if !in.polledComment && s.claimBurst(ctx, automation.ID+":"+work.Type+":"+work.Instance+":"+work.ID) {
+	if !in.polledComment && !in.polled && s.claimBurst(ctx, automation.ID+":"+work.Type+":"+work.Instance+":"+work.ID) {
 		return "dropped", "DEBOUNCED", "", nil
 	}
 	key := automation.ID + ":" + in.delivery
-	if ev.Kind == "comment" && !in.polledComment {
-		key += ":" + shortHash(ev.Text)
+	if ev.Kind == "comment" {
+		if in.ev.CommentID != "" {
+			// Comments dedupe by comment id and body, so a webhook and a poll
+			// that see the same comment start one run.
+			key = automation.ID + ":comment:" + work.Provider + ":" + work.Instance + ":" + work.Type + ":" + work.ID + ":" + in.ev.CommentID + ":" + shortHash(ev.Text)
+		} else if !in.polledComment {
+			key += ":" + shortHash(ev.Text)
+		}
+	} else if work.ID != "" && work.Revision != "" {
+		// Issue events dedupe by the work revision so a webhook and a poll that
+		// observe the same change start the same automation only once.
+		key = automation.ID + ":event:" + work.Provider + ":" + work.Instance + ":" + work.Type + ":" + work.ID + ":" + work.Revision
 	}
-	claimed, err := s.store.ClaimIdempotency(ctx, key, "")
-	if err != nil {
-		return "", "", "", err
-	}
-	if !claimed {
+	claimed := false
+	token := "pending:" + ulid.Make().String()
+	for attempt := 0; attempt < 3; attempt++ {
+		claimed, err = s.store.ClaimIdempotency(ctx, key, token)
+		if err != nil {
+			return "", "", "", err
+		}
+		if claimed {
+			break
+		}
+		runID, _, exists, err := s.store.IdempotencyClaim(ctx, key)
+		if err != nil {
+			return "", "", "", err
+		}
+		if !exists {
+			continue
+		}
+		pending := runID == "" || strings.HasPrefix(runID, "pending:")
+		if !pending {
+			return "deduped", "", "", nil
+		}
+		if in.polled && task != nil && !in.polledComment {
+			found, err := s.store.HasAutomationRunForRevision(ctx, automation.ID, task.ID, work.Revision)
+			if err != nil {
+				return "", "", "", err
+			}
+			if found {
+				return "deduped", "", "", nil
+			}
+		}
+		// A claimant that never admitted work (for example a crashed process)
+		// releases its claim through the lease; a confirmed run stays durable.
+		reclaimed, err := s.store.ReclaimIdempotency(ctx, key, automationClaimLease)
+		if err != nil {
+			return "", "", "", err
+		}
+		if reclaimed {
+			continue
+		}
+		if in.polled {
+			// A live claimant has not recorded a run yet; do not acknowledge
+			// the polled revision as handled.
+			return "", "", "", fmt.Errorf("automation %s: revision claim is still pending", automation.ID)
+		}
 		return "deduped", "", "", nil
 	}
+	if !claimed {
+		if in.polled {
+			return "", "", "", fmt.Errorf("automation %s: revision claim is still pending", automation.ID)
+		}
+		return "deduped", "", "", nil
+	}
+	release := func() {
+		// Clean up even when the request context was canceled.
+		if err := s.store.ReleaseIdempotencyOwner(context.WithoutCancel(ctx), key, token); err != nil {
+			s.log.Warn("release automation claim", "key", key, "err", err)
+		}
+	}
+	in.claimKey, in.claimToken = key, token
+	if automation.ConnectionID != "" {
+		current, err := s.store.GetAutomation(ctx, automation.ID)
+		if err != nil {
+			release()
+			return "", "", "", err
+		}
+		if current == nil || current.ConnectionID != automation.ConnectionID {
+			release()
+			return "dropped", "CONNECTION_CHANGED", "", nil
+		}
+	}
 	if automation.GroupID != "" {
-		return s.handEventToGroup(ctx, automation, in, task, prompt, remote)
+		status, reason, runID, err := s.handEventToGroup(ctx, automation, in, task, eventPrompt, remote)
+		if err != nil {
+			release()
+			if errors.Is(err, store.ErrAutomationConnectionChanged) {
+				return "dropped", "CONNECTION_CHANGED", "", nil
+			}
+			if errors.Is(err, store.ErrAutomationClaimLost) {
+				return "dropped", "CLAIM_LOST", "", nil
+			}
+			return "", "", "", err
+		}
+		if status == "dropped" {
+			release()
+			return status, reason, runID, err
+		}
+		return status, reason, runID, err
 	}
 	agentID := automation.AgentID
 	if task != nil && task.AssigneeAgentID != "" {
 		agentID = task.AssigneeAgentID
+	}
+	prompt := strings.TrimSpace(automation.Prompt)
+	if ev.Kind == "comment" {
+		if prompt != "" {
+			prompt += "\n\n" + eventPrompt
+		} else {
+			prompt = eventPrompt
+		}
+	} else if prompt == "" {
+		prompt = eventPrompt
+	}
+	repo := strings.TrimSpace(automation.Repo)
+	if repo == "" {
+		if ad, ok := s.integrations.Get(work.Provider); ok && ad.Manifest.BindingKind == "repo" {
+			repo = work.Instance
+		}
+	}
+	base := strings.TrimSpace(automation.Base)
+	if base == "" {
+		base = "main"
+	}
+	if task != nil {
+		var err error
+		prompt, err = s.taskPrompt(ctx, task, prompt)
+		if err != nil {
+			release()
+			return "", "", "", err
+		}
+		run, err := s.newTaskRun(ctx, task, agentID, "", repo, base, "", "", prompt, taskRunOptions{
+			AutomationID:         automation.ID,
+			Priority:             automation.Priority,
+			Work:                 &work,
+			Snapshot:             &in.snap,
+			ExpectedConnectionID: automation.ConnectionID,
+			CheckConnection:      automation.ConnectionID != "",
+			ClaimKey:             key,
+			ClaimToken:           token,
+		})
+		if err != nil {
+			release()
+			if errors.Is(err, store.ErrAutomationConnectionChanged) {
+				return "dropped", "CONNECTION_CHANGED", "", nil
+			}
+			if errors.Is(err, store.ErrAutomationClaimLost) {
+				return "dropped", "CLAIM_LOST", "", nil
+			}
+			return "", "", "", err
+		}
+		// A task no one has taken goes to the agent the automation hands it to.
+		if task.AssigneeAgentID == "" && task.AssigneeGroupID == "" {
+			if err := s.store.SetTaskAssignee(ctx, task.ID, agentID); err != nil {
+				s.log.Warn("assign automation task", "task", task.ID, "err", err)
+			}
+		}
+		_ = s.store.Audit(ctx, ev.Actor, "webhook."+automation.Provider, run.ID, remote, map[string]any{
+			"automation": automation.ID,
+			"work":       work.ID,
+		})
+		return "accepted", "", run.ID, nil
 	}
 	id := "run_" + ulid.Make().String()
 	run := &domain.Run{
@@ -413,31 +661,21 @@ func (s *Server) startAutomationRun(ctx context.Context, automation *domain.Auto
 		AgentID:      agentID,
 		Status:       domain.RunQueued,
 		Priority:     automation.Priority,
-		Repo:         work.Instance,
-		Base:         "main",
+		Repo:         repo,
+		Base:         base,
 		Branch:       brand.BranchPrefix() + id[len(id)-8:],
 		Prompt:       prompt,
 		CreatedAt:    time.Now().UTC(),
 	}
-	if task != nil {
-		run.TaskID = task.ID
-	}
-	if err := s.store.CreateRun(ctx, run); err != nil {
-		if in.polledComment {
-			if releaseErr := s.store.ReleaseIdempotency(ctx, key); releaseErr != nil {
-				s.log.Warn("release comment automation claim", "key", key, "err", releaseErr)
-			}
+	if err := s.store.CreateRunForAutomationConnection(ctx, run, automation.ConnectionID, automation.ConnectionID != "", key, token); err != nil {
+		release()
+		if errors.Is(err, store.ErrAutomationConnectionChanged) {
+			return "dropped", "CONNECTION_CHANGED", "", nil
+		}
+		if errors.Is(err, store.ErrAutomationClaimLost) {
+			return "dropped", "CLAIM_LOST", "", nil
 		}
 		return "", "", "", err
-	}
-	if run.TaskID != "" {
-		_ = s.store.SetTaskStatus(ctx, run.TaskID, domain.TaskInProgress)
-	}
-	// A task no one has taken goes to the agent the automation hands it to.
-	if task != nil && task.AssigneeAgentID == "" && task.AssigneeGroupID == "" {
-		if err := s.store.SetTaskAssignee(ctx, task.ID, agentID); err != nil {
-			s.log.Warn("assign automation task", "task", task.ID, "err", err)
-		}
 	}
 	_, _ = s.store.AppendEvent(ctx, id, domain.EventRunCreated, map[string]any{
 		"provider": automation.Provider,
@@ -461,7 +699,7 @@ func (s *Server) handEventToGroup(ctx context.Context, automation *domain.Automa
 	} else if in.ev.Kind == "comment" {
 		ask = strings.TrimSpace(ask + "\n\n" + prompt)
 	}
-	run, err := s.startAutomationGroup(ctx, automation, task, ask)
+	run, err := s.startAutomationGroup(ctx, automation, task, ask, in.work.Revision, in.claimKey, in.claimToken)
 	if errors.Is(err, errGroupRunActive) {
 		return "dropped", "GROUP_BUSY", "", nil
 	}

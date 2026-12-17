@@ -291,27 +291,39 @@ func (a *Adapter) ListStates(context.Context, integration.Credential, string) ([
 
 // ListComments implements integration.CommentReader.
 func (a *Adapter) ListComments(ctx context.Context, cred integration.Credential, work domain.WorkRef) ([]integration.Comment, error) {
-	var rows []struct {
-		ID   int64  `json:"id"`
-		Body string `json:"body"`
-		User struct {
-			Login string `json:"login"`
-		} `json:"user"`
-		CreatedAt string `json:"created_at"`
+	out := make([]integration.Comment, 0)
+	seen := map[int64]bool{}
+	for page := 1; ; page++ {
+		var rows []struct {
+			ID   int64  `json:"id"`
+			Body string `json:"body"`
+			User struct {
+				Login string `json:"login"`
+			} `json:"user"`
+			CreatedAt string `json:"created_at"`
+		}
+		endpoint := issueEndpoint(a.api(cred), work) + "/comments?per_page=100&page=" + strconv.Itoa(page)
+		err := a.call(ctx, http.MethodGet, endpoint, cred, nil, &rows)
+		if status, ok := err.(statusError); ok && status == http.StatusNotFound {
+			return out, nil
+		}
+		if err != nil {
+			return nil, fmt.Errorf("gitee comments: %w", err)
+		}
+		added := 0
+		for _, row := range rows {
+			if seen[row.ID] {
+				continue
+			}
+			seen[row.ID] = true
+			added++
+			created, _ := time.Parse(time.RFC3339, row.CreatedAt)
+			out = append(out, integration.Comment{ID: strconv.FormatInt(row.ID, 10), Author: row.User.Login, Body: row.Body, CreatedAt: created})
+		}
+		if len(rows) < 100 || added == 0 {
+			return out, nil
+		}
 	}
-	err := a.call(ctx, http.MethodGet, issueEndpoint(a.api(cred), work)+"/comments?per_page=100", cred, nil, &rows)
-	if status, ok := err.(statusError); ok && status == http.StatusNotFound {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, fmt.Errorf("gitee comments: %w", err)
-	}
-	out := make([]integration.Comment, 0, len(rows))
-	for _, row := range rows {
-		created, _ := time.Parse(time.RFC3339, row.CreatedAt)
-		out = append(out, integration.Comment{ID: strconv.FormatInt(row.ID, 10), Author: row.User.Login, Body: row.Body, CreatedAt: created})
-	}
-	return out, nil
 }
 
 type hook struct {

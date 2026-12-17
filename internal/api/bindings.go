@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -10,7 +11,18 @@ import (
 	"github.com/oklog/ulid/v2"
 
 	"github.com/OpenSlash/tandemesh/internal/domain"
+	"github.com/OpenSlash/tandemesh/internal/store"
 )
+
+// writeBindingUpsertError maps a takeover blocked by an active automation run
+// to a retryable conflict instead of a generic database error.
+func writeBindingUpsertError(w http.ResponseWriter, err error) {
+	if errors.Is(err, store.ErrBindingTakeoverActive) {
+		writeErr(w, http.StatusConflict, "E_BINDING_BUSY", "a run for this project's automation is still active; retry the binding takeover after it finishes")
+		return
+	}
+	writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+}
 
 type bindingRequest struct {
 	// WorkspaceID is where the resource is bound; connections are global.
@@ -146,7 +158,7 @@ func (s *Server) createConnectionBinding(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if err := s.store.UpsertBinding(r.Context(), binding); err != nil {
-		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+		writeBindingUpsertError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"binding": binding})
@@ -185,7 +197,7 @@ func (s *Server) patchBinding(w http.ResponseWriter, r *http.Request) {
 		binding.Enabled = *req.Enabled
 	}
 	if err := s.store.UpsertBinding(r.Context(), binding); err != nil {
-		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+		writeBindingUpsertError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"binding": binding})

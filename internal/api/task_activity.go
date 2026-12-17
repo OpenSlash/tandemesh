@@ -173,6 +173,7 @@ func (s *Server) patchTask(w http.ResponseWriter, r *http.Request) {
 	})
 	task.Status = req.Status
 	s.enqueueStatusWriteback(r.Context(), task, req.Status)
+	s.enrichTaskInstanceNames(r.Context(), []*domain.Task{task})
 	writeJSON(w, http.StatusOK, task)
 }
 

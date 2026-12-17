@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -40,6 +41,7 @@ func New(secret string) *integration.Integration {
 			Kind:           integration.KindTask,
 			BindingOptions: []string{integration.BindingBacklink, integration.BindingTrusted},
 			BindingKind:    "repo",
+			SyncLimit:      500,
 			Auth:           integration.AuthToken,
 			AuthOptions: []integration.AuthOption{
 				{Kind: integration.AuthApp, LabelKey: "providers.authApp", Default: true},
@@ -76,8 +78,18 @@ func (a *Adapter) Verify(r *http.Request, body []byte) error {
 	return ingress.VerifyGitHub(a.Secret, body, r.Header.Get("X-Hub-Signature-256"))
 }
 
+// VerifyWithSecret verifies with the connection's configured webhook secret.
+func (a *Adapter) VerifyWithSecret(r *http.Request, body []byte, secret string) error {
+	return ingress.VerifyGitHub(secret, body, r.Header.Get("X-Hub-Signature-256"))
+}
+
+func (a *Adapter) HasWebhookSecret() bool { return a.Secret != "" }
+
 // Parse implements integration.Webhook.
 func (a *Adapter) Parse(body []byte) (integration.Event, error) {
+	if ev := parsePush(body); ev != nil {
+		return *ev, nil
+	}
 	if ev := parsePullRequest(body); ev != nil {
 		return *ev, nil
 	}
@@ -85,17 +97,27 @@ func (a *Adapter) Parse(body []byte) (integration.Event, error) {
 	if err != nil {
 		return integration.Event{}, err
 	}
+	// GitHub sends pull request comments as issue_comment with issue.pull_request.
+	// They are not issue events; do not create a second issue task for them.
+	if p.Issue.PullRequest != nil {
+		return integration.Event{Kind: "skip"}, nil
+	}
 	labels := make([]string, 0, len(p.Issue.Labels))
 	for _, l := range p.Issue.Labels {
 		labels = append(labels, l.Name)
 	}
 	kind := p.Action
+	commentID := ""
 	if p.Comment.Body != "" {
 		kind = "comment"
+		if p.Comment.ID != 0 {
+			commentID = strconv.FormatInt(p.Comment.ID, 10)
+		}
 	}
 	return integration.Event{
 		Delivery:    p.Issue.HTMLURL,
 		Kind:        kind,
+		CommentID:   commentID,
 		Actor:       p.Sender.Login,
 		Labels:      labels,
 		Assignee:    p.Assignee.Login,

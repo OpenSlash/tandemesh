@@ -50,7 +50,7 @@ func TestWorkspaceInstanceCoversEveryProject(t *testing.T) {
 			_, _ = w.Write([]byte(`{"id":"u-1","display_name":"alice","email":"a@example.test"}`))
 		case "/api/v1/workspaces/acme/webhooks/":
 			_ = json.NewDecoder(r.Body).Decode(&webhook)
-			_, _ = w.Write([]byte(`{"id":"wh1"}`))
+			_, _ = w.Write([]byte(`{"id":"wh1","secret_key":"plane_wh_test"}`))
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}
@@ -75,6 +75,10 @@ func TestWorkspaceInstanceCoversEveryProject(t *testing.T) {
 
 	if _, err := a.RegisterWebhook(ctx, cred, "acme", "https://hook.test", ""); err != nil {
 		t.Fatal(err)
+	}
+	id, secret, err := a.RegisterWebhookWithSecret(ctx, cred, "acme", "https://hook.test", "")
+	if err != nil || id != "wh1" || secret != "plane_wh_test" {
+		t.Fatalf("webhook = %q %q err=%v", id, secret, err)
 	}
 	if _, scoped := webhook["project"]; scoped {
 		t.Fatalf("workspace webhook should not be project-scoped: %+v", webhook)

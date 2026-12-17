@@ -139,8 +139,10 @@ func (s *Server) runJiraImport(batchID string) {
 				})
 			}
 			_ = s.store.ReplaceTaskAttachments(ctx, task.ID, task.Provider, "issue", attachments)
-			_ = s.store.ReplaceTaskFields(ctx, task.ID, task.Provider, item.Fields)
-			s.syncPlatformComments(ctx, ad, cred, conn.Provider, task.ID, item.Ref, nil)
+			_ = s.syncTaskFields(ctx, task.ID, task.Provider, item.Fields)
+			if err := s.syncPlatformComments(ctx, ad, cred, conn.Provider, task.ID, item.Ref, nil); err != nil {
+				s.log.Warn("import comments", "task", task.ID, "err", err)
+			}
 			batch.Imported++
 		}
 	}

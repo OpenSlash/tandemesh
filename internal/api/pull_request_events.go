@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"slices"
@@ -171,9 +172,6 @@ func (s *Server) pullRequestRun(ctx context.Context, a *domain.Automation, repo 
 		prompt = "Review the following pull request."
 	}
 	prompt += "\n\n" + pullRequestContext(repo, state, pr)
-	if prefix := s.instructionsPrompt(ctx, a.WorkspaceID, a.AgentID); prefix != "" {
-		prompt = prefix + "\n\n" + prompt
-	}
 	base := pr.Base
 	if base == "" {
 		base = "main"
@@ -190,31 +188,67 @@ func (s *Server) pullRequestRun(ctx context.Context, a *domain.Automation, repo 
 			branch = checkout.Branch
 		}
 	}
-	run := &domain.Run{
-		ID:          id,
-		WorkspaceID: a.WorkspaceID,
-		Work: domain.WorkRef{
-			Provider: a.Provider, Instance: repo, Type: domain.WorkPullRequest,
-			ID: strconv.Itoa(pr.Number), URL: pr.URL, Revision: revision,
-		},
-		Snapshot:     domain.Snapshot{Title: pr.Title, Labels: pr.Labels, Author: pr.Author, Status: state},
-		AutomationID: a.ID,
-		AgentID:      a.AgentID,
-		Status:       domain.RunQueued,
-		Priority:     a.Priority,
-		Repo:         clone,
-		Base:         base,
-		Branch:       branch,
-		Prompt:       prompt,
-		CreatedAt:    time.Now().UTC(),
+	release := func() { _ = s.store.ReleaseIdempotency(ctx, key) }
+	work := domain.WorkRef{
+		Provider: a.Provider, Instance: repo, Type: domain.WorkPullRequest,
+		ID: strconv.Itoa(pr.Number), URL: pr.URL, Revision: revision,
 	}
+	snap := domain.Snapshot{Title: pr.Title, Labels: pr.Labels, Author: pr.Author, Status: state}
+	var task *domain.Task
 	if binding, _ := s.store.FindBinding(ctx, a.Provider, repo); binding != nil && binding.WorkspaceID == a.WorkspaceID {
 		s.syncPullRequestTask(ctx, binding, repo, pr, true)
+		if found, err := s.store.GetTask(ctx, store.TaskID(work)); err == nil {
+			task = found
+		}
 	}
-	if task, err := s.store.GetTask(ctx, store.TaskID(run.Work)); err == nil && task != nil && task.WorkspaceID == a.WorkspaceID {
-		run.TaskID = task.ID
+	if task != nil && task.WorkspaceID == a.WorkspaceID {
+		taskPrompt, err := s.taskPrompt(ctx, task, prompt)
+		if err != nil {
+			release()
+			return "", fmt.Errorf("prompt for %s#%d: %w", repo, pr.Number, err)
+		}
+		run, err := s.newTaskRun(ctx, task, a.AgentID, "", clone, base, branch, "", taskPrompt, taskRunOptions{
+			AutomationID:         a.ID,
+			Priority:             a.Priority,
+			PreserveStatus:       true,
+			Work:                 &work,
+			Snapshot:             &snap,
+			ExpectedConnectionID: a.ConnectionID,
+			CheckConnection:      true,
+			// A merged run starts from the target branch; do not reuse a
+			// session still parked on an earlier feature branch.
+			FreshSession: state != "open",
+		})
+		if err != nil {
+			release()
+			if errors.Is(err, store.ErrAutomationConnectionChanged) {
+				return "", nil
+			}
+			return "", fmt.Errorf("start run for %s#%d: %w", repo, pr.Number, err)
+		}
+		if task.AssigneeAgentID == "" && task.AssigneeGroupID == "" {
+			if err := s.store.SetTaskAssignee(ctx, task.ID, a.AgentID); err != nil {
+				s.log.Warn("assign pull request task", "task", task.ID, "err", err)
+			}
+		}
+		_ = s.store.Audit(ctx, pr.Author, "pull_request."+a.Provider, run.ID, "", map[string]any{
+			"automation": a.ID, "work": run.Work.ID, "revision": revision,
+		})
+		return run.ID, nil
 	}
-	if err := s.store.CreateRun(ctx, run); err != nil {
+	if prefix := s.instructionsPrompt(ctx, a.WorkspaceID, a.AgentID); prefix != "" {
+		prompt = prefix + "\n\n" + prompt
+	}
+	run := &domain.Run{
+		ID: id, WorkspaceID: a.WorkspaceID, Work: work, Snapshot: snap,
+		AutomationID: a.ID, AgentID: a.AgentID, Status: domain.RunQueued, Priority: a.Priority,
+		Repo: clone, Base: base, Branch: branch, Prompt: prompt, CreatedAt: time.Now().UTC(),
+	}
+	if err := s.store.CreateRunForAutomationConnection(ctx, run, a.ConnectionID, true, "", ""); err != nil {
+		release()
+		if errors.Is(err, store.ErrAutomationConnectionChanged) {
+			return "", nil
+		}
 		return "", fmt.Errorf("start run for %s#%d: %w", repo, pr.Number, err)
 	}
 	_, _ = s.store.AppendEvent(ctx, id, domain.EventRunCreated, map[string]any{

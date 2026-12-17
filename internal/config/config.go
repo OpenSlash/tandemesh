@@ -70,11 +70,15 @@ type Config struct {
 	// LocalRebuild drops locally derived tables on start (TANDEMESH_LOCAL_REBUILD=1).
 	LocalRebuild bool
 	// AttachmentDir caches downloaded task attachments; empty means next to the DB.
-	AttachmentDir     string
-	SyncInterval      time.Duration
-	PRSyncInterval    time.Duration
-	WebhookDebounce   time.Duration
-	ImportConcurrency int
+	AttachmentDir   string
+	SyncInterval    time.Duration
+	PRSyncInterval  time.Duration
+	WebhookDebounce time.Duration
+	// WebhookRequireSecret rejects unsigned webhooks unless a per-connection or
+	// adapter webhook secret is configured. Defaults to true for the public
+	// profile and false for local unless set explicitly.
+	WebhookRequireSecret bool
+	ImportConcurrency    int
 
 	// Tailscale runs an embedded tailnet node next to the normal listener.
 	Tailscale Tailscale
@@ -144,6 +148,14 @@ func Load() Config {
 		PRSyncInterval:         duration("TANDEMESH_PR_SYNC_INTERVAL", 10*time.Minute),
 		WebhookDebounce:        duration("TANDEMESH_WEBHOOK_DEBOUNCE", 3*time.Second),
 		ImportConcurrency:      integer("TANDEMESH_IMPORT_CONCURRENCY", 2),
+	}
+	switch strings.ToLower(strings.TrimSpace(env("TANDEMESH_WEBHOOK_REQUIRE_SECRET", ""))) {
+	case "1", "true", "yes", "on":
+		cfg.WebhookRequireSecret = true
+	case "0", "false", "no", "off":
+		cfg.WebhookRequireSecret = false
+	default:
+		cfg.WebhookRequireSecret = strings.EqualFold(cfg.Profile, "public")
 	}
 	cfg.Tailscale = Tailscale{
 		Enabled:    env("TANDEMESH_TAILSCALE", "") == "on",

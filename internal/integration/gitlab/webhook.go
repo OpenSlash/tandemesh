@@ -32,6 +32,8 @@ func (a *Adapter) VerifyWithSecret(r *http.Request, body []byte, secret string) 
 	return nil
 }
 
+func (a *Adapter) HasWebhookSecret() bool { return a.Secret != "" }
+
 type gitlabEvent struct {
 	ObjectKind string `json:"object_kind"`
 	User       struct {
@@ -42,6 +44,7 @@ type gitlabEvent struct {
 		WebURL            string `json:"web_url"`
 	} `json:"project"`
 	ObjectAttributes struct {
+		ID           int    `json:"id"`
 		IID          int    `json:"iid"`
 		Title        string `json:"title"`
 		Description  string `json:"description"`
@@ -81,6 +84,7 @@ type gitlabEvent struct {
 	Assignees []struct {
 		Name string `json:"name"`
 	} `json:"assignees"`
+	Changes map[string]json.RawMessage `json:"changes"`
 }
 
 // Parse implements integration.Webhook.
@@ -100,21 +104,48 @@ func (a *Adapter) Parse(body []byte) (integration.Event, error) {
 	}
 	kind := p.ObjectKind
 	text := ""
+	commentID := ""
 	if kind == "note" {
 		if p.ObjectAttributes.NoteableType != "Issue" {
 			return integration.Event{Kind: "skip"}, nil
 		}
 		kind = "comment"
 		text = p.ObjectAttributes.Note
+		if p.ObjectAttributes.ID != 0 {
+			commentID = strconv.Itoa(p.ObjectAttributes.ID)
+		}
 	}
 	if kind == "pipeline" {
-		return integration.Event{Delivery: p.ObjectAttributes.URL + ":" + p.ObjectAttributes.SHA, Kind: "pipeline", Actor: p.User.Name, Raw: body}, nil
+		return integration.Event{
+			Delivery: p.ObjectAttributes.URL + ":" + p.ObjectAttributes.SHA,
+			Kind:     "pipeline",
+			Actor:    p.User.Name,
+			Raw:      body,
+			Pipeline: &integration.PipelineEvent{
+				ID:            strconv.Itoa(p.ObjectAttributes.ID),
+				Project:       p.Project.PathWithNamespace,
+				Ref:           p.ObjectAttributes.Ref,
+				SHA:           p.ObjectAttributes.SHA,
+				Status:        p.ObjectAttributes.Status,
+				URL:           p.ObjectAttributes.URL,
+				CommitMessage: p.Commit.Message,
+				CommitTitle:   p.Commit.Title,
+			},
+		}, nil
 	}
 	if kind != "issue" && kind != "comment" {
 		return integration.Event{Kind: "skip"}, nil
 	}
 	if kind == "issue" && p.ObjectAttributes.Action != "" {
 		kind = p.ObjectAttributes.Action
+	}
+	if kind == "update" {
+		for _, field := range []string{"assignees", "assignee_id", "assignee_ids"} {
+			if _, ok := p.Changes[field]; ok {
+				kind = "assigned"
+				break
+			}
+		}
 	}
 	labels := p.Labels
 	if labels == nil {
@@ -124,19 +155,24 @@ func (a *Adapter) Parse(body []byte) (integration.Event, error) {
 	if len(p.Assignees) > 0 {
 		assignee = p.Assignees[0].Name
 	}
+	var raw map[string]json.RawMessage
+	_ = json.Unmarshal(body, &raw)
+	_, assigneeKnown := raw["assignees"]
 	description := p.ObjectAttributes.Description
 	if p.Issue != nil {
 		description = p.Issue.Description
 	}
 	return integration.Event{
-		Delivery:    p.ObjectAttributes.URL + ":" + p.ObjectAttributes.UpdatedAt,
-		Kind:        kind,
-		Actor:       p.User.Name,
-		Labels:      labels,
-		Assignee:    assignee,
-		Attachments: attachmentsFromDescription(description, p.Project.WebURL),
-		Text:        text,
-		Raw:         body,
+		Delivery:      p.ObjectAttributes.URL + ":" + p.ObjectAttributes.UpdatedAt,
+		Kind:          kind,
+		CommentID:     commentID,
+		Actor:         p.User.Name,
+		Labels:        labels,
+		Assignee:      assignee,
+		AssigneeKnown: assigneeKnown,
+		Attachments:   attachmentsFromDescription(description, p.Project.WebURL),
+		Text:          text,
+		Raw:           body,
 	}, nil
 }
 
@@ -159,7 +195,7 @@ func (a *Adapter) Normalize(ev integration.Event) (domain.WorkRef, domain.Snapsh
 	}
 	work := domain.WorkRef{
 		Provider: "gitlab", Instance: p.Project.PathWithNamespace, Type: "issue",
-		ID: strconv.Itoa(iid), URL: url, Revision: updated,
+		ID: strconv.Itoa(iid), URL: url, Revision: normalizeRevision(updated),
 	}
 	snap := domain.Snapshot{
 		Title: title, Body: body, Labels: ev.Labels,

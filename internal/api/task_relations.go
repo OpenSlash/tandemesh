@@ -6,6 +6,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/OpenSlash/tandemesh/internal/domain"
 	"github.com/OpenSlash/tandemesh/internal/store"
 )
 
@@ -58,6 +59,7 @@ func (s *Server) setTaskParent(w http.ResponseWriter, r *http.Request) {
 		"from": task.ParentID, "to": req.ParentID,
 	})
 	task.ParentID = req.ParentID
+	s.enrichTaskInstanceNames(r.Context(), []*domain.Task{task})
 	writeJSON(w, http.StatusOK, task)
 }
 
