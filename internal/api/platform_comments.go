@@ -60,32 +60,59 @@ func (s *Server) addPlatformComment(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "E_FIELDS", "body is required")
 		return
 	}
-	ad, ok := s.integrations.Get(task.Provider)
-	if !ok || ad.Work == nil {
-		writeErr(w, http.StatusBadRequest, "E_UNSUPPORTED", "provider does not support comments")
+	comment, url, err := s.postPlatformComment(r.Context(), task, req.Body, req.ThreadID)
+	if err != nil {
+		writePlatformCommentErr(w, err)
 		return
 	}
-	connectionID := s.taskConnectionID(r.Context(), task)
-	if req.ThreadID != "" {
-		threads, _ := s.store.ListCommentThreads(r.Context(), task.ID)
+	writeJSON(w, http.StatusCreated, map[string]any{"comment": comment, "url": url})
+}
+
+// platformCommentErr is why a comment could not be posted to the platform,
+// with the response it maps to.
+type platformCommentErr struct {
+	status  int
+	code    string
+	message string
+}
+
+func (e *platformCommentErr) Error() string { return e.message }
+
+func writePlatformCommentErr(w http.ResponseWriter, err error) {
+	var failed *platformCommentErr
+	if errors.As(err, &failed) {
+		writeErr(w, failed.status, failed.code, failed.message)
+		return
+	}
+	writeErr(w, http.StatusInternalServerError, "E_COMMENT", err.Error())
+}
+
+// postPlatformComment posts a comment to the task's platform as the member
+// when they have their own credential, and records it as sent.
+func (s *Server) postPlatformComment(ctx context.Context, task *domain.Task, body, threadID string) (*domain.ExternalComment, string, error) {
+	ad, ok := s.integrations.Get(task.Provider)
+	if !ok || ad.Work == nil {
+		return nil, "", &platformCommentErr{http.StatusBadRequest, "E_UNSUPPORTED", "provider does not support comments"}
+	}
+	connectionID := s.taskConnectionID(ctx, task)
+	if threadID != "" {
+		threads, _ := s.store.ListCommentThreads(ctx, task.ID)
 		found := false
 		for _, thread := range threads {
-			if thread.ID == req.ThreadID {
+			if thread.ID == threadID {
 				found = true
 				break
 			}
 		}
 		if !found {
-			writeErr(w, http.StatusNotFound, "E_THREAD", "comment thread not found")
-			return
+			return nil, "", &platformCommentErr{http.StatusNotFound, "E_THREAD", "comment thread not found"}
 		}
-		if !s.store.WritebackAllowed(r.Context(), task.Provider, connectionID, task.Instance) {
-			writeErr(w, http.StatusConflict, "E_READ_ONLY", "binding is read-only")
-			return
+		if !s.store.WritebackAllowed(ctx, task.Provider, connectionID, task.Instance) {
+			return nil, "", &platformCommentErr{http.StatusConflict, "E_READ_ONLY", "binding is read-only"}
 		}
 	}
-	cred := s.providerCredential(r.Context(), task.Provider, connectionID)
-	if personal, ok := s.memberCredential(r.Context(), task); ok {
+	cred := s.providerCredential(ctx, task.Provider, connectionID)
+	if personal, ok := s.memberCredential(ctx, task); ok {
 		cred = personal
 	}
 	ref := domain.WorkRef{
@@ -97,28 +124,26 @@ func (s *Server) addPlatformComment(w http.ResponseWriter, r *http.Request) {
 		ID: "cd_" + ulid.Make().String(), WorkspaceID: task.WorkspaceID, TaskID: task.ID,
 		CommentID: commentID, Provider: task.Provider, Status: "pending", Attempts: 1,
 	}
-	_ = s.store.UpsertCommentDelivery(r.Context(), delivery)
-	url, err := ad.Work.Comment(r.Context(), ref, cred, req.Body)
+	_ = s.store.UpsertCommentDelivery(ctx, delivery)
+	url, err := ad.Work.Comment(ctx, ref, cred, body)
 	if err != nil {
 		delivery.Status = commentFailureStatus(err)
 		delivery.Error = err.Error()
-		_ = s.store.UpsertCommentDelivery(r.Context(), delivery)
-		writeErr(w, http.StatusBadGateway, "E_COMMENT", err.Error())
-		return
+		_ = s.store.UpsertCommentDelivery(ctx, delivery)
+		return nil, "", &platformCommentErr{http.StatusBadGateway, "E_COMMENT", err.Error()}
 	}
 	delivery.Status = "sent"
 	delivery.ExternalID = url
-	_ = s.store.UpsertCommentDelivery(r.Context(), delivery)
+	_ = s.store.UpsertCommentDelivery(ctx, delivery)
 	comment := &domain.ExternalComment{
 		ID: commentID, TaskID: task.ID, Provider: task.Provider,
-		ExternalID: url, Author: "me", Body: req.Body, ThreadID: req.ThreadID,
+		ExternalID: url, Author: "me", Body: body, ThreadID: threadID,
 		Direction: "outbound", AuthorMemberID: "me",
 	}
-	if err := s.store.UpsertExternalComment(r.Context(), comment); err != nil {
-		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
-		return
+	if err := s.store.UpsertExternalComment(ctx, comment); err != nil {
+		return nil, "", &platformCommentErr{http.StatusInternalServerError, "E_DB", err.Error()}
 	}
-	writeJSON(w, http.StatusCreated, map[string]any{"comment": comment, "url": url})
+	return comment, url, nil
 }
 
 func (s *Server) listCommentThreads(w http.ResponseWriter, r *http.Request) {

@@ -39,6 +39,12 @@ type commentRequest struct {
 	Author string `json:"author"`
 	// Start also hands the comment to the task's agent to act on.
 	Start bool `json:"start"`
+	// AgentID is the agent the comment mentions; with Start it acts on the
+	// comment instead of the task's agent.
+	AgentID string `json:"agentId"`
+	// Platform posts the comment on the task's platform instead of keeping
+	// it in Tandemesh.
+	Platform bool `json:"platform"`
 }
 
 func (s *Server) addTaskComment(w http.ResponseWriter, r *http.Request) {
@@ -67,7 +73,14 @@ func (s *Server) addTaskComment(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusConflict, "E_ACTIVE", "task is already running")
 			return
 		}
-		agentID, last, err = s.taskAgent(r.Context(), task)
+		if req.AgentID != "" {
+			agent, err := s.store.GetAgent(r.Context(), req.AgentID)
+			if err != nil || agent == nil || !s.agentInWorkspace(agent, task.WorkspaceID) {
+				writeErr(w, http.StatusBadRequest, "E_AGENT", "agent not found in this workspace")
+				return
+			}
+		}
+		agentID, last, err = s.taskAgent(r.Context(), task, req.AgentID)
 		if err != nil {
 			writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 			return
@@ -76,6 +89,24 @@ func (s *Server) addTaskComment(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusConflict, "E_NO_AGENT", "assign the task to an agent first")
 			return
 		}
+	}
+	if req.Platform {
+		posted, _, err := s.postPlatformComment(r.Context(), task, req.Body, "")
+		if err != nil {
+			writePlatformCommentErr(w, err)
+			return
+		}
+		out := map[string]any{"platformComment": posted}
+		if req.Start {
+			run, err := s.continueTask(r.Context(), task, agentID, last, req.Body)
+			if err != nil {
+				writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+				return
+			}
+			out["run"] = run
+		}
+		writeJSON(w, http.StatusCreated, out)
+		return
 	}
 	author := req.Author
 	if author == "" {
@@ -104,14 +135,15 @@ func (s *Server) addTaskComment(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, map[string]any{"comment": comment, "run": run})
 }
 
-// taskAgent is the agent a reply on the task goes to: the one assigned, or
-// else the one that ran it last; last is that agent's latest run on it.
-func (s *Server) taskAgent(ctx context.Context, task *domain.Task) (string, *domain.Run, error) {
+// taskAgent is the agent a reply on the task goes to: the one mentioned, else
+// the one assigned, else the one that ran it last; last is that agent's
+// latest run on it.
+func (s *Server) taskAgent(ctx context.Context, task *domain.Task, mentioned string) (string, *domain.Run, error) {
 	runs, err := s.store.ListRunsByTask(ctx, task.ID)
 	if err != nil {
 		return "", nil, fmt.Errorf("list task runs: %w", err)
 	}
-	agentID := task.AssigneeAgentID
+	agentID := cmp.Or(mentioned, task.AssigneeAgentID)
 	for i := len(runs) - 1; i >= 0; i-- {
 		if agentID == "" || runs[i].AgentID == agentID {
 			return runs[i].AgentID, runs[i], nil

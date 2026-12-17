@@ -463,10 +463,20 @@ paths:
                   description: >-
                     Also hand the comment to the task's agent. It goes on in the agent's latest
                     session on the task, or starts the task with the comment as extra instructions.
+                agentId:
+                  type: string
+                  description: >-
+                    The agent the comment mentions. With start, that agent acts on the comment
+                    instead of the task's agent.
+                platform:
+                  type: boolean
+                  description: >-
+                    Post the comment on the task's platform instead of keeping it in Tandemesh.
       responses:
         "201":
           description: >-
-            The comment; with start, an object holding the comment and the run it started.
+            The comment; with start or platform, an object holding the comment (or the platform
+            comment) and the run it started.
           content:
             application/json:
               schema:
@@ -475,6 +485,7 @@ paths:
                   - type: object
                     properties:
                       comment: { $ref: "#/components/schemas/TaskComment" }
+                      platformComment: { type: object, description: The comment as posted on the platform, with platform }
                       run: { $ref: "#/components/schemas/Run" }
         "409":
           description: The task is already running (E_ACTIVE) or no agent has taken it (E_NO_AGENT)

@@ -1,12 +1,19 @@
 package api
 
 import (
+	"io"
+	"log/slog"
 	"net/http"
+	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/OpenSlash/tandemesh/internal/config"
 	"github.com/OpenSlash/tandemesh/internal/domain"
+	"github.com/OpenSlash/tandemesh/internal/hub"
 	"github.com/OpenSlash/tandemesh/internal/store"
+	"github.com/OpenSlash/tandemesh/pkg/integration"
 )
 
 // "Send and start" hands a comment to the task's agent, which goes on in the
@@ -93,5 +100,67 @@ func TestCommentStartFilesTheRunUnderTheTask(t *testing.T) {
 	if next.Run.SessionID != first.Run.SessionID || next.Run.TaskID != task.ID {
 		t.Fatalf("next run = session %q task %q, want session %q task %q",
 			next.Run.SessionID, next.Run.TaskID, first.Run.SessionID, task.ID)
+	}
+}
+
+// A reply on a platform task can go to the platform and start the agent in
+// one step; it is posted there and not kept as a Tandemesh comment.
+func TestCommentPostsToThePlatformAndStarts(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "platform.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	if err := st.Migrate(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	reg := integration.NewRegistry()
+	if err := reg.Register(&integration.Integration{Manifest: integration.Manifest{ID: "github", Kind: integration.KindTask}, Work: &labelRecorder{}}); err != nil {
+		t.Fatal(err)
+	}
+	srv := New(config.Config{}, st, nil, hub.New(), reg, testVault(t, st), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	ts := httptest.NewServer(srv.Router())
+	t.Cleanup(ts.Close)
+	task, err := st.EnsureTaskIn(t.Context(), "ws_default", domain.WorkRef{
+		Provider: "github", Instance: "acme/api", Type: "issue", ID: "9",
+	}, domain.Snapshot{Title: "slow search"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetTaskAssignee(t.Context(), task.ID, "codex", store.AssignedBy{}); err != nil {
+		t.Fatal(err)
+	}
+
+	out := postJSON[struct {
+		PlatformComment domain.ExternalComment `json:"platformComment"`
+		Run             domain.Run             `json:"run"`
+	}](t, ts.URL+"/api/v1/tasks/"+task.ID+"/comments", map[string]any{"body": "check the timeout", "start": true, "platform": true})
+	if out.PlatformComment.Body != "check the timeout" || out.PlatformComment.Direction != "outbound" || out.Run.TaskID != task.ID {
+		t.Fatalf("out = %+v", out)
+	}
+	if local, _ := st.ListTaskComments(t.Context(), task.ID); len(local) != 0 {
+		t.Fatalf("kept as a Tandemesh comment too: %+v", local)
+	}
+}
+
+// Mentioning an agent hands the comment to that agent, not the task's own.
+func TestCommentGoesToTheMentionedAgent(t *testing.T) {
+	ts, st := newTestServerWithStore(t)
+	task := mustTask(t, st, "2", "slow search")
+	if err := st.SetTaskAssignee(t.Context(), task.ID, "codex", store.AssignedBy{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpsertAgent(t.Context(), &domain.Agent{ID: "agt_review", WorkspaceID: "ws_default", Name: "reviewer", Backend: "mock"}); err != nil {
+		t.Fatal(err)
+	}
+	url := ts.URL + "/api/v1/tasks/" + task.ID + "/comments"
+	if code := postStatus(t, url, map[string]any{"body": "@ghost look", "start": true, "agentId": "agt_ghost"}); code != http.StatusBadRequest {
+		t.Fatalf("unknown agent = %d, want 400", code)
+	}
+	got := postJSON[struct {
+		Run domain.Run `json:"run"`
+	}](t, url, map[string]any{"body": "@reviewer check it", "start": true, "agentId": "agt_review"})
+	if got.Run.AgentID != "agt_review" {
+		t.Fatalf("run agent = %q, want the mentioned one", got.Run.AgentID)
 	}
 }
