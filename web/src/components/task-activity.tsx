@@ -1,12 +1,14 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, ChevronDown, ChevronRight, Copy, FileDiff, GitBranch } from 'lucide-react'
+import { Check, ChevronDown, ChevronRight, Copy, FileDiff, GitBranch, Loader2 } from 'lucide-react'
 import { api, type ExternalComment, type Run, type TaskActivityItem, type Worktree } from '../lib/api'
 import { useI18n, type TFunction, formatDateTime } from '../lib/i18n'
 import { Markdown } from './markdown'
+import { useLiveTranscript, useTypewriter } from '../lib/live-transcript'
 import { StatusBadge, roleLabel, statusLabel } from './status'
 import { AgentName } from './agent-name'
+import { AgentFace, PersonFace } from './assignees'
 import { SourceName } from './source'
 import { resolutionText } from './task-execution-panel'
 import { RunDiff } from './task-diff-panel'
@@ -38,13 +40,15 @@ export type ActivityOrder = 'asc' | 'desc'
  * A task's story: what people said here and on its platform, what they
  * decided, and what each run did, in the order chosen.
  */
-export function TaskActivity({ taskId, runs, agentName, groupName, provider, order = 'asc' }: {
+export function TaskActivity({ taskId, runs, agentName, groupName, provider, sourceUrl, order = 'asc' }: {
   taskId: string
   runs: Run[]
   agentName: Named
   groupName?: Named
   /** The task's platform; its comments join the story. */
   provider?: string
+  /** The task on its platform, where images there can be seen. */
+  sourceUrl?: string
   order?: ActivityOrder
 }) {
   const { t } = useI18n()
@@ -115,7 +119,7 @@ export function TaskActivity({ taskId, runs, agentName, groupName, provider, ord
             startOpen={row.run.id === newest?.id || !DONE.includes(row.run.status)}
           />
         ) : row.kind === 'comment' ? (
-          <CommentEntry key={`comment-${row.comment.ts}-${i}`} comment={row.comment} />
+          <CommentEntry key={`comment-${row.comment.ts}-${i}`} comment={row.comment} sourceUrl={sourceUrl} />
         ) : (
           <EventLine key={`${row.event.type}-${row.event.ts}-${i}`} item={row.event} agentName={agentName} groupName={groupName} className="px-3 py-1.5" />
         ),
@@ -125,15 +129,21 @@ export function TaskActivity({ taskId, runs, agentName, groupName, provider, ord
 }
 
 /** One comment: who said it, where, and what. */
-function CommentEntry({ comment }: { comment: Said }) {
+function CommentEntry({ comment, sourceUrl }: { comment: Said; sourceUrl?: string }) {
   const { t } = useI18n()
   const { data: me } = useQuery({ queryKey: ['me'], queryFn: () => api.me() })
   // Comments kept here before they carried a name say "human"; all are yours.
   const yours = comment.outbound || (!comment.provider && (comment.author === 'human' || comment.author === me?.name))
+  // A local install's own user is the id "me", not a name: say "you" in the
+  // reader's language instead.
+  const own = me?.name && me.name !== 'me' ? me.name : t('task.commentByYou')
+  const name = (yours ? own : comment.author) || '—'
   return (
-    <div className="px-3 py-2">
+    <div className="flex gap-2 px-3 py-2">
+      <PersonFace name={name} member={!comment.provider} mine={yours} title={yours ? t('task.commentByYou') : name} />
+      <div className="min-w-0 flex-1">
       <div className="flex items-center gap-2 text-[10.5px] text-muted">
-        <span className="font-medium text-fg/80">{yours ? t('task.commentByYou') : comment.author || '—'}</span>
+        <span className="font-medium text-fg/80">{name}</span>
         {comment.provider && (
           <span className="rounded bg-panel2 px-1.5 py-0.5">
             <SourceName source={comment.provider} />
@@ -141,7 +151,8 @@ function CommentEntry({ comment }: { comment: Said }) {
         )}
         <span className="text-muted/70">{formatDateTime(comment.ts)}</span>
       </div>
-      <Markdown className="mt-1 text-[12px]">{comment.body}</Markdown>
+      <Markdown className="mt-1 text-[12px]" source={comment.provider ? { provider: comment.provider, url: sourceUrl } : undefined}>{comment.body}</Markdown>
+      </div>
     </div>
   )
 }
@@ -216,20 +227,23 @@ function RunEntry({ taskId, run, worktree, agentName, events, startOpen, started
     // A finished run's transcript differs from its last one while running.
     queryKey: ['run-transcript', run.id, run.status],
     queryFn: () => api.runTranscript(run.id),
-    enabled: open,
-    refetchInterval: DONE.includes(run.status) ? false : 3000,
+    // A running run is read from its event stream instead.
+    enabled: open && DONE.includes(run.status),
   })
-  const items = data?.items ?? []
+  const running = !DONE.includes(run.status)
+  const live = useLiveTranscript(run.id, open && running)
+  const items = (running && live) || data?.items || live || []
   const answer = items.filter((b) => b.kind.startsWith('message')).map((b) => b.text).join('').trim()
   const thoughts = items.filter((b) => b.kind === 'thought').map((b) => b.text).join('\n\n').trim()
   const tools = items.filter((b) => b.kind === 'tool')
+  const typed = useTypewriter(answer, running)
   const Chevron = open ? ChevronDown : ChevronRight
   return (
     <div className="px-3 py-2">
       <div className="flex items-center gap-2 text-[12px]">
         <button className="flex min-w-0 flex-1 items-center gap-2 text-left" aria-expanded={open} onClick={() => setChosen(!open)}>
-          <Chevron className="h-3.5 w-3.5 shrink-0 text-muted" />
-          <AgentName id={run.agentId} className="font-medium" />
+          <AgentFace id={run.agentId} />
+          <span className="truncate font-medium">{agentName(run.agentId)}</span>
           {run.role && <span className="shrink-0 text-[10.5px] text-muted">{roleLabel(t, run.role)}</span>}
           {run.variantLabel && (
             <span className="shrink-0 rounded bg-accent/10 px-1.5 py-0.5 text-[10px] text-accent2">
@@ -252,14 +266,22 @@ function RunEntry({ taskId, run, worktree, agentName, events, startOpen, started
           </button>
         )}
         <StatusBadge status={run.status} />
+        <button
+          className="shrink-0 rounded p-0.5 text-muted hover:bg-panel2 hover:text-fg"
+          aria-expanded={open}
+          aria-label={open ? t('common.collapse') : t('common.expand')}
+          onClick={() => setChosen(!open)}
+        >
+          <Chevron className="h-3.5 w-3.5" />
+        </button>
         <Link to={`/runs/${run.id}`} className="shrink-0 text-[11px] text-accent2 hover:underline">{t('task.openRun')}</Link>
       </div>
       {open && (
-        <div className="mt-2 space-y-2 pl-5 text-[12px]">
+        <div className="mt-2 space-y-2 pl-8 text-[12px]">
           {events.map((e, i) => <EventLine key={i} item={e} agentName={agentName} />)}
           {worktree && <WorktreeLine worktree={worktree} taskId={taskId} />}
           {run.errorMessage && <p className="break-words text-err">{run.errorMessage}</p>}
-          {(tools.length > 0 || thoughts) && (
+          {(tools.length > 0 || thoughts || running) && (
             <div className="text-muted">
               <button
                 className="inline-flex items-center gap-1 text-[11px] hover:text-fg"
@@ -267,7 +289,15 @@ function RunEntry({ taskId, run, worktree, agentName, events, startOpen, started
                 onClick={() => setStepsOpen(!stepsOpen)}
               >
                 {stepsOpen ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
-                {t('task.steps', { count: tools.length })}
+                {running ? (
+                  <>
+                    <Loader2 className="h-3 w-3 animate-spin text-accent2" />
+                    {t('task.stepsRunning')}
+                    {tools.length > 0 && <span className="text-muted/70">· {tools.length}</span>}
+                  </>
+                ) : (
+                  t('task.steps', { count: tools.length })
+                )}
               </button>
               {stepsOpen && (
                 <div className="mt-1 max-h-72 space-y-1 overflow-y-auto pl-4">
@@ -279,13 +309,13 @@ function RunEntry({ taskId, run, worktree, agentName, events, startOpen, started
           )}
           {answer ? (
             <div className="group">
-              <Markdown>{answer}</Markdown>
+              <Markdown>{typed}</Markdown>
               <div className="mt-1 flex justify-end">
                 <CopyButton text={answer} />
               </div>
             </div>
           ) : (
-            data && !run.errorMessage && <p className="text-muted">{t('task.noAnswer')}</p>
+            data && !run.errorMessage && !running && <p className="text-muted">{t('task.noAnswer')}</p>
           )}
         </div>
       )}

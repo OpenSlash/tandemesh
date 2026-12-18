@@ -37,7 +37,7 @@ function colorOf(name: string): string[] {
  * A person as a round face with their first letter: solid for someone on the
  * task's platform (the row already shows which), a ring for a member here.
  */
-function PersonFace({ name, member, mine, title }: { name: string; member?: boolean; mine?: boolean; title: string }) {
+export function PersonFace({ name, member, mine, title }: { name: string; member?: boolean; mine?: boolean; title: string }) {
   const [solid, ring] = colorOf(name)
   return (
     <span
@@ -50,6 +50,15 @@ function PersonFace({ name, member, mine, title }: { name: string; member?: bool
       )}
     >
       {Array.from(name)[0]?.toUpperCase() ?? '?'}
+    </span>
+  )
+}
+
+/** An agent as a square face with its runtime's icon. */
+export function AgentFace({ id, title }: { id?: string; title?: string }) {
+  return (
+    <span title={title} className={cn(FACE, WORKER)}>
+      <AgentRuntimeIcon id={id} className="h-[15px] w-[15px]" />
     </span>
   )
 }

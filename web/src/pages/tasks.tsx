@@ -2,11 +2,11 @@ import { useI18n, formatDateTime } from '../lib/i18n'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronDown, ChevronRight, CircleDot, Columns3, GitPullRequest, LayoutList, Maximize2, Pencil, Plus, Trash2 } from 'lucide-react'
+import { ChevronDown, ChevronRight, CircleDot, Columns3, GitPullRequest, LayoutList, Loader2, Maximize2, Pencil, Plus, Trash2 } from 'lucide-react'
 import { TaskSourceIcon } from '../components/provider-icon'
 import { PullRequestPanel } from '../components/pull-request-panel'
 import { ColumnChooser, useColumns } from '../components/column-chooser'
-import { TaskExecutionState } from '../components/task-execution'
+import { TaskExecutionInline, TaskExecutionState } from '../components/task-execution'
 import { TaskActivity } from '../components/task-activity'
 import { TaskTypeIcon } from '../components/task-type-icon'
 import { api, type Task } from '../lib/api'
@@ -884,6 +884,7 @@ function TaskDrawer({ id, onClose }: { id: string; onClose: () => void }) {
           {task && <TaskTypeIcon task={task} className="h-4 w-4" />}
           <span className="min-w-0">{task?.title ?? t('common.loading')}</span>
           <TaskStatusBadge status={task?.status ?? 'open'} />
+          {task?.execution && <TaskExecutionInline task={task} />}
         </>
       }
       description={
@@ -908,11 +909,19 @@ function TaskDrawer({ id, onClose }: { id: string; onClose: () => void }) {
       <div className="mt-3 flex flex-wrap items-center gap-2">
         {task && <AssigneePanel inline task={task} agents={agentsData?.items ?? []} groups={groupsData?.items ?? []} />}
         <Button size="sm" variant="primary" disabled={(task?.activeRuns ?? 0) > 0 || summon.isPending || start.isPending} onClick={() => summon.mutate()}>
-          {(task?.activeRuns ?? 0) > 0 ? t('tasks.summonRunning') : t('tasks.summonAgent')}
+          {(task?.activeRuns ?? 0) > 0 || summon.isPending || start.isPending ? (
+            <>
+              <Loader2 className="h-3.5 w-3.5 animate-spin" /> {t('tasks.summonRunning')}
+            </>
+          ) : (
+            t('tasks.summonAgent')
+          )}
         </Button>
-        <Button size="sm" variant="ghost" disabled={(task?.activeRuns ?? 0) > 0 || (!agent && !group) || start.isPending} onClick={() => start.mutate()}>
-          {(task?.activeRuns ?? 0) > 0 || start.isPending ? 'Running...' : t('task.start')}
-        </Button>
+        {(task?.activeRuns ?? 0) === 0 && !start.isPending && (
+          <Button size="sm" variant="ghost" disabled={(!agent && !group) || summon.isPending} onClick={() => start.mutate()}>
+            {t('task.start')}
+          </Button>
+        )}
       </div>
       <label className="mt-2 block text-[11px] text-muted">
         {t('task.promptOptional')}
@@ -941,6 +950,7 @@ function TaskDrawer({ id, onClose }: { id: string; onClose: () => void }) {
           runs={runs}
           agentName={agentName}
           provider={task && task.origin !== 'local' && task.provider !== 'local' ? task.provider : undefined}
+          sourceUrl={task?.url}
         />
       </div>
     </Drawer>

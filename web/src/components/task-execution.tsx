@@ -42,3 +42,24 @@ export function TaskExecutionState({ task, link = true, className }: { task: Tas
     </Link>
   )
 }
+
+/** The same state on one line, for a task's header: a pulsing dot while it runs. */
+export function TaskExecutionInline({ task }: { task: Task }) {
+  const { t } = useI18n()
+  const execution = task.execution
+  if (!execution) return null
+  const { className: tint, dot } = STATE[execution.state]
+  const label = execution.reason ? t(`attention.${execution.reason}`) : ''
+  const detail = [label, execution.machineName, age(execution.since)].filter(Boolean).join(' · ')
+  return (
+    <Link
+      to={where(task, execution)}
+      title={detail}
+      className={cn('inline-flex shrink-0 items-center gap-1.5 rounded text-[11.5px] font-medium hover:underline', tint)}
+    >
+      <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', dot)} />
+      {t(`execution.${execution.state}`)}
+      {detail && <span className="font-normal text-muted">{detail}</span>}
+    </Link>
+  )
+}

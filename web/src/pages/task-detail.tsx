@@ -17,6 +17,7 @@ import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { Dialog, DialogContent, DialogTrigger } from '../components/ui/dialog'
 import { PendingDecision } from '../components/task-execution-panel'
+import { TaskExecutionInline } from '../components/task-execution'
 import { Markdown } from '../components/markdown'
 import { TaskSessionsPanel } from '../components/task-sessions-panel'
 import { Select } from '../components/ui/select'
@@ -330,6 +331,7 @@ export default function TaskDetailPage() {
                 <SourceName source={task.provider} />
                 <span>·</span>
                 <span className="font-mono">{task.workId}</span>
+                {task.execution && <TaskExecutionInline task={task} />}
                 <Select
                   size="sm"
                   value={task.status}
@@ -579,6 +581,7 @@ export default function TaskDetailPage() {
                         agentName={agentName}
                         groupName={(gid) => groups.find((g) => g.id === gid)?.name ?? compactId(gid ?? '', 8)}
                         provider={isLocalTask ? undefined : task.provider}
+                        sourceUrl={task.url}
                         order={activityOrder}
                       />
                       {activityOrder === 'asc' && composerBox}
