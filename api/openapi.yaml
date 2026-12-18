@@ -1329,6 +1329,35 @@ paths:
         "400": { description: Missing machine or runtime or unsupported transport }
         "409": { description: Machine offline, or its agentd is too old }
         "502": { description: The agent did not start; the message says why }
+  /api/v1/session-history:
+    get:
+      summary: Browse CLI session history locally or on one machine
+      parameters:
+        - { name: machineId, in: query, schema: { type: string }, description: "Only this daemon's index; overrides all and refresh. An online daemon refreshes stale or missing data asynchronously." }
+        - { name: query, in: query, schema: { type: string } }
+        - { name: all, in: query, schema: { type: string, enum: ['1'] } }
+        - { name: refresh, in: query, schema: { type: string, enum: ['1'] } }
+      responses:
+        "200":
+          description: Cached history; poll while refreshing is true
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  host: { type: string }
+                  refreshing: { type: boolean, default: false }
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        machineId: { type: string }
+                        id: { type: string }
+                        agent: { type: string }
+                        cwd: { type: string }
+                        title: { type: string }
+        "404": { description: Unknown machine }
   /api/v1/fs/dirs:
     get:
       summary: List folders for the folder picker
