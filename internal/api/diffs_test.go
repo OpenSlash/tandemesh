@@ -1,0 +1,59 @@
+package api
+
+import (
+	"testing"
+
+	"github.com/OpenSlash/tandemesh/internal/domain"
+)
+
+func TestDiffStat(t *testing.T) {
+	cases := []struct {
+		name string
+		diff string
+		want domain.DiffStat
+	}{
+		{"empty", "", domain.DiffStat{}},
+		{"one file", "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -1,2 +1,2 @@\n ctx\n-old\n+new\n+more\n",
+			domain.DiffStat{Files: 1, Additions: 2, Deletions: 1}},
+		// A removed line that starts with "--" is a change, not a header.
+		{"removed dashes", "diff --git a/x.sql b/x.sql\n--- a/x.sql\n+++ b/x.sql\n@@ -1 +0,0 @@\n--- a comment\n",
+			domain.DiffStat{Files: 1, Deletions: 1}},
+		{"two files", "diff --git a/a b/a\n--- a/a\n+++ b/a\n@@ -0,0 +1 @@\n+x\ndiff --git a/b b/b\n--- a/b\n+++ b/b\n@@ -1 +0,0 @@\n-y\n",
+			domain.DiffStat{Files: 2, Additions: 1, Deletions: 1}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := diffStat(c.diff); got != c.want {
+				t.Fatalf("diffStat = %+v, want %+v", got, c.want)
+			}
+		})
+	}
+}
+
+// A task's runs say how much code each changed, so the activity can show it
+// without loading every diff; a run without a diff says nothing.
+func TestTaskRunsCarryTheirDiffStat(t *testing.T) {
+	ts, st := newTestServerWithStore(t)
+	task := mustTask(t, st, "d", "Task D")
+	changed := postJSON[domain.Run](t, ts.URL+"/api/v1/tasks/"+task.ID+"/runs", map[string]any{"agentId": "claude"})
+	finishRun(t, st, changed.ID, domain.RunSucceeded, "done")
+	quiet := postJSON[domain.Run](t, ts.URL+"/api/v1/tasks/"+task.ID+"/runs", map[string]any{"agentId": "claude"})
+	if _, err := st.AppendEvent(t.Context(), changed.ID, "workspace.diff", map[string]any{
+		"diff": "diff --git a/a b/a\n--- a/a\n+++ b/a\n@@ -1 +1 @@\n-x\n+y\n",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	got := getAt[struct {
+		Runs []domain.Run `json:"runs"`
+	}](t, ts.URL+"/api/v1/tasks/"+task.ID)
+	stats := map[string]*domain.DiffStat{}
+	for _, run := range got.Runs {
+		stats[run.ID] = run.DiffStat
+	}
+	if s := stats[changed.ID]; s == nil || *s != (domain.DiffStat{Files: 1, Additions: 1, Deletions: 1}) {
+		t.Fatalf("changed run stat = %+v", s)
+	}
+	if s, ok := stats[quiet.ID]; !ok || s != nil {
+		t.Fatalf("quiet run stat = %+v (listed %v)", s, ok)
+	}
+}

@@ -183,6 +183,10 @@ func (s *Server) getTask(w http.ResponseWriter, r *http.Request) {
 	if runs == nil {
 		runs = []*domain.Run{}
 	}
+	if err := s.addDiffStats(r.Context(), runs); err != nil {
+		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"task": task, "runs": runs})
 }
 

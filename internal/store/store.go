@@ -1534,6 +1534,36 @@ func (s *Store) ListEventsOfTypes(ctx context.Context, runID string, types ...st
 	return s.listEventsQuery(ctx, `SELECT run_id, seq, ts_ms, type, payload FROM run_events WHERE run_id = ? AND type IN (`+marks+`) ORDER BY seq DESC`, args...)
 }
 
+// RunDiffs returns the diff each of the given runs reported, by run id. Runs
+// that changed nothing, or ran in place, are left out.
+func (s *Store) RunDiffs(ctx context.Context, runIDs []string) (map[string]string, error) {
+	out := map[string]string{}
+	if len(runIDs) == 0 {
+		return out, nil
+	}
+	args := make([]any, len(runIDs))
+	for i, id := range runIDs {
+		args[i] = id
+	}
+	marks := strings.TrimSuffix(strings.Repeat("?,", len(runIDs)), ",")
+	rows, err := s.db.QueryContext(ctx, `SELECT run_id, COALESCE(json_extract(payload, '$.diff'), '') FROM run_events
+		WHERE type = 'workspace.diff' AND run_id IN (`+marks+`) ORDER BY seq`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("run diffs: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var runID, diff string
+		if err := rows.Scan(&runID, &diff); err != nil {
+			return nil, fmt.Errorf("scan run diff: %w", err)
+		}
+		if diff != "" {
+			out[runID] = diff
+		}
+	}
+	return out, rows.Err()
+}
+
 // ListTranscriptEvents returns a run's newest events, older than before when
 // it is set, in chronological order. It leaves out the pieces of messages
 // that were later recorded whole, which would crowd out everything else.

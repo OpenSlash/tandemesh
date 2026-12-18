@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/OpenSlash/tandemesh/internal/config"
@@ -106,25 +107,12 @@ func TestOrchestrationDispatchDAG(t *testing.T) {
 	}
 }
 
-func TestOrchestrationMessagesAndAnnotations(t *testing.T) {
+// Review comments on a run's diff go to the agent that made it, as a new run
+// that picks them up, rather than waiting in a mailbox no agent reads.
+func TestDiffReviewGoesToTheAgentThatMadeIt(t *testing.T) {
 	ts, st := newTestServerWithStore(t)
 	task := mustTask(t, st, "m", "Task M")
 	run := postJSON[domain.Run](t, ts.URL+"/api/v1/tasks/"+task.ID+"/runs", map[string]any{"agentId": "claude"})
-
-	sent := postJSON[struct {
-		Messages []domain.AgentMessage `json:"messages"`
-	}](t, ts.URL+"/api/v1/tasks/"+task.ID+"/messages", map[string]any{
-		"to": run.ID, "type": "status", "subject": "ping", "body": "hello",
-	})
-	if len(sent.Messages) != 1 {
-		t.Fatalf("sent = %+v", sent)
-	}
-	checked := postJSON[struct {
-		Messages []domain.AgentMessage `json:"messages"`
-	}](t, ts.URL+"/api/v1/tasks/"+task.ID+"/messages/check?runId="+run.ID, map[string]any{})
-	if len(checked.Messages) != 1 || checked.Messages[0].Subject != "ping" {
-		t.Fatalf("checked = %+v", checked)
-	}
 
 	ann := postJSON[domain.DiffAnnotation](t, ts.URL+"/api/v1/tasks/"+task.ID+"/annotations", map[string]any{
 		"runId": run.ID, "filePath": "src/a.ts", "line": 12, "body": "rename this",
@@ -132,13 +120,25 @@ func TestOrchestrationMessagesAndAnnotations(t *testing.T) {
 	if ann.ID == "" {
 		t.Fatalf("annotation = %+v", ann)
 	}
+	url := ts.URL + "/api/v1/tasks/" + task.ID + "/annotations/send"
+	if code := postStatus(t, url, map[string]any{"runId": run.ID}); code != http.StatusConflict {
+		t.Fatalf("send while the run is going = %d, want 409", code)
+	}
+	finishRun(t, st, run.ID, domain.RunSucceeded, "done")
+
 	batch := postJSON[struct {
-		BatchID string `json:"batchId"`
-		Count   int    `json:"count"`
-		Prompt  string `json:"prompt"`
-	}](t, ts.URL+"/api/v1/tasks/"+task.ID+"/annotations/send", map[string]any{"runId": run.ID})
-	if batch.Count != 1 || batch.BatchID == "" || batch.Prompt == "" {
+		BatchID string     `json:"batchId"`
+		Count   int        `json:"count"`
+		Run     domain.Run `json:"run"`
+	}](t, url, map[string]any{"runId": run.ID})
+	if batch.Count != 1 || batch.BatchID == "" {
 		t.Fatalf("batch = %+v", batch)
+	}
+	if batch.Run.ID == "" || batch.Run.ID == run.ID || batch.Run.AgentID != "claude" {
+		t.Fatalf("review run = %+v, want a new run for claude", batch.Run)
+	}
+	if !strings.Contains(batch.Run.Prompt, "src/a.ts:12") || !strings.Contains(batch.Run.Prompt, "rename this") {
+		t.Fatalf("review prompt = %q", batch.Run.Prompt)
 	}
 }
 

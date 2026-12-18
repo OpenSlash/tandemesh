@@ -136,20 +136,16 @@ func (s *Server) sendAnnotations(w http.ResponseWriter, r *http.Request) {
 		}
 		fmt.Fprintf(&b, " — %s\n", n.Body)
 	}
+	if task.ActiveRuns > 0 {
+		writeErr(w, http.StatusConflict, "E_ACTIVE", "task is already running")
+		return
+	}
 	batchID := "batch_" + ulid.Make().String()
 	prompt := b.String()
-	m := &domain.AgentMessage{
-		WorkspaceID: task.WorkspaceID,
-		TaskID:      task.ID,
-		RunID:       target.ID,
-		Sender:      userOf(r),
-		Recipient:   target.ID,
-		Type:        "review",
-		Subject:     "Diff review comments",
-		Body:        prompt,
-		Status:      "unread",
-	}
-	if err := s.store.SendAgentMessage(r.Context(), m); err != nil {
+	// The agent that made the changes picks the review up in its session on
+	// the task, as with a comment that mentions it.
+	run, err := s.continueTask(r.Context(), task, target.AgentID, target, prompt)
+	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 		return
 	}
@@ -163,13 +159,13 @@ func (s *Server) sendAnnotations(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.recordTaskEvent(r.Context(), task.ID, "task.annotations.sent", map[string]any{
-		"batchId": batchID, "count": sent, "runId": target.ID,
+		"batchId": batchID, "count": sent, "runId": run.ID, "reviewedRunId": target.ID,
 	})
 	writeJSON(w, http.StatusOK, map[string]any{
 		"batchId": batchID,
 		"count":   sent,
-		"runId":   target.ID,
-		"message": m,
+		"runId":   run.ID,
+		"run":     run,
 		"prompt":  prompt,
 	})
 }

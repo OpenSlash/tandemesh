@@ -1,9 +1,13 @@
 package api
 
 import (
+	"context"
 	"net/http"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
+
+	"github.com/OpenSlash/tandemesh/internal/domain"
 )
 
 // runDiff returns the latest unified diff reported by the agent daemon.
@@ -36,4 +40,47 @@ func (s *Server) runDiff(w http.ResponseWriter, r *http.Request) {
 		"diff":      diff,
 		"truncated": truncated,
 	})
+}
+
+// addDiffStats says on each run how much code it changed, so a task's
+// activity shows which runs touched code without loading every diff.
+func (s *Server) addDiffStats(ctx context.Context, runs []*domain.Run) error {
+	ids := make([]string, len(runs))
+	for i, run := range runs {
+		ids[i] = run.ID
+	}
+	diffs, err := s.store.RunDiffs(ctx, ids)
+	if err != nil {
+		return err
+	}
+	for _, run := range runs {
+		if diff, ok := diffs[run.ID]; ok {
+			stat := diffStat(diff)
+			run.DiffStat = &stat
+		}
+	}
+	return nil
+}
+
+// diffStat counts the files and lines a unified git diff changes. Lines
+// count only inside hunks, so a removed line that begins with "--" is not
+// taken for a file header.
+func diffStat(diff string) domain.DiffStat {
+	var stat domain.DiffStat
+	inHunk := false
+	for line := range strings.SplitSeq(diff, "\n") {
+		switch {
+		case strings.HasPrefix(line, "diff --git "):
+			stat.Files++
+			inHunk = false
+		case strings.HasPrefix(line, "@@"):
+			inHunk = true
+		case !inHunk:
+		case strings.HasPrefix(line, "+"):
+			stat.Additions++
+		case strings.HasPrefix(line, "-"):
+			stat.Deletions++
+		}
+	}
+	return stat
 }

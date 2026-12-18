@@ -75,6 +75,14 @@ type Snapshot struct {
 	StatusID string `json:"statusId,omitempty"`
 }
 
+// DiffStat is how much code a run changed: files touched, lines added and
+// removed.
+type DiffStat struct {
+	Files     int `json:"files"`
+	Additions int `json:"additions"`
+	Deletions int `json:"deletions"`
+}
+
 // Run is a single execution instance bound to one WorkRef and one agent.
 type Run struct {
 	ID           string    `json:"id"`
@@ -118,6 +126,9 @@ type Run struct {
 	// empty and answer to the automation's creator.
 	CreatedBy string     `json:"createdBy,omitempty"`
 	Attention *Attention `json:"attention,omitempty"`
+	// DiffStat sums up the code the run changed, when it reported a diff.
+	// Only a task's run list fills it in.
+	DiffStat *DiffStat `json:"diffStat,omitempty"`
 
 	// BackendSessionID is the agent's own session for this run, kept so an
 	// interrupted attempt can continue it.
