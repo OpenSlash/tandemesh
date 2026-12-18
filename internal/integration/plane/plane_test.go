@@ -118,7 +118,7 @@ func TestCommentDeliveryIsSkipped(t *testing.T) {
 
 func TestOutboundCommentKeepsMarkerHidden(t *testing.T) {
 	got := commentHTML("a < b\n\n" + integration.OutboundCommentMarker)
-	if got != "<p>a &lt; b<br/><br/>"+integration.OutboundCommentMarker+"</p>" {
+	if got != "<p>a &lt; b</p>"+integration.OutboundCommentMarker {
 		t.Fatal(got)
 	}
 	if !strings.Contains(markOutbound("a < b", "", outboundSource), integration.OutboundCommentMarker) {
@@ -128,3 +128,18 @@ func TestOutboundCommentKeepsMarkerHidden(t *testing.T) {
 		t.Fatal("someone else's comment was marked")
 	}
 }
+
+// Plane shows comment_html as is, so a result written in Markdown arrives
+// formatted, and HTML in it stays text.
+func TestOutboundCommentRendersMarkdown(t *testing.T) {
+	got := commentHTML("## Done\n\n- **fixed** the `upload`\n- second\n\n<script>x</script>")
+	for _, want := range []string{"<h2>Done</h2>", "<li><strong>fixed</strong> the <code>upload</code></li>", "<ul>"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in %s", want, got)
+		}
+	}
+	if strings.Contains(got, "<script>") {
+		t.Errorf("raw HTML passed through: %s", got)
+	}
+}
+

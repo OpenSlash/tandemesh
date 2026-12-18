@@ -1,6 +1,7 @@
 package plane
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -10,6 +11,10 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/yuin/goldmark"
+	"github.com/yuin/goldmark/extension"
+	gmhtml "github.com/yuin/goldmark/renderer/html"
 
 	"github.com/OpenSlash/tandemesh/internal/domain"
 	"github.com/OpenSlash/tandemesh/pkg/integration"
@@ -71,16 +76,35 @@ var hiddenMarker = regexp.MustCompile(`<!-- tandemesh:[^>]*-->`)
 // commentHTML renders text as one paragraph, escaped except for the hidden
 // markers.
 func commentHTML(text string) string {
-	escape := func(s string) string { return strings.ReplaceAll(html.EscapeString(s), "\n", "<br/>") }
 	var b strings.Builder
 	last := 0
 	for _, loc := range hiddenMarker.FindAllStringIndex(text, -1) {
-		b.WriteString(escape(text[last:loc[0]]))
+		b.WriteString(markdownHTML(text[last:loc[0]]))
 		b.WriteString(text[loc[0]:loc[1]])
 		last = loc[1]
 	}
-	b.WriteString(escape(text[last:]))
-	return "<p>" + b.String() + "</p>"
+	b.WriteString(markdownHTML(text[last:]))
+	return b.String()
+}
+
+// planeMarkdown renders GitHub-flavoured Markdown; raw HTML in the text is
+// escaped, never passed through, since comments carry agent output.
+var planeMarkdown = goldmark.New(
+	goldmark.WithExtensions(extension.GFM),
+	goldmark.WithRendererOptions(gmhtml.WithHardWraps()),
+)
+
+// markdownHTML renders Markdown for Plane, which shows comment_html as is.
+func markdownHTML(text string) string {
+	if strings.TrimSpace(text) == "" {
+		return ""
+	}
+	var b bytes.Buffer
+	if err := planeMarkdown.Convert([]byte(text), &b); err != nil {
+		// Plain text still reads; formatting is what is lost.
+		return "<p>" + strings.ReplaceAll(html.EscapeString(text), "\n", "<br/>") + "</p>"
+	}
+	return strings.TrimSpace(b.String())
 }
 
 // markOutbound restores the marker on a comment Tandemesh wrote, which Plane
