@@ -105,17 +105,23 @@ jobs:
           done
           codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "$app"
           codesign --verify --deep --strict --verbose=2 "$app"
+          key="$RUNNER_TEMP/notary.p8"
+          printf '%s' "$APPLE_NOTARY_KEY" > "$key"
+          notarize() {
+            xcrun notarytool submit "$1" --key "$key" \
+              --key-id "$APPLE_NOTARY_KEY_ID" --issuer "$APPLE_NOTARY_ISSUER" --wait --timeout 30m
+          }
+          # Staple the app before it goes into the DMG, so the copy users drag
+          # to Applications carries its own ticket and opens offline.
+          ditto -c -k --keepParent "$app" "$RUNNER_TEMP/app.zip"
+          notarize "$RUNNER_TEMP/app.zip"
+          xcrun stapler staple "$app"
           rm -f bin/Tandemesh.dmg
           wails3 task darwin:create:dmg
           codesign --force --timestamp --sign "$SIGN_IDENTITY" bin/Tandemesh.dmg
-          key="$RUNNER_TEMP/notary.p8"
-          printf '%s' "$APPLE_NOTARY_KEY" > "$key"
-          # Notarizing the DMG also notarizes the app inside it, so both can be stapled.
-          xcrun notarytool submit bin/Tandemesh.dmg --key "$key" \
-            --key-id "$APPLE_NOTARY_KEY_ID" --issuer "$APPLE_NOTARY_ISSUER" --wait --timeout 30m
-          rm "$key"
+          notarize bin/Tandemesh.dmg
+          rm "$key" "$RUNNER_TEMP/app.zip"
           xcrun stapler staple bin/Tandemesh.dmg
-          xcrun stapler staple "$app"
           spctl -a -vvv -t exec "$app"
           spctl -a -vvv -t open --context context:primary-signature bin/Tandemesh.dmg
       - name: Update manifest
