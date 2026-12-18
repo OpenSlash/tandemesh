@@ -1073,6 +1073,7 @@ func (s *Server) lease(w http.ResponseWriter, r *http.Request) {
 				run.WorktreePath, run.Branch = path, branch
 			}
 			s.resolveRunWorkdir(r.Context(), run)
+			run.Prompt = scheduler.PromptForRun(r.Context(), s.store, run)
 			if s.vault != nil {
 				if cred, ok, err := s.vault.Get(r.Context(), "agent-env", run.AgentID); err == nil && ok && cred.AccessToken != "" {
 					_ = json.Unmarshal([]byte(cred.AccessToken), &run.AgentEnv)

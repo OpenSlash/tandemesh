@@ -237,7 +237,7 @@ func (s *Scheduler) Tick(ctx context.Context) {
 				"worktreePath":    worktreePath,
 				"base":            run.Base,
 				"branch":          branch,
-				"prompt":          run.Prompt,
+				"prompt":          PromptForRun(ctx, s.store, run),
 				"agentId":         run.AgentID,
 				"askTools":        tools.AskTools,
 				"skillDocs":       tools.SkillDocs,

@@ -85,3 +85,23 @@ func ToolsForRun(ctx context.Context, st *store.Store, run *domain.Run, auth Ass
 	}
 	return out
 }
+
+// replyNote asks the agent to close with words meant for the task's readers,
+// since its last message is what goes to the platform as a comment.
+const replyNote = "\n\nWhen you finish, end with a short summary for the people on the task: what you found and what you changed. It is posted as a comment on the task."
+
+// PromptForRun is the run's prompt as the agent gets it: with the note
+// about its closing words when the result will be posted on the platform.
+func PromptForRun(ctx context.Context, st *store.Store, run *domain.Run) string {
+	if run.Work.Provider == "" || run.Work.Provider == "local" {
+		return run.Prompt
+	}
+	if asked, err := st.IdempotencyClaimed(ctx, domain.ExplicitCommentKey+run.ID); err == nil && asked {
+		return run.Prompt + replyNote
+	}
+	binding, err := st.FindBindingForWorkspace(ctx, run.WorkspaceID, run.Work.Provider, run.Work.Instance)
+	if err != nil || binding == nil || binding.Settings[domain.SettingWritebackComment] == "off" {
+		return run.Prompt
+	}
+	return run.Prompt + replyNote
+}

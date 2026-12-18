@@ -471,6 +471,12 @@ func (s *Server) startAutomationRun(ctx context.Context, automation *domain.Auto
 	if skip := automationSkip(automation, in); skip != "" {
 		return "dropped", skip, "", nil
 	}
+	// A webhook for the state Tandemesh just wrote back is its own echo;
+	// polling compares the whole item instead.
+	if kind := canonicalEventKind(in.work.Provider, in.ev.Kind); !in.polled && task != nil &&
+		(kind == "updated" || kind == "edited" || kind == "status") && s.wroteState(ctx, task, in.snap, 2*time.Minute) {
+		return "dropped", "SKIP_ECHO", "", nil
+	}
 	if automation.GroupID == "" && strings.TrimSpace(automation.AgentID) == "" && (task == nil || task.AssigneeAgentID == "") {
 		return "synced", "NO_AGENT", "", nil
 	}

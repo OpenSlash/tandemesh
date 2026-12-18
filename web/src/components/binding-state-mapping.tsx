@@ -30,6 +30,7 @@ const GROUP_ORDER = ['backlog', 'unstarted', 'started', 'completed', 'cancelled'
 const IN = 'state.in.'
 const OUT = 'state.out.'
 const WRITEBACK = 'writebackStatus'
+const COMMENT = 'writebackComment'
 
 /**
  * Edits how one binding's platform states map to local statuses and back.
@@ -105,6 +106,19 @@ export function BindingStateMapping({
             )
           })}
         </div>
+      </div>
+
+      <div>
+        <div className="flex items-center gap-2 font-medium text-fg">
+          {t('stateMap.comment')}
+          <Select size="sm" value={settings[COMMENT] ?? ''} onChange={(value) => set(COMMENT, value)}>
+            <option value="">{t('stateMap.commentDefault')}</option>
+            <option value="always">{t('stateMap.commentAlways')}</option>
+            <option value="success">{t('stateMap.commentSuccess')}</option>
+            <option value="off">{t('stateMap.commentOff')}</option>
+          </Select>
+        </div>
+        <p className="mt-0.5 text-[10.5px] text-muted">{t('stateMap.commentHint')}</p>
       </div>
 
       <div>

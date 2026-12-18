@@ -2908,3 +2908,28 @@ func (s *Store) ListTaskSources(ctx context.Context, filter TaskFilter) ([]TaskS
 	}
 	return out, rows.Err()
 }
+
+// WrittenState returns the platform state Tandemesh last set on a work item
+// and when, so a sync can tell its own change from someone else's. With
+// sending, a write still under way counts too: the platform's webhook for
+// it can arrive before the write is recorded as done.
+func (s *Store) WrittenState(ctx context.Context, provider, instance, workID string, sending bool) (string, time.Time, error) {
+	var (
+		state string
+		done  int64
+	)
+	finished := `done_at_ms IS NOT NULL`
+	if sending {
+		finished = `(done_at_ms IS NOT NULL OR last_error = '')`
+	}
+	err := s.db.QueryRowContext(ctx, `SELECT url, COALESCE(done_at_ms, next_at_ms) AS at FROM outbox
+		WHERE action = 'transition' AND work_provider = ? AND work_instance = ? AND work_id = ? AND `+finished+`
+		ORDER BY at DESC LIMIT 1`, provider, instance, workID).Scan(&state, &done)
+	if err == sql.ErrNoRows {
+		return "", time.Time{}, nil
+	}
+	if err != nil {
+		return "", time.Time{}, fmt.Errorf("read written state: %w", err)
+	}
+	return state, fromMS(done), nil
+}

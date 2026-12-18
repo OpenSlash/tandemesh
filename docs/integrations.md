@@ -72,6 +72,25 @@ platform and deduplicated by comment id, so a command delivered by both webhook 
 once; Plane skips comment webhooks, so sync is its only path. PR, pipeline and scheduled runs
 use the same task run builder as issue runs.
 
+#### Writing back to the platform
+
+Each project's **State mapping** (Workspace settings → Projects) decides what goes back:
+
+- **Post results as comments**: when an agent's run on a task ends, its closing summary is posted
+  on the platform task, with ✅, ❌ or ⏹ and the agent's name. *Follow the automation* keeps the
+  automation's setting, which is on; *Always*, *Only when it succeeds* and *Off* override it for
+  every run in the project. When results are posted, the agent is asked to end with a summary for
+  the people on the task.
+- **Write local status changes back**: changing a task's status here moves the platform task to
+  the mapped state.
+
+A comment you send to the platform that mentions an agent (`@Agent`) always gets the agent's answer
+there, whatever the project's setting.
+
+What Tandemesh writes is never taken for someone else's change: its comments carry a hidden
+marker that sync and webhooks skip, and a state it set does not count as an update, so neither
+starts an automation again.
+
 Webhook signatures use the per-connection secret entered when connecting; without one, the
 adapter's environment secret is used. The public profile requires a secret by default, and
 `TANDEMESH_WEBHOOK_REQUIRE_SECRET=1` enforces it in any profile. Plane's automatic webhook

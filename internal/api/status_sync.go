@@ -116,8 +116,10 @@ func (s *Server) enqueueStatusWriteback(ctx context.Context, task *domain.Task, 
 		return
 	}
 	item := &domain.Writeback{
-		ID:           "wb_" + ulid.Make().String(),
-		RunID:        "status:" + task.ID + ":" + status,
+		ID: "wb_" + ulid.Make().String(),
+		// Each change is its own: setting a status again, after another, is
+		// written back again.
+		RunID:        "status:" + task.ID + ":" + status + ":" + ulid.Make().String(),
 		Provider:     task.Provider,
 		ConnectionID: connectionID,
 		Action:       "transition",

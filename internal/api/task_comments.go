@@ -103,6 +103,11 @@ func (s *Server) addTaskComment(w http.ResponseWriter, r *http.Request) {
 				writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 				return
 			}
+			// Asked on the platform, answered there, whatever the project's
+			// comment writeback says.
+			if _, err := s.store.ClaimIdempotency(r.Context(), explicitCommentKey+run.ID, run.ID); err != nil {
+				s.log.Warn("mark platform reply", "run", run.ID, "err", err)
+			}
 			out["run"] = run
 		}
 		writeJSON(w, http.StatusCreated, out)

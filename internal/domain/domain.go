@@ -1309,3 +1309,12 @@ const PlatformStateUnbound = "unbound"
 func TaskClosed(status string) bool {
 	return status == TaskDone || status == TaskCancelled
 }
+
+// Comment writeback: whether a run's result goes to the platform as a
+// comment is a project setting, in its binding's settings (off, success or
+// always). A run someone asked to answer on the platform is marked with an
+// idempotency key of ExplicitCommentKey and the run id.
+const (
+	SettingWritebackComment = "writebackComment"
+	ExplicitCommentKey      = "writeback-comment:"
+)

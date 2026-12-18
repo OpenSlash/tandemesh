@@ -209,6 +209,11 @@ func (s *Server) syncBinding(ctx context.Context, conn *domain.Connection, ad *i
 			oldFields, _ = s.store.ListTaskFields(ctx, existing.ID)
 		}
 		changed := existing == nil || workItemChanged(existing, oldFields, conn.Provider, s.fieldSchemaKeys(conn.Provider), snap, item.Fields)
+		if changed && existing != nil && s.ownStateChange(ctx, existing, oldFields, conn.Provider, snap, item.Fields) {
+			// The state Tandemesh wrote back is not someone's update: as one, it
+			// would start the automations that watch for updates.
+			changed = false
+		}
 		markerKey := ""
 		if !baseline && existing == nil {
 			markerKey = "poll-issue-kind:" + store.TaskID(item.Ref)
@@ -534,6 +539,30 @@ func workItemChanged(task *domain.Task, oldFields []*domain.TaskField, provider 
 		}
 	}
 	return false
+}
+
+// ownStateChange says whether the only change to a work item is the state
+// Tandemesh last wrote to it.
+func (s *Server) ownStateChange(ctx context.Context, task *domain.Task, oldFields []*domain.TaskField, provider string, snap domain.Snapshot, fields map[string][]string) bool {
+	if !s.wroteState(ctx, task, snap, 0) {
+		return false
+	}
+	before := *task
+	before.PlatformState, before.PlatformStateGroup = snap.Status, snap.StatusGroup
+	return !workItemChanged(&before, oldFields, provider, s.fieldSchemaKeys(provider), snap, fields)
+}
+
+// wroteState says whether the item's state is the one Tandemesh last set on
+// it, within window when that is not zero.
+func (s *Server) wroteState(ctx context.Context, task *domain.Task, snap domain.Snapshot, window time.Duration) bool {
+	state, at, err := s.store.WrittenState(ctx, task.Provider, task.Instance, task.WorkID, window > 0)
+	if err != nil || state == "" {
+		return false
+	}
+	if window > 0 && time.Since(at) > window {
+		return false
+	}
+	return (snap.StatusID != "" && state == snap.StatusID) || strings.EqualFold(state, snap.Status)
 }
 
 // markdownImage is an image kept in a synced body.

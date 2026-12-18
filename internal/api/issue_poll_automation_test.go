@@ -111,6 +111,24 @@ func TestIssuePollingRunsAutomationsFromBaseline(t *testing.T) {
 	if again, _ := st.ListRuns(ctx, "ws_default", "", 10); len(again) != 1 {
 		t.Fatalf("a kept image started a run: %d runs", len(again))
 	}
+	// The state Tandemesh wrote back is no one's update either: as one, a
+	// status change from a run would start the next run.
+	written := &domain.Writeback{ID: "wb_state", RunID: "status:x", Provider: "github", Action: "transition",
+		Work: item.Ref, URL: "state_doing", Kind: "transition", NextAt: now}
+	if err := st.EnqueueWriteback(ctx, written); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.CompleteWriteback(ctx, written.ID); err != nil {
+		t.Fatal(err)
+	}
+	item.Ref.Revision = "r5"
+	item.Status, item.StatusID = "In Progress", "state_doing"
+	item.Updated = now.Add(1800 * time.Millisecond)
+	reader.items = []integration.WorkItem{item}
+	srv.SyncConnections(ctx)
+	if again, _ := st.ListRuns(ctx, "ws_default", "", 10); len(again) != 1 {
+		t.Fatalf("a state Tandemesh wrote started a run: %d runs", len(again))
+	}
 	// A new item after the baseline is a created event and also runs.
 	fresh := integration.WorkItem{
 		Ref:   domain.WorkRef{Provider: "github", Instance: "acme/api", Type: "issue", ID: "12", Revision: "r1"},

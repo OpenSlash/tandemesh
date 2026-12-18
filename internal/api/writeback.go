@@ -17,7 +17,7 @@ import (
 // enqueueWritebacks records the result publications for a finished run. The
 // outbox worker delivers them, so the API request does not wait on the network.
 func (s *Server) enqueueWritebacks(ctx context.Context, run *domain.Run) {
-	if run == nil {
+	if run == nil || run.Work.Provider == "" || run.Work.Provider == "local" {
 		return
 	}
 	var b *domain.Automation
@@ -29,53 +29,62 @@ func (s *Server) enqueueWritebacks(ctx context.Context, run *domain.Run) {
 		b = loaded
 	} else if run.TaskID != "" {
 		// Task runs have no automation id; use an event automation that matches the source.
-		automations, err := s.store.ListAutomations(ctx, run.WorkspaceID)
-		if err != nil {
-			return
-		}
-		for _, candidate := range automations {
-			if candidate.Schedule != "" || candidate.Provider != run.Work.Provider || !candidate.Enabled || pullRequestTrigger(candidate) {
-				continue
+		if automations, err := s.store.ListAutomations(ctx, run.WorkspaceID); err == nil {
+			for _, candidate := range automations {
+				if candidate.Schedule != "" || candidate.Provider != run.Work.Provider || !candidate.Enabled || pullRequestTrigger(candidate) {
+					continue
+				}
+				if candidate.Instance == "" || domain.InstanceCovers(candidate.Instance, run.Work.Instance) {
+					b = candidate
+					break
+				}
 			}
-			if candidate.Instance == "" || domain.InstanceCovers(candidate.Instance, run.Work.Instance) {
-				b = candidate
-				break
-			}
-		}
-		if b == nil {
-			return
 		}
 	} else {
 		return
 	}
-	ad, ok := s.integrations.Get(b.Provider)
+	binding, _ := s.store.FindBindingForWorkspace(ctx, run.WorkspaceID, run.Work.Provider, run.Work.Instance)
+	comment := s.writesComment(ctx, run, b, binding)
+	if b == nil && !comment {
+		return
+	}
+	ad, ok := s.integrations.Get(run.Work.Provider)
 	if !ok || ad.Work == nil {
 		return
 	}
 
 	runURL := s.publicRunURL(run.ID)
 	now := time.Now().UTC()
-	connectionID := b.ConnectionID
-	if connectionID == "" {
+	connectionID := ""
+	if b != nil {
+		connectionID = b.ConnectionID
+	}
+	if connectionID == "" && binding != nil {
 		// An automation for every repository of an owner names no
 		// connection; the bound repository has one.
-		if binding, _ := s.store.FindBinding(ctx, b.Provider, run.Work.Instance); binding != nil && binding.WorkspaceID == run.WorkspaceID {
-			connectionID = binding.ConnectionID
-		}
+		connectionID = binding.ConnectionID
 	}
-	accountID := s.store.BindingAccountID(ctx, b.Provider, connectionID, run.Work.Instance)
+	accountID := s.store.BindingAccountID(ctx, run.Work.Provider, connectionID, run.Work.Instance)
+	var options map[string]any
+	if b != nil {
+		options = b.Writeback
+	}
 	var items []*domain.Writeback
 
-	if boolOption(b.Writeback, "comment", true) {
+	if comment {
 		items = append(items, &domain.Writeback{
 			ID:       "wb_" + ulid.Make().String(),
 			RunID:    run.ID,
-			Provider: b.Provider, ConnectionID: connectionID, AccountID: accountID,
+			Provider: run.Work.Provider, ConnectionID: connectionID, AccountID: accountID,
 			Action:   "comment",
 			Work:     run.Work,
-			Markdown: commentMarkdown(run, s.writebackDetails(ctx, run), runURL, b.Writeback),
+			Markdown: commentMarkdown(run, s.writebackDetails(ctx, run), runURL, options),
 			NextAt:   now,
 		})
+	}
+	if b == nil {
+		s.enqueue(ctx, run, items)
+		return
 	}
 
 	if boolOption(b.Writeback, "attach", false) && runURL != "" && hasCapability(ad, integration.CapAttach) {
@@ -107,11 +116,41 @@ func (s *Server) enqueueWritebacks(ctx context.Context, run *domain.Run) {
 		}
 	}
 
+	s.enqueue(ctx, run, items)
+}
+
+func (s *Server) enqueue(ctx context.Context, run *domain.Run, items []*domain.Writeback) {
 	for _, item := range items {
 		if err := s.store.EnqueueWriteback(ctx, item); err != nil {
 			s.log.Warn("enqueue writeback", "run", run.ID, "action", item.Action, "err", err)
 		}
 	}
+}
+
+const (
+	settingWritebackComment = domain.SettingWritebackComment
+	explicitCommentKey      = domain.ExplicitCommentKey
+)
+
+// writesComment decides whether a run's result goes to the platform as a
+// comment. A person who sent their comment to the platform and mentioned
+// an agent asked for the answer there too. Otherwise the project's setting
+// decides, and without one the automation's, which defaults to on.
+func (s *Server) writesComment(ctx context.Context, run *domain.Run, b *domain.Automation, binding *domain.ResourceBinding) bool {
+	if asked, err := s.store.IdempotencyClaimed(ctx, explicitCommentKey+run.ID); err == nil && asked {
+		return true
+	}
+	if binding != nil {
+		switch binding.Settings[settingWritebackComment] {
+		case "off":
+			return false
+		case "success":
+			return run.Status == domain.RunSucceeded
+		case "always":
+			return true
+		}
+	}
+	return b != nil && boolOption(b.Writeback, "comment", true)
 }
 
 func boolOption(options map[string]any, key string, fallback bool) bool {
@@ -189,22 +228,25 @@ func lastAgentReply(events []domain.Event) string {
 
 const maxReplyRunes = 1500
 
-var runStatusLabel = map[domain.RunStatus]string{
-	domain.RunSucceeded: "✅ succeeded",
-	domain.RunFailed:    "❌ failed",
-	domain.RunCancelled: "⏹ cancelled",
+// runStatusMark says how a run ended without words, so the comment reads
+// the same whatever language the team on the platform works in.
+var runStatusMark = map[domain.RunStatus]string{
+	domain.RunSucceeded: "✅",
+	domain.RunFailed:    "❌",
+	domain.RunCancelled: "⏹",
 }
 
 func summaryMarkdown(run *domain.Run, d writebackDetail, runURL string) string {
-	status := runStatusLabel[run.Status]
-	if status == "" {
-		status = string(run.Status)
+	head := runStatusMark[run.Status]
+	if head == "" {
+		head = string(run.Status)
 	}
+	who := d.Agent
+	if who == "" {
+		who = brand.Name
+	}
+	head += " **" + who + "**"
 	var lines []string
-	head := "**" + brand.Name + " run " + status + "**"
-	if d.Agent != "" {
-		head += " (" + d.Agent + ")"
-	}
 	lines = append(lines, head)
 	if run.Repo != "" {
 		meta := "Repository `" + run.Repo + "`"
