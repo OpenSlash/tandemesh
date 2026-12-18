@@ -11,6 +11,11 @@ func appMenu() *application.Menu {
 	menu := application.NewMenu()
 	menu.AddRole(application.AppMenu)
 	menu.AddRole(application.EditMenu)
+	// A development build keeps View so Cmd+R picks up a rebuilt web UI;
+	// release builds are stamped with their version and leave it out.
+	if version == "dev" {
+		menu.AddRole(application.ViewMenu)
+	}
 	menu.AddRole(application.WindowMenu)
 	return menu
 }
