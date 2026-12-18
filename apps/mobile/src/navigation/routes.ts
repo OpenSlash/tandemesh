@@ -8,6 +8,7 @@ import { SECTION_TITLES, type SettingsSection } from '../screens/SettingsScreen'
 // title the same page alike.
 
 const TITLES: Record<string, TranslationKey> = {
+  Terminal: 'terminal.title',
   TaskDetail: 'task.title',
   RunDetail: 'run.title',
   Diff: 'diff.title',

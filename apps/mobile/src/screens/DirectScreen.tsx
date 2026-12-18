@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ActivityIndicator, Alert, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
+import { ActivityIndicator, Alert, Platform, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { Modal } from '../components/Modal'
 import { Screen } from '../components/Screen'
 import { useTheme, type ThemeColors } from '../lib/theme'
 import { TandemeshClient, type Conversation, type DirectTransport, type DirectoryListing, type HistoryEntry, type LiveHost, type Machine } from '../lib/api'
 import { directRuntimes, matchingHistory } from '../lib/direct'
-import { Check, ChevronDown, ChevronRight, Plus, RotateCcw } from 'lucide-react-native'
+import { Check, ChevronDown, ChevronRight, SquareTerminal, Plus, RotateCcw } from 'lucide-react-native'
 import { SwipeRow } from '../components/SwipeRow'
 import { useSession } from '../lib/SessionContext'
 import { useWorkspace } from '../lib/WorkspaceContext'
@@ -23,6 +23,8 @@ import { DIALOG_WIDTH } from '../lib/layout'
  * Direct: live conversations with an agent on one of your machines, across
  * every workspace, since a machine is not one workspace's.
  */
+const supportsTerminal = Platform.OS === 'ios' || Platform.OS === 'android'
+
 export function DirectScreen() {
   const { host, token } = useSession()
   // New conversations go to the current workspace; the list shows every workspace's.
@@ -258,9 +260,16 @@ export function DirectScreen() {
     <Screen>
       <TopBar
         actions={
-          <IconButton label={t('live.start')} onPress={() => void openCreate()}>
-            <Plus size={21} color={colors.fgSoft} strokeWidth={1.8} />
-          </IconButton>
+          <>
+            {supportsTerminal && (
+              <IconButton label={t('terminal.title')} onPress={() => router.navigate('Terminal')}>
+                <SquareTerminal size={20} color={colors.fgSoft} strokeWidth={1.8} />
+              </IconButton>
+            )}
+            <IconButton label={t('live.start')} onPress={openCreate}>
+              <Plus size={21} color={colors.fgSoft} strokeWidth={1.8} />
+            </IconButton>
+          </>
         }
       >
         <View style={styles.titleWrap}>
@@ -323,6 +332,13 @@ export function DirectScreen() {
                     <SwipeRow
                       key={conversation.id}
                       actions={[
+                        ...(supportsTerminal && conversation.machineId ? [{
+                          label: t('terminal.title'),
+                          color: colors.info,
+                          onPress: () => router.navigate('Terminal', {
+                            machineId: conversation.machineId, cwd: conversation.cwd ?? '', workspaceId: conversation.workspaceId,
+                          }),
+                        }] : []),
                         recoverable
                           ? { label: t('live.resume'), color: colors.info, onPress: () => void openConversation(conversation) }
                           : { label: t('live.disconnect'), color: colors.warn, onPress: () => disconnect(conversation) },

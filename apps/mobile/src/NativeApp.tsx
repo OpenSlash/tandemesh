@@ -13,6 +13,7 @@ import { DiffScreen } from './screens/DiffScreen'
 import { SessionDetailScreen } from './screens/SessionDetailScreen'
 import { AgentSessionsScreen } from './screens/AgentSessionsScreen'
 import { GroupScreen } from './screens/GroupScreen'
+import { TerminalScreen } from './screens/TerminalScreen'
 import { ConversationScreen } from './screens/ConversationScreen'
 import { withNativeRouter } from './navigation/native-router'
 import { parsePairingLink } from './lib/api'
@@ -41,6 +42,7 @@ const Diff = withNativeRouter(DiffScreen, { full: true })
 const SessionDetail = withNativeRouter(SessionDetailScreen)
 const AgentSessions = withNativeRouter(AgentSessionsScreen)
 const Group = withNativeRouter(GroupScreen)
+const Terminal = withNativeRouter(TerminalScreen, { full: true })
 const Conversation = withNativeRouter(ConversationScreen)
 const Notifications = withNativeRouter(NotificationsScreen)
 const Settings = withNativeRouter(SettingsScreen)
@@ -144,6 +146,7 @@ function App() {
           <Stack.Screen name="SessionDetail" component={SessionDetail} />
           <Stack.Screen name="AgentSessions" component={AgentSessions} />
           <Stack.Screen name="Group" component={Group} />
+          <Stack.Screen name="Terminal" component={Terminal} />
           <Stack.Screen name="Conversation" component={Conversation} />
           <Stack.Screen name="Notifications" component={Notifications} />
           <Stack.Screen name="Settings" component={Settings} />

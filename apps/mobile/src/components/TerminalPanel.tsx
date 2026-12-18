@@ -1,0 +1,147 @@
+import { useEffect, useRef, useState } from 'react'
+import { Alert, AppState, KeyboardAvoidingView, Platform, ScrollView, Text, View } from 'react-native'
+import { useIsFocused } from '@react-navigation/native'
+import { WebView } from 'react-native-webview'
+import type { TerminalSession } from '../lib/api'
+import { useI18n } from '../lib/i18n'
+import { useSession } from '../lib/SessionContext'
+import { routed } from '../lib/tailnet'
+import { keys, pageAction, terminalEnded, terminalURL } from '../lib/terminal'
+import { terminalPage } from '../lib/terminalDocument'
+import { useTheme } from '../lib/theme'
+import { Button } from './Button'
+
+interface Props {
+  initial: TerminalSession
+  created: boolean
+  onClose: () => void
+  onReopen: () => void
+}
+
+export function TerminalPanel({ initial, created, onClose, onReopen }: Props) {
+  const { host, token } = useSession()
+  const { t } = useI18n()
+  const { colors } = useTheme()
+  const page = useRef<WebView>(null)
+  const socket = useRef<WebSocket | null>(null)
+  const after = useRef(0)
+  const auto = useRef(created)
+  const [ready, setReady] = useState(false)
+  const focused = useIsFocused()
+  const [active, setActive] = useState(true)
+  const [attempt, setAttempt] = useState(0)
+  const [session, setSession] = useState(initial)
+  const [lease, setLease] = useState<number | null>(null)
+  const [failed, setFailed] = useState(false)
+  const ended = useRef(terminalEnded(initial))
+  const grant = useRef(0)
+
+  const deliver = (frame: object) => page.current?.injectJavaScript(`window.receive(${JSON.stringify(frame)});true;`)
+  const send = (frame: object) => {
+    if (socket.current?.readyState === WebSocket.OPEN) socket.current.send(JSON.stringify(frame))
+  }
+
+  useEffect(() => {
+    const listener = AppState.addEventListener('change', (state) => setActive(state === 'active'))
+    return () => listener.remove()
+  }, [])
+
+  useEffect(() => {
+    if (!ready || !active || !focused) return
+    let stopped = false
+    let timer: ReturnType<typeof setTimeout>
+    let delay = 750
+    const control = (value: number | null) => {
+      grant.current = value ?? 0
+      setLease(value)
+      deliver({ type: 'control', lease: grant.current })
+    }
+    const connect = () => {
+      setFailed(false)
+      const url = routed(terminalURL(host, initial.id, after.current, auto.current))
+      const ws = new WebSocket(url, undefined, { headers: { Authorization: `Bearer ${token}` } })
+      socket.current = ws
+      // Never silently re-acquire ownership after switching away from the app.
+      auto.current = false
+      timer = setTimeout(() => {
+        setFailed(true)
+        ws.close()
+      }, 10000)
+      ws.onmessage = ({ data }) => {
+        if (stopped || socket.current !== ws || typeof data !== 'string') return
+        let frame: { type: string; lease?: number; terminal?: TerminalSession; seq?: number; data?: string }
+        try { frame = JSON.parse(data) } catch { return }
+        if (frame.type === 'control') {
+          clearTimeout(timer)
+          delay = 750
+          control(frame.lease ?? 0)
+        } else if (frame.type === 'terminal' && frame.terminal) {
+          ended.current = terminalEnded(frame.terminal)
+          setSession(frame.terminal)
+          if (ended.current) control(0)
+        } else if (frame.type === 'output' && frame.seq && frame.seq > after.current) {
+          after.current = frame.seq
+          deliver({ type: 'output', data: frame.data ?? '' })
+        }
+      }
+      ws.onclose = () => {
+        if (stopped || socket.current !== ws) return
+        clearTimeout(timer)
+        socket.current = null
+        control(null)
+        if (ended.current) return
+        setFailed(true)
+        timer = setTimeout(connect, delay)
+        delay = Math.min(delay * 2, 12000)
+      }
+    }
+    connect()
+    return () => {
+      stopped = true
+      clearTimeout(timer)
+      socket.current?.close()
+      socket.current = null
+      control(null)
+    }
+  }, [active, focused, ready, host, token, initial.id, attempt])
+
+  const owns = Boolean(lease && !terminalEnded(session))
+  return (
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <ScrollView horizontal style={{ flexGrow: 0 }} keyboardShouldPersistTaps="always" contentContainerStyle={{ gap: 6, padding: 6, alignItems: 'center' }}>
+        {terminalEnded(session) ? <Button size="sm" label={t('terminal.reopen')} onPress={onReopen} />
+        : failed ? <Button size="sm" label={t('terminal.reconnect')} onPress={() => setAttempt((v) => v + 1)} />
+        : lease === null ? <Text style={{ color: colors.muted }}>{t('terminal.connecting')}</Text>
+        : <>
+          {!owns && <Text style={{ color: colors.muted }}>{t('terminal.watch')}</Text>}
+          <Button size="sm" label={t(owns ? 'terminal.release' : 'terminal.take')}
+            onPress={() => send(owns ? { type: 'release', lease } : { type: 'takeover' })} />
+        </>}
+        {[-1, 1].map((delta) => <Button size="sm" key={delta} label={delta < 0 ? 'A−' : 'A+'} onPress={() => deliver({ type: 'zoom', delta })} />)}
+        {owns && <Button size="sm" variant="danger" label={t('terminal.close')} onPress={() => Alert.alert(t('terminal.confirmClose'), undefined, [
+          { text: t('common.cancel'), style: 'cancel' },
+          { text: t('terminal.close'), style: 'destructive', onPress: () => { if (grant.current === lease) onClose() } },
+        ])} />}
+      </ScrollView>
+      {failed && <Text style={{ color: colors.muted }}>{t('terminal.unavailable')}</Text>}
+      <WebView ref={page} source={terminalPage} originWhitelist={['*']} scrollEnabled={false}
+        allowFileAccess={false} keyboardDisplayRequiresUserAction={false}
+        onShouldStartLoadWithRequest={({ url }) => url === 'about:blank' || url.startsWith('data:text/html')}
+        onContentProcessDidTerminate={() => page.current?.reload()}
+        onLoadStart={() => { setReady(false); after.current = 0 }}
+        onMessage={({ nativeEvent }) => {
+          let msg: Record<string, unknown>
+          try { msg = JSON.parse(nativeEvent.data) } catch { return }
+          if (msg.type === 'ready') { setReady(true); return }
+          const action = pageAction(msg, grant.current)
+          if (action) send(action)
+        }} />
+      {owns && <View>
+        <ScrollView horizontal keyboardShouldPersistTaps="always" contentContainerStyle={{ gap: 4, padding: 5 }}>
+          <Button size="sm" label={t('terminal.keyboard')} onPress={() => deliver({ type: 'focus' })} />
+          {keys.map(([label, data]) => <Button size="sm" key={label} label={label} onPress={() => send({ type: 'input', lease, data })} />)}
+        </ScrollView>
+      </View>}
+    </KeyboardAvoidingView>
+  )
+}

@@ -417,13 +417,11 @@ export function AttentionList() {
       render={(item) => (
         <Row
           title={item.title}
-          onPress={() =>
-            item.runId
-              ? router.navigate('RunDetail', { id: item.runId })
-              : item.sessionId
-                ? router.navigate('SessionDetail', { id: item.sessionId })
-                : undefined
-          }
+          onPress={() => {
+            if (item.terminalId) router.navigate('Terminal', { id: item.terminalId })
+            else if (item.runId) router.navigate('RunDetail', { id: item.runId })
+            else if (item.sessionId) router.navigate('SessionDetail', { id: item.sessionId })
+          }}
           meta={
             <>
               <AttentionTag reason={item.reason} />

@@ -252,8 +252,20 @@ export interface TaskComment {
   createdAt: string
 }
 
+export interface TerminalSession {
+  id: string
+  machineId: string
+  workspaceId: string
+  shell: string
+  cwd?: string
+  status: string
+  cols: number
+  rows: number
+}
+
 export interface Attention {
-  reason: 'approval' | 'question' | 'interrupted' | 'failed'
+  terminalId?: string
+  reason: 'approval' | 'question' | 'interrupted' | 'failed' | 'terminal'
   // The approval, question or notification id; for interrupted, the run id.
   ref: string
   since: string
@@ -687,6 +699,24 @@ export class TandemeshClient {
   agents(workspaceId: string, role?: string) {
     const filter = role ? `&role=${encodeURIComponent(role)}` : ''
     return this.request<{ items: Agent[] }>(`/api/v1/agents?workspace=${encodeURIComponent(workspaceId)}${filter}`)
+  }
+
+  terminals(workspace: string) {
+    return this.request<{ items: TerminalSession[] }>(`/api/v1/terminal-sessions?workspace=${encodeURIComponent(workspace)}`)
+  }
+
+  terminal(id: string) {
+    return this.request<TerminalSession>(`/api/v1/terminal-sessions/${encodeURIComponent(id)}`)
+  }
+
+  createTerminal(workspaceId: string, machineId: string, cwd: string) {
+    return this.request<TerminalSession>('/api/v1/terminal-sessions', {
+      method: 'POST', body: JSON.stringify({ workspaceId, machineId, cwd }),
+    })
+  }
+
+  closeTerminal(id: string) {
+    return this.request<unknown>(`/api/v1/terminal-sessions/${encodeURIComponent(id)}/close`, { method: 'POST' })
   }
 
   machines() {

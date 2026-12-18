@@ -11,6 +11,7 @@ import { MONO } from './Markdown'
 
 // Same colours as the web's attention reasons: approvals and questions block an agent.
 const REASON_TONE: Record<Attention['reason'], 'warn' | 'info' | 'err' | 'muted'> = {
+  terminal: 'warn',
   approval: 'warn',
   question: 'info',
   failed: 'err',
@@ -25,7 +26,7 @@ export function AttentionTag({ reason }: { reason: Attention['reason'] }) {
   const color = tone === 'muted' ? colors.muted : colors[tone]
   return (
     <Text style={[tagStyle, { color, borderColor: tint(color, 0.3), backgroundColor: tint(color, 0.1) }]}>
-      {t(`attention.${reason}` as TranslationKey)}
+      {reason === 'terminal' ? t('terminal.title') : t(`attention.${reason}` as TranslationKey)}
     </Text>
   )
 }

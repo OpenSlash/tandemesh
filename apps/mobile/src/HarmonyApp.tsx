@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { ActivityIndicator, StyleSheet, View } from 'react-native'
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
 import { AppTabBarView, HARMONY_BOTTOM, type AppTabItem } from './components/AppTabBar'
 import { PairManualScreen, PairStartScreen, PairTailnetScreen } from './screens/PairScreen'
 import { PairingProvider } from './lib/PairingContext'
@@ -161,6 +161,7 @@ const PAGES: Record<RouteState['name'], (route: RouteState) => ReactNode> = {
   SessionDetail: () => <SessionDetailScreen />,
   AgentSessions: () => <AgentSessionsScreen />,
   Group: () => <GroupScreen />,
+  Terminal: () => <TerminalUnavailable />,
   Conversation: () => <ConversationScreen />,
   Notifications: () => <NotificationsScreen />,
   Settings: () => <SettingsScreen />,
@@ -195,3 +196,9 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
 })
 
 const fixed = StyleSheet.create({ statusBar: { height: HARMONY_STATUS_BAR } })
+
+// RNOH has no WebView in the native package registry yet.
+function TerminalUnavailable() {
+  const { t } = useI18n()
+  return <Text>{t('terminal.unavailable')}</Text>
+}
