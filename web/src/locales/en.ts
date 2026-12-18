@@ -253,6 +253,8 @@ const en = {
   'skills.searchPlaceholder': 'Search skills by name, description or tag…',
   'skills.noResults': 'No skills match this search.',
 
+  'markdown.image': 'Image',
+  'markdown.imageOn': 'Image · view on {source}',
   'diff.title': 'Code changes',
   'diff.files': '{count} files',
   'diff.view': 'See the code this run changed',

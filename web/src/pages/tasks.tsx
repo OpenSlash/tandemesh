@@ -930,7 +930,7 @@ function TaskDrawer({ id, onClose }: { id: string; onClose: () => void }) {
         </div>
       )}
       <div className="mt-4">
-        <Markdown>{task?.body || t('task.noDescription')}</Markdown>
+        <Markdown source={task && task.origin !== 'local' && task.provider !== 'local' ? { provider: task.provider, url: task.url } : undefined}>{task?.body || t('task.noDescription')}</Markdown>
       </div>
       <div className="mt-4 overflow-hidden rounded-lg border border-line">
         <div className="flex items-center justify-between border-b border-line bg-panel/60 px-3 py-2 text-[11px] text-muted">

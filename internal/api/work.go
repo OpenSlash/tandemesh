@@ -94,7 +94,9 @@ func (s *Server) syncWork(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	for _, item := range items {
-		if existing, err := s.store.GetTask(r.Context(), store.TaskID(item.Ref)); err == nil && existing != nil && existing.Revision == item.Ref.Revision && existing.PlatformState == item.Status && existing.PlatformStateGroup == item.StatusGroup {
+		// An unchanged item is skipped, unless the text read from it differs
+		// from what is kept, such as images an older sync dropped.
+		if existing, err := s.store.GetTask(r.Context(), store.TaskID(item.Ref)); err == nil && existing != nil && existing.Revision == item.Ref.Revision && existing.PlatformState == item.Status && existing.PlatformStateGroup == item.StatusGroup && existing.Body == item.Body {
 			continue
 		}
 		snap := domain.Snapshot{

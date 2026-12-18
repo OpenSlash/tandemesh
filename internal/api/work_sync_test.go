@@ -27,7 +27,7 @@ func (stubReader) ListAssigned(context.Context, integration.Credential, integrat
 			Provider: "github", Instance: "acme/api", Type: "issue", ID: "11",
 			URL: "https://github.com/acme/api/issues/11", Revision: "r1",
 		},
-		Title: "sync me", Labels: []string{"agent:fix"}, Assignee: "alice", Updated: time.Now().UTC(),
+		Title: "sync me", Body: "see ![image](asset:7f0c)", Labels: []string{"agent:fix"}, Assignee: "alice", Updated: time.Now().UTC(),
 	}}, nil
 }
 
@@ -64,6 +64,43 @@ func TestSyncWork(t *testing.T) {
 	tasks, _ := st.ListTasks(t.Context(), store.TaskFilter{Limit: 10})
 	if len(tasks) != 1 || tasks[0].Title != "sync me" {
 		t.Fatalf("tasks = %+v", tasks)
+	}
+}
+
+// Syncing again refreshes a task whose text was read differently before,
+// such as images an older sync dropped, even at the same revision.
+func TestSyncWorkRefreshesTextAtTheSameRevision(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "sync.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	if err := st.Migrate(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	item, _ := stubReader{}.ListAssigned(t.Context(), integration.Credential{}, integration.ListOptions{})
+	if _, err := st.EnsureTaskIn(t.Context(), "ws_default", item[0].Ref, domain.Snapshot{Title: "sync me", Body: "old text"}); err != nil {
+		t.Fatal(err)
+	}
+	reg := integration.NewRegistry()
+	if err := reg.Register(&integration.Integration{
+		Manifest: integration.Manifest{ID: "github", Kind: integration.KindTask},
+		Reader:   stubReader{},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	srv := New(config.Config{}, st, nil, hub.New(), reg, testVault(t, st, integration.Credential{Provider: "github", AccessToken: "tok"}), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	ts := httptest.NewServer(srv.Router())
+	t.Cleanup(ts.Close)
+	body, _ := json.Marshal(map[string]string{"provider": "github"})
+	resp, err := http.Post(ts.URL+"/api/v1/work/sync", "application/json", bytes.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	task, _ := st.GetTask(t.Context(), store.TaskID(item[0].Ref))
+	if task == nil || task.Body != item[0].Body {
+		t.Fatalf("body after sync = %+v, want %q", task, item[0].Body)
 	}
 }
 

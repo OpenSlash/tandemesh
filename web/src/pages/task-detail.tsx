@@ -515,7 +515,7 @@ export default function TaskDetailPage() {
                     {t('common.description')}
                   </h2>
                   {task.body ? (
-                    <Markdown className="mt-2">{task.body}</Markdown>
+                    <Markdown className="mt-2" source={isLocalTask ? undefined : { provider: task.provider, url: task.url }}>{task.body}</Markdown>
                   ) : (
                     <p className="mt-2 text-[12.5px] text-muted">{t('task.noDescription')}</p>
                   )}

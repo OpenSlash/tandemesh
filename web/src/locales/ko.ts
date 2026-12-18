@@ -252,6 +252,8 @@ const ko: Messages = {
   'skills.marketEmpty': '아직 스킬이 없어요. SKILL.md 파일이 있는 GitHub 저장소를 추가하세요.',
   'skills.searchPlaceholder': '이름, 설명, 태그로 스킬 검색…',
   'skills.noResults': '검색과 일치하는 스킬이 없어요.',
+  'markdown.image': '이미지',
+  'markdown.imageOn': '이미지 · {source}에서 보기',
   'diff.title': '코드 변경',
   'diff.files': '파일 {count}개',
   'diff.view': '이 실행의 코드 변경 보기',

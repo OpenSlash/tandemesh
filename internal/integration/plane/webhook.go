@@ -131,10 +131,7 @@ func (a *Adapter) Parse(body []byte) (integration.Event, error) {
 			ExternalSource  string `json:"external_source"`
 		}
 		read := func(c comment) string {
-			text := c.CommentStripped
-			if text == "" {
-				text = stripHTML(c.CommentHTML)
-			}
+			text := richText(c.CommentStripped, c.CommentHTML)
 			if text == "" {
 				return ""
 			}
@@ -183,10 +180,7 @@ func (a *Adapter) Normalize(ev integration.Event) (domain.WorkRef, domain.Snapsh
 	if url == "" && a.AppURL != "" && slug != "" {
 		url = fmt.Sprintf("%s/%s/projects/%s/issues/%s", a.AppURL, slug, issue.Project, issue.ID)
 	}
-	body := issue.Description
-	if body == "" {
-		body = stripHTML(issue.DescriptionHTML)
-	}
+	body := richText(issue.Description, issue.DescriptionHTML)
 	work := domain.WorkRef{
 		Provider: "plane", Instance: instance, Type: "issue",
 		ID: issue.ID, URL: url, Revision: issue.UpdatedAt,

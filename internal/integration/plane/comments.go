@@ -73,10 +73,7 @@ func (a *Adapter) ListComments(ctx context.Context, cred integration.Credential,
 	out := make([]integration.Comment, 0, len(list))
 	members := a.memberIndex(ctx, cred, slug)
 	for _, row := range list {
-		body := row.CommentStripped
-		if body == "" {
-			body = stripHTML(row.CommentHTML)
-		}
+		body := richText(row.CommentStripped, row.CommentHTML)
 		body = markOutbound(body, row.CommentHTML, row.ExternalSource)
 		created, _ := time.Parse(time.RFC3339, row.CreatedAt)
 		author := row.Actor

@@ -101,6 +101,16 @@ func TestIssuePollingRunsAutomationsFromBaseline(t *testing.T) {
 	if again, _ := st.ListRuns(ctx, "ws_default", "", 10); len(again) != 1 {
 		t.Fatalf("a revision-only change started a run: %d runs", len(again))
 	}
+	// Keeping an image that sync used to drop changes the stored body, but not
+	// what the issue says: it must not start a run either.
+	item.Ref.Revision = "r4"
+	item.Body = "![image](asset:7f0c)"
+	item.Updated = now.Add(1700 * time.Millisecond)
+	reader.items = []integration.WorkItem{item}
+	srv.SyncConnections(ctx)
+	if again, _ := st.ListRuns(ctx, "ws_default", "", 10); len(again) != 1 {
+		t.Fatalf("a kept image started a run: %d runs", len(again))
+	}
 	// A new item after the baseline is a created event and also runs.
 	fresh := integration.WorkItem{
 		Ref:   domain.WorkRef{Provider: "github", Instance: "acme/api", Type: "issue", ID: "12", Revision: "r1"},

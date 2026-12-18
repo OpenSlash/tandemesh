@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"regexp"
 	"strings"
 	"time"
 
@@ -509,7 +510,7 @@ func pollRetries(reason string) bool {
 // in anything a person edits: title, description, labels, assignee, state or
 // the platform's fields.
 func workItemChanged(task *domain.Task, oldFields []*domain.TaskField, provider string, managed []string, snap domain.Snapshot, fields map[string][]string) bool {
-	if task.Title != snap.Title || task.Body != snap.Body || task.Assignee != snap.Assignee ||
+	if task.Title != snap.Title || !sameText(task.Body, snap.Body) || task.Assignee != snap.Assignee ||
 		task.PlatformState != snap.Status || task.PlatformStateGroup != snap.StatusGroup {
 		return true
 	}
@@ -533,6 +534,22 @@ func workItemChanged(task *domain.Task, oldFields []*domain.TaskField, provider 
 		}
 	}
 	return false
+}
+
+// markdownImage is an image kept in a synced body.
+var markdownImage = regexp.MustCompile(`!\[[^\]]*\]\([^)]*\)`)
+
+// sameText says whether two bodies read the same, apart from images and
+// spacing. Platforms that start keeping images, or read the text from
+// another field, then do not look like an edit that starts automations.
+func sameText(a, b string) bool {
+	if a == b {
+		return true
+	}
+	plain := func(s string) string {
+		return strings.Join(strings.Fields(markdownImage.ReplaceAllString(s, "")), "")
+	}
+	return plain(a) == plain(b)
 }
 
 func sameSet(a, b []string) bool {

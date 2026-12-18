@@ -254,6 +254,8 @@ const de: Messages = {
   'skills.marketEmpty': 'Noch keine Skills. Füge ein GitHub-Repository mit SKILL.md-Dateien hinzu.',
   'skills.searchPlaceholder': 'Nach Name, Beschreibung oder Tag suchen…',
   'skills.noResults': 'Keine Skills passen zu dieser Suche.',
+  'markdown.image': 'Bild',
+  'markdown.imageOn': 'Bild · auf {source} ansehen',
   'diff.title': 'Codeänderungen',
   'diff.files': '{count} Dateien',
   'diff.view': 'Den von diesem Lauf geänderten Code ansehen',

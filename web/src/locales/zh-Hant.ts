@@ -252,6 +252,8 @@ const zhHant: Messages = {
   'skills.marketEmpty': '還沒有技能。新增一個含 SKILL.md 的 GitHub 儲存庫。',
   'skills.searchPlaceholder': '按名稱、描述或標籤搜尋技能…',
   'skills.noResults': '沒有符合的技能。',
+  'markdown.image': '圖片',
+  'markdown.imageOn': '圖片 · 在 {source} 中查看',
   'diff.title': '程式碼變更',
   'diff.files': '{count} 個檔案',
   'diff.view': '查看這次執行的程式碼變更',

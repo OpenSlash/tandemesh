@@ -54,6 +54,9 @@ Most agents also need you to sign in once in their own CLI (for example run `cla
    the comment: it goes on in the session where it did the earlier work, so it still knows what
    it found. For a task from a platform, tick **Also post to …** to post the comment there too.
    **Open in …** beside the source opens the original task on its platform.
+   Images in a task or its comments show where the panel can load them. An image that needs
+   a sign-in on the platform, such as an upload to Plane, shows as **Image · view on …**,
+   which opens the task there.
    A run that changed code shows how much beside its status, such as **3 files +42 −7**; click it
    to read the diff. Click a line to comment on it, then **Send to Agent** to have the agent that
    made the change address the comments. Under an opened run you can also archive its worktree,

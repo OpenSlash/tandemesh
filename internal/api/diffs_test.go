@@ -1,7 +1,13 @@
 package api
 
 import (
+	"io"
+	"log/slog"
+	"strings"
 	"testing"
+
+	"github.com/OpenSlash/tandemesh/internal/config"
+	"github.com/OpenSlash/tandemesh/internal/hub"
 
 	"github.com/OpenSlash/tandemesh/internal/domain"
 )
@@ -55,5 +61,24 @@ func TestTaskRunsCarryTheirDiffStat(t *testing.T) {
 	}
 	if s, ok := stats[quiet.ID]; !ok || s != nil {
 		t.Fatalf("quiet run stat = %+v (listed %v)", s, ok)
+	}
+}
+
+// An image only the platform's users can open reaches the agent as a pointer
+// to the original task, not as a link it cannot fetch.
+func TestTaskPromptPointsAtPlatformImages(t *testing.T) {
+	_, st := newTestServerWithStore(t)
+	task := mustTask(t, st, "img", "Broken chart")
+	task.Body = "Looks wrong:\n![image](asset:7f0c)\n![image](https://cdn.example.com/a.png)"
+	srv := New(config.Config{}, st, nil, hub.New(), testRegistry(), nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	prompt, err := srv.taskPrompt(t.Context(), task, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(prompt, "asset:") || !strings.Contains(prompt, "[image: see the original task]") {
+		t.Fatalf("prompt = %q", prompt)
+	}
+	if !strings.Contains(prompt, "https://cdn.example.com/a.png") {
+		t.Fatalf("a public image was dropped: %q", prompt)
 	}
 }

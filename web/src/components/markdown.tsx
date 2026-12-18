@@ -1,13 +1,25 @@
-import ReactMarkdown from 'react-markdown'
+import { useState } from 'react'
+import ReactMarkdown, { defaultUrlTransform } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import { ImageIcon } from 'lucide-react'
+import { useI18n } from '../lib/i18n'
 import { cn } from '../lib/utils'
+import { useSourceName } from './source'
 
-export function Markdown({ children, className }: { children: string; className?: string }) {
+/** Where synced text came from, so its images can point back there. */
+export type MarkdownSource = { provider: string; url?: string }
+
+// asset: marks an image only the platform's signed-in users can open.
+const keepAssets = (url: string) => (url.startsWith('asset:') ? url : defaultUrlTransform(url))
+
+export function Markdown({ children, className, source }: { children: string; className?: string; source?: MarkdownSource }) {
   return (
     <div className={cn('select-text min-w-0 text-[12.5px] leading-relaxed text-fg/90', className)}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
+        urlTransform={keepAssets}
         components={{
+          img: ({ src, alt }) => <SyncedImage src={typeof src === 'string' ? src : ''} alt={alt} source={source} />,
           p: ({ children }) => <p className="my-1 whitespace-pre-wrap">{children}</p>,
           a: ({ href, children }) => (
             <a href={href} target="_blank" rel="noreferrer" className="text-accent2 underline">
@@ -42,5 +54,31 @@ export function Markdown({ children, className }: { children: string; className?
         {children}
       </ReactMarkdown>
     </div>
+  )
+}
+
+/**
+ * An image in synced text. One the panel cannot load, such as an upload only
+ * the platform's signed-in users can open, shows as a link to the original.
+ */
+function SyncedImage({ src, alt, source }: { src: string; alt?: string; source?: MarkdownSource }) {
+  const { t } = useI18n()
+  const sourceName = useSourceName()
+  const [failed, setFailed] = useState(false)
+  if (src && !src.startsWith('asset:') && !failed) {
+    return <img src={src} alt={alt ?? ''} className="my-1 max-h-96 max-w-full rounded border border-line" onError={() => setFailed(true)} />
+  }
+  const label = source ? t('markdown.imageOn', { source: sourceName(source.provider) }) : t('markdown.image')
+  const chip = (
+    <>
+      <ImageIcon className="h-3.5 w-3.5 shrink-0" />
+      {label}
+    </>
+  )
+  const style = 'my-0.5 inline-flex items-center gap-1 rounded border border-line bg-panel2 px-1.5 py-0.5 text-[11px] text-muted'
+  return source?.url ? (
+    <a href={source.url} target="_blank" rel="noreferrer" className={cn(style, 'hover:text-fg')}>{chip}</a>
+  ) : (
+    <span className={style}>{chip}</span>
   )
 }

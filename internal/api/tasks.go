@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"regexp"
 	"strconv"
 	"time"
 
@@ -338,6 +339,10 @@ func (s *Server) launchTeam(ctx context.Context, task *domain.Task, repo, base s
 	return items, nil
 }
 
+// assetImage is an image kept from a platform that only its signed-in users
+// can open; the agent cannot fetch it, so it reads as a pointer instead.
+var assetImage = regexp.MustCompile(`!\[[^\]]*\]\(asset:[^)]*\)`)
+
 // taskPrompt combines the task text with the team notes.
 func (s *Server) taskPrompt(ctx context.Context, task *domain.Task, override string) (string, error) {
 	prompt := ""
@@ -352,7 +357,7 @@ func (s *Server) taskPrompt(ctx context.Context, task *domain.Task, override str
 	} else {
 		prompt = task.Title
 		if task.Body != "" {
-			prompt += "\n\n" + task.Body
+			prompt += "\n\n" + assetImage.ReplaceAllString(task.Body, "[image: see the original task]")
 		}
 	}
 	if override != "" {

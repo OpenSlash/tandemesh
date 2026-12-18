@@ -252,6 +252,8 @@ const zh: Messages = {
   'skills.marketEmpty': '还没有技能。添加一个含 SKILL.md 的 GitHub 仓库。',
   'skills.searchPlaceholder': '按名称、描述或标签搜索技能…',
   'skills.noResults': '没有匹配的技能。',
+  'markdown.image': '图片',
+  'markdown.imageOn': '图片 · 在 {source} 中查看',
   'diff.title': '代码改动',
   'diff.files': '{count} 个文件',
   'diff.view': '查看这次运行的代码改动',

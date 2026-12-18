@@ -252,6 +252,8 @@ const ja: Messages = {
   'skills.marketEmpty': 'スキルはまだありません。SKILL.md を含む GitHub リポジトリを追加してください。',
   'skills.searchPlaceholder': '名前、説明、タグでスキルを検索…',
   'skills.noResults': '一致するスキルはありません。',
+  'markdown.image': '画像',
+  'markdown.imageOn': '画像 · {source} で見る',
   'diff.title': 'コード変更',
   'diff.files': '{count} ファイル',
   'diff.view': 'この実行のコード変更を見る',

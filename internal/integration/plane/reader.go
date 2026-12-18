@@ -98,10 +98,7 @@ func (a *Adapter) listProjectItems(ctx context.Context, cred integration.Credent
 	out := make([]integration.WorkItem, 0, len(rows))
 	for _, row := range rows {
 		updated, _ := time.Parse(time.RFC3339, row.UpdatedAt)
-		body := row.Description
-		if body == "" {
-			body = stripHTML(row.DescriptionHTML)
-		}
+		body := richText(row.Description, row.DescriptionHTML)
 		out = append(out, integration.WorkItem{
 			Ref: domain.WorkRef{
 				Provider: "plane", Instance: slug + "/" + project, Type: "issue",

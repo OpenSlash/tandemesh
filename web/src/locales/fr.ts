@@ -254,6 +254,8 @@ const fr: Messages = {
   'skills.marketEmpty': 'Aucune compétence pour l\'instant. Ajoutez un dépôt GitHub qui contient des fichiers SKILL.md.',
   'skills.searchPlaceholder': 'Rechercher par nom, description ou étiquette…',
   'skills.noResults': 'Aucune compétence ne correspond à cette recherche.',
+  'markdown.image': 'Image',
+  'markdown.imageOn': 'Image · voir sur {source}',
   'diff.title': 'Modifications du code',
   'diff.files': '{count} fichiers',
   'diff.view': 'Voir le code modifié par cette exécution',
