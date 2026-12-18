@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strconv"
 	"sync"
@@ -21,6 +22,7 @@ import (
 
 // terminalFrame is one message on a terminal socket, either way.
 type terminalFrame struct {
+	Lease    uint64                  `json:"lease,omitempty"`
 	Type     string                  `json:"type"` // input, output, resize, terminal, close, closeIfIdle
 	Data     string                  `json:"data,omitempty"`
 	Seq      int                     `json:"seq,omitempty"`
@@ -36,10 +38,11 @@ const terminalFrameLimit = 1 << 20
 const terminalViewerBuffer = 256
 
 type terminalPeer struct {
-	conn *websocket.Conn
-	send chan []byte
-	done chan struct{}
-	once sync.Once
+	managed bool // opted in to connection-scoped control frames
+	conn    *websocket.Conn
+	send    chan []byte
+	done    chan struct{}
+	once    sync.Once
 }
 
 func newTerminalPeer(conn *websocket.Conn) *terminalPeer {
@@ -87,6 +90,10 @@ func (p *terminalPeer) pump() {
 }
 
 type terminalRoom struct {
+	users   int // protected by terminalHub.mu
+	inputMu sync.Mutex
+	writer  *terminalPeer // protected by inputMu, as is lease
+	lease   uint64
 	agent   *terminalPeer
 	viewers map[*terminalPeer]struct{}
 }
@@ -109,7 +116,7 @@ func (h *terminalHub) room(id string) *terminalRoom {
 }
 
 func (h *terminalHub) dropIfEmpty(id string) {
-	if r := h.rooms[id]; r != nil && r.agent == nil && len(r.viewers) == 0 {
+	if r := h.rooms[id]; r != nil && r.agent == nil && len(r.viewers) == 0 && r.users == 0 {
 		delete(h.rooms, id)
 	}
 }
@@ -197,17 +204,12 @@ func (s *Server) viewTerminal(w http.ResponseWriter, r *http.Request) {
 	}
 	conn.SetReadLimit(terminalFrameLimit)
 	peer := newTerminalPeer(conn)
-	s.terms.mu.Lock()
-	s.terms.room(t.ID).viewers[peer] = struct{}{}
-	s.terms.mu.Unlock()
+	mode := r.URL.Query().Get("mode")
+	peer.managed = mode != ""
+	leave := s.terms.join(t.ID, peer, (mode != "" && mode != "auto") || t.Status == "closed" || t.Status == "exited")
 	defer func() {
 		peer.stop()
-		s.terms.mu.Lock()
-		if room := s.terms.rooms[t.ID]; room != nil {
-			delete(room.viewers, peer)
-			s.terms.dropIfEmpty(t.ID)
-		}
-		s.terms.mu.Unlock()
+		leave()
 		_ = conn.CloseNow()
 	}()
 	go peer.pump()
@@ -249,22 +251,11 @@ func (s *Server) viewTerminal(w http.ResponseWriter, r *http.Request) {
 		if json.Unmarshal(data, &f) != nil {
 			continue
 		}
-		switch f.Type {
-		case "input":
-			if f.Data != "" {
-				if err := s.terminalInputTo(ctx, t.ID, f.Data); err != nil {
-					s.log.Warn("terminal input", "terminal", t.ID, "err", err)
-				}
-			}
-		case "resize":
-			if f.Cols < 2 || f.Cols > 500 || f.Rows < 1 || f.Rows > 200 {
-				continue
-			}
-			if err := s.store.SetTerminalSize(ctx, t.ID, f.Cols, f.Rows); err != nil {
-				s.log.Warn("terminal resize", "terminal", t.ID, "err", err)
-				continue
-			}
-			s.terms.toAgent(t.ID, terminalFrame{Type: "resize", Cols: f.Cols, Rows: f.Rows})
+		if t.Status == "closed" || t.Status == "exited" {
+			continue
+		}
+		if err := s.terminalAction(ctx, t.ID, peer, f); err != nil && !errors.Is(err, errTerminalViewer) {
+			s.log.Warn("terminal action", "terminal", t.ID, "err", err)
 		}
 	}
 }
