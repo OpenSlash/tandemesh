@@ -63,6 +63,12 @@ body,
   height: 100%;
 }
 
+/* The app scrolls inside its panes, never as a page. */
+html,
+body {
+  overflow: clip;
+}
+
 body {
   background: var(--color-bg);
   color: var(--color-fg);

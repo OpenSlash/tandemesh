@@ -434,14 +434,17 @@ export default function Layout() {
 
   if (popout) {
     return (
-      <div className="h-screen overflow-hidden bg-bg">
+      <div className="h-screen overflow-clip bg-bg">
         <Outlet />
       </div>
     )
   }
 
+  // The frame clips rather than hides its overflow: a hidden box can still be
+  // scrolled by focus or scrollIntoView, which pushes the top bar and the
+  // sidebar out of the window. Only the content area scrolls.
   return (
-    <div className="flex h-screen flex-col overflow-hidden">
+    <div className="flex h-screen flex-col overflow-clip">
       <AppTopbar
         onSearch={() => setSearchOpen(true)}
         onAssistant={() => setAssistantOpen((open) => !open)}
@@ -451,7 +454,7 @@ export default function Layout() {
         workspaceMode={workspaceMode}
         onWorkspace={setWorkspaceId}
       />
-      <div className="flex min-h-0 flex-1 overflow-hidden">
+      <div className="flex min-h-0 flex-1 overflow-clip">
       <div
         onClick={() => setMobileNav(false)}
         className={cn('fixed inset-0 z-40 bg-black/50 md:hidden', mobileNav ? 'block' : 'hidden')}
