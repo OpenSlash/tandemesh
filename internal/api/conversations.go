@@ -233,6 +233,12 @@ func (s *Server) openConversation(w http.ResponseWriter, r *http.Request, agentI
 		return
 	}
 	transport := resolveTransport(machine, provider, req.Transport, req.BackendSessionID != "")
+	// A native sandbox is not interchangeable with an adapter's permission
+	// policy. Never silently drop it, including on an Auto fallback.
+	if transport == "acp" && hasNativeBridge(provider) && req.SandboxMode != "" {
+		writeErr(w, http.StatusBadRequest, "E_TRANSPORT", "sandboxMode requires the native transport for this runtime")
+		return
+	}
 	if transport == "" {
 		writeErr(w, http.StatusBadRequest, "E_TRANSPORT", "requested conversation transport is not available for this runtime on this machine")
 		return

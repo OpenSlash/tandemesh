@@ -1315,6 +1315,7 @@ paths:
                 runtimeId: { type: string }
                 transport: { type: string, enum: [auto, native, acp], default: auto, description: "Auto prefers native for new sessions. Shells use terminal-sessions instead." }
                 backendSessionId: { type: string, description: An existing session ID for this transport }
+                sandboxMode: { type: string, description: For runtimes with native support this requires native transport. ACP selection including Auto fallback returns 400. }
                 title: { type: string }
                 cwd: { type: string }
       responses:

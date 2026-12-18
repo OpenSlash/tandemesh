@@ -181,7 +181,15 @@ ACP adapter is missing. Otherwise it uses a ready ACP launcher. You can request 
 for either CLI when its adapter is ready. Only native chats switch permission and
 sandbox modes. ACP chats offer the models their launcher reports. Reconnecting uses
 the original protocol, not the current Auto preference. A shell is separate: Auto
-never starts a terminal or retries a failed turn on another protocol. While the agent works, the send button stops the turn; typing a message
+never starts a terminal or retries a failed turn on another protocol. For Codex
+and Claude Code, requests that specify a native sandbox mode cannot use ACP,
+including when Auto would otherwise fall back to ACP.
+
+**Upgrade and rollback:** Back up the database before upgrading and upgrade the
+plane before the clients. Older planes cannot distinguish new ACP bindings for
+native-capable CLIs from native sessions. If you roll back, restore the matching
+pre-upgrade database backup rather than resuming those chats on an old plane.
+Restoring that backup discards subsequent local execution history. While the agent works, the send button stops the turn; typing a message
 instead queues it for when the turn ends.
 
 ## When a machine stops mid-run

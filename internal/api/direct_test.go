@@ -95,3 +95,24 @@ func TestDirectMachineCapabilities(t *testing.T) {
 		t.Fatalf("unsupported adapter: %s", fail.Status)
 	}
 }
+
+func TestDirectRejectsACPSandbox(t *testing.T) {
+	ts, st := newTestServerWithStore(t)
+	machine := &domain.Machine{ID: "m", Name: "test", Status: "online", RuntimeDetails: []domain.RuntimeStatus{{ID: "codex", Status: domain.RuntimeReady}}}
+	if err := st.UpsertMachine(t.Context(), machine); err != nil {
+		t.Fatal(err)
+	}
+	for _, mode := range []string{"auto", "acp"} {
+		t.Run(mode, func(t *testing.T) {
+			body := `{"machineId":"m","runtimeId":"codex","transport":"` + mode + `","sandboxMode":"read-only"}`
+			res, err := http.Post(ts.URL+"/api/v1/conversations", "application/json", strings.NewReader(body))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer res.Body.Close()
+			if res.StatusCode != http.StatusBadRequest {
+				t.Fatalf("sandbox override: %s", res.Status)
+			}
+		})
+	}
+}
