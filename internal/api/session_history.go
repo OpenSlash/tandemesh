@@ -43,6 +43,10 @@ func (s *Server) loadLocalHistory(ctx context.Context, force bool) ([]history.En
 }
 
 func (s *Server) listSessionHistory(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Query().Has("machineId") {
+		s.machineSessionHistory(w, r)
+		return
+	}
 	items, err := s.loadLocalHistory(r.Context(), r.URL.Query().Get("refresh") == "1")
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "E_HISTORY", err.Error())
@@ -87,6 +91,50 @@ func (s *Server) listSessionHistory(w http.ResponseWriter, r *http.Request) {
 			sort.SliceStable(items, func(i, j int) bool { return items[i].UpdatedAt.After(items[j].UpdatedAt) })
 		}
 	}
+	writeHistory(w, r, items, host, false)
+}
+
+// Never scan the plane or merge other machines' indexes for a direct picker.
+// Return cached items immediately while agentd refreshes a stale index.
+func (s *Server) machineSessionHistory(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	id := strings.TrimSpace(r.URL.Query().Get("machineId"))
+	machine, err := s.store.GetMachine(ctx, id)
+	if err != nil {
+		writeErr(w, 500, "E_DB", err.Error())
+		return
+	}
+	if machine == nil {
+		writeErr(w, 404, "E_MACHINE", "machine not found")
+		return
+	}
+	raw, scanned, err := s.store.HistorySnapshot(ctx, id)
+	if err != nil {
+		writeErr(w, 500, "E_DB", err.Error())
+		return
+	}
+	var items []history.Entry
+	if raw != "" {
+		if err := json.Unmarshal([]byte(raw), &items); err != nil {
+			writeErr(w, 500, "E_HISTORY", err.Error())
+			return
+		}
+	}
+	for i := range items {
+		items[i].MachineID = id
+		items[i].MachineName = machine.Name
+	}
+	refreshing := machine.Status == "online" && time.Since(scanned) > 5*time.Minute
+	if refreshing {
+		if _, err := s.store.CreateHistoryScans(ctx, []string{id}); err != nil {
+			writeErr(w, 500, "E_DB", err.Error())
+			return
+		}
+	}
+	writeHistory(w, r, items, machine.Name, refreshing)
+}
+
+func writeHistory(w http.ResponseWriter, r *http.Request, items []history.Entry, host string, refreshing bool) {
 	query := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("query")))
 	filtered := make([]history.Entry, 0, len(items))
 	for _, item := range items {
@@ -98,7 +146,11 @@ func (s *Server) listSessionHistory(w http.ResponseWriter, r *http.Request) {
 		}
 		filtered = append(filtered, item)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": filtered, "host": host})
+	writeJSON(w, http.StatusOK, struct {
+		Items      []history.Entry `json:"items"`
+		Host       string          `json:"host"`
+		Refreshing bool            `json:"refreshing,omitempty"`
+	}{filtered, host, refreshing})
 }
 
 // scanSessionHistory queues a history scan on every online machine.

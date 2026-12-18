@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"time"
 
 	"github.com/oklog/ulid/v2"
@@ -22,6 +23,8 @@ func (s *Store) CreateHistoryScans(ctx context.Context, machineIDs []string) (in
 		var existing string
 		if err := row.Scan(&existing); err == nil {
 			continue
+		} else if !errors.Is(err, sql.ErrNoRows) {
+			return count, err
 		}
 		id := "hsc_" + ulid.Make().String()
 		if _, err := s.db.ExecContext(ctx, `INSERT INTO history_scans (id, machine_id, status, error, requested_at_ms, completed_at_ms)
@@ -110,4 +113,16 @@ func scanHistoryScan(sc interface{ Scan(...any) error }) (*domain.HistoryScan, e
 		scan.CompletedAt = &ts
 	}
 	return &scan, nil
+}
+
+// HistorySnapshot fetches only the selected daemon's index. A missing row
+// is distinct from a completed scan that found no sessions.
+func (s *Store) HistorySnapshot(ctx context.Context, machineID string) (string, time.Time, error) {
+	var raw string
+	var scanned int64
+	err := s.db.QueryRowContext(ctx, `SELECT items_json, scanned_at_ms FROM machine_history WHERE machine_id = ?`, machineID).Scan(&raw, &scanned)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", time.Time{}, nil
+	}
+	return raw, fromMS(scanned), err
 }
