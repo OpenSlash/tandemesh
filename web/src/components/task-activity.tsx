@@ -164,7 +164,10 @@ function AssigneeText({ item, agentName, groupName }: { item: TaskActivityItem; 
 
 function EventLine({ item, agentName, groupName, className }: { item: TaskActivityItem; agentName: Named; groupName?: Named; className?: string }) {
   const { t } = useI18n()
-  const who = item.agentId ? <AgentName id={item.agentId} /> : item.actor
+  const { data: me } = useQuery({ queryKey: ['me'], queryFn: () => api.me() })
+  // Older entries name the user "human"; all of them are you.
+  const yours = item.actor === 'human' || (Boolean(me?.name) && item.actor === me?.name)
+  const who = item.agentId ? <AgentName id={item.agentId} /> : yours ? t('task.commentByYou') : item.actor
   return (
     <p className={className}>
       <span className="break-words text-[12px] text-muted">
