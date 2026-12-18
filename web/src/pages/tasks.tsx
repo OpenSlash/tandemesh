@@ -10,7 +10,6 @@ import { TaskExecutionState } from '../components/task-execution'
 import { TaskActivity } from '../components/task-activity'
 import { TaskTypeIcon } from '../components/task-type-icon'
 import { api, type Task } from '../lib/api'
-import { ExecutorSelect } from '../components/executor-select'
 import { useWorkspace } from '../lib/workspace'
 import { usePagedList } from '../lib/use-paged'
 import { cn, compactId } from '../lib/utils'
@@ -24,7 +23,7 @@ import { Picker, Select } from '../components/ui/select'
 import { Textarea } from '../components/ui/textarea'
 import { Drawer } from '../components/ui/drawer'
 import { TaskCommentBox } from '../components/task-comment-box'
-import { Assignees } from '../components/assignees'
+import { AssigneePanel, Assignees } from '../components/assignees'
 import { useAgentName } from '../lib/agent-label'
 import { AgentRuntimeIcon } from '../components/agent-name'
 import { SourceIcon, SourceName, useSourceName } from '../components/source'
@@ -849,15 +848,6 @@ function TaskDrawer({ id, onClose }: { id: string; onClose: () => void }) {
   const [extra, setExtra] = useState('')
   const task = data?.task
   const runs = data?.runs ?? []
-  // Choosing who runs the task is the assignment: automations triggered for
-  // this task and Start use it, so it is saved as soon as it changes.
-  const assign = useMutation({
-    mutationFn: (next: { agentId?: string; groupId?: string }) => api.assignTask(id, next),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['drawer-task', id] })
-      qc.invalidateQueries({ queryKey: ['tasks'] })
-    },
-  })
   const start = useMutation({
     mutationFn: async () => {
       if (group) return api.startGroupRun(id, { groupId: group, prompt: extra.trim() || undefined })
@@ -916,18 +906,7 @@ function TaskDrawer({ id, onClose }: { id: string; onClose: () => void }) {
         <PendingDecision taskId={id} />
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <ExecutorSelect
-          size="sm"
-          agents={agentsData?.items ?? []}
-          groups={groupsData?.items ?? []}
-          value={{ agentId: agent, groupId: group }}
-          emptyLabel={t('tasks.unassigned')}
-          onChange={(next) => {
-            setAgent(next.agentId ?? '')
-            setGroup(next.groupId ?? '')
-            assign.mutate(next)
-          }}
-        />
+        {task && <AssigneePanel inline task={task} agents={agentsData?.items ?? []} groups={groupsData?.items ?? []} />}
         <Button size="sm" variant="primary" disabled={(task?.activeRuns ?? 0) > 0 || summon.isPending || start.isPending} onClick={() => summon.mutate()}>
           {(task?.activeRuns ?? 0) > 0 ? t('tasks.summonRunning') : t('tasks.summonAgent')}
         </Button>

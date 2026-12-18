@@ -3,6 +3,10 @@ import { X } from 'lucide-react'
 import { useI18n } from '../../lib/i18n'
 import { cn } from '../../lib/utils'
 
+// Open drawers, newest last: Escape closes only the one on top, so a drawer
+// opened from another leaves the first open.
+const openDrawers: object[] = []
+
 export function Drawer({
   open,
   onOpenChange,
@@ -29,12 +33,17 @@ export function Drawer({
   close.current = onOpenChange
   useEffect(() => {
     if (!open) return
+    const self = {}
+    openDrawers.push(self)
     const onKey = (event: KeyboardEvent) => {
       // A dialog above the drawer takes the key first.
-      if (event.key === 'Escape' && !event.defaultPrevented) close.current(false)
+      if (event.key === 'Escape' && !event.defaultPrevented && openDrawers.at(-1) === self) close.current(false)
     }
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      openDrawers.splice(openDrawers.indexOf(self), 1)
+    }
   }, [open])
   if (!open) return null
   return (

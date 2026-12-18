@@ -62,6 +62,8 @@ export interface AttentionItem extends Attention {
 
 export interface Run {
   attention?: Attention
+  /** How much code the run changed; only on a task's runs. */
+  diffStat?: { files: number; additions: number; deletions: number }
   automationId?: string
   workspaceId?: string
   createdBy?: string

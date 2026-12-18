@@ -80,15 +80,17 @@ function parseDiff(raw: string): DiffFile[] {
   return files.filter((f) => f.lines.length > 0)
 }
 
-export function TaskDiffPanel({ taskId, runs }: { taskId: string; runs: Run[] }) {
+/**
+ * One run's code changes, with review comments on lines. Sending them hands
+ * the comments to the agent that made the changes.
+ */
+export function RunDiff({ taskId, run }: { taskId: string; run: Run }) {
   const { t } = useI18n()
   const qc = useQueryClient()
-  const run = [...runs].reverse().find((r) => r.status === 'succeeded' || r.status === 'running') ?? runs[runs.length - 1]
   const { data } = useQuery({
-    queryKey: ['run-diff', run?.id],
-    queryFn: () => api.runDiff(run!.id),
-    enabled: !!run?.id,
-    refetchInterval: 5000,
+    queryKey: ['run-diff', run.id],
+    queryFn: () => api.runDiff(run.id),
+    refetchInterval: run.status === 'running' ? 5000 : false,
   })
   const { data: notesData } = useQuery({
     queryKey: ['task-annotations', taskId],
@@ -96,19 +98,19 @@ export function TaskDiffPanel({ taskId, runs }: { taskId: string; runs: Run[] })
     refetchInterval: 5000,
   })
   const files = useMemo(() => parseDiff(data?.diff ?? ''), [data?.diff])
-  const annotations = notesData?.annotations ?? []
+  const annotations = (notesData?.annotations ?? []).filter((a) => a.runId === run.id)
   const [selected, setSelected] = useState<{ file: string; line: number; side: string } | null>(null)
   const [body, setBody] = useState('')
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
 
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: ['task-annotations', taskId] })
-    void qc.invalidateQueries({ queryKey: ['run-diff', run?.id] })
+    void qc.invalidateQueries({ queryKey: ['run-diff', run.id] })
   }
   const add = useMutation({
     mutationFn: () =>
       api.createAnnotation(taskId, {
-        runId: run?.id,
+        runId: run.id,
         filePath: selected!.file,
         line: selected!.line,
         side: selected!.side,
@@ -121,8 +123,12 @@ export function TaskDiffPanel({ taskId, runs }: { taskId: string; runs: Run[] })
     },
   })
   const send = useMutation({
-    mutationFn: () => api.sendAnnotations(taskId, { runId: run?.id }),
-    onSuccess: refresh,
+    mutationFn: () => api.sendAnnotations(taskId, { runId: run.id }),
+    onSuccess: () => {
+      refresh()
+      void qc.invalidateQueries({ queryKey: ['task', taskId] })
+      void qc.invalidateQueries({ queryKey: ['drawer-task', taskId] })
+    },
   })
   const resolve = useMutation({
     mutationFn: (id: string) => api.resolveAnnotation(id),
@@ -133,15 +139,10 @@ export function TaskDiffPanel({ taskId, runs }: { taskId: string; runs: Run[] })
   const byLine = (file: string, line: number, side: string): DiffAnnotation[] =>
     annotations.filter((a) => a.filePath === file && a.line === line && (a.side || 'new') === side)
 
-  if (!run) {
-    return <p className="text-[12px] text-muted">{t('diff.noRun')}</p>
-  }
-
   return (
-    <div className="rounded-lg border border-line bg-panel/40 p-4">
+    <div>
       <div className="flex items-center gap-2">
-        <h2 className="text-[11px] font-medium uppercase tracking-wider text-muted">{t('diff.title')}</h2>
-        <span className="font-mono text-[10px] text-muted/60">{run.id.slice(-10)}</span>
+        <span className="text-[11px] text-muted">{t('diff.hint')}</span>
         <span className="ml-auto text-[10px] text-muted">{openCount} {t('diff.open')}</span>
         <Button size="sm" variant="ghost" disabled={openCount === 0 || send.isPending} onClick={() => send.mutate()}>
           <Send className="h-3 w-3" /> {t('diff.send')}

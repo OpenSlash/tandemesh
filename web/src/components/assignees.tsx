@@ -1,11 +1,12 @@
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { UsersRound } from 'lucide-react'
-import { api, type Task } from '../lib/api'
+import { api, type Agent, type Group, type Task } from '../lib/api'
 import { useAgentName } from '../lib/agent-label'
 import { useI18n } from '../lib/i18n'
 import { cn } from '../lib/utils'
 import { AgentRuntimeIcon } from './agent-name'
 import { useSourceName } from './source'
+import { Select } from './ui/select'
 
 const FACE = 'relative inline-flex h-6 w-6 shrink-0 items-center justify-center text-[11px] font-semibold'
 
@@ -58,13 +59,15 @@ function PersonFace({ name, member, mine, title }: { name: string; member?: bool
  * given to here, and the agent or group that works on it. Each kind looks
  * different, so a person on the platform is never taken for an agent.
  */
-export function Assignees({ task, groupName }: { task: Task; groupName: (id: string) => string }) {
+type Face = { key: string; label: string; node: React.ReactNode }
+
+function useFaces(task: Task, groupName: (id: string) => string): Face[] {
   const { t } = useI18n()
   const agentName = useAgentName()
   const sourceName = useSourceName()
   const { data: me } = useQuery({ queryKey: ['me'], queryFn: () => api.me() })
   const local = task.origin === 'local' || task.provider === 'local'
-  const faces: { key: string; label: string; node: React.ReactNode }[] = []
+  const faces: Face[] = []
   if (task.assignee) {
     const mine = Boolean(me?.name) && task.assigneeMemberId === me?.name
     const who = mine ? t('task.commentByYou') : task.assignee
@@ -98,6 +101,12 @@ export function Assignees({ task, groupName }: { task: Task; groupName: (id: str
       ),
     })
   }
+  return faces
+}
+
+export function Assignees({ task, groupName }: { task: Task; groupName: (id: string) => string }) {
+  const { t } = useI18n()
+  const faces = useFaces(task, groupName)
   if (faces.length === 0) return <span className="text-muted/50">{t('tasks.unassigned')}</span>
   // Names show on hover; the faces alone keep the column narrow.
   return (
@@ -106,5 +115,94 @@ export function Assignees({ task, groupName }: { task: Task; groupName: (id: str
         <span key={face.key}>{face.node}</span>
       ))}
     </span>
+  )
+}
+
+/**
+ * Who has a task, with one way to change it. "Me" is the person: on the
+ * task's platform through your linked account, or here for a local task.
+ * An agent or group is who works on it in Tandemesh, and replaces the last.
+ */
+export function AssigneePanel({ task, agents, groups, inline, className }: { task: Task; agents: Agent[]; groups: Group[]; inline?: boolean; className?: string }) {
+  const { t } = useI18n()
+  const qc = useQueryClient()
+  const groupName = (id: string) => groups.find((g) => g.id === id)?.name ?? id
+  const faces = useFaces(task, groupName)
+  const { data: me } = useQuery({ queryKey: ['me'], queryFn: () => api.me() })
+  const local = task.origin === 'local' || task.provider === 'local'
+  const mine = Boolean(me?.name) && task.assigneeMemberId === me?.name
+  const assign = useMutation({
+    mutationFn: async (choice: string) => {
+      const [kind, ...rest] = choice.split(':')
+      const id = rest.join(':')
+      if (kind === 'me') {
+        const name = me?.name ?? ''
+        if (local) await api.assignLocalMember(task.id, name, name, false)
+        else await api.assignTaskMember(task.id, name)
+      } else if (kind === 'agent') await api.assignTask(task.id, { agentId: id })
+      else if (kind === 'group') await api.assignTask(task.id, { groupId: id })
+    },
+    onSuccess: () => {
+      for (const key of ['task', 'drawer-task', 'task-activity']) qc.invalidateQueries({ queryKey: [key, task.id] })
+      qc.invalidateQueries({ queryKey: ['tasks'] })
+    },
+  })
+  const workers = agents.filter((a) => !a.role)
+  const picker = (
+      <Select
+        size="sm"
+        className={inline ? undefined : 'mt-2 w-full max-w-none'}
+        value=""
+        onChange={(choice) => choice && assign.mutate(choice)}
+      >
+        <option value="">{assign.isPending ? t('common.loading') : t('tasks.assignTo')}</option>
+        {me?.name && !mine && <option value="me">{t('tasks.ownerMe')}</option>}
+        {workers.length > 0 && (
+          <optgroup label={t('tasks.agent')}>
+            {workers.map((a) => (
+              <option key={a.id} value={`agent:${a.id}`} disabled={task.assigneeAgentId === a.id}>
+                {a.name}
+              </option>
+            ))}
+          </optgroup>
+        )}
+        {groups.length > 0 && (
+          <optgroup label={t('tasks.group')}>
+            {groups.map((g) => (
+              <option key={g.id} value={`group:${g.id}`} disabled={task.assigneeGroupId === g.id}>
+                {g.name}
+              </option>
+            ))}
+          </optgroup>
+        )}
+      </Select>
+  )
+  const error = assign.error && <p className="text-[10.5px] text-err">{String(assign.error.message)}</p>
+  if (inline) {
+    return (
+      <span className={cn('inline-flex items-center gap-2', className)}>
+        <Assignees task={task} groupName={groupName} />
+        {picker}
+        {error}
+      </span>
+    )
+  }
+  return (
+    <div className={className}>
+      {faces.length === 0 ? (
+        <p className="text-[12px] text-muted/60">{t('tasks.unassigned')}</p>
+      ) : (
+        <ul className="space-y-1.5">
+          {faces.map((face) => (
+            <li key={face.key} className="flex min-w-0 items-center gap-2 text-[12px]">
+              {face.node}
+              <span className="truncate">{face.label}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {picker}
+      {error}
+    </div>
   )
 }

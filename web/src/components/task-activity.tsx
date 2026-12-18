@@ -1,13 +1,17 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
-import { Check, ChevronDown, ChevronRight, Copy } from 'lucide-react'
-import { api, type ExternalComment, type Run, type TaskActivityItem } from '../lib/api'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Check, ChevronDown, ChevronRight, Copy, FileDiff, GitBranch } from 'lucide-react'
+import { api, type ExternalComment, type Run, type TaskActivityItem, type Worktree } from '../lib/api'
 import { useI18n, type TFunction, formatDateTime } from '../lib/i18n'
 import { Markdown } from './markdown'
 import { StatusBadge, roleLabel, statusLabel } from './status'
 import { AgentName } from './agent-name'
 import { SourceName } from './source'
+import { resolutionText } from './task-execution-panel'
+import { RunDiff } from './task-diff-panel'
+import { Drawer } from './ui/drawer'
+import { Button } from './ui/button'
 
 const DONE = ['succeeded', 'failed', 'cancelled']
 
@@ -55,6 +59,12 @@ export function TaskActivity({ taskId, runs, agentName, groupName, provider, ord
     enabled: Boolean(provider),
     refetchInterval: 15000,
   })
+  const { data: worktreeData } = useQuery({
+    queryKey: ['task-worktrees', taskId],
+    queryFn: () => api.worktrees({ taskId }),
+    refetchInterval: 15000,
+  })
+  const worktrees = new Map((worktreeData?.worktrees ?? []).map((w) => [w.runId, w]))
   const items = data?.items ?? []
   const events = items.filter((item) => NOTED.has(item.type))
   const newest = runs.reduce<Run | undefined>((a, b) => (a && a.createdAt > b.createdAt ? a : b), undefined)
@@ -96,7 +106,9 @@ export function TaskActivity({ taskId, runs, agentName, groupName, provider, ord
         row.kind === 'run' ? (
           <RunEntry
             key={row.run.id}
+            taskId={taskId}
             run={row.run}
+            worktree={worktrees.get(row.run.id)}
             agentName={agentName}
             events={events.filter((e) => e.runId === row.run.id)}
             startedBy={startedBy.get(row.run.id)}
@@ -183,8 +195,11 @@ function EventLine({ item, agentName, groupName, className }: { item: TaskActivi
 }
 
 /** One run: what the agent answered, with the steps it took folded away. */
-function RunEntry({ run, agentName, events, startOpen, startedBy }: {
+function RunEntry({ taskId, run, worktree, agentName, events, startOpen, startedBy }: {
+  taskId: string
   run: Run
+  /** Where the run worked, when it had a worktree of its own. */
+  worktree?: Worktree
   agentName: Named
   events: TaskActivityItem[]
   startOpen: boolean
@@ -193,7 +208,10 @@ function RunEntry({ run, agentName, events, startOpen, startedBy }: {
 }) {
   const { t } = useI18n()
   const [chosen, setChosen] = useState<boolean>()
+  const [diffOpen, setDiffOpen] = useState(false)
+  const [stepsOpen, setStepsOpen] = useState(false)
   const open = chosen ?? startOpen
+  const stat = run.diffStat
   const { data } = useQuery({
     // A finished run's transcript differs from its last one while running.
     queryKey: ['run-transcript', run.id, run.status],
@@ -221,21 +239,43 @@ function RunEntry({ run, agentName, events, startOpen, startedBy }: {
           <span className="shrink-0 text-[10.5px] text-muted/70">{formatDateTime(run.createdAt)}</span>
           {startedBy && <span className="truncate text-[10.5px] text-muted/70">{t('task.startedBy', { who: startedBy === 'me' ? t('task.commentByYou') : startedBy })}</span>}
         </button>
+        {stat && (
+          <button
+            className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[10.5px] text-muted hover:bg-panel2 hover:text-fg"
+            title={t('diff.view')}
+            onClick={() => setDiffOpen(true)}
+          >
+            <FileDiff className="h-3 w-3" />
+            {t('diff.files', { count: stat.files })}
+            <span className="text-ok">+{stat.additions}</span>
+            <span className="text-err">−{stat.deletions}</span>
+          </button>
+        )}
         <StatusBadge status={run.status} />
         <Link to={`/runs/${run.id}`} className="shrink-0 text-[11px] text-accent2 hover:underline">{t('task.openRun')}</Link>
       </div>
       {open && (
         <div className="mt-2 space-y-2 pl-5 text-[12px]">
           {events.map((e, i) => <EventLine key={i} item={e} agentName={agentName} />)}
+          {worktree && <WorktreeLine worktree={worktree} taskId={taskId} />}
           {run.errorMessage && <p className="break-words text-err">{run.errorMessage}</p>}
           {(tools.length > 0 || thoughts) && (
-            <details className="text-muted">
-              <summary className="cursor-pointer text-[11px]">{t('task.steps', { count: tools.length })}</summary>
-              <div className="mt-1 max-h-72 space-y-1 overflow-y-auto">
-                {tools.map((b) => <p key={b.seq} className="truncate font-mono text-[10.5px]" title={b.text}>{b.text}</p>)}
-                {thoughts && <Markdown className="text-[11px] italic text-muted">{thoughts}</Markdown>}
-              </div>
-            </details>
+            <div className="text-muted">
+              <button
+                className="inline-flex items-center gap-1 text-[11px] hover:text-fg"
+                aria-expanded={stepsOpen}
+                onClick={() => setStepsOpen(!stepsOpen)}
+              >
+                {stepsOpen ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
+                {t('task.steps', { count: tools.length })}
+              </button>
+              {stepsOpen && (
+                <div className="mt-1 max-h-72 space-y-1 overflow-y-auto pl-4">
+                  {tools.map((b) => <p key={b.seq} className="truncate font-mono text-[10.5px]" title={b.text}>{b.text}</p>)}
+                  {thoughts && <Markdown className="text-[11px] italic text-muted">{thoughts}</Markdown>}
+                </div>
+              )}
+            </div>
           )}
           {answer ? (
             <div className="group">
@@ -249,6 +289,42 @@ function RunEntry({ run, agentName, events, startOpen, startedBy }: {
           )}
         </div>
       )}
+      {stat && (
+        <Drawer
+          open={diffOpen}
+          onOpenChange={setDiffOpen}
+          className="w-[920px]"
+          title={<>{t('diff.title')} · <AgentName id={run.agentId} /></>}
+          description={<>{formatDateTime(run.createdAt)} · {t('diff.files', { count: stat.files })} <span className="text-ok">+{stat.additions}</span> <span className="text-err">−{stat.deletions}</span></>}
+        >
+          <RunDiff taskId={taskId} run={run} />
+        </Drawer>
+      )}
+    </div>
+  )
+}
+
+/** The worktree a run worked in: its branch, and freeing it once it is done with. */
+function WorktreeLine({ worktree, taskId }: { worktree: Worktree; taskId: string }) {
+  const { t } = useI18n()
+  const qc = useQueryClient()
+  const refresh = () => void qc.invalidateQueries({ queryKey: ['task-worktrees', taskId] })
+  const archive = useMutation({ mutationFn: () => api.archiveWorktree(worktree.id), onSuccess: refresh })
+  const cleanup = useMutation({ mutationFn: () => api.cleanupWorktree(worktree.id), onSuccess: refresh })
+  const archived = worktree.status === 'archived'
+  return (
+    <div className="flex items-center gap-2 text-[11px] text-muted">
+      <GitBranch className="h-3.5 w-3.5 shrink-0" />
+      <span className="truncate font-mono" title={worktree.path}>{worktree.branch}</span>
+      <span className="shrink-0 text-muted/70">{worktree.status}</span>
+      <span className="ml-auto flex shrink-0 gap-1">
+        {!archived && (
+          <Button size="sm" variant="ghost" disabled={archive.isPending} onClick={() => archive.mutate()}>{t('task.archiveWorktree')}</Button>
+        )}
+        {archived && (
+          <Button size="sm" variant="ghost" disabled={cleanup.isPending} onClick={() => cleanup.mutate()}>{t('task.cleanupWorktree')}</Button>
+        )}
+      </span>
     </div>
   )
 }
@@ -301,6 +377,8 @@ function eventText(item: TaskActivityItem, t: TFunction, agentName: Named): stri
       return p.reason === 'agent_idle' ? t('act.agentIdle') : ''
     case 'task.gate.created':
       return String(p.question ?? '').split('\n')[0]
+    case 'task.gate.resolved':
+      return resolutionText(String(p.resolution ?? ''), t).split('\n')[0]
     default:
       return ''
   }

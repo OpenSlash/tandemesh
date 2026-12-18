@@ -8,6 +8,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowDownUp, ArrowLeft, ExternalLink, Play, Trash2, Users } from 'lucide-react'
 import { allPages, api, hasFeature } from '../lib/api'
 import { ExecutorSelect } from '../components/executor-select'
+import { AssigneePanel } from '../components/assignees'
 import { GroupRunCard } from '../components/group-run-card'
 import { rememberTask } from '../lib/recent'
 import { useI18n, formatDateTime } from '../lib/i18n'
@@ -15,17 +16,14 @@ import { cn, compactId } from '../lib/utils'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { Dialog, DialogContent, DialogTrigger } from '../components/ui/dialog'
-import { PendingDecision, TaskExecutionPanel } from '../components/task-execution-panel'
-import { TaskDiffPanel } from '../components/task-diff-panel'
-import { Fold } from '../components/fold'
+import { PendingDecision } from '../components/task-execution-panel'
 import { Markdown } from '../components/markdown'
 import { TaskSessionsPanel } from '../components/task-sessions-panel'
 import { Select } from '../components/ui/select'
 import { confirmAction } from '../components/ui/ask'
-import { Checkbox } from '../components/ui/checkbox'
 import { Textarea } from '../components/ui/textarea'
 import { useAgentName } from '../lib/agent-label'
-import { AgentName, AgentSelect } from '../components/agent-name'
+import { AgentSelect } from '../components/agent-name'
 import { SourceName, useSourceName } from '../components/source'
 import { useWorkspace } from '../lib/workspace'
 import { ITERATIONS } from '../lib/features'
@@ -68,13 +66,6 @@ export default function TaskDetailPage() {
   const { data: me } = useQuery({
     queryKey: ['me'],
     queryFn: () => api.me(),
-  })
-  const [assignRun, setAssignRun] = useState(false)
-  const assignTaskMember = useMutation({
-    mutationFn: () => task?.origin === 'local'
-      ? api.assignLocalMember(id, me?.name ?? '', me?.name ?? '', assignRun)
-      : api.assignTaskMember(id, me?.name ?? ''),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['task', id] }),
   })
   const [fieldDrafts, setFieldDrafts] = useState<Record<string, string>>({})
   const [customDrafts, setCustomDrafts] = useState<Record<string, string>>({})
@@ -313,29 +304,6 @@ export default function TaskDetailPage() {
   const sourceLabel = useSourceName()
   const sourceProjectName = task?.instanceName || task?.instance || ''
   const workspaceName = workspaces.find((workspace) => workspace.id === task?.workspaceId)?.name ?? ''
-  // There is one member: you. Assigning goes to your identity on the task's
-  // platform, or keeps a local task with you.
-  const memberAssignment = task && me?.name ? (
-    <>
-      <div className="flex items-center gap-1.5">
-        {isLocalTask && (
-          <label className="flex items-center gap-1 text-[10.5px] text-muted">
-            <Checkbox checked={assignRun} onChange={setAssignRun} />
-            {t('task.assignAndStart')}
-          </label>
-        )}
-        <Button
-          size="sm"
-          variant="ghost"
-          disabled={assignTaskMember.isPending || (isLocalTask && task.assigneeMemberId === me.name)}
-          onClick={() => assignTaskMember.mutate()}
-        >
-          {t('task.assignToMe')}
-        </Button>
-      </div>
-      {assignTaskMember.error && <p className="text-[10.5px] text-err">{String(assignTaskMember.error.message)}</p>}
-    </>
-  ) : null
   const composerBox = task ? (
     <TaskCommentBox
       task={task}
@@ -362,15 +330,6 @@ export default function TaskDetailPage() {
                 <SourceName source={task.provider} />
                 <span>·</span>
                 <span className="font-mono">{task.workId}</span>
-                <span className="rounded bg-accent/10 px-1.5 py-0.5 text-[10.5px] text-accent2">
-                  {t('tasks.localAssignShort')}{task.assigneeGroupId
-                    ? groups.find((g) => g.id === task.assigneeGroupId)?.name ?? compactId(task.assigneeGroupId, 8)
-                    : task.assigneeAgentId
-                      ? <AgentName id={task.assigneeAgentId} />
-                      : isLocalTask && task.assigneeMemberId
-                        ? task.assignee || task.assigneeMemberId
-                        : t('tasks.unassigned')}
-                </span>
                 <Select
                   size="sm"
                   value={task.status}
@@ -633,47 +592,6 @@ export default function TaskDetailPage() {
                 <h2 className="text-[12px] font-semibold text-fg/80">{t('task.zoneWork')}</h2>
                 <GroupRunCard taskId={id} groups={groups} />
 
-                <div className="rounded-lg border border-line bg-panel/40 p-4">
-                  <h2 className="text-[11px] font-medium uppercase tracking-wider text-muted">
-                    {t('task.teamNotes')}
-                  </h2>
-                  <p className="mt-1 text-[11px] text-muted/70">{t('task.teamNotesHint')}</p>
-                  <div className="mt-2 space-y-2">
-                    {(notes?.items ?? []).map((note) => (
-                      <div key={note.id} className="rounded border border-line2/60 px-2 py-1.5">
-                        <div className="flex gap-2 text-[10.5px] text-muted">
-                          <span>{note.author}</span>
-                          <span>{formatDateTime(note.createdAt)}</span>
-                        </div>
-                        <Markdown className="mt-0.5 text-[12px]">{note.body}</Markdown>
-                      </div>
-                    ))}
-                    {(notes?.items ?? []).length === 0 && (
-                      <p className="text-[11.5px] text-muted">{t('task.noNotes')}</p>
-                    )}
-                  </div>
-                  <form
-                    className="mt-2 flex gap-2"
-                    onSubmit={(e) => {
-                      e.preventDefault()
-                      if (noteBody.trim()) addNote.mutate()
-                    }}
-                  >
-                    <Input
-                      value={noteBody}
-                      onChange={(e) => setNoteBody(e.target.value)}
-                      placeholder={t('task.notePlaceholder')}
-                    />
-                    <Button type="submit" variant="ghost" disabled={!noteBody.trim() || addNote.isPending}>
-                      {t('common.add')}
-                    </Button>
-                  </form>
-                </div>
-
-                <Fold title={t('task.foldDiff')} hint={t('task.foldDiffHint')}>
-                  <TaskDiffPanel taskId={id} runs={runs} />
-                </Fold>
-
                 {hasCodeHost && (
                   <>
                     <div className="rounded-lg border border-line bg-panel/40 p-4">
@@ -747,43 +665,79 @@ export default function TaskDetailPage() {
                   </>
                 )}
 
-                <Fold title={t('task.foldExec')} hint={t('task.foldExecHint')}>
-                  <TaskExecutionPanel taskId={id} runs={runs} executionState={task.executionState} />
-
-                  {pipeline && (
-                    <div className="rounded-lg border border-line bg-panel/40 p-3">
-                      <div className="flex items-center gap-2">
-                        <span className="text-[11px] font-medium uppercase tracking-wider text-muted">{t('task.pipeline')}</span>
-                        <span className="rounded bg-panel2 px-1.5 py-0.5 text-[10px]">{pipeline.status || '—'}</span>
-                        {pipeline.ref && <span className="font-mono text-[10.5px] text-muted">{pipeline.ref}</span>}
-                        {pipeline.url && (
-                          <a href={pipeline.url} target="_blank" rel="noreferrer" className="ml-auto text-muted hover:text-fg">
-                            <ExternalLink className="h-3.5 w-3.5" />
-                          </a>
-                        )}
-                      </div>
-                      {pipeline.sha && <p className="mt-1 font-mono text-[10.5px] text-muted">{pipeline.sha.slice(0, 8)}</p>}
-                      {pipelineFollowups.length > 0 && (
-                        <div className="mt-1 flex flex-wrap items-center gap-2 text-[10.5px] text-muted">
-                          <span>{t('task.pipelineRepairs', { count: pipelineFollowups.length })}</span>
-                          {pipelineFollowups.slice(0, 3).map((item, index) => {
-                            const runId = typeof item.payload?.runId === 'string' ? item.payload.runId : ''
-                            return runId ? (
-                              <Link key={`${runId}-${index}`} to={`/runs/${runId}`} className="text-accent2 hover:underline">
-                                {compactId(runId, 8)}
-                              </Link>
-                            ) : null
-                          })}
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </Fold>
 
               </section>
             </div>
 
             <aside className="space-y-4">
+              <div className="rounded-lg border border-line bg-panel/40 p-3">
+                <h2 className="text-[11px] font-medium uppercase tracking-wider text-muted">{t('meta.assignee')}</h2>
+                <AssigneePanel className="mt-2" task={task} agents={agents} groups={groups} />
+              </div>
+              <div className="rounded-lg border border-line bg-panel/40 p-3">
+                <h2 className="text-[11px] font-medium uppercase tracking-wider text-muted">
+                  {t('task.teamNotes')}
+                </h2>
+                <p className="mt-1 text-[11px] text-muted/70">{t('task.teamNotesHint')}</p>
+                <div className="mt-2 max-h-80 space-y-2 overflow-y-auto">
+                  {(notes?.items ?? []).map((note) => (
+                    <div key={note.id} className="rounded border border-line2/60 px-2 py-1.5">
+                      <div className="flex gap-2 text-[10.5px] text-muted">
+                        <span>{note.author}</span>
+                        <span>{formatDateTime(note.createdAt)}</span>
+                      </div>
+                      <Markdown className="mt-0.5 text-[12px]">{note.body}</Markdown>
+                    </div>
+                  ))}
+                  {(notes?.items ?? []).length === 0 && (
+                    <p className="text-[11.5px] text-muted">{t('task.noNotes')}</p>
+                  )}
+                </div>
+                <form
+                  className="mt-2 flex gap-2"
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    if (noteBody.trim()) addNote.mutate()
+                  }}
+                >
+                  <Input
+                    value={noteBody}
+                    onChange={(e) => setNoteBody(e.target.value)}
+                    placeholder={t('task.notePlaceholder')}
+                  />
+                  <Button type="submit" variant="ghost" disabled={!noteBody.trim() || addNote.isPending}>
+                    {t('common.add')}
+                  </Button>
+                </form>
+              </div>
+              {pipeline && (
+                <div className="rounded-lg border border-line bg-panel/40 p-3">
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] font-medium uppercase tracking-wider text-muted">{t('task.pipeline')}</span>
+                    <span className="rounded bg-panel2 px-1.5 py-0.5 text-[10px]">{pipeline.status || '—'}</span>
+                    {pipeline.ref && <span className="font-mono text-[10.5px] text-muted">{pipeline.ref}</span>}
+                    {pipeline.url && (
+                      <a href={pipeline.url} target="_blank" rel="noreferrer" className="ml-auto text-muted hover:text-fg">
+                        <ExternalLink className="h-3.5 w-3.5" />
+                      </a>
+                    )}
+                  </div>
+                  {pipeline.sha && <p className="mt-1 font-mono text-[10.5px] text-muted">{pipeline.sha.slice(0, 8)}</p>}
+                  {pipelineFollowups.length > 0 && (
+                    <div className="mt-1 flex flex-wrap items-center gap-2 text-[10.5px] text-muted">
+                      <span>{t('task.pipelineRepairs', { count: pipelineFollowups.length })}</span>
+                      {pipelineFollowups.slice(0, 3).map((item, index) => {
+                        const runId = typeof item.payload?.runId === 'string' ? item.payload.runId : ''
+                        return runId ? (
+                          <Link key={`${runId}-${index}`} to={`/runs/${runId}`} className="text-accent2 hover:underline">
+                            {compactId(runId, 8)}
+                          </Link>
+                        ) : null
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
               <div className="rounded-lg border border-line bg-panel/40 p-3">
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="text-[11px] font-medium uppercase tracking-wider text-muted">
@@ -813,8 +767,6 @@ export default function TaskDetailPage() {
                   <Meta label={t('meta.type')} value={task.workType} />
                   <Meta label={t('meta.id')} value={task.workId} mono />
                   {!isLocalTask && <Meta label={t('meta.author')} value={task.author || '—'} />}
-                  {!isLocalTask && <Meta label={t('meta.assignee')} value={task.assignee || '—'} />}
-                  {!isLocalTask && memberAssignment}
                   {can('fields.catalog') && can('fields.update') && fieldSchema.length > 0 && (
                     <div className="flex flex-wrap items-center gap-1.5">
                       {fieldSchema.map((field) => {
@@ -948,8 +900,6 @@ export default function TaskDetailPage() {
                       value={<span title={task.workspaceId}>{workspaceName}</span>}
                     />
                   )}
-                  {isLocalTask && <Meta label={t('meta.assignee')} value={task.assignee || '—'} />}
-                  {isLocalTask && memberAssignment}
                   <Meta
                     label={t('meta.runs')}
                     value={t('tasks.runsSummary', {
