@@ -54,6 +54,10 @@ Most agents also need you to sign in once in their own CLI (for example run `cla
    the comment: it goes on in the session where it did the earlier work, so it still knows what
    it found. For a task from a platform, tick **Also post to …** to post the comment there too.
    **Open in …** beside the source opens the original task on its platform.
+   A run that changed code shows how much beside its status, such as **3 files +42 −7**; click it
+   to read the diff. Click a line to comment on it, then **Send to Agent** to have the agent that
+   made the change address the comments. Under an opened run you can also archive its worktree,
+   then delete it from the machine.
 
 In the task list, **Status** is the task's state on its platform, and **Execution** is where the
 agents are: what the task waits on you for, or the machine it runs on and for how long. Click it
@@ -61,9 +65,14 @@ to go there. **Columns** chooses what the list shows, such as labels or the late
 platform has tasks from several projects, **Source** lists each project under it, so you can
 show one; a saved view keeps the source and project too.
 
-**Assignee** shows everyone who has the task: the person on its platform, with the platform's
-icon on their face, and the agent or group working on it in Tandemesh. Filter it by **Me** (assigned
-to you here or on the platform), **Unassigned** (no one at all), or one agent or group.
+**Assignee** shows everyone who has the task: the person responsible, as a round face, and the
+agent or group working on it in Tandemesh, as a square. Hover a face for the name. Filter it by
+**Me** (assigned to you here or on the platform), **Unassigned** (no one at all), or one agent or
+group.
+
+On a task's page, and in the side panel, **Assign…** changes either. **Me** makes you the person
+responsible: on the platform, through your linked account, or here for a task you created. An
+agent or group replaces the one working on it.
 
 A task you created can be deleted from its page, with its notes, comments, decisions and group
 runs; its runs stay in the history. A task synced from a tracker is closed there instead.
