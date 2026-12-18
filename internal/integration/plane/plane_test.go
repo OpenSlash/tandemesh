@@ -143,3 +143,16 @@ func TestOutboundCommentRendersMarkdown(t *testing.T) {
 	}
 }
 
+// Plane sends the workspace slug beside the issue and the workspace's UUID
+// in it; the project must still resolve to the slug its binding uses.
+func TestWebhookUsesTheWorkspaceSlugBesideTheIssue(t *testing.T) {
+	a := &Adapter{}
+	body := []byte(`{"event":"issue","action":"updated","webhook_id":"wh-1","workspace_id":"c47d","workspace_slug":"acme","data":{"id":"issue-1","name":"Fix it","project":"proj-1","workspace":"c47d","updated_at":"2026-01-01T00:00:00Z"}}`)
+	work, _, _, _, err := a.Normalize(integration.Event{Raw: body})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if work.Instance != "acme/proj-1" {
+		t.Fatalf("instance = %q, want acme/proj-1", work.Instance)
+	}
+}

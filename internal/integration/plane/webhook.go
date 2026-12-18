@@ -16,12 +16,15 @@ import (
 )
 
 type webhookPayload struct {
-	Event       string          `json:"event"`
-	Action      string          `json:"action"`
-	WebhookID   string          `json:"webhook_id"`
-	WorkspaceID string          `json:"workspace_id"`
-	Data        json.RawMessage `json:"data"`
-	Activity    struct {
+	Event       string `json:"event"`
+	Action      string `json:"action"`
+	WebhookID   string `json:"webhook_id"`
+	WorkspaceID string `json:"workspace_id"`
+	// Plane puts the workspace's slug beside the issue, not in it; the
+	// issue's own workspace field is its UUID, which no binding uses.
+	WorkspaceSlug string          `json:"workspace_slug"`
+	Data          json.RawMessage `json:"data"`
+	Activity      struct {
 		Field     string `json:"field"`
 		FieldName string `json:"field_name"`
 		Actor     struct {
@@ -169,6 +172,9 @@ func (a *Adapter) Normalize(ev integration.Event) (domain.WorkRef, domain.Snapsh
 		return domain.WorkRef{}, domain.Snapshot{}, "", "", err
 	}
 	slug := issue.WorkspaceSlug
+	if slug == "" {
+		slug = p.WorkspaceSlug
+	}
 	if slug == "" {
 		slug = issue.Workspace
 	}
