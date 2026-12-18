@@ -1370,6 +1370,9 @@ paths:
                     Credential fields the provider marks editable (`edit`), such as
                     Slack's app-level token (appToken). An empty value keeps the
                     stored one; values are never returned.
+                webhookSecret:
+                  type: string
+                  description: The secret webhooks are verified with, for a webhook added on the platform by hand. Empty keeps the stored one; it is never returned.
       responses:
         "200": { description: The updated connection }
         "400": { description: A field the provider does not declare }

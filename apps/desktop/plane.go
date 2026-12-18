@@ -145,6 +145,9 @@ func startLocalPlane(secrets planeSecrets, ts tailscaleSetting) (*localPlane, er
 		if ts.Hostname != "" {
 			cmd.Env = append(cmd.Env, "TANDEMESH_TAILSCALE_HOSTNAME="+ts.Hostname)
 		}
+		if ts.Funnel {
+			cmd.Env = append(cmd.Env, "TANDEMESH_TAILSCALE_FUNNEL=on")
+		}
 	}
 	output := &lastOutput{}
 	cmd.Stdout, cmd.Stderr = output, output

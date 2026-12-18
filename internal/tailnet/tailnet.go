@@ -35,6 +35,10 @@ type Config struct {
 	// HTTP on port 80. The certificate publishes the hostname in Certificate
 	// Transparency logs, so it is opt-in.
 	HTTPS bool
+	// Funnel opens the webhook paths, and only those, to the internet
+	// through Tailscale Funnel, so platforms can deliver webhooks to a plane
+	// on a laptop. Deliveries must be signed.
+	Funnel bool
 }
 
 // Node states reported by Status.
@@ -61,6 +65,10 @@ type Status struct {
 	ControlURL string `json:"controlUrl,omitempty"`
 	HTTPS      bool   `json:"https"`
 	Error      string `json:"error,omitempty"`
+	// FunnelURL is the public address webhooks reach the plane at, once
+	// Funnel is open; FunnelError says why it is not.
+	FunnelURL   string `json:"funnelUrl,omitempty"`
+	FunnelError string `json:"funnelError,omitempty"`
 }
 
 // Node is a running embedded node. A nil *Node reports StateOff.
@@ -70,6 +78,11 @@ type Node struct {
 	http   *http.Server
 	mu     sync.Mutex
 	failed error
+	// funnel is the public address once Funnel listens; funnelErr is why it
+	// does not.
+	funnel    string
+	funnelErr error
+	funnelSrv *http.Server
 	// dial reaches tailnet addresses; tests replace it.
 	dial func(ctx context.Context, network, addr string) (net.Conn, error)
 	log  *slog.Logger
@@ -129,7 +142,73 @@ func Start(cfg Config, handler http.Handler, log *slog.Logger) (*Node, error) {
 			n.mu.Unlock()
 		}
 	}()
+	if cfg.Funnel {
+		// Funnel waits until the node is signed in, so it opens in the
+		// background; Status reports how it went.
+		go n.openFunnel(handler, log)
+	}
 	return n, nil
+}
+
+// WebhookPrefix is the only path the internet reaches through Funnel.
+const WebhookPrefix = "/webhooks/"
+
+type funnelKey struct{}
+
+// ViaFunnel says whether a request came from the internet through Funnel,
+// where only signed webhooks are accepted.
+func ViaFunnel(ctx context.Context) bool {
+	via, _ := ctx.Value(funnelKey{}).(bool)
+	return via
+}
+
+// FunnelOnlyWebhooks serves webhook deliveries from the internet and
+// nothing else: the console and the API stay on the tailnet and this
+// computer.
+func FunnelOnlyWebhooks(handler http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || !strings.HasPrefix(r.URL.Path, WebhookPrefix) {
+			http.NotFound(w, r)
+			return
+		}
+		handler.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), funnelKey{}, true)))
+	})
+}
+
+func (n *Node) openFunnel(handler http.Handler, log *slog.Logger) {
+	ln, err := n.srv.ListenFunnel("tcp", ":443", tsnet.FunnelOnly())
+	if err != nil {
+		log.Warn("tailscale funnel", "err", err)
+		n.mu.Lock()
+		n.funnelErr = err
+		n.mu.Unlock()
+		return
+	}
+	domain := ""
+	if domains := n.srv.CertDomains(); len(domains) > 0 {
+		domain = domains[0]
+	}
+	srv := &http.Server{Handler: FunnelOnlyWebhooks(handler), ReadHeaderTimeout: 5 * time.Second}
+	n.mu.Lock()
+	n.funnel, n.funnelSrv = "https://"+domain, srv
+	n.mu.Unlock()
+	log.Info("tailscale funnel open", "url", "https://"+domain)
+	if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		log.Error("tailscale funnel serve", "err", err)
+		n.mu.Lock()
+		n.funnel, n.funnelErr = "", err
+		n.mu.Unlock()
+	}
+}
+
+// FunnelURL is the public address webhooks reach the plane at, or "".
+func (n *Node) FunnelURL() string {
+	if n == nil {
+		return ""
+	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.funnel
 }
 
 // Join brings up a node that only dials out, and waits until it is on the
@@ -214,6 +293,10 @@ func (n *Node) Status(ctx context.Context) Status {
 	out := Status{State: StateStarting, Hostname: n.cfg.Hostname, ControlURL: n.cfg.ControlURL, HTTPS: n.cfg.HTTPS}
 	n.mu.Lock()
 	failed := n.failed
+	out.FunnelURL = n.funnel
+	if n.funnelErr != nil {
+		out.FunnelError = n.funnelErr.Error()
+	}
 	n.mu.Unlock()
 	if failed != nil {
 		out.State, out.Error = StateError, failed.Error()
@@ -318,6 +401,12 @@ func (n *Node) Close() error {
 	defer cancel()
 	if n.http != nil {
 		_ = n.http.Shutdown(ctx) // the node closes next; a slow client must not hold it open
+	}
+	n.mu.Lock()
+	funnel := n.funnelSrv
+	n.mu.Unlock()
+	if funnel != nil {
+		_ = funnel.Shutdown(ctx) // as above
 	}
 	return n.srv.Close()
 }

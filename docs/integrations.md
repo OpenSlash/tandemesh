@@ -66,6 +66,17 @@ Where the platform can reach your plane, Tandemesh registers a signed webhook so
 arrive at once. A plane on your computer usually cannot be reached, so it syncs on a schedule
 instead: every five minutes by default, or `TANDEMESH_SYNC_INTERVAL` on a server.
 
+A plane on your computer can still take webhooks through Tailscale Funnel. In **Settings →
+Plane**, turn on Tailscale, sign in, then turn on **Receive webhooks through Funnel**; the
+plane restarts and shows its webhook address (`https://<name>.<tailnet>.ts.net`). Register
+the webhook again on each connection. Funnel opens only the webhook paths to the internet:
+the console and the API stay on this computer and your tailnet, and deliveries through Funnel
+must be signed. Funnel needs HTTPS enabled under **DNS** in the Tailscale admin console and
+the `funnel` attribute for the device under **Access controls** (new tailnets have it for every
+member). Sync keeps running as a fallback, so changes made while the computer sleeps still
+arrive, and an event seen both ways runs once. Plane does not send comment webhooks, so
+comments still arrive by sync.
+
 Sync is also a fallback for automation triggers: issue events seen by polling start the same
 issue automations as webhooks, deduplicated by the work revision. Comments are polled on every
 platform and deduplicated by comment id, so a command delivered by both webhook and sync runs

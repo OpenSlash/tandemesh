@@ -39,6 +39,9 @@ type tailscaleSetting struct {
 	ControlURL string `json:"controlUrl,omitempty"`
 	// Hostname names the node on the tailnet; empty means tandemesh-<host>.
 	Hostname string `json:"hostname,omitempty"`
+	// Funnel opens the plane's webhook paths to the internet, so platforms
+	// can deliver webhooks to it.
+	Funnel bool `json:"funnel,omitempty"`
 }
 
 const planeConfigFile = "plane.json"

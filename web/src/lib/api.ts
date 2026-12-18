@@ -1234,6 +1234,10 @@ export interface TailscaleStatus {
   controlUrl?: string
   https: boolean
   error?: string
+  /** Where platforms deliver webhooks once Funnel is open. */
+  funnelUrl?: string
+  /** Why Funnel is not open, such as missing permission on the tailnet. */
+  funnelError?: string
 }
 
 export interface MobileDevice {
@@ -1897,7 +1901,7 @@ export const api = {
       headers: JSON_HEADERS,
       body: JSON.stringify(body),
     }),
-  patchConnection: (id: string, body: { name?: string; baseUrl?: string; instance?: string; enabled?: boolean; fields?: Record<string, string> }) =>
+  patchConnection: (id: string, body: { name?: string; baseUrl?: string; instance?: string; enabled?: boolean; fields?: Record<string, string>; webhookSecret?: string }) =>
     request<{ connection: Connection }>(`/api/v1/connections/${id}`, {
       method: 'PATCH',
       headers: JSON_HEADERS,

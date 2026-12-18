@@ -27,6 +27,9 @@ const GROUPS: { kind: Provider['kind']; labelKey: string; icon: typeof Boxes }[]
   { kind: 'agent', labelKey: 'providers.groupAgent', icon: Bot },
 ]
 
+// The secret webhooks are verified with; stored apart from the credential.
+const WEBHOOK_SECRET = 'webhookSecret'
+
 export default function ProvidersPage() {
   const { t } = useI18n()
   const { workspaceId, workspaces } = useWorkspace()
@@ -412,7 +415,8 @@ export default function ProvidersPage() {
         baseUrl: editBaseUrl,
         instance: editInstance,
         enabled: editEnabled,
-        fields: Object.fromEntries(Object.entries(editFields).filter(([, value]) => value.trim())),
+        fields: Object.fromEntries(Object.entries(editFields).filter(([key, value]) => key !== WEBHOOK_SECRET && value.trim())),
+        webhookSecret: editFields[WEBHOOK_SECRET]?.trim() || undefined,
       })
     },
     onSuccess: () => {
@@ -1337,6 +1341,20 @@ export default function ProvidersPage() {
                 {(field.helpKey || field.help) && <span className="mt-1 block text-[10.5px] text-muted/70">{field.helpKey ? t(field.helpKey) : field.help}</span>}
               </label>
             ))}
+            {showWebhook && !editableFields.some((field) => field.key === WEBHOOK_SECRET) && (
+              <label className="text-[12px] text-muted">
+                {t('providers.webhookSecret')}
+                <Input
+                  className="mt-1"
+                  type="password"
+                  autoComplete="off"
+                  value={editFields[WEBHOOK_SECRET] ?? ''}
+                  placeholder={t('providers.webhookSecretKeep')}
+                  onChange={(e) => setEditFields((prev) => ({ ...prev, [WEBHOOK_SECRET]: e.target.value }))}
+                />
+                <span className="mt-1 block text-[10.5px] text-muted/70">{t('providers.webhookSecretEditHint')}</span>
+              </label>
+            )}
             <label className="flex items-center gap-2 text-[12px] text-muted">
               <Switch checked={editEnabled} onChange={setEditEnabled} />
               {t('providers.enabled')}

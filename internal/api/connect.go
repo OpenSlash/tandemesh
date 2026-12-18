@@ -11,6 +11,7 @@ import (
 	"github.com/oklog/ulid/v2"
 
 	"github.com/OpenSlash/tandemesh/internal/domain"
+	"github.com/OpenSlash/tandemesh/internal/tailnet"
 	"github.com/OpenSlash/tandemesh/pkg/integration"
 )
 
@@ -466,7 +467,9 @@ func (s *Server) verifyWebhook(ctx context.Context, provider, connectionID strin
 			}
 		}
 	}
-	if s.cfg.WebhookRequireSecret {
+	// Anyone on the internet can reach a delivery through Funnel, so it must
+	// be signed.
+	if s.cfg.WebhookRequireSecret || tailnet.ViaFunnel(r.Context()) {
 		if holder, ok := integration.As[integration.SecretConfigured](wh); !ok || !holder.HasWebhookSecret() {
 			return "", errors.New("webhook secret is not configured")
 		}
@@ -485,6 +488,9 @@ type patchConnectionRequest struct {
 	// Fields updates credential fields the provider marks editable, such as
 	// Slack's app-level token; an empty value keeps the stored one.
 	Fields map[string]string `json:"fields"`
+	// WebhookSecret replaces the secret webhooks are verified with, for a
+	// webhook added on the platform by hand; empty keeps the stored one.
+	WebhookSecret string `json:"webhookSecret"`
 }
 
 // patchConnection updates a connection's own settings. What agents do with
@@ -518,6 +524,18 @@ func (s *Server) patchConnection(w http.ResponseWriter, r *http.Request) {
 	if len(req.Fields) > 0 {
 		if err := s.patchConnectionFields(r.Context(), conn, req.Fields); err != nil {
 			writeErr(w, http.StatusBadRequest, "E_FIELDS", err.Error())
+			return
+		}
+	}
+	if secret := strings.TrimSpace(req.WebhookSecret); secret != "" {
+		if s.vault == nil {
+			writeErr(w, http.StatusInternalServerError, "E_VAULT", "no credential store")
+			return
+		}
+		if err := s.vault.Put(r.Context(), integration.Credential{
+			Provider: conn.Provider, Subject: "webhook:" + conn.ID, AccessToken: secret,
+		}); err != nil {
+			writeErr(w, http.StatusInternalServerError, "E_VAULT", err.Error())
 			return
 		}
 	}

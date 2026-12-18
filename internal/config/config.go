@@ -92,6 +92,9 @@ type Tailscale struct {
 	AuthKey    string
 	ControlURL string
 	HTTPS      bool
+	// Funnel opens the plane's webhook paths, and only those, to the
+	// internet through Tailscale Funnel.
+	Funnel bool
 }
 
 // DefaultJoinToken lets a loopback development plane accept a local agent
@@ -164,6 +167,7 @@ func Load() Config {
 		AuthKey:    env("TANDEMESH_TAILSCALE_AUTHKEY", ""),
 		ControlURL: env("TANDEMESH_TAILSCALE_CONTROL_URL", ""),
 		HTTPS:      env("TANDEMESH_TAILSCALE_HTTPS", "") == "on",
+		Funnel:     env("TANDEMESH_TAILSCALE_FUNNEL", "") == "on",
 	}
 	return cfg
 }

@@ -16,7 +16,7 @@ import (
 // connectionHookURL is where a platform delivers events for a connection.
 // Events are routed to workspaces through the connection's bindings.
 func (s *Server) connectionHookURL(conn *domain.Connection) string {
-	return strings.TrimRight(s.publicBaseURL(), "/") + "/webhooks/" + conn.Provider + "/" + conn.ID
+	return strings.TrimRight(s.webhookBaseURL(), "/") + "/webhooks/" + conn.Provider + "/" + conn.ID
 }
 
 // registrationHookURL names the hook inside the connection URL. Platforms that
@@ -117,4 +117,15 @@ func (s *Server) registerConnectionWebhook(w http.ResponseWriter, r *http.Reques
 		ids = append(ids, id)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"webhookIds": ids, "url": baseURL})
+}
+
+// webhookBaseURL is where platforms deliver webhooks: the configured public
+// address, else the Tailscale Funnel address of a plane on a laptop.
+func (s *Server) webhookBaseURL() string {
+	if s.cfg.PublicURL == "" {
+		if funnel := s.tailnet.Load().FunnelURL(); funnel != "" {
+			return funnel
+		}
+	}
+	return s.publicBaseURL()
 }

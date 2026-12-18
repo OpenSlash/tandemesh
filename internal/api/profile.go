@@ -66,7 +66,9 @@ func (s *Server) capabilities(w http.ResponseWriter, r *http.Request) {
 		"oauthRedirect": oauthRedirect,
 		"loopbackOAuth": !s.isPublicProfile() || mode == "loopback",
 		"publicOAuth":   s.isPublicProfile() || mode == "public",
-		"webhook":       s.isPublicProfile() && strings.HasPrefix(s.publicBaseURL(), "https://"),
-		"polling":       true,
+		// Platforms can deliver webhooks to a public plane, or to one on a
+		// laptop through Tailscale Funnel.
+		"webhook": (s.isPublicProfile() && strings.HasPrefix(s.publicBaseURL(), "https://")) || s.tailnet.Load().FunnelURL() != "",
+		"polling": true,
 	})
 }

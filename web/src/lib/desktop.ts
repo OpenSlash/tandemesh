@@ -70,6 +70,8 @@ export interface DesktopTailscale {
   controlUrl?: string
   /** The node's name on the tailnet; empty means tandemesh-<host>. */
   hostname?: string
+  /** Opens the webhook paths to the internet through Tailscale Funnel. */
+  funnel?: boolean
 }
 
 export interface DesktopPlaneInput {

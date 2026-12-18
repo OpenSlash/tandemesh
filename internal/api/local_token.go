@@ -4,6 +4,8 @@ import (
 	"context"
 	"net/http"
 	"strings"
+
+	"github.com/OpenSlash/tandemesh/internal/tailnet"
 )
 
 // localTokenAuth protects browser/API traffic with either the per-install
@@ -26,6 +28,11 @@ func (s *Server) localTokenAuth(next http.Handler) http.Handler {
 			return
 		case r.URL.Path == "/api/v1/machines/register":
 			// Registration authenticates with the join token in its body.
+			next.ServeHTTP(w, r)
+			return
+		case strings.HasPrefix(r.URL.Path, tailnet.WebhookPrefix) && tailnet.ViaFunnel(r.Context()):
+			// A platform delivering through Funnel has no console token; the
+			// webhook must be signed instead, which verification enforces.
 			next.ServeHTTP(w, r)
 			return
 		case r.URL.Path == "/api/v1/mobile/pairings/exchange":

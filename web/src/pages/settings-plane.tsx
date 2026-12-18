@@ -102,11 +102,12 @@ function TailscaleSection() {
   const [controlUrl, setControlUrl] = useState<string | null>(null)
   const [hostname, setHostname] = useState<string | null>(null)
   const toggle = useMutation({
-    mutationFn: (enabled: boolean) =>
+    mutationFn: ({ enabled, funnel }: { enabled: boolean; funnel?: boolean }) =>
       desktopApi.setTailscale({
         enabled,
         controlUrl: (controlUrl ?? saved?.controlUrl ?? '').trim(),
         hostname: (hostname ?? saved?.hostname ?? '').trim(),
+        funnel: enabled && (funnel ?? Boolean(saved?.funnel)),
       }),
     onSuccess: (plane) => {
       qc.setQueryData(['desktop-plane'], plane)
@@ -141,7 +142,7 @@ function TailscaleSection() {
             aria-label={t('tailscale.title')}
             checked={Boolean(saved?.enabled)}
             disabled={toggle.isPending}
-            onChange={(on) => toggle.mutate(on)}
+            onChange={(on) => toggle.mutate({ enabled: on })}
           />
         )}
       </div>
@@ -184,6 +185,26 @@ function TailscaleSection() {
               )}
             </SettingRow>
           </>
+        )}
+        {switchable && saved?.enabled && (
+          <SettingRow label={t('tailscale.funnel')} hint={t('tailscale.funnelHint')}>
+            <Switch
+              aria-label={t('tailscale.funnel')}
+              checked={Boolean(saved?.funnel)}
+              disabled={toggle.isPending}
+              onChange={(on) => toggle.mutate({ enabled: true, funnel: on })}
+            />
+          </SettingRow>
+        )}
+        {saved?.funnel && data.funnelUrl && (
+          <SettingRow label={t('tailscale.funnelUrl')} hint={t('tailscale.funnelUrlHint')}>
+            <span className="font-mono text-[11px] text-muted">{data.funnelUrl}</span>
+          </SettingRow>
+        )}
+        {saved?.funnel && data.funnelError && (
+          <p className="py-2 text-[11px] text-err">
+            {t('tailscale.funnelError', { error: data.funnelError })}
+          </p>
         )}
         {data.state === 'running' && (data.urls ?? []).length > 0 && (
           <SettingRow label={t('tailscale.addresses')}>
