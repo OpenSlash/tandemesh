@@ -16,6 +16,8 @@ import { RuntimeIcon, registryIds } from './HostIcons'
 import { MetaText, Row } from './Row'
 import { StatusBadge, TaskStatusBadge } from './Status'
 import { SwipeRow } from './SwipeRow'
+import { Assignees } from './Assignees'
+import { isLocalTask, useSourceName } from './TaskSource'
 
 // Lists refresh on this beat while open, like the web's 30 s inbox refresh but tighter for runs.
 const POLL_MS = 15000
@@ -96,6 +98,7 @@ export function InboxList() {
   const styles = useMemo(() => makeStyles(colors), [colors])
   const [client] = useState(() => new TandemeshClient(host, token))
   const workspaceName = useWorkspaceName()
+  const sourceName = useSourceName()
   const [tab, setTab] = useState<InboxState>('inbox')
   const [counts, setCounts] = useState<Record<InboxState, number> | null>(null)
 
@@ -156,9 +159,10 @@ export function InboxList() {
               meta={
                 <>
                   <TaskStatusBadge status={task.status} />
-                  <MetaText>{workspaceName(task.workspaceId)}</MetaText>
+                  <MetaText>{[workspaceName(task.workspaceId), sourceName(isLocalTask(task) ? 'local' : task.provider)].filter(Boolean).join(' · ')}</MetaText>
                 </>
               }
+              trailing={<Assignees task={task} />}
               onPress={() => open(task)}
             />
           </SwipeRow>
@@ -177,6 +181,7 @@ export function TaskList() {
   const { colors } = useTheme()
   const styles = useMemo(() => makeStyles(colors), [colors])
   const [client] = useState(() => new TandemeshClient(host, token))
+  const sourceName = useSourceName()
   const [filter, setFilter] = useState('')
   const load = useCallback(async () => (await client.tasks(workspace.id, filter || undefined)).items, [client, workspace.id, filter])
   const state = useList<Task>(load)
@@ -198,7 +203,17 @@ export function TaskList() {
         empty={t('tasks.empty')}
         keyOf={(task) => task.id}
         render={(task) => (
-          <Row title={task.title || task.id} meta={<TaskStatusBadge status={task.status} />} onPress={() => router.navigate('TaskDetail', { id: task.id })} />
+          <Row
+            title={task.title || task.id}
+            meta={
+              <>
+                <TaskStatusBadge status={task.status} />
+                <MetaText>{[sourceName(isLocalTask(task) ? 'local' : task.provider), task.workId].filter(Boolean).join(' · ')}</MetaText>
+              </>
+            }
+            trailing={<Assignees task={task} />}
+            onPress={() => router.navigate('TaskDetail', { id: task.id })}
+          />
         )}
       />
     </View>

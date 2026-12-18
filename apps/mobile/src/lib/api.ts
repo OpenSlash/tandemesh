@@ -18,10 +18,69 @@ export interface Task {
   workspaceId?: string
   title: string
   status: string
+  /** Where the task lives: a platform id such as github, or local for one made here. */
+  provider?: string
+  origin?: string
+  instance?: string
+  /** Display name of the source project, resolved by the API. */
+  instanceName?: string
+  workType?: string
+  workId?: string
+  url?: string
+  body?: string
+  labels?: string[]
+  /** The person on the task's platform, or the member here for a local task. */
+  assignee?: string
+  assigneeMemberId?: string
   assigneeAgentId?: string
+  assigneeGroupId?: string
   inboxState?: 'inbox' | 'later' | 'cleared'
   inboxReadAt?: string
+  runCount?: number
+  activeRuns?: number
+  failedRuns?: number
+  succeededRuns?: number
+  readyToClose?: boolean
   updatedAt: string
+}
+
+/** One line of a task's story: a status change, an assignment, a comment, a run event. */
+export interface TaskActivityItem {
+  source: string
+  type: string
+  ts: string
+  actor?: string
+  runId?: string
+  agentId?: string
+  payload?: Record<string, unknown>
+}
+
+/** A comment on the task's platform, read or posted through Tandemesh. */
+export interface ExternalComment {
+  id: string
+  taskId: string
+  provider: string
+  author: string
+  body: string
+  direction?: 'inbound' | 'outbound'
+  createdAt: string
+}
+
+export interface TaskCommit {
+  id: string
+  repo: string
+  sha: string
+  url: string
+  message: string
+  createdAt: string
+}
+
+export interface TaskNote {
+  id: string
+  taskId: string
+  author: string
+  body: string
+  createdAt: string
 }
 
 export type InboxState = 'inbox' | 'later' | 'cleared'
@@ -239,6 +298,9 @@ export interface Run {
   snapshot?: { title?: string }
   // The external item the run works on, such as an issue.
   work?: { provider: string; type?: string; id?: string; url: string }
+  variantLabel?: string
+  /** What the run changed, once it has a worktree. */
+  diffStat?: { files: number; additions: number; deletions: number }
   createdAt: string
 }
 
@@ -440,6 +502,85 @@ export class TandemeshClient {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ body }),
     })
+  }
+
+  /** Who is signed in. */
+  me() {
+    return this.request<{ name: string; role: string }>('/api/v1/me')
+  }
+
+  /** The task's story; the milestones view leaves out each run's step-by-step events. */
+  taskActivity(id: string, limit = 500) {
+    return this.request<ListResponse<TaskActivityItem>>(`/api/v1/tasks/${encodeURIComponent(id)}/activity?limit=${limit}&view=milestones`)
+  }
+
+  platformComments(id: string) {
+    return this.request<ListResponse<ExternalComment>>(`/api/v1/tasks/${encodeURIComponent(id)}/platform-comments`)
+  }
+
+  addPlatformComment(id: string, body: string) {
+    return this.request<{ comment: ExternalComment; url: string }>(`/api/v1/tasks/${encodeURIComponent(id)}/platform-comments`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ body }),
+    })
+  }
+
+  /** Comments, here or on the platform, and hands the words to an agent, which goes on in its session on the task. */
+  commentAndStart(id: string, body: string, platform: boolean, agentId: string) {
+    return this.request<{ run: Run }>(`/api/v1/tasks/${encodeURIComponent(id)}/comments`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ body, start: true, platform, agentId }),
+    })
+  }
+
+  /** Gives the task to an agent or a group to work on. */
+  assignTask(id: string, body: { agentId?: string; groupId?: string }) {
+    return this.request<Task>(`/api/v1/tasks/${encodeURIComponent(id)}/assignee`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+  }
+
+  /** Assigns a platform task to a member through their linked account. */
+  assignTaskMember(id: string, memberId: string) {
+    return this.request<{ assignee: string }>(`/api/v1/tasks/${encodeURIComponent(id)}/assignee`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ memberId }),
+    })
+  }
+
+  /** Assigns a local task to a member here. */
+  assignLocalMember(id: string, memberId: string) {
+    return this.request<unknown>(`/api/v1/tasks/${encodeURIComponent(id)}/member-assignee`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ memberId, login: memberId, autoDispatch: false }),
+    })
+  }
+
+  taskCommits(id: string) {
+    return this.request<ListResponse<TaskCommit>>(`/api/v1/tasks/${encodeURIComponent(id)}/commits`)
+  }
+
+  taskNotes(id: string) {
+    return this.request<ListResponse<TaskNote>>(`/api/v1/tasks/${encodeURIComponent(id)}/notes`)
+  }
+
+  addTaskNote(id: string, body: string) {
+    return this.request<TaskNote>(`/api/v1/tasks/${encodeURIComponent(id)}/notes`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ body, author: 'human' }),
+    })
+  }
+
+  /** The platforms the plane knows, with the names they call themselves. */
+  providers() {
+    return this.request<ListResponse<{ id: string; name: string }>>('/api/v1/providers')
   }
 
   /** Items waiting on the signed-in person, across their workspaces. */
