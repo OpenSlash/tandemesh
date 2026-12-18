@@ -19,6 +19,14 @@ func syncOwner() string {
 	return fmt.Sprintf("%s:%d", host, os.Getpid())
 }
 
+// While a connection's webhooks keep arriving, polling only catches what
+// they missed (the computer asleep, a delivery Plane never retried), so it
+// slows down; it speeds up again once deliveries stop.
+const (
+	webhookLiveFor  = time.Hour
+	webhookFallback = 30 * time.Minute
+)
+
 // SyncLoop periodically pulls connected task sources as a webhook fallback.
 func (s *Server) SyncLoop(ctx context.Context) {
 	interval := max(s.cfg.SyncInterval, 30*time.Second)
@@ -29,13 +37,62 @@ func (s *Server) SyncLoop(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			s.SyncConnections(ctx)
+			// A wake that found a sync already running is picked up here.
+			s.syncConnections(ctx, func(ctx context.Context, conn *domain.Connection, now time.Time) bool {
+				return s.takeSyncWanted(ctx, conn, now) || s.syncDue(ctx, conn, now)
+			})
+		case <-s.syncNow:
+			s.syncConnections(ctx, s.takeSyncWanted)
 		}
 	}
 }
 
+// syncSoon records a delivery that only says something changed and wakes the
+// sync loop for its connection. Deliveries arriving while a sync runs fold
+// into the next one.
+func (s *Server) syncSoon(ctx context.Context, provider, connectionID, target, delivery string, body []byte) {
+	id := s.recordDelivery(ctx, provider, target, delivery, integration.KindSync, body)
+	_ = s.store.UpdateWebhookDelivery(ctx, id, "accepted", "SYNC", "")
+	s.syncWanted.Store(connectionID, true)
+	select {
+	case s.syncNow <- struct{}{}:
+	default:
+	}
+}
+
+func (s *Server) takeSyncWanted(_ context.Context, conn *domain.Connection, _ time.Time) bool {
+	_, ok := s.syncWanted.LoadAndDelete(conn.ID)
+	return ok
+}
+
+// syncInterval is how often a connection is polled: the configured interval,
+// or the slower fallback while its webhooks are arriving.
+func (s *Server) syncInterval(ctx context.Context, conn *domain.Connection, now time.Time) (time.Duration, bool) {
+	interval := max(s.cfg.SyncInterval, 30*time.Second)
+	delivery, err := s.store.LatestWebhookDelivery(ctx, conn.Provider, conn.ID)
+	if err != nil || delivery == nil || now.Sub(delivery.CreatedAt) > webhookLiveFor {
+		return interval, false
+	}
+	return max(interval, webhookFallback), true
+}
+
+func (s *Server) syncDue(ctx context.Context, conn *domain.Connection, now time.Time) bool {
+	last, ok := s.syncedAt.Load(conn.ID)
+	if !ok {
+		return true
+	}
+	interval, _ := s.syncInterval(ctx, conn, now)
+	// Ticks land a little after the interval; allow for that.
+	return now.Sub(last.(time.Time)) >= interval-interval/10
+}
+
 // SyncConnections refreshes tasks from every enabled connection.
 func (s *Server) SyncConnections(ctx context.Context) int {
+	return s.syncConnections(ctx, nil)
+}
+
+// syncConnections refreshes the enabled connections want picks, or all.
+func (s *Server) syncConnections(ctx context.Context, want func(context.Context, *domain.Connection, time.Time) bool) int {
 	owner := syncOwner()
 	locked, err := s.store.AcquireSyncLock(ctx, "sync:connections", owner, 30*time.Minute)
 	if err != nil || !locked {
@@ -52,6 +109,11 @@ func (s *Server) SyncConnections(ctx context.Context) int {
 		if !conn.Enabled || conn.Status == domain.ConnectionRevoked {
 			continue
 		}
+		now := time.Now()
+		if want != nil && !want(ctx, conn, now) {
+			continue
+		}
+		s.syncedAt.Store(conn.ID, now)
 		ad, ok := s.integrations.Get(conn.Provider)
 		if !ok || ad.Reader == nil {
 			continue

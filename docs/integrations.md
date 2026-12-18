@@ -74,13 +74,15 @@ the console and the API stay on this computer and your tailnet, and deliveries t
 must be signed. Funnel needs HTTPS enabled under **DNS** in the Tailscale admin console and
 the `funnel` attribute for the device under **Access controls** (new tailnets have it for every
 member). Sync keeps running as a fallback, so changes made while the computer sleeps still
-arrive, and an event seen both ways runs once. Plane does not send comment webhooks, so
-comments still arrive by sync.
+arrive, and an event seen both ways runs once. A Plane comment webhook starts a sync at once,
+so a new comment arrives in seconds. While webhooks keep arriving (one in the last hour), sync slows to
+every 30 minutes; it returns to its usual interval when they stop. The connection card shows
+which one applies.
 
 Sync is also a fallback for automation triggers: issue events seen by polling start the same
 issue automations as webhooks, deduplicated by the work revision. Comments are polled on every
 platform and deduplicated by comment id, so a command delivered by both webhook and sync runs
-once; Plane skips comment webhooks, so sync is its only path. PR, pipeline and scheduled runs
+once; a Plane comment webhook does not carry its work item, so it starts a sync instead. PR, pipeline and scheduled runs
 use the same task run builder as issue runs.
 
 #### Writing back to the platform

@@ -63,9 +63,14 @@ type Server struct {
 	tailnet      atomic.Pointer[tailnet.Node]
 	debounceState
 	reminderState
-	metricsMu    sync.Mutex
-	httpCounts   map[string]int
-	importSlots  chan struct{}
+	metricsMu   sync.Mutex
+	httpCounts  map[string]int
+	importSlots chan struct{}
+	// syncNow wakes the sync loop before its next tick for the connections
+	// in syncWanted; syncedAt holds when each connection was last polled.
+	syncNow      chan struct{}
+	syncWanted   sync.Map
+	syncedAt     sync.Map
 	importConnMu sync.Mutex
 	importConns  map[string]chan struct{}
 }
@@ -77,7 +82,7 @@ func (s *Server) ConfigureGitHubApp(app *githubapp.Client) { s.githubApp = app }
 func New(cfg config.Config, st *store.Store, sch *scheduler.Scheduler, h *hub.Hub, reg *integration.Registry, vault *credentials.Vault, log *slog.Logger) *Server {
 	slots := min(max(cfg.ImportConcurrency, 1), 8)
 	var resolver tenancy.Resolver = tenancy.Local{Store: st, User: cfg.User}
-	server := &Server{cfg: cfg, tenancy: resolver, store: st, sched: sch, hub: h, integrations: reg, vault: vault, log: log, live: newLiveHub(), terms: newTerminalHub(), debounceState: debounceState{at: map[string]time.Time{}}, reminderState: reminderState{reminded: map[string]time.Time{}}, importSlots: make(chan struct{}, slots), importConns: map[string]chan struct{}{}}
+	server := &Server{cfg: cfg, tenancy: resolver, store: st, sched: sch, hub: h, integrations: reg, vault: vault, log: log, live: newLiveHub(), terms: newTerminalHub(), debounceState: debounceState{at: map[string]time.Time{}}, reminderState: reminderState{reminded: map[string]time.Time{}}, importSlots: make(chan struct{}, slots), syncNow: make(chan struct{}, 1), importConns: map[string]chan struct{}{}}
 	go server.reapLiveHosts()
 	return server
 }

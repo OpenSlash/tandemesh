@@ -108,10 +108,12 @@ func TestPlaneWebhook(t *testing.T) {
 	}
 }
 
-func TestCommentDeliveryIsSkipped(t *testing.T) {
+// A comment delivery lacks its work item, so it is not read as one; it
+// asks for a sync, which reads the comment with its item.
+func TestCommentDeliveryAsksForASync(t *testing.T) {
 	body := []byte(`{"event":"issue_comment","action":"created","data":{"id":"c1","issue":"wi1","project":"p1","comment_html":"<p>hi</p>"}}`)
 	ev, err := (&Adapter{}).Parse(body)
-	if err != nil || ev.Kind != "skip" {
+	if err != nil || ev.Kind != integration.KindSync {
 		t.Fatalf("event = %+v, %v", ev, err)
 	}
 }

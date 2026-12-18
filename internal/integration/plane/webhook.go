@@ -89,9 +89,10 @@ func (a *Adapter) Parse(body []byte) (integration.Event, error) {
 		return integration.Event{}, err
 	}
 	// A comment delivery carries the comment, not its work item, so it would
-	// be read as an item of its own. Comments arrive through sync instead.
+	// be read as an item of its own. It asks for a sync instead, which reads
+	// the comment with its item and applies the same echo and dedupe rules.
 	if p.Event == "issue_comment" {
-		return integration.Event{Kind: "skip"}, nil
+		return integration.Event{Kind: integration.KindSync}, nil
 	}
 	issue, err := issueFromWebhook(p.Data)
 	if err != nil {

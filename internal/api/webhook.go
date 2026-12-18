@@ -151,6 +151,11 @@ func (s *Server) connectionWebhook(w http.ResponseWriter, r *http.Request, provi
 		writeJSON(w, http.StatusOK, map[string]string{"skipped": "SKIP_EVENT"})
 		return
 	}
+	if ev.Kind == integration.KindSync {
+		s.syncSoon(ctx, provider, conn.ID, conn.ID, deliveryKey(r, *ev), body)
+		writeJSON(w, http.StatusAccepted, map[string]bool{"syncing": true})
+		return
+	}
 	bindings, _ := s.store.ListConnectionBindings(ctx, conn.ID)
 	bindings = s.openBindings(ctx, bindings)
 	if ev.PullRequest != nil {
@@ -298,6 +303,11 @@ func (s *Server) automationWebhook(w http.ResponseWriter, r *http.Request, provi
 	}
 	if ev.Kind == "skip" {
 		writeJSON(w, http.StatusOK, map[string]string{"skipped": "SKIP_EVENT"})
+		return
+	}
+	if ev.Kind == integration.KindSync {
+		s.syncSoon(ctx, provider, automation.ConnectionID, automation.ID, deliveryKey(r, *ev), body)
+		writeJSON(w, http.StatusAccepted, map[string]bool{"syncing": true})
 		return
 	}
 	if ev.PullRequest != nil {

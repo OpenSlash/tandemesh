@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/OpenSlash/tandemesh/internal/config"
 	"github.com/OpenSlash/tandemesh/internal/hub"
@@ -82,3 +83,56 @@ func TestEditingAConnectionSetsItsWebhookSecret(t *testing.T) {
 	}
 }
 
+// A delivery that only says something changed wakes the sync loop at once,
+// and many of them while a sync runs ask for just one more.
+func TestChangeDeliveryWakesSync(t *testing.T) {
+	_, st, srv := newGroupTestServer(t)
+	srv.syncSoon(t.Context(), "plane", "conn_pl", "conn_pl", "d1", []byte(`{}`))
+	srv.syncSoon(t.Context(), "plane", "conn_pl", "conn_pl", "d2", []byte(`{}`))
+	select {
+	case <-srv.syncNow:
+	default:
+		t.Fatal("the sync loop was not woken")
+	}
+	select {
+	case <-srv.syncNow:
+		t.Fatal("two deliveries asked for two syncs")
+	default:
+	}
+	deliveries, err := st.ListWebhookDeliveries(t.Context(), "conn_pl", 10)
+	if err != nil || len(deliveries) != 2 || deliveries[0].Status != "accepted" {
+		t.Fatalf("deliveries = %+v, %v", deliveries, err)
+	}
+}
+
+// Polling slows down while a connection's webhooks arrive and returns to its
+// interval once they stop.
+func TestPollingSlowsWhileWebhooksArrive(t *testing.T) {
+	_, st, srv := newGroupTestServer(t)
+	srv.cfg.SyncInterval = 5 * time.Minute
+	conn := &domain.Connection{ID: "conn_pl", Provider: "plane", Enabled: true, Status: domain.ConnectionConnected}
+	if err := st.UpsertConnection(t.Context(), conn); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	if !srv.syncDue(t.Context(), conn, now) {
+		t.Fatal("a connection never polled is not due")
+	}
+	srv.syncedAt.Store(conn.ID, now)
+	if srv.syncDue(t.Context(), conn, now.Add(5*time.Minute)) != true {
+		t.Fatal("without webhooks the connection is not polled every five minutes")
+	}
+	srv.recordDelivery(t.Context(), "plane", conn.ID, "d1", "updated", []byte(`{}`))
+	if interval, live := srv.syncInterval(t.Context(), conn, time.Now()); !live || interval != webhookFallback {
+		t.Fatalf("interval = %v live=%v, want the webhook fallback", interval, live)
+	}
+	if srv.syncDue(t.Context(), conn, now.Add(5*time.Minute)) {
+		t.Fatal("a connection with live webhooks is still polled every five minutes")
+	}
+	if !srv.syncDue(t.Context(), conn, now.Add(webhookFallback)) {
+		t.Fatal("a connection with live webhooks is never polled")
+	}
+	if _, live := srv.syncInterval(t.Context(), conn, time.Now().Add(webhookLiveFor+time.Minute)); live {
+		t.Fatal("webhooks that stopped still slow polling down")
+	}
+}

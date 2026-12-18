@@ -1881,7 +1881,7 @@ export const api = {
     request<{ status: string }>(`/api/v1/imports/${id}/cancel`, { method: 'POST' }),  resumeImport: (id: string) =>
     request<{ batch: ImportBatch }>(`/api/v1/imports/${id}/resume`, { method: 'POST' }),  rollbackImport: (id: string) =>
     request<{ deleted: number; skipped: number }>(`/api/v1/imports/${id}/rollback`, { method: 'POST' }),  connectionSyncStatus: (id: string) =>
-    request<{ cursor: { lastSyncedAt: string; lastFullAt: string; lastError: string } }>(`/api/v1/connections/${id}/sync-status`),
+    request<{ cursor: { lastSyncedAt: string; lastFullAt: string; lastError: string }; webhookLive?: boolean; intervalMinutes?: number }>(`/api/v1/connections/${id}/sync-status`),
   webhookDeliveries: (automationId: string) =>
     request<{ items: { id: string; provider: string; kind: string; status: string; reason: string; runId: string; createdAt: string }[] }>('/api/v1/webhook-deliveries/' + automationId),
   replayWebhookDelivery: (id: string) =>

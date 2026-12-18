@@ -1384,6 +1384,28 @@ paths:
       responses:
         "204": { description: Removed }
         "404": { description: No such connection }
+  /api/v1/connections/{id}/sync-status:
+    get:
+      summary: When a connection last synced, and how often it is polled
+      description: |
+        While the connection's webhooks keep arriving (one within the last hour),
+        polling only catches what they missed and runs every 30 minutes; otherwise
+        it runs at the configured sync interval.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Sync state
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  cursor: { type: object, description: "lastSyncedAt, lastFullAt and lastError" }
+                  webhook: { type: object, nullable: true, description: The latest webhook delivery }
+                  webhookLive: { type: boolean }
+                  intervalMinutes: { type: integer }
+        "404": { description: No such connection }
   /api/v1/connections/{id}/bindings:
     post:
       summary: Bind a platform resource to a workspace

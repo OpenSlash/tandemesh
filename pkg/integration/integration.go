@@ -226,6 +226,11 @@ type Event struct {
 	Raw  json.RawMessage `json:"raw,omitempty"`
 }
 
+// KindSync marks a delivery that says only that something changed, such as a
+// comment whose payload lacks its work item: the plane syncs at once instead
+// of reading the delivery as an item.
+const KindSync = "sync"
+
 // Webhook covers task sources and any provider that pushes events.
 type Webhook interface {
 	Verify(r *http.Request, body []byte) error

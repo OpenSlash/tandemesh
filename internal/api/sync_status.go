@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 )
@@ -22,5 +23,9 @@ func (s *Server) connectionSyncStatus(w http.ResponseWriter, r *http.Request) {
 	if delivery, err := s.store.LatestWebhookDelivery(r.Context(), conn.Provider, conn.ID); err == nil {
 		webhook = delivery
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"cursor": cursor, "webhook": webhook})
+	interval, live := s.syncInterval(r.Context(), conn, time.Now())
+	writeJSON(w, http.StatusOK, map[string]any{
+		"cursor": cursor, "webhook": webhook,
+		"webhookLive": live, "intervalMinutes": int(interval.Minutes()),
+	})
 }

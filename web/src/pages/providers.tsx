@@ -1440,6 +1440,14 @@ function ConnectionSyncStatus({ connectionId }: { connectionId: string }) {
       ) : (
         <span className="text-ok">OK</span>
       )}
+      {data?.intervalMinutes ? (
+        <span title={data.webhookLive ? t('providers.syncLiveHint') : undefined}>
+          ·{' '}
+          {data.webhookLive
+            ? t('providers.syncLive', { minutes: data.intervalMinutes })
+            : t('providers.syncEvery', { minutes: data.intervalMinutes })}
+        </span>
+      ) : null}
     </div>
   )
 }
