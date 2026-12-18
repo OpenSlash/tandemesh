@@ -10,6 +10,7 @@ import { useWorkspace } from '../lib/workspace'
 import { AgentRuntimeIcon } from './agent-name'
 import { Dialog, DialogContent } from './ui/dialog'
 import { Input } from './ui/input'
+import { ITERATIONS } from '../lib/features'
 
 interface Entry {
   id: string
@@ -40,7 +41,7 @@ const PAGES = [
   ['/groups', 'page.groups'],
   ['/automations', 'nav.automations'],
   ['/runs', 'nav.runs'],
-  ['/iterations', 'nav.iterations'],
+  ...(ITERATIONS ? [['/iterations', 'nav.iterations'] as const] : []),
   ['/documents', 'nav.documents'],
   ['/usage', 'nav.usage'],
   ['/machines', 'nav.machines'],

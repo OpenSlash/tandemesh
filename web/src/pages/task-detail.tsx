@@ -28,6 +28,7 @@ import { useAgentName } from '../lib/agent-label'
 import { AgentName, AgentSelect } from '../components/agent-name'
 import { SourceName, useSourceName } from '../components/source'
 import { useWorkspace } from '../lib/workspace'
+import { ITERATIONS } from '../lib/features'
 
 export default function TaskDetailPage() {
   const { t } = useI18n()
@@ -112,7 +113,7 @@ export default function TaskDetailPage() {
   const { data: iterationsData } = useQuery({
     queryKey: ['iterations', task?.workspaceId],
     queryFn: () => api.iterations(task!.workspaceId),
-    enabled: !!task?.workspaceId,
+    enabled: ITERATIONS && !!task?.workspaceId,
   })
   const iterations = iterationsData?.items ?? []
   const { data: groupsData } = useQuery({
@@ -958,6 +959,7 @@ export default function TaskDetailPage() {
                     })}
                   />
                   <Meta label="Tokens" value={runs.reduce((sum, run) => sum + (run.inputTokens ?? 0) + (run.outputTokens ?? 0), 0).toLocaleString()} />
+                  {ITERATIONS && (
                   <div className="flex items-center justify-between gap-3">
                     <dt className="text-muted">{t('meta.iteration')}</dt>
                     <dd>
@@ -976,6 +978,7 @@ export default function TaskDetailPage() {
                       </Select>
                     </dd>
                   </div>
+                  )}
                 </dl>
               </div>
 

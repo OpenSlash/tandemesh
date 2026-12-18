@@ -28,6 +28,7 @@ import { Assignees } from '../components/assignees'
 import { useAgentName } from '../lib/agent-label'
 import { AgentRuntimeIcon } from '../components/agent-name'
 import { SourceIcon, SourceName, useSourceName } from '../components/source'
+import { ITERATIONS } from '../lib/features'
 
 // Joins a source and one of its projects in the source filter's value.
 const PROJECT_SEP = '::'
@@ -51,8 +52,9 @@ const TABS = [
 ]
 
 // The list's columns after the task itself, in order.
-const LIST_COLUMNS = ['status', 'execution', 'assigned', 'labels', 'comment', 'source', 'priority', 'iteration', 'author', 'runs', 'created', 'updated'] as const
-type ListColumn = (typeof LIST_COLUMNS)[number]
+const ALL_COLUMNS = ['status', 'execution', 'assigned', 'labels', 'comment', 'source', 'priority', 'iteration', 'author', 'runs', 'created', 'updated'] as const
+type ListColumn = (typeof ALL_COLUMNS)[number]
+const LIST_COLUMNS = ALL_COLUMNS.filter((column) => ITERATIONS || column !== 'iteration')
 
 const DEFAULT_COLUMNS: readonly ListColumn[] = ['status', 'execution', 'assigned', 'updated']
 
@@ -196,13 +198,14 @@ export default function TasksPage() {
     setExecution(view?.filters.execution ?? '')
     setLabel(view?.filters.label ?? '')
     setOwner(view?.filters.owner ?? (view?.filters.agent ? `agent:${view.filters.agent}` : ''))
-    setIteration(view?.filters.iteration ?? '')
+    setIteration(ITERATIONS ? view?.filters.iteration ?? '' : '')
     setType(view?.filters.type ?? '')
   }
 
   const { data: iterationsData } = useQuery({
     queryKey: ['iterations', workspaceId],
     queryFn: () => api.iterations(workspaceId),
+    enabled: ITERATIONS,
   })
   const iterations = iterationsData?.items ?? []
   const iterationName = (id?: string) => iterations.find((it) => it.id === id)?.name ?? ''
@@ -474,6 +477,7 @@ export default function TasksPage() {
             <option value="issue">{t('tasks.typeIssue')}</option>
             <option value="pull_request">{t('tasks.typePullRequest')}</option>
           </Select>
+          {ITERATIONS && (
           <Select
             size="sm"
             name={t('nav.iterations')}
@@ -487,6 +491,7 @@ export default function TasksPage() {
               </option>
             ))}
           </Select>
+          )}
           <Input
             value={label}
             onChange={(e) => setLabel(e.target.value)}

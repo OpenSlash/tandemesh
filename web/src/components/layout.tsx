@@ -42,6 +42,7 @@ import { Dialog, DialogContent } from './ui/dialog'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { Select } from './ui/select'
+import { ITERATIONS } from '../lib/features'
 
 interface NavEntry {
   to: string
@@ -697,7 +698,7 @@ function WorkspaceNav({ onNavigate, current = true }: { onNavigate?: () => void;
         current={current}
         items={[
           { to: '/tasks', label: t('nav.tasks'), icon: ListTodo },
-          { to: '/iterations', label: t('nav.iterations'), icon: CalendarClock },
+          ...(ITERATIONS ? [{ to: '/iterations', label: t('nav.iterations'), icon: CalendarClock }] : []),
           { to: '/agents', label: t('nav.agents'), icon: Bot, also: ['/groups'] },
           { to: '/automations', label: t('nav.automations'), icon: Activity },
           { to: '/usage', label: t('nav.usage'), icon: ChartColumn },

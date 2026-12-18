@@ -44,6 +44,7 @@ import { desktopApi, type DesktopPlane } from './lib/desktop'
 import { setLocalHostName } from './lib/hosts'
 import { UpdateProgress } from './components/update-progress'
 import { AskHost } from './components/ui/ask'
+import { ITERATIONS } from './lib/features'
 
 export default function App() {
   const [auth, setAuth] = useState<'loading' | 'ok' | 'login'>('loading')
@@ -140,7 +141,7 @@ export default function App() {
             <Route path="groups/:id" element={<GroupDetailPage />} />
             <Route path="workspace" element={<WorkspacePage />} />
             <Route path="workspaces/:id/settings" element={<WorkspaceSettingsPage />} />
-            <Route path="iterations" element={<IterationsPage />} />
+            {ITERATIONS && <Route path="iterations" element={<IterationsPage />} />}
             <Route path="providers" element={<ProvidersPage />} />
             <Route path="skills" element={<SkillsPage />} />
             <Route path="machines" element={<MachinesPage />} />
