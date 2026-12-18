@@ -130,7 +130,11 @@ export const ASSISTANT_ROLE = 'assistant'
 /** The assistant's chats live in the default workspace; its tools reach every workspace. */
 export const ASSISTANT_WORKSPACE = 'ws_default'
 
+export type DirectTransport = 'native' | 'acp'
+
 export interface RuntimeInfo {
+  directTransports?: DirectTransport[]
+  loadSession?: boolean
   id: string
   name: string
   status: string
@@ -180,18 +184,13 @@ export interface TranscriptMessage {
 }
 
 export interface HistoryEntry {
+  machineId?: string
   id: string
   agent: string
   title: string
   cwd: string
   preview: string
   updatedAt: string
-}
-
-export interface FileEntry {
-  name: string
-  path: string
-  rel: string
 }
 
 export interface Machine {
@@ -210,6 +209,7 @@ export interface UsageSummary {
 }
 
 export interface Conversation {
+  transport?: DirectTransport
   id: string
   workspaceId: string
   agentId: string
@@ -697,19 +697,15 @@ export class TandemeshClient {
     return this.request<UsageSummary>(`/api/v1/usage?workspace=${encodeURIComponent(workspaceId)}&days=${days}`)
   }
 
-  directories(path: string) {
-    return this.request<DirectoryListing>(`/api/v1/fs/dirs?path=${encodeURIComponent(path)}`)
-  }
-
-  history(query: string) {
-    return this.request<{ items: HistoryEntry[] }>(
-      `/api/v1/session-history?query=${encodeURIComponent(query)}`,
+  directories(path: string, machineId: string) {
+    return this.request<DirectoryListing>(
+      `/api/v1/fs/dirs?machineId=${encodeURIComponent(machineId)}&path=${encodeURIComponent(path)}`,
     )
   }
 
-  files(path: string, query: string) {
-    return this.request<{ items: FileEntry[] }>(
-      `/api/v1/fs/files?path=${encodeURIComponent(path)}&query=${encodeURIComponent(query)}`,
+  history(machineId: string) {
+    return this.request<{ items: HistoryEntry[]; refreshing?: boolean }>(
+      `/api/v1/session-history?machineId=${encodeURIComponent(machineId)}`,
     )
   }
 
@@ -750,6 +746,7 @@ export class TandemeshClient {
 
   /** Opens a direct conversation with a runtime on a machine; no agent is involved. */
   openConversation(body: {
+    transport?: DirectTransport | 'auto'
     workspaceId: string
     machineId: string
     runtimeId: string

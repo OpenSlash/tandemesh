@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, Alert, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { Modal } from '../components/Modal'
 import { Screen } from '../components/Screen'
 import { useTheme, type ThemeColors } from '../lib/theme'
-import { TandemeshClient, type Conversation, type DirectoryListing, type HistoryEntry, type LiveHost, type Machine } from '../lib/api'
+import { TandemeshClient, type Conversation, type DirectTransport, type DirectoryListing, type HistoryEntry, type LiveHost, type Machine } from '../lib/api'
+import { directRuntimes, matchingHistory } from '../lib/direct'
 import { Check, ChevronDown, ChevronRight, Plus, RotateCcw } from 'lucide-react-native'
 import { SwipeRow } from '../components/SwipeRow'
 import { useSession } from '../lib/SessionContext'
@@ -33,7 +34,6 @@ export function DirectScreen() {
   const styles = useMemo(() => makeStyles(colors), [colors])
   const [client] = useState(() => new TandemeshClient(host, token))
   const [conversations, setConversations] = useState<Conversation[]>([])
-  const [machines, setMachines] = useState<Machine[]>([])
   const [hosts, setHosts] = useState<Machine[]>([])
   const [liveHosts, setLiveHosts] = useState<LiveHost[]>([])
   const [loading, setLoading] = useState(true)
@@ -46,6 +46,8 @@ export function DirectScreen() {
   const [historyLoading, setHistoryLoading] = useState(false)
   const [machineId, setMachineId] = useState('')
   const [runtimeId, setRuntimeId] = useState('')
+  const [transport, setTransport] = useState<DirectTransport | 'auto'>('auto')
+  const folderRequest = useRef(0)
   const [runtimeOpen, setRuntimeOpen] = useState(false)
   const [title, setTitle] = useState('')
   const [cwd, setCwd] = useState('')
@@ -83,36 +85,41 @@ export function DirectScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [client])
 
-  // The first ready runtime of a machine, as the desktop's dialog picks.
-  const firstReady = (machine?: Machine) => (machine?.runtimeDetails ?? []).find((runtime) => runtime.status === 'ready')?.id ?? ''
+  const selectMachine = (machine?: Machine) => {
+    folderRequest.current++
+    setMachineId(machine?.id ?? '')
+    setRuntimeId(directRuntimes(machine)[0]?.id ?? '')
+    setTransport('auto')
+    setRuntimeOpen(false)
+    setCwd('')
+    setFolder(null)
+    setHistoryItems([])
+  }
 
-  const openCreate = async () => {
+  const machines = hosts.filter((machine) => machine.status === 'online' && directRuntimes(machine).length > 0)
+  const openCreate = () => {
+    selectMachine(machines[0])
     setCreateOpen(true)
-    try {
-      const machineResult = await client.machines()
-      setHosts(machineResult.items)
-      const available = machineResult.items.filter(
-        (machine) => machine.status !== 'offline' && (machine.runtimeDetails ?? []).some((runtime) => runtime.status === 'ready'),
-      )
-      setMachines(available)
-      setMachineId(available[0]?.id ?? '')
-      setRuntimeId(firstReady(available[0]))
-    } catch {
-      setMachines([])
-    }
   }
 
   const selectedMachine = machines.find((machine) => machine.id === machineId)
-  const runtimeOptions = (selectedMachine?.runtimeDetails ?? []).filter((runtime) => runtime.status === 'ready')
-  const selectedRuntime = selectedMachine?.runtimeDetails?.find((runtime) => runtime.id === runtimeId)
+  const runtimeOptions = directRuntimes(selectedMachine)
+  const selectedRuntime = runtimeOptions.find((runtime) => runtime.id === runtimeId)
+  const protocols = selectedRuntime?.directTransports ?? []
+  const resolved = transport === 'auto' ? protocols[0] : transport
+  const canImport = !((runtimeId === 'codex' || runtimeId === 'claude') && resolved === 'acp') &&
+    !(resolved === 'acp' && selectedRuntime?.loadSession === false)
+  const protocolName = (mode: DirectTransport) => t(mode === 'native' ? 'live.native' : 'live.acp')
 
-  // Direct opens a runtime on a machine, no agent involved, as on the desktop:
-  // codex and claude run natively, any other runtime over ACP.
   const startConversation = (body: { title: string; cwd: string; runtimeId: string; backendSessionId?: string }) =>
-    client.openConversation({ workspaceId: workspace.id, machineId, provider: body.runtimeId, ...body })
+    client.openConversation({
+      workspaceId: workspace.id, machineId, provider: body.runtimeId, ...body,
+      // CLI history IDs belong to the original CLI, not an optional ACP adapter.
+      ...(protocols.length && !body.backendSessionId ? { transport } : {}),
+    })
 
   const create = async () => {
-    if (!machineId || !runtimeId) return
+    if (!selectedRuntime) return
     setCreating(true)
     try {
       const conversation = await startConversation({ runtimeId, cwd, title: title.trim() || `${selectedRuntime?.name ?? runtimeId} chat` })
@@ -130,14 +137,17 @@ export function DirectScreen() {
   }
 
   const openFolder = async (path: string) => {
+    if (!machineId) return
+    const request = ++folderRequest.current
     setFolderOpen(true)
     setFolderLoading(true)
     try {
-      setFolder(await client.directories(path))
+      const listing = await client.directories(path, machineId)
+      if (request === folderRequest.current) setFolder(listing)
     } catch (nextError) {
       setError(userFacingError(nextError, t))
     } finally {
-      setFolderLoading(false)
+      if (request === folderRequest.current) setFolderLoading(false)
     }
   }
 
@@ -193,27 +203,33 @@ export function DirectScreen() {
     setTimeout(() => setOpeningId(''), 600)
   }
 
-  const openHistory = async () => {
-    const normalized = cwd.replace(/\\/g, '/').replace(/\/$/, '').toLowerCase()
-    if (!normalized) {
-      setError(t('live.selectFolderFirst'))
-      return
-    }
-    setHistoryOpen(true)
+  useEffect(() => {
+    if (!historyOpen || !machineId) return
+    let cancelled = false
+    let timer: ReturnType<typeof setTimeout> | undefined
     setHistoryLoading(true)
-    try {
-      const result = await client.history('')
-      setHistoryItems(
-        result.items.filter(
-          (entry) => entry.cwd.replace(/\\/g, '/').replace(/\/$/, '').toLowerCase() === normalized,
-        ),
-      )
-    } catch {
-      setHistoryItems([])
-    } finally {
+    setHistoryItems([])
+    const refresh = async (remaining: number) => {
+      try {
+        const result = await client.history(machineId)
+        if (cancelled) return
+        setHistoryItems(matchingHistory(result.items, machineId, cwd, runtimeId))
+        if (result.refreshing && remaining > 0) {
+          timer = setTimeout(() => void refresh(remaining - 1), 2000)
+          return
+        }
+      } catch (nextError) {
+        if (cancelled) return
+        setError(userFacingError(nextError, t))
+      }
       setHistoryLoading(false)
     }
-  }
+    void refresh(6)
+    return () => {
+      cancelled = true
+      if (timer !== undefined) clearTimeout(timer)
+    }
+  }, [client, historyOpen, machineId, cwd, runtimeId, t])
 
   const resumeHistory = async (entry: HistoryEntry) => {
     try {
@@ -329,7 +345,7 @@ export function DirectScreen() {
                               tone={activity === 'waiting' ? 'warn' : activity === 'working' ? 'busy' : live ? 'ok' : 'off'}
                             />
                             <MetaText>
-                              {[statusText, runtime?.name ?? conversation.runtimeId, folderName].filter(Boolean).join(' · ')}
+                              {[statusText, runtime?.name ?? conversation.runtimeId, conversation.transport && protocolName(conversation.transport), folderName].filter(Boolean).join(' · ')}
                             </MetaText>
                           </>
                         }
@@ -364,15 +380,12 @@ export function DirectScreen() {
             {/* Scrolls when hosts and runtimes outgrow a short window, such as a phone on its side. */}
             <ScrollView style={styles.dialogBody} contentContainerStyle={styles.dialogBodyContent} keyboardShouldPersistTaps="handled">
               <Text style={styles.sectionLabel}>{t('live.hostLabel')}</Text>
+              {!machines.length && <Text style={styles.warn}>{t('live.noHost')}</Text>}
               {machines.map((machine) => (
                 <Pressable
                   key={machine.id}
                   style={[styles.agentRow, machine.id === machineId && styles.agentActive]}
-                  onPress={() => {
-                    setMachineId(machine.id)
-                    setRuntimeId(firstReady(machine))
-                    setRuntimeOpen(false)
-                  }}
+                  onPress={() => selectMachine(machine)}
                 >
                   <Text style={styles.agentName}>{machine.name}</Text>
                   <Text style={styles.agentMeta}>{statusLabel(machine.status)}</Text>
@@ -395,6 +408,7 @@ export function DirectScreen() {
                       key={runtime.id}
                       style={[styles.dropdownItem, runtime.id === runtimeId && styles.dropdownItemActive]}
                       onPress={() => {
+                        setTransport('auto')
                         setRuntimeId(runtime.id)
                         setRuntimeOpen(false)
                       }}
@@ -411,6 +425,26 @@ export function DirectScreen() {
                   ) : null}
                 </View>
               )}
+              {protocols.length > 0 && (
+                <>
+                  <Text style={styles.sectionLabel}>{t('live.protocol')}</Text>
+                  <View style={styles.protocols}>
+                    {(['auto', ...protocols] as const).map((mode) => (
+                      <Pressable key={mode} style={[styles.agentRow, mode === transport && styles.agentActive]}
+                        accessibilityRole="radio" accessibilityState={{ checked: mode === transport }}
+                        onPress={() => setTransport(mode)}>
+                        <Text style={styles.agentName}>
+                          {mode === 'auto' ? `${t('live.auto')} · ${protocolName(protocols[0])}` : protocolName(mode)}
+                        </Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                  {resolved === 'acp' && (
+                    <Text style={styles.agentMeta}>{t(selectedRuntime?.loadSession == null
+                      ? 'live.resumeUnknown' : selectedRuntime.loadSession ? 'live.resumable' : 'live.notResumable')}</Text>
+                  )}
+                </>
+              )}
               <TextInput
                 value={title}
                 onChangeText={setTitle}
@@ -424,16 +458,18 @@ export function DirectScreen() {
                   {cwd || t('live.selectFolder')}
                 </Text>
               </Pressable>
-              <Pressable
-                style={[styles.historyButton, !cwd.trim() && styles.disabled]}
-                disabled={!cwd.trim()}
-                onPress={() => void openHistory()}
-              >
-                <Text style={styles.historyButtonText}>{t('live.resumeHistory')}</Text>
-                <Text style={styles.folderPath} numberOfLines={1}>
-                  {cwd ? `${t('live.resumeHistoryHint')} · ${cwd}` : t('live.selectFolderFirst')}
-                </Text>
-              </Pressable>
+              {canImport && (
+                <Pressable
+                  style={[styles.historyButton, !cwd.trim() && styles.disabled]}
+                  disabled={!cwd.trim()}
+                  onPress={() => setHistoryOpen(true)}
+                >
+                  <Text style={styles.historyButtonText}>{t('live.resumeHistory')}</Text>
+                  <Text style={styles.folderPath} numberOfLines={1}>
+                    {cwd ? `${t('live.resumeHistoryHint')} · ${cwd}` : t('live.selectFolderFirst')}
+                  </Text>
+                </Pressable>
+              )}
             </ScrollView>
             <View style={styles.dialogActions}>
               <Button label={t('common.cancel')} variant="ghost" onPress={() => setCreateOpen(false)} />
@@ -441,7 +477,7 @@ export function DirectScreen() {
                 label={creating ? t('live.starting') : t('live.start')}
                 variant="primary"
                 loading={creating}
-                disabled={!machineId || !runtimeId}
+                disabled={!selectedRuntime || (transport !== 'auto' && !protocols.includes(transport))}
                 onPress={() => void create()}
               />
             </View>
@@ -519,6 +555,7 @@ export function DirectScreen() {
 
 const makeStyles = (c: ThemeColors) =>
   StyleSheet.create({
+    protocols: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
     fill: { flex: 1 },
     titleWrap: { flex: 1, justifyContent: 'center' },
     title: { color: c.fg, fontSize: 17, fontWeight: '700' },
