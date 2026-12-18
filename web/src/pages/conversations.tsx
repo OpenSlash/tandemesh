@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
 import { Archive, Folder, MessageSquare, PanelRightClose, Plus, Search, SquareTerminal, Trash2 } from 'lucide-react'
-import { api, type Conversation, type DirectoryListing, type TerminalSession } from '../lib/api'
+import { api, type Conversation, type DirectTransport, type Machine, type DirectoryListing, type TerminalSession } from '../lib/api'
 import { useWorkspace } from '../lib/workspace'
 import { useI18n, formatDateTime } from '../lib/i18n'
 import { cn } from '../lib/utils'
@@ -18,6 +18,10 @@ import { isLocalHost } from '../lib/hosts'
 import { isDesktopRuntime } from '../components/app-topbar'
 import { usePagedList } from '../lib/use-paged'
 import { mainProgramStatus, ProgramStatusBadge, TerminalPanel } from '../components/terminal-panel'
+
+// Older planes only offer their implicit protocol for ready runtimes.
+const chatRuntimes = (machine?: Machine) =>
+  (machine?.runtimeDetails ?? []).filter((runtime) => runtime.directTransports?.length || runtime.status === 'ready')
 
 // A selected terminal is kept in the same selection as conversations, under
 // this prefix, so picking one replaces the other.
@@ -48,6 +52,7 @@ export default function ConversationsPage() {
   const [createKind, setCreateKind] = useState<'conversation' | 'terminal'>('conversation')
   const [sideTerminal, setSideTerminal] = useState(false)
   const [machineId, setMachineId] = useState('')
+  const [transport, setTransport] = useState<DirectTransport | 'auto'>('auto')
   const [runtimeId, setRuntimeId] = useState('')
   const [title, setTitle] = useState('')
   const [cwd, setCwd] = useState('')
@@ -112,9 +117,17 @@ export default function ConversationsPage() {
         .slice(0, 20),
     [terminalData, machineFilter, query],
   )
-  const selectedMachine = machines.find((machine) => machine.id === machineId)
-  const runtimeOptions = (selectedMachine?.runtimeDetails ?? []).filter((runtime) => runtime.status === 'ready')
-  const selectedRuntime = selectedMachine?.runtimeDetails?.find((runtime) => runtime.id === runtimeId)
+  const eligible = useMemo(() => machines.filter((machine) =>
+    machine.status === 'online' && (createKind === 'terminal'
+      ? !machine.labels?.includes('terminal=off')
+      : chatRuntimes(machine).length > 0),
+  ), [machines, createKind])
+  const selectedMachine = eligible.find((machine) => machine.id === machineId)
+  const runtimeOptions = chatRuntimes(selectedMachine)
+  const selectedRuntime = runtimeOptions.find((runtime) => runtime.id === runtimeId)
+  const protocols = selectedRuntime?.directTransports ?? []
+  const resolved = transport === 'auto' ? protocols[0] : transport
+  const protocolName = (mode: DirectTransport) => t(mode === 'native' ? 'live.native' : 'live.acp')
 
   const { data: liveData, refetch: refetchHosts } = useQuery({
     queryKey: ['live-hosts'],
@@ -146,22 +159,19 @@ export default function ConversationsPage() {
   }, [selected])
 
   useEffect(() => {
-    if (machines.length === 0) return
-    const readyRuntimes = (machine?: (typeof machines)[number]) =>
-      (machine?.runtimeDetails ?? []).filter((runtime) => runtime.status === 'ready')
-    const hasReady = (machine?: (typeof machines)[number]) => readyRuntimes(machine).length > 0
-    const chooseRuntime = (machine?: (typeof machines)[number]) => readyRuntimes(machine)[0]?.id ?? ''
-    const current = machines.find((machine) => machine.id === machineId)
-    if (!current || !hasReady(current)) {
-      const first = machines.find((machine) => hasReady(machine)) ?? machines[0]
-      setMachineId(first.id)
-      setRuntimeId(chooseRuntime(first))
-      return
+    if (!createOpen) return
+    if (!selectedMachine) {
+      setMachineId(eligible[0]?.id ?? '')
+      setCwd('')
     }
-    if (!runtimeId || !current.runtimeDetails?.some((runtime) => runtime.id === runtimeId && runtime.status === 'ready')) {
-      setRuntimeId(chooseRuntime(current))
+    if (createKind === 'conversation' && !selectedRuntime) {
+      setRuntimeId(chatRuntimes(selectedMachine ?? eligible[0])[0]?.id ?? '')
     }
-  }, [machines, machineId, runtimeId])
+  }, [createOpen, createKind, eligible, selectedMachine, selectedRuntime])
+
+  useEffect(() => {
+    setTransport('auto')
+  }, [createOpen, machineId, runtimeId])
 
   useEffect(() => {
     if (selectedTerminalId) {
@@ -239,6 +249,7 @@ export default function ConversationsPage() {
         workspaceId,
         machineId,
         runtimeId,
+        ...(protocols.length ? { transport } : {}),
         title: title.trim() || `${selectedRuntime?.name ?? runtimeId} chat`,
         cwd: cwd.trim(),
       })
@@ -409,6 +420,7 @@ export default function ConversationsPage() {
                           )}
                         </span>
                         <span className="mt-0.5 flex items-center gap-1 truncate text-[10px] text-muted" title={conversation.cwd || undefined}>
+                          {conversation.transport && <span className="shrink-0">{protocolName(conversation.transport)} ·</span>}
                           <Folder className="h-2.5 w-2.5 shrink-0" />
                           <span className="truncate">{conversation.cwd ? shortPath(conversation.cwd) : t('live.homeFolder')}</span>
                         </span>
@@ -582,18 +594,17 @@ export default function ConversationsPage() {
           description={createKind === 'terminal' ? t('live.newTerminalHint') : t('live.subtitle')}
         >
           <div className="flex flex-col gap-2">
-            <MachineSelect
-              machines={machines}
-              value={machineId}
-              onChange={(value) => {
-                const next = machines.find((machine) => machine.id === value)
-                setMachineId(value)
-                const options = (next?.runtimeDetails ?? []).filter((runtime) => runtime.status === 'ready')
-                setRuntimeId(options[0]?.id ?? '')
-                // A folder belongs to one machine.
-                setCwd('')
-              }}
-            />
+            {eligible.length === 0 ? <p className="text-sm text-muted">{t('live.noHost')}</p> : (
+              <MachineSelect
+                machines={eligible}
+                value={machineId}
+                onChange={(value) => {
+                  setMachineId(value)
+                  setRuntimeId(chatRuntimes(eligible.find((item) => item.id === value))[0]?.id ?? '')
+                  setCwd('')
+                }}
+              />
+            )}
             {createKind === 'conversation' && (
               <>
                 <RuntimeSelect
@@ -602,11 +613,29 @@ export default function ConversationsPage() {
                   value={runtimeId}
                   onChange={setRuntimeId}
                 />
+                {protocols.length > 0 && (
+                  <fieldset className="space-y-1">
+                    <legend className="text-xs text-muted">{t('live.protocol')}</legend>
+                    <div className="flex gap-1">
+                      {(['auto', ...protocols] as const).map((mode) => (
+                        <Button key={mode} type="button" size="sm" aria-pressed={mode === transport}
+                          variant={mode === transport ? 'primary' : 'ghost'} onClick={() => setTransport(mode)}>
+                          {mode === 'auto' ? `${t('live.auto')} · ${protocolName(protocols[0])}` : protocolName(mode)}
+                        </Button>
+                      ))}
+                    </div>
+                    {resolved === 'acp' && (
+                      <p className="text-xs text-muted">{t(selectedRuntime?.loadSession == null
+                        ? 'live.resumeUnknown' : selectedRuntime.loadSession ? 'live.resumable' : 'live.notResumable')}</p>
+                    )}
+                  </fieldset>
+                )}
                 <Input value={title} onChange={(event) => setTitle(event.target.value)} placeholder={t('live.hostName')} />
               </>
             )}
             <button
               type="button"
+              disabled={!selectedMachine}
               onClick={() => void chooseFolder()}
               className="rounded-md border border-line2 bg-panel px-2 py-1.5 text-left text-[12px] text-fg"
             >
@@ -618,11 +647,11 @@ export default function ConversationsPage() {
                 {t('common.cancel')}
               </Button>
               {createKind === 'terminal' ? (
-                <Button type="button" variant="primary" disabled={creating || !machineId} onClick={() => void createTerminal()}>
+                <Button type="button" variant="primary" disabled={creating || !selectedMachine} onClick={() => void createTerminal()}>
                   {creating ? t('live.starting') : t('live.start')}
                 </Button>
               ) : (
-                <Button type="button" variant="primary" disabled={creating || !machineId || !runtimeId} onClick={() => void create()}>
+                <Button type="button" variant="primary" disabled={creating || !selectedMachine || !selectedRuntime || (transport !== 'auto' && !protocols.includes(transport))} onClick={() => void create()}>
                   {creating ? t('live.starting') : t('live.start')}
                 </Button>
               )}
