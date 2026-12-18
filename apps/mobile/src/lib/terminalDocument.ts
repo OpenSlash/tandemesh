@@ -25,6 +25,24 @@ function layout() {
   if (grant) emit({type:'resize',lease:grant,cols:term.cols,rows:term.rows});
 }
 term.onData(data => { if (grant) emit({type:'input',lease:grant,data}); });
+// The native editor reviews even system keyboard pastes before xterm sees them.
+document.addEventListener('paste', event => {
+  event.preventDefault();
+  event.stopPropagation();
+  const text = event.clipboardData?.getData('text/plain');
+  if (grant && text) emit({type:'compose',lease:grant,data:text});
+}, true);
+function recentOutput() {
+  const buffer = term.buffer.active;
+  const lines = [];
+  for (let i = Math.max(0, buffer.length - 500); i < buffer.length; i++) {
+    const line = buffer.getLine(i);
+    if (!line) continue;
+    if (lines.length && !line.isWrapped) lines.push('\\n');
+    lines.push(line.translateToString(!buffer.getLine(i + 1)?.isWrapped));
+  }
+  return lines.join('').trimEnd();
+}
 window.receive = frame => {
   switch (frame.type) {
     case 'output': term.write(frame.data); break;
@@ -33,6 +51,9 @@ window.receive = frame => {
       term.options.disableStdin=!grant;
       if (!grant) term.blur();
       layout(); break;
+    case 'copy': term.blur(); emit({type:'copy',data:recentOutput()}); break;
+    case 'paste': if (grant && grant===frame.lease) term.paste(frame.data); break;
+    case 'blur': term.blur(); break;
     case 'focus': if(grant) term.focus(); break;
     case 'zoom': term.options.fontSize=Math.max(8,Math.min(26,term.options.fontSize+frame.delta)); layout(); break;
   }

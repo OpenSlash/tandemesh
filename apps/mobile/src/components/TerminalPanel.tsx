@@ -6,9 +6,10 @@ import type { TerminalSession } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { useSession } from '../lib/SessionContext'
 import { routed } from '../lib/tailnet'
-import { keys, pageAction, terminalEnded, terminalURL } from '../lib/terminal'
+import { keys, pageAction, terminalEnded, terminalPaste, terminalURL } from '../lib/terminal'
 import { terminalPage } from '../lib/terminalDocument'
 import { useTheme } from '../lib/theme'
+import { TerminalText } from './TerminalText'
 import { Button } from './Button'
 
 interface Props {
@@ -22,6 +23,7 @@ export function TerminalPanel({ initial, created, onClose, onReopen }: Props) {
   const { host, token } = useSession()
   const { t } = useI18n()
   const { colors } = useTheme()
+  const [headerOffset, setHeaderOffset] = useState(0)
   const page = useRef<WebView>(null)
   const socket = useRef<WebSocket | null>(null)
   const after = useRef(0)
@@ -35,6 +37,7 @@ export function TerminalPanel({ initial, created, onClose, onReopen }: Props) {
   const [failed, setFailed] = useState(false)
   const ended = useRef(terminalEnded(initial))
   const grant = useRef(0)
+  const [editor, setEditor] = useState<{ text: string; lease?: number }>()
 
   const deliver = (frame: object) => page.current?.injectJavaScript(`window.receive(${JSON.stringify(frame)});true;`)
   const send = (frame: object) => {
@@ -52,6 +55,7 @@ export function TerminalPanel({ initial, created, onClose, onReopen }: Props) {
     let timer: ReturnType<typeof setTimeout>
     let delay = 750
     const control = (value: number | null) => {
+      if (grant.current !== value) setEditor((old) => old?.lease ? undefined : old)
       grant.current = value ?? 0
       setLease(value)
       deliver({ type: 'control', lease: grant.current })
@@ -107,7 +111,11 @@ export function TerminalPanel({ initial, created, onClose, onReopen }: Props) {
 
   const owns = Boolean(lease && !terminalEnded(session))
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={{ flex: 1 }} keyboardVerticalOffset={headerOffset} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      {/* The native stack header sits outside the keyboard view's coordinate system. */}
+      {Platform.OS === 'ios' && <View collapsable={false} onLayout={({ currentTarget }) => {
+        currentTarget.measureInWindow((_x, y) => setHeaderOffset(y))
+      }} />}
       <ScrollView horizontal style={{ flexGrow: 0 }} keyboardShouldPersistTaps="always" contentContainerStyle={{ gap: 6, padding: 6, alignItems: 'center' }}>
         {terminalEnded(session) ? <Button size="sm" label={t('terminal.reopen')} onPress={onReopen} />
         : failed ? <Button size="sm" label={t('terminal.reconnect')} onPress={() => setAttempt((v) => v + 1)} />
@@ -117,6 +125,7 @@ export function TerminalPanel({ initial, created, onClose, onReopen }: Props) {
           <Button size="sm" label={t(owns ? 'terminal.release' : 'terminal.take')}
             onPress={() => send(owns ? { type: 'release', lease } : { type: 'takeover' })} />
         </>}
+        <Button size="sm" label={t('terminal.copy')} disabled={!ready} onPress={() => deliver({ type: 'copy' })} />
         {[-1, 1].map((delta) => <Button size="sm" key={delta} label={delta < 0 ? 'A−' : 'A+'} onPress={() => deliver({ type: 'zoom', delta })} />)}
         {owns && <Button size="sm" variant="danger" label={t('terminal.close')} onPress={() => Alert.alert(t('terminal.confirmClose'), undefined, [
           { text: t('common.cancel'), style: 'cancel' },
@@ -133,15 +142,35 @@ export function TerminalPanel({ initial, created, onClose, onReopen }: Props) {
           let msg: Record<string, unknown>
           try { msg = JSON.parse(nativeEvent.data) } catch { return }
           if (msg.type === 'ready') { setReady(true); return }
+          if (msg.type === 'copy' && typeof msg.data === 'string') {
+            setEditor({ text: msg.data })
+            return
+          }
+          if (msg.type === 'compose' && grant.current && msg.lease === grant.current && typeof msg.data === 'string') {
+            deliver({ type: 'blur' })
+            setEditor({ text: msg.data, lease: grant.current })
+            return
+          }
           const action = pageAction(msg, grant.current)
           if (action) send(action)
         }} />
       {owns && <View>
         <ScrollView horizontal keyboardShouldPersistTaps="always" contentContainerStyle={{ gap: 4, padding: 5 }}>
           <Button size="sm" label={t('terminal.keyboard')} onPress={() => deliver({ type: 'focus' })} />
+          <Button size="sm" label={t('terminal.compose')} onPress={() => {
+            if (!lease || lease !== grant.current) return
+            deliver({ type: 'blur' })
+            setEditor({ text: '', lease })
+          }} />
           {keys.map(([label, data]) => <Button size="sm" key={label} label={label} onPress={() => send({ type: 'input', lease, data })} />)}
         </ScrollView>
       </View>}
+      {editor && <TerminalText initial={editor.text} onDismiss={() => setEditor(undefined)}
+        onPaste={editor.lease ? (text) => {
+          const frame = terminalPaste(text, editor.lease ?? 0, grant.current)
+          if (frame) deliver(frame)
+          setEditor(undefined)
+        } : undefined} />}
     </KeyboardAvoidingView>
   )
 }

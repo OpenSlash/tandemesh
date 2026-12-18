@@ -153,6 +153,12 @@ and A+ change the font size. Reconnecting after backgrounding starts in view mod
 Leaving the screen disconnects the viewer; **End terminal** stops the running shell.
 **Reopen** starts a new shell in the previous folder, not the original process.
 
+Use **Compose** to type with an input method or review pasted text. **Paste**
+does not add Enter. Check every line before confirming a multi-line paste: some
+programs run commands at each line break. Losing control discards the draft.
+**Copy output** opens a read-only snapshot of up to 500 recent screen rows;
+long press to select and copy text, even while watching.
+
 The HarmonyOS client supports Direct conversations but not the terminal view yet.
 
 ## Assistant

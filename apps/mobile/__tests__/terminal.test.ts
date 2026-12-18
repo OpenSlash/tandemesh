@@ -1,4 +1,4 @@
-import { canOpenTerminal, pageAction, terminalURL } from '../src/lib/terminal'
+import { canOpenTerminal, pageAction, pasteIssue, terminalPaste, terminalURL } from '../src/lib/terminal'
 import { terminalPage } from '../src/lib/terminalDocument'
 
 test('terminal hosts are independent of chat runtime readiness', () => {
@@ -26,4 +26,19 @@ test('terminal rendering assets ship inside the app', () => {
   expect(terminalPage.html.length).toBeGreaterThan(150000)
   expect(terminalPage.html).not.toContain('__XTERM_JS__')
   expect(terminalPage.html).not.toContain('<script src=')
+})
+
+test('paste preserves composed text without adding Enter, only under the same grant', () => {
+  const text = '中文🦀\r\n\tsecond line'
+  expect(terminalPaste(text, 5, 5)).toEqual({ type: 'paste', data: '中文🦀\n\tsecond line', lease: 5 })
+  expect(terminalPaste(text, 5, 6)).toBeNull()
+  expect(terminalPaste(text, 0, 0)).toBeNull()
+})
+
+test('reject control sequences and overlong pastes rather than sending partial commands', () => {
+  expect(pasteIssue('a'.repeat(32769))).toBe('terminal.tooLong')
+  for (const text of ['a\x1b[201~', '\x03', '\x00', '\u009b']) {
+    expect(pasteIssue(text)).toBe('terminal.controlChars')
+    expect(terminalPaste(text, 5, 5)).toBeNull()
+  }
 })

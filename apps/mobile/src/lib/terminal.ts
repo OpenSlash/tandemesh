@@ -7,6 +7,7 @@ export const terminalEnded = (session: TerminalSession) => ['closed', 'exited'].
 
 export const keys = [
   ['Esc', '\x1b'], ['Tab', '\t'], ['↑', '\x1b[A'], ['↓', '\x1b[B'], ['←', '\x1b[D'], ['→', '\x1b[C'],
+  ['^A', '\x01'], ['^E', '\x05'], ['^R', '\x12'], ['^U', '\x15'], ['^W', '\x17'],
   ['^C', '\x03'], ['^D', '\x04'], ['^L', '\x0c'], ['^Z', '\x1a'], ['Enter', '\r'],
 ]
 
@@ -26,4 +27,19 @@ export function pageAction(message: Record<string, unknown>, lease: number) {
     return { type: 'resize', cols: message.cols, rows: message.rows, lease }
   }
   return null
+}
+
+// Never silently truncate a command, nor pass pasted escape sequences as keys.
+export function pasteIssue(text: string) {
+  if (text.length > 32768) return 'terminal.tooLong'
+  for (const ch of text) {
+    const code = ch.charCodeAt(0)
+    if ((code < 32 && !'\r\n\t'.includes(ch)) || (code >= 127 && code <= 159)) return 'terminal.controlChars'
+  }
+  return null
+}
+
+export function terminalPaste(text: string, lease: number, current: number) {
+  if (!text || !lease || lease !== current || pasteIssue(text)) return null
+  return { type: 'paste', data: text.replace(/\r\n?/g, '\n'), lease }
 }
