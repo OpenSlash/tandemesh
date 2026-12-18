@@ -49,15 +49,18 @@ export function TerminalPanel({
   const hostRef = useRef<HTMLDivElement>(null)
   const termRef = useRef<XTerm | null>(null)
   const inputRef = useRef<(data: string) => void>(() => {})
-  const sendQueue = useRef<Promise<unknown>>(Promise.resolve())
+  const [lease, setLease] = useState<number | null>(null)
+  // Socket events can revoke control before React renders the new toolbar.
+  const leaseRef = useRef(0)
   const previousTerminalID = useRef('')
   const socketRef = useRef<WebSocket | null>(null)
   const endedRef = useRef(false)
-  // Sends over the socket when it is open; false means use HTTP instead.
+  // Never replay keystrokes over HTTP after a disconnect or handover.
   const sendFrame = (frame: Omit<TerminalFrame, 'terminal' | 'seq'>) => {
     const socket = socketRef.current
     if (!socket || socket.readyState !== WebSocket.OPEN) return false
-    socket.send(JSON.stringify(frame))
+    if (frame.type !== 'takeover' && (!leaseRef.current || leaseRef.current !== lease)) return false
+    socket.send(JSON.stringify({ ...frame, lease: leaseRef.current }))
     return true
   }
 
@@ -111,6 +114,7 @@ export function TerminalPanel({
     if (!host) return
     const term = new XTerm({
       cursorBlink: true,
+      disableStdin: true,
       fontFamily: TERMINAL_FONT,
       fontSize: 13,
       lineHeight: 1.2,
@@ -162,23 +166,14 @@ export function TerminalPanel({
   // programs draw to the panel. Only a running shell can take it.
   const running = terminal?.status === 'running'
   useEffect(() => {
-    if (!terminal?.id || !running) return
-    if (terminal.cols === size.cols && terminal.rows === size.rows) return
+    if (!terminal?.id || !running || !lease) return
     const timer = window.setTimeout(() => {
-      const applied = () => setTerminal((prev) => (prev && prev.id === terminal.id ? { ...prev, ...size } : prev))
-      if (sendFrame({ type: 'resize', ...size })) {
-        applied()
-        return
-      }
-      api
-        .resizeTerminal(terminal.id, size.cols, size.rows)
-        .then(applied)
-        .catch(() => undefined) // the next resize tries again
+      sendFrame({ type: 'resize', ...size })
     }, 100)
     return () => window.clearTimeout(timer)
-    // terminal.cols/rows change only through this effect.
+    // Reapply local geometry on every grant, even if this panel never resized.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [terminal?.id, running, size.cols, size.rows])
+  }, [terminal?.id, running, size.cols, size.rows, lease])
 
   useEffect(() => {
     if (!terminal?.id) return
@@ -200,24 +195,34 @@ export function TerminalPanel({
     let attempt = 0
     let retryTimer = 0
     let ws: WebSocket | null = null
+    let watch = false
+    const updateControl = (value: number | null) => {
+      leaseRef.current = value ?? 0
+      setLease(value)
+      if (termRef.current) termRef.current.options.disableStdin = !value
+    }
     const connect = () => {
-      const socket = new WebSocket(terminalSocketURL(id, lastSeq.current))
+      const socket = new WebSocket(terminalSocketURL(id, lastSeq.current, watch))
       ws = socket
       socket.onopen = () => {
+        if (stopped || ws !== socket) return
         attempt = 0
         socketRef.current = socket
         setError('')
-        const term = termRef.current
-        if (term) sendFrame({ type: 'resize', cols: term.cols, rows: term.rows })
       }
       socket.onmessage = (event) => {
+        if (stopped || ws !== socket) return
         let frame: TerminalFrame
         try {
           frame = JSON.parse(String(event.data)) as TerminalFrame
         } catch {
           return
         }
-        if (frame.type === 'output' && frame.data && frame.seq && frame.seq > lastSeq.current) {
+        if (frame.type === 'control') {
+          watch = !frame.lease
+          updateControl(frame.lease ?? 0)
+          if (frame.lease) termRef.current?.focus()
+        } else if (frame.type === 'output' && frame.data && frame.seq && frame.seq > lastSeq.current) {
           lastSeq.current = frame.seq
           termRef.current?.write(frame.data)
           setHasOutput(true)
@@ -228,14 +233,17 @@ export function TerminalPanel({
         }
       }
       socket.onclose = () => {
+        if (stopped || ws !== socket) return
         if (socketRef.current === socket) socketRef.current = null
-        if (stopped || endedRef.current) return
+        updateControl(null)
+        if (endedRef.current) return
         retryTimer = window.setTimeout(connect, Math.min(500 * 2 ** attempt++, 10_000))
       }
     }
     connect()
     return () => {
       stopped = true
+      updateControl(null)
       window.clearTimeout(retryTimer)
       ws?.close()
       socketRef.current = null
@@ -260,17 +268,14 @@ export function TerminalPanel({
   }, [terminal?.id, finishedAt])
   const write = (data: string) => {
     if (!terminal || ended) return
-    if (sendFrame({ type: 'input', data })) return
-    sendQueue.current = sendQueue.current
-      .then(() => api.terminalInput(terminal.id, data))
-      .catch((e) => setError(String((e as Error).message ?? e)))
+    sendFrame({ type: 'input', data })
   }
   inputRef.current = write
 
   // Wait for the prompt, so the command lands after the shell's own output.
   const typed = useRef('')
   useEffect(() => {
-    if (!initialInput || !terminal || terminal.status !== 'running' || !hasOutput) return
+    if (!lease || !initialInput || !terminal || terminal.status !== 'running' || !hasOutput) return
     const key = `${terminal.id}:${initialInput}`
     if (typed.current === key) return
     typed.current = key
@@ -278,7 +283,7 @@ export function TerminalPanel({
     termRef.current?.focus()
     // write closes over the current terminal, which this effect tracks.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialInput, terminal?.id, terminal?.status, hasOutput])
+  }, [lease, initialInput, terminal?.id, terminal?.status, hasOutput])
 
   const close = useMutation({
     mutationFn: () => api.closeTerminalSession(terminal!.id),
@@ -306,12 +311,20 @@ export function TerminalPanel({
         {program && <ProgramStatusBadge status={program} />}
         <div className="ml-auto flex gap-1">
           {terminal && !terminal.agentSessionId && <DirectChanges source="terminal-sessions" id={terminal.id} />}
+          {!ended && lease !== null && (
+            <>
+              {!lease && <span className="my-auto text-xs text-muted">{t('terminal.watch')}</span>}
+              <Button size="sm" variant="ghost" onClick={() => sendFrame({ type: lease ? 'release' : 'takeover' })}>
+                {t(lease ? 'terminal.release' : 'terminal.take')}
+              </Button>
+            </>
+          )}
           {ended || (!terminal && error && !terminalId) ? (
             <Button size="sm" variant="ghost" onClick={() => reopen.mutate()} disabled={reopen.isPending}>
               <RotateCw className="h-3 w-3" /> {t('terminal.reopen')}
             </Button>
           ) : (
-            <Button size="sm" variant="ghost" onClick={() => close.mutate()} disabled={!terminal || close.isPending}>
+            <Button size="sm" variant="ghost" onClick={() => close.mutate()} disabled={!terminal || !lease || close.isPending}>
               <Power className="h-3 w-3" /> {t('terminal.close')}
             </Button>
           )}
@@ -375,7 +388,8 @@ export function ProgramStatusBadge({ status, compact }: { status: ProgramStatus;
 }
 
 interface TerminalFrame {
-  type: 'input' | 'output' | 'resize' | 'terminal' | 'close'
+  type: 'input' | 'output' | 'resize' | 'terminal' | 'close' | 'control' | 'takeover' | 'release'
+  lease?: number
   data?: string
   seq?: number
   cols?: number
@@ -383,7 +397,7 @@ interface TerminalFrame {
   terminal?: TerminalSession
 }
 
-function terminalSocketURL(id: string, after: number) {
+function terminalSocketURL(id: string, after: number, watch: boolean) {
   const scheme = window.location.protocol === 'https:' ? 'wss' : 'ws'
-  return `${scheme}://${window.location.host}/api/v1/terminal-sessions/${encodeURIComponent(id)}/ws?after=${after}`
+  return `${scheme}://${window.location.host}/api/v1/terminal-sessions/${encodeURIComponent(id)}/ws?after=${after}&mode=${watch ? 'watch' : 'auto'}`
 }
