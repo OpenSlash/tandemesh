@@ -152,6 +152,7 @@ func (s *Server) connectionWebhook(w http.ResponseWriter, r *http.Request, provi
 		return
 	}
 	bindings, _ := s.store.ListConnectionBindings(ctx, conn.ID)
+	bindings = s.openBindings(ctx, bindings)
 	if ev.PullRequest != nil {
 		var binding *domain.ResourceBinding
 		for _, b := range bindings {

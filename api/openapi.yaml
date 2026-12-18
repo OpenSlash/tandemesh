@@ -99,6 +99,8 @@ paths:
   /api/v1/workspaces:
     get:
       summary: List workspaces the caller can see
+      parameters:
+        - { name: disabled, in: query, required: false, schema: { type: string, enum: ["1"] }, description: "1 lists the stopped workspaces instead" }
       responses:
         "200":
           description: Workspaces
@@ -1139,6 +1141,57 @@ paths:
                   instructions: { type: string }
                   createdAt: { type: string, format: date-time }
         "400": { description: No field given, workdir is not absolute, or instructions are too long }
+        "404": { description: Workspace not found }
+    delete:
+      summary: Delete a stopped workspace and everything in it (admins)
+      description: Deletes the workspace's local tasks, runs, agents, groups, automations, project bindings, documents and skills. Agents also used by another workspace move there. Work on the platforms, connections, credentials and machines are untouched; worktree folders on machines are not removed.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: confirm, in: query, required: true, schema: { type: string }, description: The workspace name }
+      responses:
+        "204": { description: Deleted }
+        "400": { description: confirm does not match the workspace name }
+        "404": { description: Workspace not found }
+        "409": { description: "E_ACTIVE: the workspace is not stopped; E_BUSY: it has work under way" }
+  /api/v1/workspaces/{id}/disable:
+    post:
+      summary: Stop a workspace (admins)
+      description: A stopped workspace leaves the workspace list; its syncing, webhooks and automations pause. Everything is kept until it is restored or deleted. The default and the last open workspace cannot be stopped.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Workspace, content: { application/json: { schema: { $ref: "#/components/schemas/Workspace" } } } }
+        "404": { description: Workspace not found }
+        "409": { description: "E_KEPT: the default or last open workspace; E_BUSY: it has work under way" }
+  /api/v1/workspaces/{id}/enable:
+    post:
+      summary: Restore a stopped workspace (admins)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Workspace, content: { application/json: { schema: { $ref: "#/components/schemas/Workspace" } } } }
+        "404": { description: Workspace not found }
+  /api/v1/workspaces/{id}/contents:
+    get:
+      summary: Count what deleting a workspace takes with it (admins)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Counts
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  tasks: { type: integer }
+                  runs: { type: integer }
+                  agents: { type: integer }
+                  groups: { type: integer }
+                  automations: { type: integer }
+                  projects: { type: integer }
+                  documents: { type: integer }
+                  skills: { type: integer }
         "404": { description: Workspace not found }
   /api/v1/bindings/{id}/states:
     get:
@@ -2529,6 +2582,7 @@ components:
         workdir: { type: string }
         instructions: { type: string, description: "Plain text read by every agent in the workspace before its own instructions" }
         createdAt: { type: string, format: date-time }
+        disabledAt: { type: string, format: date-time, description: "When the workspace was stopped; absent while open" }
     Agent:
       type: object
       properties:

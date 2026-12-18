@@ -756,6 +756,9 @@ type Workspace struct {
 	// alone or in a group; who does what belongs in a group's charter.
 	Instructions string    `json:"instructions,omitempty"`
 	CreatedAt    time.Time `json:"createdAt"`
+	// DisabledAt is when the workspace was stopped: hidden, with syncing and
+	// automations paused, until it is restored or deleted for good.
+	DisabledAt *time.Time `json:"disabledAt,omitempty"`
 }
 
 // Group is a named team of agents inside a workspace.

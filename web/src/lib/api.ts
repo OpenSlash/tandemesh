@@ -478,6 +478,20 @@ export interface Workspace {
   /** Read by every agent working in the workspace; mentions are <@agentId>. */
   instructions?: string
   createdAt: string
+  /** When the workspace was stopped; absent while open. */
+  disabledAt?: string
+}
+
+/** What deleting a workspace takes with it. */
+export interface WorkspaceContents {
+  tasks: number
+  runs: number
+  agents: number
+  groups: number
+  automations: number
+  projects: number
+  documents: number
+  skills: number
 }
 
 export interface Iteration {
@@ -1595,6 +1609,12 @@ export const api = {
       body: JSON.stringify(body),
     }),
   workspaces: () => request<List<Workspace>>('/api/v1/workspaces'),
+  stoppedWorkspaces: () => request<List<Workspace>>('/api/v1/workspaces?disabled=1'),
+  stopWorkspace: (id: string) => request<Workspace>(`/api/v1/workspaces/${id}/disable`, { method: 'POST' }),
+  restoreWorkspace: (id: string) => request<Workspace>(`/api/v1/workspaces/${id}/enable`, { method: 'POST' }),
+  workspaceContents: (id: string) => request<WorkspaceContents>(`/api/v1/workspaces/${id}/contents`),
+  deleteWorkspace: (id: string, name: string) =>
+    request<void>(`/api/v1/workspaces/${id}?confirm=${encodeURIComponent(name)}`, { method: 'DELETE' }),
   updateWorkspace: (id: string, body: { name?: string; workdir?: string; instructions?: string }) =>
     request<Workspace>(`/api/v1/workspaces/${id}`, {
       method: 'PATCH',

@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
 
@@ -9,10 +10,16 @@ import (
 	"github.com/oklog/ulid/v2"
 
 	"github.com/OpenSlash/tandemesh/internal/domain"
+	"github.com/OpenSlash/tandemesh/internal/store"
 )
 
 func (s *Server) listWorkspaces(w http.ResponseWriter, r *http.Request) {
-	items, err := s.store.ListWorkspaces(r.Context())
+	list := s.store.ListWorkspaces
+	// Stopped workspaces are listed only when asked for, to restore or delete.
+	if r.URL.Query().Get("disabled") == "1" {
+		list = s.store.ListDisabledWorkspaces
+	}
+	items, err := list(r.Context())
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 		return
@@ -377,4 +384,110 @@ func slugify(value string) string {
 	value = strings.ToLower(strings.TrimSpace(value))
 	value = strings.ReplaceAll(value, " ", "-")
 	return value
+}
+
+// openBindings leaves out bindings of stopped workspaces, whose events wait
+// until the workspace is restored.
+func (s *Server) openBindings(ctx context.Context, bindings []*domain.ResourceBinding) []*domain.ResourceBinding {
+	open := make([]*domain.ResourceBinding, 0, len(bindings))
+	for _, b := range bindings {
+		if ws, err := s.store.GetWorkspace(ctx, b.WorkspaceID); err == nil && ws != nil && ws.DisabledAt != nil {
+			continue
+		}
+		open = append(open, b)
+	}
+	return open
+}
+
+// workspaceLifecycleErr maps the store's refusals to stop or delete a
+// workspace onto responses.
+func writeWorkspaceLifecycleErr(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, store.ErrWorkspaceBusy):
+		writeErr(w, http.StatusConflict, "E_BUSY", err.Error())
+	case errors.Is(err, store.ErrWorkspaceKept):
+		writeErr(w, http.StatusConflict, "E_KEPT", err.Error())
+	case errors.Is(err, store.ErrWorkspaceActive):
+		writeErr(w, http.StatusConflict, "E_ACTIVE", err.Error())
+	default:
+		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+	}
+}
+
+// workspaceFor reads the workspace in the URL for an admin, or writes why not.
+func (s *Server) workspaceFor(w http.ResponseWriter, r *http.Request) *domain.Workspace {
+	id := chi.URLParam(r, "id")
+	if !s.requireAdmin(w, r, id) {
+		return nil
+	}
+	ws, err := s.store.GetWorkspace(r.Context(), id)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+		return nil
+	}
+	if ws == nil {
+		writeErr(w, http.StatusNotFound, "E_NOT_FOUND", "workspace not found")
+		return nil
+	}
+	return ws
+}
+
+// disableWorkspace stops a workspace: hidden, with syncing and automations
+// paused, until it is restored or deleted for good.
+func (s *Server) disableWorkspace(w http.ResponseWriter, r *http.Request) {
+	ws := s.workspaceFor(w, r)
+	if ws == nil {
+		return
+	}
+	if err := s.store.DisableWorkspace(r.Context(), ws.ID); err != nil {
+		writeWorkspaceLifecycleErr(w, err)
+		return
+	}
+	ws, _ = s.store.GetWorkspace(r.Context(), ws.ID)
+	writeJSON(w, http.StatusOK, ws)
+}
+
+func (s *Server) enableWorkspace(w http.ResponseWriter, r *http.Request) {
+	ws := s.workspaceFor(w, r)
+	if ws == nil {
+		return
+	}
+	if err := s.store.EnableWorkspace(r.Context(), ws.ID); err != nil {
+		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+		return
+	}
+	ws, _ = s.store.GetWorkspace(r.Context(), ws.ID)
+	writeJSON(w, http.StatusOK, ws)
+}
+
+// workspaceContents counts what deleting the workspace takes with it.
+func (s *Server) workspaceContents(w http.ResponseWriter, r *http.Request) {
+	ws := s.workspaceFor(w, r)
+	if ws == nil {
+		return
+	}
+	counts, err := s.store.CountWorkspaceContents(r.Context(), ws.ID)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, counts)
+}
+
+// deleteWorkspace deletes a stopped workspace and everything in it for good.
+// The name must be repeated as ?confirm=, so a stray request deletes nothing.
+func (s *Server) deleteWorkspace(w http.ResponseWriter, r *http.Request) {
+	ws := s.workspaceFor(w, r)
+	if ws == nil {
+		return
+	}
+	if r.URL.Query().Get("confirm") != ws.Name {
+		writeErr(w, http.StatusBadRequest, "E_CONFIRM", "confirm with the workspace name")
+		return
+	}
+	if err := s.store.PurgeWorkspace(r.Context(), ws.ID); err != nil {
+		writeWorkspaceLifecycleErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

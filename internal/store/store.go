@@ -220,6 +220,9 @@ func (s *Store) Migrate(ctx context.Context) error {
 		`ALTER TABLE groups ADD COLUMN own_flow_json TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE automations ADD COLUMN group_id TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE workspaces ADD COLUMN instructions TEXT NOT NULL DEFAULT ''`,
+		// A stopped workspace is kept, out of sight, until it is restored or
+		// deleted for good.
+		`ALTER TABLE workspaces ADD COLUMN disabled_at_ms INTEGER NOT NULL DEFAULT 0`,
 		`ALTER TABLE tasks ADD COLUMN head_branch TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE tasks ADD COLUMN head_repo TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE tasks ADD COLUMN base_branch TEXT NOT NULL DEFAULT ''`,
@@ -1081,7 +1084,21 @@ func (s *Store) ListTaskNotes(ctx context.Context, taskID string) ([]*domain.Tas
 
 // ListWorkspaces returns all local workspaces.
 func (s *Store) ListWorkspaces(ctx context.Context) ([]*domain.Workspace, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, name, slug, workdir, instructions, created_at_ms FROM workspaces ORDER BY name`)
+	return s.listWorkspaces(ctx, false)
+}
+
+// ListDisabledWorkspaces returns the stopped workspaces, waiting to be
+// restored or deleted for good.
+func (s *Store) ListDisabledWorkspaces(ctx context.Context) ([]*domain.Workspace, error) {
+	return s.listWorkspaces(ctx, true)
+}
+
+func (s *Store) listWorkspaces(ctx context.Context, disabled bool) ([]*domain.Workspace, error) {
+	where := `disabled_at_ms = 0`
+	if disabled {
+		where = `disabled_at_ms > 0`
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT id, name, slug, workdir, instructions, created_at_ms, disabled_at_ms FROM workspaces WHERE `+where+` ORDER BY name`)
 	if err != nil {
 		return nil, err
 	}
@@ -1089,13 +1106,14 @@ func (s *Store) ListWorkspaces(ctx context.Context) ([]*domain.Workspace, error)
 	var out []*domain.Workspace
 	for rows.Next() {
 		var (
-			w       domain.Workspace
-			created int64
+			w                 domain.Workspace
+			created, disabled int64
 		)
-		if err := rows.Scan(&w.ID, &w.Name, &w.Slug, &w.Workdir, &w.Instructions, &created); err != nil {
+		if err := rows.Scan(&w.ID, &w.Name, &w.Slug, &w.Workdir, &w.Instructions, &created, &disabled); err != nil {
 			return nil, err
 		}
 		w.CreatedAt = fromMS(created)
+		w.DisabledAt = optionalMS(disabled)
 		out = append(out, &w)
 	}
 	return out, rows.Err()
@@ -1110,12 +1128,12 @@ func (s *Store) CreateWorkspace(ctx context.Context, w *domain.Workspace) error 
 
 // GetWorkspace returns one workspace or nil.
 func (s *Store) GetWorkspace(ctx context.Context, id string) (*domain.Workspace, error) {
-	row := s.db.QueryRowContext(ctx, `SELECT id, name, slug, workdir, instructions, created_at_ms FROM workspaces WHERE id = ?`, id)
+	row := s.db.QueryRowContext(ctx, `SELECT id, name, slug, workdir, instructions, created_at_ms, disabled_at_ms FROM workspaces WHERE id = ?`, id)
 	var (
-		w       domain.Workspace
-		created int64
+		w                 domain.Workspace
+		created, disabled int64
 	)
-	err := row.Scan(&w.ID, &w.Name, &w.Slug, &w.Workdir, &w.Instructions, &created)
+	err := row.Scan(&w.ID, &w.Name, &w.Slug, &w.Workdir, &w.Instructions, &created, &disabled)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
@@ -1123,6 +1141,7 @@ func (s *Store) GetWorkspace(ctx context.Context, id string) (*domain.Workspace,
 		return nil, err
 	}
 	w.CreatedAt = fromMS(created)
+	w.DisabledAt = optionalMS(disabled)
 	return &w, nil
 }
 
@@ -2759,7 +2778,7 @@ func (s *Store) DeleteAutomation(ctx context.Context, id string) (bool, error) {
 // DueAutomations returns enabled automations whose next run is due.
 func (s *Store) DueAutomations(ctx context.Context, now time.Time) ([]*domain.Automation, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT `+automationColumns+` FROM automations
-		WHERE enabled = 1 AND next_run_ms IS NOT NULL AND next_run_ms <= ? ORDER BY next_run_ms`, ms(now))
+		WHERE enabled = 1 AND next_run_ms IS NOT NULL AND next_run_ms <= ? AND `+openWorkspace+` ORDER BY next_run_ms`, ms(now))
 	if err != nil {
 		return nil, err
 	}

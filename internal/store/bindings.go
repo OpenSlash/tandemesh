@@ -476,9 +476,9 @@ func (s *Store) ListConnectionBindings(ctx context.Context, connectionID string)
 	return out, rows.Err()
 }
 
-// ListAllBindings returns every enabled binding across workspaces.
+// ListAllBindings returns every enabled binding across open workspaces.
 func (s *Store) ListAllBindings(ctx context.Context) ([]*domain.ResourceBinding, error) {
-	rows, err := s.db.QueryContext(ctx, bindingColumns+` FROM resource_bindings WHERE enabled = 1 ORDER BY created_at_ms ASC`)
+	rows, err := s.db.QueryContext(ctx, bindingColumns+` FROM resource_bindings WHERE enabled = 1 AND `+openWorkspace+` ORDER BY created_at_ms ASC`)
 	if err != nil {
 		return nil, err
 	}

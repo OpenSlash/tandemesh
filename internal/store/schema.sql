@@ -189,7 +189,8 @@ CREATE TABLE IF NOT EXISTS workspaces (
     slug          TEXT NOT NULL,
     workdir       TEXT NOT NULL DEFAULT '',
     instructions  TEXT NOT NULL DEFAULT '',
-    created_at_ms INTEGER NOT NULL
+    created_at_ms INTEGER NOT NULL,
+    disabled_at_ms INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE INDEX IF NOT EXISTS workspaces_slug_idx ON workspaces(slug);
