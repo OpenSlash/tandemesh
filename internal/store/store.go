@@ -119,6 +119,7 @@ func (s *Store) Migrate(ctx context.Context) error {
 		`ALTER TABLE machines ADD COLUMN runtime_details_json TEXT NOT NULL DEFAULT '[]'`,
 		`ALTER TABLE machines ADD COLUMN metrics_json TEXT NOT NULL DEFAULT '{}'`,
 		`ALTER TABLE agents ADD COLUMN machine_id TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE agent_conversations ADD COLUMN transport TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE agent_conversations ADD COLUMN runtime_id TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE agent_conversations ADD COLUMN machine_id TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE conversation_messages ADD COLUMN turn_id TEXT NOT NULL DEFAULT ''`,

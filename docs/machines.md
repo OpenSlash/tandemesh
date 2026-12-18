@@ -176,8 +176,12 @@ stops sooner when the chat is stopped, when a turn fails, or when agentd quits.
 In the input box, `/` lists the agent's commands and `@` finds files in the conversation's
 folder; both come from that machine. In the desktop app, when the conversation runs on this
 computer, the paperclip adds files from anywhere on it through the system file chooser. The model menu lists the models the agent offers and
-switches between them. Codex and Claude Code run natively and also switch their permission and
-sandbox modes; other runtimes run over ACP and offer only the models they report. While the agent works, the send button stops the turn; typing a message
+switches between them. For a new chat, Auto prefers the installed Codex or Claude Code CLI, even if its
+ACP adapter is missing. Otherwise it uses a ready ACP launcher. You can request ACP
+for either CLI when its adapter is ready. Only native chats switch permission and
+sandbox modes. ACP chats offer the models their launcher reports. Reconnecting uses
+the original protocol, not the current Auto preference. A shell is separate: Auto
+never starts a terminal or retries a failed turn on another protocol. While the agent works, the send button stops the turn; typing a message
 instead queues it for when the turn ends.
 
 ## When a machine stops mid-run

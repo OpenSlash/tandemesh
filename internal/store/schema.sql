@@ -1100,6 +1100,7 @@ CREATE TABLE IF NOT EXISTS agent_conversations (
     runtime_id          TEXT NOT NULL DEFAULT '',
     title               TEXT NOT NULL DEFAULT '',
     provider            TEXT NOT NULL DEFAULT '',
+    transport           TEXT NOT NULL DEFAULT '',
     backend_session_id  TEXT NOT NULL DEFAULT '',
     host_id             TEXT NOT NULL DEFAULT '',
     cwd                 TEXT NOT NULL DEFAULT '',

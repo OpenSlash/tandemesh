@@ -29,6 +29,10 @@ func (s *Server) nativeTakeover(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "E_NOT_FOUND", "conversation not found")
 		return
 	}
+	if savedTransport(conversation) != "native" {
+		writeErr(w, http.StatusBadRequest, "E_TRANSPORT", "native takeover requires a native conversation")
+		return
+	}
 	var req struct {
 		PID int `json:"pid"`
 	}
@@ -62,7 +66,11 @@ func (s *Server) conversationRuntime(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "E_NOT_FOUND", "conversation not found")
 		return
 	}
-	adapter := runtimebroker.NewRegistry().For(conversation.Provider)
+	runtime := conversation.Provider
+	if savedTransport(conversation) == "acp" {
+		runtime = "acp"
+	}
+	adapter := runtimebroker.NewRegistry().For(runtime)
 	owner := adapter.DetectOwner(runtimebroker.Binding{
 		ConversationID: conversation.ID,
 		RuntimeID:      conversation.Provider,
@@ -70,8 +78,13 @@ func (s *Server) conversationRuntime(w http.ResponseWriter, r *http.Request) {
 		CWD:            conversation.CWD,
 		HostID:         conversation.HostID,
 	}, "")
+	capabilities := adapter.Capabilities()
+	if savedTransport(conversation) == "acp" {
+		capabilities.SupportsTakeover = false
+		capabilities.SupportsNativePermissions = false
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"capabilities": adapter.Capabilities(),
+		"capabilities": capabilities,
 		"owner":        owner,
 	})
 }
@@ -85,7 +98,7 @@ func (s *Server) conversationTranscript(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	items := []history.TranscriptMessage{}
-	if conversation.BackendSessionID != "" {
+	if savedTransport(conversation) == "native" && conversation.BackendSessionID != "" {
 		home, homeErr := os.UserHomeDir()
 		if homeErr == nil {
 			scanned, scanErr := history.TranscriptForSession(home, conversation.Provider, conversation.BackendSessionID, 200)
@@ -132,6 +145,7 @@ func (s *Server) writeConversations(w http.ResponseWriter, r *http.Request, agen
 }
 
 type createConversationRequest struct {
+	Transport        string `json:"transport"`
 	WorkspaceID      string `json:"workspaceId"`
 	MachineID        string `json:"machineId"`
 	RuntimeID        string `json:"runtimeId"`
@@ -202,7 +216,27 @@ func (s *Server) openConversation(w http.ResponseWriter, r *http.Request, agentI
 		writeErr(w, http.StatusBadRequest, "E_MACHINE", "choose the machine to run the conversation on")
 		return
 	}
-	preset := conversationPreset(provider)
+	if provider == "dsh" {
+		provider = "deepseek"
+	}
+	machine, err := s.store.GetMachine(r.Context(), machineID)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+		return
+	}
+	if machine == nil {
+		writeErr(w, http.StatusBadRequest, "E_MACHINE", "machine not found")
+		return
+	}
+	if machine.Status != "online" {
+		writeErr(w, http.StatusConflict, "E_MACHINE_OFFLINE", machine.Name+" is offline")
+		return
+	}
+	transport := resolveTransport(machine, provider, req.Transport, req.BackendSessionID != "")
+	if transport == "" {
+		writeErr(w, http.StatusBadRequest, "E_TRANSPORT", "requested conversation transport is not available for this runtime on this machine")
+		return
+	}
 	if req.Title == "" {
 		req.Title = provider + " chat"
 	}
@@ -216,6 +250,7 @@ func (s *Server) openConversation(w http.ResponseWriter, r *http.Request, agentI
 		RuntimeID:        provider,
 		Title:            req.Title,
 		Provider:         provider,
+		Transport:        transport,
 		BackendSessionID: req.BackendSessionID,
 		HostID:           hostID,
 		CWD:              req.CWD,
@@ -229,52 +264,14 @@ func (s *Server) openConversation(w http.ResponseWriter, r *http.Request, agentI
 	}
 	// Bind before starting: the live host sends its first keepalive immediately.
 	s.live.bindConversation(hostID, conversation.ID)
-	if status, code, message := s.startLive(r.Context(), machineID, provider, domain.LiveStart{
-		HostID:         hostID,
-		ConversationID: conversation.ID,
-		Name:           req.Title,
-		CWD:            req.CWD,
-		Transport:      preset.transport,
-		Runtime:        preset.runtime,
-		Command:        preset.command,
-		Thread:         req.BackendSessionID,
-		SandboxMode:    req.SandboxMode,
-	}); status != 0 {
+	start := conversationStart(conversation)
+	start.SandboxMode = req.SandboxMode
+	if status, code, message := s.startLive(r.Context(), machineID, provider, start); status != 0 {
 		_ = s.store.CloseConversation(r.Context(), conversation.ID)
 		writeErr(w, status, code, message)
 		return
 	}
 	writeJSON(w, http.StatusAccepted, conversation)
-}
-
-type conversationPresetSpec struct {
-	transport string
-	command   string
-	runtime   string
-}
-
-func conversationRuntime(machineID string) string {
-	if strings.TrimSpace(machineID) == "" {
-		return "local"
-	}
-	return machineID
-}
-
-// conversationPreset picks how a conversation's agent runs. Codex and Claude
-// Code have native bridges; every other runtime runs over ACP with the
-// launcher its machine detected.
-func conversationPreset(provider string) conversationPresetSpec {
-	switch {
-	case strings.Contains(provider, "codex"):
-		return conversationPresetSpec{transport: "auto", command: "codex"}
-	case strings.Contains(provider, "claude"):
-		return conversationPresetSpec{transport: "auto", command: "claude"}
-	case provider == "dsh":
-		// Conversations from before runtimes had catalog ids.
-		return conversationPresetSpec{transport: "acp", runtime: "deepseek"}
-	default:
-		return conversationPresetSpec{transport: "acp", runtime: provider}
-	}
 }
 
 // getConversation returns the conversation with its transcript.
@@ -326,6 +323,7 @@ func (s *Server) resumeConversation(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "E_NOT_FOUND", "conversation not found")
 		return
 	}
+	conversation.Transport = savedTransport(conversation)
 	if existing := s.live.hostForConversation(conversation.ID); existing != "" {
 		conversation.HostID = existing
 		conversation.Status = "active"
@@ -336,7 +334,6 @@ func (s *Server) resumeConversation(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, conversation)
 		return
 	}
-	preset := conversationPreset(conversation.Provider)
 	hostID := "live-" + ulid.Make().String()
 	conversation.HostID = hostID
 	conversation.Status = "active"
@@ -345,16 +342,7 @@ func (s *Server) resumeConversation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.live.bindConversation(hostID, conversation.ID)
-	if status, code, message := s.startLive(r.Context(), conversation.MachineID, conversation.Provider, domain.LiveStart{
-		HostID:         hostID,
-		ConversationID: conversation.ID,
-		Name:           conversation.Title,
-		CWD:            conversation.CWD,
-		Transport:      preset.transport,
-		Runtime:        preset.runtime,
-		Command:        preset.command,
-		Thread:         conversation.BackendSessionID,
-	}); status != 0 {
+	if status, code, message := s.startLive(r.Context(), conversation.MachineID, conversation.Provider, conversationStart(conversation)); status != 0 {
 		_ = s.store.SetConversationStatusByHost(r.Context(), hostID, "disconnected")
 		writeErr(w, status, code, message)
 		return
@@ -410,6 +398,7 @@ func (s *Server) closeConversation(w http.ResponseWriter, r *http.Request) {
 // describeLive fills in whether a conversation's session is connected and
 // what it is doing, from the tunnels this plane holds.
 func (s *Server) describeLive(c *domain.Conversation) {
+	c.Transport = savedTransport(c)
 	if c.HostID == "" || c.Status != "active" {
 		return
 	}
