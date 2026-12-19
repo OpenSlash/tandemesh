@@ -1,3 +1,4 @@
+import { acpLabel, acpSelection, readACPSettings, type ACPSetting } from '../lib/acpSettings'
 import { mergeActivity } from '../lib/directActivity'
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { FileText, Paperclip, PlugZap, ShieldQuestion, SquareSlash, WifiOff } from 'lucide-react'
@@ -193,6 +194,8 @@ export function LiveSessionChat({
   const [highlight, setHighlight] = useState(0)
   const requestID = useRef('')
   const requestTimer = useRef<number | undefined>(undefined)
+  const [acp, setACP] = useState<ACPSetting[]>()
+  const [acpError, setACPError] = useState(false)
   const [model, setModel] = useState('')
   const [models, setModels] = useState<ModelOption[]>([])
   const [permissionMode, setPermissionMode] = useState('')
@@ -209,6 +212,8 @@ export function LiveSessionChat({
     setController(true)
     setError('')
     setPendingPermission(null)
+    setACP(undefined)
+    setACPError(false)
     setModels([])
     setModel('')
     setPermissionMode('')
@@ -231,16 +236,29 @@ export function LiveSessionChat({
       if (!cancelled) setError(t('live.connectionFailed'))
     }
     ws.onmessage = (event) => {
+      if (cancelled) return
       let msg: WireMessage
       try {
         msg = JSON.parse(String(event.data)) as WireMessage
       } catch {
         return
       }
+      if (msg.type === 'acp-setting-error') {
+        setACPError(true)
+        return
+      }
       if (msg.type === 'keepalive') {
         const next = configFrom(msg.payload)
-        if (next.model) setModel(next.model)
-        if (next.models?.length) setModels(next.models)
+        const settings = readACPSettings(msg.payload?.acp_settings)
+        if (settings) {
+          setACP(settings)
+          setACPError(false)
+          setModel(next.model ?? '')
+          setModels(next.models ?? [])
+        } else {
+          if (next.model) setModel(next.model)
+          if (next.models?.length) setModels(next.models)
+        }
         if (next.permissionMode) setPermissionMode(next.permissionMode)
         if (next.sandboxMode) setSandboxMode(next.sandboxMode)
         return
@@ -420,12 +438,12 @@ export function LiveSessionChat({
 
   // Sends only the setting that changed; the keepalive that follows confirms it.
   const sendConfig = (payload: Record<string, unknown>) => {
-    if (socket.current?.readyState !== WebSocket.OPEN) return false
+    if (!controller || socket.current?.readyState !== WebSocket.OPEN) return false
     socket.current.send(JSON.stringify({ type: 'session-config', payload }))
     return true
   }
   const switchModel = (next: string) => {
-    if (next !== model && sendConfig({ model: next, apply_model: true })) setModel(next)
+    if (next !== model && sendConfig({ model: next, apply_model: true }) && !acp) setModel(next)
   }
   const switchPermission = (next: string) => {
     if (next !== permissionMode && sendConfig({ permission_mode: next })) setPermissionMode(next)
@@ -547,6 +565,27 @@ export function LiveSessionChat({
         </div>
       )}
 
+      {hostId && acpError && <p role="alert" className="px-3 py-1 text-xs text-err">{t('live.acpError')}</p>}
+      {hostId && !!acp?.length && (
+        <div className="flex max-h-28 flex-wrap gap-2 overflow-y-auto border-t border-line px-3 py-1">
+          {acp.map(setting => {
+            const name = setting.name || (setting.kind === 'mode' ? t('live.acpMode') : setting.id)
+            return (
+              <div key={`${setting.kind}:${setting.id}`} className="flex min-w-0 items-center gap-1 text-xs text-muted">
+                <span className="max-w-40 truncate" title={setting.description}>{name}</span>
+                <Picker compact className="max-w-52" ariaLabel={name} title={setting.description}
+                  disabled={!controller || !connected} value={setting.current} placeholder={setting.current}
+                  options={setting.options.map(choice => ({ value: choice.id, hint: choice.detail,
+                    label: acpLabel(setting, choice.id, t('live.acpOn'), t('live.acpOff')) }))}
+                  onChange={value => {
+                    if (value !== setting.current && sendConfig(acpSelection(setting, value))) setACPError(false)
+                  }} />
+              </div>
+            )
+          })}
+        </div>
+      )}
+
       {!hostId && (
         <div className="flex items-center gap-2 border-t border-line bg-panel2/50 px-3 py-2 text-[11.5px]">
           <span className="flex-1 text-muted">{resuming ? t('live.resuming') : t('live.stoppedHint')}</span>
@@ -587,6 +626,7 @@ export function LiveSessionChat({
               <Picker
                 compact
                 value={model}
+                disabled={!connected || !controller}
                 ariaLabel={t('live.model')}
                 placeholder={t('live.defaultModel')}
                 options={(model && !models.some((item) => item.id === model) ? [{ id: model }, ...models] : models).map((item) => ({ value: item.id, label: item.title || item.id }))}
@@ -598,6 +638,7 @@ export function LiveSessionChat({
               <Picker
                 compact
                 value={permissionMode}
+                disabled={!connected || !controller}
                 ariaLabel={t('live.permissionMode')}
                 options={permissionChoices.map((value) => ({ value, label: modeLabel('permission', value) }))}
                 onChange={switchPermission}
@@ -608,6 +649,7 @@ export function LiveSessionChat({
               <Picker
                 compact
                 value={sandboxMode}
+                disabled={!connected || !controller}
                 ariaLabel={t('live.sandboxMode')}
                 options={SANDBOX_MODES.map((value) => ({ value, label: modeLabel('sandbox', value) }))}
                 onChange={switchSandbox}
