@@ -1,3 +1,4 @@
+import { labels, useDirectQueue } from '../lib/useDirectQueue'
 import { acpLabel, acpSelection, readACPSettings, type ACPSetting } from '../lib/acpSettings'
 import { mergeActivity } from '../lib/directActivity'
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
@@ -185,6 +186,7 @@ export function LiveSessionChat({
   const [messages, setMessages] = useState<ChatMessage[]>(() => fromStored(initialMessages, () => nextID.current++))
   const [pendingPermission, setPendingPermission] = useState<string | null>(null)
   const [working, setWorking] = useState(false)
+  const shared = useDirectQueue(setInput)
   const [queue, setQueue] = useState<string[]>(initialQueue)
   const socket = useRef<WebSocket | null>(null)
   const listRef = useRef<HTMLDivElement>(null)
@@ -209,6 +211,8 @@ export function LiveSessionChat({
     let cancelled = false
     let ws: WebSocket | null = null
     setConnected(false)
+    shared.reset()
+    setWorking(false)
     setController(true)
     setError('')
     setPendingPermission(null)
@@ -230,7 +234,7 @@ export function LiveSessionChat({
       if (!cancelled) setConnected(true)
     }
     ws.onclose = () => {
-      if (!cancelled) setConnected(false)
+      if (!cancelled) { shared.lost(); setConnected(false) }
     }
     ws.onerror = () => {
       if (!cancelled) setError(t('live.connectionFailed'))
@@ -243,6 +247,8 @@ export function LiveSessionChat({
       } catch {
         return
       }
+      const dispatched = shared.receive(msg.type, msg.payload)
+      if (dispatched) setMessages(prev => [...prev, { id: nextID.current++, role: 'user', kind: 'text', text: dispatched.text }])
       if (msg.type === 'acp-setting-error') {
         setACPError(true)
         return
@@ -345,6 +351,12 @@ export function LiveSessionChat({
       return
     }
     if (!controller || !text || socket.current?.readyState !== WebSocket.OPEN) return
+    if (!controller || !shared.ready) return
+    if (shared.items) {
+      shared.add(socket.current, text)
+      closeCompletion()
+      return
+    }
     if (working) {
       setQueue((current) => [...current, text])
     } else {
@@ -459,12 +471,19 @@ export function LiveSessionChat({
   const permissionChoices = PERMISSION_MODES[runtime ?? ''] ?? [permissionMode]
 
   useEffect(() => {
-    if (working || !controller || !connected || queue.length === 0) return
+    if (!shared.ready || working || !controller || !connected || queue.length === 0) return
     if (socket.current?.readyState !== WebSocket.OPEN) return
+    if (shared.items) {
+      // A resume draft still needs acknowledgement; do not flush it twice.
+      setInput(queue[0])
+      setQueue([])
+      shared.add(socket.current, queue[0])
+      return
+    }
     const [next, ...rest] = queue
     setQueue(rest)
     socket.current.send(JSON.stringify({ type: 'input', payload: { data: next } }))
-  }, [working, controller, connected, queue])
+  }, [working, controller, connected, queue, shared.ready, shared.items])
   const interrupt = () => {
     if (socket.current?.readyState !== WebSocket.OPEN) return
     socket.current.send(JSON.stringify({ type: 'control', payload: { action: controller ? 'interrupt' : 'takeover' } }))
@@ -545,6 +564,22 @@ export function LiveSessionChat({
         </div>
       )}
 
+      {shared.notice && <div role="status" className="px-3 text-xs text-muted">{t(shared.notice)}</div>}
+      {!!shared.items?.length && (
+        <div className="max-h-36 overflow-auto border-t border-line px-3 py-1 text-xs">
+          {shared.items.map(item => (
+            <div key={item.id} className="flex items-center gap-2 py-1">
+              <span className="text-muted">{t(labels[item.state])}</span>
+              <span className="min-w-0 flex-1 truncate" title={item.text}>{item.text}</span>
+              {connected && controller && item.state !== 'sending' && item.state !== 'running' && (
+                <button className="text-accent" onClick={() => shared.remove(socket.current, item)}>
+                  {t(item.state === 'queued' ? 'common.cancel' : 'live.qSkip')}
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
       {queue.length > 0 && (
         <div className="flex flex-wrap gap-1 border-t border-line px-3 pt-2">
           {queue.map((text, index) => (
@@ -604,7 +639,7 @@ export function LiveSessionChat({
           onSubmit={send}
           inputRef={inputRef}
           onKeyDown={completionKeys}
-          canSend={(hostId ? connected && controller : Boolean(onResume) && !resuming) && Boolean(input.trim())}
+          canSend={(hostId ? connected && controller && shared.ready && shared.notice !== 'live.qSaving' : Boolean(onResume) && !resuming) && Boolean(input.trim())}
           placeholder={hostId ? t('live.inputHint') : t('live.inputPlaceholder')}
           sendTitle={working ? t('live.queue') : t('live.send')}
           // One button: stop while the agent works and nothing is typed,
