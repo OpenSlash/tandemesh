@@ -1268,6 +1268,44 @@ paths:
       responses:
         "200": { description: Recorded }
         "404": { description: No running job with this id for this machine }
+  /api/v1/conversations/{id}/changes:
+    get:
+      summary: Inspect the conversation launch folder on its execution machine
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: file, in: query, description: Exact path from the changed files list for a tracked patch, schema: { type: string } }
+      responses:
+        "200":
+          description: Live folder changes, not attributed to the session
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DirectChanges" }
+        "400": { description: Invalid path }
+        "403": { description: Workspace access denied or terminal disabled }
+        "404": { description: Session not found }
+        "409": { description: Offline machine or outdated agentd }
+        "422": { description: Git or folder unavailable }
+        "429": { description: Too many outstanding requests on this machine }
+        "504": { description: Machine did not answer in time }
+  /api/v1/terminal-sessions/{id}/changes:
+    get:
+      summary: Inspect the terminal launch folder on its execution machine
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: file, in: query, description: Exact path from the changed files list for a tracked patch, schema: { type: string } }
+      responses:
+        "200":
+          description: Live folder changes, not attributed to the session
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DirectChanges" }
+        "400": { description: Invalid path }
+        "403": { description: Workspace access denied or terminal disabled }
+        "404": { description: Session not found }
+        "409": { description: Offline machine or outdated agentd }
+        "422": { description: Git or folder unavailable }
+        "429": { description: Too many outstanding requests on this machine }
+        "504": { description: Machine did not answer in time }
   /api/v1/conversations:
     get:
       summary: List conversations, newest first
@@ -2991,12 +3029,38 @@ components:
         registryId: { type: string }
         registryVersion: { type: string }
         loadSession: { type: boolean, description: "Whether the agent can continue an earlier session, so interrupted runs resume; absent when not probed" }
+    DirectChanges:
+      type: object
+      required: [cwd, repository, files]
+      properties:
+        cwd: { type: string }
+        repository: { type: boolean }
+        branch: { type: string, description: Absent on detached HEAD }
+        head: { type: string, description: Commit ID if present }
+        truncated: { type: boolean, description: Not all files could be listed }
+        files:
+          type: array
+          items:
+            type: object
+            required: [path, status]
+            properties:
+              path: { type: string, description: Relative to cwd }
+              status: { type: string, description: "Git porcelain v2 XY or ?? for untracked" }
+        patch:
+          type: object
+          description: Absent for missing or untracked files
+          required: [path, staged, unstaged, truncated]
+          properties:
+            path: { type: string }
+            staged: { type: string, description: HEAD (or empty tree) to index }
+            unstaged: { type: string, description: Index to working tree }
+            truncated: { type: boolean }
     MachineJob:
       type: object
       properties:
         id: { type: string }
         machineId: { type: string }
-        kind: { type: string, enum: [runtime-check, acp-install, acp-uninstall, agentd-upgrade, live-start, live-stop, list-dirs] }
+        kind: { type: string, enum: [runtime-check, acp-install, acp-uninstall, agentd-upgrade, live-start, live-stop, list-dirs, direct-changes] }
         payload: { type: object }
         status: { type: string, enum: [pending, running, done, failed] }
         result: { type: object }

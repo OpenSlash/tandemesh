@@ -111,6 +111,21 @@ To install, open the **Agents** tab and choose the machine:
 
 Agents installed by hand are found too, as long as they are on the PATH of your login shell.
 
+## Inspect Direct changes
+
+With Git installed on the execution machine, request `GET /api/v1/conversations/{id}/changes`
+or `GET /api/v1/terminal-sessions/{id}/changes`. The result describes the saved launch folder
+(home by default), not a later `cd`. Only changes under that folder are listed. They may predate
+this session or come from other people and tools. `repository: false` means it is not a Git checkout.
+
+Pass `?file=` with a URL-encoded path from `files` to view a tracked file. The two status
+columns show staged changes against HEAD (the empty tree before the first commit) and unstaged
+changes against the index. A dot means unchanged. Renames appear as deletion and addition.
+Untracked files (`??`) are listed by name only. A missing patch can also mean the file changed
+since the list was loaded. Refresh to see the latest state. The preview stops at 300 paths or
+40 KiB of Git status output and 48 KiB per patch section. `truncated` marks incomplete results.
+These requests never stage or commit changes. The plane relays patches without saving them in job history.
+
 ## Remote terminal
 
 A machine's page has **Terminal → Open terminal**: a shell on that machine, for installing
