@@ -298,7 +298,10 @@ export interface LiveHost {
   managed?: boolean
 }
 
+export type DirectTransport = 'native' | 'acp'
+
 export interface Conversation {
+  transport?: DirectTransport
   id: string
   workspaceId: string
   agentId: string
@@ -678,6 +681,7 @@ export interface AgentdInstaller {
 export type RuntimeState = 'ready' | 'adapter-missing' | 'broken' | 'missing' | 'unsupported'
 
 export interface RuntimeStatus {
+  directTransports?: DirectTransport[]
   id: string
   name?: string
   status: RuntimeState
@@ -1773,7 +1777,7 @@ export const api = {
     request<DirectoryListing>(
       `/api/v1/fs/dirs?path=${encodeURIComponent(path)}${machineId ? `&machineId=${encodeURIComponent(machineId)}` : ''}`,
     ),
-  openConversation: (body: { workspaceId: string; machineId: string; runtimeId: string; title?: string; cwd?: string }) =>
+  openConversation: (body: { transport?: DirectTransport | 'auto'; workspaceId: string; machineId: string; runtimeId: string; title?: string; cwd?: string }) =>
     request<Conversation>('/api/v1/conversations', { method: 'POST', body: JSON.stringify(body) }),
   createConversation: (
     agentId: string,
