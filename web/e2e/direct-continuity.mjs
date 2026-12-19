@@ -29,6 +29,11 @@ try {
     ws.onMessage(data => sent.push(data))
     for (const frame of [{ type: 'control' }, { type: 'terminal', terminal }, { type: 'output', seq: 2, data: 'abc ABC abc' }]) ws.send(JSON.stringify(frame))
   })
+  await page.routeWebSocket('**/terminal-sessions/t2/ws*', ws => {
+    assert.equal(new URL(ws.url()).searchParams.get('mode'), 'watch')
+    ws.onMessage(data => sent.push(data))
+    ws.send(JSON.stringify({type:'terminal',terminal:{...terminal,id:'t2'}}))
+  })
   await page.route('**/*', route => {
     const url = new URL(route.request().url())
     if (url.origin !== origin) return route.abort()
@@ -37,7 +42,7 @@ try {
     if (!url.pathname.startsWith('/api/')) return route.continue()
     switch (url.pathname) {
       case '/api/v1/attention': return send({items: [], work})
-      case '/api/v1/terminal-sessions': return send({ items: [terminal] })
+      case '/api/v1/terminal-sessions': return send({ items: [terminal,{...terminal,id:'t2'}] })
       case '/api/v1/notifications': return send({ notifications: [] })
       case '/api/v1/workspaces': return send({ items: [{ id: 'w', name: 'Demo', slug: 'demo' }] })
       case '/api/v1/machines': return send({ items: [{ id: 'm', name: 'dev', status: 'online', labels: [], agents: [], runtimes: {} }] })
@@ -60,6 +65,11 @@ try {
   await input.press('Enter')
   await page.getByText('1/2', {exact:true}).waitFor()
   await page.getByText('Latest', {exact:true}).click()
+  await page.getByRole('combobox', {name:'Terminal', exact:true}).selectOption('t2')
+  await page.reload()
+  await page.getByRole('button',{name:'Search output'}).nth(1).waitFor()
+  await page.getByRole('button',{name:'Leave view'}).click()
+  await page.getByText('Select a conversation.', {exact:true}).waitFor()
   assert.deepEqual(sent, [])
   await page.goto(`${origin}/runs?scope=all&filter=attention`)
   await page.getByText('Local edits', {exact:true}).click()
