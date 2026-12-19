@@ -35,6 +35,7 @@ test('encode the selected path without treating Git filename characters as URL d
   expect(fetch.mock.calls[0][0]).toBe('https://plane.invalid/api/v1/terminal-sessions/t1/changes?file=src%2Fa%20%2B%23%3F.ts')
 })
 
+// This first render also loads and transforms React Native's virtualized list on cold CI workers.
 test('open tracked changes without fetching untracked contents and show both stages', async () => {
   const read = jest.spyOn(TandemeshClient.prototype, 'directChanges').mockResolvedValueOnce(changes).mockResolvedValueOnce(detail)
   await act(async () => { view = create(<DirectChanges source="conversations" id="c1" onClose={jest.fn()} />) })
@@ -44,7 +45,7 @@ test('open tracked changes without fetching untracked contents and show both sta
   await act(async () => { tracked.props.onPress() })
   expect(read).toHaveBeenLastCalledWith('conversations', 'c1', file)
   expect(texts()).toEqual(expect.arrayContaining(['directGit.staged', '+first', 'directGit.unstaged', '-second', 'directGit.truncated']))
-})
+}, 20000)
 
 test('returning to the file list discards a late patch response', async () => {
   let resolve!: (value: FolderChanges) => void
