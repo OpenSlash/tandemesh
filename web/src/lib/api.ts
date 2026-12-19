@@ -490,7 +490,6 @@ export interface WorkspaceContents {
   groups: number
   automations: number
   projects: number
-  documents: number
   skills: number
 }
 
@@ -1055,16 +1054,6 @@ export interface Agent {
   tools?: Record<string, unknown>
 }
 
-export interface Document {
-  id: string
-  workspaceId: string
-  title: string
-  body: string
-  tags?: string[]
-  createdBy?: string
-  createdAt: string
-  updatedAt: string
-}
 export interface Notification {
   id: string
   workspaceId: string
@@ -1329,14 +1318,6 @@ export const api = {
   },
   task: (id: string) => request<{ task: Task; runs: Run[] }>(`/api/v1/tasks/${id}`),
   deleteTask: (id: string) => request<void>(`/api/v1/tasks/${id}`, { method: 'DELETE' }),
-  documents: (workspaceId: string) =>
-    request<{ documents: Document[] }>(`/api/v1/documents?workspaceId=${encodeURIComponent(workspaceId)}`),
-  createDocument: (body: { workspaceId: string; title: string; body: string; tags?: string[] }) =>
-    request<Document>('/api/v1/documents', { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(body) }),
-  updateDocument: (id: string, body: { title?: string; body: string; tags?: string[] }) =>
-    request<Document>(`/api/v1/documents/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
-  deleteDocument: (id: string) =>
-    request<{ status: string }>(`/api/v1/documents/${id}`, { method: 'DELETE' }),
   notifications: (workspaceId: string, options?: { unread?: boolean; cursor?: string; limit?: number }) => {
     const query = new URLSearchParams({ workspaceId })
     if (options?.unread) query.set('unread', '1')

@@ -592,18 +592,6 @@ CREATE TABLE IF NOT EXISTS notifications (
 
 CREATE INDEX IF NOT EXISTS notifications_workspace_idx ON notifications(workspace_id, read_at_ms, created_at_ms);
 
-CREATE TABLE IF NOT EXISTS documents (
-    id            TEXT PRIMARY KEY,
-    workspace_id  TEXT NOT NULL DEFAULT '',
-    title         TEXT NOT NULL DEFAULT '',
-    body          TEXT NOT NULL DEFAULT '',
-    tags          TEXT NOT NULL DEFAULT '[]',
-    created_by    TEXT NOT NULL DEFAULT '',
-    created_at_ms INTEGER NOT NULL DEFAULT 0,
-    updated_at_ms INTEGER NOT NULL DEFAULT 0
-);
-
-CREATE INDEX IF NOT EXISTS documents_workspace_idx ON documents(workspace_id, updated_at_ms);
 
 CREATE TABLE IF NOT EXISTS audit_logs (
     id            TEXT PRIMARY KEY,

@@ -81,6 +81,21 @@ paths:
         "200": { description: JSON-RPC response or batch of responses }
         "202": { description: Only notifications were sent }
         "401": { description: Missing or wrong credentials }
+  /api/v1/mcp/docs:
+    post:
+      summary: Document tools for task runs (MCP)
+      description: |
+        The same MCP endpoint with only search_docs and fetch_doc. Task runs reach it
+        with a token scoped to their workspace's documents, which no other route accepts.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        "200": { description: JSON-RPC response }
+        "202": { description: Notification accepted }
+        "401": { description: Not signed in }
   /api/v1/me:
     get:
       summary: Who is signed in
@@ -1145,7 +1160,7 @@ paths:
         "404": { description: Workspace not found }
     delete:
       summary: Delete a stopped workspace and everything in it (admins)
-      description: Deletes the workspace's local tasks, runs, agents, groups, automations, project bindings, documents and skills. Agents also used by another workspace move there. Work on the platforms, connections, credentials and machines are untouched; worktree folders on machines are not removed.
+      description: Deletes the workspace's local tasks, runs, agents, groups, automations, project bindings and skills. Agents also used by another workspace move there. Work on the platforms, connections, credentials and machines are untouched; worktree folders on machines are not removed.
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
         - { name: confirm, in: query, required: true, schema: { type: string }, description: The workspace name }
@@ -1191,7 +1206,6 @@ paths:
                   groups: { type: integer }
                   automations: { type: integer }
                   projects: { type: integer }
-                  documents: { type: integer }
                   skills: { type: integer }
         "404": { description: Workspace not found }
   /api/v1/bindings/{id}/states:
@@ -2162,24 +2176,6 @@ paths:
                 type: object
                 properties:
                   auditLogs: { type: array, items: { type: object } }
-                  nextCursor: { $ref: "#/components/schemas/NextCursor" }
-        "400": { description: Invalid cursor }
-  /api/v1/documents:
-    get:
-      summary: List documents, newest first
-      parameters:
-        - { name: workspaceId, in: query, required: true, schema: { type: string } }
-        - { $ref: "#/components/parameters/Limit" }
-        - { $ref: "#/components/parameters/Cursor" }
-      responses:
-        "200":
-          description: Documents
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  documents: { type: array, items: { type: object } }
                   nextCursor: { $ref: "#/components/schemas/NextCursor" }
         "400": { description: Invalid cursor }
   /api/v1/skills:

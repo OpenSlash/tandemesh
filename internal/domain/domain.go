@@ -163,18 +163,6 @@ type AuditLog struct {
 	CreatedAt   time.Time `json:"createdAt"`
 }
 
-// Document is a workspace knowledge note.
-type Document struct {
-	ID          string    `json:"id"`
-	WorkspaceID string    `json:"workspaceId"`
-	Title       string    `json:"title"`
-	Body        string    `json:"body"`
-	Tags        []string  `json:"tags,omitempty"`
-	CreatedBy   string    `json:"createdBy,omitempty"`
-	CreatedAt   time.Time `json:"createdAt"`
-	UpdatedAt   time.Time `json:"updatedAt"`
-}
-
 // Notification is an in-app message for the notification center.
 type Notification struct {
 	ID          string `json:"id"`

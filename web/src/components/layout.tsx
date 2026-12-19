@@ -19,7 +19,6 @@ import {
   PinOff,
   Sparkles,
   Bell,
-  FileText,
   MessageSquare,
   LayoutDashboard,
   ScrollText,
@@ -703,7 +702,6 @@ function WorkspaceNav({ onNavigate, current = true }: { onNavigate?: () => void;
           { to: '/automations', label: t('nav.automations'), icon: Activity },
           { to: '/usage', label: t('nav.usage'), icon: ChartColumn },
           { to: '/runs', label: t('nav.runs'), icon: Activity },
-          { to: '/documents', label: t('nav.documents'), icon: FileText },
         ]}
       />
     </div>

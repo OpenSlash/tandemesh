@@ -89,7 +89,6 @@ type WorkspaceContents struct {
 	Groups      int `json:"groups"`
 	Automations int `json:"automations"`
 	Projects    int `json:"projects"`
-	Documents   int `json:"documents"`
 	Skills      int `json:"skills"`
 }
 
@@ -103,9 +102,8 @@ func (s *Store) CountWorkspaceContents(ctx context.Context, id string) (Workspac
 		(SELECT COUNT(*) FROM groups WHERE workspace_id = ?),
 		(SELECT COUNT(*) FROM automations WHERE workspace_id = ?),
 		(SELECT COUNT(*) FROM resource_bindings WHERE workspace_id = ?),
-		(SELECT COUNT(*) FROM documents WHERE workspace_id = ?),
 		(SELECT COUNT(*) FROM skills WHERE workspace_id = ?)`,
-		id, id, id, id, id, id, id, id).Scan(&c.Tasks, &c.Runs, &c.Agents, &c.Groups, &c.Automations, &c.Projects, &c.Documents, &c.Skills)
+		id, id, id, id, id, id, id).Scan(&c.Tasks, &c.Runs, &c.Agents, &c.Groups, &c.Automations, &c.Projects, &c.Skills)
 	if err != nil {
 		return c, fmt.Errorf("count workspace contents: %w", err)
 	}
@@ -157,7 +155,6 @@ var workspacePurge = []struct{ table, where string }{
 	{"comment_threads", "workspace_id = ?"},
 	{"diff_annotations", "workspace_id = ?"},
 	{"dispatches", "workspace_id = ?"},
-	{"documents", "workspace_id = ?"},
 	{"external_identities", "workspace_id = ?"},
 	{"group_runs", "workspace_id = ?"},
 	{"groups", "workspace_id = ?"},
