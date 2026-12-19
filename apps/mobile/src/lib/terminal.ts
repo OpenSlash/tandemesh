@@ -14,7 +14,7 @@ export const terminalEnded = (session: TerminalSession) => ['closed', 'exited'].
 export const keys = [
   ['Esc', '\x1b'], ['Tab', '\t'], ['↑', '\x1b[A'], ['↓', '\x1b[B'], ['←', '\x1b[D'], ['→', '\x1b[C'],
   ['^A', '\x01'], ['^E', '\x05'], ['^R', '\x12'], ['^U', '\x15'], ['^W', '\x17'],
-  ['^C', '\x03'], ['^D', '\x04'], ['^L', '\x0c'], ['^Z', '\x1a'], ['Enter', '\r'],
+  ['^C', '\x03'], ['^D', '\x04'], ['^L', '\x0c'], ['^Z', '\x1a'],
 ]
 
 export function terminalURL(base: string, id: string, after: number, auto: boolean) {

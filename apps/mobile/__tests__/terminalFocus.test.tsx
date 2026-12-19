@@ -1,4 +1,4 @@
-import { AppState, type AppStateStatus } from 'react-native'
+import { AppState, Platform, ScrollView, type AppStateStatus } from 'react-native'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { WebView } from 'react-native-webview'
 import { TerminalPanel } from '../src/components/TerminalPanel'
@@ -148,4 +148,31 @@ test('a stalled handshake retries once even without a native close event', () =>
     jest.advanceTimersByTime(20000)
   })
   expect(sockets).toHaveLength(2)
+})
+
+test('the first iOS keyboard press requests native focus before DOM focus', () => {
+  expect(Platform.OS).toBe('ios')
+  const calls: string[] = []
+  const web = { requestFocus: () => calls.push('native'), injectJavaScript: (js: string) => calls.push(js) }
+  act(() => { view = create(panel(true), { createNodeMock: () => web }) })
+  act(() => page({ type: 'ready' }))
+  act(() => sockets[0].receive({ type: 'control', lease: 3 }))
+  calls.length = 0
+  act(() => view.root.findByProps({ label: 'terminal.keyboard' }).props.onPress())
+  expect(calls).toEqual(['native', expect.stringContaining('"type":"focus"')])
+  expect(sockets[0].send).not.toHaveBeenCalled()
+})
+
+test('Enter stays outside the scrolling strip and cannot use a stale grant', () => {
+  act(() => { view = create(panel(true)) })
+  act(() => page({ type: 'ready' }))
+  act(() => sockets[0].receive({ type: 'control', lease: 3 }))
+  const enter = view.root.findByProps({ label: 'Enter' }).props.onPress
+  for (const strip of view.root.findAllByType(ScrollView)) expect(strip.findAllByProps({ label: 'Enter' })).toHaveLength(0)
+  act(() => enter())
+  expect(sockets[0].send).toHaveBeenCalledWith(JSON.stringify({ type: 'input', lease: 3, data: '\r' }))
+  act(() => sockets[0].receive({ type: 'control', lease: 0 }))
+  act(() => enter())
+  expect(sockets[0].send).toHaveBeenCalledTimes(1)
+  expect(view.root.findAllByProps({ label: 'Enter' })).toHaveLength(0)
 })

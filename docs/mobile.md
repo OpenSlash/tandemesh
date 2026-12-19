@@ -158,8 +158,9 @@ without stopping the process.
 
 Existing terminals open in **View only** mode. Choose **Take control** to type and
 resize the shell for your phone, or **Release control** to stop sending input. Use
-**Keyboard** and the extra row for Escape, Tab, arrows, Enter and control keys. A−
-and A+ change the font size. Returning from the background starts in view mode,
+**Keyboard** to show the system keyboard. Swipe the extra row for Escape, Tab,
+arrows and control keys. **Enter** stays on the right while you scroll. A− and
+A+ change the font size. Returning from the background starts in view mode,
 even if you left while the new terminal was still loading. If the same paired
 plane switches between Wi-Fi and Tailscale addresses during reconnection, the
 open terminal stays on screen and resumes after the last received output.

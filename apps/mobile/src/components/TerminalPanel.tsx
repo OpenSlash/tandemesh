@@ -139,6 +139,9 @@ export function TerminalPanel({ initial, focused, created, onList, onClose, onRe
     )
   }
 
+  const pressKey = (data: string) => {
+    if (lease && lease === grant.current) send({ type: 'input', lease, data })
+  }
   const owns = Boolean(lease && !terminalEnded(session))
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} keyboardVerticalOffset={headerOffset} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -187,16 +190,22 @@ export function TerminalPanel({ initial, focused, created, onList, onClose, onRe
           const action = pageAction(msg, grant.current)
           if (action) send(action)
         }} />
-      {owns && <View>
-        <ScrollView horizontal keyboardShouldPersistTaps="always" contentContainerStyle={{ gap: 4, padding: 5 }}>
-          <Button size="sm" label={t('terminal.keyboard')} onPress={() => deliver({ type: 'focus' })} />
+      {owns && <View style={{ flexDirection: 'row', alignItems: 'center', paddingRight: 5, gap: 4 }}>
+        <ScrollView horizontal style={{ flex: 1 }} keyboardShouldPersistTaps="always" contentContainerStyle={{ gap: 4, padding: 5 }}>
+          <Button size="sm" label={t('terminal.keyboard')} onPress={() => {
+            if (!lease || lease !== grant.current) return
+            // Before the first tap inside WKWebView, DOM focus alone may not open the IME.
+            if (Platform.OS === 'ios') page.current?.requestFocus()
+            deliver({ type: 'focus' })
+          }} />
           <Button size="sm" label={t('terminal.compose')} onPress={() => {
             if (!lease || lease !== grant.current) return
             deliver({ type: 'blur' })
             setEditor({ text: '', lease })
           }} />
-          {keys.map(([label, data]) => <Button size="sm" key={label} label={label} onPress={() => send({ type: 'input', lease, data })} />)}
+          {keys.map(([label, data]) => <Button size="sm" key={label} label={label} onPress={() => pressKey(data)} />)}
         </ScrollView>
+        <Button size="sm" label="Enter" onPress={() => pressKey('\r')} />
       </View>}
       {editor && <TerminalText initial={editor.text} onDismiss={() => setEditor(undefined)}
         onPaste={editor.lease ? (text) => {
