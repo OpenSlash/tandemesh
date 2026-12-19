@@ -1349,6 +1349,13 @@ paths:
         A live session started by agentd for a live-start job keeps this
         WebSocket open; clients attach through /api/v1/live/hosts/{id}/ws.
         The session must belong to the authenticated machine.
+        Machine-only `activity` frames carry display snapshots in `payload`.
+        `id` (26 characters) identifies one card within a conversation. Only a
+        larger integer `revision` replaces it. `source`: native, acp or codex.
+        `kind`: tool or test (title, status, optional integer exitCode), or plan
+        (up to 64 steps with text and status; omitted steps clear the plan).
+        Status: pending, started, completed, failed, returned (no verdict) or
+        unknown. In history, kind=activity stores the payload as JSON in text.
       security: [{ machineToken: [] }]
       parameters:
         - { name: host_id, in: query, required: true, schema: { type: string } }
