@@ -163,7 +163,8 @@ above the keyboard, including on a foldable display. Swipe the row for Escape, T
 arrows and control keys. **Enter** stays on the right while you scroll. A− and
 A+ change the font size. On Android, when the keyboard leaves little vertical
 space, swipe past the extra keys to reach the terminal controls in the same row.
-Returning from the background starts in view mode,
+On short Android screens in landscape, dismiss the keyboard to bring back the
+title bar and back button. Returning from the background starts in view mode,
 even if you left while the new terminal was still loading. If the same paired
 plane switches between Wi-Fi and Tailscale addresses during reconnection, the
 open terminal stays on screen and resumes after the last received output.

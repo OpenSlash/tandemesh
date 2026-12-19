@@ -13,6 +13,8 @@ import { DiffScreen } from './screens/DiffScreen'
 import { SessionDetailScreen } from './screens/SessionDetailScreen'
 import { AgentSessionsScreen } from './screens/AgentSessionsScreen'
 import { GroupScreen } from './screens/GroupScreen'
+import { useTopInset } from './components/Screen'
+import { useTerminalHeader } from './navigation/useTerminalHeader'
 import { TerminalScreen } from './screens/TerminalScreen'
 import { ConversationScreen } from './screens/ConversationScreen'
 import { withNativeRouter } from './navigation/native-router'
@@ -44,7 +46,13 @@ const AgentSessions = withNativeRouter(AgentSessionsScreen)
 const Group = withNativeRouter(GroupScreen)
 const Terminal = withNativeRouter(function NativeTerminal() {
   const focused = useIsFocused()
-  return <TerminalScreen focused={focused} />
+  const hidden = useTerminalHeader(focused)
+  const top = useTopInset()
+  return (
+    <View style={{ flex: 1, paddingTop: hidden ? top : 0 }}>
+      <TerminalScreen focused={focused} />
+    </View>
+  )
 }, { full: true })
 const Conversation = withNativeRouter(ConversationScreen)
 const Notifications = withNativeRouter(NotificationsScreen)
