@@ -26,6 +26,11 @@ func (s *Server) assistantTokenAuth(next http.Handler) http.Handler {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
+		// A task run's token reads documents and nothing else.
+		if claims.Scope == assistant.ScopeDocs && r.URL.Path != assistant.DocsMCPPath && !strings.HasPrefix(r.URL.Path, "/api/v1/context/") {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), assistantContextKey{}, claims)))
 	})
 }

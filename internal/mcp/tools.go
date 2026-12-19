@@ -145,7 +145,7 @@ var sessionModeProp = enum("context: off starts every run fresh (default); task 
 // Tools is the plane's tool set. Each tool reaches the plane through its
 // REST routes as the calling user.
 func Tools() []Tool {
-	return slices.Concat(workTools(), setupTools(), skillTools(), bindingTools())
+	return slices.Concat(workTools(), setupTools(), skillTools(), bindingTools(), DocTools())
 }
 
 func workTools() []Tool {

@@ -279,3 +279,19 @@ func pageID(value string) string {
 	}
 	return last
 }
+
+// OwnsLink implements integration.DocLinks: pages live on notion.so, and on
+// notion.site when published.
+func (a *Adapter) OwnsLink(_ integration.Credential, link string) bool {
+	u, err := url.Parse(link)
+	if err != nil {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	for _, domain := range []string{"notion.so", "notion.site"} {
+		if host == domain || strings.HasSuffix(host, "."+domain) {
+			return true
+		}
+	}
+	return false
+}

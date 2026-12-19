@@ -139,6 +139,8 @@ func (s *Server) Router() http.Handler {
 	r.Route("/api/v1", func(r chi.Router) {
 		r.Post("/mcp", s.serveMCP)
 		r.Get("/mcp", s.serveMCP)
+		r.Post("/mcp/docs", s.serveDocsMCP)
+		r.Get("/mcp/docs", s.serveDocsMCP)
 		r.Get("/fs/dirs", s.listDirectories)
 		r.Get("/fs/files", s.listFiles)
 		r.Get("/acp/registry", s.acpRegistry)
@@ -1085,7 +1087,7 @@ func (s *Server) lease(w http.ResponseWriter, r *http.Request) {
 			}
 			// The agent's approval policy, skills and MCP servers go with the
 			// run, as they do over the WebSocket transport.
-			tools := scheduler.ToolsForRun(r.Context(), s.store, run, s.assistantAuth(), time.Now())
+			tools := scheduler.ToolsForRun(r.Context(), s.store, run, s.AssistantAuth(), time.Now())
 			if run.Model == "" {
 				run.Model = tools.Model
 			}
@@ -1299,6 +1301,8 @@ type leasedRun struct {
 	MCPServers []agent.MCPServer    `json:"mcpServers"`
 }
 
-func (s *Server) assistantAuth() scheduler.AssistantAuth {
-	return scheduler.AssistantAuth{Key: []byte(s.cfg.SessionKey), User: s.cfg.User}
+// AssistantAuth is how runs get their plane tokens; the scheduler's lease
+// path uses the same.
+func (s *Server) AssistantAuth() scheduler.AssistantAuth {
+	return scheduler.AssistantAuth{Key: []byte(s.cfg.SessionKey), User: s.cfg.User, Docs: s.hasDocSources}
 }

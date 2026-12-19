@@ -176,3 +176,18 @@ func documentID(ref string) string {
 	}
 	return ref
 }
+
+// OwnsLink implements integration.DocLinks: an Outline document lives on the
+// instance the connection points at.
+func (a *Adapter) OwnsLink(cred integration.Credential, link string) bool {
+	base := cred.BaseURL
+	if base == "" {
+		base = a.BaseURL
+	}
+	b, err := url.Parse(base)
+	if err != nil || b.Host == "" {
+		return false
+	}
+	u, err := url.Parse(link)
+	return err == nil && strings.EqualFold(u.Host, b.Host) && strings.HasPrefix(u.Path, "/doc/")
+}

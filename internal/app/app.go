@@ -135,9 +135,8 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger) (*App, error)
 	sch := scheduler.New(st, h, cfg.LeaseTTL, cfg.MaxAttempts, log)
 	sch.SetLimits(cfg.MaxActivePerWorkspace, cfg.MaxActivePerAgent)
 	sch.SetResumeGrace(cfg.ResumeGrace)
-	sch.SetAssistantAuth(scheduler.AssistantAuth{Key: []byte(cfg.SessionKey), User: cfg.User})
-
 	server := api.New(cfg, st, sch, h, registry, vault, log)
+	sch.SetAssistantAuth(server.AssistantAuth())
 	sch.SetRequeueHook(server.AnnounceRequeued)
 	automations := automation.New(st, log)
 	automations.StartGroup = server.StartAutomationGroup

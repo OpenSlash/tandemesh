@@ -54,3 +54,17 @@ func TestUnauthorized(t *testing.T) {
 		t.Fatal("unauthorized accepted")
 	}
 }
+
+func TestOwnsLink(t *testing.T) {
+	a := &Adapter{}
+	cred := integration.Credential{BaseURL: "https://wiki.acme.test"}
+	for link, want := range map[string]bool{
+		"https://wiki.acme.test/doc/release-plan-AbC123": true,
+		"https://wiki.acme.test/collection/eng":          false,
+		"https://other.test/doc/release-plan-AbC123":     false,
+	} {
+		if got := a.OwnsLink(cred, link); got != want {
+			t.Errorf("OwnsLink(%s) = %v, want %v", link, got, want)
+		}
+	}
+}

@@ -367,6 +367,12 @@ type Docs interface {
 	Fetch(ctx context.Context, cred Credential, url string) (Document, error)
 }
 
+// DocLinks is implemented by a document source that can tell its own links,
+// so a link pasted in a task reaches the connection able to read it.
+type DocLinks interface {
+	OwnsLink(cred Credential, link string) bool
+}
+
 // Integration is the single value every adapter returns. Optional slots decide
 // what it can do; Manifest.Kind decides how the product presents it.
 // WebhookUnregistrar removes a provider webhook when a connection is deleted.

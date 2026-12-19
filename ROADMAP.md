@@ -103,6 +103,8 @@ the design specification are met and covered by a test or a documented manual ch
 | 14 | send-only chat (Discord, Telegram, Teams, DingTalk, WeCom) | ✅ | `pkg/integration/sendonly` |
 | 15 | out-of-process integration plugins | ✅ | `pkg/integration/remote`, `examples/webhook-plugin` |
 | 16 | per-platform docs, generated platform table | ✅ | `docs/integrations.md`, `internal/integration/builtin/docs_test.go` |
+| 17 | documents for task runs: search_docs/fetch_doc, linked docs in the prompt, per-workspace sources | ✅ | `internal/api/context.go`, `internal/mcp/tools_docs.go` |
+| 19 | write agent results back to document platforms | ⬜ |
 
 ## M3 — team deployment
 

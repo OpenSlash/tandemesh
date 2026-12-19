@@ -48,23 +48,27 @@ func workspaceSkills(ctx context.Context, st *store.Store, workspaceID string) [
 	return out
 }
 
-// AssistantAuth signs the plane tokens given to assistant runs.
+// AssistantAuth signs the plane tokens given to runs: the assistant's, and
+// the document tools' of a task run.
 type AssistantAuth struct {
 	Key []byte
 	// User acts for runs whose session records no creator.
 	User string
+	// Docs reports whether a workspace can read any connected documents;
+	// its runs then get the document tools. Nil gives none.
+	Docs func(ctx context.Context, workspaceID string) bool
 }
 
 // ToolsForRun reads the run's agent configuration. An assistant agent also
 // gets the plane's MCP server with a token acting for the session's user.
 func ToolsForRun(ctx context.Context, st *store.Store, run *domain.Run, auth AssistantAuth, now time.Time) RunTools {
 	out := RunTools{AskTools: []string{}, SkillDocs: workspaceSkills(ctx, st, run.WorkspaceID), Model: run.Model}
-	if run.AgentID == "" {
-		return out
+	var a *domain.Agent
+	if run.AgentID != "" {
+		a, _ = st.GetAgent(ctx, run.AgentID)
 	}
-	a, err := st.GetAgent(ctx, run.AgentID)
-	if err != nil || a == nil {
-		return out
+	if a == nil {
+		return withDocTools(ctx, out, run, auth, now)
 	}
 	out.AskTools = extractAskTools(a.Tools)
 	if out.Model == "" {
@@ -82,6 +86,27 @@ func ToolsForRun(ctx context.Context, st *store.Store, run *domain.Run, auth Ass
 		if err == nil {
 			out.MCPServers = append(out.MCPServers, assistant.MCPServer(token))
 		}
+		return out
+	}
+	return withDocTools(ctx, out, run, auth, now)
+}
+
+// withDocTools adds the document tools to a task run whose workspace can
+// read connected documents, with a token that reads that workspace's alone.
+func withDocTools(ctx context.Context, out RunTools, run *domain.Run, auth AssistantAuth, now time.Time) RunTools {
+	if auth.Docs == nil || !auth.Docs(ctx, run.WorkspaceID) {
+		return out
+	}
+	user := run.CreatedBy
+	if user == "" {
+		user = auth.User
+	}
+	if user == "" {
+		user = "agent"
+	}
+	claims := assistant.Claims{User: user, RunID: run.ID, Scope: assistant.ScopeDocs, Workspace: run.WorkspaceID}
+	if token, err := assistant.Issue(auth.Key, claims, now, assistant.TokenTTL); err == nil {
+		out.MCPServers = append(out.MCPServers, assistant.DocsMCPServer(token))
 	}
 	return out
 }

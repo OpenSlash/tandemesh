@@ -2178,6 +2178,72 @@ paths:
                   auditLogs: { type: array, items: { type: object } }
                   nextCursor: { $ref: "#/components/schemas/NextCursor" }
         "400": { description: Invalid cursor }
+  /api/v1/context/search:
+    get:
+      summary: Search the documents a workspace can read
+      description: |
+        Asks every connected document platform (Notion, Outline, Feishu and others) the
+        workspace may read: connections bound to it, or bound to no workspace. Each uses its
+        own credential. A platform that fails is listed in errors; the others still answer.
+      parameters:
+        - { name: q, in: query, required: true, schema: { type: string } }
+        - { name: workspace, in: query, schema: { type: string }, description: Workspace id (default ws_default) }
+        - { name: provider, in: query, schema: { type: string }, description: Only this platform }
+        - { name: limit, in: query, schema: { type: integer }, description: Results per platform }
+      responses:
+        "200":
+          description: Results with their source, and the platforms that failed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string }
+                        title: { type: string }
+                        url: { type: string }
+                        snippet: { type: string }
+                        provider: { type: string }
+                        connectionId: { type: string }
+                        source: { type: string, description: The connection's name }
+                  errors:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        provider: { type: string }
+                        connectionId: { type: string }
+                        error: { type: string }
+  /api/v1/context/fetch:
+    get:
+      summary: Read one document by its link
+      description: The link goes to the connection that owns it. An id needs connection.
+      parameters:
+        - { name: url, in: query, schema: { type: string }, description: The document's link }
+        - { name: id, in: query, schema: { type: string }, description: The document's id on its platform; needs connection }
+        - { name: connection, in: query, schema: { type: string } }
+        - { name: workspace, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: The document's text and where it came from
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  title: { type: string }
+                  url: { type: string }
+                  text: { type: string }
+                  updatedAt: { type: string }
+                  provider: { type: string }
+                  connectionId: { type: string }
+                  source: { type: string }
+        "404": { description: No connected document platform reads this link }
+        "502": { description: The platform failed }
   /api/v1/skills:
     post:
       summary: Create a skill, or replace the one of its name
