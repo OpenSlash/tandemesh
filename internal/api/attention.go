@@ -43,6 +43,15 @@ func (s *Server) listAttention(w http.ResponseWriter, r *http.Request) {
 	if items == nil {
 		items = []*domain.AttentionItem{}
 	}
+	if r.URL.Query().Get("direct") == "1" {
+		snapshot, err := s.workSnapshot(r.Context(), scope, items)
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, snapshot)
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }
 
