@@ -568,6 +568,12 @@ func (s *Server) liveTunnel(w http.ResponseWriter, r *http.Request) {
 		if json.Unmarshal(data, &peek) != nil || peek.Type == "direct-queue" {
 			continue
 		}
+		if peek.Type == "activity" {
+			if snapshot := s.directActivity(host.id, data); snapshot != nil {
+				s.live.broadcast(host, snapshot)
+			}
+			continue
+		}
 		receipt := peek.Type == "turn-start" || peek.Type == "turn-end" || peek.Type == "error"
 		// Do not let a new input slip between marking the host idle and
 		// applying the end of the previous turn to the durable head.
@@ -751,7 +757,7 @@ func (s *Server) attachLiveHost(w http.ResponseWriter, r *http.Request) {
 			_ = client.write(errorFrame("E_BRIDGE", "invalid message"))
 			continue
 		}
-		if frame.Type == "direct-queue" {
+		if frame.Type == "direct-queue" || frame.Type == "activity" { // Only the plane and machine produce these snapshots.
 			continue
 		}
 		if frame.Type == "control" {
@@ -862,4 +868,26 @@ func (s *Server) attachLiveHost(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+}
+
+// directActivity projects only the typed fields, both on the wire and on disk.
+func (s *Server) directActivity(hostID string, data []byte) []byte {
+	var frame struct {
+		Type    string                `json:"type"`
+		Payload domain.DirectActivity `json:"payload"`
+	}
+	if err := json.Unmarshal(data, &frame); err != nil || frame.Type != "activity" || !frame.Payload.Valid() {
+		return nil
+	}
+	if conversation := s.live.conversationFor(hostID); conversation != "" {
+		if err := s.store.SaveDirectActivity(context.Background(), conversation, s.live.turn(hostID), frame.Payload); err != nil {
+			s.log.Warn("persist Direct activity", "error", err)
+		}
+	}
+	canonical, err := json.Marshal(frame)
+	if err != nil {
+		s.log.Warn("encode Direct activity", "error", err)
+		return nil
+	}
+	return canonical
 }
