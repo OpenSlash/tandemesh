@@ -31,6 +31,7 @@ paths:
         - { name: workspace, in: query, description: "Workspace id (default ws_default), or all", schema: { type: string } }
         - name: status
           in: query
+          description: A run status, or active for every run not yet finished (queued through finalizing)
           schema: { type: string }
         - { name: attention, in: query, description: Only runs waiting on a person, schema: { type: string, enum: ["1"] } }
         - { name: excludeRole, in: query, description: "Leave out runs of agents with this role, such as assistant", schema: { type: string } }
@@ -1322,6 +1323,7 @@ paths:
                     items:
                       type: object
                       properties:
+                        transport: { type: string, enum: [native, acp] }
                         online: { type: boolean }
                         activity: { type: string, enum: [working, waiting] }
                   nextCursor: { $ref: "#/components/schemas/NextCursor" }
@@ -1343,11 +1345,21 @@ paths:
                 workspaceId: { type: string }
                 machineId: { type: string }
                 runtimeId: { type: string }
+                transport: { type: string, enum: [auto, native, acp], default: auto, description: "Auto prefers native for new sessions. Shells use terminal-sessions instead." }
+                backendSessionId: { type: string, description: An existing session ID for this transport }
+                sandboxMode: { type: string, description: For runtimes with native support this requires native transport. ACP selection including Auto fallback returns 400. }
                 title: { type: string }
                 cwd: { type: string }
       responses:
-        "202": { description: Conversation connected }
-        "400": { description: Missing machine or runtime }
+        "202":
+          description: Conversation connected
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  transport: { type: string, enum: [native, acp] }
+        "400": { description: Missing machine or runtime or unsupported transport }
         "409": { description: Machine offline, or its agentd is too old }
         "502": { description: The agent did not start; the message says why }
   /api/v1/fs/dirs:
@@ -2999,6 +3011,11 @@ components:
         status: { type: string, enum: [ready, adapter-missing, broken, missing, unsupported] }
         error: { type: string, description: Why a broken launcher cannot start }
         version: { type: string }
+        directTransports:
+          type: array
+          readOnly: true
+          description: Available conversation transports in Auto preference order on machine reads. Absent when unavailable.
+          items: { type: string, enum: [native, acp] }
         cli: { type: string, description: Resolved path of the agent CLI }
         launcher: { type: string, description: ACP command the host starts, or would start }
         source: { type: string, enum: [flag, custom, registry, path] }

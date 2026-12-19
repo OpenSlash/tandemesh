@@ -108,3 +108,26 @@ html[data-desktop] :is(input, textarea, [contenteditable]:not([contenteditable='
   -webkit-user-select: text;
   user-select: text;
 }
+
+/* An agent at work: a faint arc turns around its face. One waiting on a
+   person holds still and breathes instead. */
+.agent-busy { position: relative; }
+.agent-busy::before {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border-radius: 999px;
+  background: conic-gradient(from 0deg, transparent 0 55%, var(--color-info) 100%);
+  -webkit-mask: radial-gradient(circle, transparent calc(50% - 2px), #000 calc(50% - 1.5px));
+  mask: radial-gradient(circle, transparent calc(50% - 2px), #000 calc(50% - 1.5px));
+  animation: agent-turn 1.4s linear infinite;
+}
+.agent-busy.agent-waiting::before {
+  background: var(--color-warn);
+  animation: agent-breathe 1.6s ease-in-out infinite;
+}
+@keyframes agent-turn { to { transform: rotate(360deg); } }
+@keyframes agent-breathe { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) {
+  .agent-busy::before { animation: none; }
+}

@@ -119,6 +119,7 @@ func (s *Store) Migrate(ctx context.Context) error {
 		`ALTER TABLE machines ADD COLUMN runtime_details_json TEXT NOT NULL DEFAULT '[]'`,
 		`ALTER TABLE machines ADD COLUMN metrics_json TEXT NOT NULL DEFAULT '{}'`,
 		`ALTER TABLE agents ADD COLUMN machine_id TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE agent_conversations ADD COLUMN transport TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE agent_conversations ADD COLUMN runtime_id TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE agent_conversations ADD COLUMN machine_id TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE conversation_messages ADD COLUMN turn_id TEXT NOT NULL DEFAULT ''`,
@@ -1321,6 +1322,10 @@ func (s *Store) GetRun(ctx context.Context, id string) (*domain.Run, error) {
 	return r, err
 }
 
+// RunStatusActive filters a run listing to runs not yet finished: queued,
+// on a machine, or waiting for approval.
+const RunStatusActive = "active"
+
 // RunFilter narrows a run listing. Workspaces, when not nil, keeps runs in
 // these workspaces only.
 type RunFilter struct {
@@ -1341,7 +1346,11 @@ func (s *Store) PageRuns(ctx context.Context, f RunFilter, p Page) ([]*domain.Ru
 	if f.Workspaces != nil {
 		where = append(where, inClause("workspace_id", f.Workspaces, &args))
 	}
-	if f.Status != "" {
+	switch f.Status {
+	case "":
+	case RunStatusActive:
+		where = append(where, "status IN "+activeRunStates)
+	default:
 		where = append(where, "status = ?")
 		args = append(args, f.Status)
 	}

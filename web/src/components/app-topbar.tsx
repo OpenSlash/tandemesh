@@ -5,6 +5,7 @@ import { Window } from '@wailsio/runtime'
 import { useI18n } from '../lib/i18n'
 import type { WorkspaceMode } from '../lib/workspace'
 import { Select } from './ui/select'
+import { RunningAgents } from './running-agents'
 
 export function isDesktopRuntime(): boolean {
   return typeof window !== 'undefined' && Boolean((window as unknown as { wails?: unknown }).wails)
@@ -142,6 +143,12 @@ export function AppTopbar({
             ))}
           </Select>
         )}
+        <RunningAgents
+          workspaces={workspaces}
+          workspaceId={workspaceId}
+          onWorkspace={onWorkspace}
+          style={desktop ? noDrag : undefined}
+        />
       </Brand>
 
       <div className="flex min-w-0 flex-1 justify-center px-3">

@@ -225,6 +225,8 @@ type RuntimeStatus struct {
 	Name    string `json:"name,omitempty"`
 	Status  string `json:"status"`
 	Version string `json:"version,omitempty"`
+	// DirectTransports is derived by the plane, in Auto preference order.
+	DirectTransports []string `json:"directTransports,omitempty"`
 	// CLI is the resolved path of the agent CLI, when installed.
 	CLI string `json:"cli,omitempty"`
 	// Launcher is the ACP command the host starts, or would start.

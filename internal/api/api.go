@@ -768,6 +768,9 @@ func (s *Server) listMachines(w http.ResponseWriter, r *http.Request) {
 	if machines == nil {
 		machines = []*domain.Machine{}
 	}
+	for _, machine := range machines {
+		describeDirect(machine)
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": machines})
 }
 
@@ -781,6 +784,7 @@ func (s *Server) getMachine(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "E_NOT_FOUND", "machine not found")
 		return
 	}
+	describeDirect(machine)
 	writeJSON(w, http.StatusOK, machine)
 }
 

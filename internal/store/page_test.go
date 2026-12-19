@@ -239,3 +239,25 @@ func TestRunsExcludeAgentRole(t *testing.T) {
 		t.Fatalf("runs = %d, first %v", len(runs), runs)
 	}
 }
+
+// Active runs are every run not yet finished, whatever stage it is in.
+func TestRunsFilterActive(t *testing.T) {
+	ctx := context.Background()
+	st := openPaged(t)
+	for i, status := range []domain.RunStatus{domain.RunQueued, domain.RunRunning, domain.RunWaitingApproval, domain.RunSucceeded, domain.RunFailed} {
+		if err := st.CreateRun(ctx, &domain.Run{ID: "run_" + string(status), WorkspaceID: "ws_default", Status: status, CreatedAt: time.Now().Add(time.Duration(i) * time.Second)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	runs, _, err := st.PageRuns(ctx, RunFilter{Status: RunStatusActive}, Page{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]bool{}
+	for _, run := range runs {
+		got[run.ID] = true
+	}
+	if len(runs) != 3 || !got["run_queued"] || !got["run_running"] || !got["run_waiting_approval"] {
+		t.Fatalf("active runs = %v", got)
+	}
+}

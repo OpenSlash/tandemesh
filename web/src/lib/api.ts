@@ -1267,6 +1267,9 @@ export const api = {
     return request<List<Run>>(`/api/v1/runs?${query.toString()}`)
   },
   run: (id: string) => request<Run>(`/api/v1/runs/${id}`),
+  /** The last few transcript blocks of a run, for a one-line glance at what it is doing. */
+  runTail: (id: string) =>
+    request<{ items: { kind: string; text: string; tsMs: number; seq: number }[] }>(`/api/v1/runs/${id}/transcript?limit=40`),
   createTask: (body: { title: string; body?: string; workspaceId?: string; labels?: string[]; agentId?: string; memberId?: string }) =>
     request<Task>('/api/v1/tasks', { method: 'POST', body: JSON.stringify(body) }),
   tasks: (params?: {
