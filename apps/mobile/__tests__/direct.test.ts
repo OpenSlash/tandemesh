@@ -1,4 +1,4 @@
-import { completionRequest, completionValues, directRuntimes, matchingHistory } from '../src/lib/direct'
+import { completionRequest, completionValues, directRuntimes, directSelection, matchingHistory } from '../src/lib/direct'
 
 test('a detected native CLI does not need its ACP adapter', () => {
   const runtimes = directRuntimes({ id: 'a', name: 'a', status: 'online', runtimeDetails: [
@@ -26,4 +26,14 @@ test('request completions from the live session, including full-width markers', 
 test('format actual runtime commands and session-relative files', () => {
   expect(completionValues('list-commands-response', { commands: [{ name: 'review' }, { name: '/review' }] })).toEqual(['/review'])
   expect(completionValues('list-dir-response', { entries: [{ display_path: 'lib/a', name: 'a' }] })).toEqual(['@lib/a'])
+})
+
+test('Auto pins the displayed protocol and preserves a valid override', () => {
+  expect(directSelection(['native', 'acp'], 'auto')).toEqual({ mode: 'auto', resolved: 'native' })
+  expect(directSelection(['native', 'acp'], 'acp')).toEqual({ mode: 'acp', resolved: 'acp' })
+})
+
+test('a refresh removes unavailable overrides and leaves legacy machines unpinned', () => {
+  expect(directSelection(['native'], 'acp')).toEqual({ mode: 'auto', resolved: 'native' })
+  expect(directSelection([], 'native')).toEqual({ mode: 'auto', resolved: undefined })
 })

@@ -4,7 +4,7 @@ import { Modal } from '../components/Modal'
 import { Screen } from '../components/Screen'
 import { useTheme, type ThemeColors } from '../lib/theme'
 import { TandemeshClient, type Conversation, type DirectTransport, type DirectoryListing, type HistoryEntry, type LiveHost, type Machine } from '../lib/api'
-import { directRuntimes, matchingHistory } from '../lib/direct'
+import { directRuntimes, directSelection, matchingHistory } from '../lib/direct'
 import { Check, ChevronDown, ChevronRight, Plus, RotateCcw } from 'lucide-react-native'
 import { SwipeRow } from '../components/SwipeRow'
 import { useSession } from '../lib/SessionContext'
@@ -87,6 +87,8 @@ export function DirectScreen() {
 
   const selectMachine = (machine?: Machine) => {
     folderRequest.current++
+    setFolderOpen(false)
+    setFolderLoading(false)
     setMachineId(machine?.id ?? '')
     setRuntimeId(directRuntimes(machine)[0]?.id ?? '')
     setTransport('auto')
@@ -106,7 +108,10 @@ export function DirectScreen() {
   const runtimeOptions = directRuntimes(selectedMachine)
   const selectedRuntime = runtimeOptions.find((runtime) => runtime.id === runtimeId)
   const protocols = selectedRuntime?.directTransports ?? []
-  const resolved = transport === 'auto' ? protocols[0] : transport
+  const { mode: selectedMode, resolved } = directSelection(protocols, transport)
+  useEffect(() => {
+    if (transport !== selectedMode) setTransport(selectedMode)
+  }, [transport, selectedMode])
   const canImport = !((runtimeId === 'codex' || runtimeId === 'claude') && resolved === 'acp') &&
     !(resolved === 'acp' && selectedRuntime?.loadSession === false)
   const protocolName = (mode: DirectTransport) => t(mode === 'native' ? 'live.native' : 'live.acp')
@@ -115,7 +120,7 @@ export function DirectScreen() {
     client.openConversation({
       workspaceId: workspace.id, machineId, provider: body.runtimeId, ...body,
       // CLI history IDs belong to the original CLI, not an optional ACP adapter.
-      ...(protocols.length && !body.backendSessionId ? { transport } : {}),
+      ...(resolved && !body.backendSessionId ? { transport: resolved } : {}),
     })
 
   const create = async () => {
@@ -430,8 +435,8 @@ export function DirectScreen() {
                   <Text style={styles.sectionLabel}>{t('live.protocol')}</Text>
                   <View style={styles.protocols}>
                     {(['auto', ...protocols] as const).map((mode) => (
-                      <Pressable key={mode} style={[styles.agentRow, mode === transport && styles.agentActive]}
-                        accessibilityRole="radio" accessibilityState={{ checked: mode === transport }}
+                      <Pressable key={mode} style={[styles.agentRow, mode === selectedMode && styles.agentActive]}
+                        accessibilityRole="radio" accessibilityState={{ checked: mode === selectedMode }}
                         onPress={() => setTransport(mode)}>
                         <Text style={styles.agentName}>
                           {mode === 'auto' ? `${t('live.auto')} · ${protocolName(protocols[0])}` : protocolName(mode)}
@@ -477,7 +482,7 @@ export function DirectScreen() {
                 label={creating ? t('live.starting') : t('live.start')}
                 variant="primary"
                 loading={creating}
-                disabled={!selectedRuntime || (transport !== 'auto' && !protocols.includes(transport))}
+                disabled={!selectedRuntime}
                 onPress={() => void create()}
               />
             </View>
