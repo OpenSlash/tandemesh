@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Alert, AppState, KeyboardAvoidingView, Platform, ScrollView, Text, View } from 'react-native'
+import { Alert, AppState, Keyboard, KeyboardAvoidingView, Platform, ScrollView, Text, View } from 'react-native'
 import { WebView } from 'react-native-webview'
 import type { TerminalSession } from '../lib/api'
 import { showTerminalKeyboard } from '../lib/device'
@@ -25,6 +25,8 @@ export function TerminalPanel({ initial, focused, created, onList, onClose, onRe
   const { host, token, routePending } = useSession()
   const { t } = useI18n()
   const { colors } = useTheme()
+  const harmony = (Platform.OS as string) === 'harmony'
+  const avoidKeyboard = Platform.OS === 'ios' || harmony
   const [headerOffset, setHeaderOffset] = useState(0)
   const page = useRef<WebView>(null)
   const socket = useRef<WebSocket | null>(null)
@@ -145,9 +147,9 @@ export function TerminalPanel({ initial, focused, created, onList, onClose, onRe
   }
   const owns = Boolean(lease && !terminalEnded(session))
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} keyboardVerticalOffset={headerOffset} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      {/* The native stack header sits outside the keyboard view's coordinate system. */}
-      {Platform.OS === 'ios' && <View collapsable={false} onLayout={({ currentTarget }) => {
+    <KeyboardAvoidingView style={{ flex: 1 }} keyboardVerticalOffset={headerOffset} behavior={avoidKeyboard ? 'padding' : undefined}>
+      {/* The screen header sits outside the keyboard view's coordinate system. */}
+      {avoidKeyboard && <View collapsable={false} onLayout={({ currentTarget }) => {
         currentTarget.measureInWindow((_x, y) => setHeaderOffset(y))
       }} />}
       <ScrollView horizontal style={{ flexGrow: 0 }} keyboardShouldPersistTaps="always" contentContainerStyle={{ gap: 6, padding: 6, alignItems: 'center' }}>
@@ -199,8 +201,9 @@ export function TerminalPanel({ initial, focused, created, onList, onClose, onRe
         <ScrollView horizontal style={{ flex: 1 }} keyboardShouldPersistTaps="always" contentContainerStyle={{ gap: 4, padding: 5 }}>
           <Button size="sm" label={t('terminal.keyboard')} onPress={() => {
             if (!lease || lease !== grant.current) return
-            // Before the first tap inside WKWebView, DOM focus alone may not open the IME.
-            if (Platform.OS === 'ios' || Platform.OS === 'android') page.current?.requestFocus()
+            // HarmonyOS can dismiss the IME without clearing the focused textarea.
+            if (harmony && !Keyboard.isVisible()) deliver({ type: 'blur' })
+            page.current?.requestFocus()
             deliver({ type: 'focus', lease, notify: Platform.OS === 'android' })
           }} />
           <Button size="sm" label={t('terminal.compose')} onPress={() => {

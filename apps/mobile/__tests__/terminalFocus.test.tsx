@@ -1,4 +1,4 @@
-import { AppState, Platform, ScrollView, type AppStateStatus } from 'react-native'
+import { AppState, Keyboard, KeyboardAvoidingView, Platform, ScrollView, type AppStateStatus } from 'react-native'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { WebView } from 'react-native-webview'
 import { showTerminalKeyboard } from '../src/lib/device'
@@ -196,6 +196,37 @@ test('Android only opens the IME after the current controller gets DOM focus', (
     act(() => sockets[0].receive({ type: 'control', lease: 0 }))
     act(() => page({ type: 'focused', lease: 7 }))
     expect(showTerminalKeyboard).toHaveBeenCalledTimes(1)
+    expect(sockets[0].send).not.toHaveBeenCalled()
+  } finally {
+    Object.defineProperty(Platform, 'OS', old)
+  }
+})
+
+test('HarmonyOS keeps the key strip in the padded panel and renews focus after keyboard dismissal', () => {
+  const old = Object.getOwnPropertyDescriptor(Platform, 'OS')!
+  Object.defineProperty(Platform, 'OS', { configurable: true, value: 'harmony' })
+  try {
+    const visible = jest.spyOn(Keyboard, 'isVisible').mockReturnValue(false)
+    const calls: string[] = []
+    const web = { requestFocus: () => calls.push('native'), injectJavaScript: (js: string) => calls.push(js) }
+    act(() => { view = create(panel(true), { createNodeMock: () => web }) })
+    act(() => page({ type: 'ready' }))
+    act(() => sockets[0].receive({ type: 'control', lease: 3 }))
+    const container = view.root.findByType(KeyboardAvoidingView)
+    expect(container.props.behavior).toBe('padding')
+    expect(container.findByProps({ label: 'Enter' })).toBeDefined()
+    const press = container.findByProps({ label: 'terminal.keyboard' }).props.onPress
+    calls.length = 0
+    act(() => press())
+    expect(calls).toEqual([expect.stringContaining('"type":"blur"'), 'native', expect.stringContaining('"type":"focus","lease":3')])
+    visible.mockReturnValue(true)
+    calls.length = 0
+    act(() => press())
+    expect(calls).toEqual(['native', expect.stringContaining('"type":"focus"')])
+    act(() => sockets[0].receive({ type: 'control', lease: 0 }))
+    calls.length = 0
+    act(() => press())
+    expect(calls).toEqual([])
     expect(sockets[0].send).not.toHaveBeenCalled()
   } finally {
     Object.defineProperty(Platform, 'OS', old)
