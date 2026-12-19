@@ -142,3 +142,63 @@ func TestArchivingASessionAsksToCloseItsIdleTerminal(t *testing.T) {
 		t.Fatalf("listed terminals = %+v", list.Items)
 	}
 }
+
+func TestTerminalReplayPrecedesLiveOutput(t *testing.T) {
+	_, st := newTestServerWithStore(t)
+	s := &Server{store: st, terms: newTerminalHub()}
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	if err := st.UpsertMachine(ctx, &domain.Machine{ID: "m", Name: "host", Status: "online"}); err != nil {
+		t.Fatal(err)
+	}
+	term := &domain.TerminalSession{MachineID: "m", WorkspaceID: "ws_default", Status: "running"}
+	if err := st.CreateTerminalSession(ctx, term); err != nil {
+		t.Fatal(err)
+	}
+	appendOutput := func(data string) {
+		t.Helper()
+		if err := s.terminalOutputFrom(ctx, term.ID, data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := 0; i < 135; i++ {
+		appendOutput("history")
+	}
+	// An unbuffered viewer lets us suspend the replay in the middle of a
+	// page. A second, live viewer must still receive the new output now.
+	slow := &terminalPeer{replaying: true, send: make(chan []byte), done: make(chan struct{})}
+	defer s.terms.join(term.ID, slow, true)()
+	defer slow.stop()
+	live := newTerminalPeer(nil)
+	defer s.terms.join(term.ID, live, true)()
+	result := make(chan error, 1)
+	go func() { result <- s.replayTerminal(ctx, term.ID, slow, 3) }()
+	check := func(p *terminalPeer, seq int) {
+		t.Helper()
+		select {
+		case raw := <-p.send:
+			var frame terminalFrame
+			if err := json.Unmarshal(raw, &frame); err != nil || frame.Seq != seq {
+				t.Fatalf("want seq %d, got %s (%v)", seq, raw, err)
+			}
+		case <-ctx.Done():
+			t.Fatalf("missing seq %d", seq)
+		case <-p.done:
+			t.Fatalf("viewer dropped before seq %d", seq)
+		}
+	}
+	check(slow, 4)
+	appendOutput("during replay")
+	check(live, 136)
+	for seq := 5; seq <= 136; seq++ {
+		check(slow, seq)
+	}
+	if err := <-result; err != nil {
+		t.Fatal(err)
+	}
+	// Deliver a broadcast after the atomic handoff, with a normal buffer.
+	slow.send = make(chan []byte, 1)
+	appendOutput("live")
+	check(slow, 137)
+	check(live, 137)
+}
