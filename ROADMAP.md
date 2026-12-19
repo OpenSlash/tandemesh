@@ -203,3 +203,5 @@ Not scheduled. Each needs its ADR accepted before work starts.
 - Link the commit or file that proves the status.
 - Do not mark a task done without a test or a documented manual check.
 - Keep the snapshot table consistent with the per-milestone tables.
+
+- Direct follow-ups: persistent, controller-managed FIFO with explicit handling of uncertain delivery (`TestDirectQueueRestart`, `TestDirectQueueAfterDetach`); device acceptance pending.

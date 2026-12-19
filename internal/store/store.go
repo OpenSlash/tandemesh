@@ -23,7 +23,7 @@ import (
 	_ "github.com/OpenSlash/tandemesh/internal/store/pgdriver"
 )
 
-//go:embed schema.sql
+//go:embed schema.sql direct_queue.sql
 var schemaFS embed.FS
 
 // Store is a SQL-backed repository.
@@ -80,7 +80,11 @@ func (s *Store) Migrate(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	schema := string(raw)
+	queue, err := schemaFS.ReadFile("direct_queue.sql")
+	if err != nil {
+		return fmt.Errorf("read Direct queue migration: %w", err)
+	}
+	schema := string(raw) + "\n" + string(queue)
 	if s.postgres {
 		schema = strings.ReplaceAll(schema, "INTEGER PRIMARY KEY AUTOINCREMENT", "BIGSERIAL PRIMARY KEY")
 	}
