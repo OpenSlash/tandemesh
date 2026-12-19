@@ -16,6 +16,7 @@ interface DeviceInfo {
 interface NativeDevice {
   info(): Promise<DeviceInfo>
   showTerminalKeyboard?(): void
+  setScreenAwake?(enabled: boolean): void | Promise<void>
 }
 
 // iOS and Android register a classic native module; HarmonyOS a TurboModule.
@@ -24,6 +25,14 @@ function nativeDevice(): NativeDevice | undefined {
   return (NativeModules.TandemeshDevice ?? (TurboModuleRegistry.get('TandemeshDevice') as unknown)) as
     | NativeDevice
     | undefined
+}
+
+// HarmonyOS applies window changes asynchronously. Do not let an earlier
+// enable finish after the app has already requested a release.
+let windowChange = Promise.resolve()
+export function setScreenAwake(enabled: boolean) {
+  windowChange = windowChange.then(() => nativeDevice()?.setScreenAwake?.(enabled))
+    .catch(() => console.warn('Could not update the screen idle timer'))
 }
 
 export function showTerminalKeyboard() {

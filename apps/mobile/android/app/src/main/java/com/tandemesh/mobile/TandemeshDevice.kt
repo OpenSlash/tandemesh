@@ -3,6 +3,7 @@ package com.tandemesh.mobile
 import android.os.Build
 import android.provider.Settings
 import android.view.inputmethod.InputMethodManager
+import android.view.WindowManager
 import android.webkit.WebView
 import com.facebook.react.ReactPackage
 import com.facebook.react.bridge.Arguments
@@ -28,6 +29,15 @@ class TandemeshDeviceModule(context: ReactApplicationContext) : ReactContextBase
     // is no name of the user's, and two such phones would read the same.
     userName()?.takeUnless { it.equals(model, true) || it.equals(Build.MODEL, true) }?.let { result.putString("name", it) }
     promise.resolve(result)
+  }
+
+  @ReactMethod
+  fun setScreenAwake(enabled: Boolean) {
+    reactApplicationContext.runOnUiQueueThread {
+      val window = reactApplicationContext.currentActivity?.window ?: return@runOnUiQueueThread
+      val flag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+      if (enabled) window.addFlags(flag) else window.clearFlags(flag)
+    }
   }
 
   // Older system WebViews focus the textarea without requesting the keyboard.

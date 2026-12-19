@@ -1,3 +1,4 @@
+import { useAwakeRequest, useAwakeSettings } from '../lib/KeepAwake'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   Alert,
@@ -189,6 +190,8 @@ export function LiveSessionPanel({
   const [messages, setMessages] = useState<Message[]>([])
   const [permission, setPermission] = useState<Message | null>(null)
   const [working, setWorking] = useState(false)
+  const { mode: awakeMode } = useAwakeSettings()
+  useAwakeRequest(awakeMode === 'working' && visible && connected && working)
   const [queue, setQueue] = useState<string[]>([])
   const [detailOpen, setDetailOpen] = useState(false)
   const [picker, setPicker] = useState<'model' | 'permission' | 'sandbox' | null>(null)

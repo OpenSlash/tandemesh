@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Alert, AppState, Keyboard, KeyboardAvoidingView, Platform, ScrollView, Text, View } from 'react-native'
 import { WebView } from 'react-native-webview'
 import type { TerminalSession } from '../lib/api'
+import { useTerminalAwake } from '../lib/KeepAwake'
 import { showTerminalKeyboard } from '../lib/device'
 import { useI18n } from '../lib/i18n'
 import { useSession } from '../lib/SessionContext'
@@ -129,6 +130,8 @@ export function TerminalPanel({ initial, focused, created, onList, onClose, onRe
     }
   }, [active, focused, ready, routePending, host, token, initial.id, attempt])
 
+  const awake = useTerminalAwake(Boolean(active && focused && ready && !routePending && lease && !terminalEnded(session)))
+
   if (renderer === 'failed') {
     return (
       <View style={{ flex: 1, padding: 14, gap: 10 }}>
@@ -160,6 +163,7 @@ export function TerminalPanel({ initial, focused, created, onList, onClose, onRe
           onPress={() => send(owns ? { type: 'release', lease } : { type: 'takeover' })} />
       </>}
       <Button size="sm" label={t('terminal.copy')} disabled={!ready} onPress={() => deliver({ type: 'copy' })} />
+      {owns && awake.toggle && <Button size="sm" label={t(awake.enabled ? 'terminal.awakeOff' : 'terminal.awakeOn')} onPress={awake.toggle} />}
       {[-1, 1].map((delta) => <Button size="sm" key={delta} label={delta < 0 ? 'A−' : 'A+'} onPress={() => deliver({ type: 'zoom', delta })} />)}
       {owns && <Button size="sm" variant="danger" label={t('terminal.close')} onPress={() => Alert.alert(t('terminal.confirmClose'), undefined, [
         { text: t('common.cancel'), style: 'cancel' },
