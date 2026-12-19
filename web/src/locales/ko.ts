@@ -358,6 +358,8 @@ const ko: Messages = {
   'live.searchConversations': '대화 검색',
   'live.allRuntimes': '모든 런타임',
   'live.allHosts': '모든 호스트',
+  'live.worktree': '새 Git 작업 트리',
+  'live.worktreeHint': 'HEAD에서 같은 수준의 폴더와 브랜치를 만듭니다. 커밋하지 않은 변경은 제외되며 종료 후에도 작업 트리가 유지됩니다.',
   'live.chooseFolder': '작업 디렉터리 선택',
   'live.selectFolder': '폴더 선택',
   'live.parentFolder': '상위 폴더',

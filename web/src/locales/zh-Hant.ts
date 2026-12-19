@@ -358,6 +358,8 @@ const zhHant: Messages = {
   'live.searchConversations': '搜尋工作階段',
   'live.allRuntimes': '全部執行環境',
   'live.allHosts': '全部機器',
+  'live.worktree': '新增獨立 Git 工作樹',
+  'live.worktreeHint': '從 HEAD 建立同層目錄與新分支，不含未提交的變更。關閉對話後保留工作樹。',
   'live.chooseFolder': '選擇工作目錄',
   'live.selectFolder': '選擇目錄',
   'live.parentFolder': '上層目錄',

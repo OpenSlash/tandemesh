@@ -51,6 +51,7 @@ export default function ConversationsPage() {
   const [machineId, setMachineId] = useState('')
   const [runtimeId, setRuntimeId] = useState('')
   const [title, setTitle] = useState('')
+  const [isolated, setIsolated] = useState(false)
   const [cwd, setCwd] = useState('')
   const [folderOpen, setFolderOpen] = useState(false)
   const [folder, setFolder] = useState<DirectoryListing | null>(null)
@@ -236,7 +237,9 @@ export default function ConversationsPage() {
     setCreating(true)
     setActionError('')
     try {
-      const created = await api.openConversation({
+      if (isolated && !cwd.trim()) return await chooseFolder()
+      const open = isolated ? api.openWorktreeConversation : api.openConversation
+      const created = await open({
         workspaceId,
         machineId,
         runtimeId,
@@ -341,7 +344,7 @@ export default function ConversationsPage() {
             >
               <SquareTerminal className="h-3.5 w-3.5" /> {t('live.newTerminal')}
             </Button>
-            <Button variant="primary" className="h-7" onClick={() => { setActionError(''); setCreateKind('conversation'); setCreateOpen(true) }}>
+            <Button variant="primary" className="h-7" onClick={() => { setActionError(''); setIsolated(false); setCreateKind('conversation'); setCreateOpen(true) }}>
               <Plus className="h-3.5 w-3.5" /> {t('live.start')}
             </Button>
           </div>
@@ -616,6 +619,13 @@ export default function ConversationsPage() {
             >
               {cwd || t('live.chooseFolder')}
             </button>
+            {createKind === 'conversation' && (
+              <label className="flex items-start gap-2 text-xs text-fg">
+                <input type="checkbox" className="mt-0.5" checked={isolated} disabled={creating}
+                  onChange={event => setIsolated(event.target.checked)} />
+                <span>{t('live.worktree')}<span className="mt-1 block text-muted">{t('live.worktreeHint')}</span></span>
+              </label>
+            )}
             {actionError && !folderOpen && <p className="break-words text-[11px] text-err">{actionError}</p>}
             <div className="flex justify-end gap-2">
               <Button type="button" variant="ghost" onClick={() => setCreateOpen(false)}>
