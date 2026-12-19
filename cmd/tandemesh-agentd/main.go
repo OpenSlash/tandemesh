@@ -232,6 +232,7 @@ func main() {
 	}
 	runner, router := newRunner(*runnerMode, *acpCommand, *acpArgs, *grpcAddr, log)
 	host := &runtimeHost{
+		gitPath:     *gitPath,
 		acpHome:     os.Getenv("TANDEMESH_ACP_HOME"),
 		custom:      customACP,
 		overrides:   overrides,

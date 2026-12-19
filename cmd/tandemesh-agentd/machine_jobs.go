@@ -13,6 +13,7 @@ import (
 	"github.com/OpenSlash/tandemesh/internal/agent"
 	"github.com/OpenSlash/tandemesh/internal/dirlist"
 	"github.com/OpenSlash/tandemesh/internal/domain"
+	"github.com/OpenSlash/tandemesh/internal/gitops"
 )
 
 type machineJob struct {
@@ -87,7 +88,7 @@ func claimMachineJobs(ctx context.Context, c *http.Client, plane, machineID stri
 
 func concurrentJob(kind string) bool {
 	switch kind {
-	case domain.MachineJobListDirs, domain.MachineJobLiveStart, domain.MachineJobLiveStop:
+	case domain.MachineJobDirectChanges, domain.MachineJobListDirs, domain.MachineJobLiveStart, domain.MachineJobLiveStop:
 		return true
 	}
 	return false
@@ -120,6 +121,16 @@ func runMachineJob(ctx context.Context, job machineJob, host *runtimeHost, lives
 		return nil, lives.start(job.Payload)
 	case domain.MachineJobLiveStop:
 		return nil, lives.stop(job.Payload)
+	case domain.MachineJobDirectChanges:
+		var req domain.DirectChangesRequest
+		if err := json.Unmarshal(job.Payload, &req); err != nil {
+			return nil, fmt.Errorf("decode direct changes: %w", err)
+		}
+		svc := gitops.New()
+		if host.gitPath != "" {
+			svc.Git = host.gitPath
+		}
+		return svc.FolderChanges(ctx, req.CWD, req.File)
 	case domain.MachineJobListDirs:
 		var req domain.ListDirs
 		if err := json.Unmarshal(job.Payload, &req); err != nil {
@@ -157,7 +168,10 @@ func uninstallACP(payload acpInstallPayload, home string) error {
 }
 
 func finishMachineJob(ctx context.Context, c *http.Client, plane, machineID string, job machineJob, result any, jobErr error, host *runtimeHost, log *slog.Logger) {
-	body := host.report()
+	body := make(map[string]any)
+	if job.Kind != domain.MachineJobDirectChanges {
+		body = host.report()
+	}
 	body["status"] = "done"
 	if jobErr != nil {
 		body["status"] = "failed"

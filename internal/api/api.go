@@ -54,6 +54,7 @@ type Server struct {
 	live         *liveHub
 	terms        *terminalHub
 	jobWake      jobWake
+	changes      changeRequests
 	integrations *integration.Registry
 	vault        *credentials.Vault
 	listeners    listenerStates
@@ -330,6 +331,7 @@ func (s *Server) Router() http.Handler {
 		r.Post("/agentd/git-jobs/{id}", s.agentdGitJobResult)
 		r.Get("/terminal-sessions", s.listTerminalSessions)
 		r.Post("/terminal-sessions", s.createTerminalSession)
+		r.Get("/terminal-sessions/{id}/changes", s.terminalChanges)
 		r.Get("/terminal-sessions/{id}", s.getTerminalSession)
 		r.Post("/terminal-sessions/{id}/input", s.terminalInput)
 		r.Get("/terminal-sessions/{id}/output", s.terminalOutput)
@@ -447,6 +449,7 @@ func (s *Server) Router() http.Handler {
 		r.Post("/agents/{id}/conversations", s.createAgentConversation)
 		r.Get("/conversations", s.listConversations)
 		r.Post("/conversations", s.createConversation)
+		r.Get("/conversations/{id}/changes", s.conversationChanges)
 		r.Get("/conversations/{id}", s.getConversation)
 		r.Get("/conversations/{id}/transcript", s.conversationTranscript)
 		r.Get("/conversations/{id}/runtime", s.conversationRuntime)
