@@ -1346,6 +1346,14 @@ paths:
     get:
       summary: Relay a live conversation's session (daemon only, WebSocket)
       description: |
+        On the live socket, a catalog keepalive may include `payload.acp_settings`:
+        a full array (empty clears, missing preserves) of {kind: mode|select|boolean,
+        id, current, options: [{id, title?, detail?}], name?, description?, category?}.
+        IDs and current values are strings, including "true" and "false".
+        A controller sends a `session-config` frame with just
+        `payload.acp_setting: {kind, id, value}` using an advertised option ID.
+        The next catalog is authoritative. `acp-setting-error` indicates failure
+        to confirm the selection. Models still use the existing model field.
         A live session started by agentd for a live-start job keeps this
         WebSocket open; clients attach through /api/v1/live/hosts/{id}/ws.
         The session must belong to the authenticated machine.
