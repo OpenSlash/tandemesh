@@ -1,6 +1,9 @@
 import type { Messages } from './en'
 
 const fr: Messages = {
+  'terminal.watch': 'Lecture seule',
+  'terminal.take': 'Prendre le contrôle',
+  'terminal.release': 'Libérer le contrôle',
   'flow.search': 'Rechercher',
   'flow.gap': 'Sortie précédente incomplète',
   'flow.latest': 'Fin',
@@ -364,9 +367,6 @@ const fr: Messages = {
   'live.discovered': 'Hôtes actifs sur ce plane',
   'live.section': 'Conversations',
   'live.offline': 'hors ligne',
-  'terminal.watch': 'Lecture seule',
-  'terminal.take': 'Prendre le contrôle',
-  'terminal.release': 'Libérer le contrôle',
   'live.newTitle': 'Nouvelle session Direct',
   'live.hostName': 'Nom de la session',
   'live.cwd': 'Répertoire de travail',

@@ -1,6 +1,9 @@
 import type { Messages } from './en'
 
 const ja: Messages = {
+  'terminal.watch': '閲覧のみ',
+  'terminal.take': '操作を引き継ぐ',
+  'terminal.release': '操作を手放す',
   'flow.search': '出力を検索',
   'flow.gap': '以前の出力が一部欠落',
   'flow.latest': '最新',
@@ -362,9 +365,6 @@ const ja: Messages = {
   'live.discovered': 'この plane のライブホスト',
   'live.section': '会話',
   'live.offline': 'オフライン',
-  'terminal.watch': '閲覧のみ',
-  'terminal.take': '操作を引き継ぐ',
-  'terminal.release': '操作を手放す',
   'live.newTitle': '新しいダイレクトセッション',
   'live.hostName': 'セッション名',
   'live.cwd': '作業ディレクトリ',

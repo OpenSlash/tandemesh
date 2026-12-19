@@ -1,4 +1,7 @@
 const en = {
+  'terminal.watch': 'View only',
+  'terminal.take': 'Take control',
+  'terminal.release': 'Release control',
   'flow.search': 'Search output',
   'flow.gap': 'Some earlier output is missing',
   'flow.latest': 'Latest',
@@ -363,9 +366,6 @@ const en = {
   'live.discovered': 'Live hosts on this plane',
   'live.section': 'Conversations',
   'live.offline': 'offline',
-  'terminal.watch': 'View only',
-  'terminal.take': 'Take control',
-  'terminal.release': 'Release control',
   'live.newTitle': 'New direct session',
   'live.hostName': 'Session name',
   'live.cwd': 'Working directory',

@@ -1,6 +1,9 @@
 import type { Messages } from './en'
 
 const ko: Messages = {
+  'terminal.watch': '보기 전용',
+  'terminal.take': '제어권 가져오기',
+  'terminal.release': '제어권 해제',
   'flow.search': '출력 검색',
   'flow.gap': '이전 출력 일부 누락',
   'flow.latest': '최신',
@@ -362,9 +365,6 @@ const ko: Messages = {
   'live.discovered': '이 plane의 라이브 호스트',
   'live.section': '대화',
   'live.offline': '오프라인',
-  'terminal.watch': '보기 전용',
-  'terminal.take': '제어권 가져오기',
-  'terminal.release': '제어권 해제',
   'live.newTitle': '새 다이렉트 세션',
   'live.hostName': '세션 이름',
   'live.cwd': '작업 디렉터리',

@@ -1,6 +1,9 @@
 import type { Messages } from './en'
 
 const zh: Messages = {
+  'terminal.watch': '仅查看',
+  'terminal.take': '接管',
+  'terminal.release': '释放控制权',
   'flow.search': '搜索输出',
   'flow.gap': '部分历史输出缺失',
   'flow.latest': '最新',
@@ -362,9 +365,6 @@ const zh: Messages = {
   'live.discovered': '此控制面上的实时机器',
   'live.section': '对话',
   'live.offline': '离线',
-  'terminal.watch': '仅查看',
-  'terminal.take': '接管',
-  'terminal.release': '释放控制权',
   'live.newTitle': '新建直连会话',
   'live.hostName': '会话名称',
   'live.cwd': '工作目录',

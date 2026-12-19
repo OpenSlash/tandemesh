@@ -1,6 +1,9 @@
 import type { Messages } from './en'
 
 const zhHant: Messages = {
+  'terminal.watch': '僅檢視',
+  'terminal.take': '接管',
+  'terminal.release': '釋放控制權',
   'flow.search': '搜尋輸出',
   'flow.gap': '部分歷史輸出遺失',
   'flow.latest': '最新',
@@ -362,9 +365,6 @@ const zhHant: Messages = {
   'live.discovered': '此控制面上的即時機器',
   'live.section': '對話',
   'live.offline': '離線',
-  'terminal.watch': '僅檢視',
-  'terminal.take': '接管',
-  'terminal.release': '釋放控制權',
   'live.newTitle': '新增直連工作階段',
   'live.hostName': '工作階段名稱',
   'live.cwd': '工作目錄',
