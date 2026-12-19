@@ -88,7 +88,7 @@ func claimMachineJobs(ctx context.Context, c *http.Client, plane, machineID stri
 
 func concurrentJob(kind string) bool {
 	switch kind {
-	case domain.MachineJobDirectChanges, domain.MachineJobListDirs, domain.MachineJobLiveStart, domain.MachineJobLiveStop:
+	case domain.MachineJobDirectWorktree, domain.MachineJobDirectChanges, domain.MachineJobListDirs, domain.MachineJobLiveStart, domain.MachineJobLiveStop:
 		return true
 	}
 	return false
@@ -121,6 +121,25 @@ func runMachineJob(ctx context.Context, job machineJob, host *runtimeHost, lives
 		return nil, lives.start(job.Payload)
 	case domain.MachineJobLiveStop:
 		return nil, lives.stop(job.Payload)
+	case domain.MachineJobDirectWorktree:
+		var req domain.DirectWorktreeRequest
+		if err := json.Unmarshal(job.Payload, &req); err != nil {
+			return nil, fmt.Errorf("decode direct worktree: %w", err)
+		}
+		if !req.Deadline.After(time.Now()) {
+			return nil, fmt.Errorf("worktree request expired")
+		}
+		ctx, cancel := context.WithDeadline(ctx, req.Deadline)
+		defer cancel()
+		svc := gitops.New()
+		if host.gitPath != "" {
+			svc.Git = host.gitPath
+		}
+		cwd, err := svc.DirectWorktree(ctx, req.CWD)
+		if err != nil {
+			return nil, fmt.Errorf("prepare direct worktree: %w", err)
+		}
+		return domain.DirectWorktreeResult{CWD: cwd}, nil
 	case domain.MachineJobDirectChanges:
 		var req domain.DirectChangesRequest
 		if err := json.Unmarshal(job.Payload, &req); err != nil {
@@ -169,7 +188,7 @@ func uninstallACP(payload acpInstallPayload, home string) error {
 
 func finishMachineJob(ctx context.Context, c *http.Client, plane, machineID string, job machineJob, result any, jobErr error, host *runtimeHost, log *slog.Logger) {
 	body := make(map[string]any)
-	if job.Kind != domain.MachineJobDirectChanges {
+	if job.Kind != domain.MachineJobDirectChanges && job.Kind != domain.MachineJobDirectWorktree {
 		body = host.report()
 	}
 	body["status"] = "done"

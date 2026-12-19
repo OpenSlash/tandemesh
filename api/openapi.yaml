@@ -1369,6 +1369,39 @@ paths:
         "400": { description: Missing machine or runtime or unsupported transport }
         "409": { description: Machine offline, or its agentd is too old }
         "502": { description: The agent did not start; the message says why }
+  /api/v1/conversations/worktree:
+    post:
+      summary: Start a new Direct conversation in a separate Git worktree
+      description: Creates a sibling checkout from committed HEAD on the selected machine. Cannot import history. Never falls back to the original directory. Worktrees are kept even after startup failure or close.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [workspaceId, machineId, runtimeId, cwd]
+              properties:
+                workspaceId: { type: string }
+                machineId: { type: string }
+                runtimeId: { type: string }
+                transport: { type: string, enum: [auto, native, acp], default: auto }
+                sandboxMode: { type: string }
+                title: { type: string }
+                cwd: { type: string, description: Absolute path of the source checkout or a committed subdirectory }
+      responses:
+        "202":
+          description: Conversation connected in the new checkout
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  cwd: { type: string }
+                  transport: { type: string, enum: [native, acp] }
+        "400": { description: Missing folder or unsupported conversation settings }
+        "409": { description: Machine offline or outdated }
+        "502": { description: Worktree creation or agent startup failed }
+        "504": { description: No worktree receipt. Check git worktree list before retrying. }
   /api/v1/fs/dirs:
     get:
       summary: List folders for the folder picker
@@ -3060,7 +3093,7 @@ components:
       properties:
         id: { type: string }
         machineId: { type: string }
-        kind: { type: string, enum: [runtime-check, acp-install, acp-uninstall, agentd-upgrade, live-start, live-stop, list-dirs, direct-changes] }
+        kind: { type: string, enum: [runtime-check, acp-install, acp-uninstall, agentd-upgrade, live-start, live-stop, list-dirs, direct-changes, direct-worktree] }
         payload: { type: object }
         status: { type: string, enum: [pending, running, done, failed] }
         result: { type: object }
