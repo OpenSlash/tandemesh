@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { directSelection } from '../lib/directSelection'
 import { useQuery } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
 import { Archive, Folder, MessageSquare, PanelRightClose, Plus, Search, SquareTerminal, Trash2 } from 'lucide-react'
@@ -56,6 +57,7 @@ export default function ConversationsPage() {
   const [runtimeId, setRuntimeId] = useState('')
   const [title, setTitle] = useState('')
   const [cwd, setCwd] = useState('')
+  const folderRequest = useRef(0)
   const [folderOpen, setFolderOpen] = useState(false)
   const [folder, setFolder] = useState<DirectoryListing | null>(null)
   const [folderLoading, setFolderLoading] = useState(false)
@@ -126,7 +128,10 @@ export default function ConversationsPage() {
   const runtimeOptions = chatRuntimes(selectedMachine)
   const selectedRuntime = runtimeOptions.find((runtime) => runtime.id === runtimeId)
   const protocols = selectedRuntime?.directTransports ?? []
-  const resolved = transport === 'auto' ? protocols[0] : transport
+  const { mode: selectedMode, resolved } = directSelection(protocols, transport)
+  useEffect(() => {
+    if (transport !== selectedMode) setTransport(selectedMode)
+  }, [transport, selectedMode])
   const protocolName = (mode: DirectTransport) => t(mode === 'native' ? 'live.native' : 'live.acp')
 
   const { data: liveData, refetch: refetchHosts } = useQuery({
@@ -172,6 +177,14 @@ export default function ConversationsPage() {
   useEffect(() => {
     setTransport('auto')
   }, [createOpen, machineId, runtimeId])
+
+  // Machine refresh can replace the selection while a native or remote chooser is open.
+  useEffect(() => {
+    folderRequest.current++
+    setFolderOpen(false)
+    setFolder(null)
+    setFolderLoading(false)
+  }, [machineId, createOpen, createKind])
 
   useEffect(() => {
     if (selectedTerminalId) {
@@ -241,7 +254,7 @@ export default function ConversationsPage() {
   }
 
   const create = async () => {
-    if (!machineId || !runtimeId) return
+    if (!selectedMachine || !selectedRuntime) return
     setCreating(true)
     setActionError('')
     try {
@@ -249,7 +262,7 @@ export default function ConversationsPage() {
         workspaceId,
         machineId,
         runtimeId,
-        ...(protocols.length ? { transport } : {}),
+        ...(resolved ? { transport: resolved } : {}),
         title: title.trim() || `${selectedRuntime?.name ?? runtimeId} chat`,
         cwd: cwd.trim(),
       })
@@ -306,12 +319,13 @@ export default function ConversationsPage() {
   // picks there is one macOS lets the app read, Downloads included.
   const chooseFolder = async () => {
     if (selectedMachine && isLocalHost(selectedMachine)) {
+      const request = ++folderRequest.current
       setActionError('')
       try {
         const picked = await desktopApi.pickDirectory({ title: t('live.chooseFolder'), current: cwd })
-        if (picked.path) setCwd(picked.path)
+        if (request === folderRequest.current && picked.path) setCwd(picked.path)
       } catch (error) {
-        setActionError(errorMessage(error))
+        if (request === folderRequest.current) setActionError(errorMessage(error))
       }
       return
     }
@@ -319,15 +333,17 @@ export default function ConversationsPage() {
   }
 
   const openFolder = async (path: string) => {
+    const request = ++folderRequest.current
     setFolderOpen(true)
     setFolderLoading(true)
     setActionError('')
     try {
-      setFolder(await api.directories(path, machineId))
+      const listing = await api.directories(path, machineId)
+      if (request === folderRequest.current) setFolder(listing)
     } catch (error) {
-      setActionError(errorMessage(error))
+      if (request === folderRequest.current) setActionError(errorMessage(error))
     } finally {
-      setFolderLoading(false)
+      if (request === folderRequest.current) setFolderLoading(false)
     }
   }
 
@@ -618,8 +634,8 @@ export default function ConversationsPage() {
                     <legend className="text-xs text-muted">{t('live.protocol')}</legend>
                     <div className="flex gap-1">
                       {(['auto', ...protocols] as const).map((mode) => (
-                        <Button key={mode} type="button" size="sm" aria-pressed={mode === transport}
-                          variant={mode === transport ? 'primary' : 'ghost'} onClick={() => setTransport(mode)}>
+                        <Button key={mode} type="button" size="sm" aria-pressed={mode === selectedMode}
+                          variant={mode === selectedMode ? 'primary' : 'ghost'} onClick={() => setTransport(mode)}>
                           {mode === 'auto' ? `${t('live.auto')} · ${protocolName(protocols[0])}` : protocolName(mode)}
                         </Button>
                       ))}
@@ -651,7 +667,7 @@ export default function ConversationsPage() {
                   {creating ? t('live.starting') : t('live.start')}
                 </Button>
               ) : (
-                <Button type="button" variant="primary" disabled={creating || !selectedMachine || !selectedRuntime || (transport !== 'auto' && !protocols.includes(transport))} onClick={() => void create()}>
+                <Button type="button" variant="primary" disabled={creating || !selectedMachine || !selectedRuntime} onClick={() => void create()}>
                   {creating ? t('live.starting') : t('live.start')}
                 </Button>
               )}
@@ -714,7 +730,7 @@ export default function ConversationsPage() {
             <Button
               type="button"
               variant="primary"
-              disabled={!folder?.path}
+              disabled={folderLoading || !selectedMachine || !folder?.path}
               onClick={() => {
                 if (!folder?.path) return
                 setCwd(folder.path)
