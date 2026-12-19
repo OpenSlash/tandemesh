@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ActivityIndicator, RefreshControl, ScrollView, Text, TextInput, View } from 'react-native'
+import { ActivityIndicator, Platform, RefreshControl, ScrollView, Text, TextInput, View } from 'react-native'
 import { Button } from '../components/Button'
 import { TerminalRow } from '../components/TerminalRow'
 import { TerminalPanel } from '../components/TerminalPanel'
@@ -12,7 +12,8 @@ import { canOpenTerminal } from '../lib/terminal'
 import { terminalCLIs, terminalGroups } from '../lib/terminalList'
 import { useTheme } from '../lib/theme'
 import { useWorkspace } from '../lib/WorkspaceContext'
-import { useBottomInset } from '../components/Screen'
+import { terminalKeyInset, useLayout } from '../lib/layout'
+import { useBottomInset, useSideInsets } from '../components/Screen'
 
 export function TerminalScreen({ focused }: { focused: boolean }) {
   const { host, token } = useSession()
@@ -38,6 +39,9 @@ export function TerminalScreen({ focused }: { focused: boolean }) {
   const [busy, setBusy] = useState(false)
   const [reload, setReload] = useState(0)
   const bottom = useBottomInset()
+  const { right } = useSideInsets()
+  const { compactRail } = useLayout()
+  const keyInset = terminalKeyInset(Platform.OS === 'android' && Platform.Version < 30, compactRail, right)
 
   // Catalog availability must not delay or block an ordinary shell.
   useEffect(() => {
@@ -103,7 +107,7 @@ export function TerminalScreen({ focused }: { focused: boolean }) {
       {error && <Text style={{ color: colors.err }}>{error}</Text>}
       {busy && <ActivityIndicator />}
       {opened ? (
-        <TerminalPanel focused={focused} key={opened.terminal.id} initial={opened.terminal} created={opened.created}
+        <TerminalPanel keyInset={keyInset} focused={focused} key={opened.terminal.id} initial={opened.terminal} created={opened.created}
           onList={id ? undefined : leave} onClose={() => void close()} onReopen={() => { if (!busy) void open(opened.terminal) }} />
       ) : id ? <Button label={t('terminal.reconnect')} onPress={() => setReload((v) => v + 1)} /> : (
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 10, padding: 14 }}

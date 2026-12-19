@@ -243,7 +243,8 @@ test('a short Android panel merges controls into the key strip without replacing
   const old = Object.getOwnPropertyDescriptor(Platform, 'OS')!
   Object.defineProperty(Platform, 'OS', { configurable: true, value: 'android' })
   try {
-    act(() => { view = create(panel(true)) })
+    const injectJavaScript = jest.fn()
+    act(() => { view = create(panel(true), { createNodeMock: () => ({ injectJavaScript }) }) })
     act(() => page({ type: 'ready' }))
     act(() => sockets[0].receive({ type: 'control', lease: 7 }))
     const web = view.root.findByType(WebView)
@@ -253,6 +254,7 @@ test('a short Android panel merges controls into the key strip without replacing
     resize(270)
     expect(view.root.findAllByType(ScrollView)).toHaveLength(2)
     resize(104)
+    expect(injectJavaScript).toHaveBeenLastCalledWith(expect.stringContaining('"compact","enabled":true'))
     const strip = view.root.findByType(ScrollView)
     expect(strip.findByProps({ label: 'terminal.release' })).toBeDefined()
     expect(strip.findByProps({ label: 'Esc' })).toBeDefined()
@@ -261,6 +263,7 @@ test('a short Android panel merges controls into the key strip without replacing
     expect(sockets[0].send).toHaveBeenCalledWith(JSON.stringify({ type: 'input', lease: 7, data: '\r' }))
     expect(view.root.findByType(WebView)).toBe(web)
     resize(270)
+    expect(injectJavaScript).toHaveBeenLastCalledWith(expect.stringContaining('"compact","enabled":false'))
     expect(view.root.findAllByType(ScrollView)).toHaveLength(2)
     expect(view.root.findByType(WebView)).toBe(web)
     expect(sockets).toHaveLength(1)

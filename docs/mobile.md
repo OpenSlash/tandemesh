@@ -173,6 +173,8 @@ above the keyboard, including on a foldable display. Swipe the row for Escape, T
 arrows and control keys. **Enter** stays on the right while you scroll. A− and
 A+ change the font size. On Android, when the keyboard leaves little vertical
 space, swipe past the extra keys to reach the terminal controls in the same row.
+The compact view starts with smaller text. Its zoom is separate, so dismissing
+the keyboard restores your regular font size.
 On short Android screens in landscape, dismiss the keyboard to bring back the
 title bar and back button. Returning from the background starts in view mode,
 even if you left while the new terminal was still loading. If the same paired
