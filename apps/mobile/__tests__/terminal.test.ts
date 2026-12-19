@@ -1,3 +1,4 @@
+import { parse } from 'acorn'
 import { canOpenTerminal, pageAction, pasteIssue, supportsTerminalView, terminalPaste, terminalURL } from '../src/lib/terminal'
 import { terminalPage } from '../src/lib/terminalDocument'
 
@@ -50,4 +51,10 @@ test('reject control sequences and overlong pastes rather than sending partial c
     expect(pasteIssue(text)).toBe('terminal.controlChars')
     expect(terminalPaste(text, 5, 5)).toBeNull()
   }
+})
+
+test('all offline scripts parse in an ES2019 WebView, including the browser bundles', () => {
+  const scripts = Array.from(terminalPage.html.matchAll(/<script>([\s\S]*?)<\/script>/g), (match) => match[1])
+  expect(scripts.length).toBeGreaterThanOrEqual(3)
+  for (const script of scripts) parse(script, { ecmaVersion: 2019 })
 })

@@ -43,6 +43,7 @@ afterEach(() => {
   globalThis.WebSocket = originalSocket
   AppState.currentState = originalState
   sockets.length = 0
+  jest.useRealTimers()
   jest.restoreAllMocks()
 })
 
@@ -86,4 +87,30 @@ test('resume replays the last visible position and ignores late frames from the 
   act(() => view.update(panel(false)))
   act(() => view.update(panel(true)))
   expect(sockets[2].url).toContain('mode=watch&after=12')
+})
+
+test('renderer startup timeout only counts foreground time and retry opens a fresh viewer', () => {
+  jest.useFakeTimers()
+  act(() => { view = create(panel(true)) })
+  act(() => change('background'))
+  act(() => jest.advanceTimersByTime(15000))
+  expect(view.root.findAllByType(WebView)).toHaveLength(1)
+  act(() => change('active'))
+  act(() => jest.advanceTimersByTime(10000))
+  expect(view.root.findAllByType(WebView)).toHaveLength(0)
+  expect(sockets).toHaveLength(0)
+  act(() => view.root.findByProps({ label: 'common.retry' }).props.onPress())
+  act(() => page({ type: 'ready' }))
+  expect(sockets[0].url).toContain('mode=watch&after=0')
+})
+
+test('a renderer crash closes the old socket and retries with a full replay', () => {
+  act(() => { view = create(panel(true)) })
+  act(() => page({ type: 'ready' }))
+  act(() => sockets[0].receive({ type: 'output', seq: 8, data: 'old' }))
+  act(() => view.root.findByType(WebView).props.onRenderProcessGone())
+  expect(sockets[0].close).toHaveBeenCalledTimes(1)
+  act(() => view.root.findByProps({ label: 'common.retry' }).props.onPress())
+  act(() => page({ type: 'ready' }))
+  expect(sockets[1].url).toContain('mode=watch&after=0')
 })

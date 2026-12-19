@@ -170,6 +170,10 @@ programs run commands at each line break. Losing control discards the draft.
 **Copy output** opens a read-only snapshot of up to 500 recent screen rows;
 long press to select and copy text, even while watching.
 
+If the terminal display fails to start, tap **Retry** to load it again in view
+mode. This does not start another shell. On Android, update **Android System
+WebView** if the display still fails to load.
+
 On HarmonyOS, update the app and use API 20 or later to open terminals. Earlier
 versions can still use Direct conversations. If a terminal needs input, open it
 from a supported device.

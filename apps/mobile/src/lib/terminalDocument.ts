@@ -10,7 +10,15 @@ export const terminalPage = { html: `<!doctype html><html><head>
 <style>${style}
 html,body,#screen{margin:0;width:100%;height:100%;overflow:hidden;background:#0b1220}
 </style></head><body><div id="screen"></div>
-<script>${xterm}
+<script>
+// The DOM renderer replaces each row on every draw. WebView < 86 lacks this API.
+if (!Element.prototype.replaceChildren) {
+  Element.prototype.replaceChildren = function(...nodes) {
+    this.textContent = '';
+    this.append(...nodes);
+  };
+}
+</script><script>${xterm}
 </script><script>${fit}
 </script><script>
 const emit = (frame) => window.ReactNativeWebView.postMessage(JSON.stringify(frame));
@@ -29,7 +37,7 @@ term.onData(data => { if (grant) emit({type:'input',lease:grant,data}); });
 document.addEventListener('paste', event => {
   event.preventDefault();
   event.stopPropagation();
-  const text = event.clipboardData?.getData('text/plain');
+  const text = event.clipboardData && event.clipboardData.getData('text/plain');
   if (grant && text) emit({type:'compose',lease:grant,data:text});
 }, true);
 function recentOutput() {
@@ -39,7 +47,8 @@ function recentOutput() {
     const line = buffer.getLine(i);
     if (!line) continue;
     if (lines.length && !line.isWrapped) lines.push('\\n');
-    lines.push(line.translateToString(!buffer.getLine(i + 1)?.isWrapped));
+    const next = buffer.getLine(i + 1);
+    lines.push(line.translateToString(!next || !next.isWrapped));
   }
   return lines.join('').trimEnd();
 }

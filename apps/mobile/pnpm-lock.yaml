@@ -117,6 +117,9 @@ importers:
       '@types/react-test-renderer':
         specifier: ^19.1.0
         version: 19.3.1
+      acorn:
+        specifier: 8.19.0
+        version: 8.19.0
       eslint:
         specifier: ^8.19.0
         version: 8.57.1(supports-color@8.1.1)

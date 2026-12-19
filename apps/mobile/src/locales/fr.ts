@@ -148,6 +148,7 @@ const fr: Messages = {
   'terminal.blocked': 'Saisie requise',
   'terminal.list': 'Terminaux',
   'terminal.harmonyVersion': 'Pour ouvrir un terminal, mettez à jour l’application et utilisez HarmonyOS API 20 ou une version ultérieure.',
+  'terminal.rendererFailed': 'Impossible de charger le terminal. Réessayez ou mettez à jour la WebView du système.',
   'terminal.unavailable': 'Vérifiez la connexion et la version du plan de contrôle.',
   'live.newTitle': 'Nouvelle conversation',
   'live.hostName': 'Titre',

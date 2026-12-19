@@ -29,7 +29,8 @@ export function TerminalPanel({ initial, focused, created, onList, onClose, onRe
   const socket = useRef<WebSocket | null>(null)
   const after = useRef(0)
   const auto = useRef(created)
-  const [ready, setReady] = useState(false)
+  const [renderer, setRenderer] = useState<'loading' | 'ready' | 'failed'>('loading')
+  const ready = renderer === 'ready'
   const [active, setActive] = useState(() => AppState.currentState === 'active')
   const [attempt, setAttempt] = useState(0)
   const [session, setSession] = useState(initial)
@@ -48,6 +49,14 @@ export function TerminalPanel({ initial, focused, created, onList, onClose, onRe
     const listener = AppState.addEventListener('change', (state) => setActive(state === 'active'))
     return () => listener.remove()
   }, [])
+
+  // A script parse error can finish loading the HTML without ever posting ready.
+  // The WebSocket timeout cannot cover this phase: it starts only after ready.
+  useEffect(() => {
+    if (!active || !focused || renderer !== 'loading') return
+    const timer = setTimeout(() => setRenderer('failed'), 10000)
+    return () => clearTimeout(timer)
+  }, [active, focused, renderer])
 
   useEffect(() => {
     // Creation can finish in the background, before the page or its socket exists.
@@ -114,6 +123,20 @@ export function TerminalPanel({ initial, focused, created, onList, onClose, onRe
     }
   }, [active, focused, ready, host, token, initial.id, attempt])
 
+  if (renderer === 'failed') {
+    return (
+      <View style={{ flex: 1, padding: 14, gap: 10 }}>
+        {onList && <Button label={t('terminal.list')} onPress={onList} />}
+        <Text style={{ color: colors.err }}>{t('terminal.rendererFailed')}</Text>
+        <Button label={t('common.retry')} onPress={() => {
+          auto.current = false
+          after.current = 0
+          setRenderer('loading')
+        }} />
+      </View>
+    )
+  }
+
   const owns = Boolean(lease && !terminalEnded(session))
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} keyboardVerticalOffset={headerOffset} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -143,11 +166,13 @@ export function TerminalPanel({ initial, focused, created, onList, onClose, onRe
         allowFileAccess={false} keyboardDisplayRequiresUserAction={false}
         onShouldStartLoadWithRequest={({ url }) => url === 'about:blank' || url.startsWith('data:text/html')}
         onContentProcessDidTerminate={() => page.current?.reload()}
-        onLoadStart={() => { setReady(false); after.current = 0 }}
+        onError={() => setRenderer('failed')}
+        onRenderProcessGone={() => setRenderer('failed')}
+        onLoadStart={() => { setRenderer('loading'); after.current = 0 }}
         onMessage={({ nativeEvent }) => {
           let msg: Record<string, unknown>
           try { msg = JSON.parse(nativeEvent.data) } catch { return }
-          if (msg.type === 'ready') { setReady(true); return }
+          if (msg.type === 'ready') { setRenderer('ready'); return }
           if (msg.type === 'copy' && typeof msg.data === 'string') {
             setEditor({ text: msg.data })
             return

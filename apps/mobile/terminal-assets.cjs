@@ -2,6 +2,20 @@
 // avoids a CDN and avoids evaluating the browser runtime inside Hermes.
 const fs = require('node:fs')
 const path = require('node:path')
+
+// Metro sees these scripts as strings. Target the WebView, not Hermes, and
+// keep the browser builds standalone (no RN helpers or project plugins).
+function browserScript(source) {
+  return require('@babel/core').transformSync(source, {
+    babelrc: false,
+    configFile: false,
+    sourceType: 'script',
+    presets: [[require.resolve('@babel/preset-env'), { targets: { chrome: '74' }, modules: false }]],
+    comments: false,
+    compact: true,
+  }).code
+}
+
 module.exports = ({ types }) => ({
   visitor: {
     StringLiteral(node, state) {
@@ -13,7 +27,8 @@ module.exports = ({ types }) => ({
       }
       const key = node.node.value
       if (!Object.prototype.hasOwnProperty.call(files, key)) return
-      const source = fs.readFileSync(files[key](), 'utf8')
+      const file = fs.readFileSync(files[key](), 'utf8')
+      const source = key === '__XTERM_CSS__' ? file : browserScript(file)
       node.replaceWith(types.stringLiteral(source.replace(/<\/script/gi, '<\\/script')))
     },
   },
