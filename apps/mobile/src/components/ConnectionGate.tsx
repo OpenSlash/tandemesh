@@ -56,6 +56,9 @@ export function ConnectionGate({ session, onSessionChange, onSignOut, children }
   const [offline, setOffline] = useState(false)
   // Checking the connection again after the app comes back; covers the stale screen.
   const [resuming, setResuming] = useState(false)
+  // The overlay is delayed, but terminal sockets must wait for wakeTailnet
+  // and the address probe to replace any stale loopback ports immediately.
+  const [routePending, setRoutePending] = useState(false)
   const failures = useRef(0)
   // Refs keep the callbacks stable so effects do not re-run on every parent render.
   const sessionRef = useRef(session)
@@ -68,6 +71,7 @@ export function ConnectionGate({ session, onSessionChange, onSignOut, children }
   const apply = useCallback((connected: Connected) => {
     const current = sessionRef.current
     if (connected.host !== current.host) onSessionChangeRef.current(withHost(current, connected.host))
+    setRoutePending(false)
     setWorkspaces(connected.workspaces)
     setSelectedId((id) =>
       connected.workspaces.some((item) => item.id === id) ? id : connected.workspaces[0]?.id ?? '',
@@ -132,11 +136,17 @@ export function ConnectionGate({ session, onSessionChange, onSignOut, children }
     // Control Center makes the app inactive, not backgrounded.
     let away = false
     const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'background') away = true
+      if (state === 'background') {
+        away = true
+        setRoutePending(true)
+      }
       if (state !== 'active' || !away) return
       away = false
       if (phaseRef.current.kind === 'failed') start()
-      else if (phaseRef.current.kind === 'ready') resume()
+      else if (phaseRef.current.kind === 'ready') {
+        setRoutePending(true)
+        resume()
+      }
     })
     return () => subscription.remove()
   }, [start, resume])
@@ -162,8 +172,8 @@ export function ConnectionGate({ session, onSessionChange, onSignOut, children }
     [session.host, session.hosts, switchHost, reportNetworkError],
   )
   const sessionValue = useMemo(
-    () => ({ host: session.host, token: session.token, onSignOut }),
-    [session.host, session.token, onSignOut],
+    () => ({ host: session.host, token: session.token, routePending, onSignOut }),
+    [session.host, session.token, routePending, onSignOut],
   )
   const workspace = workspaces.find((item) => item.id === selectedId) ?? workspaces[0]
   const workspaceValue = useMemo(
@@ -183,8 +193,7 @@ export function ConnectionGate({ session, onSessionChange, onSignOut, children }
     <ConnectionContext.Provider value={connection}>
       <SessionContext.Provider value={sessionValue}>
         <WorkspaceContext.Provider value={workspaceValue}>
-          {/* Keyed by host: screens build their API client once, so a new address remounts them. */}
-          <View style={styles.fill} key={session.host}>
+          <View style={styles.fill}>
             {children}
           </View>
           {offline || resuming ? <Reconnecting /> : null}

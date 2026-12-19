@@ -8,7 +8,8 @@ jest.mock('../src/components/Button', () => ({ Button: 'Button' }))
 jest.mock('../src/components/TerminalText', () => ({ TerminalText: 'TerminalText' }))
 jest.mock('../src/lib/i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
 jest.mock('../src/lib/theme', () => ({ useTheme: () => ({ colors: {} }) }))
-jest.mock('../src/lib/SessionContext', () => ({ useSession: () => ({ host: 'https://plane.invalid' }) }))
+const mockSession = { host: 'https://plane.invalid', routePending: false }
+jest.mock('../src/lib/SessionContext', () => ({ useSession: () => mockSession }))
 jest.mock('../src/lib/tailnet', () => ({ routed: (url: string) => url }))
 
 const initial = { id: 't', machineId: 'm', workspaceId: 'w', shell: 'sh', status: 'running', cols: 80, rows: 24 }
@@ -19,6 +20,7 @@ class TestSocket {
   readyState = TestSocket.OPEN
   send = jest.fn()
   close = jest.fn()
+  onclose?: () => void
   onmessage?: (event: { data: string }) => void
   constructor(readonly url: string) { sockets.push(this) }
   receive(frame: object) { this.onmessage?.({ data: JSON.stringify(frame) }) }
@@ -43,6 +45,8 @@ afterEach(() => {
   globalThis.WebSocket = originalSocket
   AppState.currentState = originalState
   sockets.length = 0
+  mockSession.host = 'https://plane.invalid'
+  mockSession.routePending = false
   jest.useRealTimers()
   jest.restoreAllMocks()
 })
@@ -113,4 +117,35 @@ test('a renderer crash closes the old socket and retries with a full replay', ()
   act(() => view.root.findByProps({ label: 'common.retry' }).props.onPress())
   act(() => page({ type: 'ready' }))
   expect(sockets[1].url).toContain('mode=watch&after=0')
+})
+
+test('foreground waits for the new route, then resumes the same page in watch mode', () => {
+  act(() => { view = create(panel(true)) })
+  act(() => page({ type: 'ready' }))
+  const web = view.root.findByType(WebView)
+  act(() => sockets[0].receive({ type: 'output', seq: 12, data: 'ok' }))
+  act(() => change('background'))
+  mockSession.routePending = true
+  act(() => change('active'))
+  expect(sockets).toHaveLength(1)
+  mockSession.host = 'https://alternate.invalid'
+  mockSession.routePending = false
+  act(() => view.update(panel(true)))
+  expect(view.root.findByType(WebView)).toBe(web)
+  expect(sockets[1].url).toBe('wss://alternate.invalid/api/v1/terminal-sessions/t/ws?mode=watch&after=12')
+})
+
+test('a stalled handshake retries once even without a native close event', () => {
+  jest.useFakeTimers()
+  act(() => { view = create(panel(true)) })
+  act(() => page({ type: 'ready' }))
+  act(() => jest.advanceTimersByTime(10750))
+  expect(sockets[0].close).toHaveBeenCalledTimes(1)
+  expect(sockets[1].url).toContain('mode=watch&after=0')
+  act(() => {
+    sockets[0].onclose?.()
+    sockets[1].receive({ type: 'control', lease: 0 })
+    jest.advanceTimersByTime(20000)
+  })
+  expect(sockets).toHaveLength(2)
 })

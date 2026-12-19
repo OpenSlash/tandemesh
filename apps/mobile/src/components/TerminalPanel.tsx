@@ -21,7 +21,7 @@ interface Props {
 }
 
 export function TerminalPanel({ initial, focused, created, onList, onClose, onReopen }: Props) {
-  const { host, token } = useSession()
+  const { host, token, routePending } = useSession()
   const { t } = useI18n()
   const { colors } = useTheme()
   const [headerOffset, setHeaderOffset] = useState(0)
@@ -60,7 +60,7 @@ export function TerminalPanel({ initial, focused, created, onList, onClose, onRe
 
   useEffect(() => {
     // Creation can finish in the background, before the page or its socket exists.
-    if (!active || !focused) {
+    if (!active || !focused || routePending) {
       auto.current = false
       return
     }
@@ -81,8 +81,20 @@ export function TerminalPanel({ initial, focused, created, onList, onClose, onRe
       socket.current = ws
       // Never silently re-acquire ownership after switching away from the app.
       auto.current = false
-      timer = setTimeout(() => {
+      const disconnected = () => {
+        if (stopped || socket.current !== ws) return
+        clearTimeout(timer)
+        socket.current = null
+        control(null)
+        if (ended.current) return
         setFailed(true)
+        timer = setTimeout(connect, delay)
+        delay = Math.min(delay * 2, 12000)
+      }
+      ws.onclose = disconnected
+      timer = setTimeout(() => {
+        // Closing a stalled native handshake may not produce a close event.
+        disconnected()
         ws.close()
       }, 10000)
       ws.onmessage = ({ data }) => {
@@ -102,16 +114,6 @@ export function TerminalPanel({ initial, focused, created, onList, onClose, onRe
           deliver({ type: 'output', data: frame.data ?? '' })
         }
       }
-      ws.onclose = () => {
-        if (stopped || socket.current !== ws) return
-        clearTimeout(timer)
-        socket.current = null
-        control(null)
-        if (ended.current) return
-        setFailed(true)
-        timer = setTimeout(connect, delay)
-        delay = Math.min(delay * 2, 12000)
-      }
     }
     connect()
     return () => {
@@ -121,7 +123,7 @@ export function TerminalPanel({ initial, focused, created, onList, onClose, onRe
       socket.current = null
       control(null)
     }
-  }, [active, focused, ready, host, token, initial.id, attempt])
+  }, [active, focused, ready, routePending, host, token, initial.id, attempt])
 
   if (renderer === 'failed') {
     return (

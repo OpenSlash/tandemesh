@@ -23,6 +23,7 @@ import { TerminalSupport } from './lib/TerminalSupport'
 import { DirectScreen } from './screens/DirectScreen'
 import { AssistantScreen } from './screens/AssistantScreen'
 import { ConversationScreen } from './screens/ConversationScreen'
+import { useScreenKey } from './lib/SessionContext'
 import { ConnectionGate } from './components/ConnectionGate'
 import { BadgesProvider, useBadges } from './lib/useBadges'
 import { RouterContext, type RouterValue } from './lib/RouterContext'
@@ -93,6 +94,7 @@ function Home() {
   const [tab, setTab] = useState<Tab>('mine')
   // A stack, so a page opened from another (settings, then one section) goes back to it.
   const { route, router } = useStack()
+  const key = useScreenKey(route?.name)
   const { needsYou } = useBadges()
   const tabs: AppTabItem[] = [
     { key: 'mine', label: t('tabs.mine'), icon: 'mine', badge: needsYou },
@@ -105,10 +107,10 @@ function Home() {
     <AppTabBarView items={tabs} active={tab} onChange={(key) => setTab(key as Tab)} bottomInset={HARMONY_BOTTOM} topInset={HARMONY_STATUS_BAR} />
   )
   const content = route ? (
-    <StackPage route={route} router={router} />
+    <StackPage key={key} route={route} router={router} />
   ) : (
     <View style={styles.underStatusBar}>
-      <ContentColumn besideRail>
+      <ContentColumn key={key} besideRail>
         {tab === 'mine' ? <MineScreen /> : null}
         {tab === 'tasks' ? <TasksScreen /> : null}
         {tab === 'agents' ? <AgentsScreen /> : null}
