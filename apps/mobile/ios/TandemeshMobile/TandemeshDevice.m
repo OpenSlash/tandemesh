@@ -1,5 +1,6 @@
 #import <React/RCTBridgeModule.h>
 #import <sys/utsname.h>
+#import <UIKit/UIKit.h>
 
 // The phone's model identifier (iPhone13,1); src/lib/device.ts turns it into a name.
 // Since iOS 16 the name the user gave the phone reads as a plain "iPhone" without an
@@ -14,6 +15,13 @@ RCT_EXPORT_MODULE()
 + (BOOL)requiresMainQueueSetup
 {
   return NO;
+}
+
+RCT_EXPORT_METHOD(setScreenAwake : (BOOL)enabled)
+{
+  dispatch_async(dispatch_get_main_queue(), ^{
+    UIApplication.sharedApplication.idleTimerDisabled = enabled;
+  });
 }
 
 RCT_EXPORT_METHOD(info : (RCTPromiseResolveBlock)resolve reject : (RCTPromiseRejectBlock)reject)

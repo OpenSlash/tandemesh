@@ -11,6 +11,11 @@ interface DeviceInfo {
 // What src/lib/device.ts names the phone after when it pairs: its market name
 // ("HUAWEI Mate 60 Pro"), or the product model where that is empty.
 class TandemeshDevice extends TurboModule {
+  async setScreenAwake(enabled: boolean): Promise<void> {
+    const appWindow = await this.ctx.rnInstance.getRNWindow();
+    await appWindow.setWindowKeepScreenOn(enabled);
+  }
+
   async info(): Promise<DeviceInfo> {
     return { model: deviceInfo.marketName || deviceInfo.productModel };
   }

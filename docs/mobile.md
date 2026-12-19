@@ -138,6 +138,16 @@ machine, runtime and folder only; the first index refresh may take a few seconds
 Native CLI IDs are not imported into an alternate ACP session. In a connected chat,
 type `/` for commands the agent offers or `@` for files in its working folder.
 
+### Keep the screen on
+
+Choose **Settings → Keep screen on**. The default follows the system timer. You can
+keep the screen on while controlling a terminal, also while a connected Direct
+agent is working in its open conversation, or whenever the app is in front.
+The terminal toolbar lets you override the first three choices until you give up
+control. Returning as a viewer does not restore that override. Backgrounding the
+app releases the request. This does not change your device settings or prevent
+manual locking. Keeping the display lit increases battery use.
+
 ### Terminals on iOS, Android and HarmonyOS
 
 Upgrade the plane before using mobile terminal control. Tap the terminal icon in

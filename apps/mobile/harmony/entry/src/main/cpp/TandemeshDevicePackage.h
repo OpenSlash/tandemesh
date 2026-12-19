@@ -9,7 +9,7 @@ namespace rnoh {
 class JSI_EXPORT TandemeshDevice : public ArkTSTurboModule {
   public:
     TandemeshDevice(const ArkTSTurboModule::Context ctx, const std::string name) : ArkTSTurboModule(ctx, name) {
-        methodMap_ = {ARK_ASYNC_METHOD_METADATA(info, 0)};
+        methodMap_ = {ARK_ASYNC_METHOD_METADATA(info, 0), ARK_ASYNC_METHOD_METADATA(setScreenAwake, 1)};
     }
 };
 
