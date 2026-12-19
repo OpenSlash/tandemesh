@@ -441,7 +441,27 @@ func (h *liveHub) list() []*liveHost {
 	return items
 }
 
+// Recheck under the viewer's write lock: a clear may already have reached
+// this viewer while the request was blocked on an earlier viewer. Never hold
+// the hub lock during network I/O.
+func (h *liveHub) writeRequest(host *liveHost, client *liveConn, id string, data []byte) error {
+	client.mu.Lock()
+	defer client.mu.Unlock()
+	h.mu.Lock()
+	ask, pending := h.asks[host.id][id]
+	current := h.hosts[host.id] == host && (host.conversationID == "" || (pending && bytes.Equal(ask.data, data)))
+	h.mu.Unlock()
+	if !current {
+		return nil
+	}
+	return client.writeLocked(data)
+}
+
 func (h *liveHub) broadcast(host *liveHost, data []byte) {
+	h.broadcastFrame(host, data, "")
+}
+
+func (h *liveHub) broadcastFrame(host *liveHost, data []byte, requestID string) {
 	h.mu.Lock()
 	clients := make([]*liveConn, 0, len(host.clients))
 	for client := range host.clients {
@@ -449,7 +469,13 @@ func (h *liveHub) broadcast(host *liveHost, data []byte) {
 	}
 	h.mu.Unlock()
 	for _, client := range clients {
-		if err := client.write(data); err != nil {
+		var err error
+		if requestID != "" {
+			err = h.writeRequest(host, client, requestID, data)
+		} else {
+			err = client.write(data)
+		}
+		if err != nil {
 			h.detach(host, client)
 			_ = client.conn.Close(websocket.StatusNormalClosure, "write failed")
 		}
@@ -583,8 +609,9 @@ func (s *Server) liveTunnel(w http.ResponseWriter, r *http.Request) {
 		var peek struct {
 			Type    string `json:"type"`
 			Payload struct {
-				Status  string          `json:"status"`
-				Catalog json.RawMessage `json:"runtime_catalog"`
+				Status    string          `json:"status"`
+				Catalog   json.RawMessage `json:"runtime_catalog"`
+				RequestID string          `json:"request_id"`
 			} `json:"payload"`
 		}
 		if json.Unmarshal(data, &peek) != nil || peek.Type == "direct-queue" {
@@ -624,7 +651,11 @@ func (s *Server) liveTunnel(w http.ResponseWriter, r *http.Request) {
 			}
 			s.live.mu.Unlock()
 		}
-		s.live.broadcast(host, data)
+		if peek.Type == "permission-request" {
+			s.live.broadcastFrame(host, data, peek.Payload.RequestID)
+		} else {
+			s.live.broadcast(host, data)
+		}
 		if receipt {
 			err := s.queueTurn(host, peek.Type, data)
 			host.queueMu.Unlock()

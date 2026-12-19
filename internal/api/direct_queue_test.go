@@ -131,3 +131,16 @@ func TestDirectPermissionReplay(t *testing.T) {
 		t.Fatal("replayed cleared permission")
 	}
 }
+
+func TestDirectDelayedRequestAfterClear(t *testing.T) {
+	h := newLiveHub()
+	host := &liveHost{id: "h", conversationID: "c"}
+	h.register(host)
+	data := []byte(`{"type":"permission-request","payload":{"request_id":"r"}}`)
+	h.ask(host.id, "r", data)
+	h.answer(host.id, "r")
+	// A delayed write must not even touch the viewer socket after resolution.
+	if err := h.writeRequest(host, &liveConn{}, "r", data); err != nil {
+		t.Fatal(err)
+	}
+}
