@@ -180,6 +180,8 @@ const zh: Messages = {
   'live.newTitle': '新建会话',
   'live.hostName': '标题',
   'live.hostLabel': '机器',
+  'live.worktree': '新建独立 Git 工作树',
+  'live.worktreeHint': '从 HEAD 创建同级目录和新分支，不包含未提交的改动。关闭会话后保留工作树。',
   'live.chooseFolder': '工作目录',
   'live.selectFolder': '选择目录',
   'live.parentFolder': '上级目录',

@@ -178,6 +178,8 @@ const en = {
   'live.newTitle': 'New conversation',
   'live.hostName': 'Title',
   'live.hostLabel': 'Host',
+  'live.worktree': 'New Git worktree',
+  'live.worktreeHint': 'Creates a sibling folder and branch from HEAD. Local edits stay behind. The checkout is kept after closing.',
   'live.chooseFolder': 'Working directory',
   'live.selectFolder': 'Select a folder',
   'live.parentFolder': 'Parent folder',

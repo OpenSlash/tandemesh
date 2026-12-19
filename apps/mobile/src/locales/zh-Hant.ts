@@ -180,6 +180,8 @@ const zhHant: Messages = {
   'live.newTitle': '新增工作階段',
   'live.hostName': '標題',
   'live.hostLabel': '機器',
+  'live.worktree': '新增獨立 Git 工作樹',
+  'live.worktreeHint': '從 HEAD 建立同層目錄與新分支，不含未提交的變更。關閉對話後保留工作樹。',
   'live.chooseFolder': '工作目錄',
   'live.selectFolder': '選擇目錄',
   'live.parentFolder': '上層目錄',

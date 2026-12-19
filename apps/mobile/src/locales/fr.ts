@@ -180,6 +180,8 @@ const fr: Messages = {
   'live.newTitle': 'Nouvelle conversation',
   'live.hostName': 'Titre',
   'live.hostLabel': 'Hôte',
+  'live.worktree': 'Nouveau worktree Git',
+  'live.worktreeHint': 'Crée un dossier voisin et une branche à partir de HEAD, sans modifications locales. Le dossier est conservé après fermeture.',
   'live.chooseFolder': 'Répertoire de travail',
   'live.selectFolder': 'Choisir un dossier',
   'live.parentFolder': 'Dossier parent',
