@@ -230,6 +230,23 @@ taking its machine down ends as failed. A run that lost its machine and is waiti
 queue with no session to continue shows under **Needs you** as interrupted and is posted once to
 your chat; the item closes when the run starts again. A run that will resume is not posted.
 
+### Returning to a terminal in the control panel
+
+The Direct page remembers the last view on this device. Choose a terminal tab
+or, on a wide screen, pick a second terminal to compare below it. Existing
+shells open in watch mode. Reloading restores the pair in this workspace if
+both still exist. **Leave view** disconnects without stopping the
+process. Ending a shell stops it; opening a new shell starts a new process.
+A gap warning means the history available to this viewer is incomplete.
+**Search output** searches the loaded buffer locally; Enter and Shift+Enter
+move between matches. **Aa** toggles case sensitivity and **Latest** returns
+to the bottom. Search does not need control.
+
+Under **Needs You**, open a row in **Work overview** to return to that work.
+Where web notifications are available, opt in to get generic alerts for new
+requests while the window is hidden. Keep the client running. These alerts
+are not a background push service.
+
 ## Upgrade
 
 When a machine's agentd does not match the plane's version, **Machines** says so:
