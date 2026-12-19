@@ -23,6 +23,12 @@ export function layoutFor(width: number, height: number): Layout {
   return { rail, compactRail: rail && height < SHORT_MAX_HEIGHT }
 }
 
+// Pre-Android 11 may underreport the landscape navigation strip. ContentColumn
+// already pads the right inset, so reserve only the missing part for the keys.
+export function terminalKeyInset(legacyAndroid: boolean, landscapePhone: boolean, right: number) {
+  return legacyAndroid && landscapePhone ? Math.max(0, 48 - right) : 0
+}
+
 export function useLayout(): Layout {
   const { width, height } = useWindowDimensions()
   return layoutFor(width, height)

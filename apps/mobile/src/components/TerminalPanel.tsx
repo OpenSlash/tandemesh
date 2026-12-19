@@ -17,12 +17,13 @@ interface Props {
   initial: TerminalSession
   focused: boolean
   created: boolean
+  keyInset?: number
   onList?: () => void
   onClose: () => void
   onReopen: () => void
 }
 
-export function TerminalPanel({ initial, focused, created, onList, onClose, onReopen }: Props) {
+export function TerminalPanel({ initial, focused, created, keyInset = 0, onList, onClose, onReopen }: Props) {
   const { host, token, routePending } = useSession()
   const { t } = useI18n()
   const { colors } = useTheme()
@@ -130,6 +131,12 @@ export function TerminalPanel({ initial, focused, created, onList, onClose, onRe
     }
   }, [active, focused, ready, routePending, host, token, initial.id, attempt])
 
+  const owns = Boolean(lease && !terminalEnded(session))
+  const compact = owns && shortPanel
+  useEffect(() => {
+    if (Platform.OS === 'android' && ready) deliver({ type: 'compact', enabled: compact })
+  }, [compact, ready])
+
   const awake = useTerminalAwake(Boolean(active && focused && ready && !routePending && lease && !terminalEnded(session)))
 
   if (renderer === 'failed') {
@@ -149,8 +156,6 @@ export function TerminalPanel({ initial, focused, created, onList, onClose, onRe
   const pressKey = (data: string) => {
     if (lease && lease === grant.current) send({ type: 'input', lease, data })
   }
-  const owns = Boolean(lease && !terminalEnded(session))
-  const compact = owns && shortPanel
   const controls = (
     <>
       {onList && <Button size="sm" label={t('terminal.list')} onPress={onList} />}
@@ -214,7 +219,7 @@ export function TerminalPanel({ initial, focused, created, onList, onClose, onRe
           const action = pageAction(msg, grant.current)
           if (action) send(action)
         }} />
-      {owns && <View style={{ flexDirection: 'row', alignItems: 'center', paddingRight: 5, gap: 4 }}>
+      {owns && <View style={{ flexDirection: 'row', alignItems: 'center', paddingRight: 5 + keyInset, gap: 4 }}>
         <ScrollView horizontal style={{ flex: 1 }} keyboardShouldPersistTaps="always" contentContainerStyle={{ gap: 4, paddingHorizontal: 5, paddingVertical: compact ? 1 : 5 }}>
           <Button size="sm" label={t('terminal.keyboard')} onPress={() => {
             if (!lease || lease !== grant.current) return
@@ -231,7 +236,7 @@ export function TerminalPanel({ initial, focused, created, onList, onClose, onRe
           {keys.map(([label, data]) => <Button size="sm" key={label} label={label} onPress={() => pressKey(data)} />)}
           {compact && controls}
         </ScrollView>
-        <Button size="sm" label="Enter" onPress={() => pressKey('\r')} />
+        <Button size="sm" label="Enter" style={{ minWidth: 56, flexShrink: 0 }} onPress={() => pressKey('\r')} />
       </View>}
       {editor && <TerminalText initial={editor.text} onDismiss={() => setEditor(undefined)}
         onPaste={editor.lease ? (text) => {

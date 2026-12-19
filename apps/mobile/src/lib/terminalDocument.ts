@@ -28,6 +28,9 @@ const fit = new FitAddon.FitAddon();
 term.loadAddon(fit);
 term.open(document.getElementById('screen'));
 let grant = 0;
+// Resizing for the IME must not change the user's regular zoom.
+const sizes = {regular:12,compact:10};
+let viewport = 'regular';
 function layout() {
   fit.fit();
   if (grant) emit({type:'resize',lease:grant,cols:term.cols,rows:term.rows});
@@ -68,7 +71,14 @@ window.receive = frame => {
       term.focus();
       if (frame.notify && document.activeElement === term.textarea) emit({type:'focused',lease:grant});
       break;
-    case 'zoom': term.options.fontSize=Math.max(8,Math.min(26,term.options.fontSize+frame.delta)); layout(); break;
+    case 'compact':
+      viewport = frame.enabled ? 'compact' : 'regular';
+      term.options.fontSize = sizes[viewport];
+      layout(); break;
+    case 'zoom':
+      sizes[viewport] = Math.max(8, Math.min(26, sizes[viewport] + frame.delta));
+      term.options.fontSize = sizes[viewport];
+      layout(); break;
   }
 };
 new ResizeObserver(layout).observe(document.body);
