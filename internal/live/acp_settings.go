@@ -2,10 +2,13 @@ package live
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"github.com/OpenSlash/agent-bridge/protocol"
 )
+
+var errSettingNotConfirmed = errors.New("ACP setting not confirmed")
 
 // Older bridge releases expose only SetModel. They never advertise acp_settings.
 type acpSettings interface {
@@ -30,9 +33,10 @@ func (b *Bridge) sessionConfig(raw json.RawMessage) error {
 		if err != nil {
 			// Tunnel errors otherwise go only to agentd's log. Never forward an
 			// adapter error containing raw settings or store it as a chat message.
-			b.reply(protocol.Message{Type: "acp-setting-error", Payload: protocol.ErrorPayload{Code: "E_ACP_SETTING", Message: "ACP setting not confirmed"}})
+			b.reply(protocol.Message{Type: "acp-setting-error", Payload: protocol.ErrorPayload{Code: "E_ACP_SETTING", Message: errSettingNotConfirmed.Error()}})
+			return errSettingNotConfirmed
 		}
-		return err
+		return nil
 	}
 	var cfg protocol.SessionConfigPayload
 	if err := json.Unmarshal(raw, &cfg); err != nil {

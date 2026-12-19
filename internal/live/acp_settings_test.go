@@ -23,9 +23,11 @@ func (f *configurableACP) SetACPSetting(kind, id, value string) error {
 	f.applied = acpChoice{kind, id, value}
 	return nil
 }
+
 func selection() protocol.Message {
 	return protocol.Message{Type: protocol.TypeSessionConfig, Payload: map[string]any{"acp_setting": acpChoice{"select", "style", "plan"}}}
 }
+
 func TestACPSelectionRouting(t *testing.T) {
 	b := New(Config{}, nil)
 	f := &configurableACP{}
@@ -44,8 +46,8 @@ func TestACPSelectionRouting(t *testing.T) {
 		{"acp_setting": f.applied, "permission_mode": "plan"}, {"acp_setting": nil},
 		{"acp_setting": acpChoice{"text", "style", "other"}}, {"acp_setting": acpChoice{"select", "style", "rejected"}},
 	} {
-		if err := b.HandleMessage(protocol.Message{Type: protocol.TypeSessionConfig, Payload: payload}); err == nil {
-			t.Fatal(payload)
+		if err := b.HandleMessage(protocol.Message{Type: protocol.TypeSessionConfig, Payload: payload}); err != errSettingNotConfirmed {
+			t.Fatalf("expected generic failure, got %v", err)
 		}
 	}
 	b.session = &fakeACP{}
@@ -102,6 +104,7 @@ func TestACPSelectionPipe(t *testing.T) {
 		t.Fatalf("old bridge advertised settings or accepted request: %q %v", before, err)
 	}
 }
+
 func TestACPSelectionHelper(t *testing.T) {
 	if os.Getenv("TD_ACP_SELECTION_HELPER") != "1" {
 		return

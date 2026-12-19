@@ -1352,6 +1352,9 @@ paths:
         IDs and current values are strings, including "true" and "false".
         A controller sends a `session-config` frame with just
         `payload.acp_setting: {kind, id, value}` using an advertised option ID.
+        Without an active lease, an ACP selection is rejected (E_LEASE).
+        An admitted selection is forwarded before a handoff; confirmation
+        may arrive after the handoff. Settings are never queued for a later lease.
         The next catalog is authoritative. `acp-setting-error` indicates failure
         to confirm the selection. Models still use the existing model field.
         A live session started by agentd for a live-start job keeps this
