@@ -8,6 +8,7 @@ import { userFacingError } from '../lib/errors'
 import { useI18n } from '../lib/i18n'
 import { useRouter } from '../lib/RouterContext'
 import { useSession } from '../lib/SessionContext'
+import { loadPreference, savePreference } from '../lib/preferences'
 import { canOpenTerminal } from '../lib/terminal'
 import { terminalCLIs, terminalGroups } from '../lib/terminalList'
 import { useTheme } from '../lib/theme'
@@ -47,6 +48,25 @@ export function TerminalScreen({ focused }: { focused: boolean }) {
   const { right } = useSideInsets()
   const { compactRail } = useLayout()
   const keyInset = terminalKeyInset(Platform.OS === 'android' && Platform.Version < 30, compactRail, right)
+
+  const recentKey = `terminal.recent.${workspaceId}`
+  const [recent, setRecent] = useState('')
+  const last = sessions.find(item => item.id === recent)
+  useEffect(() => {
+    let cancelled = false
+    if (opened) {
+      setRecent(opened.terminal.id)
+      void savePreference(recentKey, opened.terminal.id)
+    } else {
+      void loadPreference(recentKey).then(value => { if (!cancelled) setRecent(value ?? '') })
+    }
+    return () => { cancelled = true }
+  }, [opened, recentKey])
+  useEffect(() => {
+    let cancelled = false
+    void loadPreference('terminal.sidebar').then(value => { if (!cancelled && value === '1') setSidebar(true) })
+    return () => { cancelled = true }
+  }, [])
 
   // Catalog availability must not delay or block an ordinary shell.
   useEffect(() => {
@@ -133,6 +153,7 @@ export function TerminalScreen({ focused }: { focused: boolean }) {
           <TerminalPanel keyInset={keyInset} focused={focused} key={opened.terminal.id} initial={opened.terminal} created={opened.created}
             sidebar={wide ? { open: sidebar, toggle: () => {
               if (!sidebar) setReload((n) => n + 1)
+              void savePreference('terminal.sidebar', sidebar ? '0' : '1')
               setSidebar(!sidebar)
             } } : undefined}
             onList={id ? undefined : leave} onClose={() => void close()} onReopen={() => { if (!busy) void open(opened.terminal) }} />
@@ -140,6 +161,7 @@ export function TerminalScreen({ focused }: { focused: boolean }) {
       ) : id ? <Button label={t('terminal.reconnect')} onPress={() => setReload((v) => v + 1)} /> : (
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 10, padding: 14 }}
           refreshControl={<RefreshControl refreshing={busy} onRefresh={refresh} enabled={!busy} />}>
+          {last && <Button label={`${t('flow.recent')} · ${last.shell} · ${last.id.slice(-6)}`} onPress={() => setOpened({ terminal: last, created: false })} />}
           <Text style={{ color: colors.muted }}>{t('live.hostLabel')}</Text>
           <ScrollView horizontal contentContainerStyle={{ gap: 6 }}>
             {hosts.filter(canOpenTerminal).map((item) => (
