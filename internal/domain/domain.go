@@ -255,6 +255,17 @@ const (
 	MachineJobDirectChanges = "direct-changes"
 )
 
+const MachineJobDirectWorktree = "direct-worktree"
+
+type DirectWorktreeRequest struct {
+	CWD      string    `json:"cwd"`
+	Deadline time.Time `json:"deadline"`
+}
+
+type DirectWorktreeResult struct {
+	CWD string `json:"cwd"`
+}
+
 // ListDirs asks a host for the subfolders of Path, for the folder picker.
 type ListDirs struct {
 	Path string `json:"path"`

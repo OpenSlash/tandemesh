@@ -178,6 +178,24 @@ in the folder you choose and relays the conversation through the plane, so the m
 needs to reach the plane. Closing the conversation stops the agent there. Machines running an
 agentd older than this feature are told to upgrade first.
 
+**Start a Direct chat in a new Git worktree**
+
+Select the machine and a trusted Git folder, then enable **New Git worktree** before
+starting a new chat. By default Direct uses the selected folder as-is. To use an
+existing checkout, pick it as the folder and leave this option off.
+
+The machine needs an updated agentd, Git, a committed HEAD and permission to write
+next to the repository. It creates a sibling `tandemesh-direct-*` folder and a
+`tandemesh/direct-*` branch at that commit. If you selected a committed subfolder,
+the agent starts in its counterpart. Staged, unstaged and untracked edits stay in
+the original folder. This separates working files, **not** permissions: the Git
+repository is shared. No merging, pushing or automatic cleanup takes place.
+
+Reopen the chat to use its saved folder. Importing a history session cannot create
+a new checkout. Closing the chat leaves both branch and worktree intact. After a
+timeout or failed start, check `git worktree list` on the machine before retrying:
+the checkout may already exist. Manage retained worktrees and branches with Git.
+
 The list holds the conversations of every workspace and shows what each is doing: working on a turn, waiting for you to approve a
 tool call, or idle. Quitting the desktop app or stopping agentd stops its conversations' agents
 too; open a conversation again to resume it. Chats with the Tandemesh assistant are not listed

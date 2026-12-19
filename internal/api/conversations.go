@@ -145,6 +145,7 @@ func (s *Server) writeConversations(w http.ResponseWriter, r *http.Request, agen
 }
 
 type createConversationRequest struct {
+	isolated         bool   // Only the dedicated route opts in; older planes must not ignore isolation.
 	Transport        string `json:"transport"`
 	WorkspaceID      string `json:"workspaceId"`
 	MachineID        string `json:"machineId"`
@@ -192,6 +193,14 @@ func (s *Server) createAgentConversation(w http.ResponseWriter, r *http.Request)
 // createConversation opens a direct conversation with a runtime on a
 // machine; no agent is involved.
 func (s *Server) createConversation(w http.ResponseWriter, r *http.Request) {
+	s.createDirect(w, r, false)
+}
+
+func (s *Server) createWorktreeConversation(w http.ResponseWriter, r *http.Request) {
+	s.createDirect(w, r, true)
+}
+
+func (s *Server) createDirect(w http.ResponseWriter, r *http.Request, isolated bool) {
 	var req createConversationRequest
 	if err := decodeJSON(w, r, &req); err != nil {
 		writeErr(w, http.StatusBadRequest, "E_BODY", err.Error())
@@ -201,6 +210,11 @@ func (s *Server) createConversation(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "E_RUNTIME", "runtimeId is required")
 		return
 	}
+	if isolated && (strings.TrimSpace(req.CWD) == "" || req.BackendSessionID != "") {
+		writeErr(w, http.StatusBadRequest, "E_WORKTREE", "choose a Git folder for a new conversation, not a history session")
+		return
+	}
+	req.isolated = isolated
 	s.openConversation(w, r, "", req)
 }
 
@@ -243,6 +257,13 @@ func (s *Server) openConversation(w http.ResponseWriter, r *http.Request, agentI
 		writeErr(w, http.StatusBadRequest, "E_TRANSPORT", "requested conversation transport is not available for this runtime on this machine")
 		return
 	}
+	if req.isolated {
+		if cwd, ok := s.prepareDirectWorktree(w, r, machineID, req.CWD); ok {
+			req.CWD = cwd
+		} else {
+			return
+		}
+	}
 	if req.Title == "" {
 		req.Title = provider + " chat"
 	}
@@ -278,6 +299,30 @@ func (s *Server) openConversation(w http.ResponseWriter, r *http.Request, agentI
 		return
 	}
 	writeJSON(w, http.StatusAccepted, conversation)
+}
+
+func (s *Server) prepareDirectWorktree(w http.ResponseWriter, r *http.Request, machineID, dir string) (string, bool) {
+	ctx := r.Context()
+	job, err := s.createMachineJob(ctx, machineID, domain.MachineJobDirectWorktree, domain.DirectWorktreeRequest{CWD: dir, Deadline: time.Now().Add(30 * time.Second)})
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "E_DB", "could not request a worktree")
+		return "", false
+	}
+	done, err := s.awaitMachineJob(ctx, job.ID, 32*time.Second)
+	if err != nil {
+		writeErr(w, http.StatusGatewayTimeout, "E_WORKTREE", "worktree not confirmed; check git worktree list before retrying")
+		return "", false
+	}
+	if done.Status == "failed" && strings.Contains(done.Error, "unknown machine job kind") {
+		writeErr(w, http.StatusConflict, "E_AGENTD_OUTDATED", "upgrade agentd to create a worktree")
+		return "", false
+	}
+	var result domain.DirectWorktreeResult
+	if done.Status != "done" || json.Unmarshal(done.Result, &result) != nil || strings.TrimSpace(result.CWD) == "" || result.CWD == dir {
+		writeErr(w, http.StatusBadGateway, "E_WORKTREE", "could not prepare a separate worktree; check the committed folder, sibling permissions and git worktree list")
+		return "", false
+	}
+	return result.CWD, true
 }
 
 // getConversation returns the conversation with its transcript.
