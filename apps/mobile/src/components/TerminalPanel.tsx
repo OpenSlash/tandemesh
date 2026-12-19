@@ -27,6 +27,7 @@ export function TerminalPanel({ initial, focused, created, onList, onClose, onRe
   const { colors } = useTheme()
   const harmony = (Platform.OS as string) === 'harmony'
   const avoidKeyboard = Platform.OS === 'ios' || harmony
+  const [shortPanel, setShortPanel] = useState(false)
   const [headerOffset, setHeaderOffset] = useState(0)
   const page = useRef<WebView>(null)
   const socket = useRef<WebSocket | null>(null)
@@ -146,29 +147,41 @@ export function TerminalPanel({ initial, focused, created, onList, onClose, onRe
     if (lease && lease === grant.current) send({ type: 'input', lease, data })
   }
   const owns = Boolean(lease && !terminalEnded(session))
+  const compact = owns && shortPanel
+  const controls = (
+    <>
+      {onList && <Button size="sm" label={t('terminal.list')} onPress={onList} />}
+      {terminalEnded(session) ? <Button size="sm" label={t('terminal.reopen')} onPress={onReopen} />
+      : failed ? <Button size="sm" label={t('terminal.reconnect')} onPress={() => setAttempt((v) => v + 1)} />
+      : lease === null ? <Text style={{ color: colors.muted }}>{t('terminal.connecting')}</Text>
+      : <>
+        {!owns && <Text style={{ color: colors.muted }}>{t('terminal.watch')}</Text>}
+        <Button size="sm" label={t(owns ? 'terminal.release' : 'terminal.take')}
+          onPress={() => send(owns ? { type: 'release', lease } : { type: 'takeover' })} />
+      </>}
+      <Button size="sm" label={t('terminal.copy')} disabled={!ready} onPress={() => deliver({ type: 'copy' })} />
+      {[-1, 1].map((delta) => <Button size="sm" key={delta} label={delta < 0 ? 'A−' : 'A+'} onPress={() => deliver({ type: 'zoom', delta })} />)}
+      {owns && <Button size="sm" variant="danger" label={t('terminal.close')} onPress={() => Alert.alert(t('terminal.confirmClose'), undefined, [
+        { text: t('common.cancel'), style: 'cancel' },
+        { text: t('terminal.close'), style: 'destructive', onPress: () => { if (grant.current === lease) onClose() } },
+      ])} />}
+    </>
+  )
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} keyboardVerticalOffset={headerOffset} behavior={avoidKeyboard ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={{ flex: 1 }} keyboardVerticalOffset={headerOffset} behavior={avoidKeyboard ? 'padding' : undefined}
+      onLayout={Platform.OS === 'android' ? ({ nativeEvent }) => {
+        // Android resizes the whole panel for the IME. Two bars cost 86 dp;
+        // keep room for at least six default-size rows before splitting them.
+        const { height } = nativeEvent.layout
+        setShortPanel(height > 0 && height < 180)
+      } : undefined}>
       {/* The screen header sits outside the keyboard view's coordinate system. */}
       {avoidKeyboard && <View collapsable={false} onLayout={({ currentTarget }) => {
         currentTarget.measureInWindow((_x, y) => setHeaderOffset(y))
       }} />}
-      <ScrollView horizontal style={{ flexGrow: 0 }} keyboardShouldPersistTaps="always" contentContainerStyle={{ gap: 6, padding: 6, alignItems: 'center' }}>
-        {onList && <Button size="sm" label={t('terminal.list')} onPress={onList} />}
-        {terminalEnded(session) ? <Button size="sm" label={t('terminal.reopen')} onPress={onReopen} />
-        : failed ? <Button size="sm" label={t('terminal.reconnect')} onPress={() => setAttempt((v) => v + 1)} />
-        : lease === null ? <Text style={{ color: colors.muted }}>{t('terminal.connecting')}</Text>
-        : <>
-          {!owns && <Text style={{ color: colors.muted }}>{t('terminal.watch')}</Text>}
-          <Button size="sm" label={t(owns ? 'terminal.release' : 'terminal.take')}
-            onPress={() => send(owns ? { type: 'release', lease } : { type: 'takeover' })} />
-        </>}
-        <Button size="sm" label={t('terminal.copy')} disabled={!ready} onPress={() => deliver({ type: 'copy' })} />
-        {[-1, 1].map((delta) => <Button size="sm" key={delta} label={delta < 0 ? 'A−' : 'A+'} onPress={() => deliver({ type: 'zoom', delta })} />)}
-        {owns && <Button size="sm" variant="danger" label={t('terminal.close')} onPress={() => Alert.alert(t('terminal.confirmClose'), undefined, [
-          { text: t('common.cancel'), style: 'cancel' },
-          { text: t('terminal.close'), style: 'destructive', onPress: () => { if (grant.current === lease) onClose() } },
-        ])} />}
-      </ScrollView>
+      {!compact && <ScrollView horizontal style={{ flexGrow: 0 }} keyboardShouldPersistTaps="always" contentContainerStyle={{ gap: 6, padding: 6, alignItems: 'center' }}>
+        {controls}
+      </ScrollView>}
       {failed && <Text style={{ color: colors.muted }}>{t('terminal.unavailable')}</Text>}
       <WebView ref={page} source={terminalPage} originWhitelist={['*']} scrollEnabled={false}
         allowFileAccess={false} keyboardDisplayRequiresUserAction={false}
@@ -198,7 +211,7 @@ export function TerminalPanel({ initial, focused, created, onList, onClose, onRe
           if (action) send(action)
         }} />
       {owns && <View style={{ flexDirection: 'row', alignItems: 'center', paddingRight: 5, gap: 4 }}>
-        <ScrollView horizontal style={{ flex: 1 }} keyboardShouldPersistTaps="always" contentContainerStyle={{ gap: 4, padding: 5 }}>
+        <ScrollView horizontal style={{ flex: 1 }} keyboardShouldPersistTaps="always" contentContainerStyle={{ gap: 4, paddingHorizontal: 5, paddingVertical: compact ? 1 : 5 }}>
           <Button size="sm" label={t('terminal.keyboard')} onPress={() => {
             if (!lease || lease !== grant.current) return
             // HarmonyOS can dismiss the IME without clearing the focused textarea.
@@ -212,6 +225,7 @@ export function TerminalPanel({ initial, focused, created, onList, onClose, onRe
             setEditor({ text: '', lease })
           }} />
           {keys.map(([label, data]) => <Button size="sm" key={label} label={label} onPress={() => pressKey(data)} />)}
+          {compact && controls}
         </ScrollView>
         <Button size="sm" label="Enter" onPress={() => pressKey('\r')} />
       </View>}

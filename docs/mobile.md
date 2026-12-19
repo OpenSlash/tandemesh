@@ -161,7 +161,9 @@ resize the shell for your phone, or **Release control** to stop sending input. U
 **Keyboard** to show the system keyboard. On HarmonyOS the extra key row moves
 above the keyboard, including on a foldable display. Swipe the row for Escape, Tab,
 arrows and control keys. **Enter** stays on the right while you scroll. A− and
-A+ change the font size. Returning from the background starts in view mode,
+A+ change the font size. On Android, when the keyboard leaves little vertical
+space, swipe past the extra keys to reach the terminal controls in the same row.
+Returning from the background starts in view mode,
 even if you left while the new terminal was still loading. If the same paired
 plane switches between Wi-Fi and Tailscale addresses during reconnection, the
 open terminal stays on screen and resumes after the last received output.

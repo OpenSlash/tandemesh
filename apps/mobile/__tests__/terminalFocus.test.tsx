@@ -232,3 +232,37 @@ test('HarmonyOS keeps the key strip in the padded panel and renews focus after k
     Object.defineProperty(Platform, 'OS', old)
   }
 })
+
+test('a short Android panel merges controls into the key strip without replacing the terminal', () => {
+  const old = Object.getOwnPropertyDescriptor(Platform, 'OS')!
+  Object.defineProperty(Platform, 'OS', { configurable: true, value: 'android' })
+  try {
+    act(() => { view = create(panel(true)) })
+    act(() => page({ type: 'ready' }))
+    act(() => sockets[0].receive({ type: 'control', lease: 7 }))
+    const web = view.root.findByType(WebView)
+    const resize = (height: number) => act(() => {
+      view.root.findByType(KeyboardAvoidingView).props.onLayout({ nativeEvent: { layout: { height } } })
+    })
+    resize(270)
+    expect(view.root.findAllByType(ScrollView)).toHaveLength(2)
+    resize(104)
+    const strip = view.root.findByType(ScrollView)
+    expect(strip.findByProps({ label: 'terminal.release' })).toBeDefined()
+    expect(strip.findByProps({ label: 'Esc' })).toBeDefined()
+    expect(strip.findAllByProps({ label: 'Enter' })).toHaveLength(0)
+    act(() => view.root.findByProps({ label: 'Enter' }).props.onPress())
+    expect(sockets[0].send).toHaveBeenCalledWith(JSON.stringify({ type: 'input', lease: 7, data: '\r' }))
+    expect(view.root.findByType(WebView)).toBe(web)
+    resize(270)
+    expect(view.root.findAllByType(ScrollView)).toHaveLength(2)
+    expect(view.root.findByType(WebView)).toBe(web)
+    expect(sockets).toHaveLength(1)
+    resize(104)
+    act(() => sockets[0].receive({ type: 'control', lease: 0 }))
+    expect(view.root.findByProps({ label: 'terminal.take' })).toBeDefined()
+    expect(view.root.findAllByProps({ label: 'Enter' })).toHaveLength(0)
+  } finally {
+    Object.defineProperty(Platform, 'OS', old)
+  }
+})
