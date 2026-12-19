@@ -177,6 +177,7 @@ func (s *Store) DeleteConversation(ctx context.Context, id string) error {
 // GetConversationByHostID finds a conversation bound to a live host.
 func (s *Store) GetConversationByHostID(ctx context.Context, hostID string) (*domain.Conversation, error) {
 	item := &domain.Conversation{}
+	var created, updated int64
 	err := s.db.QueryRowContext(ctx, `SELECT id, workspace_id, agent_id, machine_id, runtime_id, title, provider, transport, backend_session_id, host_id, cwd, status, created_at_ms, updated_at_ms
 		FROM agent_conversations WHERE host_id = ? ORDER BY updated_at_ms DESC LIMIT 1`, hostID).Scan(
 		&item.ID,
@@ -191,8 +192,8 @@ func (s *Store) GetConversationByHostID(ctx context.Context, hostID string) (*do
 		&item.HostID,
 		&item.CWD,
 		&item.Status,
-		&item.CreatedAt,
-		&item.UpdatedAt,
+		&created,
+		&updated,
 	)
 	if err != nil {
 		if err == sql.ErrNoRows {
@@ -200,6 +201,7 @@ func (s *Store) GetConversationByHostID(ctx context.Context, hostID string) (*do
 		}
 		return nil, err
 	}
+	item.CreatedAt, item.UpdatedAt = fromMS(created), fromMS(updated)
 	return item, nil
 }
 

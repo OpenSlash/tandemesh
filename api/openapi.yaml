@@ -1342,6 +1342,24 @@ paths:
         "200": { description: The folder's subfolders, or the roots when path is empty }
         "400": { description: Not a folder }
         "409": { description: Machine offline, or its agentd is too old }
+  /api/v1/live/hosts/{id}/ws:
+    get:
+      summary: Attach to a live host (WebSocket)
+      description: |
+        Bound Direct hosts send `direct-queue` before the initial lease and on changes.
+        Its payload contains items [{id,text,state}] in FIFO order, optional ack (accepted
+        mutation id) and dispatch (input entering the transcript). States are queued,
+        sending, running, failed and uncertain. The controller can send a control frame
+        with payload {action: queue, operation: add|cancel|dismiss, id, text?, state?}.
+        For add use a unique id (1-80 ASCII letters, digits, hyphen or underscore) and
+        text up to 64 KiB, with at most 24 outstanding inputs. Cancel only queued items.
+        Dismiss explicitly skips a failed or uncertain item matching state. Check the
+        queue before resubmitting after disconnect or E_QUEUE. Hosts without an initial
+        snapshot only support the legacy input protocol.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "101": { description: Live client connected }
   /api/v1/agentd/live/tunnel:
     get:
       summary: Relay a live conversation's session (daemon only, WebSocket)
