@@ -15,7 +15,7 @@ interface DeviceInfo {
 
 interface NativeDevice {
   info(): Promise<DeviceInfo>
-  showTerminalKeyboard?(): void
+  showTerminalKeyboard?(): void | Promise<void>
   setScreenAwake?(enabled: boolean): void | Promise<void>
 }
 
@@ -36,7 +36,9 @@ export function setScreenAwake(enabled: boolean) {
 }
 
 export function showTerminalKeyboard() {
-  if (Platform.OS === 'android') nativeDevice()?.showTerminalKeyboard?.()
+  if (Platform.OS !== 'android' && (Platform.OS as string) !== 'harmony') return
+  // Harmony can detach the IME while the focus acknowledgement is in flight.
+  nativeDevice()?.showTerminalKeyboard?.()?.catch(() => console.warn('Terminal input is no longer focused'))
 }
 
 const SUFFIX_KEY = 'device.suffix'

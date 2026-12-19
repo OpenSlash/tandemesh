@@ -221,7 +221,7 @@ export function TerminalPanel({ initial, focused, created, onList, onClose, onRe
             // HarmonyOS can dismiss the IME without clearing the focused textarea.
             if (harmony && !Keyboard.isVisible()) deliver({ type: 'blur' })
             page.current?.requestFocus()
-            deliver({ type: 'focus', lease, notify: Platform.OS === 'android' })
+            deliver({ type: 'focus', lease, notify: harmony || Platform.OS === 'android' })
           }} />
           <Button size="sm" label={t('terminal.compose')} onPress={() => {
             if (!lease || lease !== grant.current) return
