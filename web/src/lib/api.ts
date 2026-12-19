@@ -1785,6 +1785,8 @@ export const api = {
     request<List<Conversation>>(
       `/api/v1/conversations?workspaceId=${encodeURIComponent(workspaceId)}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
     ),
+  openWorktreeConversation: (body: { workspaceId: string; machineId: string; runtimeId: string; title?: string; cwd: string }) =>
+    request<Conversation>('/api/v1/conversations/worktree', { method: 'POST', body: JSON.stringify(body) }),
   directories: (path: string, machineId?: string) =>
     request<DirectoryListing>(
       `/api/v1/fs/dirs?path=${encodeURIComponent(path)}${machineId ? `&machineId=${encodeURIComponent(machineId)}` : ''}`,

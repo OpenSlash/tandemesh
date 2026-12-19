@@ -358,6 +358,8 @@ const ja: Messages = {
   'live.searchConversations': '会話を検索',
   'live.allRuntimes': 'すべてのランタイム',
   'live.allHosts': 'すべてのホスト',
+  'live.worktree': '新しい Git ワークツリー',
+  'live.worktreeHint': 'HEAD から同階層のフォルダーとブランチを作成します。未コミットの変更は含まれず、終了後も作業ツリーは残ります。',
   'live.chooseFolder': '作業ディレクトリを選択',
   'live.selectFolder': 'フォルダを選択',
   'live.parentFolder': '上のフォルダ',
