@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ActivityIndicator, Linking, StyleSheet, View } from 'react-native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
-import { NavigationContainer, DarkTheme, DefaultTheme } from '@react-navigation/native'
+import { NavigationContainer, DarkTheme, DefaultTheme, useIsFocused } from '@react-navigation/native'
 import { createNativeStackNavigator } from '@react-navigation/native-stack'
 import { PairManualScreen, PairStartScreen, PairTailnetScreen } from './screens/PairScreen'
 import { PairingProvider } from './lib/PairingContext'
@@ -42,7 +42,10 @@ const Diff = withNativeRouter(DiffScreen, { full: true })
 const SessionDetail = withNativeRouter(SessionDetailScreen)
 const AgentSessions = withNativeRouter(AgentSessionsScreen)
 const Group = withNativeRouter(GroupScreen)
-const Terminal = withNativeRouter(TerminalScreen, { full: true })
+const Terminal = withNativeRouter(function NativeTerminal() {
+  const focused = useIsFocused()
+  return <TerminalScreen focused={focused} />
+}, { full: true })
 const Conversation = withNativeRouter(ConversationScreen)
 const Notifications = withNativeRouter(NotificationsScreen)
 const Settings = withNativeRouter(SettingsScreen)

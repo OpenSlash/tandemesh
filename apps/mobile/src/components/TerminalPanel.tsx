@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
 import { Alert, AppState, KeyboardAvoidingView, Platform, ScrollView, Text, View } from 'react-native'
-import { useIsFocused } from '@react-navigation/native'
 import { WebView } from 'react-native-webview'
 import type { TerminalSession } from '../lib/api'
 import { useI18n } from '../lib/i18n'
@@ -14,13 +13,14 @@ import { Button } from './Button'
 
 interface Props {
   initial: TerminalSession
+  focused: boolean
   created: boolean
   onList?: () => void
   onClose: () => void
   onReopen: () => void
 }
 
-export function TerminalPanel({ initial, created, onList, onClose, onReopen }: Props) {
+export function TerminalPanel({ initial, focused, created, onList, onClose, onReopen }: Props) {
   const { host, token } = useSession()
   const { t } = useI18n()
   const { colors } = useTheme()
@@ -30,7 +30,6 @@ export function TerminalPanel({ initial, created, onList, onClose, onReopen }: P
   const after = useRef(0)
   const auto = useRef(created)
   const [ready, setReady] = useState(false)
-  const focused = useIsFocused()
   const [active, setActive] = useState(true)
   const [attempt, setAttempt] = useState(0)
   const [session, setSession] = useState(initial)

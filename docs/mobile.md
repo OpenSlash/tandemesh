@@ -138,7 +138,7 @@ machine, runtime and folder only; the first index refresh may take a few seconds
 Native CLI IDs are not imported into an alternate ACP session. In a connected chat,
 type `/` for commands the agent offers or `@` for files in its working folder.
 
-### Terminals on iOS and Android
+### Terminals on iOS, Android and HarmonyOS
 
 Upgrade the plane before using mobile terminal control. Tap the terminal icon in
 **Direct** to view existing terminals or open a shell on an online machine. Swipe
@@ -169,7 +169,9 @@ programs run commands at each line break. Losing control discards the draft.
 **Copy output** opens a read-only snapshot of up to 500 recent screen rows;
 long press to select and copy text, even while watching.
 
-The HarmonyOS client supports Direct conversations but not the terminal view yet.
+On HarmonyOS, update the app and use API 20 or later to open terminals. Earlier
+versions can still use Direct conversations. If a terminal needs input, open it
+from a supported device.
 
 ## Assistant
 

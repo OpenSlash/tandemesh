@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { ActivityIndicator, Alert, Platform, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
+import { useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { ActivityIndicator, Alert, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { Modal } from '../components/Modal'
 import { Screen } from '../components/Screen'
 import { useTheme, type ThemeColors } from '../lib/theme'
@@ -17,15 +17,15 @@ import { useStatusLabel } from '../components/Status'
 import { IconButton, TopBar } from '../components/TopBar'
 import { MetaText, Row, SectionHeader } from '../components/Row'
 import { OsIcon, RuntimeIcon, StatusDot } from '../components/HostIcons'
+import { TerminalSupport } from '../lib/TerminalSupport'
 import { DIALOG_WIDTH } from '../lib/layout'
 
 /**
  * Direct: live conversations with an agent on one of your machines, across
  * every workspace, since a machine is not one workspace's.
  */
-const supportsTerminal = Platform.OS === 'ios' || Platform.OS === 'android'
-
 export function DirectScreen() {
+  const supportsTerminal = useContext(TerminalSupport)
   const { host, token } = useSession()
   // New conversations go to the current workspace; the list shows every workspace's.
   const { workspace } = useWorkspace()

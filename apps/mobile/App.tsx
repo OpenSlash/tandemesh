@@ -1,5 +1,7 @@
 import type { PropsWithChildren } from 'react'
 import { Platform, View, StyleSheet } from 'react-native'
+import { TerminalSupport } from './src/lib/TerminalSupport'
+import { supportsTerminalView } from './src/lib/terminal'
 import HarmonyApp from './src/HarmonyApp'
 import { I18nProvider } from './src/lib/i18n'
 import { ThemedStatusBar } from './src/components/ThemedStatusBar'
@@ -15,12 +17,14 @@ function ThemedRoot({ children }: PropsWithChildren) {
   )
 }
 
-export default function App() {
+export default function App({ harmonyApi }: { harmonyApi?: string }) {
   if ((Platform.OS as string) === 'harmony') {
     return (
       <ThemeProvider>
         <I18nProvider>
-          <HarmonyApp />
+          <TerminalSupport.Provider value={supportsTerminalView(Platform.OS, harmonyApi)}>
+            <HarmonyApp />
+          </TerminalSupport.Provider>
         </I18nProvider>
       </ThemeProvider>
     )

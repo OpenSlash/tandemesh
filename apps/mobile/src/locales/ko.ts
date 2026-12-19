@@ -147,6 +147,7 @@ const ko: Messages = {
   'terminal.ended': '종료됨',
   'terminal.blocked': '입력 대기',
   'terminal.list': '터미널 목록',
+  'terminal.harmonyVersion': '터미널을 열려면 앱을 업데이트하고 HarmonyOS API 20 이상을 사용하세요.',
   'terminal.unavailable': '연결과 제어 플레인 버전을 확인하세요.',
   'live.newTitle': '새 대화',
   'live.hostName': '제목',

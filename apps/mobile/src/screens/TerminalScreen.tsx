@@ -14,7 +14,7 @@ import { useTheme } from '../lib/theme'
 import { useWorkspace } from '../lib/WorkspaceContext'
 import { useBottomInset } from '../components/Screen'
 
-export function TerminalScreen() {
+export function TerminalScreen({ focused }: { focused: boolean }) {
   const { host, token } = useSession()
   const client = useMemo(() => new TandemeshClient(host, token), [host, token])
   const { colors } = useTheme()
@@ -103,7 +103,7 @@ export function TerminalScreen() {
       {error && <Text style={{ color: colors.err }}>{error}</Text>}
       {busy && <ActivityIndicator />}
       {opened ? (
-        <TerminalPanel key={opened.terminal.id} initial={opened.terminal} created={opened.created}
+        <TerminalPanel focused={focused} key={opened.terminal.id} initial={opened.terminal} created={opened.created}
           onList={id ? undefined : leave} onClose={() => void close()} onReopen={() => { if (!busy) void open(opened.terminal) }} />
       ) : id ? <Button label={t('terminal.reconnect')} onPress={() => setReload((v) => v + 1)} /> : (
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 10, padding: 14 }}

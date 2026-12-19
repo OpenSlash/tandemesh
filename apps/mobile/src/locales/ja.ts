@@ -147,6 +147,7 @@ const ja: Messages = {
   'terminal.ended': '終了',
   'terminal.blocked': '入力待ち',
   'terminal.list': '端末一覧',
+  'terminal.harmonyVersion': 'ターミナルを開くには、アプリを更新し、HarmonyOS API 20 以降を使用してください。',
   'terminal.unavailable': '接続とコントロールプレーンのバージョンを確認してください。',
   'live.newTitle': '新しい会話',
   'live.hostName': 'タイトル',

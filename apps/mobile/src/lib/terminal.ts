@@ -1,5 +1,11 @@
 import type { Machine, TerminalSession } from './api'
 
+// The Harmony WebView adapter targets API 20+. Older native builds also
+// lack the component and pass no SDK level in their root props.
+export function supportsTerminalView(os: string, harmonyApi?: string) {
+  return os === 'ios' || os === 'android' || (os === 'harmony' && Number(harmonyApi) >= 20)
+}
+
 export const canOpenTerminal = (machine: Machine) =>
   machine.status === 'online' && !machine.labels?.includes('terminal=off')
 

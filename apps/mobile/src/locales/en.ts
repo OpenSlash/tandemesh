@@ -145,6 +145,7 @@ const en = {
   'terminal.ended': 'Ended',
   'terminal.blocked': 'Needs input',
   'terminal.list': 'Terminals',
+  'terminal.harmonyVersion': 'To open a terminal, update the app and use HarmonyOS API 20 or later.',
   'terminal.unavailable': 'Terminal unavailable. Check the connection and plane version.',
   'live.newTitle': 'New conversation',
   'live.hostName': 'Title',

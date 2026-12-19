@@ -1,5 +1,14 @@
-import { canOpenTerminal, pageAction, pasteIssue, terminalPaste, terminalURL } from '../src/lib/terminal'
+import { canOpenTerminal, pageAction, pasteIssue, supportsTerminalView, terminalPaste, terminalURL } from '../src/lib/terminal'
 import { terminalPage } from '../src/lib/terminalDocument'
+
+test('only show Harmony terminals with a compatible native host', () => {
+  expect(supportsTerminalView('harmony')).toBe(false)
+  expect(supportsTerminalView('harmony', '19')).toBe(false)
+  expect(supportsTerminalView('harmony', '20')).toBe(true)
+  expect(supportsTerminalView('harmony', '24')).toBe(true)
+  expect(supportsTerminalView('android')).toBe(true)
+  expect(supportsTerminalView('ios')).toBe(true)
+})
 
 test('terminal hosts are independent of chat runtime readiness', () => {
   const host = { id: 'one', name: 'dev', status: 'online' }
