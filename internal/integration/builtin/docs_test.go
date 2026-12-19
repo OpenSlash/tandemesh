@@ -139,6 +139,7 @@ func does(it *integration.Integration) string {
 	add(has(integration.CapApprove), "posts approval cards and reminders")
 	add(has(integration.CapSend) && !has(integration.CapApprove), "posts messages")
 	add(it.Listener != nil, "card buttons answer in place")
-	add(has(integration.CapSearch) || has(integration.CapFetch), "agents search and cite it as context")
+	add(has(integration.CapSearch), "agents search and cite it as context")
+	add(has(integration.CapFetch) && !has(integration.CapSearch), "agents read linked documents and cite them")
 	return strings.Join(out, ", ")
 }

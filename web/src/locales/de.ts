@@ -1249,6 +1249,7 @@ const de: Messages = {
   'providers.authApp': 'GitHub App',
   'providers.authFeishuApp': 'App-Bot',
   'providers.feishuAppHelp': 'Damit Freigeben und Ablehnen in Feishu funktionieren: Wähle in der Entwicklerkonsole unter Events & Callbacks → Callback configuration „Receive callbacks through persistent connection“ und füge card.action.trigger hinzu. Speichere das erst, nachdem du hier verbunden hast, denn Feishu prüft, ob die Verbindung steht.',
+  'providers.feishuDocsHelp': 'Eine Feishu- oder Lark-App, die Dokumente lesen darf: Erteilen Sie docx:document:readonly und wiki:wiki:readonly und geben Sie jedes Dokument oder jeden Wiki-Bereich für die App frei. Agents lesen Feishu-Dokumente über ihre Links; Feishu erlaubt Apps keine Suche.',
   'providers.slackAppToken': 'Token auf App-Ebene',
   'providers.slackAppTokenHelp': 'Damit Freigeben und Ablehnen direkt in Slack funktionieren, ohne öffentliche URL. In deiner Slack-App: Basic Information → App-Level Tokens → Generate, mit dem Scope connections:write, und schalte Socket Mode und Interactivity ein. Leer gelassen öffnen die Buttons stattdessen Links.',
   'providers.listenerOn': 'Karten-Buttons aktiv',

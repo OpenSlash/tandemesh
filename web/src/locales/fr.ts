@@ -1251,6 +1251,7 @@ const fr: Messages = {
   'providers.authApp': 'GitHub App',
   'providers.authFeishuApp': 'Bot d\'application',
   'providers.feishuAppHelp': 'Pour qu\'Approuver et Refuser fonctionnent dans Feishu : dans la console développeur, sous Events & Callbacks → Callback configuration, choisissez « Receive callbacks through persistent connection » et ajoutez card.action.trigger. Enregistrez ce réglage après la connexion ici, car Feishu vérifie que la connexion est active.',
+  'providers.feishuDocsHelp': "Une application Feishu ou Lark qui peut lire les documents : accordez-lui docx:document:readonly et wiki:wiki:readonly, puis partagez chaque document ou espace wiki avec l'application. Les Agents lisent les documents Feishu par leur lien ; Feishu ne permet pas à une application de chercher.",
   'providers.slackAppToken': 'Token au niveau de l\'application',
   'providers.slackAppTokenHelp': 'Permet à Approuver et Refuser de fonctionner directement dans Slack, sans URL publique. Dans votre application Slack : Basic Information → App-Level Tokens → Generate, avec le scope connections:write, puis activez Socket Mode et Interactivity. Laissé vide, les boutons ouvrent des liens à la place.',
   'providers.listenerOn': 'Boutons des cartes actifs',

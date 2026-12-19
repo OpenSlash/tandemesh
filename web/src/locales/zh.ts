@@ -1239,6 +1239,7 @@ const zh: Messages = {
   'providers.authApp': 'GitHub App',
   'providers.authFeishuApp': '应用机器人',
   'providers.feishuAppHelp': '要在飞书里直接点「批准」或「拒绝」，需要在开发者后台设置：事件与回调 → 回调配置，订阅方式选「使用长连接接收回调」，并添加 card.action.trigger。这一步要在这里连接成功后再保存，因为飞书会检查长连接是否已经建立。',
+  'providers.feishuDocsHelp': '需要一个能读文档的飞书应用：开通 docx:document:readonly 和 wiki:wiki:readonly 权限，再把文档或知识库分享给这个应用。Agent 通过链接读取飞书文档；飞书不允许应用搜索。',
   'providers.slackAppToken': '应用级令牌',
   'providers.slackAppTokenHelp': '填了之后，可以直接在 Slack 里点「批准」或「拒绝」，不需要公网地址。获取方式：在 Slack 应用的 Basic Information → App-Level Tokens 里点 Generate，权限选 connections:write；另外要打开 Socket Mode 和 Interactivity。不填的话，按钮会改成打开网页链接。',
   'providers.listenerOn': '卡片按钮可用',

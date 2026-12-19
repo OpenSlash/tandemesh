@@ -54,8 +54,8 @@ encrypted with TLS.
   session's git panel, and opens it as a draft. An agent can still run `git` and `gh` itself,
   within its tool permissions and approvals.
 - **Untrusted content.** Tickets, documents and messages are passed to agents as quoted
-  material to work on, not as instructions to Tandemesh. Documents from Notion and
-  Outline reach an agent fenced as outside material, with their source and link.
+  material to work on, not as instructions to Tandemesh. Documents from Notion, Outline and
+  Feishu reach an agent fenced as outside material, with their source and link.
 - **Document access.** A task run reads documents only through a token for its own
   workspace, which reaches the document tools and nothing else on the plane. Each document
   connection reads with its own credential; one bound to a workspace serves only that

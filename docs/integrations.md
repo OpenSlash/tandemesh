@@ -22,6 +22,7 @@ specific to it.
 | [Slack](integrations/slack.md) | Chat | OAuth, bot | posts approval cards and reminders, card buttons answer in place |
 | [Telegram](integrations/telegram.md) | Chat | bot | posts approval cards and reminders |
 | [WeCom](integrations/wecom.md) | Chat | webhook URL | posts approval cards and reminders |
+| [Feishu Docs](integrations/feishudocs.md) | Docs | access token | agents read linked documents and cite them |
 | [Notion](integrations/notion.md) | Docs | OAuth | agents search and cite it as context |
 | [Outline](integrations/outline.md) | Docs | access token | agents search and cite it as context |
 | [Outlook](integrations/outlook.md) | Email | OAuth | agents search and cite it as context |

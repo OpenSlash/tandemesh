@@ -1239,6 +1239,7 @@ const zhHant: Messages = {
   'providers.authApp': 'GitHub App',
   'providers.authFeishuApp': '應用程式機器人',
   'providers.feishuAppHelp': '要在飛書裡直接點「核准」或「拒絕」，需要在開發者後台設定：事件與回呼 → 回呼設定，訂閱方式選「使用長連線接收回調」，並新增 card.action.trigger。這一步要在這裡連線成功後再儲存，因為飛書會檢查長連線是否已經建立。',
+  'providers.feishuDocsHelp': '需要一個能讀文件的飛書應用程式：開通 docx:document:readonly 與 wiki:wiki:readonly 權限，再把文件或知識庫分享給這個應用程式。Agent 透過連結讀取飛書文件；飛書不允許應用程式搜尋。',
   'providers.slackAppToken': '應用程式級權杖',
   'providers.slackAppTokenHelp': '填了之後，可以直接在 Slack 裡點「核准」或「拒絕」，不需要公開網路網址。取得方式：在 Slack 應用程式的 Basic Information → App-Level Tokens 裡點 Generate，權限選 connections:write；另外要開啟 Socket Mode 和 Interactivity。不填的話，按鈕會改成開啟網頁連結。',
   'providers.listenerOn': '卡片按鈕可用',

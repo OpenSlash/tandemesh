@@ -1241,6 +1241,7 @@ const ko: Messages = {
   'providers.authApp': 'GitHub App',
   'providers.authFeishuApp': '앱 봇',
   'providers.feishuAppHelp': 'Feishu에서 \'승인\'과 \'거부\'를 쓰려면 개발자 콘솔의 이벤트 및 콜백 → 콜백 설정에서 \'영구 연결로 콜백 받기\'를 고르고 card.action.trigger를 추가하세요. Feishu가 연결이 살아 있는지 확인하므로, 여기서 연결한 뒤에 저장하세요.',
+  'providers.feishuDocsHelp': '문서를 읽을 수 있는 Feishu/Lark 앱이 필요합니다. docx:document:readonly와 wiki:wiki:readonly 권한을 부여하고 각 문서나 위키 스페이스를 앱에 공유하세요. Agent는 링크로 Feishu 문서를 읽습니다. Feishu는 앱의 검색을 허용하지 않습니다.',
   'providers.slackAppToken': '앱 수준 토큰',
   'providers.slackAppTokenHelp': '공개 URL 없이 Slack에서 바로 \'승인\'과 \'거부\'를 쓸 수 있게 해요. Slack 앱의 Basic Information → App-Level Tokens → Generate에서 connections:write 범위로 만들고, Socket Mode와 Interactivity를 켜세요. 비워 두면 버튼이 대신 링크를 열어요.',
   'providers.listenerOn': '카드 버튼 사용 가능',

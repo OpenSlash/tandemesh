@@ -87,7 +87,7 @@ workspace. Change its machine or runtime from the assistant's settings.
 ## Documents for task runs
 
 When a workspace can read a connected document platform ([Notion](integrations/notion.md),
-[Outline](integrations/outline.md)), each task run
+[Outline](integrations/outline.md), [Feishu Docs](integrations/feishudocs.md)), each task run
 there gets two tools, `search_docs` and `fetch_doc`, and nothing else from the plane. They read
 only that workspace's document connections. Document links pasted in the task or its comments
 are read before the run starts and added to its prompt. Documents always reach the agent marked

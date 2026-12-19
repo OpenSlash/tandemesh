@@ -1241,6 +1241,7 @@ const ja: Messages = {
   'providers.authApp': 'GitHub App',
   'providers.authFeishuApp': 'アプリボット',
   'providers.feishuAppHelp': 'Feishu で「承認」「拒否」を使うには、開発者コンソールの「イベントとコールバック → コールバック設定」で「永続接続でコールバックを受け取る」を選び、card.action.trigger を追加します。Feishu は接続が確立しているかを確認するので、ここで接続してから保存してください。',
+  'providers.feishuDocsHelp': 'ドキュメントを読める Feishu／Lark アプリが必要です。docx:document:readonly と wiki:wiki:readonly を付与し、各ドキュメントや Wiki スペースをアプリに共有してください。Agent はリンクから Feishu のドキュメントを読みます。Feishu はアプリによる検索を許可していません。',
   'providers.slackAppToken': 'アプリレベルトークン',
   'providers.slackAppTokenHelp': '公開 URL なしで、Slack 上で「承認」「拒否」を直接使えるようにします。Slack アプリの Basic Information → App-Level Tokens → Generate で connections:write スコープを付けて作成し、Socket Mode と Interactivity をオンにしてください。空欄の場合、ボタンはリンクを開く動作になります。',
   'providers.listenerOn': 'カードのボタンは利用可能',

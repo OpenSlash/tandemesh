@@ -1248,6 +1248,7 @@ const en = {
   'providers.authApp': 'GitHub App',
   'providers.authFeishuApp': 'App bot',
   'providers.feishuAppHelp': 'For Approve and Deny to work in Feishu: in the developer console, under Events & Callbacks → Callback configuration, choose “Receive callbacks through persistent connection” and add card.action.trigger. Save that after connecting here, because Feishu checks that the connection is up.',
+  'providers.feishuDocsHelp': 'A Feishu or Lark app that can read documents: grant it docx:document:readonly and wiki:wiki:readonly, then share each document or wiki space with the app. Agents read Feishu documents by their links; Feishu does not let an app search.',
   'providers.slackAppToken': 'App-level token',
   'providers.slackAppTokenHelp': 'Lets Approve and Deny work right in Slack, without a public URL. In your Slack app: Basic Information → App-Level Tokens → Generate, with the connections:write scope, and turn on Socket Mode and Interactivity. Left empty, the buttons open links instead.',
   'providers.listenerOn': 'Card buttons live',
