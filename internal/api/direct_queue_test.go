@@ -66,3 +66,81 @@ func TestDirectQueueAfterDetach(t *testing.T) {
 	send(c, `{"type":"control","payload":{"action":"queue","operation":"dismiss","id":"2","state":"failed"}}`)
 	wait(c, `"items":[]`)
 }
+
+func TestDirectPermissionReplay(t *testing.T) {
+	ts, db := newTestServerWithStore(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	check := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	check(db.CreateConversation(ctx, &domain.Conversation{ID: "c", HostID: "h", MachineID: "mch_q", Status: "active"}))
+	dial := func(path string, opts *websocket.DialOptions) *websocket.Conn {
+		c, _, err := websocket.Dial(ctx, "ws"+ts.URL[4:]+"/api/v1/"+path, opts)
+		check(err)
+		t.Cleanup(func() { c.CloseNow() })
+		return c
+	}
+	send := func(c *websocket.Conn, data string) { check(c.Write(ctx, websocket.MessageText, []byte(data))) }
+	wait := func(c *websocket.Conn, part string) {
+		t.Helper()
+		for {
+			_, data, err := c.Read(ctx)
+			check(err)
+			if strings.Contains(string(data), part) {
+				return
+			}
+		}
+	}
+	host := dial("agentd/live/tunnel?host_id=h", machineDial(testMachineToken(t, db, "mch_q")))
+	waitForHost(t, ts.URL, "h")
+	a := dial("live/hosts/h/ws", nil)
+	wait(a, `"items":[]`)
+	readLease(t, a, true)
+	send(host, `{"type":"permission-request","payload":{"request_id":"r"}}`)
+	wait(a, "permission-request")
+	send(host, `{"type":"permission-request","payload":{"request_id":"later"}}`)
+	wait(a, "later")
+	b := dial("live/hosts/h/ws", nil)
+	wait(b, `"request_id":"r"`)
+	wait(b, "later")
+	reply := `{"type":"permission-response","payload":{"request_id":"r","decision":"approved"}}`
+	send(b, reply)
+	wait(b, "E_PERMISSION_STALE")
+	send(a, reply)
+	wait(host, "permission-response")
+	send(a, reply)
+	wait(a, "E_PERMISSION_STALE")
+	wait(b, "permission-cleared")
+	send(b, `{"type":"control","payload":{"action":"take"}}`)
+	readLease(t, b, true)
+	send(b, `{"type":"permission-response","payload":{"request_id":"later","decision":"denied"}}`)
+	_, next, err := host.Read(ctx)
+	check(err)
+	if !strings.Contains(string(next), `"decision":"denied"`) {
+		t.Fatalf("take interrupted turn: %s", next)
+	}
+	wait(a, "permission-cleared")
+	c := dial("live/hosts/h/ws", nil)
+	_, data, err := c.Read(ctx)
+	check(err)
+	if strings.Contains(string(data), "permission-request") {
+		t.Fatal("replayed cleared permission")
+	}
+}
+
+func TestDirectDelayedRequestAfterClear(t *testing.T) {
+	h := newLiveHub()
+	host := &liveHost{id: "h", conversationID: "c"}
+	h.register(host)
+	data := []byte(`{"type":"permission-request","payload":{"request_id":"r"}}`)
+	h.ask(host.id, "r", data)
+	h.answer(host.id, "r")
+	// A delayed write must not even touch the viewer socket after resolution.
+	if err := h.writeRequest(host, &liveConn{}, "r", data); err != nil {
+		t.Fatal(err)
+	}
+}

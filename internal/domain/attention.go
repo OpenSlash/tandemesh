@@ -42,6 +42,7 @@ type AttentionItem struct {
 	Count int `json:"count,omitempty"`
 	// TerminalID and Kind (permission, question, auth) are set for
 	// terminal items.
-	TerminalID string `json:"terminalId,omitempty"`
-	Kind       string `json:"kind,omitempty"`
+	ConversationID string `json:"conversationId,omitempty"`
+	TerminalID     string `json:"terminalId,omitempty"`
+	Kind           string `json:"kind,omitempty"`
 }
