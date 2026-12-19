@@ -63,7 +63,11 @@ window.receive = frame => {
     case 'copy': term.blur(); emit({type:'copy',data:recentOutput()}); break;
     case 'paste': if (grant && grant===frame.lease) term.paste(frame.data); break;
     case 'blur': term.blur(); break;
-    case 'focus': if(grant) term.focus(); break;
+    case 'focus':
+      if (!grant || grant !== frame.lease) break;
+      term.focus();
+      if (frame.notify && document.activeElement === term.textarea) emit({type:'focused',lease:grant});
+      break;
     case 'zoom': term.options.fontSize=Math.max(8,Math.min(26,term.options.fontSize+frame.delta)); layout(); break;
   }
 };

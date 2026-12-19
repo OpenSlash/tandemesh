@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Alert, AppState, KeyboardAvoidingView, Platform, ScrollView, Text, View } from 'react-native'
 import { WebView } from 'react-native-webview'
 import type { TerminalSession } from '../lib/api'
+import { showTerminalKeyboard } from '../lib/device'
 import { useI18n } from '../lib/i18n'
 import { useSession } from '../lib/SessionContext'
 import { routed } from '../lib/tailnet'
@@ -178,6 +179,10 @@ export function TerminalPanel({ initial, focused, created, onList, onClose, onRe
           let msg: Record<string, unknown>
           try { msg = JSON.parse(nativeEvent.data) } catch { return }
           if (msg.type === 'ready') { setRenderer('ready'); return }
+          if (msg.type === 'focused') {
+            if (active && focused && !editor && grant.current && msg.lease === grant.current) showTerminalKeyboard()
+            return
+          }
           if (msg.type === 'copy' && typeof msg.data === 'string') {
             setEditor({ text: msg.data })
             return
@@ -195,8 +200,8 @@ export function TerminalPanel({ initial, focused, created, onList, onClose, onRe
           <Button size="sm" label={t('terminal.keyboard')} onPress={() => {
             if (!lease || lease !== grant.current) return
             // Before the first tap inside WKWebView, DOM focus alone may not open the IME.
-            if (Platform.OS === 'ios') page.current?.requestFocus()
-            deliver({ type: 'focus' })
+            if (Platform.OS === 'ios' || Platform.OS === 'android') page.current?.requestFocus()
+            deliver({ type: 'focus', lease, notify: Platform.OS === 'android' })
           }} />
           <Button size="sm" label={t('terminal.compose')} onPress={() => {
             if (!lease || lease !== grant.current) return

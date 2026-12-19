@@ -1,8 +1,10 @@
 import { AppState, Platform, ScrollView, type AppStateStatus } from 'react-native'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { WebView } from 'react-native-webview'
+import { showTerminalKeyboard } from '../src/lib/device'
 import { TerminalPanel } from '../src/components/TerminalPanel'
 
+jest.mock('../src/lib/device', () => ({ showTerminalKeyboard: jest.fn() }))
 jest.mock('react-native-webview', () => ({ WebView: 'WebView' }))
 jest.mock('../src/components/Button', () => ({ Button: 'Button' }))
 jest.mock('../src/components/TerminalText', () => ({ TerminalText: 'TerminalText' }))
@@ -175,4 +177,27 @@ test('Enter stays outside the scrolling strip and cannot use a stale grant', () 
   act(() => enter())
   expect(sockets[0].send).toHaveBeenCalledTimes(1)
   expect(view.root.findAllByProps({ label: 'Enter' })).toHaveLength(0)
+})
+
+test('Android only opens the IME after the current controller gets DOM focus', () => {
+  const old = Object.getOwnPropertyDescriptor(Platform, 'OS')!
+  Object.defineProperty(Platform, 'OS', { configurable: true, value: 'android' })
+  try {
+    const web = { requestFocus: jest.fn(), injectJavaScript: jest.fn() }
+    act(() => { view = create(panel(true), { createNodeMock: () => web }) })
+    act(() => page({ type: 'ready' }))
+    act(() => sockets[0].receive({ type: 'control', lease: 7 }))
+    act(() => view.root.findByProps({ label: 'terminal.keyboard' }).props.onPress())
+    expect(web.requestFocus).toHaveBeenCalledTimes(1)
+    expect(web.injectJavaScript).toHaveBeenLastCalledWith(expect.stringContaining('"notify":true'))
+    act(() => page({ type: 'focused', lease: 6 }))
+    expect(showTerminalKeyboard).not.toHaveBeenCalled()
+    act(() => page({ type: 'focused', lease: 7 }))
+    act(() => sockets[0].receive({ type: 'control', lease: 0 }))
+    act(() => page({ type: 'focused', lease: 7 }))
+    expect(showTerminalKeyboard).toHaveBeenCalledTimes(1)
+    expect(sockets[0].send).not.toHaveBeenCalled()
+  } finally {
+    Object.defineProperty(Platform, 'OS', old)
+  }
 })
