@@ -1,6 +1,20 @@
 import type { Messages } from './en'
 
 const zhHant: Messages = {
+  'directGit.title': '變更',
+  'directGit.refresh': '重新整理',
+  'directGit.shared': '啟動目錄 · 包含原有變更和他人的修改。',
+  'directGit.none': '此目錄不在 Git 工作樹中。',
+  'directGit.clean': '此目錄沒有變更。',
+  'directGit.pick': '選取已追蹤的檔案以檢視差異。',
+  'directGit.staged': '已暫存 · HEAD → 暫存區',
+  'directGit.unstaged': '未暫存 · 暫存區 → 工作區',
+  'directGit.untracked': '未追蹤 · 僅列名稱',
+  'directGit.truncated': '僅顯示部分內容，請用 Git 查看完整結果。',
+  'directGit.missing': '沒有可用的差異，請重新整理檔案清單。',
+  'directGit.detached': '分離的 HEAD',
+  'directGit.unborn': '尚無提交',
+  'directGit.files': '檔案',
   'nav.work': '工作',
   'nav.configure': '設定',
   'nav.infrastructure': '基礎設施',

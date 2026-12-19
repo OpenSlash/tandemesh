@@ -173,6 +173,11 @@ A chat's agent (an assistant chat or an agent session) keeps running on its mach
 after each reply, so the next message starts at once instead of launching the agent again. It
 stops sooner when the chat is stopped, when a turn fails, or when agentd quits.
 
+On desktop and web, select **Changes** in the Direct conversation or terminal
+header. Check the launch path and branch, then select a tracked file to see
+staged and unstaged edits separately. Use **Refresh** after editing. This is a
+read-only view of the folder, including changes made outside this session.
+
 In the input box, `/` lists the agent's commands and `@` finds files in the conversation's
 folder; both come from that machine. In the desktop app, when the conversation runs on this
 computer, the paperclip adds files from anywhere on it through the system file chooser. The model menu lists the models the agent offers and
