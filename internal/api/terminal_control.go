@@ -6,21 +6,28 @@ import (
 	"fmt"
 )
 
-// Pin the room before waiting on its input lock. A room without viewers or
+// Pin the room before waiting on either stream lock. A room without viewers or
 // agentd must survive concurrent HTTP input and a new controller attaching.
 // Never wait for this lock or SQLite while holding the hub's relay lock.
-func (h *terminalHub) lockInput(id string) (*terminalRoom, func()) {
+func (h *terminalHub) pin(id string) (*terminalRoom, func()) {
 	h.mu.Lock()
 	room := h.room(id)
 	room.users++
 	h.mu.Unlock()
-	room.inputMu.Lock()
 	return room, func() {
-		room.inputMu.Unlock()
 		h.mu.Lock()
 		room.users--
 		h.dropIfEmpty(id)
 		h.mu.Unlock()
+	}
+}
+
+func (h *terminalHub) lockInput(id string) (*terminalRoom, func()) {
+	room, unpin := h.pin(id)
+	room.inputMu.Lock()
+	return room, func() {
+		room.inputMu.Unlock()
+		unpin()
 	}
 }
 

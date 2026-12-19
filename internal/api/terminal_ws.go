@@ -38,11 +38,12 @@ const terminalFrameLimit = 1 << 20
 const terminalViewerBuffer = 256
 
 type terminalPeer struct {
-	managed bool // opted in to connection-scoped control frames
-	conn    *websocket.Conn
-	send    chan []byte
-	done    chan struct{}
-	once    sync.Once
+	replaying bool // protected by terminalHub.mu once attached
+	managed   bool // opted in to connection-scoped control frames
+	conn      *websocket.Conn
+	send      chan []byte
+	done      chan struct{}
+	once      sync.Once
 }
 
 func newTerminalPeer(conn *websocket.Conn) *terminalPeer {
@@ -90,12 +91,13 @@ func (p *terminalPeer) pump() {
 }
 
 type terminalRoom struct {
-	users   int // protected by terminalHub.mu
-	inputMu sync.Mutex
-	writer  *terminalPeer // protected by inputMu, as is lease
-	lease   uint64
-	agent   *terminalPeer
-	viewers map[*terminalPeer]struct{}
+	users    int // protected by terminalHub.mu
+	inputMu  sync.Mutex
+	outputMu sync.Mutex    // orders persisted output, broadcast and replay handoff
+	writer   *terminalPeer // protected by inputMu, as is lease
+	lease    uint64
+	agent    *terminalPeer
+	viewers  map[*terminalPeer]struct{}
 }
 
 // terminalHub is the in-memory relay of terminal sockets.
@@ -147,6 +149,9 @@ func (h *terminalHub) toViewers(id string, f terminalFrame) {
 	defer h.mu.Unlock()
 	if r := h.rooms[id]; r != nil {
 		for v := range r.viewers {
+			if f.Type == "output" && v.replaying {
+				continue
+			}
 			v.offer(data)
 		}
 	}
@@ -163,12 +168,52 @@ func (s *Server) terminalInputTo(ctx context.Context, id, data string) error {
 
 // terminalOutputFrom stores output and passes it to the terminal's viewers.
 func (s *Server) terminalOutputFrom(ctx context.Context, id, data string) error {
+	room, unpin := s.terms.pin(id)
+	defer unpin()
+	room.outputMu.Lock()
+	defer room.outputMu.Unlock()
 	seq, err := s.store.AppendTerminalOutput(ctx, id, data)
 	if err != nil {
 		return err
 	}
 	s.terms.toViewers(id, terminalFrame{Type: "output", Seq: seq, Data: data})
 	return nil
+}
+
+// A live frame ahead of the replay would advance the viewer cursor past
+// unread history. Stay on persisted pages until an empty read and the switch
+// to live delivery can happen together, between two output appends. Never
+// wait for a slow reader while holding a room or relay lock.
+func (s *Server) replayTerminal(ctx context.Context, id string, peer *terminalPeer, after int) error {
+	room, unpin := s.terms.pin(id)
+	defer unpin()
+	for {
+		room.outputMu.Lock()
+		events, err := s.store.TerminalOutputPage(ctx, id, after, 64)
+		if err == nil && len(events) == 0 {
+			s.terms.mu.Lock()
+			peer.replaying = false
+			s.terms.mu.Unlock()
+		}
+		room.outputMu.Unlock()
+		if err != nil || len(events) == 0 {
+			return err
+		}
+		for _, e := range events {
+			data, err := json.Marshal(terminalFrame{Type: "output", Seq: e.Seq, Data: e.Data})
+			if err != nil {
+				return err
+			}
+			select {
+			case peer.send <- data:
+				after = e.Seq
+			case <-peer.done:
+				return nil
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}
+	}
 }
 
 // terminalChanged tells viewers the terminal's state or program status moved.
@@ -206,6 +251,7 @@ func (s *Server) viewTerminal(w http.ResponseWriter, r *http.Request) {
 	peer := newTerminalPeer(conn)
 	mode := r.URL.Query().Get("mode")
 	peer.managed = mode != ""
+	peer.replaying = true
 	leave := s.terms.join(t.ID, peer, (mode != "" && mode != "auto") || t.Status == "closed" || t.Status == "exited")
 	defer func() {
 		peer.stop()
@@ -214,29 +260,22 @@ func (s *Server) viewTerminal(w http.ResponseWriter, r *http.Request) {
 	}()
 	go peer.pump()
 
-	// Joined before the replay, so nothing falls between the two; the
-	// viewer skips sequences it already has.
 	if err := s.attachProgramStatus(ctx, t); err == nil {
 		if data, err := json.Marshal(terminalFrame{Type: "terminal", Terminal: t}); err == nil {
 			peer.offer(data)
 		}
 	}
 	after, _ := strconv.Atoi(r.URL.Query().Get("after"))
-	events, err := s.store.TerminalOutputSince(ctx, t.ID, after)
-	if err != nil {
-		return
-	}
-	for _, e := range events {
-		data, err := json.Marshal(terminalFrame{Type: "output", Seq: e.Seq, Data: e.Data})
-		if err != nil {
-			continue
+	// Read the socket during long replays too, so ping replies and disconnects
+	// are processed even when this viewer has many pages of history.
+	go func() {
+		if err := s.replayTerminal(ctx, t.ID, peer, after); err != nil {
+			if ctx.Err() == nil {
+				s.log.Warn("replay terminal output", "terminal", t.ID, "err", err)
+			}
+			peer.stop()
 		}
-		select {
-		case peer.send <- data: // the replay waits for the writer rather than dropping
-		case <-peer.done:
-			return
-		}
-	}
+	}()
 
 	go func() {
 		<-peer.done

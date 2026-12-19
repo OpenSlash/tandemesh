@@ -913,7 +913,8 @@ paths:
         Upgrades to a WebSocket of JSON frames. The plane sends
         `{"type":"terminal","terminal":TerminalSession}` on attach and on every
         state or program status change, and `{"type":"output","seq":n,"data":s}`
-        for output after `after`, then for new output. Use mode=auto to claim
+        in ascending sequence after `after`. Output produced while a viewer
+        catches up follows its earlier history. Use mode=auto to claim
         control only if free or mode=watch to start read-only. The server sends
         `{"type":"control","lease":n}` on grant and `{"type":"control"}` for
         read-only viewers. Send `{"type":"takeover"}` to transfer control or
