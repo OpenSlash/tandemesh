@@ -55,6 +55,20 @@ func TestWorkSnapshotScoped(t *testing.T) {
 	if len(snap.Items) != 1 || snap.Items[0].Reason != "paused" {
 		t.Fatal(snap)
 	}
+	pause := snap.Items[0].Since
+	if pause.IsZero() {
+		t.Fatal("queue pause has no timestamp")
+	}
+	// Cross the millisecond precision of conversation writes.
+	time.Sleep(2 * time.Millisecond)
+	if err := db.AppendConversationMessage(ctx, &domain.ConversationMessage{ID: "late", ConversationID: "a", Role: "system", Kind: "text", Text: "later", CreatedAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	next := read()
+	if !next.Items[0].Since.Equal(pause) || !next.Work[0].UpdatedAt.Equal(pause) {
+		t.Fatal("transcript changed the queue timestamp")
+	}
+
 }
 func TestWorkExpiredReport(t *testing.T) {
 	now := time.Now()

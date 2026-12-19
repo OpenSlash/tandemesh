@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"fmt"
+	"time"
 )
 
 // Retain only a tombstone after removal: a late client retry must not start
@@ -34,9 +35,9 @@ func (s *Store) DirectQueue(ctx context.Context, conversation string) ([]DirectI
 
 // Bound both the number of outstanding messages and the snapshot size.
 func (s *Store) EnqueueDirect(ctx context.Context, conversation, id, text string) error {
-	result, err := s.db.ExecContext(ctx, `INSERT INTO direct_queue(conversation_id,message_id,body,state)
- SELECT ?,?,?,'queued' WHERE (SELECT COUNT(*) FROM direct_queue WHERE conversation_id=? AND `+activeInputs+`) < 24
- ON CONFLICT(conversation_id,message_id) DO NOTHING`, conversation, id, text, conversation)
+	result, err := s.db.ExecContext(ctx, `INSERT INTO direct_queue(conversation_id,message_id,body,state,state_at_ms)
+ SELECT ?,?,?,'queued',? WHERE (SELECT COUNT(*) FROM direct_queue WHERE conversation_id=? AND `+activeInputs+`) < 24
+ ON CONFLICT(conversation_id,message_id) DO NOTHING`, conversation, id, text, time.Now().UnixMilli(), conversation)
 	if err != nil {
 		return fmt.Errorf("enqueue Direct input: %w", err)
 	}
@@ -59,7 +60,7 @@ func (s *Store) EnqueueDirect(ctx context.Context, conversation, id, text string
 // Compare-and-set makes cancellation and dispatch mutually exclusive. A
 // disconnected writer may have reached the runtime, so never requeue it.
 func (s *Store) MoveDirectInput(ctx context.Context, conversation, id, from, to string) error {
-	result, err := s.db.ExecContext(ctx, `UPDATE direct_queue SET state=?, body=CASE WHEN ? IN ('cancelled','done') THEN '' ELSE body END WHERE conversation_id=? AND message_id=? AND state=?`, to, to, conversation, id, from)
+	result, err := s.db.ExecContext(ctx, `UPDATE direct_queue SET state=?, state_at_ms=?, body=CASE WHEN ? IN ('cancelled','done') THEN '' ELSE body END WHERE conversation_id=? AND message_id=? AND state=?`, to, time.Now().UnixMilli(), to, conversation, id, from)
 	if err != nil {
 		return fmt.Errorf("transition Direct input: %w", err)
 	}
@@ -74,7 +75,7 @@ func (s *Store) MoveDirectInput(ctx context.Context, conversation, id, from, to 
 }
 
 func (s *Store) RecoverDirectQueue(ctx context.Context, conversation string) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE direct_queue SET state='uncertain' WHERE conversation_id=? AND state IN ('sending','running')`, conversation)
+	_, err := s.db.ExecContext(ctx, `UPDATE direct_queue SET state='uncertain', state_at_ms=? WHERE conversation_id=? AND state IN ('sending','running')`, time.Now().UnixMilli(), conversation)
 	if err != nil {
 		return fmt.Errorf("recover Direct input: %w", err)
 	}

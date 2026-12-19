@@ -50,12 +50,12 @@ func (s *Server) workSnapshot(ctx context.Context, scope []string, items []*doma
 		if c.Status == "active" {
 			s.live.observe(&w, c.HostID, now)
 		}
-		if seq := paused[c.ID]; seq != 0 {
-			out.Items = append(out.Items, directItem(w, "paused", fmt.Sprintf("queue:%d", seq), c.UpdatedAt))
+		if pause, ok := paused[c.ID]; ok {
+			out.Items = append(out.Items, directItem(w, "paused", fmt.Sprintf("queue:%d", pause.Seq), pause.Since))
 			if w.State != "waiting" {
 				w.State = "paused"
 				w.Source = "queue"
-				w.UpdatedAt = c.UpdatedAt
+				w.UpdatedAt = pause.Since
 			}
 		}
 		if w.State == "waiting" {
