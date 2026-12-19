@@ -138,6 +138,18 @@ machine, runtime and folder only; the first index refresh may take a few seconds
 Native CLI IDs are not imported into an alternate ACP session. In a connected chat,
 type `/` for commands the agent offers or `@` for files in its working folder.
 
+### Review folder changes
+
+Tap **Changes** in the Direct chat header or scroll the terminal toolbar to
+**Changes**. You can read changes without taking terminal control. Check the
+launch directory and branch, then tap a tracked file to review staged and
+unstaged edits. Tap **Files** to go back or **Refresh** for a new read.
+
+This view needs an online machine with Git and an updated agentd and plane.
+It includes other people's edits in the same folder and does not follow `cd`
+in a shell. Untracked files show names only. If a preview is partial, check
+Git on the execution machine for the full result.
+
 ### Keep the screen on
 
 Choose **Settings → Keep screen on**. The default follows the system timer. You can

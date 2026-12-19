@@ -21,6 +21,7 @@ import { routed } from '../lib/tailnet'
 import { useSession } from '../lib/SessionContext'
 import { TandemeshClient, type Conversation, type NativeProcess, type TranscriptMessage } from '../lib/api'
 import { completionRequest, completionValues } from '../lib/direct'
+import { DirectChanges } from './DirectChanges'
 import { Button } from './Button'
 import { useTopInset } from './Screen'
 import { ChatMessage, ChatWorking, chatListStyle, type ChatItem } from './chat/ChatMessage'
@@ -169,6 +170,7 @@ export function LiveSessionPanel({
   children?: ReactNode
 }) {
   const { t } = useI18n()
+  const [changesOpen, setChangesOpen] = useState(false)
   const agentName = useAgentName()
   const { colors } = useTheme()
   const { host, token: planeToken } = useSession()
@@ -610,6 +612,7 @@ export function LiveSessionPanel({
               </Text>
             </View>
           </View>
+          {conversationId && <Button size="sm" label={t('directGit.title')} onPress={() => setChangesOpen(true)} />}
           <Pressable onPress={() => setDetailOpen(true)} hitSlop={10} accessibilityLabel={t('live.details')} style={styles.infoButton}>
             <Info color={colors.muted} size={20} />
           </Pressable>
@@ -742,6 +745,7 @@ export function LiveSessionPanel({
       />
       </KeyboardAvoidingView>
 
+      {changesOpen && conversationId && <DirectChanges key={conversationId} source="conversations" id={conversationId} onClose={() => setChangesOpen(false)} />}
       <Modal visible={detailOpen} transparent animationType="slide" onRequestClose={() => setDetailOpen(false)}>
         <Pressable style={styles.detailBackdrop} onPress={() => setDetailOpen(false)}>
           <View style={styles.detailSheet}>

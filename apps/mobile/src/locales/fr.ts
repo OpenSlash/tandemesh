@@ -1,6 +1,20 @@
 import type { Messages } from './en'
 
 const fr: Messages = {
+  'directGit.title': 'Modifications',
+  'directGit.refresh': 'Actualiser',
+  'directGit.shared': 'Dossier de départ · Inclut les modifications antérieures et celles des autres.',
+  'directGit.none': 'Hors d’une copie de travail Git.',
+  'directGit.clean': 'Aucune modification dans ce dossier.',
+  'directGit.pick': 'Sélectionnez un fichier suivi pour voir les différences.',
+  'directGit.staged': 'Indexé · HEAD → index',
+  'directGit.unstaged': 'Non indexé · index → répertoire de travail',
+  'directGit.untracked': 'Non suivi · nom uniquement',
+  'directGit.truncated': 'Aperçu partiel. Consultez Git pour tout voir.',
+  'directGit.missing': 'Aucune différence disponible. Actualisez la liste.',
+  'directGit.detached': 'HEAD détachée',
+  'directGit.unborn': 'Aucun commit',
+  'directGit.files': 'Fichiers',
   'tabs.mine': 'Pour moi',
   'tabs.tasks': 'Tâches',
   'tabs.agents': 'Agents',

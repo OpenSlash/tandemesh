@@ -11,6 +11,7 @@ import { keys, pageAction, terminalEnded, terminalPaste, terminalURL } from '../
 import { terminalPage } from '../lib/terminalDocument'
 import { useTheme } from '../lib/theme'
 import { TerminalText } from './TerminalText'
+import { DirectChanges } from './DirectChanges'
 import { Button } from './Button'
 
 interface Props {
@@ -27,6 +28,7 @@ interface Props {
 export function TerminalPanel({ initial, focused, created, sidebar, keyInset = 0, onList, onClose, onReopen }: Props) {
   const { host, token, routePending } = useSession()
   const { t } = useI18n()
+  const [changesOpen, setChangesOpen] = useState(false)
   const { colors } = useTheme()
   const harmony = (Platform.OS as string) === 'harmony'
   const avoidKeyboard = Platform.OS === 'ios' || harmony
@@ -170,6 +172,10 @@ export function TerminalPanel({ initial, focused, created, sidebar, keyInset = 0
           onPress={() => send(owns ? { type: 'release', lease } : { type: 'takeover' })} />
       </>}
       <Button size="sm" label={t('terminal.copy')} disabled={!ready} onPress={() => deliver({ type: 'copy' })} />
+      <Button size="sm" label={t('directGit.title')} onPress={() => {
+        deliver({ type: 'blur' })
+        setChangesOpen(true)
+      }} />
       {owns && awake.toggle && <Button size="sm" label={t(awake.enabled ? 'terminal.awakeOff' : 'terminal.awakeOn')} onPress={awake.toggle} />}
       {[-1, 1].map((delta) => <Button size="sm" key={delta} label={delta < 0 ? 'A−' : 'A+'} onPress={() => deliver({ type: 'zoom', delta })} />)}
       {owns && <Button size="sm" variant="danger" label={t('terminal.close')} onPress={() => Alert.alert(t('terminal.confirmClose'), undefined, [
@@ -240,6 +246,7 @@ export function TerminalPanel({ initial, focused, created, sidebar, keyInset = 0
         </ScrollView>
         <Button size="sm" label="Enter" style={{ minWidth: 56, flexShrink: 0 }} onPress={() => pressKey('\r')} />
       </View>}
+      {changesOpen && <DirectChanges key={session.id} source="terminal-sessions" id={session.id} onClose={() => setChangesOpen(false)} />}
       {editor && <TerminalText initial={editor.text} onDismiss={() => setEditor(undefined)}
         onPaste={editor.lease ? (text) => {
           const frame = terminalPaste(text, editor.lease ?? 0, grant.current)
