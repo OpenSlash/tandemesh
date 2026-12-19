@@ -30,7 +30,7 @@ export function TerminalPanel({ initial, focused, created, onList, onClose, onRe
   const after = useRef(0)
   const auto = useRef(created)
   const [ready, setReady] = useState(false)
-  const [active, setActive] = useState(true)
+  const [active, setActive] = useState(() => AppState.currentState === 'active')
   const [attempt, setAttempt] = useState(0)
   const [session, setSession] = useState(initial)
   const [lease, setLease] = useState<number | null>(null)
@@ -50,7 +50,12 @@ export function TerminalPanel({ initial, focused, created, onList, onClose, onRe
   }, [])
 
   useEffect(() => {
-    if (!ready || !active || !focused) return
+    // Creation can finish in the background, before the page or its socket exists.
+    if (!active || !focused) {
+      auto.current = false
+      return
+    }
+    if (!ready) return
     let stopped = false
     let timer: ReturnType<typeof setTimeout>
     let delay = 750

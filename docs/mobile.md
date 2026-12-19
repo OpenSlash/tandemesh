@@ -159,7 +159,8 @@ without stopping the process.
 Existing terminals open in **View only** mode. Choose **Take control** to type and
 resize the shell for your phone, or **Release control** to stop sending input. Use
 **Keyboard** and the extra row for Escape, Tab, arrows, Enter and control keys. A−
-and A+ change the font size. Reconnecting after backgrounding starts in view mode.
+and A+ change the font size. Returning from the background starts in view mode,
+even if you left while the new terminal was still loading.
 Leaving the screen disconnects the viewer; **End terminal** stops the running shell.
 **Reopen** starts a new shell in the previous folder, not the original process.
 
