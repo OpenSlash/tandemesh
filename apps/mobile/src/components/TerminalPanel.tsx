@@ -15,11 +15,12 @@ import { Button } from './Button'
 interface Props {
   initial: TerminalSession
   created: boolean
+  onList?: () => void
   onClose: () => void
   onReopen: () => void
 }
 
-export function TerminalPanel({ initial, created, onClose, onReopen }: Props) {
+export function TerminalPanel({ initial, created, onList, onClose, onReopen }: Props) {
   const { host, token } = useSession()
   const { t } = useI18n()
   const { colors } = useTheme()
@@ -117,6 +118,7 @@ export function TerminalPanel({ initial, created, onClose, onReopen }: Props) {
         currentTarget.measureInWindow((_x, y) => setHeaderOffset(y))
       }} />}
       <ScrollView horizontal style={{ flexGrow: 0 }} keyboardShouldPersistTaps="always" contentContainerStyle={{ gap: 6, padding: 6, alignItems: 'center' }}>
+        {onList && <Button size="sm" label={t('terminal.list')} onPress={onList} />}
         {terminalEnded(session) ? <Button size="sm" label={t('terminal.reopen')} onPress={onReopen} />
         : failed ? <Button size="sm" label={t('terminal.reconnect')} onPress={() => setAttempt((v) => v + 1)} />
         : lease === null ? <Text style={{ color: colors.muted }}>{t('terminal.connecting')}</Text>

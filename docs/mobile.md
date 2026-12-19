@@ -146,6 +146,16 @@ a conversation and select **Terminal** to prefill its machine and working direct
 Tap **New terminal** to start a separate shell. You can also open a waiting terminal
 from **Needs You**. Machines with remote terminals turned off cannot start shells.
 
+To run an interactive CLI instead, select a detected program beside **Shell**
+and tap **Start**. This opens a separate terminal, not a native or ACP chat.
+Only installed catalog CLIs appear; an ACP adapter alone is not enough. Switching
+machines resets the program and folder. **Reopen** never repeats a CLI command.
+
+The list groups terminals by machine and shows active terminals before ended
+ones. Programs that report waiting for input are marked **Needs input**.
+Pull down to refresh. Inside a terminal, tap **Terminals** to return to the list
+without stopping the process.
+
 Existing terminals open in **View only** mode. Choose **Take control** to type and
 resize the shell for your phone, or **Release control** to stop sending input. Use
 **Keyboard** and the extra row for Escape, Tab, arrows, Enter and control keys. A−

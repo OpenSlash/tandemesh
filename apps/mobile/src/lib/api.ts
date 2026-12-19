@@ -132,7 +132,14 @@ export const ASSISTANT_WORKSPACE = 'ws_default'
 
 export type DirectTransport = 'native' | 'acp'
 
+export interface RuntimeCatalogEntry {
+  id: string
+  name: string
+  command?: string
+}
+
 export interface RuntimeInfo {
+  cli?: string
   directTransports?: DirectTransport[]
   loadSession?: boolean
   id: string
@@ -252,7 +259,15 @@ export interface TaskComment {
   createdAt: string
 }
 
+export interface TerminalProgram {
+  state: 'blocked' | 'error' | 'working' | 'done' | 'idle'
+  app?: string
+  title?: string
+}
+
 export interface TerminalSession {
+  programStatus?: TerminalProgram[]
+  exitCode?: number
   id: string
   machineId: string
   workspaceId: string
@@ -701,6 +716,10 @@ export class TandemeshClient {
     return this.request<{ items: Agent[] }>(`/api/v1/agents?workspace=${encodeURIComponent(workspaceId)}${filter}`)
   }
 
+  runtimeCatalog() {
+    return this.request<{ items: RuntimeCatalogEntry[] }>('/api/v1/runtimes')
+  }
+
   terminals(workspace: string) {
     return this.request<{ items: TerminalSession[] }>(`/api/v1/terminal-sessions?workspace=${encodeURIComponent(workspace)}`)
   }
@@ -709,9 +728,9 @@ export class TandemeshClient {
     return this.request<TerminalSession>(`/api/v1/terminal-sessions/${encodeURIComponent(id)}`)
   }
 
-  createTerminal(workspaceId: string, machineId: string, cwd: string) {
+  createTerminal(workspaceId: string, machineId: string, cwd: string, shell?: string) {
     return this.request<TerminalSession>('/api/v1/terminal-sessions', {
-      method: 'POST', body: JSON.stringify({ workspaceId, machineId, cwd }),
+      method: 'POST', body: JSON.stringify({ workspaceId, machineId, cwd, shell }),
     })
   }
 
