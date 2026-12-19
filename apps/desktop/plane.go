@@ -1,7 +1,9 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -21,11 +23,32 @@ type localPlane struct {
 	Port   int
 }
 
+// The plane logs synchronously before returning HTTP responses. A stalled
+// Finder/dev console must not stop draining the child pipe. Share one bounded
+// queue across restarts so even a permanently stuck console costs one writer.
+var desktopConsole = sync.OnceValue(func() chan<- []byte {
+	return consoleQueue(os.Stdout)
+})
+
+func consoleQueue(dst io.Writer) chan<- []byte {
+	queue := make(chan []byte, 32)
+	go func() {
+		for chunk := range queue {
+			// A Finder launch may have no console. The captured startup tail is
+			// independent of this best-effort mirror.
+			_, _ = dst.Write(chunk)
+		}
+	}()
+	return queue
+}
+
 // lastOutput passes the plane's output on and keeps the end of it, which
 // says why a plane that did not come up gave up.
 type lastOutput struct {
-	mu   sync.Mutex
-	tail []byte
+	mu      sync.Mutex
+	tail    []byte
+	console chan<- []byte
+	skipped bool
 }
 
 func (o *lastOutput) Write(b []byte) (int, error) {
@@ -35,9 +58,20 @@ func (o *lastOutput) Write(b []byte) (int, error) {
 	if extra := len(o.tail) - 4096; extra > 0 {
 		o.tail = append([]byte(nil), o.tail[extra:]...)
 	}
-	// The app has no terminal when started from Finder; that must not end
-	// the plane.
-	_, _ = os.Stdout.Write(b)
+	// os/exec reuses its copy buffer as soon as Write returns.
+	if len(o.console) < cap(o.console) {
+		chunk := bytes.Clone(b)
+		if o.skipped {
+			chunk = append([]byte("\n[desktop: console output skipped]\n"), chunk...)
+		}
+		select {
+		case o.console <- chunk:
+			o.skipped = false
+			return len(b), nil
+		default:
+		}
+	}
+	o.skipped = true
 	return len(b), nil
 }
 
@@ -149,7 +183,7 @@ func startLocalPlane(secrets planeSecrets, ts tailscaleSetting) (*localPlane, er
 			cmd.Env = append(cmd.Env, "TANDEMESH_TAILSCALE_FUNNEL=on")
 		}
 	}
-	output := &lastOutput{}
+	output := &lastOutput{console: desktopConsole()}
 	cmd.Stdout, cmd.Stderr = output, output
 	// What the plane started may hold its output open after it ends.
 	cmd.WaitDelay = 2 * time.Second
