@@ -1,3 +1,5 @@
+import { WorkOverview, workPath } from './work-overview'
+import { useWorkspace } from '../lib/workspace'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { TerminalSquare } from 'lucide-react'
@@ -9,6 +11,8 @@ import { Button } from './ui/button'
 // target is where an item is answered, and the copy keys that say what
 // the person is asked to do there.
 function target(item: AttentionItem): { to: string; what: string; action: string } {
+  if (item.conversationId) return { to: workPath('conversation', item.conversationId), what: `attention.${item.reason}`, action: 'work.open' }
+  if (item.terminalId) return { to: workPath('terminal', item.terminalId), what: 'needsYou.terminalWhat', action: 'needsYou.terminalAction' }
   if (item.reason === 'confirm' && item.taskId) {
     return { to: `/tasks/${item.taskId}#decision`, what: 'needsYou.confirmWhat', action: 'needsYou.confirmAction' }
   }
@@ -25,6 +29,7 @@ function target(item: AttentionItem): { to: string; what: string; action: string
 export function NeedsYouList() {
   const { t } = useI18n()
   const navigate = useNavigate()
+  const { setWorkspaceId } = useWorkspace()
   const qc = useQueryClient()
   const { data, isLoading, error } = useQuery({
     queryKey: ['attention', 'all', 'mine'],
@@ -55,15 +60,13 @@ export function NeedsYouList() {
 
   if (error) return <p className="mt-4 text-[12px] text-err">{String(error.message)}</p>
   if (isLoading) return <p className="mt-6 text-[12px] text-muted">{t('common.loading')}</p>
-  if (items.length === 0) {
-    return (
+  return <>
+    {items.length === 0 ? (
       <div className="mt-2 flex flex-col items-center justify-center gap-2 rounded-lg border border-line py-16 text-muted">
         <TerminalSquare className="h-6 w-6 opacity-40" />
         <p className="text-[13px]">{t('runs.nothingNeedsYou')}</p>
       </div>
-    )
-  }
-  return (
+    ) : (
     <ul className="mt-2 divide-y divide-line overflow-hidden rounded-lg border border-line">
       {items.map((item) => {
         const { to, what, action } = target(item)
@@ -107,13 +110,14 @@ export function NeedsYouList() {
                 </Button>
               </>
             ) : (
-              <Button size="sm" variant="primary" onClick={() => navigate(to)}>
+              <Button size="sm" variant="primary" onClick={() => { setWorkspaceId(item.workspaceId); navigate(to) }}>
                 {t(action)}
               </Button>
             )}
           </li>
         )
       })}
-    </ul>
-  )
+    </ul>)}
+    {data?.work && <WorkOverview work={data.work} />}
+  </>
 }

@@ -1,3 +1,4 @@
+import { SearchAddon } from '@xterm/addon-search'
 import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Loader2, Power, RotateCw } from 'lucide-react'
@@ -44,6 +45,20 @@ export function TerminalPanel({
   const [terminal, setTerminal] = useState<TerminalSession | null>(null)
   const [error, setError] = useState('')
   const [hasOutput, setHasOutput] = useState(false)
+  const [gap, setGap] = useState(false)
+  const [needle, setNeedle] = useState<string | null>(null)
+  const [exact, setExact] = useState(false)
+  const [matches, setMatches] = useState('')
+  const finder = useRef<SearchAddon | null>(null)
+  const search = (previous = false) => {
+    if (!needle) return
+    finder.current?.[previous ? 'findPrevious' : 'findNext'](needle, { caseSensitive: exact, decorations: { matchBackground: '#745910', matchOverviewRuler: '#fbbf24', activeMatchBackground: '#1d4ed8', activeMatchColorOverviewRuler: '#60a5fa' } })
+  }
+  const clearSearch = () => {
+    finder.current?.clearDecorations()
+    termRef.current?.clearSelection()
+    setMatches('')
+  }
   const lastSeq = useRef(0)
   const created = useRef(false)
   const hostRef = useRef<HTMLDivElement>(null)
@@ -112,7 +127,7 @@ export function TerminalPanel({
   useEffect(() => {
     const host = hostRef.current
     if (!host) return
-    const term = new XTerm({
+    const term = new XTerm({ allowProposedApi: true,
       cursorBlink: true,
       disableStdin: true,
       fontFamily: TERMINAL_FONT,
@@ -124,6 +139,10 @@ export function TerminalPanel({
     })
     const fit = new FitAddon()
     term.loadAddon(fit)
+    const addon = new SearchAddon()
+    term.loadAddon(addon)
+    finder.current = addon
+    addon.onDidChangeResults(({ resultIndex, resultCount }) => setMatches(`${resultIndex + 1}/${resultCount}`))
     term.open(host)
     termRef.current = term
     // Fit to the panel whenever it changes size; a hidden panel has no size
@@ -148,6 +167,7 @@ export function TerminalPanel({
       resized.dispose()
       disposable.dispose()
       parsed.dispose()
+      finder.current = null
       term.dispose()
       termRef.current = null
     }
@@ -180,6 +200,8 @@ export function TerminalPanel({
     if (previousTerminalID.current && previousTerminalID.current !== terminal.id) {
       lastSeq.current = 0
       setHasOutput(false)
+      setNeedle(null)
+      setGap(false)
       termRef.current?.reset()
     }
     previousTerminalID.current = terminal.id
@@ -195,7 +217,7 @@ export function TerminalPanel({
     let attempt = 0
     let retryTimer = 0
     let ws: WebSocket | null = null
-    let watch = false
+    let watch = Boolean(terminalId)
     const updateControl = (value: number | null) => {
       leaseRef.current = value ?? 0
       setLease(value)
@@ -219,10 +241,11 @@ export function TerminalPanel({
           return
         }
         if (frame.type === 'control') {
-          watch = !frame.lease
+          watch = true
           updateControl(frame.lease ?? 0)
           if (frame.lease) termRef.current?.focus()
         } else if (frame.type === 'output' && frame.data && frame.seq && frame.seq > lastSeq.current) {
+          if (frame.seq !== lastSeq.current + 1) setGap(true)
           lastSeq.current = frame.seq
           termRef.current?.write(frame.data)
           setHasOutput(true)
@@ -295,6 +318,8 @@ export function TerminalPanel({
     onSuccess: (t) => {
       lastSeq.current = 0
       setHasOutput(false)
+      setNeedle(null)
+      setGap(false)
       termRef.current?.reset()
       setError('')
       setTerminal(t)
@@ -310,6 +335,7 @@ export function TerminalPanel({
         <span className={`text-[10px] ${ended ? 'text-muted' : 'text-ok'}`}>{terminal?.status ?? 'starting'}</span>
         {program && <ProgramStatusBadge status={program} />}
         <div className="ml-auto flex gap-1">
+          <Button size="sm" variant="ghost" onClick={() => { clearSearch(); setNeedle(needle === null ? '' : null) }}>{t('flow.search')}</Button>
           {terminal && !terminal.agentSessionId && <DirectChanges source="terminal-sessions" id={terminal.id} />}
           {!ended && lease !== null && (
             <>
@@ -321,15 +347,25 @@ export function TerminalPanel({
           )}
           {ended || (!terminal && error && !terminalId) ? (
             <Button size="sm" variant="ghost" onClick={() => reopen.mutate()} disabled={reopen.isPending}>
-              <RotateCw className="h-3 w-3" /> {t('terminal.reopen')}
+              <RotateCw className="h-3 w-3" /> {t('flow.new')}
             </Button>
           ) : (
-            <Button size="sm" variant="ghost" onClick={() => close.mutate()} disabled={!terminal || !lease || close.isPending}>
+            <Button size="sm" variant="ghost" onClick={() => { if (window.confirm(t('flow.end'))) close.mutate() }} disabled={!terminal || !lease || close.isPending}>
               <Power className="h-3 w-3" /> {t('terminal.close')}
             </Button>
           )}
         </div>
       </div>
+      {gap && <p className="text-xs text-warn">{t('flow.gap')}</p>}
+      {needle !== null && <div className="flex items-center gap-2 px-2 text-xs">
+        <input autoFocus className="min-w-0 flex-1 bg-panel2 p-1" placeholder={t('flow.search')} value={needle} maxLength={256}
+          onChange={e => { clearSearch(); setNeedle(e.target.value) }}
+          onKeyDown={e => { if (e.key === 'Enter') search(e.shiftKey); if (e.key === 'Escape') { clearSearch(); setNeedle(null) } }} />
+        <span>{matches}</span>
+        <button aria-pressed={exact} className={exact ? 'font-bold underline' : ''} onClick={() => { clearSearch(); setExact(!exact) }}>Aa</button>
+        <button onClick={() => search(true)}>↑</button><button onClick={() => search()}>↓</button>
+        <button onClick={() => { clearSearch(); termRef.current?.scrollToBottom() }}>{t('flow.latest')}</button>
+      </div>}
       <div className={`relative w-full overflow-hidden px-2 py-1.5 ${fill ? 'min-h-0 flex-1' : 'h-[560px]'}`}>
         <div ref={hostRef} className="h-full w-full" onClick={() => termRef.current?.focus()} />
         {!hasOutput && !error && !ended && (

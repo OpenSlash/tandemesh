@@ -32,7 +32,9 @@ export default function ConversationsPage() {
   const linkedTerminal = searchParams.get('terminal')
   const linkedConversation = searchParams.get('conversation')
   const linked = linkedTerminal ? TERMINAL + linkedTerminal : (linkedConversation ?? '')
-  const [selected, setSelected] = useState(linked)
+  const recentKey = `direct.recent:${workspaceId}`
+  const [selected, setSelected] = useState(() => linked || localStorage.getItem(recentKey) || '')
+  const [split, setSplit] = useState('')
   useEffect(() => {
     if (!linked) return
     setSelected(linked)
@@ -67,6 +69,7 @@ export default function ConversationsPage() {
   // Every workspace's: a machine's conversations are not one workspace's.
   const {
     items: conversations,
+    isLoading: loadingChats,
     refetch,
     hasMore,
     loadingMore,
@@ -166,14 +169,17 @@ export default function ConversationsPage() {
   }, [machines, machineId, runtimeId])
 
   useEffect(() => {
+    if (selected && (selectedConversation || terminalData?.items?.some(t => t.id === selectedTerminalId))) {
+      localStorage.setItem(recentKey, selected)
+    }
     if (selectedTerminalId) {
       // Keep a terminal selected that the list has not caught up with yet.
       if (terminalData && !(terminalData.items ?? []).some((terminal) => terminal.id === selectedTerminalId)) setSelected('')
       return
     }
     if (!selected && conversations.length > 0) setSelected(conversations[0].id)
-    if (selected && !conversations.some((conversation) => conversation.id === selected)) setSelected('')
-  }, [conversations, selected, selectedTerminalId, terminalData])
+    if (!loadingChats && !loadingMore && !hasMore && selected && !conversations.some((conversation) => conversation.id === selected)) setSelected('')
+  }, [conversations, selected, selectedTerminalId, terminalData, loadingChats, loadingMore, hasMore, recentKey, selectedConversation])
 
   const filtered = useMemo(() => {
     const text = query.trim().toLowerCase()
@@ -522,7 +528,17 @@ export default function ConversationsPage() {
 
       <section className="flex min-w-0 flex-1">
         {selectedTerminalId ? (
-          <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 flex-1 flex-col">
+            <div className="flex gap-2 overflow-x-auto border-b border-line px-2 py-1 text-xs">
+              {terminals.map(tab => <button key={tab.id} className={tab.id === selectedTerminalId ? 'shrink-0 underline' : 'shrink-0 text-muted'}
+                onClick={() => setSelected(TERMINAL + tab.id)}>{tab.shell} · {tab.id.slice(-6)}</button>)}
+              <select className="ml-auto hidden bg-panel lg:block" aria-label={t('live.sideTerminal')} value={split} onChange={e => setSplit(e.target.value)}>
+                <option value="">{t('live.sideTerminal')}</option>
+                {terminals.filter(tab => tab.id !== selectedTerminalId).map(tab => <option key={tab.id} value={tab.id}>{tab.shell} · {tab.id.slice(-6)}</option>)}
+              </select>
+              <button className="shrink-0" onClick={() => { localStorage.removeItem(recentKey); setSelected('') }}>{t('flow.leave')}</button>
+            </div>
+            <div className="min-h-0 flex-1">
             <TerminalPanel
               key={selectedTerminalId}
               workspaceId={workspaceId}
@@ -533,6 +549,10 @@ export default function ConversationsPage() {
                 setSelected(TERMINAL + terminal.id)
               }}
             />
+            </div>
+            {split && split !== selectedTerminalId && terminals.some(t => t.id === split) && <div className="hidden min-h-0 flex-1 border-t border-line lg:block">
+              <TerminalPanel key={split} workspaceId={workspaceId} terminalId={split} fill />
+            </div>}
           </div>
         ) : selectedConversation && !transcriptFresh ? (
           <div className="flex h-full items-center justify-center text-[12px] text-muted">{t('common.loading')}</div>

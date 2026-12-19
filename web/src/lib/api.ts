@@ -40,12 +40,27 @@ export interface WorkRef {
 
 /** Why a run or session waits on a person. */
 export interface Attention {
-  reason: 'approval' | 'question' | 'interrupted' | 'failed' | 'terminal' | 'confirm'
+  reason: 'direct' | 'paused' | 'approval' | 'question' | 'interrupted' | 'failed' | 'terminal' | 'confirm'
   since: string
   ref: string
 }
 
+export interface WorkState {
+  id: string
+  workspaceId: string
+  machineId: string
+  folder: string
+  title: string
+  kind: 'conversation' | 'terminal'
+  online: boolean
+  state: 'starting' | 'working' | 'waiting' | 'input' | 'idle' | 'completed' | 'failed' | 'paused' | 'unknown'
+  source: string
+  updatedAt: string
+  stale: boolean
+}
+
 export interface AttentionItem extends Attention {
+  conversationId?: string
   workspaceId: string
   runId?: string
   sessionId?: string
@@ -1334,7 +1349,7 @@ export const api = {
     ),
   /** Open items waiting on a person, oldest first. */
   attention: (workspace = 'all', mine = false) =>
-    request<List<AttentionItem>>(`/api/v1/attention?workspace=${encodeURIComponent(workspace)}${mine ? '&mine=1' : ''}`),
+    request<List<AttentionItem> & { work?: WorkState[] }>(`/api/v1/attention?direct=1&workspace=${encodeURIComponent(workspace)}${mine ? '&mine=1' : ''}`),
   /** Counts of the acting user's tasks (My tasks) in each state. */
   inboxCounts: (workspace: string, member?: string) => {
     const query = new URLSearchParams({ workspace })

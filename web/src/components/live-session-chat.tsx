@@ -184,7 +184,8 @@ export function LiveSessionChat({
   const [input, setInput] = useState('')
   const nextID = useRef(1)
   const [messages, setMessages] = useState<ChatMessage[]>(() => fromStored(initialMessages, () => nextID.current++))
-  const [pendingPermission, setPendingPermission] = useState<string | null>(null)
+  const [requests, setRequests] = useState<{ requestId: string; summary: string }[]>([])
+  const permission = requests[0]
   const [working, setWorking] = useState(false)
   const shared = useDirectQueue(setInput)
   const [queue, setQueue] = useState<string[]>(initialQueue)
@@ -215,7 +216,7 @@ export function LiveSessionChat({
     setWorking(false)
     setController(true)
     setError('')
-    setPendingPermission(null)
+    setRequests([])
     setACP(undefined)
     setACPError(false)
     setModels([])
@@ -234,7 +235,7 @@ export function LiveSessionChat({
       if (!cancelled) setConnected(true)
     }
     ws.onclose = () => {
-      if (!cancelled) { shared.lost(); setConnected(false) }
+      if (!cancelled) { shared.lost(); setRequests([]); setConnected(false) }
     }
     ws.onerror = () => {
       if (!cancelled) setError(t('live.connectionFailed'))
@@ -293,6 +294,7 @@ export function LiveSessionChat({
         return
       }
       if (msg.type === 'turn-end') {
+        setRequests([])
         setWorking(false)
         return
       }
@@ -315,10 +317,15 @@ export function LiveSessionChat({
         })
         return
       }
+      if (msg.type === 'permission-cleared' || msg.type === 'permission-response') {
+        const id = msg.payload?.request_id
+        setRequests(list => list.filter(item => item.requestId !== id))
+        return
+      }
       if (msg.type === 'permission-request') {
         const requestId = String(msg.payload?.request_id ?? '')
         const summary = String(msg.payload?.summary ?? msg.payload?.tool ?? t('live.permissionRequest'))
-        setPendingPermission(requestId)
+        if (requestId) setRequests(list => list.some(r => r.requestId === requestId) ? list : [...list, { requestId: requestId, summary }])
         setMessages((prev) => [
           ...prev,
           { id: nextID.current++, role: 'permission', kind: 'permission', text: summary, requestId },
@@ -486,12 +493,11 @@ export function LiveSessionChat({
   }, [working, controller, connected, queue, shared.ready, shared.items])
   const interrupt = () => {
     if (socket.current?.readyState !== WebSocket.OPEN) return
-    socket.current.send(JSON.stringify({ type: 'control', payload: { action: controller ? 'interrupt' : 'takeover' } }))
+    socket.current.send(JSON.stringify({ type: 'control', payload: { action: controller ? 'interrupt' : 'take' } }))
   }
   const respondPermission = (decision: 'approved' | 'denied') => {
-    if (!pendingPermission || socket.current?.readyState !== WebSocket.OPEN) return
-    socket.current.send(JSON.stringify({ type: 'permission-response', payload: { request_id: pendingPermission, decision } }))
-    setPendingPermission(null)
+    if (!controller || !permission || socket.current?.readyState !== WebSocket.OPEN) return
+    socket.current.send(JSON.stringify({ type: 'permission-response', payload: { request_id: permission.requestId, decision } }))
   }
 
   return (
@@ -543,18 +549,18 @@ export function LiveSessionChat({
             className="h-7"
             onClick={() =>
               socket.current?.readyState === WebSocket.OPEN &&
-              socket.current.send(JSON.stringify({ type: 'control', payload: { action: 'takeover' } }))
+              socket.current.send(JSON.stringify({ type: 'control', payload: { action: 'take' } }))
             }
           >
-            {t('live.takeover')}
+            {t('work.take')}
           </Button>
         </div>
       )}
 
-      {pendingPermission && (
+      {controller && permission && (
         <div className="flex items-center gap-2 border-t border-warn/30 bg-warn/10 px-3 py-2 text-[12px]">
           <ShieldQuestion className="h-4 w-4 text-warn" />
-          <span className="flex-1">{t('live.permissionPrompt')}</span>
+          <span className="flex-1">{permission.summary || t('live.permissionPrompt')}</span>
           <Button variant="primary" className="h-7" onClick={() => respondPermission('approved')}>
             {t('live.approve')}
           </Button>
@@ -644,7 +650,7 @@ export function LiveSessionChat({
           sendTitle={working ? t('live.queue') : t('live.send')}
           // One button: stop while the agent works and nothing is typed,
           // otherwise send, which queues during a turn.
-          stop={hostId && working && !input.trim() ? { onClick: interrupt, title: t('live.interrupt') } : undefined}
+          stop={hostId && controller && working && !input.trim() ? { onClick: interrupt, title: t('live.interrupt') } : undefined}
           tools={
             <>
             {pickFiles && (
