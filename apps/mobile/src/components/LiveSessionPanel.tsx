@@ -1,3 +1,4 @@
+import { mergeActivity } from '../lib/directActivity'
 import { useAwakeRequest, useAwakeSettings } from '../lib/KeepAwake'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
@@ -30,7 +31,7 @@ import { StatusDot } from './HostIcons'
 import { DIALOG_WIDTH } from '../lib/layout'
 
 type Role = 'user' | 'assistant' | 'system' | 'permission'
-type Kind = 'text' | 'thinking' | 'tool' | 'plan' | 'command' | 'permission' | 'error' | 'turn-start' | 'turn-end'
+type Kind = 'text' | 'thinking' | 'activity' | 'tool' | 'plan' | 'command' | 'permission' | 'error' | 'turn-start' | 'turn-end'
 
 type Message = {
   id: number
@@ -280,6 +281,7 @@ export function LiveSessionPanel({
         setConnected(false)
       }
       next.onmessage = (event) => {
+        if (socket.current !== next) return
         let msg: WireMessage
         try {
           msg = JSON.parse(String(event.data)) as WireMessage
@@ -290,6 +292,11 @@ export function LiveSessionPanel({
           if (socket.current === next && completionId.current && msg.payload?.request_id === completionId.current) {
             setSuggestions(completionValues(msg.type, msg.payload))
           }
+          return
+        }
+        if (msg.type === 'activity') {
+          const item: Message = { id: nextID.current++, role: 'assistant', kind: 'activity', text: JSON.stringify(msg.payload ?? {}) }
+          setMessages(prev => mergeActivity(prev, item))
           return
         }
         if (msg.type === 'text') {
@@ -381,33 +388,43 @@ export function LiveSessionPanel({
         ? host.replace('http://', 'ws://')
         : host
     const target = `${base.replace(/\/$/, '')}/api/v1/live/hosts/${encodeURIComponent(activeHostId)}/ws?client=mobile`
+    let disposed = false
+    setMessages([])
     const timer = setTimeout(() => void connect(false, target, planeToken), 150)
     if (conversationId) {
       new TandemeshClient(host, planeToken)
         .conversation(conversationId)
         .then((result) => {
-          setMessages(
-            result.messages
-              .filter(
-                (message) =>
-                  !message.text.includes('[object Object]') &&
-                  (message.kind === 'permission' ||
-                    message.kind === 'error' ||
-                    message.kind === 'turn-start' ||
-                    message.kind === 'turn-end' ||
-                    message.role !== 'system'),
-              )
-              .map((message) => ({
-                id: nextID.current++,
-                role: message.role === 'user' ? 'user' : message.role === 'system' ? 'system' : 'assistant',
-                kind: message.kind as Kind,
-                text: message.text,
-              })),
-          )
+          if (disposed) return
+          const history: Message[] = result.messages
+            .filter(
+              (message) =>
+                !message.text.includes('[object Object]') &&
+                (message.kind === 'permission' ||
+                  message.kind === 'error' ||
+                  message.kind === 'turn-start' ||
+                  message.kind === 'turn-end' ||
+                  message.role !== 'system'),
+            )
+            .map((message) => ({
+              id: nextID.current++,
+              role: message.role === 'user' ? 'user' : message.role === 'system' ? 'system' : 'assistant',
+              kind: message.kind as Kind,
+              text: message.text,
+            }))
+          // A slow history response must not roll back live activity.
+          setMessages(prev => {
+            let items = history.slice()
+            for (const item of prev) {
+              if (item.kind === 'activity') items = mergeActivity(items, item)
+              else items.push(item)
+            }
+            return items
+          })
         })
         .catch(() => undefined)
     }
-    return () => clearTimeout(timer)
+    return () => { disposed = true; clearTimeout(timer) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible, activeHostId, conversationId, host, planeToken])
 
