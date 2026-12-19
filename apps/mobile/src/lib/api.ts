@@ -820,12 +820,12 @@ export class TandemeshClient {
     title?: string
     cwd?: string
     backendSessionId?: string
-  }) {
-    return this.request<Conversation>('/api/v1/conversations', {
+  }, isolated = false) {
+    return this.request<Conversation>(isolated ? '/api/v1/conversations/worktree' : '/api/v1/conversations', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
-    })
+    }, isolated ? 85000 : DEFAULT_TIMEOUT_MS)
   }
 
   resumeConversation(id: string) {

@@ -180,6 +180,8 @@ const de: Messages = {
   'live.newTitle': 'Neue Unterhaltung',
   'live.hostName': 'Titel',
   'live.hostLabel': 'Host',
+  'live.worktree': 'Neuer Git-Worktree',
+  'live.worktreeHint': 'Erstellt einen benachbarten Ordner und Branch ab HEAD, ohne lokale Änderungen. Der Worktree bleibt nach dem Schließen erhalten.',
   'live.chooseFolder': 'Arbeitsverzeichnis',
   'live.selectFolder': 'Ordner wählen',
   'live.parentFolder': 'Übergeordneter Ordner',

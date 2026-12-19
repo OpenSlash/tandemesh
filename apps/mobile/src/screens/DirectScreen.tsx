@@ -52,6 +52,7 @@ export function DirectScreen() {
   const folderRequest = useRef(0)
   const [runtimeOpen, setRuntimeOpen] = useState(false)
   const [title, setTitle] = useState('')
+  const [isolated, setIsolated] = useState(false)
   const [cwd, setCwd] = useState('')
   const [folderOpen, setFolderOpen] = useState(false)
   const [folder, setFolder] = useState<DirectoryListing | null>(null)
@@ -93,6 +94,7 @@ export function DirectScreen() {
     setRuntimeId(directRuntimes(machine)[0]?.id ?? '')
     setTransport('auto')
     setRuntimeOpen(false)
+    setIsolated(false)
     setCwd('')
     setFolder(null)
     setHistoryItems([])
@@ -118,7 +120,7 @@ export function DirectScreen() {
       workspaceId: workspace.id, machineId, provider: body.runtimeId, ...body,
       // CLI history IDs belong to the original CLI, not an optional ACP adapter.
       ...(protocols.length && !body.backendSessionId ? { transport } : {}),
-    })
+    }, isolated && !body.backendSessionId)
 
   const create = async () => {
     if (!selectedRuntime) return
@@ -474,7 +476,17 @@ export function DirectScreen() {
                   {cwd || t('live.selectFolder')}
                 </Text>
               </Pressable>
-              {canImport && (
+              <Pressable
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: isolated }}
+                disabled={creating}
+                style={styles.folderButton}
+                onPress={() => setIsolated(value => !value)}
+              >
+                <Text style={styles.folderPath}>{isolated ? '☑' : '☐'} {t('live.worktree')}</Text>
+                <Text style={styles.folderPath}>{t('live.worktreeHint')}</Text>
+              </Pressable>
+              {canImport && !isolated && (
                 <Pressable
                   style={[styles.historyButton, !cwd.trim() && styles.disabled]}
                   disabled={!cwd.trim()}
@@ -493,7 +505,7 @@ export function DirectScreen() {
                 label={creating ? t('live.starting') : t('live.start')}
                 variant="primary"
                 loading={creating}
-                disabled={!selectedRuntime || (transport !== 'auto' && !protocols.includes(transport))}
+                disabled={!selectedRuntime || (isolated && !cwd.trim()) || (transport !== 'auto' && !protocols.includes(transport))}
                 onPress={() => void create()}
               />
             </View>

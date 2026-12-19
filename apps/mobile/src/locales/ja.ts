@@ -180,6 +180,8 @@ const ja: Messages = {
   'live.newTitle': '新しい会話',
   'live.hostName': 'タイトル',
   'live.hostLabel': 'ホスト',
+  'live.worktree': '新しい Git ワークツリー',
+  'live.worktreeHint': 'HEAD から同階層のフォルダーとブランチを作成します。未コミットの変更は含まれず、終了後も作業ツリーは残ります。',
   'live.chooseFolder': '作業ディレクトリ',
   'live.selectFolder': 'フォルダを選択',
   'live.parentFolder': '上のフォルダ',
