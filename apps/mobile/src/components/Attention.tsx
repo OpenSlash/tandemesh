@@ -11,6 +11,8 @@ import { MONO } from './Markdown'
 
 // Same colours as the web's attention reasons: approvals and questions block an agent.
 const REASON_TONE: Record<Attention['reason'], 'warn' | 'info' | 'err' | 'muted'> = {
+  direct: 'warn',
+  paused: 'warn',
   terminal: 'warn',
   approval: 'warn',
   question: 'info',

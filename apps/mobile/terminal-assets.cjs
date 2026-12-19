@@ -22,6 +22,7 @@ module.exports = ({ types }) => ({
       if (!state.filename?.endsWith('terminalDocument.ts')) return
       const files = {
         '__XTERM_JS__': () => require.resolve('@xterm/xterm'),
+        '__SEARCH_JS__': () => require.resolve('@xterm/addon-search'),
         '__FIT_JS__': () => require.resolve('@xterm/addon-fit'),
         '__XTERM_CSS__': () => path.join(path.dirname(require.resolve('@xterm/xterm')), '../css/xterm.css'),
       }

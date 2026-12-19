@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Alert, AppState, Keyboard, KeyboardAvoidingView, Platform, ScrollView, Text, View } from 'react-native'
+import { Alert, AppState, Keyboard, KeyboardAvoidingView, Platform, ScrollView, Text, TextInput, View } from 'react-native'
 import { WebView } from 'react-native-webview'
 import type { TerminalSession } from '../lib/api'
 import { useTerminalAwake } from '../lib/KeepAwake'
@@ -28,6 +28,10 @@ interface Props {
 export function TerminalPanel({ initial, focused, created, sidebar, keyInset = 0, onList, onClose, onReopen }: Props) {
   const { host, token, routePending } = useSession()
   const { t } = useI18n()
+  const [gap, setGap] = useState(false)
+  const [needle, setNeedle] = useState<string | null>(null)
+  const [matches, setMatches] = useState('')
+  const [exact, setExact] = useState(false)
   const [changesOpen, setChangesOpen] = useState(false)
   const { colors } = useTheme()
   const harmony = (Platform.OS as string) === 'harmony'
@@ -119,6 +123,7 @@ export function TerminalPanel({ initial, focused, created, sidebar, keyInset = 0
           setSession(frame.terminal)
           if (ended.current) control(0)
         } else if (frame.type === 'output' && frame.seq && frame.seq > after.current) {
+          if (frame.seq !== after.current + 1) setGap(true)
           after.current = frame.seq
           deliver({ type: 'output', data: frame.data ?? '' })
         }
@@ -163,7 +168,7 @@ export function TerminalPanel({ initial, focused, created, sidebar, keyInset = 0
     <>
       {sidebar && <Button size="sm" label={t(sidebar.open ? 'terminal.hideSidebar' : 'terminal.showSidebar')} onPress={sidebar.toggle} />}
       {onList && <Button size="sm" label={t('terminal.list')} onPress={onList} />}
-      {terminalEnded(session) ? <Button size="sm" label={t('terminal.reopen')} onPress={onReopen} />
+      {terminalEnded(session) ? <Button size="sm" label={t('flow.new')} onPress={onReopen} />
       : failed ? <Button size="sm" label={t('terminal.reconnect')} onPress={() => setAttempt((v) => v + 1)} />
       : lease === null ? <Text style={{ color: colors.muted }}>{t('terminal.connecting')}</Text>
       : <>
@@ -171,6 +176,12 @@ export function TerminalPanel({ initial, focused, created, sidebar, keyInset = 0
         <Button size="sm" label={t(owns ? 'terminal.release' : 'terminal.take')}
           onPress={() => send(owns ? { type: 'release', lease } : { type: 'takeover' })} />
       </>}
+      <Button size="sm" label={t('flow.search')} disabled={!ready} onPress={() => {
+        deliver({ type: 'blur' })
+        deliver({ type: 'search' })
+        setMatches('')
+        setNeedle(needle === null ? '' : null)
+      }} />
       <Button size="sm" label={t('terminal.copy')} disabled={!ready} onPress={() => deliver({ type: 'copy' })} />
       <Button size="sm" label={t('directGit.title')} onPress={() => {
         deliver({ type: 'blur' })
@@ -200,6 +211,16 @@ export function TerminalPanel({ initial, focused, created, sidebar, keyInset = 0
         {controls}
       </ScrollView>}
       {failed && <Text style={{ color: colors.muted }}>{t('terminal.unavailable')}</Text>}
+      {gap && <Text style={{ color: colors.muted }}>{t('flow.gap')}</Text>}
+      {needle !== null && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+        <TextInput autoFocus autoCorrect={false} autoCapitalize="none" style={{ flex: 1, color: colors.fg, padding: 5 }}
+          placeholder={t('flow.search')} value={needle} maxLength={256} onChangeText={text => { setNeedle(text); setMatches(''); deliver({ type: 'search' }) }}
+          onSubmitEditing={() => deliver({ type: 'search', text: needle, exact })} />
+        <Text style={{ color: colors.fg }}>{matches}</Text>
+        <Button size="sm" label="Aa" variant={exact ? 'primary' : undefined} onPress={() => { setExact(!exact); setMatches(''); deliver({ type: 'search' }) }} />
+        {[true, false].map(previous => <Button key={String(previous)} size="sm" label={previous ? '↑' : '↓'} onPress={() => deliver({ type: 'search', text: needle, exact, previous })} />)}
+        <Button size="sm" label={t('flow.latest')} onPress={() => { deliver({ type: 'search', latest: true }); setNeedle(null) }} />
+      </View>}
       <WebView ref={page} source={terminalPage} originWhitelist={['*']} scrollEnabled={false}
         allowFileAccess={false} keyboardDisplayRequiresUserAction={false}
         onShouldStartLoadWithRequest={({ url }) => url === 'about:blank' || url.startsWith('data:text/html')}
@@ -210,6 +231,7 @@ export function TerminalPanel({ initial, focused, created, sidebar, keyInset = 0
         onMessage={({ nativeEvent }) => {
           let msg: Record<string, unknown>
           try { msg = JSON.parse(nativeEvent.data) } catch { return }
+          if (msg.type === 'matches' && typeof msg.data === 'string') { setMatches(msg.data); return }
           if (msg.type === 'ready') { setRenderer('ready'); return }
           if (msg.type === 'focused') {
             if (active && focused && !editor && grant.current && msg.lease === grant.current) showTerminalKeyboard()
