@@ -146,6 +146,8 @@ const de: Messages = {
   'terminal.starting': 'Startet',
   'terminal.ended': 'Beendet',
   'terminal.blocked': 'Eingabe nötig',
+  'terminal.showSidebar': 'Sitzungen anzeigen',
+  'terminal.hideSidebar': 'Sitzungen ausblenden',
   'terminal.list': 'Terminals',
   'terminal.harmonyVersion': 'Aktualisiere die App und verwende HarmonyOS API 20 oder neuer, um ein Terminal zu öffnen.',
   'terminal.rendererFailed': 'Die Terminalansicht konnte nicht geladen werden. Versuche es erneut oder aktualisiere die WebView des Systems.',

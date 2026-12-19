@@ -17,13 +17,14 @@ interface Props {
   initial: TerminalSession
   focused: boolean
   created: boolean
+  sidebar?: { open: boolean; toggle: () => void }
   keyInset?: number
   onList?: () => void
   onClose: () => void
   onReopen: () => void
 }
 
-export function TerminalPanel({ initial, focused, created, keyInset = 0, onList, onClose, onReopen }: Props) {
+export function TerminalPanel({ initial, focused, created, sidebar, keyInset = 0, onList, onClose, onReopen }: Props) {
   const { host, token, routePending } = useSession()
   const { t } = useI18n()
   const { colors } = useTheme()
@@ -158,6 +159,7 @@ export function TerminalPanel({ initial, focused, created, keyInset = 0, onList,
   }
   const controls = (
     <>
+      {sidebar && <Button size="sm" label={t(sidebar.open ? 'terminal.hideSidebar' : 'terminal.showSidebar')} onPress={sidebar.toggle} />}
       {onList && <Button size="sm" label={t('terminal.list')} onPress={onList} />}
       {terminalEnded(session) ? <Button size="sm" label={t('terminal.reopen')} onPress={onReopen} />
       : failed ? <Button size="sm" label={t('terminal.reconnect')} onPress={() => setAttempt((v) => v + 1)} />

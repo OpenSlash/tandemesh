@@ -155,6 +155,7 @@ Design: ADR 0003 (private notes). Ships in the order attention, CLI, resume, sec
 | 32 | Direct conversation transport selection and binding | 🟡 | `TestDirectTransportSelection`, `TestDirectTransportBinding` | real provider compatibility matrix |
 | 35 | Foreground screen-awake options for mobile terminals and Direct | 🟡 | `apps/mobile/__tests__/keepAwake.test.tsx`, `docs/mobile.md` | physical device checks pending |
 | 34 | Mobile terminal view on HarmonyOS API 20+ | 🟡 | `apps/mobile/__tests__/terminal.test.ts`, `docs/mobile.md` | device acceptance pending |
+| 36 | Collapsible terminal list on foldables and tablets | 🟡 | `apps/mobile/__tests__/terminalSidebar.test.tsx`, `docs/mobile.md` | physical fold and unfold pending |
 
 ## M5 — reach without setup (embedded Tailscale)
 

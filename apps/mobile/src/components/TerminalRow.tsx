@@ -10,15 +10,15 @@ const labels = {
   done: 'status.done', error: 'status.failed',
 } satisfies Record<ReturnType<typeof terminalSummary>['state'], TranslationKey>
 
-export function TerminalRow({ session, onOpen }: { session: TerminalSession; onOpen: () => void }) {
+export function TerminalRow({ session, selected = false, onOpen }: { session: TerminalSession; selected?: boolean; onOpen: () => void }) {
   const { colors } = useTheme()
   const { t } = useI18n()
   const { title, state, ended } = terminalSummary(session)
   const color = state === 'error' ? colors.err : state === 'blocked' ? colors.warn
     : state === 'working' || state === 'running' ? colors.ok : colors.muted
   return (
-    <Pressable accessibilityRole="button" onPress={onOpen}
-      style={({ pressed }) => ({ borderRadius: 10, backgroundColor: pressed ? colors.panel2 : colors.panel, gap: 4, padding: 12 })}>
+    <Pressable accessibilityRole="button" accessibilityState={{ selected }} onPress={onOpen}
+      style={({ pressed }) => ({ borderRadius: 10, backgroundColor: selected ? colors.action : pressed ? colors.panel2 : colors.panel, gap: 4, padding: 12 })}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <Text numberOfLines={1} style={{ flex: 1, color: ended ? colors.muted : colors.fg, fontWeight: '600' }}>
           {title || t('terminal.shell')}
