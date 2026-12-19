@@ -152,6 +152,7 @@ Design: ADR 0003 (private notes). Ships in the order attention, CLI, resume, sec
 | 29 | merge a pull request: readiness from the platform, a check by an agent, merged by a person | ✅ | `internal/api/pull_request_merge.go`, `TestPersonMergesWhatTheyLookedAt`, `TestAgentChecksReadiness` | not run against a real GitLab |
 | 30 | flows, phase 1: generic steps (agent, person, publish; slots; free, verdict, parts, gather) and group runs stepped by them | ✅ | `internal/domain/flow.go`, `TestGroupFlowConvertsBackUnchanged`, `TestFlowValidation`; every group prompt unchanged | design: ADR 0011 (private notes); phase 2 below |
 | 31 | flows, phase 2: a group's own flow edited and drawn in generic steps, drafted from the charter by the assistant; the pull request and the tracker comment optional; automations go to an agent or a group | ✅ | `internal/api/group_flow.go`, `internal/api/group_flow_draft.go`, `TestGroupOwnFlowRunsLikeTheFlowItCameFrom`, `TestGroupOwnFlowCanKeepTheWorkLocal`, `TestGroupWithoutAReviewerPassesTheReview`, `TestCharterDraftsAFlowTheChecksAccept`, `TestScheduledAutomationHandsItsTaskToAGroup`, `TestEventAutomationHandsTheEventToAGroup`; group prompts unchanged | flows belong to groups: one agent follows its prompt in one session; drafts live in memory; groups saved before keep their old flow until saved again |
+| 32 | Direct conversation transport selection and binding | 🟡 | `TestDirectTransportSelection`, `TestDirectTransportBinding` | real provider compatibility matrix |
 
 ## M5 — reach without setup (embedded Tailscale)
 

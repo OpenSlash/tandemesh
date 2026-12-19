@@ -13,6 +13,7 @@ type Conversation struct {
 	RuntimeID        string `json:"runtimeId"`
 	Title            string `json:"title"`
 	Provider         string `json:"provider"`
+	Transport        string `json:"transport,omitempty"`
 	BackendSessionID string `json:"backendSessionId,omitempty"`
 	HostID           string `json:"hostId,omitempty"`
 	CWD              string `json:"cwd,omitempty"`
