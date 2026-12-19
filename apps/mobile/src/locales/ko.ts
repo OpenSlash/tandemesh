@@ -146,6 +146,8 @@ const ko: Messages = {
   'terminal.starting': '시작 중',
   'terminal.ended': '종료됨',
   'terminal.blocked': '입력 대기',
+  'terminal.showSidebar': '세션 표시',
+  'terminal.hideSidebar': '세션 숨기기',
   'terminal.list': '터미널 목록',
   'terminal.harmonyVersion': '터미널을 열려면 앱을 업데이트하고 HarmonyOS API 20 이상을 사용하세요.',
   'terminal.rendererFailed': '터미널 화면을 불러올 수 없습니다. 다시 시도하거나 시스템 WebView를 업데이트하세요.',

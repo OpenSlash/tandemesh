@@ -166,6 +166,12 @@ ones. Programs that report waiting for input are marked **Needs input**.
 Pull down to refresh. Inside a terminal, tap **Terminals** to return to the list
 without stopping the process.
 
+On tablets and unfolded phones, open a terminal from the list and tap **Show
+sessions** to keep a machine-grouped list alongside it. Pull down there to refresh.
+**Hide sessions** returns the width to the terminal. Narrowing the window hides
+the sidebar without leaving the terminal. Switching to another session releases
+the previous one and opens the selected session in view-only mode.
+
 Existing terminals open in **View only** mode. Choose **Take control** to type and
 resize the shell for your phone, or **Release control** to stop sending input. Use
 **Keyboard** to show the system keyboard. On HarmonyOS the extra key row moves

@@ -146,6 +146,8 @@ const zhHant: Messages = {
   'terminal.starting': '啟動中',
   'terminal.ended': '已結束',
   'terminal.blocked': '等待輸入',
+  'terminal.showSidebar': '展開工作階段欄',
+  'terminal.hideSidebar': '收合工作階段欄',
   'terminal.list': '終端機列表',
   'terminal.harmonyVersion': '開啟終端機需要更新應用程式，並使用 HarmonyOS API 20 或更新版本。',
   'terminal.rendererFailed': '終端機畫面載入失敗，請重試或更新系統 WebView。',
