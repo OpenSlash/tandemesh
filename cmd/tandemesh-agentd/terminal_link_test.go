@@ -3,17 +3,20 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"github.com/OpenSlash/tandemesh/internal/ptyhost"
-	"github.com/OpenSlash/tandemesh/internal/termstatus"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 	"unicode/utf8"
+
+	"github.com/OpenSlash/tandemesh/internal/ptyhost"
+	"github.com/OpenSlash/tandemesh/internal/termstatus"
 )
 
 func TestTerminalSocketURL(t *testing.T) {
@@ -34,13 +37,18 @@ func TestTerminalOutputRetriesUntilStored(t *testing.T) {
 	attempts := make(chan terminalLinkFrame, 8)
 	permit := make(chan struct{})
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var f terminalLinkFrame
-		if err := json.NewDecoder(r.Body).Decode(&f); err != nil {
+		var f struct {
+			Data    string `json:"data"`
+			Receipt string `json:"receipt"`
+		}
+		dec := json.NewDecoder(r.Body)
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&f); err != nil {
 			t.Error(err)
 			w.WriteHeader(400)
 			return
 		}
-		attempts <- f
+		attempts <- terminalLinkFrame{Data: f.Data, Receipt: f.Receipt}
 		select {
 		case <-permit:
 			w.WriteHeader(200)
@@ -87,8 +95,13 @@ func TestTerminalOutputSplitsLargeReplay(t *testing.T) {
 	var got strings.Builder
 	var count int
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var f terminalLinkFrame
-		if err := json.NewDecoder(r.Body).Decode(&f); err != nil {
+		var f struct {
+			Data    string `json:"data"`
+			Receipt string `json:"receipt"`
+		}
+		dec := json.NewDecoder(r.Body)
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&f); err != nil {
 			t.Error(err)
 			w.WriteHeader(400)
 			return
@@ -117,5 +130,46 @@ func TestTerminalOutputSplitsLargeReplay(t *testing.T) {
 	}
 	if at, _ := offsets.get("terminal"); at != int64(len(data)) {
 		t.Fatalf("offset %d", at)
+	}
+}
+
+func TestTerminalOutputLegacyPlane(t *testing.T) {
+	for _, legacy := range []bool{true, false} {
+		t.Run(fmt.Sprint("legacy=", legacy), func(t *testing.T) {
+			var stored, attempts atomic.Int32
+			ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				attempts.Add(1)
+				dec := json.NewDecoder(r.Body)
+				dec.DisallowUnknownFields()
+				var f struct {
+					Data string `json:"data"`
+				}
+				err := dec.Decode(&f)
+				if err != nil {
+					w.WriteHeader(http.StatusBadRequest)
+					message := err.Error()
+					if !legacy {
+						message = "invalid receipt"
+					}
+					if err := json.NewEncoder(w).Encode(map[string]any{"error": map[string]string{"code": "E_BODY", "message": message}}); err != nil {
+						t.Error(err)
+					}
+					return
+				}
+				if f.Data != "hello" {
+					t.Errorf("data %q", f.Data)
+				}
+				stored.Add(1)
+			}))
+			defer ts.Close()
+			err := terminalOutput(t.Context(), ts.Client(), ts.URL, "term", terminalLinkFrame{Type: "output", Data: "hello", Receipt: "01ARZ3NDEKTSV4RRFFQ69G5FAV"})
+			if legacy {
+				if err != nil || stored.Load() != 1 || attempts.Load() != 2 {
+					t.Fatalf("legacy fallback: %v %d %d", err, stored.Load(), attempts.Load())
+				}
+			} else if err == nil || stored.Load() != 0 || attempts.Load() != 1 {
+				t.Fatalf("unexpected fallback: %v %d %d", err, stored.Load(), attempts.Load())
+			}
+		})
 	}
 }

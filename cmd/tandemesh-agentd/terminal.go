@@ -313,30 +313,53 @@ func terminalInputs(ctx context.Context, c *http.Client, plane, id string) (term
 }
 
 func terminalOutput(ctx context.Context, c *http.Client, plane, id string, frame terminalLinkFrame) error {
-	raw, err := json.Marshal(frame)
-	if err != nil {
+	payload := struct {
+		Data    string `json:"data"`
+		Receipt string `json:"receipt,omitempty"`
+	}{frame.Data, frame.Receipt}
+	for {
+		raw, err := json.Marshal(payload)
+		if err != nil {
+			return err
+		}
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, plane+"/api/v1/agentd/terminals/"+id+"/output", bytes.NewReader(raw))
+		if err != nil {
+			return err
+		}
+		req.Header.Set("Content-Type", "application/json")
+		resp, err := c.Do(req)
+		if err != nil {
+			return err
+		}
+		if resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusGone {
+			resp.Body.Close()
+			return errTerminalClosed
+		}
+		if resp.StatusCode == http.StatusBadRequest && payload.Receipt != "" {
+			var failure struct {
+				Error struct {
+					Code    string `json:"code"`
+					Message string `json:"message"`
+				} `json:"error"`
+			}
+			err := json.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(&failure)
+			resp.Body.Close()
+			// Older planes reject unknown fields before writing anything. Only
+			// this precise response permits retry without a receipt.
+			if err == nil && failure.Error.Code == "E_BODY" && failure.Error.Message == `json: unknown field "receipt"` {
+				payload.Receipt = ""
+				continue
+			}
+			return fmt.Errorf("terminal output status %d", resp.StatusCode)
+		}
+		if resp.StatusCode != http.StatusOK {
+			resp.Body.Close()
+			return fmt.Errorf("terminal output status %d", resp.StatusCode)
+		}
+		_, err = io.Copy(io.Discard, resp.Body)
+		resp.Body.Close()
 		return err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, plane+"/api/v1/agentd/terminals/"+id+"/output", bytes.NewReader(raw))
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	resp, err := c.Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusGone {
-		return errTerminalClosed
-	}
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("terminal output status %d", resp.StatusCode)
-	}
-	if _, err := io.Copy(io.Discard, resp.Body); err != nil {
-		return err
-	}
-	return nil
 }
 
 // reportProgramStatus answers status probes in the terminal and sends the
