@@ -927,13 +927,23 @@ paths:
       summary: Stream a terminal over a WebSocket
       description: |
         Upgrades to a WebSocket of JSON frames. The plane sends
-        `{"type":"terminal","terminal":TerminalSession}` first and on every
+        `{"type":"terminal","terminal":TerminalSession}` on attach and on every
         state or program status change, and `{"type":"output","seq":n,"data":s}`
-        for output after `after`, then for new output. The client sends
-        `{"type":"input","data":s}` and `{"type":"resize","cols":c,"rows":r}`.
+        in ascending sequence after `after`. Output produced while a viewer
+        catches up follows its earlier history. Use mode=auto to claim
+        control only if free or mode=watch to start read-only. The server sends
+        `{"type":"control","lease":n}` on grant and `{"type":"control"}` for
+        read-only viewers. Send `{"type":"takeover"}` to transfer control or
+        `{"type":"release","lease":n}` to give it up. Only the current socket's
+        `{"type":"input","lease":n,"data":s}` and
+        `{"type":"resize","lease":n,"cols":c,"rows":r}` apply. Stale writes
+        are ignored. Disconnect releases control without promoting viewers.
+        A legacy socket without mode can write without a lease only if it
+        acquired control at attach and has not been displaced.
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
         - { name: after, in: query, schema: { type: integer }, description: Last output sequence the client has }
+        - { name: mode, in: query, schema: { type: string, enum: [auto, watch] } }
       responses:
         "101": { description: Switching to the WebSocket }
         "404": { description: Terminal session not found }
@@ -951,12 +961,32 @@ paths:
         "101": { description: Switching to the WebSocket }
         "404": { description: Terminal session not found }
         "410": { description: Terminal session closed }
+  /api/v1/terminal-sessions/{id}/input:
+    post:
+      summary: Queue terminal input when no WebSocket viewer is attached
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data]
+              properties:
+                data: { type: string }
+      responses:
+        "200": { description: Queued }
+        "400": { description: Invalid body }
+        "404": { description: Terminal session not found }
+        "409": { description: Use the controlling socket (E_TERMINAL_VIEWER) }
+        "410": { description: Terminal session ended }
   /api/v1/terminal-sessions/{id}/resize:
     post:
       summary: Resize a terminal's screen to fit its viewer
       description: |
-        agentd applies the size with its next input poll. With several viewers
-        the last resize wins.
+        For clients without an attached WebSocket viewer only. An attached
+        controller sends resize frames over its socket.
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
       requestBody:
@@ -972,6 +1002,7 @@ paths:
       responses:
         "200": { description: Recorded }
         "400": { description: Size out of range (E_SIZE) }
+        "409": { description: Use the controlling socket (E_TERMINAL_VIEWER) }
         "404": { description: Terminal session not found }
   /api/v1/terminal-sessions/{id}/status/seen:
     post:

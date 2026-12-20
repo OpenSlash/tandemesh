@@ -146,6 +146,15 @@ some output is missing. Quitting the desktop app ends every shell, and so does
 `tandemesh-agentd stop-terminals`. A reboot ends them too. A shell keeps the environment it
 started with: after an upgrade, reopen a terminal to pick up a new `PATH`.
 
+After a reconnect, missed output appears in order before new output. Other
+viewers keep receiving live output while your device catches up.
+
+Only one connected terminal can send input or change the shell's screen size at a
+time. Additional viewers see output without resizing the running program. Taking
+control makes the previous controller read-only. Disconnecting releases control
+without automatically promoting another viewer. If you use the HTTP input or
+resize endpoint, disconnect all socket viewers first; otherwise it returns 409.
+
 Archiving a conversation closes its terminal if the shell sits at its prompt. One still running
 a program (a dev server, a build) stays open: it moves to the terminal list, marked as from an
 archived conversation, until you close it.

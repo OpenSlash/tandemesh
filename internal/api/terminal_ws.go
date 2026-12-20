@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strconv"
 	"sync"
@@ -21,6 +22,7 @@ import (
 
 // terminalFrame is one message on a terminal socket, either way.
 type terminalFrame struct {
+	Lease    uint64                  `json:"lease,omitempty"`
 	Type     string                  `json:"type"` // input, output, resize, terminal, close, closeIfIdle
 	Data     string                  `json:"data,omitempty"`
 	Seq      int                     `json:"seq,omitempty"`
@@ -36,10 +38,12 @@ const terminalFrameLimit = 1 << 20
 const terminalViewerBuffer = 256
 
 type terminalPeer struct {
-	conn *websocket.Conn
-	send chan []byte
-	done chan struct{}
-	once sync.Once
+	replaying bool // protected by terminalHub.mu once attached
+	managed   bool // opted in to connection-scoped control frames
+	conn      *websocket.Conn
+	send      chan []byte
+	done      chan struct{}
+	once      sync.Once
 }
 
 func newTerminalPeer(conn *websocket.Conn) *terminalPeer {
@@ -87,8 +91,13 @@ func (p *terminalPeer) pump() {
 }
 
 type terminalRoom struct {
-	agent   *terminalPeer
-	viewers map[*terminalPeer]struct{}
+	users    int // protected by terminalHub.mu
+	inputMu  sync.Mutex
+	outputMu sync.Mutex    // orders persisted output, broadcast and replay handoff
+	writer   *terminalPeer // protected by inputMu, as is lease
+	lease    uint64
+	agent    *terminalPeer
+	viewers  map[*terminalPeer]struct{}
 }
 
 // terminalHub is the in-memory relay of terminal sockets.
@@ -109,7 +118,7 @@ func (h *terminalHub) room(id string) *terminalRoom {
 }
 
 func (h *terminalHub) dropIfEmpty(id string) {
-	if r := h.rooms[id]; r != nil && r.agent == nil && len(r.viewers) == 0 {
+	if r := h.rooms[id]; r != nil && r.agent == nil && len(r.viewers) == 0 && r.users == 0 {
 		delete(h.rooms, id)
 	}
 }
@@ -140,6 +149,9 @@ func (h *terminalHub) toViewers(id string, f terminalFrame) {
 	defer h.mu.Unlock()
 	if r := h.rooms[id]; r != nil {
 		for v := range r.viewers {
+			if f.Type == "output" && v.replaying {
+				continue
+			}
 			v.offer(data)
 		}
 	}
@@ -156,12 +168,52 @@ func (s *Server) terminalInputTo(ctx context.Context, id, data string) error {
 
 // terminalOutputFrom stores output and passes it to the terminal's viewers.
 func (s *Server) terminalOutputFrom(ctx context.Context, id, data string) error {
+	room, unpin := s.terms.pin(id)
+	defer unpin()
+	room.outputMu.Lock()
+	defer room.outputMu.Unlock()
 	seq, err := s.store.AppendTerminalOutput(ctx, id, data)
 	if err != nil {
 		return err
 	}
 	s.terms.toViewers(id, terminalFrame{Type: "output", Seq: seq, Data: data})
 	return nil
+}
+
+// A live frame ahead of the replay would advance the viewer cursor past
+// unread history. Stay on persisted pages until an empty read and the switch
+// to live delivery can happen together, between two output appends. Never
+// wait for a slow reader while holding a room or relay lock.
+func (s *Server) replayTerminal(ctx context.Context, id string, peer *terminalPeer, after int) error {
+	room, unpin := s.terms.pin(id)
+	defer unpin()
+	for {
+		room.outputMu.Lock()
+		events, err := s.store.TerminalOutputPage(ctx, id, after, 64)
+		if err == nil && len(events) == 0 {
+			s.terms.mu.Lock()
+			peer.replaying = false
+			s.terms.mu.Unlock()
+		}
+		room.outputMu.Unlock()
+		if err != nil || len(events) == 0 {
+			return err
+		}
+		for _, e := range events {
+			data, err := json.Marshal(terminalFrame{Type: "output", Seq: e.Seq, Data: e.Data})
+			if err != nil {
+				return err
+			}
+			select {
+			case peer.send <- data:
+				after = e.Seq
+			case <-peer.done:
+				return nil
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}
+	}
 }
 
 // terminalChanged tells viewers the terminal's state or program status moved.
@@ -197,44 +249,33 @@ func (s *Server) viewTerminal(w http.ResponseWriter, r *http.Request) {
 	}
 	conn.SetReadLimit(terminalFrameLimit)
 	peer := newTerminalPeer(conn)
-	s.terms.mu.Lock()
-	s.terms.room(t.ID).viewers[peer] = struct{}{}
-	s.terms.mu.Unlock()
+	mode := r.URL.Query().Get("mode")
+	peer.managed = mode != ""
+	peer.replaying = true
+	leave := s.terms.join(t.ID, peer, (mode != "" && mode != "auto") || t.Status == "closed" || t.Status == "exited")
 	defer func() {
 		peer.stop()
-		s.terms.mu.Lock()
-		if room := s.terms.rooms[t.ID]; room != nil {
-			delete(room.viewers, peer)
-			s.terms.dropIfEmpty(t.ID)
-		}
-		s.terms.mu.Unlock()
+		leave()
 		_ = conn.CloseNow()
 	}()
 	go peer.pump()
 
-	// Joined before the replay, so nothing falls between the two; the
-	// viewer skips sequences it already has.
 	if err := s.attachProgramStatus(ctx, t); err == nil {
 		if data, err := json.Marshal(terminalFrame{Type: "terminal", Terminal: t}); err == nil {
 			peer.offer(data)
 		}
 	}
 	after, _ := strconv.Atoi(r.URL.Query().Get("after"))
-	events, err := s.store.TerminalOutputSince(ctx, t.ID, after)
-	if err != nil {
-		return
-	}
-	for _, e := range events {
-		data, err := json.Marshal(terminalFrame{Type: "output", Seq: e.Seq, Data: e.Data})
-		if err != nil {
-			continue
+	// Read the socket during long replays too, so ping replies and disconnects
+	// are processed even when this viewer has many pages of history.
+	go func() {
+		if err := s.replayTerminal(ctx, t.ID, peer, after); err != nil {
+			if ctx.Err() == nil {
+				s.log.Warn("replay terminal output", "terminal", t.ID, "err", err)
+			}
+			peer.stop()
 		}
-		select {
-		case peer.send <- data: // the replay waits for the writer rather than dropping
-		case <-peer.done:
-			return
-		}
-	}
+	}()
 
 	go func() {
 		<-peer.done
@@ -249,22 +290,11 @@ func (s *Server) viewTerminal(w http.ResponseWriter, r *http.Request) {
 		if json.Unmarshal(data, &f) != nil {
 			continue
 		}
-		switch f.Type {
-		case "input":
-			if f.Data != "" {
-				if err := s.terminalInputTo(ctx, t.ID, f.Data); err != nil {
-					s.log.Warn("terminal input", "terminal", t.ID, "err", err)
-				}
-			}
-		case "resize":
-			if f.Cols < 2 || f.Cols > 500 || f.Rows < 1 || f.Rows > 200 {
-				continue
-			}
-			if err := s.store.SetTerminalSize(ctx, t.ID, f.Cols, f.Rows); err != nil {
-				s.log.Warn("terminal resize", "terminal", t.ID, "err", err)
-				continue
-			}
-			s.terms.toAgent(t.ID, terminalFrame{Type: "resize", Cols: f.Cols, Rows: f.Rows})
+		if t.Status == "closed" || t.Status == "exited" {
+			continue
+		}
+		if err := s.terminalAction(ctx, t.ID, peer, f); err != nil && !errors.Is(err, errTerminalViewer) {
+			s.log.Warn("terminal action", "terminal", t.ID, "err", err)
 		}
 	}
 }
