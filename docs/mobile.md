@@ -138,6 +138,11 @@ machine, runtime and folder only; the first index refresh may take a few seconds
 Native CLI IDs are not imported into an alternate ACP session. In a connected chat,
 type `/` for commands the agent offers or `@` for files in its working folder.
 
+With control of a connected session, tap a setting below the message box to
+review its options. ACP settings depend on the agent. On iOS, VoiceOver can
+focus each option separately. Use the two-finger scrub to dismiss the picker
+without changing the setting.
+
 ### Review folder changes
 
 Tap **Changes** in the Direct chat header or scroll the terminal toolbar to
