@@ -61,6 +61,11 @@ func TestDirectMachineHistory(t *testing.T) {
 // A failed scan ends a picker's polling with the cached items until it is
 // worth trying again, and a blank machineId keeps the unscoped history.
 func TestDirectMachineHistoryStopsAfterAFailedScan(t *testing.T) {
+	// A blank machineId scans the plane's own home; keep it off the real one.
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", home)
+	t.Setenv("XDG_DATA_HOME", home)
 	ts, st := newTestServerWithStore(t)
 	if err := st.UpsertMachine(t.Context(), &domain.Machine{ID: "m", Name: "m", Status: "online"}); err != nil {
 		t.Fatal(err)
