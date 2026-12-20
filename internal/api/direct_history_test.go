@@ -57,3 +57,52 @@ func TestDirectMachineHistory(t *testing.T) {
 		t.Fatal("first machine sessions leaked")
 	}
 }
+
+// A failed scan ends a picker's polling with the cached items until it is
+// worth trying again, and a blank machineId keeps the unscoped history.
+func TestDirectMachineHistoryStopsAfterAFailedScan(t *testing.T) {
+	// A blank machineId scans the plane's own home; keep it off the real one.
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", home)
+	t.Setenv("XDG_DATA_HOME", home)
+	ts, st := newTestServerWithStore(t)
+	if err := st.UpsertMachine(t.Context(), &domain.Machine{ID: "m", Name: "m", Status: "online"}); err != nil {
+		t.Fatal(err)
+	}
+	refreshing := func(query string) bool {
+		t.Helper()
+		res, err := http.Get(ts.URL + "/api/v1/session-history?" + query)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		if res.StatusCode != http.StatusOK {
+			t.Fatalf("%s: %d", query, res.StatusCode)
+		}
+		var body struct{ Refreshing bool }
+		if err := json.NewDecoder(res.Body).Decode(&body); err != nil {
+			t.Fatal(err)
+		}
+		return body.Refreshing
+	}
+	if refreshing("machineId=") {
+		t.Fatal("a blank machineId went to a machine")
+	}
+	if !refreshing("machineId=m") || !refreshing("machineId=m") {
+		t.Fatal("a pending scan stopped the polling")
+	}
+	scans, err := st.PendingHistoryScans(t.Context(), "m", 5)
+	if err != nil || len(scans) != 1 {
+		t.Fatalf("scans = %v, %v", scans, err)
+	}
+	if err := st.FinishHistoryScan(t.Context(), scans[0].ID, "m", "failed", "", "boom"); err != nil {
+		t.Fatal(err)
+	}
+	if refreshing("machineId=m") {
+		t.Fatal("a failed scan queued another at once")
+	}
+	if again, _ := st.PendingHistoryScans(t.Context(), "m", 5); len(again) != 0 {
+		t.Fatalf("queued after a failure: %v", again)
+	}
+}

@@ -17,13 +17,19 @@ type mcpClient struct {
 	url   string
 	token string
 	id    int
+	// path is the MCP endpoint; empty is the plane's full one.
+	path string
 }
 
 func (c *mcpClient) post(method string, params any) (int, map[string]any) {
 	c.t.Helper()
 	c.id++
 	body, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": c.id, "method": method, "params": params})
-	req, _ := http.NewRequest(http.MethodPost, c.url+"/api/v1/mcp", bytes.NewReader(body))
+	path := c.path
+	if path == "" {
+		path = "/api/v1/mcp"
+	}
+	req, _ := http.NewRequest(http.MethodPost, c.url+path, bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json, text/event-stream")
 	if c.token != "" {

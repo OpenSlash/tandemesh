@@ -1,3 +1,6 @@
+import { labels, useDirectQueue } from '../lib/useDirectQueue'
+import { acpLabel, acpSelection, readACPSettings, type ACPSetting } from '../lib/acpSettings'
+import { mergeActivity } from '../lib/directActivity'
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { FileText, Paperclip, PlugZap, ShieldQuestion, SquareSlash, WifiOff } from 'lucide-react'
 import { useI18n } from '../lib/i18n'
@@ -10,7 +13,7 @@ import { Picker } from './ui/select'
 type ChatMessage = {
   id: number
   role: 'user' | 'assistant' | 'system' | 'permission'
-  kind: 'text' | 'thinking' | 'tool' | 'command' | 'permission' | 'plan' | 'error' | 'turn-start' | 'turn-end'
+  kind: 'text' | 'thinking' | 'activity' | 'tool' | 'command' | 'permission' | 'plan' | 'error' | 'turn-start' | 'turn-end'
   text: string
   requestId?: string
 }
@@ -120,7 +123,7 @@ function contentText(content: unknown): string {
 
 type StoredMessage = { id: string; role: string; kind: string; text: string }
 
-const knownKinds = new Set<ChatMessage['kind']>(['thinking', 'tool', 'command', 'plan', 'error', 'turn-start', 'turn-end'])
+const knownKinds = new Set<ChatMessage['kind']>(['activity', 'thinking', 'tool', 'command', 'plan', 'error', 'turn-start', 'turn-end'])
 
 /** Turns the saved transcript into chat items, joining streamed chunks of one reply. */
 function fromStored(stored: StoredMessage[], nextID: () => number): ChatMessage[] {
@@ -181,8 +184,10 @@ export function LiveSessionChat({
   const [input, setInput] = useState('')
   const nextID = useRef(1)
   const [messages, setMessages] = useState<ChatMessage[]>(() => fromStored(initialMessages, () => nextID.current++))
-  const [pendingPermission, setPendingPermission] = useState<string | null>(null)
+  const [requests, setRequests] = useState<{ requestId: string; summary: string }[]>([])
+  const permission = requests[0]
   const [working, setWorking] = useState(false)
+  const shared = useDirectQueue(setInput)
   const [queue, setQueue] = useState<string[]>(initialQueue)
   const socket = useRef<WebSocket | null>(null)
   const listRef = useRef<HTMLDivElement>(null)
@@ -192,6 +197,8 @@ export function LiveSessionChat({
   const [highlight, setHighlight] = useState(0)
   const requestID = useRef('')
   const requestTimer = useRef<number | undefined>(undefined)
+  const [acp, setACP] = useState<ACPSetting[]>()
+  const [acpError, setACPError] = useState(false)
   const [model, setModel] = useState('')
   const [models, setModels] = useState<ModelOption[]>([])
   const [permissionMode, setPermissionMode] = useState('')
@@ -205,9 +212,13 @@ export function LiveSessionChat({
     let cancelled = false
     let ws: WebSocket | null = null
     setConnected(false)
+    shared.reset()
+    setWorking(false)
     setController(true)
     setError('')
-    setPendingPermission(null)
+    setRequests([])
+    setACP(undefined)
+    setACPError(false)
     setModels([])
     setModel('')
     setPermissionMode('')
@@ -224,22 +235,37 @@ export function LiveSessionChat({
       if (!cancelled) setConnected(true)
     }
     ws.onclose = () => {
-      if (!cancelled) setConnected(false)
+      if (!cancelled) { shared.lost(); setRequests([]); setConnected(false) }
     }
     ws.onerror = () => {
       if (!cancelled) setError(t('live.connectionFailed'))
     }
     ws.onmessage = (event) => {
+      if (cancelled) return
       let msg: WireMessage
       try {
         msg = JSON.parse(String(event.data)) as WireMessage
       } catch {
         return
       }
+      const dispatched = shared.receive(msg.type, msg.payload)
+      if (dispatched) setMessages(prev => [...prev, { id: nextID.current++, role: 'user', kind: 'text', text: dispatched.text }])
+      if (msg.type === 'acp-setting-error') {
+        setACPError(true)
+        return
+      }
       if (msg.type === 'keepalive') {
         const next = configFrom(msg.payload)
-        if (next.model) setModel(next.model)
-        if (next.models?.length) setModels(next.models)
+        const settings = readACPSettings(msg.payload?.acp_settings)
+        if (settings) {
+          setACP(settings)
+          setACPError(false)
+          setModel(next.model ?? '')
+          setModels(next.models ?? [])
+        } else {
+          if (next.model) setModel(next.model)
+          if (next.models?.length) setModels(next.models)
+        }
         if (next.permissionMode) setPermissionMode(next.permissionMode)
         if (next.sandboxMode) setSandboxMode(next.sandboxMode)
         return
@@ -268,7 +294,13 @@ export function LiveSessionChat({
         return
       }
       if (msg.type === 'turn-end') {
+        setRequests([])
         setWorking(false)
+        return
+      }
+      if (msg.type === 'activity') {
+        const item: ChatMessage = { id: nextID.current++, role: 'assistant', kind: 'activity', text: JSON.stringify(msg.payload ?? {}) }
+        setMessages(prev => mergeActivity(prev, item))
         return
       }
       if (msg.type === 'text') {
@@ -285,10 +317,15 @@ export function LiveSessionChat({
         })
         return
       }
+      if (msg.type === 'permission-cleared' || msg.type === 'permission-response') {
+        const id = msg.payload?.request_id
+        setRequests(list => list.filter(item => item.requestId !== id))
+        return
+      }
       if (msg.type === 'permission-request') {
         const requestId = String(msg.payload?.request_id ?? '')
         const summary = String(msg.payload?.summary ?? msg.payload?.tool ?? t('live.permissionRequest'))
-        setPendingPermission(requestId)
+        if (requestId) setRequests(list => list.some(r => r.requestId === requestId) ? list : [...list, { requestId: requestId, summary }])
         setMessages((prev) => [
           ...prev,
           { id: nextID.current++, role: 'permission', kind: 'permission', text: summary, requestId },
@@ -321,6 +358,12 @@ export function LiveSessionChat({
       return
     }
     if (!controller || !text || socket.current?.readyState !== WebSocket.OPEN) return
+    if (!controller || !shared.ready) return
+    if (shared.items) {
+      shared.add(socket.current, text)
+      closeCompletion()
+      return
+    }
     if (working) {
       setQueue((current) => [...current, text])
     } else {
@@ -414,12 +457,12 @@ export function LiveSessionChat({
 
   // Sends only the setting that changed; the keepalive that follows confirms it.
   const sendConfig = (payload: Record<string, unknown>) => {
-    if (socket.current?.readyState !== WebSocket.OPEN) return false
+    if (!controller || socket.current?.readyState !== WebSocket.OPEN) return false
     socket.current.send(JSON.stringify({ type: 'session-config', payload }))
     return true
   }
   const switchModel = (next: string) => {
-    if (next !== model && sendConfig({ model: next, apply_model: true })) setModel(next)
+    if (next !== model && sendConfig({ model: next, apply_model: true }) && !acp) setModel(next)
   }
   const switchPermission = (next: string) => {
     if (next !== permissionMode && sendConfig({ permission_mode: next })) setPermissionMode(next)
@@ -435,20 +478,26 @@ export function LiveSessionChat({
   const permissionChoices = PERMISSION_MODES[runtime ?? ''] ?? [permissionMode]
 
   useEffect(() => {
-    if (working || !controller || !connected || queue.length === 0) return
+    if (!shared.ready || working || !controller || !connected || queue.length === 0) return
     if (socket.current?.readyState !== WebSocket.OPEN) return
+    if (shared.items) {
+      // A resume draft still needs acknowledgement; do not flush it twice.
+      setInput(queue[0])
+      setQueue([])
+      shared.add(socket.current, queue[0])
+      return
+    }
     const [next, ...rest] = queue
     setQueue(rest)
     socket.current.send(JSON.stringify({ type: 'input', payload: { data: next } }))
-  }, [working, controller, connected, queue])
+  }, [working, controller, connected, queue, shared.ready, shared.items])
   const interrupt = () => {
     if (socket.current?.readyState !== WebSocket.OPEN) return
-    socket.current.send(JSON.stringify({ type: 'control', payload: { action: controller ? 'interrupt' : 'takeover' } }))
+    socket.current.send(JSON.stringify({ type: 'control', payload: { action: controller ? 'interrupt' : 'take' } }))
   }
   const respondPermission = (decision: 'approved' | 'denied') => {
-    if (!pendingPermission || socket.current?.readyState !== WebSocket.OPEN) return
-    socket.current.send(JSON.stringify({ type: 'permission-response', payload: { request_id: pendingPermission, decision } }))
-    setPendingPermission(null)
+    if (!controller || !permission || socket.current?.readyState !== WebSocket.OPEN) return
+    socket.current.send(JSON.stringify({ type: 'permission-response', payload: { request_id: permission.requestId, decision } }))
   }
 
   return (
@@ -500,18 +549,18 @@ export function LiveSessionChat({
             className="h-7"
             onClick={() =>
               socket.current?.readyState === WebSocket.OPEN &&
-              socket.current.send(JSON.stringify({ type: 'control', payload: { action: 'takeover' } }))
+              socket.current.send(JSON.stringify({ type: 'control', payload: { action: 'take' } }))
             }
           >
-            {t('live.takeover')}
+            {t('work.take')}
           </Button>
         </div>
       )}
 
-      {pendingPermission && (
+      {controller && permission && (
         <div className="flex items-center gap-2 border-t border-warn/30 bg-warn/10 px-3 py-2 text-[12px]">
           <ShieldQuestion className="h-4 w-4 text-warn" />
-          <span className="flex-1">{t('live.permissionPrompt')}</span>
+          <span className="flex-1">{permission.summary || t('live.permissionPrompt')}</span>
           <Button variant="primary" className="h-7" onClick={() => respondPermission('approved')}>
             {t('live.approve')}
           </Button>
@@ -521,6 +570,22 @@ export function LiveSessionChat({
         </div>
       )}
 
+      {shared.notice && <div role="status" className="px-3 text-xs text-muted">{t(shared.notice)}</div>}
+      {!!shared.items?.length && (
+        <div className="max-h-36 overflow-auto border-t border-line px-3 py-1 text-xs">
+          {shared.items.map(item => (
+            <div key={item.id} className="flex items-center gap-2 py-1">
+              <span className="text-muted">{t(labels[item.state])}</span>
+              <span className="min-w-0 flex-1 truncate" title={item.text}>{item.text}</span>
+              {connected && controller && item.state !== 'sending' && item.state !== 'running' && (
+                <button className="text-accent" onClick={() => shared.remove(socket.current, item)}>
+                  {t(item.state === 'queued' ? 'common.cancel' : 'live.qSkip')}
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
       {queue.length > 0 && (
         <div className="flex flex-wrap gap-1 border-t border-line px-3 pt-2">
           {queue.map((text, index) => (
@@ -538,6 +603,27 @@ export function LiveSessionChat({
               </button>
             </span>
           ))}
+        </div>
+      )}
+
+      {hostId && acpError && <p role="alert" className="px-3 py-1 text-xs text-err">{t('live.acpError')}</p>}
+      {hostId && !!acp?.length && (
+        <div className="flex max-h-28 flex-wrap gap-2 overflow-y-auto border-t border-line px-3 py-1">
+          {acp.map(setting => {
+            const name = setting.name || (setting.kind === 'mode' ? t('live.acpMode') : setting.id)
+            return (
+              <div key={`${setting.kind}:${setting.id}`} className="flex min-w-0 items-center gap-1 text-xs text-muted">
+                <span className="max-w-40 truncate" title={setting.description}>{name}</span>
+                <Picker compact className="max-w-52" ariaLabel={name} title={setting.description}
+                  disabled={!controller || !connected} value={setting.current} placeholder={setting.current}
+                  options={setting.options.map(choice => ({ value: choice.id, hint: choice.detail,
+                    label: acpLabel(setting, choice.id, t('live.acpOn'), t('live.acpOff')) }))}
+                  onChange={value => {
+                    if (value !== setting.current && sendConfig(acpSelection(setting, value))) setACPError(false)
+                  }} />
+              </div>
+            )
+          })}
         </div>
       )}
 
@@ -559,12 +645,12 @@ export function LiveSessionChat({
           onSubmit={send}
           inputRef={inputRef}
           onKeyDown={completionKeys}
-          canSend={(hostId ? connected && controller : Boolean(onResume) && !resuming) && Boolean(input.trim())}
+          canSend={(hostId ? connected && controller && shared.ready && shared.notice !== 'live.qSaving' : Boolean(onResume) && !resuming) && Boolean(input.trim())}
           placeholder={hostId ? t('live.inputHint') : t('live.inputPlaceholder')}
           sendTitle={working ? t('live.queue') : t('live.send')}
           // One button: stop while the agent works and nothing is typed,
           // otherwise send, which queues during a turn.
-          stop={hostId && working && !input.trim() ? { onClick: interrupt, title: t('live.interrupt') } : undefined}
+          stop={hostId && controller && working && !input.trim() ? { onClick: interrupt, title: t('live.interrupt') } : undefined}
           tools={
             <>
             {pickFiles && (
@@ -581,6 +667,7 @@ export function LiveSessionChat({
               <Picker
                 compact
                 value={model}
+                disabled={!connected || !controller}
                 ariaLabel={t('live.model')}
                 placeholder={t('live.defaultModel')}
                 options={(model && !models.some((item) => item.id === model) ? [{ id: model }, ...models] : models).map((item) => ({ value: item.id, label: item.title || item.id }))}
@@ -592,6 +679,7 @@ export function LiveSessionChat({
               <Picker
                 compact
                 value={permissionMode}
+                disabled={!connected || !controller}
                 ariaLabel={t('live.permissionMode')}
                 options={permissionChoices.map((value) => ({ value, label: modeLabel('permission', value) }))}
                 onChange={switchPermission}
@@ -602,6 +690,7 @@ export function LiveSessionChat({
               <Picker
                 compact
                 value={sandboxMode}
+                disabled={!connected || !controller}
                 ariaLabel={t('live.sandboxMode')}
                 options={SANDBOX_MODES.map((value) => ({ value, label: modeLabel('sandbox', value) }))}
                 onChange={switchSandbox}

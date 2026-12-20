@@ -212,7 +212,6 @@ function DeleteWorkspaceDialog({
           ['groups', contents.groups],
           ['automations', contents.automations],
           ['projects', contents.projects],
-          ['documents', contents.documents],
           ['skills', contents.skills],
         ] as const
       ).filter(([, n]) => n > 0)

@@ -1,3 +1,4 @@
+import { useWorkAlerts } from './work-overview'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -19,7 +20,6 @@ import {
   PinOff,
   Sparkles,
   Bell,
-  FileText,
   MessageSquare,
   LayoutDashboard,
   ScrollText,
@@ -406,8 +406,10 @@ export default function Layout() {
   const { data: attention } = useQuery({
     queryKey: ['attention', 'all', 'mine'],
     queryFn: () => api.attention('all', true),
+    refetchIntervalInBackground: true,
     refetchInterval: 15000,
   })
+  useWorkAlerts(attention?.items)
   const needsYou = attention?.items.length ?? 0
   const { data: notifications } = useQuery({
     queryKey: ['notifications', 'all', 'unread'],
@@ -703,7 +705,6 @@ function WorkspaceNav({ onNavigate, current = true }: { onNavigate?: () => void;
           { to: '/automations', label: t('nav.automations'), icon: Activity },
           { to: '/usage', label: t('nav.usage'), icon: ChartColumn },
           { to: '/runs', label: t('nav.runs'), icon: Activity },
-          { to: '/documents', label: t('nav.documents'), icon: FileText },
         ]}
       />
     </div>

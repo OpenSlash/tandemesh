@@ -31,6 +31,7 @@ paths:
         - { name: workspace, in: query, description: "Workspace id (default ws_default), or all", schema: { type: string } }
         - name: status
           in: query
+          description: A run status, or active for every run not yet finished (queued through finalizing)
           schema: { type: string }
         - { name: attention, in: query, description: Only runs waiting on a person, schema: { type: string, enum: ["1"] } }
         - { name: excludeRole, in: query, description: "Leave out runs of agents with this role, such as assistant", schema: { type: string } }
@@ -80,6 +81,21 @@ paths:
         "200": { description: JSON-RPC response or batch of responses }
         "202": { description: Only notifications were sent }
         "401": { description: Missing or wrong credentials }
+  /api/v1/mcp/docs:
+    post:
+      summary: Document tools for task runs (MCP)
+      description: |
+        The same MCP endpoint with only search_docs and fetch_doc. Task runs reach it
+        with a token scoped to their workspace's documents, which no other route accepts.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        "200": { description: JSON-RPC response }
+        "202": { description: Notification accepted }
+        "401": { description: Not signed in }
   /api/v1/me:
     get:
       summary: Who is signed in
@@ -911,13 +927,23 @@ paths:
       summary: Stream a terminal over a WebSocket
       description: |
         Upgrades to a WebSocket of JSON frames. The plane sends
-        `{"type":"terminal","terminal":TerminalSession}` first and on every
+        `{"type":"terminal","terminal":TerminalSession}` on attach and on every
         state or program status change, and `{"type":"output","seq":n,"data":s}`
-        for output after `after`, then for new output. The client sends
-        `{"type":"input","data":s}` and `{"type":"resize","cols":c,"rows":r}`.
+        in ascending sequence after `after`. Output produced while a viewer
+        catches up follows its earlier history. Use mode=auto to claim
+        control only if free or mode=watch to start read-only. The server sends
+        `{"type":"control","lease":n}` on grant and `{"type":"control"}` for
+        read-only viewers. Send `{"type":"takeover"}` to transfer control or
+        `{"type":"release","lease":n}` to give it up. Only the current socket's
+        `{"type":"input","lease":n,"data":s}` and
+        `{"type":"resize","lease":n,"cols":c,"rows":r}` apply. Stale writes
+        are ignored. Disconnect releases control without promoting viewers.
+        A legacy socket without mode can write without a lease only if it
+        acquired control at attach and has not been displaced.
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
         - { name: after, in: query, schema: { type: integer }, description: Last output sequence the client has }
+        - { name: mode, in: query, schema: { type: string, enum: [auto, watch] } }
       responses:
         "101": { description: Switching to the WebSocket }
         "404": { description: Terminal session not found }
@@ -927,7 +953,10 @@ paths:
       description: |
         agentd sends `{"type":"output","data":s}`; the plane sends input,
         resize and `{"type":"close"}` frames as they happen. Without it agentd
-        posts output and polls input over HTTP.
+        posts output and polls input over HTTP. A plane advertising the upgrade
+        header `X-Tandemesh-Terminal-Receipts: 1` accepts an optional canonical
+        ULID `receipt` on output frames and returns `{"type":"output-ack","receipt":id}`
+        after persistence. Retry an unconfirmed chunk with the same receipt.
       security: [{ machineToken: [] }]
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
@@ -935,12 +964,53 @@ paths:
         "101": { description: Switching to the WebSocket }
         "404": { description: Terminal session not found }
         "410": { description: Terminal session closed }
+  /api/v1/agentd/terminals/{id}/output:
+    post:
+      summary: Persist terminal output when its agent socket is unavailable
+      description: A supplied receipt deduplicates retries of the same chunk within this terminal.
+      security: [{ machineToken: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data]
+              properties:
+                data: { type: string }
+                receipt: { type: string, minLength: 26, maxLength: 26, description: Canonical ULID }
+      responses:
+        "200": { description: Stored or previously stored with this receipt }
+        "400": { description: Invalid output body or receipt }
+        "404": { description: Terminal session not found }
+  /api/v1/terminal-sessions/{id}/input:
+    post:
+      summary: Queue terminal input when no WebSocket viewer is attached
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data]
+              properties:
+                data: { type: string }
+      responses:
+        "200": { description: Queued }
+        "400": { description: Invalid body }
+        "404": { description: Terminal session not found }
+        "409": { description: Use the controlling socket (E_TERMINAL_VIEWER) }
+        "410": { description: Terminal session ended }
   /api/v1/terminal-sessions/{id}/resize:
     post:
       summary: Resize a terminal's screen to fit its viewer
       description: |
-        agentd applies the size with its next input poll. With several viewers
-        the last resize wins.
+        For clients without an attached WebSocket viewer only. An attached
+        controller sends resize frames over its socket.
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
       requestBody:
@@ -956,6 +1026,7 @@ paths:
       responses:
         "200": { description: Recorded }
         "400": { description: Size out of range (E_SIZE) }
+        "409": { description: Use the controlling socket (E_TERMINAL_VIEWER) }
         "404": { description: Terminal session not found }
   /api/v1/terminal-sessions/{id}/status/seen:
     post:
@@ -1144,7 +1215,7 @@ paths:
         "404": { description: Workspace not found }
     delete:
       summary: Delete a stopped workspace and everything in it (admins)
-      description: Deletes the workspace's local tasks, runs, agents, groups, automations, project bindings, documents and skills. Agents also used by another workspace move there. Work on the platforms, connections, credentials and machines are untouched; worktree folders on machines are not removed.
+      description: Deletes the workspace's local tasks, runs, agents, groups, automations, project bindings and skills. Agents also used by another workspace move there. Work on the platforms, connections, credentials and machines are untouched; worktree folders on machines are not removed.
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
         - { name: confirm, in: query, required: true, schema: { type: string }, description: The workspace name }
@@ -1190,7 +1261,6 @@ paths:
                   groups: { type: integer }
                   automations: { type: integer }
                   projects: { type: integer }
-                  documents: { type: integer }
                   skills: { type: integer }
         "404": { description: Workspace not found }
   /api/v1/bindings/{id}/states:
@@ -1267,6 +1337,77 @@ paths:
       responses:
         "200": { description: Recorded }
         "404": { description: No running job with this id for this machine }
+  /api/v1/conversations/{id}/changes:
+    get:
+      summary: Inspect the conversation launch folder on its execution machine
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: file, in: query, description: Exact path from the changed files list for a tracked patch, schema: { type: string } }
+      responses:
+        "200":
+          description: Live folder changes, not attributed to the session
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DirectChanges" }
+        "400": { description: Invalid path }
+        "403": { description: Workspace access denied or terminal disabled }
+        "404": { description: Session not found }
+        "409": { description: Offline machine or outdated agentd }
+        "422": { description: Git or folder unavailable }
+        "429": { description: Too many outstanding requests on this machine }
+        "504": { description: Machine did not answer in time }
+  /api/v1/terminal-sessions/{id}/changes:
+    get:
+      summary: Inspect the terminal launch folder on its execution machine
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: file, in: query, description: Exact path from the changed files list for a tracked patch, schema: { type: string } }
+      responses:
+        "200":
+          description: Live folder changes, not attributed to the session
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DirectChanges" }
+        "400": { description: Invalid path }
+        "403": { description: Workspace access denied or terminal disabled }
+        "404": { description: Session not found }
+        "409": { description: Offline machine or outdated agentd }
+        "422": { description: Git or folder unavailable }
+        "429": { description: Too many outstanding requests on this machine }
+        "504": { description: Machine did not answer in time }
+  /api/v1/conversations/worktree:
+    post:
+      summary: Start a new Direct conversation in a separate Git worktree
+      description: Creates a sibling checkout from committed HEAD on the selected machine. Cannot import history. Never falls back to the original directory. Worktrees are kept even after startup failure or close.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [workspaceId, machineId, runtimeId, cwd]
+              properties:
+                workspaceId: { type: string }
+                machineId: { type: string }
+                runtimeId: { type: string }
+                transport: { type: string, enum: [auto, native, acp], default: auto }
+                sandboxMode: { type: string }
+                title: { type: string }
+                cwd: { type: string, description: Absolute path of the source checkout or a committed subdirectory }
+      responses:
+        "202":
+          description: Conversation connected in the new checkout
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  cwd: { type: string }
+                  transport: { type: string, enum: [native, acp] }
+        "400": { description: Missing folder or unsupported conversation settings }
+        "409": { description: Machine offline or outdated }
+        "502": { description: Worktree creation or agent startup failed }
+        "504": { description: No worktree receipt. Check git worktree list before retrying. }
   /api/v1/conversations:
     get:
       summary: List conversations, newest first
@@ -1315,6 +1456,7 @@ paths:
                 runtimeId: { type: string }
                 transport: { type: string, enum: [auto, native, acp], default: auto, description: "Auto prefers native for new sessions. Shells use terminal-sessions instead." }
                 backendSessionId: { type: string, description: An existing session ID for this transport }
+                sandboxMode: { type: string, description: For runtimes with native support this requires native transport. ACP selection including Auto fallback returns 400. }
                 title: { type: string }
                 cwd: { type: string }
       responses:
@@ -1369,13 +1511,54 @@ paths:
         "200": { description: The folder's subfolders, or the roots when path is empty }
         "400": { description: Not a folder }
         "409": { description: Machine offline, or its agentd is too old }
+  /api/v1/live/hosts/{id}/ws:
+    get:
+      summary: Attach to a live host (WebSocket)
+      description: |
+        A newly attached viewer receives outstanding permission-request frames in order.
+        Only the controller can send permission-response with a live request_id and
+        decision approved or denied. A forwarded decision broadcasts permission-cleared
+        with that request_id. Turn end clears outstanding requests. Control action
+        take changes the controller without interrupting the turn.
+        Bound Direct hosts send `direct-queue` before the initial lease and on changes.
+        Its payload contains items [{id,text,state}] in FIFO order, optional ack (accepted
+        mutation id) and dispatch (input entering the transcript). States are queued,
+        sending, running, failed and uncertain. The controller can send a control frame
+        with payload {action: queue, operation: add|cancel|dismiss, id, text?, state?}.
+        For add use a unique id (1-80 ASCII letters, digits, hyphen or underscore) and
+        text up to 64 KiB, with at most 24 outstanding inputs. Cancel only queued items.
+        Dismiss explicitly skips a failed or uncertain item matching state. Check the
+        queue before resubmitting after disconnect or E_QUEUE. Hosts without an initial
+        snapshot only support the legacy input protocol.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "101": { description: Live client connected }
   /api/v1/agentd/live/tunnel:
     get:
       summary: Relay a live conversation's session (daemon only, WebSocket)
       description: |
+        On the live socket, a catalog keepalive may include `payload.acp_settings`:
+        a full array (empty clears, missing preserves) of {kind: mode|select|boolean,
+        id, current, options: [{id, title?, detail?}], name?, description?, category?}.
+        IDs and current values are strings, including "true" and "false".
+        A controller sends a `session-config` frame with just
+        `payload.acp_setting: {kind, id, value}` using an advertised option ID.
+        Without an active lease, an ACP selection is rejected (E_LEASE).
+        An admitted selection is forwarded before a handoff; confirmation
+        may arrive after the handoff. Settings are never queued for a later lease.
+        The next catalog is authoritative. `acp-setting-error` indicates failure
+        to confirm the selection. Models still use the existing model field.
         A live session started by agentd for a live-start job keeps this
         WebSocket open; clients attach through /api/v1/live/hosts/{id}/ws.
         The session must belong to the authenticated machine.
+        Machine-only `activity` frames carry display snapshots in `payload`.
+        `id` (26 characters) identifies one card within a conversation. Only a
+        larger integer `revision` replaces it. `source`: native, acp or codex.
+        `kind`: tool or test (title, status, optional integer exitCode), or plan
+        (up to 64 steps with text and status; omitted steps clear the plan).
+        Status: pending, started, completed, failed, returned (no verdict) or
+        unknown. In history, kind=activity stores the payload as JSON in text.
       security: [{ machineToken: [] }]
       parameters:
         - { name: host_id, in: query, required: true, schema: { type: string } }
@@ -1412,6 +1595,13 @@ paths:
                 webhookSecret:
                   type: string
                   description: The secret webhooks are verified with, for a webhook added on the platform by hand. Empty keeps the stored one; it is never returned.
+                settings:
+                  type: object
+                  additionalProperties: { type: string }
+                  description: |
+                    Connection settings the provider declares (its manifest's settings),
+                    such as writeParent (where agents write; a link) and writeAuto
+                    ("true" writes without asking). An empty value clears one.
       responses:
         "200": { description: The updated connection }
         "400": { description: A field the provider does not declare }
@@ -2191,24 +2381,110 @@ paths:
                   auditLogs: { type: array, items: { type: object } }
                   nextCursor: { $ref: "#/components/schemas/NextCursor" }
         "400": { description: Invalid cursor }
-  /api/v1/documents:
+  /api/v1/context/search:
     get:
-      summary: List documents, newest first
+      summary: Search the documents a workspace can read
+      description: |
+        Asks every connected document platform (Notion, Outline, Feishu and others) the
+        workspace may read: connections bound to it, or bound to no workspace. Each uses its
+        own credential. A platform that fails is listed in errors; the others still answer.
       parameters:
-        - { name: workspaceId, in: query, required: true, schema: { type: string } }
-        - { $ref: "#/components/parameters/Limit" }
-        - { $ref: "#/components/parameters/Cursor" }
+        - { name: q, in: query, required: true, schema: { type: string } }
+        - { name: workspace, in: query, schema: { type: string }, description: Workspace id (default ws_default) }
+        - { name: provider, in: query, schema: { type: string }, description: Only this platform }
+        - { name: limit, in: query, schema: { type: integer }, description: Results per platform }
       responses:
         "200":
-          description: Documents
+          description: Results with their source, and the platforms that failed
           content:
             application/json:
               schema:
                 type: object
                 properties:
-                  documents: { type: array, items: { type: object } }
-                  nextCursor: { $ref: "#/components/schemas/NextCursor" }
-        "400": { description: Invalid cursor }
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string }
+                        title: { type: string }
+                        url: { type: string }
+                        snippet: { type: string }
+                        provider: { type: string }
+                        connectionId: { type: string }
+                        source: { type: string, description: The connection's name }
+                  errors:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        provider: { type: string }
+                        connectionId: { type: string }
+                        error: { type: string }
+  /api/v1/context/fetch:
+    get:
+      summary: Read one document by its link
+      description: The link goes to the connection that owns it. An id needs connection.
+      parameters:
+        - { name: url, in: query, schema: { type: string }, description: The document's link }
+        - { name: id, in: query, schema: { type: string }, description: The document's id on its platform; needs connection }
+        - { name: connection, in: query, schema: { type: string } }
+        - { name: workspace, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: The document's text and where it came from
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  title: { type: string }
+                  url: { type: string }
+                  text: { type: string }
+                  updatedAt: { type: string }
+                  provider: { type: string }
+                  connectionId: { type: string }
+                  source: { type: string }
+        "404": { description: No connected document platform reads this link }
+        "502": { description: The platform failed }
+  /api/v1/context/write:
+    post:
+      summary: Write a document on a connected platform
+      description: |
+        Creates a document where the connection says agents write (writeParent), or
+        adds a section at the end of one of its documents. Nothing is replaced or
+        removed. A task run's write waits for a person's approval (tool write_doc)
+        unless the connection's writeAuto is "true"; it is written once approved.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action, markdown]
+              properties:
+                action: { type: string, enum: [create, append] }
+                title: { type: string, description: Required to create }
+                markdown: { type: string, description: Up to 200 KB }
+                url: { type: string, description: The document to append to }
+                provider: { type: string, description: Which platform, when several take writes }
+                connection: { type: string }
+                workspace: { type: string }
+      responses:
+        "200":
+          description: The write, written or waiting for approval
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: { type: string }
+                  status: { type: string, enum: [pending_approval, written, failed] }
+                  approvalId: { type: string }
+                  url: { type: string }
+                  error: { type: string }
+        "400": { description: A missing or invalid field }
+        "409": { description: No document platform here lets agents write }
   /api/v1/skills:
     post:
       summary: Create a skill, or replace the one of its name
@@ -2406,8 +2682,11 @@ paths:
       description: |
         Derived from pending approvals, pending agent questions and unread
         failure notifications. Repeated failures of one automation are one
-        item with a count; its next success closes it.
+        item with a count; its next success closes it. With direct=1, also
+        include live Direct requests and paused queues, one per conversation and reason.
+        Terminal hints older than five minutes are omitted from items in this view.
       parameters:
+        - { name: direct, in: query, schema: { type: string, enum: ["1"] } }
         - { name: workspace, in: query, description: "Workspace id, or all (default)", schema: { type: string } }
         - { name: mine, in: query, description: Only items owned by the caller or by no one, schema: { type: string, enum: ["1"] } }
       responses:
@@ -2418,6 +2697,7 @@ paths:
               schema:
                 type: object
                 properties:
+                  work: { type: array, description: Only with direct=1, items: { $ref: "#/components/schemas/WorkState" } }
                   items: { type: array, items: { $ref: "#/components/schemas/AttentionItem" } }
 components:
   parameters:
@@ -2465,9 +2745,24 @@ components:
       type: object
       description: Why a run or session waits on a person; absent when nothing waits.
       properties:
-        reason: { type: string, enum: [approval, question, interrupted, failed, terminal, confirm] }
+        reason: { type: string, enum: [approval, question, interrupted, failed, terminal, confirm, direct, paused] }
         since: { type: string, format: date-time }
         ref: { type: string, description: "Approval, question or notification id; the run id when interrupted; terminal id and record id for terminal" }
+    WorkState:
+      type: object
+      required: [id, workspaceId, machineId, folder, title, kind, online, state, source, updatedAt, stale]
+      properties:
+        id: { type: string }
+        workspaceId: { type: string }
+        machineId: { type: string }
+        folder: { type: string }
+        title: { type: string }
+        kind: { type: string, enum: [conversation, terminal] }
+        online: { type: boolean, description: Live tunnel connected }
+        state: { type: string, enum: [starting, working, waiting, input, idle, completed, failed, paused, unknown] }
+        source: { type: string, description: "Plane observation, transport, queue or OSC 7501 hint" }
+        updatedAt: { type: string, format: date-time }
+        stale: { type: boolean }
     AttentionItem:
       allOf:
         - { $ref: "#/components/schemas/Attention" }
@@ -2481,6 +2776,7 @@ components:
             title: { type: string }
             owner: { type: string, description: Who is asked; empty is anyone in the workspace }
             count: { type: integer, description: Failures in a row, for a folded automation item }
+            conversationId: { type: string, description: Direct conversation for direct and paused items }
             terminalId: { type: string, description: For terminal items; answered in the terminal, not through the plane }
             kind: { type: string, enum: [permission, question, auth], description: What a terminal program waits for }
     ProgramStatus:
@@ -2890,6 +3186,10 @@ components:
             A chat connection's long connection (Slack Socket Mode, Feishu's
             persistent connection) for card buttons: "connected" or the last
             error. Absent when the connection holds none.
+        settings:
+          type: object
+          additionalProperties: { type: string }
+          description: The connection's own settings, as its provider declares them. Never secrets.
     Provider:
       type: object
       properties:
@@ -3018,12 +3318,38 @@ components:
         registryId: { type: string }
         registryVersion: { type: string }
         loadSession: { type: boolean, description: "Whether the agent can continue an earlier session, so interrupted runs resume; absent when not probed" }
+    DirectChanges:
+      type: object
+      required: [cwd, repository, files]
+      properties:
+        cwd: { type: string }
+        repository: { type: boolean }
+        branch: { type: string, description: Absent on detached HEAD }
+        head: { type: string, description: Commit ID if present }
+        truncated: { type: boolean, description: Not all files could be listed }
+        files:
+          type: array
+          items:
+            type: object
+            required: [path, status]
+            properties:
+              path: { type: string, description: Relative to cwd }
+              status: { type: string, description: "Git porcelain v2 XY or ?? for untracked" }
+        patch:
+          type: object
+          description: Absent for missing or untracked files
+          required: [path, staged, unstaged, truncated]
+          properties:
+            path: { type: string }
+            staged: { type: string, description: HEAD (or empty tree) to index }
+            unstaged: { type: string, description: Index to working tree }
+            truncated: { type: boolean }
     MachineJob:
       type: object
       properties:
         id: { type: string }
         machineId: { type: string }
-        kind: { type: string, enum: [runtime-check, acp-install, acp-uninstall, agentd-upgrade, live-start, live-stop, list-dirs] }
+        kind: { type: string, enum: [runtime-check, acp-install, acp-uninstall, agentd-upgrade, live-start, live-stop, list-dirs, direct-changes, direct-worktree] }
         payload: { type: object }
         status: { type: string, enum: [pending, running, done, failed] }
         result: { type: object }

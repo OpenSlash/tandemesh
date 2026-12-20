@@ -15,6 +15,15 @@ import (
 // mcpServer is the plane's tool set; tools run as the caller (see mcpCaller).
 var mcpServer = &mcp.Server{Name: brand.Name, Tools: mcp.Tools()}
 
+// docsMCPServer is the document tools alone, for task runs.
+var docsMCPServer = &mcp.Server{Name: brand.Name + " docs", Tools: mcp.DocTools()}
+
+func (s *Server) serveDocsMCP(w http.ResponseWriter, r *http.Request) {
+	srv := *docsMCPServer
+	srv.Version = Version
+	srv.ServeHTTP(w, r, &mcpCaller{root: s.root, outer: r})
+}
+
 func (s *Server) serveMCP(w http.ResponseWriter, r *http.Request) {
 	srv := *mcpServer
 	srv.Version = Version

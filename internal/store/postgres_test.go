@@ -26,6 +26,10 @@ func TestPostgresStore(t *testing.T) {
 	if err := st.Migrate(ctx); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
+	if _, err := st.TerminalOutputSince(ctx, "term_pg_none", 0); err != nil {
+		t.Fatalf("unpaged terminal output: %v", err)
+	}
+	checkActivityRevision(t, st, "conv_pg_"+time.Now().Format("20060102150405.000000"))
 
 	id := "run_pg_" + time.Now().Format("20060102150405.000000")
 	run := &domain.Run{

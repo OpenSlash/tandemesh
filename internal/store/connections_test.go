@@ -76,3 +76,26 @@ func TestDeleteConnectionRemovesItsBindings(t *testing.T) {
 		t.Fatalf("orphaned bindings survived migrate: %+v", left)
 	}
 }
+
+// Settings survive code that saves a connection rebuilt without them, and
+// an emptied set stays empty.
+func TestConnectionSettingsPersist(t *testing.T) {
+	st := testStore(t)
+	ctx := t.Context()
+	c := &domain.Connection{ID: "conn_doc", Provider: "outline", Name: "Wiki", Enabled: true, Settings: map[string]string{"writeParent": "https://wiki.test/collection/eng"}}
+	if err := st.UpsertConnection(ctx, c); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpsertConnection(ctx, &domain.Connection{ID: "conn_doc", Provider: "outline", Name: "Wiki", Enabled: true}); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := st.GetConnection(ctx, "conn_doc")
+	if got.Settings["writeParent"] != "https://wiki.test/collection/eng" {
+		t.Fatalf("settings = %v", got.Settings)
+	}
+	got.Settings = map[string]string{}
+	_ = st.UpsertConnection(ctx, got)
+	if again, _ := st.GetConnection(ctx, "conn_doc"); len(again.Settings) != 0 {
+		t.Fatalf("cleared settings = %v", again.Settings)
+	}
+}

@@ -338,8 +338,31 @@ CREATE TABLE IF NOT EXISTS connections (
     last_callback_at_ms    INTEGER,
     enabled                INTEGER NOT NULL DEFAULT 1,
     created_at_ms          INTEGER NOT NULL,
-    updated_at_ms          INTEGER NOT NULL
+    updated_at_ms          INTEGER NOT NULL,
+    settings               TEXT NOT NULL DEFAULT ''
 );
+
+-- What agents wrote to document platforms, or asked to: the run's record,
+-- not a copy the platform answers to.
+CREATE TABLE IF NOT EXISTS doc_writes (
+    id             TEXT PRIMARY KEY,
+    workspace_id   TEXT NOT NULL,
+    run_id         TEXT NOT NULL DEFAULT '',
+    connection_id  TEXT NOT NULL,
+    provider       TEXT NOT NULL,
+    action         TEXT NOT NULL,
+    target         TEXT NOT NULL DEFAULT '',
+    title          TEXT NOT NULL DEFAULT '',
+    body           TEXT NOT NULL,
+    status         TEXT NOT NULL,
+    approval_id    TEXT NOT NULL DEFAULT '',
+    url            TEXT NOT NULL DEFAULT '',
+    error          TEXT NOT NULL DEFAULT '',
+    created_at_ms  INTEGER NOT NULL,
+    updated_at_ms  INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS doc_writes_approval_idx ON doc_writes(approval_id);
+CREATE INDEX IF NOT EXISTS doc_writes_run_idx ON doc_writes(run_id);
 
 -- A connection is global: one per platform account scope.
 CREATE UNIQUE INDEX IF NOT EXISTS connections_identity_idx
@@ -592,18 +615,6 @@ CREATE TABLE IF NOT EXISTS notifications (
 
 CREATE INDEX IF NOT EXISTS notifications_workspace_idx ON notifications(workspace_id, read_at_ms, created_at_ms);
 
-CREATE TABLE IF NOT EXISTS documents (
-    id            TEXT PRIMARY KEY,
-    workspace_id  TEXT NOT NULL DEFAULT '',
-    title         TEXT NOT NULL DEFAULT '',
-    body          TEXT NOT NULL DEFAULT '',
-    tags          TEXT NOT NULL DEFAULT '[]',
-    created_by    TEXT NOT NULL DEFAULT '',
-    created_at_ms INTEGER NOT NULL DEFAULT 0,
-    updated_at_ms INTEGER NOT NULL DEFAULT 0
-);
-
-CREATE INDEX IF NOT EXISTS documents_workspace_idx ON documents(workspace_id, updated_at_ms);
 
 CREATE TABLE IF NOT EXISTS audit_logs (
     id            TEXT PRIMARY KEY,

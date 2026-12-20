@@ -91,6 +91,13 @@ See [Platforms](integrations.md) for what each platform supports and its setup s
 
 ## When a run needs you
 
+While agents are at work, their faces sit in the top bar beside the workspace switcher, for
+every workspace: an arc turns around each one at work, and one waiting for approval glows
+amber. Click them for the list, grouped into waiting for you, running and queued. A running
+agent shows the last thing it said or did; an approval can be granted or denied right there;
+each row opens the run's task, switching workspace if needed. Nothing shows while no agent
+runs.
+
 Agents often run with nobody watching. **Needs you** in the sidebar lists everything waiting on
 you, oldest first: tool calls to approve, questions an agent asked, group plans to approve,
 groups that stopped without finishing, failed runs you have not looked at, and runs that lost
@@ -186,7 +193,7 @@ listed too; a workspace skill wins over a local one with the same name.
 pauses its syncing, webhooks and automations; everything in it is kept. Stopped workspaces are
 listed under **Stopped**, where **Restore** brings one back and **Delete…** removes it for good:
 the dialog counts what goes with it and asks for the workspace's name. Deleting removes the
-workspace's tasks, runs, agents, groups, automations, project bindings, documents and skills from
+workspace's tasks, runs, agents, groups, automations, project bindings and skills from
 Tandemesh. Issues, pull requests and comments on the platforms are untouched, connections and
 machines stay, and an agent also used by another workspace moves there. Worktree folders on
 machines are not removed. The default workspace and the last open one cannot be stopped, and a

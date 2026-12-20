@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"time"
 
@@ -39,10 +40,20 @@ func (s *Store) UpsertConnection(ctx context.Context, c *domain.Connection) erro
 	if c.LastCallbackAt != nil {
 		callback = ms(*c.LastCallbackAt)
 	}
+	// Nil settings keep the stored ones: code that rebuilds a connection
+	// from its parts must not wipe them.
+	settings := ""
+	if c.Settings != nil {
+		raw, err := json.Marshal(c.Settings)
+		if err != nil {
+			return fmt.Errorf("connection settings: %w", err)
+		}
+		settings = string(raw)
+	}
 	_, err := s.db.ExecContext(ctx, `INSERT INTO connections
 		(id, provider, name, status, auth_method, sync_direction, instance, base_url, account_login,
-		 execution_mode, runner_machine_id, token_expires_at_ms, last_callback_at_ms, enabled, created_at_ms, updated_at_ms)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+		 execution_mode, runner_machine_id, token_expires_at_ms, last_callback_at_ms, enabled, created_at_ms, updated_at_ms, settings)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 		ON CONFLICT(id) DO UPDATE SET
 			provider = excluded.provider, name = excluded.name, status = excluded.status,
 			auth_method = excluded.auth_method, sync_direction = excluded.sync_direction,
@@ -50,9 +61,10 @@ func (s *Store) UpsertConnection(ctx context.Context, c *domain.Connection) erro
 			account_login = excluded.account_login, execution_mode = excluded.execution_mode,
 			runner_machine_id = excluded.runner_machine_id, token_expires_at_ms = excluded.token_expires_at_ms,
 			last_callback_at_ms = excluded.last_callback_at_ms,
-			enabled = excluded.enabled, updated_at_ms = excluded.updated_at_ms`,
+			enabled = excluded.enabled, updated_at_ms = excluded.updated_at_ms,
+			settings = CASE WHEN excluded.settings = '' THEN connections.settings ELSE excluded.settings END`,
 		c.ID, c.Provider, c.Name, c.Status, c.AuthMethod, c.SyncDirection, c.Instance, c.BaseURL,
-		c.AccountLogin, c.ExecutionMode, c.RunnerMachineID, expires, callback, enabled, ms(c.CreatedAt), ms(c.UpdatedAt))
+		c.AccountLogin, c.ExecutionMode, c.RunnerMachineID, expires, callback, enabled, ms(c.CreatedAt), ms(c.UpdatedAt), settings)
 	return err
 }
 
@@ -151,7 +163,7 @@ func (s *Store) SetConnectionStatus(ctx context.Context, id, status string) erro
 
 const connectionColumns = `SELECT id, provider, name, status, auth_method, sync_direction, instance, base_url,
 	account_login, execution_mode, runner_machine_id, token_expires_at_ms, last_callback_at_ms, enabled,
-	created_at_ms, updated_at_ms`
+	created_at_ms, updated_at_ms, settings`
 
 func scanConnection(sc interface{ Scan(...any) error }) (*domain.Connection, error) {
 	var (
@@ -161,11 +173,17 @@ func scanConnection(sc interface{ Scan(...any) error }) (*domain.Connection, err
 		enabled  int
 		created  int64
 		updated  int64
+		settings string
 	)
 	if err := sc.Scan(&c.ID, &c.Provider, &c.Name, &c.Status, &c.AuthMethod, &c.SyncDirection,
 		&c.Instance, &c.BaseURL, &c.AccountLogin, &c.ExecutionMode, &c.RunnerMachineID,
-		&expires, &callback, &enabled, &created, &updated); err != nil {
+		&expires, &callback, &enabled, &created, &updated, &settings); err != nil {
 		return nil, err
+	}
+	if settings != "" {
+		if err := json.Unmarshal([]byte(settings), &c.Settings); err != nil {
+			return nil, fmt.Errorf("connection %s settings: %w", c.ID, err)
+		}
 	}
 	c.TokenExpiresAt = fromNull(expires)
 	c.LastCallbackAt = fromNull(callback)

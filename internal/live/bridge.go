@@ -41,8 +41,9 @@ type Config struct {
 // Bridge owns one local agent session and fans protocol messages out to
 // connected clients.
 type Bridge struct {
-	cfg Config
-	log *slog.Logger
+	cfg      Config
+	activity activityTracker
+	log      *slog.Logger
 
 	mu        sync.Mutex
 	session   remote.Session
@@ -92,6 +93,7 @@ func (b *Bridge) Start(ctx context.Context) error {
 		session = terminal
 	case strings.EqualFold(b.cfg.Transport, "acp"):
 		client := remote.NewACPSession()
+		b.observeActivity(client)
 		id, err = client.Start(remote.ACPConfig{
 			Command:    b.cfg.Command,
 			Args:       b.cfg.Args,
@@ -101,6 +103,7 @@ func (b *Bridge) Start(ctx context.Context) error {
 		session = client
 	default:
 		service := remote.NewService()
+		b.observeActivity(service)
 		id, err = service.StartLocal(&remote.Config{
 			Command:          b.cfg.Command,
 			WorkingDir:       b.cfg.WorkingDir,
@@ -153,6 +156,11 @@ func (b *Bridge) startKeepalive(session remote.Session) protocol.Message {
 }
 
 func (b *Bridge) broadcast(msg protocol.Message) error {
+	b.nativeActivity(msg)
+	return b.relay(msg)
+}
+
+func (b *Bridge) relay(msg protocol.Message) error {
 	data, err := json.Marshal(msg)
 	if err != nil {
 		return err
@@ -419,11 +427,7 @@ func (b *Bridge) handleClientMessage(msg protocol.Message) error {
 		b.reply(protocol.Message{Type: protocol.TypeListDirResponse, Payload: b.listDir(payload)})
 		return nil
 	case protocol.TypeSessionConfig:
-		var payload protocol.SessionConfigPayload
-		if err := json.Unmarshal(raw, &payload); err != nil {
-			return err
-		}
-		return b.applyConfig(payload)
+		return b.sessionConfig(raw)
 	default:
 		return nil
 	}

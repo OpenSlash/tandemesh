@@ -35,7 +35,27 @@ type Claims struct {
 	User      string `json:"u"`
 	SessionID string `json:"s,omitempty"`
 	RunID     string `json:"r,omitempty"`
+	// Scope narrows a token: ScopeDocs reads documents of Workspace and
+	// nothing else. Empty is the assistant's full reach.
+	Scope     string `json:"sc,omitempty"`
+	Workspace string `json:"w,omitempty"`
 	ExpiresMs int64  `json:"e"`
+}
+
+// ScopeDocs is the scope of the token a task run gets for reading the
+// documents its workspace can reach.
+const ScopeDocs = "docs"
+
+// DocsMCPPath serves only the document tools, for task runs.
+const DocsMCPPath = "/api/v1/mcp/docs"
+
+// DocsMCPServer is the document tools' MCP server as a task run gets it.
+func DocsMCPServer(token string) agent.MCPServer {
+	return agent.MCPServer{
+		Name:    "tandemesh-docs",
+		URL:     DocsMCPPath,
+		Headers: map[string]string{"Authorization": "Bearer " + token},
+	}
 }
 
 // Issue signs claims valid for ttl from now.

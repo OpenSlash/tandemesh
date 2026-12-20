@@ -42,7 +42,9 @@ func New() *integration.Integration {
 			ConfigFields: []integration.ConfigField{
 				{Key: "token", LabelKey: "providers.token", Type: "password", Required: true, Secret: true},
 				{Key: "baseUrl", LabelKey: "providers.baseUrl", Type: "url", Placeholder: "https://api.notion.com", Advanced: true},
-			}},
+			},
+			Settings: integration.WriteSettings(),
+		},
 		Docs:  a,
 		Probe: a,
 	}
@@ -278,4 +280,20 @@ func pageID(value string) string {
 		return last[len(last)-32:]
 	}
 	return last
+}
+
+// OwnsLink implements integration.DocLinks: pages live on notion.so, and on
+// notion.site when published.
+func (a *Adapter) OwnsLink(_ integration.Credential, link string) bool {
+	u, err := url.Parse(link)
+	if err != nil {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	for _, domain := range []string{"notion.so", "notion.site"} {
+		if host == domain || strings.HasSuffix(host, "."+domain) {
+			return true
+		}
+	}
+	return false
 }
