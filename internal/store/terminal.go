@@ -154,14 +154,41 @@ func (s *Store) SetTerminalSize(ctx context.Context, id string, cols, rows int) 
 
 // AppendTerminalOutput stores one output chunk and returns its sequence.
 func (s *Store) AppendTerminalOutput(ctx context.Context, terminalID, data string) (int, error) {
+	seq, _, err := s.AppendTerminalOutputOnce(ctx, terminalID, data, "")
+	return seq, err
+}
+
+// AppendTerminalOutputOnce scopes a retry receipt to this terminal. The
+// existing event is the receipt: a lost acknowledgment needs no second log.
+// Callers serialize output for the terminal, including the viewer broadcast.
+func (s *Store) AppendTerminalOutputOnce(ctx context.Context, terminalID, data, receipt string) (int, bool, error) {
 	var seq int
 	if err := s.db.QueryRowContext(ctx, `SELECT COALESCE(MAX(seq),0)+1 FROM terminal_events WHERE terminal_id = ?`, terminalID).Scan(&seq); err != nil {
-		return 0, err
+		return 0, false, err
 	}
 	id := "tev_" + ulid.Make().String()
-	_, err := s.db.ExecContext(ctx, `INSERT INTO terminal_events (id, terminal_id, seq, data, created_at_ms) VALUES (?,?,?,?,?)`,
+	if receipt != "" {
+		id = "tev_" + terminalID + "_" + receipt
+	}
+	res, err := s.db.ExecContext(ctx, `INSERT INTO terminal_events (id, terminal_id, seq, data, created_at_ms) VALUES (?,?,?,?,?) ON CONFLICT(id) DO NOTHING`,
 		id, terminalID, seq, data, ms(time.Now().UTC()))
-	return seq, err
+	if err != nil {
+		return 0, false, err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return 0, false, err
+	}
+	if n == 0 {
+		var existing string
+		if err := s.db.QueryRowContext(ctx, `SELECT seq, data FROM terminal_events WHERE id = ? AND terminal_id = ?`, id, terminalID).Scan(&seq, &existing); err != nil {
+			return 0, false, err
+		}
+		if existing != data {
+			return 0, false, fmt.Errorf("terminal output receipt reused with different data")
+		}
+	}
+	return seq, n != 0, nil
 }
 
 // TerminalOutputSince returns output chunks after a sequence.

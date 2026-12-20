@@ -140,7 +140,10 @@ conversation's **Terminal** button opens a shell beside it, in the conversation'
 
 Shells outlive agentd. A restart, an upgrade, agentd crashing or the desktop app relaunching
 to install an update leaves them running, with the programs in them; when agentd is back, the
-terminal carries on and shows what was printed meanwhile. Each shell keeps its last 1 MiB of
+terminal carries on and shows what was printed meanwhile. With an updated plane and
+agentd, output is also retried after a plane outage using a stored receipt, so a lost
+acknowledgment does not repeat the chunk. Input is not automatically resent; check the
+shell before repeating a command. Each shell keeps its last 1 MiB of
 output for that (16 MiB for all of a machine's shells); after a longer gap the terminal says
 some output is missing. Quitting the desktop app ends every shell, and so does
 `tandemesh-agentd stop-terminals`. A reboot ends them too. A shell keeps the environment it
