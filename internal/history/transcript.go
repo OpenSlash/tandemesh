@@ -26,6 +26,15 @@ func TranscriptForSession(home, agent, sessionID string, limit int) ([]Transcrip
 			return readDSHTranscript(path, limit)
 		}
 	}
+	// Claude and Codex name their files after the session, so a scan cannot
+	// find what the name does not, and scanning every session on the host
+	// took minutes on large histories.
+	if path, known := sessionFile(home, agent, sessionID); known {
+		if path == "" {
+			return nil, nil
+		}
+		return readTranscript(agent, path, limit)
+	}
 	entries, err := Scan(home, 500)
 	if err != nil {
 		return nil, err
@@ -43,6 +52,28 @@ func TranscriptForSession(home, agent, sessionID string, limit int) ([]Transcrip
 		return readTranscript(entry.Agent, entry.Path, limit)
 	}
 	return nil, nil
+}
+
+// sessionFile reports whether agent stores sessions by name and, if so, the
+// file for sessionID.
+func sessionFile(home, agent, sessionID string) (string, bool) {
+	var pattern string
+	switch strings.ToLower(agent) {
+	case "claude":
+		pattern = filepath.Join(home, ".claude", "projects", "*", sessionID+".jsonl")
+	case "codex":
+		pattern = filepath.Join(home, ".codex", "sessions", "*", "*", "*", "rollout-*-"+sessionID+".jsonl")
+	default:
+		return "", false
+	}
+	if sessionID == "" || strings.ContainsAny(sessionID, `/\*?[`) {
+		return "", true
+	}
+	matches, _ := filepath.Glob(pattern)
+	if len(matches) == 0 {
+		return "", true
+	}
+	return matches[0], true
 }
 
 func readTranscript(agent, path string, limit int) ([]TranscriptMessage, error) {
