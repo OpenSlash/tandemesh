@@ -30,7 +30,30 @@ const fit = new FitAddon.FitAddon();
 term.loadAddon(fit);
 const finder = new SearchAddon.SearchAddon();
 term.loadAddon(finder);
-finder.onDidChangeResults(({resultIndex,resultCount}) => emit({type:'matches',data:(resultIndex+1)+'/'+resultCount}));
+const marks = { matchBackground: '#745910', matchOverviewRuler: '#fbbf24', activeMatchBackground: '#1d4ed8', activeMatchColorOverviewRuler: '#60a5fa' };
+let query = null;
+let seeking = false;
+finder.onDidChangeResults(({resultIndex,resultCount}) => {
+  // The addon's own refreshes may land on another match; only a search moves it.
+  if (query && seeking) query.index = resultIndex;
+  emit({type:'matches',data:(resultIndex+1)+'/'+resultCount});
+});
+// Resizing clears the selection, so the addon's refresh (200 ms later) falls
+// back to the last match. Android resizes when Enter dismisses the IME.
+let reselect = 0;
+term.onResize(() => {
+  clearTimeout(reselect);
+  if (!query) return;
+  const { text, options, index } = query;
+  reselect = setTimeout(() => {
+    if (!query || query.text !== text) return;
+    finder.clearDecorations();
+    term.clearSelection();
+    seeking = true;
+    for (let i = 0; i <= Math.max(index, 0); i++) finder.findNext(text, options);
+    seeking = false;
+  }, 250);
+});
 term.open(document.getElementById('screen'));
 let grant = 0;
 // Resizing for the IME must not change the user's regular zoom.
@@ -64,8 +87,13 @@ window.receive = frame => {
   switch (frame.type) {
     case 'output': term.write(frame.data); break;
     case 'search':
-      if (frame.text) finder[frame.previous ? 'findPrevious' : 'findNext'](frame.text, {caseSensitive:frame.exact,decorations:{ matchBackground: '#745910', matchOverviewRuler: '#fbbf24', activeMatchBackground: '#1d4ed8', activeMatchColorOverviewRuler: '#60a5fa' }});
-      else { finder.clearDecorations(); term.clearSelection(); }
+      if (frame.text) {
+        const options = {caseSensitive:frame.exact,decorations:marks};
+        if (!query || query.text !== frame.text || query.options.caseSensitive !== options.caseSensitive) query = { text: frame.text, options, index: -1 };
+        seeking = true;
+        finder[frame.previous ? 'findPrevious' : 'findNext'](frame.text, options);
+        seeking = false;
+      } else { query = null; finder.clearDecorations(); term.clearSelection(); }
       if (frame.latest) term.scrollToBottom();
       break;
     case 'control':
