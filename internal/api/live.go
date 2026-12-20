@@ -907,11 +907,21 @@ func (s *Server) attachLiveHost(w http.ResponseWriter, r *http.Request) {
 			decision, _ := frame.Payload["decision"].(string)
 			s.live.mu.Lock()
 			_, open := s.live.asks[hostID][id]
-			allowed := s.live.hosts[hostID] == host && host.controller == client && (decision == "approved" || decision == "denied") && (host.conversationID == "" || open)
+			valid := s.live.hosts[hostID] == host && (decision == "approved" || decision == "denied") && (host.conversationID == "" || open)
+			// A viewer answering after the controller left claims the free
+			// lease, as any other first write does.
+			claimed := valid && host.controller == nil
+			if claimed {
+				host.controller = client
+			}
+			allowed := valid && host.controller == client
 			if allowed && open {
 				delete(s.live.asks[hostID], id)
 			}
 			s.live.mu.Unlock()
+			if claimed {
+				s.live.broadcastLease(host)
+			}
 			if !allowed || id == "" {
 				_ = client.write(errorFrame("E_PERMISSION_STALE", "take control and check the pending request"))
 				continue
