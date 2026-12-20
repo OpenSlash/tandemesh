@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -26,20 +27,45 @@ type localPlane struct {
 // The plane logs synchronously before returning HTTP responses. A stalled
 // Finder/dev console must not stop draining the child pipe. Share one bounded
 // queue across restarts so even a permanently stuck console costs one writer.
-var desktopConsole = sync.OnceValue(func() chan<- []byte {
+var desktopConsole = sync.OnceValue(func() *consoleMirror {
 	return consoleQueue(os.Stdout)
 })
 
-func consoleQueue(dst io.Writer) chan<- []byte {
-	queue := make(chan []byte, 32)
+// consoleMirror is the queue to the console. Whether output was dropped is
+// kept here, not per plane, so a gap before a restart is still marked.
+type consoleMirror struct {
+	queue   chan []byte
+	skipped atomic.Bool
+}
+
+func consoleQueue(dst io.Writer) *consoleMirror {
+	m := &consoleMirror{queue: make(chan []byte, 32)}
 	go func() {
-		for chunk := range queue {
+		for chunk := range m.queue {
 			// A Finder launch may have no console. The captured startup tail is
 			// independent of this best-effort mirror.
 			_, _ = dst.Write(chunk)
 		}
 	}()
-	return queue
+	return m
+}
+
+// send queues a copy of b, or drops it and remembers the gap.
+func (m *consoleMirror) send(b []byte) {
+	// os/exec reuses its copy buffer as soon as Write returns.
+	chunk := bytes.Clone(b)
+	marked := m.skipped.Load()
+	if marked {
+		chunk = append([]byte("\n[desktop: console output skipped]\n"), chunk...)
+	}
+	select {
+	case m.queue <- chunk:
+		if marked {
+			m.skipped.Store(false)
+		}
+	default:
+		m.skipped.Store(true)
+	}
 }
 
 // lastOutput passes the plane's output on and keeps the end of it, which
@@ -47,8 +73,7 @@ func consoleQueue(dst io.Writer) chan<- []byte {
 type lastOutput struct {
 	mu      sync.Mutex
 	tail    []byte
-	console chan<- []byte
-	skipped bool
+	console *consoleMirror
 }
 
 func (o *lastOutput) Write(b []byte) (int, error) {
@@ -58,20 +83,7 @@ func (o *lastOutput) Write(b []byte) (int, error) {
 	if extra := len(o.tail) - 4096; extra > 0 {
 		o.tail = append([]byte(nil), o.tail[extra:]...)
 	}
-	// os/exec reuses its copy buffer as soon as Write returns.
-	if len(o.console) < cap(o.console) {
-		chunk := bytes.Clone(b)
-		if o.skipped {
-			chunk = append([]byte("\n[desktop: console output skipped]\n"), chunk...)
-		}
-		select {
-		case o.console <- chunk:
-			o.skipped = false
-			return len(b), nil
-		default:
-		}
-	}
-	o.skipped = true
+	o.console.send(b)
 	return len(b), nil
 }
 
