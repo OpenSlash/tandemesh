@@ -1,3 +1,4 @@
+import { acpLabel, acpSelection, readACPSettings, type ACPSetting } from '../lib/acpSettings'
 import { mergeActivity } from '../lib/directActivity'
 import { useAwakeRequest, useAwakeSettings } from '../lib/KeepAwake'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -197,6 +198,8 @@ export function LiveSessionPanel({
   useAwakeRequest(awakeMode === 'working' && visible && connected && working)
   const [queue, setQueue] = useState<string[]>([])
   const [detailOpen, setDetailOpen] = useState(false)
+  const [acp, setACP] = useState<ACPSetting[]>()
+  const [selectedACP, setSelectedACP] = useState<ACPSetting | null>(null)
   const [picker, setPicker] = useState<'model' | 'permission' | 'sandbox' | null>(null)
   const completionId = useRef('')
   const [suggestions, setSuggestions] = useState<string[]>([])
@@ -264,6 +267,14 @@ export function LiveSessionPanel({
     if (reset) setMessages([])
     setPermission(null)
     setController(true)
+    setConnected(false)
+    setACP(undefined)
+    setSelectedACP(null)
+    setPicker(null)
+    setCurrentModel('')
+    setRuntimeModels([])
+    setPermissionMode('')
+    setSandboxMode('')
     const effectiveURL = targetURL.trim()
     const effectiveToken = targetToken.trim()
     let target = effectiveURL
@@ -272,12 +283,15 @@ export function LiveSessionPanel({
       const next = new WebSocket(routed(target))
       socket.current = next
       next.onopen = () => {
-        setConnected(true)
+        if (socket.current === next) setConnected(true)
       }
       next.onerror = () => {
         notifyError(t('live.connectionFailed'))
       }
       next.onclose = () => {
+        if (socket.current !== next) return
+        setSelectedACP(null)
+        setPicker(null)
         setConnected(false)
       }
       next.onmessage = (event) => {
@@ -317,19 +331,35 @@ export function LiveSessionPanel({
           setPermission(item)
           return
         }
+        if (msg.type === 'acp-setting-error') {
+          notifyError(t('live.acpError'))
+          return
+        }
         if (msg.type === 'keepalive') {
-          const payload = msg.payload as Record<string, any> | undefined
-          if (payload?.model) setCurrentModel(String(payload.model))
+          const payload = msg.payload
+          const models = modelsFrom(payload?.runtime_catalog)
+          const settings = readACPSettings(payload?.acp_settings)
+          if (settings) {
+            setSelectedACP(null)
+            setACP(settings)
+            setCurrentModel(String(payload?.model ?? ''))
+            setRuntimeModels(models)
+          } else {
+            if (payload?.model) setCurrentModel(String(payload.model))
+            if (models.length > 0) setRuntimeModels(models)
+          }
           if (payload?.permission_mode) setPermissionMode(String(payload.permission_mode))
           if (payload?.sandbox_mode) setSandboxMode(String(payload.sandbox_mode))
-          const models = modelsFrom(payload?.runtime_catalog)
-          if (models.length > 0) setRuntimeModels(models)
           return
         }
         if (msg.type === 'control') {
           const payload = msg.payload as { action?: string; controller?: boolean; owner?: string; kind?: string } | undefined
           if (payload?.action === 'lease') {
             setController(Boolean(payload.controller))
+            if (!payload.controller) {
+              setSelectedACP(null)
+              setPicker(null)
+            }
             setLeaseOwner(String(payload.owner ?? ''))
           }
           if (payload?.action === 'activity' && payload.kind === 'typing') {
@@ -428,11 +458,12 @@ export function LiveSessionPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible, activeHostId, conversationId, host, planeToken])
 
-  // Sends only what changed: the session restarts for a new model or mode, and an ACP
-  // session refuses modes altogether. The keepalive that follows confirms the change.
-  const sendConfig = (patch: { model?: string; permissionMode?: string; sandboxMode?: string }) => {
-    if (socket.current?.readyState !== WebSocket.OPEN) return
+  const acpName = (item: ACPSetting) => item.name || (item.kind === 'mode' ? t('live.acpMode') : item.id)
+  const acpValue = (item: ACPSetting, value: string) => acpLabel(item, value, t('live.acpOn'), t('live.acpOff'))
+  const sendConfig = (patch: { model?: string; permissionMode?: string; sandboxMode?: string; acp?: ACPSetting; value?: string }) => {
+    if (!controller || socket.current?.readyState !== WebSocket.OPEN) return
     const payload: Record<string, unknown> = {}
+    if (patch.acp && patch.value) Object.assign(payload, acpSelection(patch.acp, patch.value))
     if (patch.model !== undefined) Object.assign(payload, { model: patch.model, apply_model: true })
     if (patch.permissionMode !== undefined) payload.permission_mode = patch.permissionMode
     if (patch.sandboxMode !== undefined) payload.sandbox_mode = patch.sandboxMode
@@ -749,13 +780,17 @@ export function LiveSessionPanel({
           // chip: an ACP agent offers its models but no permission or sandbox mode.
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipScroll}>
             {currentModel || runtimeModels.length > 0 ? (
-              <ComposerChip label={modelLabel(currentModel)} onPress={() => setPicker('model')} accessibilityLabel={t('live.model')} />
+              <ComposerChip label={modelLabel(currentModel)} onPress={() => { if (connected && controller) setPicker('model') }} accessibilityLabel={t('live.model')} />
             ) : null}
+            {acp?.map(item => (
+              <ComposerChip key={`${item.kind}:${item.id}`} label={`${acpName(item)} · ${acpValue(item, item.current)}`}
+                accessibilityLabel={acpName(item)} onPress={() => { if (connected && controller) setSelectedACP(item) }} />
+            ))}
             {permissionMode ? (
-              <ComposerChip label={modeLabel('permission', permissionMode)} onPress={() => setPicker('permission')} accessibilityLabel={t('live.permissionMode')} />
+              <ComposerChip label={modeLabel('permission', permissionMode)} onPress={() => { if (connected && controller) setPicker('permission') }} accessibilityLabel={t('live.permissionMode')} />
             ) : null}
             {sandboxMode ? (
-              <ComposerChip label={modeLabel('sandbox', sandboxMode)} onPress={() => setPicker('sandbox')} accessibilityLabel={t('live.sandboxMode')} />
+              <ComposerChip label={modeLabel('sandbox', sandboxMode)} onPress={() => { if (connected && controller) setPicker('sandbox') }} accessibilityLabel={t('live.sandboxMode')} />
             ) : null}
           </ScrollView>
         }
@@ -778,6 +813,36 @@ export function LiveSessionPanel({
         </Pressable>
       </Modal>
 
+      {selectedACP && (
+        <Modal visible transparent animationType="slide" onRequestClose={() => setSelectedACP(null)}>
+          <Pressable style={styles.detailBackdrop} onPress={() => setSelectedACP(null)}>
+            <View style={styles.detailSheet}>
+              <Text style={styles.detailTitle} numberOfLines={2}>{acpName(selectedACP)}</Text>
+              <ScrollView style={styles.choiceList}>
+                {selectedACP.description ? <Text style={styles.detailRow}>{selectedACP.description}</Text> : null}
+                {selectedACP.options.map(choice => {
+                  const active = choice.id === selectedACP.current
+                  return (
+                    <Pressable key={choice.id} accessibilityRole="radio" accessibilityState={{ checked: active }}
+                      style={({ pressed }) => [styles.choice, pressed && styles.choicePressed]}
+                      onPress={() => {
+                        if (!active) sendConfig({ acp: selectedACP, value: choice.id })
+                        setSelectedACP(null)
+                      }}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={[styles.acpChoice, active && styles.choiceActive]}>{acpValue(selectedACP, choice.id)}</Text>
+                        {choice.detail ? <Text style={styles.detailRow}>{choice.detail}</Text> : null}
+                      </View>
+                      {active ? <Check color={colors.fg} size={16} /> : null}
+                    </Pressable>
+                  )
+                })}
+              </ScrollView>
+            </View>
+          </Pressable>
+        </Modal>
+      )}
+
       <Modal visible={picker !== null} transparent animationType="slide" onRequestClose={() => setPicker(null)}>
         <Pressable style={styles.detailBackdrop} onPress={() => setPicker(null)}>
           <View style={styles.detailSheet}>
@@ -799,7 +864,7 @@ export function LiveSessionPanel({
                       onPress={() => {
                         if (!active) {
                           if (picker === 'model') {
-                            setCurrentModel(value)
+                            if (!acp) setCurrentModel(value)
                             sendConfig({ model: value })
                           } else if (picker === 'permission') {
                             setPermissionMode(value)
@@ -941,6 +1006,7 @@ const makeStyles = (c: ThemeColors) =>
       borderBottomColor: c.line,
     },
     choicePressed: { opacity: 0.6 },
+    acpChoice: { color: c.fgSoft, fontSize: 14 },
     choiceText: { flex: 1, color: c.fgSoft, fontSize: 14 },
     choiceActive: { color: c.fg, fontWeight: '600' },
   })
