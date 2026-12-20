@@ -58,6 +58,12 @@ func (s *Store) PendingHistoryScans(ctx context.Context, machineID string, limit
 	return out, rows.Err()
 }
 
+// LatestHistoryScan returns a machine's most recently requested scan, or nil.
+func (s *Store) LatestHistoryScan(ctx context.Context, machineID string) (*domain.HistoryScan, error) {
+	return scanHistoryScan(s.db.QueryRowContext(ctx, `SELECT id, machine_id, status, error, requested_at_ms, completed_at_ms
+		FROM history_scans WHERE machine_id = ? ORDER BY requested_at_ms DESC, id DESC LIMIT 1`, machineID))
+}
+
 // FinishHistoryScan stores a machine's scan result.
 func (s *Store) FinishHistoryScan(ctx context.Context, id, machineID, status, itemsJSON, errMsg string) error {
 	now := time.Now().UTC()

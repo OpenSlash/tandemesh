@@ -43,7 +43,8 @@ func (s *Server) loadLocalHistory(ctx context.Context, force bool) ([]history.En
 }
 
 func (s *Server) listSessionHistory(w http.ResponseWriter, r *http.Request) {
-	if r.URL.Query().Has("machineId") {
+	// A blank machineId is the unscoped local history it always was.
+	if strings.TrimSpace(r.URL.Query().Get("machineId")) != "" {
 		s.machineSessionHistory(w, r)
 		return
 	}
@@ -124,14 +125,38 @@ func (s *Server) machineSessionHistory(w http.ResponseWriter, r *http.Request) {
 		items[i].MachineID = id
 		items[i].MachineName = machine.Name
 	}
-	refreshing := machine.Status == "online" && time.Since(scanned) > 5*time.Minute
+	refreshing := machine.Status == "online" && time.Since(scanned) > historyStale
 	if refreshing {
-		if _, err := s.store.CreateHistoryScans(ctx, []string{id}); err != nil {
-			writeErr(w, 500, "E_DB", err.Error())
-			return
-		}
+		refreshing = s.refreshMachineHistory(ctx, id)
 	}
 	writeHistory(w, r, items, machine.Name, refreshing)
+}
+
+// historyStale is how old a machine's index may get before a picker asks
+// for a fresh one; a failed scan waits as long before the next try.
+const historyStale = 5 * time.Minute
+
+// refreshMachineHistory queues a scan of a stale index and reports whether
+// one is under way. After a recent failure it reports none, so a polling
+// client stops with the cached items instead of queuing scan after scan.
+func (s *Server) refreshMachineHistory(ctx context.Context, id string) bool {
+	latest, err := s.store.LatestHistoryScan(ctx, id)
+	if err != nil {
+		s.log.Warn("read machine history scan", "machine", id, "err", err)
+		return false
+	}
+	switch {
+	case latest != nil && latest.Status == "pending":
+		return true
+	case latest != nil && latest.Status != "done" && latest.CompletedAt != nil && time.Since(*latest.CompletedAt) < historyStale:
+		return false
+	}
+	if _, err := s.store.CreateHistoryScans(ctx, []string{id}); err != nil {
+		// The cached items still answer; the next request tries again.
+		s.log.Warn("queue machine history refresh", "machine", id, "err", err)
+		return false
+	}
+	return true
 }
 
 func writeHistory(w http.ResponseWriter, r *http.Request, items []history.Entry, host string, refreshing bool) {
