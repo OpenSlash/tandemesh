@@ -15,7 +15,8 @@ The short version:
   record.
 - The control plane never executes agent code.
 - No auto-merge, billing, seat management or cloud-only core features.
-- All project documentation is written in English.
+- All project documentation is written in English, apart from the README translations
+  (`README.<lang>.md`). `README.md` stays canonical; update the translations when it changes.
 
 By participating, you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 

@@ -168,7 +168,8 @@ docs(readme): document the M0 quick start
 
 ## Docs policy
 
-- **All project documentation is written in English.**
+- **All project documentation is written in English.** The one exception is the README
+  translations (`README.<lang>.md`); `README.md` stays canonical, so update them when it changes.
 - `docs/` is **user documentation only**: how to install, run and use Tandemesh. It is
   published and linked from the README. No design notes, plans or internals there.
 - Contributor documentation (setup, layout, builds, releases) lives in `CONTRIBUTING.md`.
