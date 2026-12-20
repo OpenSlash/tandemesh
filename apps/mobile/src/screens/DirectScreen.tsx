@@ -19,6 +19,7 @@ import { MetaText, Row, SectionHeader } from '../components/Row'
 import { OsIcon, RuntimeIcon, StatusDot } from '../components/HostIcons'
 import { TerminalSupport } from '../lib/TerminalSupport'
 import { DIALOG_WIDTH } from '../lib/layout'
+import { closeUnlessTyping } from '../lib/modalBack'
 
 /**
  * Direct: live conversations with an agent on one of your machines, across
@@ -396,7 +397,7 @@ export function DirectScreen() {
         />
       )}
 
-      <Modal visible={createOpen} transparent animationType="fade" onRequestClose={() => { setCreateOpen(false); setRuntimeOpen(false) }}>
+      <Modal visible={createOpen} transparent animationType="fade" onRequestClose={closeUnlessTyping(() => { setCreateOpen(false); setRuntimeOpen(false) })}>
         <Pressable style={styles.backdrop} onPress={() => setCreateOpen(false)}>
           <View style={styles.dialog}>
             <Text style={styles.dialogTitle}>{t('live.newTitle')}</Text>
