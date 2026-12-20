@@ -180,10 +180,12 @@ export function LiveSessionPanel({
   const styles = useMemo(() => makeStyles(colors), [colors])
   // A full-screen Modal starts under the status bar; the header clears it.
   const top = useTopInset()
-  const [activeHostId, setActiveHostId] = useState(hostId ?? '')
+  // A resumed conversation can keep its live host but still needs a new socket.
+  const [attachment, setAttachment] = useState({ id: hostId })
+  const activeHostId = attachment.id
   const [resuming, setResuming] = useState(false)
   const [connected, setConnected] = useState(false)
-  const [controller, setController] = useState(true)
+  const [controller, setController] = useState(false)
   const [leaseOwner, setLeaseOwner] = useState('')
   const [typingOwner, setTypingOwner] = useState('')
   const [readonlyMessages, setReadonlyMessages] = useState<TranscriptMessage[]>([])
@@ -213,6 +215,7 @@ export function LiveSessionPanel({
   const [sandboxMode, setSandboxMode] = useState('')
   const [runtimeModels, setRuntimeModels] = useState<RuntimeModel[]>([])
   const socket = useRef<WebSocket | null>(null)
+  const heartbeatDeadline = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const nextID = useRef(1)
   const scroll = useRef<ScrollView>(null)
 
@@ -220,10 +223,6 @@ export function LiveSessionPanel({
     // Remove legacy manual connection secrets from older builds.
     void removePreference('live.url')
     void removePreference('live.token')
-    return () => {
-      socket.current?.close()
-      socket.current = null
-    }
   }, [])
 
   const lastError = useRef('')
@@ -265,15 +264,22 @@ export function LiveSessionPanel({
     })
   }
 
-  const connect = async (reset = true, targetURL = '', targetToken = '') => {
-    socket.current?.close()
-    if (reset) setMessages([])
+  const cancelHeartbeatDeadline = () => {
+    if (heartbeatDeadline.current !== undefined) clearTimeout(heartbeatDeadline.current)
+    heartbeatDeadline.current = undefined
+  }
+
+  const clearLiveState = () => {
+    cancelHeartbeatDeadline()
+    shared.reset()
+    setConnected(false)
+    setController(false)
+    setLeaseOwner('')
+    setTypingOwner('')
+    setWorking(false)
     setRequests([])
     setQueue([])
-    shared.reset()
-    setWorking(false)
-    setController(true)
-    setConnected(false)
+    setSuggestions([])
     setACP(undefined)
     setSelectedACP(null)
     setPicker(null)
@@ -281,6 +287,9 @@ export function LiveSessionPanel({
     setRuntimeModels([])
     setPermissionMode('')
     setSandboxMode('')
+  }
+
+  const connect = (targetURL: string, targetToken: string) => {
     const effectiveURL = targetURL.trim()
     const effectiveToken = targetToken.trim()
     let target = effectiveURL
@@ -291,17 +300,18 @@ export function LiveSessionPanel({
       next.onopen = () => {
         if (socket.current === next) setConnected(true)
       }
+      const disconnected = () => {
+        if (socket.current !== next) return
+        socket.current = null
+        clearLiveState()
+      }
       next.onerror = () => {
+        if (socket.current !== next) return
+        disconnected()
+        next.close()
         notifyError(t('live.connectionFailed'))
       }
-      next.onclose = () => {
-        if (socket.current !== next) return
-        shared.lost()
-        setRequests([])
-        setSelectedACP(null)
-        setPicker(null)
-        setConnected(false)
-      }
+      next.onclose = disconnected
       next.onmessage = (event) => {
         if (socket.current !== next) return
         let msg: WireMessage
@@ -369,6 +379,16 @@ export function LiveSessionPanel({
         }
         if (msg.type === 'control') {
           const payload = msg.payload as { action?: string; controller?: boolean; owner?: string; kind?: string } | undefined
+          // Some network changes leave a half-open socket. Only arm the
+          // deadline for hosts that advertise the five-second heartbeat.
+          if (payload?.action === 'heartbeat') {
+            cancelHeartbeatDeadline()
+            heartbeatDeadline.current = setTimeout(() => {
+              if (socket.current !== next) return
+              disconnected()
+              next.close()
+            }, 20000)
+          }
           if (payload?.action === 'lease') {
             setController(Boolean(payload.controller))
             if (!payload.controller) {
@@ -393,7 +413,7 @@ export function LiveSessionPanel({
   }
 
   useEffect(() => {
-    if (hostId) setActiveHostId(hostId)
+    setAttachment(current => current.id === hostId ? current : { id: hostId })
   }, [hostId])
 
   const resumeConnection = async (attempt = 0) => {
@@ -401,7 +421,7 @@ export function LiveSessionPanel({
     setResuming(true)
     try {
       const resumed = await new TandemeshClient(host, planeToken).resumeConversation(conversationId)
-      if (resumed.hostId) setActiveHostId(resumed.hostId)
+      if (resumed.hostId) setAttachment({ id: resumed.hostId })
     } catch (nextError) {
       if (isNetworkError(nextError)) {
         notifyNetworkError(() => void resumeConnection())
@@ -426,6 +446,7 @@ export function LiveSessionPanel({
   }
 
   useEffect(() => {
+    clearLiveState()
     if (!visible || !activeHostId) return
     const base = host.startsWith('https://')
       ? host.replace('https://', 'wss://')
@@ -435,7 +456,7 @@ export function LiveSessionPanel({
     const target = `${base.replace(/\/$/, '')}/api/v1/live/hosts/${encodeURIComponent(activeHostId)}/ws?client=mobile`
     let disposed = false
     setMessages([])
-    const timer = setTimeout(() => void connect(false, target, planeToken), 150)
+    const timer = setTimeout(() => connect(target, planeToken), 150)
     if (conversationId) {
       new TandemeshClient(host, planeToken)
         .conversation(conversationId)
@@ -469,9 +490,16 @@ export function LiveSessionPanel({
         })
         .catch(() => undefined)
     }
-    return () => { disposed = true; clearTimeout(timer) }
+    return () => {
+      disposed = true
+      clearTimeout(timer)
+      cancelHeartbeatDeadline()
+      const previous = socket.current
+      socket.current = null
+      previous?.close()
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visible, activeHostId, conversationId, host, planeToken])
+  }, [visible, attachment, conversationId, host, planeToken])
 
   const acpName = (item: ACPSetting) => item.name || (item.kind === 'mode' ? t('live.acpMode') : item.id)
   const acpValue = (item: ACPSetting, value: string) => acpLabel(item, value, t('live.acpOn'), t('live.acpOff'))
@@ -735,7 +763,7 @@ export function LiveSessionPanel({
           </View>
         ) : null}
 
-        {!controller && (
+        {connected && shared.ready && !controller && (
           <View style={styles.leaseBar}>
             <Text style={styles.leaseText}>
               {leaseOwner === 'terminal'
