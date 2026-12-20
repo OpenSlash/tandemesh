@@ -520,81 +520,82 @@ export function DirectScreen() {
             </View>
           </View>
         </Pressable>
-      </Modal>
 
-      <Modal visible={historyOpen} transparent animationType="fade" onRequestClose={() => setHistoryOpen(false)}>
-        <Pressable
-          accessible={false}
-          style={styles.backdrop}
-          onPress={() => setHistoryOpen(false)}
-          onAccessibilityEscape={() => setHistoryOpen(false)}
-        >
-          <View style={styles.dialog}>
-            <Text style={styles.dialogTitle}>{t('live.resumeHistory')}</Text>
-            <ScrollView style={styles.historyList}>
-              {historyLoading ? <ActivityIndicator color={colors.muted} /> : null}
-              {historyItems.map((entry) => (
-                <Pressable key={`${entry.agent}-${entry.id}`} style={styles.historyRow} onPress={() => void resumeHistory(entry)}>
-                  <Text style={styles.agentName} numberOfLines={1}>{entry.title}</Text>
-                  <Text style={styles.agentMeta} numberOfLines={1}>{entry.agent} · {entry.cwd}</Text>
-                </Pressable>
-              ))}
-              {!historyLoading && historyItems.length === 0 ? <Text style={styles.warn}>{t('live.noHistory')}</Text> : null}
-            </ScrollView>
-            <View style={styles.dialogActions}>
-              <Button label={t('common.cancel')} variant="ghost" onPress={() => setHistoryOpen(false)} />
+        {/* iOS presents one modal per screen; these pickers open over the dialog, so they live inside it. */}
+        <Modal visible={historyOpen} transparent animationType="fade" onRequestClose={() => setHistoryOpen(false)}>
+          <Pressable
+            accessible={false}
+            style={styles.backdrop}
+            onPress={() => setHistoryOpen(false)}
+            onAccessibilityEscape={() => setHistoryOpen(false)}
+          >
+            <View style={styles.dialog}>
+              <Text style={styles.dialogTitle}>{t('live.resumeHistory')}</Text>
+              <ScrollView style={styles.historyList}>
+                {historyLoading ? <ActivityIndicator color={colors.muted} /> : null}
+                {historyItems.map((entry) => (
+                  <Pressable key={`${entry.agent}-${entry.id}`} style={styles.historyRow} onPress={() => void resumeHistory(entry)}>
+                    <Text style={styles.agentName} numberOfLines={1}>{entry.title}</Text>
+                    <Text style={styles.agentMeta} numberOfLines={1}>{entry.agent} · {entry.cwd}</Text>
+                  </Pressable>
+                ))}
+                {!historyLoading && historyItems.length === 0 ? <Text style={styles.warn}>{t('live.noHistory')}</Text> : null}
+              </ScrollView>
+              <View style={styles.dialogActions}>
+                <Button label={t('common.cancel')} variant="ghost" onPress={() => setHistoryOpen(false)} />
+              </View>
             </View>
-          </View>
-        </Pressable>
-      </Modal>
+          </Pressable>
+        </Modal>
 
-      <Modal visible={folderOpen} transparent animationType="fade" onRequestClose={() => setFolderOpen(false)}>
-        <Pressable
-          accessible={false}
-          style={styles.backdrop}
-          onPress={() => setFolderOpen(false)}
-          onAccessibilityEscape={() => setFolderOpen(false)}
-        >
-          <View style={styles.dialog}>
-            <Text style={styles.dialogTitle}>{t('live.chooseFolder')}</Text>
-            <Text style={styles.folderPath}>{folder?.path || t('live.selectFolder')}</Text>
-            {folder?.parent ? (
-              <Pressable style={styles.agentRow} onPress={() => void openFolder(folder.parent)}>
-                <Text style={styles.agentName}>.. {t('live.parentFolder')}</Text>
-              </Pressable>
-            ) : null}
-            <ScrollView style={styles.folderList}>
-              {folderLoading ? <ActivityIndicator color={colors.muted} /> : null}
-              {(folder?.path ? folder.entries : folder?.roots ?? []).map((entry) => (
-                <Pressable
-                  key={entry.path}
-                  style={styles.agentRow}
-                  onPress={() => void openFolder(entry.path)}
-                  onLongPress={() => {
-                    setCwd(entry.path)
+        <Modal visible={folderOpen} transparent animationType="fade" onRequestClose={() => setFolderOpen(false)}>
+          <Pressable
+            accessible={false}
+            style={styles.backdrop}
+            onPress={() => setFolderOpen(false)}
+            onAccessibilityEscape={() => setFolderOpen(false)}
+          >
+            <View style={styles.dialog}>
+              <Text style={styles.dialogTitle}>{t('live.chooseFolder')}</Text>
+              <Text style={styles.folderPath}>{folder?.path || t('live.selectFolder')}</Text>
+              {folder?.parent ? (
+                <Pressable style={styles.agentRow} onPress={() => void openFolder(folder.parent)}>
+                  <Text style={styles.agentName}>.. {t('live.parentFolder')}</Text>
+                </Pressable>
+              ) : null}
+              <ScrollView style={styles.folderList}>
+                {folderLoading ? <ActivityIndicator color={colors.muted} /> : null}
+                {(folder?.path ? folder.entries : folder?.roots ?? []).map((entry) => (
+                  <Pressable
+                    key={entry.path}
+                    style={styles.agentRow}
+                    onPress={() => void openFolder(entry.path)}
+                    onLongPress={() => {
+                      setCwd(entry.path)
+                      setFolderOpen(false)
+                    }}
+                  >
+                    <Text style={styles.agentName}>{entry.name}</Text>
+                    <Text style={styles.agentMeta}>{entry.path}</Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
+              <View style={styles.dialogActions}>
+                <Button label={t('common.cancel')} variant="ghost" onPress={() => setFolderOpen(false)} />
+                <Button
+                  label={t('live.useFolder')}
+                  variant="primary"
+                  disabled={!folder?.path}
+                  onPress={() => {
+                    if (!folder?.path) return
+                    setCwd(folder.path)
                     setFolderOpen(false)
                   }}
-                >
-                  <Text style={styles.agentName}>{entry.name}</Text>
-                  <Text style={styles.agentMeta}>{entry.path}</Text>
-                </Pressable>
-              ))}
-            </ScrollView>
-            <View style={styles.dialogActions}>
-              <Button label={t('common.cancel')} variant="ghost" onPress={() => setFolderOpen(false)} />
-              <Button
-                label={t('live.useFolder')}
-                variant="primary"
-                disabled={!folder?.path}
-                onPress={() => {
-                  if (!folder?.path) return
-                  setCwd(folder.path)
-                  setFolderOpen(false)
-                }}
-              />
+                />
+              </View>
             </View>
-          </View>
-        </Pressable>
+          </Pressable>
+        </Modal>
       </Modal>
     </Screen>
   )
