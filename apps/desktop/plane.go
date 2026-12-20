@@ -1,7 +1,9 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -11,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -21,11 +24,56 @@ type localPlane struct {
 	Port   int
 }
 
+// The plane logs synchronously before returning HTTP responses. A stalled
+// Finder/dev console must not stop draining the child pipe. Share one bounded
+// queue across restarts so even a permanently stuck console costs one writer.
+var desktopConsole = sync.OnceValue(func() *consoleMirror {
+	return consoleQueue(os.Stdout)
+})
+
+// consoleMirror is the queue to the console. Whether output was dropped is
+// kept here, not per plane, so a gap before a restart is still marked.
+type consoleMirror struct {
+	queue   chan []byte
+	skipped atomic.Bool
+}
+
+func consoleQueue(dst io.Writer) *consoleMirror {
+	m := &consoleMirror{queue: make(chan []byte, 32)}
+	go func() {
+		for chunk := range m.queue {
+			// A Finder launch may have no console. The captured startup tail is
+			// independent of this best-effort mirror.
+			_, _ = dst.Write(chunk)
+		}
+	}()
+	return m
+}
+
+// send queues a copy of b, or drops it and remembers the gap.
+func (m *consoleMirror) send(b []byte) {
+	// os/exec reuses its copy buffer as soon as Write returns.
+	chunk := bytes.Clone(b)
+	marked := m.skipped.Load()
+	if marked {
+		chunk = append([]byte("\n[desktop: console output skipped]\n"), chunk...)
+	}
+	select {
+	case m.queue <- chunk:
+		if marked {
+			m.skipped.Store(false)
+		}
+	default:
+		m.skipped.Store(true)
+	}
+}
+
 // lastOutput passes the plane's output on and keeps the end of it, which
 // says why a plane that did not come up gave up.
 type lastOutput struct {
-	mu   sync.Mutex
-	tail []byte
+	mu      sync.Mutex
+	tail    []byte
+	console *consoleMirror
 }
 
 func (o *lastOutput) Write(b []byte) (int, error) {
@@ -35,9 +83,7 @@ func (o *lastOutput) Write(b []byte) (int, error) {
 	if extra := len(o.tail) - 4096; extra > 0 {
 		o.tail = append([]byte(nil), o.tail[extra:]...)
 	}
-	// The app has no terminal when started from Finder; that must not end
-	// the plane.
-	_, _ = os.Stdout.Write(b)
+	o.console.send(b)
 	return len(b), nil
 }
 
@@ -149,7 +195,7 @@ func startLocalPlane(secrets planeSecrets, ts tailscaleSetting) (*localPlane, er
 			cmd.Env = append(cmd.Env, "TANDEMESH_TAILSCALE_FUNNEL=on")
 		}
 	}
-	output := &lastOutput{}
+	output := &lastOutput{console: desktopConsole()}
 	cmd.Stdout, cmd.Stderr = output, output
 	// What the plane started may hold its output open after it ends.
 	cmd.WaitDelay = 2 * time.Second
