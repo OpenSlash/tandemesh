@@ -198,7 +198,9 @@ next to the repository. It creates a sibling `tandemesh-direct-*` folder and a
 `tandemesh/direct-*` branch at that commit. If you selected a committed subfolder,
 the agent starts in its counterpart. Staged, unstaged and untracked edits stay in
 the original folder. This separates working files, **not** permissions: the Git
-repository is shared. No merging, pushing or automatic cleanup takes place.
+repository is shared. When several chats request new worktrees from the same
+repository, the machine creates them one at a time. The chats can still run in
+parallel. No merging, pushing or automatic cleanup takes place.
 
 Reopen the chat to use its saved folder. Importing a history session cannot create
 a new checkout. Closing the chat leaves both branch and worktree intact. After a

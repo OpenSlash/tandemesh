@@ -8,8 +8,34 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 )
+
+// Each machine job creates a new Service. Coordinate across those instances:
+// Git can see another in-progress checkout before its commondir file exists.
+var directAdds sync.Map // canonical Git common directory -> chan struct{}
+
+func lockDirectAdd(ctx context.Context, common string) (func(), error) {
+	done := make(chan struct{})
+	for {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		active, busy := directAdds.LoadOrStore(common, done)
+		if !busy {
+			return func() {
+				directAdds.Delete(common)
+				close(done)
+			}, nil
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-active.(chan struct{}):
+		}
+	}
+}
 
 // DirectWorktree uses the user's local checkout, not the managed run cache.
 // Never reset an existing branch or remove a checkout on session close.
@@ -53,6 +79,23 @@ func (s *Service) DirectWorktree(ctx context.Context, dir string) (string, error
 			return "", errors.New("choose a directory committed at HEAD")
 		}
 	}
+	// Linked worktrees have different checkout roots but share Git metadata.
+	common, err := query("rev-parse", "--git-common-dir")
+	if err != nil {
+		return "", fmt.Errorf("locate common Git directory: %w", err)
+	}
+	if !filepath.IsAbs(common) {
+		common = filepath.Join(dir, common)
+	}
+	common, err = filepath.EvalSymlinks(common)
+	if err != nil {
+		return "", fmt.Errorf("resolve common Git directory: %w", err)
+	}
+	unlock, err := lockDirectAdd(ctx, common)
+	if err != nil {
+		return "", fmt.Errorf("wait to create checkout: %w", err)
+	}
+	defer unlock()
 	target, err := os.MkdirTemp(filepath.Dir(root), "tandemesh-direct-")
 	if err != nil {
 		return "", fmt.Errorf("reserve sibling checkout: %w", err)
