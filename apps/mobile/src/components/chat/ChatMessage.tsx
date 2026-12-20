@@ -1,3 +1,4 @@
+import { readActivity } from '../../lib/directActivity'
 import { memo, useMemo, useState } from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
 import { Bot, ShieldQuestion } from 'lucide-react-native'
@@ -13,7 +14,7 @@ import { Markdown, MONO } from '../Markdown'
 export interface ChatItem {
   id: string | number
   role: 'user' | 'assistant' | 'system' | 'permission'
-  kind: 'text' | 'thinking' | 'tool' | 'plan' | 'command' | 'permission' | 'error'
+  kind: 'text' | 'thinking' | 'activity' | 'tool' | 'plan' | 'command' | 'permission' | 'error'
   text: string
 }
 
@@ -44,6 +45,7 @@ export const ChatMessage = memo(function ChatMessageView({ item }: { item: ChatI
     )
   }
   if (item.kind === 'thinking') return <Thinking text={item.text} />
+  if (item.kind === 'activity') return <Activity text={item.text} />
   if (item.kind === 'tool') {
     return (
       <View style={styles.card}>
@@ -78,6 +80,38 @@ export const ChatMessage = memo(function ChatMessageView({ item }: { item: ChatI
     </View>
   )
 })
+
+function Activity({ text }: { text: string }) {
+  const { t } = useI18n()
+  const { colors } = useTheme()
+  const styles = useMemo(() => makeStyles(colors), [colors])
+  const [open, setOpen] = useState(false)
+  const activity = readActivity(text)
+  if (!activity) return null
+  const source = activity.source === 'acp' ? 'ACP' : activity.source === 'codex' ? 'Codex' : 'Native'
+  const label = `${t(`activity.${activity.kind}`)} · ${source}`
+  if (activity.kind === 'plan') {
+    const steps = activity.steps ?? []
+    if (!steps.length) return null
+    return (
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} style={styles.card} onPress={() => setOpen(value => !value)}>
+        <Text style={styles.cardLabel}>{open ? '▾' : '▸'} {label} · {steps.filter(step => step.status === 'completed').length}/{steps.length}</Text>
+        {open && steps.map((step, i) => (
+          <Text key={i} style={styles.toolText}>{t(`activity.${step.status}`)} · {step.text}</Text>
+        ))}
+      </Pressable>
+    )
+  }
+  return (
+    <View style={styles.card}>
+      <Text style={styles.cardLabel}>{label}</Text>
+      <Text selectable style={activity.status === 'failed' ? styles.errorText : styles.toolText}>
+        {activity.title} · {t(`activity.${activity.status}`)}
+        {activity.exitCode !== undefined && ` · ${t('activity.exit')} ${activity.exitCode}`}
+      </Text>
+    </View>
+  )
+}
 
 function Thinking({ text }: { text: string }) {
   const { t } = useI18n()
