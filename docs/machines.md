@@ -213,6 +213,19 @@ pre-upgrade database backup rather than resuming those chats on an old plane.
 Restoring that backup discards subsequent local execution history. While the agent works, the send button stops the turn; typing a message
 instead queues it for when the turn ends.
 
+### Reading Direct activity
+
+A tool card shows the latest event the agent reported, not a live process check.
+**Started** can remain the last known state after an interruption. **Result received**
+means the tool returned without saying whether it succeeded. A plan is the agent’s
+own checklist, not a list of completed file changes. On mobile, tap it to see steps.
+A test command’s exit code applies to that invocation, not to individual tests.
+
+Available details depend on the machine’s bridge. The bundled version reports
+native tool blocks; ACP can show a title only. Structured plans and test command
+exit codes require a bridge that forwards the original notifications. Ordinary
+terminal output is not used to decide whether a test passed.
+
 ## When a machine stops mid-run
 
 A run does not start over just because its machine went away. Once the agent has a session,

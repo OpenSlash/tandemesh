@@ -546,14 +546,21 @@ func (s *Server) liveTunnel(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.live.touch(host.id)
-		s.persistLiveFrame(host.id, data)
 		var peek struct {
 			Type    string `json:"type"`
 			Payload struct {
 				Catalog json.RawMessage `json:"runtime_catalog"`
 			} `json:"payload"`
 		}
-		if json.Unmarshal(data, &peek) == nil {
+		peekErr := json.Unmarshal(data, &peek)
+		if peek.Type == "activity" {
+			if snapshot := s.directActivity(host.id, data); snapshot != nil {
+				s.live.broadcast(host, snapshot)
+			}
+			continue
+		}
+		s.persistLiveFrame(host.id, data)
+		if peekErr == nil {
 			switch {
 			case peek.Type == "turn-end":
 				s.live.idle(host.id)
@@ -722,6 +729,9 @@ func (s *Server) attachLiveHost(w http.ResponseWriter, r *http.Request) {
 			_ = client.write(errorFrame("E_BRIDGE", "invalid message"))
 			continue
 		}
+		if frame.Type == "activity" { // Only the machine reports execution events.
+			continue
+		}
 		if frame.Type == "control" {
 			action, _ := frame.Payload["action"].(string)
 			switch action {
@@ -814,4 +824,26 @@ func (s *Server) attachLiveHost(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+}
+
+// directActivity projects only the typed fields, both on the wire and on disk.
+func (s *Server) directActivity(hostID string, data []byte) []byte {
+	var frame struct {
+		Type    string                `json:"type"`
+		Payload domain.DirectActivity `json:"payload"`
+	}
+	if err := json.Unmarshal(data, &frame); err != nil || frame.Type != "activity" || !frame.Payload.Valid() {
+		return nil
+	}
+	if conversation := s.live.conversationFor(hostID); conversation != "" {
+		if err := s.store.SaveDirectActivity(context.Background(), conversation, s.live.turn(hostID), frame.Payload); err != nil {
+			s.log.Warn("persist Direct activity", "error", err)
+		}
+	}
+	canonical, err := json.Marshal(frame)
+	if err != nil {
+		s.log.Warn("encode Direct activity", "error", err)
+		return nil
+	}
+	return canonical
 }
