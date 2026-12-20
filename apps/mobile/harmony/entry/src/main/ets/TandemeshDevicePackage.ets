@@ -1,5 +1,6 @@
 import { RNPackage, TurboModule, TurboModulesFactory } from '@rnoh/react-native-openharmony/ts';
 import type { TurboModuleContext } from '@rnoh/react-native-openharmony/ts';
+import { inputMethod } from '@kit.IMEKit';
 import { deviceInfo } from '@kit.BasicServicesKit';
 
 const NAME = 'TandemeshDevice';
@@ -14,6 +15,11 @@ class TandemeshDevice extends TurboModule {
   async setScreenAwake(enabled: boolean): Promise<void> {
     const appWindow = await this.ctx.rnInstance.getRNWindow();
     await appWindow.setWindowKeepScreenOn(enabled);
+  }
+
+  // WebView owns the input connection. Do not attach a second editor here.
+  async showTerminalKeyboard(): Promise<void> {
+    await inputMethod.getController().showTextInput();
   }
 
   async info(): Promise<DeviceInfo> {

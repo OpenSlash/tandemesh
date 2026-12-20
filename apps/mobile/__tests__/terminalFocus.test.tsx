@@ -219,6 +219,10 @@ test('HarmonyOS keeps the key strip in the padded panel and renews focus after k
     calls.length = 0
     act(() => press())
     expect(calls).toEqual([expect.stringContaining('"type":"blur"'), 'native', expect.stringContaining('"type":"focus","lease":3')])
+    expect(calls[2]).toContain('"notify":true')
+    jest.mocked(showTerminalKeyboard).mockClear()
+    act(() => page({ type: 'focused', lease: 3 }))
+    expect(showTerminalKeyboard).toHaveBeenCalledTimes(1)
     visible.mockReturnValue(true)
     calls.length = 0
     act(() => press())
@@ -227,6 +231,8 @@ test('HarmonyOS keeps the key strip in the padded panel and renews focus after k
     calls.length = 0
     act(() => press())
     expect(calls).toEqual([])
+    act(() => page({ type: 'focused', lease: 3 }))
+    expect(showTerminalKeyboard).toHaveBeenCalledTimes(1)
     expect(sockets[0].send).not.toHaveBeenCalled()
   } finally {
     Object.defineProperty(Platform, 'OS', old)
