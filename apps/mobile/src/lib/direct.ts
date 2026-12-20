@@ -9,12 +9,14 @@ export function matchingHistory(items: HistoryEntry[], machineId: string, cwd: s
     ? path.replace(/\\/g, '/').replace(/\/$/, '').toLowerCase()
     : path.replace(/\/$/, '')
   const target = normalize(cwd)
-  return items.filter((item) => item.machineId === machineId && item.agent === runtime &&
+  // History names DSH sessions after the CLI; the runtime is deepseek.
+  const agent = (name?: string) => name === 'dsh' ? 'deepseek' : name
+  return items.filter((item) => item.machineId === machineId && agent(item.agent) === runtime &&
     item.cwd && normalize(item.cwd) === target)
 }
 
 export function completionRequest(input: string, id: string) {
-  const command = input.match(/^[/／]([^\s/]*)$/)
+  const command = input.match(/^[/\\／＼⁄∕]([^\s/]*)$/)
   if (command) return { type: 'list-commands', payload: { query: command[1], request_id: id } }
   const file = input.match(/[@＠]([^\s@＠]*)$/)
   if (file) return { type: 'list-dir', payload: { query: file[1], request_id: id, recursive: true, limit: 12 } }

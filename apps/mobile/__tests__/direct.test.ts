@@ -14,11 +14,16 @@ test('scope history even when an older server ignores the machine filter', () =>
   const items = [entry, { ...entry, machineId: 'b' }, { ...entry, machineId: undefined },
     { ...entry, cwd: '/app' }, { ...entry, agent: 'gemini' }]
   expect(matchingHistory(items, 'a', '/App/', 'codex')).toEqual([entry])
+  const dsh = { ...entry, agent: 'dsh' }
+  expect(matchingHistory([dsh], 'a', '/App', 'deepseek')).toEqual([dsh])
 })
 
 test('request completions from the live session, including full-width markers', () => {
   expect(completionRequest('／re', '1')).toEqual({ type: 'list-commands', payload: { query: 're', request_id: '1' } })
   expect(completionRequest('read ＠lib/a', '2')).toMatchObject({ type: 'list-dir', payload: { query: 'lib/a', request_id: '2' } })
+  for (const marker of ['\\', '＼', '⁄', '∕']) {
+    expect(completionRequest(`${marker}he`, '5')).toEqual({ type: 'list-commands', payload: { query: 'he', request_id: '5' } })
+  }
   expect(completionRequest('docs/file', '3')).toBeNull()
   expect(completionRequest('/run now', '4')).toBeNull()
 })
