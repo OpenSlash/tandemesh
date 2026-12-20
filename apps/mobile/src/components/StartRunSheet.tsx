@@ -9,6 +9,7 @@ import { useWorkspace } from '../lib/WorkspaceContext'
 import { useTheme, type ThemeColors } from '../lib/theme'
 import { Button } from './Button'
 import { DIALOG_WIDTH } from '../lib/layout'
+import { closeUnlessTyping } from '../lib/modalBack'
 
 interface Props {
   taskId: string
@@ -71,7 +72,7 @@ export function StartRunSheet({ taskId, defaultAgentId, onClose, onStarted }: Pr
   }
 
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
+    <Modal visible transparent animationType="fade" onRequestClose={closeUnlessTyping(onClose)}>
       <KeyboardAvoidingView style={styles.backdrop} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
         <View style={styles.dialog}>

@@ -19,6 +19,7 @@ import { MetaText, Row, SectionHeader } from '../components/Row'
 import { OsIcon, RuntimeIcon, StatusDot } from '../components/HostIcons'
 import { TerminalSupport } from '../lib/TerminalSupport'
 import { DIALOG_WIDTH } from '../lib/layout'
+import { closeUnlessTyping } from '../lib/modalBack'
 
 /**
  * Direct: live conversations with an agent on one of your machines, across
@@ -41,7 +42,6 @@ export function DirectScreen() {
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState('')
-  const [selected, setSelected] = useState<Conversation | null>(null)
   const [createOpen, setCreateOpen] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [historyItems, setHistoryItems] = useState<HistoryEntry[]>([])
@@ -134,7 +134,7 @@ export function DirectScreen() {
       const conversation = await startConversation({ runtimeId, cwd, title: title.trim() || `${selectedRuntime?.name ?? runtimeId} chat` })
       setCreateOpen(false)
       setTitle('')
-      setSelected(conversation)
+      router.navigate('Conversation', { id: conversation.id })
       await load()
     } catch (nextError) {
       const message = userFacingError(nextError, t)
@@ -187,7 +187,6 @@ export function DirectScreen() {
         onPress: async () => {
           try {
             await client.deleteConversation(conversation.id)
-            if (selected?.id === conversation.id) setSelected(null)
             await load()
           } catch (nextError) {
             setError(userFacingError(nextError, t))
@@ -396,7 +395,7 @@ export function DirectScreen() {
         />
       )}
 
-      <Modal visible={createOpen} transparent animationType="fade" onRequestClose={() => { setCreateOpen(false); setRuntimeOpen(false) }}>
+      <Modal visible={createOpen} transparent animationType="fade" onRequestClose={closeUnlessTyping(() => { setCreateOpen(false); setRuntimeOpen(false) })}>
         <Pressable style={styles.backdrop} onPress={() => setCreateOpen(false)}>
           <View style={styles.dialog}>
             <Text style={styles.dialogTitle}>{t('live.newTitle')}</Text>
