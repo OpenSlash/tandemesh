@@ -42,7 +42,9 @@ func New() *integration.Integration {
 			ConfigFields: []integration.ConfigField{
 				{Key: "token", LabelKey: "providers.token", Type: "password", Required: true, Secret: true},
 				{Key: "baseUrl", LabelKey: "providers.baseUrl", Type: "url", Placeholder: "https://api.notion.com", Advanced: true},
-			}},
+			},
+			Settings: integration.WriteSettings(),
+		},
 		Docs:  a,
 		Probe: a,
 	}

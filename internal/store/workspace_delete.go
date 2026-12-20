@@ -134,6 +134,7 @@ var workspacePurge = []struct{ table, where string }{
 	{"outbox", "run_id IN (SELECT id FROM runs WHERE workspace_id = ?)"},
 	{"webhook_deliveries", "run_id IN (SELECT id FROM runs WHERE workspace_id = ?) OR automation_id IN (SELECT id FROM automations WHERE workspace_id = ?)"},
 	{"worktree_cleanups", "run_id IN (SELECT id FROM runs WHERE workspace_id = ?)"},
+	{"doc_writes", "workspace_id = ?"},
 	// what belongs to the workspace's sessions, conversations, groups and skills
 	{"session_messages", "session_id IN (SELECT id FROM agent_sessions WHERE workspace_id = ?) OR run_id IN (SELECT id FROM runs WHERE workspace_id = ?)"},
 	{"session_comments", "session_id IN (SELECT id FROM agent_sessions WHERE workspace_id = ?)"},

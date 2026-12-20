@@ -141,5 +141,7 @@ func does(it *integration.Integration) string {
 	add(it.Listener != nil, "card buttons answer in place")
 	add(has(integration.CapSearch), "agents search and cite it as context")
 	add(has(integration.CapFetch) && !has(integration.CapSearch), "agents read linked documents and cite them")
+	_, writes := integration.As[integration.DocWriter](it.Docs)
+	add(writes && len(m.Settings) > 0, "agents write new documents where allowed")
 	return strings.Join(out, ", ")
 }

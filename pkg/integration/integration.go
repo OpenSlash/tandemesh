@@ -77,7 +77,7 @@ type ConfigField struct {
 	Key         string   `json:"key"`
 	Label       string   `json:"label,omitempty"`
 	LabelKey    string   `json:"labelKey,omitempty"`
-	Type        string   `json:"type,omitempty"` // text|password|url|textarea|select
+	Type        string   `json:"type,omitempty"` // text|password|url|textarea|select|toggle
 	Placeholder string   `json:"placeholder,omitempty"`
 	Help        string   `json:"help,omitempty"`
 	HelpKey     string   `json:"helpKey,omitempty"`
@@ -129,6 +129,9 @@ type Manifest struct {
 	// SyncLimit is the page size a task source can efficiently return. Zero
 	// means the core default.
 	SyncLimit int `json:"syncLimit,omitempty"`
+	// Settings are options a connection keeps beside its credential and
+	// shows when edited, such as where agents write. Never secrets.
+	Settings []ConfigField `json:"settings,omitempty"`
 }
 
 // FieldSchema describes one editable structured field.
@@ -371,6 +374,39 @@ type Docs interface {
 // so a link pasted in a task reaches the connection able to read it.
 type DocLinks interface {
 	OwnsLink(cred Credential, link string) bool
+}
+
+// DocDraft is a new document: its title and Markdown body, under Parent, a
+// link the platform reads as where documents go (a page, a collection).
+type DocDraft struct {
+	Parent   string
+	Title    string
+	Markdown string
+}
+
+// DocWriter is implemented by a document source agents may write to. It
+// only adds: a new document, or a section at the end of one. Nothing an
+// agent writes replaces or removes what people wrote.
+type DocWriter interface {
+	CreateDoc(ctx context.Context, cred Credential, draft DocDraft) (Document, error)
+	AppendDoc(ctx context.Context, cred Credential, link, markdown string) (Document, error)
+}
+
+// Connection settings of document sources that agents may write to.
+const (
+	// SettingWriteParent is where agents create documents; a connection
+	// without it is read-only.
+	SettingWriteParent = "writeParent"
+	// SettingWriteAuto writes without asking a person first when "true".
+	SettingWriteAuto = "writeAuto"
+)
+
+// WriteSettings are the connection settings of a DocWriter source.
+func WriteSettings() []ConfigField {
+	return []ConfigField{
+		{Key: SettingWriteParent, LabelKey: "providers.writeParent", HelpKey: "providers.writeParentHelp", Type: "url", Edit: true},
+		{Key: SettingWriteAuto, LabelKey: "providers.writeAuto", HelpKey: "providers.writeAutoHelp", Type: "toggle", Edit: true},
+	}
 }
 
 // Integration is the single value every adapter returns. Optional slots decide

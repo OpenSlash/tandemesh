@@ -887,7 +887,7 @@ export interface ProviderConfigField {
   key: string
   label?: string
   labelKey?: string
-  type?: 'text' | 'password' | 'url' | 'textarea' | 'select'
+  type?: 'text' | 'password' | 'url' | 'textarea' | 'select' | 'toggle'
   placeholder?: string
   help?: string
   helpKey?: string
@@ -915,6 +915,8 @@ export interface Provider {
   authOptions?: ProviderAuthOption[]
   capabilities: string[]
   configFields?: ProviderConfigField[]
+  /** Options a connection keeps and shows when edited, such as where agents write. */
+  settings?: ProviderConfigField[]
   /** Present when the provider offers OAuth sign-in. */
   oauth?: { authorizeUrl: string; tokenUrl: string; scopes?: string; selfHosted?: boolean }
   /** Optional adapter interfaces, e.g. "webhook.register", "pullRequests". */
@@ -1122,6 +1124,8 @@ export interface Connection {
   allBindings?: ConnectionBinding[]
   /** A chat connection's long connection: "connected" or the last error. */
   listener?: string
+  /** The connection's own options, as the platform's settings declare them. */
+  settings?: Record<string, string>
 }
 
 export interface ConnectionBinding {
@@ -1885,7 +1889,7 @@ export const api = {
       headers: JSON_HEADERS,
       body: JSON.stringify(body),
     }),
-  patchConnection: (id: string, body: { name?: string; baseUrl?: string; instance?: string; enabled?: boolean; fields?: Record<string, string>; webhookSecret?: string }) =>
+  patchConnection: (id: string, body: { name?: string; baseUrl?: string; instance?: string; enabled?: boolean; fields?: Record<string, string>; webhookSecret?: string; settings?: Record<string, string> }) =>
     request<{ connection: Connection }>(`/api/v1/connections/${id}`, {
       method: 'PATCH',
       headers: JSON_HEADERS,

@@ -1399,6 +1399,13 @@ paths:
                 webhookSecret:
                   type: string
                   description: The secret webhooks are verified with, for a webhook added on the platform by hand. Empty keeps the stored one; it is never returned.
+                settings:
+                  type: object
+                  additionalProperties: { type: string }
+                  description: |
+                    Connection settings the provider declares (its manifest's settings),
+                    such as writeParent (where agents write; a link) and writeAuto
+                    ("true" writes without asking). An empty value clears one.
       responses:
         "200": { description: The updated connection }
         "400": { description: A field the provider does not declare }
@@ -2244,6 +2251,44 @@ paths:
                   source: { type: string }
         "404": { description: No connected document platform reads this link }
         "502": { description: The platform failed }
+  /api/v1/context/write:
+    post:
+      summary: Write a document on a connected platform
+      description: |
+        Creates a document where the connection says agents write (writeParent), or
+        adds a section at the end of one of its documents. Nothing is replaced or
+        removed. A task run's write waits for a person's approval (tool write_doc)
+        unless the connection's writeAuto is "true"; it is written once approved.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action, markdown]
+              properties:
+                action: { type: string, enum: [create, append] }
+                title: { type: string, description: Required to create }
+                markdown: { type: string, description: Up to 200 KB }
+                url: { type: string, description: The document to append to }
+                provider: { type: string, description: Which platform, when several take writes }
+                connection: { type: string }
+                workspace: { type: string }
+      responses:
+        "200":
+          description: The write, written or waiting for approval
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: { type: string }
+                  status: { type: string, enum: [pending_approval, written, failed] }
+                  approvalId: { type: string }
+                  url: { type: string }
+                  error: { type: string }
+        "400": { description: A missing or invalid field }
+        "409": { description: No document platform here lets agents write }
   /api/v1/skills:
     post:
       summary: Create a skill, or replace the one of its name
@@ -2925,6 +2970,10 @@ components:
             A chat connection's long connection (Slack Socket Mode, Feishu's
             persistent connection) for card buttons: "connected" or the last
             error. Absent when the connection holds none.
+        settings:
+          type: object
+          additionalProperties: { type: string }
+          description: The connection's own settings, as its provider declares them. Never secrets.
     Provider:
       type: object
       properties:

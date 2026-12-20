@@ -94,6 +94,7 @@ export default function ProvidersPage() {
   const [editInstance, setEditInstance] = useState('')
   const [editEnabled, setEditEnabled] = useState(true)
   const [editFields, setEditFields] = useState<Record<string, string>>({})
+  const [editSettings, setEditSettings] = useState<Record<string, string>>({})
   const [connectMsg, setConnectMsg] = useState('')
   const [bindingsFor, setBindingsFor] = useState<Connection | null>(null)
   const [bindingSelection, setBindingSelection] = useState<ResourceSelection>({ instances: [], names: {} })
@@ -417,6 +418,7 @@ export default function ProvidersPage() {
         enabled: editEnabled,
         fields: Object.fromEntries(Object.entries(editFields).filter(([key, value]) => key !== WEBHOOK_SECRET && value.trim())),
         webhookSecret: editFields[WEBHOOK_SECRET]?.trim() || undefined,
+        settings: editSettingFields.length > 0 ? editSettings : undefined,
       })
     },
     onSuccess: () => {
@@ -430,6 +432,7 @@ export default function ProvidersPage() {
   const editableFields = editAuthFields.filter(
     (field, i, all) => field.edit && field.key !== 'channel' && all.findIndex((other) => other.key === field.key) === i,
   )
+  const editSettingFields = items.find((p) => p.id === editFor?.provider)?.settings ?? []
   const bindingOptions = items.find((p) => p.id === bindingsFor?.provider)?.bindingOptions ?? []
   const openEdit = (connection: Connection) => {
     setEditFor(connection)
@@ -438,6 +441,9 @@ export default function ProvidersPage() {
     setEditInstance(connection.instance)
     setEditEnabled(connection.enabled)
     setEditFields({})
+    // Every declared setting is sent, so a cleared one is cleared.
+    const declared = items.find((p) => p.id === connection.provider)?.settings ?? []
+    setEditSettings(Object.fromEntries(declared.map((field) => [field.key, connection.settings?.[field.key] ?? ''])))
   }
 
   return (
@@ -1341,6 +1347,33 @@ export default function ProvidersPage() {
                 {(field.helpKey || field.help) && <span className="mt-1 block text-[10.5px] text-muted/70">{field.helpKey ? t(field.helpKey) : field.help}</span>}
               </label>
             ))}
+            {/* Connection settings, shown with their values: they are not secret. */}
+            {editSettingFields.map((field) =>
+              field.type === 'toggle' ? (
+                <label key={field.key} className="flex items-start gap-2 text-[12px] text-muted">
+                  <Switch
+                    checked={editSettings[field.key] === 'true'}
+                    onChange={(on) => setEditSettings((prev) => ({ ...prev, [field.key]: on ? 'true' : '' }))}
+                  />
+                  <span>
+                    {field.labelKey ? t(field.labelKey) : field.label ?? field.key}
+                    {(field.helpKey || field.help) && <span className="mt-0.5 block text-[10.5px] text-muted/70">{field.helpKey ? t(field.helpKey) : field.help}</span>}
+                  </span>
+                </label>
+              ) : (
+                <label key={field.key} className="text-[12px] text-muted">
+                  {field.labelKey ? t(field.labelKey) : field.label ?? field.key}
+                  <Input
+                    className="mt-1"
+                    type={field.type === 'url' ? 'url' : 'text'}
+                    value={editSettings[field.key] ?? ''}
+                    placeholder={field.placeholder}
+                    onChange={(e) => setEditSettings((prev) => ({ ...prev, [field.key]: e.target.value }))}
+                  />
+                  {(field.helpKey || field.help) && <span className="mt-1 block text-[10.5px] text-muted/70">{field.helpKey ? t(field.helpKey) : field.help}</span>}
+                </label>
+              ),
+            )}
             {showWebhook && !editableFields.some((field) => field.key === WEBHOOK_SECRET) && (
               <label className="text-[12px] text-muted">
                 {t('providers.webhookSecret')}

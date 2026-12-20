@@ -413,7 +413,42 @@ type Connection struct {
 	// Listener is a chat connection's long connection: "connected" or
 	// the last error; empty when it holds none.
 	Listener string `json:"listener,omitempty"`
+	// Settings are the connection's own options the platform declares,
+	// such as where agents write documents. Never secrets.
+	Settings map[string]string `json:"settings,omitempty"`
 }
+
+// DocWrite is one document an agent asked to write to a platform: kept as
+// the record of what was written, by which run, and whether it was allowed.
+type DocWrite struct {
+	ID           string    `json:"id"`
+	WorkspaceID  string    `json:"workspaceId"`
+	RunID        string    `json:"runId,omitempty"`
+	ConnectionID string    `json:"connectionId"`
+	Provider     string    `json:"provider"`
+	Action       string    `json:"action"` // create|append
+	Target       string    `json:"target"` // parent for create, document for append
+	Title        string    `json:"title,omitempty"`
+	Body         string    `json:"body"`
+	Status       string    `json:"status"`
+	ApprovalID   string    `json:"approvalId,omitempty"`
+	URL          string    `json:"url,omitempty"`
+	Error        string    `json:"error,omitempty"`
+	CreatedAt    time.Time `json:"createdAt"`
+	UpdatedAt    time.Time `json:"updatedAt"`
+}
+
+// Document write actions and statuses.
+const (
+	DocCreate = "create"
+	DocAppend = "append"
+
+	DocWritePending = "pending_approval"
+	DocWriteWriting = "writing"
+	DocWriteDone    = "written"
+	DocWriteDenied  = "denied"
+	DocWriteFailed  = "failed"
+)
 
 type ConnectionAccount struct {
 	ID                string    `json:"id"`

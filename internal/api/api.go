@@ -163,6 +163,7 @@ func (s *Server) Router() http.Handler {
 		r.Post("/providers/{id}/probe", s.probeProvider)
 		r.Get("/context/search", s.contextSearch)
 		r.Get("/context/fetch", s.contextFetch)
+		r.Post("/context/write", s.contextWrite)
 		r.Get("/credentials", s.listCredentials)
 		r.Put("/credentials", s.putCredential)
 		r.Delete("/credentials/{provider}/{subject}", s.deleteCredential)

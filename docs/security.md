@@ -60,6 +60,9 @@ encrypted with TLS.
   workspace, which reaches the document tools and nothing else on the plane. Each document
   connection reads with its own credential; one bound to a workspace serves only that
   workspace.
+- **Document writes.** Agents write only to connections you give a place to write, and only
+  add documents or sections; nothing is replaced or removed. A run's write waits for your
+  approval unless you turn that off for the connection.
 - **Signed updates.** agentd upgrades and desktop updates are installed only if they carry the
   release key's signature, wherever they were downloaded from.
 

@@ -22,8 +22,19 @@ import (
 
 // fakeDocs answers with its token, so a test sees which credential was used.
 type fakeDocs struct {
-	host string
-	fail bool
+	host   string
+	fail   bool
+	writes *[]string
+}
+
+func (f fakeDocs) CreateDoc(_ context.Context, cred integration.Credential, d integration.DocDraft) (integration.Document, error) {
+	*f.writes = append(*f.writes, "create "+d.Parent+" "+d.Title+" "+cred.AccessToken)
+	return integration.Document{Title: d.Title, URL: "https://" + f.host + "/p/new"}, nil
+}
+
+func (f fakeDocs) AppendDoc(_ context.Context, _ integration.Credential, link, md string) (integration.Document, error) {
+	*f.writes = append(*f.writes, "append "+link+" "+md)
+	return integration.Document{URL: link}, nil
 }
 
 func (f fakeDocs) Search(_ context.Context, cred integration.Credential, query string, _ int) ([]integration.DocHit, error) {
@@ -44,6 +55,9 @@ func (f fakeDocs) OwnsLink(_ integration.Credential, link string) bool {
 	return strings.HasPrefix(link, "https://"+f.host+"/")
 }
 
+// docWrites are what the fake platforms were asked to write.
+var docWrites []string
+
 func docServer(t *testing.T) (*Server, *store.Store) {
 	t.Helper()
 	st, err := store.Open(filepath.Join(t.TempDir(), "docs.db"))
@@ -55,7 +69,7 @@ func docServer(t *testing.T) (*Server, *store.Store) {
 		t.Fatal(err)
 	}
 	reg := integration.NewRegistry()
-	for id, docs := range map[string]fakeDocs{"wiki": {host: "wiki.test"}, "notes": {host: "notes.test"}, "broken": {host: "broken.test", fail: true}} {
+	for id, docs := range map[string]fakeDocs{"wiki": {host: "wiki.test", writes: &docWrites}, "notes": {host: "notes.test", writes: &docWrites}, "broken": {host: "broken.test", fail: true, writes: &docWrites}} {
 		if err := reg.Register(&integration.Integration{Manifest: integration.Manifest{ID: id, Name: id, Kind: integration.KindDoc, Capabilities: []integration.Capability{integration.CapSearch, integration.CapFetch}}, Docs: docs}); err != nil {
 			t.Fatal(err)
 		}
@@ -166,7 +180,7 @@ func TestDocsMCPOffersOnlyDocumentTools(t *testing.T) {
 	for _, tool := range list["result"].(map[string]any)["tools"].([]any) {
 		names = append(names, tool.(map[string]any)["name"].(string))
 	}
-	if strings.Join(names, ",") != "search_docs,fetch_doc" {
+	if strings.Join(names, ",") != "search_docs,fetch_doc,create_doc,append_doc" {
 		t.Fatalf("tools = %v", names)
 	}
 	doc, errText := c.tool("fetch_doc", map[string]any{"url": "https://wiki.test/p/2"})
@@ -199,5 +213,67 @@ func TestTaskPromptReadsLinkedDocuments(t *testing.T) {
 	plain, _ := srv.taskPrompt(t.Context(), &domain.Task{ID: "task_2", WorkspaceID: "ws_default", Title: "No links"}, "")
 	if strings.Contains(plain, "Linked documents") {
 		t.Fatalf("a task without links got %q", plain)
+	}
+}
+
+// A run's write waits for a person and happens once they approve; a denied
+// one never reaches the platform, and a connection without a place to write
+// stays read-only.
+func TestDocWriteWaitsForApproval(t *testing.T) {
+	srv, st := docServer(t)
+	docWrites = nil
+	ctx := t.Context()
+	if _, err := srv.writeDoc(ctx, "ws_default", "", docWriteRequest{Action: "create", Title: "Plan", Markdown: "# Plan"}); !errors.Is(err, errNoDocTarget) {
+		t.Fatalf("a read-only connection took a write: %v", err)
+	}
+	conn, _ := st.GetConnection(ctx, "conn_wiki")
+	conn.Settings = map[string]string{"writeParent": "https://wiki.test/p/home"}
+	if err := st.UpsertConnection(ctx, conn); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.CreateRun(ctx, &domain.Run{ID: "run_w", WorkspaceID: "ws_default", Status: domain.RunRunning}); err != nil {
+		t.Fatal(err)
+	}
+	write, err := srv.writeDoc(ctx, "ws_default", "run_w", docWriteRequest{Action: "create", Title: "Plan", Markdown: "# Plan"})
+	if err != nil || write.Status != domain.DocWritePending || len(docWrites) != 0 {
+		t.Fatalf("write = %+v, %v; platform saw %v", write, err, docWrites)
+	}
+	approval, _ := st.GetApproval(ctx, write.ApprovalID)
+	if ok, err := srv.applyDecision(ctx, approval, domain.ApprovalApproved, "me"); err != nil || !ok {
+		t.Fatalf("approve = %v, %v", ok, err)
+	}
+	if len(docWrites) != 1 || docWrites[0] != "create https://wiki.test/p/home Plan wiki-token" {
+		t.Fatalf("platform saw %v", docWrites)
+	}
+	again, _ := srv.writeDoc(ctx, "ws_default", "run_w", docWriteRequest{Action: "append", URL: "https://wiki.test/p/9", Markdown: "## More"})
+	approval, _ = st.GetApproval(ctx, again.ApprovalID)
+	if _, err := srv.applyDecision(ctx, approval, domain.ApprovalDenied, "me"); err != nil || len(docWrites) != 1 {
+		t.Fatalf("a denied write reached the platform: %v %v", docWrites, err)
+	}
+	conn.Settings["writeAuto"] = "true"
+	_ = st.UpsertConnection(ctx, conn)
+	auto, err := srv.writeDoc(ctx, "ws_default", "run_w", docWriteRequest{Action: "append", URL: "https://wiki.test/p/9", Markdown: "## Auto"})
+	if err != nil || auto.Status != domain.DocWriteDone || len(docWrites) != 2 {
+		t.Fatalf("a connection that writes freely: %+v %v %v", auto, err, docWrites)
+	}
+}
+
+// Only settings the platform declares are kept, each of its own kind, and an
+// empty value clears one.
+func TestPatchConnectionSettings(t *testing.T) {
+	srv, _ := docServer(t)
+	conn := &domain.Connection{ID: "c", Provider: "wiki"}
+	ad, _ := srv.integrations.Get("wiki")
+	ad.Manifest.Settings = integration.WriteSettings()
+	if err := srv.patchConnectionSettings(conn, map[string]string{"writeParent": "https://wiki.test/p/home", "writeAuto": "true"}); err != nil || conn.Settings["writeAuto"] != "true" {
+		t.Fatalf("settings = %v, %v", conn.Settings, err)
+	}
+	for _, bad := range []map[string]string{{"writeParent": "home"}, {"writeAuto": "yes"}, {"other": "x"}} {
+		if err := srv.patchConnectionSettings(conn, bad); err == nil {
+			t.Errorf("%v was accepted", bad)
+		}
+	}
+	if err := srv.patchConnectionSettings(conn, map[string]string{"writeAuto": ""}); err != nil || conn.Settings["writeAuto"] != "" || conn.Settings["writeParent"] == "" {
+		t.Fatalf("clearing one setting = %v, %v", conn.Settings, err)
 	}
 }
