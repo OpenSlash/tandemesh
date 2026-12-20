@@ -1,6 +1,6 @@
 jest.mock('react-native', () => ({ useWindowDimensions: () => ({ width: 0, height: 0 }) }))
 
-import { layoutFor } from '../src/lib/layout'
+import { layoutFor, terminalKeyInset } from '../src/lib/layout'
 
 test.each([
   ['phone upright', 402, 874, { rail: false, compactRail: false }],
@@ -12,4 +12,12 @@ test.each([
   ['tablet upright', 820, 1180, { rail: true, compactRail: false }],
 ])('%s', (_name, width, height, expected) => {
   expect(layoutFor(width, height)).toEqual(expected)
+})
+
+test('only fill the missing part of the legacy landscape navigation strip', () => {
+  expect(terminalKeyInset(true, true, 0)).toBe(48)
+  expect(terminalKeyInset(true, true, 16)).toBe(32)
+  expect(terminalKeyInset(true, true, 54)).toBe(0)
+  expect(terminalKeyInset(false, true, 0)).toBe(0)
+  expect(terminalKeyInset(true, false, 0)).toBe(0)
 })
