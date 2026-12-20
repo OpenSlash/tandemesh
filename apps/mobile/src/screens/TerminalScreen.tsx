@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ActivityIndicator, ScrollView, Text, TextInput, View } from 'react-native'
+import { ActivityIndicator, RefreshControl, ScrollView, Text, TextInput, View } from 'react-native'
 import { Button } from '../components/Button'
+import { TerminalRow } from '../components/TerminalRow'
 import { TerminalPanel } from '../components/TerminalPanel'
-import { TandemeshClient, type TerminalSession, type Machine } from '../lib/api'
+import { TandemeshClient, type TerminalSession, type Machine, type RuntimeCatalogEntry } from '../lib/api'
 import { userFacingError } from '../lib/errors'
 import { useI18n } from '../lib/i18n'
 import { useRouter } from '../lib/RouterContext'
 import { useSession } from '../lib/SessionContext'
-import { canOpenTerminal, terminalEnded } from '../lib/terminal'
+import { canOpenTerminal } from '../lib/terminal'
+import { terminalCLIs, terminalGroups } from '../lib/terminalList'
 import { useTheme } from '../lib/theme'
 import { useWorkspace } from '../lib/WorkspaceContext'
 import { useBottomInset } from '../components/Screen'
@@ -24,12 +26,28 @@ export function TerminalScreen() {
   const [sessions, setSessions] = useState<TerminalSession[]>([])
   const [hosts, setHosts] = useState<Machine[]>([])
   const [machine, setMachine] = useState(router.params?.machineId ?? '')
+  const [catalog, setCatalog] = useState<RuntimeCatalogEntry[]>([])
+  const [runtime, setRuntime] = useState('')
+  const target = hosts.find((h) => h.id === machine)
+  const choices = terminalCLIs(target, catalog)
+  const selected = choices.find((choice) => choice.id === runtime)
+  const groups = useMemo(() => terminalGroups(sessions, hosts), [sessions, hosts])
   const [cwd, setCwd] = useState(router.params?.cwd ?? '')
   const [opened, setOpened] = useState<{ terminal: TerminalSession; created: boolean }>()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [reload, setReload] = useState(0)
   const bottom = useBottomInset()
+
+  // Catalog availability must not delay or block an ordinary shell.
+  useEffect(() => {
+    if (id) return
+    let stopped = false
+    client.runtimeCatalog().then((data) => {
+      if (!stopped) setCatalog(data.items ?? [])
+    }).catch(() => { if (!stopped) setCatalog([]) })
+    return () => { stopped = true }
+  }, [client, id, reload])
 
   useEffect(() => {
     let stopped = false
@@ -53,13 +71,22 @@ export function TerminalScreen() {
     return () => { stopped = true }
   }, [client, workspaceId, id, reload, t])
 
+  const refresh = () => {
+    setRuntime('')
+    setReload((v) => v + 1)
+  }
+  const leave = () => {
+    if (id) router.back()
+    else { setOpened(undefined); refresh() }
+  }
   const open = async (previous?: TerminalSession) => {
+    if (busy || (!previous && (!target || !canOpenTerminal(target) || (runtime && !selected)))) return
     setBusy(true)
     setError('')
     try {
       const terminal = previous
         ? await client.createTerminal(previous.workspaceId, previous.machineId, previous.cwd ?? '')
-        : await client.createTerminal(workspaceId, machine, cwd.trim())
+        : await client.createTerminal(workspaceId, machine, cwd.trim(), selected?.shell)
       setOpened({ terminal, created: true })
     } catch (e) { setError(userFacingError(e, t)) }
     finally { setBusy(false) }
@@ -68,8 +95,7 @@ export function TerminalScreen() {
     if (!opened) return
     try {
       await client.closeTerminal(opened.terminal.id)
-      if (id) router.back()
-      else { setOpened(undefined); setReload((v) => v + 1) }
+      leave()
     } catch (e) { setError(userFacingError(e, t)) }
   }
   return (
@@ -78,24 +104,35 @@ export function TerminalScreen() {
       {busy && <ActivityIndicator />}
       {opened ? (
         <TerminalPanel key={opened.terminal.id} initial={opened.terminal} created={opened.created}
-          onClose={() => void close()} onReopen={() => { if (!busy) void open(opened.terminal) }} />
+          onList={id ? undefined : leave} onClose={() => void close()} onReopen={() => { if (!busy) void open(opened.terminal) }} />
       ) : id ? <Button label={t('terminal.reconnect')} onPress={() => setReload((v) => v + 1)} /> : (
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 10, padding: 14 }}>
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 10, padding: 14 }}
+          refreshControl={<RefreshControl refreshing={busy} onRefresh={refresh} enabled={!busy} />}>
+          <Text style={{ color: colors.muted }}>{t('live.hostLabel')}</Text>
           <ScrollView horizontal contentContainerStyle={{ gap: 6 }}>
             {hosts.filter(canOpenTerminal).map((item) => (
               <Button key={item.id} label={item.name} variant={item.id === machine ? 'primary' : 'secondary'}
-                onPress={() => { setMachine(item.id); setCwd('') }} />
+                onPress={() => { if (item.id !== machine) { setMachine(item.id); setCwd(''); setRuntime('') } }} />
             ))}
           </ScrollView>
           {!busy && !hosts.some(canOpenTerminal) && <Text style={{ color: colors.muted }}>{t('live.noHost')}</Text>}
+          {choices.length > 0 && <ScrollView horizontal keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 6 }}>
+            <Button size="sm" label={t('terminal.shell')} variant={!runtime ? 'primary' : 'secondary'} onPress={() => setRuntime('')} />
+            {choices.map((cli) => <Button key={cli.id} size="sm" label={cli.name}
+              variant={runtime === cli.id ? 'primary' : 'secondary'} onPress={() => setRuntime(cli.id)} />)}
+          </ScrollView>}
           <TextInput value={cwd} onChangeText={setCwd} placeholder={t('live.chooseFolder')} placeholderTextColor={colors.muted}
             autoCorrect={false} autoCapitalize="none" style={{ color: colors.fg, padding: 10, borderRadius: 8, borderColor: colors.line, borderWidth: 1 }} />
-          <Button label={t('terminal.create')} disabled={busy || !hosts.some((m) => m.id === machine && canOpenTerminal(m))}
+          <Button label={selected ? t('terminal.launch', { name: selected.name }) : t('terminal.create')}
+            disabled={busy || !target || !canOpenTerminal(target) || (!!runtime && !selected)}
             variant="primary" onPress={() => void open()} />
           {!busy && !sessions.length && <Text style={{ color: colors.muted }}>{t('terminal.empty')}</Text>}
-          {sessions.map((session) => (
-            <Button key={session.id} label={`${hosts.find((h) => h.id === session.machineId)?.name ?? session.machineId} · ${session.cwd || session.shell} · ${session.status}`}
-              variant={terminalEnded(session) ? 'ghost' : 'secondary'} onPress={() => setOpened({ terminal: session, created: false })} />
+          {groups.map((group) => (
+            <View key={group.id} style={{ gap: 6 }}>
+              <Text style={{ color: colors.muted, fontWeight: '600', marginTop: 8 }}>{group.name} · {group.rows.length}</Text>
+              {group.rows.map((session) => <TerminalRow key={session.id} session={session}
+                onOpen={() => { if (!busy) setOpened({ terminal: session, created: false }) }} />)}
+            </View>
           ))}
         </ScrollView>
       )}
