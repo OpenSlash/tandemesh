@@ -427,11 +427,7 @@ func (b *Bridge) handleClientMessage(msg protocol.Message) error {
 		b.reply(protocol.Message{Type: protocol.TypeListDirResponse, Payload: b.listDir(payload)})
 		return nil
 	case protocol.TypeSessionConfig:
-		var payload protocol.SessionConfigPayload
-		if err := json.Unmarshal(raw, &payload); err != nil {
-			return err
-		}
-		return b.applyConfig(payload)
+		return b.sessionConfig(raw)
 	default:
 		return nil
 	}

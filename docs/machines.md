@@ -206,6 +206,14 @@ never starts a terminal or retries a failed turn on another protocol. For Codex
 and Claude Code, requests that specify a native sandbox mode cannot use ACP,
 including when Auto would otherwise fall back to ACP.
 
+**ACP session settings:** With a compatible agentd and adapter, the Direct
+composer also shows the agent's mode, select lists and on/off options. These
+apply to the live session only. Read the agent's descriptions before changing
+modes: they can change how the agent handles requests. Only the controlling
+client can change settings. The displayed value follows the agent's confirmation;
+options can change or disappear. Older builds with agent-bridge v0.1.18 keep
+the model menu only. No extra setup or hooks are required.
+
 **Upgrade and rollback:** Back up the database before upgrading and upgrade the
 plane before the clients. Older planes cannot distinguish new ACP bindings for
 native-capable CLIs from native sessions. If you roll back, restore the matching

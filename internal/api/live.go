@@ -45,6 +45,9 @@ type liveHost struct {
 	tunnel      *liveConn
 	clients     map[*liveConn]struct{}
 	controller  *liveConn
+	// Serialize settings writes with explicit controller changes on this host.
+	// Never hold the hub mutex over tunnel I/O.
+	settingsMu sync.Mutex
 	// models is the session's latest frame naming its models and keepalive
 	// its latest state, such as the model in use; clients that attach later
 	// get both so their model picker is not empty.
@@ -334,7 +337,36 @@ func (h *liveHub) attach(hostID string, client *liveConn) (*liveHost, bool) {
 	return host, true
 }
 
+// A selection admitted before handoff reaches the tunnel first; its agent
+// confirmation may arrive later. Changes after handoff must come from the new
+// controller. No selection is queued for a future lease.
+func (h *liveHub) forwardSetting(host *liveHost, client *liveConn, data []byte, acp bool) (bool, error) {
+	host.settingsMu.Lock()
+	defer host.settingsMu.Unlock()
+	h.mu.Lock()
+	allowed := h.hosts[host.id] == host && (host.controller == client || (!acp && host.controller == nil))
+	h.mu.Unlock()
+	if !allowed {
+		return false, nil
+	}
+	return true, host.tunnel.write(data)
+}
+
+func (h *liveHub) changeController(host *liveHost, client *liveConn, release bool) {
+	host.settingsMu.Lock()
+	defer host.settingsMu.Unlock()
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if !release {
+		host.controller = client
+	} else if host.controller == client {
+		host.controller = nil
+	}
+}
+
 func (h *liveHub) detach(host *liveHost, client *liveConn) {
+	host.settingsMu.Lock()
+	defer host.settingsMu.Unlock()
 	h.mu.Lock()
 	delete(host.clients, client)
 	if host.controller == client {
@@ -736,15 +768,11 @@ func (s *Server) attachLiveHost(w http.ResponseWriter, r *http.Request) {
 			action, _ := frame.Payload["action"].(string)
 			switch action {
 			case "take":
-				s.live.mu.Lock()
-				host.controller = client
-				s.live.mu.Unlock()
+				s.live.changeController(host, client, false)
 				s.live.broadcastLease(host)
 				continue
 			case "takeover":
-				s.live.mu.Lock()
-				host.controller = client
-				s.live.mu.Unlock()
+				s.live.changeController(host, client, false)
 				s.live.broadcastLease(host)
 				// Take the writer and stop the current turn in one step.
 				interrupt, _ := json.Marshal(protocol.Message{
@@ -756,11 +784,7 @@ func (s *Server) attachLiveHost(w http.ResponseWriter, r *http.Request) {
 				}
 				continue
 			case "release":
-				s.live.mu.Lock()
-				if host.controller == client {
-					host.controller = nil
-				}
-				s.live.mu.Unlock()
+				s.live.changeController(host, client, true)
 				s.live.broadcastLease(host)
 				continue
 			case "interrupt":
@@ -789,15 +813,13 @@ func (s *Server) attachLiveHost(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		if frame.Type == protocol.TypeSessionConfig {
-			s.live.mu.Lock()
-			controller := host.controller
-			s.live.mu.Unlock()
-			if controller != nil && controller != client {
-				_ = client.write(errorFrame("E_LEASE", "another client currently controls this session"))
-				continue
-			}
-			if err := host.tunnel.write(data); err != nil {
+			_, acp := frame.Payload["acp_setting"]
+			sent, err := s.live.forwardSetting(host, client, data, acp)
+			if err != nil {
 				return
+			}
+			if !sent {
+				_ = client.write(errorFrame("E_LEASE", "take control before changing session settings"))
 			}
 			continue
 		}
