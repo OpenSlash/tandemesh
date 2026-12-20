@@ -17,7 +17,8 @@ import (
 
 // liveStartTimeout bounds how long a live-start job waits for the session
 // to reach the plane. Codex can take over 20 seconds to start a thread. It
-// stays under the plane's 45-second wait so this error and its log arrive.
+// stays well under the plane's 60-second wait, which also covers a late
+// claim, so this error and its log arrive first.
 const liveStartTimeout = 40 * time.Second
 
 // liveHosts runs the sessions behind live conversations on this machine.

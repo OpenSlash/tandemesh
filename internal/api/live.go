@@ -718,8 +718,9 @@ func (s *Server) startLive(ctx context.Context, machineID, provider string, req 
 	if err != nil {
 		return http.StatusInternalServerError, "E_DB", err.Error()
 	}
-	// agentd polls for jobs every few seconds, then waits for the agent.
-	deadline := time.Now().Add(45 * time.Second)
+	// agentd may claim the job late, behind an install or a poll retry, then
+	// waits up to 40 seconds for the agent; keep room for both.
+	deadline := time.Now().Add(60 * time.Second)
 	for time.Now().Before(deadline) {
 		if s.live.hasHost(req.HostID) {
 			return 0, "", ""
