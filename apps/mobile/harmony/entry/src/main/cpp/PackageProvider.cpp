@@ -7,6 +7,7 @@
 #include "../../../../async_storage/src/main/cpp/AsyncStoragePackage.h"
 #include "../../../../svg/src/main/cpp/SVGPackage.h"
 #include "../../../../secure_key_store/src/main/cpp/RTNSecureKeyStorePackage.h"
+#include "WebViewPackage.h"
 #include "TandemeshScannerPackage.h"
 #include "TandemeshDevicePackage.h"
 #ifdef TANDEMESH_TAILNET
@@ -22,6 +23,7 @@ std::vector<std::shared_ptr<Package>> PackageProvider::getPackages(Package::Cont
         std::make_shared<AsyncStoragePackage>(ctx),
         std::make_shared<SVGPackage>(ctx),
         std::make_shared<RTNSecureKeyStorePackage>(ctx),
+        std::make_shared<WebViewPackage>(ctx),
         std::make_shared<TandemeshScannerPackage>(ctx),
         std::make_shared<TandemeshDevicePackage>(ctx),
 #ifdef TANDEMESH_TAILNET

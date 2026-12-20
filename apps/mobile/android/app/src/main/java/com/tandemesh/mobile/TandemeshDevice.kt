@@ -2,6 +2,8 @@ package com.tandemesh.mobile
 
 import android.os.Build
 import android.provider.Settings
+import android.view.inputmethod.InputMethodManager
+import android.webkit.WebView
 import com.facebook.react.ReactPackage
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.NativeModule
@@ -26,6 +28,20 @@ class TandemeshDeviceModule(context: ReactApplicationContext) : ReactContextBase
     // is no name of the user's, and two such phones would read the same.
     userName()?.takeUnless { it.equals(model, true) || it.equals(Build.MODEL, true) }?.let { result.putString("name", it) }
     promise.resolve(result)
+  }
+
+  // Older system WebViews focus the textarea without requesting the keyboard.
+  // Only the currently focused WebView may receive the request, never a modal editor.
+  @ReactMethod
+  fun showTerminalKeyboard() {
+    reactApplicationContext.runOnUiQueueThread {
+      val web = reactApplicationContext.currentActivity?.currentFocus as? WebView ?: return@runOnUiQueueThread
+      web.post {
+        if (web.isFocused && web.isShown && web.hasWindowFocus()) {
+          web.context.getSystemService(InputMethodManager::class.java)?.showSoftInput(web, 0)
+        }
+      }
+    }
   }
 
   private fun userName(): String? {

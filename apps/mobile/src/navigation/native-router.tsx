@@ -1,5 +1,6 @@
 import type { ComponentType } from 'react'
 import { useNavigation, useRoute } from '@react-navigation/native'
+import { useScreenKey } from '../lib/SessionContext'
 import { RouterContext, type RouteName } from '../lib/RouterContext'
 import { ContentColumn } from '../components/ContentColumn'
 
@@ -11,6 +12,7 @@ export function withNativeRouter(
   return function NativeRoutedScreen() {
     const navigation = useNavigation<any>()
     const route = useRoute<any>()
+    const key = useScreenKey(route.name)
     return (
       <RouterContext.Provider
         value={{
@@ -20,7 +22,7 @@ export function withNativeRouter(
         }}
       >
         <ContentColumn full={full} besideRail={besideRail}>
-          <Component />
+          <Component key={key} />
         </ContentColumn>
       </RouterContext.Provider>
     )

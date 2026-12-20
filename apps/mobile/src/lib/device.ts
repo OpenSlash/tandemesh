@@ -15,6 +15,7 @@ interface DeviceInfo {
 
 interface NativeDevice {
   info(): Promise<DeviceInfo>
+  showTerminalKeyboard?(): void
 }
 
 // iOS and Android register a classic native module; HarmonyOS a TurboModule.
@@ -23,6 +24,10 @@ function nativeDevice(): NativeDevice | undefined {
   return (NativeModules.TandemeshDevice ?? (TurboModuleRegistry.get('TandemeshDevice') as unknown)) as
     | NativeDevice
     | undefined
+}
+
+export function showTerminalKeyboard() {
+  if (Platform.OS === 'android') nativeDevice()?.showTerminalKeyboard?.()
 }
 
 const SUFFIX_KEY = 'device.suffix'

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ActivityIndicator, Linking, StyleSheet, View } from 'react-native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
-import { NavigationContainer, DarkTheme, DefaultTheme } from '@react-navigation/native'
+import { NavigationContainer, DarkTheme, DefaultTheme, useIsFocused } from '@react-navigation/native'
 import { createNativeStackNavigator } from '@react-navigation/native-stack'
 import { PairManualScreen, PairStartScreen, PairTailnetScreen } from './screens/PairScreen'
 import { PairingProvider } from './lib/PairingContext'
@@ -13,6 +13,8 @@ import { DiffScreen } from './screens/DiffScreen'
 import { SessionDetailScreen } from './screens/SessionDetailScreen'
 import { AgentSessionsScreen } from './screens/AgentSessionsScreen'
 import { GroupScreen } from './screens/GroupScreen'
+import { useTopInset } from './components/Screen'
+import { useTerminalHeader } from './navigation/useTerminalHeader'
 import { TerminalScreen } from './screens/TerminalScreen'
 import { ConversationScreen } from './screens/ConversationScreen'
 import { withNativeRouter } from './navigation/native-router'
@@ -42,7 +44,16 @@ const Diff = withNativeRouter(DiffScreen, { full: true })
 const SessionDetail = withNativeRouter(SessionDetailScreen)
 const AgentSessions = withNativeRouter(AgentSessionsScreen)
 const Group = withNativeRouter(GroupScreen)
-const Terminal = withNativeRouter(TerminalScreen, { full: true })
+const Terminal = withNativeRouter(function NativeTerminal() {
+  const focused = useIsFocused()
+  const hidden = useTerminalHeader(focused)
+  const top = useTopInset()
+  return (
+    <View style={{ flex: 1, paddingTop: hidden ? top : 0 }}>
+      <TerminalScreen focused={focused} />
+    </View>
+  )
+}, { full: true })
 const Conversation = withNativeRouter(ConversationScreen)
 const Notifications = withNativeRouter(NotificationsScreen)
 const Settings = withNativeRouter(SettingsScreen)

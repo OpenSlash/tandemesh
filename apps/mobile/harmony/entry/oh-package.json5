@@ -5,6 +5,7 @@
   "description": "example description",
   "version": "1.0.0",
   "dependencies": {
+    "@react-native-ohos/react-native-webview": "file:../../node_modules/@react-native-ohos/react-native-webview/harmony/rn_webview.har",
     "@react-native-ohos/react-native-secure-key-store": "file:../secure_key_store",
     "@react-native-ohos/react-native-svg": "file:../svg",
     "@react-native-ohos/async-storage": "file:../async_storage",

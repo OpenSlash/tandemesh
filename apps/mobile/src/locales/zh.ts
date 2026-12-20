@@ -147,6 +147,8 @@ const zh: Messages = {
   'terminal.ended': '已结束',
   'terminal.blocked': '等待输入',
   'terminal.list': '终端列表',
+  'terminal.harmonyVersion': '打开终端需要更新应用，并使用 HarmonyOS API 20 或更高版本。',
+  'terminal.rendererFailed': '终端画面加载失败，请重试或更新系统 WebView。',
   'terminal.unavailable': '终端不可用，请检查连接和控制面版本。',
   'live.newTitle': '新建会话',
   'live.hostName': '标题',

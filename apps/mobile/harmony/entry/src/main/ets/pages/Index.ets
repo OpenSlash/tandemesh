@@ -17,22 +17,17 @@ import {
   RNOHCoreContext
 } from '@rnoh/react-native-openharmony';
 import font from '@ohos.font';
+import { deviceInfo } from '@kit.BasicServicesKit';
 import { createRNPackages } from '../RNPackagesFactory';
+import { WebView, WEB_VIEW } from '@react-native-ohos/react-native-webview';
 
-// Register custom ArkTS component names from third-party libraries here
-const arkTsComponentNames: Array<string> = [
-  // e.g. LOTTIE_TYPE,
-];
+const arkTsComponentNames: Array<string> = [WEB_VIEW];
 
 @Builder
 export function buildCustomRNComponent(ctx: ComponentBuilderContext) {
-  // Add custom ArkTS component rendering for third-party libraries here, e.g.:
-  // if (ctx.componentName === LOTTIE_TYPE) {
-  //   LottieAnimationView({ ctx: ctx.rnComponentContext, tag: ctx.tag })
-  // }
-  Stack() {
+  if (ctx.componentName === WEB_VIEW) {
+    WebView({ ctx: ctx.rnComponentContext, tag: ctx.tag })
   }
-  .position({ x: 0, y: 0 })
 }
 
 const wrappedCustomRNComponentBuilder = wrapBuilder(buildCustomRNComponent)
@@ -93,7 +88,7 @@ struct Index {
             enableCAPIArchitecture: true,
             arkTsComponentNames: arkTsComponentNames,
           },
-          initialProps: { "foo": "bar" } as Record<string, string>,
+          initialProps: { "harmonyApi": String(deviceInfo.sdkApiVersion) } as Record<string, string>,
           appKey: "TandemeshMobile",
           wrappedCustomRNComponentBuilder: wrappedCustomRNComponentBuilder,
           onSetUp: (rnInstance) => {

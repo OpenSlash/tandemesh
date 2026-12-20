@@ -138,7 +138,7 @@ machine, runtime and folder only; the first index refresh may take a few seconds
 Native CLI IDs are not imported into an alternate ACP session. In a connected chat,
 type `/` for commands the agent offers or `@` for files in its working folder.
 
-### Terminals on iOS and Android
+### Terminals on iOS, Android and HarmonyOS
 
 Upgrade the plane before using mobile terminal control. Tap the terminal icon in
 **Direct** to view existing terminals or open a shell on an online machine. Swipe
@@ -158,8 +158,16 @@ without stopping the process.
 
 Existing terminals open in **View only** mode. Choose **Take control** to type and
 resize the shell for your phone, or **Release control** to stop sending input. Use
-**Keyboard** and the extra row for Escape, Tab, arrows, Enter and control keys. A−
-and A+ change the font size. Reconnecting after backgrounding starts in view mode.
+**Keyboard** to show the system keyboard. On HarmonyOS the extra key row moves
+above the keyboard, including on a foldable display. Swipe the row for Escape, Tab,
+arrows and control keys. **Enter** stays on the right while you scroll. A− and
+A+ change the font size. On Android, when the keyboard leaves little vertical
+space, swipe past the extra keys to reach the terminal controls in the same row.
+On short Android screens in landscape, dismiss the keyboard to bring back the
+title bar and back button. Returning from the background starts in view mode,
+even if you left while the new terminal was still loading. If the same paired
+plane switches between Wi-Fi and Tailscale addresses during reconnection, the
+open terminal stays on screen and resumes after the last received output.
 Leaving the screen disconnects the viewer; **End terminal** stops the running shell.
 **Reopen** starts a new shell in the previous folder, not the original process.
 
@@ -169,7 +177,13 @@ programs run commands at each line break. Losing control discards the draft.
 **Copy output** opens a read-only snapshot of up to 500 recent screen rows;
 long press to select and copy text, even while watching.
 
-The HarmonyOS client supports Direct conversations but not the terminal view yet.
+If the terminal display fails to start, tap **Retry** to load it again in view
+mode. This does not start another shell. On Android, update **Android System
+WebView** if the display still fails to load.
+
+On HarmonyOS, update the app and use API 20 or later to open terminals. Earlier
+versions can still use Direct conversations. If a terminal needs input, open it
+from a supported device.
 
 ## Assistant
 

@@ -1,5 +1,15 @@
-import { canOpenTerminal, pageAction, pasteIssue, terminalPaste, terminalURL } from '../src/lib/terminal'
+import { parse } from 'acorn'
+import { canOpenTerminal, pageAction, pasteIssue, supportsTerminalView, terminalPaste, terminalURL } from '../src/lib/terminal'
 import { terminalPage } from '../src/lib/terminalDocument'
+
+test('only show Harmony terminals with a compatible native host', () => {
+  expect(supportsTerminalView('harmony')).toBe(false)
+  expect(supportsTerminalView('harmony', '19')).toBe(false)
+  expect(supportsTerminalView('harmony', '20')).toBe(true)
+  expect(supportsTerminalView('harmony', '24')).toBe(true)
+  expect(supportsTerminalView('android')).toBe(true)
+  expect(supportsTerminalView('ios')).toBe(true)
+})
 
 test('terminal hosts are independent of chat runtime readiness', () => {
   const host = { id: 'one', name: 'dev', status: 'online' }
@@ -41,4 +51,10 @@ test('reject control sequences and overlong pastes rather than sending partial c
     expect(pasteIssue(text)).toBe('terminal.controlChars')
     expect(terminalPaste(text, 5, 5)).toBeNull()
   }
+})
+
+test('all offline scripts parse in an ES2019 WebView, including the browser bundles', () => {
+  const scripts = Array.from(terminalPage.html.matchAll(/<script>([\s\S]*?)<\/script>/g), (match) => match[1])
+  expect(scripts.length).toBeGreaterThanOrEqual(3)
+  for (const script of scripts) parse(script, { ecmaVersion: 2019 })
 })

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
 import { AppTabBarView, HARMONY_BOTTOM, type AppTabItem } from './components/AppTabBar'
 import { PairManualScreen, PairStartScreen, PairTailnetScreen } from './screens/PairScreen'
@@ -19,9 +19,11 @@ import { SessionDetailScreen } from './screens/SessionDetailScreen'
 import { AgentSessionsScreen } from './screens/AgentSessionsScreen'
 import { GroupScreen } from './screens/GroupScreen'
 import { AgentsScreen } from './screens/AgentsScreen'
+import { TerminalSupport } from './lib/TerminalSupport'
 import { DirectScreen } from './screens/DirectScreen'
 import { AssistantScreen } from './screens/AssistantScreen'
 import { ConversationScreen } from './screens/ConversationScreen'
+import { useScreenKey } from './lib/SessionContext'
 import { ConnectionGate } from './components/ConnectionGate'
 import { BadgesProvider, useBadges } from './lib/useBadges'
 import { RouterContext, type RouterValue } from './lib/RouterContext'
@@ -92,6 +94,7 @@ function Home() {
   const [tab, setTab] = useState<Tab>('mine')
   // A stack, so a page opened from another (settings, then one section) goes back to it.
   const { route, router } = useStack()
+  const key = useScreenKey(route?.name)
   const { needsYou } = useBadges()
   const tabs: AppTabItem[] = [
     { key: 'mine', label: t('tabs.mine'), icon: 'mine', badge: needsYou },
@@ -104,10 +107,10 @@ function Home() {
     <AppTabBarView items={tabs} active={tab} onChange={(key) => setTab(key as Tab)} bottomInset={HARMONY_BOTTOM} topInset={HARMONY_STATUS_BAR} />
   )
   const content = route ? (
-    <StackPage route={route} router={router} />
+    <StackPage key={key} route={route} router={router} />
   ) : (
     <View style={styles.underStatusBar}>
-      <ContentColumn besideRail>
+      <ContentColumn key={key} besideRail>
         {tab === 'mine' ? <MineScreen /> : null}
         {tab === 'tasks' ? <TasksScreen /> : null}
         {tab === 'agents' ? <AgentsScreen /> : null}
@@ -161,7 +164,7 @@ const PAGES: Record<RouteState['name'], (route: RouteState) => ReactNode> = {
   SessionDetail: () => <SessionDetailScreen />,
   AgentSessions: () => <AgentSessionsScreen />,
   Group: () => <GroupScreen />,
-  Terminal: () => <TerminalUnavailable />,
+  Terminal: () => <HarmonyTerminal />,
   Conversation: () => <ConversationScreen />,
   Notifications: () => <NotificationsScreen />,
   Settings: () => <SettingsScreen />,
@@ -182,7 +185,7 @@ function StackPage({ route, router }: { route: RouteState; router: RouterValue }
         <View style={fixed.statusBar} />
       )}
       {/* Diff lines are long and scroll sideways; they use all the width there is. */}
-      <ContentColumn full={route.name === 'Diff'}>{PAGES[route.name](route)}</ContentColumn>
+      <ContentColumn full={route.name === 'Diff' || route.name === 'Terminal'}>{PAGES[route.name](route)}</ContentColumn>
     </>
   )
 }
@@ -197,8 +200,13 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
 
 const fixed = StyleSheet.create({ statusBar: { height: HARMONY_STATUS_BAR } })
 
-// RNOH has no WebView in the native package registry yet.
-function TerminalUnavailable() {
+// A waiting terminal may also be opened from Needs You on older devices.
+function HarmonyTerminal() {
   const { t } = useI18n()
-  return <Text>{t('terminal.unavailable')}</Text>
+  const { colors } = useTheme()
+  const supported = useContext(TerminalSupport)
+  if (!supported) return <Text style={{ color: colors.fg }}>{t('terminal.harmonyVersion')}</Text>
+  const { TerminalScreen } = require('./screens/TerminalScreen') as typeof import('./screens/TerminalScreen')
+  // The Harmony stack only mounts its top page.
+  return <TerminalScreen focused />
 }

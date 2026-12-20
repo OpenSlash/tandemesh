@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { Alert, AppState, KeyboardAvoidingView, Platform, ScrollView, Text, View } from 'react-native'
-import { useIsFocused } from '@react-navigation/native'
+import { Alert, AppState, Keyboard, KeyboardAvoidingView, Platform, ScrollView, Text, View } from 'react-native'
 import { WebView } from 'react-native-webview'
 import type { TerminalSession } from '../lib/api'
+import { showTerminalKeyboard } from '../lib/device'
 import { useI18n } from '../lib/i18n'
 import { useSession } from '../lib/SessionContext'
 import { routed } from '../lib/tailnet'
@@ -14,24 +14,28 @@ import { Button } from './Button'
 
 interface Props {
   initial: TerminalSession
+  focused: boolean
   created: boolean
   onList?: () => void
   onClose: () => void
   onReopen: () => void
 }
 
-export function TerminalPanel({ initial, created, onList, onClose, onReopen }: Props) {
-  const { host, token } = useSession()
+export function TerminalPanel({ initial, focused, created, onList, onClose, onReopen }: Props) {
+  const { host, token, routePending } = useSession()
   const { t } = useI18n()
   const { colors } = useTheme()
+  const harmony = (Platform.OS as string) === 'harmony'
+  const avoidKeyboard = Platform.OS === 'ios' || harmony
+  const [shortPanel, setShortPanel] = useState(false)
   const [headerOffset, setHeaderOffset] = useState(0)
   const page = useRef<WebView>(null)
   const socket = useRef<WebSocket | null>(null)
   const after = useRef(0)
   const auto = useRef(created)
-  const [ready, setReady] = useState(false)
-  const focused = useIsFocused()
-  const [active, setActive] = useState(true)
+  const [renderer, setRenderer] = useState<'loading' | 'ready' | 'failed'>('loading')
+  const ready = renderer === 'ready'
+  const [active, setActive] = useState(() => AppState.currentState === 'active')
   const [attempt, setAttempt] = useState(0)
   const [session, setSession] = useState(initial)
   const [lease, setLease] = useState<number | null>(null)
@@ -50,8 +54,21 @@ export function TerminalPanel({ initial, created, onList, onClose, onReopen }: P
     return () => listener.remove()
   }, [])
 
+  // A script parse error can finish loading the HTML without ever posting ready.
+  // The WebSocket timeout cannot cover this phase: it starts only after ready.
   useEffect(() => {
-    if (!ready || !active || !focused) return
+    if (!active || !focused || renderer !== 'loading') return
+    const timer = setTimeout(() => setRenderer('failed'), 10000)
+    return () => clearTimeout(timer)
+  }, [active, focused, renderer])
+
+  useEffect(() => {
+    // Creation can finish in the background, before the page or its socket exists.
+    if (!active || !focused || routePending) {
+      auto.current = false
+      return
+    }
+    if (!ready) return
     let stopped = false
     let timer: ReturnType<typeof setTimeout>
     let delay = 750
@@ -68,8 +85,20 @@ export function TerminalPanel({ initial, created, onList, onClose, onReopen }: P
       socket.current = ws
       // Never silently re-acquire ownership after switching away from the app.
       auto.current = false
-      timer = setTimeout(() => {
+      const disconnected = () => {
+        if (stopped || socket.current !== ws) return
+        clearTimeout(timer)
+        socket.current = null
+        control(null)
+        if (ended.current) return
         setFailed(true)
+        timer = setTimeout(connect, delay)
+        delay = Math.min(delay * 2, 12000)
+      }
+      ws.onclose = disconnected
+      timer = setTimeout(() => {
+        // Closing a stalled native handshake may not produce a close event.
+        disconnected()
         ws.close()
       }, 10000)
       ws.onmessage = ({ data }) => {
@@ -89,16 +118,6 @@ export function TerminalPanel({ initial, created, onList, onClose, onReopen }: P
           deliver({ type: 'output', data: frame.data ?? '' })
         }
       }
-      ws.onclose = () => {
-        if (stopped || socket.current !== ws) return
-        clearTimeout(timer)
-        socket.current = null
-        control(null)
-        if (ended.current) return
-        setFailed(true)
-        timer = setTimeout(connect, delay)
-        delay = Math.min(delay * 2, 12000)
-      }
     }
     connect()
     return () => {
@@ -108,42 +127,77 @@ export function TerminalPanel({ initial, created, onList, onClose, onReopen }: P
       socket.current = null
       control(null)
     }
-  }, [active, focused, ready, host, token, initial.id, attempt])
+  }, [active, focused, ready, routePending, host, token, initial.id, attempt])
 
+  if (renderer === 'failed') {
+    return (
+      <View style={{ flex: 1, padding: 14, gap: 10 }}>
+        {onList && <Button label={t('terminal.list')} onPress={onList} />}
+        <Text style={{ color: colors.err }}>{t('terminal.rendererFailed')}</Text>
+        <Button label={t('common.retry')} onPress={() => {
+          auto.current = false
+          after.current = 0
+          setRenderer('loading')
+        }} />
+      </View>
+    )
+  }
+
+  const pressKey = (data: string) => {
+    if (lease && lease === grant.current) send({ type: 'input', lease, data })
+  }
   const owns = Boolean(lease && !terminalEnded(session))
+  const compact = owns && shortPanel
+  const controls = (
+    <>
+      {onList && <Button size="sm" label={t('terminal.list')} onPress={onList} />}
+      {terminalEnded(session) ? <Button size="sm" label={t('terminal.reopen')} onPress={onReopen} />
+      : failed ? <Button size="sm" label={t('terminal.reconnect')} onPress={() => setAttempt((v) => v + 1)} />
+      : lease === null ? <Text style={{ color: colors.muted }}>{t('terminal.connecting')}</Text>
+      : <>
+        {!owns && <Text style={{ color: colors.muted }}>{t('terminal.watch')}</Text>}
+        <Button size="sm" label={t(owns ? 'terminal.release' : 'terminal.take')}
+          onPress={() => send(owns ? { type: 'release', lease } : { type: 'takeover' })} />
+      </>}
+      <Button size="sm" label={t('terminal.copy')} disabled={!ready} onPress={() => deliver({ type: 'copy' })} />
+      {[-1, 1].map((delta) => <Button size="sm" key={delta} label={delta < 0 ? 'A−' : 'A+'} onPress={() => deliver({ type: 'zoom', delta })} />)}
+      {owns && <Button size="sm" variant="danger" label={t('terminal.close')} onPress={() => Alert.alert(t('terminal.confirmClose'), undefined, [
+        { text: t('common.cancel'), style: 'cancel' },
+        { text: t('terminal.close'), style: 'destructive', onPress: () => { if (grant.current === lease) onClose() } },
+      ])} />}
+    </>
+  )
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} keyboardVerticalOffset={headerOffset} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      {/* The native stack header sits outside the keyboard view's coordinate system. */}
-      {Platform.OS === 'ios' && <View collapsable={false} onLayout={({ currentTarget }) => {
+    <KeyboardAvoidingView style={{ flex: 1 }} keyboardVerticalOffset={headerOffset} behavior={avoidKeyboard ? 'padding' : undefined}
+      onLayout={Platform.OS === 'android' ? ({ nativeEvent }) => {
+        // Android resizes the whole panel for the IME. Two bars cost 86 dp;
+        // keep room for at least six default-size rows before splitting them.
+        const { height } = nativeEvent.layout
+        setShortPanel(height > 0 && height < 180)
+      } : undefined}>
+      {/* The screen header sits outside the keyboard view's coordinate system. */}
+      {avoidKeyboard && <View collapsable={false} onLayout={({ currentTarget }) => {
         currentTarget.measureInWindow((_x, y) => setHeaderOffset(y))
       }} />}
-      <ScrollView horizontal style={{ flexGrow: 0 }} keyboardShouldPersistTaps="always" contentContainerStyle={{ gap: 6, padding: 6, alignItems: 'center' }}>
-        {onList && <Button size="sm" label={t('terminal.list')} onPress={onList} />}
-        {terminalEnded(session) ? <Button size="sm" label={t('terminal.reopen')} onPress={onReopen} />
-        : failed ? <Button size="sm" label={t('terminal.reconnect')} onPress={() => setAttempt((v) => v + 1)} />
-        : lease === null ? <Text style={{ color: colors.muted }}>{t('terminal.connecting')}</Text>
-        : <>
-          {!owns && <Text style={{ color: colors.muted }}>{t('terminal.watch')}</Text>}
-          <Button size="sm" label={t(owns ? 'terminal.release' : 'terminal.take')}
-            onPress={() => send(owns ? { type: 'release', lease } : { type: 'takeover' })} />
-        </>}
-        <Button size="sm" label={t('terminal.copy')} disabled={!ready} onPress={() => deliver({ type: 'copy' })} />
-        {[-1, 1].map((delta) => <Button size="sm" key={delta} label={delta < 0 ? 'A−' : 'A+'} onPress={() => deliver({ type: 'zoom', delta })} />)}
-        {owns && <Button size="sm" variant="danger" label={t('terminal.close')} onPress={() => Alert.alert(t('terminal.confirmClose'), undefined, [
-          { text: t('common.cancel'), style: 'cancel' },
-          { text: t('terminal.close'), style: 'destructive', onPress: () => { if (grant.current === lease) onClose() } },
-        ])} />}
-      </ScrollView>
+      {!compact && <ScrollView horizontal style={{ flexGrow: 0 }} keyboardShouldPersistTaps="always" contentContainerStyle={{ gap: 6, padding: 6, alignItems: 'center' }}>
+        {controls}
+      </ScrollView>}
       {failed && <Text style={{ color: colors.muted }}>{t('terminal.unavailable')}</Text>}
       <WebView ref={page} source={terminalPage} originWhitelist={['*']} scrollEnabled={false}
         allowFileAccess={false} keyboardDisplayRequiresUserAction={false}
         onShouldStartLoadWithRequest={({ url }) => url === 'about:blank' || url.startsWith('data:text/html')}
         onContentProcessDidTerminate={() => page.current?.reload()}
-        onLoadStart={() => { setReady(false); after.current = 0 }}
+        onError={() => setRenderer('failed')}
+        onRenderProcessGone={() => setRenderer('failed')}
+        onLoadStart={() => { setRenderer('loading'); after.current = 0 }}
         onMessage={({ nativeEvent }) => {
           let msg: Record<string, unknown>
           try { msg = JSON.parse(nativeEvent.data) } catch { return }
-          if (msg.type === 'ready') { setReady(true); return }
+          if (msg.type === 'ready') { setRenderer('ready'); return }
+          if (msg.type === 'focused') {
+            if (active && focused && !editor && grant.current && msg.lease === grant.current) showTerminalKeyboard()
+            return
+          }
           if (msg.type === 'copy' && typeof msg.data === 'string') {
             setEditor({ text: msg.data })
             return
@@ -156,16 +210,24 @@ export function TerminalPanel({ initial, created, onList, onClose, onReopen }: P
           const action = pageAction(msg, grant.current)
           if (action) send(action)
         }} />
-      {owns && <View>
-        <ScrollView horizontal keyboardShouldPersistTaps="always" contentContainerStyle={{ gap: 4, padding: 5 }}>
-          <Button size="sm" label={t('terminal.keyboard')} onPress={() => deliver({ type: 'focus' })} />
+      {owns && <View style={{ flexDirection: 'row', alignItems: 'center', paddingRight: 5, gap: 4 }}>
+        <ScrollView horizontal style={{ flex: 1 }} keyboardShouldPersistTaps="always" contentContainerStyle={{ gap: 4, paddingHorizontal: 5, paddingVertical: compact ? 1 : 5 }}>
+          <Button size="sm" label={t('terminal.keyboard')} onPress={() => {
+            if (!lease || lease !== grant.current) return
+            // HarmonyOS can dismiss the IME without clearing the focused textarea.
+            if (harmony && !Keyboard.isVisible()) deliver({ type: 'blur' })
+            page.current?.requestFocus()
+            deliver({ type: 'focus', lease, notify: Platform.OS === 'android' })
+          }} />
           <Button size="sm" label={t('terminal.compose')} onPress={() => {
             if (!lease || lease !== grant.current) return
             deliver({ type: 'blur' })
             setEditor({ text: '', lease })
           }} />
-          {keys.map(([label, data]) => <Button size="sm" key={label} label={label} onPress={() => send({ type: 'input', lease, data })} />)}
+          {keys.map(([label, data]) => <Button size="sm" key={label} label={label} onPress={() => pressKey(data)} />)}
+          {compact && controls}
         </ScrollView>
+        <Button size="sm" label="Enter" onPress={() => pressKey('\r')} />
       </View>}
       {editor && <TerminalText initial={editor.text} onDismiss={() => setEditor(undefined)}
         onPaste={editor.lease ? (text) => {
