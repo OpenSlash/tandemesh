@@ -42,7 +42,6 @@ export function DirectScreen() {
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState('')
-  const [selected, setSelected] = useState<Conversation | null>(null)
   const [createOpen, setCreateOpen] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [historyItems, setHistoryItems] = useState<HistoryEntry[]>([])
@@ -135,7 +134,7 @@ export function DirectScreen() {
       const conversation = await startConversation({ runtimeId, cwd, title: title.trim() || `${selectedRuntime?.name ?? runtimeId} chat` })
       setCreateOpen(false)
       setTitle('')
-      setSelected(conversation)
+      router.navigate('Conversation', { id: conversation.id })
       await load()
     } catch (nextError) {
       const message = userFacingError(nextError, t)
@@ -188,7 +187,6 @@ export function DirectScreen() {
         onPress: async () => {
           try {
             await client.deleteConversation(conversation.id)
-            if (selected?.id === conversation.id) setSelected(null)
             await load()
           } catch (nextError) {
             setError(userFacingError(nextError, t))
