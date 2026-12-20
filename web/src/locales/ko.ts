@@ -1,6 +1,20 @@
 import type { Messages } from './en'
 
 const ko: Messages = {
+  'directGit.title': '변경 사항',
+  'directGit.refresh': '새로 고침',
+  'directGit.shared': '시작 폴더 · 기존 변경 사항과 다른 사람의 작업도 포함됩니다.',
+  'directGit.none': 'Git 작업 트리가 아닙니다.',
+  'directGit.clean': '이 폴더에는 변경 사항이 없습니다.',
+  'directGit.pick': '추적 중인 파일을 선택하여 차이를 확인하세요.',
+  'directGit.staged': '스테이징됨 · HEAD → 인덱스',
+  'directGit.unstaged': '스테이징 안 됨 · 인덱스 → 작업 트리',
+  'directGit.untracked': '추적 안 됨 · 이름만 표시',
+  'directGit.truncated': '일부만 표시됩니다. 전체 결과는 Git에서 확인하세요.',
+  'directGit.missing': '차이가 없습니다. 파일 목록을 새로 고치세요.',
+  'directGit.detached': '분리된 HEAD',
+  'directGit.unborn': '커밋 없음',
+  'directGit.files': '파일',
   'nav.work': '업무',
   'nav.configure': '구성',
   'nav.infrastructure': '인프라',

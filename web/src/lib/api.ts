@@ -1246,7 +1246,23 @@ export interface MobileDevice {
   revokedAt: number
 }
 
+export type ChangesSource = 'conversations' | 'terminal-sessions'
+
+export interface FolderChanges {
+  cwd: string
+  repository: boolean
+  branch?: string
+  head?: string
+  files: { path: string; status: string }[]
+  truncated?: boolean
+  patch?: { path: string; staged: string; unstaged: string; truncated: boolean }
+}
+
 export const api = {
+  directChanges: (source: ChangesSource, id: string, file: string, signal: AbortSignal) => {
+    const query = file ? `?file=${encodeURIComponent(file)}` : ''
+    return request<FolderChanges>(`/api/v1/${source}/${encodeURIComponent(id)}/changes${query}`, { signal })
+  },
   runDiff: (runId: string) => request<{ runId: string; diff: string; truncated: boolean }>(`/api/v1/runs/${runId}/diff`),
   runTranscript: (id: string, before?: number) =>
     request<{ items: { kind: string; text: string; tsMs: number; seq: number }[]; runId: string }>(`/api/v1/runs/${id}/transcript?limit=500${before ? `&before=${before}` : ''}`),

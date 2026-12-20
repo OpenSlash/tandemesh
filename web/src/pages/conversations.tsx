@@ -10,6 +10,7 @@ import { cn } from '../lib/utils'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { Dialog, DialogContent } from '../components/ui/dialog'
+import { DirectChanges } from '../components/direct-changes'
 import { LiveSessionChat } from '../components/live-session-chat'
 import { AgentIcon, registryIdsByBackend } from '../components/agent-icon'
 import { MachineSelect, OsIcon, RuntimeSelect, StatusDot } from '../components/host-select'
@@ -574,10 +575,13 @@ export default function ConversationsPage() {
                 onResume={(text) => void resumeConversation(selectedConversation, text)}
                 pickFiles={conversationMachine && isLocalHost(conversationMachine) ? () => pickFiles(selectedConversation.cwd) : undefined}
                 headerActions={
-                  <Button size="sm" variant="ghost" onClick={() => setSideTerminal((open) => !open)} title={t('live.sideTerminal')}>
-                    {sideTerminal ? <PanelRightClose className="h-3.5 w-3.5" /> : <SquareTerminal className="h-3.5 w-3.5" />}
-                    {t('live.sideTerminal')}
-                  </Button>
+                  <>
+                    <DirectChanges source="conversations" id={selectedConversation.id} />
+                    <Button size="sm" variant="ghost" onClick={() => setSideTerminal((open) => !open)} title={t('live.sideTerminal')}>
+                      {sideTerminal ? <PanelRightClose className="h-3.5 w-3.5" /> : <SquareTerminal className="h-3.5 w-3.5" />}
+                      {t('live.sideTerminal')}
+                    </Button>
+                  </>
                 }
               />
             </div>

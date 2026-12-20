@@ -1,6 +1,20 @@
 import type { Messages } from './en'
 
 const ja: Messages = {
+  'directGit.title': '変更',
+  'directGit.refresh': '更新',
+  'directGit.shared': '起動フォルダー · 既存の変更や他の人の編集も含みます。',
+  'directGit.none': 'Git 作業ツリーではありません。',
+  'directGit.clean': 'このフォルダーに変更はありません。',
+  'directGit.pick': '追跡中のファイルを選択すると差分が表示されます。',
+  'directGit.staged': 'ステージ済み · HEAD → インデックス',
+  'directGit.unstaged': '未ステージ · インデックス → 作業ツリー',
+  'directGit.untracked': '未追跡 · 名前のみ',
+  'directGit.truncated': '一部のみ表示しています。全体は Git で確認してください。',
+  'directGit.missing': '差分がありません。一覧を更新してください。',
+  'directGit.detached': '分離 HEAD',
+  'directGit.unborn': 'コミットなし',
+  'directGit.files': 'ファイル',
   'nav.work': '作業',
   'nav.configure': '構成',
   'nav.infrastructure': 'インフラ',

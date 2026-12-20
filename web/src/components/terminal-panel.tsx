@@ -8,6 +8,7 @@ import { api, type ProgramStatus, type TerminalSession } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { useTheme } from '../lib/theme'
 import { MIN_CONTRAST, TERMINAL_FONT, TERMINAL_THEMES } from './terminal-theme'
+import { DirectChanges } from './direct-changes'
 import { Button } from './ui/button'
 
 /**
@@ -304,6 +305,7 @@ export function TerminalPanel({
         <span className={`text-[10px] ${ended ? 'text-muted' : 'text-ok'}`}>{terminal?.status ?? 'starting'}</span>
         {program && <ProgramStatusBadge status={program} />}
         <div className="ml-auto flex gap-1">
+          {terminal && !terminal.agentSessionId && <DirectChanges source="terminal-sessions" id={terminal.id} />}
           {ended || (!terminal && error && !terminalId) ? (
             <Button size="sm" variant="ghost" onClick={() => reopen.mutate()} disabled={reopen.isPending}>
               <RotateCw className="h-3 w-3" /> {t('terminal.reopen')}
