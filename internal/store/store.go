@@ -23,7 +23,7 @@ import (
 	_ "github.com/OpenSlash/tandemesh/internal/store/pgdriver"
 )
 
-//go:embed schema.sql
+//go:embed schema.sql direct_queue.sql direct_queue_time.sql
 var schemaFS embed.FS
 
 // Store is a SQL-backed repository.
@@ -80,7 +80,11 @@ func (s *Store) Migrate(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	schema := string(raw)
+	queue, err := schemaFS.ReadFile("direct_queue.sql")
+	if err != nil {
+		return fmt.Errorf("read Direct queue migration: %w", err)
+	}
+	schema := string(raw) + "\n" + string(queue)
 	if s.postgres {
 		schema = strings.ReplaceAll(schema, "INTEGER PRIMARY KEY AUTOINCREMENT", "BIGSERIAL PRIMARY KEY")
 	}
@@ -93,9 +97,15 @@ func (s *Store) Migrate(ctx context.Context) error {
 			return fmt.Errorf("migrate: %w", err)
 		}
 	}
+	transition, err := schemaFS.ReadFile("direct_queue_time.sql")
+	if err != nil {
+		return fmt.Errorf("read queue time migration: %w", err)
+	}
 	// Additive migrations for databases created before a column existed.
 	for _, stmt := range []string{
+		string(transition),
 		`ALTER TABLE machines ADD COLUMN token_hash TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE connections ADD COLUMN settings TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE binding_sync_cursors ADD COLUMN comment_automation_since_ms INTEGER NOT NULL DEFAULT 0`,
 		// Connections stopped belonging to a workspace.
 		`DROP INDEX IF EXISTS connections_scope_idx`,

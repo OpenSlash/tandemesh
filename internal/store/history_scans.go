@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"time"
 
 	"github.com/oklog/ulid/v2"
@@ -22,6 +23,8 @@ func (s *Store) CreateHistoryScans(ctx context.Context, machineIDs []string) (in
 		var existing string
 		if err := row.Scan(&existing); err == nil {
 			continue
+		} else if !errors.Is(err, sql.ErrNoRows) {
+			return count, err
 		}
 		id := "hsc_" + ulid.Make().String()
 		if _, err := s.db.ExecContext(ctx, `INSERT INTO history_scans (id, machine_id, status, error, requested_at_ms, completed_at_ms)
@@ -53,6 +56,12 @@ func (s *Store) PendingHistoryScans(ctx context.Context, machineID string, limit
 		out = append(out, scan)
 	}
 	return out, rows.Err()
+}
+
+// LatestHistoryScan returns a machine's most recently requested scan, or nil.
+func (s *Store) LatestHistoryScan(ctx context.Context, machineID string) (*domain.HistoryScan, error) {
+	return scanHistoryScan(s.db.QueryRowContext(ctx, `SELECT id, machine_id, status, error, requested_at_ms, completed_at_ms
+		FROM history_scans WHERE machine_id = ? ORDER BY requested_at_ms DESC, id DESC LIMIT 1`, machineID))
 }
 
 // FinishHistoryScan stores a machine's scan result.
@@ -110,4 +119,16 @@ func scanHistoryScan(sc interface{ Scan(...any) error }) (*domain.HistoryScan, e
 		scan.CompletedAt = &ts
 	}
 	return &scan, nil
+}
+
+// HistorySnapshot fetches only the selected daemon's index. A missing row
+// is distinct from a completed scan that found no sessions.
+func (s *Store) HistorySnapshot(ctx context.Context, machineID string) (string, time.Time, error) {
+	var raw string
+	var scanned int64
+	err := s.db.QueryRowContext(ctx, `SELECT items_json, scanned_at_ms FROM machine_history WHERE machine_id = ?`, machineID).Scan(&raw, &scanned)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", time.Time{}, nil
+	}
+	return raw, fromMS(scanned), err
 }

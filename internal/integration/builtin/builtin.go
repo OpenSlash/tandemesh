@@ -5,6 +5,7 @@ import (
 	"github.com/OpenSlash/tandemesh/internal/integration/dingtalk"
 	"github.com/OpenSlash/tandemesh/internal/integration/discord"
 	"github.com/OpenSlash/tandemesh/internal/integration/feishu"
+	"github.com/OpenSlash/tandemesh/internal/integration/feishudocs"
 	"github.com/OpenSlash/tandemesh/internal/integration/gitea"
 	"github.com/OpenSlash/tandemesh/internal/integration/gitee"
 	"github.com/OpenSlash/tandemesh/internal/integration/github"
@@ -41,6 +42,7 @@ func Registry(secrets WebhookSecrets) (*integration.Registry, error) {
 		gitee.New(""),
 		jira.New(secrets.Jira),
 		feishu.New(),
+		feishudocs.New(),
 		notion.New(),
 		outline.New(),
 		outlook.New(),

@@ -42,7 +42,6 @@ const PAGES = [
   ['/automations', 'nav.automations'],
   ['/runs', 'nav.runs'],
   ...(ITERATIONS ? [['/iterations', 'nav.iterations'] as const] : []),
-  ['/documents', 'nav.documents'],
   ['/usage', 'nav.usage'],
   ['/machines', 'nav.machines'],
   ['/skills', 'nav.skills'],

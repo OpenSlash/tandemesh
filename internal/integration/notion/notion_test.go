@@ -64,3 +64,17 @@ func TestUnauthorized(t *testing.T) {
 		t.Fatal("unauthorized accepted")
 	}
 }
+
+func TestOwnsLink(t *testing.T) {
+	a := &Adapter{}
+	for link, want := range map[string]bool{
+		"https://www.notion.so/acme/Spec-0123456789abcdef0123456789abcdef": true,
+		"https://acme.notion.site/Spec-0123456789abcdef0123456789abcdef":   true,
+		"https://notion.so.evil.test/Spec":                                 false,
+		"https://github.com/acme/api":                                      false,
+	} {
+		if got := a.OwnsLink(integration.Credential{}, link); got != want {
+			t.Errorf("OwnsLink(%s) = %v, want %v", link, got, want)
+		}
+	}
+}

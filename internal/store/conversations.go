@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -176,6 +177,7 @@ func (s *Store) DeleteConversation(ctx context.Context, id string) error {
 // GetConversationByHostID finds a conversation bound to a live host.
 func (s *Store) GetConversationByHostID(ctx context.Context, hostID string) (*domain.Conversation, error) {
 	item := &domain.Conversation{}
+	var created, updated int64
 	err := s.db.QueryRowContext(ctx, `SELECT id, workspace_id, agent_id, machine_id, runtime_id, title, provider, transport, backend_session_id, host_id, cwd, status, created_at_ms, updated_at_ms
 		FROM agent_conversations WHERE host_id = ? ORDER BY updated_at_ms DESC LIMIT 1`, hostID).Scan(
 		&item.ID,
@@ -190,8 +192,8 @@ func (s *Store) GetConversationByHostID(ctx context.Context, hostID string) (*do
 		&item.HostID,
 		&item.CWD,
 		&item.Status,
-		&item.CreatedAt,
-		&item.UpdatedAt,
+		&created,
+		&updated,
 	)
 	if err != nil {
 		if err == sql.ErrNoRows {
@@ -199,6 +201,7 @@ func (s *Store) GetConversationByHostID(ctx context.Context, hostID string) (*do
 		}
 		return nil, err
 	}
+	item.CreatedAt, item.UpdatedAt = fromMS(created), fromMS(updated)
 	return item, nil
 }
 
@@ -338,4 +341,32 @@ func (s *Store) ListConversationMessages(ctx context.Context, conversationID str
 		items = append(items, &item)
 	}
 	return items, rows.Err()
+}
+
+// SaveDirectActivity keeps a single entry at its original position. A relay
+// replay can repeat older revisions after a newer snapshot has been stored.
+func (s *Store) SaveDirectActivity(ctx context.Context, conversation, turn string, activity domain.DirectActivity) error {
+	if !activity.Valid() {
+		return fmt.Errorf("invalid Direct activity")
+	}
+	text, err := json.Marshal(activity)
+	if err != nil {
+		return fmt.Errorf("encode activity: %w", err)
+	}
+	id := "activity-" + conversation + "-" + activity.ID
+	// Each database reads the stored revision its own way; both keep the
+	// newer-revision guard in the same statement.
+	revision := `json_extract(conversation_messages.text,'$.revision')`
+	if s.postgres {
+		revision = `(conversation_messages.text::jsonb->>'revision')::bigint`
+	}
+	_, err = s.db.ExecContext(ctx, `INSERT INTO conversation_messages
+ (id,conversation_id,role,kind,turn_id,text,created_at_ms) VALUES(?,?,'assistant','activity',?,?,?)
+ ON CONFLICT(id) DO UPDATE SET text=excluded.text
+ WHERE conversation_messages.conversation_id=excluded.conversation_id AND conversation_messages.kind='activity'
+ AND `+revision+` < ?`, id, conversation, turn, string(text), ms(time.Now().UTC()), activity.Revision)
+	if err != nil {
+		return fmt.Errorf("save Direct activity: %w", err)
+	}
+	return nil
 }

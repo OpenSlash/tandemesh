@@ -111,6 +111,21 @@ To install, open the **Agents** tab and choose the machine:
 
 Agents installed by hand are found too, as long as they are on the PATH of your login shell.
 
+## Inspect Direct changes
+
+With Git installed on the execution machine, request `GET /api/v1/conversations/{id}/changes`
+or `GET /api/v1/terminal-sessions/{id}/changes`. The result describes the saved launch folder
+(home by default), not a later `cd`. Only changes under that folder are listed. They may predate
+this session or come from other people and tools. `repository: false` means it is not a Git checkout.
+
+Pass `?file=` with a URL-encoded path from `files` to view a tracked file. The two status
+columns show staged changes against HEAD (the empty tree before the first commit) and unstaged
+changes against the index. A dot means unchanged. Renames appear as deletion and addition.
+Untracked files (`??`) are listed by name only. A missing patch can also mean the file changed
+since the list was loaded. Refresh to see the latest state. The preview stops at 300 paths or
+40 KiB of Git status output and 48 KiB per patch section. `truncated` marks incomplete results.
+These requests never stage or commit changes. The plane relays patches without saving them in job history.
+
 ## Remote terminal
 
 A machine's page has **Terminal → Open terminal**: a shell on that machine, for installing
@@ -118,18 +133,33 @@ CLIs, signing in or looking into problems without ssh. Agent sessions open their
 the machine that ran them, in the session's folder.
 
 To work on a machine by hand, for example to run an agent CLI yourself, use **Direct →
-Terminal**: pick a machine and a folder. The shell keeps running when you leave, and Direct
+Terminal**: pick a machine and a folder. Keep **Default shell** or choose an installed
+interactive CLI. The program picker appears only when the machine reports a catalog CLI;
+an ACP adapter alone does not count. Switching machines resets the program and folder.
+The terminal keeps running when you leave, and Direct
 lists it under its machine, next to the conversations, with what its program is doing. Click it
 to get back to it; the trash button closes it. Machine terminals are listed there too. A direct
 conversation's **Terminal** button opens a shell beside it, in the conversation's folder.
 
 Shells outlive agentd. A restart, an upgrade, agentd crashing or the desktop app relaunching
 to install an update leaves them running, with the programs in them; when agentd is back, the
-terminal carries on and shows what was printed meanwhile. Each shell keeps its last 1 MiB of
+terminal carries on and shows what was printed meanwhile. With an updated plane and
+agentd, output is also retried after a plane outage using a stored receipt, so a lost
+acknowledgment does not repeat the chunk. Input is not automatically resent; check the
+shell before repeating a command. Each shell keeps its last 1 MiB of
 output for that (16 MiB for all of a machine's shells); after a longer gap the terminal says
 some output is missing. Quitting the desktop app ends every shell, and so does
 `tandemesh-agentd stop-terminals`. A reboot ends them too. A shell keeps the environment it
 started with: after an upgrade, reopen a terminal to pick up a new `PATH`.
+
+After a reconnect, missed output appears in order before new output. Other
+viewers keep receiving live output while your device catches up.
+
+Only one connected terminal can send input or change the shell's screen size at a
+time. Additional viewers see output without resizing the running program. Taking
+control makes the previous controller read-only. Disconnecting releases control
+without automatically promoting another viewer. If you use the HTTP input or
+resize endpoint, disconnect all socket viewers first; otherwise it returns 409.
 
 Archiving a conversation closes its terminal if the shell sits at its prompt. One still running
 a program (a dev server, a build) stays open: it moves to the terminal list, marked as from an
@@ -163,6 +193,26 @@ in the folder you choose and relays the conversation through the plane, so the m
 needs to reach the plane. Closing the conversation stops the agent there. Machines running an
 agentd older than this feature are told to upgrade first.
 
+**Start a Direct chat in a new Git worktree**
+
+Select the machine and a trusted Git folder, then enable **New Git worktree** before
+starting a new chat. By default Direct uses the selected folder as-is. To use an
+existing checkout, pick it as the folder and leave this option off.
+
+The machine needs an updated agentd, Git, a committed HEAD and permission to write
+next to the repository. It creates a sibling `tandemesh-direct-*` folder and a
+`tandemesh/direct-*` branch at that commit. If you selected a committed subfolder,
+the agent starts in its counterpart. Staged, unstaged and untracked edits stay in
+the original folder. This separates working files, **not** permissions: the Git
+repository is shared. When several chats request new worktrees from the same
+repository, the machine creates them one at a time. The chats can still run in
+parallel. No merging, pushing or automatic cleanup takes place.
+
+Reopen the chat to use its saved folder. Importing a history session cannot create
+a new checkout. Closing the chat leaves both branch and worktree intact. After a
+timeout or failed start, check `git worktree list` on the machine before retrying:
+the checkout may already exist. Manage retained worktrees and branches with Git.
+
 The list holds the conversations of every workspace and shows what each is doing: working on a turn, waiting for you to approve a
 tool call, or idle. Quitting the desktop app or stopping agentd stops its conversations' agents
 too; open a conversation again to resume it. Chats with the Tandemesh assistant are not listed
@@ -181,7 +231,8 @@ read-only view of the folder, including changes made outside this session.
 In the input box, `/` lists the agent's commands and `@` finds files in the conversation's
 folder; both come from that machine. In the desktop app, when the conversation runs on this
 computer, the paperclip adds files from anywhere on it through the system file chooser. The model menu lists the models the agent offers and
-switches between them. For a new chat, Auto prefers the installed Codex or Claude Code CLI, even if its
+switches between them. In **Direct → New direct session**, choose a machine, runtime and session protocol.
+**Auto** shows which protocol it will use. It prefers the installed Codex or Claude Code CLI, even if its
 ACP adapter is missing. Otherwise it uses a ready ACP launcher. You can request ACP
 for either CLI when its adapter is ready. Only native chats switch permission and
 sandbox modes. ACP chats offer the models their launcher reports. Reconnecting uses
@@ -190,12 +241,33 @@ never starts a terminal or retries a failed turn on another protocol. For Codex
 and Claude Code, requests that specify a native sandbox mode cannot use ACP,
 including when Auto would otherwise fall back to ACP.
 
+**ACP session settings:** With a compatible agentd and adapter, the Direct
+composer also shows the agent's mode, select lists and on/off options. These
+apply to the live session only. Read the agent's descriptions before changing
+modes: they can change how the agent handles requests. Only the controlling
+client can change settings. The displayed value follows the agent's confirmation;
+options can change or disappear. Older builds with agent-bridge v0.1.18 keep
+the model menu only. No extra setup or hooks are required.
+
 **Upgrade and rollback:** Back up the database before upgrading and upgrade the
 plane before the clients. Older planes cannot distinguish new ACP bindings for
 native-capable CLIs from native sessions. If you roll back, restore the matching
 pre-upgrade database backup rather than resuming those chats on an old plane.
 Restoring that backup discards subsequent local execution history. While the agent works, the send button stops the turn; typing a message
 instead queues it for when the turn ends.
+
+### Reading Direct activity
+
+A tool card shows the latest event the agent reported, not a live process check.
+**Started** can remain the last known state after an interruption. **Result received**
+means the tool returned without saying whether it succeeded. A plan is the agent’s
+own checklist, not a list of completed file changes. On mobile, tap it to see steps.
+A test command’s exit code applies to that invocation, not to individual tests.
+
+Available details depend on the machine’s bridge. The bundled version reports
+native tool blocks; ACP can show a title only. Structured plans and test command
+exit codes require a bridge that forwards the original notifications. Ordinary
+terminal output is not used to decide whether a test passed.
 
 ## When a machine stops mid-run
 
@@ -253,3 +325,30 @@ tandemesh-agentd uninstall   # remove the service, saved tokens, Tailscale node 
 On Windows run `"%LOCALAPPDATA%\Tandemesh\tandemesh-agentd.exe"` with the same commands.
 After uninstalling, remove the machine on the **Hosts** page, and for a Tailscale join the device
 in the Tailscale admin console.
+
+### Direct follow-ups
+
+On a connected Direct chat supporting the shared queue, the controlling device can
+queue up to 24 messages (64 KiB each). The plane saves them with the conversation,
+not on the phone. Once acknowledged, they run in order after successful turns even
+if all viewers leave, provided the plane, machine and agent remain available.
+Reopening a chat restores pending work; restarting the plane does not launch an agent.
+Only waiting messages can be cancelled. After an interruption, failure or missing
+receipt, check what ran before skipping the stopped message to continue the rest.
+Skipping never stops or retries the original work. Commands that give no turn
+receipt can also appear unconfirmed. A lost acknowledgement does not prove failure.
+
+## Checking work from another device
+
+Open **Needs You** to see outstanding Direct decisions and paused follow-ups.
+Open a conversation and take control to answer. Taking control does not stop
+an active turn. Answers disappear on the other connected devices; a new
+viewer sees outstanding questions, not a replay of past decisions. If a queue
+is paused, check what actually ran before skipping the uncertain entry.
+
+The work overview groups conversations and shells by machine and directory.
+Connection and work status are separate. A disconnected device does not mean
+the task failed. An agent without a recent heartbeat (20 seconds) is marked
+stale. Terminal status comes from optional program reports, not shell output;
+after five minutes without an update the report becomes unknown and no longer
+counts as an active request in this view. Check the terminal itself if unsure.

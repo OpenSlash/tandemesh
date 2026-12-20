@@ -367,13 +367,15 @@ func (s *Server) taskPrompt(ctx context.Context, task *domain.Task, override str
 	if err != nil {
 		return "", err
 	}
+	texts := []string{task.Body, override}
 	if len(notes) > 0 {
 		prompt += "\n\nTeam notes:"
 		for _, note := range notes {
 			prompt += "\n- [" + note.Author + "] " + note.Body
+			texts = append(texts, note.Body)
 		}
 	}
-	return prompt, nil
+	return prompt + s.linkedDocs(ctx, task.WorkspaceID, texts...), nil
 }
 
 // ensureTaskRunSession returns a reusable agent session when the agent enables

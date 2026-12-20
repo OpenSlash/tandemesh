@@ -1,12 +1,15 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { directSelection } from '../lib/directSelection'
 import { useQuery } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
 import { Archive, Folder, MessageSquare, PanelRightClose, Plus, Search, SquareTerminal, Trash2 } from 'lucide-react'
-import { api, type Conversation, type DirectoryListing, type TerminalSession } from '../lib/api'
+import { api, type Conversation, type DirectTransport, type Machine, type DirectoryListing, type TerminalSession } from '../lib/api'
 import { useWorkspace } from '../lib/workspace'
 import { useI18n, formatDateTime } from '../lib/i18n'
 import { cn } from '../lib/utils'
 import { Button } from '../components/ui/button'
+import { terminalCLIs } from '../lib/terminal-launch'
+import { Picker } from '../components/ui/select'
 import { Input } from '../components/ui/input'
 import { Dialog, DialogContent } from '../components/ui/dialog'
 import { DirectChanges } from '../components/direct-changes'
@@ -19,6 +22,10 @@ import { isLocalHost } from '../lib/hosts'
 import { isDesktopRuntime } from '../components/app-topbar'
 import { usePagedList } from '../lib/use-paged'
 import { mainProgramStatus, ProgramStatusBadge, TerminalPanel } from '../components/terminal-panel'
+
+// Older planes only offer their implicit protocol for ready runtimes.
+const chatRuntimes = (machine?: Machine) =>
+  (machine?.runtimeDetails ?? []).filter((runtime) => runtime.directTransports?.length || runtime.status === 'ready')
 
 // A selected terminal is kept in the same selection as conversations, under
 // this prefix, so picking one replaces the other.
@@ -49,10 +56,13 @@ export default function ConversationsPage() {
   const [createKind, setCreateKind] = useState<'conversation' | 'terminal'>('conversation')
   const [sideTerminal, setSideTerminal] = useState(false)
   const [machineId, setMachineId] = useState('')
+  const [transport, setTransport] = useState<DirectTransport | 'auto'>('auto')
+  const [terminalCLI, setTerminalCLI] = useState('')
   const [runtimeId, setRuntimeId] = useState('')
   const [title, setTitle] = useState('')
   const [isolated, setIsolated] = useState(false)
   const [cwd, setCwd] = useState('')
+  const folderRequest = useRef(0)
   const [folderOpen, setFolderOpen] = useState(false)
   const [folder, setFolder] = useState<DirectoryListing | null>(null)
   const [folderLoading, setFolderLoading] = useState(false)
@@ -114,9 +124,22 @@ export default function ConversationsPage() {
         .slice(0, 20),
     [terminalData, machineFilter, query],
   )
-  const selectedMachine = machines.find((machine) => machine.id === machineId)
-  const runtimeOptions = (selectedMachine?.runtimeDetails ?? []).filter((runtime) => runtime.status === 'ready')
-  const selectedRuntime = selectedMachine?.runtimeDetails?.find((runtime) => runtime.id === runtimeId)
+  const eligible = useMemo(() => machines.filter((machine) =>
+    machine.status === 'online' && (createKind === 'terminal'
+      ? !machine.labels?.includes('terminal=off')
+      : chatRuntimes(machine).length > 0),
+  ), [machines, createKind])
+  const selectedMachine = eligible.find((machine) => machine.id === machineId)
+  const programs = terminalCLIs(selectedMachine, runtimeCatalog?.items ?? [])
+  const program = programs.find((item) => item.id === terminalCLI)
+  const runtimeOptions = chatRuntimes(selectedMachine)
+  const selectedRuntime = runtimeOptions.find((runtime) => runtime.id === runtimeId)
+  const protocols = selectedRuntime?.directTransports ?? []
+  const { mode: selectedMode, resolved } = directSelection(protocols, transport)
+  useEffect(() => {
+    if (transport !== selectedMode) setTransport(selectedMode)
+  }, [transport, selectedMode])
+  const protocolName = (mode: DirectTransport) => t(mode === 'native' ? 'live.native' : 'live.acp')
 
   const { data: liveData, refetch: refetchHosts } = useQuery({
     queryKey: ['live-hosts'],
@@ -148,22 +171,28 @@ export default function ConversationsPage() {
   }, [selected])
 
   useEffect(() => {
-    if (machines.length === 0) return
-    const readyRuntimes = (machine?: (typeof machines)[number]) =>
-      (machine?.runtimeDetails ?? []).filter((runtime) => runtime.status === 'ready')
-    const hasReady = (machine?: (typeof machines)[number]) => readyRuntimes(machine).length > 0
-    const chooseRuntime = (machine?: (typeof machines)[number]) => readyRuntimes(machine)[0]?.id ?? ''
-    const current = machines.find((machine) => machine.id === machineId)
-    if (!current || !hasReady(current)) {
-      const first = machines.find((machine) => hasReady(machine)) ?? machines[0]
-      setMachineId(first.id)
-      setRuntimeId(chooseRuntime(first))
-      return
+    if (!createOpen) return
+    if (!selectedMachine) {
+      setTerminalCLI('')
+      setMachineId(eligible[0]?.id ?? '')
+      setCwd('')
     }
-    if (!runtimeId || !current.runtimeDetails?.some((runtime) => runtime.id === runtimeId && runtime.status === 'ready')) {
-      setRuntimeId(chooseRuntime(current))
+    if (createKind === 'conversation' && !selectedRuntime) {
+      setRuntimeId(chatRuntimes(selectedMachine ?? eligible[0])[0]?.id ?? '')
     }
-  }, [machines, machineId, runtimeId])
+  }, [createOpen, createKind, eligible, selectedMachine, selectedRuntime])
+
+  useEffect(() => {
+    setTransport('auto')
+  }, [createOpen, machineId, runtimeId])
+
+  // Machine refresh can replace the selection while a native or remote chooser is open.
+  useEffect(() => {
+    folderRequest.current++
+    setFolderOpen(false)
+    setFolder(null)
+    setFolderLoading(false)
+  }, [machineId, createOpen, createKind])
 
   useEffect(() => {
     if (selectedTerminalId) {
@@ -207,11 +236,11 @@ export default function ConversationsPage() {
   }, [filtered, filteredTerminals])
 
   const createTerminal = async () => {
-    if (!machineId) return
+    if (!selectedMachine || (terminalCLI && !program)) return
     setCreating(true)
     setActionError('')
     try {
-      const created = await api.createTerminalSession({ workspaceId, machineId, cwd: cwd.trim(), cols: 120, rows: 32 })
+      const created = await api.createTerminalSession({ workspaceId, machineId, shell: program?.shell, cwd: cwd.trim(), cols: 120, rows: 32 })
       await refetchTerminals()
       setCreateOpen(false)
       setSelected(TERMINAL + created.id)
@@ -233,7 +262,7 @@ export default function ConversationsPage() {
   }
 
   const create = async () => {
-    if (!machineId || !runtimeId) return
+    if (!selectedMachine || !selectedRuntime) return
     setCreating(true)
     setActionError('')
     try {
@@ -243,6 +272,7 @@ export default function ConversationsPage() {
         workspaceId,
         machineId,
         runtimeId,
+        ...(resolved ? { transport: resolved } : {}),
         title: title.trim() || `${selectedRuntime?.name ?? runtimeId} chat`,
         cwd: cwd.trim(),
       })
@@ -299,12 +329,13 @@ export default function ConversationsPage() {
   // picks there is one macOS lets the app read, Downloads included.
   const chooseFolder = async () => {
     if (selectedMachine && isLocalHost(selectedMachine)) {
+      const request = ++folderRequest.current
       setActionError('')
       try {
         const picked = await desktopApi.pickDirectory({ title: t('live.chooseFolder'), current: cwd })
-        if (picked.path) setCwd(picked.path)
+        if (request === folderRequest.current && picked.path) setCwd(picked.path)
       } catch (error) {
-        setActionError(errorMessage(error))
+        if (request === folderRequest.current) setActionError(errorMessage(error))
       }
       return
     }
@@ -312,15 +343,17 @@ export default function ConversationsPage() {
   }
 
   const openFolder = async (path: string) => {
+    const request = ++folderRequest.current
     setFolderOpen(true)
     setFolderLoading(true)
     setActionError('')
     try {
-      setFolder(await api.directories(path, machineId))
+      const listing = await api.directories(path, machineId)
+      if (request === folderRequest.current) setFolder(listing)
     } catch (error) {
-      setActionError(errorMessage(error))
+      if (request === folderRequest.current) setActionError(errorMessage(error))
     } finally {
-      setFolderLoading(false)
+      if (request === folderRequest.current) setFolderLoading(false)
     }
   }
 
@@ -340,7 +373,7 @@ export default function ConversationsPage() {
               variant="ghost"
               className="h-7"
               title={t('live.newTerminalTitle')}
-              onClick={() => { setActionError(''); setCreateKind('terminal'); setCreateOpen(true) }}
+              onClick={() => { setActionError(''); setTerminalCLI(''); setCreateKind('terminal'); setCreateOpen(true) }}
             >
               <SquareTerminal className="h-3.5 w-3.5" /> {t('live.newTerminal')}
             </Button>
@@ -413,6 +446,7 @@ export default function ConversationsPage() {
                           )}
                         </span>
                         <span className="mt-0.5 flex items-center gap-1 truncate text-[10px] text-muted" title={conversation.cwd || undefined}>
+                          {conversation.transport && <span className="shrink-0">{protocolName(conversation.transport)} ·</span>}
                           <Folder className="h-2.5 w-2.5 shrink-0" />
                           <span className="truncate">{conversation.cwd ? shortPath(conversation.cwd) : t('live.homeFolder')}</span>
                         </span>
@@ -589,18 +623,32 @@ export default function ConversationsPage() {
           description={createKind === 'terminal' ? t('live.newTerminalHint') : t('live.subtitle')}
         >
           <div className="flex flex-col gap-2">
-            <MachineSelect
-              machines={machines}
-              value={machineId}
-              onChange={(value) => {
-                const next = machines.find((machine) => machine.id === value)
-                setMachineId(value)
-                const options = (next?.runtimeDetails ?? []).filter((runtime) => runtime.status === 'ready')
-                setRuntimeId(options[0]?.id ?? '')
-                // A folder belongs to one machine.
-                setCwd('')
-              }}
-            />
+            {eligible.length === 0 ? <p className="text-sm text-muted">{t('live.noHost')}</p> : (
+              <MachineSelect
+                machines={eligible}
+                value={machineId}
+                onChange={(value) => {
+                  setTerminalCLI('')
+                  setMachineId(value)
+                  setRuntimeId(chatRuntimes(eligible.find((item) => item.id === value))[0]?.id ?? '')
+                  setCwd('')
+                }}
+              />
+            )}
+            {createKind === 'terminal' && (programs.length > 0 || terminalCLI) && (
+              <Picker
+                ariaLabel={t('live.terminalProgram')}
+                value={terminalCLI}
+                options={[
+                  { value: '', label: t('live.defaultShell'), icon: <SquareTerminal className="h-3.5 w-3.5" /> },
+                  ...programs.map(({ id, name, shell }) => ({
+                    value: id, label: name, hint: shell,
+                    icon: <AgentIcon registryId={registryIds.get(id)} name={id} className="h-3.5 w-3.5" />,
+                  })),
+                ]}
+                onChange={setTerminalCLI}
+              />
+            )}
             {createKind === 'conversation' && (
               <>
                 <RuntimeSelect
@@ -609,11 +657,29 @@ export default function ConversationsPage() {
                   value={runtimeId}
                   onChange={setRuntimeId}
                 />
+                {protocols.length > 0 && (
+                  <fieldset className="space-y-1">
+                    <legend className="text-xs text-muted">{t('live.protocol')}</legend>
+                    <div className="flex gap-1">
+                      {(['auto', ...protocols] as const).map((mode) => (
+                        <Button key={mode} type="button" size="sm" aria-pressed={mode === selectedMode}
+                          variant={mode === selectedMode ? 'primary' : 'ghost'} onClick={() => setTransport(mode)}>
+                          {mode === 'auto' ? `${t('live.auto')} · ${protocolName(protocols[0])}` : protocolName(mode)}
+                        </Button>
+                      ))}
+                    </div>
+                    {resolved === 'acp' && (
+                      <p className="text-xs text-muted">{t(selectedRuntime?.loadSession == null
+                        ? 'live.resumeUnknown' : selectedRuntime.loadSession ? 'live.resumable' : 'live.notResumable')}</p>
+                    )}
+                  </fieldset>
+                )}
                 <Input value={title} onChange={(event) => setTitle(event.target.value)} placeholder={t('live.hostName')} />
               </>
             )}
             <button
               type="button"
+              disabled={!selectedMachine}
               onClick={() => void chooseFolder()}
               className="rounded-md border border-line2 bg-panel px-2 py-1.5 text-left text-[12px] text-fg"
             >
@@ -632,11 +698,11 @@ export default function ConversationsPage() {
                 {t('common.cancel')}
               </Button>
               {createKind === 'terminal' ? (
-                <Button type="button" variant="primary" disabled={creating || !machineId} onClick={() => void createTerminal()}>
+                <Button type="button" variant="primary" disabled={creating || !selectedMachine || (!!terminalCLI && !program)} onClick={() => void createTerminal()}>
                   {creating ? t('live.starting') : t('live.start')}
                 </Button>
               ) : (
-                <Button type="button" variant="primary" disabled={creating || !machineId || !runtimeId} onClick={() => void create()}>
+                <Button type="button" variant="primary" disabled={creating || !selectedMachine || !selectedRuntime} onClick={() => void create()}>
                   {creating ? t('live.starting') : t('live.start')}
                 </Button>
               )}
@@ -699,7 +765,7 @@ export default function ConversationsPage() {
             <Button
               type="button"
               variant="primary"
-              disabled={!folder?.path}
+              disabled={folderLoading || !selectedMachine || !folder?.path}
               onClick={() => {
                 if (!folder?.path) return
                 setCwd(folder.path)

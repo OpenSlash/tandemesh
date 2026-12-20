@@ -174,7 +174,6 @@ type terminalResizeRequest struct {
 }
 
 // resizeTerminal sets the size of the terminal's screen to fit its viewer.
-// With several viewers the last one to resize wins, as in tmux.
 func (s *Server) resizeTerminal(w http.ResponseWriter, r *http.Request) {
 	t, err := s.store.GetTerminalSession(r.Context(), chi.URLParam(r, "id"))
 	if err != nil || t == nil {
@@ -193,11 +192,9 @@ func (s *Server) resizeTerminal(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "E_SIZE", "cols must be 2-500 and rows 1-200")
 		return
 	}
-	if err := s.store.SetTerminalSize(r.Context(), t.ID, req.Cols, req.Rows); err != nil {
-		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+	if !s.terminalHTTPAction(w, r, t.ID, terminalFrame{Type: "resize", Cols: req.Cols, Rows: req.Rows}) {
 		return
 	}
-	s.terms.toAgent(t.ID, terminalFrame{Type: "resize", Cols: req.Cols, Rows: req.Rows})
 	writeJSON(w, http.StatusOK, map[string]int{"cols": req.Cols, "rows": req.Rows})
 }
 
@@ -219,11 +216,22 @@ func (s *Server) terminalInput(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "E_BODY", err.Error())
 		return
 	}
-	if err := s.terminalInputTo(r.Context(), t.ID, req.Data); err != nil {
-		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+	if !s.terminalHTTPAction(w, r, t.ID, terminalFrame{Type: "input", Data: req.Data}) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "queued"})
+}
+
+func (s *Server) terminalHTTPAction(w http.ResponseWriter, r *http.Request, id string, f terminalFrame) bool {
+	if err := s.terminalAction(r.Context(), id, nil, f); err != nil {
+		if err == errTerminalViewer {
+			writeErr(w, http.StatusConflict, "E_TERMINAL_VIEWER", err.Error())
+		} else {
+			writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+		}
+		return false
+	}
+	return true
 }
 
 func (s *Server) terminalOutput(w http.ResponseWriter, r *http.Request) {
@@ -353,7 +361,8 @@ func (s *Server) agentdTerminalInput(w http.ResponseWriter, r *http.Request) {
 }
 
 type agentdTerminalOutputRequest struct {
-	Data string `json:"data"`
+	Data    string `json:"data"`
+	Receipt string `json:"receipt,omitempty"`
 }
 
 func (s *Server) agentdTerminalOutput(w http.ResponseWriter, r *http.Request) {
@@ -362,8 +371,12 @@ func (s *Server) agentdTerminalOutput(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "E_BODY", err.Error())
 		return
 	}
+	if !validTerminalReceipt(req.Receipt) {
+		writeErr(w, http.StatusBadRequest, "E_BODY", "invalid terminal output receipt")
+		return
+	}
 	if req.Data != "" {
-		if err := s.terminalOutputFrom(r.Context(), chi.URLParam(r, "id"), req.Data); err != nil {
+		if err := s.terminalOutputFrom(r.Context(), chi.URLParam(r, "id"), req.Data, req.Receipt); err != nil {
 			writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 			return
 		}

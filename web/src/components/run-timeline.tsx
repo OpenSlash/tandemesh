@@ -25,9 +25,9 @@ type Row =
 const NOTED = new Set([
   'run.created', 'run.leased', 'workspace.ready', 'run.error', 'run.lease_expired', 'run.interrupted', 'run.resumed',
   'run.finished', 'run.cancelled', 'approval.requested', 'approval.expired',
-  'writeback.done', 'writeback.failed', 'writeback.skipped',
+  'writeback.done', 'writeback.failed', 'writeback.skipped', 'doc.written', 'doc.write_failed',
 ])
-const BAD = new Set(['run.error', 'run.lease_expired', 'run.interrupted', 'approval.expired', 'writeback.failed'])
+const BAD = new Set(['run.error', 'run.lease_expired', 'run.interrupted', 'approval.expired', 'writeback.failed', 'doc.write_failed'])
 
 function rowsOf(events: RunEvent[]): Row[] {
   const rows: Row[] = []
@@ -106,6 +106,14 @@ export function RunTimeline({ events, live, machineName }: { events: RunEvent[];
             {row.kind === 'event' && (
               <p className={cn('break-words text-[12px]', BAD.has(row.event.type) ? 'text-err' : 'text-muted')}>
                 {eventText(row.event, t, machineName, sourceName)}
+                {row.event.type === 'doc.written' && typeof row.event.payload?.url === 'string' && /^https?:\/\//.test(row.event.payload.url) && (
+                  <>
+                    {' '}
+                    <a className="text-accent2 hover:underline" href={row.event.payload.url} target="_blank" rel="noreferrer">
+                      {String(row.event.payload.title || row.event.payload.url)}
+                    </a>
+                  </>
+                )}
               </p>
             )}
           </div>
@@ -169,6 +177,10 @@ function eventText(ev: RunEvent, t: TFunction, machineName: (id: string) => stri
       return t('runs.evError', { message: [s('code'), s('message')].filter(Boolean).join(' ') })
     case 'approval.requested':
       return t('runs.evApproval', { tool: s('tool') })
+    case 'doc.written':
+      return t(s('action') === 'append' ? 'runs.ev.doc.appended' : 'runs.ev.doc.written', { provider: sourceName(s('provider')) })
+    case 'doc.write_failed':
+      return `${t('runs.ev.doc.write_failed', { provider: sourceName(s('provider')) })} (${s('error')})`
     case 'writeback.done':
     case 'writeback.failed':
     case 'writeback.skipped': {

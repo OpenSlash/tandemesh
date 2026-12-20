@@ -31,7 +31,6 @@ import SkillsPage from './pages/skills'
 import MachinesPage from './pages/machines'
 import MachineDetailPage from './pages/machine-detail'
 import NotificationsPage from './pages/notifications'
-import DocumentsPage from './pages/documents'
 import AgentDashboardPage from './pages/agent-dashboard'
 import SessionHistoryPage from './pages/session-history'
 import SessionDetailPage from './pages/session-detail'
@@ -148,7 +147,6 @@ export default function App() {
             <Route path="machines/registry" element={<ACPRegistryPage />} />
             <Route path="machines/:id" element={<MachineDetailPage />} />
             <Route path="notifications" element={<NotificationsPage />} />
-            <Route path="documents" element={<DocumentsPage />} />
             <Route path="*" element={<Navigate to="/tasks" replace />} />
           </Route>
           <Route path="settings" element={<SettingsLayout />}>

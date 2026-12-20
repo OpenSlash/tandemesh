@@ -103,6 +103,9 @@ the design specification are met and covered by a test or a documented manual ch
 | 14 | send-only chat (Discord, Telegram, Teams, DingTalk, WeCom) | ✅ | `pkg/integration/sendonly` |
 | 15 | out-of-process integration plugins | ✅ | `pkg/integration/remote`, `examples/webhook-plugin` |
 | 16 | per-platform docs, generated platform table | ✅ | `docs/integrations.md`, `internal/integration/builtin/docs_test.go` |
+| 17 | documents for task runs: search_docs/fetch_doc, linked docs in the prompt, per-workspace sources | ✅ | `internal/api/context.go`, `internal/mcp/tools_docs.go` |
+| 18 | Feishu Docs source (read by link) | ✅ | `internal/integration/feishudocs` |
+| 19 | write agent results back to document platforms | 🟡 | `internal/api/doc_write.go`, Outline and Notion | Feishu |
 
 ## M3 — team deployment
 
@@ -130,9 +133,13 @@ Design: ADR 0003 (private notes). Ships in the order attention, CLI, resume, sec
 | 7 | `loadSession` capability probe and resume scenario in the provider matrix | 🟡 | `TestACPResumeNeedsLoadSession`, `TestProbeReportsLoadSession`; machine page shows resumes / no resume; `resume:never` opt-out | the provider matrix (M0-39) does not exist yet, so no real-CLI kill-and-resume run |
 | 8 | system sleep notice on macOS, Windows and Linux | ✅ | `cmd/tandemesh-agentd/sleep_*.go`, `TestSleepHandsRunBackAndWakeResumesIt` | the standalone macOS agentd is built without cgo and cannot hear the notice; not yet tried on a real Windows or Linux sleep |
 | 9 | `docs/security.md` and outbound-call audit | ✅ | `docs/security.md`; plane commands owner/admin only and never from an assistant; agents and plane commands lose `TANDEMESH_` settings | the desktop update check has no off switch |
+| 9a | Direct ACP mode, select and boolean settings | 🟡 | `TestACPSelectionPipe`, `TestACPSelectionRouting` | requires an agent-bridge release with session settings and real provider acceptance |
 | 10 | terminal program status (OSC 7501): badge, needs-you item and notification when a program waits | ✅ | `internal/termstatus`, `TestTerminalProgramStatus`, `TestBlockedTerminalNeedsAttention`; `docs/machines.md` | only programs that emit OSC 7501; tmux drops it |
 | 11 | terminals in Direct: open in a chosen folder, list and reopen, side terminal for conversations | ✅ | `web/src/pages/conversations.tsx`; `docs/machines.md` | session terminals stay with their session |
+| 11a | Direct folder status and per-file Git patches on the execution machine | 🟡 | `TestFolderChangesScopedStages`, `TestDirectChangesOnSessionMachine` | client rollout and device checks |
+| 11b | Optional Git worktree for a new Direct chat | 🟡 | `TestDirectWorktreeIsolation`, `TestDirectWorktreeBinding` | device acceptance; retained until manually removed |
 | 12 | terminals that outlive agentd: a resident PTY host keeps shells running across agentd and desktop restarts, agentd reattaches | ⬜ | needs an ADR: host process, IPC, upgrades, cleanup; tmux rejected because it drops OSC 7501 | today a restart ends the shell; history stays readable |
+| 12a | Direct tool activity, plans and test commands | 🟡 | `TestDirectActivityPipe`, `TestDirectActivityReplay` | native tool events available; ACP plans and Codex exit codes require a bridge update |
 | 13 | group triage: the lead judges investigation, bug or feature, labels it, and features wait for a person's approval | ✅ | `TestParsePlanReadsTheKind`, `TestFeaturePlanWaitsForConfirmation`, `TestInvestigationEndsAtThePlan` | labels only on GitHub and GitLab |
 | 14 | group members share one worktree per task | ✅ | `scheduler.GroupWorktree`, `TestMembersShareTheGroupWorktree` | members on another machine get their own |
 | 15 | per-group flow: checked steps, editor, runs keep their flow | ✅ | `internal/domain/group_flow.go`, `TestGroupFollowsItsOwnFlow`, `TestGroupFlowAPIChecksBeforeSaving` | |
@@ -146,6 +153,8 @@ Design: ADR 0003 (private notes). Ships in the order attention, CLI, resume, sec
 | 23 | delete a task created in Tandemesh; its runs stay, unlinked | ✅ | `TestDeleteLocalTask` | synced tasks are closed in their tracker |
 | 24 | group members on different machines work on one branch: the machine with the work pushes it, the next member continues from it | ✅ | `internal/api/group_handoff.go`, `TestMemberOnAnotherMachineContinuesFromTheBranch`, `TestHandedOverWorkMovesBetweenMachines` | parts of one step that span machines run one after another; needs push access on each machine |
 | 25 | terminal shells outlive agentd restarts, upgrades and desktop relaunches; quitting ends them; archiving a conversation closes its idle terminal | ✅ | `internal/ptyhost`, `cmd/tandemesh-agentd/terminal_host.go`, `TestATerminalOutlivesAgentd`, `TestReattachResumesAtTheOffset` | Windows built but not yet run on a Windows machine; a reboot ends shells |
+| 25a | Multi-device terminal control | 🟡 | `TestTerminalHandover`, `TestTerminalDisconnectReleasesControl`, `TestTerminalReplayPrecedesLiveOutput` | cross-device acceptance |
+| 25b | Retry unconfirmed terminal output across plane outages | 🟡 | `TestTerminalOutputReceiptAcrossTransports`, `TestTerminalOutputRetriesUntilStored` | combined release and device acceptance |
 | 26 | automations start on GitHub pull requests: opened, pushed to, merged | ✅ | `internal/api/pull_request_events.go`, `TestPollingStartsARunForEachChange`, `TestWebhookAndPollStartOneRun` | — |
 | 27 | pull requests are tasks: list, state, subtasks of their issue (GitHub, GitLab) | 🟡 | `internal/api/pull_request_tasks.go`, `TestOpenPullRequestsBecomeTasks` | next: Gitea and Gitee |
 | 28 | work assigned on a pull request happens on its own branch; forks are only read | 🟡 | `internal/api/pull_request_work.go`, `TestAgentWorksOnThePullRequestsBranch`, `TestGroupPushesToThePullRequest`, `TestGroupOnlyReadsAFork` | not run against a real GitLab |
@@ -203,3 +212,6 @@ Not scheduled. Each needs its ADR accepted before work starts.
 - Link the commit or file that proves the status.
 - Do not mark a task done without a test or a documented manual check.
 - Keep the snapshot table consistent with the per-milestone tables.
+
+- Direct work overview and pending approvals across devices (`TestWorkSnapshotScoped`, `TestDirectPermissionReplay`); device acceptance pending.
+- Direct follow-ups: persistent, controller-managed FIFO with explicit handling of uncertain delivery (`TestDirectQueueRestart`, `TestDirectQueueAfterDetach`); device acceptance pending.

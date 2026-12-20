@@ -60,8 +60,8 @@ daemon that owns the workspace, the agent process, Git and the filesystem.
 ## Features
 
 - **Sources and write-back:** GitHub, GitLab, Gitea/Forgejo, Gitee, Jira, Linear, Notion, Outline,
-  Slack, Outlook, Feishu and Plane; approval cards and reminders also go to Discord, Telegram,
-  Microsoft Teams, DingTalk and WeCom. More platforms plug in as separate programs
+  Slack, Outlook, Feishu, Feishu Docs and Plane; approval cards and reminders also go to Discord,
+  Telegram, Microsoft Teams, DingTalk and WeCom. More platforms plug in as separate programs
   ([plugins](docs/plugins.md)). See [platforms](docs/integrations.md).
 - **Agents:** built-in ACP backends, custom ACP commands, an ACP Registry browser and managed
   installers (binary, `npx`, `uvx`).

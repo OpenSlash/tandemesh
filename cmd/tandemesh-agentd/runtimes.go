@@ -15,6 +15,7 @@ import (
 // again when the plane asks for a check or after an ACP install; there is no
 // background polling.
 type runtimeHost struct {
+	gitPath     string
 	acpHome     string
 	custom      map[string]agent.ACPBackendSpec
 	overrides   map[string]agent.ACPBackendSpec

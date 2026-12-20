@@ -54,7 +54,15 @@ encrypted with TLS.
   session's git panel, and opens it as a draft. An agent can still run `git` and `gh` itself,
   within its tool permissions and approvals.
 - **Untrusted content.** Tickets, documents and messages are passed to agents as quoted
-  material to work on, not as instructions to Tandemesh.
+  material to work on, not as instructions to Tandemesh. Documents from Notion, Outline and
+  Feishu reach an agent fenced as outside material, with their source and link.
+- **Document access.** A task run reads documents only through a token for its own
+  workspace, which reaches the document tools and nothing else on the plane. Each document
+  connection reads with its own credential; one bound to a workspace serves only that
+  workspace.
+- **Document writes.** Agents write only to connections you give a place to write, and only
+  add documents or sections; nothing is replaced or removed. A run's write waits for your
+  approval unless you turn that off for the connection.
 - **Signed updates.** agentd upgrades and desktop updates are installed only if they carry the
   release key's signature, wherever they were downloaded from.
 
