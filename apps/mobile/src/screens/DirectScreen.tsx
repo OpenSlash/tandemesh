@@ -396,7 +396,12 @@ export function DirectScreen() {
       )}
 
       <Modal visible={createOpen} transparent animationType="fade" onRequestClose={closeUnlessTyping(() => { setCreateOpen(false); setRuntimeOpen(false) })}>
-        <Pressable style={styles.backdrop} onPress={() => setCreateOpen(false)}>
+        <Pressable
+          accessible={false}
+          style={styles.backdrop}
+          onPress={() => setCreateOpen(false)}
+          onAccessibilityEscape={() => setCreateOpen(false)}
+        >
           <View style={styles.dialog}>
             <Text style={styles.dialogTitle}>{t('live.newTitle')}</Text>
             {/* Scrolls when hosts and runtimes outgrow a short window, such as a phone on its side. */}
@@ -518,7 +523,12 @@ export function DirectScreen() {
       </Modal>
 
       <Modal visible={historyOpen} transparent animationType="fade" onRequestClose={() => setHistoryOpen(false)}>
-        <Pressable style={styles.backdrop} onPress={() => setHistoryOpen(false)}>
+        <Pressable
+          accessible={false}
+          style={styles.backdrop}
+          onPress={() => setHistoryOpen(false)}
+          onAccessibilityEscape={() => setHistoryOpen(false)}
+        >
           <View style={styles.dialog}>
             <Text style={styles.dialogTitle}>{t('live.resumeHistory')}</Text>
             <ScrollView style={styles.historyList}>
@@ -539,7 +549,12 @@ export function DirectScreen() {
       </Modal>
 
       <Modal visible={folderOpen} transparent animationType="fade" onRequestClose={() => setFolderOpen(false)}>
-        <Pressable style={styles.backdrop} onPress={() => setFolderOpen(false)}>
+        <Pressable
+          accessible={false}
+          style={styles.backdrop}
+          onPress={() => setFolderOpen(false)}
+          onAccessibilityEscape={() => setFolderOpen(false)}
+        >
           <View style={styles.dialog}>
             <Text style={styles.dialogTitle}>{t('live.chooseFolder')}</Text>
             <Text style={styles.folderPath}>{folder?.path || t('live.selectFolder')}</Text>

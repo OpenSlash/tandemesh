@@ -859,7 +859,12 @@ export function LiveSessionPanel({
 
       {changesOpen && conversationId && <DirectChanges key={conversationId} source="conversations" id={conversationId} onClose={() => setChangesOpen(false)} />}
       <Modal visible={detailOpen} transparent animationType="slide" onRequestClose={() => setDetailOpen(false)}>
-        <Pressable style={styles.detailBackdrop} onPress={() => setDetailOpen(false)}>
+        <Pressable
+          accessible={false}
+          style={styles.detailBackdrop}
+          onPress={() => setDetailOpen(false)}
+          onAccessibilityEscape={() => setDetailOpen(false)}
+        >
           <View style={styles.detailSheet}>
             <Text style={styles.detailTitle}>{t('live.details')}</Text>
             <Text style={styles.detailRow}>{t('live.detail.runtime')} · {conversation?.runtimeId ?? '—'}</Text>
@@ -962,7 +967,12 @@ export function LiveSessionPanel({
       </Modal>
 
       <Modal visible={nativeOpen} transparent animationType="slide" onRequestClose={() => setNativeOpen(false)}>
-        <Pressable style={styles.detailBackdrop} onPress={() => setNativeOpen(false)}>
+        <Pressable
+          accessible={false}
+          style={styles.detailBackdrop}
+          onPress={() => setNativeOpen(false)}
+          onAccessibilityEscape={() => setNativeOpen(false)}
+        >
           <View style={styles.detailSheet}>
             <Text style={styles.detailTitle}>{t('live.nativeTakeover')}</Text>
             {nativeLoading ? <Text style={styles.detailRow}>{t('live.nativeScanning')}</Text> : null}

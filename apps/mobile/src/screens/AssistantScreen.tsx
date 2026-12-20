@@ -111,7 +111,12 @@ export function AssistantScreen() {
       )}
 
       <Modal visible={historyOpen} transparent animationType="fade" onRequestClose={() => setHistoryOpen(false)}>
-        <Pressable style={styles.backdrop} onPress={() => setHistoryOpen(false)}>
+        <Pressable
+          accessible={false}
+          style={styles.backdrop}
+          onPress={() => setHistoryOpen(false)}
+          onAccessibilityEscape={() => setHistoryOpen(false)}
+        >
           <View style={[styles.sheet, { marginTop: top + 52 }]}>
             <Text style={styles.heading}>{t('assistant.history')}</Text>
             <ScrollView style={styles.historyList}>

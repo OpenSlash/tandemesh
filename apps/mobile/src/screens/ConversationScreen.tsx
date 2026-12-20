@@ -72,7 +72,12 @@ export function ConversationScreen() {
       onOpenSessions={() => setPickerOpen(true)}
     >
       <Modal visible={pickerOpen} transparent animationType="slide" onRequestClose={() => setPickerOpen(false)}>
-        <Pressable style={styles.backdrop} onPress={() => setPickerOpen(false)}>
+        <Pressable
+          accessible={false}
+          style={styles.backdrop}
+          onPress={() => setPickerOpen(false)}
+          onAccessibilityEscape={() => setPickerOpen(false)}
+        >
           <View style={styles.sheet}>
             <Text style={styles.title}>{t('live.switchConversation')}</Text>
             <ScrollView style={styles.list}>
