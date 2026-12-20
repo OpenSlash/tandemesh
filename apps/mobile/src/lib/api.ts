@@ -372,6 +372,8 @@ export function normalizeBaseUrl(value: string) {
 // Unreachable LAN addresses can stall fetch for minutes before the OS gives up.
 const DEFAULT_TIMEOUT_MS = 30000
 export const PROBE_TIMEOUT_MS = 6000
+// Starting a live session waits up to 45 seconds on the plane while the agent boots.
+const LIVE_START_TIMEOUT_MS = 50000
 
 async function fetchWithTimeout(url: string, init: RequestInit = {}, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<Response> {
   const controller = new AbortController()
@@ -840,7 +842,7 @@ export class TandemeshClient {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
-    }, isolated ? 85000 : DEFAULT_TIMEOUT_MS)
+    }, isolated ? 85000 : LIVE_START_TIMEOUT_MS)
   }
 
   resumeConversation(id: string) {
