@@ -37,7 +37,12 @@ export function WorkspacePicker() {
         <ChevronDown size={15} color={colors.muted} strokeWidth={2} />
       </Pressable>
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
-        <Pressable style={styles.backdrop} onPress={() => setOpen(false)}>
+        <Pressable
+          accessible={false}
+          style={styles.backdrop}
+          onPress={() => setOpen(false)}
+          onAccessibilityEscape={() => setOpen(false)}
+        >
           <Sheet>
             <Text style={styles.heading}>{t('settings.workspace')}</Text>
             {workspaces.map((item) => {
