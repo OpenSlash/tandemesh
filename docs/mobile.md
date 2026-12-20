@@ -129,6 +129,16 @@ The **Direct** tab lists live conversations with an agent on one of your machine
 workspace. Each row shows what the session is doing: **working**, **needs approval**, **idle**,
 or offline. Inside a conversation the same status shows under its title.
 
+Tap **+** to choose an online machine and runtime. **Auto** shows which protocol will
+start. Select **Native** or **ACP** to override it when available. A missing ACP
+adapter does not prevent native chat. Reconnecting preserves the original protocol.
+
+Choose a folder on that machine. The history picker shows CLI history from the same
+machine, runtime and folder only; the first index refresh may take a few seconds.
+Native CLI IDs are not imported into an alternate ACP session. In a connected chat,
+type `/` for commands the agent offers or `@` for files in its working folder.
+The mobile app opens conversations, not interactive shell terminals.
+
 ## Assistant
 
 The **Assistant** tab opens on your chat with the Tandemesh assistant, kept apart from direct

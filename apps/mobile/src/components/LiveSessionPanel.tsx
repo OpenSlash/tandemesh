@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   Alert,
-  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -19,7 +18,8 @@ import { isNetworkError, userFacingError } from '../lib/errors'
 import { removePreference } from '../lib/preferences'
 import { routed } from '../lib/tailnet'
 import { useSession } from '../lib/SessionContext'
-import { TandemeshClient, type Conversation, type FileEntry, type NativeProcess, type TranscriptMessage } from '../lib/api'
+import { TandemeshClient, type Conversation, type NativeProcess, type TranscriptMessage } from '../lib/api'
+import { completionRequest, completionValues } from '../lib/direct'
 import { Button } from './Button'
 import { useTopInset } from './Screen'
 import { ChatMessage, ChatWorking, chatListStyle, type ChatItem } from './chat/ChatMessage'
@@ -192,15 +192,14 @@ export function LiveSessionPanel({
   const [queue, setQueue] = useState<string[]>([])
   const [detailOpen, setDetailOpen] = useState(false)
   const [picker, setPicker] = useState<'model' | 'permission' | 'sandbox' | null>(null)
-  const [commandOpen, setCommandOpen] = useState(false)
-  const [fileOpen, setFileOpen] = useState(false)
+  const completionId = useRef('')
+  const [suggestions, setSuggestions] = useState<string[]>([])
   const [currentModel, setCurrentModel] = useState('')
   // Empty until the session reports them: a session that never does (ACP) cannot
   // switch them, so their chips stay hidden.
   const [permissionMode, setPermissionMode] = useState('')
   const [sandboxMode, setSandboxMode] = useState('')
   const [runtimeModels, setRuntimeModels] = useState<RuntimeModel[]>([])
-  const [files, setFiles] = useState<FileEntry[]>([])
   const socket = useRef<WebSocket | null>(null)
   const nextID = useRef(1)
   const scroll = useRef<ScrollView>(null)
@@ -280,6 +279,12 @@ export function LiveSessionPanel({
         try {
           msg = JSON.parse(String(event.data)) as WireMessage
         } catch {
+          return
+        }
+        if (msg.type === 'list-commands-response' || msg.type === 'list-dir-response') {
+          if (socket.current === next && completionId.current && msg.payload?.request_id === completionId.current) {
+            setSuggestions(completionValues(msg.type, msg.payload))
+          }
           return
         }
         if (msg.type === 'text') {
@@ -430,41 +435,28 @@ export function LiveSessionPanel({
     return SANDBOX_MODES
   }
 
-  const updateInput = (value: string) => {
-    setInput(value)
-    const commandMode = /[/\\／＼⁄∕]/.test(value) && !value.includes(' ')
-    if (commandMode) Keyboard.dismiss()
-    setCommandOpen(commandMode)
-    const match = value.match(/[@＠]([^\s@]*)$/)
-    if (match && conversation?.cwd) {
-      const query = match[1]
-      Keyboard.dismiss()
-      setFileOpen(true)
-      new TandemeshClient(host, planeToken)
-        .files(conversation.cwd, query)
-        .then((result) => {
-          setFiles(result.items)
-          setFileOpen(true)
-        })
-        .catch(() => {
-          setFiles([])
-          setFileOpen(true)
-        })
-    } else {
-      setFileOpen(false)
-      setFiles([])
+  useEffect(() => {
+    completionId.current = ''
+    setSuggestions([])
+    if (!visible || !connected) return
+    // Replies are relayed to every viewer. Correlate by client as well as input.
+    const id = `mobile-${Date.now()}-${Math.random()}`
+    const request = completionRequest(input, id)
+    if (!request) return
+    const timer = setTimeout(() => {
+      if (socket.current?.readyState !== WebSocket.OPEN) return
+      completionId.current = id
+      socket.current.send(JSON.stringify(request))
+    }, 150)
+    return () => {
+      completionId.current = ''
+      clearTimeout(timer)
     }
-  }
+  }, [input, connected, visible, activeHostId])
 
-  const applyFile = (file: FileEntry) => {
-    const at = input.lastIndexOf('@')
-    setInput(`${input.slice(0, at)}@${file.rel} `)
-    setFiles([])
-  }
-
-  const commands = ['/clear', '/compact', '/model', '/permissions', '/help']
-  const applyCommand = (command: string) => {
-    setInput(`${command} `)
+  const applyCompletion = (value: string) => {
+    const start = value.startsWith('/') ? 0 : Math.max(input.lastIndexOf('@'), input.lastIndexOf('＠'))
+    setInput(`${input.slice(0, start)}${value} `)
   }
 
   const send = () => {
@@ -712,33 +704,20 @@ export function LiveSessionPanel({
         </View>
       )}
 
-      {input.startsWith('/') && !input.includes(' ') && (
-        <View style={styles.suggestions}>
-          {commands.map((command) => (
-            <Pressable key={command} style={styles.suggestionRow} onPress={() => applyCommand(command)}>
-              <Text style={styles.suggestionText}>{command}</Text>
+      {suggestions.length > 0 && (
+        <ScrollView style={styles.suggestions} keyboardShouldPersistTaps="handled">
+          {suggestions.map((value) => (
+            <Pressable key={value} style={styles.suggestionRow} onPress={() => applyCompletion(value)}>
+              <Text style={styles.suggestionText}>{value}</Text>
             </Pressable>
           ))}
-        </View>
-      )}
-      {/@([^\s@]*)$/.test(input) && files.length > 0 && (
-        <View style={styles.suggestions}>
-          {files.slice(0, 8).map((file) => (
-            <Pressable key={file.path} style={styles.suggestionRow} onPress={() => applyFile(file)}>
-              <Text style={styles.suggestionText}>@{file.rel}</Text>
-            </Pressable>
-          ))}
-        </View>
+        </ScrollView>
       )}
 
       <ChatComposer
         value={input}
-        onChange={updateInput}
+        onChange={setInput}
         onSend={send}
-        onKeyPress={(event) => {
-          const key = event.nativeEvent.key
-          if (key === '/' || key === '\\\\') setCommandOpen(true)
-        }}
         placeholder={t('live.placeholder')}
         onStop={working ? interrupt : undefined}
         note={queue.length > 0 ? `${queue.length} ${t('live.queued')}` : undefined}
@@ -817,47 +796,6 @@ export function LiveSessionPanel({
                   )
                 })}
             </ScrollView>
-          </View>
-        </Pressable>
-      </Modal>
-
-      <Modal visible={commandOpen} transparent animationType="slide" onRequestClose={() => setCommandOpen(false)}>
-        <Pressable style={styles.detailBackdrop} onPress={() => setCommandOpen(false)}>
-          <View style={styles.detailSheet}>
-            <Text style={styles.detailTitle}>{t('live.commands')}</Text>
-            {commands.map((command) => (
-              <Pressable
-                key={command}
-                style={styles.suggestionRow}
-                onPress={() => {
-                  applyCommand(command)
-                  setCommandOpen(false)
-                }}
-              >
-                <Text style={styles.suggestionText}>{command}</Text>
-              </Pressable>
-            ))}
-          </View>
-        </Pressable>
-      </Modal>
-
-      <Modal visible={fileOpen} transparent animationType="slide" onRequestClose={() => setFileOpen(false)}>
-        <Pressable style={styles.detailBackdrop} onPress={() => setFileOpen(false)}>
-          <View style={styles.detailSheet}>
-            <Text style={styles.detailTitle}>{t('live.files')}</Text>
-            {files.length === 0 ? <Text style={styles.detailRow}>{t('live.noFiles')}</Text> : null}
-            {files.slice(0, 12).map((file) => (
-              <Pressable
-                key={file.path}
-                style={styles.suggestionRow}
-                onPress={() => {
-                  applyFile(file)
-                  setFileOpen(false)
-                }}
-              >
-                <Text style={styles.suggestionText}>@{file.rel}</Text>
-              </Pressable>
-            ))}
           </View>
         </Pressable>
       </Modal>
@@ -947,7 +885,8 @@ const makeStyles = (c: ThemeColors) =>
     },
     reconnectText: { flex: 1, color: c.muted, fontSize: 11.5 },
     infoButton: { padding: 2 },
-    suggestions: {      borderTopWidth: 1,
+    suggestions: {
+      borderTopWidth: 1,
       borderTopColor: c.line,
       backgroundColor: c.panel2,
       paddingVertical: 4,
