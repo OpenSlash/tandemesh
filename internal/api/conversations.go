@@ -568,7 +568,8 @@ func decodeConversationText(raw string) string {
 		Message struct {
 			Content any `json:"content"`
 		} `json:"message"`
-		Content any `json:"content"`
+		Content any    `json:"content"`
+		Text    string `json:"text"`
 		Delta   struct {
 			Text string `json:"text"`
 		} `json:"delta"`
@@ -593,7 +594,26 @@ func decodeConversationText(raw string) string {
 		event.Type == "message_delta" {
 		return ""
 	}
-	return raw
+	switch event.Type {
+	case "":
+		// Plain text that happens to be a JSON object, e.g. an ACP reply.
+		return raw
+	case "system":
+		if text := textValue(event.Content); text != "" {
+			return text
+		}
+		return textValue(event.Message.Content)
+	case "reasoning", "thinking":
+		for _, text := range []string{event.Delta.Text, textValue(event.Content), event.Text} {
+			if text != "" {
+				return text
+			}
+		}
+		return ""
+	}
+	// Other stream-json events (init, hooks, rate limits, results) are
+	// bookkeeping. The live clients drop them, so history must too.
+	return ""
 }
 
 func looksLikePlan(text string) bool {
