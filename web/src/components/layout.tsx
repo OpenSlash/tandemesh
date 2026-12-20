@@ -1,3 +1,4 @@
+import { useWorkAlerts } from './work-overview'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -405,8 +406,10 @@ export default function Layout() {
   const { data: attention } = useQuery({
     queryKey: ['attention', 'all', 'mine'],
     queryFn: () => api.attention('all', true),
+    refetchIntervalInBackground: true,
     refetchInterval: 15000,
   })
+  useWorkAlerts(attention?.items)
   const needsYou = attention?.items.length ?? 0
   const { data: notifications } = useQuery({
     queryKey: ['notifications', 'all', 'unread'],
