@@ -298,7 +298,10 @@ export interface LiveHost {
   managed?: boolean
 }
 
+export type DirectTransport = 'native' | 'acp'
+
 export interface Conversation {
+  transport?: DirectTransport
   id: string
   workspaceId: string
   agentId: string
@@ -490,7 +493,6 @@ export interface WorkspaceContents {
   groups: number
   automations: number
   projects: number
-  documents: number
   skills: number
 }
 
@@ -678,6 +680,7 @@ export interface AgentdInstaller {
 export type RuntimeState = 'ready' | 'adapter-missing' | 'broken' | 'missing' | 'unsupported'
 
 export interface RuntimeStatus {
+  directTransports?: DirectTransport[]
   id: string
   name?: string
   status: RuntimeState
@@ -888,7 +891,7 @@ export interface ProviderConfigField {
   key: string
   label?: string
   labelKey?: string
-  type?: 'text' | 'password' | 'url' | 'textarea' | 'select'
+  type?: 'text' | 'password' | 'url' | 'textarea' | 'select' | 'toggle'
   placeholder?: string
   help?: string
   helpKey?: string
@@ -916,6 +919,8 @@ export interface Provider {
   authOptions?: ProviderAuthOption[]
   capabilities: string[]
   configFields?: ProviderConfigField[]
+  /** Options a connection keeps and shows when edited, such as where agents write. */
+  settings?: ProviderConfigField[]
   /** Present when the provider offers OAuth sign-in. */
   oauth?: { authorizeUrl: string; tokenUrl: string; scopes?: string; selfHosted?: boolean }
   /** Optional adapter interfaces, e.g. "webhook.register", "pullRequests". */
@@ -1055,16 +1060,6 @@ export interface Agent {
   tools?: Record<string, unknown>
 }
 
-export interface Document {
-  id: string
-  workspaceId: string
-  title: string
-  body: string
-  tags?: string[]
-  createdBy?: string
-  createdAt: string
-  updatedAt: string
-}
 export interface Notification {
   id: string
   workspaceId: string
@@ -1133,6 +1128,8 @@ export interface Connection {
   allBindings?: ConnectionBinding[]
   /** A chat connection's long connection: "connected" or the last error. */
   listener?: string
+  /** The connection's own options, as the platform's settings declare them. */
+  settings?: Record<string, string>
 }
 
 export interface ConnectionBinding {
@@ -1249,7 +1246,23 @@ export interface MobileDevice {
   revokedAt: number
 }
 
+export type ChangesSource = 'conversations' | 'terminal-sessions'
+
+export interface FolderChanges {
+  cwd: string
+  repository: boolean
+  branch?: string
+  head?: string
+  files: { path: string; status: string }[]
+  truncated?: boolean
+  patch?: { path: string; staged: string; unstaged: string; truncated: boolean }
+}
+
 export const api = {
+  directChanges: (source: ChangesSource, id: string, file: string, signal: AbortSignal) => {
+    const query = file ? `?file=${encodeURIComponent(file)}` : ''
+    return request<FolderChanges>(`/api/v1/${source}/${encodeURIComponent(id)}/changes${query}`, { signal })
+  },
   runDiff: (runId: string) => request<{ runId: string; diff: string; truncated: boolean }>(`/api/v1/runs/${runId}/diff`),
   runTranscript: (id: string, before?: number) =>
     request<{ items: { kind: string; text: string; tsMs: number; seq: number }[]; runId: string }>(`/api/v1/runs/${id}/transcript?limit=500${before ? `&before=${before}` : ''}`),
@@ -1329,14 +1342,6 @@ export const api = {
   },
   task: (id: string) => request<{ task: Task; runs: Run[] }>(`/api/v1/tasks/${id}`),
   deleteTask: (id: string) => request<void>(`/api/v1/tasks/${id}`, { method: 'DELETE' }),
-  documents: (workspaceId: string) =>
-    request<{ documents: Document[] }>(`/api/v1/documents?workspaceId=${encodeURIComponent(workspaceId)}`),
-  createDocument: (body: { workspaceId: string; title: string; body: string; tags?: string[] }) =>
-    request<Document>('/api/v1/documents', { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(body) }),
-  updateDocument: (id: string, body: { title?: string; body: string; tags?: string[] }) =>
-    request<Document>(`/api/v1/documents/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
-  deleteDocument: (id: string) =>
-    request<{ status: string }>(`/api/v1/documents/${id}`, { method: 'DELETE' }),
   notifications: (workspaceId: string, options?: { unread?: boolean; cursor?: string; limit?: number }) => {
     const query = new URLSearchParams({ workspaceId })
     if (options?.unread) query.set('unread', '1')
@@ -1773,7 +1778,7 @@ export const api = {
     request<DirectoryListing>(
       `/api/v1/fs/dirs?path=${encodeURIComponent(path)}${machineId ? `&machineId=${encodeURIComponent(machineId)}` : ''}`,
     ),
-  openConversation: (body: { workspaceId: string; machineId: string; runtimeId: string; title?: string; cwd?: string }) =>
+  openConversation: (body: { transport?: DirectTransport | 'auto'; workspaceId: string; machineId: string; runtimeId: string; title?: string; cwd?: string }) =>
     request<Conversation>('/api/v1/conversations', { method: 'POST', body: JSON.stringify(body) }),
   createConversation: (
     agentId: string,
@@ -1904,7 +1909,7 @@ export const api = {
       headers: JSON_HEADERS,
       body: JSON.stringify(body),
     }),
-  patchConnection: (id: string, body: { name?: string; baseUrl?: string; instance?: string; enabled?: boolean; fields?: Record<string, string>; webhookSecret?: string }) =>
+  patchConnection: (id: string, body: { name?: string; baseUrl?: string; instance?: string; enabled?: boolean; fields?: Record<string, string>; webhookSecret?: string; settings?: Record<string, string> }) =>
     request<{ connection: Connection }>(`/api/v1/connections/${id}`, {
       method: 'PATCH',
       headers: JSON_HEADERS,

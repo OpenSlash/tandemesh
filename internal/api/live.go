@@ -45,6 +45,9 @@ type liveHost struct {
 	tunnel      *liveConn
 	clients     map[*liveConn]struct{}
 	controller  *liveConn
+	// Serialize settings writes with explicit controller changes on this host.
+	// Never hold the hub mutex over tunnel I/O.
+	settingsMu sync.Mutex
 	// models is the session's latest frame naming its models and keepalive
 	// its latest state, such as the model in use; clients that attach later
 	// get both so their model picker is not empty.
@@ -334,7 +337,36 @@ func (h *liveHub) attach(hostID string, client *liveConn) (*liveHost, bool) {
 	return host, true
 }
 
+// A selection admitted before handoff reaches the tunnel first; its agent
+// confirmation may arrive later. Changes after handoff must come from the new
+// controller. No selection is queued for a future lease.
+func (h *liveHub) forwardSetting(host *liveHost, client *liveConn, data []byte, acp bool) (bool, error) {
+	host.settingsMu.Lock()
+	defer host.settingsMu.Unlock()
+	h.mu.Lock()
+	allowed := h.hosts[host.id] == host && (host.controller == client || (!acp && host.controller == nil))
+	h.mu.Unlock()
+	if !allowed {
+		return false, nil
+	}
+	return true, host.tunnel.write(data)
+}
+
+func (h *liveHub) changeController(host *liveHost, client *liveConn, release bool) {
+	host.settingsMu.Lock()
+	defer host.settingsMu.Unlock()
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if !release {
+		host.controller = client
+	} else if host.controller == client {
+		host.controller = nil
+	}
+}
+
 func (h *liveHub) detach(host *liveHost, client *liveConn) {
+	host.settingsMu.Lock()
+	defer host.settingsMu.Unlock()
 	h.mu.Lock()
 	delete(host.clients, client)
 	if host.controller == client {
@@ -546,14 +578,21 @@ func (s *Server) liveTunnel(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.live.touch(host.id)
-		s.persistLiveFrame(host.id, data)
 		var peek struct {
 			Type    string `json:"type"`
 			Payload struct {
 				Catalog json.RawMessage `json:"runtime_catalog"`
 			} `json:"payload"`
 		}
-		if json.Unmarshal(data, &peek) == nil {
+		peekErr := json.Unmarshal(data, &peek)
+		if peek.Type == "activity" {
+			if snapshot := s.directActivity(host.id, data); snapshot != nil {
+				s.live.broadcast(host, snapshot)
+			}
+			continue
+		}
+		s.persistLiveFrame(host.id, data)
+		if peekErr == nil {
 			switch {
 			case peek.Type == "turn-end":
 				s.live.idle(host.id)
@@ -722,19 +761,18 @@ func (s *Server) attachLiveHost(w http.ResponseWriter, r *http.Request) {
 			_ = client.write(errorFrame("E_BRIDGE", "invalid message"))
 			continue
 		}
+		if frame.Type == "activity" { // Only the machine reports execution events.
+			continue
+		}
 		if frame.Type == "control" {
 			action, _ := frame.Payload["action"].(string)
 			switch action {
 			case "take":
-				s.live.mu.Lock()
-				host.controller = client
-				s.live.mu.Unlock()
+				s.live.changeController(host, client, false)
 				s.live.broadcastLease(host)
 				continue
 			case "takeover":
-				s.live.mu.Lock()
-				host.controller = client
-				s.live.mu.Unlock()
+				s.live.changeController(host, client, false)
 				s.live.broadcastLease(host)
 				// Take the writer and stop the current turn in one step.
 				interrupt, _ := json.Marshal(protocol.Message{
@@ -746,11 +784,7 @@ func (s *Server) attachLiveHost(w http.ResponseWriter, r *http.Request) {
 				}
 				continue
 			case "release":
-				s.live.mu.Lock()
-				if host.controller == client {
-					host.controller = nil
-				}
-				s.live.mu.Unlock()
+				s.live.changeController(host, client, true)
 				s.live.broadcastLease(host)
 				continue
 			case "interrupt":
@@ -779,15 +813,13 @@ func (s *Server) attachLiveHost(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		if frame.Type == protocol.TypeSessionConfig {
-			s.live.mu.Lock()
-			controller := host.controller
-			s.live.mu.Unlock()
-			if controller != nil && controller != client {
-				_ = client.write(errorFrame("E_LEASE", "another client currently controls this session"))
-				continue
-			}
-			if err := host.tunnel.write(data); err != nil {
+			_, acp := frame.Payload["acp_setting"]
+			sent, err := s.live.forwardSetting(host, client, data, acp)
+			if err != nil {
 				return
+			}
+			if !sent {
+				_ = client.write(errorFrame("E_LEASE", "take control before changing session settings"))
 			}
 			continue
 		}
@@ -814,4 +846,26 @@ func (s *Server) attachLiveHost(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+}
+
+// directActivity projects only the typed fields, both on the wire and on disk.
+func (s *Server) directActivity(hostID string, data []byte) []byte {
+	var frame struct {
+		Type    string                `json:"type"`
+		Payload domain.DirectActivity `json:"payload"`
+	}
+	if err := json.Unmarshal(data, &frame); err != nil || frame.Type != "activity" || !frame.Payload.Valid() {
+		return nil
+	}
+	if conversation := s.live.conversationFor(hostID); conversation != "" {
+		if err := s.store.SaveDirectActivity(context.Background(), conversation, s.live.turn(hostID), frame.Payload); err != nil {
+			s.log.Warn("persist Direct activity", "error", err)
+		}
+	}
+	canonical, err := json.Marshal(frame)
+	if err != nil {
+		s.log.Warn("encode Direct activity", "error", err)
+		return nil
+	}
+	return canonical
 }

@@ -200,5 +200,6 @@ func (s *Server) applyDecision(ctx context.Context, approval *domain.Approval, d
 		s.hub.Send(run.MachineID, hub.Message{Type: "approval.decision", RunID: run.ID, Payload: payload})
 	}
 	s.updateApprovalCard(ctx, approval, by, decision)
+	s.decideDocWrite(ctx, approval, decision)
 	return true, nil
 }

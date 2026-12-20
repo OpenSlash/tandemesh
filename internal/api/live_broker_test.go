@@ -222,3 +222,56 @@ func readType(t *testing.T, conn *websocket.Conn, want string) {
 		}
 	}
 }
+
+func TestACPSettingFollowsController(t *testing.T) {
+	ts, st := newTestServerWithStore(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	base := "ws" + ts.URL[4:] + "/api/v1/"
+	host, _, err := websocket.Dial(ctx, base+"agentd/live/tunnel?host_id=acp-picker", machineDial(testMachineToken(t, st, "mch_picker")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer host.CloseNow()
+	waitForHost(t, ts.URL, "acp-picker")
+	attach := func() *websocket.Conn {
+		t.Helper()
+		c, _, err := websocket.Dial(ctx, base+"live/hosts/acp-picker/ws", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = c.CloseNow() })
+		return c
+	}
+	send := func(c *websocket.Conn, data string) {
+		t.Helper()
+		if err := c.Write(ctx, websocket.MessageText, []byte(data)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	first := attach()
+	readLease(t, first, true)
+	second := attach()
+	readLease(t, second, false)
+	readLease(t, first, true)
+	const before = `{"type":"session-config","payload":{"acp_setting":{"kind":"mode","id":"mode","value":"ask"}}}`
+	const after = `{"type":"session-config","payload":{"acp_setting":{"kind":"mode","id":"mode","value":"plan"}}}`
+	send(first, before)
+	send(first, `{"type":"control","payload":{"action":"release"}}`)
+	readLease(t, first, false)
+	readLease(t, second, false)
+	send(first, before)
+	readType(t, first, "error")
+	send(second, `{"type":"control","payload":{"action":"take"}}`)
+	readLease(t, second, true)
+	readLease(t, first, false)
+	send(first, before)
+	readType(t, first, "error")
+	send(second, after)
+	for _, want := range []string{before, after} {
+		_, got, err := host.Read(ctx)
+		if err != nil || string(got) != want {
+			t.Fatalf("got %s, err=%v want %s", got, err, want)
+		}
+	}
+}

@@ -111,6 +111,21 @@ To install, open the **Agents** tab and choose the machine:
 
 Agents installed by hand are found too, as long as they are on the PATH of your login shell.
 
+## Inspect Direct changes
+
+With Git installed on the execution machine, request `GET /api/v1/conversations/{id}/changes`
+or `GET /api/v1/terminal-sessions/{id}/changes`. The result describes the saved launch folder
+(home by default), not a later `cd`. Only changes under that folder are listed. They may predate
+this session or come from other people and tools. `repository: false` means it is not a Git checkout.
+
+Pass `?file=` with a URL-encoded path from `files` to view a tracked file. The two status
+columns show staged changes against HEAD (the empty tree before the first commit) and unstaged
+changes against the index. A dot means unchanged. Renames appear as deletion and addition.
+Untracked files (`??`) are listed by name only. A missing patch can also mean the file changed
+since the list was loaded. Refresh to see the latest state. The preview stops at 300 paths or
+40 KiB of Git status output and 48 KiB per patch section. `truncated` marks incomplete results.
+These requests never stage or commit changes. The plane relays patches without saving them in job history.
+
 ## Remote terminal
 
 A machine's page has **Terminal → Open terminal**: a shell on that machine, for installing
@@ -182,10 +197,16 @@ A chat's agent (an assistant chat or an agent session) keeps running on its mach
 after each reply, so the next message starts at once instead of launching the agent again. It
 stops sooner when the chat is stopped, when a turn fails, or when agentd quits.
 
+On desktop and web, select **Changes** in the Direct conversation or terminal
+header. Check the launch path and branch, then select a tracked file to see
+staged and unstaged edits separately. Use **Refresh** after editing. This is a
+read-only view of the folder, including changes made outside this session.
+
 In the input box, `/` lists the agent's commands and `@` finds files in the conversation's
 folder; both come from that machine. In the desktop app, when the conversation runs on this
 computer, the paperclip adds files from anywhere on it through the system file chooser. The model menu lists the models the agent offers and
-switches between them. For a new chat, Auto prefers the installed Codex or Claude Code CLI, even if its
+switches between them. In **Direct → New direct session**, choose a machine, runtime and session protocol.
+**Auto** shows which protocol it will use. It prefers the installed Codex or Claude Code CLI, even if its
 ACP adapter is missing. Otherwise it uses a ready ACP launcher. You can request ACP
 for either CLI when its adapter is ready. Only native chats switch permission and
 sandbox modes. ACP chats offer the models their launcher reports. Reconnecting uses
@@ -194,12 +215,33 @@ never starts a terminal or retries a failed turn on another protocol. For Codex
 and Claude Code, requests that specify a native sandbox mode cannot use ACP,
 including when Auto would otherwise fall back to ACP.
 
+**ACP session settings:** With a compatible agentd and adapter, the Direct
+composer also shows the agent's mode, select lists and on/off options. These
+apply to the live session only. Read the agent's descriptions before changing
+modes: they can change how the agent handles requests. Only the controlling
+client can change settings. The displayed value follows the agent's confirmation;
+options can change or disappear. Older builds with agent-bridge v0.1.18 keep
+the model menu only. No extra setup or hooks are required.
+
 **Upgrade and rollback:** Back up the database before upgrading and upgrade the
 plane before the clients. Older planes cannot distinguish new ACP bindings for
 native-capable CLIs from native sessions. If you roll back, restore the matching
 pre-upgrade database backup rather than resuming those chats on an old plane.
 Restoring that backup discards subsequent local execution history. While the agent works, the send button stops the turn; typing a message
 instead queues it for when the turn ends.
+
+### Reading Direct activity
+
+A tool card shows the latest event the agent reported, not a live process check.
+**Started** can remain the last known state after an interruption. **Result received**
+means the tool returned without saying whether it succeeded. A plan is the agent’s
+own checklist, not a list of completed file changes. On mobile, tap it to see steps.
+A test command’s exit code applies to that invocation, not to individual tests.
+
+Available details depend on the machine’s bridge. The bundled version reports
+native tool blocks; ACP can show a title only. Structured plans and test command
+exit codes require a bridge that forwards the original notifications. Ordinary
+terminal output is not used to decide whether a test passed.
 
 ## When a machine stops mid-run
 

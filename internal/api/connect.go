@@ -491,6 +491,9 @@ type patchConnectionRequest struct {
 	// WebhookSecret replaces the secret webhooks are verified with, for a
 	// webhook added on the platform by hand; empty keeps the stored one.
 	WebhookSecret string `json:"webhookSecret"`
+	// Settings sets the connection settings the platform declares; an
+	// empty value clears one.
+	Settings map[string]string `json:"settings"`
 }
 
 // patchConnection updates a connection's own settings. What agents do with
@@ -527,6 +530,12 @@ func (s *Server) patchConnection(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if len(req.Settings) > 0 {
+		if err := s.patchConnectionSettings(conn, req.Settings); err != nil {
+			writeErr(w, http.StatusBadRequest, "E_SETTINGS", err.Error())
+			return
+		}
+	}
 	if secret := strings.TrimSpace(req.WebhookSecret); secret != "" {
 		if s.vault == nil {
 			writeErr(w, http.StatusInternalServerError, "E_VAULT", "no credential store")
@@ -544,6 +553,41 @@ func (s *Server) patchConnection(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"connection": conn})
+}
+
+// patchConnectionSettings applies settings the platform declares.
+func (s *Server) patchConnectionSettings(conn *domain.Connection, settings map[string]string) error {
+	ad, ok := s.integrations.Get(conn.Provider)
+	if !ok {
+		return fmt.Errorf("provider %s is not installed", conn.Provider)
+	}
+	declared := map[string]integration.ConfigField{}
+	for _, f := range ad.Manifest.Settings {
+		declared[f.Key] = f
+	}
+	next := map[string]string{}
+	for k, v := range conn.Settings {
+		next[k] = v
+	}
+	for k, v := range settings {
+		field, ok := declared[k]
+		if !ok {
+			return fmt.Errorf("%s has no setting %q", ad.Manifest.Name, k)
+		}
+		v = strings.TrimSpace(v)
+		switch {
+		case v == "":
+			delete(next, k)
+			continue
+		case field.Type == "toggle" && v != "true" && v != "false":
+			return fmt.Errorf("%s is true or false", k)
+		case field.Type == "url" && !isLink(v):
+			return fmt.Errorf("%s is a link", k)
+		}
+		next[k] = v
+	}
+	conn.Settings = next
+	return nil
 }
 
 func (s *Server) patchConnectionFields(ctx context.Context, conn *domain.Connection, fields map[string]string) error {

@@ -54,6 +54,7 @@ type Server struct {
 	live         *liveHub
 	terms        *terminalHub
 	jobWake      jobWake
+	changes      changeRequests
 	integrations *integration.Registry
 	vault        *credentials.Vault
 	listeners    listenerStates
@@ -139,6 +140,8 @@ func (s *Server) Router() http.Handler {
 	r.Route("/api/v1", func(r chi.Router) {
 		r.Post("/mcp", s.serveMCP)
 		r.Get("/mcp", s.serveMCP)
+		r.Post("/mcp/docs", s.serveDocsMCP)
+		r.Get("/mcp/docs", s.serveDocsMCP)
 		r.Get("/fs/dirs", s.listDirectories)
 		r.Get("/fs/files", s.listFiles)
 		r.Get("/acp/registry", s.acpRegistry)
@@ -161,6 +164,7 @@ func (s *Server) Router() http.Handler {
 		r.Post("/providers/{id}/probe", s.probeProvider)
 		r.Get("/context/search", s.contextSearch)
 		r.Get("/context/fetch", s.contextFetch)
+		r.Post("/context/write", s.contextWrite)
 		r.Get("/credentials", s.listCredentials)
 		r.Put("/credentials", s.putCredential)
 		r.Delete("/credentials/{provider}/{subject}", s.deleteCredential)
@@ -209,11 +213,6 @@ func (s *Server) Router() http.Handler {
 		r.Get("/tasks/{id}/commits", s.listTaskCommits)
 		r.Post("/tasks/{id}/commits/sync", s.syncTaskCommits)
 		r.Delete("/pull-requests/{id}", s.deleteTaskPullRequest)
-		r.Get("/documents", s.listDocuments)
-		r.Get("/documents/{id}", s.getDocument)
-		r.Post("/documents", s.createDocument)
-		r.Put("/documents/{id}", s.updateDocument)
-		r.Delete("/documents/{id}", s.deleteDocument)
 		r.Get("/audit-logs", s.listAuditLogs)
 		r.Get("/attention", s.listAttention)
 		r.Get("/notifications", s.listNotifications)
@@ -330,6 +329,7 @@ func (s *Server) Router() http.Handler {
 		r.Post("/agentd/git-jobs/{id}", s.agentdGitJobResult)
 		r.Get("/terminal-sessions", s.listTerminalSessions)
 		r.Post("/terminal-sessions", s.createTerminalSession)
+		r.Get("/terminal-sessions/{id}/changes", s.terminalChanges)
 		r.Get("/terminal-sessions/{id}", s.getTerminalSession)
 		r.Post("/terminal-sessions/{id}/input", s.terminalInput)
 		r.Get("/terminal-sessions/{id}/output", s.terminalOutput)
@@ -447,6 +447,7 @@ func (s *Server) Router() http.Handler {
 		r.Post("/agents/{id}/conversations", s.createAgentConversation)
 		r.Get("/conversations", s.listConversations)
 		r.Post("/conversations", s.createConversation)
+		r.Get("/conversations/{id}/changes", s.conversationChanges)
 		r.Get("/conversations/{id}", s.getConversation)
 		r.Get("/conversations/{id}/transcript", s.conversationTranscript)
 		r.Get("/conversations/{id}/runtime", s.conversationRuntime)
@@ -1090,7 +1091,7 @@ func (s *Server) lease(w http.ResponseWriter, r *http.Request) {
 			}
 			// The agent's approval policy, skills and MCP servers go with the
 			// run, as they do over the WebSocket transport.
-			tools := scheduler.ToolsForRun(r.Context(), s.store, run, s.assistantAuth(), time.Now())
+			tools := scheduler.ToolsForRun(r.Context(), s.store, run, s.AssistantAuth(), time.Now())
 			if run.Model == "" {
 				run.Model = tools.Model
 			}
@@ -1304,6 +1305,8 @@ type leasedRun struct {
 	MCPServers []agent.MCPServer    `json:"mcpServers"`
 }
 
-func (s *Server) assistantAuth() scheduler.AssistantAuth {
-	return scheduler.AssistantAuth{Key: []byte(s.cfg.SessionKey), User: s.cfg.User}
+// AssistantAuth is how runs get their plane tokens; the scheduler's lease
+// path uses the same.
+func (s *Server) AssistantAuth() scheduler.AssistantAuth {
+	return scheduler.AssistantAuth{Key: []byte(s.cfg.SessionKey), User: s.cfg.User, Docs: s.hasDocSources}
 }

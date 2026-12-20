@@ -51,6 +51,7 @@ const ICONS: Record<string, BrandIcon> = {
   outline: siOutline,
   plane: siPlane,
   telegram: siTelegram,
+  feishudocs: EXTRA.feishu,
 }
 
 /**

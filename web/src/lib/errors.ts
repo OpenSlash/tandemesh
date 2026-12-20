@@ -35,6 +35,7 @@ const providerNames: Record<string, string> = {
   outlook: 'Outlook',
   slack: 'Slack',
   feishu: 'Feishu',
+  feishudocs: 'Feishu Docs',
   discord: 'Discord',
   telegram: 'Telegram',
   teams: 'Microsoft Teams',

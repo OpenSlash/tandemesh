@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -338,4 +339,32 @@ func (s *Store) ListConversationMessages(ctx context.Context, conversationID str
 		items = append(items, &item)
 	}
 	return items, rows.Err()
+}
+
+// SaveDirectActivity keeps a single entry at its original position. A relay
+// replay can repeat older revisions after a newer snapshot has been stored.
+func (s *Store) SaveDirectActivity(ctx context.Context, conversation, turn string, activity domain.DirectActivity) error {
+	if !activity.Valid() {
+		return fmt.Errorf("invalid Direct activity")
+	}
+	text, err := json.Marshal(activity)
+	if err != nil {
+		return fmt.Errorf("encode activity: %w", err)
+	}
+	id := "activity-" + conversation + "-" + activity.ID
+	// Each database reads the stored revision its own way; both keep the
+	// newer-revision guard in the same statement.
+	revision := `json_extract(conversation_messages.text,'$.revision')`
+	if s.postgres {
+		revision = `(conversation_messages.text::jsonb->>'revision')::bigint`
+	}
+	_, err = s.db.ExecContext(ctx, `INSERT INTO conversation_messages
+ (id,conversation_id,role,kind,turn_id,text,created_at_ms) VALUES(?,?,'assistant','activity',?,?,?)
+ ON CONFLICT(id) DO UPDATE SET text=excluded.text
+ WHERE conversation_messages.conversation_id=excluded.conversation_id AND conversation_messages.kind='activity'
+ AND `+revision+` < ?`, id, conversation, turn, string(text), ms(time.Now().UTC()), activity.Revision)
+	if err != nil {
+		return fmt.Errorf("save Direct activity: %w", err)
+	}
+	return nil
 }

@@ -81,6 +81,21 @@ paths:
         "200": { description: JSON-RPC response or batch of responses }
         "202": { description: Only notifications were sent }
         "401": { description: Missing or wrong credentials }
+  /api/v1/mcp/docs:
+    post:
+      summary: Document tools for task runs (MCP)
+      description: |
+        The same MCP endpoint with only search_docs and fetch_doc. Task runs reach it
+        with a token scoped to their workspace's documents, which no other route accepts.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        "200": { description: JSON-RPC response }
+        "202": { description: Notification accepted }
+        "401": { description: Not signed in }
   /api/v1/me:
     get:
       summary: Who is signed in
@@ -1176,7 +1191,7 @@ paths:
         "404": { description: Workspace not found }
     delete:
       summary: Delete a stopped workspace and everything in it (admins)
-      description: Deletes the workspace's local tasks, runs, agents, groups, automations, project bindings, documents and skills. Agents also used by another workspace move there. Work on the platforms, connections, credentials and machines are untouched; worktree folders on machines are not removed.
+      description: Deletes the workspace's local tasks, runs, agents, groups, automations, project bindings and skills. Agents also used by another workspace move there. Work on the platforms, connections, credentials and machines are untouched; worktree folders on machines are not removed.
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
         - { name: confirm, in: query, required: true, schema: { type: string }, description: The workspace name }
@@ -1222,7 +1237,6 @@ paths:
                   groups: { type: integer }
                   automations: { type: integer }
                   projects: { type: integer }
-                  documents: { type: integer }
                   skills: { type: integer }
         "404": { description: Workspace not found }
   /api/v1/bindings/{id}/states:
@@ -1299,6 +1313,44 @@ paths:
       responses:
         "200": { description: Recorded }
         "404": { description: No running job with this id for this machine }
+  /api/v1/conversations/{id}/changes:
+    get:
+      summary: Inspect the conversation launch folder on its execution machine
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: file, in: query, description: Exact path from the changed files list for a tracked patch, schema: { type: string } }
+      responses:
+        "200":
+          description: Live folder changes, not attributed to the session
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DirectChanges" }
+        "400": { description: Invalid path }
+        "403": { description: Workspace access denied or terminal disabled }
+        "404": { description: Session not found }
+        "409": { description: Offline machine or outdated agentd }
+        "422": { description: Git or folder unavailable }
+        "429": { description: Too many outstanding requests on this machine }
+        "504": { description: Machine did not answer in time }
+  /api/v1/terminal-sessions/{id}/changes:
+    get:
+      summary: Inspect the terminal launch folder on its execution machine
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: file, in: query, description: Exact path from the changed files list for a tracked patch, schema: { type: string } }
+      responses:
+        "200":
+          description: Live folder changes, not attributed to the session
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DirectChanges" }
+        "400": { description: Invalid path }
+        "403": { description: Workspace access denied or terminal disabled }
+        "404": { description: Session not found }
+        "409": { description: Offline machine or outdated agentd }
+        "422": { description: Git or folder unavailable }
+        "429": { description: Too many outstanding requests on this machine }
+        "504": { description: Machine did not answer in time }
   /api/v1/conversations:
     get:
       summary: List conversations, newest first
@@ -1362,6 +1414,35 @@ paths:
         "400": { description: Missing machine or runtime or unsupported transport }
         "409": { description: Machine offline, or its agentd is too old }
         "502": { description: The agent did not start; the message says why }
+  /api/v1/session-history:
+    get:
+      summary: Browse CLI session history locally or on one machine
+      parameters:
+        - { name: machineId, in: query, schema: { type: string }, description: "Only this daemon's index; overrides all and refresh. An online daemon refreshes stale or missing data asynchronously." }
+        - { name: query, in: query, schema: { type: string } }
+        - { name: all, in: query, schema: { type: string, enum: ['1'] } }
+        - { name: refresh, in: query, schema: { type: string, enum: ['1'] } }
+      responses:
+        "200":
+          description: Cached history; poll while refreshing is true
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  host: { type: string }
+                  refreshing: { type: boolean, default: false }
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        machineId: { type: string }
+                        id: { type: string }
+                        agent: { type: string }
+                        cwd: { type: string }
+                        title: { type: string }
+        "404": { description: Unknown machine }
   /api/v1/fs/dirs:
     get:
       summary: List folders for the folder picker
@@ -1377,9 +1458,27 @@ paths:
     get:
       summary: Relay a live conversation's session (daemon only, WebSocket)
       description: |
+        On the live socket, a catalog keepalive may include `payload.acp_settings`:
+        a full array (empty clears, missing preserves) of {kind: mode|select|boolean,
+        id, current, options: [{id, title?, detail?}], name?, description?, category?}.
+        IDs and current values are strings, including "true" and "false".
+        A controller sends a `session-config` frame with just
+        `payload.acp_setting: {kind, id, value}` using an advertised option ID.
+        Without an active lease, an ACP selection is rejected (E_LEASE).
+        An admitted selection is forwarded before a handoff; confirmation
+        may arrive after the handoff. Settings are never queued for a later lease.
+        The next catalog is authoritative. `acp-setting-error` indicates failure
+        to confirm the selection. Models still use the existing model field.
         A live session started by agentd for a live-start job keeps this
         WebSocket open; clients attach through /api/v1/live/hosts/{id}/ws.
         The session must belong to the authenticated machine.
+        Machine-only `activity` frames carry display snapshots in `payload`.
+        `id` (26 characters) identifies one card within a conversation. Only a
+        larger integer `revision` replaces it. `source`: native, acp or codex.
+        `kind`: tool or test (title, status, optional integer exitCode), or plan
+        (up to 64 steps with text and status; omitted steps clear the plan).
+        Status: pending, started, completed, failed, returned (no verdict) or
+        unknown. In history, kind=activity stores the payload as JSON in text.
       security: [{ machineToken: [] }]
       parameters:
         - { name: host_id, in: query, required: true, schema: { type: string } }
@@ -1416,6 +1515,13 @@ paths:
                 webhookSecret:
                   type: string
                   description: The secret webhooks are verified with, for a webhook added on the platform by hand. Empty keeps the stored one; it is never returned.
+                settings:
+                  type: object
+                  additionalProperties: { type: string }
+                  description: |
+                    Connection settings the provider declares (its manifest's settings),
+                    such as writeParent (where agents write; a link) and writeAuto
+                    ("true" writes without asking). An empty value clears one.
       responses:
         "200": { description: The updated connection }
         "400": { description: A field the provider does not declare }
@@ -2195,24 +2301,110 @@ paths:
                   auditLogs: { type: array, items: { type: object } }
                   nextCursor: { $ref: "#/components/schemas/NextCursor" }
         "400": { description: Invalid cursor }
-  /api/v1/documents:
+  /api/v1/context/search:
     get:
-      summary: List documents, newest first
+      summary: Search the documents a workspace can read
+      description: |
+        Asks every connected document platform (Notion, Outline, Feishu and others) the
+        workspace may read: connections bound to it, or bound to no workspace. Each uses its
+        own credential. A platform that fails is listed in errors; the others still answer.
       parameters:
-        - { name: workspaceId, in: query, required: true, schema: { type: string } }
-        - { $ref: "#/components/parameters/Limit" }
-        - { $ref: "#/components/parameters/Cursor" }
+        - { name: q, in: query, required: true, schema: { type: string } }
+        - { name: workspace, in: query, schema: { type: string }, description: Workspace id (default ws_default) }
+        - { name: provider, in: query, schema: { type: string }, description: Only this platform }
+        - { name: limit, in: query, schema: { type: integer }, description: Results per platform }
       responses:
         "200":
-          description: Documents
+          description: Results with their source, and the platforms that failed
           content:
             application/json:
               schema:
                 type: object
                 properties:
-                  documents: { type: array, items: { type: object } }
-                  nextCursor: { $ref: "#/components/schemas/NextCursor" }
-        "400": { description: Invalid cursor }
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string }
+                        title: { type: string }
+                        url: { type: string }
+                        snippet: { type: string }
+                        provider: { type: string }
+                        connectionId: { type: string }
+                        source: { type: string, description: The connection's name }
+                  errors:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        provider: { type: string }
+                        connectionId: { type: string }
+                        error: { type: string }
+  /api/v1/context/fetch:
+    get:
+      summary: Read one document by its link
+      description: The link goes to the connection that owns it. An id needs connection.
+      parameters:
+        - { name: url, in: query, schema: { type: string }, description: The document's link }
+        - { name: id, in: query, schema: { type: string }, description: The document's id on its platform; needs connection }
+        - { name: connection, in: query, schema: { type: string } }
+        - { name: workspace, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: The document's text and where it came from
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  title: { type: string }
+                  url: { type: string }
+                  text: { type: string }
+                  updatedAt: { type: string }
+                  provider: { type: string }
+                  connectionId: { type: string }
+                  source: { type: string }
+        "404": { description: No connected document platform reads this link }
+        "502": { description: The platform failed }
+  /api/v1/context/write:
+    post:
+      summary: Write a document on a connected platform
+      description: |
+        Creates a document where the connection says agents write (writeParent), or
+        adds a section at the end of one of its documents. Nothing is replaced or
+        removed. A task run's write waits for a person's approval (tool write_doc)
+        unless the connection's writeAuto is "true"; it is written once approved.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action, markdown]
+              properties:
+                action: { type: string, enum: [create, append] }
+                title: { type: string, description: Required to create }
+                markdown: { type: string, description: Up to 200 KB }
+                url: { type: string, description: The document to append to }
+                provider: { type: string, description: Which platform, when several take writes }
+                connection: { type: string }
+                workspace: { type: string }
+      responses:
+        "200":
+          description: The write, written or waiting for approval
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: { type: string }
+                  status: { type: string, enum: [pending_approval, written, failed] }
+                  approvalId: { type: string }
+                  url: { type: string }
+                  error: { type: string }
+        "400": { description: A missing or invalid field }
+        "409": { description: No document platform here lets agents write }
   /api/v1/skills:
     post:
       summary: Create a skill, or replace the one of its name
@@ -2894,6 +3086,10 @@ components:
             A chat connection's long connection (Slack Socket Mode, Feishu's
             persistent connection) for card buttons: "connected" or the last
             error. Absent when the connection holds none.
+        settings:
+          type: object
+          additionalProperties: { type: string }
+          description: The connection's own settings, as its provider declares them. Never secrets.
     Provider:
       type: object
       properties:
@@ -3022,12 +3218,38 @@ components:
         registryId: { type: string }
         registryVersion: { type: string }
         loadSession: { type: boolean, description: "Whether the agent can continue an earlier session, so interrupted runs resume; absent when not probed" }
+    DirectChanges:
+      type: object
+      required: [cwd, repository, files]
+      properties:
+        cwd: { type: string }
+        repository: { type: boolean }
+        branch: { type: string, description: Absent on detached HEAD }
+        head: { type: string, description: Commit ID if present }
+        truncated: { type: boolean, description: Not all files could be listed }
+        files:
+          type: array
+          items:
+            type: object
+            required: [path, status]
+            properties:
+              path: { type: string, description: Relative to cwd }
+              status: { type: string, description: "Git porcelain v2 XY or ?? for untracked" }
+        patch:
+          type: object
+          description: Absent for missing or untracked files
+          required: [path, staged, unstaged, truncated]
+          properties:
+            path: { type: string }
+            staged: { type: string, description: HEAD (or empty tree) to index }
+            unstaged: { type: string, description: Index to working tree }
+            truncated: { type: boolean }
     MachineJob:
       type: object
       properties:
         id: { type: string }
         machineId: { type: string }
-        kind: { type: string, enum: [runtime-check, acp-install, acp-uninstall, agentd-upgrade, live-start, live-stop, list-dirs] }
+        kind: { type: string, enum: [runtime-check, acp-install, acp-uninstall, agentd-upgrade, live-start, live-stop, list-dirs, direct-changes] }
         payload: { type: object }
         status: { type: string, enum: [pending, running, done, failed] }
         result: { type: object }
