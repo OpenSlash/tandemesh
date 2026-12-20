@@ -1,3 +1,4 @@
+import { labels, useDirectQueue } from '../lib/useDirectQueue'
 import { acpLabel, acpSelection, readACPSettings, type ACPSetting } from '../lib/acpSettings'
 import { mergeActivity } from '../lib/directActivity'
 import { useAwakeRequest, useAwakeSettings } from '../lib/KeepAwake'
@@ -196,6 +197,7 @@ export function LiveSessionPanel({
   const [working, setWorking] = useState(false)
   const { mode: awakeMode } = useAwakeSettings()
   useAwakeRequest(awakeMode === 'working' && visible && connected && working)
+  const shared = useDirectQueue(setInput)
   const [queue, setQueue] = useState<string[]>([])
   const [detailOpen, setDetailOpen] = useState(false)
   const [acp, setACP] = useState<ACPSetting[]>()
@@ -266,6 +268,9 @@ export function LiveSessionPanel({
     socket.current?.close()
     if (reset) setMessages([])
     setPermission(null)
+    setQueue([])
+    shared.reset()
+    setWorking(false)
     setController(true)
     setConnected(false)
     setACP(undefined)
@@ -290,6 +295,7 @@ export function LiveSessionPanel({
       }
       next.onclose = () => {
         if (socket.current !== next) return
+        shared.lost()
         setSelectedACP(null)
         setPicker(null)
         setConnected(false)
@@ -302,6 +308,8 @@ export function LiveSessionPanel({
         } catch {
           return
         }
+        const dispatched = shared.receive(msg.type, msg.payload)
+        if (dispatched) append('user', dispatched.text, dispatched.text.startsWith('/') ? 'command' : 'text')
         if (msg.type === 'list-commands-response' || msg.type === 'list-dir-response') {
           if (socket.current === next && completionId.current && msg.payload?.request_id === completionId.current) {
             setSuggestions(completionValues(msg.type, msg.payload))
@@ -522,13 +530,15 @@ export function LiveSessionPanel({
       ])
       return
     }
+    if (!controller || !shared.ready) return
+    if (shared.items) {
+      shared.add(socket.current, text)
+      return
+    }
     if (working) {
       setQueue((current) => [...current, text])
       setInput('')
       return
-    }
-    if (!controller) {
-      socket.current.send(JSON.stringify({ type: 'control', payload: { action: 'takeover' } }))
     }
     append('user', text, text.startsWith('/') ? 'command' : 'text')
     socket.current.send(JSON.stringify({ type: 'input', payload: { data: text } }))
@@ -537,14 +547,15 @@ export function LiveSessionPanel({
   }
 
   useEffect(() => {
-    if (working || !controller || queue.length === 0) return
+    if (!shared.ready || working || !controller || queue.length === 0) return
     if (socket.current?.readyState !== WebSocket.OPEN) return
+    if (shared.items) return
     const [next, ...rest] = queue
     setQueue(rest)
     append('user', next, next.startsWith('/') ? 'command' : 'text')
     socket.current.send(JSON.stringify({ type: 'input', payload: { data: next } }))
     setWorking(true)
-  }, [working, controller, queue])
+  }, [working, controller, queue, shared.ready, shared.items])
 
   const interrupt = () => {
     if (socket.current?.readyState !== WebSocket.OPEN) return
@@ -768,6 +779,21 @@ export function LiveSessionPanel({
         </ScrollView>
       )}
 
+      {shared.notice && <Text style={styles.suggestionText}>{t(shared.notice)}</Text>}
+      {!!shared.items?.length && (
+        <ScrollView style={{ maxHeight: 120, flexGrow: 0 }} keyboardShouldPersistTaps="handled">
+          {shared.items.map(item => (
+            <View key={item.id} style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12 }}>
+              <Text style={[styles.suggestionText, { flex: 1 }]} numberOfLines={2}>{t(labels[item.state])} · {item.text}</Text>
+              {connected && controller && item.state !== 'sending' && item.state !== 'running' && (
+                <Pressable accessibilityRole="button" style={{ padding: 12 }} onPress={() => shared.remove(socket.current, item)}>
+                  <Text style={{ color: colors.info }}>{t(item.state === 'queued' ? 'common.cancel' : 'live.qSkip')}</Text>
+                </Pressable>
+              )}
+            </View>
+          ))}
+        </ScrollView>
+      )}
       <ChatComposer
         value={input}
         onChange={setInput}
