@@ -133,6 +133,10 @@ Tap **+** to choose an online machine and runtime. **Auto** shows which protocol
 start. Select **Native** or **ACP** to override it when available. A missing ACP
 adapter does not prevent native chat. Reconnecting preserves the original protocol.
 
+If the connection drops, the chat keeps your draft but hides live controls,
+settings and queue actions. Tap **Reconnect** to refresh them, even if the
+agent never stopped. Check the queue before resending an unconfirmed message.
+
 Choose a folder on that machine. The history picker shows CLI history from the same
 machine, runtime and folder only; the first index refresh may take a few seconds.
 Native CLI IDs are not imported into an alternate ACP session. In a connected chat,

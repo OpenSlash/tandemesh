@@ -1,6 +1,14 @@
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { LiveSessionPanel } from '../src/components/LiveSessionPanel'
 
+jest.mock('../src/lib/api', () => ({
+  TandemeshClient: class {
+    async conversation() { return { messages: [] } }
+    async conversationTranscript() { return { items: [] } }
+    async conversationRuntime() { return { owner: { kind: '' } } }
+    async resumeConversation() { return { hostId: 'demo' } }
+  },
+}))
 jest.mock('../src/lib/i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
 jest.mock('../src/lib/theme', () => ({ useTheme: () => ({ colors: {} }), tint: jest.fn() }))
 jest.mock('../src/lib/SessionContext', () => ({ useSession: () => ({ host: 'https://plane.invalid', token: '' }) }))
@@ -39,6 +47,7 @@ test('applies only agent-confirmed values and closes the picker on control loss'
     act(() => { tree = create(<LiveSessionPanel visible hostId="demo" onClose={jest.fn()} />) })
     act(() => { jest.advanceTimersByTime(200) })
     act(() => ws.onopen())
+    emit({ action: 'lease', controller: true }, 'control')
     emit({ acp_settings: [mode] })
     act(() => chip().props.onPress())
     // An accessible backdrop groups the entire sheet into a single VoiceOver target.
@@ -63,6 +72,64 @@ test('applies only agent-confirmed values and closes the picker on control loss'
     expect(options()).toHaveLength(0)
     emit({ acp_settings: [] })
     expect(tree!.root.findAllByProps({ accessibilityLabel: 'Mode' })).toHaveLength(0)
+  } finally {
+    act(() => tree?.unmount())
+    globalThis.WebSocket = previous
+    jest.useRealTimers()
+  }
+}, 20000)
+
+test.each(['close', 'heartbeat timeout'])('drops live controls on %s and can reattach to the same host', async reason => {
+  jest.useFakeTimers()
+  const previous = globalThis.WebSocket
+  let tree: ReactTestRenderer | undefined
+  const sockets: Socket[] = []
+  class Socket {
+    static OPEN = 1
+    readyState = 1
+    send = jest.fn()
+    close = jest.fn()
+    onopen!: () => void
+    onclose!: () => void
+    onmessage!: (event: { data: string }) => void
+    constructor() { sockets.push(this) }
+    emit(type: string, payload: unknown) { this.onmessage({ data: JSON.stringify({ type, payload }) }) }
+  }
+  globalThis.WebSocket = Socket as unknown as typeof WebSocket
+  const controls = () => tree!.root.findAllByProps({ label: 'work.take' })
+  const models = () => tree!.root.findAllByProps({ accessibilityLabel: 'live.model' })
+  try {
+    await act(async () => { tree = create(<LiveSessionPanel visible hostId="demo" conversationId="c" onClose={jest.fn()} />) })
+    act(() => { jest.advanceTimersByTime(200) })
+    const first = sockets[0]
+    act(() => {
+      first.onopen()
+      first.emit('control', { action: 'lease', controller: false })
+      first.emit('keepalive', { model: 'old' })
+      first.emit('control', { action: 'heartbeat' })
+    })
+    expect(controls()).toHaveLength(1)
+    expect(models()).toHaveLength(1)
+    await act(async () => {
+      if (reason === 'close') first.onclose()
+      else jest.advanceTimersByTime(20000)
+    })
+    expect(controls()).toHaveLength(0)
+    expect(models()).toHaveLength(0)
+    expect(sockets).toHaveLength(1)
+    await act(async () => { tree!.root.findByProps({ label: 'live.reconnect' }).props.onPress() })
+    act(() => { jest.advanceTimersByTime(200) })
+    expect(sockets).toHaveLength(2)
+    act(() => {
+      sockets[1].onopen()
+      first.emit('keepalive', { model: 'stale' })
+      first.onclose()
+    })
+    expect(controls()).toHaveLength(0)
+    expect(models()).toHaveLength(0)
+    act(() => sockets[1].emit('control', { action: 'lease', controller: false }))
+    expect(controls()).toHaveLength(1)
+    expect(sockets[1].send).not.toHaveBeenCalled()
   } finally {
     act(() => tree?.unmount())
     globalThis.WebSocket = previous
