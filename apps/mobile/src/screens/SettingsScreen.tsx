@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
-import { Check, ChevronRight, Cpu, Gauge, Globe, Info, Languages, LayoutGrid, LogOut, Moon, Network } from 'lucide-react-native'
+import { Check, ChevronRight, Cpu, Gauge, Globe, Info, Languages, LayoutGrid, LogOut, Moon, Network, Sun } from 'lucide-react-native'
+import { awakeModes, useAwakeSettings } from '../lib/KeepAwake'
 import { useConnection } from '../components/ConnectionGate'
 import { HostList } from '../components/HostList'
 import { MachineList, UsageView } from '../components/PlaneOverview'
@@ -15,7 +16,7 @@ import { useWorkspace } from '../lib/WorkspaceContext'
 
 const APP_VERSION = '0.1.0'
 
-export type SettingsSection = 'addresses' | 'tailnet' | 'workspace' | 'machines' | 'usage' | 'language' | 'theme'
+export type SettingsSection = 'addresses' | 'tailnet' | 'workspace' | 'machines' | 'usage' | 'language' | 'theme' | 'awake'
 
 /** The page title of each section, for the stack header. */
 export const SECTION_TITLES: Record<SettingsSection, TranslationKey> = {
@@ -26,6 +27,7 @@ export const SECTION_TITLES: Record<SettingsSection, TranslationKey> = {
   usage: 'settings.usage',
   language: 'settings.language',
   theme: 'settings.theme',
+  awake: 'settings.awake',
 }
 
 const LANGS = Object.entries(LANGUAGES).map(([code, { name }]) => [code, name]) as [Lang, string][]
@@ -40,6 +42,7 @@ export function SettingsScreen() {
   const { workspace } = useWorkspace()
   const { t, lang } = useI18n()
   const { colors, mode } = useTheme()
+  const awake = useAwakeSettings()
   const router = useRouter()
   const styles = useMemo(() => makeStyles(colors), [colors])
   const [tailnet, setTailnet] = useState<TailnetStatus | null>(null)
@@ -78,6 +81,7 @@ export function SettingsScreen() {
 
       <SectionHeader>{t('settings.group.appearance')}</SectionHeader>
       <MenuRow icon={icon(Languages)} label={t('settings.language')} value={LANGS.find(([key]) => key === lang)?.[1]} onPress={() => open('language')} />
+      <MenuRow icon={icon(Sun)} label={t('settings.awake')} value={t(`settings.awake.${awake.mode}`)} onPress={() => open('awake')} />
       <MenuRow icon={icon(Moon)} label={t('settings.theme')} value={t(`settings.theme.${mode}` as TranslationKey)} onPress={() => open('theme')} />
 
       <SectionHeader>{t('settings.group.about')}</SectionHeader>
@@ -96,6 +100,7 @@ export function SettingsSectionScreen() {
   const { host, hosts, switchHost } = useConnection()
   const { workspace, workspaces, selectWorkspace } = useWorkspace()
   const { lang, setLang, t } = useI18n()
+  const awake = useAwakeSettings()
   const { colors, mode, setMode } = useTheme()
   const styles = useMemo(() => makeStyles(colors), [colors])
 
@@ -111,6 +116,11 @@ export function SettingsSectionScreen() {
   }
   if (section === 'language') {
     body = LANGS.map(([key, label]) => <MenuRow key={key} label={label} checked={lang === key} onPress={() => setLang(key)} />)
+  }
+  if (section === 'awake') {
+    body = awakeModes.map(key => (
+      <MenuRow key={key} label={t(`settings.awake.${key}`)} checked={awake.mode === key} onPress={() => awake.select(key)} />
+    ))
   }
   if (section === 'theme') {
     body = (['system', 'light', 'dark'] as ThemeMode[]).map((key) => (

@@ -1,3 +1,4 @@
+import { KeepAwakeProvider } from './src/lib/KeepAwake'
 import type { PropsWithChildren } from 'react'
 import { Platform, View, StyleSheet } from 'react-native'
 import { TerminalSupport } from './src/lib/TerminalSupport'
@@ -17,7 +18,11 @@ function ThemedRoot({ children }: PropsWithChildren) {
   )
 }
 
-export default function App({ harmonyApi }: { harmonyApi?: string }) {
+export default function App(props: { harmonyApi?: string }) {
+  return <KeepAwakeProvider><MobileApp {...props} /></KeepAwakeProvider>
+}
+
+function MobileApp({ harmonyApi }: { harmonyApi?: string }) {
   if ((Platform.OS as string) === 'harmony') {
     return (
       <ThemeProvider>
