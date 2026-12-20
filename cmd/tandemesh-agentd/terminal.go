@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -15,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/OpenSlash/tandemesh/internal/ptyhost"
 	"github.com/OpenSlash/tandemesh/internal/termstatus"
@@ -125,7 +127,7 @@ func (h *hostShell) Resize(cols, rows uint16) error {
 
 // truncatedNote marks, in the terminal's history, output the host could
 // not keep while agentd was away.
-const truncatedNote = "\r\n\x1b[2m[Tandemesh: some output from while agentd was stopped is missing]\x1b[0m\r\n"
+const truncatedNote = "\r\n\x1b[2m[Tandemesh: some output from while the terminal was disconnected is missing]\x1b[0m\r\n"
 
 // runTerminal relays one shell between the host and the plane. A resumed
 // terminal reattaches at offset instead of starting a shell. When agentd
@@ -194,14 +196,12 @@ func runTerminal(ctx context.Context, c *http.Client, plane string, t terminalLe
 		}
 		switch f.Type {
 		case "output":
-			if f.Truncated {
-				link.sendOutput(ctx, truncatedNote)
+			if err := relayTerminalOutput(ctx, link, th.offsets, t.ID, f, &status, sh.Write); err != nil {
+				if errors.Is(err, errTerminalClosed) {
+					_ = sh.Close()
+				}
+				return
 			}
-			if len(f.Data) > 0 {
-				link.sendOutput(ctx, string(f.Data))
-				reportProgramStatus(ctx, c, plane, t.ID, status.Feed(f.Data), sh.Write, log)
-			}
-			th.offsets.set(t.ID, f.Offset+int64(len(f.Data)))
 		case "exited":
 			stopInput()
 			th.offsets.forget(t.ID)
@@ -214,6 +214,39 @@ func runTerminal(ctx context.Context, c *http.Client, plane string, t terminalLe
 			log.Info("terminal of an archived session", "terminal", t.ID, "closed", f.Closed)
 		}
 	}
+}
+
+// A replay may be the entire host ring rather than a small live read.
+// Bound JSON frames (including escaped control characters) and remember
+// progress after each confirmed chunk, not after an unconfirmed write.
+func relayTerminalOutput(ctx context.Context, link *terminalLink, offsets *terminalOffsets, id string, f ptyhost.Frame, status *termstatus.Parser, write func([]byte) error) error {
+	if f.Truncated {
+		if err := link.sendOutput(ctx, truncatedNote); err != nil {
+			return err
+		}
+		offsets.set(id, f.Offset)
+	}
+	at := f.Offset
+	for len(f.Data) > 0 {
+		n := min(32<<10, len(f.Data))
+		if n < len(f.Data) {
+			for n > 0 && !utf8.RuneStart(f.Data[n]) {
+				n--
+			}
+			if n == 0 {
+				n = min(32<<10, len(f.Data))
+			}
+		}
+		data := f.Data[:n]
+		if err := link.sendOutput(ctx, string(data)); err != nil {
+			return err
+		}
+		at += int64(n)
+		offsets.set(id, at)
+		reportProgramStatus(ctx, link.c, link.plane, id, status.Feed(data), write, link.log)
+		f.Data = f.Data[n:]
+	}
+	return nil
 }
 
 func terminalCommand(shell string) string {
@@ -279,16 +312,31 @@ func terminalInputs(ctx context.Context, c *http.Client, plane, id string) (term
 	return poll, false, nil
 }
 
-func terminalOutput(ctx context.Context, c *http.Client, plane, id, data string) {
-	raw, _ := json.Marshal(map[string]any{"data": data})
-	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, plane+"/api/v1/agentd/terminals/"+id+"/output", bytes.NewReader(raw))
+func terminalOutput(ctx context.Context, c *http.Client, plane, id string, frame terminalLinkFrame) error {
+	raw, err := json.Marshal(frame)
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, plane+"/api/v1/agentd/terminals/"+id+"/output", bytes.NewReader(raw))
+	if err != nil {
+		return err
+	}
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := c.Do(req)
 	if err != nil {
-		return
+		return err
 	}
-	io.Copy(io.Discard, resp.Body)
-	resp.Body.Close()
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusGone {
+		return errTerminalClosed
+	}
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("terminal output status %d", resp.StatusCode)
+	}
+	if _, err := io.Copy(io.Discard, resp.Body); err != nil {
+		return err
+	}
+	return nil
 }
 
 // reportProgramStatus answers status probes in the terminal and sends the

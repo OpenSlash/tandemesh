@@ -157,7 +157,7 @@ func TestTerminalReplayPrecedesLiveOutput(t *testing.T) {
 	}
 	appendOutput := func(data string) {
 		t.Helper()
-		if err := s.terminalOutputFrom(ctx, term.ID, data); err != nil {
+		if err := s.terminalOutputFrom(ctx, term.ID, data, ""); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -201,4 +201,40 @@ func TestTerminalReplayPrecedesLiveOutput(t *testing.T) {
 	appendOutput("live")
 	check(slow, 137)
 	check(live, 137)
+}
+
+func TestTerminalOutputReceiptAcrossTransports(t *testing.T) {
+	ts, st := newTestServerWithStore(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	if err := st.UpsertMachine(ctx, &domain.Machine{ID: "mch_receipt", Name: "terminal host", Status: "online"}); err != nil {
+		t.Fatal(err)
+	}
+	token := testMachineToken(t, st, "mch_receipt")
+	term := postJSON[domain.TerminalSession](t, ts.URL+"/api/v1/terminal-sessions", map[string]any{"workspaceId": "ws_default", "machineId": "mch_receipt"})
+	agentURL := "/api/v1/agentd/terminals/" + term.ID
+	machineDo[map[string]string](t, http.MethodPost, ts.URL+agentURL+"/state", token, map[string]string{"status": "running"})
+	agent, resp, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(ts.URL, "http")+agentURL+"/ws", machineDial(token))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer agent.CloseNow()
+	if resp.Header.Get("X-Tandemesh-Terminal-Receipts") != "1" {
+		t.Fatal("missing output receipt capability")
+	}
+	receipt := "01ARZ3NDEKTSV4RRFFQ69G5FAV"
+	frame, _ := json.Marshal(terminalFrame{Type: "output", Data: "one", Receipt: receipt})
+	if err := agent.Write(ctx, websocket.MessageText, frame); err != nil {
+		t.Fatal(err)
+	}
+	if ack := readTerminalFrame(t, ctx, agent, "output-ack"); ack.Receipt != receipt {
+		t.Fatalf("ack %+v", ack)
+	}
+	// The sender may have missed an acknowledgment even though storage succeeded.
+	machineDo[map[string]string](t, http.MethodPost, ts.URL+agentURL+"/output", token, map[string]string{"data": "one", "receipt": receipt})
+	machineDo[map[string]string](t, http.MethodPost, ts.URL+agentURL+"/output", token, map[string]string{"data": "one", "receipt": "01ARZ3NDEKTSV4RRFFQ69G5FAW"})
+	out, err := st.TerminalOutputSince(ctx, term.ID, 0)
+	if err != nil || len(out) != 2 || out[0].Seq != 1 || out[1].Seq != 2 || out[0].Data != "one" || out[1].Data != "one" {
+		t.Fatalf("output %+v: %v", out, err)
+	}
 }

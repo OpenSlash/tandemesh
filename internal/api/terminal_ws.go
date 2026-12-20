@@ -11,6 +11,7 @@ import (
 
 	"github.com/coder/websocket"
 	"github.com/go-chi/chi/v5"
+	"github.com/oklog/ulid/v2"
 
 	"github.com/OpenSlash/tandemesh/internal/domain"
 )
@@ -22,6 +23,7 @@ import (
 
 // terminalFrame is one message on a terminal socket, either way.
 type terminalFrame struct {
+	Receipt  string                  `json:"receipt,omitempty"`
 	Lease    uint64                  `json:"lease,omitempty"`
 	Type     string                  `json:"type"` // input, output, resize, terminal, close, closeIfIdle
 	Data     string                  `json:"data,omitempty"`
@@ -166,17 +168,27 @@ func (s *Server) terminalInputTo(ctx context.Context, id, data string) error {
 	return s.store.AppendTerminalInput(ctx, id, data)
 }
 
-// terminalOutputFrom stores output and passes it to the terminal's viewers.
-func (s *Server) terminalOutputFrom(ctx context.Context, id, data string) error {
+func validTerminalReceipt(receipt string) bool {
+	if receipt == "" {
+		return true
+	}
+	id, err := ulid.ParseStrict(receipt)
+	return err == nil && id.String() == receipt
+}
+
+// terminalOutputFrom stores output and passes new events to the terminal's viewers.
+func (s *Server) terminalOutputFrom(ctx context.Context, id, data, receipt string) error {
 	room, unpin := s.terms.pin(id)
 	defer unpin()
 	room.outputMu.Lock()
 	defer room.outputMu.Unlock()
-	seq, err := s.store.AppendTerminalOutput(ctx, id, data)
+	seq, added, err := s.store.AppendTerminalOutputOnce(ctx, id, data, receipt)
 	if err != nil {
 		return err
 	}
-	s.terms.toViewers(id, terminalFrame{Type: "output", Seq: seq, Data: data})
+	if added {
+		s.terms.toViewers(id, terminalFrame{Type: "output", Seq: seq, Data: data})
+	}
 	return nil
 }
 
@@ -312,6 +324,8 @@ func (s *Server) agentdTerminalSocket(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusGone, "E_TERMINAL_DONE", "terminal session closed")
 		return
 	}
+	// Advertise receipts in the upgrade, not by assuming a successful write persisted data.
+	w.Header().Set("X-Tandemesh-Terminal-Receipts", "1")
 	// Daemons are not browsers; machineAuth checked the token and that the
 	// terminal is this machine's.
 	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
@@ -364,8 +378,19 @@ func (s *Server) agentdTerminalSocket(w http.ResponseWriter, r *http.Request) {
 		if json.Unmarshal(data, &f) != nil || f.Type != "output" || f.Data == "" {
 			continue
 		}
-		if err := s.terminalOutputFrom(ctx, t.ID, f.Data); err != nil {
+		if !validTerminalReceipt(f.Receipt) {
+			continue
+		}
+		if err := s.terminalOutputFrom(ctx, t.ID, f.Data, f.Receipt); err != nil {
 			s.log.Warn("terminal output", "terminal", t.ID, "err", err)
+			return // No receipt: the sender can retry the same event.
+		}
+		if f.Receipt != "" {
+			ack, err := json.Marshal(terminalFrame{Type: "output-ack", Receipt: f.Receipt})
+			if err != nil {
+				return
+			}
+			peer.offer(ack)
 		}
 	}
 }

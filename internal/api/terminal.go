@@ -361,7 +361,8 @@ func (s *Server) agentdTerminalInput(w http.ResponseWriter, r *http.Request) {
 }
 
 type agentdTerminalOutputRequest struct {
-	Data string `json:"data"`
+	Data    string `json:"data"`
+	Receipt string `json:"receipt,omitempty"`
 }
 
 func (s *Server) agentdTerminalOutput(w http.ResponseWriter, r *http.Request) {
@@ -370,8 +371,12 @@ func (s *Server) agentdTerminalOutput(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "E_BODY", err.Error())
 		return
 	}
+	if !validTerminalReceipt(req.Receipt) {
+		writeErr(w, http.StatusBadRequest, "E_BODY", "invalid terminal output receipt")
+		return
+	}
 	if req.Data != "" {
-		if err := s.terminalOutputFrom(r.Context(), chi.URLParam(r, "id"), req.Data); err != nil {
+		if err := s.terminalOutputFrom(r.Context(), chi.URLParam(r, "id"), req.Data, req.Receipt); err != nil {
 			writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 			return
 		}

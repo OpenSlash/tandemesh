@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+	"github.com/oklog/ulid/v2"
 )
 
 // A terminal streams over a WebSocket to the plane when it can: output goes
@@ -19,10 +20,11 @@ import (
 // keeps trying to get the socket back.
 
 type terminalLinkFrame struct {
-	Type string `json:"type"` // output out; input, resize, close in
-	Data string `json:"data,omitempty"`
-	Cols int    `json:"cols,omitempty"`
-	Rows int    `json:"rows,omitempty"`
+	Type    string `json:"type"` // output out; input, resize, close, output-ack in
+	Receipt string `json:"receipt,omitempty"`
+	Data    string `json:"data,omitempty"`
+	Cols    int    `json:"cols,omitempty"`
+	Rows    int    `json:"rows,omitempty"`
 }
 
 type terminalLink struct {
@@ -31,39 +33,76 @@ type terminalLink struct {
 	id    string
 	log   *slog.Logger
 
-	mu   sync.Mutex
-	conn *websocket.Conn
+	mu       sync.Mutex
+	conn     *websocket.Conn
+	receipts bool
+	ack      chan string
 }
 
 func newTerminalLink(c *http.Client, plane, id string, log *slog.Logger) *terminalLink {
-	return &terminalLink{c: c, plane: plane, id: id, log: log}
+	return &terminalLink{c: c, plane: plane, id: id, log: log, ack: make(chan string, 1)}
 }
 
-// sendOutput passes PTY output to the plane, over the socket when it is up.
-func (l *terminalLink) sendOutput(ctx context.Context, data string) {
-	l.mu.Lock()
-	conn := l.conn
-	l.mu.Unlock()
-	if conn != nil {
-		raw, err := json.Marshal(terminalLinkFrame{Type: "output", Data: data})
-		if err == nil {
-			wctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-			err = conn.Write(wctx, websocket.MessageText, raw)
-			cancel()
-			if err == nil {
-				return
+// sendOutput advances only after the plane has stored the chunk. Until
+// then the PTY host can keep running in its bounded buffer. A failed socket
+// receipt and HTTP retries all use the same id, even across a plane restart.
+func (l *terminalLink) sendOutput(ctx context.Context, data string) error {
+	frame := terminalLinkFrame{Type: "output", Data: data, Receipt: ulid.Make().String()}
+	backoff := 250 * time.Millisecond
+	for ctx.Err() == nil {
+		l.mu.Lock()
+		conn, receipts := l.conn, l.receipts
+		l.mu.Unlock()
+		if conn != nil && receipts {
+			if err := l.sendAndWait(ctx, conn, frame); err == nil {
+				return nil
+			}
+			l.drop(conn)
+		}
+		// Old planes support the HTTP response but not deduplication or socket
+		// receipts. Do not mistake a successful socket write for storage.
+		err := terminalOutput(ctx, l.c, l.plane, l.id, frame)
+		if err == nil || errors.Is(err, errTerminalClosed) {
+			return err
+		}
+		l.log.Debug("retry terminal output", "terminal", l.id, "err", err)
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(backoff):
+			backoff = min(backoff*2, 5*time.Second)
+		}
+	}
+	return ctx.Err()
+}
+
+func (l *terminalLink) sendAndWait(ctx context.Context, conn *websocket.Conn, frame terminalLinkFrame) error {
+	raw, err := json.Marshal(frame)
+	if err != nil {
+		return err
+	}
+	wctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	if err := conn.Write(wctx, websocket.MessageText, raw); err != nil {
+		return err
+	}
+	for {
+		select {
+		case <-wctx.Done():
+			return wctx.Err()
+		case id := <-l.ack:
+			if id == frame.Receipt {
+				return nil
 			}
 		}
-		l.log.Debug("terminal socket write", "terminal", l.id, "err", err)
-		l.drop(conn)
 	}
-	terminalOutput(ctx, l.c, l.plane, l.id, data)
 }
 
 func (l *terminalLink) drop(conn *websocket.Conn) {
 	l.mu.Lock()
 	if l.conn == conn {
 		l.conn = nil
+		l.receipts = false
 	}
 	l.mu.Unlock()
 	_ = conn.CloseNow()
@@ -82,7 +121,7 @@ func terminalSocketURL(plane, id string) string {
 	return u
 }
 
-func (l *terminalLink) dial(ctx context.Context) (*websocket.Conn, error) {
+func (l *terminalLink) dial(ctx context.Context) (*websocket.Conn, bool, error) {
 	// The handshake goes through the plane client for its credentials; the
 	// socket outlives any request timeout, so that one is dropped.
 	hc := *l.c
@@ -91,13 +130,13 @@ func (l *terminalLink) dial(ctx context.Context) (*websocket.Conn, error) {
 	defer cancel()
 	conn, resp, err := websocket.Dial(dctx, terminalSocketURL(l.plane, l.id), &websocket.DialOptions{HTTPClient: &hc})
 	if resp != nil && resp.StatusCode == http.StatusGone {
-		return nil, errTerminalClosed
+		return nil, false, errTerminalClosed
 	}
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	conn.SetReadLimit(1 << 20)
-	return conn, nil
+	return conn, resp.Header.Get("X-Tandemesh-Terminal-Receipts") == "1", nil
 }
 
 // serveInput feeds the PTY until ctx ends or the plane closes the terminal:
@@ -134,7 +173,7 @@ func (l *terminalLink) serveInput(ctx context.Context, sess terminalShell, size 
 	}
 	backoff := 2 * time.Second
 	for ctx.Err() == nil {
-		conn, err := l.dial(ctx)
+		conn, receipts, err := l.dial(ctx)
 		if errors.Is(err, errTerminalClosed) {
 			_ = sess.Close()
 			return
@@ -143,6 +182,7 @@ func (l *terminalLink) serveInput(ctx context.Context, sess terminalShell, size 
 			backoff = 2 * time.Second
 			l.mu.Lock()
 			l.conn = conn
+			l.receipts = receipts
 			l.mu.Unlock()
 			closed := l.readSocket(ctx, conn, resize, idle, write)
 			l.drop(conn)
@@ -175,9 +215,17 @@ func (l *terminalLink) readSocket(ctx context.Context, conn *websocket.Conn, res
 			continue
 		}
 		switch f.Type {
+		case "output-ack":
+			select {
+			case l.ack <- f.Receipt:
+			default:
+			}
 		case "input":
 			if err := write([]byte(f.Data)); err != nil {
-				return true
+				// The local output follower can be replaced during replay. Never
+				// resend ambiguous input or close the shell because it was cut off.
+				l.log.Debug("terminal input not confirmed", "terminal", l.id, "err", err)
+				return false
 			}
 		case "resize":
 			resize(f.Cols, f.Rows)
@@ -216,7 +264,8 @@ func (l *terminalLink) pollFor(ctx context.Context, d time.Duration, resize func
 			}
 			for _, in := range poll.Inputs {
 				if err := write([]byte(in.Data)); err != nil {
-					return true
+					l.log.Debug("terminal input not confirmed", "terminal", l.id, "err", err)
+					return false
 				}
 			}
 		}

@@ -938,7 +938,10 @@ paths:
       description: |
         agentd sends `{"type":"output","data":s}`; the plane sends input,
         resize and `{"type":"close"}` frames as they happen. Without it agentd
-        posts output and polls input over HTTP.
+        posts output and polls input over HTTP. A plane advertising the upgrade
+        header `X-Tandemesh-Terminal-Receipts: 1` accepts an optional canonical
+        ULID `receipt` on output frames and returns `{"type":"output-ack","receipt":id}`
+        after persistence. Retry an unconfirmed chunk with the same receipt.
       security: [{ machineToken: [] }]
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
@@ -946,6 +949,27 @@ paths:
         "101": { description: Switching to the WebSocket }
         "404": { description: Terminal session not found }
         "410": { description: Terminal session closed }
+  /api/v1/agentd/terminals/{id}/output:
+    post:
+      summary: Persist terminal output when its agent socket is unavailable
+      description: A supplied receipt deduplicates retries of the same chunk within this terminal.
+      security: [{ machineToken: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data]
+              properties:
+                data: { type: string }
+                receipt: { type: string, minLength: 26, maxLength: 26, description: Canonical ULID }
+      responses:
+        "200": { description: Stored or previously stored with this receipt }
+        "400": { description: Invalid output body or receipt }
+        "404": { description: Terminal session not found }
   /api/v1/terminal-sessions/{id}/input:
     post:
       summary: Queue terminal input when no WebSocket viewer is attached
