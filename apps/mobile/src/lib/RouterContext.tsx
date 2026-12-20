@@ -7,6 +7,7 @@ export type RouteName =
   | 'SessionDetail'
   | 'AgentSessions'
   | 'Group'
+  | 'Terminal'
   | 'Conversation'
   | 'Notifications'
   | 'Settings'

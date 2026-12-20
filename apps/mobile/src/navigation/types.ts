@@ -7,6 +7,7 @@ export type RootStackParamList = {
   AgentSessions: { id: string; name: string }
   Group: { id: string; name: string }
   Conversation: { id: string }
+  Terminal: { id?: string; machineId?: string; cwd?: string; workspaceId?: string } | undefined
   Notifications: undefined
   Settings: undefined
   SettingsSection: { section: string }

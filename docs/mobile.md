@@ -137,7 +137,23 @@ Choose a folder on that machine. The history picker shows CLI history from the s
 machine, runtime and folder only; the first index refresh may take a few seconds.
 Native CLI IDs are not imported into an alternate ACP session. In a connected chat,
 type `/` for commands the agent offers or `@` for files in its working folder.
-The mobile app opens conversations, not interactive shell terminals.
+
+### Terminals on iOS and Android
+
+Upgrade the plane before using mobile terminal control. Tap the terminal icon in
+**Direct** to view existing terminals or open a shell on an online machine. Swipe
+a conversation and select **Terminal** to prefill its machine and working directory.
+Tap **New terminal** to start a separate shell. You can also open a waiting terminal
+from **Needs You**. Machines with remote terminals turned off cannot start shells.
+
+Existing terminals open in **View only** mode. Choose **Take control** to type and
+resize the shell for your phone, or **Release control** to stop sending input. Use
+**Keyboard** and the extra row for Escape, Tab, arrows, Enter and control keys. A−
+and A+ change the font size. Reconnecting after backgrounding starts in view mode.
+Leaving the screen disconnects the viewer; **End terminal** stops the running shell.
+**Reopen** starts a new shell in the previous folder, not the original process.
+
+The HarmonyOS client supports Direct conversations but not the terminal view yet.
 
 ## Assistant
 

@@ -20,6 +20,8 @@
     "@react-navigation/bottom-tabs": "^7.22.1",
     "@react-navigation/native": "^7.5.3",
     "@react-navigation/native-stack": "^7.21.2",
+    "@xterm/addon-fit": "0.11.0",
+    "@xterm/xterm": "6.0.0",
     "lucide-react-native": "^1.79.0",
     "react": "19.1.1",
     "react-native": "0.82.0",
@@ -27,7 +29,8 @@
     "react-native-keychain": "11.0.0",
     "react-native-safe-area-context": "^5.5.2",
     "react-native-screens": "4.19.0",
-    "react-native-svg": "15.13.0"
+    "react-native-svg": "15.13.0",
+    "react-native-webview": "13.16.0"
   },
   "devDependencies": {
     "@babel/core": "^7.29.19",
