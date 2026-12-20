@@ -1,6 +1,20 @@
 import type { Messages } from './en'
 
 const de: Messages = {
+  'directGit.title': 'Änderungen',
+  'directGit.refresh': 'Aktualisieren',
+  'directGit.shared': 'Startordner · Enthält frühere und fremde Änderungen.',
+  'directGit.none': 'Kein Git-Arbeitsbaum.',
+  'directGit.clean': 'Keine Änderungen in diesem Ordner.',
+  'directGit.pick': 'Versionierte Datei auswählen, um den Diff zu sehen.',
+  'directGit.staged': 'Vorgemerkt · HEAD → Index',
+  'directGit.unstaged': 'Nicht vorgemerkt · Index → Arbeitsbaum',
+  'directGit.untracked': 'Unversioniert · nur Name',
+  'directGit.truncated': 'Teilansicht. Vollständiges Ergebnis in Git prüfen.',
+  'directGit.missing': 'Kein Diff verfügbar. Dateiliste aktualisieren.',
+  'directGit.detached': 'Losgelöster HEAD',
+  'directGit.unborn': 'Noch keine Commits',
+  'directGit.files': 'Dateien',
   'tabs.mine': 'Für mich',
   'tabs.tasks': 'Aufgaben',
   'tabs.agents': 'Agents',

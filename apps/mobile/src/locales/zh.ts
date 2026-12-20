@@ -1,6 +1,20 @@
 import type { Messages } from './en'
 
 const zh: Messages = {
+  'directGit.title': '变更',
+  'directGit.refresh': '刷新',
+  'directGit.shared': '启动目录 · 包含已有改动和他人的修改。',
+  'directGit.none': '此目录不在 Git 工作树中。',
+  'directGit.clean': '此目录没有变更。',
+  'directGit.pick': '选择已跟踪文件查看差异。',
+  'directGit.staged': '已暂存 · HEAD → 暂存区',
+  'directGit.unstaged': '未暂存 · 暂存区 → 工作区',
+  'directGit.untracked': '未跟踪 · 仅列名称',
+  'directGit.truncated': '仅显示部分内容，请用 Git 查看完整结果。',
+  'directGit.missing': '没有可用的差异，请刷新文件列表。',
+  'directGit.detached': '分离的 HEAD',
+  'directGit.unborn': '尚无提交',
+  'directGit.files': '文件',
   'tabs.mine': '我的',
   'tabs.tasks': '任务',
   'tabs.agents': 'Agent',

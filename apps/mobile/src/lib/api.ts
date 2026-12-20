@@ -439,6 +439,18 @@ function apiErrorMessage(raw: string, status: number): { message: string; code: 
   return { message: raw || `HTTP ${status}`, code: '' }
 }
 
+export type ChangesSource = 'conversations' | 'terminal-sessions'
+
+export interface FolderChanges {
+  cwd: string
+  repository: boolean
+  branch?: string
+  head?: string
+  files: { path: string; status: string }[]
+  truncated?: boolean
+  patch?: { path: string; staged: string; unstaged: string; truncated: boolean }
+}
+
 export class TandemeshClient {
   constructor(
     private readonly baseUrl: string,
@@ -773,6 +785,11 @@ export class TandemeshClient {
         body: JSON.stringify({ pid }),
       },
     )
+  }
+
+  directChanges(source: ChangesSource, id: string, file = '') {
+    const query = file ? `?file=${encodeURIComponent(file)}` : ''
+    return this.request<FolderChanges>(`/api/v1/${source}/${encodeURIComponent(id)}/changes${query}`, undefined, 18000)
   }
 
   conversationRuntime(id: string) {
