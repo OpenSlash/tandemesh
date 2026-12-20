@@ -33,6 +33,8 @@ type liveHub struct {
 }
 
 type liveHost struct {
+	queueMu        sync.Mutex
+	queueID        string
 	id             string
 	name           string
 	runtime        string
@@ -545,6 +547,7 @@ func (s *Server) liveTunnel(w http.ResponseWriter, r *http.Request) {
 		tunnel:         tunnel,
 		clients:        map[*liveConn]struct{}{},
 	}
+	host.queueMu.Lock() // Attach must see either the restored queue or an unbound tunnel.
 	s.live.register(host)
 	if host.conversationID == "" {
 		if conversationID := strings.TrimSpace(r.URL.Query().Get("conversation_id")); conversationID != "" {
@@ -569,8 +572,18 @@ func (s *Server) liveTunnel(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() {
 		s.live.unregister(host)
+		if s.live.hasHost(host.id) {
+			return
+		}
 		_ = s.store.SetConversationStatusByHost(context.Background(), host.id, "disconnected")
 	}()
+
+	queueErr := s.startDirectQueue(host)
+	host.queueMu.Unlock()
+	if err := queueErr; err != nil {
+		s.log.Warn("restore Direct queue", "error", err)
+		return
+	}
 
 	for {
 		_, data, err := conn.Read(context.Background())
@@ -584,29 +597,43 @@ func (s *Server) liveTunnel(w http.ResponseWriter, r *http.Request) {
 				Catalog json.RawMessage `json:"runtime_catalog"`
 			} `json:"payload"`
 		}
-		peekErr := json.Unmarshal(data, &peek)
+		if json.Unmarshal(data, &peek) != nil || peek.Type == "direct-queue" {
+			continue
+		}
 		if peek.Type == "activity" {
 			if snapshot := s.directActivity(host.id, data); snapshot != nil {
 				s.live.broadcast(host, snapshot)
 			}
 			continue
 		}
+		receipt := peek.Type == "turn-start" || peek.Type == "turn-end" || peek.Type == "error"
+		// Do not let a new input slip between marking the host idle and
+		// applying the end of the previous turn to the durable head.
+		if receipt {
+			host.queueMu.Lock()
+		}
 		s.persistLiveFrame(host.id, data)
-		if peekErr == nil {
-			switch {
-			case peek.Type == "turn-end":
-				s.live.idle(host.id)
-			case peek.Type == "keepalive":
-				s.live.mu.Lock()
-				host.keepalive = data
-				if len(peek.Payload.Catalog) > 0 {
-					host.models = data
-				}
-				s.live.mu.Unlock()
+		switch {
+		case peek.Type == "turn-end":
+			s.live.idle(host.id)
+		case peek.Type == "keepalive":
+			s.live.mu.Lock()
+			host.keepalive = data
+			if len(peek.Payload.Catalog) > 0 {
+				host.models = data
+			}
+			s.live.mu.Unlock()
+		}
+		s.live.broadcast(host, data)
+		if receipt {
+			err := s.queueTurn(host, peek.Type, data)
+			host.queueMu.Unlock()
+			if err != nil {
+				s.log.Warn("Direct turn receipt", "error", err)
+				return
 			}
 		}
 		s.dispatchQueued(host)
-		s.live.broadcast(host, data)
 	}
 }
 
@@ -740,6 +767,7 @@ func (s *Server) attachLiveHost(w http.ResponseWriter, r *http.Request) {
 	s.live.mu.Lock()
 	models, keepalive := host.models, host.keepalive
 	s.live.mu.Unlock()
+	s.queueClient(host, client, nil)
 	if models != nil {
 		_ = client.write(models)
 	}
@@ -761,12 +789,15 @@ func (s *Server) attachLiveHost(w http.ResponseWriter, r *http.Request) {
 			_ = client.write(errorFrame("E_BRIDGE", "invalid message"))
 			continue
 		}
-		if frame.Type == "activity" { // Only the machine reports execution events.
+		if frame.Type == "direct-queue" || frame.Type == "activity" { // Only the plane and machine produce these snapshots.
 			continue
 		}
 		if frame.Type == "control" {
 			action, _ := frame.Payload["action"].(string)
 			switch action {
+			case "queue":
+				s.queueClient(host, client, data)
+				continue
 			case "take":
 				s.live.changeController(host, client, false)
 				s.live.broadcastLease(host)
@@ -832,6 +863,19 @@ func (s *Server) attachLiveHost(w http.ResponseWriter, r *http.Request) {
 		}
 		s.live.mu.Unlock()
 		if frame.Type == "input" {
+			if host.queueID != "" {
+				// Legacy clients cannot bypass a paused queue or start a
+				// competing turn whose receipt would advance the wrong head.
+				host.queueMu.Lock()
+				pending, err := s.store.DirectQueue(context.Background(), host.queueID)
+				if err != nil || len(pending) > 0 || controller != client || s.live.activity(host.id) != "" {
+					host.queueMu.Unlock()
+					s.queueError(client)
+					continue
+				}
+				s.live.markDispatching(host.id)
+				host.queueMu.Unlock()
+			}
 			s.live.broadcastActivity(host, client)
 		}
 		if controller != client {

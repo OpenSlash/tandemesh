@@ -290,3 +290,15 @@ tandemesh-agentd uninstall   # remove the service, saved tokens, Tailscale node 
 On Windows run `"%LOCALAPPDATA%\Tandemesh\tandemesh-agentd.exe"` with the same commands.
 After uninstalling, remove the machine on the **Hosts** page, and for a Tailscale join the device
 in the Tailscale admin console.
+
+### Direct follow-ups
+
+On a connected Direct chat supporting the shared queue, the controlling device can
+queue up to 24 messages (64 KiB each). The plane saves them with the conversation,
+not on the phone. Once acknowledged, they run in order after successful turns even
+if all viewers leave, provided the plane, machine and agent remain available.
+Reopening a chat restores pending work; restarting the plane does not launch an agent.
+Only waiting messages can be cancelled. After an interruption, failure or missing
+receipt, check what ran before skipping the stopped message to continue the rest.
+Skipping never stops or retries the original work. Commands that give no turn
+receipt can also appear unconfirmed. A lost acknowledgement does not prove failure.
