@@ -193,7 +193,8 @@ export function LiveSessionPanel({
   const [nativeLoading, setNativeLoading] = useState(false)
   const [input, setInput] = useState('')
   const [messages, setMessages] = useState<Message[]>([])
-  const [permission, setPermission] = useState<Message | null>(null)
+  const [requests, setRequests] = useState<{ requestId: string; summary: string }[]>([])
+  const permission = requests[0]
   const [working, setWorking] = useState(false)
   const { mode: awakeMode } = useAwakeSettings()
   useAwakeRequest(awakeMode === 'working' && visible && connected && working)
@@ -267,7 +268,7 @@ export function LiveSessionPanel({
   const connect = async (reset = true, targetURL = '', targetToken = '') => {
     socket.current?.close()
     if (reset) setMessages([])
-    setPermission(null)
+    setRequests([])
     setQueue([])
     shared.reset()
     setWorking(false)
@@ -296,6 +297,7 @@ export function LiveSessionPanel({
       next.onclose = () => {
         if (socket.current !== next) return
         shared.lost()
+        setRequests([])
         setSelectedACP(null)
         setPicker(null)
         setConnected(false)
@@ -331,12 +333,17 @@ export function LiveSessionPanel({
           append('system', 'turn', 'turn-start')
           return
         }
+        if (msg.type === 'permission-cleared' || msg.type === 'permission-response') {
+          const id = msg.payload?.request_id
+          setRequests(list => list.filter(item => item.requestId !== id))
+          return
+        }
         if (msg.type === 'permission-request') {
           const requestID = String(msg.payload?.request_id ?? '')
           const summary = String(msg.payload?.summary ?? msg.payload?.tool ?? t('live.permissionRequest'))
           const item: Message = { id: nextID.current++, role: 'permission', kind: 'permission', text: summary, requestId: requestID }
           setMessages((prev) => [...prev, item])
-          setPermission(item)
+          if (requestID) setRequests(list => list.some(r => r.requestId === requestID) ? list : [...list, { requestId: requestID, summary }])
           return
         }
         if (msg.type === 'acp-setting-error') {
@@ -375,7 +382,7 @@ export function LiveSessionPanel({
           }
         }
         if (msg.type === 'turn-end') {
-          setPermission(null)
+          setRequests([])
           setWorking(false)
         }
         if (msg.type === 'error') append('system', String(msg.payload?.message ?? t('live.unknownError')), 'error')
@@ -559,18 +566,17 @@ export function LiveSessionPanel({
 
   const interrupt = () => {
     if (socket.current?.readyState !== WebSocket.OPEN) return
-    socket.current.send(JSON.stringify({ type: 'control', payload: { action: controller ? 'interrupt' : 'takeover' } }))
+    socket.current.send(JSON.stringify({ type: 'control', payload: { action: controller ? 'interrupt' : 'take' } }))
   }
 
   const respond = (approved: boolean) => {
-    if (!permission?.requestId || socket.current?.readyState !== WebSocket.OPEN) return
+    if (!controller || !permission?.requestId || socket.current?.readyState !== WebSocket.OPEN) return
     socket.current.send(
       JSON.stringify({
         type: 'permission-response',
         payload: { request_id: permission.requestId, decision: approved ? 'approved' : 'denied' },
       }),
     )
-    setPermission(null)
   }
 
   useEffect(() => {
@@ -739,18 +745,18 @@ export function LiveSessionPanel({
                   : t('live.otherControls')}
             </Text>
             <Button
-              label={t('live.takeover')}
+              label={t('work.take')}
               variant="primary"
               size="sm"
-              onPress={() => socket.current?.send(JSON.stringify({ type: 'control', payload: { action: 'takeover' } }))}
+              onPress={() => socket.current?.send(JSON.stringify({ type: 'control', payload: { action: 'take' } }))}
             />
           </View>
         )}
 
-        {permission && (
+        {controller && permission && (
           <View style={styles.permissionBar}>
             <ShieldQuestion color={colors.fg} size={16} />
-            <Text style={styles.permissionText}>{t('live.permissionPrompt')}</Text>
+            <Text style={styles.permissionText}>{permission.summary || t('live.permissionPrompt')}</Text>
             <Button label={t('live.approve')} variant="primary" size="sm" onPress={() => respond(true)} />
             <Button label={t('live.deny')} variant="danger" size="sm" onPress={() => respond(false)} />
           </View>
@@ -799,7 +805,7 @@ export function LiveSessionPanel({
         onChange={setInput}
         onSend={send}
         placeholder={t('live.placeholder')}
-        onStop={working ? interrupt : undefined}
+        onStop={working && controller ? interrupt : undefined}
         note={queue.length > 0 ? `${queue.length} ${t('live.queued')}` : undefined}
         toolbar={
           // Each chip shows what is in effect; a setting the session does not report has no

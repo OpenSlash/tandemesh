@@ -280,13 +280,28 @@ export interface TerminalSession {
 
 export interface Attention {
   terminalId?: string
-  reason: 'approval' | 'question' | 'interrupted' | 'failed' | 'terminal'
+  reason: 'direct' | 'paused' | 'approval' | 'question' | 'interrupted' | 'failed' | 'terminal'
   // The approval, question or notification id; for interrupted, the run id.
   ref: string
   since: string
 }
 
+export interface WorkState {
+  id: string
+  workspaceId: string
+  machineId: string
+  folder: string
+  title: string
+  kind: 'conversation' | 'terminal'
+  online: boolean
+  state: 'starting' | 'working' | 'waiting' | 'input' | 'idle' | 'completed' | 'failed' | 'paused' | 'unknown'
+  source: string
+  updatedAt: string
+  stale: boolean
+}
+
 export interface AttentionItem extends Attention {
+  conversationId?: string
   workspaceId: string
   runId?: string
   sessionId?: string
@@ -624,7 +639,7 @@ export class TandemeshClient {
 
   /** Items waiting on the signed-in person, across their workspaces. */
   attention() {
-    return this.request<ListResponse<AttentionItem>>('/api/v1/attention?workspace=all&mine=1')
+    return this.request<ListResponse<AttentionItem> & { work?: WorkState[] }>('/api/v1/attention?workspace=all&mine=1&direct=1')
   }
 
   sessionQuestions(sessionId: string) {

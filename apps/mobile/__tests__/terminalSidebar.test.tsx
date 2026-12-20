@@ -50,3 +50,20 @@ test('folding hides the list without replacing the shell; switching terminals al
   expect(rows()).toHaveLength(0)
   act(() => view.unmount())
 })
+
+jest.mock('../src/lib/preferences', () => ({
+  loadPreference: async (key: string) => key.startsWith('terminal.recent.') ? 'two' : null,
+  savePreference: async () => {},
+}))
+
+test('recent terminal requires an explicit tap and reattaches without control', async () => {
+  let view!: ReactTestRenderer
+  await act(async () => { view = create(<TerminalScreen focused />) })
+  expect(view.root.findAllByType(TerminalPanel)).toHaveLength(0)
+  const recent = view.root.find(node => node.props.label?.startsWith?.('flow.recent'))
+  await act(async () => recent.props.onPress())
+  const panel = view.root.findByType(TerminalPanel)
+  expect(panel.props.initial.id).toBe('two')
+  expect(panel.props.created).toBe(false)
+  act(() => view.unmount())
+})

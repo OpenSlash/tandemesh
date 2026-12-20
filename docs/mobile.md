@@ -215,6 +215,22 @@ On HarmonyOS, update the app and use API 20 or later to open terminals. Earlier
 versions can still use Direct conversations. If a terminal needs input, open it
 from a supported device.
 
+### Return to work
+
+Open **Needs You** to see waiting requests or switch to **Work overview**
+for Direct conversations and terminals by machine and folder. Tap a row to
+open the original work. To answer a request held by another device, take
+control first. This does not interrupt the agent. The badge and list update
+while the app is open; no system push service is required.
+
+**Recent** opens the last terminal in this workspace for viewing. Wide
+screens remember the sidebar preference. Returning to the list leaves the
+shell running. Confirming close ends the shell; a new shell does not recover
+an ended process. If the app warns that earlier output is missing, the buffer
+is incomplete. **Search output** works on loaded lines even without control.
+Use the arrows to step through matches, **Aa** for case and **Latest** to
+return to the bottom. Search text is not sent to the shell.
+
 ## Assistant
 
 The **Assistant** tab opens on your chat with the Tandemesh assistant, kept apart from direct

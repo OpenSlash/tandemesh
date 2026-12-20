@@ -2,6 +2,7 @@
 // plane URL, access token or executable code from the remote machine.
 const xterm = '__XTERM_JS__'
 const fit = '__FIT_JS__'
+const search = '__SEARCH_JS__'
 const style = '__XTERM_CSS__'
 
 export const terminalPage = { html: `<!doctype html><html><head>
@@ -19,13 +20,17 @@ if (!Element.prototype.replaceChildren) {
   };
 }
 </script><script>${xterm}
+</script><script>${search}
 </script><script>${fit}
 </script><script>
 const emit = (frame) => window.ReactNativeWebView.postMessage(JSON.stringify(frame));
-const term = new Terminal({fontSize:12,disableStdin:true,scrollback:5000,
+const term = new Terminal({allowProposedApi:true,fontSize:12,disableStdin:true,scrollback:5000,
   theme:{background:'#0b1220',foreground:'#d6e2f3'}});
 const fit = new FitAddon.FitAddon();
 term.loadAddon(fit);
+const finder = new SearchAddon.SearchAddon();
+term.loadAddon(finder);
+finder.onDidChangeResults(({resultIndex,resultCount}) => emit({type:'matches',data:(resultIndex+1)+'/'+resultCount}));
 term.open(document.getElementById('screen'));
 let grant = 0;
 // Resizing for the IME must not change the user's regular zoom.
@@ -58,6 +63,11 @@ function recentOutput() {
 window.receive = frame => {
   switch (frame.type) {
     case 'output': term.write(frame.data); break;
+    case 'search':
+      if (frame.text) finder[frame.previous ? 'findPrevious' : 'findNext'](frame.text, {caseSensitive:frame.exact,decorations:{ matchBackground: '#745910', matchOverviewRuler: '#fbbf24', activeMatchBackground: '#1d4ed8', activeMatchColorOverviewRuler: '#60a5fa' }});
+      else { finder.clearDecorations(); term.clearSelection(); }
+      if (frame.latest) term.scrollToBottom();
+      break;
     case 'control':
       grant=frame.lease||0;
       term.options.disableStdin=!grant;
