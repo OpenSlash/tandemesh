@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -166,6 +167,7 @@ func (s *Server) agentdMachineJobs(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 			return
 		}
+		jobs = append(jobs, s.changes.claim(machineID)...)
 		if len(jobs) > 0 || wait == 0 {
 			writeJSON(w, http.StatusOK, map[string]any{"items": jobs})
 			return
@@ -249,6 +251,14 @@ func (s *Server) agentdMachineJobResult(w http.ResponseWriter, r *http.Request) 
 	}
 	if req.Status != "done" && req.Status != "failed" {
 		writeErr(w, http.StatusBadRequest, "E_STATUS", "status must be done or failed")
+		return
+	}
+	if id := chi.URLParam(r, "id"); strings.HasPrefix(id, "chg_") {
+		if !s.changes.finish(id, machineID, req) {
+			writeErr(w, http.StatusNotFound, "E_JOB", "no pending changes request")
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]string{"status": req.Status})
 		return
 	}
 	err := s.store.FinishMachineJob(r.Context(), chi.URLParam(r, "id"), machineID, req.Status, req.Result, req.Error)

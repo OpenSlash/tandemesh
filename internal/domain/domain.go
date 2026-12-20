@@ -240,6 +240,7 @@ const (
 	MachineJobLiveStart     = "live-start"
 	MachineJobLiveStop      = "live-stop"
 	MachineJobListDirs      = "list-dirs"
+	MachineJobDirectChanges = "direct-changes"
 )
 
 // ListDirs asks a host for the subfolders of Path, for the folder picker.
@@ -274,6 +275,11 @@ const LiveFrameLimit = 16 << 20
 // LiveStop asks a host to end a live session it started.
 type LiveStop struct {
 	HostID string `json:"hostId"`
+}
+
+type DirectChangesRequest struct {
+	CWD  string `json:"cwd"`
+	File string `json:"file,omitempty"`
 }
 
 // MachineJob is work the plane asks one execution host to perform locally.
