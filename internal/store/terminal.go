@@ -172,7 +172,13 @@ func (s *Store) TerminalOutputSince(ctx context.Context, terminalID string, afte
 // TerminalOutputPage bounds the amount of history held for each reconnecting
 // viewer. A negative limit preserves the unpaged HTTP output contract.
 func (s *Store) TerminalOutputPage(ctx context.Context, terminalID string, after, limit int) ([]domain.TerminalEvent, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT seq, data, created_at_ms FROM terminal_events WHERE terminal_id = ? AND seq > ? ORDER BY seq LIMIT ?`, terminalID, after, limit)
+	// PostgreSQL rejects a negative LIMIT, so the unpaged read has none.
+	query, args := `SELECT seq, data, created_at_ms FROM terminal_events WHERE terminal_id = ? AND seq > ? ORDER BY seq`, []any{terminalID, after}
+	if limit >= 0 {
+		query += ` LIMIT ?`
+		args = append(args, limit)
+	}
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
