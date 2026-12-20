@@ -106,7 +106,10 @@ func (s *Server) conversationTranscript(w http.ResponseWriter, r *http.Request) 
 				writeErr(w, http.StatusInternalServerError, "E_TRANSCRIPT", scanErr.Error())
 				return
 			}
-			items = scanned
+			// A missing session file yields nil, which clients would read as null.
+			if scanned != nil {
+				items = scanned
+			}
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items, "readOnly": true})
