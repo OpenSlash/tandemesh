@@ -8,6 +8,8 @@ import { useWorkspace } from '../lib/workspace'
 import { useI18n, formatDateTime } from '../lib/i18n'
 import { cn } from '../lib/utils'
 import { Button } from '../components/ui/button'
+import { terminalCLIs } from '../lib/terminal-launch'
+import { Picker } from '../components/ui/select'
 import { Input } from '../components/ui/input'
 import { Dialog, DialogContent } from '../components/ui/dialog'
 import { DirectChanges } from '../components/direct-changes'
@@ -55,6 +57,7 @@ export default function ConversationsPage() {
   const [sideTerminal, setSideTerminal] = useState(false)
   const [machineId, setMachineId] = useState('')
   const [transport, setTransport] = useState<DirectTransport | 'auto'>('auto')
+  const [terminalCLI, setTerminalCLI] = useState('')
   const [runtimeId, setRuntimeId] = useState('')
   const [title, setTitle] = useState('')
   const [cwd, setCwd] = useState('')
@@ -126,6 +129,8 @@ export default function ConversationsPage() {
       : chatRuntimes(machine).length > 0),
   ), [machines, createKind])
   const selectedMachine = eligible.find((machine) => machine.id === machineId)
+  const programs = terminalCLIs(selectedMachine, runtimeCatalog?.items ?? [])
+  const program = programs.find((item) => item.id === terminalCLI)
   const runtimeOptions = chatRuntimes(selectedMachine)
   const selectedRuntime = runtimeOptions.find((runtime) => runtime.id === runtimeId)
   const protocols = selectedRuntime?.directTransports ?? []
@@ -167,6 +172,7 @@ export default function ConversationsPage() {
   useEffect(() => {
     if (!createOpen) return
     if (!selectedMachine) {
+      setTerminalCLI('')
       setMachineId(eligible[0]?.id ?? '')
       setCwd('')
     }
@@ -229,11 +235,11 @@ export default function ConversationsPage() {
   }, [filtered, filteredTerminals])
 
   const createTerminal = async () => {
-    if (!machineId) return
+    if (!selectedMachine || (terminalCLI && !program)) return
     setCreating(true)
     setActionError('')
     try {
-      const created = await api.createTerminalSession({ workspaceId, machineId, cwd: cwd.trim(), cols: 120, rows: 32 })
+      const created = await api.createTerminalSession({ workspaceId, machineId, shell: program?.shell, cwd: cwd.trim(), cols: 120, rows: 32 })
       await refetchTerminals()
       setCreateOpen(false)
       setSelected(TERMINAL + created.id)
@@ -364,7 +370,7 @@ export default function ConversationsPage() {
               variant="ghost"
               className="h-7"
               title={t('live.newTerminalTitle')}
-              onClick={() => { setActionError(''); setCreateKind('terminal'); setCreateOpen(true) }}
+              onClick={() => { setActionError(''); setTerminalCLI(''); setCreateKind('terminal'); setCreateOpen(true) }}
             >
               <SquareTerminal className="h-3.5 w-3.5" /> {t('live.newTerminal')}
             </Button>
@@ -619,10 +625,25 @@ export default function ConversationsPage() {
                 machines={eligible}
                 value={machineId}
                 onChange={(value) => {
+                  setTerminalCLI('')
                   setMachineId(value)
                   setRuntimeId(chatRuntimes(eligible.find((item) => item.id === value))[0]?.id ?? '')
                   setCwd('')
                 }}
+              />
+            )}
+            {createKind === 'terminal' && (programs.length > 0 || terminalCLI) && (
+              <Picker
+                ariaLabel={t('live.terminalProgram')}
+                value={terminalCLI}
+                options={[
+                  { value: '', label: t('live.defaultShell'), icon: <SquareTerminal className="h-3.5 w-3.5" /> },
+                  ...programs.map(({ id, name, shell }) => ({
+                    value: id, label: name, hint: shell,
+                    icon: <AgentIcon registryId={registryIds.get(id)} name={id} className="h-3.5 w-3.5" />,
+                  })),
+                ]}
+                onChange={setTerminalCLI}
               />
             )}
             {createKind === 'conversation' && (
@@ -667,7 +688,7 @@ export default function ConversationsPage() {
                 {t('common.cancel')}
               </Button>
               {createKind === 'terminal' ? (
-                <Button type="button" variant="primary" disabled={creating || !selectedMachine} onClick={() => void createTerminal()}>
+                <Button type="button" variant="primary" disabled={creating || !selectedMachine || (!!terminalCLI && !program)} onClick={() => void createTerminal()}>
                   {creating ? t('live.starting') : t('live.start')}
                 </Button>
               ) : (

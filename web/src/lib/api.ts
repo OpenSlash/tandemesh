@@ -658,6 +658,7 @@ export interface GroupRun {
 }
 
 export interface RuntimeInfo {
+  command?: string
   id: string
   name: string
   install: string
