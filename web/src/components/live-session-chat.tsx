@@ -1,3 +1,4 @@
+import { mergeActivity } from '../lib/directActivity'
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { FileText, Paperclip, PlugZap, ShieldQuestion, SquareSlash, WifiOff } from 'lucide-react'
 import { useI18n } from '../lib/i18n'
@@ -10,7 +11,7 @@ import { Picker } from './ui/select'
 type ChatMessage = {
   id: number
   role: 'user' | 'assistant' | 'system' | 'permission'
-  kind: 'text' | 'thinking' | 'tool' | 'command' | 'permission' | 'plan' | 'error' | 'turn-start' | 'turn-end'
+  kind: 'text' | 'thinking' | 'activity' | 'tool' | 'command' | 'permission' | 'plan' | 'error' | 'turn-start' | 'turn-end'
   text: string
   requestId?: string
 }
@@ -120,7 +121,7 @@ function contentText(content: unknown): string {
 
 type StoredMessage = { id: string; role: string; kind: string; text: string }
 
-const knownKinds = new Set<ChatMessage['kind']>(['thinking', 'tool', 'command', 'plan', 'error', 'turn-start', 'turn-end'])
+const knownKinds = new Set<ChatMessage['kind']>(['activity', 'thinking', 'tool', 'command', 'plan', 'error', 'turn-start', 'turn-end'])
 
 /** Turns the saved transcript into chat items, joining streamed chunks of one reply. */
 function fromStored(stored: StoredMessage[], nextID: () => number): ChatMessage[] {
@@ -269,6 +270,11 @@ export function LiveSessionChat({
       }
       if (msg.type === 'turn-end') {
         setWorking(false)
+        return
+      }
+      if (msg.type === 'activity') {
+        const item: ChatMessage = { id: nextID.current++, role: 'assistant', kind: 'activity', text: JSON.stringify(msg.payload ?? {}) }
+        setMessages(prev => mergeActivity(prev, item))
         return
       }
       if (msg.type === 'text') {

@@ -1,3 +1,4 @@
+import { DirectActivity } from './direct-activity'
 import { useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -149,6 +150,7 @@ export function TranscriptBlocks({
             </div>
           )
         }
+        if (message.kind === 'activity') return <DirectActivity key={key} text={message.text} />
         if (message.kind === 'tool') {
           const space = message.text.indexOf(' ')
           const tool = space > 0 ? message.text.slice(0, space) : message.text
