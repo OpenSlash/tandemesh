@@ -144,6 +144,8 @@ const en = {
   'terminal.starting': 'Starting',
   'terminal.ended': 'Ended',
   'terminal.blocked': 'Needs input',
+  'terminal.showSidebar': 'Show sessions',
+  'terminal.hideSidebar': 'Hide sessions',
   'terminal.list': 'Terminals',
   'terminal.harmonyVersion': 'To open a terminal, update the app and use HarmonyOS API 20 or later.',
   'terminal.rendererFailed': 'The terminal display could not start. Retry or update your system WebView.',

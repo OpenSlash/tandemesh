@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ActivityIndicator, Platform, RefreshControl, ScrollView, Text, TextInput, View } from 'react-native'
+import { ActivityIndicator, Platform, RefreshControl, ScrollView, Text, TextInput, useWindowDimensions, View } from 'react-native'
 import { Button } from '../components/Button'
 import { TerminalRow } from '../components/TerminalRow'
 import { TerminalPanel } from '../components/TerminalPanel'
@@ -34,6 +34,11 @@ export function TerminalScreen({ focused }: { focused: boolean }) {
   const selected = choices.find((choice) => choice.id === runtime)
   const groups = useMemo(() => terminalGroups(sessions, hosts), [sessions, hosts])
   const [cwd, setCwd] = useState(router.params?.cwd ?? '')
+  const { width, height } = useWindowDimensions()
+  // Deep links represent one specific terminal. Only list-based navigation can
+  // switch sessions in place. A sideways phone still needs all its height.
+  const wide = !id && width >= 760 && height >= 500
+  const [sidebar, setSidebar] = useState(false)
   const [opened, setOpened] = useState<{ terminal: TerminalSession; created: boolean }>()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -102,13 +107,36 @@ export function TerminalScreen({ focused }: { focused: boolean }) {
       leave()
     } catch (e) { setError(userFacingError(e, t)) }
   }
+  const rows = groups.map((group) => (
+    <View key={group.id} style={{ gap: 6 }}>
+      <Text numberOfLines={1} style={{ color: colors.muted, fontWeight: '600', marginTop: 8 }}>{group.name} · {group.rows.length}</Text>
+      {group.rows.map((session) => (
+        <TerminalRow key={session.id} session={session} selected={opened?.terminal.id === session.id}
+          onOpen={() => {
+            if (!busy && opened?.terminal.id !== session.id) setOpened({ terminal: session, created: false })
+          }} />
+      ))}
+    </View>
+  ))
   return (
     <View style={{ flex: 1, paddingBottom: bottom, backgroundColor: colors.bg }}>
       {error && <Text style={{ color: colors.err }}>{error}</Text>}
-      {busy && <ActivityIndicator />}
+      {busy && !opened && <ActivityIndicator />}
       {opened ? (
-        <TerminalPanel keyInset={keyInset} focused={focused} key={opened.terminal.id} initial={opened.terminal} created={opened.created}
-          onList={id ? undefined : leave} onClose={() => void close()} onReopen={() => { if (!busy) void open(opened.terminal) }} />
+        <View style={{ flex: 1, flexDirection: 'row' }}>
+          {wide && sidebar && (
+            <ScrollView style={{ width: 216, flexGrow: 0 }} contentContainerStyle={{ gap: 8, padding: 8 }}
+              keyboardShouldPersistTaps="always" refreshControl={<RefreshControl refreshing={busy} onRefresh={refresh} enabled={!busy} />}>
+              {rows}
+            </ScrollView>
+          )}
+          <TerminalPanel keyInset={keyInset} focused={focused} key={opened.terminal.id} initial={opened.terminal} created={opened.created}
+            sidebar={wide ? { open: sidebar, toggle: () => {
+              if (!sidebar) setReload((n) => n + 1)
+              setSidebar(!sidebar)
+            } } : undefined}
+            onList={id ? undefined : leave} onClose={() => void close()} onReopen={() => { if (!busy) void open(opened.terminal) }} />
+        </View>
       ) : id ? <Button label={t('terminal.reconnect')} onPress={() => setReload((v) => v + 1)} /> : (
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 10, padding: 14 }}
           refreshControl={<RefreshControl refreshing={busy} onRefresh={refresh} enabled={!busy} />}>
@@ -131,13 +159,7 @@ export function TerminalScreen({ focused }: { focused: boolean }) {
             disabled={busy || !target || !canOpenTerminal(target) || (!!runtime && !selected)}
             variant="primary" onPress={() => void open()} />
           {!busy && !sessions.length && <Text style={{ color: colors.muted }}>{t('terminal.empty')}</Text>}
-          {groups.map((group) => (
-            <View key={group.id} style={{ gap: 6 }}>
-              <Text style={{ color: colors.muted, fontWeight: '600', marginTop: 8 }}>{group.name} · {group.rows.length}</Text>
-              {group.rows.map((session) => <TerminalRow key={session.id} session={session}
-                onOpen={() => { if (!busy) setOpened({ terminal: session, created: false }) }} />)}
-            </View>
-          ))}
+          {rows}
         </ScrollView>
       )}
     </View>

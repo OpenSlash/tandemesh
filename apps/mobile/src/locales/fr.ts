@@ -146,6 +146,8 @@ const fr: Messages = {
   'terminal.starting': 'Démarrage',
   'terminal.ended': 'Terminé',
   'terminal.blocked': 'Saisie requise',
+  'terminal.showSidebar': 'Afficher les sessions',
+  'terminal.hideSidebar': 'Masquer les sessions',
   'terminal.list': 'Terminaux',
   'terminal.harmonyVersion': 'Pour ouvrir un terminal, mettez à jour l’application et utilisez HarmonyOS API 20 ou une version ultérieure.',
   'terminal.rendererFailed': 'Impossible de charger le terminal. Réessayez ou mettez à jour la WebView du système.',
