@@ -363,6 +363,8 @@ const zh: Messages = {
   'live.searchConversations': '搜索会话',
   'live.allRuntimes': '全部运行时',
   'live.allHosts': '全部机器',
+  'live.worktree': '新建独立 Git 工作树',
+  'live.worktreeHint': '从 HEAD 创建同级目录和新分支，不包含未提交的改动。关闭会话后保留工作树。',
   'live.chooseFolder': '选择工作目录',
   'live.selectFolder': '选择目录',
   'live.parentFolder': '上级目录',

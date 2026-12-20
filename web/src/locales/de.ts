@@ -365,6 +365,8 @@ const de: Messages = {
   'live.searchConversations': 'Unterhaltungen suchen',
   'live.allRuntimes': 'Alle Runtimes',
   'live.allHosts': 'Alle Hosts',
+  'live.worktree': 'Neuer Git-Worktree',
+  'live.worktreeHint': 'Erstellt einen benachbarten Ordner und Branch ab HEAD, ohne lokale Änderungen. Der Worktree bleibt nach dem Schließen erhalten.',
   'live.chooseFolder': 'Arbeitsverzeichnis wählen',
   'live.selectFolder': 'Ordner wählen',
   'live.parentFolder': 'Übergeordneter Ordner',

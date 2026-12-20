@@ -364,6 +364,8 @@ const en = {
   'live.searchConversations': 'Search conversations',
   'live.allRuntimes': 'All runtimes',
   'live.allHosts': 'All hosts',
+  'live.worktree': 'New Git worktree',
+  'live.worktreeHint': 'Creates a sibling folder and branch from HEAD. Local edits stay behind. The checkout is kept after closing.',
   'live.chooseFolder': 'Choose working directory',
   'live.selectFolder': 'Select a folder',
   'live.parentFolder': 'Parent folder',

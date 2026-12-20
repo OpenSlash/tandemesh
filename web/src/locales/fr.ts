@@ -365,6 +365,8 @@ const fr: Messages = {
   'live.searchConversations': 'Rechercher des conversations',
   'live.allRuntimes': 'Tous les runtimes',
   'live.allHosts': 'Tous les hôtes',
+  'live.worktree': 'Nouveau worktree Git',
+  'live.worktreeHint': 'Crée un dossier voisin et une branche à partir de HEAD, sans modifications locales. Le dossier est conservé après fermeture.',
   'live.chooseFolder': 'Choisir le répertoire de travail',
   'live.selectFolder': 'Choisir un dossier',
   'live.parentFolder': 'Dossier parent',
