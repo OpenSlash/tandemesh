@@ -847,7 +847,12 @@ export function LiveSessionPanel({
 
       {selectedACP && (
         <Modal visible transparent animationType="slide" onRequestClose={() => setSelectedACP(null)}>
-          <Pressable style={styles.detailBackdrop} onPress={() => setSelectedACP(null)}>
+          <Pressable
+            accessible={false}
+            style={styles.detailBackdrop}
+            onPress={() => setSelectedACP(null)}
+            onAccessibilityEscape={() => setSelectedACP(null)}
+          >
             <View style={styles.detailSheet}>
               <Text style={styles.detailTitle} numberOfLines={2}>{acpName(selectedACP)}</Text>
               <ScrollView style={styles.choiceList}>
@@ -876,7 +881,12 @@ export function LiveSessionPanel({
       )}
 
       <Modal visible={picker !== null} transparent animationType="slide" onRequestClose={() => setPicker(null)}>
-        <Pressable style={styles.detailBackdrop} onPress={() => setPicker(null)}>
+        <Pressable
+          accessible={false}
+          style={styles.detailBackdrop}
+          onPress={() => setPicker(null)}
+          onAccessibilityEscape={() => setPicker(null)}
+        >
           <View style={styles.detailSheet}>
             <Text style={styles.detailTitle}>
               {picker === 'model' ? t('live.model') : picker === 'permission' ? t('live.permissionMode') : t('live.sandboxMode')}
@@ -892,6 +902,8 @@ export function LiveSessionPanel({
                   return (
                     <Pressable
                       key={value}
+                      accessibilityRole="radio"
+                      accessibilityState={{ checked: active }}
                       style={({ pressed }) => [styles.choice, pressed && styles.choicePressed]}
                       onPress={() => {
                         if (!active) {
