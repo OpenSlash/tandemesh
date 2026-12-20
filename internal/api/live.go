@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -29,10 +30,17 @@ type liveHub struct {
 	dispatching   map[string]bool
 	// asks holds each host's unanswered permission requests by request id,
 	// so conversation lists can show which sessions wait on a person.
-	asks map[string]map[string]struct{}
+	asks map[string]map[string]liveAsk
+}
+
+type liveAsk struct {
+	at   time.Time
+	data []byte
 }
 
 type liveHost struct {
+	outcome        string
+	finished       time.Time
 	queueMu        sync.Mutex
 	queueID        string
 	id             string
@@ -70,13 +78,17 @@ func newLiveHub() *liveHub {
 		turns:         map[string]string{},
 		queued:        map[string][]string{},
 		dispatching:   map[string]bool{},
-		asks:          map[string]map[string]struct{}{},
+		asks:          map[string]map[string]liveAsk{},
 	}
 }
 
 func (c *liveConn) write(data []byte) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	return c.writeLocked(data)
+}
+
+func (c *liveConn) writeLocked(data []byte) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	return c.conn.Write(ctx, websocket.MessageText, data)
@@ -90,6 +102,7 @@ func (h *liveHub) register(host *liveHost) {
 	}
 	host.lastSeen = time.Now().UTC()
 	if previous := h.hosts[host.id]; previous != nil {
+		delete(h.asks, host.id)
 		host.models, host.keepalive = previous.models, previous.keepalive
 		if previous.tunnel != nil {
 			_ = previous.tunnel.conn.Close(websocket.StatusNormalClosure, "replaced")
@@ -118,13 +131,20 @@ func (h *liveHub) setTurn(hostID, turnID string) {
 }
 
 // ask records a permission request the host is waiting on.
-func (h *liveHub) ask(hostID, requestID string) {
+func (h *liveHub) ask(hostID, requestID string, frame ...[]byte) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.asks[hostID] == nil {
-		h.asks[hostID] = map[string]struct{}{}
+		h.asks[hostID] = map[string]liveAsk{}
 	}
-	h.asks[hostID][requestID] = struct{}{}
+	a := h.asks[hostID][requestID]
+	if a.at.IsZero() {
+		a.at = time.Now().UTC()
+	}
+	if len(frame) > 0 {
+		a.data = frame[0]
+	}
+	h.asks[hostID][requestID] = a
 }
 
 // answer drops a permission request; an empty id drops them all, as a turn
@@ -233,6 +253,7 @@ func (h *liveHub) reap(staleAfter time.Duration) []string {
 			_ = host.tunnel.conn.Close(websocket.StatusGoingAway, "heartbeat timeout")
 		}
 		delete(h.hosts, id)
+		delete(h.asks, id)
 	}
 	return conversations
 }
@@ -452,7 +473,27 @@ func (h *liveHub) list() []*liveHost {
 	return items
 }
 
+// Recheck under the viewer's write lock: a clear may already have reached
+// this viewer while the request was blocked on an earlier viewer. Never hold
+// the hub lock during network I/O.
+func (h *liveHub) writeRequest(host *liveHost, client *liveConn, id string, data []byte) error {
+	client.mu.Lock()
+	defer client.mu.Unlock()
+	h.mu.Lock()
+	ask, pending := h.asks[host.id][id]
+	current := h.hosts[host.id] == host && (host.conversationID == "" || (pending && bytes.Equal(ask.data, data)))
+	h.mu.Unlock()
+	if !current {
+		return nil
+	}
+	return client.writeLocked(data)
+}
+
 func (h *liveHub) broadcast(host *liveHost, data []byte) {
+	h.broadcastFrame(host, data, "")
+}
+
+func (h *liveHub) broadcastFrame(host *liveHost, data []byte, requestID string) {
 	h.mu.Lock()
 	clients := make([]*liveConn, 0, len(host.clients))
 	for client := range host.clients {
@@ -460,7 +501,13 @@ func (h *liveHub) broadcast(host *liveHost, data []byte) {
 	}
 	h.mu.Unlock()
 	for _, client := range clients {
-		if err := client.write(data); err != nil {
+		var err error
+		if requestID != "" {
+			err = h.writeRequest(host, client, requestID, data)
+		} else {
+			err = client.write(data)
+		}
+		if err != nil {
 			h.detach(host, client)
 			_ = client.conn.Close(websocket.StatusNormalClosure, "write failed")
 		}
@@ -594,7 +641,9 @@ func (s *Server) liveTunnel(w http.ResponseWriter, r *http.Request) {
 		var peek struct {
 			Type    string `json:"type"`
 			Payload struct {
-				Catalog json.RawMessage `json:"runtime_catalog"`
+				Status    string          `json:"status"`
+				Catalog   json.RawMessage `json:"runtime_catalog"`
+				RequestID string          `json:"request_id"`
 			} `json:"payload"`
 		}
 		if json.Unmarshal(data, &peek) != nil || peek.Type == "direct-queue" {
@@ -615,6 +664,16 @@ func (s *Server) liveTunnel(w http.ResponseWriter, r *http.Request) {
 		s.persistLiveFrame(host.id, data)
 		switch {
 		case peek.Type == "turn-end":
+			s.live.mu.Lock()
+			host.finished = time.Now().UTC()
+			host.outcome = "unknown"
+			switch peek.Payload.Status {
+			case "success", "completed":
+				host.outcome = "completed"
+			case "failed", "error":
+				host.outcome = "failed"
+			}
+			s.live.mu.Unlock()
 			s.live.idle(host.id)
 		case peek.Type == "keepalive":
 			s.live.mu.Lock()
@@ -624,7 +683,11 @@ func (s *Server) liveTunnel(w http.ResponseWriter, r *http.Request) {
 			}
 			s.live.mu.Unlock()
 		}
-		s.live.broadcast(host, data)
+		if peek.Type == "permission-request" {
+			s.live.broadcastFrame(host, data, peek.Payload.RequestID)
+		} else {
+			s.live.broadcast(host, data)
+		}
 		if receipt {
 			err := s.queueTurn(host, peek.Type, data)
 			host.queueMu.Unlock()
@@ -755,8 +818,12 @@ func (s *Server) attachLiveHost(w http.ResponseWriter, r *http.Request) {
 	if client.kind == "" {
 		client.kind = "client"
 	}
+	// Serialize the pending snapshot with broadcasts. A concurrent clear must
+	// never overtake a replay and resurrect a resolved request.
+	client.mu.Lock()
 	host, ok := s.live.attach(hostID, client)
 	if !ok {
+		client.mu.Unlock()
 		_ = conn.Close(websocket.StatusTryAgainLater, "live host is offline")
 		return
 	}
@@ -766,7 +833,21 @@ func (s *Server) attachLiveHost(w http.ResponseWriter, r *http.Request) {
 	}()
 	s.live.mu.Lock()
 	models, keepalive := host.models, host.keepalive
+	var pending []liveAsk
+	for _, a := range s.live.asks[hostID] {
+		if len(a.data) > 0 {
+			pending = append(pending, a)
+		}
+	}
 	s.live.mu.Unlock()
+	slices.SortFunc(pending, func(a, b liveAsk) int { return a.at.Compare(b.at) })
+	for _, ask := range pending {
+		if err := client.writeLocked(ask.data); err != nil {
+			client.mu.Unlock()
+			return
+		}
+	}
+	client.mu.Unlock()
 	s.queueClient(host, client, nil)
 	if models != nil {
 		_ = client.write(models)
@@ -841,6 +922,42 @@ func (s *Server) attachLiveHost(w http.ResponseWriter, r *http.Request) {
 			if err := host.tunnel.write(data); err != nil {
 				return
 			}
+			continue
+		}
+		if frame.Type == "permission-response" {
+			// A decision is scoped to a single live request. Never enqueue it as
+			// input or let a delayed response interrupt an unrelated turn.
+			id, _ := frame.Payload["request_id"].(string)
+			decision, _ := frame.Payload["decision"].(string)
+			s.live.mu.Lock()
+			_, open := s.live.asks[hostID][id]
+			valid := s.live.hosts[hostID] == host && (decision == "approved" || decision == "denied") && (host.conversationID == "" || open)
+			// A viewer answering after the controller left claims the free
+			// lease, as any other first write does.
+			claimed := valid && host.controller == nil
+			if claimed {
+				host.controller = client
+			}
+			allowed := valid && host.controller == client
+			if allowed && open {
+				delete(s.live.asks[hostID], id)
+			}
+			s.live.mu.Unlock()
+			if claimed {
+				s.live.broadcastLease(host)
+			}
+			if !allowed || id == "" {
+				_ = client.write(errorFrame("E_PERMISSION_STALE", "take control and check the pending request"))
+				continue
+			}
+			if err := host.tunnel.write(data); err != nil {
+				return
+			}
+			clear, _ := json.Marshal(protocol.Message{Type: "permission-cleared", Payload: map[string]any{"request_id": id}})
+			s.live.broadcast(host, clear)
+			continue
+		}
+		if frame.Type == "permission-cleared" || frame.Type == "permission-request" {
 			continue
 		}
 		if frame.Type == protocol.TypeSessionConfig {

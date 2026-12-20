@@ -1491,6 +1491,11 @@ paths:
     get:
       summary: Attach to a live host (WebSocket)
       description: |
+        A newly attached viewer receives outstanding permission-request frames in order.
+        Only the controller can send permission-response with a live request_id and
+        decision approved or denied. A forwarded decision broadcasts permission-cleared
+        with that request_id. Turn end clears outstanding requests. Control action
+        take changes the controller without interrupting the turn.
         Bound Direct hosts send `direct-queue` before the initial lease and on changes.
         Its payload contains items [{id,text,state}] in FIFO order, optional ack (accepted
         mutation id) and dispatch (input entering the transcript). States are queued,
@@ -2653,8 +2658,11 @@ paths:
       description: |
         Derived from pending approvals, pending agent questions and unread
         failure notifications. Repeated failures of one automation are one
-        item with a count; its next success closes it.
+        item with a count; its next success closes it. With direct=1, also
+        include live Direct requests and paused queues, one per conversation and reason.
+        Terminal hints older than five minutes are omitted from items in this view.
       parameters:
+        - { name: direct, in: query, schema: { type: string, enum: ["1"] } }
         - { name: workspace, in: query, description: "Workspace id, or all (default)", schema: { type: string } }
         - { name: mine, in: query, description: Only items owned by the caller or by no one, schema: { type: string, enum: ["1"] } }
       responses:
@@ -2665,6 +2673,7 @@ paths:
               schema:
                 type: object
                 properties:
+                  work: { type: array, description: Only with direct=1, items: { $ref: "#/components/schemas/WorkState" } }
                   items: { type: array, items: { $ref: "#/components/schemas/AttentionItem" } }
 components:
   parameters:
@@ -2712,9 +2721,24 @@ components:
       type: object
       description: Why a run or session waits on a person; absent when nothing waits.
       properties:
-        reason: { type: string, enum: [approval, question, interrupted, failed, terminal, confirm] }
+        reason: { type: string, enum: [approval, question, interrupted, failed, terminal, confirm, direct, paused] }
         since: { type: string, format: date-time }
         ref: { type: string, description: "Approval, question or notification id; the run id when interrupted; terminal id and record id for terminal" }
+    WorkState:
+      type: object
+      required: [id, workspaceId, machineId, folder, title, kind, online, state, source, updatedAt, stale]
+      properties:
+        id: { type: string }
+        workspaceId: { type: string }
+        machineId: { type: string }
+        folder: { type: string }
+        title: { type: string }
+        kind: { type: string, enum: [conversation, terminal] }
+        online: { type: boolean, description: Live tunnel connected }
+        state: { type: string, enum: [starting, working, waiting, input, idle, completed, failed, paused, unknown] }
+        source: { type: string, description: "Plane observation, transport, queue or OSC 7501 hint" }
+        updatedAt: { type: string, format: date-time }
+        stale: { type: boolean }
     AttentionItem:
       allOf:
         - { $ref: "#/components/schemas/Attention" }
@@ -2728,6 +2752,7 @@ components:
             title: { type: string }
             owner: { type: string, description: Who is asked; empty is anyone in the workspace }
             count: { type: integer, description: Failures in a row, for a folded automation item }
+            conversationId: { type: string, description: Direct conversation for direct and paused items }
             terminalId: { type: string, description: For terminal items; answered in the terminal, not through the plane }
             kind: { type: string, enum: [permission, question, auth], description: What a terminal program waits for }
     ProgramStatus:

@@ -1,0 +1,1 @@
+ALTER TABLE direct_queue ADD COLUMN state_at_ms BIGINT NOT NULL DEFAULT 0;

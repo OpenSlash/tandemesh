@@ -331,3 +331,18 @@ Only waiting messages can be cancelled. After an interruption, failure or missin
 receipt, check what ran before skipping the stopped message to continue the rest.
 Skipping never stops or retries the original work. Commands that give no turn
 receipt can also appear unconfirmed. A lost acknowledgement does not prove failure.
+
+## Checking work from another device
+
+Open **Needs You** to see outstanding Direct decisions and paused follow-ups.
+Open a conversation and take control to answer. Taking control does not stop
+an active turn. Answers disappear on the other connected devices; a new
+viewer sees outstanding questions, not a replay of past decisions. If a queue
+is paused, check what actually ran before skipping the uncertain entry.
+
+The work overview groups conversations and shells by machine and directory.
+Connection and work status are separate. A disconnected device does not mean
+the task failed. An agent without a recent heartbeat (20 seconds) is marked
+stale. Terminal status comes from optional program reports, not shell output;
+after five minutes without an update the report becomes unknown and no longer
+counts as an active request in this view. Check the terminal itself if unsure.

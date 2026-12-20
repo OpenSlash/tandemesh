@@ -534,7 +534,7 @@ func (s *Server) persistLiveFrame(hostID string, data []byte) {
 		return
 	case "permission-request":
 		if requestID, _ := frame.Payload["request_id"].(string); requestID != "" {
-			s.live.ask(hostID, requestID)
+			s.live.ask(hostID, requestID, data)
 		}
 		role = "system"
 		kind = "permission"
