@@ -400,8 +400,6 @@ const zh: Messages = {
   'live.selectConversation': '选择一个会话。',
   'live.online': '在线',
   'live.offlineStatus': '离线',
-  'live.activityWorking': '工作中',
-  'live.activityWaiting': '待审批',
   'live.closed': '已关闭',
   'live.homeFolder': '主目录',
   'live.openPrivacySettings': '打开系统设置',

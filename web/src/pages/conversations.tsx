@@ -30,6 +30,16 @@ const chatRuntimes = (machine?: Machine) =>
 // A selected terminal is kept in the same selection as conversations, under
 // this prefix, so picking one replaces the other.
 const TERMINAL = 'terminal:'
+// Idle and unknown stay unlabeled: the dot already says online or not.
+const stateTone: Record<string, string> = {
+  starting: 'text-info',
+  working: 'text-info',
+  waiting: 'text-warn',
+  input: 'text-warn',
+  paused: 'text-warn',
+  completed: 'text-ok',
+  failed: 'text-err',
+}
 
 export default function ConversationsPage() {
   const { workspaceId } = useWorkspace()
@@ -88,6 +98,17 @@ function WorkspaceConversations() {
   const [actionError, setActionError] = useState('')
 
   const { data: machinesData } = useQuery({ queryKey: ['machines'], queryFn: api.machines })
+  // Shares the shell's attention query; its work list carries each
+  // conversation's latest outcome (completed, failed, paused) as well.
+  const { data: attention } = useQuery({
+    queryKey: ['attention', 'all', 'mine'],
+    queryFn: () => api.attention('all', true),
+    refetchInterval: 3000,
+  })
+  const workStates = useMemo(
+    () => new Map((attention?.work ?? []).filter((w) => w.kind === 'conversation').map((w) => [w.id, w.state])),
+    [attention],
+  )
   const machines = machinesData?.items ?? []
   const { data: runtimeCatalog } = useQuery({ queryKey: ['runtimes'], queryFn: api.runtimes })
   const registryIds = registryIdsByBackend(runtimeCatalog?.items ?? [], machines)
@@ -436,6 +457,8 @@ function WorkspaceConversations() {
                   const runtime = machine?.runtimeDetails?.find((item) => item.id === conversation.runtimeId)
                   const online = conversation.online ?? Boolean(conversation.hostId && liveHosts.some((host) => host.id === conversation.hostId))
                   const activity = online ? conversation.activity : undefined
+                  const work = workStates.get(conversation.id)
+                  const state = work && work in stateTone ? work : activity
                   return (
                     <button
                       key={conversation.id}
@@ -460,9 +483,9 @@ function WorkspaceConversations() {
                               activity === 'waiting' ? 'bg-warn' : activity === 'working' ? 'bg-info' : online ? 'bg-ok' : 'bg-muted/40',
                             )}
                           />
-                          {activity && (
-                            <span className={cn('ml-auto shrink-0 text-[10px]', activity === 'waiting' ? 'text-warn' : 'text-info')}>
-                              {activity === 'waiting' ? t('live.activityWaiting') : t('live.activityWorking')}
+                          {state && (
+                            <span className={cn('ml-auto shrink-0 text-[10px]', stateTone[state])}>
+                              {t(`work.${state}`)}
                             </span>
                           )}
                         </span>

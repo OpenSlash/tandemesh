@@ -402,8 +402,6 @@ const de: Messages = {
   'live.selectConversation': 'Wähle eine Unterhaltung.',
   'live.online': 'Online',
   'live.offlineStatus': 'Offline',
-  'live.activityWorking': 'Arbeitet',
-  'live.activityWaiting': 'Freigabe nötig',
   'live.closed': 'Geschlossen',
   'live.homeFolder': 'Benutzerordner',
   'live.openPrivacySettings': 'Systemeinstellungen öffnen',

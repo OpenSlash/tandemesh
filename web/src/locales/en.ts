@@ -401,8 +401,6 @@ const en = {
   'live.selectConversation': 'Select a conversation.',
   'live.online': 'Online',
   'live.offlineStatus': 'Offline',
-  'live.activityWorking': 'Working',
-  'live.activityWaiting': 'Needs approval',
   'live.closed': 'Closed',
   'live.homeFolder': 'Home folder',
   'live.openPrivacySettings': 'Open System Settings',

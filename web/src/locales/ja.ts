@@ -400,8 +400,6 @@ const ja: Messages = {
   'live.selectConversation': '会話を選択してください。',
   'live.online': 'オンライン',
   'live.offlineStatus': 'オフライン',
-  'live.activityWorking': '作業中',
-  'live.activityWaiting': '承認待ち',
   'live.closed': '終了',
   'live.homeFolder': 'ホームフォルダ',
   'live.openPrivacySettings': 'システム設定を開く',

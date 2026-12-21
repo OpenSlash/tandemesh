@@ -400,8 +400,6 @@ const zhHant: Messages = {
   'live.selectConversation': '選擇一個工作階段。',
   'live.online': '線上',
   'live.offlineStatus': '離線',
-  'live.activityWorking': '工作中',
-  'live.activityWaiting': '待核准',
   'live.closed': '已關閉',
   'live.homeFolder': '主目錄',
   'live.openPrivacySettings': '開啟系統設定',

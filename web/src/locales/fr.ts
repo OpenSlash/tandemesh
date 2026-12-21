@@ -402,8 +402,6 @@ const fr: Messages = {
   'live.selectConversation': 'Choisissez une conversation.',
   'live.online': 'En ligne',
   'live.offlineStatus': 'Hors ligne',
-  'live.activityWorking': 'En cours',
-  'live.activityWaiting': 'Approbation requise',
   'live.closed': 'Fermée',
   'live.homeFolder': 'Dossier personnel',
   'live.openPrivacySettings': 'Ouvrir les Réglages Système',

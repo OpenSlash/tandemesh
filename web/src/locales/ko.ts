@@ -400,8 +400,6 @@ const ko: Messages = {
   'live.selectConversation': '대화를 선택하세요.',
   'live.online': '온라인',
   'live.offlineStatus': '오프라인',
-  'live.activityWorking': '작업 중',
-  'live.activityWaiting': '승인 필요',
   'live.closed': '종료됨',
   'live.homeFolder': '홈 폴더',
   'live.openPrivacySettings': '시스템 설정 열기',

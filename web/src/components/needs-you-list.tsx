@@ -1,4 +1,4 @@
-import { WorkOverview, workPath } from './work-overview'
+import { workPath } from './work-overview'
 import { useWorkspace } from '../lib/workspace'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -118,6 +118,5 @@ export function NeedsYouList() {
         )
       })}
     </ul>)}
-    {data?.work && <WorkOverview work={data.work} />}
   </>
 }
