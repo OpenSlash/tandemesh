@@ -398,6 +398,19 @@ func (s *Server) resumeConversation(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, conversation)
 		return
 	}
+	if conversation.Transport == "native" {
+		// The bridge resumes the agent's own thread. A conversation started
+		// here first stored the bridge's session id, which Codex does not
+		// know, so it opened a new thread and lost the context.
+		runtimeSessionID, err := s.store.ConversationRuntimeSession(r.Context(), conversation.ID)
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+			return
+		}
+		if runtimeSessionID != "" {
+			conversation.BackendSessionID = runtimeSessionID
+		}
+	}
 	hostID := "live-" + ulid.Make().String()
 	conversation.HostID = hostID
 	conversation.Status = "active"
