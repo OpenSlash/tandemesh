@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -133,6 +134,30 @@ func (s *Store) SetConversationBackendSession(ctx context.Context, id, backendSe
 		SET backend_session_id = ?, updated_at_ms = ? WHERE id = ?`,
 		backendSessionID, ms(time.Now().UTC()), id)
 	return err
+}
+
+// SetConversationRuntimeSession records the runtime's own session id, such as
+// a Codex thread id, which can differ from the bridge session id kept for
+// resume. Native transcripts are stored under it.
+func (s *Store) SetConversationRuntimeSession(ctx context.Context, id, runtimeSessionID string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE agent_conversations
+		SET runtime_session_id = ? WHERE id = ? AND runtime_session_id <> ?`,
+		runtimeSessionID, id, runtimeSessionID)
+	return err
+}
+
+// ConversationRuntimeSession returns the runtime session id, or "" if none
+// was reported.
+func (s *Store) ConversationRuntimeSession(ctx context.Context, id string) (string, error) {
+	var runtimeSessionID string
+	err := s.db.QueryRowContext(ctx, `SELECT runtime_session_id FROM agent_conversations WHERE id = ?`, id).Scan(&runtimeSessionID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("conversation runtime session: %w", err)
+	}
+	return runtimeSessionID, nil
 }
 
 // UpdateConversation updates the live host/session binding.

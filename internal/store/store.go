@@ -132,6 +132,7 @@ func (s *Store) Migrate(ctx context.Context) error {
 		`ALTER TABLE agent_conversations ADD COLUMN transport TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE agent_conversations ADD COLUMN runtime_id TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE agent_conversations ADD COLUMN machine_id TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE agent_conversations ADD COLUMN runtime_session_id TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE conversation_messages ADD COLUMN turn_id TEXT NOT NULL DEFAULT ''`,
 		`UPDATE agent_conversations SET machine_id = COALESCE((SELECT machine_id FROM agents WHERE agents.id = agent_conversations.agent_id), ''), runtime_id = COALESCE((SELECT backend FROM agents WHERE agents.id = agent_conversations.agent_id), runtime_id) WHERE machine_id = ''`,
 		`UPDATE agent_conversations SET runtime_id = COALESCE(NULLIF((SELECT machine_id FROM agents WHERE agents.id = agent_conversations.agent_id), ''), 'local') WHERE runtime_id = ''`,

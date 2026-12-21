@@ -98,10 +98,20 @@ func (s *Server) conversationTranscript(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	items := []history.TranscriptMessage{}
-	if savedTransport(conversation) == "native" && conversation.BackendSessionID != "" {
+	// The runtime's own id names the transcript file; the bridge session id
+	// only does for conversations imported from history.
+	sessionID, err := s.store.ConversationRuntimeSession(r.Context(), conversation.ID)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+		return
+	}
+	if sessionID == "" {
+		sessionID = conversation.BackendSessionID
+	}
+	if savedTransport(conversation) == "native" && sessionID != "" {
 		home, homeErr := os.UserHomeDir()
 		if homeErr == nil {
-			scanned, scanErr := history.TranscriptForSession(home, conversation.Provider, conversation.BackendSessionID, 200)
+			scanned, scanErr := history.TranscriptForSession(home, conversation.Provider, sessionID, 200)
 			if scanErr != nil {
 				writeErr(w, http.StatusInternalServerError, "E_TRANSCRIPT", scanErr.Error())
 				return
@@ -482,8 +492,10 @@ func (s *Server) persistLiveFrame(hostID string, data []byte) {
 	clearTurn := false
 	switch frame.Type {
 	case "keepalive":
+		// Kept apart from backend_session_id, which every frame's sid rewrites
+		// and resume relies on.
 		if runtimeSessionID, _ := frame.Payload["runtime_session_id"].(string); strings.TrimSpace(runtimeSessionID) != "" {
-			_ = s.store.SetConversationBackendSession(context.Background(), conversationID, runtimeSessionID)
+			_ = s.store.SetConversationRuntimeSession(context.Background(), conversationID, strings.TrimSpace(runtimeSessionID))
 		}
 		return
 	case "turn-start":
