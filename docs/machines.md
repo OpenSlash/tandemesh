@@ -314,9 +314,10 @@ A gap warning means the history available to this viewer is incomplete.
 move between matches. **Aa** toggles case sensitivity and **Latest** returns
 to the bottom. Search does not need control.
 
-Under **Needs You**, open a row in **Work overview** to return to that work.
-Where web notifications are available, opt in to get generic alerts for new
-requests while the window is hidden. Keep the client running. These alerts
+The Direct list labels each conversation with its latest state: working,
+waiting, completed, failed or paused. Where web notifications are available,
+turn on **System alerts** under **Notifications** to get generic alerts for
+new requests while the window is hidden. Keep the client running. These alerts
 are not a background push service.
 
 ## Upgrade
@@ -363,9 +364,8 @@ an active turn. Answers disappear on the other connected devices; a new
 viewer sees outstanding questions, not a replay of past decisions. If a queue
 is paused, check what actually ran before skipping the uncertain entry.
 
-The work overview groups conversations and shells by machine and directory.
 Connection and work status are separate. A disconnected device does not mean
 the task failed. An agent without a recent heartbeat (20 seconds) is marked
 stale. Terminal status comes from optional program reports, not shell output;
 after five minutes without an update the report becomes unknown and no longer
-counts as an active request in this view. Check the terminal itself if unsure.
+counts as an active request. Check the terminal itself if unsure.

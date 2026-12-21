@@ -9,6 +9,7 @@ import { Button } from '../components/ui/button'
 import { usePagedList } from '../lib/use-paged'
 import { cn } from '../lib/utils'
 import { Select } from '../components/ui/select'
+import { SystemAlertsToggle } from '../components/work-overview'
 
 // The plane titles a notification with what it is about; what happened is
 // its type, worded here in the reader's language.
@@ -47,7 +48,8 @@ export default function NotificationsPage() {
             {t('notifications.hint')}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-3">
+          <SystemAlertsToggle />
           <Select
             size="sm"
             value={scope}

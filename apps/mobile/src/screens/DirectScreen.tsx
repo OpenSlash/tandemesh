@@ -3,7 +3,7 @@ import { ActivityIndicator, Alert, FlatList, Pressable, RefreshControl, ScrollVi
 import { Modal } from '../components/Modal'
 import { Screen } from '../components/Screen'
 import { useTheme, type ThemeColors } from '../lib/theme'
-import { TandemeshClient, type Conversation, type DirectTransport, type DirectoryListing, type HistoryEntry, type LiveHost, type Machine, type RuntimeCatalogEntry, type TerminalSession } from '../lib/api'
+import { TandemeshClient, type Conversation, type DirectTransport, type DirectoryListing, type HistoryEntry, type LiveHost, type Machine, type RuntimeCatalogEntry, type TerminalSession, type WorkState } from '../lib/api'
 import { directRuntimes, directSelection, matchingHistory } from '../lib/direct'
 import { ChevronRight, CornerLeftUp, Folder, Square, SquareCheck, SquareTerminal, Plus, RotateCcw } from 'lucide-react-native'
 import { SwipeRow } from '../components/SwipeRow'
@@ -26,6 +26,9 @@ import { closeUnlessTyping } from '../lib/modalBack'
 
 type CreateKind = 'conversation' | 'terminal'
 
+// Work states a row names; working and waiting come with the conversation itself.
+const NOTED = ['input', 'paused', 'completed', 'failed'] as const
+
 /**
  * Direct: live conversations with an agent on one of your machines, across
  * every workspace, since a machine is not one workspace's; and the current
@@ -45,6 +48,7 @@ export function DirectScreen() {
   const [hosts, setHosts] = useState<Machine[]>([])
   const [liveHosts, setLiveHosts] = useState<LiveHost[]>([])
   const [terminals, setTerminals] = useState<TerminalSession[]>([])
+  const [outcomes, setOutcomes] = useState<Map<string, WorkState['state']>>(new Map())
   const [catalog, setCatalog] = useState<RuntimeCatalogEntry[] | null>(null)
   const [kind, setKind] = useState<CreateKind>('conversation')
   const [terminalCLI, setTerminalCLI] = useState('')
@@ -70,17 +74,20 @@ export function DirectScreen() {
 
   const load = async () => {
     try {
-      const [result, machineResult, liveResult, terminalResult] = await Promise.all([
+      const [result, machineResult, liveResult, terminalResult, attention] = await Promise.all([
         client.conversations('all'),
         client.machines(),
         client.liveHosts(),
         // A plane without terminals still lists its conversations.
         supportsTerminal ? client.terminals(workspace.id).catch(() => ({ items: [] as TerminalSession[] })) : { items: [] },
+        // Older planes have no work list; rows then show activity alone.
+        client.attention().catch(() => ({ work: [] as WorkState[] })),
       ])
       setConversations(result.items)
       setHosts(machineResult.items)
       setLiveHosts(liveResult.items)
       setTerminals(terminalResult.items ?? [])
+      setOutcomes(new Map((attention.work ?? []).filter((w) => w.kind === 'conversation').map((w) => [w.id, w.state])))
       setError('')
     } catch (nextError) {
       setError(userFacingError(nextError, t))
@@ -395,7 +402,10 @@ export function DirectScreen() {
                   const recoverable = conversation.status === 'disconnected' && Boolean(conversation.backendSessionId)
                   const live = online && conversation.status === 'active'
                   const activity = live ? conversation.activity : undefined
-                  const statusText =
+                  // What the last turn ended in, or a request beyond an approval.
+                  const outcome = live && !activity ? outcomes.get(conversation.id) : undefined
+                  const noted = NOTED.find((state) => state === outcome)
+                  const statusText = noted ? t(`work.${noted}`) :
                     conversation.status === 'closed'
                       ? t('live.statusClosed')
                       : activity === 'waiting'
@@ -436,7 +446,7 @@ export function DirectScreen() {
                         meta={
                           <>
                             <StatusDot
-                              tone={activity === 'waiting' ? 'warn' : activity === 'working' ? 'busy' : live ? 'ok' : 'off'}
+                              tone={activity === 'waiting' || noted === 'input' || noted === 'paused' ? 'warn' : activity === 'working' ? 'busy' : live ? 'ok' : 'off'}
                             />
                             <MetaText>
                               {[statusText, runtime?.name ?? conversation.runtimeId, conversation.transport && protocolName(conversation.transport), folderName].filter(Boolean).join(' · ')}
