@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { ChevronLeft } from 'lucide-react-native'
 import { useI18n } from '../lib/i18n'
@@ -9,7 +9,7 @@ import { useTheme, type ThemeColors } from '../lib/theme'
  * a centred title, drawn to match the iOS and Android header (navigation/routes.ts).
  */
 /** topInset: the status bar above, which the bar's colour fills as the native header's does. */
-export function StackHeader({ title, onBack, topInset = 0 }: { title: string; onBack: () => void; topInset?: number }) {
+export function StackHeader({ title, onBack, topInset = 0, right }: { title: string; onBack: () => void; topInset?: number; right?: ReactNode }) {
   const { t } = useI18n()
   const { colors } = useTheme()
   const styles = useMemo(() => makeStyles(colors), [colors])
@@ -23,6 +23,7 @@ export function StackHeader({ title, onBack, topInset = 0 }: { title: string; on
           <ChevronLeft size={24} color={colors.fg} strokeWidth={2} />
         </View>
       </Pressable>
+      {right ? <View style={[styles.right, { top: topInset }]}>{right}</View> : null}
     </View>
   )
 }
@@ -41,6 +42,7 @@ const makeStyles = (c: ThemeColors) =>
     // Centred across the whole bar, as the native header does, whatever the back button's width.
     title: { color: c.fg, fontSize: 17, fontWeight: '600', textAlign: 'center', paddingHorizontal: 56 },
     back: { position: 'absolute', left: 8, top: 0, bottom: 0, justifyContent: 'center' },
+    right: { position: 'absolute', right: 8, top: 0, bottom: 0, justifyContent: 'center' },
     // A round button with a soft shadow, like the back button of the iOS 26 header.
     backCircle: {
       width: 40,

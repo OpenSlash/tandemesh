@@ -49,3 +49,20 @@ export function terminalPaste(text: string, lease: number, current: number) {
   if (!text || !lease || lease !== current || pasteIssue(text)) return null
   return { type: 'paste', data: text.replace(/\r\n?/g, '\n'), lease }
 }
+
+export type Modifier = 'ctrl' | 'alt'
+
+/**
+ * Applies a latched Ctrl or Alt to the next typed character, as a hardware
+ * keyboard would: Ctrl folds a letter to its control code, Alt prefixes Esc.
+ * Anything Ctrl cannot fold passes through unchanged.
+ */
+export function withModifier(data: string, modifier: Modifier | null) {
+  if (!modifier || !data) return data
+  if (modifier === 'alt') return `\x1b${data}`
+  if (data.length !== 1) return data
+  if (data === ' ') return '\x00'
+  if (data === '?') return '\x7f'
+  const code = data.toUpperCase().charCodeAt(0)
+  return code >= 64 && code <= 95 ? String.fromCharCode(code & 0x1f) : data
+}

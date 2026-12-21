@@ -1,5 +1,5 @@
 import { parse } from 'acorn'
-import { canOpenTerminal, pageAction, pasteIssue, supportsTerminalView, terminalPaste, terminalURL } from '../src/lib/terminal'
+import { canOpenTerminal, pageAction, pasteIssue, supportsTerminalView, terminalPaste, terminalURL, withModifier } from '../src/lib/terminal'
 import { terminalPage } from '../src/lib/terminalDocument'
 
 test('only show Harmony terminals with a compatible native host', () => {
@@ -57,4 +57,15 @@ test('all offline scripts parse in an ES2019 WebView, including the browser bund
   const scripts = Array.from(terminalPage.html.matchAll(/<script>([\s\S]*?)<\/script>/g), (match) => match[1])
   expect(scripts.length).toBeGreaterThanOrEqual(3)
   for (const script of scripts) parse(script, { ecmaVersion: 2019 })
+})
+
+test('a latched modifier changes only the next typed character', () => {
+  expect(withModifier('c', 'ctrl')).toBe('\x03')
+  expect(withModifier('C', 'ctrl')).toBe('\x03')
+  expect(withModifier('[', 'ctrl')).toBe('\x1b')
+  expect(withModifier(' ', 'ctrl')).toBe('\x00')
+  expect(withModifier('1', 'ctrl')).toBe('1')
+  expect(withModifier('ab', 'ctrl')).toBe('ab')
+  expect(withModifier('b', 'alt')).toBe('\x1bb')
+  expect(withModifier('x', null)).toBe('x')
 })

@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ActivityIndicator, Linking, StyleSheet, View } from 'react-native'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { ActivityIndicator, Linking, Platform, StyleSheet, View } from 'react-native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
-import { NavigationContainer, DarkTheme, DefaultTheme, useIsFocused } from '@react-navigation/native'
-import { createNativeStackNavigator } from '@react-navigation/native-stack'
+import { NavigationContainer, DarkTheme, DefaultTheme, useIsFocused, useNavigation } from '@react-navigation/native'
+import { createNativeStackNavigator, type NativeStackNavigationProp } from '@react-navigation/native-stack'
 import { PairManualScreen, PairStartScreen, PairTailnetScreen } from './screens/PairScreen'
 import { PairingProvider } from './lib/PairingContext'
 import { stackOptions } from './navigation/routes'
@@ -16,6 +16,9 @@ import { GroupScreen } from './screens/GroupScreen'
 import { useTopInset } from './components/Screen'
 import { useTerminalHeader } from './navigation/useTerminalHeader'
 import { TerminalScreen } from './screens/TerminalScreen'
+import { TerminalHeader, type TerminalHeaderState } from './lib/TerminalHeader'
+import { TerminalHeaderActions } from './components/TerminalHeaderActions'
+import { terminalHeaderItems } from './navigation/terminalHeaderItems'
 import { ConversationScreen } from './screens/ConversationScreen'
 import { withNativeRouter } from './navigation/native-router'
 import { parsePairingLink } from './lib/api'
@@ -48,10 +51,19 @@ const Terminal = withNativeRouter(function NativeTerminal() {
   const focused = useIsFocused()
   const hidden = useTerminalHeader(focused)
   const top = useTopInset()
+  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList, 'Terminal'>>()
+  // The terminal's controls sit in the header, level with the back button: native bar items on iOS.
+  const [header, setHeader] = useState<TerminalHeaderState | null>(null)
+  useLayoutEffect(() => {
+    if (Platform.OS === 'ios') navigation.setOptions({ unstable_headerRightItems: header ? () => terminalHeaderItems(header) : undefined })
+    else navigation.setOptions({ headerRight: header ? () => <TerminalHeaderActions header={header} /> : undefined })
+  }, [navigation, header])
   return (
-    <View style={{ flex: 1, paddingTop: hidden ? top : 0 }}>
-      <TerminalScreen focused={focused} />
-    </View>
+    <TerminalHeader.Provider value={setHeader}>
+      <View style={{ flex: 1, paddingTop: hidden ? top : 0 }}>
+        <TerminalScreen focused={focused} />
+      </View>
+    </TerminalHeader.Provider>
   )
 }, { full: true })
 const Conversation = withNativeRouter(ConversationScreen)

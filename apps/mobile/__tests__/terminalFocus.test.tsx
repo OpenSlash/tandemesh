@@ -1,4 +1,4 @@
-import { AppState, Keyboard, KeyboardAvoidingView, Platform, ScrollView, type AppStateStatus } from 'react-native'
+import { AppState, Keyboard, KeyboardAvoidingView, Platform, type AppStateStatus } from 'react-native'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { WebView } from 'react-native-webview'
 import { showTerminalKeyboard } from '../src/lib/device'
@@ -7,6 +7,9 @@ import { TerminalPanel } from '../src/components/TerminalPanel'
 jest.mock('../src/lib/device', () => ({ showTerminalKeyboard: jest.fn() }))
 jest.mock('react-native-webview', () => ({ WebView: 'WebView' }))
 jest.mock('../src/components/Button', () => ({ Button: 'Button' }))
+// Icons render as plain elements named after themselves.
+jest.mock('lucide-react-native', () => new Proxy({}, { get: (_target, name) => name }))
+jest.mock('../src/components/HostIcons', () => ({ StatusDot: 'StatusDot' }))
 jest.mock('../src/components/TerminalText', () => ({ TerminalText: 'TerminalText' }))
 jest.mock('../src/lib/i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
 jest.mock('../src/lib/theme', () => ({ useTheme: () => ({ colors: {} }) }))
@@ -165,12 +168,11 @@ test('the first iOS keyboard press requests native focus before DOM focus', () =
   expect(sockets[0].send).not.toHaveBeenCalled()
 })
 
-test('Enter stays outside the scrolling strip and cannot use a stale grant', () => {
+test('Enter cannot use a stale grant', () => {
   act(() => { view = create(panel(true)) })
   act(() => page({ type: 'ready' }))
   act(() => sockets[0].receive({ type: 'control', lease: 3 }))
   const enter = view.root.findByProps({ label: 'Enter' }).props.onPress
-  for (const strip of view.root.findAllByType(ScrollView)) expect(strip.findAllByProps({ label: 'Enter' })).toHaveLength(0)
   act(() => enter())
   expect(sockets[0].send).toHaveBeenCalledWith(JSON.stringify({ type: 'input', lease: 3, data: '\r' }))
   act(() => sockets[0].receive({ type: 'control', lease: 0 }))
@@ -239,7 +241,7 @@ test('HarmonyOS keeps the key strip in the padded panel and renews focus after k
   }
 })
 
-test('a short Android panel merges controls into the key strip without replacing the terminal', () => {
+test('a short Android panel tightens the key strip without replacing the terminal', () => {
   const old = Object.getOwnPropertyDescriptor(Platform, 'OS')!
   Object.defineProperty(Platform, 'OS', { configurable: true, value: 'android' })
   try {
@@ -252,19 +254,15 @@ test('a short Android panel merges controls into the key strip without replacing
       view.root.findByType(KeyboardAvoidingView).props.onLayout({ nativeEvent: { layout: { height } } })
     })
     resize(270)
-    expect(view.root.findAllByType(ScrollView)).toHaveLength(2)
     resize(104)
     expect(injectJavaScript).toHaveBeenLastCalledWith(expect.stringContaining('"compact","enabled":true'))
-    const strip = view.root.findByType(ScrollView)
-    expect(strip.findByProps({ label: 'terminal.release' })).toBeDefined()
-    expect(strip.findByProps({ label: 'Esc' })).toBeDefined()
-    expect(strip.findAllByProps({ label: 'Enter' })).toHaveLength(0)
+    expect(view.root.findByProps({ label: 'terminal.release' })).toBeDefined()
+    expect(view.root.findByProps({ label: 'Esc' })).toBeDefined()
     act(() => view.root.findByProps({ label: 'Enter' }).props.onPress())
     expect(sockets[0].send).toHaveBeenCalledWith(JSON.stringify({ type: 'input', lease: 7, data: '\r' }))
     expect(view.root.findByType(WebView)).toBe(web)
     resize(270)
     expect(injectJavaScript).toHaveBeenLastCalledWith(expect.stringContaining('"compact","enabled":false'))
-    expect(view.root.findAllByType(ScrollView)).toHaveLength(2)
     expect(view.root.findByType(WebView)).toBe(web)
     expect(sockets).toHaveLength(1)
     resize(104)
@@ -274,4 +272,30 @@ test('a short Android panel merges controls into the key strip without replacing
   } finally {
     Object.defineProperty(Platform, 'OS', old)
   }
+})
+
+test('a latched Ctrl changes the next typed character only', () => {
+  act(() => { view = create(panel(true)) })
+  act(() => page({ type: 'ready' }))
+  act(() => sockets[0].receive({ type: 'control', lease: 4 }))
+  act(() => view.root.findByProps({ label: 'Ctrl' }).props.onPress())
+  act(() => page({ type: 'input', lease: 4, data: 'c' }))
+  act(() => page({ type: 'input', lease: 4, data: 'c' }))
+  expect(sockets[0].send.mock.calls.map(([frame]) => JSON.parse(frame).data)).toEqual(['\x03', 'c'])
+})
+
+test('less frequent actions open from the command button', () => {
+  const injectJavaScript = jest.fn()
+  act(() => { view = create(panel(true), { createNodeMock: () => ({ injectJavaScript }) }) })
+  act(() => page({ type: 'ready' }))
+  act(() => sockets[0].receive({ type: 'control', lease: 2 }))
+  expect(view.root.findAllByProps({ accessibilityLabel: 'terminal.zoomIn' })).toHaveLength(0)
+  act(() => view.root.findByProps({ label: 'terminal.more' }).props.onPress())
+  const zoom = view.root.findByProps({ accessibilityLabel: 'terminal.zoomIn', accessibilityRole: 'button' })
+  act(() => zoom.props.onPress())
+  expect(injectJavaScript).toHaveBeenLastCalledWith(expect.stringContaining('"zoom","delta":1'))
+  // Text size changes step by step, so the menu stays open; other choices close it.
+  act(() => view.root.findByProps({ accessibilityLabel: 'terminal.copy', accessibilityRole: 'button' }).props.onPress())
+  expect(injectJavaScript).toHaveBeenLastCalledWith(expect.stringContaining('"type":"copy"'))
+  expect(view.root.findAllByProps({ accessibilityLabel: 'terminal.zoomIn' })).toHaveLength(0)
 })

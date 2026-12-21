@@ -117,6 +117,14 @@ window.receive = frame => {
       sizes[viewport] = Math.max(8, Math.min(26, sizes[viewport] + frame.delta));
       term.options.fontSize = sizes[viewport];
       layout(); break;
+    case 'theme':
+      // The app's light or dark palette; on a light one xterm raises the contrast of text that would vanish.
+      term.options.theme = frame.theme;
+      term.options.minimumContrastRatio = frame.contrast || 1;
+      document.documentElement.style.background = frame.theme.background;
+      document.body.style.background = frame.theme.background;
+      document.getElementById('screen').style.background = frame.theme.background;
+      break;
   }
 };
 new ResizeObserver(layout).observe(document.body);
