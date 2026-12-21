@@ -71,3 +71,26 @@ func TestConversationTranscriptUsesRuntimeSessionID(t *testing.T) {
 		t.Fatalf("status %d body %s", rec.Code, rec.Body.String())
 	}
 }
+
+// Resume hands the bridge the agent's own thread id, not the bridge session
+// id the frames carried, so Codex reopens the same thread.
+func TestResumeNativeConversationUsesRuntimeSessionID(t *testing.T) {
+	srv, st := liveTranscript(t)
+	now := time.Now()
+	if err := st.CreateConversation(t.Context(), &domain.Conversation{ID: "conv-native", WorkspaceID: "ws_default", Title: "n", Provider: "codex", Transport: "native", BackendSessionID: "bridge-1", Status: "disconnected", CreatedAt: now, UpdatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetConversationRuntimeSession(t.Context(), "conv-native", "thread-1"); err != nil {
+		t.Fatal(err)
+	}
+	rctx := chi.NewRouteContext()
+	rctx.URLParams.Add("id", "conv-native")
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/conversations/conv-native/resume", nil)
+	req = req.WithContext(context.WithValue(req.Context(), chi.RouteCtxKey, rctx))
+	// No machine is bound, so the start fails after the binding is saved.
+	srv.resumeConversation(httptest.NewRecorder(), req)
+	conversation, err := st.GetConversation(t.Context(), "conv-native")
+	if err != nil || conversation.BackendSessionID != "thread-1" {
+		t.Fatalf("resume id = %+v, %v", conversation, err)
+	}
+}
