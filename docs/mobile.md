@@ -226,9 +226,9 @@ from a supported device.
 
 ### Return to work
 
-Open **Needs You** to see waiting requests or switch to **Work overview**
-for Direct conversations and terminals by machine and folder. Tap a row to
-open the original work. To answer a request held by another device, take
+Open **Needs You** to see waiting requests. Tap a row to open the original
+work. The Direct list shows each conversation's state, such as working,
+waiting, completed or failed. To answer a request held by another device, take
 control first. This does not interrupt the agent. The badge and list update
 while the app is open; no system push service is required.
 

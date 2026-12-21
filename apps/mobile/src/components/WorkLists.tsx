@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactElement } from 'react'
 import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native'
-import { ASSISTANT_ROLE, TandemeshClient, type Agent, type AgentSession, type Group, type AttentionItem, type WorkState, type InboxState, type Machine, type Run, type Task } from '../lib/api'
+import { ASSISTANT_ROLE, TandemeshClient, type Agent, type AgentSession, type Group, type AttentionItem, type InboxState, type Machine, type Run, type Task } from '../lib/api'
 import { useAgentName } from '../lib/useAgentName'
 import { useBadges } from '../lib/useBadges'
 import { userFacingError } from '../lib/errors'
@@ -406,22 +406,14 @@ export function AttentionList() {
   const { needsYou } = useBadges()
   const workspaceName = useWorkspaceName()
   const [client] = useState(() => new TandemeshClient(host, token))
-  const [overview, setOverview] = useState(false)
-  const load = useCallback(async () => {
-    const result = await client.attention()
-    return overview ? result.work ?? [] : result.items ?? []
-  }, [client, overview, needsYou]) // eslint-disable-line react-hooks/exhaustive-deps
-  const state = useList<AttentionItem | WorkState>(load)
+  const load = useCallback(async () => (await client.attention()).items ?? [], [client, needsYou]) // eslint-disable-line react-hooks/exhaustive-deps
+  const state = useList<AttentionItem>(load)
   return <>
-    <FilterChips items={[
-      { key: 'attention', label: t('sessions.filterNeedsYou'), count: needsYou },
-      { key: 'work', label: t('work.title') },
-    ]} value={overview ? 'work' : 'attention'} onChange={key => setOverview(key === 'work')} />
     <ListView
       state={state}
       empty={t('attention.empty')}
-      keyOf={item => 'reason' in item ? `${item.reason}:${item.ref}` : `${item.kind}:${item.id}`}
-      render={item => 'reason' in item ? (
+      keyOf={item => `${item.reason}:${item.ref}`}
+      render={item => (
         <Row title={item.title} onPress={() => {
           if (item.conversationId) router.navigate('Conversation', { id: item.conversationId })
           else if (item.terminalId) router.navigate('Terminal', { id: item.terminalId, workspaceId: item.workspaceId })
@@ -430,13 +422,6 @@ export function AttentionList() {
         }} meta={<>
           <AttentionTag reason={item.reason} />
           <MetaText>{[workspaceName(item.workspaceId), shortTime(item.since)].filter(Boolean).join(' · ')}</MetaText>
-        </>} />
-      ) : (
-        <Row title={item.title || item.id} onPress={() => item.kind === 'terminal'
-          ? router.navigate('Terminal', { id: item.id, workspaceId: item.workspaceId })
-          : router.navigate('Conversation', { id: item.id })} meta={<>
-          <MetaText>{[t(`work.${item.state}`), !item.online && t('work.offline'), item.stale && t('work.stale'), item.source, shortTime(item.updatedAt)].filter(Boolean).join(' · ')}</MetaText>
-          <MetaText>{[workspaceName(item.workspaceId), item.machineId, item.folder].filter(Boolean).join(' · ')}</MetaText>
         </>} />
       )}
     />
