@@ -3,9 +3,9 @@ import { ActivityIndicator, Alert, FlatList, Pressable, RefreshControl, ScrollVi
 import { Modal } from '../components/Modal'
 import { Screen } from '../components/Screen'
 import { useTheme, type ThemeColors } from '../lib/theme'
-import { TandemeshClient, type Conversation, type DirectTransport, type DirectoryListing, type HistoryEntry, type LiveHost, type Machine } from '../lib/api'
+import { TandemeshClient, type Conversation, type DirectTransport, type DirectoryListing, type HistoryEntry, type LiveHost, type Machine, type RuntimeCatalogEntry, type TerminalSession } from '../lib/api'
 import { directRuntimes, directSelection, matchingHistory } from '../lib/direct'
-import { Check, ChevronDown, ChevronRight, Square, SquareCheck, SquareTerminal, Plus, RotateCcw } from 'lucide-react-native'
+import { ChevronRight, CornerLeftUp, Folder, Square, SquareCheck, SquareTerminal, Plus, RotateCcw } from 'lucide-react-native'
 import { SwipeRow } from '../components/SwipeRow'
 import { useSession } from '../lib/SessionContext'
 import { useWorkspace } from '../lib/WorkspaceContext'
@@ -13,17 +13,23 @@ import { useI18n } from '../lib/i18n'
 import { userFacingError } from '../lib/errors'
 import { useRouter } from '../lib/RouterContext'
 import { Button } from '../components/Button'
-import { useStatusLabel } from '../components/Status'
 import { IconButton, TopBar } from '../components/TopBar'
 import { MetaText, Row, SectionHeader } from '../components/Row'
-import { OsIcon, RuntimeIcon, StatusDot } from '../components/HostIcons'
+import { MachineSelect, OsIcon, registryIds, RuntimeIcon, RuntimeSelect, StatusDot } from '../components/HostIcons'
+import { Picker } from '../components/Picker'
+import { terminalStateLabels, terminalTone } from '../components/TerminalRow'
 import { TerminalSupport } from '../lib/TerminalSupport'
+import { canOpenTerminal, terminalEnded } from '../lib/terminal'
+import { terminalCLIs, terminalSummary } from '../lib/terminalList'
 import { DIALOG_WIDTH } from '../lib/layout'
 import { closeUnlessTyping } from '../lib/modalBack'
 
+type CreateKind = 'conversation' | 'terminal'
+
 /**
  * Direct: live conversations with an agent on one of your machines, across
- * every workspace, since a machine is not one workspace's.
+ * every workspace, since a machine is not one workspace's; and the current
+ * workspace's terminals on the same machines, as the desktop lists them.
  */
 export function DirectScreen() {
   const supportsTerminal = useContext(TerminalSupport)
@@ -33,12 +39,15 @@ export function DirectScreen() {
   const { t } = useI18n()
   const router = useRouter()
   const { colors } = useTheme()
-  const statusLabel = useStatusLabel()
   const styles = useMemo(() => makeStyles(colors), [colors])
   const [client] = useState(() => new TandemeshClient(host, token))
   const [conversations, setConversations] = useState<Conversation[]>([])
   const [hosts, setHosts] = useState<Machine[]>([])
   const [liveHosts, setLiveHosts] = useState<LiveHost[]>([])
+  const [terminals, setTerminals] = useState<TerminalSession[]>([])
+  const [catalog, setCatalog] = useState<RuntimeCatalogEntry[] | null>(null)
+  const [kind, setKind] = useState<CreateKind>('conversation')
+  const [terminalCLI, setTerminalCLI] = useState('')
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState('')
@@ -50,7 +59,6 @@ export function DirectScreen() {
   const [runtimeId, setRuntimeId] = useState('')
   const [transport, setTransport] = useState<DirectTransport | 'auto'>('auto')
   const folderRequest = useRef(0)
-  const [runtimeOpen, setRuntimeOpen] = useState(false)
   const [title, setTitle] = useState('')
   const [isolated, setIsolated] = useState(false)
   const [cwd, setCwd] = useState('')
@@ -62,14 +70,17 @@ export function DirectScreen() {
 
   const load = async () => {
     try {
-      const [result, machineResult, liveResult] = await Promise.all([
+      const [result, machineResult, liveResult, terminalResult] = await Promise.all([
         client.conversations('all'),
         client.machines(),
         client.liveHosts(),
+        // A plane without terminals still lists its conversations.
+        supportsTerminal ? client.terminals(workspace.id).catch(() => ({ items: [] as TerminalSession[] })) : { items: [] },
       ])
       setConversations(result.items)
       setHosts(machineResult.items)
       setLiveHosts(liveResult.items)
+      setTerminals(terminalResult.items ?? [])
       setError('')
     } catch (nextError) {
       setError(userFacingError(nextError, t))
@@ -86,7 +97,17 @@ export function DirectScreen() {
     const timer = setInterval(() => void load(), 5000)
     return () => clearInterval(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [client])
+  }, [client, workspace.id])
+
+  // Which CLIs a terminal can start; only the terminal tab needs them, and a shell never waits on them.
+  useEffect(() => {
+    if (!createOpen || kind !== 'terminal' || catalog) return
+    let stopped = false
+    client.runtimeCatalog()
+      .then((data) => { if (!stopped) setCatalog(data.items ?? []) })
+      .catch(() => { if (!stopped) setCatalog([]) })
+    return () => { stopped = true }
+  }, [client, createOpen, kind, catalog])
 
   const selectMachine = (machine?: Machine) => {
     folderRequest.current++
@@ -95,18 +116,31 @@ export function DirectScreen() {
     setMachineId(machine?.id ?? '')
     setRuntimeId(directRuntimes(machine)[0]?.id ?? '')
     setTransport('auto')
-    setRuntimeOpen(false)
+    setTerminalCLI('')
     setIsolated(false)
     setCwd('')
     setFolder(null)
     setHistoryItems([])
   }
 
-  const machines = hosts.filter((machine) => machine.status === 'online' && directRuntimes(machine).length > 0)
-  const openCreate = () => {
-    selectMachine(machines[0])
+  const eligibleFor = (next: CreateKind) => hosts.filter((machine) =>
+    next === 'terminal' ? canOpenTerminal(machine) : machine.status === 'online' && directRuntimes(machine).length > 0)
+  const machines = eligibleFor(kind)
+  /** Opens the new-item dialog, on a given machine and folder when they can take it. */
+  const openCreate = (next: CreateKind, preset?: { machineId: string; cwd?: string }) => {
+    const eligible = eligibleFor(next)
+    setKind(next)
+    selectMachine(eligible.find((machine) => machine.id === preset?.machineId) ?? eligible[0])
+    if (preset?.cwd && eligible.some((machine) => machine.id === preset.machineId)) setCwd(preset.cwd)
     setCreateOpen(true)
   }
+  const switchKind = (next: CreateKind) => {
+    if (next === kind) return
+    const eligible = eligibleFor(next)
+    setKind(next)
+    if (!eligible.some((machine) => machine.id === machineId)) selectMachine(eligible[0])
+  }
+  const runtimeRegistry = useMemo(() => registryIds(hosts), [hosts])
 
   const selectedMachine = machines.find((machine) => machine.id === machineId)
   const runtimeOptions = directRuntimes(selectedMachine)
@@ -119,6 +153,8 @@ export function DirectScreen() {
   const canImport = !((runtimeId === 'codex' || runtimeId === 'claude') && resolved === 'acp') &&
     !(resolved === 'acp' && selectedRuntime?.loadSession === false)
   const protocolName = (mode: DirectTransport) => t(mode === 'native' ? 'live.native' : 'live.acp')
+  const programs = terminalCLIs(selectedMachine, catalog ?? [])
+  const program = programs.find((item) => item.id === terminalCLI)
 
   const startConversation = (body: { title: string; cwd: string; runtimeId: string; backendSessionId?: string }) =>
     client.openConversation({
@@ -143,6 +179,41 @@ export function DirectScreen() {
     } finally {
       setCreating(false)
     }
+  }
+
+  const createTerminal = async () => {
+    if (!selectedMachine || (terminalCLI && !program)) return
+    setCreating(true)
+    try {
+      const terminal = await client.createTerminal(workspace.id, machineId, cwd.trim(), program?.shell)
+      setCreateOpen(false)
+      router.navigate('Terminal', { id: terminal.id, workspaceId: terminal.workspaceId, created: '1' })
+      await load()
+    } catch (nextError) {
+      const message = userFacingError(nextError, t)
+      setError(message)
+      Alert.alert(t('live.startFailed'), message)
+    } finally {
+      setCreating(false)
+    }
+  }
+
+  const closeTerminal = (terminal: TerminalSession) => {
+    Alert.alert(t('live.closeTerminal'), t('terminal.confirmClose'), [
+      { text: t('common.cancel'), style: 'cancel' },
+      {
+        text: t('terminal.close'),
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await client.closeTerminal(terminal.id)
+            await load()
+          } catch (nextError) {
+            setError(userFacingError(nextError, t))
+          }
+        },
+      },
+    ])
   }
 
   const openFolder = async (path: string) => {
@@ -253,29 +324,32 @@ export function DirectScreen() {
     }
   }
 
+  // As the desktop: running terminals sit with their machine's conversations; a terminal of
+  // an agent session is listed with that session until it is archived.
   const groups = useMemo(() => {
-    const map = new Map<string, Conversation[]>()
-    for (const conversation of conversations) {
-      const key = conversation.machineId || '-'
-      map.set(key, [...(map.get(key) ?? []), conversation])
+    const map = new Map<string, { conversations: Conversation[]; terminals: TerminalSession[] }>()
+    const group = (key: string) => {
+      const found = map.get(key) ?? { conversations: [], terminals: [] }
+      map.set(key, found)
+      return found
+    }
+    for (const conversation of conversations) group(conversation.machineId || '-').conversations.push(conversation)
+    for (const terminal of terminals) {
+      if ((!terminal.agentSessionId || terminal.sessionArchived) && !terminalEnded(terminal)) group(terminal.machineId || '-').terminals.push(terminal)
     }
     return [...map.entries()]
-  }, [conversations])
+  }, [conversations, terminals])
+  const openTerminal = (terminal: TerminalSession) =>
+    router.navigate('Terminal', { id: terminal.id, workspaceId: terminal.workspaceId })
+  const folderOf = (path?: string) => path?.split(/[\\/]/).filter(Boolean).pop()
 
   return (
     <Screen>
       <TopBar
         actions={
-          <>
-            {supportsTerminal && (
-              <IconButton label={t('terminal.title')} onPress={() => router.navigate('Terminal')}>
-                <SquareTerminal size={20} color={colors.fgSoft} strokeWidth={1.8} />
-              </IconButton>
-            )}
-            <IconButton label={t('live.start')} onPress={openCreate}>
-              <Plus size={21} color={colors.fgSoft} strokeWidth={1.8} />
-            </IconButton>
-          </>
+          <IconButton label={t('live.newTitle')} onPress={() => openCreate('conversation')}>
+            <Plus size={21} color={colors.fgSoft} strokeWidth={1.8} />
+          </IconButton>
         }
       >
         <View style={styles.titleWrap}>
@@ -302,7 +376,7 @@ export function DirectScreen() {
               }}
             />
           }
-          renderItem={({ item: [groupMachineId, items] }) => {
+          renderItem={({ item: [groupMachineId, { conversations: items, terminals: groupTerminals }] }) => {
             const machine = hosts.find((entry) => entry.id === groupMachineId)
             return (
               <View>
@@ -333,7 +407,7 @@ export function DirectScreen() {
                             : recoverable
                               ? t('live.statusRecoverable')
                               : t('live.statusOffline')
-                  const folderName = conversation.cwd?.split(/[\\/]/).filter(Boolean).pop()
+                  const folderName = folderOf(conversation.cwd)
                   return (
                     <SwipeRow
                       key={conversation.id}
@@ -341,9 +415,7 @@ export function DirectScreen() {
                         ...(supportsTerminal && conversation.machineId ? [{
                           label: t('terminal.title'),
                           color: colors.info,
-                          onPress: () => router.navigate('Terminal', {
-                            machineId: conversation.machineId, cwd: conversation.cwd ?? '', workspaceId: conversation.workspaceId,
-                          }),
+                          onPress: () => openCreate('terminal', { machineId: conversation.machineId, cwd: conversation.cwd }),
                         }] : []),
                         recoverable
                           ? { label: t('live.resume'), color: colors.info, onPress: () => void openConversation(conversation) }
@@ -384,6 +456,30 @@ export function DirectScreen() {
                     </SwipeRow>
                   )
                 })}
+                {groupTerminals.map((terminal) => {
+                  const { title: terminalTitle, state } = terminalSummary(terminal)
+                  return (
+                    <SwipeRow
+                      key={terminal.id}
+                      actions={[{ label: t('terminal.close'), color: colors.err, onPress: () => closeTerminal(terminal) }]}
+                    >
+                      <Row
+                        title={terminalTitle || t('terminal.shell')}
+                        onPress={() => openTerminal(terminal)}
+                        leading={<SquareTerminal size={16} color={colors.fgSoft} strokeWidth={1.8} />}
+                        meta={
+                          <>
+                            <StatusDot tone={terminalTone(state)} />
+                            <MetaText>
+                              {[t(terminalStateLabels[state]), t('terminal.title'), folderOf(terminal.cwd) || t('live.defaultFolder')].join(' · ')}
+                            </MetaText>
+                          </>
+                        }
+                        trailing={<ChevronRight color={colors.faint} size={15} />}
+                      />
+                    </SwipeRow>
+                  )
+                })}
               </View>
             )
           }}
@@ -395,137 +491,166 @@ export function DirectScreen() {
         />
       )}
 
-      <Modal visible={createOpen} transparent animationType="fade" onRequestClose={closeUnlessTyping(() => { setCreateOpen(false); setRuntimeOpen(false) })}>
+      <Modal visible={createOpen} transparent animationType="fade" onRequestClose={closeUnlessTyping(() => setCreateOpen(false))}>
         <Pressable
           accessible={false}
           style={styles.backdrop}
           onPress={() => setCreateOpen(false)}
           onAccessibilityEscape={() => setCreateOpen(false)}
         >
-          <View style={styles.dialog}>
-            <Text style={styles.dialogTitle}>{t('live.newTitle')}</Text>
-            {/* Scrolls when hosts and runtimes outgrow a short window, such as a phone on its side. */}
+          {/* Taps inside the dialog must not reach the backdrop and close it. */}
+          <Pressable accessible={false} style={styles.dialog} onPress={() => {}}>
+            <Text style={styles.dialogTitle}>{kind === 'terminal' ? t('terminal.create') : t('live.newTitle')}</Text>
+            {supportsTerminal && (
+              <View style={styles.tabs} accessibilityRole="tablist">
+                {(['conversation', 'terminal'] as const).map((tab) => (
+                  <Pressable
+                    key={tab}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: tab === kind }}
+                    disabled={creating}
+                    style={[styles.tab, tab === kind && styles.tabActive]}
+                    onPress={() => switchKind(tab)}
+                  >
+                    {tab === 'terminal'
+                      ? <SquareTerminal size={14} color={tab === kind ? colors.fg : colors.muted} strokeWidth={1.8} />
+                      : <Plus size={14} color={tab === kind ? colors.fg : colors.muted} strokeWidth={1.8} />}
+                    <Text style={[styles.tabText, tab === kind && styles.tabTextActive]}>
+                      {tab === 'terminal' ? t('terminal.title') : t('live.kindConversation')}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            )}
+            {/* Scrolls when the open lists outgrow a short window, such as a phone on its side. */}
             <ScrollView style={styles.dialogBody} contentContainerStyle={styles.dialogBodyContent} keyboardShouldPersistTaps="handled">
               <Text style={styles.sectionLabel}>{t('live.hostLabel')}</Text>
-              {!machines.length && <Text style={styles.warn}>{t('live.noHost')}</Text>}
-              {machines.map((machine) => (
-                <Pressable
-                  key={machine.id}
-                  style={[styles.agentRow, machine.id === machineId && styles.agentActive]}
-                  accessibilityRole="radio"
-                  accessibilityState={{ checked: machine.id === machineId, selected: machine.id === machineId }}
-                  onPress={() => selectMachine(machine)}
-                >
-                  <Text style={styles.agentName}>{machine.name}</Text>
-                  <Text style={styles.agentMeta}>{statusLabel(machine.status)}</Text>
-                </Pressable>
-              ))}
-              <Text style={styles.sectionLabel}>{t('live.runtimeLabel')}</Text>
-              <Pressable style={styles.dropdown} onPress={() => setRuntimeOpen((open) => !open)}>
-                <View style={styles.fill}>
-                  <Text style={styles.agentName}>{selectedRuntime?.name ?? t('live.selectRuntime')}</Text>
-                  <Text style={styles.agentMeta}>
-                    {selectedRuntime ? selectedRuntime.version || selectedRuntime.id : t('live.selectRuntime')}
-                  </Text>
-                </View>
-                <ChevronDown color={colors.muted} size={17} />
-              </Pressable>
-              {runtimeOpen && (
-                <View style={styles.dropdownMenu}>
-                  {runtimeOptions.map((runtime) => (
-                    <Pressable
-                      key={runtime.id}
-                      style={[styles.dropdownItem, runtime.id === runtimeId && styles.dropdownItemActive]}
-                      accessibilityRole="radio"
-                      accessibilityState={{ checked: runtime.id === runtimeId, selected: runtime.id === runtimeId }}
-                      onPress={() => {
-                        setTransport('auto')
-                        setRuntimeId(runtime.id)
-                        setRuntimeOpen(false)
-                      }}
-                    >
-                      <View style={styles.fill}>
-                        <Text style={styles.agentName}>{runtime.name}</Text>
-                        <Text style={styles.agentMeta}>{runtime.version || runtime.id}</Text>
-                      </View>
-                      {runtime.id === runtimeId ? <Check color={colors.accent} size={16} /> : null}
-                    </Pressable>
-                  ))}
-                  {runtimeOptions.length === 0 ? (
-                    <Text style={styles.warn}>{t('live.noRuntimes')}</Text>
-                  ) : null}
-                </View>
+              {machines.length === 0 ? (
+                <Text style={styles.warn}>{t('live.noHost')}</Text>
+              ) : (
+                <MachineSelect machines={machines} value={machineId} label={t('live.hostLabel')}
+                  onChange={(value) => selectMachine(machines.find((machine) => machine.id === value))} />
               )}
-              {protocols.length > 0 && (
+              {kind === 'conversation' ? (
                 <>
-                  <Text style={styles.sectionLabel}>{t('live.protocol')}</Text>
-                  <View style={styles.protocols}>
-                    {(['auto', ...protocols] as const).map((mode) => (
-                      <Pressable key={mode} style={[styles.agentRow, mode === selectedMode && styles.agentActive]}
-                        accessibilityRole="radio" accessibilityState={{ checked: mode === selectedMode, selected: mode === selectedMode }}
-                        onPress={() => setTransport(mode)}>
-                        <Text style={styles.agentName}>
-                          {mode === 'auto' ? `${t('live.auto')} · ${protocolName(protocols[0])}` : protocolName(mode)}
-                        </Text>
-                      </Pressable>
-                    ))}
-                  </View>
-                  {resolved === 'acp' && (
-                    <Text style={styles.agentMeta}>{t(selectedRuntime?.loadSession == null
-                      ? 'live.resumeUnknown' : selectedRuntime.loadSession ? 'live.resumable' : 'live.notResumable')}</Text>
+                  <Text style={styles.sectionLabel}>{t('live.runtimeLabel')}</Text>
+                  <RuntimeSelect
+                    runtimes={runtimeOptions.map((runtime) => ({
+                      id: runtime.id, name: runtime.name, registryId: runtime.registryId, hint: runtime.version,
+                    }))}
+                    value={runtimeId}
+                    label={t('live.runtimeLabel')}
+                    onChange={(value) => {
+                      setTransport('auto')
+                      setRuntimeId(value)
+                    }}
+                  />
+                  {protocols.length > 0 && (
+                    <>
+                      <Text style={styles.sectionLabel}>{t('live.protocol')}</Text>
+                      <View style={styles.protocols}>
+                        {(['auto', ...protocols] as const).map((mode) => (
+                          <Button
+                            key={mode}
+                            size="sm"
+                            variant={mode === selectedMode ? 'primary' : 'ghost'}
+                            label={mode === 'auto' ? `${t('live.auto')} · ${protocolName(protocols[0])}` : protocolName(mode)}
+                            onPress={() => setTransport(mode)}
+                          />
+                        ))}
+                      </View>
+                      {resolved === 'acp' && (
+                        <Text style={styles.agentMeta}>{t(selectedRuntime?.loadSession == null
+                          ? 'live.resumeUnknown' : selectedRuntime.loadSession ? 'live.resumable' : 'live.notResumable')}</Text>
+                      )}
+                    </>
                   )}
+                  <TextInput
+                    value={title}
+                    onChangeText={setTitle}
+                    placeholder={t('live.hostName')}
+                    placeholderTextColor={colors.muted}
+                    style={styles.input}
+                  />
                 </>
-              )}
-              <TextInput
-                value={title}
-                onChangeText={setTitle}
-                placeholder={t('live.hostName')}
-                placeholderTextColor={colors.muted}
-                style={styles.input}
-              />
-              <Pressable style={styles.folderButton} onPress={() => void openFolder(cwd)}>
-                <Text style={styles.folderLabel}>{t('live.chooseFolder')}</Text>
-                <Text style={styles.folderPath} numberOfLines={1}>
-                  {cwd || t('live.selectFolder')}
+              ) : programs.length > 0 || terminalCLI ? (
+                <>
+                  <Text style={styles.sectionLabel}>{t('live.terminalProgram')}</Text>
+                  <Picker
+                    value={terminalCLI}
+                    label={t('live.terminalProgram')}
+                    options={[
+                      { value: '', label: t('terminal.shell'), icon: <SquareTerminal size={15} color={colors.fg} strokeWidth={1.8} /> },
+                      ...programs.map(({ id, name, shell }) => ({
+                        value: id, label: name, hint: shell,
+                        icon: <RuntimeIcon registryId={runtimeRegistry.get(id)} name={name || id} size={15} />,
+                      })),
+                    ]}
+                    onChange={setTerminalCLI}
+                  />
+                </>
+              ) : null}
+              <Pressable style={[styles.folderButton, !selectedMachine && styles.disabled]} disabled={!selectedMachine}
+                onPress={() => void openFolder(cwd)}>
+                <Folder size={14} color={colors.muted} strokeWidth={1.8} />
+                <Text style={[styles.folderPath, !cwd && styles.placeholder]} numberOfLines={1}>
+                  {cwd || t('live.chooseFolder')}
                 </Text>
               </Pressable>
-              <Pressable
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked: isolated }}
-                disabled={creating}
-                style={styles.folderButton}
-                onPress={() => setIsolated(value => !value)}
-              >
-                <View style={styles.checkRow}>
-                  {isolated ? <SquareCheck color={colors.accent} size={16} /> : <Square color={colors.muted} size={16} />}
-                  <Text style={[styles.folderPath, { marginTop: 0 }]}>{t('live.worktree')}</Text>
-                </View>
-                <Text style={styles.folderPath}>{t('live.worktreeHint')}</Text>
-              </Pressable>
-              {canImport && !isolated && (
-                <Pressable
-                  style={[styles.historyButton, !cwd.trim() && styles.disabled]}
-                  disabled={!cwd.trim()}
-                  onPress={() => setHistoryOpen(true)}
-                >
-                  <Text style={styles.historyButtonText}>{t('live.resumeHistory')}</Text>
-                  <Text style={styles.folderPath} numberOfLines={1}>
-                    {cwd ? `${t('live.resumeHistoryHint')} · ${cwd}` : t('live.selectFolderFirst')}
-                  </Text>
-                </Pressable>
+              {kind === 'conversation' && (
+                <>
+                  <Pressable
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked: isolated }}
+                    disabled={creating}
+                    style={styles.checkRow}
+                    onPress={() => setIsolated(value => !value)}
+                  >
+                    {isolated ? <SquareCheck color={colors.accent} size={16} /> : <Square color={colors.muted} size={16} />}
+                    <View style={styles.fill}>
+                      <Text style={styles.agentName}>{t('live.worktree')}</Text>
+                      <Text style={styles.agentMeta}>{t('live.worktreeHint')}</Text>
+                    </View>
+                  </Pressable>
+                  {canImport && !isolated && (
+                    <Pressable
+                      style={[styles.historyButton, !cwd.trim() && styles.disabled]}
+                      disabled={!cwd.trim()}
+                      onPress={() => setHistoryOpen(true)}
+                    >
+                      <RotateCcw size={14} color={colors.muted} strokeWidth={1.8} />
+                      <View style={styles.fill}>
+                        <Text style={styles.agentName}>{t('live.resumeHistory')}</Text>
+                        <Text style={styles.agentMeta} numberOfLines={1}>
+                          {cwd ? t('live.resumeHistoryHint') : t('live.selectFolderFirst')}
+                        </Text>
+                      </View>
+                    </Pressable>
+                  )}
+                </>
               )}
             </ScrollView>
             <View style={styles.dialogActions}>
               <Button label={t('common.cancel')} variant="ghost" onPress={() => setCreateOpen(false)} />
-              <Button
-                label={creating ? t('live.starting') : t('live.start')}
-                variant="primary"
-                loading={creating}
-                disabled={!selectedRuntime || (isolated && !cwd.trim())}
-                onPress={() => void create()}
-              />
+              {kind === 'terminal' ? (
+                <Button
+                  label={creating ? t('live.starting') : program ? t('terminal.launch', { name: program.name }) : t('live.start')}
+                  variant="primary"
+                  loading={creating}
+                  disabled={!selectedMachine || (!!terminalCLI && !program)}
+                  onPress={() => void createTerminal()}
+                />
+              ) : (
+                <Button
+                  label={creating ? t('live.starting') : t('live.start')}
+                  variant="primary"
+                  loading={creating}
+                  disabled={!selectedRuntime || (isolated && !cwd.trim())}
+                  onPress={() => void create()}
+                />
+              )}
             </View>
-          </View>
+          </Pressable>
         </Pressable>
 
         {/* iOS presents one modal per screen; these pickers open over the dialog, so they live inside it. */}
@@ -562,30 +687,50 @@ export function DirectScreen() {
             onPress={() => setFolderOpen(false)}
             onAccessibilityEscape={() => setFolderOpen(false)}
           >
-            <View style={styles.dialog}>
+            <Pressable accessible={false} style={styles.dialog} onPress={() => {}}>
               <Text style={styles.dialogTitle}>{t('live.chooseFolder')}</Text>
-              <Text style={styles.folderPath}>{folder?.path || t('live.selectFolder')}</Text>
-              {folder?.parent ? (
-                <Pressable style={styles.agentRow} onPress={() => void openFolder(folder.parent)}>
-                  <Text style={styles.agentName}>.. {t('live.parentFolder')}</Text>
+              {/* Where the list is, with the way up beside it, as a file dialog shows it. */}
+              <View style={styles.pathBar}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t('live.parentFolder')}
+                  disabled={!folder?.parent || folderLoading}
+                  hitSlop={6}
+                  style={[styles.pathUp, (!folder?.parent || folderLoading) && styles.disabled]}
+                  onPress={() => folder?.parent && void openFolder(folder.parent)}
+                >
+                  <CornerLeftUp size={15} color={colors.fgSoft} strokeWidth={1.8} />
                 </Pressable>
-              ) : null}
-              <ScrollView style={styles.folderList}>
-                {folderLoading ? <ActivityIndicator color={colors.muted} /> : null}
+                <Text style={styles.pathText} numberOfLines={1} ellipsizeMode="head">
+                  {folder?.path || t('live.selectFolder')}
+                </Text>
+                {folderLoading ? <ActivityIndicator size="small" color={colors.muted} /> : null}
+              </View>
+              <ScrollView style={styles.folderList} contentContainerStyle={styles.folderListContent} keyboardShouldPersistTaps="handled">
                 {(folder?.path ? folder.entries : folder?.roots ?? []).map((entry) => (
                   <Pressable
                     key={entry.path}
-                    style={styles.agentRow}
+                    accessibilityRole="button"
+                    accessibilityHint={t('live.useFolder')}
+                    style={({ pressed }) => [styles.folderRow, pressed && styles.folderRowPressed]}
                     onPress={() => void openFolder(entry.path)}
+                    // A long press takes the folder without opening it.
                     onLongPress={() => {
                       setCwd(entry.path)
                       setFolderOpen(false)
                     }}
                   >
-                    <Text style={styles.agentName}>{entry.name}</Text>
-                    <Text style={styles.agentMeta}>{entry.path}</Text>
+                    <Folder size={15} color={colors.muted} strokeWidth={1.8} />
+                    <Text style={styles.folderName} numberOfLines={1}>{entry.name}</Text>
+                    {!folder?.path && entry.path !== entry.name ? (
+                      <Text style={styles.folderHint} numberOfLines={1} ellipsizeMode="head">{entry.path}</Text>
+                    ) : null}
+                    <ChevronRight size={14} color={colors.faint} style={styles.folderChevron} />
                   </Pressable>
                 ))}
+                {!folderLoading && folder?.path && folder.entries.length === 0 ? (
+                  <Text style={styles.folderEmpty}>{t('live.noSubfolders')}</Text>
+                ) : null}
               </ScrollView>
               <View style={styles.dialogActions}>
                 <Button label={t('common.cancel')} variant="ghost" onPress={() => setFolderOpen(false)} />
@@ -600,7 +745,7 @@ export function DirectScreen() {
                   }}
                 />
               </View>
-            </View>
+            </Pressable>
           </Pressable>
         </Modal>
       </Modal>
@@ -624,47 +769,25 @@ const makeStyles = (c: ThemeColors) =>
     dialog: { ...DIALOG_WIDTH, maxHeight: '100%', borderRadius: 12, borderWidth: 1, borderColor: c.line, backgroundColor: c.panel, padding: 18, gap: 8 },
     dialogTitle: { color: c.fg, fontSize: 16, fontWeight: '600', marginBottom: 4 },
     historyButton: {
-      borderRadius: 6,
-      borderWidth: 1,
-      borderColor: c.line,
-      backgroundColor: c.panel2,
-      paddingHorizontal: 10,
-      paddingVertical: 8,
-    },
-    historyButtonText: { color: c.fg, fontSize: 12, textAlign: 'center' },
-    historyList: { maxHeight: 380 },
-    historyRow: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.line, paddingVertical: 9 },
-    sectionLabel: { color: c.muted, fontSize: 10, textTransform: 'uppercase', letterSpacing: 1, marginTop: 4 },
-    agentRow: { borderRadius: 8, borderWidth: 1, borderColor: c.line, padding: 10 },
-    agentActive: { borderColor: c.line2, backgroundColor: c.panel2 },
-    dropdown: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 8,
+      gap: 10,
       borderRadius: 6,
-      borderWidth: 1,
-      borderColor: c.line2,
-      backgroundColor: c.panel2,
-      paddingHorizontal: 12,
-      paddingVertical: 10,
-    },
-    dropdownMenu: {
-      borderRadius: 8,
       borderWidth: 1,
       borderColor: c.line2,
       backgroundColor: c.panel,
-      padding: 4,
-      gap: 2,
-    },
-    dropdownItem: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 8,
-      borderRadius: 6,
-      paddingHorizontal: 9,
+      paddingHorizontal: 10,
       paddingVertical: 8,
     },
-    dropdownItemActive: { backgroundColor: c.panel2 },
+    historyList: { maxHeight: 380 },
+    historyRow: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.line, paddingVertical: 9 },
+    sectionLabel: { color: c.muted, fontSize: 10, textTransform: 'uppercase', letterSpacing: 1, marginTop: 4 },
+    // As the desktop's tabs: the chosen one underlined in the text colour.
+    tabs: { flexDirection: 'row', gap: 4, borderBottomWidth: 1, borderBottomColor: c.line, marginBottom: 4 },
+    tab: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: -1, borderBottomWidth: 2, borderBottomColor: 'transparent', paddingHorizontal: 12, paddingVertical: 8 },
+    tabActive: { borderBottomColor: c.fg },
+    tabText: { color: c.muted, fontSize: 13 },
+    tabTextActive: { color: c.fg, fontWeight: '500' },
     agentName: { color: c.fg, fontSize: 13 },
     agentMeta: { color: c.muted, fontSize: 10.5, marginTop: 2 },
     warn: { color: c.muted, fontSize: 11 },
@@ -672,25 +795,59 @@ const makeStyles = (c: ThemeColors) =>
       borderRadius: 6,
       borderWidth: 1,
       borderColor: c.line2,
-      backgroundColor: c.panel2,
+      backgroundColor: c.panel,
       color: c.fg,
-      paddingHorizontal: 12,
-      paddingVertical: 10,
+      minHeight: 40,
+      paddingHorizontal: 10,
+      paddingVertical: 9,
       fontSize: 13,
       marginTop: 4,
     },
     dialogActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10, marginTop: 8 },
     disabled: { opacity: 0.5 },
     folderButton: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      minHeight: 40,
+      borderRadius: 6,
+      borderWidth: 1,
+      borderColor: c.line2,
+      backgroundColor: c.panel,
+      paddingHorizontal: 10,
+      marginTop: 4,
+    },
+    folderPath: { flexShrink: 1, color: c.fg, fontSize: 12 },
+    placeholder: { color: c.muted },
+    checkRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, paddingVertical: 6 },
+    pathBar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      minHeight: 36,
       borderRadius: 6,
       borderWidth: 1,
       borderColor: c.line2,
       backgroundColor: c.panel2,
-      paddingHorizontal: 12,
-      paddingVertical: 9,
+      paddingRight: 10,
     },
-    folderLabel: { color: c.muted, fontSize: 10, textTransform: 'uppercase', letterSpacing: 1 },
-    folderPath: { color: c.fg, fontSize: 12, marginTop: 4 },
-    checkRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 },
-    folderList: { maxHeight: 420 },
+    pathUp: { alignSelf: 'stretch', justifyContent: 'center', paddingHorizontal: 10, borderRightWidth: 1, borderRightColor: c.line2 },
+    pathText: { flex: 1, color: c.fg, fontSize: 12 },
+    // Flat rows divided by hairlines, as the desktop's folder list; the list scrolls, the dialog does not grow.
+    folderList: { flexShrink: 1, maxHeight: 420, borderRadius: 6, borderWidth: 1, borderColor: c.line },
+    folderListContent: { paddingVertical: 2 },
+    folderRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      minHeight: 40,
+      paddingHorizontal: 10,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: c.line,
+    },
+    folderRowPressed: { backgroundColor: c.panel2 },
+    folderChevron: { marginLeft: 'auto' },
+    folderName: { flexShrink: 1, color: c.fg, fontSize: 13 },
+    folderHint: { flex: 1, color: c.muted, fontSize: 11, textAlign: 'right' },
+    folderEmpty: { color: c.muted, fontSize: 12, textAlign: 'center', paddingVertical: 16 },
   })

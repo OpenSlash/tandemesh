@@ -276,6 +276,11 @@ export interface TerminalSession {
   status: string
   cols: number
   rows: number
+  // Set when the terminal belongs to an agent session; such terminals are listed with it.
+  agentSessionId?: string
+  sessionArchived?: boolean
+  createdAt?: string
+  lastSeenAt?: string
 }
 
 export interface Attention {

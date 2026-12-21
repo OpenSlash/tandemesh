@@ -1,33 +1,46 @@
 import { Pressable, Text, View } from 'react-native'
+import { SquareTerminal } from 'lucide-react-native'
 import type { TerminalSession } from '../lib/api'
 import { useI18n, type TranslationKey } from '../lib/i18n'
 import { terminalSummary } from '../lib/terminalList'
 import { useTheme } from '../lib/theme'
+import { StatusDot, type DotTone } from './HostIcons'
 
-const labels = {
+export const terminalStateLabels = {
   ended: 'terminal.ended', starting: 'terminal.starting', running: 'status.running',
   idle: 'live.activityIdle', working: 'live.activityWorking', blocked: 'terminal.blocked',
   done: 'status.done', error: 'status.failed',
 } satisfies Record<ReturnType<typeof terminalSummary>['state'], TranslationKey>
 
+/** A terminal's state as a dot, in the colours conversations use. */
+export function terminalTone(state: ReturnType<typeof terminalSummary>['state']): DotTone {
+  return state === 'blocked' || state === 'error' ? 'warn' : state === 'working' ? 'busy'
+    : state === 'ended' || state === 'done' ? 'off' : 'ok'
+}
+
+/** A terminal in the list beside another, as in the desktop's conversation list. */
 export function TerminalRow({ session, selected = false, onOpen }: { session: TerminalSession; selected?: boolean; onOpen: () => void }) {
   const { colors } = useTheme()
   const { t } = useI18n()
   const { title, state, ended } = terminalSummary(session)
-  const color = state === 'error' ? colors.err : state === 'blocked' ? colors.warn
-    : state === 'working' || state === 'running' ? colors.ok : colors.muted
+  const folder = session.cwd?.split(/[\\/]/).filter(Boolean).pop()
   return (
     <Pressable accessibilityRole="button" accessibilityState={{ selected }} onPress={onOpen}
-      style={({ pressed }) => ({ borderRadius: 10, backgroundColor: selected ? colors.action : pressed ? colors.panel2 : colors.panel, gap: 4, padding: 12 })}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        <Text numberOfLines={1} style={{ flex: 1, color: ended ? colors.muted : colors.fg, fontWeight: '600' }}>
-          {title || t('terminal.shell')}
+      accessibilityLabel={`${title || t('terminal.shell')}, ${t(terminalStateLabels[state])}`}
+      style={({ pressed }) => ({ flexDirection: 'row', gap: 8, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 8,
+        backgroundColor: selected || pressed ? colors.panel2 : 'transparent' })}>
+      <SquareTerminal size={14} color={ended ? colors.faint : colors.fgSoft} style={{ marginTop: 1 }} />
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <Text numberOfLines={1} style={{ flexShrink: 1, color: selected ? colors.fg : ended ? colors.muted : colors.fgSoft, fontSize: 12.5 }}>
+            {title || t('terminal.shell')}
+          </Text>
+          <StatusDot tone={terminalTone(state)} />
+        </View>
+        <Text numberOfLines={1} style={{ fontSize: 10.5, color: colors.muted }}>
+          {folder || t('live.defaultFolder')}
         </Text>
-        <Text style={{ color, fontSize: 12 }}>{t(labels[state])}{ended && session.exitCode != null ? ` · ${session.exitCode}` : ''}</Text>
       </View>
-      <Text numberOfLines={1} ellipsizeMode="middle" style={{ fontSize: 12, color: colors.muted }}>
-        {session.cwd ? `${session.cwd} · ` : ''}{session.id.slice(-6)}
-      </Text>
     </Pressable>
   )
 }

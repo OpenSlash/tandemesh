@@ -3,8 +3,10 @@ import { StyleSheet, Text, View } from 'react-native'
 import Svg, { Path, SvgXml } from 'react-native-svg'
 import { HelpCircle } from 'lucide-react-native'
 import { TandemeshClient, type Machine } from '../lib/api'
+import { useI18n } from '../lib/i18n'
 import { useSession } from '../lib/SessionContext'
 import { useTheme } from '../lib/theme'
+import { Picker } from './Picker'
 
 // The same marks as web/src/components/host-select.tsx.
 const OS_PATHS: Record<'macos' | 'windows' | 'linux', string> = {
@@ -93,6 +95,47 @@ export function RuntimeIcon({ registryId, name, size = 16, color }: { registryId
         {name.slice(0, 1).toUpperCase()}
       </Text>
     </View>
+  )
+}
+
+/** Picks a machine, each with its OS and whether it is online, as the web's MachineSelect. */
+export function MachineSelect({ machines, value, onChange, label }: {
+  machines: Machine[]
+  value: string
+  onChange: (value: string) => void
+  label?: string
+}) {
+  const { t } = useI18n()
+  const options = machines.map((machine) => {
+    const online = machine.status === 'online'
+    return {
+      value: machine.id,
+      label: machine.name,
+      icon: <OsIcon labels={machine.labels} />,
+      hint: online ? undefined : t('live.statusOffline'),
+      trailing: <StatusDot tone={online ? 'ok' : 'off'} />,
+    }
+  })
+  return <Picker value={value} options={options} onChange={onChange} label={label} empty={t('live.noHost')} />
+}
+
+/** Picks a runtime, each with its registry icon, as the web's RuntimeSelect. */
+export function RuntimeSelect({ runtimes, value, onChange, label }: {
+  runtimes: { id: string; name?: string; registryId?: string; hint?: string }[]
+  value: string
+  onChange: (value: string) => void
+  label?: string
+}) {
+  const { t } = useI18n()
+  const options = runtimes.map((runtime) => ({
+    value: runtime.id,
+    label: runtime.name || runtime.id,
+    hint: runtime.hint,
+    icon: <RuntimeIcon registryId={runtime.registryId} name={runtime.name || runtime.id} size={15} />,
+  }))
+  return (
+    <Picker value={value} options={options} onChange={onChange} label={label}
+      placeholder={t('live.selectRuntime')} empty={t('live.noRuntimes')} />
   )
 }
 
