@@ -5,7 +5,7 @@ import { Screen } from '../components/Screen'
 import { useTheme, type ThemeColors } from '../lib/theme'
 import { TandemeshClient, type Conversation, type DirectTransport, type DirectoryListing, type HistoryEntry, type LiveHost, type Machine } from '../lib/api'
 import { directRuntimes, directSelection, matchingHistory } from '../lib/direct'
-import { Check, ChevronDown, ChevronRight, SquareTerminal, Plus, RotateCcw } from 'lucide-react-native'
+import { Check, ChevronDown, ChevronRight, Square, SquareCheck, SquareTerminal, Plus, RotateCcw } from 'lucide-react-native'
 import { SwipeRow } from '../components/SwipeRow'
 import { useSession } from '../lib/SessionContext'
 import { useWorkspace } from '../lib/WorkspaceContext'
@@ -412,6 +412,8 @@ export function DirectScreen() {
                 <Pressable
                   key={machine.id}
                   style={[styles.agentRow, machine.id === machineId && styles.agentActive]}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: machine.id === machineId, selected: machine.id === machineId }}
                   onPress={() => selectMachine(machine)}
                 >
                   <Text style={styles.agentName}>{machine.name}</Text>
@@ -434,6 +436,8 @@ export function DirectScreen() {
                     <Pressable
                       key={runtime.id}
                       style={[styles.dropdownItem, runtime.id === runtimeId && styles.dropdownItemActive]}
+                      accessibilityRole="radio"
+                      accessibilityState={{ checked: runtime.id === runtimeId, selected: runtime.id === runtimeId }}
                       onPress={() => {
                         setTransport('auto')
                         setRuntimeId(runtime.id)
@@ -458,7 +462,7 @@ export function DirectScreen() {
                   <View style={styles.protocols}>
                     {(['auto', ...protocols] as const).map((mode) => (
                       <Pressable key={mode} style={[styles.agentRow, mode === selectedMode && styles.agentActive]}
-                        accessibilityRole="radio" accessibilityState={{ checked: mode === selectedMode }}
+                        accessibilityRole="radio" accessibilityState={{ checked: mode === selectedMode, selected: mode === selectedMode }}
                         onPress={() => setTransport(mode)}>
                         <Text style={styles.agentName}>
                           {mode === 'auto' ? `${t('live.auto')} · ${protocolName(protocols[0])}` : protocolName(mode)}
@@ -492,7 +496,10 @@ export function DirectScreen() {
                 style={styles.folderButton}
                 onPress={() => setIsolated(value => !value)}
               >
-                <Text style={styles.folderPath}>{isolated ? '☑' : '☐'} {t('live.worktree')}</Text>
+                <View style={styles.checkRow}>
+                  {isolated ? <SquareCheck color={colors.accent} size={16} /> : <Square color={colors.muted} size={16} />}
+                  <Text style={[styles.folderPath, { marginTop: 0 }]}>{t('live.worktree')}</Text>
+                </View>
                 <Text style={styles.folderPath}>{t('live.worktreeHint')}</Text>
               </Pressable>
               {canImport && !isolated && (
@@ -684,5 +691,6 @@ const makeStyles = (c: ThemeColors) =>
     },
     folderLabel: { color: c.muted, fontSize: 10, textTransform: 'uppercase', letterSpacing: 1 },
     folderPath: { color: c.fg, fontSize: 12, marginTop: 4 },
+    checkRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 },
     folderList: { maxHeight: 420 },
   })
