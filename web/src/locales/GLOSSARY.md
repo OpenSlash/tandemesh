@@ -7,8 +7,8 @@ sentence; do not pick another word for the term.
 
 ## Rules
 
-- **Keep as they are:** Tandemesh, plane, agentd, worktree, ACP, MCP, the names of products and
-  platforms (GitHub, Jira, Claude Code, Codex…), commands, file names, and placeholders such as
+- **Keep as they are:** Tandemesh, agentd, worktree, ACP, MCP, the names of products and
+  platforms (GitHub, Jira, Plane the issue tracker, Claude Code, Codex…), commands, file names, and placeholders such as
   `{count}`, `{brand}` and `{name}`.
 - **Counts:** a message with `{count}` has a plain form, which is the `other` plural, plus a form for
   each plural category its language needs, keyed `key#one`, `key#few` and so on. English and German
@@ -38,6 +38,7 @@ sentence; do not pick another word for the term.
 | English | 简体中文 | 繁體中文 | 日本語 | 한국어 | Français | Deutsch |
 | --- | --- | --- | --- | --- | --- | --- |
 | agent | Agent | Agent | エージェント | 에이전트 | agent | Agent |
+| plane | 控制平面 | 控制平面 | コントロールプレーン | 컨트롤 플레인 | plan de contrôle | Control Plane (die) |
 | task | 任务 | 任務 | タスク | 작업 | tâche | Aufgabe |
 | run (noun) | 运行 | 執行 | 実行 | 실행 | exécution | Ausführung |
 | Needs you | 待我处理 | 待我處理 | 要対応 | 확인 필요 | À traiter | Wartet auf dich |
