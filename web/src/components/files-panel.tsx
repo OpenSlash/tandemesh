@@ -5,6 +5,7 @@ import { api, type FileNode } from '../lib/api'
 import { errorMessage } from '../lib/errors'
 import { useI18n } from '../lib/i18n'
 import { cn } from '../lib/utils'
+import { Markdown } from './markdown'
 import { Button } from './ui/button'
 import { ResizeHandle } from './ui/resize-handle'
 
@@ -125,34 +126,67 @@ function Entry({ node, ...props }: Omit<TreeProps, 'path'> & { node: FileNode })
   )
 }
 
+// Formats that read better drawn than as source; either view is a click away.
+const rendered = (path: string) => {
+  const ext = path.slice(path.lastIndexOf('.') + 1).toLowerCase()
+  return ext === 'md' || ext === 'markdown' || ext === 'mdx' ? 'markdown' : ext === 'svg' ? 'svg' : ''
+}
+
 function FilePreview({ conversationId, path, onClose }: { conversationId: string; path: string; onClose: () => void }) {
   const { t } = useI18n()
+  const [source, setSource] = useState(false)
   const { data, error, isPending } = useQuery({
     queryKey: ['conversation-files', conversationId, 'file', path],
     queryFn: () => api.conversationFile(conversationId, path),
     ...queryOptions,
   })
+  const kind = data && !data.binary ? rendered(path) : ''
+  const body = () => {
+    if (isPending) return <p className="p-3 text-[12px] text-muted">{t('common.loading')}</p>
+    if (error) return <p role="alert" className="p-3 text-[12px] text-err">{errorMessage(error)}</p>
+    if (data.mime) {
+      if (!data.data) return <p className="p-3 text-[12px] text-muted">{t('files.imageTooLarge')}</p>
+      return (
+        <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-panel2/40 p-4">
+          <img src={`data:${data.mime};base64,${data.data}`} alt={path} className="max-h-full max-w-full object-contain" />
+        </div>
+      )
+    }
+    if (data.binary) return <p className="p-3 text-[12px] text-muted">{t('files.binary')}</p>
+    const cut = data.truncated && <p className="border-b border-line px-3 py-1 text-[11px] text-warn">{t('files.cut')}</p>
+    if (kind === 'markdown' && !source) {
+      return <>{cut}<div className="min-h-0 flex-1 overflow-auto px-5 py-4"><Markdown className="text-[13px]">{data.text}</Markdown></div></>
+    }
+    if (kind === 'svg' && !source && !data.truncated) {
+      // An img never runs the drawing's scripts.
+      return (
+        <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-panel2/40 p-4">
+          <img src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(data.text)}`} alt={path} className="max-h-full max-w-full object-contain" />
+        </div>
+      )
+    }
+    return <>{cut}<pre className="min-h-0 flex-1 overflow-auto p-3 font-mono text-[11.5px] leading-[1.5] text-fg">{data.text}</pre></>
+  }
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <div className="flex shrink-0 items-center gap-2 border-b border-line px-3 py-1 text-[11px]">
         <span className="min-w-0 flex-1 truncate font-mono" title={path}>{path}</span>
+        {kind && (
+          <div role="group" aria-label={t('files.view')} className="flex shrink-0 rounded-md border border-line p-px">
+            {[false, true].map((raw) => (
+              <button key={String(raw)} type="button" aria-pressed={source === raw} onClick={() => setSource(raw)}
+                className={cn('rounded px-1.5 py-0.5', source === raw ? 'bg-panel2 text-fg' : 'text-muted hover:text-fg')}>
+                {t(raw ? 'files.source' : 'files.rendered')}
+              </button>
+            ))}
+          </div>
+        )}
         {data && <span className="shrink-0 text-muted">{formatSize(data.size)}</span>}
         <button type="button" className="shrink-0 text-muted hover:text-fg" onClick={onClose} title={t('files.closePreview')} aria-label={t('files.closePreview')}>
           <X className="h-3.5 w-3.5" />
         </button>
       </div>
-      {isPending ? (
-        <p className="p-3 text-[12px] text-muted">{t('common.loading')}</p>
-      ) : error ? (
-        <p role="alert" className="p-3 text-[12px] text-err">{errorMessage(error)}</p>
-      ) : data.binary ? (
-        <p className="p-3 text-[12px] text-muted">{t('files.binary')}</p>
-      ) : (
-        <>
-          {data.truncated && <p className="border-b border-line px-3 py-1 text-[11px] text-warn">{t('files.cut')}</p>}
-          <pre className="min-h-0 flex-1 overflow-auto p-3 font-mono text-[11.5px] leading-[1.5] text-fg">{data.text}</pre>
-        </>
-      )}
+      {body()}
     </div>
   )
 }

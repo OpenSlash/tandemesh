@@ -360,6 +360,9 @@ export interface FileText {
   binary?: boolean
   truncated?: boolean
   text: string
+  /** Set for raster images, which carry their bytes in data (base64). */
+  mime?: string
+  data?: string
 }
 
 export interface DirectoryListing {
