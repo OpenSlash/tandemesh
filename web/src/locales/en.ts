@@ -1,4 +1,6 @@
 const en = {
+  'app.crashed': 'Something broke on this page.',
+  'app.reload': 'Reload',
   'terminal.watch': 'View only',
   'terminal.take': 'Take control',
   'terminal.release': 'Release control',

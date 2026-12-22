@@ -1,6 +1,8 @@
 import type { Messages } from './en'
 
 const zh: Messages = {
+  'app.crashed': '页面出错了。',
+  'app.reload': '重新加载',
   'terminal.watch': '仅查看',
   'terminal.take': '接管',
   'terminal.release': '释放控制权',

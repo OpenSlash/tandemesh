@@ -1,6 +1,8 @@
 import type { Messages } from './en'
 
 const de: Messages = {
+  'app.crashed': 'Auf dieser Seite ist ein Fehler aufgetreten.',
+  'app.reload': 'Neu laden',
   'terminal.watch': 'Nur lesen',
   'terminal.take': 'Übernehmen',
   'terminal.release': 'Steuerung abgeben',

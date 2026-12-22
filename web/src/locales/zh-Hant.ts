@@ -1,6 +1,8 @@
 import type { Messages } from './en'
 
 const zhHant: Messages = {
+  'app.crashed': '頁面出錯了。',
+  'app.reload': '重新載入',
   'terminal.watch': '僅檢視',
   'terminal.take': '接管',
   'terminal.release': '釋放控制權',

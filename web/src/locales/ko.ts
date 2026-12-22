@@ -1,6 +1,8 @@
 import type { Messages } from './en'
 
 const ko: Messages = {
+  'app.crashed': '페이지에 오류가 발생했어요.',
+  'app.reload': '다시 불러오기',
   'terminal.watch': '보기 전용',
   'terminal.take': '제어권 가져오기',
   'terminal.release': '제어권 해제',

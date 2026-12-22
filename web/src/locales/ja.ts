@@ -1,6 +1,8 @@
 import type { Messages } from './en'
 
 const ja: Messages = {
+  'app.crashed': 'このページでエラーが発生しました。',
+  'app.reload': '再読み込み',
   'terminal.watch': '閲覧のみ',
   'terminal.take': '操作を引き継ぐ',
   'terminal.release': '操作を手放す',
