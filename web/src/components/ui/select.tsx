@@ -250,7 +250,8 @@ export function Picker({
         {name && <span className={cn('shrink-0', value && 'text-muted')}>{name}</span>}
         {selected?.icon}
         {(!name || value) && <span className="truncate">{selected?.label ?? placeholder ?? ''}</span>}
-        {(selected?.detail || selected?.hint) && (
+        {/* A compact one sits in a toolbar: its list explains the choices. */}
+        {!compact && (selected?.detail || selected?.hint) && (
           <span className="truncate text-[11px] text-muted">{selected.detail ?? selected.hint}</span>
         )}
         {selected?.trailing}
