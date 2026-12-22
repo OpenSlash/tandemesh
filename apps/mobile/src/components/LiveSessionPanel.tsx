@@ -1,5 +1,6 @@
 import { labels, useDirectQueue } from '../lib/useDirectQueue'
 import { acpLabel, acpName as nameOf, acpSelection, readACPSettings, type ACPSetting } from '../lib/acpSettings'
+import { acpIcon } from './acpIcon'
 import { mergeActivity } from '../lib/directActivity'
 import { useAwakeRequest, useAwakeSettings } from '../lib/KeepAwake'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -843,7 +844,7 @@ export function LiveSessionPanel({
               <ComposerChip label={modelLabel(currentModel)} onPress={() => { if (connected && controller) setPicker('model') }} accessibilityLabel={t('live.model')} />
             ) : null}
             {acp?.map(item => (
-              <ComposerChip key={`${item.kind}:${item.id}`} label={`${acpName(item)} · ${acpValue(item, item.current)}`}
+              <ComposerChip key={`${item.kind}:${item.id}`} icon={acpIcon(item)} label={acpValue(item, item.current)}
                 accessibilityLabel={acpName(item)} onPress={() => { if (connected && controller) setSelectedACP(item) }} />
             ))}
             {permissionMode ? (

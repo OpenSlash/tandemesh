@@ -1,6 +1,6 @@
 import { useMemo, type ReactNode } from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native'
-import { Send, Square } from 'lucide-react-native'
+import { Send, Square, type LucideIcon } from 'lucide-react-native'
 import { useI18n } from '../../lib/i18n'
 import { tint, useTheme, type ThemeColors } from '../../lib/theme'
 
@@ -80,11 +80,12 @@ export function ChatComposer({
 }
 
 /** A chip in the composer's toolbar, showing a setting in effect; tap to change it. */
-export function ComposerChip({ label, onPress, accessibilityLabel }: { label: string; onPress: () => void; accessibilityLabel: string }) {
+export function ComposerChip({ label, onPress, accessibilityLabel, icon: Icon }: { label: string; onPress: () => void; accessibilityLabel: string; icon?: LucideIcon }) {
   const { colors } = useTheme()
   const styles = useMemo(() => makeStyles(colors), [colors])
   return (
-    <Pressable style={styles.chip} hitSlop={4} onPress={onPress} accessibilityLabel={accessibilityLabel}>
+    <Pressable style={styles.chip} hitSlop={4} onPress={onPress} accessibilityLabel={accessibilityLabel} accessibilityValue={Icon ? { text: label } : undefined}>
+      {Icon ? <Icon color={colors.fgSoft} size={12} /> : null}
       <Text style={styles.chipText} numberOfLines={1}>{label}</Text>
     </Pressable>
   )
@@ -137,6 +138,9 @@ const makeStyles = (c: ThemeColors) =>
       paddingVertical: 5,
       marginRight: 6,
       maxWidth: 160,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
     },
-    chipText: { color: c.fgSoft, fontSize: 11 },
+    chipText: { color: c.fgSoft, fontSize: 11, flexShrink: 1 },
   })
