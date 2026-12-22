@@ -37,6 +37,7 @@ type automationRequest struct {
 	StateMap           map[string]string `json:"stateMap"`
 	Priority           int               `json:"priority"`
 	Precheck           *string           `json:"precheck"`
+	Skip               *domain.Skip      `json:"skip"`
 	MissedGraceSeconds *int              `json:"missedGraceSeconds"`
 	ReuseSession       *bool             `json:"reuseSession"`
 }
@@ -179,6 +180,9 @@ func (s *Server) updateAutomation(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		a.Precheck = *req.Precheck
+	}
+	if req.Skip != nil {
+		a.Skip = req.Skip.Clean()
 	}
 	if req.MissedGraceSeconds != nil {
 		a.MissedGraceSeconds = *req.MissedGraceSeconds
@@ -328,6 +332,9 @@ func (s *Server) createEventAutomation(w http.ResponseWriter, r *http.Request, r
 		Writeback: req.Writeback, StateMap: req.StateMap, ConnectionID: connectionID, ConnectionInferred: inferred,
 		Priority: req.Priority, Enabled: enabled, Base: "main", Prompt: derefString(req.Prompt),
 		CreatedAt: time.Now().UTC(), CreatedBy: s.actingUser(r),
+	}
+	if req.Skip != nil {
+		automation.Skip = req.Skip.Clean()
 	}
 	if err := s.store.UpsertAutomation(r.Context(), automation); err != nil {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())

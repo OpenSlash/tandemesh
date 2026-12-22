@@ -28,6 +28,7 @@ type unifiedAutomation struct {
 	LastStatus         string         `json:"lastStatus,omitempty"`
 	LastError          string         `json:"lastError,omitempty"`
 	Precheck           string         `json:"precheck,omitempty"`
+	Skip               domain.Skip    `json:"skip,omitzero"`
 	MissedGraceSeconds int            `json:"missedGraceSeconds,omitempty"`
 	ReuseSession       bool           `json:"reuseSession,omitempty"`
 	Writeback          map[string]any `json:"writeback,omitempty"`
@@ -44,7 +45,7 @@ func automationView(a *domain.Automation) unifiedAutomation {
 		Provider: a.Provider, Instance: a.Instance, ConnectionID: a.ConnectionID, Schedule: a.Schedule,
 		Prompt: a.Prompt, Repo: a.Repo,
 		NextRun: a.NextRun, LastRun: a.LastRun, LastStatus: a.LastStatus, LastError: a.LastError,
-		Precheck: a.Precheck, MissedGraceSeconds: a.MissedGraceSeconds, ReuseSession: a.ReuseSession, Writeback: a.Writeback,
+		Precheck: a.Precheck, Skip: a.Skip, MissedGraceSeconds: a.MissedGraceSeconds, ReuseSession: a.ReuseSession, Writeback: a.Writeback,
 	}
 }
 

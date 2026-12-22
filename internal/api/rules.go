@@ -45,6 +45,8 @@ type assignmentRuleRequest struct {
 	Policy       string  `json:"policy"`
 	Enabled      *bool   `json:"enabled"`
 	Priority     *int    `json:"priority"`
+	// Skip replaces the rule's basic check when present.
+	Skip *domain.Skip `json:"skip"`
 }
 
 // saveAssignmentRule applies a request to a rule and answers with it.
@@ -79,6 +81,9 @@ func (s *Server) saveAssignmentRule(w http.ResponseWriter, r *http.Request, rule
 	}
 	if req.Priority != nil {
 		rule.Priority = *req.Priority
+	}
+	if req.Skip != nil {
+		rule.Skip = req.Skip.Clean()
 	}
 	switch {
 	case rule.GroupID != "":
@@ -197,6 +202,11 @@ func (s *Server) applyAssignmentRules(ctx context.Context, task *domain.Task) *d
 			continue
 		}
 		if rule.Policy != "always" && rule.Assignee != "" && !actorMatches(task.Assignee, mappedAssignee, rule.Assignee) {
+			continue
+		}
+		// The basic check holds for every rule, "always" included: it names
+		// work nobody here should take.
+		if rule.Skip.Reason(task.Title, task.Body, task.Labels) != "" {
 			continue
 		}
 		if rule.GroupID != "" {

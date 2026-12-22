@@ -165,3 +165,48 @@ func TestRoutingAutomationsBecomeAssignmentRules(t *testing.T) {
 		t.Fatal("the automation is still there")
 	}
 }
+
+func TestAssignmentRuleSkipsItemsFailingTheCheck(t *testing.T) {
+	ts := newTestServer(t)
+	agent := postJSON[domain.Agent](t, ts.URL+"/api/v1/agents", map[string]any{
+		"workspaceId": "ws_default", "name": "dev", "backend": "codex",
+	})
+	rule := postJSON[domain.AssignmentRule](t, ts.URL+"/api/v1/assignment-rules", map[string]any{
+		"workspaceId": "ws_default", "name": "all issues", "provider": "github", "agentId": agent.ID,
+		"skip": map[string]any{"labels": []string{"video", " "}, "words": []string{"video editor"}},
+	})
+	if len(rule.Skip.Labels) != 1 || len(rule.Skip.Words) != 1 {
+		t.Fatalf("stored skip = %+v", rule.Skip)
+	}
+	for _, c := range []struct {
+		id, title string
+		labels    []string
+		assigned  bool
+	}{
+		{"601", "Crop fails", []string{"Video"}, false},
+		{"602", "Video Editor: crop fails", nil, false},
+		{"603", "Skill upload fails", []string{"bug"}, true},
+	} {
+		task := postJSON[domain.Task](t, ts.URL+"/api/v1/work/import", map[string]any{
+			"provider": "github", "instance": "acme/api", "type": "issue", "id": c.id,
+			"title": c.title, "labels": c.labels,
+		})
+		if got := task.AssigneeAgentID == agent.ID; got != c.assigned {
+			t.Errorf("%s assigned = %v, want %v", c.title, got, c.assigned)
+		}
+	}
+}
+
+func TestSkipReasonPrefersTheTask(t *testing.T) {
+	skip := domain.Skip{Words: []string{"video editor"}}
+	task := &domain.Task{Title: "Video editor: crop fails"}
+	if skipReason(skip, task, domain.Snapshot{}) == "" {
+		t.Fatal("a comment event on a skipped task must still be skipped")
+	}
+	if skipReason(skip, nil, domain.Snapshot{Title: "Skill upload fails"}) != "" {
+		t.Fatal("an item that passes the check was skipped")
+	}
+	if skipReason(domain.Skip{}, task, domain.Snapshot{}) != "" {
+		t.Fatal("an empty check skipped an item")
+	}
+}

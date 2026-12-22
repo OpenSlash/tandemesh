@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -10,20 +11,41 @@ import (
 )
 
 const ruleColumns = `SELECT id, workspace_id, name, provider, instance, label, author, assignee,
-	agent_id, group_id, repo, auto_dispatch, policy, enabled, priority, created_at_ms FROM assignment_rules`
+	agent_id, group_id, repo, auto_dispatch, policy, enabled, priority, created_at_ms, skip_json FROM assignment_rules`
 
 func scanRule(row interface{ Scan(...any) error }) (*domain.AssignmentRule, error) {
 	var (
 		r                     domain.AssignmentRule
 		autoDispatch, enabled int
 		created               int64
+		skip                  string
 	)
 	if err := row.Scan(&r.ID, &r.WorkspaceID, &r.Name, &r.Provider, &r.Instance, &r.Label, &r.Author,
-		&r.Assignee, &r.AgentID, &r.GroupID, &r.Repo, &autoDispatch, &r.Policy, &enabled, &r.Priority, &created); err != nil {
+		&r.Assignee, &r.AgentID, &r.GroupID, &r.Repo, &autoDispatch, &r.Policy, &enabled, &r.Priority, &created, &skip); err != nil {
 		return nil, err
 	}
 	r.AutoDispatch, r.Enabled, r.CreatedAt = autoDispatch == 1, enabled == 1, fromMS(created)
+	r.Skip = parseSkip(skip)
 	return &r, nil
+}
+
+// skipJSON stores an empty check as "" so rows without one stay as they were.
+func skipJSON(s domain.Skip) string {
+	if s = s.Clean(); s.Empty() {
+		return ""
+	}
+	b, _ := json.Marshal(s) // a struct of string slices always marshals
+	return string(b)
+}
+
+// parseSkip reads a stored check; a row without one, or one that does not
+// parse, skips nothing.
+func parseSkip(raw string) domain.Skip {
+	var s domain.Skip
+	if raw != "" {
+		_ = json.Unmarshal([]byte(raw), &s)
+	}
+	return s
 }
 
 // GetAssignmentRule returns a rule, or nil when there is none.
@@ -119,15 +141,15 @@ func (s *Store) UpsertAssignmentRule(ctx context.Context, r *domain.AssignmentRu
 	}
 	_, err := s.db.ExecContext(ctx, `INSERT INTO assignment_rules
 		(id, workspace_id, name, provider, instance, label, author, assignee, agent_id, group_id, repo,
-		 auto_dispatch, policy, enabled, priority, created_at_ms)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+		 auto_dispatch, policy, enabled, priority, created_at_ms, skip_json)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 		ON CONFLICT(id) DO UPDATE SET
 			name = excluded.name, provider = excluded.provider, instance = excluded.instance,
 			label = excluded.label, author = excluded.author, assignee = excluded.assignee,
 			agent_id = excluded.agent_id, group_id = excluded.group_id, repo = excluded.repo, auto_dispatch = excluded.auto_dispatch,
-			enabled = excluded.enabled, priority = excluded.priority, policy = excluded.policy`,
+			enabled = excluded.enabled, priority = excluded.priority, policy = excluded.policy, skip_json = excluded.skip_json`,
 		r.ID, r.WorkspaceID, r.Name, r.Provider, r.Instance, r.Label, r.Author, r.Assignee,
-		r.AgentID, r.GroupID, r.Repo, auto, r.Policy, enabled, r.Priority, ms(r.CreatedAt))
+		r.AgentID, r.GroupID, r.Repo, auto, r.Policy, enabled, r.Priority, ms(r.CreatedAt), skipJSON(r.Skip))
 	return err
 }
 

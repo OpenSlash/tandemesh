@@ -90,3 +90,36 @@ func TestCommentEventDedupesByCommentID(t *testing.T) {
 		t.Fatalf("runs = %d", len(runs))
 	}
 }
+
+func TestEventAutomationSkipsItemsFailingTheCheck(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "skip.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	ctx := t.Context()
+	if err := st.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	auto := &domain.Automation{ID: "auto", WorkspaceID: "ws_default", Provider: "github", Instance: "acme/api", AgentID: "claude",
+		TriggerKind: domain.TriggerAny, Enabled: true, Skip: domain.Skip{Words: []string{"video editor"}}}
+	if err := st.UpsertAutomation(ctx, auto); err != nil {
+		t.Fatal(err)
+	}
+	stored, err := st.GetAutomation(ctx, auto.ID)
+	if err != nil || len(stored.Skip.Words) != 1 {
+		t.Fatalf("stored skip = %+v %v", stored, err)
+	}
+	srv := New(config.Config{WebhookDebounce: 0}, st, nil, hub.New(), testRegistry(), nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	work := domain.WorkRef{Provider: "github", Instance: "acme/api", Type: "issue", ID: "8", Revision: "r1"}
+	snap := domain.Snapshot{Title: "Video editor: crop fails"}
+	task, err := st.EnsureTaskIn(ctx, "ws_default", work, snap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := inboundEvent{ev: integration.Event{Kind: "opened"}, work: work, snap: snap, delivery: "d1"}
+	status, reason, id, err := srv.startAutomationRun(ctx, stored, in, task, "")
+	if err != nil || id != "" || status != "dropped" || reason != `SKIP_CHECK: word "video editor"` {
+		t.Fatalf("status=%q reason=%q id=%q err=%v", status, reason, id, err)
+	}
+}

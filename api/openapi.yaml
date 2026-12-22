@@ -3101,9 +3101,16 @@ components:
         lastStatus: { type: string }
         lastError: { type: string }
         precheck: { type: string }
+        skip: { $ref: "#/components/schemas/SkipCheck" }
         missedGraceSeconds: { type: integer }
         reuseSession: { type: boolean }
         writeback: { type: object, additionalProperties: true }
+    SkipCheck:
+      type: object
+      description: The basic check a work item must pass before an agent starts on it, the same on every platform. An item with one of the labels, or whose title or description contains one of the words, is left alone. Both compare without case.
+      properties:
+        labels: { type: array, items: { type: string } }
+        words: { type: array, items: { type: string } }
     AssignmentRule:
       type: object
       properties:
@@ -3122,6 +3129,7 @@ components:
         policy: { type: string, enum: [manual, conditional, always] }
         enabled: { type: boolean }
         priority: { type: integer }
+        skip: { $ref: "#/components/schemas/SkipCheck" }
         createdAt: { type: string, format: date-time, readOnly: true }
     AutomationRequest:
       type: object
@@ -3145,6 +3153,7 @@ components:
         stateMap: { type: object, additionalProperties: { type: string } }
         priority: { type: integer }
         precheck: { type: string }
+        skip: { $ref: "#/components/schemas/SkipCheck" }
         missedGraceSeconds: { type: integer }
         reuseSession: { type: boolean }
     SkillSource:
