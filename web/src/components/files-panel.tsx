@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronDown, ChevronRight, File, Folder, FolderOpen, Loader2, RefreshCw, X } from 'lucide-react'
 import { api, type FileNode } from '../lib/api'
@@ -155,7 +155,16 @@ function FilePreview({ conversationId, path, onClose }: { conversationId: string
     if (data.binary) return <p className="p-3 text-[12px] text-muted">{t('files.binary')}</p>
     const cut = data.truncated && <p className="border-b border-line px-3 py-1 text-[11px] text-warn">{t('files.cut')}</p>
     if (kind === 'markdown' && !source) {
-      return <>{cut}<div className="min-h-0 flex-1 overflow-auto px-5 py-4"><Markdown className="text-[13px]">{data.text}</Markdown></div></>
+      return (
+        <>
+          {cut}
+          <div className="min-h-0 flex-1 overflow-auto px-5 py-4">
+            <Markdown className="text-[13px]" image={(src, alt) => <FolderImage conversationId={conversationId} from={path} src={src} alt={alt} />}>
+              {data.text}
+            </Markdown>
+          </div>
+        </>
+      )
     }
     if (kind === 'svg' && !source && !data.truncated) {
       // An img never runs the drawing's scripts.
@@ -165,7 +174,7 @@ function FilePreview({ conversationId, path, onClose }: { conversationId: string
         </div>
       )
     }
-    return <>{cut}<pre className="min-h-0 flex-1 overflow-auto p-3 font-mono text-[11.5px] leading-[1.5] text-fg">{data.text}</pre></>
+    return <>{cut}<CodeView path={path} text={data.text} /></>
   }
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -189,6 +198,85 @@ function FilePreview({ conversationId, path, onClose }: { conversationId: string
       {body()}
     </div>
   )
+}
+
+const plain = 'min-h-0 flex-1 overflow-auto p-3 font-mono text-[11.5px] leading-[1.5] text-fg'
+
+// Past this, highlighting would hold up the page; the text shows plain.
+const HIGHLIGHT_LIMIT = 200_000
+
+// Names highlight.js knows by file name rather than extension.
+const NAMED: Record<string, string> = { dockerfile: 'dockerfile', makefile: 'makefile', gemfile: 'ruby', rakefile: 'ruby' }
+
+/** Source text, highlighted by its file extension once highlight.js loads. */
+function CodeView({ path, text }: { path: string; text: string }) {
+  const [html, setHtml] = useState('')
+  useEffect(() => {
+    setHtml('')
+    if (text.length > HIGHLIGHT_LIMIT) return
+    const name = path.slice(path.lastIndexOf('/') + 1).toLowerCase()
+    const dot = name.lastIndexOf('.')
+    const language = NAMED[name] ?? (dot > 0 ? name.slice(dot + 1) : '')
+    if (!language) return
+    let live = true
+    // Loaded on first use so the rest of the app does not carry it.
+    void import('highlight.js/lib/common').then(({ default: hljs }) => {
+      if (!live || !hljs.getLanguage(language)) return
+      // highlight.js escapes the text; only its own spans are markup.
+      setHtml(hljs.highlight(text, { language, ignoreIllegals: true }).value)
+    })
+    return () => {
+      live = false
+    }
+  }, [path, text])
+  return html
+    ? <pre className={cn('code-view', plain)} dangerouslySetInnerHTML={{ __html: html }} />
+    : <pre className={plain}>{text}</pre>
+}
+
+/**
+ * An image a Markdown file points at by a path in its folder, read from the
+ * machine like any other file. Web addresses load as they are.
+ */
+function FolderImage({ conversationId, from, src, alt }: { conversationId: string; from: string; src: string; alt?: string }) {
+  const path = folderPath(from, src)
+  const { data } = useQuery({
+    queryKey: ['conversation-files', conversationId, 'file', path],
+    queryFn: () => api.conversationFile(conversationId, path ?? ''),
+    enabled: typeof path === 'string',
+    ...queryOptions,
+  })
+  if (path === undefined) return <img src={src} alt={alt ?? ''} className="my-1 max-h-96 max-w-full rounded border border-line" />
+  const url = data?.mime && data.data
+    ? `data:${data.mime};base64,${data.data}`
+    : data && !data.binary && !data.truncated && path?.toLowerCase().endsWith('.svg')
+      ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(data.text)}`
+      : ''
+  if (!url) return alt ? <span className="text-muted">[{alt}]</span> : null
+  return <img src={url} alt={alt ?? ''} className="my-1 max-h-96 max-w-full rounded border border-line" />
+}
+
+/**
+ * Where src points from the file at `from`, relative to the folder: null when
+ * it leaves the folder, undefined for a web or inline address.
+ */
+function folderPath(from: string, src: string): string | null | undefined {
+  if (!src || /^[a-z][a-z0-9+.-]*:/i.test(src) || src.startsWith('//')) return undefined
+  let target = src.split(/[?#]/)[0]
+  try {
+    target = decodeURIComponent(target)
+  } catch {
+    // A stray % is kept as written.
+  }
+  const parts = target.startsWith('/') ? [] : from.split('/').slice(0, -1)
+  for (const part of target.split('/')) {
+    if (part === '' || part === '.') continue
+    if (part === '..') {
+      if (parts.length === 0) return null
+      parts.pop()
+    } else parts.push(part)
+  }
+  return parts.length ? parts.join('/') : null
 }
 
 function formatSize(bytes: number) {

@@ -143,7 +143,8 @@ conversation's **Terminal** button opens a shell beside it, in the conversation'
 the panel and leaves the shell running. **End** stops the shell, once you have control of it.
 **Files** shows the conversation's folder on its machine, read only: open folders one level at a
 time and choose a file to preview it beside the list: text up to 512 KB, images up to 8 MB.
-Markdown and SVG files open rendered; **Source** shows them as text. Paths that lead
+Code is highlighted by its file extension. Markdown and SVG files open rendered, with images
+the Markdown points at in the folder; **Source** shows them as text. Paths that lead
 outside the folder, including through links, are refused, and `.git` is not listed. Drag a
 panel's edge, or the line between the list and the preview, to resize it; this device remembers
 the widths.
