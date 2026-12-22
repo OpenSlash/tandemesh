@@ -392,6 +392,7 @@ const fr: Messages = {
   'files.binary': 'Fichier binaire ; pas d’aperçu',
   'files.cut': 'Seuls les 512 premiers Ko sont affichés',
   'files.closePreview': 'Fermer l’aperçu',
+  'files.back': 'Retour aux fichiers',
   'files.rendered': 'Aperçu',
   'files.source': 'Source',
   'files.view': 'Affichage',

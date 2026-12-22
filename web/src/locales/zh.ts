@@ -390,6 +390,7 @@ const zh: Messages = {
   'files.binary': '二进制文件，不预览',
   'files.cut': '只显示前 512 KB',
   'files.closePreview': '关闭预览',
+  'files.back': '返回文件列表',
   'files.rendered': '预览',
   'files.source': '源码',
   'files.view': '查看方式',

@@ -390,6 +390,7 @@ const ja: Messages = {
   'files.binary': 'バイナリファイルのためプレビューできません',
   'files.cut': '先頭の 512 KB のみ表示しています',
   'files.closePreview': 'プレビューを閉じる',
+  'files.back': 'ファイル一覧に戻る',
   'files.rendered': 'プレビュー',
   'files.source': 'ソース',
   'files.view': '表示',

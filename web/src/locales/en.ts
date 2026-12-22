@@ -391,6 +391,7 @@ const en = {
   'files.binary': 'Binary file; no preview',
   'files.cut': 'Only the first 512 KB is shown',
   'files.closePreview': 'Close the preview',
+  'files.back': 'Back to the files',
   'files.rendered': 'Preview',
   'files.source': 'Source',
   'files.view': 'View',

@@ -392,6 +392,7 @@ const de: Messages = {
   'files.binary': 'Binärdatei; keine Vorschau',
   'files.cut': 'Nur die ersten 512 KB werden angezeigt',
   'files.closePreview': 'Vorschau schließen',
+  'files.back': 'Zurück zu den Dateien',
   'files.rendered': 'Vorschau',
   'files.source': 'Quelltext',
   'files.view': 'Ansicht',

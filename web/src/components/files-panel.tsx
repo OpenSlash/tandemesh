@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronDown, ChevronRight, File, Folder, FolderOpen, Loader2, RefreshCw, X } from 'lucide-react'
+import { ArrowLeft, ChevronDown, ChevronRight, File, Folder, FolderOpen, Loader2, RefreshCw, X } from 'lucide-react'
 import { api, type FileNode } from '../lib/api'
 import { errorMessage } from '../lib/errors'
 import { useI18n } from '../lib/i18n'
@@ -13,7 +13,8 @@ const queryOptions = { retry: false, refetchOnWindowFocus: false, refetchOnRecon
 
 /**
  * A read-only view of a conversation's working folder on its machine:
- * folders open one level at a time and a chosen file previews below.
+ * folders open one level at a time and a chosen file previews beside them,
+ * or in their place when the panel is too narrow for both.
  */
 export function FilesPanel({ conversationId, cwd, onHide }: { conversationId: string; cwd: string; onHide: () => void }) {
   const { t } = useI18n()
@@ -48,15 +49,14 @@ export function FilesPanel({ conversationId, cwd, onHide }: { conversationId: st
           <X className="h-3.5 w-3.5" />
         </Button>
       </div>
-      {/* The tree on the left, the chosen file filling the rest. */}
-      <div className="flex min-h-0 flex-1">
+      <div className="@container flex min-h-0 flex-1">
         <div ref={treeRef} role="tree" aria-label={t('files.title')} style={file ? { width: treeWidth } : undefined}
-          className={cn('min-h-0 overflow-auto py-1 text-[12px]', file ? 'shrink-0' : 'flex-1')}>
+          className={cn('min-h-0 overflow-auto py-1 text-[12px]', file ? 'hidden max-w-1/2 shrink-0 @[30rem]:block' : 'flex-1')}>
           <FolderEntries conversationId={conversationId} path="" depth={0} open={open} toggle={toggle} file={file} select={setFile} />
         </div>
         {file && (
           <>
-            <ResizeHandle edge="right" label={t('files.resizeTree')}
+            <ResizeHandle edge="right" className="hidden @[30rem]:block" label={t('files.resizeTree')}
               measure={() => treeRef.current?.getBoundingClientRect().width ?? treeWidth} onResize={resizeTree} />
             <FilePreview conversationId={conversationId} path={file} onClose={() => setFile('')} />
           </>
@@ -179,6 +179,9 @@ function FilePreview({ conversationId, path, onClose }: { conversationId: string
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <div className="flex shrink-0 items-center gap-2 border-b border-line px-3 py-1 text-[11px]">
+        <button type="button" className="shrink-0 text-muted hover:text-fg @[30rem]:hidden" onClick={onClose} title={t('files.back')} aria-label={t('files.back')}>
+          <ArrowLeft className="h-3.5 w-3.5" />
+        </button>
         <span className="min-w-0 flex-1 truncate font-mono" title={path}>{path}</span>
         {kind && (
           <div role="group" aria-label={t('files.view')} className="flex shrink-0 rounded-md border border-line p-px">
@@ -191,7 +194,7 @@ function FilePreview({ conversationId, path, onClose }: { conversationId: string
           </div>
         )}
         {data && <span className="shrink-0 text-muted">{formatSize(data.size)}</span>}
-        <button type="button" className="shrink-0 text-muted hover:text-fg" onClick={onClose} title={t('files.closePreview')} aria-label={t('files.closePreview')}>
+        <button type="button" className="hidden shrink-0 text-muted hover:text-fg @[30rem]:block" onClick={onClose} title={t('files.closePreview')} aria-label={t('files.closePreview')}>
           <X className="h-3.5 w-3.5" />
         </button>
       </div>

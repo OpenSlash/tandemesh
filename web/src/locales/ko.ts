@@ -390,6 +390,7 @@ const ko: Messages = {
   'files.binary': '바이너리 파일이라 미리 볼 수 없어요',
   'files.cut': '처음 512KB만 표시해요',
   'files.closePreview': '미리보기 닫기',
+  'files.back': '파일 목록으로 돌아가기',
   'files.rendered': '미리보기',
   'files.source': '소스',
   'files.view': '보기',

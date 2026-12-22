@@ -611,7 +611,7 @@ function WorkspaceConversations() {
         </div>
       </aside>
 
-      <section ref={sectionRef} className="flex min-w-0 flex-1">
+      <section ref={sectionRef} className="@container/section flex min-w-0 flex-1">
         {selectedTerminalId ? (
           <div className="flex min-w-0 flex-1 flex-col">
             <div className="flex gap-2 overflow-x-auto border-b border-line px-2 py-1 text-xs">
@@ -642,8 +642,9 @@ function WorkspaceConversations() {
           <div className="flex h-full items-center justify-center text-[12px] text-muted">{t('common.loading')}</div>
         ) : selectedConversation ? (
           <>
-            {/* Wide enough that its header buttons never slide under the side terminal. */}
-            <div className="min-w-[320px] flex-1 overflow-hidden">
+            {/* Wide enough that its header buttons never slide under the side panel,
+                which covers it where there is no room for both. */}
+            <div className={cn('min-w-[320px] flex-1 overflow-hidden', side && 'hidden @[40rem]/section:block')}>
               <LiveSessionChat
                 key={`${selectedConversation.id}-${selectedHostOnline ? selectedConversation.hostId : 'stopped'}`}
                 hostId={selectedHostOnline ? selectedConversation.hostId : undefined}
@@ -675,8 +676,9 @@ function WorkspaceConversations() {
             </div>
             {side && (
               <div ref={sideRef} style={sideWidth[side] ? { width: sideWidth[side] } : undefined}
-                className={cn('flex min-w-[280px] shrink-0', !sideWidth[side] && (side === 'files' ? 'w-[55%]' : 'w-1/2'))}>
-                <ResizeHandle edge="left" label={t('live.resizeSide')}
+                // A remembered width gives way in a smaller window instead of running off it.
+                className={cn('flex min-w-[280px] grow @[40rem]/section:grow-0', !sideWidth[side] && (side === 'files' ? 'w-[55%]' : 'w-1/2'))}>
+                <ResizeHandle edge="left" className="hidden @[40rem]/section:block" label={t('live.resizeSide')}
                   measure={() => sideRef.current?.getBoundingClientRect().width ?? 0} onResize={resizeSide} />
                 <div className="min-w-0 flex-1">
                   {sideTerminal ? (

@@ -390,6 +390,7 @@ const zhHant: Messages = {
   'files.binary': '二進位檔案，不預覽',
   'files.cut': '只顯示前 512 KB',
   'files.closePreview': '關閉預覽',
+  'files.back': '返回檔案列表',
   'files.rendered': '預覽',
   'files.source': '原始碼',
   'files.view': '檢視方式',

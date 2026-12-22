@@ -147,7 +147,8 @@ Code is highlighted by its file extension. Markdown and SVG files open rendered,
 the Markdown points at in the folder; **Source** shows them as text. Paths that lead
 outside the folder, including through links, are refused, and `.git` is not listed. Drag a
 panel's edge, or the line between the list and the preview, to resize it; this device remembers
-the widths.
+the widths. In a narrow panel the preview takes the list's place, with an arrow back to it, and in
+a narrow window the panel covers the conversation.
 
 Shells outlive agentd. A restart, an upgrade, agentd crashing or the desktop app relaunching
 to install an update leaves them running, with the programs in them; when agentd is back, the
