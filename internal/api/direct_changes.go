@@ -63,34 +63,45 @@ func (s *Server) directChanges(w http.ResponseWriter, r *http.Request, workspace
 		writeErr(w, http.StatusBadRequest, "E_PATH", "invalid file")
 		return
 	}
-	payload, err := json.Marshal(domain.DirectChangesRequest{CWD: cwd, File: file})
+	result, ok := s.askMachine(w, r, machineID, domain.MachineJobDirectChanges, domain.DirectChangesRequest{CWD: cwd, File: file}, "upgrade agentd to view changes", "E_GIT")
+	if ok {
+		writeJSON(w, http.StatusOK, result)
+	}
+}
+
+// askMachine runs a short request on an online machine and waits for its
+// answer, writing any failure to w. The request is never stored, so source
+// a machine sends back never lands in machine_jobs.
+func (s *Server) askMachine(w http.ResponseWriter, r *http.Request, machineID, kind string, request any, outdated, failed string) (json.RawMessage, bool) {
+	payload, err := json.Marshal(request)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "E_BODY", err.Error())
-		return
+		return nil, false
 	}
-	job := domain.MachineJob{ID: "chg_" + ulid.Make().String(), Kind: domain.MachineJobDirectChanges, MachineID: machineID, Payload: payload, Status: "running", RequestedAt: time.Now()}
+	job := domain.MachineJob{ID: "chg_" + ulid.Make().String(), Kind: kind, MachineID: machineID, Payload: payload, Status: "running", RequestedAt: time.Now()}
 	reply := s.changes.add(job)
 	if reply == nil {
-		writeErr(w, http.StatusTooManyRequests, "E_BUSY", "too many changes requests")
-		return
+		writeErr(w, http.StatusTooManyRequests, "E_BUSY", "too many requests to this machine")
+		return nil, false
 	}
 	defer s.changes.remove(job.ID)
 	s.jobWake.notify(machineID)
 	select {
 	case <-r.Context().Done():
-		return
+		return nil, false
 	case <-time.After(15 * time.Second):
 		writeErr(w, http.StatusGatewayTimeout, "E_MACHINE", "the machine did not answer in time")
+		return nil, false
 	case result := <-reply:
 		if result.Status == "failed" {
 			if strings.Contains(result.Error, "unknown machine job kind") {
-				writeErr(w, http.StatusConflict, "E_AGENTD_OUTDATED", "upgrade agentd to view changes")
-				return
+				writeErr(w, http.StatusConflict, "E_AGENTD_OUTDATED", outdated)
+				return nil, false
 			}
-			writeErr(w, http.StatusUnprocessableEntity, "E_GIT", result.Error)
-			return
+			writeErr(w, http.StatusUnprocessableEntity, failed, result.Error)
+			return nil, false
 		}
-		writeJSON(w, http.StatusOK, result.Result)
+		return result.Result, true
 	}
 }
 

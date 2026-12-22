@@ -241,6 +241,7 @@ const (
 	MachineJobLiveStop      = "live-stop"
 	MachineJobListDirs      = "list-dirs"
 	MachineJobDirectChanges = "direct-changes"
+	MachineJobDirectFiles   = "direct-files"
 )
 
 const MachineJobDirectWorktree = "direct-worktree"
@@ -291,6 +292,14 @@ type LiveStop struct {
 type DirectChangesRequest struct {
 	CWD  string `json:"cwd"`
 	File string `json:"file,omitempty"`
+}
+
+// DirectFilesRequest asks a machine for a folder listing, or with Read a
+// file's text, at Path under CWD. The machine refuses paths that leave CWD.
+type DirectFilesRequest struct {
+	CWD  string `json:"cwd"`
+	Path string `json:"path,omitempty"`
+	Read bool   `json:"read,omitempty"`
 }
 
 // MachineJob is work the plane asks one execution host to perform locally.
