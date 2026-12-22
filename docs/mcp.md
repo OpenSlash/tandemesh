@@ -9,7 +9,7 @@ The plane serves the [Model Context Protocol](https://modelcontextprotocol.io) a
 | Overview | workspaces, online machines and their runtimes, active and failed runs, stuck tasks, pending approvals |
 | Workspaces, agents, machines | list and create workspaces; create and change agents; see runtimes per machine |
 | Tasks and runs | list, create, assign, move and comment on tasks; start, inspect and cancel runs |
-| Automations | scheduled and event automations |
+| Automations | scheduled and event automations, auto-assign rules, and the skip check of each |
 | Skills | list, read, create and change skills; one it saves stays off until you turn it on |
 | Repositories and projects | see what each workspace has bound; bind more to it, or unbind them |
 | Integrations and approvals | see what is connected and how to connect more; decide pending tool calls |
