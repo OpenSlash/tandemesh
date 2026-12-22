@@ -139,7 +139,8 @@ an ACP adapter alone does not count. Switching machines resets the program and f
 The terminal keeps running when you leave, and Direct
 lists it under its machine, next to the conversations, with what its program is doing. Click it
 to get back to it; the trash button closes it. Machine terminals are listed there too. A direct
-conversation's **Terminal** button opens a shell beside it, in the conversation's folder.
+conversation's **Terminal** button opens a shell beside it, in the conversation's folder; ✕ hides
+the panel and leaves the shell running. **End** stops the shell, once you have control of it.
 
 Shells outlive agentd. A restart, an upgrade, agentd crashing or the desktop app relaunching
 to install an update leaves them running, with the programs in them; when agentd is back, the

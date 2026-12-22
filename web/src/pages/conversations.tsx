@@ -620,7 +620,8 @@ function WorkspaceConversations() {
           <div className="flex h-full items-center justify-center text-[12px] text-muted">{t('common.loading')}</div>
         ) : selectedConversation ? (
           <>
-            <div className="min-w-0 flex-1">
+            {/* Wide enough that its header buttons never slide under the side terminal. */}
+            <div className="min-w-[320px] flex-1 overflow-hidden">
               <LiveSessionChat
                 key={`${selectedConversation.id}-${selectedHostOnline ? selectedConversation.hostId : 'stopped'}`}
                 hostId={selectedHostOnline ? selectedConversation.hostId : undefined}
@@ -634,7 +635,8 @@ function WorkspaceConversations() {
                 headerActions={
                   <>
                     <DirectChanges source="conversations" id={selectedConversation.id} />
-                    <Button size="sm" variant="ghost" onClick={() => setSideTerminal((open) => !open)} title={t('live.sideTerminal')}>
+                    <Button size="sm" variant="ghost" aria-pressed={sideTerminal} className={sideTerminal ? 'bg-panel2 text-fg' : undefined}
+                      onClick={() => setSideTerminal((open) => !open)} title={t(sideTerminal ? 'terminal.hide' : 'live.sideTerminal')}>
                       {sideTerminal ? <PanelRightClose className="h-3.5 w-3.5" /> : <SquareTerminal className="h-3.5 w-3.5" />}
                       {t('live.sideTerminal')}
                     </Button>
@@ -653,6 +655,7 @@ function WorkspaceConversations() {
                   cwd={selectedConversation.cwd ?? ''}
                   fill
                   onTerminal={() => void refetchTerminals()}
+                  onHide={() => setSideTerminal(false)}
                 />
               </div>
             )}

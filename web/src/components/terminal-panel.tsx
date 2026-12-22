@@ -1,7 +1,7 @@
 import { SearchAddon } from '@xterm/addon-search'
 import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { Loader2, Power, RotateCw } from 'lucide-react'
+import { Loader2, Power, RotateCw, X } from 'lucide-react'
 import { Terminal as XTerm } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
@@ -26,6 +26,7 @@ export function TerminalPanel({
   initialInput,
   fill,
   onTerminal,
+  onHide,
 }: {
   workspaceId: string
   agentSessionId?: string
@@ -38,6 +39,8 @@ export function TerminalPanel({
   fill?: boolean
   /** Told when reopening replaces an ended terminal with a new one. */
   onTerminal?: (terminal: TerminalSession) => void
+  /** Shown beside other work: puts the panel away, leaving the shell running. */
+  onHide?: () => void
 }) {
   const { t } = useI18n()
   const { resolved: appTheme } = useTheme()
@@ -350,8 +353,14 @@ export function TerminalPanel({
               <RotateCw className="h-3 w-3" /> {t('flow.new')}
             </Button>
           ) : (
-            <Button size="sm" variant="ghost" onClick={() => { if (window.confirm(t('flow.end'))) close.mutate() }} disabled={!terminal || !lease || close.isPending}>
+            <Button size="sm" variant="ghost" title={terminal && !lease ? t('terminal.endNeedsControl') : undefined}
+              onClick={() => { if (window.confirm(t('flow.end'))) close.mutate() }} disabled={!terminal || !lease || close.isPending}>
               <Power className="h-3 w-3" /> {t('terminal.close')}
+            </Button>
+          )}
+          {onHide && (
+            <Button size="sm" variant="ghost" onClick={onHide} title={t('terminal.hide')} aria-label={t('terminal.hide')}>
+              <X className="h-3.5 w-3.5" />
             </Button>
           )}
         </div>
