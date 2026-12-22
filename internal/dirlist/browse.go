@@ -28,13 +28,16 @@ type Folder struct {
 	Truncated bool   `json:"truncated,omitempty"`
 }
 
-// FileText is a file's text, cut at the read limit. A binary file has none.
+// FileText is a file's text, cut at the read limit. A binary file has none;
+// an image up to MaxImage carries its bytes and type instead.
 type FileText struct {
 	Path      string `json:"path"`
 	Size      int64  `json:"size"`
 	Binary    bool   `json:"binary,omitempty"`
 	Truncated bool   `json:"truncated,omitempty"`
 	Text      string `json:"text"`
+	Mime      string `json:"mime,omitempty"`
+	Data      []byte `json:"data,omitempty"`
 }
 
 const (
@@ -42,7 +45,16 @@ const (
 	MaxEntries = 2000
 	// MaxText is the most of a file returned for preview.
 	MaxText = 512 << 10
+	// MaxImage is the largest image returned whole for preview.
+	MaxImage = 8 << 20
 )
+
+// images are the raster formats a browser shows in an img element. SVG is
+// text and previews from its text.
+var images = map[string]string{
+	".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
+	".webp": "image/webp", ".avif": "image/avif", ".bmp": "image/bmp", ".ico": "image/x-icon",
+}
 
 // ErrOutside means the path leaves the session's folder, directly or
 // through a link.
@@ -108,6 +120,17 @@ func ReadText(root, rel string, limit int) (FileText, error) {
 	}
 	if info.IsDir() {
 		return FileText{}, errors.New("not a file")
+	}
+	if mime := images[strings.ToLower(filepath.Ext(path))]; mime != "" {
+		out := FileText{Path: rel, Size: info.Size(), Binary: true, Mime: mime}
+		if info.Size() > MaxImage {
+			out.Truncated = true
+			return out, nil
+		}
+		if out.Data, err = io.ReadAll(io.LimitReader(f, MaxImage)); err != nil {
+			return FileText{}, fmt.Errorf("read image: %w", err)
+		}
+		return out, nil
 	}
 	data, err := io.ReadAll(io.LimitReader(f, int64(limit)+1))
 	if err != nil {

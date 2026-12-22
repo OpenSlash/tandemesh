@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/OpenSlash/tandemesh/internal/domain"
@@ -21,6 +22,8 @@ func TestConversationFilesAskTheSessionMachine(t *testing.T) {
 	}
 	token := testMachineToken(t, st, m.ID)
 	base := ts.URL + "/api/v1/"
+	// Larger than a stored job's result may be: previews are not stored.
+	preview := json.RawMessage(`{"path":"src","text":"` + strings.Repeat("a", 3<<20) + `"}`)
 	for _, tt := range []struct {
 		name, url, path string
 		read            bool
@@ -50,7 +53,7 @@ func TestConversationFilesAskTheSessionMachine(t *testing.T) {
 			if err := json.Unmarshal(jobs[0].Payload, &payload); err != nil || payload != (domain.DirectFilesRequest{CWD: c.CWD, Path: tt.path, Read: tt.read}) {
 				t.Fatalf("payload %+v: %v", payload, err)
 			}
-			if resp, result := doJSON(t, http.MethodPost, base+"agentd/machine-jobs/remote/"+jobs[0].ID, MachineJobResult{Status: "done", Result: json.RawMessage(`{"path":"src"}`)}, token); resp.StatusCode != http.StatusOK {
+			if resp, result := doJSON(t, http.MethodPost, base+"agentd/machine-jobs/remote/"+jobs[0].ID, MachineJobResult{Status: "done", Result: preview}, token); resp.StatusCode != http.StatusOK {
 				t.Fatalf("finish: %v", result)
 			}
 			got := <-done

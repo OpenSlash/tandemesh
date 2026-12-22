@@ -245,7 +245,15 @@ func (j *jobWake) notify(machineID string) {
 func (s *Server) agentdMachineJobResult(w http.ResponseWriter, r *http.Request) {
 	machineID := chi.URLParam(r, "machineId")
 	var req MachineJobResult
-	if err := decodeJSON(w, r, &req); err != nil {
+	// Answers to viewers' requests carry file previews and patches and are
+	// never stored, so they may be larger than a stored job's result.
+	limit := int64(1 << 20)
+	if strings.HasPrefix(chi.URLParam(r, "id"), "chg_") {
+		limit = 16 << 20
+	}
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&req); err != nil {
 		writeErr(w, http.StatusBadRequest, "E_BODY", err.Error())
 		return
 	}

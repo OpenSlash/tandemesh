@@ -17,6 +17,7 @@ func browseRoot(t *testing.T) string {
 		".git/HEAD":       "ref",
 		".env.example":    "KEY=",
 		"assets/logo.bin": "\x00\x01",
+		"assets/logo.png": "\x89PNG",
 	} {
 		full := filepath.Join(root, filepath.FromSlash(path))
 		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
@@ -86,6 +87,10 @@ func TestReadText(t *testing.T) {
 				t.Fatalf("got %+v", got)
 			}
 		})
+	}
+	img, err := ReadText(root, "assets/logo.png", 1)
+	if err != nil || img.Mime != "image/png" || string(img.Data) != "\x89PNG" || !img.Binary || img.Truncated {
+		t.Fatalf("image %+v %v", img, err)
 	}
 	if _, err := ReadText(root, "src", 100); err == nil {
 		t.Error("read a folder")

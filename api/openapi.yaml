@@ -1383,7 +1383,7 @@ paths:
         - { name: path, in: query, required: true, description: File relative to the working folder, slash separated, schema: { type: string } }
       responses:
         "200":
-          description: Up to 512 KiB of the file; binary files carry no text
+          description: Up to 512 KiB of the file's text; raster images up to 8 MiB come whole, other binary files carry nothing
           content:
             application/json:
               schema: { $ref: "#/components/schemas/DirectFileText" }
@@ -3388,8 +3388,10 @@ components:
         path: { type: string }
         size: { type: integer, format: int64 }
         binary: { type: boolean }
-        truncated: { type: boolean }
+        truncated: { type: boolean, description: Text cut at 512 KiB, or an image over 8 MiB sent without its bytes }
         text: { type: string }
+        mime: { type: string, description: Set for raster images }
+        data: { type: string, format: byte, description: The image's bytes, base64 }
     DirectChanges:
       type: object
       required: [cwd, repository, files]
