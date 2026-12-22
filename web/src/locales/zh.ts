@@ -7,7 +7,6 @@ const zh: Messages = {
   'flow.search': '搜索输出',
   'flow.gap': '部分历史输出缺失',
   'flow.latest': '最新',
-  'flow.leave': '离开视图',
   'flow.new': '新建 Shell',
   'flow.end': '结束此 Shell？正在运行的进程会停止。',
   'flow.recent': '最近访问',

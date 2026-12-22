@@ -307,8 +307,8 @@ your chat; the item closes when the run starts again. A run that will resume is 
 The Direct page remembers the last view on this device. Choose a terminal tab
 or, on a wide screen, pick a second terminal to compare below it. Existing
 shells open in watch mode. Reloading restores the pair in this workspace if
-both still exist. **Leave view** disconnects without stopping the
-process. Ending a shell stops it; opening a new shell starts a new process.
+both still exist. Switching to other work leaves a shell running. Ending a
+shell stops it; opening a new shell starts a new process.
 A gap warning means the history available to this viewer is incomplete.
 **Search output** searches the loaded buffer locally; Enter and Shift+Enter
 move between matches. **Aa** toggles case sensitivity and **Latest** returns

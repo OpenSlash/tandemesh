@@ -7,7 +7,6 @@ const ja: Messages = {
   'flow.search': '出力を検索',
   'flow.gap': '以前の出力が一部欠落',
   'flow.latest': '最新',
-  'flow.leave': '表示を閉じる',
   'flow.new': '新規シェル',
   'flow.end': 'シェルと実行中のプロセスを終了しますか？',
   'flow.recent': '最近',

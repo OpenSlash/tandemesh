@@ -5,7 +5,6 @@ const en = {
   'flow.search': 'Search output',
   'flow.gap': 'Some earlier output is missing',
   'flow.latest': 'Latest',
-  'flow.leave': 'Leave view',
   'flow.new': 'Open a new shell',
   'flow.end': 'End this shell? This stops the running process.',
   'flow.recent': 'Recent',

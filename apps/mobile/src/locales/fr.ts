@@ -4,7 +4,6 @@ const fr: Messages = {
   'flow.search': 'Rechercher',
   'flow.gap': 'Sortie précédente incomplète',
   'flow.latest': 'Fin',
-  'flow.leave': 'Quitter la vue',
   'flow.new': 'Nouveau shell',
   'flow.end': 'Arrêter ce shell et son processus ?',
   'flow.recent': 'Récents',

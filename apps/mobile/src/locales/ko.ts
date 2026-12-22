@@ -4,7 +4,6 @@ const ko: Messages = {
   'flow.search': '출력 검색',
   'flow.gap': '이전 출력 일부 누락',
   'flow.latest': '최신',
-  'flow.leave': '보기 닫기',
   'flow.new': '새 셸 열기',
   'flow.end': '이 셸과 실행 중인 프로세스를 종료할까요?',
   'flow.recent': '최근',

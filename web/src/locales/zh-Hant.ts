@@ -7,7 +7,6 @@ const zhHant: Messages = {
   'flow.search': '搜尋輸出',
   'flow.gap': '部分歷史輸出遺失',
   'flow.latest': '最新',
-  'flow.leave': '離開檢視',
   'flow.new': '新建 Shell',
   'flow.end': '結束此 Shell？執行中的程序將停止。',
   'flow.recent': '最近存取',

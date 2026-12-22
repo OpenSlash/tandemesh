@@ -7,7 +7,6 @@ const de: Messages = {
   'flow.search': 'Ausgabe suchen',
   'flow.gap': 'Frühere Ausgabe teilweise nicht verfügbar',
   'flow.latest': 'Neueste',
-  'flow.leave': 'Ansicht verlassen',
   'flow.new': 'Neue Shell öffnen',
   'flow.end': 'Shell und laufenden Prozess beenden?',
   'flow.recent': 'Zuletzt',

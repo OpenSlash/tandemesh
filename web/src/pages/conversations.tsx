@@ -58,15 +58,6 @@ function WorkspaceConversations() {
   const [selected, setSelected] = useState(() => linked || localStorage.getItem(recentKey) || '')
   const splitKey = `direct.split:${workspaceId}`
   const [split, setSplit] = useState(() => localStorage.getItem(splitKey) || '')
-  const [left, setLeft] = useState(false)
-  function leaveView() {
-    localStorage.removeItem(recentKey)
-    localStorage.removeItem(splitKey)
-    setLeft(true)
-    setSideTerminal(false)
-    setSplit('')
-    setSelected('')
-  }
   useEffect(() => {
     if (!linked) return
     setSelected(linked)
@@ -242,9 +233,9 @@ function WorkspaceConversations() {
       if (terminalData && !(terminalData.items ?? []).some((terminal) => terminal.id === selectedTerminalId)) setSelected('')
       return
     }
-    if (!left && !selected && conversations.length > 0) setSelected(conversations[0].id)
+    if (!selected && conversations.length > 0) setSelected(conversations[0].id)
     if (!loadingChats && !loadingMore && !hasMore && selected && !conversations.some((conversation) => conversation.id === selected)) setSelected('')
-  }, [conversations, selected, selectedTerminalId, terminalData, loadingChats, loadingMore, hasMore, recentKey, selectedConversation, left])
+  }, [conversations, selected, selectedTerminalId, terminalData, loadingChats, loadingMore, hasMore, recentKey, selectedConversation])
 
   const filtered = useMemo(() => {
     const text = query.trim().toLowerCase()
@@ -608,7 +599,6 @@ function WorkspaceConversations() {
                 <option value="">{t('live.sideTerminal')}</option>
                 {terminals.filter(tab => tab.id !== selectedTerminalId).map(tab => <option key={tab.id} value={tab.id}>{tab.shell} · {tab.id.slice(-6)}</option>)}
               </select>
-              <button className="shrink-0" onClick={leaveView}>{t('flow.leave')}</button>
             </div>
             <div className="min-h-0 flex-1">
             <TerminalPanel
@@ -643,7 +633,6 @@ function WorkspaceConversations() {
                 pickFiles={conversationMachine && isLocalHost(conversationMachine) ? () => pickFiles(selectedConversation.cwd) : undefined}
                 headerActions={
                   <>
-                    <Button size="sm" variant="ghost" onClick={leaveView}>{t('flow.leave')}</Button>
                     <DirectChanges source="conversations" id={selectedConversation.id} />
                     <Button size="sm" variant="ghost" onClick={() => setSideTerminal((open) => !open)} title={t('live.sideTerminal')}>
                       {sideTerminal ? <PanelRightClose className="h-3.5 w-3.5" /> : <SquareTerminal className="h-3.5 w-3.5" />}
