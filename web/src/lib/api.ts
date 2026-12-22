@@ -1037,10 +1037,19 @@ export interface UnifiedAutomation {
   missedGraceSeconds?: number
   reuseSession?: boolean
   writeback?: Record<string, unknown>
+  skip?: SkipCheck
   nextRun?: string
   lastRun?: string
   lastStatus?: string
   lastError?: string
+}
+
+/** The basic check a work item must pass before an agent starts on it, on every platform. */
+export interface SkipCheck {
+  /** An item with one of these labels is left alone. */
+  labels?: string[]
+  /** An item whose title or description contains one of these is left alone. */
+  words?: string[]
 }
 
 export interface SessionShare {
@@ -1101,6 +1110,7 @@ export interface AssignmentRule {
   autoDispatch: boolean
   enabled: boolean
   priority: number
+  skip?: SkipCheck
   createdAt: string
 }
 
@@ -2043,6 +2053,7 @@ export const api = {
     triggerValue?: string
     writeback?: Record<string, unknown>
     stateMap?: Record<string, string>
+    skip?: SkipCheck
     enabled: boolean
   }) =>
     request<UnifiedAutomation>('/api/v1/automations', {

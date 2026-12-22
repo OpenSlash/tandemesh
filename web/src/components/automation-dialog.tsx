@@ -13,6 +13,7 @@ import { Input } from './ui/input'
 import { Select } from './ui/select'
 import { Switch } from './ui/switch'
 import { Textarea } from './ui/textarea'
+import { SkipCheckFields, skipCheck, skipText } from './skip-check-fields'
 
 const TRIGGERS: Record<string, string> = {
   any: 'automations.triggerAny',
@@ -106,6 +107,8 @@ function AutomationForm({ automation, kind, onClose }: { automation?: UnifiedAut
     pipelineCooldownSeconds: Number(wb.pipelineCooldownSeconds ?? 0),
     pipelineBranches: String(wb.pipelineBranches ?? ''),
     pipelineLabels: String(wb.pipelineLabels ?? ''),
+    skipLabels: skipText(automation?.skip?.labels),
+    skipWords: skipText(automation?.skip?.words),
   })
   const set = <K extends keyof typeof form>(key: K) => (value: (typeof form)[K]) => setForm((f) => ({ ...f, [key]: value }))
   const text = (key: 'name' | 'prompt' | 'schedule' | 'repo' | 'precheck' | 'instance' | 'triggerValue' | 'customFields' | 'pipelineBranches' | 'pipelineLabels') => ({
@@ -124,11 +127,11 @@ function AutomationForm({ automation, kind, onClose }: { automation?: UnifiedAut
 
   const save = useMutation({
     mutationFn: () => {
-      const { name, agentId, groupId, prompt, schedule, repo, precheck, missedGraceSeconds, reuseSession, provider, instance, triggerKind, triggerValue, ...writeback } = form
+      const { name, agentId, groupId, prompt, schedule, repo, precheck, missedGraceSeconds, reuseSession, provider, instance, triggerKind, triggerValue, skipLabels, skipWords, ...writeback } = form
       const body =
         kind === 'schedule'
           ? { name, agentId, groupId, prompt, schedule, repo, precheck, missedGraceSeconds, reuseSession: reuseSession && !groupId }
-          : { name, agentId, groupId, prompt, provider, instance: instance.trim(), triggerKind, triggerValue, writeback }
+          : { name, agentId, groupId, prompt, provider, instance: instance.trim(), triggerKind, triggerValue, writeback, skip: skipCheck(skipLabels, skipWords) }
       return automation
         ? api.updateAutomation(automation.id, body)
         : api.createAutomation({ ...body, kind, workspaceId, enabled: true })
@@ -199,6 +202,7 @@ function AutomationForm({ automation, kind, onClose }: { automation?: UnifiedAut
             </Field>
           </div>
           <p className="text-[11px] text-muted">{t('automations.scopeHint')}</p>
+          <SkipCheckFields labels={form.skipLabels} words={form.skipWords} onLabels={set('skipLabels')} onWords={set('skipWords')} />
         </>
       )}
 
