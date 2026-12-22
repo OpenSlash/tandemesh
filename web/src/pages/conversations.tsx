@@ -14,6 +14,7 @@ import { Input } from '../components/ui/input'
 import { Dialog, DialogContent } from '../components/ui/dialog'
 import { DirectChanges } from '../components/direct-changes'
 import { FilesPanel } from '../components/files-panel'
+import { ResizeHandle } from '../components/ui/resize-handle'
 import { LiveSessionChat } from '../components/live-session-chat'
 import { AgentIcon, registryIdsByBackend } from '../components/agent-icon'
 import { MachineSelect, OsIcon, RuntimeSelect, StatusDot } from '../components/host-select'
@@ -76,6 +77,24 @@ function WorkspaceConversations() {
   // What shows beside a conversation: its folder's shell or its files.
   const [side, setSide] = useState<'' | 'terminal' | 'files'>('')
   const sideTerminal = side === 'terminal'
+  // Dragged widths of the side panels, kept per kind on this device.
+  const sideRef = useRef<HTMLDivElement>(null)
+  const sectionRef = useRef<HTMLElement>(null)
+  const [sideWidth, setSideWidth] = useState<Record<string, number>>(() => {
+    try {
+      return JSON.parse(localStorage.getItem('direct.sideWidth') ?? '{}') as Record<string, number>
+    } catch {
+      return {}
+    }
+  })
+  const resizeSide = (width: number) => {
+    if (!side) return
+    // The conversation keeps room for its header and composer.
+    const room = (sectionRef.current?.getBoundingClientRect().width ?? width) - 320
+    const next = { ...sideWidth, [side]: Math.round(Math.max(280, Math.min(width, room))) }
+    setSideWidth(next)
+    localStorage.setItem('direct.sideWidth', JSON.stringify(next))
+  }
   const [machineId, setMachineId] = useState('')
   const [transport, setTransport] = useState<DirectTransport | 'auto'>('auto')
   const [terminalCLI, setTerminalCLI] = useState('')
@@ -592,7 +611,7 @@ function WorkspaceConversations() {
         </div>
       </aside>
 
-      <section className="flex min-w-0 flex-1">
+      <section ref={sectionRef} className="flex min-w-0 flex-1">
         {selectedTerminalId ? (
           <div className="flex min-w-0 flex-1 flex-col">
             <div className="flex gap-2 overflow-x-auto border-b border-line px-2 py-1 text-xs">
@@ -654,24 +673,28 @@ function WorkspaceConversations() {
                 }
               />
             </div>
-            {sideTerminal && (
-              // The conversation's folder on its machine; a direct terminal in
-              // the same place is the same shell.
-              <div className="w-1/2 min-w-[360px] border-l border-line">
-                <TerminalPanel
-                  key={selectedConversation.id}
-                  workspaceId={workspaceId}
-                  machineId={selectedConversation.machineId}
-                  cwd={selectedConversation.cwd ?? ''}
-                  fill
-                  onTerminal={() => void refetchTerminals()}
-                  onHide={() => setSide('')}
-                />
-              </div>
-            )}
-            {side === 'files' && selectedConversation.cwd && (
-              <div className="w-[38%] min-w-[300px] max-w-[560px] border-l border-line">
-                <FilesPanel key={selectedConversation.id} conversationId={selectedConversation.id} cwd={selectedConversation.cwd} onHide={() => setSide('')} />
+            {side && (
+              <div ref={sideRef} style={sideWidth[side] ? { width: sideWidth[side] } : undefined}
+                className={cn('flex min-w-[280px] shrink-0', !sideWidth[side] && (side === 'files' ? 'w-[55%]' : 'w-1/2'))}>
+                <ResizeHandle edge="left" label={t('live.resizeSide')}
+                  measure={() => sideRef.current?.getBoundingClientRect().width ?? 0} onResize={resizeSide} />
+                <div className="min-w-0 flex-1">
+                  {sideTerminal ? (
+                    // The conversation's folder on its machine; a direct terminal in
+                    // the same place is the same shell.
+                    <TerminalPanel
+                      key={selectedConversation.id}
+                      workspaceId={workspaceId}
+                      machineId={selectedConversation.machineId}
+                      cwd={selectedConversation.cwd ?? ''}
+                      fill
+                      onTerminal={() => void refetchTerminals()}
+                      onHide={() => setSide('')}
+                    />
+                  ) : selectedConversation.cwd ? (
+                    <FilesPanel key={selectedConversation.id} conversationId={selectedConversation.id} cwd={selectedConversation.cwd} onHide={() => setSide('')} />
+                  ) : null}
+                </div>
               </div>
             )}
           </>

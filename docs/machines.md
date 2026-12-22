@@ -142,8 +142,10 @@ to get back to it; the trash button closes it. Machine terminals are listed ther
 conversation's **Terminal** button opens a shell beside it, in the conversation's folder; ✕ hides
 the panel and leaves the shell running. **End** stops the shell, once you have control of it.
 **Files** shows the conversation's folder on its machine, read only: open folders one level at a
-time and choose a file to preview its text (up to 512 KB). Paths that lead outside the folder,
-including through links, are refused, and `.git` is not listed.
+time and choose a file to preview its text (up to 512 KB) beside the list. Paths that lead
+outside the folder, including through links, are refused, and `.git` is not listed. Drag a
+panel's edge, or the line between the list and the preview, to resize it; this device remembers
+the widths.
 
 Shells outlive agentd. A restart, an upgrade, agentd crashing or the desktop app relaunching
 to install an update leaves them running, with the programs in them; when agentd is back, the

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronDown, ChevronRight, File, Folder, FolderOpen, Loader2, RefreshCw, X } from 'lucide-react'
 import { api, type FileNode } from '../lib/api'
@@ -6,6 +6,7 @@ import { errorMessage } from '../lib/errors'
 import { useI18n } from '../lib/i18n'
 import { cn } from '../lib/utils'
 import { Button } from './ui/button'
+import { ResizeHandle } from './ui/resize-handle'
 
 const queryOptions = { retry: false, refetchOnWindowFocus: false, refetchOnReconnect: false } as const
 
@@ -18,6 +19,13 @@ export function FilesPanel({ conversationId, cwd, onHide }: { conversationId: st
   const client = useQueryClient()
   const [open, setOpen] = useState<Set<string>>(() => new Set())
   const [file, setFile] = useState('')
+  const treeRef = useRef<HTMLDivElement>(null)
+  const [treeWidth, setTreeWidth] = useState(() => Number(localStorage.getItem('direct.filesTree')) || 240)
+  const resizeTree = (width: number) => {
+    const next = Math.round(Math.max(160, Math.min(width, 520)))
+    setTreeWidth(next)
+    localStorage.setItem('direct.filesTree', String(next))
+  }
   const toggle = (path: string) =>
     setOpen((current) => {
       const next = new Set(current)
@@ -39,10 +47,20 @@ export function FilesPanel({ conversationId, cwd, onHide }: { conversationId: st
           <X className="h-3.5 w-3.5" />
         </Button>
       </div>
-      <div role="tree" aria-label={t('files.title')} className={cn('min-h-0 overflow-auto py-1 text-[12px]', file ? 'h-2/5 shrink-0 border-b border-line' : 'flex-1')}>
-        <FolderEntries conversationId={conversationId} path="" depth={0} open={open} toggle={toggle} file={file} select={setFile} />
+      {/* The tree on the left, the chosen file filling the rest. */}
+      <div className="flex min-h-0 flex-1">
+        <div ref={treeRef} role="tree" aria-label={t('files.title')} style={file ? { width: treeWidth } : undefined}
+          className={cn('min-h-0 overflow-auto py-1 text-[12px]', file ? 'shrink-0' : 'flex-1')}>
+          <FolderEntries conversationId={conversationId} path="" depth={0} open={open} toggle={toggle} file={file} select={setFile} />
+        </div>
+        {file && (
+          <>
+            <ResizeHandle edge="right" label={t('files.resizeTree')}
+              measure={() => treeRef.current?.getBoundingClientRect().width ?? treeWidth} onResize={resizeTree} />
+            <FilePreview conversationId={conversationId} path={file} onClose={() => setFile('')} />
+          </>
+        )}
       </div>
-      {file && <FilePreview conversationId={conversationId} path={file} onClose={() => setFile('')} />}
     </div>
   )
 }
@@ -115,7 +133,7 @@ function FilePreview({ conversationId, path, onClose }: { conversationId: string
     ...queryOptions,
   })
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <div className="flex shrink-0 items-center gap-2 border-b border-line px-3 py-1 text-[11px]">
         <span className="min-w-0 flex-1 truncate font-mono" title={path}>{path}</span>
         {data && <span className="shrink-0 text-muted">{formatSize(data.size)}</span>}
