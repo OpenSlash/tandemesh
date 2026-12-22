@@ -42,6 +42,8 @@ interface PickerProps {
    * the choice unless that is the empty one, which stands for no filter.
    */
   name?: string
+  /** For toolbars: an icon that stands for what is chosen here, before the choice. */
+  leading?: ReactNode
   ariaLabel?: string
   title?: string
   /** md for forms, sm for filters and toolbars. */
@@ -71,6 +73,7 @@ export function Picker({
   style,
   placeholder,
   name,
+  leading,
   ariaLabel,
   title,
   size = 'md',
@@ -247,6 +250,7 @@ export function Picker({
           compact ? 'h-7 text-muted hover:bg-panel2 hover:text-fg' : 'border border-line2 bg-panel',
         )}
       >
+        {leading}
         {name && <span className={cn('shrink-0', value && 'text-muted')}>{name}</span>}
         {selected?.icon}
         {(!name || value) && <span className="truncate">{selected?.label ?? placeholder ?? ''}</span>}

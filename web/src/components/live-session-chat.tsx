@@ -1,5 +1,6 @@
 import { labels, useDirectQueue } from '../lib/useDirectQueue'
 import { acpLabel, acpName, acpSelection, readACPSettings, type ACPSetting } from '../lib/acpSettings'
+import { acpIcon } from './acp-icon'
 import { mergeActivity } from '../lib/directActivity'
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { FileText, Paperclip, PlugZap, ShieldQuestion, SquareSlash, WifiOff } from 'lucide-react'
@@ -679,22 +680,46 @@ export function LiveSessionChat({
             )}
             {hostId && acp?.map((setting) => {
               const name = acpName(setting, t)
+              const Icon = acpIcon(setting)
+              const label = (value: string) => acpLabel(setting, value, t('live.acpOn'), t('live.acpOff'))
+              const choose = (value: string) => {
+                if (value !== setting.current && sendConfig(acpSelection(setting, value))) setACPError(false)
+              }
+              const title = `${name}: ${label(setting.current)}${setting.description ? `\n${setting.description}` : ''}`
+              // A switch is one icon that lights up when on.
+              if (setting.kind === 'boolean') {
+                const on = setting.current === 'true'
+                return (
+                  <button
+                    key={`${setting.kind}:${setting.id}`}
+                    type="button"
+                    aria-label={name}
+                    aria-pressed={on}
+                    title={title}
+                    disabled={!controller || !connected}
+                    onClick={() => choose(on ? 'false' : 'true')}
+                    className={cn(
+                      'flex h-7 w-7 items-center justify-center rounded-md hover:bg-panel2 disabled:opacity-50',
+                      on ? 'text-accent2' : 'text-muted hover:text-fg',
+                    )}
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                  </button>
+                )
+              }
               return (
                 <Picker
                   key={`${setting.kind}:${setting.id}`}
                   compact
-                  name={name}
-                  className="max-w-[220px]"
+                  leading={<Icon className="h-3.5 w-3.5 shrink-0" />}
+                  className="max-w-[160px]"
                   ariaLabel={name}
-                  title={setting.description ? `${name}: ${setting.description}` : name}
+                  title={title}
                   disabled={!controller || !connected}
                   value={setting.current}
                   placeholder={setting.current}
-                  options={setting.options.map((choice) => ({ value: choice.id, hint: choice.detail,
-                    label: acpLabel(setting, choice.id, t('live.acpOn'), t('live.acpOff')) }))}
-                  onChange={(value) => {
-                    if (value !== setting.current && sendConfig(acpSelection(setting, value))) setACPError(false)
-                  }}
+                  options={setting.options.map((choice) => ({ value: choice.id, hint: choice.detail, label: label(choice.id) }))}
+                  onChange={choose}
                 />
               )
             })}
