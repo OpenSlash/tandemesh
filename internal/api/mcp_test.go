@@ -189,6 +189,40 @@ func TestMCPToolsManageAutomations(t *testing.T) {
 	}
 }
 
+func TestMCPToolsEditTheSkipCheck(t *testing.T) {
+	ts := newTestServer(t)
+	c := &mcpClient{t: t, url: ts.URL}
+	auto, errText := c.tool("create_automation", map[string]any{"name": "New issues", "agentId": "claude", "provider": "github", "instance": "acme/api",
+		"skip": map[string]any{"words": []string{"video editor"}}})
+	if errText != "" {
+		t.Fatalf("create_automation = %s", errText)
+	}
+	id := auto.(map[string]any)["id"].(string)
+	updated, errText := c.tool("update_automation", map[string]any{"id": id, "skip": map[string]any{"labels": []string{"video"}}})
+	skip, _ := updated.(map[string]any)["skip"].(map[string]any)
+	if errText != "" || skip == nil || skip["words"] != nil || len(skip["labels"].([]any)) != 1 {
+		t.Fatalf("update_automation skip = %v %s", updated, errText)
+	}
+
+	if _, errText := c.tool("create_assignment_rule", map[string]any{"name": "nobody"}); !strings.Contains(errText, "agentId or groupId") {
+		t.Fatalf("rule without an assignee = %q", errText)
+	}
+	agent := postJSON[domain.Agent](t, ts.URL+"/api/v1/agents", map[string]any{"workspaceId": "ws_default", "name": "dev", "backend": "codex"})
+	rule, errText := c.tool("create_assignment_rule", map[string]any{"name": "issues", "provider": "github", "agentId": agent.ID})
+	if errText != "" {
+		t.Fatalf("create_assignment_rule = %s", errText)
+	}
+	ruleID := rule.(map[string]any)["id"].(string)
+	changed, errText := c.tool("update_assignment_rule", map[string]any{"id": ruleID, "skip": map[string]any{"words": []string{"video editor"}}})
+	if errText != "" || changed.(map[string]any)["skip"] == nil || changed.(map[string]any)["agentId"] != agent.ID {
+		t.Fatalf("update_assignment_rule = %v %s", changed, errText)
+	}
+	rules, _ := c.tool("list_assignment_rules", map[string]any{})
+	if len(rules.([]any)) != 1 || rules.([]any)[0].(map[string]any)["skip"] == nil {
+		t.Fatalf("list_assignment_rules = %v", rules)
+	}
+}
+
 func TestMCPToolsForIntegrationsAndApprovals(t *testing.T) {
 	ts := newTestServer(t)
 	c := &mcpClient{t: t, url: ts.URL}

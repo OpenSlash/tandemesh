@@ -445,6 +445,19 @@ func (s *Server) projectEventTask(ctx context.Context, workspaceID string, in in
 	return task, nil, degraded
 }
 
+// skipReason applies the basic check to the work item: the projected task
+// when there is one, since a comment event carries little of the item, else
+// the event's snapshot.
+func skipReason(skip domain.Skip, task *domain.Task, snap domain.Snapshot) string {
+	if skip.Empty() {
+		return ""
+	}
+	if task != nil {
+		return skip.Reason(task.Title, task.Body, task.Labels)
+	}
+	return skip.Reason(snap.Title, snap.Body, snap.Labels)
+}
+
 // automationSkip reports why an automation ignores an event, or "".
 func automationSkip(automation *domain.Automation, in inboundEvent) string {
 	ev := in.ev
@@ -480,6 +493,9 @@ func automationSkip(automation *domain.Automation, in inboundEvent) string {
 func (s *Server) startAutomationRun(ctx context.Context, automation *domain.Automation, in inboundEvent, task *domain.Task, remote string) (status, reason, runID string, err error) {
 	if skip := automationSkip(automation, in); skip != "" {
 		return "dropped", skip, "", nil
+	}
+	if why := skipReason(automation.Skip, task, in.snap); why != "" {
+		return "dropped", "SKIP_CHECK: " + why, "", nil
 	}
 	// A webhook for the state Tandemesh just wrote back is its own echo;
 	// polling compares the whole item instead.

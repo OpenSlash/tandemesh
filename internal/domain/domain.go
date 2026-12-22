@@ -528,22 +528,24 @@ type ResourceBinding struct {
 }
 
 type AssignmentRule struct {
-	ID           string    `json:"id"`
-	WorkspaceID  string    `json:"workspaceId"`
-	Name         string    `json:"name"`
-	Provider     string    `json:"provider"`
-	Instance     string    `json:"instance"`
-	Label        string    `json:"label"`
-	Author       string    `json:"author"`
-	Assignee     string    `json:"assignee"`
-	AgentID      string    `json:"agentId"`
-	GroupID      string    `json:"groupId"`
-	Repo         string    `json:"repo"`
-	AutoDispatch bool      `json:"autoDispatch"`
-	Policy       string    `json:"policy"`
-	Enabled      bool      `json:"enabled"`
-	Priority     int       `json:"priority"`
-	CreatedAt    time.Time `json:"createdAt"`
+	ID           string `json:"id"`
+	WorkspaceID  string `json:"workspaceId"`
+	Name         string `json:"name"`
+	Provider     string `json:"provider"`
+	Instance     string `json:"instance"`
+	Label        string `json:"label"`
+	Author       string `json:"author"`
+	Assignee     string `json:"assignee"`
+	AgentID      string `json:"agentId"`
+	GroupID      string `json:"groupId"`
+	Repo         string `json:"repo"`
+	AutoDispatch bool   `json:"autoDispatch"`
+	// Skip keeps the rule off the work items that fail the basic check.
+	Skip      Skip      `json:"skip,omitzero"`
+	Policy    string    `json:"policy"`
+	Enabled   bool      `json:"enabled"`
+	Priority  int       `json:"priority"`
+	CreatedAt time.Time `json:"createdAt"`
 }
 
 // Connection statuses.
@@ -592,12 +594,14 @@ type Automation struct {
 	AgentID            string `json:"agentId"`
 	// GroupID hands the work to a group instead, which takes it through its
 	// flow: the event's task, or the automation's own task with the prompt.
-	GroupID            string     `json:"groupId,omitempty"`
-	Repo               string     `json:"repo"`
-	Base               string     `json:"base"`
-	Prompt             string     `json:"prompt"`
-	Enabled            bool       `json:"enabled"`
-	Precheck           string     `json:"precheck,omitempty"`
+	GroupID  string `json:"groupId,omitempty"`
+	Repo     string `json:"repo"`
+	Base     string `json:"base"`
+	Prompt   string `json:"prompt"`
+	Enabled  bool   `json:"enabled"`
+	Precheck string `json:"precheck,omitempty"`
+	// Skip leaves alone the work items that fail the basic check.
+	Skip               Skip       `json:"skip,omitzero"`
 	MissedGraceSeconds int        `json:"missedGraceSeconds"`
 	SessionID          string     `json:"sessionId,omitempty"`
 	ReuseSession       bool       `json:"reuseSession"`

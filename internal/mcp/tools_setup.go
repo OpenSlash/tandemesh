@@ -10,7 +10,21 @@ import (
 
 // Automations, integrations and approvals.
 
-var automationFields = []string{"id", "kind", "name", "enabled", "agentId", "schedule", "provider", "instance", "triggerKind", "triggerValue", "prompt", "repo", "nextRun", "lastRun", "lastStatus", "lastError"}
+var automationFields = []string{"id", "kind", "name", "enabled", "agentId", "schedule", "provider", "instance", "triggerKind", "triggerValue", "prompt", "repo", "skip", "nextRun", "lastRun", "lastStatus", "lastError"}
+
+var ruleFields = []string{"id", "workspaceId", "name", "provider", "instance", "label", "author", "assignee", "agentId", "groupId", "repo", "autoDispatch", "policy", "enabled", "priority", "skip"}
+
+// skipProp is the basic check of event automations and assignment rules.
+var skipProp = map[string]any{
+	"type": "object",
+	"description": "basic check, the same on every platform: a work item with one of these labels, or whose title or description " +
+		"contains one of these words, is left alone and no agent starts on it. Replaces the whole check; {} clears it.",
+	"properties": map[string]any{
+		"labels": strList("labels that skip an item, compared without case"),
+		"words":  strList("words that skip an item when its title or description contains one, compared without case"),
+	},
+	"additionalProperties": false,
+}
 
 func setupTools() []Tool {
 	return []Tool{
@@ -49,6 +63,7 @@ func setupTools() []Tool {
 				"triggerValue": str("label name or assignee for label and assign triggers"),
 				"repo":         str("repository, owner/name"),
 				"enabled":      map[string]any{"type": "boolean", "description": "default true"},
+				"skip":         skipProp,
 			}, "name", "agentId"),
 			Run: func(ctx context.Context, c Caller, args json.RawMessage) (any, error) {
 				a, err := decode[map[string]any](args)
@@ -90,8 +105,68 @@ func setupTools() []Tool {
 				"instance":     str("repository or project its events come from, e.g. acme/api; an owner alone covers all of its repositories"),
 				"triggerKind":  enum("event that triggers it", "any", "created", "updated", "label", "assign", "comment", "pull_request", "pull_request_merged"),
 				"triggerValue": str("label name or assignee; for pull requests, words to find in labels or the title"),
+				"skip":         skipProp,
 			}, "id"),
 			Run: updateAutomation,
+		},
+		{
+			Name:        "list_assignment_rules",
+			Description: "List auto-assign rules: which synced issues go to which agent or group, whether they start at once, and what each skips.",
+			Schema:      schema(map[string]any{"workspaceId": str("workspace; default ws_default")}),
+			Run: func(ctx context.Context, c Caller, args json.RawMessage) (any, error) {
+				a, err := decode[struct {
+					WorkspaceID string `json:"workspaceId"`
+				}](args)
+				if err != nil {
+					return nil, err
+				}
+				q := url.Values{}
+				if a.WorkspaceID != "" {
+					q.Set("workspace", a.WorkspaceID)
+				}
+				v, err := call(ctx, c, http.MethodGet, "/api/v1/assignment-rules", q, nil)
+				return pickAll(items(v), ruleFields...), err
+			},
+		},
+		{
+			Name: "create_assignment_rule",
+			Description: "Create an auto-assign rule that hands new synced issues to an agent or a group. " +
+				"The first matching rule, by priority, wins; one whose skip check matches lets the next rule take the item.",
+			Schema: schema(ruleProps(map[string]any{"workspaceId": str("workspace; default ws_default")})),
+			Run: func(ctx context.Context, c Caller, args json.RawMessage) (any, error) {
+				a, err := decode[map[string]any](args)
+				if err != nil {
+					return nil, err
+				}
+				agent, _ := a["agentId"].(string)
+				group, _ := a["groupId"].(string)
+				if agent == "" && group == "" {
+					return nil, errors.New("agentId or groupId is required")
+				}
+				if ws, _ := a["workspaceId"].(string); ws == "" {
+					a["workspaceId"] = "ws_default"
+				}
+				v, err := call(ctx, c, http.MethodPost, "/api/v1/assignment-rules", nil, a)
+				return pick(v, ruleFields...), err
+			},
+		},
+		{
+			Name:        "update_assignment_rule",
+			Description: "Change an auto-assign rule, e.g. pause it (enabled false), change who gets the issues or what it skips. Only the fields given change.",
+			Schema:      schema(ruleProps(map[string]any{"id": str("rule id")}), "id"),
+			Run: func(ctx context.Context, c Caller, args json.RawMessage) (any, error) {
+				a, err := decode[map[string]any](args)
+				if err != nil {
+					return nil, err
+				}
+				id, _ := a["id"].(string)
+				if err := required("id", id); err != nil {
+					return nil, err
+				}
+				delete(a, "id")
+				v, err := call(ctx, c, http.MethodPut, "/api/v1/assignment-rules/"+url.PathEscape(id), nil, a)
+				return pick(v, ruleFields...), err
+			},
 		},
 		{
 			Name:        "run_automation",
@@ -210,6 +285,29 @@ func idArg(args json.RawMessage) (string, error) {
 		return "", err
 	}
 	return a.ID, required("id", a.ID)
+}
+
+// ruleProps are the fields an assignment rule takes, plus extra.
+func ruleProps(extra map[string]any) map[string]any {
+	props := map[string]any{
+		"name":         str("display name"),
+		"provider":     str("tracker the issues come from, e.g. github, plane; empty matches any"),
+		"instance":     str("repository or project the issues come from; an owner covers all of its own"),
+		"label":        str("only issues with this label"),
+		"author":       str("only issues opened by this person"),
+		"assignee":     str("only issues assigned to this person"),
+		"agentId":      str("agent that gets the issues"),
+		"groupId":      str("group that gets the issues instead; agentId is then ignored"),
+		"repo":         str("repository the work is done in, owner/name"),
+		"autoDispatch": map[string]any{"type": "boolean", "description": "start working as soon as assigned"},
+		"enabled":      map[string]any{"type": "boolean"},
+		"priority":     map[string]any{"type": "integer", "description": "higher is tried first"},
+		"skip":         skipProp,
+	}
+	for k, v := range extra {
+		props[k] = v
+	}
+	return props
 }
 
 func updateAutomation(ctx context.Context, c Caller, args json.RawMessage) (any, error) {

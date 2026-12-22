@@ -384,6 +384,7 @@ CREATE TABLE IF NOT EXISTS assignment_rules (
     policy         TEXT NOT NULL DEFAULT 'manual',
     enabled        INTEGER NOT NULL DEFAULT 1,
     priority       INTEGER NOT NULL DEFAULT 0,
+    skip_json      TEXT NOT NULL DEFAULT '',
     created_at_ms  INTEGER NOT NULL
 );
 
@@ -527,6 +528,7 @@ priority      INTEGER NOT NULL DEFAULT 0,
     prompt        TEXT NOT NULL DEFAULT '',
     enabled       INTEGER NOT NULL DEFAULT 1,
     precheck      TEXT NOT NULL DEFAULT '',
+    skip_json     TEXT NOT NULL DEFAULT '',
     missed_grace_secs INTEGER NOT NULL DEFAULT 0,
     session_id    TEXT NOT NULL DEFAULT '',
     reuse_session INTEGER NOT NULL DEFAULT 0,

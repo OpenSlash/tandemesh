@@ -9,6 +9,7 @@ import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { Picker, type PickerOption } from './ui/select'
 import { Switch } from './ui/switch'
+import { SkipCheckFields, skipCheck, skipText } from './skip-check-fields'
 
 const sourceKey = (provider: string, instance: string) => (provider || instance ? `${provider} ${instance}` : '')
 
@@ -24,6 +25,8 @@ export function AssignmentRuleForm({ rule, onClose }: { rule?: AssignmentRule; o
   const [executor, setExecutor] = useState<Executor>({ agentId: rule?.agentId, groupId: rule?.groupId })
   const [repo, setRepo] = useState(rule?.repo ?? '')
   const [autoDispatch, setAutoDispatch] = useState(rule?.autoDispatch ?? false)
+  const [skipLabels, setSkipLabels] = useState(skipText(rule?.skip?.labels))
+  const [skipWords, setSkipWords] = useState(skipText(rule?.skip?.words))
 
   const { data: agents } = useQuery({ queryKey: ['agents', workspaceId], queryFn: () => api.agents(workspaceId) })
   const { data: groups } = useQuery({ queryKey: ['groups', workspaceId], queryFn: () => api.groups(workspaceId) })
@@ -55,6 +58,7 @@ export function AssignmentRuleForm({ rule, onClose }: { rule?: AssignmentRule; o
         groupId: executor.groupId ?? '',
         repo: repo.trim(),
         autoDispatch,
+        skip: skipCheck(skipLabels, skipWords),
       }
       return rule ? api.updateAssignmentRule(rule.id, body) : api.createAssignmentRule({ ...body, workspaceId })
     },
@@ -80,6 +84,7 @@ export function AssignmentRuleForm({ rule, onClose }: { rule?: AssignmentRule; o
         {t('rules.label')}
         <Input className="mt-1" value={label} placeholder="bug" onChange={(e) => setLabel(e.target.value)} />
       </label>
+      <SkipCheckFields labels={skipLabels} words={skipWords} onLabels={setSkipLabels} onWords={setSkipWords} />
       <label>
         {t('rules.assignTo')}
         <ExecutorSelect className="mt-1" agents={agents?.items ?? []} groups={groups?.items ?? []} value={executor} onChange={setExecutor} emptyLabel={t('rules.choose')} />

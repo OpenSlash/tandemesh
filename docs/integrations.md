@@ -123,6 +123,15 @@ and edited on a task when its provider exposes field options and updates (curren
 the binding is writable; the editor is driven by the provider's field schema. Other sources
 remain read-only for those fields.
 
+#### Skip
+
+Event automations and auto-assign rules both have a **Skip** check, the same on every
+platform: list labels, and words to look for in the title or description. A work item with one
+of the labels, or whose text contains one of the words, still syncs, but no agent starts on it,
+so nothing is spent judging work that is not yours. Labels and words compare without case;
+separate entries with commas. A skipped rule lets the next matching rule take the item. Skipped
+webhook deliveries show the reason on the automation, such as `SKIP_CHECK: word "video editor"`.
+
 ### Chat
 
 Chat platforms receive approval cards and reminders. The card's buttons open a link to

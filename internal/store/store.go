@@ -238,6 +238,9 @@ func (s *Store) Migrate(ctx context.Context) error {
 		`ALTER TABLE tasks ADD COLUMN head_branch TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE tasks ADD COLUMN head_repo TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE tasks ADD COLUMN base_branch TEXT NOT NULL DEFAULT ''`,
+		// The basic check a work item must pass before an agent starts on it.
+		`ALTER TABLE automations ADD COLUMN skip_json TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE assignment_rules ADD COLUMN skip_json TEXT NOT NULL DEFAULT ''`,
 		`UPDATE tasks SET execution_state = 'pending' WHERE status NOT IN ('done', 'cancelled') AND EXISTS (SELECT 1 FROM task_dependencies d JOIN tasks dep ON dep.id = d.depends_on WHERE d.task_id = tasks.id AND dep.status NOT IN ('done', 'cancelled'))`,
 	} {
 		if _, err := s.db.ExecContext(ctx, stmt); err != nil && !isDuplicateColumn(err) {
@@ -2582,7 +2585,7 @@ func (s *Store) DeleteCredential(ctx context.Context, provider, subject string) 
 
 const automationColumns = `id, workspace_id, name, schedule, provider, instance, trigger_kind, trigger_value,
 	writeback_json, state_map, connection_id, connection_inferred, priority, agent_id, group_id, repo, base, prompt, enabled, precheck,
-	missed_grace_secs, session_id, reuse_session, last_status, last_error, next_run_ms, last_run_ms, created_at_ms, created_by`
+	missed_grace_secs, session_id, reuse_session, last_status, last_error, next_run_ms, last_run_ms, created_at_ms, created_by, skip_json`
 
 // UpsertAutomation creates or replaces a scheduled or event automation.
 func (s *Store) UpsertAutomation(ctx context.Context, a *domain.Automation) error {
@@ -2650,8 +2653,8 @@ func upsertAutomationExec(ctx context.Context, exec sqlExecer, a *domain.Automat
 	_, err := exec.ExecContext(ctx, `INSERT INTO automations
 		(id, workspace_id, name, schedule, provider, instance, trigger_kind, trigger_value,
 		 writeback_json, state_map, connection_id, connection_inferred, priority, agent_id, group_id, repo, base, prompt, enabled, precheck,
-		 missed_grace_secs, session_id, reuse_session, last_status, last_error, next_run_ms, last_run_ms, created_at_ms, created_by)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+		 missed_grace_secs, session_id, reuse_session, last_status, last_error, next_run_ms, last_run_ms, created_at_ms, created_by, skip_json)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 		ON CONFLICT(id) DO UPDATE SET
 			name = excluded.name, schedule = excluded.schedule,
 			provider = excluded.provider, instance = excluded.instance,
@@ -2659,14 +2662,14 @@ func upsertAutomationExec(ctx context.Context, exec sqlExecer, a *domain.Automat
 			writeback_json = excluded.writeback_json, state_map = excluded.state_map,
 			connection_id = excluded.connection_id, connection_inferred = excluded.connection_inferred, priority = excluded.priority,
 			agent_id = excluded.agent_id, group_id = excluded.group_id, repo = excluded.repo, base = excluded.base, prompt = excluded.prompt,
-			enabled = excluded.enabled, precheck = excluded.precheck, missed_grace_secs = excluded.missed_grace_secs,
+			enabled = excluded.enabled, precheck = excluded.precheck, skip_json = excluded.skip_json, missed_grace_secs = excluded.missed_grace_secs,
 			session_id = excluded.session_id, reuse_session = excluded.reuse_session,
 			last_status = excluded.last_status, last_error = excluded.last_error,
 			next_run_ms = excluded.next_run_ms, last_run_ms = excluded.last_run_ms`,
 		a.ID, a.WorkspaceID, a.Name, a.Schedule, a.Provider, a.Instance, a.TriggerKind, a.TriggerValue,
 		string(writeback), string(stateMap), a.ConnectionID, inferred, a.Priority,
 		a.AgentID, a.GroupID, a.Repo, a.Base, a.Prompt, enabled, a.Precheck,
-		a.MissedGraceSeconds, a.SessionID, reuse, a.LastStatus, a.LastError, next, last, ms(a.CreatedAt), a.CreatedBy)
+		a.MissedGraceSeconds, a.SessionID, reuse, a.LastStatus, a.LastError, next, last, ms(a.CreatedAt), a.CreatedBy, skipJSON(a.Skip))
 	return err
 }
 
@@ -2834,6 +2837,7 @@ func scanAutomation(sc interface{ Scan(...any) error }) (*domain.Automation, err
 		reuse               int
 		inferred            int
 		writeback, stateMap string
+		skip                string
 		next                sql.NullInt64
 		last                sql.NullInt64
 		created             int64
@@ -2841,7 +2845,7 @@ func scanAutomation(sc interface{ Scan(...any) error }) (*domain.Automation, err
 	if err := sc.Scan(&a.ID, &a.WorkspaceID, &a.Name, &a.Schedule, &a.Provider, &a.Instance,
 		&a.TriggerKind, &a.TriggerValue, &writeback, &stateMap, &a.ConnectionID, &inferred, &a.Priority,
 		&a.AgentID, &a.GroupID, &a.Repo, &a.Base, &a.Prompt, &enabled,
-		&a.Precheck, &a.MissedGraceSeconds, &a.SessionID, &reuse, &a.LastStatus, &a.LastError, &next, &last, &created, &a.CreatedBy); err != nil {
+		&a.Precheck, &a.MissedGraceSeconds, &a.SessionID, &reuse, &a.LastStatus, &a.LastError, &next, &last, &created, &a.CreatedBy, &skip); err != nil {
 		if err == sql.ErrNoRows {
 			return nil, nil
 		}
@@ -2849,6 +2853,7 @@ func scanAutomation(sc interface{ Scan(...any) error }) (*domain.Automation, err
 	}
 	_ = json.Unmarshal([]byte(writeback), &a.Writeback)
 	_ = json.Unmarshal([]byte(stateMap), &a.StateMap)
+	a.Skip = parseSkip(skip)
 	a.Enabled = enabled == 1
 	a.ReuseSession = reuse == 1
 	a.ConnectionInferred = inferred == 1
