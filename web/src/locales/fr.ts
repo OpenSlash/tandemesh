@@ -27,6 +27,8 @@ const fr: Messages = {
   'attention.paused': 'Vérifier la file',
   'work.alerts': 'Alertes système',
   'directGit.title': 'Modifications',
+  'directGit.hide': 'Masquer les modifications',
+  'directGit.new': 'Nouveau fichier, pas encore suivi',
   'directGit.refresh': 'Actualiser',
   'directGit.shared': 'Dossier de départ · Inclut les modifications antérieures et celles des autres.',
   'directGit.none': 'Hors d’une copie de travail Git.',

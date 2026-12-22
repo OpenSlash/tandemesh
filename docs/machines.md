@@ -233,8 +233,10 @@ after each reply, so the next message starts at once instead of launching the ag
 stops sooner when the chat is stopped, when a turn fails, or when agentd quits.
 
 On desktop and web, select **Changes** in the Direct conversation or terminal
-header. Check the launch path and branch, then select a tracked file to see
-staged and unstaged edits separately. Use **Refresh** after editing. This is a
+header. In a conversation it opens beside the chat, where **Files** and
+**Terminal** open too. Check the launch path and branch, then select a tracked
+file to see staged and unstaged edits separately; beside a conversation, a new
+file Git does not track yet shows its contents. Refresh after editing. This is a
 read-only view of the folder, including changes made outside this session.
 
 In the input box, `/` lists the agent's commands and `@` finds files in the conversation's

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { directSelection } from '../lib/directSelection'
 import { useQuery } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
-import { Archive, Folder, FolderTree, MessageSquare, PanelRightClose, Plus, Search, SquareTerminal, Trash2 } from 'lucide-react'
+import { Archive, Folder, FolderTree, GitCompare, MessageSquare, Plus, Search, SquareTerminal, Trash2 } from 'lucide-react'
 import { api, type Conversation, type DirectTransport, type Machine, type DirectoryListing, type TerminalSession } from '../lib/api'
 import { useWorkspace } from '../lib/workspace'
 import { useI18n, formatDateTime } from '../lib/i18n'
@@ -12,7 +12,7 @@ import { terminalCLIs } from '../lib/terminal-launch'
 import { Picker } from '../components/ui/select'
 import { Input } from '../components/ui/input'
 import { Dialog, DialogContent } from '../components/ui/dialog'
-import { DirectChanges } from '../components/direct-changes'
+import { ChangesPanel } from '../components/changes-panel'
 import { FilesPanel } from '../components/files-panel'
 import { ResizeHandle } from '../components/ui/resize-handle'
 import { LiveSessionChat } from '../components/live-session-chat'
@@ -74,8 +74,8 @@ function WorkspaceConversations() {
   const [createOpen, setCreateOpen] = useState(false)
   // What the new-item dialog starts: a conversation or a terminal.
   const [createKind, setCreateKind] = useState<'conversation' | 'terminal'>('conversation')
-  // What shows beside a conversation: its folder's shell or its files.
-  const [side, setSide] = useState<'' | 'terminal' | 'files'>('')
+  // What shows beside a conversation: its folder's changes, files or shell.
+  const [side, setSide] = useState<'' | 'changes' | 'files' | 'terminal'>('')
   const sideTerminal = side === 'terminal'
   // Dragged widths of the side panels, kept per kind on this device.
   const sideRef = useRef<HTMLDivElement>(null)
@@ -657,19 +657,17 @@ function WorkspaceConversations() {
                 pickFiles={conversationMachine && isLocalHost(conversationMachine) ? () => pickFiles(selectedConversation.cwd) : undefined}
                 headerActions={
                   <>
-                    <DirectChanges source="conversations" id={selectedConversation.id} />
-                    {selectedConversation.cwd && (
-                      <Button size="sm" variant="ghost" aria-pressed={side === 'files'} className={side === 'files' ? 'bg-panel2 text-fg' : undefined}
-                        onClick={() => setSide((open) => (open === 'files' ? '' : 'files'))} title={t(side === 'files' ? 'files.hide' : 'files.title')}>
-                        <FolderTree className="h-3.5 w-3.5" />
-                        <span className="hidden xl:inline">{t('files.title')}</span>
+                    {([
+                      ['changes', GitCompare, 'directGit.title', 'directGit.hide'],
+                      ...(selectedConversation.cwd ? [['files', FolderTree, 'files.title', 'files.hide'] as const] : []),
+                      ['terminal', SquareTerminal, 'live.sideTerminal', 'terminal.hide'],
+                    ] as const).map(([kind, Icon, label, hide]) => (
+                      <Button key={kind} size="sm" variant="ghost" aria-pressed={side === kind} aria-label={t(label)} title={t(side === kind ? hide : label)}
+                        className={side === kind ? 'bg-panel2 text-fg' : undefined} onClick={() => setSide(side === kind ? '' : kind)}>
+                        <Icon className="h-3.5 w-3.5" />
+                        <span className="hidden xl:inline">{t(label)}</span>
                       </Button>
-                    )}
-                    <Button size="sm" variant="ghost" aria-pressed={sideTerminal} className={sideTerminal ? 'bg-panel2 text-fg' : undefined}
-                      onClick={() => setSide((open) => (open === 'terminal' ? '' : 'terminal'))} title={t(sideTerminal ? 'terminal.hide' : 'live.sideTerminal')}>
-                      {sideTerminal ? <PanelRightClose className="h-3.5 w-3.5" /> : <SquareTerminal className="h-3.5 w-3.5" />}
-                      {t('live.sideTerminal')}
-                    </Button>
+                    ))}
                   </>
                 }
               />
@@ -677,7 +675,7 @@ function WorkspaceConversations() {
             {side && (
               <div ref={sideRef} style={sideWidth[side] ? { width: sideWidth[side] } : undefined}
                 // A remembered width gives way in a smaller window instead of running off it.
-                className={cn('flex min-w-[280px] grow @[40rem]/section:grow-0', !sideWidth[side] && (side === 'files' ? 'w-[55%]' : 'w-1/2'))}>
+                className={cn('flex min-w-[280px] grow @[40rem]/section:grow-0', !sideWidth[side] && (sideTerminal ? 'w-1/2' : 'w-[55%]'))}>
                 <ResizeHandle edge="left" className="hidden @[40rem]/section:block" label={t('live.resizeSide')}
                   measure={() => sideRef.current?.getBoundingClientRect().width ?? 0} onResize={resizeSide} />
                 <div className="min-w-0 flex-1">
@@ -693,6 +691,8 @@ function WorkspaceConversations() {
                       onTerminal={() => void refetchTerminals()}
                       onHide={() => setSide('')}
                     />
+                  ) : side === 'changes' ? (
+                    <ChangesPanel key={selectedConversation.id} conversationId={selectedConversation.id} onHide={() => setSide('')} />
                   ) : selectedConversation.cwd ? (
                     <FilesPanel key={selectedConversation.id} conversationId={selectedConversation.id} cwd={selectedConversation.cwd} onHide={() => setSide('')} />
                   ) : null}

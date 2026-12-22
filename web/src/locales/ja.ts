@@ -27,6 +27,8 @@ const ja: Messages = {
   'attention.paused': 'キュー確認',
   'work.alerts': 'システム通知',
   'directGit.title': '変更',
+  'directGit.hide': '変更を閉じる',
+  'directGit.new': '新しいファイル（未追跡）',
   'directGit.refresh': '更新',
   'directGit.shared': '起動フォルダー · 既存の変更や他の人の編集も含みます。',
   'directGit.none': 'Git 作業ツリーではありません。',

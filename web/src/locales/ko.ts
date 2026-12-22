@@ -27,6 +27,8 @@ const ko: Messages = {
   'attention.paused': '대기열 확인',
   'work.alerts': '시스템 알림',
   'directGit.title': '변경 사항',
+  'directGit.hide': '변경 사항 닫기',
+  'directGit.new': '새 파일, 아직 추적하지 않음',
   'directGit.refresh': '새로 고침',
   'directGit.shared': '시작 폴더 · 기존 변경 사항과 다른 사람의 작업도 포함됩니다.',
   'directGit.none': 'Git 작업 트리가 아닙니다.',

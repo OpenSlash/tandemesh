@@ -27,6 +27,8 @@ const zhHant: Messages = {
   'attention.paused': '檢查佇列',
   'work.alerts': '系統提醒',
   'directGit.title': '變更',
+  'directGit.hide': '收起變更',
+  'directGit.new': '新檔案，尚未追蹤',
   'directGit.refresh': '重新整理',
   'directGit.shared': '啟動目錄 · 包含原有變更和他人的修改。',
   'directGit.none': '此目錄不在 Git 工作樹中。',

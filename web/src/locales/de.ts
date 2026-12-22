@@ -27,6 +27,8 @@ const de: Messages = {
   'attention.paused': 'Warteschlange prüfen',
   'work.alerts': 'Systemmeldungen',
   'directGit.title': 'Änderungen',
+  'directGit.hide': 'Änderungen ausblenden',
+  'directGit.new': 'Neue Datei, noch nicht verfolgt',
   'directGit.refresh': 'Aktualisieren',
   'directGit.shared': 'Startordner · Enthält frühere und fremde Änderungen.',
   'directGit.none': 'Kein Git-Arbeitsbaum.',

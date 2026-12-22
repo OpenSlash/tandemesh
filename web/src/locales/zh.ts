@@ -27,6 +27,8 @@ const zh: Messages = {
   'attention.paused': '检查队列',
   'work.alerts': '系统提醒',
   'directGit.title': '变更',
+  'directGit.hide': '收起变更',
+  'directGit.new': '新文件，尚未跟踪',
   'directGit.refresh': '刷新',
   'directGit.shared': '启动目录 · 包含已有改动和他人的修改。',
   'directGit.none': '此目录不在 Git 工作树中。',
