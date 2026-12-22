@@ -4,6 +4,8 @@ export type ACPSetting = {
   current: string
   name?: string
   description?: string
+  /** ACP's category, such as mode or thought_level, which names the setting in the reader's language. */
+  category?: string
   options: { id: string; title?: string; detail?: string }[]
 }
 
@@ -19,9 +21,19 @@ export function readACPSettings(raw: unknown): ACPSetting[] | undefined {
     for (const option of item.options) {
       if (text(option?.id)) options.push({ id: option.id, title: text(option.title), detail: text(option.detail) })
     }
-    if (options.length) settings.push({ kind: item.kind, id: item.id, current: item.current, name: text(item.name), description: text(item.description), options })
+    if (options.length) settings.push({ kind: item.kind, id: item.id, current: item.current, name: text(item.name), description: text(item.description), category: text(item.category), options })
   }
   return settings
+}
+
+// The categories ACP defines; an agent's own (prefixed "_") keep the agent's name.
+const CATEGORY_KEYS = { mode: 'live.acpMode', thought_level: 'live.acpThought' } as const
+
+/** What a setting is called: the reader's word for a known category, else the agent's name. */
+export function acpName(setting: ACPSetting, t: (key: (typeof CATEGORY_KEYS)[keyof typeof CATEGORY_KEYS]) => string) {
+  const category = setting.category ?? (setting.kind === 'mode' ? 'mode' : undefined)
+  const key = category && category in CATEGORY_KEYS ? CATEGORY_KEYS[category as keyof typeof CATEGORY_KEYS] : undefined
+  return key ? t(key) : setting.name || setting.id
 }
 
 export function acpLabel(setting: ACPSetting, value: string, on: string, off: string) {

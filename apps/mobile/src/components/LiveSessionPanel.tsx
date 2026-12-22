@@ -1,5 +1,5 @@
 import { labels, useDirectQueue } from '../lib/useDirectQueue'
-import { acpLabel, acpSelection, readACPSettings, type ACPSetting } from '../lib/acpSettings'
+import { acpLabel, acpName as nameOf, acpSelection, readACPSettings, type ACPSetting } from '../lib/acpSettings'
 import { mergeActivity } from '../lib/directActivity'
 import { useAwakeRequest, useAwakeSettings } from '../lib/KeepAwake'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -501,7 +501,7 @@ export function LiveSessionPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible, attachment, conversationId, host, planeToken])
 
-  const acpName = (item: ACPSetting) => item.name || (item.kind === 'mode' ? t('live.acpMode') : item.id)
+  const acpName = (item: ACPSetting) => nameOf(item, t)
   const acpValue = (item: ACPSetting, value: string) => acpLabel(item, value, t('live.acpOn'), t('live.acpOff'))
   const sendConfig = (patch: { model?: string; permissionMode?: string; sandboxMode?: string; acp?: ACPSetting; value?: string }) => {
     if (!controller || socket.current?.readyState !== WebSocket.OPEN) return
