@@ -373,6 +373,37 @@ func TestShutdownEndsShells(t *testing.T) {
 	}
 }
 
+// slowListener takes a while to close, as one may on a busy machine.
+type slowListener struct{ net.Listener }
+
+func (l slowListener) Close() error {
+	time.Sleep(50 * time.Millisecond)
+	return l.Listener.Close()
+}
+
+func TestNothingListensOnceDone(t *testing.T) {
+	path := socketPath(t)
+	ln, err := Listen(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &Server{}
+	c := Client{Path: path, Version: "test"}
+	served := make(chan error, 1)
+	go func() { served <- srv.Serve(slowListener{ln}) }()
+	if _, err := c.Hello(); err != nil {
+		t.Fatal(err)
+	}
+	go srv.stop()
+	<-srv.Done()
+	if _, err := c.Hello(); !errors.Is(err, ErrNoHost) {
+		t.Fatalf("hello once done: %v", err)
+	}
+	if err := <-served; err != nil {
+		t.Fatalf("serve = %v", err)
+	}
+}
+
 // A host inside the process serves the same protocol over a pipe.
 func TestAHostInsideTheProcess(t *testing.T) {
 	srv := &Server{}

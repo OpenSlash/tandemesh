@@ -40,6 +40,8 @@ type Server struct {
 	pumps      sync.WaitGroup
 	done       chan struct{}
 	stopOnce   sync.Once
+	// stopping is set before the listener closes, and done closes after it.
+	stopping bool
 }
 
 type shell struct {
@@ -93,24 +95,24 @@ func (s *Server) Serve(ln net.Listener) error {
 	s.init()
 	s.mu.Lock()
 	s.ln = ln
+	stopping := s.stopping
 	s.mu.Unlock()
-	select {
-	case <-s.done:
+	if stopping {
 		_ = ln.Close()
 		return nil
-	default:
 	}
 	go s.watchIdle()
 	for {
 		conn, err := ln.Accept()
 		if err != nil {
-			select {
-			case <-s.done:
-				s.drain(2 * time.Second)
-				return nil
-			default:
+			s.mu.Lock()
+			stopping := s.stopping
+			s.mu.Unlock()
+			if !stopping {
 				return err
 			}
+			s.drain(2 * time.Second)
+			return nil
 		}
 		if !samePeer(conn) {
 			s.Log.Warn("refused a terminal host connection from another user")
@@ -188,18 +190,19 @@ func (s *Server) init() {
 func (s *Server) stop() {
 	s.stopOnce.Do(func() {
 		s.mu.Lock()
+		s.stopping = true
 		for _, sh := range s.shells {
 			sh.closing = true
 			_ = sh.sess.Close()
 		}
 		ln := s.ln
 		s.mu.Unlock()
-		close(s.done)
-		// Closed here, not after: a caller told the host stopped must find
+		// Closed before done: a caller told the host stopped must find
 		// nothing listening.
 		if ln != nil {
 			_ = ln.Close()
 		}
+		close(s.done)
 	})
 }
 
