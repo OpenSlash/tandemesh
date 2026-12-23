@@ -2,19 +2,32 @@ package main
 
 import (
 	"context"
+	"errors"
+	"io"
+	"io/fs"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 )
 
-// captureDiff returns a unified diff for the run worktree relative to its base.
+// maxDiff caps the diff a run reports.
+const maxDiff = 1 << 20
+
+// captureDiff returns a unified diff for the run worktree relative to its
+// base: what the run committed, staged, changed or created, since a pull
+// request would carry all of it. Ignored files stay out.
 func captureDiff(ctx context.Context, dir, base string) (string, bool) {
 	if strings.TrimSpace(dir) == "" {
 		return "", false
 	}
 	runCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	if out, err := exec.CommandContext(runCtx, "git", "-C", dir, "rev-parse", "--is-inside-work-tree").Output(); err != nil || strings.TrimSpace(string(out)) != "true" {
+	git := func(args ...string) *exec.Cmd {
+		return exec.CommandContext(runCtx, "git", append([]string{"-C", dir}, args...)...)
+	}
+	if out, err := git("rev-parse", "--is-inside-work-tree").Output(); err != nil || strings.TrimSpace(string(out)) != "true" {
 		return "", false
 	}
 	base = strings.TrimSpace(base)
@@ -22,32 +35,77 @@ func captureDiff(ctx context.Context, dir, base string) (string, bool) {
 		base = "main"
 	}
 	baseRef := base
-	if out, err := exec.CommandContext(runCtx, "git", "-C", dir, "merge-base", "HEAD", base).Output(); err == nil {
+	if out, err := git("merge-base", "HEAD", base).Output(); err == nil {
 		if mb := strings.TrimSpace(string(out)); mb != "" {
 			baseRef = mb
 		}
 	}
-	if _, err := exec.CommandContext(runCtx, "git", "-C", dir, "rev-parse", "--verify", "--quiet", baseRef+"^{commit}").Output(); err != nil {
+	if _, err := git("rev-parse", "--verify", "--quiet", baseRef+"^{commit}").Output(); err != nil {
 		baseRef = "HEAD"
 	}
-	parts := make([]string, 0, 2)
-	if out, err := exec.CommandContext(runCtx, "git", "-C", dir, "diff", "--no-color", baseRef+"...HEAD").Output(); err == nil {
-		parts = append(parts, strings.TrimRight(string(out), "\n"))
+	diff := git("diff", "--no-color", baseRef)
+	if index, err := indexWithNewFiles(git); err == nil {
+		defer os.RemoveAll(filepath.Dir(index))
+		diff.Env = append(os.Environ(), "GIT_INDEX_FILE="+index)
 	}
-	if out, err := exec.CommandContext(runCtx, "git", "-C", dir, "diff", "--no-color").Output(); err == nil {
-		if text := strings.TrimRight(string(out), "\n"); text != "" {
-			parts = append(parts, text)
-		}
+	return readDiff(diff)
+}
+
+// indexWithNewFiles copies the worktree's index and lists new files in the
+// copy, because git diff leaves out files the index does not know. The
+// worktree's own index stays as the agent left it. The caller removes the
+// directory the copy is in.
+func indexWithNewFiles(git func(args ...string) *exec.Cmd) (string, error) {
+	out, err := git("rev-parse", "--path-format=absolute", "--git-path", "index").Output()
+	if err != nil {
+		return "", err
 	}
-	diff := strings.TrimSpace(strings.Join(parts, "\n"))
-	if diff == "" {
+	// A repository without an index yet has nothing to copy.
+	data, err := os.ReadFile(strings.TrimSpace(string(out)))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return "", err
+	}
+	tmp, err := os.MkdirTemp("", "tandemesh-diff-")
+	if err != nil {
+		return "", err
+	}
+	index := filepath.Join(tmp, "index")
+	if len(data) > 0 {
+		err = os.WriteFile(index, data, 0o600)
+	}
+	if err == nil {
+		add := git("add", "--intent-to-add", "--", ":/")
+		add.Env = append(os.Environ(), "GIT_INDEX_FILE="+index)
+		err = add.Run()
+	}
+	if err != nil {
+		os.RemoveAll(tmp)
+		return "", err
+	}
+	return index, nil
+}
+
+// readDiff runs cmd and keeps the first maxDiff bytes of its output, so a
+// folder of generated files does not fill the memory.
+func readDiff(cmd *exec.Cmd) (string, bool) {
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
 		return "", false
 	}
-	const max = 1 << 20
-	truncated := false
-	if len(diff) > max {
-		diff = diff[:max] + "\n\n[truncated]\n"
-		truncated = true
+	if err := cmd.Start(); err != nil {
+		return "", false
 	}
-	return diff, truncated
+	out, readErr := io.ReadAll(io.LimitReader(stdout, maxDiff+1))
+	truncated := len(out) > maxDiff
+	if truncated {
+		// Git would wait for a reader of the rest.
+		_ = cmd.Process.Kill()
+	}
+	if err := cmd.Wait(); !truncated && (err != nil || readErr != nil) {
+		return "", false
+	}
+	if truncated {
+		return string(out[:maxDiff]) + "\n\n[truncated]\n", true
+	}
+	return strings.TrimSpace(string(out)), false
 }
