@@ -1,5 +1,6 @@
 import { labels, useDirectQueue } from '../lib/useDirectQueue'
-import { acpLabel, acpSelection, readACPSettings, type ACPSetting } from '../lib/acpSettings'
+import { acpLabel, acpName, acpSelection, readACPSettings, type ACPSetting } from '../lib/acpSettings'
+import { acpIcon } from './acp-icon'
 import { mergeActivity } from '../lib/directActivity'
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { FileText, Paperclip, PlugZap, ShieldQuestion, SquareSlash, WifiOff } from 'lucide-react'
@@ -607,26 +608,6 @@ export function LiveSessionChat({
       )}
 
       {hostId && acpError && <p role="alert" className="px-3 py-1 text-xs text-err">{t('live.acpError')}</p>}
-      {hostId && !!acp?.length && (
-        <div className="flex max-h-28 flex-wrap gap-2 overflow-y-auto border-t border-line px-3 py-1">
-          {acp.map(setting => {
-            const name = setting.name || (setting.kind === 'mode' ? t('live.acpMode') : setting.id)
-            return (
-              <div key={`${setting.kind}:${setting.id}`} className="flex min-w-0 items-center gap-1 text-xs text-muted">
-                <span className="max-w-40 truncate" title={setting.description}>{name}</span>
-                <Picker compact className="max-w-52" ariaLabel={name} title={setting.description}
-                  disabled={!controller || !connected} value={setting.current} placeholder={setting.current}
-                  options={setting.options.map(choice => ({ value: choice.id, hint: choice.detail,
-                    label: acpLabel(setting, choice.id, t('live.acpOn'), t('live.acpOff')) }))}
-                  onChange={value => {
-                    if (value !== setting.current && sendConfig(acpSelection(setting, value))) setACPError(false)
-                  }} />
-              </div>
-            )
-          })}
-        </div>
-      )}
-
       {!hostId && (
         <div className="flex items-center gap-2 border-t border-line bg-panel2/50 px-3 py-2 text-[11.5px]">
           <span className="flex-1 text-muted">{resuming ? t('live.resuming') : t('live.stoppedHint')}</span>
@@ -697,6 +678,51 @@ export function LiveSessionChat({
                 className="max-w-[180px]"
               />
             )}
+            {hostId && acp?.map((setting) => {
+              const name = acpName(setting, t)
+              const Icon = acpIcon(setting)
+              const label = (value: string) => acpLabel(setting, value, t('live.acpOn'), t('live.acpOff'))
+              const choose = (value: string) => {
+                if (value !== setting.current && sendConfig(acpSelection(setting, value))) setACPError(false)
+              }
+              const title = `${name}: ${label(setting.current)}${setting.description ? `\n${setting.description}` : ''}`
+              // A switch is one icon that lights up when on.
+              if (setting.kind === 'boolean') {
+                const on = setting.current === 'true'
+                return (
+                  <button
+                    key={`${setting.kind}:${setting.id}`}
+                    type="button"
+                    aria-label={name}
+                    aria-pressed={on}
+                    title={title}
+                    disabled={!controller || !connected}
+                    onClick={() => choose(on ? 'false' : 'true')}
+                    className={cn(
+                      'flex h-7 w-7 items-center justify-center rounded-md hover:bg-panel2 disabled:opacity-50',
+                      on ? 'text-accent2' : 'text-muted hover:text-fg',
+                    )}
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                  </button>
+                )
+              }
+              return (
+                <Picker
+                  key={`${setting.kind}:${setting.id}`}
+                  compact
+                  leading={<Icon className="h-3.5 w-3.5 shrink-0" />}
+                  className="max-w-[160px]"
+                  ariaLabel={name}
+                  title={title}
+                  disabled={!controller || !connected}
+                  value={setting.current}
+                  placeholder={setting.current}
+                  options={setting.options.map((choice) => ({ value: choice.id, hint: choice.detail, label: label(choice.id) }))}
+                  onChange={choose}
+                />
+              )
+            })}
             </>
           }
           popup={

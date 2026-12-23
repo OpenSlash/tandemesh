@@ -1,7 +1,7 @@
 import { SearchAddon } from '@xterm/addon-search'
 import { useEffect, useRef, useState } from 'react'
-import { useMutation, useQuery } from '@tanstack/react-query'
-import { Loader2, Power, RotateCw } from 'lucide-react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Loader2, Power, RotateCw, X } from 'lucide-react'
 import { Terminal as XTerm } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
@@ -26,6 +26,7 @@ export function TerminalPanel({
   initialInput,
   fill,
   onTerminal,
+  onHide,
 }: {
   workspaceId: string
   agentSessionId?: string
@@ -38,6 +39,8 @@ export function TerminalPanel({
   fill?: boolean
   /** Told when reopening replaces an ended terminal with a new one. */
   onTerminal?: (terminal: TerminalSession) => void
+  /** Shown beside other work: puts the panel away, leaving the shell running. */
+  onHide?: () => void
 }) {
   const { t } = useI18n()
   const { resolved: appTheme } = useTheme()
@@ -79,6 +82,7 @@ export function TerminalPanel({
     return true
   }
 
+  const client = useQueryClient()
   const { data: list } = useQuery({
     queryKey: ['terminal-sessions', workspaceId],
     queryFn: () => api.listTerminalSessions(workspaceId),
@@ -118,7 +122,13 @@ export function TerminalPanel({
     created.current = true
     api
       .createTerminalSession(target)
-      .then(setTerminal)
+      .then((made) => {
+        // Listed at once, so a panel hidden and shown again before the next
+        // refresh finds this shell instead of starting another.
+        client.setQueryData<typeof list>(['terminal-sessions', workspaceId], (current) =>
+          current && !current.items.some((x) => x.id === made.id) ? { ...current, items: [made, ...current.items] } : current)
+        setTerminal(made)
+      })
       .catch((e) => setError(String(e.message ?? e)))
     // target is rebuilt every render from these props.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -340,7 +350,8 @@ export function TerminalPanel({
           {!ended && lease !== null && (
             <>
               {!lease && <span className="my-auto text-xs text-muted">{t('terminal.watch')}</span>}
-              <Button size="sm" variant="ghost" onClick={() => sendFrame({ type: lease ? 'release' : 'takeover' })}>
+              <Button size="sm" variant="ghost" title={lease ? undefined : t('terminal.endNeedsControl')}
+                onClick={() => sendFrame({ type: lease ? 'release' : 'takeover' })}>
                 {t(lease ? 'terminal.release' : 'terminal.take')}
               </Button>
             </>
@@ -350,8 +361,16 @@ export function TerminalPanel({
               <RotateCw className="h-3 w-3" /> {t('flow.new')}
             </Button>
           ) : (
-            <Button size="sm" variant="ghost" onClick={() => { if (window.confirm(t('flow.end'))) close.mutate() }} disabled={!terminal || !lease || close.isPending}>
-              <Power className="h-3 w-3" /> {t('terminal.close')}
+            // A disabled button shows no tooltip of its own.
+            <span title={terminal && !lease ? t('terminal.endNeedsControl') : undefined}>
+              <Button size="sm" variant="ghost" onClick={() => { if (window.confirm(t('flow.end'))) close.mutate() }} disabled={!terminal || !lease || close.isPending}>
+                <Power className="h-3 w-3" /> {t('terminal.close')}
+              </Button>
+            </span>
+          )}
+          {onHide && (
+            <Button size="sm" variant="ghost" onClick={onHide} title={t('terminal.hide')} aria-label={t('terminal.hide')}>
+              <X className="h-3.5 w-3.5" />
             </Button>
           )}
         </div>

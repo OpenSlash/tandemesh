@@ -139,7 +139,8 @@ an ACP adapter alone does not count. Switching machines resets the program and f
 The terminal keeps running when you leave, and Direct
 lists it under its machine, next to the conversations, with what its program is doing. Click it
 to get back to it; the trash button closes it. Machine terminals are listed there too. A direct
-conversation's **Terminal** button opens a shell beside it, in the conversation's folder.
+conversation's **Terminal** button opens a shell beside it, in the conversation's folder; ✕ hides
+the panel and leaves the shell running. **End** stops the shell, once you have control of it.
 
 Shells outlive agentd. A restart, an upgrade, agentd crashing or the desktop app relaunching
 to install an update leaves them running, with the programs in them; when agentd is back, the
@@ -307,8 +308,8 @@ your chat; the item closes when the run starts again. A run that will resume is 
 The Direct page remembers the last view on this device. Choose a terminal tab
 or, on a wide screen, pick a second terminal to compare below it. Existing
 shells open in watch mode. Reloading restores the pair in this workspace if
-both still exist. **Leave view** disconnects without stopping the
-process. Ending a shell stops it; opening a new shell starts a new process.
+both still exist. Switching to other work leaves a shell running. Ending a
+shell stops it; opening a new shell starts a new process.
 A gap warning means the history available to this viewer is incomplete.
 **Search output** searches the loaded buffer locally; Enter and Shift+Enter
 move between matches. **Aa** toggles case sensitivity and **Latest** returns
