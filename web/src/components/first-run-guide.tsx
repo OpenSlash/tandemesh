@@ -56,7 +56,7 @@ export function FirstRunGuide({ onNewTask }: { onNewTask: () => void }) {
   return (
     <section aria-label={t('guide.title')} className="rounded-lg border border-line bg-panel/60 px-4 py-3">
       <div className="flex items-center justify-between">
-        <h2 className="text-[13px] font-medium">{t('guide.title')}</h2>
+        <h2 className="text-base font-medium">{t('guide.title')}</h2>
         <button
           type="button"
           title={t('guide.dismiss')}
@@ -75,15 +75,15 @@ export function FirstRunGuide({ onNewTask }: { onNewTask: () => void }) {
           <li key={step.id} aria-current={index === next ? 'step' : undefined} className="flex min-h-8 items-center gap-3">
             <span
               className={cn(
-                'flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-[11px]',
+                'flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-xs',
                 step.done ? 'border-ok/40 bg-ok/10 text-ok' : index === next ? 'border-accent text-fg' : 'border-line2 text-muted',
               )}
             >
               {step.done ? <Check aria-label={t('guide.done')} className="h-3 w-3" /> : index + 1}
             </span>
             <div className="min-w-0 flex-1">
-              <p className={cn('text-[12.5px]', index === next ? 'text-fg' : 'text-muted')}>{t(`guide.${step.id}`)}</p>
-              {index === next && <p className="text-[11.5px] text-muted">{t(`guide.${step.id}Hint`)}</p>}
+              <p className={cn('text-base', index === next ? 'text-fg' : 'text-muted')}>{t(`guide.${step.id}`)}</p>
+              {index === next && <p className="text-sm text-muted">{t(`guide.${step.id}Hint`)}</p>}
             </div>
             {index === next && step.action}
           </li>

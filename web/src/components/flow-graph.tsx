@@ -97,7 +97,7 @@ export function FlowGraph({
                 strokeDasharray="4 3"
                 markerEnd="url(#fg-back)"
               />
-              <text x={(from + target) / 2} y={depth + 4} textAnchor="middle" className="fill-warn text-[9.5px]">
+              <text x={(from + target) / 2} y={depth + 4} textAnchor="middle" className="fill-warn text-xs">
                 {step.kind === 'person' ? t('flows.personBack') : t('groupFlow.roundsAtMost', { rounds: step.rounds || 3 })}
               </text>
             </g>
@@ -122,15 +122,15 @@ export function FlowGraph({
                   step.kind === 'person' && !active && !done && 'stroke-warn',
                 )}
               />
-              <text x={x(i) + 8} y={PAD + 18} className="fill-fg text-[11px] font-medium">
+              <text x={x(i) + 8} y={PAD + 18} className="fill-fg text-xs font-medium">
                 {done && !active ? '✓ ' : ''}
                 {clip(title(step), 14)}
               </text>
-              <text x={x(i) + 8} y={PAD + 36} className="fill-muted text-[10px]">
+              <text x={x(i) + 8} y={PAD + 36} className="fill-muted text-xs">
                 {clip(detail(step), 18)}
               </text>
               {step.when?.length ? (
-                <text x={x(i) + 8} y={PAD + 49} className="fill-accent2 text-[9.5px]">
+                <text x={x(i) + 8} y={PAD + 49} className="fill-accent2 text-xs">
                   {clip(step.when.map(labelName).join(' · '), 18)}
                 </text>
               ) : null}

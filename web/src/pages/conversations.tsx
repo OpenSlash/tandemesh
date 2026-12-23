@@ -420,8 +420,8 @@ function WorkspaceConversations() {
       <aside className="flex w-[300px] shrink-0 flex-col border-r border-line">
         <div className="flex items-start justify-between gap-2 px-4 pb-2 pt-4">
           <div>
-            <h1 className="text-[16px] font-semibold tracking-tight">{t('live.conversationsTitle')}</h1>
-            <p className="mt-0.5 text-[11px] text-muted">
+            <h1 className="text-lg font-semibold tracking-tight">{t('live.conversationsTitle')}</h1>
+            <p className="mt-0.5 text-xs text-muted">
               {hasMore ? t('live.conversationCountMore', { count: conversations.length }) : t('live.conversationCount', { count: conversations.length })}
               {terminals.length > 0 && ` · ${t('live.terminalCount', { count: terminals.length })}`}
             </p>
@@ -445,7 +445,7 @@ function WorkspaceConversations() {
           <Input className="pl-8" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t('live.searchConversations')} />
         </div>
         {actionError && !createOpen && !folderOpen && (
-          <p className="mx-3 mb-2 flex items-start gap-1 rounded border border-err/40 bg-err/10 px-2 py-1 text-[11px] text-err">
+          <p className="mx-3 mb-2 flex items-start gap-1 rounded border border-err/40 bg-err/10 px-2 py-1 text-xs text-err">
             <span className="min-w-0 flex-1 break-words">{actionError}</span>
             <button type="button" onClick={() => setActionError('')} className="shrink-0 hover:text-fg">×</button>
           </p>
@@ -464,7 +464,7 @@ function WorkspaceConversations() {
             const machine = machines.find((item) => item.id === groupMachineId)
             return (
               <div key={groupMachineId} className="mb-2">
-                <div className="flex items-center gap-1.5 px-2 py-1 text-[10px] uppercase tracking-wider text-muted/70">
+                <div className="flex items-center gap-1.5 px-2 py-1 text-xs uppercase tracking-wider text-dim">
                   <OsIcon labels={machine?.labels} className="h-3 w-3" />
                   <span className="truncate">{machine?.name ?? groupMachineId}</span>
                   <StatusDot online={machine?.status === 'online'} />
@@ -491,7 +491,7 @@ function WorkspaceConversations() {
                       />
                       <span className="min-w-0 flex-1">
                         <span className="flex items-center gap-1.5">
-                          <span className="truncate text-[12px]">{conversation.title}</span>
+                          <span className="truncate text-sm">{conversation.title}</span>
                           <span
                             title={online ? t('live.online') : conversation.status === 'closed' ? t('live.closed') : t('live.offlineStatus')}
                             className={cn(
@@ -500,12 +500,12 @@ function WorkspaceConversations() {
                             )}
                           />
                           {state && (
-                            <span className={cn('ml-auto shrink-0 text-[10px]', stateTone[state])}>
+                            <span className={cn('ml-auto shrink-0 text-xs', stateTone[state])}>
                               {t(`work.${state}`)}
                             </span>
                           )}
                         </span>
-                        <span className="mt-0.5 flex items-center gap-1 truncate text-[10px] text-muted" title={conversation.cwd || undefined}>
+                        <span className="mt-0.5 flex items-center gap-1 truncate text-xs text-muted" title={conversation.cwd || undefined}>
                           {conversation.transport && <span className="shrink-0">{protocolName(conversation.transport)} ·</span>}
                           <Folder className="h-2.5 w-2.5 shrink-0" />
                           <span className="truncate">{conversation.cwd ? shortPath(conversation.cwd) : t('live.homeFolder')}</span>
@@ -518,7 +518,7 @@ function WorkspaceConversations() {
                           event.stopPropagation()
                           void closeConversation(conversation)
                         }}
-                        className="mt-0.5 rounded p-0.5 text-muted/60 opacity-0 hover:text-err group-hover:opacity-100"
+                        className="mt-0.5 rounded p-0.5 text-dim opacity-0 hover:text-err group-hover:opacity-100"
                       >
                         <Trash2 className="h-3 w-3" />
                       </span>
@@ -539,15 +539,15 @@ function WorkspaceConversations() {
                       <SquareTerminal className="mt-0.5 h-3.5 w-3.5 shrink-0 text-fg/80" />
                       <span className="min-w-0 flex-1">
                         <span className="flex items-center gap-1.5">
-                          <span className="truncate text-[12px]">{program?.app || terminal.shell || t('terminal.title')}</span>
+                          <span className="truncate text-sm">{program?.app || terminal.shell || t('terminal.title')}</span>
                           <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', terminal.status === 'running' ? 'bg-ok' : 'bg-muted/40')} />
                         </span>
-                        <span className="mt-0.5 flex items-center gap-1 truncate text-[10px] text-muted" title={terminal.cwd || undefined}>
+                        <span className="mt-0.5 flex items-center gap-1 truncate text-xs text-muted" title={terminal.cwd || undefined}>
                           <Folder className="h-2.5 w-2.5 shrink-0" />
                           <span className="truncate">{terminal.cwd ? shortPath(terminal.cwd) : t('live.defaultFolder')}</span>
                         </span>
                         {terminal.sessionArchived && (
-                          <span className="mt-0.5 flex items-center gap-1 truncate text-[10px] text-muted">
+                          <span className="mt-0.5 flex items-center gap-1 truncate text-xs text-muted">
                             <Archive className="h-2.5 w-2.5 shrink-0" />
                             <span className="truncate">{t('live.archivedSessionTerminal')}</span>
                           </span>
@@ -565,7 +565,7 @@ function WorkspaceConversations() {
                           event.stopPropagation()
                           void closeTerminal(terminal)
                         }}
-                        className="mt-0.5 rounded p-0.5 text-muted/60 opacity-0 hover:text-err group-hover:opacity-100"
+                        className="mt-0.5 rounded p-0.5 text-dim opacity-0 hover:text-err group-hover:opacity-100"
                       >
                         <Trash2 className="h-3 w-3" />
                       </span>
@@ -577,7 +577,7 @@ function WorkspaceConversations() {
           })}
           {endedTerminals.length > 0 && (
             <div className="mb-2">
-              <div className="px-2 py-1 text-[10px] uppercase tracking-wider text-muted/70">{t('live.recentTerminals')}</div>
+              <div className="px-2 py-1 text-xs uppercase tracking-wider text-dim">{t('live.recentTerminals')}</div>
               {endedTerminals.map((terminal) => {
                 const machine = machines.find((item) => item.id === terminal.machineId)
                 return (
@@ -586,13 +586,13 @@ function WorkspaceConversations() {
                     onClick={() => setSelected(TERMINAL + terminal.id)}
                     className={cn(
                       'mb-0.5 flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left',
-                      selectedTerminalId === terminal.id ? 'bg-panel2 text-fg' : 'text-muted/80 hover:bg-panel2/50 hover:text-fg',
+                      selectedTerminalId === terminal.id ? 'bg-panel2 text-fg' : 'text-dim hover:bg-panel2/50 hover:text-fg',
                     )}
                   >
                     <SquareTerminal className="mt-0.5 h-3.5 w-3.5 shrink-0 opacity-60" />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[12px]">{terminal.cwd ? shortPath(terminal.cwd) : t('live.defaultFolder')}</span>
-                      <span className="mt-0.5 block truncate text-[10px] text-muted/70">
+                      <span className="block truncate text-sm">{terminal.cwd ? shortPath(terminal.cwd) : t('live.defaultFolder')}</span>
+                      <span className="mt-0.5 block truncate text-xs text-dim">
                         {machine?.name ?? terminal.machineId} · {formatDateTime(terminal.lastSeenAt ?? terminal.createdAt)}
                       </span>
                     </span>
@@ -601,10 +601,10 @@ function WorkspaceConversations() {
               })}
             </div>
           )}
-          {filtered.length === 0 && filteredTerminals.length === 0 && endedTerminals.length === 0 && <p className="px-2 py-4 text-[12px] text-muted">{t('live.none')}</p>}
+          {filtered.length === 0 && filteredTerminals.length === 0 && endedTerminals.length === 0 && <p className="px-2 py-4 text-sm text-muted">{t('live.none')}</p>}
           {hasMore && (
             <button
-              className="mt-1 w-full rounded-md px-2 py-1.5 text-[11.5px] text-muted hover:bg-panel2 hover:text-fg disabled:opacity-40"
+              className="mt-1 w-full rounded-md px-2 py-1.5 text-sm text-muted hover:bg-panel2 hover:text-fg disabled:opacity-40"
               disabled={loadingMore}
               onClick={loadMore}
             >
@@ -617,7 +617,7 @@ function WorkspaceConversations() {
       <section ref={sectionRef} className="@container/section flex min-w-0 flex-1">
         {selectedTerminalId ? (
           <div className="flex min-w-0 flex-1 flex-col">
-            <div className="flex gap-2 overflow-x-auto border-b border-line px-2 py-1 text-xs">
+            <div className="flex gap-2 overflow-x-auto border-b border-line px-2 py-1 text-sm">
               {terminals.map(tab => <button key={tab.id} className={tab.id === selectedTerminalId ? 'shrink-0 underline' : 'shrink-0 text-muted'}
                 onClick={() => setSelected(TERMINAL + tab.id)}>{tab.shell} · {tab.id.slice(-6)}</button>)}
               <select className="ml-auto hidden bg-panel lg:block" aria-label={t('live.sideTerminal')} value={split} onChange={e => { localStorage.setItem(splitKey, e.target.value); setSplit(e.target.value) }}>
@@ -642,7 +642,7 @@ function WorkspaceConversations() {
             </div>}
           </div>
         ) : selectedConversation && !transcriptFresh ? (
-          <div className="flex h-full flex-1 items-center justify-center text-[12px] text-muted">{t('common.loading')}</div>
+          <div className="flex h-full flex-1 items-center justify-center text-sm text-muted">{t('common.loading')}</div>
         ) : selectedConversation ? (
           <>
             {/* Wide enough that its header buttons never slide under the side panel,
@@ -707,7 +707,7 @@ function WorkspaceConversations() {
         ) : (
           <div className="flex h-full flex-1 flex-col items-center justify-center gap-2 text-muted">
             <MessageSquare className="h-7 w-7 opacity-30" />
-            <p className="text-[13px]">{t('live.selectConversation')}</p>
+            <p className="text-base">{t('live.selectConversation')}</p>
           </div>
         )}
       </section>
@@ -718,7 +718,7 @@ function WorkspaceConversations() {
           description={createKind === 'terminal' ? t('live.newTerminalHint') : t('live.subtitle')}
         >
           <div className="flex flex-col gap-2">
-            {eligible.length === 0 ? <p className="text-sm text-muted">{t('live.noHost')}</p> : (
+            {eligible.length === 0 ? <p className="text-base text-muted">{t('live.noHost')}</p> : (
               <MachineSelect
                 machines={eligible}
                 value={machineId}
@@ -754,7 +754,7 @@ function WorkspaceConversations() {
                 />
                 {protocols.length > 0 && (
                   <fieldset className="space-y-1">
-                    <legend className="text-xs text-muted">{t('live.protocol')}</legend>
+                    <legend className="text-sm text-muted">{t('live.protocol')}</legend>
                     <div className="flex gap-1">
                       {(['auto', ...protocols] as const).map((mode) => (
                         <Button key={mode} type="button" size="sm" aria-pressed={mode === selectedMode}
@@ -764,7 +764,7 @@ function WorkspaceConversations() {
                       ))}
                     </div>
                     {resolved === 'acp' && (
-                      <p className="text-xs text-muted">{t(selectedRuntime?.loadSession == null
+                      <p className="text-sm text-muted">{t(selectedRuntime?.loadSession == null
                         ? 'live.resumeUnknown' : selectedRuntime.loadSession ? 'live.resumable' : 'live.notResumable')}</p>
                     )}
                   </fieldset>
@@ -776,18 +776,18 @@ function WorkspaceConversations() {
               type="button"
               disabled={!selectedMachine}
               onClick={() => void chooseFolder()}
-              className="rounded-md border border-line2 bg-panel px-2 py-1.5 text-left text-[12px] text-fg"
+              className="rounded-md border border-line2 bg-panel px-2 py-1.5 text-left text-sm text-fg"
             >
               {cwd || t('live.chooseFolder')}
             </button>
             {createKind === 'conversation' && (
-              <label className="flex items-start gap-2 text-xs text-fg">
+              <label className="flex items-start gap-2 text-sm text-fg">
                 <input type="checkbox" className="mt-0.5" checked={isolated} disabled={creating}
                   onChange={event => setIsolated(event.target.checked)} />
                 <span>{t('live.worktree')}<span className="mt-1 block text-muted">{t('live.worktreeHint')}</span></span>
               </label>
             )}
-            {actionError && !folderOpen && <p className="break-words text-[11px] text-err">{actionError}</p>}
+            {actionError && !folderOpen && <p className="break-words text-xs text-err">{actionError}</p>}
             <div className="flex justify-end gap-2">
               <Button type="button" variant="ghost" onClick={() => setCreateOpen(false)}>
                 {t('common.cancel')}
@@ -813,7 +813,7 @@ function WorkspaceConversations() {
               <button
                 type="button"
                 onClick={() => void openFolder(folder.parent)}
-                className="rounded px-2 py-1.5 text-left text-[12px] text-muted hover:bg-panel2"
+                className="rounded px-2 py-1.5 text-left text-sm text-muted hover:bg-panel2"
               >
                 .. {t('live.parentFolder')}
               </button>
@@ -824,15 +824,15 @@ function WorkspaceConversations() {
                   key={entry.path}
                   type="button"
                   onClick={() => void openFolder(entry.path)}
-                  className="rounded px-2 py-1.5 text-left text-[12px] hover:bg-panel2"
+                  className="rounded px-2 py-1.5 text-left text-sm hover:bg-panel2"
                 >
                   {entry.name} · {entry.path}
                 </button>
               ))}
-            {folderLoading && <p className="px-2 py-2 text-[11px] text-muted">{t('common.loading')}</p>}
+            {folderLoading && <p className="px-2 py-2 text-xs text-muted">{t('common.loading')}</p>}
             {!folderLoading && actionError && (
               <div className="flex flex-col items-start gap-1.5 px-2 py-2">
-                <p className="break-words text-[11px] text-err">{actionError}</p>
+                <p className="break-words text-xs text-err">{actionError}</p>
                 {isDesktopRuntime() && actionError.includes('Privacy & Security') && selectedMachine && isLocalHost(selectedMachine) && (
                   <Button type="button" size="sm" onClick={() => void desktopApi.openPrivacySettings().catch((error) => setActionError(errorMessage(error)))}>
                     {t('live.openPrivacySettings')}
@@ -846,10 +846,10 @@ function WorkspaceConversations() {
                   key={entry.path}
                   type="button"
                   onClick={() => void openFolder(entry.path)}
-                  className="flex items-center justify-between rounded px-2 py-1.5 text-left text-[12px] hover:bg-panel2"
+                  className="flex items-center justify-between rounded px-2 py-1.5 text-left text-sm hover:bg-panel2"
                 >
                   <span>{entry.name}</span>
-                  <span className="text-[10px] text-muted">{t('live.openFolder')}</span>
+                  <span className="text-xs text-muted">{t('live.openFolder')}</span>
                 </button>
               ))}
           </div>

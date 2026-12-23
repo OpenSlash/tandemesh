@@ -86,7 +86,7 @@ function NewTaskForm({ chooseWorkspace, onClose }: { chooseWorkspace: boolean; o
 
   if (stuck) {
     return (
-      <div className="flex flex-col gap-3 text-[12px]">
+      <div className="flex flex-col gap-3 text-sm">
         <p role="alert" className="text-err">{t('tasks.startFailed', { error: stuck.message })}</p>
         <div className="flex justify-end">
           <Button asChild variant="primary">
@@ -107,7 +107,7 @@ function NewTaskForm({ chooseWorkspace, onClose }: { chooseWorkspace: boolean; o
       }}
     >
       {chooseWorkspace && (
-        <label className="text-[12px] text-muted">
+        <label className="text-sm text-muted">
           {t('tasks.newTaskWorkspace')}
           <Select
             className="mt-1"
@@ -125,19 +125,19 @@ function NewTaskForm({ chooseWorkspace, onClose }: { chooseWorkspace: boolean; o
           </Select>
         </label>
       )}
-      <label className="text-[12px] text-muted">
+      <label className="text-sm text-muted">
         {t('tasks.newTaskTitle')}
         <Input className="mt-1" autoFocus value={title} onChange={(e) => setTitle(e.target.value)} />
       </label>
-      <label className="text-[12px] text-muted">
+      <label className="text-sm text-muted">
         {t('common.description')}
         <Textarea className="mt-1" rows={5} value={body} onChange={(e) => setBody(e.target.value)} />
       </label>
-      <label className="text-[12px] text-muted">
+      <label className="text-sm text-muted">
         {t('common.labels')}
         <Input className="mt-1" value={labels} onChange={(e) => setLabels(e.target.value)} placeholder={t('tasks.newTaskLabels')} />
       </label>
-      <label className="text-[12px] text-muted">
+      <label className="text-sm text-muted">
         {t('tasks.worker')}
         <Select className="mt-1" value={worker} onChange={setWorker}>
           <option value="">{t('tasks.workerLater')}</option>
@@ -162,13 +162,13 @@ function NewTaskForm({ chooseWorkspace, onClose }: { chooseWorkspace: boolean; o
         </Select>
       </label>
       {worker && (
-        <label className="text-[12px] text-muted">
+        <label className="text-sm text-muted">
           {t('common.repository')}
           <Input className="mt-1" value={repo} onChange={(e) => setRepo(e.target.value)} placeholder={t('task.repoPlaceholder')} />
-          <p className="mt-1 text-[10.5px] text-muted/60">{t('tasks.repoHint')}</p>
+          <p className="mt-1 text-xs text-dim">{t('tasks.repoHint')}</p>
         </label>
       )}
-      {create.error && <p className="text-[12px] text-err">{errorMessage(create.error)}</p>}
+      {create.error && <p className="text-sm text-err">{errorMessage(create.error)}</p>}
       <div className="flex justify-end gap-2">
         <Button type="button" variant="ghost" disabled={create.isPending} onClick={onClose}>
           {t('common.cancel')}

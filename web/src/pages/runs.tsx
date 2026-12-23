@@ -75,8 +75,8 @@ export default function RunsPage() {
     <div className="px-6 py-5">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-[18px] font-semibold tracking-tight">{t('page.runs')}</h1>
-          <p className="mt-0.5 text-[12px] text-muted">{t('runs.subtitle')}</p>
+          <h1 className="text-xl font-semibold tracking-tight">{t('page.runs')}</h1>
+          <p className="mt-0.5 text-sm text-muted">{t('runs.subtitle')}</p>
         </div>
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogTrigger asChild>
@@ -92,15 +92,15 @@ export default function RunsPage() {
                 create.mutate()
               }}
             >
-              <label className="text-[12px] text-muted">
+              <label className="text-sm text-muted">
                 {t('common.repository')}
                 <Input className="mt-1" value={repo} onChange={(e) => setRepo(e.target.value)} />
               </label>
-              <label className="text-[12px] text-muted">
+              <label className="text-sm text-muted">
                 {t('common.agent')}
                 <AgentSelect className="mt-1" ids={['claude', ...(agentsData?.items ?? []).map((a) => a.id)]} value={agent} onChange={setAgent} />
               </label>
-              <label className="text-[12px] text-muted">
+              <label className="text-sm text-muted">
                 {t('runs.taskLabel')}
                 <Input
                   className="mt-1"
@@ -110,7 +110,7 @@ export default function RunsPage() {
                 />
               </label>
               {create.error && (
-                <p className="text-[12px] text-err">{String(create.error.message)}</p>
+                <p className="text-sm text-err">{String(create.error.message)}</p>
               )}
               <div className="mt-1 flex justify-end gap-2">
                 <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
@@ -131,27 +131,27 @@ export default function RunsPage() {
             key={f.key}
             onClick={() => setFilter(f.key)}
             className={cn(
-              'rounded-md px-2.5 py-1 text-[12px] transition-colors',
+              'rounded-md px-2.5 py-1 text-sm transition-colors',
               filter === f.key ? 'bg-panel2 text-fg' : 'text-muted hover:text-fg',
             )}
           >
             {t(f.labelKey)}
           </button>
         ))}
-        {filter !== 'attention' && <span className="ml-auto text-[12px] text-muted">{t('runs.count', { count: hasMore ? `${runs.length}+` : runs.length })}</span>}
+        {filter !== 'attention' && <span className="ml-auto text-sm text-muted">{t('runs.count', { count: hasMore ? `${runs.length}+` : runs.length })}</span>}
       </div>
 
       {filter === 'attention' ? (
         <NeedsYouList />
       ) : (
       <>
-      {error && <p className="mt-4 text-[12px] text-err">{String(error.message)}</p>}
-      {isLoading && <p className="mt-6 text-[12px] text-muted">{t('common.loading')}</p>}
+      {error && <p className="mt-4 text-sm text-err">{String(error.message)}</p>}
+      {isLoading && <p className="mt-6 text-sm text-muted">{t('common.loading')}</p>}
 
       <div className="mt-2 overflow-hidden rounded-lg border border-line">
         <table className="w-full table-fixed border-collapse text-left">
           <thead>
-            <tr className="bg-panel/80 text-[11px] uppercase tracking-wider text-muted/80">
+            <tr className="bg-panel/80 text-xs uppercase tracking-wider text-dim">
               <th className="w-[110px] px-3 py-2 font-medium">{t('common.status')}</th>
               <th className="px-3 py-2 font-medium">{t('common.source')}</th>
               <th className="w-[150px] px-3 py-2 font-medium">{t('runs.colRepo')}</th>
@@ -175,8 +175,8 @@ export default function RunsPage() {
         {!isLoading && runs.length === 0 && (
           <div className="flex flex-col items-center justify-center gap-2 py-16 text-muted">
             <TerminalSquare className="h-6 w-6 opacity-40" />
-            <p className="text-[13px]">{filter === 'attention' ? t('runs.nothingNeedsYou') : t('runs.empty')}</p>
-            {filter !== 'attention' && <p className="text-[11px]">{t('runs.emptyHint')}</p>}
+            <p className="text-base">{filter === 'attention' ? t('runs.nothingNeedsYou') : t('runs.empty')}</p>
+            {filter !== 'attention' && <p className="text-xs">{t('runs.emptyHint')}</p>}
           </div>
         )}
       </div>
@@ -209,17 +209,17 @@ function Row({
   return (
     <tr
       onClick={onOpen}
-      className="cursor-pointer border-t border-line text-[12.5px] transition-colors hover:bg-panel2/50"
+      className="cursor-pointer border-t border-line text-base transition-colors hover:bg-panel2/50"
     >
       <td className="px-3 py-2">
         <StatusBadge status={run.status} />
         {run.attention && (
-          <span className="ml-1.5 rounded bg-warn/15 px-1 text-[10px] text-warn">{t(`attention.${run.attention.reason}`)}</span>
+          <span className="ml-1.5 rounded bg-warn/15 px-1 text-xs text-warn">{t(`attention.${run.attention.reason}`)}</span>
         )}
       </td>
       <td className="px-3 py-2">
         <div className="flex min-w-0 items-center gap-2" title={`${run.work.provider}:${run.work.id}`}>
-          <SourceName source={sourceOf(run.work)} className="shrink-0 rounded bg-panel2 px-1.5 py-0.5 text-[10.5px] text-muted" />
+          <SourceName source={sourceOf(run.work)} className="shrink-0 rounded bg-panel2 px-1.5 py-0.5 text-xs text-muted" />
           {run.work.url ? (
             <a
               href={run.work.url}
@@ -236,7 +236,7 @@ function Row({
           )}
         </div>
         {automation && (
-          <p className="mt-0.5 flex items-center gap-1 text-[11px] text-muted" title={automation}>
+          <p className="mt-0.5 flex items-center gap-1 text-xs text-muted" title={automation}>
             <Zap aria-hidden className="h-3 w-3 shrink-0" />
             <span className="truncate">{automation}</span>
           </p>
@@ -251,7 +251,7 @@ function Row({
       <td className="truncate px-3 py-2 text-muted" title={run.machineId}>
         {machineName || (run.machineId ? refId(run.machineId, 8) : '—')}
       </td>
-      <td className="px-3 py-2 text-right text-[11.5px] text-muted">{age(run.createdAt)}</td>
+      <td className="px-3 py-2 text-right text-sm text-muted">{age(run.createdAt)}</td>
     </tr>
   )
 }

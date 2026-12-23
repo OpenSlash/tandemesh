@@ -30,13 +30,13 @@ export default function MachinesPage() {
       <MachinesTabs />
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h1 className="text-[18px] font-semibold tracking-tight">{t('page.machines')}</h1>
-          <p className="mt-0.5 text-[12px] text-muted">{t('machines.subtitle')}</p>
+          <h1 className="text-xl font-semibold tracking-tight">{t('page.machines')}</h1>
+          <p className="mt-0.5 text-sm text-muted">{t('machines.subtitle')}</p>
         </div>
         <ConnectMachineDialog />
       </div>
 
-      {isLoading && <p className="mt-4 text-[12px] text-muted">{t('common.loading')}</p>}
+      {isLoading && <p className="mt-4 text-sm text-muted">{t('common.loading')}</p>}
 
       <div className="mt-4 space-y-3">
         {machines.map((machine) => {
@@ -52,36 +52,36 @@ export default function MachinesPage() {
                   <Monitor className="mt-0.5 h-4 w-4 text-muted" />
                   <div>
                     <div className="flex items-center gap-2">
-                      <Link to={`/machines/${machine.id}`} className="text-[13px] font-medium hover:text-accent2">
+                      <Link to={`/machines/${machine.id}`} className="text-base font-medium hover:text-accent2">
                         {machine.name}
                       </Link>
                       <span
                         className={cn(
-                          'rounded px-1.5 py-0.5 text-[10px]',
+                          'rounded px-1.5 py-0.5 text-xs',
                           online ? 'bg-ok/15 text-ok' : 'bg-panel2 text-muted',
                         )}
                       >
                         {online ? t('machines.online') : t('machines.offline')}
                       </span>
                     </div>
-                    <p className="mt-0.5 font-mono text-[10.5px] text-muted">
+                    <p className="mt-0.5 font-mono text-xs text-muted">
                       {machine.id}
                       {machine.version && <span className="ml-2">agentd {machine.version}</span>}
                     </p>
                     {info?.version && machine.version && machine.version !== info.version && (
-                      <div className="mt-1 flex items-center gap-2 text-[11px] text-warn">
+                      <div className="mt-1 flex items-center gap-2 text-xs text-warn">
                         <span>{t('machines.versionMismatch', { agentd: machine.version, plane: info.version })}</span>
                         <AgentdUpgrade machine={machine} online={online} release={info.agentdInstaller?.version} />
                       </div>
                     )}
                     <div className="mt-1 flex flex-wrap gap-1">
                       {(machine.labels ?? []).map((label) => (
-                        <span key={label} className="rounded bg-panel2 px-1.5 py-0.5 font-mono text-[10px] text-muted">{label}</span>
+                        <span key={label} className="rounded bg-panel2 px-1.5 py-0.5 font-mono text-xs text-muted">{label}</span>
                       ))}
                     </div>
                   </div>
                 </div>
-                <div className="flex items-center gap-3 text-[11px] text-muted">
+                <div className="flex items-center gap-3 text-xs text-muted">
                   <span>{t('machines.slots')}: {machine.concurrency}</span>
                   <span>{formatDateTime(machine.lastSeen)}</span>
                   <MachineStatusControl machine={machine} />
@@ -90,7 +90,7 @@ export default function MachinesPage() {
 
               <div className="mt-3 grid gap-3 sm:grid-cols-2">
                 <div>
-                  <div className="flex items-center gap-1.5 text-[10.5px] uppercase tracking-wider text-muted/70">
+                  <div className="flex items-center gap-1.5 text-xs uppercase tracking-wider text-dim">
                     <Terminal className="h-3 w-3" />
                     {t('machines.runtimes')}
                   </div>
@@ -98,7 +98,7 @@ export default function MachinesPage() {
                     {runtimes.map(([name, version]) => (
                       <span
                         key={name}
-                        className="inline-flex items-center gap-1 rounded bg-panel2 px-1.5 py-0.5 font-mono text-[10.5px] text-fg/80"
+                        className="inline-flex items-center gap-1 rounded bg-panel2 px-1.5 py-0.5 font-mono text-xs text-fg/80"
                         title={version}
                       >
                         <AgentIcon registryId={registryIdOf.get(name) ?? (machine.runtimeDetails ?? []).find((d) => d.id === name)?.registryId} name={name} className="h-3 w-3" />
@@ -109,7 +109,7 @@ export default function MachinesPage() {
                       <Link
                         key={item.id}
                         to={`/machines/${machine.id}`}
-                        className="inline-flex items-center gap-1 rounded bg-warn/10 px-1.5 py-0.5 font-mono text-[10.5px] text-warn hover:underline"
+                        className="inline-flex items-center gap-1 rounded bg-warn/10 px-1.5 py-0.5 font-mono text-xs text-warn hover:underline"
                         title={item.status === 'broken' ? item.error : t('machines.adapterMissingHint', { launcher: item.launcher ?? '' })}
                       >
                         <AgentIcon registryId={registryIdOf.get(item.id)} name={item.id} className="h-3 w-3" />
@@ -117,12 +117,12 @@ export default function MachinesPage() {
                       </Link>
                     ))}
                     {runtimes.length === 0 && needsAdapter.length === 0 && (
-                      <span className="text-[11px] text-warn">{t('machines.noRuntimes')}</span>
+                      <span className="text-xs text-warn">{t('machines.noRuntimes')}</span>
                     )}
                   </div>
                 </div>
                 <div>
-                  <div className="flex items-center gap-1.5 text-[10.5px] uppercase tracking-wider text-muted/70">
+                  <div className="flex items-center gap-1.5 text-xs uppercase tracking-wider text-dim">
                     <Cpu className="h-3 w-3" />
                     {t('machines.agents')}
                   </div>
@@ -130,7 +130,7 @@ export default function MachinesPage() {
                     {machine.agents.map((agent) => (
                       <span
                         key={agent}
-                        className="inline-flex items-center gap-1 rounded bg-accent/10 px-1.5 py-0.5 text-[10.5px] text-accent2"
+                        className="inline-flex items-center gap-1 rounded bg-accent/10 px-1.5 py-0.5 text-xs text-accent2"
                       >
                         <AgentIcon
                           registryId={registryIdOf.get(agent) ?? (machine.runtimeDetails ?? []).find((d) => d.id === agent)?.registryId}
@@ -141,7 +141,7 @@ export default function MachinesPage() {
                       </span>
                     ))}
                     {machine.agents.length === 0 && (
-                      <span className="text-[11px] text-muted/70">{t('common.none')}</span>
+                      <span className="text-xs text-dim">{t('common.none')}</span>
                     )}
                   </div>
                 </div>
@@ -174,7 +174,7 @@ export default function MachinesPage() {
                   />
                 </div>
               ) : (
-                <p className="mt-3 border-t border-line/60 pt-3 text-[10.5px] text-muted/60">
+                <p className="mt-3 border-t border-line/60 pt-3 text-xs text-dim">
                   {t('machines.noMetrics')}
                 </p>
               )}
@@ -186,8 +186,8 @@ export default function MachinesPage() {
 
         {!isLoading && machines.length === 0 && (
           <div className="rounded-lg border border-dashed border-line2 px-4 py-12 text-center">
-            <p className="text-[12.5px] font-medium">{t('machines.empty')}</p>
-            <p className="mt-1 text-[11.5px] text-muted">{t('machines.emptyHint')}</p>
+            <p className="text-base font-medium">{t('machines.empty')}</p>
+            <p className="mt-1 text-sm text-muted">{t('machines.emptyHint')}</p>
             <div className="mt-3 flex justify-center">
               <ConnectMachineDialog />
             </div>
@@ -239,13 +239,13 @@ function TakeoverControl({ machine, machines }: { machine: Machine; machines: Ma
   if (others.length === 0) {
     return (
       <div className="mt-3 border-t border-line pt-3">
-        <p className="text-[11px] text-muted">{t('machines.takeoverNoTarget')}</p>
+        <p className="text-xs text-muted">{t('machines.takeoverNoTarget')}</p>
       </div>
     )
   }
   return (
     <div className="mt-3 border-t border-line pt-3">
-      <p className="text-[11px] text-muted">{t('machines.takeoverHint')}</p>
+      <p className="text-xs text-muted">{t('machines.takeoverHint')}</p>
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <Select
           size="sm"
@@ -280,7 +280,7 @@ function DeleteMachineControl({ machine }: { machine: Machine }) {
   })
   return (
     <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line pt-3">
-      <p className="flex-1 text-[11px] text-muted">{t('machines.deleteHint')}</p>
+      <p className="flex-1 text-xs text-muted">{t('machines.deleteHint')}</p>
       {confirming ? (
         <>
           <Button size="sm" variant="ghost" disabled={remove.isPending} onClick={() => setConfirming(false)}>
@@ -295,7 +295,7 @@ function DeleteMachineControl({ machine }: { machine: Machine }) {
           {t('machines.delete')}
         </Button>
       )}
-      {remove.error && <p className="w-full text-[11px] text-err">{remove.error.message}</p>}
+      {remove.error && <p className="w-full text-xs text-err">{remove.error.message}</p>}
     </div>
   )
 }
@@ -304,7 +304,7 @@ function ResourceBar({ label, value, ratio }: { label: string; value: string; ra
   const percent = Math.max(0, Math.min(100, Math.round(ratio * 100)))
   return (
     <div>
-      <div className="flex items-center justify-between text-[10px] uppercase tracking-wider text-muted/70">
+      <div className="flex items-center justify-between text-xs uppercase tracking-wider text-dim">
         <span>{label}</span>
         <span className="text-muted">{percent}%</span>
       </div>
@@ -317,7 +317,7 @@ function ResourceBar({ label, value, ratio }: { label: string; value: string; ra
           style={{ width: `${percent}%` }}
         />
       </div>
-      <p className="mt-1 truncate font-mono text-[10px] text-muted" title={value}>
+      <p className="mt-1 truncate font-mono text-xs text-muted" title={value}>
         {value}
       </p>
     </div>

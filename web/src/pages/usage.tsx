@@ -24,8 +24,8 @@ export default function UsagePage() {
     <div className="px-6 py-5">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h1 className="text-[18px] font-semibold tracking-tight">{t('usage.title')}</h1>
-          <p className="mt-0.5 text-[12px] text-muted">{t('usage.subtitle')}</p>
+          <h1 className="text-xl font-semibold tracking-tight">{t('usage.title')}</h1>
+          <p className="mt-0.5 text-sm text-muted">{t('usage.subtitle')}</p>
         </div>
         <Select size="sm" value={days} onChange={(chosen) => setDays(Number(chosen))}>
           <option value={7}>{t('usage.days7')}</option>
@@ -34,9 +34,9 @@ export default function UsagePage() {
         </Select>
       </div>
 
-      {isLoading && <p className="mt-5 text-[12px] text-muted">{t('usage.loading')}</p>}
-      {error && <p className="mt-5 text-[12px] text-err">{String(error.message)}</p>}
-      {data && data.runs === 0 && <p className="mt-5 text-[12px] text-muted">{t('usage.empty')}</p>}
+      {isLoading && <p className="mt-5 text-sm text-muted">{t('usage.loading')}</p>}
+      {error && <p className="mt-5 text-sm text-err">{String(error.message)}</p>}
+      {data && data.runs === 0 && <p className="mt-5 text-sm text-muted">{t('usage.empty')}</p>}
       {data && data.runs > 0 && (
         <>
           <div className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-5">
@@ -47,14 +47,14 @@ export default function UsagePage() {
             <Tile label={t('usage.runs')} value={String(data.runs)} />
           </div>
           {data.reportedRuns < data.runs && (
-            <p className="mt-2 text-[11.5px] text-muted">{t('usage.coverage', { reported: data.reportedRuns, runs: data.runs })}</p>
+            <p className="mt-2 text-sm text-muted">{t('usage.coverage', { reported: data.reportedRuns, runs: data.runs })}</p>
           )}
 
           {reported && (
             <div className="mt-5 rounded-lg border border-line bg-panel/40 p-3">
-              <h2 className="text-[11px] uppercase tracking-wider text-muted">{t('usage.daily')}</h2>
+              <h2 className="text-xs uppercase tracking-wider text-muted">{t('usage.daily')}</h2>
               <UsageTrend points={data.points} className="mt-4 h-28" />
-              <div className="mt-1 flex justify-between text-[10.5px] text-muted">
+              <div className="mt-1 flex justify-between text-xs text-muted">
                 <span>{data.points[0]?.date}</span>
                 <span>{data.points.at(-1)?.date}</span>
               </div>
@@ -92,8 +92,8 @@ export default function UsagePage() {
 function Tile({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-lg border border-line bg-panel/40 p-3">
-      <p className="text-[10px] uppercase tracking-wider text-muted">{label}</p>
-      <p className="mt-1 text-[20px] font-semibold">{value}</p>
+      <p className="text-xs uppercase tracking-wider text-muted">{label}</p>
+      <p className="mt-1 text-xl font-semibold">{value}</p>
     </div>
   )
 }
@@ -111,8 +111,8 @@ function UsageTable({
   const number = 'px-3 py-2 text-right tabular-nums'
   return (
     <div className="mt-5 overflow-x-auto rounded-lg border border-line">
-      <table className="w-full whitespace-nowrap text-left text-[11.5px]">
-        <thead className="bg-panel/80 text-[10px] uppercase tracking-wider text-muted">
+      <table className="w-full whitespace-nowrap text-left text-sm">
+        <thead className="bg-panel/80 text-xs uppercase tracking-wider text-muted">
           <tr>
             <th className="px-3 py-2 font-medium">{first}</th>
             {second && <th className="px-3 py-2 font-medium">{second}</th>}

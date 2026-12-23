@@ -96,7 +96,7 @@ export function RunDiffButton({ taskId, run }: { taskId: string; run: Run }) {
   return (
     <>
       <button
-        className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[10.5px] text-muted hover:bg-panel2 hover:text-fg"
+        className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-xs text-muted hover:bg-panel2 hover:text-fg"
         title={t('diff.view')}
         onClick={() => setOpen(true)}
       >
@@ -178,34 +178,34 @@ function RunDiff({ taskId, run }: { taskId: string; run: Run }) {
   return (
     <div>
       <div className="flex items-center gap-2">
-        <span className="text-[11px] text-muted">{t('diff.hint')}</span>
-        <span className="ml-auto text-[10px] text-muted">{openCount} {t('diff.open')}</span>
+        <span className="text-xs text-muted">{t('diff.hint')}</span>
+        <span className="ml-auto text-xs text-muted">{openCount} {t('diff.open')}</span>
         <Button size="sm" variant="ghost" disabled={openCount === 0 || send.isPending} onClick={() => send.mutate()}>
           <Send className="h-3 w-3" /> {t('diff.send')}
         </Button>
       </div>
-      {data?.truncated && <p className="mt-1 text-[10px] text-warn">{t('diff.truncated')}</p>}
-      {!data?.diff && <p className="mt-2 text-[11px] text-muted/60">{t('diff.empty')}</p>}
+      {data?.truncated && <p className="mt-1 text-xs text-warn">{t('diff.truncated')}</p>}
+      {!data?.diff && <p className="mt-2 text-xs text-dim">{t('diff.empty')}</p>}
       <div className="mt-2 space-y-2">
         {files.map((file) => {
           const isCollapsed = collapsed[file.path]
           return (
             <div key={file.path} className="overflow-hidden rounded border border-line2 bg-panel">
               <button
-                className="flex w-full items-center gap-2 bg-panel px-2 py-1 text-left text-[11px]"
+                className="flex w-full items-center gap-2 bg-panel px-2 py-1 text-left text-xs"
                 onClick={() => setCollapsed({ ...collapsed, [file.path]: !isCollapsed })}
               >
                 <span className="font-mono text-fg">{file.path}</span>
-                {file.oldPath && file.oldPath !== file.path && <span className="text-muted/50">← {file.oldPath}</span>}
+                {file.oldPath && file.oldPath !== file.path && <span className="text-dim">← {file.oldPath}</span>}
                 <span className="ml-auto text-ok">+{file.additions}</span>
                 <span className="text-err">-{file.deletions}</span>
               </button>
               {!isCollapsed && (
-                <div className="max-h-[420px] overflow-auto font-mono text-[11px]">
+                <div className="max-h-[420px] overflow-auto font-mono text-xs">
                   {file.lines.map((line, index) => {
                     if (line.kind === 'hunk') {
                       return (
-                        <div key={index} className="bg-panel/80 px-2 py-0.5 text-[10px] text-accent2/80">{line.text}</div>
+                        <div key={index} className="bg-panel/80 px-2 py-0.5 text-xs text-accent2/80">{line.text}</div>
                       )
                     }
                     const side = line.kind === 'del' ? 'old' : 'new'
@@ -218,15 +218,15 @@ function RunDiff({ taskId, run }: { taskId: string; run: Run }) {
                           className={`group flex cursor-pointer ${line.kind === 'add' ? 'bg-ok/10' : line.kind === 'del' ? 'bg-err/10' : ''}`}
                           onClick={() => { setSelected({ file: file.path, line: no, side }); setBody('') }}
                         >
-                          <span className="w-10 shrink-0 select-none border-r border-line2 px-1 text-right text-muted/40">{line.oldNo ?? ''}</span>
-                          <span className="w-10 shrink-0 select-none border-r border-line2 px-1 text-right text-muted/40">{line.newNo ?? ''}</span>
-                          <span className="w-4 shrink-0 select-none text-center text-muted/30">{line.kind === 'add' ? '+' : line.kind === 'del' ? '-' : ''}</span>
+                          <span className="w-10 shrink-0 select-none border-r border-line2 px-1 text-right text-dim">{line.oldNo ?? ''}</span>
+                          <span className="w-10 shrink-0 select-none border-r border-line2 px-1 text-right text-dim">{line.newNo ?? ''}</span>
+                          <span className="w-4 shrink-0 select-none text-center text-dim">{line.kind === 'add' ? '+' : line.kind === 'del' ? '-' : ''}</span>
                           <span className="whitespace-pre-wrap break-all pr-2 text-fg">{line.text || ' '}</span>
                           <MessageSquarePlus className="ml-auto mr-1 hidden h-3 w-3 shrink-0 text-muted group-hover:block" />
                         </div>
                         {comments.map((a) => (
-                          <div key={a.id} className="flex items-start gap-2 border-l-2 border-accent2/40 bg-panel/70 px-3 py-1 text-[10.5px]">
-                            <span className={a.status === 'open' ? 'text-accent2' : 'text-muted/50'}>{a.author || 'you'}</span>
+                          <div key={a.id} className="flex items-start gap-2 border-l-2 border-accent2/40 bg-panel/70 px-3 py-1 text-xs">
+                            <span className={a.status === 'open' ? 'text-accent2' : 'text-dim'}>{a.author || 'you'}</span>
                             <span className="min-w-0 flex-1 text-muted">{a.body}</span>
                             {a.status === 'open' && (
                               <button className="text-muted hover:text-ok" onClick={() => resolve.mutate(a.id)}><Check className="h-3 w-3" /></button>
@@ -240,7 +240,7 @@ function RunDiff({ taskId, run }: { taskId: string; run: Run }) {
                               value={body}
                               onChange={(e) => setBody(e.target.value)}
                               placeholder={t('diff.placeholder')}
-                              className="h-7 min-w-0 flex-1 font-sans text-[11.5px]"
+                              className="h-7 min-w-0 flex-1 font-sans text-sm"
                               onKeyDown={(e) => {
                                 if (isComposing(e)) return
                                 if (e.key === 'Enter' && body.trim()) add.mutate()
@@ -259,7 +259,7 @@ function RunDiff({ taskId, run }: { taskId: string; run: Run }) {
           )
         })}
       </div>
-      {send.error && <p className="mt-1 text-[11px] text-err">{String(send.error.message)}</p>}
+      {send.error && <p className="mt-1 text-xs text-err">{String(send.error.message)}</p>}
     </div>
   )
 }

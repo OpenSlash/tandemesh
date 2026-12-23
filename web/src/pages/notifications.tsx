@@ -43,8 +43,8 @@ export default function NotificationsPage() {
     <div className="mx-auto max-w-[900px] px-6 py-5">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-[16px] font-semibold">{t('nav.notifications')}</h1>
-          <p className="mt-0.5 text-[12px] text-muted">
+          <h1 className="text-xl font-semibold tracking-tight">{t('nav.notifications')}</h1>
+          <p className="mt-0.5 text-sm text-muted">
             {t('notifications.hint')}
           </p>
         </div>
@@ -71,7 +71,7 @@ export default function NotificationsPage() {
             key={value}
             onClick={() => setTab(value)}
             className={cn(
-              '-mb-px border-b-2 px-0.5 pb-2 text-[12px]',
+              '-mb-px border-b-2 px-0.5 pb-2 text-sm',
               tab === value ? 'border-accent2 text-fg' : 'border-transparent text-muted hover:text-fg',
             )}
           >
@@ -91,7 +91,7 @@ export default function NotificationsPage() {
 
       <div className="mt-3 flex flex-col gap-2">
         {items.length === 0 && !isLoading && (
-          <div className="rounded-lg border border-line bg-panel px-4 py-10 text-center text-[13px] text-muted">
+          <div className="rounded-lg border border-line bg-panel px-4 py-10 text-center text-base text-muted">
             <Bell className="mx-auto mb-2 h-5 w-5 opacity-50" />
             {t(tab === 'unread' ? 'notifications.noUnread' : 'notifications.empty')}
           </div>
@@ -110,10 +110,10 @@ export default function NotificationsPage() {
             />
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
-                <span className="text-[13px] font-medium">{noticeTitle(t, item)}</span>
+                <span className="text-base font-medium">{noticeTitle(t, item)}</span>
               </div>
-              {item.body && <p className="mt-0.5 whitespace-pre-wrap text-[12px] text-muted">{item.body}</p>}
-              <div className="mt-1 flex items-center gap-3 text-[11px] text-muted/60">
+              {item.body && <p className="mt-0.5 whitespace-pre-wrap text-sm text-muted">{item.body}</p>}
+              <div className="mt-1 flex items-center gap-3 text-xs text-dim">
                 <span>{formatDateTime(item.createdAt)}</span>
                 {item.link && (
                   <Link

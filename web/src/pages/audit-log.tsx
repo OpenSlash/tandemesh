@@ -48,8 +48,8 @@ export default function AuditLogPage() {
     <div className="flex h-full min-h-0 flex-col p-4">
       <div className="flex items-end justify-between gap-3">
         <div>
-          <h1 className="text-[18px] font-semibold tracking-tight">{t('audit.title')}</h1>
-          <p className="mt-0.5 text-[12px] text-muted">{t('audit.subtitle', { workspace: workspaceName })}</p>
+          <h1 className="text-xl font-semibold tracking-tight">{t('audit.title')}</h1>
+          <p className="mt-0.5 text-sm text-muted">{t('audit.subtitle', { workspace: workspaceName })}</p>
         </div>
         <div className="flex items-center gap-2">
           <Button variant="secondary" disabled={isFetching} onClick={() => qc.invalidateQueries({ queryKey: ['audit-logs', workspaceId] })}>
@@ -72,25 +72,25 @@ export default function AuditLogPage() {
           <option value="all">{t('audit.allMethods')}</option>
           {actions.map((value) => <option key={value} value={value}>{value}</option>)}
         </Select>
-        <span className="text-[10.5px] text-muted">{t('audit.entries', { filtered: filtered.length, total: logs.length })}</span>
+        <span className="text-xs text-muted">{t('audit.entries', { filtered: filtered.length, total: logs.length })}</span>
       </div>
 
-      {error && <p className="mt-3 text-[12px] text-err">{String(error.message)}</p>}
+      {error && <p className="mt-3 text-sm text-err">{String(error.message)}</p>}
 
       <div className="mt-4 min-h-0 flex-1 overflow-y-auto rounded-lg border border-line bg-panel/20">
         {isLoading ? (
-          <div className="flex items-center gap-2 p-4 text-[12px] text-muted">
+          <div className="flex items-center gap-2 p-4 text-sm text-muted">
             <Loader2 className="h-3.5 w-3.5 animate-spin" /> {t('audit.loading')}
           </div>
         ) : filtered.length === 0 ? (
           <div className="flex flex-col items-center gap-2 py-20 text-muted">
             <ScrollText className="h-7 w-7 opacity-30" />
-            <p className="text-[13px]">{t('audit.empty')}</p>
-            <p className="text-[11px]">{t('audit.emptyHint')}</p>
+            <p className="text-base">{t('audit.empty')}</p>
+            <p className="text-xs">{t('audit.emptyHint')}</p>
           </div>
         ) : (
           <table className="w-full table-fixed border-collapse text-left">
-            <thead className="sticky top-0 bg-panel text-[9.5px] uppercase tracking-wider text-muted">
+            <thead className="sticky top-0 bg-panel text-xs uppercase tracking-wider text-muted">
               <tr>
                 <th className="w-[82px] border-b border-line px-3 py-2">{t('audit.time')}</th>
                 <th className="w-[140px] border-b border-line px-3 py-2">{t('audit.actor')}</th>
@@ -100,17 +100,17 @@ export default function AuditLogPage() {
             </thead>
             <tbody>
               {filtered.map((entry: AuditLog) => (
-                <tr key={entry.id} className="align-top text-[11.5px] hover:bg-panel2/40">
-                  <td className="whitespace-nowrap border-b border-line/60 px-3 py-2 text-[10px] text-muted">
+                <tr key={entry.id} className="align-top text-sm hover:bg-panel2/40">
+                  <td className="whitespace-nowrap border-b border-line/60 px-3 py-2 text-xs text-muted">
                     {formatTime(entry.createdAt)}
                   </td>
                   <td className="truncate border-b border-line/60 px-3 py-2 text-muted">{entry.actor || t('audit.anonymous')}</td>
-                  <td className={cn('border-b border-line/60 px-3 py-2 font-mono text-[10px] font-medium', actionTone(entry.action))}>
+                  <td className={cn('border-b border-line/60 px-3 py-2 font-mono text-xs font-medium', actionTone(entry.action))}>
                     {entry.action}
                   </td>
                   <td className="border-b border-line/60 px-3 py-2">
-                    <p className="truncate font-mono text-[10.5px] text-fg/80">{entry.resource}</p>
-                    {entry.detail && <p className="mt-0.5 truncate text-[10px] text-muted">{entry.detail}</p>}
+                    <p className="truncate font-mono text-xs text-fg/80">{entry.resource}</p>
+                    {entry.detail && <p className="mt-0.5 truncate text-xs text-muted">{entry.detail}</p>}
                   </td>
                 </tr>
               ))}

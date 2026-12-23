@@ -69,13 +69,13 @@ export default function MachineDetailPage() {
 
   return (
     <div className="mx-auto max-w-[980px] px-6 py-5">
-      <Link to="/machines" className="inline-flex items-center gap-1 text-[12px] text-muted hover:text-fg">
+      <Link to="/machines" className="inline-flex items-center gap-1 text-sm text-muted hover:text-fg">
         <ArrowLeft className="h-3.5 w-3.5" /> {t('machines.back')}
       </Link>
 
-      {isLoading && <p className="mt-6 text-[12px] text-muted">{t('common.loading')}</p>}
+      {isLoading && <p className="mt-6 text-sm text-muted">{t('common.loading')}</p>}
       {!isLoading && !machine && (
-        <p className="mt-6 text-[12px] text-err">{t('machines.notFound')}</p>
+        <p className="mt-6 text-sm text-err">{t('machines.notFound')}</p>
       )}
 
       {machine && (
@@ -85,22 +85,22 @@ export default function MachineDetailPage() {
               <Monitor className="mt-1 h-5 w-5 text-muted" />
               <div>
                 <div className="flex items-center gap-2">
-                  <h1 className="text-[18px] font-semibold tracking-tight">{machine.name}</h1>
+                  <h1 className="text-xl font-semibold tracking-tight">{machine.name}</h1>
                   <span
                     className={cn(
-                      'rounded px-1.5 py-0.5 text-[10px]',
+                      'rounded px-1.5 py-0.5 text-xs',
                       online ? 'bg-ok/15 text-ok' : 'bg-panel2 text-muted',
                     )}
                   >
                     {online ? t('machines.online') : t('machines.offline')}
                   </span>
                 </div>
-                <p className="mt-0.5 font-mono text-[10.5px] text-muted">{machine.id}</p>
+                <p className="mt-0.5 font-mono text-xs text-muted">{machine.id}</p>
               </div>
             </div>
             <div className="flex flex-wrap gap-1">
               {(machine.labels ?? []).map((label) => (
-                <span key={label} className="rounded bg-panel2 px-1.5 py-0.5 font-mono text-[10px] text-muted">
+                <span key={label} className="rounded bg-panel2 px-1.5 py-0.5 font-mono text-xs text-muted">
                   {label}
                 </span>
               ))}
@@ -149,14 +149,14 @@ export default function MachineDetailPage() {
               />
             </div>
           ) : (
-            <p className="mt-2 text-[10.5px] text-muted/60">{t('machines.noMetrics')}</p>
+            <p className="mt-2 text-xs text-dim">{t('machines.noMetrics')}</p>
           )}
 
           <section className="mt-6">
             <div className="flex items-end justify-between gap-3">
               <div>
-                <h2 className="text-[13px] font-medium">{t('terminal.title')}</h2>
-                <p className="mt-0.5 text-[11.5px] text-muted">
+                <h2 className="text-base font-medium">{t('terminal.title')}</h2>
+                <p className="mt-0.5 text-sm text-muted">
                   {terminalOff ? t('machines.terminalOff') : t('machines.terminalHint')}
                 </p>
               </div>
@@ -166,7 +166,7 @@ export default function MachineDetailPage() {
                   disabled={!online && !shell}
                   title={online ? undefined : t('machines.offlineAction')}
                   onClick={() => setShell((open) => !open)}
-                  className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-line2 px-2.5 text-[11.5px] text-muted hover:text-fg disabled:opacity-50"
+                  className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-line2 px-2.5 text-sm text-muted hover:text-fg disabled:opacity-50"
                 >
                   <Terminal className="h-3.5 w-3.5" />
                   {shell ? t('machines.hideTerminal') : t('machines.openTerminal')}
@@ -183,13 +183,13 @@ export default function MachineDetailPage() {
           <section className="mt-6">
             <div className="flex items-end justify-between gap-3">
               <div>
-                <h2 className="text-[13px] font-medium">{t('machines.runtimeMatrix')}</h2>
-                <p className="mt-0.5 text-[11.5px] text-muted">{t('machines.runtimeMatrixHint')}</p>
+                <h2 className="text-base font-medium">{t('machines.runtimeMatrix')}</h2>
+                <p className="mt-0.5 text-sm text-muted">{t('machines.runtimeMatrixHint')}</p>
               </div>
               <div className="flex shrink-0 items-center gap-2">
                 <Link
                   to={`/machines/registry?host=${encodeURIComponent(id)}`}
-                  className="text-[11.5px] text-accent2 hover:underline"
+                  className="text-sm text-accent2 hover:underline"
                 >
                   {t('machines.browseAgents')}
                 </Link>
@@ -198,14 +198,14 @@ export default function MachineDetailPage() {
                   disabled={!online || job.isPending}
                   title={online ? undefined : t('machines.offlineAction')}
                   onClick={() => job.mutate({ key: 'check', start: () => api.checkMachineRuntimes(id) })}
-                  className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-line2 px-2.5 text-[11.5px] text-muted hover:text-fg disabled:opacity-50"
+                  className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-line2 px-2.5 text-sm text-muted hover:text-fg disabled:opacity-50"
                 >
                   <RefreshCw className={cn('h-3.5 w-3.5', busyKey === 'check' && 'animate-spin')} />
                   {busyKey === 'check' ? t('machines.checking') : t('machines.checkNow')}
                 </button>
               </div>
             </div>
-            {job.error && <p className="mt-2 text-[11.5px] text-err">{job.error.message}</p>}
+            {job.error && <p className="mt-2 text-sm text-err">{job.error.message}</p>}
             <div className="mt-3 overflow-hidden rounded-lg border border-line">
               {catalog
                 .map((runtime) => ({
@@ -226,22 +226,22 @@ export default function MachineDetailPage() {
 
           {extras.length > 0 && (
             <section className="mt-5">
-              <h2 className="text-[13px] font-medium">{t('machines.detectedExtras')}</h2>
-              <p className="mt-0.5 text-[11.5px] text-muted">{t('machines.detectedExtrasHint')}</p>
+              <h2 className="text-base font-medium">{t('machines.detectedExtras')}</h2>
+              <p className="mt-0.5 text-sm text-muted">{t('machines.detectedExtrasHint')}</p>
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {extras.map((status) => (
                   <span
                     key={status.id}
                     title={status.launcher}
                     className={cn(
-                      'inline-flex items-center gap-1.5 rounded px-2 py-1 font-mono text-[10.5px]',
+                      'inline-flex items-center gap-1.5 rounded px-2 py-1 font-mono text-xs',
                       status.status === 'ready' ? 'bg-panel2 text-muted' : 'bg-warn/10 text-warn',
                     )}
                   >
                     <AgentIcon registryId={status.registryId} name={status.id} className="h-3 w-3" />
                     {status.id} <span className="text-fg/60">{status.version}</span>
                     {status.source && status.source !== 'path' && (
-                      <span className="ml-1 text-muted/70">· {sourceLabel(t, status.source)}</span>
+                      <span className="ml-1 text-dim">· {sourceLabel(t, status.source)}</span>
                     )}
                   </span>
                 ))}
@@ -250,25 +250,25 @@ export default function MachineDetailPage() {
           )}
 
           <section className="mt-5">
-            <h2 className="text-[13px] font-medium">{t('machines.configuredAgents')}</h2>
-            <p className="mt-0.5 text-[11.5px] text-muted">{t('machines.configuredAgentsHint')}</p>
+            <h2 className="text-base font-medium">{t('machines.configuredAgents')}</h2>
+            <p className="mt-0.5 text-sm text-muted">{t('machines.configuredAgentsHint')}</p>
             <div className="mt-2 flex flex-wrap gap-1.5">
               {machine.agents.map((agent) => (
                 <span
                   key={agent}
-                  className="inline-flex items-center gap-1.5 rounded bg-accent/10 px-2 py-1 text-[11px] text-accent2"
+                  className="inline-flex items-center gap-1.5 rounded bg-accent/10 px-2 py-1 text-xs text-accent2"
                 >
                   <AgentIcon registryId={registryIdOf.get(agent)} name={agent} className="h-3 w-3" />
                   {agent}
                 </span>
               ))}
               {machine.agents.length === 0 && (
-                <span className="text-[11px] text-muted/70">{t('common.none')}</span>
+                <span className="text-xs text-dim">{t('common.none')}</span>
               )}
             </div>
           </section>
 
-          <p className="mt-6 text-[10.5px] text-muted/60">{t('machines.detectionNote')}</p>
+          <p className="mt-6 text-xs text-dim">{t('machines.detectionNote')}</p>
         </>
       )}
     </div>
@@ -302,7 +302,7 @@ function RuntimeRow({ runtime, status, machineId }: { runtime: RuntimeInfo; stat
   const installLink = (
     <Link
       to={`/machines/registry?host=${encodeURIComponent(machineId)}&q=${encodeURIComponent(runtime.id)}`}
-      className="text-[10.5px] text-accent2 hover:underline"
+      className="text-xs text-accent2 hover:underline"
     >
       {t('machines.goInstall')}
     </Link>
@@ -311,10 +311,10 @@ function RuntimeRow({ runtime, status, machineId }: { runtime: RuntimeInfo; stat
   return (
     <div className="flex flex-wrap items-center gap-2 border-b border-line/60 px-3 py-2.5 last:border-0">
       <AgentIcon registryId={status.registryId ?? runtime.registryId} name={runtime.name} className="h-3.5 w-3.5 text-fg/80" />
-      <span className="text-[12.5px] font-medium">{runtime.name}</span>
-      <span className="font-mono text-[10.5px] text-muted">{runtime.id}</span>
-      {runtime.acp && <span className="rounded bg-accent/10 px-1 py-0.5 text-[9.5px] text-accent2">ACP</span>}
-      <span className="ml-auto flex items-center gap-1.5 text-[10.5px]">
+      <span className="text-base font-medium">{runtime.name}</span>
+      <span className="font-mono text-xs text-muted">{runtime.id}</span>
+      {runtime.acp && <span className="rounded bg-accent/10 px-1 py-0.5 text-xs text-accent2">ACP</span>}
+      <span className="ml-auto flex items-center gap-1.5 text-xs">
         {status.status === 'ready' && (
           <>
             <CheckCircle2 className="h-3.5 w-3.5 text-ok" />
@@ -349,20 +349,20 @@ function RuntimeRow({ runtime, status, machineId }: { runtime: RuntimeInfo; stat
         )}
         {status.status === 'unsupported' && (
           <>
-            <AlertCircle className="h-3.5 w-3.5 text-muted/60" />
+            <AlertCircle className="h-3.5 w-3.5 text-dim" />
             <span className="text-muted">{t('machines.statusUnsupported')}</span>
           </>
         )}
         {status.status === 'missing' && (
           <>
-            <AlertCircle className="h-3.5 w-3.5 text-muted/60" />
+            <AlertCircle className="h-3.5 w-3.5 text-dim" />
             <span className="text-muted">{t('machines.statusMissing')}</span>
           </>
         )}
       </span>
       {status.status === 'adapter-missing' && (
         <div className="flex w-full flex-wrap items-center gap-2 pl-5">
-          <span className="text-[10.5px] text-muted">
+          <span className="text-xs text-muted">
             {t('machines.adapterMissingHint', { launcher: status.launcher ?? '' })}
           </span>
           {installLink}
@@ -370,7 +370,7 @@ function RuntimeRow({ runtime, status, machineId }: { runtime: RuntimeInfo; stat
       )}
       {status.status === 'broken' && (
         <div className="flex w-full flex-wrap items-center gap-2 pl-5">
-          <span className="break-all font-mono text-[10.5px] text-err/90">{status.error}</span>
+          <span className="break-all font-mono text-xs text-err/90">{status.error}</span>
           {installLink}
         </div>
       )}
@@ -390,11 +390,11 @@ function Metric({
 }) {
   return (
     <div className="rounded-lg border border-line bg-panel/40 p-3">
-      <div className="flex items-center gap-1.5 text-[10.5px] uppercase tracking-wider text-muted/70">
+      <div className="flex items-center gap-1.5 text-xs uppercase tracking-wider text-dim">
         <Icon className="h-3 w-3" />
         {label}
       </div>
-      <p className="mt-1 truncate text-[12px] text-fg" title={value}>
+      <p className="mt-1 truncate text-sm text-fg" title={value}>
         {value}
       </p>
     </div>
@@ -404,7 +404,7 @@ function Usage({ label, percent, value }: { label: string; percent: number; valu
   const bounded = Math.max(0, Math.min(100, percent))
   return (
     <div className="rounded-lg border border-line bg-panel/40 p-3">
-      <div className="flex items-center justify-between text-[10px] uppercase tracking-wider text-muted/70">
+      <div className="flex items-center justify-between text-xs uppercase tracking-wider text-dim">
         <span>{label}</span>
         <span className="text-muted">{bounded.toFixed(0)}%</span>
       </div>
@@ -417,7 +417,7 @@ function Usage({ label, percent, value }: { label: string; percent: number; valu
           style={{ width: `${bounded}%` }}
         />
       </div>
-      <p className="mt-1 truncate font-mono text-[10px] text-muted" title={value}>
+      <p className="mt-1 truncate font-mono text-xs text-muted" title={value}>
         {value}
       </p>
     </div>

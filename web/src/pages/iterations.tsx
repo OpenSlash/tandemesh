@@ -56,8 +56,8 @@ export default function IterationsPage() {
     <div className="mx-auto max-w-[1000px] px-6 py-5">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-[18px] font-semibold tracking-tight">{t('page.iterations')}</h1>
-          <p className="mt-0.5 text-[12px] text-muted">{t('iterations.subtitle')}</p>
+          <h1 className="text-xl font-semibold tracking-tight">{t('page.iterations')}</h1>
+          <p className="mt-0.5 text-sm text-muted">{t('iterations.subtitle')}</p>
         </div>
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogTrigger asChild>
@@ -73,12 +73,12 @@ export default function IterationsPage() {
                 create.mutate()
               }}
             >
-              <label className="text-[12px] text-muted">
+              <label className="text-sm text-muted">
                 {t('common.name')}
                 <Input className="mt-1" value={name} onChange={(e) => setName(e.target.value)} />
               </label>
               <div className="grid grid-cols-2 gap-2">
-                <label className="text-[12px] text-muted">
+                <label className="text-sm text-muted">
                   {t('iterations.start')}
                   <Input
                     className="mt-1"
@@ -87,7 +87,7 @@ export default function IterationsPage() {
                     placeholder="2026-11-01"
                   />
                 </label>
-                <label className="text-[12px] text-muted">
+                <label className="text-sm text-muted">
                   {t('iterations.end')}
                   <Input
                     className="mt-1"
@@ -97,7 +97,7 @@ export default function IterationsPage() {
                   />
                 </label>
               </div>
-              {create.error && <p className="text-[12px] text-err">{String(create.error.message)}</p>}
+              {create.error && <p className="text-sm text-err">{String(create.error.message)}</p>}
               <div className="flex justify-end gap-2">
                 <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
                   {t('common.cancel')}
@@ -111,7 +111,7 @@ export default function IterationsPage() {
         </Dialog>
       </div>
 
-      {isLoading && <p className="mt-6 text-[12px] text-muted">{t('common.loading')}</p>}
+      {isLoading && <p className="mt-6 text-sm text-muted">{t('common.loading')}</p>}
 
       <div className="mt-4 overflow-hidden rounded-lg border border-line">
         {items.map((it) => (
@@ -125,11 +125,11 @@ export default function IterationsPage() {
           >
             <div className="flex min-w-0 items-center gap-2">
               <CalendarRange className="h-3.5 w-3.5 text-muted" />
-              <span className="text-[12.5px]">{it.name}</span>
-              <span className="text-[10.5px] text-muted">
+              <span className="text-base">{it.name}</span>
+              <span className="text-xs text-muted">
                 {it.startDate} → {it.endDate}
               </span>
-              <span className="text-[10.5px] text-muted">
+              <span className="text-xs text-muted">
                 {t('iterations.doneOf', { done: it.doneCount, total: it.taskCount })}
               </span>
             </div>
@@ -138,7 +138,7 @@ export default function IterationsPage() {
                 <button
                   key={s}
                   onClick={() => setStatus.mutate({ id: it.id, status: s })}
-                  className={`rounded px-1.5 py-0.5 text-[10.5px] ${
+                  className={`rounded px-1.5 py-0.5 text-xs ${
                     it.status === s ? 'bg-accent/15 text-accent2' : 'text-muted hover:text-fg'
                   }`}
                 >
@@ -156,7 +156,7 @@ export default function IterationsPage() {
           </div>
         ))}
         {!isLoading && items.length === 0 && (
-          <p className="px-3 py-12 text-center text-[12px] text-muted">{t('iterations.empty')}</p>
+          <p className="px-3 py-12 text-center text-sm text-muted">{t('iterations.empty')}</p>
         )}
       </div>
 
@@ -164,12 +164,12 @@ export default function IterationsPage() {
         <div className="mt-4 rounded-lg border border-line bg-panel/30 p-4">
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="text-[13px] font-medium">{burndown.iteration.name}</h2>
-              <p className="text-[11px] text-muted">
+              <h2 className="text-base font-medium">{burndown.iteration.name}</h2>
+              <p className="text-xs text-muted">
                 {burndown.iteration.startDate} → {burndown.iteration.endDate}
               </p>
             </div>
-            <div className="flex gap-3 text-[11px] text-muted">
+            <div className="flex gap-3 text-xs text-muted">
               <span>{t('iterations.total', { count: burndown.stats.total })}</span>
               <span className="text-ok">{t('iterations.done', { count: burndown.stats.done })}</span>
               <span>{t('iterations.open', { count: burndown.stats.open })}</span>
@@ -186,7 +186,7 @@ export default function IterationsPage() {
 function BurndownChart({ points, total }: { points: { date: string; remaining: number }[]; total: number }) {
   const { t } = useI18n()
   if (points.length < 2 || total === 0) {
-    return <p className="mt-4 text-[11.5px] text-muted">{t('iterations.noBurndown')}</p>
+    return <p className="mt-4 text-sm text-muted">{t('iterations.noBurndown')}</p>
   }
   const width = 400
   const height = 90
@@ -207,7 +207,7 @@ function BurndownChart({ points, total }: { points: { date: string; remaining: n
           strokeWidth="1.5"
         />
       </svg>
-      <div className="flex justify-between text-[10px] text-muted">
+      <div className="flex justify-between text-xs text-muted">
         <span>{points[0].date}</span>
         <span>{points[points.length - 1].date}</span>
       </div>

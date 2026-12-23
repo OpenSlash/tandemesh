@@ -272,11 +272,11 @@ export default function TasksPage() {
       <div className="flex flex-col gap-3">
         <div>
           <div className="flex items-center justify-between">
-            <h1 className="text-[18px] font-semibold tracking-tight">{t('page.tasks')}</h1>
+            <h1 className="text-xl font-semibold tracking-tight">{t('page.tasks')}</h1>
             <Button size="sm" variant="primary" onClick={() => setCreateOpen(true)}>{t('tasks.newTask')}</Button>
           </div>
           <NewTaskDialog open={createOpen} onOpenChange={setCreateOpen} chooseWorkspace={allScope} />
-          <p className="mt-0.5 text-[12px] text-muted">{t('tasks.subtitle')}</p>
+          <p className="mt-0.5 text-sm text-muted">{t('tasks.subtitle')}</p>
         </div>
         <FirstRunGuide onNewTask={() => setCreateOpen(true)} />
         <div className="flex flex-wrap items-center gap-2">
@@ -349,7 +349,7 @@ export default function TasksPage() {
                   placeholder={t('tasks.viewName')}
                 />
                 {saveView.error && (
-                  <p className="text-[12px] text-err">{String(saveView.error.message)}</p>
+                  <p className="text-sm text-err">{String(saveView.error.message)}</p>
                 )}
                 <div className="flex justify-end gap-2">
                   <Button type="button" variant="ghost" onClick={() => setSaveOpen(false)}>
@@ -425,7 +425,7 @@ export default function TasksPage() {
             value={label}
             onChange={(e) => setLabel(e.target.value)}
             placeholder={t('tasks.filterLabel')}
-            className="h-7 w-[120px] text-[11.5px]"
+            className="h-7 w-[120px] text-sm"
           />
           <Select size="sm" name={t('tasks.owner')} value={owner} onChange={setOwner}>
             <option value="">{t('common.all')}</option>
@@ -452,7 +452,7 @@ export default function TasksPage() {
                 key={state}
                 aria-pressed={execution === state}
                 onClick={() => setExecution(execution === state ? '' : state)}
-                className={cn('rounded px-2 py-1 text-[11.5px]', execution === state ? 'bg-panel2 text-fg' : 'text-muted hover:text-fg')}
+                className={cn('rounded px-2 py-1 text-sm', execution === state ? 'bg-panel2 text-fg' : 'text-muted hover:text-fg')}
               >
                 {t(`execution.${state}`)}
               </button>
@@ -465,7 +465,7 @@ export default function TasksPage() {
                   key={tab.value}
                   onClick={() => setStatus(tab.value)}
                   className={cn(
-                    'rounded px-2 py-1 text-[11.5px]',
+                    'rounded px-2 py-1 text-sm',
                     status === tab.value ? 'bg-panel2 text-fg' : 'text-muted hover:text-fg',
                   )}
                 >
@@ -507,8 +507,8 @@ export default function TasksPage() {
         </div>
       </div>
 
-      {error && <p className="mt-4 text-[12px] text-err">{String(error.message)}</p>}
-      {isLoading && <p className="mt-6 text-[12px] text-muted">{t('common.loading')}</p>}
+      {error && <p className="mt-4 text-sm text-err">{String(error.message)}</p>}
+      {isLoading && <p className="mt-6 text-sm text-muted">{t('common.loading')}</p>}
 
       {view === 'board' ? (
         <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
@@ -527,18 +527,18 @@ export default function TasksPage() {
                 className="min-h-[360px] rounded-lg border border-line bg-panel/20 p-2"
               >
                 <div className="flex items-center justify-between px-1 pb-2">
-                  <span className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-muted">
+                  <span className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-muted">
                     <span className={`h-1.5 w-1.5 rounded-full ${taskStatusDot(column.status)}`} />
                     {t(column.labelKey)}
                   </span>
-                  <span className="text-[10.5px] text-muted/70">{cards.length}</span>
+                  <span className="text-xs text-dim">{cards.length}</span>
                 </div>
                 <div className="space-y-2">
                   {cards.map((task) => (
                     <TaskCard key={task.id} task={task} onDragStart={() => setDragId(task.id)} onOpen={() => setDrawerId(task.id)} actorName={actorName} />
                   ))}
                   {cards.length === 0 && (
-                    <p className="px-1 py-6 text-center text-[11px] text-muted/60">
+                    <p className="px-1 py-6 text-center text-xs text-dim">
                       {t('tasks.dropHere')}
                     </p>
                   )}
@@ -558,7 +558,7 @@ export default function TasksPage() {
               ))}
             </colgroup>
             <thead>
-              <tr className="bg-panel/80 text-[11px] uppercase tracking-wider text-muted/80">
+              <tr className="bg-panel/80 text-xs uppercase tracking-wider text-dim">
                 <th className="px-3 py-2 font-medium">{t('tasks.colTask')}</th>
                 {columns.map((key) => (
                   <th key={key} className="truncate px-3 py-2 font-medium">{t(COLUMN_LABEL[key])}</th>
@@ -567,7 +567,7 @@ export default function TasksPage() {
             </thead>
             <tbody>
               {rows.map((task) => (
-                <tr key={task.id} className="border-t border-line text-[12.5px] hover:bg-panel/40">
+                <tr key={task.id} className="border-t border-line text-base hover:bg-panel/40">
                   <td className={cn('px-3 py-2', parentOf(task) && 'pl-9')}>
                     <Link
                       to={`/tasks/${task.id}`}
@@ -578,7 +578,7 @@ export default function TasksPage() {
                       <TaskTypeIcon task={task} />
                       <span className="truncate">{task.title || compactId(task.id, 10)}</span>
                     </Link>
-                    <div className="mt-0.5 truncate font-mono text-[10.5px] text-muted">
+                    <div className="mt-0.5 truncate font-mono text-xs text-muted">
                       <TaskSourceIcon provider={task.provider} local={task.origin === 'local'} className="mr-1 h-3 w-3" />
                       {task.workType === 'pull_request' ? (
                         <PullRequestTag task={task} />
@@ -596,7 +596,7 @@ export default function TasksPage() {
                         </button>
                       )}
                       {allScope && (
-                        <span className="ml-2 rounded bg-panel2 px-1 text-[10px] text-muted">
+                        <span className="ml-2 rounded bg-panel2 px-1 text-xs text-muted">
                           {workspaces.find((w) => w.id === task.workspaceId)?.name ??
                             compactId(task.workspaceId, 8)}
                         </span>
@@ -604,7 +604,7 @@ export default function TasksPage() {
                     </div>
                   </td>
                   {columns.map((key) => (
-                    <td key={key} className="truncate px-3 py-2 text-[11.5px] text-muted">
+                    <td key={key} className="truncate px-3 py-2 text-sm text-muted">
                       <TaskCell column={key} task={task} actorName={actorName} iterationName={iterationName} />
                     </td>
                   ))}
@@ -614,9 +614,9 @@ export default function TasksPage() {
           </table>
           {!isLoading && items.length === 0 && (
             <div className="px-3 py-12 text-center">
-              <p className="text-[12.5px] text-muted">{t('tasks.empty')}</p>
-              <p className="mt-1 text-[11.5px] text-muted/70">{t('tasks.emptyHint')}</p>
-              <Link to="/providers" className="mt-3 inline-block text-[12px] text-accent2 hover:underline">
+              <p className="text-base text-muted">{t('tasks.empty')}</p>
+              <p className="mt-1 text-sm text-dim">{t('tasks.emptyHint')}</p>
+              <Link to="/providers" className="mt-3 inline-block text-sm text-accent2 hover:underline">
                 {t('tasks.connectSource')}
               </Link>
             </div>
@@ -647,7 +647,7 @@ function TaskCell({
   iterationName: (id?: string) => string
 }) {
   const { t } = useI18n()
-  const none = <span className="text-muted/50">—</span>
+  const none = <span className="text-dim">—</span>
   switch (column) {
     case 'status':
       return <TaskStatusBadge status={task.status} />
@@ -660,7 +660,7 @@ function TaskCell({
       return (
         <div className="flex flex-wrap gap-1">
           {task.labels.slice(0, 3).map((label) => (
-            <span key={label} className="rounded bg-accent/10 px-1.5 py-0.5 text-[10px] text-accent2">
+            <span key={label} className="rounded bg-accent/10 px-1.5 py-0.5 text-xs text-accent2">
               {label}
             </span>
           ))}
@@ -706,28 +706,28 @@ function TaskCard({ task, onDragStart, onOpen, actorName }: { task: Task; onDrag
       className="block cursor-grab rounded-md border border-line bg-panel/70 p-2.5 hover:border-line2"
     >
       <div className="flex items-start justify-between gap-2">
-        <p className="line-clamp-2 text-[12.5px] text-fg">{task.title || compactId(task.id, 10)}</p>
+        <p className="line-clamp-2 text-base text-fg">{task.title || compactId(task.id, 10)}</p>
         <span
           title={executorName || t('tasks.unassigned')}
           className={cn(
-            'flex shrink-0 items-center gap-1 rounded-full border px-1.5 py-0.5 text-[9.5px] font-medium',
+            'flex shrink-0 items-center gap-1 rounded-full border px-1.5 py-0.5 text-xs font-medium',
             task.activeAgentId
               ? 'border-ok/40 bg-ok/10 text-ok'
               : executor
                 ? 'border-accent/40 bg-accent/10 text-accent2'
-                : 'border-line2 bg-panel2 text-muted/60',
+                : 'border-line2 bg-panel2 text-dim',
           )}
         >
           <AgentRuntimeIcon id={executor} />
           {executorName ? executorName.slice(0, 1) : '—'}
         </span>
       </div>
-      <div className="mt-1.5 flex items-center gap-2 text-[10.5px] text-muted">
+      <div className="mt-1.5 flex items-center gap-2 text-xs text-muted">
         <TaskTypeIcon task={task} className="h-3 w-3" />
         <TaskSourceIcon provider={task.provider} local={task.origin === 'local'} className="h-3 w-3" />
         {task.workType === 'pull_request' ? <PullRequestTag task={task} /> : <span className="truncate font-mono" title={task.workId}>{shortWorkId(task.workId)}</span>}
         {task.readyToClose && (
-          <span className="rounded bg-ok/15 px-1.5 py-0.5 text-[9.5px] text-ok">
+          <span className="rounded bg-ok/15 px-1.5 py-0.5 text-xs text-ok">
             {t('common.ready')}
           </span>
         )}
@@ -737,7 +737,7 @@ function TaskCard({ task, onDragStart, onOpen, actorName }: { task: Task; onDrag
       {(task.labels ?? []).length > 0 && (
         <div className="mt-1.5 flex flex-wrap gap-1">
           {(task.labels ?? []).slice(0, 2).map((label) => (
-            <span key={label} className="rounded bg-accent/10 px-1.5 py-0.5 text-[10px] text-accent2">
+            <span key={label} className="rounded bg-accent/10 px-1.5 py-0.5 text-xs text-accent2">
               {label}
             </span>
           ))}
@@ -852,7 +852,7 @@ function TaskDrawer({ id, onClose }: { id: string; onClose: () => void }) {
           </Button>
         )}
       </div>
-      <label className="mt-2 block text-[11px] text-muted">
+      <label className="mt-2 block text-xs text-muted">
         {t('task.promptOptional')}
         <Textarea
           className="mt-1 min-h-[52px]"
@@ -871,7 +871,7 @@ function TaskDrawer({ id, onClose }: { id: string; onClose: () => void }) {
         <Markdown source={task && task.origin !== 'local' && task.provider !== 'local' ? { provider: task.provider, url: task.url } : undefined}>{task?.body || t('task.noDescription')}</Markdown>
       </div>
       <div className="mt-4 overflow-hidden rounded-lg border border-line">
-        <div className="flex items-center justify-between border-b border-line bg-panel/60 px-3 py-2 text-[11px] text-muted">
+        <div className="flex items-center justify-between border-b border-line bg-panel/60 px-3 py-2 text-xs text-muted">
           <span>{t('task.activity')} · {t('runs.count', { count: runs.length })}</span>
         </div>
         <TaskActivity

@@ -52,7 +52,7 @@ export function WorkspaceAddProject({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent title={t('addProject.title')} description={t('addProject.description')}>
         <div className="flex flex-col gap-3">
-          <label className="text-[12px] text-muted">
+          <label className="text-sm text-muted">
             {t('addProject.connection')}
             <Select
               className="mt-1"
@@ -82,7 +82,7 @@ export function WorkspaceAddProject({
             />
           )}
 
-          {message && <p className="text-[11px] text-err">{message}</p>}
+          {message && <p className="text-xs text-err">{message}</p>}
           <div className="flex justify-end">
             <Button
               type="button"

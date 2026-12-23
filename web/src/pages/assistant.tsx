@@ -69,8 +69,8 @@ export function AssistantPage() {
       <aside className="flex w-[300px] shrink-0 flex-col border-r border-line">
         <div className="flex items-start justify-between gap-2 px-4 pb-2 pt-4">
           <div className="min-w-0">
-            <h1 className="text-[16px] font-semibold tracking-tight">{t('assistant.title')}</h1>
-            <p className="mt-0.5 truncate font-mono text-[10.5px] text-muted">
+            <h1 className="text-lg font-semibold tracking-tight">{t('assistant.title')}</h1>
+            <p className="mt-0.5 truncate font-mono text-xs text-muted">
               {assistant.backend}
               {assistant.machineId && ` @ ${online.find((m) => m.id === assistant.machineId)?.name ?? assistant.machineId}`}
             </p>
@@ -84,9 +84,9 @@ export function AssistantPage() {
             </Button>
           </div>
         </div>
-        <div className="px-4 pb-1 pt-2 text-[10px] uppercase tracking-wider text-muted/70">{t('assistant.history')}</div>
+        <div className="px-4 pb-1 pt-2 text-xs uppercase tracking-wider text-dim">{t('assistant.history')}</div>
         <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
-          {history.length === 0 && <p className="px-2 py-3 text-[11.5px] text-muted">{t('assistant.noHistory')}</p>}
+          {history.length === 0 && <p className="px-2 py-3 text-sm text-muted">{t('assistant.noHistory')}</p>}
           {history.map((session) => (
             <button
               key={session.id}
@@ -97,15 +97,15 @@ export function AssistantPage() {
                 current === session.id ? 'bg-panel2 text-fg' : 'text-muted hover:bg-panel2/50 hover:text-fg',
               )}
             >
-              <span className="truncate text-[12px]">{session.title || t('assistant.newChat')}</span>
-              <span className="mt-0.5 text-[10px] text-muted">{when(session.updatedAt)}</span>
+              <span className="truncate text-sm">{session.title || t('assistant.newChat')}</span>
+              <span className="mt-0.5 text-xs text-muted">{when(session.updatedAt)}</span>
             </button>
           ))}
         </div>
       </aside>
       <section className="flex min-w-0 flex-1 flex-col">
         {!runnable && (
-          <p className="flex items-start gap-1.5 border-b border-line bg-warn/10 px-4 py-2 text-[11px] leading-5 text-warn">
+          <p className="flex items-start gap-1.5 border-b border-line bg-warn/10 px-4 py-2 text-xs leading-5 text-warn">
             <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
             {t('assistant.unavailable', { runtime: assistant.backend })}
           </p>

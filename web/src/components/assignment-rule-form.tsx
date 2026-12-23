@@ -70,7 +70,7 @@ export function AssignmentRuleForm({ rule, onClose }: { rule?: AssignmentRule; o
 
   return (
     <form
-      className="flex flex-col gap-3 [&>label]:text-[12px] [&>label]:text-muted"
+      className="flex flex-col gap-3 [&>label]:text-sm [&>label]:text-muted"
       onSubmit={(e) => {
         e.preventDefault()
         save.mutate()
@@ -101,7 +101,7 @@ export function AssignmentRuleForm({ rule, onClose }: { rule?: AssignmentRule; o
         <Switch checked={autoDispatch} onChange={setAutoDispatch} />
         {t('rules.startNow')}
       </label>
-      {save.error && <p className="text-[12px] text-err">{String(save.error.message)}</p>}
+      {save.error && <p className="text-sm text-err">{String(save.error.message)}</p>}
       <div className="mt-1 flex justify-end gap-2">
         <Button type="button" variant="ghost" onClick={onClose}>{t('common.cancel')}</Button>
         <Button type="submit" variant="primary" disabled={(!executor.agentId && !executor.groupId) || save.isPending}>

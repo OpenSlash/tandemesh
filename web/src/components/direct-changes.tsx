@@ -42,7 +42,7 @@ function ChangesBrowser({ source, id }: Props) {
   })
   const patch = data?.patch?.path === file ? data.patch : undefined
   return (
-    <div className="space-y-3 text-[13px] text-muted" aria-busy={isFetching}>
+    <div className="space-y-3 text-base text-muted" aria-busy={isFetching}>
       <div className="flex items-center gap-3">
         <div className="min-w-0 flex-1 break-all">
           <div className="font-mono text-fg">{data?.cwd}</div>
@@ -95,7 +95,7 @@ export function ChangeStatus({ status, className }: { status: string; className?
   const { t } = useI18n()
   const untracked = status === '??'
   return (
-    <span className={cn('shrink-0 font-mono text-[11px]', untracked ? 'text-ok' : status.includes('D') ? 'text-err' : 'text-warn', className)}
+    <span className={cn('shrink-0 font-mono text-xs', untracked ? 'text-ok' : status.includes('D') ? 'text-err' : 'text-warn', className)}
       title={untracked ? t('directGit.new') : undefined}>{status.replace('.', '')}</span>
   )
 }
@@ -103,7 +103,7 @@ export function ChangeStatus({ status, className }: { status: string; className?
 export function Diff({ title, text }: { title: string; text: string }) {
   return <section>
     <h3 className="mb-1 font-medium text-fg">{title}</h3>
-    <pre className="overflow-x-auto rounded bg-panel2 p-2 text-xs">{text.split('\n').map((line, i) => (
+    <pre className="overflow-x-auto rounded bg-panel2 p-2 text-sm">{text.split('\n').map((line, i) => (
       <span key={i} className={line.startsWith('+') ? 'text-ok' : line.startsWith('-') ? 'text-err' : 'text-fg'}>{line}{'\n'}</span>
     ))}</pre>
   </section>

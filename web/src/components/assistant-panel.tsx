@@ -44,9 +44,9 @@ export function AssistantPanel({ draft, onClose }: { draft?: { text: string }; o
   return (
     <aside className="flex w-[400px] shrink-0 flex-col border-l border-line bg-panel">
       <div className="flex h-11 shrink-0 items-center gap-2 border-b border-line px-3">
-        <span className="text-[13px] font-medium">{t('assistant.title')}</span>
+        <span className="text-base font-medium">{t('assistant.title')}</span>
         {assistant && (
-          <span className="truncate font-mono text-[10.5px] text-muted">
+          <span className="truncate font-mono text-xs text-muted">
             {assistant.backend}
             {assistant.machineId && ` @ ${online.find((m) => m.id === assistant.machineId)?.name ?? assistant.machineId}`}
           </span>
@@ -84,7 +84,7 @@ export function AssistantPanel({ draft, onClose }: { draft?: { text: string }; o
       ) : (
         <>
           {!runnable && (
-            <p className="flex items-start gap-1.5 border-b border-line bg-warn/10 px-3 py-2 text-[11px] leading-5 text-warn">
+            <p className="flex items-start gap-1.5 border-b border-line bg-warn/10 px-3 py-2 text-xs leading-5 text-warn">
               <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
               {t('assistant.unavailable', { runtime: assistant.backend })}
             </p>
@@ -136,14 +136,14 @@ export function AssistantSetup({ current, machines, onDone }: { current?: Agent;
   return (
     <div className="flex flex-1 flex-col gap-3 overflow-y-auto p-4">
       <div>
-        <h2 className="text-[13px] font-medium">{t('assistant.setupTitle')}</h2>
-        <p className="mt-1 text-[11.5px] leading-5 text-muted">{t('assistant.setupHint')}</p>
+        <h2 className="text-base font-medium">{t('assistant.setupTitle')}</h2>
+        <p className="mt-1 text-sm leading-5 text-muted">{t('assistant.setupHint')}</p>
       </div>
       {hosts.length === 0 ? (
-        <p className="text-[11.5px] text-warn">{t('assistant.noRuntime')}</p>
+        <p className="text-sm text-warn">{t('assistant.noRuntime')}</p>
       ) : (
         <>
-          <div className="text-[11.5px] text-muted">
+          <div className="text-sm text-muted">
             {t('assistant.machine')}
             <MachineSelect
               machines={hosts}
@@ -153,7 +153,7 @@ export function AssistantSetup({ current, machines, onDone }: { current?: Agent;
               className="mt-1"
             />
           </div>
-          <div className="text-[11.5px] text-muted">
+          <div className="text-sm text-muted">
             {t('assistant.runtime')}
             <RuntimeSelect
               runtimes={runtimes.map((id) => ({ id }))}
@@ -163,11 +163,11 @@ export function AssistantSetup({ current, machines, onDone }: { current?: Agent;
               className="mt-1"
             />
           </div>
-          <p className="text-[11px] leading-5 text-muted">{t('assistant.signInHint')}</p>
+          <p className="text-xs leading-5 text-muted">{t('assistant.signInHint')}</p>
           <div className="flex items-center justify-end gap-2">
-            {save.error && <span className="mr-auto text-[11px] text-err">{errorMessage(save.error)}</span>}
+            {save.error && <span className="mr-auto text-xs text-err">{errorMessage(save.error)}</span>}
             {current && (
-              <button type="button" className="h-7 rounded-md px-3 text-[11.5px] text-muted hover:text-fg" onClick={onDone}>
+              <button type="button" className="h-7 rounded-md px-3 text-sm text-muted hover:text-fg" onClick={onDone}>
                 {t('assistant.cancel')}
               </button>
             )}
@@ -175,7 +175,7 @@ export function AssistantSetup({ current, machines, onDone }: { current?: Agent;
               type="button"
               disabled={!runtime || save.isPending}
               onClick={() => save.mutate()}
-              className="inline-flex h-7 items-center gap-1.5 rounded-md bg-accent px-3 text-[11.5px] text-white disabled:opacity-50"
+              className="inline-flex h-7 items-center gap-1.5 rounded-md bg-accent px-3 text-sm text-white disabled:opacity-50"
             >
               {save.isPending && <Loader2 className="h-3 w-3 animate-spin" />}
               {current ? t('assistant.save') : t('assistant.start')}
@@ -320,7 +320,7 @@ export function AssistantChat({
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3">
         {items.length === 0 && !running && (
-          <div className="space-y-2 pt-6 text-[11.5px] text-muted">
+          <div className="space-y-2 pt-6 text-sm text-muted">
             <p>{t('assistant.empty')}</p>
             {['assistant.example1', 'assistant.example2', 'assistant.example3'].map((key) => (
               <button
@@ -336,14 +336,14 @@ export function AssistantChat({
         )}
         {items.length > 0 && <TranscriptBlocks messages={items} agentName={agent.name} busy={running} lastAssistantIndex={items.length - 1} />}
         {running && (
-          <div className="flex items-center gap-1.5 text-[11px] text-muted">
+          <div className="flex items-center gap-1.5 text-xs text-muted">
             <Loader2 className="h-3 w-3 animate-spin" /> {t('assistant.working')}
           </div>
         )}
         <div ref={endRef} />
       </div>
       <div className="shrink-0 border-t border-line p-2">
-        {send.error && <p className="px-1 pb-1 text-[11px] text-err">{errorMessage(send.error)}</p>}
+        {send.error && <p className="px-1 pb-1 text-xs text-err">{errorMessage(send.error)}</p>}
         <Composer
           inputRef={input}
           value={draft}

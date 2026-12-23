@@ -821,14 +821,14 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
   }
   const approvalCards = pendingApprovals.map((approval) => (
     <div key={approval.id} className="rounded-xl border border-warn/40 bg-warn/5 p-3">
-      <div className="flex items-center gap-2 text-[12px] text-warn">
+      <div className="flex items-center gap-2 text-sm text-warn">
         <ShieldCheck className="h-3.5 w-3.5" />
         <span className="font-medium">{approval.tool}</span>
-        <span className="text-[10px] uppercase">{approval.risk}</span>
-        <span className="ml-auto text-[10px] text-muted">{t('session.needsApproval')}</span>
+        <span className="text-xs uppercase">{approval.risk}</span>
+        <span className="ml-auto text-xs text-muted">{t('session.needsApproval')}</span>
       </div>
       {approval.command && (
-        <pre className="mt-1 overflow-x-auto rounded border border-warn/20 bg-bg px-2 py-1.5 font-mono text-[11px] text-fg/80">
+        <pre className="mt-1 overflow-x-auto rounded border border-warn/20 bg-bg px-2 py-1.5 font-mono text-xs text-fg/80">
           {approval.command}
         </pre>
       )}
@@ -854,12 +854,12 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
   ))
   const questionCards = pendingQuestions.map((question) => (
     <div key={question.id} className="rounded-xl border border-line bg-panel/40 p-3">
-      <div className="flex items-center gap-2 text-[12px] text-fg">
+      <div className="flex items-center gap-2 text-sm text-fg">
         <HelpCircle className="h-3.5 w-3.5 text-muted" />
         <span className="font-medium">{t('session.agentQuestion')}</span>
       </div>
-      <p className="mt-1.5 whitespace-pre-wrap text-[12.5px] text-fg">{question.question}</p>
-      {question.expiresAt && <p className="mt-1 text-[10px] text-muted">{t('session.questionExpires', { when: formatTime(question.expiresAt) })}</p>}
+      <p className="mt-1.5 whitespace-pre-wrap text-base text-fg">{question.question}</p>
+      {question.expiresAt && <p className="mt-1 text-xs text-muted">{t('session.questionExpires', { when: formatTime(question.expiresAt) })}</p>}
       {question.options && question.options.length > 0 && (
         <div className="mt-2 flex flex-wrap gap-1.5">
           {question.options.map((option) => (
@@ -896,7 +896,7 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
           {t('session.answer')}
         </Button>
       </div>
-      {answerQuestion.error && <p className="mt-1 text-[10.5px] text-err">{String(answerQuestion.error.message)}</p>}
+      {answerQuestion.error && <p className="mt-1 text-xs text-err">{String(answerQuestion.error.message)}</p>}
     </div>
   ))
   const transcript = (
@@ -911,20 +911,20 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
             placeholder={t('session.searchConversation')}
             className="h-7 flex-1 border-0 bg-transparent px-0 focus:ring-0"
           />
-          <span className="text-[10.5px] text-muted">{displayMessages.length}/{messages.length}</span>
+          <span className="text-xs text-muted">{displayMessages.length}/{messages.length}</span>
           <button onClick={() => { setSearchOpen(false); setMessageSearch('') }} className="text-muted hover:text-fg">
             <X className="h-3.5 w-3.5" />
           </button>
         </div>
       )}
       {displayMessages.length === 0 && messageSearch && (
-        <p className="py-6 text-center text-[12px] text-muted">No messages match “{messageSearch}”.</p>
+        <p className="py-6 text-center text-sm text-muted">No messages match “{messageSearch}”.</p>
       )}
       <div ref={topRef} />
       {hasOlder && (
         <div className="flex justify-center py-1">
           <button
-            className="text-[11px] text-muted hover:text-fg disabled:opacity-60"
+            className="text-xs text-muted hover:text-fg disabled:opacity-60"
             disabled={loadOlder.isPending}
             onClick={() => loadOlder.mutate()}
           >
@@ -964,7 +964,7 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
           <div className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-line bg-panel2 text-muted">
             <Loader2 className="h-3.5 w-3.5 animate-spin" />
           </div>
-          <div className="text-[12px] text-muted">
+          <div className="text-sm text-muted">
             <span className="font-medium text-fg/80">{queued ? t('session.queued') : t('session.workingStatus')}</span>
             <p className="mt-0.5">
               {queued
@@ -982,11 +982,11 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
 
       {modifiedFiles.length > 0 && !busy && (
         <div className="ml-10 rounded-lg border border-line bg-panel/30 px-3 py-2">
-          <div className="flex items-center gap-2 text-[11px] text-muted">
+          <div className="flex items-center gap-2 text-xs text-muted">
             <FileCode2 className="h-3 w-3" />
             Modified {modifiedFiles.length} file{modifiedFiles.length === 1 ? '' : 's'}
           </div>
-          <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 font-mono text-[10.5px] text-fg/70">
+          <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 font-mono text-xs text-fg/70">
             {modifiedFiles.map((file, index) => (
               <button
                 key={file}
@@ -1000,17 +1000,17 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
         </div>
       )}
 
-      {messages.length === 0 && <p className="text-[12px] text-muted">{t('session.noMessages')}</p>}
+      {messages.length === 0 && <p className="text-sm text-muted">{t('session.noMessages')}</p>}
       <div ref={transcriptEndRef} />
     </div>
   )
   const diffView = (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-line bg-bg">
       <div className="flex shrink-0 items-center gap-2 border-b border-line px-3 py-1.5">
-        <span className="text-[10.5px] text-muted">{openComments.length} open review comments</span>
+        <span className="text-xs text-muted">{openComments.length} open review comments</span>
         {modifiedFiles.length > 0 && (
           <div className="flex items-center gap-1">
-            <button onClick={() => goToDiffFile(diffFileCursor - 1)} className="px-1 text-[12px] text-muted hover:text-fg" title={t('session.prevFile')}>‹</button>
+            <button onClick={() => goToDiffFile(diffFileCursor - 1)} className="px-1 text-sm text-muted hover:text-fg" title={t('session.prevFile')}>‹</button>
             <Select
               size="sm"
               value={modifiedFiles[Math.min(diffFileCursor, modifiedFiles.length - 1)] ?? ''}
@@ -1018,42 +1018,42 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
             >
               {modifiedFiles.map((file) => <option key={file} value={file}>{file}</option>)}
             </Select>
-            <button onClick={() => goToDiffFile(diffFileCursor + 1)} className="px-1 text-[12px] text-muted hover:text-fg" title={t('session.nextFile')}>›</button>
+            <button onClick={() => goToDiffFile(diffFileCursor + 1)} className="px-1 text-sm text-muted hover:text-fg" title={t('session.nextFile')}>›</button>
           </div>
         )}
         {gitStatus?.commits && gitStatus.commits.length > 0 && (
           <details className="relative">
-            <summary className="cursor-pointer list-none text-[10px] text-muted hover:text-fg">{t('session.history')}</summary>
+            <summary className="cursor-pointer list-none text-xs text-muted hover:text-fg">{t('session.history')}</summary>
             <div className="absolute left-0 top-5 z-20 w-[420px] rounded-md border border-line bg-panel p-2 shadow-lg">
               {gitStatus.commits.map((commit) => (
                 <div key={commit.hash} className="flex gap-2 border-b border-line/60 py-1 last:border-0">
-                  <span className="font-mono text-[9.5px] text-muted">{commit.hash}</span>
+                  <span className="font-mono text-xs text-muted">{commit.hash}</span>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-[10.5px] text-fg/80">{commit.subject}</p>
-                    <p className="text-[9px] text-muted">{commit.author} · {commit.at}</p>
+                    <p className="truncate text-xs text-fg/80">{commit.subject}</p>
+                    <p className="text-xs text-muted">{commit.author} · {commit.at}</p>
                   </div>
                 </div>
               ))}
             </div>
           </details>
         )}
-        {sendComments.error && <span className="text-[10px] text-err">{String(sendComments.error.message)}</span>}
+        {sendComments.error && <span className="text-xs text-err">{String(sendComments.error.message)}</span>}
         <div className="ml-auto flex items-center gap-2">
           {gitStatus && (
-            <span className="flex items-center gap-1 text-[10px] text-muted">
+            <span className="flex items-center gap-1 text-xs text-muted">
               <GitBranch className="h-3 w-3" />
               {gitStatus.branch} · {gitStatus.remote ? 'remote' : gitStatus.clean ? 'clean' : `${gitStatus.changes.length} changed`}
             </span>
           )}
           {prInfo && (
-            <span className="flex items-center gap-1 rounded border border-line px-1.5 py-0.5 text-[9.5px] uppercase text-muted" title={prInfo.title}>
+            <span className="flex items-center gap-1 rounded border border-line px-1.5 py-0.5 text-xs uppercase text-muted" title={prInfo.title}>
               PR {prInfo.state}{prInfo.draft ? ' · draft' : ''}
               <button onClick={() => refreshPR.mutate()} disabled={refreshPR.isPending} title={t('session.refreshPR')} className="hover:text-fg">
                 <RefreshCw className={`h-2.5 w-2.5 ${refreshPR.isPending ? 'animate-spin' : ''}`} />
               </button>
             </span>
           )}
-          {!gitStatus && gitError && <span className="text-[10px] text-muted">{t('session.gitUnavailable')}</span>}
+          {!gitStatus && gitError && <span className="text-xs text-muted">{t('session.gitUnavailable')}</span>}
           <Button
             size="sm"
             variant="secondary"
@@ -1074,7 +1074,7 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
       </div>
       <div className="min-h-0 flex-1 overflow-auto">
         {diffData?.diff ? (
-          <div className="font-mono text-[11.5px] leading-relaxed">
+          <div className="font-mono text-sm leading-relaxed">
             {diffRows.map((row, index) => {
               const lineComments = comments.filter(
                 (comment) => comment.file === row.file && comment.line === row.line && comment.side === row.side,
@@ -1100,16 +1100,16 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
                           : row.kind === 'hunk'
                             ? 'flex gap-2 bg-panel2 px-2 py-0.5 text-muted'
                             : row.kind === 'meta'
-                              ? 'flex gap-2 px-2 py-0.5 text-muted/70'
+                              ? 'flex gap-2 px-2 py-0.5 text-dim'
                               : 'flex cursor-pointer gap-2 px-2 text-fg/70 hover:bg-panel2/60'
                     }
                   >
-                    <span className="w-9 shrink-0 select-none text-right text-[10px] text-muted/60">{row.line || ''}</span>
+                    <span className="w-9 shrink-0 select-none text-right text-xs text-dim">{row.line || ''}</span>
                     <span className="whitespace-pre-wrap break-all">{row.text || ' '}</span>
                   </div>
                   {lineComments.map((comment) => (
-                    <div key={comment.id} className="ml-12 border-l border-warn/40 bg-warn/5 px-2 py-1 text-[11px] text-fg/80">
-                      <span className="mr-1 text-[9.5px] uppercase text-warn">{comment.status}</span>
+                    <div key={comment.id} className="ml-12 border-l border-warn/40 bg-warn/5 px-2 py-1 text-xs text-fg/80">
+                      <span className="mr-1 text-xs uppercase text-warn">{comment.status}</span>
                       {editingCommentId === comment.id ? (
                         <div className="mt-1">
                           <Textarea
@@ -1140,7 +1140,7 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
                                 event.stopPropagation()
                                 resolveComment.mutate(comment.id)
                               }}
-                              className="ml-2 text-[10px] text-muted hover:text-fg"
+                              className="ml-2 text-xs text-muted hover:text-fg"
                             >
                               {t('session.resolve')}
                             </button>
@@ -1151,7 +1151,7 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
                               setEditingCommentId(comment.id)
                               setCommentDraft(comment.body)
                             }}
-                            className="ml-2 text-[10px] text-muted hover:text-fg"
+                            className="ml-2 text-xs text-muted hover:text-fg"
                           >
                             {t('common.edit')}
                           </button>
@@ -1160,7 +1160,7 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
                               event.stopPropagation()
                               deleteComment.mutate(comment.id)
                             }}
-                            className="ml-2 text-[10px] text-muted hover:text-err"
+                            className="ml-2 text-xs text-muted hover:text-err"
                           >
                             {t('common.delete')}
                           </button>
@@ -1196,10 +1196,10 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
             })}
           </div>
         ) : (
-          <p className="p-4 text-[12px] text-muted">{t('session.noChangesYet')}</p>
+          <p className="p-4 text-sm text-muted">{t('session.noChangesYet')}</p>
         )}
       </div>
-      {diffData?.truncated && <p className="shrink-0 border-t border-line px-3 py-1 text-[10px] text-warn">{t('session.diffTruncated')}</p>}
+      {diffData?.truncated && <p className="shrink-0 border-t border-line px-3 py-1 text-xs text-warn">{t('session.diffTruncated')}</p>}
     </div>
   )
   const composer = sess && sess.status !== 'closed' ? (
@@ -1213,7 +1213,7 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
       {attachments.length > 0 && (
         <div className="flex flex-wrap gap-1">
           {attachments.map((attachment, index) => (
-            <span key={`${attachment.name}-${index}`} className="flex items-center gap-1 rounded border border-line bg-panel2 px-1.5 py-0.5 text-[10.5px] text-muted">
+            <span key={`${attachment.name}-${index}`} className="flex items-center gap-1 rounded border border-line bg-panel2 px-1.5 py-0.5 text-xs text-muted">
               {attachment.image && attachment.dataUrl && (
                 <img src={attachment.dataUrl} alt={attachment.name} className="h-9 w-9 rounded object-cover" />
               )}
@@ -1236,7 +1236,7 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
               key={item.command}
               type="button"
               onClick={() => runSlash(item.command)}
-              className="flex w-full items-center gap-3 px-3 py-1.5 text-left text-[11.5px] text-muted hover:bg-panel2 hover:text-fg"
+              className="flex w-full items-center gap-3 px-3 py-1.5 text-left text-sm text-muted hover:bg-panel2 hover:text-fg"
             >
               <Slash className="h-3 w-3 shrink-0" />
               <span className="font-mono text-fg/80">{item.command}</span>
@@ -1285,7 +1285,7 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
                           setPrompt((value) => `${value}${value ? '\n\n' : ''}Use the ${skill} skill.`)
                           setSkillsOpen(false)
                         }}
-                        className="block w-full truncate rounded px-2 py-1.5 text-left text-[11.5px] text-muted hover:bg-panel2 hover:text-fg"
+                        className="block w-full truncate rounded px-2 py-1.5 text-left text-sm text-muted hover:bg-panel2 hover:text-fg"
                       >
                         {skill}
                       </button>
@@ -1362,14 +1362,14 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
             {!paneSessions.some((item) => item.id === leafSessionId) && <option value={leafSessionId}>{leafTitle}</option>}
             {paneSessions.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
           </Select>
-          <span className="shrink-0 text-[9px] uppercase tracking-wider text-muted">
+          <span className="shrink-0 text-xs uppercase tracking-wider text-muted">
             {node.view === 'chat' ? t('session.chatTab') : node.view === 'terminal' ? t('session.terminalTab') : t('session.diffTab')}
           </span>
           <div className="ml-auto flex items-center gap-1">
-            <button onClick={() => splitPane(node.id, 'row')} className="px-1 text-[11px] text-muted hover:text-fg" title={t('session.splitRight')}>↔</button>
-            <button onClick={() => splitPane(node.id, 'column')} className="px-1 text-[11px] text-muted hover:text-fg" title={t('session.splitDown')}>↕</button>
+            <button onClick={() => splitPane(node.id, 'row')} className="px-1 text-xs text-muted hover:text-fg" title={t('session.splitRight')}>↔</button>
+            <button onClick={() => splitPane(node.id, 'column')} className="px-1 text-xs text-muted hover:text-fg" title={t('session.splitDown')}>↕</button>
             {paneTree.type === 'split' && (
-              <button onClick={() => closePane(node.id)} className="px-1 text-[11px] text-muted hover:text-fg" title={t('session.closePane')}>×</button>
+              <button onClick={() => closePane(node.id)} className="px-1 text-xs text-muted hover:text-fg" title={t('session.closePane')}>×</button>
             )}
           </div>
         </div>
@@ -1414,7 +1414,7 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
                 }
                 if (event.key === 'Escape') setEditingTitle(false)
               }}
-              className="h-8 text-[15px] font-semibold"
+              className="h-8 text-lg font-semibold"
             />
           ) : (
             <button
@@ -1425,10 +1425,10 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
               className="max-w-full text-left"
               title={t('session.rename')}
             >
-              <h1 className="truncate text-[16px] font-semibold tracking-tight">{sess?.title ?? t('page.session')}</h1>
+              <h1 className="truncate text-lg font-semibold tracking-tight">{sess?.title ?? t('page.session')}</h1>
             </button>
           )}
-          <p className="truncate text-[11px] text-muted">
+          <p className="truncate text-xs text-muted">
             <AgentName id={sess?.agentId} /> · {sess?.backend || sess?.mode}
             {agentModel ? ` · ${agentModel}` : ''}
             {sess?.reasoning ? ` · ${sess.reasoning} reasoning` : ''}
@@ -1483,8 +1483,8 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
             onClick={() => setView(value)}
             className={
               view === value
-                ? 'border-b-2 border-fg px-2 py-1.5 text-[11.5px] font-medium text-fg'
-                : 'px-2 py-1.5 text-[11.5px] text-muted hover:text-fg'
+                ? 'border-b-2 border-fg px-2 py-1.5 text-sm font-medium text-fg'
+                : 'px-2 py-1.5 text-sm text-muted hover:text-fg'
             }
           >
             {value === 'chat' ? t('session.chatTab') : value === 'terminal' ? t('session.terminalTab') : t('session.diffTab')}
@@ -1495,14 +1495,14 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
             setSearchOpen((value) => !value)
             if (searchOpen) setMessageSearch('')
           }}
-          className="ml-auto px-2 py-1.5 text-[11px] text-muted hover:text-fg"
+          className="ml-auto px-2 py-1.5 text-xs text-muted hover:text-fg"
           title={t('session.searchMessages')}
         >
           <Search className="h-3.5 w-3.5" />
         </button>
         <button
           onClick={toggleSplit}
-          className="px-2 py-1.5 text-[11px] text-muted hover:text-fg"
+          className="px-2 py-1.5 text-xs text-muted hover:text-fg"
           title={t('session.toggleSplit')}
         >
           {split ? t('session.singlePane') : t('session.splitPane')}
@@ -1521,7 +1521,7 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
             </Select>
             <button
               onClick={() => setPaneTree(panePreset(id))}
-              className="rounded border border-line bg-panel px-1.5 text-[10.5px] text-muted hover:text-fg"
+              className="rounded border border-line bg-panel px-1.5 text-xs text-muted hover:text-fg"
               title={t('session.resetLayout')}
             >
               {t('session.resetLayout')}
@@ -1538,7 +1538,7 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
 
           {view === 'terminal' && sess && (
             <div className="mt-3 flex min-h-0 flex-1 flex-col">
-              <p className="mb-2 text-[11px] text-muted">
+              <p className="mb-2 text-xs text-muted">
                 {sess.backendSessionId
                   ? t('session.resumeHint')
                   : t('session.noResumeHint')}
@@ -1559,7 +1559,7 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
         <DialogContent title={t('session.shipTitle')} description={gitStatus ? `${gitStatus.branch} · ${gitStatus.changes.length} changed files` : t('session.worktreeStatus')}>
           <div className="flex flex-col gap-3">
             {gitStatus && (
-              <div className="max-h-40 overflow-y-auto rounded border border-line bg-bg p-2 font-mono text-[10.5px] text-muted">
+              <div className="max-h-40 overflow-y-auto rounded border border-line bg-bg p-2 font-mono text-xs text-muted">
                 {gitStatus.changes.length === 0 ? t('session.noChanges') : gitStatus.changes.map((change) => <div key={change}>{change}</div>)}
               </div>
             )}
@@ -1569,16 +1569,16 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
               onChange={(event) => setCommitMessage(event.target.value)}
               placeholder={sess?.title ? `${t('session.commitMessage')} (${sess.title})` : t('session.commitMessage')}
             />
-            {ship.error && <p className="text-[11px] text-err">{String(ship.error.message)}</p>}
-            {createPR.error && <p className="text-[11px] text-err">{String(createPR.error.message)}</p>}
+            {ship.error && <p className="text-xs text-err">{String(ship.error.message)}</p>}
+            {createPR.error && <p className="text-xs text-err">{String(createPR.error.message)}</p>}
             {gitJob && (
-              <p className="text-[11px] text-muted">
+              <p className="text-xs text-muted">
                 {t('session.gitJobQueued', { action: gitJob.action === 'ship' ? t('session.commitPush') : 'PR', host: gitJobData?.machineId ?? t('session.agentHost') })} · {gitJobData?.status ?? 'pending'}
               </p>
             )}
-            {gitJobData?.error && <p className="text-[11px] text-err">{gitJobData.error}</p>}
+            {gitJobData?.error && <p className="text-xs text-err">{gitJobData.error}</p>}
             {prUrl && (
-              <a href={prUrl} target="_blank" rel="noreferrer" className="truncate text-[11px] underline">
+              <a href={prUrl} target="_blank" rel="noreferrer" className="truncate text-xs underline">
                 {prUrl}
               </a>
             )}
@@ -1599,16 +1599,16 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
         <DialogContent title={t('session.worktreeTitle')} description={worktreeInfo?.worktree?.repo || t('session.worktreeLifecycle')}>
           {worktreeInfo?.worktree ? (
             <div className="flex flex-col gap-3">
-              <div className="rounded border border-line bg-bg p-2 font-mono text-[10.5px] text-muted">
+              <div className="rounded border border-line bg-bg p-2 font-mono text-xs text-muted">
                 <div>{worktreeInfo.worktree.branch}</div>
                 <div className="truncate">{worktreeInfo.worktree.path || t('session.pathPending')}</div>
               </div>
-              <div className="flex items-center gap-2 text-[11px] text-muted">
+              <div className="flex items-center gap-2 text-xs text-muted">
                 <span className="uppercase">{worktreeInfo.worktree.status}</span>
                 {worktreeInfo.cleanup && <span>· cleanup {worktreeInfo.cleanup.status}</span>}
               </div>
-              {cleanupWorktree.error && <p className="text-[11px] text-err">{String(cleanupWorktree.error.message)}</p>}
-              {archiveWorktree.error && <p className="text-[11px] text-err">{String(archiveWorktree.error.message)}</p>}
+              {cleanupWorktree.error && <p className="text-xs text-err">{String(cleanupWorktree.error.message)}</p>}
+              {archiveWorktree.error && <p className="text-xs text-err">{String(archiveWorktree.error.message)}</p>}
               <div className="flex justify-end gap-2">
                 <Button
                   variant="secondary"
@@ -1627,7 +1627,7 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
               </div>
             </div>
           ) : (
-            <p className="text-[12px] text-muted">{t('session.noWorktree')}</p>
+            <p className="text-sm text-muted">{t('session.noWorktree')}</p>
           )}
         </DialogContent>
       </Dialog>
@@ -1641,7 +1641,7 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
                 value={`${window.location.origin}/shared/${share.token}`}
                 onFocus={(event) => event.target.select()}
               />
-              <p className="text-[10.5px] text-muted">
+              <p className="text-xs text-muted">
                 {t('session.expires', { when: share.expiresAt ? formatDateTime(share.expiresAt) : t('session.never') })}
               </p>
               <div className="flex justify-end gap-2">

@@ -32,11 +32,11 @@ export function DialogContent({
       >
         <div className="mb-4 flex shrink-0 items-start justify-between">
           <div>
-            <DialogPrimitive.Title className="text-[14px] font-medium text-fg">
+            <DialogPrimitive.Title className="text-base font-medium text-fg">
               {title}
             </DialogPrimitive.Title>
             {description && (
-              <DialogPrimitive.Description className="mt-1 text-[12px] text-muted">
+              <DialogPrimitive.Description className="mt-1 text-sm text-muted">
                 {description}
               </DialogPrimitive.Description>
             )}

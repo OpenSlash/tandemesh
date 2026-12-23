@@ -42,7 +42,7 @@ function LastOutput({ runId }: { runId: string }) {
   if (!last) return null
   const line = last.text.trim().split('\n').filter(Boolean).pop() ?? ''
   return (
-    <span className="mt-1 block truncate font-mono text-[10.5px] text-fg/65">
+    <span className="mt-1 block truncate font-mono text-xs text-fg/65">
       <span className="text-info">› </span>
       {line}
     </span>
@@ -139,7 +139,7 @@ export function RunningAgents({
             </span>
           ))}
         </span>
-        {runs.length > SHOWN && <span className="text-[11px] tabular-nums text-muted">+{runs.length - SHOWN}</span>}
+        {runs.length > SHOWN && <span className="text-xs tabular-nums text-muted">+{runs.length - SHOWN}</span>}
       </button>
       {open && (
         <div className="absolute left-0 top-full z-50 mt-2 w-[380px] overflow-hidden rounded-lg border border-line2 bg-panel shadow-xl">
@@ -149,7 +149,7 @@ export function RunningAgents({
               if (list.length === 0) return null
               return (
                 <div key={stage}>
-                  <div className="flex justify-between px-3 pb-1 pt-2 text-[10.5px] text-muted">
+                  <div className="flex justify-between px-3 pb-1 pt-2 text-xs text-muted">
                     <span>{t(`shell.runs.${stage}`)}</span>
                     <span className="tabular-nums">{list.length}</span>
                   </div>
@@ -167,8 +167,8 @@ export function RunningAgents({
                       >
                         <Face id={run.agentId} stage={stage} size={24} />
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate text-[12px] text-fg">{run.snapshot?.title || run.work?.id || run.id}</span>
-                          <span className="mt-0.5 block truncate text-[10.5px] text-muted">
+                          <span className="block truncate text-sm text-fg">{run.snapshot?.title || run.work?.id || run.id}</span>
+                          <span className="mt-0.5 block truncate text-xs text-muted">
                             {agentName(run.agentId)}
                             {workspaces.length > 1 && run.workspaceId && names.has(run.workspaceId) && ` · ${names.get(run.workspaceId)}`}
                           </span>
@@ -176,7 +176,7 @@ export function RunningAgents({
                           {approval && (
                             <>
                               {approval.command && (
-                                <span className="mt-1 block truncate font-mono text-[10.5px] text-fg/65" title={approval.command}>
+                                <span className="mt-1 block truncate font-mono text-xs text-fg/65" title={approval.command}>
                                   {approval.command}
                                 </span>
                               )}
@@ -185,7 +185,7 @@ export function RunningAgents({
                                   type="button"
                                   disabled={decide.isPending}
                                   onClick={() => decide.mutate({ id: approval.id, decision: 'approved' })}
-                                  className="rounded bg-warn px-2 py-0.5 text-[10.5px] font-medium text-black disabled:opacity-50"
+                                  className="rounded bg-warn px-2 py-0.5 text-xs font-medium text-black disabled:opacity-50"
                                 >
                                   {t('approvals.approve')}
                                 </button>
@@ -193,7 +193,7 @@ export function RunningAgents({
                                   type="button"
                                   disabled={decide.isPending}
                                   onClick={() => decide.mutate({ id: approval.id, decision: 'denied' })}
-                                  className="rounded border border-line2 px-2 py-0.5 text-[10.5px] text-muted hover:text-fg disabled:opacity-50"
+                                  className="rounded border border-line2 px-2 py-0.5 text-xs text-muted hover:text-fg disabled:opacity-50"
                                 >
                                   {t('approvals.deny')}
                                 </button>
@@ -201,7 +201,7 @@ export function RunningAgents({
                             </>
                           )}
                         </span>
-                        <span className="shrink-0 text-[10.5px] tabular-nums text-muted">
+                        <span className="shrink-0 text-xs tabular-nums text-muted">
                           {stage === 'queued' ? '' : age(run.startedAt || run.createdAt)}
                         </span>
                       </div>
@@ -217,7 +217,7 @@ export function RunningAgents({
               setOpen(false)
               navigate('/runs')
             }}
-            className="flex w-full items-center justify-between border-t border-line px-3 py-2 text-[11.5px] text-muted hover:bg-panel2 hover:text-fg"
+            className="flex w-full items-center justify-between border-t border-line px-3 py-2 text-sm text-muted hover:bg-panel2 hover:text-fg"
           >
             {t('shell.allRuns')}
             <ArrowRight className="h-3.5 w-3.5" />

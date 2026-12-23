@@ -354,16 +354,16 @@ export function TerminalPanel({
   return (
     <div className={fill ? 'flex h-full min-h-0 flex-col bg-panel' : 'flex flex-col rounded-lg border border-line bg-panel'}>
       <div className="flex items-center gap-2 border-b border-line px-3 py-1.5">
-        <span className="text-[11px] font-medium uppercase tracking-wider text-muted">{t('terminal.title')}</span>
-        <span className="font-mono text-[10px] text-muted/60">{terminal?.id.slice(-10)}</span>
-        <span className={`text-[10px] ${ended ? 'text-muted' : 'text-ok'}`}>{terminal?.status ?? 'starting'}</span>
+        <span className="text-xs font-medium uppercase tracking-wider text-muted">{t('terminal.title')}</span>
+        <span className="font-mono text-xs text-dim">{terminal?.id.slice(-10)}</span>
+        <span className={`text-xs ${ended ? 'text-muted' : 'text-ok'}`}>{terminal?.status ?? 'starting'}</span>
         {program && <ProgramStatusBadge status={program} />}
         <div className="ml-auto flex gap-1">
           <Button size="sm" variant="ghost" onClick={() => { clearSearch(); setNeedle(needle === null ? '' : null) }}>{t('flow.search')}</Button>
           {terminal && !terminal.agentSessionId && <DirectChanges source="terminal-sessions" id={terminal.id} />}
           {!ended && lease !== null && (
             <>
-              {!lease && <span className="my-auto text-xs text-muted">{t('terminal.watch')}</span>}
+              {!lease && <span className="my-auto text-sm text-muted">{t('terminal.watch')}</span>}
               <Button size="sm" variant="ghost" title={lease ? undefined : t('terminal.endNeedsControl')}
                 onClick={() => sendFrame({ type: lease ? 'release' : 'takeover' })}>
                 {t(lease ? 'terminal.release' : 'terminal.take')}
@@ -389,8 +389,8 @@ export function TerminalPanel({
           )}
         </div>
       </div>
-      {gap && <p className="text-xs text-warn">{t('flow.gap')}</p>}
-      {needle !== null && <div className="flex items-center gap-2 px-2 text-xs">
+      {gap && <p className="text-sm text-warn">{t('flow.gap')}</p>}
+      {needle !== null && <div className="flex items-center gap-2 px-2 text-sm">
         <input autoFocus className="min-w-0 flex-1 bg-panel2 p-1" placeholder={t('flow.search')} value={needle} maxLength={256}
           onChange={e => { clearSearch(); setNeedle(e.target.value) }}
           onKeyDown={e => { if (e.key === 'Enter') search(e.shiftKey); if (e.key === 'Escape') { clearSearch(); setNeedle(null) } }} />
@@ -402,14 +402,14 @@ export function TerminalPanel({
       <div className={`relative w-full overflow-hidden px-2 py-1.5 ${fill ? 'min-h-0 flex-1' : 'h-[560px]'}`}>
         <div ref={hostRef} className="h-full w-full" onClick={() => termRef.current?.focus()} />
         {!hasOutput && !error && !ended && (
-          <div className="pointer-events-none absolute inset-0 flex items-center justify-center gap-2 text-[12px] text-muted">
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center gap-2 text-sm text-muted">
             {(terminal?.status === 'pending' || !terminal) && <Loader2 className="h-3 w-3 animate-spin" />}
             {t('terminal.waiting')}
           </div>
         )}
       </div>
-      {error && <p className="border-t border-line px-3 py-1 text-[11px] text-err">{error}</p>}
-      <p className="border-t border-line px-3 py-1 text-[10px] text-muted/60">
+      {error && <p className="border-t border-line px-3 py-1 text-xs text-err">{error}</p>}
+      <p className="border-t border-line px-3 py-1 text-xs text-dim">
         {size.cols}×{size.rows} · {t('terminal.xtermHint')}
       </p>
     </div>
@@ -442,7 +442,7 @@ export function ProgramStatusBadge({ status, compact }: { status: ProgramStatus;
   const detail = status.msg || status.title
   return (
     <span
-      className={`flex min-w-0 items-center gap-1 rounded px-1.5 py-0.5 text-[10px] ${compact ? 'max-w-full' : 'max-w-[50%]'} ${PROGRAM_TONE[status.state]}`}
+      className={`flex min-w-0 items-center gap-1 rounded px-1.5 py-0.5 text-xs ${compact ? 'max-w-full' : 'max-w-[50%]'} ${PROGRAM_TONE[status.state]}`}
       title={detail}
     >
       {status.state === 'working' && <Loader2 className="h-3 w-3 shrink-0 animate-spin" />}

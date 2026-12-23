@@ -77,21 +77,21 @@ export function BindingStateMapping({
   }
   const groupLabel = (group?: string) => (group ? t(`stateGroup.${group.toLowerCase()}`) : '—')
 
-  if (isLoading) return <p className="py-2 text-[11px] text-muted"><Loader2 className="inline h-3 w-3 animate-spin" /> {t('common.loading')}</p>
-  if (error) return <p className="py-2 text-[11px] text-err">{error.message}</p>
+  if (isLoading) return <p className="py-2 text-xs text-muted"><Loader2 className="inline h-3 w-3 animate-spin" /> {t('common.loading')}</p>
+  if (error) return <p className="py-2 text-xs text-err">{error.message}</p>
 
   return (
-    <div className="mt-2 flex flex-col gap-4 rounded-md border border-line2 bg-panel2/40 p-3 text-[11.5px]">
+    <div className="mt-2 flex flex-col gap-4 rounded-md border border-line2 bg-panel2/40 p-3 text-sm">
       <div>
         <p className="font-medium text-fg">{t('stateMap.inbound')}</p>
-        <p className="mt-0.5 text-[10.5px] text-muted">{t(byName ? 'stateMap.inboundHintByName' : 'stateMap.inboundHint')}</p>
+        <p className="mt-0.5 text-xs text-muted">{t(byName ? 'stateMap.inboundHintByName' : 'stateMap.inboundHint')}</p>
         <div className="mt-2 grid grid-cols-[1fr_auto_auto] items-center gap-x-3 gap-y-1">
           {states.map((state) => {
             const fallback = GROUP_DEFAULT[(state.group ?? '').toLowerCase()]
             return (
               <div key={state.id} className="contents">
                 <span className="truncate text-fg">{state.name}</span>
-                <span className="text-[10px] text-muted">{groupLabel(state.group)}</span>
+                <span className="text-xs text-muted">{groupLabel(state.group)}</span>
                 <Select
                   size="sm"
                   value={settings[IN + keyOf(state)] ?? ''}
@@ -118,7 +118,7 @@ export function BindingStateMapping({
             <option value="off">{t('stateMap.commentOff')}</option>
           </Select>
         </div>
-        <p className="mt-0.5 text-[10.5px] text-muted">{t('stateMap.commentHint')}</p>
+        <p className="mt-0.5 text-xs text-muted">{t('stateMap.commentHint')}</p>
       </div>
 
       <div>
@@ -126,7 +126,7 @@ export function BindingStateMapping({
           <Switch checked={settings[WRITEBACK] === 'true'} onChange={(on) => set(WRITEBACK, on ? 'true' : '')} />
           {t('stateMap.outbound')}
         </label>
-        <p className="mt-0.5 text-[10.5px] text-muted">{t('stateMap.outboundHint')}</p>
+        <p className="mt-0.5 text-xs text-muted">{t('stateMap.outboundHint')}</p>
         {settings[WRITEBACK] === 'true' && (
           <div className="mt-2 grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1">
             {LOCAL_STATUSES.map((status) => {
@@ -152,8 +152,8 @@ export function BindingStateMapping({
       </div>
 
       <div className="flex items-center justify-end gap-2">
-        {save.isSuccess && <span className="text-[10.5px] text-ok">{t('common.saved')}</span>}
-        {save.error && <span className="text-[10.5px] text-err">{save.error.message}</span>}
+        {save.isSuccess && <span className="text-xs text-ok">{t('common.saved')}</span>}
+        {save.error && <span className="text-xs text-err">{save.error.message}</span>}
         <Button size="sm" variant="primary" disabled={save.isPending} onClick={() => save.mutate()}>
           {t('common.save')}
         </Button>

@@ -43,14 +43,14 @@ export function TaskReview({ task, runs }: { task: Task; runs: Run[] }) {
   return (
     <section aria-label={t('execution.to_review')} className="mt-5 rounded-lg border border-ok/40 bg-ok/5 p-4">
       <div className="flex flex-wrap items-center gap-2">
-        <h2 className="flex items-center gap-1.5 text-[13px] font-semibold text-ok">
+        <h2 className="flex items-center gap-1.5 text-base font-semibold text-ok">
           <CircleCheck className="h-4 w-4" />
           {t('execution.to_review')}
         </h2>
-        <span className="text-[11.5px] text-muted"><Ago at={task.execution.since} /></span>
+        <span className="text-sm text-muted"><Ago at={task.execution.since} /></span>
         {changed && <span className="ml-auto"><RunDiffButton taskId={task.id} run={changed} /></span>}
       </div>
-      <p className="mt-0.5 text-[11.5px] text-muted">{t('review.hint', { agent })}</p>
+      <p className="mt-0.5 text-sm text-muted">{t('review.hint', { agent })}</p>
       <Textarea
         value={note}
         onChange={(e) => setNote(e.target.value)}
@@ -59,7 +59,7 @@ export function TaskReview({ task, runs }: { task: Task; runs: Run[] }) {
         placeholder={t('review.note')}
         className="mt-3"
       />
-      {error && <p role="alert" className="mt-1 text-[11.5px] text-err">{errorMessage(error)}</p>}
+      {error && <p role="alert" className="mt-1 text-sm text-err">{errorMessage(error)}</p>}
       <div className="mt-2 flex justify-end gap-2">
         <Button size="sm" disabled={busy || !note.trim()} onClick={() => sendBack.mutate()}>{t('task.sendBack')}</Button>
         {/* A note is for the agent; closing the task would drop it. */}

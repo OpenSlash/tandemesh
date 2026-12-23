@@ -24,7 +24,7 @@ function where(task: Task, execution: TaskExecution): string {
 export function TaskExecutionState({ task, link = true, className }: { task: Task; link?: boolean; className?: string }) {
   const { t } = useI18n()
   const execution = task.execution
-  if (!execution) return link ? <span className="text-muted/50">—</span> : null
+  if (!execution) return link ? <span className="text-dim">—</span> : null
   const { className: tint, dot } = STATE[execution.state]
   const label = execution.reason ? t(`attention.${execution.reason}`) : ''
   const detail = [label, execution.machineName, age(execution.since)].filter(Boolean).join(' · ')
@@ -34,10 +34,10 @@ export function TaskExecutionState({ task, link = true, className }: { task: Tas
         <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', dot)} />
         <span className="truncate">{t(`execution.${execution.state}`)}</span>
       </span>
-      <span className="mt-0.5 block truncate text-[10.5px] text-muted">{detail}</span>
+      <span className="mt-0.5 block truncate text-xs text-muted">{detail}</span>
     </>
   )
-  const box = cn('block min-w-0 text-[11.5px]', className)
+  const box = cn('block min-w-0 text-sm', className)
   if (!link) return <span className={box} title={detail}>{body}</span>
   return (
     <Link to={where(task, execution)} className={cn(box, 'rounded hover:underline')} title={detail}>
@@ -58,7 +58,7 @@ export function TaskExecutionInline({ task }: { task: Task }) {
     <Link
       to={where(task, execution)}
       title={detail}
-      className={cn('inline-flex shrink-0 items-center gap-1.5 rounded text-[11.5px] font-medium hover:underline', tint)}
+      className={cn('inline-flex shrink-0 items-center gap-1.5 rounded text-sm font-medium hover:underline', tint)}
     >
       <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', dot)} />
       {t(`execution.${execution.state}`)}

@@ -20,7 +20,7 @@ export default function AgentDetailPage() {
   const executions: AgentSession[] = sessionPages.items
 
   if (!agent) {
-    return <div className="flex h-full items-center justify-center text-[12px] text-muted">{t('common.loading')}</div>
+    return <div className="flex h-full items-center justify-center text-sm text-muted">{t('common.loading')}</div>
   }
 
   return (
@@ -31,12 +31,12 @@ export default function AgentDetailPage() {
         </Link>
         <AgentRuntimeIcon id={agent.id} className="h-4 w-4" />
         <div className="min-w-0">
-          <h1 className="truncate text-[15px] font-semibold">{agent.name}</h1>
-          <p className="truncate text-[10.5px] text-muted">
+          <h1 className="truncate text-lg font-semibold">{agent.name}</h1>
+          <p className="truncate text-xs text-muted">
             {agent.backend} · {agent.model || 'default'} · {t('agent.tabExecutions')}
           </p>
         </div>
-        <Link to="/conversations" className="ml-auto text-[11px] text-muted hover:text-fg">
+        <Link to="/conversations" className="ml-auto text-xs text-muted hover:text-fg">
           {t('live.conversationsTitle')} →
         </Link>
       </div>
@@ -51,17 +51,17 @@ export default function AgentDetailPage() {
             >
               <TerminalSquare className="h-4 w-4 text-muted" />
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[12.5px]">{session.title || session.id}</span>
-                <span className="block text-[10.5px] text-muted">
+                <span className="block truncate text-base">{session.title || session.id}</span>
+                <span className="block text-xs text-muted">
                   {session.mode} · {session.lastRunStatus || session.status}
                 </span>
               </span>
             </Link>
           ))}
-          {executions.length === 0 && <p className="text-[12px] text-muted">{t('agent.noExecutions')}</p>}
+          {executions.length === 0 && <p className="text-sm text-muted">{t('agent.noExecutions')}</p>}
           {sessionPages.hasMore && (
             <button
-              className="mt-1 w-full rounded-md px-2 py-1.5 text-[11.5px] text-muted hover:bg-panel2 hover:text-fg disabled:opacity-40"
+              className="mt-1 w-full rounded-md px-2 py-1.5 text-sm text-muted hover:bg-panel2 hover:text-fg disabled:opacity-40"
               disabled={sessionPages.loadingMore}
               onClick={sessionPages.loadMore}
             >

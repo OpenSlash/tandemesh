@@ -12,11 +12,11 @@ export default function SettingsAccountPage() {
 
   return (
     <div className="mx-auto max-w-[760px] px-8 py-7">
-      <h1 className="text-[18px] font-semibold tracking-tight">{t('settings.account')}</h1>
-      <p className="mt-0.5 text-[12px] text-muted">{t('settings.accountHint')}</p>
+      <h1 className="text-xl font-semibold tracking-tight">{t('settings.account')}</h1>
+      <p className="mt-0.5 text-sm text-muted">{t('settings.accountHint')}</p>
 
       <section className="mt-5 rounded-lg border border-line bg-panel/40 p-4">
-        <dl className="grid grid-cols-[120px_1fr] gap-y-1.5 text-[12px]">
+        <dl className="grid grid-cols-[120px_1fr] gap-y-1.5 text-sm">
           <dt className="text-muted">{t('settings.signedInAs')}</dt>
           <dd className="font-medium">{me?.name ?? '—'}</dd>
           <dt className="text-muted">{t('settings.role')}</dt>

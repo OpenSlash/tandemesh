@@ -68,7 +68,7 @@ export function GroupFlowGraph({
   return (
     <div className="rounded border border-line2 bg-panel/20">
       {!kind && (
-        <div className="flex items-center gap-1 border-b border-line2 px-2 py-1 text-[10.5px]">
+        <div className="flex items-center gap-1 border-b border-line2 px-2 py-1 text-xs">
           {(['all', ...TASK_KINDS] as View[]).map((k) => (
             <button
               key={k}
@@ -118,7 +118,7 @@ export function GroupFlowGraph({
                   strokeDasharray="4 3"
                   markerEnd="url(#gf-back)"
                 />
-                <text x={(from + target) / 2} y={depth + 4} textAnchor="middle" className="fill-warn text-[9.5px]">
+                <text x={(from + target) / 2} y={depth + 4} textAnchor="middle" className="fill-warn text-xs">
                   {t('groupFlow.roundsAtMost', { rounds: step.maxRounds || 3 })}
                 </text>
               </g>
@@ -143,15 +143,15 @@ export function GroupFlowGraph({
                   )}
                   strokeDasharray={step.kind === 'confirm' ? '3 2' : undefined}
                 />
-                <text x={x(i) + 8} y={PAD + 16} className="fill-fg text-[11px] font-medium">
+                <text x={x(i) + 8} y={PAD + 16} className="fill-fg text-xs font-medium">
                   {done && !active ? '✓ ' : ''}
                   {t(`groupRun.phase.${step.kind}`)}
                 </text>
-                <text x={x(i) + 8} y={PAD + 31} className="fill-muted text-[10px]">
+                <text x={x(i) + 8} y={PAD + 31} className="fill-muted text-xs">
                   {clip(owner(step), 11)}
                 </text>
                 {step.when?.length ? (
-                  <text x={x(i) + 8} y={PAD + 46} className="fill-accent2 text-[9.5px]">
+                  <text x={x(i) + 8} y={PAD + 46} className="fill-accent2 text-xs">
                     {clip(step.when.map((k) => t(`groupFlow.kind.${k}`)).join(' · '), 16)}
                   </text>
                 ) : null}

@@ -450,13 +450,13 @@ export default function ProvidersPage() {
     <div className="mx-auto max-w-[1180px] px-6 py-5">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h1 className="text-[18px] font-semibold tracking-tight">{t('page.providers')}</h1>
-          <p className="mt-0.5 text-[12px] text-muted">{t('providers.subtitle')}</p>
+          <h1 className="text-xl font-semibold tracking-tight">{t('page.providers')}</h1>
+          <p className="mt-0.5 text-sm text-muted">{t('providers.subtitle')}</p>
         </div>
       </div>
 
-      {error && <p className="mt-4 text-[12px] text-err">{String(error.message)}</p>}
-      {isLoading && <p className="mt-6 text-[12px] text-muted">{t('common.loading')}</p>}
+      {error && <p className="mt-4 text-sm text-err">{String(error.message)}</p>}
+      {isLoading && <p className="mt-6 text-sm text-muted">{t('common.loading')}</p>}
 
       <div className="mt-5 space-y-6">
         {GROUPS.map((group) => {
@@ -464,10 +464,10 @@ export default function ProvidersPage() {
           if (list.length === 0) return null
           return (
             <section key={group.kind}>
-              <div className="mb-2 flex items-center gap-2 text-[11px] font-medium uppercase tracking-wider text-muted">
+              <div className="mb-2 flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-muted">
                 <group.icon className="h-3.5 w-3.5" />
                 {t(group.labelKey)}
-                <span className="text-muted/60">({list.length})</span>
+                <span className="text-dim">({list.length})</span>
               </div>
               <div className="grid grid-cols-2 gap-3">
                 {list.map((p) => (
@@ -475,12 +475,12 @@ export default function ProvidersPage() {
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
                         <ProviderIcon id={p.id} className="h-3.5 w-3.5 text-accent2" />
-                        <span className="text-[13px] font-medium">{p.name}</span>
+                        <span className="text-base font-medium">{p.name}</span>
                       </div>
                       <div className="flex items-center gap-2">
                         <span
                           className={cn(
-                            'rounded px-1.5 py-0.5 text-[10px]',
+                            'rounded px-1.5 py-0.5 text-xs',
                             connections.some((c) => c.provider === p.id)
                               ? 'bg-ok/10 text-ok'
                               : 'bg-panel2 text-muted',
@@ -492,9 +492,9 @@ export default function ProvidersPage() {
                               })
                             : t('providers.notConnected')}
                         </span>
-                        <span className="font-mono text-[11px] text-muted">{p.id}</span>
+                        <span className="font-mono text-xs text-muted">{p.id}</span>
                         <button
-                          className="rounded border border-line2 px-1.5 py-0.5 text-[10px] text-muted hover:text-fg"
+                          className="rounded border border-line2 px-1.5 py-0.5 text-xs text-muted hover:text-fg"
                           onClick={() => setDetailsFor(p.id)}
                         >
                           {t('providers.details')}
@@ -502,12 +502,12 @@ export default function ProvidersPage() {
                       </div>
                     </div>
                     {connections.filter((c) => c.provider === p.id).map((c) => (
-                      <div key={c.id} className="mt-1 font-mono text-[10px] text-muted">
+                      <div key={c.id} className="mt-1 font-mono text-xs text-muted">
                         {t('providers.projectCount', { count: c.allBindings?.length ?? 0 })} · {c.baseUrl || t('providers.defaultUrl')}
                       </div>
                     ))}
                     <div className="mt-2 flex flex-wrap items-center gap-1">
-                      <span className="rounded border border-line2 px-1.5 py-0.5 text-[10px] text-muted">
+                      <span className="rounded border border-line2 px-1.5 py-0.5 text-xs text-muted">
                         {t('providers.auth', {
                           auth: (p.authOptions?.length ? p.authOptions : [{ kind: p.auth, labelKey: undefined }])
                             .map((option) => t(option.labelKey ?? `providers.auth.${option.kind}`))
@@ -518,7 +518,7 @@ export default function ProvidersPage() {
                         <span
                           key={c}
                           className={cn(
-                            'rounded px-1.5 py-0.5 text-[10px]',
+                            'rounded px-1.5 py-0.5 text-xs',
                             'bg-accent/10 text-accent2',
                           )}
                         >
@@ -526,14 +526,14 @@ export default function ProvidersPage() {
                         </span>
                       ))}
                       <button
-                        className="ml-auto rounded border border-line2 px-1.5 py-0.5 text-[10px] text-muted hover:text-fg"
+                        className="ml-auto rounded border border-line2 px-1.5 py-0.5 text-xs text-muted hover:text-fg"
                         onClick={() => openConnect(p)}
                       >
                         {connections.some((c) => c.provider === p.id) ? t('providers.addConnection') : t('providers.connect')}
                       </button>
                       {connections.some((c) => c.provider === p.id) && (
                         <button
-                          className="rounded border border-line2 px-1.5 py-0.5 text-[10px] text-muted hover:text-fg"
+                          className="rounded border border-line2 px-1.5 py-0.5 text-xs text-muted hover:text-fg"
                           onClick={() => probe.mutate(p.id)}
                           disabled={probe.isPending && probe.variables === p.id}
                         >
@@ -546,7 +546,7 @@ export default function ProvidersPage() {
                     {results[p.id] && (
                       <p
                         className={cn(
-                          'mt-1.5 truncate text-[10.5px]',
+                          'mt-1.5 truncate text-xs',
                           results[p.id] === 'ok' ? 'text-ok' : 'text-err',
                         )}
                         title={results[p.id]}
@@ -563,10 +563,10 @@ export default function ProvidersPage() {
       </div>
 
       {!isLoading && items.length === 0 && (
-        <p className="mt-8 text-[12px] text-muted">{t('providers.empty')}</p>
+        <p className="mt-8 text-sm text-muted">{t('providers.empty')}</p>
       )}
 
-      {connectMsg && <p className="mt-4 text-[12px] text-muted">{connectMsg}</p>}
+      {connectMsg && <p className="mt-4 text-sm text-muted">{connectMsg}</p>}
 
       {detailsFor && (
         <Drawer
@@ -596,23 +596,23 @@ export default function ProvidersPage() {
                 ) : (
                   <div className="space-y-2">
                     {own.map((connection) => (
-                      <div key={connection.id} className="flex flex-wrap items-center gap-2 text-[12px]">
+                      <div key={connection.id} className="flex flex-wrap items-center gap-2 text-sm">
                         <span className="font-medium text-fg">{connection.name || provider.name}</span>
                         <span
                           className={cn(
-                            'rounded px-1.5 py-0.5 text-[10px]',
+                            'rounded px-1.5 py-0.5 text-xs',
                             connection.status === 'connected' ? 'bg-ok/10 text-ok' : connection.status === 'needs_reauth' ? 'bg-warn/10 text-warn' : 'bg-panel2 text-muted',
                           )}
                         >
                           {t(`providers.status.${connection.status}`)}
                         </span>
-                        <span className="text-[10.5px] text-muted">
+                        <span className="text-xs text-muted">
                           {connection.accountLogin ? `@${connection.accountLogin}` : connection.authMethod === 'oauth' || connection.authMethod === 'oauth2' ? t('providers.d.viaOAuth') : t('providers.d.viaToken')}
                         </span>
-                        {connection.baseUrl && <span className="truncate font-mono text-[10.5px] text-muted">{connection.baseUrl}</span>}
+                        {connection.baseUrl && <span className="truncate font-mono text-xs text-muted">{connection.baseUrl}</span>}
                         {connection.listener && (
                           <span
-                            className={cn('text-[10.5px]', connection.listener === 'connected' ? 'text-ok' : 'text-warn')}
+                            className={cn('text-xs', connection.listener === 'connected' ? 'text-ok' : 'text-warn')}
                             title={connection.listener === 'connected' ? undefined : connection.listener}
                           >
                             {t(connection.listener === 'connected' ? 'providers.listenerOn' : 'providers.listenerDown')}
@@ -660,7 +660,7 @@ export default function ProvidersPage() {
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
                         </div>
-                        {syncState[connection.id] && <p className="w-full text-[10.5px] text-muted">{syncState[connection.id]}</p>}
+                        {syncState[connection.id] && <p className="w-full text-xs text-muted">{syncState[connection.id]}</p>}
                       </div>
                     ))}
                   </div>
@@ -701,15 +701,15 @@ export default function ProvidersPage() {
                     }
                   >
                     {(connection.allBindings ?? []).length === 0 ? (
-                      <p className="text-muted/70">{t('providers.noBindings')}</p>
+                      <p className="text-dim">{t('providers.noBindings')}</p>
                     ) : (
                       <div className="divide-y divide-line">
                         {(connection.allBindings ?? []).map((binding) => (
-                          <div key={binding.id} className="flex items-center gap-2 py-2 text-[12px]">
+                          <div key={binding.id} className="flex items-center gap-2 py-2 text-sm">
                             <span className="min-w-0 truncate text-fg">{binding.name || binding.externalId}</span>
-                            <span className="rounded border border-line2 px-1.5 py-0.5 text-[10px] text-muted">{workspaceName(binding.workspaceId)}</span>
+                            <span className="rounded border border-line2 px-1.5 py-0.5 text-xs text-muted">{workspaceName(binding.workspaceId)}</span>
                             {isTask && binding.direction !== 'read' && (
-                              <label className="ml-auto flex items-center gap-1.5 text-[11px] text-muted" title={t('providers.d.groupCommentHint')}>
+                              <label className="ml-auto flex items-center gap-1.5 text-xs text-muted" title={t('providers.d.groupCommentHint')}>
                                 <Switch
                                   checked={binding.settings?.groupComment !== 'false'}
                                   onChange={(on) => toggleGroupComment.mutate({ binding, on })}
@@ -718,7 +718,7 @@ export default function ProvidersPage() {
                               </label>
                             )}
                             {backlinks && (
-                              <label className={cn('flex items-center gap-1.5 text-[11px] text-muted', !(isTask && binding.direction !== 'read') && 'ml-auto')} title={t('providers.d.backlinkHint')}>
+                              <label className={cn('flex items-center gap-1.5 text-xs text-muted', !(isTask && binding.direction !== 'read') && 'ml-auto')} title={t('providers.d.backlinkHint')}>
                                 <Switch
                                   checked={binding.settings?.backlink === 'true'}
                                   onChange={(on) => toggleBacklink.mutate({ binding, on })}
@@ -745,7 +745,7 @@ export default function ProvidersPage() {
             {own.length > 0 && (
               <DetailSection title={t('providers.d.advanced')}>
                 {own.map((connection) => (
-                  <details key={connection.id} className="rounded-xl border border-line bg-panel/40 px-4 py-3 text-[12px] text-muted">
+                  <details key={connection.id} className="rounded-xl border border-line bg-panel/40 px-4 py-3 text-sm text-muted">
                     <summary className="cursor-pointer select-none text-fg">
                       {own.length > 1 ? connection.name : t('providers.d.advancedHint')}
                     </summary>
@@ -791,12 +791,12 @@ export default function ProvidersPage() {
                       {t('providers.importJira')}
                     </Button>
                     {importRuntime && (
-                      <span className="text-[10px] text-muted">
+                      <span className="text-xs text-muted">
                         {t('providers.importRuntime', { active: importRuntime.active, concurrency: importRuntime.concurrency, queued: importRuntime.queued })}
                       </span>
                     )}
                     {imports.filter((batch) => batch.connectionId === connection.id).map((batch) => (
-                      <div key={batch.id} className="flex items-center gap-2 text-[10.5px] text-muted">
+                      <div key={batch.id} className="flex items-center gap-2 text-xs text-muted">
                         <span>{batch.status}</span>
                         <span>{batch.imported} imported</span>
                         <span>{batch.failed} failed</span>
@@ -838,7 +838,7 @@ export default function ProvidersPage() {
                   </div>
                 )}
                 {syncState[connection.id] && (
-                  <p className="mt-1 text-[10.5px] text-muted">{syncState[connection.id]}</p>
+                  <p className="mt-1 text-xs text-muted">{syncState[connection.id]}</p>
                 )}
                     </div>
                   </details>
@@ -867,7 +867,7 @@ export default function ProvidersPage() {
             }}
           >
             {waiting?.provider === connectFor && (
-              <p className="rounded-md border border-accent/40 bg-accent/5 px-3 py-2 text-[11.5px] leading-5 text-fg">
+              <p className="rounded-md border border-accent/40 bg-accent/5 px-3 py-2 text-sm leading-5 text-fg">
                 {t('providers.waitingBrowser')}
               </p>
             )}
@@ -877,7 +877,7 @@ export default function ProvidersPage() {
                   <button
                     key={option.kind}
                     type="button"
-                    className={`rounded border px-2 py-1 text-[11px] ${authKind === option.kind ? 'border-accent2 text-fg' : 'border-line2 text-muted'}`}
+                    className={`rounded border px-2 py-1 text-xs ${authKind === option.kind ? 'border-accent2 text-fg' : 'border-line2 text-muted'}`}
                     onClick={() => setAuthKind(option.kind)}
                   >
                     {t(option.labelKey ?? `providers.auth.${option.kind}`)}
@@ -900,7 +900,7 @@ export default function ProvidersPage() {
             ) : (
             <>
             {connectFor === 'github' && (
-              <p className="rounded-md border border-line2 bg-panel2/40 px-3 py-2.5 text-[11.5px] leading-5 text-muted">
+              <p className="rounded-md border border-line2 bg-panel2/40 px-3 py-2.5 text-sm leading-5 text-muted">
                 {t('providers.github.token')}{' '}
                 <a className="text-accent2 hover:underline" href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noreferrer">
                   {t('providers.github.createToken')}
@@ -909,7 +909,7 @@ export default function ProvidersPage() {
             )}
             {oauthSetup && (
               <div className="rounded-md border border-line2 bg-panel2/40 px-3 py-2.5">
-                <p className="mb-2 text-[12px] font-medium text-fg">{t('oauthApps.needed', { name: activeProvider?.name ?? connectFor })}</p>
+                <p className="mb-2 text-sm font-medium text-fg">{t('oauthApps.needed', { name: activeProvider?.name ?? connectFor })}</p>
                 <OAuthAppForm provider={connectFor} />
               </div>
             )}
@@ -923,7 +923,7 @@ export default function ProvidersPage() {
               const label = field.labelKey ? t(field.labelKey) : field.label ?? field.key
               const value = fieldValue(field.key)
               return (
-                <label key={field.key} className="text-[12px] text-muted">
+                <label key={field.key} className="text-sm text-muted">
                   {label}{field.required ? ' *' : ''}
                   {field.type === 'textarea' ? (
                     <Textarea
@@ -956,7 +956,7 @@ export default function ProvidersPage() {
                     />
                   )}
                   {(field.helpKey ? t(field.helpKey) : field.help) && (
-                    <span className="mt-1 block text-[10.5px] text-muted/70">
+                    <span className="mt-1 block text-xs text-dim">
                       {field.helpKey ? t(field.helpKey) : field.help}
                     </span>
                   )}
@@ -964,22 +964,22 @@ export default function ProvidersPage() {
               )
             }) : !selectedAuth && !oauthFlow && (
               <>
-                <label className="text-[12px] text-muted">
+                <label className="text-sm text-muted">
                   {t('providers.token')}
                   <Input className="mt-1" type="password" autoFocus value={token} onChange={(e) => setToken(e.target.value)} />
                 </label>
-                <label className="text-[12px] text-muted">
+                <label className="text-sm text-muted">
                   {t('providers.baseUrl')}
                   <Input className="mt-1" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="https://api.example.com" />
                 </label>
               </>
             )}
             {configFields.some((field) => field.advanced) && !showAdvanced && (
-              <button type="button" className="self-start text-[11px] text-muted hover:text-fg" onClick={() => setShowAdvanced(true)}>
+              <button type="button" className="self-start text-xs text-muted hover:text-fg" onClick={() => setShowAdvanced(true)}>
                 {t('providers.advanced')}
               </button>
             )}
-            <label className="text-[12px] text-muted">
+            <label className="text-sm text-muted">
               {t('providers.connectionName')}
               <Input
                 className="mt-1"
@@ -990,7 +990,7 @@ export default function ProvidersPage() {
             </label>
             {activeProvider?.kind === 'task' && (
               <>
-                <label className="text-[12px] text-muted">
+                <label className="text-sm text-muted">
                   {t('providers.syncDirection')}
                   <Select
                     className="mt-1"
@@ -1002,7 +1002,7 @@ export default function ProvidersPage() {
                   </Select>
                 </label>
                 {!oauthFlow && !configFields.some((field) => field.key === 'webhookSecret') && (
-                  <label className="text-[12px] text-muted">
+                  <label className="text-sm text-muted">
                     {t('providers.webhookSecret')}
                     <Input
                       className="mt-1"
@@ -1019,7 +1019,7 @@ export default function ProvidersPage() {
             )}
             </>
             )}
-            {connect.error && <p className="text-[12px] text-err">{String(connect.error.message)}</p>}
+            {connect.error && <p className="text-sm text-err">{String(connect.error.message)}</p>}
             <div className="flex justify-end gap-2">
               <Button type="button" variant="ghost" onClick={() => setConnectFor('')}>
                 {t('common.cancel')}
@@ -1062,13 +1062,13 @@ export default function ProvidersPage() {
             <div className="space-y-1">
               {(accountsData?.items ?? []).map((account) => (
                 <div key={account.id} className="flex flex-wrap items-center gap-2 rounded border border-line px-2 py-1.5">
-                  <span className="text-[12px]">{account.login || account.email || account.id}</span>
-                  <span className="rounded bg-panel2 px-1.5 py-0.5 text-[10px]">{account.kind}</span>
+                  <span className="text-sm">{account.login || account.email || account.id}</span>
+                  <span className="rounded bg-panel2 px-1.5 py-0.5 text-xs">{account.kind}</span>
                   {account.isDefault && (
-                    <span className="rounded bg-accent/10 px-1.5 py-0.5 text-[10px] text-accent2">{t('providers.defaultAccount')}</span>
+                    <span className="rounded bg-accent/10 px-1.5 py-0.5 text-xs text-accent2">{t('providers.defaultAccount')}</span>
                   )}
                   {!account.isDefault && (
-                    <button className="text-[10.5px] text-muted hover:text-fg" onClick={() => makeDefaultAccount.mutate(account.id)}>
+                    <button className="text-xs text-muted hover:text-fg" onClick={() => makeDefaultAccount.mutate(account.id)}>
                       {t('providers.makeDefault')}
                     </button>
                   )}
@@ -1079,7 +1079,7 @@ export default function ProvidersPage() {
                   )}
                 </div>
               ))}
-              {(accountsData?.items ?? []).length === 0 && <p className="text-[11.5px] text-muted">{t('providers.noAccounts')}</p>}
+              {(accountsData?.items ?? []).length === 0 && <p className="text-sm text-muted">{t('providers.noAccounts')}</p>}
             </div>
             {bindingsFor && (
               <div className="border-t border-line pt-3">
@@ -1100,7 +1100,7 @@ export default function ProvidersPage() {
                 if (accountToken.trim()) addAccount.mutate()
               }}
             >
-              <label className="text-[11px] text-muted">
+              <label className="text-xs text-muted">
                 {t('providers.accountKind')}
                 <Select
                   className="mt-1"
@@ -1112,15 +1112,15 @@ export default function ProvidersPage() {
                   <option value="bot">{t('providers.accountBot')}</option>
                 </Select>
               </label>
-              <label className="text-[11px] text-muted">
+              <label className="text-xs text-muted">
                 {t('providers.token')}
                 <Input className="mt-1 h-8 w-56" type="password" value={accountToken} onChange={(e) => setAccountToken(e.target.value)} />
               </label>
-              <label className="text-[11px] text-muted">
+              <label className="text-xs text-muted">
                 {t('providers.identityLogin')}
                 <Input className="mt-1 h-8 w-32" value={accountLogin} onChange={(e) => setAccountLogin(e.target.value)} />
               </label>
-              <label className="text-[11px] text-muted">
+              <label className="text-xs text-muted">
                 {t('providers.email')}
                 <Input className="mt-1 h-8 w-40" value={accountEmail} onChange={(e) => setAccountEmail(e.target.value)} />
               </label>
@@ -1128,7 +1128,7 @@ export default function ProvidersPage() {
                 {t('common.add')}
               </Button>
             </form>
-            {addAccount.error && <p className="text-[11.5px] text-err">{String(addAccount.error.message)}</p>}
+            {addAccount.error && <p className="text-sm text-err">{String(addAccount.error.message)}</p>}
           </div>
         </DialogContent>
       </Dialog>
@@ -1140,24 +1140,24 @@ export default function ProvidersPage() {
         >
           <div className="flex flex-col gap-3">
             <div className="space-y-1">
-              {bindingsLoading && <p className="text-[11.5px] text-muted">{t('common.loading')}</p>}
+              {bindingsLoading && <p className="text-sm text-muted">{t('common.loading')}</p>}
               {!bindingsLoading && (bindingData?.items ?? []).length === 0 && (
-                <p className="text-[11.5px] text-muted">{t('providers.noBindings')}</p>
+                <p className="text-sm text-muted">{t('providers.noBindings')}</p>
               )}
               {(bindingData?.items ?? []).map((binding) => (
                 <div key={binding.id} className="flex items-center gap-2 rounded border border-line px-2 py-1.5">
-                  <span className="min-w-0 flex-1 truncate text-[12px]">{binding.name || binding.externalId}</span>
-                  <span className="font-mono text-[10px] text-muted">{binding.externalId}</span>
-                  <span className="rounded border border-line2 px-1.5 py-0.5 text-[10px] text-muted">
+                  <span className="min-w-0 flex-1 truncate text-sm">{binding.name || binding.externalId}</span>
+                  <span className="font-mono text-xs text-muted">{binding.externalId}</span>
+                  <span className="rounded border border-line2 px-1.5 py-0.5 text-xs text-muted">
                     {workspaceName(binding.workspaceId)}
                   </span>
-                  <span className="rounded bg-panel2 px-1.5 py-0.5 text-[10px]">
+                  <span className="rounded bg-panel2 px-1.5 py-0.5 text-xs">
                     {binding.direction === 'read' ? t('providers.syncRead') : t('providers.syncReadWrite')}
                   </span>
                   {binding.lastError ? (
-                    <span className="max-w-40 truncate text-[10px] text-err" title={binding.lastError}>{binding.lastError}</span>
+                    <span className="max-w-40 truncate text-xs text-err" title={binding.lastError}>{binding.lastError}</span>
                   ) : binding.lastSyncedAt ? (
-                    <span className="text-[10px] text-muted">{formatDateTime(binding.lastSyncedAt)}</span>
+                    <span className="text-xs text-muted">{formatDateTime(binding.lastSyncedAt)}</span>
                   ) : null}
                   <button
                     className="text-muted hover:text-err"
@@ -1189,7 +1189,7 @@ export default function ProvidersPage() {
               }}
             >
               <div className="flex flex-wrap items-end gap-2">
-              <label className="flex flex-col text-[11px] text-muted">
+              <label className="flex flex-col text-xs text-muted">
                 {t('providers.bindingWorkspace')}
                 <Select
                   className="mt-1"
@@ -1203,7 +1203,7 @@ export default function ProvidersPage() {
                   ))}
                 </Select>
               </label>
-              <label className="flex flex-col text-[11px] text-muted">
+              <label className="flex flex-col text-xs text-muted">
                 {t('providers.syncDirection')}
                 <Select
                   className="mt-1"
@@ -1215,7 +1215,7 @@ export default function ProvidersPage() {
                 </Select>
               </label>
               {(bindingAccountsData?.items ?? []).length > 1 && (
-              <label className="flex flex-col text-[11px] text-muted">
+              <label className="flex flex-col text-xs text-muted">
                 {t('providers.account')}
                 <Select
                   className="mt-1"
@@ -1235,20 +1235,20 @@ export default function ProvidersPage() {
               {bindingOptions.length > 0 && (
               <div className="flex flex-wrap gap-3">
               {bindingOptions.includes('backlink') && (
-              <label className="flex items-center gap-1.5 text-[11px] text-muted">
+              <label className="flex items-center gap-1.5 text-xs text-muted">
                 <Switch checked={bindingBacklink} onChange={setBindingBacklink} />
                 {t('providers.prBacklink')}
               </label>
               )}
               {bindingOptions.includes('trustedAuthorsOnly') && (
-              <label className="flex items-center gap-1.5 text-[11px] text-muted">
+              <label className="flex items-center gap-1.5 text-xs text-muted">
                 <Switch checked={bindingTrusted} onChange={setBindingTrusted} />
                 {t('providers.trustedAuthorsOnly')}
               </label>
               )}
               </div>
               )}
-              {addBinding.error && <p className="text-[11.5px] text-err">{addBinding.error.message}</p>}
+              {addBinding.error && <p className="text-sm text-err">{addBinding.error.message}</p>}
               <div className="flex justify-end gap-2">
                 <Button type="button" variant="ghost" onClick={() => setBindingsFor(null)}>
                   {(bindingData?.items ?? []).length > 0 ? t('common.done') : t('providers.bindLater')}
@@ -1274,7 +1274,7 @@ export default function ProvidersPage() {
               reconnect.mutate()
             }}
           >
-            <label className="text-[12px] text-muted">
+            <label className="text-sm text-muted">
               {t('providers.token')}
               <Input
                 className="mt-1"
@@ -1284,7 +1284,7 @@ export default function ProvidersPage() {
                 onChange={(e) => setReauthToken(e.target.value)}
               />
             </label>
-            {reconnect.error && <p className="text-[12px] text-err">{String(reconnect.error.message)}</p>}
+            {reconnect.error && <p className="text-sm text-err">{String(reconnect.error.message)}</p>}
             <div className="flex justify-end gap-2">
               <Button type="button" variant="ghost" onClick={() => setReauthFor(null)}>
                 {t('common.cancel')}
@@ -1309,35 +1309,35 @@ export default function ProvidersPage() {
               saveEdit.mutate()
             }}
           >
-            <label className="text-[12px] text-muted">
+            <label className="text-sm text-muted">
               {t('providers.connectionName')}
               <Input className="mt-1" value={editName} onChange={(e) => setEditName(e.target.value)} />
             </label>
             {/* Chat platforms have no self-hosted API to point at. */}
             {items.find((p) => p.id === editFor?.provider)?.kind !== 'chat' && (
-              <label className="text-[12px] text-muted">
+              <label className="text-sm text-muted">
                 {t('providers.baseUrl')}
                 <Input className="mt-1" value={editBaseUrl} onChange={(e) => setEditBaseUrl(e.target.value)} />
               </label>
             )}
             {/* A chat connection's instance is the channel it posts to. */}
             {items.find((p) => p.id === editFor?.provider)?.kind === 'chat' ? (
-              <label className="text-[12px] text-muted">
+              <label className="text-sm text-muted">
                 {t('providers.channel')}
                 <Input className="mt-1" value={editInstance} placeholder="C01234567" onChange={(e) => setEditInstance(e.target.value)} />
                 {(editChannelField?.helpKey || editChannelField?.help) && (
-                  <span className="mt-1 block text-[10.5px] text-muted/70">{editChannelField.helpKey ? t(editChannelField.helpKey) : editChannelField.help}</span>
+                  <span className="mt-1 block text-xs text-dim">{editChannelField.helpKey ? t(editChannelField.helpKey) : editChannelField.help}</span>
                 )}
               </label>
             ) : (
-              <label className="text-[12px] text-muted">
+              <label className="text-sm text-muted">
                 {t('providers.instance')}
                 <Input className="mt-1" value={editInstance} onChange={(e) => setEditInstance(e.target.value)} />
               </label>
             )}
             {/* Credential fields the platform lets change after connecting. */}
             {editableFields.map((field) => (
-              <label key={field.key} className="text-[12px] text-muted">
+              <label key={field.key} className="text-sm text-muted">
                 {field.labelKey ? t(field.labelKey) : field.label ?? field.key}
                 <Input
                   className="mt-1"
@@ -1346,24 +1346,24 @@ export default function ProvidersPage() {
                   placeholder={field.placeholder}
                   onChange={(e) => setEditFields((prev) => ({ ...prev, [field.key]: e.target.value }))}
                 />
-                {(field.helpKey || field.help) && <span className="mt-1 block text-[10.5px] text-muted/70">{field.helpKey ? t(field.helpKey) : field.help}</span>}
+                {(field.helpKey || field.help) && <span className="mt-1 block text-xs text-dim">{field.helpKey ? t(field.helpKey) : field.help}</span>}
               </label>
             ))}
             {/* Connection settings, shown with their values: they are not secret. */}
             {editSettingFields.map((field) =>
               field.type === 'toggle' ? (
-                <label key={field.key} className="flex items-start gap-2 text-[12px] text-muted">
+                <label key={field.key} className="flex items-start gap-2 text-sm text-muted">
                   <Switch
                     checked={editSettings[field.key] === 'true'}
                     onChange={(on) => setEditSettings((prev) => ({ ...prev, [field.key]: on ? 'true' : '' }))}
                   />
                   <span>
                     {field.labelKey ? t(field.labelKey) : field.label ?? field.key}
-                    {(field.helpKey || field.help) && <span className="mt-0.5 block text-[10.5px] text-muted/70">{field.helpKey ? t(field.helpKey) : field.help}</span>}
+                    {(field.helpKey || field.help) && <span className="mt-0.5 block text-xs text-dim">{field.helpKey ? t(field.helpKey) : field.help}</span>}
                   </span>
                 </label>
               ) : (
-                <label key={field.key} className="text-[12px] text-muted">
+                <label key={field.key} className="text-sm text-muted">
                   {field.labelKey ? t(field.labelKey) : field.label ?? field.key}
                   <Input
                     className="mt-1"
@@ -1372,12 +1372,12 @@ export default function ProvidersPage() {
                     placeholder={field.placeholder}
                     onChange={(e) => setEditSettings((prev) => ({ ...prev, [field.key]: e.target.value }))}
                   />
-                  {(field.helpKey || field.help) && <span className="mt-1 block text-[10.5px] text-muted/70">{field.helpKey ? t(field.helpKey) : field.help}</span>}
+                  {(field.helpKey || field.help) && <span className="mt-1 block text-xs text-dim">{field.helpKey ? t(field.helpKey) : field.help}</span>}
                 </label>
               ),
             )}
             {showWebhook && !editableFields.some((field) => field.key === WEBHOOK_SECRET) && (
-              <label className="text-[12px] text-muted">
+              <label className="text-sm text-muted">
                 {t('providers.webhookSecret')}
                 <Input
                   className="mt-1"
@@ -1387,14 +1387,14 @@ export default function ProvidersPage() {
                   placeholder={t('providers.webhookSecretKeep')}
                   onChange={(e) => setEditFields((prev) => ({ ...prev, [WEBHOOK_SECRET]: e.target.value }))}
                 />
-                <span className="mt-1 block text-[10.5px] text-muted/70">{t('providers.webhookSecretEditHint')}</span>
+                <span className="mt-1 block text-xs text-dim">{t('providers.webhookSecretEditHint')}</span>
               </label>
             )}
-            <label className="flex items-center gap-2 text-[12px] text-muted">
+            <label className="flex items-center gap-2 text-sm text-muted">
               <Switch checked={editEnabled} onChange={setEditEnabled} />
               {t('providers.enabled')}
             </label>
-            {saveEdit.error && <p className="text-[12px] text-err">{String(saveEdit.error.message)}</p>}
+            {saveEdit.error && <p className="text-sm text-err">{String(saveEdit.error.message)}</p>}
             <div className="flex justify-end gap-2">
               <Button type="button" variant="ghost" onClick={() => setEditFor(null)}>
                 {t('common.cancel')}
@@ -1427,9 +1427,9 @@ function ConnectionDeliveries({ automationId }: { automationId: string }) {
   if (!deliveries.length) return null
   return (
     <div className="mt-2 rounded border border-line bg-panel2/40 p-2">
-      <p className="text-[10.5px] uppercase tracking-wider text-muted/70">{t('providers.webhookDeliveries')}</p>
+      <p className="text-xs uppercase tracking-wider text-dim">{t('providers.webhookDeliveries')}</p>
       {deliveries.slice(0, 5).map((item) => (
-        <div key={item.id} className="mt-1 flex items-center gap-2 text-[10.5px]">
+        <div key={item.id} className="mt-1 flex items-center gap-2 text-xs">
           <span
             className={
               item.status === 'accepted'
@@ -1442,8 +1442,8 @@ function ConnectionDeliveries({ automationId }: { automationId: string }) {
             {item.status}
           </span>
           <span className="text-muted">{item.kind}</span>
-          <span className="truncate text-muted/70">{item.reason}</span>
-          <span className="ml-auto font-mono text-[10px] text-muted/60">
+          <span className="truncate text-dim">{item.reason}</span>
+          <span className="ml-auto font-mono text-xs text-dim">
             {formatTime(item.createdAt)}
           </span>
           <button
@@ -1467,7 +1467,7 @@ function ConnectionSyncStatus({ connectionId }: { connectionId: string }) {
   const cursor = data?.cursor
   if (!cursor) return null
   return (
-    <div className="mt-1 flex flex-wrap items-center gap-1 text-[10.5px] text-muted">
+    <div className="mt-1 flex flex-wrap items-center gap-1 text-xs text-muted">
       <span>{t('providers.sync')}</span>
       <span>{cursor.lastSyncedAt ? formatDateTime(cursor.lastSyncedAt) : t('providers.notSynced')}</span>
       {cursor.lastError ? (
@@ -1520,13 +1520,13 @@ function GithubConnect({
       qc.invalidateQueries({ queryKey: ['github-oauth'] })
     },
   })
-  const box = 'rounded-md border border-line2 bg-panel2/40 px-3 py-2.5 text-[11.5px] leading-5 text-muted'
+  const box = 'rounded-md border border-line2 bg-panel2/40 px-3 py-2.5 text-sm leading-5 text-muted'
   const link = 'text-accent2 underline-offset-2 hover:underline'
   const go = (path: string, params: Record<string, string>) => {
     onStart(`/api/v1/integrations/github/${path}?${new URLSearchParams({ workspace: workspaceId, ...params })}`)
   }
   const nameField = (
-    <label className="text-[12px] text-muted">
+    <label className="text-sm text-muted">
       {t('providers.connectionName')}
       <Input
         className="mt-1"
@@ -1567,8 +1567,8 @@ function GithubConnect({
         <div className={box}>
           <p className="font-medium text-fg">{t('providers.github.appSetupTitle')}</p>
           <p className="mt-1">{t('providers.github.appSetup')}</p>
-          {!caps?.webhook && <p className="mt-2 text-[10.5px] text-muted/80">{t('providers.github.appPolling')}</p>}
-          <p className="mt-1 text-[10.5px] text-muted/80">{t('providers.github.appEnv')}</p>
+          {!caps?.webhook && <p className="mt-2 text-xs text-dim">{t('providers.github.appPolling')}</p>}
+          <p className="mt-1 text-xs text-dim">{t('providers.github.appEnv')}</p>
         </div>
         <Button type="button" variant="primary" onClick={() => go('app/manifest', {})}>
           <Plug className="h-3.5 w-3.5" /> {t('providers.github.createApp')}
@@ -1580,7 +1580,7 @@ function GithubConnect({
     <>
       <div className={box}>
         <p>{t('providers.github.appReady')}</p>
-        <p className="mt-1.5 flex flex-wrap items-center gap-x-3 text-[11px]">
+        <p className="mt-1.5 flex flex-wrap items-center gap-x-3 text-xs">
           <a className={link} href={app.htmlUrl} target="_blank" rel="noreferrer">{app.slug} ↗</a>
           {app.source === 'console' && (
             <button
@@ -1610,7 +1610,7 @@ const MEMBER_OAUTH = ['github', 'gitlab', 'jira', 'linear']
 function DetailSection({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section>
-      <h3 className="mb-2.5 text-[12px] font-medium text-fg">{title}</h3>
+      <h3 className="mb-2.5 text-sm font-medium text-fg">{title}</h3>
       <div className="space-y-3">{children}</div>
     </section>
   )
@@ -1621,12 +1621,12 @@ function DetailCard({ title, description, action, children }: { title: string; d
     <div className="rounded-xl border border-line bg-panel/40 px-4 py-3.5">
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
-          <p className="text-[13px] font-medium text-fg">{title}</p>
-          {description && <p className="mt-1 text-[11.5px] leading-5 text-muted">{description}</p>}
+          <p className="text-base font-medium text-fg">{title}</p>
+          {description && <p className="mt-1 text-sm leading-5 text-muted">{description}</p>}
         </div>
         {action}
       </div>
-      {children && <div className="mt-3 text-[11.5px] leading-5 text-muted">{children}</div>}
+      {children && <div className="mt-3 text-sm leading-5 text-muted">{children}</div>}
     </div>
   )
 }
@@ -1718,7 +1718,7 @@ function PersonalAccount({
           <Button type="submit" size="sm" variant="primary" disabled={!login.trim() || !token.trim() || linkWithToken.isPending}>
             {t('providers.d.link', { name: provider.name })}
           </Button>
-          {linkWithToken.error && <p className="w-full text-[11px] text-err">{errorMessage(linkWithToken.error)}</p>}
+          {linkWithToken.error && <p className="w-full text-xs text-err">{errorMessage(linkWithToken.error)}</p>}
         </form>
       )}
       {!linked && viaOAuth && !oauthReady && (
@@ -1790,7 +1790,7 @@ function MemberAccounts({ provider, workspaceId }: { provider: Provider; workspa
         <Button type="submit" size="sm" disabled={!member.trim() || !login.trim() || add.isPending}>
           {t('common.add')}
         </Button>
-        {(add.error || remove.error) && <p className="w-full text-[11px] text-err">{errorMessage(add.error ?? remove.error)}</p>}
+        {(add.error || remove.error) && <p className="w-full text-xs text-err">{errorMessage(add.error ?? remove.error)}</p>}
       </form>
     </DetailCard>
   )

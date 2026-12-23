@@ -246,7 +246,7 @@ export function Picker({
           'flex w-full min-w-0 items-center gap-2 rounded-md px-2 text-left font-normal text-fg',
           'focus:outline-none focus-visible:border-accent focus-visible:ring-1 focus-visible:ring-accent/40',
           'disabled:cursor-not-allowed disabled:opacity-50',
-          size === 'sm' ? 'h-7 text-[11.5px]' : 'h-8 text-[12px]',
+          size === 'sm' ? 'h-7 text-sm' : 'h-8 text-sm',
           compact ? 'h-7 text-muted hover:bg-panel2 hover:text-fg' : 'border border-line2 bg-panel',
         )}
       >
@@ -256,7 +256,7 @@ export function Picker({
         {(!name || value) && <span className="truncate">{selected?.label ?? placeholder ?? ''}</span>}
         {/* A compact one sits in a toolbar: its list explains the choices. */}
         {!compact && (selected?.detail || selected?.hint) && (
-          <span className="truncate text-[11px] text-muted">{selected.detail ?? selected.hint}</span>
+          <span className="truncate text-xs text-muted">{selected.detail ?? selected.hint}</span>
         )}
         {selected?.trailing}
         <ChevronDown className="ml-auto h-3.5 w-3.5 shrink-0 text-muted" />
@@ -276,7 +276,7 @@ export function Picker({
             return (
               <Fragment key={`${option.group?.id ?? ''}:${option.value}`}>
                 {option.group && option.group.id !== options[index - 1]?.group?.id && (
-                  <div className="flex items-center gap-1.5 px-2 pb-0.5 pt-1.5 text-[10px] uppercase tracking-wider text-muted/70">
+                  <div className="flex items-center gap-1.5 px-2 pb-0.5 pt-1.5 text-xs uppercase tracking-wider text-dim">
                     {option.group.label}
                   </div>
                 )}
@@ -291,14 +291,14 @@ export function Picker({
                   onMouseMove={() => !option.disabled && highlight !== index && setHighlight(index)}
                   onClick={() => choose(option)}
                   className={cn(
-                    'flex w-full cursor-default items-center gap-2 whitespace-nowrap px-2 py-1.5 text-[12px]',
+                    'flex w-full cursor-default items-center gap-2 whitespace-nowrap px-2 py-1.5 text-sm',
                     highlight === index && 'bg-panel2',
-                    option.disabled ? 'text-muted/50' : active ? 'text-fg' : 'text-fg/90',
+                    option.disabled ? 'text-dim' : active ? 'text-fg' : 'text-fg/90',
                   )}
                 >
                   {option.icon}
                   <span className="truncate">{option.label || ' '}</span>
-                  {option.hint && <span className="truncate text-[11px] text-muted">{option.hint}</span>}
+                  {option.hint && <span className="truncate text-xs text-muted">{option.hint}</span>}
                   {option.trailing}
                   {active ? <Check className="ml-auto h-3.5 w-3.5 shrink-0 text-accent2" /> : <span className="ml-auto w-3.5 shrink-0" />}
                 </div>

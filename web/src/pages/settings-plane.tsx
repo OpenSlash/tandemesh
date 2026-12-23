@@ -20,28 +20,28 @@ export default function SettingsPlanePage() {
 
   return (
     <div className="mx-auto max-w-[760px] px-8 py-7">
-      <h1 className="text-[18px] font-semibold tracking-tight">{t('settings.plane')}</h1>
-      <p className="mt-0.5 text-[12px] text-muted">{t('settings.planeHint')}</p>
+      <h1 className="text-xl font-semibold tracking-tight">{t('settings.plane')}</h1>
+      <p className="mt-0.5 text-sm text-muted">{t('settings.planeHint')}</p>
 
       <section className="mt-5 rounded-lg border border-line bg-panel/40 p-4">
-        <h2 className="text-[13px] font-medium">{t('plane.current')}</h2>
-        <dl className="mt-2 grid grid-cols-[120px_1fr] gap-y-1.5 text-[12px]">
+        <h2 className="text-base font-medium">{t('plane.current')}</h2>
+        <dl className="mt-2 grid grid-cols-[120px_1fr] gap-y-1.5 text-sm">
           <dt className="text-muted">{t('plane.location')}</dt>
           <dd>{status ? t(`plane.${status.mode}`) : desktop ? '…' : t('plane.browser')}</dd>
           {status?.url && (
             <>
               <dt className="text-muted">{t('plane.url')}</dt>
-              <dd className="break-all font-mono text-[11.5px]">{status.url}</dd>
+              <dd className="break-all font-mono text-sm">{status.url}</dd>
             </>
           )}
           <dt className="text-muted">{t('plane.version')}</dt>
-          <dd className="font-mono text-[11.5px]">{info.data?.version ?? '…'}</dd>
+          <dd className="font-mono text-sm">{info.data?.version ?? '…'}</dd>
           {status && (
             <>
               <dt className="text-muted">{t('plane.thisComputer')}</dt>
               <dd className={status.agentd ? 'text-ok' : 'text-warn'}>
                 {status.agentd ? t('plane.agentdJoined') : t('plane.agentdJoining')}
-                {status.agentdError && <span className="ml-2 text-[11px] text-muted">{status.agentdError}</span>}
+                {status.agentdError && <span className="ml-2 text-xs text-muted">{status.agentdError}</span>}
               </dd>
             </>
           )}
@@ -52,9 +52,9 @@ export default function SettingsPlanePage() {
 
       {status?.mode === 'local' && status.accessToken && (
         <section className="mt-4 rounded-lg border border-line bg-panel/40 p-4">
-          <h2 className="text-[13px] font-medium">{t('plane.share')}</h2>
-          <p className="mt-1 text-[11.5px] leading-5 text-muted">{t('plane.shareHint')}</p>
-          <div className="mt-2 flex flex-col gap-1 font-mono text-[11.5px]">
+          <h2 className="text-base font-medium">{t('plane.share')}</h2>
+          <p className="mt-1 text-sm leading-5 text-muted">{t('plane.shareHint')}</p>
+          <div className="mt-2 flex flex-col gap-1 font-mono text-sm">
             {(info.data?.hosts ?? []).map((h) => (
               <span key={h.url}>
                 {h.url} <span className="text-muted">({h.name})</span>
@@ -71,13 +71,13 @@ export default function SettingsPlanePage() {
 
       {desktop && status && (
         <section className="mt-4 rounded-lg border border-line bg-panel/40 p-4">
-          <h2 className="text-[13px] font-medium">{t('plane.move')}</h2>
+          <h2 className="text-base font-medium">{t('plane.move')}</h2>
           {status.switchable ? (
             <div className="mt-3">
               <PlaneForm current={status} />
             </div>
           ) : (
-            <p className="mt-1 text-[11.5px] text-muted">{t('plane.pinned')}</p>
+            <p className="mt-1 text-sm text-muted">{t('plane.pinned')}</p>
           )}
         </section>
       )}
@@ -132,7 +132,7 @@ function TailscaleSection() {
   return (
     <section className="mt-4 rounded-lg border border-line bg-panel/40 p-4">
       <div className="flex items-center gap-2">
-        <h2 className="flex flex-1 items-center gap-2 text-[13px] font-medium">
+        <h2 className="flex flex-1 items-center gap-2 text-base font-medium">
           <Network className="h-3.5 w-3.5 text-muted" />
           {t('tailscale.title')}
         </h2>
@@ -146,9 +146,9 @@ function TailscaleSection() {
           />
         )}
       </div>
-      <p className="mt-0.5 text-[11.5px] text-muted">{t('tailscale.hint')}</p>
-      {data.state === 'off' && !switchable && <p className="mt-3 text-[11.5px] text-muted">{t('tailscale.off')}</p>}
-      <div className="mt-3 divide-y divide-line border-t border-line text-[11.5px]">
+      <p className="mt-0.5 text-sm text-muted">{t('tailscale.hint')}</p>
+      {data.state === 'off' && !switchable && <p className="mt-3 text-sm text-muted">{t('tailscale.off')}</p>}
+      <div className="mt-3 divide-y divide-line border-t border-line text-sm">
         {data.state !== 'off' && (
           <NodeAccount
             node={data}
@@ -163,25 +163,25 @@ function TailscaleSection() {
             <SettingRow label={t('tailscale.controlServer')}>
               {editable ? (
                 <Input
-                  className="h-7 w-[260px] font-mono text-[11.5px]"
+                  className="h-7 w-[260px] font-mono text-sm"
                   placeholder={t('tailscale.controlPlaceholder')}
                   value={controlUrl ?? saved?.controlUrl ?? ''}
                   onChange={(event) => setControlUrl(event.target.value)}
                 />
               ) : (
-                <span className="font-mono text-[11px] text-muted">{data.controlUrl || 'Tailscale'}</span>
+                <span className="font-mono text-xs text-muted">{data.controlUrl || 'Tailscale'}</span>
               )}
             </SettingRow>
             <SettingRow label={t('tailscale.hostname')} hint={t('tailscale.hostnameHint')}>
               {editable ? (
                 <Input
-                  className="h-7 w-[260px] font-mono text-[11.5px]"
+                  className="h-7 w-[260px] font-mono text-sm"
                   placeholder={desktopPlane?.tailnetName}
                   value={hostname ?? saved?.hostname ?? ''}
                   onChange={(event) => setHostname(event.target.value)}
                 />
               ) : (
-                <span className="font-mono text-[11px] text-muted">{data.hostname || saved?.hostname || desktopPlane?.tailnetName}</span>
+                <span className="font-mono text-xs text-muted">{data.hostname || saved?.hostname || desktopPlane?.tailnetName}</span>
               )}
             </SettingRow>
           </>
@@ -198,11 +198,11 @@ function TailscaleSection() {
         )}
         {saved?.funnel && data.funnelUrl && (
           <SettingRow label={t('tailscale.funnelUrl')} hint={t('tailscale.funnelUrlHint')}>
-            <span className="font-mono text-[11px] text-muted">{data.funnelUrl}</span>
+            <span className="font-mono text-xs text-muted">{data.funnelUrl}</span>
           </SettingRow>
         )}
         {saved?.funnel && data.funnelError && (
-          <p className="py-2 text-[11px] text-err">
+          <p className="py-2 text-xs text-err">
             {t('tailscale.funnelError', { error: data.funnelError })}
           </p>
         )}
@@ -210,14 +210,14 @@ function TailscaleSection() {
           <SettingRow label={t('tailscale.addresses')}>
             <div className="flex flex-col items-end gap-0.5">
               {(data.urls ?? []).map((url) => (
-                <span key={url} className="font-mono text-[11px] text-muted">{url}</span>
+                <span key={url} className="font-mono text-xs text-muted">{url}</span>
               ))}
             </div>
           </SettingRow>
         )}
       </div>
-      {switchable && <p className="mt-2 text-[10.5px] text-muted">{t('tailscale.restartHint')}</p>}
-      {toggle.error && <p className="mt-1 text-[11px] text-err">{String(toggle.error.message)}</p>}
+      {switchable && <p className="mt-2 text-xs text-muted">{t('tailscale.restartHint')}</p>}
+      {toggle.error && <p className="mt-1 text-xs text-err">{String(toggle.error.message)}</p>}
     </section>
   )
 }
@@ -235,12 +235,12 @@ function RemoteTailscaleSection({ status }: { status: DesktopPlane }) {
   if (!status.remoteTailscale?.enabled || !node) return null
   return (
     <section className="mt-4 rounded-lg border border-line bg-panel/40 p-4">
-      <h2 className="flex items-center gap-2 text-[13px] font-medium">
+      <h2 className="flex items-center gap-2 text-base font-medium">
         <Network className="h-3.5 w-3.5 text-muted" />
         {t('tailscale.title')}
       </h2>
-      <p className="mt-0.5 text-[11.5px] text-muted">{t('tailscale.remoteHint')}</p>
-      <div className="mt-3 divide-y divide-line border-t border-line text-[11.5px]">
+      <p className="mt-0.5 text-sm text-muted">{t('tailscale.remoteHint')}</p>
+      <div className="mt-3 divide-y divide-line border-t border-line text-sm">
         <NodeAccount
           node={node}
           needsLogin={t('tailscale.needsLoginRemote')}
@@ -249,10 +249,10 @@ function RemoteTailscaleSection({ status }: { status: DesktopPlane }) {
           error={logout.error?.message}
         />
         <SettingRow label={t('tailscale.controlServer')}>
-          <span className="font-mono text-[11px] text-muted">{node.controlUrl || 'Tailscale'}</span>
+          <span className="font-mono text-xs text-muted">{node.controlUrl || 'Tailscale'}</span>
         </SettingRow>
         <SettingRow label={t('tailscale.hostname')}>
-          <span className="font-mono text-[11px] text-muted">{node.hostname || status.tailnetName}</span>
+          <span className="font-mono text-xs text-muted">{node.hostname || status.tailnetName}</span>
         </SettingRow>
       </div>
     </section>
@@ -264,7 +264,7 @@ function SettingRow({ label, hint, children }: { label: string; hint?: string; c
     <div className="flex items-center gap-3 py-2">
       <div className="min-w-0 flex-1">
         <p className="text-fg">{label}</p>
-        {hint && <p className="text-[10.5px] text-muted">{hint}</p>}
+        {hint && <p className="text-xs text-muted">{hint}</p>}
       </div>
       {children}
     </div>
@@ -308,7 +308,7 @@ function NodeAccount({
               <CheckCircle2 className="h-3.5 w-3.5" />
               {t('tailscale.signedIn')}
             </p>
-            {node.account && <p className="text-[10.5px] text-muted">{t('tailscale.signedInAs', { account: node.account })}</p>}
+            {node.account && <p className="text-xs text-muted">{t('tailscale.signedInAs', { account: node.account })}</p>}
           </div>
           <Button
             variant="secondary"
@@ -323,7 +323,7 @@ function NodeAccount({
           </Button>
         </div>
       )}
-      {error && <p className="mt-1 text-[11px] text-err">{error}</p>}
+      {error && <p className="mt-1 text-xs text-err">{error}</p>}
     </div>
   )
 }
@@ -333,7 +333,7 @@ function Secret({ value }: { value: string }) {
   const [shown, setShown] = useState(false)
   const [copied, setCopied] = useState(false)
   return (
-    <div className="mt-3 flex items-center gap-2 text-[11.5px]">
+    <div className="mt-3 flex items-center gap-2 text-sm">
       <span className="text-muted">{t('plane.accessToken')}</span>
       <code className="min-w-0 flex-1 truncate rounded bg-panel2 px-2 py-1 font-mono">
         {shown ? value : '•'.repeat(24)}
@@ -395,8 +395,8 @@ function AIToolsSection({ base, token }: { base: string; token: string }) {
   const endpoint = `${base.replace(/\/$/, '')}/api/v1/mcp`
   return (
     <section className="mt-4 rounded-lg border border-line bg-panel/40 p-4">
-      <h2 className="text-[13px] font-medium">{t('plane.aiTools')}</h2>
-      <p className="mt-1 text-[11.5px] leading-5 text-muted">
+      <h2 className="text-base font-medium">{t('plane.aiTools')}</h2>
+      <p className="mt-1 text-sm leading-5 text-muted">
         {t('plane.aiToolsHint')}{' '}
         <a className="text-accent2 hover:underline" href={mcpDocsURL} target="_blank" rel="noreferrer">
           {t('plane.aiToolsDocs')}
@@ -411,21 +411,21 @@ function AIToolsSection({ base, token }: { base: string; token: string }) {
               setClient(value)
               setCopied(false)
             }}
-            className={`h-7 flex-1 rounded text-[11.5px] ${client === value ? 'bg-panel text-fg shadow-sm' : 'text-muted hover:text-fg'}`}
+            className={`h-7 flex-1 rounded text-sm ${client === value ? 'bg-panel text-fg shadow-sm' : 'text-muted hover:text-fg'}`}
           >
             {t(`plane.aiClient.${value}`)}
           </button>
         ))}
       </div>
-      <p className="mt-2 text-[11px] leading-5 text-muted">{t(`plane.aiClientHint.${client}`)}</p>
+      <p className="mt-2 text-xs leading-5 text-muted">{t(`plane.aiClientHint.${client}`)}</p>
       <div className="mt-2 rounded-md bg-[#111] p-3">
-        <pre className="whitespace-pre-wrap break-all font-mono text-[11px] leading-5 text-[#d8e0e8]">
+        <pre className="whitespace-pre-wrap break-all font-mono text-xs leading-5 text-[#d8e0e8]">
           {mcpSetup(client, endpoint, '•'.repeat(12))}
         </pre>
         <div className="mt-2 flex justify-end">
           <button
             type="button"
-            className="inline-flex h-6 items-center gap-1 rounded border border-white/15 px-2 text-[10.5px] text-[#d8e0e8] hover:bg-white/10"
+            className="inline-flex h-6 items-center gap-1 rounded border border-white/15 px-2 text-xs text-[#d8e0e8] hover:bg-white/10"
             onClick={() => {
               void navigator.clipboard.writeText(mcpSetup(client, endpoint, token)).then(() => {
                 setCopied(true)

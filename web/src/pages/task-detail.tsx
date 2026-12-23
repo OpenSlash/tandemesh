@@ -316,19 +316,19 @@ export default function TaskDetailPage() {
 
   return (
     <div className="mx-auto max-w-[1180px] px-6 py-5 2xl:max-w-[1760px]">
-      <Link to="/tasks" className="inline-flex items-center gap-1 text-[12px] text-muted hover:text-fg">
+      <Link to="/tasks" className="inline-flex items-center gap-1 text-sm text-muted hover:text-fg">
         <ArrowLeft className="h-3.5 w-3.5" /> {t('page.tasks')}
       </Link>
 
-      {error && <p className="mt-4 text-[12px] text-err">{String(error.message)}</p>}
-      {isLoading && <p className="mt-6 text-[12px] text-muted">{t('common.loading')}</p>}
+      {error && <p className="mt-4 text-sm text-err">{String(error.message)}</p>}
+      {isLoading && <p className="mt-6 text-sm text-muted">{t('common.loading')}</p>}
 
       {task && (
         <>
           <div className="mt-3 flex items-start justify-between gap-4">
             <div className="min-w-0">
-              <h1 className="truncate text-[18px] font-semibold tracking-tight">{task.title}</h1>
-              <div className="mt-1 flex items-center gap-2 text-[11.5px] text-muted">
+              <h1 className="truncate text-xl font-semibold tracking-tight">{task.title}</h1>
+              <div className="mt-1 flex items-center gap-2 text-sm text-muted">
                 <TaskTypeIcon task={task} />
                 <SourceName source={task.provider} />
                 <span>·</span>
@@ -390,7 +390,7 @@ export default function TaskDetailPage() {
                       startTeam.mutate()
                     }}
                   >
-                    <label className="text-[12px] text-muted">
+                    <label className="text-sm text-muted">
                       {t('common.repository')}
                       <Input
                         className="mt-1"
@@ -400,7 +400,7 @@ export default function TaskDetailPage() {
                       />
                     </label>
                     {(['lead', 'implementer', 'reviewer'] as const).map((r) => (
-                        <label key={r} className="text-[12px] text-muted">
+                        <label key={r} className="text-sm text-muted">
                           {t(`roles.${r}`)}
                           <AgentSelect
                             className="mt-1"
@@ -411,7 +411,7 @@ export default function TaskDetailPage() {
                         </label>
                       ))}
                     {startTeam.error && (
-                      <p className="text-[12px] text-err">{String(startTeam.error.message)}</p>
+                      <p className="text-sm text-err">{String(startTeam.error.message)}</p>
                     )}
                     <div className="flex justify-end gap-2">
                       <Button type="button" variant="ghost" onClick={() => setTeamOpen(false)}>
@@ -438,7 +438,7 @@ export default function TaskDetailPage() {
                     start.mutate()
                   }}
                 >
-                  <label className="text-[12px] text-muted">
+                  <label className="text-sm text-muted">
                     {t('tasks.executor')}
                     <ExecutorSelect
                       className="mt-1"
@@ -452,7 +452,7 @@ export default function TaskDetailPage() {
                     />
                   </label>
                   {!assignGroup && (
-                  <label className="text-[12px] text-muted">
+                  <label className="text-sm text-muted">
                     {t('common.role')}
                     <Select
                       className="mt-1"
@@ -465,7 +465,7 @@ export default function TaskDetailPage() {
                     </Select>
                   </label>
                   )}
-                  <label className="text-[12px] text-muted">
+                  <label className="text-sm text-muted">
                     {t('common.repository')}
                     <Input
                       className="mt-1"
@@ -474,7 +474,7 @@ export default function TaskDetailPage() {
                       placeholder={t('task.repoPlaceholder')}
                     />
                   </label>
-                  <label className="text-[12px] text-muted">
+                  <label className="text-sm text-muted">
                     {t('task.promptOptional')}
                     <Textarea
                       className="mt-1 min-h-[72px]"
@@ -484,7 +484,7 @@ export default function TaskDetailPage() {
                       placeholder={t('task.promptPlaceholder')}
                     />
                   </label>
-                  {start.error && <p className="text-[12px] text-err">{String(start.error.message)}</p>}
+                  {start.error && <p className="text-sm text-err">{String(start.error.message)}</p>}
                   <div className="flex justify-end gap-2">
                     <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
                       {t('common.cancel')}
@@ -513,16 +513,16 @@ export default function TaskDetailPage() {
           <div className="mt-5 grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_280px] 2xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_300px]">
             <div className="min-w-0 space-y-5 2xl:contents">
               <section className="min-w-0 space-y-4">
-                <h2 className="text-[12px] font-semibold text-fg/80">{t('task.zoneTask')}</h2>
+                <h2 className="text-sm font-semibold text-fg/80">{t('task.zoneTask')}</h2>
                 {task.workType === 'pull_request' && <PullRequestPanel task={task} />}
                 <div className="rounded-lg border border-line bg-panel/40 p-4">
-                  <h2 className="text-[11px] font-medium uppercase tracking-wider text-muted">
+                  <h2 className="text-xs font-medium uppercase tracking-wider text-muted">
                     {t('common.description')}
                   </h2>
                   {task.body ? (
                     <Markdown className="mt-2" source={isLocalTask ? undefined : { provider: task.provider, url: task.url }}>{task.body}</Markdown>
                   ) : (
-                    <p className="mt-2 text-[12.5px] text-muted">{t('task.noDescription')}</p>
+                    <p className="mt-2 text-base text-muted">{t('task.noDescription')}</p>
                   )}
                 </div>
 
@@ -534,7 +534,7 @@ export default function TaskDetailPage() {
                           type="button"
                           role="tab"
                           aria-selected={activityTab === 'activity'}
-                          className={activityTab === 'activity' ? 'rounded bg-panel2 px-2 py-0.5 text-[12px] font-medium text-fg' : 'rounded px-2 py-0.5 text-[12px] text-muted hover:text-fg'}
+                          className={activityTab === 'activity' ? 'rounded bg-panel2 px-2 py-0.5 text-sm font-medium text-fg' : 'rounded px-2 py-0.5 text-sm text-muted hover:text-fg'}
                           onClick={() => setActivityTab('activity')}
                         >
                           {t('task.activity')}
@@ -544,22 +544,22 @@ export default function TaskDetailPage() {
                           role="tab"
                           aria-selected={activityTab === 'sessions'}
                           title={t('task.foldSessionsHint')}
-                          className={activityTab === 'sessions' ? 'rounded bg-panel2 px-2 py-0.5 text-[12px] font-medium text-fg' : 'rounded px-2 py-0.5 text-[12px] text-muted hover:text-fg'}
+                          className={activityTab === 'sessions' ? 'rounded bg-panel2 px-2 py-0.5 text-sm font-medium text-fg' : 'rounded px-2 py-0.5 text-sm text-muted hover:text-fg'}
                           onClick={() => setActivityTab('sessions')}
                         >
                           {t('task.foldSessions')}{' '}
-                          <span className="text-[10px] text-muted">{taskSessions.length}</span>
+                          <span className="text-xs text-muted">{taskSessions.length}</span>
                         </button>
                       </div>
                     ) : (
-                      <span className="text-[12px] font-medium">{t('task.activity')}</span>
+                      <span className="text-sm font-medium">{t('task.activity')}</span>
                     )}
                     <div className="flex items-center gap-2">
-                      <span className="text-[10.5px] text-muted">{t('runs.count', { count: runs.length })}</span>
+                      <span className="text-xs text-muted">{t('runs.count', { count: runs.length })}</span>
                       {activityTab === 'activity' && (
                         <button
                           type="button"
-                          className="flex items-center gap-1 rounded px-1.5 py-0.5 text-[10.5px] text-muted hover:text-fg"
+                          className="flex items-center gap-1 rounded px-1.5 py-0.5 text-xs text-muted hover:text-fg"
                           title={t('task.activityOrderHint')}
                           onClick={() => {
                             const next = activityOrder === 'asc' ? 'desc' : 'asc'
@@ -595,15 +595,15 @@ export default function TaskDetailPage() {
               </section>
 
               <section className="min-w-0 space-y-4">
-                <h2 className="text-[12px] font-semibold text-fg/80">{t('task.zoneWork')}</h2>
+                <h2 className="text-sm font-semibold text-fg/80">{t('task.zoneWork')}</h2>
                 <GroupRunCard taskId={id} groups={groups} />
 
                 {hasCodeHost && (
                   <>
                     <div className="rounded-lg border border-line bg-panel/40 p-4">
                       <div className="flex items-center justify-between gap-2">
-                        <h2 className="text-[11px] font-medium uppercase tracking-wider text-muted">
-                          {t('task.pullRequests')} <span className="text-muted/60">{pullRequests?.items.length ?? 0}</span>
+                        <h2 className="text-xs font-medium uppercase tracking-wider text-muted">
+                          {t('task.pullRequests')} <span className="text-dim">{pullRequests?.items.length ?? 0}</span>
                         </h2>
                         <Button
                           size="sm"
@@ -623,22 +623,22 @@ export default function TaskDetailPage() {
                             rel="noreferrer"
                             className="flex items-center gap-2 rounded border border-line2/60 px-2 py-1.5 hover:text-fg"
                           >
-                            <span className="font-mono text-[11px] text-muted">#{pr.number}</span>
-                            <span className="min-w-0 flex-1 truncate text-[12px]">{pr.title}</span>
-                            <span className="rounded bg-panel2 px-1.5 py-0.5 text-[10px] text-muted">{pr.state}</span>
+                            <span className="font-mono text-xs text-muted">#{pr.number}</span>
+                            <span className="min-w-0 flex-1 truncate text-sm">{pr.title}</span>
+                            <span className="rounded bg-panel2 px-1.5 py-0.5 text-xs text-muted">{pr.state}</span>
                             <ExternalLink className="h-3 w-3 text-muted" />
                           </a>
                         ))}
                         {(pullRequests?.items ?? []).length === 0 && (
-                          <p className="text-[11.5px] text-muted">{t('task.noPullRequests')}</p>
+                          <p className="text-sm text-muted">{t('task.noPullRequests')}</p>
                         )}
                       </div>
                     </div>
 
                     <div className="rounded-lg border border-line bg-panel/40 p-4">
                       <div className="flex items-center justify-between gap-2">
-                        <h2 className="text-[11px] font-medium uppercase tracking-wider text-muted">
-                          {t('task.commits')} <span className="text-muted/60">{taskCommits?.items.length ?? 0}</span>
+                        <h2 className="text-xs font-medium uppercase tracking-wider text-muted">
+                          {t('task.commits')} <span className="text-dim">{taskCommits?.items.length ?? 0}</span>
                         </h2>
                         <Button
                           size="sm"
@@ -658,13 +658,13 @@ export default function TaskDetailPage() {
                             rel="noreferrer"
                             className="flex items-center gap-2 rounded border border-line2/60 px-2 py-1.5 hover:text-fg"
                           >
-                            <span className="font-mono text-[11px] text-muted">{commit.sha.slice(0, 8)}</span>
-                            <span className="min-w-0 flex-1 truncate text-[12px]">{commit.message.split('\n')[0]}</span>
+                            <span className="font-mono text-xs text-muted">{commit.sha.slice(0, 8)}</span>
+                            <span className="min-w-0 flex-1 truncate text-sm">{commit.message.split('\n')[0]}</span>
                             <ExternalLink className="h-3 w-3 text-muted" />
                           </a>
                         ))}
                         {(taskCommits?.items ?? []).length === 0 && (
-                          <p className="text-[11.5px] text-muted">{t('task.noCommits')}</p>
+                          <p className="text-sm text-muted">{t('task.noCommits')}</p>
                         )}
                       </div>
                     </div>
@@ -677,26 +677,26 @@ export default function TaskDetailPage() {
 
             <aside className="space-y-4">
               <div className="rounded-lg border border-line bg-panel/40 p-3">
-                <h2 className="text-[11px] font-medium uppercase tracking-wider text-muted">{t('meta.assignee')}</h2>
+                <h2 className="text-xs font-medium uppercase tracking-wider text-muted">{t('meta.assignee')}</h2>
                 <AssigneePanel className="mt-2" task={task} agents={agents} groups={groups} />
               </div>
               <div className="rounded-lg border border-line bg-panel/40 p-3">
-                <h2 className="text-[11px] font-medium uppercase tracking-wider text-muted">
+                <h2 className="text-xs font-medium uppercase tracking-wider text-muted">
                   {t('task.teamNotes')}
                 </h2>
-                <p className="mt-1 text-[11px] text-muted/70">{t('task.teamNotesHint')}</p>
+                <p className="mt-1 text-xs text-dim">{t('task.teamNotesHint')}</p>
                 <div className="mt-2 max-h-80 space-y-2 overflow-y-auto">
                   {(notes?.items ?? []).map((note) => (
                     <div key={note.id} className="rounded border border-line2/60 px-2 py-1.5">
-                      <div className="flex gap-2 text-[10.5px] text-muted">
+                      <div className="flex gap-2 text-xs text-muted">
                         <span>{note.author}</span>
                         <Ago at={note.createdAt} />
                       </div>
-                      <Markdown className="mt-0.5 text-[12px]">{note.body}</Markdown>
+                      <Markdown className="mt-0.5 text-sm">{note.body}</Markdown>
                     </div>
                   ))}
                   {(notes?.items ?? []).length === 0 && (
-                    <p className="text-[11.5px] text-muted">{t('task.noNotes')}</p>
+                    <p className="text-sm text-muted">{t('task.noNotes')}</p>
                   )}
                 </div>
                 <form
@@ -719,18 +719,18 @@ export default function TaskDetailPage() {
               {pipeline && (
                 <div className="rounded-lg border border-line bg-panel/40 p-3">
                   <div className="flex items-center gap-2">
-                    <span className="text-[11px] font-medium uppercase tracking-wider text-muted">{t('task.pipeline')}</span>
-                    <span className="rounded bg-panel2 px-1.5 py-0.5 text-[10px]">{pipeline.status || '—'}</span>
-                    {pipeline.ref && <span className="font-mono text-[10.5px] text-muted">{pipeline.ref}</span>}
+                    <span className="text-xs font-medium uppercase tracking-wider text-muted">{t('task.pipeline')}</span>
+                    <span className="rounded bg-panel2 px-1.5 py-0.5 text-xs">{pipeline.status || '—'}</span>
+                    {pipeline.ref && <span className="font-mono text-xs text-muted">{pipeline.ref}</span>}
                     {pipeline.url && (
                       <a href={pipeline.url} target="_blank" rel="noreferrer" className="ml-auto text-muted hover:text-fg">
                         <ExternalLink className="h-3.5 w-3.5" />
                       </a>
                     )}
                   </div>
-                  {pipeline.sha && <p className="mt-1 font-mono text-[10.5px] text-muted">{pipeline.sha.slice(0, 8)}</p>}
+                  {pipeline.sha && <p className="mt-1 font-mono text-xs text-muted">{pipeline.sha.slice(0, 8)}</p>}
                   {pipelineFollowups.length > 0 && (
-                    <div className="mt-1 flex flex-wrap items-center gap-2 text-[10.5px] text-muted">
+                    <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted">
                       <span>{t('task.pipelineRepairs', { count: pipelineFollowups.length })}</span>
                       {pipelineFollowups.slice(0, 3).map((item, index) => {
                         const runId = typeof item.payload?.runId === 'string' ? item.payload.runId : ''
@@ -746,7 +746,7 @@ export default function TaskDetailPage() {
               )}
               <div className="rounded-lg border border-line bg-panel/40 p-3">
                 <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-[11px] font-medium uppercase tracking-wider text-muted">
+                  <h2 className="text-xs font-medium uppercase tracking-wider text-muted">
                     {t('common.source')}
                   </h2>
                   {task.url && !isLocalTask && (
@@ -754,13 +754,13 @@ export default function TaskDetailPage() {
                       href={task.url}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1 text-[11px] text-accent2 hover:underline"
+                      className="inline-flex items-center gap-1 text-xs text-accent2 hover:underline"
                     >
                       {t('task.openOn', { source: sourceLabel(task.provider) })} <ExternalLink className="h-3 w-3" />
                     </a>
                   )}
                 </div>
-                <dl className="mt-2 space-y-2 text-[12px]">
+                <dl className="mt-2 space-y-2 text-sm">
                   <Meta label={t('meta.provider')} value={<SourceName source={task.provider} />} />
                   <Meta
                     label={t('meta.project')}
@@ -787,7 +787,7 @@ export default function TaskDetailPage() {
                               {options.length > 0 ? (
                                 <>
                                   {values.map((entry) => (
-                                    <span key={entry} className="flex items-center gap-1 rounded bg-panel2 px-1.5 py-0.5 text-[10px]">
+                                    <span key={entry} className="flex items-center gap-1 rounded bg-panel2 px-1.5 py-0.5 text-xs">
                                       {entry}
                                       <button type="button" onClick={() => onChange(values.filter((item) => item !== entry).join(', '))}>×</button>
                                     </span>
@@ -839,7 +839,7 @@ export default function TaskDetailPage() {
                     return items.length > 0 ? (
                       <div className="flex flex-wrap gap-1.5">
                         {items.map((label) => (
-                          <span key={label} className="rounded bg-panel2 px-1.5 py-0.5 text-[10px] text-muted">{label}</span>
+                          <span key={label} className="rounded bg-panel2 px-1.5 py-0.5 text-xs text-muted">{label}</span>
                         ))}
                       </div>
                     ) : null
@@ -849,7 +849,7 @@ export default function TaskDetailPage() {
                       {Object.entries(customDrafts).map(([name, value]) => {
                         const meta = fieldMetadata?.fields[name]
                         return (
-                          <label key={name} className="flex items-center gap-1.5 text-[10.5px] text-muted">
+                          <label key={name} className="flex items-center gap-1.5 text-xs text-muted">
                             <span className="w-24 truncate">{name}</span>
                             {meta?.allowed && meta.allowed.length > 0 ? (
                               <Select
@@ -896,10 +896,10 @@ export default function TaskDetailPage() {
               </div>
 
               <div className="rounded-lg border border-line bg-panel/40 p-3">
-                <h2 className="text-[11px] font-medium uppercase tracking-wider text-muted">
+                <h2 className="text-xs font-medium uppercase tracking-wider text-muted">
                   {t('task.info')}
                 </h2>
-                <dl className="mt-2 space-y-2 text-[12px]">
+                <dl className="mt-2 space-y-2 text-sm">
                   {workspaceName && (
                     <Meta
                       label={t('nav.workspace')}
@@ -939,10 +939,10 @@ export default function TaskDetailPage() {
               </div>
 
               <div className="rounded-lg border border-line bg-panel/40 p-3">
-                <h2 className="text-[11px] font-medium uppercase tracking-wider text-muted">
+                <h2 className="text-xs font-medium uppercase tracking-wider text-muted">
                   {t('task.relations')}
                 </h2>
-                <div className="mt-2 space-y-2 text-[12px]">
+                <div className="mt-2 space-y-2 text-sm">
                   <div className="flex items-center justify-between gap-3">
                     <span className="text-muted">{t('task.parent')}</span>
                     <Select
@@ -963,34 +963,34 @@ export default function TaskDetailPage() {
                   </div>
 
                   <div>
-                    <p className="text-[11px] text-muted">{t('task.subtasks')}</p>
+                    <p className="text-xs text-muted">{t('task.subtasks')}</p>
                     {(children?.items ?? []).map((child) => (
                       <Link
                         key={child.id}
                         to={`/tasks/${child.id}`}
-                        className="mt-1 block truncate text-[11.5px] text-accent2 hover:underline"
+                        className="mt-1 block truncate text-sm text-accent2 hover:underline"
                       >
                         {child.title}
                       </Link>
                     ))}
                     {(children?.items ?? []).length === 0 && (
-                      <p className="text-[11px] text-muted/60">{t('common.none')}</p>
+                      <p className="text-xs text-dim">{t('common.none')}</p>
                     )}
                   </div>
 
                   <div>
-                    <p className="text-[11px] text-muted">{t('task.dependsOn')}</p>
+                    <p className="text-xs text-muted">{t('task.dependsOn')}</p>
                     {(dependencies?.items ?? []).map((dep) => (
                       <div key={dep.id} className="mt-1 flex items-center justify-between gap-2">
                         <Link
                           to={`/tasks/${dep.id}`}
-                          className="min-w-0 flex-1 truncate text-[11.5px] text-accent2 hover:underline"
+                          className="min-w-0 flex-1 truncate text-sm text-accent2 hover:underline"
                         >
                           {dep.title}
                         </Link>
                         <button
                           onClick={() => removeDependency.mutate(dep.id)}
-                          className="text-[10px] text-muted hover:text-err"
+                          className="text-xs text-muted hover:text-err"
                         >
                           {t('common.remove')}
                         </button>
@@ -1026,8 +1026,8 @@ export default function TaskDetailPage() {
               </div>
 
               <div className="rounded-lg border border-line bg-panel/40 p-3">
-                <h2 className="text-[11px] font-medium uppercase tracking-wider text-muted">
-                  {t('task.attachments')} <span className="text-muted/60">{taskAttachments?.items.length ?? 0}</span>
+                <h2 className="text-xs font-medium uppercase tracking-wider text-muted">
+                  {t('task.attachments')} <span className="text-dim">{taskAttachments?.items.length ?? 0}</span>
                 </h2>
                 <div className="mt-2 space-y-2">
                   {(taskAttachments?.items ?? []).map((attachment) => (
@@ -1038,29 +1038,29 @@ export default function TaskDetailPage() {
                       rel="noreferrer"
                       className="flex items-center gap-2 rounded border border-line2/60 px-2 py-1.5 hover:text-fg"
                     >
-                      <span className="min-w-0 flex-1 truncate text-[12px]">{attachment.name}</span>
-                      <span className="text-[10px] text-muted">{attachment.author}</span>
+                      <span className="min-w-0 flex-1 truncate text-sm">{attachment.name}</span>
+                      <span className="text-xs text-muted">{attachment.author}</span>
                       <ExternalLink className="h-3 w-3 text-muted" />
                     </a>
                   ))}
                   {(taskAttachments?.items ?? []).length === 0 && (
-                    <p className="text-[11.5px] text-muted">{t('task.noAttachments')}</p>
+                    <p className="text-sm text-muted">{t('task.noAttachments')}</p>
                   )}
                 </div>
               </div>
 
               <div className="rounded-lg border border-line bg-panel/40 p-3">
-                <h2 className="text-[11px] font-medium uppercase tracking-wider text-muted">
+                <h2 className="text-xs font-medium uppercase tracking-wider text-muted">
                   {t('common.labels')}
                 </h2>
                 <div className="mt-2 flex flex-wrap gap-1">
                   {(task.labels ?? []).length === 0 && (
-                    <span className="text-[11.5px] text-muted">{t('common.none')}</span>
+                    <span className="text-sm text-muted">{t('common.none')}</span>
                   )}
                   {(task.labels ?? []).map((label) => (
                     <span
                       key={label}
-                      className={cn('rounded px-1.5 py-0.5 text-[10.5px]', 'bg-accent/10 text-accent2')}
+                      className={cn('rounded px-1.5 py-0.5 text-xs', 'bg-accent/10 text-accent2')}
                     >
                       {label}
                     </span>
@@ -1079,7 +1079,7 @@ function Meta({ label, value, mono }: { label: string; value: ReactNode; mono?: 
   return (
     <div className="flex justify-between gap-3">
       <dt className="text-muted">{label}</dt>
-      <dd className={cn('truncate text-right text-fg/90', mono && 'font-mono text-[11px]')}>{value}</dd>
+      <dd className={cn('truncate text-right text-fg/90', mono && 'font-mono text-xs')}>{value}</dd>
     </div>
   )
 }

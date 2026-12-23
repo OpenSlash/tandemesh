@@ -52,7 +52,7 @@ export function ChangesPanel({ conversationId, onHide }: { conversationId: strin
             className={cn('flex w-full items-center gap-2 px-3 py-[3px] text-left hover:bg-panel2', chosen?.path === path && 'bg-panel2 text-fg')}>
             <ChangeStatus status={status} className="w-5" />
             <span className="shrink-0 max-w-full truncate">{path.slice(slash)}</span>
-            <span className="min-w-0 flex-1 truncate text-[10.5px] text-muted">{path.slice(0, Math.max(0, slash - 1))}</span>
+            <span className="min-w-0 flex-1 truncate text-xs text-muted">{path.slice(0, Math.max(0, slash - 1))}</span>
           </button>
         )
       })}
@@ -65,7 +65,7 @@ export function ChangesPanel({ conversationId, onHide }: { conversationId: strin
   ) : (
     <>
       <DetailHeader path={chosen.path} onClose={close} />
-      <div className="min-h-0 flex-1 space-y-3 overflow-auto p-3 text-[12px] text-muted">
+      <div className="min-h-0 flex-1 space-y-3 overflow-auto p-3 text-sm text-muted">
         {error ? <p role="alert" className="text-err">{errorMessage(error)}</p>
           : isPlaceholderData ? <p role="status">{t('common.loading')}</p>
           : !patch?.staged && !patch?.unstaged ? <p>{t('directGit.missing')}</p>

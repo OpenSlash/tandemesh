@@ -101,28 +101,28 @@ export default function RunDetailPage() {
 
   return (
     <div className="mx-auto max-w-[1180px] px-6 py-5">
-      <Link to="/runs" className="inline-flex items-center gap-1 text-[12px] text-muted hover:text-fg">
+      <Link to="/runs" className="inline-flex items-center gap-1 text-sm text-muted hover:text-fg">
         <ArrowLeft className="h-3.5 w-3.5" /> {t('page.runs')}
       </Link>
 
       <div className="mt-3 flex items-start justify-between">
         <div className="min-w-0">
           <div className="flex items-center gap-3">
-            <h1 className="truncate text-[15px] font-medium text-fg">{run ? runTitle(run) : '…'}</h1>
+            <h1 className="truncate text-lg font-medium text-fg">{run ? runTitle(run) : '…'}</h1>
             {run && <StatusBadge status={run.status} />}
           </div>
-          <p className="mt-1 text-[12px] text-muted">
+          <p className="mt-1 text-sm text-muted">
             {run?.repo || t('runs.noRepository')} · {run?.branch || t('runs.noBranch')}
           </p>
           {automation && (
-            <p className="mt-1 flex items-center gap-1 text-[12px] text-muted">
+            <p className="mt-1 flex items-center gap-1 text-sm text-muted">
               <Zap aria-hidden className="h-3 w-3 shrink-0" /> <span className="truncate">{automation}</span>
             </p>
           )}
           {run?.taskId && (
             <Link
               to={`/tasks/${run.taskId}`}
-              className="mt-1 inline-block text-[11.5px] text-accent2 hover:underline"
+              className="mt-1 inline-block text-sm text-accent2 hover:underline"
             >
               {t('runs.taskLink')}
             </Link>
@@ -143,7 +143,7 @@ export default function RunDetailPage() {
                   createVariants.mutate()
                 }}
               >
-                <div className="text-[12px] text-muted">
+                <div className="text-sm text-muted">
                   {t('common.agent')}
                   <AgentChecklist
                     ids={['claude', 'codex', ...(agentsData?.items ?? []).map((a) => a.id)]}
@@ -152,7 +152,7 @@ export default function RunDetailPage() {
                   />
                 </div>
                 {createVariants.error && (
-                  <p className="text-[12px] text-err">{String(createVariants.error.message)}</p>
+                  <p className="text-sm text-err">{String(createVariants.error.message)}</p>
                 )}
                 <div className="flex justify-end gap-2">
                   <Button type="button" variant="ghost" onClick={() => setCompareOpen(false)}>
@@ -178,13 +178,13 @@ export default function RunDetailPage() {
         </div>
       </div>
 
-      {error && <p className="mt-4 text-[12px] text-err">{String(error.message)}</p>}
+      {error && <p className="mt-4 text-sm text-err">{String(error.message)}</p>}
 
       <div className="mt-5 grid grid-cols-[minmax(0,1fr)_280px] gap-5">
         <div className="min-w-0 space-y-4">
           {terminal && result && (
             <section className="rounded-lg border border-line bg-panel/40 p-3">
-              <h2 className="mb-1 text-[12px] font-medium text-fg">{t('runs.result')}</h2>
+              <h2 className="mb-1 text-sm font-medium text-fg">{t('runs.result')}</h2>
               <Markdown>{result}</Markdown>
               <div className="mt-1 flex justify-end">
                 <button
@@ -204,8 +204,8 @@ export default function RunDetailPage() {
           )}
           <section className="overflow-hidden rounded-lg border border-line">
             <header className="flex items-center justify-between border-b border-line bg-panel/60 px-3 py-2">
-              <span className="text-[12px] font-medium text-fg">{t('runs.timeline')}</span>
-              <span className="text-[11px] text-muted">{t('runs.timelineOrder')}</span>
+              <span className="text-sm font-medium text-fg">{t('runs.timeline')}</span>
+              <span className="text-xs text-muted">{t('runs.timelineOrder')}</span>
             </header>
             <RunTimeline events={events} live={!terminal} machineName={machineName} />
           </section>
@@ -213,10 +213,10 @@ export default function RunDetailPage() {
 
         <aside className="space-y-4">
           <div className="rounded-lg border border-line bg-panel/40 p-3">
-            <h2 className="text-[11px] font-medium uppercase tracking-wider text-muted">
+            <h2 className="text-xs font-medium uppercase tracking-wider text-muted">
               {t('runs.metaRun')}
             </h2>
-            <dl className="mt-2 space-y-2 text-[12px]">
+            <dl className="mt-2 space-y-2 text-sm">
               <Meta label={t('common.status')} value={run ? statusLabel(t, run.status) : '—'} />
               <Meta label={t('common.agent')} value={run?.agentId ? <AgentName id={run.agentId} /> : '—'} />
               <Meta
@@ -231,10 +231,10 @@ export default function RunDetailPage() {
 
           {(run?.inputTokens ?? 0) + (run?.outputTokens ?? 0) > 0 && (
             <div className="rounded-lg border border-line bg-panel/40 p-3">
-              <h2 className="text-[11px] font-medium uppercase tracking-wider text-muted">
+              <h2 className="text-xs font-medium uppercase tracking-wider text-muted">
                 {t('runs.usage')}
               </h2>
-              <dl className="mt-2 space-y-2 text-[12px]">
+              <dl className="mt-2 space-y-2 text-sm">
                 <Meta label={t('runs.model')} value={run?.model ?? '—'} />
                 <Meta label={t('runs.tokensIn')} value={String(run?.inputTokens ?? 0)} />
                 <Meta
@@ -252,10 +252,10 @@ export default function RunDetailPage() {
           )}
 
           <div className="rounded-lg border border-line bg-panel/40 p-3">
-            <h2 className="text-[11px] font-medium uppercase tracking-wider text-muted">
+            <h2 className="text-xs font-medium uppercase tracking-wider text-muted">
               {t('common.source')}
             </h2>
-            <dl className="mt-2 space-y-2 text-[12px]">
+            <dl className="mt-2 space-y-2 text-sm">
               <Meta label={t('meta.provider')} value={run ? <SourceName source={sourceOf(run.work)} /> : '—'} />
               <Meta
                 label={t(run?.work.type === 'pull_request' ? 'runs.prNumber' : run?.work.type === 'issue' ? 'runs.issueNumber' : 'meta.id')}
@@ -282,22 +282,22 @@ export default function RunDetailPage() {
 
           {run?.errorCode && (
             <div className="rounded-lg border border-err/30 bg-err/10 p-3">
-              <h2 className="text-[11px] font-medium uppercase tracking-wider text-err">
+              <h2 className="text-xs font-medium uppercase tracking-wider text-err">
                 {t('common.error')}
               </h2>
-              <p className="mt-1 font-mono text-[12px] text-err">{run.errorCode}</p>
-              {run.errorMessage && <p className="mt-1 text-[11px] text-err/80">{run.errorMessage}</p>}
+              <p className="mt-1 font-mono text-sm text-err">{run.errorCode}</p>
+              {run.errorMessage && <p className="mt-1 text-xs text-err/80">{run.errorMessage}</p>}
             </div>
           )}
 
           <div className="rounded-lg border border-line bg-panel/40 p-3">
-            <h2 className="text-[11px] font-medium uppercase tracking-wider text-muted">
+            <h2 className="text-xs font-medium uppercase tracking-wider text-muted">
               {t('runs.variants')}
             </h2>
             {run?.variantOf && (
               <Link
                 to={`/runs/${run.variantOf}`}
-                className="mt-1 block text-[11px] text-accent2 hover:underline"
+                className="mt-1 block text-xs text-accent2 hover:underline"
               >
                 {t('runs.originRun')}
               </Link>
@@ -309,7 +309,7 @@ export default function RunDetailPage() {
                   <Link
                     key={v.id}
                     to={`/runs/${v.id}`}
-                    className="flex items-center justify-between gap-2 rounded px-1 py-0.5 text-[12px] hover:bg-panel2"
+                    className="flex items-center justify-between gap-2 rounded px-1 py-0.5 text-sm hover:bg-panel2"
                   >
                     <span className="flex min-w-0 items-center gap-1.5 text-fg/90">
                       <AgentRuntimeIcon id={v.agentId} />
@@ -319,7 +319,7 @@ export default function RunDetailPage() {
                   </Link>
                 ))}
               {(!variants || variants.items.length <= 1) && (
-                <p className="text-[11.5px] text-muted">{t('runs.noVariants')}</p>
+                <p className="text-sm text-muted">{t('runs.noVariants')}</p>
               )}
             </div>
           </div>
@@ -333,7 +333,7 @@ function Meta({ label, value, mono }: { label: string; value: ReactNode; mono?: 
   return (
     <div className="flex justify-between gap-3">
       <dt className="text-muted">{label}</dt>
-      <dd className={cn('truncate text-right text-fg/90', mono && 'font-mono text-[11.5px]')}>{value}</dd>
+      <dd className={cn('truncate text-right text-fg/90', mono && 'font-mono text-sm')}>{value}</dd>
     </div>
   )
 }
