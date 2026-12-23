@@ -34,5 +34,6 @@ describe('acpName', () => {
   it('keeps the agent name for its own settings', () => {
     expect(acpName(setting({ category: '_fast', name: 'Fast mode' }), t)).toBe('Fast mode')
     expect(acpName(setting({ id: 'collab' }), t)).toBe('collab')
+    expect(acpName(setting({ category: '__proto__', name: 'Odd' }), t)).toBe('Odd')
   })
 })
