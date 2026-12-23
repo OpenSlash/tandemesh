@@ -31,10 +31,11 @@ export function TerminalSplitMenu({
           size="sm"
           variant="ghost"
           title={t('terminal.splitHint')}
+          aria-label={t('terminal.split')}
           aria-pressed={Boolean(splitId)}
           className={splitId ? 'bg-panel2 text-fg' : undefined}
         >
-          <Rows2 className="h-3 w-3" /> {t('terminal.split')}
+          <Rows2 className="h-3 w-3" /> <span className="hidden @[48rem]/term:inline">{t('terminal.split')}</span>
         </Button>
       )}
     >

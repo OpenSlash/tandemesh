@@ -17,7 +17,7 @@ export function DirectChanges(props: Props) {
       <DialogTrigger asChild>
         <Button size="sm" variant="ghost" title={t('directGit.title')} aria-label={t('directGit.title')}>
           <GitCompare className="h-3.5 w-3.5" />
-          <span className="hidden xl:inline">{t('directGit.title')}</span>
+          <span className="hidden @[48rem]/term:inline">{t('directGit.title')}</span>
         </Button>
       </DialogTrigger>
       <DialogContent title={t('directGit.title')} description={t('directGit.shared')} className="w-[1080px]">

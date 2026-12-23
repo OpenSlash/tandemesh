@@ -119,7 +119,7 @@ function WorkspaceConversations() {
   const [createOpen, setCreateOpen] = useState(false)
   // What the new-item dialog starts: a conversation or a terminal.
   const [createKind, setCreateKind] = useState<'conversation' | 'terminal'>('conversation')
-  // What shows beside a conversation: its folder's changes, files or shell.
+  // What shows beside a conversation: its folder's changes, files or shell. A terminal has the files only.
   const [chosenSide, setSide] = useState<'' | 'changes' | 'files' | 'terminal'>('')
   // Dragged widths of the side panels, kept per kind on this device.
   const sideRef = useRef<HTMLDivElement>(null)
@@ -181,9 +181,6 @@ function WorkspaceConversations() {
     refetchInterval: 5000,
   })
   const selectedConversation = conversations.find((conversation) => conversation.id === selected)
-  // A conversation without a folder has no files to show.
-  const side = chosenSide === 'files' && !selectedConversation?.cwd ? '' : chosenSide
-  const sideTerminal = side === 'terminal'
   // One opened by a link may be older than what is loaded.
   const missing = selected !== '' && !selected.startsWith(TERMINAL) && !selectedConversation
   useEffect(() => {
@@ -260,6 +257,10 @@ function WorkspaceConversations() {
   })
   const liveHosts = liveData?.items ?? []
   const allTerminals = terminalData?.items ?? []
+  // Without a folder there are no files to show.
+  const shownFolder = (selectedTerminalId ? allTerminals.find((terminal) => terminal.id === selectedTerminalId) : selectedConversation)?.cwd
+  const side = chosenSide === 'files' ? (shownFolder ? chosenSide : '') : selectedConversation ? chosenSide : ''
+  const sideTerminal = side === 'terminal'
   const shownTabs = tabs.flatMap((key): DirectTab[] => {
     if (key.startsWith(TERMINAL)) {
       const terminal = allTerminals.find((item) => TERMINAL + item.id === key)
@@ -783,7 +784,10 @@ function WorkspaceConversations() {
       <section ref={sectionRef} className="@container/section flex min-h-0 min-w-0 flex-1">
         {/* One flat list, so a terminal moves between the halves, or behind another
             view, without being built again: that replays all its output. */}
-        <div className={cn('flex min-w-0 flex-1 flex-col', !selectedTerminalId && 'hidden')}>
+        <div className={cn(
+          'min-w-0 flex-1 flex-col',
+          !selectedTerminalId ? 'hidden' : side ? 'hidden min-w-[320px] @[40rem]/section:flex' : 'flex',
+        )}>
           {aliveTerminals.map((id) => {
             const top = id === selectedTerminalId
             const shown = top || id === split
@@ -804,8 +808,15 @@ function WorkspaceConversations() {
                     setSelected(TERMINAL + terminal.id)
                   }}
                   onHide={shown && !top ? () => setSplit(selectedTerminalId, '') : undefined}
-                  actions={top && openTerminal && (
-                    <TerminalSplitMenu
+                  actions={top && <>
+                    {shownFolder && (
+                      <Button size="sm" variant="ghost" aria-pressed={side === 'files'} aria-label={t('files.title')} title={t(side ? 'files.hide' : 'files.title')}
+                        className={side ? 'bg-panel2 text-fg' : undefined} onClick={() => setSide(side ? '' : 'files')}>
+                        <FolderTree className="h-3.5 w-3.5" />
+                        <span className="hidden @[48rem]/term:inline">{t('files.title')}</span>
+                      </Button>
+                    )}
+                    {openTerminal && <TerminalSplitMenu
                       others={terminals.filter((terminal) => terminal.id !== selectedTerminalId)}
                       splitId={split}
                       describe={(terminal) => ({
@@ -814,8 +825,8 @@ function WorkspaceConversations() {
                       })}
                       onNew={() => void splitNew(openTerminal)}
                       onPick={(other) => setSplit(selectedTerminalId, other)}
-                    />
-                  )}
+                    />}
+                  </>}
                 />
               </div>
             )
@@ -824,71 +835,70 @@ function WorkspaceConversations() {
         {selectedTerminalId ? null : selectedConversation && !transcriptFresh ? (
           <div className="flex h-full flex-1 items-center justify-center text-sm text-muted">{t('common.loading')}</div>
         ) : selectedConversation ? (
-          <>
-            {/* Wide enough that its header buttons never slide under the side panel,
-                which covers it where there is no room for both. */}
-            <div className={cn('min-w-[320px] flex-1 overflow-hidden', side && 'hidden @[40rem]/section:block')}>
-              <LiveSessionChat
-                key={`${selectedConversation.id}-${selectedHostOnline ? selectedConversation.hostId : 'stopped'}`}
-                draftKey={selectedConversation.id}
-                hostId={selectedHostOnline ? selectedConversation.hostId : undefined}
-                name={selectedConversation.title}
-                runtime={selectedConversation.runtimeId}
-                initialMessages={transcript?.messages ?? []}
-                initialQueue={pendingInput}
-                resuming={resuming}
-                onResume={(text) => void resumeConversation(selectedConversation, text)}
-                pickFiles={conversationMachine && isLocalHost(conversationMachine) ? () => pickFiles(selectedConversation.cwd) : undefined}
-                onTurnEnd={() => refreshFolder(qc, selectedConversation.id)}
-                headerActions={
-                  <>
-                    {([
-                      ['changes', GitCompare, 'directGit.title', 'directGit.hide'],
-                      ...(selectedConversation.cwd ? [['files', FolderTree, 'files.title', 'files.hide'] as const] : []),
-                      ['terminal', SquareTerminal, 'live.sideTerminal', 'terminal.hide'],
-                    ] as const).map(([kind, Icon, label, hide]) => (
-                      <Button key={kind} size="sm" variant="ghost" aria-pressed={side === kind} aria-label={t(label)} title={t(side === kind ? hide : label)}
-                        className={side === kind ? 'bg-panel2 text-fg' : undefined} onClick={() => setSide(side === kind ? '' : kind)}>
-                        <Icon className="h-3.5 w-3.5" />
-                        <span className="hidden xl:inline">{t(label)}</span>
-                      </Button>
-                    ))}
-                  </>
-                }
-              />
-            </div>
-            {side && (
-              <div ref={sideRef} style={sideWidth[side] ? { width: sideWidth[side] } : undefined}
-                // A remembered width gives way in a smaller window instead of running off it.
-                className={cn('flex min-w-[280px] grow @[40rem]/section:grow-0', !sideWidth[side] && (sideTerminal ? 'w-1/2' : 'w-[55%]'))}>
-                <ResizeHandle edge="left" className="hidden @[40rem]/section:block" label={t('live.resizeSide')}
-                  measure={() => sideRef.current?.getBoundingClientRect().width ?? 0} onResize={resizeSide} />
-                <div className="min-w-0 flex-1">
-                  {sideTerminal ? (
-                    // The conversation's folder on its machine; a direct terminal in
-                    // the same place is the same shell.
-                    <TerminalPanel
-                      key={selectedConversation.id}
-                      workspaceId={workspaceId}
-                      machineId={selectedConversation.machineId}
-                      cwd={selectedConversation.cwd ?? ''}
-                      fill
-                      onTerminal={() => void refetchTerminals()}
-                      onHide={() => setSide('')}
-                    />
-                  ) : side === 'changes' ? (
-                    <ChangesPanel key={selectedConversation.id} conversationId={selectedConversation.id} onHide={() => setSide('')} />
-                  ) : selectedConversation.cwd ? (
-                    <FilesPanel key={selectedConversation.id} conversationId={selectedConversation.id} cwd={selectedConversation.cwd} onHide={() => setSide('')} />
-                  ) : null}
-                </div>
-              </div>
-            )}
-          </>
+          // Wide enough that its header buttons never slide under the side panel,
+          // which covers it where there is no room for both.
+          <div className={cn('min-w-[320px] flex-1 overflow-hidden', side && 'hidden @[40rem]/section:block')}>
+            <LiveSessionChat
+              key={`${selectedConversation.id}-${selectedHostOnline ? selectedConversation.hostId : 'stopped'}`}
+              draftKey={selectedConversation.id}
+              hostId={selectedHostOnline ? selectedConversation.hostId : undefined}
+              name={selectedConversation.title}
+              runtime={selectedConversation.runtimeId}
+              initialMessages={transcript?.messages ?? []}
+              initialQueue={pendingInput}
+              resuming={resuming}
+              onResume={(text) => void resumeConversation(selectedConversation, text)}
+              pickFiles={conversationMachine && isLocalHost(conversationMachine) ? () => pickFiles(selectedConversation.cwd) : undefined}
+              onTurnEnd={() => refreshFolder(qc, 'conversations', selectedConversation.id)}
+              headerActions={
+                <>
+                  {([
+                    ['changes', GitCompare, 'directGit.title', 'directGit.hide'],
+                    ...(selectedConversation.cwd ? [['files', FolderTree, 'files.title', 'files.hide'] as const] : []),
+                    ['terminal', SquareTerminal, 'live.sideTerminal', 'terminal.hide'],
+                  ] as const).map(([kind, Icon, label, hide]) => (
+                    <Button key={kind} size="sm" variant="ghost" aria-pressed={side === kind} aria-label={t(label)} title={t(side === kind ? hide : label)}
+                      className={side === kind ? 'bg-panel2 text-fg' : undefined} onClick={() => setSide(side === kind ? '' : kind)}>
+                      <Icon className="h-3.5 w-3.5" />
+                      <span className="hidden xl:inline">{t(label)}</span>
+                    </Button>
+                  ))}
+                </>
+              }
+            />
+          </div>
         ) : (
           <div className="flex h-full flex-1 flex-col items-center justify-center gap-2 text-muted">
             <MessageSquare className="h-7 w-7 opacity-30" />
             <p className="text-base">{t('live.selectConversation')}</p>
+          </div>
+        )}
+        {side && (
+          <div ref={sideRef} style={sideWidth[side] ? { width: sideWidth[side] } : undefined}
+            // A remembered width gives way in a smaller window instead of running off it.
+            className={cn('flex min-w-[280px] grow @[40rem]/section:grow-0', !sideWidth[side] && (sideTerminal ? 'w-1/2' : 'w-[55%]'))}>
+            <ResizeHandle edge="left" className="hidden @[40rem]/section:block" label={t('live.resizeSide')}
+              measure={() => sideRef.current?.getBoundingClientRect().width ?? 0} onResize={resizeSide} />
+            <div className="min-w-0 flex-1">
+              {side === 'files' ? (
+                <FilesPanel key={selected} source={selectedTerminalId ? 'terminal-sessions' : 'conversations'} id={selectedTerminalId || selected}
+                  cwd={shownFolder ?? ''} onHide={() => setSide('')} />
+              ) : !selectedConversation ? null : sideTerminal ? (
+                // The conversation's folder on its machine; a direct terminal in
+                // the same place is the same shell.
+                <TerminalPanel
+                  key={selectedConversation.id}
+                  workspaceId={workspaceId}
+                  machineId={selectedConversation.machineId}
+                  cwd={selectedConversation.cwd ?? ''}
+                  fill
+                  onTerminal={() => void refetchTerminals()}
+                  onHide={() => setSide('')}
+                />
+              ) : (
+                <ChangesPanel key={selectedConversation.id} conversationId={selectedConversation.id} onHide={() => setSide('')} />
+              )}
+            </div>
           </div>
         )}
       </section>

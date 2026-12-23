@@ -152,6 +152,10 @@ a narrow window the panel covers the conversation.
 Changed files are marked, and both **Files** and **Changes** read the folder again when the agent
 finishes a turn.
 
+A terminal has **Files** too. It shows the folder the terminal was opened in and does not follow
+`cd`; use its refresh button to read the folder again. A terminal opened without choosing a folder
+has none.
+
 Shells outlive agentd. A restart, an upgrade, agentd crashing or the desktop app relaunching
 to install an update leaves them running, with the programs in them; when agentd is back, the
 terminal carries on and shows what was printed meanwhile. With an updated plane and
