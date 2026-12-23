@@ -12,6 +12,10 @@ The app pairs with a Tandemesh plane using a one-time code generated in
 tandemesh://pair?host=http://192.168.1.10:8080&code=ABCD-EFGH
 ```
 
+Android reads the QR code with ZXing (`TandemeshScanner.kt`) rather than
+`react-native-camera-kit`, whose Google ML Kit reports usage to Google; iOS uses the
+library and HarmonyOS the system scanner.
+
 The plane token is kept in the Keychain (iOS), Keystore (Android) or HUKS-backed
 secure storage (HarmonyOS); see `src/lib/session.ts`.
 

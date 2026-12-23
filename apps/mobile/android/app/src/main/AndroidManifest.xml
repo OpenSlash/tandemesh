@@ -31,5 +31,9 @@
             <data android:scheme="tandemesh" android:host="pair" />
         </intent-filter>
       </activity>
+      <activity
+        android:name=".ScannerActivity"
+        android:exported="false"
+        android:theme="@style/zxing_CaptureTheme" />
     </application>
 </manifest>

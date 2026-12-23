@@ -1,8 +1,8 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Alert, PermissionsAndroid, Platform, Pressable, StyleSheet, Text, TurboModuleRegistry, View } from 'react-native'
 import { Modal } from '../components/Modal'
+import { PairingCamera } from '../components/PairingCamera'
 import type { TurboModule } from 'react-native'
-import { Camera, CameraType } from 'react-native-camera-kit'
 import { exchangePairing, parsePairingLink, type PairingHost } from './api'
 import { defaultDeviceName } from './device'
 import { isNetworkError, userFacingError } from './errors'
@@ -119,24 +119,25 @@ export function PairingProvider({ initialHost, initialCode, onPaired, children }
 
   const openScanner = async () => {
     setScanError('')
-    if ((Platform.OS as string) === 'harmony') {
-      // react-native-camera-kit has no HarmonyOS port; the system scanner stands in.
-      const scanner = TurboModuleRegistry.get<{ scan(): Promise<string> } & TurboModule>('TandemeshScanner')
-      try {
-        const value = (await scanner?.scan()) ?? ''
-        scanLock.current = false
-        if (value) onReadCode({ codeStringValue: value })
-      } catch (cause) {
-        setScanError(cause instanceof Error && cause.message ? cause.message : t('pair.cameraFailed'))
-      }
-      return
-    }
     if (Platform.OS === 'android') {
       const granted = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.CAMERA)
       if (granted !== PermissionsAndroid.RESULTS.GRANTED) {
         setScanError(t('pair.cameraDenied'))
         return
       }
+    }
+    if (Platform.OS !== 'ios') {
+      // react-native-camera-kit serves iOS only: it has no HarmonyOS port, and on Android it
+      // reports usage to Google. HarmonyOS has a system scanner that takes no prompt.
+      const scanner = TurboModuleRegistry.get<{ scan(prompt?: string): Promise<string> } & TurboModule>('TandemeshScanner')
+      try {
+        const value = (await (Platform.OS === 'android' ? scanner?.scan(t('pair.scanTitle')) : scanner?.scan())) ?? ''
+        scanLock.current = false
+        if (value) onReadCode({ codeStringValue: value })
+      } catch (cause) {
+        setScanError(cause instanceof Error && cause.message ? cause.message : t('pair.cameraFailed'))
+      }
+      return
     }
     scanLock.current = false
     setScanLocked(false)
@@ -186,15 +187,7 @@ export function PairingProvider({ initialHost, initialCode, onPaired, children }
       {children}
       <Modal visible={scanning} animationType="slide" onRequestClose={() => setScanning(false)}>
         <View style={styles.scannerRoot}>
-          <Camera
-            style={StyleSheet.absoluteFill}
-            cameraType={CameraType.Back}
-            scanBarcode
-            scanThrottleDelay={500}
-            allowedBarcodeTypes={['qr']}
-            onReadCode={onReadCode}
-            onError={(event) => setScanError(event.nativeEvent.errorMessage || t('pair.cameraFailed'))}
-          />
+          <PairingCamera onReadCode={onReadCode} onError={(message) => setScanError(message || t('pair.cameraFailed'))} />
           <View pointerEvents="none" style={styles.scanFrame} />
           <View style={styles.scannerOverlay} pointerEvents="box-none">
             <Text style={styles.scannerTitle}>{t('pair.scanTitle')}</Text>

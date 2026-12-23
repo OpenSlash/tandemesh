@@ -1,6 +1,7 @@
 # Builds the Android app, with its built-in Tailscale node, as an APK. Runs on
 # changes to the mobile app and is called by release.yml for a v* tag, which
-# attaches the APK to the release. A release build is signed with the upload key
+# attaches the APK to the release. Run by hand with a version, it builds a signed
+# APK for an app store without making a release. A release build is signed with the upload key
 # from the TANDEMESH_ANDROID_* secrets; other builds without them fall back to
 # the debug key and are for testing only.
 name: Android
@@ -20,6 +21,10 @@ on:
   pull_request:
     paths: *paths
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Version for a store build (vX.Y.Z), signed with the upload key. Empty for a test build.
+        type: string
   workflow_call:
     inputs:
       tag:
