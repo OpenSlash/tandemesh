@@ -4,6 +4,7 @@ import { GitBranch, GitCompare, RefreshCw } from 'lucide-react'
 import { api, type ChangesSource } from '../lib/api'
 import { errorMessage } from '../lib/errors'
 import { useI18n } from '../lib/i18n'
+import { cn } from '../lib/utils'
 import { Button } from './ui/button'
 import { Dialog, DialogContent, DialogTrigger } from './ui/dialog'
 
@@ -86,6 +87,16 @@ function ChangesBrowser({ source, id }: Props) {
         )}
       </>}
     </div>
+  )
+}
+
+/** Git's status letters for a file, coloured by what happened to it. */
+export function ChangeStatus({ status, className }: { status: string; className?: string }) {
+  const { t } = useI18n()
+  const untracked = status === '??'
+  return (
+    <span className={cn('shrink-0 font-mono text-[11px]', untracked ? 'text-ok' : status.includes('D') ? 'text-err' : 'text-warn', className)}
+      title={untracked ? t('directGit.new') : undefined}>{status.replace('.', '')}</span>
   )
 }
 

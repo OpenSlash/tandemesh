@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useMemo, useState } from 'react'
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { ChevronDown, ChevronRight, File, Folder, FolderOpen, Loader2 } from 'lucide-react'
 import { api, type FileNode } from '../lib/api'
 import { ApiError, errorMessage } from '../lib/errors'
 import { useI18n } from '../lib/i18n'
 import { cn } from '../lib/utils'
+import { ChangeStatus } from './direct-changes'
 import { Markdown } from './markdown'
 import { DetailHeader, SidePanel } from './side-panel'
 
@@ -16,6 +17,12 @@ const queryOptions = {
   refetchOnReconnect: false,
 }
 
+/** Reads a conversation's folder again: its files, and what changed in it. */
+export function refreshFolder(client: QueryClient, conversationId: string) {
+  void client.invalidateQueries({ queryKey: ['direct-changes', 'conversations', conversationId] })
+  void client.invalidateQueries({ queryKey: ['conversation-files', conversationId] })
+}
+
 /**
  * A read-only view of a conversation's working folder on its machine:
  * folders open one level at a time and a chosen file previews.
@@ -25,6 +32,20 @@ export function FilesPanel({ conversationId, cwd, onHide }: { conversationId: st
   const client = useQueryClient()
   const [open, setOpen] = useState<Set<string>>(() => new Set())
   const [file, setFile] = useState('')
+  // Marks only decorate the tree, so it does not wait for them or show their error.
+  const { data: changes } = useQuery({
+    queryKey: ['direct-changes', 'conversations', conversationId, ''],
+    queryFn: ({ signal }) => api.directChanges('conversations', conversationId, '', signal),
+    ...queryOptions,
+  })
+  const marks = useMemo(() => {
+    const byPath = new Map<string, string>()
+    for (const { path, status } of changes?.files ?? []) {
+      byPath.set(path, status)
+      for (let cut = path.lastIndexOf('/'); cut > 0; cut = path.lastIndexOf('/', cut - 1)) byPath.set(path.slice(0, cut), '•')
+    }
+    return byPath
+  }, [changes])
   const toggle = (path: string) =>
     setOpen((current) => {
       const next = new Set(current)
@@ -33,10 +54,10 @@ export function FilesPanel({ conversationId, cwd, onHide }: { conversationId: st
     })
   return (
     <SidePanel title={t('files.title')} subtitle={cwd} hideLabel={t('files.hide')} onHide={onHide}
-      onRefresh={() => void client.invalidateQueries({ queryKey: ['conversation-files', conversationId] })}
+      onRefresh={() => refreshFolder(client, conversationId)}
       list={
         <div role="tree" aria-label={t('files.title')}>
-          <FolderEntries conversationId={conversationId} path="" depth={0} open={open} toggle={toggle} file={file} select={setFile} />
+          <FolderEntries conversationId={conversationId} path="" depth={0} open={open} toggle={toggle} file={file} select={setFile} marks={marks} />
         </div>
       }
       detail={file && <FilePreview conversationId={conversationId} path={file} onClose={() => setFile('')} />}
@@ -52,9 +73,11 @@ type TreeProps = {
   toggle: (path: string) => void
   file: string
   select: (path: string) => void
+  /** What changed since the last commit, by path; a folder's is a dot. */
+  marks: Map<string, string>
 }
 
-function FolderEntries({ conversationId, path, depth, open, toggle, file, select }: TreeProps) {
+function FolderEntries({ conversationId, path, depth, open, toggle, file, select, marks }: TreeProps) {
   const { t } = useI18n()
   const { data, error, isPending } = useQuery({
     queryKey: ['conversation-files', conversationId, 'dir', path],
@@ -70,7 +93,7 @@ function FolderEntries({ conversationId, path, depth, open, toggle, file, select
   return (
     <>
       {data.entries.map((node) => (
-        <Entry key={node.path} node={node} {...{ conversationId, depth, open, toggle, file, select }} />
+        <Entry key={node.path} node={node} {...{ conversationId, depth, open, toggle, file, select, marks }} />
       ))}
       {data.truncated && <div style={indent} className="py-1 text-warn">{t('files.truncated')}</div>}
     </>
@@ -79,6 +102,7 @@ function FolderEntries({ conversationId, path, depth, open, toggle, file, select
 
 function Entry({ node, ...props }: Omit<TreeProps, 'path'> & { node: FileNode }) {
   const expanded = node.dir && props.open.has(node.path)
+  const mark = props.marks.get(node.path)
   const chosen = !node.dir && props.file === node.path
   const Icon = node.dir ? (expanded ? FolderOpen : Folder) : File
   const Chevron = expanded ? ChevronDown : ChevronRight
@@ -97,6 +121,7 @@ function Entry({ node, ...props }: Omit<TreeProps, 'path'> & { node: FileNode })
         {node.dir ? <Chevron className="h-3 w-3 shrink-0 text-muted" /> : <span className="w-3 shrink-0" />}
         <Icon className={cn('h-3.5 w-3.5 shrink-0', node.dir ? 'text-accent2' : 'text-muted')} />
         <span className="min-w-0 flex-1 truncate">{node.name}</span>
+        {mark && <ChangeStatus status={mark} />}
         {!node.dir && <span className="shrink-0 text-[10.5px] text-muted">{formatSize(node.size)}</span>}
       </button>
       {expanded && <FolderEntries {...props} path={node.path} depth={props.depth + 1} />}

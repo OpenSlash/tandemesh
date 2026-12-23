@@ -159,6 +159,7 @@ export function LiveSessionChat({
   onResume,
   pickFiles,
   headerActions,
+  onTurnEnd,
 }: {
   /** The running session; without one the transcript is shown read only. */
   hostId?: string
@@ -176,6 +177,8 @@ export function LiveSessionChat({
   pickFiles?: () => Promise<string[]>
   /** Buttons at the end of the header. */
   headerActions?: ReactNode
+  /** The agent finished a turn, so its folder may have changed. */
+  onTurnEnd?: () => void
 }) {
   const { t } = useI18n()
   const [connected, setConnected] = useState(false)
@@ -204,6 +207,9 @@ export function LiveSessionChat({
   const [models, setModels] = useState<ModelOption[]>([])
   const [permissionMode, setPermissionMode] = useState('')
   const [sandboxMode, setSandboxMode] = useState('')
+
+  const turnEnded = useRef(onTurnEnd)
+  turnEnded.current = onTurnEnd
 
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight })
@@ -297,6 +303,7 @@ export function LiveSessionChat({
       if (msg.type === 'turn-end') {
         setRequests([])
         setWorking(false)
+        turnEnded.current?.()
         return
       }
       if (msg.type === 'activity') {
