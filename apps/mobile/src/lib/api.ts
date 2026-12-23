@@ -248,6 +248,8 @@ export interface SessionMessage {
   role: string
   kind: string
   text: string
+  /** Pairs a tool with its result; missing on older messages. */
+  toolCallId?: string
   ts: number
 }
 

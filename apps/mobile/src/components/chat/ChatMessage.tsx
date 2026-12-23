@@ -1,4 +1,5 @@
 import { readActivity } from '../../lib/directActivity'
+import { readPlan } from '../../lib/messages'
 import { memo, useMemo, useState } from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
 import { Bot, ShieldQuestion } from 'lucide-react-native'
@@ -16,6 +17,8 @@ export interface ChatItem {
   role: 'user' | 'assistant' | 'system' | 'permission'
   kind: 'text' | 'thinking' | 'activity' | 'tool' | 'plan' | 'command' | 'permission' | 'error'
   text: string
+  /** On a tool: the status it ended with, once it has. */
+  outcome?: string
 }
 
 // The width of the avatar and its gap: entries that belong to the agent's
@@ -49,12 +52,18 @@ export const ChatMessage = memo(function ChatMessageView({ item }: { item: ChatI
   if (item.kind === 'tool') {
     return (
       <View style={styles.card}>
-        <Text style={styles.cardLabel}>{t('live.toolLabel')}</Text>
+        <Text style={styles.cardLabel}>
+          {t('live.toolLabel')}
+          {item.outcome === 'completed' && ` · ${t('activity.completed')}`}
+          {item.outcome === 'failed' && <Text style={styles.failed}> · {t('activity.failed')}</Text>}
+        </Text>
         <Text selectable style={styles.toolText}>{item.text}</Text>
       </View>
     )
   }
   if (item.kind === 'plan') {
+    const steps = readPlan(item.text)
+    if (steps) return <PlanCard steps={steps} />
     return (
       <View style={[styles.card, styles.plan]}>
         <Markdown text={item.text} />
@@ -85,23 +94,11 @@ function Activity({ text }: { text: string }) {
   const { t } = useI18n()
   const { colors } = useTheme()
   const styles = useMemo(() => makeStyles(colors), [colors])
-  const [open, setOpen] = useState(false)
   const activity = readActivity(text)
   if (!activity) return null
   const source = activity.source === 'acp' ? 'ACP' : activity.source === 'codex' ? 'Codex' : 'Native'
   const label = `${t(`activity.${activity.kind}`)} · ${source}`
-  if (activity.kind === 'plan') {
-    const steps = activity.steps ?? []
-    if (!steps.length) return null
-    return (
-      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} style={styles.card} onPress={() => setOpen(value => !value)}>
-        <Text style={styles.cardLabel}>{open ? '▾' : '▸'} {label} · {steps.filter(step => step.status === 'completed').length}/{steps.length}</Text>
-        {open && steps.map((step, i) => (
-          <Text key={i} style={styles.toolText}>{t(`activity.${step.status}`)} · {step.text}</Text>
-        ))}
-      </Pressable>
-    )
-  }
+  if (activity.kind === 'plan') return <PlanCard steps={activity.steps ?? []} source={source} />
   return (
     <View style={styles.card}>
       <Text style={styles.cardLabel}>{label}</Text>
@@ -110,6 +107,26 @@ function Activity({ text }: { text: string }) {
         {activity.exitCode !== undefined && ` · ${t('activity.exit')} ${activity.exitCode}`}
       </Text>
     </View>
+  )
+}
+
+type Step = NonNullable<Extract<NonNullable<ReturnType<typeof readActivity>>, { kind: 'plan' }>['steps']>[number]
+
+/** An agent's plan: how far it is, and its steps once opened. */
+function PlanCard({ steps, source }: { steps: Step[]; source?: string }) {
+  const { t } = useI18n()
+  const { colors } = useTheme()
+  const styles = useMemo(() => makeStyles(colors), [colors])
+  const [open, setOpen] = useState(false)
+  if (!steps.length) return null
+  const done = steps.filter(step => step.status === 'completed').length
+  return (
+    <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} style={styles.card} onPress={() => setOpen(value => !value)}>
+      <Text style={styles.cardLabel}>{open ? '▾' : '▸'} {t('activity.plan')}{source ? ` · ${source}` : ''} · {done}/{steps.length}</Text>
+      {open && steps.map((step, i) => (
+        <Text key={i} style={styles.toolText}>{t(`activity.${step.status}`)} · {step.text}</Text>
+      ))}
+    </Pressable>
   )
 }
 
@@ -172,6 +189,7 @@ const makeStyles = (c: ThemeColors) =>
       paddingVertical: 7,
     },
     cardLabel: { color: c.muted, fontSize: 9, textTransform: 'uppercase', letterSpacing: 1, marginBottom: 3 },
+    failed: { color: c.err },
     toolText: { color: c.muted, fontSize: 11, fontFamily: MONO },
     plan: { backgroundColor: 'transparent' },
     error: { borderColor: tint(c.err, 0.35), backgroundColor: tint(c.err, 0.1) },

@@ -1,4 +1,4 @@
-import { DirectActivity } from './direct-activity'
+import { DirectActivity, PlanSteps } from './direct-activity'
 import { useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -13,18 +13,10 @@ import {
   TerminalSquare,
 } from 'lucide-react'
 import { useI18n, formatTime } from '../lib/i18n'
+import { readPlan, type TranscriptEntry } from '../lib/transcript'
 import { Button } from './ui/button'
 import { cn } from '../lib/utils'
 import { Textarea } from './ui/textarea'
-
-export type TranscriptEntry = {
-  id: string
-  role: 'user' | 'assistant' | 'system' | 'permission'
-  kind: string
-  text: string
-  ts?: number
-  runId?: string
-}
 
 type TranscriptBlocksProps = {
   messages: TranscriptEntry[]
@@ -77,7 +69,6 @@ export function TranscriptBlocks({
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-2">
       {messages.map((message, index) => {
         const key = messageKey(message, index)
-        const previous = messages[index - 1]
         if (message.kind === 'turn-start' || message.kind === 'turn-end') {
           return null
         }
@@ -155,13 +146,9 @@ export function TranscriptBlocks({
           const space = message.text.indexOf(' ')
           const tool = space > 0 ? message.text.slice(0, space) : message.text
           const args = space > 0 ? message.text.slice(space + 1) : ''
-          // A tool reports progress before its final result; the last one says how it ended.
-          let result: typeof message | null = null
-          for (let j = index + 1; messages[j]?.kind === 'result' && messages[j].runId === message.runId; j++) result = messages[j]
-          const resultText = result?.text ?? ''
-          const divider = resultText.indexOf(': ')
-          const resultStatus = divider >= 0 ? resultText.slice(0, divider) : resultText
-          const resultOutput = divider >= 0 ? resultText.slice(divider + 2) : ''
+          const result = message.result
+          const resultStatus = result?.status ?? ''
+          const resultOutput = result?.output ?? ''
           const statusClass = /fail|error|denied/i.test(resultStatus) ? 'text-err' : 'text-ok'
           return (
             <details key={key} className="group ml-10 rounded-lg border border-line bg-panel/30">
@@ -186,11 +173,6 @@ export function TranscriptBlocks({
             </details>
           )
         }
-        if (message.kind === 'result') {
-          let j = index - 1
-          while (messages[j]?.kind === 'result' && messages[j].runId === message.runId) j--
-          if (messages[j]?.kind === 'tool' && messages[j].runId === message.runId) return null
-        }
         if (message.kind === 'error') {
           return (
             <div key={key} className="ml-10 whitespace-pre-wrap rounded-lg border border-err/30 bg-err/10 px-3 py-2 text-sm text-err">
@@ -207,6 +189,8 @@ export function TranscriptBlocks({
           )
         }
         if (message.kind === 'plan') {
+          const steps = readPlan(message.text)
+          if (steps) return <PlanSteps key={key} steps={steps} className="ml-10" />
           return (
             <pre key={key} className="ml-10 overflow-x-auto whitespace-pre-wrap rounded-lg border border-line bg-panel/40 px-3 py-2 text-sm text-fg/80">
               {message.text}

@@ -60,7 +60,9 @@ type sharedMessage struct {
 	Role string `json:"role"`
 	Kind string `json:"kind"`
 	Text string `json:"text"`
-	TS   int64  `json:"ts"`
+	// ToolCallID pairs a tool with its result.
+	ToolCallID string `json:"toolCallId,omitempty"`
+	TS         int64  `json:"ts"`
 }
 
 // getSharedSession is the unauthenticated read-only share endpoint.
@@ -85,13 +87,23 @@ func (s *Server) getSharedSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := make([]sharedMessage, 0, len(page.Messages))
+	plans := map[string]int{}
 	for _, message := range page.Messages {
 		text := message.Text
+		// Visitors are not told which run a message is from, so each run's
+		// plan is brought up to date here.
+		if message.Kind == "plan" {
+			if at, ok := plans[message.RunID]; ok {
+				out[at].Text = text
+				continue
+			}
+			plans[message.RunID] = len(out)
+		}
 		if message.Kind == "tool" || message.Kind == "result" {
 			text = strings.TrimSpace(text)
 		}
 		out = append(out, sharedMessage{
-			Role: message.Role, Kind: message.Kind, Text: text, TS: message.TS,
+			Role: message.Role, Kind: message.Kind, Text: text, ToolCallID: message.ToolCallID, TS: message.TS,
 		})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{

@@ -1,10 +1,10 @@
 import { useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import ReactMarkdown from 'react-markdown'
-import remarkGfm from 'remark-gfm'
 import { Loader2, Lock } from 'lucide-react'
+import { TranscriptBlocks } from '../components/transcript'
 import { api } from '../lib/api'
 import { useI18n } from '../lib/i18n'
+import { transcriptEntries } from '../lib/transcript'
 
 export default function SharedSessionPage() {
   const { t } = useI18n()
@@ -14,7 +14,7 @@ export default function SharedSessionPage() {
     queryFn: () => api.sharedSession(token),
     retry: false,
   })
-  const messages = data?.messages ?? []
+  const messages = transcriptEntries(data?.messages ?? []).filter((entry) => entry.kind !== 'status')
 
   return (
     <div className="mx-auto flex min-h-screen max-w-[860px] flex-col gap-4 px-4 py-6">
@@ -37,31 +37,7 @@ export default function SharedSessionPage() {
         </div>
       )}
 
-      <div className="flex flex-col gap-4">
-        {messages.map((message, index) => {
-          if (message.kind === 'tool' || message.kind === 'result') {
-            return (
-              <div key={message.id ?? index} className="ml-8 rounded border border-line bg-panel/30 px-2 py-1 font-mono text-xs text-muted">
-                {message.text}
-              </div>
-            )
-          }
-          if (message.role === 'user') {
-            return (
-              <div key={message.id ?? index} className="flex justify-end">
-                <div className="max-w-[78%] whitespace-pre-wrap rounded-2xl bg-panel2 px-4 py-2.5 text-base text-fg">
-                  {message.text}
-                </div>
-              </div>
-            )
-          }
-          return (
-            <div key={message.id ?? index} className="text-base leading-relaxed text-fg [&_code]:rounded [&_code]:bg-panel2 [&_code]:px-1 [&_code]:py-0.5 [&_pre]:overflow-x-auto [&_pre]:rounded [&_pre]:border [&_pre]:border-line [&_pre]:bg-bg [&_pre]:p-2">
-              <ReactMarkdown remarkPlugins={[remarkGfm]}>{message.text}</ReactMarkdown>
-            </div>
-          )
-        })}
-      </div>
+      {data && <TranscriptBlocks messages={messages} />}
     </div>
   )
 }

@@ -754,6 +754,7 @@ CREATE TABLE IF NOT EXISTS session_messages (
     role          TEXT NOT NULL,
     kind          TEXT NOT NULL DEFAULT 'text',
     text          TEXT NOT NULL DEFAULT '',
+    tool_call_id  TEXT NOT NULL DEFAULT '',
     created_at_ms INTEGER NOT NULL
 );
 

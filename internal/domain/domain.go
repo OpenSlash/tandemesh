@@ -1244,13 +1244,16 @@ type AgentSession struct {
 
 // SessionMessage is one durable message in an agent conversation.
 type SessionMessage struct {
-	ID        string    `json:"id"`
-	SessionID string    `json:"sessionId"`
-	RunID     string    `json:"runId,omitempty"`
-	Role      string    `json:"role"`
-	Kind      string    `json:"kind"`
-	Text      string    `json:"text"`
-	CreatedAt time.Time `json:"createdAt"`
+	ID        string `json:"id"`
+	SessionID string `json:"sessionId"`
+	RunID     string `json:"runId,omitempty"`
+	Role      string `json:"role"`
+	Kind      string `json:"kind"`
+	Text      string `json:"text"`
+	// ToolCallID pairs a tool call with its result: calls made at once end
+	// in any order.
+	ToolCallID string    `json:"toolCallId,omitempty"`
+	CreatedAt  time.Time `json:"createdAt"`
 }
 
 // TerminalSession is a live pseudo-terminal attached to a workspace session.
