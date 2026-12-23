@@ -1,14 +1,16 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { directSelection } from '../lib/directSelection'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
-import { Archive, Folder, FolderTree, GitCompare, MessageSquare, Plus, Power, Search, SquareTerminal, Trash2 } from 'lucide-react'
+import { Archive, Folder, FolderTree, GitCompare, MessageSquare, PencilLine, Plus, Power, Search, SquareTerminal, Trash2, X } from 'lucide-react'
 import { api, type Conversation, type DirectTransport, type Machine, type DirectoryListing, type TerminalSession } from '../lib/api'
 import { useWorkspace } from '../lib/workspace'
 import { useI18n, formatDateTime } from '../lib/i18n'
 import { cn } from '../lib/utils'
 import { Button } from '../components/ui/button'
 import { confirmAction } from '../components/ui/ask'
+import { ContextMenu, menuRow } from '../components/ui/menu'
+import { RenameInput } from '../components/ui/rename-input'
 import { terminalCLIs } from '../lib/terminal-launch'
 import { Picker } from '../components/ui/select'
 import { Input } from '../components/ui/input'
@@ -101,6 +103,9 @@ function WorkspaceConversations() {
       return params
     }, { replace: true })
   }, [linked, setSearchParams])
+  // The item whose name is being edited, and the one right-clicked.
+  const [renaming, setRenaming] = useState('')
+  const [menu, setMenu] = useState<{ key: string; x: number; y: number } | null>(null)
   const [query, setQuery] = useState('')
   const [machineFilter, setMachineFilter] = useState('all')
   const [createOpen, setCreateOpen] = useState(false)
@@ -195,7 +200,7 @@ function WorkspaceConversations() {
   const numbers = useMemo(() => terminalNumbers(terminals), [terminals])
   const withNumber = (name: string, id: string) => (numbers.has(id) ? `${name} ${numbers.get(id)}` : name)
   const terminalName = (terminal: TerminalSession) =>
-    withNumber(mainProgramStatus(terminal.programStatus)?.app || terminal.shell || t('terminal.title'), terminal.id)
+    terminal.name || withNumber(mainProgramStatus(terminal.programStatus)?.app || terminal.shell || t('terminal.title'), terminal.id)
   const openTerminal = terminals.find((terminal) => terminal.id === selectedTerminalId)
   const split = openTerminal ? (terminals.find((terminal) => terminal.id === splits[selectedTerminalId])?.id ?? '') : ''
   const recentTerminals = useRef<string[]>([])
@@ -231,7 +236,7 @@ function WorkspaceConversations() {
         .filter((terminal) => machineFilter === 'all' || terminal.machineId === machineFilter)
         .filter((terminal) => {
           const text = query.trim().toLowerCase()
-          return !text || `${terminal.shell} ${terminal.cwd ?? ''}`.toLowerCase().includes(text)
+          return !text || `${terminal.name ?? ''} ${terminal.shell} ${terminal.cwd ?? ''}`.toLowerCase().includes(text)
         })
         .sort((a, b) => (b.lastSeenAt ?? b.createdAt).localeCompare(a.lastSeenAt ?? a.createdAt))
         .slice(0, 20),
@@ -259,7 +264,7 @@ function WorkspaceConversations() {
         key,
         icon: <SquareTerminal className="h-3.5 w-3.5 shrink-0" />,
         // The folder's own name: a longer path would push the number out of the tab.
-        name: withNumber(program?.app || (terminal.cwd ? terminal.cwd.split(/[\\/]/).filter(Boolean).at(-1) || terminal.cwd : terminal.shell || t('terminal.title')), terminal.id),
+        name: terminal.name || withNumber(program?.app || (terminal.cwd ? terminal.cwd.split(/[\\/]/).filter(Boolean).at(-1) || terminal.cwd : terminal.shell || t('terminal.title')), terminal.id),
         hint: [machines.find((machine) => machine.id === terminal.machineId)?.name, terminal.cwd].filter(Boolean).join(' · '),
         dot: tone ?? (open ? 'bg-ok' : 'bg-muted/40'),
         state: open && program && program.state !== 'idle' ? t(`terminal.program.${program.state}`) : t(open ? 'status.running' : 'live.closed'),
@@ -505,6 +510,40 @@ function WorkspaceConversations() {
     }
   }
 
+  const deleteConversation = async (conversation: Conversation) => {
+    if (await confirmAction({ action: t('common.delete'), message: t('live.deleteConfirm'), danger: true })) {
+      await closeConversation({ ...conversation, status: 'closed' })
+    }
+  }
+  const endTerminal = async (terminal: TerminalSession) => {
+    if (await confirmAction({ action: t('terminal.close'), message: t('flow.end'), danger: true })) await closeTerminal(terminal)
+  }
+  const openMenu = (event: MouseEvent, key: string) => {
+    // In the field being edited, the system's own menu has paste.
+    if (event.target instanceof HTMLInputElement) return
+    event.preventDefault()
+    setMenu({ key, x: event.clientX, y: event.clientY })
+  }
+  const renamed = async (key: string, name: string | null) => {
+    try {
+      if (name !== null && key.startsWith(TERMINAL)) {
+        await api.renameTerminal(key.slice(TERMINAL.length), name)
+        await refetchTerminals()
+      } else if (name) {
+        await api.renameConversation(key, name)
+        await refetch()
+      }
+    } catch (error) {
+      setActionError(errorMessage(error))
+    } finally {
+      setRenaming((current) => (current === key ? '' : current))
+    }
+  }
+  const menuTerminal = menu ? allTerminals.find((terminal) => TERMINAL + terminal.id === menu.key) : undefined
+  const menuConversation = menu ? conversations.find((conversation) => conversation.id === menu.key) : undefined
+  const menuRunning = menuConversation && menuConversation.status !== 'closed' &&
+    (menuConversation.online ?? Boolean(menuConversation.hostId && liveHosts.some((host) => host.id === menuConversation.hostId)))
+
   const resumeConversation = async (conversation: Conversation, text?: string) => {
     setResuming(true)
     if (text) setPendingInput([text])
@@ -570,8 +609,40 @@ function WorkspaceConversations() {
     </p>
   )
 
+  const danger = cn(menuRow, 'text-err hover:text-err')
   return (
     <div className="flex h-full min-h-0">
+      {menu && (menuTerminal || menuConversation) && (
+        <ContextMenu at={menu} onClose={() => setMenu(null)}>
+          <button type="button" role="menuitem" className={menuRow} onClick={() => setRenaming(menu.key)}>
+            <PencilLine className="h-3.5 w-3.5 shrink-0" /> {t('live.rename')}
+          </button>
+          {tabbed && (
+            <button type="button" role="menuitem" title={t('live.closeTab')} className={menuRow} onClick={() => closeTab(menu.key)}>
+              <X className="h-3.5 w-3.5 shrink-0" /> {t('live.closeThisTab')}
+            </button>
+          )}
+          {tabbed && shownTabs.length > 1 && (
+            <button type="button" role="menuitem" className={menuRow} onClick={() => { setTabs([menu.key]); setSelected(menu.key) }}>
+              <X className="h-3.5 w-3.5 shrink-0" /> {t('live.closeOtherTabs')}
+            </button>
+          )}
+          {menuTerminal && (menuTerminal.status === 'running' || menuTerminal.status === 'pending') && (
+            <button type="button" role="menuitem" className={danger} onClick={() => void endTerminal(menuTerminal)}>
+              <Power className="h-3.5 w-3.5 shrink-0" /> {t('terminal.close')}
+            </button>
+          )}
+          {menuConversation && (menuRunning ? (
+            <button type="button" role="menuitem" className={danger} onClick={() => void stopConversation(menuConversation)}>
+              <Power className="h-3.5 w-3.5 shrink-0" /> {t('live.stop')}
+            </button>
+          ) : (
+            <button type="button" role="menuitem" className={danger} onClick={() => void deleteConversation(menuConversation)}>
+              <Trash2 className="h-3.5 w-3.5 shrink-0" /> {t('live.deleteConversation')}
+            </button>
+          ))}
+        </ContextMenu>
+      )}
       {!tabbed && <aside className="flex w-[300px] shrink-0 flex-col border-r border-line">
         <div className="flex items-start justify-between gap-2 px-4 pb-2 pt-4">
           <div>
@@ -625,10 +696,13 @@ function WorkspaceConversations() {
                   const activity = online ? conversation.activity : undefined
                   const work = workStates.get(conversation.id)
                   const state = work && work in stateTone ? work : activity
+                  const editing = renaming === conversation.id
+                  const Row = editing ? 'div' : 'button'
                   return (
-                    <button
+                    <Row
                       key={conversation.id}
                       onClick={() => setSelected(conversation.id)}
+                      onContextMenu={(event: MouseEvent) => openMenu(event, conversation.id)}
                       className={cn(
                         'group mb-0.5 flex w-full items-start gap-2 rounded-md px-2 py-2 text-left',
                         selected === conversation.id ? 'bg-panel2 text-fg' : 'text-muted hover:bg-panel2/50 hover:text-fg',
@@ -641,7 +715,9 @@ function WorkspaceConversations() {
                       />
                       <span className="min-w-0 flex-1">
                         <span className="flex items-center gap-1.5">
-                          <span className="truncate text-sm">{conversation.title}</span>
+                          {editing
+                            ? <RenameInput value={conversation.title} label={t('live.rename')} onDone={(name) => void renamed(conversation.id, name)} />
+                            : <span className="truncate text-sm" onDoubleClick={() => setRenaming(conversation.id)}>{conversation.title}</span>}
                           <span
                             title={online ? t('live.online') : conversation.status === 'closed' ? t('live.closed') : t('live.offlineStatus')}
                             className={cn(
@@ -672,15 +748,18 @@ function WorkspaceConversations() {
                       >
                         <Trash2 className="h-3 w-3" />
                       </span>
-                    </button>
+                    </Row>
                   )
                 })}
                 {groupTerminals.map((terminal) => {
                   const program = mainProgramStatus(terminal.programStatus)
+                  const editing = renaming === TERMINAL + terminal.id
+                  const Row = editing ? 'div' : 'button'
                   return (
-                    <button
+                    <Row
                       key={terminal.id}
                       onClick={() => setSelected(TERMINAL + terminal.id)}
+                      onContextMenu={(event: MouseEvent) => openMenu(event, TERMINAL + terminal.id)}
                       className={cn(
                         'group mb-0.5 flex w-full items-start gap-2 rounded-md px-2 py-2 text-left',
                         selectedTerminalId === terminal.id ? 'bg-panel2 text-fg' : 'text-muted hover:bg-panel2/50 hover:text-fg',
@@ -689,7 +768,9 @@ function WorkspaceConversations() {
                       <SquareTerminal className="mt-0.5 h-3.5 w-3.5 shrink-0 text-fg/80" />
                       <span className="min-w-0 flex-1">
                         <span className="flex items-center gap-1.5">
-                          <span className="truncate text-sm">{terminalName(terminal)}</span>
+                          {editing
+                            ? <RenameInput value={terminalName(terminal)} label={t('live.rename')} onDone={(name) => void renamed(TERMINAL + terminal.id, name)} />
+                            : <span className="truncate text-sm" onDoubleClick={() => setRenaming(TERMINAL + terminal.id)}>{terminalName(terminal)}</span>}
                           <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', terminal.status === 'running' ? 'bg-ok' : 'bg-muted/40')} />
                         </span>
                         <span className="mt-0.5 flex items-center gap-1 truncate text-xs text-muted" title={terminal.cwd || undefined}>
@@ -719,7 +800,7 @@ function WorkspaceConversations() {
                       >
                         <Trash2 className="h-3 w-3" />
                       </span>
-                    </button>
+                    </Row>
                   )
                 })}
               </div>
@@ -741,7 +822,7 @@ function WorkspaceConversations() {
                   >
                     <SquareTerminal className="mt-0.5 h-3.5 w-3.5 shrink-0 opacity-60" />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm">{terminal.cwd ? shortPath(terminal.cwd) : t('live.defaultFolder')}</span>
+                      <span className="block truncate text-sm">{terminal.name || (terminal.cwd ? shortPath(terminal.cwd) : t('live.defaultFolder'))}</span>
                       <span className="mt-0.5 block truncate text-xs text-dim">
                         {machine?.name ?? terminal.machineId} · {formatDateTime(terminal.lastSeenAt ?? terminal.createdAt)}
                       </span>
@@ -771,6 +852,10 @@ function WorkspaceConversations() {
           selected={selected}
           onSelect={setSelected}
           onClose={closeTab}
+          onMenu={openMenu}
+          renaming={renaming}
+          onRename={setRenaming}
+          onRenamed={(key, name) => void renamed(key, name)}
           others={otherTabs}
           onConversation={newConversation}
           onTerminal={newTerminal}

@@ -361,7 +361,11 @@ export function TerminalPanel({
   }
   // Only an ended terminal is reopened, so no shell is left running unseen.
   const reopen = useMutation({
-    mutationFn: () => api.createTerminalSession(target),
+    mutationFn: async () => {
+      // Read again: it may have been renamed since it ended.
+      const name = terminal ? (await api.terminalSession(terminal.id).catch(() => terminal)).name : undefined
+      return api.createTerminalSession({ ...target, name })
+    },
     onSuccess: (t) => {
       lastSeq.current = 0
       setHasOutput(false)

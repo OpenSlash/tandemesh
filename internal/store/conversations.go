@@ -302,6 +302,15 @@ func (s *Store) CloseConversation(ctx context.Context, id string) error {
 	return err
 }
 
+// RenameConversation changes a conversation's title. Its activity time stays,
+// so the list keeps its order.
+func (s *Store) RenameConversation(ctx context.Context, id, title string) error {
+	if _, err := s.db.ExecContext(ctx, `UPDATE agent_conversations SET title = ? WHERE id = ?`, title, id); err != nil {
+		return fmt.Errorf("rename conversation: %w", err)
+	}
+	return nil
+}
+
 // AppendConversationMessage persists one transcript entry.
 // AssignTurnToLatestUserMessage tags the prompt that opened the current turn.
 func (s *Store) AssignTurnToLatestUserMessage(ctx context.Context, conversationID, turnID string) error {

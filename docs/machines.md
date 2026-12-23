@@ -333,8 +333,13 @@ Direct lists your conversations and terminals at the left. To have them as tabs
 above the page instead, choose **Settings → General → Direct layout → Tabs on top**;
 the choice applies to this device. Closing a tab only puts it away: the conversation
 or shell keeps running. **+** starts a new conversation or terminal and lists those
-without a tab, to open them again. Deleting a conversation needs the list layout. In the desktop app ⌘1 to ⌘9 (Ctrl on
+without a tab, to open them again. In the desktop app ⌘1 to ⌘9 (Ctrl on
 Windows) switch between tabs. Terminals in the same folder are numbered.
+
+Right-click a tab or a list entry to rename it, end the shell, or stop or delete the
+conversation; double-clicking the name also renames it. **Enter** saves and **Esc**
+cancels. A name you give a terminal shows on your other browsers and desktop windows too,
+and stays when you reopen it; clear it to go back to the automatic one.
 
 **Split** shows a second
 terminal below the open one: a new shell on the same machine and in the same
