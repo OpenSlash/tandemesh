@@ -189,6 +189,88 @@ func (s *Service) Ship(ctx context.Context, dir, message string) (Status, error)
 	return s.Inspect(ctx, dir)
 }
 
+// PublishedBranch is the branch dir has checked out when it is already on
+// origin, as far as the last fetch or push from this machine knows. The
+// remote's default branch does not count: nobody publishes work by it.
+func (s *Service) PublishedBranch(ctx context.Context, dir string) string {
+	out, err := s.run(ctx, dir, "symbolic-ref", "--quiet", "--short", "HEAD")
+	if err != nil {
+		return ""
+	}
+	branch := strings.TrimSpace(out)
+	if _, err := s.run(ctx, dir, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/"+branch); err != nil {
+		return ""
+	}
+	if out, err := s.run(ctx, dir, "symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"); err == nil &&
+		strings.TrimSpace(out) == "refs/remotes/origin/"+branch {
+		return ""
+	}
+	return branch
+}
+
+// Unpushed tells whether dir has changes or commits that origin's copy of
+// branch lacks.
+func (s *Service) Unpushed(ctx context.Context, dir, branch string) (bool, error) {
+	out, err := s.run(ctx, dir, "status", "--porcelain")
+	if err != nil {
+		return false, err
+	}
+	if strings.TrimSpace(out) != "" {
+		return true, nil
+	}
+	out, err = s.run(ctx, dir, "rev-list", "--count", "refs/remotes/origin/"+branch+"..HEAD")
+	if err != nil {
+		return false, err
+	}
+	return strings.TrimSpace(out) != "0", nil
+}
+
+// PushUpdate commits what is left and pushes it to branch, which is already
+// published, so its pull request shows it. It never forces. A pull request
+// that is merged or closed gets nothing more; where its state cannot be read,
+// as on a platform without a command line tool here, the branch is pushed.
+func (s *Service) PushUpdate(ctx context.Context, dir, branch, message string) (Status, PRState, error) {
+	out, err := s.run(ctx, dir, "symbolic-ref", "--quiet", "--short", "HEAD")
+	if current := strings.TrimSpace(out); err != nil || current != branch {
+		return Status{}, PRState{}, fmt.Errorf("the worktree is no longer on branch %s, so nothing was pushed", branch)
+	}
+	if err := s.checkPublished(ctx, dir, branch); err != nil {
+		return Status{}, PRState{}, err
+	}
+	pr, err := s.PRStatus(ctx, dir)
+	if err != nil {
+		pr = PRState{}
+	}
+	switch strings.ToLower(pr.State) {
+	case "merged", "closed", "declined", "superseded":
+		return Status{}, pr, fmt.Errorf("the pull request is already %s, so the changes stay in the worktree: %s", strings.ToLower(pr.State), pr.URL)
+	}
+	status, err := s.Ship(ctx, dir, message)
+	return status, pr, err
+}
+
+// checkPublished asks origin itself, since what this machine last fetched may
+// be old: branch must still be there, or pushing would bring back one that
+// was deleted, and must not be the default branch.
+func (s *Service) checkPublished(ctx context.Context, dir, branch string) error {
+	out, err := s.run(ctx, dir, "ls-remote", "--symref", "origin", "HEAD", "refs/heads/"+branch)
+	if err != nil {
+		return fmt.Errorf("read origin: %w", err)
+	}
+	exists := false
+	for _, line := range strings.Split(out, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "ref: refs/heads/"+branch+"\tHEAD" {
+			return fmt.Errorf("%s is the default branch, so nothing was pushed", branch)
+		}
+		exists = exists || strings.HasSuffix(line, "\trefs/heads/"+branch)
+	}
+	if !exists {
+		return fmt.Errorf("branch %s is no longer on origin, so the changes stay in the worktree", branch)
+	}
+	return nil
+}
+
 // CreatePR opens a draft pull request for the current branch with gh, glab
 // or the Bitbucket API. Drafts keep the decision to review and merge with a
 // person: Tandemesh never merges.
@@ -372,7 +454,9 @@ func (s *Service) bitbucketPRStatus(ctx context.Context, dir string) (PRState, e
 		return PRState{}, fmt.Errorf("Bitbucket MR requires BITBUCKET_USERNAME and BITBUCKET_APP_PASSWORD")
 	}
 	query := fmt.Sprintf(`source.branch.name="%s"`, status.Branch)
-	endpoint := strings.TrimRight(s.BitbucketAPI, "/") + "/repositories/" + workspace + "/" + repo + "/pullrequests?q=" + url.QueryEscape(query)
+	endpoint := strings.TrimRight(s.BitbucketAPI, "/") + "/repositories/" + workspace + "/" + repo + "/pullrequests?q=" + url.QueryEscape(query) +
+		// Bitbucket lists only open ones unless asked.
+		"&state=OPEN&state=MERGED&state=DECLINED&state=SUPERSEDED"
 	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	req.SetBasicAuth(s.BitbucketUser, s.BitbucketPass)
 	client := &http.Client{Timeout: 60 * time.Second}
@@ -400,6 +484,12 @@ func (s *Service) bitbucketPRStatus(ctx context.Context, dir string) (PRState, e
 		return PRState{}, fmt.Errorf("no Bitbucket pull request for %s", status.Branch)
 	}
 	pr := result.Values[0]
+	for _, v := range result.Values {
+		if strings.EqualFold(v.State, "open") {
+			pr = v
+			break
+		}
+	}
 	return PRState{URL: pr.Links.HTML.Href, State: strings.ToLower(pr.State), Title: pr.Title}, nil
 }
 

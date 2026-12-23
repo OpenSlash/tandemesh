@@ -229,6 +229,7 @@ func (s *Server) runFinished(ctx context.Context, run *domain.Run, status domain
 	} else {
 		s.noticeRunDone(ctx, run)
 		s.runSucceeded(ctx, run)
+		s.pushSentBack(ctx, run)
 	}
 }
 

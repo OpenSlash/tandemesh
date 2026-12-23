@@ -224,6 +224,10 @@ func (s *Server) groupPublished(ctx context.Context, job *domain.GitJob, status,
 				s.notifyGroupUnpublished(ctx, gr)
 			}
 		}
+		// An older group's push says nothing about a newer one's failure.
+		if status == "succeeded" && gr.PublishError == "" && gr.ID == runs[0].ID {
+			s.closeUnpublished(ctx, gr.TaskID)
+		}
 		if err := s.store.UpdateGroupRun(ctx, gr); err != nil {
 			s.log.Warn("save published group run", "groupRun", gr.ID, "err", err)
 		}

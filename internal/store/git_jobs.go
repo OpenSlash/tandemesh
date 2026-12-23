@@ -10,12 +10,16 @@ import (
 	"github.com/OpenSlash/tandemesh/internal/domain"
 )
 
-// CreateGitJob queues a remote git operation for a session worktree.
+// CreateGitJob queues a git operation on a machine. A session has one at a
+// time: while one waits, it is returned instead.
 func (s *Store) CreateGitJob(ctx context.Context, job *domain.GitJob) (*domain.GitJob, error) {
-	row := s.db.QueryRowContext(ctx, `SELECT id, session_id, worktree_id, machine_id, path, action, message, status, result_json, error, created_at_ms, updated_at_ms, completed_at_ms
-		FROM git_jobs WHERE session_id = ? AND status = 'pending' LIMIT 1`, job.SessionID)
-	if existing, err := scanGitJob(row); err == nil && existing != nil {
-		return existing, nil
+	// Jobs for a task's work have no session and are not each other's.
+	if job.SessionID != "" {
+		row := s.db.QueryRowContext(ctx, `SELECT id, session_id, worktree_id, machine_id, path, action, message, status, result_json, error, created_at_ms, updated_at_ms, completed_at_ms, branch
+			FROM git_jobs WHERE session_id = ? AND status = 'pending' LIMIT 1`, job.SessionID)
+		if existing, err := scanGitJob(row); err == nil && existing != nil {
+			return existing, nil
+		}
 	}
 	if job.ID == "" {
 		job.ID = "git_" + ulid.Make().String()
@@ -24,10 +28,10 @@ func (s *Store) CreateGitJob(ctx context.Context, job *domain.GitJob) (*domain.G
 	job.Status = "pending"
 	job.CreatedAt, job.UpdatedAt = now, now
 	_, err := s.db.ExecContext(ctx, `INSERT INTO git_jobs
-		(id, session_id, worktree_id, machine_id, path, action, message, status, result_json, error, created_at_ms, updated_at_ms, completed_at_ms)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,NULL)`,
+		(id, session_id, worktree_id, machine_id, path, action, message, status, result_json, error, created_at_ms, updated_at_ms, completed_at_ms, branch)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,NULL,?)`,
 		job.ID, job.SessionID, job.WorktreeID, job.MachineID, job.Path, job.Action, job.Message,
-		job.Status, "", "", ms(job.CreatedAt), ms(job.UpdatedAt))
+		job.Status, "", "", ms(job.CreatedAt), ms(job.UpdatedAt), job.Branch)
 	if err != nil {
 		return nil, err
 	}
@@ -36,7 +40,7 @@ func (s *Store) CreateGitJob(ctx context.Context, job *domain.GitJob) (*domain.G
 
 // GetGitJob returns one git job or nil.
 func (s *Store) GetGitJob(ctx context.Context, id string) (*domain.GitJob, error) {
-	row := s.db.QueryRowContext(ctx, `SELECT id, session_id, worktree_id, machine_id, path, action, message, status, result_json, error, created_at_ms, updated_at_ms, completed_at_ms
+	row := s.db.QueryRowContext(ctx, `SELECT id, session_id, worktree_id, machine_id, path, action, message, status, result_json, error, created_at_ms, updated_at_ms, completed_at_ms, branch
 		FROM git_jobs WHERE id = ?`, id)
 	return scanGitJob(row)
 }
@@ -46,7 +50,7 @@ func (s *Store) PendingGitJobs(ctx context.Context, machineID string, limit int)
 	if limit <= 0 || limit > 100 {
 		limit = 20
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT id, session_id, worktree_id, machine_id, path, action, message, status, result_json, error, created_at_ms, updated_at_ms, completed_at_ms
+	rows, err := s.db.QueryContext(ctx, `SELECT id, session_id, worktree_id, machine_id, path, action, message, status, result_json, error, created_at_ms, updated_at_ms, completed_at_ms, branch
 		FROM git_jobs WHERE status = 'pending' AND machine_id = ? ORDER BY created_at_ms LIMIT ?`, machineID, limit)
 	if err != nil {
 		return nil, err
@@ -79,7 +83,7 @@ func scanGitJob(sc interface{ Scan(...any) error }) (*domain.GitJob, error) {
 		completed sql.NullInt64
 	)
 	if err := sc.Scan(&job.ID, &job.SessionID, &job.WorktreeID, &job.MachineID, &job.Path, &job.Action,
-		&job.Message, &job.Status, &job.ResultJSON, &job.Error, &created, &updated, &completed); err != nil {
+		&job.Message, &job.Status, &job.ResultJSON, &job.Error, &created, &updated, &completed, &job.Branch); err != nil {
 		if err == sql.ErrNoRows {
 			return nil, nil
 		}

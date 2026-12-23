@@ -27,6 +27,7 @@ import (
 	"github.com/OpenSlash/tandemesh/internal/agent"
 	"github.com/OpenSlash/tandemesh/internal/config"
 	"github.com/OpenSlash/tandemesh/internal/domain"
+	"github.com/OpenSlash/tandemesh/internal/gitops"
 	"github.com/OpenSlash/tandemesh/internal/plugin"
 	"github.com/OpenSlash/tandemesh/internal/ptyhost"
 	"github.com/OpenSlash/tandemesh/internal/skills"
@@ -680,6 +681,15 @@ func execute(ctx context.Context, out sink, r *run, runner agent.Runner, workdir
 		})
 	}
 
+	published := ""
+	repo := gitops.New()
+	if mgr != nil {
+		repo.Git = mgr.Git
+	}
+	if !inPlace && r.Repo != "" {
+		published = repo.PublishedBranch(ctx, runDir)
+	}
+
 	prompt := r.Prompt
 	skillDir, removeSkills := runSkillDir(runDir, r.ID)
 	defer removeSkills()
@@ -762,6 +772,17 @@ func execute(ctx context.Context, out sink, r *run, runner agent.Runner, workdir
 		if diff, truncated := captureDiff(ctx, runDir, r.Base); diff != "" {
 			out.Event(ctx, r.ID, r.Fence, "workspace.diff", map[string]any{
 				"diff": diff, "truncated": truncated,
+			})
+		}
+	}
+	// The plane decides whether changes to a branch that was already out
+	// go to it too; see pushSentBack.
+	if published != "" {
+		if unpushed, err := repo.Unpushed(ctx, runDir, published); err != nil {
+			log.Warn("compare with the published branch", "run", r.ID, "err", err)
+		} else {
+			out.Event(ctx, r.ID, r.Fence, "workspace.published", map[string]any{
+				"branch": published, "path": runDir, "unpushed": unpushed,
 			})
 		}
 	}

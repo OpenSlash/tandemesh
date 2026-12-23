@@ -115,7 +115,7 @@ func TestPrepareSessionReusesWorktree(t *testing.T) {
 		t.Fatalf("prepare session: %v", err)
 	}
 	second, err := m.PrepareSession(context.Background(), Request{
-		RunID: "ses_01ABCDEF", Repo: source, Base: "main",
+		RunID: "ses_01ABCDEF", Repo: source, Base: "main", Branch: "tandemesh/later-run",
 	})
 	if err != nil {
 		t.Fatalf("prepare session again: %v", err)
