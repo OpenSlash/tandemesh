@@ -50,6 +50,11 @@ func (s *Store) MarkWorktreeReady(ctx context.Context, runID, path, branch strin
 		VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
 		ON CONFLICT(run_id) DO UPDATE SET path = excluded.path, branch = excluded.branch, status = 'ready', updated_at_ms = excluded.updated_at_ms`,
 		id, run.WorkspaceID, run.TaskID, runID, run.Repo, path, branch, run.Base, run.Base, "ready", ms(now), ms(now))
+	if err != nil || branch == "" {
+		return err
+	}
+	// A run that goes on in an earlier worktree works on that one's branch.
+	_, err = s.db.ExecContext(ctx, `UPDATE runs SET branch = ? WHERE id = ?`, branch, runID)
 	return err
 }
 

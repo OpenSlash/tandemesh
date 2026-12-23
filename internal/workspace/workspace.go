@@ -179,6 +179,11 @@ func (m *Manager) PrepareSession(ctx context.Context, req Request) (*Workspace, 
 				return nil, fmt.Errorf("take over %s: %w: %s", base, err, strings.TrimSpace(out))
 			}
 		}
+		// The checkout stays on the branch of the session's first run,
+		// whatever name this run came with.
+		if out, err := m.git(ctx, dir, "symbolic-ref", "--quiet", "--short", "HEAD"); err == nil {
+			branch = strings.TrimSpace(out)
+		}
 		return &Workspace{Dir: dir, Branch: branch, Repo: cache}, nil
 	}
 	if err := m.removeWorktree(ctx, cache, dir); err != nil {
