@@ -235,6 +235,9 @@ type RuntimeStatus struct {
 	// LoadSession is whether the agent declared it can continue an earlier
 	// session, so interrupted runs resume; absent when not probed.
 	LoadSession *bool `json:"loadSession,omitempty"`
+	// SignedIn is whether the agent's CLI says it is signed in; absent when
+	// the CLI cannot tell.
+	SignedIn *bool `json:"signedIn,omitempty"`
 }
 
 // Machine job kinds. Jobs are queued by the plane and executed by the host.

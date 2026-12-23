@@ -1,15 +1,17 @@
 import { Link, NavLink, Outlet } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, Info, Monitor, Palette, Server, Settings2, Smartphone, UserRound } from 'lucide-react'
+import { ArrowLeft, Info, Monitor, Palette, Server, Settings2, SlidersHorizontal, Smartphone, UserRound } from 'lucide-react'
 import { api } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { cn } from '../lib/utils'
 import { DesktopTitleBar, isDesktopRuntime } from '../components/app-topbar'
+import { systemAlertsSupported } from '../components/work-overview'
 
 const groups = [
   {
     labelKey: 'settings.group.preferences',
     items: [
+      { to: '/settings/general', labelKey: 'settings.general', icon: SlidersHorizontal },
       { to: '/settings/appearance', labelKey: 'settings.appearance', icon: Palette },
       { to: '/settings/account', labelKey: 'settings.account', icon: UserRound },
       { to: '/settings/plane', labelKey: 'settings.plane', icon: Server },
@@ -52,6 +54,7 @@ export default function SettingsLayout() {
                 </p>
                 {group.items
                   .filter((item) => item.to !== '/settings/plane' || isDesktopRuntime())
+                  .filter((item) => item.to !== '/settings/general' || isDesktopRuntime() || systemAlertsSupported)
                   .filter((item) => item.to !== '/settings/account' || !personal)
                   .map((item) => (
                   <NavLink

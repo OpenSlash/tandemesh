@@ -406,6 +406,9 @@ func register(c *http.Client, plane, token, name string, labels []string, host *
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusCreated {
 		raw, _ := io.ReadAll(resp.Body)
+		if host.dropSignIn(resp.StatusCode, raw) {
+			return register(c, plane, token, name, labels, host, concurrency, metrics, th, kept)
+		}
 		return nil, registerStatus(resp.StatusCode, raw)
 	}
 	var m machine

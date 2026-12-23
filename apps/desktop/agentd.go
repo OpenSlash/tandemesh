@@ -140,8 +140,8 @@ func startAgentd(planeURL, dataDir string, env []string) *localAgentd {
 	)
 	// Passed through the environment so the tokens stay out of process listings.
 	cmd.Env = append(childEnv, env...)
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
+	cmd.Stdout = logOutput
+	cmd.Stderr = logOutput
 	hideConsole(cmd)
 	if err := cmd.Start(); err != nil {
 		log.Printf("start agentd: %v", err)

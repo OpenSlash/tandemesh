@@ -24,6 +24,7 @@ import IterationsPage from './pages/iterations'
 import ProvidersPage from './pages/providers'
 import SettingsLayout from './pages/settings'
 import SettingsAppearancePage from './pages/settings-appearance'
+import SettingsGeneralPage from './pages/settings-general'
 import SettingsAccountPage from './pages/settings-account'
 import SettingsMobilePage from './pages/settings-mobile'
 import SettingsAboutPage from './pages/settings-about'
@@ -159,6 +160,7 @@ export default function App() {
           </Route>
           <Route path="settings" element={<SettingsLayout />}>
             <Route index element={<Navigate to="appearance" replace />} />
+            <Route path="general" element={<SettingsGeneralPage />} />
             <Route path="appearance" element={<SettingsAppearancePage />} />
             <Route path="account" element={<SettingsAccountPage />} />
             <Route path="plane" element={<SettingsPlanePage />} />

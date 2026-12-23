@@ -3406,6 +3406,7 @@ components:
         registryId: { type: string }
         registryVersion: { type: string }
         loadSession: { type: boolean, description: "Whether the agent can continue an earlier session, so interrupted runs resume; absent when not probed" }
+        signedIn: { type: boolean, description: "Whether the agent's CLI says it is signed in; absent when it cannot tell" }
     DirectFolder:
       type: object
       required: [path, entries]

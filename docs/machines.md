@@ -337,7 +337,7 @@ to the bottom. Search does not need control.
 
 The Direct list labels each conversation with its latest state: working,
 waiting, completed, failed or paused. Where web notifications are available,
-turn on **System alerts** under **Notifications** to get generic alerts for
+turn on **System alerts** under **Settings → General** to get generic alerts for
 new requests while the window is hidden. Keep the client running. These alerts
 are not a background push service.
 

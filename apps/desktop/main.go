@@ -19,6 +19,7 @@ func main() {
 		return
 	}
 	defer lock.Close()
+	startLogFile(dataDirPath())
 	// Cocoa ends the process from its own terminate path, so deferred calls in
 	// main never run on Cmd+Q. Every exit path goes through shutdown instead,
 	// or plane and agentd outlive the app.

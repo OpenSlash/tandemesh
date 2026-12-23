@@ -10,7 +10,7 @@ import { InboxTabs } from '../components/page-tabs'
 import { usePagedList } from '../lib/use-paged'
 import { cn } from '../lib/utils'
 import { Select } from '../components/ui/select'
-import { SystemAlertsToggle } from '../components/work-overview'
+import { systemAlertsSupported } from '../components/work-overview'
 
 // The plane titles a notification with what it is about; what happened is
 // its type, worded here in the reader's language.
@@ -51,7 +51,11 @@ export default function NotificationsPage() {
           </p>
         </div>
         <div className="flex items-center gap-3">
-          <SystemAlertsToggle />
+          {systemAlertsSupported && (
+            <Link to="/settings/general" className="text-sm text-muted hover:text-fg">
+              {t('work.alerts')}
+            </Link>
+          )}
           <Select
             size="sm"
             value={scope}

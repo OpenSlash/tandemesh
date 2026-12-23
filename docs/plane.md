@@ -116,3 +116,11 @@ TANDEMESH_PUBLIC_URL=https://tandemesh.example.com
 
 Desktops connect to it with the admin password. See [`.env.example`](../.env.example) for every
 setting and [Security](security.md) before exposing anything.
+
+## Start at login and logs
+
+**Settings → General → Start at login** opens the desktop app when you sign in to the computer, so
+its agents can take work without you opening it. The tray menu has the same switch.
+
+**Settings → About → Open log folder** shows what the app, its plane and its agentd wrote. The log
+starts afresh once it passes 10 MB, keeping one earlier file.

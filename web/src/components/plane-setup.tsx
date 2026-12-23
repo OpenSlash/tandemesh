@@ -14,9 +14,9 @@ import { Checkbox } from './ui/checkbox'
  * Chooses where the desktop's plane runs: on this computer, or on a LAN
  * server or in the cloud. Applying it reloads the page against the new plane.
  */
-export function PlaneForm({ current, submitLabel }: { current?: DesktopPlane; submitLabel?: string }) {
+export function PlaneForm({ current, submitLabel, remoteOnly }: { current?: DesktopPlane; submitLabel?: string; remoteOnly?: boolean }) {
   const { t } = useI18n()
-  const [mode, setMode] = useState<'local' | 'remote'>(current?.mode ?? 'local')
+  const [mode, setMode] = useState<'local' | 'remote'>(remoteOnly ? 'remote' : (current?.mode ?? 'local'))
   const [url, setUrl] = useState(current?.mode === 'remote' ? (current.url ?? '') : '')
   const [credential, setCredential] = useState('')
   // Leaving the local plane offers to bring its data along.
@@ -76,10 +76,12 @@ export function PlaneForm({ current, submitLabel }: { current?: DesktopPlane; su
         apply.mutate()
       }}
     >
-      <div className="flex gap-2">
-        {option('local', Laptop)}
-        {option('remote', Cloud)}
-      </div>
+      {!remoteOnly && (
+        <div className="flex gap-2">
+          {option('local', Laptop)}
+          {option('remote', Cloud)}
+        </div>
+      )}
 
       {mode === 'remote' && (
         <div className="flex flex-col gap-2 rounded-lg border border-line bg-panel/40 p-3">
@@ -262,19 +264,72 @@ function RemoteTailnet({
   )
 }
 
-/** First launch of the desktop app: where should the plane run? */
+/**
+ * First launch of the desktop app: what it is, and one button that runs
+ * everything on this computer. Joining a plane elsewhere is the other way in.
+ */
+function Welcome() {
+  const { t } = useI18n()
+  const [remote, setRemote] = useState(false)
+  const start = useMutation({
+    mutationFn: () => desktopApi.setPlane({ mode: 'local' }),
+    onSuccess: () => window.location.assign('/'),
+  })
+  if (remote) {
+    return (
+      <>
+        <h1 className="text-lg font-semibold tracking-tight">{t('plane.remote')}</h1>
+        <p className="mt-1 text-sm leading-5 text-muted">{t('plane.remoteHint')}</p>
+        <div className="mt-4">
+          <PlaneForm remoteOnly submitLabel={t('plane.start')} />
+        </div>
+        <button type="button" className="mt-3 text-sm text-muted hover:text-fg" onClick={() => setRemote(false)}>
+          {t('common.back')}
+        </button>
+      </>
+    )
+  }
+  return (
+    <>
+      <h1 className="text-lg font-semibold tracking-tight">{t('plane.welcome')}</h1>
+      <p className="mt-2 text-base leading-6 text-muted">{t('plane.welcomeHint')}</p>
+      <p className="mt-2 text-sm leading-5 text-muted">{t('plane.localNote')}</p>
+      <div className="mt-5 flex flex-wrap items-center gap-4">
+        <Button variant="primary" disabled={start.isPending} onClick={() => start.mutate()}>
+          {start.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+          {t('plane.startLocal')}
+        </Button>
+        <button
+          type="button"
+          disabled={start.isPending}
+          className="text-sm text-muted hover:text-fg disabled:opacity-50"
+          onClick={() => setRemote(true)}
+        >
+          {t('plane.joinRemote')}
+        </button>
+      </div>
+      {start.error && <p className="mt-3 text-sm text-err">{start.error.message}</p>}
+    </>
+  )
+}
+
+/** Shown before the app has a plane to talk to: first launch, or a remote one that does not answer. */
 export function PlaneOnboarding({ current, error }: { current?: DesktopPlane; error?: boolean }) {
   const { t } = useI18n()
   return (
     <div className="flex h-full items-center justify-center overflow-y-auto bg-bg p-6">
       <div className="w-[560px] max-w-full rounded-xl border border-line bg-panel/60 p-6">
-        <h1 className="text-lg font-semibold tracking-tight">{t(error ? 'plane.unreachableTitle' : 'plane.welcome')}</h1>
-        <p className="mt-1 text-sm leading-5 text-muted">
-          {error ? t('plane.unreachableHint', { url: current?.url ?? '' }) : t('plane.welcomeHint')}
-        </p>
-        <div className="mt-4">
-          <PlaneForm current={error ? current : undefined} submitLabel={error ? undefined : t('plane.start')} />
-        </div>
+        {error ? (
+          <>
+            <h1 className="text-lg font-semibold tracking-tight">{t('plane.unreachableTitle')}</h1>
+            <p className="mt-1 text-sm leading-5 text-muted">{t('plane.unreachableHint', { url: current?.url ?? '' })}</p>
+            <div className="mt-4">
+              <PlaneForm current={current} />
+            </div>
+          </>
+        ) : (
+          <Welcome />
+        )}
       </div>
     </div>
   )

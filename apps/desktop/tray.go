@@ -54,6 +54,9 @@ func installTray(app *application.App, window application.Window, updates *updat
 			ctx.ClickedMenuItem().SetChecked(!enabled)
 		}
 	})
+	autostartMu.Lock()
+	onAutostart = func(enabled bool) { autostartItem.SetChecked(enabled) }
+	autostartMu.Unlock()
 	menu.AddSeparator()
 	quitItem := menu.Add(text("quit")).OnClick(func(*application.Context) {
 		app.Quit()
