@@ -77,8 +77,14 @@ window the columns fold into a second line under each title. When a
 platform has tasks from several projects, **Source** lists each project under it, so you can
 show one; a saved view keeps the source and project too.
 
-**My tasks** in the sidebar opens on the tasks assigned to you, and its number counts the unread
-ones. Turn off **Only mine** to triage everyone's.
+The workspace menu at the top left chooses what the pages show: one workspace, or **All
+workspaces**. Automations and agent instructions belong to one workspace each.
+**Settings → Appearance** can list the workspaces in the sidebar instead, each folding open to its
+own pages.
+
+**Inbox** in the sidebar gathers what is yours across workspaces: **Needs you**, **My tasks** and
+**Notifications**. Its number adds up what waits on you and your unread tasks. **My tasks** opens
+on the tasks assigned to you; turn off **Only mine** to triage everyone's.
 
 **Assignee** shows everyone who has the task: the person responsible, as a round face, and the
 agent or group working on it in Tandemesh, as a square. Hover a face for the name. Filter it by
@@ -110,23 +116,23 @@ agent shows the last thing it said or did; an approval can be granted or denied 
 each row opens the run's task, switching workspace if needed. Nothing shows while no agent
 runs.
 
-Agents often run with nobody watching. **Needs you** in the sidebar lists everything waiting on
+Agents often run with nobody watching. **Inbox → Needs you** lists everything waiting on
 you, oldest first: tool calls to approve, questions an agent asked, group plans to approve,
 groups that stopped without finishing, failed runs you have not looked at, and runs that lost
 their machine and will start over. A tool call is approved or denied right there, with its
 command and risk shown; every other item says what to do and has a button that opens the place
 to do it. A failed run you have read can be dismissed. A plan to approve opens its task at
 **Waiting for your decision**, pinned above the rest of the page. A failed run inside a group is
-not listed on its own: the group stops and lists one item on its task. Runs and sessions have the same filter, and the mobile app has the same list under
+not listed on its own: the group stops and lists one item on its task. The mobile app has the same list under
 **Sessions → Needs you**.
 
 Each item is posted once to your connected chat. Repeated failures of one automation stay a
 single item that counts them ("failed 5 times in a row"), and the automation's next success
 closes it. Dismissing the failure in **Needs you** acknowledges it.
 
-**Notifications** tells you about work that is done: a group's result, a task an agent finished,
+**Inbox → Notifications** tells you about work that is done: a group's result, a task an agent finished,
 and an automation that ran, or for a scheduled one, that works again after failing. Chats are not
-announced. A dot in the sidebar shows that some are unread. Opening one, or marking it read, moves
+announced. A dot on **Inbox** shows that some are unread when nothing else waits. Opening one, or marking it read, moves
 it out of **Unread**; **All** keeps the history.
 
 When a group takes on a task, its lead first judges what it is: an investigation, a bug or a

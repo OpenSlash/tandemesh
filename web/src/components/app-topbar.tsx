@@ -4,7 +4,7 @@ import { ChevronLeft, ChevronRight, Minus, Search, Sparkles, Square, X } from 'l
 import { Window } from '@wailsio/runtime'
 import { useI18n } from '../lib/i18n'
 import type { WorkspaceMode } from '../lib/workspace'
-import { Select } from './ui/select'
+import { WorkspaceSelect } from './workspace-select'
 import { RunningAgents } from './running-agents'
 
 export function isDesktopRuntime(): boolean {
@@ -129,20 +129,7 @@ export function AppTopbar({
     >
       <Brand nativeControls={nativeControls}>
         {/* With every workspace listed in the sidebar there is nothing to switch here. */}
-        {workspaceMode === 'select' && (
-          <Select
-            size="sm"
-            className="min-w-0 flex-1 max-w-none"
-            value={workspaceId}
-            onChange={onWorkspace}
-            title={t('shell.workspaces')}
-            style={desktop ? noDrag : undefined}
-          >
-            {workspaces.map((workspace) => (
-              <option key={workspace.id} value={workspace.id}>{workspace.name}</option>
-            ))}
-          </Select>
-        )}
+        {workspaceMode === 'select' && <WorkspaceSelect style={desktop ? noDrag : undefined} />}
         <RunningAgents
           workspaces={workspaces}
           workspaceId={workspaceId}

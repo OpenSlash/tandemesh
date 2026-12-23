@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
-import { Route, Routes, Navigate } from 'react-router-dom'
+import { Route, Routes, Navigate, useLocation } from 'react-router-dom'
 import { WorkspaceProvider } from './lib/workspace'
 import { I18nProvider, useI18n } from './lib/i18n'
 import Layout from './components/layout'
 import InboxPage from './pages/inbox'
 import MyTasksPage from './pages/my-tasks'
+import NeedsYouPage from './pages/needs-you'
 import TasksPage from './pages/tasks'
 import TaskDetailPage from './pages/task-detail'
 import RunsPage from './pages/runs'
@@ -44,6 +45,12 @@ import { setLocalHostName } from './lib/hosts'
 import { UpdateProgress } from './components/update-progress'
 import { AskHost } from './components/ui/ask'
 import { ITERATIONS } from './lib/features'
+
+/** Notifications link to a session this way. */
+function SessionLink() {
+  const session = new URLSearchParams(useLocation().search).get('session')
+  return <Navigate to={session ? `/sessions/${session}` : '/agents'} replace />
+}
 
 export default function App() {
   const [auth, setAuth] = useState<'loading' | 'ok' | 'login'>('loading')
@@ -118,6 +125,7 @@ export default function App() {
         <Routes>
           <Route element={<Layout />}>
             <Route index element={<Navigate to="/tasks" replace />} />
+            <Route path="needs-you" element={<NeedsYouPage />} />
             <Route path="inbox" element={<InboxPage />} />
             <Route path="my-tasks" element={<MyTasksPage />} />
             <Route path="tasks" element={<TasksPage />} />
@@ -126,7 +134,7 @@ export default function App() {
             <Route path="runs/:id" element={<RunDetailPage />} />
             <Route path="dashboard" element={<AgentDashboardPage />} />
             <Route path="session-history" element={<SessionHistoryPage />} />
-            <Route path="sessions" element={<Navigate to="/agents" replace />} />
+            <Route path="sessions" element={<SessionLink />} />
             <Route path="conversations" element={<ConversationsPage />} />
             <Route path="assistant" element={<AssistantPage />} />
             <Route path="sessions/:id" element={<SessionDetailPage />} />

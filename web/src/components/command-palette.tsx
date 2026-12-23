@@ -31,7 +31,7 @@ const icon = 'h-3.5 w-3.5 shrink-0 text-muted'
 /** The pages there are to go to. */
 const PAGES = [
   ['/inbox', 'nav.myWork'],
-  ['/runs?scope=all&filter=attention', 'nav.needsYou'],
+  ['/needs-you', 'nav.needsYou'],
   ['/notifications', 'nav.notifications'],
   ['/tasks', 'nav.tasks'],
   ['/conversations', 'nav.direct'],
@@ -67,7 +67,7 @@ export default function CommandPalette({ open, onOpenChange }: { open: boolean; 
 function PaletteBody({ onClose }: { onClose: () => void }) {
   const { t } = useI18n()
   const navigate = useNavigate()
-  const { workspaceId, workspaces, setWorkspaceId } = useWorkspace()
+  const { scope, setScope, workspaces, setWorkspaceId } = useWorkspace()
   const [query, setQuery] = useState('')
   const [debounced, setDebounced] = useState('')
   const [active, setActive] = useState(0)
@@ -97,8 +97,6 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
   }
   // Only worth saying when there is more than one.
   const place = (id: string) => (workspaces.length > 1 ? workspaces.find((w) => w.id === id)?.name : undefined)
-  // A group from elsewhere goes back to the list that has it.
-  const groupPath = (id: string, workspace: string) => `/groups/${id}${workspace === workspaceId ? '' : '?scope=all'}`
 
   const named = (label: string) => label.toLowerCase().includes(typed)
   const commands: Entry[] = [
@@ -131,9 +129,9 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
     { title: t('palette.commands'), entries: commands },
     {
       title: t('palette.workspaces'),
-      entries: workspaces
-        .filter((w) => w.id !== workspaceId && named(w.name))
-        .map((w) => ({ id: w.id, icon: <Layers className={icon} />, label: w.name, run: () => go('/tasks', w.id) })),
+      entries: [...(workspaces.length > 1 ? [{ id: 'all', name: t('shell.allWorkspaces') }] : []), ...workspaces]
+        .filter((w) => w.id !== scope && named(w.name))
+        .map((w) => ({ id: w.id, icon: <Layers className={icon} />, label: w.name, run: () => { setScope(w.id); go('/tasks') } })),
     },
     {
       title: t('page.tasks'),
@@ -157,7 +155,7 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
         icon: <UsersRound className={icon} />,
         label: g.name,
         hint: place(g.workspaceId),
-        run: () => go(groupPath(g.id, g.workspaceId)),
+        run: () => go(`/groups/${g.id}`),
       })),
     },
     {

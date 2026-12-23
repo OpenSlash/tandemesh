@@ -11,7 +11,8 @@ import { Ago } from '../components/ago'
 import { TaskExecutionState } from '../components/task-execution'
 import { TaskTypeIcon } from '../components/task-type-icon'
 import { WorkspaceFilter } from '../components/workspace-filter'
-import { MyWorkTabs } from '../components/my-work-tabs'
+import { MyTaskTabs } from '../components/my-task-tabs'
+import { InboxTabs } from '../components/page-tabs'
 import { usePagedList } from '../lib/use-paged'
 import { Button } from '../components/ui/button'
 
@@ -39,10 +40,10 @@ export default function MyTasksPage() {
 
   return (
     <div className="px-6 py-5">
-      <MyWorkTabs current="assigned" />
+      <InboxTabs />
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight">{t('page.myTasks')}</h1>
+          <h1 className="text-xl font-semibold tracking-tight">{t('nav.myWork')}</h1>
           <p className="mt-0.5 text-sm text-muted">
             {t('myTasks.assignedTo')} <span className="text-fg">{name || t('common.you')}</span>{' '}
             {scope === 'all'
@@ -53,25 +54,26 @@ export default function MyTasksPage() {
         <WorkspaceFilter />
       </div>
 
-      <div className="mt-3 flex items-center gap-1 border-b border-line">
+      <MyTaskTabs current="assigned" />
+
+      <div className="mt-3 flex items-center gap-1">
         {(
           [
             { value: 'active', label: t('myTasks.active'), count: countOf(active) },
             { value: 'all', label: t('myTasks.all'), count: countOf(all) },
           ] as const
-        ).map((tab) => (
+        ).map((filter) => (
           <button
-            key={tab.value}
-            onClick={() => setView(tab.value)}
+            key={filter.value}
+            aria-pressed={view === filter.value}
+            onClick={() => setView(filter.value)}
             className={cn(
-              '-mb-px flex items-center gap-1.5 border-b-2 px-2 pb-2 text-sm',
-              view === tab.value
-                ? 'border-accent2 text-fg'
-                : 'border-transparent text-muted hover:text-fg',
+              'flex items-center gap-1.5 rounded-md px-2.5 py-1 text-sm transition-colors',
+              view === filter.value ? 'bg-panel2 text-fg' : 'text-muted hover:text-fg',
             )}
           >
-            {tab.label}
-            <span className="rounded bg-panel2 px-1 text-xs text-muted">{tab.count}</span>
+            {filter.label}
+            <span className="text-xs text-muted">{filter.count}</span>
           </button>
         ))}
       </div>

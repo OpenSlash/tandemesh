@@ -7,6 +7,7 @@ import { useI18n, formatDateTime } from '../lib/i18n'
 import { useWorkspace } from '../lib/workspace'
 import { cn } from '../lib/utils'
 import { Button } from '../components/ui/button'
+import { Select } from '../components/ui/select'
 import { Switch } from '../components/ui/switch'
 import { AutomationDialog, triggerLabelKey } from '../components/automation-dialog'
 import { SourceIcon, useSourceName } from '../components/source'
@@ -39,7 +40,7 @@ const TYPE_LABELS = { scheduled: 'automations.typeSchedule', event: 'automations
 export default function AutomationsPage() {
   const { t } = useI18n()
   const qc = useQueryClient()
-  const { workspaceId } = useWorkspace()
+  const { scope, workspaceId, setWorkspaceId, workspaces } = useWorkspace()
   const [searchParams, setSearchParams] = useSearchParams()
   const type = searchParams.get('type') ?? ''
   const tab = Object.hasOwn(TABS, type) ? (type as Tab) : 'all'
@@ -150,9 +151,17 @@ export default function AutomationsPage() {
           <h1 className="text-xl font-semibold tracking-tight">{t('page.automations')}</h1>
           <p className="mt-0.5 text-sm text-muted">{t('automations.unifiedSubtitle')}</p>
         </div>
-        <Button variant="primary" onClick={() => setCreating(true)}>
-          <Plus className="h-3.5 w-3.5" /> {t('automations.new')}
-        </Button>
+        <div className="flex items-center gap-2">
+          {/* They are kept by workspace; with all of them shown, say whose these are. */}
+          {scope === 'all' && (
+            <Select value={workspaceId} onChange={setWorkspaceId} title={t('shell.workspaces')}>
+              {workspaces.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+            </Select>
+          )}
+          <Button variant="primary" onClick={() => setCreating(true)}>
+            <Plus className="h-3.5 w-3.5" /> {t('automations.new')}
+          </Button>
+        </div>
         {(creating || editing || editingRule) && (
           <AutomationDialog
             key={editing?.id ?? editingRule?.id ?? 'new'}

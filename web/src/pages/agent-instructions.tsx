@@ -4,7 +4,7 @@ import { api } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { useWorkspace } from '../lib/workspace'
 import { Button } from '../components/ui/button'
-import { AgentTabs } from '../components/agent-tabs'
+import { AgentTabs } from '../components/page-tabs'
 import { Textarea } from '../components/ui/textarea'
 
 /** Plain text every agent in the workspace reads before a task, alone or in a group. */

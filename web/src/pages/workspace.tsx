@@ -12,7 +12,7 @@ import { Dialog, DialogContent, DialogTrigger } from '../components/ui/dialog'
 
 export default function WorkspacePage() {
   const { t } = useI18n()
-  const { workspaceId, setWorkspaceId, workspaces } = useWorkspace()
+  const { scope, setScope, workspaces } = useWorkspace()
   const qc = useQueryClient()
   const [wsNameInput, setWsNameInput] = useState('')
   const [wsOpen, setWsOpen] = useState(false)
@@ -34,7 +34,7 @@ export default function WorkspacePage() {
     onSuccess: (ws) => {
       setWsOpen(false)
       setWsNameInput('')
-      setWorkspaceId(ws.id)
+      setScope(ws.id)
       qc.invalidateQueries({ queryKey: ['workspaces'] })
     },
   })
@@ -90,14 +90,14 @@ export default function WorkspacePage() {
           >
             <button
               type="button"
-              onClick={() => setWorkspaceId(w.id)}
+              onClick={() => setScope(w.id)}
               className="flex min-w-0 items-center gap-2 text-left"
             >
               <span className="flex h-5 w-5 items-center justify-center rounded-full bg-panel2 text-xs uppercase text-muted">
                 {w.name.slice(0, 1)}
               </span>
               <span className="truncate text-base">{w.name}</span>
-              {w.id === workspaceId && <Check className="h-3.5 w-3.5 text-accent2" />}
+              {w.id === scope && <Check className="h-3.5 w-3.5 text-accent2" />}
             </button>
             <div className="flex shrink-0 items-center gap-3">
               <Link

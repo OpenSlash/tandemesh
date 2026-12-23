@@ -7,12 +7,12 @@ import { useI18n } from '../lib/i18n'
 import { formatTokens, totalTokens } from '../lib/usage'
 import { Select } from '../components/ui/select'
 import { AgentName } from '../components/agent-name'
+import { RunTabs } from '../components/page-tabs'
 import { UsageTrend } from '../components/usage-trend'
 
 export default function UsagePage() {
-  const { workspaceId, workspaces } = useWorkspace()
+  const { scope, workspaceId, workspaces } = useWorkspace()
   const [searchParams] = useSearchParams()
-  const scope = searchParams.get('scope') === 'all' ? 'all' : workspaceId
   const { t } = useI18n()
   const [days, setDays] = useState(30)
   const { data, isLoading, error } = useQuery({ queryKey: ['usage', scope, days], queryFn: () => api.usage(scope, days) })
@@ -22,6 +22,7 @@ export default function UsagePage() {
 
   return (
     <div className="px-6 py-5">
+      <RunTabs />
       <div className="flex items-start justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold tracking-tight">{t('usage.title')}</h1>

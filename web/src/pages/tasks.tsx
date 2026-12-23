@@ -108,9 +108,8 @@ export default function TasksPage() {
   const { t } = useI18n()
   const qc = useQueryClient()
   const navigate = useNavigate()
-  const { workspaceId, workspaces } = useWorkspace()
+  const { scope, workspaceId, workspaces } = useWorkspace()
   const [searchParams, setSearchParams] = useSearchParams()
-  const scope = searchParams.get('scope') === 'all' ? 'all' : workspaceId
   const allScope = scope === 'all'
   const [status, setStatus] = useState('')
   const [execution, setExecution] = useState('')

@@ -1,6 +1,6 @@
 import { useI18n } from '../lib/i18n'
 import { useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowUpRight, Plus, TerminalSquare, Zap } from 'lucide-react'
 import { api, type Run } from '../lib/api'
@@ -12,7 +12,7 @@ import { Input } from '../components/ui/input'
 import { Dialog, DialogContent, DialogTrigger } from '../components/ui/dialog'
 import { StatusBadge } from '../components/status'
 import { usePagedList } from '../lib/use-paged'
-import { NeedsYouList } from '../components/needs-you-list'
+import { RunTabs } from '../components/page-tabs'
 import { AgentName, AgentSelect } from '../components/agent-name'
 import { SourceName, sourceOf } from '../components/source'
 
@@ -22,15 +22,13 @@ const FILTERS: { key: string; labelKey: string }[] = [
   { key: 'running', labelKey: 'status.running' },
   { key: 'succeeded', labelKey: 'status.succeeded' },
   { key: 'failed', labelKey: 'status.failed' },
-  { key: 'attention', labelKey: 'nav.needsYou' },
 ]
 
 export default function RunsPage() {
   const { t } = useI18n()
   const navigate = useNavigate()
   const qc = useQueryClient()
-  const { workspaceId } = useWorkspace()
-  // The filter lives in the URL so the rail's "Needs you" link can open it.
+  const { scope, workspaceId } = useWorkspace()
   const [searchParams, setSearchParams] = useSearchParams()
   const filter = searchParams.get('filter') ?? ''
   const setFilter = (key: string) =>
@@ -40,7 +38,6 @@ export default function RunsPage() {
       else next.delete('filter')
       return next
     })
-  const scope = searchParams.get('scope') === 'all' ? 'all' : workspaceId
 
   const { items: runs, isLoading, error, hasMore, loadingMore, loadMore } = usePagedList(
     ['runs', 'paged', filter, scope],
@@ -71,8 +68,12 @@ export default function RunsPage() {
   const automationName = useAutomationName(runs)
   const machineNames = new Map((machinesData?.items ?? []).map((m) => [m.id, m.name]))
 
+  // Notifications sent before Needs you had its own page link here.
+  if (filter === 'attention') return <Navigate to="/needs-you" replace />
+
   return (
     <div className="px-6 py-5">
+      <RunTabs />
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-xl font-semibold tracking-tight">{t('page.runs')}</h1>
@@ -138,13 +139,9 @@ export default function RunsPage() {
             {t(f.labelKey)}
           </button>
         ))}
-        {filter !== 'attention' && <span className="ml-auto text-sm text-muted">{t('runs.count', { count: hasMore ? `${runs.length}+` : runs.length })}</span>}
+        <span className="ml-auto text-sm text-muted">{t('runs.count', { count: hasMore ? `${runs.length}+` : runs.length })}</span>
       </div>
 
-      {filter === 'attention' ? (
-        <NeedsYouList />
-      ) : (
-      <>
       {error && <p className="mt-4 text-sm text-err">{String(error.message)}</p>}
       {isLoading && <p className="mt-6 text-sm text-muted">{t('common.loading')}</p>}
 
@@ -175,8 +172,8 @@ export default function RunsPage() {
         {!isLoading && runs.length === 0 && (
           <div className="flex flex-col items-center justify-center gap-2 py-16 text-muted">
             <TerminalSquare className="h-6 w-6 opacity-40" />
-            <p className="text-base">{filter === 'attention' ? t('runs.nothingNeedsYou') : t('runs.empty')}</p>
-            {filter !== 'attention' && <p className="text-xs">{t('runs.emptyHint')}</p>}
+            <p className="text-base">{t('runs.empty')}</p>
+            <p className="text-xs">{t('runs.emptyHint')}</p>
           </div>
         )}
       </div>
@@ -186,8 +183,6 @@ export default function RunsPage() {
             {loadingMore ? t('common.loading') : t('common.loadMore')}
           </Button>
         </div>
-      )}
-      </>
       )}
     </div>
   )

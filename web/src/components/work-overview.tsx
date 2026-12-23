@@ -54,7 +54,7 @@ export function useWorkAlerts(items?: AttentionItem[]) {
             : item.terminalId ? workPath('terminal', item.terminalId)
             : item.taskId ? `/tasks/${encodeURIComponent(item.taskId)}`
             : item.runId ? `/runs/${encodeURIComponent(item.runId)}`
-            : item.sessionId ? `/sessions/${encodeURIComponent(item.sessionId)}` : '/runs?scope=all&filter=attention'
+            : item.sessionId ? `/sessions/${encodeURIComponent(item.sessionId)}` : '/needs-you'
           navigate(target)
           n.close()
         }
