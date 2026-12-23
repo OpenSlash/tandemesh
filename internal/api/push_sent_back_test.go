@@ -94,7 +94,7 @@ func TestSentBackWorkIsPushedToItsPublishedBranch(t *testing.T) {
 	published(t, st, redo, true)
 	srv.pushSentBack(ctx, redo)
 	jobs := jobsOf(t, st)
-	if len(jobs) != 1 || jobs[0].Action != pushChangesAction || jobs[0].Path != "/sessions/a/workspace" || jobs[0].Message == "" {
+	if len(jobs) != 1 || jobs[0].Action != pushChangesAction || jobs[0].Path != "/sessions/a/workspace" || jobs[0].Branch != "tandemesh/first" || jobs[0].Message == "" {
 		t.Fatalf("jobs = %+v", jobs)
 	}
 
@@ -141,5 +141,19 @@ func TestSentBackGroupWorkIsPublishedAgain(t *testing.T) {
 	}
 	if again, _ := st.GetGroupRun(ctx, gr.ID); again.PublishError != "" || again.PublishJobID != jobs[0].ID {
 		t.Fatalf("group run = %q %q", again.PublishJobID, again.PublishError)
+	}
+
+	// A newer group's failure is not undone by this older push.
+	newer := &domain.GroupRun{
+		ID: "grun_newer", WorkspaceID: task.WorkspaceID, GroupID: group.ID, TaskID: task.ID,
+		Status: domain.GroupRunSucceeded, PublishError: "no login", CreatedAt: time.Now().UTC().Add(time.Minute),
+	}
+	if err := st.CreateGroupRun(ctx, newer); err != nil {
+		t.Fatal(err)
+	}
+	srv.notifyGroupUnpublished(ctx, newer)
+	srv.groupPublished(ctx, jobs[0], "succeeded", `{"url":"https://example.test/pull/1"}`, "")
+	if reasonOf(t, st, task.ID) == "" {
+		t.Fatal("an older group's push hid the newer one's failure")
 	}
 }

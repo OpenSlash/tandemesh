@@ -857,7 +857,8 @@ CREATE TABLE IF NOT EXISTS git_jobs (
     error           TEXT NOT NULL DEFAULT '',
     created_at_ms   INTEGER NOT NULL,
     updated_at_ms   INTEGER NOT NULL,
-    completed_at_ms INTEGER
+    completed_at_ms INTEGER,
+    branch          TEXT NOT NULL DEFAULT ''
 );
 
 CREATE INDEX IF NOT EXISTS git_jobs_pending_idx ON git_jobs(status, machine_id, created_at_ms);

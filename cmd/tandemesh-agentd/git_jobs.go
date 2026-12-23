@@ -24,6 +24,7 @@ type gitJob struct {
 	Path       string `json:"path"`
 	Action     string `json:"action"`
 	Message    string `json:"message"`
+	Branch     string `json:"branch"`
 }
 
 func gitJobLoop(ctx context.Context, c *http.Client, plane, machineID, dataDir, gitPath string, log *slog.Logger) {
@@ -105,7 +106,7 @@ func runGitJob(ctx context.Context, c *http.Client, plane, dataDir, gitPath stri
 		// Work sent back after its branch was published.
 		var status gitops.Status
 		var pr gitops.PRState
-		status, pr, err = svc.PushUpdate(ctx, path, job.Message)
+		status, pr, err = svc.PushUpdate(ctx, path, job.Branch, job.Message)
 		result = map[string]string{"url": pr.URL, "lastCommit": status.LastCommit}
 	case "pr_status":
 		var state gitops.PRState

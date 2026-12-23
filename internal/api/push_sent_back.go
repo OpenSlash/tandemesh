@@ -56,8 +56,9 @@ func (s *Server) pushSentBack(ctx context.Context, run *domain.Run) {
 		return
 	}
 	path, _ := last["path"].(string)
+	branch, _ := last["branch"].(string)
 	if _, err := s.store.CreateGitJob(ctx, &domain.GitJob{
-		WorktreeID: wt.ID, MachineID: run.MachineID, Path: path, Action: pushChangesAction,
+		WorktreeID: wt.ID, MachineID: run.MachineID, Path: path, Branch: branch, Action: pushChangesAction,
 		Message: publishMessage(task, reportOf(s.finalAgentMessage(ctx, run.ID))),
 	}); err != nil {
 		s.notifyUnpushed(ctx, task, err.Error())

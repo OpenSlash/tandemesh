@@ -200,9 +200,6 @@ func (s *Server) groupPublished(ctx context.Context, job *domain.GitJob, status,
 			s.pullRequestUpdated(ctx, gr, result)
 		} else if status == "succeeded" && out.URL != "" {
 			gr.PullRequest = out.URL
-			if err := s.store.CloseNotification(ctx, groupFailedKey(gr.TaskID)); err != nil {
-				s.log.Warn("close unpublished notification", "task", gr.TaskID, "err", err)
-			}
 			s.addTeamNote(ctx, gr.TaskID, "Tandemesh", fmt.Sprintf("Draft pull request opened: %s\nReview it and merge it when it is ready; Tandemesh never merges.", out.URL))
 			s.reportGroupResult(ctx, gr, "**"+brand.Name+" group opened a draft pull request**: "+out.URL+"\n\n"+s.groupSummary(ctx, gr))
 		} else {
@@ -226,6 +223,10 @@ func (s *Server) groupPublished(ctx context.Context, job *domain.GitJob, status,
 			} else {
 				s.notifyGroupUnpublished(ctx, gr)
 			}
+		}
+		// An older group's push says nothing about a newer one's failure.
+		if status == "succeeded" && gr.PublishError == "" && gr.ID == runs[0].ID {
+			s.closeUnpublished(ctx, gr.TaskID)
 		}
 		if err := s.store.UpdateGroupRun(ctx, gr); err != nil {
 			s.log.Warn("save published group run", "groupRun", gr.ID, "err", err)

@@ -1327,13 +1327,15 @@ type SessionComment struct {
 	CreatedAt time.Time `json:"createdAt"`
 }
 type GitJob struct {
-	ID          string     `json:"id"`
-	SessionID   string     `json:"sessionId"`
-	WorktreeID  string     `json:"worktreeId"`
-	MachineID   string     `json:"machineId"`
-	Path        string     `json:"path"`
-	Action      string     `json:"action"`
-	Message     string     `json:"message"`
+	ID         string `json:"id"`
+	SessionID  string `json:"sessionId"`
+	WorktreeID string `json:"worktreeId"`
+	MachineID  string `json:"machineId"`
+	Path       string `json:"path"`
+	Action     string `json:"action"`
+	Message    string `json:"message"`
+	// Branch is the one the job may push, when it was decided beforehand.
+	Branch      string     `json:"branch,omitempty"`
 	Status      string     `json:"status"`
 	ResultJSON  string     `json:"resultJson,omitempty"`
 	Error       string     `json:"error,omitempty"`

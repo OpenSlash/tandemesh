@@ -682,8 +682,12 @@ func execute(ctx context.Context, out sink, r *run, runner agent.Runner, workdir
 	}
 
 	published := ""
+	repo := gitops.New()
+	if mgr != nil {
+		repo.Git = mgr.Git
+	}
 	if !inPlace && r.Repo != "" {
-		published = gitops.New().PublishedBranch(ctx, runDir)
+		published = repo.PublishedBranch(ctx, runDir)
 	}
 
 	prompt := r.Prompt
@@ -774,7 +778,7 @@ func execute(ctx context.Context, out sink, r *run, runner agent.Runner, workdir
 	// The plane decides whether changes to a branch that was already out
 	// go to it too; see pushSentBack.
 	if published != "" {
-		if unpushed, err := gitops.New().Unpushed(ctx, runDir, published); err != nil {
+		if unpushed, err := repo.Unpushed(ctx, runDir, published); err != nil {
 			log.Warn("compare with the published branch", "run", r.ID, "err", err)
 		} else {
 			out.Event(ctx, r.ID, r.Fence, "workspace.published", map[string]any{

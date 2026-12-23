@@ -1,6 +1,9 @@
 package gitops
 
 import (
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -111,7 +114,7 @@ func TestPushUpdate(t *testing.T) {
 			if tc.state != "" {
 				svc.GH = ghSaying(t, tc.state)
 			}
-			_, _, err := svc.PushUpdate(t.Context(), work, "redo")
+			_, _, err := svc.PushUpdate(t.Context(), work, "work", "redo")
 			if (err == nil) != tc.pushed {
 				t.Fatalf("err = %v", err)
 			}
@@ -132,10 +135,66 @@ func TestPushUpdateDoesNotOverwriteOthers(t *testing.T) {
 	writeWork(t, work, "redone")
 	svc := New()
 	svc.GH = filepath.Join(t.TempDir(), "no-gh")
-	if _, _, err := svc.PushUpdate(t.Context(), work, "redo"); err == nil {
+	if _, _, err := svc.PushUpdate(t.Context(), work, "work", "redo"); err == nil {
 		t.Fatal("pushed over someone else's commit")
 	}
 	if log := remoteLog(t, remote); !strings.Contains(log, "theirs") {
 		t.Fatalf("their commit is gone: %s", log)
+	}
+}
+
+func TestPushUpdateKeepsToThePublishedBranch(t *testing.T) {
+	head := func(remote, branch string) string {
+		out, _ := exec.Command("git", "-C", remote, "rev-parse", "--verify", "--quiet", branch).Output()
+		return strings.TrimSpace(string(out))
+	}
+	for _, tc := range []struct {
+		name, branch string
+		setup        func(t *testing.T, work, remote string)
+	}{
+		{"the agent switched to main", "work", func(t *testing.T, work, _ string) { git(t, work, "checkout", "main") }},
+		{"the default branch", "main", func(t *testing.T, work, _ string) { git(t, work, "checkout", "main") }},
+		{"the branch was deleted", "work", func(t *testing.T, _, remote string) { git(t, remote, "branch", "-D", "work") }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			work, remote := publishedRepo(t)
+			git(t, work, "push", "origin", "HEAD")
+			tc.setup(t, work, remote)
+			writeWork(t, work, "redone")
+			mainBefore, workBefore := head(remote, "main"), head(remote, "work")
+			svc := New()
+			svc.GH = filepath.Join(t.TempDir(), "no-gh")
+			if _, _, err := svc.PushUpdate(t.Context(), work, tc.branch, "redo"); err == nil {
+				t.Fatal("pushed")
+			}
+			if head(remote, "main") != mainBefore || head(remote, "work") != workBefore {
+				t.Fatal("origin changed")
+			}
+		})
+	}
+}
+
+func TestBitbucketStatusSeesEndedPullRequests(t *testing.T) {
+	for _, tc := range []struct{ name, values, want string }{
+		{"merged", `{"state":"MERGED"}`, "merged"},
+		{"opened again", `{"state":"DECLINED"},{"state":"OPEN"}`, "open"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if states := r.URL.Query()["state"]; len(states) != 4 {
+					t.Errorf("asked for states %v", states)
+				}
+				fmt.Fprintf(w, `{"values":[%s]}`, tc.values)
+			}))
+			defer srv.Close()
+			work, _ := publishedRepo(t)
+			git(t, work, "remote", "set-url", "origin", "https://bitbucket.org/acme/api.git")
+			svc := New()
+			svc.BitbucketAPI, svc.BitbucketUser, svc.BitbucketPass = srv.URL, "u", "p"
+			pr, err := svc.PRStatus(t.Context(), work)
+			if err != nil || pr.State != tc.want {
+				t.Fatalf("status = %+v, %v", pr, err)
+			}
+		})
 	}
 }
