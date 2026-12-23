@@ -93,8 +93,12 @@ body {
   background: color-mix(in srgb, var(--color-accent) 45%, transparent);
 }
 
+/* Scrollbars keep their room but show only while scrolling (lib/scrollbars.ts). */
 * {
   scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+[data-scrolling] {
   scrollbar-color: var(--color-line2) transparent;
 }
 
@@ -103,9 +107,18 @@ body {
   height: 10px;
 }
 *::-webkit-scrollbar-thumb {
-  background: var(--color-line2);
+  background: transparent;
+  background-clip: padding-box;
   border-radius: 999px;
-  border: 3px solid var(--color-bg);
+  border: 3px solid transparent;
+}
+[data-scrolling]::-webkit-scrollbar-thumb,
+*::-webkit-scrollbar-thumb:is(:hover, :active) {
+  background-color: var(--color-line2);
+}
+/* The terminal's own shows whenever the pointer is over the terminal. */
+.xterm:not([data-scrolling]) .xterm-scrollable-element > .scrollbar:not(:hover, :has(> .active)) {
+  opacity: 0;
 }
 
 @media (min-width: 768px) {
