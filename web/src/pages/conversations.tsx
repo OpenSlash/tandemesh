@@ -87,20 +87,6 @@ function WorkspaceConversations() {
     // Nothing to remember until something has been open.
     if (tabs.length > 0 || localStorage.getItem(tabsKey)) localStorage.setItem(tabsKey, JSON.stringify(tabs))
   }, [tabbed, tabs, tabsKey])
-  // With tabs the list only comes over the page to pick something from.
-  const [listOpen, setListOpen] = useState(false)
-  useEffect(() => {
-    if (!listOpen) return
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setListOpen(false)
-    }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [listOpen])
-  const pick = (key: string) => {
-    setSelected(key)
-    setListOpen(false)
-  }
   const splitKey = `direct.split:${workspaceId}`
   const [splits, setSplits] = useState(() => readSplits(localStorage.getItem(splitKey)))
   // Terminals this page opened, which the person means to type in.
@@ -261,7 +247,7 @@ function WorkspaceConversations() {
   const shownFolder = (selectedTerminalId ? allTerminals.find((terminal) => terminal.id === selectedTerminalId) : selectedConversation)?.cwd
   const side = chosenSide === 'files' ? (shownFolder ? chosenSide : '') : selectedConversation ? chosenSide : ''
   const sideTerminal = side === 'terminal'
-  const shownTabs = tabs.flatMap((key): DirectTab[] => {
+  const describeTab = (key: string): DirectTab[] => {
     if (key.startsWith(TERMINAL)) {
       const terminal = allTerminals.find((item) => TERMINAL + item.id === key)
       if (!terminal) return []
@@ -271,7 +257,8 @@ function WorkspaceConversations() {
       return [{
         key,
         icon: <SquareTerminal className="h-3.5 w-3.5 shrink-0" />,
-        name: withNumber(program?.app || (terminal.cwd ? shortPath(terminal.cwd) : terminal.shell || t('terminal.title')), terminal.id),
+        // The folder's own name: a longer path would push the number out of the tab.
+        name: withNumber(program?.app || (terminal.cwd ? terminal.cwd.split(/[\\/]/).filter(Boolean).at(-1) || terminal.cwd : terminal.shell || t('terminal.title')), terminal.id),
         hint: [machines.find((machine) => machine.id === terminal.machineId)?.name, terminal.cwd].filter(Boolean).join(' · '),
         dot: tone ?? (open ? 'bg-ok' : 'bg-muted/40'),
         state: open && program && program.state !== 'idle' ? t(`terminal.program.${program.state}`) : t(open ? 'status.running' : 'live.closed'),
@@ -291,7 +278,13 @@ function WorkspaceConversations() {
       dot: state && stateDot[state] ? stateDot[state] : online ? 'bg-ok' : 'bg-muted/40',
       state: state && state in stateTone ? t(`work.${state}`) : t(online ? 'live.online' : conversation.status === 'closed' ? 'live.closed' : 'live.offlineStatus'),
     }]
-  })
+  }
+  const shownTabs = tabs.flatMap(describeTab)
+  const otherTabs = tabbed
+    ? [...terminals.map((terminal) => TERMINAL + terminal.id), ...conversations.map((conversation) => conversation.id)]
+        .filter((key) => !tabs.includes(key))
+        .flatMap(describeTab)
+    : []
   const closeTab = (key: string) => {
     if (key === selected) setSelected(afterClosing(shownTabs.map((tab) => tab.key), key))
     setTabs((open) => open.filter((item) => item !== key))
@@ -408,14 +401,12 @@ function WorkspaceConversations() {
   }, [filtered, filteredTerminals])
 
   const newTerminal = () => {
-    setListOpen(false)
     setActionError('')
     setTerminalCLI('')
     setCreateKind('terminal')
     setCreateOpen(true)
   }
   const newConversation = () => {
-    setListOpen(false)
     setActionError('')
     setIsolated(false)
     setCreateKind('conversation')
@@ -568,14 +559,8 @@ function WorkspaceConversations() {
   )
 
   return (
-    <div className="relative flex h-full min-h-0">
-      {listOpen && <div className="absolute inset-x-0 bottom-0 top-9 z-30" onClick={() => setListOpen(false)} />}
-      <aside
-        className={cn(
-          'flex w-[300px] shrink-0 flex-col border-r border-line',
-          tabbed && (listOpen ? 'absolute bottom-0 left-0 top-9 z-40 bg-bg shadow-xl' : 'hidden'),
-        )}
-      >
+    <div className="flex h-full min-h-0">
+      {!tabbed && <aside className="flex w-[300px] shrink-0 flex-col border-r border-line">
         <div className="flex items-start justify-between gap-2 px-4 pb-2 pt-4">
           <div>
             <h1 className="text-lg font-semibold tracking-tight">{t('live.conversationsTitle')}</h1>
@@ -631,7 +616,7 @@ function WorkspaceConversations() {
                   return (
                     <button
                       key={conversation.id}
-                      onClick={() => pick(conversation.id)}
+                      onClick={() => setSelected(conversation.id)}
                       className={cn(
                         'group mb-0.5 flex w-full items-start gap-2 rounded-md px-2 py-2 text-left',
                         selected === conversation.id ? 'bg-panel2 text-fg' : 'text-muted hover:bg-panel2/50 hover:text-fg',
@@ -683,7 +668,7 @@ function WorkspaceConversations() {
                   return (
                     <button
                       key={terminal.id}
-                      onClick={() => pick(TERMINAL + terminal.id)}
+                      onClick={() => setSelected(TERMINAL + terminal.id)}
                       className={cn(
                         'group mb-0.5 flex w-full items-start gap-2 rounded-md px-2 py-2 text-left',
                         selectedTerminalId === terminal.id ? 'bg-panel2 text-fg' : 'text-muted hover:bg-panel2/50 hover:text-fg',
@@ -736,7 +721,7 @@ function WorkspaceConversations() {
                 return (
                   <button
                     key={terminal.id}
-                    onClick={() => pick(TERMINAL + terminal.id)}
+                    onClick={() => setSelected(TERMINAL + terminal.id)}
                     className={cn(
                       'mb-0.5 flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left',
                       selectedTerminalId === terminal.id ? 'bg-panel2 text-fg' : 'text-dim hover:bg-panel2/50 hover:text-fg',
@@ -765,22 +750,21 @@ function WorkspaceConversations() {
             </button>
           )}
         </div>
-      </aside>
+      </aside>}
 
       <div className="flex min-w-0 flex-1 flex-col">
       {tabbed && (
         <DirectTabs
           tabs={shownTabs}
           selected={selected}
-          onSelect={pick}
+          onSelect={setSelected}
           onClose={closeTab}
-          listOpen={listOpen}
-          onList={() => setListOpen((open) => !open)}
+          others={otherTabs}
           onConversation={newConversation}
           onTerminal={newTerminal}
         />
       )}
-      {tabbed && !listOpen && problem && <div className="pt-2">{problem}</div>}
+      {tabbed && problem && <div className="pt-2">{problem}</div>}
       <section ref={sectionRef} className="@container/section flex min-h-0 min-w-0 flex-1">
         {/* One flat list, so a terminal moves between the halves, or behind another
             view, without being built again: that replays all its output. */}

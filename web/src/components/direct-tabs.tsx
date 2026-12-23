@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react'
-import { List, MessageSquare, Plus, SquareTerminal, X } from 'lucide-react'
+import { MessageSquare, Plus, SquareTerminal, X } from 'lucide-react'
 import { useI18n } from '../lib/i18n'
 import { cn } from '../lib/utils'
 import { Menu, menuRow } from './ui/menu'
@@ -21,8 +21,7 @@ export function DirectTabs({
   selected,
   onSelect,
   onClose,
-  listOpen,
-  onList,
+  others,
   onConversation,
   onTerminal,
 }: {
@@ -30,8 +29,8 @@ export function DirectTabs({
   selected: string
   onSelect: (key: string) => void
   onClose: (key: string) => void
-  listOpen: boolean
-  onList: () => void
+  /** What has no tab: the + menu brings it back. */
+  others: DirectTab[]
   onConversation: () => void
   onTerminal: () => void
 }) {
@@ -40,14 +39,10 @@ export function DirectTabs({
   useEffect(() => {
     current.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }, [selected, tabs.length])
-  const listLabel = t(listOpen ? 'live.hideList' : 'live.showList')
   const iconButton = 'flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted hover:bg-panel2 hover:text-fg'
   return (
     <div className="flex h-9 shrink-0 items-center bg-panel shadow-[inset_0_-1px_0_var(--color-line)]">
-      <button type="button" className={cn(iconButton, 'mx-1', listOpen && 'bg-panel2 text-fg')} title={listLabel} aria-label={listLabel} aria-expanded={listOpen} onClick={onList}>
-        <List className="h-3.5 w-3.5" />
-      </button>
-      <div role="tablist" aria-label={t('live.openTabs')} className={cn('flex h-full min-w-0 overflow-x-auto [scrollbar-width:none]', tabs.length > 0 && 'border-l border-line')}>
+      <div role="tablist" aria-label={t('live.openTabs')} className="flex h-full min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {tabs.map((tab) => {
           const active = tab.key === selected
           return (
@@ -90,7 +85,6 @@ export function DirectTabs({
       </div>
       <Menu
         align={tabs.length > 2 ? 'right' : 'left'}
-        className="w-48"
         trigger={(props) => (
           <button type="button" {...props} className={cn(iconButton, 'mx-1')} title={t('live.openNew')} aria-label={t('live.openNew')}>
             <Plus className="h-3.5 w-3.5" />
@@ -103,6 +97,14 @@ export function DirectTabs({
         <button type="button" role="menuitem" className={menuRow} onClick={onTerminal}>
           <SquareTerminal className="h-3.5 w-3.5 shrink-0" /> {t('live.newTerminalTitle')}
         </button>
+        {others.length > 0 && <p className="mt-1 border-t border-line px-2 pb-1 pt-2 text-xs text-dim">{t('live.notInTabs')}</p>}
+        {others.map((item) => (
+          <button key={item.key} type="button" role="menuitem" title={item.hint} className={menuRow} onClick={() => onSelect(item.key)}>
+            {item.icon}
+            <span className="min-w-0 flex-1 truncate">{item.name}</span>
+            <span role="img" aria-label={item.state} title={item.state} className={cn('h-1.5 w-1.5 shrink-0 rounded-full', item.dot)} />
+          </button>
+        ))}
       </Menu>
     </div>
   )
