@@ -12,11 +12,12 @@ import { AssigneePanel } from '../components/assignees'
 import { GroupRunCard } from '../components/group-run-card'
 import { rememberTask } from '../lib/recent'
 import { useI18n, formatDateTime } from '../lib/i18n'
-import { cn, compactId } from '../lib/utils'
+import { cn, compactId, shortWorkId } from '../lib/utils'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { Dialog, DialogContent, DialogTrigger } from '../components/ui/dialog'
 import { PendingDecision } from '../components/task-execution-panel'
+import { Ago } from '../components/ago'
 import { TaskExecutionInline } from '../components/task-execution'
 import { Markdown } from '../components/markdown'
 import { TaskSessionsPanel } from '../components/task-sessions-panel'
@@ -330,7 +331,7 @@ export default function TaskDetailPage() {
                 <TaskTypeIcon task={task} />
                 <SourceName source={task.provider} />
                 <span>·</span>
-                <span className="font-mono">{task.workId}</span>
+                <span className="font-mono" title={task.workId}>{shortWorkId(task.workId)}</span>
                 {task.execution && <TaskExecutionInline task={task} />}
                 <Select
                   size="sm"
@@ -687,7 +688,7 @@ export default function TaskDetailPage() {
                     <div key={note.id} className="rounded border border-line2/60 px-2 py-1.5">
                       <div className="flex gap-2 text-[10.5px] text-muted">
                         <span>{note.author}</span>
-                        <span>{formatDateTime(note.createdAt)}</span>
+                        <Ago at={note.createdAt} />
                       </div>
                       <Markdown className="mt-0.5 text-[12px]">{note.body}</Markdown>
                     </div>

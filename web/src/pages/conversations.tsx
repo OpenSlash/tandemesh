@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { directSelection } from '../lib/directSelection'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
 import { Archive, Folder, FolderTree, GitCompare, MessageSquare, Plus, Search, SquareTerminal, Trash2 } from 'lucide-react'
 import { api, type Conversation, type DirectTransport, type Machine, type DirectoryListing, type TerminalSession } from '../lib/api'
@@ -13,7 +13,7 @@ import { Picker } from '../components/ui/select'
 import { Input } from '../components/ui/input'
 import { Dialog, DialogContent } from '../components/ui/dialog'
 import { ChangesPanel } from '../components/changes-panel'
-import { FilesPanel } from '../components/files-panel'
+import { FilesPanel, refreshFolder } from '../components/files-panel'
 import { ResizeHandle } from '../components/ui/resize-handle'
 import { LiveSessionChat } from '../components/live-session-chat'
 import { AgentIcon, registryIdsByBackend } from '../components/agent-icon'
@@ -50,6 +50,7 @@ export default function ConversationsPage() {
 
 function WorkspaceConversations() {
   const { t } = useI18n()
+  const qc = useQueryClient()
   const { workspaceId } = useWorkspace()
   // ?terminal= opens that terminal, as notifications about it link here.
   const [searchParams, setSearchParams] = useSearchParams()
@@ -657,6 +658,7 @@ function WorkspaceConversations() {
                 resuming={resuming}
                 onResume={(text) => void resumeConversation(selectedConversation, text)}
                 pickFiles={conversationMachine && isLocalHost(conversationMachine) ? () => pickFiles(selectedConversation.cwd) : undefined}
+                onTurnEnd={() => refreshFolder(qc, selectedConversation.id)}
                 headerActions={
                   <>
                     {([

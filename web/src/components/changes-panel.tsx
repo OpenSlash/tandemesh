@@ -5,8 +5,8 @@ import { api } from '../lib/api'
 import { errorMessage } from '../lib/errors'
 import { useI18n } from '../lib/i18n'
 import { cn } from '../lib/utils'
-import { Diff } from './direct-changes'
-import { FilePreview } from './files-panel'
+import { ChangeStatus, Diff } from './direct-changes'
+import { FilePreview, refreshFolder } from './files-panel'
 import { DetailHeader, SidePanel } from './side-panel'
 
 /** What changed in a conversation's folder, beside the conversation. */
@@ -27,10 +27,6 @@ export function ChangesPanel({ conversationId, onHide }: { conversationId: strin
     refetchOnReconnect: false,
   })
   const patch = data?.patch?.path === tracked ? data.patch : undefined
-  const refresh = () => {
-    void client.invalidateQueries({ queryKey: ['direct-changes', 'conversations', conversationId] })
-    void client.invalidateQueries({ queryKey: ['conversation-files', conversationId, 'file'] })
-  }
 
   const list = isPending ? (
     <p role="status" className="px-3 py-1 text-muted">{t('common.loading')}</p>
@@ -54,8 +50,7 @@ export function ChangesPanel({ conversationId, onHide }: { conversationId: strin
           <button key={`${status}:${path}`} type="button" title={path} aria-pressed={chosen?.path === path}
             onClick={() => choose({ path, untracked })}
             className={cn('flex w-full items-center gap-2 px-3 py-[3px] text-left hover:bg-panel2', chosen?.path === path && 'bg-panel2 text-fg')}>
-            <span className={cn('w-5 shrink-0 font-mono text-[11px]', untracked ? 'text-ok' : status.includes('D') ? 'text-err' : 'text-warn')}
-              title={untracked ? t('directGit.new') : undefined}>{status}</span>
+            <ChangeStatus status={status} className="w-5" />
             <span className="shrink-0 max-w-full truncate">{path.slice(slash)}</span>
             <span className="min-w-0 flex-1 truncate text-[10.5px] text-muted">{path.slice(0, Math.max(0, slash - 1))}</span>
           </button>
@@ -85,6 +80,6 @@ export function ChangesPanel({ conversationId, onHide }: { conversationId: strin
 
   return (
     <SidePanel title={t('directGit.title')} subtitle={data?.cwd ?? ''} hideLabel={t('directGit.hide')}
-      onRefresh={refresh} onHide={onHide} list={list} detail={detail} />
+      onRefresh={() => refreshFolder(client, conversationId)} onHide={onHide} list={list} detail={detail} />
   )
 }

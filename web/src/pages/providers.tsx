@@ -522,7 +522,7 @@ export default function ProvidersPage() {
                             'bg-accent/10 text-accent2',
                           )}
                         >
-                          {c}
+                          {t(`providers.capability.${c}`)}
                         </span>
                       ))}
                       <button
@@ -531,15 +531,17 @@ export default function ProvidersPage() {
                       >
                         {connections.some((c) => c.provider === p.id) ? t('providers.addConnection') : t('providers.connect')}
                       </button>
-                      <button
-                        className="rounded border border-line2 px-1.5 py-0.5 text-[10px] text-muted hover:text-fg"
-                        onClick={() => probe.mutate(p.id)}
-                        disabled={probe.isPending && probe.variables === p.id}
-                      >
-                        {probe.isPending && probe.variables === p.id
-                          ? t('providers.testing')
-                          : t('providers.test')}
-                      </button>
+                      {connections.some((c) => c.provider === p.id) && (
+                        <button
+                          className="rounded border border-line2 px-1.5 py-0.5 text-[10px] text-muted hover:text-fg"
+                          onClick={() => probe.mutate(p.id)}
+                          disabled={probe.isPending && probe.variables === p.id}
+                        >
+                          {probe.isPending && probe.variables === p.id
+                            ? t('providers.testing')
+                            : t('providers.test')}
+                        </button>
+                      )}
                     </div>
                     {results[p.id] && (
                       <p

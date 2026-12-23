@@ -75,7 +75,6 @@ function decodeText(payload: Record<string, unknown> | undefined): Decoded | nul
   if (!payload) return null
   if (typeof payload.data === 'string') {
     const raw = payload.data
-    const thinking = Boolean(payload.thinking)
     try {
       const event = JSON.parse(raw) as Record<string, any>
       if (event.type === 'user' && event.message?.content) {
@@ -88,25 +87,26 @@ function decodeText(payload: Record<string, unknown> | undefined): Decoded | nul
       if (event.type === 'assistant' && Array.isArray(event.message?.content)) {
         return {
           role: 'assistant',
-          kind: thinking ? 'thinking' : 'text',
+          kind: reasoning(event.message.content) ? 'thinking' : 'text',
           text: contentText(event.message.content),
           append: true,
         }
       }
       if (event.type === 'content_block_delta' && event.delta?.text) {
-        return { role: 'assistant', kind: thinking ? 'thinking' : 'text', text: String(event.delta.text), append: true }
+        return { role: 'assistant', kind: 'text', text: String(event.delta.text), append: true }
       }
       if (event.type === 'system' && event.content) {
         return { role: 'system', kind: 'text', text: String(event.content), append: false }
       }
       return null
     } catch {
-      // ACP adapters send plain text chunks. Tool/command markers are
+      // ACP adapters send plain text chunks, and their thinking flag is about the
+      // text; on a native session's events it only says the agent is busy. Tool/command markers are
       // normalized by the live host.
       if (raw.trimStart().startsWith('[tool] ')) {
         return { role: 'assistant', kind: 'tool', text: raw.trimStart().slice(7), append: false }
       }
-      return { role: 'assistant', kind: thinking ? 'thinking' : 'text', text: raw, append: true }
+      return { role: 'assistant', kind: payload.thinking ? 'thinking' : 'text', text: raw, append: true }
     }
   }
   if (typeof payload.text === 'string') return { role: 'assistant', kind: 'text', text: payload.text, append: true }
@@ -120,6 +120,17 @@ function contentText(content: unknown): string {
   return content
     .map((part) => (part && typeof part === 'object' && typeof (part as { text?: unknown }).text === 'string' ? (part as { text: string }).text : ''))
     .join('')
+}
+
+/** Whether an event's content is the agent's reasoning rather than its answer. */
+function reasoning(content: { type?: string }[]) {
+  return content.length > 0 && content.every((part) => part?.type === 'reasoning' || part?.type === 'thinking')
+}
+
+/** Whether the agent is only repeating the message it was just sent. */
+function echoes(messages: ChatMessage[], text: string) {
+  const last = messages.filter((message) => message.kind !== 'turn-start').at(-1)
+  return last?.role === 'user' && last.text.trim() === text.trim()
 }
 
 type StoredMessage = { id: string; role: string; kind: string; text: string }
@@ -159,6 +170,7 @@ export function LiveSessionChat({
   onResume,
   pickFiles,
   headerActions,
+  onTurnEnd,
 }: {
   /** The running session; without one the transcript is shown read only. */
   hostId?: string
@@ -176,6 +188,8 @@ export function LiveSessionChat({
   pickFiles?: () => Promise<string[]>
   /** Buttons at the end of the header. */
   headerActions?: ReactNode
+  /** The agent finished a turn, so its folder may have changed. */
+  onTurnEnd?: () => void
 }) {
   const { t } = useI18n()
   const [connected, setConnected] = useState(false)
@@ -204,6 +218,9 @@ export function LiveSessionChat({
   const [models, setModels] = useState<ModelOption[]>([])
   const [permissionMode, setPermissionMode] = useState('')
   const [sandboxMode, setSandboxMode] = useState('')
+
+  const turnEnded = useRef(onTurnEnd)
+  turnEnded.current = onTurnEnd
 
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight })
@@ -297,6 +314,7 @@ export function LiveSessionChat({
       if (msg.type === 'turn-end') {
         setRequests([])
         setWorking(false)
+        turnEnded.current?.()
         return
       }
       if (msg.type === 'activity') {
@@ -314,6 +332,7 @@ export function LiveSessionChat({
               return [...prev.slice(0, -1), { ...last, text: last.text + decoded.text }]
             }
           }
+          if (decoded.role === 'user' && echoes(prev, decoded.text)) return prev
           return [...prev, { id: nextID.current++, role: decoded.role, kind: decoded.kind, text: decoded.text }]
         })
         return

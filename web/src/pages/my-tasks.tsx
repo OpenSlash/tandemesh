@@ -2,11 +2,12 @@ import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../lib/api'
-import { useI18n, formatDateTime } from '../lib/i18n'
+import { useI18n } from '../lib/i18n'
 import { useWorkspace } from '../lib/workspace'
 import { cn, compactId } from '../lib/utils'
 import { TaskStatusBadge } from '../components/status'
 import { TaskSourceIcon } from '../components/provider-icon'
+import { Ago } from '../components/ago'
 import { TaskExecutionState } from '../components/task-execution'
 import { TaskTypeIcon } from '../components/task-type-icon'
 import { WorkspaceFilter } from '../components/workspace-filter'
@@ -111,7 +112,7 @@ export default function MyTasksPage() {
                   <TaskExecutionState task={task} />
                 </td>
                 <td className="px-3 py-2 text-[11.5px] text-muted">
-                  {formatDateTime(task.updatedAt)}
+                  <Ago at={task.updatedAt} />
                 </td>
               </tr>
             ))}

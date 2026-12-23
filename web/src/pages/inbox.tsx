@@ -1,12 +1,13 @@
-import { useI18n, formatDate } from '../lib/i18n'
+import { useI18n } from '../lib/i18n'
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CheckCheck, Inbox, Trash2, UserRound } from 'lucide-react'
 import { api, type Task } from '../lib/api'
 import { useWorkspace } from '../lib/workspace'
-import { cn, compactId } from '../lib/utils'
+import { cn, compactId, shortWorkId } from '../lib/utils'
 import { WorkspaceFilter } from '../components/workspace-filter'
+import { Ago } from '../components/ago'
 import { MyWorkTabs } from '../components/my-work-tabs'
 import { usePagedList } from '../lib/use-paged'
 import { Checkbox } from '../components/ui/checkbox'
@@ -260,7 +261,7 @@ function InboxRow({
         <span className="truncate text-[12.5px]">{task.title || compactId(task.id, 10)}</span>
         {workspace && <span className="shrink-0 rounded bg-panel2 px-1.5 py-0.5 text-[10.5px] text-muted">{workspace}</span>}
         <span className="shrink-0 font-mono text-[10.5px] text-muted">
-          {task.provider} · {task.workId}
+          {task.provider} · <span title={task.workId}>{shortWorkId(task.workId)}</span>
         </span>
         {task.readyToClose && (
           <span className="shrink-0 rounded bg-ok/15 px-1.5 py-0.5 text-[9.5px] text-ok">
@@ -269,7 +270,7 @@ function InboxRow({
         )}
       </Link>
       <span className="hidden shrink-0 text-[10.5px] text-muted sm:block">
-        {formatDate(task.updatedAt)}
+        <Ago at={task.updatedAt} />
       </span>
       <div className="flex shrink-0 items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
         {task.inboxState !== 'later' && (
