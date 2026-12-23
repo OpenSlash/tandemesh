@@ -154,6 +154,8 @@ const de: Messages = {
   'nav.usage': 'Verbrauch',
   'shell.newWorkspace': 'Neuer Workspace',
   'shell.openNav': 'Navigation öffnen',
+  'shell.showSidebar': 'Seitenleiste einblenden',
+  'shell.hideSidebar': 'Seitenleiste ausblenden',
   'nav.sessions': 'Sitzungen',
   'nav.direct': 'Direkt',
   'nav.assistant': 'Assistent',

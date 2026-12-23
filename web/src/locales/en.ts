@@ -152,6 +152,8 @@ const en = {
   'nav.usage': 'Usage',
   'shell.newWorkspace': 'New workspace',
   'shell.openNav': 'Open navigation',
+  'shell.showSidebar': 'Show sidebar',
+  'shell.hideSidebar': 'Hide sidebar',
   'nav.sessions': 'Sessions',
   'nav.direct': 'Direct',
   'nav.assistant': 'Assistant',

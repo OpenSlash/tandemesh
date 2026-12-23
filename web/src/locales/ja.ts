@@ -153,6 +153,8 @@ const ja: Messages = {
   'nav.usage': '使用量',
   'shell.newWorkspace': '新しいワークスペース',
   'shell.openNav': 'ナビゲーションを開く',
+  'shell.showSidebar': 'サイドバーを表示',
+  'shell.hideSidebar': 'サイドバーを隠す',
   'nav.sessions': 'セッション',
   'nav.direct': 'ダイレクト',
   'nav.assistant': 'アシスタント',

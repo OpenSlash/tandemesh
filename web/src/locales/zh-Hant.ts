@@ -153,6 +153,8 @@ const zhHant: Messages = {
   'nav.usage': '用量',
   'shell.newWorkspace': '新增工作區',
   'shell.openNav': '開啟導覽',
+  'shell.showSidebar': '顯示側邊欄',
+  'shell.hideSidebar': '隱藏側邊欄',
   'nav.sessions': '工作階段',
   'nav.direct': '直連',
   'nav.assistant': '助理',

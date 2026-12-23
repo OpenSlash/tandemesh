@@ -86,6 +86,10 @@ show one; a saved view keeps the source and project too.
 
 The workspace menu at the top left chooses what the pages show: one workspace, or **All
 workspaces**. Automations and agent instructions belong to one workspace each.
+
+The button at the top left, or ⌘B (Ctrl+B on Windows), hides the sidebar to give the page more room.
+While it is hidden, a dot on the button says something waits in the Inbox.
+
 **Settings → Appearance** can list the workspaces in the sidebar instead, each folding open to its
 own pages.
 

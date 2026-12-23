@@ -154,6 +154,8 @@ const fr: Messages = {
   'nav.usage': 'Consommation',
   'shell.newWorkspace': 'Nouvel espace de travail',
   'shell.openNav': 'Ouvrir la navigation',
+  'shell.showSidebar': 'Afficher la barre latérale',
+  'shell.hideSidebar': 'Masquer la barre latérale',
   'nav.sessions': 'Sessions',
   'nav.direct': 'Direct',
   'nav.assistant': 'Assistant',
