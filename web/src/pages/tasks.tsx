@@ -76,6 +76,9 @@ const COLUMN_LABEL: Record<ListColumn, string> = {
   updated: 'common.updated',
 }
 
+/** Columns whose values do not say what they are. */
+const NEEDS_LABEL = new Set<ListColumn>(['created', 'author', 'runs', 'priority', 'iteration'])
+
 const COLUMN_WIDTH: Record<ListColumn, number> = {
   status: 104,
   execution: 190,
@@ -616,6 +619,10 @@ export default function TasksPage() {
                         key === 'execution' ? 'narrow:order-1 narrow:max-w-[50%]' : 'narrow:order-3',
                       )}
                     >
+                      {/* No header names it here: a second time, or a bare name or number. */}
+                      {(NEEDS_LABEL.has(key) || (key === 'updated' && columns.includes('created'))) && (
+                        <span className="mr-1 hidden text-dim narrow:inline">{t(COLUMN_LABEL[key])}</span>
+                      )}
                       <TaskCell column={key} task={task} actorName={actorName} iterationName={iterationName} />
                     </td>
                   ))}

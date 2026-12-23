@@ -1104,7 +1104,7 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
                               : 'flex cursor-pointer gap-2 px-2 text-fg/70 hover:bg-panel2/60'
                     }
                   >
-                    <span className="w-9 shrink-0 select-none text-right text-xs text-dim">{row.line || ''}</span>
+                    <span className="w-9 shrink-0 select-none text-right text-xs text-muted">{row.line || ''}</span>
                     <span className="whitespace-pre-wrap break-all">{row.text || ' '}</span>
                   </div>
                   {lineComments.map((comment) => (

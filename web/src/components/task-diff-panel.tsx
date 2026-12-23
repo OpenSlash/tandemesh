@@ -218,9 +218,9 @@ function RunDiff({ taskId, run }: { taskId: string; run: Run }) {
                           className={`group flex cursor-pointer ${line.kind === 'add' ? 'bg-ok/10' : line.kind === 'del' ? 'bg-err/10' : ''}`}
                           onClick={() => { setSelected({ file: file.path, line: no, side }); setBody('') }}
                         >
-                          <span className="w-10 shrink-0 select-none border-r border-line2 px-1 text-right text-dim">{line.oldNo ?? ''}</span>
-                          <span className="w-10 shrink-0 select-none border-r border-line2 px-1 text-right text-dim">{line.newNo ?? ''}</span>
-                          <span className="w-4 shrink-0 select-none text-center text-dim">{line.kind === 'add' ? '+' : line.kind === 'del' ? '-' : ''}</span>
+                          <span className="w-10 shrink-0 select-none border-r border-line2 px-1 text-right text-muted">{line.oldNo ?? ''}</span>
+                          <span className="w-10 shrink-0 select-none border-r border-line2 px-1 text-right text-muted">{line.newNo ?? ''}</span>
+                          <span className="w-4 shrink-0 select-none text-center text-muted">{line.kind === 'add' ? '+' : line.kind === 'del' ? '-' : ''}</span>
                           <span className="whitespace-pre-wrap break-all pr-2 text-fg">{line.text || ' '}</span>
                           <MessageSquarePlus className="ml-auto mr-1 hidden h-3 w-3 shrink-0 text-muted group-hover:block" />
                         </div>
