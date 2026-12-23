@@ -242,6 +242,7 @@ const ja: Messages = {
   'attention.approval': '承認待ち',
   'attention.question': '質問',
   'attention.interrupted': '中断',
+  'attention.unpublished': '未公開',
   'attention.failed': '失敗',
   'attention.terminal': 'ターミナル待ち',
   'attention.confirm': 'プランの承認待ち',

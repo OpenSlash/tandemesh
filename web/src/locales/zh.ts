@@ -242,6 +242,7 @@ const zh: Messages = {
   'attention.approval': '待审批',
   'attention.question': '待回答',
   'attention.interrupted': '已中断',
+  'attention.unpublished': '未发布',
   'attention.failed': '失败未读',
   'attention.terminal': '终端等待',
   'attention.confirm': '方案待审批',

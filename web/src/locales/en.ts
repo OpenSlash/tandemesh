@@ -241,6 +241,7 @@ const en = {
   'attention.approval': 'Approval',
   'attention.question': 'Question',
   'attention.interrupted': 'Interrupted',
+  'attention.unpublished': 'Not published',
   'attention.failed': 'Failed',
   'attention.terminal': 'Terminal waiting',
   'attention.confirm': 'Plan to approve',

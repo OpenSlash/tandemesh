@@ -168,7 +168,7 @@ export interface MergeStatus {
 export interface TaskExecution {
   state: 'needs_you' | 'running' | 'queued' | 'failed' | 'to_review'
   /** Why it needs a person. */
-  reason?: 'approval' | 'question' | 'confirm' | 'interrupted' | 'failed'
+  reason?: 'approval' | 'question' | 'confirm' | 'interrupted' | 'failed' | 'unpublished'
   runId?: string
   sessionId?: string
   agentId?: string

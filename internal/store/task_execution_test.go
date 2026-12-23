@@ -83,6 +83,11 @@ func TestTaskExecution(t *testing.T) {
 			run(st, task, "r1", domain.RunSucceeded, 0)
 			groupRun(st, task, domain.GroupRunSucceeded)
 		}, "to_review", ""},
+		{"group finished but not published", func(st *Store, task string) {
+			run(st, task, "r1", domain.RunSucceeded, 0)
+			groupRun(st, task, domain.GroupRunSucceeded)
+			notify(st, "group.unpublished", "/tasks/"+task)
+		}, "needs_you", "unpublished"},
 		{"group stopped after a member succeeded", func(st *Store, task string) {
 			run(st, task, "r1", domain.RunSucceeded, 0)
 			groupRun(st, task, domain.GroupRunFailed)

@@ -39,7 +39,8 @@ export function TaskReview({ task, runs }: { task: Task; runs: Run[] }) {
       refresh()
     },
   })
-  if (task.execution?.state !== 'to_review') return null
+  // A group's work that could not be pushed is finished all the same.
+  if (task.execution?.state !== 'to_review' && task.execution?.reason !== 'unpublished') return null
   const busy = accept.isPending || sendBack.isPending
   const error = accept.error ?? sendBack.error
   const agent = agentName(worker)

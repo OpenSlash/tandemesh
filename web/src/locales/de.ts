@@ -243,6 +243,7 @@ const de: Messages = {
   'attention.approval': 'Freigabe',
   'attention.question': 'Frage',
   'attention.interrupted': 'Unterbrochen',
+  'attention.unpublished': 'Nicht veröffentlicht',
   'attention.failed': 'Fehlgeschlagen',
   'attention.terminal': 'Terminal wartet',
   'attention.confirm': 'Plan bestätigen',

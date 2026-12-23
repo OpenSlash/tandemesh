@@ -243,6 +243,7 @@ const fr: Messages = {
   'attention.approval': 'Approbation',
   'attention.question': 'Question',
   'attention.interrupted': 'Interrompue',
+  'attention.unpublished': 'Non publié',
   'attention.failed': 'Échec',
   'attention.terminal': 'Terminal en attente',
   'attention.confirm': 'Plan à approuver',

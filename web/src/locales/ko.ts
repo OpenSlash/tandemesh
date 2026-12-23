@@ -242,6 +242,7 @@ const ko: Messages = {
   'attention.approval': '승인 대기',
   'attention.question': '질문',
   'attention.interrupted': '중단됨',
+  'attention.unpublished': '게시 안 됨',
   'attention.failed': '실패',
   'attention.terminal': '터미널 대기',
   'attention.confirm': '계획 승인 대기',
