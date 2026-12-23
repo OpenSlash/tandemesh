@@ -23,6 +23,7 @@ import { Picker, Select } from '../components/ui/select'
 import { Textarea } from '../components/ui/textarea'
 import { Drawer } from '../components/ui/drawer'
 import { TaskCommentBox } from '../components/task-comment-box'
+import { FirstRunGuide } from '../components/first-run-guide'
 import { NewTaskDialog } from '../components/new-task-dialog'
 import { AssigneePanel, Assignees } from '../components/assignees'
 import { useAgentName } from '../lib/agent-label'
@@ -275,6 +276,7 @@ export default function TasksPage() {
           <NewTaskDialog open={createOpen} onOpenChange={setCreateOpen} chooseWorkspace={allScope} />
           <p className="mt-0.5 text-[12px] text-muted">{t('tasks.subtitle')}</p>
         </div>
+        <FirstRunGuide onNewTask={() => setCreateOpen(true)} />
         <div className="flex flex-wrap items-center gap-2">
           <Picker
             size="sm"
@@ -614,8 +616,8 @@ export default function TasksPage() {
             <div className="px-3 py-12 text-center">
               <p className="text-[12.5px] text-muted">{t('tasks.empty')}</p>
               <p className="mt-1 text-[11.5px] text-muted/70">{t('tasks.emptyHint')}</p>
-              <Link to="/automations?type=event" className="mt-3 inline-block text-[12px] text-accent2 hover:underline">
-                {t('tasks.configureAutomations')}
+              <Link to="/providers" className="mt-3 inline-block text-[12px] text-accent2 hover:underline">
+                {t('tasks.connectSource')}
               </Link>
             </div>
           )}

@@ -43,6 +43,9 @@ Most agents also need you to sign in once in their own CLI (for example run `cla
 
 ## Run a first task
 
+Until something has run, **Tasks** shows these steps, ticks off what is ready and offers the
+next one. Close it if you do not need it.
+
 1. **Agents → New agent:** pick a runtime that is ready, give it a name and optional
    instructions.
 2. **Tasks → New task:** describe the work, choose your agent under **Who does it**, then
