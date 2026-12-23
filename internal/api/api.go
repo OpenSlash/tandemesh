@@ -449,6 +449,8 @@ func (s *Server) Router() http.Handler {
 		r.Post("/conversations", s.createConversation)
 		r.Post("/conversations/worktree", s.createWorktreeConversation)
 		r.Get("/conversations/{id}/changes", s.conversationChanges)
+		r.Get("/conversations/{id}/files", s.conversationFiles)
+		r.Get("/conversations/{id}/files/content", s.conversationFile)
 		r.Get("/conversations/{id}", s.getConversation)
 		r.Get("/conversations/{id}/transcript", s.conversationTranscript)
 		r.Get("/conversations/{id}/runtime", s.conversationRuntime)

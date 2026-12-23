@@ -340,6 +340,31 @@ export interface DirectoryEntry {
   path: string
 }
 
+/** An entry of a conversation's working folder; path is relative to it. */
+export interface FileNode {
+  name: string
+  path: string
+  dir: boolean
+  size: number
+}
+
+export interface FileFolder {
+  path: string
+  entries: FileNode[]
+  truncated?: boolean
+}
+
+export interface FileText {
+  path: string
+  size: number
+  binary?: boolean
+  truncated?: boolean
+  text: string
+  /** Set for raster images, which carry their bytes in data (base64). */
+  mime?: string
+  data?: string
+}
+
 export interface DirectoryListing {
   path: string
   parent: string
@@ -1289,6 +1314,10 @@ export const api = {
     const query = file ? `?file=${encodeURIComponent(file)}` : ''
     return request<FolderChanges>(`/api/v1/${source}/${encodeURIComponent(id)}/changes${query}`, { signal })
   },
+  conversationFiles: (id: string, path: string) =>
+    request<FileFolder>(`/api/v1/conversations/${encodeURIComponent(id)}/files?path=${encodeURIComponent(path)}`),
+  conversationFile: (id: string, path: string) =>
+    request<FileText>(`/api/v1/conversations/${encodeURIComponent(id)}/files/content?path=${encodeURIComponent(path)}`),
   runDiff: (runId: string) => request<{ runId: string; diff: string; truncated: boolean }>(`/api/v1/runs/${runId}/diff`),
   runTranscript: (id: string, before?: number) =>
     request<{ items: { kind: string; text: string; tsMs: number; seq: number }[]; runId: string }>(`/api/v1/runs/${id}/transcript?limit=500${before ? `&before=${before}` : ''}`),

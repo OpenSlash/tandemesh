@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Loader2, Power, RotateCw, X } from 'lucide-react'
 import { Terminal as XTerm } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
+import { WebglAddon } from '@xterm/addon-webgl'
 import '@xterm/xterm/css/xterm.css'
 import { api, type ProgramStatus, type TerminalSession } from '../lib/api'
 import { useI18n } from '../lib/i18n'
@@ -154,6 +155,15 @@ export function TerminalPanel({
     finder.current = addon
     addon.onDidChangeResults(({ resultIndex, resultCount }) => setMatches(`${resultIndex + 1}/${resultCount}`))
     term.open(host)
+    // Draw on the GPU, which keeps up with heavy output. Without WebGL2, or
+    // once the browser drops the context, xterm falls back to its DOM renderer.
+    try {
+      const webgl = new WebglAddon()
+      webgl.onContextLoss(() => webgl.dispose())
+      term.loadAddon(webgl)
+    } catch {
+      // No WebGL2 here; the DOM renderer already draws.
+    }
     termRef.current = term
     // Fit to the panel whenever it changes size; a hidden panel has no size
     // to fit and keeps the last one.

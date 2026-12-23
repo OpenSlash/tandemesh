@@ -131,3 +131,31 @@ html[data-desktop] :is(input, textarea, [contenteditable]:not([contenteditable='
 @media (prefers-reduced-motion: reduce) {
   .agent-busy::before { animation: none; }
 }
+
+/* Code in the file preview, highlighted by highlight.js; dark first, as the theme is. */
+.code-view {
+  --hl-keyword: #ff7b72;
+  --hl-string: #a5d6ff;
+  --hl-number: #79c0ff;
+  --hl-comment: #8b949e;
+  --hl-title: #d2a8ff;
+  --hl-attr: #ffa657;
+}
+html[data-theme="light"] .code-view {
+  --hl-keyword: #cf222e;
+  --hl-string: #0a3069;
+  --hl-number: #0550ae;
+  --hl-comment: #6e7781;
+  --hl-title: #8250df;
+  --hl-attr: #953800;
+}
+.code-view .hljs-keyword, .code-view .hljs-selector-tag, .code-view .hljs-built_in, .code-view .hljs-doctag { color: var(--hl-keyword); }
+.code-view .hljs-string, .code-view .hljs-regexp, .code-view .hljs-template-tag, .code-view .hljs-selector-attr { color: var(--hl-string); }
+.code-view .hljs-number, .code-view .hljs-literal, .code-view .hljs-variable, .code-view .hljs-symbol, .code-view .hljs-meta, .code-view .hljs-link { color: var(--hl-number); }
+.code-view .hljs-comment, .code-view .hljs-quote { color: var(--hl-comment); font-style: italic; }
+.code-view .hljs-title, .code-view .hljs-section, .code-view .hljs-name, .code-view .hljs-selector-id, .code-view .hljs-selector-class { color: var(--hl-title); }
+.code-view .hljs-attr, .code-view .hljs-attribute, .code-view .hljs-type, .code-view .hljs-params, .code-view .hljs-property, .code-view .hljs-bullet { color: var(--hl-attr); }
+.code-view .hljs-addition { color: var(--color-ok); }
+.code-view .hljs-deletion { color: var(--color-err); }
+.code-view .hljs-emphasis { font-style: italic; }
+.code-view .hljs-strong { font-weight: 600; }

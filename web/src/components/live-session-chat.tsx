@@ -633,7 +633,8 @@ export function LiveSessionChat({
           // otherwise send, which queues during a turn.
           stop={hostId && controller && working && !input.trim() ? { onClick: interrupt, title: t('live.interrupt') } : undefined}
           tools={
-            <>
+            // An agent may offer many settings; they scroll rather than push the chat away.
+            <div className="flex max-h-24 min-w-0 flex-wrap items-center gap-1 overflow-y-auto">
             {pickFiles && (
               <button
                 type="button"
@@ -685,7 +686,8 @@ export function LiveSessionChat({
               const choose = (value: string) => {
                 if (value !== setting.current && sendConfig(acpSelection(setting, value))) setACPError(false)
               }
-              const title = `${name}: ${label(setting.current)}${setting.description ? `\n${setting.description}` : ''}`
+              const detail = setting.options.find((choice) => choice.id === setting.current)?.detail
+              const title = [`${name}: ${label(setting.current)}`, detail, setting.description].filter(Boolean).join('\n')
               // A switch is one icon that lights up when on.
               if (setting.kind === 'boolean') {
                 const on = setting.current === 'true'
@@ -723,7 +725,7 @@ export function LiveSessionChat({
                 />
               )
             })}
-            </>
+            </div>
           }
           popup={
             completion && suggestions.length > 0 ? (

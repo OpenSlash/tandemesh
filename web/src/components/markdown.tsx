@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import ReactMarkdown, { defaultUrlTransform } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { ImageIcon } from 'lucide-react'
@@ -12,14 +12,28 @@ export type MarkdownSource = { provider: string; url?: string }
 // asset: marks an image only the platform's signed-in users can open.
 const keepAssets = (url: string) => (url.startsWith('asset:') ? url : defaultUrlTransform(url))
 
-export function Markdown({ children, className, source }: { children: string; className?: string; source?: MarkdownSource }) {
+export function Markdown({
+  children,
+  className,
+  source,
+  image,
+}: {
+  children: string
+  className?: string
+  source?: MarkdownSource
+  /** Draws an image itself, such as one relative to a file; null leaves it to the default. */
+  image?: (src: string, alt?: string) => ReactNode
+}) {
   return (
     <div className={cn('select-text min-w-0 text-[12.5px] leading-relaxed text-fg/90', className)}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         urlTransform={keepAssets}
         components={{
-          img: ({ src, alt }) => <SyncedImage src={typeof src === 'string' ? src : ''} alt={alt} source={source} />,
+          img: ({ src, alt }) => {
+            const url = typeof src === 'string' ? src : ''
+            return image?.(url, alt) ?? <SyncedImage src={url} alt={alt} source={source} />
+          },
           p: ({ children }) => <p className="my-1 whitespace-pre-wrap">{children}</p>,
           a: ({ href, children }) => (
             <a href={href} target="_blank" rel="noreferrer" className="text-accent2 underline">

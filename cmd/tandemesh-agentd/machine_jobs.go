@@ -88,7 +88,7 @@ func claimMachineJobs(ctx context.Context, c *http.Client, plane, machineID stri
 
 func concurrentJob(kind string) bool {
 	switch kind {
-	case domain.MachineJobDirectWorktree, domain.MachineJobDirectChanges, domain.MachineJobListDirs, domain.MachineJobLiveStart, domain.MachineJobLiveStop:
+	case domain.MachineJobDirectWorktree, domain.MachineJobDirectChanges, domain.MachineJobDirectFiles, domain.MachineJobListDirs, domain.MachineJobLiveStart, domain.MachineJobLiveStop:
 		return true
 	}
 	return false
@@ -150,6 +150,15 @@ func runMachineJob(ctx context.Context, job machineJob, host *runtimeHost, lives
 			svc.Git = host.gitPath
 		}
 		return svc.FolderChanges(ctx, req.CWD, req.File)
+	case domain.MachineJobDirectFiles:
+		var req domain.DirectFilesRequest
+		if err := json.Unmarshal(job.Payload, &req); err != nil {
+			return nil, fmt.Errorf("decode direct files: %w", err)
+		}
+		if req.Read {
+			return dirlist.ReadText(req.CWD, req.Path, dirlist.MaxText)
+		}
+		return dirlist.Browse(req.CWD, req.Path)
 	case domain.MachineJobListDirs:
 		var req domain.ListDirs
 		if err := json.Unmarshal(job.Payload, &req); err != nil {

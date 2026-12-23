@@ -141,6 +141,14 @@ lists it under its machine, next to the conversations, with what its program is 
 to get back to it; the trash button closes it. Machine terminals are listed there too. A direct
 conversation's **Terminal** button opens a shell beside it, in the conversation's folder; ✕ hides
 the panel and leaves the shell running. **End** stops the shell, once you have control of it.
+**Files** shows the conversation's folder on its machine, read only: open folders one level at a
+time and choose a file to preview it beside the list: text up to 512 KB, images up to 8 MB.
+Code is highlighted by its file extension. Markdown and SVG files open rendered, with images
+the Markdown points at in the folder; **Source** shows them as text. Paths that lead
+outside the folder, including through links, are refused, and `.git` is not listed. Drag a
+panel's edge, or the line between the list and the preview, to resize it; this device remembers
+the widths. In a narrow panel the preview takes the list's place, with an arrow back to it, and in
+a narrow window the panel covers the conversation.
 
 Shells outlive agentd. A restart, an upgrade, agentd crashing or the desktop app relaunching
 to install an update leaves them running, with the programs in them; when agentd is back, the
@@ -225,8 +233,10 @@ after each reply, so the next message starts at once instead of launching the ag
 stops sooner when the chat is stopped, when a turn fails, or when agentd quits.
 
 On desktop and web, select **Changes** in the Direct conversation or terminal
-header. Check the launch path and branch, then select a tracked file to see
-staged and unstaged edits separately. Use **Refresh** after editing. This is a
+header. In a conversation it opens beside the chat, where **Files** and
+**Terminal** open too. Check the launch path and branch, then select a tracked
+file to see staged and unstaged edits separately; beside a conversation, a new
+file Git does not track yet shows its contents. Refresh after editing. This is a
 read-only view of the folder, including changes made outside this session.
 
 In the input box, `/` lists the agent's commands and `@` finds files in the conversation's

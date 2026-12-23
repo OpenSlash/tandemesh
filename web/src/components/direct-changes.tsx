@@ -89,7 +89,7 @@ function ChangesBrowser({ source, id }: Props) {
   )
 }
 
-function Diff({ title, text }: { title: string; text: string }) {
+export function Diff({ title, text }: { title: string; text: string }) {
   return <section>
     <h3 className="mb-1 font-medium text-fg">{title}</h3>
     <pre className="overflow-x-auto rounded bg-panel2 p-2 text-xs">{text.split('\n').map((line, i) => (
