@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* Too narrow for the sidebar and a full table side by side. */
+@custom-variant narrow (@media (width < 900px));
+
 html[data-theme="light"] {
   --color-bg: #f7f7f8;
   --color-panel: #ffffff;

@@ -1,5 +1,5 @@
 import { useI18n } from '../lib/i18n'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronDown, ChevronRight, CircleDot, Columns3, GitPullRequest, LayoutList, Loader2, Maximize2, Pencil, Plus, Trash2 } from 'lucide-react'
@@ -550,14 +550,18 @@ export default function TasksPage() {
       ) : (
         <div className="mt-4 overflow-x-auto rounded-lg border border-line">
           {/* Fixed layout so a long title truncates instead of squeezing the other columns. */}
-          <table className="w-full table-fixed text-left" style={{ minWidth: 340 + columns.reduce((sum, key) => sum + COLUMN_WIDTH[key], 0) }}>
-            <colgroup>
+          {/* In a narrow window each row folds into the title, with its execution, and a line of the rest. */}
+          <table
+            className="w-full min-w-(--table-min) table-fixed text-left narrow:block narrow:min-w-0"
+            style={{ '--table-min': `${340 + columns.reduce((sum, key) => sum + COLUMN_WIDTH[key], 0)}px` } as CSSProperties}
+          >
+            <colgroup className="narrow:hidden">
               <col />
               {columns.map((key) => (
                 <col key={key} style={{ width: COLUMN_WIDTH[key] }} />
               ))}
             </colgroup>
-            <thead>
+            <thead className="narrow:hidden">
               <tr className="bg-panel/80 text-xs uppercase tracking-wider text-dim">
                 <th className="px-3 py-2 font-medium">{t('tasks.colTask')}</th>
                 {columns.map((key) => (
@@ -565,20 +569,20 @@ export default function TasksPage() {
                 ))}
               </tr>
             </thead>
-            <tbody>
+            <tbody className="narrow:block">
               {rows.map((task) => (
-                <tr key={task.id} className="border-t border-line text-base hover:bg-panel/40">
-                  <td className={cn('px-3 py-2', parentOf(task) && 'pl-9')}>
+                <tr key={task.id} className="border-t border-line text-base hover:bg-panel/40 narrow:flex narrow:flex-wrap narrow:items-center narrow:gap-x-3 narrow:gap-y-0.5 narrow:px-3 narrow:py-2.5 narrow:first:border-t-0 narrow:after:order-2 narrow:after:basis-full">
+                  <td className={cn('px-3 py-2 narrow:contents', parentOf(task) && 'pl-9')}>
                     <Link
                       to={`/tasks/${task.id}`}
-                      className="flex min-w-0 items-center gap-2 text-fg hover:text-accent2"
+                      className={cn('flex min-w-0 items-center gap-2 text-fg hover:text-accent2 narrow:flex-1', parentOf(task) && 'narrow:pl-6')}
                       title={task.title}
                       onClick={(e) => { if (opensElsewhere(e)) return; e.preventDefault(); setDrawerId(task.id) }}
                     >
                       <TaskTypeIcon task={task} />
                       <span className="truncate">{task.title || compactId(task.id, 10)}</span>
                     </Link>
-                    <div className="mt-0.5 truncate font-mono text-xs text-muted">
+                    <div className="mt-0.5 truncate font-mono text-xs text-muted narrow:order-3 narrow:mt-0">
                       <TaskSourceIcon provider={task.provider} local={task.origin === 'local'} className="mr-1 h-3 w-3" />
                       {task.workType === 'pull_request' ? (
                         <PullRequestTag task={task} />
@@ -604,7 +608,14 @@ export default function TasksPage() {
                     </div>
                   </td>
                   {columns.map((key) => (
-                    <td key={key} className="truncate px-3 py-2 text-sm text-muted">
+                    <td
+                      key={key}
+                      className={cn(
+                        'truncate px-3 py-2 text-sm text-muted narrow:max-w-full narrow:p-0 narrow:has-[[data-none]]:hidden',
+                        key === 'updated' && 'narrow:ml-auto',
+                        key === 'execution' ? 'narrow:order-1 narrow:max-w-[50%]' : 'narrow:order-3',
+                      )}
+                    >
                       <TaskCell column={key} task={task} actorName={actorName} iterationName={iterationName} />
                     </td>
                   ))}
@@ -647,7 +658,7 @@ function TaskCell({
   iterationName: (id?: string) => string
 }) {
   const { t } = useI18n()
-  const none = <span className="text-dim">—</span>
+  const none = <span data-none className="text-dim">—</span>
   switch (column) {
     case 'status':
       return <TaskStatusBadge status={task.status} />

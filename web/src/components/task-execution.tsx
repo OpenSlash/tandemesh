@@ -24,7 +24,7 @@ function where(task: Task, execution: TaskExecution): string {
 export function TaskExecutionState({ task, link = true, className }: { task: Task; link?: boolean; className?: string }) {
   const { t } = useI18n()
   const execution = task.execution
-  if (!execution) return link ? <span className="text-dim">—</span> : null
+  if (!execution) return link ? <span data-none className="text-dim">—</span> : null
   const { className: tint, dot } = STATE[execution.state]
   const label = execution.reason ? t(`attention.${execution.reason}`) : ''
   const detail = [label, execution.machineName, age(execution.since)].filter(Boolean).join(' · ')

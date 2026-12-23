@@ -72,7 +72,8 @@ agents are: what the task waits on you for, or the machine it runs on and for ho
 last run ended well it says **To review** until you mark the task done, its platform closes it, or
 an agent works on it again. Click it to go there. The task then shows what changed on top: mark it
 done, or write what to change and **Send back to redo**, and the agent goes on in the session where it did
-the work. **Columns** chooses what the list shows, such as labels or the latest comment. When a
+the work. **Columns** chooses what the list shows, such as labels or the latest comment. In a narrow
+window the columns fold into a second line under each title. When a
 platform has tasks from several projects, **Source** lists each project under it, so you can
 show one; a saved view keeps the source and project too.
 
