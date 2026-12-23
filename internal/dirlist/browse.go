@@ -109,18 +109,19 @@ func ReadText(root, rel string, limit int) (FileText, error) {
 	if err != nil {
 		return FileText{}, err
 	}
+	// Checked before opening: opening a named pipe waits for a writer.
+	info, err := os.Stat(path)
+	if err != nil {
+		return FileText{}, fmt.Errorf("stat file: %w", err)
+	}
+	if !info.Mode().IsRegular() {
+		return FileText{}, errors.New("not a regular file")
+	}
 	f, err := os.Open(path)
 	if err != nil {
 		return FileText{}, fmt.Errorf("open file: %w", err)
 	}
 	defer f.Close()
-	info, err := f.Stat()
-	if err != nil {
-		return FileText{}, fmt.Errorf("stat file: %w", err)
-	}
-	if info.IsDir() {
-		return FileText{}, errors.New("not a file")
-	}
 	if mime := images[strings.ToLower(filepath.Ext(path))]; mime != "" {
 		out := FileText{Path: rel, Size: info.Size(), Binary: true, Mime: mime}
 		if info.Size() > MaxImage {
