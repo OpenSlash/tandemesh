@@ -24,6 +24,8 @@ import { isLocalHost } from '../lib/hosts'
 import { isDesktopRuntime } from '../components/app-topbar'
 import { usePagedList } from '../lib/use-paged'
 import { mainProgramStatus, ProgramStatusBadge, TerminalPanel } from '../components/terminal-panel'
+import { TerminalSplitMenu } from '../components/terminal-split-menu'
+import { readSplits, withSplit } from '../lib/terminal-split'
 
 // Older planes only offer their implicit protocol for ready runtimes.
 const chatRuntimes = (machine?: Machine) =>
@@ -60,7 +62,9 @@ function WorkspaceConversations() {
   const recentKey = `direct.recent:${workspaceId}`
   const [selected, setSelected] = useState(() => linked || localStorage.getItem(recentKey) || '')
   const splitKey = `direct.split:${workspaceId}`
-  const [split, setSplit] = useState(() => localStorage.getItem(splitKey) || '')
+  const [splits, setSplits] = useState(() => readSplits(localStorage.getItem(splitKey)))
+  // Terminals this page opened, which the person means to type in.
+  const opened = useRef(new Set<string>())
   useEffect(() => {
     if (!linked) return
     setSelected(linked)
@@ -164,6 +168,26 @@ function WorkspaceConversations() {
       ),
     [terminalData],
   )
+  const terminalName = (terminal: TerminalSession) =>
+    mainProgramStatus(terminal.programStatus)?.app || terminal.shell || t('terminal.title')
+  const openTerminal = terminals.find((terminal) => terminal.id === selectedTerminalId)
+  const split = openTerminal ? (terminals.find((terminal) => terminal.id === splits[selectedTerminalId])?.id ?? '') : ''
+  const setSplit = (id: string, other: string) => {
+    const next = withSplit(splits, id, other, terminals.map((terminal) => terminal.id))
+    localStorage.setItem(splitKey, JSON.stringify(next))
+    setSplits(next)
+  }
+  const splitNew = async (beside: TerminalSession) => {
+    setActionError('')
+    try {
+      const created = await api.createTerminalSession({ workspaceId, machineId: beside.machineId, cwd: beside.cwd, cols: 120, rows: 32 })
+      opened.current.add(created.id)
+      await refetchTerminals()
+      setSplit(beside.id, created.id)
+    } catch (error) {
+      setActionError(errorMessage(error))
+    }
+  }
   // Ended terminals keep their output; the latest stay listed to read back
   // and reopen in the same place.
   const endedTerminals = useMemo(
@@ -299,6 +323,7 @@ function WorkspaceConversations() {
     setActionError('')
     try {
       const created = await api.createTerminalSession({ workspaceId, machineId, shell: program?.shell, cwd: cwd.trim(), cols: 120, rows: 32 })
+      opened.current.add(created.id)
       await refetchTerminals()
       setCreateOpen(false)
       setSelected(TERMINAL + created.id)
@@ -617,29 +642,44 @@ function WorkspaceConversations() {
       <section ref={sectionRef} className="@container/section flex min-w-0 flex-1">
         {selectedTerminalId ? (
           <div className="flex min-w-0 flex-1 flex-col">
-            <div className="flex gap-2 overflow-x-auto border-b border-line px-2 py-1 text-sm">
-              {terminals.map(tab => <button key={tab.id} className={tab.id === selectedTerminalId ? 'shrink-0 underline' : 'shrink-0 text-muted'}
-                onClick={() => setSelected(TERMINAL + tab.id)}>{tab.shell} · {tab.id.slice(-6)}</button>)}
-              <select className="ml-auto hidden bg-panel lg:block" aria-label={t('live.sideTerminal')} value={split} onChange={e => { localStorage.setItem(splitKey, e.target.value); setSplit(e.target.value) }}>
-                <option value="">{t('live.sideTerminal')}</option>
-                {terminals.filter(tab => tab.id !== selectedTerminalId).map(tab => <option key={tab.id} value={tab.id}>{tab.shell} · {tab.id.slice(-6)}</option>)}
-              </select>
-            </div>
+            {terminals.length > 1 && (
+              <div className="flex gap-2 overflow-x-auto border-b border-line px-2 py-1 text-sm">
+                {terminals.map(tab => <button key={tab.id} className={tab.id === selectedTerminalId ? 'shrink-0 underline' : 'shrink-0 text-muted'}
+                  onClick={() => setSelected(TERMINAL + tab.id)}>{terminalName(tab)} · {tab.cwd ? shortPath(tab.cwd) : t('live.defaultFolder')}</button>)}
+              </div>
+            )}
             <div className="min-h-0 flex-1">
-            <TerminalPanel
-              key={selectedTerminalId}
-              workspaceId={workspaceId}
-              terminalId={selectedTerminalId}
-              fill
-              onTerminal={(terminal) => {
-                void refetchTerminals()
-                setSelected(TERMINAL + terminal.id)
-              }}
-            />
+              <TerminalPanel
+                key={selectedTerminalId}
+                workspaceId={workspaceId}
+                terminalId={selectedTerminalId}
+                fresh={opened.current.has(selectedTerminalId)}
+                fill
+                onTerminal={(terminal) => {
+                  opened.current.add(terminal.id)
+                  void refetchTerminals()
+                  setSelected(TERMINAL + terminal.id)
+                }}
+                actions={openTerminal && (
+                  <TerminalSplitMenu
+                    others={terminals.filter((terminal) => terminal.id !== selectedTerminalId)}
+                    splitId={split}
+                    describe={(terminal) => ({
+                      name: terminalName(terminal),
+                      place: `${machines.find((machine) => machine.id === terminal.machineId)?.name ?? terminal.machineId} · ${terminal.cwd ? shortPath(terminal.cwd) : t('live.defaultFolder')}`,
+                    })}
+                    onNew={() => void splitNew(openTerminal)}
+                    onPick={(id) => setSplit(selectedTerminalId, id)}
+                  />
+                )}
+              />
             </div>
-            {split && split !== selectedTerminalId && terminals.some(t => t.id === split) && <div className="hidden min-h-0 flex-1 border-t border-line lg:block">
-              <TerminalPanel key={split} workspaceId={workspaceId} terminalId={split} fill />
-            </div>}
+            {split && (
+              <div className="min-h-0 flex-1 border-t border-line">
+                <TerminalPanel key={split} workspaceId={workspaceId} terminalId={split} fresh={opened.current.has(split)} fill
+                  onHide={() => setSplit(selectedTerminalId, '')} />
+              </div>
+            )}
           </div>
         ) : selectedConversation && !transcriptFresh ? (
           <div className="flex h-full flex-1 items-center justify-center text-sm text-muted">{t('common.loading')}</div>

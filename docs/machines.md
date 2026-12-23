@@ -325,10 +325,11 @@ your chat; the item closes when the run starts again. A run that will resume is 
 
 ### Returning to a terminal in the control panel
 
-The Direct page remembers the last view on this device. Choose a terminal tab
-or, on a wide screen, pick a second terminal to compare below it. Existing
-shells open in watch mode. Reloading restores the pair in this workspace if
-both still exist. Switching to other work leaves a shell running. Ending a
+The Direct page remembers the last view on this device. **Split** shows a second
+terminal below the open one: a new shell on the same machine and in the same
+folder, or another open terminal. **Close split** only puts it away; its shell keeps
+running. A shell you just opened takes your typing at once; existing shells open
+in watch mode. Reloading restores the pair in this workspace if both still exist. Switching to other work leaves a shell running. Ending a
 shell stops it; opening a new shell starts a new process.
 A gap warning means the history available to this viewer is incomplete.
 **Search output** searches the loaded buffer locally; Enter and Shift+Enter

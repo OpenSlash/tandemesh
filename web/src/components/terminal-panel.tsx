@@ -1,5 +1,5 @@
 import { SearchAddon } from '@xterm/addon-search'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Loader2, Power, RotateCw, X } from 'lucide-react'
 import { Terminal as XTerm } from '@xterm/xterm'
@@ -29,6 +29,8 @@ export function TerminalPanel({
   fill,
   onTerminal,
   onHide,
+  fresh,
+  actions,
 }: {
   workspaceId: string
   agentSessionId?: string
@@ -43,6 +45,10 @@ export function TerminalPanel({
   onTerminal?: (terminal: TerminalSession) => void
   /** Shown beside other work: puts the panel away, leaving the shell running. */
   onHide?: () => void
+  /** The person just opened this terminal, so it takes their typing at once instead of watching. */
+  fresh?: boolean
+  /** More buttons for the header. */
+  actions?: ReactNode
 }) {
   const { t } = useI18n()
   const { resolved: appTheme } = useTheme()
@@ -238,7 +244,7 @@ export function TerminalPanel({
     let attempt = 0
     let retryTimer = 0
     let ws: WebSocket | null = null
-    let watch = Boolean(terminalId)
+    let watch = Boolean(terminalId) && !fresh
     const updateControl = (value: number | null) => {
       leaseRef.current = value ?? 0
       setLease(value)
@@ -382,6 +388,7 @@ export function TerminalPanel({
               </Button>
             </span>
           )}
+          {actions}
           {onHide && (
             <Button size="sm" variant="ghost" onClick={onHide} title={t('terminal.hide')} aria-label={t('terminal.hide')}>
               <X className="h-3.5 w-3.5" />
