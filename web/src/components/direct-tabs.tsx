@@ -21,7 +21,7 @@ export function DirectTabs({
   selected,
   onSelect,
   onClose,
-  listHidden,
+  listOpen,
   onList,
   onConversation,
   onTerminal,
@@ -30,7 +30,7 @@ export function DirectTabs({
   selected: string
   onSelect: (key: string) => void
   onClose: (key: string) => void
-  listHidden: boolean
+  listOpen: boolean
   onList: () => void
   onConversation: () => void
   onTerminal: () => void
@@ -40,11 +40,11 @@ export function DirectTabs({
   useEffect(() => {
     current.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }, [selected, tabs.length])
-  const listLabel = t(listHidden ? 'live.showList' : 'live.hideList')
+  const listLabel = t(listOpen ? 'live.hideList' : 'live.showList')
   const iconButton = 'flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted hover:bg-panel2 hover:text-fg'
   return (
     <div className="flex h-9 shrink-0 items-center bg-panel shadow-[inset_0_-1px_0_var(--color-line)]">
-      <button type="button" className={cn(iconButton, 'mx-1', !listHidden && 'bg-panel2 text-fg')} title={listLabel} aria-label={listLabel} aria-expanded={!listHidden} onClick={onList}>
+      <button type="button" className={cn(iconButton, 'mx-1', listOpen && 'bg-panel2 text-fg')} title={listLabel} aria-label={listLabel} aria-expanded={listOpen} onClick={onList}>
         <List className="h-3.5 w-3.5" />
       </button>
       <div role="tablist" aria-label={t('live.openTabs')} className={cn('flex h-full min-w-0 overflow-x-auto [scrollbar-width:none]', tabs.length > 0 && 'border-l border-line')}>

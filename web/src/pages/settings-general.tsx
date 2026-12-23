@@ -1,10 +1,12 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { isDesktopRuntime } from '../components/app-topbar'
 import { Switch } from '../components/ui/switch'
 import { SystemAlertsToggle, systemAlertsSupported } from '../components/work-overview'
 import { desktopApi } from '../lib/desktop'
+import { readLayout, saveLayout, type DirectLayout as Layout } from '../lib/direct-tabs'
 import { useI18n } from '../lib/i18n'
+import { cn } from '../lib/utils'
 
 export default function SettingsGeneralPage() {
   const { t } = useI18n()
@@ -13,6 +15,7 @@ export default function SettingsGeneralPage() {
       <h1 className="text-xl font-semibold tracking-tight">{t('settings.general')}</h1>
       <p className="mt-0.5 text-sm text-muted">{t('settings.generalHint')}</p>
       <div className="mt-5 flex flex-col gap-4">
+        <DirectLayout />
         {isDesktopRuntime() && <Autostart />}
         {systemAlertsSupported && (
           <Row title={t('work.alerts')} hint={t('settings.alertsHint')}>
@@ -21,6 +24,32 @@ export default function SettingsGeneralPage() {
         )}
       </div>
     </div>
+  )
+}
+
+function DirectLayout() {
+  const { t } = useI18n()
+  const [layout, setLayout] = useState(readLayout)
+  const choose = (next: Layout) => {
+    saveLayout(next)
+    setLayout(next)
+  }
+  return (
+    <Row title={t('settings.directLayout')} hint={t('settings.directLayoutHint')}>
+      <div role="group" aria-label={t('settings.directLayout')} className="flex shrink-0 rounded-md border border-line p-0.5 text-sm">
+        {(['list', 'tabs'] as const).map((value) => (
+          <button
+            key={value}
+            type="button"
+            aria-pressed={layout === value}
+            onClick={() => choose(value)}
+            className={cn('rounded px-2.5 py-1', layout === value ? 'bg-panel2 text-fg' : 'text-muted hover:text-fg')}
+          >
+            {t(`settings.directLayout.${value}`)}
+          </button>
+        ))}
+      </div>
+    </Row>
   )
 }
 

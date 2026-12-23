@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { afterClosing, keepAlive, readTabs, withTab } from '../src/lib/direct-tabs.ts'
+import { afterClosing, keepAlive, readTabs, terminalNumbers, withTab } from '../src/lib/direct-tabs.ts'
 
 test('opening something already open adds no second tab', () => {
   assert.deepEqual(withTab(['a', 'b'], 'a'), ['a', 'b'])
@@ -30,4 +30,10 @@ test('only the latest used terminals stay built', () => {
   const all = ['1', '2', '3', '4', '5', '6', '7']
   const alive = keepAlive(['6', '5', '4', '3', '2', '1'], ['7', ''], new Set(all))
   assert.deepEqual(alive, ['7', '6', '5', '4', '3', '2'])
+})
+
+test('terminals in the same folder are numbered from the second on', () => {
+  const at = (id, cwd, machineId = 'm') => ({ id, cwd, machineId })
+  const numbers = terminalNumbers([at('t3', '/a'), at('t1', '/a'), at('t2', '/b'), at('t4', '/a', 'n')])
+  assert.deepEqual([...numbers], [['t3', 2]])
 })

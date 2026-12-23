@@ -325,11 +325,12 @@ your chat; the item closes when the run starts again. A run that will resume is 
 
 ### Returning to a terminal in the control panel
 
-Each conversation and terminal you open in Direct gets a tab above it, with a dot for
-its state. Closing a tab only puts it away: the conversation or shell keeps running
-and stays in the list. **+** starts a new one, and in the desktop app ⌘1 to ⌘9 (Ctrl
-on Windows) switch between tabs. The button before the tabs hides the list, leaving
-more room for the conversation. The tabs are remembered on this device.
+Direct lists your conversations and terminals at the left. To have them as tabs
+above the page instead, choose **Settings → General → Direct layout → Tabs on top**;
+the choice applies to this device. Closing a tab only puts it away: the conversation
+or shell keeps running. The button before the tabs opens the full list to pick from,
+**+** starts a new conversation or terminal, and in the desktop app ⌘1 to ⌘9 (Ctrl on
+Windows) switch between tabs. Terminals in the same folder are numbered.
 
 **Split** shows a second
 terminal below the open one: a new shell on the same machine and in the same

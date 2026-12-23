@@ -5,7 +5,6 @@ import { api } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { cn } from '../lib/utils'
 import { DesktopTitleBar, isDesktopRuntime } from '../components/app-topbar'
-import { systemAlertsSupported } from '../components/work-overview'
 
 const groups = [
   {
@@ -54,7 +53,6 @@ export default function SettingsLayout() {
                 </p>
                 {group.items
                   .filter((item) => item.to !== '/settings/plane' || isDesktopRuntime())
-                  .filter((item) => item.to !== '/settings/general' || isDesktopRuntime() || systemAlertsSupported)
                   .filter((item) => item.to !== '/settings/account' || !personal)
                   .map((item) => (
                   <NavLink
