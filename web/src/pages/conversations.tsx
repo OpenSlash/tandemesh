@@ -271,7 +271,8 @@ function WorkspaceConversations() {
       return [{
         key,
         icon: <SquareTerminal className="h-3.5 w-3.5 shrink-0" />,
-        name: withNumber(program?.app || (terminal.cwd ? shortPath(terminal.cwd) : terminal.shell || t('terminal.title')), terminal.id),
+        // The folder's own name: a longer path would push the number out of the tab.
+        name: withNumber(program?.app || (terminal.cwd ? terminal.cwd.split(/[\\/]/).filter(Boolean).at(-1) || terminal.cwd : terminal.shell || t('terminal.title')), terminal.id),
         hint: [machines.find((machine) => machine.id === terminal.machineId)?.name, terminal.cwd].filter(Boolean).join(' · '),
         dot: tone ?? (open ? 'bg-ok' : 'bg-muted/40'),
         state: open && program && program.state !== 'idle' ? t(`terminal.program.${program.state}`) : t(open ? 'status.running' : 'live.closed'),

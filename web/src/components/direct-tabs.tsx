@@ -47,7 +47,7 @@ export function DirectTabs({
       <button type="button" className={cn(iconButton, 'mx-1', listOpen && 'bg-panel2 text-fg')} title={listLabel} aria-label={listLabel} aria-expanded={listOpen} onClick={onList}>
         <List className="h-3.5 w-3.5" />
       </button>
-      <div role="tablist" aria-label={t('live.openTabs')} className={cn('flex h-full min-w-0 overflow-x-auto [scrollbar-width:none]', tabs.length > 0 && 'border-l border-line')}>
+      <div role="tablist" aria-label={t('live.openTabs')} className={cn('flex h-full min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden', tabs.length > 0 && 'border-l border-line')}>
         {tabs.map((tab) => {
           const active = tab.key === selected
           return (
