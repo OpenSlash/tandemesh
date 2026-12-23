@@ -25,12 +25,25 @@ export class RNSecureKeyStoreTurboModule extends TurboModule implements TM.RNSec
   private context: TurboModuleContext;
   private resetOnAppUninstall: boolean = true;
   private dataPreferences: preferences.Preferences | null = null;
+  private ready: Promise<void>;
 
   constructor(ctx: TurboModuleContext) {
     super(ctx);
     this.context = ctx;
-    this.initPreferences();
+    this.ready = this.initPreferences();
     this.ensureMainKeyExists();
+  }
+
+  /**
+   * The constructor cannot wait for the preferences to open, so every call does: one made
+   * right after launch would fail otherwise. A failed attempt is made again.
+   */
+  private async whenReady(): Promise<void> {
+    await this.ready;
+    if (!this.dataPreferences) {
+      this.ready = this.initPreferences();
+      await this.ready;
+    }
   }
 
   /**
@@ -281,6 +294,7 @@ export class RNSecureKeyStoreTurboModule extends TurboModule implements TM.RNSec
    */
   async set(key: string, value: string): Promise<string> {
     try {
+      await this.whenReady();
       await this.handleAppUninstallation();
 
       if (!this.dataPreferences) {
@@ -317,6 +331,7 @@ export class RNSecureKeyStoreTurboModule extends TurboModule implements TM.RNSec
    */
   async get(key: string): Promise<string> {
     try {
+      await this.whenReady();
       await this.handleAppUninstallation();
 
       if (!this.dataPreferences) {
@@ -357,6 +372,7 @@ export class RNSecureKeyStoreTurboModule extends TurboModule implements TM.RNSec
    */
   async remove(key: string): Promise<string> {
     try {
+      await this.whenReady();
       if (!this.dataPreferences) {
         throw new Error('Preferences not initialized');
       }

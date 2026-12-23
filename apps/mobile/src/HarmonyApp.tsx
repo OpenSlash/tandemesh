@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useContext, useMemo, useState, type ReactNode } from 'react'
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
 import { AppTabBarView, HARMONY_BOTTOM, type AppTabItem } from './components/AppTabBar'
 import { PairManualScreen, PairStartScreen, PairTailnetScreen } from './screens/PairScreen'
@@ -32,34 +32,17 @@ import { RouterContext, type RouterValue } from './lib/RouterContext'
 import { useI18n } from './lib/i18n'
 import { useTheme, type ThemeColors } from './lib/theme'
 import { ThemedStatusBar } from './components/ThemedStatusBar'
-import { clearSession, loadSession, saveSession, type MobileSession } from './lib/session'
-import { resumeTailnet } from './lib/tailnet'
+import { useSavedSession } from './lib/useSavedSession'
+import { SessionUnreadable } from './components/SessionUnreadable'
 
 type Tab = 'mine' | 'tasks' | 'agents' | 'direct' | 'assistant'
 
 export default function HarmonyApp() {
   const { colors } = useTheme()
   const styles = useMemo(() => makeStyles(colors), [colors])
-  const [session, setSession] = useState<MobileSession | null | undefined>(undefined)
+  const { session, unreadable, retry, signOut, update, pair } = useSavedSession()
 
-  useEffect(() => {
-    // The node comes up first so a plane on the tailnet answers the first probe.
-    void resumeTailnet()
-      .catch(() => undefined) // without the node the other addresses still work
-      .then(loadSession)
-      .then(setSession)
-  }, [])
-
-  const signOut = useCallback(() => {
-    void clearSession()
-    setSession(null)
-  }, [])
-
-  const updateSession = (next: MobileSession) => {
-    void saveSession(next)
-    setSession(next)
-  }
-
+  if (unreadable) return <SessionUnreadable onRetry={retry} onSignOut={signOut} />
   if (session === undefined) {
     return (
       <View style={styles.center}>
@@ -71,17 +54,14 @@ export default function HarmonyApp() {
   if (!session) {
     return (
       <PairingProvider
-        onPaired={async (next) => {
-          await saveSession(next)
-          setSession(next)
-        }}
+        onPaired={pair}
       >
         <PairFlow />
       </PairingProvider>
     )
   }
   return (
-    <ConnectionGate session={session} onSessionChange={updateSession} onSignOut={signOut}>
+    <ConnectionGate session={session} onSessionChange={update} onSignOut={signOut}>
       <BadgesProvider>
         <Home />
       </BadgesProvider>

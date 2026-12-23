@@ -370,6 +370,8 @@ const ja: Messages = {
   'connect.offlineTitle': 'デスクトップに接続できません',
   'connect.unauthorizedTitle': 'ペアリングが無効になりました',
   'connect.unauthorizedBody': 'このデバイスはデスクトップで削除されました。もう一度ペアリングしてください。',
+  'connect.unreadableTitle': 'ペアリング情報を読み込めません',
+  'connect.unreadableBody': '端末の安全なストレージが応答しませんでした。ペアリングは残っている可能性があるため、まず再試行してください。',
   'connect.repair': '再ペアリング',
   'connect.addresses': 'アドレス',
   'connect.current': '現在',

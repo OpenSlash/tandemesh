@@ -370,6 +370,8 @@ const de: Messages = {
   'connect.offlineTitle': 'Desktop nicht erreichbar',
   'connect.unauthorizedTitle': 'Die Kopplung ist nicht mehr gültig',
   'connect.unauthorizedBody': 'Dieses Gerät wurde auf dem Desktop entfernt. Koppel es erneut.',
+  'connect.unreadableTitle': 'Gespeicherte Kopplung nicht lesbar',
+  'connect.unreadableBody': 'Der sichere Speicher des Telefons hat nicht geantwortet. Die Kopplung ist vielleicht noch da, versuche es zuerst erneut.',
   'connect.repair': 'Erneut koppeln',
   'connect.addresses': 'Adressen',
   'connect.current': 'Aktuell',

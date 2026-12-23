@@ -370,6 +370,8 @@ const fr: Messages = {
   'connect.offlineTitle': 'Impossible de joindre l\'ordinateur',
   'connect.unauthorizedTitle': 'L\'association n\'est plus valide',
   'connect.unauthorizedBody': 'Cet appareil a été retiré sur l\'ordinateur. Associez-le de nouveau.',
+  'connect.unreadableTitle': 'Impossible de lire l’association enregistrée',
+  'connect.unreadableBody': 'Le stockage sécurisé du téléphone n’a pas répondu. L’association existe peut-être encore : réessayez d’abord.',
   'connect.repair': 'Associer de nouveau',
   'connect.addresses': 'Adresses',
   'connect.current': 'Actuelle',

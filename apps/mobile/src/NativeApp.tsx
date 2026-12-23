@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { ActivityIndicator, Linking, Platform, StyleSheet, View } from 'react-native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { NavigationContainer, DarkTheme, DefaultTheme, useIsFocused, useNavigation } from '@react-navigation/native'
@@ -26,10 +26,10 @@ import { ConnectionGate } from './components/ConnectionGate'
 import { NotificationsScreen } from './screens/NotificationsScreen'
 import { SettingsScreen, SettingsSectionScreen } from './screens/SettingsScreen'
 import { BadgesProvider } from './lib/useBadges'
-import { clearSession, loadSession, saveSession, type MobileSession } from './lib/session'
+import { useSavedSession } from './lib/useSavedSession'
+import { SessionUnreadable } from './components/SessionUnreadable'
 import type { RootStackParamList } from './navigation/types'
 import { useTheme } from './lib/theme'
-import { resumeTailnet } from './lib/tailnet'
 import { useI18n } from './lib/i18n'
 
 interface DeepLinkPair {
@@ -85,15 +85,7 @@ function App() {
     }
   }, [colors, isDark])
   const [pairLink, setPairLink] = useState<DeepLinkPair>({})
-  const [paired, setPaired] = useState<MobileSession | null | undefined>(undefined)
-
-  useEffect(() => {
-    // The node comes up first so a plane on the tailnet answers the first probe.
-    void resumeTailnet()
-      .catch(() => undefined) // without the node the other addresses still work
-      .then(loadSession)
-      .then(setPaired)
-  }, [])
+  const { session: paired, unreadable, retry, signOut, update, pair } = useSavedSession()
 
   useEffect(() => {
     const apply = (url: string | null) => {
@@ -106,14 +98,12 @@ function App() {
     return () => subscription.remove()
   }, [])
 
-  const signOut = useCallback(() => {
-    void clearSession()
-    setPaired(null)
-  }, [])
-
-  const updateSession = (next: MobileSession) => {
-    void saveSession(next)
-    setPaired(next)
+  if (unreadable) {
+    return (
+      <SafeAreaProvider>
+        <SessionUnreadable onRetry={retry} onSignOut={signOut} />
+      </SafeAreaProvider>
+    )
   }
 
   if (paired === undefined) {
@@ -134,16 +124,16 @@ function App() {
   if (!paired) {
     return (
       <SafeAreaProvider>
-      <NavigationContainer theme={navigationTheme}>
+      <NavigationContainer
+        // Start over when a pairing link arrives while pairing. The container keeps the
+        // navigation state, so it has to go too or the filled page never opens.
+        key={`${pairLink.host ?? ''}|${pairLink.code ?? ''}`}
+        theme={navigationTheme}
+      >
         <PairingProvider
-          // Start over when a pairing link arrives while pairing.
-          key={`${pairLink.host ?? ''}|${pairLink.code ?? ''}`}
           initialHost={pairLink.host}
           initialCode={pairLink.code}
-          onPaired={async (next) => {
-            await saveSession(next)
-            setPaired(next)
-          }}
+          onPaired={pair}
         >
           <Stack.Navigator screenOptions={screenOptions}>
             <Stack.Screen name="PairStart" component={PairStart} />
@@ -158,7 +148,7 @@ function App() {
 
   return (
     <SafeAreaProvider>
-    <ConnectionGate session={paired} onSessionChange={updateSession} onSignOut={signOut}>
+    <ConnectionGate session={paired} onSessionChange={update} onSignOut={signOut}>
       <BadgesProvider>
       <NavigationContainer theme={navigationTheme}>
         <Stack.Navigator screenOptions={screenOptions}>

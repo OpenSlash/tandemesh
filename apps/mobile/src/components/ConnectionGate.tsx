@@ -18,6 +18,9 @@ const RECONNECT_MS = 5000
 // After this many failed retries (about half a minute) the failure screen takes over: it
 // offers other addresses and pairing again, which the overlay cannot.
 const MAX_RETRIES = 6
+// A revoked token does not recover by retrying, but a single refusal is not proof of one:
+// another network may have a different server at the plane's LAN address.
+const MAX_REFUSALS = 2
 // A quick reconnect after resume should not flash the overlay.
 const OVERLAY_DELAY_MS = 300
 
@@ -94,7 +97,6 @@ export function ConnectionGate({ session, onSessionChange, onSignOut, children }
     reconnect().catch((error: unknown) => setPhase({ kind: 'failed', error }))
   }, [reconnect])
 
-  // A revoked token will not recover by retrying, so it goes straight to the failure screen.
   // The built-in tailnet node is woken first: its loopback ports may have died with the
   // app in the background, and every retry would hit the dead port otherwise.
   const background = useCallback(
@@ -103,7 +105,7 @@ export function ConnectionGate({ session, onSessionChange, onSignOut, children }
         .then(() => reconnect())
         .catch((error: unknown) => {
           failures.current += 1
-          if (isUnauthorized(error) || failures.current >= MAX_RETRIES) {
+          if (failures.current >= (isUnauthorized(error) ? MAX_REFUSALS : MAX_RETRIES)) {
             failures.current = 0
             setOffline(false)
             setPhase({ kind: 'failed', error })
@@ -236,14 +238,10 @@ function Failed({ error, session, onRetry, onPick, onSignOut }: FailedProps) {
       <ScrollView contentContainerStyle={themed.content} keyboardShouldPersistTaps="handled">
         <Text style={themed.title}>{t(unauthorized ? 'connect.unauthorizedTitle' : 'connect.offlineTitle')}</Text>
         <Text style={themed.body}>{unauthorized ? t('connect.unauthorizedBody') : userFacingError(error, t)}</Text>
-        {unauthorized ? null : (
-          <>
-            <Button label={t('common.retry')} variant="primary" onPress={onRetry} />
-            <View style={themed.card}>
-              <HostList hosts={session.hosts} onPick={onPick} />
-            </View>
-          </>
-        )}
+        <Button label={t('common.retry')} variant={unauthorized ? 'secondary' : 'primary'} onPress={onRetry} />
+        <View style={themed.card}>
+          <HostList hosts={session.hosts} onPick={onPick} />
+        </View>
         <Button label={t('connect.repair')} variant={unauthorized ? 'primary' : 'secondary'} onPress={onSignOut} />
       </ScrollView>
     </Screen>
