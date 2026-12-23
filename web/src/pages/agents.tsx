@@ -80,7 +80,7 @@ export default function AgentsPage() {
         workspaceIds: editWorkspaceIds,
       })
       const vars: Record<string, string> = {}
-      editEnv.split('\\n').forEach((line) => {
+      editEnv.split('\n').forEach((line) => {
         const i = line.indexOf('=')
         if (i > 0) vars[line.slice(0, i).trim()] = line.slice(i + 1)
       })
