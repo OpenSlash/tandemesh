@@ -144,3 +144,15 @@ func TestRetryNowAndCancelWhileWaiting(t *testing.T) {
 		t.Fatalf("run_stop = %s, waits until %v", run.Status, run.RetryAt)
 	}
 }
+
+// The comment on the source task says how the run ended.
+func TestSocketFinishWritesTheOutcomeBack(t *testing.T) {
+	srv, st, _, automation := deployFixture(t)
+	runningRun(t, st, &domain.Run{ID: "run_1", WorkspaceID: "ws_default", AutomationID: automation.ID,
+		Work: domain.WorkRef{Provider: "github", Instance: "acme/site", Type: domain.WorkPullRequest, ID: "1"}})
+	failRun(t, srv, st, "run_1", domain.CodeModelQuota)
+	due, err := st.DueWritebacks(t.Context(), time.Now().Add(time.Minute), 10)
+	if err != nil || len(due) != 1 || !strings.Contains(due[0].Markdown, "❌") || !strings.Contains(due[0].Markdown, domain.CodeModelQuota) {
+		t.Fatalf("writebacks = %+v, %v", due, err)
+	}
+}

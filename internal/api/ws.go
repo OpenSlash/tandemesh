@@ -220,6 +220,7 @@ func (s *Server) handleDaemonMessage(ctx context.Context, machineID string, msg 
 			s.log.Warn("finish run", "run", msg.RunID, "err", err)
 			return
 		}
+		run.Status, run.ErrorCode, run.ErrorMessage = status, payload.Code, payload.Message
 		_, _ = s.store.AppendEvent(ctx, msg.RunID, domain.EventRunFinished, map[string]any{
 			"status": string(status),
 			"code":   payload.Code,
