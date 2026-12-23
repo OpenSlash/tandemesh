@@ -938,6 +938,7 @@ paths:
                 machineId: { type: string }
                 shell: { type: string }
                 cwd: { type: string }
+                name: { type: string, maxLength: 80, description: Replaces the automatic name }
                 cols: { type: integer }
                 rows: { type: integer }
       responses:
@@ -945,6 +946,26 @@ paths:
         "403": { description: The machine's owner turned remote terminals off }
         "404": { description: Machine not found }
         "422": { description: No online execution machine }
+  /api/v1/terminal-sessions/{id}:
+    patch:
+      summary: Name a terminal
+      description: The name replaces the automatic one everywhere. An empty name brings the automatic one back.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, maxLength: 80 }
+      responses:
+        "200": { description: The renamed terminal }
+        "400": { description: Name missing or longer than 80 characters }
+        "403": { description: Workspace access denied }
+        "404": { description: No such terminal }
   /api/v1/terminal-sessions/{id}/ws:
     get:
       summary: Stream a terminal over a WebSocket
@@ -1361,6 +1382,26 @@ paths:
       responses:
         "200": { description: Recorded }
         "404": { description: No running job with this id for this machine }
+  /api/v1/conversations/{id}:
+    patch:
+      summary: Rename a Direct conversation
+      description: Changes the title only; the conversation keeps its place in the list.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title]
+              properties:
+                title: { type: string, maxLength: 80 }
+      responses:
+        "200": { description: The renamed conversation }
+        "400": { description: Title empty or longer than 80 characters }
+        "403": { description: Workspace access denied }
+        "404": { description: No such conversation }
   /api/v1/conversations/{id}/changes:
     get:
       summary: Inspect the conversation launch folder on its execution machine

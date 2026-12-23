@@ -1,8 +1,9 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, type MouseEvent, type ReactNode } from 'react'
 import { MessageSquare, Plus, SquareTerminal, X } from 'lucide-react'
 import { useI18n } from '../lib/i18n'
 import { cn } from '../lib/utils'
 import { Menu, menuRow } from './ui/menu'
+import { RenameInput } from './ui/rename-input'
 
 export interface DirectTab {
   key: string
@@ -21,6 +22,10 @@ export function DirectTabs({
   selected,
   onSelect,
   onClose,
+  onMenu,
+  renaming,
+  onRename,
+  onRenamed,
   others,
   onConversation,
   onTerminal,
@@ -29,6 +34,11 @@ export function DirectTabs({
   selected: string
   onSelect: (key: string) => void
   onClose: (key: string) => void
+  onMenu: (event: MouseEvent, key: string) => void
+  /** The tab whose name is being edited. */
+  renaming: string
+  onRename: (key: string) => void
+  onRenamed: (key: string, name: string | null) => void
   /** What has no tab: the + menu brings it back. */
   others: DirectTab[]
   onConversation: () => void
@@ -54,22 +64,29 @@ export function DirectTabs({
                 // The current one is joined to the page below it.
                 active ? 'bg-bg text-fg shadow-[inset_0_2px_0_var(--color-fg)]' : 'border-b text-muted hover:bg-panel2 hover:text-fg',
               )}
+              onContextMenu={(event) => onMenu(event, tab.key)}
               onAuxClick={(event) => {
                 if (event.button === 1) onClose(tab.key)
               }}
             >
-              <button
+              {renaming === tab.key ? (
+                <span className="flex h-full min-w-0 flex-1 items-center gap-1.5 pl-2.5">
+                  {tab.icon}
+                  <RenameInput value={tab.name} label={t('live.rename')} onDone={(name) => onRenamed(tab.key, name)} />
+                </span>
+              ) : <button
                 type="button"
                 role="tab"
                 aria-selected={active}
                 title={[tab.name, tab.hint, tab.state].filter(Boolean).join(' · ')}
                 className="flex h-full min-w-0 flex-1 items-center gap-1.5 pl-2.5"
                 onClick={() => onSelect(tab.key)}
+                onDoubleClick={() => onRename(tab.key)}
               >
                 {tab.icon}
                 <span className="truncate">{tab.name}</span>
                 <span role="img" aria-label={tab.state} className={cn('h-1.5 w-1.5 shrink-0 rounded-full', tab.dot)} />
-              </button>
+              </button>}
               <button
                 type="button"
                 title={t('live.closeTab')}

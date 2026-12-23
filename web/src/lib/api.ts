@@ -424,6 +424,8 @@ export interface TerminalSession {
   machineId?: string
   shell: string
   cwd?: string
+  /** What a person called it; without one it is named automatically. */
+  name?: string
   cols: number
   rows: number
   status: string
@@ -1605,9 +1607,11 @@ export const api = {
     request<GitJob>(`/api/v1/sessions/${id}/git/jobs/${jobId}`),
   listTerminalSessions: (workspace: string) =>
     request<{ items: TerminalSession[] }>(`/api/v1/terminal-sessions?workspace=${encodeURIComponent(workspace)}`),
-  createTerminalSession: (body: { workspaceId: string; agentSessionId?: string; machineId?: string; shell?: string; cwd?: string; cols?: number; rows?: number }) =>
+  createTerminalSession: (body: { workspaceId: string; agentSessionId?: string; machineId?: string; shell?: string; cwd?: string; name?: string; cols?: number; rows?: number }) =>
     request<TerminalSession>('/api/v1/terminal-sessions', { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(body) }),
   terminalSession: (id: string) => request<TerminalSession>(`/api/v1/terminal-sessions/${id}`),
+  renameTerminal: (id: string, name: string) =>
+    request<TerminalSession>(`/api/v1/terminal-sessions/${id}`, { method: 'PATCH', headers: JSON_HEADERS, body: JSON.stringify({ name }) }),
   terminalInput: (id: string, data: string) =>
     request<void>(`/api/v1/terminal-sessions/${id}/input`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ data }) }),
   terminalOutput: (id: string, after: number) =>
@@ -1856,6 +1860,8 @@ export const api = {
     }),
   conversation: (id: string) =>
     request<{ conversation: Conversation; messages: ConversationMessage[] }>(`/api/v1/conversations/${encodeURIComponent(id)}`),
+  renameConversation: (id: string, title: string) =>
+    request<Conversation>(`/api/v1/conversations/${encodeURIComponent(id)}`, { method: 'PATCH', headers: JSON_HEADERS, body: JSON.stringify({ title }) }),
   closeConversation: (id: string, hard = false) =>
     request<void>(`/api/v1/conversations/${encodeURIComponent(id)}${hard ? '?hard=1' : ''}`, { method: 'DELETE' }),
   resumeConversation: (id: string) =>

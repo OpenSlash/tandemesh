@@ -12,7 +12,7 @@ import (
 	"github.com/OpenSlash/tandemesh/internal/domain"
 )
 
-const terminalColumns = `id, workspace_id, agent_session_id, machine_id, shell, cwd, cols, rows, status, exit_code, created_at_ms, last_seen_ms`
+const terminalColumns = `id, workspace_id, agent_session_id, machine_id, shell, cwd, cols, rows, status, exit_code, created_at_ms, last_seen_ms, name`
 
 // CreateTerminalSession stores a pending terminal session.
 func (s *Store) CreateTerminalSession(ctx context.Context, t *domain.TerminalSession) error {
@@ -32,10 +32,18 @@ func (s *Store) CreateTerminalSession(ctx context.Context, t *domain.TerminalSes
 		t.Status = "pending"
 	}
 	_, err := s.db.ExecContext(ctx, `INSERT INTO terminal_sessions
-		(id, workspace_id, agent_session_id, machine_id, shell, cwd, cols, rows, status, exit_code, created_at_ms, last_seen_ms)
-		VALUES (?,?,?,?,?,?,?,?,?,NULL,?,NULL)`,
-		t.ID, t.WorkspaceID, t.AgentSessionID, t.MachineID, t.Shell, t.Cwd, t.Cols, t.Rows, t.Status, ms(t.CreatedAt))
+		(id, workspace_id, agent_session_id, machine_id, shell, cwd, cols, rows, status, exit_code, created_at_ms, last_seen_ms, name)
+		VALUES (?,?,?,?,?,?,?,?,?,NULL,?,NULL,?)`,
+		t.ID, t.WorkspaceID, t.AgentSessionID, t.MachineID, t.Shell, t.Cwd, t.Cols, t.Rows, t.Status, ms(t.CreatedAt), t.Name)
 	return err
+}
+
+// RenameTerminalSession sets the name a person gave a terminal; empty clears it.
+func (s *Store) RenameTerminalSession(ctx context.Context, id, name string) error {
+	if _, err := s.db.ExecContext(ctx, `UPDATE terminal_sessions SET name = ? WHERE id = ?`, name, id); err != nil {
+		return fmt.Errorf("rename terminal: %w", err)
+	}
+	return nil
 }
 
 // GetTerminalSession returns one terminal session or nil.
@@ -276,7 +284,7 @@ func scanTerminalSession(sc interface{ Scan(...any) error }) (*domain.TerminalSe
 		created  int64
 		lastSeen sql.NullInt64
 	)
-	if err := sc.Scan(&t.ID, &t.WorkspaceID, &t.AgentSessionID, &t.MachineID, &t.Shell, &t.Cwd, &t.Cols, &t.Rows, &t.Status, &exitCode, &created, &lastSeen); err != nil {
+	if err := sc.Scan(&t.ID, &t.WorkspaceID, &t.AgentSessionID, &t.MachineID, &t.Shell, &t.Cwd, &t.Cols, &t.Rows, &t.Status, &exitCode, &created, &lastSeen, &t.Name); err != nil {
 		if err == sql.ErrNoRows {
 			return nil, nil
 		}

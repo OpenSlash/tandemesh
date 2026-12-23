@@ -1276,18 +1276,20 @@ type TerminalInput struct {
 }
 
 type TerminalSession struct {
-	ID             string     `json:"id"`
-	WorkspaceID    string     `json:"workspaceId"`
-	AgentSessionID string     `json:"agentSessionId,omitempty"`
-	MachineID      string     `json:"machineId,omitempty"`
-	Shell          string     `json:"shell"`
-	Cwd            string     `json:"cwd,omitempty"`
-	Cols           int        `json:"cols"`
-	Rows           int        `json:"rows"`
-	Status         string     `json:"status"`
-	ExitCode       *int       `json:"exitCode,omitempty"`
-	CreatedAt      time.Time  `json:"createdAt"`
-	LastSeenAt     *time.Time `json:"lastSeenAt,omitempty"`
+	ID             string `json:"id"`
+	WorkspaceID    string `json:"workspaceId"`
+	AgentSessionID string `json:"agentSessionId,omitempty"`
+	MachineID      string `json:"machineId,omitempty"`
+	Shell          string `json:"shell"`
+	Cwd            string `json:"cwd,omitempty"`
+	// Name is what a person called it; empty names it automatically.
+	Name       string     `json:"name,omitempty"`
+	Cols       int        `json:"cols"`
+	Rows       int        `json:"rows"`
+	Status     string     `json:"status"`
+	ExitCode   *int       `json:"exitCode,omitempty"`
+	CreatedAt  time.Time  `json:"createdAt"`
+	LastSeenAt *time.Time `json:"lastSeenAt,omitempty"`
 	// ProgramStatus is what programs in the terminal report about
 	// themselves (OSC 7501), one entry per record.
 	ProgramStatus []ProgramStatus `json:"programStatus,omitempty"`
