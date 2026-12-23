@@ -75,8 +75,7 @@ function WorkspaceConversations() {
   // What the new-item dialog starts: a conversation or a terminal.
   const [createKind, setCreateKind] = useState<'conversation' | 'terminal'>('conversation')
   // What shows beside a conversation: its folder's changes, files or shell.
-  const [side, setSide] = useState<'' | 'changes' | 'files' | 'terminal'>('')
-  const sideTerminal = side === 'terminal'
+  const [chosenSide, setSide] = useState<'' | 'changes' | 'files' | 'terminal'>('')
   // Dragged widths of the side panels, kept per kind on this device.
   const sideRef = useRef<HTMLDivElement>(null)
   const sectionRef = useRef<HTMLElement>(null)
@@ -137,6 +136,9 @@ function WorkspaceConversations() {
     refetchInterval: 5000,
   })
   const selectedConversation = conversations.find((conversation) => conversation.id === selected)
+  // A conversation without a folder has no files to show.
+  const side = chosenSide === 'files' && !selectedConversation?.cwd ? '' : chosenSide
+  const sideTerminal = side === 'terminal'
   // One opened by a link may be older than what is loaded.
   const missing = selected !== '' && !selected.startsWith(TERMINAL) && !selectedConversation
   useEffect(() => {

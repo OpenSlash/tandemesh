@@ -1,4 +1,4 @@
-import { useRef, type KeyboardEvent, type PointerEvent } from 'react'
+import { useEffect, useRef, type KeyboardEvent, type PointerEvent } from 'react'
 import { cn } from '../../lib/utils'
 
 /**
@@ -22,6 +22,11 @@ export function ResizeHandle({
 }) {
   const drag = useRef<{ x: number; width: number } | null>(null)
   const sign = edge === 'right' ? 1 : -1
+  const up = () => {
+    drag.current = null
+    document.body.style.userSelect = ''
+    document.body.style.cursor = ''
+  }
   const down = (e: PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return
     e.preventDefault()
@@ -30,13 +35,12 @@ export function ResizeHandle({
     document.body.style.userSelect = 'none'
     document.body.style.cursor = 'col-resize'
   }
+  // Hiding the panel mid-drag removes the bar before it hears the pointer lift.
+  useEffect(() => () => {
+    if (drag.current) up()
+  }, [])
   const move = (e: PointerEvent<HTMLDivElement>) => {
     if (drag.current) onResize(drag.current.width + sign * (e.clientX - drag.current.x))
-  }
-  const up = () => {
-    drag.current = null
-    document.body.style.userSelect = ''
-    document.body.style.cursor = ''
   }
   const key = (e: KeyboardEvent<HTMLDivElement>) => {
     const step = e.key === 'ArrowRight' ? 16 : e.key === 'ArrowLeft' ? -16 : 0
@@ -55,6 +59,7 @@ export function ResizeHandle({
       onPointerMove={move}
       onPointerUp={up}
       onPointerCancel={up}
+      onLostPointerCapture={up}
       onKeyDown={key}
       className={cn(
         'relative z-10 w-px shrink-0 cursor-col-resize bg-line transition-colors hover:bg-accent2/60 focus-visible:bg-accent2/60 focus-visible:outline-none',
