@@ -1490,6 +1490,7 @@ export const api = {
     ids?: string[]
     closed?: boolean
     workspace?: string
+    member?: string
     from?: 'inbox' | 'later' | 'cleared'
     state?: 'inbox' | 'later' | 'cleared'
     read?: boolean

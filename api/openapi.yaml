@@ -1168,6 +1168,7 @@ paths:
                 ids: { type: array, items: { type: string } }
                 closed: { type: boolean }
                 workspace: { type: string, description: '"all" or a workspace id' }
+                member: { type: string, description: 'With closed, only the tasks this member has' }
                 from: { type: string, enum: [inbox, later, cleared] }
                 state: { type: string, enum: [inbox, later, cleared] }
                 read: { type: boolean }

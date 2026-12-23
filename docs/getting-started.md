@@ -74,6 +74,9 @@ an agent works on it again. Click it to go there. **Columns** chooses what the l
 platform has tasks from several projects, **Source** lists each project under it, so you can
 show one; a saved view keeps the source and project too.
 
+**My tasks** in the sidebar opens on the tasks assigned to you, and its number counts the unread
+ones. Turn off **Only mine** to triage everyone's.
+
 **Assignee** shows everyone who has the task: the person responsible, as a round face, and the
 agent or group working on it in Tandemesh, as a square. Hover a face for the name. Filter it by
 **Me** (assigned to you here or on the platform), **Unassigned** (no one at all), or one agent or

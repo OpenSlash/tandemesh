@@ -84,7 +84,7 @@ a new one.
 The **Mine** tab gathers what is yours across every workspace, so it shows no workspace
 switcher. It has two views:
 
-- **My tasks** is your inbox, as on the web. Unread tasks have a dot. Swipe a task left to move
+- **My tasks** is your inbox, with everyone's tasks, as on the web with **Only mine** off. Unread tasks have a dot. Swipe a task left to move
   it to **Later** or **Cleared**, or back to the inbox.
 - **Needs you** lists the runs and sessions waiting on you, oldest first, with the reason: an
   approval, a question, a failed run you have not looked at, or a run that lost its machine.

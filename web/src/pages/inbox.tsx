@@ -24,12 +24,12 @@ export default function InboxPage() {
   const scope = searchParams.get('workspace') || 'all'
   const qc = useQueryClient()
   const [tab, setTab] = useState('inbox')
-  const [onlyMine, setOnlyMine] = useState(false)
+  const [onlyMine, setOnlyMine] = useState(true)
 
   const { data: me } = useQuery({ queryKey: ['me'], queryFn: () => api.me() })
   // The tab and "only mine" filter in the query, so pages stay full and the
   // tab counts cover every task, not just the loaded ones.
-  const member = onlyMine ? me?.name : undefined
+  const member = onlyMine ? me?.name || 'me' : undefined
   const { items, isLoading, hasMore, loadingMore, loadMore } = usePagedList(
     ['inbox-tasks', scope, tab, member ?? ''],
     (cursor) => api.tasks({ workspace: scope, inbox: tab, member, cursor }),
@@ -168,7 +168,7 @@ export default function InboxPage() {
                     className={batchButton}
                     disabled={batch.isPending}
                     title={t('inbox.clearClosedHint')}
-                    onClick={() => batch.mutate({ closed: true, workspace: scope, from: tab as 'inbox' | 'later', state: 'cleared' })}
+                    onClick={() => batch.mutate({ closed: true, workspace: scope, member, from: tab as 'inbox' | 'later', state: 'cleared' })}
                   >
                     <Trash2 className="h-3.5 w-3.5" /> {t('inbox.clearClosed')}
                   </button>
