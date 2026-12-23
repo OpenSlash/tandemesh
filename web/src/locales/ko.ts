@@ -899,7 +899,7 @@ const ko: Messages = {
   'task.startAgentHint': '다른 에이전트도 같은 작업을 맡을 수 있어요.',
   'task.promptOptional': '추가 정보(선택)',
   'task.promptPlaceholder': '진행 방법, 작업 디렉터리 밖의 리소스, 참고 링크 등. 작업 내용 뒤에 붙어요.',
-  'task.repoPlaceholder': '비워 두면 워크스페이스의 작업 디렉터리를 써요',
+  'task.repoPlaceholder': '비워 두면 워크스페이스 폴더, 없으면 이슈의 저장소를 써요',
   'task.assign': '배정',
   'task.priority': '우선순위',
   'task.component': '컴포넌트',

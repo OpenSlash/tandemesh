@@ -903,7 +903,7 @@ const en = {
   'task.startAgentHint': 'Another agent can work the same task.',
   'task.promptOptional': 'Additional info (optional)',
   'task.promptPlaceholder': 'How to carry it out, resources outside the working directory, reference links… Added after the task content.',
-  'task.repoPlaceholder': 'Leave empty to use the workspace working directory',
+  'task.repoPlaceholder': 'Leave empty: the workspace folder, or else the issue\'s repository',
   'task.assign': 'Assign',
   'task.priority': 'Priority',
   'task.component': 'Component',

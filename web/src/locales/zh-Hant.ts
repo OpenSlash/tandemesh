@@ -899,7 +899,7 @@ const zhHant: Messages = {
   'task.startAgentHint': '可以讓另一個 Agent 同時處理此任務。',
   'task.promptOptional': '附加資訊（選填）',
   'task.promptPlaceholder': '執行說明、工作目錄之外的資源路徑、參考連結等，會附加在任務內容之後',
-  'task.repoPlaceholder': '留空則使用工作區的工作目錄',
+  'task.repoPlaceholder': '留空則使用工作區的工作目錄，沒設定則用 Issue 所在的儲存庫',
   'task.assign': '指派',
   'task.priority': '優先順序',
   'task.component': '元件',
