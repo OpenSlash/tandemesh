@@ -17,6 +17,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -137,10 +138,10 @@ func main() {
 	plane := flag.String("plane", env("TANDEMESH_PLANE_URL", "http://127.0.0.1:8080"), "control plane URL")
 	token := flag.String("token", env("TANDEMESH_JOIN_TOKEN", "dev-join-token"), "join token")
 	name := flag.String("name", hostname(), "machine name")
-	labels := flag.String("labels", "os=windows", "comma separated labels")
+	labels := flag.String("labels", "os="+runtime.GOOS, "comma separated labels")
 	agents := flag.String("agents", "", "comma separated agent backends (empty = auto-detect)")
 	concurrency := flag.Int("concurrency", 2, "parallel slots")
-	runnerMode := flag.String("runner", env("TANDEMESH_RUNNER", "mock"), "runner backend: mock|acp|grpc")
+	runnerMode := flag.String("runner", env("TANDEMESH_RUNNER", "acp"), "runner backend: acp|grpc, or mock to pretend to run")
 	acpCommand := flag.String("acp-command", env("TANDEMESH_ACP_COMMAND", "claude-agent-acp"), "ACP agent command")
 	acpArgs := flag.String("acp-args", env("TANDEMESH_ACP_ARGS", ""), "space separated ACP arguments")
 	claudeACPCommand := flag.String("claude-acp-command", env("TANDEMESH_CLAUDE_ACP_COMMAND", ""), "Claude ACP command (defaults to -acp-command)")
@@ -374,8 +375,13 @@ func newRunner(mode, command, args, grpcAddr string, log *slog.Logger) (agent.Ru
 			os.Exit(1)
 		}
 		return runner, nil
+	case "mock":
+		log.Warn("mock runner: runs only pretend to work and always succeed")
+		return agent.NewMock(500 * time.Millisecond), nil
 	}
-	return agent.NewMock(500 * time.Millisecond), nil
+	log.Error("unknown runner", "runner", mode)
+	os.Exit(2)
+	return nil, nil
 }
 
 func register(c *http.Client, plane, token, name string, labels []string, host *runtimeHost, concurrency int, metrics *domain.MachineMetrics, th *terminalHost, kept []ptyhost.Shell) (*machine, error) {

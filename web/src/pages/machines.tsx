@@ -188,9 +188,6 @@ export default function MachinesPage() {
           <div className="rounded-lg border border-dashed border-line2 px-4 py-12 text-center">
             <p className="text-[12.5px] font-medium">{t('machines.empty')}</p>
             <p className="mt-1 text-[11.5px] text-muted">{t('machines.emptyHint')}</p>
-            <code className="mt-3 inline-block rounded bg-panel2 px-2 py-1 font-mono text-[11px] text-muted">
-              tandemesh-agentd -plane http://127.0.0.1:8080
-            </code>
             <div className="mt-3 flex justify-center">
               <ConnectMachineDialog />
             </div>
