@@ -106,7 +106,9 @@ func (a *ACP) Run(ctx context.Context, spec Spec, emit Emitter) (Result, error) 
 		callerEmit(ev)
 	}
 
-	var assistantText, thoughtText strings.Builder
+	// lastMessage is the latest of the agent's messages in assistantText.
+	var assistantText, thoughtText, lastMessage strings.Builder
+	lastID := ""
 	trackedEmit := func(ev Event) {
 		if ev.Type == "agent.message" {
 			if text, ok := ev.Payload["text"].(string); ok {
@@ -114,6 +116,11 @@ func (a *ACP) Run(ctx context.Context, spec Spec, emit Emitter) (Result, error) 
 					thoughtText.WriteString(text)
 				} else {
 					assistantText.WriteString(text)
+					if id, _ := ev.Payload["messageId"].(string); id != lastID {
+						lastID = id
+						lastMessage.Reset()
+					}
+					lastMessage.WriteString(text)
 				}
 			}
 		}
@@ -208,7 +215,7 @@ func (a *ACP) Run(ctx context.Context, spec Spec, emit Emitter) (Result, error) 
 	}})
 	if stopReason == "error" {
 		// Its last message, emitted above, says what went wrong.
-		code := turnErrorCode(assistantText.String())
+		code := turnErrorCode(lastMessage.String())
 		return Result{Status: "failed", Code: code, Message: turnErrorText[code], Usage: usageOf(turn)}, nil
 	}
 	// Only a turn that ended cleanly leaves the agent fit for the next one.

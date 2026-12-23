@@ -369,6 +369,11 @@ func TestModelFailureContinuesTheSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	p.waitRun(t, "run_flaky", func(r *domain.Run) bool { return r.Status == domain.RunQueued && r.RetryAt != nil })
+	// The event follows the status.
+	deadline := time.Now().Add(5 * time.Second)
+	for !contains(p.eventTypes(t, "run_flaky"), domain.EventRunRetryScheduled) && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+	}
 	if types := p.eventTypes(t, "run_flaky"); contains(types, "run.finished") || !contains(types, domain.EventRunRetryScheduled) {
 		t.Fatalf("events = %v", types)
 	}

@@ -224,6 +224,14 @@ func (s *Store) RetryRunAt(ctx context.Context, r *domain.Run, at time.Time, gra
 	return n > 0, err
 }
 
+// ListDueRuns returns the queued runs that may start now, most urgent first.
+// Runs waiting to be tried again are left out here, so that many of them
+// cannot hide the ones behind them.
+func (s *Store) ListDueRuns(ctx context.Context, now time.Time, limit int) ([]*domain.Run, error) {
+	return s.selectRuns(ctx, `status = ? AND retry_at_ms <= ? ORDER BY priority DESC, created_at_ms ASC LIMIT ?`,
+		string(domain.RunQueued), ms(now), limit)
+}
+
 // RetryRunNow ends a queued run's wait. It reports false when the run was
 // not waiting.
 func (s *Store) RetryRunNow(ctx context.Context, id string) (bool, error) {

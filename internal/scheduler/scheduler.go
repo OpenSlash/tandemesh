@@ -98,7 +98,7 @@ func (s *Scheduler) Tick(ctx context.Context) {
 	RecordRequeued(ctx, s.store, s.log, expired, domain.EventRunLeaseExpired, "lease_expired")
 	s.requeued(ctx, expired)
 
-	queued, err := s.store.ListRuns(ctx, "", string(domain.RunQueued), 100)
+	queued, err := s.store.ListDueRuns(ctx, now, 100)
 	if err != nil {
 		s.log.Error("list queued", "err", err)
 		return
@@ -138,9 +138,6 @@ func (s *Scheduler) Tick(ctx context.Context) {
 	}
 
 	for _, run := range queued {
-		if run.RetryAt != nil && now.Before(*run.RetryAt) {
-			continue // its model failed a moment ago
-		}
 		if run.AffinityMachineID != "" && run.AffinityUntil != nil && now.After(*run.AffinityUntil) {
 			// The machine did not come back in time: start fresh anywhere.
 			if err := s.store.DropResume(ctx, run.ID); err != nil {

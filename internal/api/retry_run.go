@@ -64,8 +64,13 @@ func (s *Server) retryRun(w http.ResponseWriter, r *http.Request) {
 		if !s.requireWorkspace(w, r, orig.WorkspaceID) {
 			return
 		}
-		if _, err := s.store.RetryRunNow(r.Context(), orig.ID); err != nil {
+		ok, err := s.store.RetryRunNow(r.Context(), orig.ID)
+		if err != nil {
 			writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+			return
+		}
+		if !ok {
+			writeErr(w, http.StatusConflict, "E_STATE", "the run is no longer waiting to be tried again")
 			return
 		}
 		orig.RetryAt = nil

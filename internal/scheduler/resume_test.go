@@ -264,6 +264,13 @@ func TestRetryWaitsForItsTime(t *testing.T) {
 	if r := getRun(t, st, "run_1"); r.Status != domain.RunQueued {
 		t.Fatalf("leased before its time: %s", r.Status)
 	}
+	// It does not take the place of a run that is ready.
+	if err := st.CreateRun(ctx, &domain.Run{ID: "run_2", AgentID: "claude"}); err != nil {
+		t.Fatal(err)
+	}
+	if due, err := st.ListDueRuns(ctx, time.Now(), 1); err != nil || len(due) != 1 || due[0].ID != "run_2" {
+		t.Fatalf("due = %+v, %v", due, err)
+	}
 	if ok, err := st.RetryRunNow(ctx, "run_1"); err != nil || !ok {
 		t.Fatalf("retry now: %v %v", ok, err)
 	}
