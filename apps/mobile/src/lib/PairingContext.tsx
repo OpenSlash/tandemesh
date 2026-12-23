@@ -119,24 +119,25 @@ export function PairingProvider({ initialHost, initialCode, onPaired, children }
 
   const openScanner = async () => {
     setScanError('')
-    if ((Platform.OS as string) === 'harmony') {
-      // react-native-camera-kit has no HarmonyOS port; the system scanner stands in.
-      const scanner = TurboModuleRegistry.get<{ scan(): Promise<string> } & TurboModule>('TandemeshScanner')
-      try {
-        const value = (await scanner?.scan()) ?? ''
-        scanLock.current = false
-        if (value) onReadCode({ codeStringValue: value })
-      } catch (cause) {
-        setScanError(cause instanceof Error && cause.message ? cause.message : t('pair.cameraFailed'))
-      }
-      return
-    }
     if (Platform.OS === 'android') {
       const granted = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.CAMERA)
       if (granted !== PermissionsAndroid.RESULTS.GRANTED) {
         setScanError(t('pair.cameraDenied'))
         return
       }
+    }
+    if (Platform.OS !== 'ios') {
+      // react-native-camera-kit serves iOS only: it has no HarmonyOS port, and on Android it
+      // reports usage to Google. HarmonyOS has a system scanner that takes no prompt.
+      const scanner = TurboModuleRegistry.get<{ scan(prompt?: string): Promise<string> } & TurboModule>('TandemeshScanner')
+      try {
+        const value = (await (Platform.OS === 'android' ? scanner?.scan(t('pair.scanTitle')) : scanner?.scan())) ?? ''
+        scanLock.current = false
+        if (value) onReadCode({ codeStringValue: value })
+      } catch (cause) {
+        setScanError(cause instanceof Error && cause.message ? cause.message : t('pair.cameraFailed'))
+      }
+      return
     }
     scanLock.current = false
     setScanLocked(false)
