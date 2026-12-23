@@ -1,7 +1,7 @@
 import { SearchAddon } from '@xterm/addon-search'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Loader2, Power, RotateCw, X } from 'lucide-react'
+import { Loader2, Power, RotateCw, Search, X } from 'lucide-react'
 import { Terminal as XTerm } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { WebglAddon } from '@xterm/addon-webgl'
@@ -368,17 +368,20 @@ export function TerminalPanel({
 
   return (
     <div className={fill ? 'flex h-full min-h-0 flex-col bg-panel' : 'flex flex-col rounded-lg border border-line bg-panel'}>
-      <div className="flex items-center gap-2 border-b border-line px-3 py-1.5">
-        <span className="text-xs font-medium uppercase tracking-wider text-muted">{t('terminal.title')}</span>
-        <span className="font-mono text-xs text-dim">{terminal?.id.slice(-10)}</span>
-        <span className={`text-xs ${ended ? 'text-muted' : 'text-ok'}`}>{terminal?.status ?? 'starting'}</span>
+      {/* Beside another panel only icons fit. Above the terminal, for its menus to cover it. */}
+      <div className="@container/term relative z-10 flex items-center gap-2 border-b border-line px-3 py-1.5">
+        <span className="hidden shrink-0 text-xs font-medium uppercase tracking-wider text-muted @[30rem]/term:inline">{t('terminal.title')}</span>
+        <span className="hidden @[48rem]/term:inline font-mono text-xs text-dim">{terminal?.id.slice(-10)}</span>
+        <span className={`hidden text-xs @[26rem]/term:inline ${ended ? 'text-muted' : 'text-ok'}`}>{terminal?.status ?? 'starting'}</span>
         {program && <ProgramStatusBadge status={program} />}
         <div className="ml-auto flex gap-1">
-          <Button size="sm" variant="ghost" onClick={() => { clearSearch(); setNeedle(needle === null ? '' : null) }}>{t('flow.search')}</Button>
+          <Button size="sm" variant="ghost" title={t('flow.search')} aria-label={t('flow.search')} onClick={() => { clearSearch(); setNeedle(needle === null ? '' : null) }}>
+            <Search className="h-3 w-3" /> <span className="hidden @[48rem]/term:inline">{t('flow.search')}</span>
+          </Button>
           {terminal && !terminal.agentSessionId && <DirectChanges source="terminal-sessions" id={terminal.id} />}
           {!ended && lease !== null && (
             <>
-              {!lease && <span className="my-auto text-sm text-muted">{t('terminal.watch')}</span>}
+              {!lease && <span className="hidden @[48rem]/term:inline my-auto text-sm text-muted">{t('terminal.watch')}</span>}
               <Button size="sm" variant="ghost" title={lease ? undefined : t('terminal.endNeedsControl')}
                 onClick={() => sendFrame({ type: lease ? 'release' : 'takeover' })}>
                 {t(lease ? 'terminal.release' : 'terminal.take')}
@@ -391,9 +394,9 @@ export function TerminalPanel({
             </Button>
           ) : (
             // A disabled button shows no tooltip of its own.
-            <span title={terminal && !lease ? t('terminal.endNeedsControl') : undefined}>
-              <Button size="sm" variant="ghost" onClick={() => void end()} disabled={!terminal || !lease || close.isPending}>
-                <Power className="h-3 w-3" /> {t('terminal.close')}
+            <span title={terminal && !lease ? t('terminal.endNeedsControl') : t('terminal.close')}>
+              <Button size="sm" variant="ghost" aria-label={t('terminal.close')} onClick={() => void end()} disabled={!terminal || !lease || close.isPending}>
+                <Power className="h-3 w-3" /> <span className="hidden @[48rem]/term:inline">{t('terminal.close')}</span>
               </Button>
             </span>
           )}

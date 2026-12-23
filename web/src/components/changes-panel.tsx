@@ -61,7 +61,7 @@ export function ChangesPanel({ conversationId, onHide }: { conversationId: strin
 
   const close = () => choose(null)
   const detail = chosen && (chosen.untracked ? (
-    <FilePreview key={chosen.path} conversationId={conversationId} path={chosen.path} onClose={close} />
+    <FilePreview key={chosen.path} source="conversations" id={conversationId} path={chosen.path} onClose={close} />
   ) : (
     <>
       <DetailHeader path={chosen.path} onClose={close} />
@@ -80,6 +80,6 @@ export function ChangesPanel({ conversationId, onHide }: { conversationId: strin
 
   return (
     <SidePanel title={t('directGit.title')} subtitle={data?.cwd ?? ''} hideLabel={t('directGit.hide')}
-      onRefresh={() => refreshFolder(client, conversationId)} onHide={onHide} list={list} detail={detail} />
+      onRefresh={() => refreshFolder(client, 'conversations', conversationId)} onHide={onHide} list={list} detail={detail} />
   )
 }

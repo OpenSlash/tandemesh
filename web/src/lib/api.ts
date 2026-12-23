@@ -1322,10 +1322,10 @@ export const api = {
     const query = file ? `?file=${encodeURIComponent(file)}` : ''
     return request<FolderChanges>(`/api/v1/${source}/${encodeURIComponent(id)}/changes${query}`, { signal })
   },
-  conversationFiles: (id: string, path: string) =>
-    request<FileFolder>(`/api/v1/conversations/${encodeURIComponent(id)}/files?path=${encodeURIComponent(path)}`),
-  conversationFile: (id: string, path: string) =>
-    request<FileText>(`/api/v1/conversations/${encodeURIComponent(id)}/files/content?path=${encodeURIComponent(path)}`),
+  folderFiles: (source: ChangesSource, id: string, path: string) =>
+    request<FileFolder>(`/api/v1/${source}/${encodeURIComponent(id)}/files?path=${encodeURIComponent(path)}`),
+  folderFile: (source: ChangesSource, id: string, path: string) =>
+    request<FileText>(`/api/v1/${source}/${encodeURIComponent(id)}/files/content?path=${encodeURIComponent(path)}`),
   runDiff: (runId: string) => request<{ runId: string; diff: string; truncated: boolean }>(`/api/v1/runs/${runId}/diff`),
   runTranscript: (id: string, before?: number) =>
     request<{ items: { kind: string; text: string; tsMs: number; seq: number }[]; runId: string }>(`/api/v1/runs/${id}/transcript?limit=500${before ? `&before=${before}` : ''}`),

@@ -328,6 +328,8 @@ func (s *Server) Router() http.Handler {
 		r.Get("/terminal-sessions", s.listTerminalSessions)
 		r.Post("/terminal-sessions", s.createTerminalSession)
 		r.Get("/terminal-sessions/{id}/changes", s.terminalChanges)
+		r.Get("/terminal-sessions/{id}/files", s.terminalFiles)
+		r.Get("/terminal-sessions/{id}/files/content", s.terminalFile)
 		r.Get("/terminal-sessions/{id}", s.getTerminalSession)
 		r.Post("/terminal-sessions/{id}/input", s.terminalInput)
 		r.Get("/terminal-sessions/{id}/output", s.terminalOutput)
