@@ -92,6 +92,17 @@ export function formatTime(value: string | number | Date, options?: Intl.DateTim
   return new Date(value).toLocaleTimeString(locale(), options)
 }
 
+/** "3 min. ago" in the language shown; a date once it is over a month old. */
+export function formatAgo(value: string | number | Date) {
+  const minutes = Math.max(0, Math.floor((Date.now() - new Date(value).getTime()) / 60_000))
+  const ago = new Intl.RelativeTimeFormat(locale(), { numeric: 'auto', style: 'short' })
+  if (minutes < 1) return ago.format(0, 'second')
+  if (minutes < 60) return ago.format(-minutes, 'minute')
+  if (minutes < 24 * 60) return ago.format(-Math.floor(minutes / 60), 'hour')
+  const days = Math.floor(minutes / (24 * 60))
+  return days <= 30 ? ago.format(-days, 'day') : formatDate(value)
+}
+
 /** Downloads the saved language; the app needs it before it renders. */
 export const loadSavedLanguage = () => load(storedLang())
 

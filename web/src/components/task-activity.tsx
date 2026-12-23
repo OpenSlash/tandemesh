@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, ChevronDown, ChevronRight, Copy, FileDiff, GitBranch, Loader2 } from 'lucide-react'
 import { api, type ExternalComment, type Run, type TaskActivityItem, type Worktree } from '../lib/api'
 import { useI18n, type TFunction, formatDateTime } from '../lib/i18n'
+import { Ago } from './ago'
 import { Markdown } from './markdown'
 import { useLiveTranscript, useTypewriter } from '../lib/live-transcript'
 import { StatusBadge, roleLabel, statusLabel } from './status'
@@ -149,7 +150,7 @@ function CommentEntry({ comment, sourceUrl }: { comment: Said; sourceUrl?: strin
             <SourceName source={comment.provider} />
           </span>
         )}
-        <span className="text-muted/70">{formatDateTime(comment.ts)}</span>
+        <span className="text-muted/70"><Ago at={comment.ts} /></span>
       </div>
       <Markdown className="mt-1 text-[12px]" source={comment.provider ? { provider: comment.provider, url: sourceUrl } : undefined}>{comment.body}</Markdown>
       </div>
@@ -194,7 +195,7 @@ function EventLine({ item, agentName, groupName, className }: { item: TaskActivi
   return (
     <p className={className}>
       <span className="break-words text-[12px] text-muted">
-        <span className="mr-2 text-[10.5px] text-muted/70">{formatDateTime(item.ts)}</span>
+        <span className="mr-2 text-[10.5px] text-muted/70"><Ago at={item.ts} /></span>
         {labelOr(t, `act.${item.type}`, item.type)}
         {who && <span className="ml-1.5 text-fg/80">{who}</span>}
         {item.type === 'task.assignee'
@@ -250,7 +251,7 @@ function RunEntry({ taskId, run, worktree, agentName, events, startOpen, started
               {run.variantLabel}
             </span>
           )}
-          <span className="shrink-0 text-[10.5px] text-muted/70">{formatDateTime(run.createdAt)}</span>
+          <span className="shrink-0 text-[10.5px] text-muted/70"><Ago at={run.createdAt} /></span>
           {startedBy && <span className="truncate text-[10.5px] text-muted/70">{t('task.startedBy', { who: startedBy === 'me' ? t('task.commentByYou') : startedBy })}</span>}
         </button>
         {stat && (

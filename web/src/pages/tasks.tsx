@@ -1,4 +1,4 @@
-import { useI18n, formatDateTime } from '../lib/i18n'
+import { useI18n } from '../lib/i18n'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -12,7 +12,7 @@ import { TaskTypeIcon } from '../components/task-type-icon'
 import { api, type Task } from '../lib/api'
 import { useWorkspace } from '../lib/workspace'
 import { usePagedList } from '../lib/use-paged'
-import { cn, compactId } from '../lib/utils'
+import { cn, compactId, shortWorkId } from '../lib/utils'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { Dialog, DialogContent } from '../components/ui/dialog'
@@ -25,6 +25,7 @@ import { Drawer } from '../components/ui/drawer'
 import { TaskCommentBox } from '../components/task-comment-box'
 import { FirstRunGuide } from '../components/first-run-guide'
 import { NewTaskDialog } from '../components/new-task-dialog'
+import { Ago } from '../components/ago'
 import { AssigneePanel, Assignees } from '../components/assignees'
 import { useAgentName } from '../lib/agent-label'
 import { AgentRuntimeIcon } from '../components/agent-name'
@@ -581,9 +582,7 @@ export default function TasksPage() {
                       {task.workType === 'pull_request' ? (
                         <PullRequestTag task={task} />
                       ) : (
-                        <>
-                          {task.workType} · {task.workId}
-                        </>
+                        <span title={task.workId}>{shortWorkId(task.workId)}</span>
                       )}
                       {pulls[task.id] && (
                         <button
@@ -685,9 +684,9 @@ function TaskCell({
     case 'runs':
       return task.runCount || none
     case 'created':
-      return formatDateTime(task.createdAt)
+      return <Ago at={task.createdAt} />
     case 'updated':
-      return formatDateTime(task.updatedAt)
+      return <Ago at={task.updatedAt} />
   }
 }
 
@@ -725,7 +724,7 @@ function TaskCard({ task, onDragStart, onOpen, actorName }: { task: Task; onDrag
       <div className="mt-1.5 flex items-center gap-2 text-[10.5px] text-muted">
         <TaskTypeIcon task={task} className="h-3 w-3" />
         <TaskSourceIcon provider={task.provider} local={task.origin === 'local'} className="h-3 w-3" />
-        {task.workType === 'pull_request' ? <PullRequestTag task={task} /> : <span className="truncate font-mono">{task.workId}</span>}
+        {task.workType === 'pull_request' ? <PullRequestTag task={task} /> : <span className="truncate font-mono" title={task.workId}>{shortWorkId(task.workId)}</span>}
         {task.readyToClose && (
           <span className="rounded bg-ok/15 px-1.5 py-0.5 text-[9.5px] text-ok">
             {t('common.ready')}
@@ -817,7 +816,7 @@ function TaskDrawer({ id, onClose }: { id: string; onClose: () => void }) {
       }
       description={
         <>
-          {task && <SourceName source={task.origin === 'local' ? 'local' : task.provider} />} - {task?.workType === 'pull_request' ? <PullRequestTag task={task} /> : task?.workId}
+          {task && <SourceName source={task.origin === 'local' ? 'local' : task.provider} />} - {task?.workType === 'pull_request' ? <PullRequestTag task={task} /> : task && <span title={task.workId}>{shortWorkId(task.workId)}</span>}
         </>
       }
       actions={
