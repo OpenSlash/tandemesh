@@ -27,6 +27,8 @@ type Requeued struct {
 	Resumable bool
 }
 
+const defaultGrace = 10 * time.Minute
+
 const activeStatuses = `'leased','preparing','running','waiting_approval'`
 
 // ExpireLeases requeues runs whose lease expired, or fails them after the
@@ -132,7 +134,7 @@ func (s *Store) requeueAll(ctx context.Context, runs []*domain.Run, planned bool
 		p.MaxAttempts = 3
 	}
 	if p.Grace <= 0 {
-		p.Grace = 10 * time.Minute
+		p.Grace = defaultGrace
 	}
 	if p.Now.IsZero() {
 		p.Now = time.Now().UTC()
@@ -159,7 +161,8 @@ func (s *Store) requeue(ctx context.Context, r *domain.Run, planned bool, p Requ
 
 	res := &Requeued{Run: r}
 	var result sql.Result
-	if r.Attempt+1 >= p.MaxAttempts {
+	// Retries after a model failure have a limit of their own.
+	if r.Attempt-r.Retries+1 >= p.MaxAttempts {
 		res.Failed = true
 		result, err = tx.ExecContext(ctx, `UPDATE runs SET status = ?, error_code = ?, error_message = ?, ended_at_ms = ?
 			WHERE id = ? AND status = ? AND fence = ?`,
@@ -196,6 +199,49 @@ func (s *Store) requeue(ctx context.Context, r *domain.Run, planned bool, p Requ
 		return nil, err
 	}
 	return res, nil
+}
+
+// RetryRunAt puts a run whose agent's model failed back in the queue until
+// at. A run with an agent session waits for its machine for the grace period
+// after that, then starts fresh elsewhere. It reports false when the caller
+// no longer holds the run.
+func (s *Store) RetryRunAt(ctx context.Context, r *domain.Run, at time.Time, grace time.Duration) (bool, error) {
+	if grace <= 0 {
+		grace = defaultGrace
+	}
+	affinity, until := "", int64(0)
+	if r.BackendSessionID != "" && r.MachineID != "" {
+		affinity, until = r.MachineID, ms(at.Add(grace))
+	}
+	res, err := s.db.ExecContext(ctx, `UPDATE runs SET status = ?, machine_id = '', attempt = attempt + 1, retries = retries + 1,
+		retry_at_ms = ?, lease_expires_ms = NULL, affinity_machine_id = ?, affinity_until_ms = ?
+		WHERE id = ? AND status = ? AND fence = ?`,
+		string(domain.RunQueued), ms(at), affinity, until, r.ID, string(domain.RunRunning), r.Fence)
+	if err != nil {
+		return false, fmt.Errorf("retry run %s: %w", r.ID, err)
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
+// ListDueRuns returns the queued runs that may start now, most urgent first.
+// Runs waiting to be tried again are left out here, so that many of them
+// cannot hide the ones behind them.
+func (s *Store) ListDueRuns(ctx context.Context, now time.Time, limit int) ([]*domain.Run, error) {
+	return s.selectRuns(ctx, `status = ? AND retry_at_ms <= ? ORDER BY priority DESC, created_at_ms ASC LIMIT ?`,
+		string(domain.RunQueued), ms(now), limit)
+}
+
+// RetryRunNow ends a queued run's wait. It reports false when the run was
+// not waiting.
+func (s *Store) RetryRunNow(ctx context.Context, id string) (bool, error) {
+	res, err := s.db.ExecContext(ctx, `UPDATE runs SET retry_at_ms = 0 WHERE id = ? AND status = ? AND retry_at_ms > 0`,
+		id, string(domain.RunQueued))
+	if err != nil {
+		return false, fmt.Errorf("retry run %s now: %w", id, err)
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
 }
 
 // PinRun makes a queued run wait for machineID, with no deadline: a group

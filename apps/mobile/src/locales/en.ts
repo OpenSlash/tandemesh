@@ -467,6 +467,8 @@ const en = {
   'act.run.error': 'Run error',
   'act.run.lease_expired': 'Machine did not take the run',
   'act.run.interrupted': 'Run interrupted',
+  'act.run.retry_scheduled': 'Model service failed',
+  'act.retryAt': 'Retry at {time}',
   'act.run.resumed': 'Run resumed',
   'act.approval.requested': 'Waiting for approval',
   'common.status': 'Status',

@@ -7,7 +7,7 @@ import { useI18n, type TFunction } from '../lib/i18n'
 import { Ago } from './ago'
 import { Markdown } from './markdown'
 import { useLiveTranscript, useTypewriter } from '../lib/live-transcript'
-import { StatusBadge, roleLabel, statusLabel } from './status'
+import { RetryChip, StatusBadge, clock, roleLabel, statusLabel } from './status'
 import { AgentName } from './agent-name'
 import { AgentFace, PersonFace } from './assignees'
 import { SourceName } from './source'
@@ -20,7 +20,7 @@ const DONE = ['succeeded', 'failed', 'cancelled']
 // What is worth a line of its own. How a run began and ended is on the run.
 const NOTED = new Set([
   'task.imported', 'task.status', 'task.assignee', 'task.dispatch', 'task.note', 'task.gate.created', 'task.gate.resolved',
-  'task.dispatch.completed', 'task.promoted', 'run.error', 'run.lease_expired', 'run.interrupted', 'run.resumed',
+  'task.dispatch.completed', 'task.promoted', 'run.error', 'run.lease_expired', 'run.interrupted', 'run.resumed', 'run.retry_scheduled',
   'approval.requested',
 ])
 
@@ -253,6 +253,7 @@ function RunEntry({ taskId, run, worktree, agentName, events, startOpen, started
         </button>
         <RunDiffButton taskId={taskId} run={run} />
         <StatusBadge status={run.status} />
+        <RetryChip run={run} />
         <button
           className="shrink-0 rounded p-0.5 text-muted hover:bg-panel2 hover:text-fg"
           aria-expanded={open}
@@ -381,6 +382,8 @@ function eventText(item: TaskActivityItem, t: TFunction, agentName: Named): stri
     case 'run.interrupted':
       if (p.failed) return t('act.gaveUp')
       return p.reason === 'agent_idle' ? t('act.agentIdle') : ''
+    case 'run.retry_scheduled':
+      return t('runs.retryAt', { time: clock(String(p.at ?? '')) })
     case 'task.gate.created':
       return String(p.question ?? '').split('\n')[0]
     case 'task.gate.resolved':

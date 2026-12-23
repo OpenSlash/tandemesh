@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/OpenSlash/tandemesh/internal/domain"
 )
 
 // TestACPHelperProcess is not a real test: it acts as a minimal ACP server when
@@ -132,6 +134,10 @@ func TestACPHelperProcess(t *testing.T) {
 				"messageId":     "msg_agent",
 				"content":       map[string]any{"type": "text", "text": "hello from helper"},
 			})
+			if said := os.Getenv("GO_WANT_ACP_LAST"); said != "" {
+				notify(map[string]any{"sessionUpdate": "agent_message_chunk", "messageId": "msg_last",
+					"content": map[string]any{"type": "text", "text": said}})
+			}
 			notify(map[string]any{
 				"sessionUpdate": "tool_call",
 				"toolCallId":    "tc_1",
@@ -242,6 +248,39 @@ func TestACPFailsATurnThatEndsInError(t *testing.T) {
 				t.Fatal("what the agent said about the error is missing")
 			}
 		})
+	}
+}
+
+// What the agent said earlier about its work is not its error.
+func TestACPReadsTheErrorFromTheLastMessage(t *testing.T) {
+	for last, want := range map[string]string{"429 Too Many Requests": domain.CodeAgentError, "Authentication required": domain.CodeModelAuth} {
+		runner := NewACP(ACPConfig{
+			Command: os.Args[0],
+			Args:    []string{"-test.run=TestACPHelperProcess"},
+			Env:     []string{"GO_WANT_ACP_HELPER=1", "GO_WANT_ACP_STOP=error", "GO_WANT_ACP_LOAD=0", "GO_WANT_ACP_LAST=" + last},
+			Timeout: 10 * time.Second,
+		})
+		// The helper repeats the prompt in a message of its own.
+		res, err := runner.Run(context.Background(), Spec{RunID: "run_last", Prompt: "I added the usage limit check.", Workdir: t.TempDir()}, func(Event) {})
+		if err != nil || res.Code != want {
+			t.Errorf("%q: result = %+v, %v; want %s", last, res, err, want)
+		}
+	}
+}
+
+func TestTurnErrorCode(t *testing.T) {
+	for said, want := range map[string]string{
+		"exceeded retry limit, last status: 429 Too Many Requests":       domain.CodeAgentError,
+		`event: response.failed data: {"error":{"code":"server_error"}}`: domain.CodeAgentError,
+		"": domain.CodeAgentError,
+		"unexpected status 402 Payment Required: Budget exceeded: 200.1 >= 200.0 dollars": domain.CodeModelQuota,
+		"Authentication required":            domain.CodeModelAuth,
+		"unexpected status 401 Unauthorized": domain.CodeModelAuth,
+		"I made it answer 401 Unauthorized." + strings.Repeat(" Then more work.", 100) + "x": domain.CodeAgentError,
+	} {
+		if got := turnErrorCode(said); got != want {
+			t.Errorf("%.60q = %s, want %s", said, got, want)
+		}
 	}
 }
 

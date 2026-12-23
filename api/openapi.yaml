@@ -788,6 +788,29 @@ paths:
       responses:
         "200": { description: Cancelled }
         "409": { description: Not cancellable }
+  /api/v1/runs/{id}/retry:
+    post:
+      summary: Retry a run
+      description: |
+        Starts a failed or cancelled run again as a new run. A queued run that
+        waits to be tried again after its agent's model failed is tried now instead.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: The same run, no longer waiting
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Run" }
+        "201":
+          description: The new run
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Run" }
+        "409": { description: The run neither ended without success nor waits to be tried again }
   /api/v1/runs/{id}/events:
     get:
       summary: Stream run events (SSE)
@@ -3314,6 +3337,8 @@ components:
         backendSessionId: { type: string, description: The agent's own session, continued if an attempt is interrupted }
         affinityMachineId: { type: string, description: A requeued run waits for this machine, which has its agent session and worktree }
         affinityUntil: { type: string, format: date-time, nullable: true, description: When the run stops waiting and starts fresh elsewhere; absent means until the machine returns }
+        retries: { type: integer, description: Attempts made because the agent's model failed; absent means none }
+        retryAt: { type: string, format: date-time, nullable: true, description: When a queued run is tried again after its agent's model failed; absent when it is not waiting }
     CreateRunRequest:
       type: object
       required: [work]

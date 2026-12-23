@@ -213,10 +213,18 @@ func (s *Server) handleDaemonMessage(ctx context.Context, machineID string, msg 
 			s.log.Warn("stale finish rejected", "run", msg.RunID, "fence", msg.Fence)
 			return
 		}
-		if _, err := s.store.UpdateStatus(ctx, msg.RunID, run.Status, status, payload.Code, payload.Message); err != nil {
+		if status == domain.RunFailed && s.retryLater(ctx, run.ID, payload.Code) {
+			return
+		}
+		ok, err := s.store.UpdateStatus(ctx, msg.RunID, run.Status, status, payload.Code, payload.Message)
+		if err != nil {
 			s.log.Warn("finish run", "run", msg.RunID, "err", err)
 			return
 		}
+		if !ok {
+			return // cancelled meanwhile
+		}
+		run.Status, run.ErrorCode, run.ErrorMessage = status, payload.Code, payload.Message
 		_, _ = s.store.AppendEvent(ctx, msg.RunID, domain.EventRunFinished, map[string]any{
 			"status": string(status),
 			"code":   payload.Code,

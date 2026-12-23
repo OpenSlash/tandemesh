@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -339,5 +340,52 @@ func TestQuietAgentRunIsTriedAgain(t *testing.T) {
 	}
 	if reason != "agent_idle" {
 		t.Fatalf("interrupt reason = %q", reason)
+	}
+}
+
+// flakyModel fails its first turn the way an agent does when its model is
+// unreachable, and records what the next turn is asked.
+type flakyModel struct{ specs chan agent.Spec }
+
+func (*flakyModel) Name() string { return "flaky" }
+
+func (f *flakyModel) Run(_ context.Context, spec agent.Spec, emit agent.Emitter) (agent.Result, error) {
+	emit(agent.Event{Type: "agent.session.started", Payload: map[string]any{"sessionId": "sess_1", "backend": "codex"}})
+	f.specs <- spec
+	usage := &agent.Usage{InputTokens: 10, OutputTokens: 1}
+	if !spec.Resume {
+		return agent.Result{Status: "failed", Code: domain.CodeAgentError, Message: "stream closed", Usage: usage}, nil
+	}
+	return agent.Result{Status: "succeeded", Usage: usage}, nil
+}
+
+func TestModelFailureContinuesTheSession(t *testing.T) {
+	p := startPlane(t)
+	model := &flakyModel{specs: make(chan agent.Spec, 2)}
+	proc, _ := p.startAgentdWith(t, "join", model)
+	defer proc.cancel()
+	ctx := context.Background()
+	if err := p.st.CreateRun(ctx, &domain.Run{ID: "run_flaky", AgentID: "claude", Prompt: "fix it"}); err != nil {
+		t.Fatal(err)
+	}
+	p.waitRun(t, "run_flaky", func(r *domain.Run) bool { return r.Status == domain.RunQueued && r.RetryAt != nil })
+	// The event follows the status.
+	deadline := time.Now().Add(5 * time.Second)
+	for !contains(p.eventTypes(t, "run_flaky"), domain.EventRunRetryScheduled) && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if types := p.eventTypes(t, "run_flaky"); contains(types, "run.finished") || !contains(types, domain.EventRunRetryScheduled) {
+		t.Fatalf("events = %v", types)
+	}
+	if ok, err := p.st.RetryRunNow(ctx, "run_flaky"); err != nil || !ok {
+		t.Fatalf("retry now: %v %v", ok, err)
+	}
+	r := p.waitRun(t, "run_flaky", func(r *domain.Run) bool { return r.Status == domain.RunSucceeded })
+	if r.InputTokens != 20 || r.OutputTokens != 2 {
+		t.Fatalf("usage = %d in, %d out; want both attempts", r.InputTokens, r.OutputTokens)
+	}
+	<-model.specs
+	if again := <-model.specs; again.SessionID != "sess_1" || !strings.Contains(again.ResumePrompt, "fix it") {
+		t.Fatalf("second attempt = session %q, prompt %q", again.SessionID, again.ResumePrompt)
 	}
 }

@@ -16,6 +16,7 @@ const POLL_MS = 5000
 const NOTED = new Set([
   'task.imported', 'task.status', 'task.assignee', 'task.dispatch', 'task.note', 'task.gate.created', 'task.gate.resolved',
   'task.dispatch.completed', 'task.promoted', 'run.error', 'run.lease_expired', 'run.interrupted', 'run.resumed',
+  'run.retry_scheduled',
   'approval.requested',
 ])
 
@@ -341,6 +342,8 @@ function eventText(item: TaskActivityItem, t: T, agentName: Named, statusLabel: 
     case 'run.interrupted':
       if (p.failed) return t('act.gaveUp')
       return p.reason === 'agent_idle' ? t('act.agentIdle') : ''
+    case 'run.retry_scheduled':
+      return t('act.retryAt', { time: formatTime(String(p.at ?? ''), { hour: '2-digit', minute: '2-digit' }) })
     case 'task.gate.created':
       return String(p.question ?? '').split('\n')[0]
     case 'task.gate.resolved':

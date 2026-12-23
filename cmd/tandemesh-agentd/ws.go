@@ -158,6 +158,7 @@ func readWS(ctx context.Context, d *drainer, client *http.Client, w *wsWriter, b
 				Resume          bool              `json:"resume"`
 				ResumeWorktree  string            `json:"resumeWorktree"`
 				Attempt         int               `json:"attempt"`
+				Retries         int               `json:"retries"`
 			}
 			if err := json.Unmarshal(msg.Payload, &spec); err != nil {
 				log.Warn("decode lease offer", "err", err)
@@ -182,6 +183,7 @@ func readWS(ctx context.Context, d *drainer, client *http.Client, w *wsWriter, b
 				Resume:          spec.Resume,
 				ResumeWorktree:  spec.ResumeWorktree,
 				Attempt:         spec.Attempt,
+				Retries:         spec.Retries,
 			}
 			if reason := d.paused(); reason != "" {
 				// Too late to start: hand it back to wait for this machine.

@@ -468,6 +468,8 @@ const fr: Messages = {
   'act.run.error': 'Erreur d\'exécution',
   'act.run.lease_expired': 'La machine n\'a pas pris l\'exécution',
   'act.run.interrupted': 'Exécution interrompue',
+  'act.run.retry_scheduled': 'Échec du service du modèle',
+  'act.retryAt': 'Nouvel essai à {time}',
   'act.run.resumed': 'Exécution reprise',
   'act.approval.requested': 'En attente d\'approbation',
   'common.status': 'Statut',

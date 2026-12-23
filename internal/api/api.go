@@ -1255,6 +1255,10 @@ func (s *Server) finishRun(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if status == domain.RunFailed && s.retryLater(r.Context(), id, req.Code) {
+		writeJSON(w, http.StatusOK, map[string]string{"status": string(domain.RunQueued)})
+		return
+	}
 	ok, err := s.store.UpdateStatus(r.Context(), id, domain.RunRunning, status, req.Code, req.Message)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())

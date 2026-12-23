@@ -5,7 +5,7 @@ import { mergeMessageChunks } from '../lib/events'
 import { useI18n, type TFunction, formatTime } from '../lib/i18n'
 import { cn } from '../lib/utils'
 import { Markdown } from './markdown'
-import { statusLabel } from './status'
+import { clock, statusLabel } from './status'
 import { useSourceName } from './source'
 
 interface Step {
@@ -23,11 +23,11 @@ type Row =
 
 // The events worth a line; the rest is the machinery's own bookkeeping.
 const NOTED = new Set([
-  'run.created', 'run.leased', 'workspace.ready', 'run.error', 'run.lease_expired', 'run.interrupted', 'run.resumed',
+  'run.created', 'run.leased', 'workspace.ready', 'run.error', 'run.lease_expired', 'run.interrupted', 'run.resumed', 'run.retry_scheduled',
   'run.finished', 'run.cancelled', 'approval.requested', 'approval.expired',
   'writeback.done', 'writeback.failed', 'writeback.skipped', 'doc.written', 'doc.write_failed',
 ])
-const BAD = new Set(['run.error', 'run.lease_expired', 'run.interrupted', 'approval.expired', 'writeback.failed', 'doc.write_failed'])
+const BAD = new Set(['run.error', 'run.lease_expired', 'run.interrupted', 'run.retry_scheduled', 'approval.expired', 'writeback.failed', 'doc.write_failed'])
 
 function rowsOf(events: RunEvent[]): Row[] {
   const rows: Row[] = []
@@ -173,6 +173,8 @@ function eventText(ev: RunEvent, t: TFunction, machineName: (id: string) => stri
       return p.branch ? t('runs.evBranch', { branch: s('branch') }) : t('runs.evWorkdir', { path: s('path') })
     case 'run.finished':
       return t('runs.evFinished', { status: statusLabel(t, s('status')) })
+    case 'run.retry_scheduled':
+      return t('runs.retryWaiting', { count: s('retry'), time: clock(s('at')) })
     case 'run.error':
       return t('runs.evError', { message: [s('code'), s('message')].filter(Boolean).join(' ') })
     case 'approval.requested':

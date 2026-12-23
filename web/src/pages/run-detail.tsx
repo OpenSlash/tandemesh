@@ -9,7 +9,7 @@ import { cn, refId } from '../lib/utils'
 import { Button } from '../components/ui/button'
 import { useWorkspace } from '../lib/workspace'
 import { Dialog, DialogContent, DialogTrigger } from '../components/ui/dialog'
-import { StatusBadge, statusLabel } from '../components/status'
+import { StatusBadge, clock, statusLabel } from '../components/status'
 import { useAgentName } from '../lib/agent-label'
 import { AgentChecklist } from '../components/agent-checklist'
 import { AgentName, AgentRuntimeIcon } from '../components/agent-name'
@@ -179,6 +179,17 @@ export default function RunDetailPage() {
       </div>
 
       {error && <p className="mt-4 text-sm text-err">{String(error.message)}</p>}
+
+      {run?.status === 'queued' && run.retryAt && (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warn/30 bg-warn/10 px-3 py-2">
+          <p className="text-sm text-warn">
+            {t('runs.retryWaiting', { count: run.retries ?? 1, time: clock(run.retryAt) })}
+          </p>
+          <Button size="sm" onClick={() => retry.mutate()} disabled={retry.isPending}>
+            {t('runs.retryNow')}
+          </Button>
+        </div>
+      )}
 
       <div className="mt-5 grid grid-cols-[minmax(0,1fr)_280px] gap-5">
         <div className="min-w-0 space-y-4">

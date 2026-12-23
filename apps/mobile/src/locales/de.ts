@@ -468,6 +468,8 @@ const de: Messages = {
   'act.run.error': 'Ausführungsfehler',
   'act.run.lease_expired': 'Die Maschine hat die Ausführung nicht übernommen',
   'act.run.interrupted': 'Ausführung unterbrochen',
+  'act.run.retry_scheduled': 'Modelldienst ausgefallen',
+  'act.retryAt': 'Neuer Versuch um {time}',
   'act.run.resumed': 'Ausführung fortgesetzt',
   'act.approval.requested': 'Wartet auf Freigabe',
   'common.status': 'Status',

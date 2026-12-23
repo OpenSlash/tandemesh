@@ -246,3 +246,36 @@ func TestExpiredApprovalFreesARunWhoseMachineIsGone(t *testing.T) {
 		t.Fatalf("run_here = %s", r.Status)
 	}
 }
+
+// A run waiting to be tried again is not leased before its time.
+func TestRetryWaitsForItsTime(t *testing.T) {
+	st := resumeStore(t)
+	ctx := context.Background()
+	machine(t, st, "mch_a", "online", time.Now())
+	runOn(t, st, "run_1")
+	if _, err := st.UpdateStatus(ctx, "run_1", domain.RunLeased, domain.RunRunning, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := st.RetryRunAt(ctx, getRun(t, st, "run_1"), time.Now().Add(time.Hour), 0); err != nil || !ok {
+		t.Fatalf("retry: %v %v", ok, err)
+	}
+	s := New(st, hub.New(), time.Minute, 3, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	s.Tick(ctx)
+	if r := getRun(t, st, "run_1"); r.Status != domain.RunQueued {
+		t.Fatalf("leased before its time: %s", r.Status)
+	}
+	// It does not take the place of a run that is ready.
+	if err := st.CreateRun(ctx, &domain.Run{ID: "run_2", AgentID: "claude"}); err != nil {
+		t.Fatal(err)
+	}
+	if due, err := st.ListDueRuns(ctx, time.Now(), 1); err != nil || len(due) != 1 || due[0].ID != "run_2" {
+		t.Fatalf("due = %+v, %v", due, err)
+	}
+	if ok, err := st.RetryRunNow(ctx, "run_1"); err != nil || !ok {
+		t.Fatalf("retry now: %v %v", ok, err)
+	}
+	s.Tick(ctx)
+	if r := getRun(t, st, "run_1"); r.Status != domain.RunLeased || r.RetryAt != nil {
+		t.Fatalf("run = %s, waits until %v", r.Status, r.RetryAt)
+	}
+}

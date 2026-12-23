@@ -98,7 +98,7 @@ func (s *Scheduler) Tick(ctx context.Context) {
 	RecordRequeued(ctx, s.store, s.log, expired, domain.EventRunLeaseExpired, "lease_expired")
 	s.requeued(ctx, expired)
 
-	queued, err := s.store.ListRuns(ctx, "", string(domain.RunQueued), 100)
+	queued, err := s.store.ListDueRuns(ctx, now, 100)
 	if err != nil {
 		s.log.Error("list queued", "err", err)
 		return
@@ -229,6 +229,7 @@ func (s *Scheduler) Tick(ctx context.Context) {
 				"resume":          resume.Resume,
 				"resumeWorktree":  resume.Worktree,
 				"attempt":         run.Attempt,
+				"retries":         run.Retries,
 				"repo":            run.Repo,
 				"taskId":          run.TaskID,
 				"dispatchId":      dispatchID,

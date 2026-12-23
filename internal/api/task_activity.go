@@ -36,7 +36,7 @@ var milestoneTypes = map[string]bool{
 	"task.promoted": true, "task.pipeline": true, "task.pipeline_followup": true,
 	domain.EventRunCreated: true, domain.EventRunStarted: true, domain.EventRunFinished: true,
 	"run.error": true, "run.lease_expired": true, domain.EventRunInterrupted: true,
-	domain.EventRunResumed: true, "workspace.ready": true, "approval.requested": true,
+	domain.EventRunResumed: true, domain.EventRunRetryScheduled: true, "workspace.ready": true, "approval.requested": true,
 }
 
 // taskActivity merges task-level actions with per-run events. With
