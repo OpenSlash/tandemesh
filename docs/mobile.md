@@ -76,6 +76,9 @@ it back to the foreground, the screen dims and shows that it is reconnecting. Th
 5 seconds; after about half a minute without an answer it shows the screen above, where you can
 retry, pick another address or pair again.
 
+If the phone cannot read its saved pairing when the app starts, the app shows **Cannot read the
+saved pairing**. The pairing is usually still there: choose **Retry** before you pair again.
+
 **Settings → Addresses** in the app lists the saved addresses. Tap one to switch to it, or add
 a new one.
 
@@ -262,7 +265,8 @@ the runs and tokens of the current workspace over the last 30 days. Both are rea
 
 On the phone, **Settings → Unpair this device** deletes its token. On the desktop,
 **Settings → Mobile devices → Revoke device** cuts the phone off at once; the app then shows
-**Pairing is no longer valid** and offers to pair again.
+**Pairing is no longer valid** and offers to pair again. If you did not remove the phone, choose
+**Retry** first: a different server at the plane's address on another network can answer like that.
 
 The token is stored in the iOS Keychain, the Android Keystore or HarmonyOS secure storage.
 

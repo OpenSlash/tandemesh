@@ -69,7 +69,14 @@ func (s *Server) localTokenAuth(next http.Handler) http.Handler {
 				next.ServeHTTP(w, r)
 				return
 			}
-			if user, ok := s.mobileUser(r.Context(), presented); ok {
+			user, err := s.mobileUser(r.Context(), presented)
+			if err != nil {
+				// Not 401: the app takes that as its pairing having been removed.
+				s.log.Warn("check mobile token", "error", err)
+				writeErr(w, http.StatusServiceUnavailable, "E_UNAVAILABLE", "could not check the device token, try again")
+				return
+			}
+			if user != "" {
 				next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), mobileUserContextKey{}, user)))
 				return
 			}

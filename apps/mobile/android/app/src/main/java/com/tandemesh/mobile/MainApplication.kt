@@ -7,6 +7,8 @@ import com.facebook.react.ReactHost
 import com.facebook.react.ReactPackage
 import com.facebook.react.ReactNativeApplicationEntryPoint.loadReactNative
 import com.facebook.react.defaults.DefaultReactHost.getDefaultReactHost
+import com.facebook.react.modules.network.OkHttpClientProvider
+import java.util.concurrent.TimeUnit
 
 class MainApplication : Application(), ReactApplication {
 
@@ -23,6 +25,12 @@ class MainApplication : Application(), ReactApplication {
 
   override fun onCreate() {
     super.onCreate()
+    // HTTP/2 sends every request over one connection. When the network changes that
+    // connection dies silently and each retry waits on it again, so only restarting the
+    // app helped. Unanswered pings close it and the next request opens a new one.
+    OkHttpClientProvider.setOkHttpClientFactory {
+      OkHttpClientProvider.createClientBuilder(this).pingInterval(5, TimeUnit.SECONDS).build()
+    }
     loadReactNative(this)
   }
 }

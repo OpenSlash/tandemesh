@@ -368,6 +368,8 @@ const en = {
   'connect.offlineTitle': 'Cannot reach the desktop',
   'connect.unauthorizedTitle': 'Pairing is no longer valid',
   'connect.unauthorizedBody': 'This device was removed on the desktop. Pair it again.',
+  'connect.unreadableTitle': 'Cannot read the saved pairing',
+  'connect.unreadableBody': 'The phone’s secure storage did not answer. Your pairing may still be there, so try again first.',
   'connect.repair': 'Pair again',
   'connect.addresses': 'Addresses',
   'connect.current': 'Current',

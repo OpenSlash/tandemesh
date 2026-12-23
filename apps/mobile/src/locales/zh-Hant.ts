@@ -370,6 +370,8 @@ const zhHant: Messages = {
   'connect.offlineTitle': '無法連線桌面版',
   'connect.unauthorizedTitle': '配對已失效',
   'connect.unauthorizedBody': '本機已在桌面版被移除，請重新配對。',
+  'connect.unreadableTitle': '無法讀取配對資訊',
+  'connect.unreadableBody': '手機的安全儲存空間暫時沒有回應。配對可能還在，請先重試。',
   'connect.repair': '重新配對',
   'connect.addresses': '連線網址',
   'connect.current': '目前',

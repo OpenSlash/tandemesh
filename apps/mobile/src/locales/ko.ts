@@ -370,6 +370,8 @@ const ko: Messages = {
   'connect.offlineTitle': '데스크톱에 연결할 수 없어요',
   'connect.unauthorizedTitle': '페어링이 더 이상 유효하지 않아요',
   'connect.unauthorizedBody': '이 기기는 데스크톱에서 제거됐어요. 다시 페어링하세요.',
+  'connect.unreadableTitle': '페어링 정보를 읽을 수 없어요',
+  'connect.unreadableBody': '휴대폰의 보안 저장소가 응답하지 않았어요. 페어링이 남아 있을 수 있으니 먼저 다시 시도해 주세요.',
   'connect.repair': '다시 페어링',
   'connect.addresses': '주소',
   'connect.current': '현재',

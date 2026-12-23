@@ -39,6 +39,9 @@ const HOSTNAME_KEY = 'tailnet.hostname'
 // tailnet "host:port" -> loopback "127.0.0.1:port", for this run of the node.
 const routes = new Map<string, string>()
 
+// Whether this run of the app turned the node on.
+let started = false
+
 /**
  * The node's name on the tailnet: the device kind and the device's suffix
  * (src/lib/device.ts), so every phone is told apart there, even two of the
@@ -80,6 +83,7 @@ export async function startTailnet(controlUrl: string): Promise<void> {
   if (!native) return
   await savePreference(ENABLED_KEY, '1')
   await savePreference(CONTROL_KEY, controlUrl.trim())
+  started = true
   await native.start(await hostname(), controlUrl.trim(), '')
 }
 
@@ -87,6 +91,7 @@ export async function stopTailnet(): Promise<void> {
   if (!native) return
   await savePreference(ENABLED_KEY, '0')
   routes.clear()
+  started = false
   await native.stop()
 }
 
@@ -94,16 +99,19 @@ export async function stopTailnet(): Promise<void> {
 export async function resumeTailnet(): Promise<void> {
   if (!native) return
   const { enabled, controlUrl } = await tailnetSettings()
-  if (enabled) await native.start(await hostname(), controlUrl, '')
+  if (!enabled) return
+  started = true
+  await native.start(await hostname(), controlUrl, '')
 }
 
 /**
  * After the app was in the background. iOS takes a suspended app's listening
  * sockets, so the loopback ports are dead: the node reopens them on the next
- * prepareTailnet and rebinds its own sockets.
+ * prepareTailnet and rebinds its own sockets. Without a node this must not call
+ * native code at all: on Android that loads the whole Tailscale library.
  */
 export async function wakeTailnet(): Promise<void> {
-  if (!native?.resume) return
+  if (!native?.resume || !started) return
   routes.clear()
   try {
     await native.resume()

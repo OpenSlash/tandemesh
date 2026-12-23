@@ -47,22 +47,20 @@ function harmonyLegacy(): {
 
 async function loadHarmonySession(): Promise<string | null> {
   try {
-    const secure = await harmonySecure().get(STORAGE_KEY)
-    if (secure) return secure
-  } catch {
-    // No secure entry yet.
+    return await harmonySecure().get(STORAGE_KEY)
+  } catch (error) {
+    // The store rejects both when it has no entry and when it cannot read one.
+    if (!String((error as Error)?.message ?? error).includes('key does not present')) throw error
   }
+  const legacy = await harmonyLegacy().getItem(STORAGE_KEY)
+  if (!legacy) return null
   try {
-    const legacy = await harmonyLegacy().getItem(STORAGE_KEY)
-    if (legacy) {
-      await harmonySecure().set(STORAGE_KEY, legacy)
-      await harmonyLegacy().removeItem(STORAGE_KEY)
-      return legacy
-    }
+    await harmonySecure().set(STORAGE_KEY, legacy)
+    await harmonyLegacy().removeItem(STORAGE_KEY)
   } catch {
-    // ignore migration failures
+    // The old entry stays and is moved on a later start.
   }
-  return null
+  return legacy
 }
 
 export async function saveSession(session: MobileSession): Promise<void> {
@@ -75,24 +73,29 @@ export async function saveSession(session: MobileSession): Promise<void> {
   await keychain().setGenericPassword(USERNAME, payload, { service: SERVICE })
 }
 
+/**
+ * The saved pairing, or null when there is none. Rejects when the secure storage could not
+ * be read: the phone may well be paired, so callers must not treat it as unpaired.
+ */
 export async function loadSession(): Promise<MobileSession | null> {
-  try {
-    let raw: string | null = null
-    if (isHarmony) {
-      raw = await loadHarmonySession()
-    } else {
-      const stored = await keychain().getGenericPassword({ service: SERVICE })
-      raw = stored ? stored.password : null
-    }
-    if (!raw) return null
-    const parsed = JSON.parse(raw) as Partial<MobileSession>
-    if (!parsed.host || !parsed.token) return null
-    // Sessions saved before multi-address support carry only host.
-    const hosts = Array.isArray(parsed.hosts) ? parsed.hosts.filter((entry) => typeof entry === 'string') : []
-    return withHost({ host: parsed.host, token: parsed.token, hosts }, parsed.host)
-  } catch {
-    return null
+  let raw: string | null
+  if (isHarmony) {
+    raw = await loadHarmonySession()
+  } else {
+    const stored = await keychain().getGenericPassword({ service: SERVICE })
+    raw = stored ? stored.password : null
   }
+  if (!raw) return null
+  let parsed: Partial<MobileSession>
+  try {
+    parsed = JSON.parse(raw) as Partial<MobileSession>
+  } catch {
+    return null // damaged for good; only pairing again helps
+  }
+  if (!parsed.host || !parsed.token) return null
+  // Sessions saved before multi-address support carry only host.
+  const hosts = Array.isArray(parsed.hosts) ? parsed.hosts.filter((entry) => typeof entry === 'string') : []
+  return withHost({ host: parsed.host, token: parsed.token, hosts }, parsed.host)
 }
 
 export async function clearSession(): Promise<void> {

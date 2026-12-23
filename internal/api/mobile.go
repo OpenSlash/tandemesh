@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
+	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"github.com/oklog/ulid/v2"
 
 	"github.com/OpenSlash/tandemesh/internal/domain"
+	"github.com/OpenSlash/tandemesh/internal/store"
 )
 
 const (
@@ -70,15 +72,20 @@ func bearerCredential(r *http.Request) string {
 
 // mobileUser resolves a mobile bearer token. It returns false for unknown or
 // revoked tokens.
-func (s *Server) mobileUser(ctx context.Context, credential string) (string, bool) {
+// mobileUser returns the owner of a phone's token, or "" when the credential is not an
+// active one. An error means the token could not be checked, which is not a refusal.
+func (s *Server) mobileUser(ctx context.Context, credential string) (string, error) {
 	if !strings.HasPrefix(credential, mobileTokenPrefix) {
-		return "", false
+		return "", nil
 	}
 	token, err := s.store.FindMobileToken(ctx, hashCredential(credential), nowMS())
-	if err != nil {
-		return "", false
+	if errors.Is(err, store.ErrNotFound) {
+		return "", nil
 	}
-	return token.UserID, true
+	if err != nil {
+		return "", err
+	}
+	return token.UserID, nil
 }
 
 func mobileUserOf(r *http.Request) (string, bool) {

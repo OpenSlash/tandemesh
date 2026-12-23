@@ -370,6 +370,8 @@ const zh: Messages = {
   'connect.offlineTitle': '无法连接桌面端',
   'connect.unauthorizedTitle': '配对已失效',
   'connect.unauthorizedBody': '本机已在桌面端被移除，请重新配对。',
+  'connect.unreadableTitle': '读取配对信息失败',
+  'connect.unreadableBody': '手机的安全存储暂时没有响应。配对可能还在，请先重试。',
   'connect.repair': '重新配对',
   'connect.addresses': '连接地址',
   'connect.current': '当前',
