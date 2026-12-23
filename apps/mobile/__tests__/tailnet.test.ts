@@ -1,20 +1,22 @@
 const mockForward = jest.fn(async (_target: string) => 52036)
+const mockResume = jest.fn(async () => undefined)
 let mockState = 'running'
 
 jest.mock('react-native', () => ({
-  Platform: { OS: 'ios' },
+  Platform: { OS: 'ios', constants: { interfaceIdiom: 'phone' } },
   NativeModules: {
     TandemeshTailnet: {
       start: jest.fn(async () => undefined),
       stop: jest.fn(async () => undefined),
       status: jest.fn(async () => JSON.stringify({ state: mockState })),
       forward: (target: string) => mockForward(target),
+      resume: () => mockResume(),
     },
   },
 }))
 
 import { connect } from '../src/lib/connection'
-import { isTailnetUrl, nodeHostname, routed } from '../src/lib/tailnet'
+import { isTailnetUrl, nodeHostname, routed, startTailnet, stopTailnet, wakeTailnet } from '../src/lib/tailnet'
 
 test('names each node after its device as a DNS label', () => {
   expect(nodeHostname('SM-A5070', 'k3f9')).toBe('tandemesh-sm-a5070-k3f9')
@@ -55,4 +57,15 @@ test('leaves addresses alone while the node is not running', async () => {
   }) as typeof fetch
   await expect(connect(['http://100.64.0.9'], 't')).rejects.toBeTruthy()
   expect(mockForward).not.toHaveBeenCalled()
+})
+
+test('coming back to the app leaves native code alone unless the node is on', async () => {
+  await wakeTailnet()
+  expect(mockResume).not.toHaveBeenCalled()
+  await startTailnet('')
+  await wakeTailnet()
+  expect(mockResume).toHaveBeenCalledTimes(1)
+  await stopTailnet()
+  await wakeTailnet()
+  expect(mockResume).toHaveBeenCalledTimes(1)
 })
