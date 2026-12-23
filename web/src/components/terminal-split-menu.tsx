@@ -28,14 +28,14 @@ export function TerminalSplitMenu({
       trigger={(props) => (
         <Button
           {...props}
-          size="sm"
+          size="icon"
           variant="ghost"
           title={t('terminal.splitHint')}
           aria-label={t('terminal.split')}
           aria-pressed={Boolean(splitId)}
           className={splitId ? 'bg-panel2 text-fg' : undefined}
         >
-          <Rows2 className="h-3 w-3" /> <span className="hidden @[48rem]/term:inline">{t('terminal.split')}</span>
+          <Rows2 className="h-3.5 w-3.5" />
         </Button>
       )}
     >

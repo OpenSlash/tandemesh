@@ -2,12 +2,13 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { directSelection } from '../lib/directSelection'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
-import { Archive, Folder, FolderTree, GitCompare, MessageSquare, Plus, Search, SquareTerminal, Trash2 } from 'lucide-react'
+import { Archive, Folder, FolderTree, GitCompare, MessageSquare, Plus, Power, Search, SquareTerminal, Trash2 } from 'lucide-react'
 import { api, type Conversation, type DirectTransport, type Machine, type DirectoryListing, type TerminalSession } from '../lib/api'
 import { useWorkspace } from '../lib/workspace'
 import { useI18n, formatDateTime } from '../lib/i18n'
 import { cn } from '../lib/utils'
 import { Button } from '../components/ui/button'
+import { confirmAction } from '../components/ui/ask'
 import { terminalCLIs } from '../lib/terminal-launch'
 import { Picker } from '../components/ui/select'
 import { Input } from '../components/ui/input'
@@ -493,6 +494,17 @@ function WorkspaceConversations() {
     }
   }
 
+  // From its own header it stays open, ready to be resumed.
+  const stopConversation = async (conversation: Conversation) => {
+    if (!(await confirmAction({ action: t('live.stop'), message: t('live.stopConfirm'), danger: true }))) return
+    try {
+      await api.closeConversation(conversation.id)
+      void refetch()
+    } catch (error) {
+      setActionError(errorMessage(error))
+    }
+  }
+
   const resumeConversation = async (conversation: Conversation, text?: string) => {
     setResuming(true)
     if (text) setPendingInput([text])
@@ -794,10 +806,9 @@ function WorkspaceConversations() {
                   onHide={shown && !top ? () => setSplit(selectedTerminalId, '') : undefined}
                   actions={top && <>
                     {shownFolder && (
-                      <Button size="sm" variant="ghost" aria-pressed={side === 'files'} aria-label={t('files.title')} title={t(side ? 'files.hide' : 'files.title')}
+                      <Button size="icon" variant="ghost" aria-pressed={side === 'files'} aria-label={t('files.title')} title={t(side ? 'files.hide' : 'files.title')}
                         className={side ? 'bg-panel2 text-fg' : undefined} onClick={() => setSide(side ? '' : 'files')}>
                         <FolderTree className="h-3.5 w-3.5" />
-                        <span className="hidden @[48rem]/term:inline">{t('files.title')}</span>
                       </Button>
                     )}
                     {openTerminal && <TerminalSplitMenu
@@ -841,12 +852,16 @@ function WorkspaceConversations() {
                     ...(selectedConversation.cwd ? [['files', FolderTree, 'files.title', 'files.hide'] as const] : []),
                     ['terminal', SquareTerminal, 'live.sideTerminal', 'terminal.hide'],
                   ] as const).map(([kind, Icon, label, hide]) => (
-                    <Button key={kind} size="sm" variant="ghost" aria-pressed={side === kind} aria-label={t(label)} title={t(side === kind ? hide : label)}
+                    <Button key={kind} size="icon" variant="ghost" aria-pressed={side === kind} aria-label={t(label)} title={t(side === kind ? hide : label)}
                       className={side === kind ? 'bg-panel2 text-fg' : undefined} onClick={() => setSide(side === kind ? '' : kind)}>
                       <Icon className="h-3.5 w-3.5" />
-                      <span className="hidden xl:inline">{t(label)}</span>
                     </Button>
                   ))}
+                  {selectedHostOnline && selectedConversation.status !== 'closed' && (
+                    <Button size="icon" variant="ghost" aria-label={t('live.stop')} title={t('live.stop')} onClick={() => void stopConversation(selectedConversation)}>
+                      <Power className="h-3.5 w-3.5" />
+                    </Button>
+                  )}
                 </>
               }
             />
