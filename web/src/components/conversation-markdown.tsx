@@ -19,7 +19,7 @@ const NO_PLUGINS: NonNullable<StreamdownProps['rehypePlugins']> = []
 export const ConversationMarkdown = memo(function ConversationMarkdown({ text, streaming }: { text: string; streaming?: boolean }) {
   return (
     <Streamdown
-      className="min-w-0 select-text space-y-2 text-base leading-relaxed text-fg"
+      className="min-w-0 select-text space-y-2 break-words text-base leading-relaxed text-fg"
       mode={streaming ? 'streaming' : 'static'}
       components={components}
       rehypePlugins={NO_PLUGINS}

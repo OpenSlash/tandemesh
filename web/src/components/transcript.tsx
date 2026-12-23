@@ -119,7 +119,7 @@ export function TranscriptBlocks({
     if (message.kind === 'tool') return <ToolRow key={message.id} text={message.text} status={message.result?.status} output={message.result?.output} />
     if (message.kind === 'error') {
       return (
-        <div key={message.id} className="ml-10 whitespace-pre-wrap rounded-lg border border-err/30 bg-err/10 px-3 py-2 text-sm text-err">
+        <div key={message.id} className="ml-10 whitespace-pre-wrap break-words rounded-lg border border-err/30 bg-err/10 px-3 py-2 text-sm text-err">
           {message.text}
         </div>
       )
@@ -131,7 +131,7 @@ export function TranscriptBlocks({
             {t('session.thought')}
             <ChevronDown className="h-3 w-3 transition-transform group-open/thought:rotate-180" />
           </summary>
-          <p className="mt-1 whitespace-pre-wrap italic">{message.text}</p>
+          <p className="mt-1 whitespace-pre-wrap break-words italic">{message.text}</p>
         </details>
       )
     }
