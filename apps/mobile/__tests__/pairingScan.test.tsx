@@ -1,10 +1,14 @@
+import type { ReactNode } from 'react'
 import { PermissionsAndroid, Platform, TurboModuleRegistry } from 'react-native'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { exchangePairing } from '../src/lib/api'
 import { PairingProvider, usePairing } from '../src/lib/PairingContext'
 
-jest.mock('react-native-camera-kit', () => ({ Camera: () => null, CameraType: { Back: 'back' } }))
-jest.mock('../src/components/Modal', () => ({ Modal: () => null }))
+// As in the Android app, where the library is not linked: loading it at all is a crash at start.
+jest.mock('react-native-camera-kit', () => {
+  throw new Error('react-native-camera-kit was loaded on Android')
+})
+jest.mock('../src/components/Modal', () => ({ Modal: ({ children }: { children: ReactNode }) => children }))
 jest.mock('../src/lib/device', () => ({ defaultDeviceName: jest.fn().mockResolvedValue('Phone') }))
 jest.mock('../src/lib/tailnet', () => ({ prepareTailnet: jest.fn() }))
 jest.mock('../src/lib/i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))

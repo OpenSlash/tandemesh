@@ -1,8 +1,8 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Alert, PermissionsAndroid, Platform, Pressable, StyleSheet, Text, TurboModuleRegistry, View } from 'react-native'
 import { Modal } from '../components/Modal'
+import { PairingCamera } from '../components/PairingCamera'
 import type { TurboModule } from 'react-native'
-import { Camera, CameraType } from 'react-native-camera-kit'
 import { exchangePairing, parsePairingLink, type PairingHost } from './api'
 import { defaultDeviceName } from './device'
 import { isNetworkError, userFacingError } from './errors'
@@ -187,15 +187,7 @@ export function PairingProvider({ initialHost, initialCode, onPaired, children }
       {children}
       <Modal visible={scanning} animationType="slide" onRequestClose={() => setScanning(false)}>
         <View style={styles.scannerRoot}>
-          <Camera
-            style={StyleSheet.absoluteFill}
-            cameraType={CameraType.Back}
-            scanBarcode
-            scanThrottleDelay={500}
-            allowedBarcodeTypes={['qr']}
-            onReadCode={onReadCode}
-            onError={(event) => setScanError(event.nativeEvent.errorMessage || t('pair.cameraFailed'))}
-          />
+          <PairingCamera onReadCode={onReadCode} onError={(message) => setScanError(message || t('pair.cameraFailed'))} />
           <View pointerEvents="none" style={styles.scanFrame} />
           <View style={styles.scannerOverlay} pointerEvents="box-none">
             <Text style={styles.scannerTitle}>{t('pair.scanTitle')}</Text>
