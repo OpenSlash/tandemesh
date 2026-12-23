@@ -1,10 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import ReactMarkdown from 'react-markdown'
-import remarkGfm from 'remark-gfm'
 import { ArrowLeft, Bot, Check, ChevronDown, Copy, FileCode2, FilePenLine, FileText, ExternalLink, FolderSearch, GitBranch, Globe, HelpCircle, Loader2, Paperclip, Pencil, RefreshCw, RotateCcw, Search, Share2, ShieldCheck, Slash, Sparkles, Square, Terminal, Upload, Wrench, X } from 'lucide-react'
 import { PlanDiscussionBanner } from '../components/task-execution-panel'
+import { ConversationScroll } from '../components/conversation-scroll'
 import { TranscriptBlocks } from '../components/transcript'
 import { transcriptEntries, type TranscriptEntry } from '../lib/transcript'
 import { Composer } from '../components/composer'
@@ -230,7 +229,6 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
   const [searchOpen, setSearchOpen] = useState(false)
   const [messageSearch, setMessageSearch] = useState('')
   const fileRef = useRef<HTMLInputElement>(null)
-  const transcriptEndRef = useRef<HTMLDivElement>(null)
   const [view, setView] = useState<'chat' | 'terminal' | 'diff'>('chat')
   const [split, setSplit] = useState(false)
   const [paneTree, setPaneTree] = useState<PaneNode>(() => paneLeaf('chat', id))
@@ -543,7 +541,6 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
     ? messages.filter((message) => `${message.text}\n${message.result?.output ?? ''}`.toLowerCase().includes(messageSearch.trim().toLowerCase()))
     : messages
   const lastReply = lastAgentReply(messages)
-  const lastAssistantIndex = displayMessages.reduce((index, message, i) => (message.role === 'assistant' ? i : index), -1)
   const transcriptReady = Boolean(msgData)
 
   useEffect(() => {
@@ -568,20 +565,15 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
 
   const topRef = useRef<HTMLDivElement>(null)
   const restoreScroll = useRef<{ el: HTMLElement; height: number; top: number } | null>(null)
-  const followBottom = useRef(false)
-  useEffect(() => {
-    followBottom.current = false
-  }, [id])
   const loadOlder = useMutation({
     mutationFn: () => api.sessionMessages(id, msgData?.before),
-    onMutate: () => {
+    onSuccess: (page) => {
       const el = scrollParent(topRef.current)
       restoreScroll.current = el ? { el, height: el.scrollHeight, top: el.scrollTop } : null
-    },
-    onSuccess: (page) =>
       qc.setQueryData<TranscriptCache>(messagesKey, (prev) =>
         prev ? { ...prev, messages: [...page.messages, ...prev.messages], before: page.before ?? '' } : prev,
-      ),
+      )
+    },
   })
   // Keep the reader's place when older messages are added above it.
   useLayoutEffect(() => {
@@ -589,18 +581,11 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
     if (!saved) return
     restoreScroll.current = null
     saved.el.scrollTop = saved.top + (saved.el.scrollHeight - saved.height)
-  }, [messages.length])
-  // Page back when the top of the transcript scrolls into view.
+  }, [messages])
   const hasOlder = Boolean(msgData?.before)
-  useEffect(() => {
-    const el = topRef.current
-    if (!el || !hasOlder) return
-    const observer = new IntersectionObserver((entries) => {
-      if (entries[0]?.isIntersecting && followBottom.current && !loadOlder.isPending) loadOlder.mutate()
-    })
-    observer.observe(el)
-    return () => observer.disconnect()
-  }, [hasOlder, loadOlder])
+  const pageBack = () => {
+    if (hasOlder && !loadOlder.isPending) loadOlder.mutate()
+  }
   const send = useMutation({
     mutationFn: (text: string) => api.createSessionRun(id, { prompt: text }),
     onSuccess: () => {
@@ -745,15 +730,7 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
   const busy = busy0(sess?.lastRunStatus)
   const waiting = sess?.lastRunStatus === 'waiting_approval'
   const queued = sess?.lastRunStatus === 'queued'
-  const tailId = messages[messages.length - 1]?.id
-  useEffect(() => {
-    transcriptEndRef.current?.scrollIntoView({ block: 'end' })
-    // Only page back once the transcript has opened at its end.
-    const frame = requestAnimationFrame(() => {
-      followBottom.current = true
-    })
-    return () => cancelAnimationFrame(frame)
-  }, [tailId, busy])
+  const lastSent = messages.findLast((message) => message.role === 'user')?.id
   const toggleSplit = () => {
     setSplit((value) => {
       const next = !value
@@ -909,7 +886,6 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
         messages={displayMessages}
         agentName={agentName || undefined}
         busy={busy}
-        lastAssistantIndex={lastAssistantIndex}
         editingMessageId={editingMessageId}
         savingEdit={editMessage.isPending}
         onStartEdit={(messageId, text) => {
@@ -967,7 +943,6 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
       )}
 
       {messages.length === 0 && <p className="text-sm text-muted">{t('session.noMessages')}</p>}
-      <div ref={transcriptEndRef} />
     </div>
   )
   const diffView = (
@@ -1271,7 +1246,7 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
       <div className="flex h-full min-h-0 min-w-0 flex-col">
         {paneView === 'chat' && (
           <>
-            <div className="min-h-0 flex-1 overflow-y-auto p-2">{transcript}</div>
+            <ConversationScroll key={id} className="p-2" sent={lastSent} onReachTop={pageBack}>{transcript}</ConversationScroll>
             {composer && <div className="border-t border-line p-2">{composer}</div>}
           </>
         )}
@@ -1345,7 +1320,7 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
           <>
             {node.view === 'chat' && (
               <>
-                <div className="min-h-0 flex-1 overflow-y-auto p-2">{transcript}</div>
+                <ConversationScroll key={id} className="p-2" sent={lastSent} onReachTop={pageBack}>{transcript}</ConversationScroll>
                 {composer && <div className="border-t border-line p-2">{composer}</div>}
               </>
             )}
@@ -1514,7 +1489,7 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
           )}
 
           {view === 'chat' && (
-            <div className='mt-3 min-h-0 flex-1 overflow-y-auto pr-1'>{transcript}</div>
+            <ConversationScroll key={id} className="mt-3 pr-1" sent={lastSent} onReachTop={pageBack}>{transcript}</ConversationScroll>
           )}
 
           {view === 'chat' && composer}

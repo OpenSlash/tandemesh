@@ -7,6 +7,7 @@ import { FileText, Paperclip, PlugZap, ShieldQuestion, SquareSlash, WifiOff } fr
 import { useI18n } from '../lib/i18n'
 import { cn } from '../lib/utils'
 import { Button } from './ui/button'
+import { ConversationScroll } from './conversation-scroll'
 import { TranscriptBlocks } from './transcript'
 import { Composer } from './composer'
 import { Picker } from './ui/select'
@@ -205,7 +206,6 @@ export function LiveSessionChat({
   const shared = useDirectQueue(setInput)
   const [queue, setQueue] = useState<string[]>(initialQueue)
   const socket = useRef<WebSocket | null>(null)
-  const listRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const [completion, setCompletion] = useState<Completion | null>(null)
   const [suggestions, setSuggestions] = useState<Suggestion[]>([])
@@ -221,10 +221,6 @@ export function LiveSessionChat({
 
   const turnEnded = useRef(onTurnEnd)
   turnEnded.current = onTurnEnd
-
-  useEffect(() => {
-    listRef.current?.scrollTo({ top: listRef.current.scrollHeight })
-  }, [messages])
 
   useEffect(() => {
     let cancelled = false
@@ -543,8 +539,9 @@ export function LiveSessionChat({
 
       {error && <p className="border-b border-line px-3 py-1.5 text-sm text-err">{error}</p>}
 
-      <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto p-4">
+      <ConversationScroll className="p-4" sent={messages.findLast((message) => message.role === 'user')?.id}>
         <TranscriptBlocks
+          busy={working}
           empty={hostId ? t('live.empty') : t('live.noMessages')}
           messages={messages.map((message) => ({
             id: String(message.id),
@@ -553,7 +550,7 @@ export function LiveSessionChat({
             text: message.text,
           }))}
         />
-      </div>
+      </ConversationScroll>
 
       {!controller && (
         <div className="flex items-center gap-2 border-t border-line bg-panel2/50 px-3 py-2 text-sm">

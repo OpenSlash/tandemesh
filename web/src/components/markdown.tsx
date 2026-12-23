@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import ReactMarkdown, { defaultUrlTransform } from 'react-markdown'
+import ReactMarkdown, { defaultUrlTransform, type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { ImageIcon } from 'lucide-react'
 import { useI18n } from '../lib/i18n'
@@ -11,6 +11,39 @@ export type MarkdownSource = { provider: string; url?: string }
 
 // asset: marks an image only the platform's signed-in users can open.
 const keepAssets = (url: string) => (url.startsWith('asset:') ? url : defaultUrlTransform(url))
+
+/** How each piece of Markdown looks, images aside. */
+export const markdownComponents: Components = {
+  p: ({ children }) => <p className="my-1 whitespace-pre-wrap">{children}</p>,
+  a: ({ href, children }) => (
+    <a href={href} target="_blank" rel="noreferrer" className="text-accent2 underline">
+      {children}
+    </a>
+  ),
+  ul: ({ children }) => <ul className="my-1 list-disc pl-5">{children}</ul>,
+  ol: ({ children }) => <ol className="my-1 list-decimal pl-5">{children}</ol>,
+  li: ({ children }) => <li className="my-0.5">{children}</li>,
+  h1: ({ children }) => <h1 className="mb-1 mt-2 text-lg font-semibold">{children}</h1>,
+  h2: ({ children }) => <h2 className="mb-1 mt-2 text-base font-semibold">{children}</h2>,
+  h3: ({ children }) => <h3 className="mb-1 mt-2 text-base font-semibold">{children}</h3>,
+  blockquote: ({ children }) => (
+    <blockquote className="my-1 border-l-2 border-line2 pl-3 text-muted">{children}</blockquote>
+  ),
+  pre: ({ children }) => (
+    <pre className="my-1 overflow-x-auto rounded-md bg-panel2 p-2 font-mono text-xs">{children}</pre>
+  ),
+  code: ({ className: codeClass, children }) => (
+    <code className={cn('rounded bg-panel2 px-1 py-0.5 font-mono text-xs', codeClass)}>{children}</code>
+  ),
+  table: ({ children }) => (
+    <div className="my-2 overflow-x-auto">
+      <table className="w-full border-collapse text-sm">{children}</table>
+    </div>
+  ),
+  th: ({ children }) => <th className="border border-line px-2 py-1 text-left font-medium">{children}</th>,
+  td: ({ children }) => <td className="border border-line px-2 py-1">{children}</td>,
+  hr: () => <hr className="my-2 border-line" />,
+}
 
 export function Markdown({
   children,
@@ -34,35 +67,7 @@ export function Markdown({
             const url = typeof src === 'string' ? src : ''
             return image?.(url, alt) ?? <SyncedImage src={url} alt={alt} source={source} />
           },
-          p: ({ children }) => <p className="my-1 whitespace-pre-wrap">{children}</p>,
-          a: ({ href, children }) => (
-            <a href={href} target="_blank" rel="noreferrer" className="text-accent2 underline">
-              {children}
-            </a>
-          ),
-          ul: ({ children }) => <ul className="my-1 list-disc pl-5">{children}</ul>,
-          ol: ({ children }) => <ol className="my-1 list-decimal pl-5">{children}</ol>,
-          li: ({ children }) => <li className="my-0.5">{children}</li>,
-          h1: ({ children }) => <h1 className="mb-1 mt-2 text-lg font-semibold">{children}</h1>,
-          h2: ({ children }) => <h2 className="mb-1 mt-2 text-base font-semibold">{children}</h2>,
-          h3: ({ children }) => <h3 className="mb-1 mt-2 text-base font-semibold">{children}</h3>,
-          blockquote: ({ children }) => (
-            <blockquote className="my-1 border-l-2 border-line2 pl-3 text-muted">{children}</blockquote>
-          ),
-          pre: ({ children }) => (
-            <pre className="my-1 overflow-x-auto rounded-md bg-panel2 p-2 font-mono text-xs">{children}</pre>
-          ),
-          code: ({ className: codeClass, children }) => (
-            <code className={cn('rounded bg-panel2 px-1 py-0.5 font-mono text-xs', codeClass)}>{children}</code>
-          ),
-          table: ({ children }) => (
-            <div className="my-2 overflow-x-auto">
-              <table className="w-full border-collapse text-sm">{children}</table>
-            </div>
-          ),
-          th: ({ children }) => <th className="border border-line px-2 py-1 text-left font-medium">{children}</th>,
-          td: ({ children }) => <td className="border border-line px-2 py-1">{children}</td>,
-          hr: () => <hr className="my-2 border-line" />,
+          ...markdownComponents,
         }}
       >
         {children}

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { planSteps, readPlan, transcriptEntries } from '../src/lib/transcript.ts'
+import { groupSteps, planSteps, readPlan, transcriptEntries } from '../src/lib/transcript.ts'
 
 let n = 0
 const message = (kind, text, extra = {}) => ({
@@ -66,4 +66,13 @@ test('plans read as steps, other text does not', () => {
   assert.equal(readPlan('## Plan\n- [ ] Read'), null)
   assert.deepEqual(planSteps({ steps: [{ text: 'Fix', status: 'in_progress' }, { text: ' ' }] }), [{ text: 'Fix', status: 'started' }])
   assert.deepEqual(planSteps({}), [])
+})
+
+test('three tool calls in a row fold with the thoughts between them', () => {
+  const entry = (kind, text = kind) => ({ id: text, role: 'assistant', kind, text })
+  const activity = (kind) => entry('activity', JSON.stringify({ id: 'a', revision: 1, source: 'acp', kind, title: 'ls', status: 'started' }))
+  const shape = (entries) => groupSteps(entries).map((item) => (Array.isArray(item) ? item.length : item.kind))
+  assert.deepEqual(shape([entry('tool'), entry('thinking'), entry('tool'), entry('tool'), entry('message.chunk'), entry('tool')]), [4, 'message.chunk', 'tool'])
+  assert.deepEqual(shape([entry('tool'), entry('tool'), entry('thinking')]), ['tool', 'tool', 'thinking'])
+  assert.deepEqual(shape([activity('tool'), activity('test'), activity('tool'), activity('plan')]), [3, 'activity'])
 })
