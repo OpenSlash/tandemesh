@@ -200,6 +200,10 @@ func (a *ACP) Run(ctx context.Context, spec Spec, emit Emitter) (Result, error) 
 	emit(Event{Type: "agent.message", Payload: map[string]any{
 		"text": "prompt finished: " + stopReason,
 	}})
+	if stopReason == "error" {
+		// Its last message, emitted above, says what went wrong.
+		return Result{Status: "failed", Code: "E_AGENT_ERROR", Message: "the agent ended its turn with an error", Usage: usageOf(turn)}, nil
+	}
 	// Only a turn that ended cleanly leaves the agent fit for the next one.
 	keep = key != ""
 	return Result{Status: "succeeded", Usage: usageOf(turn)}, nil

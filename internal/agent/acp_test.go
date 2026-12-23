@@ -2,6 +2,7 @@ package agent
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -136,15 +137,16 @@ func TestACPHelperProcess(t *testing.T) {
 				"toolCallId":    "tc_1",
 				"toolName":      "bash",
 			})
+			stop := cmp.Or(os.Getenv("GO_WANT_ACP_STOP"), "end_turn")
 			if os.Getenv("GO_WANT_ACP_V2") == "1" {
 				notify(map[string]any{"sessionUpdate": "agent_message", "messageId": "msg_agent", "content": []any{map[string]any{"type": "text", "text": "hello from helper"}}})
 				_ = enc.Encode(map[string]any{"jsonrpc": "2.0", "id": id, "result": map[string]any{
 					"messageId": "msg_user_1",
 				}})
-				notify(map[string]any{"sessionUpdate": "state_update", "state": "idle", "stopReason": "end_turn"})
+				notify(map[string]any{"sessionUpdate": "state_update", "state": "idle", "stopReason": stop})
 			} else {
 				_ = enc.Encode(map[string]any{"jsonrpc": "2.0", "id": id, "result": map[string]any{
-					"stopReason": "end_turn",
+					"stopReason": stop,
 					"usage":      map[string]any{"inputTokens": 1, "outputTokens": 2, "cachedReadTokens": 3, "cachedWriteTokens": 4},
 				}})
 			}
@@ -209,6 +211,37 @@ func TestACPEndsAQuietTurn(t *testing.T) {
 	}
 	if res.Code != CodeIdle || time.Since(start) > 30*time.Second {
 		t.Fatalf("result = %+v after %s", res, time.Since(start))
+	}
+}
+
+// Codex ends a turn this way when its model provider fails.
+func TestACPFailsATurnThatEndsInError(t *testing.T) {
+	for _, version := range []string{"1", "2"} {
+		t.Run("v"+version, func(t *testing.T) {
+			env := []string{"GO_WANT_ACP_HELPER=1", "GO_WANT_ACP_STOP=error"}
+			if version == "2" {
+				env = append(env, "GO_WANT_ACP_V2=1")
+			}
+			runner := NewACP(ACPConfig{
+				Command: os.Args[0],
+				Args:    []string{"-test.run=TestACPHelperProcess"},
+				Env:     env,
+				Timeout: 10 * time.Second,
+			})
+			said := false
+			res, err := runner.Run(context.Background(), Spec{RunID: "run_error", Prompt: "hello", Workdir: t.TempDir()}, func(ev Event) {
+				said = said || ev.Type == "agent.message.complete" && ev.Payload["text"] == "hello from helper"
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if res.Status != "failed" || res.Code != "E_AGENT_ERROR" {
+				t.Fatalf("result = %+v", res)
+			}
+			if !said {
+				t.Fatal("what the agent said about the error is missing")
+			}
+		})
 	}
 }
 
