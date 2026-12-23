@@ -421,8 +421,8 @@ function WorkspaceConversations() {
           <div>
             <h1 className="text-[16px] font-semibold tracking-tight">{t('live.conversationsTitle')}</h1>
             <p className="mt-0.5 text-[11px] text-muted">
-              {hasMore ? `${conversations.length}+` : conversations.length} conversations
-              {terminals.length > 0 && ` · ${terminals.length} terminals`}
+              {hasMore ? t('live.conversationCountMore', { count: conversations.length }) : t('live.conversationCount', { count: conversations.length })}
+              {terminals.length > 0 && ` · ${t('live.terminalCount', { count: terminals.length })}`}
             </p>
           </div>
           <div className="flex gap-1">
@@ -641,7 +641,7 @@ function WorkspaceConversations() {
             </div>}
           </div>
         ) : selectedConversation && !transcriptFresh ? (
-          <div className="flex h-full items-center justify-center text-[12px] text-muted">{t('common.loading')}</div>
+          <div className="flex h-full flex-1 items-center justify-center text-[12px] text-muted">{t('common.loading')}</div>
         ) : selectedConversation ? (
           <>
             {/* Wide enough that its header buttons never slide under the side panel,
@@ -703,7 +703,7 @@ function WorkspaceConversations() {
             )}
           </>
         ) : (
-          <div className="flex h-full flex-col items-center justify-center gap-2 text-muted">
+          <div className="flex h-full flex-1 flex-col items-center justify-center gap-2 text-muted">
             <MessageSquare className="h-7 w-7 opacity-30" />
             <p className="text-[13px]">{t('live.selectConversation')}</p>
           </div>
