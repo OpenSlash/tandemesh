@@ -37,6 +37,7 @@ test('results without an id go to the call before them', () => {
     message('result', 'in_progress: a.go'),
     message('result', 'completed'),
     message('message.chunk', 'done'),
+    message('result', 'completed'),
     message('result', 'completed: lost'),
   ])
   assert.deepEqual(entries.map((e) => e.kind), ['tool', 'message.chunk', 'result'])

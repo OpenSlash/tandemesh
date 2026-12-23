@@ -51,6 +51,8 @@ export function transcriptEntries(messages: SessionMessage[]): TranscriptEntry[]
         call.result = { status: outcome.status || call.result?.status || '', output: outcome.output || call.result?.output || '' }
         return
       }
+      // That some call or other ended well says nothing on its own.
+      if (outcome.status === 'completed' && !outcome.output.trim()) return
     }
     // A shared session does not say which run a message is from.
     if (m.kind === 'plan' && m.runId) {
