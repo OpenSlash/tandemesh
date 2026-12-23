@@ -1,5 +1,6 @@
 import { PullRequestPanel } from '../components/pull-request-panel'
 import { TaskActivity, type ActivityOrder } from '../components/task-activity'
+import { TaskReview } from '../components/task-review'
 import { TaskCommentBox } from '../components/task-comment-box'
 import { TaskTypeIcon } from '../components/task-type-icon'
 import { useEffect, useState, type ReactNode } from 'react'
@@ -356,7 +357,7 @@ export default function TaskDetailPage() {
               </div>
             </div>
             <div className="flex items-center gap-2">
-              {task.readyToClose && task.status !== 'done' && (
+              {task.readyToClose && task.status !== 'done' && task.execution?.state !== 'to_review' && (
                 <Button variant="ghost" size="sm" onClick={() => setStatus.mutate('done')}>
                   {t('task.markDone')}
                 </Button>
@@ -507,6 +508,7 @@ export default function TaskDetailPage() {
           </div>
 
           <PendingDecision taskId={id} />
+          <TaskReview task={task} runs={runs} />
 
           <div className="mt-5 grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_280px] 2xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_300px]">
             <div className="min-w-0 space-y-5 2xl:contents">

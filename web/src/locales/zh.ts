@@ -818,6 +818,8 @@ const zh: Messages = {
   'execution.queued': '排队中',
   'execution.failed': '失败',
   'execution.to_review': '待验收',
+  'review.hint': '没问题就标记完成；要改就写清楚，{agent} 会接着之前的会话继续做。',
+  'review.note': '要改什么？',
   'tasks.views': '视图',
   'tasks.renameView': '重命名视图',
   'tasks.deleteView': '删除视图',

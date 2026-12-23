@@ -822,6 +822,8 @@ const fr: Messages = {
   'execution.queued': 'En file',
   'execution.failed': 'Échouée',
   'execution.to_review': 'À vérifier',
+  'review.hint': 'Marquez-la terminée si tout est bon, ou dites ce qu\'il faut changer : {agent} reprendra là où le travail s\'est arrêté.',
+  'review.note': 'Que faut-il changer ?',
   'tasks.views': 'Vues',
   'tasks.renameView': 'Renommer la vue',
   'tasks.deleteView': 'Supprimer la vue',

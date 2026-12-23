@@ -818,6 +818,8 @@ const ko: Messages = {
   'execution.queued': '대기 중',
   'execution.failed': '실패',
   'execution.to_review': '검토 대기',
+  'review.hint': '괜찮으면 완료로 표시하고, 고칠 점이 있으면 적어 주세요. {agent}이(가) 하던 데서 이어서 해요.',
+  'review.note': '무엇을 고칠까요?',
   'tasks.views': '보기',
   'tasks.renameView': '보기 이름 바꾸기',
   'tasks.deleteView': '보기 삭제',

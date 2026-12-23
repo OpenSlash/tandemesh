@@ -70,7 +70,9 @@ next one. Close it if you do not need it.
 In the task list, **Status** is the task's state on its platform, and **Execution** is where the
 agents are: what the task waits on you for, or the machine it runs on and for how long. When the
 last run ended well it says **To review** until you mark the task done, its platform closes it, or
-an agent works on it again. Click it to go there. **Columns** chooses what the list shows, such as labels or the latest comment. When a
+an agent works on it again. Click it to go there. The task then shows what changed on top: mark it
+done, or write what to change and **Send back to redo**, and the agent goes on in the session where it did
+the work. **Columns** chooses what the list shows, such as labels or the latest comment. When a
 platform has tasks from several projects, **Source** lists each project under it, so you can
 show one; a saved view keeps the source and project too.
 

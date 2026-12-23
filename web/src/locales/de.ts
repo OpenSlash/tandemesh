@@ -822,6 +822,8 @@ const de: Messages = {
   'execution.queued': 'In der Warteschlange',
   'execution.failed': 'Fehlgeschlagen',
   'execution.to_review': 'Zu prüfen',
+  'review.hint': 'Markiere sie als erledigt, wenn alles stimmt, oder schreib, was sich ändern soll: {agent} macht dort weiter, wo die Arbeit aufhörte.',
+  'review.note': 'Was soll sich ändern?',
   'tasks.views': 'Ansichten',
   'tasks.renameView': 'Ansicht umbenennen',
   'tasks.deleteView': 'Ansicht löschen',
