@@ -155,3 +155,31 @@ func TestTaskExecutionSaysWhere(t *testing.T) {
 		t.Fatalf("execution = %+v", e)
 	}
 }
+
+func TestClosedTaskLeavesTheInbox(t *testing.T) {
+	st, ctx := testStore(t), context.Background()
+	task, err := st.EnsureTask(ctx, domain.WorkRef{Provider: "github", Instance: "a/b", Type: "issue", ID: "1"}, domain.Snapshot{Title: "x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.CreateNotification(ctx, &domain.Notification{
+		WorkspaceID: task.WorkspaceID, Type: "group.unpublished", Title: "x", Link: "/tasks/" + task.ID, DedupeKey: "k",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		status string
+		want   int
+	}{{domain.TaskInProgress, 1}, {domain.TaskDone, 0}} {
+		if err := st.SetTaskStatus(ctx, task.ID, c.status); err != nil {
+			t.Fatal(err)
+		}
+		items, err := st.ListAttention(ctx, []string{task.WorkspaceID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(items) != c.want {
+			t.Fatalf("%s task has %d items, want %d", c.status, len(items), c.want)
+		}
+	}
+}

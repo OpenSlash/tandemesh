@@ -89,6 +89,7 @@ func (s *Store) ListAttention(ctx context.Context, workspaces []string) ([]*doma
 			'', '', '', n.title, n.user_id, '', '', SUBSTR(n.link, 8)
 		FROM notifications n
 		WHERE n.type IN ('plan.confirm', 'group.failed', 'group.unpublished', 'dispatch.failed') AND n.link LIKE '/tasks/%' AND n.read_at_ms = 0
+			AND (n.type = 'plan.confirm' OR NOT EXISTS (SELECT 1 FROM tasks t WHERE t.id = SUBSTR(n.link, 8) AND t.status IN ('done', 'cancelled')))
 			AND ` + inClause("n.workspace_id", workspaces, &args) + `
 	ORDER BY 3 ASC, 2 ASC`
 	rows, err := s.db.QueryContext(ctx, q, args...)
