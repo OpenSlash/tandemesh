@@ -29,7 +29,6 @@ export function TerminalPanel({
   fill,
   onTerminal,
   onHide,
-  fresh,
   hidden = false,
   focused = false,
   actions,
@@ -47,8 +46,6 @@ export function TerminalPanel({
   onTerminal?: (terminal: TerminalSession) => void
   /** Shown beside other work: puts the panel away, leaving the shell running. */
   onHide?: () => void
-  /** The person just opened this terminal, so it takes their typing at once instead of watching. */
-  fresh?: boolean
   /** Kept alive behind another view: it goes on receiving output, but nobody is looking. */
   hidden?: boolean
   /** Takes the keyboard when it comes into view. */
@@ -250,7 +247,8 @@ export function TerminalPanel({
     let attempt = 0
     let retryTimer = 0
     let ws: WebSocket | null = null
-    let watch = Boolean(terminalId) && !fresh
+    // Control is taken where nobody has it, but never back from whoever took it.
+    let watch = false
     const updateControl = (value: number | null) => {
       leaseRef.current = value ?? 0
       setLease(value)
@@ -274,7 +272,7 @@ export function TerminalPanel({
           return
         }
         if (frame.type === 'control') {
-          watch = true
+          watch = !frame.lease
           updateControl(frame.lease ?? 0)
           if (frame.lease) termRef.current?.focus()
         } else if (frame.type === 'output' && frame.data && frame.seq && frame.seq > lastSeq.current) {
@@ -309,6 +307,16 @@ export function TerminalPanel({
   }, [terminal?.id])
 
   const ended = terminal?.status === 'exited' || terminal?.status === 'closed'
+  const canReopen = ended || Boolean(!terminal && error && !terminalId)
+  const controlled = Boolean(lease)
+  // The cover over the output, until the person chooses to just read.
+  const [reading, setReading] = useState(false)
+  const released = useRef(false)
+  useEffect(() => {
+    setReading(released.current && !controlled && !ended)
+    released.current = false
+  }, [terminal?.id, ended, controlled])
+  const covered = !reading && (canReopen || (terminal?.status === 'running' && lease === 0))
   endedRef.current = ended
   const program = mainProgramStatus(terminal?.programStatus)
 
@@ -382,11 +390,15 @@ export function TerminalPanel({
           {terminal && !terminal.agentSessionId && <DirectChanges source="terminal-sessions" id={terminal.id} />}
           {!ended && lease !== null && (
             <Button size="icon" variant="ghost" title={t(lease ? 'terminal.release' : 'terminal.take')} aria-label={t(lease ? 'terminal.release' : 'terminal.take')}
-              onClick={() => sendFrame({ type: lease ? 'release' : 'takeover' })}>
+              onClick={() => {
+                sendFrame({ type: lease ? 'release' : 'takeover' })
+                // Whoever gives control up wants to read on.
+                if (lease) released.current = true
+              }}>
               {lease ? <KeyboardOff className="h-3.5 w-3.5" /> : <Keyboard className="h-3.5 w-3.5" />}
             </Button>
           )}
-          {ended || (!terminal && error && !terminalId) ? (
+          {canReopen ? (
             <Button size="icon" variant="ghost" title={t('flow.newHint')} aria-label={t('flow.new')} onClick={() => reopen.mutate()} disabled={reopen.isPending}>
               <RotateCw className="h-3.5 w-3.5" />
             </Button>
@@ -422,6 +434,25 @@ export function TerminalPanel({
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center gap-2 text-sm text-muted">
             {(terminal?.status === 'pending' || !terminal) && <Loader2 className="h-3 w-3 animate-spin" />}
             {t('terminal.waiting')}
+          </div>
+        )}
+        {covered && (
+          <div className="absolute inset-0 flex items-center justify-center bg-panel/70 p-4">
+            <div className="flex max-w-sm flex-col items-center gap-3 rounded-lg border border-line bg-panel px-6 py-4 text-center shadow-lg">
+              <p className="text-sm text-muted">{canReopen ? t(ended ? 'terminal.endedHint' : 'terminal.notStarted') : t('terminal.controlledElsewhere')}</p>
+              <div className="flex gap-2">
+                {canReopen ? (
+                  <Button variant="primary" onClick={() => reopen.mutate()} disabled={reopen.isPending}>
+                    <RotateCw className="h-3.5 w-3.5" /> {t('flow.new')}
+                  </Button>
+                ) : (
+                  <Button variant="primary" onClick={() => sendFrame({ type: 'takeover' })}>
+                    <Keyboard className="h-3.5 w-3.5" /> {t('terminal.take')}
+                  </Button>
+                )}
+                {(!canReopen || hasOutput) && <Button variant="ghost" onClick={() => setReading(true)}>{t(canReopen ? 'terminal.viewOutput' : 'terminal.watch')}</Button>}
+              </div>
+            </div>
           </div>
         )}
       </div>

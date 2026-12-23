@@ -339,8 +339,8 @@ Windows) switch between tabs. Terminals in the same folder are numbered.
 **Split** shows a second
 terminal below the open one: a new shell on the same machine and in the same
 folder, or another open terminal. **Close split** only puts it away; its shell keeps
-running. A shell you just opened takes your typing at once; existing shells open
-in watch mode. Reloading restores the pair in this workspace if both still exist. Switching to other work leaves a shell running. Ending a
+running. A shell takes your typing at once unless another window or device controls it;
+then choose **Take control** or keep reading. Reloading restores the pair in this workspace if both still exist. Switching to other work leaves a shell running. Ending a
 shell stops it; **Reopen** then starts a new one in the same folder.
 
 The buttons above a conversation or terminal are icons; point at one for its name.

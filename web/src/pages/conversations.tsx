@@ -90,7 +90,7 @@ function WorkspaceConversations() {
   }, [tabbed, tabs, tabsKey])
   const splitKey = `direct.split:${workspaceId}`
   const [splits, setSplits] = useState(() => readSplits(localStorage.getItem(splitKey)))
-  // Terminals this page opened, which the person means to type in.
+  // Terminals this page opened, which the list may not have yet.
   const opened = useRef(new Set<string>())
   useEffect(() => {
     if (!linked) return
@@ -792,7 +792,6 @@ function WorkspaceConversations() {
                 <TerminalPanel
                   workspaceId={workspaceId}
                   terminalId={id}
-                  fresh={opened.current.has(id)}
                   hidden={!shown}
                   focused={top}
                   fill
