@@ -904,7 +904,7 @@ const de: Messages = {
   'task.startAgentHint': 'Ein weiterer Agent kann an derselben Aufgabe arbeiten.',
   'task.promptOptional': 'Zusätzliche Infos (optional)',
   'task.promptPlaceholder': 'Wie vorzugehen ist, Ressourcen außerhalb des Arbeitsverzeichnisses, Referenzlinks… Wird nach dem Aufgabeninhalt angefügt.',
-  'task.repoPlaceholder': 'Leer lassen, um das Arbeitsverzeichnis des Workspaces zu verwenden',
+  'task.repoPlaceholder': 'Leer lassen: Arbeitsverzeichnis des Workspaces, sonst das Repository des Issues',
   'task.assign': 'Zuweisen',
   'task.priority': 'Priorität',
   'task.component': 'Komponente',

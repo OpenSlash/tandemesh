@@ -241,6 +241,8 @@ func (s *Server) startGroupRunWithAutomation(ctx context.Context, task *domain.T
 			return nil, err
 		}
 		repo = checkout.Repo
+	} else if repo == "" {
+		repo = s.issueRepo(ctx, task)
 	}
 	if !check {
 		if err := s.store.SetTaskAssigneeGroup(ctx, task.ID, groupID, s.groupAssignedBy(ctx, automationID)); err != nil {

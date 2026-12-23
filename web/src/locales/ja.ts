@@ -899,7 +899,7 @@ const ja: Messages = {
   'task.startAgentHint': '別のエージェントにも同じタスクを担当させられます。',
   'task.promptOptional': '追加情報（任意）',
   'task.promptPlaceholder': '進め方、作業ディレクトリ外のリソース、参考リンクなど。タスクの内容の後に追加されます。',
-  'task.repoPlaceholder': '空欄ならワークスペースの作業ディレクトリを使います',
+  'task.repoPlaceholder': '空欄ならワークスペースのフォルダー、なければ Issue のリポジトリを使います',
   'task.assign': '割り当て',
   'task.priority': '優先度',
   'task.component': 'コンポーネント',

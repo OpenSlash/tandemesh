@@ -162,7 +162,9 @@ branch and opens a **draft** pull request, linked on the task. The pull request 
 task and described by the group's summary, or by the one member's report when only one did the
 work. If a pull request for the branch is already open, it is linked as it is. You review and merge
 it; Tandemesh never merges. This needs `gh` signed in on that machine (`glab` for GitLab) and push access to the
-repository. A task with no repository works in the workspace's folder in place and is not published.
+repository. An issue started without naming a
+repository uses the one it was filed in, unless the workspace has a folder. A task with no repository
+works in the workspace's folder in place and is not published.
 
 A group works in that order unless you give it a **Flow** of its own on its page, drawn as a
 graph above its steps. Steps run from top to bottom:

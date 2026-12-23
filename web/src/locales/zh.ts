@@ -899,7 +899,7 @@ const zh: Messages = {
   'task.startAgentHint': '可以让另一个 Agent 同时处理此任务。',
   'task.promptOptional': '附加信息（可选）',
   'task.promptPlaceholder': '执行说明、工作目录之外的资源路径、参考链接等，会附加在任务内容之后',
-  'task.repoPlaceholder': '留空则使用工作区的工作目录',
+  'task.repoPlaceholder': '留空则使用工作区的工作目录，没设置则用 Issue 所在的仓库',
   'task.assign': '指派',
   'task.priority': '优先级',
   'task.component': '组件',

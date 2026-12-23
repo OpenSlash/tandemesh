@@ -432,7 +432,7 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
         setGitJob({ id: result.jobId, action: 'ship' })
         return
       }
-      setShipOpen(false)
+      // The dialog stays: a pull request is what usually follows a push.
       setCommitMessage('')
       void qc.invalidateQueries({ queryKey: ['session-git', id] })
       void qc.invalidateQueries({ queryKey: ['session-diff', id] })
@@ -483,10 +483,7 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
       }
       void qc.invalidateQueries({ queryKey: ['session-git', id] })
       void qc.invalidateQueries({ queryKey: ['session-diff', id] })
-      if (gitJob.action === 'ship') {
-        setShipOpen(false)
-        setCommitMessage('')
-      }
+      if (gitJob.action === 'ship') setCommitMessage('')
       setGitJob(null)
     }
   }, [gitJob, gitJobData, id, qc])
@@ -1057,7 +1054,7 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
           <Button
             size="sm"
             variant="secondary"
-            disabled={!gitStatus || (gitStatus.clean && !gitStatus.remote) || !sess}
+            disabled={!gitStatus || !sess}
             onClick={() => setShipOpen(true)}
           >
             <Upload className="h-3 w-3" /> {t('session.ship')}

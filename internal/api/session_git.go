@@ -14,7 +14,13 @@ import (
 
 func (s *Server) sessionWorktreeRecord(r *http.Request, sess *domain.AgentSession) (*domain.Worktree, string) {
 	if sess.WorktreeID == "" {
-		return nil, "session has no worktree"
+		// A task's session has no worktree of its own on record: it works in
+		// the one its runs were given.
+		wt, err := s.store.GetWorktreeByRun(r.Context(), sess.LastRunID)
+		if err != nil || wt == nil || wt.Path == "" || wt.ArchivedAt != nil {
+			return nil, "session has no worktree"
+		}
+		return wt, ""
 	}
 	wt, err := s.store.GetWorktree(r.Context(), sess.WorktreeID)
 	if err != nil || wt == nil {

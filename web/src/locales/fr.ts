@@ -904,7 +904,7 @@ const fr: Messages = {
   'task.startAgentHint': 'Un autre agent peut travailler sur la même tâche.',
   'task.promptOptional': 'Informations complémentaires (facultatif)',
   'task.promptPlaceholder': 'Comment s\'y prendre, ressources hors du répertoire de travail, liens de référence… Ajouté après le contenu de la tâche.',
-  'task.repoPlaceholder': 'Laissez vide pour utiliser le répertoire de travail de l\'espace de travail',
+  'task.repoPlaceholder': 'Laissez vide : dossier de l\'espace de travail, sinon dépôt de l\'issue',
   'task.assign': 'Assigner',
   'task.priority': 'Priorité',
   'task.component': 'Composant',

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"fmt"
 	"strings"
 
@@ -40,6 +41,25 @@ func pullRequestCheckout(task *domain.Task) (prCheckout, error) {
 // machine's gh signs in to, or the repository's address elsewhere.
 func pullRequestRepo(task *domain.Task) string {
 	for _, sep := range []string{"/-/merge_requests/", "/pull/", "/pulls/"} {
+		if repo, _, ok := strings.Cut(task.URL, sep); ok && !strings.HasPrefix(repo, "https://github.com/") {
+			return repo + ".git"
+		}
+	}
+	return task.Instance
+}
+
+// issueRepo is what to clone for an issue whose run names no repository: the
+// one it was filed in. Without it the agent would start in an empty folder.
+// A workspace with a folder of its own works there instead.
+func (s *Server) issueRepo(ctx context.Context, task *domain.Task) string {
+	ad, ok := s.integrations.Get(task.Provider)
+	if !ok || ad.Manifest.BindingKind != "repo" {
+		return ""
+	}
+	if ws, err := s.store.GetWorkspace(ctx, task.WorkspaceID); err != nil || ws == nil || ws.Workdir != "" {
+		return ""
+	}
+	for _, sep := range []string{"/-/issues/", "/issues/"} {
 		if repo, _, ok := strings.Cut(task.URL, sep); ok && !strings.HasPrefix(repo, "https://github.com/") {
 			return repo + ".git"
 		}

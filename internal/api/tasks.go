@@ -443,6 +443,8 @@ func (s *Server) newTaskRun(ctx context.Context, task *domain.Task, agent, role,
 			return nil, err
 		}
 		repo, base, branch = checkout.Repo, checkout.Base, checkout.Branch
+	} else if repo == "" {
+		repo = s.issueRepo(ctx, task)
 	}
 	if prefix := s.instructionsPrompt(ctx, task.WorkspaceID, agent); prefix != "" {
 		prompt = prefix + "\n\n" + prompt
