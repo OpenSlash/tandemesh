@@ -7,8 +7,10 @@ import { ThemeProvider } from './lib/theme'
 import './index.css'
 import { loadSavedLanguage, translate } from './lib/i18n'
 import { openExternalLinksInBrowser } from './lib/desktop'
+import { showScrollbarsWhileScrolling } from './lib/scrollbars'
 
 openExternalLinksInBrowser()
+showScrollbarsWhileScrolling()
 
 const queryClient = new QueryClient({
   defaultOptions: {
