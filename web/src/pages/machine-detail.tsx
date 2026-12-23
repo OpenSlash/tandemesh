@@ -317,8 +317,17 @@ function RuntimeRow({ runtime, status, machineId }: { runtime: RuntimeInfo; stat
       <span className="ml-auto flex items-center gap-1.5 text-xs">
         {status.status === 'ready' && (
           <>
-            <CheckCircle2 className="h-3.5 w-3.5 text-ok" />
-            <span className="text-ok">{t('machines.statusReady')}</span>
+            {status.signedIn === false ? (
+              <>
+                <AlertTriangle className="h-3.5 w-3.5 text-warn" />
+                <span className="text-warn" title={t('machines.signedOutHint')}>{t('machines.signedOut')}</span>
+              </>
+            ) : (
+              <>
+                <CheckCircle2 className="h-3.5 w-3.5 text-ok" />
+                <span className="text-ok">{t('machines.statusReady')}</span>
+              </>
+            )}
             {status.source && status.source !== 'path' && (
               <span className="rounded bg-panel2 px-1 text-muted">{sourceLabel(t, status.source)}</span>
             )}

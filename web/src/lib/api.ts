@@ -741,6 +741,8 @@ export interface RuntimeStatus {
   error?: string
   /** Whether interrupted runs can resume this agent's session; absent when not probed. */
   loadSession?: boolean
+  /** Whether its CLI says it is signed in; absent when it cannot tell. */
+  signedIn?: boolean
 }
 
 export interface MachineJob {

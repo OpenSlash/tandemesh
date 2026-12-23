@@ -1,14 +1,20 @@
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { CheckCircle2, Download, Loader2, RefreshCw } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
+import { reopenGuide } from '../lib/guide'
 import { useI18n } from '../lib/i18n'
 import { desktopApi } from '../lib/desktop'
 import { isDesktopRuntime } from '../components/app-topbar'
 import { useInstallUpdate, useUpdateProgress } from '../components/update-progress'
 import { Button } from '../components/ui/button'
 
+const repoURL = 'https://github.com/OpenSlash/tandemesh'
+
 export default function SettingsAboutPage() {
   const { t } = useI18n()
+  const navigate = useNavigate()
   const desktop = isDesktopRuntime()
+  const logs = useMutation({ mutationFn: desktopApi.openLogs })
 
   return (
     <div className="mx-auto max-w-[760px] px-8 py-7">
@@ -23,6 +29,33 @@ export default function SettingsAboutPage() {
       <section className="mt-4 rounded-lg border border-line bg-panel/40 p-4">
         <h2 className="text-base font-medium">{t('about.updates')}</h2>
         {desktop ? <DesktopUpdates /> : <p className="mt-1 text-sm text-muted">{t('about.webHint')}</p>}
+      </section>
+
+      <section className="mt-4 rounded-lg border border-line bg-panel/40 p-4">
+        <h2 className="text-base font-medium">{t('about.help')}</h2>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <Button
+            size="sm"
+            onClick={() => {
+              reopenGuide()
+              navigate('/tasks')
+            }}
+          >
+            {t('about.guide')}
+          </Button>
+          <Button asChild size="sm">
+            <a href={`${repoURL}/tree/main/docs`} target="_blank" rel="noreferrer">{t('about.docs')}</a>
+          </Button>
+          <Button asChild size="sm">
+            <a href={`${repoURL}/issues`} target="_blank" rel="noreferrer">{t('about.feedback')}</a>
+          </Button>
+          {desktop && (
+            <Button size="sm" disabled={logs.isPending} onClick={() => logs.mutate()}>
+              {t('about.logs')}
+            </Button>
+          )}
+        </div>
+        {logs.error && <p className="mt-2 text-sm text-err">{logs.error.message}</p>}
       </section>
     </div>
   )

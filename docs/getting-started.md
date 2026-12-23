@@ -20,12 +20,12 @@ After that the app updates itself.
 
 ## Choose where the plane runs
 
-The first launch asks **Where should the plane run?**
+The first launch offers two ways in:
 
-- **On this computer:** for personal use; works offline. Other machines can join over your LAN
-  or Tailscale.
-- **Remote plane:** a plane on a LAN server or in the cloud, for machines on other networks and
-  for teams. Enter its address and credential.
+- **Start on this computer:** for personal use; works offline. Other machines can join over your
+  LAN or Tailscale.
+- **Connect to a plane that is already running:** on a LAN server or in the cloud, for machines on
+  other networks and for teams. Enter its address and credential.
 
 You can change this later; see [Where the plane runs](plane.md).
 
@@ -39,12 +39,15 @@ Open **Machines** and select your computer. **Runtime support** lists the agent 
 - **Cannot start:** the CLI is there but exits at once; the reason is shown (for example a Node.js
   version that is too old).
 
-Most agents also need you to sign in once in their own CLI (for example run `claude` and log in).
+Most agents also need you to sign in once in their own CLI (for example `claude auth login` or
+`codex login`). Claude Code and Codex show **not signed in** here until you do; sign in, then
+choose **Check now**. Other CLIs do not say, so nothing is shown for them.
 
 ## Run a first task
 
 Until something has run, **Tasks** shows these steps, ticks off what is ready and offers the
-next one. Close it if you do not need it.
+next one. Signing in and connecting a platform can be skipped. Close it if you do not need it;
+**Settings → About → Show the first-run guide** brings it back.
 
 1. **Agents → New agent:** pick a runtime that is ready, give it a name and optional
    instructions.

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import type { AttentionItem, WorkState } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { useWorkspace } from '../lib/workspace'
+import { Switch } from './ui/switch'
 
 export function workPath(kind: WorkState['kind'], id: string) {
   return `/conversations?${kind}=${encodeURIComponent(id)}`
@@ -10,20 +11,19 @@ export function workPath(kind: WorkState['kind'], id: string) {
 
 const enabledKey = 'direct.systemAlerts'
 
+export const systemAlertsSupported = typeof Notification !== 'undefined'
+
 /** SystemAlertsToggle turns on OS notifications for work that needs the person. */
 export function SystemAlertsToggle() {
   const { t } = useI18n()
-  const supported = typeof Notification !== 'undefined'
+  const supported = systemAlertsSupported
   const [enabled, setEnabled] = useState(() => supported && Notification.permission === 'granted' && localStorage.getItem(enabledKey) === '1')
   async function toggle() {
     const next = !enabled && await Notification.requestPermission() === 'granted'
     localStorage.setItem(enabledKey, next ? '1' : '0')
     setEnabled(next)
   }
-  if (!supported) return null
-  return <label className="flex items-center gap-1.5 text-sm text-muted">
-    <input type="checkbox" checked={enabled} onChange={() => void toggle()} /> {t('work.alerts')}
-  </label>
+  return <Switch checked={enabled} disabled={!supported} onChange={() => void toggle()} aria-label={t('work.alerts')} />
 }
 
 // Never alert on initial hydration, or include machine-provided text on the lock screen.
