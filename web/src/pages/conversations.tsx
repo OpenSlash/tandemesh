@@ -21,11 +21,13 @@ import { MachineSelect, OsIcon, RuntimeSelect, StatusDot } from '../components/h
 import { errorMessage } from '../lib/errors'
 import { desktopApi } from '../lib/desktop'
 import { isLocalHost } from '../lib/hosts'
-import { isDesktopRuntime } from '../components/app-topbar'
+import { isDesktopRuntime, isMacPlatform } from '../components/app-topbar'
 import { usePagedList } from '../lib/use-paged'
 import { mainProgramStatus, ProgramStatusBadge, TerminalPanel } from '../components/terminal-panel'
 import { TerminalSplitMenu } from '../components/terminal-split-menu'
 import { readSplits, withSplit } from '../lib/terminal-split'
+import { DirectTabs, type DirectTab } from '../components/direct-tabs'
+import { afterClosing, keepAlive, readLayout, readTabs, terminalNumbers, withTab } from '../lib/direct-tabs'
 
 // Older planes only offer their implicit protocol for ready runtimes.
 const chatRuntimes = (machine?: Machine) =>
@@ -44,6 +46,15 @@ const stateTone: Record<string, string> = {
   completed: 'text-ok',
   failed: 'text-err',
 }
+const stateDot: Record<string, string> = {
+  starting: 'bg-info',
+  working: 'bg-info',
+  waiting: 'bg-warn',
+  input: 'bg-warn',
+  paused: 'bg-warn',
+  completed: 'bg-ok',
+  failed: 'bg-err',
+}
 
 export default function ConversationsPage() {
   const { workspaceId } = useWorkspace()
@@ -60,7 +71,36 @@ function WorkspaceConversations() {
   const linkedConversation = searchParams.get('conversation')
   const linked = linkedTerminal ? TERMINAL + linkedTerminal : (linkedConversation ?? '')
   const recentKey = `direct.recent:${workspaceId}`
-  const [selected, setSelected] = useState(() => linked || localStorage.getItem(recentKey) || '')
+  const tabsKey = `direct.tabs:${workspaceId}`
+  const [tabbed] = useState(() => readLayout() === 'tabs')
+  // What this device had open; null on the first visit, which opens the latest conversation.
+  const remembered = useRef(readTabs(localStorage.getItem(tabsKey)))
+  const [selected, setSelected] = useState(() =>
+    linked || (tabbed && remembered.current?.length === 0 ? '' : localStorage.getItem(recentKey) || ''))
+  const [tabs, setTabs] = useState(() => remembered.current ?? [])
+  useEffect(() => {
+    if (selected) setTabs((open) => withTab(open, selected))
+  }, [selected])
+  useEffect(() => {
+    // The list shows everything, so what it opened is no choice of tabs to keep.
+    if (!tabbed) return
+    // Nothing to remember until something has been open.
+    if (tabs.length > 0 || localStorage.getItem(tabsKey)) localStorage.setItem(tabsKey, JSON.stringify(tabs))
+  }, [tabbed, tabs, tabsKey])
+  // With tabs the list only comes over the page to pick something from.
+  const [listOpen, setListOpen] = useState(false)
+  useEffect(() => {
+    if (!listOpen) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setListOpen(false)
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [listOpen])
+  const pick = (key: string) => {
+    setSelected(key)
+    setListOpen(false)
+  }
   const splitKey = `direct.split:${workspaceId}`
   const [splits, setSplits] = useState(() => readSplits(localStorage.getItem(splitKey)))
   // Terminals this page opened, which the person means to type in.
@@ -168,10 +208,20 @@ function WorkspaceConversations() {
       ),
     [terminalData],
   )
+  const numbers = useMemo(() => terminalNumbers(terminals), [terminals])
+  const withNumber = (name: string, id: string) => (numbers.has(id) ? `${name} ${numbers.get(id)}` : name)
   const terminalName = (terminal: TerminalSession) =>
-    mainProgramStatus(terminal.programStatus)?.app || terminal.shell || t('terminal.title')
+    withNumber(mainProgramStatus(terminal.programStatus)?.app || terminal.shell || t('terminal.title'), terminal.id)
   const openTerminal = terminals.find((terminal) => terminal.id === selectedTerminalId)
   const split = openTerminal ? (terminals.find((terminal) => terminal.id === splits[selectedTerminalId])?.id ?? '') : ''
+  const recentTerminals = useRef<string[]>([])
+  recentTerminals.current = keepAlive(
+    recentTerminals.current,
+    [selectedTerminalId, split],
+    new Set([...tabs.filter((key) => key.startsWith(TERMINAL)).map((key) => key.slice(TERMINAL.length)), ...Object.values(splits)]),
+  )
+  // Sorted, so using one does not move the others in the page.
+  const aliveTerminals = [...recentTerminals.current].sort()
   const setSplit = (id: string, other: string) => {
     const next = withSplit(splits, id, other, terminals.map((terminal) => terminal.id))
     localStorage.setItem(splitKey, JSON.stringify(next))
@@ -203,6 +253,48 @@ function WorkspaceConversations() {
         .slice(0, 20),
     [terminalData, machineFilter, query],
   )
+  const { data: liveData, refetch: refetchHosts } = useQuery({
+    queryKey: ['live-hosts'],
+    queryFn: api.liveHosts,
+    refetchInterval: 5000,
+  })
+  const liveHosts = liveData?.items ?? []
+  const allTerminals = terminalData?.items ?? []
+  const shownTabs = tabs.flatMap((key): DirectTab[] => {
+    if (key.startsWith(TERMINAL)) {
+      const terminal = allTerminals.find((item) => TERMINAL + item.id === key)
+      if (!terminal) return []
+      const program = mainProgramStatus(terminal.programStatus)
+      const open = terminal.status === 'running' || terminal.status === 'pending'
+      const tone = open && program ? { blocked: 'bg-warn', error: 'bg-err', working: 'bg-info', done: 'bg-ok', idle: 'bg-ok' }[program.state] : undefined
+      return [{
+        key,
+        icon: <SquareTerminal className="h-3.5 w-3.5 shrink-0" />,
+        name: withNumber(program?.app || (terminal.cwd ? shortPath(terminal.cwd) : terminal.shell || t('terminal.title')), terminal.id),
+        hint: [machines.find((machine) => machine.id === terminal.machineId)?.name, terminal.cwd].filter(Boolean).join(' · '),
+        dot: tone ?? (open ? 'bg-ok' : 'bg-muted/40'),
+        state: open && program && program.state !== 'idle' ? t(`terminal.program.${program.state}`) : t(open ? 'status.running' : 'live.closed'),
+      }]
+    }
+    const conversation = conversations.find((item) => item.id === key)
+    if (!conversation) return []
+    const online = conversation.online ?? Boolean(conversation.hostId && liveHosts.some((host) => host.id === conversation.hostId))
+    const activity = online ? conversation.activity : undefined
+    const work = workStates.get(conversation.id)
+    const state = work && work in stateTone ? work : activity
+    return [{
+      key,
+      icon: <AgentIcon registryId={registryIds.get(conversation.runtimeId)} name={conversation.runtimeId} className="h-3.5 w-3.5 shrink-0" />,
+      name: conversation.title,
+      hint: [machines.find((machine) => machine.id === conversation.machineId)?.name, conversation.cwd].filter(Boolean).join(' · '),
+      dot: state && stateDot[state] ? stateDot[state] : online ? 'bg-ok' : 'bg-muted/40',
+      state: state && state in stateTone ? t(`work.${state}`) : t(online ? 'live.online' : conversation.status === 'closed' ? 'live.closed' : 'live.offlineStatus'),
+    }]
+  })
+  const closeTab = (key: string) => {
+    if (key === selected) setSelected(afterClosing(shownTabs.map((tab) => tab.key), key))
+    setTabs((open) => open.filter((item) => item !== key))
+  }
   const eligible = useMemo(() => machines.filter((machine) =>
     machine.status === 'online' && (createKind === 'terminal'
       ? !machine.labels?.includes('terminal=off')
@@ -220,12 +312,6 @@ function WorkspaceConversations() {
   }, [transport, selectedMode])
   const protocolName = (mode: DirectTransport) => t(mode === 'native' ? 'live.native' : 'live.acp')
 
-  const { data: liveData, refetch: refetchHosts } = useQuery({
-    queryKey: ['live-hosts'],
-    queryFn: api.liveHosts,
-    refetchInterval: 5000,
-  })
-  const liveHosts = liveData?.items ?? []
   const selectedHostOnline = Boolean(
     selectedConversation?.hostId && liveHosts.some((host) => host.id === selectedConversation.hostId),
   )
@@ -279,12 +365,15 @@ function WorkspaceConversations() {
     }
     if (selectedTerminalId) {
       // Keep a terminal selected that the list has not caught up with yet.
-      if (terminalData && !(terminalData.items ?? []).some((terminal) => terminal.id === selectedTerminalId)) setSelected('')
+      if (terminalData && !opened.current.has(selectedTerminalId) && !(terminalData.items ?? []).some((terminal) => terminal.id === selectedTerminalId)) closeTab(selected)
       return
     }
-    if (!selected && conversations.length > 0) setSelected(conversations[0].id)
-    if (!loadingChats && !loadingMore && !hasMore && selected && !conversations.some((conversation) => conversation.id === selected)) setSelected('')
-  }, [conversations, selected, selectedTerminalId, terminalData, loadingChats, loadingMore, hasMore, recentKey, selectedConversation])
+    if (!selected && (!tabbed || !remembered.current) && conversations.length > 0) {
+      remembered.current = []
+      setSelected(conversations[0].id)
+    }
+    if (!loadingChats && !loadingMore && !hasMore && selected && !conversations.some((conversation) => conversation.id === selected)) closeTab(selected)
+  }, [tabbed, conversations, selected, selectedTerminalId, terminalData, loadingChats, loadingMore, hasMore, recentKey, selectedConversation])
 
   const filtered = useMemo(() => {
     const text = query.trim().toLowerCase()
@@ -317,6 +406,36 @@ function WorkspaceConversations() {
     return [...map.entries()]
   }, [filtered, filteredTerminals])
 
+  const newTerminal = () => {
+    setListOpen(false)
+    setActionError('')
+    setTerminalCLI('')
+    setCreateKind('terminal')
+    setCreateOpen(true)
+  }
+  const newConversation = () => {
+    setListOpen(false)
+    setActionError('')
+    setIsolated(false)
+    setCreateKind('conversation')
+    setCreateOpen(true)
+  }
+
+  // A browser keeps these keys for its own tabs.
+  const tabKeys = shownTabs.map((tab) => tab.key).join('\n')
+  useEffect(() => {
+    if (!tabbed || !isDesktopRuntime()) return
+    const onKey = (event: KeyboardEvent) => {
+      const modifier = isMacPlatform() ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey
+      if (!modifier || event.shiftKey || event.altKey || !/^[1-9]$/.test(event.key)) return
+      event.preventDefault()
+      const key = tabKeys.split('\n')[Number(event.key) - 1]
+      if (key) setSelected(key)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [tabbed, tabKeys])
+
   const createTerminal = async () => {
     if (!selectedMachine || (terminalCLI && !program)) return
     setCreating(true)
@@ -337,7 +456,7 @@ function WorkspaceConversations() {
   const closeTerminal = async (terminal: TerminalSession) => {
     try {
       await api.closeTerminalSession(terminal.id)
-      if (selectedTerminalId === terminal.id) setSelected('')
+      closeTab(TERMINAL + terminal.id)
       void refetchTerminals()
     } catch (error) {
       setActionError(errorMessage(error))
@@ -375,7 +494,7 @@ function WorkspaceConversations() {
     try {
       // A closed conversation's trash button removes it from the list.
       await api.closeConversation(conversation.id, conversation.status === 'closed')
-      if (selected === conversation.id) setSelected('')
+      closeTab(conversation.id)
       void refetch()
     } catch (error) {
       setActionError(errorMessage(error))
@@ -440,9 +559,22 @@ function WorkspaceConversations() {
     }
   }
 
+  const problem = actionError && !createOpen && !folderOpen && (
+    <p className="mx-3 mb-2 flex items-start gap-1 rounded border border-err/40 bg-err/10 px-2 py-1 text-xs text-err">
+      <span className="min-w-0 flex-1 break-words">{actionError}</span>
+      <button type="button" onClick={() => setActionError('')} className="shrink-0 hover:text-fg">×</button>
+    </p>
+  )
+
   return (
-    <div className="flex h-full min-h-0">
-      <aside className="flex w-[300px] shrink-0 flex-col border-r border-line">
+    <div className="relative flex h-full min-h-0">
+      {listOpen && <div className="absolute inset-x-0 bottom-0 top-9 z-30" onClick={() => setListOpen(false)} />}
+      <aside
+        className={cn(
+          'flex w-[300px] shrink-0 flex-col border-r border-line',
+          tabbed && (listOpen ? 'absolute bottom-0 left-0 top-9 z-40 bg-bg shadow-xl' : 'hidden'),
+        )}
+      >
         <div className="flex items-start justify-between gap-2 px-4 pb-2 pt-4">
           <div>
             <h1 className="text-lg font-semibold tracking-tight">{t('live.conversationsTitle')}</h1>
@@ -456,11 +588,11 @@ function WorkspaceConversations() {
               variant="ghost"
               className="h-7"
               title={t('live.newTerminalTitle')}
-              onClick={() => { setActionError(''); setTerminalCLI(''); setCreateKind('terminal'); setCreateOpen(true) }}
+              onClick={newTerminal}
             >
               <SquareTerminal className="h-3.5 w-3.5" /> {t('live.newTerminal')}
             </Button>
-            <Button variant="primary" className="h-7" onClick={() => { setActionError(''); setIsolated(false); setCreateKind('conversation'); setCreateOpen(true) }}>
+            <Button variant="primary" className="h-7" onClick={newConversation}>
               <Plus className="h-3.5 w-3.5" /> {t('live.start')}
             </Button>
           </div>
@@ -469,12 +601,7 @@ function WorkspaceConversations() {
           <Search className="pointer-events-none absolute left-5 top-2 h-3.5 w-3.5 text-muted" />
           <Input className="pl-8" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t('live.searchConversations')} />
         </div>
-        {actionError && !createOpen && !folderOpen && (
-          <p className="mx-3 mb-2 flex items-start gap-1 rounded border border-err/40 bg-err/10 px-2 py-1 text-xs text-err">
-            <span className="min-w-0 flex-1 break-words">{actionError}</span>
-            <button type="button" onClick={() => setActionError('')} className="shrink-0 hover:text-fg">×</button>
-          </p>
-        )}
+        {problem}
         <div className="px-3 pb-2">
           <MachineSelect
             machines={machines}
@@ -503,7 +630,7 @@ function WorkspaceConversations() {
                   return (
                     <button
                       key={conversation.id}
-                      onClick={() => setSelected(conversation.id)}
+                      onClick={() => pick(conversation.id)}
                       className={cn(
                         'group mb-0.5 flex w-full items-start gap-2 rounded-md px-2 py-2 text-left',
                         selected === conversation.id ? 'bg-panel2 text-fg' : 'text-muted hover:bg-panel2/50 hover:text-fg',
@@ -555,7 +682,7 @@ function WorkspaceConversations() {
                   return (
                     <button
                       key={terminal.id}
-                      onClick={() => setSelected(TERMINAL + terminal.id)}
+                      onClick={() => pick(TERMINAL + terminal.id)}
                       className={cn(
                         'group mb-0.5 flex w-full items-start gap-2 rounded-md px-2 py-2 text-left',
                         selectedTerminalId === terminal.id ? 'bg-panel2 text-fg' : 'text-muted hover:bg-panel2/50 hover:text-fg',
@@ -564,7 +691,7 @@ function WorkspaceConversations() {
                       <SquareTerminal className="mt-0.5 h-3.5 w-3.5 shrink-0 text-fg/80" />
                       <span className="min-w-0 flex-1">
                         <span className="flex items-center gap-1.5">
-                          <span className="truncate text-sm">{program?.app || terminal.shell || t('terminal.title')}</span>
+                          <span className="truncate text-sm">{terminalName(terminal)}</span>
                           <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', terminal.status === 'running' ? 'bg-ok' : 'bg-muted/40')} />
                         </span>
                         <span className="mt-0.5 flex items-center gap-1 truncate text-xs text-muted" title={terminal.cwd || undefined}>
@@ -608,7 +735,7 @@ function WorkspaceConversations() {
                 return (
                   <button
                     key={terminal.id}
-                    onClick={() => setSelected(TERMINAL + terminal.id)}
+                    onClick={() => pick(TERMINAL + terminal.id)}
                     className={cn(
                       'mb-0.5 flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left',
                       selectedTerminalId === terminal.id ? 'bg-panel2 text-fg' : 'text-dim hover:bg-panel2/50 hover:text-fg',
@@ -639,49 +766,62 @@ function WorkspaceConversations() {
         </div>
       </aside>
 
-      <section ref={sectionRef} className="@container/section flex min-w-0 flex-1">
-        {selectedTerminalId ? (
-          <div className="flex min-w-0 flex-1 flex-col">
-            {terminals.length > 1 && (
-              <div className="flex gap-2 overflow-x-auto border-b border-line px-2 py-1 text-sm">
-                {terminals.map(tab => <button key={tab.id} className={tab.id === selectedTerminalId ? 'shrink-0 underline' : 'shrink-0 text-muted'}
-                  onClick={() => setSelected(TERMINAL + tab.id)}>{terminalName(tab)} · {tab.cwd ? shortPath(tab.cwd) : t('live.defaultFolder')}</button>)}
+      <div className="flex min-w-0 flex-1 flex-col">
+      {tabbed && (
+        <DirectTabs
+          tabs={shownTabs}
+          selected={selected}
+          onSelect={pick}
+          onClose={closeTab}
+          listOpen={listOpen}
+          onList={() => setListOpen((open) => !open)}
+          onConversation={newConversation}
+          onTerminal={newTerminal}
+        />
+      )}
+      {tabbed && !listOpen && problem && <div className="pt-2">{problem}</div>}
+      <section ref={sectionRef} className="@container/section flex min-h-0 min-w-0 flex-1">
+        {/* One flat list, so a terminal moves between the halves, or behind another
+            view, without being built again: that replays all its output. */}
+        <div className={cn('flex min-w-0 flex-1 flex-col', !selectedTerminalId && 'hidden')}>
+          {aliveTerminals.map((id) => {
+            const top = id === selectedTerminalId
+            const shown = top || id === split
+            return (
+              <div key={id} className={cn('min-h-0 flex-1', !shown && 'hidden', !top && 'order-1 border-t border-line')}>
+                <TerminalPanel
+                  workspaceId={workspaceId}
+                  terminalId={id}
+                  fresh={opened.current.has(id)}
+                  hidden={!shown}
+                  focused={top}
+                  fill
+                  onTerminal={(terminal) => {
+                    opened.current.add(terminal.id)
+                    void refetchTerminals()
+                    // The new shell takes the ended one's tab.
+                    setTabs((open) => withTab(open.map((key) => (key === TERMINAL + id ? TERMINAL + terminal.id : key)), TERMINAL + terminal.id))
+                    setSelected(TERMINAL + terminal.id)
+                  }}
+                  onHide={shown && !top ? () => setSplit(selectedTerminalId, '') : undefined}
+                  actions={top && openTerminal && (
+                    <TerminalSplitMenu
+                      others={terminals.filter((terminal) => terminal.id !== selectedTerminalId)}
+                      splitId={split}
+                      describe={(terminal) => ({
+                        name: terminalName(terminal),
+                        place: `${machines.find((machine) => machine.id === terminal.machineId)?.name ?? terminal.machineId} · ${terminal.cwd ? shortPath(terminal.cwd) : t('live.defaultFolder')}`,
+                      })}
+                      onNew={() => void splitNew(openTerminal)}
+                      onPick={(other) => setSplit(selectedTerminalId, other)}
+                    />
+                  )}
+                />
               </div>
-            )}
-            <div className="min-h-0 flex-1">
-              <TerminalPanel
-                key={selectedTerminalId}
-                workspaceId={workspaceId}
-                terminalId={selectedTerminalId}
-                fresh={opened.current.has(selectedTerminalId)}
-                fill
-                onTerminal={(terminal) => {
-                  opened.current.add(terminal.id)
-                  void refetchTerminals()
-                  setSelected(TERMINAL + terminal.id)
-                }}
-                actions={openTerminal && (
-                  <TerminalSplitMenu
-                    others={terminals.filter((terminal) => terminal.id !== selectedTerminalId)}
-                    splitId={split}
-                    describe={(terminal) => ({
-                      name: terminalName(terminal),
-                      place: `${machines.find((machine) => machine.id === terminal.machineId)?.name ?? terminal.machineId} · ${terminal.cwd ? shortPath(terminal.cwd) : t('live.defaultFolder')}`,
-                    })}
-                    onNew={() => void splitNew(openTerminal)}
-                    onPick={(id) => setSplit(selectedTerminalId, id)}
-                  />
-                )}
-              />
-            </div>
-            {split && (
-              <div className="min-h-0 flex-1 border-t border-line">
-                <TerminalPanel key={split} workspaceId={workspaceId} terminalId={split} fresh={opened.current.has(split)} fill
-                  onHide={() => setSplit(selectedTerminalId, '')} />
-              </div>
-            )}
-          </div>
-        ) : selectedConversation && !transcriptFresh ? (
+            )
+          })}
+        </div>
+        {selectedTerminalId ? null : selectedConversation && !transcriptFresh ? (
           <div className="flex h-full flex-1 items-center justify-center text-sm text-muted">{t('common.loading')}</div>
         ) : selectedConversation ? (
           <>
@@ -690,6 +830,7 @@ function WorkspaceConversations() {
             <div className={cn('min-w-[320px] flex-1 overflow-hidden', side && 'hidden @[40rem]/section:block')}>
               <LiveSessionChat
                 key={`${selectedConversation.id}-${selectedHostOnline ? selectedConversation.hostId : 'stopped'}`}
+                draftKey={selectedConversation.id}
                 hostId={selectedHostOnline ? selectedConversation.hostId : undefined}
                 name={selectedConversation.title}
                 runtime={selectedConversation.runtimeId}
@@ -751,6 +892,7 @@ function WorkspaceConversations() {
           </div>
         )}
       </section>
+      </div>
 
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
         <DialogContent

@@ -30,6 +30,8 @@ export function TerminalPanel({
   onTerminal,
   onHide,
   fresh,
+  hidden = false,
+  focused = false,
   actions,
 }: {
   workspaceId: string
@@ -47,6 +49,10 @@ export function TerminalPanel({
   onHide?: () => void
   /** The person just opened this terminal, so it takes their typing at once instead of watching. */
   fresh?: boolean
+  /** Kept alive behind another view: it goes on receiving output, but nobody is looking. */
+  hidden?: boolean
+  /** Takes the keyboard when it comes into view. */
+  focused?: boolean
   /** More buttons for the header. */
   actions?: ReactNode
 }) {
@@ -310,12 +316,15 @@ export function TerminalPanel({
   // panel is someone looking.
   const finishedAt = program && (program.state === 'done' || program.state === 'error') ? program.updatedAt : undefined
   useEffect(() => {
-    if (!terminal || !finishedAt) return
+    if (!terminal || !finishedAt || hidden) return
     const timer = window.setTimeout(() => {
       if (document.visibilityState === 'visible') void api.seenTerminalStatus(terminal.id).catch(() => undefined)
     }, 3000)
     return () => window.clearTimeout(timer)
-  }, [terminal?.id, finishedAt])
+  }, [terminal?.id, finishedAt, hidden])
+  useEffect(() => {
+    if (focused && !hidden) termRef.current?.focus()
+  }, [focused, hidden])
   const write = (data: string) => {
     if (!terminal || ended) return
     sendFrame({ type: 'input', data })

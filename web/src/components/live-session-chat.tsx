@@ -39,6 +39,10 @@ function completionAt(text: string, caret: number): Completion | null {
   return null
 }
 
+// What was typed and not sent, by conversation, so looking at another one
+// does not lose it. Memory only: it may hold anything.
+const drafts = new Map<string, string>()
+
 type ModelOption = { id: string; title?: string }
 
 // The modes each native runtime takes (agent-bridge normalizes anything else away).
@@ -161,6 +165,7 @@ function relayURL(hostId: string) {
 }
 
 export function LiveSessionChat({
+  draftKey,
   hostId,
   name,
   runtime,
@@ -173,6 +178,8 @@ export function LiveSessionChat({
   headerActions,
   onTurnEnd,
 }: {
+  /** Keeps unsent text under this key while another conversation is shown. */
+  draftKey?: string
   /** The running session; without one the transcript is shown read only. */
   hostId?: string
   name?: string
@@ -197,7 +204,12 @@ export function LiveSessionChat({
   const [controller, setController] = useState(true)
   const [leaseOwner, setLeaseOwner] = useState('')
   const [error, setError] = useState('')
-  const [input, setInput] = useState('')
+  const [input, setInput] = useState(() => drafts.get(draftKey ?? '') ?? '')
+  useEffect(() => {
+    if (!draftKey) return
+    if (input) drafts.set(draftKey, input)
+    else drafts.delete(draftKey)
+  }, [draftKey, input])
   const nextID = useRef(1)
   const [messages, setMessages] = useState<ChatMessage[]>(() => fromStored(initialMessages, () => nextID.current++))
   const [requests, setRequests] = useState<{ requestId: string; summary: string }[]>([])
