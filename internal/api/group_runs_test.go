@@ -484,6 +484,62 @@ func TestMembersShareTheGroupWorktree(t *testing.T) {
 	}
 }
 
+func TestSentBackWorkGoesOnInTheGroupWorktree(t *testing.T) {
+	ts, st, _ := newGroupTestServer(t)
+	ctx := t.Context()
+	group := groupWithMembers(t, ts.URL, [2]string{"claude", "lead"}, [2]string{"codex", "implementer"})
+	task := importTask(t, ts.URL, "604")
+	gr := postJSON[domain.GroupRun](t, ts.URL+"/api/v1/tasks/"+task.ID+"/group-runs", map[string]any{"groupId": group.ID, "repo": "acme/api"})
+	if _, ok, err := st.AssignRun(ctx, gr.PlanRunID, "mac", time.Now().Add(time.Minute)); err != nil || !ok {
+		t.Fatalf("assign: ok=%v err=%v", ok, err)
+	}
+	if err := st.MarkWorktreeReady(ctx, gr.PlanRunID, "/runs/plan/workspace", "tandemesh/plan"); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	if err := st.CreateRun(ctx, &domain.Run{
+		ID: "run_member", WorkspaceID: task.WorkspaceID, TaskID: task.ID, Repo: "acme/api", AgentID: "codex",
+		SessionID: "ses_member", Status: domain.RunSucceeded, CreatedAt: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	done, err := st.GetGroupRun(ctx, gr.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done.Status = domain.GroupRunSucceeded
+	if err := st.UpdateGroupRun(ctx, done); err != nil {
+		t.Fatal(err)
+	}
+	pathOf := func(run domain.Run) string {
+		run.ID, run.Repo, run.TaskID = "run_later", "acme/api", task.ID
+		path, _ := scheduler.GroupWorktree(ctx, st, &run, "mac")
+		return path
+	}
+
+	if path := pathOf(domain.Run{SessionID: "ses_member"}); path != "/runs/plan/workspace" {
+		t.Fatalf("member's session works in %q", path)
+	}
+	// A leased run has the agent's own session id beside the record's.
+	if path := pathOf(domain.Run{SessionRecordID: "ses_member", SessionID: "backend"}); path != "/runs/plan/workspace" {
+		t.Fatalf("leased run works in %q", path)
+	}
+	if path := pathOf(domain.Run{SessionID: "ses_other"}); path != "" {
+		t.Fatalf("an agent outside the group works in %q", path)
+	}
+
+	wt, err := st.GetWorktreeByRun(ctx, gr.PlanRunID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.ArchiveWorktree(ctx, wt.ID); err != nil {
+		t.Fatal(err)
+	}
+	if path := pathOf(domain.Run{SessionID: "ses_member"}); path != "" {
+		t.Fatalf("an archived worktree is still used: %q", path)
+	}
+}
+
 func TestGroupFollowsItsOwnFlow(t *testing.T) {
 	ts, st, srv := newGroupTestServer(t)
 	ctx := t.Context()

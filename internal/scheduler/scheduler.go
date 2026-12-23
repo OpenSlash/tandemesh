@@ -3,9 +3,11 @@
 package scheduler
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/OpenSlash/tandemesh/internal/agent"
@@ -445,14 +447,19 @@ func ResumeOf(ctx context.Context, st *store.Store, run *domain.Run, machineID s
 }
 
 // GroupWorktree returns the worktree a group's members share for this run's
-// task: the first member's, while the group works on the task and the
-// worktree is on machineID. Elsewhere the run gets its own worktree.
+// task: the first member's, when it is on machineID. The group's own runs
+// work in it, and so does a run that goes on in a member's session after the
+// group ended, since it is asked to change what the group made. Any other run
+// gets its own worktree.
 func GroupWorktree(ctx context.Context, st *store.Store, run *domain.Run, machineID string) (path, branch string) {
 	if run.Repo == "" || run.TaskID == "" {
 		return "", ""
 	}
-	groups, err := st.ListGroupRuns(ctx, run.TaskID, domain.GroupRunRunning)
+	groups, err := st.ListGroupRuns(ctx, run.TaskID, "")
 	if err != nil || len(groups) == 0 {
+		return "", ""
+	}
+	if groups[0].Status != domain.GroupRunRunning && !continuesGroup(ctx, st, run, groups[0]) {
 		return "", ""
 	}
 	first := groups[0].WorktreeRunID
@@ -464,10 +471,28 @@ func GroupWorktree(ctx context.Context, st *store.Store, run *domain.Run, machin
 		return "", ""
 	}
 	wt, err := st.GetWorktreeByRun(ctx, first)
-	if err != nil || wt == nil || wt.Path == "" {
+	if err != nil || wt == nil || wt.Path == "" || wt.ArchivedAt != nil {
 		return "", ""
 	}
 	return wt.Path, wt.Branch
+}
+
+// continuesGroup reports whether run is in a session that worked on the task
+// for the group.
+func continuesGroup(ctx context.Context, st *store.Store, run *domain.Run, group *domain.GroupRun) bool {
+	// A leased run carries the agent's own session id next to the record's.
+	session := cmp.Or(run.SessionRecordID, run.SessionID)
+	if session == "" {
+		return false
+	}
+	runs, err := st.ListRunsByTask(ctx, run.TaskID)
+	if err != nil {
+		return false
+	}
+	return slices.ContainsFunc(runs, func(r *domain.Run) bool {
+		return r.ID != run.ID && r.SessionID == session &&
+			!r.CreatedAt.Before(group.CreatedAt) && !r.CreatedAt.After(group.UpdatedAt)
+	})
 }
 
 // RecordRequeued logs and records an event for each run that lost its
