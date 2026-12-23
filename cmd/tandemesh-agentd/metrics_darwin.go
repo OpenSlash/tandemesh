@@ -6,7 +6,7 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
-	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -14,9 +14,9 @@ import (
 )
 
 var (
-	darwinCPUMu     sync.Mutex
-	darwinPrevTotal uint64
-	darwinPrevIdle  uint64
+	// darwinCPU is the last sample, in hundredths of a percent.
+	darwinCPU         atomic.Int64
+	darwinCPUSampling atomic.Bool
 )
 
 func collectMetrics(dataDir string) *domain.MachineMetrics {
@@ -30,10 +30,7 @@ func collectMetrics(dataDir string) *domain.MachineMetrics {
 			metrics.MemoryUsed = total - available
 		}
 	}
-	path := dataDir
-	if path == "" {
-		path = "."
-	}
+	path := existingDir(dataDir)
 	var stat syscall.Statfs_t
 	if err := syscall.Statfs(path, &stat); err == nil {
 		metrics.DiskTotal = stat.Blocks * uint64(stat.Bsize)
@@ -42,37 +39,37 @@ func collectMetrics(dataDir string) *domain.MachineMetrics {
 	return metrics
 }
 
+// darwinCPUPercent returns the last sample and starts the next one. macOS has
+// no CPU counters to read without cgo, and iostat takes a second to measure.
 func darwinCPUPercent() float64 {
-	raw, err := exec.Command("sysctl", "-n", "kern.cp_time").Output()
-	if err != nil {
-		return 0
+	if darwinCPUSampling.CompareAndSwap(false, true) {
+		go func() {
+			defer darwinCPUSampling.Store(false)
+			raw, err := exec.Command("iostat", "-n", "0", "-w", "1", "-c", "2").Output()
+			if err != nil {
+				return // Keep the last sample; the next heartbeat tries again.
+			}
+			if busy, ok := iostatBusy(string(raw)); ok {
+				darwinCPU.Store(int64(busy * 100))
+			}
+		}()
 	}
-	fields := strings.Fields(string(raw))
-	if len(fields) < 4 {
-		return 0
-	}
-	var total uint64
-	values := make([]uint64, 0, len(fields))
-	for _, field := range fields {
-		value, _ := strconv.ParseUint(field, 10, 64)
-		values = append(values, value)
-		total += value
-	}
-	idle := values[3]
+	return float64(darwinCPU.Load()) / 100
+}
 
-	darwinCPUMu.Lock()
-	defer darwinCPUMu.Unlock()
-	if darwinPrevTotal == 0 {
-		darwinPrevTotal, darwinPrevIdle = total, idle
-		return 0
+// iostatBusy reads the last line of iostat, whose third column is the idle
+// percentage. The first line is the average since boot.
+func iostatBusy(out string) (float64, bool) {
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	fields := strings.Fields(lines[len(lines)-1])
+	if len(lines) < 4 || len(fields) < 3 {
+		return 0, false
 	}
-	deltaTotal := total - darwinPrevTotal
-	deltaIdle := idle - darwinPrevIdle
-	darwinPrevTotal, darwinPrevIdle = total, idle
-	if deltaTotal == 0 {
-		return 0
+	idle, err := strconv.ParseFloat(fields[2], 64)
+	if err != nil || idle < 0 || idle > 100 {
+		return 0, false
 	}
-	return float64(deltaTotal-deltaIdle) / float64(deltaTotal) * 100
+	return 100 - idle, true
 }
 
 func sysctlUint64(name string) (uint64, error) {

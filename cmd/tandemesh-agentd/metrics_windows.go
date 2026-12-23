@@ -57,10 +57,7 @@ func collectMetrics(dataDir string) *domain.MachineMetrics {
 		metrics.MemoryUsed = mem.totalPhys - mem.availPhys
 	}
 
-	path := dataDir
-	if path == "" {
-		path = "."
-	}
+	path := existingDir(dataDir)
 	if ptr, err := windows.UTF16PtrFromString(path); err == nil {
 		var free, total, totalFree uint64
 		if err := windows.GetDiskFreeSpaceEx(ptr, &free, &total, &totalFree); err == nil {
