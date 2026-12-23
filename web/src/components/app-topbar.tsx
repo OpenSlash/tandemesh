@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate, useNavigationType } from 'react-router-dom'
-import { ChevronLeft, ChevronRight, Minus, Search, Sparkles, Square, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Minus, PanelLeft, Search, Sparkles, Square, X } from 'lucide-react'
 import { Window } from '@wailsio/runtime'
 import { useI18n } from '../lib/i18n'
 import type { WorkspaceMode } from '../lib/workspace'
@@ -32,10 +32,10 @@ function useDesktopShell() {
   return { desktop, nativeControls: desktop && isMacPlatform() }
 }
 
-/** The corner above the sidebar, clear of macOS's window buttons. */
+/** The top-left corner, clear of macOS's window buttons. */
 function Brand({ nativeControls, children }: { nativeControls: boolean; children?: ReactNode }) {
   return (
-    <div className={`flex w-[236px] shrink-0 items-center gap-2 ${nativeControls ? 'pl-[80px] pr-4' : 'px-4'}`}>
+    <div className={`flex w-[272px] shrink-0 items-center gap-2 ${nativeControls ? 'pl-[80px] pr-4' : 'px-4'}`}>
       {children}
     </div>
   )
@@ -102,6 +102,9 @@ function HistoryButtons() {
 }
 
 export function AppTopbar({
+  sidebarHidden,
+  onSidebar,
+  sidebarNews,
   onSearch,
   onAssistant,
   assistantOpen,
@@ -110,6 +113,10 @@ export function AppTopbar({
   workspaceMode,
   onWorkspace,
 }: {
+  sidebarHidden: boolean
+  onSidebar: () => void
+  /** Something waits in the sidebar, which matters while it is hidden. */
+  sidebarNews: boolean
   onSearch: () => void
   onAssistant: () => void
   assistantOpen: boolean
@@ -121,6 +128,7 @@ export function AppTopbar({
   const { t } = useI18n()
   const { desktop, nativeControls } = useDesktopShell()
   const mac = isMacPlatform()
+  const sidebarLabel = t(sidebarHidden ? 'shell.showSidebar' : 'shell.hideSidebar')
 
   return (
     <div
@@ -128,6 +136,20 @@ export function AppTopbar({
       style={desktop ? drag : undefined}
     >
       <Brand nativeControls={nativeControls}>
+        <button
+          type="button"
+          onClick={onSidebar}
+          title={`${sidebarLabel} (${mac ? '⌘B' : 'Ctrl B'})`}
+          aria-label={sidebarLabel}
+          aria-expanded={!sidebarHidden}
+          style={desktop ? noDrag : undefined}
+          className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted hover:bg-panel2 hover:text-fg"
+        >
+          <PanelLeft className="h-4 w-4" />
+          {sidebarHidden && sidebarNews && (
+            <span role="img" aria-label={t('nav.needsYou')} className="absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-full bg-fg" />
+          )}
+        </button>
         {/* With every workspace listed in the sidebar there is nothing to switch here. */}
         {workspaceMode === 'select' && <WorkspaceSelect style={desktop ? noDrag : undefined} />}
         <RunningAgents

@@ -153,6 +153,8 @@ const zh: Messages = {
   'nav.usage': '用量',
   'shell.newWorkspace': '新建工作区',
   'shell.openNav': '打开导航',
+  'shell.showSidebar': '显示侧栏',
+  'shell.hideSidebar': '隐藏侧栏',
   'nav.sessions': '会话',
   'nav.direct': '直连',
   'nav.assistant': '助理',

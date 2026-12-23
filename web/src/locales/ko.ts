@@ -153,6 +153,8 @@ const ko: Messages = {
   'nav.usage': '사용량',
   'shell.newWorkspace': '새 워크스페이스',
   'shell.openNav': '내비게이션 열기',
+  'shell.showSidebar': '사이드바 표시',
+  'shell.hideSidebar': '사이드바 숨기기',
   'nav.sessions': '세션',
   'nav.direct': '다이렉트',
   'nav.assistant': '어시스턴트',

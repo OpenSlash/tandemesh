@@ -42,6 +42,8 @@ import { useInbox } from './page-tabs'
 import { WorkspaceSelect } from './workspace-select'
 import { ITERATIONS } from '../lib/features'
 
+const SIDEBAR_HIDDEN = 'tandemesh.sidebar.hidden'
+
 interface NavEntry {
   to: string
   label: string
@@ -205,6 +207,8 @@ export default function Layout() {
       setNewWorkspaceName('')
     },
   })
+  const [sidebarHidden, setSidebarHidden] = useState(() => localStorage.getItem(SIDEBAR_HIDDEN) === '1')
+  useEffect(() => localStorage.setItem(SIDEBAR_HIDDEN, sidebarHidden ? '1' : '0'), [sidebarHidden])
   const [mobileNav, setMobileNav] = useState(false)
   useEffect(() => {
     setMobileNav(false)
@@ -218,6 +222,12 @@ export default function Layout() {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'j') {
         e.preventDefault()
         setAssistantOpen((open) => !open)
+      }
+      // Ctrl+B belongs to the program in a terminal, tmux above all.
+      const inTerminal = e.target instanceof Element && e.target.closest('.xterm')
+      if ((isMacPlatform() ? e.metaKey && !e.ctrlKey : e.ctrlKey && !inTerminal) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'b') {
+        e.preventDefault()
+        setSidebarHidden((hidden) => !hidden)
       }
       const step = e.metaKey && !e.shiftKey ? { '[': -1, ']': 1 }[e.key] : e.altKey && !e.metaKey && !e.ctrlKey && !isMacPlatform() ? { ArrowLeft: -1, ArrowRight: 1 }[e.key] : undefined
       if (isDesktopRuntime() && step) {
@@ -292,6 +302,9 @@ export default function Layout() {
   return (
     <div className="flex h-screen flex-col overflow-clip">
       <AppTopbar
+        sidebarHidden={sidebarHidden}
+        onSidebar={() => setSidebarHidden((hidden) => !hidden)}
+        sidebarNews={inbox.needsYou + inbox.unreadTasks > 0 || inbox.news}
         onSearch={() => setSearchOpen(true)}
         onAssistant={() => setAssistantOpen((open) => !open)}
         assistantOpen={assistantOpen}
@@ -309,6 +322,7 @@ export default function Layout() {
         className={cn(
           'fixed inset-y-0 left-0 z-50 flex w-[236px] shrink-0 flex-col border-r border-line bg-panel transition-transform md:static md:z-auto md:translate-x-0',
           mobileNav ? 'translate-x-0' : '-translate-x-full',
+          sidebarHidden && 'md:hidden',
         )}
       >
         <div className={cn('flex h-12 items-center gap-2 px-4 desktop-sidebar-hide', desktop && 'hidden')}>
