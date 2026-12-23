@@ -27,7 +27,7 @@ import { mainProgramStatus, ProgramStatusBadge, TerminalPanel } from '../compone
 import { TerminalSplitMenu } from '../components/terminal-split-menu'
 import { readSplits, withSplit } from '../lib/terminal-split'
 import { DirectTabs, type DirectTab } from '../components/direct-tabs'
-import { afterClosing, readTabs, withTab } from '../lib/direct-tabs'
+import { afterClosing, keepAlive, readTabs, withTab } from '../lib/direct-tabs'
 
 // Older planes only offer their implicit protocol for ready runtimes.
 const chatRuntimes = (machine?: Machine) =>
@@ -198,6 +198,14 @@ function WorkspaceConversations() {
     mainProgramStatus(terminal.programStatus)?.app || terminal.shell || t('terminal.title')
   const openTerminal = terminals.find((terminal) => terminal.id === selectedTerminalId)
   const split = openTerminal ? (terminals.find((terminal) => terminal.id === splits[selectedTerminalId])?.id ?? '') : ''
+  const recentTerminals = useRef<string[]>([])
+  recentTerminals.current = keepAlive(
+    recentTerminals.current,
+    [selectedTerminalId, split],
+    new Set([...tabs.filter((key) => key.startsWith(TERMINAL)).map((key) => key.slice(TERMINAL.length)), ...Object.values(splits)]),
+  )
+  // Sorted, so using one does not move the others in the page.
+  const aliveTerminals = [...recentTerminals.current].sort()
   const setSplit = (id: string, other: string) => {
     const next = withSplit(splits, id, other, terminals.map((terminal) => terminal.id))
     localStorage.setItem(splitKey, JSON.stringify(next))
@@ -747,44 +755,47 @@ function WorkspaceConversations() {
       />
       {listHidden && problem && <div className="pt-2">{problem}</div>}
       <section ref={sectionRef} className="@container/section flex min-h-0 min-w-0 flex-1">
-        {selectedTerminalId ? (
-          <div className="flex min-w-0 flex-1 flex-col">
-            <div className="min-h-0 flex-1">
-              <TerminalPanel
-                key={selectedTerminalId}
-                workspaceId={workspaceId}
-                terminalId={selectedTerminalId}
-                fresh={opened.current.has(selectedTerminalId)}
-                fill
-                onTerminal={(terminal) => {
-                  opened.current.add(terminal.id)
-                  void refetchTerminals()
-                  // The new shell takes the ended one's tab.
-                  setTabs((open) => withTab(open.map((key) => (key === selected ? TERMINAL + terminal.id : key)), TERMINAL + terminal.id))
-                  setSelected(TERMINAL + terminal.id)
-                }}
-                actions={openTerminal && (
-                  <TerminalSplitMenu
-                    others={terminals.filter((terminal) => terminal.id !== selectedTerminalId)}
-                    splitId={split}
-                    describe={(terminal) => ({
-                      name: terminalName(terminal),
-                      place: `${machines.find((machine) => machine.id === terminal.machineId)?.name ?? terminal.machineId} · ${terminal.cwd ? shortPath(terminal.cwd) : t('live.defaultFolder')}`,
-                    })}
-                    onNew={() => void splitNew(openTerminal)}
-                    onPick={(id) => setSplit(selectedTerminalId, id)}
-                  />
-                )}
-              />
-            </div>
-            {split && (
-              <div className="min-h-0 flex-1 border-t border-line">
-                <TerminalPanel key={split} workspaceId={workspaceId} terminalId={split} fresh={opened.current.has(split)} fill
-                  onHide={() => setSplit(selectedTerminalId, '')} />
+        {/* One flat list, so a terminal moves between the halves, or behind another
+            view, without being built again: that replays all its output. */}
+        <div className={cn('flex min-w-0 flex-1 flex-col', !selectedTerminalId && 'hidden')}>
+          {aliveTerminals.map((id) => {
+            const top = id === selectedTerminalId
+            const shown = top || id === split
+            return (
+              <div key={id} className={cn('min-h-0 flex-1', !shown && 'hidden', !top && 'order-1 border-t border-line')}>
+                <TerminalPanel
+                  workspaceId={workspaceId}
+                  terminalId={id}
+                  fresh={opened.current.has(id)}
+                  hidden={!shown}
+                  focused={top}
+                  fill
+                  onTerminal={(terminal) => {
+                    opened.current.add(terminal.id)
+                    void refetchTerminals()
+                    // The new shell takes the ended one's tab.
+                    setTabs((open) => withTab(open.map((key) => (key === TERMINAL + id ? TERMINAL + terminal.id : key)), TERMINAL + terminal.id))
+                    setSelected(TERMINAL + terminal.id)
+                  }}
+                  onHide={shown && !top ? () => setSplit(selectedTerminalId, '') : undefined}
+                  actions={top && openTerminal && (
+                    <TerminalSplitMenu
+                      others={terminals.filter((terminal) => terminal.id !== selectedTerminalId)}
+                      splitId={split}
+                      describe={(terminal) => ({
+                        name: terminalName(terminal),
+                        place: `${machines.find((machine) => machine.id === terminal.machineId)?.name ?? terminal.machineId} · ${terminal.cwd ? shortPath(terminal.cwd) : t('live.defaultFolder')}`,
+                      })}
+                      onNew={() => void splitNew(openTerminal)}
+                      onPick={(other) => setSplit(selectedTerminalId, other)}
+                    />
+                  )}
+                />
               </div>
-            )}
-          </div>
-        ) : selectedConversation && !transcriptFresh ? (
+            )
+          })}
+        </div>
+        {selectedTerminalId ? null : selectedConversation && !transcriptFresh ? (
           <div className="flex h-full flex-1 items-center justify-center text-sm text-muted">{t('common.loading')}</div>
         ) : selectedConversation ? (
           <>

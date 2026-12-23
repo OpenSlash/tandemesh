@@ -43,18 +43,22 @@ export function DirectTabs({
   const listLabel = t(listHidden ? 'live.showList' : 'live.hideList')
   const iconButton = 'flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted hover:bg-panel2 hover:text-fg'
   return (
-    <div className="flex h-9 shrink-0 items-center gap-1 border-b border-line px-1.5">
-      <button type="button" className={cn(iconButton, !listHidden && 'bg-panel2 text-fg')} title={listLabel} aria-label={listLabel} aria-expanded={!listHidden} onClick={onList}>
+    <div className="flex h-9 shrink-0 items-center bg-panel shadow-[inset_0_-1px_0_var(--color-line)]">
+      <button type="button" className={cn(iconButton, 'mx-1', !listHidden && 'bg-panel2 text-fg')} title={listLabel} aria-label={listLabel} aria-expanded={!listHidden} onClick={onList}>
         <List className="h-3.5 w-3.5" />
       </button>
-      <div role="tablist" aria-label={t('live.openTabs')} className="flex min-w-0 items-center gap-0.5 overflow-x-auto [scrollbar-width:none]">
+      <div role="tablist" aria-label={t('live.openTabs')} className={cn('flex h-full min-w-0 overflow-x-auto [scrollbar-width:none]', tabs.length > 0 && 'border-l border-line')}>
         {tabs.map((tab) => {
           const active = tab.key === selected
           return (
             <div
               key={tab.key}
               ref={active ? current : undefined}
-              className={cn('group flex h-7 max-w-[200px] shrink-0 items-center rounded-md text-sm', active ? 'bg-panel2 text-fg' : 'text-muted hover:bg-panel2/50 hover:text-fg')}
+              className={cn(
+                'group flex h-full min-w-[110px] max-w-[200px] shrink-0 items-center border-r border-line text-sm',
+                // The current one is joined to the page below it.
+                active ? 'bg-bg text-fg shadow-[inset_0_2px_0_var(--color-fg)]' : 'border-b text-muted hover:bg-panel2 hover:text-fg',
+              )}
               onAuxClick={(event) => {
                 if (event.button === 1) onClose(tab.key)
               }}
@@ -64,7 +68,7 @@ export function DirectTabs({
                 role="tab"
                 aria-selected={active}
                 title={[tab.name, tab.hint, tab.state].filter(Boolean).join(' · ')}
-                className="flex h-full min-w-0 items-center gap-1.5 pl-2"
+                className="flex h-full min-w-0 flex-1 items-center gap-1.5 pl-2.5"
                 onClick={() => onSelect(tab.key)}
               >
                 {tab.icon}
@@ -75,7 +79,7 @@ export function DirectTabs({
                 type="button"
                 title={t('live.closeTab')}
                 aria-label={`${t('live.closeTab')}: ${tab.name}`}
-                className={cn('mx-1 rounded p-0.5 hover:bg-line2 hover:text-fg focus-visible:opacity-100 group-hover:opacity-100', !active && 'opacity-0')}
+                className={cn('mx-1.5 rounded p-0.5 hover:bg-line2 hover:text-fg focus-visible:opacity-100 group-hover:opacity-100', !active && 'opacity-0')}
                 onClick={() => onClose(tab.key)}
               >
                 <X className="h-3 w-3" />
@@ -88,7 +92,7 @@ export function DirectTabs({
         align={tabs.length > 2 ? 'right' : 'left'}
         className="w-48"
         trigger={(props) => (
-          <button type="button" {...props} className={iconButton} title={t('live.openNew')} aria-label={t('live.openNew')}>
+          <button type="button" {...props} className={cn(iconButton, 'mx-1')} title={t('live.openNew')} aria-label={t('live.openNew')}>
             <Plus className="h-3.5 w-3.5" />
           </button>
         )}

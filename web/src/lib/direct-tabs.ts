@@ -16,3 +16,12 @@ export function afterClosing(shown: string[], key: string): string {
   if (at < 0) return ''
   return shown[at + 1] ?? shown[at - 1] ?? ''
 }
+
+// Each holds a socket, its scrollback and a GPU context, which browsers ration.
+const MAX_ALIVE = 6
+
+/** The terminals to keep built: those in view, then the latest used that are still open in a tab. */
+export function keepAlive(recent: string[], shown: string[], open: Set<string>): string[] {
+  const inView = [...new Set(shown.filter(Boolean))]
+  return [...inView, ...recent.filter((id) => !inView.includes(id) && open.has(id))].slice(0, MAX_ALIVE)
+}
