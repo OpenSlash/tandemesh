@@ -613,25 +613,6 @@ func scanRun(sc interface{ Scan(...any) error }) (*domain.Run, error) {
 	return &r, nil
 }
 
-// ListRunVariants returns the origin run and every variant of it.
-func (s *Store) ListRunVariants(ctx context.Context, rootID string) ([]*domain.Run, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+runColumns+` FROM runs
-		WHERE id = ? OR variant_of = ? ORDER BY created_at_ms ASC`, rootID, rootID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []*domain.Run
-	for rows.Next() {
-		r, err := scanRun(rows)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, r)
-	}
-	return out, rows.Err()
-}
-
 // TaskID derives a stable id for an external work item.
 func TaskID(work domain.WorkRef) string {
 	sum := sha256.Sum256([]byte(work.Provider + "|" + work.Instance + "|" + work.Type + "|" + work.ID))

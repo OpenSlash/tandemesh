@@ -107,6 +107,8 @@ type Run struct {
 	Branch string `json:"branch,omitempty"`
 	Prompt string `json:"prompt,omitempty"`
 
+	// VariantOf is the run this one retries or regenerates; VariantLabel
+	// says which.
 	VariantOf       string `json:"variantOf,omitempty"`
 	VariantLabel    string `json:"variantLabel,omitempty"`
 	TaskID          string `json:"taskId,omitempty"`

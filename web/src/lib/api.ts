@@ -98,6 +98,7 @@ export interface Run {
   base?: string
   branch?: string
   prompt?: string
+  /** The run this one retries or regenerates. */
   variantOf?: string
   variantLabel?: string
   taskId?: string
@@ -2040,14 +2041,6 @@ export const api = {
   retryRun: (id: string) => request<Run>(`/api/v1/runs/${id}/retry`, { method: 'POST' }),
   cancelRun: (id: string) =>
     request<{ status: string }>(`/api/v1/runs/${id}/cancel`, { method: 'POST' }),
-  runVariants: (id: string) =>
-    request<List<Run> & { root: string }>(`/api/v1/runs/${id}/variants`),
-  createVariants: (id: string, agents: string[]) =>
-    request<List<Run>>(`/api/v1/runs/${id}/variants`, {
-      method: 'POST',
-      headers: JSON_HEADERS,
-      body: JSON.stringify({ agents }),
-    }),
   approvals: (workspace: string, cursor?: string) =>
     request<List<Approval>>(
       `/api/v1/approvals?status=pending&workspace=${encodeURIComponent(workspace)}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,

@@ -174,8 +174,6 @@ func (s *Server) Router() http.Handler {
 		r.Get("/runs/{id}", s.getRun)
 		r.Post("/runs/{id}/cancel", s.cancelRun)
 		r.Post("/runs/{id}/retry", s.retryRun)
-		r.Get("/runs/{id}/variants", s.listVariants)
-		r.Post("/runs/{id}/variants", s.createVariants)
 
 		r.Get("/tasks", s.listTasks)
 		r.Get("/tasks/sources", s.listTaskSources)

@@ -11,7 +11,7 @@ Legend: ✅ done · 🟡 partial · ⬜ planned · ⛔ blocked
 | M0 | single-host loop | 13 | 1 | 0 | 🟡 core works, integration gaps |
 | M1 | multi-machine and trust | 8 | 1 | 0 | 🟡 transport and trust landed |
 | M2 | more sources and plugins | 16 | 0 | 0 | ✅ |
-| M3 | team deployment | 0 | 1 | 5 | ⬜ |
+| M3 | team deployment | 2 | 1 | 2 | ⬜ |
 | M4 | unattended operation | 11 | 1 | 0 | 🟡 provider matrix resume scenario left |
 | M5 | reach without setup (embedded Tailscale) | 8 | 0 | 0 | ✅ plane, desktop (local and remote), agentd, iOS, Android and HarmonyOS |
 
@@ -113,7 +113,7 @@ the design specification are met and covered by a test or a documented manual ch
 |---|---|---|
 | 1 | OIDC/SSO | ✅ | `/auth/*`, session cookie, dev header switch | — |
 | 2 | multi-tenancy | ⬜ |
-| 3 | run variants and comparison | 🟡 | `internal/api/variants.go`, run detail | side-by-side diff |
+| 3 | run variants and comparison | removed | unused; send work back, or start another agent on the task |
 | 4 | hosted edition | ⬜ |
 | 5 | usage reporting (tokens only; no cost or budgets) | ✅ | `internal/store/usage.go`, usage page | — |
 | 6 | Wails v3 desktop shell (service + shell scaffold) | 🟡 |
