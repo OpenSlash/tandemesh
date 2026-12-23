@@ -242,6 +242,7 @@ const zhHant: Messages = {
   'attention.approval': '待核准',
   'attention.question': '待回答',
   'attention.interrupted': '已中斷',
+  'attention.unpublished': '未發布',
   'attention.failed': '失敗未讀',
   'attention.terminal': '終端等待',
   'attention.confirm': '方案待核准',

@@ -32,7 +32,7 @@ const taskExecution = `COALESCE(
 	(SELECT 'running|||' || g.created_at_ms FROM group_runs g
 		WHERE g.task_id = tasks.id AND g.status = 'running' ORDER BY g.created_at_ms LIMIT 1),
 	CASE WHEN tasks.status NOT IN ('done', 'cancelled') THEN COALESCE(
-		(SELECT 'needs_you|failed||' || n.created_at_ms FROM notifications n
+		(SELECT 'needs_you|' || CASE n.type WHEN 'group.unpublished' THEN 'unpublished' ELSE 'failed' END || '||' || n.created_at_ms FROM notifications n
 			WHERE n.link = '/tasks/' || tasks.id AND n.read_at_ms = 0 AND n.type IN ('group.failed', 'group.unpublished', 'dispatch.failed')
 			ORDER BY n.created_at_ms DESC LIMIT 1),
 		(SELECT CASE WHEN l.status = 'failed' THEN

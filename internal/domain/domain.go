@@ -706,7 +706,8 @@ const (
 // has none. It is derived on read.
 type TaskExecution struct {
 	State string `json:"state"`
-	// Reason is the attention reason when the task needs a person.
+	// Reason is the attention reason when the task needs a person, or
+	// "unpublished" for a group's finished work that could not be pushed.
 	Reason      string    `json:"reason,omitempty"`
 	RunID       string    `json:"runId,omitempty"`
 	SessionID   string    `json:"sessionId,omitempty"`

@@ -3096,7 +3096,7 @@ components:
           description: Where agents are with the task; absent when nothing happens on it
           properties:
             state: { type: string, enum: [needs_you, running, queued, failed, to_review] }
-            reason: { type: string, description: "Why it needs a person", enum: [approval, question, confirm, interrupted, failed] }
+            reason: { type: string, description: "Why it needs a person; unpublished is a group's finished work that could not be pushed", enum: [approval, question, confirm, interrupted, failed, unpublished] }
             runId: { type: string }
             sessionId: { type: string }
             agentId: { type: string }

@@ -23,11 +23,14 @@ export function TaskReview({ task, runs }: { task: Task; runs: Run[] }) {
     for (const key of ['task', 'drawer-task', 'task-activity']) void qc.invalidateQueries({ queryKey: [key, task.id] })
     void qc.invalidateQueries({ queryKey: ['tasks'] })
   }
-  // In a group the last run only sums up; changes go back to who made them.
-  const changed = runs
+  const changes = runs
     .filter((run) => run.status === 'succeeded' && run.diffStat)
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]
-  const worker = changed?.agentId || task.assigneeAgentId || task.execution?.agentId || ''
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+  const changed = changes[0]
+  // A group works in one folder, so its lead's summary reports the changes
+  // too; what to change goes back to a member who made them.
+  const made = (task.assigneeGroupId && changes.find((run) => run.role === 'implementer')) || changed
+  const worker = made?.agentId || task.assigneeAgentId || task.execution?.agentId || ''
   const accept = useMutation({ mutationFn: () => api.patchTask(task.id, 'done'), onSuccess: refresh })
   const sendBack = useMutation({
     mutationFn: () => api.commentAndStart(task.id, note.trim(), false, worker),
@@ -36,7 +39,8 @@ export function TaskReview({ task, runs }: { task: Task; runs: Run[] }) {
       refresh()
     },
   })
-  if (task.execution?.state !== 'to_review') return null
+  // A group's work that could not be pushed is finished all the same.
+  if (task.execution?.state !== 'to_review' && task.execution?.reason !== 'unpublished') return null
   const busy = accept.isPending || sendBack.isPending
   const error = accept.error ?? sendBack.error
   const agent = agentName(worker)
