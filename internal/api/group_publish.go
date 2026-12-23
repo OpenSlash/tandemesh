@@ -200,6 +200,9 @@ func (s *Server) groupPublished(ctx context.Context, job *domain.GitJob, status,
 			s.pullRequestUpdated(ctx, gr, result)
 		} else if status == "succeeded" && out.URL != "" {
 			gr.PullRequest = out.URL
+			if err := s.store.CloseNotification(ctx, groupFailedKey(gr.TaskID)); err != nil {
+				s.log.Warn("close unpublished notification", "task", gr.TaskID, "err", err)
+			}
 			s.addTeamNote(ctx, gr.TaskID, "Tandemesh", fmt.Sprintf("Draft pull request opened: %s\nReview it and merge it when it is ready; Tandemesh never merges.", out.URL))
 			s.reportGroupResult(ctx, gr, "**"+brand.Name+" group opened a draft pull request**: "+out.URL+"\n\n"+s.groupSummary(ctx, gr))
 		} else {

@@ -189,6 +189,59 @@ func (s *Service) Ship(ctx context.Context, dir, message string) (Status, error)
 	return s.Inspect(ctx, dir)
 }
 
+// PublishedBranch is the branch dir has checked out when it is already on
+// origin, as far as the last fetch or push from this machine knows. The
+// remote's default branch does not count: nobody publishes work by it.
+func (s *Service) PublishedBranch(ctx context.Context, dir string) string {
+	out, err := s.run(ctx, dir, "symbolic-ref", "--quiet", "--short", "HEAD")
+	if err != nil {
+		return ""
+	}
+	branch := strings.TrimSpace(out)
+	if _, err := s.run(ctx, dir, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/"+branch); err != nil {
+		return ""
+	}
+	if out, err := s.run(ctx, dir, "symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"); err == nil &&
+		strings.TrimSpace(out) == "refs/remotes/origin/"+branch {
+		return ""
+	}
+	return branch
+}
+
+// Unpushed tells whether dir has changes or commits that origin's copy of
+// branch lacks.
+func (s *Service) Unpushed(ctx context.Context, dir, branch string) (bool, error) {
+	out, err := s.run(ctx, dir, "status", "--porcelain")
+	if err != nil {
+		return false, err
+	}
+	if strings.TrimSpace(out) != "" {
+		return true, nil
+	}
+	out, err = s.run(ctx, dir, "rev-list", "--count", "refs/remotes/origin/"+branch+"..HEAD")
+	if err != nil {
+		return false, err
+	}
+	return strings.TrimSpace(out) != "0", nil
+}
+
+// PushUpdate commits what is left and pushes it to the published branch, so
+// its pull request shows it. It never forces. A pull request that is merged
+// or closed gets nothing more; where its state cannot be read, as on a
+// platform without a command line tool here, the branch is pushed.
+func (s *Service) PushUpdate(ctx context.Context, dir, message string) (Status, PRState, error) {
+	pr, err := s.PRStatus(ctx, dir)
+	if err != nil {
+		pr = PRState{}
+	}
+	switch strings.ToLower(pr.State) {
+	case "merged", "closed", "declined", "superseded":
+		return Status{}, pr, fmt.Errorf("the pull request is already %s, so the changes stay in the worktree: %s", strings.ToLower(pr.State), pr.URL)
+	}
+	status, err := s.Ship(ctx, dir, message)
+	return status, pr, err
+}
+
 // CreatePR opens a draft pull request for the current branch with gh, glab
 // or the Bitbucket API. Drafts keep the decision to review and merge with a
 // person: Tandemesh never merges.
