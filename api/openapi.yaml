@@ -259,7 +259,7 @@ paths:
       parameters:
         - { name: workspace, in: query, description: "Workspace id (default ws_default), or all", schema: { type: string } }
         - { name: status, in: query, description: "active is every status but done and cancelled", schema: { type: string, enum: [open, in_progress, done, cancelled, active] } }
-        - { name: execution, in: query, description: Where agents are with the task, schema: { type: string, enum: [needs_you, running, queued, failed] } }
+        - { name: execution, in: query, description: Where agents are with the task, schema: { type: string, enum: [needs_you, running, queued, failed, to_review] } }
         - { name: agent, in: query, description: Assigned agent, schema: { type: string } }
         - { name: assignee, in: query, schema: { type: string } }
         - { name: label, in: query, schema: { type: string } }
@@ -3071,7 +3071,7 @@ components:
           type: object
           description: Where agents are with the task; absent when nothing happens on it
           properties:
-            state: { type: string, enum: [needs_you, running, queued, failed] }
+            state: { type: string, enum: [needs_you, running, queued, failed, to_review] }
             reason: { type: string, description: "Why it needs a person", enum: [approval, question, confirm, interrupted, failed] }
             runId: { type: string }
             sessionId: { type: string }

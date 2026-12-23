@@ -162,7 +162,7 @@ export interface MergeStatus {
 }
 
 export interface TaskExecution {
-  state: 'needs_you' | 'running' | 'queued' | 'failed'
+  state: 'needs_you' | 'running' | 'queued' | 'failed' | 'to_review'
   /** Why it needs a person. */
   reason?: 'approval' | 'question' | 'confirm' | 'interrupted' | 'failed'
   runId?: string

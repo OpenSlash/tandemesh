@@ -817,6 +817,7 @@ const ja: Messages = {
   'execution.running': '実行中',
   'execution.queued': '待機中',
   'execution.failed': '失敗',
+  'execution.to_review': '確認待ち',
   'tasks.views': 'ビュー',
   'tasks.renameView': 'ビューの名前を変更',
   'tasks.deleteView': 'ビューを削除',

@@ -821,6 +821,7 @@ const fr: Messages = {
   'execution.running': 'En cours',
   'execution.queued': 'En file',
   'execution.failed': 'Échouée',
+  'execution.to_review': 'À vérifier',
   'tasks.views': 'Vues',
   'tasks.renameView': 'Renommer la vue',
   'tasks.deleteView': 'Supprimer la vue',

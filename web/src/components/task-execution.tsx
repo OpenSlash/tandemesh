@@ -8,10 +8,13 @@ const STATE: Record<TaskExecution['state'], { className: string; dot: string }> 
   running: { className: 'text-info', dot: 'bg-info animate-pulse' },
   queued: { className: 'text-muted', dot: 'bg-muted' },
   failed: { className: 'text-err', dot: 'bg-err' },
+  to_review: { className: 'text-ok', dot: 'bg-ok' },
 }
 
 // where is the page on which the person does something about it.
 function where(task: Task, execution: TaskExecution): string {
+  // The task has the result beside the button that closes it.
+  if (execution.state === 'to_review') return `/tasks/${task.id}`
   if (execution.reason === 'confirm') return `/tasks/${task.id}#decision`
   if (execution.reason === 'question' && execution.sessionId) return `/sessions/${execution.sessionId}`
   return execution.runId ? `/runs/${execution.runId}` : `/tasks/${task.id}`

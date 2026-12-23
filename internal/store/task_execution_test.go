@@ -24,6 +24,12 @@ func TestTaskExecution(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	groupRun := func(st *Store, task, status string) {
+		t.Helper()
+		if err := st.CreateGroupRun(ctx, &domain.GroupRun{WorkspaceID: "ws_default", GroupID: "g", TaskID: task, Status: status}); err != nil {
+			t.Fatal(err)
+		}
+	}
 	tests := []struct {
 		name          string
 		setup         func(st *Store, task string)
@@ -47,9 +53,7 @@ func TestTaskExecution(t *testing.T) {
 		}, "needs_you", "confirm"},
 		{"group between members", func(st *Store, task string) {
 			run(st, task, "r1", domain.RunSucceeded, 0)
-			if err := st.CreateGroupRun(ctx, &domain.GroupRun{WorkspaceID: "ws_default", GroupID: "g", TaskID: task, Status: domain.GroupRunRunning}); err != nil {
-				t.Fatal(err)
-			}
+			groupRun(st, task, domain.GroupRunRunning)
 		}, "running", ""},
 		{"failure not seen", func(st *Store, task string) {
 			run(st, task, "r1", domain.RunFailed, 0)
@@ -59,7 +63,34 @@ func TestTaskExecution(t *testing.T) {
 		{"recovered", func(st *Store, task string) {
 			run(st, task, "r1", domain.RunFailed, 0)
 			run(st, task, "r2", domain.RunSucceeded, time.Minute)
+		}, "to_review", ""},
+		{"succeeded", func(st *Store, task string) { run(st, task, "r1", domain.RunSucceeded, 0) }, "to_review", ""},
+		{"cancelled", func(st *Store, task string) {
+			run(st, task, "r1", domain.RunSucceeded, 0)
+			run(st, task, "r2", domain.RunCancelled, time.Minute)
 		}, "", ""},
+		{"running again", func(st *Store, task string) {
+			run(st, task, "r1", domain.RunSucceeded, 0)
+			run(st, task, "r2", domain.RunRunning, time.Minute)
+		}, "running", ""},
+		{"succeeded and closed", func(st *Store, task string) {
+			run(st, task, "r1", domain.RunSucceeded, 0)
+			if err := st.SetTaskStatus(ctx, task, domain.TaskDone); err != nil {
+				t.Fatal(err)
+			}
+		}, "", ""},
+		{"group finished", func(st *Store, task string) {
+			run(st, task, "r1", domain.RunSucceeded, 0)
+			groupRun(st, task, domain.GroupRunSucceeded)
+		}, "to_review", ""},
+		{"group stopped after a member succeeded", func(st *Store, task string) {
+			run(st, task, "r1", domain.RunSucceeded, 0)
+			groupRun(st, task, domain.GroupRunFailed)
+		}, "", ""},
+		{"run again after a group stopped", func(st *Store, task string) {
+			groupRun(st, task, domain.GroupRunFailed)
+			run(st, task, "r1", domain.RunSucceeded, 2*time.Hour)
+		}, "to_review", ""},
 		{"failed but closed", func(st *Store, task string) {
 			run(st, task, "r1", domain.RunFailed, 0)
 			if err := st.SetTaskStatus(ctx, task, domain.TaskDone); err != nil {
@@ -86,7 +117,7 @@ func TestTaskExecution(t *testing.T) {
 			if e.State != tc.state || e.Reason != tc.reason {
 				t.Fatalf("execution = %+v", e)
 			}
-			for _, state := range []string{"needs_you", "running", "queued", "failed"} {
+			for _, state := range []string{"needs_you", "running", "queued", "failed", "to_review"} {
 				listed, err := st.ListTasks(ctx, TaskFilter{Execution: state})
 				if err != nil {
 					t.Fatal(err)

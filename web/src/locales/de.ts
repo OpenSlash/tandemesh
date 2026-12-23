@@ -821,6 +821,7 @@ const de: Messages = {
   'execution.running': 'Läuft',
   'execution.queued': 'In der Warteschlange',
   'execution.failed': 'Fehlgeschlagen',
+  'execution.to_review': 'Zu prüfen',
   'tasks.views': 'Ansichten',
   'tasks.renameView': 'Ansicht umbenennen',
   'tasks.deleteView': 'Ansicht löschen',
