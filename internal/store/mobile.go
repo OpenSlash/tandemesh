@@ -126,10 +126,13 @@ func (s *Store) FindMobileToken(ctx context.Context, tokenHash string, nowMS int
 	if revoked.Valid {
 		return nil, ErrNotFound
 	}
-	if _, err := s.db.ExecContext(ctx, `UPDATE mobile_tokens SET last_used_ms = ? WHERE id = ?`, nowMS, t.ID); err != nil {
-		return nil, fmt.Errorf("touch mobile token: %w", err)
+	// Best effort: the time only informs the device list, and a busy database must not
+	// turn away a phone whose token is good.
+	if _, err := s.db.ExecContext(ctx, `UPDATE mobile_tokens SET last_used_ms = ? WHERE id = ?`, nowMS, t.ID); err == nil {
+		t.LastUsedMS = nowMS
+	} else {
+		t.LastUsedMS = lastUsed.Int64
 	}
-	t.LastUsedMS = nowMS
 	return &t, nil
 }
 

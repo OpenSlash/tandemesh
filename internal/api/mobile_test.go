@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/OpenSlash/tandemesh/internal/config"
+	"github.com/OpenSlash/tandemesh/internal/domain"
 	"github.com/OpenSlash/tandemesh/internal/hub"
 	"github.com/OpenSlash/tandemesh/internal/store"
 )
@@ -165,5 +166,46 @@ func TestMobileFixedPairingCode(t *testing.T) {
 	}
 	if status := exchange("REVW-2027"); status != http.StatusUnauthorized {
 		t.Fatalf("wrong code status = %d", status)
+	}
+}
+
+// The app takes 401 as "this phone was removed", so only a missing or revoked token may
+// answer it, never a database that failed for a moment.
+func TestMobileTokenCheckFailure(t *testing.T) {
+	const token = mobileTokenPrefix + "good"
+	cases := []struct {
+		name string
+		sql  string
+		want int
+	}{
+		{"last-used time cannot be written", `CREATE TRIGGER fail_touch BEFORE UPDATE ON mobile_tokens BEGIN SELECT RAISE(ABORT, 'busy'); END`, http.StatusOK},
+		{"token cannot be read", `ALTER TABLE mobile_tokens RENAME TO mobile_tokens_gone`, http.StatusServiceUnavailable},
+		{"token revoked", `UPDATE mobile_tokens SET revoked_at_ms = 1`, http.StatusUnauthorized},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			st, err := store.Open(filepath.Join(t.TempDir(), "mobile.db"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = st.Close() })
+			if err := st.Migrate(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			srv := New(config.Config{User: "me", LocalToken: "desk-token"}, st, nil, hub.New(), testRegistry(), nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+			if err := st.CreateMobileToken(t.Context(), &domain.MobileToken{ID: "mt_1", UserID: "me", TokenHash: hashCredential(token), DeviceName: "Pixel", Platform: "android", CreatedAtMS: 1}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := st.DB().ExecContext(t.Context(), tc.sql); err != nil {
+				t.Fatal(err)
+			}
+			req := httptest.NewRequest(http.MethodGet, "/api/v1/workspaces", nil)
+			req.Header.Set("Authorization", "Bearer "+token)
+			rec := httptest.NewRecorder()
+			srv.Router().ServeHTTP(rec, req)
+			if rec.Code != tc.want {
+				t.Fatalf("status = %d, want %d; body=%s", rec.Code, tc.want, rec.Body)
+			}
+		})
 	}
 }
