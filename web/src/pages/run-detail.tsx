@@ -1,18 +1,14 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Check, Copy, GitCompare, Zap } from 'lucide-react'
+import { ArrowLeft, Check, Copy, Zap } from 'lucide-react'
 import { api, type RunEvent } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { runTitle, useAutomationName } from '../lib/run'
 import { cn, refId } from '../lib/utils'
 import { Button } from '../components/ui/button'
-import { useWorkspace } from '../lib/workspace'
-import { Dialog, DialogContent, DialogTrigger } from '../components/ui/dialog'
 import { StatusBadge, clock, statusLabel } from '../components/status'
-import { useAgentName } from '../lib/agent-label'
-import { AgentChecklist } from '../components/agent-checklist'
-import { AgentName, AgentRuntimeIcon } from '../components/agent-name'
+import { AgentName } from '../components/agent-name'
 import { Markdown } from '../components/markdown'
 import { RunTimeline, runResult } from '../components/run-timeline'
 import { SourceName, sourceOf } from '../components/source'
@@ -24,21 +20,11 @@ export default function RunDetailPage() {
   const navigate = useNavigate()
   const [events, setEvents] = useState<RunEvent[]>([])
   const [copied, setCopied] = useState(false)
-  const [agents, setAgents] = useState(['claude', 'codex'])
-  const agentName = useAgentName()
-  const { workspaceId } = useWorkspace()
-  const [compareOpen, setCompareOpen] = useState(false)
 
   const { data: run, error } = useQuery({
     queryKey: ['run', id],
     queryFn: () => api.run(id),
     refetchInterval: 2000,
-  })
-  const { data: agentsData } = useQuery({ queryKey: ['agents', workspaceId], queryFn: () => api.agents(workspaceId), enabled: compareOpen })
-  const { data: variants } = useQuery({
-    queryKey: ['variants', id],
-    queryFn: () => api.runVariants(id),
-    refetchInterval: 3000,
   })
 
   const cancel = useMutation({
@@ -52,18 +38,6 @@ export default function RunDetailPage() {
       navigate(`/runs/${run.id}`)
     },
   })
-  const createVariants = useMutation({
-    mutationFn: () =>
-      api.createVariants(
-        id,
-        agents,
-      ),
-    onSuccess: () => {
-      setCompareOpen(false)
-      qc.invalidateQueries({ queryKey: ['variants', id] })
-    },
-  })
-
   useEffect(() => {
     setEvents([])
     // A long run replays thousands of events; render them in batches.
@@ -127,44 +101,13 @@ export default function RunDetailPage() {
               {t('runs.taskLink')}
             </Link>
           )}
+          {run?.variantOf && (
+            <Link to={`/runs/${run.variantOf}`} className="ml-3 mt-1 inline-block text-sm text-accent2 hover:underline first:ml-0">
+              {t('runs.originRun')}
+            </Link>
+          )}
         </div>
         <div className="flex shrink-0 gap-2">
-          <Dialog open={compareOpen} onOpenChange={setCompareOpen}>
-            <DialogTrigger asChild>
-              <Button variant="ghost" size="sm">
-                <GitCompare className="h-3.5 w-3.5" /> {t('runs.compareAgents')}
-              </Button>
-            </DialogTrigger>
-            <DialogContent title={t('runs.variantsTitle')} description={t('runs.variantsHint')}>
-              <form
-                className="flex flex-col gap-3"
-                onSubmit={(e) => {
-                  e.preventDefault()
-                  createVariants.mutate()
-                }}
-              >
-                <div className="text-sm text-muted">
-                  {t('common.agent')}
-                  <AgentChecklist
-                    ids={['claude', 'codex', ...(agentsData?.items ?? []).map((a) => a.id)]}
-                    value={agents}
-                    onChange={setAgents}
-                  />
-                </div>
-                {createVariants.error && (
-                  <p className="text-sm text-err">{String(createVariants.error.message)}</p>
-                )}
-                <div className="flex justify-end gap-2">
-                  <Button type="button" variant="ghost" onClick={() => setCompareOpen(false)}>
-                    {t('common.cancel')}
-                  </Button>
-                  <Button type="submit" variant="primary" disabled={agents.length === 0 || createVariants.isPending}>
-                    {t('runs.startVariants')}
-                  </Button>
-                </div>
-              </form>
-            </DialogContent>
-          </Dialog>
           {!terminal && (
             <Button variant="danger" size="sm" onClick={() => cancel.mutate()} disabled={cancel.isPending}>
               {t('runs.cancelRun')}
@@ -300,40 +243,6 @@ export default function RunDetailPage() {
               {run.errorMessage && <p className="mt-1 text-xs text-err/80">{run.errorMessage}</p>}
             </div>
           )}
-
-          <div className="rounded-lg border border-line bg-panel/40 p-3">
-            <h2 className="text-xs font-medium uppercase tracking-wider text-muted">
-              {t('runs.variants')}
-            </h2>
-            {run?.variantOf && (
-              <Link
-                to={`/runs/${run.variantOf}`}
-                className="mt-1 block text-xs text-accent2 hover:underline"
-              >
-                {t('runs.originRun')}
-              </Link>
-            )}
-            <div className="mt-2 space-y-1">
-              {(variants?.items ?? [])
-                .filter((v) => v.id !== run?.id)
-                .map((v) => (
-                  <Link
-                    key={v.id}
-                    to={`/runs/${v.id}`}
-                    className="flex items-center justify-between gap-2 rounded px-1 py-0.5 text-sm hover:bg-panel2"
-                  >
-                    <span className="flex min-w-0 items-center gap-1.5 text-fg/90">
-                      <AgentRuntimeIcon id={v.agentId} />
-                      <span className="truncate">{agentName(v.variantLabel || v.agentId)}</span>
-                    </span>
-                    <StatusBadge status={v.status} />
-                  </Link>
-                ))}
-              {(!variants || variants.items.length <= 1) && (
-                <p className="text-sm text-muted">{t('runs.noVariants')}</p>
-              )}
-            </div>
-          </div>
         </aside>
       </div>
     </div>
