@@ -65,33 +65,40 @@ var hiddenNodes = map[string]bool{".git": true, ".DS_Store": true}
 
 // Browse lists the folder at rel under root.
 func Browse(root, rel string) (Folder, error) {
-	dir, rel, err := resolve(root, rel)
+	in, err := openIn(root, rel)
 	if err != nil {
 		return Folder{}, err
 	}
-	items, err := os.ReadDir(dir)
-	if err != nil {
-		return Folder{}, fmt.Errorf("read folder: %w", err)
-	}
-	out := Folder{Path: rel, Entries: []Node{}}
-	for _, item := range items {
-		if hiddenNodes[item.Name()] {
-			continue
+	defer in.close()
+	out := Folder{Path: in.rel, Entries: []Node{}}
+	// Read in batches, so a huge folder costs no more than what is shown.
+	for !out.Truncated {
+		items, err := in.file.ReadDir(256)
+		for _, item := range items {
+			if hiddenNodes[item.Name()] {
+				continue
+			}
+			if len(out.Entries) == MaxEntries {
+				out.Truncated = true
+				break
+			}
+			node := Node{Name: item.Name(), Path: join(in.rel, item.Name())}
+			// Links are followed so a linked folder opens like one; one that
+			// is broken or leaves root is listed as a file that cannot be read.
+			if info, err := in.stat(item); err == nil {
+				node.Dir = info.IsDir()
+				if !node.Dir {
+					node.Size = info.Size()
+				}
+			}
+			out.Entries = append(out.Entries, node)
 		}
-		if len(out.Entries) == MaxEntries {
-			out.Truncated = true
+		if errors.Is(err, io.EOF) {
 			break
 		}
-		node := Node{Name: item.Name(), Path: join(rel, item.Name())}
-		// Stat follows links so a linked folder opens like one; a broken
-		// link is listed as a file that cannot be read.
-		if info, err := os.Stat(filepath.Join(dir, item.Name())); err == nil {
-			node.Dir = info.IsDir()
-			if !node.Dir {
-				node.Size = info.Size()
-			}
+		if err != nil {
+			return Folder{}, fmt.Errorf("read folder: %w", err)
 		}
-		out.Entries = append(out.Entries, node)
 	}
 	sort.Slice(out.Entries, func(i, j int) bool {
 		a, b := out.Entries[i], out.Entries[j]
@@ -105,24 +112,20 @@ func Browse(root, rel string) (Folder, error) {
 
 // ReadText returns up to limit bytes of the file at rel under root.
 func ReadText(root, rel string, limit int) (FileText, error) {
-	path, rel, err := resolve(root, rel)
+	in, err := openIn(root, rel)
 	if err != nil {
 		return FileText{}, err
 	}
-	// Checked before opening: opening a named pipe waits for a writer.
-	info, err := os.Stat(path)
+	defer in.close()
+	f, rel := in.file, in.rel
+	info, err := f.Stat()
 	if err != nil {
 		return FileText{}, fmt.Errorf("stat file: %w", err)
 	}
 	if !info.Mode().IsRegular() {
 		return FileText{}, errors.New("not a regular file")
 	}
-	f, err := os.Open(path)
-	if err != nil {
-		return FileText{}, fmt.Errorf("open file: %w", err)
-	}
-	defer f.Close()
-	if mime := images[strings.ToLower(filepath.Ext(path))]; mime != "" {
+	if mime := images[strings.ToLower(filepath.Ext(in.path))]; mime != "" {
 		out := FileText{Path: rel, Size: info.Size(), Binary: true, Mime: mime}
 		if info.Size() > MaxImage {
 			out.Truncated = true
@@ -154,35 +157,82 @@ func ReadText(root, rel string, limit int) (FileText, error) {
 	return out, nil
 }
 
-// resolve turns rel into a path under root, refusing anything that leaves
-// root, links included. It returns the real path and rel cleaned.
-func resolve(root, rel string) (string, string, error) {
+// opened is a file or folder under a session's folder. It is reached
+// through os.Root, so a link swapped in after the path was checked cannot
+// lead outside.
+type opened struct {
+	base string
+	root *os.Root
+	file *os.File
+	// path is where it really is under base; rel is how it was asked for.
+	path, rel string
+}
+
+func (o *opened) close() {
+	_ = o.file.Close() // Only read from.
+	_ = o.root.Close()
+}
+
+// stat describes an entry of the opened folder, following a link inside root.
+func (o *opened) stat(item os.DirEntry) (os.FileInfo, error) {
+	path := filepath.Join(o.path, item.Name())
+	if item.Type()&os.ModeSymlink != 0 {
+		var err error
+		if path, err = locate(o.base, path); err != nil {
+			return nil, err
+		}
+	}
+	return o.root.Stat(path)
+}
+
+// openIn opens rel under root, refusing anything that leaves root, links
+// included.
+func openIn(root, rel string) (*opened, error) {
 	if !filepath.IsAbs(root) {
-		return "", "", ErrNotDir
+		return nil, ErrNotDir
 	}
 	base, err := filepath.EvalSymlinks(root)
 	if err != nil {
-		return "", "", ErrNotDir
+		return nil, ErrNotDir
 	}
 	if info, err := os.Stat(base); err != nil || !info.IsDir() {
-		return "", "", ErrNotDir
+		return nil, ErrNotDir
 	}
-	clean := filepath.Clean(filepath.FromSlash(strings.TrimSpace(rel)))
-	if clean == "." {
-		return base, "", nil
+	clean := filepath.Clean(filepath.FromSlash(rel))
+	if clean != "." && !filepath.IsLocal(clean) {
+		return nil, ErrOutside
 	}
-	if filepath.IsAbs(clean) || filepath.VolumeName(clean) != "" || clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator)) {
-		return "", "", ErrOutside
-	}
-	real, err := filepath.EvalSymlinks(filepath.Join(base, clean))
+	path, err := locate(base, clean)
 	if err != nil {
-		return "", "", fmt.Errorf("find %s: %w", filepath.ToSlash(clean), os.ErrNotExist)
+		return nil, err
+	}
+	dir, err := os.OpenRoot(base)
+	if err != nil {
+		return nil, fmt.Errorf("open session folder: %w", err)
+	}
+	file, err := dir.OpenFile(path, os.O_RDONLY|openFlags, 0)
+	if err != nil {
+		_ = dir.Close()
+		return nil, fmt.Errorf("open %s: %w", filepath.ToSlash(clean), err)
+	}
+	if clean == "." {
+		clean = ""
+	}
+	return &opened{base: base, root: dir, file: file, path: path, rel: filepath.ToSlash(clean)}, nil
+}
+
+// locate follows the links in path and returns where it is under base.
+// os.Root refuses absolute links, even ones that stay inside.
+func locate(base, path string) (string, error) {
+	real, err := filepath.EvalSymlinks(filepath.Join(base, path))
+	if err != nil {
+		return "", fmt.Errorf("find %s: %w", filepath.ToSlash(path), os.ErrNotExist)
 	}
 	inside, err := filepath.Rel(base, real)
-	if err != nil || inside == ".." || strings.HasPrefix(inside, ".."+string(filepath.Separator)) || filepath.IsAbs(inside) {
-		return "", "", ErrOutside
+	if err != nil || (inside != "." && !filepath.IsLocal(inside)) {
+		return "", ErrOutside
 	}
-	return real, filepath.ToSlash(clean), nil
+	return inside, nil
 }
 
 func join(rel, name string) string {

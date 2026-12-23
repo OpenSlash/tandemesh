@@ -2,6 +2,7 @@ package dirlist
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -105,5 +106,43 @@ func TestReadTextKeepsWholeCharactersWhenCut(t *testing.T) {
 	got, err := ReadText(root, "notes.txt", 3)
 	if err != nil || got.Binary || got.Text != "ab" || !got.Truncated {
 		t.Fatalf("got %+v %v", got, err)
+	}
+}
+
+func TestBrowseFollowsLinksInsideTheFolder(t *testing.T) {
+	root := browseRoot(t)
+	outside := t.TempDir()
+	for name, target := range map[string]string{"code": filepath.Join(root, "src"), "near": "src", "away": outside} {
+		if err := os.Symlink(target, filepath.Join(root, name)); err != nil {
+			t.Skip("symlinks unavailable:", err)
+		}
+	}
+	got, err := Browse(root, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dirs := map[string]bool{}
+	for _, n := range got.Entries {
+		dirs[n.Name] = n.Dir
+	}
+	if !dirs["code"] || !dirs["near"] || dirs["away"] {
+		t.Fatalf("folders %v", dirs)
+	}
+	file, err := ReadText(root, "code/main.go", 100)
+	if err != nil || file.Text != "package main" || file.Path != "code/main.go" {
+		t.Fatalf("got %+v %v", file, err)
+	}
+}
+
+func TestBrowseStopsAtTheEntryLimit(t *testing.T) {
+	root := t.TempDir()
+	for i := range MaxEntries + 1 {
+		if err := os.WriteFile(filepath.Join(root, fmt.Sprintf("f%d", i)), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := Browse(root, "")
+	if err != nil || len(got.Entries) != MaxEntries || !got.Truncated {
+		t.Fatalf("%d entries, truncated %v, %v", len(got.Entries), got.Truncated, err)
 	}
 }

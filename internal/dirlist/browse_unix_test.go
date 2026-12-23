@@ -3,6 +3,7 @@
 package dirlist
 
 import (
+	"os"
 	"path/filepath"
 	"syscall"
 	"testing"
@@ -26,5 +27,18 @@ func TestReadTextRefusesANamedPipe(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("waited for a writer")
+	}
+}
+
+func TestReadTextKeepsSpacesInNames(t *testing.T) {
+	root := t.TempDir()
+	for name, body := range map[string]string{"notes": "plain", "notes ": "spaced"} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := ReadText(root, "notes ", 100)
+	if err != nil || got.Text != "spaced" {
+		t.Fatalf("got %+v %v", got, err)
 	}
 }
