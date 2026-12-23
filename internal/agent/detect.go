@@ -37,6 +37,8 @@ type DetectOptions struct {
 	Overrides map[string]ACPBackendSpec
 	LookPath  func(string) (string, error)
 	Version   func(ctx context.Context, path string) string
+	// SignedIn asks an installed CLI whether it is signed in; nil skips it.
+	SignedIn func(ctx context.Context, id, path string) *bool
 	// Probe starts a resolved launcher to see that it can run; nil skips
 	// it. An error marks the backend broken.
 	Probe func(ctx context.Context, spec ACPBackendSpec) (ProbeResult, error)
@@ -152,7 +154,7 @@ func DetectRuntimes(ctx context.Context, opts DetectOptions) Detection {
 		det.Statuses = append(det.Statuses, st)
 	}
 
-	// --version can take a second per CLI; probe them in parallel.
+	// --version can take a second per CLI; ask them in parallel.
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	for i, path := range cliPaths {
@@ -164,6 +166,17 @@ func DetectRuntimes(ctx context.Context, opts DetectOptions) Detection {
 			det.Statuses[i].Version = v
 			mu.Unlock()
 		}(i, path)
+		if opts.SignedIn == nil {
+			continue
+		}
+		wg.Add(1)
+		go func(i int, id, path string) {
+			defer wg.Done()
+			signedIn := opts.SignedIn(ctx, id, path)
+			mu.Lock()
+			det.Statuses[i].SignedIn = signedIn
+			mu.Unlock()
+		}(i, det.Statuses[i].ID, path)
 	}
 	wg.Wait()
 	if opts.Probe != nil {

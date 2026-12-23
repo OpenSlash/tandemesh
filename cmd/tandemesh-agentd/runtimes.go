@@ -1,8 +1,11 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"log/slog"
+	"net/http"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -29,6 +32,8 @@ type runtimeHost struct {
 	details   []domain.RuntimeStatus
 	agents    []string
 	launchers map[string]agent.ACPBackendSpec
+	// withoutSignIn is set for a plane too old to know signedIn.
+	withoutSignIn bool
 }
 
 // launcher returns how to start a ready runtime over ACP.
@@ -51,6 +56,7 @@ func (h *runtimeHost) refresh(ctx context.Context) {
 		opts.Probe = func(ctx context.Context, spec agent.ACPBackendSpec) (agent.ProbeResult, error) {
 			return agent.ProbeACP(ctx, spec, 10*time.Second)
 		}
+		opts.SignedIn = agent.CLISignedIn
 	}
 	det := agent.DetectRuntimes(ctx, opts)
 
@@ -93,5 +99,28 @@ func (h *runtimeHost) refresh(ctx context.Context) {
 func (h *runtimeHost) report() map[string]any {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	return map[string]any{"runtimes": h.runtimes, "runtimeDetails": h.details, "agents": h.agents}
+	details := h.details
+	if h.withoutSignIn {
+		details = slices.Clone(details)
+		for i := range details {
+			details[i].SignedIn = nil
+		}
+	}
+	return map[string]any{"runtimes": h.runtimes, "runtimeDetails": details, "agents": h.agents}
+}
+
+// dropSignIn stops reporting sign-in when a plane refused the field: older
+// planes reject a body with one they do not know, and the host would never
+// join. It reports whether sending again can help.
+func (h *runtimeHost) dropSignIn(status int, body []byte) bool {
+	if status != http.StatusBadRequest || !bytes.Contains(body, []byte(`unknown field \"signedIn\"`)) {
+		return false
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.withoutSignIn {
+		return false
+	}
+	h.withoutSignIn = true
+	return true
 }
