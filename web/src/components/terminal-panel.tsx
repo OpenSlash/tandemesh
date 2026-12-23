@@ -429,7 +429,8 @@ export function TerminalPanel({
         <button onClick={() => { clearSearch(); termRef.current?.scrollToBottom() }}>{t('flow.latest')}</button>
       </div>}
       <div className={`relative w-full overflow-hidden px-2 py-1.5 ${fill ? 'min-h-0 flex-1' : 'h-[560px]'}`}>
-        <div ref={hostRef} className="h-full w-full" onClick={() => termRef.current?.focus()} />
+        {/* Isolated, or xterm's own layers would lie over the cover and take its clicks. */}
+        <div ref={hostRef} className="isolate h-full w-full" onClick={() => termRef.current?.focus()} />
         {!hasOutput && !error && !ended && (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center gap-2 text-sm text-muted">
             {(terminal?.status === 'pending' || !terminal) && <Loader2 className="h-3 w-3 animate-spin" />}
