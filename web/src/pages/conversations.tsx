@@ -21,11 +21,13 @@ import { MachineSelect, OsIcon, RuntimeSelect, StatusDot } from '../components/h
 import { errorMessage } from '../lib/errors'
 import { desktopApi } from '../lib/desktop'
 import { isLocalHost } from '../lib/hosts'
-import { isDesktopRuntime } from '../components/app-topbar'
+import { isDesktopRuntime, isMacPlatform } from '../components/app-topbar'
 import { usePagedList } from '../lib/use-paged'
 import { mainProgramStatus, ProgramStatusBadge, TerminalPanel } from '../components/terminal-panel'
 import { TerminalSplitMenu } from '../components/terminal-split-menu'
 import { readSplits, withSplit } from '../lib/terminal-split'
+import { DirectTabs, type DirectTab } from '../components/direct-tabs'
+import { afterClosing, readTabs, withTab } from '../lib/direct-tabs'
 
 // Older planes only offer their implicit protocol for ready runtimes.
 const chatRuntimes = (machine?: Machine) =>
@@ -34,6 +36,7 @@ const chatRuntimes = (machine?: Machine) =>
 // A selected terminal is kept in the same selection as conversations, under
 // this prefix, so picking one replaces the other.
 const TERMINAL = 'terminal:'
+const LIST_HIDDEN = 'direct.list.hidden'
 // Idle and unknown stay unlabeled: the dot already says online or not.
 const stateTone: Record<string, string> = {
   starting: 'text-info',
@@ -43,6 +46,15 @@ const stateTone: Record<string, string> = {
   paused: 'text-warn',
   completed: 'text-ok',
   failed: 'text-err',
+}
+const stateDot: Record<string, string> = {
+  starting: 'bg-info',
+  working: 'bg-info',
+  waiting: 'bg-warn',
+  input: 'bg-warn',
+  paused: 'bg-warn',
+  completed: 'bg-ok',
+  failed: 'bg-err',
 }
 
 export default function ConversationsPage() {
@@ -60,7 +72,21 @@ function WorkspaceConversations() {
   const linkedConversation = searchParams.get('conversation')
   const linked = linkedTerminal ? TERMINAL + linkedTerminal : (linkedConversation ?? '')
   const recentKey = `direct.recent:${workspaceId}`
-  const [selected, setSelected] = useState(() => linked || localStorage.getItem(recentKey) || '')
+  const tabsKey = `direct.tabs:${workspaceId}`
+  // What this device had open; null on the first visit, which opens the latest conversation.
+  const remembered = useRef(readTabs(localStorage.getItem(tabsKey)))
+  const [selected, setSelected] = useState(() =>
+    linked || (remembered.current?.length === 0 ? '' : localStorage.getItem(recentKey) || ''))
+  const [tabs, setTabs] = useState(() => remembered.current ?? [])
+  useEffect(() => {
+    if (selected) setTabs((open) => withTab(open, selected))
+  }, [selected])
+  useEffect(() => {
+    // Nothing to remember until something has been open.
+    if (tabs.length > 0 || localStorage.getItem(tabsKey)) localStorage.setItem(tabsKey, JSON.stringify(tabs))
+  }, [tabs, tabsKey])
+  const [listHidden, setListHidden] = useState(() => localStorage.getItem(LIST_HIDDEN) === '1')
+  useEffect(() => localStorage.setItem(LIST_HIDDEN, listHidden ? '1' : '0'), [listHidden])
   const splitKey = `direct.split:${workspaceId}`
   const [splits, setSplits] = useState(() => readSplits(localStorage.getItem(splitKey)))
   // Terminals this page opened, which the person means to type in.
@@ -203,6 +229,48 @@ function WorkspaceConversations() {
         .slice(0, 20),
     [terminalData, machineFilter, query],
   )
+  const { data: liveData, refetch: refetchHosts } = useQuery({
+    queryKey: ['live-hosts'],
+    queryFn: api.liveHosts,
+    refetchInterval: 5000,
+  })
+  const liveHosts = liveData?.items ?? []
+  const allTerminals = terminalData?.items ?? []
+  const shownTabs = tabs.flatMap((key): DirectTab[] => {
+    if (key.startsWith(TERMINAL)) {
+      const terminal = allTerminals.find((item) => TERMINAL + item.id === key)
+      if (!terminal) return []
+      const program = mainProgramStatus(terminal.programStatus)
+      const open = terminal.status === 'running' || terminal.status === 'pending'
+      const tone = open && program ? { blocked: 'bg-warn', error: 'bg-err', working: 'bg-info', done: 'bg-ok', idle: 'bg-ok' }[program.state] : undefined
+      return [{
+        key,
+        icon: <SquareTerminal className="h-3.5 w-3.5 shrink-0" />,
+        name: program?.app || (terminal.cwd ? shortPath(terminal.cwd) : terminal.shell || t('terminal.title')),
+        hint: [machines.find((machine) => machine.id === terminal.machineId)?.name, terminal.cwd].filter(Boolean).join(' · '),
+        dot: tone ?? (open ? 'bg-ok' : 'bg-muted/40'),
+        state: open && program && program.state !== 'idle' ? t(`terminal.program.${program.state}`) : t(open ? 'status.running' : 'live.closed'),
+      }]
+    }
+    const conversation = conversations.find((item) => item.id === key)
+    if (!conversation) return []
+    const online = conversation.online ?? Boolean(conversation.hostId && liveHosts.some((host) => host.id === conversation.hostId))
+    const activity = online ? conversation.activity : undefined
+    const work = workStates.get(conversation.id)
+    const state = work && work in stateTone ? work : activity
+    return [{
+      key,
+      icon: <AgentIcon registryId={registryIds.get(conversation.runtimeId)} name={conversation.runtimeId} className="h-3.5 w-3.5 shrink-0" />,
+      name: conversation.title,
+      hint: [machines.find((machine) => machine.id === conversation.machineId)?.name, conversation.cwd].filter(Boolean).join(' · '),
+      dot: state && stateDot[state] ? stateDot[state] : online ? 'bg-ok' : 'bg-muted/40',
+      state: state && state in stateTone ? t(`work.${state}`) : t(online ? 'live.online' : conversation.status === 'closed' ? 'live.closed' : 'live.offlineStatus'),
+    }]
+  })
+  const closeTab = (key: string) => {
+    if (key === selected) setSelected(afterClosing(shownTabs.map((tab) => tab.key), key))
+    setTabs((open) => open.filter((item) => item !== key))
+  }
   const eligible = useMemo(() => machines.filter((machine) =>
     machine.status === 'online' && (createKind === 'terminal'
       ? !machine.labels?.includes('terminal=off')
@@ -220,12 +288,6 @@ function WorkspaceConversations() {
   }, [transport, selectedMode])
   const protocolName = (mode: DirectTransport) => t(mode === 'native' ? 'live.native' : 'live.acp')
 
-  const { data: liveData, refetch: refetchHosts } = useQuery({
-    queryKey: ['live-hosts'],
-    queryFn: api.liveHosts,
-    refetchInterval: 5000,
-  })
-  const liveHosts = liveData?.items ?? []
   const selectedHostOnline = Boolean(
     selectedConversation?.hostId && liveHosts.some((host) => host.id === selectedConversation.hostId),
   )
@@ -279,11 +341,14 @@ function WorkspaceConversations() {
     }
     if (selectedTerminalId) {
       // Keep a terminal selected that the list has not caught up with yet.
-      if (terminalData && !(terminalData.items ?? []).some((terminal) => terminal.id === selectedTerminalId)) setSelected('')
+      if (terminalData && !opened.current.has(selectedTerminalId) && !(terminalData.items ?? []).some((terminal) => terminal.id === selectedTerminalId)) closeTab(selected)
       return
     }
-    if (!selected && conversations.length > 0) setSelected(conversations[0].id)
-    if (!loadingChats && !loadingMore && !hasMore && selected && !conversations.some((conversation) => conversation.id === selected)) setSelected('')
+    if (!selected && !remembered.current && conversations.length > 0) {
+      remembered.current = []
+      setSelected(conversations[0].id)
+    }
+    if (!loadingChats && !loadingMore && !hasMore && selected && !conversations.some((conversation) => conversation.id === selected)) closeTab(selected)
   }, [conversations, selected, selectedTerminalId, terminalData, loadingChats, loadingMore, hasMore, recentKey, selectedConversation])
 
   const filtered = useMemo(() => {
@@ -317,6 +382,34 @@ function WorkspaceConversations() {
     return [...map.entries()]
   }, [filtered, filteredTerminals])
 
+  const newTerminal = () => {
+    setActionError('')
+    setTerminalCLI('')
+    setCreateKind('terminal')
+    setCreateOpen(true)
+  }
+  const newConversation = () => {
+    setActionError('')
+    setIsolated(false)
+    setCreateKind('conversation')
+    setCreateOpen(true)
+  }
+
+  // A browser keeps these keys for its own tabs.
+  const tabKeys = shownTabs.map((tab) => tab.key).join('\n')
+  useEffect(() => {
+    if (!isDesktopRuntime()) return
+    const onKey = (event: KeyboardEvent) => {
+      const modifier = isMacPlatform() ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey
+      if (!modifier || event.shiftKey || event.altKey || !/^[1-9]$/.test(event.key)) return
+      event.preventDefault()
+      const key = tabKeys.split('\n')[Number(event.key) - 1]
+      if (key) setSelected(key)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [tabKeys])
+
   const createTerminal = async () => {
     if (!selectedMachine || (terminalCLI && !program)) return
     setCreating(true)
@@ -337,7 +430,7 @@ function WorkspaceConversations() {
   const closeTerminal = async (terminal: TerminalSession) => {
     try {
       await api.closeTerminalSession(terminal.id)
-      if (selectedTerminalId === terminal.id) setSelected('')
+      closeTab(TERMINAL + terminal.id)
       void refetchTerminals()
     } catch (error) {
       setActionError(errorMessage(error))
@@ -375,7 +468,7 @@ function WorkspaceConversations() {
     try {
       // A closed conversation's trash button removes it from the list.
       await api.closeConversation(conversation.id, conversation.status === 'closed')
-      if (selected === conversation.id) setSelected('')
+      closeTab(conversation.id)
       void refetch()
     } catch (error) {
       setActionError(errorMessage(error))
@@ -440,9 +533,16 @@ function WorkspaceConversations() {
     }
   }
 
+  const problem = actionError && !createOpen && !folderOpen && (
+    <p className="mx-3 mb-2 flex items-start gap-1 rounded border border-err/40 bg-err/10 px-2 py-1 text-xs text-err">
+      <span className="min-w-0 flex-1 break-words">{actionError}</span>
+      <button type="button" onClick={() => setActionError('')} className="shrink-0 hover:text-fg">×</button>
+    </p>
+  )
+
   return (
     <div className="flex h-full min-h-0">
-      <aside className="flex w-[300px] shrink-0 flex-col border-r border-line">
+      <aside className={cn('flex w-[300px] shrink-0 flex-col border-r border-line', listHidden && 'hidden')}>
         <div className="flex items-start justify-between gap-2 px-4 pb-2 pt-4">
           <div>
             <h1 className="text-lg font-semibold tracking-tight">{t('live.conversationsTitle')}</h1>
@@ -456,11 +556,11 @@ function WorkspaceConversations() {
               variant="ghost"
               className="h-7"
               title={t('live.newTerminalTitle')}
-              onClick={() => { setActionError(''); setTerminalCLI(''); setCreateKind('terminal'); setCreateOpen(true) }}
+              onClick={newTerminal}
             >
               <SquareTerminal className="h-3.5 w-3.5" /> {t('live.newTerminal')}
             </Button>
-            <Button variant="primary" className="h-7" onClick={() => { setActionError(''); setIsolated(false); setCreateKind('conversation'); setCreateOpen(true) }}>
+            <Button variant="primary" className="h-7" onClick={newConversation}>
               <Plus className="h-3.5 w-3.5" /> {t('live.start')}
             </Button>
           </div>
@@ -469,12 +569,7 @@ function WorkspaceConversations() {
           <Search className="pointer-events-none absolute left-5 top-2 h-3.5 w-3.5 text-muted" />
           <Input className="pl-8" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t('live.searchConversations')} />
         </div>
-        {actionError && !createOpen && !folderOpen && (
-          <p className="mx-3 mb-2 flex items-start gap-1 rounded border border-err/40 bg-err/10 px-2 py-1 text-xs text-err">
-            <span className="min-w-0 flex-1 break-words">{actionError}</span>
-            <button type="button" onClick={() => setActionError('')} className="shrink-0 hover:text-fg">×</button>
-          </p>
-        )}
+        {problem}
         <div className="px-3 pb-2">
           <MachineSelect
             machines={machines}
@@ -639,15 +734,21 @@ function WorkspaceConversations() {
         </div>
       </aside>
 
-      <section ref={sectionRef} className="@container/section flex min-w-0 flex-1">
+      <div className="flex min-w-0 flex-1 flex-col">
+      <DirectTabs
+        tabs={shownTabs}
+        selected={selected}
+        onSelect={setSelected}
+        onClose={closeTab}
+        listHidden={listHidden}
+        onList={() => setListHidden((hidden) => !hidden)}
+        onConversation={newConversation}
+        onTerminal={newTerminal}
+      />
+      {listHidden && problem && <div className="pt-2">{problem}</div>}
+      <section ref={sectionRef} className="@container/section flex min-h-0 min-w-0 flex-1">
         {selectedTerminalId ? (
           <div className="flex min-w-0 flex-1 flex-col">
-            {terminals.length > 1 && (
-              <div className="flex gap-2 overflow-x-auto border-b border-line px-2 py-1 text-sm">
-                {terminals.map(tab => <button key={tab.id} className={tab.id === selectedTerminalId ? 'shrink-0 underline' : 'shrink-0 text-muted'}
-                  onClick={() => setSelected(TERMINAL + tab.id)}>{terminalName(tab)} · {tab.cwd ? shortPath(tab.cwd) : t('live.defaultFolder')}</button>)}
-              </div>
-            )}
             <div className="min-h-0 flex-1">
               <TerminalPanel
                 key={selectedTerminalId}
@@ -658,6 +759,8 @@ function WorkspaceConversations() {
                 onTerminal={(terminal) => {
                   opened.current.add(terminal.id)
                   void refetchTerminals()
+                  // The new shell takes the ended one's tab.
+                  setTabs((open) => withTab(open.map((key) => (key === selected ? TERMINAL + terminal.id : key)), TERMINAL + terminal.id))
                   setSelected(TERMINAL + terminal.id)
                 }}
                 actions={openTerminal && (
@@ -690,6 +793,7 @@ function WorkspaceConversations() {
             <div className={cn('min-w-[320px] flex-1 overflow-hidden', side && 'hidden @[40rem]/section:block')}>
               <LiveSessionChat
                 key={`${selectedConversation.id}-${selectedHostOnline ? selectedConversation.hostId : 'stopped'}`}
+                draftKey={selectedConversation.id}
                 hostId={selectedHostOnline ? selectedConversation.hostId : undefined}
                 name={selectedConversation.title}
                 runtime={selectedConversation.runtimeId}
@@ -751,6 +855,7 @@ function WorkspaceConversations() {
           </div>
         )}
       </section>
+      </div>
 
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
         <DialogContent

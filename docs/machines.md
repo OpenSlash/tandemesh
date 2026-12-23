@@ -325,7 +325,13 @@ your chat; the item closes when the run starts again. A run that will resume is 
 
 ### Returning to a terminal in the control panel
 
-The Direct page remembers the last view on this device. **Split** shows a second
+Each conversation and terminal you open in Direct gets a tab above it, with a dot for
+its state. Closing a tab only puts it away: the conversation or shell keeps running
+and stays in the list. **+** starts a new one, and in the desktop app ⌘1 to ⌘9 (Ctrl
+on Windows) switch between tabs. The button before the tabs hides the list, leaving
+more room for the conversation. The tabs are remembered on this device.
+
+**Split** shows a second
 terminal below the open one: a new shell on the same machine and in the same
 folder, or another open terminal. **Close split** only puts it away; its shell keeps
 running. A shell you just opened takes your typing at once; existing shells open
