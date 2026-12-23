@@ -1096,6 +1096,8 @@ const en = {
   'agents.newHint': 'Set its role, backend and model.',
   'agents.backend': 'Backend',
   'agents.backendHint': 'Choose a backend on a specific host, or let {brand} pick any compatible host.',
+  'agents.notReady': 'not ready',
+  'agents.notReadyHint': '{backend} cannot run on this choice yet.',
   'agents.anyCompatibleHost': 'Any compatible host',
   'agents.anyHost': 'any host',
   'agents.defaultModel': 'Default',

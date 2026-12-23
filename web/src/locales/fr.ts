@@ -1096,6 +1096,8 @@ const fr: Messages = {
   'agents.newHint': 'Définissez son rôle, son backend et son modèle.',
   'agents.backend': 'Backend',
   'agents.backendHint': 'Choisissez un backend sur un hôte précis, ou laissez {brand} prendre n\'importe quel hôte compatible.',
+  'agents.notReady': 'pas prêt',
+  'agents.notReadyHint': '{backend} ne peut pas encore s\'exécuter avec ce choix.',
   'agents.anyCompatibleHost': 'N\'importe quel hôte compatible',
   'agents.anyHost': 'n\'importe quel hôte',
   'agents.defaultModel': 'Par défaut',

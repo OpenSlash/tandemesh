@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Bot, Plus, Trash2, AlertTriangle } from 'lucide-react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { api, type Agent, type Machine } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { useWorkspace } from '../lib/workspace'
@@ -12,6 +12,7 @@ import { AgentIcon, registryIdsByBackend, runtimeNamesById } from '../components
 import { OsIcon, StatusDot } from '../components/host-select'
 import { AgentTabs } from '../components/agent-tabs'
 import { isLocalHost } from '../lib/hosts'
+import { readyBackends, runtimeReady } from '../lib/runtimes'
 import { Picker, Select } from '../components/ui/select'
 import { confirmAction } from '../components/ui/ask'
 import { Checkbox } from '../components/ui/checkbox'
@@ -314,8 +315,9 @@ export function NewAgentDialog({ trigger, onCreated }: { trigger: ReactNode; onC
   const [open, setOpen] = useState(false)
   const [name, setName] = useState('')
   const [instructions, setInstructions] = useState('')
-  const [backend, setBackend] = useState('claude')
-  const [machineId, setMachineId] = useState('')
+  const [picked, setPicked] = useState<{ backend: string; machineId: string } | null>(null)
+  // Until one is picked, something that can run; machines load after the dialog.
+  const { backend, machineId } = picked ?? { backend: readyBackends(machines)[0] ?? 'claude', machineId: '' }
   const [model, setModel] = useState('')
   const [customModel, setCustomModel] = useState('')
   const [askTools, setAskTools] = useState<string[]>([])
@@ -338,6 +340,7 @@ export function NewAgentDialog({ trigger, onCreated }: { trigger: ReactNode; onC
     onSuccess: (agent) => {
       setOpen(false)
       setName('')
+      setPicked(null)
       setInstructions('')
       setModel('')
       setCustomModel('')
@@ -382,8 +385,7 @@ export function NewAgentDialog({ trigger, onCreated }: { trigger: ReactNode; onC
               registryIds={registryIds}
                 nameOf={nameOf}
               onChange={(nextBackend, nextMachine) => {
-                setBackend(nextBackend)
-                setMachineId(nextMachine)
+                setPicked({ backend: nextBackend, machineId: nextMachine })
                 setModel('')
                 setCustomModel('')
               }}
@@ -504,8 +506,12 @@ function BackendHostSelect({
     }))
     .filter((group) => group.backends.length > 0)
   const any = [...new Set(groups.flatMap((group) => group.backends))].sort()
-  const fallback = any.length > 0 ? any : ['claude', 'codex', 'opencode', 'deepseek', 'gemini', 'cursor', 'qwen']
-  const sections = [{ id: '', machine: undefined, label: t('agents.anyCompatibleHost'), backends: fallback }, ...groups]
+  const known = any.length > 0 ? any : ['claude', 'codex', 'opencode', 'deepseek', 'gemini', 'cursor', 'qwen']
+  const readyAnywhere = readyBackends(machines)
+  const isReady = (id: string, machine?: Machine) => (machine ? runtimeReady(machine, id) : readyAnywhere.includes(id))
+  // What can run comes first; the rest stays, for a machine set up later.
+  const sections = [{ id: '', machine: undefined as Machine | undefined, label: t('agents.anyCompatibleHost'), backends: known }, ...groups]
+    .map((section) => ({ ...section, backends: [...section.backends].sort((a, b) => Number(isReady(b, section.machine)) - Number(isReady(a, section.machine))) }))
   const selectedHost = groups.find((group) => group.id === machineId)
   const icon = (value: string) => <AgentIcon registryId={registryIds.get(value)} name={value} className="h-3.5 w-3.5" />
 
@@ -514,6 +520,7 @@ function BackendHostSelect({
       value: `${section.id}::${id}`,
       label: nameOf(id),
       icon: icon(id),
+      hint: isReady(id, section.machine) ? undefined : t('agents.notReady'),
       detail: `· ${section.machine ? section.label : t('agents.anyHost')}`,
       group: {
         id: section.id || 'any',
@@ -529,16 +536,26 @@ function BackendHostSelect({
   )
 
   return (
-    <Picker
-      className="mt-1"
-      value={`${selectedHost ? machineId : ''}::${backend}`}
-      options={options}
-      placeholder={nameOf(backend)}
-      onChange={(next) => {
-        const [host, ...id] = next.split('::')
-        onChange(id.join('::'), host)
-      }}
-    />
+    <>
+      <Picker
+        className="mt-1"
+        value={`${selectedHost ? machineId : ''}::${backend}`}
+        options={options}
+        placeholder={nameOf(backend)}
+        onChange={(next) => {
+          const [host, ...id] = next.split('::')
+          onChange(id.join('::'), host)
+        }}
+      />
+      {machines.length > 0 && !isReady(backend, selectedHost?.machine) && (
+        <p className="mt-1 text-[11px] text-warn">
+          {t('agents.notReadyHint', { backend: nameOf(backend) })}{' '}
+          <Link to={`/machines/registry?q=${encodeURIComponent(backend)}${selectedHost ? `&host=${encodeURIComponent(machineId)}` : ''}`} className="underline">
+            {t('machines.goInstall')}
+          </Link>
+        </p>
+      )}
+    </>
   )
 }
 

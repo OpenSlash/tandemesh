@@ -1087,6 +1087,8 @@ const ko: Messages = {
   'agents.newHint': '역할, 백엔드, 모델을 설정해요.',
   'agents.backend': '백엔드',
   'agents.backendHint': '특정 호스트의 백엔드를 고르거나, {brand}가 호환되는 아무 호스트를 고르게 하세요.',
+  'agents.notReady': '준비 안 됨',
+  'agents.notReadyHint': '{backend}은(는) 이 선택으로 아직 실행할 수 없어요.',
   'agents.anyCompatibleHost': '호환되는 아무 호스트',
   'agents.anyHost': '아무 호스트',
   'agents.defaultModel': '기본',

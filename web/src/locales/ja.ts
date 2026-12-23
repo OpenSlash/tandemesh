@@ -1087,6 +1087,8 @@ const ja: Messages = {
   'agents.newHint': 'ロール、バックエンド、モデルを設定します。',
   'agents.backend': 'バックエンド',
   'agents.backendHint': '特定のホストのバックエンドを選ぶか、互換性のある任意のホストを {brand} に選ばせます。',
+  'agents.notReady': '未準備',
+  'agents.notReadyHint': '{backend} はこの選択ではまだ実行できません。',
   'agents.anyCompatibleHost': '互換性のある任意のホスト',
   'agents.anyHost': '任意のホスト',
   'agents.defaultModel': '既定',

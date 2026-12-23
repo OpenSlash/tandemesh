@@ -1085,6 +1085,8 @@ const zhHant: Messages = {
   'agents.newHint': '設定角色、後端與模型。',
   'agents.backend': '後端',
   'agents.backendHint': '按機器分組選擇後端，或讓 {brand} 自動選擇任意相容機器。',
+  'agents.notReady': '未就緒',
+  'agents.notReadyHint': '依目前的選擇，{backend} 還不能執行。',
   'agents.anyCompatibleHost': '任意相容機器',
   'agents.anyHost': '任意機器',
   'agents.defaultModel': '預設',

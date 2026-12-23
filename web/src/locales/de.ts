@@ -1096,6 +1096,8 @@ const de: Messages = {
   'agents.newHint': 'Lege Rolle, Backend und Modell fest.',
   'agents.backend': 'Backend',
   'agents.backendHint': 'Wähle ein Backend auf einem bestimmten Host, oder lass {brand} einen beliebigen kompatiblen Host nehmen.',
+  'agents.notReady': 'nicht bereit',
+  'agents.notReadyHint': '{backend} kann mit dieser Auswahl noch nicht laufen.',
   'agents.anyCompatibleHost': 'Beliebiger kompatibler Host',
   'agents.anyHost': 'beliebiger Host',
   'agents.defaultModel': 'Standard',
