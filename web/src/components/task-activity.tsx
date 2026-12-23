@@ -6,7 +6,9 @@ import { api, type ExternalComment, type Run, type TaskActivityItem, type Worktr
 import { useI18n, type TFunction } from '../lib/i18n'
 import { Ago } from './ago'
 import { Markdown } from './markdown'
-import { useLiveTranscript, useTypewriter } from '../lib/live-transcript'
+import { useLiveTranscript, useTypewriter, type TranscriptBlock } from '../lib/live-transcript'
+import { readPlan } from '../lib/transcript'
+import { PlanSteps } from './direct-activity'
 import { RetryChip, StatusBadge, clock, roleLabel, statusLabel } from './status'
 import { AgentName } from './agent-name'
 import { AgentFace, PersonFace } from './assignees'
@@ -230,10 +232,12 @@ function RunEntry({ taskId, run, worktree, agentName, events, startOpen, started
   })
   const running = !DONE.includes(run.status)
   const live = useLiveTranscript(run.id, open && running)
-  const items = (running && live) || data?.items || live || []
+  const items: TranscriptBlock[] = (running && live) || data?.items || live || []
   const answer = items.filter((b) => b.kind.startsWith('message')).map((b) => b.text).join('').trim()
   const thoughts = items.filter((b) => b.kind === 'thought').map((b) => b.text).join('\n\n').trim()
   const tools = items.filter((b) => b.kind === 'tool')
+  const planned = items.find((b) => b.kind === 'plan')
+  const plan = planned && (planned.steps ?? readPlan(planned.text))
   const typed = useTypewriter(answer, running)
   const Chevron = open ? ChevronDown : ChevronRight
   return (
@@ -269,6 +273,7 @@ function RunEntry({ taskId, run, worktree, agentName, events, startOpen, started
           {events.map((e, i) => <EventLine key={i} item={e} agentName={agentName} />)}
           {worktree && <WorktreeLine worktree={worktree} taskId={taskId} />}
           {run.errorMessage && <p className="break-words text-err">{run.errorMessage}</p>}
+          {plan && <PlanSteps steps={plan} />}
           {(tools.length > 0 || thoughts || running) && (
             <div className="text-muted">
               <button

@@ -5,7 +5,8 @@ import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { ArrowLeft, Bot, Check, ChevronDown, Copy, FileCode2, FilePenLine, FileText, ExternalLink, FolderSearch, GitBranch, Globe, HelpCircle, Loader2, Paperclip, Pencil, RefreshCw, RotateCcw, Search, Share2, ShieldCheck, Slash, Sparkles, Square, Terminal, Upload, Wrench, X } from 'lucide-react'
 import { PlanDiscussionBanner } from '../components/task-execution-panel'
-import { TranscriptBlocks, type TranscriptEntry } from '../components/transcript'
+import { TranscriptBlocks } from '../components/transcript'
+import { transcriptEntries, type TranscriptEntry } from '../lib/transcript'
 import { Composer } from '../components/composer'
 import { allPages, api, type Approval, type SessionComment, type SessionMessage, type SessionShare, type PRState } from '../lib/api'
 import { useWorkspace } from '../lib/workspace'
@@ -184,7 +185,7 @@ function scrollParent(el: HTMLElement | null): HTMLElement | null {
 
 // lastAgentReply is the agent's latest answer: the streamed message pieces
 // after its last tool call or system note.
-function lastAgentReply(messages: SessionMessage[]): string | undefined {
+function lastAgentReply(messages: TranscriptEntry[]): string | undefined {
   const parts: string[] = []
   for (let i = messages.length - 1; i >= 0; i--) {
     const m = messages[i]
@@ -528,43 +529,18 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
       void qc.invalidateQueries({ queryKey: ['session', id] })
     },
   })
-  const messages = useMemo(() => {
-    const seen = new Set<string>()
-    const out: SessionMessage[] = []
-    for (const message of msgData?.messages ?? []) {
-      const key = message.id || `${message.runId}-${message.ts}-${message.text}`
-      if (seen.has(key)) continue
-      seen.add(key)
-      out.push(message)
-    }
-    const merged: SessionMessage[] = []
-    for (const message of out) {
-      const previous = merged[merged.length - 1]
-      if (
-        previous &&
-        previous.runId === message.runId &&
-        previous.role === 'assistant' &&
-        (previous.kind === 'message.chunk' || previous.kind === 'thought') &&
-        message.role === 'assistant' &&
-        message.kind === previous.kind
-      ) {
-        merged[merged.length - 1] = { ...previous, text: previous.text + message.text, ts: message.ts }
-      } else {
-        merged.push(message)
-      }
-    }
-    return merged
-  }, [msgData?.messages])
+  const messages = useMemo(() => transcriptEntries(msgData?.messages ?? []), [msgData?.messages])
   const lastTool = [...messages].reverse().find((message) => message.kind === 'tool')
   // How long the agent has said nothing, so a turn stuck on its model reads
   // as stuck instead of busy.
   const now = useNow(busy0(data?.session?.lastRunStatus) ? 15000 : 0)
-  const lastActivity = messages.length > 0 ? messages[messages.length - 1].ts : 0
+  const lastActivity = msgData?.messages[msgData.messages.length - 1]?.ts ?? 0
   // A tool that is still running (tests, a build) is quiet on purpose.
-  const toolRunning = messages.length > 0 && messages[messages.length - 1].kind === 'tool'
+  const lastRunId = messages[messages.length - 1]?.runId
+  const toolRunning = messages.some((message) => message.kind === 'tool' && message.runId === lastRunId && !message.result)
   const silentMinutes = lastActivity && !toolRunning ? Math.floor((now - lastActivity) / 60000) : 0
   const displayMessages = messageSearch.trim()
-    ? messages.filter((message) => message.text.toLowerCase().includes(messageSearch.trim().toLowerCase()))
+    ? messages.filter((message) => `${message.text}\n${message.result?.output ?? ''}`.toLowerCase().includes(messageSearch.trim().toLowerCase()))
     : messages
   const lastReply = lastAgentReply(messages)
   const lastAssistantIndex = displayMessages.reduce((index, message, i) => (message.role === 'assistant' ? i : index), -1)
@@ -930,14 +906,7 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
         </div>
       )}
       <TranscriptBlocks
-        messages={displayMessages.map((m, i) => ({
-          id: m.id ?? `${m.runId}-${i}`,
-          role: m.role as TranscriptEntry['role'],
-          kind: m.kind,
-          text: m.text,
-          ts: m.ts,
-          runId: m.runId,
-        }))}
+        messages={displayMessages}
         agentName={agentName || undefined}
         busy={busy}
         lastAssistantIndex={lastAssistantIndex}

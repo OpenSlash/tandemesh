@@ -7,7 +7,8 @@ import { useI18n } from '../lib/i18n'
 import { errorMessage } from '../lib/errors'
 import { isLocalHost } from '../lib/hosts'
 import { cn } from '../lib/utils'
-import { TranscriptBlocks, type TranscriptEntry } from './transcript'
+import { transcriptEntries, type TranscriptEntry } from '../lib/transcript'
+import { TranscriptBlocks } from './transcript'
 import { Composer } from './composer'
 import { MachineSelect, RuntimeSelect } from './host-select'
 
@@ -360,25 +361,7 @@ export function AssistantChat({
   )
 }
 
-// Streamed pieces of one reply or thought, merged into one entry.
-const STREAMED = new Set(['message.chunk', 'thought'])
-
-/**
- * The assistant's run messages as the transcript every chat renders, direct
- * conversations and agent sessions alike: streamed pieces joined, thoughts as
- * thinking, and the run's bookkeeping left out.
- */
+/** The assistant's run messages without the run's own bookkeeping. */
 function transcriptOf(messages: SessionMessage[]): TranscriptEntry[] {
-  const out: TranscriptEntry[] = []
-  messages.forEach((m, i) => {
-    if (m.kind === 'status' || !m.text.trim()) return
-    const previous = out[out.length - 1]
-    const kind = m.kind === 'thought' ? 'thinking' : m.kind
-    if (STREAMED.has(m.kind) && previous && previous.runId === m.runId && previous.kind === kind && previous.role === m.role) {
-      previous.text += m.text
-      return
-    }
-    out.push({ id: m.id ?? `${m.runId}-${i}`, role: m.role === 'user' ? 'user' : 'assistant', kind, text: m.text, runId: m.runId })
-  })
-  return out
+  return transcriptEntries(messages).filter((entry) => entry.kind !== 'status' && entry.text.trim())
 }
