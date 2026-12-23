@@ -12,7 +12,7 @@ Legend: ✅ done · 🟡 partial · ⬜ planned · ⛔ blocked
 | M1 | multi-machine and trust | 8 | 1 | 0 | 🟡 transport and trust landed |
 | M2 | more sources and plugins | 16 | 0 | 0 | ✅ |
 | M3 | team deployment | 0 | 1 | 5 | ⬜ |
-| M4 | unattended operation | 10 | 1 | 1 | 🟡 provider matrix resume scenario left |
+| M4 | unattended operation | 11 | 1 | 0 | 🟡 provider matrix resume scenario left |
 | M5 | reach without setup (embedded Tailscale) | 8 | 0 | 0 | ✅ plane, desktop (local and remote), agentd, iOS, Android and HarmonyOS |
 
 Progress is counted in tasks, not effort. A task is done when the acceptance criteria in
@@ -138,7 +138,7 @@ Design: ADR 0003 (private notes). Ships in the order attention, CLI, resume, sec
 | 11 | terminals in Direct: open in a chosen folder, list and reopen, side terminal for conversations | ✅ | `web/src/pages/conversations.tsx`; `docs/machines.md` | session terminals stay with their session |
 | 11a | Direct folder status and per-file Git patches on the execution machine | 🟡 | `TestFolderChangesScopedStages`, `TestDirectChangesOnSessionMachine` | client rollout and device checks |
 | 11b | Optional Git worktree for a new Direct chat | 🟡 | `TestDirectWorktreeIsolation`, `TestDirectWorktreeBinding` | device acceptance; retained until manually removed |
-| 12 | terminals that outlive agentd: a resident PTY host keeps shells running across agentd and desktop restarts, agentd reattaches | ⬜ | needs an ADR: host process, IPC, upgrades, cleanup; tmux rejected because it drops OSC 7501 | today a restart ends the shell; history stays readable |
+| 12 | terminals that outlive agentd: a resident PTY host keeps shells running across agentd restarts and desktop updates, agentd reattaches | ✅ | ADR 0008, `internal/ptyhost`; `TestATerminalOutlivesAgentd`, `TestAGoneHostIsStartedAgain`, `TestARealHostKeepsARealShell` | quitting the desktop app still ends its shells |
 | 12a | Direct tool activity, plans and test commands | 🟡 | `TestDirectActivityPipe`, `TestDirectActivityReplay` | native tool events available; ACP plans and Codex exit codes require a bridge update |
 | 13 | group triage: the lead judges investigation, bug or feature, labels it, and features wait for a person's approval | ✅ | `TestParsePlanReadsTheKind`, `TestFeaturePlanWaitsForConfirmation`, `TestInvestigationEndsAtThePlan` | labels only on GitHub and GitLab |
 | 14 | group members share one worktree per task | ✅ | `scheduler.GroupWorktree`, `TestMembersShareTheGroupWorktree` | members on another machine get their own |
