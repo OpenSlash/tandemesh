@@ -1,9 +1,11 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, MessageSquarePlus, Send } from 'lucide-react'
+import { Check, FileDiff, MessageSquarePlus, Send } from 'lucide-react'
 import { api, type DiffAnnotation, type Run } from '../lib/api'
-import { useI18n } from '../lib/i18n'
+import { formatDateTime, useI18n } from '../lib/i18n'
+import { AgentName } from './agent-name'
 import { Button } from './ui/button'
+import { Drawer } from './ui/drawer'
 import { Input } from './ui/input'
 import { isComposing } from '../lib/utils'
 
@@ -80,11 +82,45 @@ function parseDiff(raw: string): DiffFile[] {
   return files.filter((f) => f.lines.length > 0)
 }
 
+/** How much a run changed; it opens the changes. Nothing for a run without any. */
+export function RunDiffButton({ taskId, run }: { taskId: string; run: Run }) {
+  const { t } = useI18n()
+  const [open, setOpen] = useState(false)
+  const stat = run.diffStat
+  if (!stat) return null
+  const size = (
+    <>
+      {t('diff.files', { count: stat.files })} <span className="text-ok">+{stat.additions}</span> <span className="text-err">−{stat.deletions}</span>
+    </>
+  )
+  return (
+    <>
+      <button
+        className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[10.5px] text-muted hover:bg-panel2 hover:text-fg"
+        title={t('diff.view')}
+        onClick={() => setOpen(true)}
+      >
+        <FileDiff className="h-3 w-3" />
+        {size}
+      </button>
+      <Drawer
+        open={open}
+        onOpenChange={setOpen}
+        className="w-[920px]"
+        title={<>{t('diff.title')} · <AgentName id={run.agentId} /></>}
+        description={<>{formatDateTime(run.createdAt)} · {size}</>}
+      >
+        <RunDiff taskId={taskId} run={run} />
+      </Drawer>
+    </>
+  )
+}
+
 /**
  * One run's code changes, with review comments on lines. Sending them hands
  * the comments to the agent that made the changes.
  */
-export function RunDiff({ taskId, run }: { taskId: string; run: Run }) {
+function RunDiff({ taskId, run }: { taskId: string; run: Run }) {
   const { t } = useI18n()
   const qc = useQueryClient()
   const { data } = useQuery({

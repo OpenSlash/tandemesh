@@ -22,6 +22,7 @@ import { PendingDecision } from '../components/task-execution-panel'
 import { Picker, Select } from '../components/ui/select'
 import { Textarea } from '../components/ui/textarea'
 import { Drawer } from '../components/ui/drawer'
+import { TaskReview } from '../components/task-review'
 import { TaskCommentBox } from '../components/task-comment-box'
 import { FirstRunGuide } from '../components/first-run-guide'
 import { NewTaskDialog } from '../components/new-task-dialog'
@@ -832,6 +833,7 @@ function TaskDrawer({ id, onClose }: { id: string; onClose: () => void }) {
     >
       <div>
         <PendingDecision taskId={id} />
+        {task && <TaskReview task={task} runs={runs} />}
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         {task && <AssigneePanel inline task={task} agents={agentsData?.items ?? []} groups={groupsData?.items ?? []} />}

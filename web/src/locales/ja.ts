@@ -818,6 +818,8 @@ const ja: Messages = {
   'execution.queued': '待機中',
   'execution.failed': '失敗',
   'execution.to_review': '確認待ち',
+  'review.hint': '問題なければ完了にし、直す点があれば書いてください。{agent} が続きから作業します。',
+  'review.note': '何を直しますか？',
   'tasks.views': 'ビュー',
   'tasks.renameView': 'ビューの名前を変更',
   'tasks.deleteView': 'ビューを削除',

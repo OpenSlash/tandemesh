@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, ChevronDown, ChevronRight, Copy, FileDiff, GitBranch, Loader2 } from 'lucide-react'
+import { Check, ChevronDown, ChevronRight, Copy, GitBranch, Loader2 } from 'lucide-react'
 import { api, type ExternalComment, type Run, type TaskActivityItem, type Worktree } from '../lib/api'
-import { useI18n, type TFunction, formatDateTime } from '../lib/i18n'
+import { useI18n, type TFunction } from '../lib/i18n'
 import { Ago } from './ago'
 import { Markdown } from './markdown'
 import { useLiveTranscript, useTypewriter } from '../lib/live-transcript'
@@ -12,8 +12,7 @@ import { AgentName } from './agent-name'
 import { AgentFace, PersonFace } from './assignees'
 import { SourceName } from './source'
 import { resolutionText } from './task-execution-panel'
-import { RunDiff } from './task-diff-panel'
-import { Drawer } from './ui/drawer'
+import { RunDiffButton } from './task-diff-panel'
 import { Button } from './ui/button'
 
 const DONE = ['succeeded', 'failed', 'cancelled']
@@ -220,10 +219,8 @@ function RunEntry({ taskId, run, worktree, agentName, events, startOpen, started
 }) {
   const { t } = useI18n()
   const [chosen, setChosen] = useState<boolean>()
-  const [diffOpen, setDiffOpen] = useState(false)
   const [stepsOpen, setStepsOpen] = useState(false)
   const open = chosen ?? startOpen
-  const stat = run.diffStat
   const { data } = useQuery({
     // A finished run's transcript differs from its last one while running.
     queryKey: ['run-transcript', run.id, run.status],
@@ -254,18 +251,7 @@ function RunEntry({ taskId, run, worktree, agentName, events, startOpen, started
           <span className="shrink-0 text-[10.5px] text-muted/70"><Ago at={run.createdAt} /></span>
           {startedBy && <span className="truncate text-[10.5px] text-muted/70">{t('task.startedBy', { who: startedBy === 'me' ? t('task.commentByYou') : startedBy })}</span>}
         </button>
-        {stat && (
-          <button
-            className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[10.5px] text-muted hover:bg-panel2 hover:text-fg"
-            title={t('diff.view')}
-            onClick={() => setDiffOpen(true)}
-          >
-            <FileDiff className="h-3 w-3" />
-            {t('diff.files', { count: stat.files })}
-            <span className="text-ok">+{stat.additions}</span>
-            <span className="text-err">−{stat.deletions}</span>
-          </button>
-        )}
+        <RunDiffButton taskId={taskId} run={run} />
         <StatusBadge status={run.status} />
         <button
           className="shrink-0 rounded p-0.5 text-muted hover:bg-panel2 hover:text-fg"
@@ -319,17 +305,6 @@ function RunEntry({ taskId, run, worktree, agentName, events, startOpen, started
             data && !run.errorMessage && !running && <p className="text-muted">{t('task.noAnswer')}</p>
           )}
         </div>
-      )}
-      {stat && (
-        <Drawer
-          open={diffOpen}
-          onOpenChange={setDiffOpen}
-          className="w-[920px]"
-          title={<>{t('diff.title')} · <AgentName id={run.agentId} /></>}
-          description={<>{formatDateTime(run.createdAt)} · {t('diff.files', { count: stat.files })} <span className="text-ok">+{stat.additions}</span> <span className="text-err">−{stat.deletions}</span></>}
-        >
-          <RunDiff taskId={taskId} run={run} />
-        </Drawer>
       )}
     </div>
   )

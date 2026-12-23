@@ -821,6 +821,8 @@ const en = {
   'execution.queued': 'Queued',
   'execution.failed': 'Failed',
   'execution.to_review': 'To review',
+  'review.hint': 'Mark it done if it is right, or say what to change: {agent} goes on where it left off.',
+  'review.note': 'What should change?',
   'tasks.views': 'Views',
   'tasks.renameView': 'Rename view',
   'tasks.deleteView': 'Delete view',

@@ -818,6 +818,8 @@ const zhHant: Messages = {
   'execution.queued': '排隊中',
   'execution.failed': '失敗',
   'execution.to_review': '待驗收',
+  'review.hint': '沒問題就標記完成；要改就寫清楚，{agent} 會接著之前的對話繼續做。',
+  'review.note': '要改什麼？',
   'tasks.views': '檢視',
   'tasks.renameView': '重新命名檢視',
   'tasks.deleteView': '刪除檢視',
