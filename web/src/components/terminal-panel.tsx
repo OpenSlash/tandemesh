@@ -11,6 +11,7 @@ import { useI18n } from '../lib/i18n'
 import { useTheme } from '../lib/theme'
 import { MIN_CONTRAST, TERMINAL_FONT, TERMINAL_THEMES } from './terminal-theme'
 import { DirectChanges } from './direct-changes'
+import { confirmAction } from './ui/ask'
 import { Button } from './ui/button'
 
 /**
@@ -332,6 +333,9 @@ export function TerminalPanel({
     mutationFn: () => api.closeTerminalSession(terminal!.id),
     onSuccess: () => setTerminal((prev) => (prev ? { ...prev, status: 'closed' } : prev)),
   })
+  const end = async () => {
+    if (await confirmAction({ action: t('terminal.close'), message: t('flow.end'), danger: true })) close.mutate()
+  }
   // Only an ended terminal is reopened, so no shell is left running unseen.
   const reopen = useMutation({
     mutationFn: () => api.createTerminalSession(target),
@@ -373,7 +377,7 @@ export function TerminalPanel({
           ) : (
             // A disabled button shows no tooltip of its own.
             <span title={terminal && !lease ? t('terminal.endNeedsControl') : undefined}>
-              <Button size="sm" variant="ghost" onClick={() => { if (window.confirm(t('flow.end'))) close.mutate() }} disabled={!terminal || !lease || close.isPending}>
+              <Button size="sm" variant="ghost" onClick={() => void end()} disabled={!terminal || !lease || close.isPending}>
                 <Power className="h-3 w-3" /> {t('terminal.close')}
               </Button>
             </span>
