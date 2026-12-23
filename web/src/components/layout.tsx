@@ -1,32 +1,28 @@
 import { useWorkAlerts } from './work-overview'
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Activity,
-  Inbox,
-  ListTodo,
-  BellRing,
-  CalendarClock,
+  BookOpen,
   Bot,
-  Plug,
-  Search,
-  Settings2,
-  Monitor,
-  Command,
+  CalendarClock,
   ChevronDown,
   ChevronRight,
-  Pin,
-  PinOff,
-  Sparkles,
-  Bell,
-  MessageSquare,
-  LayoutDashboard,
-  ScrollText,
-  ChartColumn,
-  MoreHorizontal,
+  Command,
+  Inbox,
+  ListTodo,
   Menu,
+  MessageSquare,
+  Monitor,
+  MoreHorizontal,
+  Plug,
   Plus,
+  ScrollText,
+  Search,
+  Settings2,
+  Sparkles,
+  Zap,
 } from 'lucide-react'
 import { PRODUCT_NAME } from '../lib/brand'
 import { cn } from '../lib/utils'
@@ -41,7 +37,9 @@ import { onAskAssistant } from '../lib/assistant'
 import { Dialog, DialogContent } from './ui/dialog'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
-import { Select } from './ui/select'
+import { CountBadge } from './count-badge'
+import { useInbox } from './page-tabs'
+import { WorkspaceSelect } from './workspace-select'
 import { ITERATIONS } from '../lib/features'
 
 interface NavEntry {
@@ -49,71 +47,37 @@ interface NavEntry {
   label: string
   icon: typeof Activity
   badge?: number
-  /** Something new, without saying how much. */
   dot?: boolean
+  /** Other pages it leads to, such as those behind its tabs. */
   also?: string[]
   onClick?: () => void
+  /** False under a workspace that is not the one shown, whose pages have the same address. */
+  current?: boolean
 }
 
-// current is false for a workspace other than the selected one: workspace
-// routes are shared, so only the selected workspace may show them as active.
-function NavItem({ to, label, icon: Icon, badge, onClick, also, current = true }: NavEntry & { current?: boolean }) {
-  const location = useLocation()
-  const globalScope = location.search.includes('scope=all')
-  // also lists sections shown as tabs of this item, e.g. groups under agents.
-  const alias = also?.some((prefix) => location.pathname === prefix || location.pathname.startsWith(prefix + '/')) ?? false
+function NavItem({ to, label, icon: Icon, badge, dot, also = [], onClick, current = true }: NavEntry) {
+  const { pathname } = useLocation()
+  const active = current && [to, ...also].some((path) => pathname === path || pathname.startsWith(path + '/'))
   return (
-    <NavLink
+    <Link
       to={to}
       onClick={onClick}
-      className={({ isActive }) =>
-        cn(
-          'flex h-8 items-center gap-2 rounded-md px-2 text-base text-muted transition-colors',
-          (isActive || alias) && !globalScope && current ? 'bg-panel2 text-fg' : 'hover:bg-panel2/60 hover:text-fg',
-        )
-      }
-    >
-      <Icon className="h-4 w-4" />
-      {label}
-      {badge !== undefined && badge > 0 && (
-        <span className="ml-auto rounded-full bg-fg px-1.5 text-xs font-medium leading-4 text-bg">
-          {badge > 99 ? '99+' : badge}
-        </span>
-      )}
-    </NavLink>
-  )
-}
-
-function GlobalItem({ to, label, icon: Icon, badge, dot, also }: NavEntry) {
-  const location = useLocation()
-  const [path, query] = to.split('?')
-  const alias = also?.includes(location.pathname) ?? false
-  const active =
-    (location.pathname === path || alias) &&
-    (alias || (query ? location.search === `?${query}` : location.search === ''))
-  return (
-    <NavLink
-      to={to}
+      aria-current={active ? 'page' : undefined}
       className={cn(
-        'flex h-8 items-center gap-2 rounded-md px-2 text-base text-muted transition-colors',
-        active ? 'bg-panel2 text-fg' : 'hover:bg-panel2/60 hover:text-fg',
+        'flex h-8 items-center gap-2 rounded-md px-2 text-base transition-colors',
+        active ? 'bg-panel2 text-fg' : 'text-muted hover:bg-panel2/60 hover:text-fg',
       )}
     >
       <Icon className="h-4 w-4" />
-      {label}
-      {badge !== undefined && badge > 0 && (
-        <span className="ml-auto rounded-full bg-fg px-1.5 text-xs font-medium leading-4 text-bg">
-          {badge > 99 ? '99+' : badge}
-        </span>
-      )}
-      {dot && <span className="ml-auto mr-1.5 h-1.5 w-1.5 rounded-full bg-fg" />}
-    </NavLink>
+      <span className="min-w-0 flex-1 truncate">{label}</span>
+      <CountBadge count={badge} dot={dot} />
+    </Link>
   )
 }
 
 function WorkspaceMenu({ id }: { id: string }) {
   const { t } = useI18n()
-  const { setWorkspaceId } = useWorkspace()
+  const { setScope } = useWorkspace()
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
 
@@ -142,7 +106,7 @@ function WorkspaceMenu({ id }: { id: string }) {
             to={`/workspaces/${id}/settings`}
             onClick={() => {
               setOpen(false)
-              setWorkspaceId(id)
+              setScope(id)
             }}
             className="flex h-8 items-center gap-2 rounded px-2 text-sm text-muted hover:bg-panel2 hover:text-fg"
           >
@@ -155,172 +119,52 @@ function WorkspaceMenu({ id }: { id: string }) {
   )
 }
 
-function SidebarSection({
-  id,
-  title,
-  defaultOpen = false,
-  children,
-}: {
-  id: string
-  title: string
-  defaultOpen?: boolean
-  children: ReactNode
-}) {
+/**
+ * The list mode's workspaces: each folds open to its own pages, and going to
+ * one shows that workspace. All of them together come first.
+ */
+function WorkspaceGroups({ pages }: { pages: NavEntry[] }) {
   const { t } = useI18n()
-  const openKey = `tandemesh.sidebar.${id}.open`
-  const pinKey = `tandemesh.sidebar.${id}.pinned`
-  const [open, setOpen] = useState(() => {
-    const stored = window.localStorage.getItem(openKey)
-    return stored === null ? defaultOpen : stored === '1'
-  })
-  const [pinned, setPinned] = useState(() => window.localStorage.getItem(pinKey) === '1')
-  const visible = pinned || open
-
-  const toggleOpen = () => {
-    if (pinned) return
-    const next = !open
-    setOpen(next)
-    window.localStorage.setItem(openKey, next ? '1' : '0')
-  }
-  const togglePinned = () => {
-    const next = !pinned
-    setPinned(next)
-    window.localStorage.setItem(pinKey, next ? '1' : '0')
-    if (next) {
-      setOpen(true)
-      window.localStorage.setItem(openKey, '1')
-    }
-  }
-
+  const { scope, setScope, workspaces } = useWorkspace()
+  const [toggled, setToggled] = useState<Record<string, boolean>>({})
+  const groups = [...(workspaces.length > 1 ? [{ id: 'all', name: t('shell.allWorkspaces') }] : []), ...workspaces]
   return (
     <div className="flex flex-col gap-0.5">
-      <div className="group flex h-6 items-center gap-1 px-2">
-        <button
-          type="button"
-          onClick={toggleOpen}
-          disabled={pinned}
-          className="flex min-w-0 flex-1 items-center gap-1 text-left text-xs uppercase tracking-wider text-dim hover:text-fg disabled:cursor-default"
-        >
-          {visible ? <ChevronDown className="h-3 w-3 shrink-0" /> : <ChevronRight className="h-3 w-3 shrink-0" />}
-          <span className="truncate">{title}</span>
-        </button>
-        <button
-          type="button"
-          onClick={togglePinned}
-          title={pinned ? t('shell.unpinSection') : t('shell.pinSection')}
-          aria-label={pinned ? t('shell.unpinSection') : t('shell.pinSection')}
-          className={cn('shrink-0 text-dim hover:text-fg', pinned && 'text-fg')}
-        >
-          {pinned ? <Pin className="h-3 w-3" /> : <PinOff className="h-3 w-3" />}
-        </button>
-      </div>
-      {visible && <div className="flex flex-col gap-0.5">{children}</div>}
-    </div>
-  )
-}
-
-function PinnableNavList({
-  id,
-  items,
-  defaultPinned,
-  onNavigate,
-  upward = false,
-  current = true,
-}: {
-  id: string
-  items: NavEntry[]
-  defaultPinned: string[]
-  onNavigate?: () => void
-  upward?: boolean
-  current?: boolean
-}) {
-  const { t } = useI18n()
-  const storageKey = `tandemesh.sidebar.pinned.${id}`
-  const [pinned, setPinned] = useState<string[]>(() => {
-    try {
-      const stored = window.localStorage.getItem(storageKey)
-      if (stored) return JSON.parse(stored) as string[]
-    } catch {
-      // ignore malformed storage
-    }
-    return defaultPinned
-  })
-  const [open, setOpen] = useState(false)
-  const menuRef = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!open) return
-    const onDown = (event: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(event.target as Node)) setOpen(false)
-    }
-    document.addEventListener('mousedown', onDown)
-    return () => document.removeEventListener('mousedown', onDown)
-  }, [open])
-  const visible = items.filter((item) => pinned.includes(item.to))
-  const hidden = items.filter((item) => !pinned.includes(item.to))
-
-  const togglePinned = (to: string) => {
-    const next = pinned.includes(to) ? pinned.filter((entry) => entry !== to) : [...pinned, to]
-    setPinned(next)
-    window.localStorage.setItem(storageKey, JSON.stringify(next))
-  }
-
-  if (items.length === 0) return null
-
-  return (
-    <div className="relative flex flex-col gap-0.5">
-      {visible.map((item) => (
-        <NavItem key={item.to} {...item} onClick={onNavigate} current={current} />
-      ))}
-      {hidden.length > 0 && (
-        <div ref={menuRef} className="relative">
-          <button
-            type="button"
-            onClick={() => setOpen((value) => !value)}
-            className="flex h-7 w-full items-center gap-2 rounded-md px-2 text-base text-muted hover:bg-panel2/50 hover:text-fg"
-          >
-            <MoreHorizontal className="h-3.5 w-3.5 shrink-0" />
-            <span>{t('shell.more')}</span>
-            <span className="ml-auto text-xs text-dim">{hidden.length}</span>
-          </button>
-          {open && (
-            <div
-              className={cn(
-                'absolute left-0 z-40 w-[230px] rounded-lg border border-line bg-panel p-1.5 shadow-lg',
-                upward ? 'bottom-full mb-1' : 'top-full mt-1',
-              )}
-            >
-              {items.map((item) => {
-                const Icon = item.icon
-                const isPinned = pinned.includes(item.to)
-                return (
-                  <div key={item.to} className="flex items-center gap-1 rounded-md px-1 hover:bg-panel2/70">
-                    <Link
-                      to={item.to}
-                      onClick={() => {
-                        setOpen(false)
-                        onNavigate?.()
-                      }}
-                      className="flex min-w-0 flex-1 items-center gap-2 py-1.5 text-left text-sm text-fg/85"
-                    >
-                      <Icon className="h-3.5 w-3.5 shrink-0 text-muted" />
-                      <span className="truncate">{item.label}</span>
-                    </Link>
-                    <button
-                      type="button"
-                      title={isPinned ? t('shell.unpinItem') : t('shell.pinItem')}
-                      aria-label={isPinned ? t('shell.unpinItem') : t('shell.pinItem')}
-                      onClick={() => togglePinned(item.to)}
-                      className={cn('shrink-0 p-1 text-dim hover:text-fg', isPinned && 'text-fg')}
-                    >
-                      {isPinned ? <Pin className="h-3 w-3" /> : <PinOff className="h-3 w-3" />}
-                    </button>
-                  </div>
-                )
-              })}
+      {groups.map(({ id, name }) => {
+        const current = id === scope
+        const open = toggled[id] ?? current
+        const Chevron = open ? ChevronDown : ChevronRight
+        return (
+          <div key={id}>
+            <div className="flex items-center gap-0.5">
+              <button
+                aria-expanded={open}
+                onClick={() => {
+                  // The one shown stays open when another is chosen.
+                  setToggled((before) => ({ ...before, [scope]: before[scope] ?? true, [id]: !open }))
+                  if (!open) setScope(id)
+                }}
+                className={cn(
+                  'flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left text-base',
+                  current ? 'text-fg' : 'text-muted hover:bg-panel2/60 hover:text-fg',
+                )}
+              >
+                <Chevron className="h-4 w-4 shrink-0" />
+                <span className="truncate">{name}</span>
+              </button>
+              {id !== 'all' && <WorkspaceMenu id={id} />}
             </div>
-          )}
-        </div>
-      )}
+            {open && (
+              <div className="ml-4 flex flex-col gap-0.5 border-l border-line2 pl-1.5">
+                {pages
+                  // Automations belong to one workspace each.
+                  .filter((page) => id !== 'all' || page.to !== '/automations')
+                  .map((page) => <NavItem key={page.to} {...page} current={current} onClick={() => setScope(id)} />)}
+              </div>
+            )}
+          </div>
+        )
+      })}
     </div>
   )
 }
@@ -329,6 +173,7 @@ export default function Layout() {
   const location = useLocation()
   const popout = new URLSearchParams(location.search).get('popout') === '1'
   const {
+    setScope,
     workspaceId,
     setWorkspaceId,
     workspaces,
@@ -351,27 +196,19 @@ export default function Layout() {
   )
   const [createOpen, setCreateOpen] = useState(false)
   const [newWorkspaceName, setNewWorkspaceName] = useState('')
-  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({})
   const createWorkspace = useMutation({
     mutationFn: () => api.createWorkspace({ name: newWorkspaceName.trim() }),
     onSuccess: (workspace) => {
       void qc.invalidateQueries({ queryKey: ['workspaces'] })
-      setWorkspaceId(workspace.id)
+      setScope(workspace.id)
       setCreateOpen(false)
       setNewWorkspaceName('')
     },
   })
   const [mobileNav, setMobileNav] = useState(false)
   useEffect(() => {
-    setOpenGroups((prev) => ({ ...prev, [workspaceId]: true }))
-  }, [workspaceId])
-  useEffect(() => {
     setMobileNav(false)
   }, [location.pathname])
-  const toggleGroup = (id: string) => {
-    setOpenGroups((prev) => ({ ...prev, [id]: !(prev[id] ?? id === workspaceId) }))
-  }
-
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -397,29 +234,8 @@ export default function Layout() {
     return () => window.removeEventListener('keydown', onKey)
   }, [navigate])
 
-  // Counts what My tasks opens on: the tasks assigned to you.
-  const { data: me } = useQuery({ queryKey: ['me'], queryFn: () => api.me() })
-  const myName = me?.name || 'me'
-  const { data: inboxCounts } = useQuery({
-    queryKey: ['inbox-tasks', 'all', 'counts', myName],
-    queryFn: () => api.inboxCounts('all', myName),
-    refetchInterval: 30000,
-  })
-  const unreadAll = inboxCounts?.unread ?? 0
-  const { data: attention } = useQuery({
-    queryKey: ['attention', 'all', 'mine'],
-    queryFn: () => api.attention('all', true),
-    refetchIntervalInBackground: true,
-    refetchInterval: 15000,
-  })
-  useWorkAlerts(attention?.items)
-  const needsYou = attention?.items.length ?? 0
-  const { data: notifications } = useQuery({
-    queryKey: ['notifications', 'all', 'unread'],
-    queryFn: () => api.notifications('all', { unread: true, limit: 1 }),
-    refetchInterval: 30000,
-  })
-  const unreadNotifications = Boolean(notifications?.notifications.length)
+  const inbox = useInbox()
+  useWorkAlerts(inbox.attention)
   const { data: capabilities } = useQuery({ queryKey: ['capabilities'], queryFn: api.capabilities })
   const { data: desktopUpdate } = useQuery({
     queryKey: ['desktop-update'],
@@ -430,12 +246,36 @@ export default function Layout() {
     refetchInterval: 6 * 60 * 60 * 1000,
   })
 
-  const globalNav: NavEntry[] = [
+  const listed = workspaceMode === 'list'
+  const inboxEntry: NavEntry = {
+    // Opens where something waits; decisions first.
+    to: inbox.needsYou === 0 && inbox.unreadTasks > 0 ? '/inbox' : '/needs-you',
+    label: t('nav.inbox'),
+    icon: Inbox,
+    badge: inbox.needsYou + inbox.unreadTasks,
+    dot: inbox.news,
+    also: ['/needs-you', '/inbox', '/my-tasks', '/notifications'],
+  }
+  const tasks: NavEntry = { to: '/tasks', label: t('nav.tasks'), icon: ListTodo }
+  const personal: NavEntry[] = [
+    inboxEntry,
+    // In the list, tasks are under their workspace.
+    ...(listed ? [] : [tasks]),
+    { to: '/conversations', label: t('nav.direct'), icon: MessageSquare },
+    { to: '/assistant', label: t('nav.assistant'), icon: Sparkles },
+  ]
+  const work: NavEntry[] = [
+    { to: '/agents', label: t('nav.agents'), icon: Bot, also: ['/groups', '/dashboard', '/sessions', '/session-history'] },
+    ...(ITERATIONS ? [{ to: '/iterations', label: t('nav.iterations'), icon: CalendarClock }] : []),
+    { to: '/automations', label: t('nav.automations'), icon: Zap },
+    { to: '/runs', label: t('nav.runsAndUsage'), icon: Activity, also: ['/usage'] },
+  ]
+  const system: NavEntry[] = [
     { to: '/machines', label: t('nav.machines'), icon: Monitor },
-    { to: '/skills', label: t('nav.skills'), icon: Sparkles },
+    { to: '/skills', label: t('nav.skills'), icon: BookOpen },
     { to: '/providers', label: t('nav.providers'), icon: Plug },
-    { to: '/audit', label: t('nav.audit'), icon: ScrollText },
-    { to: '/settings', label: t('nav.settings'), icon: Settings2 },
+    ...(capabilities?.profile === 'public' ? [{ to: '/audit', label: t('nav.audit'), icon: ScrollText }] : []),
+    { to: '/settings', label: t('nav.settings'), icon: Settings2, also: ['/workspace', '/workspaces'] },
   ]
 
   if (popout) {
@@ -467,7 +307,7 @@ export default function Layout() {
       />
       <aside
         className={cn(
-          'fixed inset-y-0 left-0 z-50 flex w-[236px] shrink-0 flex-col overflow-y-auto border-r border-line bg-panel transition-transform md:static md:z-auto md:translate-x-0',
+          'fixed inset-y-0 left-0 z-50 flex w-[236px] shrink-0 flex-col border-r border-line bg-panel transition-transform md:static md:z-auto md:translate-x-0',
           mobileNav ? 'translate-x-0' : '-translate-x-full',
         )}
       >
@@ -478,68 +318,10 @@ export default function Layout() {
           <span className="truncate text-base font-semibold tracking-tight">{PRODUCT_NAME}</span>
         </div>
 
-        <div className="flex flex-col gap-1.5 px-3 pb-1">
-          <div className="mt-1 flex flex-col gap-0.5">
-            <div className="px-2 text-xs uppercase tracking-wider text-dim">
-              {t('shell.personal')}
-            </div>
-            <GlobalItem
-              to="/inbox"
-              label={t('nav.myWork')}
-              icon={Inbox}
-              badge={unreadAll}
-              also={['/my-tasks']}
-            />
-            <GlobalItem
-              to="/runs?scope=all&filter=attention"
-              label={t('nav.needsYou')}
-              icon={BellRing}
-              badge={needsYou}
-            />
-            <GlobalItem
-              to="/notifications"
-              label={t('nav.notifications')}
-              icon={Bell}
-              dot={unreadNotifications}
-            />
-          </div>
-
-          <div className="mt-2 flex flex-col gap-0.5">
-            <div className="px-2 text-xs uppercase tracking-wider text-dim">
-              {t('shell.allWorkspaces')}
-            </div>
-            <GlobalItem to="/tasks?scope=all" label={t('nav.tasks')} icon={ListTodo} />
-            <GlobalItem to="/conversations" label={t('nav.direct')} icon={MessageSquare} />
-            <GlobalItem to="/assistant" label={t('nav.assistant')} icon={Sparkles} />
-            <PinnableNavList
-              id="globalMore"
-              defaultPinned={['/dashboard']}
-              items={[
-                { to: '/dashboard', label: t('nav.agentDashboard'), icon: LayoutDashboard },
-                { to: '/runs?scope=all', label: t('nav.runs'), icon: Activity },
-                { to: '/agents?scope=all', label: t('nav.agents'), icon: Bot },
-                { to: '/usage?scope=all', label: t('nav.usage'), icon: ChartColumn },
-              ]}
-            />
-          </div>
-
-          {/* The list below names every workspace already. */}
-          {workspaceMode === 'select' && (
-            <div className="mt-3 border-t border-line pt-2">
-              <div className="flex h-7 items-center gap-1 px-2">
-                <span className="min-w-0 flex-1 truncate text-xs uppercase tracking-wider text-dim">
-                  {workspaces.find((workspace) => workspace.id === workspaceId)?.name ?? t('shell.workspaces')}
-                </span>
-                <WorkspaceMenu id={workspaceId} />
-              </div>
-            </div>
-          )}
-
-          <div className={cn('flex items-center justify-between px-0.5 desktop-sidebar-hide', desktop && 'hidden')}>
-            <span className="text-xs uppercase tracking-wider text-dim">
-              {t('shell.workspaces')}
-            </span>
-            <div className="flex items-center gap-1">
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 py-3">
+          <div className={cn('mb-3 desktop-sidebar-hide', desktop && 'hidden')}>
+            <div className="mb-1 flex items-center justify-between px-0.5">
+              <span className="text-xs uppercase tracking-wider text-dim">{t('shell.workspaces')}</span>
               <button
                 title={t('shell.newWorkspace')}
                 aria-label={t('shell.newWorkspace')}
@@ -549,79 +331,20 @@ export default function Layout() {
                 <Plus className="h-3.5 w-3.5" />
               </button>
             </div>
+            {workspaceMode === 'select' && <div className="flex"><WorkspaceSelect /></div>}
           </div>
-
-          {workspaceMode === 'select' ? (
-            <div className="flex items-center gap-1 desktop-sidebar-hide">
-              <Select
-                size="sm"
-                className="min-w-0 flex-1 max-w-none"
-                value={workspaceId}
-                onChange={setWorkspaceId}
-                title={t('shell.workspaces')}
-              >
-                {workspaces.map((w) => (
-                  <option key={w.id} value={w.id}>
-                    {w.name}
-                  </option>
-                ))}
-              </Select>
-              <WorkspaceMenu id={workspaceId} />
-            </div>
-          ) : (
-            <div className="flex flex-col gap-0.5">
-              {workspaces.map((w) => {
-                const active = w.id === workspaceId
-                const open = openGroups[w.id] ?? active
-                return (
-                  <div key={w.id}>
-                    <div className="flex items-center gap-0.5">
-                      <button
-                        onClick={() => {
-                          toggleGroup(w.id)
-                          if (!open) setWorkspaceId(w.id)
-                        }}
-                        className={cn(
-                          'flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-md px-1 text-base',
-                          active ? 'bg-panel2 text-fg' : 'text-muted hover:bg-panel2/50 hover:text-fg',
-                        )}
-                      >
-                        {open ? (
-                          <ChevronDown className="h-3.5 w-3.5 shrink-0" />
-                        ) : (
-                          <ChevronRight className="h-3.5 w-3.5 shrink-0" />
-                        )}
-                        <span className="text-dim">·</span>
-                        <span className="truncate">{w.name}</span>
-                      </button>
-                      <WorkspaceMenu id={w.id} />
-                    </div>
-                    {open && (
-                      <div className="ml-3 border-l border-line2 pl-1">
-                        <WorkspaceNav current={active} onNavigate={() => setWorkspaceId(w.id)} />
-                      </div>
-                    )}
-                  </div>
-                )
-              })}
-            </div>
-          )}
-
+          <nav className="flex flex-col gap-0.5">
+            {personal.map((entry) => <NavItem key={entry.label} {...entry} />)}
+            <div className="my-2.5 border-t border-line" />
+            {listed ? <WorkspaceGroups pages={[tasks, ...work]} /> : work.map((entry) => <NavItem key={entry.label} {...entry} />)}
+          </nav>
         </div>
 
-        {workspaceMode === 'select' && (
-          <WorkspaceNav />
-        )}
-
-        <div className="mt-auto border-t border-line pt-2">
-          <div className="px-2">
-            <PinnableNavList
-              id="system"
-              upward
-              defaultPinned={['/machines', '/skills', '/settings']}
-              items={globalNav.filter((item) => item.to !== '/audit' || capabilities?.profile === 'public')}
-            />
-          </div>
+        {/* Always in reach, however long the list above. */}
+        <div className="shrink-0 border-t border-line pt-3">
+          <nav className="flex flex-col gap-0.5 px-3">
+            {system.map((entry) => <NavItem key={entry.label} {...entry} />)}
+          </nav>
           <div className="flex items-center gap-2 px-4 py-3 text-xs text-muted">
             <Command className="h-3.5 w-3.5" />
             <span>{__APP_VERSION__}</span>
@@ -688,28 +411,6 @@ export default function Layout() {
         </DialogContent>
       </Dialog>
       </div>
-    </div>
-  )
-}
-
-function WorkspaceNav({ onNavigate, current = true }: { onNavigate?: () => void; current?: boolean }) {
-  const { t } = useI18n()
-  return (
-    <div className="mt-1 flex flex-col gap-0.5 px-2">
-      <PinnableNavList
-        id="workspace"
-        defaultPinned={['/tasks', '/agents']}
-        onNavigate={onNavigate}
-        current={current}
-        items={[
-          { to: '/tasks', label: t('nav.tasks'), icon: ListTodo },
-          ...(ITERATIONS ? [{ to: '/iterations', label: t('nav.iterations'), icon: CalendarClock }] : []),
-          { to: '/agents', label: t('nav.agents'), icon: Bot, also: ['/groups'] },
-          { to: '/automations', label: t('nav.automations'), icon: Activity },
-          { to: '/usage', label: t('nav.usage'), icon: ChartColumn },
-          { to: '/runs', label: t('nav.runs'), icon: Activity },
-        ]}
-      />
     </div>
   )
 }

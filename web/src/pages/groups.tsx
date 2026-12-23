@@ -10,7 +10,7 @@ import { Input } from '../components/ui/input'
 import { Dialog, DialogContent, DialogTrigger } from '../components/ui/dialog'
 import { NewAgentDialog } from './agents'
 import { CharterEditor, charterToDisplay } from '../components/charter-editor'
-import { AgentTabs } from '../components/agent-tabs'
+import { AgentTabs } from '../components/page-tabs'
 import { GroupFlowEditor } from '../components/group-flow-editor'
 import { Select } from '../components/ui/select'
 import { confirmAction } from '../components/ui/ask'
@@ -21,10 +21,8 @@ import { AgentName, AgentSelect } from '../components/agent-name'
 const ROLES = ['lead', 'implementer', 'reviewer'] as const
 export default function GroupsPage() {
   const { t } = useI18n()
-  const { workspaceId, workspaces } = useWorkspace()
-  const [searchParams] = useSearchParams()
-  const all = searchParams.get('scope') === 'all'
-  const scope = all ? 'all' : workspaceId
+  const { scope, workspaceId, workspaces } = useWorkspace()
+  const all = scope === 'all'
   const qc = useQueryClient()
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
@@ -51,7 +49,7 @@ export default function GroupsPage() {
 
   return (
     <div className="px-6 py-5">
-      <AgentTabs all={all} />
+      <AgentTabs />
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-xl font-semibold tracking-tight">{t('page.groups')}</h1>
@@ -111,7 +109,7 @@ export default function GroupsPage() {
             group={group}
             workspace={all ? (workspaces.find((w) => w.id === group.workspaceId)?.name ?? group.workspaceId) : undefined}
             agentName={agentName}
-            onOpen={() => navigate(`/groups/${group.id}${all ? '?scope=all' : ''}`)}
+            onOpen={() => navigate(`/groups/${group.id}`)}
           />
         ))}
       </div>
@@ -160,19 +158,17 @@ export function GroupDetailPage() {
   const { t } = useI18n()
   const { id = '' } = useParams()
   const navigate = useNavigate()
-  const [searchParams] = useSearchParams()
-  const list = searchParams.get('scope') === 'all' ? '/groups?scope=all' : '/groups'
   const { data, isLoading } = useQuery({ queryKey: ['group', id], queryFn: () => api.group(id) })
   return (
     <div className="px-6 py-5">
       <div className="flex items-center gap-2">
-        <Link to={list} className="text-muted hover:text-fg" aria-label={t('common.back')}>
+        <Link to="/groups" className="text-muted hover:text-fg" aria-label={t('common.back')}>
           <ArrowLeft className="h-4 w-4" />
         </Link>
         <span className="text-sm text-muted">{t('page.groups')}</span>
       </div>
       {isLoading && <p className="mt-6 text-sm text-muted">{t('common.loading')}</p>}
-      {data && <GroupDetail key={data.group.id} group={data.group} onDeleted={() => navigate(list)} />}
+      {data && <GroupDetail key={data.group.id} group={data.group} onDeleted={() => navigate('/groups')} />}
     </div>
   )
 }

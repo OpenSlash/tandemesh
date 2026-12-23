@@ -6,6 +6,7 @@ import { api } from '../lib/api'
 import { useWorkspace } from '../lib/workspace'
 import { useI18n, formatDateTime } from '../lib/i18n'
 import { Button } from '../components/ui/button'
+import { InboxTabs } from '../components/page-tabs'
 import { usePagedList } from '../lib/use-paged'
 import { cn } from '../lib/utils'
 import { Select } from '../components/ui/select'
@@ -40,7 +41,8 @@ export default function NotificationsPage() {
   const hasUnread = items.some((item) => !item.readAt)
 
   return (
-    <div className="mx-auto max-w-[900px] px-6 py-5">
+    <div className="px-6 py-5">
+      <InboxTabs />
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-xl font-semibold tracking-tight">{t('nav.notifications')}</h1>

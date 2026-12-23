@@ -11,6 +11,8 @@ import { UsageTrend } from '../components/usage-trend'
 import { useI18n } from '../lib/i18n'
 import { ASSISTANT_ROLE } from '../components/assistant-panel'
 import { Select } from '../components/ui/select'
+import { useWorkspace } from '../lib/workspace'
+import { AgentTabs } from '../components/page-tabs'
 import { useAgentName } from '../lib/agent-label'
 import { AgentName, AgentSelect } from '../components/agent-name'
 
@@ -41,6 +43,7 @@ function age(iso: string) {
 
 export default function AgentDashboardPage() {
   const agentName = useAgentName()
+  const { scope } = useWorkspace()
   const { t } = useI18n()
   const [query, setQuery] = useState('')
   const [repoFilter, setRepoFilter] = useState('all')
@@ -50,13 +53,13 @@ export default function AgentDashboardPage() {
   // first two columns never lose a card to paging; finished and idle ones
   // page back from the most recent.
   const { data: activeSessions } = useQuery({
-    queryKey: ['sessions', 'all', 'active'],
-    queryFn: () => allPages((cursor) => api.sessions('all', undefined, undefined, undefined, { active: true, cursor, excludeRole: ASSISTANT_ROLE }).then((page) => ({ items: page.sessions, nextCursor: page.nextCursor }))),
+    queryKey: ['sessions', scope, 'active'],
+    queryFn: () => allPages((cursor) => api.sessions(scope, undefined, undefined, undefined, { active: true, cursor, excludeRole: ASSISTANT_ROLE }).then((page) => ({ items: page.sessions, nextCursor: page.nextCursor }))),
     refetchInterval: 4000,
   })
   const recent = usePagedList(
-    ['sessions', 'all', 'recent'],
-    (cursor) => api.sessions('all', undefined, undefined, undefined, { cursor, excludeRole: ASSISTANT_ROLE }).then((page) => ({ items: page.sessions, nextCursor: page.nextCursor })),
+    ['sessions', scope, 'recent'],
+    (cursor) => api.sessions(scope, undefined, undefined, undefined, { cursor, excludeRole: ASSISTANT_ROLE }).then((page) => ({ items: page.sessions, nextCursor: page.nextCursor })),
     { refetchInterval: 4000 },
   )
   const isLoading = recent.isLoading
@@ -66,8 +69,8 @@ export default function AgentDashboardPage() {
     refetchInterval: 4000,
   })
   const { data: usage } = useQuery({
-    queryKey: ['usage', 'all', 14],
-    queryFn: () => api.usage('all', 14),
+    queryKey: ['usage', scope, 14],
+    queryFn: () => api.usage(scope, 14),
     refetchInterval: 30000,
   })
   const sessions = useMemo(() => {
@@ -99,7 +102,8 @@ export default function AgentDashboardPage() {
     })
 
   return (
-    <div className="flex h-full min-h-0 flex-col p-4">
+    <div className="flex h-full min-h-0 flex-col px-6 py-5">
+      <AgentTabs />
       <div className="flex items-end justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold tracking-tight">{t('dashboard.title')}</h1>
@@ -180,7 +184,7 @@ export default function AgentDashboardPage() {
                   {items.map((session) => (
                     <Link
                       key={session.id}
-                      to={`/sessions?scope=all&session=${session.id}`}
+                      to={`/sessions/${session.id}`}
                       className={cn(
                         'mb-2 block rounded-md border border-line bg-panel px-2.5 py-2 hover:border-line2',
                         column.id === 'needs' && 'border-warn/30 bg-warn/5',

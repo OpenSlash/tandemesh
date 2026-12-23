@@ -10,7 +10,7 @@ import { Input } from '../components/ui/input'
 import { Dialog, DialogContent, DialogTrigger } from '../components/ui/dialog'
 import { AgentIcon, registryIdsByBackend, runtimeNamesById } from '../components/agent-icon'
 import { OsIcon, StatusDot } from '../components/host-select'
-import { AgentTabs } from '../components/agent-tabs'
+import { AgentTabs } from '../components/page-tabs'
 import { isLocalHost } from '../lib/hosts'
 import { readyBackends, runtimeReady } from '../lib/runtimes'
 import { Picker, Select } from '../components/ui/select'
@@ -32,9 +32,8 @@ export default function AgentsPage() {
   const { t } = useI18n()
   const qc = useQueryClient()
   const navigate = useNavigate()
-  const { workspaceId, workspaces } = useWorkspace()
+  const { scope, workspaceId, workspaces } = useWorkspace()
   const [searchParams] = useSearchParams()
-  const scope = searchParams.get('scope') === 'all' ? 'all' : workspaceId
   const { data, isLoading, error } = useQuery({
     queryKey: ['agents', scope],
     queryFn: () => api.agents(scope),
@@ -99,7 +98,7 @@ export default function AgentsPage() {
 
   return (
     <div className="px-6 py-5">
-      <AgentTabs all={scope === 'all'} />
+      <AgentTabs />
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-xl font-semibold tracking-tight">{t('page.agents')}</h1>

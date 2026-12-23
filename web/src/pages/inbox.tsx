@@ -8,15 +8,10 @@ import { useWorkspace } from '../lib/workspace'
 import { cn, compactId, shortWorkId } from '../lib/utils'
 import { WorkspaceFilter } from '../components/workspace-filter'
 import { Ago } from '../components/ago'
-import { MyWorkTabs } from '../components/my-work-tabs'
+import { MyTaskTabs, TRIAGE_TABS } from '../components/my-task-tabs'
+import { InboxTabs } from '../components/page-tabs'
 import { usePagedList } from '../lib/use-paged'
 import { Checkbox } from '../components/ui/checkbox'
-
-const TABS = [
-  { value: 'inbox', labelKey: 'inbox.tabInbox' },
-  { value: 'later', labelKey: 'inbox.tabLater' },
-  { value: 'cleared', labelKey: 'inbox.tabCleared' },
-]
 
 export default function InboxPage() {
   const { t } = useI18n()
@@ -24,7 +19,7 @@ export default function InboxPage() {
   const [searchParams] = useSearchParams()
   const scope = searchParams.get('workspace') || 'all'
   const qc = useQueryClient()
-  const [tab, setTab] = useState('inbox')
+  const tab = TRIAGE_TABS.find((entry) => entry.value === searchParams.get('tab'))?.value ?? 'inbox'
   const [onlyMine, setOnlyMine] = useState(true)
 
   const { data: me } = useQuery({ queryKey: ['me'], queryFn: () => api.me() })
@@ -42,7 +37,7 @@ export default function InboxPage() {
     refetchInterval: 30000,
   })
   const count = (state: string) => counts?.counts[state as 'inbox' | 'later' | 'cleared'] ?? 0
-  const currentTab = TABS.find((entry) => entry.value === tab)
+  const currentTab = TRIAGE_TABS.find((entry) => entry.value === tab)
   const workspaceName = workspaces.find((workspace) => workspace.id === scope)?.name
   // Across workspaces, each row says whose task it is.
   const rowWorkspace = (id: string) =>
@@ -77,11 +72,11 @@ export default function InboxPage() {
   const batchButton = 'inline-flex h-7 items-center gap-1 rounded-md border border-line px-2 text-xs text-muted hover:text-fg disabled:opacity-40'
 
   return (
-    <div className="mx-auto max-w-[1180px] px-6 py-5">
-      <MyWorkTabs current="inbox" />
+    <div className="px-6 py-5">
+      <InboxTabs />
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight">{t('page.inbox')}</h1>
+          <h1 className="text-xl font-semibold tracking-tight">{t('nav.myWork')}</h1>
           <p className="mt-0.5 text-sm text-muted">
             {scope === 'all'
               ? t('inbox.subtitle')
@@ -105,23 +100,7 @@ export default function InboxPage() {
         </div>
       </div>
 
-      <div className="mt-4 flex items-center gap-4 border-b border-line">
-        {TABS.map((entry) => (
-          <button
-            key={entry.value}
-            onClick={() => setTab(entry.value)}
-            className={cn(
-              '-mb-px flex items-center gap-1.5 border-b-2 px-0.5 pb-2 text-sm',
-              tab === entry.value
-                ? 'border-accent2 text-fg'
-                : 'border-transparent text-muted hover:text-fg',
-            )}
-          >
-            {t(entry.labelKey)}
-            <span className="rounded bg-panel2 px-1 text-xs text-muted">{count(entry.value)}</span>
-          </button>
-        ))}
-      </div>
+      <MyTaskTabs current={tab} count={count} />
 
       {items.length > 0 && (
         <div className="mt-2 flex flex-wrap items-center gap-2 px-1 py-1.5">
