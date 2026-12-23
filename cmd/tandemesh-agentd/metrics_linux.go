@@ -28,10 +28,7 @@ func collectMetrics(dataDir string) *domain.MachineMetrics {
 		metrics.MemoryTotal = total
 		metrics.MemoryUsed = total - available
 	}
-	path := dataDir
-	if path == "" {
-		path = "."
-	}
+	path := existingDir(dataDir)
 	var stat syscall.Statfs_t
 	if err := syscall.Statfs(path, &stat); err == nil {
 		metrics.DiskTotal = stat.Blocks * uint64(stat.Bsize)
