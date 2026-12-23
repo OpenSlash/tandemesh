@@ -67,7 +67,7 @@ func mergeTranscript(raw []*domain.SessionMessage) []sessionMessage {
 	out := make([]sessionMessage, 0, len(raw))
 	for _, msg := range raw {
 		block := sessionMessage{
-			ID: msg.ID, RunID: msg.RunID, Role: msg.Role, Kind: msg.Kind, Text: msg.Text, TS: msg.CreatedAt.UnixMilli(),
+			ID: msg.ID, RunID: msg.RunID, Role: msg.Role, Kind: msg.Kind, Text: msg.Text, ToolCallID: msg.ToolCallID, TS: msg.CreatedAt.UnixMilli(),
 		}
 		if n := len(out); n > 0 && mergeable(out[n-1], block) {
 			out[n-1].Text += block.Text

@@ -122,3 +122,55 @@ func TestToolResultsKeepOnlyHowTheToolEnded(t *testing.T) {
 		}
 	}
 }
+
+func TestToolCallsAndPlansReachTheSessionTranscript(t *testing.T) {
+	ts, st := newTestServerWithStore(t)
+	ctx := t.Context()
+	sess, err := st.CreateAgentSession(ctx, &domain.AgentSession{WorkspaceID: "ws_default", AgentID: "codex", Mode: "chat"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := &domain.Run{WorkspaceID: "ws_default", SessionID: sess.ID, Prompt: "go"}
+	if err := st.CreateRun(ctx, run); err != nil {
+		t.Fatal(err)
+	}
+	srv := &Server{store: st}
+	record := func(kind string, payload map[string]any) {
+		srv.recordSessionEvent(ctx, run.ID, &domain.Event{Type: kind, Payload: payload})
+	}
+	record("tool.call", map[string]any{"name": "slow", "toolCallId": "a"})
+	record("tool.call", map[string]any{"name": "fast", "toolCallId": "b"})
+	record("tool.result", map[string]any{"status": "completed", "output": "2", "toolCallId": "b"})
+	record("tool.result", map[string]any{"status": "failed", "output": "1", "toolCallId": "a"})
+	record("agent.plan", map[string]any{})
+	record("agent.plan", map[string]any{"steps": []any{
+		map[string]any{"text": "Read\nthe code", "status": "completed"},
+		map[string]any{"text": "Fix it", "status": "in_progress"},
+		map[string]any{"text": "Test it", "status": "pending"},
+	}})
+
+	resp, err := http.Get(ts.URL + "/api/v1/sessions/" + sess.ID + "/messages")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var out transcriptResponse
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		t.Fatal(err)
+	}
+	want := []struct{ kind, id, text string }{
+		{"tool", "a", "slow"},
+		{"tool", "b", "fast"},
+		{"result", "b", "completed: 2"},
+		{"result", "a", "failed: 1"},
+		{"plan", "", "- [x] Read the code\n- [-] Fix it\n- [ ] Test it"},
+	}
+	if len(out.Messages) != len(want) {
+		t.Fatalf("messages = %+v", out.Messages)
+	}
+	for i, w := range want {
+		if m := out.Messages[i]; m.Kind != w.kind || m.ToolCallID != w.id || m.Text != w.text {
+			t.Errorf("message %d = %+v, want %+v", i, m, w)
+		}
+	}
+}

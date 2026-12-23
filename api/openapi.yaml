@@ -1874,7 +1874,11 @@ paths:
         the before cursor. Streamed chunks of one reply come back merged into
         one message whose id is its first chunk's. before pages further back
         (empty at the start); cursor is the newest stored message id, for
-        /events?after=, and is set only on the newest page.
+        /events?after=, and is set only on the newest page. A tool message and
+        the result that answers it share a toolCallId; messages recorded
+        before it was kept have none. A plan message is the agent's whole plan
+        as a Markdown checklist ("[-]" marks a step under way) and replaces
+        the earlier plan of the same run.
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
         - { name: before, in: query, schema: { type: string } }
@@ -1887,7 +1891,18 @@ paths:
               schema:
                 type: object
                 properties:
-                  messages: { type: array, items: { type: object } }
+                  messages:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string }
+                        runId: { type: string }
+                        role: { type: string }
+                        kind: { type: string, description: "text, message, message.chunk, thought, tool, result, plan, status, error, ..." }
+                        text: { type: string }
+                        toolCallId: { type: string }
+                        ts: { type: integer, format: int64 }
                   before: { type: string }
                   cursor: { type: string }
   /api/v1/sessions/{id}/events:

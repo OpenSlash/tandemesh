@@ -350,7 +350,9 @@ type sessionMessage struct {
 	Role  string `json:"role"`
 	Kind  string `json:"kind"`
 	Text  string `json:"text"`
-	TS    int64  `json:"ts"`
+	// ToolCallID pairs a tool with its result; empty on older messages.
+	ToolCallID string `json:"toolCallId,omitempty"`
+	TS         int64  `json:"ts"`
 }
 
 func (s *Server) recordSessionEvent(ctx context.Context, runID string, ev *domain.Event) {
@@ -381,7 +383,7 @@ func (s *Server) recordSessionEvent(ctx context.Context, runID string, ev *domai
 		role = "system"
 	}
 	if _, err := s.store.AppendSessionMessage(ctx, &domain.SessionMessage{
-		SessionID: run.SessionID, RunID: runID, Role: role, Kind: block.Kind, Text: block.Text,
+		SessionID: run.SessionID, RunID: runID, Role: role, Kind: block.Kind, Text: block.Text, ToolCallID: block.ToolCallID,
 	}); err != nil {
 		s.log.Warn("append session message", "run", runID, "err", err)
 	}
@@ -474,7 +476,7 @@ func (s *Server) streamSessionEvents(w http.ResponseWriter, r *http.Request) {
 				}
 				for _, msg := range messages {
 					raw, _ := json.Marshal(sessionMessage{
-						ID: msg.ID, RunID: msg.RunID, Role: msg.Role, Kind: msg.Kind, Text: msg.Text, TS: msg.CreatedAt.UnixMilli(),
+						ID: msg.ID, RunID: msg.RunID, Role: msg.Role, Kind: msg.Kind, Text: msg.Text, ToolCallID: msg.ToolCallID, TS: msg.CreatedAt.UnixMilli(),
 					})
 					fmt.Fprintf(w, "id: %s\ndata: %s\n\n", msg.ID, raw)
 					after = msg.ID
@@ -546,7 +548,7 @@ func (s *Server) sessionMessages(w http.ResponseWriter, r *http.Request) {
 			if block.Text == "" {
 				continue
 			}
-			out = append(out, sessionMessage{RunID: run.ID, Role: role, Kind: block.Kind, Text: block.Text, TS: block.TS})
+			out = append(out, sessionMessage{RunID: run.ID, Role: role, Kind: block.Kind, Text: block.Text, ToolCallID: block.ToolCallID, TS: block.TS})
 		}
 		if run.ErrorMessage != "" {
 			out = append(out, sessionMessage{RunID: run.ID, Role: "system", Kind: "error", Text: fmt.Sprintf("%s: %s", run.ErrorCode, run.ErrorMessage), TS: time.Now().UnixMilli()})

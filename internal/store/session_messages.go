@@ -18,9 +18,9 @@ func (s *Store) AppendSessionMessage(ctx context.Context, msg *domain.SessionMes
 		msg.CreatedAt = time.Now().UTC()
 	}
 	_, err := s.db.ExecContext(ctx, `INSERT INTO session_messages
-		(id, session_id, run_id, role, kind, text, created_at_ms)
-		VALUES (?,?,?,?,?,?,?)`,
-		msg.ID, msg.SessionID, msg.RunID, msg.Role, msg.Kind, msg.Text, ms(msg.CreatedAt))
+		(id, session_id, run_id, role, kind, text, tool_call_id, created_at_ms)
+		VALUES (?,?,?,?,?,?,?,?)`,
+		msg.ID, msg.SessionID, msg.RunID, msg.Role, msg.Kind, msg.Text, msg.ToolCallID, ms(msg.CreatedAt))
 	if err != nil {
 		return nil, err
 	}
@@ -32,7 +32,7 @@ func (s *Store) ListSessionMessagesAfter(ctx context.Context, sessionID, after s
 	if limit <= 0 || limit > 500 {
 		limit = 200
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT id, session_id, run_id, role, kind, text, created_at_ms
+	rows, err := s.db.QueryContext(ctx, `SELECT id, session_id, run_id, role, kind, text, tool_call_id, created_at_ms
 		FROM session_messages WHERE session_id = ? AND id > ? ORDER BY id ASC LIMIT ?`, sessionID, after, limit)
 	if err != nil {
 		return nil, err
@@ -42,7 +42,7 @@ func (s *Store) ListSessionMessagesAfter(ctx context.Context, sessionID, after s
 	for rows.Next() {
 		var msg domain.SessionMessage
 		var created int64
-		if err := rows.Scan(&msg.ID, &msg.SessionID, &msg.RunID, &msg.Role, &msg.Kind, &msg.Text, &created); err != nil {
+		if err := rows.Scan(&msg.ID, &msg.SessionID, &msg.RunID, &msg.Role, &msg.Kind, &msg.Text, &msg.ToolCallID, &created); err != nil {
 			return nil, err
 		}
 		msg.CreatedAt = fromMS(created)
@@ -69,11 +69,11 @@ func (s *Store) ListSessionMessagesBefore(ctx context.Context, sessionID, before
 	if limit <= 0 || limit > 5000 {
 		limit = 2000
 	}
-	query := `SELECT id, session_id, run_id, role, kind, text, created_at_ms
+	query := `SELECT id, session_id, run_id, role, kind, text, tool_call_id, created_at_ms
 		FROM session_messages WHERE session_id = ? ORDER BY id DESC LIMIT ?`
 	args := []any{sessionID, limit}
 	if before != "" {
-		query = `SELECT id, session_id, run_id, role, kind, text, created_at_ms
+		query = `SELECT id, session_id, run_id, role, kind, text, tool_call_id, created_at_ms
 		FROM session_messages WHERE session_id = ? AND id < ? ORDER BY id DESC LIMIT ?`
 		args = []any{sessionID, before, limit}
 	}
@@ -86,7 +86,7 @@ func (s *Store) ListSessionMessagesBefore(ctx context.Context, sessionID, before
 	for rows.Next() {
 		var msg domain.SessionMessage
 		var created int64
-		if err := rows.Scan(&msg.ID, &msg.SessionID, &msg.RunID, &msg.Role, &msg.Kind, &msg.Text, &created); err != nil {
+		if err := rows.Scan(&msg.ID, &msg.SessionID, &msg.RunID, &msg.Role, &msg.Kind, &msg.Text, &msg.ToolCallID, &created); err != nil {
 			return nil, err
 		}
 		msg.CreatedAt = fromMS(created)
