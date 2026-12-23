@@ -45,9 +45,11 @@ Most agents also need you to sign in once in their own CLI (for example run `cla
 
 1. **Agents → New agent:** pick a runtime that is ready, give it a name and optional
    instructions.
-2. **Tasks:** create a task, or connect a tracker under **Integrations** to see its issues.
-3. Assign the task to your agent. The run appears on the task with its live output, and asks
-   you before sensitive tool calls when approvals are on.
+2. **Tasks → New task:** describe the work, choose your agent under **Who does it**, then
+   **Create and start**. Or connect a tracker under **Integrations** to see its issues, and
+   assign one to your agent.
+3. The run appears on the task with its live output, and asks you before sensitive tool calls
+   when approvals are on.
 4. The task's **Activity** keeps everything in one timeline: what the agents did and answered,
    and comments made in Tandemesh or on the task's platform. Switch between oldest and newest
    first at its top. A comment stays in Tandemesh. Type `@` and pick an agent to have it act on
