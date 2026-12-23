@@ -23,7 +23,7 @@ export function UsageTrend({ points, className }: { points: { date: string; toke
           )}
           <div
             className={cn(
-              'pointer-events-none absolute bottom-full z-10 mb-1 hidden whitespace-nowrap rounded border border-line2 bg-panel px-2 py-1 text-[10.5px] text-fg shadow group-hover:block',
+              'pointer-events-none absolute bottom-full z-10 mb-1 hidden whitespace-nowrap rounded border border-line2 bg-panel px-2 py-1 text-xs text-fg shadow group-hover:block',
               i < points.length / 2 ? 'left-0' : 'right-0',
             )}
           >

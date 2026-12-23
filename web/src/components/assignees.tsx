@@ -8,7 +8,7 @@ import { AgentRuntimeIcon } from './agent-name'
 import { useSourceName } from './source'
 import { Select } from './ui/select'
 
-const FACE = 'relative inline-flex h-6 w-6 shrink-0 items-center justify-center text-[11px] font-semibold'
+const FACE = 'relative inline-flex h-6 w-6 shrink-0 items-center justify-center text-xs font-semibold'
 
 // Agents and groups are squares in the inverse of the page, as strong as a
 // person's face but never colored like one.
@@ -116,7 +116,7 @@ function useFaces(task: Task, groupName: (id: string) => string): Face[] {
 export function Assignees({ task, groupName }: { task: Task; groupName: (id: string) => string }) {
   const { t } = useI18n()
   const faces = useFaces(task, groupName)
-  if (faces.length === 0) return <span className="text-muted/50">{t('tasks.unassigned')}</span>
+  if (faces.length === 0) return <span className="text-dim">{t('tasks.unassigned')}</span>
   // Names show on hover; the faces alone keep the column narrow.
   return (
     <span className="inline-flex items-center gap-1.5 align-middle" aria-label={faces.map((face) => face.label).join(', ')}>
@@ -186,7 +186,7 @@ export function AssigneePanel({ task, agents, groups, inline, className }: { tas
         )}
       </Select>
   )
-  const error = assign.error && <p className="text-[10.5px] text-err">{String(assign.error.message)}</p>
+  const error = assign.error && <p className="text-xs text-err">{String(assign.error.message)}</p>
   if (inline) {
     return (
       <span className={cn('inline-flex items-center gap-2', className)}>
@@ -199,11 +199,11 @@ export function AssigneePanel({ task, agents, groups, inline, className }: { tas
   return (
     <div className={className}>
       {faces.length === 0 ? (
-        <p className="text-[12px] text-muted/60">{t('tasks.unassigned')}</p>
+        <p className="text-sm text-dim">{t('tasks.unassigned')}</p>
       ) : (
         <ul className="space-y-1.5">
           {faces.map((face) => (
-            <li key={face.key} className="flex min-w-0 items-center gap-2 text-[12px]">
+            <li key={face.key} className="flex min-w-0 items-center gap-2 text-sm">
               {face.node}
               <span className="truncate">{face.label}</span>
             </li>

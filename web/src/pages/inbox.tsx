@@ -74,15 +74,15 @@ export default function InboxPage() {
     })
   const unreadIds = items.filter((task) => !task.inboxReadAt).map((task) => task.id)
   const closedCount = items.filter((task) => task.status === 'done' || task.status === 'cancelled').length
-  const batchButton = 'inline-flex h-7 items-center gap-1 rounded-md border border-line px-2 text-[11px] text-muted hover:text-fg disabled:opacity-40'
+  const batchButton = 'inline-flex h-7 items-center gap-1 rounded-md border border-line px-2 text-xs text-muted hover:text-fg disabled:opacity-40'
 
   return (
     <div className="mx-auto max-w-[1180px] px-6 py-5">
       <MyWorkTabs current="inbox" />
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h1 className="text-[18px] font-semibold tracking-tight">{t('page.inbox')}</h1>
-          <p className="mt-0.5 text-[12px] text-muted">
+          <h1 className="text-xl font-semibold tracking-tight">{t('page.inbox')}</h1>
+          <p className="mt-0.5 text-sm text-muted">
             {scope === 'all'
               ? t('inbox.subtitle')
               : t('inbox.subtitleWorkspace', { workspace: workspaceName ?? t('page.workspace') })}
@@ -93,7 +93,7 @@ export default function InboxPage() {
           <button
             onClick={() => setOnlyMine((value) => !value)}
             className={cn(
-              'inline-flex h-7 items-center gap-1.5 rounded-md border px-2 text-[11.5px]',
+              'inline-flex h-7 items-center gap-1.5 rounded-md border px-2 text-sm',
               onlyMine
                 ? 'border-accent2/60 bg-panel2 text-fg'
                 : 'border-line text-muted hover:text-fg',
@@ -111,14 +111,14 @@ export default function InboxPage() {
             key={entry.value}
             onClick={() => setTab(entry.value)}
             className={cn(
-              '-mb-px flex items-center gap-1.5 border-b-2 px-0.5 pb-2 text-[12px]',
+              '-mb-px flex items-center gap-1.5 border-b-2 px-0.5 pb-2 text-sm',
               tab === entry.value
                 ? 'border-accent2 text-fg'
                 : 'border-transparent text-muted hover:text-fg',
             )}
           >
             {t(entry.labelKey)}
-            <span className="rounded bg-panel2 px-1 text-[10px] text-muted">{count(entry.value)}</span>
+            <span className="rounded bg-panel2 px-1 text-xs text-muted">{count(entry.value)}</span>
           </button>
         ))}
       </div>
@@ -132,7 +132,7 @@ export default function InboxPage() {
           />
           {selectedIds.length > 0 ? (
             <>
-              <span className="text-[11.5px] text-fg">{t('inbox.selected', { count: selectedIds.length })}</span>
+              <span className="text-sm text-fg">{t('inbox.selected', { count: selectedIds.length })}</span>
               <button className={batchButton} disabled={batch.isPending} onClick={() => batch.mutate({ ids: selectedIds, read: true })}>
                 <CheckCheck className="h-3.5 w-3.5" /> {t('inbox.markRead')}
               </button>
@@ -151,13 +151,13 @@ export default function InboxPage() {
                   {t('inbox.actionRestore')}
                 </button>
               )}
-              <button className="text-[11px] text-muted hover:text-fg" onClick={() => setSelected(new Set())}>
+              <button className="text-xs text-muted hover:text-fg" onClick={() => setSelected(new Set())}>
                 {t('inbox.clearSelection')}
               </button>
             </>
           ) : (
             <>
-              <span className="text-[11.5px] text-muted">{t('inbox.selectHint')}</span>
+              <span className="text-sm text-muted">{t('inbox.selectHint')}</span>
               <div className="ml-auto flex items-center gap-2">
                 {unreadIds.length > 0 && (
                   <button className={batchButton} disabled={batch.isPending} onClick={() => batch.mutate({ ids: unreadIds, read: true })}>
@@ -177,11 +177,11 @@ export default function InboxPage() {
               </div>
             </>
           )}
-          {batch.error && <span className="text-[11px] text-err">{batch.error.message}</span>}
+          {batch.error && <span className="text-xs text-err">{batch.error.message}</span>}
         </div>
       )}
 
-      {isLoading && <p className="mt-6 text-[12px] text-muted">{t('common.loading')}</p>}
+      {isLoading && <p className="mt-6 text-sm text-muted">{t('common.loading')}</p>}
 
       <div className="mt-2">
         {items.map((task) => (
@@ -199,7 +199,7 @@ export default function InboxPage() {
           />
         ))}
         {!isLoading && items.length === 0 && (
-          <p className="py-12 text-center text-[12px] text-muted">
+          <p className="py-12 text-center text-sm text-muted">
             {onlyMine
               ? t('inbox.emptyMine')
               : t('inbox.empty', {
@@ -258,25 +258,25 @@ function InboxRow({
         className="flex min-w-0 flex-1 items-center gap-2"
       >
         <Inbox className="h-3.5 w-3.5 shrink-0 text-muted" />
-        <span className="truncate text-[12.5px]">{task.title || compactId(task.id, 10)}</span>
-        {workspace && <span className="shrink-0 rounded bg-panel2 px-1.5 py-0.5 text-[10.5px] text-muted">{workspace}</span>}
-        <span className="shrink-0 font-mono text-[10.5px] text-muted">
+        <span className="truncate text-base">{task.title || compactId(task.id, 10)}</span>
+        {workspace && <span className="shrink-0 rounded bg-panel2 px-1.5 py-0.5 text-xs text-muted">{workspace}</span>}
+        <span className="shrink-0 font-mono text-xs text-muted">
           {task.provider} · <span title={task.workId}>{shortWorkId(task.workId)}</span>
         </span>
         {task.readyToClose && (
-          <span className="shrink-0 rounded bg-ok/15 px-1.5 py-0.5 text-[9.5px] text-ok">
+          <span className="shrink-0 rounded bg-ok/15 px-1.5 py-0.5 text-xs text-ok">
             {t('common.ready')}
           </span>
         )}
       </Link>
-      <span className="hidden shrink-0 text-[10.5px] text-muted sm:block">
+      <span className="hidden shrink-0 text-xs text-muted sm:block">
         <Ago at={task.updatedAt} />
       </span>
       <div className="flex shrink-0 items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
         {task.inboxState !== 'later' && (
           <button
             onClick={() => onMove('later')}
-            className="rounded px-1.5 py-0.5 text-[10.5px] text-muted hover:text-fg"
+            className="rounded px-1.5 py-0.5 text-xs text-muted hover:text-fg"
           >
             {t('inbox.actionLater')}
           </button>
@@ -284,14 +284,14 @@ function InboxRow({
         {task.inboxState !== 'cleared' ? (
           <button
             onClick={() => onMove('cleared')}
-            className="rounded px-1.5 py-0.5 text-[10.5px] text-muted hover:text-fg"
+            className="rounded px-1.5 py-0.5 text-xs text-muted hover:text-fg"
           >
             {t('inbox.actionClear')}
           </button>
         ) : (
           <button
             onClick={() => onMove('inbox')}
-            className="rounded px-1.5 py-0.5 text-[10.5px] text-muted hover:text-fg"
+            className="rounded px-1.5 py-0.5 text-xs text-muted hover:text-fg"
           >
             {t('inbox.actionRestore')}
           </button>

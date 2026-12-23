@@ -116,7 +116,7 @@ export function TaskCommentBox({ task, className }: { task: Task; className?: st
             {target && (
               <span
                 className={cn(
-                  'flex h-7 items-center gap-1 rounded-full border px-2.5 text-[11px]',
+                  'flex h-7 items-center gap-1 rounded-full border px-2.5 text-xs',
                   busy ? 'border-line2 text-muted' : 'border-accent2/60 bg-accent/10 text-accent2',
                 )}
                 title={busy ? t('task.commentAgentBusy') : undefined}
@@ -126,7 +126,7 @@ export function TaskCommentBox({ task, className }: { task: Task; className?: st
               </span>
             )}
             {!isLocal && (
-              <label className="flex h-7 items-center gap-1.5 px-1.5 text-[11px] text-muted">
+              <label className="flex h-7 items-center gap-1.5 px-1.5 text-xs text-muted">
                 <Checkbox checked={toPlatform} onChange={setToPlatform} />
                 {t('task.alsoPostTo')} <SourceName source={task.provider} />
               </label>
@@ -149,7 +149,7 @@ export function TaskCommentBox({ task, className }: { task: Task; className?: st
                   onMouseEnter={() => setHighlight(index)}
                   onClick={() => pick(agent)}
                   className={cn(
-                    'flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-[12px]',
+                    'flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-sm',
                     index === highlight ? 'bg-panel2 text-fg' : 'text-fg/90',
                   )}
                 >
@@ -161,8 +161,8 @@ export function TaskCommentBox({ task, className }: { task: Task; className?: st
           ) : undefined
         }
       />
-      {busy && <p className="mt-1 text-[11.5px] text-muted">{t('task.commentAgentBusy')}</p>}
-      {send.error && <p className="mt-1 text-[11.5px] text-err">{String(send.error.message)}</p>}
+      {busy && <p className="mt-1 text-sm text-muted">{t('task.commentAgentBusy')}</p>}
+      {send.error && <p className="mt-1 text-sm text-err">{String(send.error.message)}</p>}
     </div>
   )
 }

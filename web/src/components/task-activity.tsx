@@ -103,7 +103,7 @@ export function TaskActivity({ taskId, runs, agentName, groupName, provider, sou
       comment: { author: c.author, body: c.body, ts: c.createdAt, provider: c.provider, outbound: c.direction === 'outbound' },
     })),
   ].sort((a, b) => (order === 'asc' ? a.at - b.at : b.at - a.at))
-  if (rows.length === 0) return <p className="px-3 py-6 text-center text-[12px] text-muted">{t('task.activityEmpty')}</p>
+  if (rows.length === 0) return <p className="px-3 py-6 text-center text-sm text-muted">{t('task.activityEmpty')}</p>
   return (
     <div className="select-text divide-y divide-line/60">
       {rows.map((row, i) =>
@@ -142,16 +142,16 @@ function CommentEntry({ comment, sourceUrl }: { comment: Said; sourceUrl?: strin
     <div className="flex gap-2 px-3 py-2">
       <PersonFace name={name} member={!comment.provider} mine={yours} title={yours ? t('task.commentByYou') : name} />
       <div className="min-w-0 flex-1">
-      <div className="flex items-center gap-2 text-[10.5px] text-muted">
+      <div className="flex items-center gap-2 text-xs text-muted">
         <span className="font-medium text-fg/80">{name}</span>
         {comment.provider && (
           <span className="rounded bg-panel2 px-1.5 py-0.5">
             <SourceName source={comment.provider} />
           </span>
         )}
-        <span className="text-muted/70"><Ago at={comment.ts} /></span>
+        <span className="text-dim"><Ago at={comment.ts} /></span>
       </div>
-      <Markdown className="mt-1 text-[12px]" source={comment.provider ? { provider: comment.provider, url: sourceUrl } : undefined}>{comment.body}</Markdown>
+      <Markdown className="mt-1 text-sm" source={comment.provider ? { provider: comment.provider, url: sourceUrl } : undefined}>{comment.body}</Markdown>
       </div>
     </div>
   )
@@ -193,8 +193,8 @@ function EventLine({ item, agentName, groupName, className }: { item: TaskActivi
   const who = item.agentId ? <AgentName id={item.agentId} /> : yours ? t('task.commentByYou') : item.actor
   return (
     <p className={className}>
-      <span className="break-words text-[12px] text-muted">
-        <span className="mr-2 text-[10.5px] text-muted/70"><Ago at={item.ts} /></span>
+      <span className="break-words text-sm text-muted">
+        <span className="mr-2 text-xs text-dim"><Ago at={item.ts} /></span>
         {labelOr(t, `act.${item.type}`, item.type)}
         {who && <span className="ml-1.5 text-fg/80">{who}</span>}
         {item.type === 'task.assignee'
@@ -238,18 +238,18 @@ function RunEntry({ taskId, run, worktree, agentName, events, startOpen, started
   const Chevron = open ? ChevronDown : ChevronRight
   return (
     <div className="px-3 py-2">
-      <div className="flex items-center gap-2 text-[12px]">
+      <div className="flex items-center gap-2 text-sm">
         <button className="flex min-w-0 flex-1 items-center gap-2 text-left" aria-expanded={open} onClick={() => setChosen(!open)}>
           <AgentFace id={run.agentId} />
           <span className="truncate font-medium">{agentName(run.agentId)}</span>
-          {run.role && <span className="shrink-0 text-[10.5px] text-muted">{roleLabel(t, run.role)}</span>}
+          {run.role && <span className="shrink-0 text-xs text-muted">{roleLabel(t, run.role)}</span>}
           {run.variantLabel && (
-            <span className="shrink-0 rounded bg-accent/10 px-1.5 py-0.5 text-[10px] text-accent2">
+            <span className="shrink-0 rounded bg-accent/10 px-1.5 py-0.5 text-xs text-accent2">
               {run.variantLabel}
             </span>
           )}
-          <span className="shrink-0 text-[10.5px] text-muted/70"><Ago at={run.createdAt} /></span>
-          {startedBy && <span className="truncate text-[10.5px] text-muted/70">{t('task.startedBy', { who: startedBy === 'me' ? t('task.commentByYou') : startedBy })}</span>}
+          <span className="shrink-0 text-xs text-dim"><Ago at={run.createdAt} /></span>
+          {startedBy && <span className="truncate text-xs text-dim">{t('task.startedBy', { who: startedBy === 'me' ? t('task.commentByYou') : startedBy })}</span>}
         </button>
         <RunDiffButton taskId={taskId} run={run} />
         <StatusBadge status={run.status} />
@@ -261,17 +261,17 @@ function RunEntry({ taskId, run, worktree, agentName, events, startOpen, started
         >
           <Chevron className="h-3.5 w-3.5" />
         </button>
-        <Link to={`/runs/${run.id}`} className="shrink-0 text-[11px] text-accent2 hover:underline">{t('task.openRun')}</Link>
+        <Link to={`/runs/${run.id}`} className="shrink-0 text-xs text-accent2 hover:underline">{t('task.openRun')}</Link>
       </div>
       {open && (
-        <div className="mt-2 space-y-2 pl-8 text-[12px]">
+        <div className="mt-2 space-y-2 pl-8 text-sm">
           {events.map((e, i) => <EventLine key={i} item={e} agentName={agentName} />)}
           {worktree && <WorktreeLine worktree={worktree} taskId={taskId} />}
           {run.errorMessage && <p className="break-words text-err">{run.errorMessage}</p>}
           {(tools.length > 0 || thoughts || running) && (
             <div className="text-muted">
               <button
-                className="inline-flex items-center gap-1 text-[11px] hover:text-fg"
+                className="inline-flex items-center gap-1 text-xs hover:text-fg"
                 aria-expanded={stepsOpen}
                 onClick={() => setStepsOpen(!stepsOpen)}
               >
@@ -280,7 +280,7 @@ function RunEntry({ taskId, run, worktree, agentName, events, startOpen, started
                   <>
                     <Loader2 className="h-3 w-3 animate-spin text-accent2" />
                     {t('task.stepsRunning')}
-                    {tools.length > 0 && <span className="text-muted/70">· {tools.length}</span>}
+                    {tools.length > 0 && <span className="text-dim">· {tools.length}</span>}
                   </>
                 ) : (
                   t('task.steps', { count: tools.length })
@@ -288,8 +288,8 @@ function RunEntry({ taskId, run, worktree, agentName, events, startOpen, started
               </button>
               {stepsOpen && (
                 <div className="mt-1 max-h-72 space-y-1 overflow-y-auto pl-4">
-                  {tools.map((b) => <p key={b.seq} className="truncate font-mono text-[10.5px]" title={b.text}>{b.text}</p>)}
-                  {thoughts && <Markdown className="text-[11px] italic text-muted">{thoughts}</Markdown>}
+                  {tools.map((b) => <p key={b.seq} className="truncate font-mono text-xs" title={b.text}>{b.text}</p>)}
+                  {thoughts && <Markdown className="text-xs italic text-muted">{thoughts}</Markdown>}
                 </div>
               )}
             </div>
@@ -319,10 +319,10 @@ function WorktreeLine({ worktree, taskId }: { worktree: Worktree; taskId: string
   const cleanup = useMutation({ mutationFn: () => api.cleanupWorktree(worktree.id), onSuccess: refresh })
   const archived = worktree.status === 'archived'
   return (
-    <div className="flex items-center gap-2 text-[11px] text-muted">
+    <div className="flex items-center gap-2 text-xs text-muted">
       <GitBranch className="h-3.5 w-3.5 shrink-0" />
       <span className="truncate font-mono" title={worktree.path}>{worktree.branch}</span>
-      <span className="shrink-0 text-muted/70">{worktree.status}</span>
+      <span className="shrink-0 text-dim">{worktree.status}</span>
       <span className="ml-auto flex shrink-0 gap-1">
         {!archived && (
           <Button size="sm" variant="ghost" disabled={archive.isPending} onClick={() => archive.mutate()}>{t('task.archiveWorktree')}</Button>

@@ -147,8 +147,8 @@ export default function AutomationsPage() {
     <div className="px-6 py-5">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-[18px] font-semibold tracking-tight">{t('page.automations')}</h1>
-          <p className="mt-0.5 text-[12px] text-muted">{t('automations.unifiedSubtitle')}</p>
+          <h1 className="text-xl font-semibold tracking-tight">{t('page.automations')}</h1>
+          <p className="mt-0.5 text-sm text-muted">{t('automations.unifiedSubtitle')}</p>
         </div>
         <Button variant="primary" onClick={() => setCreating(true)}>
           <Plus className="h-3.5 w-3.5" /> {t('automations.new')}
@@ -170,7 +170,7 @@ export default function AutomationsPage() {
             key={value}
             onClick={() => setSearchParams(value === 'all' ? {} : { type: value })}
             className={cn(
-              'px-2 py-1.5 text-[12px]',
+              'px-2 py-1.5 text-sm',
               tab === value ? 'border-b-2 border-fg font-medium text-fg' : 'text-muted hover:text-fg',
             )}
           >
@@ -179,13 +179,13 @@ export default function AutomationsPage() {
         ))}
       </div>
 
-      {failure && <p className="mt-4 text-[12px] text-err">{String(failure.message)}</p>}
-      {loading && <p className="mt-6 text-[12px] text-muted">{t('common.loading')}</p>}
+      {failure && <p className="mt-4 text-sm text-err">{String(failure.message)}</p>}
+      {loading && <p className="mt-6 text-sm text-muted">{t('common.loading')}</p>}
 
       <div className="mt-4 overflow-hidden rounded-lg border border-line">
         <table className="w-full table-fixed text-left">
           <thead>
-            <tr className="bg-panel/80 text-[11px] uppercase tracking-wider text-muted/80">
+            <tr className="bg-panel/80 text-xs uppercase tracking-wider text-dim">
               <th className="px-3 py-2 font-medium">{t('common.name')}</th>
               <th className="w-[190px] px-3 py-2 font-medium">{t('automations.colTrigger')}</th>
               <th className="w-[170px] px-3 py-2 font-medium">{t('tasks.executor')}</th>
@@ -197,19 +197,19 @@ export default function AutomationsPage() {
             {rows.map((row) => {
               const Icon = TYPE_ICONS[row.type]
               return (
-                <tr key={row.id} className="border-t border-line text-[12.5px]">
+                <tr key={row.id} className="border-t border-line text-base">
                   <td className="px-3 py-2">
                     <div className="flex min-w-0 items-center gap-2">
                       <Icon className={cn('h-3.5 w-3.5 shrink-0', row.enabled ? 'text-accent2' : 'text-muted')} />
                       <span className="truncate" title={row.name}>{row.name}</span>
-                      <span className="shrink-0 rounded bg-panel2 px-1 text-[10px] text-muted">
+                      <span className="shrink-0 rounded bg-panel2 px-1 text-xs text-muted">
                         {t(TYPE_LABELS[row.type])}
                       </span>
                     </div>
-                    <div className="mt-0.5 truncate text-[11px] text-muted" title={row.detail}>{row.detail}</div>
-                    {row.status && <div className="mt-0.5 text-[10px] text-muted">{row.status}</div>}
+                    <div className="mt-0.5 truncate text-xs text-muted" title={row.detail}>{row.detail}</div>
+                    {row.status && <div className="mt-0.5 text-xs text-muted">{row.status}</div>}
                   </td>
-                  <td className="px-3 py-2 text-[11.5px] text-muted">
+                  <td className="px-3 py-2 text-sm text-muted">
                     {row.type === 'scheduled' ? (
                       <span className="font-mono">{row.trigger}</span>
                     ) : (
@@ -228,7 +228,7 @@ export default function AutomationsPage() {
                       <AgentName id={row.agentId} />
                     )}
                   </td>
-                  <td className="break-words px-3 py-2 text-[11.5px] text-muted">{row.timing}</td>
+                  <td className="break-words px-3 py-2 text-sm text-muted">{row.timing}</td>
                   <td className="px-3 py-2">
                     <div className="flex items-center gap-3">
                       <Switch
@@ -256,7 +256,7 @@ export default function AutomationsPage() {
           </tbody>
         </table>
         {!loading && rows.length === 0 && (
-          <p className="px-3 py-10 text-center text-[12px] text-muted">{t('automations.emptyUnified')}</p>
+          <p className="px-3 py-10 text-center text-sm text-muted">{t('automations.emptyUnified')}</p>
         )}
       </div>
     </div>

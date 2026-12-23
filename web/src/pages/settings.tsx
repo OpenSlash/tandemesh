@@ -33,21 +33,21 @@ export default function SettingsLayout() {
           <div className="border-b border-line px-4 py-4">
             <Link
               to="/tasks"
-              className="inline-flex items-center gap-1.5 text-[11px] text-muted hover:text-fg"
+              className="inline-flex items-center gap-1.5 text-xs text-muted hover:text-fg"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               {t('settings.back')}
             </Link>
             <div className="mt-3 flex items-center gap-2">
               <Settings2 className="h-4 w-4 text-muted" />
-              <h1 className="text-[14px] font-semibold tracking-tight">{t('settings.title')}</h1>
+              <h1 className="text-base font-semibold tracking-tight">{t('settings.title')}</h1>
             </div>
           </div>
 
           <nav className="flex flex-1 flex-col gap-5 px-3 py-4">
             {groups.map((group) => (
               <div key={group.labelKey} className="flex flex-col gap-1">
-                <p className="px-2 text-[10px] uppercase tracking-wider text-muted/60">
+                <p className="px-2 text-xs uppercase tracking-wider text-dim">
                   {t(group.labelKey)}
                 </p>
                 {group.items
@@ -59,7 +59,7 @@ export default function SettingsLayout() {
                     to={item.to}
                     className={({ isActive }) =>
                       cn(
-                        'flex h-8 items-center gap-2 rounded-md px-2 text-[12.5px] text-muted transition-colors',
+                        'flex h-8 items-center gap-2 rounded-md px-2 text-base text-muted transition-colors',
                         isActive ? 'bg-panel2 text-fg' : 'hover:bg-panel2/60 hover:text-fg',
                       )
                     }
@@ -74,7 +74,7 @@ export default function SettingsLayout() {
             <div className="mt-auto border-t border-line pt-3">
               <Link
                 to="/workspace"
-                className="flex h-8 items-center gap-2 rounded-md px-2 text-[12.5px] text-muted hover:bg-panel2/60 hover:text-fg"
+                className="flex h-8 items-center gap-2 rounded-md px-2 text-base text-muted hover:bg-panel2/60 hover:text-fg"
               >
                 <Monitor className="h-4 w-4" />
                 {t('workspaceSettings.manage')}

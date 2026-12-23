@@ -107,30 +107,30 @@ export default function AgentCatalogPage() {
   return (
     <div className="mx-auto max-w-[1100px] px-6 py-5">
       <MachinesTabs />
-      <h1 className="text-[18px] font-semibold tracking-tight">{t('acp.title')}</h1>
-      <p className="mt-1 text-[12px] text-muted">{t('acp.subtitle')}</p>
+      <h1 className="text-xl font-semibold tracking-tight">{t('acp.title')}</h1>
+      <p className="mt-1 text-sm text-muted">{t('acp.subtitle')}</p>
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <div className="relative w-full max-w-[420px]">
           <Search className="pointer-events-none absolute left-2 top-2 h-3.5 w-3.5 text-muted" />
           <Input className="h-8 pl-7" placeholder={t('acp.search')} value={query} onChange={(event) => setQuery(event.target.value)} />
         </div>
         {hosts.length > 1 ? (
-          <div className="flex items-center gap-2 text-[11.5px] text-muted">
+          <div className="flex items-center gap-2 text-sm text-muted">
             {t('acp.host')}
             <MachineSelect machines={hosts} value={host?.id ?? ''} onChange={setHostId} className="w-56" />
           </div>
         ) : host ? (
           // With one host there is nothing to choose; just say where installs go.
-          <span className="text-[11.5px] text-muted">
+          <span className="text-sm text-muted">
             {t('acp.host')} <span className="text-fg">{hostLabel(host)}</span>
           </span>
         ) : (
-          <span className="text-[11.5px] text-warn">{t('acp.noHost')}</span>
+          <span className="text-sm text-warn">{t('acp.noHost')}</span>
         )}
       </div>
-      {isLoading && <p className="mt-5 text-[12px] text-muted">{t('acp.loading')}</p>}
-      {error && <p className="mt-5 text-[12px] text-err">{errorMessage(error)}</p>}
-      {job.error && <p className="mt-3 text-[11.5px] text-err">{t('machines.jobFailed', { error: job.error.message })}</p>}
+      {isLoading && <p className="mt-5 text-sm text-muted">{t('acp.loading')}</p>}
+      {error && <p className="mt-5 text-sm text-err">{errorMessage(error)}</p>}
+      {job.error && <p className="mt-3 text-sm text-err">{t('machines.jobFailed', { error: job.error.message })}</p>}
       <div className="mt-4 divide-y divide-line2 rounded-lg border border-line2">
         {visible.map((row) => {
           const status = statusOf.get(row.backend)
@@ -143,29 +143,29 @@ export default function AgentCatalogPage() {
               <AgentIcon registryId={row.registryId} name={row.name} className="mt-0.5 text-fg/80" />
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[12.5px] font-medium">{row.name}</span>
-                  <span className="font-mono text-[10px] text-muted">{row.registryId ?? row.backend}</span>
-                  {row.registryVersion && <span className="text-[10px] text-muted">v{row.registryVersion}</span>}
+                  <span className="text-base font-medium">{row.name}</span>
+                  <span className="font-mono text-xs text-muted">{row.registryId ?? row.backend}</span>
+                  {row.registryVersion && <span className="text-xs text-muted">v{row.registryVersion}</span>}
                   {row.registryId && row.backend !== row.registryId && (
-                    <span className="rounded bg-accent/10 px-1 py-0.5 text-[9.5px] text-accent2">{t('acp.serves', { backend: row.backend })}</span>
+                    <span className="rounded bg-accent/10 px-1 py-0.5 text-xs text-accent2">{t('acp.serves', { backend: row.backend })}</span>
                   )}
                   {host && <HostStatus status={status} />}
                 </div>
-                {row.description && <p className="mt-0.5 line-clamp-2 text-[11px] text-muted">{row.description}</p>}
+                {row.description && <p className="mt-0.5 line-clamp-2 text-xs text-muted">{row.description}</p>}
                 {status?.status === 'adapter-missing' && (
-                  <p className="mt-0.5 text-[10.5px] text-warn">{t('machines.adapterMissingHint', { launcher: status.launcher ?? '' })}</p>
+                  <p className="mt-0.5 text-xs text-warn">{t('machines.adapterMissingHint', { launcher: status.launcher ?? '' })}</p>
                 )}
                 {status?.status === 'broken' && (
-                  <p className="mt-0.5 break-all font-mono text-[10.5px] text-err/90">{status.error}</p>
+                  <p className="mt-0.5 break-all font-mono text-xs text-err/90">{status.error}</p>
                 )}
                 {/* With the CLI there but its adapter missing, the registry install is the fix. */}
                 {row.install && status?.status !== 'ready' && status?.status !== 'adapter-missing' && (
                   <div className="mt-1 flex flex-wrap items-center gap-2">
-                    <code className="inline-block rounded bg-panel2 px-2 py-0.5 font-mono text-[10.5px] text-muted">{row.install}</code>
+                    <code className="inline-block rounded bg-panel2 px-2 py-0.5 font-mono text-xs text-muted">{row.install}</code>
                     {shellAllowed && (
                       <button
                         type="button"
-                        className="inline-flex items-center gap-1 rounded border border-line2 px-2 py-0.5 text-[10.5px] text-muted hover:text-fg"
+                        className="inline-flex items-center gap-1 rounded border border-line2 px-2 py-0.5 text-xs text-muted hover:text-fg"
                         onClick={() =>
                           setShellInstall((open) =>
                             open?.row === rowKey && open.host === host!.id ? null : { row: rowKey, host: host!.id, command: row.install! },
@@ -180,7 +180,7 @@ export default function AgentCatalogPage() {
                 )}
                 {shellInstall?.row === rowKey && shellInstall.host === host?.id && (
                   <div className="mt-2">
-                    <div className="mb-1.5 flex flex-wrap items-center gap-2 text-[10.5px] text-muted">
+                    <div className="mb-1.5 flex flex-wrap items-center gap-2 text-xs text-muted">
                       <span>{t('acp.installInTerminalHint')}</span>
                       <button
                         type="button"
@@ -200,7 +200,7 @@ export default function AgentCatalogPage() {
                 {host && row.registryId && (fromThisRegistry || status?.status !== 'ready') && (
                   <button
                     type="button"
-                    className="inline-flex items-center gap-1 rounded border border-line2 px-2 py-0.5 text-[10.5px] text-muted hover:text-fg disabled:opacity-50"
+                    className="inline-flex items-center gap-1 rounded border border-line2 px-2 py-0.5 text-xs text-muted hover:text-fg disabled:opacity-50"
                     disabled={job.isPending}
                     onClick={() =>
                       job.mutate({
@@ -219,7 +219,7 @@ export default function AgentCatalogPage() {
                   </button>
                 )}
                 {row.link && (
-                  <a className="inline-flex items-center gap-1 text-[10.5px] text-accent2 hover:underline" href={row.link} target="_blank" rel="noreferrer">
+                  <a className="inline-flex items-center gap-1 text-xs text-accent2 hover:underline" href={row.link} target="_blank" rel="noreferrer">
                     <ExternalLink className="h-3 w-3" /> {t('acp.open')}
                   </a>
                 )}
@@ -227,7 +227,7 @@ export default function AgentCatalogPage() {
             </div>
           )
         })}
-        {!isLoading && visible.length === 0 && <p className="px-3 py-5 text-[12px] text-muted">{t('acp.empty')}</p>}
+        {!isLoading && visible.length === 0 && <p className="px-3 py-5 text-sm text-muted">{t('acp.empty')}</p>}
       </div>
     </div>
   )
@@ -249,7 +249,7 @@ function HostStatus({ status }: { status?: RuntimeStatus }) {
         ? t('machines.statusBroken')
         : t('machines.statusUnsupported')
   return (
-    <span className={cn('inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px]', ready ? 'bg-ok/15 text-ok' : 'bg-warn/10 text-warn')}>
+    <span className={cn('inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs', ready ? 'bg-ok/15 text-ok' : 'bg-warn/10 text-warn')}>
       <Icon className="h-3 w-3" />
       {label}
     </span>

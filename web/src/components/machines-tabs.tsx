@@ -18,7 +18,7 @@ export function MachinesTabs() {
           end={tab.end}
           className={({ isActive }) =>
             cn(
-              '-mb-px border-b-2 px-3 py-2 text-[12.5px] transition-colors',
+              '-mb-px border-b-2 px-3 py-2 text-base transition-colors',
               isActive ? 'border-fg text-fg' : 'border-transparent text-muted hover:text-fg',
             )
           }

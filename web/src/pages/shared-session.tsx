@@ -19,20 +19,20 @@ export default function SharedSessionPage() {
   return (
     <div className="mx-auto flex min-h-screen max-w-[860px] flex-col gap-4 px-4 py-6">
       <header className="border-b border-line pb-3">
-        <div className="flex items-center gap-2 text-[11px] text-muted">
+        <div className="flex items-center gap-2 text-xs text-muted">
           <Lock className="h-3 w-3" /> {t('shared.readOnly')}
         </div>
-        <h1 className="mt-1 text-[18px] font-semibold tracking-tight">{data?.session.title ?? t('shared.title')}</h1>
-        {data?.session.repo && <p className="mt-0.5 text-[11px] text-muted">{data.session.repo}</p>}
+        <h1 className="mt-1 text-xl font-semibold tracking-tight">{data?.session.title ?? t('shared.title')}</h1>
+        {data?.session.repo && <p className="mt-0.5 text-xs text-muted">{data.session.repo}</p>}
       </header>
 
       {isLoading && (
-        <div className="flex items-center gap-2 text-[12px] text-muted">
+        <div className="flex items-center gap-2 text-sm text-muted">
           <Loader2 className="h-3.5 w-3.5 animate-spin" /> {t('shared.loading')}
         </div>
       )}
       {error && (
-        <div className="rounded-md border border-err/30 bg-err/5 p-3 text-[12px] text-err">
+        <div className="rounded-md border border-err/30 bg-err/5 p-3 text-sm text-err">
           {error instanceof Error ? error.message : t('shared.invalid')}
         </div>
       )}
@@ -41,7 +41,7 @@ export default function SharedSessionPage() {
         {messages.map((message, index) => {
           if (message.kind === 'tool' || message.kind === 'result') {
             return (
-              <div key={message.id ?? index} className="ml-8 rounded border border-line bg-panel/30 px-2 py-1 font-mono text-[10.5px] text-muted">
+              <div key={message.id ?? index} className="ml-8 rounded border border-line bg-panel/30 px-2 py-1 font-mono text-xs text-muted">
                 {message.text}
               </div>
             )
@@ -49,14 +49,14 @@ export default function SharedSessionPage() {
           if (message.role === 'user') {
             return (
               <div key={message.id ?? index} className="flex justify-end">
-                <div className="max-w-[78%] whitespace-pre-wrap rounded-2xl bg-panel2 px-4 py-2.5 text-[12.5px] text-fg">
+                <div className="max-w-[78%] whitespace-pre-wrap rounded-2xl bg-panel2 px-4 py-2.5 text-base text-fg">
                   {message.text}
                 </div>
               </div>
             )
           }
           return (
-            <div key={message.id ?? index} className="text-[12.5px] leading-relaxed text-fg [&_code]:rounded [&_code]:bg-panel2 [&_code]:px-1 [&_code]:py-0.5 [&_pre]:overflow-x-auto [&_pre]:rounded [&_pre]:border [&_pre]:border-line [&_pre]:bg-bg [&_pre]:p-2">
+            <div key={message.id ?? index} className="text-base leading-relaxed text-fg [&_code]:rounded [&_code]:bg-panel2 [&_code]:px-1 [&_code]:py-0.5 [&_pre]:overflow-x-auto [&_pre]:rounded [&_pre]:border [&_pre]:border-line [&_pre]:bg-bg [&_pre]:p-2">
               <ReactMarkdown remarkPlugins={[remarkGfm]}>{message.text}</ReactMarkdown>
             </div>
           )

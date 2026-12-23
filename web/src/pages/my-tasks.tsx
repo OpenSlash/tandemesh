@@ -42,8 +42,8 @@ export default function MyTasksPage() {
       <MyWorkTabs current="assigned" />
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h1 className="text-[18px] font-semibold tracking-tight">{t('page.myTasks')}</h1>
-          <p className="mt-0.5 text-[12px] text-muted">
+          <h1 className="text-xl font-semibold tracking-tight">{t('page.myTasks')}</h1>
+          <p className="mt-0.5 text-sm text-muted">
             {t('myTasks.assignedTo')} <span className="text-fg">{name || t('common.you')}</span>{' '}
             {scope === 'all'
               ? t('myTasks.acrossWorkspaces')
@@ -64,19 +64,19 @@ export default function MyTasksPage() {
             key={tab.value}
             onClick={() => setView(tab.value)}
             className={cn(
-              '-mb-px flex items-center gap-1.5 border-b-2 px-2 pb-2 text-[12px]',
+              '-mb-px flex items-center gap-1.5 border-b-2 px-2 pb-2 text-sm',
               view === tab.value
                 ? 'border-accent2 text-fg'
                 : 'border-transparent text-muted hover:text-fg',
             )}
           >
             {tab.label}
-            <span className="rounded bg-panel2 px-1 text-[10px] text-muted">{tab.count}</span>
+            <span className="rounded bg-panel2 px-1 text-xs text-muted">{tab.count}</span>
           </button>
         ))}
       </div>
 
-      {isLoading && <p className="mt-6 text-[12px] text-muted">{t('common.loading')}</p>}
+      {isLoading && <p className="mt-6 text-sm text-muted">{t('common.loading')}</p>}
 
       <div className="mt-4 overflow-x-auto rounded-lg border border-line">
         <table className="w-full min-w-[640px] table-fixed text-left">
@@ -87,7 +87,7 @@ export default function MyTasksPage() {
             <col className="w-[160px]" />
           </colgroup>
           <thead>
-            <tr className="bg-panel/80 text-[11px] uppercase tracking-wider text-muted/80">
+            <tr className="bg-panel/80 text-xs uppercase tracking-wider text-dim">
               <th className="px-3 py-2 font-medium">{t('tasks.colTask')}</th>
               <th className="px-3 py-2 font-medium">{t('common.status')}</th>
               <th className="px-3 py-2 font-medium">{t('tasks.colExecution')}</th>
@@ -96,13 +96,13 @@ export default function MyTasksPage() {
           </thead>
           <tbody>
             {visible.map((task) => (
-              <tr key={task.id} className="border-t border-line text-[12.5px] hover:bg-panel/40">
+              <tr key={task.id} className="border-t border-line text-base hover:bg-panel/40">
                 <td className="px-3 py-2">
                   <Link to={`/tasks/${task.id}`} className="flex min-w-0 items-center gap-2 hover:text-accent2" title={task.title}>
                     <TaskTypeIcon task={task} />
                     <TaskSourceIcon provider={task.provider} local={task.origin === 'local'} />
                     <span className="truncate">{task.title || compactId(task.id, 10)}</span>
-                    {rowWorkspace(task.workspaceId) && <span className="shrink-0 rounded bg-panel2 px-1.5 py-0.5 text-[10.5px] text-muted">{rowWorkspace(task.workspaceId)}</span>}
+                    {rowWorkspace(task.workspaceId) && <span className="shrink-0 rounded bg-panel2 px-1.5 py-0.5 text-xs text-muted">{rowWorkspace(task.workspaceId)}</span>}
                   </Link>
                 </td>
                 <td className="px-3 py-2">
@@ -111,7 +111,7 @@ export default function MyTasksPage() {
                 <td className="px-3 py-2 text-muted">
                   <TaskExecutionState task={task} />
                 </td>
-                <td className="px-3 py-2 text-[11.5px] text-muted">
+                <td className="px-3 py-2 text-sm text-muted">
                   <Ago at={task.updatedAt} />
                 </td>
               </tr>
@@ -119,7 +119,7 @@ export default function MyTasksPage() {
           </tbody>
         </table>
         {!isLoading && visible.length === 0 && (
-          <p className="px-3 py-12 text-center text-[12px] text-muted">
+          <p className="px-3 py-12 text-center text-sm text-muted">
             {view === 'active' ? t('myTasks.emptyActive') : t('myTasks.empty')}
           </p>
         )}

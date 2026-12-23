@@ -66,14 +66,14 @@ export function GroupFlowEditor({
   return (
     <section>
       <div className="flex items-center gap-2">
-        <h3 className="text-[12px] font-medium">{t('groupFlow.title')}</h3>
-        <span className="rounded bg-panel2 px-1.5 text-[10.5px] text-muted">
+        <h3 className="text-sm font-medium">{t('groupFlow.title')}</h3>
+        <span className="rounded bg-panel2 px-1.5 text-xs text-muted">
           {data.custom ? t('groupFlow.custom') : t('groupFlow.default')}
         </span>
       </div>
-      <p className="mt-0.5 text-[10.5px] text-muted/70">{t('flows.hint')}</p>
+      <p className="mt-0.5 text-xs text-dim">{t('flows.hint')}</p>
       {draft && (
-        <div className="mt-2 rounded border border-line2/60 bg-panel2/40 px-2 py-1.5 text-[11.5px]">
+        <div className="mt-2 rounded border border-line2/60 bg-panel2/40 px-2 py-1.5 text-sm">
           {drafting && (
             <span className="flex items-center gap-1.5 text-muted">
               <Loader2 className="h-3 w-3 animate-spin" /> {t('groupFlow.drafting', { attempt: draft.attempt })}
@@ -91,9 +91,9 @@ export function GroupFlowEditor({
         <FlowGraph steps={steps} />
         <FlowStepsEditor steps={steps} onChange={setSteps} members={members} />
       </div>
-      {startDraft.error && <p className="mt-2 text-[11.5px] text-err">{String(startDraft.error.message)}</p>}
+      {startDraft.error && <p className="mt-2 text-sm text-err">{String(startDraft.error.message)}</p>}
       {problems.length > 0 && (
-        <ul className="mt-2 space-y-0.5 rounded border border-err/40 bg-err/5 px-2 py-1.5 text-[11.5px] text-err">
+        <ul className="mt-2 space-y-0.5 rounded border border-err/40 bg-err/5 px-2 py-1.5 text-sm text-err">
           {problems.map((p) => (
             <li key={p}>{p}</li>
           ))}

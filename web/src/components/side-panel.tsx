@@ -32,8 +32,8 @@ export function SidePanel({ title, subtitle, hideLabel, onRefresh, onHide, list,
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex h-11 shrink-0 items-center gap-1 border-b border-line px-3">
         <div className="min-w-0 flex-1">
-          <div className="text-[13px] font-medium">{title}</div>
-          <div className="truncate font-mono text-[10.5px] text-muted" title={subtitle}>{subtitle}</div>
+          <div className="text-base font-medium">{title}</div>
+          <div className="truncate font-mono text-xs text-muted" title={subtitle}>{subtitle}</div>
         </div>
         <Button size="sm" variant="ghost" title={t('files.refresh')} aria-label={t('files.refresh')} onClick={onRefresh}>
           <RefreshCw className="h-3.5 w-3.5" />
@@ -44,7 +44,7 @@ export function SidePanel({ title, subtitle, hideLabel, onRefresh, onHide, list,
       </div>
       <div className="@container flex min-h-0 flex-1">
         <div ref={listRef} style={detail ? { width: listWidth } : undefined}
-          className={cn('min-h-0 overflow-auto py-1 text-[12px]', detail ? 'hidden max-w-1/2 shrink-0 @[30rem]:block' : 'flex-1')}>
+          className={cn('min-h-0 overflow-auto py-1 text-sm', detail ? 'hidden max-w-1/2 shrink-0 @[30rem]:block' : 'flex-1')}>
           {list}
         </div>
         {detail && (
@@ -63,7 +63,7 @@ export function SidePanel({ title, subtitle, hideLabel, onRefresh, onHide, list,
 export function DetailHeader({ path, onClose, children }: { path: string; onClose: () => void; children?: ReactNode }) {
   const { t } = useI18n()
   return (
-    <div className="flex shrink-0 items-center gap-2 border-b border-line px-3 py-1 text-[11px]">
+    <div className="flex shrink-0 items-center gap-2 border-b border-line px-3 py-1 text-xs">
       <button type="button" className="shrink-0 text-muted hover:text-fg @[30rem]:hidden" onClick={onClose} title={t('files.back')} aria-label={t('files.back')}>
         <ArrowLeft className="h-3.5 w-3.5" />
       </button>

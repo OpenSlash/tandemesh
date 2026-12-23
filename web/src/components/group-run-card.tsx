@@ -44,8 +44,8 @@ export function GroupRunCard({ taskId, groups }: { taskId: string; groups: Group
   return (
     <div className="overflow-hidden rounded-lg border border-line">
       <header className="flex items-center gap-2 border-b border-line bg-panel/60 px-3 py-2">
-        <span className="text-[12px] font-medium">{t('groupRun.title', { group })}</span>
-        <span className={`text-[11px] ${run.status === 'failed' ? 'text-err' : 'text-muted'}`}>
+        <span className="text-sm font-medium">{t('groupRun.title', { group })}</span>
+        <span className={`text-xs ${run.status === 'failed' ? 'text-err' : 'text-muted'}`}>
           {t(`groupRun.status.${run.status}`)}
           {run.round > 0 && ` · ${t('groupRun.round', { round: run.round + 1 })}`}
         </span>
@@ -70,14 +70,14 @@ export function GroupRunCard({ taskId, groups }: { taskId: string; groups: Group
           />
         </div>
       ) : (
-        <div className="flex flex-wrap items-center gap-1.5 px-3 pt-2.5 text-[11px]">
+        <div className="flex flex-wrap items-center gap-1.5 px-3 pt-2.5 text-xs">
           {steps.map((step, i) => {
             const done = run.status === 'succeeded' || step.index < current
             const active = running && step.index === current
             return (
               <span key={step.index} className="flex items-center gap-1.5">
                 {i > 0 && <span className="h-px w-4 bg-line2" />}
-                <span className={`flex items-center gap-1 ${active ? 'text-accent2' : done ? 'text-fg' : 'text-muted/60'}`}>
+                <span className={`flex items-center gap-1 ${active ? 'text-accent2' : done ? 'text-fg' : 'text-dim'}`}>
                   {active ? <Loader2 className="h-3 w-3 animate-spin" /> : done ? <Check className="h-3 w-3" /> : null}
                   {t(`groupRun.phase.${step.kind}`)}
                   {step.agentId && <> · <AgentName id={step.agentId} /></>}
@@ -89,37 +89,37 @@ export function GroupRunCard({ taskId, groups }: { taskId: string; groups: Group
       )}
       <ul className="space-y-1 px-3 py-2.5">
         {parts.map((a, i) => (
-          <li key={`${a.agentId}-${i}`} className="flex items-start gap-2 text-[12px]">
+          <li key={`${a.agentId}-${i}`} className="flex items-start gap-2 text-sm">
             <AgentName id={a.agentId} className="shrink-0 font-medium" />
             <span className="min-w-0 flex-1 text-muted">{a.task || t('groupRun.wholeTask')}</span>
             {a.runId && (
-              <Link to={`/runs/${a.runId}`} className="shrink-0 text-[11px] text-accent2 hover:underline">
+              <Link to={`/runs/${a.runId}`} className="shrink-0 text-xs text-accent2 hover:underline">
                 {t('groupRun.openRun')}
               </Link>
             )}
           </li>
         ))}
-        {parts.length === 0 && <li className="text-[11.5px] text-muted">{t('groupRun.planning')}</li>}
+        {parts.length === 0 && <li className="text-sm text-muted">{t('groupRun.planning')}</li>}
       </ul>
-      {run.sequential && <p className="px-3 pb-2 text-[10.5px] text-muted">{t('groupRun.sequential')}</p>}
-      {run.error && <p className="px-3 pb-2.5 text-[11.5px] text-err">{run.error}</p>}
+      {run.sequential && <p className="px-3 pb-2 text-xs text-muted">{t('groupRun.sequential')}</p>}
+      {run.error && <p className="px-3 pb-2.5 text-sm text-err">{run.error}</p>}
       {run.pullRequest && (
         <a
           href={run.pullRequest}
           target="_blank"
           rel="noreferrer"
-          className="flex items-center gap-1.5 px-3 pb-2.5 text-[11.5px] text-accent2 hover:underline"
+          className="flex items-center gap-1.5 px-3 pb-2.5 text-sm text-accent2 hover:underline"
         >
           <GitPullRequest className="h-3.5 w-3.5" /> {t('groupRun.pullRequest')}
         </a>
       )}
       {!run.pullRequest && run.publishJobId && !run.publishError && (
-        <p className="flex items-center gap-1.5 px-3 pb-2.5 text-[11.5px] text-muted">
+        <p className="flex items-center gap-1.5 px-3 pb-2.5 text-sm text-muted">
           <Loader2 className="h-3.5 w-3.5 animate-spin" /> {t('groupRun.publishing')}
         </p>
       )}
       {run.publishError && (
-        <p className="px-3 pb-2.5 text-[11.5px] text-err">{t('groupRun.publishFailed', { error: run.publishError })}</p>
+        <p className="px-3 pb-2.5 text-sm text-err">{t('groupRun.publishFailed', { error: run.publishError })}</p>
       )}
     </div>
   )

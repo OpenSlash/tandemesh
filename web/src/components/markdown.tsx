@@ -25,7 +25,7 @@ export function Markdown({
   image?: (src: string, alt?: string) => ReactNode
 }) {
   return (
-    <div className={cn('select-text min-w-0 text-[12.5px] leading-relaxed text-fg/90', className)}>
+    <div className={cn('select-text min-w-0 text-base leading-relaxed text-fg/90', className)}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         urlTransform={keepAssets}
@@ -43,21 +43,21 @@ export function Markdown({
           ul: ({ children }) => <ul className="my-1 list-disc pl-5">{children}</ul>,
           ol: ({ children }) => <ol className="my-1 list-decimal pl-5">{children}</ol>,
           li: ({ children }) => <li className="my-0.5">{children}</li>,
-          h1: ({ children }) => <h1 className="mb-1 mt-2 text-[15px] font-semibold">{children}</h1>,
-          h2: ({ children }) => <h2 className="mb-1 mt-2 text-[14px] font-semibold">{children}</h2>,
-          h3: ({ children }) => <h3 className="mb-1 mt-2 text-[13px] font-semibold">{children}</h3>,
+          h1: ({ children }) => <h1 className="mb-1 mt-2 text-lg font-semibold">{children}</h1>,
+          h2: ({ children }) => <h2 className="mb-1 mt-2 text-base font-semibold">{children}</h2>,
+          h3: ({ children }) => <h3 className="mb-1 mt-2 text-base font-semibold">{children}</h3>,
           blockquote: ({ children }) => (
             <blockquote className="my-1 border-l-2 border-line2 pl-3 text-muted">{children}</blockquote>
           ),
           pre: ({ children }) => (
-            <pre className="my-1 overflow-x-auto rounded-md bg-panel2 p-2 font-mono text-[11px]">{children}</pre>
+            <pre className="my-1 overflow-x-auto rounded-md bg-panel2 p-2 font-mono text-xs">{children}</pre>
           ),
           code: ({ className: codeClass, children }) => (
-            <code className={cn('rounded bg-panel2 px-1 py-0.5 font-mono text-[11px]', codeClass)}>{children}</code>
+            <code className={cn('rounded bg-panel2 px-1 py-0.5 font-mono text-xs', codeClass)}>{children}</code>
           ),
           table: ({ children }) => (
             <div className="my-2 overflow-x-auto">
-              <table className="w-full border-collapse text-[11.5px]">{children}</table>
+              <table className="w-full border-collapse text-sm">{children}</table>
             </div>
           ),
           th: ({ children }) => <th className="border border-line px-2 py-1 text-left font-medium">{children}</th>,
@@ -89,7 +89,7 @@ function SyncedImage({ src, alt, source }: { src: string; alt?: string; source?:
       {label}
     </>
   )
-  const style = 'my-0.5 inline-flex items-center gap-1 rounded border border-line bg-panel2 px-1.5 py-0.5 text-[11px] text-muted'
+  const style = 'my-0.5 inline-flex items-center gap-1 rounded border border-line bg-panel2 px-1.5 py-0.5 text-xs text-muted'
   return source?.url ? (
     <a href={source.url} target="_blank" rel="noreferrer" className={cn(style, 'hover:text-fg')}>{chip}</a>
   ) : (

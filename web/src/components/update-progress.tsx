@@ -54,7 +54,7 @@ export function UpdateProgress() {
 
   return (
     <div role="status" className="fixed right-4 top-14 z-50 w-72 rounded-lg border border-line bg-panel p-3 shadow-lg">
-      <div className="flex items-center gap-2 text-[12.5px] font-medium">
+      <div className="flex items-center gap-2 text-base font-medium">
         <span className="min-w-0 flex-1 truncate">
           {phase === 'failed' ? t('update.failed') : t(`update.${phase}`, { version: progress.version ?? '' })}
         </span>
@@ -67,7 +67,7 @@ export function UpdateProgress() {
       </div>
       {phase === 'failed' ? (
         <>
-          <p className="mt-1 break-words text-[11.5px] text-err">{progress.error}</p>
+          <p className="mt-1 break-words text-sm text-err">{progress.error}</p>
           <Button className="mt-2" size="sm" variant="secondary" disabled={retry.isPending} onClick={() => retry.mutate()}>
             {t('update.retry')}
           </Button>
@@ -87,7 +87,7 @@ export function UpdateProgress() {
               style={{ width: `${percent ?? 100}%` }}
             />
           </div>
-          <p className="mt-1.5 flex justify-between text-[11px] tabular-nums text-muted">
+          <p className="mt-1.5 flex justify-between text-xs tabular-nums text-muted">
             {downloading ? (
               <>
                 <span>{total ? `${megabytes(received)} / ${megabytes(total)} MB` : `${megabytes(received)} MB`}</span>

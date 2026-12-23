@@ -62,7 +62,7 @@ export function TranscriptBlocks({
   const [copiedKey, setCopiedKey] = useState('')
 
   if (messages.length === 0) {
-    return <p className="py-6 text-center text-[12px] text-muted">{empty ?? t('live.empty')}</p>
+    return <p className="py-6 text-center text-sm text-muted">{empty ?? t('live.empty')}</p>
   }
 
   const messageKey = (message: TranscriptEntry, index: number) =>
@@ -133,8 +133,8 @@ export function TranscriptBlocks({
               </button>
               <div
                 className={cn(
-                  'max-w-[78%] whitespace-pre-wrap rounded-2xl bg-panel2 px-4 py-2.5 text-[12.5px] leading-relaxed text-fg',
-                  message.kind === 'command' && 'font-mono text-[12px]',
+                  'max-w-[78%] whitespace-pre-wrap rounded-2xl bg-panel2 px-4 py-2.5 text-base leading-relaxed text-fg',
+                  message.kind === 'command' && 'font-mono text-sm',
                 )}
               >
                 {message.text}
@@ -144,7 +144,7 @@ export function TranscriptBlocks({
         }
         if (message.role === 'permission') {
           return (
-            <div key={key} className="flex max-w-[90%] items-start gap-2 rounded-lg border border-warn/30 bg-warn/10 px-3 py-2 text-[12px]">
+            <div key={key} className="flex max-w-[90%] items-start gap-2 rounded-lg border border-warn/30 bg-warn/10 px-3 py-2 text-sm">
               <ShieldQuestion className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warn" />
               <span>{message.text}</span>
             </div>
@@ -165,15 +165,15 @@ export function TranscriptBlocks({
           const statusClass = /fail|error|denied/i.test(resultStatus) ? 'text-err' : 'text-ok'
           return (
             <details key={key} className="group ml-10 rounded-lg border border-line bg-panel/30">
-              <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-1.5 text-[11px] text-muted">
+              <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-1.5 text-xs text-muted">
                 <TerminalSquare className="h-3 w-3 shrink-0" />
-                <span className="shrink-0 text-[9.5px] uppercase tracking-wide">tool</span>
+                <span className="shrink-0 text-xs uppercase tracking-wide">tool</span>
                 <span className="shrink-0 font-medium text-fg/80">{tool}</span>
-                <span className="min-w-0 truncate font-mono text-[10.5px]">{args}</span>
+                <span className="min-w-0 truncate font-mono text-xs">{args}</span>
                 {result && <Check className={`ml-1 h-3 w-3 shrink-0 ${statusClass}`} />}
                 <ChevronDown className="ml-auto h-3 w-3 shrink-0 transition-transform group-open:rotate-180" />
               </summary>
-              <div className="border-t border-line bg-[#0b0d10] px-3 py-2 font-mono text-[11px]">
+              <div className="border-t border-line bg-[#0b0d10] px-3 py-2 font-mono text-xs">
                 <div className="flex gap-2 text-fg/80">
                   <span className="select-none text-muted">$</span>
                   <span className="break-all">{args}</span>
@@ -181,7 +181,7 @@ export function TranscriptBlocks({
                 {resultOutput && (
                   <pre className="mt-1 overflow-x-auto whitespace-pre-wrap border-t border-line/60 pt-1 text-fg/65">{resultOutput}</pre>
                 )}
-                {resultStatus && <div className={`mt-1 text-[9.5px] uppercase tracking-wide ${statusClass}`}>{resultStatus}</div>}
+                {resultStatus && <div className={`mt-1 text-xs uppercase tracking-wide ${statusClass}`}>{resultStatus}</div>}
               </div>
             </details>
           )
@@ -193,14 +193,14 @@ export function TranscriptBlocks({
         }
         if (message.kind === 'error') {
           return (
-            <div key={key} className="ml-10 whitespace-pre-wrap rounded-lg border border-err/30 bg-err/10 px-3 py-2 text-[11.5px] text-err">
+            <div key={key} className="ml-10 whitespace-pre-wrap rounded-lg border border-err/30 bg-err/10 px-3 py-2 text-sm text-err">
               {message.text}
             </div>
           )
         }
         if (message.kind === 'thinking') {
           return (
-            <details key={key} className="ml-10 text-[11px] text-muted">
+            <details key={key} className="ml-10 text-xs text-muted">
               <summary className="cursor-pointer list-none">{t('session.thought')}</summary>
               <p className="mt-1 whitespace-pre-wrap italic">{message.text}</p>
             </details>
@@ -208,14 +208,14 @@ export function TranscriptBlocks({
         }
         if (message.kind === 'plan') {
           return (
-            <pre key={key} className="ml-10 overflow-x-auto whitespace-pre-wrap rounded-lg border border-line bg-panel/40 px-3 py-2 text-[11.5px] text-fg/80">
+            <pre key={key} className="ml-10 overflow-x-auto whitespace-pre-wrap rounded-lg border border-line bg-panel/40 px-3 py-2 text-sm text-fg/80">
               {message.text}
             </pre>
           )
         }
         if (message.role === 'system') {
           return (
-            <div key={key} className="ml-10 flex items-center gap-2 text-[10.5px] text-muted">
+            <div key={key} className="ml-10 flex items-center gap-2 text-xs text-muted">
               <Check className="h-3 w-3 text-ok" />
               <span className="uppercase tracking-wide">{message.kind}</span>
               <span className="truncate">{message.text}</span>
@@ -229,7 +229,7 @@ export function TranscriptBlocks({
               <Bot className="h-3.5 w-3.5" />
             </div>
             <div className="min-w-0 flex-1">
-              <div className="mb-1 flex items-center gap-2 text-[10.5px] text-muted">
+              <div className="mb-1 flex items-center gap-2 text-xs text-muted">
                 <span className="font-medium text-fg/80">{agentName ?? 'Agent'}</span>
                 {message.ts ? <span>{formatTime(message.ts)}</span> : null}
                                 <button
@@ -250,7 +250,7 @@ export function TranscriptBlocks({
                   </button>
                 )}
               </div>
-              <div className="text-[12.5px] leading-relaxed text-fg [&_code]:rounded [&_code]:bg-panel2 [&_code]:px-1 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[11.5px] [&_h1]:mb-2 [&_h1]:text-[14px] [&_h2]:mb-2 [&_h2]:text-[13px] [&_li]:ml-4 [&_li]:list-disc [&_p]:mb-2 [&_pre]:mb-2 [&_pre]:overflow-x-auto [&_pre]:rounded [&_pre]:border [&_pre]:border-line [&_pre]:bg-bg [&_pre]:p-2 [&_a]:underline [&_img]:max-h-64 [&_img]:rounded-lg [&_img]:border [&_img]:border-line">
+              <div className="text-base leading-relaxed text-fg [&_code]:rounded [&_code]:bg-panel2 [&_code]:px-1 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-sm [&_h1]:mb-2 [&_h1]:text-base [&_h2]:mb-2 [&_h2]:text-base [&_li]:ml-4 [&_li]:list-disc [&_p]:mb-2 [&_pre]:mb-2 [&_pre]:overflow-x-auto [&_pre]:rounded [&_pre]:border [&_pre]:border-line [&_pre]:bg-bg [&_pre]:p-2 [&_a]:underline [&_img]:max-h-64 [&_img]:rounded-lg [&_img]:border [&_img]:border-line">
                 <ReactMarkdown remarkPlugins={[remarkGfm]}>{assistantText}</ReactMarkdown>
                 {busy && index === lastAssistantIndex && (
                   <span className="ml-0.5 inline-block h-3.5 w-1.5 animate-pulse bg-fg/70 align-middle" />

@@ -14,9 +14,9 @@ export function skipCheck(labels: string, words: string): SkipCheck {
 export function SkipCheckFields({ labels, words, onLabels, onWords }: { labels: string; words: string; onLabels: (v: string) => void; onWords: (v: string) => void }) {
   const { t } = useI18n()
   return (
-    <fieldset className="rounded-md border border-line bg-panel/40 p-2 text-[12px] text-muted">
+    <fieldset className="rounded-md border border-line bg-panel/40 p-2 text-sm text-muted">
       <legend className="px-1">{t('skip.title')}</legend>
-      <p className="text-[11px] text-muted/80">{t('skip.hint')}</p>
+      <p className="text-xs text-dim">{t('skip.hint')}</p>
       <label className="mt-2 block">
         {t('skip.labels')}
         <Input className="mt-1" value={labels} placeholder={t('skip.labelsPlaceholder')} onChange={(e) => onLabels(e.target.value)} />

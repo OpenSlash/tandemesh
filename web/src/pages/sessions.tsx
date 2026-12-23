@@ -200,10 +200,10 @@ export default function SessionsPage() {
       <aside className={cn('w-[300px] shrink-0 flex-col border-r border-line', selectedId || selectedLiveHost ? 'hidden md:flex' : 'flex')}>
         <div className="flex items-start justify-between gap-2 px-4 pb-2 pt-4">
           <div>
-            <h1 className="text-[16px] font-semibold tracking-tight">
+            <h1 className="text-lg font-semibold tracking-tight">
               {scope === 'all' ? t('nav.recentSessions') : t('page.sessions')}
             </h1>
-            <p className="mt-0.5 text-[11px] text-muted">{hasMore ? `${items.length}+` : items.length} sessions</p>
+            <p className="mt-0.5 text-xs text-muted">{hasMore ? `${items.length}+` : items.length} sessions</p>
           </div>
           <div className="flex items-center gap-1">
             <Link
@@ -296,7 +296,7 @@ export default function SessionsPage() {
                   <option value="chat">{t('sessions.chat')}</option>
                   <option value="terminal">{t('sessions.terminal')}</option>
                 </Select>
-                {create.error && <p className="text-[12px] text-err">{String(create.error.message)}</p>}
+                {create.error && <p className="text-sm text-err">{String(create.error.message)}</p>}
                 <div className="flex justify-end gap-2">
                   <Button type="button" variant="ghost" onClick={() => setOpen(false)}>{t('common.cancel')}</Button>
                   <Button type="submit" variant="primary" disabled={!title || create.isPending}>{t('common.create')}</Button>
@@ -316,7 +316,7 @@ export default function SessionsPage() {
           <button
             onClick={() => setShowArchived((value) => !value)}
             className={cn(
-              'rounded border px-1.5 py-0.5 text-[10px]',
+              'rounded border px-1.5 py-0.5 text-xs',
               showArchived ? 'border-fg/40 bg-panel2 text-fg' : 'border-line text-muted hover:text-fg',
             )}
           >
@@ -325,29 +325,29 @@ export default function SessionsPage() {
           <button
             onClick={() => setNeedsYou((value) => !value)}
             className={cn(
-              'rounded border px-1.5 py-0.5 text-[10px]',
+              'rounded border px-1.5 py-0.5 text-xs',
               needsYou ? 'border-fg/40 bg-panel2 text-fg' : 'border-line text-muted hover:text-fg',
             )}
           >
             {t('nav.needsYou')}
           </button>
-          {showArchived && <span className="text-[10px] text-muted">{t('sessions.archivedHint')}</span>}
+          {showArchived && <span className="text-xs text-muted">{t('sessions.archivedHint')}</span>}
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
           <div className="mb-2">
             <div className="flex items-center justify-between px-2 py-1">
-              <span className="text-[10px] uppercase tracking-wider text-muted/70">{t('live.section')}</span>
+              <span className="text-xs uppercase tracking-wider text-dim">{t('live.section')}</span>
               <Link
                 to="/conversations"
-                className="flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] text-muted hover:bg-panel2 hover:text-fg"
+                className="flex items-center gap-1 rounded px-1.5 py-0.5 text-xs text-muted hover:bg-panel2 hover:text-fg"
                 title={t('live.newTitle')}
               >
                 <Plus className="h-3 w-3" /> {t('live.start')}
               </Link>
             </div>
-            {liveError && <p className="break-words px-2 py-1 text-[10.5px] text-err">{liveError}</p>}
-            {liveHosts.length === 0 && <p className="px-2 py-1 text-[10.5px] text-muted/70">{t('live.none')}</p>}
+            {liveError && <p className="break-words px-2 py-1 text-xs text-err">{liveError}</p>}
+            {liveHosts.length === 0 && <p className="px-2 py-1 text-xs text-dim">{t('live.none')}</p>}
             {liveHosts.map((host) => (
               <button
                 key={host.id}
@@ -362,8 +362,8 @@ export default function SessionsPage() {
               >
                 <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-ok" />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[12px]">{host.name || host.id}</span>
-                  <span className="mt-0.5 block truncate text-[10.5px] text-muted">
+                  <span className="block truncate text-sm">{host.name || host.id}</span>
+                  <span className="mt-0.5 block truncate text-xs text-muted">
                     {host.runtime || 'agent'} · {host.clients} {t('live.clients')}
                   </span>
                 </span>
@@ -375,7 +375,7 @@ export default function SessionsPage() {
                       event.stopPropagation()
                       void stopLive(host.id)
                     }}
-                    className="mt-1 rounded p-0.5 text-muted/60 hover:text-err"
+                    className="mt-1 rounded p-0.5 text-dim hover:text-err"
                   >
                     <Trash2 className="h-3 w-3" />
                   </span>
@@ -384,10 +384,10 @@ export default function SessionsPage() {
               </button>
             ))}
           </div>
-          {isLoading && <p className="px-2 py-3 text-[12px] text-muted">{t('common.loading')}</p>}
+          {isLoading && <p className="px-2 py-3 text-sm text-muted">{t('common.loading')}</p>}
           {groups.map(([repoName, sessions]) => (
             <div key={repoName} className="mb-2">
-              <div className="px-2 py-1 text-[10px] uppercase tracking-wider text-muted/70">{repoName}</div>
+              <div className="px-2 py-1 text-xs uppercase tracking-wider text-dim">{repoName}</div>
               {sessions.map((session) => {
                 const state = sessionState(session.status, session.lastRunStatus)
                 return (
@@ -411,21 +411,21 @@ export default function SessionsPage() {
                       )}
                     />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[12px]">{session.title}</span>
-                      <span className="mt-0.5 block truncate text-[10.5px] text-muted">
+                      <span className="block truncate text-sm">{session.title}</span>
+                      <span className="mt-0.5 block truncate text-xs text-muted">
                         <AgentName id={session.agentId} /> · {session.mode}
                       </span>
                     </span>
-                    {state === 'waiting' && <span className="text-[10px] text-warn">!</span>}
+                    {state === 'waiting' && <span className="text-xs text-warn">!</span>}
                   </button>
                 )
               })}
             </div>
           ))}
-          {!isLoading && items.length === 0 && <p className="px-2 py-4 text-[12px] text-muted">{t('sessions.empty')}</p>}
+          {!isLoading && items.length === 0 && <p className="px-2 py-4 text-sm text-muted">{t('sessions.empty')}</p>}
           {hasMore && (
             <button
-              className="mt-1 w-full rounded-md px-2 py-1.5 text-[11.5px] text-muted hover:bg-panel2 hover:text-fg disabled:opacity-40"
+              className="mt-1 w-full rounded-md px-2 py-1.5 text-sm text-muted hover:bg-panel2 hover:text-fg disabled:opacity-40"
               disabled={loadingMore}
               onClick={loadMore}
             >
@@ -442,7 +442,7 @@ export default function SessionsPage() {
               setSelectedId('')
               setSearchParams(scope === 'all' ? { scope: 'all' } : {})
             }}
-            className="flex h-9 shrink-0 items-center gap-1 border-b border-line px-3 text-[11.5px] text-muted md:hidden"
+            className="flex h-9 shrink-0 items-center gap-1 border-b border-line px-3 text-sm text-muted md:hidden"
           >
             ← Sessions
           </button>
@@ -465,8 +465,8 @@ export default function SessionsPage() {
                   onDragEnd={() => setDraggedTab(null)}
                   className={
                     tabId === selectedId
-                      ? 'flex cursor-grab items-center gap-1 rounded-t border-x border-t border-line bg-panel px-2 py-1 text-[11.5px] text-fg active:cursor-grabbing'
-                      : 'flex cursor-grab items-center gap-1 rounded-t px-2 py-1 text-[11.5px] text-muted hover:text-fg active:cursor-grabbing'
+                      ? 'flex cursor-grab items-center gap-1 rounded-t border-x border-t border-line bg-panel px-2 py-1 text-sm text-fg active:cursor-grabbing'
+                      : 'flex cursor-grab items-center gap-1 rounded-t px-2 py-1 text-sm text-muted hover:text-fg active:cursor-grabbing'
                   }
                 >
                   <button onClick={() => selectSession(tabId)} className="max-w-[160px] truncate">{title}</button>
@@ -499,7 +499,7 @@ export default function SessionsPage() {
           ) : (
             <div className="flex h-full flex-col items-center justify-center gap-2 text-muted">
               <MessageSquare className="h-7 w-7 opacity-30" />
-              <p className="text-[13px]">{t('sessions.select')}</p>
+              <p className="text-base">{t('sessions.select')}</p>
             </div>
           )}
         </div>

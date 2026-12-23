@@ -9,7 +9,7 @@ export function DirectActivity({ text }: { text: string }) {
   const steps = activity.kind === 'plan' ? activity.steps ?? [] : []
   if (activity.kind === 'plan' && !steps.length) return null
   return (
-    <div className="ml-10 rounded-lg border border-line bg-panel/40 px-3 py-2 text-[11.5px]">
+    <div className="ml-10 rounded-lg border border-line bg-panel/40 px-3 py-2 text-sm">
       <div className="flex flex-wrap items-baseline gap-2 text-muted">
         <span>{t(`activity.${activity.kind}`)} · {source}</span>
         {activity.kind === 'plan' ? (

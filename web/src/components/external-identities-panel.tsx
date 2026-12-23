@@ -27,11 +27,11 @@ export function ExternalIdentitiesPanel({ workspaceId }: { workspaceId: string }
 
   return (
     <section className="mt-5 rounded-lg border border-line bg-panel/40 p-4">
-      <h2 className="text-[13px] font-medium">{t('identities.title')}</h2>
-      <p className="mt-1 text-[11.5px] text-muted">{t('identities.hint')}</p>
+      <h2 className="text-base font-medium">{t('identities.title')}</h2>
+      <p className="mt-1 text-sm text-muted">{t('identities.hint')}</p>
       <div className="mt-3 space-y-2">
         {items.map((item) => (
-          <div key={item.id} className="flex flex-wrap items-center gap-2 rounded border border-line2 px-2 py-1 text-[11px]">
+          <div key={item.id} className="flex flex-wrap items-center gap-2 rounded border border-line2 px-2 py-1 text-xs">
             <span className="font-medium">{item.login || item.externalId}</span>
             <span className="font-mono text-muted">{item.provider}</span>
             <span className="font-mono text-muted">{item.externalId}</span>
@@ -50,14 +50,14 @@ export function ExternalIdentitiesPanel({ workspaceId }: { workspaceId: string }
             </button>
           </div>
         ))}
-        {items.length === 0 && <p className="text-[11px] text-muted">{t('identities.empty')}</p>}
+        {items.length === 0 && <p className="text-xs text-muted">{t('identities.empty')}</p>}
       </div>
       <form className="mt-3 flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); if (externalId && memberId) add.mutate() }}>
-        <label className="text-[11px] text-muted">{t('identities.provider')}<Input className="mt-1 h-7 w-24" value={provider} onChange={(e) => setProvider(e.target.value)} /></label>
-        <label className="text-[11px] text-muted">{t('identities.externalId')}<Input className="mt-1 h-7 w-40" value={externalId} onChange={(e) => setExternalId(e.target.value)} /></label>
-        <label className="text-[11px] text-muted">{t('identities.login')}<Input className="mt-1 h-7 w-32" value={login} onChange={(e) => setLogin(e.target.value)} /></label>
-        <label className="text-[11px] text-muted">{t('identities.email')}<Input className="mt-1 h-7 w-40" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
-        <label className="text-[11px] text-muted">{t('identities.memberId')}<Input className="mt-1 h-7 w-32" value={memberId} onChange={(e) => setMemberId(e.target.value)} /></label>
+        <label className="text-xs text-muted">{t('identities.provider')}<Input className="mt-1 h-7 w-24" value={provider} onChange={(e) => setProvider(e.target.value)} /></label>
+        <label className="text-xs text-muted">{t('identities.externalId')}<Input className="mt-1 h-7 w-40" value={externalId} onChange={(e) => setExternalId(e.target.value)} /></label>
+        <label className="text-xs text-muted">{t('identities.login')}<Input className="mt-1 h-7 w-32" value={login} onChange={(e) => setLogin(e.target.value)} /></label>
+        <label className="text-xs text-muted">{t('identities.email')}<Input className="mt-1 h-7 w-40" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+        <label className="text-xs text-muted">{t('identities.memberId')}<Input className="mt-1 h-7 w-32" value={memberId} onChange={(e) => setMemberId(e.target.value)} /></label>
         <Button type="submit" size="sm" variant="primary" disabled={!externalId || !memberId || add.isPending}>{t('common.add')}</Button>
       </form>
     </section>

@@ -58,13 +58,13 @@ export function NeedsYouList() {
   })
   const items = data?.items ?? []
 
-  if (error) return <p className="mt-4 text-[12px] text-err">{String(error.message)}</p>
-  if (isLoading) return <p className="mt-6 text-[12px] text-muted">{t('common.loading')}</p>
+  if (error) return <p className="mt-4 text-sm text-err">{String(error.message)}</p>
+  if (isLoading) return <p className="mt-6 text-sm text-muted">{t('common.loading')}</p>
   return <>
     {items.length === 0 ? (
       <div className="mt-2 flex flex-col items-center justify-center gap-2 rounded-lg border border-line py-16 text-muted">
         <TerminalSquare className="h-6 w-6 opacity-40" />
-        <p className="text-[13px]">{t('runs.nothingNeedsYou')}</p>
+        <p className="text-base">{t('runs.nothingNeedsYou')}</p>
       </div>
     ) : (
     <ul className="mt-2 divide-y divide-line overflow-hidden rounded-lg border border-line">
@@ -74,24 +74,24 @@ export function NeedsYouList() {
         const approval = item.reason === 'approval' ? approvals.get(item.ref) : undefined
         const risk = approval?.risk?.toLowerCase() || 'medium'
         return (
-          <li key={`${item.reason}:${item.ref}`} className="flex items-center gap-3 px-3 py-2.5 text-[12.5px]">
-            <span className="shrink-0 rounded bg-warn/15 px-1.5 py-0.5 text-[10.5px] text-warn">{t(`attention.${item.reason}`)}</span>
+          <li key={`${item.reason}:${item.ref}`} className="flex items-center gap-3 px-3 py-2.5 text-base">
+            <span className="shrink-0 rounded bg-warn/15 px-1.5 py-0.5 text-xs text-warn">{t(`attention.${item.reason}`)}</span>
             <div className="min-w-0 flex-1">
               <p className="flex items-center gap-2 truncate text-fg/90">
                 {item.title}
                 {approval && (
-                  <span className={cn('rounded border px-1 text-[10px]', risk === 'high' ? 'border-err/40 text-err' : 'border-warn/40 text-warn')}>
+                  <span className={cn('rounded border px-1 text-xs', risk === 'high' ? 'border-err/40 text-err' : 'border-warn/40 text-warn')}>
                     {t('needsYou.risk', { risk: ['low', 'medium', 'high'].includes(risk) ? t(`risk.${risk}`) : risk })}
                   </span>
                 )}
               </p>
               {approval?.command ? (
-                <pre className="mt-1 truncate font-mono text-[11.5px] text-fg/70" title={approval.command}>{approval.command}</pre>
+                <pre className="mt-1 truncate font-mono text-sm text-fg/70" title={approval.command}>{approval.command}</pre>
               ) : (
-                <p className="mt-0.5 text-[11.5px] text-muted">{t(what)}</p>
+                <p className="mt-0.5 text-sm text-muted">{t(what)}</p>
               )}
             </div>
-            <span className="shrink-0 text-[11px] text-muted">{age(item.since)}</span>
+            <span className="shrink-0 text-xs text-muted">{age(item.since)}</span>
             {dismissable && (
               <Button size="sm" variant="ghost" disabled={dismiss.isPending} onClick={() => dismiss.mutate(item.ref)}>
                 {t('needsYou.dismiss')}

@@ -91,20 +91,20 @@ export function RunTimeline({ events, live, machineName }: { events: RunEvent[];
   }, [rows, live])
 
   if (rows.length === 0) {
-    return <div className="flex h-[320px] items-center justify-center text-[12px] text-muted">{t('runs.waitingEvents')}</div>
+    return <div className="flex h-[320px] items-center justify-center text-sm text-muted">{t('runs.waitingEvents')}</div>
   }
   return (
     <div ref={ref} className={cn(live && 'max-h-[640px] overflow-y-auto')}>
       {rows.map((row) => (
         <div key={row.seq} className="flex gap-3 border-b border-line/60 px-3 py-2 last:border-0">
-          <span className="w-[64px] shrink-0 pt-0.5 text-[10.5px] tabular-nums text-muted/70">
+          <span className="w-[64px] shrink-0 pt-0.5 text-xs tabular-nums text-dim">
             {formatTime(row.ts, { hour12: false })}
           </span>
           <div className="min-w-0 flex-1">
             {row.kind === 'say' && <Markdown>{row.text}</Markdown>}
             {row.kind === 'steps' && <Steps steps={row.steps} />}
             {row.kind === 'event' && (
-              <p className={cn('break-words text-[12px]', BAD.has(row.event.type) ? 'text-err' : 'text-muted')}>
+              <p className={cn('break-words text-sm', BAD.has(row.event.type) ? 'text-err' : 'text-muted')}>
                 {eventText(row.event, t, machineName, sourceName)}
                 {row.event.type === 'doc.written' && typeof row.event.payload?.url === 'string' && /^https?:\/\//.test(row.event.payload.url) && (
                   <>
@@ -128,24 +128,24 @@ function Steps({ steps }: { steps: Step[] }) {
   const tools = steps.filter((s) => s.kind === 'tool')
   const failed = tools.filter((s) => s.status === 'failed').length
   return (
-    <details className="group/steps text-[11.5px] text-muted">
+    <details className="group/steps text-sm text-muted">
       <summary className="flex cursor-pointer list-none items-center gap-1.5 hover:text-fg">
         <ChevronRight className="h-3.5 w-3.5 shrink-0 transition-transform group-open/steps:rotate-90" />
         <span className="shrink-0">{tools.length > 0 ? t('runs.steps', { count: tools.length }) : t('session.thought')}</span>
         {failed > 0 && <span className="shrink-0 text-err">{t('runs.stepsFailed', { count: failed })}</span>}
-        <span className="truncate font-mono text-[10.5px] text-muted/70">{tools[0]?.text}</span>
+        <span className="truncate font-mono text-xs text-dim">{tools[0]?.text}</span>
       </summary>
       <div className="mt-1.5 space-y-1 pl-5">
         {steps.map((s) =>
           s.kind === 'thought' ? (
-            <Markdown key={s.seq} className="text-[11px] italic text-muted">{s.text}</Markdown>
+            <Markdown key={s.seq} className="text-xs italic text-muted">{s.text}</Markdown>
           ) : (
             <details key={s.seq}>
               <summary className="flex cursor-pointer list-none items-center gap-1.5 hover:text-fg">
                 <ToolStatus status={s.status} />
-                <span className="truncate font-mono text-[10.5px]">{s.text}</span>
+                <span className="truncate font-mono text-xs">{s.text}</span>
               </summary>
-              <pre className="mt-1 max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-md bg-panel2 p-2 font-mono text-[10.5px]">
+              <pre className="mt-1 max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-md bg-panel2 p-2 font-mono text-xs">
                 {s.text}
                 {s.output && `\n\n${s.output}`}
               </pre>

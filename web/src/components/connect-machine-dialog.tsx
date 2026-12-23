@@ -109,7 +109,7 @@ export function ConnectMachineDialog({
               key={value}
               onClick={() => setOs(value)}
               className={cn(
-                'h-7 flex-1 rounded text-[11.5px]',
+                'h-7 flex-1 rounded text-sm',
                 os === value ? 'bg-panel text-fg shadow-sm' : 'text-muted hover:text-fg',
               )}
             >
@@ -120,7 +120,7 @@ export function ConnectMachineDialog({
         )}
 
         <div className="mt-3 rounded-lg border border-line bg-panel/40 p-3">
-          <div className="flex items-center gap-1.5 text-[11.5px] font-medium">
+          <div className="flex items-center gap-1.5 text-sm font-medium">
             <Terminal className="h-3.5 w-3.5 text-muted" />
             {t('machines.connectCommand')}
             {lanHosts.length > 1 && baseURL !== info?.baseUrl ? (
@@ -140,26 +140,26 @@ export function ConnectMachineDialog({
             ) : null}
           </div>
           <div className="mt-2 rounded-md bg-[#111] p-3">
-            <code className="block break-all font-mono text-[11px] leading-5 text-[#d8e0e8]">
+            <code className="block break-all font-mono text-xs leading-5 text-[#d8e0e8]">
               {command}
             </code>
             <div className="mt-2 flex items-center justify-between gap-2">
-              <span className="text-[10px] text-[#8b98a5]">
+              <span className="text-xs text-[#8b98a5]">
                 {token.data ? t('machines.tokenExpires') : t('machines.tokenLoading')}
               </span>
               <button
                 onClick={copy}
                 disabled={!token.data}
-                className="inline-flex h-6 items-center gap-1 rounded border border-white/15 px-2 text-[10.5px] text-[#d8e0e8] hover:bg-white/10 disabled:opacity-40"
+                className="inline-flex h-6 items-center gap-1 rounded border border-white/15 px-2 text-xs text-[#d8e0e8] hover:bg-white/10 disabled:opacity-40"
               >
                 {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
                 {copied ? t('machines.copied') : t('machines.copy')}
               </button>
             </div>
           </div>
-          {viaTailnet && <p className="mt-2 text-[10.5px] text-muted">{t('machines.connectTailnet')}</p>}
+          {viaTailnet && <p className="mt-2 text-xs text-muted">{t('machines.connectTailnet')}</p>}
           <div className="mt-2 flex items-center justify-between gap-2">
-            <p className="text-[10.5px] text-muted">{t('machines.connectBinaryNote')}</p>
+            <p className="text-xs text-muted">{t('machines.connectBinaryNote')}</p>
             <Button
               size="sm"
               variant="ghost"
@@ -172,14 +172,14 @@ export function ConnectMachineDialog({
           </div>
         </div>
 
-        <ol className="mt-3 space-y-1.5 text-[11.5px] text-muted">
+        <ol className="mt-3 space-y-1.5 text-sm text-muted">
           <li>1. {t('machines.connectStep1')}</li>
           <li>2. {t('machines.connectStep2')}</li>
           <li>3. {t('machines.connectStep3')}</li>
         </ol>
 
         <div className="mt-4 flex items-center justify-between gap-2 border-t border-line pt-3">
-          <p className="text-[10.5px] text-muted">{t('machines.connectDetectHint')}</p>
+          <p className="text-xs text-muted">{t('machines.connectDetectHint')}</p>
           <Button size="sm" variant="primary" onClick={refresh}>
             {t('machines.iHaveRunIt')}
           </Button>

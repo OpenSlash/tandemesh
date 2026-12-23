@@ -157,11 +157,11 @@ export function AppTopbar({
           type="button"
           onClick={onSearch}
           style={desktop ? noDrag : undefined}
-          className="flex h-7 w-[420px] max-w-[42vw] items-center gap-2 rounded-md border border-line2 bg-panel px-3 text-[11.5px] text-muted hover:text-fg"
+          className="flex h-7 w-[420px] max-w-[42vw] items-center gap-2 rounded-md border border-line2 bg-panel px-3 text-sm text-muted hover:text-fg"
         >
           <Search className="h-3.5 w-3.5" />
           <span className="flex-1 text-left">{t('shell.search')}</span>
-          <kbd className="rounded border border-line2 px-1 text-[9px]">{mac ? '⌘K' : 'Ctrl K'}</kbd>
+          <kbd className="rounded border border-line2 px-1 text-xs">{mac ? '⌘K' : 'Ctrl K'}</kbd>
         </button>
       </div>
 
@@ -170,7 +170,7 @@ export function AppTopbar({
         onClick={onAssistant}
         title={`${t('assistant.title')} (${mac ? '⌘J' : 'Ctrl J'})`}
         style={desktop ? noDrag : undefined}
-        className={`mr-2 flex h-7 items-center gap-1.5 rounded-md px-2 text-[11.5px] ${assistantOpen ? 'bg-panel2 text-fg' : 'text-muted hover:bg-panel2 hover:text-fg'}`}
+        className={`mr-2 flex h-7 items-center gap-1.5 rounded-md px-2 text-sm ${assistantOpen ? 'bg-panel2 text-fg' : 'text-muted hover:bg-panel2 hover:text-fg'}`}
       >
         <Sparkles className="h-3.5 w-3.5" />
         {t('assistant.title')}

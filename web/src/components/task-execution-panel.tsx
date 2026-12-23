@@ -47,11 +47,11 @@ export function PendingDecision({ taskId }: { taskId: string }) {
         flash && 'ring-4 ring-warn/50',
       )}
     >
-      <h2 className="flex items-center gap-1.5 text-[13px] font-semibold text-warn">
+      <h2 className="flex items-center gap-1.5 text-base font-semibold text-warn">
         <ShieldAlert className="h-4 w-4" />
         {t('task.pendingDecision')}
       </h2>
-      <p className="mt-0.5 text-[11.5px] text-muted">{t('task.pendingDecisionHint')}</p>
+      <p className="mt-0.5 text-sm text-muted">{t('task.pendingDecisionHint')}</p>
       <div className="mt-3 space-y-2">
         {open.map((g) => (
           <GateItem
@@ -123,7 +123,7 @@ export function PlanDiscussionBanner({ taskId, lastReply }: { taskId: string; la
   if (!waiting) return null
   const back = (draft?: string) => navigate(`/tasks/${taskId}#decision`, { state: draft ? { decisionDraft: draft } : undefined })
   return (
-    <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-y border-warn/40 bg-warn/5 px-2 py-1.5 text-[12px]">
+    <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-y border-warn/40 bg-warn/5 px-2 py-1.5 text-sm">
       <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-warn" />
       <span className="text-warn">{t('session.planWaiting')}</span>
       <span className="ml-auto flex items-center gap-3">
@@ -167,7 +167,7 @@ function GateItem({ gate, busy, onResolve, onDiscuss, discussing, initialNote }:
   const confirm = gate.options?.length === 1 && gate.options[0] === 'approved'
   if (gate.status !== 'open') {
     return (
-      <div className="flex items-start justify-between gap-2 text-[11px] text-muted/60">
+      <div className="flex items-start justify-between gap-2 text-xs text-dim">
         <span className="line-clamp-2 whitespace-pre-wrap">{gate.question}</span>
         <span className="shrink-0">{resolutionText(gate.resolution, t)}</span>
       </div>
@@ -175,14 +175,14 @@ function GateItem({ gate, busy, onResolve, onDiscuss, discussing, initialNote }:
   }
   if (!confirm) {
     return (
-      <div className="flex items-center justify-between gap-2 text-[11px]">
+      <div className="flex items-center justify-between gap-2 text-xs">
         <Markdown className="text-warn">{gate.question}</Markdown>
         <Button size="sm" variant="ghost" disabled={busy} onClick={() => onResolve('resolved')}>{t('task.resolve')}</Button>
       </div>
     )
   }
   return (
-    <div className="text-[11.5px]">
+    <div className="text-sm">
       <div className="max-h-[28rem] overflow-y-auto"><Markdown>{gate.question}</Markdown></div>
       <Textarea
         value={changes}

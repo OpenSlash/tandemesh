@@ -64,7 +64,7 @@ export function ColumnChooser<K extends string>({
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
-        className="flex h-7 items-center gap-1.5 rounded-md border border-line px-2 text-[11.5px] text-muted hover:text-fg"
+        className="flex h-7 items-center gap-1.5 rounded-md border border-line px-2 text-sm text-muted hover:text-fg"
       >
         <Settings2 className="h-3.5 w-3.5" />
         {t('tasks.columns')}
@@ -72,7 +72,7 @@ export function ColumnChooser<K extends string>({
       {open && (
         <div className="absolute right-0 z-40 mt-1 w-[190px] rounded-lg border border-line bg-panel p-1.5 shadow-lg">
           {columns.map(({ key, label }) => (
-            <label key={key} className="flex h-7 cursor-pointer items-center gap-2 rounded px-2 text-[12px] hover:bg-panel2">
+            <label key={key} className="flex h-7 cursor-pointer items-center gap-2 rounded px-2 text-sm hover:bg-panel2">
               <Checkbox
                 checked={chosen.includes(key)}
                 onChange={(on) => onChange(on ? [...chosen, key] : chosen.filter((entry) => entry !== key))}
@@ -83,7 +83,7 @@ export function ColumnChooser<K extends string>({
           <button
             type="button"
             onClick={onReset}
-            className="mt-1 w-full rounded border-t border-line px-2 pb-1 pt-2 text-left text-[11.5px] text-muted hover:text-fg"
+            className="mt-1 w-full rounded border-t border-line px-2 pb-1 pt-2 text-left text-sm text-muted hover:text-fg"
           >
             {t('tasks.columnsReset')}
           </button>

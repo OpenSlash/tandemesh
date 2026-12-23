@@ -122,7 +122,7 @@ function Entry({ node, ...props }: Omit<TreeProps, 'path'> & { node: FileNode })
         <Icon className={cn('h-3.5 w-3.5 shrink-0', node.dir ? 'text-accent2' : 'text-muted')} />
         <span className="min-w-0 flex-1 truncate">{node.name}</span>
         {mark && <ChangeStatus status={mark} />}
-        {!node.dir && <span className="shrink-0 text-[10.5px] text-muted">{formatSize(node.size)}</span>}
+        {!node.dir && <span className="shrink-0 text-xs text-muted">{formatSize(node.size)}</span>}
       </button>
       {expanded && <FolderEntries {...props} path={node.path} depth={props.depth + 1} />}
     </>
@@ -145,24 +145,24 @@ export function FilePreview({ conversationId, path, onClose }: { conversationId:
   })
   const kind = data && !data.binary ? rendered(path) : ''
   const body = () => {
-    if (isPending) return <p className="p-3 text-[12px] text-muted">{t('common.loading')}</p>
-    if (error) return <p role="alert" className="p-3 text-[12px] text-err">{errorMessage(error)}</p>
+    if (isPending) return <p className="p-3 text-sm text-muted">{t('common.loading')}</p>
+    if (error) return <p role="alert" className="p-3 text-sm text-err">{errorMessage(error)}</p>
     if (data.mime) {
-      if (!data.data) return <p className="p-3 text-[12px] text-muted">{t('files.imageTooLarge')}</p>
+      if (!data.data) return <p className="p-3 text-sm text-muted">{t('files.imageTooLarge')}</p>
       return (
         <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-panel2/40 p-4">
           <img src={`data:${data.mime};base64,${data.data}`} alt={path} className="max-h-full max-w-full object-contain" />
         </div>
       )
     }
-    if (data.binary) return <p className="p-3 text-[12px] text-muted">{t('files.binary')}</p>
-    const cut = data.truncated && <p className="border-b border-line px-3 py-1 text-[11px] text-warn">{t('files.cut')}</p>
+    if (data.binary) return <p className="p-3 text-sm text-muted">{t('files.binary')}</p>
+    const cut = data.truncated && <p className="border-b border-line px-3 py-1 text-xs text-warn">{t('files.cut')}</p>
     if (kind === 'markdown' && !source) {
       return (
         <>
           {cut}
           <div className="min-h-0 flex-1 overflow-auto px-5 py-4">
-            <Markdown className="text-[13px]" image={(src, alt) => <FolderImage conversationId={conversationId} from={path} src={src} alt={alt} />}>
+            <Markdown className="text-base" image={(src, alt) => <FolderImage conversationId={conversationId} from={path} src={src} alt={alt} />}>
               {data.text}
             </Markdown>
           </div>
@@ -199,7 +199,7 @@ export function FilePreview({ conversationId, path, onClose }: { conversationId:
   )
 }
 
-const plain = 'min-h-0 flex-1 overflow-auto p-3 font-mono text-[11.5px] leading-[1.5] text-fg'
+const plain = 'min-h-0 flex-1 overflow-auto p-3 font-mono text-sm leading-[1.5] text-fg'
 
 // Past this, highlighting would hold up the page; the text shows plain.
 const HIGHLIGHT_LIMIT = 200_000

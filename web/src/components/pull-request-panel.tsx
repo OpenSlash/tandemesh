@@ -61,7 +61,7 @@ export function PullRequestPanel({ task }: { task: Task }) {
   return (
     <section className="rounded-lg border border-line p-3">
       <div className="flex flex-wrap items-center gap-2">
-        <h3 className="mr-auto text-[12px] font-medium">{t('merge.title')}</h3>
+        <h3 className="mr-auto text-sm font-medium">{t('merge.title')}</h3>
         <Button
           size="sm"
           variant="ghost"
@@ -83,7 +83,7 @@ export function PullRequestPanel({ task }: { task: Task }) {
         )}
       </div>
       {status && (
-        <ul className="mt-2 space-y-1 text-[12px]">
+        <ul className="mt-2 space-y-1 text-sm">
           {status.state === 'draft' && <li className="text-muted">{t('merge.isDraft')}</li>}
           {problems.map((p) => (
             <li key={p.key} className={p.stops ? 'text-err' : 'text-warn'}>
@@ -97,7 +97,7 @@ export function PullRequestPanel({ task }: { task: Task }) {
         </ul>
       )}
       {status?.check?.status === 'succeeded' && (
-        <div className={cn('mt-2 border-t border-line pt-2 text-[12px]', status.check.stale && 'opacity-60')}>
+        <div className={cn('mt-2 border-t border-line pt-2 text-sm', status.check.stale && 'opacity-60')}>
           <Link to={`/runs/${status.check.runId}`} className="text-muted hover:text-fg">
             {t(status.check.ready ? 'merge.agentReady' : status.check.ready === false ? 'merge.agentNotReady' : 'merge.agentUnclear')}
             {status.check.stale && ` · ${t('merge.stale')}`}
@@ -106,14 +106,14 @@ export function PullRequestPanel({ task }: { task: Task }) {
         </div>
       )}
       {status?.check && ['failed', 'cancelled'].includes(status.check.status) && (
-        <Link to={`/runs/${status.check.runId}`} className="mt-2 block text-[12px] text-warn">{t('merge.checkFailed')}</Link>
+        <Link to={`/runs/${status.check.runId}`} className="mt-2 block text-sm text-warn">{t('merge.checkFailed')}</Link>
       )}
-      {failure && <p className="mt-2 text-[12px] text-err">{failure.message}</p>}
+      {failure && <p className="mt-2 text-sm text-err">{failure.message}</p>}
 
       {status && (
         <Dialog open={confirming} onOpenChange={setConfirming}>
           <DialogContent title={t('merge.confirmTitle', { number: task.workId, base: status.base })} description={task.title}>
-            <div className="space-y-3 text-[12px]">
+            <div className="space-y-3 text-sm">
               {status.check?.ready === false && !status.check.stale && <p className="text-warn">{t('merge.agentNotReady')}</p>}
               {problems.map((p) => <p key={p.key} className="text-warn">{t(p.key, { detail: p.detail ?? '' })}</p>)}
               {status.automations.length > 0 && (

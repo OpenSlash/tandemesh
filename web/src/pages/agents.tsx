@@ -102,8 +102,8 @@ export default function AgentsPage() {
       <AgentTabs all={scope === 'all'} />
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-[18px] font-semibold tracking-tight">{t('page.agents')}</h1>
-          <p className="mt-0.5 text-[12px] text-muted">{t('agents.subtitle')}</p>
+          <h1 className="text-xl font-semibold tracking-tight">{t('page.agents')}</h1>
+          <p className="mt-0.5 text-sm text-muted">{t('agents.subtitle')}</p>
         </div>
         <NewAgentDialog
           trigger={
@@ -115,20 +115,20 @@ export default function AgentsPage() {
       </div>
 
       {machines.length === 0 && (
-        <div className="mt-3 flex items-start gap-2 rounded-md border border-warn/30 bg-warn/10 px-3 py-2 text-[11.5px] text-warn">
+        <div className="mt-3 flex items-start gap-2 rounded-md border border-warn/30 bg-warn/10 px-3 py-2 text-sm text-warn">
           <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           {t('agents.noMachine')}
         </div>
       )}
       {machines.length > 0 && missing.length > 0 && (
-        <div className="mt-3 flex items-start gap-2 rounded-md border border-warn/30 bg-warn/10 px-3 py-2 text-[11.5px] text-warn">
+        <div className="mt-3 flex items-start gap-2 rounded-md border border-warn/30 bg-warn/10 px-3 py-2 text-sm text-warn">
           <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           {t('agents.missingRuntime', { backends: missing.map(nameOf).join(', ') })}
         </div>
       )}
 
-      {error && <p className="mt-4 text-[12px] text-err">{String(error.message)}</p>}
-      {isLoading && <p className="mt-6 text-[12px] text-muted">{t('common.loading')}</p>}
+      {error && <p className="mt-4 text-sm text-err">{String(error.message)}</p>}
+      {isLoading && <p className="mt-6 text-sm text-muted">{t('common.loading')}</p>}
 
       <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
         {items.map((a) => (
@@ -136,11 +136,11 @@ export default function AgentsPage() {
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Bot className="h-3.5 w-3.5 text-accent2" />
-                <span className="text-[13px] font-medium">{a.name}</span>
+                <span className="text-base font-medium">{a.name}</span>
               </div>
               <div className="flex items-center gap-2">
                 <button
-                  className="text-[10px] text-muted hover:text-fg"
+                  className="text-xs text-muted hover:text-fg"
                   onClick={(event) => {
                     event.stopPropagation()
                     setEditFor(a)
@@ -176,18 +176,18 @@ export default function AgentsPage() {
               </div>
             </div>
             {a.machineId && (
-              <p className="mt-1 text-[10.5px] text-muted">
+              <p className="mt-1 text-xs text-muted">
                 {t('agents.machine')}:{' '}
                 {machines.find((machine) => machine.id === a.machineId)?.name ?? a.machineId}
               </p>
             )}
-            <p className="mt-1 text-[10.5px] text-muted">
+            <p className="mt-1 text-xs text-muted">
               {t('agents.workspaces')}:{' '}
               {(a.workspaceIds?.length ? a.workspaceIds : [a.workspaceId])
                 .map((id) => workspaces.find((workspace) => workspace.id === id)?.name ?? id)
                 .join(', ')}
             </p>
-            <div className="mt-2 flex flex-wrap gap-1 text-[10px]">
+            <div className="mt-2 flex flex-wrap gap-1 text-xs">
               <span className="inline-flex items-center gap-1 rounded border border-line2 px-1.5 py-0.5 text-muted">
                 <AgentIcon registryId={registryIds.get(a.backend)} name={a.backend} className="h-3 w-3" />
                 {nameOf(a.backend)}
@@ -198,7 +198,7 @@ export default function AgentsPage() {
         ))}
       </div>
       {!isLoading && items.length === 0 && (
-        <p className="mt-8 text-[12px] text-muted">{t('agents.empty')}</p>
+        <p className="mt-8 text-sm text-muted">{t('agents.empty')}</p>
       )}
 
       <Dialog open={!!editFor} onOpenChange={(open) => !open && setEditFor(null)}>
@@ -210,16 +210,16 @@ export default function AgentsPage() {
               update.mutate()
             }}
           >
-            <label className="text-[12px] text-muted">
+            <label className="text-sm text-muted">
               {t('common.name')}
               <Input className="mt-1" value={editName} onChange={(e) => setEditName(e.target.value)} />
             </label>
-            <div className="text-[12px] text-muted">
+            <div className="text-sm text-muted">
               {t('agents.workspaces')}
               <WorkspacePicker value={editWorkspaceIds} onChange={setEditWorkspaceIds} />
-              <p className="mt-1 text-[10.5px] text-muted/60">{t('agents.workspacesHint')}</p>
+              <p className="mt-1 text-xs text-dim">{t('agents.workspacesHint')}</p>
             </div>
-            <label className="text-[12px] text-muted">
+            <label className="text-sm text-muted">
               {t('agents.backend')}
               <BackendHostSelect
                 machines={machines}
@@ -234,9 +234,9 @@ export default function AgentsPage() {
                   setEditCustomModel('')
                 }}
               />
-              <p className="mt-1 text-[10.5px] text-muted/60">{t('agents.backendHint')}</p>
+              <p className="mt-1 text-xs text-dim">{t('agents.backendHint')}</p>
             </label>
-            <label className="text-[12px] text-muted">
+            <label className="text-sm text-muted">
               {t('agents.model')}
               <ModelSelect
                 backend={editBackend}
@@ -247,7 +247,7 @@ export default function AgentsPage() {
                 onCustomChange={setEditCustomModel}
               />
             </label>
-            <label className="text-[12px] text-muted">
+            <label className="text-sm text-muted">
               {t('agents.instructions')}
               <Textarea
                 className="mt-1 min-h-24"
@@ -255,15 +255,15 @@ export default function AgentsPage() {
                 onChange={(e) => setEditInstructions(e.target.value)}
                 placeholder={t('agents.instructionsPlaceholder')}
               />
-              <p className="mt-1 text-[10.5px] text-muted/60">{t('agents.instructionsHint')}</p>
+              <p className="mt-1 text-xs text-dim">{t('agents.instructionsHint')}</p>
               <InstructionTemplates value={editInstructions} onPick={setEditInstructions} />
             </label>
-            <div className="text-[12px] text-muted">
+            <div className="text-sm text-muted">
               {t('agents.approvalPolicy')}
               <ApprovalPolicy value={editAskTools} onChange={setEditAskTools} />
-              <p className="mt-1 text-[10.5px] text-muted/60">{t('agents.approvalHint')}</p>
+              <p className="mt-1 text-xs text-dim">{t('agents.approvalHint')}</p>
             </div>
-            <label className="text-[12px] text-muted">
+            <label className="text-sm text-muted">
               {t('agents.context')}
               <Select
                 className="mt-1"
@@ -275,16 +275,16 @@ export default function AgentsPage() {
                 <option value="agent">{t('agents.contextAgent')}</option>
               </Select>
             </label>
-            <label className="text-[12px] text-muted">
+            <label className="text-sm text-muted">
               {t('agents.env')}
               <Textarea
-                className="mt-1 min-h-24 font-mono text-[12px]"
+                className="mt-1 min-h-24 font-mono text-sm"
                 value={editEnv}
                 onChange={(e) => setEditEnv(e.target.value)}
                 placeholder={'SERVICE_API_KEY=...\nANOTHER_KEY=...'}
               />
             </label>
-            {update.error && <p className="text-[12px] text-err">{String(update.error.message)}</p>}
+            {update.error && <p className="text-sm text-err">{String(update.error.message)}</p>}
             <div className="flex justify-end gap-2">
               <Button type="button" variant="ghost" onClick={() => setEditFor(null)}>
                 {t('common.cancel')}
@@ -367,16 +367,16 @@ export function NewAgentDialog({ trigger, onCreated }: { trigger: ReactNode; onC
             create.mutate()
           }}
         >
-          <label className="text-[12px] text-muted">
+          <label className="text-sm text-muted">
             {t('common.name')}
             <Input className="mt-1" value={name} onChange={(e) => setName(e.target.value)} />
           </label>
-          <div className="text-[12px] text-muted">
+          <div className="text-sm text-muted">
             {t('agents.workspaces')}
             <WorkspacePicker value={createWorkspaceIds} onChange={setCreateWorkspaceIds} />
-            <p className="mt-1 text-[10.5px] text-muted/60">{t('agents.workspacesHint')}</p>
+            <p className="mt-1 text-xs text-dim">{t('agents.workspacesHint')}</p>
           </div>
-          <label className="text-[12px] text-muted">
+          <label className="text-sm text-muted">
             {t('agents.backend')}
             <BackendHostSelect
               machines={machines}
@@ -390,9 +390,9 @@ export function NewAgentDialog({ trigger, onCreated }: { trigger: ReactNode; onC
                 setCustomModel('')
               }}
             />
-            <p className="mt-1 text-[10.5px] text-muted/60">{t('agents.backendHint')}</p>
+            <p className="mt-1 text-xs text-dim">{t('agents.backendHint')}</p>
           </label>
-          <label className="text-[12px] text-muted">
+          <label className="text-sm text-muted">
             {t('agents.model')}
             <ModelSelect
               backend={backend}
@@ -407,7 +407,7 @@ export function NewAgentDialog({ trigger, onCreated }: { trigger: ReactNode; onC
               onCustomChange={setCustomModel}
             />
           </label>
-          <label className="text-[12px] text-muted">
+          <label className="text-sm text-muted">
             {t('agents.instructions')}
             <Textarea
               className="mt-1 min-h-24"
@@ -415,15 +415,15 @@ export function NewAgentDialog({ trigger, onCreated }: { trigger: ReactNode; onC
               onChange={(e) => setInstructions(e.target.value)}
               placeholder={t('agents.instructionsPlaceholder')}
             />
-            <p className="mt-1 text-[10.5px] text-muted/60">{t('agents.instructionsHint')}</p>
+            <p className="mt-1 text-xs text-dim">{t('agents.instructionsHint')}</p>
             <InstructionTemplates value={instructions} onPick={setInstructions} />
           </label>
-          <div className="text-[12px] text-muted">
+          <div className="text-sm text-muted">
             {t('agents.approvalPolicy')}
             <ApprovalPolicy value={askTools} onChange={setAskTools} />
-            <p className="mt-1 text-[10.5px] text-muted/60">{t('agents.approvalHint')}</p>
+            <p className="mt-1 text-xs text-dim">{t('agents.approvalHint')}</p>
           </div>
-          <label className="text-[12px] text-muted">
+          <label className="text-sm text-muted">
             {t('agents.context')}
             <Select
               className="mt-1"
@@ -434,9 +434,9 @@ export function NewAgentDialog({ trigger, onCreated }: { trigger: ReactNode; onC
               <option value="task">{t('agents.contextTask')}</option>
               <option value="agent">{t('agents.contextAgent')}</option>
             </Select>
-            <p className="mt-1 text-[10.5px] text-muted/60">{t('agents.contextHint')}</p>
+            <p className="mt-1 text-xs text-dim">{t('agents.contextHint')}</p>
           </label>
-          {create.error && <p className="text-[12px] text-err">{String(create.error.message)}</p>}
+          {create.error && <p className="text-sm text-err">{String(create.error.message)}</p>}
           <div className="mt-1 flex justify-end gap-2">
             <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
               {t('common.cancel')}
@@ -466,7 +466,7 @@ function WorkspacePicker({
         return (
           <label
             key={workspace.id}
-            className="flex cursor-pointer items-center gap-1.5 rounded px-1.5 py-1 text-[11.5px] text-muted hover:text-fg"
+            className="flex cursor-pointer items-center gap-1.5 rounded px-1.5 py-1 text-sm text-muted hover:text-fg"
           >
             <Checkbox
               checked={checked}
@@ -552,7 +552,7 @@ function BackendHostSelect({
         }}
       />
       {machines.length > 0 && !isReady(backend, selectedHost?.machine) && (
-        <p className="mt-1 text-[11px] text-warn">
+        <p className="mt-1 text-xs text-warn">
           {t('agents.notReadyHint', { backend: nameOf(backend) })}{' '}
           <Link to={`/machines/registry?q=${encodeURIComponent(backend)}${selectedHost ? `&host=${encodeURIComponent(machineId)}` : ''}`} className="underline">
             {t('machines.goInstall')}
@@ -630,8 +630,8 @@ function ApprovalPolicy({ value, onChange }: { value: string[]; onChange: (value
             onClick={() => toggle(tool)}
             className={
               value.includes(tool)
-                ? 'rounded border border-warn/40 bg-warn/10 px-1.5 py-0.5 text-[10.5px] text-warn'
-                : 'rounded border border-line px-1.5 py-0.5 text-[10.5px] text-muted hover:text-fg'
+                ? 'rounded border border-warn/40 bg-warn/10 px-1.5 py-0.5 text-xs text-warn'
+                : 'rounded border border-line px-1.5 py-0.5 text-xs text-muted hover:text-fg'
             }
           >
             {tool}
@@ -649,14 +649,14 @@ function ApprovalPolicy({ value, onChange }: { value: string[]; onChange: (value
             }
           }}
           placeholder={t('agents.customTool')}
-          className="h-7 text-[11px]"
+          className="h-7 text-xs"
         />
         <Button type="button" variant="secondary" size="sm" onClick={add}>{t('common.add')}</Button>
       </div>
       {value.length > 0 && (
         <div className="flex flex-wrap gap-1">
           {value.map((tool) => (
-            <span key={tool} className="flex items-center gap-1 rounded bg-panel2 px-1.5 py-0.5 text-[10.5px] text-muted">
+            <span key={tool} className="flex items-center gap-1 rounded bg-panel2 px-1.5 py-0.5 text-xs text-muted">
               {tool}
               <button type="button" onClick={() => toggle(tool)} className="hover:text-fg">×</button>
             </span>
@@ -673,7 +673,7 @@ const INSTRUCTION_TEMPLATES = ['investigate', 'fix', 'review', 'requirement'] as
 function InstructionTemplates({ value, onPick }: { value: string; onPick: (text: string) => void }) {
   const { t } = useI18n()
   return (
-    <span className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[10.5px] text-muted/70">
+    <span className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-dim">
       {t('agents.templates')}
       {INSTRUCTION_TEMPLATES.map((id) => (
         <button

@@ -26,8 +26,8 @@ export default function AgentInstructionsPage() {
   return (
     <div className="mx-auto max-w-[1180px] px-6 py-5">
       <AgentTabs />
-      <h1 className="text-[18px] font-semibold tracking-tight">{t('agentTabs.instructionsTitle')}</h1>
-      <p className="mt-0.5 text-[12px] text-muted">{t('agentTabs.instructionsHint')}</p>
+      <h1 className="text-xl font-semibold tracking-tight">{t('agentTabs.instructionsTitle')}</h1>
+      <p className="mt-0.5 text-sm text-muted">{t('agentTabs.instructionsHint')}</p>
       <form
         className="mt-4"
         onSubmit={(e) => {
@@ -45,10 +45,10 @@ export default function AgentInstructionsPage() {
             if (save.isSuccess || save.isError) save.reset()
           }}
         />
-        <p className="mt-1 text-[10.5px] text-muted/70">{t('agentTabs.instructionsRank')}</p>
+        <p className="mt-1 text-xs text-dim">{t('agentTabs.instructionsRank')}</p>
         <div className="mt-2 flex items-center justify-end gap-2">
-          {save.isSuccess && <p className="text-[10.5px] text-ok">{t('agentTabs.saved')}</p>}
-          {save.isError && <p className="text-[10.5px] text-err">{save.error.message}</p>}
+          {save.isSuccess && <p className="text-xs text-ok">{t('agentTabs.saved')}</p>}
+          {save.isError && <p className="text-xs text-err">{save.error.message}</p>}
           <Button type="submit" variant="primary" disabled={!changed || save.isPending}>
             {t('common.save')}
           </Button>

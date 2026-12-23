@@ -71,18 +71,18 @@ export default function WorkspaceSettingsPage() {
 
   return (
     <div className="mx-auto max-w-[900px] px-6 py-5">
-      <Link to="/tasks" className="inline-flex items-center gap-1 text-[12px] text-muted hover:text-fg">
+      <Link to="/tasks" className="inline-flex items-center gap-1 text-sm text-muted hover:text-fg">
         <ArrowLeft className="h-3.5 w-3.5" /> {t('workspaceSettings.back')}
       </Link>
 
       <div className="mt-3 flex items-start justify-between gap-3">
         <div>
-          <h1 className="text-[18px] font-semibold tracking-tight">{t('workspaceSettings.title')}</h1>
-          <p className="mt-0.5 text-[12px] text-muted">{workspace?.name ?? id}</p>
+          <h1 className="text-xl font-semibold tracking-tight">{t('workspaceSettings.title')}</h1>
+          <p className="mt-0.5 text-sm text-muted">{workspace?.name ?? id}</p>
         </div>
         <Link
           to="/workspace"
-          className="inline-flex h-8 items-center gap-1.5 rounded-md border border-line2 px-2.5 text-[11.5px] text-muted hover:text-fg"
+          className="inline-flex h-8 items-center gap-1.5 rounded-md border border-line2 px-2.5 text-sm text-muted hover:text-fg"
         >
           <Settings2 className="h-3.5 w-3.5" />
           {t('workspaceSettings.manage')}
@@ -90,8 +90,8 @@ export default function WorkspaceSettingsPage() {
       </div>
 
       <section className="mt-5 rounded-lg border border-line bg-panel/40 p-4">
-        <h2 className="text-[13px] font-medium">{t('workspaceSettings.name')}</h2>
-        <p className="mt-1 text-[11.5px] text-muted">{t('workspaceSettings.nameHint')}</p>
+        <h2 className="text-base font-medium">{t('workspaceSettings.name')}</h2>
+        <p className="mt-1 text-sm text-muted">{t('workspaceSettings.nameHint')}</p>
         <form
           className="mt-3 flex gap-2"
           onSubmit={(e) => {
@@ -116,17 +116,17 @@ export default function WorkspaceSettingsPage() {
             {t('common.save')}
           </Button>
         </form>
-        <p className="mt-1 text-[10.5px] text-muted/60">
+        <p className="mt-1 text-xs text-dim">
           {id}
           {workspace?.slug ? ` · ${workspace.slug}` : ''}
         </p>
-        {rename.isSuccess && <p className="mt-1 text-[10.5px] text-ok">{t('workspaceSettings.saved')}</p>}
-        {rename.isError && <p className="mt-1 text-[10.5px] text-err">{rename.error.message}</p>}
+        {rename.isSuccess && <p className="mt-1 text-xs text-ok">{t('workspaceSettings.saved')}</p>}
+        {rename.isError && <p className="mt-1 text-xs text-err">{rename.error.message}</p>}
       </section>
 
       <section className="mt-5 rounded-lg border border-line bg-panel/40 p-4">
-        <h2 className="text-[13px] font-medium">{t('workspaceSettings.workdir')}</h2>
-        <p className="mt-1 text-[11.5px] text-muted">{t('workspaceSettings.workdirHint')}</p>
+        <h2 className="text-base font-medium">{t('workspaceSettings.workdir')}</h2>
+        <p className="mt-1 text-sm text-muted">{t('workspaceSettings.workdirHint')}</p>
         <form
           className="mt-3 flex gap-2"
           onSubmit={(e) => {
@@ -153,16 +153,16 @@ export default function WorkspaceSettingsPage() {
             {t('common.save')}
           </Button>
         </form>
-        {saveWorkdir.isSuccess && <p className="mt-1 text-[10.5px] text-ok">{t('workspaceSettings.saved')}</p>}
-        {saveWorkdir.isError && <p className="mt-1 text-[10.5px] text-err">{saveWorkdir.error.message}</p>}
-        {pickWorkdir.isError && <p className="mt-1 text-[10.5px] text-err">{pickWorkdir.error.message}</p>}
+        {saveWorkdir.isSuccess && <p className="mt-1 text-xs text-ok">{t('workspaceSettings.saved')}</p>}
+        {saveWorkdir.isError && <p className="mt-1 text-xs text-err">{saveWorkdir.error.message}</p>}
+        {pickWorkdir.isError && <p className="mt-1 text-xs text-err">{pickWorkdir.error.message}</p>}
       </section>
 
       <section className="mt-5 rounded-lg border border-line bg-panel/40 p-4">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h2 className="text-[13px] font-medium">{t('workspaceSettings.bindings')}</h2>
-            <p className="mt-1 text-[11.5px] text-muted">
+            <h2 className="text-base font-medium">{t('workspaceSettings.bindings')}</h2>
+            <p className="mt-1 text-sm text-muted">
               {t('workspaceSettings.bindingsHint')}
             </p>
           </div>
@@ -173,21 +173,21 @@ export default function WorkspaceSettingsPage() {
         <div className="mt-3 space-y-2">
           {(connectionsData?.items ?? []).map((connection) => (
             <div key={connection.id} className="rounded-md border border-line2 bg-panel px-3 py-2">
-              <div className="flex items-center gap-2 text-[12px]">
+              <div className="flex items-center gap-2 text-sm">
                 <span className="font-medium">{connection.name || connection.provider}</span>
-                <span className="text-[10px] uppercase tracking-wide text-muted">{connection.provider}</span>
-                <span className="ml-auto text-[10.5px] text-muted">
+                <span className="text-xs uppercase tracking-wide text-muted">{connection.provider}</span>
+                <span className="ml-auto text-xs text-muted">
                   {t('workspaceSettings.projectCount', { count: connection.bindings?.length ?? 0 })}
                 </span>
               </div>
               {(connection.bindings ?? []).map((binding) => (
                 <div key={binding.id}>
-                <div className="mt-1 flex items-center gap-2 text-[11px] text-muted">
+                <div className="mt-1 flex items-center gap-2 text-xs text-muted">
                   <span className="min-w-0 flex-1 truncate" title={binding.externalId}>
                     {binding.name || binding.externalId}
                   </span>
                   <button
-                    className="text-[10.5px] text-accent2 hover:underline"
+                    className="text-xs text-accent2 hover:underline"
                     onClick={() => setMappingFor((current) => (current === binding.id ? '' : binding.id))}
                   >
                     {t('stateMap.title')}
@@ -205,12 +205,12 @@ export default function WorkspaceSettingsPage() {
                 </div>
               ))}
               {(connection.bindings?.length ?? 0) === 0 && (
-                <p className="mt-1 text-[10.5px] text-muted/60">{t('workspaceSettings.noBindings')}</p>
+                <p className="mt-1 text-xs text-dim">{t('workspaceSettings.noBindings')}</p>
               )}
             </div>
           ))}
           {(connectionsData?.items ?? []).length === 0 && (
-            <p className="text-[11px] text-muted">No connections yet.</p>
+            <p className="text-xs text-muted">No connections yet.</p>
           )}
         </div>
       </section>

@@ -47,7 +47,12 @@ export function FlowGraph({
   const width = PAD * 2 + steps.length * W + (steps.length - 1) * GAP
   const height = PAD * 2 + H + (loops.length > 0 ? LOOP + 10 : 0)
   const x = (i: number) => PAD + i * (W + GAP)
-  const clip = (text: string, max: number) => (text.length > max ? text.slice(0, max - 1) + '…' : text)
+  // HTML cuts a line at the card's edge whatever the font and script; SVG text cannot.
+  const line = (i: number, y: number, className: string, text: string) => (
+    <foreignObject x={x(i) + 8} y={PAD + y} width={W - 16} height={16}>
+      <div className={cn('truncate text-xs leading-4', className)} title={text}>{text}</div>
+    </foreignObject>
+  )
   const title = (step: FlowStep) =>
     step.kind === 'agent' ? slotName(step.slot ?? '') || t('flows.slotParts') : t(`flows.kind.${step.kind}`)
   const detail = (step: FlowStep) => {
@@ -97,7 +102,7 @@ export function FlowGraph({
                 strokeDasharray="4 3"
                 markerEnd="url(#fg-back)"
               />
-              <text x={(from + target) / 2} y={depth + 4} textAnchor="middle" className="fill-warn text-[9.5px]">
+              <text x={(from + target) / 2} y={depth + 4} textAnchor="middle" className="fill-warn text-xs">
                 {step.kind === 'person' ? t('flows.personBack') : t('groupFlow.roundsAtMost', { rounds: step.rounds || 3 })}
               </text>
             </g>
@@ -122,18 +127,9 @@ export function FlowGraph({
                   step.kind === 'person' && !active && !done && 'stroke-warn',
                 )}
               />
-              <text x={x(i) + 8} y={PAD + 18} className="fill-fg text-[11px] font-medium">
-                {done && !active ? '✓ ' : ''}
-                {clip(title(step), 14)}
-              </text>
-              <text x={x(i) + 8} y={PAD + 36} className="fill-muted text-[10px]">
-                {clip(detail(step), 18)}
-              </text>
-              {step.when?.length ? (
-                <text x={x(i) + 8} y={PAD + 49} className="fill-accent2 text-[9.5px]">
-                  {clip(step.when.map(labelName).join(' · '), 18)}
-                </text>
-              ) : null}
+              {line(i, 6, 'font-medium text-fg', `${done && !active ? '✓ ' : ''}${title(step)}`)}
+              {line(i, 23, 'text-muted', detail(step))}
+              {step.when?.length ? line(i, 37, 'text-accent2', step.when.map(labelName).join(' · ')) : null}
             </g>
           )
         })}

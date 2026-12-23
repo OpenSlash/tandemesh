@@ -21,7 +21,7 @@ export function SystemAlertsToggle() {
     setEnabled(next)
   }
   if (!supported) return null
-  return <label className="flex items-center gap-1.5 text-[12px] text-muted">
+  return <label className="flex items-center gap-1.5 text-sm text-muted">
     <input type="checkbox" checked={enabled} onChange={() => void toggle()} /> {t('work.alerts')}
   </label>
 }

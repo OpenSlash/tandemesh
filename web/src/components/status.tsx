@@ -39,7 +39,7 @@ export function StatusBadge({ status }: { status: RunStatus }) {
   const { t } = useI18n()
   const s = STATUS[status] ?? STATUS.queued
   return (
-    <span className={cn('inline-flex items-center gap-1.5 text-[12px] font-medium', s.className)}>
+    <span className={cn('inline-flex items-center gap-1.5 text-sm font-medium', s.className)}>
       <span className={cn('h-1.5 w-1.5 rounded-full', s.dot)} />
       {t(s.labelKey)}
     </span>
@@ -64,7 +64,7 @@ export function TaskStatusBadge({ status, className }: { status: string; classNa
   return (
     <span
       className={cn(
-        'inline-block whitespace-nowrap rounded border px-1.5 py-0.5 text-[10.5px] font-medium',
+        'inline-block whitespace-nowrap rounded border px-1.5 py-0.5 text-xs font-medium',
         TASK_STATUS[status] ?? 'border-line2 text-muted',
         className,
       )}

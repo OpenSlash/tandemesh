@@ -32,7 +32,7 @@ function SkillFiles({ skill }: { skill: Skill | MarketSkill }) {
   const files: { path: string; content?: string }[] = data?.items ?? (installed ? (skill.files ?? []) : (skill.files ?? []).map((path) => ({ path })))
   return (
     <details
-      className="mt-2 rounded-md border border-line p-2 text-[11.5px]"
+      className="mt-2 rounded-md border border-line p-2 text-sm"
       onToggle={(e) => e.target === e.currentTarget && setOpen(e.currentTarget.open)}
     >
       <summary className="cursor-pointer text-muted">
@@ -40,7 +40,7 @@ function SkillFiles({ skill }: { skill: Skill | MarketSkill }) {
       </summary>
       {isLoading && <p className="mt-1 text-muted">{t('common.loading')}</p>}
       {error && <p className="mt-1 text-err">{error.message}</p>}
-      <div className="mt-1 font-mono text-[11px] text-muted">
+      <div className="mt-1 font-mono text-xs text-muted">
         {files.map((file) =>
           file.content !== undefined ? (
             <details key={file.path}>
@@ -149,8 +149,8 @@ export default function SkillsPage() {
     <div className="mx-auto max-w-[980px] px-6 py-5">
       <div className="flex items-start justify-between gap-2">
         <div>
-          <h1 className="text-[18px] font-semibold tracking-tight">{t('page.skills')}</h1>
-          <p className="mt-0.5 text-[12px] text-muted">{t('skills.subtitle')}</p>
+          <h1 className="text-xl font-semibold tracking-tight">{t('page.skills')}</h1>
+          <p className="mt-0.5 text-sm text-muted">{t('skills.subtitle')}</p>
         </div>
         <div className="flex gap-2">
           <Dialog open={installOpen} onOpenChange={setInstallOpen}>
@@ -168,7 +168,7 @@ export default function SkillsPage() {
                 }}
               >
                 <Input autoFocus value={sourceUrl} onChange={(e) => setSourceUrl(e.target.value)} placeholder="https://example.com/SKILL.md" />
-                {install.error && <p className="text-[12px] text-err">{String(install.error.message)}</p>}
+                {install.error && <p className="text-sm text-err">{String(install.error.message)}</p>}
                 <div className="flex justify-end gap-2">
                   <Button type="button" variant="ghost" onClick={() => setInstallOpen(false)}>{t('common.cancel')}</Button>
                   <Button type="submit" variant="primary" disabled={!sourceUrl || install.isPending}>{t('skills.install')}</Button>
@@ -189,8 +189,8 @@ export default function SkillsPage() {
             onClick={() => setTab(value)}
             className={
               tab === value
-                ? 'border-b-2 border-fg px-2 py-1.5 text-[12px] font-medium text-fg'
-                : 'px-2 py-1.5 text-[12px] text-muted hover:text-fg'
+                ? 'border-b-2 border-fg px-2 py-1.5 text-sm font-medium text-fg'
+                : 'px-2 py-1.5 text-sm text-muted hover:text-fg'
             }
           >
             {value === 'library' ? t('skills.tabLibrary') : t('skills.tabMarket')}
@@ -210,7 +210,7 @@ export default function SkillsPage() {
         />
       </div>
 
-      {(tab === 'library' ? isLoading : marketLoading) && <p className="mt-4 text-[12px] text-muted">{t('common.loading')}</p>}
+      {(tab === 'library' ? isLoading : marketLoading) && <p className="mt-4 text-sm text-muted">{t('common.loading')}</p>}
 
       {tab === 'library' && (
         <div className="mt-4 space-y-2">
@@ -220,16 +220,16 @@ export default function SkillsPage() {
                 <Sparkles className="mt-0.5 h-4 w-4 text-accent2" />
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <button className="font-mono text-[12.5px] font-medium hover:underline" onClick={() => setPreview(skill)}>{skill.name}</button>
-                    {skill.version && <span className="rounded bg-panel px-1 text-[10px] text-muted">v{skill.version}</span>}
-                    <span className="text-[10px] text-muted">{githubFolder(skill.sourceUrl)?.repo ?? (skill.source === 'assistant' ? t('skills.fromAssistant') : skill.source)}</span>
-                    {skill.source === 'assistant' && !skill.enabled && <span className="text-[10px] text-warn">{t('skills.review')}</span>}
-                    {!!skill.files?.length && <span className="text-[10px] text-muted">{t('skills.fileCount', { count: skill.files.length })}</span>}
+                    <button className="font-mono text-base font-medium hover:underline" onClick={() => setPreview(skill)}>{skill.name}</button>
+                    {skill.version && <span className="rounded bg-panel px-1 text-xs text-muted">v{skill.version}</span>}
+                    <span className="text-xs text-muted">{githubFolder(skill.sourceUrl)?.repo ?? (skill.source === 'assistant' ? t('skills.fromAssistant') : skill.source)}</span>
+                    {skill.source === 'assistant' && !skill.enabled && <span className="text-xs text-warn">{t('skills.review')}</span>}
+                    {!!skill.files?.length && <span className="text-xs text-muted">{t('skills.fileCount', { count: skill.files.length })}</span>}
                     {(skill.tags ?? []).map((tag) => (
-                      <span key={tag} className="rounded bg-panel px-1 text-[10px] text-muted">#{tag}</span>
+                      <span key={tag} className="rounded bg-panel px-1 text-xs text-muted">#{tag}</span>
                     ))}
                   </div>
-                  <p className="mt-1 line-clamp-3 break-words text-[11.5px] text-muted">{skill.description || skill.body}</p>
+                  <p className="mt-1 line-clamp-3 break-words text-sm text-muted">{skill.description || skill.body}</p>
                 </div>
                 <Switch
                   aria-label={skill.name}
@@ -250,7 +250,7 @@ export default function SkillsPage() {
             </div>
           ))}
           {!isLoading && filtered.length === 0 && (
-            <p className="rounded-lg border border-dashed border-line2 px-4 py-10 text-center text-[12px] text-muted">
+            <p className="rounded-lg border border-dashed border-line2 px-4 py-10 text-center text-sm text-muted">
               {items.length === 0 ? t('skills.empty') : t('skills.noResults')}
             </p>
           )}
@@ -258,7 +258,7 @@ export default function SkillsPage() {
       )}
 
       {tab === 'market' && (marketError || installMarket.error || removeSource.error) && (
-        <p className="mt-3 text-[12px] text-err">{(marketError || installMarket.error || removeSource.error)?.message}</p>
+        <p className="mt-3 text-sm text-err">{(marketError || installMarket.error || removeSource.error)?.message}</p>
       )}
       {tab === 'market' && (
         <div className="mt-3 flex flex-wrap items-center gap-1.5">
@@ -266,7 +266,7 @@ export default function SkillsPage() {
             <span
               key={source.repo}
               title={source.error}
-              className="inline-flex items-center gap-1.5 rounded-md border border-line bg-panel/40 px-2 py-1 text-[11.5px]"
+              className="inline-flex items-center gap-1.5 rounded-md border border-line bg-panel/40 px-2 py-1 text-sm"
             >
               {source.error && <TriangleAlert className="h-3 w-3 text-err" />}
               {source.repo}
@@ -305,7 +305,7 @@ export default function SkillsPage() {
                 }}
               >
                 <Input autoFocus value={repo} onChange={(e) => setRepo(e.target.value)} placeholder="anthropics/skills" />
-                {addSource.error && <p className="text-[12px] text-err">{addSource.error.message}</p>}
+                {addSource.error && <p className="text-sm text-err">{addSource.error.message}</p>}
                 <div className="flex justify-end gap-2">
                   <Button type="button" variant="ghost" onClick={() => setSourceOpen(false)}>{t('common.cancel')}</Button>
                   <Button type="submit" variant="primary" disabled={!repo.trim() || addSource.isPending}>
@@ -321,7 +321,7 @@ export default function SkillsPage() {
         {preview && (
           <DialogContent title={preview.name} description={githubFolder(preview.sourceUrl)?.repo} className="w-[720px]">
             {githubFolder(preview.sourceUrl) && (
-              <a href={githubFolder(preview.sourceUrl)?.url} target="_blank" rel="noreferrer" className="text-[12px] text-accent2 hover:underline">
+              <a href={githubFolder(preview.sourceUrl)?.url} target="_blank" rel="noreferrer" className="text-sm text-accent2 hover:underline">
                 {t('skills.viewOnGitHub')}
               </a>
             )}
@@ -339,20 +339,20 @@ export default function SkillsPage() {
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
-                    <button className="font-mono text-[12.5px] font-medium hover:underline" onClick={() => setPreview(skill)}>{skill.name}</button>
-                    {skill.version && <span className="text-[10px] text-muted">v{skill.version}</span>}
+                    <button className="font-mono text-base font-medium hover:underline" onClick={() => setPreview(skill)}>{skill.name}</button>
+                    {skill.version && <span className="text-xs text-muted">v{skill.version}</span>}
                   </div>
-                  <p className="mt-1 line-clamp-3 text-[11.5px] text-muted" title={skill.description}>{skill.description}</p>
+                  <p className="mt-1 line-clamp-3 text-sm text-muted" title={skill.description}>{skill.description}</p>
                   <div className="mt-1 flex flex-wrap gap-1">
                     {(skill.tags ?? []).map((tag) => (
-                      <span key={tag} className="rounded bg-panel2 px-1 text-[10px] text-muted">#{tag}</span>
+                      <span key={tag} className="rounded bg-panel2 px-1 text-xs text-muted">#{tag}</span>
                     ))}
-                    <span className="text-[10px] text-muted">{skill.author}</span>
-                    {!!skill.files?.length && <span className="text-[10px] text-muted">{t('skills.fileCount', { count: skill.files.length })}</span>}
+                    <span className="text-xs text-muted">{skill.author}</span>
+                    {!!skill.files?.length && <span className="text-xs text-muted">{t('skills.fileCount', { count: skill.files.length })}</span>}
                   </div>
                 </div>
                 {skill.installed ? (
-                  <span className="shrink-0 rounded bg-ok/10 px-2 py-1 text-[10px] text-ok">{t('skills.installed')}</span>
+                  <span className="shrink-0 rounded bg-ok/10 px-2 py-1 text-xs text-ok">{t('skills.installed')}</span>
                 ) : (
                   <Button
                     size="sm"
@@ -367,7 +367,7 @@ export default function SkillsPage() {
             </div>
           ))}
           {!marketLoading && marketItems.length === 0 && (
-            <p className="rounded-lg border border-dashed border-line2 px-4 py-10 text-center text-[12px] text-muted md:col-span-2">
+            <p className="rounded-lg border border-dashed border-line2 px-4 py-10 text-center text-sm text-muted md:col-span-2">
               {marketData?.items.length ? t('skills.noResults') : t('skills.marketEmpty')}
             </p>
           )}

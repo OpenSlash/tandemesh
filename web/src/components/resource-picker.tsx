@@ -164,11 +164,11 @@ export function ResourcePicker({
 
   if (!catalog) {
     return (
-      <label className="text-[12px] text-muted">
+      <label className="text-sm text-muted">
         {label ?? t('resource.manual')}
         <Input className="mt-1" value={manual} placeholder={placeholder ?? 'owner/repo'} onChange={(e) => setManual(e.target.value)} />
         {hasFeature(providerList?.items, provider, 'catalog') && (
-          <span className="mt-1 block text-[10.5px] text-muted/70">{t('resource.needCredentials')}</span>
+          <span className="mt-1 block text-xs text-dim">{t('resource.needCredentials')}</span>
         )}
       </label>
     )
@@ -182,7 +182,7 @@ export function ResourcePicker({
     const status = boundTo(instance)
     const disabled = forceDisabled || Boolean(status)
     return (
-      <label key={instance} className={`flex items-start gap-2 rounded px-1.5 py-1 text-[12px] ${disabled ? 'opacity-50' : 'hover:bg-panel2/60'}`}>
+      <label key={instance} className={`flex items-start gap-2 rounded px-1.5 py-1 text-sm ${disabled ? 'opacity-50' : 'hover:bg-panel2/60'}`}>
         <Checkbox
           className="mt-0.5"
           checked={status?.here || selected.includes(instance) || (forceDisabled && wholeGroup)}
@@ -191,10 +191,10 @@ export function ResourcePicker({
         />
         <span className="min-w-0 flex-1">
           <span className="text-fg">{label}</span>
-          {hint && <span className="block text-[10.5px] text-muted/70">{hint}</span>}
+          {hint && <span className="block text-xs text-dim">{hint}</span>}
         </span>
         {status && (
-          <span className="shrink-0 text-[10.5px] text-muted">
+          <span className="shrink-0 text-xs text-muted">
             {status.here ? t('resource.boundHere') : t('resource.boundTo', { workspace: status.name })}
           </span>
         )}
@@ -205,7 +205,7 @@ export function ResourcePicker({
   return (
     <div className="flex flex-col gap-3">
       {groupList.length !== 1 && (
-        <label className="text-[12px] text-muted">
+        <label className="text-sm text-muted">
           {t('resource.group')} *
           {groupList.length > 0 ? (
             <Select
@@ -221,18 +221,18 @@ export function ResourcePicker({
           ) : (
             <Input className="mt-1" value={groupInput} onChange={(e) => setGroupInput(e.target.value)} placeholder="my-workspace" />
           )}
-          {groupList.length === 0 && <span className="mt-1 block text-[10.5px] text-muted/70">{t('resource.groupHint')}</span>}
+          {groupList.length === 0 && <span className="mt-1 block text-xs text-dim">{t('resource.groupHint')}</span>}
         </label>
       )}
       {groups.isFetching && groupList.length === 0 && <Loader2 className="h-3 w-3 animate-spin text-muted" />}
       {group && (
-        <div className="text-[12px] text-muted">
+        <div className="text-sm text-muted">
           <span className="flex items-center gap-1.5">
             {t('resource.items')} *
             {items.isFetching && <Loader2 className="h-3 w-3 animate-spin" />}
           </span>
           {items.error && !typing && (
-            <span className="mt-1 block text-[10.5px] text-err">
+            <span className="mt-1 block text-xs text-err">
               {items.error instanceof ApiError && [403, 404].includes(items.error.upstreamStatus)
                 ? t('resource.groupDenied', { group })
                 : t('resource.itemsFailed', { error: items.error.message })}
@@ -246,7 +246,7 @@ export function ResourcePicker({
             </div>
           )}
           {!showGroupRow && itemList.length === 0 && items.isSuccess && (
-            <span className="mt-1 block text-[10.5px] text-muted/70">{t('resource.empty')}</span>
+            <span className="mt-1 block text-xs text-dim">{t('resource.empty')}</span>
           )}
         </div>
       )}

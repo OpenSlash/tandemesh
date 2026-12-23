@@ -61,7 +61,7 @@ export function AutomationDialog({ automation, rule, kind: startKind, onClose }:
                   type="button"
                   onClick={() => setChosen(value)}
                   className={cn(
-                    'flex h-7 flex-1 items-center justify-center gap-1 rounded text-[11.5px]',
+                    'flex h-7 flex-1 items-center justify-center gap-1 rounded text-sm',
                     kind === value ? 'bg-panel text-fg shadow-sm' : 'text-muted hover:text-fg',
                   )}
                 >
@@ -165,7 +165,7 @@ function AutomationForm({ automation, kind, onClose }: { automation?: UnifiedAut
           value={{ agentId: form.agentId || undefined, groupId: form.groupId || undefined }}
           onChange={(v) => setForm((f) => ({ ...f, agentId: v.groupId ? '' : (v.agentId ?? ''), groupId: v.groupId ?? '' }))}
         />
-        {form.groupId && <p className="mt-1 text-[10.5px] text-muted/70">{t(kind === 'schedule' ? 'automations.groupHintSchedule' : 'automations.groupHintEvent')}</p>}
+        {form.groupId && <p className="mt-1 text-xs text-dim">{t(kind === 'schedule' ? 'automations.groupHintSchedule' : 'automations.groupHintEvent')}</p>}
       </Field>
 
       {kind === 'schedule' ? (
@@ -201,7 +201,7 @@ function AutomationForm({ automation, kind, onClose }: { automation?: UnifiedAut
               <Input className="mt-1" {...text('triggerValue')} />
             </Field>
           </div>
-          <p className="text-[11px] text-muted">{t('automations.scopeHint')}</p>
+          <p className="text-xs text-muted">{t('automations.scopeHint')}</p>
           <SkipCheckFields labels={form.skipLabels} words={form.skipWords} onLabels={set('skipLabels')} onWords={set('skipWords')} />
         </>
       )}
@@ -219,7 +219,7 @@ function AutomationForm({ automation, kind, onClose }: { automation?: UnifiedAut
             <Input className="mt-1" {...number('missedGraceSeconds')} />
           </Field>
           {!form.groupId && (
-            <label className="flex items-center gap-2 text-[12px] text-muted">
+            <label className="flex items-center gap-2 text-sm text-muted">
               <Switch checked={form.reuseSession} onChange={set('reuseSession')} />
               {t('automations.reuseSession')}
             </label>
@@ -248,14 +248,14 @@ function AutomationForm({ automation, kind, onClose }: { automation?: UnifiedAut
               <Input className="mt-1" placeholder="customfield_10010=Story Points" {...text('customFields')} />
             </Field>
           )}
-          <label className="flex items-center gap-2 text-[12px] text-muted">
+          <label className="flex items-center gap-2 text-sm text-muted">
             <Switch checked={form.status} onChange={set('status')} />
             {t('automations.writebackStatus')}
           </label>
         </>
       )}
 
-      {save.error && <p className="text-[12px] text-err">{String(save.error.message)}</p>}
+      {save.error && <p className="text-sm text-err">{String(save.error.message)}</p>}
       <div className="mt-1 flex justify-end gap-2">
         <Button type="button" variant="ghost" onClick={onClose}>{t('common.cancel')}</Button>
         <Button type="submit" variant="primary" disabled={!complete || save.isPending}>
@@ -268,7 +268,7 @@ function AutomationForm({ automation, kind, onClose }: { automation?: UnifiedAut
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <label className="min-w-0 text-[12px] text-muted">
+    <label className="min-w-0 text-sm text-muted">
       {label}
       {children}
     </label>

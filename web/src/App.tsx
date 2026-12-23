@@ -167,7 +167,7 @@ export default function App() {
 function LoadingScreen() {
   const { t } = useI18n()
   return (
-    <div className="flex h-full items-center justify-center text-[12px] text-muted">
+    <div className="flex h-full items-center justify-center text-sm text-muted">
       {t('common.loading')}
     </div>
   )
@@ -178,14 +178,14 @@ function LoginScreen() {
   return (
     <div className="flex h-full items-center justify-center bg-bg">
       <div className="w-[320px] rounded-lg border border-line bg-panel/60 p-6 text-center">
-        <div className="mx-auto flex h-8 w-8 items-center justify-center rounded bg-accent text-[13px] font-bold text-white">
+        <div className="mx-auto flex h-8 w-8 items-center justify-center rounded bg-accent text-base font-bold text-white">
           O
         </div>
-        <h1 className="mt-3 text-[15px] font-semibold">{t('login.title')}</h1>
-        <p className="mt-1 text-[12px] text-muted">{t('login.subtitle')}</p>
+        <h1 className="mt-3 text-lg font-semibold">{t('login.title')}</h1>
+        <p className="mt-1 text-sm text-muted">{t('login.subtitle')}</p>
         <a
           href="/auth/login"
-          className="mt-4 inline-flex h-8 w-full items-center justify-center rounded-md bg-accent text-[13px] font-medium text-white hover:opacity-90"
+          className="mt-4 inline-flex h-8 w-full items-center justify-center rounded-md bg-accent text-base font-medium text-white hover:opacity-90"
         >
           {t('login.sso')}
         </a>

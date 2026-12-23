@@ -77,8 +77,8 @@ export function FlowStepsEditor({
           return (
             <li key={step.id || i} className="rounded border border-line2/60 px-2 py-1.5">
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="w-4 text-[11px] text-muted">{i + 1}</span>
-                <span className="text-[12px] font-medium">{t(`flows.kind.${step.kind}`)}</span>
+                <span className="w-4 text-xs text-muted">{i + 1}</span>
+                <span className="text-sm font-medium">{t(`flows.kind.${step.kind}`)}</span>
                 {step.kind === 'agent' && (
                   <>
                     <SlotInput
@@ -113,7 +113,7 @@ export function FlowStepsEditor({
                   </>
                 )}
                 {(step.kind === 'person' || step.result === 'verdict') && (
-                  <label className="flex items-center gap-1 text-[11px] text-muted">
+                  <label className="flex items-center gap-1 text-xs text-muted">
                     {t('flows.backTo')}
                     <Select size="sm" value={step.back ?? ''} onChange={(v) => update(i, { back: v })}>
                       {step.kind !== 'person' && <option value="">{t('flows.backLastChange')}</option>}
@@ -126,13 +126,13 @@ export function FlowStepsEditor({
                   </label>
                 )}
                 {step.result === 'verdict' && (
-                  <label className="flex items-center gap-1 text-[11px] text-muted">
+                  <label className="flex items-center gap-1 text-xs text-muted">
                     {t('flows.rounds')}
                     <Input
                       type="number"
                       min={1}
                       max={5}
-                      className="h-7 w-14 text-[11.5px]"
+                      className="h-7 w-14 text-sm"
                       value={step.rounds || 3}
                       onChange={(e) => update(i, { rounds: Number(e.target.value) })}
                     />
@@ -140,11 +140,11 @@ export function FlowStepsEditor({
                 )}
                 {step.kind === 'publish' && (
                   <>
-                    <label className="flex items-center gap-1 text-[11.5px]">
+                    <label className="flex items-center gap-1 text-sm">
                       <input type="checkbox" checked={!!step.pullRequest} onChange={(e) => update(i, { pullRequest: e.target.checked })} />
                       {t('flows.pullRequest')}
                     </label>
-                    <label className="flex items-center gap-1 text-[11.5px]">
+                    <label className="flex items-center gap-1 text-sm">
                       <input type="checkbox" checked={!!step.comment} onChange={(e) => update(i, { comment: e.target.checked })} />
                       {t('flows.comment')}
                     </label>
@@ -161,8 +161,8 @@ export function FlowStepsEditor({
                           const when = step.when ?? []
                           update(i, { when: when.includes(label) ? when.filter((l) => l !== label) : [...when, label] })
                         }}
-                        className={`rounded px-1.5 py-0.5 text-[10.5px] ${
-                          step.when?.includes(label) ? 'bg-accent2/15 text-accent2' : 'text-muted/70 hover:text-fg'
+                        className={`rounded px-1.5 py-0.5 text-xs ${
+                          step.when?.includes(label) ? 'bg-accent2/15 text-accent2' : 'text-dim hover:text-fg'
                         }`}
                       >
                         {labelName(label)}
@@ -181,22 +181,22 @@ export function FlowStepsEditor({
               </div>
               {step.kind === 'agent' && step.result !== 'parts' && step.result !== 'gather' && (
                 <Textarea
-                  className="mt-1.5 min-h-[44px] text-[11.5px]"
+                  className="mt-1.5 min-h-[44px] text-sm"
                   rows={2}
                   value={step.ask ?? ''}
                   placeholder={t(step.result === 'verdict' ? 'flows.askVerdict' : 'flows.askFree')}
                   onChange={(e) => update(i, { ask: e.target.value })}
                 />
               )}
-              {step.result === 'parts' && <p className="mt-1 text-[10.5px] text-muted/70">{t('flows.partsHint')}</p>}
+              {step.result === 'parts' && <p className="mt-1 text-xs text-dim">{t('flows.partsHint')}</p>}
               {step.kind === 'publish' && !step.pullRequest && (
-                <p className="mt-1 text-[10.5px] text-muted/70">{t('flows.pullRequestHint')}</p>
+                <p className="mt-1 text-xs text-dim">{t('flows.pullRequestHint')}</p>
               )}
             </li>
           )
         })}
       </ol>
-      <p className="mt-1 text-[10.5px] text-muted/70">{t('flows.slotHintGroup')}</p>
+      <p className="mt-1 text-xs text-dim">{t('flows.slotHintGroup')}</p>
       <div className="mt-2 flex flex-wrap items-center gap-1">
         <Button size="sm" variant="ghost" onClick={() => add('agent')}>
           <Plus className="h-3.5 w-3.5" /> {t('flows.addAgent')}

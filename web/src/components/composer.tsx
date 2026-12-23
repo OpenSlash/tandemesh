@@ -85,7 +85,7 @@ export function Composer({
           if (canSend && !sending) onSubmit()
         }}
         placeholder={placeholder}
-        className="block max-h-48 w-full resize-none bg-transparent text-[13px] leading-5 text-fg outline-none placeholder:text-muted/60"
+        className="block max-h-48 w-full resize-none bg-transparent text-base leading-5 text-fg outline-none placeholder:text-dim"
       />
       <div className="mt-1.5 flex flex-wrap items-center gap-1">
         {tools}

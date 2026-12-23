@@ -63,8 +63,8 @@ export function OAuthAppForm({ provider, onSaved }: { provider: string; onSaved?
   // A prefilled registration (Slack's manifest link) beats the bare page.
   const prefilled = data?.registerUrl
   const register = prefilled || REGISTER_URL[provider]
-  const step = 'flex gap-2 text-[11.5px] leading-5 text-muted'
-  const num = 'mt-px flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-panel2 text-[10px] text-fg'
+  const step = 'flex gap-2 text-sm leading-5 text-muted'
+  const num = 'mt-px flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-panel2 text-xs text-fg'
 
   return (
     <div className="flex flex-col gap-2.5">
@@ -84,7 +84,7 @@ export function OAuthAppForm({ provider, onSaved }: { provider: string; onSaved?
         <div className="min-w-0 flex-1">
           {t('oauthApps.step2')}
           <div className="mt-1 flex gap-2">
-            <Input readOnly value={data?.callbackUrl ?? ''} className="font-mono text-[11px]" />
+            <Input readOnly value={data?.callbackUrl ?? ''} className="font-mono text-xs" />
             <Button
               type="button"
               variant="secondary"
@@ -117,7 +117,7 @@ export function OAuthAppForm({ provider, onSaved }: { provider: string; onSaved?
           />
         </div>
       </div>
-      {message && <p className="text-[11px] text-muted">{message}</p>}
+      {message && <p className="text-xs text-muted">{message}</p>}
       <div className="flex justify-end gap-2">
         {data?.configured && (
           <Button type="button" variant="ghost" onClick={() => remove.mutate()} disabled={remove.isPending}>

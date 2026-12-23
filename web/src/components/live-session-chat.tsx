@@ -525,23 +525,23 @@ export function LiveSessionChat({
       <div className="flex h-11 shrink-0 items-center gap-2 border-b border-line px-3">
         <span className={`h-1.5 w-1.5 rounded-full ${connected ? 'bg-ok' : 'bg-muted/40'}`} />
         <div className="min-w-0 flex-1">
-          <div className="truncate text-[13px] font-medium">{name || hostId || runtime}</div>
-          <div className="truncate text-[10.5px] text-muted">
+          <div className="truncate text-base font-medium">{name || hostId || runtime}</div>
+          <div className="truncate text-xs text-muted">
             {runtime || 'agent'} · {clients} {t('live.clients')}
           </div>
         </div>
         {working && (
-          <span className="animate-pulse text-[10px] text-warn">{t('live.working')}</span>
+          <span className="animate-pulse text-xs text-warn">{t('live.working')}</span>
         )}
         {hostId && !connected && (
-          <span className="flex items-center gap-1 text-[10.5px] text-warn">
+          <span className="flex items-center gap-1 text-xs text-warn">
             <WifiOff className="h-3 w-3" /> {t('live.offline')}
           </span>
         )}
         {headerActions}
       </div>
 
-      {error && <p className="border-b border-line px-3 py-1.5 text-[11.5px] text-err">{error}</p>}
+      {error && <p className="border-b border-line px-3 py-1.5 text-sm text-err">{error}</p>}
 
       <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto p-4">
         <TranscriptBlocks
@@ -556,7 +556,7 @@ export function LiveSessionChat({
       </div>
 
       {!controller && (
-        <div className="flex items-center gap-2 border-t border-line bg-panel2/50 px-3 py-2 text-[11.5px]">
+        <div className="flex items-center gap-2 border-t border-line bg-panel2/50 px-3 py-2 text-sm">
           <span className="flex-1 text-muted">
             {leaseOwner === 'mobile'
               ? t('live.mobileControls')
@@ -578,7 +578,7 @@ export function LiveSessionChat({
       )}
 
       {controller && permission && (
-        <div className="flex items-center gap-2 border-t border-warn/30 bg-warn/10 px-3 py-2 text-[12px]">
+        <div className="flex items-center gap-2 border-t border-warn/30 bg-warn/10 px-3 py-2 text-sm">
           <ShieldQuestion className="h-4 w-4 text-warn" />
           <span className="flex-1">{permission.summary || t('live.permissionPrompt')}</span>
           <Button variant="primary" className="h-7" onClick={() => respondPermission('approved')}>
@@ -590,9 +590,9 @@ export function LiveSessionChat({
         </div>
       )}
 
-      {shared.notice && <div role="status" className="px-3 text-xs text-muted">{t(shared.notice)}</div>}
+      {shared.notice && <div role="status" className="px-3 text-sm text-muted">{t(shared.notice)}</div>}
       {!!shared.items?.length && (
-        <div className="max-h-36 overflow-auto border-t border-line px-3 py-1 text-xs">
+        <div className="max-h-36 overflow-auto border-t border-line px-3 py-1 text-sm">
           {shared.items.map(item => (
             <div key={item.id} className="flex items-center gap-2 py-1">
               <span className="text-muted">{t(labels[item.state])}</span>
@@ -611,12 +611,12 @@ export function LiveSessionChat({
           {queue.map((text, index) => (
             <span
               key={`${index}-${text}`}
-              className="flex max-w-[280px] items-center gap-1 rounded border border-line bg-panel2/60 px-2 py-1 text-[10.5px] text-muted"
+              className="flex max-w-[280px] items-center gap-1 rounded border border-line bg-panel2/60 px-2 py-1 text-xs text-muted"
             >
               <span className="truncate">{text}</span>
               <button
                 onClick={() => setQueue((current) => current.filter((_, position) => position !== index))}
-                className="text-muted/60 hover:text-err"
+                className="text-dim hover:text-err"
                 title={t('common.cancel')}
               >
                 ×
@@ -626,9 +626,9 @@ export function LiveSessionChat({
         </div>
       )}
 
-      {hostId && acpError && <p role="alert" className="px-3 py-1 text-xs text-err">{t('live.acpError')}</p>}
+      {hostId && acpError && <p role="alert" className="px-3 py-1 text-sm text-err">{t('live.acpError')}</p>}
       {!hostId && (
-        <div className="flex items-center gap-2 border-t border-line bg-panel2/50 px-3 py-2 text-[11.5px]">
+        <div className="flex items-center gap-2 border-t border-line bg-panel2/50 px-3 py-2 text-sm">
           <span className="flex-1 text-muted">{resuming ? t('live.resuming') : t('live.stoppedHint')}</span>
           {onResume && (
             <Button variant="primary" className="h-7" disabled={resuming} onClick={() => onResume()}>
@@ -762,7 +762,7 @@ export function LiveSessionChat({
                     onMouseEnter={() => setHighlight(index)}
                     onClick={() => pick(suggestion)}
                     className={cn(
-                      'flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-[12px]',
+                      'flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-sm',
                       index === highlight ? 'bg-panel2 text-fg' : 'text-fg/90',
                     )}
                   >
@@ -772,7 +772,7 @@ export function LiveSessionChat({
                       <FileText className="h-3.5 w-3.5 shrink-0 text-muted" />
                     )}
                     <span className="shrink-0 font-mono">{suggestion.label}</span>
-                    {suggestion.hint && <span className="truncate text-[11px] text-muted">{suggestion.hint}</span>}
+                    {suggestion.hint && <span className="truncate text-xs text-muted">{suggestion.hint}</span>}
                   </button>
                 ))}
               </div>

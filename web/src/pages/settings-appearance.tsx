@@ -12,12 +12,12 @@ export default function SettingsAppearancePage() {
 
   return (
     <div className="mx-auto max-w-[760px] px-8 py-7">
-      <h1 className="text-[18px] font-semibold tracking-tight">{t('settings.appearance')}</h1>
-      <p className="mt-0.5 text-[12px] text-muted">{t('settings.appearanceHint')}</p>
+      <h1 className="text-xl font-semibold tracking-tight">{t('settings.appearance')}</h1>
+      <p className="mt-0.5 text-sm text-muted">{t('settings.appearanceHint')}</p>
 
       <section className="mt-5 rounded-lg border border-line bg-panel/40 p-4">
-        <h2 className="text-[13px] font-medium">{t('settings.theme')}</h2>
-        <p className="mt-1 text-[11.5px] text-muted">{t('settings.themeHint')}</p>
+        <h2 className="text-base font-medium">{t('settings.theme')}</h2>
+        <p className="mt-1 text-sm text-muted">{t('settings.themeHint')}</p>
         <div className="mt-3 grid gap-2 sm:grid-cols-3">
           {(
             [
@@ -30,7 +30,7 @@ export default function SettingsAppearancePage() {
               key={option.value}
               onClick={() => setTheme(option.value)}
               className={cn(
-                'flex h-9 items-center gap-2 rounded-md border px-3 text-[12.5px]',
+                'flex h-9 items-center gap-2 rounded-md border px-3 text-base',
                 theme === option.value
                   ? 'border-accent2/60 bg-panel2 text-fg'
                   : 'border-line2 text-muted hover:text-fg',
@@ -47,9 +47,9 @@ export default function SettingsAppearancePage() {
       <section className="mt-4 rounded-lg border border-line bg-panel/40 p-4">
         <div className="flex items-center gap-2">
           <Languages className="h-4 w-4 text-muted" />
-          <h2 className="text-[13px] font-medium">{t('settings.language')}</h2>
+          <h2 className="text-base font-medium">{t('settings.language')}</h2>
         </div>
-        <p className="mt-1 text-[11.5px] text-muted">{t('settings.languageHint')}</p>
+        <p className="mt-1 text-sm text-muted">{t('settings.languageHint')}</p>
         <Picker
           className="mt-3 w-[220px]"
           ariaLabel={t('settings.language')}
@@ -62,9 +62,9 @@ export default function SettingsAppearancePage() {
       <section className="mt-4 rounded-lg border border-line bg-panel/40 p-4">
         <div className="flex items-center gap-2">
           <LayoutList className="h-4 w-4 text-muted" />
-          <h2 className="text-[13px] font-medium">{t('settings.display')}</h2>
+          <h2 className="text-base font-medium">{t('settings.display')}</h2>
         </div>
-        <p className="mt-1 text-[11.5px] text-muted">{t('settings.displayHint')}</p>
+        <p className="mt-1 text-sm text-muted">{t('settings.displayHint')}</p>
         <div className="mt-3 grid gap-2 sm:grid-cols-2">
           <button
             onClick={() => setWorkspaceMode('select')}
@@ -75,12 +75,12 @@ export default function SettingsAppearancePage() {
                 : 'border-line2 hover:border-line2/80',
             )}
           >
-            <div className="flex items-center gap-2 text-[12.5px] font-medium">
+            <div className="flex items-center gap-2 text-base font-medium">
               <ChevronsUpDown className="h-3.5 w-3.5" />
               {t('settings.dropdown')}
               {workspaceMode === 'select' && <Check className="ml-auto h-3.5 w-3.5 text-accent2" />}
             </div>
-            <p className="mt-1 text-[11px] text-muted">{t('settings.dropdownDesc')}</p>
+            <p className="mt-1 text-xs text-muted">{t('settings.dropdownDesc')}</p>
           </button>
           <button
             onClick={() => setWorkspaceMode('list')}
@@ -91,12 +91,12 @@ export default function SettingsAppearancePage() {
                 : 'border-line2 hover:border-line2/80',
             )}
           >
-            <div className="flex items-center gap-2 text-[12.5px] font-medium">
+            <div className="flex items-center gap-2 text-base font-medium">
               <LayoutList className="h-3.5 w-3.5" />
               {t('settings.list')}
               {workspaceMode === 'list' && <Check className="ml-auto h-3.5 w-3.5 text-accent2" />}
             </div>
-            <p className="mt-1 text-[11px] text-muted">{t('settings.listDesc')}</p>
+            <p className="mt-1 text-xs text-muted">{t('settings.listDesc')}</p>
           </button>
         </div>
       </section>

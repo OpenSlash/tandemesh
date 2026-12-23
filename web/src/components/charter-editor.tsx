@@ -145,14 +145,14 @@ export function CharterEditor({
                 e.preventDefault()
                 pick(m)
               }}
-              className={`block w-full truncate px-2 py-1 text-left text-[12px] ${i === active ? 'bg-panel2 text-fg' : 'text-fg/90'}`}
+              className={`block w-full truncate px-2 py-1 text-left text-sm ${i === active ? 'bg-panel2 text-fg' : 'text-fg/90'}`}
             >
               @{m.name}
             </button>
           ))}
         </div>
       )}
-      <div className="mt-1 flex flex-wrap items-center gap-2 text-[10.5px] text-muted/70">
+      <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-dim">
         <span>{t('groups.charterMentionHint')}</span>
         {members.length > 0 && (
           <button type="button" className="rounded border border-line2 px-1.5 py-0.5 text-muted hover:bg-panel2 hover:text-fg" onClick={fillTemplate}>
@@ -161,7 +161,7 @@ export function CharterEditor({
         )}
       </div>
       {gone.length > 0 && (
-        <p className="mt-1 text-[10.5px] text-warn">{t('groups.charterGone', { names: gone.map((id) => `@${nameOf(id)}`).join(', ') })}</p>
+        <p className="mt-1 text-xs text-warn">{t('groups.charterGone', { names: gone.map((id) => `@${nameOf(id)}`).join(', ') })}</p>
       )}
     </div>
   )

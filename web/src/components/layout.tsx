@@ -68,7 +68,7 @@ function NavItem({ to, label, icon: Icon, badge, onClick, also, current = true }
       onClick={onClick}
       className={({ isActive }) =>
         cn(
-          'flex h-8 items-center gap-2 rounded-md px-2 text-[13px] text-muted transition-colors',
+          'flex h-8 items-center gap-2 rounded-md px-2 text-base text-muted transition-colors',
           (isActive || alias) && !globalScope && current ? 'bg-panel2 text-fg' : 'hover:bg-panel2/60 hover:text-fg',
         )
       }
@@ -76,7 +76,7 @@ function NavItem({ to, label, icon: Icon, badge, onClick, also, current = true }
       <Icon className="h-4 w-4" />
       {label}
       {badge !== undefined && badge > 0 && (
-        <span className="ml-auto rounded-full bg-fg px-1.5 text-[9.5px] font-medium leading-4 text-bg">
+        <span className="ml-auto rounded-full bg-fg px-1.5 text-xs font-medium leading-4 text-bg">
           {badge > 99 ? '99+' : badge}
         </span>
       )}
@@ -95,14 +95,14 @@ function GlobalItem({ to, label, icon: Icon, badge, dot, also }: NavEntry) {
     <NavLink
       to={to}
       className={cn(
-        'flex h-8 items-center gap-2 rounded-md px-2 text-[13px] text-muted transition-colors',
+        'flex h-8 items-center gap-2 rounded-md px-2 text-base text-muted transition-colors',
         active ? 'bg-panel2 text-fg' : 'hover:bg-panel2/60 hover:text-fg',
       )}
     >
       <Icon className="h-4 w-4" />
       {label}
       {badge !== undefined && badge > 0 && (
-        <span className="ml-auto rounded-full bg-fg px-1.5 text-[9.5px] font-medium leading-4 text-bg">
+        <span className="ml-auto rounded-full bg-fg px-1.5 text-xs font-medium leading-4 text-bg">
           {badge > 99 ? '99+' : badge}
         </span>
       )}
@@ -144,7 +144,7 @@ function WorkspaceMenu({ id }: { id: string }) {
               setOpen(false)
               setWorkspaceId(id)
             }}
-            className="flex h-8 items-center gap-2 rounded px-2 text-[12px] text-muted hover:bg-panel2 hover:text-fg"
+            className="flex h-8 items-center gap-2 rounded px-2 text-sm text-muted hover:bg-panel2 hover:text-fg"
           >
             <Settings2 className="h-3.5 w-3.5" />
             {t('workspaceSettings.menu')}
@@ -199,7 +199,7 @@ function SidebarSection({
           type="button"
           onClick={toggleOpen}
           disabled={pinned}
-          className="flex min-w-0 flex-1 items-center gap-1 text-left text-[10.5px] uppercase tracking-wider text-muted/70 hover:text-fg disabled:cursor-default"
+          className="flex min-w-0 flex-1 items-center gap-1 text-left text-xs uppercase tracking-wider text-dim hover:text-fg disabled:cursor-default"
         >
           {visible ? <ChevronDown className="h-3 w-3 shrink-0" /> : <ChevronRight className="h-3 w-3 shrink-0" />}
           <span className="truncate">{title}</span>
@@ -209,7 +209,7 @@ function SidebarSection({
           onClick={togglePinned}
           title={pinned ? t('shell.unpinSection') : t('shell.pinSection')}
           aria-label={pinned ? t('shell.unpinSection') : t('shell.pinSection')}
-          className={cn('shrink-0 text-muted/50 hover:text-fg', pinned && 'text-fg')}
+          className={cn('shrink-0 text-dim hover:text-fg', pinned && 'text-fg')}
         >
           {pinned ? <Pin className="h-3 w-3" /> : <PinOff className="h-3 w-3" />}
         </button>
@@ -276,11 +276,11 @@ function PinnableNavList({
           <button
             type="button"
             onClick={() => setOpen((value) => !value)}
-            className="flex h-7 w-full items-center gap-2 rounded-md px-2 text-[12.5px] text-muted hover:bg-panel2/50 hover:text-fg"
+            className="flex h-7 w-full items-center gap-2 rounded-md px-2 text-base text-muted hover:bg-panel2/50 hover:text-fg"
           >
             <MoreHorizontal className="h-3.5 w-3.5 shrink-0" />
             <span>{t('shell.more')}</span>
-            <span className="ml-auto text-[10px] text-muted/60">{hidden.length}</span>
+            <span className="ml-auto text-xs text-dim">{hidden.length}</span>
           </button>
           {open && (
             <div
@@ -300,7 +300,7 @@ function PinnableNavList({
                         setOpen(false)
                         onNavigate?.()
                       }}
-                      className="flex min-w-0 flex-1 items-center gap-2 py-1.5 text-left text-[12px] text-fg/85"
+                      className="flex min-w-0 flex-1 items-center gap-2 py-1.5 text-left text-sm text-fg/85"
                     >
                       <Icon className="h-3.5 w-3.5 shrink-0 text-muted" />
                       <span className="truncate">{item.label}</span>
@@ -310,7 +310,7 @@ function PinnableNavList({
                       title={isPinned ? t('shell.unpinItem') : t('shell.pinItem')}
                       aria-label={isPinned ? t('shell.unpinItem') : t('shell.pinItem')}
                       onClick={() => togglePinned(item.to)}
-                      className={cn('shrink-0 p-1 text-muted/50 hover:text-fg', isPinned && 'text-fg')}
+                      className={cn('shrink-0 p-1 text-dim hover:text-fg', isPinned && 'text-fg')}
                     >
                       {isPinned ? <Pin className="h-3 w-3" /> : <PinOff className="h-3 w-3" />}
                     </button>
@@ -472,15 +472,15 @@ export default function Layout() {
         )}
       >
         <div className={cn('flex h-12 items-center gap-2 px-4 desktop-sidebar-hide', desktop && 'hidden')}>
-          <div className="flex h-5 w-5 items-center justify-center rounded bg-fg text-[11px] font-bold text-bg">
+          <div className="flex h-5 w-5 items-center justify-center rounded bg-fg text-xs font-bold text-bg">
             O
           </div>
-          <span className="truncate text-[13px] font-semibold tracking-tight">{PRODUCT_NAME}</span>
+          <span className="truncate text-base font-semibold tracking-tight">{PRODUCT_NAME}</span>
         </div>
 
         <div className="flex flex-col gap-1.5 px-3 pb-1">
           <div className="mt-1 flex flex-col gap-0.5">
-            <div className="px-2 text-[10.5px] uppercase tracking-wider text-muted/70">
+            <div className="px-2 text-xs uppercase tracking-wider text-dim">
               {t('shell.personal')}
             </div>
             <GlobalItem
@@ -505,7 +505,7 @@ export default function Layout() {
           </div>
 
           <div className="mt-2 flex flex-col gap-0.5">
-            <div className="px-2 text-[10.5px] uppercase tracking-wider text-muted/70">
+            <div className="px-2 text-xs uppercase tracking-wider text-dim">
               {t('shell.allWorkspaces')}
             </div>
             <GlobalItem to="/tasks?scope=all" label={t('nav.tasks')} icon={ListTodo} />
@@ -527,7 +527,7 @@ export default function Layout() {
           {workspaceMode === 'select' && (
             <div className="mt-3 border-t border-line pt-2">
               <div className="flex h-7 items-center gap-1 px-2">
-                <span className="min-w-0 flex-1 truncate text-[10.5px] uppercase tracking-wider text-muted/70">
+                <span className="min-w-0 flex-1 truncate text-xs uppercase tracking-wider text-dim">
                   {workspaces.find((workspace) => workspace.id === workspaceId)?.name ?? t('shell.workspaces')}
                 </span>
                 <WorkspaceMenu id={workspaceId} />
@@ -536,7 +536,7 @@ export default function Layout() {
           )}
 
           <div className={cn('flex items-center justify-between px-0.5 desktop-sidebar-hide', desktop && 'hidden')}>
-            <span className="text-[10.5px] uppercase tracking-wider text-muted/70">
+            <span className="text-xs uppercase tracking-wider text-dim">
               {t('shell.workspaces')}
             </span>
             <div className="flex items-center gap-1">
@@ -582,7 +582,7 @@ export default function Layout() {
                           if (!open) setWorkspaceId(w.id)
                         }}
                         className={cn(
-                          'flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-md px-1 text-[12.5px]',
+                          'flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-md px-1 text-base',
                           active ? 'bg-panel2 text-fg' : 'text-muted hover:bg-panel2/50 hover:text-fg',
                         )}
                       >
@@ -591,7 +591,7 @@ export default function Layout() {
                         ) : (
                           <ChevronRight className="h-3.5 w-3.5 shrink-0" />
                         )}
-                        <span className="text-muted/70">·</span>
+                        <span className="text-dim">·</span>
                         <span className="truncate">{w.name}</span>
                       </button>
                       <WorkspaceMenu id={w.id} />
@@ -622,11 +622,11 @@ export default function Layout() {
               items={globalNav.filter((item) => item.to !== '/audit' || capabilities?.profile === 'public')}
             />
           </div>
-          <div className="flex items-center gap-2 px-4 py-3 text-[11px] text-muted">
+          <div className="flex items-center gap-2 px-4 py-3 text-xs text-muted">
             <Command className="h-3.5 w-3.5" />
             <span>{__APP_VERSION__}</span>
             {desktopUpdate?.available && (
-              <Link to="/settings/about" className="ml-auto rounded bg-accent/15 px-1.5 py-0.5 text-[10px] text-accent2 hover:bg-accent/25">
+              <Link to="/settings/about" className="ml-auto rounded bg-accent/15 px-1.5 py-0.5 text-xs text-accent2 hover:bg-accent/25">
                 {t('shell.updateAvailable', { version: desktopUpdate.available })}
               </Link>
             )}
@@ -639,7 +639,7 @@ export default function Layout() {
           <button onClick={() => setMobileNav(true)} className="text-muted hover:text-fg" aria-label={t('shell.openNav')}>
             <Menu className="h-5 w-5" />
           </button>
-          <span className="text-[13px] font-semibold tracking-tight">{PRODUCT_NAME}</span>
+          <span className="text-base font-semibold tracking-tight">{PRODUCT_NAME}</span>
           <button onClick={() => setSearchOpen(true)} className="ml-auto text-muted hover:text-fg" aria-label={t('shell.search')}>
             <Search className="h-4 w-4" />
           </button>
@@ -673,7 +673,7 @@ export default function Layout() {
               onChange={(e) => setNewWorkspaceName(e.target.value)}
             />
             {createWorkspace.isError && (
-              <p className="text-[11px] text-err">{createWorkspace.error.message}</p>
+              <p className="text-xs text-err">{createWorkspace.error.message}</p>
             )}
             <div className="flex justify-end">
               <Button

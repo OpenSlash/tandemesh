@@ -219,7 +219,7 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
       <div ref={listRef} id={listId} role="listbox" className="mt-3 max-h-[52vh] space-y-3 overflow-y-auto">
         {sections.map((section) => (
           <section key={section.title} role="group" aria-label={section.title}>
-            <h3 className="px-2 text-[10.5px] uppercase tracking-wider text-muted/70">{section.title}</h3>
+            <h3 className="px-2 text-xs uppercase tracking-wider text-dim">{section.title}</h3>
             {section.entries.map((entry) => {
               index += 1
               const at = index
@@ -236,17 +236,17 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
                   className={cn('mt-0.5 flex w-full items-center gap-2 rounded px-2 py-1.5 text-left', at === current && 'bg-panel2')}
                 >
                   {entry.icon}
-                  <span className="min-w-0 flex-1 truncate text-[12.5px]">{entry.label}</span>
-                  {entry.hint && <span className="max-w-[40%] shrink-0 truncate text-[10.5px] text-muted">{entry.hint}</span>}
+                  <span className="min-w-0 flex-1 truncate text-base">{entry.label}</span>
+                  {entry.hint && <span className="max-w-[40%] shrink-0 truncate text-xs text-muted">{entry.hint}</span>}
                 </button>
               )
             })}
           </section>
         ))}
-        {typed && !settled && entries.length === 0 && <p className="py-6 text-center text-[12px] text-muted">{t('palette.searching')}</p>}
-        {typed && settled && error && <p className="px-2 text-[12px] text-err">{String(error.message)}</p>}
+        {typed && !settled && entries.length === 0 && <p className="py-6 text-center text-sm text-muted">{t('palette.searching')}</p>}
+        {typed && settled && error && <p className="px-2 text-sm text-err">{String(error.message)}</p>}
         {typed && settled && !error && entries.length === 0 && (
-          <p className="py-6 text-center text-[12px] text-muted">{t('palette.noMatches')}</p>
+          <p className="py-6 text-center text-sm text-muted">{t('palette.noMatches')}</p>
         )}
       </div>
     </>

@@ -43,8 +43,8 @@ export default function WorkspacePage() {
     <div className="mx-auto max-w-[900px] px-6 py-5">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h1 className="text-[18px] font-semibold tracking-tight">{t('page.workspace')}</h1>
-          <p className="mt-0.5 text-[12px] text-muted">{t('shell.workspaces')}</p>
+          <h1 className="text-xl font-semibold tracking-tight">{t('page.workspace')}</h1>
+          <p className="mt-0.5 text-sm text-muted">{t('shell.workspaces')}</p>
         </div>
         <Dialog open={wsOpen} onOpenChange={setWsOpen}>
           <DialogTrigger asChild>
@@ -67,7 +67,7 @@ export default function WorkspacePage() {
                 placeholder={t('workspace.wsNamePlaceholder')}
               />
               {createWorkspace.error && (
-                <p className="text-[12px] text-err">{String(createWorkspace.error.message)}</p>
+                <p className="text-sm text-err">{String(createWorkspace.error.message)}</p>
               )}
               <div className="flex justify-end gap-2">
                 <Button type="button" variant="ghost" onClick={() => setWsOpen(false)}>
@@ -93,16 +93,16 @@ export default function WorkspacePage() {
               onClick={() => setWorkspaceId(w.id)}
               className="flex min-w-0 items-center gap-2 text-left"
             >
-              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-panel2 text-[10px] uppercase text-muted">
+              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-panel2 text-xs uppercase text-muted">
                 {w.name.slice(0, 1)}
               </span>
-              <span className="truncate text-[12.5px]">{w.name}</span>
+              <span className="truncate text-base">{w.name}</span>
               {w.id === workspaceId && <Check className="h-3.5 w-3.5 text-accent2" />}
             </button>
             <div className="flex shrink-0 items-center gap-3">
               <Link
                 to={`/workspaces/${w.id}/settings`}
-                className="inline-flex items-center gap-1 text-[11.5px] text-muted hover:text-fg"
+                className="inline-flex items-center gap-1 text-sm text-muted hover:text-fg"
               >
                 <Settings2 className="h-3.5 w-3.5" />
                 {t('workspaceSettings.menu')}
@@ -113,7 +113,7 @@ export default function WorkspacePage() {
                   title={t('workspace.stopHint')}
                   disabled={stop.isPending}
                   onClick={() => stop.mutate(w.id)}
-                  className="inline-flex items-center gap-1 text-[11.5px] text-muted hover:text-fg disabled:opacity-50"
+                  className="inline-flex items-center gap-1 text-sm text-muted hover:text-fg disabled:opacity-50"
                 >
                   <Archive className="h-3.5 w-3.5" />
                   {t('workspace.stop')}
@@ -123,15 +123,15 @@ export default function WorkspacePage() {
           </div>
         ))}
         {workspaces.length === 0 && (
-          <p className="px-3 py-6 text-[12px] text-muted">{t('common.loading')}</p>
+          <p className="px-3 py-6 text-sm text-muted">{t('common.loading')}</p>
         )}
       </div>
-      {stop.error && <p className="mt-2 text-[12px] text-err">{lifecycleError(stop.error)}</p>}
+      {stop.error && <p className="mt-2 text-sm text-err">{lifecycleError(stop.error)}</p>}
 
       {(stopped?.items.length ?? 0) > 0 && (
         <section className="mt-6">
-          <h2 className="text-[13px] font-medium">{t('workspace.stopped')}</h2>
-          <p className="mt-1 text-[11.5px] text-muted">{t('workspace.stoppedHint')}</p>
+          <h2 className="text-base font-medium">{t('workspace.stopped')}</h2>
+          <p className="mt-1 text-sm text-muted">{t('workspace.stoppedHint')}</p>
           <div className="mt-2 overflow-hidden rounded-lg border border-line">
             {stopped?.items.map((w) => (
               <div
@@ -139,17 +139,17 @@ export default function WorkspacePage() {
                 className="flex items-center justify-between border-b border-line/60 px-3 py-2 last:border-0"
               >
                 <span className="flex min-w-0 items-center gap-2 text-muted">
-                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-panel2 text-[10px] uppercase">
+                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-panel2 text-xs uppercase">
                     {w.name.slice(0, 1)}
                   </span>
-                  <span className="truncate text-[12.5px]">{w.name}</span>
+                  <span className="truncate text-base">{w.name}</span>
                 </span>
                 <div className="flex shrink-0 items-center gap-3">
                   <button
                     type="button"
                     disabled={restore.isPending}
                     onClick={() => restore.mutate(w.id)}
-                    className="inline-flex items-center gap-1 text-[11.5px] text-muted hover:text-fg disabled:opacity-50"
+                    className="inline-flex items-center gap-1 text-sm text-muted hover:text-fg disabled:opacity-50"
                   >
                     <RotateCcw className="h-3.5 w-3.5" />
                     {t('workspace.restore')}
@@ -157,7 +157,7 @@ export default function WorkspacePage() {
                   <button
                     type="button"
                     onClick={() => setDeleting(w)}
-                    className="inline-flex items-center gap-1 text-[11.5px] text-err/80 hover:text-err"
+                    className="inline-flex items-center gap-1 text-sm text-err/80 hover:text-err"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                     {t('workspace.delete')}
@@ -166,7 +166,7 @@ export default function WorkspacePage() {
               </div>
             ))}
           </div>
-          {restore.error && <p className="mt-2 text-[12px] text-err">{errorMessage(restore.error)}</p>}
+          {restore.error && <p className="mt-2 text-sm text-err">{errorMessage(restore.error)}</p>}
         </section>
       )}
       {deleting && (
@@ -226,20 +226,20 @@ function DeleteWorkspaceDialog({
             remove.mutate()
           }}
         >
-          <p className="text-[12px] text-muted">{t('workspace.deleteHint')}</p>
+          <p className="text-sm text-muted">{t('workspace.deleteHint')}</p>
           {contents && (
-            <p className="text-[12px]">
+            <p className="text-sm">
               {counts.length === 0
                 ? t('workspace.deleteEmpty')
                 : counts.map(([key, n]) => t(`workspace.count.${key}`, { count: n })).join(' · ')}
             </p>
           )}
-          <p className="text-[11.5px] text-muted">{t('workspace.deleteKeeps')}</p>
-          <label className="flex flex-col gap-1 text-[12px]">
+          <p className="text-sm text-muted">{t('workspace.deleteKeeps')}</p>
+          <label className="flex flex-col gap-1 text-sm">
             {t('workspace.deleteConfirm', { name: workspace.name })}
             <Input autoFocus value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder={workspace.name} />
           </label>
-          {remove.error && <p className="text-[12px] text-err">{errorText(remove.error)}</p>}
+          {remove.error && <p className="text-sm text-err">{errorText(remove.error)}</p>}
           <div className="flex justify-end gap-2">
             <Button type="button" variant="ghost" onClick={onClose}>
               {t('common.cancel')}

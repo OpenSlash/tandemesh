@@ -20,7 +20,7 @@ export function MyWorkTabs({ current }: { current: 'inbox' | 'assigned' }) {
           key={tab.id}
           to={tab.to}
           className={cn(
-            '-mb-px border-b-2 px-0.5 pb-2 text-[12px]',
+            '-mb-px border-b-2 px-0.5 pb-2 text-sm',
             current === tab.id
               ? 'border-accent2 text-fg'
               : 'border-transparent text-muted hover:text-fg',
