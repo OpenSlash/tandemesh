@@ -35,3 +35,21 @@ func TestGitJobLifecycle(t *testing.T) {
 		t.Fatalf("job = %+v err=%v", got, err)
 	}
 }
+
+func TestGitJobsWithoutASessionAreSeparate(t *testing.T) {
+	st, ctx := testStore(t), t.Context()
+	create := func(session, worktree string) string {
+		t.Helper()
+		job, err := st.CreateGitJob(ctx, &domain.GitJob{SessionID: session, WorktreeID: worktree, MachineID: "mac", Action: "publish"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return job.ID
+	}
+	if create("", "wt_a") == create("", "wt_b") {
+		t.Fatal("two groups got one publish job")
+	}
+	if create("ses_a", "wt_c") != create("ses_a", "wt_c") {
+		t.Fatal("a session's second click queued a second job")
+	}
+}

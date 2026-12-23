@@ -861,7 +861,7 @@ CREATE TABLE IF NOT EXISTS git_jobs (
 );
 
 CREATE INDEX IF NOT EXISTS git_jobs_pending_idx ON git_jobs(status, machine_id, created_at_ms);
-CREATE UNIQUE INDEX IF NOT EXISTS git_jobs_session_pending_idx ON git_jobs(session_id) WHERE status = 'pending';
+CREATE UNIQUE INDEX IF NOT EXISTS git_jobs_one_per_session_idx ON git_jobs(session_id) WHERE status = 'pending' AND session_id != '';
 
 CREATE TABLE IF NOT EXISTS agent_questions (
     id             TEXT PRIMARY KEY,

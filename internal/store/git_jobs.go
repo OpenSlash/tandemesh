@@ -10,12 +10,16 @@ import (
 	"github.com/OpenSlash/tandemesh/internal/domain"
 )
 
-// CreateGitJob queues a remote git operation for a session worktree.
+// CreateGitJob queues a git operation on a machine. A session has one at a
+// time: while one waits, it is returned instead.
 func (s *Store) CreateGitJob(ctx context.Context, job *domain.GitJob) (*domain.GitJob, error) {
-	row := s.db.QueryRowContext(ctx, `SELECT id, session_id, worktree_id, machine_id, path, action, message, status, result_json, error, created_at_ms, updated_at_ms, completed_at_ms
-		FROM git_jobs WHERE session_id = ? AND status = 'pending' LIMIT 1`, job.SessionID)
-	if existing, err := scanGitJob(row); err == nil && existing != nil {
-		return existing, nil
+	// Jobs for a task's work have no session and are not each other's.
+	if job.SessionID != "" {
+		row := s.db.QueryRowContext(ctx, `SELECT id, session_id, worktree_id, machine_id, path, action, message, status, result_json, error, created_at_ms, updated_at_ms, completed_at_ms
+			FROM git_jobs WHERE session_id = ? AND status = 'pending' LIMIT 1`, job.SessionID)
+		if existing, err := scanGitJob(row); err == nil && existing != nil {
+			return existing, nil
+		}
 	}
 	if job.ID == "" {
 		job.ID = "git_" + ulid.Make().String()

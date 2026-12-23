@@ -244,6 +244,8 @@ func (s *Store) Migrate(ctx context.Context) error {
 		// The basic check a work item must pass before an agent starts on it.
 		`ALTER TABLE automations ADD COLUMN skip_json TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE assignment_rules ADD COLUMN skip_json TEXT NOT NULL DEFAULT ''`,
+		// It counted jobs without a session as one session's.
+		`DROP INDEX IF EXISTS git_jobs_session_pending_idx`,
 		`UPDATE tasks SET execution_state = 'pending' WHERE status NOT IN ('done', 'cancelled') AND EXISTS (SELECT 1 FROM task_dependencies d JOIN tasks dep ON dep.id = d.depends_on WHERE d.task_id = tasks.id AND dep.status NOT IN ('done', 'cancelled'))`,
 	} {
 		if _, err := s.db.ExecContext(ctx, stmt); err != nil && !isDuplicateColumn(err) {
