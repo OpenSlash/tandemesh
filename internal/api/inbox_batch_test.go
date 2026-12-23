@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/OpenSlash/tandemesh/internal/domain"
+	"github.com/OpenSlash/tandemesh/internal/store"
 )
 
 func TestBatchTaskInbox(t *testing.T) {
@@ -37,6 +38,15 @@ func TestBatchTaskInbox(t *testing.T) {
 	}
 	if n := post(`{"ids":["` + open1 + `","` + open2 + `"],"state":"later","read":true}`); n != 2 {
 		t.Fatalf("by ids updated %d", n)
+	}
+	if err := st.SetTaskMemberAssignee(ctx, done, "bob", "bob", store.AssignedBy{}); err != nil {
+		t.Fatal(err)
+	}
+	if n := post(`{"closed":true,"workspace":"all","member":"bob","from":"inbox","state":"later"}`); n != 1 {
+		t.Fatalf("bob's closed updated %d", n)
+	}
+	if n := post(`{"ids":["` + done + `"],"state":"inbox"}`); n != 1 {
+		t.Fatalf("restore updated %d", n)
 	}
 	if n := post(`{"closed":true,"workspace":"all","state":"cleared"}`); n != 2 {
 		t.Fatalf("closed updated %d", n)

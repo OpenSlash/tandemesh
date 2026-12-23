@@ -817,6 +817,7 @@ const zhHant: Messages = {
   'execution.running': '執行中',
   'execution.queued': '排隊中',
   'execution.failed': '失敗',
+  'execution.to_review': '待驗收',
   'tasks.views': '檢視',
   'tasks.renameView': '重新命名檢視',
   'tasks.deleteView': '刪除檢視',

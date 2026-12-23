@@ -66,15 +66,12 @@ func (s *Store) MarkTaskRead(ctx context.Context, taskID, userID string) error {
 }
 
 // ListClosedTasks returns the id and workspace of every done or cancelled
-// task, in one workspace or all of them ("").
-func (s *Store) ListClosedTasks(ctx context.Context, workspaceID string) (map[string]string, error) {
-	q := `SELECT id, workspace_id FROM tasks WHERE status IN (?, ?) AND platform_state != ?`
-	args := []any{domain.TaskDone, domain.TaskCancelled, domain.PlatformStateUnbound}
-	if workspaceID != "" {
-		q += ` AND workspace_id = ?`
-		args = append(args, workspaceID)
-	}
-	rows, err := s.db.QueryContext(ctx, q, args...)
+// task the filter keeps.
+func (s *Store) ListClosedTasks(ctx context.Context, filter TaskFilter) (map[string]string, error) {
+	where, args := taskWhere(filter)
+	where = append(where, "status IN (?, ?)")
+	args = append(args, domain.TaskDone, domain.TaskCancelled)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, workspace_id FROM tasks WHERE `+strings.Join(where, " AND "), args...)
 	if err != nil {
 		return nil, err
 	}

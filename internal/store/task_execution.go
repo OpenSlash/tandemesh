@@ -11,8 +11,9 @@ import (
 
 // taskExecution is evaluated in a query over tasks and yields
 // "state|reason|run|since_ms", or "" when nothing happens on the task. What
-// blocks an agent comes first, then work under way, then a failure, which
-// counts until a later run ends well or the task is closed.
+// blocks an agent comes first, then work under way, then how the last run
+// ended, until the task is closed. A run that ended well is to review, unless
+// it was part of a group that then stopped without finishing.
 const taskExecution = `COALESCE(
 	(SELECT 'needs_you|approval|' || r.id || '|' || a.requested_at_ms FROM approvals a JOIN runs r ON r.id = a.run_id
 		WHERE r.task_id = tasks.id AND a.status = 'pending' ORDER BY a.requested_at_ms LIMIT 1),
@@ -37,7 +38,10 @@ const taskExecution = `COALESCE(
 		(SELECT CASE WHEN l.status = 'failed' THEN
 				CASE WHEN EXISTS (SELECT 1 FROM notifications n WHERE n.link = '/runs/' || l.id AND n.dedupe_key != ''
 					AND n.read_at_ms = 0 AND n.type = 'run.failed') THEN 'needs_you|failed|' ELSE 'failed||' END
-				|| l.id || '|' || COALESCE(l.ended_at_ms, l.created_at_ms) END
+				|| l.id || '|' || COALESCE(l.ended_at_ms, l.created_at_ms)
+			WHEN l.status = 'succeeded' AND NOT EXISTS (SELECT 1 FROM group_runs g WHERE g.task_id = tasks.id
+				AND g.status IN ('failed', 'cancelled') AND g.updated_at_ms >= l.created_at_ms)
+				THEN 'to_review||' || l.id || '|' || COALESCE(l.ended_at_ms, l.created_at_ms) END
 			FROM runs l WHERE l.task_id = tasks.id AND l.status IN ('succeeded','failed','cancelled')
 			ORDER BY COALESCE(l.ended_at_ms, l.created_at_ms) DESC LIMIT 1)) END,
 	'')`

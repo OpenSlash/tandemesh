@@ -680,6 +680,9 @@ const (
 	ExecutionRunning  = "running"
 	ExecutionQueued   = "queued"
 	ExecutionFailed   = "failed"
+	// ExecutionToReview is work that ended well and waits for a person to
+	// look at it; closing the task or running again ends it.
+	ExecutionToReview = "to_review"
 )
 
 // TaskExecution is where agents are with a task; a task nothing happens on

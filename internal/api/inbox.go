@@ -6,6 +6,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/OpenSlash/tandemesh/internal/domain"
+	"github.com/OpenSlash/tandemesh/internal/store"
 )
 
 // me reports who is signed in and their role in the workspace asked about;
@@ -101,7 +102,9 @@ type inboxBatchRequest struct {
 	// the page has not loaded.
 	Closed    bool   `json:"closed"`
 	Workspace string `json:"workspace"`
-	From      string `json:"from"`
+	// Member keeps Closed to the tasks this member has, as the list does.
+	Member string `json:"member"`
+	From   string `json:"from"`
 	// State moves the tasks (inbox, later, cleared); Read marks them read.
 	State string `json:"state"`
 	Read  bool   `json:"read"`
@@ -128,11 +131,11 @@ func (s *Server) batchTaskInbox(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	ids := req.IDs
 	if req.Closed {
-		workspace := req.Workspace
-		if workspace == "all" {
-			workspace = ""
+		filter := store.TaskFilter{Member: req.Member}
+		if req.Workspace != "" && req.Workspace != "all" {
+			filter.Workspaces = []string{req.Workspace}
 		}
-		closed, err := s.store.ListClosedTasks(ctx, workspace)
+		closed, err := s.store.ListClosedTasks(ctx, filter)
 		if err != nil {
 			writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 			return

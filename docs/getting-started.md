@@ -68,10 +68,14 @@ next one. Close it if you do not need it.
    then delete it from the machine.
 
 In the task list, **Status** is the task's state on its platform, and **Execution** is where the
-agents are: what the task waits on you for, or the machine it runs on and for how long. Click it
-to go there. **Columns** chooses what the list shows, such as labels or the latest comment. When a
+agents are: what the task waits on you for, or the machine it runs on and for how long. When the
+last run ended well it says **To review** until you mark the task done, its platform closes it, or
+an agent works on it again. Click it to go there. **Columns** chooses what the list shows, such as labels or the latest comment. When a
 platform has tasks from several projects, **Source** lists each project under it, so you can
 show one; a saved view keeps the source and project too.
+
+**My tasks** in the sidebar opens on the tasks assigned to you, and its number counts the unread
+ones. Turn off **Only mine** to triage everyone's.
 
 **Assignee** shows everyone who has the task: the person responsible, as a round face, and the
 agent or group working on it in Tandemesh, as a square. Hover a face for the name. Filter it by

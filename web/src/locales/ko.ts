@@ -817,6 +817,7 @@ const ko: Messages = {
   'execution.running': '실행 중',
   'execution.queued': '대기 중',
   'execution.failed': '실패',
+  'execution.to_review': '검토 대기',
   'tasks.views': '보기',
   'tasks.renameView': '보기 이름 바꾸기',
   'tasks.deleteView': '보기 삭제',

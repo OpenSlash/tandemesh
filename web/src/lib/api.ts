@@ -162,7 +162,7 @@ export interface MergeStatus {
 }
 
 export interface TaskExecution {
-  state: 'needs_you' | 'running' | 'queued' | 'failed'
+  state: 'needs_you' | 'running' | 'queued' | 'failed' | 'to_review'
   /** Why it needs a person. */
   reason?: 'approval' | 'question' | 'confirm' | 'interrupted' | 'failed'
   runId?: string
@@ -1490,6 +1490,7 @@ export const api = {
     ids?: string[]
     closed?: boolean
     workspace?: string
+    member?: string
     from?: 'inbox' | 'later' | 'cleared'
     state?: 'inbox' | 'later' | 'cleared'
     read?: boolean

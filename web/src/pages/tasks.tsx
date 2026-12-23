@@ -90,7 +90,7 @@ const COLUMN_WIDTH: Record<ListColumn, number> = {
 }
 
 /** Choices of where agents are with a task. */
-const EXECUTION_CHIPS = ['needs_you', 'running'] as const
+const EXECUTION_CHIPS = ['needs_you', 'running', 'to_review'] as const
 
 const COLUMNS = [
   { status: 'open', labelKey: 'status.open' },

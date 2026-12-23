@@ -397,9 +397,12 @@ export default function Layout() {
     return () => window.removeEventListener('keydown', onKey)
   }, [navigate])
 
+  // Counts what My tasks opens on: the tasks assigned to you.
+  const { data: me } = useQuery({ queryKey: ['me'], queryFn: () => api.me() })
+  const myName = me?.name || 'me'
   const { data: inboxCounts } = useQuery({
-    queryKey: ['inbox-tasks', 'all', 'counts', ''],
-    queryFn: () => api.inboxCounts('all'),
+    queryKey: ['inbox-tasks', 'all', 'counts', myName],
+    queryFn: () => api.inboxCounts('all', myName),
     refetchInterval: 30000,
   })
   const unreadAll = inboxCounts?.unread ?? 0

@@ -817,6 +817,7 @@ const zh: Messages = {
   'execution.running': '运行中',
   'execution.queued': '排队中',
   'execution.failed': '失败',
+  'execution.to_review': '待验收',
   'tasks.views': '视图',
   'tasks.renameView': '重命名视图',
   'tasks.deleteView': '删除视图',

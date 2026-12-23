@@ -820,6 +820,7 @@ const en = {
   'execution.running': 'Running',
   'execution.queued': 'Queued',
   'execution.failed': 'Failed',
+  'execution.to_review': 'To review',
   'tasks.views': 'Views',
   'tasks.renameView': 'Rename view',
   'tasks.deleteView': 'Delete view',
