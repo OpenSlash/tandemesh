@@ -9,7 +9,7 @@ import { useLayout } from '../lib/layout'
 // The pill and the space above it; see styles.pill and styles.bottomWrap.
 const PILL_HEIGHT = 60
 const PILL_TOP = 8
-// HarmonyOS reports no inset; its tab bar keeps this much off the bottom edge.
+// A Screen does not pad on HarmonyOS; the tab bar keeps this much off the bottom edge.
 export const HARMONY_BOTTOM = 18
 // The rail's width, labelled and compact, and the space on either side of it.
 const RAIL_WIDTH = 84
@@ -37,9 +37,9 @@ export function useTabBarClearance() {
   const { rail } = useLayout()
   const inset = useBottomInset()
   if (rail) return 0
-  const harmony = (Platform.OS as string) === 'harmony'
+  if ((Platform.OS as string) === 'harmony') return PILL_TOP + PILL_HEIGHT + HARMONY_BOTTOM
   // A Screen already pads for the inset; the bar's own bottom padding is at least 12.
-  return PILL_TOP + PILL_HEIGHT + Math.max(harmony ? HARMONY_BOTTOM : inset, 12) - inset
+  return PILL_TOP + PILL_HEIGHT + Math.max(inset, 12) - inset
 }
 
 export interface AppTabItem {
