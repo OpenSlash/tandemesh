@@ -10,7 +10,7 @@ import { age, cn, refId } from '../lib/utils'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { Dialog, DialogContent, DialogTrigger } from '../components/ui/dialog'
-import { StatusBadge } from '../components/status'
+import { RetryChip, StatusBadge } from '../components/status'
 import { usePagedList } from '../lib/use-paged'
 import { RunTabs } from '../components/page-tabs'
 import { AgentName, AgentSelect } from '../components/agent-name'
@@ -208,6 +208,7 @@ function Row({
     >
       <td className="px-3 py-2">
         <StatusBadge status={run.status} />
+        <RetryChip run={run} className="ml-1.5" />
         {run.attention && (
           <span className="ml-1.5 rounded bg-warn/15 px-1 text-xs text-warn">{t(`attention.${run.attention.reason}`)}</span>
         )}

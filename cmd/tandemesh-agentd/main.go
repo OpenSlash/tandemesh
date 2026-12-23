@@ -73,6 +73,7 @@ type run struct {
 	Resume         bool   `json:"resume"`
 	ResumeWorktree string `json:"resumeWorktree"`
 	Attempt        int    `json:"attempt"`
+	Retries        int    `json:"retries"`
 }
 
 // skillDoc is a workspace skill as the plane sends it with a run.
@@ -693,6 +694,10 @@ func execute(ctx context.Context, out sink, r *run, runner agent.Runner, workdir
 	if r.Resume {
 		note := fmt.Sprintf("This run was interrupted and resumed on attempt %d. Re-check the working tree before continuing.", r.Attempt+1)
 		resumePrompt = note + "\n\nContinue where you left off."
+		if r.Retries > 0 {
+			// The model may have failed before it saw the task.
+			resumePrompt += " In case it did not reach you, the task was:\n\n" + prompt
+		}
 		// If the session cannot be loaded the agent starts fresh, in the
 		// same worktree, and needs the task again.
 		prompt = note + "\n\n" + prompt

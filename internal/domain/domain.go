@@ -97,6 +97,10 @@ type Run struct {
 	Priority     int       `json:"priority"`
 	Attempt      int       `json:"attempt"`
 	Fence        int64     `json:"fence"`
+	// Retries counts the attempts made because the agent's model failed.
+	// RetryAt is when a queued run is tried again; nil when it is not waiting.
+	Retries int        `json:"retries,omitempty"`
+	RetryAt *time.Time `json:"retryAt,omitempty"`
 
 	Repo   string `json:"repo,omitempty"`
 	Base   string `json:"base,omitempty"`
@@ -335,6 +339,14 @@ type Event struct {
 	Payload map[string]any `json:"payload,omitempty"`
 }
 
+// What a run fails with when the agent's turn ended in an error. Only
+// CodeAgentError may pass by itself; the others need a person.
+const (
+	CodeAgentError = "E_AGENT_ERROR"
+	CodeModelAuth  = "E_MODEL_AUTH"
+	CodeModelQuota = "E_MODEL_QUOTA"
+)
+
 // Event type constants.
 const (
 	EventRunCreated      = "run.created"
@@ -352,6 +364,9 @@ const (
 	EventRunResumed = "run.resumed"
 	// EventRunResumeSkipped: the attempt could not continue and starts fresh.
 	EventRunResumeSkipped = "run.resume_skipped"
+	// EventRunRetryScheduled: the agent's model failed; the run is tried
+	// again later.
+	EventRunRetryScheduled = "run.retry_scheduled"
 )
 
 // Agent is a persistent agent configuration. It is not a process: runs bind to

@@ -213,6 +213,9 @@ func (s *Server) handleDaemonMessage(ctx context.Context, machineID string, msg 
 			s.log.Warn("stale finish rejected", "run", msg.RunID, "fence", msg.Fence)
 			return
 		}
+		if status == domain.RunFailed && s.retryLater(ctx, run.ID, payload.Code) {
+			return
+		}
 		if _, err := s.store.UpdateStatus(ctx, msg.RunID, run.Status, status, payload.Code, payload.Message); err != nil {
 			s.log.Warn("finish run", "run", msg.RunID, "err", err)
 			return

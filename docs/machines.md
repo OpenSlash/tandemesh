@@ -306,12 +306,20 @@ the same session in the same worktree. The events show `run.resumed`.
   question or approval waiting on you do not count as quiet. The machine keeps taking work, and
   the events show `run.interrupted` with the reason `agent_idle`.
 
+- **The model failed**: the connection broke, the service returned an error or limited the rate.
+  The run waits and tries again after 1, 5, 15 and 30 minutes, continuing the same session. While
+  it waits, the run shows the time of the next try; **Try now** skips the wait and **Cancel run**
+  gives up. You are notified, and the result is commented on the source task, only once the run
+  ends. A login that was refused (`E_MODEL_AUTH`) or a quota that is used up (`E_MODEL_QUOTA`)
+  fails the run at once, because waiting does not fix it. Chat replies are not retried: the error
+  shows in the chat and you decide.
+
 A run that cannot continue starts fresh with its prompt, and the events say why: the agent
 does not support loading a session, the session would not load, or the worktree is gone. The
 machine page marks each ready agent **resumes** or **no resume**, from what the agent declares
 when it starts.
 Each requeue counts as an attempt (`TANDEMESH_MAX_ATTEMPTS`, default 3), so a run that keeps
-taking its machine down ends as failed. A run that lost its machine and is waiting in the
+taking its machine down ends as failed. Retries after a model failure do not count here. A run that lost its machine and is waiting in the
 queue with no session to continue shows under **Needs you** as interrupted and is posted once to
 your chat; the item closes when the run starts again. A run that will resume is not posted.
 

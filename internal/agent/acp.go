@@ -16,6 +16,7 @@ import (
 	"github.com/OpenSlash/agent-bridge/acp"
 
 	"github.com/OpenSlash/tandemesh/internal/brand"
+	"github.com/OpenSlash/tandemesh/internal/domain"
 )
 
 // clientInfo names Tandemesh to the agents it drives; runs answer fs requests
@@ -181,7 +182,12 @@ func (a *ACP) Run(ctx context.Context, spec Spec, emit Emitter) (Result, error) 
 		return failed("E_AGENT_TIMEOUT", err), nil
 	}
 	if err != nil {
-		return rpcFailure(err, conn.stderr.String()), nil
+		res := rpcFailure(err, conn.stderr.String())
+		if res.Code == "E_AGENT_RPC" {
+			// v1 agents answer the prompt with an error when their model fails.
+			res.Code = turnErrorCode(err.Error())
+		}
+		return res, nil
 	}
 	if stopReason == "cancelled" {
 		return Result{Status: "failed", Code: "E_CANCELLED", Message: "prompt cancelled", Usage: usageOf(turn)}, nil
@@ -202,7 +208,8 @@ func (a *ACP) Run(ctx context.Context, spec Spec, emit Emitter) (Result, error) 
 	}})
 	if stopReason == "error" {
 		// Its last message, emitted above, says what went wrong.
-		return Result{Status: "failed", Code: "E_AGENT_ERROR", Message: "the agent ended its turn with an error", Usage: usageOf(turn)}, nil
+		code := turnErrorCode(assistantText.String())
+		return Result{Status: "failed", Code: code, Message: turnErrorText[code], Usage: usageOf(turn)}, nil
 	}
 	// Only a turn that ended cleanly leaves the agent fit for the next one.
 	keep = key != ""
@@ -510,6 +517,34 @@ func cwdOrDot(dir string) string {
 
 func failed(code string, err error) Result {
 	return Result{Status: "failed", Code: code, Message: err.Error()}
+}
+
+var turnErrorText = map[string]string{
+	domain.CodeAgentError: "the agent ended its turn with an error",
+	domain.CodeModelAuth:  "the model service refused the login: sign the agent in again on its machine",
+	domain.CodeModelQuota: "the model service's quota is used up: raise it, or wait until it resets",
+}
+
+// turnErrorCode tells the errors that need a person from those that may pass
+// by themselves. Agents report a model failure only as text, at the end of
+// what they said; anything unknown may pass.
+func turnErrorCode(said string) string {
+	const tail = 1000
+	said = strings.ToLower(said[max(0, len(said)-tail):])
+	for _, known := range []struct {
+		code  string
+		signs []string
+	}{
+		{domain.CodeModelQuota, []string{"402 payment required", "budget exceeded", "insufficient_quota", "usage limit", "credit balance is too low"}},
+		{domain.CodeModelAuth, []string{"401 unauthorized", "authentication required", "authentication_error", "invalid_api_key", "invalid api key", "please run /login"}},
+	} {
+		for _, sign := range known.signs {
+			if strings.Contains(said, sign) {
+				return known.code
+			}
+		}
+	}
+	return domain.CodeAgentError
 }
 
 func rpcFailure(err error, stderr string) Result {

@@ -228,6 +228,9 @@ func (s *Store) Migrate(ctx context.Context) error {
 		`ALTER TABLE runs ADD COLUMN backend_session_id TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE runs ADD COLUMN affinity_machine_id TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE runs ADD COLUMN affinity_until_ms INTEGER NOT NULL DEFAULT 0`,
+		// Runs tried again after their agent's model failed.
+		`ALTER TABLE runs ADD COLUMN retries INTEGER NOT NULL DEFAULT 0`,
+		`ALTER TABLE runs ADD COLUMN retry_at_ms INTEGER NOT NULL DEFAULT 0`,
 		`ALTER TABLE groups ADD COLUMN flow_json TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE groups ADD COLUMN own_flow_json TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE automations ADD COLUMN group_id TEXT NOT NULL DEFAULT ''`,
@@ -566,7 +569,7 @@ const runColumns = `id, workspace_id, provider, instance, work_type, work_id, wo
 	error_code, error_message, created_at_ms, started_at_ms, ended_at_ms, lease_expires_ms,
 	variant_of, variant_label, task_id, role, session_id,
 	input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd, usage_estimated, model,
-	created_by, backend_session_id, affinity_machine_id, affinity_until_ms, ` + runAttention
+	created_by, backend_session_id, affinity_machine_id, affinity_until_ms, retries, retry_at_ms, ` + runAttention
 
 func scanRun(sc interface{ Scan(...any) error }) (*domain.Run, error) {
 	var (
@@ -580,6 +583,7 @@ func scanRun(sc interface{ Scan(...any) error }) (*domain.Run, error) {
 		// attention is "reason|ref|since_ms", or "" when nothing waits.
 		attention string
 		affinity  int64
+		retryAt   int64
 	)
 	err := sc.Scan(&r.ID, &r.WorkspaceID, &r.Work.Provider, &r.Work.Instance, &r.Work.Type, &r.Work.ID,
 		&r.Work.URL, &r.Work.Revision, &snap, &r.AutomationID, &r.AgentID, &r.MachineID, &status,
@@ -587,7 +591,7 @@ func scanRun(sc interface{ Scan(...any) error }) (*domain.Run, error) {
 		&r.ErrorCode, &r.ErrorMessage, &created, &started, &ended, &lease,
 		&r.VariantOf, &r.VariantLabel, &r.TaskID, &r.Role, &r.SessionID,
 		&r.InputTokens, &r.OutputTokens, &r.CacheReadTokens, &r.CacheWriteTokens, &r.CostUSD, &r.UsageEstimated, &r.Model,
-		&r.CreatedBy, &r.BackendSessionID, &r.AffinityMachineID, &affinity, &attention)
+		&r.CreatedBy, &r.BackendSessionID, &r.AffinityMachineID, &affinity, &r.Retries, &retryAt, &attention)
 	if err != nil {
 		return nil, err
 	}
@@ -601,6 +605,10 @@ func scanRun(sc interface{ Scan(...any) error }) (*domain.Run, error) {
 	if affinity > 0 {
 		t := fromMS(affinity)
 		r.AffinityUntil = &t
+	}
+	if retryAt > 0 && r.Status == domain.RunQueued {
+		t := fromMS(retryAt)
+		r.RetryAt = &t
 	}
 	return &r, nil
 }
@@ -1477,7 +1485,7 @@ func (s *Store) AssignRun(ctx context.Context, id, machineID string, leaseUntil 
 	}
 	fence++
 	res, err := tx.ExecContext(ctx, `UPDATE runs
-		SET machine_id = ?, status = ?, fence = ?, lease_expires_ms = ?,
+		SET machine_id = ?, status = ?, fence = ?, lease_expires_ms = ?, retry_at_ms = 0,
 		    started_at_ms = COALESCE(started_at_ms, ?)
 		WHERE id = ? AND status = ? AND fence = ?`,
 		machineID, string(domain.RunLeased), fence, ms(leaseUntil), ms(time.Now()), id, string(domain.RunQueued), fence-1)
@@ -2108,10 +2116,10 @@ func (s *Store) RenewLease(ctx context.Context, id, machineID string, fence int6
 	return n > 0, nil
 }
 
-// SetRunUsage records token usage for a run.
+// SetRunUsage adds what one attempt spent to the run's usage.
 func (s *Store) SetRunUsage(ctx context.Context, id string, input, output, cacheRead, cacheWrite int, cost float64, estimated bool, model string) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE runs SET input_tokens = ?, output_tokens = ?, cache_read_tokens = ?,
-		cache_write_tokens = ?, cost_usd = ?, usage_estimated = ?, model = ? WHERE id = ?`,
+	_, err := s.db.ExecContext(ctx, `UPDATE runs SET input_tokens = input_tokens + ?, output_tokens = output_tokens + ?,
+		cache_read_tokens = cache_read_tokens + ?, cache_write_tokens = cache_write_tokens + ?, cost_usd = cost_usd + ?, usage_estimated = ?, model = ? WHERE id = ?`,
 		input, output, cacheRead, cacheWrite, cost, estimated, model, id)
 	return err
 }

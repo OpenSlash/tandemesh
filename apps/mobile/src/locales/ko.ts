@@ -466,6 +466,8 @@ const ko: Messages = {
   'act.run.error': '실행 오류',
   'act.run.lease_expired': '머신이 실행을 맡지 않음',
   'act.run.interrupted': '실행 중단',
+  'act.run.retry_scheduled': '모델 서비스 오류',
+  'act.retryAt': '{time}에 재시도',
   'act.run.resumed': '실행 재개',
   'act.approval.requested': '승인 대기',
   'common.status': '상태',

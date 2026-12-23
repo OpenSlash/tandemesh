@@ -466,6 +466,8 @@ const ja: Messages = {
   'act.run.error': '実行エラー',
   'act.run.lease_expired': 'マシンが実行を引き受けませんでした',
   'act.run.interrupted': '実行中断',
+  'act.run.retry_scheduled': 'モデルサービスのエラー',
+  'act.retryAt': '{time} に再試行',
   'act.run.resumed': '実行再開',
   'act.approval.requested': '承認待ち',
   'common.status': 'ステータス',

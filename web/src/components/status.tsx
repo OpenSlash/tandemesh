@@ -1,6 +1,6 @@
 import { cn } from '../lib/utils'
-import { useI18n, type TFunction } from '../lib/i18n'
-import type { RunStatus } from '../lib/api'
+import { formatTime, useI18n, type TFunction } from '../lib/i18n'
+import type { Run, RunStatus } from '../lib/api'
 
 const STATUS: Record<RunStatus, { labelKey: string; className: string; dot: string }> = {
   queued: { labelKey: 'status.queued', className: 'text-muted', dot: 'bg-muted' },
@@ -42,6 +42,20 @@ export function StatusBadge({ status }: { status: RunStatus }) {
     <span className={cn('inline-flex items-center gap-1.5 text-sm font-medium', s.className)}>
       <span className={cn('h-1.5 w-1.5 rounded-full', s.dot)} />
       {t(s.labelKey)}
+    </span>
+  )
+}
+
+/** The time of day, to the minute. */
+export const clock = (at: string) => formatTime(at, { hour: '2-digit', minute: '2-digit' })
+
+/** When a run whose agent's model failed is tried again. */
+export function RetryChip({ run, className }: { run: Pick<Run, 'status' | 'retryAt'>; className?: string }) {
+  const { t } = useI18n()
+  if (run.status !== 'queued' || !run.retryAt) return null
+  return (
+    <span className={cn('shrink-0 rounded bg-warn/15 px-1 text-xs text-warn', className)}>
+      {t('runs.retryAt', { time: clock(run.retryAt) })}
     </span>
   )
 }

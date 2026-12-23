@@ -138,6 +138,9 @@ func (s *Scheduler) Tick(ctx context.Context) {
 	}
 
 	for _, run := range queued {
+		if run.RetryAt != nil && now.Before(*run.RetryAt) {
+			continue // its model failed a moment ago
+		}
 		if run.AffinityMachineID != "" && run.AffinityUntil != nil && now.After(*run.AffinityUntil) {
 			// The machine did not come back in time: start fresh anywhere.
 			if err := s.store.DropResume(ctx, run.ID); err != nil {
@@ -229,6 +232,7 @@ func (s *Scheduler) Tick(ctx context.Context) {
 				"resume":          resume.Resume,
 				"resumeWorktree":  resume.Worktree,
 				"attempt":         run.Attempt,
+				"retries":         run.Retries,
 				"repo":            run.Repo,
 				"taskId":          run.TaskID,
 				"dispatchId":      dispatchID,

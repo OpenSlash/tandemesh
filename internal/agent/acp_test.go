@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/OpenSlash/tandemesh/internal/domain"
 )
 
 // TestACPHelperProcess is not a real test: it acts as a minimal ACP server when
@@ -242,6 +244,22 @@ func TestACPFailsATurnThatEndsInError(t *testing.T) {
 				t.Fatal("what the agent said about the error is missing")
 			}
 		})
+	}
+}
+
+func TestTurnErrorCode(t *testing.T) {
+	for said, want := range map[string]string{
+		"exceeded retry limit, last status: 429 Too Many Requests":       domain.CodeAgentError,
+		`event: response.failed data: {"error":{"code":"server_error"}}`: domain.CodeAgentError,
+		"": domain.CodeAgentError,
+		"unexpected status 402 Payment Required: Budget exceeded: 200.1 >= 200.0 dollars": domain.CodeModelQuota,
+		"Authentication required":            domain.CodeModelAuth,
+		"unexpected status 401 Unauthorized": domain.CodeModelAuth,
+		"I made it answer 401 Unauthorized." + strings.Repeat(" Then more work.", 100) + "x": domain.CodeAgentError,
+	} {
+		if got := turnErrorCode(said); got != want {
+			t.Errorf("%.60q = %s, want %s", said, got, want)
+		}
 	}
 }
 

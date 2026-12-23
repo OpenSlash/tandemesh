@@ -466,6 +466,8 @@ const zh: Messages = {
   'act.run.error': '运行出错',
   'act.run.lease_expired': '机器未接手运行',
   'act.run.interrupted': '运行中断',
+  'act.run.retry_scheduled': '模型服务出错',
+  'act.retryAt': '{time} 重试',
   'act.run.resumed': '运行续跑',
   'act.approval.requested': '等待批准',
   'common.status': '状态',

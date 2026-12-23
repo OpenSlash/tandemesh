@@ -90,6 +90,9 @@ export interface Run {
   status: RunStatus
   priority: number
   attempt: number
+  /** When a queued run is tried again after its agent's model failed. */
+  retryAt?: string
+  retries?: number
   fence: number
   repo?: string
   base?: string

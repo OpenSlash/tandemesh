@@ -466,6 +466,8 @@ const zhHant: Messages = {
   'act.run.error': '執行出錯',
   'act.run.lease_expired': '機器未接手執行',
   'act.run.interrupted': '執行中斷',
+  'act.run.retry_scheduled': '模型服務發生錯誤',
+  'act.retryAt': '{time} 重試',
   'act.run.resumed': '執行續跑',
   'act.approval.requested': '等待核准',
   'common.status': '狀態',
