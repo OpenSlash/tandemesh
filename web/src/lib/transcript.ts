@@ -1,4 +1,5 @@
 import type { SessionMessage } from './api'
+import { readActivity } from './directActivity.ts'
 
 /** How a tool ended and what it printed. */
 export type ToolOutcome = { status: string; output: string }
@@ -102,4 +103,38 @@ export function planSteps(payload: Record<string, unknown> | undefined): PlanSte
       text: String(step.text),
       status: step.status === 'completed' ? 'completed' : step.status === 'in_progress' ? 'started' : 'pending',
     }))
+}
+
+/** Whether an entry is what the agent said, rather than what it did. */
+export const isReply = (entry: TranscriptEntry) =>
+  entry.role === 'assistant' && (entry.kind === 'text' || entry.kind.startsWith('message'))
+
+// From this many tool calls in a row on, they fold into one line.
+const FOLD = 3
+
+/** Entries with long runs of tool calls, and the thoughts between them, put together. */
+export function groupSteps(entries: TranscriptEntry[]): (TranscriptEntry | TranscriptEntry[])[] {
+  const out: (TranscriptEntry | TranscriptEntry[])[] = []
+  let run: TranscriptEntry[] = []
+  const flush = () => {
+    if (run.filter(isTool).length >= FOLD) out.push(run)
+    else out.push(...run)
+    run = []
+  }
+  for (const entry of entries) {
+    if (isTool(entry) || entry.kind === 'thinking') run.push(entry)
+    else {
+      flush()
+      out.push(entry)
+    }
+  }
+  flush()
+  return out
+}
+
+// A direct session reports tools and its plan alike as activity.
+function isTool(entry: TranscriptEntry): boolean {
+  if (entry.kind === 'tool') return true
+  const activity = entry.kind === 'activity' ? readActivity(entry.text) : null
+  return activity !== null && activity.kind !== 'plan'
 }

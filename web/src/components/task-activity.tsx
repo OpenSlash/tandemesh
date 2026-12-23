@@ -8,6 +8,7 @@ import { Ago } from './ago'
 import { Markdown } from './markdown'
 import { useLiveTranscript, useTypewriter, type TranscriptBlock } from '../lib/live-transcript'
 import { readPlan } from '../lib/transcript'
+import { CopyButton } from './copy-button'
 import { PlanSteps } from './direct-activity'
 import { RetryChip, StatusBadge, clock, roleLabel, statusLabel } from './status'
 import { AgentName } from './agent-name'
@@ -304,7 +305,7 @@ function RunEntry({ taskId, run, worktree, agentName, events, startOpen, started
             <div className="group">
               <Markdown>{typed}</Markdown>
               <div className="mt-1 flex justify-end">
-                <CopyButton text={answer} />
+                <CopyButton text={answer} className="rounded border border-line bg-panel p-1" />
               </div>
             </div>
           ) : (
@@ -338,25 +339,6 @@ function WorktreeLine({ worktree, taskId }: { worktree: Worktree; taskId: string
         )}
       </span>
     </div>
-  )
-}
-
-function CopyButton({ text }: { text: string }) {
-  const { t } = useI18n()
-  const [copied, setCopied] = useState(false)
-  return (
-    <button
-      type="button"
-      title={t('common.copy')}
-      className="rounded border border-line bg-panel p-1 text-muted hover:text-fg"
-      onClick={() => {
-        void navigator.clipboard.writeText(text)
-        setCopied(true)
-        window.setTimeout(() => setCopied(false), 1200)
-      }}
-    >
-      {copied ? <Check className="h-3.5 w-3.5 text-ok" /> : <Copy className="h-3.5 w-3.5" />}
-    </button>
   )
 }
 

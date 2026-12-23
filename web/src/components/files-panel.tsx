@@ -6,6 +6,7 @@ import { ApiError, errorMessage } from '../lib/errors'
 import { useI18n } from '../lib/i18n'
 import { cn } from '../lib/utils'
 import { ChangeStatus } from './direct-changes'
+import { HighlightedCode } from './highlighted-code'
 import { Markdown } from './markdown'
 import { DetailHeader, SidePanel } from './side-panel'
 
@@ -201,36 +202,15 @@ export function FilePreview({ conversationId, path, onClose }: { conversationId:
 
 const plain = 'min-h-0 flex-1 overflow-auto p-3 font-mono text-sm leading-[1.5] text-fg'
 
-// Past this, highlighting would hold up the page; the text shows plain.
-const HIGHLIGHT_LIMIT = 200_000
-
 // Names highlight.js knows by file name rather than extension.
 const NAMED: Record<string, string> = { dockerfile: 'dockerfile', makefile: 'makefile', gemfile: 'ruby', rakefile: 'ruby' }
 
-/** Source text, highlighted by its file extension once highlight.js loads. */
+/** Source text, highlighted by its file extension. */
 function CodeView({ path, text }: { path: string; text: string }) {
-  const [html, setHtml] = useState('')
-  useEffect(() => {
-    setHtml('')
-    if (text.length > HIGHLIGHT_LIMIT) return
-    const name = path.slice(path.lastIndexOf('/') + 1).toLowerCase()
-    const dot = name.lastIndexOf('.')
-    const language = NAMED[name] ?? (dot > 0 ? name.slice(dot + 1) : '')
-    if (!language) return
-    let live = true
-    // Loaded on first use so the rest of the app does not carry it.
-    void import('highlight.js/lib/common').then(({ default: hljs }) => {
-      if (!live || !hljs.getLanguage(language)) return
-      // highlight.js escapes the text; only its own spans are markup.
-      setHtml(hljs.highlight(text, { language, ignoreIllegals: true }).value)
-    })
-    return () => {
-      live = false
-    }
-  }, [path, text])
-  return html
-    ? <pre className={cn('code-view', plain)} dangerouslySetInnerHTML={{ __html: html }} />
-    : <pre className={plain}>{text}</pre>
+  const name = path.slice(path.lastIndexOf('/') + 1).toLowerCase()
+  const dot = name.lastIndexOf('.')
+  const language = NAMED[name] ?? (dot > 0 ? name.slice(dot + 1) : '')
+  return <HighlightedCode text={text} language={language} className={plain} />
 }
 
 /**

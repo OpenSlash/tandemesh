@@ -8,6 +8,7 @@ import { errorMessage } from '../lib/errors'
 import { isLocalHost } from '../lib/hosts'
 import { cn } from '../lib/utils'
 import { transcriptEntries, type TranscriptEntry } from '../lib/transcript'
+import { ConversationScroll } from './conversation-scroll'
 import { TranscriptBlocks } from './transcript'
 import { Composer } from './composer'
 import { MachineSelect, RuntimeSelect } from './host-select'
@@ -305,12 +306,6 @@ export function AssistantChat({
   }, [newChatRequests]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const items = transcriptOf(messages.data?.messages ?? [])
-  const endRef = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    // Braces matter: scrollIntoView returns a promise in current browsers,
-    // and React would call whatever the effect returns as its cleanup.
-    endRef.current?.scrollIntoView({ block: 'end' })
-  }, [items.length, running])
 
   const submit = () => {
     const prompt = draft.trim()
@@ -319,7 +314,7 @@ export function AssistantChat({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3">
+      <ConversationScroll key={session?.id ?? ''} className="px-3 py-3" sent={items.findLast((item) => item.role === 'user')?.id}>
         {items.length === 0 && !running && (
           <div className="space-y-2 pt-6 text-sm text-muted">
             <p>{t('assistant.empty')}</p>
@@ -335,14 +330,13 @@ export function AssistantChat({
             ))}
           </div>
         )}
-        {items.length > 0 && <TranscriptBlocks messages={items} agentName={agent.name} busy={running} lastAssistantIndex={items.length - 1} />}
+        {items.length > 0 && <TranscriptBlocks messages={items} agentName={agent.name} busy={running} />}
         {running && (
-          <div className="flex items-center gap-1.5 text-xs text-muted">
+          <div className="mt-3 flex items-center gap-1.5 text-xs text-muted">
             <Loader2 className="h-3 w-3 animate-spin" /> {t('assistant.working')}
           </div>
         )}
-        <div ref={endRef} />
-      </div>
+      </ConversationScroll>
       <div className="shrink-0 border-t border-line p-2">
         {send.error && <p className="px-1 pb-1 text-xs text-err">{errorMessage(send.error)}</p>}
         <Composer
