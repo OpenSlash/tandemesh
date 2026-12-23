@@ -55,9 +55,9 @@ the design specification are met and covered by a test or a documented manual ch
 | 31 | machine runtimes | ✅ | daemon CLI detection, machines page, agent availability warning | install flow |
 | 32 | agent-machine binding | ✅ | agent.machine_id, scheduler affinity, UI selector | tags |
 | 33 | runtime install guide | ✅ | `/runtimes`, install commands, ACP detection | one-click install |
-| 34 | DeepSeek-backed ACP | ✅ | launcher, env mapping, real ACP run | usage/cost |
+| 34 | DeepSeek-backed ACP | ✅ | launcher, env mapping, real ACP run | token usage |
 | 35 | Codex + DeepSeek | ✅ | codex CLI 0.166.0, custom provider verified | ACP adapter |
-| 36 | run token usage | ✅ | transcript input tokens, estimated output, UI | true output/cost |
+| 36 | run token usage | ✅ | tokens reported over ACP, usage page | agents that report none |
 | 37 | machine reconnect | ✅ | stable machine identity by name | — |
 | 38 | machine takeover | ✅ | reassign agents, requeue runs, UI | cross-org |
 | 39 | end-to-end flow | ✅ | pull → dispatch → ACP → writeback verified | provider matrix |
@@ -115,7 +115,7 @@ the design specification are met and covered by a test or a documented manual ch
 | 2 | multi-tenancy | ⬜ |
 | 3 | run variants and comparison | 🟡 | `internal/api/variants.go`, run detail | side-by-side diff |
 | 4 | hosted edition | ⬜ |
-| 5 | cost reporting and budgets | ⬜ |
+| 5 | usage reporting (tokens only; no cost or budgets) | ✅ | `internal/store/usage.go`, usage page | — |
 | 6 | Wails v3 desktop shell (service + shell scaffold) | 🟡 |
 
 ## M4 — unattended operation
