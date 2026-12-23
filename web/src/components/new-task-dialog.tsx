@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router-dom'
 import { api, type Task } from '../lib/api'
 import { errorMessage } from '../lib/errors'
@@ -11,6 +11,8 @@ import { Input } from './ui/input'
 import { Select } from './ui/select'
 import { Textarea } from './ui/textarea'
 
+const CREATE = ['create-task']
+
 /** Creates a local task and, when someone is chosen to do it, can start them. */
 export function NewTaskDialog({ open, onOpenChange, chooseWorkspace }: {
   open: boolean
@@ -19,8 +21,10 @@ export function NewTaskDialog({ open, onOpenChange, chooseWorkspace }: {
   chooseWorkspace: boolean
 }) {
   const { t } = useI18n()
+  // Closing midway would lose the word that the task exists but did not start.
+  const busy = useIsMutating({ mutationKey: CREATE }) > 0
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(next) => (next || !busy) && onOpenChange(next)}>
       <DialogContent title={t('tasks.newTask')} description={t('tasks.newTaskHint')}>
         <NewTaskForm chooseWorkspace={chooseWorkspace} onClose={() => onOpenChange(false)} />
       </DialogContent>
@@ -33,7 +37,8 @@ function NewTaskForm({ chooseWorkspace, onClose }: { chooseWorkspace: boolean; o
   const qc = useQueryClient()
   const navigate = useNavigate()
   const { workspaceId, workspaces } = useWorkspace()
-  const [workspace, setWorkspace] = useState(workspaceId)
+  const [chosenWorkspace, setWorkspace] = useState('')
+  const workspace = chosenWorkspace || workspaceId
   const [title, setTitle] = useState('')
   const [body, setBody] = useState('')
   const [labels, setLabels] = useState('')
@@ -47,6 +52,7 @@ function NewTaskForm({ chooseWorkspace, onClose }: { chooseWorkspace: boolean; o
   const workers = (agents?.items ?? []).filter((agent) => !agent.role)
 
   const create = useMutation({
+    mutationKey: CREATE,
     mutationFn: async (start: boolean) => {
       const at = worker.indexOf(':')
       const kind = worker.slice(0, at)
@@ -56,9 +62,9 @@ function NewTaskForm({ chooseWorkspace, onClose }: { chooseWorkspace: boolean; o
         body,
         workspaceId: workspace,
         labels: labels.split(/[,，]/).map((v) => v.trim()).filter(Boolean),
-        agentId: kind === 'agent' ? id : undefined,
       })
       try {
+        if (kind === 'agent') await api.assignTask(task.id, { agentId: id })
         if (kind === 'group') await api.assignTask(task.id, { groupId: id })
         if (start && kind === 'group') await api.startGroupRun(task.id, { groupId: id, repo: repo.trim() })
         if (start && kind === 'agent') await api.startTaskRun(task.id, { agentId: id, repo: repo.trim(), role: 'lead' })
@@ -159,11 +165,12 @@ function NewTaskForm({ chooseWorkspace, onClose }: { chooseWorkspace: boolean; o
         <label className="text-[12px] text-muted">
           {t('common.repository')}
           <Input className="mt-1" value={repo} onChange={(e) => setRepo(e.target.value)} placeholder={t('task.repoPlaceholder')} />
+          <p className="mt-1 text-[10.5px] text-muted/60">{t('tasks.repoHint')}</p>
         </label>
       )}
       {create.error && <p className="text-[12px] text-err">{errorMessage(create.error)}</p>}
       <div className="flex justify-end gap-2">
-        <Button type="button" variant="ghost" onClick={onClose}>
+        <Button type="button" variant="ghost" disabled={create.isPending} onClick={onClose}>
           {t('common.cancel')}
         </Button>
         {worker && (

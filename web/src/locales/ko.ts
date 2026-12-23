@@ -102,6 +102,7 @@ const ko: Messages = {
   'tasks.worker': '담당',
   'tasks.workerLater': '나중에 선택',
   'tasks.createAndStart': '만들고 시작',
+  'tasks.repoHint': '‘만들고 시작’에서만 쓰여요.',
   'tasks.startFailed': '작업은 만들었지만 시작하지 못했어요: {error}',
   'tasks.newTaskWorkspace': '워크스페이스',
   'tasks.newTaskTitle': '제목',

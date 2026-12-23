@@ -102,6 +102,7 @@ const ja: Messages = {
   'tasks.worker': '担当',
   'tasks.workerLater': '後で選ぶ',
   'tasks.createAndStart': '作成して開始',
+  'tasks.repoHint': '「作成して開始」でのみ使われます。',
   'tasks.startFailed': 'タスクは作成されましたが、開始できませんでした: {error}',
   'tasks.newTaskWorkspace': 'ワークスペース',
   'tasks.newTaskTitle': 'タイトル',

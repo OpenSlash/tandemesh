@@ -6,6 +6,7 @@ import { api } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { readyBackends } from '../lib/runtimes'
 import { cn } from '../lib/utils'
+import { useWorkspace } from '../lib/workspace'
 import { NewAgentDialog } from '../pages/agents'
 import { ConnectMachineDialog } from './connect-machine-dialog'
 import { Button } from './ui/button'
@@ -18,12 +19,18 @@ const DISMISSED = 'tandemesh.guide.dismissed'
  */
 export function FirstRunGuide({ onNewTask }: { onNewTask: () => void }) {
   const { t } = useI18n()
+  const { workspaceId } = useWorkspace()
   const [dismissed, setDismissed] = useState(() => localStorage.getItem(DISMISSED) === '1')
-  const { data: runs } = useQuery({ queryKey: ['runs', 'any'], queryFn: () => api.runs('all'), enabled: !dismissed })
+  const { data: runs } = useQuery({
+    queryKey: ['runs', 'any'],
+    queryFn: () => api.runs('all'),
+    enabled: !dismissed,
+    refetchInterval: (query) => (query.state.data?.items.length === 0 ? 5000 : false),
+  })
   const fresh = !dismissed && runs?.items.length === 0
   const live = { enabled: fresh, refetchInterval: 5000 }
   const { data: machines } = useQuery({ queryKey: ['machines'], queryFn: api.machines, ...live })
-  const { data: agents } = useQuery({ queryKey: ['agents', 'all'], queryFn: () => api.agents('all'), ...live })
+  const { data: agents } = useQuery({ queryKey: ['agents', workspaceId], queryFn: () => api.agents(workspaceId), ...live })
   if (!fresh || !machines || !agents) return null
 
   const steps: { id: 'machine' | 'runtime' | 'agent' | 'run'; done: boolean; action: ReactNode }[] = [

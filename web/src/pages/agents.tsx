@@ -399,7 +399,11 @@ export function NewAgentDialog({ trigger, onCreated }: { trigger: ReactNode; onC
               backendName={nameOf(backend)}
               value={model}
               customValue={customModel}
-              onChange={setModel}
+              onChange={(next) => {
+                // A model belongs to its backend, so the default stops following the machines.
+                setPicked({ backend, machineId })
+                setModel(next)
+              }}
               onCustomChange={setCustomModel}
             />
           </label>

@@ -102,6 +102,7 @@ const de: Messages = {
   'tasks.worker': 'Wer übernimmt',
   'tasks.workerLater': 'Später wählen',
   'tasks.createAndStart': 'Anlegen und starten',
+  'tasks.repoHint': 'Gilt nur für „Anlegen und starten“.',
   'tasks.startFailed': 'Die Aufgabe wurde angelegt, konnte aber nicht starten: {error}',
   'tasks.newTaskWorkspace': 'Workspace',
   'tasks.newTaskTitle': 'Titel',

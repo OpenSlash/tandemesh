@@ -102,6 +102,7 @@ const fr: Messages = {
   'tasks.worker': 'Qui s\'en charge',
   'tasks.workerLater': 'Choisir plus tard',
   'tasks.createAndStart': 'Créer et lancer',
+  'tasks.repoHint': 'Utilisé uniquement par « Créer et lancer ».',
   'tasks.startFailed': 'La tâche a été créée, mais n\'a pas pu démarrer : {error}',
   'tasks.newTaskWorkspace': 'Espace de travail',
   'tasks.newTaskTitle': 'Titre',

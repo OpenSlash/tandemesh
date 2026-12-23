@@ -100,6 +100,7 @@ const en = {
   'tasks.worker': 'Who does it',
   'tasks.workerLater': 'Choose later',
   'tasks.createAndStart': 'Create and start',
+  'tasks.repoHint': 'Used only by Create and start.',
   'tasks.startFailed': 'The task was created, but it could not start: {error}',
   'tasks.newTaskWorkspace': 'Workspace',
   'tasks.newTaskTitle': 'Title',

@@ -102,6 +102,7 @@ const zh: Messages = {
   'tasks.worker': '执行者',
   'tasks.workerLater': '稍后再选',
   'tasks.createAndStart': '创建并启动',
+  'tasks.repoHint': '只在「创建并启动」时使用。',
   'tasks.startFailed': '任务已创建，但没能启动：{error}',
   'tasks.newTaskWorkspace': '工作区',
   'tasks.newTaskTitle': '标题',
