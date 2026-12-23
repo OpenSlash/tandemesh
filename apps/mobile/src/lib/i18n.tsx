@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type PropsWithChildren } from 'react'
-import { NativeModules } from 'react-native'
+import { I18nManager, NativeModules, Platform } from 'react-native'
 import { LANGUAGES, type Lang } from '../locales'
 import type { TranslationKey } from '../locales/en'
 import { loadPreference, savePreference } from './preferences'
@@ -56,9 +56,11 @@ export function matchLanguage(tag: string): Lang | undefined {
   return candidates.find((code): code is Lang => Object.hasOwn(LANGUAGES, code))
 }
 
-function detectLang(): Lang {
+export function detectLang(): Lang {
   try {
     const locale =
+      // HarmonyOS reports it only here, and its Intl always says en-US.
+      ((Platform.OS as string) === 'harmony' ? I18nManager.getConstants().localeIdentifier : undefined) ??
       NativeModules.I18nManager?.localeIdentifier ??
       NativeModules.SettingsManager?.settings?.AppleLocale ??
       Intl.DateTimeFormat().resolvedOptions().locale
