@@ -10,11 +10,11 @@ type PluralCategory = 'zero' | 'one' | 'two' | 'few' | 'many' | 'other'
 
 /**
  * The plural category of a count. Not every JavaScript engine the app runs
- * on has Intl.PluralRules; without it, French counts 0 and 1 as one and the
- * rest count only 1.
+ * on has Intl.PluralRules, and HarmonyOS has no Intl at all; without it, French
+ * counts 0 and 1 as one and the rest count only 1.
  */
 function plural(lang: Lang, count: number): PluralCategory {
-  if (typeof Intl.PluralRules === 'function') {
+  if (typeof Intl !== 'undefined' && typeof Intl.PluralRules === 'function') {
     return new Intl.PluralRules(LANGUAGES[lang].locale).select(count)
   }
   if (LANGUAGES[lang].locale.startsWith('fr')) return count < 2 ? 'one' : 'other'
@@ -59,7 +59,7 @@ export function matchLanguage(tag: string): Lang | undefined {
 export function detectLang(): Lang {
   try {
     const locale =
-      // HarmonyOS reports it only here, and its Intl always says en-US.
+      // HarmonyOS reports it only here, and has no Intl to ask.
       ((Platform.OS as string) === 'harmony' ? I18nManager.getConstants().localeIdentifier : undefined) ??
       NativeModules.I18nManager?.localeIdentifier ??
       NativeModules.SettingsManager?.settings?.AppleLocale ??
@@ -73,13 +73,31 @@ export function detectLang(): Lang {
 /** The language shown now, for formatting outside React. */
 let current: Lang = 'en'
 
-/** Dates and times in the language shown rather than the phone's. */
-export function formatDate(value: string | number | Date, options?: Intl.DateTimeFormatOptions) {
-  return new Date(value).toLocaleDateString(LANGUAGES[current].locale, options)
+// Month and day where there is no Intl; toLocaleDateString is always English there.
+const MONTH_DAY: Record<Lang, (month: number, day: number) => string> = {
+  en: (month, day) => `${month}/${day}`,
+  zh: (month, day) => `${month}月${day}日`,
+  'zh-Hant': (month, day) => `${month}月${day}日`,
+  ja: (month, day) => `${month}月${day}日`,
+  ko: (month, day) => `${month}월 ${day}일`,
+  fr: (month, day) => `${day}/${month}`,
+  de: (month, day) => `${day}.${month}.`,
 }
 
-export function formatTime(value: string | number | Date, options?: Intl.DateTimeFormatOptions) {
-  return new Date(value).toLocaleTimeString(LANGUAGES[current].locale, options)
+/** The month and day in the language shown rather than the phone's. */
+export function formatDate(value: string | number | Date): string {
+  const date = new Date(value)
+  if (typeof Intl === 'undefined') return MONTH_DAY[current](date.getMonth() + 1, date.getDate())
+  return date.toLocaleDateString(LANGUAGES[current].locale, { month: 'short', day: 'numeric' })
+}
+
+/** The hour and minute in the language shown rather than the phone's. */
+export function formatTime(value: string | number | Date): string {
+  const date = new Date(value)
+  if (typeof Intl === 'undefined') {
+    return [date.getHours(), date.getMinutes()].map((part) => String(part).padStart(2, '0')).join(':')
+  }
+  return date.toLocaleTimeString(LANGUAGES[current].locale, { hour: '2-digit', minute: '2-digit' })
 }
 
 interface I18nValue {

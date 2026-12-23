@@ -37,7 +37,7 @@ export type ActivityOrder = 'asc' | 'desc'
 export function dateTime(value: string) {
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return ''
-  return `${formatDate(date, { month: 'short', day: 'numeric' })} ${formatTime(date, { hour: '2-digit', minute: '2-digit' })}`
+  return `${formatDate(date)} ${formatTime(date)}`
 }
 
 /**
@@ -343,7 +343,7 @@ function eventText(item: TaskActivityItem, t: T, agentName: Named, statusLabel: 
       if (p.failed) return t('act.gaveUp')
       return p.reason === 'agent_idle' ? t('act.agentIdle') : ''
     case 'run.retry_scheduled':
-      return t('act.retryAt', { time: formatTime(String(p.at ?? ''), { hour: '2-digit', minute: '2-digit' }) })
+      return t('act.retryAt', { time: formatTime(String(p.at ?? '')) })
     case 'task.gate.created':
       return String(p.question ?? '').split('\n')[0]
     case 'task.gate.resolved':
