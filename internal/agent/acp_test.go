@@ -7,11 +7,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/OpenSlash/agent-bridge/acp"
 	"github.com/OpenSlash/tandemesh/internal/domain"
 )
 
@@ -527,5 +529,47 @@ func TestACPKeepsChatProcessWarm(t *testing.T) {
 	warm.mu.Unlock()
 	if kept != 1 {
 		t.Fatalf("kept %d processes, want 1", kept)
+	}
+}
+
+func TestACPToolKeepsWhatItPrintedWhileRunning(t *testing.T) {
+	cases := []struct {
+		name, running, final, want string
+	}{
+		{"final output wins", "partial", "whole", "whole"},
+		{"final without output", "partial", "", "partial"},
+		{"terminal reference is not output", `[{"type":"terminal","terminalId":"1"}]`, "", ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			var last Event
+			state := &acpEventState{chunks: map[string]bool{}, tools: map[string]bool{}, outputs: map[string]string{}}
+			emit := func(ev Event) { last = ev }
+			handleUpdate(acp.Update{Type: acp.UpdateToolCall, ToolCallID: "c1", ToolName: "go test"}, emit, state)
+			handleUpdate(acp.Update{Type: acp.UpdateToolCallUpdate, ToolCallID: "c1", Status: "in_progress", ToolOutput: c.running}, emit, state)
+			handleUpdate(acp.Update{Type: acp.UpdateToolCallUpdate, ToolCallID: "c1", Status: "completed", ToolOutput: c.final}, emit, state)
+			if last.Payload["output"] != c.want || last.Payload["status"] != "completed" {
+				t.Fatalf("result = %+v, want output %q", last.Payload, c.want)
+			}
+		})
+	}
+}
+
+func TestACPPlanSteps(t *testing.T) {
+	cases := []struct {
+		name, raw string
+		want      []map[string]any
+	}{
+		{"v1", `{"entries":[{"content":"Read","status":"completed"},{"content":" "},{"content":"Fix","status":"in_progress"}]}`,
+			[]map[string]any{{"text": "Read", "status": "completed"}, {"text": "Fix", "status": "in_progress"}}},
+		{"nested", `{"plan":{"entries":[{"content":"Read","status":"pending"}]}}`, []map[string]any{{"text": "Read", "status": "pending"}}},
+		{"empty", `{"entries":[]}`, []map[string]any{}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := planSteps(json.RawMessage(c.raw)); !reflect.DeepEqual(got, c.want) {
+				t.Fatalf("steps = %v, want %v", got, c.want)
+			}
+		})
 	}
 }

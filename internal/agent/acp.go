@@ -127,7 +127,7 @@ func (a *ACP) Run(ctx context.Context, spec Spec, emit Emitter) (Result, error) 
 		emit(ev)
 	}
 	turn := acp.NewTurn()
-	state := &acpEventState{chunks: map[string]bool{}, tools: map[string]bool{}}
+	state := &acpEventState{chunks: map[string]bool{}, tools: map[string]bool{}, outputs: map[string]string{}}
 	handlers := acp.Handlers{
 		Notify: func(method string, params json.RawMessage) {
 			if method != "session/update" {
@@ -352,6 +352,8 @@ func (a *ACP) mcpServersFor(caps acp.Capabilities, servers []MCPServer) []MCPSer
 type acpEventState struct {
 	chunks map[string]bool
 	tools  map[string]bool
+	// outputs is what each running tool has printed so far.
+	outputs map[string]string
 }
 
 // handleUpdate turns a session update into run events.
@@ -382,14 +384,60 @@ func handleUpdate(u acp.Update, emit Emitter, state *acpEventState) {
 				"name": u.Title, "kind": u.ToolKind, "toolCallId": u.ToolCallID,
 			}})
 		}
+		output := u.ToolOutput
+		switch u.Status {
+		case "completed", "failed":
+			// An update carries only what changed: a tool that printed as it
+			// ran may end without repeating it.
+			if output == "" {
+				output = state.outputs[u.ToolCallID]
+			}
+			delete(state.outputs, u.ToolCallID)
+		default:
+			// A terminal's content is a reference to it, not its output.
+			if output != "" && !strings.HasPrefix(output, `[{"type":"terminal"`) {
+				state.outputs[u.ToolCallID] = output
+			}
+		}
 		emit(Event{Type: "tool.result", Payload: map[string]any{
-			"status": u.Status, "output": u.ToolOutput, "toolCallId": u.ToolCallID,
+			"status": u.Status, "output": output, "toolCallId": u.ToolCallID,
 		}})
 	case acp.UpdateState:
 		emit(Event{Type: "agent.state", Payload: map[string]any{"state": u.State, "stopReason": u.StopReason}})
 	case acp.UpdatePlan, "plan_update":
-		emit(Event{Type: "agent.plan", Payload: map[string]any{}})
+		if steps := planSteps(u.Raw); len(steps) > 0 {
+			emit(Event{Type: "agent.plan", Payload: map[string]any{"steps": steps}})
+		}
 	}
+}
+
+// planSteps reads the steps of a plan update, which always lists the whole
+// plan. v2 agents nest the entries under plan.
+func planSteps(raw json.RawMessage) []map[string]any {
+	type entry struct {
+		Content string `json:"content"`
+		Status  string `json:"status"`
+	}
+	var update struct {
+		Entries []entry `json:"entries"`
+		Plan    struct {
+			Entries []entry `json:"entries"`
+		} `json:"plan"`
+	}
+	if json.Unmarshal(raw, &update) != nil {
+		return nil
+	}
+	entries := update.Entries
+	if len(entries) == 0 {
+		entries = update.Plan.Entries
+	}
+	steps := make([]map[string]any, 0, len(entries))
+	for _, e := range entries {
+		if strings.TrimSpace(e.Content) != "" {
+			steps = append(steps, map[string]any{"text": e.Content, "status": e.Status})
+		}
+	}
+	return steps
 }
 
 // reasoningEnv maps the run's reasoning level to backend process settings.
