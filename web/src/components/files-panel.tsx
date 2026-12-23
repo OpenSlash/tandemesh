@@ -2,13 +2,19 @@ import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronDown, ChevronRight, File, Folder, FolderOpen, Loader2 } from 'lucide-react'
 import { api, type FileNode } from '../lib/api'
-import { errorMessage } from '../lib/errors'
+import { ApiError, errorMessage } from '../lib/errors'
 import { useI18n } from '../lib/i18n'
 import { cn } from '../lib/utils'
 import { Markdown } from './markdown'
 import { DetailHeader, SidePanel } from './side-panel'
 
-const queryOptions = { retry: false, refetchOnWindowFocus: false, refetchOnReconnect: false } as const
+// A machine answers a few requests at a time; a page of images waits its turn.
+const queryOptions = {
+  retry: (failures: number, error: Error) => error instanceof ApiError && error.code === 'E_BUSY' && failures < 6,
+  retryDelay: (failures: number) => Math.min(250 * 2 ** failures, 2000) + Math.random() * 250,
+  refetchOnWindowFocus: false,
+  refetchOnReconnect: false,
+}
 
 /**
  * A read-only view of a conversation's working folder on its machine:
