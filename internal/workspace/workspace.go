@@ -27,6 +27,9 @@ type Request struct {
 	Repo   string // clone URL or local path
 	Base   string // branch or ref; defaults to main
 	Branch string // branch to create; defaults to tandemesh/<last 8 of run id>
+	// Bare leaves out what the repository asks to run or copy on a new
+	// worktree, for isolated runs: that happens in their box.
+	Bare bool
 }
 
 // Workspace is a prepared working tree.
@@ -117,8 +120,10 @@ func (m *Manager) Prepare(ctx context.Context, req Request) (*Workspace, error) 
 	if out, err := m.git(ctx, cache, "worktree", "add", "--force", "-B", branch, dir, base); err != nil {
 		return nil, fmt.Errorf("worktree add: %w: %s", err, strings.TrimSpace(out))
 	}
-	if err := m.prepareExtras(ctx, cache, dir); err != nil {
-		return nil, fmt.Errorf("worktree setup: %w", err)
+	if !req.Bare {
+		if err := m.prepareExtras(ctx, cache, dir); err != nil {
+			return nil, fmt.Errorf("worktree setup: %w", err)
+		}
 	}
 	return &Workspace{Dir: dir, Branch: branch, Repo: cache}, nil
 }
@@ -198,8 +203,10 @@ func (m *Manager) PrepareSession(ctx context.Context, req Request) (*Workspace, 
 	if out, err := m.git(ctx, cache, "worktree", "add", "--force", "-B", branch, dir, base); err != nil {
 		return nil, fmt.Errorf("worktree add: %w: %s", err, strings.TrimSpace(out))
 	}
-	if err := m.prepareExtras(ctx, cache, dir); err != nil {
-		return nil, fmt.Errorf("worktree setup: %w", err)
+	if !req.Bare {
+		if err := m.prepareExtras(ctx, cache, dir); err != nil {
+			return nil, fmt.Errorf("worktree setup: %w", err)
+		}
 	}
 	return &Workspace{Dir: dir, Branch: branch, Repo: cache}, nil
 }
@@ -314,15 +321,16 @@ func (m *Manager) GC(ctx context.Context, now time.Time) (int, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
+	// First, by age; the boxes of runs removed below go the next time.
+	removed := m.gcBoxes(now)
 	runsDir := filepath.Join(m.Root, "runs")
 	entries, err := os.ReadDir(runsDir)
 	if os.IsNotExist(err) {
-		return 0, nil
+		return removed, nil
 	}
 	if err != nil {
-		return 0, err
+		return removed, err
 	}
-	removed := 0
 	for _, e := range entries {
 		if !e.IsDir() {
 			continue

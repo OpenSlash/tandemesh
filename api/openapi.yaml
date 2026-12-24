@@ -1228,7 +1228,7 @@ paths:
         "400": { description: Neither state nor read given, or an unknown state }
   /api/v1/workspaces/{id}:
     patch:
-      summary: Rename a workspace, set its working directory or its instructions
+      summary: Rename a workspace, set its working directory, instructions or isolation
       description: Task runs with no repository start in `workdir` on the execution machine, in place; it need not be a git checkout. Every agent working in the workspace reads `instructions` before a task. Omit a field to keep it; an empty value clears it.
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
@@ -1242,6 +1242,13 @@ paths:
                 name: { type: string, maxLength: 80 }
                 workdir: { type: string, maxLength: 1024, description: Absolute path; "~/" expands on the execution machine }
                 instructions: { type: string, maxLength: 16384, description: "Plain text read by every agent in the workspace before its own instructions" }
+                isolation:
+                  type: object
+                  description: "Experimental. Runs its agents inside a sandbox: they change only their own folder and reach only their model and `domains`. Runs that cannot be isolated fail with E_ISOLATION. The assistant, direct conversations and terminals are not isolated."
+                  required: [enabled]
+                  properties:
+                    enabled: { type: boolean }
+                    domains: { type: array, maxItems: 100, items: { type: string }, description: 'More sites runs may reach, as "host", "*.host" or either with a port' }
       responses:
         "200":
           description: Workspace
@@ -1255,8 +1262,9 @@ paths:
                   slug: { type: string }
                   workdir: { type: string }
                   instructions: { type: string }
+                  isolation: { $ref: "#/components/schemas/Isolation" }
                   createdAt: { type: string, format: date-time }
-        "400": { description: No field given, workdir is not absolute, or instructions are too long }
+        "400": { description: "No field given, workdir is not absolute, instructions are too long, or E_DOMAIN: not a site" }
         "404": { description: Workspace not found }
     delete:
       summary: Delete a stopped workspace and everything in it (admins)
@@ -3320,7 +3328,14 @@ components:
         workdir: { type: string }
         instructions: { type: string, description: "Plain text read by every agent in the workspace before its own instructions" }
         createdAt: { type: string, format: date-time }
+        isolation: { $ref: "#/components/schemas/Isolation" }
         disabledAt: { type: string, format: date-time, description: "When the workspace was stopped; absent while open" }
+    Isolation:
+      type: object
+      description: Set while the workspace runs its agents inside a sandbox (experimental)
+      required: [domains]
+      properties:
+        domains: { type: array, items: { type: string }, description: Sites runs may reach besides their model }
     Agent:
       type: object
       properties:
@@ -3708,6 +3723,8 @@ components:
         registryVersion: { type: string }
         loadSession: { type: boolean, description: "Whether the agent can continue an earlier session, so interrupted runs resume; absent when not probed" }
         signedIn: { type: boolean, description: "Whether the agent's CLI says it is signed in; absent when it cannot tell" }
+        canIsolate: { type: boolean, description: "Whether this machine can run the agent inside a sandbox; absent from machines too old to know" }
+        isolationError: { type: string, description: Why it cannot }
     DirectFolder:
       type: object
       required: [path, entries]

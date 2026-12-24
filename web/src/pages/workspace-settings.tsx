@@ -8,6 +8,7 @@ import { isDesktopRuntime } from '../components/app-topbar'
 import { useI18n } from '../lib/i18n'
 import { useWorkspace } from '../lib/workspace'
 import { WorkspaceGuests } from '../components/workspace-guests'
+import { WorkspaceIsolation } from '../components/workspace-isolation'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { WorkspaceAddProject } from '../components/workspace-add-project'
@@ -215,6 +216,7 @@ export default function WorkspaceSettingsPage() {
           )}
         </div>
       </section>
+      {workspace && <WorkspaceIsolation key={workspace.id} workspace={workspace} />}
       <WorkspaceGuests workspaceId={id} />
       {/* One person runs a local install; mapping platform users to members only matters for a shared server. */}
       {capabilities?.profile === 'public' && <ExternalIdentitiesPanel workspaceId={id} />}

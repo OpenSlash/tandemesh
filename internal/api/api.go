@@ -1101,10 +1101,29 @@ func (s *Server) lease(w http.ResponseWriter, r *http.Request) {
 			// The agent's approval policy, skills and MCP servers go with the
 			// run, as they do over the WebSocket transport.
 			tools := scheduler.ToolsForRun(r.Context(), s.store, run, s.AssistantAuth(), time.Now())
+			isolation, err := scheduler.IsolationFor(r.Context(), s.store, run)
+			if err != nil {
+				// Leased but not started: the lease runs out and it is tried again.
+				writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+				return
+			}
+			if isolation != nil {
+				// Isolation may have been turned on after the run was given to
+				// this machine. One too old to know it would run without walls.
+				backend := run.Backend
+				if backend == "" {
+					backend = run.AgentID
+				}
+				m, err := s.store.GetMachine(r.Context(), machineID)
+				if err != nil || m == nil || scheduler.WhyNotIsolated(m, backend) != "" {
+					writeErr(w, http.StatusConflict, "E_ISOLATION", "this machine cannot isolate the run")
+					return
+				}
+			}
 			if run.Model == "" {
 				run.Model = tools.Model
 			}
-			writeJSON(w, http.StatusOK, leasedRun{Run: run, AskTools: tools.AskTools, SkillDocs: tools.SkillDocs, MCPServers: tools.MCPServers})
+			writeJSON(w, http.StatusOK, leasedRun{Run: run, AskTools: tools.AskTools, SkillDocs: tools.SkillDocs, MCPServers: tools.MCPServers, Isolation: isolation})
 			return
 		}
 		if time.Now().After(deadline) {
@@ -1316,6 +1335,7 @@ type leasedRun struct {
 	AskTools   []string             `json:"askTools"`
 	SkillDocs  []scheduler.SkillDoc `json:"skillDocs"`
 	MCPServers []agent.MCPServer    `json:"mcpServers"`
+	Isolation  *domain.Isolation    `json:"isolation,omitempty"`
 }
 
 // AssistantAuth is how runs get their plane tokens; the scheduler's lease

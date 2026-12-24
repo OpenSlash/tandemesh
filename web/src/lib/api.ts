@@ -528,6 +528,8 @@ export interface Workspace {
   workdir?: string
   /** Read by every agent working in the workspace; mentions are <@agentId>. */
   instructions?: string
+  /** Set while its agents run inside a sandbox: the sites they may reach besides their model. */
+  isolation?: { domains: string[] }
   createdAt: string
   /** When the workspace was stopped; absent while open. */
   disabledAt?: string
@@ -745,6 +747,10 @@ export interface RuntimeStatus {
   loadSession?: boolean
   /** Whether its CLI says it is signed in; absent when it cannot tell. */
   signedIn?: boolean
+  /** Whether it can run inside a sandbox here; absent from machines too old to know. */
+  canIsolate?: boolean
+  /** Why it cannot. */
+  isolationError?: string
 }
 
 export interface MachineJob {
@@ -1708,7 +1714,7 @@ export const api = {
   workspaceContents: (id: string) => request<WorkspaceContents>(`/api/v1/workspaces/${id}/contents`),
   deleteWorkspace: (id: string, name: string) =>
     request<void>(`/api/v1/workspaces/${id}?confirm=${encodeURIComponent(name)}`, { method: 'DELETE' }),
-  updateWorkspace: (id: string, body: { name?: string; workdir?: string; instructions?: string }) =>
+  updateWorkspace: (id: string, body: { name?: string; workdir?: string; instructions?: string; isolation?: { enabled: boolean; domains: string[] } }) =>
     request<Workspace>(`/api/v1/workspaces/${id}`, {
       method: 'PATCH',
       headers: JSON_HEADERS,

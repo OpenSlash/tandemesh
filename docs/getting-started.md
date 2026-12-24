@@ -260,6 +260,39 @@ workspace.
 
 `GET /api/v1/attention` returns the same list for scripts.
 
+### Isolating tasks (experimental)
+
+**Workspace settings → Isolate tasks** runs a workspace's tasks inside a sandbox. It is off until you
+turn it on, and applies to tasks started afterwards. An isolated agent:
+
+- works in its own copy of the repository. Its commits and changes come back to the task's worktree
+  when it stops, and you review, push and open pull requests as usual. A task with no repository
+  works directly in the workspace's folder, where it can change files but not commit;
+- cannot read the rest of your home folder, such as SSH keys, other projects and Tandemesh's own
+  data, nor other volumes or programs listening on this computer;
+- reaches only its model and the sites you list, one per line. Add your package registry if the
+  repository's setup script or the task installs packages.
+
+The first isolated task on a machine downloads the sandbox,
+[sandbox-runtime](https://github.com/anthropics/sandbox-runtime), from npm.
+
+It needs a Mac with Node.js 22.12 or later and Codex set up with an API key in its own settings on that machine; signing in to Codex with
+a ChatGPT account does not work in it yet. The settings page lists which machines are ready. A
+task that cannot be isolated fails and says why; it never runs without the sandbox instead.
+
+Know the limits before you rely on it:
+
+- It is new, and may change, fail or have gaps. Do not count on it against people you do not trust.
+- Tasks for other agents fail while it is on. The assistant, Direct conversations and terminals are
+  not isolated.
+- The agent still holds its model key, the environment variables set for it and the task's code, and
+  can send them to any site it may reach.
+- It does not ask before running commands, and has no MCP tools. In a repository it does not get
+  ignored files such as `.env`; in a workspace folder it reads everything there.
+- If you change the task's worktree while the agent works, its result is not merged: the task fails and
+  says where the result is kept. Copy files from there, but do not run git or programs in it.
+- Read the code it returns before you run it: that happens outside the sandbox.
+
 ### From the command line
 
 The `tandemesh` CLI does the same from a terminal or a CI job. Point it at the plane with

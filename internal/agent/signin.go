@@ -70,16 +70,23 @@ func codexSignedIn(out string, ok bool, config string) *bool {
 	return &signedIn
 }
 
+func codexDir() string {
+	if home := os.Getenv("CODEX_HOME"); home != "" {
+		return home
+	}
+	user, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(user, ".codex")
+}
+
 func codexConfig() string {
-	home := os.Getenv("CODEX_HOME")
-	if home == "" {
-		user, err := os.UserHomeDir()
-		if err != nil {
-			return ""
-		}
-		home = filepath.Join(user, ".codex")
+	dir := codexDir()
+	if dir == "" {
+		return ""
 	}
 	// Without a config there is no provider of its own either.
-	raw, _ := os.ReadFile(filepath.Join(home, "config.toml"))
+	raw, _ := os.ReadFile(filepath.Join(dir, "config.toml"))
 	return string(raw)
 }

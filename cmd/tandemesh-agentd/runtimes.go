@@ -23,6 +23,8 @@ type runtimeHost struct {
 	custom      map[string]agent.ACPBackendSpec
 	overrides   map[string]agent.ACPBackendSpec
 	fixedAgents []string
+	// workFolders: agentd prepares them, which isolated runs need.
+	workFolders bool
 	// router receives the resolved launchers; nil unless runner=acp.
 	router *agent.Router
 	log    *slog.Logger
@@ -34,6 +36,8 @@ type runtimeHost struct {
 	launchers map[string]agent.ACPBackendSpec
 	// withoutSignIn is set for a plane too old to know signedIn.
 	withoutSignIn bool
+	// withoutIsolation is set for a plane too old to know canIsolate.
+	withoutIsolation bool
 }
 
 // launcher returns how to start a ready runtime over ACP.
@@ -61,7 +65,18 @@ func (h *runtimeHost) refresh(ctx context.Context) {
 	det := agent.DetectRuntimes(ctx, opts)
 
 	runtimes := map[string]string{}
-	for _, st := range det.Statuses {
+	for i, st := range det.Statuses {
+		if spec, ok := det.Backends[st.ID]; ok && h.router != nil {
+			err := agent.CanIsolate(st.ID, spec)
+			if err == nil && !h.workFolders {
+				err = errNoWorkFolders
+			}
+			can := err == nil
+			det.Statuses[i].CanIsolate = &can
+			if err != nil {
+				det.Statuses[i].IsolationError = err.Error()
+			}
+		}
 		if st.Status == domain.RuntimeBroken {
 			h.log.Warn("agent cannot start", "backend", st.ID, "err", st.Error)
 		}
@@ -100,27 +115,34 @@ func (h *runtimeHost) report() map[string]any {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	details := h.details
-	if h.withoutSignIn {
+	if h.withoutSignIn || h.withoutIsolation {
 		details = slices.Clone(details)
 		for i := range details {
-			details[i].SignedIn = nil
+			if h.withoutSignIn {
+				details[i].SignedIn = nil
+			}
+			if h.withoutIsolation {
+				details[i].CanIsolate, details[i].IsolationError = nil, ""
+			}
 		}
 	}
 	return map[string]any{"runtimes": h.runtimes, "runtimeDetails": details, "agents": h.agents}
 }
 
-// dropSignIn stops reporting sign-in when a plane refused the field: older
+// dropUnknown stops reporting a field that a plane refused: older
 // planes reject a body with one they do not know, and the host would never
 // join. It reports whether sending again can help.
-func (h *runtimeHost) dropSignIn(status int, body []byte) bool {
-	if status != http.StatusBadRequest || !bytes.Contains(body, []byte(`unknown field \"signedIn\"`)) {
+func (h *runtimeHost) dropUnknown(status int, body []byte) bool {
+	if status != http.StatusBadRequest {
 		return false
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if h.withoutSignIn {
-		return false
+	for field, dropped := range map[string]*bool{"signedIn": &h.withoutSignIn, "canIsolate": &h.withoutIsolation} {
+		if !*dropped && bytes.Contains(body, []byte(`unknown field \"`+field+`\"`)) {
+			*dropped = true
+			return true
+		}
 	}
-	h.withoutSignIn = true
-	return true
+	return false
 }

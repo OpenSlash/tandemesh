@@ -243,6 +243,7 @@ func (s *Store) Migrate(ctx context.Context) error {
 		`ALTER TABLE tasks ADD COLUMN base_branch TEXT NOT NULL DEFAULT ''`,
 		// The basic check a work item must pass before an agent starts on it.
 		`ALTER TABLE automations ADD COLUMN skip_json TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE workspaces ADD COLUMN isolation_json TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE assignment_rules ADD COLUMN skip_json TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE git_jobs ADD COLUMN branch TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE session_messages ADD COLUMN tool_call_id TEXT NOT NULL DEFAULT ''`,
@@ -1107,7 +1108,7 @@ func (s *Store) listWorkspaces(ctx context.Context, disabled bool) ([]*domain.Wo
 	if disabled {
 		where = `disabled_at_ms > 0`
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT id, name, slug, workdir, instructions, created_at_ms, disabled_at_ms FROM workspaces WHERE `+where+` ORDER BY name`)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, name, slug, workdir, instructions, isolation_json, created_at_ms, disabled_at_ms FROM workspaces WHERE `+where+` ORDER BY name`)
 	if err != nil {
 		return nil, err
 	}
@@ -1116,10 +1117,14 @@ func (s *Store) listWorkspaces(ctx context.Context, disabled bool) ([]*domain.Wo
 	for rows.Next() {
 		var (
 			w                 domain.Workspace
+			isolation         string
 			created, disabled int64
 		)
-		if err := rows.Scan(&w.ID, &w.Name, &w.Slug, &w.Workdir, &w.Instructions, &created, &disabled); err != nil {
+		if err := rows.Scan(&w.ID, &w.Name, &w.Slug, &w.Workdir, &w.Instructions, &isolation, &created, &disabled); err != nil {
 			return nil, err
+		}
+		if w.Isolation, err = decodeIsolation(isolation); err != nil {
+			return nil, fmt.Errorf("workspace %s: %w", w.ID, err)
 		}
 		w.CreatedAt = fromMS(created)
 		w.DisabledAt = optionalMS(disabled)
@@ -1137,17 +1142,21 @@ func (s *Store) CreateWorkspace(ctx context.Context, w *domain.Workspace) error 
 
 // GetWorkspace returns one workspace or nil.
 func (s *Store) GetWorkspace(ctx context.Context, id string) (*domain.Workspace, error) {
-	row := s.db.QueryRowContext(ctx, `SELECT id, name, slug, workdir, instructions, created_at_ms, disabled_at_ms FROM workspaces WHERE id = ?`, id)
+	row := s.db.QueryRowContext(ctx, `SELECT id, name, slug, workdir, instructions, isolation_json, created_at_ms, disabled_at_ms FROM workspaces WHERE id = ?`, id)
 	var (
 		w                 domain.Workspace
+		isolation         string
 		created, disabled int64
 	)
-	err := row.Scan(&w.ID, &w.Name, &w.Slug, &w.Workdir, &w.Instructions, &created, &disabled)
+	err := row.Scan(&w.ID, &w.Name, &w.Slug, &w.Workdir, &w.Instructions, &isolation, &created, &disabled)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
+	}
+	if w.Isolation, err = decodeIsolation(isolation); err != nil {
+		return nil, fmt.Errorf("workspace %s: %w", w.ID, err)
 	}
 	w.CreatedAt = fromMS(created)
 	w.DisabledAt = optionalMS(disabled)
@@ -1191,6 +1200,40 @@ func (s *Store) SetWorkspaceInstructions(ctx context.Context, id, instructions s
 		return nil, nil
 	}
 	return s.GetWorkspace(ctx, id)
+}
+
+// SetWorkspaceIsolation turns isolated runs on, or off with nil.
+func (s *Store) SetWorkspaceIsolation(ctx context.Context, id string, isolation *domain.Isolation) (*domain.Workspace, error) {
+	raw := ""
+	if isolation != nil {
+		b, err := json.Marshal(isolation)
+		if err != nil {
+			return nil, err
+		}
+		raw = string(b)
+	}
+	res, err := s.db.ExecContext(ctx, `UPDATE workspaces SET isolation_json = ? WHERE id = ?`, raw, id)
+	if err != nil {
+		return nil, err
+	}
+	n, _ := res.RowsAffected()
+	if n == 0 {
+		return nil, nil
+	}
+	return s.GetWorkspace(ctx, id)
+}
+
+// decodeIsolation fails on what it cannot read: taking it for "off" would
+// run agents without the walls their workspace asks for.
+func decodeIsolation(raw string) (*domain.Isolation, error) {
+	if raw == "" {
+		return nil, nil
+	}
+	var out domain.Isolation
+	if err := json.Unmarshal([]byte(raw), &out); err != nil {
+		return nil, fmt.Errorf("read isolation: %w", err)
+	}
+	return &out, nil
 }
 
 // ListGroups returns groups in a workspace.

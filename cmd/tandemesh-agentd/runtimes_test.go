@@ -35,3 +35,27 @@ func TestRegisterWithAPlaneThatDoesNotKnowSignIn(t *testing.T) {
 		t.Fatal("the detection result itself was changed")
 	}
 }
+
+func TestRegisterWithAPlaneThatDoesNotKnowIsolation(t *testing.T) {
+	var last string
+	plane := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		last = string(body)
+		for _, field := range []string{"signedIn", "canIsolate", "isolationError"} {
+			if strings.Contains(last, field) {
+				w.WriteHeader(http.StatusBadRequest)
+				_, _ = io.WriteString(w, `{"error":{"code":"E_BODY","message":"json: unknown field \"`+field+`\""}}`)
+				return
+			}
+		}
+		w.WriteHeader(http.StatusCreated)
+		_, _ = io.WriteString(w, `{"id":"mch_1"}`)
+	}))
+	defer plane.Close()
+
+	no := false
+	host := &runtimeHost{details: []domain.RuntimeStatus{{ID: "codex", SignedIn: &no, CanIsolate: &no, IsolationError: "x"}}}
+	if m, err := register(plane.Client(), plane.URL, "t", "box", nil, host, 1, nil, nil, nil); err != nil || m.ID != "mch_1" {
+		t.Fatalf("machine %+v, err %v, last body %s", m, err, last)
+	}
+}

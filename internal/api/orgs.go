@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/oklog/ulid/v2"
 
 	"github.com/OpenSlash/tandemesh/internal/domain"
+	"github.com/OpenSlash/tandemesh/internal/sandbox"
 	"github.com/OpenSlash/tandemesh/internal/store"
 )
 
@@ -40,6 +42,13 @@ type workspaceRequest struct {
 	Workdir *string `json:"workdir"`
 	// Instructions is optional on update; nil leaves them unchanged.
 	Instructions *string `json:"instructions"`
+	// Isolation is optional on update; nil leaves it unchanged.
+	Isolation *isolationRequest `json:"isolation"`
+}
+
+type isolationRequest struct {
+	Enabled *bool    `json:"enabled"`
+	Domains []string `json:"domains"`
 }
 
 func (s *Server) createWorkspace(w http.ResponseWriter, r *http.Request) {
@@ -76,8 +85,13 @@ func (s *Server) updateWorkspace(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "E_BODY", err.Error())
 		return
 	}
+	if req.Isolation != nil && req.Isolation.Enabled == nil {
+		// Taken for "off", a slip would drop the walls.
+		writeErr(w, http.StatusBadRequest, "E_ISOLATION", "isolation.enabled is required")
+		return
+	}
 	name := strings.TrimSpace(req.Name)
-	if name == "" && req.Workdir == nil && req.Instructions == nil {
+	if name == "" && req.Workdir == nil && req.Instructions == nil && req.Isolation == nil {
 		writeErr(w, http.StatusBadRequest, "E_NAME", "name is required")
 		return
 	}
@@ -117,6 +131,31 @@ func (s *Server) updateWorkspace(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if ws, err = s.store.SetWorkspaceInstructions(r.Context(), id, text); err != nil {
+			writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+			return
+		}
+	}
+	if req.Isolation != nil {
+		var isolation *domain.Isolation
+		if *req.Isolation.Enabled {
+			isolation = &domain.Isolation{Domains: []string{}}
+			for _, item := range req.Isolation.Domains {
+				site := strings.ToLower(strings.TrimSpace(item))
+				if site == "" || slices.Contains(isolation.Domains, site) {
+					continue
+				}
+				if !sandbox.ValidDomain(site) {
+					writeErr(w, http.StatusBadRequest, "E_DOMAIN", item+" is not a site such as registry.npmjs.org")
+					return
+				}
+				isolation.Domains = append(isolation.Domains, site)
+			}
+			if len(isolation.Domains) > 100 {
+				writeErr(w, http.StatusBadRequest, "E_DOMAIN", "too many sites")
+				return
+			}
+		}
+		if ws, err = s.store.SetWorkspaceIsolation(r.Context(), id, isolation); err != nil {
 			writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 			return
 		}
