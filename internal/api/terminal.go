@@ -20,6 +20,7 @@ type createTerminalRequest struct {
 	MachineID      string `json:"machineId"`
 	Shell          string `json:"shell"`
 	Cwd            string `json:"cwd"`
+	Name           string `json:"name"`
 	Cols           int    `json:"cols"`
 	Rows           int    `json:"rows"`
 }
@@ -93,6 +94,10 @@ func (s *Server) createTerminalSession(w http.ResponseWriter, r *http.Request) {
 		}
 		agentSession = sess
 	}
+	name, ok := directName(w, req.Name)
+	if !ok {
+		return
+	}
 	machineID := req.MachineID
 	if machineID == "" && agentSession != nil {
 		// The session's files live where it ran, not on any online machine.
@@ -133,6 +138,7 @@ func (s *Server) createTerminalSession(w http.ResponseWriter, r *http.Request) {
 		MachineID:      machineID,
 		Shell:          shell,
 		Cwd:            cwd,
+		Name:           name,
 		Cols:           req.Cols,
 		Rows:           req.Rows,
 		Status:         "pending",

@@ -45,9 +45,9 @@ export function ExternalIdentitiesPanel({ workspaceId }: { workspaceId: string }
             <Button size="sm" variant="secondary" onClick={() => link.mutate({ id: item.id, member: links[item.id] ?? item.memberId })}>
               {t('common.save')}
             </Button>
-            <button className="ml-auto text-muted hover:text-err" onClick={() => remove.mutate(item.id)}>
+            <Button size="icon-inline" variant="ghost" className="ml-auto hover:text-err" title={t('common.remove')} aria-label={t('common.remove')} onClick={() => remove.mutate(item.id)}>
               <Trash2 className="h-3.5 w-3.5" />
-            </button>
+            </Button>
           </div>
         ))}
         {items.length === 0 && <p className="text-xs text-muted">{t('identities.empty')}</p>}

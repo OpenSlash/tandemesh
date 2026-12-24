@@ -6,6 +6,7 @@ import { useWorkspace } from '../lib/workspace'
 import { useI18n } from '../lib/i18n'
 import { formatTokens, totalTokens } from '../lib/usage'
 import { Select } from '../components/ui/select'
+import { Table, TableBody, TableCell, TableFrame, TableHead, TableHeader, TableRow } from '../components/ui/table'
 import { AgentName } from '../components/agent-name'
 import { RunTabs } from '../components/page-tabs'
 import { UsageTrend } from '../components/usage-trend'
@@ -109,39 +110,39 @@ function UsageTable({
   rows: { key: string; first: ReactNode; second: ReactNode; usage: UsageTotals }[]
 }) {
   const { t } = useI18n()
-  const number = 'px-3 py-2 text-right tabular-nums'
+  const number = 'text-right tabular-nums'
   return (
-    <div className="mt-5 overflow-x-auto rounded-lg border border-line">
-      <table className="w-full whitespace-nowrap text-left text-sm">
-        <thead className="bg-panel/80 text-xs uppercase tracking-wider text-muted">
-          <tr>
-            <th className="px-3 py-2 font-medium">{first}</th>
-            {second && <th className="px-3 py-2 font-medium">{second}</th>}
+    <TableFrame className="mt-5">
+      <Table className="table-auto whitespace-nowrap">
+        <TableHeader>
+          <TableRow>
+            <TableHead>{first}</TableHead>
+            {second && <TableHead>{second}</TableHead>}
             {['runs', 'total', 'input', 'output', 'cacheRead'].map((column) => (
-              <th key={column} className="px-3 py-2 text-right font-medium">{t(`usage.${column}`)}</th>
+              <TableHead key={column} className="text-right">{t(`usage.${column}`)}</TableHead>
             ))}
-          </tr>
-        </thead>
-        <tbody>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
           {rows.map(({ key, usage, ...row }) => (
-            <tr key={key} className="border-t border-line/60">
-              <td className="px-3 py-2">{row.first}</td>
-              {second && <td className="px-3 py-2 text-muted">{row.second}</td>}
-              <td className={number}>{usage.runs}</td>
+            <TableRow key={key} className="text-sm">
+              <TableCell>{row.first}</TableCell>
+              {second && <TableCell className="text-muted">{row.second}</TableCell>}
+              <TableCell className={number}>{usage.runs}</TableCell>
               {usage.reportedRuns > 0 ? (
                 <>
-                  <td className={number}>{formatTokens(totalTokens(usage))}</td>
-                  <td className={number}>{formatTokens(usage.inputTokens)}</td>
-                  <td className={number}>{formatTokens(usage.outputTokens)}</td>
-                  <td className={number}>{formatTokens(usage.cacheReadTokens)}</td>
+                  <TableCell className={number}>{formatTokens(totalTokens(usage))}</TableCell>
+                  <TableCell className={number}>{formatTokens(usage.inputTokens)}</TableCell>
+                  <TableCell className={number}>{formatTokens(usage.outputTokens)}</TableCell>
+                  <TableCell className={number}>{formatTokens(usage.cacheReadTokens)}</TableCell>
                 </>
               ) : (
-                <td colSpan={4} className="px-3 py-2 text-right text-muted">{t('usage.notReported')}</td>
+                <TableCell colSpan={4} className="text-right text-muted">{t('usage.notReported')}</TableCell>
               )}
-            </tr>
+            </TableRow>
           ))}
-        </tbody>
-      </table>
-    </div>
+        </TableBody>
+      </Table>
+    </TableFrame>
   )
 }

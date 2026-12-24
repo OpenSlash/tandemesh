@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import type { RunEvent } from './api'
+import { planSteps, type PlanStep } from './transcript'
 
 export interface TranscriptBlock {
   kind: string
   text: string
   tsMs: number
   seq: number
+  /** The steps of a plan. */
+  steps?: PlanStep[]
 }
 
 // blockOf mirrors the plane's transcript: what one event adds to the read.
@@ -24,6 +27,10 @@ function blockOf(ev: RunEvent): TranscriptBlock | null {
     case 'tool.call': {
       const text = [p.name, p.args].filter((v) => typeof v === 'string' && v).join(' ')
       return { kind: 'tool', text, tsMs: ts, seq: ev.seq }
+    }
+    case 'agent.plan': {
+      const steps = planSteps(p)
+      return steps.length ? { kind: 'plan', text: '', tsMs: ts, seq: ev.seq, steps } : null
     }
     default:
       return null
@@ -56,8 +63,12 @@ export function useLiveTranscript(runId: string, enabled: boolean): TranscriptBl
         const block = blockOf(ev)
         if (!block) return
         const tail = all[all.length - 1]
+        // Each plan is whole and replaces the one before.
+        const plan = block.kind === 'plan' ? all.findIndex((b) => b.kind === 'plan') : -1
         const joins = (k: string) => (k === 'message.chunk' ? 'message' : k)
-        if (tail && joins(tail.kind) === joins(block.kind) && block.kind !== 'tool') {
+        if (plan >= 0) {
+          all[plan] = block
+        } else if (tail && joins(tail.kind) === joins(block.kind) && block.kind !== 'tool' && block.kind !== 'plan') {
           all[all.length - 1] = { ...tail, text: tail.text + block.text }
         } else {
           all.push(block)

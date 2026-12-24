@@ -3,15 +3,15 @@ import { acpLabel, acpName, acpSelection, readACPSettings, type ACPSetting } fro
 import { acpIcon } from './acp-icon'
 import { mergeActivity } from '../lib/directActivity'
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { FileText, Paperclip, PlugZap, ShieldQuestion, SquareSlash, WifiOff } from 'lucide-react'
+import { FileText, Paperclip, PlugZap, SquareSlash, WifiOff, X } from 'lucide-react'
 import { useI18n } from '../lib/i18n'
 import { cn } from '../lib/utils'
 import { Button } from './ui/button'
-import { TranscriptBlocks } from './transcript'
+import { LiveThread } from './live-thread'
 import { Composer } from './composer'
 import { Picker } from './ui/select'
 
-type ChatMessage = {
+export type ChatMessage = {
   id: number
   role: 'user' | 'assistant' | 'system' | 'permission'
   kind: 'text' | 'thinking' | 'activity' | 'tool' | 'command' | 'permission' | 'plan' | 'error' | 'turn-start' | 'turn-end'
@@ -37,6 +37,10 @@ function completionAt(text: string, caret: number): Completion | null {
   if (file) return { kind: 'file', query: file[2], start: caret - file[2].length - 1, end: caret }
   return null
 }
+
+// What was typed and not sent, by conversation, so looking at another one
+// does not lose it. Memory only: it may hold anything.
+const drafts = new Map<string, string>()
 
 type ModelOption = { id: string; title?: string }
 
@@ -96,6 +100,8 @@ function decodeText(payload: Record<string, unknown> | undefined): Decoded | nul
         return { role: 'assistant', kind: 'text', text: String(event.delta.text), append: true }
       }
       if (event.type === 'system' && event.content) {
+        // What a command printed, a line at a time; history leaves it out too.
+        if (String(event.content).includes('<local-command-')) return null
         return { role: 'system', kind: 'text', text: String(event.content), append: false }
       }
       return null
@@ -142,7 +148,7 @@ function fromStored(stored: StoredMessage[], nextID: () => number): ChatMessage[
   const out: ChatMessage[] = []
   for (const message of stored) {
     if (message.role === 'system' && message.kind !== 'permission' && message.kind !== 'error') continue
-    const role: ChatMessage['role'] = message.role === 'user' ? 'user' : message.role === 'assistant' ? 'assistant' : 'system'
+    const role: ChatMessage['role'] = message.kind === 'permission' ? 'permission' : message.role === 'user' ? 'user' : message.role === 'assistant' ? 'assistant' : 'system'
     const kind = knownKinds.has(message.kind as ChatMessage['kind']) ? (message.kind as ChatMessage['kind']) : 'text'
     const last = out[out.length - 1]
     if (last && role === 'assistant' && last.role === 'assistant' && last.kind === kind && (kind === 'text' || kind === 'thinking')) {
@@ -160,6 +166,7 @@ function relayURL(hostId: string) {
 }
 
 export function LiveSessionChat({
+  draftKey,
   hostId,
   name,
   runtime,
@@ -172,6 +179,8 @@ export function LiveSessionChat({
   headerActions,
   onTurnEnd,
 }: {
+  /** Keeps unsent text under this key while another conversation is shown. */
+  draftKey?: string
   /** The running session; without one the transcript is shown read only. */
   hostId?: string
   name?: string
@@ -196,7 +205,12 @@ export function LiveSessionChat({
   const [controller, setController] = useState(true)
   const [leaseOwner, setLeaseOwner] = useState('')
   const [error, setError] = useState('')
-  const [input, setInput] = useState('')
+  const [input, setInput] = useState(() => drafts.get(draftKey ?? '') ?? '')
+  useEffect(() => {
+    if (!draftKey) return
+    if (input) drafts.set(draftKey, input)
+    else drafts.delete(draftKey)
+  }, [draftKey, input])
   const nextID = useRef(1)
   const [messages, setMessages] = useState<ChatMessage[]>(() => fromStored(initialMessages, () => nextID.current++))
   const [requests, setRequests] = useState<{ requestId: string; summary: string }[]>([])
@@ -205,7 +219,6 @@ export function LiveSessionChat({
   const shared = useDirectQueue(setInput)
   const [queue, setQueue] = useState<string[]>(initialQueue)
   const socket = useRef<WebSocket | null>(null)
-  const listRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const [completion, setCompletion] = useState<Completion | null>(null)
   const [suggestions, setSuggestions] = useState<Suggestion[]>([])
@@ -221,10 +234,6 @@ export function LiveSessionChat({
 
   const turnEnded = useRef(onTurnEnd)
   turnEnded.current = onTurnEnd
-
-  useEffect(() => {
-    listRef.current?.scrollTo({ top: listRef.current.scrollHeight })
-  }, [messages])
 
   useEffect(() => {
     let cancelled = false
@@ -543,17 +552,13 @@ export function LiveSessionChat({
 
       {error && <p className="border-b border-line px-3 py-1.5 text-sm text-err">{error}</p>}
 
-      <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto p-4">
-        <TranscriptBlocks
-          empty={hostId ? t('live.empty') : t('live.noMessages')}
-          messages={messages.map((message) => ({
-            id: String(message.id),
-            role: message.role,
-            kind: message.kind,
-            text: message.text,
-          }))}
-        />
-      </div>
+      <LiveThread
+        messages={messages}
+        busy={working}
+        empty={hostId ? t('live.empty') : t('live.noMessages')}
+        approval={controller ? permission?.requestId : undefined}
+        onApproval={(approved) => respondPermission(approved ? 'approved' : 'denied')}
+      />
 
       {!controller && (
         <div className="flex items-center gap-2 border-t border-line bg-panel2/50 px-3 py-2 text-sm">
@@ -577,19 +582,6 @@ export function LiveSessionChat({
         </div>
       )}
 
-      {controller && permission && (
-        <div className="flex items-center gap-2 border-t border-warn/30 bg-warn/10 px-3 py-2 text-sm">
-          <ShieldQuestion className="h-4 w-4 text-warn" />
-          <span className="flex-1">{permission.summary || t('live.permissionPrompt')}</span>
-          <Button variant="primary" className="h-7" onClick={() => respondPermission('approved')}>
-            {t('live.approve')}
-          </Button>
-          <Button variant="ghost" className="h-7" onClick={() => respondPermission('denied')}>
-            {t('live.deny')}
-          </Button>
-        </div>
-      )}
-
       {shared.notice && <div role="status" className="px-3 text-sm text-muted">{t(shared.notice)}</div>}
       {!!shared.items?.length && (
         <div className="max-h-36 overflow-auto border-t border-line px-3 py-1 text-sm">
@@ -598,9 +590,9 @@ export function LiveSessionChat({
               <span className="text-muted">{t(labels[item.state])}</span>
               <span className="min-w-0 flex-1 truncate" title={item.text}>{item.text}</span>
               {connected && controller && item.state !== 'sending' && item.state !== 'running' && (
-                <button className="text-accent" onClick={() => shared.remove(socket.current, item)}>
+                <Button size="xs" variant="ghost" className="-my-1" onClick={() => shared.remove(socket.current, item)}>
                   {t(item.state === 'queued' ? 'common.cancel' : 'live.qSkip')}
-                </button>
+                </Button>
               )}
             </div>
           ))}
@@ -614,13 +606,16 @@ export function LiveSessionChat({
               className="flex max-w-[280px] items-center gap-1 rounded border border-line bg-panel2/60 px-2 py-1 text-xs text-muted"
             >
               <span className="truncate">{text}</span>
-              <button
+              <Button
+                size="icon-inline"
+                variant="ghost"
+                className="hover:text-err"
                 onClick={() => setQueue((current) => current.filter((_, position) => position !== index))}
-                className="text-dim hover:text-err"
                 title={t('common.cancel')}
+                aria-label={t('common.cancel')}
               >
-                ×
-              </button>
+                <X className="h-3 w-3" />
+              </Button>
             </span>
           ))}
         </div>
@@ -655,14 +650,16 @@ export function LiveSessionChat({
             // An agent may offer many settings; they scroll rather than push the chat away.
             <div className="flex max-h-24 min-w-0 flex-wrap items-center gap-1 overflow-y-auto">
             {pickFiles && (
-              <button
+              <Button
+                size="icon"
+                variant="ghost"
                 type="button"
                 onClick={() => void attachFiles()}
                 title={t('live.attachFiles')}
-                className="flex h-7 w-7 items-center justify-center rounded-md text-muted hover:bg-panel2 hover:text-fg"
+                aria-label={t('live.attachFiles')}
               >
                 <Paperclip className="h-3.5 w-3.5" />
-              </button>
+              </Button>
             )}
             {hostId && models.length > 0 && (
               <Picker
@@ -711,7 +708,10 @@ export function LiveSessionChat({
               if (setting.kind === 'boolean') {
                 const on = setting.current === 'true'
                 return (
-                  <button
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className={cn(on && 'text-accent2 hover:text-accent2')}
                     key={`${setting.kind}:${setting.id}`}
                     type="button"
                     aria-label={name}
@@ -719,13 +719,9 @@ export function LiveSessionChat({
                     title={title}
                     disabled={!controller || !connected}
                     onClick={() => choose(on ? 'false' : 'true')}
-                    className={cn(
-                      'flex h-7 w-7 items-center justify-center rounded-md hover:bg-panel2 disabled:opacity-50',
-                      on ? 'text-accent2' : 'text-muted hover:text-fg',
-                    )}
                   >
                     <Icon className="h-3.5 w-3.5" />
-                  </button>
+                  </Button>
                 )
               }
               return (

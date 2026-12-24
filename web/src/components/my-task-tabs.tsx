@@ -1,6 +1,7 @@
-import { Link, useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router-dom'
 import { useI18n } from '../lib/i18n'
-import { cn } from '../lib/utils'
+import { NavTab, NavTabs } from './ui/nav-tabs'
+import { Badge } from './ui/badge'
 
 export const TRIAGE_TABS = [
   { value: 'inbox', labelKey: 'inbox.tabInbox' },
@@ -24,21 +25,13 @@ export function MyTaskTabs({ current, count }: { current: string; count?: (tab: 
     { value: 'assigned', labelKey: 'myWork.assigned', to: link('/my-tasks') },
   ]
   return (
-    <div className="mt-4 flex items-center gap-4 border-b border-line">
+    <NavTabs className="mt-4 gap-4">
       {tabs.map((tab) => (
-        <Link
-          key={tab.value}
-          to={tab.to}
-          aria-current={current === tab.value ? 'page' : undefined}
-          className={cn(
-            '-mb-px flex items-center gap-1.5 border-b-2 px-0.5 pb-2 text-sm',
-            current === tab.value ? 'border-accent2 text-fg' : 'border-transparent text-muted hover:text-fg',
-          )}
-        >
+        <NavTab key={tab.value} to={tab.to} active={current === tab.value} className="px-0.5 pb-2 pt-0 text-sm">
           {t(tab.labelKey)}
-          {count && tab.value !== 'assigned' && <span className="rounded bg-panel2 px-1 text-xs text-muted">{count(tab.value)}</span>}
-        </Link>
+          {count && tab.value !== 'assigned' && <Badge>{count(tab.value)}</Badge>}
+        </NavTab>
       ))}
-    </div>
+    </NavTabs>
   )
 }

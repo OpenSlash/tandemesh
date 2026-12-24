@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, FileDiff, MessageSquarePlus, Send } from 'lucide-react'
 import { api, type DiffAnnotation, type Run } from '../lib/api'
@@ -25,7 +25,7 @@ type DiffFile = {
   lines: DiffLine[]
 }
 
-function parseDiff(raw: string): DiffFile[] {
+export function parseDiff(raw: string): DiffFile[] {
   const files: DiffFile[] = []
   let current: DiffFile | null = null
   let oldNo = 0
@@ -95,14 +95,16 @@ export function RunDiffButton({ taskId, run }: { taskId: string; run: Run }) {
   )
   return (
     <>
-      <button
-        className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-xs text-muted hover:bg-panel2 hover:text-fg"
+      <Button
+        size="xs"
+        variant="ghost"
+        className="-my-1"
         title={t('diff.view')}
         onClick={() => setOpen(true)}
       >
         <FileDiff className="h-3 w-3" />
         {size}
-      </button>
+      </Button>
       <Drawer
         open={open}
         onOpenChange={setOpen}
@@ -137,7 +139,6 @@ function RunDiff({ taskId, run }: { taskId: string; run: Run }) {
   const annotations = (notesData?.annotations ?? []).filter((a) => a.runId === run.id)
   const [selected, setSelected] = useState<{ file: string; line: number; side: string } | null>(null)
   const [body, setBody] = useState('')
-  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
 
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: ['task-annotations', taskId] })
@@ -186,80 +187,94 @@ function RunDiff({ taskId, run }: { taskId: string; run: Run }) {
       </div>
       {data?.truncated && <p className="mt-1 text-xs text-warn">{t('diff.truncated')}</p>}
       {!data?.diff && <p className="mt-2 text-xs text-dim">{t('diff.empty')}</p>}
-      <div className="mt-2 space-y-2">
-        {files.map((file) => {
-          const isCollapsed = collapsed[file.path]
-          return (
-            <div key={file.path} className="overflow-hidden rounded border border-line2 bg-panel">
-              <button
-                className="flex w-full items-center gap-2 bg-panel px-2 py-1 text-left text-xs"
-                onClick={() => setCollapsed({ ...collapsed, [file.path]: !isCollapsed })}
-              >
-                <span className="font-mono text-fg">{file.path}</span>
-                {file.oldPath && file.oldPath !== file.path && <span className="text-dim">← {file.oldPath}</span>}
-                <span className="ml-auto text-ok">+{file.additions}</span>
-                <span className="text-err">-{file.deletions}</span>
-              </button>
-              {!isCollapsed && (
-                <div className="max-h-[420px] overflow-auto font-mono text-xs">
-                  {file.lines.map((line, index) => {
-                    if (line.kind === 'hunk') {
-                      return (
-                        <div key={index} className="bg-panel/80 px-2 py-0.5 text-xs text-accent2/80">{line.text}</div>
-                      )
-                    }
-                    const side = line.kind === 'del' ? 'old' : 'new'
-                    const no = line.kind === 'del' ? line.oldNo! : line.newNo!
-                    const comments = byLine(file.path, no, side)
-                    const isSelected = selected?.file === file.path && selected.line === no && selected.side === side
-                    return (
-                      <div key={index}>
-                        <div
-                          className={`group flex cursor-pointer ${line.kind === 'add' ? 'bg-ok/10' : line.kind === 'del' ? 'bg-err/10' : ''}`}
-                          onClick={() => { setSelected({ file: file.path, line: no, side }); setBody('') }}
-                        >
-                          <span className="w-10 shrink-0 select-none border-r border-line2 px-1 text-right text-muted">{line.oldNo ?? ''}</span>
-                          <span className="w-10 shrink-0 select-none border-r border-line2 px-1 text-right text-muted">{line.newNo ?? ''}</span>
-                          <span className="w-4 shrink-0 select-none text-center text-muted">{line.kind === 'add' ? '+' : line.kind === 'del' ? '-' : ''}</span>
-                          <span className="whitespace-pre-wrap break-all pr-2 text-fg">{line.text || ' '}</span>
-                          <MessageSquarePlus className="ml-auto mr-1 hidden h-3 w-3 shrink-0 text-muted group-hover:block" />
-                        </div>
-                        {comments.map((a) => (
-                          <div key={a.id} className="flex items-start gap-2 border-l-2 border-accent2/40 bg-panel/70 px-3 py-1 text-xs">
-                            <span className={a.status === 'open' ? 'text-accent2' : 'text-dim'}>{a.author || 'you'}</span>
-                            <span className="min-w-0 flex-1 text-muted">{a.body}</span>
-                            {a.status === 'open' && (
-                              <button className="text-muted hover:text-ok" onClick={() => resolve.mutate(a.id)}><Check className="h-3 w-3" /></button>
-                            )}
-                          </div>
-                        ))}
-                        {isSelected && (
-                          <div className="flex gap-1 border-l-2 border-accent2 bg-panel/80 px-2 py-1.5">
-                            <Input
-                              autoFocus
-                              value={body}
-                              onChange={(e) => setBody(e.target.value)}
-                              placeholder={t('diff.placeholder')}
-                              className="h-7 min-w-0 flex-1 font-sans text-sm"
-                              onKeyDown={(e) => {
-                                if (isComposing(e)) return
-                                if (e.key === 'Enter' && body.trim()) add.mutate()
-                                if (e.key === 'Escape') setSelected(null)
-                              }}
-                            />
-                            <Button size="sm" variant="ghost" disabled={!body.trim() || add.isPending} onClick={() => add.mutate()}>{t('common.save')}</Button>
-                          </div>
-                        )}
-                      </div>
-                    )
-                  })}
-                </div>
-              )}
-            </div>
-          )
-        })}
-      </div>
+      <DiffFiles
+        files={files}
+        onLine={(file, line, side) => { setSelected({ file, line, side }); setBody('') }}
+        below={(file, no, side) => (
+          <>
+            {byLine(file, no, side).map((a) => (
+              <div key={a.id} className="flex items-start gap-2 border-l-2 border-accent2/40 bg-panel/70 px-3 py-1 text-xs">
+                <span className={a.status === 'open' ? 'text-accent2' : 'text-dim'}>{a.author || 'you'}</span>
+                <span className="min-w-0 flex-1 text-muted">{a.body}</span>
+                {a.status === 'open' && (
+                  <button className="text-muted hover:text-ok" onClick={() => resolve.mutate(a.id)}><Check className="h-3 w-3" /></button>
+                )}
+              </div>
+            ))}
+            {selected?.file === file && selected.line === no && selected.side === side && (
+              <div className="flex gap-1 border-l-2 border-accent2 bg-panel/80 px-2 py-1.5">
+                <Input
+                  autoFocus
+                  data-own-escape
+                  value={body}
+                  onChange={(e) => setBody(e.target.value)}
+                  placeholder={t('diff.placeholder')}
+                  className="h-7 min-w-0 flex-1 font-sans text-sm"
+                  onKeyDown={(e) => {
+                    if (isComposing(e)) return
+                    if (e.key === 'Enter' && body.trim()) add.mutate()
+                    if (e.key === 'Escape') setSelected(null)
+                  }}
+                />
+                <Button size="sm" variant="ghost" disabled={!body.trim() || add.isPending} onClick={() => add.mutate()}>{t('common.save')}</Button>
+              </div>
+            )}
+          </>
+        )}
+      />
       {send.error && <p className="mt-1 text-xs text-err">{String(send.error.message)}</p>}
+    </div>
+  )
+}
+
+/** The changed files, line by line. With onLine a line can be picked; below adds to one. */
+export function DiffFiles({ files, onLine, below }: {
+  files: DiffFile[]
+  onLine?: (file: string, line: number, side: string) => void
+  below?: (file: string, line: number, side: string) => ReactNode
+}) {
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
+  return (
+    <div className="mt-2 space-y-2">
+      {files.map((file) => (
+        <div key={file.path} className="overflow-hidden rounded border border-line2 bg-panel">
+          <button
+            className="flex w-full items-center gap-2 bg-panel px-2 py-1 text-left text-xs"
+            onClick={() => setCollapsed({ ...collapsed, [file.path]: !collapsed[file.path] })}
+          >
+            <span className="font-mono text-fg">{file.path}</span>
+            {file.oldPath && file.oldPath !== file.path && <span className="text-dim">← {file.oldPath}</span>}
+            <span className="ml-auto text-ok">+{file.additions}</span>
+            <span className="text-err">-{file.deletions}</span>
+          </button>
+          {!collapsed[file.path] && (
+            <div className="max-h-[420px] overflow-auto font-mono text-xs">
+              {file.lines.map((line, index) => {
+                if (line.kind === 'hunk') {
+                  return <div key={index} className="bg-panel/80 px-2 py-0.5 text-xs text-accent2/80">{line.text}</div>
+                }
+                const side = line.kind === 'del' ? 'old' : 'new'
+                const no = line.kind === 'del' ? line.oldNo! : line.newNo!
+                return (
+                  <div key={index}>
+                    <div
+                      className={`group flex ${onLine ? 'cursor-pointer' : 'select-text'} ${line.kind === 'add' ? 'bg-ok/10' : line.kind === 'del' ? 'bg-err/10' : ''}`}
+                      onClick={onLine && (() => onLine(file.path, no, side))}
+                    >
+                      <span className="w-10 shrink-0 select-none border-r border-line2 px-1 text-right text-muted">{line.oldNo ?? ''}</span>
+                      <span className="w-10 shrink-0 select-none border-r border-line2 px-1 text-right text-muted">{line.newNo ?? ''}</span>
+                      <span className="w-4 shrink-0 select-none text-center text-muted">{line.kind === 'add' ? '+' : line.kind === 'del' ? '-' : ''}</span>
+                      <span className="whitespace-pre-wrap break-all pr-2 text-fg">{line.text || ' '}</span>
+                      {onLine && <MessageSquarePlus className="ml-auto mr-1 hidden h-3 w-3 shrink-0 text-muted group-hover:block" />}
+                    </div>
+                    {below?.(file.path, no, side)}
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </div>
+      ))}
     </div>
   )
 }

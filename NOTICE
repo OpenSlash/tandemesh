@@ -13,5 +13,12 @@ The web UI includes brand icon paths from:
 - Ant Design Icons, Copyright (c) 2018-present Ant UED, MIT License
   (https://github.com/ant-design/ant-design-icons)
 
+The web UI includes components from:
+
+- assistant-ui, Copyright (c) 2026 AgentbaseAI Inc., MIT License
+  (https://github.com/assistant-ui/assistant-ui)
+- shadcn/ui, Copyright (c) 2023 shadcn, MIT License
+  (https://github.com/shadcn-ui/ui)
+
 Brand names and marks belong to their owners and identify the platforms
 Tandemesh connects to.

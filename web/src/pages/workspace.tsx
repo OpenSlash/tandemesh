@@ -6,6 +6,7 @@ import { api, type Workspace } from '../lib/api'
 import { ApiError, errorMessage } from '../lib/errors'
 import { useI18n } from '../lib/i18n'
 import { useWorkspace } from '../lib/workspace'
+import { SharedWorkspaces } from '../components/shared-workspaces'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { Dialog, DialogContent, DialogTrigger } from '../components/ui/dialog'
@@ -108,16 +109,18 @@ export default function WorkspacePage() {
                 {t('workspaceSettings.menu')}
               </Link>
               {w.id !== 'ws_default' && workspaces.length > 1 && (
-                <button
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="px-2 text-sm font-normal"
                   type="button"
                   title={t('workspace.stopHint')}
                   disabled={stop.isPending}
                   onClick={() => stop.mutate(w.id)}
-                  className="inline-flex items-center gap-1 text-sm text-muted hover:text-fg disabled:opacity-50"
                 >
                   <Archive className="h-3.5 w-3.5" />
                   {t('workspace.stop')}
-                </button>
+                </Button>
               )}
             </div>
           </div>
@@ -145,23 +148,27 @@ export default function WorkspacePage() {
                   <span className="truncate text-base">{w.name}</span>
                 </span>
                 <div className="flex shrink-0 items-center gap-3">
-                  <button
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="px-2 text-sm font-normal"
                     type="button"
                     disabled={restore.isPending}
                     onClick={() => restore.mutate(w.id)}
-                    className="inline-flex items-center gap-1 text-sm text-muted hover:text-fg disabled:opacity-50"
                   >
                     <RotateCcw className="h-3.5 w-3.5" />
                     {t('workspace.restore')}
-                  </button>
-                  <button
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="px-2 text-sm font-normal text-err/80 hover:text-err"
                     type="button"
                     onClick={() => setDeleting(w)}
-                    className="inline-flex items-center gap-1 text-sm text-err/80 hover:text-err"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                     {t('workspace.delete')}
-                  </button>
+                  </Button>
                 </div>
               </div>
             ))}
@@ -180,6 +187,7 @@ export default function WorkspacePage() {
           errorText={lifecycleError}
         />
       )}
+      <SharedWorkspaces />
     </div>
   )
 }

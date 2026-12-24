@@ -387,13 +387,15 @@ function GroupDetail({ group, onDeleted }: { group: Group; onDeleted: () => void
               ) : (
                 <span className="shrink-0 text-xs text-muted">{t('groups.manual')}</span>
               )}
-              <button
-                className="shrink-0 text-muted opacity-0 hover:text-err group-hover:opacity-100"
+              <Button
+                size="icon-inline"
+                variant="ghost"
+                className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:text-err"
                 onClick={() => forget.mutate(m.id)}
                 aria-label={t('common.delete')}
               >
                 <Trash2 className="h-3 w-3" />
-              </button>
+              </Button>
             </li>
           ))}
           {(memoryData?.items ?? []).length === 0 && <li className="text-sm text-muted">{t('groups.noMemory')}</li>}

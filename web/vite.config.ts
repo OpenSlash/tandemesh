@@ -7,6 +7,7 @@ import pkg from './package.json'
 const productName = process.env.TANDEMESH_PRODUCT_NAME || 'Tandemesh'
 
 export default defineConfig({
+  resolve: { alias: { '@': new URL('./src', import.meta.url).pathname } },
   plugins: [
     react(),
     tailwindcss(),

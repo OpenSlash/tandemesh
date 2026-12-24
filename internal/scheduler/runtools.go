@@ -94,7 +94,8 @@ func ToolsForRun(ctx context.Context, st *store.Store, run *domain.Run, auth Ass
 // withDocTools adds the document tools to a task run whose workspace can
 // read connected documents, with a token that reads that workspace's alone.
 func withDocTools(ctx context.Context, out RunTools, run *domain.Run, auth AssistantAuth, now time.Time) RunTools {
-	if auth.Docs == nil || !auth.Docs(ctx, run.WorkspaceID) {
+	// Connected documents are more than the guest was shown.
+	if domain.GuestIDOf(run.CreatedBy) != "" || auth.Docs == nil || !auth.Docs(ctx, run.WorkspaceID) {
 		return out
 	}
 	user := run.CreatedBy

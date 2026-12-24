@@ -44,6 +44,8 @@ type Server struct {
 	root http.Handler
 	// groupMu serializes group run steps: the loop and handlers both advance them.
 	groupMu sync.Mutex
+	// guestMu keeps a guest's runs within their limits.
+	guestMu sync.Mutex
 	// flowDrafts holds each group's latest flow draft by group id. A draft
 	// is only a proposal, so losing it on restart costs a redraft.
 	flowDrafts   sync.Map
@@ -106,6 +108,7 @@ func (s *Server) Router() http.Handler {
 	r.Use(middleware.RequestID)
 	r.Use(middleware.RealIP)
 	r.Use(middleware.Recoverer)
+	r.Use(s.guestGate)
 	r.Use(s.machineAuth)
 	r.Use(s.assistantTokenAuth)
 	r.Use(s.publicAuth)
@@ -236,6 +239,9 @@ func (s *Server) Router() http.Handler {
 		r.Post("/workspaces/{id}/disable", s.disableWorkspace)
 		r.Post("/workspaces/{id}/enable", s.enableWorkspace)
 		r.Get("/workspaces/{id}/contents", s.workspaceContents)
+		r.Get("/workspaces/{id}/guests", s.listGuests)
+		r.Post("/workspaces/{id}/guests", s.inviteGuest)
+		r.Delete("/workspaces/{id}/guests/{guest}", s.revokeGuest)
 		r.Get("/workspaces/{id}/views", s.listSavedViews)
 		r.Post("/workspaces/{id}/views", s.createSavedView)
 		r.Delete("/workspaces/{id}/views/{view}", s.deleteSavedView)
@@ -328,7 +334,10 @@ func (s *Server) Router() http.Handler {
 		r.Get("/terminal-sessions", s.listTerminalSessions)
 		r.Post("/terminal-sessions", s.createTerminalSession)
 		r.Get("/terminal-sessions/{id}/changes", s.terminalChanges)
+		r.Get("/terminal-sessions/{id}/files", s.terminalFiles)
+		r.Get("/terminal-sessions/{id}/files/content", s.terminalFile)
 		r.Get("/terminal-sessions/{id}", s.getTerminalSession)
+		r.Patch("/terminal-sessions/{id}", s.renameTerminalSession)
 		r.Post("/terminal-sessions/{id}/input", s.terminalInput)
 		r.Get("/terminal-sessions/{id}/output", s.terminalOutput)
 		r.Post("/terminal-sessions/{id}/close", s.closeTerminalSession)
@@ -450,6 +459,7 @@ func (s *Server) Router() http.Handler {
 		r.Get("/conversations/{id}/files", s.conversationFiles)
 		r.Get("/conversations/{id}/files/content", s.conversationFile)
 		r.Get("/conversations/{id}", s.getConversation)
+		r.Patch("/conversations/{id}", s.renameConversation)
 		r.Get("/conversations/{id}/transcript", s.conversationTranscript)
 		r.Get("/conversations/{id}/runtime", s.conversationRuntime)
 		r.Post("/conversations/{id}/native-takeover", s.nativeTakeover)
@@ -641,6 +651,7 @@ func (s *Server) getRun(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "E_NOT_FOUND", "run not found")
 		return
 	}
+	s.nameGuests(r.Context(), run)
 	writeJSON(w, http.StatusOK, run)
 }
 
@@ -1093,10 +1104,32 @@ func (s *Server) lease(w http.ResponseWriter, r *http.Request) {
 			// The agent's approval policy, skills and MCP servers go with the
 			// run, as they do over the WebSocket transport.
 			tools := scheduler.ToolsForRun(r.Context(), s.store, run, s.AssistantAuth(), time.Now())
+			isolation, err := scheduler.IsolationFor(r.Context(), s.store, run)
+			if err != nil {
+				// Leased but not started: the lease runs out and it is tried again.
+				writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+				return
+			}
+			if isolation != nil && isolation.Guest {
+				run.AgentEnv = nil // the owner's, and an agent can print it
+			}
+			if isolation != nil {
+				// Isolation may have been turned on after the run was given to
+				// this machine. One too old to know it would run without walls.
+				backend := run.Backend
+				if backend == "" {
+					backend = run.AgentID
+				}
+				m, err := s.store.GetMachine(r.Context(), machineID)
+				if err != nil || m == nil || scheduler.WhyNotIsolated(m, backend, isolation.Guest) != "" {
+					writeErr(w, http.StatusConflict, "E_ISOLATION", "this machine cannot isolate the run")
+					return
+				}
+			}
 			if run.Model == "" {
 				run.Model = tools.Model
 			}
-			writeJSON(w, http.StatusOK, leasedRun{Run: run, AskTools: tools.AskTools, SkillDocs: tools.SkillDocs, MCPServers: tools.MCPServers})
+			writeJSON(w, http.StatusOK, leasedRun{Run: run, AskTools: tools.AskTools, SkillDocs: tools.SkillDocs, MCPServers: tools.MCPServers, Isolation: isolation})
 			return
 		}
 		if time.Now().After(deadline) {
@@ -1308,6 +1341,7 @@ type leasedRun struct {
 	AskTools   []string             `json:"askTools"`
 	SkillDocs  []scheduler.SkillDoc `json:"skillDocs"`
 	MCPServers []agent.MCPServer    `json:"mcpServers"`
+	Isolation  *domain.Isolation    `json:"isolation,omitempty"`
 }
 
 // AssistantAuth is how runs get their plane tokens; the scheduler's lease

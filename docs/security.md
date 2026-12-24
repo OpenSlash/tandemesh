@@ -39,6 +39,12 @@ encrypted with TLS.
   installed, and keeps them in its data directory. Its plane accepts connections from your local
   network so a phone can pair, and every request needs the local token. Set `TANDEMESH_LAN=0`
   to keep it on loopback.
+- Sharing a workspace is experimental. A guest invited to one workspace gets a credential that only reads that workspace's tasks,
+  comments, transcripts and code changes; every other route refuses it. If you let them use agents,
+  it also starts isolated runs on tasks and stops those runs. These use an API key, never a ChatGPT
+  sign-in, and publish nothing. The plane stores only its
+  hash. The guest's desktop app keeps it in a file only their user can read (`shared.json` in its
+  data directory), and does not hand it to the app's pages.
 - Credentials are encrypted with AES-256-GCM using a key derived from the master key. The API
   never returns them. Without the master key they cannot be read again, so back it up together
   with the database.
@@ -63,6 +69,10 @@ encrypted with TLS.
 - **Document writes.** Agents write only to connections you give a place to write, and only
   add documents or sections; nothing is replaced or removed. A run's write waits for your
   approval unless you turn that off for the connection.
+- **Isolation (experimental, off by default).** A workspace can run its agents in a sandbox of the
+  operating system, so that they change only their own copy of the work and reach only their model
+  and the sites you allow. See [Isolating tasks](getting-started.md#isolating-tasks-experimental)
+  for what it covers and what it does not.
 - **Signed updates.** agentd upgrades and desktop updates are installed only if they carry the
   release key's signature, wherever they were downloaded from.
 
@@ -102,9 +112,11 @@ send their own telemetry. Tandemesh does not control that; use each agent's own 
 
 - Tandemesh is pre-1.0. The open-source plane has a single account and is not a hardened
   multi-tenant service.
-- Agents are not sandboxed by Tandemesh. They can do whatever the user agentd runs as can do;
-  approvals are the control. Run agentd as a dedicated user, or in a VM or container, if that is
+- Unless a workspace isolates its tasks, agents are not sandboxed by Tandemesh. They can do whatever
+  the user agentd runs as can do; approvals are the control. Run agentd as a dedicated user, or in a VM or container, if that is
   too much.
+- Isolation is new and may have gaps. The assistant, Direct conversations and terminals are never
+  isolated. Do not count on it against people you do not trust.
 - Agents from the ACP Registry, and the adapters that connect them, are third-party software.
   Review them before installing.
 - An assistant reaches the plane's tools with the rights of the user who opened its session,

@@ -17,11 +17,15 @@ import (
 
 	"github.com/OpenSlash/tandemesh/internal/brand"
 	"github.com/OpenSlash/tandemesh/internal/domain"
+	"github.com/OpenSlash/tandemesh/internal/sandbox"
 )
 
 // clientInfo names Tandemesh to the agents it drives; runs answer fs requests
 // within their workdir.
 var clientInfo = acp.ClientInfo{Name: brand.Name, Version: "0.1.0", FS: true}
+
+// CodeIsolation fails a run that must be isolated and cannot be.
+const CodeIsolation = "E_ISOLATION"
 
 // ACPConfig configures the ACP runner.
 type ACPConfig struct {
@@ -127,7 +131,7 @@ func (a *ACP) Run(ctx context.Context, spec Spec, emit Emitter) (Result, error) 
 		emit(ev)
 	}
 	turn := acp.NewTurn()
-	state := &acpEventState{chunks: map[string]bool{}, tools: map[string]bool{}}
+	state := &acpEventState{chunks: map[string]bool{}, tools: map[string]bool{}, outputs: map[string]string{}}
 	handlers := acp.Handlers{
 		Notify: func(method string, params json.RawMessage) {
 			if method != "session/update" {
@@ -229,16 +233,33 @@ func (a *ACP) open(runCtx context.Context, spec Spec, emit Emitter, handlers acp
 	// The process outlives the run when it is kept warm, so it is not bound
 	// to runCtx; every call below is, and a failed run stops the process.
 	procCtx, procCancel := context.WithCancel(context.Background())
-	cmd := exec.CommandContext(procCtx, a.cfg.Command, a.cfg.Args...)
+	var cmd *exec.Cmd
+	if spec.Isolation != nil {
+		argv, env, stop, err := spec.Isolation.command(spec.Backend, a.cfg.Command, a.cfg.Args, spec)
+		if err != nil {
+			procCancel()
+			return nil, false, failed(CodeIsolation, err), false
+		}
+		end := procCancel
+		procCancel = func() {
+			end()
+			stop()
+		}
+		cmd = exec.CommandContext(procCtx, argv[0], argv[1:]...)
+		cmd.Env = env
+		sandbox.OwnGroup(cmd)
+	} else {
+		cmd = exec.CommandContext(procCtx, a.cfg.Command, a.cfg.Args...)
+		cmd.Env = Environ(a.cfg.Env...)
+		for key, value := range spec.Env {
+			cmd.Env = append(cmd.Env, key+"="+value)
+		}
+		cmd.Env = append(cmd.Env, reasoningEnv(spec.Backend, spec.Reasoning)...)
+	}
 	cmd.WaitDelay = 3 * time.Second
 	if spec.Workdir != "" {
 		cmd.Dir = spec.Workdir
 	}
-	cmd.Env = Environ(a.cfg.Env...)
-	for key, value := range spec.Env {
-		cmd.Env = append(cmd.Env, key+"="+value)
-	}
-	cmd.Env = append(cmd.Env, reasoningEnv(spec.Backend, spec.Reasoning)...)
 
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
@@ -259,7 +280,7 @@ func (a *ACP) open(runCtx context.Context, spec Spec, emit Emitter, handlers acp
 	}
 
 	a.cfg.Logger.Info("acp process started", "command", a.cfg.Command, "pid", cmd.Process.Pid)
-	conn = &acpConn{cmd: cmd, cancel: procCancel, stderr: stderr, workdir: spec.Workdir, started: time.Now()}
+	conn = &acpConn{isolated: spec.Isolation != nil, cmd: cmd, cancel: procCancel, stderr: stderr, workdir: spec.Workdir, started: time.Now()}
 	client := acp.NewClient(stdin, stdout, handlers)
 	conn.client = client
 	fail := func(r Result) (*acpConn, bool, Result, bool) {
@@ -352,6 +373,8 @@ func (a *ACP) mcpServersFor(caps acp.Capabilities, servers []MCPServer) []MCPSer
 type acpEventState struct {
 	chunks map[string]bool
 	tools  map[string]bool
+	// outputs is what each running tool has printed so far.
+	outputs map[string]string
 }
 
 // handleUpdate turns a session update into run events.
@@ -382,14 +405,60 @@ func handleUpdate(u acp.Update, emit Emitter, state *acpEventState) {
 				"name": u.Title, "kind": u.ToolKind, "toolCallId": u.ToolCallID,
 			}})
 		}
+		output := u.ToolOutput
+		switch u.Status {
+		case "completed", "failed":
+			// An update carries only what changed: a tool that printed as it
+			// ran may end without repeating it.
+			if output == "" {
+				output = state.outputs[u.ToolCallID]
+			}
+			delete(state.outputs, u.ToolCallID)
+		default:
+			// A terminal's content is a reference to it, not its output.
+			if output != "" && !strings.HasPrefix(output, `[{"type":"terminal"`) {
+				state.outputs[u.ToolCallID] = output
+			}
+		}
 		emit(Event{Type: "tool.result", Payload: map[string]any{
-			"status": u.Status, "output": u.ToolOutput, "toolCallId": u.ToolCallID,
+			"status": u.Status, "output": output, "toolCallId": u.ToolCallID,
 		}})
 	case acp.UpdateState:
 		emit(Event{Type: "agent.state", Payload: map[string]any{"state": u.State, "stopReason": u.StopReason}})
 	case acp.UpdatePlan, "plan_update":
-		emit(Event{Type: "agent.plan", Payload: map[string]any{}})
+		if steps := planSteps(u.Raw); len(steps) > 0 {
+			emit(Event{Type: "agent.plan", Payload: map[string]any{"steps": steps}})
+		}
 	}
+}
+
+// planSteps reads the steps of a plan update, which always lists the whole
+// plan. v2 agents nest the entries under plan.
+func planSteps(raw json.RawMessage) []map[string]any {
+	type entry struct {
+		Content string `json:"content"`
+		Status  string `json:"status"`
+	}
+	var update struct {
+		Entries []entry `json:"entries"`
+		Plan    struct {
+			Entries []entry `json:"entries"`
+		} `json:"plan"`
+	}
+	if json.Unmarshal(raw, &update) != nil {
+		return nil
+	}
+	entries := update.Entries
+	if len(entries) == 0 {
+		entries = update.Plan.Entries
+	}
+	steps := make([]map[string]any, 0, len(entries))
+	for _, e := range entries {
+		if strings.TrimSpace(e.Content) != "" {
+			steps = append(steps, map[string]any{"text": e.Content, "status": e.Status})
+		}
+	}
+	return steps
 }
 
 // reasoningEnv maps the run's reasoning level to backend process settings.
@@ -412,6 +481,10 @@ func reasoningEnv(backend, level string) []string {
 }
 
 func (a *ACP) handleRequest(ctx context.Context, spec Spec, method string, params json.RawMessage) (any, *acp.Error) {
+	if spec.Isolation != nil && strings.HasPrefix(method, "fs/") {
+		// These are read and written out here, past the walls.
+		return nil, &acp.Error{Code: -32601, Message: "not available in an isolated run: " + method}
+	}
 	switch method {
 	case "session/request_permission":
 		if question, options, ok := acp.PermissionQuestion(params); ok && spec.Ask != nil {

@@ -6,7 +6,10 @@ import { api, type ExternalComment, type Run, type TaskActivityItem, type Worktr
 import { useI18n, type TFunction } from '../lib/i18n'
 import { Ago } from './ago'
 import { Markdown } from './markdown'
-import { useLiveTranscript, useTypewriter } from '../lib/live-transcript'
+import { useLiveTranscript, useTypewriter, type TranscriptBlock } from '../lib/live-transcript'
+import { readPlan } from '../lib/transcript'
+import { CopyButton } from './copy-button'
+import { PlanSteps } from './direct-activity'
 import { RetryChip, StatusBadge, clock, roleLabel, statusLabel } from './status'
 import { AgentName } from './agent-name'
 import { AgentFace, PersonFace } from './assignees'
@@ -14,6 +17,7 @@ import { SourceName } from './source'
 import { resolutionText } from './task-execution-panel'
 import { RunDiffButton } from './task-diff-panel'
 import { Button } from './ui/button'
+import { Badge } from './ui/badge'
 
 const DONE = ['succeeded', 'failed', 'cancelled']
 
@@ -115,7 +119,7 @@ export function TaskActivity({ taskId, runs, agentName, groupName, provider, sou
             worktree={worktrees.get(row.run.id)}
             agentName={agentName}
             events={events.filter((e) => e.runId === row.run.id)}
-            startedBy={startedBy.get(row.run.id)}
+            startedBy={row.run.guestName ? t('guests.named', { name: row.run.guestName }) : startedBy.get(row.run.id)}
             startOpen={row.run.id === newest?.id || !DONE.includes(row.run.status)}
           />
         ) : row.kind === 'comment' ? (
@@ -230,10 +234,12 @@ function RunEntry({ taskId, run, worktree, agentName, events, startOpen, started
   })
   const running = !DONE.includes(run.status)
   const live = useLiveTranscript(run.id, open && running)
-  const items = (running && live) || data?.items || live || []
+  const items: TranscriptBlock[] = (running && live) || data?.items || live || []
   const answer = items.filter((b) => b.kind.startsWith('message')).map((b) => b.text).join('').trim()
   const thoughts = items.filter((b) => b.kind === 'thought').map((b) => b.text).join('\n\n').trim()
   const tools = items.filter((b) => b.kind === 'tool')
+  const planned = items.find((b) => b.kind === 'plan')
+  const plan = planned && (planned.steps ?? readPlan(planned.text))
   const typed = useTypewriter(answer, running)
   const Chevron = open ? ChevronDown : ChevronRight
   return (
@@ -244,9 +250,9 @@ function RunEntry({ taskId, run, worktree, agentName, events, startOpen, started
           <span className="truncate font-medium">{agentName(run.agentId)}</span>
           {run.role && <span className="shrink-0 text-xs text-muted">{roleLabel(t, run.role)}</span>}
           {run.variantLabel && (
-            <span className="shrink-0 rounded bg-accent/10 px-1.5 py-0.5 text-xs text-accent2">
+            <Badge variant="accent">
               {run.variantLabel}
-            </span>
+            </Badge>
           )}
           <span className="shrink-0 text-xs text-dim"><Ago at={run.createdAt} /></span>
           {startedBy && <span className="truncate text-xs text-dim">{t('task.startedBy', { who: startedBy === 'me' ? t('task.commentByYou') : startedBy })}</span>}
@@ -254,14 +260,16 @@ function RunEntry({ taskId, run, worktree, agentName, events, startOpen, started
         <RunDiffButton taskId={taskId} run={run} />
         <StatusBadge status={run.status} />
         <RetryChip run={run} />
-        <button
-          className="shrink-0 rounded p-0.5 text-muted hover:bg-panel2 hover:text-fg"
+        <Button
+          size="icon-xs"
+          variant="ghost"
+          className="-my-1"
           aria-expanded={open}
           aria-label={open ? t('common.collapse') : t('common.expand')}
           onClick={() => setChosen(!open)}
         >
           <Chevron className="h-3.5 w-3.5" />
-        </button>
+        </Button>
         <Link to={`/runs/${run.id}`} className="shrink-0 text-xs text-accent2 hover:underline">{t('task.openRun')}</Link>
       </div>
       {open && (
@@ -269,6 +277,7 @@ function RunEntry({ taskId, run, worktree, agentName, events, startOpen, started
           {events.map((e, i) => <EventLine key={i} item={e} agentName={agentName} />)}
           {worktree && <WorktreeLine worktree={worktree} taskId={taskId} />}
           {run.errorMessage && <p className="break-words text-err">{run.errorMessage}</p>}
+          {plan && <PlanSteps steps={plan} />}
           {(tools.length > 0 || thoughts || running) && (
             <div className="text-muted">
               <button
@@ -299,7 +308,7 @@ function RunEntry({ taskId, run, worktree, agentName, events, startOpen, started
             <div className="group">
               <Markdown>{typed}</Markdown>
               <div className="mt-1 flex justify-end">
-                <CopyButton text={answer} />
+                <CopyButton text={answer} className="rounded border border-line bg-panel p-1" />
               </div>
             </div>
           ) : (
@@ -333,25 +342,6 @@ function WorktreeLine({ worktree, taskId }: { worktree: Worktree; taskId: string
         )}
       </span>
     </div>
-  )
-}
-
-function CopyButton({ text }: { text: string }) {
-  const { t } = useI18n()
-  const [copied, setCopied] = useState(false)
-  return (
-    <button
-      type="button"
-      title={t('common.copy')}
-      className="rounded border border-line bg-panel p-1 text-muted hover:text-fg"
-      onClick={() => {
-        void navigator.clipboard.writeText(text)
-        setCopied(true)
-        window.setTimeout(() => setCopied(false), 1200)
-      }}
-    >
-      {copied ? <Check className="h-3.5 w-3.5 text-ok" /> : <Copy className="h-3.5 w-3.5" />}
-    </button>
   )
 }
 

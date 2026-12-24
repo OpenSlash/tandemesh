@@ -7,6 +7,7 @@ import { Button } from './ui/button'
 import { Dialog, DialogContent, DialogTrigger } from './ui/dialog'
 import { cn } from '../lib/utils'
 import { Select } from './ui/select'
+import { Segmented } from './ui/segmented'
 
 export type HostOS = 'windows' | 'macos' | 'linux'
 
@@ -103,20 +104,16 @@ export function ConnectMachineDialog({
       >
         {/* Upgrading a machine whose system is known: only its command. */}
         {!(upgrade && defaultOs) && (
-        <div className="flex gap-1 rounded-md bg-panel2 p-1">
-          {(['windows', 'macos', 'linux'] as HostOS[]).map((value) => (
-            <button
-              key={value}
-              onClick={() => setOs(value)}
-              className={cn(
-                'h-7 flex-1 rounded text-sm',
-                os === value ? 'bg-panel text-fg shadow-sm' : 'text-muted hover:text-fg',
-              )}
-            >
-              {value === 'windows' ? 'Windows' : value === 'macos' ? 'macOS' : 'Linux'}
-            </button>
-          ))}
-        </div>
+        <Segmented<HostOS>
+          fill
+          value={os}
+          onChange={setOs}
+          options={[
+            { value: 'windows', label: 'Windows' },
+            { value: 'macos', label: 'macOS' },
+            { value: 'linux', label: 'Linux' },
+          ]}
+        />
         )}
 
         <div className="mt-3 rounded-lg border border-line bg-panel/40 p-3">

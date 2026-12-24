@@ -13,6 +13,7 @@ import (
 	"github.com/coder/websocket"
 
 	"github.com/OpenSlash/tandemesh/internal/agent"
+	"github.com/OpenSlash/tandemesh/internal/domain"
 	"github.com/OpenSlash/tandemesh/internal/hub"
 	"github.com/OpenSlash/tandemesh/internal/workspace"
 )
@@ -159,6 +160,7 @@ func readWS(ctx context.Context, d *drainer, client *http.Client, w *wsWriter, b
 				ResumeWorktree  string            `json:"resumeWorktree"`
 				Attempt         int               `json:"attempt"`
 				Retries         int               `json:"retries"`
+				Isolation       *domain.Isolation `json:"isolation"`
 			}
 			if err := json.Unmarshal(msg.Payload, &spec); err != nil {
 				log.Warn("decode lease offer", "err", err)
@@ -184,6 +186,7 @@ func readWS(ctx context.Context, d *drainer, client *http.Client, w *wsWriter, b
 				ResumeWorktree:  spec.ResumeWorktree,
 				Attempt:         spec.Attempt,
 				Retries:         spec.Retries,
+				Isolation:       spec.Isolation,
 			}
 			if reason := d.paused(); reason != "" {
 				// Too late to start: hand it back to wait for this machine.

@@ -113,6 +113,9 @@ the design specification are met and covered by a test or a documented manual ch
 |---|---|---|
 | 1 | OIDC/SSO | ✅ | `/auth/*`, session cookie, dev header switch | — |
 | 2 | multi-tenancy | ⬜ |
+| 2a | guests in a shared workspace (experimental): invite, join from the desktop app, view tasks and results | 🟡 |
+| 2b | isolated tasks (experimental): Codex in a sandbox on macOS, per workspace | 🟡 |
+| 2c | guests use agents (experimental): always isolated, API key only, the owner publishes | 🟡 |
 | 3 | run variants and comparison | removed | unused; send work back, or start another agent on the task |
 | 4 | hosted edition | ⬜ |
 | 5 | usage reporting (tokens only; no cost or budgets) | ✅ | `internal/store/usage.go`, usage page | — |

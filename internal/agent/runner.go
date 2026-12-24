@@ -46,6 +46,9 @@ type Spec struct {
 	// MCPServers are passed to the agent session.
 	MCPServers []MCPServer
 
+	// Isolation runs the agent inside the sandbox; nil runs it as the user.
+	Isolation *Isolation
+
 	// Approve asks a human to allow a tool call. It is only called for tools
 	// matched by AskTools. Returning false denies the call.
 	Approve func(ctx context.Context, tool, command, risk string) (bool, error)

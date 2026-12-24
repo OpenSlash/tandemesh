@@ -24,6 +24,7 @@ import IterationsPage from './pages/iterations'
 import ProvidersPage from './pages/providers'
 import SettingsLayout from './pages/settings'
 import SettingsAppearancePage from './pages/settings-appearance'
+import SettingsGeneralPage from './pages/settings-general'
 import SettingsAccountPage from './pages/settings-account'
 import SettingsMobilePage from './pages/settings-mobile'
 import SettingsAboutPage from './pages/settings-about'
@@ -37,6 +38,7 @@ import SessionHistoryPage from './pages/session-history'
 import SessionDetailPage from './pages/session-detail'
 import AuditLogPage from './pages/audit-log'
 import SharedSessionPage from './pages/shared-session'
+import SharedWorkspacePage, { SharedTaskPage } from './pages/shared-workspace'
 import SettingsPlanePage from './pages/settings-plane'
 import { PlaneOnboarding } from './components/plane-setup'
 import { isDesktopRuntime } from './components/app-topbar'
@@ -148,6 +150,8 @@ export default function App() {
             <Route path="groups/:id" element={<GroupDetailPage />} />
             <Route path="workspace" element={<WorkspacePage />} />
             <Route path="workspaces/:id/settings" element={<WorkspaceSettingsPage />} />
+            <Route path="guest/:id" element={<SharedWorkspacePage />} />
+            <Route path="guest/:id/tasks/:taskId" element={<SharedTaskPage />} />
             {ITERATIONS && <Route path="iterations" element={<IterationsPage />} />}
             <Route path="providers" element={<ProvidersPage />} />
             <Route path="skills" element={<SkillsPage />} />
@@ -159,6 +163,7 @@ export default function App() {
           </Route>
           <Route path="settings" element={<SettingsLayout />}>
             <Route index element={<Navigate to="appearance" replace />} />
+            <Route path="general" element={<SettingsGeneralPage />} />
             <Route path="appearance" element={<SettingsAppearancePage />} />
             <Route path="account" element={<SettingsAccountPage />} />
             <Route path="plane" element={<SettingsPlanePage />} />

@@ -25,6 +25,8 @@ import { TaskSessionsPanel } from '../components/task-sessions-panel'
 import { Select } from '../components/ui/select'
 import { confirmAction } from '../components/ui/ask'
 import { Textarea } from '../components/ui/textarea'
+import { Badge } from '../components/ui/badge'
+import { Segmented } from '../components/ui/segmented'
 import { useAgentName } from '../lib/agent-label'
 import { AgentSelect } from '../components/agent-name'
 import { SourceName, useSourceName } from '../components/source'
@@ -529,37 +531,29 @@ export default function TaskDetailPage() {
                 <div className="overflow-hidden rounded-lg border border-line">
                   <header className="flex items-center justify-between border-b border-line bg-panel/60 px-3 py-2">
                     {taskSessions.length > 0 ? (
-                      <div role="tablist" className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          role="tab"
-                          aria-selected={activityTab === 'activity'}
-                          className={activityTab === 'activity' ? 'rounded bg-panel2 px-2 py-0.5 text-sm font-medium text-fg' : 'rounded px-2 py-0.5 text-sm text-muted hover:text-fg'}
-                          onClick={() => setActivityTab('activity')}
-                        >
-                          {t('task.activity')}
-                        </button>
-                        <button
-                          type="button"
-                          role="tab"
-                          aria-selected={activityTab === 'sessions'}
-                          title={t('task.foldSessionsHint')}
-                          className={activityTab === 'sessions' ? 'rounded bg-panel2 px-2 py-0.5 text-sm font-medium text-fg' : 'rounded px-2 py-0.5 text-sm text-muted hover:text-fg'}
-                          onClick={() => setActivityTab('sessions')}
-                        >
-                          {t('task.foldSessions')}{' '}
-                          <span className="text-xs text-muted">{taskSessions.length}</span>
-                        </button>
-                      </div>
+                      <Segmented
+                        size="sm"
+                        value={activityTab}
+                        onChange={setActivityTab}
+                        options={[
+                          { value: 'activity', label: t('task.activity') },
+                          {
+                            value: 'sessions',
+                            title: t('task.foldSessionsHint'),
+                            label: <>{t('task.foldSessions')} <span className="text-xs text-muted">{taskSessions.length}</span></>,
+                          },
+                        ]}
+                      />
                     ) : (
                       <span className="text-sm font-medium">{t('task.activity')}</span>
                     )}
                     <div className="flex items-center gap-2">
                       <span className="text-xs text-muted">{t('runs.count', { count: runs.length })}</span>
                       {activityTab === 'activity' && (
-                        <button
-                          type="button"
-                          className="flex items-center gap-1 rounded px-1.5 py-0.5 text-xs text-muted hover:text-fg"
+                        <Button
+                          size="xs"
+                          variant="ghost"
+                          className="-my-1"
                           title={t('task.activityOrderHint')}
                           onClick={() => {
                             const next = activityOrder === 'asc' ? 'desc' : 'asc'
@@ -569,7 +563,7 @@ export default function TaskDetailPage() {
                         >
                           <ArrowDownUp className="h-3 w-3" />
                           {activityOrder === 'asc' ? t('task.oldestFirst') : t('task.newestFirst')}
-                        </button>
+                        </Button>
                       )}
                     </div>
                   </header>
@@ -625,7 +619,7 @@ export default function TaskDetailPage() {
                           >
                             <span className="font-mono text-xs text-muted">#{pr.number}</span>
                             <span className="min-w-0 flex-1 truncate text-sm">{pr.title}</span>
-                            <span className="rounded bg-panel2 px-1.5 py-0.5 text-xs text-muted">{pr.state}</span>
+                            <Badge>{pr.state}</Badge>
                             <ExternalLink className="h-3 w-3 text-muted" />
                           </a>
                         ))}
@@ -720,7 +714,7 @@ export default function TaskDetailPage() {
                 <div className="rounded-lg border border-line bg-panel/40 p-3">
                   <div className="flex items-center gap-2">
                     <span className="text-xs font-medium uppercase tracking-wider text-muted">{t('task.pipeline')}</span>
-                    <span className="rounded bg-panel2 px-1.5 py-0.5 text-xs">{pipeline.status || '—'}</span>
+                    <Badge className="text-fg">{pipeline.status || '—'}</Badge>
                     {pipeline.ref && <span className="font-mono text-xs text-muted">{pipeline.ref}</span>}
                     {pipeline.url && (
                       <a href={pipeline.url} target="_blank" rel="noreferrer" className="ml-auto text-muted hover:text-fg">
@@ -787,10 +781,10 @@ export default function TaskDetailPage() {
                               {options.length > 0 ? (
                                 <>
                                   {values.map((entry) => (
-                                    <span key={entry} className="flex items-center gap-1 rounded bg-panel2 px-1.5 py-0.5 text-xs">
+                                    <Badge key={entry} className="text-fg">
                                       {entry}
-                                      <button type="button" onClick={() => onChange(values.filter((item) => item !== entry).join(', '))}>×</button>
-                                    </span>
+                                      <button type="button" aria-label={`${t('common.remove')} ${entry}`} className="hover:text-err" onClick={() => onChange(values.filter((item) => item !== entry).join(', '))}>×</button>
+                                    </Badge>
                                   ))}
                                   <Select
                                     size="sm"
@@ -839,7 +833,7 @@ export default function TaskDetailPage() {
                     return items.length > 0 ? (
                       <div className="flex flex-wrap gap-1.5">
                         {items.map((label) => (
-                          <span key={label} className="rounded bg-panel2 px-1.5 py-0.5 text-xs text-muted">{label}</span>
+                          <Badge key={label}>{label}</Badge>
                         ))}
                       </div>
                     ) : null
@@ -988,12 +982,14 @@ export default function TaskDetailPage() {
                         >
                           {dep.title}
                         </Link>
-                        <button
+                        <Button
+                          size="xs"
+                          variant="ghost"
+                          className="hover:text-err"
                           onClick={() => removeDependency.mutate(dep.id)}
-                          className="text-xs text-muted hover:text-err"
                         >
                           {t('common.remove')}
-                        </button>
+                        </Button>
                       </div>
                     ))}
                     <div className="mt-1.5 flex gap-2">

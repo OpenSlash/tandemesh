@@ -5,7 +5,8 @@ import { loadPreference, savePreference } from './preferences'
 export type ThemeMode = 'system' | 'light' | 'dark'
 
 // Names and values mirror web/src/index.css so the phone, the web panel and the desktop app
-// share one palette. fgSoft and faint are the web's fg/80 and muted/60, which it writes inline.
+// share one palette; themePalette.test.js keeps them equal. fgSoft is the web's fg/80, which it
+// writes inline, and faint is its dim.
 export interface ThemeColors {
   bg: string
   panel: string
@@ -27,7 +28,7 @@ export interface ThemeColors {
   info: string
 }
 
-const dark: ThemeColors = {
+export const dark: ThemeColors = {
   bg: '#08090a',
   panel: '#0e0f11',
   panel2: '#141518',
@@ -36,7 +37,7 @@ const dark: ThemeColors = {
   fg: '#e8e8e8',
   fgSoft: '#c4c6ca',
   muted: '#8a8f98',
-  faint: '#5f636b',
+  faint: '#7c818a',
   accent: '#d4d6da',
   accent2: '#aeb3ba',
   action: '#151619',
@@ -48,7 +49,7 @@ const dark: ThemeColors = {
   info: '#6aa5ff',
 }
 
-const light: ThemeColors = {
+export const light: ThemeColors = {
   bg: '#f7f7f8',
   panel: '#ffffff',
   panel2: '#f0f1f4',
@@ -56,8 +57,8 @@ const light: ThemeColors = {
   line2: '#d6d8dd',
   fg: '#1b1c1f',
   fgSoft: '#3d4046',
-  muted: '#667085',
-  faint: '#98a2b3',
+  muted: '#565e70',
+  faint: '#646d80',
   accent: '#1f2227',
   accent2: '#4b5058',
   action: '#111214',

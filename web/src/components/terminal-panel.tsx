@@ -1,7 +1,7 @@
 import { SearchAddon } from '@xterm/addon-search'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Loader2, Power, RotateCw, X } from 'lucide-react'
+import { CaseSensitive, ChevronDown, ChevronUp, Keyboard, KeyboardOff, Loader2, Power, RotateCw, Search, X } from 'lucide-react'
 import { Terminal as XTerm } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { WebglAddon } from '@xterm/addon-webgl'
@@ -13,6 +13,7 @@ import { MIN_CONTRAST, TERMINAL_FONT, TERMINAL_THEMES } from './terminal-theme'
 import { DirectChanges } from './direct-changes'
 import { confirmAction } from './ui/ask'
 import { Button } from './ui/button'
+import { Input } from './ui/input'
 
 /**
  * A shell on an execution machine: an agent session's (opened where the
@@ -29,6 +30,9 @@ export function TerminalPanel({
   fill,
   onTerminal,
   onHide,
+  hidden = false,
+  focused = false,
+  actions,
 }: {
   workspaceId: string
   agentSessionId?: string
@@ -43,6 +47,12 @@ export function TerminalPanel({
   onTerminal?: (terminal: TerminalSession) => void
   /** Shown beside other work: puts the panel away, leaving the shell running. */
   onHide?: () => void
+  /** Kept alive behind another view: it goes on receiving output, but nobody is looking. */
+  hidden?: boolean
+  /** Takes the keyboard when it comes into view. */
+  focused?: boolean
+  /** More buttons for the header. */
+  actions?: ReactNode
 }) {
   const { t } = useI18n()
   const { resolved: appTheme } = useTheme()
@@ -238,7 +248,8 @@ export function TerminalPanel({
     let attempt = 0
     let retryTimer = 0
     let ws: WebSocket | null = null
-    let watch = Boolean(terminalId)
+    // Control is taken where nobody has it, but never back from whoever took it.
+    let watch = false
     const updateControl = (value: number | null) => {
       leaseRef.current = value ?? 0
       setLease(value)
@@ -262,7 +273,7 @@ export function TerminalPanel({
           return
         }
         if (frame.type === 'control') {
-          watch = true
+          watch = !frame.lease
           updateControl(frame.lease ?? 0)
           if (frame.lease) termRef.current?.focus()
         } else if (frame.type === 'output' && frame.data && frame.seq && frame.seq > lastSeq.current) {
@@ -297,6 +308,16 @@ export function TerminalPanel({
   }, [terminal?.id])
 
   const ended = terminal?.status === 'exited' || terminal?.status === 'closed'
+  const canReopen = ended || Boolean(!terminal && error && !terminalId)
+  const controlled = Boolean(lease)
+  // The cover over the output, until the person chooses to just read.
+  const [reading, setReading] = useState(false)
+  const released = useRef(false)
+  useEffect(() => {
+    setReading(released.current && !controlled && !ended)
+    released.current = false
+  }, [terminal?.id, ended, controlled])
+  const covered = !reading && (canReopen || (terminal?.status === 'running' && lease === 0))
   endedRef.current = ended
   const program = mainProgramStatus(terminal?.programStatus)
 
@@ -304,12 +325,15 @@ export function TerminalPanel({
   // panel is someone looking.
   const finishedAt = program && (program.state === 'done' || program.state === 'error') ? program.updatedAt : undefined
   useEffect(() => {
-    if (!terminal || !finishedAt) return
+    if (!terminal || !finishedAt || hidden) return
     const timer = window.setTimeout(() => {
       if (document.visibilityState === 'visible') void api.seenTerminalStatus(terminal.id).catch(() => undefined)
     }, 3000)
     return () => window.clearTimeout(timer)
-  }, [terminal?.id, finishedAt])
+  }, [terminal?.id, finishedAt, hidden])
+  useEffect(() => {
+    if (focused && !hidden) termRef.current?.focus()
+  }, [focused, hidden])
   const write = (data: string) => {
     if (!terminal || ended) return
     sendFrame({ type: 'input', data })
@@ -338,7 +362,11 @@ export function TerminalPanel({
   }
   // Only an ended terminal is reopened, so no shell is left running unseen.
   const reopen = useMutation({
-    mutationFn: () => api.createTerminalSession(target),
+    mutationFn: async () => {
+      // Read again: it may have been renamed since it ended.
+      const name = terminal ? (await api.terminalSession(terminal.id).catch(() => terminal)).name : undefined
+      return api.createTerminalSession({ ...target, name })
+    },
     onSuccess: (t) => {
       lastSeq.current = 0
       setHasOutput(false)
@@ -353,37 +381,43 @@ export function TerminalPanel({
 
   return (
     <div className={fill ? 'flex h-full min-h-0 flex-col bg-panel' : 'flex flex-col rounded-lg border border-line bg-panel'}>
-      <div className="flex items-center gap-2 border-b border-line px-3 py-1.5">
-        <span className="text-xs font-medium uppercase tracking-wider text-muted">{t('terminal.title')}</span>
-        <span className="font-mono text-xs text-dim">{terminal?.id.slice(-10)}</span>
-        <span className={`text-xs ${ended ? 'text-muted' : 'text-ok'}`}>{terminal?.status ?? 'starting'}</span>
+      {/* Above the terminal, for its menus to cover it. */}
+      <div className="@container/term relative z-10 flex items-center gap-2 border-b border-line px-3 py-1.5">
+        <span className="hidden shrink-0 text-xs font-medium uppercase tracking-wider text-muted @[30rem]/term:inline">{t('terminal.title')}</span>
+        <span className="hidden @[48rem]/term:inline font-mono text-xs text-dim">{terminal?.id.slice(-10)}</span>
+        <span className={`hidden text-xs @[26rem]/term:inline ${ended ? 'text-muted' : 'text-ok'}`}>{t(ended ? 'terminal.ended' : terminal?.status === 'running' ? 'status.running' : 'work.starting')}</span>
+        {!ended && lease === 0 && <span className="hidden shrink-0 text-xs text-muted @[30rem]/term:inline">{t('terminal.watch')}</span>}
         {program && <ProgramStatusBadge status={program} />}
         <div className="ml-auto flex gap-1">
-          <Button size="sm" variant="ghost" onClick={() => { clearSearch(); setNeedle(needle === null ? '' : null) }}>{t('flow.search')}</Button>
+          <Button size="icon" variant="ghost" title={t('flow.search')} aria-label={t('flow.search')} onClick={() => { clearSearch(); setNeedle(needle === null ? '' : null) }}>
+            <Search className="h-3.5 w-3.5" />
+          </Button>
           {terminal && !terminal.agentSessionId && <DirectChanges source="terminal-sessions" id={terminal.id} />}
           {!ended && lease !== null && (
-            <>
-              {!lease && <span className="my-auto text-sm text-muted">{t('terminal.watch')}</span>}
-              <Button size="sm" variant="ghost" title={lease ? undefined : t('terminal.endNeedsControl')}
-                onClick={() => sendFrame({ type: lease ? 'release' : 'takeover' })}>
-                {t(lease ? 'terminal.release' : 'terminal.take')}
-              </Button>
-            </>
+            <Button size="icon" variant="ghost" title={t(lease ? 'terminal.release' : 'terminal.take')} aria-label={t(lease ? 'terminal.release' : 'terminal.take')}
+              onClick={() => {
+                sendFrame({ type: lease ? 'release' : 'takeover' })
+                // Whoever gives control up wants to read on.
+                if (lease) released.current = true
+              }}>
+              {lease ? <KeyboardOff className="h-3.5 w-3.5" /> : <Keyboard className="h-3.5 w-3.5" />}
+            </Button>
           )}
-          {ended || (!terminal && error && !terminalId) ? (
-            <Button size="sm" variant="ghost" onClick={() => reopen.mutate()} disabled={reopen.isPending}>
-              <RotateCw className="h-3 w-3" /> {t('flow.new')}
+          {canReopen ? (
+            <Button size="icon" variant="ghost" title={t('flow.newHint')} aria-label={t('flow.new')} onClick={() => reopen.mutate()} disabled={reopen.isPending}>
+              <RotateCw className="h-3.5 w-3.5" />
             </Button>
           ) : (
             // A disabled button shows no tooltip of its own.
-            <span title={terminal && !lease ? t('terminal.endNeedsControl') : undefined}>
-              <Button size="sm" variant="ghost" onClick={() => void end()} disabled={!terminal || !lease || close.isPending}>
-                <Power className="h-3 w-3" /> {t('terminal.close')}
+            <span title={terminal && !lease ? t('terminal.endNeedsControl') : t('terminal.close')}>
+              <Button size="icon" variant="ghost" aria-label={t('terminal.close')} onClick={() => void end()} disabled={!terminal || !lease || close.isPending}>
+                <Power className="h-3.5 w-3.5" />
               </Button>
             </span>
           )}
+          {actions}
           {onHide && (
-            <Button size="sm" variant="ghost" onClick={onHide} title={t('terminal.hide')} aria-label={t('terminal.hide')}>
+            <Button size="icon" variant="ghost" onClick={onHide} title={t('terminal.hide')} aria-label={t('terminal.hide')}>
               <X className="h-3.5 w-3.5" />
             </Button>
           )}
@@ -391,20 +425,42 @@ export function TerminalPanel({
       </div>
       {gap && <p className="text-sm text-warn">{t('flow.gap')}</p>}
       {needle !== null && <div className="flex items-center gap-2 px-2 text-sm">
-        <input autoFocus className="min-w-0 flex-1 bg-panel2 p-1" placeholder={t('flow.search')} value={needle} maxLength={256}
+        <Input autoFocus data-own-escape className="h-7 min-w-0 flex-1" placeholder={t('flow.search')} value={needle} maxLength={256}
           onChange={e => { clearSearch(); setNeedle(e.target.value) }}
           onKeyDown={e => { if (e.key === 'Enter') search(e.shiftKey); if (e.key === 'Escape') { clearSearch(); setNeedle(null) } }} />
         <span>{matches}</span>
-        <button aria-pressed={exact} className={exact ? 'font-bold underline' : ''} onClick={() => { clearSearch(); setExact(!exact) }}>Aa</button>
-        <button onClick={() => search(true)}>↑</button><button onClick={() => search()}>↓</button>
-        <button onClick={() => { clearSearch(); termRef.current?.scrollToBottom() }}>{t('flow.latest')}</button>
+        <Button size="icon" variant="ghost" aria-pressed={exact} title={t('flow.matchCase')} aria-label={t('flow.matchCase')} className={exact ? 'bg-panel2 text-fg' : ''}
+          onClick={() => { clearSearch(); setExact(!exact) }}><CaseSensitive className="h-4 w-4" /></Button>
+        <Button size="icon" variant="ghost" title={t('flow.prevMatch')} aria-label={t('flow.prevMatch')} onClick={() => search(true)}><ChevronUp className="h-3.5 w-3.5" /></Button>
+        <Button size="icon" variant="ghost" title={t('flow.nextMatch')} aria-label={t('flow.nextMatch')} onClick={() => search()}><ChevronDown className="h-3.5 w-3.5" /></Button>
+        <Button size="sm" variant="ghost" onClick={() => { clearSearch(); termRef.current?.scrollToBottom() }}>{t('flow.latest')}</Button>
       </div>}
       <div className={`relative w-full overflow-hidden px-2 py-1.5 ${fill ? 'min-h-0 flex-1' : 'h-[560px]'}`}>
-        <div ref={hostRef} className="h-full w-full" onClick={() => termRef.current?.focus()} />
+        {/* Isolated, or xterm's own layers would lie over the cover and take its clicks. */}
+        <div ref={hostRef} className="isolate h-full w-full" onClick={() => termRef.current?.focus()} />
         {!hasOutput && !error && !ended && (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center gap-2 text-sm text-muted">
             {(terminal?.status === 'pending' || !terminal) && <Loader2 className="h-3 w-3 animate-spin" />}
             {t('terminal.waiting')}
+          </div>
+        )}
+        {covered && (
+          <div className="absolute inset-0 flex items-center justify-center bg-panel/70 p-4">
+            <div className="flex max-w-sm flex-col items-center gap-3 rounded-lg border border-line bg-panel px-6 py-4 text-center shadow-lg">
+              <p className="text-sm text-muted">{canReopen ? t(ended ? 'terminal.endedHint' : 'terminal.notStarted') : t('terminal.controlledElsewhere')}</p>
+              <div className="flex gap-2">
+                {canReopen ? (
+                  <Button variant="primary" onClick={() => reopen.mutate()} disabled={reopen.isPending}>
+                    <RotateCw className="h-3.5 w-3.5" /> {t('flow.new')}
+                  </Button>
+                ) : (
+                  <Button variant="primary" onClick={() => sendFrame({ type: 'takeover' })}>
+                    <Keyboard className="h-3.5 w-3.5" /> {t('terminal.take')}
+                  </Button>
+                )}
+                {(!canReopen || hasOutput) && <Button variant="ghost" onClick={() => setReading(true)}>{t(canReopen ? 'terminal.viewOutput' : 'terminal.watch')}</Button>}
+              </div>
+            </div>
           </div>
         )}
       </div>

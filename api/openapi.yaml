@@ -938,6 +938,7 @@ paths:
                 machineId: { type: string }
                 shell: { type: string }
                 cwd: { type: string }
+                name: { type: string, maxLength: 80, description: Replaces the automatic name }
                 cols: { type: integer }
                 rows: { type: integer }
       responses:
@@ -945,6 +946,26 @@ paths:
         "403": { description: The machine's owner turned remote terminals off }
         "404": { description: Machine not found }
         "422": { description: No online execution machine }
+  /api/v1/terminal-sessions/{id}:
+    patch:
+      summary: Name a terminal
+      description: The name replaces the automatic one everywhere. An empty name brings the automatic one back.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, maxLength: 80 }
+      responses:
+        "200": { description: The renamed terminal }
+        "400": { description: Name missing or longer than 80 characters }
+        "403": { description: Workspace access denied }
+        "404": { description: No such terminal }
   /api/v1/terminal-sessions/{id}/ws:
     get:
       summary: Stream a terminal over a WebSocket
@@ -1207,7 +1228,7 @@ paths:
         "400": { description: Neither state nor read given, or an unknown state }
   /api/v1/workspaces/{id}:
     patch:
-      summary: Rename a workspace, set its working directory or its instructions
+      summary: Rename a workspace, set its working directory, instructions or isolation
       description: Task runs with no repository start in `workdir` on the execution machine, in place; it need not be a git checkout. Every agent working in the workspace reads `instructions` before a task. Omit a field to keep it; an empty value clears it.
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
@@ -1221,6 +1242,13 @@ paths:
                 name: { type: string, maxLength: 80 }
                 workdir: { type: string, maxLength: 1024, description: Absolute path; "~/" expands on the execution machine }
                 instructions: { type: string, maxLength: 16384, description: "Plain text read by every agent in the workspace before its own instructions" }
+                isolation:
+                  type: object
+                  description: "Experimental. Runs its agents inside a sandbox: they change only their own folder and reach only their model and `domains`. Runs that cannot be isolated fail with E_ISOLATION. The assistant, direct conversations and terminals are not isolated."
+                  required: [enabled]
+                  properties:
+                    enabled: { type: boolean }
+                    domains: { type: array, maxItems: 100, items: { type: string }, description: 'More sites runs may reach, as "host", "*.host" or either with a port' }
       responses:
         "200":
           description: Workspace
@@ -1234,8 +1262,9 @@ paths:
                   slug: { type: string }
                   workdir: { type: string }
                   instructions: { type: string }
+                  isolation: { $ref: "#/components/schemas/Isolation" }
                   createdAt: { type: string, format: date-time }
-        "400": { description: No field given, workdir is not absolute, or instructions are too long }
+        "400": { description: "No field given, workdir is not absolute, instructions are too long, or E_DOMAIN: not a site" }
         "404": { description: Workspace not found }
     delete:
       summary: Delete a stopped workspace and everything in it (admins)
@@ -1287,6 +1316,85 @@ paths:
                   projects: { type: integer }
                   skills: { type: integer }
         "404": { description: Workspace not found }
+  /api/v1/workspaces/{id}/guests:
+    get:
+      summary: List a workspace's guests, ended ones included (admins)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Guests, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/Guest" }
+        "403": { description: Not an owner or admin, or asked by an assistant }
+    post:
+      summary: Invite someone to one workspace (admins)
+      description: >-
+        The invitation can be exchanged once, within seven days, for a
+        credential. Whoever holds that credential has the access, like any
+        bearer token. The invitation's secret is in this answer only.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 80 }
+                role:
+                  type: string
+                  enum: [viewer, collaborator]
+                  default: viewer
+                  description: A collaborator also starts agents on tasks, always isolated
+                expiresInDays:
+                  type: integer
+                  minimum: 1
+                  maximum: 365
+                  default: 30
+                  description: How long the access lasts
+      responses:
+        "201":
+          description: Invitation
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  guest: { $ref: "#/components/schemas/Guest" }
+                  invite: { type: string }
+                  hosts:
+                    type: [array, "null"]
+                    description: Addresses this plane answers at, to send along with the invitation
+                    items:
+                      type: object
+                      properties:
+                        url: { type: string }
+                        kind: { type: string, enum: [lan, request, tailscale, custom] }
+        "400": { description: Invalid name, role or duration }
+        "403": { description: Not an owner or admin, or asked by an assistant }
+        "404": { description: Workspace not found }
+  /api/v1/workspaces/{id}/guests/{guest}:
+    delete:
+      summary: Withdraw an invitation or end a guest's access at once (admins)
+      description: >-
+        The guest's queued and running runs are cancelled. When one could not
+        be stopped the answer is an error, and asking again tries it again.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: guest, in: path, required: true, schema: { type: string } }
+      responses:
+        "204": { description: Ended }
+        "403": { description: Not an owner or admin, or asked by an assistant }
+        "404": { description: No such guest, or already ended }
   /api/v1/bindings/{id}/states:
     get:
       summary: List the platform states of a binding's project
@@ -1361,6 +1469,26 @@ paths:
       responses:
         "200": { description: Recorded }
         "404": { description: No running job with this id for this machine }
+  /api/v1/conversations/{id}:
+    patch:
+      summary: Rename a Direct conversation
+      description: Changes the title only; the conversation keeps its place in the list.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title]
+              properties:
+                title: { type: string, maxLength: 80 }
+      responses:
+        "200": { description: The renamed conversation }
+        "400": { description: Title empty or longer than 80 characters }
+        "403": { description: Workspace access denied }
+        "404": { description: No such conversation }
   /api/v1/conversations/{id}/changes:
     get:
       summary: Inspect the conversation launch folder on its execution machine
@@ -1435,6 +1563,44 @@ paths:
         "404": { description: Session not found }
         "409": { description: Offline machine or outdated agentd }
         "422": { description: Git or folder unavailable }
+        "429": { description: Too many outstanding requests on this machine }
+        "504": { description: Machine did not answer in time }
+  /api/v1/terminal-sessions/{id}/files:
+    get:
+      summary: List a folder under the folder a terminal was opened in, on its machine
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: path, in: query, description: Folder relative to the working folder, slash separated; empty for the folder itself, schema: { type: string } }
+      responses:
+        "200":
+          description: The folder's entries, folders first; .git is left out
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DirectFolder" }
+        "400": { description: Invalid path }
+        "403": { description: Workspace access denied or terminal disabled }
+        "404": { description: Terminal not found }
+        "409": { description: No working folder, offline machine or outdated agentd }
+        "422": { description: Path outside the working folder, missing or unreadable }
+        "429": { description: Too many outstanding requests on this machine }
+        "504": { description: Machine did not answer in time }
+  /api/v1/terminal-sessions/{id}/files/content:
+    get:
+      summary: Read a file's text under the folder a terminal was opened in
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: path, in: query, required: true, description: File relative to the working folder, slash separated, schema: { type: string } }
+      responses:
+        "200":
+          description: Up to 512 KiB of the file's text; raster images up to 8 MiB come whole, other binary files carry nothing
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DirectFileText" }
+        "400": { description: Invalid path }
+        "403": { description: Workspace access denied or terminal disabled }
+        "404": { description: Terminal not found }
+        "409": { description: No working folder, offline machine or outdated agentd }
+        "422": { description: Path outside the working folder, missing or unreadable }
         "429": { description: Too many outstanding requests on this machine }
         "504": { description: Machine did not answer in time }
   /api/v1/conversations/worktree:
@@ -1874,7 +2040,11 @@ paths:
         the before cursor. Streamed chunks of one reply come back merged into
         one message whose id is its first chunk's. before pages further back
         (empty at the start); cursor is the newest stored message id, for
-        /events?after=, and is set only on the newest page.
+        /events?after=, and is set only on the newest page. A tool message and
+        the result that answers it share a toolCallId; messages recorded
+        before it was kept have none. A plan message is the agent's whole plan
+        as a Markdown checklist ("[-]" marks a step under way) and replaces
+        the earlier plan of the same run.
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
         - { name: before, in: query, schema: { type: string } }
@@ -1887,7 +2057,18 @@ paths:
               schema:
                 type: object
                 properties:
-                  messages: { type: array, items: { type: object } }
+                  messages:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string }
+                        runId: { type: string }
+                        role: { type: string }
+                        kind: { type: string, description: "text, message, message.chunk, thought, tool, result, plan, status, error, ..." }
+                        text: { type: string }
+                        toolCallId: { type: string }
+                        ts: { type: integer, format: int64 }
                   before: { type: string }
                   cursor: { type: string }
   /api/v1/sessions/{id}/events:
@@ -2301,6 +2482,221 @@ paths:
         "202": { description: Task synced and, when an automation matched, run created }
         "200": { description: Skipped (e.g. SKIP_UNBOUND) or deduplicated }
         "401": { description: Bad signature }
+  /api/v1/guest/invitation:
+    post:
+      summary: Say what an invitation gives, without using it up
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [invite]
+              properties:
+                invite: { type: string }
+      responses:
+        "200":
+          description: What it gives
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GuestSession"
+        "404": { description: 'Used, expired or withdrawn (E_INVITE_INVALID)' }
+  /api/v1/guest/join:
+    post:
+      summary: Exchange an invitation for a device credential
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [invite]
+              properties:
+                invite: { type: string }
+                deviceName: { type: string }
+      responses:
+        "200":
+          description: Credential, shown once
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token: { type: string }
+                  session: { $ref: "#/components/schemas/GuestSession" }
+        "404": { description: 'Used, expired or withdrawn (E_INVITE_INVALID)' }
+  /api/v1/guest/session:
+    get:
+      summary: The guest's own access
+      security: [{ guestToken: [] }]
+      responses:
+        "200":
+          description: Access
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GuestSession"
+        "401": { description: No guest credential, or the access has ended }
+  /api/v1/guest/tasks:
+    get:
+      summary: List the workspace's tasks
+      security: [{ guestToken: [] }]
+      parameters:
+        - { name: status, in: query, schema: { type: string } }
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: Tasks
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/GuestTask" }
+                  nextCursor: { type: string }
+        "401": { description: No guest credential, or the access has ended }
+  /api/v1/guest/tasks/{id}:
+    get:
+      summary: Get a task and the runs that worked on it
+      security: [{ guestToken: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Task
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  task: { $ref: "#/components/schemas/GuestTask" }
+                  runs:
+                    type: array
+                    items: { $ref: "#/components/schemas/GuestRun" }
+        "401": { description: No guest credential, or the access has ended }
+        "404": { description: Not in this workspace }
+  /api/v1/guest/agents:
+    get:
+      summary: List the agents a guest can use (collaborators)
+      description: Those some machine can run isolated without a personal subscription.
+      security: [{ guestToken: [] }]
+      responses:
+        "200":
+          description: Agents
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string }
+                        name: { type: string }
+        "401": { description: No guest credential, or the access has ended }
+        "403": { description: The access is for viewing only }
+  /api/v1/guest/tasks/{id}/runs:
+    post:
+      summary: Have an agent work on a task (collaborators)
+      description: >-
+        The run is always isolated, whatever the workspace's setting. With the
+        same agent it goes on in the guest's own conversation. Its result is
+        not published; the owner does that.
+      security: [{ guestToken: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [agentId]
+              properties:
+                agentId: { type: string }
+                prompt: { type: string, maxLength: 8000, description: Instructions on top of the task }
+      responses:
+        "201":
+          description: Started
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: { type: string }
+        "400": { description: "Invalid instructions, or an agent guests cannot use" }
+        "401": { description: No guest credential, or the access has ended }
+        "403": { description: The access is for viewing only }
+        "404": { description: Not in this workspace }
+        "409": { description: "The task is not ready or has no repository, or an agent is already working on it or for this guest" }
+        "429": { description: The limit of 20 runs in 24 hours is reached }
+  /api/v1/guest/runs/{id}/cancel:
+    post:
+      summary: Stop a run this guest started (collaborators)
+      security: [{ guestToken: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Cancelled }
+        "401": { description: No guest credential, or the access has ended }
+        "403": { description: "The access is for viewing only, or someone else started the run" }
+        "404": { description: Not in this workspace }
+        "409": { description: The run has already ended }
+  /api/v1/guest/tasks/{id}/comments:
+    get:
+      summary: List a task's comments
+      security: [{ guestToken: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Comments
+          content:
+            application/json:
+              schema:
+                type: object
+        "401": { description: No guest credential, or the access has ended }
+        "404": { description: Not in this workspace }
+  /api/v1/guest/runs/{id}/transcript:
+    get:
+      summary: Read the transcript of a task's run, as /api/v1/runs/{id}/transcript
+      security: [{ guestToken: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer } }
+        - { name: before, in: query, schema: { type: integer } }
+      responses:
+        "200":
+          description: Transcript
+          content:
+            application/json:
+              schema:
+                type: object
+        "401": { description: No guest credential, or the access has ended }
+        "404": { description: Not in this workspace }
+  /api/v1/guest/runs/{id}/diff:
+    get:
+      summary: Read the changes of a task's run, as /api/v1/runs/{id}/diff
+      security: [{ guestToken: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Diff
+          content:
+            application/json:
+              schema:
+                type: object
+        "401": { description: No guest credential, or the access has ended }
+        "404": { description: Not in this workspace }
   /api/v1/mobile/pairings:
     post:
       summary: Create a single-use mobile pairing code
@@ -2779,6 +3175,10 @@ components:
       in: header
       name: X-Tandemesh-Machine-Token
       description: Issued at machine registration; scoped to that machine.
+    guestToken:
+      type: http
+      scheme: bearer
+      description: Issued when an invitation is accepted; opens /api/v1/guest/ and nothing else.
   schemas:
     UsageTotals:
       type: object
@@ -3004,7 +3404,14 @@ components:
         workdir: { type: string }
         instructions: { type: string, description: "Plain text read by every agent in the workspace before its own instructions" }
         createdAt: { type: string, format: date-time }
+        isolation: { $ref: "#/components/schemas/Isolation" }
         disabledAt: { type: string, format: date-time, description: "When the workspace was stopped; absent while open" }
+    Isolation:
+      type: object
+      description: Set while the workspace runs its agents inside a sandbox (experimental)
+      required: [domains]
+      properties:
+        domains: { type: array, items: { type: string }, description: Sites runs may reach besides their model }
     Agent:
       type: object
       properties:
@@ -3391,6 +3798,11 @@ components:
         registryId: { type: string }
         registryVersion: { type: string }
         loadSession: { type: boolean, description: "Whether the agent can continue an earlier session, so interrupted runs resume; absent when not probed" }
+        signedIn: { type: boolean, description: "Whether the agent's CLI says it is signed in; absent when it cannot tell" }
+        canIsolate: { type: boolean, description: "Whether this machine can run the agent inside a sandbox; absent from machines too old to know" }
+        isolationError: { type: string, description: Why it cannot }
+        canIsolateGuest: { type: boolean, description: "Whether it can do so for a guest's run, which may not use a personal subscription" }
+        guestError: { type: string, description: Why it cannot for guests }
     DirectFolder:
       type: object
       required: [path, entries]
@@ -3503,6 +3915,63 @@ components:
         controlUrl: { type: string }
         https: { type: boolean }
         error: { type: string }
+    Guest:
+      type: object
+      properties:
+        id: { type: string }
+        workspaceId: { type: string }
+        name: { type: string }
+        role: { type: string, enum: [viewer, collaborator] }
+        createdBy: { type: string }
+        inviteExpiresAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+        deviceName: { type: string }
+        joinedAt: { type: string, format: date-time }
+        lastUsedAt: { type: string, format: date-time }
+        revokedAt: { type: string, format: date-time }
+        createdAt: { type: string, format: date-time }
+    GuestSession:
+      type: object
+      properties:
+        name: { type: string }
+        role: { type: string, enum: [viewer, collaborator] }
+        workspaceName: { type: string }
+        expiresAt: { type: string, format: date-time }
+    GuestTask:
+      type: object
+      properties:
+        id: { type: string }
+        provider: { type: string }
+        instanceName: { type: string }
+        workId: { type: string }
+        url: { type: string }
+        title: { type: string }
+        body: { type: string }
+        labels: { type: array, items: { type: string } }
+        author: { type: string }
+        status: { type: string }
+        platformState: { type: string }
+        executionState: { type: string }
+        runCount: { type: integer }
+        activeRuns: { type: integer }
+        commentCount: { type: integer }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    GuestRun:
+      type: object
+      properties:
+        id: { type: string }
+        agentName: { type: string }
+        status: { type: string }
+        branch: { type: string }
+        model: { type: string }
+        inputTokens: { type: integer }
+        outputTokens: { type: integer }
+        errorCode: { type: string }
+        mine: { type: boolean, description: This guest started it and may stop it }
+        createdAt: { type: string, format: date-time }
+        startedAt: { type: string, format: date-time }
+        endedAt: { type: string, format: date-time }
     MobileDevice:
       type: object
       properties:

@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { ChevronDown, ChevronRight, File, Folder, FolderOpen, Loader2 } from 'lucide-react'
-import { api, type FileNode } from '../lib/api'
+import { api, type ChangesSource, type FileNode } from '../lib/api'
 import { ApiError, errorMessage } from '../lib/errors'
 import { useI18n } from '../lib/i18n'
 import { cn } from '../lib/utils'
 import { ChangeStatus } from './direct-changes'
+import { HighlightedCode } from './highlighted-code'
 import { Markdown } from './markdown'
 import { DetailHeader, SidePanel } from './side-panel'
+import { Segmented } from './ui/segmented'
 
 // A machine answers a few requests at a time; a page of images waits its turn.
 const queryOptions = {
@@ -17,25 +19,25 @@ const queryOptions = {
   refetchOnReconnect: false,
 }
 
-/** Reads a conversation's folder again: its files, and what changed in it. */
-export function refreshFolder(client: QueryClient, conversationId: string) {
-  void client.invalidateQueries({ queryKey: ['direct-changes', 'conversations', conversationId] })
-  void client.invalidateQueries({ queryKey: ['conversation-files', conversationId] })
+/** Reads a session's folder again: its files, and what changed in it. */
+export function refreshFolder(client: QueryClient, source: ChangesSource, id: string) {
+  void client.invalidateQueries({ queryKey: ['direct-changes', source, id] })
+  void client.invalidateQueries({ queryKey: ['folder-files', source, id] })
 }
 
 /**
- * A read-only view of a conversation's working folder on its machine:
+ * A read-only view of a conversation's or terminal's folder on its machine:
  * folders open one level at a time and a chosen file previews.
  */
-export function FilesPanel({ conversationId, cwd, onHide }: { conversationId: string; cwd: string; onHide: () => void }) {
+export function FilesPanel({ source, id, cwd, onHide }: { source: ChangesSource; id: string; cwd: string; onHide: () => void }) {
   const { t } = useI18n()
   const client = useQueryClient()
   const [open, setOpen] = useState<Set<string>>(() => new Set())
   const [file, setFile] = useState('')
   // Marks only decorate the tree, so it does not wait for them or show their error.
   const { data: changes } = useQuery({
-    queryKey: ['direct-changes', 'conversations', conversationId, ''],
-    queryFn: ({ signal }) => api.directChanges('conversations', conversationId, '', signal),
+    queryKey: ['direct-changes', source, id, ''],
+    queryFn: ({ signal }) => api.directChanges(source, id, '', signal),
     ...queryOptions,
   })
   const marks = useMemo(() => {
@@ -54,19 +56,20 @@ export function FilesPanel({ conversationId, cwd, onHide }: { conversationId: st
     })
   return (
     <SidePanel title={t('files.title')} subtitle={cwd} hideLabel={t('files.hide')} onHide={onHide}
-      onRefresh={() => refreshFolder(client, conversationId)}
+      onRefresh={() => refreshFolder(client, source, id)}
       list={
         <div role="tree" aria-label={t('files.title')}>
-          <FolderEntries conversationId={conversationId} path="" depth={0} open={open} toggle={toggle} file={file} select={setFile} marks={marks} />
+          <FolderEntries source={source} id={id} path="" depth={0} open={open} toggle={toggle} file={file} select={setFile} marks={marks} />
         </div>
       }
-      detail={file && <FilePreview conversationId={conversationId} path={file} onClose={() => setFile('')} />}
+      detail={file && <FilePreview source={source} id={id} path={file} onClose={() => setFile('')} />}
     />
   )
 }
 
 type TreeProps = {
-  conversationId: string
+  source: ChangesSource
+  id: string
   path: string
   depth: number
   open: Set<string>
@@ -77,11 +80,11 @@ type TreeProps = {
   marks: Map<string, string>
 }
 
-function FolderEntries({ conversationId, path, depth, open, toggle, file, select, marks }: TreeProps) {
+function FolderEntries({ source, id, path, depth, open, toggle, file, select, marks }: TreeProps) {
   const { t } = useI18n()
   const { data, error, isPending } = useQuery({
-    queryKey: ['conversation-files', conversationId, 'dir', path],
-    queryFn: () => api.conversationFiles(conversationId, path),
+    queryKey: ['folder-files', source, id, 'dir', path],
+    queryFn: () => api.folderFiles(source, id, path),
     ...queryOptions,
   })
   const indent = { paddingLeft: 12 + depth * 14 }
@@ -93,7 +96,7 @@ function FolderEntries({ conversationId, path, depth, open, toggle, file, select
   return (
     <>
       {data.entries.map((node) => (
-        <Entry key={node.path} node={node} {...{ conversationId, depth, open, toggle, file, select, marks }} />
+        <Entry key={node.path} node={node} {...{ source, id, depth, open, toggle, file, select, marks }} />
       ))}
       {data.truncated && <div style={indent} className="py-1 text-warn">{t('files.truncated')}</div>}
     </>
@@ -135,12 +138,12 @@ const rendered = (path: string) => {
   return ext === 'md' || ext === 'markdown' || ext === 'mdx' ? 'markdown' : ext === 'svg' ? 'svg' : ''
 }
 
-export function FilePreview({ conversationId, path, onClose }: { conversationId: string; path: string; onClose: () => void }) {
+export function FilePreview({ source, id, path, onClose }: { source: ChangesSource; id: string; path: string; onClose: () => void }) {
   const { t } = useI18n()
-  const [source, setSource] = useState(false)
+  const [raw, setRaw] = useState(false)
   const { data, error, isPending } = useQuery({
-    queryKey: ['conversation-files', conversationId, 'file', path],
-    queryFn: () => api.conversationFile(conversationId, path),
+    queryKey: ['folder-files', source, id, 'file', path],
+    queryFn: () => api.folderFile(source, id, path),
     ...queryOptions,
   })
   const kind = data && !data.binary ? rendered(path) : ''
@@ -157,19 +160,19 @@ export function FilePreview({ conversationId, path, onClose }: { conversationId:
     }
     if (data.binary) return <p className="p-3 text-sm text-muted">{t('files.binary')}</p>
     const cut = data.truncated && <p className="border-b border-line px-3 py-1 text-xs text-warn">{t('files.cut')}</p>
-    if (kind === 'markdown' && !source) {
+    if (kind === 'markdown' && !raw) {
       return (
         <>
           {cut}
           <div className="min-h-0 flex-1 overflow-auto px-5 py-4">
-            <Markdown className="text-base" image={(src, alt) => <FolderImage conversationId={conversationId} from={path} src={src} alt={alt} />}>
+            <Markdown className="text-base" image={(src, alt) => <FolderImage source={source} id={id} from={path} src={src} alt={alt} />}>
               {data.text}
             </Markdown>
           </div>
         </>
       )
     }
-    if (kind === 'svg' && !source && !data.truncated) {
+    if (kind === 'svg' && !raw && !data.truncated) {
       // An img never runs the drawing's scripts.
       return (
         <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-panel2/40 p-4">
@@ -183,14 +186,13 @@ export function FilePreview({ conversationId, path, onClose }: { conversationId:
     <>
       <DetailHeader path={path} onClose={onClose}>
         {kind && (
-          <div role="group" aria-label={t('files.view')} className="flex shrink-0 rounded-md border border-line p-px">
-            {[false, true].map((raw) => (
-              <button key={String(raw)} type="button" aria-pressed={source === raw} onClick={() => setSource(raw)}
-                className={cn('rounded px-1.5 py-0.5', source === raw ? 'bg-panel2 text-fg' : 'text-muted hover:text-fg')}>
-                {t(raw ? 'files.source' : 'files.rendered')}
-              </button>
-            ))}
-          </div>
+          <Segmented
+            size="sm"
+            label={t('files.view')}
+            value={raw ? 'source' : 'rendered'}
+            onChange={(value) => setRaw(value === 'source')}
+            options={(['rendered', 'source'] as const).map((value) => ({ value, label: t(`files.${value}`) }))}
+          />
         )}
         {data && <span className="shrink-0 text-muted">{formatSize(data.size)}</span>}
       </DetailHeader>
@@ -201,47 +203,26 @@ export function FilePreview({ conversationId, path, onClose }: { conversationId:
 
 const plain = 'min-h-0 flex-1 overflow-auto p-3 font-mono text-sm leading-[1.5] text-fg'
 
-// Past this, highlighting would hold up the page; the text shows plain.
-const HIGHLIGHT_LIMIT = 200_000
-
 // Names highlight.js knows by file name rather than extension.
 const NAMED: Record<string, string> = { dockerfile: 'dockerfile', makefile: 'makefile', gemfile: 'ruby', rakefile: 'ruby' }
 
-/** Source text, highlighted by its file extension once highlight.js loads. */
+/** Source text, highlighted by its file extension. */
 function CodeView({ path, text }: { path: string; text: string }) {
-  const [html, setHtml] = useState('')
-  useEffect(() => {
-    setHtml('')
-    if (text.length > HIGHLIGHT_LIMIT) return
-    const name = path.slice(path.lastIndexOf('/') + 1).toLowerCase()
-    const dot = name.lastIndexOf('.')
-    const language = NAMED[name] ?? (dot > 0 ? name.slice(dot + 1) : '')
-    if (!language) return
-    let live = true
-    // Loaded on first use so the rest of the app does not carry it.
-    void import('highlight.js/lib/common').then(({ default: hljs }) => {
-      if (!live || !hljs.getLanguage(language)) return
-      // highlight.js escapes the text; only its own spans are markup.
-      setHtml(hljs.highlight(text, { language, ignoreIllegals: true }).value)
-    })
-    return () => {
-      live = false
-    }
-  }, [path, text])
-  return html
-    ? <pre className={cn('code-view', plain)} dangerouslySetInnerHTML={{ __html: html }} />
-    : <pre className={plain}>{text}</pre>
+  const name = path.slice(path.lastIndexOf('/') + 1).toLowerCase()
+  const dot = name.lastIndexOf('.')
+  const language = NAMED[name] ?? (dot > 0 ? name.slice(dot + 1) : '')
+  return <HighlightedCode text={text} language={language} className={plain} />
 }
 
 /**
  * An image a Markdown file points at by a path in its folder, read from the
  * machine like any other file. Web addresses load as they are.
  */
-function FolderImage({ conversationId, from, src, alt }: { conversationId: string; from: string; src: string; alt?: string }) {
+function FolderImage({ source, id, from, src, alt }: { source: ChangesSource; id: string; from: string; src: string; alt?: string }) {
   const path = folderPath(from, src)
   const { data } = useQuery({
-    queryKey: ['conversation-files', conversationId, 'file', path],
-    queryFn: () => api.conversationFile(conversationId, path ?? ''),
+    queryKey: ['folder-files', source, id, 'file', path],
+    queryFn: () => api.folderFile(source, id, path ?? ''),
     enabled: typeof path === 'string',
     ...queryOptions,
   })

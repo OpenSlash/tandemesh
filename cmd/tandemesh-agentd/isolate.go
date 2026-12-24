@@ -1,0 +1,110 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/OpenSlash/tandemesh/internal/agent"
+	"github.com/OpenSlash/tandemesh/internal/sandbox"
+	"github.com/OpenSlash/tandemesh/internal/workspace"
+)
+
+var errNoWorkFolders = errors.New("this machine keeps no work folders: start agentd with -workspace to isolate runs")
+
+// walls is one isolated run: the box its agent works in and the sandbox
+// around it.
+type walls struct {
+	box   *workspace.Box
+	tool  *sandbox.Tool
+	agent *agent.Isolation
+	rules sandbox.Rules
+}
+
+// raiseWalls prepares an isolated run in runDir. The agent works in a copy
+// of a repository's worktree; a folder without one is used directly.
+func raiseWalls(ctx context.Context, r *run, runDir string, mgr *workspace.Manager) (*walls, error) {
+	if mgr == nil {
+		return nil, errNoWorkFolders
+	}
+	prepare, cancel := context.WithTimeout(ctx, 5*time.Minute)
+	defer cancel()
+	tool, err := sandbox.Install(prepare, filepath.Join(mgr.Root, "sandbox"))
+	if err != nil {
+		return nil, err
+	}
+	open := mgr.CopyOut
+	if r.Repo == "" {
+		open = func(_ context.Context, dir string) (*workspace.Box, error) { return mgr.BoxFor(dir) }
+	}
+	box, err := open(prepare, runDir)
+	if err != nil {
+		return nil, fmt.Errorf("prepare the isolated folder: %w", err)
+	}
+	if err := sandbox.PrepareHome(box.Home); err != nil {
+		return nil, fmt.Errorf("prepare the isolated home: %w", err)
+	}
+	w := &walls{box: box, tool: tool, rules: sandbox.Rules{
+		Write: []string{box.Work, box.Home, box.Tmp}, Read: []string{box.Given}, Domains: r.Isolation.Domains,
+	}}
+	if r.Repo == "" {
+		// The user may run git here later, and a git folder can name
+		// programs for it to run.
+		w.rules.NoWrite = []string{box.Work + "/.git", box.Work + "/**/.git", box.Work + "/**/.git/**"}
+	} else if script := box.Setup(); script != "" {
+		setup, cancel := context.WithTimeout(ctx, 10*time.Minute)
+		defer cancel()
+		if _, err := w.sh(setup, w.rules, script); err != nil {
+			return nil, fmt.Errorf("the repository's setup script failed in isolation; it may need a site this workspace does not allow: %w", err)
+		}
+		if err := box.SetupDone(); err != nil {
+			return nil, err
+		}
+	}
+	w.agent = &agent.Isolation{Tool: tool, Rules: w.rules, Settings: box.Settings("agent"), Home: box.Home, Tmp: box.Tmp, Copy: box.Copy, Guest: r.Isolation.Guest}
+	return w, nil
+}
+
+// skillDir is where the run's skills go: the agent may read them only.
+func (w *walls) skillDir(runID string) (string, func()) {
+	dir := filepath.Join(w.box.Given, "skills", runID)
+	return dir, func() { _ = os.RemoveAll(dir) }
+}
+
+// bringBack takes the agent's work to the run's worktree.
+func (w *walls) bringBack(ctx context.Context, mgr *workspace.Manager) error {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
+	defer cancel()
+	rules := w.rules
+	rules.Domains = nil
+	return mgr.CopyBack(ctx, w.box, func(ctx context.Context, script string) (string, error) {
+		return w.sh(ctx, rules, script)
+	})
+}
+
+// sh runs a script inside the walls, in the box's folder.
+func (w *walls) sh(ctx context.Context, rules sandbox.Rules, script string) (string, error) {
+	argv, err := w.tool.Wrap(rules, w.box.Settings("script"), []string{
+		"/usr/bin/env", "HOME=" + w.box.Home, "TMPDIR=" + w.box.Tmp, "/bin/sh", "-c", script,
+	})
+	if err != nil {
+		return "", err
+	}
+	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
+	cmd.Dir, cmd.Env, cmd.WaitDelay = w.box.Work, sandbox.Environ(), 3*time.Second
+	sandbox.OwnGroup(cmd)
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	err = cmd.Run()
+	if err != nil {
+		text := strings.TrimSpace(stderr.String())
+		return "", fmt.Errorf("%w: %s", err, text[max(0, len(text)-500):])
+	}
+	return stdout.String(), nil
+}

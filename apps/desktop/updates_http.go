@@ -79,6 +79,10 @@ func (c *updateController) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		c.openURL(w, r)
 	case r.URL.Path == "/desktop/privacy-settings" && r.Method == http.MethodPost:
 		openPrivacySettings(w)
+	case r.URL.Path == "/desktop/open-logs" && r.Method == http.MethodPost:
+		c.openLogs(w)
+	case r.URL.Path == "/desktop/autostart" && (r.Method == http.MethodGet || r.Method == http.MethodPut):
+		autostart(w, r)
 	case r.URL.Path == "/desktop/language" && r.Method == http.MethodPost:
 		setLanguage(w, r)
 	default:

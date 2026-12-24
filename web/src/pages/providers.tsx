@@ -18,6 +18,8 @@ import { Switch } from '../components/ui/switch'
 import { Select } from '../components/ui/select'
 import { askText, confirmAction } from '../components/ui/ask'
 import { Textarea } from '../components/ui/textarea'
+import { Badge } from '../components/ui/badge'
+import { Segmented } from '../components/ui/segmented'
 
 const GROUPS: { kind: Provider['kind']; labelKey: string; icon: typeof Boxes }[] = [
   { kind: 'task', labelKey: 'providers.groupTask', icon: Boxes },
@@ -493,12 +495,13 @@ export default function ProvidersPage() {
                             : t('providers.notConnected')}
                         </span>
                         <span className="font-mono text-xs text-muted">{p.id}</span>
-                        <button
-                          className="rounded border border-line2 px-1.5 py-0.5 text-xs text-muted hover:text-fg"
+                        <Button
+                          size="xs"
+                          variant="outline"
                           onClick={() => setDetailsFor(p.id)}
                         >
                           {t('providers.details')}
-                        </button>
+                        </Button>
                       </div>
                     </div>
                     {connections.filter((c) => c.provider === p.id).map((c) => (
@@ -507,13 +510,13 @@ export default function ProvidersPage() {
                       </div>
                     ))}
                     <div className="mt-2 flex flex-wrap items-center gap-1">
-                      <span className="rounded border border-line2 px-1.5 py-0.5 text-xs text-muted">
+                      <Badge variant="outline">
                         {t('providers.auth', {
                           auth: (p.authOptions?.length ? p.authOptions : [{ kind: p.auth, labelKey: undefined }])
                             .map((option) => t(option.labelKey ?? `providers.auth.${option.kind}`))
                             .join(' / '),
                         })}
-                      </span>
+                      </Badge>
                       {p.capabilities.map((c) => (
                         <span
                           key={c}
@@ -525,22 +528,25 @@ export default function ProvidersPage() {
                           {t(`providers.capability.${c}`)}
                         </span>
                       ))}
-                      <button
-                        className="ml-auto rounded border border-line2 px-1.5 py-0.5 text-xs text-muted hover:text-fg"
+                      <Button
+                        size="xs"
+                        variant="outline"
+                        className="ml-auto"
                         onClick={() => openConnect(p)}
                       >
                         {connections.some((c) => c.provider === p.id) ? t('providers.addConnection') : t('providers.connect')}
-                      </button>
+                      </Button>
                       {connections.some((c) => c.provider === p.id) && (
-                        <button
-                          className="rounded border border-line2 px-1.5 py-0.5 text-xs text-muted hover:text-fg"
+                        <Button
+                          size="xs"
+                          variant="outline"
                           onClick={() => probe.mutate(p.id)}
                           disabled={probe.isPending && probe.variables === p.id}
                         >
                           {probe.isPending && probe.variables === p.id
                             ? t('providers.testing')
                             : t('providers.test')}
-                        </button>
+                        </Button>
                       )}
                     </div>
                     {results[p.id] && (
@@ -656,9 +662,9 @@ export default function ProvidersPage() {
                           >
                             {t('providers.edit')}
                           </Button>
-                          <button title={t('providers.delete')} className="px-1 text-muted hover:text-err" onClick={() => removeConnection.mutate(connection.id)}>
+                          <Button size="icon-inline" variant="ghost" className="hover:text-err" title={t('providers.delete')} aria-label={t('providers.delete')} onClick={() => removeConnection.mutate(connection.id)}>
                             <Trash2 className="h-3.5 w-3.5" />
-                          </button>
+                          </Button>
                         </div>
                         {syncState[connection.id] && <p className="w-full text-xs text-muted">{syncState[connection.id]}</p>}
                       </div>
@@ -707,7 +713,7 @@ export default function ProvidersPage() {
                         {(connection.allBindings ?? []).map((binding) => (
                           <div key={binding.id} className="flex items-center gap-2 py-2 text-sm">
                             <span className="min-w-0 truncate text-fg">{binding.name || binding.externalId}</span>
-                            <span className="rounded border border-line2 px-1.5 py-0.5 text-xs text-muted">{workspaceName(binding.workspaceId)}</span>
+                            <Badge variant="outline">{workspaceName(binding.workspaceId)}</Badge>
                             {isTask && binding.direction !== 'read' && (
                               <label className="ml-auto flex items-center gap-1.5 text-xs text-muted" title={t('providers.d.groupCommentHint')}>
                                 <Switch
@@ -726,13 +732,15 @@ export default function ProvidersPage() {
                                 {t('providers.d.backlink')}
                               </label>
                             )}
-                            <button
-                              className={cn('text-muted hover:text-err', !backlinks && !(isTask && binding.direction !== 'read') && 'ml-auto')}
+                            <Button
+                              size="icon-inline"
+                              variant="ghost"
+                              className={cn('hover:text-err', !backlinks && !(isTask && binding.direction !== 'read') && 'ml-auto')}
                               onClick={() => removeBinding.mutate(binding.id)}
                               aria-label={t('providers.delete')}
                             >
                               <Trash2 className="h-3.5 w-3.5" />
-                            </button>
+                            </Button>
                           </div>
                         ))}
                       </div>
@@ -801,22 +809,23 @@ export default function ProvidersPage() {
                         <span>{batch.imported} imported</span>
                         <span>{batch.failed} failed</span>
                         {(batch.status === 'queued' || batch.status === 'running') && (
-                          <button className="hover:text-err" onClick={() => cancelImport.mutate(batch.id)}>
+                          <Button size="xs" variant="ghost" className="hover:text-err" onClick={() => cancelImport.mutate(batch.id)}>
                             {t('providers.cancel')}
-                          </button>
+                          </Button>
                         )}
                         {(batch.status === 'failed' || batch.status === 'partial') && batch.nextStartAt > 0 && (
-                          <button
-                            className="hover:text-fg"
+                          <Button
+                            size="xs"
+                            variant="ghost"
                             onClick={() => resumeImport.mutate(batch.id)}
                           >
                             {t('providers.resume')}
-                          </button>
+                          </Button>
                         )}
                         {batch.status !== 'rolled_back' && (
-                          <button className="ml-auto hover:text-err" onClick={() => rollbackImport.mutate(batch.id)}>
+                          <Button size="xs" variant="ghost" className="ml-auto hover:text-err" onClick={() => rollbackImport.mutate(batch.id)}>
                             {t('providers.rollback')}
-                          </button>
+                          </Button>
                         )}
                       </div>
                     ))}
@@ -872,18 +881,12 @@ export default function ProvidersPage() {
               </p>
             )}
             {authOptions.length > 1 && (
-              <div className="flex flex-wrap gap-1.5">
-                {authOptions.map((option) => (
-                  <button
-                    key={option.kind}
-                    type="button"
-                    className={`rounded border px-2 py-1 text-xs ${authKind === option.kind ? 'border-accent2 text-fg' : 'border-line2 text-muted'}`}
-                    onClick={() => setAuthKind(option.kind)}
-                  >
-                    {t(option.labelKey ?? `providers.auth.${option.kind}`)}
-                  </button>
-                ))}
-              </div>
+              <Segmented
+                className="max-w-full flex-wrap"
+                value={authKind}
+                onChange={setAuthKind}
+                options={authOptions.map((option) => ({ value: option.kind, label: t(option.labelKey ?? `providers.auth.${option.kind}`) }))}
+              />
             )}
             {githubFlow ? (
               <GithubConnect
@@ -975,9 +978,9 @@ export default function ProvidersPage() {
               </>
             )}
             {configFields.some((field) => field.advanced) && !showAdvanced && (
-              <button type="button" className="self-start text-xs text-muted hover:text-fg" onClick={() => setShowAdvanced(true)}>
+              <Button size="xs" variant="ghost" className="self-start" type="button" onClick={() => setShowAdvanced(true)}>
                 {t('providers.advanced')}
-              </button>
+              </Button>
             )}
             <label className="text-sm text-muted">
               {t('providers.connectionName')}
@@ -1063,19 +1066,19 @@ export default function ProvidersPage() {
               {(accountsData?.items ?? []).map((account) => (
                 <div key={account.id} className="flex flex-wrap items-center gap-2 rounded border border-line px-2 py-1.5">
                   <span className="text-sm">{account.login || account.email || account.id}</span>
-                  <span className="rounded bg-panel2 px-1.5 py-0.5 text-xs">{account.kind}</span>
+                  <Badge className="text-fg">{account.kind}</Badge>
                   {account.isDefault && (
-                    <span className="rounded bg-accent/10 px-1.5 py-0.5 text-xs text-accent2">{t('providers.defaultAccount')}</span>
+                    <Badge variant="accent">{t('providers.defaultAccount')}</Badge>
                   )}
                   {!account.isDefault && (
-                    <button className="text-xs text-muted hover:text-fg" onClick={() => makeDefaultAccount.mutate(account.id)}>
+                    <Button size="xs" variant="ghost" onClick={() => makeDefaultAccount.mutate(account.id)}>
                       {t('providers.makeDefault')}
-                    </button>
+                    </Button>
                   )}
                   {!account.isDefault && (
-                    <button className="ml-auto text-muted hover:text-err" onClick={() => removeAccount.mutate(account.id)}>
+                    <Button size="icon-inline" variant="ghost" className="ml-auto hover:text-err" title={t('common.delete')} aria-label={t('common.delete')} onClick={() => removeAccount.mutate(account.id)}>
                       <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+                    </Button>
                   )}
                 </div>
               ))}
@@ -1148,24 +1151,26 @@ export default function ProvidersPage() {
                 <div key={binding.id} className="flex items-center gap-2 rounded border border-line px-2 py-1.5">
                   <span className="min-w-0 flex-1 truncate text-sm">{binding.name || binding.externalId}</span>
                   <span className="font-mono text-xs text-muted">{binding.externalId}</span>
-                  <span className="rounded border border-line2 px-1.5 py-0.5 text-xs text-muted">
+                  <Badge variant="outline">
                     {workspaceName(binding.workspaceId)}
-                  </span>
-                  <span className="rounded bg-panel2 px-1.5 py-0.5 text-xs">
+                  </Badge>
+                  <Badge className="text-fg">
                     {binding.direction === 'read' ? t('providers.syncRead') : t('providers.syncReadWrite')}
-                  </span>
+                  </Badge>
                   {binding.lastError ? (
                     <span className="max-w-40 truncate text-xs text-err" title={binding.lastError}>{binding.lastError}</span>
                   ) : binding.lastSyncedAt ? (
                     <span className="text-xs text-muted">{formatDateTime(binding.lastSyncedAt)}</span>
                   ) : null}
-                  <button
-                    className="text-muted hover:text-err"
+                  <Button
+                    size="icon-inline"
+                    variant="ghost"
+                    className="hover:text-err"
                     onClick={() => removeBinding.mutate(binding.id)}
-                    aria-label="delete binding"
+                    aria-label={t('providers.delete')}
                   >
                     <Trash2 className="h-3.5 w-3.5" />
-                  </button>
+                  </Button>
                 </div>
               ))}
             </div>
@@ -1583,16 +1588,18 @@ function GithubConnect({
         <p className="mt-1.5 flex flex-wrap items-center gap-x-3 text-xs">
           <a className={link} href={app.htmlUrl} target="_blank" rel="noreferrer">{app.slug} ↗</a>
           {app.source === 'console' && (
-            <button
+            <Button
+              size="xs"
+              variant="ghost"
+              className="hover:text-err"
               type="button"
-              className="text-muted hover:text-err"
               disabled={forget.isPending}
               onClick={async () => {
                 if (await confirmAction({ action: t('providers.github.forgetApp'), message: t('providers.github.forgetConfirm'), danger: true })) forget.mutate()
               }}
             >
               {t('providers.github.forgetApp')}
-            </button>
+            </Button>
           )}
         </p>
       </div>
@@ -1766,9 +1773,9 @@ function MemberAccounts({ provider, workspaceId }: { provider: Provider; workspa
             <div key={item.id} className="flex items-center gap-3 py-1.5">
               <span className="w-32 truncate text-fg">{item.memberId}</span>
               <span className="min-w-0 flex-1 truncate font-mono">@{item.login || item.externalId}</span>
-              <button className="text-muted hover:text-err" title={t('providers.d.unlink')} onClick={() => remove.mutate(item.id)}>
+              <Button size="icon-inline" variant="ghost" className="hover:text-err" title={t('providers.d.unlink')} aria-label={t('providers.d.unlink')} onClick={() => remove.mutate(item.id)}>
                 <Trash2 className="h-3.5 w-3.5" />
-              </button>
+              </Button>
             </div>
           ))}
         </div>

@@ -28,7 +28,7 @@ type localPlane struct {
 // Finder/dev console must not stop draining the child pipe. Share one bounded
 // queue across restarts so even a permanently stuck console costs one writer.
 var desktopConsole = sync.OnceValue(func() *consoleMirror {
-	return consoleQueue(os.Stdout)
+	return consoleQueue(logOutput)
 })
 
 // consoleMirror is the queue to the console. Whether output was dropped is

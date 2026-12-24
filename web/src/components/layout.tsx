@@ -1,6 +1,6 @@
 import { useWorkAlerts } from './work-overview'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Activity,
@@ -23,6 +23,7 @@ import {
   Settings2,
   Sparkles,
   Zap,
+  UsersRound,
 } from 'lucide-react'
 import { PRODUCT_NAME } from '../lib/brand'
 import { cn } from '../lib/utils'
@@ -32,15 +33,19 @@ import { useWorkspace } from '../lib/workspace'
 import { useI18n } from '../lib/i18n'
 import CommandPalette from './command-palette'
 import { AppTopbar, isDesktopRuntime, isMacPlatform } from './app-topbar'
+import { planeName, useSharedWorkspaces } from './shared-workspaces'
 import { AssistantPanel } from './assistant-panel'
 import { onAskAssistant } from '../lib/assistant'
 import { Dialog, DialogContent } from './ui/dialog'
 import { Button } from './ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from './ui/dropdown-menu'
 import { Input } from './ui/input'
 import { CountBadge } from './count-badge'
 import { useInbox } from './page-tabs'
 import { WorkspaceSelect } from './workspace-select'
 import { ITERATIONS } from '../lib/features'
+
+const SIDEBAR_HIDDEN = 'tandemesh.sidebar.hidden'
 
 interface NavEntry {
   to: string
@@ -53,6 +58,19 @@ interface NavEntry {
   onClick?: () => void
   /** False under a workspace that is not the one shown, whose pages have the same address. */
   current?: boolean
+}
+
+/** Workspaces other people share with this computer, once there are any. */
+function SharedGroup() {
+  const { t } = useI18n()
+  const { data } = useSharedWorkspaces()
+  if (!data?.items.length) return null
+  return (
+    <div className="mt-3 flex flex-col gap-0.5">
+      <span className="px-2 pb-1 text-xs text-dim">{t('shared.withMe')}</span>
+      {data.items.map((item) => <NavItem key={item.id} to={`/guest/${item.id}`} label={`${item.workspaceName} · ${planeName(item.plane)}`} icon={UsersRound} />)}
+    </div>
+  )
 }
 
 function NavItem({ to, label, icon: Icon, badge, dot, also = [], onClick, current = true }: NavEntry) {
@@ -77,45 +95,27 @@ function NavItem({ to, label, icon: Icon, badge, dot, also = [], onClick, curren
 
 function WorkspaceMenu({ id }: { id: string }) {
   const { t } = useI18n()
+  const navigate = useNavigate()
   const { setScope } = useWorkspace()
-  const [open, setOpen] = useState(false)
-  const ref = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    if (!open) return
-    const onDown = (event: MouseEvent) => {
-      if (ref.current && !ref.current.contains(event.target as Node)) setOpen(false)
-    }
-    document.addEventListener('mousedown', onDown)
-    return () => document.removeEventListener('mousedown', onDown)
-  }, [open])
-
   return (
-    <div ref={ref} className="relative shrink-0">
-      <button
-        title={t('workspaceSettings.menu')}
-        aria-label={t('workspaceSettings.menu')}
-        onClick={() => setOpen((value) => !value)}
-        className="flex h-7 w-6 items-center justify-center rounded text-muted hover:bg-panel2 hover:text-fg"
-      >
-        <MoreHorizontal className="h-3.5 w-3.5" />
-      </button>
-      {open && (
-        <div className="absolute right-0 top-7 z-50 w-44 rounded-md border border-line bg-panel p-1 shadow-lg">
-          <Link
-            to={`/workspaces/${id}/settings`}
-            onClick={() => {
-              setOpen(false)
-              setScope(id)
-            }}
-            className="flex h-8 items-center gap-2 rounded px-2 text-sm text-muted hover:bg-panel2 hover:text-fg"
-          >
-            <Settings2 className="h-3.5 w-3.5" />
-            {t('workspaceSettings.menu')}
-          </Link>
-        </div>
-      )}
-    </div>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button size="icon" variant="ghost" title={t('workspaceSettings.menu')} aria-label={t('workspaceSettings.menu')} className="w-6">
+          <MoreHorizontal className="h-3.5 w-3.5" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-44">
+        <DropdownMenuItem
+          onSelect={() => {
+            setScope(id)
+            navigate(`/workspaces/${id}/settings`)
+          }}
+        >
+          <Settings2 className="h-3.5 w-3.5" />
+          {t('workspaceSettings.menu')}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 
@@ -205,6 +205,8 @@ export default function Layout() {
       setNewWorkspaceName('')
     },
   })
+  const [sidebarHidden, setSidebarHidden] = useState(() => localStorage.getItem(SIDEBAR_HIDDEN) === '1')
+  useEffect(() => localStorage.setItem(SIDEBAR_HIDDEN, sidebarHidden ? '1' : '0'), [sidebarHidden])
   const [mobileNav, setMobileNav] = useState(false)
   useEffect(() => {
     setMobileNav(false)
@@ -218,6 +220,12 @@ export default function Layout() {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'j') {
         e.preventDefault()
         setAssistantOpen((open) => !open)
+      }
+      // Ctrl+B belongs to the program in a terminal, tmux above all.
+      const inTerminal = e.target instanceof Element && e.target.closest('.xterm')
+      if ((isMacPlatform() ? e.metaKey && !e.ctrlKey : e.ctrlKey && !inTerminal) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'b') {
+        e.preventDefault()
+        setSidebarHidden((hidden) => !hidden)
       }
       const step = e.metaKey && !e.shiftKey ? { '[': -1, ']': 1 }[e.key] : e.altKey && !e.metaKey && !e.ctrlKey && !isMacPlatform() ? { ArrowLeft: -1, ArrowRight: 1 }[e.key] : undefined
       if (isDesktopRuntime() && step) {
@@ -292,6 +300,9 @@ export default function Layout() {
   return (
     <div className="flex h-screen flex-col overflow-clip">
       <AppTopbar
+        sidebarHidden={sidebarHidden}
+        onSidebar={() => setSidebarHidden((hidden) => !hidden)}
+        sidebarNews={inbox.needsYou + inbox.unreadTasks > 0 || inbox.news}
         onSearch={() => setSearchOpen(true)}
         onAssistant={() => setAssistantOpen((open) => !open)}
         assistantOpen={assistantOpen}
@@ -309,6 +320,7 @@ export default function Layout() {
         className={cn(
           'fixed inset-y-0 left-0 z-50 flex w-[236px] shrink-0 flex-col border-r border-line bg-panel transition-transform md:static md:z-auto md:translate-x-0',
           mobileNav ? 'translate-x-0' : '-translate-x-full',
+          sidebarHidden && 'md:hidden',
         )}
       >
         <div className={cn('flex h-12 items-center gap-2 px-4 desktop-sidebar-hide', desktop && 'hidden')}>
@@ -337,6 +349,7 @@ export default function Layout() {
             {personal.map((entry) => <NavItem key={entry.label} {...entry} />)}
             <div className="my-2.5 border-t border-line" />
             {listed ? <WorkspaceGroups pages={[tasks, ...work]} /> : work.map((entry) => <NavItem key={entry.label} {...entry} />)}
+            <SharedGroup />
           </nav>
         </div>
 

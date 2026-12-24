@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { Settings2 } from 'lucide-react'
 import { useI18n } from '../lib/i18n'
+import { Button } from './ui/button'
 import { Checkbox } from './ui/checkbox'
+import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 
 /** The columns a person chose for a table, kept in this browser. */
 export function useColumns<K extends string>(storageKey: string, all: readonly K[], initial: readonly K[]) {
@@ -40,55 +42,32 @@ export function ColumnChooser<K extends string>({
   onReset: () => void
 }) {
   const { t } = useI18n()
-  const [open, setOpen] = useState(false)
-  const root = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!open) return
-    const onDown = (event: MouseEvent) => {
-      if (!root.current?.contains(event.target as Node)) setOpen(false)
-    }
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false)
-    }
-    document.addEventListener('mousedown', onDown)
-    document.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('mousedown', onDown)
-      document.removeEventListener('keydown', onKey)
-    }
-  }, [open])
-
   return (
-    <div ref={root} className="relative">
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen((value) => !value)}
-        className="flex h-7 items-center gap-1.5 rounded-md border border-line px-2 text-sm text-muted hover:text-fg"
-      >
-        <Settings2 className="h-3.5 w-3.5" />
-        {t('tasks.columns')}
-      </button>
-      {open && (
-        <div className="absolute right-0 z-40 mt-1 w-[190px] rounded-lg border border-line bg-panel p-1.5 shadow-lg">
-          {columns.map(({ key, label }) => (
-            <label key={key} className="flex h-7 cursor-pointer items-center gap-2 rounded px-2 text-sm hover:bg-panel2">
-              <Checkbox
-                checked={chosen.includes(key)}
-                onChange={(on) => onChange(on ? [...chosen, key] : chosen.filter((entry) => entry !== key))}
-              />
-              {label}
-            </label>
-          ))}
-          <button
-            type="button"
-            onClick={onReset}
-            className="mt-1 w-full rounded border-t border-line px-2 pb-1 pt-2 text-left text-sm text-muted hover:text-fg"
-          >
-            {t('tasks.columnsReset')}
-          </button>
-        </div>
-      )}
-    </div>
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button size="sm" variant="outline" className="px-2 text-sm font-normal">
+          <Settings2 className="h-3.5 w-3.5" />
+          {t('tasks.columns')}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-[190px] p-1.5">
+        {columns.map(({ key, label }) => (
+          <label key={key} className="flex h-7 cursor-pointer items-center gap-2 rounded px-2 text-sm hover:bg-panel2">
+            <Checkbox
+              checked={chosen.includes(key)}
+              onChange={(on) => onChange(on ? [...chosen, key] : chosen.filter((entry) => entry !== key))}
+            />
+            {label}
+          </label>
+        ))}
+        <button
+          type="button"
+          onClick={onReset}
+          className="mt-1 w-full rounded border-t border-line px-2 pb-1 pt-2 text-left text-sm text-muted hover:text-fg"
+        >
+          {t('tasks.columnsReset')}
+        </button>
+      </PopoverContent>
+    </Popover>
   )
 }

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { GroupStep, GroupTaskKind } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { cn } from '../lib/utils'
+import { Segmented } from './ui/segmented'
 
 const W = 116
 const H = 54
@@ -69,16 +70,7 @@ export function GroupFlowGraph({
     <div className="rounded border border-line2 bg-panel/20">
       {!kind && (
         <div className="flex items-center gap-1 border-b border-line2 px-2 py-1 text-xs">
-          {(['all', ...TASK_KINDS] as View[]).map((k) => (
-            <button
-              key={k}
-              type="button"
-              onClick={() => setPicked(k)}
-              className={cn('rounded px-1.5 py-0.5', picked === k ? 'bg-accent2/15 text-accent2' : 'text-muted hover:text-fg')}
-            >
-              {t(`groupFlow.kind.${k}`)}
-            </button>
-          ))}
+          <Segmented size="sm" value={picked} onChange={setPicked} options={(['all', ...TASK_KINDS] as View[]).map((k) => ({ value: k, label: t(`groupFlow.kind.${k}`) }))} />
         </div>
       )}
       <div className="overflow-x-auto p-1">

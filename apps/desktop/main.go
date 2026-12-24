@@ -19,6 +19,7 @@ func main() {
 		return
 	}
 	defer lock.Close()
+	startLogFile(dataDirPath())
 	// Cocoa ends the process from its own terminate path, so deferred calls in
 	// main never run on Cmd+Q. Every exit path goes through shutdown instead,
 	// or plane and agentd outlive the app.
@@ -48,6 +49,9 @@ func main() {
 		desktop := http.NewServeMux()
 		desktop.Handle("/desktop/plane", rt)
 		desktop.Handle("/desktop/plane/", rt)
+		shared := newSharedWorkspaces(dataDirPath())
+		desktop.Handle("/desktop/shared", shared)
+		desktop.Handle("/desktop/shared/", shared)
 		desktop.Handle("/desktop/", updates)
 		boot = &startup{dataDir: dataDirPath(), run: func() error {
 			// Asking the login shell takes a second, so it waits until here.

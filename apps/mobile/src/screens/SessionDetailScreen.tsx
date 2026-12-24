@@ -28,8 +28,8 @@ function toChatItem(message: DisplayMessage): ChatItem | null {
   if (HIDDEN_KINDS.has(message.kind) || !message.text.trim()) return null
   if (message.role === 'user') return { id: message.id, role: 'user', kind: 'text', text: message.text }
   const kind: ChatItem['kind'] =
-    message.kind === 'reasoning' ? 'thinking' : message.kind === 'tool' ? 'tool' : message.kind === 'error' ? 'error' : 'text'
-  return { id: message.id, role: 'assistant', kind, text: message.text }
+    message.kind === 'reasoning' ? 'thinking' : message.kind === 'tool' || message.kind === 'plan' || message.kind === 'error' ? message.kind : 'text'
+  return { id: message.id, role: 'assistant', kind, text: message.text, outcome: message.outcome }
 }
 
 /**

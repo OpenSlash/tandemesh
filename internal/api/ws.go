@@ -233,24 +233,29 @@ func (s *Server) handleDaemonMessage(ctx context.Context, machineID string, msg 
 			s.recordSessionFailure(ctx, msg.RunID, payload.Code, payload.Message)
 		}
 		s.runFinished(ctx, run, status, payload.Message)
-		if dispatch, err := s.store.ActiveDispatchByRun(ctx, run.ID); err == nil && dispatch != nil {
-			outcome := "succeeded"
-			if status == domain.RunFailed {
-				outcome = "failed"
-			}
-			task, promoted, err := s.store.CompleteDispatch(ctx, dispatch.ID, dispatch.TaskID, outcome, payload.Message, nil)
-			if err == nil && task != nil {
-				s.recordTaskEvent(ctx, dispatch.TaskID, "task.dispatch.completed", map[string]any{
-					"dispatchId": dispatch.ID, "outcome": outcome, "source": "run.finished",
-				})
-				for _, pid := range promoted {
-					s.recordTaskEvent(ctx, pid, "task.promoted", map[string]any{"completed": dispatch.TaskID})
-				}
-			}
-		}
+		s.finishDispatch(ctx, run, status, payload.Message)
 		s.enqueueWritebacks(ctx, run)
 	default:
 		s.log.Debug("unhandled daemon message", "type", msg.Type, "machine", machineID)
+	}
+}
+
+// finishDispatch records how a finished run's task dispatch ended.
+func (s *Server) finishDispatch(ctx context.Context, run *domain.Run, status domain.RunStatus, message string) {
+	if dispatch, err := s.store.ActiveDispatchByRun(ctx, run.ID); err == nil && dispatch != nil {
+		outcome := "succeeded"
+		if status == domain.RunFailed {
+			outcome = "failed"
+		}
+		task, promoted, err := s.store.CompleteDispatch(ctx, dispatch.ID, dispatch.TaskID, outcome, message, nil)
+		if err == nil && task != nil {
+			s.recordTaskEvent(ctx, dispatch.TaskID, "task.dispatch.completed", map[string]any{
+				"dispatchId": dispatch.ID, "outcome": outcome, "source": "run.finished",
+			})
+			for _, pid := range promoted {
+				s.recordTaskEvent(ctx, pid, "task.promoted", map[string]any{"completed": dispatch.TaskID})
+			}
+		}
 	}
 }
 

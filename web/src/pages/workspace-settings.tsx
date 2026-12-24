@@ -7,6 +7,8 @@ import { desktopApi } from '../lib/desktop'
 import { isDesktopRuntime } from '../components/app-topbar'
 import { useI18n } from '../lib/i18n'
 import { useWorkspace } from '../lib/workspace'
+import { WorkspaceGuests } from '../components/workspace-guests'
+import { WorkspaceIsolation } from '../components/workspace-isolation'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { WorkspaceAddProject } from '../components/workspace-add-project'
@@ -192,14 +194,17 @@ export default function WorkspaceSettingsPage() {
                   >
                     {t('stateMap.title')}
                   </button>
-                  <button
-                    className="text-muted hover:text-err disabled:opacity-40"
+                  <Button
+                    size="icon-inline"
+                    variant="ghost"
+                    className="hover:text-err"
                     title={t('workspaceSettings.removeBinding')}
+                    aria-label={t('workspaceSettings.removeBinding')}
                     disabled={removeBinding.isPending}
                     onClick={() => removeBinding.mutate(binding.id)}
                   >
                     <Trash2 className="h-3.5 w-3.5" />
-                  </button>
+                  </Button>
                 </div>
                 {mappingFor === binding.id && <BindingStateMapping binding={binding} />}
                 </div>
@@ -214,6 +219,8 @@ export default function WorkspaceSettingsPage() {
           )}
         </div>
       </section>
+      {workspace && <WorkspaceIsolation key={workspace.id} workspace={workspace} />}
+      <WorkspaceGuests workspaceId={id} />
       {/* One person runs a local install; mapping platform users to members only matters for a shared server. */}
       {capabilities?.profile === 'public' && <ExternalIdentitiesPanel workspaceId={id} />}
       <WorkspaceAddProject

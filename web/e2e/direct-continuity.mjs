@@ -61,7 +61,7 @@ try {
   await input.fill('abc')
   await input.press('Enter')
   await page.getByText('1/3', {exact:true}).waitFor()
-  await page.getByText('Aa', {exact:true}).click()
+  await page.getByRole('button', {name:'Match case'}).click()
   await input.press('Enter')
   await page.getByText('1/2', {exact:true}).waitFor()
   await page.getByText('Latest', {exact:true}).click()

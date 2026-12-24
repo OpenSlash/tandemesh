@@ -1,15 +1,19 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { directSelection } from '../lib/directSelection'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
-import { Archive, Folder, FolderTree, GitCompare, MessageSquare, Plus, Search, SquareTerminal, Trash2 } from 'lucide-react'
+import { Archive, Folder, FolderTree, GitCompare, MessageSquare, PencilLine, Plus, Power, Search, SquareTerminal, Trash2, X } from 'lucide-react'
 import { api, type Conversation, type DirectTransport, type Machine, type DirectoryListing, type TerminalSession } from '../lib/api'
 import { useWorkspace } from '../lib/workspace'
 import { useI18n, formatDateTime } from '../lib/i18n'
 import { cn } from '../lib/utils'
 import { Button } from '../components/ui/button'
+import { confirmAction } from '../components/ui/ask'
+import { ContextMenu, DropdownMenuItem } from '../components/ui/dropdown-menu'
+import { RenameInput } from '../components/ui/rename-input'
 import { terminalCLIs } from '../lib/terminal-launch'
 import { Picker } from '../components/ui/select'
+import { Checkbox } from '../components/ui/checkbox'
 import { Input } from '../components/ui/input'
 import { Dialog, DialogContent } from '../components/ui/dialog'
 import { ChangesPanel } from '../components/changes-panel'
@@ -21,9 +25,13 @@ import { MachineSelect, OsIcon, RuntimeSelect, StatusDot } from '../components/h
 import { errorMessage } from '../lib/errors'
 import { desktopApi } from '../lib/desktop'
 import { isLocalHost } from '../lib/hosts'
-import { isDesktopRuntime } from '../components/app-topbar'
+import { isDesktopRuntime, isMacPlatform } from '../components/app-topbar'
 import { usePagedList } from '../lib/use-paged'
 import { mainProgramStatus, ProgramStatusBadge, TerminalPanel } from '../components/terminal-panel'
+import { TerminalSplitMenu } from '../components/terminal-split-menu'
+import { readSplits, withSplit } from '../lib/terminal-split'
+import { DirectTabs, type DirectTab } from '../components/direct-tabs'
+import { afterClosing, keepAlive, readLayout, readTabs, terminalNumbers, withTab } from '../lib/direct-tabs'
 
 // Older planes only offer their implicit protocol for ready runtimes.
 const chatRuntimes = (machine?: Machine) =>
@@ -42,6 +50,15 @@ const stateTone: Record<string, string> = {
   completed: 'text-ok',
   failed: 'text-err',
 }
+const stateDot: Record<string, string> = {
+  starting: 'bg-info',
+  working: 'bg-info',
+  waiting: 'bg-warn',
+  input: 'bg-warn',
+  paused: 'bg-warn',
+  completed: 'bg-ok',
+  failed: 'bg-err',
+}
 
 export default function ConversationsPage() {
   const { workspaceId } = useWorkspace()
@@ -58,9 +75,26 @@ function WorkspaceConversations() {
   const linkedConversation = searchParams.get('conversation')
   const linked = linkedTerminal ? TERMINAL + linkedTerminal : (linkedConversation ?? '')
   const recentKey = `direct.recent:${workspaceId}`
-  const [selected, setSelected] = useState(() => linked || localStorage.getItem(recentKey) || '')
+  const tabsKey = `direct.tabs:${workspaceId}`
+  const [tabbed] = useState(() => readLayout() === 'tabs')
+  // What this device had open; null on the first visit, which opens the latest conversation.
+  const remembered = useRef(readTabs(localStorage.getItem(tabsKey)))
+  const [selected, setSelected] = useState(() =>
+    linked || (tabbed && remembered.current?.length === 0 ? '' : localStorage.getItem(recentKey) || ''))
+  const [tabs, setTabs] = useState(() => remembered.current ?? [])
+  useEffect(() => {
+    if (selected) setTabs((open) => withTab(open, selected))
+  }, [selected])
+  useEffect(() => {
+    // The list shows everything, so what it opened is no choice of tabs to keep.
+    if (!tabbed) return
+    // Nothing to remember until something has been open.
+    if (tabs.length > 0 || localStorage.getItem(tabsKey)) localStorage.setItem(tabsKey, JSON.stringify(tabs))
+  }, [tabbed, tabs, tabsKey])
   const splitKey = `direct.split:${workspaceId}`
-  const [split, setSplit] = useState(() => localStorage.getItem(splitKey) || '')
+  const [splits, setSplits] = useState(() => readSplits(localStorage.getItem(splitKey)))
+  // Terminals this page opened, which the list may not have yet.
+  const opened = useRef(new Set<string>())
   useEffect(() => {
     if (!linked) return
     setSelected(linked)
@@ -70,12 +104,15 @@ function WorkspaceConversations() {
       return params
     }, { replace: true })
   }, [linked, setSearchParams])
+  // The item whose name is being edited, and the one right-clicked.
+  const [renaming, setRenaming] = useState('')
+  const [menu, setMenu] = useState<{ key: string; x: number; y: number } | null>(null)
   const [query, setQuery] = useState('')
   const [machineFilter, setMachineFilter] = useState('all')
   const [createOpen, setCreateOpen] = useState(false)
   // What the new-item dialog starts: a conversation or a terminal.
   const [createKind, setCreateKind] = useState<'conversation' | 'terminal'>('conversation')
-  // What shows beside a conversation: its folder's changes, files or shell.
+  // What shows beside a conversation: its folder's changes, files or shell. A terminal has the files only.
   const [chosenSide, setSide] = useState<'' | 'changes' | 'files' | 'terminal'>('')
   // Dragged widths of the side panels, kept per kind on this device.
   const sideRef = useRef<HTMLDivElement>(null)
@@ -137,9 +174,6 @@ function WorkspaceConversations() {
     refetchInterval: 5000,
   })
   const selectedConversation = conversations.find((conversation) => conversation.id === selected)
-  // A conversation without a folder has no files to show.
-  const side = chosenSide === 'files' && !selectedConversation?.cwd ? '' : chosenSide
-  const sideTerminal = side === 'terminal'
   // One opened by a link may be older than what is loaded.
   const missing = selected !== '' && !selected.startsWith(TERMINAL) && !selectedConversation
   useEffect(() => {
@@ -164,6 +198,36 @@ function WorkspaceConversations() {
       ),
     [terminalData],
   )
+  const numbers = useMemo(() => terminalNumbers(terminals), [terminals])
+  const withNumber = (name: string, id: string) => (numbers.has(id) ? `${name} ${numbers.get(id)}` : name)
+  const terminalName = (terminal: TerminalSession) =>
+    terminal.name || withNumber(mainProgramStatus(terminal.programStatus)?.app || terminal.shell || t('terminal.title'), terminal.id)
+  const openTerminal = terminals.find((terminal) => terminal.id === selectedTerminalId)
+  const split = openTerminal ? (terminals.find((terminal) => terminal.id === splits[selectedTerminalId])?.id ?? '') : ''
+  const recentTerminals = useRef<string[]>([])
+  recentTerminals.current = keepAlive(
+    recentTerminals.current,
+    [selectedTerminalId, split],
+    new Set([...tabs.filter((key) => key.startsWith(TERMINAL)).map((key) => key.slice(TERMINAL.length)), ...Object.values(splits)]),
+  )
+  // Sorted, so using one does not move the others in the page.
+  const aliveTerminals = [...recentTerminals.current].sort()
+  const setSplit = (id: string, other: string) => {
+    const next = withSplit(splits, id, other, terminals.map((terminal) => terminal.id))
+    localStorage.setItem(splitKey, JSON.stringify(next))
+    setSplits(next)
+  }
+  const splitNew = async (beside: TerminalSession) => {
+    setActionError('')
+    try {
+      const created = await api.createTerminalSession({ workspaceId, machineId: beside.machineId, cwd: beside.cwd, cols: 120, rows: 32 })
+      opened.current.add(created.id)
+      await refetchTerminals()
+      setSplit(beside.id, created.id)
+    } catch (error) {
+      setActionError(errorMessage(error))
+    }
+  }
   // Ended terminals keep their output; the latest stay listed to read back
   // and reopen in the same place.
   const endedTerminals = useMemo(
@@ -173,12 +237,65 @@ function WorkspaceConversations() {
         .filter((terminal) => machineFilter === 'all' || terminal.machineId === machineFilter)
         .filter((terminal) => {
           const text = query.trim().toLowerCase()
-          return !text || `${terminal.shell} ${terminal.cwd ?? ''}`.toLowerCase().includes(text)
+          return !text || `${terminal.name ?? ''} ${terminal.shell} ${terminal.cwd ?? ''}`.toLowerCase().includes(text)
         })
         .sort((a, b) => (b.lastSeenAt ?? b.createdAt).localeCompare(a.lastSeenAt ?? a.createdAt))
         .slice(0, 20),
     [terminalData, machineFilter, query],
   )
+  const { data: liveData, refetch: refetchHosts } = useQuery({
+    queryKey: ['live-hosts'],
+    queryFn: api.liveHosts,
+    refetchInterval: 5000,
+  })
+  const liveHosts = liveData?.items ?? []
+  const allTerminals = terminalData?.items ?? []
+  // Without a folder there are no files to show.
+  const shownFolder = (selectedTerminalId ? allTerminals.find((terminal) => terminal.id === selectedTerminalId) : selectedConversation)?.cwd
+  const side = chosenSide === 'files' ? (shownFolder ? chosenSide : '') : selectedConversation ? chosenSide : ''
+  const sideTerminal = side === 'terminal'
+  const describeTab = (key: string): DirectTab[] => {
+    if (key.startsWith(TERMINAL)) {
+      const terminal = allTerminals.find((item) => TERMINAL + item.id === key)
+      if (!terminal) return []
+      const program = mainProgramStatus(terminal.programStatus)
+      const open = terminal.status === 'running' || terminal.status === 'pending'
+      const tone = open && program ? { blocked: 'bg-warn', error: 'bg-err', working: 'bg-info', done: 'bg-ok', idle: 'bg-ok' }[program.state] : undefined
+      return [{
+        key,
+        icon: <SquareTerminal className="h-3.5 w-3.5 shrink-0" />,
+        // The folder's own name: a longer path would push the number out of the tab.
+        name: terminal.name || withNumber(program?.app || (terminal.cwd ? terminal.cwd.split(/[\\/]/).filter(Boolean).at(-1) || terminal.cwd : terminal.shell || t('terminal.title')), terminal.id),
+        hint: [machines.find((machine) => machine.id === terminal.machineId)?.name, terminal.cwd].filter(Boolean).join(' · '),
+        dot: tone ?? (open ? 'bg-ok' : 'bg-muted/40'),
+        state: open && program && program.state !== 'idle' ? t(`terminal.program.${program.state}`) : t(open ? 'status.running' : 'live.closed'),
+      }]
+    }
+    const conversation = conversations.find((item) => item.id === key)
+    if (!conversation) return []
+    const online = conversation.online ?? Boolean(conversation.hostId && liveHosts.some((host) => host.id === conversation.hostId))
+    const activity = online ? conversation.activity : undefined
+    const work = workStates.get(conversation.id)
+    const state = work && work in stateTone ? work : activity
+    return [{
+      key,
+      icon: <AgentIcon registryId={registryIds.get(conversation.runtimeId)} name={conversation.runtimeId} className="h-3.5 w-3.5 shrink-0" />,
+      name: conversation.title,
+      hint: [machines.find((machine) => machine.id === conversation.machineId)?.name, conversation.cwd].filter(Boolean).join(' · '),
+      dot: state && stateDot[state] ? stateDot[state] : online ? 'bg-ok' : 'bg-muted/40',
+      state: state && state in stateTone ? t(`work.${state}`) : t(online ? 'live.online' : conversation.status === 'closed' ? 'live.closed' : 'live.offlineStatus'),
+    }]
+  }
+  const shownTabs = tabs.flatMap(describeTab)
+  const otherTabs = tabbed
+    ? [...terminals.map((terminal) => TERMINAL + terminal.id), ...conversations.map((conversation) => conversation.id)]
+        .filter((key) => !tabs.includes(key))
+        .flatMap(describeTab)
+    : []
+  const closeTab = (key: string) => {
+    if (key === selected) setSelected(afterClosing(shownTabs.map((tab) => tab.key), key))
+    setTabs((open) => open.filter((item) => item !== key))
+  }
   const eligible = useMemo(() => machines.filter((machine) =>
     machine.status === 'online' && (createKind === 'terminal'
       ? !machine.labels?.includes('terminal=off')
@@ -196,12 +313,6 @@ function WorkspaceConversations() {
   }, [transport, selectedMode])
   const protocolName = (mode: DirectTransport) => t(mode === 'native' ? 'live.native' : 'live.acp')
 
-  const { data: liveData, refetch: refetchHosts } = useQuery({
-    queryKey: ['live-hosts'],
-    queryFn: api.liveHosts,
-    refetchInterval: 5000,
-  })
-  const liveHosts = liveData?.items ?? []
   const selectedHostOnline = Boolean(
     selectedConversation?.hostId && liveHosts.some((host) => host.id === selectedConversation.hostId),
   )
@@ -255,12 +366,15 @@ function WorkspaceConversations() {
     }
     if (selectedTerminalId) {
       // Keep a terminal selected that the list has not caught up with yet.
-      if (terminalData && !(terminalData.items ?? []).some((terminal) => terminal.id === selectedTerminalId)) setSelected('')
+      if (terminalData && !opened.current.has(selectedTerminalId) && !(terminalData.items ?? []).some((terminal) => terminal.id === selectedTerminalId)) closeTab(selected)
       return
     }
-    if (!selected && conversations.length > 0) setSelected(conversations[0].id)
-    if (!loadingChats && !loadingMore && !hasMore && selected && !conversations.some((conversation) => conversation.id === selected)) setSelected('')
-  }, [conversations, selected, selectedTerminalId, terminalData, loadingChats, loadingMore, hasMore, recentKey, selectedConversation])
+    if (!selected && (!tabbed || !remembered.current) && conversations.length > 0) {
+      remembered.current = []
+      setSelected(conversations[0].id)
+    }
+    if (!loadingChats && !loadingMore && !hasMore && selected && !conversations.some((conversation) => conversation.id === selected)) closeTab(selected)
+  }, [tabbed, conversations, selected, selectedTerminalId, terminalData, loadingChats, loadingMore, hasMore, recentKey, selectedConversation])
 
   const filtered = useMemo(() => {
     const text = query.trim().toLowerCase()
@@ -293,12 +407,41 @@ function WorkspaceConversations() {
     return [...map.entries()]
   }, [filtered, filteredTerminals])
 
+  const newTerminal = () => {
+    setActionError('')
+    setTerminalCLI('')
+    setCreateKind('terminal')
+    setCreateOpen(true)
+  }
+  const newConversation = () => {
+    setActionError('')
+    setIsolated(false)
+    setCreateKind('conversation')
+    setCreateOpen(true)
+  }
+
+  // A browser keeps these keys for its own tabs.
+  const tabKeys = shownTabs.map((tab) => tab.key).join('\n')
+  useEffect(() => {
+    if (!tabbed || !isDesktopRuntime()) return
+    const onKey = (event: KeyboardEvent) => {
+      const modifier = isMacPlatform() ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey
+      if (!modifier || event.shiftKey || event.altKey || !/^[1-9]$/.test(event.key)) return
+      event.preventDefault()
+      const key = tabKeys.split('\n')[Number(event.key) - 1]
+      if (key) setSelected(key)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [tabbed, tabKeys])
+
   const createTerminal = async () => {
     if (!selectedMachine || (terminalCLI && !program)) return
     setCreating(true)
     setActionError('')
     try {
       const created = await api.createTerminalSession({ workspaceId, machineId, shell: program?.shell, cwd: cwd.trim(), cols: 120, rows: 32 })
+      opened.current.add(created.id)
       await refetchTerminals()
       setCreateOpen(false)
       setSelected(TERMINAL + created.id)
@@ -312,7 +455,7 @@ function WorkspaceConversations() {
   const closeTerminal = async (terminal: TerminalSession) => {
     try {
       await api.closeTerminalSession(terminal.id)
-      if (selectedTerminalId === terminal.id) setSelected('')
+      closeTab(TERMINAL + terminal.id)
       void refetchTerminals()
     } catch (error) {
       setActionError(errorMessage(error))
@@ -350,12 +493,57 @@ function WorkspaceConversations() {
     try {
       // A closed conversation's trash button removes it from the list.
       await api.closeConversation(conversation.id, conversation.status === 'closed')
-      if (selected === conversation.id) setSelected('')
+      closeTab(conversation.id)
       void refetch()
     } catch (error) {
       setActionError(errorMessage(error))
     }
   }
+
+  // From its own header it stays open, ready to be resumed.
+  const stopConversation = async (conversation: Conversation) => {
+    if (!(await confirmAction({ action: t('live.stop'), message: t('live.stopConfirm'), danger: true }))) return
+    try {
+      await api.closeConversation(conversation.id)
+      void refetch()
+    } catch (error) {
+      setActionError(errorMessage(error))
+    }
+  }
+
+  const deleteConversation = async (conversation: Conversation) => {
+    if (await confirmAction({ action: t('common.delete'), message: t('live.deleteConfirm'), danger: true })) {
+      await closeConversation({ ...conversation, status: 'closed' })
+    }
+  }
+  const endTerminal = async (terminal: TerminalSession) => {
+    if (await confirmAction({ action: t('terminal.close'), message: t('flow.end'), danger: true })) await closeTerminal(terminal)
+  }
+  const openMenu = (event: MouseEvent, key: string) => {
+    // In the field being edited, the system's own menu has paste.
+    if (event.target instanceof HTMLInputElement) return
+    event.preventDefault()
+    setMenu({ key, x: event.clientX, y: event.clientY })
+  }
+  const renamed = async (key: string, name: string | null) => {
+    try {
+      if (name !== null && key.startsWith(TERMINAL)) {
+        await api.renameTerminal(key.slice(TERMINAL.length), name)
+        await refetchTerminals()
+      } else if (name) {
+        await api.renameConversation(key, name)
+        await refetch()
+      }
+    } catch (error) {
+      setActionError(errorMessage(error))
+    } finally {
+      setRenaming((current) => (current === key ? '' : current))
+    }
+  }
+  const menuTerminal = menu ? allTerminals.find((terminal) => TERMINAL + terminal.id === menu.key) : undefined
+  const menuConversation = menu ? conversations.find((conversation) => conversation.id === menu.key) : undefined
+  const menuRunning = menuConversation && menuConversation.status !== 'closed' &&
+    (menuConversation.online ?? Boolean(menuConversation.hostId && liveHosts.some((host) => host.id === menuConversation.hostId)))
 
   const resumeConversation = async (conversation: Conversation, text?: string) => {
     setResuming(true)
@@ -415,9 +603,47 @@ function WorkspaceConversations() {
     }
   }
 
+  const problem = actionError && !createOpen && !folderOpen && (
+    <p className="mx-3 mb-2 flex items-start gap-1 rounded border border-err/40 bg-err/10 px-2 py-1 text-xs text-err">
+      <span className="min-w-0 flex-1 break-words">{actionError}</span>
+      <Button size="icon-inline" variant="ghost" title={t('common.close')} aria-label={t('common.close')} type="button" onClick={() => setActionError('')}><X className="h-3.5 w-3.5" /></Button>
+    </p>
+  )
+
   return (
     <div className="flex h-full min-h-0">
-      <aside className="flex w-[300px] shrink-0 flex-col border-r border-line">
+      {menu && (menuTerminal || menuConversation) && (
+        <ContextMenu at={menu} onClose={() => setMenu(null)}>
+          <DropdownMenuItem onSelect={() => setRenaming(menu.key)}>
+            <PencilLine className="h-3.5 w-3.5" /> {t('live.rename')}
+          </DropdownMenuItem>
+          {tabbed && (
+            <DropdownMenuItem title={t('live.closeTab')} onSelect={() => closeTab(menu.key)}>
+              <X className="h-3.5 w-3.5" /> {t('live.closeThisTab')}
+            </DropdownMenuItem>
+          )}
+          {tabbed && shownTabs.length > 1 && (
+            <DropdownMenuItem onSelect={() => { setTabs([menu.key]); setSelected(menu.key) }}>
+              <X className="h-3.5 w-3.5" /> {t('live.closeOtherTabs')}
+            </DropdownMenuItem>
+          )}
+          {menuTerminal && (menuTerminal.status === 'running' || menuTerminal.status === 'pending') && (
+            <DropdownMenuItem danger onSelect={() => void endTerminal(menuTerminal)}>
+              <Power className="h-3.5 w-3.5" /> {t('terminal.close')}
+            </DropdownMenuItem>
+          )}
+          {menuConversation && (menuRunning ? (
+            <DropdownMenuItem danger onSelect={() => void stopConversation(menuConversation)}>
+              <Power className="h-3.5 w-3.5" /> {t('live.stop')}
+            </DropdownMenuItem>
+          ) : (
+            <DropdownMenuItem danger onSelect={() => void deleteConversation(menuConversation)}>
+              <Trash2 className="h-3.5 w-3.5" /> {t('live.deleteConversation')}
+            </DropdownMenuItem>
+          ))}
+        </ContextMenu>
+      )}
+      {!tabbed && <aside className="flex w-[300px] shrink-0 flex-col border-r border-line">
         <div className="flex items-start justify-between gap-2 px-4 pb-2 pt-4">
           <div>
             <h1 className="text-lg font-semibold tracking-tight">{t('live.conversationsTitle')}</h1>
@@ -431,11 +657,11 @@ function WorkspaceConversations() {
               variant="ghost"
               className="h-7"
               title={t('live.newTerminalTitle')}
-              onClick={() => { setActionError(''); setTerminalCLI(''); setCreateKind('terminal'); setCreateOpen(true) }}
+              onClick={newTerminal}
             >
               <SquareTerminal className="h-3.5 w-3.5" /> {t('live.newTerminal')}
             </Button>
-            <Button variant="primary" className="h-7" onClick={() => { setActionError(''); setIsolated(false); setCreateKind('conversation'); setCreateOpen(true) }}>
+            <Button variant="primary" className="h-7" onClick={newConversation}>
               <Plus className="h-3.5 w-3.5" /> {t('live.start')}
             </Button>
           </div>
@@ -444,12 +670,7 @@ function WorkspaceConversations() {
           <Search className="pointer-events-none absolute left-5 top-2 h-3.5 w-3.5 text-muted" />
           <Input className="pl-8" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t('live.searchConversations')} />
         </div>
-        {actionError && !createOpen && !folderOpen && (
-          <p className="mx-3 mb-2 flex items-start gap-1 rounded border border-err/40 bg-err/10 px-2 py-1 text-xs text-err">
-            <span className="min-w-0 flex-1 break-words">{actionError}</span>
-            <button type="button" onClick={() => setActionError('')} className="shrink-0 hover:text-fg">×</button>
-          </p>
-        )}
+        {problem}
         <div className="px-3 pb-2">
           <MachineSelect
             machines={machines}
@@ -475,10 +696,13 @@ function WorkspaceConversations() {
                   const activity = online ? conversation.activity : undefined
                   const work = workStates.get(conversation.id)
                   const state = work && work in stateTone ? work : activity
+                  const editing = renaming === conversation.id
+                  const Row = editing ? 'div' : 'button'
                   return (
-                    <button
+                    <Row
                       key={conversation.id}
                       onClick={() => setSelected(conversation.id)}
+                      onContextMenu={(event: MouseEvent) => openMenu(event, conversation.id)}
                       className={cn(
                         'group mb-0.5 flex w-full items-start gap-2 rounded-md px-2 py-2 text-left',
                         selected === conversation.id ? 'bg-panel2 text-fg' : 'text-muted hover:bg-panel2/50 hover:text-fg',
@@ -491,7 +715,9 @@ function WorkspaceConversations() {
                       />
                       <span className="min-w-0 flex-1">
                         <span className="flex items-center gap-1.5">
-                          <span className="truncate text-sm">{conversation.title}</span>
+                          {editing
+                            ? <RenameInput value={conversation.title} label={t('live.rename')} onDone={(name) => void renamed(conversation.id, name)} />
+                            : <span className="truncate text-sm" onDoubleClick={() => setRenaming(conversation.id)}>{conversation.title}</span>}
                           <span
                             title={online ? t('live.online') : conversation.status === 'closed' ? t('live.closed') : t('live.offlineStatus')}
                             className={cn(
@@ -522,15 +748,18 @@ function WorkspaceConversations() {
                       >
                         <Trash2 className="h-3 w-3" />
                       </span>
-                    </button>
+                    </Row>
                   )
                 })}
                 {groupTerminals.map((terminal) => {
                   const program = mainProgramStatus(terminal.programStatus)
+                  const editing = renaming === TERMINAL + terminal.id
+                  const Row = editing ? 'div' : 'button'
                   return (
-                    <button
+                    <Row
                       key={terminal.id}
                       onClick={() => setSelected(TERMINAL + terminal.id)}
+                      onContextMenu={(event: MouseEvent) => openMenu(event, TERMINAL + terminal.id)}
                       className={cn(
                         'group mb-0.5 flex w-full items-start gap-2 rounded-md px-2 py-2 text-left',
                         selectedTerminalId === terminal.id ? 'bg-panel2 text-fg' : 'text-muted hover:bg-panel2/50 hover:text-fg',
@@ -539,7 +768,9 @@ function WorkspaceConversations() {
                       <SquareTerminal className="mt-0.5 h-3.5 w-3.5 shrink-0 text-fg/80" />
                       <span className="min-w-0 flex-1">
                         <span className="flex items-center gap-1.5">
-                          <span className="truncate text-sm">{program?.app || terminal.shell || t('terminal.title')}</span>
+                          {editing
+                            ? <RenameInput value={terminalName(terminal)} label={t('live.rename')} onDone={(name) => void renamed(TERMINAL + terminal.id, name)} />
+                            : <span className="truncate text-sm" onDoubleClick={() => setRenaming(TERMINAL + terminal.id)}>{terminalName(terminal)}</span>}
                           <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', terminal.status === 'running' ? 'bg-ok' : 'bg-muted/40')} />
                         </span>
                         <span className="mt-0.5 flex items-center gap-1 truncate text-xs text-muted" title={terminal.cwd || undefined}>
@@ -569,7 +800,7 @@ function WorkspaceConversations() {
                       >
                         <Trash2 className="h-3 w-3" />
                       </span>
-                    </button>
+                    </Row>
                   )
                 })}
               </div>
@@ -591,7 +822,7 @@ function WorkspaceConversations() {
                   >
                     <SquareTerminal className="mt-0.5 h-3.5 w-3.5 shrink-0 opacity-60" />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm">{terminal.cwd ? shortPath(terminal.cwd) : t('live.defaultFolder')}</span>
+                      <span className="block truncate text-sm">{terminal.name || (terminal.cwd ? shortPath(terminal.cwd) : t('live.defaultFolder'))}</span>
                       <span className="mt-0.5 block truncate text-xs text-dim">
                         {machine?.name ?? terminal.machineId} · {formatDateTime(terminal.lastSeenAt ?? terminal.createdAt)}
                       </span>
@@ -603,114 +834,160 @@ function WorkspaceConversations() {
           )}
           {filtered.length === 0 && filteredTerminals.length === 0 && endedTerminals.length === 0 && <p className="px-2 py-4 text-sm text-muted">{t('live.none')}</p>}
           {hasMore && (
-            <button
-              className="mt-1 w-full rounded-md px-2 py-1.5 text-sm text-muted hover:bg-panel2 hover:text-fg disabled:opacity-40"
+            <Button
+              size="sm"
+              variant="ghost"
+              className="mt-1 w-full text-sm font-normal"
               disabled={loadingMore}
               onClick={loadMore}
             >
               {loadingMore ? t('common.loading') : t('common.loadMore')}
-            </button>
+            </Button>
           )}
         </div>
-      </aside>
+      </aside>}
 
-      <section ref={sectionRef} className="@container/section flex min-w-0 flex-1">
-        {selectedTerminalId ? (
-          <div className="flex min-w-0 flex-1 flex-col">
-            <div className="flex gap-2 overflow-x-auto border-b border-line px-2 py-1 text-sm">
-              {terminals.map(tab => <button key={tab.id} className={tab.id === selectedTerminalId ? 'shrink-0 underline' : 'shrink-0 text-muted'}
-                onClick={() => setSelected(TERMINAL + tab.id)}>{tab.shell} · {tab.id.slice(-6)}</button>)}
-              <select className="ml-auto hidden bg-panel lg:block" aria-label={t('live.sideTerminal')} value={split} onChange={e => { localStorage.setItem(splitKey, e.target.value); setSplit(e.target.value) }}>
-                <option value="">{t('live.sideTerminal')}</option>
-                {terminals.filter(tab => tab.id !== selectedTerminalId).map(tab => <option key={tab.id} value={tab.id}>{tab.shell} · {tab.id.slice(-6)}</option>)}
-              </select>
-            </div>
-            <div className="min-h-0 flex-1">
-            <TerminalPanel
-              key={selectedTerminalId}
-              workspaceId={workspaceId}
-              terminalId={selectedTerminalId}
-              fill
-              onTerminal={(terminal) => {
-                void refetchTerminals()
-                setSelected(TERMINAL + terminal.id)
-              }}
-            />
-            </div>
-            {split && split !== selectedTerminalId && terminals.some(t => t.id === split) && <div className="hidden min-h-0 flex-1 border-t border-line lg:block">
-              <TerminalPanel key={split} workspaceId={workspaceId} terminalId={split} fill />
-            </div>}
-          </div>
-        ) : selectedConversation && !transcriptFresh ? (
+      <div className="flex min-w-0 flex-1 flex-col">
+      {tabbed && (
+        <DirectTabs
+          tabs={shownTabs}
+          selected={selected}
+          onSelect={setSelected}
+          onClose={closeTab}
+          onMenu={openMenu}
+          renaming={renaming}
+          onRename={setRenaming}
+          onRenamed={(key, name) => void renamed(key, name)}
+          others={otherTabs}
+          onConversation={newConversation}
+          onTerminal={newTerminal}
+        />
+      )}
+      {tabbed && problem && <div className="pt-2">{problem}</div>}
+      <section ref={sectionRef} className="@container/section flex min-h-0 min-w-0 flex-1">
+        {/* One flat list, so a terminal moves between the halves, or behind another
+            view, without being built again: that replays all its output. */}
+        <div className={cn(
+          'min-w-0 flex-1 flex-col',
+          !selectedTerminalId ? 'hidden' : side ? 'hidden min-w-[320px] @[40rem]/section:flex' : 'flex',
+        )}>
+          {aliveTerminals.map((id) => {
+            const top = id === selectedTerminalId
+            const shown = top || id === split
+            return (
+              <div key={id} className={cn('min-h-0 flex-1', !shown && 'hidden', !top && 'order-1 border-t border-line')}>
+                <TerminalPanel
+                  workspaceId={workspaceId}
+                  terminalId={id}
+                  hidden={!shown}
+                  focused={top}
+                  fill
+                  onTerminal={(terminal) => {
+                    opened.current.add(terminal.id)
+                    void refetchTerminals()
+                    // The new shell takes the ended one's tab.
+                    setTabs((open) => withTab(open.map((key) => (key === TERMINAL + id ? TERMINAL + terminal.id : key)), TERMINAL + terminal.id))
+                    setSelected(TERMINAL + terminal.id)
+                  }}
+                  onHide={shown && !top ? () => setSplit(selectedTerminalId, '') : undefined}
+                  actions={top && <>
+                    {shownFolder && (
+                      <Button size="icon" variant="ghost" aria-pressed={side === 'files'} aria-label={t('files.title')} title={t(side ? 'files.hide' : 'files.title')}
+                        className={side ? 'bg-panel2 text-fg' : undefined} onClick={() => setSide(side ? '' : 'files')}>
+                        <FolderTree className="h-3.5 w-3.5" />
+                      </Button>
+                    )}
+                    {openTerminal && <TerminalSplitMenu
+                      others={terminals.filter((terminal) => terminal.id !== selectedTerminalId)}
+                      splitId={split}
+                      describe={(terminal) => ({
+                        name: terminalName(terminal),
+                        place: `${machines.find((machine) => machine.id === terminal.machineId)?.name ?? terminal.machineId} · ${terminal.cwd ? shortPath(terminal.cwd) : t('live.defaultFolder')}`,
+                      })}
+                      onNew={() => void splitNew(openTerminal)}
+                      onPick={(other) => setSplit(selectedTerminalId, other)}
+                    />}
+                  </>}
+                />
+              </div>
+            )
+          })}
+        </div>
+        {selectedTerminalId ? null : selectedConversation && !transcriptFresh ? (
           <div className="flex h-full flex-1 items-center justify-center text-sm text-muted">{t('common.loading')}</div>
         ) : selectedConversation ? (
-          <>
-            {/* Wide enough that its header buttons never slide under the side panel,
-                which covers it where there is no room for both. */}
-            <div className={cn('min-w-[320px] flex-1 overflow-hidden', side && 'hidden @[40rem]/section:block')}>
-              <LiveSessionChat
-                key={`${selectedConversation.id}-${selectedHostOnline ? selectedConversation.hostId : 'stopped'}`}
-                hostId={selectedHostOnline ? selectedConversation.hostId : undefined}
-                name={selectedConversation.title}
-                runtime={selectedConversation.runtimeId}
-                initialMessages={transcript?.messages ?? []}
-                initialQueue={pendingInput}
-                resuming={resuming}
-                onResume={(text) => void resumeConversation(selectedConversation, text)}
-                pickFiles={conversationMachine && isLocalHost(conversationMachine) ? () => pickFiles(selectedConversation.cwd) : undefined}
-                onTurnEnd={() => refreshFolder(qc, selectedConversation.id)}
-                headerActions={
-                  <>
-                    {([
-                      ['changes', GitCompare, 'directGit.title', 'directGit.hide'],
-                      ...(selectedConversation.cwd ? [['files', FolderTree, 'files.title', 'files.hide'] as const] : []),
-                      ['terminal', SquareTerminal, 'live.sideTerminal', 'terminal.hide'],
-                    ] as const).map(([kind, Icon, label, hide]) => (
-                      <Button key={kind} size="sm" variant="ghost" aria-pressed={side === kind} aria-label={t(label)} title={t(side === kind ? hide : label)}
-                        className={side === kind ? 'bg-panel2 text-fg' : undefined} onClick={() => setSide(side === kind ? '' : kind)}>
-                        <Icon className="h-3.5 w-3.5" />
-                        <span className="hidden xl:inline">{t(label)}</span>
-                      </Button>
-                    ))}
-                  </>
-                }
-              />
-            </div>
-            {side && (
-              <div ref={sideRef} style={sideWidth[side] ? { width: sideWidth[side] } : undefined}
-                // A remembered width gives way in a smaller window instead of running off it.
-                className={cn('flex min-w-[280px] grow @[40rem]/section:grow-0', !sideWidth[side] && (sideTerminal ? 'w-1/2' : 'w-[55%]'))}>
-                <ResizeHandle edge="left" className="hidden @[40rem]/section:block" label={t('live.resizeSide')}
-                  measure={() => sideRef.current?.getBoundingClientRect().width ?? 0} onResize={resizeSide} />
-                <div className="min-w-0 flex-1">
-                  {sideTerminal ? (
-                    // The conversation's folder on its machine; a direct terminal in
-                    // the same place is the same shell.
-                    <TerminalPanel
-                      key={selectedConversation.id}
-                      workspaceId={workspaceId}
-                      machineId={selectedConversation.machineId}
-                      cwd={selectedConversation.cwd ?? ''}
-                      fill
-                      onTerminal={() => void refetchTerminals()}
-                      onHide={() => setSide('')}
-                    />
-                  ) : side === 'changes' ? (
-                    <ChangesPanel key={selectedConversation.id} conversationId={selectedConversation.id} onHide={() => setSide('')} />
-                  ) : selectedConversation.cwd ? (
-                    <FilesPanel key={selectedConversation.id} conversationId={selectedConversation.id} cwd={selectedConversation.cwd} onHide={() => setSide('')} />
-                  ) : null}
-                </div>
-              </div>
-            )}
-          </>
+          // Wide enough that its header buttons never slide under the side panel,
+          // which covers it where there is no room for both.
+          <div className={cn('min-w-[320px] flex-1 overflow-hidden', side && 'hidden @[40rem]/section:block')}>
+            <LiveSessionChat
+              key={`${selectedConversation.id}-${selectedHostOnline ? selectedConversation.hostId : 'stopped'}`}
+              draftKey={selectedConversation.id}
+              hostId={selectedHostOnline ? selectedConversation.hostId : undefined}
+              name={selectedConversation.title}
+              runtime={selectedConversation.runtimeId}
+              initialMessages={transcript?.messages ?? []}
+              initialQueue={pendingInput}
+              resuming={resuming}
+              onResume={(text) => void resumeConversation(selectedConversation, text)}
+              pickFiles={conversationMachine && isLocalHost(conversationMachine) ? () => pickFiles(selectedConversation.cwd) : undefined}
+              onTurnEnd={() => refreshFolder(qc, 'conversations', selectedConversation.id)}
+              headerActions={
+                <>
+                  {([
+                    ['changes', GitCompare, 'directGit.title', 'directGit.hide'],
+                    ...(selectedConversation.cwd ? [['files', FolderTree, 'files.title', 'files.hide'] as const] : []),
+                    ['terminal', SquareTerminal, 'live.sideTerminal', 'terminal.hide'],
+                  ] as const).map(([kind, Icon, label, hide]) => (
+                    <Button key={kind} size="icon" variant="ghost" aria-pressed={side === kind} aria-label={t(label)} title={t(side === kind ? hide : label)}
+                      className={side === kind ? 'bg-panel2 text-fg' : undefined} onClick={() => setSide(side === kind ? '' : kind)}>
+                      <Icon className="h-3.5 w-3.5" />
+                    </Button>
+                  ))}
+                  {selectedHostOnline && selectedConversation.status !== 'closed' && (
+                    <Button size="icon" variant="ghost" aria-label={t('live.stop')} title={t('live.stop')} onClick={() => void stopConversation(selectedConversation)}>
+                      <Power className="h-3.5 w-3.5" />
+                    </Button>
+                  )}
+                </>
+              }
+            />
+          </div>
         ) : (
           <div className="flex h-full flex-1 flex-col items-center justify-center gap-2 text-muted">
             <MessageSquare className="h-7 w-7 opacity-30" />
             <p className="text-base">{t('live.selectConversation')}</p>
           </div>
         )}
+        {side && (
+          <div ref={sideRef} style={sideWidth[side] ? { width: sideWidth[side] } : undefined}
+            // A remembered width gives way in a smaller window instead of running off it.
+            className={cn('flex min-w-[280px] grow @[40rem]/section:grow-0', !sideWidth[side] && (sideTerminal ? 'w-1/2' : 'w-[55%]'))}>
+            <ResizeHandle edge="left" className="hidden @[40rem]/section:block" label={t('live.resizeSide')}
+              measure={() => sideRef.current?.getBoundingClientRect().width ?? 0} onResize={resizeSide} />
+            <div className="min-w-0 flex-1">
+              {side === 'files' ? (
+                <FilesPanel key={selected} source={selectedTerminalId ? 'terminal-sessions' : 'conversations'} id={selectedTerminalId || selected}
+                  cwd={shownFolder ?? ''} onHide={() => setSide('')} />
+              ) : !selectedConversation ? null : sideTerminal ? (
+                // The conversation's folder on its machine; a direct terminal in
+                // the same place is the same shell.
+                <TerminalPanel
+                  key={selectedConversation.id}
+                  workspaceId={workspaceId}
+                  machineId={selectedConversation.machineId}
+                  cwd={selectedConversation.cwd ?? ''}
+                  fill
+                  onTerminal={() => void refetchTerminals()}
+                  onHide={() => setSide('')}
+                />
+              ) : (
+                <ChangesPanel key={selectedConversation.id} conversationId={selectedConversation.id} onHide={() => setSide('')} />
+              )}
+            </div>
+          </div>
+        )}
       </section>
+      </div>
 
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
         <DialogContent
@@ -772,18 +1049,17 @@ function WorkspaceConversations() {
                 <Input value={title} onChange={(event) => setTitle(event.target.value)} placeholder={t('live.hostName')} />
               </>
             )}
-            <button
+            <Button
+              className="w-full justify-start bg-panel px-2 text-left text-sm font-normal"
               type="button"
               disabled={!selectedMachine}
               onClick={() => void chooseFolder()}
-              className="rounded-md border border-line2 bg-panel px-2 py-1.5 text-left text-sm text-fg"
             >
-              {cwd || t('live.chooseFolder')}
-            </button>
+              <span className="truncate">{cwd || t('live.chooseFolder')}</span>
+            </Button>
             {createKind === 'conversation' && (
               <label className="flex items-start gap-2 text-sm text-fg">
-                <input type="checkbox" className="mt-0.5" checked={isolated} disabled={creating}
-                  onChange={event => setIsolated(event.target.checked)} />
+                <Checkbox className="mt-0.5" checked={isolated} disabled={creating} onChange={setIsolated} />
                 <span>{t('live.worktree')}<span className="mt-1 block text-muted">{t('live.worktreeHint')}</span></span>
               </label>
             )}
@@ -810,24 +1086,28 @@ function WorkspaceConversations() {
         <DialogContent title={t('live.chooseFolder')} description={folder?.path || t('live.selectFolder')}>
           <div className="flex max-h-[380px] flex-col gap-1 overflow-y-auto">
             {folder?.parent && (
-              <button
+              <Button
+                size="sm"
+                variant="ghost"
+                className="shrink-0 justify-start px-2 text-sm font-normal"
                 type="button"
                 onClick={() => void openFolder(folder.parent)}
-                className="rounded px-2 py-1.5 text-left text-sm text-muted hover:bg-panel2"
               >
                 .. {t('live.parentFolder')}
-              </button>
+              </Button>
             )}
             {(!folder || folder.path === '') &&
               (folder?.roots ?? []).map((entry) => (
-                <button
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="shrink-0 justify-start px-2 text-sm font-normal text-fg"
                   key={entry.path}
                   type="button"
                   onClick={() => void openFolder(entry.path)}
-                  className="rounded px-2 py-1.5 text-left text-sm hover:bg-panel2"
                 >
                   {entry.name} · {entry.path}
-                </button>
+                </Button>
               ))}
             {folderLoading && <p className="px-2 py-2 text-xs text-muted">{t('common.loading')}</p>}
             {!folderLoading && actionError && (
@@ -842,15 +1122,17 @@ function WorkspaceConversations() {
             )}
             {!folderLoading &&
               folder?.entries.map((entry) => (
-                <button
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="shrink-0 justify-between px-2 text-sm font-normal text-fg"
                   key={entry.path}
                   type="button"
                   onClick={() => void openFolder(entry.path)}
-                  className="flex items-center justify-between rounded px-2 py-1.5 text-left text-sm hover:bg-panel2"
                 >
                   <span>{entry.name}</span>
                   <span className="text-xs text-muted">{t('live.openFolder')}</span>
-                </button>
+                </Button>
               ))}
           </div>
           <div className="mt-2 flex justify-end gap-2">

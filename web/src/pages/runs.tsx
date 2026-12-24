@@ -6,10 +6,13 @@ import { ArrowUpRight, Plus, TerminalSquare, Zap } from 'lucide-react'
 import { api, type Run } from '../lib/api'
 import { runTitle, useAutomationName } from '../lib/run'
 import { useWorkspace } from '../lib/workspace'
-import { age, cn, refId } from '../lib/utils'
+import { age, refId } from '../lib/utils'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { Dialog, DialogContent, DialogTrigger } from '../components/ui/dialog'
+import { Badge } from '../components/ui/badge'
+import { Segmented } from '../components/ui/segmented'
+import { Table, TableBody, TableCell, TableFrame, TableHead, TableHeader, TableRow } from '../components/ui/table'
 import { RetryChip, StatusBadge } from '../components/status'
 import { usePagedList } from '../lib/use-paged'
 import { RunTabs } from '../components/page-tabs'
@@ -127,37 +130,26 @@ export default function RunsPage() {
       </div>
 
       <div className="mt-4 flex items-center gap-1 border-b border-line pb-2">
-        {FILTERS.map((f) => (
-          <button
-            key={f.key}
-            onClick={() => setFilter(f.key)}
-            className={cn(
-              'rounded-md px-2.5 py-1 text-sm transition-colors',
-              filter === f.key ? 'bg-panel2 text-fg' : 'text-muted hover:text-fg',
-            )}
-          >
-            {t(f.labelKey)}
-          </button>
-        ))}
+        <Segmented value={filter} onChange={setFilter} options={FILTERS.map((f) => ({ value: f.key, label: t(f.labelKey) }))} />
         <span className="ml-auto text-sm text-muted">{t('runs.count', { count: hasMore ? `${runs.length}+` : runs.length })}</span>
       </div>
 
       {error && <p className="mt-4 text-sm text-err">{String(error.message)}</p>}
       {isLoading && <p className="mt-6 text-sm text-muted">{t('common.loading')}</p>}
 
-      <div className="mt-2 overflow-hidden rounded-lg border border-line">
-        <table className="w-full table-fixed border-collapse text-left">
-          <thead>
-            <tr className="bg-panel/80 text-xs uppercase tracking-wider text-dim">
-              <th className="w-[110px] px-3 py-2 font-medium">{t('common.status')}</th>
-              <th className="px-3 py-2 font-medium">{t('common.source')}</th>
-              <th className="w-[150px] px-3 py-2 font-medium">{t('runs.colRepo')}</th>
-              <th className="w-[170px] px-3 py-2 font-medium">{t('common.agent')}</th>
-              <th className="w-[120px] px-3 py-2 font-medium">{t('runs.colMachine')}</th>
-              <th className="w-[70px] px-3 py-2 text-right font-medium">{t('runs.colAge')}</th>
-            </tr>
-          </thead>
-          <tbody>
+      <TableFrame className="mt-2">
+        <Table className="min-w-[760px]">
+          <TableHeader>
+            <TableRow>
+              <TableHead className="w-[110px]">{t('common.status')}</TableHead>
+              <TableHead>{t('common.source')}</TableHead>
+              <TableHead className="w-[150px]">{t('runs.colRepo')}</TableHead>
+              <TableHead className="w-[170px]">{t('common.agent')}</TableHead>
+              <TableHead className="w-[120px]">{t('runs.colMachine')}</TableHead>
+              <TableHead className="w-[70px] text-right">{t('runs.colAge')}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {runs.map((run) => (
               <Row
                 key={run.id}
@@ -167,8 +159,8 @@ export default function RunsPage() {
                 onOpen={() => navigate(`/runs/${run.id}`)}
               />
             ))}
-          </tbody>
-        </table>
+          </TableBody>
+        </Table>
         {!isLoading && runs.length === 0 && (
           <div className="flex flex-col items-center justify-center gap-2 py-16 text-muted">
             <TerminalSquare className="h-6 w-6 opacity-40" />
@@ -176,7 +168,7 @@ export default function RunsPage() {
             <p className="text-xs">{t('runs.emptyHint')}</p>
           </div>
         )}
-      </div>
+      </TableFrame>
       {hasMore && (
         <div className="mt-3 flex justify-center">
           <Button size="sm" onClick={loadMore} disabled={loadingMore}>
@@ -202,20 +194,20 @@ function Row({
   const { t } = useI18n()
   const title = runTitle(run)
   return (
-    <tr
+    <TableRow
       onClick={onOpen}
-      className="cursor-pointer border-t border-line text-base transition-colors hover:bg-panel2/50"
+      className="cursor-pointer transition-colors"
     >
-      <td className="px-3 py-2">
+      <TableCell>
         <StatusBadge status={run.status} />
         <RetryChip run={run} className="ml-1.5" />
         {run.attention && (
-          <span className="ml-1.5 rounded bg-warn/15 px-1 text-xs text-warn">{t(`attention.${run.attention.reason}`)}</span>
+          <Badge variant="warn" className="ml-1.5">{t(`attention.${run.attention.reason}`)}</Badge>
         )}
-      </td>
-      <td className="px-3 py-2">
+      </TableCell>
+      <TableCell>
         <div className="flex min-w-0 items-center gap-2" title={`${run.work.provider}:${run.work.id}`}>
-          <SourceName source={sourceOf(run.work)} className="shrink-0 rounded bg-panel2 px-1.5 py-0.5 text-xs text-muted" />
+          <Badge><SourceName source={sourceOf(run.work)} /></Badge>
           {run.work.url ? (
             <a
               href={run.work.url}
@@ -237,18 +229,18 @@ function Row({
             <span className="truncate">{automation}</span>
           </p>
         )}
-      </td>
-      <td className="truncate px-3 py-2 text-muted" title={run.repo}>
+      </TableCell>
+      <TableCell className="truncate text-muted" title={run.repo}>
         {run.repo ? shortRepo(run.repo) : '—'}
-      </td>
-      <td className="truncate px-3 py-2 text-muted" title={run.agentId}>
+      </TableCell>
+      <TableCell className="truncate text-muted" title={run.agentId}>
         {run.agentId ? <AgentName id={run.agentId} /> : '—'}
-      </td>
-      <td className="truncate px-3 py-2 text-muted" title={run.machineId}>
+      </TableCell>
+      <TableCell className="truncate text-muted" title={run.machineId}>
         {machineName || (run.machineId ? refId(run.machineId, 8) : '—')}
-      </td>
-      <td className="px-3 py-2 text-right text-sm text-muted">{age(run.createdAt)}</td>
-    </tr>
+      </TableCell>
+      <TableCell className="text-right text-sm text-muted">{age(run.createdAt)}</TableCell>
+    </TableRow>
   )
 }
 

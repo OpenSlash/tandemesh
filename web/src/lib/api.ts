@@ -69,6 +69,8 @@ export interface AttentionItem extends Attention {
   automationId?: string
   title: string
   owner?: string
+  /** Set when a guest started the run. */
+  guestName?: string
   count?: number
   /** Set for terminal items, which are answered in the terminal itself. */
   terminalId?: string
@@ -82,6 +84,8 @@ export interface Run {
   automationId?: string
   workspaceId?: string
   createdBy?: string
+  /** Set when a guest started the run. */
+  guestName?: string
   id: string
   work: WorkRef
   snapshot?: { title?: string }
@@ -405,6 +409,8 @@ export interface SessionMessage {
   role: string
   kind: string
   text: string
+  /** Pairs a tool with its result; missing on older messages. */
+  toolCallId?: string
   ts: number
 }
 
@@ -422,6 +428,8 @@ export interface TerminalSession {
   machineId?: string
   shell: string
   cwd?: string
+  /** What a person called it; without one it is named automatically. */
+  name?: string
   cols: number
   rows: number
   status: string
@@ -524,6 +532,8 @@ export interface Workspace {
   workdir?: string
   /** Read by every agent working in the workspace; mentions are <@agentId>. */
   instructions?: string
+  /** Set while its agents run inside a sandbox: the sites they may reach besides their model. */
+  isolation?: { domains: string[] }
   createdAt: string
   /** When the workspace was stopped; absent while open. */
   disabledAt?: string
@@ -739,6 +749,12 @@ export interface RuntimeStatus {
   error?: string
   /** Whether interrupted runs can resume this agent's session; absent when not probed. */
   loadSession?: boolean
+  /** Whether its CLI says it is signed in; absent when it cannot tell. */
+  signedIn?: boolean
+  /** Whether it can run inside a sandbox here; absent from machines too old to know. */
+  canIsolate?: boolean
+  /** Why it cannot. */
+  isolationError?: string
 }
 
 export interface MachineJob {
@@ -1264,6 +1280,22 @@ export interface ResourceBinding {
   updatedAt: string
 }
 
+/** A viewer reads; a collaborator also has agents work on tasks. */
+export type GuestRole = 'viewer' | 'collaborator'
+
+/** Someone invited to one workspace; joined once joinedAt is set. */
+export interface Guest {
+  id: string
+  name: string
+  role: GuestRole
+  inviteExpiresAt: string
+  expiresAt: string
+  deviceName?: string
+  joinedAt?: string
+  lastUsedAt?: string
+  revokedAt?: string
+}
+
 export interface MobileHost {
   url: string
   host: string
@@ -1318,10 +1350,10 @@ export const api = {
     const query = file ? `?file=${encodeURIComponent(file)}` : ''
     return request<FolderChanges>(`/api/v1/${source}/${encodeURIComponent(id)}/changes${query}`, { signal })
   },
-  conversationFiles: (id: string, path: string) =>
-    request<FileFolder>(`/api/v1/conversations/${encodeURIComponent(id)}/files?path=${encodeURIComponent(path)}`),
-  conversationFile: (id: string, path: string) =>
-    request<FileText>(`/api/v1/conversations/${encodeURIComponent(id)}/files/content?path=${encodeURIComponent(path)}`),
+  folderFiles: (source: ChangesSource, id: string, path: string) =>
+    request<FileFolder>(`/api/v1/${source}/${encodeURIComponent(id)}/files?path=${encodeURIComponent(path)}`),
+  folderFile: (source: ChangesSource, id: string, path: string) =>
+    request<FileText>(`/api/v1/${source}/${encodeURIComponent(id)}/files/content?path=${encodeURIComponent(path)}`),
   runDiff: (runId: string) => request<{ runId: string; diff: string; truncated: boolean }>(`/api/v1/runs/${runId}/diff`),
   runTranscript: (id: string, before?: number) =>
     request<{ items: { kind: string; text: string; tsMs: number; seq: number }[]; runId: string }>(`/api/v1/runs/${id}/transcript?limit=500${before ? `&before=${before}` : ''}`),
@@ -1601,9 +1633,11 @@ export const api = {
     request<GitJob>(`/api/v1/sessions/${id}/git/jobs/${jobId}`),
   listTerminalSessions: (workspace: string) =>
     request<{ items: TerminalSession[] }>(`/api/v1/terminal-sessions?workspace=${encodeURIComponent(workspace)}`),
-  createTerminalSession: (body: { workspaceId: string; agentSessionId?: string; machineId?: string; shell?: string; cwd?: string; cols?: number; rows?: number }) =>
+  createTerminalSession: (body: { workspaceId: string; agentSessionId?: string; machineId?: string; shell?: string; cwd?: string; name?: string; cols?: number; rows?: number }) =>
     request<TerminalSession>('/api/v1/terminal-sessions', { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(body) }),
   terminalSession: (id: string) => request<TerminalSession>(`/api/v1/terminal-sessions/${id}`),
+  renameTerminal: (id: string, name: string) =>
+    request<TerminalSession>(`/api/v1/terminal-sessions/${id}`, { method: 'PATCH', headers: JSON_HEADERS, body: JSON.stringify({ name }) }),
   terminalInput: (id: string, data: string) =>
     request<void>(`/api/v1/terminal-sessions/${id}/input`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ data }) }),
   terminalOutput: (id: string, after: number) =>
@@ -1687,12 +1721,21 @@ export const api = {
   workspaceContents: (id: string) => request<WorkspaceContents>(`/api/v1/workspaces/${id}/contents`),
   deleteWorkspace: (id: string, name: string) =>
     request<void>(`/api/v1/workspaces/${id}?confirm=${encodeURIComponent(name)}`, { method: 'DELETE' }),
-  updateWorkspace: (id: string, body: { name?: string; workdir?: string; instructions?: string }) =>
+  updateWorkspace: (id: string, body: { name?: string; workdir?: string; instructions?: string; isolation?: { enabled: boolean; domains: string[] } }) =>
     request<Workspace>(`/api/v1/workspaces/${id}`, {
       method: 'PATCH',
       headers: JSON_HEADERS,
       body: JSON.stringify(body),
     }),
+  guests: (workspace: string) => request<List<Guest>>(`/api/v1/workspaces/${workspace}/guests`),
+  inviteGuest: (workspace: string, body: { name: string; role: GuestRole; expiresInDays: number }) =>
+    request<{ guest: Guest; invite: string; hosts?: MobileHost[] | null }>(`/api/v1/workspaces/${workspace}/guests`, {
+      method: 'POST',
+      headers: JSON_HEADERS,
+      body: JSON.stringify(body),
+    }),
+  revokeGuest: (workspace: string, guest: string) =>
+    request<void>(`/api/v1/workspaces/${workspace}/guests/${guest}`, { method: 'DELETE' }),
   createWorkspace: (body: { name: string; slug?: string }) =>
     request<Workspace>('/api/v1/workspaces', {
       method: 'POST',
@@ -1852,6 +1895,8 @@ export const api = {
     }),
   conversation: (id: string) =>
     request<{ conversation: Conversation; messages: ConversationMessage[] }>(`/api/v1/conversations/${encodeURIComponent(id)}`),
+  renameConversation: (id: string, title: string) =>
+    request<Conversation>(`/api/v1/conversations/${encodeURIComponent(id)}`, { method: 'PATCH', headers: JSON_HEADERS, body: JSON.stringify({ title }) }),
   closeConversation: (id: string, hard = false) =>
     request<void>(`/api/v1/conversations/${encodeURIComponent(id)}${hard ? '?hard=1' : ''}`, { method: 'DELETE' }),
   resumeConversation: (id: string) =>

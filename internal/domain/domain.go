@@ -130,7 +130,9 @@ type Run struct {
 	AgentEnv         map[string]string `json:"agentEnv,omitempty"`
 	// CreatedBy is the person who started the run; automation runs leave it
 	// empty and answer to the automation's creator.
-	CreatedBy string     `json:"createdBy,omitempty"`
+	CreatedBy string `json:"createdBy,omitempty"`
+	// GuestName is set, for display, when a guest started the run.
+	GuestName string     `json:"guestName,omitempty"`
 	Attention *Attention `json:"attention,omitempty"`
 	// DiffStat sums up the code the run changed, when it reported a diff.
 	// Only a task's run list fills it in.
@@ -235,6 +237,17 @@ type RuntimeStatus struct {
 	// LoadSession is whether the agent declared it can continue an earlier
 	// session, so interrupted runs resume; absent when not probed.
 	LoadSession *bool `json:"loadSession,omitempty"`
+	// SignedIn is whether the agent's CLI says it is signed in; absent when
+	// the CLI cannot tell.
+	SignedIn *bool `json:"signedIn,omitempty"`
+	// CanIsolate is whether the host can run this backend inside a sandbox,
+	// and IsolationError why not; absent from hosts too old to know.
+	CanIsolate     *bool  `json:"canIsolate,omitempty"`
+	IsolationError string `json:"isolationError,omitempty"`
+	// CanIsolateGuest is whether it can do so for a guest's run, and
+	// GuestError why not.
+	CanIsolateGuest *bool  `json:"canIsolateGuest,omitempty"`
+	GuestError      string `json:"guestError,omitempty"`
 }
 
 // Machine job kinds. Jobs are queued by the plane and executed by the host.
@@ -820,6 +833,17 @@ type TaskInbox struct {
 	UpdatedAt time.Time  `json:"updatedAt"`
 }
 
+// Isolation is what an isolated run may use besides its own folder, its
+// agent and the agent's model.
+type Isolation struct {
+	// Domains are more sites it may reach, as "host", "*.host" or either
+	// with a port.
+	Domains []string `json:"domains"`
+	// Guest: a guest started the run, or the conversation it goes on in, so
+	// nothing of the owner's own may come along.
+	Guest bool `json:"guest,omitempty"`
+}
+
 // Workspace partitions the local workspace list into projects.
 type Workspace struct {
 	ID   string `json:"id"`
@@ -830,8 +854,11 @@ type Workspace struct {
 	Workdir string `json:"workdir,omitempty"`
 	// Instructions is plain text every agent working in the workspace reads,
 	// alone or in a group; who does what belongs in a group's charter.
-	Instructions string    `json:"instructions,omitempty"`
-	CreatedAt    time.Time `json:"createdAt"`
+	Instructions string `json:"instructions,omitempty"`
+	// Isolation keeps its agents' runs inside a sandbox; nil runs them as
+	// the machine's user.
+	Isolation *Isolation `json:"isolation,omitempty"`
+	CreatedAt time.Time  `json:"createdAt"`
 	// DisabledAt is when the workspace was stopped: hidden, with syncing and
 	// automations paused, until it is restored or deleted for good.
 	DisabledAt *time.Time `json:"disabledAt,omitempty"`
@@ -1244,13 +1271,16 @@ type AgentSession struct {
 
 // SessionMessage is one durable message in an agent conversation.
 type SessionMessage struct {
-	ID        string    `json:"id"`
-	SessionID string    `json:"sessionId"`
-	RunID     string    `json:"runId,omitempty"`
-	Role      string    `json:"role"`
-	Kind      string    `json:"kind"`
-	Text      string    `json:"text"`
-	CreatedAt time.Time `json:"createdAt"`
+	ID        string `json:"id"`
+	SessionID string `json:"sessionId"`
+	RunID     string `json:"runId,omitempty"`
+	Role      string `json:"role"`
+	Kind      string `json:"kind"`
+	Text      string `json:"text"`
+	// ToolCallID pairs a tool call with its result: calls made at once end
+	// in any order.
+	ToolCallID string    `json:"toolCallId,omitempty"`
+	CreatedAt  time.Time `json:"createdAt"`
 }
 
 // TerminalSession is a live pseudo-terminal attached to a workspace session.
@@ -1270,18 +1300,20 @@ type TerminalInput struct {
 }
 
 type TerminalSession struct {
-	ID             string     `json:"id"`
-	WorkspaceID    string     `json:"workspaceId"`
-	AgentSessionID string     `json:"agentSessionId,omitempty"`
-	MachineID      string     `json:"machineId,omitempty"`
-	Shell          string     `json:"shell"`
-	Cwd            string     `json:"cwd,omitempty"`
-	Cols           int        `json:"cols"`
-	Rows           int        `json:"rows"`
-	Status         string     `json:"status"`
-	ExitCode       *int       `json:"exitCode,omitempty"`
-	CreatedAt      time.Time  `json:"createdAt"`
-	LastSeenAt     *time.Time `json:"lastSeenAt,omitempty"`
+	ID             string `json:"id"`
+	WorkspaceID    string `json:"workspaceId"`
+	AgentSessionID string `json:"agentSessionId,omitempty"`
+	MachineID      string `json:"machineId,omitempty"`
+	Shell          string `json:"shell"`
+	Cwd            string `json:"cwd,omitempty"`
+	// Name is what a person called it; empty names it automatically.
+	Name       string     `json:"name,omitempty"`
+	Cols       int        `json:"cols"`
+	Rows       int        `json:"rows"`
+	Status     string     `json:"status"`
+	ExitCode   *int       `json:"exitCode,omitempty"`
+	CreatedAt  time.Time  `json:"createdAt"`
+	LastSeenAt *time.Time `json:"lastSeenAt,omitempty"`
 	// ProgramStatus is what programs in the terminal report about
 	// themselves (OSC 7501), one entry per record.
 	ProgramStatus []ProgramStatus `json:"programStatus,omitempty"`

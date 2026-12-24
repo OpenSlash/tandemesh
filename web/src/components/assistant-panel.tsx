@@ -7,9 +7,12 @@ import { useI18n } from '../lib/i18n'
 import { errorMessage } from '../lib/errors'
 import { isLocalHost } from '../lib/hosts'
 import { cn } from '../lib/utils'
-import { TranscriptBlocks, type TranscriptEntry } from './transcript'
+import { transcriptEntries, type TranscriptEntry } from '../lib/transcript'
+import { ConversationScroll } from './conversation-scroll'
+import { TranscriptBlocks } from './transcript'
 import { Composer } from './composer'
 import { MachineSelect, RuntimeSelect } from './host-select'
+import { Button } from './ui/button'
 
 /** The role that gives an agent the plane's own tools (internal/assistant). */
 export const ASSISTANT_ROLE = 'assistant'
@@ -53,26 +56,28 @@ export function AssistantPanel({ draft, onClose }: { draft?: { text: string }; o
         )}
         <div className="ml-auto flex items-center gap-1">
           {assistant && (
-            <button type="button" className="rounded p-1 text-muted hover:text-fg" title={t('assistant.newChat')} onClick={() => setNewChat((n) => n + 1)}>
+            <Button size="icon-xs" variant="ghost" type="button" title={t('assistant.newChat')} aria-label={t('assistant.newChat')} onClick={() => setNewChat((n) => n + 1)}>
               <SquarePen className="h-3.5 w-3.5" />
-            </button>
+            </Button>
           )}
           {assistant && (
-            <button
+            <Button
+              size="icon-xs"
+              variant="ghost"
               type="button"
-              className="rounded p-1 text-muted hover:text-fg"
               title={t('assistant.openPage')}
+              aria-label={t('assistant.openPage')}
               onClick={() => {
                 navigate(current ? `/assistant?session=${encodeURIComponent(current)}` : '/assistant')
                 onClose()
               }}
             >
               <Maximize2 className="h-3.5 w-3.5" />
-            </button>
+            </Button>
           )}
-          <button type="button" className="rounded p-1 text-muted hover:text-fg" title={t('assistant.close')} onClick={onClose}>
+          <Button size="icon-xs" variant="ghost" type="button" title={t('assistant.close')} aria-label={t('assistant.close')} onClick={onClose}>
             <X className="h-3.5 w-3.5" />
-          </button>
+          </Button>
         </div>
       </div>
       {assistantQuery.isLoading || machines.isLoading ? (
@@ -167,19 +172,20 @@ export function AssistantSetup({ current, machines, onDone }: { current?: Agent;
           <div className="flex items-center justify-end gap-2">
             {save.error && <span className="mr-auto text-xs text-err">{errorMessage(save.error)}</span>}
             {current && (
-              <button type="button" className="h-7 rounded-md px-3 text-sm text-muted hover:text-fg" onClick={onDone}>
+              <Button size="sm" variant="ghost" type="button" onClick={onDone}>
                 {t('assistant.cancel')}
-              </button>
+              </Button>
             )}
-            <button
+            <Button
+              size="sm"
+              variant="primary"
               type="button"
               disabled={!runtime || save.isPending}
               onClick={() => save.mutate()}
-              className="inline-flex h-7 items-center gap-1.5 rounded-md bg-accent px-3 text-sm text-white disabled:opacity-50"
             >
               {save.isPending && <Loader2 className="h-3 w-3 animate-spin" />}
               {current ? t('assistant.save') : t('assistant.start')}
-            </button>
+            </Button>
           </div>
         </>
       )}
@@ -304,12 +310,6 @@ export function AssistantChat({
   }, [newChatRequests]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const items = transcriptOf(messages.data?.messages ?? [])
-  const endRef = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    // Braces matter: scrollIntoView returns a promise in current browsers,
-    // and React would call whatever the effect returns as its cleanup.
-    endRef.current?.scrollIntoView({ block: 'end' })
-  }, [items.length, running])
 
   const submit = () => {
     const prompt = draft.trim()
@@ -318,7 +318,7 @@ export function AssistantChat({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3">
+      <ConversationScroll key={session?.id ?? ''} className="px-3 py-3" sent={items.findLast((item) => item.role === 'user')?.id}>
         {items.length === 0 && !running && (
           <div className="space-y-2 pt-6 text-sm text-muted">
             <p>{t('assistant.empty')}</p>
@@ -334,14 +334,13 @@ export function AssistantChat({
             ))}
           </div>
         )}
-        {items.length > 0 && <TranscriptBlocks messages={items} agentName={agent.name} busy={running} lastAssistantIndex={items.length - 1} />}
+        {items.length > 0 && <TranscriptBlocks messages={items} agentName={agent.name} busy={running} />}
         {running && (
-          <div className="flex items-center gap-1.5 text-xs text-muted">
+          <div className="mt-3 flex items-center gap-1.5 text-xs text-muted">
             <Loader2 className="h-3 w-3 animate-spin" /> {t('assistant.working')}
           </div>
         )}
-        <div ref={endRef} />
-      </div>
+      </ConversationScroll>
       <div className="shrink-0 border-t border-line p-2">
         {send.error && <p className="px-1 pb-1 text-xs text-err">{errorMessage(send.error)}</p>}
         <Composer
@@ -360,25 +359,7 @@ export function AssistantChat({
   )
 }
 
-// Streamed pieces of one reply or thought, merged into one entry.
-const STREAMED = new Set(['message.chunk', 'thought'])
-
-/**
- * The assistant's run messages as the transcript every chat renders, direct
- * conversations and agent sessions alike: streamed pieces joined, thoughts as
- * thinking, and the run's bookkeeping left out.
- */
+/** The assistant's run messages without the run's own bookkeeping. */
 function transcriptOf(messages: SessionMessage[]): TranscriptEntry[] {
-  const out: TranscriptEntry[] = []
-  messages.forEach((m, i) => {
-    if (m.kind === 'status' || !m.text.trim()) return
-    const previous = out[out.length - 1]
-    const kind = m.kind === 'thought' ? 'thinking' : m.kind
-    if (STREAMED.has(m.kind) && previous && previous.runId === m.runId && previous.kind === kind && previous.role === m.role) {
-      previous.text += m.text
-      return
-    }
-    out.push({ id: m.id ?? `${m.runId}-${i}`, role: m.role === 'user' ? 'user' : 'assistant', kind, text: m.text, runId: m.runId })
-  })
-  return out
+  return transcriptEntries(messages).filter((entry) => entry.kind !== 'status' && entry.text.trim())
 }

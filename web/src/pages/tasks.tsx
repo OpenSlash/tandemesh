@@ -22,6 +22,9 @@ import { PendingDecision } from '../components/task-execution-panel'
 import { Picker, Select } from '../components/ui/select'
 import { Textarea } from '../components/ui/textarea'
 import { Drawer } from '../components/ui/drawer'
+import { Segmented } from '../components/ui/segmented'
+import { Badge } from '../components/ui/badge'
+import { Table, TableBody, TableCell, TableFrame, TableHead, TableHeader, TableRow } from '../components/ui/table'
 import { TaskReview } from '../components/task-review'
 import { TaskCommentBox } from '../components/task-comment-box'
 import { FirstRunGuide } from '../components/first-run-guide'
@@ -295,24 +298,29 @@ export default function TasksPage() {
           />
           {activeView && (
             <>
-              <button
+              <Button
+                size="icon"
+                variant="ghost"
                 title={t('tasks.renameView')}
+                aria-label={t('tasks.renameView')}
                 onClick={() => {
                   const current = views.find((v) => v.id === activeView)
                   setRenameName(current?.name ?? '')
                   setRenameOpen(true)
                 }}
-                className="text-muted hover:text-fg"
               >
                 <Pencil className="h-3.5 w-3.5" />
-              </button>
-              <button
+              </Button>
+              <Button
+                size="icon"
+                variant="ghost"
                 title={t('tasks.deleteView')}
+                aria-label={t('tasks.deleteView')}
                 onClick={() => deleteView.mutate()}
-                className="text-muted hover:text-err"
+                className="hover:text-err"
               >
                 <Trash2 className="h-3.5 w-3.5" />
-              </button>
+              </Button>
             </>
           )}
           <Dialog open={renameOpen} onOpenChange={setRenameOpen}>
@@ -448,56 +456,23 @@ export default function TasksPage() {
               </optgroup>
             )}
           </Select>
-          <div className="flex items-center gap-1 rounded-md border border-line bg-panel/60 p-0.5">
-            {EXECUTION_CHIPS.map((state) => (
-              <button
-                key={state}
-                aria-pressed={execution === state}
-                onClick={() => setExecution(execution === state ? '' : state)}
-                className={cn('rounded px-2 py-1 text-sm', execution === state ? 'bg-panel2 text-fg' : 'text-muted hover:text-fg')}
-              >
-                {t(`execution.${state}`)}
-              </button>
-            ))}
-          </div>
+          <Segmented
+            clearable
+            value={execution}
+            onChange={setExecution}
+            options={EXECUTION_CHIPS.map((state) => ({ value: state, label: t(`execution.${state}`) }))}
+          />
           {view === 'list' && (
-            <div className="flex items-center gap-1 rounded-md border border-line bg-panel/60 p-0.5">
-              {TABS.map((tab) => (
-                <button
-                  key={tab.value}
-                  onClick={() => setStatus(tab.value)}
-                  className={cn(
-                    'rounded px-2 py-1 text-sm',
-                    status === tab.value ? 'bg-panel2 text-fg' : 'text-muted hover:text-fg',
-                  )}
-                >
-                  {t(tab.labelKey)}
-                </button>
-              ))}
-            </div>
+            <Segmented value={status} onChange={setStatus} options={TABS.map((tab) => ({ value: tab.value, label: t(tab.labelKey) }))} />
           )}
-          <div className="flex items-center gap-1 rounded-md border border-line bg-panel/60 p-0.5">
-            <button
-              onClick={() => setView('list')}
-              className={cn(
-                'rounded px-1.5 py-1',
-                view === 'list' ? 'bg-panel2 text-fg' : 'text-muted hover:text-fg',
-              )}
-              title={t('tasks.tabList')}
-            >
-              <LayoutList className="h-3.5 w-3.5" />
-            </button>
-            <button
-              onClick={() => setView('board')}
-              className={cn(
-                'rounded px-1.5 py-1',
-                view === 'board' ? 'bg-panel2 text-fg' : 'text-muted hover:text-fg',
-              )}
-              title={t('tasks.tabBoard')}
-            >
-              <Columns3 className="h-3.5 w-3.5" />
-            </button>
-          </div>
+          <Segmented
+            value={view}
+            onChange={setView}
+            options={[
+              { value: 'list', title: t('tasks.tabList'), label: <LayoutList className="h-3.5 w-3.5" /> },
+              { value: 'board', title: t('tasks.tabBoard'), label: <Columns3 className="h-3.5 w-3.5" /> },
+            ]}
+          />
           {view === 'list' && (
             <ColumnChooser
               columns={LIST_COLUMNS.map((key) => ({ key, label: t(COLUMN_LABEL[key]) }))}
@@ -550,11 +525,11 @@ export default function TasksPage() {
           })}
         </div>
       ) : (
-        <div className="mt-4 overflow-x-auto rounded-lg border border-line">
+        <TableFrame className="mt-4">
           {/* Fixed layout so a long title truncates instead of squeezing the other columns. */}
           {/* In a narrow window each row folds into the title, with its execution, and a line of the rest. */}
-          <table
-            className="w-full min-w-(--table-min) table-fixed text-left narrow:block narrow:min-w-0"
+          <Table
+            className="min-w-(--table-min) narrow:block narrow:min-w-0"
             style={{ '--table-min': `${340 + columns.reduce((sum, key) => sum + COLUMN_WIDTH[key], 0)}px` } as CSSProperties}
           >
             <colgroup className="narrow:hidden">
@@ -563,18 +538,18 @@ export default function TasksPage() {
                 <col key={key} style={{ width: COLUMN_WIDTH[key] }} />
               ))}
             </colgroup>
-            <thead className="narrow:hidden">
-              <tr className="bg-panel/80 text-xs uppercase tracking-wider text-dim">
-                <th className="px-3 py-2 font-medium">{t('tasks.colTask')}</th>
+            <TableHeader className="narrow:hidden">
+              <TableRow>
+                <TableHead>{t('tasks.colTask')}</TableHead>
                 {columns.map((key) => (
-                  <th key={key} className="truncate px-3 py-2 font-medium">{t(COLUMN_LABEL[key])}</th>
+                  <TableHead key={key}>{t(COLUMN_LABEL[key])}</TableHead>
                 ))}
-              </tr>
-            </thead>
-            <tbody className="narrow:block">
+              </TableRow>
+            </TableHeader>
+            <TableBody className="narrow:block">
               {rows.map((task) => (
-                <tr key={task.id} className="border-t border-line text-base hover:bg-panel/40 narrow:flex narrow:flex-wrap narrow:items-center narrow:gap-x-3 narrow:gap-y-0.5 narrow:px-3 narrow:py-2.5 narrow:first:border-t-0 narrow:after:order-2 narrow:after:basis-full">
-                  <td className={cn('px-3 py-2 narrow:contents', parentOf(task) && 'pl-9')}>
+                <TableRow key={task.id} className="narrow:flex narrow:flex-wrap narrow:items-center narrow:gap-x-3 narrow:gap-y-0.5 narrow:px-3 narrow:py-2.5 narrow:first:border-t-0 narrow:after:order-2 narrow:after:basis-full">
+                  <TableCell className={cn('narrow:contents', parentOf(task) && 'pl-9')}>
                     <Link
                       to={`/tasks/${task.id}`}
                       className={cn('flex min-w-0 items-center gap-2 text-fg hover:text-accent2 narrow:flex-1', parentOf(task) && 'narrow:pl-6')}
@@ -602,18 +577,18 @@ export default function TasksPage() {
                         </button>
                       )}
                       {allScope && (
-                        <span className="ml-2 rounded bg-panel2 px-1 text-xs text-muted">
+                        <Badge className="ml-2 px-1 py-0">
                           {workspaces.find((w) => w.id === task.workspaceId)?.name ??
                             compactId(task.workspaceId, 8)}
-                        </span>
+                        </Badge>
                       )}
                     </div>
-                  </td>
+                  </TableCell>
                   {columns.map((key) => (
-                    <td
+                    <TableCell
                       key={key}
                       className={cn(
-                        'truncate px-3 py-2 text-sm text-muted narrow:max-w-full narrow:p-0 narrow:has-[[data-none]]:hidden',
+                        'truncate text-sm text-muted narrow:max-w-full narrow:p-0 narrow:has-[[data-none]]:hidden',
                         key === 'updated' && 'narrow:ml-auto',
                         key === 'execution' ? 'narrow:order-1 narrow:max-w-[50%]' : 'narrow:order-3',
                       )}
@@ -623,12 +598,12 @@ export default function TasksPage() {
                         <span className="mr-1 hidden text-dim narrow:inline">{t(COLUMN_LABEL[key])}</span>
                       )}
                       <TaskCell column={key} task={task} actorName={actorName} iterationName={iterationName} />
-                    </td>
+                    </TableCell>
                   ))}
-                </tr>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
           {!isLoading && items.length === 0 && (
             <div className="px-3 py-12 text-center">
               <p className="text-base text-muted">{t('tasks.empty')}</p>
@@ -638,7 +613,7 @@ export default function TasksPage() {
               </Link>
             </div>
           )}
-        </div>
+        </TableFrame>
       )}
       {hasMore && (
         <div className="mt-3 flex justify-center">
@@ -677,9 +652,9 @@ function TaskCell({
       return (
         <div className="flex flex-wrap gap-1">
           {task.labels.slice(0, 3).map((label) => (
-            <span key={label} className="rounded bg-accent/10 px-1.5 py-0.5 text-xs text-accent2">
+            <Badge key={label} variant="accent">
               {label}
-            </span>
+            </Badge>
           ))}
         </div>
       )
@@ -744,9 +719,9 @@ function TaskCard({ task, onDragStart, onOpen, actorName }: { task: Task; onDrag
         <TaskSourceIcon provider={task.provider} local={task.origin === 'local'} className="h-3 w-3" />
         {task.workType === 'pull_request' ? <PullRequestTag task={task} /> : <span className="truncate font-mono" title={task.workId}>{shortWorkId(task.workId)}</span>}
         {task.readyToClose && (
-          <span className="rounded bg-ok/15 px-1.5 py-0.5 text-xs text-ok">
+          <Badge variant="ok">
             {t('common.ready')}
-          </span>
+          </Badge>
         )}
         <span className="ml-auto">{t('runs.count', { count: task.runCount ?? 0 })}</span>
       </div>
@@ -754,9 +729,9 @@ function TaskCard({ task, onDragStart, onOpen, actorName }: { task: Task; onDrag
       {(task.labels ?? []).length > 0 && (
         <div className="mt-1.5 flex flex-wrap gap-1">
           {(task.labels ?? []).slice(0, 2).map((label) => (
-            <span key={label} className="rounded bg-accent/10 px-1.5 py-0.5 text-xs text-accent2">
+            <Badge key={label} variant="accent">
               {label}
-            </span>
+            </Badge>
           ))}
         </div>
       )}

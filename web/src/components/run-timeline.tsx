@@ -4,6 +4,8 @@ import type { RunEvent } from '../lib/api'
 import { mergeMessageChunks } from '../lib/events'
 import { useI18n, type TFunction, formatTime } from '../lib/i18n'
 import { cn } from '../lib/utils'
+import { planSteps, type PlanStep } from '../lib/transcript'
+import { PlanSteps } from './direct-activity'
 import { Markdown } from './markdown'
 import { clock, statusLabel } from './status'
 import { useSourceName } from './source'
@@ -19,6 +21,7 @@ interface Step {
 type Row =
   | { kind: 'say'; seq: number; ts: string; text: string }
   | { kind: 'steps'; seq: number; ts: string; steps: Step[] }
+  | { kind: 'plan'; seq: number; ts: string; steps: PlanStep[] }
   | { kind: 'event'; seq: number; ts: string; event: RunEvent }
 
 // The events worth a line; the rest is the machinery's own bookkeeping.
@@ -32,6 +35,7 @@ const BAD = new Set(['run.error', 'run.lease_expired', 'run.interrupted', 'run.r
 function rowsOf(events: RunEvent[]): Row[] {
   const rows: Row[] = []
   const tools = new Map<string, Step>()
+  let plan: Extract<Row, { kind: 'plan' }> | undefined
   const streamed = events.some((e) => e.type === 'agent.message' && e.payload?.chunk === true && e.payload?.role !== 'thought')
   const step = (ev: RunEvent, s: Step) => {
     const last = rows[rows.length - 1]
@@ -62,6 +66,14 @@ function rowsOf(events: RunEvent[]): Row[] {
         s.status = String(p.status ?? '')
         const output = String(p.output ?? '').trim()
         if (output && !output.startsWith('[{"type":"terminal"')) s.output = output
+        break
+      }
+      case 'agent.plan': {
+        const steps = planSteps(p)
+        if (!steps.length) break
+        // Each plan is whole and replaces the one before.
+        if (plan) plan.steps = steps
+        else rows.push((plan = { kind: 'plan', seq: ev.seq, ts: ev.ts, steps }))
         break
       }
       default:
@@ -103,6 +115,7 @@ export function RunTimeline({ events, live, machineName }: { events: RunEvent[];
           <div className="min-w-0 flex-1">
             {row.kind === 'say' && <Markdown>{row.text}</Markdown>}
             {row.kind === 'steps' && <Steps steps={row.steps} />}
+            {row.kind === 'plan' && <PlanSteps steps={row.steps} />}
             {row.kind === 'event' && (
               <p className={cn('break-words text-sm', BAD.has(row.event.type) ? 'text-err' : 'text-muted')}>
                 {eventText(row.event, t, machineName, sourceName)}

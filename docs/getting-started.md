@@ -20,12 +20,12 @@ After that the app updates itself.
 
 ## Choose where the plane runs
 
-The first launch asks **Where should the plane run?**
+The first launch offers two ways in:
 
-- **On this computer:** for personal use; works offline. Other machines can join over your LAN
-  or Tailscale.
-- **Remote plane:** a plane on a LAN server or in the cloud, for machines on other networks and
-  for teams. Enter its address and credential.
+- **Start on this computer:** for personal use; works offline. Other machines can join over your
+  LAN or Tailscale.
+- **Connect to a plane that is already running:** on a LAN server or in the cloud, for machines on
+  other networks and for teams. Enter its address and credential.
 
 You can change this later; see [Where the plane runs](plane.md).
 
@@ -39,12 +39,15 @@ Open **Machines** and select your computer. **Runtime support** lists the agent 
 - **Cannot start:** the CLI is there but exits at once; the reason is shown (for example a Node.js
   version that is too old).
 
-Most agents also need you to sign in once in their own CLI (for example run `claude` and log in).
+Most agents also need you to sign in once in their own CLI (for example `claude auth login` or
+`codex login`). Claude Code and Codex show **not signed in** here until you do; sign in, then
+choose **Check now**. Other CLIs do not say, so nothing is shown for them.
 
 ## Run a first task
 
 Until something has run, **Tasks** shows these steps, ticks off what is ready and offers the
-next one. Close it if you do not need it.
+next one. Signing in and connecting a platform can be skipped. Close it if you do not need it;
+**Settings → About → Show the first-run guide** brings it back.
 
 1. **Agents → New agent:** pick a runtime that is ready, give it a name and optional
    instructions.
@@ -83,6 +86,10 @@ show one; a saved view keeps the source and project too.
 
 The workspace menu at the top left chooses what the pages show: one workspace, or **All
 workspaces**. Automations and agent instructions belong to one workspace each.
+
+The button at the top left, or ⌘B (Ctrl+B on Windows), hides the sidebar to give the page more room.
+While it is hidden, a dot on the button says something waits in the Inbox.
+
 **Settings → Appearance** can list the workspaces in the sidebar instead, each folding open to its
 own pages.
 
@@ -162,7 +169,9 @@ branch and opens a **draft** pull request, linked on the task. The pull request 
 task and described by the group's summary, or by the one member's report when only one did the
 work. If a pull request for the branch is already open, it is linked as it is. You review and merge
 it; Tandemesh never merges. This needs `gh` signed in on that machine (`glab` for GitLab) and push access to the
-repository. A task with no repository works in the workspace's folder in place and is not published.
+repository. An issue started without naming a
+repository uses the one it was filed in, unless the workspace has a folder. A task with no repository
+works in the workspace's folder in place and is not published.
 
 A group works in that order unless you give it a **Flow** of its own on its page, drawn as a
 graph above its steps. Steps run from top to bottom:
@@ -221,11 +230,86 @@ machines stay, and an agent also used by another workspace moves there. Worktree
 machines are not removed. The default workspace and the last open one cannot be stopped, and a
 workspace with runs under way cannot be stopped or deleted.
 
+**Sharing a workspace (experimental).** Someone with their own Tandemesh can look into one of your workspaces
+without an account on your plane. In **Workspace settings → Guests**, choose **Invite someone**,
+say what they may do and how long access lasts, and pick the address they will use, then send them the link privately.
+In their desktop app they open the Workspace page, choose **Join a workspace** and paste it; the
+workspace then appears in their sidebar under **Shared with me**. The link works once, within
+7 days, and opening it in a browser does nothing.
+
+Guests see the workspace's tasks, comments, agent transcripts and code changes. With **View only**
+they cannot change anything. With **View and use agents** they can also have the workspace's agents
+work on tasks, and stop the runs they started:
+
+- The agent runs on your machine, so this needs Codex on a Mac, set up with an API key. A ChatGPT
+  sign-in is for one person and is not used for guests.
+- The run is always [isolated](#isolating-tasks-experimental), even when the workspace does not isolate
+  your own. It does not get your personal Codex instructions, skills or the agent's environment
+  variables.
+- The task needs a repository. One guest has one run at a time, and up to 20 in 24 hours.
+- Nothing is published for them: no comment, no push, no pull request. You see who started the run,
+  review it and publish it yourself.
+
+Know the risks before you invite someone:
+
+- Sharing is new, and may change or fail. Do not use it for confidential work yet.
+- Guests can read and copy everything in the workspace, including keys or passwords that appear in
+  transcripts or code. Invite only people you would show all of it to.
+- Guests who use agents spend your API credit, and the sandbox is experimental. Review what their
+  agents changed before you run it.
+- **Remove access** ends it at once and stops the agents they started, but cannot take back what was already seen.
+- Whoever opens the link first can use it. Send it privately, and remove an invitation you did not
+  mean to send.
+
+The other computer has to reach your plane:
+
+- **Tailscale**: they need the Tailscale app. If they use another Tailscale account, also share the
+  plane's device with them from the Tailscale admin console.
+- **A public address**: must be `https://`; see [Where the plane runs](plane.md).
+- **The local network**: works while you are both on it.
+
 An item belongs to whoever started the run, or for automation runs to whoever created the
 automation. Runs and automations created before this feature belong to everyone in the
 workspace.
 
 `GET /api/v1/attention` returns the same list for scripts.
+
+### Isolating tasks (experimental)
+
+**Workspace settings → Isolate tasks** runs a workspace's tasks inside a sandbox. It is off until you
+turn it on, and applies to tasks started afterwards. An isolated agent:
+
+- works in its own copy of the repository. Its commits and changes come back to the task's worktree
+  when it stops, and you review, push and open pull requests as usual. A task with no repository
+  works directly in the workspace's folder, where it can change files but not commit;
+- cannot read the rest of your home folder, such as SSH keys, other projects and Tandemesh's own
+  data, nor other volumes or programs listening on this computer;
+- reaches only its model and the sites you list, one per line. Add your package registry if the
+  repository's setup script or the task installs packages.
+
+The first isolated task on a machine downloads the sandbox,
+[sandbox-runtime](https://github.com/anthropics/sandbox-runtime), from npm.
+
+It needs a Mac with Node.js 22.12 or later and Codex signed in on that machine, with a ChatGPT
+account or an API key. The login stays outside the sandbox: agentd adds it to the agent's model
+requests, and to nothing else. A key set only in the agent's environment variables in Tandemesh is
+not enough, and neither is a ChatGPT login that Codex keeps in the system keychain. The agent gets
+your Codex model settings, global `AGENTS.md` and skills, but not your MCP servers or hooks. The settings page lists which machines are ready. A
+task that cannot be isolated fails and says why; it never runs without the sandbox instead.
+
+Know the limits before you rely on it:
+
+- It is new, and may change, fail or have gaps. Do not count on it against people you do not trust.
+- Tasks for other agents fail while it is on. The assistant, Direct conversations and terminals are
+  not isolated.
+- The agent never gets your Codex login, but commands it runs can use your model quota. It holds the
+  environment variables set for it and the task's code, and can send them to its model and any site
+  it may reach.
+- It does not ask before running commands, and has no MCP tools. In a repository it does not get
+  ignored files such as `.env`; in a workspace folder it reads everything there.
+- If you change the task's worktree while the agent works, its result is not merged: the task fails and
+  says where the result is kept. Copy files from there, but do not run git or programs in it.
+- Read the code it returns before you run it: that happens outside the sandbox.
 
 ### From the command line
 

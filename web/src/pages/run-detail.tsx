@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Check, Copy, Zap } from 'lucide-react'
+import { ArrowLeft, Zap } from 'lucide-react'
 import { api, type RunEvent } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { runTitle, useAutomationName } from '../lib/run'
 import { cn, refId } from '../lib/utils'
+import { CopyButton } from '../components/copy-button'
 import { Button } from '../components/ui/button'
 import { StatusBadge, clock, statusLabel } from '../components/status'
 import { AgentName } from '../components/agent-name'
@@ -19,7 +20,6 @@ export default function RunDetailPage() {
   const qc = useQueryClient()
   const navigate = useNavigate()
   const [events, setEvents] = useState<RunEvent[]>([])
-  const [copied, setCopied] = useState(false)
 
   const { data: run, error } = useQuery({
     queryKey: ['run', id],
@@ -141,18 +141,7 @@ export default function RunDetailPage() {
               <h2 className="mb-1 text-sm font-medium text-fg">{t('runs.result')}</h2>
               <Markdown>{result}</Markdown>
               <div className="mt-1 flex justify-end">
-                <button
-                  type="button"
-                  className="text-muted hover:text-fg"
-                  title={t('common.copy')}
-                  onClick={() => {
-                    void navigator.clipboard.writeText(result)
-                    setCopied(true)
-                    window.setTimeout(() => setCopied(false), 1200)
-                  }}
-                >
-                  {copied ? <Check className="h-3.5 w-3.5 text-ok" /> : <Copy className="h-3.5 w-3.5" />}
-                </button>
+                <CopyButton text={result} title={t('common.copy')} />
               </div>
             </section>
           )}
@@ -173,6 +162,7 @@ export default function RunDetailPage() {
             <dl className="mt-2 space-y-2 text-sm">
               <Meta label={t('common.status')} value={run ? statusLabel(t, run.status) : '—'} />
               <Meta label={t('common.agent')} value={run?.agentId ? <AgentName id={run.agentId} /> : '—'} />
+              {run?.guestName && <Meta label={t('guests.startedBy')} value={t('guests.named', { name: run.guestName })} />}
               <Meta
                 label={t('runs.colMachine')}
                 value={run?.machineId ? machineName(run.machineId) : '—'}

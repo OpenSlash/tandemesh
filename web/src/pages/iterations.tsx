@@ -145,13 +145,16 @@ export default function IterationsPage() {
                   {statusLabel(t, s)}
                 </button>
               ))}
-              <button
+              <Button
+                size="icon-inline"
+                variant="ghost"
+                className="ml-1 hover:text-err"
                 onClick={() => remove.mutate(it.id)}
-                className="ml-1 text-muted hover:text-err"
                 title={t('common.delete')}
+                aria-label={t('common.delete')}
               >
                 <Trash2 className="h-3.5 w-3.5" />
-              </button>
+              </Button>
             </div>
           </div>
         ))}

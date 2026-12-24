@@ -11,6 +11,7 @@ import { ConnectMachineDialog, machineOS } from '../components/connect-machine-d
 import { MachinesTabs } from '../components/machines-tabs'
 import { AgentIcon } from '../components/agent-icon'
 import { Select } from '../components/ui/select'
+import { Badge } from '../components/ui/badge'
 
 export default function MachinesPage() {
   const { t } = useI18n()
@@ -76,7 +77,7 @@ export default function MachinesPage() {
                     )}
                     <div className="mt-1 flex flex-wrap gap-1">
                       {(machine.labels ?? []).map((label) => (
-                        <span key={label} className="rounded bg-panel2 px-1.5 py-0.5 font-mono text-xs text-muted">{label}</span>
+                        <Badge className="font-mono" key={label}>{label}</Badge>
                       ))}
                     </div>
                   </div>
@@ -96,14 +97,13 @@ export default function MachinesPage() {
                   </div>
                   <div className="mt-1 flex flex-wrap gap-1">
                     {runtimes.map(([name, version]) => (
-                      <span
+                      <Badge className="font-mono text-fg"
                         key={name}
-                        className="inline-flex items-center gap-1 rounded bg-panel2 px-1.5 py-0.5 font-mono text-xs text-fg/80"
                         title={version}
                       >
                         <AgentIcon registryId={registryIdOf.get(name) ?? (machine.runtimeDetails ?? []).find((d) => d.id === name)?.registryId} name={name} className="h-3 w-3" />
                         {name} <span className="text-muted">{version.slice(0, 18)}</span>
-                      </span>
+                      </Badge>
                     ))}
                     {needsAdapter.map((item) => (
                       <Link
@@ -128,9 +128,8 @@ export default function MachinesPage() {
                   </div>
                   <div className="mt-1 flex flex-wrap gap-1">
                     {machine.agents.map((agent) => (
-                      <span
+                      <Badge variant="accent"
                         key={agent}
-                        className="inline-flex items-center gap-1 rounded bg-accent/10 px-1.5 py-0.5 text-xs text-accent2"
                       >
                         <AgentIcon
                           registryId={registryIdOf.get(agent) ?? (machine.runtimeDetails ?? []).find((d) => d.id === agent)?.registryId}
@@ -138,7 +137,7 @@ export default function MachinesPage() {
                           className="h-3 w-3"
                         />
                         {agent}
-                      </span>
+                      </Badge>
                     ))}
                     {machine.agents.length === 0 && (
                       <span className="text-xs text-dim">{t('common.none')}</span>

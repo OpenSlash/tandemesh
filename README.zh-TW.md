@@ -48,6 +48,7 @@ Tandemesh 是一個**本機優先的 Agent 執行平面**。它從 GitHub、Jira
 - **自備 Agent。** 任何相容 [ACP](https://agentclientprotocol.com) 的 Agent 都可以接入，包括 Claude Code、Codex、Gemini CLI、Cursor Agent、Qwen Code、OpenCode 和 DeepSeek。
 - **人始終掌控。** 有風險的工具呼叫會等待核准，每次執行都有記錄，Tandemesh 只開草稿 PR，從不合併。
 - **融入現有流程。** 從 issue、留言和 webhook 觸發執行；讓一組 Agent 一起規劃、執行和評審；在桌面版、網頁或手機上追蹤進度。
+- **也可以直接和 Agent 對話。** 在電腦或手機上，開啟任何一台機器上的對話或終端。
 
 ## 運作方式
 
@@ -64,15 +65,19 @@ plane 負責排程和記錄，從不執行 Agent 程式碼。每台機器執行 
 
 - **來源與寫回：** GitHub、GitLab、Gitea/Forgejo、Gitee、Jira、Linear、Notion、Outline、Slack、Outlook、飛書、飛書文件和 Plane；核准卡片和提醒還可以發到 Discord、Telegram、Microsoft Teams、釘釘和企業微信。更多平台可以作為獨立程式接入（[外掛](docs/plugins.md)）。參見[平台](docs/integrations.md)。
 - **Agent：** 內建 ACP 後端、自訂 ACP 指令、ACP Registry 瀏覽器，以及託管安裝（二進位檔、`npx`、`uvx`）。
+- **直連：** 在任何已連線的機器上和 Agent 對話或開啟終端，旁邊就能檢視資料夾裡的檔案和 Git 變更。終端可以分割畫面、命名，多個對話和終端可以用分頁或清單切換（[指南](docs/machines.md#direct-conversations)）。
 - **小組：** 多個 Agent 共同處理一個任務：一個負責規劃，成員執行，另一個評審並退回修改，在你需要的環節由人確認。
-- **隔離：** 每次執行使用獨立的 Git worktree，結束後自動清理。
+- **驗收：** 完成的任務等你驗收，變更顯示在最上方。可以標記完成，也可以退回讓 Agent 繼續修改；如果已有未關閉的 PR，新的變更會推送到這個 PR。
+- **無人值守：** 依標籤或關鍵字跳過工單，不啟動 Agent；模型出錯時，稍後自動重試。
+- **隔離：** 每次執行使用獨立的 Git worktree，結束後自動清理（agentd 需加 `-workspace`，桌面版預設開啟）。
 - **核准：** 敏感的工具呼叫會暫停，可以在任何用戶端核准。
 - **AI 工具：** [MCP 端點](docs/mcp.md)讓 Claude Code、Codex 等助理可以設定工作區、Agent 和自動化，並推進任務。
+- **遠端存取：** plane 可以自己加入你的 [Tailscale](https://tailscale.com) 或 Headscale 網路，行動版也可以，都不需要安裝 Tailscale 應用程式（[指南](docs/plane.md)）。
 - **用戶端：**
   - **網頁**控制台。
   - **桌面版**，支援 Windows 和 macOS，在本機執行全部元件，附系統匣圖示和開機自動啟動。
   - **行動版**，支援 Android、iOS 和 HarmonyOS，隨時追蹤工作階段、檢視 diff 和核准（[指南](docs/mobile.md)）。
-- **儲存：** SQLite，單一檔案。
+- **儲存：** SQLite，單一檔案；也可以使用 PostgreSQL（見 [`.env.example`](.env.example)）。
 
 ## 快速開始
 
@@ -86,7 +91,7 @@ cd tandemesh
 go run ./cmd/tandemesh-plane
 
 # 2. second terminal: register this machine as an execution host
-go run ./cmd/tandemesh-agentd -name dev-1 -runner acp -workdir ~/tandemesh-work
+go run ./cmd/tandemesh-agentd -name dev-1 -runner acp -workdir ~/tandemesh-work -workspace
 
 # 3. third terminal: web UI
 cd web && pnpm install && pnpm dev
