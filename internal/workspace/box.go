@@ -7,12 +7,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -106,9 +108,6 @@ func (m *Manager) CopyOut(ctx context.Context, worktree string) (*Box, error) {
 		b.Copy = state.Copy
 		return b, nil
 	}
-	if err := os.RemoveAll(b.Work); err != nil {
-		return nil, err
-	}
 
 	start := head
 	if clean, err := m.out(ctx, worktree, "rev-parse", head+"^{tree}"); err != nil {
@@ -136,15 +135,26 @@ func (m *Manager) CopyOut(ctx context.Context, worktree string) (*Box, error) {
 			steps = append(steps, []string{"config", key, value})
 		}
 	}
-	if err := os.MkdirAll(b.Work, 0o700); err != nil {
+	// Made out of the agent's reach and moved in when done: something an
+	// earlier run left behind could still be writing to Work, and git must
+	// not run here on what it writes.
+	made := filepath.Join(b.root, "new")
+	if err := os.RemoveAll(made); err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(made, 0o700); err != nil {
 		return nil, err
 	}
 	for _, args := range steps {
-		if _, err := m.out(ctx, b.Work, args...); err != nil {
-			// Half a copy must not pass for one next time.
-			_ = os.RemoveAll(b.Work)
+		if _, err := m.out(ctx, made, args...); err != nil {
 			return nil, err
 		}
+	}
+	if err := os.RemoveAll(b.Work); err != nil {
+		return nil, err
+	}
+	if err := os.Rename(made, b.Work); err != nil {
+		return nil, err
 	}
 	b.Copy = fmt.Sprint(time.Now().UnixNano())
 	return b, b.save(boxState{Worktree: worktree, Seen: seen, Start: start, Copy: b.Copy})
@@ -222,11 +232,13 @@ func (m *Manager) CopyBack(ctx context.Context, b *Box, run RunGit) error {
 			_, _ = m.out(ctx, b.worktree, "update-ref", "-d", refs+name) // may never have been made
 		}
 	}()
-	bundle := filepath.Join(b.Tmp, "back.bundle")
-	if info, err := os.Lstat(bundle); err == nil {
-		if !info.Mode().IsRegular() {
-			return errors.New("the isolated copy sent something other than a bundle")
-		}
+	bundle := filepath.Join(b.root, "back.bundle")
+	sent, err := takeFile(b.Tmp, "back.bundle", bundle)
+	if err != nil {
+		return err
+	}
+	if sent {
+		defer os.Remove(bundle)
 		if _, err := m.out(ctx, b.worktree, "-c", "fetch.fsckObjects=true", "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules",
 			bundle, "+refs/tandemesh/*:"+refs+"*"); err != nil {
 			return err
@@ -255,6 +267,35 @@ func (m *Manager) CopyBack(ctx context.Context, b *Box, run RunGit) error {
 	}
 	state.Seen = head + " " + tree
 	return b.save(state)
+}
+
+// takeFile copies a file the agent made out of its reach, so that what git
+// reads is what was checked: put a repository in its place and git would run
+// there. It reports false when there is no such file.
+func takeFile(dir, name, dst string) (bool, error) {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return false, err
+	}
+	defer root.Close()
+	// A pipe would block the open otherwise.
+	src, err := root.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	defer src.Close()
+	if info, err := src.Stat(); err != nil || !info.Mode().IsRegular() {
+		return false, errors.New("the isolated copy sent something other than a bundle")
+	}
+	out, err := os.OpenFile(dst, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err != nil {
+		return false, err
+	}
+	_, err = io.Copy(out, src)
+	return true, errors.Join(err, out.Close())
 }
 
 // look returns a worktree's commit and a tree of everything in it, ignored

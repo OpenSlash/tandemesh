@@ -179,3 +179,49 @@ func TestWithoutPassword(t *testing.T) {
 		}
 	}
 }
+
+func TestTakeFileTakesOnlyPlainFiles(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("isolation does not run on Windows")
+	}
+	outside := filepath.Join(t.TempDir(), "secret")
+	for name, make := range map[string]string{
+		"a folder":     "mkdir f",
+		"a repository": "git init -q --bare f",
+		"a link out":   "echo x > " + outside + "; ln -s " + outside + " f",
+		"a pipe":       "mkfifo f",
+	} {
+		dir := t.TempDir()
+		sh(t, dir, make)
+		if ok, err := takeFile(dir, "f", filepath.Join(t.TempDir(), "out")); ok || err == nil {
+			t.Errorf("%s: taken", name)
+		}
+	}
+	if ok, err := takeFile(t.TempDir(), "f", outside); ok || err != nil {
+		t.Errorf("no file: %v %v", ok, err)
+	}
+}
+
+// Something left from an earlier run may still write to the old copy.
+func TestNewCopyIsMadeOutOfReach(t *testing.T) {
+	m, dir, b := boxed(t)
+	mark := filepath.Join(t.TempDir(), "ran")
+	git := filepath.Join(t.TempDir(), "git")
+	// Stands in for git and notes any call inside the agent's folder.
+	script := "#!/bin/sh\ncase \"$PWD\" in " + b.Work + "*) touch " + mark + ";; esac\nexec " + m.Git + " \"$@\"\n"
+	if err := os.WriteFile(git, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	m.Git = git
+	sh(t, dir, "echo changed > x.txt")
+	again, err := m.CopyOut(context.Background(), dir)
+	if err != nil || again.Copy == b.Copy {
+		t.Fatalf("not copied again: %v", err)
+	}
+	if err := m.CopyBack(context.Background(), again, inBox(again)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(mark); err == nil {
+		t.Fatal("git ran in the agent's folder")
+	}
+}
