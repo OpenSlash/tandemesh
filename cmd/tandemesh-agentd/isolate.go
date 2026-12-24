@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/OpenSlash/tandemesh/internal/agent"
@@ -63,6 +64,9 @@ func raiseWalls(ctx context.Context, isolation *domain.Isolation, repo bool, dir
 		Dir:   box.Work,
 		Write: []string{box.Work, box.Home, box.Tmp}, Read: []string{box.Given}, Domains: isolation.Domains,
 	}}
+	if err := w.warmUp(prepare); err != nil {
+		return nil, fmt.Errorf("start the sandbox: %w", err)
+	}
 	if !repo {
 		// The user may run git here later, and a git folder can name
 		// programs for it to run.
@@ -79,6 +83,23 @@ func raiseWalls(ctx context.Context, isolation *domain.Isolation, repo bool, dir
 	}
 	w.agent = &agent.Isolation{Tool: tool, Rules: w.rules, Settings: box.Settings("agent"), Home: box.Home, Tmp: box.Tmp, Copy: box.Copy, Guest: isolation.Guest}
 	return w, nil
+}
+
+var warm atomic.Bool
+
+// warmUp starts the sandbox once before an agent does. The first start on
+// Windows can take longer than an agent is given to answer.
+func (w *walls) warmUp(ctx context.Context) error {
+	if runtime.GOOS != "windows" || warm.Load() {
+		return nil
+	}
+	rules := w.rules
+	rules.Domains = nil
+	if _, err := w.sh(ctx, rules, "exit 0"); err != nil {
+		return err
+	}
+	warm.Store(true)
+	return nil
 }
 
 // skillDir is where the run's skills go: the agent may read them only.
