@@ -73,6 +73,8 @@ export interface DesktopTailscale {
   hostname?: string
   /** Opens the webhook paths to the internet through Tailscale Funnel. */
   funnel?: boolean
+  /** Lets invited guests in from the internet the same way. */
+  funnelGuests?: boolean
 }
 
 export interface DesktopPlaneInput {

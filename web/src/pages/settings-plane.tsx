@@ -99,15 +99,17 @@ function TailscaleSection() {
   })
   const switchable = desktopPlane?.mode === 'local' && desktopPlane.switchable
   const saved = desktopPlane?.tailscale
+  const funnelOn = Boolean(saved?.funnel || saved?.funnelGuests)
   const [controlUrl, setControlUrl] = useState<string | null>(null)
   const [hostname, setHostname] = useState<string | null>(null)
   const toggle = useMutation({
-    mutationFn: ({ enabled, funnel }: { enabled: boolean; funnel?: boolean }) =>
+    mutationFn: ({ enabled, funnel, funnelGuests }: { enabled: boolean; funnel?: boolean; funnelGuests?: boolean }) =>
       desktopApi.setTailscale({
         enabled,
         controlUrl: (controlUrl ?? saved?.controlUrl ?? '').trim(),
         hostname: (hostname ?? saved?.hostname ?? '').trim(),
         funnel: enabled && (funnel ?? Boolean(saved?.funnel)),
+        funnelGuests: enabled && (funnelGuests ?? Boolean(saved?.funnelGuests)),
       }),
     onSuccess: (plane) => {
       qc.setQueryData(['desktop-plane'], plane)
@@ -121,10 +123,11 @@ function TailscaleSection() {
   const { data, isError } = useQuery({
     queryKey: ['tailscale'],
     queryFn: api.tailscale,
-    // Poll while waiting on a login so the card turns green on its own.
+    // Poll while waiting on a login or on Funnel so the card turns green on its own.
     refetchInterval: (query) => {
-      const state = (query.state.data as TailscaleStatus | undefined)?.state
-      return state === 'starting' || state === 'needs_login' ? 3000 : false
+      const node = query.state.data as TailscaleStatus | undefined
+      const opening = funnelOn && node?.state === 'running' && !node.funnelUrl
+      return node?.state === 'starting' || node?.state === 'needs_login' || opening ? 3000 : false
     },
   })
   if (isError || !data) return null
@@ -187,6 +190,16 @@ function TailscaleSection() {
           </>
         )}
         {switchable && saved?.enabled && (
+          <SettingRow label={t('tailscale.funnelGuests')} hint={t('tailscale.funnelGuestsHint')}>
+            <Switch
+              aria-label={t('tailscale.funnelGuests')}
+              checked={Boolean(saved?.funnelGuests)}
+              disabled={toggle.isPending}
+              onChange={(on) => toggle.mutate({ enabled: true, funnelGuests: on })}
+            />
+          </SettingRow>
+        )}
+        {switchable && saved?.enabled && (
           <SettingRow label={t('tailscale.funnel')} hint={t('tailscale.funnelHint')}>
             <Switch
               aria-label={t('tailscale.funnel')}
@@ -196,16 +209,21 @@ function TailscaleSection() {
             />
           </SettingRow>
         )}
-        {saved?.funnel && data.funnelUrl && (
-          <SettingRow label={t('tailscale.funnelUrl')} hint={t('tailscale.funnelUrlHint')}>
+        {funnelOn && data.funnelUrl && (
+          <SettingRow label={t(saved?.funnel ? 'tailscale.funnelUrl' : 'guests.publicAddress')} hint={saved?.funnel ? t('tailscale.funnelUrlHint') : undefined}>
             <span className="font-mono text-xs text-muted">{data.funnelUrl}</span>
           </SettingRow>
         )}
-        {saved?.funnel && data.funnelError && (
+        {funnelOn && data.funnelError && (data.funnelSetupUrl ? (
+          <p className="py-2 text-xs text-warn">
+            {t('tailscale.funnelAllowHint')}{' '}
+            <a className="text-accent2 underline" href={data.funnelSetupUrl} target="_blank" rel="noreferrer">{t('tailscale.funnelAllow')}</a>
+          </p>
+        ) : (
           <p className="py-2 text-xs text-err">
             {t('tailscale.funnelError', { error: data.funnelError })}
           </p>
-        )}
+        ))}
         {data.state === 'running' && (data.urls ?? []).length > 0 && (
           <SettingRow label={t('tailscale.addresses')}>
             <div className="flex flex-col items-end gap-0.5">
