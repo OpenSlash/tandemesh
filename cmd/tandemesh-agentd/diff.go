@@ -35,9 +35,12 @@ func captureDiff(ctx context.Context, dir, base string) (string, bool) {
 		base = "main"
 	}
 	baseRef := base
-	if out, err := git("merge-base", "HEAD", base).Output(); err == nil {
-		if mb := strings.TrimSpace(string(out)); mb != "" {
-			baseRef = mb
+	// As when the worktree was made: a clone has only its default branch
+	// under its own name.
+	for _, ref := range []string{"origin/" + base, base} {
+		if out, err := git("merge-base", "HEAD", ref).Output(); err == nil {
+			baseRef = strings.TrimSpace(string(out))
+			break
 		}
 	}
 	if _, err := git("rev-parse", "--verify", "--quiet", baseRef+"^{commit}").Output(); err != nil {
