@@ -1,3 +1,4 @@
+import { Switch as SwitchPrimitive } from 'radix-ui'
 import { cn } from '../../lib/utils'
 
 /**
@@ -18,20 +19,20 @@ export function Switch({
   'aria-label'?: string
 }) {
   return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
+    <SwitchPrimitive.Root
+      data-slot="switch"
       aria-label={ariaLabel}
+      checked={checked}
       disabled={disabled}
-      onClick={() => onChange(!checked)}
+      onCheckedChange={onChange}
       className={cn(
-        'relative h-4 w-7 shrink-0 rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-50',
-        checked ? 'bg-ok' : 'bg-line2',
+        'inline-flex h-4 w-7 shrink-0 items-center rounded-full px-0.5 outline-none transition-all',
+        'data-[state=checked]:bg-ok data-[state=unchecked]:bg-line2',
+        'focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50',
         className,
       )}
     >
-      <span className={cn('absolute top-0.5 h-3 w-3 rounded-full bg-white transition-all', checked ? 'left-3.5' : 'left-0.5')} />
-    </button>
+      <SwitchPrimitive.Thumb className="pointer-events-none block size-3 rounded-full bg-white transition-transform data-[state=checked]:translate-x-3 data-[state=unchecked]:translate-x-0" />
+    </SwitchPrimitive.Root>
   )
 }

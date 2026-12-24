@@ -1,7 +1,8 @@
 import { Check } from 'lucide-react'
+import { Checkbox as CheckboxPrimitive } from 'radix-ui'
 import { cn } from '../../lib/utils'
 
-/** A native checkbox, drawn in the app's colours. See Switch for when to use which. */
+/** See Switch for when to use which. */
 export function Checkbox({
   checked,
   onChange,
@@ -16,16 +17,22 @@ export function Checkbox({
   'aria-label'?: string
 }) {
   return (
-    <span className={cn('relative inline-flex h-3.5 w-3.5 shrink-0', className)}>
-      <input
-        type="checkbox"
-        aria-label={ariaLabel}
-        checked={checked}
-        disabled={disabled}
-        onChange={(event) => onChange(event.target.checked)}
-        className="peer m-0 h-full w-full cursor-pointer appearance-none rounded-[4px] border border-muted/60 bg-panel checked:border-fg checked:bg-fg hover:border-fg focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-50"
-      />
-      <Check strokeWidth={3} className="pointer-events-none absolute inset-0.5 hidden h-2.5 w-2.5 text-bg peer-checked:block" />
-    </span>
+    <CheckboxPrimitive.Root
+      data-slot="checkbox"
+      aria-label={ariaLabel}
+      checked={checked}
+      disabled={disabled}
+      onCheckedChange={(next) => onChange(next === true)}
+      className={cn(
+        'size-3.5 shrink-0 rounded-[4px] border border-muted/60 bg-panel outline-none transition-shadow hover:border-fg',
+        'data-[state=checked]:border-fg data-[state=checked]:bg-fg data-[state=checked]:text-bg',
+        'focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50',
+        className,
+      )}
+    >
+      <CheckboxPrimitive.Indicator className="grid place-content-center">
+        <Check strokeWidth={3} className="size-2.5" />
+      </CheckboxPrimitive.Indicator>
+    </CheckboxPrimitive.Root>
   )
 }

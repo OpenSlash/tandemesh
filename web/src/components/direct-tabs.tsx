@@ -2,7 +2,7 @@ import { useEffect, useRef, type MouseEvent, type ReactNode } from 'react'
 import { MessageSquare, Plus, SquareTerminal, X } from 'lucide-react'
 import { useI18n } from '../lib/i18n'
 import { cn } from '../lib/utils'
-import { Menu, menuRow } from './ui/menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from './ui/dropdown-menu'
 import { RenameInput } from './ui/rename-input'
 
 export interface DirectTab {
@@ -100,29 +100,30 @@ export function DirectTabs({
           )
         })}
       </div>
-      <Menu
-        align={tabs.length > 2 ? 'right' : 'left'}
-        trigger={(props) => (
-          <button type="button" {...props} className={cn(iconButton, 'mx-1')} title={t('live.openNew')} aria-label={t('live.openNew')}>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button type="button" className={cn(iconButton, 'mx-1')} title={t('live.openNew')} aria-label={t('live.openNew')}>
             <Plus className="h-3.5 w-3.5" />
           </button>
-        )}
-      >
-        <button type="button" role="menuitem" className={menuRow} onClick={onConversation}>
-          <MessageSquare className="h-3.5 w-3.5 shrink-0" /> {t('live.newTitle')}
-        </button>
-        <button type="button" role="menuitem" className={menuRow} onClick={onTerminal}>
-          <SquareTerminal className="h-3.5 w-3.5 shrink-0" /> {t('live.newTerminalTitle')}
-        </button>
-        {others.length > 0 && <p className="mt-1 border-t border-line px-2 pb-1 pt-2 text-xs text-dim">{t('live.notInTabs')}</p>}
-        {others.map((item) => (
-          <button key={item.key} type="button" role="menuitem" title={item.hint} className={menuRow} onClick={() => onSelect(item.key)}>
-            {item.icon}
-            <span className="min-w-0 flex-1 truncate">{item.name}</span>
-            <span role="img" aria-label={item.state} title={item.state} className={cn('h-1.5 w-1.5 shrink-0 rounded-full', item.dot)} />
-          </button>
-        ))}
-      </Menu>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start">
+          <DropdownMenuItem onSelect={onConversation}>
+            <MessageSquare className="h-3.5 w-3.5" /> {t('live.newTitle')}
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={onTerminal}>
+            <SquareTerminal className="h-3.5 w-3.5" /> {t('live.newTerminalTitle')}
+          </DropdownMenuItem>
+          {others.length > 0 && <DropdownMenuSeparator />}
+          {others.length > 0 && <DropdownMenuLabel>{t('live.notInTabs')}</DropdownMenuLabel>}
+          {others.map((item) => (
+            <DropdownMenuItem key={item.key} title={item.hint} onSelect={() => onSelect(item.key)}>
+              {item.icon}
+              <span className="min-w-0 flex-1 truncate">{item.name}</span>
+              <span role="img" aria-label={item.state} title={item.state} className={cn('h-1.5 w-1.5 shrink-0 rounded-full', item.dot)} />
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
   )
 }
