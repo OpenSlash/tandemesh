@@ -230,6 +230,22 @@ machines stay, and an agent also used by another workspace moves there. Worktree
 machines are not removed. The default workspace and the last open one cannot be stopped, and a
 workspace with runs under way cannot be stopped or deleted.
 
+**Sharing a workspace.** Someone with their own Tandemesh can look into one of your workspaces
+without an account on your plane. In **Workspace settings → Guests**, choose **Invite someone**,
+say how long access lasts and pick the address they will use, then send them the link privately.
+In their desktop app they open the Workspace page, choose **Join a workspace** and paste it; the
+workspace then appears in their sidebar under **Shared with me**. The link works once, within
+7 days, and opening it in a browser does nothing.
+
+Guests see the workspace's tasks, comments, agent transcripts and code changes, and cannot change
+anything. Transcripts and code can contain sensitive text, so invite people you would show them to.
+**Remove access** ends it at once. The other computer has to reach your plane:
+
+- **Tailscale**: they need the Tailscale app. If they use another Tailscale account, also share the
+  plane's device with them from the Tailscale admin console.
+- **A public address**: must be `https://`; see [Where the plane runs](plane.md).
+- **The local network**: works while you are both on it.
+
 An item belongs to whoever started the run, or for automation runs to whoever created the
 automation. Runs and automations created before this feature belong to everyone in the
 workspace.

@@ -7,6 +7,7 @@ import { desktopApi } from '../lib/desktop'
 import { isDesktopRuntime } from '../components/app-topbar'
 import { useI18n } from '../lib/i18n'
 import { useWorkspace } from '../lib/workspace'
+import { WorkspaceGuests } from '../components/workspace-guests'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { WorkspaceAddProject } from '../components/workspace-add-project'
@@ -214,6 +215,7 @@ export default function WorkspaceSettingsPage() {
           )}
         </div>
       </section>
+      <WorkspaceGuests workspaceId={id} />
       {/* One person runs a local install; mapping platform users to members only matters for a shared server. */}
       {capabilities?.profile === 'public' && <ExternalIdentitiesPanel workspaceId={id} />}
       <WorkspaceAddProject

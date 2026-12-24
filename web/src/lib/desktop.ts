@@ -1,5 +1,5 @@
 /** Calls to the desktop shell's own server (not the plane): updates and where the plane runs. */
-import type { TailscaleStatus } from './api'
+import type { List, RunStatus, TailscaleStatus } from './api'
 import { apiErrorFrom, networkError } from './errors'
 
 export interface DesktopUpdate {
@@ -35,6 +35,7 @@ async function desktopRequest<T>(path: string, init?: RequestInit): Promise<T> {
     throw networkError(cause)
   }
   if (!response.ok) throw apiErrorFrom(response.status, await response.text().catch(() => ''))
+  if (response.status === 204) return undefined as T
   return (await response.json()) as T
 }
 
@@ -173,4 +174,60 @@ export function openExternalLinksInBrowser() {
     event.preventDefault()
     void desktopApi.openUrl(url.toString())
   })
+}
+
+/** A workspace on someone else's plane that this computer joined. */
+export interface SharedWorkspace {
+  id: string
+  plane: string
+  workspaceName: string
+  role: string
+  expiresAt: string
+}
+
+/** What a guest sees of a task and of the runs that worked on it. */
+export interface SharedTask {
+  id: string
+  provider: string
+  instanceName?: string
+  workId: string
+  url?: string
+  title: string
+  body: string
+  labels: string[]
+  author?: string
+  status: string
+  runCount: number
+  activeRuns: number
+  commentCount: number
+  createdAt: string
+  updatedAt: string
+}
+
+export interface SharedRun {
+  id: string
+  agentName?: string
+  status: RunStatus
+  model?: string
+  errorCode?: string
+  createdAt: string
+}
+
+const sharedRead = <T>(id: string, path: string) => desktopRequest<T>(`/desktop/shared/${encodeURIComponent(id)}/api/${path}`)
+const seg = encodeURIComponent
+
+/** Workspaces others share, read through the desktop, which holds the credentials. */
+export const sharedApi = {
+  list: () => desktopRequest<List<SharedWorkspace>>('/desktop/shared'),
+  preview: (link: string) =>
+    desktopRequest<Pick<SharedWorkspace, 'workspaceName' | 'role' | 'expiresAt'> & { name: string }>('/desktop/shared/preview', { method: 'POST', ...jsonBody({ link }) }),
+  join: (link: string) => desktopRequest<SharedWorkspace>('/desktop/shared', { method: 'POST', ...jsonBody({ link }) }),
+  leave: (id: string) => desktopRequest<void>(`/desktop/shared/${seg(id)}`, { method: 'DELETE' }),
+  tasks: (id: string, cursor?: string) => sharedRead<List<SharedTask>>(id, `tasks?limit=50${cursor ? `&cursor=${seg(cursor)}` : ''}`),
+  task: (id: string, task: string) => sharedRead<{ task: SharedTask; runs: SharedRun[] }>(id, `tasks/${seg(task)}`),
+  comments: (id: string, task: string) =>
+    sharedRead<List<{ id: string; author: string; body: string; createdAt: string }>>(id, `tasks/${seg(task)}/comments`),
+  transcript: (id: string, run: string) =>
+    sharedRead<{ items: { kind: string; text: string; toolCallId?: string; tsMs: number; seq: number }[] }>(id, `runs/${seg(run)}/transcript?limit=500`),
+  diff: (id: string, run: string) => sharedRead<{ diff: string; truncated: boolean }>(id, `runs/${seg(run)}/diff`),
 }

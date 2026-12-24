@@ -6,6 +6,7 @@ import { api, type Workspace } from '../lib/api'
 import { ApiError, errorMessage } from '../lib/errors'
 import { useI18n } from '../lib/i18n'
 import { useWorkspace } from '../lib/workspace'
+import { SharedWorkspaces } from '../components/shared-workspaces'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { Dialog, DialogContent, DialogTrigger } from '../components/ui/dialog'
@@ -180,6 +181,7 @@ export default function WorkspacePage() {
           errorText={lifecycleError}
         />
       )}
+      <SharedWorkspaces />
     </div>
   )
 }
