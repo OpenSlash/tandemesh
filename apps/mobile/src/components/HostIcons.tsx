@@ -6,7 +6,7 @@ import { TandemeshClient, type Machine } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { useSession } from '../lib/SessionContext'
 import { useTheme } from '../lib/theme'
-import { Picker } from './Picker'
+import { Picker } from './ui/select'
 
 // The same marks as web/src/components/host-select.tsx.
 const OS_PATHS: Record<'macos' | 'windows' | 'linux', string> = {
