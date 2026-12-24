@@ -1308,6 +1308,69 @@ paths:
                   projects: { type: integer }
                   skills: { type: integer }
         "404": { description: Workspace not found }
+  /api/v1/workspaces/{id}/guests:
+    get:
+      summary: List a workspace's guests, ended ones included (admins)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Guests, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/Guest" }
+        "403": { description: Not an owner or admin, or asked by an assistant }
+    post:
+      summary: Invite someone to one workspace (admins)
+      description: >-
+        The invitation works once, on one device, within seven days. Its
+        secret is in this answer only.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 80 }
+                role: { type: string, enum: [viewer], default: viewer }
+                expiresInDays:
+                  type: integer
+                  minimum: 1
+                  maximum: 365
+                  default: 30
+                  description: How long the access lasts
+      responses:
+        "201":
+          description: Invitation
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  guest: { $ref: "#/components/schemas/Guest" }
+                  invite: { type: string }
+        "400": { description: Invalid name, role or duration }
+        "403": { description: Not an owner or admin, or asked by an assistant }
+        "404": { description: Workspace not found }
+  /api/v1/workspaces/{id}/guests/{guest}:
+    delete:
+      summary: Withdraw an invitation or end a guest's access at once (admins)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: guest, in: path, required: true, schema: { type: string } }
+      responses:
+        "204": { description: Ended }
+        "403": { description: Not an owner or admin, or asked by an assistant }
+        "404": { description: No such guest, or already ended }
   /api/v1/bindings/{id}/states:
     get:
       summary: List the platform states of a binding's project
@@ -2395,6 +2458,152 @@ paths:
         "202": { description: Task synced and, when an automation matched, run created }
         "200": { description: Skipped (e.g. SKIP_UNBOUND) or deduplicated }
         "401": { description: Bad signature }
+  /api/v1/guest/invitation:
+    post:
+      summary: Say what an invitation gives, without using it up
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [invite]
+              properties:
+                invite: { type: string }
+      responses:
+        "200":
+          description: What it gives
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GuestSession"
+        "404": { description: 'Used, expired or withdrawn (E_INVITE_INVALID)' }
+  /api/v1/guest/join:
+    post:
+      summary: Exchange an invitation for a device credential
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [invite]
+              properties:
+                invite: { type: string }
+                deviceName: { type: string }
+      responses:
+        "200":
+          description: Credential, shown once
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token: { type: string }
+                  session: { $ref: "#/components/schemas/GuestSession" }
+        "404": { description: 'Used, expired or withdrawn (E_INVITE_INVALID)' }
+  /api/v1/guest/session:
+    get:
+      summary: The guest's own access
+      security: [{ guestToken: [] }]
+      responses:
+        "200":
+          description: Access
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GuestSession"
+        "401": { description: No guest credential, or the access has ended }
+  /api/v1/guest/tasks:
+    get:
+      summary: List the workspace's tasks
+      security: [{ guestToken: [] }]
+      parameters:
+        - { name: status, in: query, schema: { type: string } }
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: Tasks
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/GuestTask" }
+                  nextCursor: { type: string }
+        "401": { description: No guest credential, or the access has ended }
+  /api/v1/guest/tasks/{id}:
+    get:
+      summary: Get a task and the runs that worked on it
+      security: [{ guestToken: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Task
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  task: { $ref: "#/components/schemas/GuestTask" }
+                  runs:
+                    type: array
+                    items: { $ref: "#/components/schemas/GuestRun" }
+        "401": { description: No guest credential, or the access has ended }
+        "404": { description: Not in this workspace }
+  /api/v1/guest/tasks/{id}/comments:
+    get:
+      summary: List a task's comments
+      security: [{ guestToken: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Comments
+          content:
+            application/json:
+              schema:
+                type: object
+        "401": { description: No guest credential, or the access has ended }
+        "404": { description: Not in this workspace }
+  /api/v1/guest/runs/{id}/transcript:
+    get:
+      summary: Read the transcript of a task's run, as /api/v1/runs/{id}/transcript
+      security: [{ guestToken: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer } }
+        - { name: before, in: query, schema: { type: integer } }
+      responses:
+        "200":
+          description: Transcript
+          content:
+            application/json:
+              schema:
+                type: object
+        "401": { description: No guest credential, or the access has ended }
+        "404": { description: Not in this workspace }
+  /api/v1/guest/runs/{id}/diff:
+    get:
+      summary: Read the changes of a task's run, as /api/v1/runs/{id}/diff
+      security: [{ guestToken: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Diff
+          content:
+            application/json:
+              schema:
+                type: object
+        "401": { description: No guest credential, or the access has ended }
+        "404": { description: Not in this workspace }
   /api/v1/mobile/pairings:
     post:
       summary: Create a single-use mobile pairing code
@@ -2873,6 +3082,10 @@ components:
       in: header
       name: X-Tandemesh-Machine-Token
       description: Issued at machine registration; scoped to that machine.
+    guestToken:
+      type: http
+      scheme: bearer
+      description: Issued when an invitation is accepted; opens /api/v1/guest/ and nothing else.
   schemas:
     UsageTotals:
       type: object
@@ -3598,6 +3811,62 @@ components:
         controlUrl: { type: string }
         https: { type: boolean }
         error: { type: string }
+    Guest:
+      type: object
+      properties:
+        id: { type: string }
+        workspaceId: { type: string }
+        name: { type: string }
+        role: { type: string, enum: [viewer] }
+        createdBy: { type: string }
+        inviteExpiresAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+        deviceName: { type: string }
+        joinedAt: { type: string, format: date-time }
+        lastUsedAt: { type: string, format: date-time }
+        revokedAt: { type: string, format: date-time }
+        createdAt: { type: string, format: date-time }
+    GuestSession:
+      type: object
+      properties:
+        name: { type: string }
+        role: { type: string, enum: [viewer] }
+        workspaceName: { type: string }
+        expiresAt: { type: string, format: date-time }
+    GuestTask:
+      type: object
+      properties:
+        id: { type: string }
+        provider: { type: string }
+        instanceName: { type: string }
+        workId: { type: string }
+        url: { type: string }
+        title: { type: string }
+        body: { type: string }
+        labels: { type: array, items: { type: string } }
+        author: { type: string }
+        status: { type: string }
+        platformState: { type: string }
+        executionState: { type: string }
+        runCount: { type: integer }
+        activeRuns: { type: integer }
+        commentCount: { type: integer }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    GuestRun:
+      type: object
+      properties:
+        id: { type: string }
+        agentName: { type: string }
+        status: { type: string }
+        branch: { type: string }
+        model: { type: string }
+        inputTokens: { type: integer }
+        outputTokens: { type: integer }
+        errorCode: { type: string }
+        createdAt: { type: string, format: date-time }
+        startedAt: { type: string, format: date-time }
+        endedAt: { type: string, format: date-time }
     MobileDevice:
       type: object
       properties:

@@ -20,6 +20,11 @@ func (s *Server) runDiff(w http.ResponseWriter, r *http.Request) {
 	if !s.requireWorkspace(w, r, run.WorkspaceID) {
 		return
 	}
+	s.writeRunDiff(w, r, run)
+}
+
+// writeRunDiff answers for a run the caller has checked access to.
+func (s *Server) writeRunDiff(w http.ResponseWriter, r *http.Request, run *domain.Run) {
 	events, err := s.store.ListEventsTail(r.Context(), run.ID, 200)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())

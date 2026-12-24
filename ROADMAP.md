@@ -113,6 +113,7 @@ the design specification are met and covered by a test or a documented manual ch
 |---|---|---|
 | 1 | OIDC/SSO | ✅ | `/auth/*`, session cookie, dev header switch | — |
 | 2 | multi-tenancy | ⬜ |
+| 2a | guests in a shared workspace: view tasks and results (API only so far) | 🟡 |
 | 3 | run variants and comparison | removed | unused; send work back, or start another agent on the task |
 | 4 | hosted edition | ⬜ |
 | 5 | usage reporting (tokens only; no cost or budgets) | ✅ | `internal/store/usage.go`, usage page | — |

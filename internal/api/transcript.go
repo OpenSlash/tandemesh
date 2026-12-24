@@ -29,6 +29,11 @@ func (s *Server) runTranscript(w http.ResponseWriter, r *http.Request) {
 	if !s.requireWorkspace(w, r, run.WorkspaceID) {
 		return
 	}
+	s.writeRunTranscript(w, r, run)
+}
+
+// writeRunTranscript answers for a run the caller has checked access to.
+func (s *Server) writeRunTranscript(w http.ResponseWriter, r *http.Request, run *domain.Run) {
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
 	if limit <= 0 || limit > 500 {
 		limit = 120
