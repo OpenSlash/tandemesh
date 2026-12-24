@@ -20,6 +20,8 @@ const buttonVariants = cva(
         md: 'h-8 px-3',
         icon: 'h-7 w-7',
         'icon-xs': 'h-6 w-6',
+        // Beside a text: easy to hit, yet takes no more room than its icon.
+        'icon-inline': '-m-1 h-[22px] w-[22px]',
       },
     },
     defaultVariants: { variant: 'secondary', size: 'md' },

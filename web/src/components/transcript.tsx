@@ -80,20 +80,22 @@ export function TranscriptBlocks({
         )
       }
       return (
-        <div key={message.id} className="group flex items-center justify-end gap-1">
+        <div key={message.id} className="group flex items-center justify-end gap-2.5">
           {onStartEdit && (
-            <button
+            <Button
+              size="icon-inline"
+              variant="ghost"
+              className={QUIET}
               type="button"
               onClick={() => {
                 setDraft(message.text)
                 onStartEdit(message.id, message.text)
               }}
-              className={cn('text-muted hover:text-fg', QUIET)}
               title={t('session.editMessage')}
               aria-label={t('session.editMessage')}
             >
               <Pencil className="h-3.5 w-3.5" />
-            </button>
+            </Button>
           )}
           <CopyButton text={message.text} title={t('session.copyMessage')} className={QUIET} />
           <div
@@ -173,16 +175,17 @@ export function TranscriptBlocks({
             <div className="mt-1 flex h-5 items-center gap-2">
               <CopyButton text={text} title={t('session.copyMessage')} />
               {onRegenerate && (
-                <button
+                <Button
+                  size="icon-inline"
+                  variant="ghost"
                   type="button"
                   onClick={onRegenerate}
-                  className="text-muted hover:text-fg disabled:opacity-30"
                   title={t('session.regenerate')}
                   aria-label={t('session.regenerate')}
                   disabled={regeneratePending}
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
-                </button>
+                </Button>
               )}
             </div>
           )}

@@ -1,18 +1,20 @@
 import { useState } from 'react'
 import { Check, Copy } from 'lucide-react'
 import { useI18n } from '../lib/i18n'
-import { cn } from '../lib/utils'
+import { Button } from './ui/button'
 
 export function CopyButton({ text, title, className }: { text: string; title?: string; className?: string }) {
   const { t } = useI18n()
   const [copied, setCopied] = useState(false)
   const label = title ?? t('common.copy')
   return (
-    <button
+    <Button
+      size="icon-inline"
+      variant="ghost"
+      className={className}
       type="button"
       title={label}
       aria-label={label}
-      className={cn('text-muted hover:text-fg', className)}
       onClick={() => {
         void navigator.clipboard.writeText(text)
         setCopied(true)
@@ -20,6 +22,6 @@ export function CopyButton({ text, title, className }: { text: string; title?: s
       }}
     >
       {copied ? <Check className="h-3.5 w-3.5 text-ok" /> : <Copy className="h-3.5 w-3.5" />}
-    </button>
+    </Button>
   )
 }

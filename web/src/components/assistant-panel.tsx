@@ -12,6 +12,7 @@ import { ConversationScroll } from './conversation-scroll'
 import { TranscriptBlocks } from './transcript'
 import { Composer } from './composer'
 import { MachineSelect, RuntimeSelect } from './host-select'
+import { Button } from './ui/button'
 
 /** The role that gives an agent the plane's own tools (internal/assistant). */
 export const ASSISTANT_ROLE = 'assistant'
@@ -55,26 +56,28 @@ export function AssistantPanel({ draft, onClose }: { draft?: { text: string }; o
         )}
         <div className="ml-auto flex items-center gap-1">
           {assistant && (
-            <button type="button" className="rounded p-1 text-muted hover:text-fg" title={t('assistant.newChat')} onClick={() => setNewChat((n) => n + 1)}>
+            <Button size="icon-xs" variant="ghost" type="button" title={t('assistant.newChat')} aria-label={t('assistant.newChat')} onClick={() => setNewChat((n) => n + 1)}>
               <SquarePen className="h-3.5 w-3.5" />
-            </button>
+            </Button>
           )}
           {assistant && (
-            <button
+            <Button
+              size="icon-xs"
+              variant="ghost"
               type="button"
-              className="rounded p-1 text-muted hover:text-fg"
               title={t('assistant.openPage')}
+              aria-label={t('assistant.openPage')}
               onClick={() => {
                 navigate(current ? `/assistant?session=${encodeURIComponent(current)}` : '/assistant')
                 onClose()
               }}
             >
               <Maximize2 className="h-3.5 w-3.5" />
-            </button>
+            </Button>
           )}
-          <button type="button" className="rounded p-1 text-muted hover:text-fg" title={t('assistant.close')} onClick={onClose}>
+          <Button size="icon-xs" variant="ghost" type="button" title={t('assistant.close')} aria-label={t('assistant.close')} onClick={onClose}>
             <X className="h-3.5 w-3.5" />
-          </button>
+          </Button>
         </div>
       </div>
       {assistantQuery.isLoading || machines.isLoading ? (
@@ -169,19 +172,20 @@ export function AssistantSetup({ current, machines, onDone }: { current?: Agent;
           <div className="flex items-center justify-end gap-2">
             {save.error && <span className="mr-auto text-xs text-err">{errorMessage(save.error)}</span>}
             {current && (
-              <button type="button" className="h-7 rounded-md px-3 text-sm text-muted hover:text-fg" onClick={onDone}>
+              <Button size="sm" variant="ghost" type="button" onClick={onDone}>
                 {t('assistant.cancel')}
-              </button>
+              </Button>
             )}
-            <button
+            <Button
+              size="sm"
+              variant="primary"
               type="button"
               disabled={!runtime || save.isPending}
               onClick={() => save.mutate()}
-              className="inline-flex h-7 items-center gap-1.5 rounded-md bg-accent px-3 text-sm text-white disabled:opacity-50"
             >
               {save.isPending && <Loader2 className="h-3 w-3 animate-spin" />}
               {current ? t('assistant.save') : t('assistant.start')}
-            </button>
+            </Button>
           </div>
         </>
       )}

@@ -4,6 +4,7 @@ import { useI18n } from '../lib/i18n'
 import { cn } from '../lib/utils'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from './ui/dropdown-menu'
 import { RenameInput } from './ui/rename-input'
+import { Button } from './ui/button'
 
 export interface DirectTab {
   key: string
@@ -49,7 +50,6 @@ export function DirectTabs({
   useEffect(() => {
     current.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }, [selected, tabs.length])
-  const iconButton = 'flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted hover:bg-panel2 hover:text-fg'
   return (
     <div className="flex h-9 shrink-0 items-center bg-panel shadow-[inset_0_-1px_0_var(--color-line)]">
       <div role="tablist" aria-label={t('live.openTabs')} className="flex h-full min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
@@ -87,24 +87,26 @@ export function DirectTabs({
                 <span className="truncate">{tab.name}</span>
                 <span role="img" aria-label={tab.state} className={cn('h-1.5 w-1.5 shrink-0 rounded-full', tab.dot)} />
               </button>}
-              <button
+              <Button
+                size="icon-xs"
+                variant="ghost"
+                className={cn('mx-1 h-5 w-5 hover:bg-line2 focus-visible:opacity-100 group-hover:opacity-100', !active && 'opacity-0')}
                 type="button"
                 title={t('live.closeTab')}
                 aria-label={`${t('live.closeTab')}: ${tab.name}`}
-                className={cn('mx-1.5 rounded p-0.5 hover:bg-line2 hover:text-fg focus-visible:opacity-100 group-hover:opacity-100', !active && 'opacity-0')}
                 onClick={() => onClose(tab.key)}
               >
                 <X className="h-3 w-3" />
-              </button>
+              </Button>
             </div>
           )
         })}
       </div>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <button type="button" className={cn(iconButton, 'mx-1')} title={t('live.openNew')} aria-label={t('live.openNew')}>
+          <Button size="icon" variant="ghost" className="mx-1" type="button" title={t('live.openNew')} aria-label={t('live.openNew')}>
             <Plus className="h-3.5 w-3.5" />
-          </button>
+          </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start">
           <DropdownMenuItem onSelect={onConversation}>
