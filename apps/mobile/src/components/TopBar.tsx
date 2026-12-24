@@ -5,7 +5,7 @@ import { useI18n } from '../lib/i18n'
 import { useRouter } from '../lib/RouterContext'
 import { font } from '../lib/font'
 import { useTheme } from '../lib/theme'
-import { IconButton } from './Button'
+import { Button } from './ui/button'
 import { NotificationBell } from './NotificationBell'
 import { WorkspacePicker } from './WorkspaceSwitcher'
 
@@ -44,9 +44,9 @@ export function TopBar({
         </View>
         {actions}
         <NotificationBell />
-        <IconButton label={t('settings.title')} onPress={() => router.navigate('Settings')}>
+        <Button variant="ghost" size="icon" accessibilityLabel={t('settings.title')} onPress={() => router.navigate('Settings')}>
           <Settings2 size={20} color={colors.fgSoft} strokeWidth={1.8} />
-        </IconButton>
+        </Button>
       </View>
       {workspace || title ? <View style={styles.sub}>{children}</View> : null}
     </View>

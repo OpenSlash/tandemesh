@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { AppState, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { AppState, ScrollView, StyleSheet, View } from 'react-native'
 import type { Workspace } from '../lib/api'
 import { connect, isUnauthorized, type Connected } from '../lib/connection'
 import { wakeTailnet } from '../lib/tailnet'
@@ -13,7 +13,8 @@ import { WorkspaceContext } from '../lib/WorkspaceContext'
 import { HostList } from './HostList'
 import { BrandLoader } from './BrandLoader'
 import { Screen } from './Screen'
-import { Button } from './Button'
+import { Button } from './ui/button'
+import { Text } from './ui/text'
 
 const RECONNECT_MS = 5000
 // After this many failed retries (about half a minute) the failure screen takes over: it
@@ -239,11 +240,11 @@ function Failed({ error, session, onRetry, onPick, onSignOut }: FailedProps) {
       <ScrollView contentContainerStyle={themed.content} keyboardShouldPersistTaps="handled">
         <Text style={themed.title}>{t(unauthorized ? 'connect.unauthorizedTitle' : 'connect.offlineTitle')}</Text>
         <Text style={themed.body}>{unauthorized ? t('connect.unauthorizedBody') : userFacingError(error, t)}</Text>
-        <Button label={t('common.retry')} variant={unauthorized ? 'secondary' : 'primary'} onPress={onRetry} />
+        <Button variant={unauthorized ? 'secondary' : 'primary'} onPress={onRetry}><Text>{t('common.retry')}</Text></Button>
         <View style={themed.card}>
           <HostList hosts={session.hosts} onPick={onPick} />
         </View>
-        <Button label={t('connect.repair')} variant={unauthorized ? 'primary' : 'secondary'} onPress={onSignOut} />
+        <Button variant={unauthorized ? 'primary' : 'secondary'} onPress={onSignOut}><Text>{t('connect.repair')}</Text></Button>
       </ScrollView>
     </Screen>
   )
@@ -258,8 +259,8 @@ function NoWorkspaces({ onRetry, onSignOut }: { onRetry: () => void; onSignOut: 
       <View style={themed.content}>
         <Text style={themed.title}>{t('connect.emptyTitle')}</Text>
         <Text style={themed.body}>{t('connect.emptyBody')}</Text>
-        <Button label={t('common.retry')} variant="primary" onPress={onRetry} />
-        <Button label={t('connect.repair')} onPress={onSignOut} />
+        <Button variant="primary" onPress={onRetry}><Text>{t('common.retry')}</Text></Button>
+        <Button onPress={onSignOut}><Text>{t('connect.repair')}</Text></Button>
       </View>
     </Screen>
   )

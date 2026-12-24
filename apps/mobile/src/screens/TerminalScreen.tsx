@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ActivityIndicator, Platform, RefreshControl, ScrollView, Text, useWindowDimensions, View } from 'react-native'
-import { Button } from '../components/Button'
+import { ActivityIndicator, Platform, RefreshControl, ScrollView, useWindowDimensions, View } from 'react-native'
+import { Button } from '../components/ui/button'
+import { Text } from '../components/ui/text'
 import { TerminalRow } from '../components/TerminalRow'
 import { TerminalPanel } from '../components/TerminalPanel'
 import { TandemeshClient, type TerminalSession, type Machine } from '../lib/api'
@@ -131,7 +132,7 @@ export function TerminalScreen({ focused }: { focused: boolean }) {
       ) : busy ? (
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color={colors.muted} /></View>
       ) : (
-        <View style={{ padding: 14 }}><Button label={t('terminal.reconnect')} onPress={() => setAttempt((v) => v + 1)} /></View>
+        <View style={{ padding: 14 }}><Button onPress={() => setAttempt((v) => v + 1)}><Text>{t('terminal.reconnect')}</Text></Button></View>
       )}
     </View>
   )

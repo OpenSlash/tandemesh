@@ -12,7 +12,7 @@ jest.mock('../src/lib/tailnet', () => ({ wakeTailnet: async () => undefined }))
 jest.mock('../src/lib/i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
 jest.mock('../src/lib/theme', () => ({ useTheme: () => ({ colors: {} }) }))
 jest.mock('../src/components/Screen', () => ({ Screen: 'Screen' }))
-jest.mock('../src/components/Button', () => ({ Button: 'Button' }))
+jest.mock('../src/components/ui/button', () => ({ Button: 'Button' }))
 jest.mock('../src/components/BrandLoader', () => ({ BrandLoader: 'BrandLoader' }))
 jest.mock('../src/components/HostList', () => ({ HostList: 'HostList' }))
 
@@ -21,7 +21,7 @@ const answer = { host: session.host, workspaces: [{ id: 'w', name: 'Main' }] }
 const refused = new TandemeshApiError('unauthorized', 401, '')
 
 const buttons = (view: ReactTestRenderer) =>
-  view.root.findAll((node) => (node.type as unknown) === 'Button').map((node) => node.props.label)
+  view.root.findAll((node) => (node.type as unknown) === 'Button').map((node) => node.props.children.props.children)
 
 const gate = () => (
   <ConnectionGate session={session} onSessionChange={jest.fn()} onSignOut={jest.fn()}><Text>app</Text></ConnectionGate>

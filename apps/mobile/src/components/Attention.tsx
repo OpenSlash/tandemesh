@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native'
+import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native'
 import { TandemeshClient, type AgentQuestion, type Approval, type Attention } from '../lib/api'
 import { userFacingError } from '../lib/errors'
 import { useI18n, type TranslationKey } from '../lib/i18n'
@@ -8,7 +8,8 @@ import { useSession } from '../lib/SessionContext'
 import { font } from '../lib/font'
 import { useTheme, type ThemeColors } from '../lib/theme'
 import { Badge, type BadgeVariant } from './Badge'
-import { Button } from './Button'
+import { Button } from './ui/button'
+import { Text } from './ui/text'
 import { TextField } from './TextField'
 import { MONO } from './Markdown'
 
@@ -73,21 +74,23 @@ export function AttentionPanel({ attention, sessionId, onResolved, style }: Pane
       {attention.reason === 'approval' ? (
         <View style={styles.actions}>
           <Button
-            label={t('attention.approve')}
             variant="primary"
             size="sm"
             loading={busy === 'approved'}
             disabled={Boolean(busy)}
             onPress={() => void act('approved', () => client.decideApproval(attention.ref, 'approved'))}
-          />
+          >
+            <Text>{t('attention.approve')}</Text>
+          </Button>
           <Button
-            label={t('attention.deny')}
             variant="danger"
             size="sm"
             loading={busy === 'denied'}
             disabled={Boolean(busy)}
             onPress={() => void act('denied', () => client.decideApproval(attention.ref, 'denied'))}
-          />
+          >
+            <Text>{t('attention.deny')}</Text>
+          </Button>
         </View>
       ) : null}
 
@@ -104,11 +107,12 @@ export function AttentionPanel({ attention, sessionId, onResolved, style }: Pane
       {attention.reason === 'failed' ? (
         <View style={styles.actions}>
           <Button
-            label={t('attention.markRead')}
             size="sm"
             loading={busy === 'read'}
             onPress={() => void act('read', () => client.markNotificationRead(attention.ref))}
-          />
+          >
+            <Text>{t('attention.markRead')}</Text>
+          </Button>
         </View>
       ) : null}
 
@@ -191,7 +195,7 @@ function QuestionForm({ questionId, sessionId, client, busy, onAnswer }: Questio
       {question.options?.length ? (
         <View style={styles.actions}>
           {question.options.map((option) => (
-            <Button key={option} label={option} size="sm" disabled={busy} onPress={() => onAnswer(option)} />
+            <Button key={option} size="sm" disabled={busy} onPress={() => onAnswer(option)}><Text>{option}</Text></Button>
           ))}
         </View>
       ) : null}
@@ -203,12 +207,13 @@ function QuestionForm({ questionId, sessionId, client, busy, onAnswer }: Questio
           style={styles.input}
         />
         <Button
-          label={t('attention.answer')}
           variant="primary"
           loading={busy}
           disabled={!draft.trim()}
           onPress={() => onAnswer(draft.trim())}
-        />
+        >
+          <Text>{t('attention.answer')}</Text>
+        </Button>
       </View>
     </View>
   )

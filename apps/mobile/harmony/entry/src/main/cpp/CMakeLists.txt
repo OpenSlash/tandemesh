@@ -30,6 +30,8 @@ add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../../../../async_storage/src/main
 add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../../../../svg/src/main/cpp" ./svg)
 add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../../../../secure_key_store/src/main/cpp" ./secure_key_store)
 add_subdirectory("${OH_MODULES}/@react-native-ohos/react-native-webview/src/main/cpp" ./webview)
+add_subdirectory("${OH_MODULES}/@react-native-ohos/react-native-worklets/src/main/cpp" ./worklets)
+add_subdirectory("${OH_MODULES}/@react-native-ohos/react-native-reanimated/src/main/cpp" ./reanimated)
 # Built-in Tailscale; sets TANDEMESH_TAILNET when libtandemesh_tailnet.so was built.
 add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../../../../tailnet/cpp" ./tailnet)
 
@@ -49,6 +51,7 @@ target_link_libraries(rnoh_app PUBLIC rnoh_async_storage)
 target_link_libraries(rnoh_app PUBLIC rnoh_svg)
 target_link_libraries(rnoh_app PUBLIC rnoh_secure_key_store)
 target_link_libraries(rnoh_app PUBLIC rnoh_webview)
+target_link_libraries(rnoh_app PUBLIC rnoh_worklets rnoh_reanimated)
 if(TANDEMESH_TAILNET)
   target_link_libraries(rnoh_app PUBLIC rnoh_tandemesh_tailnet)
   target_compile_definitions(rnoh_app PRIVATE TANDEMESH_TAILNET)

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { ArrowDownUp, ChevronDown, ExternalLink } from 'lucide-react-native'
 import {
   TandemeshClient,
@@ -17,7 +17,8 @@ import { useTheme, type ThemeColors } from '../lib/theme'
 import { useSession } from '../lib/SessionContext'
 import { loadPreference, savePreference } from '../lib/preferences'
 import { Badge } from '../components/Badge'
-import { Button } from '../components/Button'
+import { Button } from '../components/ui/button'
+import { Text } from '../components/ui/text'
 import { Markdown, MONO } from '../components/Markdown'
 import { OptionSheet } from '../components/OptionSheet'
 import { TextField } from '../components/TextField'
@@ -198,9 +199,9 @@ export function TaskDetailScreen() {
 
       <View style={styles.actions}>
         {task.readyToClose && task.status !== 'done' ? (
-          <Button label={t('task.markDone')} variant="ghost" size="sm" onPress={() => void updateStatus('done')} />
+          <Button variant="ghost" size="sm" onPress={() => void updateStatus('done')}><Text>{t('task.markDone')}</Text></Button>
         ) : null}
-        <Button label={t('task.startAgent')} variant="primary" size="sm" onPress={() => setStarting(true)} />
+        <Button variant="primary" size="sm" onPress={() => setStarting(true)}><Text>{t('task.startAgent')}</Text></Button>
       </View>
       {error ? <Text style={styles.error}>{error}</Text> : null}
 
@@ -276,7 +277,7 @@ export function TaskDetailScreen() {
             onSubmitEditing={() => void addNote()}
             returnKeyType="done"
           />
-          <Button label={t('common.add')} variant="ghost" disabled={!noteBody.trim()} onPress={() => void addNote()} />
+          <Button variant="ghost" disabled={!noteBody.trim()} onPress={() => void addNote()}><Text>{t('common.add')}</Text></Button>
         </View>
       </Card>
 
@@ -380,7 +381,7 @@ const makeStyles = (c: ThemeColors) =>
     card: { borderRadius: 8, borderWidth: 1, borderColor: c.line, backgroundColor: c.panel, padding: 12 },
     flush: { padding: 0, overflow: 'hidden' },
     cardTitle: { color: c.muted, fontSize: font.xs, fontWeight: '500', letterSpacing: 0.6, textTransform: 'uppercase' },
-    cardCount: { color: c.faint },
+    cardCount: { color: c.faint, fontSize: font.xs },
     cardBody: { marginTop: 8, gap: 6 },
     cardBodySpaced: { marginTop: 8 },
     empty: { color: c.muted, fontSize: font.sm },

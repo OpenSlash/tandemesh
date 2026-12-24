@@ -1,9 +1,10 @@
 import { useMemo } from 'react'
-import { StyleSheet, Text, View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 import { useI18n } from '../lib/i18n'
 import { font } from '../lib/font'
 import { useTheme, type ThemeColors } from '../lib/theme'
-import { Button } from './Button'
+import { Button } from './ui/button'
+import { Text } from './ui/text'
 import { Screen } from './Screen'
 
 /** Shown instead of the pairing pages when the saved pairing could not be read. */
@@ -16,8 +17,8 @@ export function SessionUnreadable({ onRetry, onSignOut }: { onRetry: () => void;
       <View style={styles.content}>
         <Text style={styles.title}>{t('connect.unreadableTitle')}</Text>
         <Text style={styles.body}>{t('connect.unreadableBody')}</Text>
-        <Button label={t('common.retry')} variant="primary" onPress={onRetry} />
-        <Button label={t('connect.repair')} onPress={onSignOut} />
+        <Button variant="primary" onPress={onRetry}><Text>{t('common.retry')}</Text></Button>
+        <Button onPress={onSignOut}><Text>{t('connect.repair')}</Text></Button>
       </View>
     </Screen>
   )

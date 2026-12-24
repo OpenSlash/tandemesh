@@ -1,6 +1,6 @@
 import '../../lib/webStreams'
 import { useCallback, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
-import { FlatList, Pressable, StyleSheet, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native'
+import { FlatList, Pressable, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native'
 import { AssistantRuntimeProvider, ThreadPrimitive, useAuiState, useExternalStoreRuntime } from '@assistant-ui/react-native'
 import { ArrowDown, ChevronDown, ChevronRight, ShieldQuestion } from 'lucide-react-native'
 import { readActivity } from '../../lib/directActivity'
@@ -8,7 +8,8 @@ import { useI18n } from '../../lib/i18n'
 import { toThreadMessage, toTurns, type LiveMessage, type Turn } from '../../lib/liveTurns'
 import { font } from '../../lib/font'
 import { tint, useTheme, type ThemeColors } from '../../lib/theme'
-import { Button } from '../Button'
+import { Button } from '../ui/button'
+import { Text } from '../ui/text'
 import { MONO } from '../Markdown'
 import { ChatMessage, ChatWorking, chatListStyle, type ChatItem } from './ChatMessage'
 
@@ -148,8 +149,8 @@ function Approval({ text, onAnswer }: { text: string; onAnswer: (approved: boole
         <Text selectable style={styles.askText}>{text || t('live.permissionPrompt')}</Text>
       </View>
       <View style={styles.actions}>
-        <Button label={t('live.approve')} variant="primary" size="sm" onPress={() => onAnswer(true)} />
-        <Button label={t('live.deny')} size="sm" onPress={() => onAnswer(false)} />
+        <Button variant="primary" size="sm" onPress={() => onAnswer(true)}><Text>{t('live.approve')}</Text></Button>
+        <Button size="sm" onPress={() => onAnswer(false)}><Text>{t('live.deny')}</Text></Button>
       </View>
     </View>
   )

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ActivityIndicator, Alert, Linking, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, Alert, Linking, ScrollView, StyleSheet, View } from 'react-native'
 import { AttentionPanel } from '../components/Attention'
-import { Button } from '../components/Button'
+import { Button } from '../components/ui/button'
+import { Text } from '../components/ui/text'
 import { StatusBadge } from '../components/Status'
 import { TandemeshClient, type Run } from '../lib/api'
 import { useRouter } from '../lib/RouterContext'
@@ -143,15 +144,15 @@ export function RunDetailScreen() {
       {error ? <Text style={styles.error}>{error}</Text> : null}
       <Text style={styles.meta}>{agentName(run.agentId) || run.id}</Text>
       <View style={styles.actions}>
-        <Button label={t('run.viewDiff')} size="sm" onPress={() => router.navigate('Diff', { id: run.id })} />
+        <Button size="sm" onPress={() => router.navigate('Diff', { id: run.id })}><Text>{t('run.viewDiff')}</Text></Button>
         {run.work?.url ? (
-          <Button label={t('run.openSource')} size="sm" onPress={() => void Linking.openURL(run.work?.url ?? '')} />
+          <Button size="sm" onPress={() => void Linking.openURL(run.work?.url ?? '')}><Text>{t('run.openSource')}</Text></Button>
         ) : null}
         {TERMINAL.includes(run.status) ? null : (
-          <Button label={t('run.cancel')} variant="danger" size="sm" loading={acting === 'cancel'} onPress={confirmCancel} />
+          <Button variant="danger" size="sm" loading={acting === 'cancel'} onPress={confirmCancel}><Text>{t('run.cancel')}</Text></Button>
         )}
         {run.status === 'failed' || run.status === 'cancelled' ? (
-          <Button label={t('run.retry')} size="sm" loading={acting === 'retry'} onPress={() => void retry()} />
+          <Button size="sm" loading={acting === 'retry'} onPress={() => void retry()}><Text>{t('run.retry')}</Text></Button>
         ) : null}
       </View>
       {actionError ? <Text style={styles.error}>{actionError}</Text> : null}

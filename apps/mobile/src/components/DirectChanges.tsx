@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
-import { FlatList, Platform, Pressable, ScrollView, Text, View } from 'react-native'
+import { FlatList, Platform, Pressable, ScrollView, View } from 'react-native'
 import { TandemeshClient, type ChangesSource, type FolderChanges } from '../lib/api'
 import { userFacingError } from '../lib/errors'
 import { useI18n } from '../lib/i18n'
 import { useSession } from '../lib/SessionContext'
 import { font } from '../lib/font'
 import { useTheme } from '../lib/theme'
-import { Button } from './Button'
+import { Button } from './ui/button'
+import { Text } from './ui/text'
 import { Modal } from './Modal'
 import { Screen } from './Screen'
 
@@ -23,11 +24,11 @@ export function DirectChanges({ source, id, onClose }: Props) {
     <Modal visible animationType="slide" onRequestClose={back}>
       <Screen>
         <View style={{ flexDirection: 'row', padding: 10, gap: 8, alignItems: 'center' }}>
-          <Button size="sm" label={t(file ? 'directGit.files' : 'common.back')} onPress={back} />
+          <Button size="sm" onPress={back}><Text>{t(file ? 'directGit.files' : 'common.back')}</Text></Button>
           <Text numberOfLines={1} ellipsizeMode="middle" style={{ flex: 1, color: colors.fg, fontWeight: '600' }}>
             {file || t('directGit.title')}
           </Text>
-          <Button size="sm" label={t('directGit.refresh')} onPress={() => refresh(n => n + 1)} />
+          <Button size="sm" onPress={() => refresh(n => n + 1)}><Text>{t('directGit.refresh')}</Text></Button>
         </View>
         <ChangesView key={`${revision}:${file}`} source={source} id={id} file={file} select={select} />
       </Screen>

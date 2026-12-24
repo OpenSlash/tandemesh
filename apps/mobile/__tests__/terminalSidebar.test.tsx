@@ -24,7 +24,7 @@ jest.mock('../src/lib/theme', () => ({ useTheme: () => ({ colors: {} }) }))
 jest.mock('../src/components/Screen', () => ({ useBottomInset: () => 0, useSideInsets: () => ({ right: 0 }) }))
 jest.mock('../src/components/TerminalPanel', () => ({ TerminalPanel: 'TerminalPanel' }))
 jest.mock('../src/components/TerminalRow', () => ({ TerminalRow: 'TerminalRow' }))
-jest.mock('../src/components/Button', () => ({ Button: 'Button' }))
+jest.mock('../src/components/ui/button', () => ({ Button: 'Button' }))
 
 jest.mock('../src/lib/preferences', () => ({
   loadPreference: async () => null,

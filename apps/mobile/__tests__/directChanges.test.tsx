@@ -2,6 +2,7 @@ import { Text } from 'react-native'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { DirectChanges } from '../src/components/DirectChanges'
 import { TandemeshClient, type FolderChanges } from '../src/lib/api'
+import { buttons } from '../test/buttons'
 
 const mockTranslate = (key: string) => key
 jest.mock('../src/lib/i18n', () => ({ useI18n: () => ({ t: mockTranslate }) }))
@@ -10,7 +11,7 @@ jest.mock('../src/lib/SessionContext', () => ({ useSession: () => ({ host: 'http
 jest.mock('../src/lib/tailnet', () => ({ routed: (url: string) => url }))
 jest.mock('../src/components/Screen', () => ({ Screen: 'Screen' }))
 jest.mock('../src/components/Modal', () => ({ Modal: 'Modal' }))
-jest.mock('../src/components/Button', () => ({ Button: 'Button' }))
+jest.mock('../src/components/ui/button', () => ({ Button: 'Button' }))
 
 const file = 'src/a +#?.ts'
 const changes: FolderChanges = {
@@ -53,7 +54,7 @@ test('returning to the file list discards a late patch response', async () => {
   jest.spyOn(TandemeshClient.prototype, 'directChanges').mockResolvedValueOnce(changes).mockReturnValueOnce(pending).mockResolvedValue(changes)
   await act(async () => { view = create(<DirectChanges source="terminal-sessions" id="t1" onClose={jest.fn()} />) })
   await act(async () => { rows()[0].props.onPress() })
-  await act(async () => { view!.root.findByProps({ label: 'directGit.files' }).props.onPress() })
+  await act(async () => { buttons(view!.root, 'directGit.files')[0].props.onPress() })
   await act(async () => { resolve(detail) })
   expect(texts()).toContain('notes')
   expect(texts()).not.toContain('+first')

@@ -1,5 +1,6 @@
 const { getDefaultConfig, mergeConfig } = require('@react-native/metro-config');
 const path = require('path');
+const withStyles = require('./metro.nativewind');
 const { createHarmonyMetroConfig } = require('@react-native-oh/react-native-harmony/metro.config');
 
 /**
@@ -24,10 +25,10 @@ const config = {
   },
 };
 
-module.exports = mergeConfig(
+module.exports = withStyles(mergeConfig(
   getDefaultConfig(__dirname),
   createHarmonyMetroConfig({
     reactNativeHarmonyPackageName: '@react-native-oh/react-native-harmony',
   }),
   config,
-);
+));
