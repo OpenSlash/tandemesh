@@ -241,7 +241,7 @@ Guests see the workspace's tasks, comments, agent transcripts and code changes. 
 they cannot change anything. With **View and use agents** they can also have the workspace's agents
 work on tasks, or talk with an agent about a task, and stop the agents they started:
 
-- The agent runs on your machine, so this needs Codex on a Mac, set up with an API key. A ChatGPT
+- The agent runs on your machine, so this needs Codex on a Mac or Linux, set up with an API key. A ChatGPT
   sign-in is for one person and is not used for guests.
 - Their agents are always [isolated](#isolating-tasks-experimental), even when the workspace does not isolate
   your own. They do not get your personal Codex instructions, skills or the agent's environment
@@ -289,7 +289,8 @@ turn it on, and applies to tasks started afterwards. An isolated agent:
 
 - works in its own copy of the repository. Its commits and changes come back to the task's worktree
   when it stops, and you review, push and open pull requests as usual. A task with no repository
-  works directly in the workspace's folder, where it can change files but not commit;
+  works directly in the workspace's folder, where it can change files but not commit. That is for a
+  Mac only: on Linux a task without a repository fails;
 - cannot read the rest of your home folder, such as SSH keys, other projects and Tandemesh's own
   data, nor other volumes or programs listening on this computer;
 - reaches only its model and the sites you list, one per line. Add your package registry if the
@@ -298,7 +299,7 @@ turn it on, and applies to tasks started afterwards. An isolated agent:
 The first isolated task on a machine downloads the sandbox,
 [sandbox-runtime](https://github.com/anthropics/sandbox-runtime), from npm.
 
-It needs a Mac with Node.js 22.12 or later and Codex signed in on that machine, with a ChatGPT
+It needs a Mac or Linux (see [below](#isolation-on-linux)) with Node.js 22.12 or later and Codex signed in on that machine, with a ChatGPT
 account or an API key. The login stays outside the sandbox: agentd adds it to the agent's model
 requests, and to nothing else. A key set only in the agent's environment variables in Tandemesh is
 not enough, and neither is a ChatGPT login that Codex keeps in the system keychain. The agent gets
@@ -318,6 +319,28 @@ Know the limits before you rely on it:
 - If you change the task's worktree while the agent works, its result is not merged: the task fails and
   says where the result is kept. Copy files from there, but do not run git or programs in it.
 - Read the code it returns before you run it: that happens outside the sandbox.
+
+#### Isolation on Linux
+
+The machine needs an x86-64 or ARM64 processor and three packages, on Debian and Ubuntu:
+
+```bash
+sudo apt install bubblewrap socat ripgrep
+```
+
+Ubuntu 24.04 and later also keep programs from making the user namespaces a sandbox is built from. If
+the settings page says that this Linux restricts them, allow them:
+
+```bash
+echo kernel.apparmor_restrict_unprivileged_userns=0 | sudo tee /etc/sysctl.d/60-tandemesh.conf
+sudo sysctl --system
+# only if /etc/apparmor.d/bwrap-userns-restrict exists:
+sudo ln -s /etc/apparmor.d/bwrap-userns-restrict /etc/apparmor.d/disable/
+sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict
+```
+
+This lifts a protection of Ubuntu's for every program on the machine, not only for Tandemesh. Restart
+agentd afterwards, so that it checks again.
 
 ### From the command line
 

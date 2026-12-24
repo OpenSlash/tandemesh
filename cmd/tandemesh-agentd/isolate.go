@@ -34,6 +34,11 @@ func raiseWalls(ctx context.Context, isolation *domain.Isolation, repo bool, dir
 	if mgr == nil {
 		return nil, errNoWorkFolders
 	}
+	if !repo && !sandbox.GuardsPatterns() {
+		// The agent could leave a git folder that runs programs of its choice
+		// when the user runs git there.
+		return nil, errors.New("on Linux isolation needs a Git repository: a plain folder cannot be protected there")
+	}
 	prepare, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
 	tool, err := sandbox.Install(prepare, filepath.Join(mgr.Root, "sandbox"))
@@ -52,6 +57,7 @@ func raiseWalls(ctx context.Context, isolation *domain.Isolation, repo bool, dir
 		return nil, fmt.Errorf("prepare the isolated home: %w", err)
 	}
 	w := &walls{box: box, tool: tool, rules: sandbox.Rules{
+		Dir:   box.Work,
 		Write: []string{box.Work, box.Home, box.Tmp}, Read: []string{box.Given}, Domains: isolation.Domains,
 	}}
 	if !repo {
@@ -91,12 +97,13 @@ func (w *walls) bringBack(ctx context.Context, mgr *workspace.Manager) error {
 
 // sh runs a script inside the walls, in the box's folder.
 func (w *walls) sh(ctx context.Context, rules sandbox.Rules, script string) (string, error) {
-	argv, err := w.tool.Wrap(rules, w.box.Settings("script"), []string{
+	argv, clean, err := w.tool.Wrap(rules, w.box.Settings("script"), []string{
 		"/usr/bin/env", "HOME=" + w.box.Home, "TMPDIR=" + w.box.Tmp, "/bin/sh", "-c", script,
 	})
 	if err != nil {
 		return "", err
 	}
+	defer clean()
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	cmd.Dir, cmd.Env, cmd.WaitDelay = w.box.Work, sandbox.Environ(), 3*time.Second
 	sandbox.OwnGroup(cmd)

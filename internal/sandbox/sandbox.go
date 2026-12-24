@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -33,6 +34,8 @@ var npmFiles embed.FS
 // is out of reach: their home, other volumes, temporary files, local
 // services and all other sites. System files stay readable.
 type Rules struct {
+	// Dir is where the program starts; empty for where the sandbox does.
+	Dir string
 	// Write lists folders it may read and change.
 	Write []string
 	// Read lists files and folders it may only read.
@@ -53,12 +56,51 @@ type Tool struct {
 
 // Supported says why this computer cannot sandbox, or nil when it can.
 func Supported() error {
-	if runtime.GOOS != "darwin" {
-		return errors.New("isolation works only on macOS so far")
+	switch runtime.GOOS {
+	case "darwin":
+	case "linux":
+		if err := linuxWalls(); err != nil {
+			return err
+		}
+	default:
+		return errors.New("isolation works only on macOS and Linux so far")
 	}
 	_, err := Node()
 	return err
 }
+
+// GuardsPatterns reports whether NoWrite may hold patterns. On Linux the
+// walls are mounts, which cover only paths that exist when they go up.
+func GuardsPatterns() bool { return runtime.GOOS == "darwin" }
+
+// linuxWalls says why Linux cannot put up the walls, or nil. sandbox-runtime
+// goes on without the part that closes off local sockets where it has none
+// for the processor, so that is refused here.
+var linuxWalls = sync.OnceValue(func() error {
+	if runtime.GOARCH != "amd64" && runtime.GOARCH != "arm64" {
+		return errors.New("isolation on Linux needs an x86-64 or ARM64 processor")
+	}
+	var missing []string
+	for program, pkg := range map[string]string{"bwrap": "bubblewrap", "socat": "socat", "rg": "ripgrep"} {
+		if _, err := exec.LookPath(program); err != nil {
+			missing = append(missing, pkg)
+		}
+	}
+	if len(missing) > 0 {
+		slices.Sort(missing)
+		return fmt.Errorf("isolation needs these packages: %s", strings.Join(missing, ", "))
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "bwrap", "--unshare-user", "--unshare-net", "--unshare-pid", "--ro-bind", "/", "/", "--proc", "/proc", "--dev", "/dev",
+		// The sandbox makes a second namespace inside the first, which
+		// AppArmor's profile for bwrap on Ubuntu refuses.
+		"unshare", "--user", "--map-root-user", "true").CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("this Linux restricts the user namespaces isolation needs, see the documentation: %w: %s", err, lastLines(string(out), 2))
+	}
+	return nil
+})
 
 // Node returns the node to run the sandbox with. It needs 22.12.
 var Node = sync.OnceValues(func() (string, error) {
@@ -148,7 +190,22 @@ func lastLines(text string, n int) string {
 }
 
 // denied is the user's side of the computer.
-var denied = []string{"/Users", "/Volumes", "/private/tmp", "/private/var/folders"}
+var denied = sync.OnceValue(func() []string {
+	if runtime.GOOS != "linux" {
+		return []string{"/Users", "/Volumes", "/private/tmp", "/private/var/folders"}
+	}
+	dirs := []string{"/home", "/root", "/media", "/mnt", "/srv", "/tmp", "/var/tmp", "/run/user"}
+	// Some accounts live elsewhere.
+	if home, err := os.UserHomeDir(); err == nil {
+		if home, err = filepath.EvalSymlinks(home); err == nil && home != "/" {
+			dirs = append(dirs, home)
+		}
+	}
+	return slices.DeleteFunc(dirs, func(dir string) bool {
+		_, err := os.Stat(dir)
+		return errors.Is(err, os.ErrNotExist)
+	})
+})
 
 var domainPattern = regexp.MustCompile(`^(\*\.)?[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*(:[0-9]{1,5})?$`)
 
@@ -159,27 +216,54 @@ func ValidDomain(domain string) bool {
 }
 
 // Wrap returns the command line that runs command under rules. It writes them
-// to settings, which must be a file the program itself cannot reach.
-func (t *Tool) Wrap(rules Rules, settings string, command []string) ([]string, error) {
+// to settings, which must be a file the program itself cannot reach. clean
+// removes what the sandbox needed, once the program has ended.
+func (t *Tool) Wrap(rules Rules, settings string, command []string) (argv []string, clean func(), err error) {
 	if len(command) == 0 {
-		return nil, errors.New("no command to sandbox")
+		return nil, nil, errors.New("no command to sandbox")
 	}
 	write, err := realPaths(rules.Write)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	read, err := realPaths(rules.Read)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
+	}
+	argv, clean = []string{t.node, t.cli, "--settings", settings, "--"}, func() {}
+	if runtime.GOOS == "linux" {
+		// The program is started by a helper of the sandbox's, from inside.
+		helper, err := realPaths([]string{filepath.Join(filepath.Dir(filepath.Dir(t.cli)), "vendor", "seccomp")})
+		if err != nil {
+			return nil, nil, err
+		}
+		// The way to the proxy is a socket in the sandbox's temporary folder,
+		// which would be closed off with all others. The name of a socket
+		// must be short, so this is not beside the settings.
+		sockets, err := os.MkdirTemp("", "tdm-")
+		if err != nil {
+			return nil, nil, err
+		}
+		clean = func() { _ = os.RemoveAll(sockets) } // at worst an empty folder stays
+		defer func() {
+			if argv == nil {
+				clean()
+			}
+		}()
+		if sockets, err = filepath.EvalSymlinks(sockets); err != nil {
+			return nil, nil, err
+		}
+		read = append(append(read, helper...), sockets)
+		argv = append([]string{"/usr/bin/env", "TMPDIR=" + sockets}, argv...)
 	}
 	for _, dir := range write {
 		if dir == "/" || within(settings, dir) {
-			return nil, fmt.Errorf("sandbox settings must be outside %s", dir)
+			return nil, nil, fmt.Errorf("sandbox settings must be outside %s", dir)
 		}
 	}
 	for _, domain := range rules.Domains {
 		if !ValidDomain(domain) {
-			return nil, fmt.Errorf("%q is not a domain name", domain)
+			return nil, nil, fmt.Errorf("%q is not a domain name", domain)
 		}
 	}
 	list := func(items []string) []string { return append([]string{}, items...) } // [] in JSON, never null
@@ -195,19 +279,29 @@ func (t *Tool) Wrap(rules Rules, settings string, command []string) ([]string, e
 	raw, err := json.Marshal(map[string]any{
 		"network": network,
 		"filesystem": map[string]any{
-			"denyRead":   denied,
+			"denyRead":   denied(),
 			"allowRead":  append(list(write), read...),
 			"allowWrite": list(write),
 			"denyWrite":  list(rules.NoWrite),
 		},
 	})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if err := os.WriteFile(settings, raw, 0o600); err != nil {
-		return nil, fmt.Errorf("write sandbox settings: %w", err)
+		return nil, nil, fmt.Errorf("write sandbox settings: %w", err)
 	}
-	return append([]string{t.node, t.cli, "--settings", settings, "--"}, command...), nil
+	if runtime.GOOS != "linux" || rules.Dir == "" {
+		return append(argv, command...), clean, nil
+	}
+	// On Linux sandbox-runtime puts empty devices where files such as
+	// .bashrc and .mcp.json could be made in the folder it starts in, and git
+	// refuses to add a folder with those. So it starts beside its settings.
+	return append(startIn(filepath.Dir(settings), argv), startIn(rules.Dir, command)...), clean, nil
+}
+
+func startIn(dir string, command []string) []string {
+	return append([]string{"/bin/sh", "-c", `cd "$1" && shift && exec "$@"`, "sh", dir}, command...)
 }
 
 // realPaths resolves links: the walls compare real paths.

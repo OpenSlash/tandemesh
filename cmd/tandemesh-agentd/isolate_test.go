@@ -89,6 +89,12 @@ func TestIsolatedFolderKeepsItsGitFolders(t *testing.T) {
 		}
 	}
 	w, err := raiseWalls(ctx, &domain.Isolation{}, false, dir, mgr)
+	if !sandbox.GuardsPatterns() {
+		if err == nil {
+			t.Fatal("a plain folder was accepted where it cannot be protected")
+		}
+		return
+	}
 	if err != nil {
 		t.Fatal(err)
 	}

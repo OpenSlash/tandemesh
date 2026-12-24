@@ -37,12 +37,18 @@ func TestValidDomain(t *testing.T) {
 
 func TestWrapWritesTheRules(t *testing.T) {
 	work, settings := t.TempDir(), filepath.Join(t.TempDir(), "rules.json")
-	tool := &Tool{node: "node", cli: "cli.js"}
-	argv, err := tool.Wrap(Rules{Write: []string{work}, Domains: []string{"api.example.com:443"}}, settings, []string{"agent", "a b"})
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "vendor", "seccomp"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cli := filepath.Join(root, "dist", "cli.js")
+	tool := &Tool{node: "node", cli: cli}
+	argv, clean, err := tool.Wrap(Rules{Write: []string{work}, Domains: []string{"api.example.com:443"}}, settings, []string{"agent", "a b"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"node", "cli.js", "--settings", settings, "--", "agent", "a b"}; !slices.Equal(argv, want) {
+	defer clean()
+	if want := []string{"node", cli, "--settings", settings, "--", "agent", "a b"}; len(argv) < len(want) || !slices.Equal(argv[len(argv)-len(want):], want) {
 		t.Fatalf("argv %q", argv)
 	}
 	raw, _ := os.ReadFile(settings)
@@ -54,8 +60,8 @@ func TestWrapWritesTheRules(t *testing.T) {
 		t.Fatal(err)
 	}
 	real, _ := filepath.EvalSymlinks(work)
-	if !slices.Equal(got.Filesystem.AllowWrite, []string{real}) || !slices.Equal(got.Filesystem.AllowRead, []string{real}) ||
-		!slices.Contains(got.Filesystem.DenyRead, "/Users") || !slices.Equal(got.Network.AllowedDomains, []string{"api.example.com:443"}) {
+	if !slices.Equal(got.Filesystem.AllowWrite, []string{real}) || got.Filesystem.AllowRead[0] != real ||
+		!slices.Equal(got.Filesystem.DenyRead, denied()) || len(denied()) < 2 || !slices.Equal(got.Network.AllowedDomains, []string{"api.example.com:443"}) {
 		t.Fatalf("settings %s", raw)
 	}
 }
@@ -73,7 +79,7 @@ func TestWrapRefusesUnsafeRules(t *testing.T) {
 		"a missing folder":                {Rules{Read: []string{filepath.Join(work, "none")}}, outside},
 		"every site":                      {Rules{Write: []string{work}, Domains: []string{"*"}}, outside},
 	} {
-		if _, err := (&Tool{}).Wrap(c.rules, c.settings, []string{"true"}); err == nil {
+		if _, _, err := (&Tool{}).Wrap(c.rules, c.settings, []string{"true"}); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
 	}
@@ -107,7 +113,11 @@ func installed(t *testing.T) *Tool {
 
 func TestWalls(t *testing.T) {
 	tool := installed(t)
-	work, private, conf := t.TempDir(), t.TempDir(), t.TempDir()
+	root, private := t.TempDir(), t.TempDir()
+	work := filepath.Join(root, "workspace")
+	if err := os.Mkdir(work, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	secret := filepath.Join(private, "secret.txt")
 	if err := os.WriteFile(secret, []byte("secret"), 0o644); err != nil {
 		t.Fatal(err)
@@ -124,7 +134,13 @@ func TestWalls(t *testing.T) {
 	}
 	defer listener.Close()
 	home, _ := os.UserHomeDir()
-	settings := filepath.Join(conf, "rules.json")
+	// Linux shows an empty home, macOS none.
+	seen, err := os.MkdirTemp(home, ".tandemesh-test-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.Remove(seen)
+	settings := filepath.Join(root, "rules.json")
 
 	for name, c := range map[string]struct {
 		script string
@@ -134,7 +150,8 @@ func TestWalls(t *testing.T) {
 		"reads another folder":       {"cat " + secret, false},
 		"follows a link out":         {"cat link", false},
 		"writes another folder":      {"echo x > " + private + "/new", false},
-		"lists the home folder":      {"ls " + home, false},
+		"sees what is in the home":   {"ls " + seen, false},
+		"adds all files to git":      {"git add -A", true},
 		"reads its own rules":        {"cat " + settings, false},
 		"adds a git hook":            {"echo x > .git/hooks/pre-commit", false},
 		"changes the git settings":   {"git config core.fsmonitor x", false},
@@ -144,12 +161,13 @@ func TestWalls(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			rules := settings
 			if c.script != "cat "+settings {
-				rules = filepath.Join(t.TempDir(), "rules.json")
+				rules = filepath.Join(root, strings.ReplaceAll(name, " ", "-")+".json")
 			}
-			argv, err := tool.Wrap(Rules{Write: []string{work}}, rules, []string{"/bin/sh", "-c", c.script})
+			argv, clean, err := tool.Wrap(Rules{Dir: work, Write: []string{work}}, rules, []string{"/bin/sh", "-c", c.script})
 			if err != nil {
 				t.Fatal(err)
 			}
+			defer clean()
 			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 			defer cancel()
 			cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
@@ -169,11 +187,12 @@ func TestWalls(t *testing.T) {
 func TestStoppingEndsTheProgram(t *testing.T) {
 	tool := installed(t)
 	work := t.TempDir()
-	argv, err := tool.Wrap(Rules{Write: []string{work}}, filepath.Join(t.TempDir(), "rules.json"),
+	argv, clean, err := tool.Wrap(Rules{Write: []string{work}}, filepath.Join(t.TempDir(), "rules.json"),
 		[]string{"/bin/sh", "-c", "set -m; (while :; do date > beat; sleep 0.1; done) & wait"})
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer clean()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
