@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 
@@ -114,12 +115,15 @@ func (i *Isolation) Command(backend, command string, args []string, spec Spec) (
 	}
 	rules.RelayHost, rules.RelaySocket = relayHost, socket
 	// Set inside the walls: the sandbox itself keeps the user's home.
-	inner := []string{"/usr/bin/env", "HOME=" + i.Home, "TMPDIR=" + i.Tmp, "CODEX_HOME=" + filepath.Join(i.Home, ".codex"),
+	inner := []string{"/usr/bin/env", "HOME=" + i.Home, "TMPDIR=" + i.Tmp, "CODEX_HOME=" + filepath.Join(i.Home, ".codex")}
+	if runtime.GOOS == "darwin" {
 		// The system's certificate service is out of reach inside.
-		"CODEX_CA_CERTIFICATE=/etc/ssl/cert.pem",
+		inner = append(inner, "CODEX_CA_CERTIFICATE=/etc/ssl/cert.pem")
+	}
+	inner = append(inner,
 		// Codex's own sandbox cannot start inside this one.
 		"INITIAL_AGENT_MODE=agent-full-access",
-		"NO_BROWSER=1", node, script}
+		"NO_BROWSER=1", node, script)
 	argv, err = i.Tool.Wrap(rules, i.Settings, append(inner, args...))
 	if err != nil {
 		stop()

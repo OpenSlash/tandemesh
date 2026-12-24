@@ -55,7 +55,7 @@ func TestWrapWritesTheRules(t *testing.T) {
 	}
 	real, _ := filepath.EvalSymlinks(work)
 	if !slices.Equal(got.Filesystem.AllowWrite, []string{real}) || !slices.Equal(got.Filesystem.AllowRead, []string{real}) ||
-		!slices.Contains(got.Filesystem.DenyRead, "/Users") || !slices.Equal(got.Network.AllowedDomains, []string{"api.example.com:443"}) {
+		!slices.Equal(got.Filesystem.DenyRead, denied()) || len(denied()) < 2 || !slices.Equal(got.Network.AllowedDomains, []string{"api.example.com:443"}) {
 		t.Fatalf("settings %s", raw)
 	}
 }

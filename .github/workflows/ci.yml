@@ -30,6 +30,37 @@ jobs:
       - run: go vet ./...
       - run: go test ./...
 
+  # The tests of the walls around isolated agents skip without a sandbox.
+  sandbox:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Install what the sandbox needs on Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy bubblewrap socat ripgrep
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Install the sandbox
+        run: |
+          version="$(sed -n 's/^const Version = "\(.*\)"$/\1/p' internal/sandbox/sandbox.go)"
+          dir="$RUNNER_TEMP/sandbox/$version"
+          mkdir -p "$dir"
+          cp internal/sandbox/npm/package*.json "$dir"
+          (cd "$dir" && npm ci --ignore-scripts --no-audit --no-fund)
+          echo "TANDEMESH_TEST_SANDBOX=$RUNNER_TEMP/sandbox" >> "$GITHUB_ENV"
+      - run: go test -v -run 'Wall|Stopping|Isolat|Box|Login' ./internal/sandbox ./internal/workspace ./internal/agent ./cmd/tandemesh-agentd
+
   web:
     runs-on: ubuntu-latest
     defaults:

@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -53,12 +54,48 @@ type Tool struct {
 
 // Supported says why this computer cannot sandbox, or nil when it can.
 func Supported() error {
-	if runtime.GOOS != "darwin" {
-		return errors.New("isolation works only on macOS so far")
+	switch runtime.GOOS {
+	case "darwin":
+	case "linux":
+		if err := linuxWalls(); err != nil {
+			return err
+		}
+	default:
+		return errors.New("isolation works only on macOS and Linux so far")
 	}
 	_, err := Node()
 	return err
 }
+
+// GuardsPatterns reports whether NoWrite may hold patterns. On Linux the
+// walls are mounts, which cover only paths that exist when they go up.
+func GuardsPatterns() bool { return runtime.GOOS == "darwin" }
+
+// linuxWalls says why Linux cannot put up the walls, or nil. sandbox-runtime
+// goes on without the part that closes off local sockets where it has none
+// for the processor, so that is refused here.
+var linuxWalls = sync.OnceValue(func() error {
+	if runtime.GOARCH != "amd64" && runtime.GOARCH != "arm64" {
+		return errors.New("isolation on Linux needs an x86-64 or ARM64 processor")
+	}
+	var missing []string
+	for program, pkg := range map[string]string{"bwrap": "bubblewrap", "socat": "socat", "rg": "ripgrep"} {
+		if _, err := exec.LookPath(program); err != nil {
+			missing = append(missing, pkg)
+		}
+	}
+	if len(missing) > 0 {
+		slices.Sort(missing)
+		return fmt.Errorf("isolation needs these packages: %s", strings.Join(missing, ", "))
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "bwrap", "--unshare-user", "--unshare-net", "--unshare-pid", "--ro-bind", "/", "/", "--proc", "/proc", "--dev", "/dev", "true").CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("this Linux does not let bubblewrap make a sandbox; it may restrict user namespaces: %w: %s", err, lastLines(string(out), 2))
+	}
+	return nil
+})
 
 // Node returns the node to run the sandbox with. It needs 22.12.
 var Node = sync.OnceValues(func() (string, error) {
@@ -148,7 +185,22 @@ func lastLines(text string, n int) string {
 }
 
 // denied is the user's side of the computer.
-var denied = []string{"/Users", "/Volumes", "/private/tmp", "/private/var/folders"}
+var denied = sync.OnceValue(func() []string {
+	if runtime.GOOS != "linux" {
+		return []string{"/Users", "/Volumes", "/private/tmp", "/private/var/folders"}
+	}
+	dirs := []string{"/home", "/root", "/media", "/mnt", "/srv", "/tmp", "/var/tmp", "/run/user"}
+	// Some accounts live elsewhere.
+	if home, err := os.UserHomeDir(); err == nil {
+		if home, err = filepath.EvalSymlinks(home); err == nil && home != "/" {
+			dirs = append(dirs, home)
+		}
+	}
+	return slices.DeleteFunc(dirs, func(dir string) bool {
+		_, err := os.Stat(dir)
+		return errors.Is(err, os.ErrNotExist)
+	})
+})
 
 var domainPattern = regexp.MustCompile(`^(\*\.)?[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*(:[0-9]{1,5})?$`)
 
@@ -195,7 +247,7 @@ func (t *Tool) Wrap(rules Rules, settings string, command []string) ([]string, e
 	raw, err := json.Marshal(map[string]any{
 		"network": network,
 		"filesystem": map[string]any{
-			"denyRead":   denied,
+			"denyRead":   denied(),
 			"allowRead":  append(list(write), read...),
 			"allowWrite": list(write),
 			"denyWrite":  list(rules.NoWrite),

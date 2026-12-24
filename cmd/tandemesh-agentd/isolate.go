@@ -34,6 +34,11 @@ func raiseWalls(ctx context.Context, isolation *domain.Isolation, repo bool, dir
 	if mgr == nil {
 		return nil, errNoWorkFolders
 	}
+	if !repo && !sandbox.GuardsPatterns() {
+		// The agent could leave a git folder that runs programs of its choice
+		// when the user runs git there.
+		return nil, errors.New("on Linux isolation needs a Git repository: a plain folder cannot be protected there")
+	}
 	prepare, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
 	tool, err := sandbox.Install(prepare, filepath.Join(mgr.Root, "sandbox"))
