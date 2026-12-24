@@ -34,6 +34,8 @@ type Box struct {
 	// Kept is where the work of an earlier run went that never came back,
 	// when this copy took its place.
 	Kept string
+	// Pending says the copy still holds an interrupted run's work.
+	Pending bool
 
 	root     string
 	worktree string
@@ -65,9 +67,13 @@ func (m *Manager) box(dir string) (*Box, error) {
 			return nil, err
 		}
 	}
-	// Its age is what GC goes by.
+	return b, b.Touch()
+}
+
+// Touch keeps GC off the box, which goes by its age.
+func (b *Box) Touch() error {
 	now := time.Now()
-	return b, os.Chtimes(root, now, now)
+	return os.Chtimes(b.root, now, now)
 }
 
 // BoxFor returns a box around a folder used directly, for runs without a
@@ -110,7 +116,7 @@ func (m *Manager) CopyOut(ctx context.Context, worktree string) (*Box, error) {
 	seen := head + " " + tree
 	state := b.load()
 	if _, err := os.Stat(b.Work); err == nil && state.Seen == seen && state.Copy != "" {
-		b.Copy = state.Copy
+		b.Copy, b.Pending = state.Copy, state.Out
 		state.Out = true
 		return b, b.save(state)
 	}
@@ -183,6 +189,14 @@ func (b *Box) keep(state boxState) (string, error) {
 	}
 	state.Copy, state.Out = "", false
 	return kept, b.save(state)
+}
+
+// Idle says the copy holds nothing the worktree lacks, as when the agent has
+// not begun to work: a change of the worktree then leaves nothing to keep.
+func (b *Box) Idle() error {
+	state := b.load()
+	state.Out = false
+	return b.save(state)
 }
 
 // Setup returns the repository's own setup script, to run inside the walls

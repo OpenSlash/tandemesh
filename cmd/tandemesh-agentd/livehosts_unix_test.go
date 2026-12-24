@@ -41,7 +41,7 @@ func TestStopAllEndsSessionsWithTheirChildren(t *testing.T) {
 		close(done)
 	}()
 
-	l := newLiveHosts("http://127.0.0.1:1", "", "", &runtimeHost{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	l := newLiveHosts("http://127.0.0.1:1", "", "", &runtimeHost{}, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	l.procs["h"] = &liveProc{cmd: cmd, done: done}
 	l.stopAll()
 

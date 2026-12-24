@@ -1123,6 +1123,7 @@ CREATE TABLE IF NOT EXISTS agent_conversations (
     host_id             TEXT NOT NULL DEFAULT '',
     cwd                 TEXT NOT NULL DEFAULT '',
     status              TEXT NOT NULL DEFAULT 'active',
+    isolated            INTEGER NOT NULL DEFAULT 0,
     created_at_ms       INTEGER NOT NULL,
     updated_at_ms       INTEGER NOT NULL
 );

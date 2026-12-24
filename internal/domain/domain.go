@@ -257,10 +257,13 @@ const (
 	MachineJobACPUninstall  = "acp-uninstall"
 	MachineJobAgentdUpgrade = "agentd-upgrade"
 	MachineJobLiveStart     = "live-start"
-	MachineJobLiveStop      = "live-stop"
-	MachineJobListDirs      = "list-dirs"
-	MachineJobDirectChanges = "direct-changes"
-	MachineJobDirectFiles   = "direct-files"
+	// Its own kind: an agentd that does not know it must not start the
+	// agent without walls.
+	MachineJobLiveStartIsolated = "live-start-isolated"
+	MachineJobLiveStop          = "live-stop"
+	MachineJobListDirs          = "list-dirs"
+	MachineJobDirectChanges     = "direct-changes"
+	MachineJobDirectFiles       = "direct-files"
 )
 
 const MachineJobDirectWorktree = "direct-worktree"
@@ -296,6 +299,11 @@ type LiveStart struct {
 	// Thread resumes this agent-native session instead of starting one.
 	Thread      string `json:"thread,omitempty"`
 	SandboxMode string `json:"sandboxMode,omitempty"`
+	// Isolation runs the agent in the sandbox. Fresh is set the first time:
+	// in a Git folder the host then makes a worktree for the conversation
+	// and answers with its path.
+	Isolation *Isolation `json:"isolation,omitempty"`
+	Fresh     bool       `json:"fresh,omitempty"`
 }
 
 // LiveFrameLimit bounds one live session frame on every WebSocket hop. The

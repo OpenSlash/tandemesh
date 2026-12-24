@@ -12,11 +12,29 @@ import (
 	"github.com/OpenSlash/tandemesh/internal/domain"
 )
 
+const conversationColumns = `id, workspace_id, agent_id, machine_id, runtime_id, title, provider, transport, backend_session_id, host_id, cwd, status, isolated, created_at_ms, updated_at_ms`
+
+// scanConversation reads conversationColumns; no row gives nil.
+func scanConversation(scan func(...any) error) (*domain.Conversation, error) {
+	var c domain.Conversation
+	var created, updated int64
+	err := scan(&c.ID, &c.WorkspaceID, &c.AgentID, &c.MachineID, &c.RuntimeID, &c.Title, &c.Provider, &c.Transport,
+		&c.BackendSessionID, &c.HostID, &c.CWD, &c.Status, &c.Isolated, &created, &updated)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	c.CreatedAt, c.UpdatedAt = fromMS(created), fromMS(updated)
+	return &c, nil
+}
+
 // CreateConversation inserts a persistent conversation.
 func (s *Store) CreateConversation(ctx context.Context, conversation *domain.Conversation) error {
 	_, err := s.db.ExecContext(ctx, `INSERT INTO agent_conversations
-		(id, workspace_id, agent_id, machine_id, runtime_id, title, provider, transport, backend_session_id, host_id, cwd, status, created_at_ms, updated_at_ms)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		(`+conversationColumns+`)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		conversation.ID,
 		conversation.WorkspaceID,
 		conversation.AgentID,
@@ -29,6 +47,7 @@ func (s *Store) CreateConversation(ctx context.Context, conversation *domain.Con
 		conversation.HostID,
 		conversation.CWD,
 		conversation.Status,
+		boolInt(conversation.Isolated),
 		ms(conversation.CreatedAt),
 		ms(conversation.UpdatedAt),
 	)
@@ -53,7 +72,7 @@ func (s *Store) ListConversations(ctx context.Context, workspaces []string, agen
 	if err != nil {
 		return nil, "", err
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT id, workspace_id, agent_id, machine_id, runtime_id, title, provider, transport, backend_session_id, host_id, cwd, status, created_at_ms, updated_at_ms
+	rows, err := s.db.QueryContext(ctx, `SELECT `+conversationColumns+`
 		FROM agent_conversations WHERE `+strings.Join(where, " AND ")+order, args...)
 	if err != nil {
 		return nil, "", fmt.Errorf("list conversations: %w", err)
@@ -61,31 +80,11 @@ func (s *Store) ListConversations(ctx context.Context, workspaces []string, agen
 	defer rows.Close()
 	items := []*domain.Conversation{}
 	for rows.Next() {
-		var (
-			item             domain.Conversation
-			created, updated int64
-		)
-		if err := rows.Scan(
-			&item.ID,
-			&item.WorkspaceID,
-			&item.AgentID,
-			&item.MachineID,
-			&item.RuntimeID,
-			&item.Title,
-			&item.Provider,
-			&item.Transport,
-			&item.BackendSessionID,
-			&item.HostID,
-			&item.CWD,
-			&item.Status,
-			&created,
-			&updated,
-		); err != nil {
+		item, err := scanConversation(rows.Scan)
+		if err != nil {
 			return nil, "", err
 		}
-		item.CreatedAt = fromMS(created)
-		item.UpdatedAt = fromMS(updated)
-		items = append(items, &item)
+		items = append(items, item)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, "", err
@@ -96,36 +95,8 @@ func (s *Store) ListConversations(ctx context.Context, workspaces []string, agen
 
 // GetConversation loads one conversation.
 func (s *Store) GetConversation(ctx context.Context, id string) (*domain.Conversation, error) {
-	var (
-		item             domain.Conversation
-		created, updated int64
-	)
-	err := s.db.QueryRowContext(ctx, `SELECT id, workspace_id, agent_id, machine_id, runtime_id, title, provider, transport, backend_session_id, host_id, cwd, status, created_at_ms, updated_at_ms
-		FROM agent_conversations WHERE id = ?`, id).Scan(
-		&item.ID,
-		&item.WorkspaceID,
-		&item.AgentID,
-		&item.MachineID,
-		&item.RuntimeID,
-		&item.Title,
-		&item.Provider,
-		&item.Transport,
-		&item.BackendSessionID,
-		&item.HostID,
-		&item.CWD,
-		&item.Status,
-		&created,
-		&updated,
-	)
-	if err == sql.ErrNoRows {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	item.CreatedAt = fromMS(created)
-	item.UpdatedAt = fromMS(updated)
-	return &item, nil
+	return scanConversation(s.db.QueryRowContext(ctx, `SELECT `+conversationColumns+`
+		FROM agent_conversations WHERE id = ?`, id).Scan)
 }
 
 // SetConversationBackendSession records the provider session id for resume.
@@ -174,6 +145,13 @@ func (s *Store) UpdateConversation(ctx context.Context, conversation *domain.Con
 	return err
 }
 
+// SetConversationFolder records where a conversation works, once its machine
+// has made the folder.
+func (s *Store) SetConversationFolder(ctx context.Context, id, cwd string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE agent_conversations SET cwd = ? WHERE id = ?`, cwd, id)
+	return err
+}
+
 // SetConversationStatusByHost updates conversations bound to a live host.
 func (s *Store) SetConversationStatusByHost(ctx context.Context, hostID, status string) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE agent_conversations
@@ -201,33 +179,8 @@ func (s *Store) DeleteConversation(ctx context.Context, id string) error {
 
 // GetConversationByHostID finds a conversation bound to a live host.
 func (s *Store) GetConversationByHostID(ctx context.Context, hostID string) (*domain.Conversation, error) {
-	item := &domain.Conversation{}
-	var created, updated int64
-	err := s.db.QueryRowContext(ctx, `SELECT id, workspace_id, agent_id, machine_id, runtime_id, title, provider, transport, backend_session_id, host_id, cwd, status, created_at_ms, updated_at_ms
-		FROM agent_conversations WHERE host_id = ? ORDER BY updated_at_ms DESC LIMIT 1`, hostID).Scan(
-		&item.ID,
-		&item.WorkspaceID,
-		&item.AgentID,
-		&item.MachineID,
-		&item.RuntimeID,
-		&item.Title,
-		&item.Provider,
-		&item.Transport,
-		&item.BackendSessionID,
-		&item.HostID,
-		&item.CWD,
-		&item.Status,
-		&created,
-		&updated,
-	)
-	if err != nil {
-		if err == sql.ErrNoRows {
-			return nil, nil
-		}
-		return nil, err
-	}
-	item.CreatedAt, item.UpdatedAt = fromMS(created), fromMS(updated)
-	return item, nil
+	return scanConversation(s.db.QueryRowContext(ctx, `SELECT `+conversationColumns+`
+		FROM agent_conversations WHERE host_id = ? ORDER BY updated_at_ms DESC LIMIT 1`, hostID).Scan)
 }
 
 // GetConversationByBackendSession finds a conversation by provider session id.
@@ -235,31 +188,8 @@ func (s *Store) GetConversationByBackendSession(ctx context.Context, sessionID s
 	if sessionID == "" {
 		return nil, nil
 	}
-	item := &domain.Conversation{}
-	err := s.db.QueryRowContext(ctx, `SELECT id, workspace_id, agent_id, machine_id, runtime_id, title, provider, transport, backend_session_id, host_id, cwd, status, created_at_ms, updated_at_ms
-		FROM agent_conversations WHERE backend_session_id = ? ORDER BY updated_at_ms DESC LIMIT 1`, sessionID).Scan(
-		&item.ID,
-		&item.WorkspaceID,
-		&item.AgentID,
-		&item.MachineID,
-		&item.RuntimeID,
-		&item.Title,
-		&item.Provider,
-		&item.Transport,
-		&item.BackendSessionID,
-		&item.HostID,
-		&item.CWD,
-		&item.Status,
-		&item.CreatedAt,
-		&item.UpdatedAt,
-	)
-	if err != nil {
-		if err == sql.ErrNoRows {
-			return nil, nil
-		}
-		return nil, err
-	}
-	return item, nil
+	return scanConversation(s.db.QueryRowContext(ctx, `SELECT `+conversationColumns+`
+		FROM agent_conversations WHERE backend_session_id = ? ORDER BY updated_at_ms DESC LIMIT 1`, sessionID).Scan)
 }
 
 // GetConversationByTitle finds a conversation by title and provider.
@@ -267,31 +197,8 @@ func (s *Store) GetConversationByTitle(ctx context.Context, title, provider stri
 	if title == "" {
 		return nil, nil
 	}
-	item := &domain.Conversation{}
-	err := s.db.QueryRowContext(ctx, `SELECT id, workspace_id, agent_id, machine_id, runtime_id, title, provider, transport, backend_session_id, host_id, cwd, status, created_at_ms, updated_at_ms
-		FROM agent_conversations WHERE title = ? AND provider = ? ORDER BY updated_at_ms DESC LIMIT 1`, title, provider).Scan(
-		&item.ID,
-		&item.WorkspaceID,
-		&item.AgentID,
-		&item.MachineID,
-		&item.RuntimeID,
-		&item.Title,
-		&item.Provider,
-		&item.Transport,
-		&item.BackendSessionID,
-		&item.HostID,
-		&item.CWD,
-		&item.Status,
-		&item.CreatedAt,
-		&item.UpdatedAt,
-	)
-	if err != nil {
-		if err == sql.ErrNoRows {
-			return nil, nil
-		}
-		return nil, err
-	}
-	return item, nil
+	return scanConversation(s.db.QueryRowContext(ctx, `SELECT `+conversationColumns+`
+		FROM agent_conversations WHERE title = ? AND provider = ? ORDER BY updated_at_ms DESC LIMIT 1`, title, provider).Scan)
 }
 
 // CloseConversation marks a conversation closed and clears its live host.

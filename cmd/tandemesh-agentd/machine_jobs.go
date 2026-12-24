@@ -88,7 +88,7 @@ func claimMachineJobs(ctx context.Context, c *http.Client, plane, machineID stri
 
 func concurrentJob(kind string) bool {
 	switch kind {
-	case domain.MachineJobDirectWorktree, domain.MachineJobDirectChanges, domain.MachineJobDirectFiles, domain.MachineJobListDirs, domain.MachineJobLiveStart, domain.MachineJobLiveStop:
+	case domain.MachineJobDirectWorktree, domain.MachineJobDirectChanges, domain.MachineJobDirectFiles, domain.MachineJobListDirs, domain.MachineJobLiveStart, domain.MachineJobLiveStartIsolated, domain.MachineJobLiveStop:
 		return true
 	}
 	return false
@@ -118,7 +118,9 @@ func runMachineJob(ctx context.Context, job machineJob, host *runtimeHost, lives
 	case domain.MachineJobAgentdUpgrade:
 		return runUpgrade(ctx, job.Payload)
 	case domain.MachineJobLiveStart:
-		return nil, lives.start(job.Payload)
+		return nil, lives.start(ctx, job.Payload)
+	case domain.MachineJobLiveStartIsolated:
+		return lives.startIsolated(ctx, job.Payload)
 	case domain.MachineJobLiveStop:
 		return nil, lives.stop(job.Payload)
 	case domain.MachineJobDirectWorktree:
@@ -195,6 +197,11 @@ func uninstallACP(payload acpInstallPayload, home string) error {
 	return nil
 }
 
+// How often a job's result is sent before giving up.
+const jobReportTries = 5
+
+var jobReportPause = 2 * time.Second
+
 func finishMachineJob(ctx context.Context, c *http.Client, plane, machineID string, job machineJob, result any, jobErr error, host *runtimeHost, log *slog.Logger) {
 	body := make(map[string]any)
 	if job.Kind != domain.MachineJobDirectChanges && job.Kind != domain.MachineJobDirectWorktree {
@@ -210,12 +217,30 @@ func finishMachineJob(ctx context.Context, c *http.Client, plane, machineID stri
 	}
 	raw, _ := json.Marshal(body)
 	url := fmt.Sprintf("%s/api/v1/agentd/machine-jobs/%s/%s", plane, machineID, job.ID)
-	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(raw))
-	req.Header.Set("Content-Type", "application/json")
-	resp, err := c.Do(req)
-	if err != nil {
-		log.Warn("report machine job", "job", job.ID, "err", err)
-		return
+	// The plane may wait for this answer, and asks for it only once.
+	var resp *http.Response
+	for try := 1; ; try++ {
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(raw))
+		if err == nil {
+			req.Header.Set("Content-Type", "application/json")
+			resp, err = c.Do(req)
+		}
+		if err == nil && resp.StatusCode >= http.StatusInternalServerError {
+			resp.Body.Close()
+			err = fmt.Errorf("the plane answered %s", resp.Status)
+		}
+		if err == nil {
+			break
+		}
+		log.Warn("report machine job", "job", job.ID, "try", try, "err", err)
+		if try == jobReportTries {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(jobReportPause):
+		}
 	}
 	// The body only echoes the status; drain it so the connection is reused.
 	_, _ = io.Copy(io.Discard, resp.Body)

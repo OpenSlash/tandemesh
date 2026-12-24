@@ -27,11 +27,14 @@ export function readACPSettings(raw: unknown): ACPSetting[] | undefined {
 }
 
 // The categories ACP defines; an agent's own (prefixed "_") keep the agent's name.
+const settingCategory = (setting: ACPSetting) => setting.category ?? (setting.kind === 'mode' ? 'mode' : '')
+export const isMode = (setting: ACPSetting) => settingCategory(setting) === 'mode'
+
 const CATEGORY_KEYS = new Map([['mode', 'live.acpMode'], ['thought_level', 'live.acpThought']])
 
 /** What a setting is called: the reader's word for a known category, else the agent's name. */
 export function acpName(setting: ACPSetting, t: (key: string) => string) {
-  const key = CATEGORY_KEYS.get(setting.category ?? (setting.kind === 'mode' ? 'mode' : ''))
+  const key = CATEGORY_KEYS.get(settingCategory(setting))
   return key ? t(key) : setting.name || setting.id
 }
 

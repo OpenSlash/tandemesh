@@ -11,6 +11,7 @@ import (
 	"github.com/OpenSlash/tandemesh/internal/domain"
 	"github.com/OpenSlash/tandemesh/internal/history"
 	"github.com/OpenSlash/tandemesh/internal/runtimebroker"
+	"github.com/OpenSlash/tandemesh/internal/scheduler"
 	"github.com/go-chi/chi/v5"
 	"github.com/oklog/ulid/v2"
 )
@@ -158,7 +159,7 @@ func (s *Server) writeConversations(w http.ResponseWriter, r *http.Request, agen
 }
 
 type createConversationRequest struct {
-	isolated         bool   // Only the dedicated route opts in; older planes must not ignore isolation.
+	worktree         bool   // Only the dedicated route opts in; older planes must not ignore it.
 	Transport        string `json:"transport"`
 	WorkspaceID      string `json:"workspaceId"`
 	MachineID        string `json:"machineId"`
@@ -168,6 +169,9 @@ type createConversationRequest struct {
 	CWD              string `json:"cwd"`
 	BackendSessionID string `json:"backendSessionId"`
 	SandboxMode      string `json:"sandboxMode"`
+	// Isolated runs the agent in the sandbox. In a Git folder it also gets a
+	// worktree of its own.
+	Isolated bool `json:"isolated"`
 }
 
 // createAgentConversation opens a direct conversation on an agent's runtime
@@ -213,7 +217,7 @@ func (s *Server) createWorktreeConversation(w http.ResponseWriter, r *http.Reque
 	s.createDirect(w, r, true)
 }
 
-func (s *Server) createDirect(w http.ResponseWriter, r *http.Request, isolated bool) {
+func (s *Server) createDirect(w http.ResponseWriter, r *http.Request, worktree bool) {
 	var req createConversationRequest
 	if err := decodeJSON(w, r, &req); err != nil {
 		writeErr(w, http.StatusBadRequest, "E_BODY", err.Error())
@@ -223,11 +227,11 @@ func (s *Server) createDirect(w http.ResponseWriter, r *http.Request, isolated b
 		writeErr(w, http.StatusBadRequest, "E_RUNTIME", "runtimeId is required")
 		return
 	}
-	if isolated && (strings.TrimSpace(req.CWD) == "" || req.BackendSessionID != "") {
+	if worktree && (strings.TrimSpace(req.CWD) == "" || req.BackendSessionID != "") {
 		writeErr(w, http.StatusBadRequest, "E_WORKTREE", "choose a Git folder for a new conversation, not a history session")
 		return
 	}
-	req.isolated = isolated
+	req.worktree = worktree
 	s.openConversation(w, r, "", req)
 }
 
@@ -259,6 +263,20 @@ func (s *Server) openConversation(w http.ResponseWriter, r *http.Request, agentI
 		writeErr(w, http.StatusConflict, "E_MACHINE_OFFLINE", machine.Name+" is offline")
 		return
 	}
+	if req.Isolated {
+		if strings.TrimSpace(req.CWD) == "" || req.BackendSessionID != "" || req.SandboxMode != "" {
+			writeErr(w, http.StatusBadRequest, "E_ISOLATION", "an isolated conversation needs a folder, and cannot continue a history session or set a sandbox mode")
+			return
+		}
+		if why := scheduler.WhyNotIsolated(machine, provider, false); why != "" {
+			writeErr(w, http.StatusConflict, "E_ISOLATION", machine.Name+" cannot isolate this agent: "+why)
+			return
+		}
+		// Only the adapter's agent can start inside the sandbox.
+		if req.Transport == "" || req.Transport == "auto" {
+			req.Transport = "acp"
+		}
+	}
 	transport := resolveTransport(machine, provider, req.Transport, req.BackendSessionID != "")
 	// A native sandbox is not interchangeable with an adapter's permission
 	// policy. Never silently drop it, including on an Auto fallback.
@@ -266,11 +284,11 @@ func (s *Server) openConversation(w http.ResponseWriter, r *http.Request, agentI
 		writeErr(w, http.StatusBadRequest, "E_TRANSPORT", "sandboxMode requires the native transport for this runtime")
 		return
 	}
-	if transport == "" {
+	if transport == "" || (req.Isolated && transport != "acp") {
 		writeErr(w, http.StatusBadRequest, "E_TRANSPORT", "requested conversation transport is not available for this runtime on this machine")
 		return
 	}
-	if req.isolated {
+	if req.worktree && !req.Isolated {
 		if cwd, ok := s.prepareDirectWorktree(w, r, machineID, req.CWD); ok {
 			req.CWD = cwd
 		} else {
@@ -295,6 +313,7 @@ func (s *Server) openConversation(w http.ResponseWriter, r *http.Request, agentI
 		HostID:           hostID,
 		CWD:              req.CWD,
 		Status:           "active",
+		Isolated:         req.Isolated,
 		CreatedAt:        now,
 		UpdatedAt:        now,
 	}
@@ -305,13 +324,40 @@ func (s *Server) openConversation(w http.ResponseWriter, r *http.Request, agentI
 	// Bind before starting: the live host sends its first keepalive immediately.
 	s.live.bindConversation(hostID, conversation.ID)
 	start := conversationStart(conversation)
-	start.SandboxMode = req.SandboxMode
-	if status, code, message := s.startLive(r.Context(), machineID, provider, start); status != 0 {
+	start.SandboxMode, start.Fresh = req.SandboxMode, req.Isolated
+	if status, code, message := s.startConversation(r.Context(), conversation, start); status != 0 {
 		_ = s.store.CloseConversation(r.Context(), conversation.ID)
 		writeErr(w, status, code, message)
 		return
 	}
 	writeJSON(w, http.StatusAccepted, conversation)
+}
+
+// startConversation starts a conversation's session, inside the sandbox when
+// it is isolated, and notes the folder its machine chose.
+func (s *Server) startConversation(ctx context.Context, c *domain.Conversation, start domain.LiveStart) (int, string, string) {
+	if c.Isolated {
+		ws, err := s.store.GetWorkspace(ctx, c.WorkspaceID)
+		if err != nil {
+			return http.StatusInternalServerError, "E_DB", err.Error()
+		}
+		start.Isolation = &domain.Isolation{Domains: []string{}}
+		if ws != nil && ws.Isolation != nil {
+			start.Isolation.Domains = ws.Isolation.Domains
+		}
+	}
+	folder, status, code, message := s.startLive(ctx, c.MachineID, c.Provider, start)
+	if folder == "" || folder == c.CWD {
+		return status, code, message
+	}
+	// Also after a failed start: resuming must not go on in the user's own
+	// checkout.
+	c.CWD = folder
+	if err := s.store.SetConversationFolder(ctx, c.ID, folder); err != nil {
+		s.stopLive(ctx, c.MachineID, c.HostID)
+		return http.StatusInternalServerError, "E_DB", err.Error()
+	}
+	return status, code, message
 }
 
 func (s *Server) prepareDirectWorktree(w http.ResponseWriter, r *http.Request, machineID, dir string) (string, bool) {
@@ -398,7 +444,7 @@ func (s *Server) resumeConversation(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, conversation)
 		return
 	}
-	if conversation.Transport == "native" {
+	if conversation.Transport == "native" || s.loadsSessions(r.Context(), conversation) {
 		// The bridge resumes the agent's own thread. A conversation started
 		// here first stored the bridge's session id, which Codex does not
 		// know, so it opened a new thread and lost the context.
@@ -419,12 +465,27 @@ func (s *Server) resumeConversation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.live.bindConversation(hostID, conversation.ID)
-	if status, code, message := s.startLive(r.Context(), conversation.MachineID, conversation.Provider, conversationStart(conversation)); status != 0 {
+	if status, code, message := s.startConversation(r.Context(), conversation, conversationStart(conversation)); status != 0 {
 		_ = s.store.SetConversationStatusByHost(r.Context(), hostID, "disconnected")
 		writeErr(w, status, code, message)
 		return
 	}
 	writeJSON(w, http.StatusAccepted, conversation)
+}
+
+// loadsSessions reports whether a conversation's agent said it can go on with
+// an earlier session. Another would fail to start when asked to.
+func (s *Server) loadsSessions(ctx context.Context, c *domain.Conversation) bool {
+	m, err := s.store.GetMachine(ctx, c.MachineID)
+	if err != nil || m == nil {
+		return false // starting it reports either
+	}
+	for _, r := range m.RuntimeDetails {
+		if r.ID == c.Provider {
+			return r.LoadSession != nil && *r.LoadSession
+		}
+	}
+	return false
 }
 
 // closeConversation stops the live host and closes the record.

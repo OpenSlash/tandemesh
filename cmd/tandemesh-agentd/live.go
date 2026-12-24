@@ -50,7 +50,13 @@ func runLive(args []string, stderr io.Writer) int {
 	}
 
 	logger := slog.New(slog.NewTextHandler(stderr, nil))
-	bridge := live.New(live.Config{
+	creds := tunnelCredentials{machine: os.Getenv(liveMachineTokenEnv), local: os.Getenv(liveLocalTokenEnv)}
+	isolation := os.Getenv(liveIsolationEnv)
+	// The agent this process starts must not inherit the plane tokens.
+	for _, name := range []string{liveMachineTokenEnv, liveLocalTokenEnv, liveIsolationEnv} {
+		_ = os.Unsetenv(name)
+	}
+	cfg := live.Config{
 		Command:          *command,
 		Transport:        *transport,
 		WorkingDir:       *cwd,
@@ -62,16 +68,31 @@ func runLive(args []string, stderr io.Writer) int {
 		SandboxMode:      *sandbox,
 		Args:             strings.Fields(*agentArgs),
 		Token:            *token,
-	}, logger)
+	}
 
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 
+	var box *liveBox
+	if isolation != "" {
+		var err error
+		if box, err = isolateLive(ctx, isolation, &cfg, logger); err != nil {
+			logger.Error("isolate live session", "err", err)
+			return 1
+		}
+	}
+	bridge := live.New(cfg, logger)
+
 	if err := bridge.Start(ctx); err != nil {
 		logger.Error("start live session", "err", err)
+		box.close()
 		return 1
 	}
+	if box != nil && box.notice != "" {
+		bridge.Warn(box.notice)
+	}
 	defer func() {
+		box.close()
 		_ = bridge.Stop()
 		// The bridge signals only the agent it started; Codex's node launcher
 		// leaves its app-server behind, which would keep the thread locked.
@@ -87,10 +108,6 @@ func runLive(args []string, stderr io.Writer) int {
 		if name == "" {
 			name = bridge.Runtime() + " live"
 		}
-		creds := tunnelCredentials{machine: os.Getenv(liveMachineTokenEnv), local: os.Getenv(liveLocalTokenEnv)}
-		// The agents this process starts must not inherit the plane tokens.
-		_ = os.Unsetenv(liveMachineTokenEnv)
-		_ = os.Unsetenv(liveLocalTokenEnv)
 		if err := runTunnel(ctx, bridge, *plane, creds, id, name, *conversationID, logger); err != nil {
 			logger.Error("plane relay", "err", err)
 			return 1

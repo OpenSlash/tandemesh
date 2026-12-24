@@ -285,7 +285,18 @@ func main() {
 
 	go heartbeat(d, client, *plane, m.ID, host, *dataDir, log)
 	var restart atomic.Bool
-	lives := newLiveHosts(*plane, *localToken, m.Token, host, log)
+	var mgr *workspace.Manager
+	if *useWorkspace {
+		mgr = workspace.New(*dataDir, *gitPath, *retain, log)
+		go func() {
+			if n, err := mgr.GC(context.Background(), time.Now()); err != nil {
+				log.Warn("workspace gc", "err", err)
+			} else if n > 0 {
+				log.Info("workspace gc", "removed", n)
+			}
+		}()
+	}
+	lives := newLiveHosts(*plane, *localToken, m.Token, host, mgr, log)
 	go machineJobLoop(ctx, client, *plane, m.ID, host, lives, func() {
 		restart.Store(true)
 		stop()
@@ -304,17 +315,6 @@ func main() {
 	go gitJobLoop(ctx, client, *plane, m.ID, *dataDir, *gitPath, log)
 	go historyScanLoop(ctx, client, *plane, m.ID, log)
 
-	var mgr *workspace.Manager
-	if *useWorkspace {
-		mgr = workspace.New(*dataDir, *gitPath, *retain, log)
-		go func() {
-			if n, err := mgr.GC(context.Background(), time.Now()); err != nil {
-				log.Warn("workspace gc", "err", err)
-			} else if n > 0 {
-				log.Info("workspace gc", "removed", n)
-			}
-		}()
-	}
 	onSleep, onWake := sleepHandlers(d, client, *plane, m.ID, log)
 	if err := watchSleep(onSleep, onWake); err != nil {
 		log.Info("no system sleep notice; a sleeping machine counts as lost and its runs wait for it", "err", err)
@@ -709,7 +709,7 @@ func execute(ctx context.Context, out sink, r *run, runner agent.Runner, workdir
 	var removeSkills func()
 	if r.Isolation != nil {
 		var err error
-		if iso, err = raiseWalls(ctx, r, runDir, mgr); err != nil {
+		if iso, err = raiseWalls(ctx, r.Isolation, r.Repo != "", runDir, mgr); err != nil {
 			log.Error("isolate run", "run", r.ID, "err", err)
 			out.Event(ctx, r.ID, r.Fence, "run.error", map[string]any{"code": agent.CodeIsolation, "message": err.Error()})
 			out.Finish(ctx, r.ID, r.Fence, "failed", agent.CodeIsolation, err.Error())

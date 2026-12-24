@@ -116,8 +116,8 @@ send their own telemetry. Tandemesh does not control that; use each agent's own 
 - Unless a workspace isolates its tasks, agents are not sandboxed by Tandemesh. They can do whatever
   the user agentd runs as can do; approvals are the control. Run agentd as a dedicated user, or in a VM or container, if that is
   too much.
-- Isolation is new and may have gaps. The assistant, Direct conversations and terminals are never
-  isolated. Do not count on it against people you do not trust.
+- Isolation is new and may have gaps. The assistant and terminals are never isolated, and
+  Direct conversations only when you choose so. Do not count on it against people you do not trust.
 - Agents from the ACP Registry, and the adapters that connect them, are third-party software.
   Review them before installing.
 - An assistant reaches the plane's tools with the rights of the user who opened its session,

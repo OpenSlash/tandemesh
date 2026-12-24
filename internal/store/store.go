@@ -248,6 +248,7 @@ func (s *Store) Migrate(ctx context.Context) error {
 		`ALTER TABLE git_jobs ADD COLUMN branch TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE session_messages ADD COLUMN tool_call_id TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE terminal_sessions ADD COLUMN name TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE agent_conversations ADD COLUMN isolated INTEGER NOT NULL DEFAULT 0`,
 		// It counted jobs without a session as one session's.
 		`DROP INDEX IF EXISTS git_jobs_session_pending_idx`,
 		`UPDATE tasks SET execution_state = 'pending' WHERE status NOT IN ('done', 'cancelled') AND EXISTS (SELECT 1 FROM task_dependencies d JOIN tasks dep ON dep.id = d.depends_on WHERE d.task_id = tasks.id AND dep.status NOT IN ('done', 'cancelled'))`,
