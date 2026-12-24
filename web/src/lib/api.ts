@@ -328,6 +328,8 @@ export type DirectTransport = 'native' | 'acp'
 export interface Conversation {
   /** Its agent runs in the sandbox. */
   isolated?: boolean
+  /** The guest who opened it, when it is not the owner's own. */
+  guestName?: string
   transport?: DirectTransport
   id: string
   workspaceId: string

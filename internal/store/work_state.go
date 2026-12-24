@@ -14,13 +14,14 @@ type QueuePause struct {
 }
 
 // WorkConversations omits transcripts, provider session IDs and queued text.
+// Guests' conversations wait on them, not on the owner.
 // Do not page the active set: an older request can still need attention.
 func (s *Store) WorkConversations(ctx context.Context, scope []string) ([]*domain.Conversation, map[string]QueuePause, error) {
 	args := []any{}
 	rows, err := s.db.QueryContext(ctx, `SELECT c.id,c.workspace_id,c.machine_id,c.host_id,c.title,c.cwd,c.transport,c.status,c.updated_at_ms,
  COALESCE(q.seq,0),COALESCE(q.state_at_ms,0)
  FROM agent_conversations c LEFT JOIN direct_queue q ON q.seq=(SELECT min(seq) FROM direct_queue WHERE conversation_id=c.id AND state IN ('uncertain','failed'))
- WHERE c.status!='closed' AND `+inClause("c.workspace_id", scope, &args)+` ORDER BY c.updated_at_ms DESC,c.id`, args...)
+ WHERE c.status!='closed' AND c.created_by NOT LIKE 'guest:%' AND `+inClause("c.workspace_id", scope, &args)+` ORDER BY c.updated_at_ms DESC,c.id`, args...)
 	if err != nil {
 		return nil, nil, fmt.Errorf("list work conversations: %w", err)
 	}

@@ -195,7 +195,7 @@ func (s *sharedWorkspaces) ask(ctx context.Context, plane, token, method, path s
 
 // guestAction is what the pages may do on someone else's plane besides
 // reading. Joining is not among them: its answer holds the credential.
-var guestAction = regexp.MustCompile(`^(tasks/[^/]+/runs|runs/[^/]+/cancel)$`)
+var guestAction = regexp.MustCompile(`^(tasks/[^/]+/(runs|conversations)|runs/[^/]+/cancel|conversations/[^/]+/(messages|stop))$`)
 
 func (s *sharedWorkspaces) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Header.Get("X-Tandemesh-Desktop") != "1" {

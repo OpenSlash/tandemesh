@@ -152,8 +152,12 @@ func (s *Server) writeConversations(w http.ResponseWriter, r *http.Request, agen
 		writeListErr(w, err)
 		return
 	}
+	names := guestNames{store: s.store}
 	for _, item := range items {
 		s.describeLive(item)
+		if guest := domain.GuestIDOf(item.CreatedBy); guest != "" {
+			item.GuestName = names.of(r.Context(), item.WorkspaceID, guest)
+		}
 	}
 	writePage(w, "items", items, next)
 }
@@ -341,7 +345,7 @@ func (s *Server) startConversation(ctx context.Context, c *domain.Conversation, 
 		if err != nil {
 			return http.StatusInternalServerError, "E_DB", err.Error()
 		}
-		start.Isolation = &domain.Isolation{Domains: []string{}}
+		start.Isolation = &domain.Isolation{Domains: []string{}, Guest: domain.GuestIDOf(c.CreatedBy) != ""}
 		if ws != nil && ws.Isolation != nil {
 			start.Isolation.Domains = ws.Isolation.Domains
 		}
@@ -444,14 +448,23 @@ func (s *Server) resumeConversation(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, conversation)
 		return
 	}
-	if conversation.Transport == "native" || s.loadsSessions(r.Context(), conversation) {
+	if status, code, message := s.reconnect(r.Context(), conversation); status != 0 {
+		writeErr(w, status, code, message)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, conversation)
+}
+
+// reconnect starts a stopped conversation's agent again, on the session it
+// had.
+func (s *Server) reconnect(ctx context.Context, conversation *domain.Conversation) (int, string, string) {
+	if conversation.Transport == "native" || s.loadsSessions(ctx, conversation) {
 		// The bridge resumes the agent's own thread. A conversation started
 		// here first stored the bridge's session id, which Codex does not
 		// know, so it opened a new thread and lost the context.
-		runtimeSessionID, err := s.store.ConversationRuntimeSession(r.Context(), conversation.ID)
+		runtimeSessionID, err := s.store.ConversationRuntimeSession(ctx, conversation.ID)
 		if err != nil {
-			writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
-			return
+			return http.StatusInternalServerError, "E_DB", err.Error()
 		}
 		if runtimeSessionID != "" {
 			conversation.BackendSessionID = runtimeSessionID
@@ -460,17 +473,15 @@ func (s *Server) resumeConversation(w http.ResponseWriter, r *http.Request) {
 	hostID := "live-" + ulid.Make().String()
 	conversation.HostID = hostID
 	conversation.Status = "active"
-	if err := s.store.UpdateConversation(r.Context(), conversation); err != nil {
-		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
-		return
+	if err := s.store.UpdateConversation(ctx, conversation); err != nil {
+		return http.StatusInternalServerError, "E_DB", err.Error()
 	}
 	s.live.bindConversation(hostID, conversation.ID)
-	if status, code, message := s.startConversation(r.Context(), conversation, conversationStart(conversation)); status != 0 {
-		_ = s.store.SetConversationStatusByHost(r.Context(), hostID, "disconnected")
-		writeErr(w, status, code, message)
-		return
+	status, code, message := s.startConversation(ctx, conversation, conversationStart(conversation))
+	if status != 0 {
+		_ = s.store.SetConversationStatusByHost(ctx, hostID, "disconnected")
 	}
-	writeJSON(w, http.StatusAccepted, conversation)
+	return status, code, message
 }
 
 // loadsSessions reports whether a conversation's agent said it can go on with

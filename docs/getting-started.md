@@ -239,15 +239,19 @@ workspace then appears in their sidebar under **Shared with me**. The link works
 
 Guests see the workspace's tasks, comments, agent transcripts and code changes. With **View only**
 they cannot change anything. With **View and use agents** they can also have the workspace's agents
-work on tasks, and stop the runs they started:
+work on tasks, or talk with an agent about a task, and stop the agents they started:
 
 - The agent runs on your machine, so this needs Codex on a Mac, set up with an API key. A ChatGPT
   sign-in is for one person and is not used for guests.
-- The run is always [isolated](#isolating-tasks-experimental), even when the workspace does not isolate
-  your own. It does not get your personal Codex instructions, skills or the agent's environment
+- Their agents are always [isolated](#isolating-tasks-experimental), even when the workspace does not isolate
+  your own. They do not get your personal Codex instructions, skills or the agent's environment
   variables.
-- The task needs a repository. One guest has one run at a time, and up to 20 in 24 hours.
-- Nothing is published for them: no comment, no push, no pull request. You see who started the run,
+- The task needs a repository. One agent works for a guest at a time, with up to 20 runs and 100
+  chat messages in 24 hours.
+- **Chat** opens a conversation in a new worktree of the task's repository, never in your own
+  folders. Its agent stops after 10 minutes without a message, and the next one starts it again. You
+  see it under **Direct** with the guest's name; guests never see your conversations or terminals.
+- Nothing is published for them: no comment, no push, no pull request. You see who started the work,
   review it and publish it yourself.
 
 Know the risks before you invite someone:

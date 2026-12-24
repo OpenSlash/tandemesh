@@ -133,7 +133,13 @@ func (s *Server) revokeGuest(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "E_GUEST_RUNS", "the access has ended, but an agent the guest started could not be stopped; try again")
 		return
 	}
-	if ended != nil && stopped == 0 {
+	chats, err := s.stopGuestChats(r.Context(), workspaceID, id)
+	if err != nil {
+		s.log.Warn("stop the guest's conversations", "guest", id, "err", err)
+		writeErr(w, http.StatusInternalServerError, "E_GUEST_RUNS", "the access has ended, but an agent the guest started could not be stopped; try again")
+		return
+	}
+	if ended != nil && stopped+chats == 0 {
 		writeErr(w, http.StatusNotFound, "E_NOT_FOUND", "guest not found")
 		return
 	}

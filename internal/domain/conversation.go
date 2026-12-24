@@ -21,6 +21,10 @@ type Conversation struct {
 	// Isolated: the agent runs in the sandbox, for as long as the
 	// conversation lasts.
 	Isolated bool `json:"isolated,omitempty"`
+	// CreatedBy is the guest who opened it; the owner's own say nothing.
+	// GuestName is not stored.
+	CreatedBy string `json:"-"`
+	GuestName string `json:"guestName,omitempty"`
 	// Online and Activity describe the live session right now; they are not
 	// stored. Activity is working, waiting (on a permission) or empty.
 	Online    bool      `json:"online"`

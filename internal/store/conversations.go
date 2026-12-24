@@ -12,14 +12,14 @@ import (
 	"github.com/OpenSlash/tandemesh/internal/domain"
 )
 
-const conversationColumns = `id, workspace_id, agent_id, machine_id, runtime_id, title, provider, transport, backend_session_id, host_id, cwd, status, isolated, created_at_ms, updated_at_ms`
+const conversationColumns = `id, workspace_id, agent_id, machine_id, runtime_id, title, provider, transport, backend_session_id, host_id, cwd, status, isolated, created_by, created_at_ms, updated_at_ms`
 
 // scanConversation reads conversationColumns; no row gives nil.
 func scanConversation(scan func(...any) error) (*domain.Conversation, error) {
 	var c domain.Conversation
 	var created, updated int64
 	err := scan(&c.ID, &c.WorkspaceID, &c.AgentID, &c.MachineID, &c.RuntimeID, &c.Title, &c.Provider, &c.Transport,
-		&c.BackendSessionID, &c.HostID, &c.CWD, &c.Status, &c.Isolated, &created, &updated)
+		&c.BackendSessionID, &c.HostID, &c.CWD, &c.Status, &c.Isolated, &c.CreatedBy, &created, &updated)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -34,7 +34,7 @@ func scanConversation(scan func(...any) error) (*domain.Conversation, error) {
 func (s *Store) CreateConversation(ctx context.Context, conversation *domain.Conversation) error {
 	_, err := s.db.ExecContext(ctx, `INSERT INTO agent_conversations
 		(`+conversationColumns+`)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		conversation.ID,
 		conversation.WorkspaceID,
 		conversation.AgentID,
@@ -48,6 +48,7 @@ func (s *Store) CreateConversation(ctx context.Context, conversation *domain.Con
 		conversation.CWD,
 		conversation.Status,
 		boolInt(conversation.Isolated),
+		conversation.CreatedBy,
 		ms(conversation.CreatedAt),
 		ms(conversation.UpdatedAt),
 	)
@@ -91,6 +92,37 @@ func (s *Store) ListConversations(ctx context.Context, workspaces []string, agen
 	}
 	items, next := paged(items, limit, func(c *domain.Conversation) (int64, string) { return ms(c.UpdatedAt), c.ID })
 	return items, next, nil
+}
+
+// ConversationsBy returns the latest conversations someone opened.
+func (s *Store) ConversationsBy(ctx context.Context, actor string) ([]*domain.Conversation, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT `+conversationColumns+`
+		FROM agent_conversations WHERE created_by = ? ORDER BY updated_at_ms DESC, id DESC LIMIT 100`, actor)
+	if err != nil {
+		return nil, fmt.Errorf("list conversations by %s: %w", actor, err)
+	}
+	defer rows.Close()
+	items := []*domain.Conversation{}
+	for rows.Next() {
+		item, err := scanConversation(rows.Scan)
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, item)
+	}
+	return items, rows.Err()
+}
+
+// CountMessagesTo counts what was sent since a time to the conversations
+// someone opened, messages still waiting included.
+func (s *Store) CountMessagesTo(ctx context.Context, actor string, since time.Time) (int, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM direct_queue q JOIN agent_conversations c ON c.id = q.conversation_id
+		WHERE c.created_by = ? AND q.state_at_ms >= ?`, actor, ms(since)).Scan(&n)
+	if err != nil {
+		return 0, fmt.Errorf("count messages: %w", err)
+	}
+	return n, nil
 }
 
 // GetConversation loads one conversation.

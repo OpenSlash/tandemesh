@@ -14,7 +14,7 @@ import (
 
 // What one guest may use of the owner's machines and model.
 const (
-	guestRunsAtOnce = 1
+	// One agent at a time works for a guest, on a run or in a conversation.
 	guestRunsPerDay = 20
 	guestPromptMax  = 8000
 )
@@ -112,12 +112,12 @@ func (s *Server) startGuestRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	actor := domain.GuestActor(guest.ID)
-	active, err := s.store.ActiveRunsBy(ctx, actor)
+	busy, err := s.guestBusy(ctx, actor)
 	if err != nil {
 		failed(err)
 		return
 	}
-	if len(active) >= guestRunsAtOnce {
+	if busy {
 		writeErr(w, http.StatusConflict, "E_GUEST_BUSY", "one of your agents is still working")
 		return
 	}
