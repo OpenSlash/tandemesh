@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, Eye, FileDiff, ScrollText } from 'lucide-react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { ArrowLeft, Eye, FileDiff, Play, ScrollText, Square } from 'lucide-react'
 import { Ago } from '../components/ago'
 import { sharedError, useSharedWorkspaces } from '../components/shared-workspaces'
 import { Markdown } from '../components/markdown'
@@ -11,6 +11,8 @@ import { DiffFiles, parseDiff } from '../components/task-diff-panel'
 import { TranscriptBlocks } from '../components/transcript'
 import { Button } from '../components/ui/button'
 import { Drawer } from '../components/ui/drawer'
+import { Select } from '../components/ui/select'
+import { Textarea } from '../components/ui/textarea'
 import { sharedApi, type SharedRun } from '../lib/desktop'
 import { useI18n } from '../lib/i18n'
 import { transcriptEntries } from '../lib/transcript'
@@ -42,7 +44,7 @@ export default function SharedWorkspacePage() {
     <div className="mx-auto max-w-[1000px] px-6 py-5">
       <div className="flex items-center gap-2">
         <h1 className="truncate text-xl font-semibold tracking-tight">{workspace?.workspaceName ?? t('shared.withMe')}</h1>
-        <ReadOnly />
+        {workspace?.role === 'viewer' && <ReadOnly />}
       </div>
       {workspace && <p className="mt-0.5 text-sm text-muted">{t('shared.from', { plane: new URL(workspace.plane).host })}</p>}
       {error && <Problem error={error} />}
@@ -77,6 +79,13 @@ const webImage = (src: string, alt?: string) =>
 export function SharedTaskPage() {
   const { t } = useI18n()
   const { id = '', taskId = '' } = useParams()
+  const qc = useQueryClient()
+  const { data: joined } = useSharedWorkspaces()
+  const role = joined?.items.find((item) => item.id === id)?.role
+  const stop = useMutation({
+    mutationFn: (run: string) => sharedApi.stop(id, run),
+    onSettled: () => qc.invalidateQueries({ queryKey: ['shared-task', id, taskId] }),
+  })
   const { data, error, isLoading } = useQuery({
     queryKey: ['shared-task', id, taskId],
     queryFn: () => sharedApi.task(id, taskId),
@@ -101,12 +110,14 @@ export function SharedTaskPage() {
           <div className="mt-3 flex items-start gap-2">
             <h1 className="min-w-0 select-text text-xl font-semibold tracking-tight">{task.title}</h1>
             <TaskStatusBadge status={task.status} className="mt-1" />
-            <span className="mt-1"><ReadOnly /></span>
+            {role === 'viewer' && <span className="mt-1"><ReadOnly /></span>}
           </div>
           {(task.instanceName || task.author) && <p className="mt-1 text-sm text-muted">{[task.instanceName, task.author].filter(Boolean).join(' · ')}</p>}
           {task.body && <Markdown className="mt-4" image={webImage}>{task.body}</Markdown>}
 
           <h2 className="mt-6 text-base font-medium">{t('shared.runs')}</h2>
+          {role === 'collaborator' && <AskAgent id={id} taskId={taskId} busy={task.activeRuns > 0} />}
+          {stop.error && <Problem error={stop.error} />}
           {data.runs.length === 0 && <p className="mt-2 text-sm text-muted">{t('shared.noRuns')}</p>}
           {data.runs.length > 0 && (
             <div className="mt-2 rounded-lg border border-line">
@@ -114,8 +125,12 @@ export function SharedTaskPage() {
                 <div key={run.id} className="flex items-center gap-3 border-b border-line/60 px-3 py-2 text-sm last:border-0">
                   <span className="min-w-0 truncate font-medium">{run.agentName || 'Agent'}</span>
                   <Ago at={run.createdAt} className="shrink-0 text-xs text-dim" />
+                  {run.mine && <span className="shrink-0 text-xs text-dim">{t('task.startedBy', { who: t('task.commentByYou') })}</span>}
                   <span className="ml-auto flex shrink-0 items-center gap-2">
                     <StatusBadge status={run.status} />
+                    {run.mine && !DONE.includes(run.status) && (
+                      <Button size="sm" variant="ghost" disabled={stop.isPending} onClick={() => stop.mutate(run.id)}><Square className="h-3.5 w-3.5" /> {t('shared.stop')}</Button>
+                    )}
                     <Button size="sm" variant="ghost" onClick={() => setShown({ run, view: 'transcript' })}><ScrollText className="h-3.5 w-3.5" /> {t('shared.transcript')}</Button>
                     <Button size="sm" variant="ghost" onClick={() => setShown({ run, view: 'diff' })}><FileDiff className="h-3.5 w-3.5" /> {t('diff.title')}</Button>
                   </span>
@@ -145,6 +160,44 @@ export function SharedTaskPage() {
         </Drawer>
       )}
     </div>
+  )
+}
+
+/** Has one of the owner's agents work on the task, in a sandbox on their machine. */
+function AskAgent({ id, taskId, busy }: { id: string; taskId: string; busy: boolean }) {
+  const { t } = useI18n()
+  const qc = useQueryClient()
+  const { data, error } = useQuery({ queryKey: ['shared-agents', id], queryFn: () => sharedApi.agents(id) })
+  const [chosen, setChosen] = useState('')
+  const [prompt, setPrompt] = useState('')
+  const agents = data?.items ?? []
+  const agentId = agents.some((agent) => agent.id === chosen) ? chosen : (agents[0]?.id ?? '')
+  const start = useMutation({
+    mutationFn: () => sharedApi.start(id, taskId, { agentId, prompt: prompt.trim() }),
+    onSuccess: () => setPrompt(''),
+    onSettled: () => qc.invalidateQueries({ queryKey: ['shared-task', id, taskId] }),
+  })
+  if (error) return <Problem error={error} />
+  if (!data) return null
+  if (agents.length === 0) return <p className="mt-2 text-sm text-muted">{t('shared.noAgents')}</p>
+  return (
+    <form
+      className="mt-2 rounded-lg border border-line p-3"
+      onSubmit={(e) => {
+        e.preventDefault()
+        start.mutate()
+      }}
+    >
+      <Textarea rows={2} value={prompt} maxLength={8000} placeholder={t('shared.instructions')} aria-label={t('shared.instructions')} onChange={(e) => setPrompt(e.target.value)} />
+      <div className="mt-2 flex items-center gap-2">
+        <Select className="w-48" value={agentId} onChange={setChosen}>
+          {agents.map((agent) => <option key={agent.id} value={agent.id}>{agent.name}</option>)}
+        </Select>
+        <span className="min-w-0 flex-1 text-xs text-muted">{t('shared.agentHint')}</span>
+        <Button type="submit" size="sm" variant="primary" disabled={busy || start.isPending}><Play className="h-3.5 w-3.5" /> {t('shared.start')}</Button>
+      </div>
+      {start.error && <p className="mt-2 text-xs text-err">{sharedError(start.error)}</p>}
+    </form>
   )
 }
 

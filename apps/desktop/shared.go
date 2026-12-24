@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -192,6 +193,10 @@ func (s *sharedWorkspaces) ask(ctx context.Context, plane, token, method, path s
 	return resp.StatusCode, raw, err
 }
 
+// guestAction is what the pages may do on someone else's plane besides
+// reading. Joining is not among them: its answer holds the credential.
+var guestAction = regexp.MustCompile(`^(tasks/[^/]+/runs|runs/[^/]+/cancel)$`)
+
 func (s *sharedWorkspaces) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Header.Get("X-Tandemesh-Desktop") != "1" {
 		http.Error(w, "forbidden", http.StatusForbidden)
@@ -207,7 +212,14 @@ func (s *sharedWorkspaces) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case rest == "preview" && r.Method == http.MethodPost:
 		s.preview(w, r)
 	case proxied && r.Method == http.MethodGet:
-		s.read(w, r, id, path)
+		s.pass(w, r, id, path, nil)
+	case proxied && r.Method == http.MethodPost && guestAction.MatchString(path):
+		var body json.RawMessage
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&body); err != nil {
+			sharedErr(w, http.StatusBadRequest, "E_BAD_REQUEST", "invalid JSON body")
+			return
+		}
+		s.pass(w, r, id, path, body)
 	case rest != "" && !strings.Contains(rest, "/") && r.Method == http.MethodDelete:
 		s.leave(w, rest)
 	default:
@@ -337,7 +349,9 @@ func (s *sharedWorkspaces) leave(w http.ResponseWriter, id string) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (s *sharedWorkspaces) read(w http.ResponseWriter, r *http.Request, id, path string) {
+// pass hands a page's request on with the credential: a read, or an action
+// when it has a body.
+func (s *sharedWorkspaces) pass(w http.ResponseWriter, r *http.Request, id, path string, body json.RawMessage) {
 	for _, part := range strings.Split(path, "/") {
 		if part == "" || part == "." || part == ".." {
 			http.NotFound(w, r)
@@ -354,6 +368,10 @@ func (s *sharedWorkspaces) read(w http.ResponseWriter, r *http.Request, id, path
 		return
 	}
 	target := (&url.URL{Path: path, RawQuery: r.URL.RawQuery}).String()
-	status, body, err := s.ask(r.Context(), item.Plane, item.Token, http.MethodGet, target, nil)
-	relay(w, status, body, err)
+	method, payload := http.MethodGet, any(nil)
+	if body != nil {
+		method, payload = http.MethodPost, body
+	}
+	status, answer, err := s.ask(r.Context(), item.Plane, item.Token, method, target, payload)
+	relay(w, status, answer, err)
 }

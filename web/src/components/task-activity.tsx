@@ -118,7 +118,7 @@ export function TaskActivity({ taskId, runs, agentName, groupName, provider, sou
             worktree={worktrees.get(row.run.id)}
             agentName={agentName}
             events={events.filter((e) => e.runId === row.run.id)}
-            startedBy={startedBy.get(row.run.id)}
+            startedBy={row.run.guestName ? t('guests.named', { name: row.run.guestName }) : startedBy.get(row.run.id)}
             startOpen={row.run.id === newest?.id || !DONE.includes(row.run.status)}
           />
         ) : row.kind === 'comment' ? (

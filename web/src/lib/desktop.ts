@@ -210,11 +210,15 @@ export interface SharedRun {
   status: RunStatus
   model?: string
   errorCode?: string
+  /** This guest started it, and may stop it. */
+  mine?: boolean
   createdAt: string
 }
 
 const sharedRead = <T>(id: string, path: string) => desktopRequest<T>(`/desktop/shared/${encodeURIComponent(id)}/api/${path}`)
 const seg = encodeURIComponent
+const sharedDo = <T>(id: string, path: string, body: object = {}) =>
+  desktopRequest<T>(`/desktop/shared/${seg(id)}/api/${path}`, { method: 'POST', ...jsonBody(body) })
 
 /** Workspaces others share, read through the desktop, which holds the credentials. */
 export const sharedApi = {
@@ -229,5 +233,8 @@ export const sharedApi = {
     sharedRead<List<{ id: string; author: string; body: string; createdAt: string }>>(id, `tasks/${seg(task)}/comments`),
   transcript: (id: string, run: string) =>
     sharedRead<{ items: { kind: string; text: string; toolCallId?: string; tsMs: number; seq: number }[] }>(id, `runs/${seg(run)}/transcript?limit=500`),
+  agents: (id: string) => sharedRead<List<{ id: string; name: string }>>(id, 'agents'),
+  start: (id: string, task: string, body: { agentId: string; prompt: string }) => sharedDo<{ id: string }>(id, `tasks/${seg(task)}/runs`, body),
+  stop: (id: string, run: string) => sharedDo<void>(id, `runs/${seg(run)}/cancel`),
   diff: (id: string, run: string) => sharedRead<{ diff: string; truncated: boolean }>(id, `runs/${seg(run)}/diff`),
 }

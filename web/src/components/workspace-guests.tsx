@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Trash2, UserPlus } from 'lucide-react'
-import { api, type Guest, type MobileHost } from '../lib/api'
+import { api, type Guest, type GuestRole, type MobileHost } from '../lib/api'
 import { errorMessage } from '../lib/errors'
 import { formatDate, useI18n } from '../lib/i18n'
 import { Ago } from './ago'
@@ -57,6 +57,7 @@ export function WorkspaceGuests({ workspaceId }: { workspaceId: string }) {
           {guests.map((guest) => (
             <div key={guest.id} className="flex items-center gap-3 border-b border-line/60 px-3 py-2 text-sm last:border-0">
               <span className="min-w-0 truncate font-medium">{guest.name}</span>
+              {guest.role === 'collaborator' && <span className="shrink-0 rounded bg-accent/10 px-1.5 py-0.5 text-xs text-accent2">{t('guests.usesAgents')}</span>}
               <span className="min-w-0 truncate text-xs text-muted">{state(guest)}</span>
               <span className="ml-auto shrink-0 text-xs text-dim">
                 {guest.lastUsedAt && <>{t('guests.lastSeen')} <Ago at={guest.lastUsedAt} /> · </>}
@@ -86,10 +87,11 @@ export function WorkspaceGuests({ workspaceId }: { workspaceId: string }) {
 function InviteDialog({ workspaceId, onClose, onInvited }: { workspaceId: string; onClose: () => void; onInvited: () => void }) {
   const { t } = useI18n()
   const [name, setName] = useState('')
+  const [role, setRole] = useState<GuestRole>('viewer')
   const [days, setDays] = useState('30')
   const [host, setHost] = useState('')
   const invite = useMutation({
-    mutationFn: () => api.inviteGuest(workspaceId, { name: name.trim(), expiresInDays: Number(days) }),
+    mutationFn: () => api.inviteGuest(workspaceId, { name: name.trim(), role, expiresInDays: Number(days) }),
     onSuccess: onInvited,
   })
   const hosts = invitationHosts(invite.data?.hosts ?? [])
@@ -112,12 +114,20 @@ function InviteDialog({ workspaceId, onClose, onInvited }: { workspaceId: string
               <Input autoFocus className="mt-1" value={name} maxLength={80} placeholder={t('guests.namePlaceholder')} onChange={(e) => setName(e.target.value)} />
             </label>
             <div className="text-sm text-muted">
+              {t('guests.access')}
+              <Select className="mt-1" value={role} onChange={(value) => setRole(value as GuestRole)}>
+                <option value="viewer">{t('shared.viewOnly')}</option>
+                <option value="collaborator">{t('guests.collaborator')}</option>
+              </Select>
+              {role === 'collaborator' && <p className="mt-1 text-xs">{t('guests.collaboratorHint')}</p>}
+            </div>
+            <div className="text-sm text-muted">
               {t('guests.duration')}
               <Select className="mt-1" value={days} onChange={setDays}>
                 {[7, 30, 90, 365].map((n) => <option key={n} value={n}>{t('guests.days', { count: n })}</option>)}
               </Select>
             </div>
-            <Risks text={t('guests.risks')} />
+            <Risks text={role === 'collaborator' ? `${t('guests.collaboratorRisks')}\n${t('guests.risks')}` : t('guests.risks')} />
             {invite.error && <p className="text-xs text-err">{errorMessage(invite.error)}</p>}
             <div className="flex justify-end">
               <Button type="submit" variant="primary" disabled={!name.trim() || invite.isPending}>{t('guests.create')}</Button>

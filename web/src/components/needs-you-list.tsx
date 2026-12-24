@@ -79,6 +79,7 @@ export function NeedsYouList() {
             <div className="min-w-0 flex-1">
               <p className="flex items-center gap-2 truncate text-fg/90">
                 {item.title}
+                {item.guestName && <span className="shrink-0 text-xs text-muted">{t('guests.named', { name: item.guestName })}</span>}
                 {approval && (
                   <span className={cn('rounded border px-1 text-xs', risk === 'high' ? 'border-err/40 text-err' : 'border-warn/40 text-warn')}>
                     {t('needsYou.risk', { risk: ['low', 'medium', 'high'].includes(risk) ? t(`risk.${risk}`) : risk })}

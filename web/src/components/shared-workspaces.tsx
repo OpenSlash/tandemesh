@@ -30,6 +30,10 @@ export function sharedError(error: unknown): string {
   if (code === 'E_GUEST_TOKEN') return translate('shared.ended')
   if (code === 'E_SHARED_OFFLINE') return translate('shared.offline')
   if (code === 'E_SHARED_ANSWER') return translate('shared.notPlane')
+  if (code === 'E_GUEST_BUSY') return translate('shared.busy')
+  if (code === 'E_GUEST_LIMIT') return translate('shared.limit')
+  if (code === 'E_GUEST_REPO') return translate('shared.noRepo')
+  if (code === 'E_GUEST_AGENT') return translate('shared.noAgents')
   return errorMessage(error)
 }
 
@@ -126,7 +130,7 @@ function JoinDialog({ onClose }: { onClose: () => void }) {
             <div className="rounded-md border border-line2 bg-panel px-3 py-2 text-sm">
               <p className="font-medium">{preview.data.workspaceName}</p>
               <p className="mt-1 text-xs text-muted">
-                {t('shared.gives')} {t('guests.until', { date: formatDate(preview.data.expiresAt) })}
+                {t(preview.data.role === 'collaborator' ? 'shared.givesAgents' : 'shared.gives')} {t('guests.until', { date: formatDate(preview.data.expiresAt) })}
               </p>
             </div>
           )}
