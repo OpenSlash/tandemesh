@@ -50,6 +50,10 @@ func runLive(args []string, stderr io.Writer) int {
 	}
 
 	logger := slog.New(slog.NewTextHandler(stderr, nil))
+	creds := tunnelCredentials{machine: os.Getenv(liveMachineTokenEnv), local: os.Getenv(liveLocalTokenEnv)}
+	// The agent this process starts must not inherit the plane tokens.
+	_ = os.Unsetenv(liveMachineTokenEnv)
+	_ = os.Unsetenv(liveLocalTokenEnv)
 	bridge := live.New(live.Config{
 		Command:          *command,
 		Transport:        *transport,
@@ -87,10 +91,6 @@ func runLive(args []string, stderr io.Writer) int {
 		if name == "" {
 			name = bridge.Runtime() + " live"
 		}
-		creds := tunnelCredentials{machine: os.Getenv(liveMachineTokenEnv), local: os.Getenv(liveLocalTokenEnv)}
-		// The agents this process starts must not inherit the plane tokens.
-		_ = os.Unsetenv(liveMachineTokenEnv)
-		_ = os.Unsetenv(liveLocalTokenEnv)
 		if err := runTunnel(ctx, bridge, *plane, creds, id, name, *conversationID, logger); err != nil {
 			logger.Error("plane relay", "err", err)
 			return 1
