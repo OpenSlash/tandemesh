@@ -60,16 +60,19 @@ jobs:
         if: runner.os == 'Windows'
         run: |
           git config --global core.autocrlf false
-          go run ./cmd/tandemesh-agentd setup-isolation -data-dir "$(cygpath -w "$RUNNER_TEMP")"
+          go run ./cmd/tandemesh-agentd setup-isolation
       - run: git config --global user.name CI && git config --global user.email ci@example.com
+      # In the user's folder, as on their computer: what runs inside may not
+      # read there, on Windows not even the sandbox's own programs.
       - name: Install the sandbox
         run: |
+          root="${USERPROFILE:-$HOME}/.tandemesh/sandbox"
           version="$(sed -n 's/^const Version = "\(.*\)"$/\1/p' internal/sandbox/sandbox.go)"
-          dir="$RUNNER_TEMP/sandbox/$version"
+          dir="$root/$version"
           mkdir -p "$dir"
           cp internal/sandbox/npm/package*.json "$dir"
           (cd "$dir" && npm ci --ignore-scripts --no-audit --no-fund)
-          echo "TANDEMESH_TEST_SANDBOX=$RUNNER_TEMP/sandbox" >> "$GITHUB_ENV"
+          echo "TANDEMESH_TEST_SANDBOX=$root" >> "$GITHUB_ENV"
       - name: Install Codex, which answers to a scripted model
         run: |
           mkdir -p "$RUNNER_TEMP/codex" && cd "$RUNNER_TEMP/codex"
