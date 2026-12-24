@@ -3,6 +3,7 @@ package api
 import (
 	"io"
 	"log/slog"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -80,5 +81,27 @@ func TestTaskPromptPointsAtPlatformImages(t *testing.T) {
 	}
 	if !strings.Contains(prompt, "https://cdn.example.com/a.png") {
 		t.Fatalf("a public image was dropped: %q", prompt)
+	}
+}
+
+func TestRunDiffIsTheLastReported(t *testing.T) {
+	f := newGuestFixture(t, "")
+	if err := f.st.CreateRun(t.Context(), &domain.Run{ID: "run_1", WorkspaceID: "ws_default", Status: domain.RunQueued}); err != nil {
+		t.Fatal(err)
+	}
+	add := func(typ string, payload map[string]any) {
+		if _, err := f.st.AppendEvent(t.Context(), "run_1", typ, payload); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add("workspace.diff", map[string]any{"diff": "first"})
+	add("workspace.diff", map[string]any{"diff": "second"})
+	for range 201 {
+		add("agent.message", map[string]any{"text": "x"})
+	}
+	rec := httptest.NewRecorder()
+	f.router.ServeHTTP(rec, httptest.NewRequest("GET", "/api/v1/runs/run_1/diff", nil))
+	if !strings.Contains(rec.Body.String(), `"diff":"second"`) {
+		t.Fatalf("diff: %d %s", rec.Code, rec.Body)
 	}
 }
