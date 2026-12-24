@@ -216,35 +216,54 @@ func ValidDomain(domain string) bool {
 }
 
 // Wrap returns the command line that runs command under rules. It writes them
-// to settings, which must be a file the program itself cannot reach.
-func (t *Tool) Wrap(rules Rules, settings string, command []string) ([]string, error) {
+// to settings, which must be a file the program itself cannot reach. clean
+// removes what the sandbox needed, once the program has ended.
+func (t *Tool) Wrap(rules Rules, settings string, command []string) (argv []string, clean func(), err error) {
 	if len(command) == 0 {
-		return nil, errors.New("no command to sandbox")
+		return nil, nil, errors.New("no command to sandbox")
 	}
 	write, err := realPaths(rules.Write)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	read, err := realPaths(rules.Read)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
+	argv, clean = []string{t.node, t.cli, "--settings", settings, "--"}, func() {}
 	if runtime.GOOS == "linux" {
 		// The program is started by a helper of the sandbox's, from inside.
 		helper, err := realPaths([]string{filepath.Join(filepath.Dir(filepath.Dir(t.cli)), "vendor", "seccomp")})
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
-		read = append(read, helper...)
+		// The way to the proxy is a socket in the sandbox's temporary folder,
+		// which would be closed off with all others. The name of a socket
+		// must be short, so this is not beside the settings.
+		sockets, err := os.MkdirTemp("", "tdm-")
+		if err != nil {
+			return nil, nil, err
+		}
+		clean = func() { _ = os.RemoveAll(sockets) } // at worst an empty folder stays
+		defer func() {
+			if argv == nil {
+				clean()
+			}
+		}()
+		if sockets, err = filepath.EvalSymlinks(sockets); err != nil {
+			return nil, nil, err
+		}
+		read = append(append(read, helper...), sockets)
+		argv = append([]string{"/usr/bin/env", "TMPDIR=" + sockets}, argv...)
 	}
 	for _, dir := range write {
 		if dir == "/" || within(settings, dir) {
-			return nil, fmt.Errorf("sandbox settings must be outside %s", dir)
+			return nil, nil, fmt.Errorf("sandbox settings must be outside %s", dir)
 		}
 	}
 	for _, domain := range rules.Domains {
 		if !ValidDomain(domain) {
-			return nil, fmt.Errorf("%q is not a domain name", domain)
+			return nil, nil, fmt.Errorf("%q is not a domain name", domain)
 		}
 	}
 	list := func(items []string) []string { return append([]string{}, items...) } // [] in JSON, never null
@@ -267,19 +286,18 @@ func (t *Tool) Wrap(rules Rules, settings string, command []string) ([]string, e
 		},
 	})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if err := os.WriteFile(settings, raw, 0o600); err != nil {
-		return nil, fmt.Errorf("write sandbox settings: %w", err)
+		return nil, nil, fmt.Errorf("write sandbox settings: %w", err)
 	}
-	argv := []string{t.node, t.cli, "--settings", settings, "--"}
 	if runtime.GOOS != "linux" || rules.Dir == "" {
-		return append(argv, command...), nil
+		return append(argv, command...), clean, nil
 	}
 	// On Linux sandbox-runtime puts empty devices where files such as
 	// .bashrc and .mcp.json could be made in the folder it starts in, and git
 	// refuses to add a folder with those. So it starts beside its settings.
-	return append(startIn(filepath.Dir(settings), argv), startIn(rules.Dir, command)...), nil
+	return append(startIn(filepath.Dir(settings), argv), startIn(rules.Dir, command)...), clean, nil
 }
 
 func startIn(dir string, command []string) []string {

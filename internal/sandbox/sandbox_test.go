@@ -43,11 +43,12 @@ func TestWrapWritesTheRules(t *testing.T) {
 	}
 	cli := filepath.Join(root, "dist", "cli.js")
 	tool := &Tool{node: "node", cli: cli}
-	argv, err := tool.Wrap(Rules{Write: []string{work}, Domains: []string{"api.example.com:443"}}, settings, []string{"agent", "a b"})
+	argv, clean, err := tool.Wrap(Rules{Write: []string{work}, Domains: []string{"api.example.com:443"}}, settings, []string{"agent", "a b"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"node", cli, "--settings", settings, "--", "agent", "a b"}; !slices.Equal(argv, want) {
+	defer clean()
+	if want := []string{"node", cli, "--settings", settings, "--", "agent", "a b"}; len(argv) < len(want) || !slices.Equal(argv[len(argv)-len(want):], want) {
 		t.Fatalf("argv %q", argv)
 	}
 	raw, _ := os.ReadFile(settings)
@@ -78,7 +79,7 @@ func TestWrapRefusesUnsafeRules(t *testing.T) {
 		"a missing folder":                {Rules{Read: []string{filepath.Join(work, "none")}}, outside},
 		"every site":                      {Rules{Write: []string{work}, Domains: []string{"*"}}, outside},
 	} {
-		if _, err := (&Tool{}).Wrap(c.rules, c.settings, []string{"true"}); err == nil {
+		if _, _, err := (&Tool{}).Wrap(c.rules, c.settings, []string{"true"}); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
 	}
@@ -162,10 +163,11 @@ func TestWalls(t *testing.T) {
 			if c.script != "cat "+settings {
 				rules = filepath.Join(root, strings.ReplaceAll(name, " ", "-")+".json")
 			}
-			argv, err := tool.Wrap(Rules{Dir: work, Write: []string{work}}, rules, []string{"/bin/sh", "-c", c.script})
+			argv, clean, err := tool.Wrap(Rules{Dir: work, Write: []string{work}}, rules, []string{"/bin/sh", "-c", c.script})
 			if err != nil {
 				t.Fatal(err)
 			}
+			defer clean()
 			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 			defer cancel()
 			cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
@@ -185,11 +187,12 @@ func TestWalls(t *testing.T) {
 func TestStoppingEndsTheProgram(t *testing.T) {
 	tool := installed(t)
 	work := t.TempDir()
-	argv, err := tool.Wrap(Rules{Write: []string{work}}, filepath.Join(t.TempDir(), "rules.json"),
+	argv, clean, err := tool.Wrap(Rules{Write: []string{work}}, filepath.Join(t.TempDir(), "rules.json"),
 		[]string{"/bin/sh", "-c", "set -m; (while :; do date > beat; sleep 0.1; done) & wait"})
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer clean()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)

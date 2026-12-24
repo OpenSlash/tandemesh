@@ -122,7 +122,7 @@ func TestIsolatedCodexWorks(t *testing.T) {
 		t.Fatal(err)
 	}
 	runner := agent.NewACP(agent.ACPConfig{Command: adapter, Timeout: 90 * time.Second})
-	result, err := runner.Run(ctx, agent.Spec{Backend: "codex", Workdir: w.box.Work, Prompt: "go", Isolation: w.agent}, func(agent.Event) {})
+	result, err := runner.Run(ctx, agent.Spec{Backend: "codex", Workdir: w.box.Work, Prompt: "go", Isolation: w.agent}, func(ev agent.Event) { t.Logf("%s %v", ev.Type, ev.Payload) })
 	if err != nil || result.Status != "succeeded" {
 		t.Fatalf("%+v %v", result, err)
 	}

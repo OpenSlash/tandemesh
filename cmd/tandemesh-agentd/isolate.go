@@ -97,12 +97,13 @@ func (w *walls) bringBack(ctx context.Context, mgr *workspace.Manager) error {
 
 // sh runs a script inside the walls, in the box's folder.
 func (w *walls) sh(ctx context.Context, rules sandbox.Rules, script string) (string, error) {
-	argv, err := w.tool.Wrap(rules, w.box.Settings("script"), []string{
+	argv, clean, err := w.tool.Wrap(rules, w.box.Settings("script"), []string{
 		"/usr/bin/env", "HOME=" + w.box.Home, "TMPDIR=" + w.box.Tmp, "/bin/sh", "-c", script,
 	})
 	if err != nil {
 		return "", err
 	}
+	defer clean()
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	cmd.Dir, cmd.Env, cmd.WaitDelay = w.box.Work, sandbox.Environ(), 3*time.Second
 	sandbox.OwnGroup(cmd)

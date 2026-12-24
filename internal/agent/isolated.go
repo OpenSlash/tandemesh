@@ -109,7 +109,7 @@ func (i *Isolation) Command(backend, command string, args []string, spec Spec) (
 			env = append(env, key+"="+value)
 		}
 	}
-	socket, stop, err := account.model.relay()
+	socket, hangUp, err := account.model.relay()
 	if err != nil {
 		return fail(fmt.Errorf("open the way to the model: %w", err))
 	}
@@ -124,12 +124,12 @@ func (i *Isolation) Command(backend, command string, args []string, spec Spec) (
 		// Codex's own sandbox cannot start inside this one.
 		"INITIAL_AGENT_MODE=agent-full-access",
 		"NO_BROWSER=1", node, script)
-	argv, err = i.Tool.Wrap(rules, i.Settings, append(inner, args...))
+	argv, clean, err := i.Tool.Wrap(rules, i.Settings, append(inner, args...))
 	if err != nil {
-		stop()
+		hangUp()
 		return fail(err)
 	}
-	return argv, env, stop, nil
+	return argv, env, func() { hangUp(); clean() }, nil
 }
 
 // adapterFiles finds an npm-installed launcher's script and the
