@@ -12,6 +12,7 @@
     "test": "jest --passWithNoTests"
   },
   "dependencies": {
+    "@assistant-ui/react-native": "0.1.53",
     "@react-native-oh/react-native-harmony": "0.82.30",
     "@react-native-ohos/async-storage": "1.21.2",
     "@react-native-ohos/react-native-secure-key-store": "2.1.1",
