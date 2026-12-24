@@ -19,6 +19,8 @@ import { cn } from '../lib/utils'
 import { AgentIcon } from '../components/agent-icon'
 import { TerminalPanel } from '../components/terminal-panel'
 import { useWorkspace } from '../lib/workspace'
+import { Badge } from '../components/ui/badge'
+import { Button } from '../components/ui/button'
 
 export default function MachineDetailPage() {
   const { t } = useI18n()
@@ -100,9 +102,9 @@ export default function MachineDetailPage() {
             </div>
             <div className="flex flex-wrap gap-1">
               {(machine.labels ?? []).map((label) => (
-                <span key={label} className="rounded bg-panel2 px-1.5 py-0.5 font-mono text-xs text-muted">
+                <Badge className="font-mono" key={label}>
                   {label}
-                </span>
+                </Badge>
               ))}
             </div>
           </div>
@@ -161,16 +163,18 @@ export default function MachineDetailPage() {
                 </p>
               </div>
               {!terminalOff && (
-                <button
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="text-sm font-normal"
                   type="button"
                   disabled={!online && !shell}
                   title={online ? undefined : t('machines.offlineAction')}
                   onClick={() => setShell((open) => !open)}
-                  className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-line2 px-2.5 text-sm text-muted hover:text-fg disabled:opacity-50"
                 >
                   <Terminal className="h-3.5 w-3.5" />
                   {shell ? t('machines.hideTerminal') : t('machines.openTerminal')}
-                </button>
+                </Button>
               )}
             </div>
             {shell && !terminalOff && (
@@ -193,16 +197,18 @@ export default function MachineDetailPage() {
                 >
                   {t('machines.browseAgents')}
                 </Link>
-                <button
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="text-sm font-normal"
                   type="button"
                   disabled={!online || job.isPending}
                   title={online ? undefined : t('machines.offlineAction')}
                   onClick={() => job.mutate({ key: 'check', start: () => api.checkMachineRuntimes(id) })}
-                  className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-line2 px-2.5 text-sm text-muted hover:text-fg disabled:opacity-50"
                 >
                   <RefreshCw className={cn('h-3.5 w-3.5', busyKey === 'check' && 'animate-spin')} />
                   {busyKey === 'check' ? t('machines.checking') : t('machines.checkNow')}
-                </button>
+                </Button>
               </div>
             </div>
             {job.error && <p className="mt-2 text-sm text-err">{job.error.message}</p>}
@@ -254,13 +260,12 @@ export default function MachineDetailPage() {
             <p className="mt-0.5 text-sm text-muted">{t('machines.configuredAgentsHint')}</p>
             <div className="mt-2 flex flex-wrap gap-1.5">
               {machine.agents.map((agent) => (
-                <span
+                <Badge variant="accent"
                   key={agent}
-                  className="inline-flex items-center gap-1.5 rounded bg-accent/10 px-2 py-1 text-xs text-accent2"
                 >
                   <AgentIcon registryId={registryIdOf.get(agent)} name={agent} className="h-3 w-3" />
                   {agent}
-                </span>
+                </Badge>
               ))}
               {machine.agents.length === 0 && (
                 <span className="text-xs text-dim">{t('common.none')}</span>
@@ -313,7 +318,7 @@ function RuntimeRow({ runtime, status, machineId }: { runtime: RuntimeInfo; stat
       <AgentIcon registryId={status.registryId ?? runtime.registryId} name={runtime.name} className="h-3.5 w-3.5 text-fg/80" />
       <span className="text-base font-medium">{runtime.name}</span>
       <span className="font-mono text-xs text-muted">{runtime.id}</span>
-      {runtime.acp && <span className="rounded bg-accent/10 px-1 py-0.5 text-xs text-accent2">ACP</span>}
+      {runtime.acp && <Badge variant="accent">ACP</Badge>}
       <span className="ml-auto flex items-center gap-1.5 text-xs">
         {status.status === 'ready' && (
           <>

@@ -10,6 +10,7 @@ import { isDesktopRuntime } from '../components/app-topbar'
 import { PlaneForm } from '../components/plane-setup'
 import { confirmAction } from '../components/ui/ask'
 import { Input } from '../components/ui/input'
+import { Segmented } from '../components/ui/segmented'
 
 export default function SettingsPlanePage() {
   const { t } = useI18n()
@@ -338,13 +339,15 @@ function Secret({ value }: { value: string }) {
       <code className="min-w-0 flex-1 truncate rounded bg-panel2 px-2 py-1 font-mono">
         {shown ? value : '•'.repeat(24)}
       </code>
-      <button type="button" className="text-muted hover:text-fg" onClick={() => setShown(!shown)} title={t('plane.reveal')}>
+      <Button size="icon-inline" variant="ghost" type="button" onClick={() => setShown(!shown)} title={t('plane.reveal')} aria-label={t('plane.reveal')}>
         {shown ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-      </button>
-      <button
+      </Button>
+      <Button
+        size="icon-inline"
+        variant="ghost"
         type="button"
-        className="text-muted hover:text-fg"
         title={t('machines.copy')}
+        aria-label={t('machines.copy')}
         onClick={() => {
           void navigator.clipboard.writeText(value).then(() => {
             setCopied(true)
@@ -353,7 +356,7 @@ function Secret({ value }: { value: string }) {
         }}
       >
         {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-      </button>
+      </Button>
     </div>
   )
 }
@@ -402,21 +405,16 @@ function AIToolsSection({ base, token }: { base: string; token: string }) {
           {t('plane.aiToolsDocs')}
         </a>
       </p>
-      <div className="mt-3 flex gap-1 rounded-md bg-panel2 p-1">
-        {(['claude', 'codex', 'other'] as AIClient[]).map((value) => (
-          <button
-            key={value}
-            type="button"
-            onClick={() => {
-              setClient(value)
-              setCopied(false)
-            }}
-            className={`h-7 flex-1 rounded text-sm ${client === value ? 'bg-panel text-fg shadow-sm' : 'text-muted hover:text-fg'}`}
-          >
-            {t(`plane.aiClient.${value}`)}
-          </button>
-        ))}
-      </div>
+      <Segmented
+        fill
+        className="mt-3"
+        value={client}
+        onChange={(value) => {
+          setClient(value)
+          setCopied(false)
+        }}
+        options={(['claude', 'codex', 'other'] as AIClient[]).map((value) => ({ value, label: t(`plane.aiClient.${value}`) }))}
+      />
       <p className="mt-2 text-xs leading-5 text-muted">{t(`plane.aiClientHint.${client}`)}</p>
       <div className="mt-2 rounded-md bg-[#111] p-3">
         <pre className="whitespace-pre-wrap break-all font-mono text-xs leading-5 text-[#d8e0e8]">

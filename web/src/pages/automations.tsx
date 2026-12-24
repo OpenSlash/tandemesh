@@ -9,6 +9,9 @@ import { cn } from '../lib/utils'
 import { Button } from '../components/ui/button'
 import { Select } from '../components/ui/select'
 import { Switch } from '../components/ui/switch'
+import { Badge } from '../components/ui/badge'
+import { NavTab, NavTabs } from '../components/ui/nav-tabs'
+import { Table, TableBody, TableCell, TableFrame, TableHead, TableHeader, TableRow } from '../components/ui/table'
 import { AutomationDialog, triggerLabelKey } from '../components/automation-dialog'
 import { SourceIcon, useSourceName } from '../components/source'
 import { AgentName } from '../components/agent-name'
@@ -173,52 +176,45 @@ export default function AutomationsPage() {
         )}
       </div>
 
-      <div className="mt-3 flex gap-1 border-b border-line">
+      <NavTabs className="mt-3">
         {(Object.keys(TABS) as Tab[]).map((value) => (
-          <button
-            key={value}
-            onClick={() => setSearchParams(value === 'all' ? {} : { type: value })}
-            className={cn(
-              'px-2 py-1.5 text-sm',
-              tab === value ? 'border-b-2 border-fg font-medium text-fg' : 'text-muted hover:text-fg',
-            )}
-          >
+          <NavTab key={value} active={tab === value} onSelect={() => setSearchParams(value === 'all' ? {} : { type: value })} className="px-2 text-sm">
             {t(TABS[value])}
-          </button>
+          </NavTab>
         ))}
-      </div>
+      </NavTabs>
 
       {failure && <p className="mt-4 text-sm text-err">{String(failure.message)}</p>}
       {loading && <p className="mt-6 text-sm text-muted">{t('common.loading')}</p>}
 
-      <div className="mt-4 overflow-hidden rounded-lg border border-line">
-        <table className="w-full table-fixed text-left">
-          <thead>
-            <tr className="bg-panel/80 text-xs uppercase tracking-wider text-dim">
-              <th className="px-3 py-2 font-medium">{t('common.name')}</th>
-              <th className="w-[190px] px-3 py-2 font-medium">{t('automations.colTrigger')}</th>
-              <th className="w-[170px] px-3 py-2 font-medium">{t('tasks.executor')}</th>
-              <th className="w-[170px] px-3 py-2 font-medium">{t('automations.colTiming')}</th>
-              <th className="w-[140px] px-3 py-2 font-medium">{t('common.actions')}</th>
-            </tr>
-          </thead>
-          <tbody>
+      <TableFrame className="mt-4">
+        <Table className="min-w-[860px]">
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t('common.name')}</TableHead>
+              <TableHead className="w-[190px]">{t('automations.colTrigger')}</TableHead>
+              <TableHead className="w-[170px]">{t('tasks.executor')}</TableHead>
+              <TableHead className="w-[170px]">{t('automations.colTiming')}</TableHead>
+              <TableHead className="w-[140px]">{t('common.actions')}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {rows.map((row) => {
               const Icon = TYPE_ICONS[row.type]
               return (
-                <tr key={row.id} className="border-t border-line text-base">
-                  <td className="px-3 py-2">
+                <TableRow key={row.id}>
+                  <TableCell>
                     <div className="flex min-w-0 items-center gap-2">
                       <Icon className={cn('h-3.5 w-3.5 shrink-0', row.enabled ? 'text-accent2' : 'text-muted')} />
                       <span className="truncate" title={row.name}>{row.name}</span>
-                      <span className="shrink-0 rounded bg-panel2 px-1 text-xs text-muted">
+                      <Badge>
                         {t(TYPE_LABELS[row.type])}
-                      </span>
+                      </Badge>
                     </div>
                     <div className="mt-0.5 truncate text-xs text-muted" title={row.detail}>{row.detail}</div>
                     {row.status && <div className="mt-0.5 text-xs text-muted">{row.status}</div>}
-                  </td>
-                  <td className="px-3 py-2 text-sm text-muted">
+                  </TableCell>
+                  <TableCell className="text-sm text-muted">
                     {row.type === 'scheduled' ? (
                       <span className="font-mono">{row.trigger}</span>
                     ) : (
@@ -226,8 +222,8 @@ export default function AutomationsPage() {
                         <SourceIcon source={row.provider} /> {row.trigger}
                       </span>
                     )}
-                  </td>
-                  <td className="px-3 py-2 text-muted">
+                  </TableCell>
+                  <TableCell className="text-muted">
                     {row.group ? (
                       <span className="flex min-w-0 items-center gap-1.5">
                         <UsersRound aria-hidden className="h-3.5 w-3.5 shrink-0" />
@@ -236,9 +232,9 @@ export default function AutomationsPage() {
                     ) : (
                       <AgentName id={row.agentId} />
                     )}
-                  </td>
-                  <td className="break-words px-3 py-2 text-sm text-muted">{row.timing}</td>
-                  <td className="px-3 py-2">
+                  </TableCell>
+                  <TableCell className="break-words text-sm text-muted">{row.timing}</TableCell>
+                  <TableCell>
                     <div className="flex items-center gap-3">
                       <Switch
                         aria-label={t('automations.active', { name: row.name })}
@@ -246,28 +242,28 @@ export default function AutomationsPage() {
                         disabled={toggle.isPending}
                         onChange={(enabled) => toggle.mutate({ row, enabled })}
                       />
-                      <button className="text-muted hover:text-fg" onClick={() => (row.rule ? setEditingRule(row.rule) : setEditing(row.automation))} title={t('common.edit')} aria-label={t('common.edit')}>
+                      <Button size="icon-inline" variant="ghost" onClick={() => (row.rule ? setEditingRule(row.rule) : setEditing(row.automation))} title={t('common.edit')} aria-label={t('common.edit')}>
                         <Pencil className="h-3.5 w-3.5" />
-                      </button>
+                      </Button>
                       {row.type === 'scheduled' && (
-                        <button className="text-muted hover:text-fg" onClick={() => runNow.mutate(row.id)} title={t('automations.runNow')} aria-label={t('automations.runNow')}>
+                        <Button size="icon-inline" variant="ghost" onClick={() => runNow.mutate(row.id)} title={t('automations.runNow')} aria-label={t('automations.runNow')}>
                           <Play className="h-3.5 w-3.5" />
-                        </button>
+                        </Button>
                       )}
-                      <button className="text-muted hover:text-err" onClick={() => remove.mutate(row)} title={t('common.delete')} aria-label={t('common.delete')}>
+                      <Button size="icon-inline" variant="ghost" className="hover:text-err" onClick={() => remove.mutate(row)} title={t('common.delete')} aria-label={t('common.delete')}>
                         <Trash2 className="h-3.5 w-3.5" />
-                      </button>
+                      </Button>
                     </div>
-                  </td>
-                </tr>
+                  </TableCell>
+                </TableRow>
               )
             })}
-          </tbody>
-        </table>
+          </TableBody>
+        </Table>
         {!loading && rows.length === 0 && (
           <p className="px-3 py-10 text-center text-sm text-muted">{t('automations.emptyUnified')}</p>
         )}
-      </div>
+      </TableFrame>
     </div>
   )
 }

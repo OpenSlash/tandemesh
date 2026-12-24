@@ -9,6 +9,7 @@ import { usePagedList } from '../lib/use-paged'
 import { Input } from '../components/ui/input'
 import { cn } from '../lib/utils'
 import { Select } from '../components/ui/select'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../components/ui/table'
 
 const ACTION_TONE: Record<string, string> = {
   GET: 'text-muted',
@@ -89,33 +90,33 @@ export default function AuditLogPage() {
             <p className="text-xs">{t('audit.emptyHint')}</p>
           </div>
         ) : (
-          <table className="w-full table-fixed border-collapse text-left">
-            <thead className="sticky top-0 bg-panel text-xs uppercase tracking-wider text-muted">
-              <tr>
-                <th className="w-[82px] border-b border-line px-3 py-2">{t('audit.time')}</th>
-                <th className="w-[140px] border-b border-line px-3 py-2">{t('audit.actor')}</th>
-                <th className="w-[80px] border-b border-line px-3 py-2">{t('audit.method')}</th>
-                <th className="border-b border-line px-3 py-2">{t('audit.resource')}</th>
-              </tr>
-            </thead>
-            <tbody>
+          <Table>
+            <TableHeader className="sticky top-0">
+              <TableRow className="[thead_&]:bg-panel">
+                <TableHead className="w-[82px]">{t('audit.time')}</TableHead>
+                <TableHead className="w-[140px]">{t('audit.actor')}</TableHead>
+                <TableHead className="w-[80px]">{t('audit.method')}</TableHead>
+                <TableHead>{t('audit.resource')}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {filtered.map((entry: AuditLog) => (
-                <tr key={entry.id} className="align-top text-sm hover:bg-panel2/40">
-                  <td className="whitespace-nowrap border-b border-line/60 px-3 py-2 text-xs text-muted">
+                <TableRow key={entry.id} className="align-top text-sm">
+                  <TableCell className="whitespace-nowrap text-xs text-muted">
                     {formatTime(entry.createdAt)}
-                  </td>
-                  <td className="truncate border-b border-line/60 px-3 py-2 text-muted">{entry.actor || t('audit.anonymous')}</td>
-                  <td className={cn('border-b border-line/60 px-3 py-2 font-mono text-xs font-medium', actionTone(entry.action))}>
+                  </TableCell>
+                  <TableCell className="truncate text-muted">{entry.actor || t('audit.anonymous')}</TableCell>
+                  <TableCell className={cn('font-mono text-xs font-medium', actionTone(entry.action))}>
                     {entry.action}
-                  </td>
-                  <td className="border-b border-line/60 px-3 py-2">
+                  </TableCell>
+                  <TableCell >
                     <p className="truncate font-mono text-xs text-fg/80">{entry.resource}</p>
                     {entry.detail && <p className="mt-0.5 truncate text-xs text-muted">{entry.detail}</p>}
-                  </td>
-                </tr>
+                  </TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         )}
         {hasMore && !isLoading && (
           <div className="flex justify-center p-3">

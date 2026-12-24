@@ -6,6 +6,8 @@ import { api, type MobileDevice, type MobileHost } from '../lib/api'
 import { Link } from 'react-router-dom'
 import { useI18n, formatDateTime } from '../lib/i18n'
 import { Button } from '../components/ui/button'
+import { Badge } from '../components/ui/badge'
+import { ChoiceCard } from '../components/ui/choice-card'
 
 function formatWhen(value: number) {
   return value ? formatDateTime(value) : '—'
@@ -150,23 +152,19 @@ export default function SettingsMobilePage() {
                 <p className="mt-4 text-xs uppercase tracking-wider text-muted">{t('mobile.host')}</p>
                 <div className="mt-1.5 flex flex-col gap-1">
                   {pairing.hosts.map((entry, index) => (
-                    <button
+                    <ChoiceCard
                       key={entry.url}
-                      type="button"
                       onClick={() => setSelectedHost(entry.url)}
-                      className={`flex items-center gap-2 rounded-md border px-2 py-1.5 text-left text-xs ${
-                        selectedHost === entry.url
-                          ? 'border-accent/60 bg-accent/10 text-fg'
-                          : 'border-line bg-panel text-muted hover:text-fg'
-                      }`}
+                      active={selectedHost === entry.url}
+                      className="flex items-center gap-2 px-2 py-1.5 text-xs"
                     >
                       <span className="w-3 text-center">{selectedHost === entry.url ? '●' : '○'}</span>
                       <span className="min-w-0 flex-1 truncate font-mono">{entry.url}</span>
-                      <span className="rounded bg-panel2 px-1 text-xs uppercase">{entry.kind}</span>
+                      <Badge className="uppercase text-fg">{entry.kind}</Badge>
                       {index === 0 && (
-                        <span className="rounded bg-ok/10 px-1 text-xs text-ok">{t('mobile.recommended')}</span>
+                        <Badge variant="ok">{t('mobile.recommended')}</Badge>
                       )}
-                    </button>
+                    </ChoiceCard>
                   ))}
                 </div>
                 <p className="mt-1 text-xs text-muted">
@@ -219,14 +217,17 @@ export default function SettingsMobilePage() {
                 {device.revokedAt ? (
                   <span className="text-xs text-muted">{t('mobile.revoked')}</span>
                 ) : (
-                  <button
-                    className="text-muted hover:text-err"
+                  <Button
+                    size="icon-inline"
+                    variant="ghost"
+                    className="hover:text-err"
                     title={t('mobile.revoke')}
+                    aria-label={t('mobile.revoke')}
                     onClick={() => revoke.mutate(device.id)}
                     disabled={revoke.isPending}
                   >
                     <Trash2 className="h-3.5 w-3.5" />
-                  </button>
+                  </Button>
                 )}
               </div>
             ))}

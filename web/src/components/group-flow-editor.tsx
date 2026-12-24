@@ -6,6 +6,7 @@ import { api, type FlowStep, type GroupFlowDraft, type GroupFlowView } from '../
 import { useI18n } from '../lib/i18n'
 import { Button } from './ui/button'
 import { confirmAction } from './ui/ask'
+import { Badge } from './ui/badge'
 import { FlowGraph } from './flow-graph'
 import { FlowStepsEditor } from './flow-editor'
 
@@ -67,9 +68,9 @@ export function GroupFlowEditor({
     <section>
       <div className="flex items-center gap-2">
         <h3 className="text-sm font-medium">{t('groupFlow.title')}</h3>
-        <span className="rounded bg-panel2 px-1.5 text-xs text-muted">
+        <Badge>
           {data.custom ? t('groupFlow.custom') : t('groupFlow.default')}
-        </span>
+        </Badge>
       </div>
       <p className="mt-0.5 text-xs text-dim">{t('flows.hint')}</p>
       {draft && (

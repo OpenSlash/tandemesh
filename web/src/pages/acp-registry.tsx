@@ -7,6 +7,8 @@ import { useI18n } from '../lib/i18n'
 import { cn } from '../lib/utils'
 import { isLocalHost } from '../lib/hosts'
 import { Input } from '../components/ui/input'
+import { Badge } from '../components/ui/badge'
+import { Button } from '../components/ui/button'
 import { MachinesTabs } from '../components/machines-tabs'
 import { MachineSelect } from '../components/host-select'
 import { AgentIcon } from '../components/agent-icon'
@@ -147,7 +149,7 @@ export default function AgentCatalogPage() {
                   <span className="font-mono text-xs text-muted">{row.registryId ?? row.backend}</span>
                   {row.registryVersion && <span className="text-xs text-muted">v{row.registryVersion}</span>}
                   {row.registryId && row.backend !== row.registryId && (
-                    <span className="rounded bg-accent/10 px-1 py-0.5 text-xs text-accent2">{t('acp.serves', { backend: row.backend })}</span>
+                    <Badge variant="accent">{t('acp.serves', { backend: row.backend })}</Badge>
                   )}
                   {host && <HostStatus status={status} />}
                 </div>
@@ -163,9 +165,10 @@ export default function AgentCatalogPage() {
                   <div className="mt-1 flex flex-wrap items-center gap-2">
                     <code className="inline-block rounded bg-panel2 px-2 py-0.5 font-mono text-xs text-muted">{row.install}</code>
                     {shellAllowed && (
-                      <button
+                      <Button
+                        size="xs"
+                        variant="outline"
                         type="button"
-                        className="inline-flex items-center gap-1 rounded border border-line2 px-2 py-0.5 text-xs text-muted hover:text-fg"
                         onClick={() =>
                           setShellInstall((open) =>
                             open?.row === rowKey && open.host === host!.id ? null : { row: rowKey, host: host!.id, command: row.install! },
@@ -174,7 +177,7 @@ export default function AgentCatalogPage() {
                       >
                         <Terminal className="h-3 w-3" />
                         {t('acp.installInTerminal')}
-                      </button>
+                      </Button>
                     )}
                   </div>
                 )}
@@ -182,15 +185,16 @@ export default function AgentCatalogPage() {
                   <div className="mt-2">
                     <div className="mb-1.5 flex flex-wrap items-center gap-2 text-xs text-muted">
                       <span>{t('acp.installInTerminalHint')}</span>
-                      <button
+                      <Button
+                        size="xs"
+                        variant="outline"
                         type="button"
-                        className="inline-flex items-center gap-1 rounded border border-line2 px-2 py-0.5 hover:text-fg disabled:opacity-50"
                         disabled={recheck.isPending}
                         onClick={() => recheck.mutate(host!.id)}
                       >
                         <RefreshCw className={cn('h-3 w-3', recheck.isPending && 'animate-spin')} />
                         {recheck.isPending ? t('machines.checking') : t('machines.checkNow')}
-                      </button>
+                      </Button>
                     </div>
                     <TerminalPanel workspaceId={workspaceId || 'ws_default'} machineId={host!.id} initialInput={shellInstall.command} />
                   </div>
@@ -198,9 +202,10 @@ export default function AgentCatalogPage() {
               </div>
               <div className="flex shrink-0 items-center gap-2">
                 {host && row.registryId && (fromThisRegistry || status?.status !== 'ready') && (
-                  <button
+                  <Button
+                    size="xs"
+                    variant="outline"
                     type="button"
-                    className="inline-flex items-center gap-1 rounded border border-line2 px-2 py-0.5 text-xs text-muted hover:text-fg disabled:opacity-50"
                     disabled={job.isPending}
                     onClick={() =>
                       job.mutate({
@@ -216,7 +221,7 @@ export default function AgentCatalogPage() {
                     {fromThisRegistry
                       ? busy === row.registryId ? t('acp.uninstalling') : t('acp.uninstall')
                       : busy === row.registryId ? t('acp.installing') : t('acp.install')}
-                  </button>
+                  </Button>
                 )}
                 {row.link && (
                   <a className="inline-flex items-center gap-1 text-xs text-accent2 hover:underline" href={row.link} target="_blank" rel="noreferrer">

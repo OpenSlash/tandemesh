@@ -10,6 +10,8 @@ import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { Dialog, DialogContent, DialogTrigger } from '../components/ui/dialog'
 import { confirmAction } from '../components/ui/ask'
+import { Badge } from '../components/ui/badge'
+import { NavTab, NavTabs } from '../components/ui/nav-tabs'
 import { Markdown } from '../components/markdown'
 
 // githubFolder finds the folder of a skill that came from GitHub.
@@ -182,21 +184,10 @@ export default function SkillsPage() {
         </div>
       </div>
 
-      <div className="mt-3 flex gap-1 border-b border-line">
-        {(['library', 'market'] as const).map((value) => (
-          <button
-            key={value}
-            onClick={() => setTab(value)}
-            className={
-              tab === value
-                ? 'border-b-2 border-fg px-2 py-1.5 text-sm font-medium text-fg'
-                : 'px-2 py-1.5 text-sm text-muted hover:text-fg'
-            }
-          >
-            {value === 'library' ? t('skills.tabLibrary') : t('skills.tabMarket')}
-          </button>
-        ))}
-      </div>
+      <NavTabs className="mt-3">
+        <NavTab active={tab === 'library'} onSelect={() => setTab('library')} className="px-2 text-sm">{t('skills.tabLibrary')}</NavTab>
+        <NavTab active={tab === 'market'} onSelect={() => setTab('market')} className="px-2 text-sm">{t('skills.tabMarket')}</NavTab>
+      </NavTabs>
 
       <div className="relative mt-3">
         <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-muted" />
@@ -221,12 +212,12 @@ export default function SkillsPage() {
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <button className="font-mono text-base font-medium hover:underline" onClick={() => setPreview(skill)}>{skill.name}</button>
-                    {skill.version && <span className="rounded bg-panel px-1 text-xs text-muted">v{skill.version}</span>}
+                    {skill.version && <Badge>v{skill.version}</Badge>}
                     <span className="text-xs text-muted">{githubFolder(skill.sourceUrl)?.repo ?? (skill.source === 'assistant' ? t('skills.fromAssistant') : skill.source)}</span>
                     {skill.source === 'assistant' && !skill.enabled && <span className="text-xs text-warn">{t('skills.review')}</span>}
                     {!!skill.files?.length && <span className="text-xs text-muted">{t('skills.fileCount', { count: skill.files.length })}</span>}
                     {(skill.tags ?? []).map((tag) => (
-                      <span key={tag} className="rounded bg-panel px-1 text-xs text-muted">#{tag}</span>
+                      <Badge key={tag}>#{tag}</Badge>
                     ))}
                   </div>
                   <p className="mt-1 line-clamp-3 break-words text-sm text-muted">{skill.description || skill.body}</p>
@@ -236,16 +227,18 @@ export default function SkillsPage() {
                   checked={skill.enabled}
                   onChange={(enabled) => toggle.mutate({ id: skill.id, enabled })}
                 />
-                <button
+                <Button
+                  size="icon-inline"
+                  variant="ghost"
                   title={t('skills.change')}
+                  aria-label={t('skills.change')}
                   onClick={() => askAssistant(t('skills.changeDraft', { workspace: workspace?.name ?? workspaceId, name: skill.name }))}
-                  className="text-muted hover:text-fg"
                 >
                   <Pencil className="h-3.5 w-3.5" />
-                </button>
-                <button title={t('common.delete')} onClick={() => remove.mutate(skill.id)} className="text-muted hover:text-err">
+                </Button>
+                <Button size="icon-inline" variant="ghost" className="hover:text-err" title={t('common.delete')} aria-label={t('common.delete')} onClick={() => remove.mutate(skill.id)}>
                   <Trash2 className="h-3.5 w-3.5" />
-                </button>
+                </Button>
               </div>
             </div>
           ))}
@@ -273,15 +266,17 @@ export default function SkillsPage() {
               <span className={source.error ? 'text-err' : 'text-muted'}>
                 {source.error ? t('skills.sourceFailed') : source.skills}
               </span>
-              <button
+              <Button
+                size="icon-inline"
+                variant="ghost"
+                className="hover:text-err"
                 aria-label={t('skills.sourceRemove', { repo: source.repo })}
-                className="text-muted hover:text-err"
                 onClick={async () => {
                   if (await confirmAction({ action: t('common.remove'), message: t('skills.sourceRemoveConfirm', { repo: source.repo }), danger: true })) removeSource.mutate(source.repo)
                 }}
               >
                 <X className="h-3 w-3" />
-              </button>
+              </Button>
             </span>
           ))}
           <Dialog
@@ -345,14 +340,14 @@ export default function SkillsPage() {
                   <p className="mt-1 line-clamp-3 text-sm text-muted" title={skill.description}>{skill.description}</p>
                   <div className="mt-1 flex flex-wrap gap-1">
                     {(skill.tags ?? []).map((tag) => (
-                      <span key={tag} className="rounded bg-panel2 px-1 text-xs text-muted">#{tag}</span>
+                      <Badge key={tag}>#{tag}</Badge>
                     ))}
                     <span className="text-xs text-muted">{skill.author}</span>
                     {!!skill.files?.length && <span className="text-xs text-muted">{t('skills.fileCount', { count: skill.files.length })}</span>}
                   </div>
                 </div>
                 {skill.installed ? (
-                  <span className="shrink-0 rounded bg-ok/10 px-2 py-1 text-xs text-ok">{t('skills.installed')}</span>
+                  <Badge variant="ok">{t('skills.installed')}</Badge>
                 ) : (
                   <Button
                     size="sm"

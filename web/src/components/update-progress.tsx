@@ -60,9 +60,9 @@ export function UpdateProgress() {
         </span>
         {downloading && percent !== undefined && <span className="tabular-nums text-muted">{percent}%</span>}
         {phase === 'failed' && (
-          <button onClick={() => setDismissed(true)} className="text-muted hover:text-fg" aria-label={t('common.close')}>
+          <Button size="icon-inline" variant="ghost" onClick={() => setDismissed(true)} aria-label={t('common.close')}>
             <X className="h-3.5 w-3.5" />
-          </button>
+          </Button>
         )}
       </div>
       {phase === 'failed' ? (

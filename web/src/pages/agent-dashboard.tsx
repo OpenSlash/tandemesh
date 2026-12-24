@@ -11,6 +11,7 @@ import { UsageTrend } from '../components/usage-trend'
 import { useI18n } from '../lib/i18n'
 import { ASSISTANT_ROLE } from '../components/assistant-panel'
 import { Select } from '../components/ui/select'
+import { Button } from '../components/ui/button'
 import { useWorkspace } from '../lib/workspace'
 import { AgentTabs } from '../components/page-tabs'
 import { useAgentName } from '../lib/agent-label'
@@ -142,13 +143,14 @@ export default function AgentDashboardPage() {
         </Select>
         <span className="text-xs text-muted">{t('dashboard.sessions', { count: recent.hasMore ? `${filtered.length}+` : filtered.length })}</span>
         {recent.hasMore && (
-          <button
-            className="rounded-md border border-line px-2 py-1 text-xs text-muted hover:text-fg disabled:opacity-40"
+          <Button
+            size="xs"
+            variant="outline"
             disabled={recent.loadingMore}
             onClick={recent.loadMore}
           >
             {recent.loadingMore ? t('common.loading') : t('dashboard.loadOlder')}
-          </button>
+          </Button>
         )}
       </div>
 

@@ -5,6 +5,7 @@ import { api, type AgentSession } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { usePagedList } from '../lib/use-paged'
 import { AgentRuntimeIcon } from '../components/agent-name'
+import { Button } from '../components/ui/button'
 
 export default function AgentDetailPage() {
   const { id = '' } = useParams()
@@ -60,13 +61,15 @@ export default function AgentDetailPage() {
           ))}
           {executions.length === 0 && <p className="text-sm text-muted">{t('agent.noExecutions')}</p>}
           {sessionPages.hasMore && (
-            <button
-              className="mt-1 w-full rounded-md px-2 py-1.5 text-sm text-muted hover:bg-panel2 hover:text-fg disabled:opacity-40"
+            <Button
+              size="sm"
+              variant="ghost"
+              className="mt-1 w-full text-sm font-normal"
               disabled={sessionPages.loadingMore}
               onClick={sessionPages.loadMore}
             >
               {sessionPages.loadingMore ? t('common.loading') : t('common.loadMore')}
-            </button>
+            </Button>
           )}
         </div>
       </div>
