@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { directSelection } from '../lib/directSelection'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
-import { Archive, Folder, FolderTree, GitCompare, MessageSquare, PencilLine, Plus, Power, Search, SquareTerminal, Trash2, X } from 'lucide-react'
+import { Archive, Folder, FolderTree, GitCompare, MessageSquare, PencilLine, Plus, Power, Search, ShieldCheck, SquareTerminal, Trash2, X } from 'lucide-react'
 import { api, type Conversation, type DirectTransport, type Machine, type DirectoryListing, type TerminalSession } from '../lib/api'
 import { useWorkspace } from '../lib/workspace'
 import { useI18n, formatDateTime } from '../lib/i18n'
@@ -16,6 +16,7 @@ import { Picker } from '../components/ui/select'
 import { Checkbox } from '../components/ui/checkbox'
 import { Input } from '../components/ui/input'
 import { Dialog, DialogContent } from '../components/ui/dialog'
+import { Experimental } from '../components/experimental'
 import { ChangesPanel } from '../components/changes-panel'
 import { FilesPanel, refreshFolder } from '../components/files-panel'
 import { ResizeHandle } from '../components/ui/resize-handle'
@@ -137,6 +138,7 @@ function WorkspaceConversations() {
   const [terminalCLI, setTerminalCLI] = useState('')
   const [runtimeId, setRuntimeId] = useState('')
   const [title, setTitle] = useState('')
+  const [worktree, setWorktree] = useState(false)
   const [isolated, setIsolated] = useState(false)
   const [cwd, setCwd] = useState('')
   const folderRequest = useRef(0)
@@ -281,7 +283,7 @@ function WorkspaceConversations() {
       key,
       icon: <AgentIcon registryId={registryIds.get(conversation.runtimeId)} name={conversation.runtimeId} className="h-3.5 w-3.5 shrink-0" />,
       name: conversation.title,
-      hint: [machines.find((machine) => machine.id === conversation.machineId)?.name, conversation.cwd].filter(Boolean).join(' · '),
+      hint: [machines.find((machine) => machine.id === conversation.machineId)?.name, conversation.isolated && t('live.isolated'), conversation.cwd].filter(Boolean).join(' · '),
       dot: state && stateDot[state] ? stateDot[state] : online ? 'bg-ok' : 'bg-muted/40',
       state: state && state in stateTone ? t(`work.${state}`) : t(online ? 'live.online' : conversation.status === 'closed' ? 'live.closed' : 'live.offlineStatus'),
     }]
@@ -311,6 +313,7 @@ function WorkspaceConversations() {
   useEffect(() => {
     if (transport !== selectedMode) setTransport(selectedMode)
   }, [transport, selectedMode])
+  const isolate = isolated && Boolean(selectedRuntime?.canIsolate)
   const protocolName = (mode: DirectTransport) => t(mode === 'native' ? 'live.native' : 'live.acp')
 
   const selectedHostOnline = Boolean(
@@ -415,6 +418,7 @@ function WorkspaceConversations() {
   }
   const newConversation = () => {
     setActionError('')
+    setWorktree(false)
     setIsolated(false)
     setCreateKind('conversation')
     setCreateOpen(true)
@@ -467,13 +471,13 @@ function WorkspaceConversations() {
     setCreating(true)
     setActionError('')
     try {
-      if (isolated && !cwd.trim()) return await chooseFolder()
-      const open = isolated ? api.openWorktreeConversation : api.openConversation
+      if ((worktree || isolate) && !cwd.trim()) return await chooseFolder()
+      const open = worktree && !isolate ? api.openWorktreeConversation : api.openConversation
       const created = await open({
         workspaceId,
         machineId,
         runtimeId,
-        ...(resolved ? { transport: resolved } : {}),
+        ...(isolate ? { isolated: true } : resolved ? { transport: resolved } : {}),
         title: title.trim() || `${selectedRuntime?.name ?? runtimeId} chat`,
         cwd: cwd.trim(),
       })
@@ -732,6 +736,7 @@ function WorkspaceConversations() {
                           )}
                         </span>
                         <span className="mt-0.5 flex items-center gap-1 truncate text-xs text-muted" title={conversation.cwd || undefined}>
+                          {conversation.isolated && <ShieldCheck className="h-3 w-3 shrink-0" aria-label={t('live.isolated')} />}
                           {conversation.transport && <span className="shrink-0">{protocolName(conversation.transport)} ·</span>}
                           <Folder className="h-2.5 w-2.5 shrink-0" />
                           <span className="truncate">{conversation.cwd ? shortPath(conversation.cwd) : t('live.homeFolder')}</span>
@@ -925,6 +930,7 @@ function WorkspaceConversations() {
               hostId={selectedHostOnline ? selectedConversation.hostId : undefined}
               name={selectedConversation.title}
               runtime={selectedConversation.runtimeId}
+              isolated={selectedConversation.isolated}
               initialMessages={transcript?.messages ?? []}
               initialQueue={pendingInput}
               resuming={resuming}
@@ -1029,7 +1035,7 @@ function WorkspaceConversations() {
                   value={runtimeId}
                   onChange={setRuntimeId}
                 />
-                {protocols.length > 0 && (
+                {protocols.length > 0 && !isolate && (
                   <fieldset className="space-y-1">
                     <legend className="text-sm text-muted">{t('live.protocol')}</legend>
                     <div className="flex gap-1">
@@ -1057,9 +1063,18 @@ function WorkspaceConversations() {
             >
               <span className="truncate">{cwd || t('live.chooseFolder')}</span>
             </Button>
-            {createKind === 'conversation' && (
+            {createKind === 'conversation' && selectedRuntime?.canIsolate !== undefined && (
               <label className="flex items-start gap-2 text-sm text-fg">
-                <Checkbox className="mt-0.5" checked={isolated} disabled={creating} onChange={setIsolated} />
+                <Checkbox className="mt-0.5" checked={isolate} disabled={creating || !selectedRuntime.canIsolate} onChange={setIsolated} />
+                <span>
+                  <span className="flex items-center gap-2">{t('live.isolate')} <Experimental /></span>
+                  <span className="mt-1 block text-muted">{selectedRuntime.canIsolate ? t('live.isolateHint') : selectedRuntime.isolationError}</span>
+                </span>
+              </label>
+            )}
+            {createKind === 'conversation' && !isolate && (
+              <label className="flex items-start gap-2 text-sm text-fg">
+                <Checkbox className="mt-0.5" checked={worktree} disabled={creating} onChange={setWorktree} />
                 <span>{t('live.worktree')}<span className="mt-1 block text-muted">{t('live.worktreeHint')}</span></span>
               </label>
             )}

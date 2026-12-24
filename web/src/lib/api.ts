@@ -324,6 +324,8 @@ export interface LiveHost {
 export type DirectTransport = 'native' | 'acp'
 
 export interface Conversation {
+  /** Its agent runs in the sandbox. */
+  isolated?: boolean
   transport?: DirectTransport
   id: string
   workspaceId: string
@@ -1883,7 +1885,7 @@ export const api = {
     request<DirectoryListing>(
       `/api/v1/fs/dirs?path=${encodeURIComponent(path)}${machineId ? `&machineId=${encodeURIComponent(machineId)}` : ''}`,
     ),
-  openConversation: (body: { transport?: DirectTransport | 'auto'; workspaceId: string; machineId: string; runtimeId: string; title?: string; cwd?: string }) =>
+  openConversation: (body: { transport?: DirectTransport | 'auto'; workspaceId: string; machineId: string; runtimeId: string; title?: string; cwd?: string; isolated?: boolean }) =>
     request<Conversation>('/api/v1/conversations', { method: 'POST', body: JSON.stringify(body) }),
   createConversation: (
     agentId: string,

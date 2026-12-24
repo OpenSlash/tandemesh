@@ -235,7 +235,7 @@ func (a *ACP) open(runCtx context.Context, spec Spec, emit Emitter, handlers acp
 	procCtx, procCancel := context.WithCancel(context.Background())
 	var cmd *exec.Cmd
 	if spec.Isolation != nil {
-		argv, env, stop, err := spec.Isolation.command(spec.Backend, a.cfg.Command, a.cfg.Args, spec)
+		argv, env, stop, err := spec.Isolation.Command(spec.Backend, a.cfg.Command, a.cfg.Args, spec)
 		if err != nil {
 			procCancel()
 			return nil, false, failed(CodeIsolation, err), false

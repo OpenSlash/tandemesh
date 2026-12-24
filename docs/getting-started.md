@@ -300,8 +300,8 @@ task that cannot be isolated fails and says why; it never runs without the sandb
 Know the limits before you rely on it:
 
 - It is new, and may change, fail or have gaps. Do not count on it against people you do not trust.
-- Tasks for other agents fail while it is on. The assistant, Direct conversations and terminals are
-  not isolated.
+- Tasks for other agents fail while it is on. The assistant and terminals are not isolated. A Direct
+  conversation is only when you [choose so](machines.md#direct-conversations) as you start it.
 - The agent never gets your Codex login, but commands it runs can use your model quota. It holds the
   environment variables set for it and the task's code, and can send them to its model and any site
   it may reach.

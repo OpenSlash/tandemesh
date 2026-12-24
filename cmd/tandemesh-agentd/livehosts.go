@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -8,11 +9,14 @@ import (
 	"log/slog"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/OpenSlash/tandemesh/internal/domain"
+	"github.com/OpenSlash/tandemesh/internal/gitops"
+	"github.com/OpenSlash/tandemesh/internal/workspace"
 )
 
 // liveStartTimeout bounds how long a live-start job waits for the session
@@ -20,6 +24,10 @@ import (
 // stays well under the plane's 60-second wait, which also covers a late
 // claim, so this error and its log arrive first.
 const liveStartTimeout = 40 * time.Second
+
+// isolatedStartTimeout also covers installing the sandbox, copying the
+// repository and running its setup script. The plane waits a little longer.
+const isolatedStartTimeout = 4 * time.Minute
 
 // liveHosts runs the sessions behind live conversations on this machine.
 // Each is a child `tandemesh-agentd live` process, so closing one can take
@@ -29,6 +37,7 @@ type liveHosts struct {
 	localToken   string
 	machineToken string
 	runtimes     *runtimeHost
+	mgr          *workspace.Manager // nil without work folders
 	log          *slog.Logger
 
 	mu    sync.Mutex
@@ -40,8 +49,8 @@ type liveProc struct {
 	done chan struct{}
 }
 
-func newLiveHosts(plane, localToken, machineToken string, runtimes *runtimeHost, log *slog.Logger) *liveHosts {
-	return &liveHosts{plane: plane, localToken: localToken, machineToken: machineToken, runtimes: runtimes, log: log, procs: map[string]*liveProc{}}
+func newLiveHosts(plane, localToken, machineToken string, runtimes *runtimeHost, mgr *workspace.Manager, log *slog.Logger) *liveHosts {
+	return &liveHosts{plane: plane, localToken: localToken, machineToken: machineToken, runtimes: runtimes, mgr: mgr, log: log, procs: map[string]*liveProc{}}
 }
 
 // start launches a session and waits until it reaches the plane, so a
@@ -74,6 +83,50 @@ func (l *liveHosts) start(raw json.RawMessage) error {
 			return fmt.Errorf("folder %s does not exist on this machine", req.CWD)
 		}
 	}
+	return l.launch(req, launcherEnv, liveStartTimeout)
+}
+
+// startIsolated launches a session inside the sandbox and returns the folder
+// it is about: a worktree of its own when a new one is asked for in a Git
+// folder, so the user's checkout stays as it is.
+func (l *liveHosts) startIsolated(ctx context.Context, raw json.RawMessage) (any, error) {
+	var req domain.LiveStart
+	if err := json.Unmarshal(raw, &req); err != nil {
+		return nil, fmt.Errorf("decode live start: %w", err)
+	}
+	if l.mgr == nil {
+		return nil, errNoWorkFolders
+	}
+	if req.Isolation == nil || req.HostID == "" || !filepath.IsAbs(req.CWD) {
+		return nil, errors.New("an isolated session needs a host id, its rules and a folder")
+	}
+	spec, ok := l.runtimes.launcher(req.Runtime)
+	if !ok {
+		return nil, fmt.Errorf("%s is not ready on this machine", req.Runtime)
+	}
+	if info, err := os.Stat(req.CWD); err != nil || !info.IsDir() {
+		return nil, fmt.Errorf("folder %s does not exist on this machine", req.CWD)
+	}
+	if req.Fresh && gitTop(req.CWD) != "" {
+		svc := gitops.New()
+		svc.Git = l.mgr.Git
+		ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		var err error
+		if req.CWD, err = svc.DirectWorktree(ctx, req.CWD); err != nil {
+			return nil, fmt.Errorf("prepare a worktree: %w", err)
+		}
+	}
+	job, err := json.Marshal(liveIsolation{Root: l.mgr.Root, Git: l.mgr.Git, Backend: req.Runtime, Env: spec.Env, Isolation: *req.Isolation})
+	if err != nil {
+		return nil, err
+	}
+	req.Transport, req.Command, req.Args = "acp", spec.Command, spec.Args
+	return domain.DirectWorktreeResult{CWD: req.CWD}, l.launch(req, []string{liveIsolationEnv + "=" + string(job)}, isolatedStartTimeout)
+}
+
+// launch runs the session's process and waits until it reaches the plane.
+func (l *liveHosts) launch(req domain.LiveStart, env []string, timeout time.Duration) error {
 	self, err := os.Executable()
 	if err != nil {
 		return fmt.Errorf("find agentd: %w", err)
@@ -104,7 +157,7 @@ func (l *liveHosts) start(raw json.RawMessage) error {
 		liveMachineTokenEnv+"="+l.machineToken,
 		liveLocalTokenEnv+"="+l.localToken,
 	)
-	cmd.Env = append(cmd.Env, launcherEnv...)
+	cmd.Env = append(cmd.Env, env...)
 	if req.SandboxMode != "" {
 		// DSH ACP reads its sandbox policy from the environment during boot.
 		cmd.Env = append(cmd.Env, "DSH_PERMISSION_MODE="+req.SandboxMode)
@@ -137,7 +190,7 @@ func (l *liveHosts) start(raw json.RawMessage) error {
 		return nil
 	case <-proc.done:
 		return fmt.Errorf("live session exited: %s", out.tail(800))
-	case <-time.After(liveStartTimeout):
+	case <-time.After(timeout):
 		l.kill(proc)
 		return fmt.Errorf("live session did not reach the plane: %s", out.tail(800))
 	}

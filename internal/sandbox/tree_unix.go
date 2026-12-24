@@ -3,6 +3,7 @@
 package sandbox
 
 import (
+	"os"
 	"os/exec"
 	"strconv"
 	"strings"
@@ -24,9 +25,24 @@ func OwnGroup(cmd *exec.Cmd) {
 // is not found. It stays inside the walls, and without the network, whose
 // only way out ended with the wrapper.
 func KillTree(cmd *exec.Cmd) error {
-	root := cmd.Process.Pid
+	pids := descendants(cmd.Process.Pid)
+	err := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+	for _, pid := range pids {
+		_ = syscall.Kill(pid, syscall.SIGKILL) // most ended with the group
+	}
+	return err
+}
+
+// EndChildren ends all this process started, and what that started.
+func EndChildren() {
+	for _, pid := range descendants(os.Getpid()) {
+		_ = syscall.Kill(pid, syscall.SIGKILL) // the listing itself is gone
+	}
+}
+
+func descendants(root int) []int {
 	children := map[int][]int{}
-	// Without the list the group still ends.
+	// Without the list a group still ends.
 	out, _ := exec.Command("ps", "-axo", "pid=,ppid=").Output()
 	for _, line := range strings.Split(string(out), "\n") {
 		fields := strings.Fields(line)
@@ -39,11 +55,9 @@ func KillTree(cmd *exec.Cmd) error {
 			children[parent] = append(children[parent], pid)
 		}
 	}
-	err := syscall.Kill(-root, syscall.SIGKILL)
-	for next := children[root]; len(next) > 0; {
-		pid := next[0]
-		next = append(next[1:], children[pid]...)
-		_ = syscall.Kill(pid, syscall.SIGKILL) // most ended with the group
+	found := children[root]
+	for i := 0; i < len(found); i++ {
+		found = append(found, children[found[i]]...)
 	}
-	return err
+	return found
 }

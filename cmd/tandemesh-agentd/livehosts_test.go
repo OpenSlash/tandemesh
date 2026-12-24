@@ -11,7 +11,7 @@ import (
 )
 
 func TestLiveStartRejectsMissingFolder(t *testing.T) {
-	l := newLiveHosts("http://127.0.0.1:1", "", "", &runtimeHost{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	l := newLiveHosts("http://127.0.0.1:1", "", "", &runtimeHost{}, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	raw, _ := json.Marshal(domain.LiveStart{HostID: "h", Command: "codex", CWD: t.TempDir() + "/missing"})
 	err := l.start(raw)
 	if err == nil || !strings.Contains(err.Error(), "does not exist") {
@@ -20,7 +20,7 @@ func TestLiveStartRejectsMissingFolder(t *testing.T) {
 }
 
 func TestLiveStartNeedsAReadyRuntime(t *testing.T) {
-	l := newLiveHosts("http://127.0.0.1:1", "", "", &runtimeHost{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	l := newLiveHosts("http://127.0.0.1:1", "", "", &runtimeHost{}, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	raw, _ := json.Marshal(domain.LiveStart{HostID: "h", Transport: "acp", Runtime: "gemini"})
 	err := l.start(raw)
 	if err == nil || !strings.Contains(err.Error(), "gemini is not ready") {

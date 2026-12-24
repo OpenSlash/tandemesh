@@ -67,9 +67,9 @@ func CanIsolateGuest() error {
 	return account.forGuest()
 }
 
-// command returns how to start the backend inside the walls. stop ends what
+// Command returns how to start the backend inside the walls. stop ends what
 // serves it from outside, once the backend has ended.
-func (i *Isolation) command(backend, command string, args []string, spec Spec) (argv, env []string, stop func(), err error) {
+func (i *Isolation) Command(backend, command string, args []string, spec Spec) (argv, env []string, stop func(), err error) {
 	fail := func(err error) ([]string, []string, func(), error) { return nil, nil, nil, err }
 	if !strings.EqualFold(backend, "codex") {
 		return fail(errors.New("only Codex can run isolated so far"))

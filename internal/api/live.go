@@ -703,44 +703,58 @@ func (s *Server) liveTunnel(w http.ResponseWriter, r *http.Request) {
 // startLive asks the conversation's machine to start its session and waits
 // until the session reaches the plane. agentd reports a failed start with the
 // agent's output, which liveStartupFailure turns into an answer for the user.
-func (s *Server) startLive(ctx context.Context, machineID, provider string, req domain.LiveStart) (int, string, string) {
+// An isolated session also answers with its folder.
+func (s *Server) startLive(ctx context.Context, machineID, provider string, req domain.LiveStart) (folder string, status int, code, message string) {
 	machine, err := s.store.GetMachine(ctx, machineID)
 	if err != nil {
-		return http.StatusInternalServerError, "E_DB", err.Error()
+		return "", http.StatusInternalServerError, "E_DB", err.Error()
 	}
 	if machine == nil {
-		return http.StatusBadRequest, "E_MACHINE", "choose the machine to run the conversation on"
+		return "", http.StatusBadRequest, "E_MACHINE", "choose the machine to run the conversation on"
 	}
 	if machine.Status != "online" {
-		return http.StatusConflict, "E_MACHINE_OFFLINE", machine.Name + " is offline"
+		return "", http.StatusConflict, "E_MACHINE_OFFLINE", machine.Name + " is offline"
 	}
-	job, err := s.createMachineJob(ctx, machine.ID, domain.MachineJobLiveStart, req)
+	kind, wait := domain.MachineJobLiveStart, 60*time.Second
+	if req.Isolation != nil {
+		// Its first start may install the sandbox and set the repository up.
+		kind, wait = domain.MachineJobLiveStartIsolated, 5*time.Minute
+	}
+	job, err := s.createMachineJob(ctx, machine.ID, kind, req)
 	if err != nil {
-		return http.StatusInternalServerError, "E_DB", err.Error()
+		return "", http.StatusInternalServerError, "E_DB", err.Error()
 	}
 	// agentd may claim the job late, behind an install or a poll retry, then
 	// waits up to 40 seconds for the agent; keep room for both.
-	deadline := time.Now().Add(60 * time.Second)
+	deadline := time.Now().Add(wait)
 	for time.Now().Before(deadline) {
-		if s.live.hasHost(req.HostID) {
-			return 0, "", ""
+		if req.Isolation == nil && s.live.hasHost(req.HostID) {
+			return "", 0, "", ""
 		}
 		current, err := s.store.GetMachineJob(ctx, job.ID)
+		if err == nil && current != nil && current.Status == "done" && s.live.hasHost(req.HostID) {
+			var made domain.DirectWorktreeResult
+			if len(current.Result) > 0 && json.Unmarshal(current.Result, &made) != nil {
+				break
+			}
+			return made.CWD, 0, "", ""
+		}
 		if err == nil && current != nil && current.Status == "failed" {
 			if strings.Contains(current.Error, "unknown machine job kind") {
-				return http.StatusConflict, "E_AGENTD_OUTDATED", "agentd on " + machine.Name + " is too old for live conversations; upgrade it from Machines"
+				return "", http.StatusConflict, "E_AGENTD_OUTDATED", "agentd on " + machine.Name + " is too old for live conversations; upgrade it from Machines"
 			}
-			return liveStartupFailure(provider, current.Error)
+			status, code, message = liveStartupFailure(provider, current.Error)
+			return "", status, code, message
 		}
 		select {
 		case <-ctx.Done():
 			s.stopLive(context.Background(), machine.ID, req.HostID)
-			return http.StatusRequestTimeout, "E_LIVE", "request cancelled"
+			return "", http.StatusRequestTimeout, "E_LIVE", "request cancelled"
 		case <-time.After(300 * time.Millisecond):
 		}
 	}
 	s.stopLive(ctx, machine.ID, req.HostID)
-	return http.StatusGatewayTimeout, "E_LIVE", "live session on " + machine.Name + " did not reach the plane"
+	return "", http.StatusGatewayTimeout, "E_LIVE", "live session on " + machine.Name + " did not reach the plane"
 }
 
 // stopLive ends a session: first cleanly over its tunnel, so the agent

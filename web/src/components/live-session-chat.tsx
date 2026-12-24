@@ -1,5 +1,5 @@
 import { labels, useDirectQueue } from '../lib/useDirectQueue'
-import { acpLabel, acpName, acpSelection, readACPSettings, type ACPSetting } from '../lib/acpSettings'
+import { acpLabel, acpName, isMode, acpSelection, readACPSettings, type ACPSetting } from '../lib/acpSettings'
 import { acpIcon } from './acp-icon'
 import { mergeActivity } from '../lib/directActivity'
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
@@ -178,6 +178,7 @@ export function LiveSessionChat({
   pickFiles,
   headerActions,
   onTurnEnd,
+  isolated = false,
 }: {
   /** Keeps unsent text under this key while another conversation is shown. */
   draftKey?: string
@@ -199,6 +200,8 @@ export function LiveSessionChat({
   headerActions?: ReactNode
   /** The agent finished a turn, so its folder may have changed. */
   onTurnEnd?: () => void
+  /** The sandbox sets what the agent may do, so its own modes are not offered. */
+  isolated?: boolean
 }) {
   const { t } = useI18n()
   const [connected, setConnected] = useState(false)
@@ -283,7 +286,7 @@ export function LiveSessionChat({
       }
       if (msg.type === 'keepalive') {
         const next = configFrom(msg.payload)
-        const settings = readACPSettings(msg.payload?.acp_settings)
+        const settings = readACPSettings(msg.payload?.acp_settings)?.filter((setting) => !isolated || !isMode(setting))
         if (settings) {
           setACP(settings)
           setACPError(false)

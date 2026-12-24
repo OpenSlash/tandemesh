@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/OpenSlash/tandemesh/internal/agent"
+	"github.com/OpenSlash/tandemesh/internal/domain"
 	"github.com/OpenSlash/tandemesh/internal/sandbox"
 	"github.com/OpenSlash/tandemesh/internal/workspace"
 )
@@ -27,9 +28,9 @@ type walls struct {
 	rules sandbox.Rules
 }
 
-// raiseWalls prepares an isolated run in runDir. The agent works in a copy
-// of a repository's worktree; a folder without one is used directly.
-func raiseWalls(ctx context.Context, r *run, runDir string, mgr *workspace.Manager) (*walls, error) {
+// raiseWalls prepares isolated work in dir. The agent works in a copy of a
+// repository's worktree; a folder without one is used directly.
+func raiseWalls(ctx context.Context, isolation *domain.Isolation, repo bool, dir string, mgr *workspace.Manager) (*walls, error) {
 	if mgr == nil {
 		return nil, errNoWorkFolders
 	}
@@ -40,10 +41,10 @@ func raiseWalls(ctx context.Context, r *run, runDir string, mgr *workspace.Manag
 		return nil, err
 	}
 	open := mgr.CopyOut
-	if r.Repo == "" {
+	if !repo {
 		open = func(_ context.Context, dir string) (*workspace.Box, error) { return mgr.BoxFor(dir) }
 	}
-	box, err := open(prepare, runDir)
+	box, err := open(prepare, dir)
 	if err != nil {
 		return nil, fmt.Errorf("prepare the isolated folder: %w", err)
 	}
@@ -51,9 +52,9 @@ func raiseWalls(ctx context.Context, r *run, runDir string, mgr *workspace.Manag
 		return nil, fmt.Errorf("prepare the isolated home: %w", err)
 	}
 	w := &walls{box: box, tool: tool, rules: sandbox.Rules{
-		Write: []string{box.Work, box.Home, box.Tmp}, Read: []string{box.Given}, Domains: r.Isolation.Domains,
+		Write: []string{box.Work, box.Home, box.Tmp}, Read: []string{box.Given}, Domains: isolation.Domains,
 	}}
-	if r.Repo == "" {
+	if !repo {
 		// The user may run git here later, and a git folder can name
 		// programs for it to run.
 		w.rules.NoWrite = []string{box.Work + "/.git", box.Work + "/**/.git", box.Work + "/**/.git/**"}
@@ -67,7 +68,7 @@ func raiseWalls(ctx context.Context, r *run, runDir string, mgr *workspace.Manag
 			return nil, err
 		}
 	}
-	w.agent = &agent.Isolation{Tool: tool, Rules: w.rules, Settings: box.Settings("agent"), Home: box.Home, Tmp: box.Tmp, Copy: box.Copy, Guest: r.Isolation.Guest}
+	w.agent = &agent.Isolation{Tool: tool, Rules: w.rules, Settings: box.Settings("agent"), Home: box.Home, Tmp: box.Tmp, Copy: box.Copy, Guest: isolation.Guest}
 	return w, nil
 }
 

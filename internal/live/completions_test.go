@@ -26,6 +26,33 @@ func TestListDirStaysInSessionFolder(t *testing.T) {
 	}
 }
 
+func TestListDirDoesNotFollowLinksOut(t *testing.T) {
+	root, outside := t.TempDir(), t.TempDir()
+	if err := os.MkdirAll(filepath.Join(outside, "sub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(outside, "sub", "private.txt"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(root, "out")); err != nil {
+		t.Skip("symlinks unavailable:", err)
+	}
+	b := New(Config{WorkingDir: root}, nil)
+	if got := b.listDir(protocol.ListDirPayload{Path: "out/sub"}); got.Error == "" {
+		t.Fatalf("listed: %+v", got)
+	}
+}
+
+func TestInputWaitsForItsFolder(t *testing.T) {
+	var frames []protocol.Message
+	b := New(Config{BeforeTurn: func() (bool, error) { return false, os.ErrNotExist }}, nil)
+	b.session = &fakeACP{}
+	b.SetExternalSink(func(m protocol.Message) { frames = append(frames, m) })
+	if err := b.Input("hello"); err == nil || len(frames) != 1 || frames[0].Type != protocol.TypeError {
+		t.Fatalf("the person was not told: %v %+v", err, frames)
+	}
+}
+
 // fakeACP stands in for an ACP session: it switches models and nothing else.
 type fakeACP struct{ model string }
 

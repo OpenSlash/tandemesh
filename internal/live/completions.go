@@ -87,6 +87,11 @@ func (b *Bridge) listDir(req protocol.ListDirPayload) protocol.ListDirResponsePa
 		resp.Error = "outside the session folder"
 		return resp
 	}
+	// A link in there may lead out of it, and an isolated agent can make one.
+	if !linkedInside(root, path) {
+		resp.Error = "outside the session folder"
+		return resp
+	}
 	limit := req.Limit
 	if limit <= 0 || limit > 200 {
 		limit = 50
@@ -101,6 +106,18 @@ func (b *Bridge) listDir(req protocol.ListDirPayload) protocol.ListDirResponsePa
 		resp.Entries = append(resp.Entries, protocol.DirEntry{Name: file.Name, Path: file.Path, DisplayPath: file.Rel})
 	}
 	return resp
+}
+
+func linkedInside(root, path string) bool {
+	root, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return false
+	}
+	if path, err = filepath.EvalSymlinks(path); err != nil {
+		return false
+	}
+	rel, err := filepath.Rel(root, path)
+	return err == nil && filepath.IsLocal(rel)
 }
 
 // applyConfig switches the session's model, permission mode or sandbox mode, as

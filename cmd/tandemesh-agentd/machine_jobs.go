@@ -88,7 +88,7 @@ func claimMachineJobs(ctx context.Context, c *http.Client, plane, machineID stri
 
 func concurrentJob(kind string) bool {
 	switch kind {
-	case domain.MachineJobDirectWorktree, domain.MachineJobDirectChanges, domain.MachineJobDirectFiles, domain.MachineJobListDirs, domain.MachineJobLiveStart, domain.MachineJobLiveStop:
+	case domain.MachineJobDirectWorktree, domain.MachineJobDirectChanges, domain.MachineJobDirectFiles, domain.MachineJobListDirs, domain.MachineJobLiveStart, domain.MachineJobLiveStartIsolated, domain.MachineJobLiveStop:
 		return true
 	}
 	return false
@@ -119,6 +119,8 @@ func runMachineJob(ctx context.Context, job machineJob, host *runtimeHost, lives
 		return runUpgrade(ctx, job.Payload)
 	case domain.MachineJobLiveStart:
 		return nil, lives.start(job.Payload)
+	case domain.MachineJobLiveStartIsolated:
+		return lives.startIsolated(ctx, job.Payload)
 	case domain.MachineJobLiveStop:
 		return nil, lives.stop(job.Payload)
 	case domain.MachineJobDirectWorktree:

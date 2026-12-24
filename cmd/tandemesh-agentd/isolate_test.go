@@ -49,12 +49,11 @@ func TestIsolatedWorkComesBackToTheWorktree(t *testing.T) {
 	mgr := isolationRoot(t)
 	ctx := context.Background()
 	repo := gitRepo(t, map[string]string{"a.txt": "a\n", "tandemesh.yaml": "scripts:\n  setup: echo ran > setup.log\n"})
-	r := &run{ID: "run_1", Repo: repo, Isolation: &domain.Isolation{}}
-	ws, err := mgr.Prepare(ctx, workspace.Request{RunID: r.ID, Repo: repo, Bare: true})
+	ws, err := mgr.Prepare(ctx, workspace.Request{RunID: "run_1", Repo: repo, Bare: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	w, err := raiseWalls(ctx, r, ws.Dir, mgr)
+	w, err := raiseWalls(ctx, &domain.Isolation{}, true, ws.Dir, mgr)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +88,7 @@ func TestIsolatedFolderKeepsItsGitFolders(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	w, err := raiseWalls(ctx, &run{ID: "run_1", Isolation: &domain.Isolation{}}, dir, mgr)
+	w, err := raiseWalls(ctx, &domain.Isolation{}, false, dir, mgr)
 	if err != nil {
 		t.Fatal(err)
 	}

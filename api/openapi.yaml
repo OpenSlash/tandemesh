@@ -1661,6 +1661,7 @@ paths:
                       type: object
                       properties:
                         transport: { type: string, enum: [native, acp] }
+                        isolated: { type: boolean, description: The agent runs in the sandbox }
                         online: { type: boolean }
                         activity: { type: string, enum: [working, waiting] }
                   nextCursor: { $ref: "#/components/schemas/NextCursor" }
@@ -1687,6 +1688,13 @@ paths:
                 sandboxMode: { type: string, description: For runtimes with native support this requires native transport. ACP selection including Auto fallback returns 400. }
                 title: { type: string }
                 cwd: { type: string }
+                isolated:
+                  type: boolean
+                  description: |
+                    Run the agent in the sandbox, for the conversation's whole life. Needs cwd, an
+                    agent whose canIsolate is true on the machine, and the acp transport (or auto).
+                    A Git folder gets a new worktree from HEAD, returned as cwd. The first start can
+                    take minutes.
       responses:
         "202":
           description: Conversation connected
@@ -1697,7 +1705,7 @@ paths:
                 properties:
                   transport: { type: string, enum: [native, acp] }
         "400": { description: Missing machine or runtime or unsupported transport }
-        "409": { description: Machine offline, or its agentd is too old }
+        "409": { description: "Machine offline, its agentd too old, or the agent cannot be isolated there (E_ISOLATION)" }
         "502": { description: The agent did not start; the message says why }
   /api/v1/session-history:
     get:

@@ -36,6 +36,15 @@ type Config struct {
 	SandboxMode      string
 	Args             []string
 	Token            string
+	// Env is added to the environment of an ACP agent.
+	Env []string
+	// BeforeTurn, when set, readies the agent's folder. It reports whether
+	// the agent must start again to see it, which it then does in the same
+	// conversation.
+	BeforeTurn func() (restart bool, err error)
+	// AfterTurn, when set, gets the frame that ends a turn before clients
+	// do, and sends it on.
+	AfterTurn func(end protocol.Message, send func(protocol.Message) error) error
 }
 
 // Bridge owns one local agent session and fans protocol messages out to
@@ -98,6 +107,7 @@ func (b *Bridge) Start(ctx context.Context) error {
 			Command:    b.cfg.Command,
 			Args:       b.cfg.Args,
 			WorkingDir: b.cfg.WorkingDir,
+			Env:        b.cfg.Env,
 			SessionID:  b.cfg.RuntimeSessionID,
 		}, b.broadcast)
 		session = client
@@ -157,6 +167,9 @@ func (b *Bridge) startKeepalive(session remote.Session) protocol.Message {
 
 func (b *Bridge) broadcast(msg protocol.Message) error {
 	b.nativeActivity(msg)
+	if msg.Type == protocol.TypeTurnEnd && b.cfg.AfterTurn != nil {
+		return b.cfg.AfterTurn(msg, b.relay)
+	}
 	return b.relay(msg)
 }
 
@@ -184,6 +197,11 @@ func (b *Bridge) relay(msg protocol.Message) error {
 		external(msg)
 	}
 	return nil
+}
+
+// Warn tells the conversation about something that went wrong.
+func (b *Bridge) Warn(text string) {
+	_ = b.relay(protocol.Message{Type: protocol.TypeError, Payload: protocol.ErrorPayload{Code: "E_LIVE", Message: text}})
 }
 
 // History returns a copy of the recent protocol frames, for relay replay.
@@ -214,7 +232,37 @@ func (b *Bridge) Input(text string) error {
 	if session == nil {
 		return fmt.Errorf("session not started")
 	}
+	if b.cfg.BeforeTurn != nil {
+		var err error
+		if session, err = b.ready(session); err != nil {
+			// The person waits for an answer; agentd's log is not one.
+			b.Warn(err.Error())
+			return err
+		}
+	}
 	return session.SendInput(text)
+}
+
+// ready prepares the folder for a turn and starts the agent again when that
+// needs it.
+func (b *Bridge) ready(session remote.Session) (remote.Session, error) {
+	restart, err := b.cfg.BeforeTurn()
+	if err != nil || !restart {
+		return session, err
+	}
+	thread := session.RuntimeSessionID()
+	_ = session.Stop() // it may have ended already
+	b.mu.Lock()
+	b.started = false
+	b.cfg.RuntimeSessionID = thread
+	b.mu.Unlock()
+	if err := b.Start(context.Background()); err != nil {
+		b.mu.Lock()
+		b.session = nil
+		b.mu.Unlock()
+		return nil, err
+	}
+	return b.currentSession(), nil
 }
 
 // Interrupt stops the current turn.
