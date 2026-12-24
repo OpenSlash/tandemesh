@@ -25,6 +25,9 @@ const eventWorkspacePublished = "workspace.published"
 // it goes by the branch. Work that was never published stays where it is,
 // except a group's that failed to: that is tried again.
 func (s *Server) pushSentBack(ctx context.Context, run *domain.Run) {
+	if domain.GuestIDOf(run.CreatedBy) != "" {
+		return // the owner looks at a guest's work before it goes out
+	}
 	if run.TaskID == "" || run.Repo == "" || run.Role == domain.RoleReviewer || run.Role == "chat" ||
 		s.inGroupRun(ctx, run) || !s.goesOnInSession(ctx, run) {
 		return

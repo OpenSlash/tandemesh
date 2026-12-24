@@ -67,7 +67,7 @@ func raiseWalls(ctx context.Context, r *run, runDir string, mgr *workspace.Manag
 			return nil, err
 		}
 	}
-	w.agent = &agent.Isolation{Tool: tool, Rules: w.rules, Settings: box.Settings("agent"), Home: box.Home, Tmp: box.Tmp, Copy: box.Copy}
+	w.agent = &agent.Isolation{Tool: tool, Rules: w.rules, Settings: box.Settings("agent"), Home: box.Home, Tmp: box.Tmp, Copy: box.Copy, Guest: r.Isolation.Guest}
 	return w, nil
 }
 

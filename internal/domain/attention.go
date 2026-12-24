@@ -38,6 +38,9 @@ type AttentionItem struct {
 	Title        string `json:"title"`
 	// Owner is who is asked; empty means anyone in the workspace.
 	Owner string `json:"owner,omitempty"`
+	// GuestName is set when a guest started the run; it is then for anyone in
+	// the workspace.
+	GuestName string `json:"guestName,omitempty"`
 	// Count is how many failures in a row a folded automation item holds.
 	Count int `json:"count,omitempty"`
 	// TerminalID and Kind (permission, question, auth) are set for

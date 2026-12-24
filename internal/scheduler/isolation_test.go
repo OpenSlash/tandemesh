@@ -105,3 +105,16 @@ func TestAssistantIsNotIsolated(t *testing.T) {
 		t.Fatalf("%v %v", got, err)
 	}
 }
+
+func TestRunOfAGuestWhoseAccessEndedIsRefused(t *testing.T) {
+	st := isolatedWorkspace(t)
+	yes := true
+	host(t, st, "mch_a", &yes, "")
+	if err := st.CreateRun(context.Background(), &domain.Run{ID: "run_guest", WorkspaceID: "ws_1", AgentID: "codex", CreatedBy: domain.GuestActor("gone")}); err != nil {
+		t.Fatal(err)
+	}
+	New(st, nil, time.Minute, 3, slog.New(slog.NewTextHandler(io.Discard, nil))).Tick(context.Background())
+	if r := getRun(t, st, "run_guest"); r.Status != domain.RunFailed || r.ErrorCode != domain.CodeGuest {
+		t.Fatalf("%s %s %s", r.Status, r.ErrorCode, r.ErrorMessage)
+	}
+}

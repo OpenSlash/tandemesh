@@ -129,7 +129,7 @@ func TestLentSkillsNeverOpenTheHome(t *testing.T) {
 		t.Skip("no links here")
 	}
 	home := t.TempDir()
-	folders, err := lendSkills(home)
+	folders, err := lendSkills(home, true)
 	if err != nil || len(folders) != 1 {
 		t.Fatalf("lent %v, %v", folders, err)
 	}
@@ -148,5 +148,35 @@ func TestIsolatedRunsGetNoFilesFromOutside(t *testing.T) {
 func TestOnlyCodexRunsIsolated(t *testing.T) {
 	if CanIsolate("claude", ACPBackendSpec{Command: "claude-agent-acp"}) == nil {
 		t.Fatal("claude accepted")
+	}
+}
+
+func TestGuestsGetNothingOfTheUsersOwn(t *testing.T) {
+	codexFiles(t, `developer_instructions = "private"`, `{"OPENAI_API_KEY": "k"}`)
+	if err := os.WriteFile(filepath.Join(codexDir(), "AGENTS.md"), []byte("private"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a, err := codexAccount(nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.forGuest(); err != nil {
+		t.Fatal(err)
+	}
+	home := t.TempDir()
+	if err := a.write(home, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"config.toml", "AGENTS.md"} {
+		if raw, err := os.ReadFile(filepath.Join(home, ".codex", name)); err != nil || strings.Contains(string(raw), "private") {
+			t.Errorf("%s: %s %v", name, raw, err)
+		}
+	}
+}
+
+func TestGuestsMayNotUseASubscription(t *testing.T) {
+	codexFiles(t, "", chatgptAuth(token("a", time.Hour)))
+	if err := CanIsolateGuest(); err == nil || !strings.Contains(err.Error(), "API key") {
+		t.Fatalf("err = %v", err)
 	}
 }

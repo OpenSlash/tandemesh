@@ -188,6 +188,7 @@ func (s *Server) getTask(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 		return
 	}
+	s.nameGuests(r.Context(), runs...)
 	writeJSON(w, http.StatusOK, map[string]any{"task": task, "runs": runs})
 }
 
@@ -214,16 +215,7 @@ func (s *Server) startTaskRun(w http.ResponseWriter, r *http.Request) {
 	if !s.requireTask(w, r, task) {
 		return
 	}
-	if task.ActiveRuns > 0 {
-		writeErr(w, http.StatusConflict, "E_ACTIVE", "task is already running")
-		return
-	}
-	if task.ExecutionState == domain.TaskExecutionPending || task.ExecutionState == domain.TaskExecutionBlocked {
-		writeErr(w, http.StatusConflict, "E_NOT_READY", "task is waiting on dependencies or a decision gate")
-		return
-	}
-	if failures, _ := s.store.ConsecutiveDispatchFailures(r.Context(), task.ID); failures >= 3 {
-		writeErr(w, http.StatusConflict, "E_CIRCUIT_BROKEN", "task failed three consecutive dispatches; clear it before retrying")
+	if !s.taskStartable(w, r, task) {
 		return
 	}
 	var req taskRunRequest
@@ -254,6 +246,23 @@ func (s *Server) startTaskRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusCreated, run)
+}
+
+// taskStartable answers the request when no run may start on the task now.
+func (s *Server) taskStartable(w http.ResponseWriter, r *http.Request, task *domain.Task) bool {
+	if task.ActiveRuns > 0 {
+		writeErr(w, http.StatusConflict, "E_ACTIVE", "task is already running")
+		return false
+	}
+	if task.ExecutionState == domain.TaskExecutionPending || task.ExecutionState == domain.TaskExecutionBlocked {
+		writeErr(w, http.StatusConflict, "E_NOT_READY", "task is waiting on dependencies or a decision gate")
+		return false
+	}
+	if failures, _ := s.store.ConsecutiveDispatchFailures(r.Context(), task.ID); failures >= 3 {
+		writeErr(w, http.StatusConflict, "E_CIRCUIT_BROKEN", "task failed three consecutive dispatches; clear it before retrying")
+		return false
+	}
+	return true
 }
 
 type teamRoleRequest struct {
@@ -339,12 +348,8 @@ func (s *Server) launchTeam(ctx context.Context, task *domain.Task, repo, base s
 	return items, nil
 }
 
-// assetImage is an image kept from a platform that only its signed-in users
-// can open; the agent cannot fetch it, so it reads as a pointer instead.
-var assetImage = regexp.MustCompile(`!\[[^\]]*\]\(asset:[^)]*\)`)
-
-// taskPrompt combines the task text with the team notes.
-func (s *Server) taskPrompt(ctx context.Context, task *domain.Task, override string) (string, error) {
+// taskBrief is a task as its platform shows it, and what was asked on top.
+func taskBrief(task *domain.Task, override string) string {
 	prompt := ""
 	if task.WorkType == domain.WorkPullRequest {
 		// PR titles and descriptions are author-controlled; keep them inside
@@ -363,6 +368,16 @@ func (s *Server) taskPrompt(ctx context.Context, task *domain.Task, override str
 	if override != "" {
 		prompt += "\n\nAdditional instructions:\n" + override
 	}
+	return prompt
+}
+
+// assetImage is an image kept from a platform that only its signed-in users
+// can open; the agent cannot fetch it, so it reads as a pointer instead.
+var assetImage = regexp.MustCompile(`!\[[^\]]*\]\(asset:[^)]*\)`)
+
+// taskPrompt combines the task text with the team notes.
+func (s *Server) taskPrompt(ctx context.Context, task *domain.Task, override string) (string, error) {
+	prompt := taskBrief(task, override)
 	notes, err := s.store.ListTaskNotes(ctx, task.ID)
 	if err != nil {
 		return "", err
@@ -492,6 +507,7 @@ func (s *Server) newTaskRun(ctx context.Context, task *domain.Task, agent, role,
 		SessionID:    session,
 		TaskID:       task.ID,
 		Role:         role,
+		CreatedBy:    opts.CreatedBy,
 		CreatedAt:    time.Now().UTC(),
 	}
 	dispatch, err := s.store.CreateRunWithDispatch(ctx, run, task, 1, opts.ExpectedConnectionID, opts.CheckConnection, opts.ClaimKey, opts.ClaimToken)
@@ -534,6 +550,7 @@ func (s *Server) newTaskRun(ctx context.Context, task *domain.Task, agent, role,
 type taskRunOptions struct {
 	AutomationID string
 	Priority     int
+	CreatedBy    string
 	// PreserveStatus keeps a closed/merged task's status (PR runs).
 	PreserveStatus bool
 	// ReuseSession keeps a stable directory: no branch or worktree.

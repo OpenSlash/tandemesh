@@ -145,7 +145,7 @@ func (s *Store) findReusableAgentSession(ctx context.Context, workspaceID, taskI
 	q := `SELECT id, workspace_id, task_id, agent_id, backend, model, reasoning, mode, title, repo, base, worktree_id, status,
 (SELECT status FROM runs r WHERE r.session_id = agent_sessions.id ORDER BY r.created_at_ms DESC LIMIT 1),
 backend_session_id, last_run_id, created_by, created_at_ms, updated_at_ms, seed_context, closed_at_ms, ` + sessionAttention + `
-FROM agent_sessions WHERE workspace_id = ? AND agent_id = ? AND status = 'active'`
+FROM agent_sessions WHERE workspace_id = ? AND agent_id = ? AND status = 'active' AND created_by NOT LIKE 'guest:%'`
 	args := []any{workspaceID, agentID}
 	if taskID == "" {
 		q += " AND task_id = ''"
@@ -159,6 +159,21 @@ FROM agent_sessions WHERE workspace_id = ? AND agent_id = ? AND status = 'active
 	}
 	q += " ORDER BY updated_at_ms DESC LIMIT 1"
 	return scanAgentSession(s.db.QueryRowContext(ctx, q, args...))
+}
+
+// FindAgentSessionBy returns the latest open session an actor started with an
+// agent on a task, or nil.
+func (s *Store) FindAgentSessionBy(ctx context.Context, actor, taskID, agentID string) (*domain.AgentSession, error) {
+	var id string
+	err := s.db.QueryRowContext(ctx, `SELECT id FROM agent_sessions WHERE created_by = ? AND task_id = ? AND agent_id = ? AND status = 'active'
+		ORDER BY updated_at_ms DESC LIMIT 1`, actor, taskID, agentID).Scan(&id)
+	if err == sql.ErrNoRows {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("find session: %w", err)
+	}
+	return s.GetAgentSession(ctx, id)
 }
 
 // SetAgentSessionWorktree binds a session to its persistent worktree.

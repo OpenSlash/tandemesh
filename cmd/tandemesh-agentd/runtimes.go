@@ -38,6 +38,8 @@ type runtimeHost struct {
 	withoutSignIn bool
 	// withoutIsolation is set for a plane too old to know canIsolate.
 	withoutIsolation bool
+	// withoutGuests is set for a plane too old to know canIsolateGuest.
+	withoutGuests bool
 }
 
 // launcher returns how to start a ready runtime over ACP.
@@ -75,6 +77,13 @@ func (h *runtimeHost) refresh(ctx context.Context) {
 			det.Statuses[i].CanIsolate = &can
 			if err != nil {
 				det.Statuses[i].IsolationError = err.Error()
+			} else {
+				err := agent.CanIsolateGuest()
+				guest := err == nil
+				det.Statuses[i].CanIsolateGuest = &guest
+				if err != nil {
+					det.Statuses[i].GuestError = err.Error()
+				}
 			}
 		}
 		if st.Status == domain.RuntimeBroken {
@@ -115,7 +124,7 @@ func (h *runtimeHost) report() map[string]any {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	details := h.details
-	if h.withoutSignIn || h.withoutIsolation {
+	if h.withoutSignIn || h.withoutIsolation || h.withoutGuests {
 		details = slices.Clone(details)
 		for i := range details {
 			if h.withoutSignIn {
@@ -123,6 +132,9 @@ func (h *runtimeHost) report() map[string]any {
 			}
 			if h.withoutIsolation {
 				details[i].CanIsolate, details[i].IsolationError = nil, ""
+			}
+			if h.withoutIsolation || h.withoutGuests {
+				details[i].CanIsolateGuest, details[i].GuestError = nil, ""
 			}
 		}
 	}
@@ -138,7 +150,7 @@ func (h *runtimeHost) dropUnknown(status int, body []byte) bool {
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	for field, dropped := range map[string]*bool{"signedIn": &h.withoutSignIn, "canIsolate": &h.withoutIsolation} {
+	for field, dropped := range map[string]*bool{"signedIn": &h.withoutSignIn, "canIsolate": &h.withoutIsolation, "canIsolateGuest": &h.withoutGuests} {
 		if !*dropped && bytes.Contains(body, []byte(`unknown field \"`+field+`\"`)) {
 			*dropped = true
 			return true

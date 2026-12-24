@@ -31,6 +31,12 @@ func (s *Server) listAttention(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 		return
 	}
+	names := guestNames{store: s.store}
+	for _, item := range items {
+		if guest := domain.GuestIDOf(item.Owner); guest != "" {
+			item.Owner, item.GuestName = "", names.of(r.Context(), item.WorkspaceID, guest)
+		}
+	}
 	if r.URL.Query().Get("mine") == "1" {
 		user := s.actingUser(r)
 		mine := items[:0]
@@ -59,8 +65,8 @@ func (s *Server) listAttention(w http.ResponseWriter, r *http.Request) {
 // ownerOf is who a run answers to: the person who started it, else the
 // creator of the automation that did. Empty means anyone in the workspace.
 func (s *Server) ownerOf(ctx context.Context, run *domain.Run) string {
-	if run == nil {
-		return ""
+	if run == nil || domain.GuestIDOf(run.CreatedBy) != "" {
+		return "" // a guest answers for nothing here: it is up to the workspace
 	}
 	if run.CreatedBy != "" || run.AutomationID == "" {
 		return run.CreatedBy
@@ -201,7 +207,7 @@ func (s *Server) AnnounceRequeued(ctx context.Context, runs []store.Requeued) {
 		switch {
 		case q.Failed:
 			why := "Its machine went away on every attempt (E_ATTEMPTS)."
-			if q.Run.ErrorCode == agent.CodeIsolation {
+			if q.Run.ErrorCode == agent.CodeIsolation || q.Run.ErrorCode == domain.CodeGuest {
 				why = q.Run.ErrorMessage
 				s.recordSessionFailure(ctx, q.Run.ID, q.Run.ErrorCode, why)
 				s.finishDispatch(ctx, q.Run, domain.RunFailed, why)

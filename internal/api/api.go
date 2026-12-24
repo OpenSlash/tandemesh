@@ -44,6 +44,8 @@ type Server struct {
 	root http.Handler
 	// groupMu serializes group run steps: the loop and handlers both advance them.
 	groupMu sync.Mutex
+	// guestMu keeps a guest's runs within their limits.
+	guestMu sync.Mutex
 	// flowDrafts holds each group's latest flow draft by group id. A draft
 	// is only a proposal, so losing it on restart costs a redraft.
 	flowDrafts   sync.Map
@@ -649,6 +651,7 @@ func (s *Server) getRun(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "E_NOT_FOUND", "run not found")
 		return
 	}
+	s.nameGuests(r.Context(), run)
 	writeJSON(w, http.StatusOK, run)
 }
 
@@ -1107,6 +1110,9 @@ func (s *Server) lease(w http.ResponseWriter, r *http.Request) {
 				writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 				return
 			}
+			if isolation != nil && isolation.Guest {
+				run.AgentEnv = nil // the owner's, and an agent can print it
+			}
 			if isolation != nil {
 				// Isolation may have been turned on after the run was given to
 				// this machine. One too old to know it would run without walls.
@@ -1115,7 +1121,7 @@ func (s *Server) lease(w http.ResponseWriter, r *http.Request) {
 					backend = run.AgentID
 				}
 				m, err := s.store.GetMachine(r.Context(), machineID)
-				if err != nil || m == nil || scheduler.WhyNotIsolated(m, backend) != "" {
+				if err != nil || m == nil || scheduler.WhyNotIsolated(m, backend, isolation.Guest) != "" {
 					writeErr(w, http.StatusConflict, "E_ISOLATION", "this machine cannot isolate the run")
 					return
 				}

@@ -1,10 +1,33 @@
 package domain
 
-import "time"
+import (
+	"strings"
+	"time"
+)
 
-// GuestViewer is the only guest role so far: it reads tasks and their
-// results. Roles that start agents wait for isolated runs.
-const GuestViewer = "viewer"
+// Guest roles. Both read tasks and their results; a collaborator also starts
+// agents on them, always isolated.
+const (
+	GuestViewer       = "viewer"
+	GuestCollaborator = "collaborator"
+)
+
+// CodeGuest fails a run whose guest's access ended before it started.
+const CodeGuest = "E_GUEST"
+
+const guestActor = "guest:"
+
+// GuestActor names a guest where a user is named, as who started a run.
+func GuestActor(id string) string { return guestActor + id }
+
+// GuestIDOf returns the guest an actor names, or "" for anyone else.
+func GuestIDOf(actor string) string {
+	id, ok := strings.CutPrefix(actor, guestActor)
+	if !ok {
+		return ""
+	}
+	return id
+}
 
 // Guest is an invitation to one workspace and, once accepted, the one
 // device that accepted it. It is not an account: it reaches nothing else.

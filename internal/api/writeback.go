@@ -17,7 +17,8 @@ import (
 // enqueueWritebacks records the result publications for a finished run. The
 // outbox worker delivers them, so the API request does not wait on the network.
 func (s *Server) enqueueWritebacks(ctx context.Context, run *domain.Run) {
-	if run == nil || run.Work.Provider == "" || run.Work.Provider == "local" {
+	// Nothing a guest had an agent write goes out in the owner's name.
+	if run == nil || domain.GuestIDOf(run.CreatedBy) != "" || run.Work.Provider == "" || run.Work.Provider == "local" {
 		return
 	}
 	var b *domain.Automation

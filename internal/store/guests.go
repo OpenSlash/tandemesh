@@ -138,3 +138,40 @@ func (s *Store) RevokeGuest(ctx context.Context, workspaceID, id string, now tim
 	}
 	return nil
 }
+
+// GuestLive reports whether a guest's access still lasts.
+func (s *Store) GuestLive(ctx context.Context, id string, now time.Time) (bool, error) {
+	var n int
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM guests g WHERE g.id = ? AND `+liveGuest, id, ms(now)).Scan(&n); err != nil {
+		return false, fmt.Errorf("check guest: %w", err)
+	}
+	return n > 0, nil
+}
+
+// ActiveRunsBy lists the runs an actor started that have not ended.
+func (s *Store) ActiveRunsBy(ctx context.Context, actor string) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id FROM runs WHERE created_by = ? AND status NOT IN (?, ?, ?)`,
+		actor, string(domain.RunSucceeded), string(domain.RunFailed), string(domain.RunCancelled))
+	if err != nil {
+		return nil, fmt.Errorf("list active runs: %w", err)
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("list active runs: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
+// CountRunsBy counts the runs an actor started since a time.
+func (s *Store) CountRunsBy(ctx context.Context, actor string, since time.Time) (int, error) {
+	var n int
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM runs WHERE created_by = ? AND created_at_ms >= ?`, actor, ms(since)).Scan(&n); err != nil {
+		return 0, fmt.Errorf("count runs: %w", err)
+	}
+	return n, nil
+}

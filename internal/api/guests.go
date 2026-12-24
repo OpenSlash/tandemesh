@@ -70,8 +70,8 @@ func (s *Server) inviteGuest(w http.ResponseWriter, r *http.Request) {
 	if req.Role == "" {
 		req.Role = domain.GuestViewer
 	}
-	if req.Role != domain.GuestViewer {
-		writeErr(w, http.StatusBadRequest, "E_BAD_REQUEST", "role must be viewer")
+	if req.Role != domain.GuestViewer && req.Role != domain.GuestCollaborator {
+		writeErr(w, http.StatusBadRequest, "E_BAD_REQUEST", "role must be viewer or collaborator")
 		return
 	}
 	days := guestDefaultDays
@@ -127,6 +127,16 @@ func (s *Server) revokeGuest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.auditGuest(r, &domain.Guest{ID: id, WorkspaceID: workspaceID}, s.actingUser(r), "guest.revoke")
+	// The access is gone already; one that fails to stop must not say otherwise.
+	runs, err := s.store.ActiveRunsBy(r.Context(), domain.GuestActor(id))
+	if err != nil {
+		s.log.Warn("list the guest's runs", "guest", id, "err", err)
+	}
+	for _, run := range runs {
+		if _, err := s.cancelRunNow(r.Context(), run, s.actingUser(r)); err != nil {
+			s.log.Warn("stop the guest's run", "run", run, "err", err)
+		}
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 

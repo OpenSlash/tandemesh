@@ -27,6 +27,9 @@ type Isolation struct {
 	// Copy names the copy of the work the agent runs in; a kept process does
 	// not outlive it.
 	Copy string
+	// Guest: someone else's run, which gets none of the user's own
+	// instructions, skills or subscription.
+	Guest bool
 }
 
 // print is what a kept process was started with.
@@ -54,6 +57,16 @@ func CanIsolate(id string, spec ACPBackendSpec) error {
 	return err
 }
 
+// CanIsolateGuest says why Codex cannot run for a guest here, or nil, where it
+// can run isolated at all.
+func CanIsolateGuest() error {
+	account, err := codexAccount(nil, nil)
+	if err != nil {
+		return err
+	}
+	return account.forGuest()
+}
+
 // command returns how to start the backend inside the walls. stop ends what
 // serves it from outside, once the backend has ended.
 func (i *Isolation) command(backend, command string, args []string, spec Spec) (argv, env []string, stop func(), err error) {
@@ -74,10 +87,15 @@ func (i *Isolation) command(backend, command string, args []string, spec Spec) (
 	if err != nil {
 		return fail(err)
 	}
+	if i.Guest {
+		if err := account.forGuest(); err != nil {
+			return fail(err)
+		}
+	}
 	if err := account.write(i.Home, spec.Model, spec.Reasoning); err != nil {
 		return fail(fmt.Errorf("write the isolated Codex settings: %w", err))
 	}
-	skills, err := lendSkills(i.Home)
+	skills, err := lendSkills(i.Home, !i.Guest)
 	if err != nil {
 		return fail(fmt.Errorf("lend the user's skills: %w", err))
 	}
@@ -133,6 +151,20 @@ type account struct {
 	model  *model
 	// secrets name the environment variables that sign in; they stay out.
 	secrets []string
+	// instructions are the user's own for every project.
+	instructions []byte
+	// personal: signed in with a ChatGPT account, which is for one person.
+	personal bool
+}
+
+// forGuest takes out what is the user's own.
+func (a *account) forGuest() error {
+	if a.personal {
+		return errors.New("Codex is signed in with a ChatGPT account there, which guests may not use; set it up with an API key")
+	}
+	a.instructions = nil
+	delete(a.config, "developer_instructions")
+	return nil
 }
 
 // kept are the settings an isolated Codex shares with the user's. Others may
@@ -211,7 +243,7 @@ func codexAccount(agentEnv map[string]string, renew func(context.Context) error)
 		chatgpt := auth.Tokens.Access != "" && (auth.Key == "" || auth.Mode == "chatgpt")
 		switch key = getenv("OPENAI_API_KEY"); {
 		case chatgpt:
-			key = ""
+			key, out.personal = "", true
 			if base == "" {
 				base = "https://chatgpt.com/backend-api/codex"
 			}
@@ -252,6 +284,7 @@ func codexAccount(agentEnv map[string]string, renew func(context.Context) error)
 	if provider.WireAPI != "" {
 		inner["wire_api"] = provider.WireAPI
 	}
+	out.instructions, _ = os.ReadFile(filepath.Join(codexDir(), "AGENTS.md")) // most have none
 	out.config["model_provider"] = "isolated"
 	out.config["model_providers"] = map[string]any{"isolated": inner}
 	return out, nil
@@ -273,13 +306,13 @@ func (a *account) write(home, model, reasoning string) error {
 		return err
 	}
 	// Written even when the user has none: the agent may have left its own.
-	raw, _ = os.ReadFile(filepath.Join(codexDir(), "AGENTS.md"))
-	return sandbox.WriteInside(home, ".codex/AGENTS.md", raw)
+	return sandbox.WriteInside(home, ".codex/AGENTS.md", a.instructions)
 }
 
 // lendSkills links the user's Codex skills into home and returns the folders
-// they are in, for the agent to read.
-func lendSkills(home string) ([]string, error) {
+// they are in, for the agent to read. Without lend it only takes back those
+// an earlier run had.
+func lendSkills(home string, lend bool) ([]string, error) {
 	user, err := os.UserHomeDir()
 	if err != nil {
 		return nil, err
@@ -293,6 +326,9 @@ func lendSkills(home string) ([]string, error) {
 		".agents/skills": filepath.Join(user, ".agents", "skills"),
 	} {
 		found, _ := filepath.Glob(filepath.Join(dir, "*", "SKILL.md")) // the pattern is valid
+		if !lend {
+			found = nil
+		}
 		links := map[string]string{}
 		for _, file := range found {
 			folder, err := filepath.EvalSymlinks(filepath.Dir(file))
