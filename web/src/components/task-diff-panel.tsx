@@ -203,6 +203,7 @@ function RunDiff({ taskId, run }: { taskId: string; run: Run }) {
               <div className="flex gap-1 border-l-2 border-accent2 bg-panel/80 px-2 py-1.5">
                 <Input
                   autoFocus
+                  data-own-escape
                   value={body}
                   onChange={(e) => setBody(e.target.value)}
                   placeholder={t('diff.placeholder')}

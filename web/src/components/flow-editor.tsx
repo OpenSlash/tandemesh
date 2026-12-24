@@ -2,6 +2,7 @@ import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react'
 import { type FlowStep } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { Button } from './ui/button'
+import { Checkbox } from './ui/checkbox'
 import { Input } from './ui/input'
 import { Select } from './ui/select'
 import { Textarea } from './ui/textarea'
@@ -141,11 +142,11 @@ export function FlowStepsEditor({
                 {step.kind === 'publish' && (
                   <>
                     <label className="flex items-center gap-1 text-sm">
-                      <input type="checkbox" checked={!!step.pullRequest} onChange={(e) => update(i, { pullRequest: e.target.checked })} />
+                      <Checkbox checked={!!step.pullRequest} onChange={(pullRequest) => update(i, { pullRequest })} />
                       {t('flows.pullRequest')}
                     </label>
                     <label className="flex items-center gap-1 text-sm">
-                      <input type="checkbox" checked={!!step.comment} onChange={(e) => update(i, { comment: e.target.checked })} />
+                      <Checkbox checked={!!step.comment} onChange={(comment) => update(i, { comment })} />
                       {t('flows.comment')}
                     </label>
                   </>

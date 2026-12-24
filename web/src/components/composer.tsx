@@ -69,6 +69,7 @@ export function Composer({
       {popup}
       <textarea
         ref={ref}
+        data-own-escape={popup ? '' : undefined}
         value={value}
         rows={minRows}
         onChange={(e) => onChange(e.target.value)}

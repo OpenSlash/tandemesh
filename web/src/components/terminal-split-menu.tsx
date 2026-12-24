@@ -1,9 +1,14 @@
 import { Plus, Rows2, SquareTerminal, X } from 'lucide-react'
 import type { TerminalSession } from '../lib/api'
 import { useI18n } from '../lib/i18n'
-import { cn } from '../lib/utils'
 import { Button } from './ui/button'
-import { Menu, menuRow } from './ui/menu'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from './ui/dropdown-menu'
 
 /** Shows a second terminal below this one: a new shell in the same place, or one already open. */
 export function TerminalSplitMenu({
@@ -24,10 +29,9 @@ export function TerminalSplitMenu({
 }) {
   const { t } = useI18n()
   return (
-    <Menu
-      trigger={(props) => (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
         <Button
-          {...props}
           size="icon"
           variant="ghost"
           title={t('terminal.splitHint')}
@@ -37,35 +41,32 @@ export function TerminalSplitMenu({
         >
           <Rows2 className="h-3.5 w-3.5" />
         </Button>
-      )}
-    >
-      <button type="button" role="menuitem" className={menuRow} onClick={onNew}>
-        <Plus className="h-3.5 w-3.5 shrink-0" /> {t('terminal.splitNew')}
-      </button>
-      {others.map((terminal) => {
-        const { name, place } = describe(terminal)
-        return (
-          <button
-            key={terminal.id}
-            type="button"
-            role="menuitemradio"
-            aria-checked={terminal.id === splitId}
-            className={cn(menuRow, terminal.id === splitId && 'bg-panel2 text-fg')}
-            onClick={() => onPick(terminal.id)}
-          >
-            <SquareTerminal className="h-3.5 w-3.5 shrink-0" />
-            <span className="min-w-0 flex-1">
-              <span className="block truncate">{name}</span>
-              <span className="block truncate text-xs text-dim">{place}</span>
-            </span>
-          </button>
-        )
-      })}
-      {splitId && (
-        <button type="button" role="menuitem" className={cn(menuRow, 'mt-1 border-t border-line')} onClick={() => onPick('')}>
-          <X className="h-3.5 w-3.5 shrink-0" /> {t('terminal.splitClose')}
-        </button>
-      )}
-    </Menu>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem onSelect={onNew}>
+          <Plus className="h-3.5 w-3.5" /> {t('terminal.splitNew')}
+        </DropdownMenuItem>
+        {others.map((terminal) => {
+          const { name, place } = describe(terminal)
+          return (
+            <DropdownMenuItem key={terminal.id} role="menuitemradio" aria-checked={terminal.id === splitId} onSelect={() => onPick(terminal.id)}>
+              <SquareTerminal className="h-3.5 w-3.5" />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate">{name}</span>
+                <span className="block truncate text-xs text-dim">{place}</span>
+              </span>
+            </DropdownMenuItem>
+          )
+        })}
+        {splitId && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => onPick('')}>
+              <X className="h-3.5 w-3.5" /> {t('terminal.splitClose')}
+            </DropdownMenuItem>
+          </>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }

@@ -9,10 +9,11 @@ import { useI18n, formatDateTime } from '../lib/i18n'
 import { cn } from '../lib/utils'
 import { Button } from '../components/ui/button'
 import { confirmAction } from '../components/ui/ask'
-import { ContextMenu, menuRow } from '../components/ui/menu'
+import { ContextMenu, DropdownMenuItem } from '../components/ui/dropdown-menu'
 import { RenameInput } from '../components/ui/rename-input'
 import { terminalCLIs } from '../lib/terminal-launch'
 import { Picker } from '../components/ui/select'
+import { Checkbox } from '../components/ui/checkbox'
 import { Input } from '../components/ui/input'
 import { Dialog, DialogContent } from '../components/ui/dialog'
 import { ChangesPanel } from '../components/changes-panel'
@@ -609,37 +610,36 @@ function WorkspaceConversations() {
     </p>
   )
 
-  const danger = cn(menuRow, 'text-err hover:text-err')
   return (
     <div className="flex h-full min-h-0">
       {menu && (menuTerminal || menuConversation) && (
         <ContextMenu at={menu} onClose={() => setMenu(null)}>
-          <button type="button" role="menuitem" className={menuRow} onClick={() => setRenaming(menu.key)}>
-            <PencilLine className="h-3.5 w-3.5 shrink-0" /> {t('live.rename')}
-          </button>
+          <DropdownMenuItem onSelect={() => setRenaming(menu.key)}>
+            <PencilLine className="h-3.5 w-3.5" /> {t('live.rename')}
+          </DropdownMenuItem>
           {tabbed && (
-            <button type="button" role="menuitem" title={t('live.closeTab')} className={menuRow} onClick={() => closeTab(menu.key)}>
-              <X className="h-3.5 w-3.5 shrink-0" /> {t('live.closeThisTab')}
-            </button>
+            <DropdownMenuItem title={t('live.closeTab')} onSelect={() => closeTab(menu.key)}>
+              <X className="h-3.5 w-3.5" /> {t('live.closeThisTab')}
+            </DropdownMenuItem>
           )}
           {tabbed && shownTabs.length > 1 && (
-            <button type="button" role="menuitem" className={menuRow} onClick={() => { setTabs([menu.key]); setSelected(menu.key) }}>
-              <X className="h-3.5 w-3.5 shrink-0" /> {t('live.closeOtherTabs')}
-            </button>
+            <DropdownMenuItem onSelect={() => { setTabs([menu.key]); setSelected(menu.key) }}>
+              <X className="h-3.5 w-3.5" /> {t('live.closeOtherTabs')}
+            </DropdownMenuItem>
           )}
           {menuTerminal && (menuTerminal.status === 'running' || menuTerminal.status === 'pending') && (
-            <button type="button" role="menuitem" className={danger} onClick={() => void endTerminal(menuTerminal)}>
-              <Power className="h-3.5 w-3.5 shrink-0" /> {t('terminal.close')}
-            </button>
+            <DropdownMenuItem danger onSelect={() => void endTerminal(menuTerminal)}>
+              <Power className="h-3.5 w-3.5" /> {t('terminal.close')}
+            </DropdownMenuItem>
           )}
           {menuConversation && (menuRunning ? (
-            <button type="button" role="menuitem" className={danger} onClick={() => void stopConversation(menuConversation)}>
-              <Power className="h-3.5 w-3.5 shrink-0" /> {t('live.stop')}
-            </button>
+            <DropdownMenuItem danger onSelect={() => void stopConversation(menuConversation)}>
+              <Power className="h-3.5 w-3.5" /> {t('live.stop')}
+            </DropdownMenuItem>
           ) : (
-            <button type="button" role="menuitem" className={danger} onClick={() => void deleteConversation(menuConversation)}>
-              <Trash2 className="h-3.5 w-3.5 shrink-0" /> {t('live.deleteConversation')}
-            </button>
+            <DropdownMenuItem danger onSelect={() => void deleteConversation(menuConversation)}>
+              <Trash2 className="h-3.5 w-3.5" /> {t('live.deleteConversation')}
+            </DropdownMenuItem>
           ))}
         </ContextMenu>
       )}
@@ -1057,8 +1057,7 @@ function WorkspaceConversations() {
             </button>
             {createKind === 'conversation' && (
               <label className="flex items-start gap-2 text-sm text-fg">
-                <input type="checkbox" className="mt-0.5" checked={isolated} disabled={creating}
-                  onChange={event => setIsolated(event.target.checked)} />
+                <Checkbox className="mt-0.5" checked={isolated} disabled={creating} onChange={setIsolated} />
                 <span>{t('live.worktree')}<span className="mt-1 block text-muted">{t('live.worktreeHint')}</span></span>
               </label>
             )}
