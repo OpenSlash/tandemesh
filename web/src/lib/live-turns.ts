@@ -4,6 +4,11 @@ import type { ChatMessage } from '../components/live-session-chat'
 /** What the user said, or everything the agent did until they spoke again. */
 export type Turn = { id: string; entries: ChatMessage[]; running: boolean; approval?: string }
 
+// A waiting request is in the history, without its id, and comes again when the socket opens.
+const resent = (before: ChatMessage, message: ChatMessage) =>
+  message.kind === 'permission' && before.kind === 'permission' && before.text === message.text &&
+  (!before.requestId || before.requestId === message.requestId)
+
 /**
  * Groups entries into turns. A turn that did not change stays the same object, so only the one
  * being written converts and renders again.
@@ -13,7 +18,10 @@ export function toTurns(messages: ChatMessage[], busy: boolean, approval: string
   for (const message of messages) {
     if (message.kind === 'turn-start' || message.kind === 'turn-end') continue
     const last = groups.at(-1)
-    if (message.role !== 'user' && last && last[0].role !== 'user') last.push(message)
+    if (message.role !== 'user' && last && last[0].role !== 'user') {
+      if (resent(last[last.length - 1], message)) last.pop()
+      last.push(message)
+    }
     else groups.push([message])
   }
   // Agents reuse request ids, so only the latest entry with this one is the open question.

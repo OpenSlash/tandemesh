@@ -25,10 +25,16 @@ test('asks once, for the latest request, when an agent reuses its id', () => {
   const ask = () => entry('permission', 'permission', 'rm x', { requestId: '0' })
   const messages = [ask(), entry('user', 'text', 'again'), ask(), ask()]
   const parts = toTurns(messages, true, '0', []).flatMap((turn) => toThreadMessage(turn).content)
-  assert.deepEqual(parts.map((part) => Boolean(part.approval)), [false, false, false, true])
+  assert.deepEqual(parts.map((part) => Boolean(part.approval)), [false, false, true])
 })
 
 test('a request nobody here can answer is a note', () => {
   const [turn] = toTurns([entry('permission', 'permission', 'rm x', { requestId: '0' })], true, undefined, [])
   assert.deepEqual(types(turn), ['data-permission'])
+})
+
+test('shows a request from the history once when it is sent again, and keeps two that wait together', () => {
+  const ask = (requestId) => entry('permission', 'permission', 'rm x', { requestId })
+  assert.equal(toTurns([ask(), ask('0')], true, '0', [])[0].entries.length, 1)
+  assert.equal(toTurns([ask('0'), ask('1')], true, '0', [])[0].entries.length, 2)
 })
