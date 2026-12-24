@@ -319,8 +319,6 @@ export interface LiveHost {
   connectedAt: string
   clients: number
   managed?: boolean
-  /** Its agent runs in the sandbox. */
-  isolated?: boolean
 }
 
 export type DirectTransport = 'native' | 'acp'
