@@ -3,16 +3,15 @@ import { acpLabel, acpName, acpSelection, readACPSettings, type ACPSetting } fro
 import { acpIcon } from './acp-icon'
 import { mergeActivity } from '../lib/directActivity'
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { FileText, Paperclip, PlugZap, ShieldQuestion, SquareSlash, WifiOff } from 'lucide-react'
+import { FileText, Paperclip, PlugZap, SquareSlash, WifiOff } from 'lucide-react'
 import { useI18n } from '../lib/i18n'
 import { cn } from '../lib/utils'
 import { Button } from './ui/button'
-import { ConversationScroll } from './conversation-scroll'
-import { TranscriptBlocks } from './transcript'
+import { LiveThread } from './live-thread'
 import { Composer } from './composer'
 import { Picker } from './ui/select'
 
-type ChatMessage = {
+export type ChatMessage = {
   id: number
   role: 'user' | 'assistant' | 'system' | 'permission'
   kind: 'text' | 'thinking' | 'activity' | 'tool' | 'command' | 'permission' | 'plan' | 'error' | 'turn-start' | 'turn-end'
@@ -101,6 +100,8 @@ function decodeText(payload: Record<string, unknown> | undefined): Decoded | nul
         return { role: 'assistant', kind: 'text', text: String(event.delta.text), append: true }
       }
       if (event.type === 'system' && event.content) {
+        // What a command printed, a line at a time; history leaves it out too.
+        if (String(event.content).includes('<local-command-')) return null
         return { role: 'system', kind: 'text', text: String(event.content), append: false }
       }
       return null
@@ -147,7 +148,7 @@ function fromStored(stored: StoredMessage[], nextID: () => number): ChatMessage[
   const out: ChatMessage[] = []
   for (const message of stored) {
     if (message.role === 'system' && message.kind !== 'permission' && message.kind !== 'error') continue
-    const role: ChatMessage['role'] = message.role === 'user' ? 'user' : message.role === 'assistant' ? 'assistant' : 'system'
+    const role: ChatMessage['role'] = message.kind === 'permission' ? 'permission' : message.role === 'user' ? 'user' : message.role === 'assistant' ? 'assistant' : 'system'
     const kind = knownKinds.has(message.kind as ChatMessage['kind']) ? (message.kind as ChatMessage['kind']) : 'text'
     const last = out[out.length - 1]
     if (last && role === 'assistant' && last.role === 'assistant' && last.kind === kind && (kind === 'text' || kind === 'thinking')) {
@@ -551,18 +552,13 @@ export function LiveSessionChat({
 
       {error && <p className="border-b border-line px-3 py-1.5 text-sm text-err">{error}</p>}
 
-      <ConversationScroll className="p-4" sent={messages.findLast((message) => message.role === 'user')?.id}>
-        <TranscriptBlocks
-          busy={working}
-          empty={hostId ? t('live.empty') : t('live.noMessages')}
-          messages={messages.map((message) => ({
-            id: String(message.id),
-            role: message.role,
-            kind: message.kind,
-            text: message.text,
-          }))}
-        />
-      </ConversationScroll>
+      <LiveThread
+        messages={messages}
+        busy={working}
+        empty={hostId ? t('live.empty') : t('live.noMessages')}
+        approval={controller ? permission?.requestId : undefined}
+        onApproval={(approved) => respondPermission(approved ? 'approved' : 'denied')}
+      />
 
       {!controller && (
         <div className="flex items-center gap-2 border-t border-line bg-panel2/50 px-3 py-2 text-sm">
@@ -582,19 +578,6 @@ export function LiveSessionChat({
             }
           >
             {t('work.take')}
-          </Button>
-        </div>
-      )}
-
-      {controller && permission && (
-        <div className="flex items-center gap-2 border-t border-warn/30 bg-warn/10 px-3 py-2 text-sm">
-          <ShieldQuestion className="h-4 w-4 text-warn" />
-          <span className="flex-1">{permission.summary || t('live.permissionPrompt')}</span>
-          <Button variant="primary" className="h-7" onClick={() => respondPermission('approved')}>
-            {t('live.approve')}
-          </Button>
-          <Button variant="ghost" className="h-7" onClick={() => respondPermission('denied')}>
-            {t('live.deny')}
           </Button>
         </div>
       )}
