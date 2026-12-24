@@ -444,8 +444,8 @@ export function shortTime(value?: string) {
   if (Number.isNaN(date.getTime())) return ''
   const sameDay = date.toDateString() === new Date().toDateString()
   return sameDay
-    ? formatTime(date, { hour: '2-digit', minute: '2-digit' })
-    : formatDate(date, { month: 'short', day: 'numeric' })
+    ? formatTime(date)
+    : formatDate(date)
 }
 
 const makeStyles = (c: ThemeColors) =>
