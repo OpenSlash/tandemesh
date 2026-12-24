@@ -444,7 +444,7 @@ const fr: Messages = {
   'live.allRuntimes': 'Tous les runtimes',
   'live.allHosts': 'Tous les hôtes',
   'live.isolate': 'Isoler l’agent',
-  'live.isolateHint': 'Il s’exécute dans un bac à sable : il ne modifie que sa propre copie du dossier, ne lit pas vos autres fichiers et n’accède qu’à son modèle et aux sites autorisés par cet espace. Dans un dossier Git, il reçoit un nouveau worktree à partir de HEAD, sans modifications locales, où arrivent les changements de chaque tour. Il n’attend pas d’approbation avant d’exécuter une commande et n’a pas d’outils MCP.',
+  'live.isolateHint': 'Il s’exécute dans un bac à sable : il ne modifie que le dossier choisi, ne lit pas vos autres fichiers et n’accède qu’à son modèle et aux sites autorisés par cet espace. Dans un dossier Git, il reçoit un nouveau worktree à partir de HEAD, sans modifications locales, où arrivent les changements de chaque tour ; tout autre dossier est modifié directement. Il n’attend pas d’approbation avant d’exécuter une commande et n’a pas d’outils MCP.',
   'live.isolated': 'Isolé',
   'live.worktree': 'Nouveau worktree Git',
   'live.worktreeHint': 'Crée un dossier voisin et une branche à partir de HEAD, sans modifications locales. Le dossier est conservé après fermeture.',

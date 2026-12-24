@@ -493,6 +493,7 @@ export default function SessionsPage() {
               name={selectedLiveHost.name}
               runtime={selectedLiveHost.runtime}
               clients={selectedLiveHost.clients}
+              isolated={selectedLiveHost.isolated}
             />
           ) : selectedId ? (
             <SessionDetail id={selectedId} embedded />

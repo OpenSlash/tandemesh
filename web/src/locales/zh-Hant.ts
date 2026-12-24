@@ -442,7 +442,7 @@ const zhHant: Messages = {
   'live.allRuntimes': '全部執行環境',
   'live.allHosts': '全部機器',
   'live.isolate': '隔離 Agent',
-  'live.isolateHint': '它在沙箱裡執行：只能修改自己那份目錄副本，讀不到你的其他檔案，只能存取模型和本工作區允許的網站。選 Git 目錄時，會從 HEAD 新增工作樹（不含未提交的變更），每輪的變更都會放到那裡。它執行指令前不會請求核准，也沒有 MCP 工具。',
+  'live.isolateHint': '它在沙箱裡執行：只能修改所選目錄，讀不到你的其他檔案，只能存取模型和本工作區允許的網站。選 Git 目錄時，會從 HEAD 新增工作樹（不含未提交的變更），每輪的變更都會放到那裡；其他目錄則直接修改。它執行指令前不會請求核准，也沒有 MCP 工具。',
   'live.isolated': '已隔離',
   'live.worktree': '新增獨立 Git 工作樹',
   'live.worktreeHint': '從 HEAD 建立同層目錄與新分支，不含未提交的變更。關閉對話後保留工作樹。',

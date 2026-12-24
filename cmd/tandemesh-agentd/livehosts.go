@@ -42,6 +42,9 @@ type liveHosts struct {
 
 	mu    sync.Mutex
 	procs map[string]*liveProc
+	// starting cancels isolated starts, which prepare for a while before
+	// there is a process to stop.
+	starting map[string]context.CancelFunc
 }
 
 type liveProc struct {
@@ -50,12 +53,12 @@ type liveProc struct {
 }
 
 func newLiveHosts(plane, localToken, machineToken string, runtimes *runtimeHost, mgr *workspace.Manager, log *slog.Logger) *liveHosts {
-	return &liveHosts{plane: plane, localToken: localToken, machineToken: machineToken, runtimes: runtimes, mgr: mgr, log: log, procs: map[string]*liveProc{}}
+	return &liveHosts{plane: plane, localToken: localToken, machineToken: machineToken, runtimes: runtimes, mgr: mgr, log: log, procs: map[string]*liveProc{}, starting: map[string]context.CancelFunc{}}
 }
 
 // start launches a session and waits until it reaches the plane, so a
 // failure comes back with the agent's own output.
-func (l *liveHosts) start(raw json.RawMessage) error {
+func (l *liveHosts) start(ctx context.Context, raw json.RawMessage) error {
 	var req domain.LiveStart
 	if err := json.Unmarshal(raw, &req); err != nil {
 		return fmt.Errorf("decode live start: %w", err)
@@ -83,7 +86,7 @@ func (l *liveHosts) start(raw json.RawMessage) error {
 			return fmt.Errorf("folder %s does not exist on this machine", req.CWD)
 		}
 	}
-	return l.launch(req, launcherEnv, liveStartTimeout)
+	return l.launch(ctx, req, launcherEnv, liveStartTimeout)
 }
 
 // startIsolated launches a session inside the sandbox and returns the folder
@@ -104,29 +107,48 @@ func (l *liveHosts) startIsolated(ctx context.Context, raw json.RawMessage) (any
 	if !ok {
 		return nil, fmt.Errorf("%s is not ready on this machine", req.Runtime)
 	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	l.mu.Lock()
+	l.starting[req.HostID] = cancel
+	l.mu.Unlock()
+	defer func() {
+		l.mu.Lock()
+		delete(l.starting, req.HostID)
+		l.mu.Unlock()
+	}()
 	if info, err := os.Stat(req.CWD); err != nil || !info.IsDir() {
 		return nil, fmt.Errorf("folder %s does not exist on this machine", req.CWD)
+	}
+	// A link into a checkout is in Git too.
+	var err error
+	if req.CWD, err = filepath.EvalSymlinks(req.CWD); err != nil {
+		return nil, err
 	}
 	if req.Fresh && gitTop(req.CWD) != "" {
 		svc := gitops.New()
 		svc.Git = l.mgr.Git
 		ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 		defer cancel()
-		var err error
 		if req.CWD, err = svc.DirectWorktree(ctx, req.CWD); err != nil {
 			return nil, fmt.Errorf("prepare a worktree: %w", err)
 		}
 	}
-	job, err := json.Marshal(liveIsolation{Root: l.mgr.Root, Git: l.mgr.Git, Backend: req.Runtime, Env: spec.Env, Isolation: *req.Isolation})
+	// The session runs in another folder than agentd.
+	root, err := filepath.Abs(l.mgr.Root)
+	if err != nil {
+		return nil, err
+	}
+	job, err := json.Marshal(liveIsolation{Root: root, Git: l.mgr.Git, Backend: req.Runtime, Env: spec.Env, Isolation: *req.Isolation})
 	if err != nil {
 		return nil, err
 	}
 	req.Transport, req.Command, req.Args = "acp", spec.Command, spec.Args
-	return domain.DirectWorktreeResult{CWD: req.CWD}, l.launch(req, []string{liveIsolationEnv + "=" + string(job)}, isolatedStartTimeout)
+	return domain.DirectWorktreeResult{CWD: req.CWD}, l.launch(ctx, req, []string{liveIsolationEnv + "=" + string(job)}, isolatedStartTimeout)
 }
 
 // launch runs the session's process and waits until it reaches the plane.
-func (l *liveHosts) launch(req domain.LiveStart, env []string, timeout time.Duration) error {
+func (l *liveHosts) launch(ctx context.Context, req domain.LiveStart, env []string, timeout time.Duration) error {
 	self, err := os.Executable()
 	if err != nil {
 		return fmt.Errorf("find agentd: %w", err)
@@ -190,6 +212,9 @@ func (l *liveHosts) launch(req domain.LiveStart, env []string, timeout time.Dura
 		return nil
 	case <-proc.done:
 		return fmt.Errorf("live session exited: %s", out.tail(800))
+	case <-ctx.Done():
+		l.kill(proc)
+		return fmt.Errorf("live session was stopped while it started: %w", ctx.Err())
 	case <-time.After(timeout):
 		l.kill(proc)
 		return fmt.Errorf("live session did not reach the plane: %s", out.tail(800))
@@ -205,6 +230,9 @@ func (l *liveHosts) stop(raw json.RawMessage) error {
 	}
 	l.mu.Lock()
 	proc := l.procs[req.HostID]
+	if cancel := l.starting[req.HostID]; cancel != nil {
+		cancel()
+	}
 	l.mu.Unlock()
 	if proc == nil {
 		return nil

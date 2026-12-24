@@ -1,11 +1,15 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/OpenSlash/tandemesh/internal/domain"
 )
@@ -13,7 +17,7 @@ import (
 func TestLiveStartRejectsMissingFolder(t *testing.T) {
 	l := newLiveHosts("http://127.0.0.1:1", "", "", &runtimeHost{}, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	raw, _ := json.Marshal(domain.LiveStart{HostID: "h", Command: "codex", CWD: t.TempDir() + "/missing"})
-	err := l.start(raw)
+	err := l.start(t.Context(), raw)
 	if err == nil || !strings.Contains(err.Error(), "does not exist") {
 		t.Fatalf("start with a missing folder: %v", err)
 	}
@@ -22,7 +26,7 @@ func TestLiveStartRejectsMissingFolder(t *testing.T) {
 func TestLiveStartNeedsAReadyRuntime(t *testing.T) {
 	l := newLiveHosts("http://127.0.0.1:1", "", "", &runtimeHost{}, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	raw, _ := json.Marshal(domain.LiveStart{HostID: "h", Transport: "acp", Runtime: "gemini"})
-	err := l.start(raw)
+	err := l.start(t.Context(), raw)
 	if err == nil || !strings.Contains(err.Error(), "gemini is not ready") {
 		t.Fatalf("start with a runtime that is not ready: %v", err)
 	}
@@ -43,4 +47,36 @@ func TestLiveOutputSignalsConnection(t *testing.T) {
 		t.Fatal("did not signal the connection")
 	}
 	_, _ = out.Write([]byte(liveConnectedLog)) // a second line must not close twice
+}
+
+func TestStopEndsAStartThatStillPrepares(t *testing.T) {
+	l := newLiveHosts("http://127.0.0.1:1", "", "", &runtimeHost{}, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	l.starting["live-1"] = cancel
+	if err := l.stop([]byte(`{"hostId":"live-1"}`)); err != nil {
+		t.Fatal(err)
+	}
+	if ctx.Err() == nil {
+		t.Fatal("the start goes on")
+	}
+}
+
+func TestJobResultIsSentAgainWhenThePlaneFails(t *testing.T) {
+	jobReportPause = 0
+	t.Cleanup(func() { jobReportPause = 2 * time.Second })
+	var bodies []string
+	plane := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		bodies = append(bodies, string(raw))
+		if len(bodies) < 3 {
+			w.WriteHeader(http.StatusBadGateway)
+		}
+	}))
+	defer plane.Close()
+	finishMachineJob(t.Context(), plane.Client(), plane.URL, "m", machineJob{ID: "j", Kind: domain.MachineJobDirectWorktree},
+		domain.DirectWorktreeResult{CWD: "/w"}, nil, &runtimeHost{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if len(bodies) != 3 || !strings.Contains(bodies[2], "/w") {
+		t.Fatalf("sent %q", bodies)
+	}
 }

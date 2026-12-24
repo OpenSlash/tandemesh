@@ -34,6 +34,8 @@ type Box struct {
 	// Kept is where the work of an earlier run went that never came back,
 	// when this copy took its place.
 	Kept string
+	// Pending says the copy still holds an interrupted run's work.
+	Pending bool
 
 	root     string
 	worktree string
@@ -114,7 +116,7 @@ func (m *Manager) CopyOut(ctx context.Context, worktree string) (*Box, error) {
 	seen := head + " " + tree
 	state := b.load()
 	if _, err := os.Stat(b.Work); err == nil && state.Seen == seen && state.Copy != "" {
-		b.Copy = state.Copy
+		b.Copy, b.Pending = state.Copy, state.Out
 		state.Out = true
 		return b, b.save(state)
 	}

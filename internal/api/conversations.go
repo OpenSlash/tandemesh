@@ -347,15 +347,17 @@ func (s *Server) startConversation(ctx context.Context, c *domain.Conversation, 
 		}
 	}
 	folder, status, code, message := s.startLive(ctx, c.MachineID, c.Provider, start)
-	if status != 0 || folder == "" || folder == c.CWD {
+	if folder == "" || folder == c.CWD {
 		return status, code, message
 	}
+	// Also after a failed start: resuming must not go on in the user's own
+	// checkout.
 	c.CWD = folder
 	if err := s.store.SetConversationFolder(ctx, c.ID, folder); err != nil {
 		s.stopLive(ctx, c.MachineID, c.HostID)
 		return http.StatusInternalServerError, "E_DB", err.Error()
 	}
-	return 0, "", ""
+	return status, code, message
 }
 
 func (s *Server) prepareDirectWorktree(w http.ResponseWriter, r *http.Request, machineID, dir string) (string, bool) {

@@ -444,7 +444,7 @@ const de: Messages = {
   'live.allRuntimes': 'Alle Runtimes',
   'live.allHosts': 'Alle Hosts',
   'live.isolate': 'Agent isolieren',
-  'live.isolateHint': 'Er läuft in einer Sandbox: Er ändert nur seine eigene Kopie des Ordners, kann deine anderen Dateien nicht lesen und erreicht nur sein Modell und die in diesem Arbeitsbereich erlaubten Seiten. In einem Git-Ordner bekommt er einen neuen Worktree ab HEAD, ohne lokale Änderungen; dort kommen die Änderungen jeder Runde an. Er fragt vor Befehlen nicht nach und hat keine MCP-Werkzeuge.',
+  'live.isolateHint': 'Er läuft in einer Sandbox: Er ändert nur den gewählten Ordner, kann deine anderen Dateien nicht lesen und erreicht nur sein Modell und die in diesem Arbeitsbereich erlaubten Seiten. In einem Git-Ordner bekommt er einen neuen Worktree ab HEAD, ohne lokale Änderungen; dort kommen die Änderungen jeder Runde an. Andere Ordner ändert er direkt. Er fragt vor Befehlen nicht nach und hat keine MCP-Werkzeuge.',
   'live.isolated': 'Isoliert',
   'live.worktree': 'Neuer Git-Worktree',
   'live.worktreeHint': 'Erstellt einen benachbarten Ordner und Branch ab HEAD, ohne lokale Änderungen. Der Worktree bleibt nach dem Schließen erhalten.',

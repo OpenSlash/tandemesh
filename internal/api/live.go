@@ -48,6 +48,7 @@ type liveHost struct {
 	runtime        string
 	runtimeSession string
 	conversationID string
+	isolated       bool // its conversation is; guarded by the hub's mutex
 	// machineID is the host machine whose agentd started this session.
 	machineID   string
 	connectedAt time.Time
@@ -538,6 +539,7 @@ type liveHostInfo struct {
 	ConnectedAt    time.Time `json:"connectedAt"`
 	Clients        int       `json:"clients"`
 	Managed        bool      `json:"managed"`
+	Isolated       bool      `json:"isolated,omitempty"`
 }
 
 func (s *Server) listLiveHosts(w http.ResponseWriter, _ *http.Request) {
@@ -552,6 +554,7 @@ func (s *Server) listLiveHosts(w http.ResponseWriter, _ *http.Request) {
 			ConnectedAt:    host.connectedAt,
 			Clients:        len(host.clients),
 			Managed:        host.machineID != "",
+			Isolated:       host.isolated,
 		})
 	}
 	s.live.mu.Unlock()
@@ -703,7 +706,7 @@ func (s *Server) liveTunnel(w http.ResponseWriter, r *http.Request) {
 // startLive asks the conversation's machine to start its session and waits
 // until the session reaches the plane. agentd reports a failed start with the
 // agent's output, which liveStartupFailure turns into an answer for the user.
-// An isolated session also answers with its folder.
+// An isolated session also answers with its folder, even when it failed.
 func (s *Server) startLive(ctx context.Context, machineID, provider string, req domain.LiveStart) (folder string, status int, code, message string) {
 	machine, err := s.store.GetMachine(ctx, machineID)
 	if err != nil {
@@ -733,18 +736,14 @@ func (s *Server) startLive(ctx context.Context, machineID, provider string, req 
 		}
 		current, err := s.store.GetMachineJob(ctx, job.ID)
 		if err == nil && current != nil && current.Status == "done" && s.live.hasHost(req.HostID) {
-			var made domain.DirectWorktreeResult
-			if len(current.Result) > 0 && json.Unmarshal(current.Result, &made) != nil {
-				break
-			}
-			return made.CWD, 0, "", ""
+			return madeFolder(current.Result), 0, "", ""
 		}
 		if err == nil && current != nil && current.Status == "failed" {
 			if strings.Contains(current.Error, "unknown machine job kind") {
-				return "", http.StatusConflict, "E_AGENTD_OUTDATED", "agentd on " + machine.Name + " is too old for live conversations; upgrade it from Machines"
+				return madeFolder(current.Result), http.StatusConflict, "E_AGENTD_OUTDATED", "agentd on " + machine.Name + " is too old for live conversations; upgrade it from Machines"
 			}
 			status, code, message = liveStartupFailure(provider, current.Error)
-			return "", status, code, message
+			return madeFolder(current.Result), status, code, message
 		}
 		select {
 		case <-ctx.Done():
@@ -755,6 +754,16 @@ func (s *Server) startLive(ctx context.Context, machineID, provider string, req 
 	}
 	s.stopLive(ctx, machine.ID, req.HostID)
 	return "", http.StatusGatewayTimeout, "E_LIVE", "live session on " + machine.Name + " did not reach the plane"
+}
+
+// madeFolder is the folder an isolated start prepared, also when the agent
+// then failed.
+func madeFolder(result json.RawMessage) string {
+	var made domain.DirectWorktreeResult
+	if json.Unmarshal(result, &made) != nil {
+		return ""
+	}
+	return made.CWD
 }
 
 // stopLive ends a session: first cleanly over its tunnel, so the agent

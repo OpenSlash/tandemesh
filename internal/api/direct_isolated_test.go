@@ -76,14 +76,14 @@ func TestIsolatedConversation(t *testing.T) {
 	if err := json.Unmarshal(job.Payload, &start); err != nil || start.Isolation == nil || !start.Fresh || start.Transport != "acp" || start.Runtime != "codex" {
 		t.Fatalf("start: %+v %v", start, err)
 	}
-	if err := st.FinishMachineJob(ctx, job.ID, "able", "failed", nil, `unknown machine job kind "live-start-isolated"`); err != nil {
+	if err := st.FinishMachineJob(ctx, job.ID, "able", "failed", json.RawMessage(`{"cwd":"/worktree"}`), `unknown machine job kind "live-start-isolated"`); err != nil {
 		t.Fatal(err)
 	}
 	if got := <-answers; got.code != http.StatusConflict || !strings.Contains(got.body, "E_AGENTD_OUTDATED") {
 		t.Fatalf("outdated agentd: %+v", got)
 	}
 	saved, err := st.GetConversation(ctx, start.ConversationID)
-	if err != nil || saved == nil || !saved.Isolated {
+	if err != nil || saved == nil || !saved.Isolated || saved.CWD != "/worktree" {
 		t.Fatalf("saved: %+v %v", saved, err)
 	}
 }

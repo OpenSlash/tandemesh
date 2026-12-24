@@ -90,7 +90,9 @@ func isolateLive(ctx context.Context, raw string, cfg *live.Config, log *slog.Lo
 	if kept := b.walls.box.Kept; kept != "" {
 		b.notice = "an interrupted turn's work did not fit the changed folder and is kept in " + kept + " for you to copy from; do not run git or programs in there"
 	}
-	if b.repo {
+	// An interrupted turn's work stays marked: the next turn brings it back, or
+	// keeps it aside when the folder has changed by then.
+	if b.repo && !b.walls.box.Pending {
 		if err := b.walls.box.Idle(); err != nil {
 			return nil, err
 		}

@@ -442,7 +442,7 @@ const zh: Messages = {
   'live.allRuntimes': '全部运行时',
   'live.allHosts': '全部机器',
   'live.isolate': '隔离 Agent',
-  'live.isolateHint': '它在沙箱里运行：只能修改自己那份目录副本，读不到你的其他文件，只能访问模型和本工作区允许的网站。选 Git 目录时，会从 HEAD 新建工作树（不含未提交的改动），每轮的改动都会放到那里。它执行命令前不会请求批准，也没有 MCP 工具。',
+  'live.isolateHint': '它在沙箱里运行：只能修改所选目录，读不到你的其他文件，只能访问模型和本工作区允许的网站。选 Git 目录时，会从 HEAD 新建工作树（不含未提交的改动），每轮的改动都会放到那里；其他目录则直接修改。它执行命令前不会请求批准，也没有 MCP 工具。',
   'live.isolated': '已隔离',
   'live.worktree': '新建独立 Git 工作树',
   'live.worktreeHint': '从 HEAD 创建同级目录和新分支，不包含未提交的改动。关闭会话后保留工作树。',

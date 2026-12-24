@@ -161,6 +161,20 @@ func TestInterruptedWorkIsKept(t *testing.T) {
 	}
 }
 
+func TestReusedCopySaysWhatIsPending(t *testing.T) {
+	m, dir, _ := boxed(t)
+	again, err := m.CopyOut(context.Background(), dir)
+	if err != nil || !again.Pending {
+		t.Fatalf("interrupted: pending %v, %v", again.Pending, err)
+	}
+	if err := again.Idle(); err != nil {
+		t.Fatal(err)
+	}
+	if again, err = m.CopyOut(context.Background(), dir); err != nil || again.Pending {
+		t.Fatalf("idle: pending %v, %v", again.Pending, err)
+	}
+}
+
 func TestBoxRunsNothingTheAgentPlanted(t *testing.T) {
 	m, dir, b := boxed(t)
 	mark := filepath.Join(t.TempDir(), "ran")

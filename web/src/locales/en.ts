@@ -443,7 +443,7 @@ const en = {
   'live.allRuntimes': 'All runtimes',
   'live.allHosts': 'All hosts',
   'live.isolate': 'Isolate the agent',
-  'live.isolateHint': 'It runs in a sandbox: it can change only its own copy of the folder, cannot read your other files, and reaches only its model and the sites this workspace allows. In a Git folder it gets a new worktree from HEAD, without local edits, and each turn’s changes arrive there. It does not ask before running commands and has no MCP tools.',
+  'live.isolateHint': 'It runs in a sandbox: it can change only the chosen folder, cannot read your other files, and reaches only its model and the sites this workspace allows. In a Git folder it gets a new worktree from HEAD, without local edits, and each turn’s changes arrive there; any other folder is changed directly. It does not ask before running commands and has no MCP tools.',
   'live.isolated': 'Isolated',
   'live.worktree': 'New Git worktree',
   'live.worktreeHint': 'Creates a sibling folder and branch from HEAD. Local edits stay behind. The checkout is kept after closing.',
