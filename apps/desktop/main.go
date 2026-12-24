@@ -49,6 +49,9 @@ func main() {
 		desktop := http.NewServeMux()
 		desktop.Handle("/desktop/plane", rt)
 		desktop.Handle("/desktop/plane/", rt)
+		shared := newSharedWorkspaces(dataDirPath())
+		desktop.Handle("/desktop/shared", shared)
+		desktop.Handle("/desktop/shared/", shared)
 		desktop.Handle("/desktop/", updates)
 		boot = &startup{dataDir: dataDirPath(), run: func() error {
 			// Asking the login shell takes a second, so it waits until here.
