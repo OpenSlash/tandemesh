@@ -67,6 +67,10 @@ encrypted with TLS.
 - **Document writes.** Agents write only to connections you give a place to write, and only
   add documents or sections; nothing is replaced or removed. A run's write waits for your
   approval unless you turn that off for the connection.
+- **Isolation (experimental, off by default).** A workspace can run its agents in a sandbox of the
+  operating system, so that they change only their own copy of the work and reach only their model
+  and the sites you allow. See [Isolating tasks](getting-started.md#isolating-tasks-experimental)
+  for what it covers and what it does not.
 - **Signed updates.** agentd upgrades and desktop updates are installed only if they carry the
   release key's signature, wherever they were downloaded from.
 
@@ -106,9 +110,11 @@ send their own telemetry. Tandemesh does not control that; use each agent's own 
 
 - Tandemesh is pre-1.0. The open-source plane has a single account and is not a hardened
   multi-tenant service.
-- Agents are not sandboxed by Tandemesh. They can do whatever the user agentd runs as can do;
-  approvals are the control. Run agentd as a dedicated user, or in a VM or container, if that is
+- Unless a workspace isolates its tasks, agents are not sandboxed by Tandemesh. They can do whatever
+  the user agentd runs as can do; approvals are the control. Run agentd as a dedicated user, or in a VM or container, if that is
   too much.
+- Isolation is new and may have gaps. The assistant, Direct conversations and terminals are never
+  isolated. Do not count on it against people you do not trust.
 - Agents from the ACP Registry, and the adapters that connect them, are third-party software.
   Review them before installing.
 - An assistant reaches the plane's tools with the rights of the user who opened its session,
