@@ -1,6 +1,7 @@
 import { cn } from '../lib/utils'
 import { formatTime, useI18n, type TFunction } from '../lib/i18n'
 import type { Run, RunStatus } from '../lib/api'
+import { Badge, type BadgeVariant } from './ui/badge'
 
 const STATUS: Record<RunStatus, { labelKey: string; className: string; dot: string }> = {
   queued: { labelKey: 'status.queued', className: 'text-muted', dot: 'bg-muted' },
@@ -54,9 +55,9 @@ export function RetryChip({ run, className }: { run: Pick<Run, 'status' | 'retry
   const { t } = useI18n()
   if (run.status !== 'queued' || !run.retryAt) return null
   return (
-    <span className={cn('shrink-0 rounded bg-warn/15 px-1 text-xs text-warn', className)}>
+    <Badge variant="warn" className={className}>
       {t('runs.retryAt', { time: clock(run.retryAt) })}
-    </span>
+    </Badge>
   )
 }
 
@@ -65,26 +66,15 @@ export function StatusDot({ status }: { status: RunStatus }) {
   return <span className={cn('h-1.5 w-1.5 rounded-full', s.dot)} />
 }
 
-const TASK_STATUS: Record<string, string> = {
-  open: 'border-info/30 bg-info/10 text-info',
-  in_progress: 'border-warn/30 bg-warn/10 text-warn',
-  done: 'border-ok/30 bg-ok/10 text-ok',
-  cancelled: 'border-line2 bg-panel2/60 text-muted line-through',
-}
+const TASK_STATUS: Record<string, BadgeVariant> = { open: 'info', in_progress: 'warn', done: 'ok' }
 
 /** A task's status as a pill tinted by state; unknown platform states stay grey. */
 export function TaskStatusBadge({ status, className }: { status: string; className?: string }) {
   const { t } = useI18n()
   return (
-    <span
-      className={cn(
-        'inline-block whitespace-nowrap rounded border px-1.5 py-0.5 text-xs font-medium',
-        TASK_STATUS[status] ?? 'border-line2 text-muted',
-        className,
-      )}
-    >
+    <Badge variant={TASK_STATUS[status] ?? 'outline'} className={cn('font-medium', status === 'cancelled' && 'bg-panel2/60 line-through', className)}>
       {statusLabel(t, status)}
-    </span>
+    </Badge>
   )
 }
 

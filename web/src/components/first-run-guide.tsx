@@ -97,18 +97,19 @@ export function FirstRunGuide({ onNewTask }: { onNewTask: () => void }) {
     <section aria-label={t('guide.title')} className="rounded-lg border border-line bg-panel/60 px-4 py-3">
       <div className="flex items-center justify-between">
         <h2 className="text-base font-medium">{t('guide.title')}</h2>
-        <button
-          type="button"
+        <Button
+          size="icon-xs"
+          variant="ghost"
           title={t('guide.dismiss')}
           aria-label={t('guide.dismiss')}
-          className="text-muted hover:text-fg"
+          className="-my-0.5"
           onClick={() => {
             localStorage.setItem(GUIDE_STATE, '1')
             setState('1')
           }}
         >
           <X className="h-3.5 w-3.5" />
-        </button>
+        </Button>
       </div>
       <ol className="mt-2 flex flex-col gap-1">
         {steps.map((step, index) => (

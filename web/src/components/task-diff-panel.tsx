@@ -95,14 +95,16 @@ export function RunDiffButton({ taskId, run }: { taskId: string; run: Run }) {
   )
   return (
     <>
-      <button
-        className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-xs text-muted hover:bg-panel2 hover:text-fg"
+      <Button
+        size="xs"
+        variant="ghost"
+        className="-my-1"
         title={t('diff.view')}
         onClick={() => setOpen(true)}
       >
         <FileDiff className="h-3 w-3" />
         {size}
-      </button>
+      </Button>
       <Drawer
         open={open}
         onOpenChange={setOpen}

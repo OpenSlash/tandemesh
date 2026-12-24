@@ -45,7 +45,7 @@ export function ColumnChooser<K extends string>({
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button size="sm" variant="ghost" className="border border-line px-2 text-sm font-normal hover:bg-transparent">
+        <Button size="sm" variant="outline" className="px-2 text-sm font-normal">
           <Settings2 className="h-3.5 w-3.5" />
           {t('tasks.columns')}
         </Button>

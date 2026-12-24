@@ -17,6 +17,7 @@ import { SourceName } from './source'
 import { resolutionText } from './task-execution-panel'
 import { RunDiffButton } from './task-diff-panel'
 import { Button } from './ui/button'
+import { Badge } from './ui/badge'
 
 const DONE = ['succeeded', 'failed', 'cancelled']
 
@@ -249,9 +250,9 @@ function RunEntry({ taskId, run, worktree, agentName, events, startOpen, started
           <span className="truncate font-medium">{agentName(run.agentId)}</span>
           {run.role && <span className="shrink-0 text-xs text-muted">{roleLabel(t, run.role)}</span>}
           {run.variantLabel && (
-            <span className="shrink-0 rounded bg-accent/10 px-1.5 py-0.5 text-xs text-accent2">
+            <Badge variant="accent">
               {run.variantLabel}
-            </span>
+            </Badge>
           )}
           <span className="shrink-0 text-xs text-dim"><Ago at={run.createdAt} /></span>
           {startedBy && <span className="truncate text-xs text-dim">{t('task.startedBy', { who: startedBy === 'me' ? t('task.commentByYou') : startedBy })}</span>}
@@ -259,14 +260,16 @@ function RunEntry({ taskId, run, worktree, agentName, events, startOpen, started
         <RunDiffButton taskId={taskId} run={run} />
         <StatusBadge status={run.status} />
         <RetryChip run={run} />
-        <button
-          className="shrink-0 rounded p-0.5 text-muted hover:bg-panel2 hover:text-fg"
+        <Button
+          size="icon-xs"
+          variant="ghost"
+          className="-my-1"
           aria-expanded={open}
           aria-label={open ? t('common.collapse') : t('common.expand')}
           onClick={() => setChosen(!open)}
         >
           <Chevron className="h-3.5 w-3.5" />
-        </button>
+        </Button>
         <Link to={`/runs/${run.id}`} className="shrink-0 text-xs text-accent2 hover:underline">{t('task.openRun')}</Link>
       </div>
       {open && (

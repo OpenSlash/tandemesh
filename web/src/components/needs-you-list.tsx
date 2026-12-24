@@ -5,8 +5,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { TerminalSquare } from 'lucide-react'
 import { api, type Approval, type AttentionItem } from '../lib/api'
 import { useI18n } from '../lib/i18n'
-import { age, cn } from '../lib/utils'
+import { age } from '../lib/utils'
 import { Button } from './ui/button'
+import { Badge } from './ui/badge'
 
 // target is where an item is answered, and the copy keys that say what
 // the person is asked to do there.
@@ -75,14 +76,14 @@ export function NeedsYouList() {
         const risk = approval?.risk?.toLowerCase() || 'medium'
         return (
           <li key={`${item.reason}:${item.ref}`} className="flex items-center gap-3 px-3 py-2.5 text-base">
-            <span className="shrink-0 rounded bg-warn/15 px-1.5 py-0.5 text-xs text-warn">{t(`attention.${item.reason}`)}</span>
+            <Badge variant="warn">{t(`attention.${item.reason}`)}</Badge>
             <div className="min-w-0 flex-1">
               <p className="flex items-center gap-2 truncate text-fg/90">
                 {item.title}
                 {approval && (
-                  <span className={cn('rounded border px-1 text-xs', risk === 'high' ? 'border-err/40 text-err' : 'border-warn/40 text-warn')}>
+                  <Badge variant={risk === 'high' ? 'err' : 'warn'}>
                     {t('needsYou.risk', { risk: ['low', 'medium', 'high'].includes(risk) ? t(`risk.${risk}`) : risk })}
-                  </span>
+                  </Badge>
                 )}
               </p>
               {approval?.command ? (

@@ -12,6 +12,8 @@ import { MyTaskTabs, TRIAGE_TABS } from '../components/my-task-tabs'
 import { InboxTabs } from '../components/page-tabs'
 import { usePagedList } from '../lib/use-paged'
 import { Checkbox } from '../components/ui/checkbox'
+import { Badge } from '../components/ui/badge'
+import { Button } from '../components/ui/button'
 
 export default function InboxPage() {
   const { t } = useI18n()
@@ -69,7 +71,6 @@ export default function InboxPage() {
     })
   const unreadIds = items.filter((task) => !task.inboxReadAt).map((task) => task.id)
   const closedCount = items.filter((task) => task.status === 'done' || task.status === 'cancelled').length
-  const batchButton = 'inline-flex h-7 items-center gap-1 rounded-md border border-line px-2 text-xs text-muted hover:text-fg disabled:opacity-40'
 
   return (
     <div className="px-6 py-5">
@@ -85,18 +86,16 @@ export default function InboxPage() {
         </div>
         <div className="flex items-center gap-1.5">
           <WorkspaceFilter />
-          <button
+          <Button
+            size="sm"
+            variant="outline"
+            aria-pressed={onlyMine}
             onClick={() => setOnlyMine((value) => !value)}
-            className={cn(
-              'inline-flex h-7 items-center gap-1.5 rounded-md border px-2 text-sm',
-              onlyMine
-                ? 'border-accent2/60 bg-panel2 text-fg'
-                : 'border-line text-muted hover:text-fg',
-            )}
+            className={cn('px-2 text-sm font-normal', onlyMine && 'border-accent2/60 bg-panel2 text-fg')}
           >
             <UserRound className="h-3.5 w-3.5" />
             {t('inbox.onlyMine')}
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -112,46 +111,48 @@ export default function InboxPage() {
           {selectedIds.length > 0 ? (
             <>
               <span className="text-sm text-fg">{t('inbox.selected', { count: selectedIds.length })}</span>
-              <button className={batchButton} disabled={batch.isPending} onClick={() => batch.mutate({ ids: selectedIds, read: true })}>
+              <Button size="sm" variant="outline" className="px-2 text-xs font-normal" disabled={batch.isPending} onClick={() => batch.mutate({ ids: selectedIds, read: true })}>
                 <CheckCheck className="h-3.5 w-3.5" /> {t('inbox.markRead')}
-              </button>
+              </Button>
               {tab !== 'later' && (
-                <button className={batchButton} disabled={batch.isPending} onClick={() => batch.mutate({ ids: selectedIds, state: 'later' })}>
+                <Button size="sm" variant="outline" className="px-2 text-xs font-normal" disabled={batch.isPending} onClick={() => batch.mutate({ ids: selectedIds, state: 'later' })}>
                   {t('inbox.actionLater')}
-                </button>
+                </Button>
               )}
               {tab !== 'cleared' && (
-                <button className={batchButton} disabled={batch.isPending} onClick={() => batch.mutate({ ids: selectedIds, state: 'cleared' })}>
+                <Button size="sm" variant="outline" className="px-2 text-xs font-normal" disabled={batch.isPending} onClick={() => batch.mutate({ ids: selectedIds, state: 'cleared' })}>
                   {t('inbox.actionClear')}
-                </button>
+                </Button>
               )}
               {tab !== 'inbox' && (
-                <button className={batchButton} disabled={batch.isPending} onClick={() => batch.mutate({ ids: selectedIds, state: 'inbox' })}>
+                <Button size="sm" variant="outline" className="px-2 text-xs font-normal" disabled={batch.isPending} onClick={() => batch.mutate({ ids: selectedIds, state: 'inbox' })}>
                   {t('inbox.actionRestore')}
-                </button>
+                </Button>
               )}
-              <button className="text-xs text-muted hover:text-fg" onClick={() => setSelected(new Set())}>
+              <Button size="xs" variant="ghost" onClick={() => setSelected(new Set())}>
                 {t('inbox.clearSelection')}
-              </button>
+              </Button>
             </>
           ) : (
             <>
               <span className="text-sm text-muted">{t('inbox.selectHint')}</span>
               <div className="ml-auto flex items-center gap-2">
                 {unreadIds.length > 0 && (
-                  <button className={batchButton} disabled={batch.isPending} onClick={() => batch.mutate({ ids: unreadIds, read: true })}>
+                  <Button size="sm" variant="outline" className="px-2 text-xs font-normal" disabled={batch.isPending} onClick={() => batch.mutate({ ids: unreadIds, read: true })}>
                     <CheckCheck className="h-3.5 w-3.5" /> {t('inbox.markAllRead')}
-                  </button>
+                  </Button>
                 )}
                 {tab !== 'cleared' && (closedCount > 0 || hasMore) && (
-                  <button
-                    className={batchButton}
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="px-2 text-xs font-normal"
                     disabled={batch.isPending}
                     title={t('inbox.clearClosedHint')}
                     onClick={() => batch.mutate({ closed: true, workspace: scope, member, from: tab as 'inbox' | 'later', state: 'cleared' })}
                   >
                     <Trash2 className="h-3.5 w-3.5" /> {t('inbox.clearClosed')}
-                  </button>
+                  </Button>
                 )}
               </div>
             </>
@@ -188,9 +189,9 @@ export default function InboxPage() {
         )}
         {hasMore && (
           <div className="mt-3 flex justify-center">
-            <button className={batchButton} disabled={loadingMore} onClick={loadMore}>
+            <Button size="sm" variant="outline" className="px-2 text-xs font-normal" disabled={loadingMore} onClick={loadMore}>
               {loadingMore ? t('common.loading') : t('common.loadMore')}
-            </button>
+            </Button>
           </div>
         )}
       </div>
@@ -223,7 +224,7 @@ function InboxRow({
         aria-label={task.title}
         checked={selected}
         onChange={onToggle}
-        className={cn('shrink-0', selecting || selected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100')}
+        className={cn('shrink-0', selecting || selected ? 'opacity-100' : 'opacity-0 focus-visible:opacity-100 group-hover:opacity-100')}
       />
       <span
         className={cn(
@@ -238,42 +239,33 @@ function InboxRow({
       >
         <Inbox className="h-3.5 w-3.5 shrink-0 text-muted" />
         <span className="truncate text-base">{task.title || compactId(task.id, 10)}</span>
-        {workspace && <span className="shrink-0 rounded bg-panel2 px-1.5 py-0.5 text-xs text-muted">{workspace}</span>}
+        {workspace && <Badge>{workspace}</Badge>}
         <span className="shrink-0 font-mono text-xs text-muted">
           {task.provider} · <span title={task.workId}>{shortWorkId(task.workId)}</span>
         </span>
         {task.readyToClose && (
-          <span className="shrink-0 rounded bg-ok/15 px-1.5 py-0.5 text-xs text-ok">
+          <Badge variant="ok">
             {t('common.ready')}
-          </span>
+          </Badge>
         )}
       </Link>
       <span className="hidden shrink-0 text-xs text-muted sm:block">
         <Ago at={task.updatedAt} />
       </span>
-      <div className="flex shrink-0 items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+      <div className="-my-1 flex shrink-0 items-center gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
         {task.inboxState !== 'later' && (
-          <button
-            onClick={() => onMove('later')}
-            className="rounded px-1.5 py-0.5 text-xs text-muted hover:text-fg"
-          >
+          <Button size="xs" variant="ghost" onClick={() => onMove('later')}>
             {t('inbox.actionLater')}
-          </button>
+          </Button>
         )}
         {task.inboxState !== 'cleared' ? (
-          <button
-            onClick={() => onMove('cleared')}
-            className="rounded px-1.5 py-0.5 text-xs text-muted hover:text-fg"
-          >
+          <Button size="xs" variant="ghost" onClick={() => onMove('cleared')}>
             {t('inbox.actionClear')}
-          </button>
+          </Button>
         ) : (
-          <button
-            onClick={() => onMove('inbox')}
-            className="rounded px-1.5 py-0.5 text-xs text-muted hover:text-fg"
-          >
+          <Button size="xs" variant="ghost" onClick={() => onMove('inbox')}>
             {t('inbox.actionRestore')}
-          </button>
+          </Button>
         )}
       </div>
     </div>

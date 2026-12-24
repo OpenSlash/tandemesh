@@ -10,6 +10,7 @@ import { InboxTabs } from '../components/page-tabs'
 import { usePagedList } from '../lib/use-paged'
 import { cn } from '../lib/utils'
 import { Select } from '../components/ui/select'
+import { Segmented } from '../components/ui/segmented'
 import { systemAlertsSupported } from '../components/work-overview'
 
 // The plane titles a notification with what it is about; what happened is
@@ -71,23 +72,19 @@ export default function NotificationsPage() {
         </div>
       </div>
 
-      <div className="mt-4 flex items-center gap-4 border-b border-line">
-        {(['unread', 'all'] as const).map((value) => (
-          <button
-            key={value}
-            onClick={() => setTab(value)}
-            className={cn(
-              '-mb-px border-b-2 px-0.5 pb-2 text-sm',
-              tab === value ? 'border-accent2 text-fg' : 'border-transparent text-muted hover:text-fg',
-            )}
-          >
-            {value === 'unread' ? t('notifications.unread') : t('common.all')}
-          </button>
-        ))}
+      <div className="mt-4 flex items-center">
+        <Segmented
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: 'unread', label: t('notifications.unread') },
+            { value: 'all', label: t('common.all') },
+          ]}
+        />
         <Button
           size="sm"
           variant="ghost"
-          className="mb-1 ml-auto"
+          className="ml-auto"
           disabled={!hasUnread || markAllRead.isPending}
           onClick={() => markAllRead.mutate()}
         >
@@ -133,14 +130,15 @@ export default function NotificationsPage() {
               </div>
             </div>
             {!item.readAt && (
-              <button
+              <Button
+                size="icon-xs"
+                variant="ghost"
                 title={t('inbox.markRead')}
                 aria-label={t('inbox.markRead')}
-                className="shrink-0 rounded p-1 text-muted hover:bg-panel2 hover:text-fg"
                 onClick={() => markRead.mutate(item.id)}
               >
                 <Check className="h-3.5 w-3.5" />
-              </button>
+              </Button>
             )}
           </div>
         ))}
