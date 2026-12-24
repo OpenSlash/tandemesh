@@ -6,6 +6,7 @@ import { errorMessage } from '../lib/errors'
 import { formatDate, useI18n } from '../lib/i18n'
 import { Ago } from './ago'
 import { CopyButton } from './copy-button'
+import { Experimental, Risks } from './experimental'
 import { confirmAction } from './ui/ask'
 import { Button } from './ui/button'
 import { Dialog, DialogContent } from './ui/dialog'
@@ -44,7 +45,7 @@ export function WorkspaceGuests({ workspaceId }: { workspaceId: string }) {
     <section className="mt-5 rounded-lg border border-line bg-panel/40 p-4">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h2 className="text-base font-medium">{t('guests.title')}</h2>
+          <h2 className="flex items-center gap-2 text-base font-medium">{t('guests.title')} <Experimental /></h2>
           <p className="mt-1 text-sm text-muted">{t('guests.hint')}</p>
         </div>
         <Button variant="secondary" size="sm" className="shrink-0" onClick={() => setOpen(true)}>
@@ -116,6 +117,7 @@ function InviteDialog({ workspaceId, onClose, onInvited }: { workspaceId: string
                 {[7, 30, 90, 365].map((n) => <option key={n} value={n}>{t('guests.days', { count: n })}</option>)}
               </Select>
             </div>
+            <Risks text={t('guests.risks')} />
             {invite.error && <p className="text-xs text-err">{errorMessage(invite.error)}</p>}
             <div className="flex justify-end">
               <Button type="submit" variant="primary" disabled={!name.trim() || invite.isPending}>{t('guests.create')}</Button>

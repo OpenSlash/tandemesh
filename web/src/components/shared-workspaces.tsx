@@ -6,6 +6,7 @@ import { sharedApi } from '../lib/desktop'
 import { ApiError, errorMessage } from '../lib/errors'
 import { formatDate, translate, useI18n } from '../lib/i18n'
 import { isDesktopRuntime } from './app-topbar'
+import { Experimental, Risks } from './experimental'
 import { confirmAction } from './ui/ask'
 import { Button } from './ui/button'
 import { Dialog, DialogContent } from './ui/dialog'
@@ -48,7 +49,7 @@ export function SharedWorkspaces() {
     <section className="mt-6">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h2 className="text-base font-medium">{t('shared.withMe')}</h2>
+          <h2 className="flex items-center gap-2 text-base font-medium">{t('shared.withMe')} <Experimental /></h2>
           <p className="mt-1 text-sm text-muted">{t('shared.withMeHint')}</p>
         </div>
         <Button variant="secondary" size="sm" className="shrink-0" onClick={() => setOpen(true)}>
@@ -129,6 +130,7 @@ function JoinDialog({ onClose }: { onClose: () => void }) {
               </p>
             </div>
           )}
+          {preview.data && <Risks text={t('shared.risks')} />}
           {error && <p className="text-xs text-err">{sharedError(error)}</p>}
           <div className="flex justify-end">
             <Button type="submit" variant="primary" disabled={!link.trim() || preview.isPending || join.isPending}>
