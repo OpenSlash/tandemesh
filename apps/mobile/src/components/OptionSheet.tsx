@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from 'react-native'
 import { font } from '../lib/font'
 import { useTheme, type ThemeColors } from '../lib/theme'
 import { Dialog } from './Dialog'
-import { Option } from './Option'
+import { Option } from './ui/option'
 
 export type SheetOption = { key: string; label: string; disabled?: boolean; selected?: boolean }
 export type SheetGroup = { label?: string; options: SheetOption[] }

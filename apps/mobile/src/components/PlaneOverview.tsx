@@ -8,7 +8,7 @@ import { useWorkspace } from '../lib/WorkspaceContext'
 import { font } from '../lib/font'
 import { useTheme, type ThemeColors } from '../lib/theme'
 import { OsIcon, RuntimeIcon, StatusDot } from './HostIcons'
-import { MetaText, Row } from './Row'
+import { MetaText, Row } from './ui/row'
 import { useStatusLabel } from './Status'
 
 // The web counts a machine offline once its heartbeat is this old, whatever its status says.

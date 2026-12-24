@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { NavTabs } from '../components/NavTabs'
+import { NavTabs } from '../components/ui/nav-tabs'
 import { Screen } from '../components/Screen'
 import { TopBar } from '../components/TopBar'
 import { RunList, TaskList } from '../components/WorkLists'

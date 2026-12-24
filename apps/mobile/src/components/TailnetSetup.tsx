@@ -13,7 +13,7 @@ import {
 } from '../lib/tailnet'
 import { Button } from './ui/button'
 import { Text } from './ui/text'
-import { TextField } from './TextField'
+import { TextField } from './ui/text-field'
 
 // Turns the built-in Tailscale node on and off and walks through its login, as plain
 // content for a page of its own (settings, pairing) under that page's title.

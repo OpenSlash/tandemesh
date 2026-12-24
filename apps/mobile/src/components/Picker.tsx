@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { Check, ChevronDown } from 'lucide-react-native'
 import { font } from '../lib/font'
 import { useTheme, type ThemeColors } from '../lib/theme'
-import { fieldStyle } from './TextField'
+import { fieldStyle } from '../lib/fieldStyle'
 
 export interface PickerOption {
   value: string

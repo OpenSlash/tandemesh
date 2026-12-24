@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native'
-import { MetaText, Row } from '../components/Row'
+import { MetaText, Row } from '../components/ui/row'
 import { font } from '../lib/font'
 import { useTheme, type ThemeColors } from '../lib/theme'
 import { TandemeshClient } from '../lib/api'

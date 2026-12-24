@@ -11,7 +11,7 @@ import { Button } from './ui/button'
 import { Text } from './ui/text'
 import { Dialog } from './Dialog'
 import { Picker } from './Picker'
-import { TextField } from './TextField'
+import { TextField } from './ui/text-field'
 
 interface Props {
   taskId: string

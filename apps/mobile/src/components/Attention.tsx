@@ -7,10 +7,10 @@ import { useBadges } from '../lib/useBadges'
 import { useSession } from '../lib/SessionContext'
 import { font } from '../lib/font'
 import { useTheme, type ThemeColors } from '../lib/theme'
-import { Badge, type BadgeVariant } from './Badge'
+import { Badge, type BadgeVariant } from './ui/badge'
 import { Button } from './ui/button'
 import { Text } from './ui/text'
-import { TextField } from './TextField'
+import { TextField } from './ui/text-field'
 import { MONO } from './Markdown'
 
 // Same colours as the web's attention reasons: approvals and questions block an agent.
@@ -28,7 +28,7 @@ const REASON_TONE: Record<Attention['reason'], BadgeVariant> = {
 export function AttentionTag({ reason }: { reason: Attention['reason'] }) {
   const { t } = useI18n()
   const label = reason === 'terminal' ? t('terminal.title') : t(`attention.${reason}` as TranslationKey)
-  return <Badge label={label} variant={REASON_TONE[reason] ?? 'outline'} />
+  return <Badge variant={REASON_TONE[reason] ?? 'outline'}>{label}</Badge>
 }
 
 interface PanelProps {

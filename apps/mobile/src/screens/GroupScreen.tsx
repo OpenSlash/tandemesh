@@ -9,7 +9,7 @@ import { useSession } from '../lib/SessionContext'
 import { font } from '../lib/font'
 import { useTheme, type ThemeColors } from '../lib/theme'
 import { ListView, useList } from '../components/WorkLists'
-import { MetaText, Row } from '../components/Row'
+import { MetaText, Row } from '../components/ui/row'
 import { RuntimeIcon } from '../components/HostIcons'
 
 const ROLE_LABELS: Record<string, TranslationKey> = {

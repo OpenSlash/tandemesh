@@ -2,7 +2,7 @@ import { StyleSheet, Text, View } from 'react-native'
 import { useI18n, type TranslationKey } from '../lib/i18n'
 import { font } from '../lib/font'
 import { useTheme, type ThemeColors } from '../lib/theme'
-import { Badge, type BadgeVariant } from './Badge'
+import { Badge, type BadgeVariant } from './ui/badge'
 
 type Tone = 'muted' | 'warn' | 'running' | 'ok' | 'err' | 'info'
 
@@ -70,11 +70,9 @@ export function TaskStatusBadge({ status }: { status: string }) {
   const label = useStatusLabel()
   const tone = TASK_TONE[status]
   return (
-    <Badge
-      label={label(status)}
-      variant={tone ?? (status === 'cancelled' ? 'secondary' : 'outline')}
-      style={status === 'cancelled' && styles.struck}
-    />
+    <Badge variant={tone ?? (status === 'cancelled' ? 'secondary' : 'outline')} className={status === 'cancelled' ? 'line-through' : undefined}>
+      {label(status)}
+    </Badge>
   )
 }
 
@@ -82,5 +80,4 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   dot: { width: 6, height: 6, borderRadius: 3 },
   label: { fontSize: font.sm, fontWeight: '500' },
-  struck: { textDecorationLine: 'line-through' },
 })
