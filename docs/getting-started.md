@@ -232,18 +232,32 @@ workspace with runs under way cannot be stopped or deleted.
 
 **Sharing a workspace (experimental).** Someone with their own Tandemesh can look into one of your workspaces
 without an account on your plane. In **Workspace settings → Guests**, choose **Invite someone**,
-say how long access lasts and pick the address they will use, then send them the link privately.
+say what they may do and how long access lasts, and pick the address they will use, then send them the link privately.
 In their desktop app they open the Workspace page, choose **Join a workspace** and paste it; the
 workspace then appears in their sidebar under **Shared with me**. The link works once, within
 7 days, and opening it in a browser does nothing.
 
-Guests see the workspace's tasks, comments, agent transcripts and code changes, and cannot change
-anything. Know the risks before you invite someone:
+Guests see the workspace's tasks, comments, agent transcripts and code changes. With **View only**
+they cannot change anything. With **View and use agents** they can also have the workspace's agents
+work on tasks, and stop the runs they started:
+
+- The agent runs on your machine, so this needs Codex on a Mac, set up with an API key. A ChatGPT
+  sign-in is for one person and is not used for guests.
+- The run is always [isolated](#isolating-tasks-experimental), even when the workspace does not isolate
+  your own. It does not get your personal Codex instructions, skills or the agent's environment
+  variables.
+- The task needs a repository. One guest has one run at a time, and up to 20 in 24 hours.
+- Nothing is published for them: no comment, no push, no pull request. You see who started the run,
+  review it and publish it yourself.
+
+Know the risks before you invite someone:
 
 - Sharing is new, and may change or fail. Do not use it for confidential work yet.
 - Guests can read and copy everything in the workspace, including keys or passwords that appear in
   transcripts or code. Invite only people you would show all of it to.
-- **Remove access** ends it at once, but cannot take back what was already seen.
+- Guests who use agents spend your API credit, and the sandbox is experimental. Review what their
+  agents changed before you run it.
+- **Remove access** ends it at once and stops the agents they started, but cannot take back what was already seen.
 - Whoever opens the link first can use it. Send it privately, and remove an invitation you did not
   mean to send.
 
