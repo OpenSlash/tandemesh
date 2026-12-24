@@ -1,10 +1,13 @@
 package agent
 
 import (
+	"encoding/base64"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func codexFiles(t *testing.T, config, auth string) {
@@ -19,65 +22,119 @@ func codexFiles(t *testing.T, config, auth string) {
 	}
 }
 
-func TestCodexAccountFindsTheKeyAndSite(t *testing.T) {
+// token is a JWT that runs out after left.
+func token(name string, left time.Duration) string {
+	claims := fmt.Sprintf(`{"exp":%d,"name":%q}`, time.Now().Add(left).Unix(), name)
+	return "h." + base64.RawURLEncoding.EncodeToString([]byte(claims)) + ".s"
+}
+
+func chatgptAuth(access string) string {
+	return `{"auth_mode":"chatgpt","OPENAI_API_KEY":null,"tokens":{"access_token":"` + access + `","refresh_token":"r","account_id":"acc"}}`
+}
+
+func TestCodexAccountUsesTheUsersLogin(t *testing.T) {
 	provider := func(line string) string {
-		return "model = \"m\"\nmodel_provider = \"p\"\n[model_providers.p]\nbase_url = \"https://models.example.com/v1\"\n" + line
+		return "model_provider = \"p\"\n[model_providers.p]\nbase_url = \"https://models.example.com/v1\"\n" + line
 	}
-	for name, c := range map[string]struct{ config, auth, key, site string }{
-		"its own token":   {provider(`experimental_bearer_token = "k1"`), "", "k1", "models.example.com:443"},
-		"a named setting": {provider(`env_key = "MY_KEY"`), "", "k2", "models.example.com:443"},
-		"a saved API key": {"", `{"OPENAI_API_KEY": "k3"}`, "k3", "api.openai.com:443"},
-		"its own port":    {strings.Replace(provider(`env_key = "MY_KEY"`), ".com/", ".com:8443/", 1), "", "k2", "models.example.com:8443"},
+	access := token("a", time.Hour)
+	for name, c := range map[string]struct{ config, auth, login, base string }{
+		"its own token":     {provider(`experimental_bearer_token = "k1"`), "", "k1", "https://models.example.com/v1"},
+		"a named setting":   {provider(`env_key = "MY_KEY"`), "", "k2", "https://models.example.com/v1"},
+		"a saved API key":   {"", `{"OPENAI_API_KEY": "k3"}`, "k3", "https://api.openai.com/v1"},
+		"a ChatGPT sign-in": {"", chatgptAuth(access), access, "https://chatgpt.com/backend-api/codex"},
+		"a local model":     {strings.Replace(provider(`env_key = "MY_KEY"`), "https://models.example.com", "http://127.0.0.1:1234", 1), "", "k2", "http://127.0.0.1:1234/v1"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			codexFiles(t, c.config, c.auth)
-			got, err := codexAccount(map[string]string{"MY_KEY": "k2"})
+			got, err := codexAccount(map[string]string{"MY_KEY": "k2"}, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got.site != c.site || got.env[0] != modelKeyEnv+"="+c.key {
-				t.Fatalf("site %s", got.site)
+			login, err := got.model.login(t.Context())
+			if err != nil || login.Get("Authorization") != "Bearer "+c.login || got.model.base.String() != c.base {
+				t.Fatalf("base %s, err %v", got.model.base, err)
 			}
 		})
 	}
 }
 
 func TestCodexAccountSaysWhatIsMissing(t *testing.T) {
-	for name, c := range map[string]struct{ config, auth, want string }{
-		"a ChatGPT sign-in": {"", `{"OPENAI_API_KEY": null, "tokens": {"access_token": "x"}}`, "API key"},
-		"a local model":     {"model_provider = \"p\"\n[model_providers.p]\nbase_url = \"http://127.0.0.1:1234/v1\"\nexperimental_bearer_token = \"k\"", "", "on this computer"},
-		"an unknown one":    {`model_provider = "p"`, "", "provider"},
+	for name, c := range map[string]struct{ config, want string }{
+		"no login":       {"", "sign in to Codex"},
+		"an unset key":   {"model_provider = \"p\"\n[model_providers.p]\nbase_url = \"https://x.example.com\"\nenv_key = \"NOT_SET_HERE\"", "NOT_SET_HERE"},
+		"an unknown one": {`model_provider = "p"`, "provider"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			codexFiles(t, c.config, c.auth)
-			if _, err := codexAccount(nil); err == nil || !strings.Contains(err.Error(), c.want) {
+			codexFiles(t, c.config, "")
+			if _, err := codexAccount(nil, nil); err == nil || !strings.Contains(err.Error(), c.want) {
 				t.Fatalf("err = %v", err)
 			}
 		})
 	}
 }
 
-func TestIsolatedCodexSettingsHoldNoKeyAndNoExtras(t *testing.T) {
+func TestIsolatedCodexSettingsHoldNoSecrets(t *testing.T) {
 	codexFiles(t, `model_provider = "p"
+personality = "friendly"
+notify = ["secret"]
 [model_providers.p]
 base_url = "https://models.example.com/v1"
 wire_api = "responses"
 experimental_bearer_token = "secret"
+http_headers = { x-team = "secret" }
+query_params = { key = "secret" }
 [mcp_servers.x]
-command = "tool"
+command = "secret"
 `, "")
-	a, err := codexAccount(nil)
+	if err := os.WriteFile(filepath.Join(codexDir(), "AGENTS.md"), []byte("be brief"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a, err := codexAccount(nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	home := t.TempDir()
-	if err := a.write(filepath.Join(home, ".codex"), "chosen", "high"); err != nil {
+	if err := a.write(home, "chosen", "high"); err != nil {
 		t.Fatal(err)
 	}
 	raw, _ := os.ReadFile(filepath.Join(home, ".codex", "config.toml"))
 	text := string(raw)
-	if strings.Contains(text, "secret") || strings.Contains(text, "mcp_servers") || !strings.Contains(text, `model = "chosen"`) || !strings.Contains(text, `wire_api = "responses"`) {
-		t.Fatalf("settings: %s", text)
+	for _, want := range []string{`model = "chosen"`, `personality = "friendly"`, `wire_api = "responses"`, relayHost} {
+		if !strings.Contains(text, want) {
+			t.Errorf("no %s in %s", want, text)
+		}
+	}
+	if strings.Contains(text, "secret") {
+		t.Errorf("settings: %s", text)
+	}
+	if raw, _ := os.ReadFile(filepath.Join(home, ".codex", "AGENTS.md")); string(raw) != "be brief" {
+		t.Errorf("instructions = %q", raw)
+	}
+}
+
+func TestLentSkillsNeverOpenTheHome(t *testing.T) {
+	codexFiles(t, "", "")
+	user := t.TempDir()
+	t.Setenv("HOME", user)
+	skill := filepath.Join(codexDir(), "skills", "good")
+	if err := os.MkdirAll(skill, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range []string{skill, user} {
+		if err := os.WriteFile(filepath.Join(dir, "SKILL.md"), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(user, filepath.Join(codexDir(), "skills", "all")); err != nil {
+		t.Skip("no links here")
+	}
+	home := t.TempDir()
+	folders, err := lendSkills(home)
+	if err != nil || len(folders) != 1 {
+		t.Fatalf("lent %v, %v", folders, err)
+	}
+	if _, err := os.Stat(filepath.Join(home, ".codex", "skills", "good", "SKILL.md")); err != nil {
+		t.Fatal(err)
 	}
 }
 
