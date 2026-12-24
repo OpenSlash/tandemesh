@@ -1,5 +1,6 @@
 import { useRef } from 'react'
 import { Animated, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native'
+import { font } from '../lib/font'
 import { useTheme, type ThemeColors } from '../lib/theme'
 
 export type SwipeAction = {
@@ -77,6 +78,6 @@ const makeStyles = (c: ThemeColors) =>
       flexDirection: 'row',
     },
     action: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-    actionText: { color: '#fff', fontSize: 12, fontWeight: '600' },
+    actionText: { color: '#fff', fontSize: font.sm, fontWeight: '600' },
     front: { backgroundColor: c.bg },
   })

@@ -1,6 +1,8 @@
 import { StyleSheet, Text, View } from 'react-native'
 import { useI18n, type TranslationKey } from '../lib/i18n'
-import { tint, useTheme, type ThemeColors } from '../lib/theme'
+import { font } from '../lib/font'
+import { useTheme, type ThemeColors } from '../lib/theme'
+import { Badge, type BadgeVariant } from './Badge'
 
 type Tone = 'muted' | 'warn' | 'running' | 'ok' | 'err' | 'info'
 
@@ -23,7 +25,7 @@ const RUN_TONE: Record<string, Tone> = {
   draining: 'warn',
 }
 
-const TASK_TONE: Record<string, Tone> = {
+const TASK_TONE: Record<string, BadgeVariant> = {
   open: 'info',
   in_progress: 'warn',
   done: 'ok',
@@ -65,40 +67,20 @@ export function StatusBadge({ status }: { status: string }) {
 
 /** Task status as a tinted pill, like the web's TaskStatusBadge; platform states stay grey. */
 export function TaskStatusBadge({ status }: { status: string }) {
-  const { colors } = useTheme()
   const label = useStatusLabel()
   const tone = TASK_TONE[status]
-  const color = tone ? toneColor(colors, tone) : colors.muted
-  const cancelled = status === 'cancelled'
   return (
-    <Text
-      style={[
-        styles.pill,
-        tone
-          ? { color, borderColor: tint(color, 0.3), backgroundColor: tint(color, 0.1) }
-          : { color, borderColor: colors.line2 },
-        cancelled && { backgroundColor: colors.panel2 },
-        cancelled && styles.struck,
-      ]}
-    >
-      {label(status)}
-    </Text>
+    <Badge
+      label={label(status)}
+      variant={tone ?? (status === 'cancelled' ? 'secondary' : 'outline')}
+      style={status === 'cancelled' && styles.struck}
+    />
   )
 }
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   dot: { width: 6, height: 6, borderRadius: 3 },
-  label: { fontSize: 12, fontWeight: '500' },
-  pill: {
-    alignSelf: 'flex-start',
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderRadius: 4,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    fontSize: 10.5,
-    fontWeight: '500',
-  },
+  label: { fontSize: font.sm, fontWeight: '500' },
   struck: { textDecorationLine: 'line-through' },
 })

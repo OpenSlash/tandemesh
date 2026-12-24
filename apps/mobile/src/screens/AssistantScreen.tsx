@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
-import { Modal } from '../components/Modal'
-import { Check, History, SquarePen } from 'lucide-react-native'
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
+import { History, SquarePen } from 'lucide-react-native'
 import { ASSISTANT_ROLE, ASSISTANT_WORKSPACE, TandemeshClient, type Agent, type AgentSession } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { useSession } from '../lib/SessionContext'
+import { font } from '../lib/font'
 import { useTheme, type ThemeColors } from '../lib/theme'
-import { Screen, useTopInset } from '../components/Screen'
-import { IconButton, TopBar } from '../components/TopBar'
+import { Screen } from '../components/Screen'
+import { IconButton } from '../components/Button'
+import { Dialog } from '../components/Dialog'
+import { Option } from '../components/Option'
+import { TopBar } from '../components/TopBar'
 import { shortTime } from '../components/WorkLists'
 import { useTabBarClearance } from '../components/AppTabBar'
 import { SessionChat } from './SessionDetailScreen'
@@ -21,7 +24,6 @@ export function AssistantScreen() {
   const { t } = useI18n()
   const { host, token } = useSession()
   const { colors } = useTheme()
-  const top = useTopInset()
   const clearance = useTabBarClearance()
   const styles = useMemo(() => makeStyles(colors), [colors])
   const [client] = useState(() => new TandemeshClient(host, token))
@@ -110,32 +112,20 @@ export function AssistantScreen() {
         <SessionChat key={chatKey} sessionId={sessionId ?? ''} create={create} bare bottomGap={clearance} />
       )}
 
-      <Modal visible={historyOpen} transparent animationType="fade" onRequestClose={() => setHistoryOpen(false)}>
-        <Pressable
-          accessible={false}
-          style={styles.backdrop}
-          onPress={() => setHistoryOpen(false)}
-          onAccessibilityEscape={() => setHistoryOpen(false)}
-        >
-          <View style={[styles.sheet, { marginTop: top + 52 }]}>
-            <Text style={styles.heading}>{t('assistant.history')}</Text>
-            <ScrollView style={styles.historyList}>
-              {history.length === 0 ? <Text style={styles.none}>{t('assistant.empty')}</Text> : null}
-              {history.map((item) => (
-                <Pressable key={item.id} style={({ pressed }) => [styles.option, pressed && styles.pressed]} onPress={() => pick(item.id)}>
-                  <View style={styles.optionBody}>
-                    <Text style={[styles.optionText, item.id === sessionId && styles.optionCurrent]} numberOfLines={1}>
-                      {item.title || t('assistant.newChat')}
-                    </Text>
-                    <Text style={styles.optionMeta}>{shortTime(item.updatedAt)}</Text>
-                  </View>
-                  {item.id === sessionId ? <Check size={16} color={colors.fg} /> : null}
-                </Pressable>
-              ))}
-            </ScrollView>
-          </View>
-        </Pressable>
-      </Modal>
+      {historyOpen ? (
+        <Dialog title={t('assistant.history')} placement="top" flush onClose={() => setHistoryOpen(false)}>
+          {history.length === 0 ? <Text style={styles.none}>{t('assistant.empty')}</Text> : null}
+          {history.map((item) => (
+            <Option
+              key={item.id}
+              label={item.title || t('assistant.newChat')}
+              detail={shortTime(item.updatedAt)}
+              selected={item.id === sessionId}
+              onPress={() => pick(item.id)}
+            />
+          ))}
+        </Dialog>
+      ) : null}
     </Screen>
   )
 }
@@ -143,18 +133,8 @@ export function AssistantScreen() {
 const makeStyles = (c: ThemeColors) =>
   StyleSheet.create({
     titleWrap: { flex: 1, justifyContent: 'center' },
-    title: { color: c.fg, fontSize: 17, fontWeight: '700' },
+    title: { color: c.fg, fontSize: font.lg, fontWeight: '700' },
     center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
-    empty: { color: c.muted, fontSize: 13, lineHeight: 19, textAlign: 'center' },
-    backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', paddingHorizontal: 10 },
-    sheet: { borderRadius: 12, borderWidth: 1, borderColor: c.line, backgroundColor: c.panel, paddingVertical: 6 },
-    heading: { color: c.muted, fontSize: 11, fontWeight: '600', letterSpacing: 0.6, textTransform: 'uppercase', paddingHorizontal: 14, paddingVertical: 8 },
-    historyList: { maxHeight: 460 },
-    none: { color: c.muted, fontSize: 13, paddingHorizontal: 14, paddingVertical: 10 },
-    option: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 10 },
-    optionBody: { flex: 1, minWidth: 0 },
-    optionText: { color: c.fgSoft, fontSize: 14 },
-    optionCurrent: { color: c.fg, fontWeight: '600' },
-    optionMeta: { color: c.faint, fontSize: 11, marginTop: 2 },
-    pressed: { opacity: 0.7 },
+    empty: { color: c.muted, fontSize: font.base, lineHeight: 19, textAlign: 'center' },
+    none: { color: c.muted, fontSize: font.base, paddingHorizontal: 16, paddingVertical: 10 },
   })

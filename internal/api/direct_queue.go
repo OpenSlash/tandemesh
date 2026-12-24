@@ -40,7 +40,6 @@ func (s *Server) startDirectQueue(h *liveHost) error {
 	}
 	h.queueID = c.ID
 	s.live.mu.Lock()
-	h.isolated = c.Isolated
 	h.guest = domain.GuestIDOf(c.CreatedBy)
 	s.live.mu.Unlock()
 	if err := s.store.RecoverDirectQueue(ctx, c.ID); err != nil {

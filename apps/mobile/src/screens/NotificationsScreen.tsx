@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native'
 import { MetaText, Row } from '../components/Row'
+import { font } from '../lib/font'
 import { useTheme, type ThemeColors } from '../lib/theme'
 import { TandemeshClient } from '../lib/api'
 import { useI18n, type TranslationKey } from '../lib/i18n'
@@ -119,8 +120,8 @@ export function NotificationsScreen() {
 const makeStyles = (c: ThemeColors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: c.bg },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
-  error: { color: c.err, fontSize: 12, marginTop: 6 },
-  empty: { color: c.muted, fontSize: 13 },
+  error: { color: c.err, fontSize: font.sm, marginTop: 6 },
+  empty: { color: c.muted, fontSize: font.base },
   list: { paddingBottom: 32 },
   dot: { width: 6, height: 6, borderRadius: 3 },
   unread: { backgroundColor: c.fg },

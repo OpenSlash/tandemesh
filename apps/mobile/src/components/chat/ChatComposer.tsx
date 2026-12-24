@@ -2,6 +2,7 @@ import { useMemo, type ReactNode } from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native'
 import { Send, Square, type LucideIcon } from 'lucide-react-native'
 import { useI18n } from '../../lib/i18n'
+import { font } from '../../lib/font'
 import { tint, useTheme, type ThemeColors } from '../../lib/theme'
 
 interface Props {
@@ -104,10 +105,10 @@ const makeStyles = (c: ThemeColors) =>
       paddingTop: 10,
       paddingBottom: 8,
     },
-    input: { color: c.fg, fontSize: 14, lineHeight: 20, minHeight: 38, maxHeight: 120, padding: 0 },
+    input: { color: c.fg, fontSize: font.base, lineHeight: 20, minHeight: 38, maxHeight: 120, padding: 0 },
     toolbar: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8 },
     chips: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center' },
-    note: { color: c.muted, fontSize: 10.5 },
+    note: { color: c.muted, fontSize: font.xs },
     stop: {
       width: 36,
       height: 36,
@@ -142,5 +143,5 @@ const makeStyles = (c: ThemeColors) =>
       alignItems: 'center',
       gap: 4,
     },
-    chipText: { color: c.fgSoft, fontSize: 11, flexShrink: 1 },
+    chipText: { color: c.fgSoft, fontSize: font.xs, flexShrink: 1 },
   })

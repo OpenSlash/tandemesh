@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Screen } from '../components/Screen'
 import { TopBar } from '../components/TopBar'
-import { Segmented } from '../components/FilterChips'
+import { NavTabs } from '../components/NavTabs'
 import { AgentList, GroupList } from '../components/WorkLists'
 import { useI18n } from '../lib/i18n'
 
@@ -12,7 +12,7 @@ export function AgentsScreen() {
   return (
     <Screen>
       <TopBar workspace>
-        <Segmented
+        <NavTabs
           value={view}
           onChange={setView}
           items={[

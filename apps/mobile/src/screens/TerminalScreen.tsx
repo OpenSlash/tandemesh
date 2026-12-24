@@ -10,6 +10,7 @@ import { useRouter } from '../lib/RouterContext'
 import { useSession } from '../lib/SessionContext'
 import { loadPreference, savePreference } from '../lib/preferences'
 import { terminalGroups } from '../lib/terminalList'
+import { font } from '../lib/font'
 import { useTheme } from '../lib/theme'
 import { useWorkspace } from '../lib/WorkspaceContext'
 import { terminalKeyInset, useLayout } from '../lib/layout'
@@ -108,7 +109,7 @@ export function TerminalScreen({ focused }: { focused: boolean }) {
               refreshControl={<RefreshControl refreshing={false} onRefresh={() => setReload((n) => n + 1)} />}>
               {groups.map((group) => (
                 <View key={group.id} style={{ gap: 2 }}>
-                  <Text numberOfLines={1} style={{ color: colors.muted, fontSize: 10.5, fontWeight: '600', letterSpacing: 0.6,
+                  <Text numberOfLines={1} style={{ color: colors.muted, fontSize: font.xs, fontWeight: '600', letterSpacing: 0.6,
                     textTransform: 'uppercase', paddingHorizontal: 8, paddingTop: 10, paddingBottom: 4 }}>{group.name}</Text>
                   {group.rows.map((session) => (
                     <TerminalRow key={session.id} session={session} selected={opened.terminal.id === session.id}

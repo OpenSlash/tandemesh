@@ -1,5 +1,5 @@
-import { createContext, useContext, type PropsWithChildren } from 'react'
-import { Platform, StatusBar, StyleSheet, View } from 'react-native'
+import { createContext, useContext, useEffect, useState, type PropsWithChildren } from 'react'
+import { DeviceEventEmitter, Platform, StatusBar, StyleSheet, TurboModuleRegistry, View, type TurboModule } from 'react-native'
 import { useTheme } from '../lib/theme'
 
 const SafeAreaView =
@@ -8,10 +8,34 @@ const SafeAreaView =
     : // Loaded lazily so HarmonyOS never initializes the native module.
       (require('react-native-safe-area-context').SafeAreaView as typeof View)
 
-// The home indicator's area at the bottom; a Screen already pads for it.
+interface HarmonySafeArea extends TurboModule {
+  getInitialInsets(): { bottom: number }
+}
+
+// RNOH measures the gesture bar for React Native's own SafeAreaView. Folding, turning
+// the device or changing the navigation style changes it.
+let harmonyBottom = 0
+if ((Platform.OS as string) === 'harmony') {
+  harmonyBottom = TurboModuleRegistry.get<HarmonySafeArea>('SafeAreaTurboModule')?.getInitialInsets().bottom ?? 28
+  DeviceEventEmitter.addListener('SAFE_AREA_INSETS_CHANGE', (insets: { bottom: number }) => {
+    harmonyBottom = insets.bottom
+  })
+}
+
+function useHarmonyBottomInset() {
+  const [bottom, setBottom] = useState(harmonyBottom)
+  useEffect(() => {
+    setBottom(harmonyBottom)
+    const changed = DeviceEventEmitter.addListener('SAFE_AREA_INSETS_CHANGE', (insets: { bottom: number }) => setBottom(insets.bottom))
+    return () => changed.remove()
+  }, [])
+  return bottom
+}
+
+// The home indicator's area at the bottom; a Screen already pads for it, except on HarmonyOS.
 export const useBottomInset: () => number =
   (Platform.OS as string) === 'harmony'
-    ? () => 0
+    ? useHarmonyBottomInset
     : () => (require('react-native-safe-area-context').useSafeAreaInsets() as { bottom: number }).bottom
 
 // HarmonyOS has no safe-area insets for React Native, but RNOH measures the status bar

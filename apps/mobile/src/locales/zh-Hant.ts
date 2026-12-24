@@ -363,6 +363,7 @@ const zhHant: Messages = {
   'task.promptPlaceholder': '執行說明、參考連結等，會附加在任務內容之後',
   'task.start': '開始',
   'pair.cameraFailed': '相機啟動失敗。',
+  'pair.saveFailed': '手機的安全儲存空間無法儲存配對資訊。請重新啟動 App，再用新的配對碼配對。',
   'pair.notPairingCode': '這不是 Tandemesh 配對 QR Code。',
   'pair.cameraDenied': '需要相機權限才能掃描配對 QR Code。',
   'pair.scanTitle': '掃描桌面版的 QR Code',

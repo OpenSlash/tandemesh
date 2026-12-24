@@ -8,6 +8,7 @@ import { formatDate, formatTime, useI18n, type TranslationKey } from '../lib/i18
 import { useRouter } from '../lib/RouterContext'
 import { useSession } from '../lib/SessionContext'
 import { useWorkspace } from '../lib/WorkspaceContext'
+import { font } from '../lib/font'
 import { useTheme, type ThemeColors } from '../lib/theme'
 import { ChevronRight, UsersRound } from 'lucide-react-native'
 import { AttentionTag } from './Attention'
@@ -444,8 +445,8 @@ export function shortTime(value?: string) {
   if (Number.isNaN(date.getTime())) return ''
   const sameDay = date.toDateString() === new Date().toDateString()
   return sameDay
-    ? formatTime(date, { hour: '2-digit', minute: '2-digit' })
-    : formatDate(date, { month: 'short', day: 'numeric' })
+    ? formatTime(date)
+    : formatDate(date)
 }
 
 const makeStyles = (c: ThemeColors) =>
@@ -453,9 +454,9 @@ const makeStyles = (c: ThemeColors) =>
     fill: { flex: 1 },
     center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
     list: { paddingBottom: 120 },
-    empty: { color: c.muted, fontSize: 13, textAlign: 'center', marginTop: 40 },
-    errorEmpty: { color: c.err, fontSize: 12, textAlign: 'center', marginTop: 40, paddingHorizontal: 24 },
-    error: { color: c.err, fontSize: 12, paddingHorizontal: 16, paddingVertical: 8 },
+    empty: { color: c.muted, fontSize: font.base, textAlign: 'center', marginTop: 40 },
+    errorEmpty: { color: c.err, fontSize: font.sm, textAlign: 'center', marginTop: 40, paddingHorizontal: 24 },
+    error: { color: c.err, fontSize: font.sm, paddingHorizontal: 16, paddingVertical: 8 },
     dot: { width: 6, height: 6, borderRadius: 3 },
     dotUnread: { backgroundColor: c.fg },
   })

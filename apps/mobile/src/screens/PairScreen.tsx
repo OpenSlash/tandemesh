@@ -10,6 +10,7 @@ import { useI18n } from '../lib/i18n'
 import { usePairing } from '../lib/PairingContext'
 import { useRouter } from '../lib/RouterContext'
 import { tailnetAvailable } from '../lib/tailnet'
+import { font } from '../lib/font'
 import { useTheme, type ThemeColors } from '../lib/theme'
 
 // The pairing flow's pages. Their state is in lib/PairingContext; the stack around them
@@ -186,9 +187,9 @@ const layout = StyleSheet.create({
 
 const makeStyles = (c: ThemeColors) =>
   StyleSheet.create({
-    brand: { color: c.muted, fontSize: 12, fontWeight: '600', letterSpacing: 2, textTransform: 'uppercase' },
+    brand: { color: c.muted, fontSize: font.sm, fontWeight: '600', letterSpacing: 2, textTransform: 'uppercase' },
     title: { color: c.fg, fontSize: 28, fontWeight: '700', marginTop: 10 },
-    lead: { color: c.muted, fontSize: 15, lineHeight: 22, marginTop: 8 },
+    lead: { color: c.muted, fontSize: font.base, lineHeight: 22, marginTop: 8 },
     steps: { marginTop: 28, gap: 14 },
     stepRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
     stepNumber: {
@@ -200,14 +201,14 @@ const makeStyles = (c: ThemeColors) =>
       alignItems: 'center',
       justifyContent: 'center',
     },
-    stepNumberText: { color: c.fgSoft, fontSize: 12, fontWeight: '700' },
-    stepText: { flex: 1, color: c.fgSoft, fontSize: 15, lineHeight: 22, paddingTop: 1 },
+    stepNumberText: { color: c.fgSoft, fontSize: font.sm, fontWeight: '700' },
+    stepText: { flex: 1, color: c.fgSoft, fontSize: font.base, lineHeight: 22, paddingTop: 1 },
     primary: { marginTop: 28, height: 48 },
     secondary: { marginTop: 20, height: 46 },
-    error: { color: c.err, fontSize: 13, lineHeight: 18, marginTop: 10 },
+    error: { color: c.err, fontSize: font.base, lineHeight: 18, marginTop: 10 },
     options: { marginTop: 28 },
     rows: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line },
-    footnote: { color: c.faint, fontSize: 13, lineHeight: 19, marginTop: 20 },
+    footnote: { color: c.faint, fontSize: font.base, lineHeight: 19, marginTop: 20 },
     field: { marginTop: 20 },
     codeInput: { fontSize: 22, letterSpacing: 4, fontWeight: '600', fontVariant: ['tabular-nums'] },
   })
