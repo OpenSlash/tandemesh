@@ -23,6 +23,7 @@ import (
 type guestFixture struct {
 	t      *testing.T
 	st     *store.Store
+	srv    *Server
 	router http.Handler
 	owner  string
 }
@@ -38,7 +39,7 @@ func newGuestFixture(t *testing.T, ownerToken string) *guestFixture {
 		t.Fatal(err)
 	}
 	srv := New(config.Config{User: "alice", LocalToken: ownerToken}, st, nil, hub.New(), testRegistry(), nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	return &guestFixture{t: t, st: st, router: srv.Router(), owner: ownerToken}
+	return &guestFixture{t: t, st: st, srv: srv, router: srv.Router(), owner: ownerToken}
 }
 
 func (f *guestFixture) do(token, method, path string, body any) (int, string) {

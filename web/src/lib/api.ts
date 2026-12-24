@@ -69,6 +69,8 @@ export interface AttentionItem extends Attention {
   automationId?: string
   title: string
   owner?: string
+  /** Set when a guest started the run. */
+  guestName?: string
   count?: number
   /** Set for terminal items, which are answered in the terminal itself. */
   terminalId?: string
@@ -82,6 +84,8 @@ export interface Run {
   automationId?: string
   workspaceId?: string
   createdBy?: string
+  /** Set when a guest started the run. */
+  guestName?: string
   id: string
   work: WorkRef
   snapshot?: { title?: string }
@@ -1276,11 +1280,14 @@ export interface ResourceBinding {
   updatedAt: string
 }
 
+/** A viewer reads; a collaborator also has agents work on tasks. */
+export type GuestRole = 'viewer' | 'collaborator'
+
 /** Someone invited to one workspace; joined once joinedAt is set. */
 export interface Guest {
   id: string
   name: string
-  role: 'viewer'
+  role: GuestRole
   inviteExpiresAt: string
   expiresAt: string
   deviceName?: string
@@ -1721,7 +1728,7 @@ export const api = {
       body: JSON.stringify(body),
     }),
   guests: (workspace: string) => request<List<Guest>>(`/api/v1/workspaces/${workspace}/guests`),
-  inviteGuest: (workspace: string, body: { name: string; expiresInDays: number }) =>
+  inviteGuest: (workspace: string, body: { name: string; role: GuestRole; expiresInDays: number }) =>
     request<{ guest: Guest; invite: string; hosts?: MobileHost[] | null }>(`/api/v1/workspaces/${workspace}/guests`, {
       method: 'POST',
       headers: JSON_HEADERS,

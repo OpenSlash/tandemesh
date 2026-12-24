@@ -173,6 +173,7 @@ export default function RunDetailPage() {
             <dl className="mt-2 space-y-2 text-sm">
               <Meta label={t('common.status')} value={run ? statusLabel(t, run.status) : '—'} />
               <Meta label={t('common.agent')} value={run?.agentId ? <AgentName id={run.agentId} /> : '—'} />
+              {run?.guestName && <Meta label={t('guests.startedBy')} value={t('guests.named', { name: run.guestName })} />}
               <Meta
                 label={t('runs.colMachine')}
                 value={run?.machineId ? machineName(run.machineId) : '—'}

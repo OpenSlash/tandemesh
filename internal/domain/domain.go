@@ -130,7 +130,9 @@ type Run struct {
 	AgentEnv         map[string]string `json:"agentEnv,omitempty"`
 	// CreatedBy is the person who started the run; automation runs leave it
 	// empty and answer to the automation's creator.
-	CreatedBy string     `json:"createdBy,omitempty"`
+	CreatedBy string `json:"createdBy,omitempty"`
+	// GuestName is set, for display, when a guest started the run.
+	GuestName string     `json:"guestName,omitempty"`
 	Attention *Attention `json:"attention,omitempty"`
 	// DiffStat sums up the code the run changed, when it reported a diff.
 	// Only a task's run list fills it in.
@@ -242,6 +244,10 @@ type RuntimeStatus struct {
 	// and IsolationError why not; absent from hosts too old to know.
 	CanIsolate     *bool  `json:"canIsolate,omitempty"`
 	IsolationError string `json:"isolationError,omitempty"`
+	// CanIsolateGuest is whether it can do so for a guest's run, and
+	// GuestError why not.
+	CanIsolateGuest *bool  `json:"canIsolateGuest,omitempty"`
+	GuestError      string `json:"guestError,omitempty"`
 }
 
 // Machine job kinds. Jobs are queued by the plane and executed by the host.
@@ -833,6 +839,9 @@ type Isolation struct {
 	// Domains are more sites it may reach, as "host", "*.host" or either
 	// with a port.
 	Domains []string `json:"domains"`
+	// Guest: a guest started the run, or the conversation it goes on in, so
+	// nothing of the owner's own may come along.
+	Guest bool `json:"guest,omitempty"`
 }
 
 // Workspace partitions the local workspace list into projects.

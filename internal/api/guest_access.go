@@ -57,6 +57,12 @@ func (s *Server) guestRouter() http.Handler {
 			r.Get("/tasks/{id}/comments", s.guestTaskComments)
 			r.Get("/runs/{id}/transcript", s.guestRun(s.writeRunTranscript))
 			r.Get("/runs/{id}/diff", s.guestRun(s.writeRunDiff))
+			r.Group(func(r chi.Router) {
+				r.Use(guestCollaborates)
+				r.Get("/agents", s.guestAgents)
+				r.Post("/tasks/{id}/runs", s.startGuestRun)
+				r.Post("/runs/{id}/cancel", s.guestRun(s.cancelGuestRun))
+			})
 		})
 	})
 	return r
@@ -225,9 +231,11 @@ type guestRunView struct {
 	InputTokens  int              `json:"inputTokens"`
 	OutputTokens int              `json:"outputTokens"`
 	ErrorCode    string           `json:"errorCode,omitempty"`
-	CreatedAt    time.Time        `json:"createdAt"`
-	StartedAt    *time.Time       `json:"startedAt,omitempty"`
-	EndedAt      *time.Time       `json:"endedAt,omitempty"`
+	// Mine: this guest started it, and may stop it.
+	Mine      bool       `json:"mine"`
+	CreatedAt time.Time  `json:"createdAt"`
+	StartedAt *time.Time `json:"startedAt,omitempty"`
+	EndedAt   *time.Time `json:"endedAt,omitempty"`
 }
 
 func (s *Server) guestTasks(w http.ResponseWriter, r *http.Request) {
@@ -289,6 +297,7 @@ func (s *Server) guestTask(w http.ResponseWriter, r *http.Request) {
 		}
 		views = append(views, guestRunView{ID: run.ID, AgentName: agentName, Status: run.Status, Branch: run.Branch,
 			Model: run.Model, InputTokens: run.InputTokens, OutputTokens: run.OutputTokens, ErrorCode: run.ErrorCode,
+			Mine:      run.CreatedBy == domain.GuestActor(guestOf(r).ID),
 			CreatedAt: run.CreatedAt, StartedAt: run.StartedAt, EndedAt: run.EndedAt})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"task": guestTaskOf(task), "runs": views})
@@ -320,13 +329,15 @@ func (s *Server) guestSeesRun(ctx context.Context, guest *domain.Guest, run *dom
 	if run.AgentID == "" {
 		return "", true, nil
 	}
+	mine := run.CreatedBy == domain.GuestActor(guest.ID)
 	agent, err := s.store.GetAgent(ctx, run.AgentID)
 	if err != nil {
 		return "", false, err
 	}
 	if agent == nil {
-		// The agent was deleted, so nothing says whether it was the assistant.
-		return "", false, nil
+		// The agent was deleted, so nothing says whether it was the assistant;
+		// guests never start that one.
+		return "", mine, nil
 	}
 	return agent.Name, agent.Role != assistant.Role, nil
 }

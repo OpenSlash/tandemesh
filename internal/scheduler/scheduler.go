@@ -172,6 +172,17 @@ func (s *Scheduler) Tick(ctx context.Context) {
 			// Only that machine has the agent session and the worktree.
 			machineID = run.AffinityMachineID
 		}
+		if guest := domain.GuestIDOf(run.CreatedBy); guest != "" {
+			live, err := s.store.GuestLive(ctx, guest, now)
+			if err != nil {
+				s.log.Error("check guest", "run", run.ID, "err", err)
+				continue
+			}
+			if !live {
+				s.refuse(ctx, run, domain.CodeGuest, "the guest's access ended before the run started")
+				continue
+			}
+		}
 		isolation, err := IsolationFor(ctx, s.store, run)
 		if err != nil {
 			s.log.Error("read isolation", "run", run.ID, "err", err)
@@ -180,8 +191,8 @@ func (s *Scheduler) Tick(ctx context.Context) {
 		able := machines
 		if isolation != nil {
 			var reason string
-			if able, reason = isolating(machines, backend, machineID); reason != "" {
-				s.refuse(ctx, run, reason)
+			if able, reason = isolating(machines, backend, machineID, isolation.Guest); reason != "" {
+				s.refuse(ctx, run, agent.CodeIsolation, reason)
 				continue
 			}
 		}

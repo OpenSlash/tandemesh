@@ -349,8 +349,15 @@ func TestAPullRequestThatStartsARunIsATask(t *testing.T) {
 	// The automation names no connection: its result goes out on the one
 	// the repository is bound through.
 	runs[0].Status = domain.RunSucceeded
-	srv.enqueueWritebacks(ctx, runs[0])
+	guests := *runs[0]
+	guests.CreatedBy = domain.GuestActor("gst_1")
+	srv.enqueueWritebacks(ctx, &guests)
 	due, err := st.DueWritebacks(ctx, time.Now().Add(time.Minute), 10)
+	if err != nil || len(due) != 0 {
+		t.Fatalf("a guest's run is published: %+v, %v", due, err)
+	}
+	srv.enqueueWritebacks(ctx, runs[0])
+	due, err = st.DueWritebacks(ctx, time.Now().Add(time.Minute), 10)
 	if err != nil || len(due) != 1 || due[0].ConnectionID != "conn_gh" {
 		t.Fatalf("writebacks = %+v, %v", due, err)
 	}

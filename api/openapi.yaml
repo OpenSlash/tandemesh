@@ -1350,7 +1350,11 @@ paths:
               required: [name]
               properties:
                 name: { type: string, minLength: 1, maxLength: 80 }
-                role: { type: string, enum: [viewer], default: viewer }
+                role:
+                  type: string
+                  enum: [viewer, collaborator]
+                  default: viewer
+                  description: A collaborator also starts agents on tasks, always isolated
                 expiresInDays:
                   type: integer
                   minimum: 1
@@ -1381,6 +1385,9 @@ paths:
   /api/v1/workspaces/{id}/guests/{guest}:
     delete:
       summary: Withdraw an invitation or end a guest's access at once (admins)
+      description: >-
+        The guest's queued and running runs are cancelled. When one could not
+        be stopped the answer is an error, and asking again tries it again.
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
         - { name: guest, in: path, required: true, schema: { type: string } }
@@ -2574,6 +2581,75 @@ paths:
                     items: { $ref: "#/components/schemas/GuestRun" }
         "401": { description: No guest credential, or the access has ended }
         "404": { description: Not in this workspace }
+  /api/v1/guest/agents:
+    get:
+      summary: List the agents a guest can use (collaborators)
+      description: Those some machine can run isolated without a personal subscription.
+      security: [{ guestToken: [] }]
+      responses:
+        "200":
+          description: Agents
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string }
+                        name: { type: string }
+        "401": { description: No guest credential, or the access has ended }
+        "403": { description: The access is for viewing only }
+  /api/v1/guest/tasks/{id}/runs:
+    post:
+      summary: Have an agent work on a task (collaborators)
+      description: >-
+        The run is always isolated, whatever the workspace's setting. With the
+        same agent it goes on in the guest's own conversation. Its result is
+        not published; the owner does that.
+      security: [{ guestToken: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [agentId]
+              properties:
+                agentId: { type: string }
+                prompt: { type: string, maxLength: 8000, description: Instructions on top of the task }
+      responses:
+        "201":
+          description: Started
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: { type: string }
+        "400": { description: "Invalid instructions, or an agent guests cannot use" }
+        "401": { description: No guest credential, or the access has ended }
+        "403": { description: The access is for viewing only }
+        "404": { description: Not in this workspace }
+        "409": { description: "The task is not ready or has no repository, or an agent is already working on it or for this guest" }
+        "429": { description: The limit of 20 runs in 24 hours is reached }
+  /api/v1/guest/runs/{id}/cancel:
+    post:
+      summary: Stop a run this guest started (collaborators)
+      security: [{ guestToken: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Cancelled }
+        "401": { description: No guest credential, or the access has ended }
+        "403": { description: "The access is for viewing only, or someone else started the run" }
+        "404": { description: Not in this workspace }
+        "409": { description: The run has already ended }
   /api/v1/guest/tasks/{id}/comments:
     get:
       summary: List a task's comments
@@ -3725,6 +3801,8 @@ components:
         signedIn: { type: boolean, description: "Whether the agent's CLI says it is signed in; absent when it cannot tell" }
         canIsolate: { type: boolean, description: "Whether this machine can run the agent inside a sandbox; absent from machines too old to know" }
         isolationError: { type: string, description: Why it cannot }
+        canIsolateGuest: { type: boolean, description: "Whether it can do so for a guest's run, which may not use a personal subscription" }
+        guestError: { type: string, description: Why it cannot for guests }
     DirectFolder:
       type: object
       required: [path, entries]
@@ -3843,7 +3921,7 @@ components:
         id: { type: string }
         workspaceId: { type: string }
         name: { type: string }
-        role: { type: string, enum: [viewer] }
+        role: { type: string, enum: [viewer, collaborator] }
         createdBy: { type: string }
         inviteExpiresAt: { type: string, format: date-time }
         expiresAt: { type: string, format: date-time }
@@ -3856,7 +3934,7 @@ components:
       type: object
       properties:
         name: { type: string }
-        role: { type: string, enum: [viewer] }
+        role: { type: string, enum: [viewer, collaborator] }
         workspaceName: { type: string }
         expiresAt: { type: string, format: date-time }
     GuestTask:
@@ -3890,6 +3968,7 @@ components:
         inputTokens: { type: integer }
         outputTokens: { type: integer }
         errorCode: { type: string }
+        mine: { type: boolean, description: This guest started it and may stop it }
         createdAt: { type: string, format: date-time }
         startedAt: { type: string, format: date-time }
         endedAt: { type: string, format: date-time }

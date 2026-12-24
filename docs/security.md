@@ -40,7 +40,9 @@ encrypted with TLS.
   network so a phone can pair, and every request needs the local token. Set `TANDEMESH_LAN=0`
   to keep it on loopback.
 - Sharing a workspace is experimental. A guest invited to one workspace gets a credential that only reads that workspace's tasks,
-  comments, transcripts and code changes; every other route refuses it. The plane stores only its
+  comments, transcripts and code changes; every other route refuses it. If you let them use agents,
+  it also starts isolated runs on tasks and stops those runs. These use an API key, never a ChatGPT
+  sign-in, and publish nothing. The plane stores only its
   hash. The guest's desktop app keeps it in a file only their user can read (`shared.json` in its
   data directory), and does not hand it to the app's pages.
 - Credentials are encrypted with AES-256-GCM using a key derived from the master key. The API

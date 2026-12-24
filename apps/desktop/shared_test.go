@@ -136,6 +136,23 @@ func TestSharedReadsOnlyGuestRoutes(t *testing.T) {
 	}
 }
 
+func TestSharedPassesOnlyGuestActions(t *testing.T) {
+	var asked []string
+	h := newSharedWorkspaces(t.TempDir())
+	base := "/desktop/shared/" + joinShared(t, h, sharingPlane(t, &asked).URL) + "/api/"
+	asked = nil
+	for path, want := range map[string]int{
+		"tasks/t1/runs": 200, "runs/r1/cancel": 200, "join": 404, "tasks/../runs": 404, "tasks/t1/runs/x": 404, "runs/r1/diff": 404,
+	} {
+		if rec := askShared(t, h, "POST", base+path, `{"agentId":"a"}`); rec.Code != want {
+			t.Errorf("%s = %d", path, rec.Code)
+		}
+	}
+	if len(asked) != 2 {
+		t.Errorf("the plane was asked for %v", asked)
+	}
+}
+
 func TestSharedRefusesPagesAndRedirects(t *testing.T) {
 	var asked []string
 	h := newSharedWorkspaces(t.TempDir())
