@@ -48,6 +48,7 @@ Tandemesh は**ローカルファーストのエージェント実行プレー�
 - **好きなエージェントを使える。** [ACP](https://agentclientprotocol.com) 対応のエージェントならどれでも使えます。Claude Code、Codex、Gemini CLI、Cursor Agent、Qwen Code、OpenCode、DeepSeek などです。
 - **人が主導権を持つ。** 危険なツール呼び出しは承認を待ち、すべての実行が記録されます。Tandemesh はドラフト PR を開くだけで、マージはしません。
 - **今のワークフローになじむ。** issue、コメント、webhook から実行を始められます。エージェントのグループで計画・作業・レビューを分担でき、進捗はデスクトップ、Web、スマートフォンから追えます。
+- **エージェントと直接やり取りできる。** PC からもスマートフォンからも、どのマシンの会話やターミナルでも開けます。
 
 ## 仕組み
 
@@ -64,15 +65,19 @@ plane はスケジューリングと記録を担い、エージェントのコ�
 
 - **取り込みと書き戻し：** GitHub、GitLab、Gitea/Forgejo、Gitee、Jira、Linear、Notion、Outline、Slack、Outlook、Feishu、Feishu Docs、Plane。承認カードやリマインダーは Discord、Telegram、Microsoft Teams、DingTalk、WeCom にも送れます。ほかのプラットフォームは別プログラムとして追加できます（[プラグイン](docs/plugins.md)）。詳しくは[プラットフォーム](docs/integrations.md)を参照してください。
 - **エージェント：** 組み込みの ACP バックエンド、カスタム ACP コマンド、ACP Registry ブラウザ、管理付きインストール（バイナリ、`npx`、`uvx`）。
+- **ダイレクト：** 接続中のどのマシンでも、エージェントと会話したりターミナルを開いたりでき、フォルダーのファイルと Git の変更を横に表示できます。ターミナルは分割や名前付けができ、複数の会話やターミナルをタブまたは一覧で切り替えられます（[ガイド](docs/machines.md#direct-conversations)）。
 - **グループ：** 複数のエージェントでひとつのタスクを担当します。ひとりが計画し、メンバーが作業し、別のひとりがレビューして差し戻し、必要な場面では人が確認します。
-- **分離：** 実行ごとに Git worktree を用意し、終わると自動で片付けます。
+- **レビュー：** 終わった作業は変更点を上に表示して確認を待ちます。完了にするか、差し戻してエージェントに続けさせることができます。開いている PR があれば、新しい変更はその PR にプッシュされます。
+- **無人運用：** ラベルやキーワードに合う課題はエージェントを起動せずにスキップし、モデルが失敗した実行は時間をおいて再試行します。
+- **分離：** 実行ごとに Git worktree を用意し、終わると自動で片付けます（agentd では `-workspace` を指定。デスクトップアプリでは有効になっています）。
 - **承認：** 慎重を要するツール呼び出しで一時停止し、どのクライアントからでも承認できます。
 - **AI ツール：** [MCP エンドポイント](docs/mcp.md)により、Claude Code や Codex などのアシスタントがワークスペース、エージェント、自動化を設定し、タスクを進められます。
+- **リモートアクセス：** plane 自体が [Tailscale](https://tailscale.com) や Headscale のネットワークに参加できます。モバイルアプリも同様で、どちらも Tailscale アプリは不要です（[ガイド](docs/plane.md)）。
 - **クライアント：**
   - **Web** のコントロールパネル。
   - Windows と macOS 向けの**デスクトップ**アプリ。すべてをローカルで動かし、トレイと自動起動に対応します。
   - Android、iOS、HarmonyOS 向けの**モバイル**アプリ。外出先でセッションを追い、diff を確認し、承認できます（[ガイド](docs/mobile.md)）。
-- **ストレージ：** SQLite、ファイルひとつ。
+- **ストレージ：** SQLite、ファイルひとつ。PostgreSQL も使えます（[`.env.example`](.env.example) を参照）。
 
 ## クイックスタート
 
@@ -86,7 +91,7 @@ cd tandemesh
 go run ./cmd/tandemesh-plane
 
 # 2. second terminal: register this machine as an execution host
-go run ./cmd/tandemesh-agentd -name dev-1 -runner acp -workdir ~/tandemesh-work
+go run ./cmd/tandemesh-agentd -name dev-1 -runner acp -workdir ~/tandemesh-work -workspace
 
 # 3. third terminal: web UI
 cd web && pnpm install && pnpm dev

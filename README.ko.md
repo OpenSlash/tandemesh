@@ -51,6 +51,7 @@ Claude Code, Codex, Gemini CLI 같은 코딩 에이전트에게 넘기고, 결�
   Gemini CLI, Cursor Agent, Qwen Code, OpenCode, DeepSeek 등이에요.
 - **결정은 사람이.** 위험한 도구 호출은 승인을 기다리고, 모든 실행이 기록돼요. Tandemesh는 초안 PR만 열고 병합은 하지 않아요.
 - **지금의 워크플로에 맞춰서.** 이슈, 댓글, webhook으로 실행을 시작하고, 에이전트 그룹이 함께 계획하고 작업하고 리뷰하게 할 수 있어요. 진행 상황은 데스크톱, 웹, 휴대폰에서 확인해요.
+- **에이전트와 직접 대화할 수도 있어요.** 컴퓨터에서든 휴대폰에서든 어느 머신의 대화나 터미널이든 열 수 있어요.
 
 ## 작동 방식
 
@@ -69,15 +70,22 @@ plane은 스케줄링과 기록을 맡고, 에이전트 코드를 실행하지 �
   Feishu Docs, Plane. 승인 카드와 알림은 Discord, Telegram, Microsoft Teams, DingTalk, WeCom으로도 보낼 수 있어요.
   다른 플랫폼은 별도 프로그램으로 연결해요([플러그인](docs/plugins.md)). [플랫폼](docs/integrations.md)을 참고하세요.
 - **에이전트:** 기본 제공 ACP 백엔드, 사용자 지정 ACP 명령, ACP Registry 브라우저, 관리형 설치(바이너리, `npx`, `uvx`).
+- **다이렉트:** 연결된 어느 머신에서든 에이전트와 대화하거나 터미널을 열고, 폴더의 파일과 Git 변경 사항을 옆에서 볼 수 있어요.
+  터미널은 분할하고 이름을 붙일 수 있고, 여러 대화와 터미널을 탭이나 목록으로 오갈 수 있어요([가이드](docs/machines.md#direct-conversations)).
 - **그룹:** 여러 에이전트가 하나의 작업을 함께 맡아요. 하나가 계획하고, 멤버가 작업하고, 다른 하나가 리뷰해서 되돌려 보내며, 원하는 단계에서는 사람이 확인해요.
-- **격리:** 실행마다 Git worktree를 하나씩 쓰고, 끝나면 자동으로 정리해요.
+- **검토:** 끝난 작업은 변경 사항을 맨 위에 보여 주며 확인을 기다려요. 완료로 표시하거나, 되돌려 보내 에이전트가 이어서 고치게 할 수 있어요.
+  열려 있는 PR이 있으면 새 변경 사항을 그 PR에 푸시해요.
+- **무인 실행:** 라벨이나 키워드에 맞는 작업 항목은 에이전트를 시작하지 않고 건너뛰고, 모델이 실패하면 나중에 자동으로 다시 시도해요.
+- **격리:** 실행마다 Git worktree를 하나씩 쓰고, 끝나면 자동으로 정리해요(agentd는 `-workspace`로 켜고, 데스크톱 앱에서는 켜져 있어요).
 - **승인:** 민감한 도구 호출에서 멈추고, 어느 클라이언트에서든 승인할 수 있어요.
 - **AI 도구:** [MCP 엔드포인트](docs/mcp.md)로 Claude Code, Codex 같은 어시스턴트가 워크스페이스, 에이전트, 자동화를 설정하고 작업을 진행할 수 있어요.
+- **원격 접속:** plane이 직접 [Tailscale](https://tailscale.com)이나 Headscale 네트워크에 참여할 수 있고, 모바일 앱도 마찬가지예요.
+  둘 다 Tailscale 앱이 필요 없어요([가이드](docs/plane.md)).
 - **클라이언트:**
   - **웹** 제어판.
   - Windows와 macOS용 **데스크톱** 앱. 모든 구성 요소를 로컬에서 실행하고, 트레이와 자동 시작을 지원해요.
   - Android, iOS, HarmonyOS용 **모바일** 앱. 이동 중에도 세션을 확인하고 diff를 리뷰하고 승인할 수 있어요([가이드](docs/mobile.md)).
-- **저장소:** SQLite, 파일 하나.
+- **저장소:** SQLite, 파일 하나. PostgreSQL도 쓸 수 있어요([`.env.example`](.env.example) 참고).
 
 ## 빠른 시작
 
@@ -92,7 +100,7 @@ cd tandemesh
 go run ./cmd/tandemesh-plane
 
 # 2. second terminal: register this machine as an execution host
-go run ./cmd/tandemesh-agentd -name dev-1 -runner acp -workdir ~/tandemesh-work
+go run ./cmd/tandemesh-agentd -name dev-1 -runner acp -workdir ~/tandemesh-work -workspace
 
 # 3. third terminal: web UI
 cd web && pnpm install && pnpm dev

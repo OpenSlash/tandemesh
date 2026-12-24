@@ -54,6 +54,8 @@ credentials stay on the machines you control.
   Tandemesh opens draft PRs. It never merges.
 - **Fits your workflow.** Trigger runs from issues, comments and webhooks; let a group of agents
   plan, work and review together; follow progress from desktop, web or phone.
+- **Or talk to an agent directly.** Open a chat or a terminal on any of your machines, from your desk
+  or your phone.
 
 ## How it works
 
@@ -75,18 +77,28 @@ daemon that owns the workspace, the agent process, Git and the filesystem.
   ([plugins](docs/plugins.md)). See [platforms](docs/integrations.md).
 - **Agents:** built-in ACP backends, custom ACP commands, an ACP Registry browser and managed
   installers (binary, `npx`, `uvx`).
+- **Direct:** chat with an agent or open a terminal on any connected machine, with the folder's files
+  and Git changes beside it. Split terminals, name them, and keep several open in tabs or a list
+  ([guide](docs/machines.md#direct-conversations)).
 - **Groups:** agents that share a task: one plans, members work, another reviews and sends work
   back, and a person confirms where you ask for it.
-- **Isolation:** one Git worktree per run, cleaned up automatically.
+- **Review:** finished work waits for you with its changes on top. Mark it done, or send it back and
+  the agent continues; if there is an open pull request, the new changes are pushed to it.
+- **Unattended runs:** skip work items by label or keyword before an agent starts, and try a run again
+  later when its model fails.
+- **Isolation:** one Git worktree per run, cleaned up automatically (`-workspace` on agentd; the
+  desktop app turns it on).
 - **Approvals:** pause on sensitive tool calls and approve from any client.
 - **AI tools:** an [MCP endpoint](docs/mcp.md) lets Claude Code, Codex and
   other assistants set up workspaces, agents and automations, and move tasks forward.
+- **Remote access:** the plane can join your [Tailscale](https://tailscale.com) or Headscale network
+  itself, and so can the mobile app; neither needs the Tailscale app ([guide](docs/plane.md)).
 - **Clients:**
   - **Web** control panel.
   - **Desktop** app for Windows and macOS that runs everything locally, with tray and autostart.
   - **Mobile** app for Android, iOS and HarmonyOS to follow sessions, review diffs and approve on
     the go ([guide](docs/mobile.md)).
-- **Storage:** SQLite, in one file.
+- **Storage:** SQLite, in one file; PostgreSQL if you prefer (see [`.env.example`](.env.example)).
 
 ## Quick start
 
@@ -101,7 +113,7 @@ cd tandemesh
 go run ./cmd/tandemesh-plane
 
 # 2. second terminal: register this machine as an execution host
-go run ./cmd/tandemesh-agentd -name dev-1 -runner acp -workdir ~/tandemesh-work
+go run ./cmd/tandemesh-agentd -name dev-1 -runner acp -workdir ~/tandemesh-work -workspace
 
 # 3. third terminal: web UI
 cd web && pnpm install && pnpm dev
