@@ -69,7 +69,7 @@ plane はスケジューリングと記録を担い、エージェントのコ�
 - **グループ：** 複数のエージェントでひとつのタスクを担当します。ひとりが計画し、メンバーが作業し、別のひとりがレビューして差し戻し、必要な場面では人が確認します。
 - **レビュー：** 終わった作業は変更点を上に表示して確認を待ちます。完了にするか、差し戻してエージェントに続けさせることができます。開いている PR があれば、新しい変更はその PR にプッシュされます。
 - **無人運用：** ラベルやキーワードに合う課題はエージェントを起動せずにスキップし、モデルが失敗した実行は時間をおいて再試行します。
-- **分離：** 実行ごとに Git worktree を用意し、終わると自動で片付けます（agentd では `-workspace` を指定。デスクトップアプリでは有効になっています）。
+- **分離：** 実行ごとに Git worktree を用意し、終わると自動で片付けます。
 - **承認：** 慎重を要するツール呼び出しで一時停止し、どのクライアントからでも承認できます。
 - **AI ツール：** [MCP エンドポイント](docs/mcp.md)により、Claude Code や Codex などのアシスタントがワークスペース、エージェント、自動化を設定し、タスクを進められます。
 - **リモートアクセス：** plane 自体が [Tailscale](https://tailscale.com) や Headscale のネットワークに参加できます。モバイルアプリも同様で、どちらも Tailscale アプリは不要です（[ガイド](docs/plane.md)）。
@@ -91,7 +91,7 @@ cd tandemesh
 go run ./cmd/tandemesh-plane
 
 # 2. second terminal: register this machine as an execution host
-go run ./cmd/tandemesh-agentd -name dev-1 -runner acp -workdir ~/tandemesh-work -workspace
+go run ./cmd/tandemesh-agentd -name dev-1 -runner acp -workdir ~/tandemesh-work
 
 # 3. third terminal: web UI
 cd web && pnpm install && pnpm dev
@@ -122,7 +122,7 @@ plane は `/api/v1/mcp` で [Model Context Protocol](https://modelcontextprotoco
 | `TANDEMESH_JOIN_TOKEN` | `dev-join-token`（ループバックのみ） | マシンの登録に使うトークン |
 | `TANDEMESH_MASTER_KEY` | 空（ループバックのみ） | 保存する認証情報を暗号化 |
 | `TANDEMESH_LOCAL_TOKEN` | 空 | ブラウザと API の通信に bearer トークンを要求 |
-| `TANDEMESH_WORKSPACE` | `off` | `on` で実行ごとに Git worktree を用意 |
+| `TANDEMESH_WORKSPACE` | `on` | 実行ごとに Git worktree を用意。`off` ではリポジトリ付きのタスクは失敗します |
 | `TANDEMESH_DATA_DIR` | `~/.tandemesh` | リポジトリのキャッシュと実行用ワークスペース |
 
 > **セキュリティ：** plane はループバックか、Tailscale のような信頼できるプライベートネットワークで動かし、インターネットに直接公開しないでください。ループバック以外で待ち受けるには `TANDEMESH_JOIN_TOKEN` と `TANDEMESH_MASTER_KEY` が必要です。各マシンには登録時に専用のトークンが発行されます。詳しくは[セキュリティ](docs/security.md)を参照してください。

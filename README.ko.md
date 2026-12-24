@@ -76,7 +76,7 @@ plane은 스케줄링과 기록을 맡고, 에이전트 코드를 실행하지 �
 - **검토:** 끝난 작업은 변경 사항을 맨 위에 보여 주며 확인을 기다려요. 완료로 표시하거나, 되돌려 보내 에이전트가 이어서 고치게 할 수 있어요.
   열려 있는 PR이 있으면 새 변경 사항을 그 PR에 푸시해요.
 - **무인 실행:** 라벨이나 키워드에 맞는 작업 항목은 에이전트를 시작하지 않고 건너뛰고, 모델이 실패하면 나중에 자동으로 다시 시도해요.
-- **격리:** 실행마다 Git worktree를 하나씩 쓰고, 끝나면 자동으로 정리해요(agentd는 `-workspace`로 켜고, 데스크톱 앱에서는 켜져 있어요).
+- **격리:** 실행마다 Git worktree를 하나씩 쓰고, 끝나면 자동으로 정리해요.
 - **승인:** 민감한 도구 호출에서 멈추고, 어느 클라이언트에서든 승인할 수 있어요.
 - **AI 도구:** [MCP 엔드포인트](docs/mcp.md)로 Claude Code, Codex 같은 어시스턴트가 워크스페이스, 에이전트, 자동화를 설정하고 작업을 진행할 수 있어요.
 - **원격 접속:** plane이 직접 [Tailscale](https://tailscale.com)이나 Headscale 네트워크에 참여할 수 있고, 모바일 앱도 마찬가지예요.
@@ -100,7 +100,7 @@ cd tandemesh
 go run ./cmd/tandemesh-plane
 
 # 2. second terminal: register this machine as an execution host
-go run ./cmd/tandemesh-agentd -name dev-1 -runner acp -workdir ~/tandemesh-work -workspace
+go run ./cmd/tandemesh-agentd -name dev-1 -runner acp -workdir ~/tandemesh-work
 
 # 3. third terminal: web UI
 cd web && pnpm install && pnpm dev
@@ -137,7 +137,7 @@ Claude Code, Codex 같은 어시스턴트가 나와 똑같은 권한으로 Tande
 | `TANDEMESH_JOIN_TOKEN` | `dev-join-token`(루프백 전용) | 머신 등록에 쓰는 토큰 |
 | `TANDEMESH_MASTER_KEY` | 비어 있음(루프백 전용) | 저장된 자격 증명 암호화 |
 | `TANDEMESH_LOCAL_TOKEN` | 비어 있음 | 브라우저와 API 요청에 bearer 토큰 요구 |
-| `TANDEMESH_WORKSPACE` | `off` | `on`이면 실행마다 Git worktree 준비 |
+| `TANDEMESH_WORKSPACE` | `on` | 실행마다 Git worktree 준비. `off`이면 저장소가 있는 작업은 실패 |
 | `TANDEMESH_DATA_DIR` | `~/.tandemesh` | 저장소 캐시와 실행 워크스페이스 |
 
 > **보안:** plane은 루프백이나 Tailscale 같은 신뢰할 수 있는 사설 네트워크에서 실행하고, 인터넷에 직접 노출하지 마세요.
