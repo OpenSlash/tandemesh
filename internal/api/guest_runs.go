@@ -73,10 +73,6 @@ func (s *Server) guestAgents(w http.ResponseWriter, r *http.Request) {
 // it goes on in the guest's own conversation, never in one of the owner's.
 func (s *Server) startGuestRun(w http.ResponseWriter, r *http.Request) {
 	ctx, guest := r.Context(), guestOf(r)
-	task := s.guestTaskByID(w, r)
-	if task == nil {
-		return
-	}
 	var req struct {
 		AgentID string `json:"agentId"`
 		Prompt  string `json:"prompt"`
@@ -110,6 +106,11 @@ func (s *Server) startGuestRun(w http.ResponseWriter, r *http.Request) {
 
 	s.guestMu.Lock()
 	defer s.guestMu.Unlock()
+	// Read under the lock, so that another guest's run on it is seen.
+	task := s.guestTaskByID(w, r)
+	if task == nil {
+		return
+	}
 	actor := domain.GuestActor(guest.ID)
 	active, err := s.store.ActiveRunsBy(ctx, actor)
 	if err != nil {

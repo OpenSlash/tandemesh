@@ -70,7 +70,7 @@ func (s *Store) ListAttention(ctx context.Context, workspaces []string) ([]*doma
 		WHERE q.status = 'pending' AND ` + inClause("s.workspace_id", workspaces, &args) + `
 	UNION ALL
 	SELECT 'failed', n.id, n.created_at_ms, n.workspace_id, COALESCE(r.id, ''), COALESCE(r.session_id, ''), COALESCE(r.automation_id, ''), n.title,
-			n.user_id, '', '', ''
+			CASE WHEN r.created_by LIKE 'guest:%' THEN r.created_by ELSE n.user_id END, '', '', ''
 		FROM notifications n LEFT JOIN runs r ON n.link = '/runs/' || r.id
 		WHERE n.type = 'run.failed' AND n.dedupe_key != '' AND n.read_at_ms = 0 AND ` + inClause("n.workspace_id", workspaces, &args) + `
 	UNION ALL

@@ -188,7 +188,7 @@ function AskAgent({ id, taskId, busy }: { id: string; taskId: string; busy: bool
         start.mutate()
       }}
     >
-      <Textarea rows={2} value={prompt} maxLength={8000} placeholder={t('shared.instructions')} aria-label={t('shared.instructions')} onChange={(e) => setPrompt(e.target.value)} />
+      <Textarea rows={2} value={prompt} disabled={start.isPending} maxLength={8000} placeholder={t('shared.instructions')} aria-label={t('shared.instructions')} onChange={(e) => setPrompt(e.target.value)} />
       <div className="mt-2 flex items-center gap-2">
         <Select className="w-48" value={agentId} onChange={setChosen}>
           {agents.map((agent) => <option key={agent.id} value={agent.id}>{agent.name}</option>)}

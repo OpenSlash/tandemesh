@@ -2,6 +2,7 @@ package api
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -117,27 +118,51 @@ func (s *Server) revokeGuest(w http.ResponseWriter, r *http.Request) {
 	if !s.requireGuestManager(w, r, workspaceID) {
 		return
 	}
-	err := s.store.RevokeGuest(r.Context(), workspaceID, id, time.Now())
-	if errors.Is(err, store.ErrNotFound) {
+	ended := s.store.RevokeGuest(r.Context(), workspaceID, id, time.Now())
+	if ended != nil && !errors.Is(ended, store.ErrNotFound) {
+		writeErr(w, http.StatusInternalServerError, "E_DB", ended.Error())
+		return
+	}
+	if ended == nil {
+		s.auditGuest(r, &domain.Guest{ID: id, WorkspaceID: workspaceID}, s.actingUser(r), "guest.revoke")
+	}
+	// Also for a guest who was removed before: a run may have failed to stop then.
+	stopped, err := s.stopGuestRuns(r, workspaceID, id)
+	if err != nil {
+		s.log.Warn("stop the guest's runs", "guest", id, "err", err)
+		writeErr(w, http.StatusInternalServerError, "E_GUEST_RUNS", "the access has ended, but an agent the guest started could not be stopped; try again")
+		return
+	}
+	if ended != nil && stopped == 0 {
 		writeErr(w, http.StatusNotFound, "E_NOT_FOUND", "guest not found")
 		return
 	}
-	if err != nil {
-		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
-		return
-	}
-	s.auditGuest(r, &domain.Guest{ID: id, WorkspaceID: workspaceID}, s.actingUser(r), "guest.revoke")
-	// The access is gone already; one that fails to stop must not say otherwise.
-	runs, err := s.store.ActiveRunsBy(r.Context(), domain.GuestActor(id))
-	if err != nil {
-		s.log.Warn("list the guest's runs", "guest", id, "err", err)
-	}
-	for _, run := range runs {
-		if _, err := s.cancelRunNow(r.Context(), run, s.actingUser(r)); err != nil {
-			s.log.Warn("stop the guest's run", "run", run, "err", err)
-		}
-	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// stopGuestRuns cancels what a guest of the workspace still has running.
+func (s *Server) stopGuestRuns(r *http.Request, workspaceID, id string) (int, error) {
+	ids, err := s.store.ActiveRunsBy(r.Context(), domain.GuestActor(id))
+	if err != nil {
+		return 0, err
+	}
+	stopped := 0
+	var failed error
+	for _, runID := range ids {
+		run, err := s.store.GetRun(r.Context(), runID)
+		if err == nil && (run == nil || run.WorkspaceID != workspaceID) {
+			continue
+		}
+		if err == nil {
+			_, err = s.cancelRunNow(r.Context(), runID, s.actingUser(r))
+		}
+		if err != nil {
+			failed = errors.Join(failed, fmt.Errorf("run %s: %w", runID, err))
+			continue
+		}
+		stopped++
+	}
+	return stopped, failed
 }
 
 func (s *Server) auditGuest(r *http.Request, guest *domain.Guest, actor, action string) {

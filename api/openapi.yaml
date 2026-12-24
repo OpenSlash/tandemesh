@@ -1385,7 +1385,9 @@ paths:
   /api/v1/workspaces/{id}/guests/{guest}:
     delete:
       summary: Withdraw an invitation or end a guest's access at once (admins)
-      description: The guest's queued and running runs are cancelled.
+      description: >-
+        The guest's queued and running runs are cancelled. When one could not
+        be stopped the answer is an error, and asking again tries it again.
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
         - { name: guest, in: path, required: true, schema: { type: string } }

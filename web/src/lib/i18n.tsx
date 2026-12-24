@@ -38,7 +38,7 @@ function format(lang: Lang, key: string, vars?: Record<string, string | number>)
   let value = pick(lang, key, vars).replaceAll('{brand}', PRODUCT_NAME)
   if (vars) {
     for (const [name, replacement] of Object.entries(vars)) {
-      value = value.replaceAll(`{${name}}`, String(replacement))
+      value = value.replaceAll(`{${name}}`, () => String(replacement)) // a name may hold "$&"
     }
   }
   return value

@@ -182,3 +182,55 @@ func TestGuestNeedsARepository(t *testing.T) {
 		t.Fatalf("start: %d %s", code, body)
 	}
 }
+
+func TestGuestStopsTheirRunAfterItsAgentIsDeleted(t *testing.T) {
+	f := newGuestFixture(t, "desk")
+	_, token, task := f.collaborator()
+	run, code, body := f.start(token, task.ID, "ag_dev")
+	if run == nil {
+		t.Fatalf("start: %d %s", code, body)
+	}
+	if code, body := f.do("desk", "DELETE", "/api/v1/agents/ag_dev", nil); code >= 300 {
+		t.Fatalf("delete: %d %s", code, body)
+	}
+	if code, body := f.do(token, "POST", "/api/v1/guest/runs/"+run.ID+"/cancel", nil); code != 200 {
+		t.Fatalf("stop: %d %s", code, body)
+	}
+}
+
+func TestRemovingAGuestAgainStopsWhatWasLeft(t *testing.T) {
+	f := newGuestFixture(t, "desk")
+	guest, token, task := f.collaborator()
+	run, code, body := f.start(token, task.ID, "ag_dev")
+	if run == nil {
+		t.Fatalf("start: %d %s", code, body)
+	}
+	// As when stopping the run failed the first time.
+	if err := f.st.RevokeGuest(t.Context(), "ws_default", guest, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []int{http.StatusNoContent, http.StatusNotFound} {
+		if code, body := f.do("desk", "DELETE", "/api/v1/workspaces/ws_default/guests/"+guest, nil); code != want {
+			t.Fatalf("remove = %d %s, want %d", code, body, want)
+		}
+	}
+	if got, err := f.st.GetRun(t.Context(), run.ID); err != nil || got.Status != domain.RunCancelled {
+		t.Fatalf("run = %+v, %v", got, err)
+	}
+}
+
+func TestFailedGuestRunNamesTheGuest(t *testing.T) {
+	f := newGuestFixture(t, "desk")
+	_, token, task := f.collaborator()
+	run, code, body := f.start(token, task.ID, "ag_dev")
+	if run == nil {
+		t.Fatalf("start: %d %s", code, body)
+	}
+	if _, err := f.st.UpdateStatus(t.Context(), run.ID, domain.RunQueued, domain.RunFailed, "E_X", "broken"); err != nil {
+		t.Fatal(err)
+	}
+	f.srv.notifyRunFailed(t.Context(), run, "broken")
+	if code, body := f.do("desk", "GET", "/api/v1/attention?workspace=ws_default&mine=1", nil); code != 200 || !strings.Contains(body, `"guestName":"Robin"`) || strings.Contains(body, `"guest:`) {
+		t.Fatalf("attention: %d %s", code, body)
+	}
+}

@@ -329,13 +329,15 @@ func (s *Server) guestSeesRun(ctx context.Context, guest *domain.Guest, run *dom
 	if run.AgentID == "" {
 		return "", true, nil
 	}
+	mine := run.CreatedBy == domain.GuestActor(guest.ID)
 	agent, err := s.store.GetAgent(ctx, run.AgentID)
 	if err != nil {
 		return "", false, err
 	}
 	if agent == nil {
-		// The agent was deleted, so nothing says whether it was the assistant.
-		return "", false, nil
+		// The agent was deleted, so nothing says whether it was the assistant;
+		// guests never start that one.
+		return "", mine, nil
 	}
 	return agent.Name, agent.Role != assistant.Role, nil
 }
