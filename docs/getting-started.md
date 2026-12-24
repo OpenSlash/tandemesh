@@ -276,8 +276,11 @@ turn it on, and applies to tasks started afterwards. An isolated agent:
 The first isolated task on a machine downloads the sandbox,
 [sandbox-runtime](https://github.com/anthropics/sandbox-runtime), from npm.
 
-It needs a Mac with Node.js 22.12 or later and Codex set up with an API key in its own settings on that machine; signing in to Codex with
-a ChatGPT account does not work in it yet. The settings page lists which machines are ready. A
+It needs a Mac with Node.js 22.12 or later and Codex signed in on that machine, with a ChatGPT
+account or an API key. The login stays outside the sandbox: agentd adds it to the agent's model
+requests, and to nothing else. A key set only in the agent's environment variables in Tandemesh is
+not enough, and neither is a ChatGPT login that Codex keeps in the system keychain. The agent gets
+your Codex model settings, global `AGENTS.md` and skills, but not your MCP servers or hooks. The settings page lists which machines are ready. A
 task that cannot be isolated fails and says why; it never runs without the sandbox instead.
 
 Know the limits before you rely on it:
@@ -285,8 +288,9 @@ Know the limits before you rely on it:
 - It is new, and may change, fail or have gaps. Do not count on it against people you do not trust.
 - Tasks for other agents fail while it is on. The assistant, Direct conversations and terminals are
   not isolated.
-- The agent still holds its model key, the environment variables set for it and the task's code, and
-  can send them to any site it may reach.
+- The agent never gets your Codex login, but commands it runs can use your model quota. It holds the
+  environment variables set for it and the task's code, and can send them to its model and any site
+  it may reach.
 - It does not ask before running commands, and has no MCP tools. In a repository it does not get
   ignored files such as `.env`; in a workspace folder it reads everything there.
 - If you change the task's worktree while the agent works, its result is not merged: the task fails and

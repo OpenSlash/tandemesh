@@ -41,6 +41,9 @@ type Rules struct {
 	NoWrite []string
 	// Domains lists the sites it may reach, as "host" or "host:port".
 	Domains []string
+	// RelayHost is a made-up site whose plain HTTP requests go to a program
+	// outside, listening on the socket RelaySocket.
+	RelayHost, RelaySocket string
 }
 
 // Tool is an installed sandbox.
@@ -180,12 +183,17 @@ func (t *Tool) Wrap(rules Rules, settings string, command []string) ([]string, e
 		}
 	}
 	list := func(items []string) []string { return append([]string{}, items...) } // [] in JSON, never null
+	network := map[string]any{
+		"allowedDomains":    list(rules.Domains),
+		"deniedDomains":     []string{},
+		"allowLocalBinding": false,
+	}
+	if rules.RelayHost != "" {
+		network["allowedDomains"] = append(list(rules.Domains), rules.RelayHost)
+		network["mitmProxy"] = map[string]any{"socketPath": rules.RelaySocket, "domains": []string{rules.RelayHost}}
+	}
 	raw, err := json.Marshal(map[string]any{
-		"network": map[string]any{
-			"allowedDomains":    list(rules.Domains),
-			"deniedDomains":     []string{},
-			"allowLocalBinding": false,
-		},
+		"network": network,
 		"filesystem": map[string]any{
 			"denyRead":   denied,
 			"allowRead":  append(list(write), read...),
@@ -285,4 +293,26 @@ func WriteInside(dir, name string, data []byte) error {
 		return err
 	}
 	return root.WriteFile(name, data, 0o600)
+}
+
+// LinkInside replaces a folder a sandboxed program can change with one of
+// links, by name, to folders outside. The rules must let it read those.
+func LinkInside(dir, name string, links map[string]string) error {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	if err := root.RemoveAll(name); err != nil {
+		return err
+	}
+	if err := root.MkdirAll(name, 0o700); err != nil {
+		return err
+	}
+	for link, target := range links {
+		if err := root.Symlink(target, filepath.Join(name, link)); err != nil {
+			return err
+		}
+	}
+	return nil
 }

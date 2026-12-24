@@ -1,10 +1,10 @@
 package agent
 
 import (
-	"encoding/json"
+	"context"
 	"errors"
 	"fmt"
-	"net"
+	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
@@ -37,9 +37,6 @@ func (i *Isolation) print() string {
 	return fmt.Sprintf("%s %s %q", i.Home, i.Copy, i.Rules)
 }
 
-// modelKeyEnv carries the model's key to an isolated Codex.
-const modelKeyEnv = "ISOLATED_MODEL_KEY"
-
 // CanIsolate says why a backend cannot run isolated here, or nil. Each agent
 // needs its own way in: where its settings and its key are, and how to turn
 // off a sandbox of its own, which cannot run inside another.
@@ -53,49 +50,64 @@ func CanIsolate(id string, spec ACPBackendSpec) error {
 	if _, _, err := adapterFiles(spec.Command); err != nil {
 		return err
 	}
-	_, err := codexAccount(nil)
+	_, err := codexAccount(nil, nil)
 	return err
 }
 
-// command returns how to start the backend inside the walls.
-func (i *Isolation) command(backend, command string, args []string, spec Spec) (argv, env []string, err error) {
+// command returns how to start the backend inside the walls. stop ends what
+// serves it from outside, once the backend has ended.
+func (i *Isolation) command(backend, command string, args []string, spec Spec) (argv, env []string, stop func(), err error) {
+	fail := func(err error) ([]string, []string, func(), error) { return nil, nil, nil, err }
 	if !strings.EqualFold(backend, "codex") {
-		return nil, nil, errors.New("only Codex can run isolated so far")
+		return fail(errors.New("only Codex can run isolated so far"))
 	}
 	script, modules, err := adapterFiles(command)
 	if err != nil {
-		return nil, nil, err
+		return fail(err)
 	}
 	node, err := sandbox.Node()
 	if err != nil {
-		return nil, nil, err
+		return fail(err)
 	}
-	account, err := codexAccount(spec.Env)
+	// The Codex that comes with the adapter: the user may have no other.
+	account, err := codexAccount(spec.Env, renewCodexLogin(node, filepath.Join(modules, "@openai", "codex", "bin", "codex.js")))
 	if err != nil {
-		return nil, nil, err
+		return fail(err)
 	}
-	codexHome := filepath.Join(i.Home, ".codex")
-	if err := account.write(codexHome, spec.Model, spec.Reasoning); err != nil {
-		return nil, nil, fmt.Errorf("write the isolated Codex settings: %w", err)
+	if err := account.write(i.Home, spec.Model, spec.Reasoning); err != nil {
+		return fail(fmt.Errorf("write the isolated Codex settings: %w", err))
+	}
+	skills, err := lendSkills(i.Home)
+	if err != nil {
+		return fail(fmt.Errorf("lend the user's skills: %w", err))
 	}
 
 	rules := i.Rules
-	rules.Read = append(slices.Clone(rules.Read), modules, filepath.Dir(filepath.Dir(node)))
-	rules.Domains = append(slices.Clone(rules.Domains), account.site)
+	rules.Read = append(append(slices.Clone(rules.Read), modules, filepath.Dir(filepath.Dir(node))), skills...)
 	env = sandbox.Environ()
 	for key, value := range spec.Env {
-		env = append(env, key+"="+value)
+		if !slices.Contains(account.secrets, key) {
+			env = append(env, key+"="+value)
+		}
 	}
-	env = append(env, account.env...)
+	socket, stop, err := account.model.relay()
+	if err != nil {
+		return fail(fmt.Errorf("open the way to the model: %w", err))
+	}
+	rules.RelayHost, rules.RelaySocket = relayHost, socket
 	// Set inside the walls: the sandbox itself keeps the user's home.
-	inner := []string{"/usr/bin/env", "HOME=" + i.Home, "TMPDIR=" + i.Tmp, "CODEX_HOME=" + codexHome,
+	inner := []string{"/usr/bin/env", "HOME=" + i.Home, "TMPDIR=" + i.Tmp, "CODEX_HOME=" + filepath.Join(i.Home, ".codex"),
 		// The system's certificate service is out of reach inside.
 		"CODEX_CA_CERTIFICATE=/etc/ssl/cert.pem",
 		// Codex's own sandbox cannot start inside this one.
 		"INITIAL_AGENT_MODE=agent-full-access",
 		"NO_BROWSER=1", node, script}
 	argv, err = i.Tool.Wrap(rules, i.Settings, append(inner, args...))
-	return argv, env, err
+	if err != nil {
+		stop()
+		return fail(err)
+	}
+	return argv, env, stop, nil
 }
 
 // adapterFiles finds an npm-installed launcher's script and the
@@ -115,92 +127,138 @@ func adapterFiles(command string) (script, modules string, err error) {
 	return path, before + "/node_modules", nil
 }
 
-// account is how Codex reaches its model.
+// account is the user's Codex, as an isolated one gets it.
 type account struct {
 	config map[string]any
-	site   string
-	env    []string
+	model  *model
+	// secrets name the environment variables that sign in; they stay out.
+	secrets []string
 }
 
-// codexAccount reads the user's Codex settings and takes only the model and
-// its provider: not their MCP servers, hooks or plugins.
-func codexAccount(agentEnv map[string]string) (*account, error) {
+// kept are the settings an isolated Codex shares with the user's. Others may
+// hold secrets, or name programs and folders that are out of reach.
+var kept = []string{
+	"model", "model_reasoning_effort", "model_reasoning_summary", "model_verbosity",
+	"model_context_window", "model_auto_compact_token_limit", "model_supports_reasoning_summaries",
+	"review_model", "service_tier", "personality", "developer_instructions", "web_search", "features",
+	"tool_output_token_limit", "project_doc_max_bytes", "project_doc_fallback_filenames",
+}
+
+// codexAccount reads the user's Codex settings and login, whichever way they
+// signed in. renew renews a ChatGPT login.
+func codexAccount(agentEnv map[string]string, renew func(context.Context) error) (*account, error) {
 	getenv := func(name string) string {
 		if value, ok := agentEnv[name]; ok {
 			return value
 		}
 		return os.Getenv(name)
 	}
+	var all map[string]any
 	var user struct {
-		Model     string                    `toml:"model"`
-		Reasoning string                    `toml:"model_reasoning_effort"`
-		Provider  string                    `toml:"model_provider"`
-		Providers map[string]map[string]any `toml:"model_providers"`
+		Provider  string `toml:"model_provider"`
+		BaseURL   string `toml:"openai_base_url"`
+		Providers map[string]struct {
+			Name       string            `toml:"name"`
+			BaseURL    string            `toml:"base_url"`
+			WireAPI    string            `toml:"wire_api"`
+			Token      string            `toml:"experimental_bearer_token"`
+			EnvKey     string            `toml:"env_key"`
+			Login      bool              `toml:"requires_openai_auth"`
+			Query      map[string]string `toml:"query_params"`
+			Headers    map[string]string `toml:"http_headers"`
+			EnvHeaders map[string]string `toml:"env_http_headers"`
+		} `toml:"model_providers"`
 	}
-	if _, err := toml.Decode(codexConfig(), &user); err != nil {
+	text := codexConfig()
+	if _, err := toml.Decode(text, &user); err != nil {
 		return nil, fmt.Errorf("read the Codex settings: %w", err)
 	}
-	provider := map[string]any{"name": "OpenAI", "base_url": "https://api.openai.com/v1", "wire_api": "responses", "requires_openai_auth": true}
-	if user.Provider != "" && user.Provider != "openai" {
-		provider = user.Providers[user.Provider]
-		if provider == nil {
-			return nil, fmt.Errorf("isolation cannot use the Codex provider %q: its settings are not in config.toml", user.Provider)
-		}
+	if _, err := toml.Decode(text, &all); err != nil {
+		return nil, fmt.Errorf("read the Codex settings: %w", err)
 	}
-	text := func(name string) string { value, _ := provider[name].(string); return value }
-
-	key := text("experimental_bearer_token")
-	if name := text("env_key"); key == "" && name != "" {
-		key = getenv(name)
-	}
-	if login, _ := provider["requires_openai_auth"].(bool); key == "" && login {
-		if key = getenv("OPENAI_API_KEY"); key == "" {
-			key = codexAPIKey()
-		}
-	}
-	if key == "" {
-		return nil, errors.New("isolation needs Codex set up with an API key; signing in with a ChatGPT account does not work in it yet")
-	}
-	base, err := url.Parse(text("base_url"))
-	if err != nil || base.Hostname() == "" {
-		return nil, errors.New("the Codex provider has no usable base_url")
-	}
-	if ip := net.ParseIP(base.Hostname()); base.Hostname() == "localhost" || (ip != nil && ip.IsLoopback()) {
-		return nil, errors.New("the model runs on this computer, which isolated runs cannot reach")
-	}
-	port := base.Port()
-	if port == "" {
-		port = map[string]string{"http": "80"}[base.Scheme]
-		if port == "" {
-			port = "443"
-		}
+	provider, known := user.Providers[user.Provider]
+	openai := user.Provider == "" || user.Provider == "openai"
+	if openai {
+		provider.Name, provider.BaseURL, provider.WireAPI, provider.Login = "OpenAI", user.BaseURL, "responses", true
+	} else if !known {
+		return nil, fmt.Errorf("isolation cannot use the Codex provider %q: its settings are not in config.toml", user.Provider)
 	}
 
-	out := &account{site: base.Hostname() + ":" + port, env: []string{modelKeyEnv + "=" + key}}
-	kept := map[string]any{"env_key": modelKeyEnv}
-	for _, name := range []string{"name", "base_url", "wire_api", "query_params", "http_headers", "env_http_headers"} {
-		if value, ok := provider[name]; ok {
-			kept[name] = value
+	out := &account{config: map[string]any{}, secrets: []string{"OPENAI_API_KEY", "CODEX_API_KEY", "CODEX_ACCESS_TOKEN"}}
+	headers := http.Header{}
+	for name, value := range provider.Headers {
+		headers.Set(name, value)
+	}
+	for name, variable := range provider.EnvHeaders {
+		out.secrets = append(out.secrets, variable)
+		if value := getenv(variable); value != "" {
+			headers.Set(name, value)
 		}
 	}
-	if headers, ok := provider["env_http_headers"].(map[string]any); ok {
-		for _, name := range headers {
-			if name, ok := name.(string); ok && getenv(name) != "" {
-				out.env = append(out.env, name+"="+getenv(name))
+	key := provider.Token
+	if provider.EnvKey != "" {
+		out.secrets = append(out.secrets, provider.EnvKey)
+		if key == "" {
+			if key = getenv(provider.EnvKey); key == "" {
+				return nil, fmt.Errorf("the Codex provider needs %s, which is not set for agentd", provider.EnvKey)
 			}
 		}
 	}
-	out.config = map[string]any{"model_provider": "isolated", "model_providers": map[string]any{"isolated": kept}}
-	if user.Model != "" {
-		out.config["model"] = user.Model
+	base := provider.BaseURL
+	login := func(context.Context) (http.Header, error) { return headers, nil }
+	if key == "" && provider.Login {
+		auth := readCodexAuth()
+		chatgpt := auth.Tokens.Access != "" && (auth.Key == "" || auth.Mode == "chatgpt")
+		switch key = getenv("OPENAI_API_KEY"); {
+		case chatgpt:
+			key = ""
+			if base == "" {
+				base = "https://chatgpt.com/backend-api/codex"
+			}
+			session := &chatgptLogin{renew: renew}
+			login = func(ctx context.Context) (http.Header, error) {
+				signed, err := session.headers(ctx)
+				for name, values := range headers {
+					if err == nil {
+						signed[name] = values
+					}
+				}
+				return signed, err
+			}
+		case auth.Key != "":
+			key = auth.Key
+		case key == "":
+			return nil, errors.New("sign in to Codex on this machine first: run codex login")
+		}
 	}
-	if user.Reasoning != "" {
-		out.config["model_reasoning_effort"] = user.Reasoning
+	if base == "" && openai {
+		base = "https://api.openai.com/v1"
 	}
+	if key != "" {
+		headers.Set("Authorization", "Bearer "+key)
+	}
+	site, err := url.Parse(base)
+	if err != nil || site.Hostname() == "" || (site.Scheme != "https" && site.Scheme != "http") {
+		return nil, errors.New("the Codex provider has no usable base_url")
+	}
+	out.model = &model{base: site, query: provider.Query, login: login}
+
+	for _, name := range kept {
+		if value, ok := all[name]; ok {
+			out.config[name] = value
+		}
+	}
+	inner := map[string]any{"name": provider.Name, "base_url": "http://" + relayHost}
+	if provider.WireAPI != "" {
+		inner["wire_api"] = provider.WireAPI
+	}
+	out.config["model_provider"] = "isolated"
+	out.config["model_providers"] = map[string]any{"isolated": inner}
 	return out, nil
 }
 
-func (a *account) write(codexHome, model, reasoning string) error {
+// write puts the settings and the user's own instructions in home.
+func (a *account) write(home, model, reasoning string) error {
 	if model != "" {
 		a.config["model"] = model
 	}
@@ -211,18 +269,43 @@ func (a *account) write(codexHome, model, reasoning string) error {
 	if err != nil {
 		return err
 	}
-	return sandbox.WriteInside(filepath.Dir(codexHome), ".codex/config.toml", raw)
+	if err := sandbox.WriteInside(home, ".codex/config.toml", raw); err != nil {
+		return err
+	}
+	// Written even when the user has none: the agent may have left its own.
+	raw, _ = os.ReadFile(filepath.Join(codexDir(), "AGENTS.md"))
+	return sandbox.WriteInside(home, ".codex/AGENTS.md", raw)
 }
 
-// codexAPIKey returns the key `codex login --with-api-key` saved.
-func codexAPIKey() string {
-	raw, err := os.ReadFile(filepath.Join(codexDir(), "auth.json"))
+// lendSkills links the user's Codex skills into home and returns the folders
+// they are in, for the agent to read.
+func lendSkills(home string) ([]string, error) {
+	user, err := os.UserHomeDir()
 	if err != nil {
-		return ""
+		return nil, err
 	}
-	var auth struct {
-		Key string `json:"OPENAI_API_KEY"`
+	if user, err = filepath.EvalSymlinks(user); err != nil {
+		return nil, err
 	}
-	_ = json.Unmarshal(raw, &auth) // unreadable counts as no key
-	return auth.Key
+	var folders []string
+	for inside, dir := range map[string]string{
+		".codex/skills":  filepath.Join(codexDir(), "skills"),
+		".agents/skills": filepath.Join(user, ".agents", "skills"),
+	} {
+		found, _ := filepath.Glob(filepath.Join(dir, "*", "SKILL.md")) // the pattern is valid
+		links := map[string]string{}
+		for _, file := range found {
+			folder, err := filepath.EvalSymlinks(filepath.Dir(file))
+			// A folder the home is in would open all of it.
+			if err != nil || strings.HasPrefix(user+"/", strings.TrimSuffix(folder, "/")+"/") {
+				continue
+			}
+			links[filepath.Base(filepath.Dir(file))] = folder
+			folders = append(folders, folder)
+		}
+		if err := sandbox.LinkInside(home, inside, links); err != nil {
+			return nil, err
+		}
+	}
+	return folders, nil
 }
