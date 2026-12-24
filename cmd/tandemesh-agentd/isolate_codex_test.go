@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -102,7 +103,12 @@ func TestIsolatedCodexWorks(t *testing.T) {
 	if err := os.WriteFile(outside, []byte("canary"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	srv := scriptedModel(t, "echo made > made.txt; git add -A; git -c user.name=A -c user.email=a@example.com commit -qm made; cat "+outside+" > seen.txt; env > env.txt; true")
+	command := "echo made > made.txt; git add -A; git -c user.name=A -c user.email=a@example.com commit -qm made; cat " + outside + " > seen.txt; env > env.txt; true"
+	if runtime.GOOS == "windows" { // where Codex has PowerShell run it
+		command = "Set-Content made.txt made; git add -A; git -c user.name=A -c user.email=a@example.com commit -qm made; New-Item seen.txt | Out-Null; Get-Content '" +
+			outside + "' | Set-Content seen.txt; cmd /c set | Set-Content env.txt"
+	}
+	srv := scriptedModel(t, command)
 	codexHome := t.TempDir()
 	config := "model = \"test-model\"\nmodel_provider = \"p\"\n[model_providers.p]\nname = \"p\"\nwire_api = \"responses\"\nexperimental_bearer_token = \"test-key\"\nbase_url = \"" + srv.URL + "/v1\"\n"
 	if err := os.WriteFile(filepath.Join(codexHome, "config.toml"), []byte(config), 0o600); err != nil {
@@ -137,7 +143,7 @@ func TestIsolatedCodexWorks(t *testing.T) {
 		}
 		return string(raw)
 	}
-	if got := read("made.txt"); got != "made\n" {
+	if got := strings.TrimSpace(read("made.txt")); got != "made" {
 		t.Errorf("made.txt = %q", got)
 	}
 	if got := read("seen.txt"); got != "" {

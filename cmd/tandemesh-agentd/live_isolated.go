@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -110,7 +111,10 @@ func isolateLive(ctx context.Context, raw string, cfg *live.Config, log *slog.Lo
 		return nil, err
 	}
 	b.stop = stop
-	cfg.Command, cfg.Args, cfg.Env = "/usr/bin/env", append(unsetOthers(inside), argv...), inside
+	cfg.Command, cfg.Args, cfg.Env = argv[0], argv[1:], inside
+	if runtime.GOOS != "windows" { // where the sandbox passes none of them on
+		cfg.Command, cfg.Args = "/usr/bin/env", append(unsetOthers(inside), argv...)
+	}
 	cfg.WorkingDir = filepath.Join(b.walls.box.Work, rel)
 	if b.repo {
 		cfg.BeforeTurn, cfg.AfterTurn = b.beforeTurn, b.afterTurn

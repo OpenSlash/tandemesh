@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -36,6 +37,10 @@ var npmFiles embed.FS
 type Rules struct {
 	// Dir is where the program starts; empty for where the sandbox does.
 	Dir string
+	// Env is set for the program, not for the sandbox itself.
+	Env []string
+	// Input is set for a program that reads its standard input.
+	Input bool
 	// Write lists folders it may read and change.
 	Write []string
 	// Read lists files and folders it may only read.
@@ -62,15 +67,19 @@ func Supported() error {
 		if err := linuxWalls(); err != nil {
 			return err
 		}
+	case "windows":
+		if err := windowsWalls(); err != nil {
+			return err
+		}
 	default:
-		return errors.New("isolation works only on macOS and Linux so far")
+		return errors.New("isolation works only on macOS, Linux and Windows")
 	}
 	_, err := Node()
 	return err
 }
 
-// GuardsPatterns reports whether NoWrite may hold patterns. On Linux the
-// walls are mounts, which cover only paths that exist when they go up.
+// GuardsPatterns reports whether NoWrite may hold patterns. On Linux and
+// Windows the walls cover only paths that exist when they go up.
 func GuardsPatterns() bool { return runtime.GOOS == "darwin" }
 
 // linuxWalls says why Linux cannot put up the walls, or nil. sandbox-runtime
@@ -137,6 +146,10 @@ func Install(ctx context.Context, root string) (*Tool, error) {
 	if err := Supported(); err != nil {
 		return nil, err
 	}
+	return install(ctx, root)
+}
+
+func install(ctx context.Context, root string) (*Tool, error) {
 	node, err := Node()
 	if err != nil {
 		return nil, err
@@ -191,6 +204,11 @@ func lastLines(text string, n int) string {
 
 // denied is the user's side of the computer.
 var denied = sync.OnceValue(func() []string {
+	if runtime.GOOS == "windows" {
+		// The program runs as an account of its own, which other people's
+		// folders are closed to.
+		return nil
+	}
 	if runtime.GOOS != "linux" {
 		return []string{"/Users", "/Volumes", "/private/tmp", "/private/var/folders"}
 	}
@@ -231,6 +249,13 @@ func (t *Tool) Wrap(rules Rules, settings string, command []string) (argv []stri
 		return nil, nil, err
 	}
 	argv, clean = []string{t.node, t.cli, "--settings", settings, "--"}, func() {}
+	if runtime.GOOS == "windows" {
+		if read, err = openFolders(write, read); err != nil {
+			return nil, nil, err
+		}
+	} else if len(rules.Env) > 0 {
+		command = append(append([]string{"/usr/bin/env"}, rules.Env...), command...)
+	}
 	if runtime.GOOS == "linux" {
 		// The program is started by a helper of the sandbox's, from inside.
 		helper, err := realPaths([]string{filepath.Join(filepath.Dir(filepath.Dir(t.cli)), "vendor", "seccomp")})
@@ -279,7 +304,7 @@ func (t *Tool) Wrap(rules Rules, settings string, command []string) (argv []stri
 	raw, err := json.Marshal(map[string]any{
 		"network": network,
 		"filesystem": map[string]any{
-			"denyRead":   denied(),
+			"denyRead":   list(denied()),
 			"allowRead":  append(list(write), read...),
 			"allowWrite": list(write),
 			"denyWrite":  list(rules.NoWrite),
@@ -290,6 +315,9 @@ func (t *Tool) Wrap(rules Rules, settings string, command []string) (argv []stri
 	}
 	if err := os.WriteFile(settings, raw, 0o600); err != nil {
 		return nil, nil, fmt.Errorf("write sandbox settings: %w", err)
+	}
+	if runtime.GOOS == "windows" {
+		return t.launch(rules, settings, command)
 	}
 	if runtime.GOOS != "linux" || rules.Dir == "" {
 		return append(argv, command...), clean, nil
@@ -302,6 +330,35 @@ func (t *Tool) Wrap(rules Rules, settings string, command []string) (argv []stri
 
 func startIn(dir string, command []string) []string {
 	return append([]string{"/bin/sh", "-c", `cd "$1" && shift && exec "$@"`, "sh", dir}, command...)
+}
+
+// Shell is the command that runs a script in a POSIX shell.
+func Shell(script string) ([]string, error) {
+	if runtime.GOOS != "windows" {
+		return []string{"/bin/sh", "-c", script}, nil
+	}
+	sh, err := gitShell()
+	return []string{sh, "-c", script}, err
+}
+
+// copyInside copies a folder's plain files into root.
+func copyInside(root *os.Root, name, from string) error {
+	return fs.WalkDir(os.DirFS(from), ".", func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if entry.IsDir() {
+			return root.MkdirAll(filepath.Join(name, path), 0o700)
+		}
+		if !entry.Type().IsRegular() {
+			return nil
+		}
+		data, err := os.ReadFile(filepath.Join(from, path))
+		if err != nil {
+			return err
+		}
+		return root.WriteFile(filepath.Join(name, path), data, 0o600)
+	})
 }
 
 // realPaths resolves links: the walls compare real paths.
@@ -324,7 +381,13 @@ func within(path, dir string) bool {
 	if real, err := filepath.EvalSymlinks(filepath.Dir(path)); err == nil {
 		path = filepath.Join(real, filepath.Base(path))
 	}
-	return path == dir || strings.HasPrefix(path, strings.TrimSuffix(dir, "/")+"/")
+	return inside(path, dir)
+}
+
+// inside reports whether path is dir or in it.
+func inside(path, dir string) bool {
+	rel, err := filepath.Rel(dir, path)
+	return err == nil && filepath.IsLocal(rel)
 }
 
 // Environ is the little of agentd's environment a sandboxed program gets.
@@ -338,7 +401,7 @@ func Environ() []string {
 		case "LANG", "TERM", "TZ", "USER", "LOGNAME", "SHELL", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY":
 			env = append(env, kv)
 		default:
-			if strings.HasPrefix(name, "LC_") {
+			if strings.HasPrefix(name, "LC_") || slices.Contains(systemEnv, strings.ToUpper(name)) {
 				env = append(env, kv)
 			}
 		}
@@ -363,6 +426,9 @@ var path = sync.OnceValue(func() string {
 // PrepareHome sets up a home folder for sandboxed programs: login shells put
 // the system's folders first in PATH again, and these files undo that.
 func PrepareHome(dir string) error {
+	if runtime.GOOS == "windows" {
+		return nil
+	}
 	line := "export PATH='" + strings.ReplaceAll(path(), "'", `'\''`) + "'\n"
 	for _, name := range []string{".zprofile", ".profile"} {
 		if err := WriteInside(dir, name, []byte(line)); err != nil {
@@ -390,7 +456,8 @@ func WriteInside(dir, name string, data []byte) error {
 }
 
 // LinkInside replaces a folder a sandboxed program can change with one of
-// links, by name, to folders outside. The rules must let it read those.
+// links, by name, to folders outside. The rules must let it read those. On
+// Windows, where links take a right most people lack, it holds copies.
 func LinkInside(dir, name string, links map[string]string) error {
 	root, err := os.OpenRoot(dir)
 	if err != nil {
@@ -404,6 +471,12 @@ func LinkInside(dir, name string, links map[string]string) error {
 		return err
 	}
 	for link, target := range links {
+		if runtime.GOOS == "windows" {
+			if err := copyInside(root, filepath.Join(name, link), target); err != nil {
+				return err
+			}
+			continue
+		}
 		if err := root.Symlink(target, filepath.Join(name, link)); err != nil {
 			return err
 		}

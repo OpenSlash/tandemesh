@@ -35,8 +35,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -53,6 +56,11 @@ jobs:
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           profile=/etc/apparmor.d/bwrap-userns-restrict
           [ ! -e "$profile" ] || sudo apparmor_parser -R "$profile"
+      - name: Set up the sandbox account on Windows
+        if: runner.os == 'Windows'
+        run: |
+          git config --global core.autocrlf false
+          go run ./cmd/tandemesh-agentd setup-isolation -data-dir "$(cygpath -w "$RUNNER_TEMP")"
       - run: git config --global user.name CI && git config --global user.email ci@example.com
       - name: Install the sandbox
         run: |
@@ -66,7 +74,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/codex" && cd "$RUNNER_TEMP/codex"
           npm install --ignore-scripts --no-audit --no-fund @agentclientprotocol/codex-acp@2.12.0
-          echo "TANDEMESH_TEST_CODEX=$PWD/node_modules/.bin/codex-acp" >> "$GITHUB_ENV"
+          echo "TANDEMESH_TEST_CODEX=$RUNNER_TEMP/codex/node_modules/.bin/codex-acp" >> "$GITHUB_ENV"
       - run: go test -v -run 'Wall|Stopping|Isolat|Box|Login' ./internal/sandbox ./internal/workspace ./internal/agent ./cmd/tandemesh-agentd
 
   web:

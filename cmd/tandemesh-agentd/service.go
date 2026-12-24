@@ -49,6 +49,8 @@ func runSubcommand(args []string, stdout, stderr io.Writer) (bool, int) {
 		return true, runPTYHost(args[1:], stderr)
 	case "stop-terminals":
 		return true, runStopTerminals(args[1:], stdout, stderr)
+	case "setup-isolation":
+		return true, runSetupIsolation(args[1:], stdout, stderr)
 	case "help", "-h", "--help":
 		fmt.Fprint(stdout, `tandemesh-agentd runs this machine's agents for a Tandemesh plane.
 
@@ -59,6 +61,7 @@ Usage:
   tandemesh-agentd wait        wait until the service has joined, showing any sign-in link
   tandemesh-agentd uninstall   stop and remove the service and saved tokens
   tandemesh-agentd live        run one agent session on a local WebSocket
+  tandemesh-agentd setup-isolation  let agents run isolated on this Windows computer
   tandemesh-agentd stop-terminals  end every terminal shell (a restart keeps them)
 
 To join another plane, run the connect command from that plane again.
