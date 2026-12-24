@@ -102,6 +102,63 @@ func TestBoxDoesNotOverwriteNewerWork(t *testing.T) {
 	if got := sh(t, dir, "cat f.txt"); got != "user" {
 		t.Fatalf("f.txt = %q", got)
 	}
+	if got := sh(t, b.root, "cat kept-*/f.txt"); got != "agent" {
+		t.Fatalf("kept %q", got)
+	}
+}
+
+func TestBoxDoesNotOverwriteWorkDoneWhilePacking(t *testing.T) {
+	m, dir, b := boxed(t)
+	sh(t, b.Work, "echo agent > f.txt")
+	err := m.CopyBack(context.Background(), b, func(ctx context.Context, script string) (string, error) {
+		sh(t, dir, "echo user > f.txt")
+		return inBox(b)(ctx, script)
+	})
+	if got := sh(t, dir, "cat f.txt"); err == nil || got != "user" {
+		t.Fatalf("f.txt = %q, %v", got, err)
+	}
+}
+
+func TestBoxDoesNotOverwriteIgnoredFiles(t *testing.T) {
+	m, dir, _ := boxed(t)
+	sh(t, dir, "echo .env > .gitignore && git add . && git commit -qm ignore && echo user > .env")
+	b, err := m.CopyOut(context.Background(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sh(t, b.Work, "echo agent > .env && git add -f .env && git commit -qm env")
+	err = m.CopyBack(context.Background(), b, inBox(b))
+	if got := sh(t, dir, "cat .env"); err == nil || got != "user" {
+		t.Fatalf(".env = %q, %v", got, err)
+	}
+}
+
+func TestBoxBringsBackRenames(t *testing.T) {
+	m, dir, b := boxed(t)
+	sh(t, b.Work, "git mv README.md readme.md && git commit -qm case && mkdir d && echo x > d/x")
+	if err := m.CopyBack(context.Background(), b, inBox(b)); err != nil {
+		t.Fatal(err)
+	}
+	sh(t, b.Work, "rm -r d && echo file > d && git rm -q readme.md && mkdir readme.md && echo y > readme.md/y")
+	if err := m.CopyBack(context.Background(), b, inBox(b)); err != nil {
+		t.Fatal(err)
+	}
+	if got := sh(t, dir, "cat d readme.md/y"); got != "file\ny" {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestInterruptedWorkIsKept(t *testing.T) {
+	m, dir, b := boxed(t)
+	sh(t, b.Work, "echo agent > f.txt")
+	sh(t, dir, "echo user > other.txt")
+	again, err := m.CopyOut(context.Background(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := sh(t, again.Kept, "cat f.txt"); got != "agent" {
+		t.Fatalf("kept %q", got)
+	}
 }
 
 func TestBoxRunsNothingTheAgentPlanted(t *testing.T) {

@@ -23,6 +23,8 @@ type runtimeHost struct {
 	custom      map[string]agent.ACPBackendSpec
 	overrides   map[string]agent.ACPBackendSpec
 	fixedAgents []string
+	// workFolders: agentd prepares them, which isolated runs need.
+	workFolders bool
 	// router receives the resolved launchers; nil unless runner=acp.
 	router *agent.Router
 	log    *slog.Logger
@@ -66,6 +68,9 @@ func (h *runtimeHost) refresh(ctx context.Context) {
 	for i, st := range det.Statuses {
 		if spec, ok := det.Backends[st.ID]; ok && h.router != nil {
 			err := agent.CanIsolate(st.ID, spec)
+			if err == nil && !h.workFolders {
+				err = errNoWorkFolders
+			}
 			can := err == nil
 			det.Statuses[i].CanIsolate = &can
 			if err != nil {

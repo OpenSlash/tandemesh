@@ -1107,6 +1107,19 @@ func (s *Server) lease(w http.ResponseWriter, r *http.Request) {
 				writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 				return
 			}
+			if isolation != nil {
+				// Isolation may have been turned on after the run was given to
+				// this machine. One too old to know it would run without walls.
+				backend := run.Backend
+				if backend == "" {
+					backend = run.AgentID
+				}
+				m, err := s.store.GetMachine(r.Context(), machineID)
+				if err != nil || m == nil || scheduler.WhyNotIsolated(m, backend) != "" {
+					writeErr(w, http.StatusConflict, "E_ISOLATION", "this machine cannot isolate the run")
+					return
+				}
+			}
 			if run.Model == "" {
 				run.Model = tools.Model
 			}

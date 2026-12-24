@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/OpenSlash/tandemesh/internal/domain"
+	"github.com/OpenSlash/tandemesh/internal/sandbox"
 	"github.com/OpenSlash/tandemesh/internal/workspace"
 )
 
@@ -18,8 +19,8 @@ import (
 func isolationRoot(t *testing.T) *workspace.Manager {
 	t.Helper()
 	tool := os.Getenv("TANDEMESH_TEST_SANDBOX")
-	if tool == "" {
-		t.Skip("set TANDEMESH_TEST_SANDBOX to a folder to install the sandbox in")
+	if _, err := os.Stat(filepath.Join(tool, sandbox.Version, "node_modules")); tool == "" || err != nil {
+		t.Skip("set TANDEMESH_TEST_SANDBOX to a folder agentd installed the sandbox in, <data dir>/sandbox")
 	}
 	root := t.TempDir()
 	if err := os.Symlink(tool, filepath.Join(root, "sandbox")); err != nil {
@@ -83,17 +84,22 @@ func TestIsolatedFolderKeepsItsGitFolders(t *testing.T) {
 	if out, err := exec.Command("git", "init", "-q", sub).CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}
+	for _, name := range []string{"made", "there"} {
+		if err := os.Mkdir(filepath.Join(dir, name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
 	w, err := raiseWalls(ctx, &run{ID: "run_1", Isolation: &domain.Isolation{}}, dir, mgr)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for script, works := range map[string]bool{
-		"echo b > a.txt && echo c > sub/c.txt":                   true,
-		"echo ../x > .git/commondir":                             false,
-		"echo ../x > sub/.git/commondir":                         false,
-		"mv .git other":                                          false,
-		"mkdir new && echo 'gitdir: ../x' > new/.git":            false,
-		"mkdir made && echo x > made/config && mv made new/.git": false,
+		"echo b > a.txt && echo c > sub/c.txt":        true,
+		"echo ../x > .git/commondir":                  false,
+		"echo ../x > sub/.git/commondir":              false,
+		"mv .git other":                               false,
+		"mkdir new && echo 'gitdir: ../x' > new/.git": false,
+		"mv made there/.git":                          false,
 	} {
 		if out, err := w.sh(ctx, w.rules, script); (err == nil) != works {
 			t.Errorf("%s: %v %s", script, err, out)

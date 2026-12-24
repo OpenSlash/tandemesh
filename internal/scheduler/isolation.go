@@ -30,6 +30,22 @@ func IsolationFor(ctx context.Context, st *store.Store, run *domain.Run) (*domai
 	return ws.Isolation, nil
 }
 
+// WhyNotIsolated says why a machine cannot run backend isolated, or "".
+func WhyNotIsolated(m *domain.Machine, backend string) string {
+	for _, st := range m.RuntimeDetails {
+		switch {
+		case st.ID != backend || st.CanIsolate == nil:
+		case *st.CanIsolate:
+			return ""
+		case st.IsolationError != "":
+			return st.IsolationError
+		default:
+			return "it did not say why"
+		}
+	}
+	return "its version of agentd does not support isolation"
+}
+
 // isolating keeps the machines that can run backend isolated. A machine that
 // does not say so may be too old to know the setting, and would run the
 // agent without walls. reason is set when a machine that would do otherwise
@@ -39,15 +55,9 @@ func isolating(machines []*domain.Machine, backend, preferred string) (able []*d
 		if preferred != "" && m.ID != preferred || !machineSupports(m, backend) {
 			continue
 		}
-		why := "its version of agentd does not support isolation"
-		for _, st := range m.RuntimeDetails {
-			if st.ID != backend || st.CanIsolate == nil {
-				continue
-			}
-			if why = st.IsolationError; *st.CanIsolate {
-				able = append(able, m)
-				why = ""
-			}
+		why := WhyNotIsolated(m, backend)
+		if why == "" {
+			able = append(able, m)
 		}
 		if why != "" && reason == "" && m.Status == "online" {
 			reason = fmt.Sprintf("this workspace isolates its runs, and %s cannot: %s", m.Name, why)

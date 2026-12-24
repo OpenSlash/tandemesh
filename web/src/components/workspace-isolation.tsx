@@ -87,6 +87,7 @@ export function WorkspaceIsolation({ workspace }: { workspace: Workspace }) {
               <Textarea
                 className="mt-1 font-mono"
                 rows={3}
+                disabled={save.isPending}
                 value={text}
                 placeholder={'registry.npmjs.org\nproxy.golang.org'}
                 onChange={(e) => {

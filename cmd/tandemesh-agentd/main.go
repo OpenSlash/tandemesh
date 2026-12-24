@@ -242,6 +242,7 @@ func main() {
 	}
 	runner, router := newRunner(*runnerMode, *acpCommand, *acpArgs, *grpcAddr, log)
 	host := &runtimeHost{
+		workFolders: *useWorkspace,
 		gitPath:     *gitPath,
 		acpHome:     os.Getenv("TANDEMESH_ACP_HOME"),
 		custom:      customACP,
@@ -714,7 +715,10 @@ func execute(ctx context.Context, out sink, r *run, runner agent.Runner, workdir
 			out.Finish(ctx, r.ID, r.Fence, "failed", agent.CodeIsolation, err.Error())
 			return
 		}
-		out.Event(ctx, r.ID, r.Fence, "run.isolated", map[string]any{"domains": r.Isolation.Domains})
+		out.Event(ctx, r.ID, r.Fence, "run.isolated", map[string]any{"domains": r.Isolation.Domains, "kept": iso.box.Kept})
+		if iso.box.Kept != "" {
+			log.Warn("kept work an interrupted run never brought back", "run", r.ID, "path", iso.box.Kept)
+		}
 		// The user's own skills are out of reach, and the repository's are
 		// not for this side to open: an agent may have changed them.
 		workDir, localSkills = iso.box.Work, nil

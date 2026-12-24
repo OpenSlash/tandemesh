@@ -47,7 +47,7 @@ type workspaceRequest struct {
 }
 
 type isolationRequest struct {
-	Enabled bool     `json:"enabled"`
+	Enabled *bool    `json:"enabled"`
 	Domains []string `json:"domains"`
 }
 
@@ -83,6 +83,11 @@ func (s *Server) updateWorkspace(w http.ResponseWriter, r *http.Request) {
 	var req workspaceRequest
 	if err := decodeJSON(w, r, &req); err != nil {
 		writeErr(w, http.StatusBadRequest, "E_BODY", err.Error())
+		return
+	}
+	if req.Isolation != nil && req.Isolation.Enabled == nil {
+		// Taken for "off", a slip would drop the walls.
+		writeErr(w, http.StatusBadRequest, "E_ISOLATION", "isolation.enabled is required")
 		return
 	}
 	name := strings.TrimSpace(req.Name)
@@ -132,7 +137,7 @@ func (s *Server) updateWorkspace(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Isolation != nil {
 		var isolation *domain.Isolation
-		if req.Isolation.Enabled {
+		if *req.Isolation.Enabled {
 			isolation = &domain.Isolation{Domains: []string{}}
 			for _, item := range req.Isolation.Domains {
 				site := strings.ToLower(strings.TrimSpace(item))

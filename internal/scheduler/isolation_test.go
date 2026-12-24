@@ -60,6 +60,7 @@ func TestIsolatedRunFailsWhenNoMachineCan(t *testing.T) {
 		want string
 	}{
 		"too old":     {nil, "", "agentd"},
+		"no reason":   {&no, "", "did not say"},
 		"without key": {&no, "needs an API key", "needs an API key"},
 	} {
 		t.Run(name, func(t *testing.T) {

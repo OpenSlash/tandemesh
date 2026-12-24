@@ -1687,7 +1687,7 @@ const en = {
   'isolation.ready': 'Ready',
   'isolation.noCodex': 'Codex is not ready here',
   'isolation.tooOld': 'Update agentd on this machine first',
-  'isolation.risks': 'Isolation is experimental: it may change, fail or have gaps. Do not rely on it against people you do not trust.\nIt works only for Codex with an API key, on a Mac. Tasks for other agents or machines fail while it is on.\nThe assistant, Direct conversations and terminals are not isolated.\nAn isolated agent still holds its model key and the task’s code, and can send both to any site it may reach.\nIt does not ask before running commands, and works without MCP tools or ignored files such as .env.\nRead the code it returns before you run it: that happens outside the sandbox.',
+  'isolation.risks': 'Isolation is experimental: it may change, fail or have gaps. Do not rely on it against people you do not trust.\nIt works only for Codex with an API key, on a Mac. Tasks for other agents or machines fail while it is on.\nThe assistant, Direct conversations and terminals are not isolated.\nAn isolated agent still holds its model key, its environment variables and the task’s code, and can send them to any site it may reach.\nIt does not ask before running commands, and has no MCP tools. In a repository, it does not get ignored files such as .env; in a workspace folder it reads everything there.\nRead the code it returns before you run it: that happens outside the sandbox.',
   'common.experimental': 'Experimental',
   'common.experimentalHint': 'This feature is still being tested. It may change or fail.',
   'guests.sendHint': 'Send this link privately. They paste it in their Tandemesh desktop app under Workspace → Join a workspace. It works once, within 7 days.',

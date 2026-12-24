@@ -216,7 +216,7 @@ export default function WorkspaceSettingsPage() {
           )}
         </div>
       </section>
-      {workspace && <WorkspaceIsolation workspace={workspace} />}
+      {workspace && <WorkspaceIsolation key={workspace.id} workspace={workspace} />}
       <WorkspaceGuests workspaceId={id} />
       {/* One person runs a local install; mapping platform users to members only matters for a shared server. */}
       {capabilities?.profile === 'public' && <ExternalIdentitiesPanel workspaceId={id} />}

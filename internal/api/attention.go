@@ -203,6 +203,8 @@ func (s *Server) AnnounceRequeued(ctx context.Context, runs []store.Requeued) {
 			why := "Its machine went away on every attempt (E_ATTEMPTS)."
 			if q.Run.ErrorCode == agent.CodeIsolation {
 				why = q.Run.ErrorMessage
+				s.recordSessionFailure(ctx, q.Run.ID, q.Run.ErrorCode, why)
+				s.finishDispatch(ctx, q.Run, domain.RunFailed, why)
 			}
 			s.notifyRunFailed(ctx, q.Run, why)
 		case !q.Resumable:

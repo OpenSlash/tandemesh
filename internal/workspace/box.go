@@ -31,6 +31,9 @@ type Box struct {
 	// Copy changes when Work was copied anew: a process started in the old
 	// copy cannot go on.
 	Copy string
+	// Kept is where the work of an earlier run went that never came back,
+	// when this copy took its place.
+	Kept string
 
 	root     string
 	worktree string
@@ -43,6 +46,8 @@ type boxState struct {
 	// Start is the commit the copy was made from; both sides have it.
 	Start string `json:"start"`
 	Copy  string `json:"copy"`
+	// Out: the copy may hold work that has not come back.
+	Out bool `json:"out"`
 }
 
 // RunGit runs a shell script inside the walls, in the box's copy.
@@ -106,7 +111,14 @@ func (m *Manager) CopyOut(ctx context.Context, worktree string) (*Box, error) {
 	state := b.load()
 	if _, err := os.Stat(b.Work); err == nil && state.Seen == seen && state.Copy != "" {
 		b.Copy = state.Copy
-		return b, nil
+		state.Out = true
+		return b, b.save(state)
+	}
+	if state.Out {
+		// An interrupted run's work, and the worktree changed since.
+		if b.Kept, err = b.keep(state); err != nil {
+			return nil, err
+		}
 	}
 
 	start := head
@@ -157,7 +169,20 @@ func (m *Manager) CopyOut(ctx context.Context, worktree string) (*Box, error) {
 		return nil, err
 	}
 	b.Copy = fmt.Sprint(time.Now().UnixNano())
-	return b, b.save(boxState{Worktree: worktree, Seen: seen, Start: start, Copy: b.Copy})
+	return b, b.save(boxState{Worktree: worktree, Seen: seen, Start: start, Copy: b.Copy, Out: true})
+}
+
+// keep moves the copy aside, for the user to look at until GC removes the
+// box, and returns where it went.
+func (b *Box) keep(state boxState) (string, error) {
+	kept := filepath.Join(b.root, "kept-"+state.Copy)
+	if err := os.Rename(b.Work, kept); errors.Is(err, os.ErrNotExist) {
+		return "", nil
+	} else if err != nil {
+		return "", err
+	}
+	state.Copy, state.Out = "", false
+	return kept, b.save(state)
 }
 
 // Setup returns the repository's own setup script, to run inside the walls
@@ -183,8 +208,8 @@ func (b *Box) SetupDone() error {
 // what git does here. It prints the branch's commit and the side ref's.
 const packScript = `set -e
 rm -f "$TMPDIR/pack.index" "$TMPDIR/back.bundle"
-[ ! -f .git/index ] || cp .git/index "$TMPDIR/pack.index"
 export GIT_INDEX_FILE="$TMPDIR/pack.index"
+git read-tree HEAD
 git add -A
 tree=$(git write-tree)
 head=$(git rev-parse HEAD)
@@ -208,13 +233,6 @@ func (m *Manager) CopyBack(ctx context.Context, b *Box, run RunGit) error {
 	state := b.load()
 	if !commitID.MatchString(state.Start) {
 		return errors.New("the isolated copy was not made from this folder")
-	}
-	head, tree, err := m.look(ctx, b.worktree)
-	if err != nil {
-		return err
-	}
-	if head+" "+tree != state.Seen {
-		return fmt.Errorf("the task's folder changed while the isolated run worked; its result is still in %s", b.Work)
 	}
 	out, err := run(ctx, strings.ReplaceAll(packScript, "START", state.Start))
 	if err != nil {
@@ -252,6 +270,24 @@ func (m *Manager) CopyBack(ctx context.Context, b *Box, run RunGit) error {
 			return errors.New("the isolated copy named a commit it did not send")
 		}
 	}
+	// As late as can be: the user may be working in the folder.
+	head, tree, err := m.look(ctx, b.worktree)
+	if err != nil {
+		return err
+	}
+	clash := "the task's folder changed while the isolated run worked"
+	if head+" "+tree == state.Seen {
+		if clash, err = m.hidden(ctx, b.worktree, tree, ids[1]); err != nil {
+			return err
+		}
+	}
+	if clash != "" {
+		kept, err := b.keep(state)
+		if err != nil {
+			return fmt.Errorf("%s, and its result could not be kept: %w", clash, err)
+		}
+		return fmt.Errorf("%s; its result is kept in %s for you to copy from, but do not run git or programs in there", clash, kept)
+	}
 	for _, args := range [][]string{
 		// Known to git first, so files the agent removed go here too.
 		{"add", "-A"},
@@ -265,8 +301,45 @@ func (m *Manager) CopyBack(ctx context.Context, b *Box, run RunGit) error {
 	if head, tree, err = m.look(ctx, b.worktree); err != nil {
 		return err
 	}
-	state.Seen = head + " " + tree
+	state.Seen, state.Out = head+" "+tree, false
 	return b.save(state)
+}
+
+// hidden names a file that commit would add over one that git ignores here,
+// such as a .env: git would replace it without a word.
+func (m *Manager) hidden(ctx context.Context, dir, tree, commit string) (string, error) {
+	changes, err := m.out(ctx, dir, "diff", "--name-status", "--no-renames", "-z", tree, commit)
+	if err != nil {
+		return "", err
+	}
+	fields := strings.Split(strings.TrimSuffix(changes, "\x00"), "\x00")
+	var added []string
+	removed := map[string]bool{} // in lower case: a.txt may become A.txt on a Mac
+	for i := 0; i+1 < len(fields); i += 2 {
+		switch fields[i] {
+		case "A":
+			added = append(added, fields[i+1])
+		case "D":
+			// Its folders too: a file may take the place of one.
+			for path := strings.ToLower(fields[i+1]); path != "."; path = filepath.Dir(path) {
+				removed[path] = true
+			}
+		}
+	}
+	for _, path := range added {
+		_, err := os.Lstat(filepath.Join(dir, path))
+		if errors.Is(err, os.ErrNotExist) || removed[strings.ToLower(path)] {
+			continue
+		}
+		covered := false
+		for parent := filepath.Dir(strings.ToLower(path)); parent != "."; parent = filepath.Dir(parent) {
+			covered = covered || removed[parent] && err != nil
+		}
+		if !covered {
+			return fmt.Sprintf("the isolated run added %s, which already exists here and is ignored by git", path), nil
+		}
+	}
+	return "", nil
 }
 
 // takeFile copies a file the agent made out of its reach, so that what git

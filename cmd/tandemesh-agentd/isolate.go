@@ -16,6 +16,8 @@ import (
 	"github.com/OpenSlash/tandemesh/internal/workspace"
 )
 
+var errNoWorkFolders = errors.New("this machine keeps no work folders: start agentd with -workspace to isolate runs")
+
 // walls is one isolated run: the box its agent works in and the sandbox
 // around it.
 type walls struct {
@@ -29,7 +31,7 @@ type walls struct {
 // of a repository's worktree; a folder without one is used directly.
 func raiseWalls(ctx context.Context, r *run, runDir string, mgr *workspace.Manager) (*walls, error) {
 	if mgr == nil {
-		return nil, errors.New("this machine keeps no work folders: start agentd with -workspace to isolate runs")
+		return nil, errNoWorkFolders
 	}
 	prepare, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()

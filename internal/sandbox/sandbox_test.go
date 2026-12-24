@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -92,8 +93,8 @@ func TestEnvironLeavesKeysOut(t *testing.T) {
 func installed(t *testing.T) *Tool {
 	t.Helper()
 	root := os.Getenv("TANDEMESH_TEST_SANDBOX")
-	if root == "" {
-		t.Skip("set TANDEMESH_TEST_SANDBOX to a folder to install the sandbox in")
+	if _, err := os.Stat(filepath.Join(root, Version, "node_modules")); root == "" || err != nil {
+		t.Skip("set TANDEMESH_TEST_SANDBOX to a folder agentd installed the sandbox in, <data dir>/sandbox")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
@@ -219,6 +220,9 @@ func TestWriteInsideRefusesLinksOut(t *testing.T) {
 }
 
 func TestLoginShellsKeepThePath(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("isolation does not run on Windows")
+	}
 	home := t.TempDir()
 	if err := PrepareHome(home); err != nil {
 		t.Fatal(err)
