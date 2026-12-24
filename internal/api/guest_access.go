@@ -12,12 +12,13 @@ import (
 	"github.com/OpenSlash/tandemesh/internal/assistant"
 	"github.com/OpenSlash/tandemesh/internal/domain"
 	"github.com/OpenSlash/tandemesh/internal/store"
+	"github.com/OpenSlash/tandemesh/internal/tailnet"
 )
 
 // guestPath is everything a guest can reach. These routes have a router and
 // credentials of their own, so a route or a field added for the owner stays
 // closed to guests until someone adds it here.
-const guestPath = "/api/v1/guest/"
+const guestPath = tailnet.GuestPrefix
 
 type guestContextKey struct{}
 

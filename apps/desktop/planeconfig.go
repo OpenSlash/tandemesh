@@ -42,6 +42,9 @@ type tailscaleSetting struct {
 	// Funnel opens the plane's webhook paths to the internet, so platforms
 	// can deliver webhooks to it.
 	Funnel bool `json:"funnel,omitempty"`
+	// FunnelGuests lets people invited to a workspace reach it from the
+	// internet, without Tailscale.
+	FunnelGuests bool `json:"funnelGuests,omitempty"`
 }
 
 const planeConfigFile = "plane.json"

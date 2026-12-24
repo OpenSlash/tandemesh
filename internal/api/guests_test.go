@@ -18,6 +18,7 @@ import (
 	"github.com/OpenSlash/tandemesh/internal/domain"
 	"github.com/OpenSlash/tandemesh/internal/hub"
 	"github.com/OpenSlash/tandemesh/internal/store"
+	"github.com/OpenSlash/tandemesh/internal/tailnet"
 )
 
 type guestFixture struct {
@@ -263,5 +264,26 @@ func TestInviteRejectsBadInput(t *testing.T) {
 	}
 	if code, _ := f.do("desk", "POST", "/api/v1/workspaces/ws_missing/guests", map[string]any{"name": "Robin"}); code != 404 {
 		t.Errorf("missing workspace: %d", code)
+	}
+}
+
+// Over the internet a guest's credential works, and the owner's opens nothing.
+func TestFunnelOpensOnlyTheGuestAPI(t *testing.T) {
+	f := newGuestFixture(t, "desk")
+	_, token := f.join()
+	f.router = tailnet.FunnelOnly(f.router, false, true)
+	for _, c := range []struct {
+		token, path string
+		want        int
+	}{
+		{token, "/api/v1/guest/tasks", http.StatusOK},
+		{"desk", "/api/v1/guest/tasks", http.StatusUnauthorized},
+		{"desk", "/api/v1/tasks", http.StatusNotFound},
+		{"desk", "/api/v1/guest/../tasks", http.StatusNotFound},
+		{"", "/healthz", http.StatusNotFound},
+	} {
+		if code, body := f.do(c.token, "GET", c.path, nil); code != c.want {
+			t.Errorf("%s = %d %s, want %d", c.path, code, body, c.want)
+		}
 	}
 }
