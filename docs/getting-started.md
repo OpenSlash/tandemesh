@@ -263,6 +263,10 @@ Know the risks before you invite someone:
 
 The other computer has to reach your plane:
 
+- **The internet** (easiest): in **Settings → Plane** of the desktop app, turn on **Tailscale (built in)**, sign
+  in, then turn on **Let guests join over the internet**. If your Tailscale network does not allow
+  Funnel yet, the page links to where you allow it once. Guests need no Tailscale app or account.
+  See [Let guests in over the internet](plane.md#let-guests-in-over-the-internet).
 - **Tailscale**: they need the Tailscale app. If they use another Tailscale account, also share the
   plane's device with them from the Tailscale admin console.
 - **A public address**: must be `https://`; see [Where the plane runs](plane.md).
