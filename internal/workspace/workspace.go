@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/OpenSlash/tandemesh/internal/brand"
+	"github.com/OpenSlash/tandemesh/internal/sandbox"
 )
 
 // Request describes the workspace to prepare.
@@ -369,7 +370,7 @@ func (m *Manager) repoCaches() []string {
 	}
 	out := make([]string, 0, len(entries))
 	for _, e := range entries {
-		if e.IsDir() {
+		if e.IsDir() && !strings.HasPrefix(e.Name(), ".") {
 			out = append(out, filepath.Join(dir, e.Name()))
 		}
 	}
@@ -410,32 +411,41 @@ func cloneSource(repo string, haveGH bool) (useGH bool, source string) {
 	return false, "https://github.com/" + repo + ".git"
 }
 
+// clone fills the cache only when it is done: half a clone would pass for a
+// repository from then on.
 func (m *Manager) clone(ctx context.Context, repo, cache string) error {
+	part, err := os.MkdirTemp(filepath.Dir(cache), ".clone-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(part)
+	into := filepath.Join(part, "repo")
 	_, ghErr := exec.LookPath("gh")
 	useGH, source := cloneSource(repo, ghErr == nil)
-	var (
-		out []byte
-		err error
-	)
+	var out string
 	if useGH {
-		cmd := exec.CommandContext(ctx, "gh", "repo", "clone", source, cache, "--", "--quiet")
-		out, err = cmd.CombinedOutput()
+		out, err = run(ctx, "", "gh", "repo", "clone", source, into, "--", "--quiet")
 	} else {
-		var text string
-		text, err = m.git(ctx, "", "clone", "--quiet", "--", source, cache)
-		out = []byte(text)
+		out, err = m.git(ctx, "", "clone", "--quiet", "--", source, into)
 	}
 	if err != nil {
-		return fmt.Errorf("clone %s: %w: %s", repo, err, strings.TrimSpace(string(out)))
+		return fmt.Errorf("clone %s: %w: %s", repo, err, strings.TrimSpace(out))
 	}
-	return nil
+	return os.Rename(into, cache)
 }
 
 func (m *Manager) git(ctx context.Context, dir string, args ...string) (string, error) {
-	cmd := exec.CommandContext(ctx, m.Git, args...)
-	if dir != "" {
-		cmd.Dir = dir
-	}
+	return run(ctx, dir, m.Git, args...)
+}
+
+// run ends with ctx, and so does all it started. Git's helpers hold its output
+// open, and other runs wait for this one. Nobody is there to answer a prompt.
+func run(ctx context.Context, dir, name string, args ...string) (string, error) {
+	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GCM_INTERACTIVE=never")
+	sandbox.OwnGroup(cmd)
+	cmd.WaitDelay = 5 * time.Second
 	out, err := cmd.CombinedOutput()
 	return string(out), err
 }
