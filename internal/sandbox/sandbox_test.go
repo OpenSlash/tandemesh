@@ -169,7 +169,7 @@ func TestStoppingEndsTheProgram(t *testing.T) {
 	tool := installed(t)
 	work := t.TempDir()
 	argv, err := tool.Wrap(Rules{Write: []string{work}}, filepath.Join(t.TempDir(), "rules.json"),
-		[]string{"/bin/sh", "-c", "while :; do date +%s%N > beat; sleep 0.1; done"})
+		[]string{"/bin/sh", "-c", "set -m; (while :; do date > beat; sleep 0.1; done) & wait"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -199,5 +199,34 @@ func TestStoppingEndsTheProgram(t *testing.T) {
 	after, _ := os.Stat(beat)
 	if !before.ModTime().Equal(after.ModTime()) {
 		t.Fatal("still running")
+	}
+}
+
+func TestWriteInsideRefusesLinksOut(t *testing.T) {
+	dir, outside := t.TempDir(), t.TempDir()
+	if err := WriteInside(dir, "a/b.txt", []byte("x")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(dir, "out")); err != nil {
+		t.Fatal(err)
+	}
+	if err := WriteInside(dir, "out/b.txt", []byte("x")); err == nil {
+		t.Fatal("wrote through a link")
+	}
+	if entries, _ := os.ReadDir(outside); len(entries) != 0 {
+		t.Fatal("wrote outside")
+	}
+}
+
+func TestLoginShellsKeepThePath(t *testing.T) {
+	home := t.TempDir()
+	if err := PrepareHome(home); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("/bin/sh", "-lc", `echo "$PATH"`)
+	cmd.Env = append(Environ(), "HOME="+home)
+	out, err := cmd.Output()
+	if err != nil || strings.TrimSpace(string(out)) != path() {
+		t.Fatalf("PATH = %s, %v", out, err)
 	}
 }

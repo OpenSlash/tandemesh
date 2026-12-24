@@ -5,5 +5,5 @@ import "os/exec"
 // OwnGroup does nothing: Supported refuses Windows.
 func OwnGroup(*exec.Cmd) {}
 
-// KillGroup ends the command.
-func KillGroup(cmd *exec.Cmd) error { return cmd.Process.Kill() }
+// KillTree ends the command.
+func KillTree(cmd *exec.Cmd) error { return cmd.Process.Kill() }

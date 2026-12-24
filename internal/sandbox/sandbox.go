@@ -53,12 +53,12 @@ func Supported() error {
 	if runtime.GOOS != "darwin" {
 		return errors.New("isolation works only on macOS so far")
 	}
-	_, err := findNode()
+	_, err := Node()
 	return err
 }
 
-// findNode returns the node to run the sandbox with. It needs 22.12.
-var findNode = sync.OnceValues(func() (string, error) {
+// Node returns the node to run the sandbox with. It needs 22.12.
+var Node = sync.OnceValues(func() (string, error) {
 	path, err := exec.LookPath("node")
 	if err != nil {
 		return "", errors.New("isolation needs Node.js 22.12 or later")
@@ -92,7 +92,7 @@ func Install(ctx context.Context, root string) (*Tool, error) {
 	if err := Supported(); err != nil {
 		return nil, err
 	}
-	node, err := findNode()
+	node, err := Node()
 	if err != nil {
 		return nil, err
 	}
@@ -229,11 +229,11 @@ func within(path, dir string) bool {
 // The rest may hold keys of the user's. Proxy settings are for the sandbox,
 // which takes them over and gives the program its own.
 func Environ() []string {
-	var env []string
+	env := []string{"PATH=" + path()}
 	for _, kv := range os.Environ() {
 		name, _, _ := strings.Cut(kv, "=")
 		switch strings.ToUpper(name) {
-		case "PATH", "LANG", "TERM", "TZ", "USER", "LOGNAME", "SHELL", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY":
+		case "LANG", "TERM", "TZ", "USER", "LOGNAME", "SHELL", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY":
 			env = append(env, kv)
 		default:
 			if strings.HasPrefix(name, "LC_") {
@@ -242,4 +242,47 @@ func Environ() []string {
 		}
 	}
 	return env
+}
+
+// path puts Apple's developer tools before /usr/bin. What is there under
+// their names looks the real one up and keeps the answer in a file the walls
+// close off, so each git command would take seconds.
+var path = sync.OnceValue(func() string {
+	path := os.Getenv("PATH")
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	// Fails where no developer tools are installed.
+	if out, err := exec.CommandContext(ctx, "/usr/bin/xcode-select", "-p").Output(); err == nil {
+		path = filepath.Join(strings.TrimSpace(string(out)), "usr", "bin") + ":" + path
+	}
+	return path
+})
+
+// PrepareHome sets up a home folder for sandboxed programs: login shells put
+// the system's folders first in PATH again, and these files undo that.
+func PrepareHome(dir string) error {
+	line := "export PATH='" + strings.ReplaceAll(path(), "'", `'\''`) + "'\n"
+	for _, name := range []string{".zprofile", ".profile"} {
+		if err := WriteInside(dir, name, []byte(line)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// WriteInside writes a file in a folder a sandboxed program can change. The
+// program may have left links there that point out of it; those are refused.
+func WriteInside(dir, name string, data []byte) error {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	if err := root.MkdirAll(filepath.Dir(name), 0o700); err != nil {
+		return err
+	}
+	if err := root.Remove(name); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return root.WriteFile(name, data, 0o600)
 }
