@@ -257,13 +257,14 @@ func (s *Store) AppendConversationMessage(ctx context.Context, message *domain.C
 	return nil
 }
 
-// ListConversationMessages returns transcript entries in order.
+// ListConversationMessages returns the latest transcript entries, oldest first.
 func (s *Store) ListConversationMessages(ctx context.Context, conversationID string, limit int) ([]*domain.ConversationMessage, error) {
 	if limit <= 0 || limit > 500 {
 		limit = 200
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT id, conversation_id, role, kind, turn_id, text, created_at_ms
-		FROM conversation_messages WHERE conversation_id = ? ORDER BY created_at_ms ASC, id ASC LIMIT ?`,
+	rows, err := s.db.QueryContext(ctx, `SELECT id, conversation_id, role, kind, turn_id, text, created_at_ms FROM (
+		SELECT * FROM conversation_messages WHERE conversation_id = ? ORDER BY created_at_ms DESC, id DESC LIMIT ?) AS latest
+		ORDER BY created_at_ms ASC, id ASC`,
 		conversationID, limit)
 	if err != nil {
 		return nil, err
