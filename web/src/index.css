@@ -1,7 +1,18 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+@import "tw-shimmer";
 
 /* Too narrow for the sidebar and a full table side by side. */
 @custom-variant narrow (@media (width < 900px));
+@custom-variant data-open (&:where([data-state="open"], [data-open]:not([data-open="false"])));
+@custom-variant data-closed (&:where([data-state="closed"], [data-closed]:not([data-closed="false"])));
+
+/* shadcn's names for the palette below. Its `muted` and `accent` are surfaces, ours are text. */
+@theme inline {
+  --color-background: var(--color-bg);
+  --color-foreground: var(--color-fg);
+  --color-muted-foreground: var(--color-muted);
+}
 
 html[data-theme="light"] {
   --color-bg: #f7f7f8;
