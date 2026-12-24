@@ -1,7 +1,7 @@
-import { useMemo, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Eye, FileDiff, Play, ScrollText, Square } from 'lucide-react'
+import { ArrowLeft, Eye, FileDiff, Loader2, MessageSquare, Play, ScrollText, Send, Square } from 'lucide-react'
 import { Ago } from '../components/ago'
 import { sharedError, useSharedWorkspaces } from '../components/shared-workspaces'
 import { Markdown } from '../components/markdown'
@@ -49,6 +49,7 @@ export default function SharedWorkspacePage() {
       </div>
       {workspace && <p className="mt-0.5 text-sm text-muted">{t('shared.from', { plane: new URL(workspace.plane).host })}</p>}
       {error && <Problem error={error} />}
+      {workspace?.role === 'collaborator' && <MyChats id={id} />}
       {isLoading && <p className="mt-4 text-sm text-muted">{t('common.loading')}</p>}
       {!isLoading && !error && items.length === 0 && <p className="mt-6 text-sm text-muted">{t('shared.noTasks')}</p>}
       {items.length > 0 && (
@@ -168,6 +169,7 @@ export function SharedTaskPage() {
 function AskAgent({ id, taskId, busy }: { id: string; taskId: string; busy: boolean }) {
   const { t } = useI18n()
   const qc = useQueryClient()
+  const navigate = useNavigate()
   const { data, error } = useQuery({ queryKey: ['shared-agents', id], queryFn: () => sharedApi.agents(id) })
   const [chosen, setChosen] = useState('')
   const [prompt, setPrompt] = useState('')
@@ -178,6 +180,12 @@ function AskAgent({ id, taskId, busy }: { id: string; taskId: string; busy: bool
     onSuccess: () => setPrompt(''),
     onSettled: () => qc.invalidateQueries({ queryKey: ['shared-task', id, taskId] }),
   })
+  const chat = useMutation({
+    mutationFn: () => sharedApi.openChat(id, taskId, { agentId, text: prompt.trim() }),
+    onSuccess: (opened) => navigate(`/guest/${id}/chats/${opened.id}`),
+  })
+  const pending = start.isPending || chat.isPending
+  const failed = start.error ?? chat.error
   if (error) return <Problem error={error} />
   if (!data) return null
   if (agents.length === 0) return <p className="mt-2 text-sm text-muted">{t('shared.noAgents')}</p>
@@ -186,19 +194,146 @@ function AskAgent({ id, taskId, busy }: { id: string; taskId: string; busy: bool
       className="mt-2 rounded-lg border border-line p-3"
       onSubmit={(e) => {
         e.preventDefault()
+        chat.reset()
         start.mutate()
       }}
     >
-      <Textarea rows={2} value={prompt} disabled={start.isPending} maxLength={8000} placeholder={t('shared.instructions')} aria-label={t('shared.instructions')} onChange={(e) => setPrompt(e.target.value)} />
+      <Textarea rows={2} value={prompt} disabled={pending} maxLength={8000} placeholder={t('shared.instructions')} aria-label={t('shared.instructions')} onChange={(e) => setPrompt(e.target.value)} />
       <div className="mt-2 flex items-center gap-2">
         <Select className="w-48" value={agentId} onChange={setChosen}>
           {agents.map((agent) => <option key={agent.id} value={agent.id}>{agent.name}</option>)}
         </Select>
         <span className="min-w-0 flex-1 text-xs text-muted">{t('shared.agentHint')}</span>
-        <Button type="submit" size="sm" variant="primary" disabled={busy || start.isPending}><Play className="h-3.5 w-3.5" /> {t('shared.start')}</Button>
+        <Button
+          type="button"
+          size="sm"
+          disabled={pending || !prompt.trim()}
+          title={t('shared.chatHint')}
+          onClick={() => {
+            start.reset()
+            chat.mutate()
+          }}
+        >
+          <MessageSquare className="h-3.5 w-3.5" /> {t('shared.chat')}
+        </Button>
+        <Button type="submit" size="sm" variant="primary" disabled={busy || pending}><Play className="h-3.5 w-3.5" /> {t('shared.start')}</Button>
       </div>
-      {start.error && <p className="mt-2 text-xs text-err">{sharedError(start.error)}</p>}
+      {failed && <p className="mt-2 text-xs text-err">{sharedError(failed)}</p>}
     </form>
+  )
+}
+
+/** The guest's own conversations with the owner's agents. */
+function MyChats({ id }: { id: string }) {
+  const { t } = useI18n()
+  const { data, error } = useQuery({ queryKey: ['shared-chats', id], queryFn: () => sharedApi.chats(id), refetchInterval: REFRESH })
+  if (error) return <Problem error={error} />
+  if (!data?.items.length) return null
+  return (
+    <>
+      <h2 className="mt-4 text-base font-medium">{t('shared.chats')}</h2>
+      <div className="mb-6 mt-2 overflow-hidden rounded-lg border border-line">
+        {data.items.map((chat) => (
+          <Link key={chat.id} to={`/guest/${id}/chats/${chat.id}`} className="flex items-center gap-3 border-b border-line/60 px-3 py-2 last:border-0 hover:bg-panel2/60">
+            <MessageSquare className="h-4 w-4 shrink-0 text-muted" />
+            <span className="min-w-0 flex-1 truncate text-base">{chat.title}</span>
+            {chat.state && <span className="shrink-0 text-xs text-accent2">{t('status.running')}</span>}
+            <span className="shrink-0 text-xs text-muted">{chat.agentName}</span>
+            <Ago at={chat.updatedAt} className="w-20 shrink-0 text-right text-xs text-dim" />
+          </Link>
+        ))}
+      </div>
+      <h2 className="text-base font-medium">{t('nav.tasks')}</h2>
+    </>
+  )
+}
+
+/** A guest talks with an agent that runs in a sandbox on the owner's machine. */
+export function SharedChatPage() {
+  const { t } = useI18n()
+  const { id = '', chatId = '' } = useParams()
+  const qc = useQueryClient()
+  const key = ['shared-chat', id, chatId]
+  const { data, error } = useQuery({
+    queryKey: key,
+    queryFn: () => sharedApi.chat(id, chatId),
+    refetchInterval: (query) => (query.state.data?.conversation.state ? 1500 : REFRESH),
+  })
+  const [text, setText] = useState('')
+  const refresh = () => qc.invalidateQueries({ queryKey: key })
+  const say = useMutation({ mutationFn: () => sharedApi.say(id, chatId, text.trim()), onSuccess: () => setText(''), onSettled: refresh })
+  const stop = useMutation({ mutationFn: () => sharedApi.stopChat(id, chatId), onSettled: refresh })
+  const chat = data?.conversation
+  const entries = useMemo(
+    () =>
+      transcriptEntries((data?.messages ?? []).map((message) => ({
+        ...message, runId: message.turnId ?? '', text: message.kind === 'error' ? t('shared.chatFailed') : message.text, ts: message.tsMs,
+      }))),
+    [data?.messages, t],
+  )
+  const end = useRef<HTMLDivElement>(null)
+  const latest = entries[entries.length - 1]
+  useEffect(() => {
+    end.current?.scrollIntoView({ block: 'end' })
+  }, [entries.length, latest?.text])
+  const send = () => {
+    if (text.trim() && !chat?.state && !say.isPending) say.mutate()
+  }
+  const failed = say.error ?? stop.error
+  return (
+    <div className="flex h-full flex-col px-6 py-5">
+      <div className="mx-auto w-full max-w-3xl">
+        <Link to={`/guest/${id}`} className="inline-flex items-center gap-1 text-sm text-muted hover:text-fg">
+          <ArrowLeft className="h-3.5 w-3.5" /> {t('nav.tasks')}
+        </Link>
+        <h1 className="mt-3 truncate text-xl font-semibold tracking-tight">{chat?.title}</h1>
+        <p className="mt-0.5 text-sm text-muted">{[chat?.agentName, t('shared.agentHint')].filter(Boolean).join(' · ')}</p>
+        {error && <Problem error={error} />}
+        {!data && !error && <p className="mt-4 text-sm text-muted">{t('common.loading')}</p>}
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto py-4">
+        {data && <TranscriptBlocks messages={entries} agentName={chat?.agentName} busy={chat?.state === 'working'} />}
+        {chat?.state && (
+          <p role="status" className="mx-auto mt-3 flex w-full max-w-3xl items-center gap-2 text-sm text-muted">
+            <Loader2 className="h-3.5 w-3.5 animate-spin" /> {t(chat.state === 'starting' ? 'shared.chatStarting' : 'live.working')}
+          </p>
+        )}
+        <div ref={end} />
+      </div>
+      {chat?.closed && <p className="mx-auto w-full max-w-3xl text-sm text-muted">{t('shared.chatEnded')}</p>}
+      {chat && !chat.closed && (
+        <form
+          className="mx-auto w-full max-w-3xl"
+          onSubmit={(e) => {
+            e.preventDefault()
+            send()
+          }}
+        >
+          {failed && <p className="mb-2 text-xs text-err">{sharedError(failed)}</p>}
+          <div className="flex items-end gap-2">
+            <Textarea
+              rows={2}
+              value={text}
+              disabled={say.isPending}
+              maxLength={8000}
+              placeholder={t('live.inputPlaceholder')}
+              aria-label={t('live.inputPlaceholder')}
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return
+                e.preventDefault()
+                send()
+              }}
+            />
+            {chat.state ? (
+              <Button size="icon" type="button" title={t('shared.stop')} aria-label={t('shared.stop')} disabled={stop.isPending} onClick={() => stop.mutate()}><Square className="h-4 w-4" /></Button>
+            ) : (
+              <Button size="icon" type="submit" variant="primary" title={t('live.send')} aria-label={t('live.send')} disabled={!text.trim() || say.isPending}><Send className="h-4 w-4" /></Button>
+            )}
+          </div>
+        </form>
+      )}
+    </div>
   )
 }
 

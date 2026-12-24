@@ -48,6 +48,10 @@ type liveHost struct {
 	runtime        string
 	runtimeSession string
 	conversationID string
+	// guest opened the conversation; empty for the owner's. ending is set
+	// once it is being stopped. The hub's mutex guards both.
+	guest  string
+	ending bool
 	// machineID is the host machine whose agentd started this session.
 	machineID   string
 	connectedAt time.Time

@@ -304,6 +304,10 @@ type LiveStart struct {
 	// and answers with its path.
 	Isolation *Isolation `json:"isolation,omitempty"`
 	Fresh     bool       `json:"fresh,omitempty"`
+	// Repo and Base, with Fresh, ask for a worktree of a repository from
+	// agentd's own cache in place of CWD.
+	Repo string `json:"repo,omitempty"`
+	Base string `json:"base,omitempty"`
 }
 
 // LiveFrameLimit bounds one live session frame on every WebSocket hop. The

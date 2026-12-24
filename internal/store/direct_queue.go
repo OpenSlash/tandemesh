@@ -74,6 +74,20 @@ func (s *Store) MoveDirectInput(ctx context.Context, conversation, id, from, to 
 	return nil
 }
 
+// DropDirectInputs cancels what waits, and gives up on what failed. What an
+// agent works on stays, unless that agent is gone.
+func (s *Store) DropDirectInputs(ctx context.Context, conversation string, agentGone bool) error {
+	states := `state IN ('queued','uncertain','failed')`
+	if agentGone {
+		states = activeInputs
+	}
+	_, err := s.db.ExecContext(ctx, `UPDATE direct_queue SET state='cancelled', body='', state_at_ms=? WHERE conversation_id=? AND `+states, time.Now().UnixMilli(), conversation)
+	if err != nil {
+		return fmt.Errorf("drop Direct inputs: %w", err)
+	}
+	return nil
+}
+
 func (s *Store) RecoverDirectQueue(ctx context.Context, conversation string) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE direct_queue SET state='uncertain', state_at_ms=? WHERE conversation_id=? AND state IN ('sending','running')`, time.Now().UnixMilli(), conversation)
 	if err != nil {

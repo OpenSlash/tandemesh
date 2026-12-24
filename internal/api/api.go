@@ -46,6 +46,9 @@ type Server struct {
 	groupMu sync.Mutex
 	// guestMu keeps a guest's runs within their limits.
 	guestMu sync.Mutex
+	// guestStarts are the guests' conversations whose agent is starting;
+	// guestMu guards it.
+	guestStarts map[string]bool
 	// flowDrafts holds each group's latest flow draft by group id. A draft
 	// is only a proposal, so losing it on restart costs a redraft.
 	flowDrafts   sync.Map
@@ -99,6 +102,7 @@ func (s *Server) reapLiveHosts() {
 				s.log.Warn("mark live conversation disconnected", "error", err)
 			}
 		}
+		s.endGuestChats(time.Now())
 	}
 }
 

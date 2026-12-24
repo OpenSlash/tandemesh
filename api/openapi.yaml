@@ -2646,6 +2646,122 @@ paths:
         "404": { description: Not in this workspace }
         "409": { description: "The task is not ready or has no repository, or an agent is already working on it or for this guest" }
         "429": { description: The limit of 20 runs in 24 hours is reached }
+  /api/v1/guest/conversations:
+    get:
+      summary: List the conversations this guest opened (collaborators)
+      security: [{ guestToken: [] }]
+      responses:
+        "200":
+          description: Conversations, latest first
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/GuestConversation" } }
+        "401": { description: No guest credential, or the access has ended }
+        "403": { description: The access is for viewing only }
+  /api/v1/guest/tasks/{id}/conversations:
+    post:
+      summary: Talk with an agent about a task (collaborators)
+      description: >-
+        The agent is always isolated, in a new worktree of the task's
+        repository. It starts in the background; the conversation's state says
+        when it works. One agent works for a guest at a time, and a guest
+        sends up to 100 messages in 24 hours.
+      security: [{ guestToken: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [agentId, text]
+              properties:
+                agentId: { type: string }
+                text: { type: string, maxLength: 8000 }
+      responses:
+        "201":
+          description: Starting
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: { type: string }
+        "400": { description: "Invalid message, or an agent guests cannot use" }
+        "401": { description: No guest credential, or the access has ended }
+        "403": { description: The access is for viewing only }
+        "404": { description: Not in this workspace }
+        "409": { description: "Another of the guest's agents is working, the task has no repository, or the agent's computer is offline" }
+        "429": { description: The limit for one day is reached }
+  /api/v1/guest/conversations/{id}:
+    get:
+      summary: Read a conversation this guest opened (collaborators)
+      security: [{ guestToken: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: The conversation and its latest messages. An error's text is left out.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  conversation: { $ref: "#/components/schemas/GuestConversation" }
+                  messages:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string }
+                        role: { type: string }
+                        kind: { type: string, enum: [text, plan, tool, activity, error] }
+                        turnId: { type: string }
+                        text: { type: string }
+                        tsMs: { type: integer, format: int64 }
+        "401": { description: No guest credential, or the access has ended }
+        "403": { description: The access is for viewing only }
+        "404": { description: Not a conversation of this guest }
+  /api/v1/guest/conversations/{id}/messages:
+    post:
+      summary: Send a message to the agent (collaborators)
+      description: Starts the agent again when it has stopped.
+      security: [{ guestToken: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text: { type: string, maxLength: 8000 }
+      responses:
+        "202": { description: Accepted }
+        "400": { description: Invalid message }
+        "401": { description: No guest credential, or the access has ended }
+        "403": { description: The access is for viewing only }
+        "404": { description: Not a conversation of this guest }
+        "409": { description: "Another of the guest's agents is working, or the conversation has ended" }
+        "429": { description: The limit for one day is reached }
+  /api/v1/guest/conversations/{id}/stop:
+    post:
+      summary: Stop the conversation's agent (collaborators)
+      description: The next message starts it again.
+      security: [{ guestToken: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "204": { description: Stopped }
+        "401": { description: No guest credential, or the access has ended }
+        "403": { description: The access is for viewing only }
+        "404": { description: Not a conversation of this guest }
   /api/v1/guest/runs/{id}/cancel:
     post:
       summary: Stop a run this guest started (collaborators)
@@ -3188,6 +3304,15 @@ components:
       scheme: bearer
       description: Issued when an invitation is accepted; opens /api/v1/guest/ and nothing else.
   schemas:
+    GuestConversation:
+      type: object
+      properties:
+        id: { type: string }
+        title: { type: string }
+        agentName: { type: string }
+        state: { type: string, enum: [starting, working], description: Absent when the agent waits or has stopped }
+        closed: { type: boolean, description: It cannot go on }
+        updatedAt: { type: string, format: date-time }
     UsageTotals:
       type: object
       properties:

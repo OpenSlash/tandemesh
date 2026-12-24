@@ -142,13 +142,15 @@ func TestSharedPassesOnlyGuestActions(t *testing.T) {
 	base := "/desktop/shared/" + joinShared(t, h, sharingPlane(t, &asked).URL) + "/api/"
 	asked = nil
 	for path, want := range map[string]int{
-		"tasks/t1/runs": 200, "runs/r1/cancel": 200, "join": 404, "tasks/../runs": 404, "tasks/t1/runs/x": 404, "runs/r1/diff": 404,
+		"tasks/t1/runs": 200, "runs/r1/cancel": 200, "join": 404,
+		"tasks/t1/conversations": 200, "conversations/c1/messages": 200, "conversations/c1/stop": 200, "conversations": 404, "conversations/c1": 404,
+		 "tasks/../runs": 404, "tasks/t1/runs/x": 404, "runs/r1/diff": 404,
 	} {
 		if rec := askShared(t, h, "POST", base+path, `{"agentId":"a"}`); rec.Code != want {
 			t.Errorf("%s = %d", path, rec.Code)
 		}
 	}
-	if len(asked) != 2 {
+	if len(asked) != 5 {
 		t.Errorf("the plane was asked for %v", asked)
 	}
 }

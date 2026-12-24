@@ -2,8 +2,10 @@ package store
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/OpenSlash/tandemesh/internal/domain"
 )
@@ -40,4 +42,18 @@ func checkActivityRevision(t *testing.T, st *Store, conversation string) {
 
 func TestDirectActivityKeepsTheNewestRevision(t *testing.T) {
 	checkActivityRevision(t, testStore(t), "conv_activity")
+}
+
+func TestLongConversationsListTheirLatestMessages(t *testing.T) {
+	st, conversation := testStore(t), "conv_latest"
+	for i := range 5 {
+		if err := st.AppendConversationMessage(t.Context(), &domain.ConversationMessage{ID: fmt.Sprint("m", i), ConversationID: conversation,
+			Role: "user", Kind: "text", Text: fmt.Sprint(i), CreatedAt: time.UnixMilli(int64(1000 + i))}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	items, err := st.ListConversationMessages(t.Context(), conversation, 2)
+	if err != nil || len(items) != 2 || items[0].Text != "3" || items[1].Text != "4" {
+		t.Fatalf("items = %+v, %v", items, err)
+	}
 }

@@ -283,7 +283,7 @@ function WorkspaceConversations() {
       key,
       icon: <AgentIcon registryId={registryIds.get(conversation.runtimeId)} name={conversation.runtimeId} className="h-3.5 w-3.5 shrink-0" />,
       name: conversation.title,
-      hint: [machines.find((machine) => machine.id === conversation.machineId)?.name, conversation.isolated && t('live.isolated'), conversation.cwd].filter(Boolean).join(' · '),
+      hint: [machines.find((machine) => machine.id === conversation.machineId)?.name, conversation.guestName && t('guests.named', { name: conversation.guestName }), conversation.isolated && t('live.isolated'), conversation.cwd].filter(Boolean).join(' · '),
       dot: state && stateDot[state] ? stateDot[state] : online ? 'bg-ok' : 'bg-muted/40',
       state: state && state in stateTone ? t(`work.${state}`) : t(online ? 'live.online' : conversation.status === 'closed' ? 'live.closed' : 'live.offlineStatus'),
     }]
@@ -737,6 +737,7 @@ function WorkspaceConversations() {
                         </span>
                         <span className="mt-0.5 flex items-center gap-1 truncate text-xs text-muted" title={conversation.cwd || undefined}>
                           {conversation.isolated && <ShieldCheck className="h-3 w-3 shrink-0" aria-label={t('live.isolated')} />}
+                          {conversation.guestName && <span className="shrink-0">{t('guests.named', { name: conversation.guestName })}</span>}
                           {conversation.transport && <span className="shrink-0">{protocolName(conversation.transport)} ·</span>}
                           <Folder className="h-2.5 w-2.5 shrink-0" />
                           <span className="truncate">{conversation.cwd ? shortPath(conversation.cwd) : t('live.homeFolder')}</span>

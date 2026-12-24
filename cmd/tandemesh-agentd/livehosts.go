@@ -100,7 +100,7 @@ func (l *liveHosts) startIsolated(ctx context.Context, raw json.RawMessage) (any
 	if l.mgr == nil {
 		return nil, errNoWorkFolders
 	}
-	if req.Isolation == nil || req.HostID == "" || !filepath.IsAbs(req.CWD) {
+	if req.Isolation == nil || req.HostID == "" || (!filepath.IsAbs(req.CWD) && req.Repo == "") {
 		return nil, errors.New("an isolated session needs a host id, its rules and a folder")
 	}
 	spec, ok := l.runtimes.launcher(req.Runtime)
@@ -117,6 +117,18 @@ func (l *liveHosts) startIsolated(ctx context.Context, raw json.RawMessage) (any
 		delete(l.starting, req.HostID)
 		l.mu.Unlock()
 	}()
+	if req.Fresh && req.Repo != "" {
+		// A large clone takes a while, and the plane does not wait for ever.
+		ctx, cancel := context.WithTimeout(ctx, isolatedStartTimeout)
+		defer cancel()
+		ws, err := l.mgr.PrepareSession(ctx, workspace.Request{RunID: req.ConversationID, Repo: req.Repo, Base: req.Base, Bare: true})
+		if err != nil {
+			return nil, fmt.Errorf("prepare the repository: %w", err)
+		}
+		if req.CWD, err = filepath.Abs(ws.Dir); err != nil {
+			return nil, err
+		}
+	}
 	if info, err := os.Stat(req.CWD); err != nil || !info.IsDir() {
 		return nil, fmt.Errorf("folder %s does not exist on this machine", req.CWD)
 	}
@@ -125,7 +137,7 @@ func (l *liveHosts) startIsolated(ctx context.Context, raw json.RawMessage) (any
 	if req.CWD, err = filepath.EvalSymlinks(req.CWD); err != nil {
 		return nil, err
 	}
-	if req.Fresh && gitTop(req.CWD) != "" {
+	if req.Fresh && req.Repo == "" && gitTop(req.CWD) != "" {
 		svc := gitops.New()
 		svc.Git = l.mgr.Git
 		ctx, cancel := context.WithTimeout(ctx, 30*time.Second)

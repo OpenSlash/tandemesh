@@ -217,6 +217,18 @@ export interface SharedRun {
   createdAt: string
 }
 
+/** A guest's own conversation with one of the owner's agents. */
+export interface SharedChat {
+  id: string
+  title: string
+  agentName?: string
+  /** Absent when the agent waits or has stopped. */
+  state?: 'starting' | 'working'
+  /** It cannot go on. */
+  closed?: boolean
+  updatedAt: string
+}
+
 const sharedRead = <T>(id: string, path: string) => desktopRequest<T>(`/desktop/shared/${encodeURIComponent(id)}/api/${path}`)
 const seg = encodeURIComponent
 const sharedDo = <T>(id: string, path: string, body: object = {}) =>
@@ -238,5 +250,11 @@ export const sharedApi = {
   agents: (id: string) => sharedRead<List<{ id: string; name: string }>>(id, 'agents'),
   start: (id: string, task: string, body: { agentId: string; prompt: string }) => sharedDo<{ id: string }>(id, `tasks/${seg(task)}/runs`, body),
   stop: (id: string, run: string) => sharedDo<void>(id, `runs/${seg(run)}/cancel`),
+  chats: (id: string) => sharedRead<List<SharedChat>>(id, 'conversations'),
+  chat: (id: string, chat: string) =>
+    sharedRead<{ conversation: SharedChat; messages: { id: string; role: string; kind: string; turnId?: string; text: string; tsMs: number }[] }>(id, `conversations/${seg(chat)}`),
+  openChat: (id: string, task: string, body: { agentId: string; text: string }) => sharedDo<{ id: string }>(id, `tasks/${seg(task)}/conversations`, body),
+  say: (id: string, chat: string, text: string) => sharedDo<void>(id, `conversations/${seg(chat)}/messages`, { text }),
+  stopChat: (id: string, chat: string) => sharedDo<void>(id, `conversations/${seg(chat)}/stop`),
   diff: (id: string, run: string) => sharedRead<{ diff: string; truncated: boolean }>(id, `runs/${seg(run)}/diff`),
 }
