@@ -88,3 +88,17 @@ func TestCaptureDiffCutsALargeDiff(t *testing.T) {
 		t.Fatalf("truncated = %v, length = %d", truncated, len(diff))
 	}
 }
+
+func TestCaptureDiffOfABranchOnlyTheRemoteHas(t *testing.T) {
+	origin, git := diffRepo(t)
+	git("branch", "develop")
+	clone := filepath.Join(t.TempDir(), "clone")
+	git("clone", "-q", origin, clone)
+	git("-C", clone, "checkout", "-q", "-b", "change", "origin/develop")
+	writeFile(t, clone, "new.txt", "new\n")
+	git("-C", clone, "add", ".")
+	git("-C", clone, "-c", "user.name=A", "-c", "user.email=a@example.com", "commit", "-qm", "work")
+	if diff, _ := captureDiff(t.Context(), clone, "develop"); !strings.Contains(diff, "new.txt") {
+		t.Fatalf("the commit is missing: %q", diff)
+	}
+}
