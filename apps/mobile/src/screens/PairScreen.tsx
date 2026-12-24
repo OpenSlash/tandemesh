@@ -1,6 +1,7 @@
 import { useEffect, useMemo, type ReactNode } from 'react'
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native'
+import { ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native'
 import { ChevronRight, Keyboard, Network, ScanLine } from 'lucide-react-native'
+import { KeyboardSpace } from '../components/KeyboardSpace'
 import { Screen } from '../components/Screen'
 import { Button } from '../components/Button'
 import { MetaText, Row, SectionHeader } from '../components/Row'
@@ -19,11 +20,11 @@ import { useTheme, type ThemeColors } from '../lib/theme'
 /** Scrolls above the keyboard, with the page's horizontal padding. */
 function Page({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   return (
-    <KeyboardAvoidingView style={layout.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardSpace style={layout.flex}>
       <ScrollView contentContainerStyle={[layout.content, style]} keyboardShouldPersistTaps="handled">
         {children}
       </ScrollView>
-    </KeyboardAvoidingView>
+    </KeyboardSpace>
   )
 }
 

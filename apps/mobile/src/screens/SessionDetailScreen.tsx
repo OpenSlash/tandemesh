@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ActivityIndicator, Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, Keyboard, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { TandemeshClient, type AgentSession, type SessionMessage } from '../lib/api'
 import { useRouter } from '../lib/RouterContext'
 import { groupSessionMessages, type DisplayMessage } from '../lib/messages'
@@ -7,6 +7,7 @@ import { font } from '../lib/font'
 import { useTheme, type ThemeColors } from '../lib/theme'
 import { useSession } from '../lib/SessionContext'
 import { AttentionPanel } from '../components/Attention'
+import { KeyboardSpace } from '../components/KeyboardSpace'
 import { StatusDot } from '../components/HostIcons'
 import { ChatMessage, ChatWorking, chatListStyle, type ChatItem } from '../components/chat/ChatMessage'
 import { ChatComposer } from '../components/chat/ChatComposer'
@@ -168,7 +169,7 @@ export function SessionChat({
   }
 
   return (
-    <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardSpace style={styles.screen}>
       {bare ? null : (
         <View style={styles.header}>
           <Text style={styles.title} numberOfLines={1}>{session?.title || id}</Text>
@@ -207,7 +208,7 @@ export function SessionChat({
           ) : null
         }
       />
-    </KeyboardAvoidingView>
+    </KeyboardSpace>
   )
 }
 

@@ -178,7 +178,7 @@ export function TaskDetailScreen() {
   const composer = <TaskCommentBox task={task} agents={agents} onSent={changed} />
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+    <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
       <Text style={styles.title} selectable>{task.title || task.id}</Text>
       <View style={styles.metaRow}>
         <Text style={styles.meta} numberOfLines={1}>

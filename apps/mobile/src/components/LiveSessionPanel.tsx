@@ -6,8 +6,6 @@ import { useAwakeRequest, useAwakeSettings } from '../lib/KeepAwake'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   Alert,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -28,6 +26,7 @@ import { TandemeshClient, type Conversation, type NativeProcess, type Transcript
 import { completionRequest, completionValues } from '../lib/direct'
 import { DirectChanges } from './DirectChanges'
 import { Button, IconButton } from './Button'
+import { KeyboardSpace } from './KeyboardSpace'
 import { Dialog } from './Dialog'
 import { Option } from './Option'
 import { useTopInset } from './Screen'
@@ -679,7 +678,7 @@ export function LiveSessionPanel({
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
       {/* The composer rides up with the keyboard instead of hiding behind it. */}
-      <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardSpace style={styles.root}>
         <View style={[styles.header, { paddingTop: top + 10 }]}>
           {onOpenSessions ? (
             <IconButton label={t('live.switchConversation')} onPress={onOpenSessions}>
@@ -835,7 +834,7 @@ export function LiveSessionPanel({
           </ScrollView>
         }
       />
-      </KeyboardAvoidingView>
+      </KeyboardSpace>
 
       {changesOpen && conversationId && <DirectChanges key={conversationId} source="conversations" id={conversationId} onClose={() => setChangesOpen(false)} />}
       {detailOpen ? (
