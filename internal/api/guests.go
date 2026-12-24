@@ -49,7 +49,7 @@ type inviteGuestRequest struct {
 	Name string `json:"name"`
 	Role string `json:"role"`
 	// ExpiresInDays is how long the access lasts, not the invitation.
-	ExpiresInDays int `json:"expiresInDays"`
+	ExpiresInDays *int `json:"expiresInDays"`
 }
 
 func (s *Server) inviteGuest(w http.ResponseWriter, r *http.Request) {
@@ -74,10 +74,11 @@ func (s *Server) inviteGuest(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "E_BAD_REQUEST", "role must be viewer")
 		return
 	}
-	if req.ExpiresInDays == 0 {
-		req.ExpiresInDays = guestDefaultDays
+	days := guestDefaultDays
+	if req.ExpiresInDays != nil {
+		days = *req.ExpiresInDays
 	}
-	if req.ExpiresInDays < 1 || req.ExpiresInDays > guestMaxDays {
+	if days < 1 || days > guestMaxDays {
 		writeErr(w, http.StatusBadRequest, "E_BAD_REQUEST", "expiresInDays must be 1 to 365")
 		return
 	}
@@ -100,7 +101,7 @@ func (s *Server) inviteGuest(w http.ResponseWriter, r *http.Request) {
 	guest := &domain.Guest{
 		ID: "gst_" + ulid.Make().String(), WorkspaceID: workspaceID, Name: req.Name, Role: req.Role,
 		CreatedBy: s.actingUser(r), InviteExpiresAt: now.Add(guestInviteTTL),
-		ExpiresAt: now.AddDate(0, 0, req.ExpiresInDays), CreatedAt: now,
+		ExpiresAt: now.AddDate(0, 0, days), CreatedAt: now,
 	}
 	if err := s.store.CreateGuest(r.Context(), guest, hashCredential(invite)); err != nil {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())

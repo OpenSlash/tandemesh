@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/OpenSlash/tandemesh/internal/domain"
@@ -87,20 +88,20 @@ func (s *Store) OpenInvitation(ctx context.Context, inviteHash string, now time.
 }
 
 // AcceptInvitation exchanges an unused invitation for a device credential.
-// One statement decides, so two devices cannot both use the invitation.
+// One statement decides and answers, so two devices cannot both use the
+// invitation, and it is not spent without the credential being returned.
 func (s *Store) AcceptInvitation(ctx context.Context, inviteHash, tokenHash, deviceName string, now time.Time) (*domain.Guest, error) {
-	result, err := s.db.ExecContext(ctx, `UPDATE guests AS g SET token_hash = ?, device_name = ?, joined_at_ms = ?
-		WHERE g.invite_hash = ? AND g.joined_at_ms IS NULL AND g.invite_expires_at_ms > ? AND `+liveGuest,
-		tokenHash, deviceName, ms(now), inviteHash, ms(now), ms(now))
+	g, err := scanGuest(s.db.QueryRowContext(ctx, `UPDATE guests AS g SET token_hash = ?, device_name = ?, joined_at_ms = ?
+		WHERE g.invite_hash = ? AND g.joined_at_ms IS NULL AND g.invite_expires_at_ms > ? AND `+liveGuest+`
+		RETURNING `+strings.ReplaceAll(guestColumns, "g.", ""),
+		tokenHash, deviceName, ms(now), inviteHash, ms(now), ms(now)))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
 	if err != nil {
 		return nil, fmt.Errorf("accept invitation: %w", err)
 	}
-	if n, err := result.RowsAffected(); err != nil {
-		return nil, fmt.Errorf("accept invitation: %w", err)
-	} else if n == 0 {
-		return nil, ErrNotFound
-	}
-	return s.GuestByToken(ctx, tokenHash, now)
+	return g, nil
 }
 
 // GuestByToken returns the guest a device credential belongs to while its
@@ -116,9 +117,9 @@ func (s *Store) GuestByToken(ctx context.Context, tokenHash string, now time.Tim
 	}
 	// Once a minute is precise enough to show, and spares a write per request.
 	if g.LastUsedAt == nil || now.Sub(*g.LastUsedAt) > time.Minute {
-		if _, err := s.db.ExecContext(ctx, `UPDATE guests SET last_used_ms = ? WHERE id = ?`, ms(now), g.ID); err != nil {
-			return nil, fmt.Errorf("mark guest used: %w", err)
-		}
+		// The time is only shown to the owner, so failing to save it must not
+		// refuse the guest.
+		_, _ = s.db.ExecContext(ctx, `UPDATE guests SET last_used_ms = ? WHERE id = ?`, ms(now), g.ID)
 	}
 	return g, nil
 }

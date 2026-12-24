@@ -193,6 +193,27 @@ func TestGuestSeesOnlyTaskWorkOfItsWorkspace(t *testing.T) {
 	}
 }
 
+func TestDeletingTheAssistantKeepsItsRunsHidden(t *testing.T) {
+	f := newGuestFixture(t, "desk")
+	task := mustTask(t, f.st, "1", "Shared task")
+	if err := f.st.UpsertAgent(t.Context(), &domain.Agent{ID: "ag_helper", Name: "Helper", Backend: "mock", Role: assistant.Role}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.st.CreateRun(t.Context(), &domain.Run{ID: "run_assistant", WorkspaceID: "ws_default", TaskID: task.ID, AgentID: "ag_helper", Status: domain.RunQueued}); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := f.st.DeleteAgent(t.Context(), "ag_helper"); !ok || err != nil {
+		t.Fatalf("delete assistant: %v %v", ok, err)
+	}
+	_, token := f.join()
+	if _, body := f.do(token, "GET", "/api/v1/guest/tasks/"+task.ID, nil); strings.Contains(body, "run_assistant") {
+		t.Errorf("task: %s", body)
+	}
+	if code, _ := f.do(token, "GET", "/api/v1/guest/runs/run_assistant/transcript", nil); code != 404 {
+		t.Errorf("transcript: %d", code)
+	}
+}
+
 func TestRevokedGuestIsRefused(t *testing.T) {
 	f := newGuestFixture(t, "desk")
 	id, token := f.join()
@@ -230,10 +251,10 @@ func TestGuestListKeepsSecretsOut(t *testing.T) {
 func TestInviteRejectsBadInput(t *testing.T) {
 	f := newGuestFixture(t, "desk")
 	for name, body := range map[string]map[string]any{
-		"no name":       {"name": " "},
-		"unknown role":  {"name": "Robin", "role": "owner"},
-		"too long":      {"name": "Robin", "expiresInDays": 366},
-		"negative days": {"name": "Robin", "expiresInDays": -1},
+		"no name":      {"name": " "},
+		"unknown role": {"name": "Robin", "role": "owner"},
+		"too long":     {"name": "Robin", "expiresInDays": 366},
+		"zero days":    {"name": "Robin", "expiresInDays": 0},
 	} {
 		if code, _ := f.do("desk", "POST", "/api/v1/workspaces/ws_default/guests", body); code != 400 {
 			t.Errorf("%s: %d", name, code)

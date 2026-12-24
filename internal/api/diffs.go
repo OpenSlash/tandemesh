@@ -27,7 +27,9 @@ func (s *Server) runDiff(w http.ResponseWriter, r *http.Request) {
 func (s *Server) writeRunDiff(w http.ResponseWriter, r *http.Request, run *domain.Run) {
 	events, err := s.store.ListEventsTail(r.Context(), run.ID, 200)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+		// Guests read this too, so the database's own words go to the log.
+		s.log.Warn("read run changes", "run", run.ID, "error", err)
+		writeErr(w, http.StatusInternalServerError, "E_DB", "could not read the run's changes")
 		return
 	}
 	diff := ""

@@ -41,7 +41,9 @@ func (s *Server) writeRunTranscript(w http.ResponseWriter, r *http.Request, run 
 	before, _ := strconv.Atoi(r.URL.Query().Get("before"))
 	events, err := s.store.ListTranscriptEvents(r.Context(), run.ID, before, limit)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+		// Guests read this too, so the database's own words go to the log.
+		s.log.Warn("read run transcript", "run", run.ID, "error", err)
+		writeErr(w, http.StatusInternalServerError, "E_DB", "could not read the run's transcript")
 		return
 	}
 	blocks := make([]transcriptBlock, 0, len(events))

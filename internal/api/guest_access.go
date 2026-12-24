@@ -93,15 +93,12 @@ type guestSessionView struct {
 }
 
 func (s *Server) guestView(ctx context.Context, guest *domain.Guest) (guestSessionView, error) {
-	workspace, err := s.store.GetWorkspace(ctx, guest.WorkspaceID)
-	if err != nil {
-		return guestSessionView{}, err
-	}
 	view := guestSessionView{Name: guest.Name, Role: guest.Role, ExpiresAt: guest.ExpiresAt}
+	workspace, err := s.store.GetWorkspace(ctx, guest.WorkspaceID)
 	if workspace != nil {
 		view.WorkspaceName = workspace.Name
 	}
-	return view, nil
+	return view, err
 }
 
 type invitationRequest struct {
@@ -237,8 +234,13 @@ func (s *Server) guestTasks(w http.ResponseWriter, r *http.Request) {
 	page := pageOf(r)
 	tasks, next, err := s.store.PageTasks(r.Context(), store.TaskFilter{
 		Workspaces: []string{guestOf(r).WorkspaceID}, Status: r.URL.Query().Get("status"), Limit: page.Limit, Cursor: page.Cursor})
-	if err != nil {
+	if errors.Is(err, store.ErrBadCursor) {
 		writeListErr(w, err)
+		return
+	}
+	if err != nil {
+		s.log.Warn("list tasks for guest", "error", err)
+		writeErr(w, http.StatusInternalServerError, "E_DB", "could not read the tasks")
 		return
 	}
 	s.enrichTaskInstanceNames(r.Context(), tasks)
@@ -323,7 +325,8 @@ func (s *Server) guestSeesRun(ctx context.Context, guest *domain.Guest, run *dom
 		return "", false, err
 	}
 	if agent == nil {
-		return "", true, nil
+		// The agent was deleted, so nothing says whether it was the assistant.
+		return "", false, nil
 	}
 	return agent.Name, agent.Role != assistant.Role, nil
 }

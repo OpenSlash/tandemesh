@@ -1328,8 +1328,9 @@ paths:
     post:
       summary: Invite someone to one workspace (admins)
       description: >-
-        The invitation works once, on one device, within seven days. Its
-        secret is in this answer only.
+        The invitation can be exchanged once, within seven days, for a
+        credential. Whoever holds that credential has the access, like any
+        bearer token. The invitation's secret is in this answer only.
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
       requestBody:
