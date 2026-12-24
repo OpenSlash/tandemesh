@@ -364,6 +364,7 @@ const fr: Messages = {
   'task.promptPlaceholder': 'Comment s\'y prendre, liens de référence… Ajouté après le contenu de la tâche.',
   'task.start': 'Lancer',
   'pair.cameraFailed': 'Impossible de démarrer l\'appareil photo.',
+  'pair.saveFailed': 'Le stockage sécurisé du téléphone n’a pas pu enregistrer l’association. Redémarrez l’application et recommencez avec un nouveau code.',
   'pair.notPairingCode': 'Ce n\'est pas un QR code d\'association Tandemesh.',
   'pair.cameraDenied': 'L\'accès à l\'appareil photo est nécessaire pour scanner le QR code d\'association.',
   'pair.scanTitle': 'Scanner le QR code de l\'ordinateur',

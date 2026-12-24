@@ -1,5 +1,6 @@
 import { useMemo, type ReactNode } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { font } from '../lib/font'
 import { useTheme, type ThemeColors } from '../lib/theme'
 
 interface Props {
@@ -57,11 +58,11 @@ export function SectionHeader({ children, trailing }: { children: ReactNode; tra
   )
 }
 
-const metaText = StyleSheet.create({ text: { flexShrink: 1, fontSize: 11 } })
+const metaText = StyleSheet.create({ text: { flexShrink: 1, fontSize: font.xs } })
 
 const section = StyleSheet.create({
   wrap: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16, paddingTop: 16, paddingBottom: 6 },
-  text: { flexShrink: 1, fontSize: 11, fontWeight: '600', letterSpacing: 0.6, textTransform: 'uppercase' },
+  text: { flexShrink: 1, fontSize: font.xs, fontWeight: '600', letterSpacing: 0.6, textTransform: 'uppercase' },
 })
 
 const makeStyles = (c: ThemeColors) =>
@@ -80,6 +81,6 @@ const makeStyles = (c: ThemeColors) =>
     dim: { opacity: 0.55 },
     leading: { width: 18, alignItems: 'center' },
     body: { flex: 1, minWidth: 0 },
-    title: { color: c.fg, fontSize: 14, lineHeight: 20 },
+    title: { color: c.fg, fontSize: font.base, lineHeight: 20 },
     meta: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 3 },
   })

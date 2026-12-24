@@ -5,6 +5,7 @@ import { Button } from '../components/Button'
 import { StatusBadge } from '../components/Status'
 import { TandemeshClient, type Run } from '../lib/api'
 import { useRouter } from '../lib/RouterContext'
+import { font } from '../lib/font'
 import { useTheme, type ThemeColors } from '../lib/theme'
 import { useSession } from '../lib/SessionContext'
 import { userFacingError } from '../lib/errors'
@@ -183,15 +184,15 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
   content: { padding: 20 },
   attention: { marginBottom: 16 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: c.bg, padding: 24 },
-  meta: { color: c.muted, fontSize: 11, marginTop: 6 },
+  meta: { color: c.muted, fontSize: font.xs, marginTop: 6 },
   statusRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  live: { color: c.faint, fontSize: 11 },
+  live: { color: c.faint, fontSize: font.xs },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14 },
-  error: { color: c.err, fontSize: 12, marginTop: 12 },
-  section: { color: c.fg, fontSize: 15, fontWeight: '600', marginTop: 26, marginBottom: 8 },
-  prompt: { color: c.fgSoft, fontSize: 12, lineHeight: 18 },
-  empty: { color: c.muted, fontSize: 12 },
+  error: { color: c.err, fontSize: font.sm, marginTop: 12 },
+  section: { color: c.fg, fontSize: font.lg, fontWeight: '600', marginTop: 26, marginBottom: 8 },
+  prompt: { color: c.fgSoft, fontSize: font.sm, lineHeight: 18 },
+  empty: { color: c.muted, fontSize: font.sm },
   entry: { borderRadius: 8, borderWidth: 1, borderColor: c.line, backgroundColor: c.panel, padding: 10, marginBottom: 8 },
-  kind: { color: c.faint, fontSize: 10, textTransform: 'uppercase', letterSpacing: 1 },
-  text: { color: c.fgSoft, fontSize: 12, lineHeight: 18, marginTop: 4 },
+  kind: { color: c.faint, fontSize: font.xs, textTransform: 'uppercase', letterSpacing: 1 },
+  text: { color: c.fgSoft, fontSize: font.sm, lineHeight: 18, marginTop: 4 },
 })

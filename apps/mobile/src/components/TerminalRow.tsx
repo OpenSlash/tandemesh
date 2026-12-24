@@ -3,6 +3,7 @@ import { SquareTerminal } from 'lucide-react-native'
 import type { TerminalSession } from '../lib/api'
 import { useI18n, type TranslationKey } from '../lib/i18n'
 import { terminalSummary } from '../lib/terminalList'
+import { font } from '../lib/font'
 import { useTheme } from '../lib/theme'
 import { StatusDot, type DotTone } from './HostIcons'
 
@@ -32,12 +33,12 @@ export function TerminalRow({ session, selected = false, onOpen }: { session: Te
       <SquareTerminal size={14} color={ended ? colors.faint : colors.fgSoft} style={{ marginTop: 1 }} />
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-          <Text numberOfLines={1} style={{ flexShrink: 1, color: selected ? colors.fg : ended ? colors.muted : colors.fgSoft, fontSize: 12.5 }}>
+          <Text numberOfLines={1} style={{ flexShrink: 1, color: selected ? colors.fg : ended ? colors.muted : colors.fgSoft, fontSize: font.sm }}>
             {title || t('terminal.shell')}
           </Text>
           <StatusDot tone={terminalTone(state)} />
         </View>
-        <Text numberOfLines={1} style={{ fontSize: 10.5, color: colors.muted }}>
+        <Text numberOfLines={1} style={{ fontSize: font.xs, color: colors.muted }}>
           {folder || t('live.defaultFolder')}
         </Text>
       </View>

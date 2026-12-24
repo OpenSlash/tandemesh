@@ -4,6 +4,7 @@ import { memo, useMemo, useState } from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
 import { Check, ShieldQuestion, SquareTerminal, X } from 'lucide-react-native'
 import { useI18n } from '../../lib/i18n'
+import { font } from '../../lib/font'
 import { tint, useTheme, type ThemeColors } from '../../lib/theme'
 import { Markdown, MONO } from '../Markdown'
 
@@ -152,7 +153,7 @@ const makeStyles = (c: ThemeColors) =>
     userRow: { alignItems: 'flex-end' },
     userBubble: { maxWidth: '85%', borderRadius: 16, backgroundColor: c.panel2, paddingHorizontal: 13, paddingVertical: 9 },
     commandBubble: { borderRadius: 8 },
-    userText: { color: c.fg, fontSize: 14, lineHeight: 20 },
+    userText: { color: c.fg, fontSize: font.base, lineHeight: 20 },
     card: {
       borderRadius: 8,
       borderWidth: StyleSheet.hairlineWidth,
@@ -161,20 +162,20 @@ const makeStyles = (c: ThemeColors) =>
       paddingHorizontal: 10,
       paddingVertical: 7,
     },
-    cardLabel: { color: c.muted, fontSize: 12 },
+    cardLabel: { color: c.muted, fontSize: font.sm },
     failed: { color: c.err, fontFamily: undefined },
-    toolText: { flexShrink: 1, color: c.fgSoft, fontSize: 12, lineHeight: 18, fontFamily: MONO },
+    toolText: { flexShrink: 1, color: c.fgSoft, fontSize: font.sm, lineHeight: 18, fontFamily: MONO },
     step: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
     stepIcon: { width: 14, height: 18, alignItems: 'center', justifyContent: 'center' },
     stepStatus: { color: c.muted, fontFamily: undefined },
     spinner: { transform: [{ scale: 0.7 }] },
     plan: { backgroundColor: 'transparent' },
     error: { borderColor: tint(c.err, 0.35), backgroundColor: tint(c.err, 0.1) },
-    errorText: { color: c.err, fontSize: 12, lineHeight: 17 },
+    errorText: { color: c.err, fontSize: font.sm, lineHeight: 17 },
     notice: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-    noticeText: { color: c.muted, fontSize: 12, lineHeight: 17, flexShrink: 1 },
-    thinkingLabel: { color: c.muted, fontSize: 12 },
-    thinkingText: { color: c.muted, fontSize: 12, lineHeight: 18, marginTop: 4 },
+    noticeText: { color: c.muted, fontSize: font.sm, lineHeight: 17, flexShrink: 1 },
+    thinkingLabel: { color: c.muted, fontSize: font.sm },
+    thinkingText: { color: c.muted, fontSize: font.sm, lineHeight: 18, marginTop: 4 },
     working: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 },
-    workingText: { color: c.muted, fontSize: 11.5 },
+    workingText: { color: c.muted, fontSize: font.xs },
   })

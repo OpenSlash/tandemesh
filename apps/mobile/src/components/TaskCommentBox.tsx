@@ -1,11 +1,13 @@
 import { useMemo, useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
-import { Bot, Check } from 'lucide-react-native'
+import { Bot } from 'lucide-react-native'
 import { TandemeshClient, type Agent, type Task } from '../lib/api'
 import { userFacingError } from '../lib/errors'
 import { useI18n } from '../lib/i18n'
 import { useSession } from '../lib/SessionContext'
+import { font } from '../lib/font'
 import { tint, useTheme, type ThemeColors } from '../lib/theme'
+import { Checkbox } from './Checkbox'
 import { ChatComposer } from './chat/ChatComposer'
 import { isLocalTask, useSourceName } from './TaskSource'
 
@@ -102,17 +104,7 @@ export function TaskCommentBox({ task, agents, onSent }: { task: Task; agents: A
               </View>
             ) : null}
             {!local ? (
-              <Pressable
-                style={styles.platform}
-                onPress={() => setToPlatform(!toPlatform)}
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked: toPlatform }}
-              >
-                <View style={[styles.box, toPlatform && { backgroundColor: colors.accent2, borderColor: colors.accent2 }]}>
-                  {toPlatform ? <Check size={10} color={colors.bg} strokeWidth={3} /> : null}
-                </View>
-                <Text style={styles.platformText} numberOfLines={1}>{`${t('task.alsoPostTo')} ${sourceName(task.provider)}`}</Text>
-              </Pressable>
+              <Checkbox small checked={toPlatform} onChange={setToPlatform} label={`${t('task.alsoPostTo')} ${sourceName(task.provider)}`} style={styles.platform} />
             ) : null}
           </View>
         }
@@ -137,13 +129,11 @@ const makeStyles = (c: ThemeColors) =>
       paddingHorizontal: 10,
       paddingVertical: 6,
     },
-    suggestionText: { color: c.fg, fontSize: 12 },
+    suggestionText: { color: c.fg, fontSize: font.sm },
     tools: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, flexShrink: 1 },
     handTo: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 26, borderRadius: 13, borderWidth: 1, paddingHorizontal: 9, maxWidth: 180 },
     handToBusy: { borderColor: c.line2 },
-    handToText: { fontSize: 11, flexShrink: 1 },
-    platform: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 26, flexShrink: 1 },
-    box: { width: 14, height: 14, borderRadius: 3, borderWidth: 1, borderColor: c.line2, alignItems: 'center', justifyContent: 'center' },
-    platformText: { color: c.muted, fontSize: 11, flexShrink: 1 },
-    note: { color: c.muted, fontSize: 11.5, marginHorizontal: 16, marginTop: -4, marginBottom: 8 },
+    handToText: { fontSize: font.xs, flexShrink: 1 },
+    platform: { flexShrink: 1 },
+    note: { color: c.muted, fontSize: font.xs, marginHorizontal: 16, marginTop: -4, marginBottom: 8 },
   })

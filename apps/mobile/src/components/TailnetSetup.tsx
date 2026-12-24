@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Linking, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native'
 import { useI18n } from '../lib/i18n'
+import { font } from '../lib/font'
 import { useTheme, type ThemeColors } from '../lib/theme'
 import {
   startTailnet,
@@ -107,10 +108,10 @@ export function TailnetSetup({ style }: { style?: StyleProp<ViewStyle> }) {
 const makeStyles = (c: ThemeColors) =>
   StyleSheet.create({
     root: { gap: 4 },
-    hint: { color: c.muted, fontSize: 14, lineHeight: 20 },
-    value: { color: c.fg, fontSize: 14, marginTop: 10 },
-    ok: { color: c.ok, fontSize: 14, marginTop: 10 },
-    error: { color: c.err, fontSize: 12, marginTop: 6 },
+    hint: { color: c.muted, fontSize: font.base, lineHeight: 20 },
+    value: { color: c.fg, fontSize: font.base, marginTop: 10 },
+    ok: { color: c.ok, fontSize: font.base, marginTop: 10 },
+    error: { color: c.err, fontSize: font.sm, marginTop: 6 },
     field: { marginTop: 14 },
     button: { marginTop: 14 },
   })

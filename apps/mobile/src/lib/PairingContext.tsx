@@ -8,6 +8,7 @@ import { defaultDeviceName } from './device'
 import { isNetworkError, userFacingError } from './errors'
 import { useI18n } from './i18n'
 import { withHost, type MobileSession } from './session'
+import { font } from './font'
 import { prepareTailnet } from './tailnet'
 
 // The pairing flow's state, shared by its pages (screens/PairScreen.tsx): the fields of
@@ -48,7 +49,7 @@ export function formatCode(value: string) {
 interface Props {
   initialHost?: string
   initialCode?: string
-  onPaired: (session: MobileSession) => void
+  onPaired: (session: MobileSession) => void | Promise<void>
   children: ReactNode
 }
 
@@ -81,14 +82,22 @@ export function PairingProvider({ initialHost, initialCode, onPaired, children }
       const name = deviceName.trim() || (await defaultDeviceName())
       // Sequential on purpose: the code is single-use, so a parallel exchange would burn it.
       for (const candidate of candidates) {
+        let token: string
         try {
-          const result = await exchangePairing(candidate.url, codeValue, name, Platform.OS)
-          const hosts = candidates.map((entry) => entry.url)
-          onPaired(withHost({ host: candidate.url, token: result.token, hosts }, candidate.url))
-          return
+          token = (await exchangePairing(candidate.url, codeValue, name, Platform.OS)).token
         } catch (nextError) {
           lastError = nextError
+          continue
         }
+        const hosts = candidates.map((entry) => entry.url)
+        try {
+          await onPaired(withHost({ host: candidate.url, token, hosts }, candidate.url))
+        } catch {
+          // The code is spent, so another address cannot help.
+          setError(t('pair.saveFailed'))
+          Alert.alert(t('live.errorTitle'), t('pair.saveFailed'))
+        }
+        return
       }
       const message = userFacingError(lastError, t)
       setError(message)
@@ -231,9 +240,9 @@ const styles = StyleSheet.create({
       alignItems: 'center',
       gap: 10,
     },
-    scannerTitle: { color: '#fff', fontSize: 18, fontWeight: '600', textAlign: 'center' },
-    scannerHint: { color: '#e8e8e8', fontSize: 13 },
-    scannerError: { color: '#eb5757', fontSize: 13, textAlign: 'center' },
+    scannerTitle: { color: '#fff', fontSize: font.xl, fontWeight: '600', textAlign: 'center' },
+    scannerHint: { color: '#e8e8e8', fontSize: font.base },
+    scannerError: { color: '#eb5757', fontSize: font.base, textAlign: 'center' },
     scannerClose: {
       marginTop: 8,
       borderRadius: 6,
@@ -243,5 +252,5 @@ const styles = StyleSheet.create({
       paddingHorizontal: 18,
       paddingVertical: 9,
     },
-    scannerCloseText: { color: '#fff', fontSize: 14, fontWeight: '600' },
+    scannerCloseText: { color: '#fff', fontSize: font.base, fontWeight: '600' },
 })

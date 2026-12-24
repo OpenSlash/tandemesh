@@ -1,8 +1,9 @@
 import { useMemo, type ReactNode } from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, Text, type StyleProp, type ViewStyle } from 'react-native'
+import { font } from '../lib/font'
 import { tint, useTheme, type ThemeColors } from '../lib/theme'
 
-export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger'
+export type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'ghost' | 'danger'
 
 interface Props {
   label: string
@@ -44,6 +45,29 @@ export function Button({ label, onPress, variant = 'secondary', size = 'md', dis
   )
 }
 
+/** A 36 pt square tap target for an icon in a header or beside a field. */
+export function IconButton({ label, onPress, disabled, children }: { label: string; onPress: () => void; disabled?: boolean; children: ReactNode }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: Boolean(disabled) }}
+      disabled={disabled}
+      hitSlop={6}
+      style={({ pressed }) => [iconStyles.icon, pressed && iconStyles.pressed, disabled && iconStyles.disabled]}
+      onPress={onPress}
+    >
+      {children}
+    </Pressable>
+  )
+}
+
+const iconStyles = StyleSheet.create({
+  icon: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
+  pressed: { opacity: 0.6 },
+  disabled: { opacity: 0.5 },
+})
+
 const makeStyles = (c: ThemeColors) =>
   StyleSheet.create({
     base: {
@@ -59,14 +83,16 @@ const makeStyles = (c: ThemeColors) =>
     md: { minHeight: 40, paddingHorizontal: 14 },
     primary: { backgroundColor: c.action, borderColor: c.actionBorder },
     secondary: { backgroundColor: c.panel2, borderColor: c.line2 },
+    outline: { borderColor: c.line2 },
     ghost: {},
     danger: { backgroundColor: tint(c.err, 0.15) },
     pressed: { opacity: 0.8 },
     inactive: { opacity: 0.5 },
-    text: { fontSize: 13, fontWeight: '500' },
-    textSm: { fontSize: 12 },
+    text: { fontSize: font.base, fontWeight: '500' },
+    textSm: { fontSize: font.sm },
     primaryText: { color: c.actionFg },
     secondaryText: { color: c.fg },
+    outlineText: { color: c.muted },
     ghostText: { color: c.muted },
     dangerText: { color: c.err },
   })

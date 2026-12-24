@@ -5,6 +5,7 @@ import { userFacingError } from '../lib/errors'
 import { useI18n } from '../lib/i18n'
 import { useSession } from '../lib/SessionContext'
 import { useWorkspace } from '../lib/WorkspaceContext'
+import { font } from '../lib/font'
 import { useTheme, type ThemeColors } from '../lib/theme'
 import { OsIcon, RuntimeIcon, StatusDot } from './HostIcons'
 import { MetaText, Row } from './Row'
@@ -125,13 +126,13 @@ export function UsageView() {
 const makeStyles = (c: ThemeColors) =>
   StyleSheet.create({
     spinner: { marginTop: 32 },
-    error: { color: c.err, fontSize: 12, padding: 16 },
-    empty: { color: c.muted, fontSize: 13, padding: 16 },
+    error: { color: c.err, fontSize: font.sm, padding: 16 },
+    empty: { color: c.muted, fontSize: font.base, padding: 16 },
     status: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-    statusText: { color: c.muted, fontSize: 12 },
+    statusText: { color: c.muted, fontSize: font.sm },
     runtimes: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
     runtime: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-    caption: { color: c.muted, fontSize: 12, paddingHorizontal: 16, paddingTop: 16 },
+    caption: { color: c.muted, fontSize: font.sm, paddingHorizontal: 16, paddingTop: 16 },
     stats: {
       flexDirection: 'row',
       marginTop: 10,
@@ -141,5 +142,5 @@ const makeStyles = (c: ThemeColors) =>
     },
     stat: { flex: 1, gap: 4, paddingHorizontal: 16, paddingVertical: 14 },
     statValue: { color: c.fg, fontSize: 22, fontWeight: '600' },
-    statLabel: { color: c.muted, fontSize: 11 },
+    statLabel: { color: c.muted, fontSize: font.xs },
   })

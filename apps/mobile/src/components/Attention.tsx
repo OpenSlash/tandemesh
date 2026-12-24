@@ -1,36 +1,33 @@
 import { useEffect, useMemo, useState } from 'react'
-import { StyleSheet, Text, TextInput, View, type StyleProp, type ViewStyle } from 'react-native'
+import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native'
 import { TandemeshClient, type AgentQuestion, type Approval, type Attention } from '../lib/api'
 import { userFacingError } from '../lib/errors'
 import { useI18n, type TranslationKey } from '../lib/i18n'
 import { useBadges } from '../lib/useBadges'
 import { useSession } from '../lib/SessionContext'
-import { tint, useTheme, type ThemeColors } from '../lib/theme'
+import { font } from '../lib/font'
+import { useTheme, type ThemeColors } from '../lib/theme'
+import { Badge, type BadgeVariant } from './Badge'
 import { Button } from './Button'
+import { TextField } from './TextField'
 import { MONO } from './Markdown'
 
 // Same colours as the web's attention reasons: approvals and questions block an agent.
-const REASON_TONE: Record<Attention['reason'], 'warn' | 'info' | 'err' | 'muted'> = {
+const REASON_TONE: Record<Attention['reason'], BadgeVariant> = {
   direct: 'warn',
   paused: 'warn',
   terminal: 'warn',
   approval: 'warn',
   question: 'info',
   failed: 'err',
-  interrupted: 'muted',
+  interrupted: 'outline',
 }
 
 /** Why a run or session waits on you, as a tinted tag. */
 export function AttentionTag({ reason }: { reason: Attention['reason'] }) {
   const { t } = useI18n()
-  const { colors } = useTheme()
-  const tone = REASON_TONE[reason] ?? 'muted'
-  const color = tone === 'muted' ? colors.muted : colors[tone]
-  return (
-    <Text style={[tagStyle, { color, borderColor: tint(color, 0.3), backgroundColor: tint(color, 0.1) }]}>
-      {reason === 'terminal' ? t('terminal.title') : t(`attention.${reason}` as TranslationKey)}
-    </Text>
-  )
+  const label = reason === 'terminal' ? t('terminal.title') : t(`attention.${reason}` as TranslationKey)
+  return <Badge label={label} variant={REASON_TONE[reason] ?? 'outline'} />
 }
 
 interface PanelProps {
@@ -199,17 +196,15 @@ function QuestionForm({ questionId, sessionId, client, busy, onAnswer }: Questio
         </View>
       ) : null}
       <View style={styles.answerRow}>
-        <TextInput
+        <TextField
           value={draft}
           onChangeText={setDraft}
           placeholder={t('attention.answerPlaceholder')}
-          placeholderTextColor={colors.faint}
           style={styles.input}
         />
         <Button
           label={t('attention.answer')}
           variant="primary"
-          size="sm"
           loading={busy}
           disabled={!draft.trim()}
           onPress={() => onAnswer(draft.trim())}
@@ -219,26 +214,15 @@ function QuestionForm({ questionId, sessionId, client, busy, onAnswer }: Questio
   )
 }
 
-const tagStyle = {
-  alignSelf: 'flex-start',
-  overflow: 'hidden',
-  borderWidth: 1,
-  borderRadius: 4,
-  paddingHorizontal: 6,
-  paddingVertical: 2,
-  fontSize: 10.5,
-  fontWeight: '500',
-} as const
-
 const makeStyles = (c: ThemeColors) =>
   StyleSheet.create({
     panel: { gap: 10, borderRadius: 8, borderWidth: 1, borderColor: c.line, backgroundColor: c.panel, padding: 12 },
-    hint: { color: c.muted, fontSize: 12, lineHeight: 18 },
+    hint: { color: c.muted, fontSize: font.sm, lineHeight: 18 },
     request: { gap: 6 },
-    requestLabel: { color: c.muted, fontSize: 12 },
+    requestLabel: { color: c.muted, fontSize: font.sm },
     command: {
       fontFamily: MONO,
-      fontSize: 12.5,
+      fontSize: font.sm,
       lineHeight: 18,
       color: c.fg,
       backgroundColor: c.panel2,
@@ -248,19 +232,8 @@ const makeStyles = (c: ThemeColors) =>
       overflow: 'hidden',
     },
     actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-    question: { color: c.fgSoft, fontSize: 13, lineHeight: 19, marginBottom: 10 },
+    question: { color: c.fgSoft, fontSize: font.base, lineHeight: 19, marginBottom: 10 },
     answerRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10 },
-    input: {
-      flex: 1,
-      minHeight: 32,
-      borderRadius: 6,
-      borderWidth: 1,
-      borderColor: c.line2,
-      backgroundColor: c.panel2,
-      color: c.fg,
-      fontSize: 13,
-      paddingHorizontal: 10,
-      paddingVertical: 6,
-    },
-    error: { color: c.err, fontSize: 12 },
+    input: { flex: 1 },
+    error: { color: c.err, fontSize: font.sm },
   })
