@@ -361,6 +361,7 @@ const de: Messages = {
   'task.promptPlaceholder': 'Wie vorzugehen ist, Referenzlinks… Wird nach dem Aufgabeninhalt angefügt.',
   'task.start': 'Starten',
   'pair.cameraFailed': 'Die Kamera konnte nicht gestartet werden.',
+  'pair.saveFailed': 'Der sichere Speicher des Telefons konnte die Kopplung nicht speichern. Starte die App neu und kopple mit einem neuen Code.',
   'pair.notPairingCode': 'Das ist kein Tandemesh-Kopplungs-QR-Code.',
   'pair.cameraDenied': 'Zum Scannen des Kopplungs-QR-Codes wird Kamerazugriff benötigt.',
   'pair.scanTitle': 'QR-Code des Desktops scannen',

@@ -361,6 +361,7 @@ const ko: Messages = {
   'task.promptPlaceholder': '진행 방법, 참고 링크 등. 작업 내용 뒤에 붙어요.',
   'task.start': '시작',
   'pair.cameraFailed': '카메라를 시작하지 못했어요.',
+  'pair.saveFailed': '휴대폰의 보안 저장소에 페어링 정보를 저장하지 못했어요. 앱을 다시 시작한 뒤 새 코드로 페어링해 주세요.',
   'pair.notPairingCode': 'Tandemesh 페어링 QR 코드가 아니에요.',
   'pair.cameraDenied': '페어링 QR 코드를 스캔하려면 카메라 권한이 필요해요.',
   'pair.scanTitle': '데스크톱의 QR 코드 스캔',

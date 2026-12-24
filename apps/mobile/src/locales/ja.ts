@@ -361,6 +361,7 @@ const ja: Messages = {
   'task.promptPlaceholder': '進め方、参考リンクなど。タスクの内容の後に追加されます。',
   'task.start': '開始',
   'pair.cameraFailed': 'カメラを起動できませんでした。',
+  'pair.saveFailed': '端末の安全なストレージにペアリング情報を保存できませんでした。アプリを再起動し、新しいコードでもう一度ペアリングしてください。',
   'pair.notPairingCode': 'Tandemesh のペアリング用 QR コードではありません。',
   'pair.cameraDenied': 'ペアリング用 QR コードをスキャンするには、カメラへのアクセスを許可してください。',
   'pair.scanTitle': 'デスクトップの QR コードをスキャン',
