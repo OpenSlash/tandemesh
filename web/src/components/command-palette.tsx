@@ -1,15 +1,14 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { Activity, ArrowRight, Layers, ListTodo, MessageSquare, Plus, Search, UsersRound } from 'lucide-react'
+import { Activity, ArrowRight, Layers, ListTodo, MessageSquare, Plus, UsersRound } from 'lucide-react'
 import { api } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { recentTasks } from '../lib/recent'
-import { cn, isComposing } from '../lib/utils'
 import { useWorkspace } from '../lib/workspace'
 import { AgentRuntimeIcon } from './agent-name'
+import { Command, CommandGroup, CommandInput, CommandItem, CommandList } from './ui/command'
 import { Dialog, DialogContent } from './ui/dialog'
-import { Input } from './ui/input'
 import { ITERATIONS } from '../lib/features'
 
 interface Entry {
@@ -70,9 +69,7 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
   const { scope, setScope, workspaces, setWorkspaceId } = useWorkspace()
   const [query, setQuery] = useState('')
   const [debounced, setDebounced] = useState('')
-  const [active, setActive] = useState(0)
   const listRef = useRef<HTMLDivElement>(null)
-  const listId = useId()
 
   useEffect(() => {
     const timer = setTimeout(() => setDebounced(query.trim()), 200)
@@ -173,80 +170,36 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
       entries: [...(found?.automations ?? []), ...(found?.rules ?? []).map((r) => ({ ...r, name: r.name || r.instance }))].map(automation),
     },
   ].filter((section) => section.entries.length > 0)
-  const entries = sections.flatMap((section) => section.entries)
-  const current = Math.min(active, entries.length - 1)
+  const none = sections.length === 0
 
-  useEffect(() => {
-    listRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' })
-  }, [current])
-
-  const onKeyDown = (e: KeyboardEvent) => {
-    // While an input method is composing, these keys are its own.
-    if (isComposing(e)) return
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      e.preventDefault()
-      if (entries.length) setActive((current + (e.key === 'ArrowDown' ? 1 : entries.length - 1)) % entries.length)
-    } else if (e.key === 'Enter') {
-      e.preventDefault()
-      entries[current]?.run()
-    }
-  }
-
-  let index = -1
   return (
-    <>
-      <div className="flex items-center gap-2">
-        <Search className="h-3.5 w-3.5 text-muted" />
-        <Input
-          autoFocus
-          value={query}
-          role="combobox"
-          aria-expanded
-          aria-controls={listId}
-          aria-activedescendant={entries.length ? `${listId}-${current}` : undefined}
-          onChange={(e) => {
-            setQuery(e.target.value)
-            setActive(0)
-            if (listRef.current) listRef.current.scrollTop = 0
-          }}
-          onKeyDown={onKeyDown}
-          placeholder={t('palette.placeholder')}
-        />
-      </div>
-
-      <div ref={listRef} id={listId} role="listbox" className="mt-3 max-h-[52vh] space-y-3 overflow-y-auto">
+    // Searching is the plane's part, so nothing is filtered again here.
+    <Command shouldFilter={false} loop label={t('shell.search')}>
+      <CommandInput
+        autoFocus
+        value={query}
+        onValueChange={(next) => {
+          setQuery(next)
+          if (listRef.current) listRef.current.scrollTop = 0
+        }}
+        placeholder={t('palette.placeholder')}
+      />
+      <CommandList ref={listRef} className="mt-3 max-h-[52vh]">
         {sections.map((section) => (
-          <section key={section.title} role="group" aria-label={section.title}>
-            <h3 className="px-2 text-xs uppercase tracking-wider text-dim">{section.title}</h3>
-            {section.entries.map((entry) => {
-              index += 1
-              const at = index
-              return (
-                <button
-                  key={entry.id}
-                  id={`${listId}-${at}`}
-                  type="button"
-                  role="option"
-                  aria-selected={at === current}
-                  tabIndex={-1}
-                  onMouseMove={() => setActive(at)}
-                  onClick={entry.run}
-                  className={cn('mt-0.5 flex w-full items-center gap-2 rounded px-2 py-1.5 text-left', at === current && 'bg-panel2')}
-                >
-                  {entry.icon}
-                  <span className="min-w-0 flex-1 truncate text-base">{entry.label}</span>
-                  {entry.hint && <span className="max-w-[40%] shrink-0 truncate text-xs text-muted">{entry.hint}</span>}
-                </button>
-              )
-            })}
-          </section>
+          <CommandGroup key={section.title} heading={section.title}>
+            {section.entries.map((entry) => (
+              <CommandItem key={entry.id} value={entry.id} onSelect={entry.run}>
+                {entry.icon}
+                <span className="min-w-0 flex-1 truncate">{entry.label}</span>
+                {entry.hint && <span className="max-w-[40%] shrink-0 truncate text-xs text-muted">{entry.hint}</span>}
+              </CommandItem>
+            ))}
+          </CommandGroup>
         ))}
-        {typed && !settled && entries.length === 0 && <p className="py-6 text-center text-sm text-muted">{t('palette.searching')}</p>}
+        {typed && !settled && none && <p className="py-6 text-center text-sm text-muted">{t('palette.searching')}</p>}
         {typed && settled && error && <p className="px-2 text-sm text-err">{String(error.message)}</p>}
-        {typed && settled && !error && entries.length === 0 && (
-          <p className="py-6 text-center text-sm text-muted">{t('palette.noMatches')}</p>
-        )}
-      </div>
-    </>
+        {typed && settled && !error && none && <p className="py-6 text-center text-sm text-muted">{t('palette.noMatches')}</p>}
+      </CommandList>
+    </Command>
   )
 }

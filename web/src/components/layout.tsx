@@ -1,6 +1,6 @@
 import { useWorkAlerts } from './work-overview'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Activity,
@@ -38,6 +38,7 @@ import { AssistantPanel } from './assistant-panel'
 import { onAskAssistant } from '../lib/assistant'
 import { Dialog, DialogContent } from './ui/dialog'
 import { Button } from './ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from './ui/dropdown-menu'
 import { Input } from './ui/input'
 import { CountBadge } from './count-badge'
 import { useInbox } from './page-tabs'
@@ -94,45 +95,27 @@ function NavItem({ to, label, icon: Icon, badge, dot, also = [], onClick, curren
 
 function WorkspaceMenu({ id }: { id: string }) {
   const { t } = useI18n()
+  const navigate = useNavigate()
   const { setScope } = useWorkspace()
-  const [open, setOpen] = useState(false)
-  const ref = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    if (!open) return
-    const onDown = (event: MouseEvent) => {
-      if (ref.current && !ref.current.contains(event.target as Node)) setOpen(false)
-    }
-    document.addEventListener('mousedown', onDown)
-    return () => document.removeEventListener('mousedown', onDown)
-  }, [open])
-
   return (
-    <div ref={ref} className="relative shrink-0">
-      <button
-        title={t('workspaceSettings.menu')}
-        aria-label={t('workspaceSettings.menu')}
-        onClick={() => setOpen((value) => !value)}
-        className="flex h-7 w-6 items-center justify-center rounded text-muted hover:bg-panel2 hover:text-fg"
-      >
-        <MoreHorizontal className="h-3.5 w-3.5" />
-      </button>
-      {open && (
-        <div className="absolute right-0 top-7 z-50 w-44 rounded-md border border-line bg-panel p-1 shadow-lg">
-          <Link
-            to={`/workspaces/${id}/settings`}
-            onClick={() => {
-              setOpen(false)
-              setScope(id)
-            }}
-            className="flex h-8 items-center gap-2 rounded px-2 text-sm text-muted hover:bg-panel2 hover:text-fg"
-          >
-            <Settings2 className="h-3.5 w-3.5" />
-            {t('workspaceSettings.menu')}
-          </Link>
-        </div>
-      )}
-    </div>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button size="icon" variant="ghost" title={t('workspaceSettings.menu')} aria-label={t('workspaceSettings.menu')} className="w-6">
+          <MoreHorizontal className="h-3.5 w-3.5" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-44">
+        <DropdownMenuItem
+          onSelect={() => {
+            setScope(id)
+            navigate(`/workspaces/${id}/settings`)
+          }}
+        >
+          <Settings2 className="h-3.5 w-3.5" />
+          {t('workspaceSettings.menu')}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 

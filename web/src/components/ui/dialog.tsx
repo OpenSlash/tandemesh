@@ -55,7 +55,7 @@ export function DialogContent({
           </DialogPrimitive.Close>
         </div>
         {/* Not flex-1: in WebKit its zero basis leaves the dialog empty. */}
-        <div className="-mx-5 min-h-0 overflow-y-auto px-5">{children}</div>
+        <div className="-mx-5 -my-1 min-h-0 overflow-y-auto px-5 py-1">{children}</div>
       </DialogPrimitive.Content>
     </DialogPrimitive.Portal>
   )
