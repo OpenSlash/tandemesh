@@ -13,6 +13,7 @@ import { Button } from '../components/ui/button'
 import { Drawer } from '../components/ui/drawer'
 import { Select } from '../components/ui/select'
 import { Textarea } from '../components/ui/textarea'
+import { Badge } from '../components/ui/badge'
 import { sharedApi, type SharedRun } from '../lib/desktop'
 import { useI18n } from '../lib/i18n'
 import { transcriptEntries } from '../lib/transcript'
@@ -22,7 +23,7 @@ const REFRESH = 15_000
 
 function ReadOnly() {
   const { t } = useI18n()
-  return <span className="inline-flex shrink-0 items-center gap-1 rounded border border-line2 px-1.5 py-0.5 text-xs text-muted"><Eye className="h-3 w-3" /> {t('shared.viewOnly')}</span>
+  return <Badge variant="outline"><Eye className="h-3 w-3" /> {t('shared.viewOnly')}</Badge>
 }
 
 function Problem({ error }: { error: unknown }) {

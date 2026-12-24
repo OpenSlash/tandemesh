@@ -9,6 +9,7 @@ import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { Switch } from './ui/switch'
 import { Checkbox } from './ui/checkbox'
+import { ChoiceCard } from './ui/choice-card'
 
 /**
  * Chooses where the desktop's plane runs: on this computer, or on a LAN
@@ -49,23 +50,20 @@ export function PlaneForm({ current, submitLabel, remoteOnly }: { current?: Desk
       (keepsCredential && !credential && viaTailscale === Boolean(current?.remoteTailscale?.enabled)))
 
   const option = (value: 'local' | 'remote', Icon: typeof Laptop) => (
-    <button
-      type="button"
+    <ChoiceCard
       onClick={() => {
         setMode(value)
         test.reset()
       }}
-      className={cn(
-        'flex flex-1 flex-col items-start gap-1.5 rounded-lg border p-3 text-left transition-colors',
-        mode === value ? 'border-accent bg-accent/5' : 'border-line hover:bg-panel2/60',
-      )}
+      active={mode === value}
+      className="flex flex-1 flex-col items-start gap-1.5 text-fg"
     >
       <span className="flex items-center gap-1.5 text-base font-medium">
         <Icon className="h-4 w-4 text-muted" />
         {t(`plane.${value}`)}
       </span>
       <span className="text-sm leading-5 text-muted">{t(`plane.${value}Hint`)}</span>
-    </button>
+    </ChoiceCard>
   )
 
   return (
@@ -283,9 +281,9 @@ function Welcome() {
         <div className="mt-4">
           <PlaneForm remoteOnly submitLabel={t('plane.start')} />
         </div>
-        <button type="button" className="mt-3 text-sm text-muted hover:text-fg" onClick={() => setRemote(false)}>
+        <Button size="sm" variant="ghost" className="mt-3 px-2 text-sm font-normal" type="button" onClick={() => setRemote(false)}>
           {t('common.back')}
-        </button>
+        </Button>
       </>
     )
   }
@@ -299,14 +297,16 @@ function Welcome() {
           {start.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
           {t('plane.startLocal')}
         </Button>
-        <button
+        <Button
+          size="sm"
+          variant="ghost"
+          className="px-2 text-sm font-normal"
           type="button"
           disabled={start.isPending}
-          className="text-sm text-muted hover:text-fg disabled:opacity-50"
           onClick={() => setRemote(true)}
         >
           {t('plane.joinRemote')}
-        </button>
+        </Button>
       </div>
       {start.error && <p className="mt-3 text-sm text-err">{start.error.message}</p>}
     </>

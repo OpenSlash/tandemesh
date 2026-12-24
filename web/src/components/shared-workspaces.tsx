@@ -67,8 +67,10 @@ export function SharedWorkspaces() {
               <Link to={`/guest/${item.id}`} className="min-w-0 truncate text-base hover:underline">{item.workspaceName}</Link>
               <span className="min-w-0 truncate text-xs text-dim">{new URL(item.plane).host}</span>
               <span className="ml-auto shrink-0 text-xs text-dim">{t('guests.until', { date: formatDate(item.expiresAt) })}</span>
-              <button
-                className="shrink-0 text-muted hover:text-err disabled:opacity-40"
+              <Button
+                size="icon-inline"
+                variant="ghost"
+                className="hover:text-err"
                 title={t('shared.leave')}
                 aria-label={t('shared.leave')}
                 disabled={leave.isPending}
@@ -77,7 +79,7 @@ export function SharedWorkspaces() {
                 }}
               >
                 <LogOut className="h-3.5 w-3.5" />
-              </button>
+              </Button>
             </div>
           ))}
         </div>

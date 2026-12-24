@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Bot, Plus, Trash2, AlertTriangle } from 'lucide-react'
+import { Bot, Plus, Trash2, AlertTriangle, X } from 'lucide-react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { api, type Agent, type Machine } from '../lib/api'
 import { useI18n } from '../lib/i18n'
@@ -17,6 +17,7 @@ import { Picker, Select } from '../components/ui/select'
 import { confirmAction } from '../components/ui/ask'
 import { Checkbox } from '../components/ui/checkbox'
 import { Textarea } from '../components/ui/textarea'
+import { Badge } from '../components/ui/badge'
 import { isComposing } from '../lib/utils'
 
 const MODEL_OPTIONS: Record<string, string[]> = {
@@ -138,8 +139,9 @@ export default function AgentsPage() {
                 <span className="text-base font-medium">{a.name}</span>
               </div>
               <div className="flex items-center gap-2">
-                <button
-                  className="text-xs text-muted hover:text-fg"
+                <Button
+                  size="xs"
+                  variant="ghost"
                   onClick={(event) => {
                     event.stopPropagation()
                     setEditFor(a)
@@ -161,17 +163,20 @@ export default function AgentsPage() {
                   }}
                 >
                   {t('common.edit')}
-                </button>
-                <button
-                  className="text-muted hover:text-err"
+                </Button>
+                <Button
+                  size="icon-inline"
+                  variant="ghost"
+                  className="hover:text-err"
                   onClick={(event) => {
                     event.stopPropagation()
                     remove.mutate(a.id)
                   }}
                   title={t('common.delete')}
+                  aria-label={t('common.delete')}
                 >
                   <Trash2 className="h-3.5 w-3.5" />
-                </button>
+                </Button>
               </div>
             </div>
             {a.machineId && (
@@ -623,18 +628,17 @@ function ApprovalPolicy({ value, onChange }: { value: string[]; onChange: (value
     <div className="mt-1 flex flex-col gap-2">
       <div className="flex flex-wrap gap-1">
         {APPROVAL_PRESETS.map((tool) => (
-          <button
+          <Button
             key={tool}
             type="button"
             onClick={() => toggle(tool)}
-            className={
-              value.includes(tool)
-                ? 'rounded border border-warn/40 bg-warn/10 px-1.5 py-0.5 text-xs text-warn'
-                : 'rounded border border-line px-1.5 py-0.5 text-xs text-muted hover:text-fg'
-            }
+            size="xs"
+            variant="outline"
+            aria-pressed={value.includes(tool)}
+            className={value.includes(tool) ? 'border-warn/40 bg-warn/10 text-warn hover:text-warn' : ''}
           >
             {tool}
-          </button>
+          </Button>
         ))}
       </div>
       <div className="flex gap-1">
@@ -655,10 +659,10 @@ function ApprovalPolicy({ value, onChange }: { value: string[]; onChange: (value
       {value.length > 0 && (
         <div className="flex flex-wrap gap-1">
           {value.map((tool) => (
-            <span key={tool} className="flex items-center gap-1 rounded bg-panel2 px-1.5 py-0.5 text-xs text-muted">
+            <Badge key={tool}>
               {tool}
-              <button type="button" onClick={() => toggle(tool)} className="hover:text-fg">×</button>
-            </span>
+              <Button type="button" size="icon-inline" variant="ghost" aria-label={`${t('common.remove')} ${tool}`} onClick={() => toggle(tool)}><X className="h-3 w-3" /></Button>
+            </Badge>
           ))}
         </div>
       )}
@@ -675,17 +679,18 @@ function InstructionTemplates({ value, onPick }: { value: string; onPick: (text:
     <span className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-dim">
       {t('agents.templates')}
       {INSTRUCTION_TEMPLATES.map((id) => (
-        <button
+        <Button
+          size="xs"
+          variant="outline"
           key={id}
           type="button"
-          className="rounded border border-line2 px-1.5 py-0.5 text-muted hover:bg-panel2 hover:text-fg"
           onClick={async () => {
             if (value.trim() && !(await confirmAction({ action: t('groups.charterTemplate'), message: t('agents.templateReplace') }))) return
             onPick(t(`agents.template.${id}`))
           }}
         >
           {t(`agents.template.${id}.name`)}
-        </button>
+        </Button>
       ))}
     </span>
   )

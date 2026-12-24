@@ -12,6 +12,7 @@ import { Button } from './ui/button'
 import { Dialog, DialogContent } from './ui/dialog'
 import { Input } from './ui/input'
 import { Select } from './ui/select'
+import { Badge } from './ui/badge'
 
 /**
  * Where someone else can reach this plane, best first. A device shared from
@@ -57,14 +58,16 @@ export function WorkspaceGuests({ workspaceId }: { workspaceId: string }) {
           {guests.map((guest) => (
             <div key={guest.id} className="flex items-center gap-3 border-b border-line/60 px-3 py-2 text-sm last:border-0">
               <span className="min-w-0 truncate font-medium">{guest.name}</span>
-              {guest.role === 'collaborator' && <span className="shrink-0 rounded bg-accent/10 px-1.5 py-0.5 text-xs text-accent2">{t('guests.usesAgents')}</span>}
+              {guest.role === 'collaborator' && <Badge variant="accent">{t('guests.usesAgents')}</Badge>}
               <span className="min-w-0 truncate text-xs text-muted">{state(guest)}</span>
               <span className="ml-auto shrink-0 text-xs text-dim">
                 {guest.lastUsedAt && <>{t('guests.lastSeen')} <Ago at={guest.lastUsedAt} /> · </>}
                 {t('guests.until', { date: formatDate(guest.expiresAt) })}
               </span>
-              <button
-                className="shrink-0 text-muted hover:text-err disabled:opacity-40"
+              <Button
+                size="icon-inline"
+                variant="ghost"
+                className="hover:text-err"
                 title={t('guests.remove')}
                 aria-label={t('guests.remove')}
                 disabled={revoke.isPending}
@@ -73,7 +76,7 @@ export function WorkspaceGuests({ workspaceId }: { workspaceId: string }) {
                 }}
               >
                 <Trash2 className="h-3.5 w-3.5" />
-              </button>
+              </Button>
             </div>
           ))}
         </div>

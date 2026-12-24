@@ -2,8 +2,8 @@ import { Check, ChevronsUpDown, Languages, LayoutList, Monitor, Moon, Sun } from
 import { LANGUAGES, useI18n, type Lang } from '../lib/i18n'
 import { useWorkspace } from '../lib/workspace'
 import { useTheme, type Theme } from '../lib/theme'
-import { cn } from '../lib/utils'
 import { Picker } from '../components/ui/select'
+import { ChoiceCard } from '../components/ui/choice-card'
 
 export default function SettingsAppearancePage() {
   const { lang, setLang, t } = useI18n()
@@ -26,20 +26,16 @@ export default function SettingsAppearancePage() {
               { value: 'system', label: t('settings.system'), icon: Monitor },
             ] as { value: Theme; label: string; icon: typeof Moon }[]
           ).map((option) => (
-            <button
+            <ChoiceCard
               key={option.value}
               onClick={() => setTheme(option.value)}
-              className={cn(
-                'flex h-9 items-center gap-2 rounded-md border px-3 text-base',
-                theme === option.value
-                  ? 'border-accent2/60 bg-panel2 text-fg'
-                  : 'border-line2 text-muted hover:text-fg',
-              )}
+              active={theme === option.value}
+              className="flex h-9 items-center gap-2 px-3 py-0 text-base"
             >
               <option.icon className="h-3.5 w-3.5" />
               {option.label}
               {theme === option.value && <Check className="ml-auto h-3.5 w-3.5 text-accent2" />}
-            </button>
+            </ChoiceCard>
           ))}
         </div>
       </section>
@@ -66,14 +62,10 @@ export default function SettingsAppearancePage() {
         </div>
         <p className="mt-1 text-sm text-muted">{t('settings.displayHint')}</p>
         <div className="mt-3 grid gap-2 sm:grid-cols-2">
-          <button
+          <ChoiceCard
             onClick={() => setWorkspaceMode('select')}
-            className={cn(
-              'rounded-md border p-3 text-left',
-              workspaceMode === 'select'
-                ? 'border-accent2/60 bg-panel2'
-                : 'border-line2 hover:border-line2/80',
-            )}
+            active={workspaceMode === 'select'}
+            className="text-fg"
           >
             <div className="flex items-center gap-2 text-base font-medium">
               <ChevronsUpDown className="h-3.5 w-3.5" />
@@ -81,15 +73,11 @@ export default function SettingsAppearancePage() {
               {workspaceMode === 'select' && <Check className="ml-auto h-3.5 w-3.5 text-accent2" />}
             </div>
             <p className="mt-1 text-xs text-muted">{t('settings.dropdownDesc')}</p>
-          </button>
-          <button
+          </ChoiceCard>
+          <ChoiceCard
             onClick={() => setWorkspaceMode('list')}
-            className={cn(
-              'rounded-md border p-3 text-left',
-              workspaceMode === 'list'
-                ? 'border-accent2/60 bg-panel2'
-                : 'border-line2 hover:border-line2/80',
-            )}
+            active={workspaceMode === 'list'}
+            className="text-fg"
           >
             <div className="flex items-center gap-2 text-base font-medium">
               <LayoutList className="h-3.5 w-3.5" />
@@ -97,7 +85,7 @@ export default function SettingsAppearancePage() {
               {workspaceMode === 'list' && <Check className="ml-auto h-3.5 w-3.5 text-accent2" />}
             </div>
             <p className="mt-1 text-xs text-muted">{t('settings.listDesc')}</p>
-          </button>
+          </ChoiceCard>
         </div>
       </section>
     </div>

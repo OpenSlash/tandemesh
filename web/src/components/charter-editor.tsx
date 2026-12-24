@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useI18n } from '../lib/i18n'
 import { confirmAction } from './ui/ask'
 import { Textarea } from './ui/textarea'
+import { Button } from './ui/button'
 import { isComposing } from '../lib/utils'
 
 /** A member that can be mentioned in a group's charter. */
@@ -155,9 +156,9 @@ export function CharterEditor({
       <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-dim">
         <span>{t('groups.charterMentionHint')}</span>
         {members.length > 0 && (
-          <button type="button" className="rounded border border-line2 px-1.5 py-0.5 text-muted hover:bg-panel2 hover:text-fg" onClick={fillTemplate}>
+          <Button size="xs" variant="outline" type="button" onClick={fillTemplate}>
             {t('groups.charterTemplate')}
-          </button>
+          </Button>
         )}
       </div>
       {gone.length > 0 && (

@@ -1,6 +1,7 @@
 import { useSearchParams } from 'react-router-dom'
 import { useI18n } from '../lib/i18n'
 import { NavTab, NavTabs } from './ui/nav-tabs'
+import { Badge } from './ui/badge'
 
 export const TRIAGE_TABS = [
   { value: 'inbox', labelKey: 'inbox.tabInbox' },
@@ -28,7 +29,7 @@ export function MyTaskTabs({ current, count }: { current: string; count?: (tab: 
       {tabs.map((tab) => (
         <NavTab key={tab.value} to={tab.to} active={current === tab.value} className="px-0.5 pb-2 pt-0 text-sm">
           {t(tab.labelKey)}
-          {count && tab.value !== 'assigned' && <span className="rounded bg-panel2 px-1 text-xs text-muted">{count(tab.value)}</span>}
+          {count && tab.value !== 'assigned' && <Badge>{count(tab.value)}</Badge>}
         </NavTab>
       ))}
     </NavTabs>

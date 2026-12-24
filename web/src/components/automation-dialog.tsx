@@ -3,7 +3,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CalendarClock, UserCheck, Zap } from 'lucide-react'
 import { api, type AssignmentRule, type UnifiedAutomation } from '../lib/api'
 import { useI18n } from '../lib/i18n'
-import { cn } from '../lib/utils'
 import { useWorkspace } from '../lib/workspace'
 import { ExecutorSelect } from './executor-select'
 import { AssignmentRuleForm } from './assignment-rule-form'
@@ -13,6 +12,7 @@ import { Input } from './ui/input'
 import { Select } from './ui/select'
 import { Switch } from './ui/switch'
 import { Textarea } from './ui/textarea'
+import { Segmented } from './ui/segmented'
 import { SkipCheckFields, skipCheck, skipText } from './skip-check-fields'
 
 const TRIGGERS: Record<string, string> = {
@@ -52,25 +52,16 @@ export function AutomationDialog({ automation, rule, kind: startKind, onClose }:
         description={automation ? automation.name : t(kind === 'assign' ? 'rules.hint' : 'automations.unifiedNewHint')}
       >
         {isNew && (
-          <div className="mb-3 flex gap-1 rounded-md bg-panel2 p-1">
-            {(Object.keys(KINDS) as NewKind[]).map((value) => {
+          <Segmented
+            fill
+            className="mb-3"
+            value={kind}
+            onChange={setChosen}
+            options={(Object.keys(KINDS) as NewKind[]).map((value) => {
               const { icon: Icon, label } = KINDS[value]
-              return (
-                <button
-                  key={value}
-                  type="button"
-                  onClick={() => setChosen(value)}
-                  className={cn(
-                    'flex h-7 flex-1 items-center justify-center gap-1 rounded text-sm',
-                    kind === value ? 'bg-panel text-fg shadow-sm' : 'text-muted hover:text-fg',
-                  )}
-                >
-                  <Icon className="h-3.5 w-3.5" />
-                  {t(label)}
-                </button>
-              )
+              return { value, label: <><Icon className="h-3.5 w-3.5" />{t(label)}</> }
             })}
-          </div>
+          />
         )}
         {kind === 'assign' ? (
           <AssignmentRuleForm rule={rule} onClose={onClose} />

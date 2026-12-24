@@ -1,12 +1,13 @@
 import { useI18n } from '../lib/i18n'
+import { Badge } from './ui/badge'
 
 /** Marks a feature that may still change; what it risks is said where it is used. */
 export function Experimental() {
   const { t } = useI18n()
   return (
-    <span className="rounded border border-warn/40 bg-warn/10 px-1.5 py-0.5 text-xs font-medium text-warn" title={t('common.experimentalHint')}>
+    <Badge variant="warn" className="font-medium" title={t('common.experimentalHint')}>
       {t('common.experimental')}
-    </span>
+    </Badge>
   )
 }
 

@@ -68,7 +68,7 @@ export default function MyTasksPage() {
             { value: 'active', name: t('myTasks.active'), count: countOf(active) },
             { value: 'all', name: t('myTasks.all'), count: countOf(all) },
           ] as const
-        ).map(({ value, name, count }) => ({ value, label: <>{name} <span className="ml-1 text-xs text-muted">{count}</span></> }))}
+        ).map(({ value, name, count }) => ({ value, label: <>{name}<span className="text-xs text-muted">{count}</span></> }))}
       />
 
       {isLoading && <p className="mt-6 text-sm text-muted">{t('common.loading')}</p>}

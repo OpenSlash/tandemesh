@@ -194,14 +194,17 @@ export default function WorkspaceSettingsPage() {
                   >
                     {t('stateMap.title')}
                   </button>
-                  <button
-                    className="text-muted hover:text-err disabled:opacity-40"
+                  <Button
+                    size="icon-inline"
+                    variant="ghost"
+                    className="hover:text-err"
                     title={t('workspaceSettings.removeBinding')}
+                    aria-label={t('workspaceSettings.removeBinding')}
                     disabled={removeBinding.isPending}
                     onClick={() => removeBinding.mutate(binding.id)}
                   >
                     <Trash2 className="h-3.5 w-3.5" />
-                  </button>
+                  </Button>
                 </div>
                 {mappingFor === binding.id && <BindingStateMapping binding={binding} />}
                 </div>
