@@ -4,6 +4,7 @@ import { TandemeshClient, type ChangesSource, type FolderChanges } from '../lib/
 import { userFacingError } from '../lib/errors'
 import { useI18n } from '../lib/i18n'
 import { useSession } from '../lib/SessionContext'
+import { font } from '../lib/font'
 import { useTheme } from '../lib/theme'
 import { Button } from './Button'
 import { Modal } from './Modal'
@@ -75,7 +76,7 @@ function ChangesView({ source, id, file, select }: Pick<Props, 'source' | 'id'> 
       renderItem={({ item: { title, line } }) => title ? (
         <Text style={{ color: colors.fg, backgroundColor: colors.panel2, padding: 12, fontWeight: '600' }}>{title}</Text>
       ) : (
-        <Text selectable style={{ paddingHorizontal: 12, fontFamily: mono, fontSize: 12, lineHeight: 18,
+        <Text selectable style={{ paddingHorizontal: 12, fontFamily: mono, fontSize: font.sm, lineHeight: 18,
           color: line.startsWith('+') ? colors.ok : line.startsWith('-') ? colors.err : colors.fg }}>{line}</Text>
       )} />
   }

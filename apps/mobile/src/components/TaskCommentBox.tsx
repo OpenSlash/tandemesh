@@ -5,6 +5,7 @@ import { TandemeshClient, type Agent, type Task } from '../lib/api'
 import { userFacingError } from '../lib/errors'
 import { useI18n } from '../lib/i18n'
 import { useSession } from '../lib/SessionContext'
+import { font } from '../lib/font'
 import { tint, useTheme, type ThemeColors } from '../lib/theme'
 import { Checkbox } from './Checkbox'
 import { ChatComposer } from './chat/ChatComposer'
@@ -128,11 +129,11 @@ const makeStyles = (c: ThemeColors) =>
       paddingHorizontal: 10,
       paddingVertical: 6,
     },
-    suggestionText: { color: c.fg, fontSize: 12 },
+    suggestionText: { color: c.fg, fontSize: font.sm },
     tools: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, flexShrink: 1 },
     handTo: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 26, borderRadius: 13, borderWidth: 1, paddingHorizontal: 9, maxWidth: 180 },
     handToBusy: { borderColor: c.line2 },
-    handToText: { fontSize: 11, flexShrink: 1 },
+    handToText: { fontSize: font.xs, flexShrink: 1 },
     platform: { flexShrink: 1 },
-    note: { color: c.muted, fontSize: 11.5, marginHorizontal: 16, marginTop: -4, marginBottom: 8 },
+    note: { color: c.muted, fontSize: font.xs, marginHorizontal: 16, marginTop: -4, marginBottom: 8 },
   })

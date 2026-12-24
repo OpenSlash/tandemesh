@@ -3,6 +3,7 @@ import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
 import { Badge } from '../components/Badge'
 import { Dialog } from '../components/Dialog'
 import { Option } from '../components/Option'
+import { font } from '../lib/font'
 import { useTheme, type ThemeColors } from '../lib/theme'
 import { TandemeshClient, type Conversation } from '../lib/api'
 import { useSession } from '../lib/SessionContext'
@@ -99,7 +100,7 @@ export function ConversationScreen() {
 const makeStyles = (c: ThemeColors) =>
   StyleSheet.create({
     center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: c.bg, padding: 24 },
-    error: { color: c.err, fontSize: 12, textAlign: 'center' },
-    loading: { color: c.muted, fontSize: 12, marginTop: 10 },
-    none: { color: c.muted, fontSize: 12, paddingHorizontal: 16 },
+    error: { color: c.err, fontSize: font.sm, textAlign: 'center' },
+    loading: { color: c.muted, fontSize: font.sm, marginTop: 10 },
+    none: { color: c.muted, fontSize: font.sm, paddingHorizontal: 16 },
   })

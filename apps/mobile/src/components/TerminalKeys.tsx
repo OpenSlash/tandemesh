@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { PanResponder, Pressable, StyleSheet, Text, View } from 'react-native'
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Move } from 'lucide-react-native'
+import { font } from '../lib/font'
 import { useTheme, type ThemeColors } from '../lib/theme'
 
 /**
@@ -112,7 +113,7 @@ const makeStyles = (c: ThemeColors) =>
     pressed: { backgroundColor: c.line2 },
     active: { backgroundColor: c.fg },
     disabled: { opacity: 0.4 },
-    text: { color: c.fgSoft, fontSize: 12, fontWeight: '600' },
+    text: { color: c.fgSoft, fontSize: font.sm, fontWeight: '600' },
     activeText: { color: c.bg },
     danger: { color: c.err },
   })

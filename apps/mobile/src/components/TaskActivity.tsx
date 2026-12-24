@@ -4,6 +4,7 @@ import { ChevronDown, ChevronRight, FileDiff } from 'lucide-react-native'
 import { TandemeshClient, type ExternalComment, type Run, type TaskActivityItem } from '../lib/api'
 import { formatDate, formatTime, useI18n, type TranslationKey } from '../lib/i18n'
 import { useSession } from '../lib/SessionContext'
+import { font } from '../lib/font'
 import { useTheme, type ThemeColors } from '../lib/theme'
 import { Badge } from './Badge'
 import { Markdown, MONO } from './Markdown'
@@ -356,28 +357,28 @@ function eventText(item: TaskActivityItem, t: T, agentName: Named, statusLabel: 
 
 const makeStyles = (c: ThemeColors) =>
   StyleSheet.create({
-    empty: { color: c.muted, fontSize: 12, textAlign: 'center', paddingVertical: 24 },
+    empty: { color: c.muted, fontSize: font.sm, textAlign: 'center', paddingVertical: 24 },
     entry: { paddingHorizontal: 12, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.line },
     head: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-    author: { color: c.fgSoft, fontSize: 11, fontWeight: '600', flexShrink: 1 },
-    time: { color: c.faint, fontSize: 10.5, flexShrink: 1 },
+    author: { color: c.fgSoft, fontSize: font.xs, fontWeight: '600', flexShrink: 1 },
+    time: { color: c.faint, fontSize: font.xs, flexShrink: 1 },
     said: { marginTop: 4 },
-    event: { color: c.muted, fontSize: 12, lineHeight: 18 },
-    eventTime: { color: c.faint, fontSize: 10.5 },
+    event: { color: c.muted, fontSize: font.sm, lineHeight: 18 },
+    eventTime: { color: c.faint, fontSize: font.xs },
     eventWho: { color: c.fgSoft },
     eventDetail: { color: c.fgSoft },
     runHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
     runToggle: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 6 },
-    runAgent: { color: c.fg, fontSize: 13, fontWeight: '600', flexShrink: 1 },
+    runAgent: { color: c.fg, fontSize: font.base, fontWeight: '600', flexShrink: 1 },
     runMeta: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginTop: 4, paddingLeft: 20 },
     diff: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-    diffText: { color: c.muted, fontSize: 10.5 },
-    link: { color: c.accent2, fontSize: 11 },
+    diffText: { color: c.muted, fontSize: font.xs },
+    link: { color: c.accent2, fontSize: font.xs },
     runBody: { marginTop: 8, paddingLeft: 20, gap: 8 },
-    runError: { color: c.err, fontSize: 12 },
+    runError: { color: c.err, fontSize: font.sm },
     steps: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-    stepsText: { color: c.muted, fontSize: 11 },
+    stepsText: { color: c.muted, fontSize: font.xs },
     stepList: { marginTop: 4, paddingLeft: 16, gap: 2 },
-    tool: { color: c.muted, fontSize: 10.5, fontFamily: MONO },
-    noAnswer: { color: c.muted, fontSize: 12 },
+    tool: { color: c.muted, fontSize: font.xs, fontFamily: MONO },
+    noAnswer: { color: c.muted, fontSize: font.sm },
   })

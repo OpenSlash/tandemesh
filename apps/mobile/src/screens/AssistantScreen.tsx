@@ -4,6 +4,7 @@ import { History, SquarePen } from 'lucide-react-native'
 import { ASSISTANT_ROLE, ASSISTANT_WORKSPACE, TandemeshClient, type Agent, type AgentSession } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { useSession } from '../lib/SessionContext'
+import { font } from '../lib/font'
 import { useTheme, type ThemeColors } from '../lib/theme'
 import { Screen } from '../components/Screen'
 import { IconButton } from '../components/Button'
@@ -132,8 +133,8 @@ export function AssistantScreen() {
 const makeStyles = (c: ThemeColors) =>
   StyleSheet.create({
     titleWrap: { flex: 1, justifyContent: 'center' },
-    title: { color: c.fg, fontSize: 17, fontWeight: '700' },
+    title: { color: c.fg, fontSize: font.lg, fontWeight: '700' },
     center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
-    empty: { color: c.muted, fontSize: 13, lineHeight: 19, textAlign: 'center' },
-    none: { color: c.muted, fontSize: 13, paddingHorizontal: 16, paddingVertical: 10 },
+    empty: { color: c.muted, fontSize: font.base, lineHeight: 19, textAlign: 'center' },
+    none: { color: c.muted, fontSize: font.base, paddingHorizontal: 16, paddingVertical: 10 },
   })

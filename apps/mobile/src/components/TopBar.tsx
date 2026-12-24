@@ -3,6 +3,7 @@ import { StyleSheet, Text, View } from 'react-native'
 import { Settings2 } from 'lucide-react-native'
 import { useI18n } from '../lib/i18n'
 import { useRouter } from '../lib/RouterContext'
+import { font } from '../lib/font'
 import { useTheme } from '../lib/theme'
 import { IconButton } from './Button'
 import { NotificationBell } from './NotificationBell'
@@ -57,5 +58,5 @@ const styles = StyleSheet.create({
   bar: { flexDirection: 'row', alignItems: 'center', height: 56, paddingLeft: 16, paddingRight: 6 },
   sub: { flexDirection: 'row', height: 40, paddingHorizontal: 16 },
   main: { flex: 1, alignSelf: 'stretch', justifyContent: 'center', minWidth: 0, marginRight: 4 },
-  title: { fontSize: 17, fontWeight: '700' },
+  title: { fontSize: font.lg, fontWeight: '700' },
 })

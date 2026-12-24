@@ -8,6 +8,7 @@ import { defaultDeviceName } from './device'
 import { isNetworkError, userFacingError } from './errors'
 import { useI18n } from './i18n'
 import { withHost, type MobileSession } from './session'
+import { font } from './font'
 import { prepareTailnet } from './tailnet'
 
 // The pairing flow's state, shared by its pages (screens/PairScreen.tsx): the fields of
@@ -239,9 +240,9 @@ const styles = StyleSheet.create({
       alignItems: 'center',
       gap: 10,
     },
-    scannerTitle: { color: '#fff', fontSize: 18, fontWeight: '600', textAlign: 'center' },
-    scannerHint: { color: '#e8e8e8', fontSize: 13 },
-    scannerError: { color: '#eb5757', fontSize: 13, textAlign: 'center' },
+    scannerTitle: { color: '#fff', fontSize: font.xl, fontWeight: '600', textAlign: 'center' },
+    scannerHint: { color: '#e8e8e8', fontSize: font.base },
+    scannerError: { color: '#eb5757', fontSize: font.base, textAlign: 'center' },
     scannerClose: {
       marginTop: 8,
       borderRadius: 6,
@@ -251,5 +252,5 @@ const styles = StyleSheet.create({
       paddingHorizontal: 18,
       paddingVertical: 9,
     },
-    scannerCloseText: { color: '#fff', fontSize: 14, fontWeight: '600' },
+    scannerCloseText: { color: '#fff', fontSize: font.base, fontWeight: '600' },
 })

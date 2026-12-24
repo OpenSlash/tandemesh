@@ -192,12 +192,12 @@ const styles = StyleSheet.create({
   faces: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   face: { width: FACE, height: FACE, alignItems: 'center', justifyContent: 'center' },
   mineRing: { borderWidth: 2, borderRadius: FACE, padding: 1 },
-  letter: { fontSize: 11, fontWeight: '700' },
+  letter: { fontSize: font.xs, fontWeight: '700' },
   faceRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 3 },
-  faceLabel: { flexShrink: 1, fontSize: 13 },
-  faceSource: { fontSize: 11 },
-  none: { fontSize: 12 },
-  error: { fontSize: 11, marginTop: 6 },
+  faceLabel: { flexShrink: 1, fontSize: font.base },
+  faceSource: { fontSize: font.xs },
+  none: { fontSize: font.sm },
+  error: { fontSize: font.xs, marginTop: 6 },
 })
 
 const makeSheetStyles = (c: ThemeColors) =>

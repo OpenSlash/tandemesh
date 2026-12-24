@@ -3,6 +3,7 @@ import { ActivityIndicator, Keyboard, KeyboardAvoidingView, Platform, ScrollView
 import { TandemeshClient, type AgentSession, type SessionMessage } from '../lib/api'
 import { useRouter } from '../lib/RouterContext'
 import { groupSessionMessages, type DisplayMessage } from '../lib/messages'
+import { font } from '../lib/font'
 import { useTheme, type ThemeColors } from '../lib/theme'
 import { useSession } from '../lib/SessionContext'
 import { AttentionPanel } from '../components/Attention'
@@ -216,11 +217,11 @@ const makeStyles = (c: ThemeColors) =>
     fill: { flex: 1 },
     center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: c.bg },
     header: { paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.line },
-    title: { color: c.fg, fontSize: 17, fontWeight: '600' },
+    title: { color: c.fg, fontSize: font.lg, fontWeight: '600' },
     subtitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 3 },
-    subtitle: { color: c.muted, fontSize: 11 },
+    subtitle: { color: c.muted, fontSize: font.xs },
     statusLabel: { color: c.fgSoft, fontWeight: '600' },
-    empty: { color: c.muted, fontSize: 12, textAlign: 'center', marginTop: 32 },
-    error: { color: c.err, fontSize: 11, marginTop: 6 },
+    empty: { color: c.muted, fontSize: font.sm, textAlign: 'center', marginTop: 32 },
+    error: { color: c.err, fontSize: font.xs, marginTop: 6 },
     attention: { marginHorizontal: 12, marginBottom: 2 },
   })

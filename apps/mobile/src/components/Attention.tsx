@@ -5,6 +5,7 @@ import { userFacingError } from '../lib/errors'
 import { useI18n, type TranslationKey } from '../lib/i18n'
 import { useBadges } from '../lib/useBadges'
 import { useSession } from '../lib/SessionContext'
+import { font } from '../lib/font'
 import { useTheme, type ThemeColors } from '../lib/theme'
 import { Badge, type BadgeVariant } from './Badge'
 import { Button } from './Button'
@@ -216,12 +217,12 @@ function QuestionForm({ questionId, sessionId, client, busy, onAnswer }: Questio
 const makeStyles = (c: ThemeColors) =>
   StyleSheet.create({
     panel: { gap: 10, borderRadius: 8, borderWidth: 1, borderColor: c.line, backgroundColor: c.panel, padding: 12 },
-    hint: { color: c.muted, fontSize: 12, lineHeight: 18 },
+    hint: { color: c.muted, fontSize: font.sm, lineHeight: 18 },
     request: { gap: 6 },
-    requestLabel: { color: c.muted, fontSize: 12 },
+    requestLabel: { color: c.muted, fontSize: font.sm },
     command: {
       fontFamily: MONO,
-      fontSize: 12.5,
+      fontSize: font.sm,
       lineHeight: 18,
       color: c.fg,
       backgroundColor: c.panel2,
@@ -231,8 +232,8 @@ const makeStyles = (c: ThemeColors) =>
       overflow: 'hidden',
     },
     actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-    question: { color: c.fgSoft, fontSize: 13, lineHeight: 19, marginBottom: 10 },
+    question: { color: c.fgSoft, fontSize: font.base, lineHeight: 19, marginBottom: 10 },
     answerRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10 },
     input: { flex: 1 },
-    error: { color: c.err, fontSize: 12 },
+    error: { color: c.err, fontSize: font.sm },
   })

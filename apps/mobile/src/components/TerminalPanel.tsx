@@ -397,8 +397,8 @@ export function TerminalPanel({ initial, focused, created, sidebar, keyInset = 0
 const makeStyles = (c: ThemeColors) =>
   StyleSheet.create({
     inlineActions: { flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: 8, paddingVertical: 4 },
-    statusText: { flexShrink: 1, color: c.muted, fontSize: 12 },
-    notice: { color: c.muted, fontSize: 12, paddingHorizontal: 12, paddingVertical: 4 },
+    statusText: { flexShrink: 1, color: c.muted, fontSize: font.sm },
+    notice: { color: c.muted, fontSize: font.sm, paddingHorizontal: 12, paddingVertical: 4 },
     search: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -438,7 +438,7 @@ const makeStyles = (c: ThemeColors) =>
     menuItem: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 42, paddingHorizontal: 14 },
     menuPressed: { backgroundColor: c.panel2 },
     menuDisabled: { opacity: 0.4 },
-    menuText: { flexShrink: 1, color: c.fg, fontSize: 14 },
+    menuText: { flexShrink: 1, color: c.fg, fontSize: font.base },
     menuCheck: { marginLeft: 'auto' },
     menuDanger: { color: c.err },
   })

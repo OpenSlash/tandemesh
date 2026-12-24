@@ -30,6 +30,7 @@ import { ConnectionGate } from './components/ConnectionGate'
 import { BadgesProvider, useBadges } from './lib/useBadges'
 import { RouterContext, type RouterValue } from './lib/RouterContext'
 import { useI18n } from './lib/i18n'
+import { font } from './lib/font'
 import { useTheme, type ThemeColors } from './lib/theme'
 import { ThemedStatusBar } from './components/ThemedStatusBar'
 import { useSavedSession } from './lib/useSavedSession'
@@ -180,7 +181,7 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
   underStatusBar: { flex: 1, paddingTop: HARMONY_STATUS_BAR },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: c.bg, paddingTop: HARMONY_STATUS_BAR },
   body: { flex: 1 },
-  error: { color: c.err, fontSize: 12 },
+  error: { color: c.err, fontSize: font.sm },
 })
 
 const fixed = StyleSheet.create({ statusBar: { height: HARMONY_STATUS_BAR } })

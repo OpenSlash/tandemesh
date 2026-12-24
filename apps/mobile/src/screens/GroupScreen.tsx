@@ -6,6 +6,7 @@ import { useI18n, type TranslationKey } from '../lib/i18n'
 import { useAgentName } from '../lib/useAgentName'
 import { useRouter } from '../lib/RouterContext'
 import { useSession } from '../lib/SessionContext'
+import { font } from '../lib/font'
 import { useTheme, type ThemeColors } from '../lib/theme'
 import { ListView, useList } from '../components/WorkLists'
 import { MetaText, Row } from '../components/Row'
@@ -67,6 +68,6 @@ const makeStyles = (c: ThemeColors) =>
   StyleSheet.create({
     screen: { flex: 1, backgroundColor: c.bg },
     header: { paddingHorizontal: 20, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.line, gap: 4 },
-    title: { color: c.fg, fontSize: 15, fontWeight: '600' },
-    description: { color: c.muted, fontSize: 12, lineHeight: 17 },
+    title: { color: c.fg, fontSize: font.lg, fontWeight: '600' },
+    description: { color: c.muted, fontSize: font.sm, lineHeight: 17 },
   })

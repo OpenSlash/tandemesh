@@ -5,6 +5,7 @@ import { useI18n } from '../lib/i18n'
 import { useRouter } from '../lib/RouterContext'
 import { useSession } from '../lib/SessionContext'
 import { useWorkspace } from '../lib/WorkspaceContext'
+import { font } from '../lib/font'
 import { useTheme, type ThemeColors } from '../lib/theme'
 import { userFacingError } from '../lib/errors'
 import { Button } from '../components/Button'
@@ -58,5 +59,5 @@ const makeStyles = (c: ThemeColors) =>
       borderBottomWidth: StyleSheet.hairlineWidth,
       borderBottomColor: c.line,
     },
-    title: { flex: 1, color: c.fg, fontSize: 15, fontWeight: '600' },
+    title: { flex: 1, color: c.fg, fontSize: font.lg, fontWeight: '600' },
   })

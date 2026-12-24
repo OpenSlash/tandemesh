@@ -11,6 +11,7 @@ import { LANGUAGES, useI18n, type Lang, type TranslationKey } from '../lib/i18n'
 import { useRouter } from '../lib/RouterContext'
 import { useSession } from '../lib/SessionContext'
 import { tailnetAvailable, tailnetStatus, type TailnetStatus } from '../lib/tailnet'
+import { font } from '../lib/font'
 import { useTheme, type ThemeColors, type ThemeMode } from '../lib/theme'
 import { useWorkspace } from '../lib/WorkspaceContext'
 
@@ -178,7 +179,7 @@ const makeStyles = (c: ThemeColors) =>
     },
     pressed: { backgroundColor: c.panel2 },
     icon: { width: 20, alignItems: 'center' },
-    label: { flex: 1, color: c.fg, fontSize: 15 },
+    label: { flex: 1, color: c.fg, fontSize: font.base },
     danger: { color: c.err },
-    value: { flexShrink: 1, maxWidth: '50%', color: c.muted, fontSize: 13 },
+    value: { flexShrink: 1, maxWidth: '50%', color: c.muted, fontSize: font.base },
   })
