@@ -109,7 +109,7 @@ func (s *Server) inviteGuest(w http.ResponseWriter, r *http.Request) {
 	}
 	s.auditGuest(r, guest, guest.CreatedBy, "guest.invite")
 	// The only time the secret leaves the plane; the store has its hash.
-	writeJSON(w, http.StatusCreated, map[string]any{"guest": guest, "invite": invite})
+	writeJSON(w, http.StatusCreated, map[string]any{"guest": guest, "invite": invite, "hosts": s.safeMobileHosts(r)})
 }
 
 func (s *Server) revokeGuest(w http.ResponseWriter, r *http.Request) {
