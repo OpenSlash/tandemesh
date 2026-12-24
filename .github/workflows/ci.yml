@@ -51,6 +51,8 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -qy bubblewrap socat ripgrep
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          profile=/etc/apparmor.d/bwrap-userns-restrict
+          [ ! -e "$profile" ] || sudo apparmor_parser -R "$profile"
       - name: Install the sandbox
         run: |
           version="$(sed -n 's/^const Version = "\(.*\)"$/\1/p' internal/sandbox/sandbox.go)"

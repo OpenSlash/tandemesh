@@ -90,9 +90,12 @@ var linuxWalls = sync.OnceValue(func() error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, "bwrap", "--unshare-user", "--unshare-net", "--unshare-pid", "--ro-bind", "/", "/", "--proc", "/proc", "--dev", "/dev", "true").CombinedOutput()
+	out, err := exec.CommandContext(ctx, "bwrap", "--unshare-user", "--unshare-net", "--unshare-pid", "--ro-bind", "/", "/", "--proc", "/proc", "--dev", "/dev",
+		// The sandbox makes a second namespace inside the first, which
+		// AppArmor's profile for bwrap on Ubuntu refuses.
+		"unshare", "--user", "--map-root-user", "true").CombinedOutput()
 	if err != nil {
-		return fmt.Errorf("this Linux does not let bubblewrap make a sandbox; it may restrict user namespaces: %w: %s", err, lastLines(string(out), 2))
+		return fmt.Errorf("this Linux restricts the user namespaces isolation needs, see the documentation: %w: %s", err, lastLines(string(out), 2))
 	}
 	return nil
 })
