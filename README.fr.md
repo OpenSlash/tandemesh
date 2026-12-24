@@ -57,6 +57,8 @@ sur les machines que vous contrôlez.
 - **S’intègre à votre façon de travailler.** Déclenchez des exécutions depuis des issues, des commentaires et des webhooks ;
   laissez un groupe d’agents planifier, travailler et relire ensemble ; suivez l’avancement sur ordinateur, sur le web ou
   sur téléphone.
+- **Ou parlez directement à un agent.** Ouvrez une conversation ou un terminal sur n’importe laquelle de vos machines,
+  depuis votre ordinateur ou votre téléphone.
 
 ## Fonctionnement
 
@@ -78,19 +80,29 @@ démon qui gère l’espace de travail, le processus de l’agent, Git et le sys
   ([plugins](docs/plugins.md)). Voir [plateformes](docs/integrations.md).
 - **Agents :** backends ACP intégrés, commandes ACP personnalisées, un navigateur du registre ACP et des installations
   gérées (binaire, `npx`, `uvx`).
+- **Direct :** discutez avec un agent ou ouvrez un terminal sur n’importe quelle machine connectée, avec les fichiers du
+  dossier et ses modifications Git à côté. Divisez et nommez les terminaux, et gardez-en plusieurs ouverts dans des
+  onglets ou une liste ([guide](docs/machines.md#direct-conversations)).
 - **Groupes :** des agents qui se partagent une tâche : l’un planifie, les membres travaillent, un autre relit et renvoie
   le travail, et une personne confirme là où vous le demandez.
-- **Isolation :** un worktree Git par exécution, nettoyé automatiquement.
+- **Relecture :** le travail terminé vous attend, ses modifications en tête. Marquez-le comme fait, ou renvoyez-le et
+  l’agent continue ; si une pull request est ouverte, les nouvelles modifications y sont poussées.
+- **Exécutions sans surveillance :** ignorez des éléments selon leur libellé ou un mot-clé avant de lancer un agent, et
+  réessayez plus tard une exécution dont le modèle a échoué.
+- **Isolation :** un worktree Git par exécution, nettoyé automatiquement (`-workspace` sur agentd ; activé dans
+  l’application de bureau).
 - **Approbations :** pause sur les appels d’outils sensibles et approbation depuis n’importe quel client.
 - **Outils d’IA :** un [point d’accès MCP](docs/mcp.md) permet à Claude Code, Codex et d’autres assistants de configurer
   espaces de travail, agents et automatisations, et de faire avancer les tâches.
+- **Accès à distance :** le plane peut rejoindre lui-même votre réseau [Tailscale](https://tailscale.com) ou Headscale,
+  tout comme l’application mobile ; aucun des deux n’a besoin de l’application Tailscale ([guide](docs/plane.md)).
 - **Clients :**
   - Panneau de contrôle **web**.
   - Application de **bureau** pour Windows et macOS qui fait tout tourner en local, avec icône de barre système et
     démarrage automatique.
   - Application **mobile** pour Android, iOS et HarmonyOS pour suivre les sessions, relire les diffs et approuver en
     déplacement ([guide](docs/mobile.md)).
-- **Stockage :** SQLite, dans un seul fichier.
+- **Stockage :** SQLite, dans un seul fichier ; ou PostgreSQL si vous préférez (voir [`.env.example`](.env.example)).
 
 ## Démarrage rapide
 
@@ -105,7 +117,7 @@ cd tandemesh
 go run ./cmd/tandemesh-plane
 
 # 2. second terminal: register this machine as an execution host
-go run ./cmd/tandemesh-agentd -name dev-1 -runner acp -workdir ~/tandemesh-work
+go run ./cmd/tandemesh-agentd -name dev-1 -runner acp -workdir ~/tandemesh-work -workspace
 
 # 3. third terminal: web UI
 cd web && pnpm install && pnpm dev

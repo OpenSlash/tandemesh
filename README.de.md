@@ -56,6 +56,8 @@ auf Maschinen, die du kontrollierst.
   Tandemesh öffnet Draft-PRs. Es merged nie.
 - **Passt in deinen Workflow.** Starte Ausführungen aus Issues, Kommentaren und Webhooks; lass eine Gruppe von Agents
   gemeinsam planen, arbeiten und prüfen; verfolge den Fortschritt auf Desktop, im Web oder auf dem Handy.
+- **Oder sprich direkt mit einem Agent.** Öffne eine Unterhaltung oder ein Terminal auf jeder deiner Maschinen, am
+  Rechner oder auf dem Handy.
 
 ## So funktioniert es
 
@@ -77,18 +79,28 @@ Workspace, Agent-Prozess, Git und Dateisystem verwaltet.
   Siehe [Plattformen](docs/integrations.md).
 - **Agents:** eingebaute ACP-Backends, eigene ACP-Befehle, ein Browser für die ACP Registry und verwaltete Installation
   (Binary, `npx`, `uvx`).
+- **Direkt:** chatte mit einem Agent oder öffne ein Terminal auf jeder verbundenen Maschine, mit den Dateien und
+  Git-Änderungen des Ordners daneben. Teile und benenne Terminals und halte mehrere in Tabs oder einer Liste offen
+  ([Anleitung](docs/machines.md#direct-conversations)).
 - **Gruppen:** Agents, die sich eine Aufgabe teilen: einer plant, Mitglieder arbeiten, ein anderer prüft und schickt Arbeit
   zurück, und ein Mensch bestätigt, wo du es verlangst.
-- **Isolation:** ein Git-worktree pro Ausführung, automatisch aufgeräumt.
+- **Prüfung:** fertige Arbeit wartet auf dich, mit den Änderungen obenan. Markiere sie als erledigt oder schicke sie
+  zurück, dann macht der Agent weiter; ist ein Pull Request offen, werden die neuen Änderungen dorthin gepusht.
+- **Unbeaufsichtigte Ausführungen:** überspringe Einträge nach Label oder Stichwort, bevor ein Agent startet, und
+  versuche eine Ausführung später erneut, wenn ihr Modell ausfällt.
+- **Isolation:** ein Git-worktree pro Ausführung, automatisch aufgeräumt (`-workspace` bei agentd; in der Desktop-App
+  eingeschaltet).
 - **Freigaben:** Pause bei heiklen Tool-Aufrufen, Freigabe von jedem Client aus.
 - **KI-Tools:** ein [MCP-Endpunkt](docs/mcp.md) lässt Claude Code, Codex und andere Assistenten Workspaces, Agents und
   Automatisierungen einrichten und Aufgaben voranbringen.
+- **Fernzugriff:** die Plane kann deinem [Tailscale](https://tailscale.com)- oder Headscale-Netz selbst beitreten, die
+  mobile App ebenso; beide brauchen die Tailscale-App nicht ([Anleitung](docs/plane.md)).
 - **Clients:**
   - **Web**-Kontrollfeld.
   - **Desktop**-App für Windows und macOS, die alles lokal ausführt, mit Tray-Symbol und Autostart.
   - **Mobile** App für Android, iOS und HarmonyOS, um unterwegs Sitzungen zu verfolgen, Diffs zu prüfen und freizugeben
     ([Anleitung](docs/mobile.md)).
-- **Speicher:** SQLite, in einer Datei.
+- **Speicher:** SQLite, in einer Datei; auf Wunsch PostgreSQL (siehe [`.env.example`](.env.example)).
 
 ## Schnellstart
 
@@ -103,7 +115,7 @@ cd tandemesh
 go run ./cmd/tandemesh-plane
 
 # 2. second terminal: register this machine as an execution host
-go run ./cmd/tandemesh-agentd -name dev-1 -runner acp -workdir ~/tandemesh-work
+go run ./cmd/tandemesh-agentd -name dev-1 -runner acp -workdir ~/tandemesh-work -workspace
 
 # 3. third terminal: web UI
 cd web && pnpm install && pnpm dev
