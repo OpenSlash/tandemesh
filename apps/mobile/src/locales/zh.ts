@@ -363,6 +363,7 @@ const zh: Messages = {
   'task.promptPlaceholder': '执行说明、参考链接等，会附加在任务内容之后',
   'task.start': '开始',
   'pair.cameraFailed': '相机启动失败。',
+  'pair.saveFailed': '手机的安全存储没能保存配对信息。请重启应用，再用新的配对码配对。',
   'pair.notPairingCode': '这不是 Tandemesh 配对二维码。',
   'pair.cameraDenied': '需要相机权限才能扫描配对二维码。',
   'pair.scanTitle': '扫描桌面端的二维码',

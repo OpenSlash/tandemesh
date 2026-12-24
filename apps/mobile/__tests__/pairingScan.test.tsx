@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { PermissionsAndroid, Platform, TurboModuleRegistry } from 'react-native'
+import { Alert, PermissionsAndroid, Platform, TurboModuleRegistry } from 'react-native'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { exchangePairing } from '../src/lib/api'
 import { PairingProvider, usePairing } from '../src/lib/PairingContext'
@@ -68,4 +68,14 @@ test('the scanner stays closed without camera permission', async () => {
   await open()
   expect(scan).not.toHaveBeenCalled()
   expect(pairing.scanError).toBe('pair.cameraDenied')
+})
+
+test('a pairing the phone cannot save is reported', async () => {
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined)
+  onPaired.mockRejectedValueOnce(new Error('error saving key'))
+  scan.mockResolvedValue('tandemesh://pair?host=http://192.168.1.10:8080&code=ABCD-EFGH')
+  await open()
+  expect(pairing.error).toBe('pair.saveFailed')
+  expect(alert).toHaveBeenCalledWith('live.errorTitle', 'pair.saveFailed')
+  expect(exchangePairing).toHaveBeenCalledTimes(1)
 })
