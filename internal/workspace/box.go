@@ -85,7 +85,11 @@ func (m *Manager) BoxFor(dir string) (*Box, error) {
 	}
 	home, _ := os.UserHomeDir()
 	for _, private := range []string{home, m.Root} {
-		if p, err := filepath.EvalSymlinks(private); err == nil && (p == real || strings.HasPrefix(p, strings.TrimSuffix(real, "/")+"/")) {
+		p, err := filepath.EvalSymlinks(private)
+		if err != nil {
+			continue
+		}
+		if rel, err := filepath.Rel(real, p); err == nil && filepath.IsLocal(rel) {
 			return nil, fmt.Errorf("%s holds more than a project; choose a folder of its own", dir)
 		}
 	}
@@ -148,7 +152,9 @@ func (m *Manager) CopyOut(ctx context.Context, worktree string) (*Box, error) {
 	if origin, err := m.out(ctx, worktree, "remote", "get-url", "origin"); err == nil && origin != "" {
 		steps = append(steps, []string{"remote", "add", "origin", withoutPassword(origin)})
 	}
-	for _, key := range []string{"user.name", "user.email"} {
+	// The user's own settings are out of reach inside. Without theirs for line
+	// ends, git there would take every file for changed.
+	for _, key := range []string{"user.name", "user.email", "core.autocrlf", "core.eol"} {
 		if value, err := m.out(ctx, worktree, "config", key); err == nil && value != "" {
 			steps = append(steps, []string{"config", key, value})
 		}
