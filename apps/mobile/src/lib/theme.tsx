@@ -1,6 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useState, type PropsWithChildren } from 'react'
-import { useColorScheme } from 'react-native'
-import { colorScheme } from 'nativewind'
+import { colorScheme, useColorScheme } from 'nativewind'
 import { dark, light, type ThemeColors } from './palette'
 import { loadPreference, savePreference } from './preferences'
 
@@ -29,7 +28,8 @@ interface ThemeValue {
 const ThemeContext = createContext<ThemeValue | null>(null)
 
 export function ThemeProvider({ children }: PropsWithChildren) {
-  const scheme = useColorScheme()
+  // React Native's own hook says `unspecified` after a return to System, until the device changes.
+  const { colorScheme: scheme } = useColorScheme()
   const [mode, setModeState] = useState<ThemeMode>('system')
 
   useEffect(() => {
