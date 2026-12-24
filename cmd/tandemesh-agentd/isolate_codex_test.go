@@ -50,7 +50,8 @@ func scriptedModel(t *testing.T, command string) *httptest.Server {
 				t.Logf("command result: %s", in.Output)
 			}
 		}
-		if !answered {
+		// Codex also asks on the side, offering no tools.
+		if !answered && len(req.Tools) > 0 {
 			var names []string
 			tool, args := "", map[string]any{}
 			for _, offered := range req.Tools {
