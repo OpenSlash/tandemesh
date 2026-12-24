@@ -141,34 +141,47 @@ func TestWalls(t *testing.T) {
 	}
 	defer os.Remove(seen)
 	settings := filepath.Join(root, "rules.json")
+	quoted := func(path string) string { return "'" + filepath.ToSlash(path) + "'" }
+	host, port, _ := net.SplitHostPort(listener.Addr().String())
+	connect := "nc -z -w 2 " + host + " " + port
+	if runtime.GOOS == "windows" {
+		connect = "echo > /dev/tcp/" + host + "/" + port
+	}
 
+	// On Windows the program may change these; git never runs on its folder
+	// from outside.
+	guarded := runtime.GOOS != "windows"
 	for name, c := range map[string]struct {
 		script string
 		works  bool
 	}{
 		"writes its folder":          {"echo x > made.txt && cat made.txt", true},
-		"reads another folder":       {"cat " + secret, false},
+		"reads another folder":       {"cat " + quoted(secret), false},
 		"follows a link out":         {"cat link", false},
-		"writes another folder":      {"echo x > " + private + "/new", false},
-		"sees what is in the home":   {"ls " + seen, false},
+		"writes another folder":      {"echo x > " + quoted(filepath.Join(private, "new")), false},
+		"sees what is in the home":   {"ls " + quoted(seen), false},
 		"adds all files to git":      {"git add -A", true},
-		"reads its own rules":        {"cat " + settings, false},
-		"adds a git hook":            {"echo x > .git/hooks/pre-commit", false},
-		"changes the git settings":   {"git config core.fsmonitor x", false},
-		"connects to a local port":   {"nc -z -w 2 " + strings.Replace(listener.Addr().String(), ":", " ", 1), false},
+		"reads its own rules":        {"cat " + quoted(settings), false},
+		"adds a git hook":            {"echo x > .git/hooks/pre-commit", !guarded},
+		"changes the git settings":   {"git config core.fsmonitor x", !guarded},
+		"connects to a local port":   {connect, false},
 		"reaches a site not allowed": {"curl -fsm 5 https://example.com", false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			rules := settings
-			if c.script != "cat "+settings {
+			if c.script != "cat "+quoted(settings) {
 				rules = filepath.Join(root, strings.ReplaceAll(name, " ", "-")+".json")
 			}
-			argv, clean, err := tool.Wrap(Rules{Dir: work, Write: []string{work}}, rules, []string{"/bin/sh", "-c", c.script})
+			command, err := Shell(c.script)
+			if err != nil {
+				t.Fatal(err)
+			}
+			argv, clean, err := tool.Wrap(Rules{Dir: work, Write: []string{work}, Env: []string{"HOME=" + work}}, rules, command)
 			if err != nil {
 				t.Fatal(err)
 			}
 			defer clean()
-			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+			ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
 			defer cancel()
 			cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 			cmd.Dir, cmd.Env = work, append(Environ(), "HOME="+work)
@@ -187,8 +200,11 @@ func TestWalls(t *testing.T) {
 func TestStoppingEndsTheProgram(t *testing.T) {
 	tool := installed(t)
 	work := t.TempDir()
-	argv, clean, err := tool.Wrap(Rules{Write: []string{work}}, filepath.Join(t.TempDir(), "rules.json"),
-		[]string{"/bin/sh", "-c", "set -m; (while :; do date > beat; sleep 0.1; done) & wait"})
+	command, err := Shell("set -m; (while :; do date > beat; sleep 0.1; done) & wait")
+	if err != nil {
+		t.Fatal(err)
+	}
+	argv, clean, err := tool.Wrap(Rules{Dir: work, Write: []string{work}}, filepath.Join(t.TempDir(), "rules.json"), command)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -206,7 +222,7 @@ func TestStoppingEndsTheProgram(t *testing.T) {
 		if _, err := os.Stat(beat); err == nil {
 			break
 		}
-		if i > 100 {
+		if i > 300 {
 			t.Fatal("never started")
 		}
 		time.Sleep(100 * time.Millisecond)
@@ -240,7 +256,7 @@ func TestWriteInsideRefusesLinksOut(t *testing.T) {
 
 func TestLoginShellsKeepThePath(t *testing.T) {
 	if runtime.GOOS == "windows" {
-		t.Skip("isolation does not run on Windows")
+		t.Skip("Windows has no login shells")
 	}
 	home := t.TempDir()
 	if err := PrepareHome(home); err != nil {

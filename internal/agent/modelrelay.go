@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
@@ -42,21 +41,15 @@ type model struct {
 
 // relay serves the model on a socket until stop is called.
 func (m *model) relay() (socket string, stop func(), err error) {
-	dir, err := os.MkdirTemp("", "tdm-") // only this user may open it
+	ln, socket, gone, err := listenPrivately()
 	if err != nil {
-		return "", nil, err
-	}
-	socket = filepath.Join(dir, "model")
-	ln, err := net.Listen("unix", socket)
-	if err != nil {
-		_ = os.RemoveAll(dir)
 		return "", nil, err
 	}
 	srv := &http.Server{Handler: m.handler(), ReadHeaderTimeout: 10 * time.Second}
 	go func() { _ = srv.Serve(ln) }() // ends with an error when closed
 	return socket, func() {
 		_ = srv.Close()
-		_ = os.RemoveAll(dir)
+		gone()
 	}, nil
 }
 

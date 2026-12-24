@@ -4,10 +4,13 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"flag"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -37,7 +40,7 @@ func raiseWalls(ctx context.Context, isolation *domain.Isolation, repo bool, dir
 	if !repo && !sandbox.GuardsPatterns() {
 		// The agent could leave a git folder that runs programs of its choice
 		// when the user runs git there.
-		return nil, errors.New("on Linux isolation needs a Git repository: a plain folder cannot be protected there")
+		return nil, errors.New("isolation needs a Git repository here: a plain folder can be protected only on a Mac")
 	}
 	prepare, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
@@ -97,9 +100,12 @@ func (w *walls) bringBack(ctx context.Context, mgr *workspace.Manager) error {
 
 // sh runs a script inside the walls, in the box's folder.
 func (w *walls) sh(ctx context.Context, rules sandbox.Rules, script string) (string, error) {
-	argv, clean, err := w.tool.Wrap(rules, w.box.Settings("script"), []string{
-		"/usr/bin/env", "HOME=" + w.box.Home, "TMPDIR=" + w.box.Tmp, "/bin/sh", "-c", script,
-	})
+	command, err := sandbox.Shell(script)
+	if err != nil {
+		return "", err
+	}
+	rules.Env = []string{"HOME=" + w.box.Home, "TMPDIR=" + w.box.Tmp}
+	argv, clean, err := w.tool.Wrap(rules, w.box.Settings("script"), command)
 	if err != nil {
 		return "", err
 	}
@@ -115,4 +121,28 @@ func (w *walls) sh(ctx context.Context, rules sandbox.Rules, script string) (str
 		return "", fmt.Errorf("%w: %s", err, text[max(0, len(text)-500):])
 	}
 	return stdout.String(), nil
+}
+
+// runSetupIsolation makes the one-time change Windows needs before agents
+// can run isolated.
+func runSetupIsolation(args []string, stdout, stderr io.Writer) int {
+	flags := flag.NewFlagSet("setup-isolation", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	dataDir := flags.String("data-dir", os.Getenv("TANDEMESH_DATA_DIR"), "workspace data directory")
+	if err := flags.Parse(args); err != nil {
+		return 2
+	}
+	if runtime.GOOS != "windows" {
+		fmt.Fprintln(stdout, "Only Windows needs this.")
+		return 0
+	}
+	fmt.Fprintln(stdout, "This adds the local account srt-sandbox, which isolated agents run as, and firewall rules for that account only.\nWindows asks for an administrator's consent.")
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	defer cancel()
+	if err := sandbox.Setup(ctx, filepath.Join(workspace.New(*dataDir, "", 0, nil).Root, "sandbox")); err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	fmt.Fprintln(stdout, "Done. Restart agentd, or check the machine again under Machines.")
+	return 0
 }

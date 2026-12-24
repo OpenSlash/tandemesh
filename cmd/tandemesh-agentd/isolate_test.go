@@ -60,7 +60,7 @@ func TestIsolatedWorkComesBackToTheWorktree(t *testing.T) {
 	if _, err := w.sh(ctx, w.rules, "test -f setup.log && echo b >> a.txt && git commit -qam change && echo c > c.txt"); err != nil {
 		t.Fatal(err)
 	}
-	if out, err := w.sh(ctx, w.rules, "cat "+ws.Dir+"/a.txt"); err == nil {
+	if out, err := w.sh(ctx, w.rules, "cat '"+filepath.ToSlash(ws.Dir)+"/a.txt'"); err == nil {
 		t.Fatalf("reached the worktree itself: %s", out)
 	}
 	if err := w.bringBack(ctx, mgr); err != nil {

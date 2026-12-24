@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -38,7 +39,7 @@ func (i *Isolation) print() string {
 	if i == nil {
 		return ""
 	}
-	return fmt.Sprintf("%s %s %q", i.Home, i.Copy, i.Rules)
+	return fmt.Sprintf("%s %s %+v", i.Home, i.Copy, i.Rules)
 }
 
 // CanIsolate says why a backend cannot run isolated here, or nil. Each agent
@@ -102,11 +103,22 @@ func (i *Isolation) Command(backend, command string, args []string, spec Spec) (
 	}
 
 	rules := i.Rules
-	rules.Read = append(append(slices.Clone(rules.Read), modules, filepath.Dir(filepath.Dir(node))), skills...)
+	// On Windows node.exe is in the folder itself.
+	nodeDir := filepath.Dir(node)
+	if runtime.GOOS != "windows" {
+		nodeDir = filepath.Dir(nodeDir)
+	}
+	rules.Read = append(append(slices.Clone(rules.Read), modules, nodeDir), skills...)
 	env = sandbox.Environ()
+	// Set inside the walls: the sandbox itself keeps the user's home.
+	rules.Env = []string{"HOME=" + i.Home, "TMPDIR=" + i.Tmp, "CODEX_HOME=" + filepath.Join(i.Home, ".codex")}
 	for key, value := range spec.Env {
 		if !slices.Contains(account.secrets, key) {
 			env = append(env, key+"="+value)
+			if runtime.GOOS == "windows" {
+				// The sandbox passes none of its own on there.
+				rules.Env = append(rules.Env, key+"="+value)
+			}
 		}
 	}
 	socket, hangUp, err := account.model.relay()
@@ -114,17 +126,14 @@ func (i *Isolation) Command(backend, command string, args []string, spec Spec) (
 		return fail(fmt.Errorf("open the way to the model: %w", err))
 	}
 	rules.RelayHost, rules.RelaySocket = relayHost, socket
-	// Set inside the walls: the sandbox itself keeps the user's home.
-	inner := []string{"/usr/bin/env", "HOME=" + i.Home, "TMPDIR=" + i.Tmp, "CODEX_HOME=" + filepath.Join(i.Home, ".codex")}
 	if runtime.GOOS == "darwin" {
 		// The system's certificate service is out of reach inside.
-		inner = append(inner, "CODEX_CA_CERTIFICATE=/etc/ssl/cert.pem")
+		rules.Env = append(rules.Env, "CODEX_CA_CERTIFICATE=/etc/ssl/cert.pem")
 	}
-	inner = append(inner,
-		// Codex's own sandbox cannot start inside this one.
-		"INITIAL_AGENT_MODE=agent-full-access",
-		"NO_BROWSER=1", node, script)
-	argv, clean, err := i.Tool.Wrap(rules, i.Settings, append(inner, args...))
+	// Codex's own sandbox cannot start inside this one.
+	rules.Env = append(rules.Env, "INITIAL_AGENT_MODE=agent-full-access", "NO_BROWSER=1")
+	rules.Input = true
+	argv, clean, err := i.Tool.Wrap(rules, i.Settings, append([]string{node, script}, args...))
 	if err != nil {
 		hangUp()
 		return fail(err)
@@ -142,12 +151,21 @@ func adapterFiles(command string) (script, modules string, err error) {
 	if err != nil {
 		return "", "", err
 	}
+	if shim, readErr := os.ReadFile(path); runtime.GOOS == "windows" && readErr == nil {
+		// npm puts a batch file there, which names the script.
+		if found := shimScript.FindSubmatch(shim); found != nil {
+			path = filepath.Join(filepath.Dir(path), string(found[1]))
+		}
+	}
+	path = filepath.ToSlash(path)
 	before, _, ok := strings.Cut(path, "/node_modules/")
 	if !ok || !strings.HasSuffix(path, ".js") {
 		return "", "", errors.New("isolation needs the Codex adapter installed from the agent registry or npm")
 	}
-	return path, before + "/node_modules", nil
+	return filepath.FromSlash(path), filepath.FromSlash(before + "/node_modules"), nil
 }
+
+var shimScript = regexp.MustCompile(`%dp0%\\([^"]+\.js)"`)
 
 // account is the user's Codex, as an isolated one gets it.
 type account struct {
@@ -337,10 +355,14 @@ func lendSkills(home string, lend bool) ([]string, error) {
 		for _, file := range found {
 			folder, err := filepath.EvalSymlinks(filepath.Dir(file))
 			// A folder the home is in would open all of it.
-			if err != nil || strings.HasPrefix(user+"/", strings.TrimSuffix(folder, "/")+"/") {
+			rel, relErr := filepath.Rel(folder, user)
+			if err != nil || relErr == nil && filepath.IsLocal(rel) {
 				continue
 			}
 			links[filepath.Base(filepath.Dir(file))] = folder
+			if runtime.GOOS == "windows" {
+				continue // copied
+			}
 			folders = append(folders, folder)
 		}
 		if err := sandbox.LinkInside(home, inside, links); err != nil {

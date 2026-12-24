@@ -5,7 +5,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -23,9 +22,6 @@ func inBox(b *Box) RunGit {
 
 func boxed(t *testing.T) (*Manager, string, *Box) {
 	t.Helper()
-	if runtime.GOOS == "windows" {
-		t.Skip("isolation does not run on Windows")
-	}
 	git := gitBin(t)
 	src := t.TempDir()
 	initRepo(t, git, src)
@@ -177,8 +173,8 @@ func TestReusedCopySaysWhatIsPending(t *testing.T) {
 
 func TestBoxRunsNothingTheAgentPlanted(t *testing.T) {
 	m, dir, b := boxed(t)
-	mark := filepath.Join(t.TempDir(), "ran")
-	evil := filepath.Join(t.TempDir(), "evil.sh")
+	mark := filepath.ToSlash(filepath.Join(t.TempDir(), "ran"))
+	evil := filepath.ToSlash(filepath.Join(t.TempDir(), "evil.sh"))
 	if err := os.WriteFile(evil, []byte("#!/bin/sh\ntouch "+mark+"\ncat\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -252,9 +248,6 @@ func TestWithoutPassword(t *testing.T) {
 }
 
 func TestTakeFileTakesOnlyPlainFiles(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("isolation does not run on Windows")
-	}
 	outside := filepath.Join(t.TempDir(), "secret")
 	for name, make := range map[string]string{
 		"a folder":     "mkdir f",
