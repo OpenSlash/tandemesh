@@ -21,7 +21,7 @@ import { Badge } from './ui/badge'
  */
 function invitationHosts(hosts: MobileHost[]): MobileHost[] {
   const named = hosts.some((host) => host.builtin && /[a-z]/i.test(host.host))
-  const rank = (host: MobileHost) => ['custom', 'tailscale', 'lan', 'request'].indexOf(host.kind)
+  const rank = (host: MobileHost) => ['funnel', 'custom', 'tailscale', 'lan', 'request'].indexOf(host.kind)
   return hosts.filter((host) => !(named && host.builtin && !/[a-z]/i.test(host.host))).sort((a, b) => rank(a) - rank(b))
 }
 
@@ -147,7 +147,7 @@ function InviteDialog({ workspaceId, onClose, onInvited }: { workspaceId: string
                   <Select className="mt-1" value={chosen?.url ?? ''} onChange={setHost}>
                     {hosts.map((entry) => (
                       <option key={entry.url} value={entry.url}>
-                        {`${entry.url} · ${entry.kind === 'tailscale' ? 'Tailscale' : entry.kind === 'custom' ? t('guests.publicAddress') : t('guests.lan')}`}
+                        {`${entry.url} · ${entry.kind === 'funnel' ? t('guests.internet') : entry.kind === 'tailscale' ? 'Tailscale' : entry.kind === 'custom' ? t('guests.publicAddress') : t('guests.lan')}`}
                       </option>
                     ))}
                   </Select>
@@ -156,6 +156,7 @@ function InviteDialog({ workspaceId, onClose, onInvited }: { workspaceId: string
                   <code className="min-w-0 flex-1 select-all break-all text-xs">{link}</code>
                   <CopyButton text={link} className="shrink-0" />
                 </div>
+                {chosen?.kind === 'funnel' && <p className="text-xs text-muted">{t('guests.internetHint')}</p>}
                 {chosen?.kind === 'tailscale' && (
                   <p className="text-xs text-muted">
                     {t('guests.tailscaleHint')}{' '}
@@ -163,6 +164,7 @@ function InviteDialog({ workspaceId, onClose, onInvited }: { workspaceId: string
                   </p>
                 )}
                 {(chosen?.kind === 'lan' || chosen?.kind === 'request') && <p className="text-xs text-muted">{t('guests.lanHint')}</p>}
+                {!hosts.some((entry) => entry.kind === 'funnel' || entry.kind === 'custom') && <p className="text-xs text-muted">{t('guests.openInternet')}</p>}
               </>
             )}
             <div className="flex justify-end"><Button variant="primary" onClick={onClose}>{t('common.done')}</Button></div>

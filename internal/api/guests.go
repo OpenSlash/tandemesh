@@ -110,7 +110,18 @@ func (s *Server) inviteGuest(w http.ResponseWriter, r *http.Request) {
 	}
 	s.auditGuest(r, guest, guest.CreatedBy, "guest.invite")
 	// The only time the secret leaves the plane; the store has its hash.
-	writeJSON(w, http.StatusCreated, map[string]any{"guest": guest, "invite": invite, "hosts": s.safeMobileHosts(r)})
+	writeJSON(w, http.StatusCreated, map[string]any{"guest": guest, "invite": invite, "hosts": s.guestHosts(r)})
+}
+
+// guestHosts is where a guest can reach this plane: also over the internet
+// when that is open to guests, though not to phones.
+func (s *Server) guestHosts(r *http.Request) []mobileHost {
+	hosts := s.safeMobileHosts(r)
+	public := s.tailnet.Load().GuestURL()
+	if public == "" {
+		return hosts
+	}
+	return append([]mobileHost{{URL: public, Host: strings.TrimPrefix(public, "https://"), Kind: "funnel", Name: "Tailscale Funnel"}}, hosts...)
 }
 
 func (s *Server) revokeGuest(w http.ResponseWriter, r *http.Request) {

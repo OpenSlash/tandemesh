@@ -42,7 +42,8 @@ encrypted with TLS.
 - Sharing a workspace is experimental. A guest invited to one workspace gets a credential that only reads that workspace's tasks,
   comments, transcripts and code changes; every other route refuses it. If you let them use agents,
   it also starts isolated runs and conversations on tasks, and reads and stops its own. These use an API key, never a ChatGPT
-  sign-in, and publish nothing. The plane stores only its
+  sign-in, and publish nothing. **Let guests join over the internet** (off by default) puts only
+  these guest routes on a public address, with a limit on requests. The plane stores only its
   hash. The guest's desktop app keeps it in a file only their user can read (`shared.json` in its
   data directory), and does not hand it to the app's pages.
 - Credentials are encrypted with AES-256-GCM using a key derived from the master key. The API
