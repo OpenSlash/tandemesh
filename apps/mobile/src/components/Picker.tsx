@@ -1,7 +1,9 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { Check, ChevronDown } from 'lucide-react-native'
+import { font } from '../lib/font'
 import { useTheme, type ThemeColors } from '../lib/theme'
+import { fieldStyle } from './TextField'
 
 export interface PickerOption {
   value: string
@@ -84,27 +86,17 @@ export function Picker({ value, options, onChange, placeholder, label, disabled,
 const makeStyles = (c: ThemeColors) =>
   StyleSheet.create({
     root: { gap: 4 },
-    field: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 8,
-      minHeight: 40,
-      borderRadius: 6,
-      borderWidth: 1,
-      borderColor: c.line2,
-      backgroundColor: c.panel,
-      paddingHorizontal: 10,
-    },
+    field: { ...fieldStyle(c), flexDirection: 'row', alignItems: 'center', gap: 8 },
     pressed: { backgroundColor: c.panel2 },
     disabled: { opacity: 0.5 },
-    label: { flexShrink: 1, color: c.fg, fontSize: 13 },
+    label: { flexShrink: 1, color: c.fg, fontSize: font.base },
     placeholder: { color: c.muted },
-    hint: { flexShrink: 2, color: c.muted, fontSize: 11.5 },
+    hint: { flexShrink: 2, color: c.muted, fontSize: font.xs },
     chevron: { marginLeft: 'auto' },
     flipped: { transform: [{ rotate: '180deg' }] },
     menu: { borderRadius: 6, borderWidth: 1, borderColor: c.line2, backgroundColor: c.panel, paddingVertical: 4 },
     option: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 40, paddingHorizontal: 10 },
     highlight: { backgroundColor: c.panel2 },
     check: { width: 14, marginLeft: 'auto' },
-    empty: { color: c.muted, fontSize: 12, paddingHorizontal: 10, paddingVertical: 8 },
+    empty: { color: c.muted, fontSize: font.sm, paddingHorizontal: 10, paddingVertical: 8 },
   })

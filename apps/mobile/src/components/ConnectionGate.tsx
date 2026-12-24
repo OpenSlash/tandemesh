@@ -7,6 +7,7 @@ import { userFacingError } from '../lib/errors'
 import { useI18n } from '../lib/i18n'
 import { SessionContext } from '../lib/SessionContext'
 import { withHost, type MobileSession } from '../lib/session'
+import { font } from '../lib/font'
 import { useTheme, type ThemeColors } from '../lib/theme'
 import { WorkspaceContext } from '../lib/WorkspaceContext'
 import { HostList } from './HostList'
@@ -288,10 +289,10 @@ const makeStyles = (c: ThemeColors) =>
     center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10, padding: 24 },
     content: { flexGrow: 1, justifyContent: 'center', padding: 24, gap: 14 },
     title: { color: c.fg, fontSize: 22, fontWeight: '600' },
-    body: { color: c.fgSoft, fontSize: 14, lineHeight: 20 },
+    body: { color: c.fgSoft, fontSize: font.base, lineHeight: 20 },
     connecting: { marginTop: 18 },
     // Opaque: the loader's cover around the fin is painted in this colour.
     overlay: { backgroundColor: c.bg },
-    muted: { color: c.muted, fontSize: 12 },
+    muted: { color: c.muted, fontSize: font.sm },
     card: { borderRadius: 12, borderWidth: 1, borderColor: c.line, backgroundColor: c.panel, padding: 14 },
   })

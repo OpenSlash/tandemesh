@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Segmented } from '../components/FilterChips'
+import { NavTabs } from '../components/NavTabs'
 import { Screen } from '../components/Screen'
 import { TopBar } from '../components/TopBar'
 import { RunList, TaskList } from '../components/WorkLists'
@@ -14,7 +14,7 @@ export function TasksScreen() {
   return (
     <Screen>
       <TopBar workspace>
-        <Segmented
+        <NavTabs
           value={view}
           onChange={setView}
           items={[

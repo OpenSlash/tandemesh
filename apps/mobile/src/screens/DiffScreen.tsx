@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { ActivityIndicator, FlatList, Platform, StyleSheet, Text, View } from 'react-native'
 import { TandemeshClient } from '../lib/api'
 import { useRouter } from '../lib/RouterContext'
+import { font } from '../lib/font'
 import { tint, useTheme, type ThemeColors } from '../lib/theme'
 import { useSession } from '../lib/SessionContext'
 import { userFacingError } from '../lib/errors'
@@ -87,10 +88,10 @@ const mono = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'mon
 const makeStyles = (c: ThemeColors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: c.bg },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: c.bg, padding: 24 },
-  error: { color: c.err, fontSize: 13, textAlign: 'center' },
-  empty: { color: c.muted, fontSize: 13 },
-  truncated: { color: c.warn, backgroundColor: tint(c.warn, 0.1), paddingHorizontal: 14, paddingVertical: 8, fontSize: 11 },
-  line: { fontFamily: mono, fontSize: 11, lineHeight: 17, paddingHorizontal: 12 },
+  error: { color: c.err, fontSize: font.base, textAlign: 'center' },
+  empty: { color: c.muted, fontSize: font.base },
+  truncated: { color: c.warn, backgroundColor: tint(c.warn, 0.1), paddingHorizontal: 14, paddingVertical: 8, fontSize: font.xs },
+  line: { fontFamily: mono, fontSize: font.xs, lineHeight: 17, paddingHorizontal: 12 },
   added: { color: c.ok, backgroundColor: tint(c.ok, 0.1) },
   removed: { color: c.err, backgroundColor: tint(c.err, 0.1) },
   hunk: { color: c.info, backgroundColor: tint(c.info, 0.1) },

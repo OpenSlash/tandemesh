@@ -15,7 +15,8 @@ import {
   View,
 } from 'react-native'
 import { Modal } from './Modal'
-import { Check, Info, List, X } from 'lucide-react-native'
+import { Info, List, X } from 'lucide-react-native'
+import { font } from '../lib/font'
 import { useTheme, type ThemeColors } from '../lib/theme'
 import { useI18n, type TranslationKey } from '../lib/i18n'
 import { useAgentName } from '../lib/useAgentName'
@@ -26,13 +27,14 @@ import { useSession } from '../lib/SessionContext'
 import { TandemeshClient, type Conversation, type NativeProcess, type TranscriptMessage } from '../lib/api'
 import { completionRequest, completionValues } from '../lib/direct'
 import { DirectChanges } from './DirectChanges'
-import { Button } from './Button'
+import { Button, IconButton } from './Button'
+import { Dialog } from './Dialog'
+import { Option } from './Option'
 import { useTopInset } from './Screen'
 import { LiveThread } from './chat/LiveThread'
 import { joinChunks, type LiveMessage as Message } from '../lib/liveTurns'
 import { ChatComposer, ComposerChip } from './chat/ChatComposer'
 import { StatusDot } from './HostIcons'
-import { DIALOG_WIDTH } from '../lib/layout'
 
 type Role = Message['role']
 type Kind = Message['kind']
@@ -680,9 +682,9 @@ export function LiveSessionPanel({
       <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={[styles.header, { paddingTop: top + 10 }]}>
           {onOpenSessions ? (
-            <Pressable onPress={onOpenSessions} hitSlop={10} style={styles.infoButton} accessibilityLabel={t('live.switchConversation')}>
-              <List color={colors.muted} size={21} />
-            </Pressable>
+            <IconButton label={t('live.switchConversation')} onPress={onOpenSessions}>
+              <List color={colors.muted} size={20} />
+            </IconButton>
           ) : null}
           <View style={styles.fill}>
             <Text style={styles.title} numberOfLines={1}>{conversation?.title ?? t('live.title')}</Text>
@@ -703,12 +705,12 @@ export function LiveSessionPanel({
             </View>
           </View>
           {conversationId && <Button size="sm" label={t('directGit.title')} onPress={() => setChangesOpen(true)} />}
-          <Pressable onPress={() => setDetailOpen(true)} hitSlop={10} accessibilityLabel={t('live.details')} style={styles.infoButton}>
+          <IconButton label={t('live.details')} onPress={() => setDetailOpen(true)}>
             <Info color={colors.muted} size={20} />
-          </Pressable>
-          <Pressable onPress={onClose} hitSlop={10} accessibilityLabel={t('live.close')}>
+          </IconButton>
+          <IconButton label={t('live.close')} onPress={onClose}>
             <X color={colors.muted} size={20} />
-          </Pressable>
+          </IconButton>
         </View>
 
         <LiveThread
@@ -836,136 +838,90 @@ export function LiveSessionPanel({
       </KeyboardAvoidingView>
 
       {changesOpen && conversationId && <DirectChanges key={conversationId} source="conversations" id={conversationId} onClose={() => setChangesOpen(false)} />}
-      <Modal visible={detailOpen} transparent animationType="slide" onRequestClose={() => setDetailOpen(false)}>
-        <Pressable
-          accessible={false}
-          style={styles.detailBackdrop}
-          onPress={() => setDetailOpen(false)}
-          onAccessibilityEscape={() => setDetailOpen(false)}
-        >
-          <View style={styles.detailSheet}>
-            <Text style={styles.detailTitle}>{t('live.details')}</Text>
-            <Text style={styles.detailRow}>{t('live.detail.runtime')} · {conversation?.runtimeId ?? '—'}</Text>
-            <Text style={styles.detailRow}>{t('live.detail.agent')} · {agentName(conversation?.agentId) || '—'}</Text>
-            <Text style={styles.detailRow}>{t('live.detail.cwd')} · {conversation?.cwd ?? '—'}</Text>
-            <Text style={styles.detailRow}>{t('live.detail.status')} · {connected ? t('live.connected') : t('live.disconnected')}</Text>
-            <Text style={styles.detailRow}>{t('live.detail.model')} · {modelLabel(currentModel)}</Text>
-            {permissionMode ? <Text style={styles.detailRow}>{t('live.permissionMode')} · {modeLabel('permission', permissionMode)}</Text> : null}
-            {sandboxMode ? <Text style={styles.detailRow}>{t('live.sandboxMode')} · {modeLabel('sandbox', sandboxMode)}</Text> : null}
-          </View>
-        </Pressable>
-      </Modal>
+      {detailOpen ? (
+        <Dialog title={t('live.details')} placement="bottom" onClose={() => setDetailOpen(false)}>
+          <Text style={styles.detailRow}>{t('live.detail.runtime')} · {conversation?.runtimeId ?? '—'}</Text>
+          <Text style={styles.detailRow}>{t('live.detail.agent')} · {agentName(conversation?.agentId) || '—'}</Text>
+          <Text style={styles.detailRow}>{t('live.detail.cwd')} · {conversation?.cwd ?? '—'}</Text>
+          <Text style={styles.detailRow}>{t('live.detail.status')} · {connected ? t('live.connected') : t('live.disconnected')}</Text>
+          <Text style={styles.detailRow}>{t('live.detail.model')} · {modelLabel(currentModel)}</Text>
+          {permissionMode ? <Text style={styles.detailRow}>{t('live.permissionMode')} · {modeLabel('permission', permissionMode)}</Text> : null}
+          {sandboxMode ? <Text style={styles.detailRow}>{t('live.sandboxMode')} · {modeLabel('sandbox', sandboxMode)}</Text> : null}
+        </Dialog>
+      ) : null}
 
-      {selectedACP && (
-        <Modal visible transparent animationType="slide" onRequestClose={() => setSelectedACP(null)}>
-          <Pressable
-            accessible={false}
-            style={styles.detailBackdrop}
-            onPress={() => setSelectedACP(null)}
-            onAccessibilityEscape={() => setSelectedACP(null)}
-          >
-            <View style={styles.detailSheet}>
-              <Text style={styles.detailTitle} numberOfLines={2}>{acpName(selectedACP)}</Text>
-              <ScrollView style={styles.choiceList}>
-                {selectedACP.description ? <Text style={styles.detailRow}>{selectedACP.description}</Text> : null}
-                {selectedACP.options.map(choice => {
-                  const active = choice.id === selectedACP.current
-                  return (
-                    <Pressable key={choice.id} accessibilityRole="radio" accessibilityState={{ checked: active }}
-                      style={({ pressed }) => [styles.choice, pressed && styles.choicePressed]}
-                      onPress={() => {
-                        if (!active) sendConfig({ acp: selectedACP, value: choice.id })
-                        setSelectedACP(null)
-                      }}>
-                      <View style={{ flex: 1 }}>
-                        <Text style={[styles.acpChoice, active && styles.choiceActive]}>{acpValue(selectedACP, choice.id)}</Text>
-                        {choice.detail ? <Text style={styles.detailRow}>{choice.detail}</Text> : null}
-                      </View>
-                      {active ? <Check color={colors.fg} size={16} /> : null}
-                    </Pressable>
-                  )
-                })}
-              </ScrollView>
-            </View>
-          </Pressable>
-        </Modal>
-      )}
+      {selectedACP ? (
+        <Dialog title={acpName(selectedACP)} placement="bottom" flush onClose={() => setSelectedACP(null)}>
+          {selectedACP.description ? <Text style={[styles.detailRow, styles.beside]}>{selectedACP.description}</Text> : null}
+          {selectedACP.options.map((choice) => (
+            <Option
+              key={choice.id}
+              label={acpValue(selectedACP, choice.id)}
+              detail={choice.detail}
+              detailLines={4}
+              selected={choice.id === selectedACP.current}
+              onPress={() => {
+                if (choice.id !== selectedACP.current) sendConfig({ acp: selectedACP, value: choice.id })
+                setSelectedACP(null)
+              }}
+            />
+          ))}
+        </Dialog>
+      ) : null}
 
-      <Modal visible={picker !== null} transparent animationType="slide" onRequestClose={() => setPicker(null)}>
-        <Pressable
-          accessible={false}
-          style={styles.detailBackdrop}
-          onPress={() => setPicker(null)}
-          onAccessibilityEscape={() => setPicker(null)}
+      {picker ? (
+        <Dialog
+          title={picker === 'model' ? t('live.model') : picker === 'permission' ? t('live.permissionMode') : t('live.sandboxMode')}
+          placement="bottom"
+          flush
+          onClose={() => setPicker(null)}
         >
-          <View style={styles.detailSheet}>
-            <Text style={styles.detailTitle}>
-              {picker === 'model' ? t('live.model') : picker === 'permission' ? t('live.permissionMode') : t('live.sandboxMode')}
-            </Text>
-            <ScrollView style={styles.choiceList}>
-              {picker && choices(picker).length === 0 ? <Text style={styles.detailRow}>{t('live.noModels')}</Text> : null}
-              {picker &&
-                choices(picker).map((value) => {
-                  const active =
-                    (picker === 'model' && currentModel === value) ||
-                    (picker === 'permission' && permissionMode === value) ||
-                    (picker === 'sandbox' && sandboxMode === value)
-                  return (
-                    <Pressable
-                      key={value}
-                      accessibilityRole="radio"
-                      accessibilityState={{ checked: active }}
-                      style={({ pressed }) => [styles.choice, pressed && styles.choicePressed]}
-                      onPress={() => {
-                        if (!active) {
-                          if (picker === 'model') {
-                            if (!acp) setCurrentModel(value)
-                            sendConfig({ model: value })
-                          } else if (picker === 'permission') {
-                            setPermissionMode(value)
-                            sendConfig({ permissionMode: value })
-                          } else {
-                            setSandboxMode(value)
-                            sendConfig({ sandboxMode: value })
-                          }
-                        }
-                        setPicker(null)
-                      }}
-                    >
-                      <Text style={[styles.choiceText, active && styles.choiceActive]} numberOfLines={1}>
-                        {picker === 'model' ? modelLabel(value) : modeLabel(picker, value)}
-                      </Text>
-                      {active ? <Check color={colors.fg} size={16} /> : null}
-                    </Pressable>
-                  )
-                })}
-            </ScrollView>
-          </View>
-        </Pressable>
-      </Modal>
+          {choices(picker).length === 0 ? <Text style={[styles.detailRow, styles.beside]}>{t('live.noModels')}</Text> : null}
+          {choices(picker).map((value) => {
+            const active = value === (picker === 'model' ? currentModel : picker === 'permission' ? permissionMode : sandboxMode)
+            return (
+              <Option
+                key={value}
+                label={picker === 'model' ? modelLabel(value) : modeLabel(picker, value)}
+                selected={active}
+                onPress={() => {
+                  if (!active) {
+                    if (picker === 'model') {
+                      if (!acp) setCurrentModel(value)
+                      sendConfig({ model: value })
+                    } else if (picker === 'permission') {
+                      setPermissionMode(value)
+                      sendConfig({ permissionMode: value })
+                    } else {
+                      setSandboxMode(value)
+                      sendConfig({ sandboxMode: value })
+                    }
+                  }
+                  setPicker(null)
+                }}
+              />
+            )
+          })}
+        </Dialog>
+      ) : null}
 
-      <Modal visible={nativeOpen} transparent animationType="slide" onRequestClose={() => setNativeOpen(false)}>
-        <Pressable
-          accessible={false}
-          style={styles.detailBackdrop}
-          onPress={() => setNativeOpen(false)}
-          onAccessibilityEscape={() => setNativeOpen(false)}
-        >
-          <View style={styles.detailSheet}>
-            <Text style={styles.detailTitle}>{t('live.nativeTakeover')}</Text>
-            {nativeLoading ? <Text style={styles.detailRow}>{t('live.nativeScanning')}</Text> : null}
-            {nativeProcesses.map((process) => (
-              <Pressable key={process.pid} style={styles.suggestionRow} onPress={() => takeoverNative(process)}>
-                <Text style={styles.suggestionText}>{process.kind.toUpperCase()} · PID {process.pid}</Text>
-                <Text style={styles.detailRow} numberOfLines={2}>{process.command}</Text>
-              </Pressable>
-            ))}
-            {!nativeLoading && nativeProcesses.length === 0 ? (
-              <Text style={styles.detailRow}>{t('live.noNativeProcess')}</Text>
-            ) : null}
-          </View>
-        </Pressable>
-      </Modal>
+      {nativeOpen ? (
+        <Dialog title={t('live.nativeTakeover')} placement="bottom" flush onClose={() => setNativeOpen(false)}>
+          {nativeLoading ? <Text style={[styles.detailRow, styles.beside]}>{t('live.nativeScanning')}</Text> : null}
+          {nativeProcesses.map((process) => (
+            <Option
+              key={process.pid}
+              label={`${process.kind.toUpperCase()} · PID ${process.pid}`}
+              detail={process.command}
+              detailLines={2}
+              onPress={() => takeoverNative(process)}
+            />
+          ))}
+          {!nativeLoading && nativeProcesses.length === 0 ? (
+            <Text style={[styles.detailRow, styles.beside]}>{t('live.noNativeProcess')}</Text>
+          ) : null}
+        </Dialog>
+      ) : null}
       {children}
     </Modal>
   )
@@ -977,17 +933,17 @@ const makeStyles = (c: ThemeColors) =>
     fill: { flex: 1 },
     header: {
       flexDirection: 'row',
-      alignItems: 'flex-start',
-      paddingHorizontal: 16,
+      alignItems: 'center',
+      paddingHorizontal: 12,
       paddingTop: 18,
       paddingBottom: 12,
       borderBottomWidth: 1,
       borderBottomColor: c.line,
-      gap: 12,
+      gap: 6,
     },
-    title: { color: c.fg, fontSize: 19, fontWeight: '600' },
+    title: { color: c.fg, fontSize: font.xl, fontWeight: '600' },
     subtitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 3 },
-    subtitle: { color: c.muted, fontSize: 11 },
+    subtitle: { color: c.muted, fontSize: font.xs },
     statusLabel: { color: c.fgSoft, fontWeight: '600' },
     leaseBar: {
       flexDirection: 'row',
@@ -1001,11 +957,11 @@ const makeStyles = (c: ThemeColors) =>
       backgroundColor: c.panel2,
       padding: 8,
     },
-    leaseText: { color: c.muted, fontSize: 11, flex: 1 },
+    leaseText: { color: c.muted, fontSize: font.xs, flex: 1 },
     typingBar: { paddingHorizontal: 16, paddingVertical: 5 },
-    typingText: { color: c.muted, fontSize: 10.5, fontStyle: 'italic' },
+    typingText: { color: c.muted, fontSize: font.xs, fontStyle: 'italic' },
     readonlyBanner: { borderRadius: 6, backgroundColor: c.panel2, paddingHorizontal: 10, paddingVertical: 7, marginBottom: 10 },
-    readonlyBannerText: { color: c.muted, fontSize: 10.5, textAlign: 'center' },
+    readonlyBannerText: { color: c.muted, fontSize: font.xs, textAlign: 'center' },
     nativeTakeoverButton: { alignSelf: 'flex-start', marginBottom: 10 },
     reconnectBar: {
       flexDirection: 'row',
@@ -1017,8 +973,7 @@ const makeStyles = (c: ThemeColors) =>
       paddingHorizontal: 14,
       paddingVertical: 9,
     },
-    reconnectText: { flex: 1, color: c.muted, fontSize: 11.5 },
-    infoButton: { padding: 2 },
+    reconnectText: { flex: 1, color: c.muted, fontSize: font.xs },
     suggestions: {
       borderTopWidth: 1,
       borderTopColor: c.line,
@@ -1027,31 +982,8 @@ const makeStyles = (c: ThemeColors) =>
       maxHeight: 210,
     },
     suggestionRow: { paddingHorizontal: 16, paddingVertical: 8 },
-    suggestionText: { color: c.fg, fontSize: 12.5 },
-    detailBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
-    detailSheet: {
-      ...DIALOG_WIDTH,
-      backgroundColor: c.bg,
-      borderTopLeftRadius: 18,
-      borderTopRightRadius: 18,
-      padding: 18,
-      paddingBottom: 32,
-      gap: 6,
-    },
-    detailTitle: { color: c.fg, fontSize: 18, fontWeight: '600', marginBottom: 6 },
-    detailRow: { color: c.muted, fontSize: 11.5, marginTop: 2 },
+    suggestionText: { color: c.fg, fontSize: font.sm },
+    detailRow: { color: c.muted, fontSize: font.sm, lineHeight: 20 },
+    beside: { paddingHorizontal: 16 },
     chipScroll: { gap: 6, alignItems: 'center' },
-    choiceList: { maxHeight: 360, marginTop: 4 },
-    choice: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 10,
-      paddingVertical: 12,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: c.line,
-    },
-    choicePressed: { opacity: 0.6 },
-    acpChoice: { color: c.fgSoft, fontSize: 14 },
-    choiceText: { flex: 1, color: c.fgSoft, fontSize: 14 },
-    choiceActive: { color: c.fg, fontWeight: '600' },
   })
