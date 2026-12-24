@@ -1,15 +1,16 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
-import { Modal } from './Modal'
+import { ActivityIndicator, StyleSheet, Text } from 'react-native'
 import { TandemeshClient, type Agent, type Run } from '../lib/api'
 import { userFacingError } from '../lib/errors'
 import { useI18n } from '../lib/i18n'
 import { useSession } from '../lib/SessionContext'
 import { useWorkspace } from '../lib/WorkspaceContext'
+import { font } from '../lib/font'
 import { useTheme, type ThemeColors } from '../lib/theme'
 import { Button } from './Button'
-import { DIALOG_WIDTH } from '../lib/layout'
-import { closeUnlessTyping } from '../lib/modalBack'
+import { Dialog } from './Dialog'
+import { Picker } from './Picker'
+import { TextField } from './TextField'
 
 interface Props {
   taskId: string
@@ -72,89 +73,53 @@ export function StartRunSheet({ taskId, defaultAgentId, onClose, onStarted }: Pr
   }
 
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={closeUnlessTyping(onClose)}>
-      <KeyboardAvoidingView style={styles.backdrop} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
-        <View style={styles.dialog}>
-          <Text style={styles.title}>{t('task.startAgent')}</Text>
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}>
-            <Text style={styles.label}>{t('task.agent')}</Text>
-            {agents === null ? (
-              <ActivityIndicator color={colors.muted} />
-            ) : (
-              <View style={styles.agents}>
-                {agents.map((agent) => (
-                  <Pressable
-                    key={agent.id}
-                    style={[styles.agent, agent.id === agentId && styles.agentActive]}
-                    onPress={() => setAgentId(agent.id)}
-                  >
-                    <Text style={styles.agentText}>{agent.name || agent.id}</Text>
-                  </Pressable>
-                ))}
-              </View>
-            )}
-            <Text style={styles.label}>{t('task.repository')}</Text>
-            <TextInput
-              value={repo}
-              onChangeText={setRepo}
-              placeholder={t('task.repoPlaceholder')}
-              placeholderTextColor={colors.faint}
-              autoCapitalize="none"
-              autoCorrect={false}
-              style={styles.input}
-            />
-            <Text style={styles.label}>{t('task.promptOptional')}</Text>
-            <TextInput
-              value={prompt}
-              onChangeText={setPrompt}
-              placeholder={t('task.promptPlaceholder')}
-              placeholderTextColor={colors.faint}
-              multiline
-              style={[styles.input, styles.prompt]}
-            />
-            {error ? <Text style={styles.error}>{error}</Text> : null}
-          </ScrollView>
-          <View style={styles.actions}>
-            <Button label={t('common.cancel')} variant="ghost" size="sm" onPress={onClose} />
-            <Button
-              label={t('task.start')}
-              variant="primary"
-              size="sm"
-              loading={starting}
-              disabled={!agentId}
-              onPress={() => void start()}
-            />
-          </View>
-        </View>
-      </KeyboardAvoidingView>
-    </Modal>
+    <Dialog
+      title={t('task.startAgent')}
+      onClose={onClose}
+      footer={
+        <>
+          <Button label={t('common.cancel')} variant="ghost" onPress={onClose} />
+          <Button label={t('task.start')} variant="primary" loading={starting} disabled={!agentId} onPress={() => void start()} />
+        </>
+      }
+    >
+      <Text style={styles.label}>{t('task.agent')}</Text>
+      {agents === null ? (
+        <ActivityIndicator color={colors.muted} />
+      ) : (
+        <Picker
+          value={agentId}
+          label={t('task.agent')}
+          options={agents.map((agent) => ({ value: agent.id, label: agent.name || agent.id }))}
+          onChange={setAgentId}
+          empty={t('agents.empty')}
+        />
+      )}
+      <TextField
+        label={t('task.repository')}
+        value={repo}
+        onChangeText={setRepo}
+        placeholder={t('task.repoPlaceholder')}
+        autoCapitalize="none"
+        autoCorrect={false}
+        style={styles.field}
+      />
+      <TextField
+        label={t('task.promptOptional')}
+        value={prompt}
+        onChangeText={setPrompt}
+        placeholder={t('task.promptPlaceholder')}
+        multiline
+        style={styles.field}
+      />
+      {error ? <Text style={styles.error}>{error}</Text> : null}
+    </Dialog>
   )
 }
 
 const makeStyles = (c: ThemeColors) =>
   StyleSheet.create({
-    backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'center', padding: 20 },
-    dialog: { ...DIALOG_WIDTH, maxHeight: '85%', borderRadius: 12, borderWidth: 1, borderColor: c.line, backgroundColor: c.panel, padding: 18 },
-    title: { color: c.fg, fontSize: 16, fontWeight: '600' },
-    body: { paddingTop: 4 },
-    label: { color: c.muted, fontSize: 12, marginTop: 14, marginBottom: 6 },
-    agents: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-    agent: { borderRadius: 6, borderWidth: 1, borderColor: c.line2, paddingHorizontal: 10, paddingVertical: 7 },
-    agentActive: { backgroundColor: c.panel2, borderColor: c.accent2 },
-    agentText: { color: c.fgSoft, fontSize: 12 },
-    input: {
-      minHeight: 36,
-      borderRadius: 6,
-      borderWidth: 1,
-      borderColor: c.line2,
-      backgroundColor: c.panel2,
-      color: c.fg,
-      fontSize: 13,
-      paddingHorizontal: 10,
-      paddingVertical: 8,
-    },
-    prompt: { minHeight: 80, textAlignVertical: 'top' },
-    error: { color: c.err, fontSize: 12, marginTop: 10 },
-    actions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8, marginTop: 16 },
+    label: { color: c.muted, fontSize: font.sm, marginBottom: 6 },
+    field: { marginTop: 14 },
+    error: { color: c.err, fontSize: font.sm, marginTop: 10 },
   })

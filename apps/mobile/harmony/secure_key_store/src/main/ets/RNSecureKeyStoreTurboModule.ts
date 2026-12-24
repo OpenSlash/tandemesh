@@ -30,8 +30,8 @@ export class RNSecureKeyStoreTurboModule extends TurboModule implements TM.RNSec
   constructor(ctx: TurboModuleContext) {
     super(ctx);
     this.context = ctx;
-    this.ready = this.initPreferences();
-    this.ensureMainKeyExists();
+    // In this order: the first start after installing deletes the main key left by an earlier install.
+    this.ready = this.initPreferences().then(() => this.ensureMainKeyExists());
   }
 
   /**
@@ -81,8 +81,7 @@ export class RNSecureKeyStoreTurboModule extends TurboModule implements TM.RNSec
       properties: []
     };
     try {
-      await huks.isKeyItemExist(alias, options);
-      return true;
+      return await huks.isKeyItemExist(alias, options);
     } catch (error) {
       return false;
     }
@@ -300,6 +299,9 @@ export class RNSecureKeyStoreTurboModule extends TurboModule implements TM.RNSec
       if (!this.dataPreferences) {
         throw new Error('Preferences not initialized');
       }
+
+      // Deleting the old key or making a new one may have failed at the start.
+      await this.ensureMainKeyExists();
 
       // 加密数据
       const encrypted = await this.encryptData(value);

@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
-import { Modal } from './Modal'
-import { Check, ChevronDown } from 'lucide-react-native'
+import { ChevronDown } from 'lucide-react-native'
 import { useI18n } from '../lib/i18n'
 import { useWorkspace } from '../lib/WorkspaceContext'
+import { font } from '../lib/font'
 import { useTheme, type ThemeColors } from '../lib/theme'
-import { useTopInset } from './Screen'
+import { Dialog } from './Dialog'
+import { Option } from './Option'
 
 /**
  * The current workspace, and the way to switch it, in the top bar of the tabs that follow
@@ -36,47 +37,28 @@ export function WorkspacePicker() {
         </View>
         <ChevronDown size={15} color={colors.muted} strokeWidth={2} />
       </Pressable>
-      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
-        <Pressable
-          accessible={false}
-          style={styles.backdrop}
-          onPress={() => setOpen(false)}
-          onAccessibilityEscape={() => setOpen(false)}
-        >
-          <Sheet>
-            <Text style={styles.heading}>{t('settings.workspace')}</Text>
-            {workspaces.map((item) => {
-              const current = item.id === workspace.id
-              return (
-                <Pressable
-                  key={item.id}
-                  style={({ pressed }) => [styles.option, pressed && styles.pressed]}
-                  onPress={() => {
-                    selectWorkspace(item.id)
-                    setOpen(false)
-                  }}
-                >
-                  <View style={[styles.avatar, styles.optionAvatar]}>
-                    <Text style={[styles.initial, styles.optionInitial]}>{initial(item.name)}</Text>
-                  </View>
-                  <Text style={[styles.optionText, current && styles.optionCurrent]} numberOfLines={1}>{item.name}</Text>
-                  {current ? <Check size={17} color={colors.fg} /> : null}
-                </Pressable>
-              )
-            })}
-          </Sheet>
-        </Pressable>
-      </Modal>
+      {open ? (
+        <Dialog title={t('settings.workspace')} placement="top" flush onClose={() => setOpen(false)}>
+          {workspaces.map((item) => (
+            <Option
+              key={item.id}
+              label={item.name}
+              selected={item.id === workspace.id}
+              leading={
+                <View style={[styles.avatar, styles.optionAvatar]}>
+                  <Text style={[styles.initial, styles.optionInitial]}>{initial(item.name)}</Text>
+                </View>
+              }
+              onPress={() => {
+                selectWorkspace(item.id)
+                setOpen(false)
+              }}
+            />
+          ))}
+        </Dialog>
+      ) : null}
     </>
   )
-}
-
-// The sheet opens from the top, under the row that opened it.
-function Sheet({ children }: { children: React.ReactNode }) {
-  const top = useTopInset()
-  const { colors } = useTheme()
-  const styles = useMemo(() => makeStyles(colors), [colors])
-  return <View style={[styles.sheet, { marginTop: top + 56 }]}>{children}</View>
 }
 
 function initial(name: string) {
@@ -98,8 +80,8 @@ const makeStyles = (c: ThemeColors) =>
       borderRadius: 12,
     },
     titles: { flexShrink: 1, minWidth: 0 },
-    label: { color: c.muted, fontSize: 11, lineHeight: 14 },
-    name: { color: c.fg, fontSize: 16, lineHeight: 20, fontWeight: '700' },
+    label: { color: c.muted, fontSize: font.xs, lineHeight: 14 },
+    name: { color: c.fg, fontSize: font.lg, lineHeight: 20, fontWeight: '700' },
     avatar: {
       width: 34,
       height: 34,
@@ -111,19 +93,7 @@ const makeStyles = (c: ThemeColors) =>
       backgroundColor: c.panel2,
     },
     pressed: { opacity: 0.7 },
-    initial: { color: c.fg, fontSize: 14, fontWeight: '700' },
-    optionInitial: { fontSize: 12 },
-    backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', paddingHorizontal: 10 },
-    sheet: {
-      borderRadius: 12,
-      borderWidth: 1,
-      borderColor: c.line,
-      backgroundColor: c.panel,
-      paddingVertical: 6,
-    },
-    heading: { color: c.muted, fontSize: 11, fontWeight: '600', letterSpacing: 0.6, textTransform: 'uppercase', paddingHorizontal: 14, paddingVertical: 8 },
-    option: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 10 },
+    initial: { color: c.fg, fontSize: font.base, fontWeight: '700' },
+    optionInitial: { fontSize: font.sm },
     optionAvatar: { width: 28, height: 28, borderRadius: 8 },
-    optionText: { flex: 1, color: c.fgSoft, fontSize: 15 },
-    optionCurrent: { color: c.fg, fontWeight: '600' },
   })

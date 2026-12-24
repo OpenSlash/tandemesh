@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { useI18n } from '../lib/i18n'
+import { font } from '../lib/font'
 import { useTheme, type ThemeColors } from '../lib/theme'
 import { Button } from './Button'
 import { Screen } from './Screen'
@@ -26,5 +27,5 @@ const makeStyles = (c: ThemeColors) =>
   StyleSheet.create({
     content: { flex: 1, justifyContent: 'center', padding: 24, gap: 14 },
     title: { color: c.fg, fontSize: 22, fontWeight: '600' },
-    body: { color: c.muted, fontSize: 14, lineHeight: 20 },
+    body: { color: c.muted, fontSize: font.base, lineHeight: 20 },
   })

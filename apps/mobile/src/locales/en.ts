@@ -362,6 +362,7 @@ const en = {
   'task.promptPlaceholder': 'How to carry it out, reference links… Added after the task content.',
   'task.start': 'Start',
   'pair.cameraFailed': 'Camera failed to start.',
+  'pair.saveFailed': 'The phone’s secure storage could not save the pairing. Restart the app and pair again with a new code.',
   'pair.notPairingCode': 'This is not a Tandemesh pairing QR code.',
   'pair.cameraDenied': 'Camera permission is required to scan the pairing QR code.',
   'pair.scanTitle': 'Scan the desktop QR code',

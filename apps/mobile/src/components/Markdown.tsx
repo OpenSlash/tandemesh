@@ -1,5 +1,6 @@
 import { memo, useMemo, type ReactNode } from 'react'
 import { Linking, Platform, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { font } from '../lib/font'
 import { useTheme, type ThemeColors } from '../lib/theme'
 
 export const MONO = Platform.select({ ios: 'Menlo', default: 'monospace' })
@@ -202,17 +203,17 @@ type Styles = ReturnType<typeof makeStyles>
 const makeStyles = (c: ThemeColors, fg: string) =>
   StyleSheet.create({
     root: { gap: 8 },
-    text: { color: fg, fontSize: 14, lineHeight: 21 },
+    text: { color: fg, fontSize: font.base, lineHeight: 21 },
     heading: { fontWeight: '600', marginTop: 2 },
-    headingLarge: { fontSize: 16, lineHeight: 23 },
+    headingLarge: { fontSize: font.lg, lineHeight: 23 },
     bold: { fontWeight: '600' },
     italic: { fontStyle: 'italic' },
     strike: { textDecorationLine: 'line-through' },
     link: { color: c.accent2, textDecorationLine: 'underline' },
-    inlineCode: { fontFamily: MONO, fontSize: 12.5, color: fg, backgroundColor: c.panel2 },
+    inlineCode: { fontFamily: MONO, fontSize: font.sm, color: fg, backgroundColor: c.panel2 },
     code: { borderRadius: 6, borderWidth: StyleSheet.hairlineWidth, borderColor: c.line, backgroundColor: c.panel2 },
     codeInner: { padding: 10 },
-    codeText: { fontFamily: MONO, fontSize: 12, lineHeight: 18, color: fg },
+    codeText: { fontFamily: MONO, fontSize: font.sm, lineHeight: 18, color: fg },
     quote: { borderLeftWidth: 2, borderLeftColor: c.line2, paddingLeft: 10 },
     quoteText: { color: c.muted },
     list: { gap: 4 },
@@ -223,5 +224,5 @@ const makeStyles = (c: ThemeColors, fg: string) =>
     table: { borderWidth: StyleSheet.hairlineWidth, borderColor: c.line, borderRadius: 6 },
     tableRow: { flexDirection: 'row', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.line },
     tableHead: { backgroundColor: c.panel2 },
-    cell: { minWidth: 80, maxWidth: 220, paddingHorizontal: 8, paddingVertical: 5, fontSize: 13, lineHeight: 19 },
+    cell: { minWidth: 80, maxWidth: 220, paddingHorizontal: 8, paddingVertical: 5, fontSize: font.base, lineHeight: 19 },
   })

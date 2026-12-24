@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
+import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { ArrowDownUp, ChevronDown, ExternalLink } from 'lucide-react-native'
 import {
   TandemeshClient,
@@ -12,12 +12,15 @@ import {
   type TaskPullRequest,
 } from '../lib/api'
 import { useRouter } from '../lib/RouterContext'
+import { font } from '../lib/font'
 import { useTheme, type ThemeColors } from '../lib/theme'
 import { useSession } from '../lib/SessionContext'
 import { loadPreference, savePreference } from '../lib/preferences'
+import { Badge } from '../components/Badge'
 import { Button } from '../components/Button'
 import { Markdown, MONO } from '../components/Markdown'
 import { OptionSheet } from '../components/OptionSheet'
+import { TextField } from '../components/TextField'
 import { StartRunSheet } from '../components/StartRunSheet'
 import { TaskStatusBadge, useStatusLabel } from '../components/Status'
 import { AssigneePanel } from '../components/Assignees'
@@ -265,16 +268,15 @@ export function TaskDetailScreen() {
           </View>
         ))}
         <View style={styles.noteForm}>
-          <TextInput
+          <TextField
             value={noteBody}
             onChangeText={setNoteBody}
             placeholder={t('task.notePlaceholder')}
-            placeholderTextColor={colors.faint}
             style={styles.noteInput}
             onSubmitEditing={() => void addNote()}
             returnKeyType="done"
           />
-          <Button label={t('common.add')} variant="ghost" size="sm" disabled={!noteBody.trim()} onPress={() => void addNote()} />
+          <Button label={t('common.add')} variant="ghost" disabled={!noteBody.trim()} onPress={() => void addNote()} />
         </View>
       </Card>
 
@@ -346,7 +348,7 @@ function LinkRow({ lead, text, tag, onPress, styles, color }: { lead: string; te
     <Pressable style={({ pressed }) => [styles.linkRow, pressed && styles.pressed]} onPress={onPress}>
       <Text style={styles.linkLead}>{lead}</Text>
       <Text style={styles.linkText} numberOfLines={1}>{text}</Text>
-      {tag ? <Text style={styles.tag}>{tag}</Text> : null}
+      {tag ? <Badge label={tag} /> : null}
       <ExternalLink size={12} color={color} />
     </Pressable>
   )
@@ -366,24 +368,24 @@ const makeStyles = (c: ThemeColors) =>
     screen: { flex: 1, backgroundColor: c.bg },
     content: { padding: 16, paddingBottom: 48, gap: 12 },
     center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: c.bg, padding: 24 },
-    error: { color: c.err, fontSize: 12 },
-    title: { color: c.fg, fontSize: 20, fontWeight: '600', lineHeight: 27 },
+    error: { color: c.err, fontSize: font.sm },
+    title: { color: c.fg, fontSize: font.xl, fontWeight: '600', lineHeight: 25 },
     metaRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginTop: -4 },
-    meta: { color: c.muted, fontSize: 11.5, flexShrink: 1 },
+    meta: { color: c.muted, fontSize: font.xs, flexShrink: 1 },
     statusPicker: { flexDirection: 'row', alignItems: 'center', gap: 3 },
     sourceLink: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-    link: { color: c.accent2, fontSize: 12 },
+    link: { color: c.accent2, fontSize: font.sm },
     actions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8 },
-    zone: { color: c.fgSoft, fontSize: 12, fontWeight: '600', marginTop: 8 },
+    zone: { color: c.fgSoft, fontSize: font.sm, fontWeight: '600', marginTop: 8 },
     card: { borderRadius: 8, borderWidth: 1, borderColor: c.line, backgroundColor: c.panel, padding: 12 },
     flush: { padding: 0, overflow: 'hidden' },
-    cardTitle: { color: c.muted, fontSize: 11, fontWeight: '500', letterSpacing: 0.6, textTransform: 'uppercase' },
+    cardTitle: { color: c.muted, fontSize: font.xs, fontWeight: '500', letterSpacing: 0.6, textTransform: 'uppercase' },
     cardCount: { color: c.faint },
     cardBody: { marginTop: 8, gap: 6 },
     cardBodySpaced: { marginTop: 8 },
-    empty: { color: c.muted, fontSize: 12 },
-    hint: { color: c.faint, fontSize: 11, marginTop: -4 },
-    faint: { color: c.faint, fontSize: 10.5 },
+    empty: { color: c.muted, fontSize: font.sm },
+    hint: { color: c.faint, fontSize: font.xs, marginTop: -4 },
+    faint: { color: c.faint, fontSize: font.xs },
     activityHead: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -394,7 +396,7 @@ const makeStyles = (c: ThemeColors) =>
       borderBottomColor: c.line,
       backgroundColor: c.panel2,
     },
-    activityTitle: { color: c.fg, fontSize: 12, fontWeight: '500' },
+    activityTitle: { color: c.fg, fontSize: font.sm, fontWeight: '500' },
     activityTools: { flexDirection: 'row', alignItems: 'center', gap: 10 },
     order: { flexDirection: 'row', alignItems: 'center', gap: 4 },
     composerTop: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.line },
@@ -410,24 +412,13 @@ const makeStyles = (c: ThemeColors) =>
       paddingVertical: 7,
     },
     pressed: { backgroundColor: c.panel2 },
-    linkLead: { color: c.muted, fontSize: 11, fontFamily: MONO },
-    linkText: { color: c.fg, fontSize: 12.5, flex: 1, minWidth: 0 },
-    tag: { color: c.muted, fontSize: 10, backgroundColor: c.panel2, borderRadius: 4, paddingHorizontal: 6, paddingVertical: 1, overflow: 'hidden' },
+    linkLead: { color: c.muted, fontSize: font.xs, fontFamily: MONO },
+    linkText: { color: c.fg, fontSize: font.sm, flex: 1, minWidth: 0 },
     note: { borderRadius: 6, borderWidth: 1, borderColor: c.line2, paddingHorizontal: 8, paddingVertical: 6, gap: 2 },
     noteForm: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 2 },
-    noteInput: {
-      flex: 1,
-      height: 34,
-      borderRadius: 6,
-      borderWidth: 1,
-      borderColor: c.line2,
-      backgroundColor: c.panel2,
-      color: c.fg,
-      fontSize: 13,
-      paddingHorizontal: 10,
-    },
+    noteInput: { flex: 1 },
     metaLine: { flexDirection: 'row', justifyContent: 'space-between', gap: 12 },
-    metaLabel: { color: c.muted, fontSize: 12 },
-    metaValue: { color: c.fgSoft, fontSize: 12, flexShrink: 1, textAlign: 'right' },
-    mono: { fontFamily: MONO, fontSize: 11 },
+    metaLabel: { color: c.muted, fontSize: font.sm },
+    metaValue: { color: c.fgSoft, fontSize: font.sm, flexShrink: 1, textAlign: 'right' },
+    mono: { fontFamily: MONO, fontSize: font.xs },
   })

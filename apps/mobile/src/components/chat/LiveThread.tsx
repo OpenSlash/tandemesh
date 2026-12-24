@@ -6,6 +6,7 @@ import { ArrowDown, ChevronDown, ChevronRight, ShieldQuestion } from 'lucide-rea
 import { readActivity } from '../../lib/directActivity'
 import { useI18n } from '../../lib/i18n'
 import { toThreadMessage, toTurns, type LiveMessage, type Turn } from '../../lib/liveTurns'
+import { font } from '../../lib/font'
 import { tint, useTheme, type ThemeColors } from '../../lib/theme'
 import { Button } from '../Button'
 import { MONO } from '../Markdown'
@@ -157,16 +158,16 @@ function Approval({ text, onAnswer }: { text: string; onAnswer: (approved: boole
 const makeStyles = (c: ThemeColors) =>
   StyleSheet.create({
     fill: { flex: 1 },
-    empty: { color: c.muted, textAlign: 'center', marginTop: 32, fontSize: 12 },
+    empty: { color: c.muted, textAlign: 'center', marginTop: 32, fontSize: font.sm },
     card: { borderRadius: 8, borderWidth: 1, borderColor: c.line, paddingHorizontal: 12, paddingVertical: 10, gap: 10 },
     cardHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-    count: { color: c.muted, fontSize: 12, fontWeight: '500' },
-    failed: { color: c.err, fontSize: 12 },
-    latest: { flex: 1, color: c.muted, fontSize: 12, fontFamily: MONO },
+    count: { color: c.muted, fontSize: font.sm, fontWeight: '500' },
+    failed: { color: c.err, fontSize: font.sm },
+    latest: { flex: 1, color: c.muted, fontSize: font.sm, fontFamily: MONO },
     steps: { gap: 6 },
     ask: { borderColor: tint(c.warn, 0.4), backgroundColor: tint(c.warn, 0.06) },
     askHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
-    askText: { flex: 1, color: c.fg, fontSize: 14, lineHeight: 19 },
+    askText: { flex: 1, color: c.fg, fontSize: font.base, lineHeight: 19 },
     actions: { flexDirection: 'row', gap: 8 },
     jump: {
       position: 'absolute',
@@ -183,6 +184,6 @@ const makeStyles = (c: ThemeColors) =>
       paddingVertical: 8,
     },
     jumpAsk: { borderColor: c.warn },
-    jumpText: { color: c.fg, fontSize: 12 },
+    jumpText: { color: c.fg, fontSize: font.sm },
     jumpTextAsk: { color: c.warn },
   })

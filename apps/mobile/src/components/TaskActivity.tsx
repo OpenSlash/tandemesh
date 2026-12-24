@@ -4,7 +4,9 @@ import { ChevronDown, ChevronRight, FileDiff } from 'lucide-react-native'
 import { TandemeshClient, type ExternalComment, type Run, type TaskActivityItem } from '../lib/api'
 import { formatDate, formatTime, useI18n, type TranslationKey } from '../lib/i18n'
 import { useSession } from '../lib/SessionContext'
+import { font } from '../lib/font'
 import { useTheme, type ThemeColors } from '../lib/theme'
+import { Badge } from './Badge'
 import { Markdown, MONO } from './Markdown'
 import { StatusBadge, useStatusLabel } from './Status'
 import { useSourceName } from './TaskSource'
@@ -37,7 +39,7 @@ export type ActivityOrder = 'asc' | 'desc'
 export function dateTime(value: string) {
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return ''
-  return `${formatDate(date, { month: 'short', day: 'numeric' })} ${formatTime(date, { hour: '2-digit', minute: '2-digit' })}`
+  return `${formatDate(date)} ${formatTime(date)}`
 }
 
 /**
@@ -160,7 +162,7 @@ function CommentEntry({ comment, me }: { comment: Said; me: string }) {
     <View style={styles.entry}>
       <View style={styles.head}>
         <Text style={styles.author} numberOfLines={1}>{yours ? t('task.commentByYou') : comment.author || '—'}</Text>
-        {comment.provider ? <Text style={styles.chip}>{sourceName(comment.provider)}</Text> : null}
+        {comment.provider ? <Badge label={sourceName(comment.provider)} /> : null}
         <Text style={styles.time}>{dateTime(comment.ts)}</Text>
       </View>
       <View style={styles.said}>
@@ -243,7 +245,7 @@ function RunEntry({ run, me, agentName, groupName, events, startOpen, startedBy,
         <Pressable style={styles.runToggle} onPress={() => setChosen(!open)} accessibilityState={{ expanded: open }}>
           <Chevron size={14} color={colors.muted} />
           <Text style={styles.runAgent} numberOfLines={1}>{agentName(run.agentId) || run.id}</Text>
-          {run.variantLabel ? <Text style={styles.variant}>{run.variantLabel}</Text> : null}
+          {run.variantLabel ? <Badge variant="accent" label={run.variantLabel} /> : null}
           <Text style={styles.time}>{dateTime(run.createdAt)}</Text>
         </Pressable>
         <StatusBadge status={run.status} />
@@ -343,7 +345,7 @@ function eventText(item: TaskActivityItem, t: T, agentName: Named, statusLabel: 
       if (p.failed) return t('act.gaveUp')
       return p.reason === 'agent_idle' ? t('act.agentIdle') : ''
     case 'run.retry_scheduled':
-      return t('act.retryAt', { time: formatTime(String(p.at ?? ''), { hour: '2-digit', minute: '2-digit' }) })
+      return t('act.retryAt', { time: formatTime(String(p.at ?? '')) })
     case 'task.gate.created':
       return String(p.question ?? '').split('\n')[0]
     case 'task.gate.resolved':
@@ -355,30 +357,28 @@ function eventText(item: TaskActivityItem, t: T, agentName: Named, statusLabel: 
 
 const makeStyles = (c: ThemeColors) =>
   StyleSheet.create({
-    empty: { color: c.muted, fontSize: 12, textAlign: 'center', paddingVertical: 24 },
+    empty: { color: c.muted, fontSize: font.sm, textAlign: 'center', paddingVertical: 24 },
     entry: { paddingHorizontal: 12, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.line },
     head: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-    author: { color: c.fgSoft, fontSize: 11, fontWeight: '600', flexShrink: 1 },
-    chip: { color: c.muted, fontSize: 10, backgroundColor: c.panel2, borderRadius: 4, paddingHorizontal: 6, paddingVertical: 1, overflow: 'hidden' },
-    time: { color: c.faint, fontSize: 10.5, flexShrink: 1 },
+    author: { color: c.fgSoft, fontSize: font.xs, fontWeight: '600', flexShrink: 1 },
+    time: { color: c.faint, fontSize: font.xs, flexShrink: 1 },
     said: { marginTop: 4 },
-    event: { color: c.muted, fontSize: 12, lineHeight: 18 },
-    eventTime: { color: c.faint, fontSize: 10.5 },
+    event: { color: c.muted, fontSize: font.sm, lineHeight: 18 },
+    eventTime: { color: c.faint, fontSize: font.xs },
     eventWho: { color: c.fgSoft },
     eventDetail: { color: c.fgSoft },
     runHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
     runToggle: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 6 },
-    runAgent: { color: c.fg, fontSize: 13, fontWeight: '600', flexShrink: 1 },
-    variant: { color: c.accent2, fontSize: 10, backgroundColor: c.panel2, borderRadius: 4, paddingHorizontal: 6, paddingVertical: 1, overflow: 'hidden' },
+    runAgent: { color: c.fg, fontSize: font.base, fontWeight: '600', flexShrink: 1 },
     runMeta: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginTop: 4, paddingLeft: 20 },
     diff: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-    diffText: { color: c.muted, fontSize: 10.5 },
-    link: { color: c.accent2, fontSize: 11 },
+    diffText: { color: c.muted, fontSize: font.xs },
+    link: { color: c.accent2, fontSize: font.xs },
     runBody: { marginTop: 8, paddingLeft: 20, gap: 8 },
-    runError: { color: c.err, fontSize: 12 },
+    runError: { color: c.err, fontSize: font.sm },
     steps: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-    stepsText: { color: c.muted, fontSize: 11 },
+    stepsText: { color: c.muted, fontSize: font.xs },
     stepList: { marginTop: 4, paddingLeft: 16, gap: 2 },
-    tool: { color: c.muted, fontSize: 10.5, fontFamily: MONO },
-    noAnswer: { color: c.muted, fontSize: 12 },
+    tool: { color: c.muted, fontSize: font.xs, fontFamily: MONO },
+    noAnswer: { color: c.muted, fontSize: font.sm },
   })

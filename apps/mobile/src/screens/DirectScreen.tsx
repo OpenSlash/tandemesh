@@ -1,19 +1,25 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { ActivityIndicator, Alert, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
-import { Modal } from '../components/Modal'
+import { ActivityIndicator, Alert, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native'
 import { Screen } from '../components/Screen'
+import { font } from '../lib/font'
 import { useTheme, type ThemeColors } from '../lib/theme'
 import { TandemeshClient, type Conversation, type DirectTransport, type DirectoryListing, type HistoryEntry, type LiveHost, type Machine, type RuntimeCatalogEntry, type TerminalSession, type WorkState } from '../lib/api'
 import { directRuntimes, directSelection, matchingHistory } from '../lib/direct'
-import { ChevronRight, CornerLeftUp, Folder, Square, SquareCheck, SquareTerminal, Plus, RotateCcw } from 'lucide-react-native'
+import { ChevronRight, CornerLeftUp, Folder, SquareTerminal, Plus, RotateCcw } from 'lucide-react-native'
 import { SwipeRow } from '../components/SwipeRow'
 import { useSession } from '../lib/SessionContext'
 import { useWorkspace } from '../lib/WorkspaceContext'
 import { useI18n } from '../lib/i18n'
 import { userFacingError } from '../lib/errors'
 import { useRouter } from '../lib/RouterContext'
-import { Button } from '../components/Button'
-import { IconButton, TopBar } from '../components/TopBar'
+import { Button, IconButton } from '../components/Button'
+import { Checkbox } from '../components/Checkbox'
+import { Dialog } from '../components/Dialog'
+import { NavTabs } from '../components/NavTabs'
+import { Option } from '../components/Option'
+import { Segmented } from '../components/Segmented'
+import { fieldStyle, TextField } from '../components/TextField'
+import { TopBar } from '../components/TopBar'
 import { MetaText, Row, SectionHeader } from '../components/Row'
 import { MachineSelect, OsIcon, registryIds, RuntimeIcon, RuntimeSelect, StatusDot } from '../components/HostIcons'
 import { Picker } from '../components/Picker'
@@ -21,8 +27,6 @@ import { terminalStateLabels, terminalTone } from '../components/TerminalRow'
 import { TerminalSupport } from '../lib/TerminalSupport'
 import { canOpenTerminal, terminalEnded } from '../lib/terminal'
 import { terminalCLIs, terminalSummary } from '../lib/terminalList'
-import { DIALOG_WIDTH } from '../lib/layout'
-import { closeUnlessTyping } from '../lib/modalBack'
 
 type CreateKind = 'conversation' | 'terminal'
 
@@ -501,146 +505,25 @@ export function DirectScreen() {
         />
       )}
 
-      <Modal visible={createOpen} transparent animationType="fade" onRequestClose={closeUnlessTyping(() => setCreateOpen(false))}>
-        <Pressable
-          accessible={false}
-          style={styles.backdrop}
-          onPress={() => setCreateOpen(false)}
-          onAccessibilityEscape={() => setCreateOpen(false)}
-        >
-          {/* Taps inside the dialog must not reach the backdrop and close it. */}
-          <Pressable accessible={false} style={styles.dialog} onPress={() => {}}>
-            <Text style={styles.dialogTitle}>{kind === 'terminal' ? t('terminal.create') : t('live.newTitle')}</Text>
-            {supportsTerminal && (
-              <View style={styles.tabs} accessibilityRole="tablist">
-                {(['conversation', 'terminal'] as const).map((tab) => (
-                  <Pressable
-                    key={tab}
-                    accessibilityRole="tab"
-                    accessibilityState={{ selected: tab === kind }}
-                    disabled={creating}
-                    style={[styles.tab, tab === kind && styles.tabActive]}
-                    onPress={() => switchKind(tab)}
-                  >
-                    {tab === 'terminal'
-                      ? <SquareTerminal size={14} color={tab === kind ? colors.fg : colors.muted} strokeWidth={1.8} />
-                      : <Plus size={14} color={tab === kind ? colors.fg : colors.muted} strokeWidth={1.8} />}
-                    <Text style={[styles.tabText, tab === kind && styles.tabTextActive]}>
-                      {tab === 'terminal' ? t('terminal.title') : t('live.kindConversation')}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-            )}
-            {/* Scrolls when the open lists outgrow a short window, such as a phone on its side. */}
-            <ScrollView style={styles.dialogBody} contentContainerStyle={styles.dialogBodyContent} keyboardShouldPersistTaps="handled">
-              <Text style={styles.sectionLabel}>{t('live.hostLabel')}</Text>
-              {machines.length === 0 ? (
-                <Text style={styles.warn}>{t('live.noHost')}</Text>
-              ) : (
-                <MachineSelect machines={machines} value={machineId} label={t('live.hostLabel')}
-                  onChange={(value) => selectMachine(machines.find((machine) => machine.id === value))} />
-              )}
-              {kind === 'conversation' ? (
-                <>
-                  <Text style={styles.sectionLabel}>{t('live.runtimeLabel')}</Text>
-                  <RuntimeSelect
-                    runtimes={runtimeOptions.map((runtime) => ({
-                      id: runtime.id, name: runtime.name, registryId: runtime.registryId, hint: runtime.version,
-                    }))}
-                    value={runtimeId}
-                    label={t('live.runtimeLabel')}
-                    onChange={(value) => {
-                      setTransport('auto')
-                      setRuntimeId(value)
-                    }}
-                  />
-                  {protocols.length > 0 && (
-                    <>
-                      <Text style={styles.sectionLabel}>{t('live.protocol')}</Text>
-                      <View style={styles.protocols}>
-                        {(['auto', ...protocols] as const).map((mode) => (
-                          <Button
-                            key={mode}
-                            size="sm"
-                            variant={mode === selectedMode ? 'primary' : 'ghost'}
-                            label={mode === 'auto' ? `${t('live.auto')} · ${protocolName(protocols[0])}` : protocolName(mode)}
-                            onPress={() => setTransport(mode)}
-                          />
-                        ))}
-                      </View>
-                      {resolved === 'acp' && (
-                        <Text style={styles.agentMeta}>{t(selectedRuntime?.loadSession == null
-                          ? 'live.resumeUnknown' : selectedRuntime.loadSession ? 'live.resumable' : 'live.notResumable')}</Text>
-                      )}
-                    </>
-                  )}
-                  <TextInput
-                    value={title}
-                    onChangeText={setTitle}
-                    placeholder={t('live.hostName')}
-                    placeholderTextColor={colors.muted}
-                    style={styles.input}
-                  />
-                </>
-              ) : programs.length > 0 || terminalCLI ? (
-                <>
-                  <Text style={styles.sectionLabel}>{t('live.terminalProgram')}</Text>
-                  <Picker
-                    value={terminalCLI}
-                    label={t('live.terminalProgram')}
-                    options={[
-                      { value: '', label: t('terminal.shell'), icon: <SquareTerminal size={15} color={colors.fg} strokeWidth={1.8} /> },
-                      ...programs.map(({ id, name, shell }) => ({
-                        value: id, label: name, hint: shell,
-                        icon: <RuntimeIcon registryId={runtimeRegistry.get(id)} name={name || id} size={15} />,
-                      })),
-                    ]}
-                    onChange={setTerminalCLI}
-                  />
-                </>
-              ) : null}
-              <Pressable style={[styles.folderButton, !selectedMachine && styles.disabled]} disabled={!selectedMachine}
-                onPress={() => void openFolder(cwd)}>
-                <Folder size={14} color={colors.muted} strokeWidth={1.8} />
-                <Text style={[styles.folderPath, !cwd && styles.placeholder]} numberOfLines={1}>
-                  {cwd || t('live.chooseFolder')}
-                </Text>
-              </Pressable>
-              {kind === 'conversation' && (
-                <>
-                  <Pressable
-                    accessibilityRole="checkbox"
-                    accessibilityState={{ checked: isolated }}
-                    disabled={creating}
-                    style={styles.checkRow}
-                    onPress={() => setIsolated(value => !value)}
-                  >
-                    {isolated ? <SquareCheck color={colors.accent} size={16} /> : <Square color={colors.muted} size={16} />}
-                    <View style={styles.fill}>
-                      <Text style={styles.agentName}>{t('live.worktree')}</Text>
-                      <Text style={styles.agentMeta}>{t('live.worktreeHint')}</Text>
-                    </View>
-                  </Pressable>
-                  {canImport && !isolated && (
-                    <Pressable
-                      style={[styles.historyButton, !cwd.trim() && styles.disabled]}
-                      disabled={!cwd.trim()}
-                      onPress={() => setHistoryOpen(true)}
-                    >
-                      <RotateCcw size={14} color={colors.muted} strokeWidth={1.8} />
-                      <View style={styles.fill}>
-                        <Text style={styles.agentName}>{t('live.resumeHistory')}</Text>
-                        <Text style={styles.agentMeta} numberOfLines={1}>
-                          {cwd ? t('live.resumeHistoryHint') : t('live.selectFolderFirst')}
-                        </Text>
-                      </View>
-                    </Pressable>
-                  )}
-                </>
-              )}
-            </ScrollView>
-            <View style={styles.dialogActions}>
+      {createOpen ? (
+        <Dialog
+          title={kind === 'terminal' ? t('terminal.create') : t('live.newTitle')}
+          onClose={() => setCreateOpen(false)}
+          header={supportsTerminal ? (
+            <View style={styles.tabs}>
+              <NavTabs<CreateKind>
+                value={kind}
+                onChange={switchKind}
+                disabled={creating}
+                items={[
+                  { key: 'conversation', label: t('live.kindConversation'), icon: (color) => <Plus size={14} color={color} strokeWidth={1.8} /> },
+                  { key: 'terminal', label: t('terminal.title'), icon: (color) => <SquareTerminal size={14} color={color} strokeWidth={1.8} /> },
+                ]}
+              />
+            </View>
+          ) : undefined}
+          footer={
+            <>
               <Button label={t('common.cancel')} variant="ghost" onPress={() => setCreateOpen(false)} />
               {kind === 'terminal' ? (
                 <Button
@@ -659,205 +542,215 @@ export function DirectScreen() {
                   onPress={() => void create()}
                 />
               )}
-            </View>
-          </Pressable>
-        </Pressable>
-
-        {/* iOS presents one modal per screen; these pickers open over the dialog, so they live inside it. */}
-        <Modal visible={historyOpen} transparent animationType="fade" onRequestClose={() => setHistoryOpen(false)}>
-          <Pressable
-            accessible={false}
-            style={styles.backdrop}
-            onPress={() => setHistoryOpen(false)}
-            onAccessibilityEscape={() => setHistoryOpen(false)}
-          >
-            <View style={styles.dialog}>
-              <Text style={styles.dialogTitle}>{t('live.resumeHistory')}</Text>
-              <ScrollView style={styles.historyList}>
-                {historyLoading ? <ActivityIndicator color={colors.muted} /> : null}
-                {historyItems.map((entry) => (
-                  <Pressable key={`${entry.agent}-${entry.id}`} style={styles.historyRow} onPress={() => void resumeHistory(entry)}>
-                    <Text style={styles.agentName} numberOfLines={1}>{entry.title}</Text>
-                    <Text style={styles.agentMeta} numberOfLines={1}>{entry.agent} · {entry.cwd}</Text>
-                  </Pressable>
-                ))}
-                {!historyLoading && historyItems.length === 0 ? <Text style={styles.warn}>{t('live.noHistory')}</Text> : null}
-              </ScrollView>
-              <View style={styles.dialogActions}>
-                <Button label={t('common.cancel')} variant="ghost" onPress={() => setHistoryOpen(false)} />
-              </View>
-            </View>
-          </Pressable>
-        </Modal>
-
-        <Modal visible={folderOpen} transparent animationType="fade" onRequestClose={() => setFolderOpen(false)}>
-          <Pressable
-            accessible={false}
-            style={styles.backdrop}
-            onPress={() => setFolderOpen(false)}
-            onAccessibilityEscape={() => setFolderOpen(false)}
-          >
-            <Pressable accessible={false} style={styles.dialog} onPress={() => {}}>
-              <Text style={styles.dialogTitle}>{t('live.chooseFolder')}</Text>
-              {/* Where the list is, with the way up beside it, as a file dialog shows it. */}
-              <View style={styles.pathBar}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={t('live.parentFolder')}
-                  disabled={!folder?.parent || folderLoading}
-                  hitSlop={6}
-                  style={[styles.pathUp, (!folder?.parent || folderLoading) && styles.disabled]}
-                  onPress={() => folder?.parent && void openFolder(folder.parent)}
-                >
-                  <CornerLeftUp size={15} color={colors.fgSoft} strokeWidth={1.8} />
-                </Pressable>
-                <Text style={styles.pathText} numberOfLines={1} ellipsizeMode="head">
-                  {folder?.path || t('live.selectFolder')}
-                </Text>
-                {folderLoading ? <ActivityIndicator size="small" color={colors.muted} /> : null}
-              </View>
-              <ScrollView style={styles.folderList} contentContainerStyle={styles.folderListContent} keyboardShouldPersistTaps="handled">
-                {(folder?.path ? folder.entries : folder?.roots ?? []).map((entry) => (
-                  <Pressable
-                    key={entry.path}
-                    accessibilityRole="button"
-                    accessibilityHint={t('live.useFolder')}
-                    style={({ pressed }) => [styles.folderRow, pressed && styles.folderRowPressed]}
-                    onPress={() => void openFolder(entry.path)}
-                    // A long press takes the folder without opening it.
-                    onLongPress={() => {
-                      setCwd(entry.path)
-                      setFolderOpen(false)
-                    }}
-                  >
-                    <Folder size={15} color={colors.muted} strokeWidth={1.8} />
-                    <Text style={styles.folderName} numberOfLines={1}>{entry.name}</Text>
-                    {!folder?.path && entry.path !== entry.name ? (
-                      <Text style={styles.folderHint} numberOfLines={1} ellipsizeMode="head">{entry.path}</Text>
-                    ) : null}
-                    <ChevronRight size={14} color={colors.faint} style={styles.folderChevron} />
-                  </Pressable>
-                ))}
-                {!folderLoading && folder?.path && folder.entries.length === 0 ? (
-                  <Text style={styles.folderEmpty}>{t('live.noSubfolders')}</Text>
-                ) : null}
-              </ScrollView>
-              <View style={styles.dialogActions}>
-                <Button label={t('common.cancel')} variant="ghost" onPress={() => setFolderOpen(false)} />
-                <Button
-                  label={t('live.useFolder')}
-                  variant="primary"
-                  disabled={!folder?.path}
-                  onPress={() => {
-                    if (!folder?.path) return
-                    setCwd(folder.path)
-                    setFolderOpen(false)
+            </>
+          }
+          nested={
+            <>
+              {historyOpen ? (
+                <Dialog title={t('live.resumeHistory')} flush onClose={() => setHistoryOpen(false)}
+                  footer={<Button label={t('common.cancel')} variant="ghost" onPress={() => setHistoryOpen(false)} />}>
+                  {historyLoading ? <ActivityIndicator color={colors.muted} /> : null}
+                  {historyItems.map((entry) => (
+                    <Option key={`${entry.agent}-${entry.id}`} label={entry.title} detail={`${entry.agent} · ${entry.cwd}`} onPress={() => void resumeHistory(entry)} />
+                  ))}
+                  {!historyLoading && historyItems.length === 0 ? <Text style={[styles.warn, styles.beside]}>{t('live.noHistory')}</Text> : null}
+                </Dialog>
+              ) : null}
+              {folderOpen ? (
+                <Dialog title={t('live.chooseFolder')} flush onClose={() => setFolderOpen(false)}
+                  header={
+                    // Where the list is, with the way up beside it, as a file dialog shows it.
+                    <View style={styles.pathBar}>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={t('live.parentFolder')}
+                        disabled={!folder?.parent || folderLoading}
+                        hitSlop={6}
+                        style={[styles.pathUp, (!folder?.parent || folderLoading) && styles.disabled]}
+                        onPress={() => folder?.parent && void openFolder(folder.parent)}
+                      >
+                        <CornerLeftUp size={15} color={colors.fgSoft} strokeWidth={1.8} />
+                      </Pressable>
+                      <Text style={styles.pathText} numberOfLines={1} ellipsizeMode="head">
+                        {folder?.path || t('live.selectFolder')}
+                      </Text>
+                      {folderLoading ? <ActivityIndicator size="small" color={colors.muted} /> : null}
+                    </View>
+                  }
+                  footer={
+                    <>
+                      <Button label={t('common.cancel')} variant="ghost" onPress={() => setFolderOpen(false)} />
+                      <Button
+                        label={t('live.useFolder')}
+                        variant="primary"
+                        disabled={!folder?.path}
+                        onPress={() => {
+                          if (!folder?.path) return
+                          setCwd(folder.path)
+                          setFolderOpen(false)
+                        }}
+                      />
+                    </>
+                  }>
+                  {(folder?.path ? folder.entries : folder?.roots ?? []).map((entry) => (
+                    <Pressable
+                      key={entry.path}
+                      accessibilityRole="button"
+                      accessibilityHint={t('live.useFolder')}
+                      style={({ pressed }) => [styles.folderRow, pressed && styles.folderRowPressed]}
+                      onPress={() => void openFolder(entry.path)}
+                      // A long press takes the folder without opening it.
+                      onLongPress={() => {
+                        setCwd(entry.path)
+                        setFolderOpen(false)
+                      }}
+                    >
+                      <Folder size={15} color={colors.muted} strokeWidth={1.8} />
+                      <Text style={styles.folderName} numberOfLines={1}>{entry.name}</Text>
+                      {!folder?.path && entry.path !== entry.name ? (
+                        <Text style={styles.folderHint} numberOfLines={1} ellipsizeMode="head">{entry.path}</Text>
+                      ) : null}
+                      <ChevronRight size={14} color={colors.faint} style={styles.folderChevron} />
+                    </Pressable>
+                  ))}
+                  {!folderLoading && folder?.path && folder.entries.length === 0 ? (
+                    <Text style={styles.folderEmpty}>{t('live.noSubfolders')}</Text>
+                  ) : null}
+                </Dialog>
+              ) : null}
+            </>
+          }
+        >
+          <View style={styles.form}>
+            <Text style={styles.sectionLabel}>{t('live.hostLabel')}</Text>
+            {machines.length === 0 ? (
+              <Text style={styles.warn}>{t('live.noHost')}</Text>
+            ) : (
+              <MachineSelect machines={machines} value={machineId} label={t('live.hostLabel')}
+                onChange={(value) => selectMachine(machines.find((machine) => machine.id === value))} />
+            )}
+            {kind === 'conversation' ? (
+              <>
+                <Text style={styles.sectionLabel}>{t('live.runtimeLabel')}</Text>
+                <RuntimeSelect
+                  runtimes={runtimeOptions.map((runtime) => ({
+                    id: runtime.id, name: runtime.name, registryId: runtime.registryId, hint: runtime.version,
+                  }))}
+                  value={runtimeId}
+                  label={t('live.runtimeLabel')}
+                  onChange={(value) => {
+                    setTransport('auto')
+                    setRuntimeId(value)
                   }}
                 />
-              </View>
+                {protocols.length > 0 && (
+                  <>
+                    <Text style={styles.sectionLabel}>{t('live.protocol')}</Text>
+                    <Segmented
+                      label={t('live.protocol')}
+                      value={selectedMode}
+                      onChange={setTransport}
+                      items={(['auto', ...protocols] as const).map((mode) => ({
+                        key: mode,
+                        label: mode === 'auto' ? `${t('live.auto')} · ${protocolName(protocols[0])}` : protocolName(mode),
+                      }))}
+                    />
+                    {resolved === 'acp' && (
+                      <Text style={styles.agentMeta}>{t(selectedRuntime?.loadSession == null
+                        ? 'live.resumeUnknown' : selectedRuntime.loadSession ? 'live.resumable' : 'live.notResumable')}</Text>
+                    )}
+                  </>
+                )}
+                <TextField value={title} onChangeText={setTitle} placeholder={t('live.hostName')} />
+              </>
+            ) : programs.length > 0 || terminalCLI ? (
+              <>
+                <Text style={styles.sectionLabel}>{t('live.terminalProgram')}</Text>
+                <Picker
+                  value={terminalCLI}
+                  label={t('live.terminalProgram')}
+                  options={[
+                    { value: '', label: t('terminal.shell'), icon: <SquareTerminal size={15} color={colors.fg} strokeWidth={1.8} /> },
+                    ...programs.map(({ id, name, shell }) => ({
+                      value: id, label: name, hint: shell,
+                      icon: <RuntimeIcon registryId={runtimeRegistry.get(id)} name={name || id} size={15} />,
+                    })),
+                  ]}
+                  onChange={setTerminalCLI}
+                />
+              </>
+            ) : null}
+            <Pressable style={[styles.folderButton, !selectedMachine && styles.disabled]} disabled={!selectedMachine}
+              onPress={() => void openFolder(cwd)}>
+              <Folder size={14} color={colors.muted} strokeWidth={1.8} />
+              <Text style={[styles.folderPath, !cwd && styles.placeholder]} numberOfLines={1}>
+                {cwd || t('live.chooseFolder')}
+              </Text>
             </Pressable>
-          </Pressable>
-        </Modal>
-      </Modal>
+            {kind === 'conversation' && (
+              <>
+                <Checkbox checked={isolated} onChange={setIsolated} disabled={creating} label={t('live.worktree')} detail={t('live.worktreeHint')} />
+                {canImport && !isolated && (
+                  <Pressable
+                    style={[styles.historyButton, !cwd.trim() && styles.disabled]}
+                    disabled={!cwd.trim()}
+                    onPress={() => setHistoryOpen(true)}
+                  >
+                    <RotateCcw size={14} color={colors.muted} strokeWidth={1.8} />
+                    <View style={styles.fill}>
+                      <Text style={styles.agentName}>{t('live.resumeHistory')}</Text>
+                      <Text style={styles.agentMeta} numberOfLines={1}>
+                        {cwd ? t('live.resumeHistoryHint') : t('live.selectFolderFirst')}
+                      </Text>
+                    </View>
+                  </Pressable>
+                )}
+              </>
+            )}
+          </View>
+        </Dialog>
+      ) : null}
     </Screen>
   )
 }
 
 const makeStyles = (c: ThemeColors) =>
   StyleSheet.create({
-    protocols: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
     fill: { flex: 1 },
     titleWrap: { flex: 1, justifyContent: 'center' },
-    title: { color: c.fg, fontSize: 17, fontWeight: '700' },
+    title: { color: c.fg, fontSize: font.lg, fontWeight: '700' },
     center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
-    empty: { color: c.muted, fontSize: 13, textAlign: 'center' },
+    empty: { color: c.muted, fontSize: font.base, textAlign: 'center' },
     list: { paddingBottom: 120 },
-    groupTitle: { flexShrink: 1, color: c.muted, fontSize: 11, fontWeight: '600', letterSpacing: 0.6, textTransform: 'uppercase' },
-    backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'center', padding: 24 },
-    dialogBody: { flexShrink: 1 },
-    dialogBodyContent: { gap: 8 },
-    dialog: { ...DIALOG_WIDTH, maxHeight: '100%', borderRadius: 12, borderWidth: 1, borderColor: c.line, backgroundColor: c.panel, padding: 18, gap: 8 },
-    dialogTitle: { color: c.fg, fontSize: 16, fontWeight: '600', marginBottom: 4 },
-    historyButton: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 10,
-      borderRadius: 6,
-      borderWidth: 1,
-      borderColor: c.line2,
-      backgroundColor: c.panel,
-      paddingHorizontal: 10,
-      paddingVertical: 8,
-    },
-    historyList: { maxHeight: 380 },
-    historyRow: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.line, paddingVertical: 9 },
-    sectionLabel: { color: c.muted, fontSize: 10, textTransform: 'uppercase', letterSpacing: 1, marginTop: 4 },
-    // As the desktop's tabs: the chosen one underlined in the text colour.
-    tabs: { flexDirection: 'row', gap: 4, borderBottomWidth: 1, borderBottomColor: c.line, marginBottom: 4 },
-    tab: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: -1, borderBottomWidth: 2, borderBottomColor: 'transparent', paddingHorizontal: 12, paddingVertical: 8 },
-    tabActive: { borderBottomColor: c.fg },
-    tabText: { color: c.muted, fontSize: 13 },
-    tabTextActive: { color: c.fg, fontWeight: '500' },
-    agentName: { color: c.fg, fontSize: 13 },
-    agentMeta: { color: c.muted, fontSize: 10.5, marginTop: 2 },
-    warn: { color: c.muted, fontSize: 11 },
-    input: {
-      borderRadius: 6,
-      borderWidth: 1,
-      borderColor: c.line2,
-      backgroundColor: c.panel,
-      color: c.fg,
-      minHeight: 40,
-      paddingHorizontal: 10,
-      paddingVertical: 9,
-      fontSize: 13,
-      marginTop: 4,
-    },
-    dialogActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10, marginTop: 8 },
+    groupTitle: { flexShrink: 1, color: c.muted, fontSize: font.xs, fontWeight: '600', letterSpacing: 0.6, textTransform: 'uppercase' },
+    form: { gap: 8 },
+    beside: { paddingHorizontal: 16 },
+    historyButton: { ...fieldStyle(c), flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 },
+    sectionLabel: { color: c.muted, fontSize: font.sm, marginTop: 4 },
+    tabs: { height: 40, borderBottomWidth: 1, borderBottomColor: c.line, marginBottom: 12 },
+    agentName: { color: c.fg, fontSize: font.base },
+    agentMeta: { color: c.muted, fontSize: font.xs, marginTop: 2 },
+    warn: { color: c.muted, fontSize: font.xs },
     disabled: { opacity: 0.5 },
-    folderButton: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 8,
-      minHeight: 40,
-      borderRadius: 6,
-      borderWidth: 1,
-      borderColor: c.line2,
-      backgroundColor: c.panel,
-      paddingHorizontal: 10,
-      marginTop: 4,
-    },
-    folderPath: { flexShrink: 1, color: c.fg, fontSize: 12 },
+    folderButton: { ...fieldStyle(c), flexDirection: 'row', alignItems: 'center', gap: 8 },
+    folderPath: { flexShrink: 1, color: c.fg, fontSize: font.base },
     placeholder: { color: c.muted },
-    checkRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, paddingVertical: 6 },
-    pathBar: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 8,
-      minHeight: 36,
-      borderRadius: 6,
-      borderWidth: 1,
-      borderColor: c.line2,
-      backgroundColor: c.panel2,
-      paddingRight: 10,
-    },
+    pathBar: { ...fieldStyle(c), flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 0, marginBottom: 8, backgroundColor: c.panel2 },
     pathUp: { alignSelf: 'stretch', justifyContent: 'center', paddingHorizontal: 10, borderRightWidth: 1, borderRightColor: c.line2 },
-    pathText: { flex: 1, color: c.fg, fontSize: 12 },
-    // Flat rows divided by hairlines, as the desktop's folder list; the list scrolls, the dialog does not grow.
-    folderList: { flexShrink: 1, maxHeight: 420, borderRadius: 6, borderWidth: 1, borderColor: c.line },
-    folderListContent: { paddingVertical: 2 },
+    pathText: { flex: 1, color: c.fg, fontSize: font.sm },
+    // Flat rows divided by hairlines, as the desktop's folder list.
     folderRow: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 10,
-      minHeight: 40,
-      paddingHorizontal: 10,
+      minHeight: 44,
+      paddingHorizontal: 16,
       borderBottomWidth: StyleSheet.hairlineWidth,
       borderBottomColor: c.line,
     },
     folderRowPressed: { backgroundColor: c.panel2 },
     folderChevron: { marginLeft: 'auto' },
-    folderName: { flexShrink: 1, color: c.fg, fontSize: 13 },
-    folderHint: { flex: 1, color: c.muted, fontSize: 11, textAlign: 'right' },
-    folderEmpty: { color: c.muted, fontSize: 12, textAlign: 'center', paddingVertical: 16 },
+    folderName: { flexShrink: 1, color: c.fg, fontSize: font.base },
+    folderHint: { flex: 1, color: c.muted, fontSize: font.xs, textAlign: 'right' },
+    folderEmpty: { color: c.muted, fontSize: font.sm, textAlign: 'center', paddingVertical: 16 },
   })

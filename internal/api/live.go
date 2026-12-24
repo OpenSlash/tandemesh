@@ -48,7 +48,6 @@ type liveHost struct {
 	runtime        string
 	runtimeSession string
 	conversationID string
-	isolated       bool // its conversation is; guarded by the hub's mutex
 	// guest opened the conversation; empty for the owner's. ending is set
 	// once it is being stopped. The hub's mutex guards both.
 	guest  string
@@ -543,7 +542,6 @@ type liveHostInfo struct {
 	ConnectedAt    time.Time `json:"connectedAt"`
 	Clients        int       `json:"clients"`
 	Managed        bool      `json:"managed"`
-	Isolated       bool      `json:"isolated,omitempty"`
 }
 
 func (s *Server) listLiveHosts(w http.ResponseWriter, _ *http.Request) {
@@ -558,7 +556,6 @@ func (s *Server) listLiveHosts(w http.ResponseWriter, _ *http.Request) {
 			ConnectedAt:    host.connectedAt,
 			Clients:        len(host.clients),
 			Managed:        host.machineID != "",
-			Isolated:       host.isolated,
 		})
 	}
 	s.live.mu.Unlock()
