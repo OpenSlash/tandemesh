@@ -1,5 +1,6 @@
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { LiveSessionPanel } from '../src/components/LiveSessionPanel'
+import { buttons } from '../test/buttons'
 
 jest.mock('../src/lib/api', () => ({
   TandemeshClient: class {
@@ -18,7 +19,7 @@ jest.mock('../src/lib/useAgentName', () => ({ useAgentName: () => jest.fn() }))
 jest.mock('../src/lib/preferences', () => ({ removePreference: jest.fn() }))
 jest.mock('../src/components/Screen', () => ({ useTopInset: () => 0, useBottomInset: () => 0 }))
 jest.mock('../src/components/Modal', () => ({ Modal: 'Modal' }))
-jest.mock('../src/components/Button', () => ({ Button: 'Button', IconButton: 'IconButton' }))
+jest.mock('../src/components/ui/button', () => ({ Button: 'Button' }))
 jest.mock('../src/components/HostIcons', () => ({ StatusDot: 'StatusDot' }))
 jest.mock('../src/components/chat/LiveThread', () => ({ LiveThread: 'LiveThread' }))
 jest.mock('../src/components/chat/ChatComposer', () => ({ ChatComposer: ({ toolbar }: { toolbar: React.ReactNode }) => toolbar, ComposerChip: 'Chip' }))
@@ -96,7 +97,7 @@ test.each(['close', 'heartbeat timeout'])('drops live controls on %s and can rea
     emit(type: string, payload: unknown) { this.onmessage({ data: JSON.stringify({ type, payload }) }) }
   }
   globalThis.WebSocket = Socket as unknown as typeof WebSocket
-  const controls = () => tree!.root.findAllByProps({ label: 'work.take' })
+  const controls = () => buttons(tree!.root, 'work.take')
   const models = () => tree!.root.findAllByProps({ accessibilityLabel: 'live.model' })
   try {
     await act(async () => { tree = create(<LiveSessionPanel visible hostId="demo" conversationId="c" onClose={jest.fn()} />) })
@@ -117,7 +118,7 @@ test.each(['close', 'heartbeat timeout'])('drops live controls on %s and can rea
     expect(controls()).toHaveLength(0)
     expect(models()).toHaveLength(0)
     expect(sockets).toHaveLength(1)
-    await act(async () => { tree!.root.findByProps({ label: 'live.reconnect' }).props.onPress() })
+    await act(async () => { buttons(tree!.root, 'live.reconnect')[0].props.onPress() })
     act(() => { jest.advanceTimersByTime(200) })
     expect(sockets).toHaveLength(2)
     act(() => {

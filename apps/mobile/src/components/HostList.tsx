@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react'
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native'
 import { useI18n } from '../lib/i18n'
 import { font } from '../lib/font'
 import { useTheme, type ThemeColors } from '../lib/theme'
 import { Badge } from './Badge'
-import { Button } from './Button'
+import { Button } from './ui/button'
+import { Text } from './ui/text'
 import { TextField } from './TextField'
 
 interface Props {
@@ -60,12 +61,13 @@ export function HostList({ hosts, current, onPick }: Props) {
           style={styles.input}
         />
         <Button
-          label={t('connect.add')}
           variant="primary"
           loading={Boolean(busy) && busy === draft.trim()}
           disabled={!draft.trim() || Boolean(busy)}
           onPress={() => void pick(draft.trim())}
-        />
+        >
+          <Text>{t('connect.add')}</Text>
+        </Button>
       </View>
       {error ? <Text style={styles.error}>{error}</Text> : null}
     </View>

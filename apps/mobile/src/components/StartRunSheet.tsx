@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ActivityIndicator, StyleSheet, Text } from 'react-native'
+import { ActivityIndicator, StyleSheet } from 'react-native'
 import { TandemeshClient, type Agent, type Run } from '../lib/api'
 import { userFacingError } from '../lib/errors'
 import { useI18n } from '../lib/i18n'
@@ -7,7 +7,8 @@ import { useSession } from '../lib/SessionContext'
 import { useWorkspace } from '../lib/WorkspaceContext'
 import { font } from '../lib/font'
 import { useTheme, type ThemeColors } from '../lib/theme'
-import { Button } from './Button'
+import { Button } from './ui/button'
+import { Text } from './ui/text'
 import { Dialog } from './Dialog'
 import { Picker } from './Picker'
 import { TextField } from './TextField'
@@ -78,8 +79,8 @@ export function StartRunSheet({ taskId, defaultAgentId, onClose, onStarted }: Pr
       onClose={onClose}
       footer={
         <>
-          <Button label={t('common.cancel')} variant="ghost" onPress={onClose} />
-          <Button label={t('task.start')} variant="primary" loading={starting} disabled={!agentId} onPress={() => void start()} />
+          <Button variant="ghost" onPress={onClose}><Text>{t('common.cancel')}</Text></Button>
+          <Button variant="primary" loading={starting} disabled={!agentId} onPress={() => void start()}><Text>{t('task.start')}</Text></Button>
         </>
       }
     >

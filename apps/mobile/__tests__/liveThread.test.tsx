@@ -1,6 +1,7 @@
 import { act, create, type ReactTestRenderer, type ReactTestRendererNode } from 'react-test-renderer'
 import { LiveThread } from '../src/components/chat/LiveThread'
 import type { LiveMessage } from '../src/lib/liveTurns'
+import { buttons } from '../test/buttons'
 
 jest.mock('../src/lib/i18n', () => ({ useI18n: () => ({ t: (key: string, params?: { count: number }) => (params ? `${key} ${params.count}` : key) }) }))
 jest.mock('../src/lib/theme', () => ({ useTheme: () => ({ colors: {} }), tint: jest.fn() }))
@@ -20,7 +21,7 @@ async function mount(messages: LiveMessage[], approval?: string) {
   let tree!: ReactTestRenderer
   await act(async () => { tree = create(<LiveThread messages={messages} busy empty="nothing" approval={approval} onApproval={onApproval} />) })
   const shown = () => words(tree.toJSON())
-  const press = (label: string) => act(async () => { tree.root.findAll(node => node.props.label === label)[0].props.onPress() })
+  const press = (label: string) => act(async () => { buttons(tree.root, label)[0].props.onPress() })
   return { tree, shown, press, onApproval }
 }
 

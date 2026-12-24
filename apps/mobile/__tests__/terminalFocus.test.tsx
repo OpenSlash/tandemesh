@@ -4,10 +4,11 @@ import { WebView } from 'react-native-webview'
 import { showTerminalKeyboard } from '../src/lib/device'
 import { KeyboardSpace } from '../src/components/KeyboardSpace'
 import { TerminalPanel } from '../src/components/TerminalPanel'
+import { buttons } from '../test/buttons'
 
 jest.mock('../src/lib/device', () => ({ showTerminalKeyboard: jest.fn() }))
 jest.mock('react-native-webview', () => ({ WebView: 'WebView' }))
-jest.mock('../src/components/Button', () => ({ Button: 'Button' }))
+jest.mock('../src/components/ui/button', () => ({ Button: 'Button' }))
 // Icons render as plain elements named after themselves.
 jest.mock('lucide-react-native', () => new Proxy({}, { get: (_target, name) => name }))
 jest.mock('../src/components/HostIcons', () => ({ StatusDot: 'StatusDot' }))
@@ -109,7 +110,7 @@ test('renderer startup timeout only counts foreground time and retry opens a fre
   act(() => jest.advanceTimersByTime(10000))
   expect(view.root.findAllByType(WebView)).toHaveLength(0)
   expect(sockets).toHaveLength(0)
-  act(() => view.root.findByProps({ label: 'common.retry' }).props.onPress())
+  act(() => buttons(view.root, 'common.retry')[0].props.onPress())
   act(() => page({ type: 'ready' }))
   expect(sockets[0].url).toContain('mode=watch&after=0')
 })
@@ -120,7 +121,7 @@ test('a renderer crash closes the old socket and retries with a full replay', ()
   act(() => sockets[0].receive({ type: 'output', seq: 8, data: 'old' }))
   act(() => view.root.findByType(WebView).props.onRenderProcessGone())
   expect(sockets[0].close).toHaveBeenCalledTimes(1)
-  act(() => view.root.findByProps({ label: 'common.retry' }).props.onPress())
+  act(() => buttons(view.root, 'common.retry')[0].props.onPress())
   act(() => page({ type: 'ready' }))
   expect(sockets[1].url).toContain('mode=watch&after=0')
 })

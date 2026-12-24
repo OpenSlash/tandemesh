@@ -9,7 +9,6 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   View,
 } from 'react-native'
 import { Modal } from './Modal'
@@ -25,7 +24,8 @@ import { useSession } from '../lib/SessionContext'
 import { TandemeshClient, type Conversation, type NativeProcess, type TranscriptMessage } from '../lib/api'
 import { completionRequest, completionValues } from '../lib/direct'
 import { DirectChanges } from './DirectChanges'
-import { Button, IconButton } from './Button'
+import { Button } from './ui/button'
+import { Text } from './ui/text'
 import { KeyboardSpace } from './KeyboardSpace'
 import { Dialog } from './Dialog'
 import { Option } from './Option'
@@ -681,9 +681,9 @@ export function LiveSessionPanel({
       <KeyboardSpace style={styles.root}>
         <View style={[styles.header, { paddingTop: top + 10 }]}>
           {onOpenSessions ? (
-            <IconButton label={t('live.switchConversation')} onPress={onOpenSessions}>
+            <Button variant="ghost" size="icon" accessibilityLabel={t('live.switchConversation')} onPress={onOpenSessions}>
               <List color={colors.muted} size={20} />
-            </IconButton>
+            </Button>
           ) : null}
           <View style={styles.fill}>
             <Text style={styles.title} numberOfLines={1}>{conversation?.title ?? t('live.title')}</Text>
@@ -703,13 +703,13 @@ export function LiveSessionPanel({
               </Text>
             </View>
           </View>
-          {conversationId && <Button size="sm" label={t('directGit.title')} onPress={() => setChangesOpen(true)} />}
-          <IconButton label={t('live.details')} onPress={() => setDetailOpen(true)}>
+          {conversationId && <Button size="sm" onPress={() => setChangesOpen(true)}><Text>{t('directGit.title')}</Text></Button>}
+          <Button variant="ghost" size="icon" accessibilityLabel={t('live.details')} onPress={() => setDetailOpen(true)}>
             <Info color={colors.muted} size={20} />
-          </IconButton>
-          <IconButton label={t('live.close')} onPress={onClose}>
+          </Button>
+          <Button variant="ghost" size="icon" accessibilityLabel={t('live.close')} onPress={onClose}>
             <X color={colors.muted} size={20} />
-          </IconButton>
+          </Button>
         </View>
 
         <LiveThread
@@ -727,11 +727,12 @@ export function LiveSessionPanel({
               )}
               {!connected && nativeOwner === 'terminal' ? (
                 <Button
-                  label={t('live.nativeTakeover')}
                   size="sm"
                   onPress={() => void openNativeProcesses()}
                   style={styles.nativeTakeoverButton}
-                />
+                >
+                  <Text>{t('live.nativeTakeover')}</Text>
+                </Button>
               ) : null}
             </>
           }
@@ -761,11 +762,12 @@ export function LiveSessionPanel({
                   : t('live.otherControls')}
             </Text>
             <Button
-              label={t('work.take')}
               variant="primary"
               size="sm"
               onPress={() => socket.current?.send(JSON.stringify({ type: 'control', payload: { action: 'take' } }))}
-            />
+            >
+              <Text>{t('work.take')}</Text>
+            </Button>
           </View>
         )}
 
@@ -773,12 +775,13 @@ export function LiveSessionPanel({
         <View style={styles.reconnectBar}>
           <Text style={styles.reconnectText}>{t('live.disconnected')}</Text>
           <Button
-            label={resuming ? t('live.resuming') : t('live.reconnect')}
             variant="primary"
             size="sm"
             loading={resuming}
             onPress={() => void resumeConnection()}
-          />
+          >
+            <Text>{resuming ? t('live.resuming') : t('live.reconnect')}</Text>
+          </Button>
         </View>
       )}
 

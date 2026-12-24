@@ -7,7 +7,7 @@ import { useSession } from '../lib/SessionContext'
 import { font } from '../lib/font'
 import { useTheme, type ThemeColors } from '../lib/theme'
 import { Screen } from '../components/Screen'
-import { IconButton } from '../components/Button'
+import { Button } from '../components/ui/button'
 import { Dialog } from '../components/Dialog'
 import { Option } from '../components/Option'
 import { TopBar } from '../components/TopBar'
@@ -78,18 +78,16 @@ export function AssistantScreen() {
         actions={
           assistant ? (
             <>
-              <IconButton
-                label={t('assistant.history')}
-                onPress={() => {
+              <Button variant="ghost" size="icon" accessibilityLabel={t('assistant.history')} onPress={() => {
                   setHistoryOpen(true)
                   void loadHistory()
                 }}
               >
                 <History size={20} color={colors.fgSoft} strokeWidth={1.8} />
-              </IconButton>
-              <IconButton label={t('assistant.newChat')} onPress={() => pick('')}>
+              </Button>
+              <Button variant="ghost" size="icon" accessibilityLabel={t('assistant.newChat')} onPress={() => pick('')}>
                 <SquarePen size={19} color={colors.fgSoft} strokeWidth={1.8} />
-              </IconButton>
+              </Button>
             </>
           ) : null
         }

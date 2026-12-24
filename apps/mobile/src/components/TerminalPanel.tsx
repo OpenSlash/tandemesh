@@ -1,5 +1,5 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { Alert, AppState, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
+import { Alert, AppState, Keyboard, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native'
 import {
   ArrowDownToLine, ArrowRightToLine, Check, ChevronDown, ChevronUp, CornerDownLeft, Keyboard as KeyboardIcon, KeyboardOff, Option, Search, SquarePen, X,
 } from 'lucide-react-native'
@@ -19,7 +19,8 @@ import { KeyboardSpace } from './KeyboardSpace'
 import { fieldStyle } from './TextField'
 import { TerminalText } from './TerminalText'
 import { DirectChanges } from './DirectChanges'
-import { Button } from './Button'
+import { Button } from './ui/button'
+import { Text } from './ui/text'
 import { TerminalHeader, type TerminalHeaderState, type TerminalMenuItem, type TerminalPrimary } from '../lib/TerminalHeader'
 import { MENU_ICONS, TerminalHeaderActions } from './TerminalHeaderActions'
 import { ArrowPad, KeyGroup, ToolButton, type Arrow } from './TerminalKeys'
@@ -219,13 +220,17 @@ export function TerminalPanel({ initial, focused, created, sidebar, keyInset = 0
   if (renderer === 'failed') {
     return (
       <View style={{ flex: 1, padding: 14, gap: 10 }}>
-        {onList && <Button label={t('terminal.list')} onPress={onList} />}
+        {onList && <Button onPress={onList}><Text>{t('terminal.list')}</Text></Button>}
         <Text style={{ color: colors.err }}>{t('terminal.rendererFailed')}</Text>
-        <Button label={t('common.retry')} onPress={() => {
+        <Button
+          onPress={() => {
           auto.current = false
           after.current = 0
           setRenderer('loading')
-        }} />
+        }}
+        >
+          <Text>{t('common.retry')}</Text>
+        </Button>
       </View>
     )
   }

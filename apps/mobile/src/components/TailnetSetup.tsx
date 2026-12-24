@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Linking, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native'
+import { Linking, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native'
 import { useI18n } from '../lib/i18n'
 import { font } from '../lib/font'
 import { useTheme, type ThemeColors } from '../lib/theme'
@@ -11,7 +11,8 @@ import {
   tailnetStatus,
   type TailnetStatus,
 } from '../lib/tailnet'
-import { Button } from './Button'
+import { Button } from './ui/button'
+import { Text } from './ui/text'
 import { TextField } from './TextField'
 
 // Turns the built-in Tailscale node on and off and walks through its login, as plain
@@ -66,11 +67,12 @@ export function TailnetSetup({ style }: { style?: StyleProp<ViewStyle> }) {
           <Text style={styles.value}>{t('tailnet.needsLogin')}</Text>
           {status.loginUrl ? (
             <Button
-              label={t('tailnet.signIn')}
               variant="primary"
               onPress={() => void Linking.openURL(status.loginUrl ?? '')}
               style={styles.button}
-            />
+            >
+              <Text>{t('tailnet.signIn')}</Text>
+            </Button>
           ) : null}
         </>
       ) : null}
@@ -93,13 +95,14 @@ export function TailnetSetup({ style }: { style?: StyleProp<ViewStyle> }) {
         />
       ) : null}
       <Button
-        label={on ? t('tailnet.turnOff') : t('tailnet.turnOn')}
         variant={on ? 'secondary' : 'primary'}
         loading={busy}
         disabled={busy}
         onPress={() => void run(on ? stopTailnet : () => startTailnet(controlUrl))}
         style={styles.button}
-      />
+      >
+        <Text>{on ? t('tailnet.turnOff') : t('tailnet.turnOn')}</Text>
+      </Button>
       {error ? <Text style={styles.error}>{error}</Text> : null}
     </View>
   )

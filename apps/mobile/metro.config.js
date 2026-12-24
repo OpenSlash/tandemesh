@@ -1,4 +1,5 @@
 const { getDefaultConfig, mergeConfig } = require('@react-native/metro-config');
+const withStyles = require('./metro.nativewind');
 
 /**
  * Metro configuration for Android and iOS.
@@ -8,4 +9,4 @@ const { getDefaultConfig, mergeConfig } = require('@react-native/metro-config');
  */
 const config = {};
 
-module.exports = mergeConfig(getDefaultConfig(__dirname), config);
+module.exports = withStyles(mergeConfig(getDefaultConfig(__dirname), config));

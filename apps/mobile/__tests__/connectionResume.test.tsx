@@ -10,7 +10,7 @@ jest.mock('../src/lib/tailnet', () => ({ wakeTailnet: async () => undefined }))
 jest.mock('../src/lib/i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
 jest.mock('../src/lib/theme', () => ({ useTheme: () => ({ colors: {} }) }))
 jest.mock('../src/components/Screen', () => ({ Screen: 'Screen' }))
-jest.mock('../src/components/Button', () => ({}))
+jest.mock('../src/components/ui/button', () => ({}))
 jest.mock('../src/components/BrandLoader', () => ({ BrandLoader: 'BrandLoader' }))
 jest.mock('../src/components/HostList', () => ({}))
 

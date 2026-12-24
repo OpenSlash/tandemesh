@@ -1,5 +1,5 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { ActivityIndicator, Alert, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, Alert, FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native'
 import { Screen } from '../components/Screen'
 import { font } from '../lib/font'
 import { useTheme, type ThemeColors } from '../lib/theme'
@@ -12,7 +12,8 @@ import { useWorkspace } from '../lib/WorkspaceContext'
 import { useI18n } from '../lib/i18n'
 import { userFacingError } from '../lib/errors'
 import { useRouter } from '../lib/RouterContext'
-import { Button, IconButton } from '../components/Button'
+import { Button } from '../components/ui/button'
+import { Text } from '../components/ui/text'
 import { Checkbox } from '../components/Checkbox'
 import { Dialog } from '../components/Dialog'
 import { NavTabs } from '../components/NavTabs'
@@ -358,9 +359,9 @@ export function DirectScreen() {
     <Screen>
       <TopBar
         actions={
-          <IconButton label={t('live.newTitle')} onPress={() => openCreate('conversation')}>
+          <Button variant="ghost" size="icon" accessibilityLabel={t('live.newTitle')} onPress={() => openCreate('conversation')}>
             <Plus size={21} color={colors.fgSoft} strokeWidth={1.8} />
-          </IconButton>
+          </Button>
         }
       >
         <View style={styles.titleWrap}>
@@ -524,23 +525,25 @@ export function DirectScreen() {
           ) : undefined}
           footer={
             <>
-              <Button label={t('common.cancel')} variant="ghost" onPress={() => setCreateOpen(false)} />
+              <Button variant="ghost" onPress={() => setCreateOpen(false)}><Text>{t('common.cancel')}</Text></Button>
               {kind === 'terminal' ? (
                 <Button
-                  label={creating ? t('live.starting') : program ? t('terminal.launch', { name: program.name }) : t('live.start')}
                   variant="primary"
                   loading={creating}
                   disabled={!selectedMachine || (!!terminalCLI && !program)}
                   onPress={() => void createTerminal()}
-                />
+                >
+                  <Text>{creating ? t('live.starting') : program ? t('terminal.launch', { name: program.name }) : t('live.start')}</Text>
+                </Button>
               ) : (
                 <Button
-                  label={creating ? t('live.starting') : t('live.start')}
                   variant="primary"
                   loading={creating}
                   disabled={!selectedRuntime || (isolated && !cwd.trim())}
                   onPress={() => void create()}
-                />
+                >
+                  <Text>{creating ? t('live.starting') : t('live.start')}</Text>
+                </Button>
               )}
             </>
           }
@@ -548,7 +551,7 @@ export function DirectScreen() {
             <>
               {historyOpen ? (
                 <Dialog title={t('live.resumeHistory')} flush onClose={() => setHistoryOpen(false)}
-                  footer={<Button label={t('common.cancel')} variant="ghost" onPress={() => setHistoryOpen(false)} />}>
+                  footer={<Button variant="ghost" onPress={() => setHistoryOpen(false)}><Text>{t('common.cancel')}</Text></Button>}>
                   {historyLoading ? <ActivityIndicator color={colors.muted} /> : null}
                   {historyItems.map((entry) => (
                     <Option key={`${entry.agent}-${entry.id}`} label={entry.title} detail={`${entry.agent} · ${entry.cwd}`} onPress={() => void resumeHistory(entry)} />
@@ -579,9 +582,8 @@ export function DirectScreen() {
                   }
                   footer={
                     <>
-                      <Button label={t('common.cancel')} variant="ghost" onPress={() => setFolderOpen(false)} />
+                      <Button variant="ghost" onPress={() => setFolderOpen(false)}><Text>{t('common.cancel')}</Text></Button>
                       <Button
-                        label={t('live.useFolder')}
                         variant="primary"
                         disabled={!folder?.path}
                         onPress={() => {
@@ -589,7 +591,9 @@ export function DirectScreen() {
                           setCwd(folder.path)
                           setFolderOpen(false)
                         }}
-                      />
+                      >
+                        <Text>{t('live.useFolder')}</Text>
+                      </Button>
                     </>
                   }>
                   {(folder?.path ? folder.entries : folder?.roots ?? []).map((entry) => (

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Alert, StyleSheet, Text, View } from 'react-native'
+import { Alert, StyleSheet, View } from 'react-native'
 import { TandemeshClient } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { useRouter } from '../lib/RouterContext'
@@ -8,7 +8,8 @@ import { useWorkspace } from '../lib/WorkspaceContext'
 import { font } from '../lib/font'
 import { useTheme, type ThemeColors } from '../lib/theme'
 import { userFacingError } from '../lib/errors'
-import { Button } from '../components/Button'
+import { Button } from '../components/ui/button'
+import { Text } from '../components/ui/text'
 import { AgentSessionList } from '../components/WorkLists'
 
 /** One agent's sessions, opened from the Agents list, as the web's agent page shows them. */
@@ -40,7 +41,7 @@ export function AgentSessionsScreen() {
     <View style={styles.screen}>
       <View style={styles.header}>
         <Text style={styles.title} numberOfLines={1}>{name}</Text>
-        <Button label={t('agents.newSession')} size="sm" variant="primary" loading={creating} onPress={() => void start()} />
+        <Button size="sm" variant="primary" loading={creating} onPress={() => void start()}><Text>{t('agents.newSession')}</Text></Button>
       </View>
       <AgentSessionList agentId={id} />
     </View>

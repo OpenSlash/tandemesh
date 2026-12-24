@@ -1,9 +1,11 @@
 import { useEffect, useMemo, type ReactNode } from 'react'
-import { ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native'
+import { ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native'
 import { ChevronRight, Keyboard, Network, ScanLine } from 'lucide-react-native'
 import { KeyboardSpace } from '../components/KeyboardSpace'
 import { Screen } from '../components/Screen'
-import { Button } from '../components/Button'
+import { Button } from '../components/ui/button'
+import { Icon } from '../components/ui/icon'
+import { Text } from '../components/ui/text'
 import { MetaText, Row, SectionHeader } from '../components/Row'
 import { TailnetSetup } from '../components/TailnetSetup'
 import { TextField } from '../components/TextField'
@@ -64,13 +66,14 @@ export function PairStartScreen() {
           </View>
 
           <Button
-            label={busy ? t('pair.pairing') : t('pair.scan')}
             variant="primary"
-            icon={<ScanLine size={18} color={colors.actionFg} strokeWidth={2} />}
             loading={busy}
             onPress={openScanner}
             style={styles.primary}
-          />
+          >
+            {busy ? null : <Icon as={ScanLine} size={18} />}
+            <Text>{busy ? t('pair.pairing') : t('pair.scan')}</Text>
+          </Button>
           {scanError ? <Text style={styles.error}>{scanError}</Text> : null}
           {error && !busy ? <Text style={styles.error}>{error}</Text> : null}
         </View>
@@ -143,13 +146,14 @@ export function PairManualScreen() {
         style={styles.field}
       />
       <Button
-        label={busy ? t('pair.pairing') : t('pair.action')}
         variant="primary"
         loading={busy}
         disabled={!ready}
         onPress={pair}
         style={styles.primary}
-      />
+      >
+        <Text>{busy ? t('pair.pairing') : t('pair.action')}</Text>
+      </Button>
       {error && !busy ? <Text style={styles.error}>{error}</Text> : null}
     </Page>
   )
@@ -166,12 +170,13 @@ export function PairTailnetScreen() {
       <TailnetSetup style={styles.field} />
       <Text style={styles.footnote}>{t('pair.tailnetThen')}</Text>
       <Button
-        label={busy ? t('pair.pairing') : t('pair.scan')}
-        icon={<ScanLine size={18} color={colors.fg} strokeWidth={2} />}
         loading={busy}
         onPress={openScanner}
         style={styles.secondary}
-      />
+      >
+        {busy ? null : <Icon as={ScanLine} size={18} />}
+        <Text>{busy ? t('pair.pairing') : t('pair.scan')}</Text>
+      </Button>
       {scanError ? <Text style={styles.error}>{scanError}</Text> : null}
     </Page>
   )
