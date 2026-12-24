@@ -1378,7 +1378,7 @@ paths:
                       type: object
                       properties:
                         url: { type: string }
-                        kind: { type: string, enum: [lan, request, tailscale, custom] }
+                        kind: { type: string, enum: [funnel, lan, request, tailscale, custom] }
         "400": { description: Invalid name, role or duration }
         "403": { description: Not an owner or admin, or asked by an assistant }
         "404": { description: Workspace not found }
@@ -4048,6 +4048,9 @@ components:
         controlUrl: { type: string }
         https: { type: boolean }
         error: { type: string }
+        funnelUrl: { type: string, description: "The plane's public address, once Tailscale Funnel is open for webhooks or guests" }
+        funnelError: { type: string, description: Why Funnel is not open }
+        funnelSetupUrl: { type: string, description: "Tailscale's page to allow Funnel; it opens by itself afterwards" }
     Guest:
       type: object
       properties:
