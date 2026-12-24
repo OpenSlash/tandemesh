@@ -34,6 +34,8 @@ var npmFiles embed.FS
 // is out of reach: their home, other volumes, temporary files, local
 // services and all other sites. System files stay readable.
 type Rules struct {
+	// Dir is where the program starts; empty for where the sandbox does.
+	Dir string
 	// Write lists folders it may read and change.
 	Write []string
 	// Read lists files and folders it may only read.
@@ -270,7 +272,18 @@ func (t *Tool) Wrap(rules Rules, settings string, command []string) ([]string, e
 	if err := os.WriteFile(settings, raw, 0o600); err != nil {
 		return nil, fmt.Errorf("write sandbox settings: %w", err)
 	}
-	return append([]string{t.node, t.cli, "--settings", settings, "--"}, command...), nil
+	argv := []string{t.node, t.cli, "--settings", settings, "--"}
+	if runtime.GOOS != "linux" || rules.Dir == "" {
+		return append(argv, command...), nil
+	}
+	// On Linux sandbox-runtime puts empty devices where files such as
+	// .bashrc and .mcp.json could be made in the folder it starts in, and git
+	// refuses to add a folder with those. So it starts beside its settings.
+	return append(startIn(filepath.Dir(settings), argv), startIn(rules.Dir, command)...), nil
+}
+
+func startIn(dir string, command []string) []string {
+	return append([]string{"/bin/sh", "-c", `cd "$1" && shift && exec "$@"`, "sh", dir}, command...)
 }
 
 // realPaths resolves links: the walls compare real paths.

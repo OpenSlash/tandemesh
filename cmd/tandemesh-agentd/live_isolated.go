@@ -104,6 +104,7 @@ func isolateLive(ctx context.Context, raw string, cfg *live.Config, log *slog.Lo
 		}
 	}
 	b.walls.agent.Settings = b.walls.box.Settings("live")
+	b.walls.agent.Rules.Dir = filepath.Join(b.walls.box.Work, rel)
 	argv, inside, stop, err := b.walls.agent.Command(in.Backend, cfg.Command, cfg.Args, agent.Spec{Env: env, Model: cfg.Model})
 	if err != nil {
 		return nil, err

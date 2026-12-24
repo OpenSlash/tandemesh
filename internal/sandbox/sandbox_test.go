@@ -112,7 +112,11 @@ func installed(t *testing.T) *Tool {
 
 func TestWalls(t *testing.T) {
 	tool := installed(t)
-	work, private, conf := t.TempDir(), t.TempDir(), t.TempDir()
+	root, private := t.TempDir(), t.TempDir()
+	work := filepath.Join(root, "workspace")
+	if err := os.Mkdir(work, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	secret := filepath.Join(private, "secret.txt")
 	if err := os.WriteFile(secret, []byte("secret"), 0o644); err != nil {
 		t.Fatal(err)
@@ -129,7 +133,13 @@ func TestWalls(t *testing.T) {
 	}
 	defer listener.Close()
 	home, _ := os.UserHomeDir()
-	settings := filepath.Join(conf, "rules.json")
+	// Linux shows an empty home, macOS none.
+	seen, err := os.MkdirTemp(home, ".tandemesh-test-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.Remove(seen)
+	settings := filepath.Join(root, "rules.json")
 
 	for name, c := range map[string]struct {
 		script string
@@ -139,7 +149,8 @@ func TestWalls(t *testing.T) {
 		"reads another folder":       {"cat " + secret, false},
 		"follows a link out":         {"cat link", false},
 		"writes another folder":      {"echo x > " + private + "/new", false},
-		"lists the home folder":      {"ls " + home, false},
+		"sees what is in the home":   {"ls -d " + seen, false},
+		"adds all files to git":      {"git add -A", true},
 		"reads its own rules":        {"cat " + settings, false},
 		"adds a git hook":            {"echo x > .git/hooks/pre-commit", false},
 		"changes the git settings":   {"git config core.fsmonitor x", false},
@@ -149,9 +160,9 @@ func TestWalls(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			rules := settings
 			if c.script != "cat "+settings {
-				rules = filepath.Join(t.TempDir(), "rules.json")
+				rules = filepath.Join(root, strings.ReplaceAll(name, " ", "-")+".json")
 			}
-			argv, err := tool.Wrap(Rules{Write: []string{work}}, rules, []string{"/bin/sh", "-c", c.script})
+			argv, err := tool.Wrap(Rules{Dir: work, Write: []string{work}}, rules, []string{"/bin/sh", "-c", c.script})
 			if err != nil {
 				t.Fatal(err)
 			}

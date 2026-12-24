@@ -57,6 +57,7 @@ func raiseWalls(ctx context.Context, isolation *domain.Isolation, repo bool, dir
 		return nil, fmt.Errorf("prepare the isolated home: %w", err)
 	}
 	w := &walls{box: box, tool: tool, rules: sandbox.Rules{
+		Dir:   box.Work,
 		Write: []string{box.Work, box.Home, box.Tmp}, Read: []string{box.Given}, Domains: isolation.Domains,
 	}}
 	if !repo {

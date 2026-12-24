@@ -53,6 +53,7 @@ jobs:
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           profile=/etc/apparmor.d/bwrap-userns-restrict
           [ ! -e "$profile" ] || sudo apparmor_parser -R "$profile"
+      - run: git config --global user.name CI && git config --global user.email ci@example.com
       - name: Install the sandbox
         run: |
           version="$(sed -n 's/^const Version = "\(.*\)"$/\1/p' internal/sandbox/sandbox.go)"
