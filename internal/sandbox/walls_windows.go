@@ -60,7 +60,34 @@ func Setup(ctx context.Context, root string) error {
 	return nil
 }
 
-var seen sync.Map // folders whose attributes the account may see
+var granted sync.Map // paths the account was let at
+
+// grant lets the sandbox's account at path, once.
+func grant(path, rights string) error {
+	if _, done := granted.Load(path); done {
+		return nil
+	}
+	if out, err := exec.Command("icacls", path, "/grant", group+":"+rights).CombinedOutput(); err != nil {
+		return fmt.Errorf("%w: %s", err, lastLines(string(out), 2))
+	}
+	granted.Store(path, true)
+	return nil
+}
+
+// openHelper lets the account start the sandbox's helper, which starts
+// everything else as that account. It lies in the user's folder.
+func (t *Tool) openHelper() error {
+	helpers, err := filepath.Glob(filepath.Join(filepath.Dir(filepath.Dir(t.cli)), "vendor", "srt-win", "*", "srt-win.exe"))
+	if err != nil {
+		return err
+	}
+	for _, helper := range helpers {
+		if err := grant(helper, "(RX)"); err != nil {
+			return fmt.Errorf("let the sandbox start: %w", err)
+		}
+	}
+	return nil
+}
 
 // openFolders returns which of read the account needs a grant for: outside
 // the user's folder all accounts may read. It also lets the account see that
@@ -82,13 +109,9 @@ func openFolders(write, read []string) ([]string, error) {
 	}
 	for _, path := range append(append([]string{}, write...), own...) {
 		for dir := filepath.Dir(path); dir != home && inside(dir, home); dir = filepath.Dir(dir) {
-			if _, done := seen.Load(dir); done {
-				continue
+			if err := grant(dir, "(RA,S)"); err != nil {
+				return nil, fmt.Errorf("open the way to %s: %w", path, err)
 			}
-			if out, err := exec.Command("icacls", dir, "/grant", group+":(RA,S)").CombinedOutput(); err != nil {
-				return nil, fmt.Errorf("open the way to %s: %w: %s", path, err, lastLines(string(out), 2))
-			}
-			seen.Store(dir, true)
 		}
 	}
 	return own, nil
@@ -128,6 +151,9 @@ const feeder = `import net from 'node:net';process.stdin.pipe(net.connect('PIPE'
 
 // launch returns the command line that runs command inside.
 func (t *Tool) launch(rules Rules, settings string, command []string) ([]string, func(), error) {
+	if err := t.openHelper(); err != nil {
+		return nil, nil, err
+	}
 	env := map[string]string{}
 	for _, kv := range rules.Env {
 		name, value, _ := strings.Cut(kv, "=")
