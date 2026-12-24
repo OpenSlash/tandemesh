@@ -398,7 +398,7 @@ func (s *Server) resumeConversation(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, conversation)
 		return
 	}
-	if conversation.Transport == "native" {
+	if conversation.Transport == "native" || s.loadsSessions(r.Context(), conversation) {
 		// The bridge resumes the agent's own thread. A conversation started
 		// here first stored the bridge's session id, which Codex does not
 		// know, so it opened a new thread and lost the context.
@@ -425,6 +425,21 @@ func (s *Server) resumeConversation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusAccepted, conversation)
+}
+
+// loadsSessions reports whether a conversation's agent said it can go on with
+// an earlier session. Another would fail to start when asked to.
+func (s *Server) loadsSessions(ctx context.Context, c *domain.Conversation) bool {
+	m, err := s.store.GetMachine(ctx, c.MachineID)
+	if err != nil || m == nil {
+		return false // starting it reports either
+	}
+	for _, r := range m.RuntimeDetails {
+		if r.ID == c.Provider {
+			return r.LoadSession != nil && *r.LoadSession
+		}
+	}
+	return false
 }
 
 // closeConversation stops the live host and closes the record.

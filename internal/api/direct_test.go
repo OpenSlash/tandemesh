@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/OpenSlash/tandemesh/internal/domain"
 )
@@ -113,6 +114,53 @@ func TestDirectRejectsACPSandbox(t *testing.T) {
 			if res.StatusCode != http.StatusBadRequest {
 				t.Fatalf("sandbox override: %s", res.Status)
 			}
+		})
+	}
+}
+
+func TestResumeGoesOnWithTheAgentsSession(t *testing.T) {
+	yes, no := true, false
+	for name, tc := range map[string]struct {
+		loads *bool
+		want  string
+	}{"can": {&yes, "thread-1"}, "cannot": {&no, ""}, "unknown": {nil, ""}} {
+		t.Run(name, func(t *testing.T) {
+			ts, st := newTestServerWithStore(t)
+			m := &domain.Machine{ID: "m", Name: "test", Status: "online", RuntimeDetails: []domain.RuntimeStatus{{ID: "gemini", Status: domain.RuntimeReady, LoadSession: tc.loads}}}
+			if err := st.UpsertMachine(t.Context(), m); err != nil {
+				t.Fatal(err)
+			}
+			if err := st.CreateConversation(t.Context(), &domain.Conversation{ID: "conv_1", MachineID: "m", Provider: "gemini", RuntimeID: "gemini", Transport: "acp", Status: "disconnected"}); err != nil {
+				t.Fatal(err)
+			}
+			if err := st.SetConversationRuntimeSession(t.Context(), "conv_1", "thread-1"); err != nil {
+				t.Fatal(err)
+			}
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				if resp, err := http.Post(ts.URL+"/api/v1/conversations/conv_1/resume", "application/json", nil); err == nil {
+					resp.Body.Close()
+				}
+			}()
+			var jobs []*domain.MachineJob
+			for deadline := time.Now().Add(4 * time.Second); len(jobs) == 0 && time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+				var err error
+				if jobs, err = st.ClaimMachineJobs(t.Context(), "m", 1); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if len(jobs) == 0 {
+				t.Fatal("no start job")
+			}
+			var start domain.LiveStart
+			if err := json.Unmarshal(jobs[0].Payload, &start); err != nil || start.Thread != tc.want {
+				t.Fatalf("resumes %q, want %q (%v)", start.Thread, tc.want, err)
+			}
+			if err := st.FinishMachineJob(t.Context(), jobs[0].ID, "m", "failed", nil, "test stop"); err != nil {
+				t.Fatal(err)
+			}
+			<-done
 		})
 	}
 }
