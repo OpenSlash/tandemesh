@@ -2,11 +2,11 @@ import { useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { isDesktopRuntime } from '../components/app-topbar'
 import { Switch } from '../components/ui/switch'
+import { Segmented } from '../components/ui/segmented'
 import { SystemAlertsToggle, systemAlertsSupported } from '../components/work-overview'
 import { desktopApi } from '../lib/desktop'
 import { readLayout, saveLayout, type DirectLayout as Layout } from '../lib/direct-tabs'
 import { useI18n } from '../lib/i18n'
-import { cn } from '../lib/utils'
 
 export default function SettingsGeneralPage() {
   const { t } = useI18n()
@@ -36,19 +36,12 @@ function DirectLayout() {
   }
   return (
     <Row title={t('settings.directLayout')} hint={t('settings.directLayoutHint')}>
-      <div role="group" aria-label={t('settings.directLayout')} className="flex shrink-0 rounded-md border border-line p-0.5 text-sm">
-        {(['list', 'tabs'] as const).map((value) => (
-          <button
-            key={value}
-            type="button"
-            aria-pressed={layout === value}
-            onClick={() => choose(value)}
-            className={cn('rounded px-2.5 py-1', layout === value ? 'bg-panel2 text-fg' : 'text-muted hover:text-fg')}
-          >
-            {t(`settings.directLayout.${value}`)}
-          </button>
-        ))}
-      </div>
+      <Segmented
+        label={t('settings.directLayout')}
+        value={layout}
+        onChange={choose}
+        options={(['list', 'tabs'] as const).map((value) => ({ value, label: t(`settings.directLayout.${value}`) }))}
+      />
     </Row>
   )
 }

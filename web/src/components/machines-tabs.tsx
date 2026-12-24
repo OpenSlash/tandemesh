@@ -1,31 +1,15 @@
-import { NavLink } from 'react-router-dom'
+import { useLocation } from 'react-router-dom'
 import { useI18n } from '../lib/i18n'
-import { cn } from '../lib/utils'
+import { NavTab, NavTabs } from './ui/nav-tabs'
 
 /** Switches between the host list and the agent registry that installs onto hosts. */
 export function MachinesTabs() {
   const { t } = useI18n()
-  const tabs = [
-    { to: '/machines', label: t('machines.tabHosts'), end: true },
-    { to: '/machines/registry', label: t('machines.tabRegistry'), end: false },
-  ]
+  const registry = useLocation().pathname.startsWith('/machines/registry')
   return (
-    <nav className="mb-4 flex gap-1 border-b border-line">
-      {tabs.map((tab) => (
-        <NavLink
-          key={tab.to}
-          to={tab.to}
-          end={tab.end}
-          className={({ isActive }) =>
-            cn(
-              '-mb-px border-b-2 px-3 py-2 text-base transition-colors',
-              isActive ? 'border-fg text-fg' : 'border-transparent text-muted hover:text-fg',
-            )
-          }
-        >
-          {tab.label}
-        </NavLink>
-      ))}
-    </nav>
+    <NavTabs className="mb-4">
+      <NavTab to="/machines" active={!registry}>{t('machines.tabHosts')}</NavTab>
+      <NavTab to="/machines/registry" active={registry}>{t('machines.tabRegistry')}</NavTab>
+    </NavTabs>
   )
 }

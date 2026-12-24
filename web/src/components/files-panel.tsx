@@ -9,6 +9,7 @@ import { ChangeStatus } from './direct-changes'
 import { HighlightedCode } from './highlighted-code'
 import { Markdown } from './markdown'
 import { DetailHeader, SidePanel } from './side-panel'
+import { Segmented } from './ui/segmented'
 
 // A machine answers a few requests at a time; a page of images waits its turn.
 const queryOptions = {
@@ -185,14 +186,13 @@ export function FilePreview({ source, id, path, onClose }: { source: ChangesSour
     <>
       <DetailHeader path={path} onClose={onClose}>
         {kind && (
-          <div role="group" aria-label={t('files.view')} className="flex shrink-0 rounded-md border border-line p-px">
-            {[false, true].map((value) => (
-              <button key={String(value)} type="button" aria-pressed={raw === value} onClick={() => setRaw(value)}
-                className={cn('rounded px-1.5 py-0.5', raw === value ? 'bg-panel2 text-fg' : 'text-muted hover:text-fg')}>
-                {t(value ? 'files.source' : 'files.rendered')}
-              </button>
-            ))}
-          </div>
+          <Segmented
+            size="sm"
+            label={t('files.view')}
+            value={raw ? 'source' : 'rendered'}
+            onChange={(value) => setRaw(value === 'source')}
+            options={(['rendered', 'source'] as const).map((value) => ({ value, label: t(`files.${value}`) }))}
+          />
         )}
         {data && <span className="shrink-0 text-muted">{formatSize(data.size)}</span>}
       </DetailHeader>

@@ -1,10 +1,10 @@
-import { NavLink } from 'react-router-dom'
+import { useLocation } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../lib/api'
 import { useI18n } from '../lib/i18n'
-import { cn } from '../lib/utils'
 import { useWorkspace } from '../lib/workspace'
 import { CountBadge } from './count-badge'
+import { NavTab, NavTabs } from './ui/nav-tabs'
 
 interface PageTab {
   to: string
@@ -18,25 +18,16 @@ interface PageTab {
 
 /** Pages that share one sidebar entry, switched above their titles. */
 function PageTabs({ tabs }: { tabs: PageTab[] }) {
+  const { pathname } = useLocation()
   return (
-    <div className="mb-4 flex gap-1 border-b border-line">
+    <NavTabs className="mb-4">
       {tabs.map((tab) => (
-        <NavLink
-          key={tab.to}
-          to={tab.to}
-          end
-          className={({ isActive }) =>
-            cn(
-              '-mb-px flex items-center gap-1.5 border-b-2 px-3 py-1.5 text-base transition-colors',
-              isActive || window.location.pathname === tab.also ? 'border-fg text-fg' : 'border-transparent text-muted hover:text-fg',
-            )
-          }
-        >
+        <NavTab key={tab.to} to={tab.to} active={pathname === tab.to || pathname === tab.also}>
           {tab.label}
           <CountBadge count={tab.count} dot={tab.dot} />
-        </NavLink>
+        </NavTab>
       ))}
-    </div>
+    </NavTabs>
   )
 }
 

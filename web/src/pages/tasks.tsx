@@ -22,6 +22,7 @@ import { PendingDecision } from '../components/task-execution-panel'
 import { Picker, Select } from '../components/ui/select'
 import { Textarea } from '../components/ui/textarea'
 import { Drawer } from '../components/ui/drawer'
+import { Segmented } from '../components/ui/segmented'
 import { TaskReview } from '../components/task-review'
 import { TaskCommentBox } from '../components/task-comment-box'
 import { FirstRunGuide } from '../components/first-run-guide'
@@ -448,56 +449,23 @@ export default function TasksPage() {
               </optgroup>
             )}
           </Select>
-          <div className="flex items-center gap-1 rounded-md border border-line bg-panel/60 p-0.5">
-            {EXECUTION_CHIPS.map((state) => (
-              <button
-                key={state}
-                aria-pressed={execution === state}
-                onClick={() => setExecution(execution === state ? '' : state)}
-                className={cn('rounded px-2 py-1 text-sm', execution === state ? 'bg-panel2 text-fg' : 'text-muted hover:text-fg')}
-              >
-                {t(`execution.${state}`)}
-              </button>
-            ))}
-          </div>
+          <Segmented
+            clearable
+            value={execution}
+            onChange={setExecution}
+            options={EXECUTION_CHIPS.map((state) => ({ value: state, label: t(`execution.${state}`) }))}
+          />
           {view === 'list' && (
-            <div className="flex items-center gap-1 rounded-md border border-line bg-panel/60 p-0.5">
-              {TABS.map((tab) => (
-                <button
-                  key={tab.value}
-                  onClick={() => setStatus(tab.value)}
-                  className={cn(
-                    'rounded px-2 py-1 text-sm',
-                    status === tab.value ? 'bg-panel2 text-fg' : 'text-muted hover:text-fg',
-                  )}
-                >
-                  {t(tab.labelKey)}
-                </button>
-              ))}
-            </div>
+            <Segmented value={status} onChange={setStatus} options={TABS.map((tab) => ({ value: tab.value, label: t(tab.labelKey) }))} />
           )}
-          <div className="flex items-center gap-1 rounded-md border border-line bg-panel/60 p-0.5">
-            <button
-              onClick={() => setView('list')}
-              className={cn(
-                'rounded px-1.5 py-1',
-                view === 'list' ? 'bg-panel2 text-fg' : 'text-muted hover:text-fg',
-              )}
-              title={t('tasks.tabList')}
-            >
-              <LayoutList className="h-3.5 w-3.5" />
-            </button>
-            <button
-              onClick={() => setView('board')}
-              className={cn(
-                'rounded px-1.5 py-1',
-                view === 'board' ? 'bg-panel2 text-fg' : 'text-muted hover:text-fg',
-              )}
-              title={t('tasks.tabBoard')}
-            >
-              <Columns3 className="h-3.5 w-3.5" />
-            </button>
-          </div>
+          <Segmented
+            value={view}
+            onChange={setView}
+            options={[
+              { value: 'list', title: t('tasks.tabList'), label: <LayoutList className="h-3.5 w-3.5" /> },
+              { value: 'board', title: t('tasks.tabBoard'), label: <Columns3 className="h-3.5 w-3.5" /> },
+            ]}
+          />
           {view === 'list' && (
             <ColumnChooser
               columns={LIST_COLUMNS.map((key) => ({ key, label: t(COLUMN_LABEL[key]) }))}

@@ -3,9 +3,11 @@ import { useLocation, useNavigate, useNavigationType } from 'react-router-dom'
 import { ChevronLeft, ChevronRight, Minus, PanelLeft, Search, Sparkles, Square, X } from 'lucide-react'
 import { Window } from '@wailsio/runtime'
 import { useI18n } from '../lib/i18n'
+import { cn } from '../lib/utils'
 import type { WorkspaceMode } from '../lib/workspace'
 import { WorkspaceSelect } from './workspace-select'
 import { RunningAgents } from './running-agents'
+import { Button } from './ui/button'
 
 export function isDesktopRuntime(): boolean {
   return typeof window !== 'undefined' && Boolean((window as unknown as { wails?: unknown }).wails)
@@ -88,15 +90,15 @@ function HistoryButtons() {
     setLast((before) => (type === 'PUSH' ? index : Math.max(before, index)))
   }, [location.key, type, index])
   const mac = isMacPlatform()
-  const button = 'flex h-7 w-7 items-center justify-center rounded-md text-muted enabled:hover:bg-panel2 enabled:hover:text-fg disabled:opacity-40'
+  const button = 'disabled:opacity-40'
   return (
     <div className="mr-2 flex shrink-0 gap-0.5" style={noDrag}>
-      <button type="button" className={button} disabled={index <= 0} onClick={() => navigate(-1)} title={`${t('shell.back')} (${mac ? '⌘[' : 'Alt+←'})`} aria-label={t('shell.back')}>
+      <Button size="icon" variant="ghost" className={button} disabled={index <= 0} onClick={() => navigate(-1)} title={`${t('shell.back')} (${mac ? '⌘[' : 'Alt+←'})`} aria-label={t('shell.back')}>
         <ChevronLeft className="h-4 w-4" />
-      </button>
-      <button type="button" className={button} disabled={index >= last} onClick={() => navigate(1)} title={`${t('shell.forward')} (${mac ? '⌘]' : 'Alt+→'})`} aria-label={t('shell.forward')}>
+      </Button>
+      <Button size="icon" variant="ghost" className={button} disabled={index >= last} onClick={() => navigate(1)} title={`${t('shell.forward')} (${mac ? '⌘]' : 'Alt+→'})`} aria-label={t('shell.forward')}>
         <ChevronRight className="h-4 w-4" />
-      </button>
+      </Button>
     </div>
   )
 }
@@ -136,20 +138,21 @@ export function AppTopbar({
       style={desktop ? drag : undefined}
     >
       <Brand nativeControls={nativeControls}>
-        <button
-          type="button"
+        <Button
+          size="icon"
+          variant="ghost"
           onClick={onSidebar}
           title={`${sidebarLabel} (${mac ? '⌘B' : 'Ctrl B'})`}
           aria-label={sidebarLabel}
           aria-expanded={!sidebarHidden}
           style={desktop ? noDrag : undefined}
-          className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted hover:bg-panel2 hover:text-fg"
+          className="relative"
         >
           <PanelLeft className="h-4 w-4" />
           {sidebarHidden && sidebarNews && (
             <span role="img" aria-label={t('nav.needsYou')} className="absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-full bg-fg" />
           )}
-        </button>
+        </Button>
         {/* With every workspace listed in the sidebar there is nothing to switch here. */}
         {workspaceMode === 'select' && <WorkspaceSelect style={desktop ? noDrag : undefined} />}
         <RunningAgents
@@ -174,16 +177,17 @@ export function AppTopbar({
         </button>
       </div>
 
-      <button
-        type="button"
+      <Button
+        size="sm"
+        variant="ghost"
         onClick={onAssistant}
         title={`${t('assistant.title')} (${mac ? '⌘J' : 'Ctrl J'})`}
         style={desktop ? noDrag : undefined}
-        className={`mr-2 flex h-7 items-center gap-1.5 rounded-md px-2 text-sm ${assistantOpen ? 'bg-panel2 text-fg' : 'text-muted hover:bg-panel2 hover:text-fg'}`}
+        className={cn('mr-2 px-2 text-sm font-normal', assistantOpen && 'bg-panel2 text-fg')}
       >
         <Sparkles className="h-3.5 w-3.5" />
         {t('assistant.title')}
-      </button>
+      </Button>
       {desktop && !nativeControls && <WindowButtons />}
     </div>
   )

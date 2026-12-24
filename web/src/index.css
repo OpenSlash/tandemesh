@@ -12,7 +12,7 @@
   --color-background: var(--color-bg);
   --color-foreground: var(--color-fg);
   --color-muted-foreground: var(--color-muted);
-  --color-ring: var(--color-accent2);
+  --color-ring: var(--color-dim);
 }
 
 html[data-theme="light"] {
