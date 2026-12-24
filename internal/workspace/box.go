@@ -1,0 +1,347 @@
+package workspace
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
+)
+
+// Box is where an isolated run works. The agent gets a copy of the worktree,
+// never the worktree itself: a git folder an agent wrote can name programs
+// for git to run, and git on this side holds the user's credentials. What
+// comes back is a bundle, which is only data.
+type Box struct {
+	Work string // the agent's copy, or the folder itself for runs without a repository
+	Home string // the agent's home folder, kept between the turns of a session
+	Tmp  string
+	// Given is what the agent may only read.
+	Given string
+	// Copy changes when Work was copied anew: a process started in the old
+	// copy cannot go on.
+	Copy string
+
+	root     string
+	worktree string
+}
+
+type boxState struct {
+	Worktree string `json:"worktree"`
+	// Seen is the worktree as it was when both sides were last the same.
+	Seen string `json:"seen"`
+	// Start is the commit the copy was made from; both sides have it.
+	Start string `json:"start"`
+	Copy  string `json:"copy"`
+}
+
+// RunGit runs a shell script inside the walls, in the box's copy.
+type RunGit func(ctx context.Context, script string) (string, error)
+
+// Settings returns a file for sandbox rules, out of the agent's reach.
+func (b *Box) Settings(name string) string { return filepath.Join(b.root, name+".json") }
+
+func (m *Manager) box(dir string) (*Box, error) {
+	sum := sha256.Sum256([]byte(dir))
+	root := filepath.Join(m.Root, "isolated", hex.EncodeToString(sum[:])[:16])
+	b := &Box{root: root, worktree: dir, Home: filepath.Join(root, "home"), Tmp: filepath.Join(root, "tmp"), Given: filepath.Join(root, "given")}
+	for _, d := range []string{b.Home, b.Tmp, b.Given} {
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			return nil, err
+		}
+	}
+	// Its age is what GC goes by.
+	now := time.Now()
+	return b, os.Chtimes(root, now, now)
+}
+
+// BoxFor returns a box around a folder used directly, for runs without a
+// repository.
+func (m *Manager) BoxFor(dir string) (*Box, error) {
+	real, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return nil, err
+	}
+	home, _ := os.UserHomeDir()
+	for _, private := range []string{home, m.Root} {
+		if p, err := filepath.EvalSymlinks(private); err == nil && (p == real || strings.HasPrefix(p, strings.TrimSuffix(real, "/")+"/")) {
+			return nil, fmt.Errorf("%s holds more than a project; choose a folder of its own", dir)
+		}
+	}
+	b, err := m.box(real)
+	if err != nil {
+		return nil, err
+	}
+	b.Work = real
+	return b, b.save(boxState{Worktree: real})
+}
+
+// CopyOut returns a box with a copy of worktree. The copy is kept while the
+// worktree stays as the last run left it, with whatever that run installed.
+func (m *Manager) CopyOut(ctx context.Context, worktree string) (*Box, error) {
+	worktree, err := filepath.EvalSymlinks(worktree)
+	if err != nil {
+		return nil, err
+	}
+	b, err := m.box(worktree)
+	if err != nil {
+		return nil, err
+	}
+	b.Work = filepath.Join(b.root, "workspace")
+	head, tree, err := m.look(ctx, worktree)
+	if err != nil {
+		return nil, err
+	}
+	seen := head + " " + tree
+	state := b.load()
+	if _, err := os.Stat(b.Work); err == nil && state.Seen == seen && state.Copy != "" {
+		b.Copy = state.Copy
+		return b, nil
+	}
+	if err := os.RemoveAll(b.Work); err != nil {
+		return nil, err
+	}
+
+	start := head
+	if clean, err := m.out(ctx, worktree, "rev-parse", head+"^{tree}"); err != nil {
+		return nil, err
+	} else if clean != tree {
+		if start, err = m.out(ctx, worktree, "-c", "user.name=tandemesh", "-c", "user.email=tandemesh@localhost", "commit-tree", tree, "-p", head, "-m", "work in progress"); err != nil {
+			return nil, err
+		}
+	}
+	branch, err := m.out(ctx, worktree, "symbolic-ref", "--quiet", "--short", "HEAD")
+	if err != nil {
+		branch = "work"
+	}
+	steps := [][]string{
+		{"init", "--quiet", "--template=", "-b", branch},
+		{"fetch", "--quiet", worktree, start, "+refs/remotes/origin/*:refs/remotes/origin/*"},
+		{"checkout", "--quiet", "--force", "-B", branch, start},
+		{"reset", "--quiet", "--mixed", head},
+	}
+	if origin, err := m.out(ctx, worktree, "remote", "get-url", "origin"); err == nil && origin != "" {
+		steps = append(steps, []string{"remote", "add", "origin", withoutPassword(origin)})
+	}
+	for _, key := range []string{"user.name", "user.email"} {
+		if value, err := m.out(ctx, worktree, "config", key); err == nil && value != "" {
+			steps = append(steps, []string{"config", key, value})
+		}
+	}
+	if err := os.MkdirAll(b.Work, 0o700); err != nil {
+		return nil, err
+	}
+	for _, args := range steps {
+		if _, err := m.out(ctx, b.Work, args...); err != nil {
+			// Half a copy must not pass for one next time.
+			_ = os.RemoveAll(b.Work)
+			return nil, err
+		}
+	}
+	b.Copy = fmt.Sprint(time.Now().UnixNano())
+	return b, b.save(boxState{Worktree: worktree, Seen: seen, Start: start, Copy: b.Copy})
+}
+
+// Setup returns the repository's own setup script, to run inside the walls
+// when the copy is new; empty when it has none.
+func (b *Box) Setup() string {
+	if _, err := os.Stat(filepath.Join(b.root, "ready-"+b.Copy)); err == nil {
+		return ""
+	}
+	return readSetupScript(b.Work)
+}
+
+// SetupDone keeps Setup from asking again for this copy.
+func (b *Box) SetupDone() error {
+	old, _ := filepath.Glob(filepath.Join(b.root, "ready-*"))
+	for _, path := range old {
+		_ = os.Remove(path) // only a marker of a copy that is gone
+	}
+	return os.WriteFile(filepath.Join(b.root, "ready-"+b.Copy), nil, 0o600)
+}
+
+// packScript commits what is there to a side ref and packs what the other
+// side does not have. It runs inside the walls: the agent may have changed
+// what git does here. It prints the branch's commit and the side ref's.
+const packScript = `set -e
+rm -f "$TMPDIR/pack.index" "$TMPDIR/back.bundle"
+[ ! -f .git/index ] || cp .git/index "$TMPDIR/pack.index"
+export GIT_INDEX_FILE="$TMPDIR/pack.index"
+git add -A
+tree=$(git write-tree)
+head=$(git rev-parse HEAD)
+all=$head
+if [ "$tree" != "$(git rev-parse 'HEAD^{tree}')" ]; then
+  all=$(git -c user.name=tandemesh -c user.email=tandemesh@localhost commit-tree "$tree" -p "$head" -m 'work in progress')
+fi
+git update-ref refs/tandemesh/head "$head"
+git update-ref refs/tandemesh/all "$all"
+if [ "$(git rev-list --count refs/tandemesh/head refs/tandemesh/all ^START)" != 0 ]; then
+  git bundle create --quiet "$TMPDIR/back.bundle" refs/tandemesh/head refs/tandemesh/all ^START
+fi
+echo "$head $all"`
+
+var commitID = regexp.MustCompile(`^[0-9a-f]{40}([0-9a-f]{24})?$`)
+
+// CopyBack brings the box's commits and uncommitted changes to its worktree.
+// Everything run returns, and the bundle, is the agent's word: git checks
+// each object, and only commits that came along or were here are taken.
+func (m *Manager) CopyBack(ctx context.Context, b *Box, run RunGit) error {
+	state := b.load()
+	if !commitID.MatchString(state.Start) {
+		return errors.New("the isolated copy was not made from this folder")
+	}
+	head, tree, err := m.look(ctx, b.worktree)
+	if err != nil {
+		return err
+	}
+	if head+" "+tree != state.Seen {
+		return fmt.Errorf("the task's folder changed while the isolated run worked; its result is still in %s", b.Work)
+	}
+	out, err := run(ctx, strings.ReplaceAll(packScript, "START", state.Start))
+	if err != nil {
+		return fmt.Errorf("pack the isolated copy: %w", err)
+	}
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	ids := strings.Fields(lines[len(lines)-1])
+	if len(ids) != 2 || !commitID.MatchString(ids[0]) || !commitID.MatchString(ids[1]) {
+		return errors.New("the isolated copy did not say what changed")
+	}
+
+	refs := "refs/tandemesh/box/" + filepath.Base(b.root) + "/"
+	defer func() {
+		for _, name := range []string{"head", "all"} {
+			_, _ = m.out(ctx, b.worktree, "update-ref", "-d", refs+name) // may never have been made
+		}
+	}()
+	bundle := filepath.Join(b.Tmp, "back.bundle")
+	if info, err := os.Lstat(bundle); err == nil {
+		if !info.Mode().IsRegular() {
+			return errors.New("the isolated copy sent something other than a bundle")
+		}
+		if _, err := m.out(ctx, b.worktree, "-c", "fetch.fsckObjects=true", "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules",
+			bundle, "+refs/tandemesh/*:"+refs+"*"); err != nil {
+			return err
+		}
+	}
+	for i, name := range []string{"head", "all"} {
+		if got, err := m.out(ctx, b.worktree, "rev-parse", "--verify", "--quiet", refs+name); err == nil && got == ids[i] {
+			continue
+		}
+		if _, err := m.out(ctx, b.worktree, "merge-base", "--is-ancestor", ids[i], state.Start); err != nil {
+			return errors.New("the isolated copy named a commit it did not send")
+		}
+	}
+	for _, args := range [][]string{
+		// Known to git first, so files the agent removed go here too.
+		{"add", "-A"},
+		{"reset", "--quiet", "--hard", ids[1]},
+		{"reset", "--quiet", "--mixed", ids[0]},
+	} {
+		if _, err := m.out(ctx, b.worktree, args...); err != nil {
+			return err
+		}
+	}
+	if head, tree, err = m.look(ctx, b.worktree); err != nil {
+		return err
+	}
+	state.Seen = head + " " + tree
+	return b.save(state)
+}
+
+// look returns a worktree's commit and a tree of everything in it, ignored
+// files aside.
+func (m *Manager) look(ctx context.Context, dir string) (head, tree string, err error) {
+	if head, err = m.out(ctx, dir, "rev-parse", "--verify", "HEAD"); err != nil {
+		return "", "", err
+	}
+	tmp, err := os.MkdirTemp("", "tandemesh-look-")
+	if err != nil {
+		return "", "", err
+	}
+	defer os.RemoveAll(tmp)
+	index := "GIT_INDEX_FILE=" + filepath.Join(tmp, "index")
+	for _, args := range [][]string{{"read-tree", head}, {"add", "-A"}, {"write-tree"}} {
+		if tree, err = m.outEnv(ctx, dir, []string{index}, args...); err != nil {
+			return "", "", err
+		}
+	}
+	return head, tree, nil
+}
+
+func (m *Manager) out(ctx context.Context, dir string, args ...string) (string, error) {
+	return m.outEnv(ctx, dir, nil, args...)
+}
+
+func (m *Manager) outEnv(ctx context.Context, dir string, env []string, args ...string) (string, error) {
+	cmd := exec.CommandContext(ctx, m.Git, args...)
+	cmd.Dir = dir
+	// Large files stay pointers on both sides.
+	cmd.Env = append(append(os.Environ(), "GIT_LFS_SKIP_SMUDGE=1"), env...)
+	var stderr strings.Builder
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		return "", fmt.Errorf("git %s: %w: %s", args[0], err, strings.TrimSpace(stderr.String()))
+	}
+	return strings.TrimSpace(string(out)), nil
+}
+
+// withoutPassword drops the name and password a remote's address may carry.
+func withoutPassword(remote string) string {
+	u, err := url.Parse(remote)
+	if err != nil || u.User == nil || u.Scheme == "ssh" {
+		return remote
+	}
+	u.User = nil
+	return u.String()
+}
+
+func (b *Box) load() boxState {
+	var state boxState
+	if raw, err := os.ReadFile(filepath.Join(b.root, "state.json")); err == nil {
+		_ = json.Unmarshal(raw, &state) // unreadable counts as never copied
+	}
+	return state
+}
+
+func (b *Box) save(state boxState) error {
+	raw, err := json.Marshal(state)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(b.root, "state.json"), raw, 0o600)
+}
+
+// gcBoxes removes boxes whose folder is gone or that were not used lately.
+func (m *Manager) gcBoxes(now time.Time) int {
+	root := filepath.Join(m.Root, "isolated")
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return 0
+	}
+	removed := 0
+	for _, e := range entries {
+		b := &Box{root: filepath.Join(root, e.Name())}
+		info, err := e.Info()
+		if err != nil || !e.IsDir() {
+			continue
+		}
+		_, gone := os.Stat(b.load().Worktree)
+		if now.Sub(info.ModTime()) < m.Retain && !errors.Is(gone, os.ErrNotExist) {
+			continue
+		}
+		if os.RemoveAll(b.root) == nil {
+			removed++
+		}
+	}
+	return removed
+}

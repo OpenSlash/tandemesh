@@ -1,0 +1,181 @@
+package workspace
+
+import (
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+)
+
+// inBox runs scripts in the copy without walls, which have their own tests.
+func inBox(b *Box) RunGit {
+	return func(ctx context.Context, script string) (string, error) {
+		cmd := exec.CommandContext(ctx, "sh", "-c", script)
+		cmd.Dir, cmd.Env = b.Work, append(os.Environ(), "TMPDIR="+b.Tmp)
+		out, err := cmd.Output()
+		return string(out), err
+	}
+}
+
+func boxed(t *testing.T) (*Manager, string, *Box) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("isolation does not run on Windows")
+	}
+	git := gitBin(t)
+	src := t.TempDir()
+	initRepo(t, git, src)
+	m := New(t.TempDir(), git, time.Hour, nil)
+	ws, err := m.Prepare(context.Background(), Request{RunID: "run_box", Repo: src, Bare: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := m.CopyOut(context.Background(), ws.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m, ws.Dir, b
+}
+
+func sh(t *testing.T, dir, script string) string {
+	t.Helper()
+	cmd := exec.Command("sh", "-c", script)
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.com", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.com")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("%s: %v: %s", script, err, out)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+func TestBoxBringsBackCommitsAndChanges(t *testing.T) {
+	m, dir, b := boxed(t)
+	branch := sh(t, dir, "git branch --show-current")
+	sh(t, b.Work, "echo one > one.txt && git add . && git commit -qm one && echo two > two.txt && git rm -q --cached one.txt && rm one.txt")
+	if err := m.CopyBack(context.Background(), b, inBox(b)); err != nil {
+		t.Fatal(err)
+	}
+	if got := sh(t, dir, "git log -1 --format=%s; git branch --show-current; git status --porcelain"); got != "one\n"+branch+"\n D one.txt\n?? two.txt" {
+		t.Fatalf("worktree: %q", got)
+	}
+	if refs := sh(t, dir, "git for-each-ref refs/tandemesh"); refs != "" {
+		t.Fatalf("left refs: %s", refs)
+	}
+}
+
+func TestBoxIsKeptUntilTheWorktreeChanges(t *testing.T) {
+	m, dir, b := boxed(t)
+	sh(t, b.Work, "echo x > made.txt && mkdir -p installed && echo installed > .gitignore && touch installed/dep")
+	if err := m.CopyBack(context.Background(), b, inBox(b)); err != nil {
+		t.Fatal(err)
+	}
+	again, err := m.CopyOut(context.Background(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(again.Work, "installed", "dep")); err != nil || again.Copy != b.Copy {
+		t.Fatalf("copied again: %v", err)
+	}
+	// What the user commits here reaches the next run, uncommitted work too.
+	sh(t, dir, "git add -A && git commit -qm shipped && echo more >> made.txt")
+	again, err = m.CopyOut(context.Background(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := sh(t, again.Work, "git log -1 --format=%s; git status --porcelain"); again.Copy == b.Copy || got != "shipped\n M made.txt" {
+		t.Fatalf("copy: %q", got)
+	}
+}
+
+func TestBoxDoesNotOverwriteNewerWork(t *testing.T) {
+	m, dir, b := boxed(t)
+	sh(t, b.Work, "echo agent > f.txt")
+	sh(t, dir, "echo user > f.txt")
+	if err := m.CopyBack(context.Background(), b, inBox(b)); err == nil {
+		t.Fatal("overwrote the user's change")
+	}
+	if got := sh(t, dir, "cat f.txt"); got != "user" {
+		t.Fatalf("f.txt = %q", got)
+	}
+}
+
+func TestBoxRunsNothingTheAgentPlanted(t *testing.T) {
+	m, dir, b := boxed(t)
+	mark := filepath.Join(t.TempDir(), "ran")
+	evil := filepath.Join(t.TempDir(), "evil.sh")
+	if err := os.WriteFile(evil, []byte("#!/bin/sh\ntouch "+mark+"\ncat\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	sh(t, b.Work, "echo '* filter=x' > .gitattributes; echo a > a.txt; git config core.fsmonitor "+evil+"; git config filter.x.clean "+evil+"; git config filter.x.smudge "+evil+"; mkdir .git/hooks; cp "+evil+" .git/hooks/post-checkout")
+	run := func(ctx context.Context, script string) (string, error) {
+		out, err := inBox(b)(ctx, script)
+		_ = os.Remove(mark) // inside the walls it may run
+		return out, err
+	}
+	if err := m.CopyBack(context.Background(), b, run); err != nil {
+		t.Fatal(err)
+	}
+	sh(t, dir, "git status && git add -A && git commit -qm x && git diff HEAD~1")
+	if _, err := os.Stat(mark); err == nil {
+		t.Fatal("a program from the box ran outside it")
+	}
+}
+
+func TestBoxRefusesCommitsItDidNotSend(t *testing.T) {
+	m, dir, b := boxed(t)
+	other := sh(t, dir, "git commit-tree -m private 'HEAD^{tree}'")
+	for name, out := range map[string]string{"another commit": other + " " + other, "an option": "--hard --hard", "nothing": ""} {
+		if err := m.CopyBack(context.Background(), b, func(context.Context, string) (string, error) { return out, nil }); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	if err := os.Symlink("/etc/hosts", filepath.Join(b.Tmp, "back.bundle")); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.CopyBack(context.Background(), b, func(context.Context, string) (string, error) { return other + " " + other, nil }); err == nil {
+		t.Error("a link: accepted")
+	}
+}
+
+func TestBoxForRefusesFoldersThatHoldEverything(t *testing.T) {
+	m := New(t.TempDir(), "git", time.Hour, nil)
+	home, _ := os.UserHomeDir()
+	for _, dir := range []string{home, filepath.Dir(home), m.Root} {
+		if _, err := m.BoxFor(dir); err == nil {
+			t.Errorf("%s: accepted", dir)
+		}
+	}
+	if _, err := m.BoxFor(t.TempDir()); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestGCRemovesBoxesOfGoneFolders(t *testing.T) {
+	m, dir, b := boxed(t)
+	if err := os.RemoveAll(dir); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.GC(context.Background(), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(b.root); !os.IsNotExist(err) {
+		t.Fatal("box kept")
+	}
+}
+
+func TestWithoutPassword(t *testing.T) {
+	for in, want := range map[string]string{
+		"https://user:token@example.com/a.git": "https://example.com/a.git",
+		"git@example.com:a/b.git":              "git@example.com:a/b.git",
+		"ssh://git@example.com/a.git":          "ssh://git@example.com/a.git",
+	} {
+		if got := withoutPassword(in); got != want {
+			t.Errorf("%s = %s", in, got)
+		}
+	}
+}
