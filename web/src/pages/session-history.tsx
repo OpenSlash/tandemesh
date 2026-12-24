@@ -7,6 +7,8 @@ import { useWorkspace } from '../lib/workspace'
 import { useI18n, formatDateTime } from '../lib/i18n'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
+import { Badge } from '../components/ui/badge'
+import { Segmented } from '../components/ui/segmented'
 
 export default function SessionHistoryPage() {
   const { workspaceId } = useWorkspace()
@@ -64,21 +66,19 @@ export default function SessionHistoryPage() {
         </div>
       </div>
 
-      <div className="mt-3 flex gap-1">
-        {(['all', 'claude', 'codex', 'opencode', 'gemini', 'cursor'] as const).map((value) => (
-          <button
-            key={value}
-            onClick={() => setAgent(value)}
-            className={
-              agent === value
-                ? 'rounded-md bg-panel2 px-2 py-1 text-xs font-medium text-fg'
-                : 'rounded-md px-2 py-1 text-xs text-muted hover:text-fg'
-            }
-          >
-            {value === 'all' ? t('sessionHistory.all') : value === 'claude' ? 'Claude Code' : value === 'codex' ? 'Codex' : value === 'opencode' ? 'OpenCode' : value === 'gemini' ? 'Gemini' : 'Cursor'}
-          </button>
-        ))}
-      </div>
+      <Segmented
+        className="mt-3"
+        value={agent}
+        onChange={setAgent}
+        options={[
+          { value: 'all', label: t('sessionHistory.all') },
+          { value: 'claude', label: 'Claude Code' },
+          { value: 'codex', label: 'Codex' },
+          { value: 'opencode', label: 'OpenCode' },
+          { value: 'gemini', label: 'Gemini' },
+          { value: 'cursor', label: 'Cursor' },
+        ]}
+      />
 
       {resume.error && <p className="mt-3 text-sm text-err">{String(resume.error.message)}</p>}
       {error && <p className="mt-3 text-sm text-err">{String(error.message)}</p>}
@@ -103,11 +103,11 @@ export default function SessionHistoryPage() {
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
                     <span className="truncate text-base font-medium">{entry.title}</span>
-                    <span className="rounded bg-panel2 px-1 text-xs uppercase text-muted">{entry.agent}</span>
+                    <Badge className="uppercase">{entry.agent}</Badge>
                     {entry.machineName && (
-                      <span className="rounded border border-line px-1 text-xs text-muted" title={entry.machineId}>
+                      <Badge variant="outline" title={entry.machineId}>
                         {entry.machineName}
-                      </span>
+                      </Badge>
                     )}
                   </div>
                   <div className="mt-1 truncate text-xs text-muted">

@@ -3,6 +3,7 @@ import { ArrowDown } from 'lucide-react'
 import { useStickToBottom } from 'use-stick-to-bottom'
 import { useI18n } from '../lib/i18n'
 import { cn } from '../lib/utils'
+import { Button } from './ui/button'
 
 // How close to the top reads as reaching it.
 const TOP = 48
@@ -44,13 +45,14 @@ export function ConversationScroll({ children, className, sent, onReachTop }: {
         <div ref={contentRef}>{children}</div>
       </div>
       {!isAtBottom && (
-        <button
+        <Button
+          size="xs"
+          className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full px-3 shadow-lg"
           type="button"
-          className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-line2 bg-panel2 px-3 py-1 text-xs text-fg shadow-lg hover:bg-panel"
           onClick={() => void scrollToBottom()}
         >
           <ArrowDown className="h-3 w-3" /> {t('session.jumpToLatest')}
-        </button>
+        </Button>
       )}
     </div>
   )

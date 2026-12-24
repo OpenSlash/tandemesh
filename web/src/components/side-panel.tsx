@@ -64,14 +64,14 @@ export function DetailHeader({ path, onClose, children }: { path: string; onClos
   const { t } = useI18n()
   return (
     <div className="flex shrink-0 items-center gap-2 border-b border-line px-3 py-1 text-xs">
-      <button type="button" className="shrink-0 text-muted hover:text-fg @[30rem]:hidden" onClick={onClose} title={t('files.back')} aria-label={t('files.back')}>
+      <Button size="icon-inline" variant="ghost" className="@[30rem]:hidden" type="button" onClick={onClose} title={t('files.back')} aria-label={t('files.back')}>
         <ArrowLeft className="h-3.5 w-3.5" />
-      </button>
+      </Button>
       <span className="min-w-0 flex-1 truncate font-mono" title={path}>{path}</span>
       {children}
-      <button type="button" className="hidden shrink-0 text-muted hover:text-fg @[30rem]:block" onClick={onClose} title={t('files.closePreview')} aria-label={t('files.closePreview')}>
+      <Button size="icon-inline" variant="ghost" className="hidden @[30rem]:inline-flex" type="button" onClick={onClose} title={t('files.closePreview')} aria-label={t('files.closePreview')}>
         <X className="h-3.5 w-3.5" />
-      </button>
+      </Button>
     </div>
   )
 }

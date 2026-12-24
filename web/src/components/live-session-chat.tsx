@@ -3,7 +3,7 @@ import { acpLabel, acpName, acpSelection, readACPSettings, type ACPSetting } fro
 import { acpIcon } from './acp-icon'
 import { mergeActivity } from '../lib/directActivity'
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { FileText, Paperclip, PlugZap, SquareSlash, WifiOff } from 'lucide-react'
+import { FileText, Paperclip, PlugZap, SquareSlash, WifiOff, X } from 'lucide-react'
 import { useI18n } from '../lib/i18n'
 import { cn } from '../lib/utils'
 import { Button } from './ui/button'
@@ -590,9 +590,9 @@ export function LiveSessionChat({
               <span className="text-muted">{t(labels[item.state])}</span>
               <span className="min-w-0 flex-1 truncate" title={item.text}>{item.text}</span>
               {connected && controller && item.state !== 'sending' && item.state !== 'running' && (
-                <button className="text-accent" onClick={() => shared.remove(socket.current, item)}>
+                <Button size="xs" variant="ghost" className="-my-1" onClick={() => shared.remove(socket.current, item)}>
                   {t(item.state === 'queued' ? 'common.cancel' : 'live.qSkip')}
-                </button>
+                </Button>
               )}
             </div>
           ))}
@@ -606,13 +606,16 @@ export function LiveSessionChat({
               className="flex max-w-[280px] items-center gap-1 rounded border border-line bg-panel2/60 px-2 py-1 text-xs text-muted"
             >
               <span className="truncate">{text}</span>
-              <button
+              <Button
+                size="icon-inline"
+                variant="ghost"
+                className="hover:text-err"
                 onClick={() => setQueue((current) => current.filter((_, position) => position !== index))}
-                className="text-dim hover:text-err"
                 title={t('common.cancel')}
+                aria-label={t('common.cancel')}
               >
-                ×
-              </button>
+                <X className="h-3 w-3" />
+              </Button>
             </span>
           ))}
         </div>
@@ -647,14 +650,16 @@ export function LiveSessionChat({
             // An agent may offer many settings; they scroll rather than push the chat away.
             <div className="flex max-h-24 min-w-0 flex-wrap items-center gap-1 overflow-y-auto">
             {pickFiles && (
-              <button
+              <Button
+                size="icon"
+                variant="ghost"
                 type="button"
                 onClick={() => void attachFiles()}
                 title={t('live.attachFiles')}
-                className="flex h-7 w-7 items-center justify-center rounded-md text-muted hover:bg-panel2 hover:text-fg"
+                aria-label={t('live.attachFiles')}
               >
                 <Paperclip className="h-3.5 w-3.5" />
-              </button>
+              </Button>
             )}
             {hostId && models.length > 0 && (
               <Picker
@@ -703,7 +708,10 @@ export function LiveSessionChat({
               if (setting.kind === 'boolean') {
                 const on = setting.current === 'true'
                 return (
-                  <button
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className={cn(on && 'text-accent2 hover:text-accent2')}
                     key={`${setting.kind}:${setting.id}`}
                     type="button"
                     aria-label={name}
@@ -711,13 +719,9 @@ export function LiveSessionChat({
                     title={title}
                     disabled={!controller || !connected}
                     onClick={() => choose(on ? 'false' : 'true')}
-                    className={cn(
-                      'flex h-7 w-7 items-center justify-center rounded-md hover:bg-panel2 disabled:opacity-50',
-                      on ? 'text-accent2' : 'text-muted hover:text-fg',
-                    )}
                   >
                     <Icon className="h-3.5 w-3.5" />
-                  </button>
+                  </Button>
                 )
               }
               return (

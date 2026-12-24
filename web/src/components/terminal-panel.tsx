@@ -1,7 +1,7 @@
 import { SearchAddon } from '@xterm/addon-search'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Keyboard, KeyboardOff, Loader2, Power, RotateCw, Search, X } from 'lucide-react'
+import { CaseSensitive, ChevronDown, ChevronUp, Keyboard, KeyboardOff, Loader2, Power, RotateCw, Search, X } from 'lucide-react'
 import { Terminal as XTerm } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { WebglAddon } from '@xterm/addon-webgl'
@@ -13,6 +13,7 @@ import { MIN_CONTRAST, TERMINAL_FONT, TERMINAL_THEMES } from './terminal-theme'
 import { DirectChanges } from './direct-changes'
 import { confirmAction } from './ui/ask'
 import { Button } from './ui/button'
+import { Input } from './ui/input'
 
 /**
  * A shell on an execution machine: an agent session's (opened where the
@@ -424,13 +425,15 @@ export function TerminalPanel({
       </div>
       {gap && <p className="text-sm text-warn">{t('flow.gap')}</p>}
       {needle !== null && <div className="flex items-center gap-2 px-2 text-sm">
-        <input autoFocus className="min-w-0 flex-1 bg-panel2 p-1" placeholder={t('flow.search')} value={needle} maxLength={256}
+        <Input autoFocus data-own-escape className="h-7 min-w-0 flex-1" placeholder={t('flow.search')} value={needle} maxLength={256}
           onChange={e => { clearSearch(); setNeedle(e.target.value) }}
           onKeyDown={e => { if (e.key === 'Enter') search(e.shiftKey); if (e.key === 'Escape') { clearSearch(); setNeedle(null) } }} />
         <span>{matches}</span>
-        <button aria-pressed={exact} className={exact ? 'font-bold underline' : ''} onClick={() => { clearSearch(); setExact(!exact) }}>Aa</button>
-        <button onClick={() => search(true)}>↑</button><button onClick={() => search()}>↓</button>
-        <button onClick={() => { clearSearch(); termRef.current?.scrollToBottom() }}>{t('flow.latest')}</button>
+        <Button size="icon" variant="ghost" aria-pressed={exact} title={t('flow.matchCase')} aria-label={t('flow.matchCase')} className={exact ? 'bg-panel2 text-fg' : ''}
+          onClick={() => { clearSearch(); setExact(!exact) }}><CaseSensitive className="h-4 w-4" /></Button>
+        <Button size="icon" variant="ghost" title={t('flow.prevMatch')} aria-label={t('flow.prevMatch')} onClick={() => search(true)}><ChevronUp className="h-3.5 w-3.5" /></Button>
+        <Button size="icon" variant="ghost" title={t('flow.nextMatch')} aria-label={t('flow.nextMatch')} onClick={() => search()}><ChevronDown className="h-3.5 w-3.5" /></Button>
+        <Button size="sm" variant="ghost" onClick={() => { clearSearch(); termRef.current?.scrollToBottom() }}>{t('flow.latest')}</Button>
       </div>}
       <div className={`relative w-full overflow-hidden px-2 py-1.5 ${fill ? 'min-h-0 flex-1' : 'h-[560px]'}`}>
         {/* Isolated, or xterm's own layers would lie over the cover and take its clicks. */}
