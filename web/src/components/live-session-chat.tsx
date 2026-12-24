@@ -155,6 +155,7 @@ function fromStored(stored: StoredMessage[], nextID: () => number): ChatMessage[
       last.text += message.text
       continue
     }
+    if (!message.text.trim()) continue
     out.push({ id: nextID(), role, kind, text: message.text })
   }
   return out
@@ -344,6 +345,8 @@ export function LiveSessionChat({
               return [...prev.slice(0, -1), { ...last, text: last.text + decoded.text }]
             }
           }
+          // Blank text matters only inside a reply.
+          if (!decoded.text.trim()) return prev
           if (decoded.role === 'user' && echoes(prev, decoded.text)) return prev
           return [...prev, { id: nextID.current++, role: decoded.role, kind: decoded.kind, text: decoded.text }]
         })
