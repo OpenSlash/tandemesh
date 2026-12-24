@@ -29,6 +29,11 @@ func (s *Server) runTranscript(w http.ResponseWriter, r *http.Request) {
 	if !s.requireWorkspace(w, r, run.WorkspaceID) {
 		return
 	}
+	s.writeRunTranscript(w, r, run)
+}
+
+// writeRunTranscript answers for a run the caller has checked access to.
+func (s *Server) writeRunTranscript(w http.ResponseWriter, r *http.Request, run *domain.Run) {
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
 	if limit <= 0 || limit > 500 {
 		limit = 120
@@ -36,7 +41,9 @@ func (s *Server) runTranscript(w http.ResponseWriter, r *http.Request) {
 	before, _ := strconv.Atoi(r.URL.Query().Get("before"))
 	events, err := s.store.ListTranscriptEvents(r.Context(), run.ID, before, limit)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+		// Guests read this too, so the database's own words go to the log.
+		s.log.Warn("read run transcript", "run", run.ID, "error", err)
+		writeErr(w, http.StatusInternalServerError, "E_DB", "could not read the run's transcript")
 		return
 	}
 	blocks := make([]transcriptBlock, 0, len(events))

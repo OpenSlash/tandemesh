@@ -1137,6 +1137,26 @@ CREATE TABLE IF NOT EXISTS conversation_messages (
 );
 CREATE INDEX IF NOT EXISTS conversation_messages_idx ON conversation_messages(conversation_id, created_at_ms, id);
 
+-- People invited to one workspace. The invitation and the credential it is
+-- exchanged for are kept as hashes; a row holds at most one device.
+CREATE TABLE IF NOT EXISTS guests (
+    id                   TEXT PRIMARY KEY,
+    workspace_id         TEXT NOT NULL,
+    name                 TEXT NOT NULL,
+    role                 TEXT NOT NULL,
+    created_by           TEXT NOT NULL DEFAULT '',
+    invite_hash          TEXT NOT NULL UNIQUE,
+    invite_expires_at_ms INTEGER NOT NULL,
+    expires_at_ms        INTEGER NOT NULL,
+    token_hash           TEXT UNIQUE,
+    device_name          TEXT NOT NULL DEFAULT '',
+    joined_at_ms         INTEGER,
+    last_used_ms         INTEGER,
+    revoked_at_ms        INTEGER,
+    created_at_ms        INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS guests_workspace_idx ON guests(workspace_id, created_at_ms);
+
 
 -- One-off data changes that have run, so one that must not repeat does not.
 CREATE TABLE IF NOT EXISTS schema_marks (

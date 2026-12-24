@@ -20,20 +20,25 @@ func (s *Server) runDiff(w http.ResponseWriter, r *http.Request) {
 	if !s.requireWorkspace(w, r, run.WorkspaceID) {
 		return
 	}
-	events, err := s.store.ListEventsTail(r.Context(), run.ID, 200)
+	s.writeRunDiff(w, r, run)
+}
+
+// writeRunDiff answers for a run the caller has checked access to.
+func (s *Server) writeRunDiff(w http.ResponseWriter, r *http.Request, run *domain.Run) {
+	events, err := s.store.ListEventsOfTypes(r.Context(), run.ID, "workspace.diff")
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+		// Guests read this too, so the database's own words go to the log.
+		s.log.Warn("read run changes", "run", run.ID, "error", err)
+		writeErr(w, http.StatusInternalServerError, "E_DB", "could not read the run's changes")
 		return
 	}
 	diff := ""
 	truncated := false
-	for _, ev := range events {
-		if ev.Type != "workspace.diff" {
-			continue
-		}
-		diff, _ = ev.Payload["diff"].(string)
-		truncated, _ = ev.Payload["truncated"].(bool)
-		break
+	if len(events) > 0 {
+		// A resumed run reports again; the last report is the whole change.
+		last := events[len(events)-1]
+		diff, _ = last.Payload["diff"].(string)
+		truncated, _ = last.Payload["truncated"].(bool)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"runId":     run.ID,

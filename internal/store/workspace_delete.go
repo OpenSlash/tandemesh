@@ -159,6 +159,7 @@ var workspacePurge = []struct{ table, where string }{
 	{"external_identities", "workspace_id = ?"},
 	{"group_runs", "workspace_id = ?"},
 	{"groups", "workspace_id = ?"},
+	{"guests", "workspace_id = ?"},
 	{"import_batches", "workspace_id = ?"},
 	{"iterations", "workspace_id = ?"},
 	{"mobile_pairings", "workspace_id = ?"},
