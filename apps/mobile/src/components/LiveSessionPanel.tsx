@@ -15,8 +15,8 @@ import {
   View,
 } from 'react-native'
 import { Modal } from './Modal'
-import { Check, Info, List, ShieldQuestion, X } from 'lucide-react-native'
-import { useTheme, tint, type ThemeColors } from '../lib/theme'
+import { Check, Info, List, X } from 'lucide-react-native'
+import { useTheme, type ThemeColors } from '../lib/theme'
 import { useI18n, type TranslationKey } from '../lib/i18n'
 import { useAgentName } from '../lib/useAgentName'
 import { isNetworkError, userFacingError } from '../lib/errors'
@@ -28,21 +28,14 @@ import { completionRequest, completionValues } from '../lib/direct'
 import { DirectChanges } from './DirectChanges'
 import { Button } from './Button'
 import { useTopInset } from './Screen'
-import { ChatMessage, ChatWorking, chatListStyle, type ChatItem } from './chat/ChatMessage'
+import { LiveThread } from './chat/LiveThread'
+import type { LiveMessage as Message } from '../lib/liveTurns'
 import { ChatComposer, ComposerChip } from './chat/ChatComposer'
 import { StatusDot } from './HostIcons'
 import { DIALOG_WIDTH } from '../lib/layout'
 
-type Role = 'user' | 'assistant' | 'system' | 'permission'
-type Kind = 'text' | 'thinking' | 'activity' | 'tool' | 'plan' | 'command' | 'permission' | 'error' | 'turn-start' | 'turn-end'
-
-type Message = {
-  id: number
-  role: Role
-  kind: Kind
-  text: string
-  requestId?: string
-}
+type Role = Message['role']
+type Kind = Message['kind']
 
 type WireMessage = {
   type: string
@@ -190,6 +183,10 @@ export function LiveSessionPanel({
   const [leaseOwner, setLeaseOwner] = useState('')
   const [typingOwner, setTypingOwner] = useState('')
   const [readonlyMessages, setReadonlyMessages] = useState<TranscriptMessage[]>([])
+  const readonlyItems = useMemo(
+    () => readonlyMessages.map((message, index): Message => ({ id: `history-${index}`, role: message.role === 'user' ? 'user' : 'assistant', kind: 'text', text: message.text })),
+    [readonlyMessages],
+  )
   const [nativeOwner, setNativeOwner] = useState('')
   const [nativeOpen, setNativeOpen] = useState(false)
   const [nativeProcesses, setNativeProcesses] = useState<NativeProcess[]>([])
@@ -218,7 +215,6 @@ export function LiveSessionPanel({
   const socket = useRef<WebSocket | null>(null)
   const heartbeatDeadline = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const nextID = useRef(1)
-  const scroll = useRef<ScrollView>(null)
 
   useEffect(() => {
     // Remove legacy manual connection secrets from older builds.
@@ -715,42 +711,32 @@ export function LiveSessionPanel({
           </Pressable>
         </View>
 
-        <ScrollView
-          ref={scroll}
-          style={styles.list}
-          contentContainerStyle={chatListStyle}
-          onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })}
-        >
-          {messages.length === 0 && <Text style={styles.empty}>{t('live.empty')}</Text>}
-          {messages.length === 0 && readonlyMessages.length > 0 && (
-            <View style={styles.readonlyBanner}>
-              <Text style={styles.readonlyBannerText}>
-                {nativeOwner === 'terminal' ? t('live.terminalReadOnly') : t('live.nativeReadOnly')}
-              </Text>
-            </View>
-          )}
-          {!connected && nativeOwner === 'terminal' ? (
-            <Button
-              label={t('live.nativeTakeover')}
-              size="sm"
-              onPress={() => void openNativeProcesses()}
-              style={styles.nativeTakeoverButton}
-            />
-          ) : null}
-          {messages.length === 0 &&
-            readonlyMessages.map((message, index) => (
-              <ChatMessage
-                key={`history-${index}`}
-                item={{ id: `history-${index}`, role: message.role === 'user' ? 'user' : 'assistant', kind: 'text', text: message.text }}
-              />
-            ))}
-          {messages.map((message) =>
-            message.kind === 'turn-start' || message.kind === 'turn-end' ? null : (
-              <ChatMessage key={message.id} item={message as ChatItem} />
-            ),
-          )}
-          {working && <ChatWorking label={t('live.working')} />}
-        </ScrollView>
+        <LiveThread
+          messages={messages.length > 0 ? messages : readonlyItems}
+          busy={working}
+          empty={t('live.empty')}
+          header={
+            <>
+              {messages.length === 0 && readonlyMessages.length > 0 && (
+                <View style={styles.readonlyBanner}>
+                  <Text style={styles.readonlyBannerText}>
+                    {nativeOwner === 'terminal' ? t('live.terminalReadOnly') : t('live.nativeReadOnly')}
+                  </Text>
+                </View>
+              )}
+              {!connected && nativeOwner === 'terminal' ? (
+                <Button
+                  label={t('live.nativeTakeover')}
+                  size="sm"
+                  onPress={() => void openNativeProcesses()}
+                  style={styles.nativeTakeoverButton}
+                />
+              ) : null}
+            </>
+          }
+          approval={controller ? permission?.requestId : undefined}
+          onApproval={respond}
+        />
 
         {typingOwner ? (
           <View style={styles.typingBar}>
@@ -779,15 +765,6 @@ export function LiveSessionPanel({
               size="sm"
               onPress={() => socket.current?.send(JSON.stringify({ type: 'control', payload: { action: 'take' } }))}
             />
-          </View>
-        )}
-
-        {controller && permission && (
-          <View style={styles.permissionBar}>
-            <ShieldQuestion color={colors.fg} size={16} />
-            <Text style={styles.permissionText}>{permission.summary || t('live.permissionPrompt')}</Text>
-            <Button label={t('live.approve')} variant="primary" size="sm" onPress={() => respond(true)} />
-            <Button label={t('live.deny')} variant="danger" size="sm" onPress={() => respond(false)} />
           </View>
         )}
 
@@ -1012,21 +989,6 @@ const makeStyles = (c: ThemeColors) =>
     subtitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 3 },
     subtitle: { color: c.muted, fontSize: 11 },
     statusLabel: { color: c.fgSoft, fontWeight: '600' },
-    list: { flex: 1 },
-    empty: { color: c.muted, textAlign: 'center', marginTop: 32, fontSize: 12 },
-    permissionBar: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 8,
-      marginHorizontal: 12,
-      marginBottom: 6,
-      borderRadius: 8,
-      borderWidth: 1,
-      borderColor: tint(c.err, 0.35),
-      backgroundColor: tint(c.err, 0.12),
-      padding: 8,
-    },
-    permissionText: { color: c.fg, fontSize: 11, flex: 1 },
     leaseBar: {
       flexDirection: 'row',
       alignItems: 'center',

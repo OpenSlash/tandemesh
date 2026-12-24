@@ -20,7 +20,7 @@ jest.mock('../src/components/Screen', () => ({ useTopInset: () => 0 }))
 jest.mock('../src/components/Modal', () => ({ Modal: 'Modal' }))
 jest.mock('../src/components/Button', () => ({ Button: 'Button' }))
 jest.mock('../src/components/HostIcons', () => ({ StatusDot: 'StatusDot' }))
-jest.mock('../src/components/chat/ChatMessage', () => ({ ChatMessage: 'ChatMessage' }))
+jest.mock('../src/components/chat/LiveThread', () => ({ LiveThread: 'LiveThread' }))
 jest.mock('../src/components/chat/ChatComposer', () => ({ ChatComposer: ({ toolbar }: { toolbar: React.ReactNode }) => toolbar, ComposerChip: 'Chip' }))
 jest.mock('lucide-react-native', () => ({ Check: 'Check', Info: 'Info', X: 'X' }))
 

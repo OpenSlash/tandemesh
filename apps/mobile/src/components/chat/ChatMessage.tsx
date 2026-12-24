@@ -2,7 +2,7 @@ import { readActivity } from '../../lib/directActivity'
 import { readPlan } from '../../lib/messages'
 import { memo, useMemo, useState } from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
-import { Bot, ShieldQuestion } from 'lucide-react-native'
+import { Check, ShieldQuestion, SquareTerminal, X } from 'lucide-react-native'
 import { useI18n } from '../../lib/i18n'
 import { tint, useTheme, type ThemeColors } from '../../lib/theme'
 import { Markdown, MONO } from '../Markdown'
@@ -21,13 +21,8 @@ export interface ChatItem {
   outcome?: string
 }
 
-// The width of the avatar and its gap: entries that belong to the agent's
-// reply line up under its text.
-const INDENT = 32
-
-/** Renders a chat entry: the user's bubble, the agent's reply with its avatar, and what goes on between. */
+/** Renders a chat entry: the user's bubble, the agent's reply, and what goes on between. */
 export const ChatMessage = memo(function ChatMessageView({ item }: { item: ChatItem }) {
-  const { t } = useI18n()
   const { colors } = useTheme()
   const styles = useMemo(() => makeStyles(colors), [colors])
   if (item.role === 'user') {
@@ -42,25 +37,14 @@ export const ChatMessage = memo(function ChatMessageView({ item }: { item: ChatI
   if (item.role === 'permission' || item.kind === 'permission') {
     return (
       <View style={styles.notice}>
-        <ShieldQuestion color={colors.warn} size={14} />
+        <ShieldQuestion color={colors.muted} size={14} />
         <Text style={styles.noticeText}>{item.text}</Text>
       </View>
     )
   }
   if (item.kind === 'thinking') return <Thinking text={item.text} />
   if (item.kind === 'activity') return <Activity text={item.text} />
-  if (item.kind === 'tool') {
-    return (
-      <View style={styles.card}>
-        <Text style={styles.cardLabel}>
-          {t('live.toolLabel')}
-          {item.outcome === 'completed' && ` · ${t('activity.completed')}`}
-          {item.outcome === 'failed' && <Text style={styles.failed}> · {t('activity.failed')}</Text>}
-        </Text>
-        <Text selectable style={styles.toolText}>{item.text}</Text>
-      </View>
-    )
-  }
+  if (item.kind === 'tool') return <Step title={item.text} status={item.outcome} />
   if (item.kind === 'plan') {
     const steps = readPlan(item.text)
     if (steps) return <PlanCard steps={steps} />
@@ -78,42 +62,45 @@ export const ChatMessage = memo(function ChatMessageView({ item }: { item: ChatI
     )
   }
   if (item.role === 'system') return null
-  return (
-    <View style={styles.agentRow}>
-      <View style={styles.avatar}>
-        <Bot color={colors.muted} size={13} />
-      </View>
-      <View style={styles.agentBody}>
-        <Markdown text={item.text} />
-      </View>
-    </View>
-  )
+  return <Markdown text={item.text} />
 })
 
 function Activity({ text }: { text: string }) {
+  const activity = readActivity(text)
+  if (!activity) return null
+  if (activity.kind === 'plan') return <PlanCard steps={activity.steps ?? []} />
+  return <Step title={activity.title} status={activity.status} exitCode={activity.exitCode} />
+}
+
+/** One thing the agent ran, on a line. Session runs may report other statuses, which say nothing here. */
+function Step({ title, status, exitCode }: { title: string; status?: string; exitCode?: number }) {
   const { t } = useI18n()
   const { colors } = useTheme()
   const styles = useMemo(() => makeStyles(colors), [colors])
-  const activity = readActivity(text)
-  if (!activity) return null
-  const source = activity.source === 'acp' ? 'ACP' : activity.source === 'codex' ? 'Codex' : 'Native'
-  const label = `${t(`activity.${activity.kind}`)} · ${source}`
-  if (activity.kind === 'plan') return <PlanCard steps={activity.steps ?? []} source={source} />
+  const label = STATUSES.find(known => known === status)
   return (
-    <View style={styles.card}>
-      <Text style={styles.cardLabel}>{label}</Text>
-      <Text selectable style={activity.status === 'failed' ? styles.errorText : styles.toolText}>
-        {activity.title} · {t(`activity.${activity.status}`)}
-        {activity.exitCode !== undefined && ` · ${t('activity.exit')} ${activity.exitCode}`}
+    <View style={styles.step}>
+      <View style={styles.stepIcon}>
+        {status === 'failed' ? <X color={colors.err} size={14} />
+          : status === 'completed' ? <Check color={colors.ok} size={14} />
+            : status === 'started' ? <ActivityIndicator color={colors.muted} size="small" style={styles.spinner} />
+              : <SquareTerminal color={colors.muted} size={14} />}
+      </View>
+      <Text selectable style={styles.toolText}>
+        {title}
+        {label && <Text style={status === 'failed' ? styles.failed : styles.stepStatus}>  {t(`activity.${label}`)}</Text>}
+        {exitCode !== undefined && <Text style={styles.stepStatus}>  {t('activity.exit')} {exitCode}</Text>}
       </Text>
     </View>
   )
 }
 
-type Step = NonNullable<Extract<NonNullable<ReturnType<typeof readActivity>>, { kind: 'plan' }>['steps']>[number]
+const STATUSES = ['pending', 'started', 'completed', 'failed', 'returned', 'unknown'] as const
+
+type PlanStep = NonNullable<Extract<NonNullable<ReturnType<typeof readActivity>>, { kind: 'plan' }>['steps']>[number]
 
 /** An agent's plan: how far it is, and its steps once opened. */
-function PlanCard({ steps, source }: { steps: Step[]; source?: string }) {
+function PlanCard({ steps }: { steps: PlanStep[] }) {
   const { t } = useI18n()
   const { colors } = useTheme()
   const styles = useMemo(() => makeStyles(colors), [colors])
@@ -122,7 +109,7 @@ function PlanCard({ steps, source }: { steps: Step[]; source?: string }) {
   const done = steps.filter(step => step.status === 'completed').length
   return (
     <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} style={styles.card} onPress={() => setOpen(value => !value)}>
-      <Text style={styles.cardLabel}>{open ? '▾' : '▸'} {t('activity.plan')}{source ? ` · ${source}` : ''} · {done}/{steps.length}</Text>
+      <Text style={styles.cardLabel}>{open ? '▾' : '▸'} {t('activity.plan')} · {done}/{steps.length}</Text>
       {open && steps.map((step, i) => (
         <Text key={i} style={styles.toolText}>{t(`activity.${step.status}`)} · {step.text}</Text>
       ))}
@@ -136,7 +123,7 @@ function Thinking({ text }: { text: string }) {
   const styles = useMemo(() => makeStyles(colors), [colors])
   const [open, setOpen] = useState(false)
   return (
-    <View style={styles.indented}>
+    <View>
       <Pressable onPress={() => setOpen((value) => !value)} hitSlop={6}>
         <Text style={styles.thinkingLabel}>{open ? '▾' : '▸'} {t('live.thinkingLabel')}</Text>
       </Pressable>
@@ -166,21 +153,7 @@ const makeStyles = (c: ThemeColors) =>
     userBubble: { maxWidth: '85%', borderRadius: 16, backgroundColor: c.panel2, paddingHorizontal: 13, paddingVertical: 9 },
     commandBubble: { borderRadius: 8 },
     userText: { color: c.fg, fontSize: 14, lineHeight: 20 },
-    agentRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
-    avatar: {
-      width: 24,
-      height: 24,
-      borderRadius: 12,
-      borderWidth: 1,
-      borderColor: c.line,
-      alignItems: 'center',
-      justifyContent: 'center',
-      marginTop: 1,
-    },
-    agentBody: { flex: 1, minWidth: 0 },
-    indented: { marginLeft: INDENT },
     card: {
-      marginLeft: INDENT,
       borderRadius: 8,
       borderWidth: StyleSheet.hairlineWidth,
       borderColor: c.line,
@@ -188,28 +161,20 @@ const makeStyles = (c: ThemeColors) =>
       paddingHorizontal: 10,
       paddingVertical: 7,
     },
-    cardLabel: { color: c.muted, fontSize: 9, textTransform: 'uppercase', letterSpacing: 1, marginBottom: 3 },
-    failed: { color: c.err },
-    toolText: { color: c.muted, fontSize: 11, fontFamily: MONO },
+    cardLabel: { color: c.muted, fontSize: 12 },
+    failed: { color: c.err, fontFamily: undefined },
+    toolText: { flexShrink: 1, color: c.fgSoft, fontSize: 12, lineHeight: 18, fontFamily: MONO },
+    step: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+    stepIcon: { width: 14, height: 18, alignItems: 'center', justifyContent: 'center' },
+    stepStatus: { color: c.muted, fontFamily: undefined },
+    spinner: { transform: [{ scale: 0.7 }] },
     plan: { backgroundColor: 'transparent' },
     error: { borderColor: tint(c.err, 0.35), backgroundColor: tint(c.err, 0.1) },
     errorText: { color: c.err, fontSize: 12, lineHeight: 17 },
-    notice: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 6,
-      alignSelf: 'center',
-      maxWidth: '92%',
-      borderRadius: 8,
-      borderWidth: 1,
-      borderColor: tint(c.warn, 0.35),
-      backgroundColor: tint(c.warn, 0.1),
-      paddingHorizontal: 10,
-      paddingVertical: 7,
-    },
-    noticeText: { color: c.fg, fontSize: 12, lineHeight: 17, flexShrink: 1 },
-    thinkingLabel: { color: c.muted, fontSize: 11.5 },
-    thinkingText: { color: c.muted, fontSize: 11.5, lineHeight: 17, fontStyle: 'italic', marginTop: 4 },
-    working: { flexDirection: 'row', alignItems: 'center', gap: 8, marginLeft: INDENT, paddingVertical: 4 },
+    notice: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    noticeText: { color: c.muted, fontSize: 12, lineHeight: 17, flexShrink: 1 },
+    thinkingLabel: { color: c.muted, fontSize: 12 },
+    thinkingText: { color: c.muted, fontSize: 12, lineHeight: 18, marginTop: 4 },
+    working: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 },
     workingText: { color: c.muted, fontSize: 11.5 },
   })

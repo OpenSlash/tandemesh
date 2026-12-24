@@ -6,7 +6,7 @@ import { mergeActivity, readActivity } from '../src/lib/directActivity'
 jest.mock('../src/lib/i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
 jest.mock('../src/lib/theme', () => ({ tint: jest.fn(), useTheme: () => ({ colors: {} }) }))
 jest.mock('../src/components/Markdown', () => ({ Markdown: 'Markdown' }))
-jest.mock('lucide-react-native', () => ({ Bot: 'Bot', ShieldQuestion: 'ShieldQuestion' }))
+jest.mock('lucide-react-native', () => ({ Check: 'Check', ShieldQuestion: 'ShieldQuestion', SquareTerminal: 'SquareTerminal', X: 'X' }))
 
 const tool = { source: 'native', kind: 'tool', title: 'Read', status: 'started', id: 'a', revision: 1 }
 const item = (value: unknown, id = 1) => ({ id, role: 'assistant' as const, kind: 'activity' as const, text: JSON.stringify(value) })
