@@ -29,7 +29,7 @@ import { DirectChanges } from './DirectChanges'
 import { Button } from './Button'
 import { useTopInset } from './Screen'
 import { LiveThread } from './chat/LiveThread'
-import type { LiveMessage as Message } from '../lib/liveTurns'
+import { joinChunks, type LiveMessage as Message } from '../lib/liveTurns'
 import { ChatComposer, ComposerChip } from './chat/ChatComposer'
 import { StatusDot } from './HostIcons'
 import { DIALOG_WIDTH } from '../lib/layout'
@@ -459,7 +459,7 @@ export function LiveSessionPanel({
         .conversation(conversationId)
         .then((result) => {
           if (disposed) return
-          const history: Message[] = result.messages
+          const history: Message[] = joinChunks(result.messages
             .filter(
               (message) =>
                 !message.text.includes('[object Object]') &&
@@ -474,7 +474,7 @@ export function LiveSessionPanel({
               role: message.role === 'user' ? 'user' : message.role === 'system' ? 'system' : 'assistant',
               kind: message.kind as Kind,
               text: message.text,
-            }))
+            })))
           // A slow history response must not roll back live activity.
           setMessages(prev => {
             let items = history.slice()

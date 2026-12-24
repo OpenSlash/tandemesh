@@ -75,3 +75,15 @@ function toPart(entry: LiveMessage, asked: boolean): Part {
   if (entry.kind === 'text' && entry.role === 'assistant') return { type: 'text', text: entry.text }
   return { type: `data-${entry.kind}`, data: entry }
 }
+
+/** Joins the chunks a streamed reply is stored in. */
+export function joinChunks(messages: LiveMessage[]): LiveMessage[] {
+  const out: LiveMessage[] = []
+  for (const message of messages) {
+    const last = out[out.length - 1]
+    if (last?.role === 'assistant' && message.role === 'assistant' && last.kind === message.kind && (message.kind === 'text' || message.kind === 'thinking')) {
+      out[out.length - 1] = { ...last, text: last.text + message.text }
+    } else out.push(message)
+  }
+  return out
+}

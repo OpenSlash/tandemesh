@@ -1,4 +1,4 @@
-import { toThreadMessage, toTurns, type LiveMessage } from '../src/lib/liveTurns'
+import { joinChunks, toThreadMessage, toTurns, type LiveMessage } from '../src/lib/liveTurns'
 
 let n = 0
 const entry = (role: LiveMessage['role'], kind: LiveMessage['kind'], text = '', requestId?: string): LiveMessage => ({ id: ++n, role, kind, text, requestId })
@@ -32,4 +32,11 @@ test('shows a request from the history once when it is sent again, and keeps two
   const ask = (id?: string) => entry('permission', 'permission', 'rm x', id)
   expect(toTurns([ask(), ask('0')], true, '0', [])[0].entries).toHaveLength(1)
   expect(toTurns([ask('0'), ask('1')], true, '0', [])[0].entries).toHaveLength(2)
+})
+
+test('joins the chunks a long reply is stored in, and nothing else', () => {
+  const joined = joinChunks([entry('user', 'text', 'a'), entry('user', 'text', 'b'), entry('assistant', 'thinking', 'hm'),
+    entry('assistant', 'text', 'Go uses garbage collection'), entry('assistant', 'text', '.\n'), activity('tool'), activity('tool')])
+  expect(joined.map(message => message.text).slice(0, 4)).toEqual(['a', 'b', 'hm', 'Go uses garbage collection.\n'])
+  expect(joined).toHaveLength(6)
 })
