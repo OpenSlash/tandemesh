@@ -1270,6 +1270,19 @@ export interface ResourceBinding {
   updatedAt: string
 }
 
+/** Someone invited to one workspace; joined once joinedAt is set. */
+export interface Guest {
+  id: string
+  name: string
+  role: 'viewer'
+  inviteExpiresAt: string
+  expiresAt: string
+  deviceName?: string
+  joinedAt?: string
+  lastUsedAt?: string
+  revokedAt?: string
+}
+
 export interface MobileHost {
   url: string
   host: string
@@ -1701,6 +1714,15 @@ export const api = {
       headers: JSON_HEADERS,
       body: JSON.stringify(body),
     }),
+  guests: (workspace: string) => request<List<Guest>>(`/api/v1/workspaces/${workspace}/guests`),
+  inviteGuest: (workspace: string, body: { name: string; expiresInDays: number }) =>
+    request<{ guest: Guest; invite: string; hosts?: MobileHost[] | null }>(`/api/v1/workspaces/${workspace}/guests`, {
+      method: 'POST',
+      headers: JSON_HEADERS,
+      body: JSON.stringify(body),
+    }),
+  revokeGuest: (workspace: string, guest: string) =>
+    request<void>(`/api/v1/workspaces/${workspace}/guests/${guest}`, { method: 'DELETE' }),
   createWorkspace: (body: { name: string; slug?: string }) =>
     request<Workspace>('/api/v1/workspaces', {
       method: 'POST',

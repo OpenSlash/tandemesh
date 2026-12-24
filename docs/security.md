@@ -39,6 +39,10 @@ encrypted with TLS.
   installed, and keeps them in its data directory. Its plane accepts connections from your local
   network so a phone can pair, and every request needs the local token. Set `TANDEMESH_LAN=0`
   to keep it on loopback.
+- A guest invited to one workspace gets a credential that only reads that workspace's tasks,
+  comments, transcripts and code changes; every other route refuses it. The plane stores only its
+  hash. The guest's desktop app keeps it in a file only their user can read (`shared.json` in its
+  data directory), and does not hand it to the app's pages.
 - Credentials are encrypted with AES-256-GCM using a key derived from the master key. The API
   never returns them. Without the master key they cannot be read again, so back it up together
   with the database.

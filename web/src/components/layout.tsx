@@ -23,6 +23,7 @@ import {
   Settings2,
   Sparkles,
   Zap,
+  UsersRound,
 } from 'lucide-react'
 import { PRODUCT_NAME } from '../lib/brand'
 import { cn } from '../lib/utils'
@@ -32,6 +33,7 @@ import { useWorkspace } from '../lib/workspace'
 import { useI18n } from '../lib/i18n'
 import CommandPalette from './command-palette'
 import { AppTopbar, isDesktopRuntime, isMacPlatform } from './app-topbar'
+import { planeName, useSharedWorkspaces } from './shared-workspaces'
 import { AssistantPanel } from './assistant-panel'
 import { onAskAssistant } from '../lib/assistant'
 import { Dialog, DialogContent } from './ui/dialog'
@@ -55,6 +57,19 @@ interface NavEntry {
   onClick?: () => void
   /** False under a workspace that is not the one shown, whose pages have the same address. */
   current?: boolean
+}
+
+/** Workspaces other people share with this computer, once there are any. */
+function SharedGroup() {
+  const { t } = useI18n()
+  const { data } = useSharedWorkspaces()
+  if (!data?.items.length) return null
+  return (
+    <div className="mt-3 flex flex-col gap-0.5">
+      <span className="px-2 pb-1 text-xs text-dim">{t('shared.withMe')}</span>
+      {data.items.map((item) => <NavItem key={item.id} to={`/guest/${item.id}`} label={`${item.workspaceName} · ${planeName(item.plane)}`} icon={UsersRound} />)}
+    </div>
+  )
 }
 
 function NavItem({ to, label, icon: Icon, badge, dot, also = [], onClick, current = true }: NavEntry) {
@@ -351,6 +366,7 @@ export default function Layout() {
             {personal.map((entry) => <NavItem key={entry.label} {...entry} />)}
             <div className="my-2.5 border-t border-line" />
             {listed ? <WorkspaceGroups pages={[tasks, ...work]} /> : work.map((entry) => <NavItem key={entry.label} {...entry} />)}
+            <SharedGroup />
           </nav>
         </div>
 

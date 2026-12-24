@@ -1359,6 +1359,14 @@ paths:
                 properties:
                   guest: { $ref: "#/components/schemas/Guest" }
                   invite: { type: string }
+                  hosts:
+                    type: [array, "null"]
+                    description: Addresses this plane answers at, to send along with the invitation
+                    items:
+                      type: object
+                      properties:
+                        url: { type: string }
+                        kind: { type: string, enum: [lan, request, tailscale, custom] }
         "400": { description: Invalid name, role or duration }
         "403": { description: Not an owner or admin, or asked by an assistant }
         "404": { description: Workspace not found }
