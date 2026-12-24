@@ -161,7 +161,7 @@ func main() {
 	workdir := flag.String("workdir", env("TANDEMESH_WORKDIR", ""), "working directory for runs")
 	acpBackendsFile := flag.String("acp-backends", env("TANDEMESH_ACP_BACKENDS_FILE", ""), "JSON file of custom ACP backends")
 	transport := flag.String("transport", env("TANDEMESH_TRANSPORT", "http"), "transport: http|ws")
-	useWorkspace := flag.Bool("workspace", os.Getenv("TANDEMESH_WORKSPACE") == "on", "prepare a git worktree per run")
+	useWorkspace := flag.Bool("workspace", workspaceByDefault(), "prepare a git worktree per run; without it, tasks with a repository fail")
 	dataDir := flag.String("data-dir", env("TANDEMESH_DATA_DIR", ""), "workspace data directory")
 	gitPath := flag.String("git", env("TANDEMESH_GIT", ""), "git executable")
 	retain := flag.Duration("retain", 7*24*time.Hour, "workspace retention")
@@ -945,3 +945,7 @@ func machineLabels(raw string, allowTerminal bool) []string {
 // originalStdio keeps the standard files replaced by -log-file reachable,
 // so they are never finalized.
 var originalStdio [3]*os.File
+
+// workspaceByDefault is on unless turned off. The installers' services start
+// agentd without -workspace, and an upgrade keeps their arguments.
+func workspaceByDefault() bool { return os.Getenv("TANDEMESH_WORKSPACE") != "off" }

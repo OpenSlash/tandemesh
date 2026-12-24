@@ -69,7 +69,7 @@ plane 負責排程和記錄，從不執行 Agent 程式碼。每台機器執行 
 - **小組：** 多個 Agent 共同處理一個任務：一個負責規劃，成員執行，另一個評審並退回修改，在你需要的環節由人確認。
 - **驗收：** 完成的任務等你驗收，變更顯示在最上方。可以標記完成，也可以退回讓 Agent 繼續修改；如果已有未關閉的 PR，新的變更會推送到這個 PR。
 - **無人值守：** 依標籤或關鍵字跳過工單，不啟動 Agent；模型出錯時，稍後自動重試。
-- **隔離：** 每次執行使用獨立的 Git worktree，結束後自動清理（agentd 需加 `-workspace`，桌面版預設開啟）。
+- **隔離：** 每次執行使用獨立的 Git worktree，結束後自動清理。
 - **核准：** 敏感的工具呼叫會暫停，可以在任何用戶端核准。
 - **AI 工具：** [MCP 端點](docs/mcp.md)讓 Claude Code、Codex 等助理可以設定工作區、Agent 和自動化，並推進任務。
 - **遠端存取：** plane 可以自己加入你的 [Tailscale](https://tailscale.com) 或 Headscale 網路，行動版也可以，都不需要安裝 Tailscale 應用程式（[指南](docs/plane.md)）。
@@ -91,7 +91,7 @@ cd tandemesh
 go run ./cmd/tandemesh-plane
 
 # 2. second terminal: register this machine as an execution host
-go run ./cmd/tandemesh-agentd -name dev-1 -runner acp -workdir ~/tandemesh-work -workspace
+go run ./cmd/tandemesh-agentd -name dev-1 -runner acp -workdir ~/tandemesh-work
 
 # 3. third terminal: web UI
 cd web && pnpm install && pnpm dev
@@ -122,7 +122,7 @@ plane 在 `/api/v1/mcp` 提供 [Model Context Protocol](https://modelcontextprot
 | `TANDEMESH_JOIN_TOKEN` | `dev-join-token`（僅限本機迴路） | 機器註冊時使用的權杖 |
 | `TANDEMESH_MASTER_KEY` | 空（僅限本機迴路） | 加密儲存的憑證 |
 | `TANDEMESH_LOCAL_TOKEN` | 空 | 瀏覽器和 API 請求需要 bearer 權杖 |
-| `TANDEMESH_WORKSPACE` | `off` | 設為 `on` 時為每次執行準備一個 Git worktree |
+| `TANDEMESH_WORKSPACE` | `on` | 為每次執行準備一個 Git worktree；設為 `off` 時，帶有儲存庫的任務會失敗 |
 | `TANDEMESH_DATA_DIR` | `~/.tandemesh` | 儲存庫快取和執行工作區 |
 
 > **安全性：** 讓 plane 在本機迴路或可信任的私人網路（例如 Tailscale）上執行，不要直接暴露在網際網路上。監聽本機迴路以外的位址時必須設定 `TANDEMESH_JOIN_TOKEN` 和 `TANDEMESH_MASTER_KEY`；之後每台機器在註冊時會取得自己的權杖。參見[安全性](docs/security.md)。

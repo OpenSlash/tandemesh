@@ -88,8 +88,7 @@ Workspace, Agent-Prozess, Git und Dateisystem verwaltet.
   zurück, dann macht der Agent weiter; ist ein Pull Request offen, werden die neuen Änderungen dorthin gepusht.
 - **Unbeaufsichtigte Ausführungen:** überspringe Einträge nach Label oder Stichwort, bevor ein Agent startet, und
   versuche eine Ausführung später erneut, wenn ihr Modell ausfällt.
-- **Isolation:** ein Git-worktree pro Ausführung, automatisch aufgeräumt (`-workspace` bei agentd; in der Desktop-App
-  eingeschaltet).
+- **Isolation:** ein Git-worktree pro Ausführung, automatisch aufgeräumt.
 - **Freigaben:** Pause bei heiklen Tool-Aufrufen, Freigabe von jedem Client aus.
 - **KI-Tools:** ein [MCP-Endpunkt](docs/mcp.md) lässt Claude Code, Codex und andere Assistenten Workspaces, Agents und
   Automatisierungen einrichten und Aufgaben voranbringen.
@@ -115,7 +114,7 @@ cd tandemesh
 go run ./cmd/tandemesh-plane
 
 # 2. second terminal: register this machine as an execution host
-go run ./cmd/tandemesh-agentd -name dev-1 -runner acp -workdir ~/tandemesh-work -workspace
+go run ./cmd/tandemesh-agentd -name dev-1 -runner acp -workdir ~/tandemesh-work
 
 # 3. third terminal: web UI
 cd web && pnpm install && pnpm dev
@@ -155,7 +154,7 @@ Häufige Einstellungen (alle stehen in [`.env.example`](.env.example)):
 | `TANDEMESH_JOIN_TOKEN` | `dev-join-token` (nur Loopback) | Token, mit dem sich Maschinen registrieren |
 | `TANDEMESH_MASTER_KEY` | leer (nur Loopback) | verschlüsselt gespeicherte Zugangsdaten |
 | `TANDEMESH_LOCAL_TOKEN` | leer | verlangt ein Bearer-Token für Browser- und API-Zugriffe |
-| `TANDEMESH_WORKSPACE` | `off` | `on` legt pro Ausführung ein Git-worktree an |
+| `TANDEMESH_WORKSPACE` | `on` | ein Git-worktree pro Ausführung; mit `off` schlagen Aufgaben mit Repository fehl |
 | `TANDEMESH_DATA_DIR` | `~/.tandemesh` | Repository-Cache und Workspaces der Ausführungen |
 
 > **Sicherheit:** Betreibe die Plane auf Loopback oder in einem vertrauenswürdigen privaten Netz wie Tailscale, nie direkt

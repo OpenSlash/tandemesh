@@ -89,8 +89,7 @@ démon qui gère l’espace de travail, le processus de l’agent, Git et le sys
   l’agent continue ; si une pull request est ouverte, les nouvelles modifications y sont poussées.
 - **Exécutions sans surveillance :** ignorez des éléments selon leur libellé ou un mot-clé avant de lancer un agent, et
   réessayez plus tard une exécution dont le modèle a échoué.
-- **Isolation :** un worktree Git par exécution, nettoyé automatiquement (`-workspace` sur agentd ; activé dans
-  l’application de bureau).
+- **Isolation :** un worktree Git par exécution, nettoyé automatiquement.
 - **Approbations :** pause sur les appels d’outils sensibles et approbation depuis n’importe quel client.
 - **Outils d’IA :** un [point d’accès MCP](docs/mcp.md) permet à Claude Code, Codex et d’autres assistants de configurer
   espaces de travail, agents et automatisations, et de faire avancer les tâches.
@@ -117,7 +116,7 @@ cd tandemesh
 go run ./cmd/tandemesh-plane
 
 # 2. second terminal: register this machine as an execution host
-go run ./cmd/tandemesh-agentd -name dev-1 -runner acp -workdir ~/tandemesh-work -workspace
+go run ./cmd/tandemesh-agentd -name dev-1 -runner acp -workdir ~/tandemesh-work
 
 # 3. third terminal: web UI
 cd web && pnpm install && pnpm dev
@@ -157,7 +156,7 @@ Réglages courants (voir [`.env.example`](.env.example) pour la liste complète)
 | `TANDEMESH_JOIN_TOKEN` | `dev-join-token` (boucle locale uniquement) | jeton utilisé par les machines pour s’enregistrer |
 | `TANDEMESH_MASTER_KEY` | vide (boucle locale uniquement) | chiffre les identifiants stockés |
 | `TANDEMESH_LOCAL_TOKEN` | vide | exige un jeton bearer pour le navigateur et l’API |
-| `TANDEMESH_WORKSPACE` | `off` | `on` prépare un worktree Git par exécution |
+| `TANDEMESH_WORKSPACE` | `on` | un worktree Git par exécution ; avec `off`, les tâches avec un dépôt échouent |
 | `TANDEMESH_DATA_DIR` | `~/.tandemesh` | cache des dépôts et espaces de travail des exécutions |
 
 > **Sécurité :** faites tourner le plane sur la boucle locale ou sur un réseau privé de confiance comme Tailscale, jamais
