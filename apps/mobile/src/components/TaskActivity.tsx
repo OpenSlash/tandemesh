@@ -6,7 +6,7 @@ import { formatDate, formatTime, useI18n, type TranslationKey } from '../lib/i18
 import { useSession } from '../lib/SessionContext'
 import { font } from '../lib/font'
 import { useTheme, type ThemeColors } from '../lib/theme'
-import { Badge } from './Badge'
+import { Badge } from './ui/badge'
 import { Markdown, MONO } from './Markdown'
 import { StatusBadge, useStatusLabel } from './Status'
 import { useSourceName } from './TaskSource'
@@ -162,7 +162,7 @@ function CommentEntry({ comment, me }: { comment: Said; me: string }) {
     <View style={styles.entry}>
       <View style={styles.head}>
         <Text style={styles.author} numberOfLines={1}>{yours ? t('task.commentByYou') : comment.author || '—'}</Text>
-        {comment.provider ? <Badge label={sourceName(comment.provider)} /> : null}
+        {comment.provider ? <Badge>{sourceName(comment.provider)}</Badge> : null}
         <Text style={styles.time}>{dateTime(comment.ts)}</Text>
       </View>
       <View style={styles.said}>
@@ -245,7 +245,7 @@ function RunEntry({ run, me, agentName, groupName, events, startOpen, startedBy,
         <Pressable style={styles.runToggle} onPress={() => setChosen(!open)} accessibilityState={{ expanded: open }}>
           <Chevron size={14} color={colors.muted} />
           <Text style={styles.runAgent} numberOfLines={1}>{agentName(run.agentId) || run.id}</Text>
-          {run.variantLabel ? <Badge variant="accent" label={run.variantLabel} /> : null}
+          {run.variantLabel ? <Badge variant="accent">{run.variantLabel}</Badge> : null}
           <Text style={styles.time}>{dateTime(run.createdAt)}</Text>
         </Pressable>
         <StatusBadge status={run.status} />

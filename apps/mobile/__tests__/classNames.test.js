@@ -9,6 +9,7 @@ import resolveConfig from 'tailwindcss/resolveConfig'
 import config from '../tailwind.config'
 import { font } from '../src/lib/font'
 import { light } from '../src/lib/palette'
+import { cn } from '../src/lib/utils'
 import { Text } from '../src/components/ui/text'
 
 const { theme } = resolveConfig(config)
@@ -31,4 +32,9 @@ test('class names become styles, in the colors of the theme', async () => {
   expect(color()).toBe('rgba(196, 60, 60, 1)')
   act(() => colorScheme.set('dark'))
   expect(color()).toBe('rgba(235, 87, 87, 1)')
+})
+
+test('a hairline keeps its width beside a color', () => {
+  expect(cn('border-b-hairline border-line')).toBe('border-b-hairline border-line')
+  expect(cn('border-b-2 border-b-hairline')).toBe('border-b-hairline')
 })

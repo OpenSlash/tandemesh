@@ -50,12 +50,21 @@ importers:
       '@react-navigation/native-stack':
         specifier: ^7.21.2
         version: 7.21.2(@react-navigation/native@7.5.3(react-native@0.82.0(@babel/core@7.29.19)(@react-native-community/cli@20.0.0(typescript@5.9.3))(@react-native/metro-config@0.82.0(@babel/core@7.29.19))(@types/react@19.3.0)(react@19.1.1))(react@19.1.1))(react-native-safe-area-context@5.11.1(react-native@0.82.0(@babel/core@7.29.19)(@react-native-community/cli@20.0.0(typescript@5.9.3))(@react-native/metro-config@0.82.0(@babel/core@7.29.19))(@types/react@19.3.0)(react@19.1.1))(react@19.1.1))(react-native-screens@4.19.0(react-native@0.82.0(@babel/core@7.29.19)(@react-native-community/cli@20.0.0(typescript@5.9.3))(@react-native/metro-config@0.82.0(@babel/core@7.29.19))(@types/react@19.3.0)(react@19.1.1))(react@19.1.1))(react-native@0.82.0(@babel/core@7.29.19)(@react-native-community/cli@20.0.0(typescript@5.9.3))(@react-native/metro-config@0.82.0(@babel/core@7.29.19))(@types/react@19.3.0)(react@19.1.1))(react@19.1.1)
+      '@rn-primitives/checkbox':
+        specifier: 1.5.2
+        version: 1.5.2(@types/react@19.3.0)(react-dom@19.3.1(react@19.1.1))(react-native@0.82.0(@babel/core@7.29.19)(@react-native-community/cli@20.0.0(typescript@5.9.3))(@react-native/metro-config@0.82.0(@babel/core@7.29.19))(@types/react@19.3.0)(react@19.1.1))(react@19.1.1)
       '@rn-primitives/portal':
         specifier: 1.5.2
         version: 1.5.2(@types/react@19.3.0)(react-native@0.82.0(@babel/core@7.29.19)(@react-native-community/cli@20.0.0(typescript@5.9.3))(@react-native/metro-config@0.82.0(@babel/core@7.29.19))(@types/react@19.3.0)(react@19.1.1))(react@19.1.1)(use-sync-external-store@1.7.0(react@19.1.1))
       '@rn-primitives/slot':
         specifier: 1.5.2
         version: 1.5.2(react-native@0.82.0(@babel/core@7.29.19)(@react-native-community/cli@20.0.0(typescript@5.9.3))(@react-native/metro-config@0.82.0(@babel/core@7.29.19))(@types/react@19.3.0)(react@19.1.1))(react@19.1.1)
+      '@rn-primitives/tabs':
+        specifier: 1.5.2
+        version: 1.5.2(@types/react@19.3.0)(react-dom@19.3.1(react@19.1.1))(react-native@0.82.0(@babel/core@7.29.19)(@react-native-community/cli@20.0.0(typescript@5.9.3))(@react-native/metro-config@0.82.0(@babel/core@7.29.19))(@types/react@19.3.0)(react@19.1.1))(react@19.1.1)
+      '@rn-primitives/toggle-group':
+        specifier: 1.5.2
+        version: 1.5.2(@types/react@19.3.0)(react-dom@19.3.1(react@19.1.1))(react-native@0.82.0(@babel/core@7.29.19)(@react-native-community/cli@20.0.0(typescript@5.9.3))(@react-native/metro-config@0.82.0(@babel/core@7.29.19))(@types/react@19.3.0)(react@19.1.1))(react@19.1.1)
       '@xterm/addon-fit':
         specifier: 0.11.0
         version: 0.11.0
@@ -1597,6 +1606,226 @@ packages:
     resolution: {integrity: sha512-oGB+UxlgWcgQkgwo8GcEGwemoTFt3FIO9ababBmaGwXIoBKZ+GTy0pP185beGg7Llih/NSHSV2XAs1lnznocSg==}
     engines: {node: '>= 8'}
 
+  '@radix-ui/react-checkbox@1.4.6':
+    resolution: {integrity: sha512-MwS4x/8INXsamsEZ9wTf2N/eGGi8hctgXm0e1CuJOqSHwHFvBv/ddAGihK3FH4yEsqPyYwARs9e/z3Fho+jF6g==}
+    peerDependencies:
+      '@types/react': '*'
+      '@types/react-dom': '*'
+      react: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
+      react-dom: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
+      '@types/react-dom':
+        optional: true
+
+  '@radix-ui/react-collection@1.2.4':
+    resolution: {integrity: sha512-bBU82C4p/W2L7+Cvd7oNfphJkEH10+4VrvEUfCdeBUz30uKkSd/H76wfv5+o0433Pgd0LEgU9EBsDGcaLk6ijA==}
+    peerDependencies:
+      '@types/react': '*'
+      '@types/react-dom': '*'
+      react: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
+      react-dom: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
+      '@types/react-dom':
+        optional: true
+
+  '@radix-ui/react-compose-refs@1.1.7':
+    resolution: {integrity: sha512-e6g9aoeXgkZmhXjQAgEYEfZp9Pn7xu/RquJI2SkR+QvAZy6rMP2zUcZJOXcmzAL2/arwQrx69L+3KfkJsqNG7Q==}
+    peerDependencies:
+      '@types/react': '*'
+      react: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
+
+  '@radix-ui/react-context@1.3.2':
+    resolution: {integrity: sha512-phE60tbercHmwN6uy8iREpTCVcIRJc3eihj3NlwbVPOL4cdO0zWlgAu5Cl9trFz2lmRhXGW2ar1IPyvkNc832w==}
+    peerDependencies:
+      '@types/react': '*'
+      react: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
+
+  '@radix-ui/react-direction@1.2.2':
+    resolution: {integrity: sha512-dNiNHNfvt2T3yr5qONBNi2a9KBuYohbW3ReM8F10VnOYhl4mDFa2qWuUUWI70ebr4yevCTaB+787GCxd+Sb0WA==}
+    peerDependencies:
+      '@types/react': '*'
+      react: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
+
+  '@radix-ui/react-id@1.1.7':
+    resolution: {integrity: sha512-ICEg/x/GDpc8SP9eG2ToFr9Ah9FWP6hUUwdmFwV4Hal+ZThoC5jjfruWMt17T9RJXnRxDajoJKR+D+f/xplgkQ==}
+    peerDependencies:
+      '@types/react': '*'
+      react: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
+
+  '@radix-ui/react-presence@1.1.15':
+    resolution: {integrity: sha512-Dafy9Bwk5FunY//hhwzesMDEcxHJhih0I3JNNutxEmSUj60sm+J6nsxLB071LY34n0n9J+F5khxuLUU2VJ40MQ==}
+    peerDependencies:
+      '@types/react': '*'
+      '@types/react-dom': '*'
+      react: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
+      react-dom: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
+      '@types/react-dom':
+        optional: true
+
+  '@radix-ui/react-primitive@2.2.4':
+    resolution: {integrity: sha512-Q5UwgP/iJhukWCtm4w2X7TdpecryJe8cEybAFf3bceXZX06sLECO21ekOeZJlFsVEE5lKC3p8av8t/06nH+a8Q==}
+    peerDependencies:
+      '@types/react': '*'
+      '@types/react-dom': '*'
+      react: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
+      react-dom: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
+      '@types/react-dom':
+        optional: true
+
+  '@radix-ui/react-roving-focus@1.2.6':
+    resolution: {integrity: sha512-Prt9aTGsmgtTnpx/K2i2kzjNIrn7S4FQJi/TqHkG9s8xxNXFEAKTH3tNkcK2zoww1avePFAYmKT8c9oukwhLlg==}
+    peerDependencies:
+      '@types/react': '*'
+      '@types/react-dom': '*'
+      react: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
+      react-dom: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
+      '@types/react-dom':
+        optional: true
+
+  '@radix-ui/react-slot@1.5.4':
+    resolution: {integrity: sha512-S6syyy1ZBPCbkySPhdIPZ+3KrtQbghub6CE8tqioQr91yp7plc14vmv3tz28JPQrVk1mMxu24ypfFQCT5u1tIg==}
+    peerDependencies:
+      '@types/react': '*'
+      react: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
+
+  '@radix-ui/react-tabs@1.2.6':
+    resolution: {integrity: sha512-1PpxGhM5tZ6dJqG658CvoYdNOq+wv3FGG7H3s+n/sFbYomfx+0roytuVkRhAosR6FLtp6nUXtc7VzF+Ur0LadA==}
+    peerDependencies:
+      '@types/react': '*'
+      '@types/react-dom': '*'
+      react: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
+      react-dom: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
+      '@types/react-dom':
+        optional: true
+
+  '@radix-ui/react-toggle-group@1.2.6':
+    resolution: {integrity: sha512-Wczn2pRnrhJQqXGUdT/tyAfRGyge0OWe5NN6V1iA4KqLiWDLwlUujPAW/AB4V5+g6WQB/dHquPfmcxb0dhTz7w==}
+    peerDependencies:
+      '@types/react': '*'
+      '@types/react-dom': '*'
+      react: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
+      react-dom: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
+      '@types/react-dom':
+        optional: true
+
+  '@radix-ui/react-toggle@1.2.5':
+    resolution: {integrity: sha512-gAoK62i0kT9UUw0biRjH4qCY542A4Drd4Q0/Ekl22HEqiRZKe/FpVg4mR5Tflpkb0AbqFFpqPtaDdwTpZrjfPQ==}
+    peerDependencies:
+      '@types/react': '*'
+      '@types/react-dom': '*'
+      react: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
+      react-dom: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
+      '@types/react-dom':
+        optional: true
+
+  '@radix-ui/react-use-callback-ref@1.1.7':
+    resolution: {integrity: sha512-wu6l4yZ2EFm4UVmBs0yD2yYsvT1n/cOV2t3RBO72qO76DsQOJFobsAGA1yocMN4dYPTvm6Qr6FR2aiu+uxl4Tg==}
+    peerDependencies:
+      '@types/react': '*'
+      react: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
+
+  '@radix-ui/react-use-controllable-state@1.3.4':
+    resolution: {integrity: sha512-XdX6TtG8LuSpRZ75rYPGA4TYsbzLumT6pmyc7TF3Bv8CroWeYpeYRoVWCx+MzzGn1RHp4h0kV6xkfCVle1zHmw==}
+    peerDependencies:
+      '@types/react': '*'
+      react: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
+
+  '@radix-ui/react-use-effect-event@0.0.7':
+    resolution: {integrity: sha512-ucPbzze8BOWZrh+N1HvqRcBpW5YfL3msKyiySJErjAhPV1AwjyxTDlK27TymXoiSDlQ/AoHGUmDwMTjo6gGQdw==}
+    peerDependencies:
+      '@types/react': '*'
+      react: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
+
+  '@radix-ui/react-use-is-hydrated@0.1.5':
+    resolution: {integrity: sha512-SWifunAVx+RtHiFet4LMu37B6JTH4nAFxOLsw0P7ne/o/O0Xm17jFxjnnjjKxt8Fw9K2Sc55jSyxux/aVzRPXQ==}
+    peerDependencies:
+      '@types/react': '*'
+      react: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
+
+  '@radix-ui/react-use-layout-effect@1.1.6':
+    resolution: {integrity: sha512-mnR6QNdzRgmbQdGUqsX87EfKC+4xYwrOJcRNAJB8P4GrNOPBovLC+0RNqYCsKY9wVy2UklIL+dnqR9g3WBEMDQ==}
+    peerDependencies:
+      '@types/react': '*'
+      react: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
+
+  '@radix-ui/react-use-size@1.1.8':
+    resolution: {integrity: sha512-m2AI3hhM5egcAyoMFwkOGpgeUGzpdqbrNPo+dSIaY7sB2XL2UzVkkdGCiYMNmFduc1q2sotfZLxvz+b1QHLj0Q==}
+    peerDependencies:
+      '@types/react': '*'
+      react: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
+
+  '@radix-ui/utils@0.0.6':
+    resolution: {integrity: sha512-gfiIWTTtCgsc9NdT89uJy7FVFpWQrmDUkhM1sPrT4t3EXuNTUzUH7g2HoLm3VH8IMOFoBCQ6E5bM8UMtIl+vzQ==}
+    peerDependencies:
+      '@types/react': '*'
+      '@types/react-dom': '*'
+      react: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
+      react-dom: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
+      '@types/react-dom':
+        optional: true
+      react:
+        optional: true
+      react-dom:
+        optional: true
+
   '@react-native-async-storage/async-storage@1.24.0':
     resolution: {integrity: sha512-W4/vbwUOYOjco0x3toB8QCr7EjIP6nE9G7o8PMguvvjYT5Awg09lyV4enACRx4s++PPulBiBSjL0KTFx2u0Z/g==}
     peerDependencies:
@@ -1886,6 +2115,30 @@ packages:
   '@react-navigation/routers@7.6.6':
     resolution: {integrity: sha512-h7YSfGDkgsJgivbxUeYS5nw2SXiPT2Y951k3lEnSKUEViaR6xbSOEl3WqPiJPagQCzt89dAM8T/N/NR/t+1uMg==}
 
+  '@rn-primitives/checkbox@1.5.2':
+    resolution: {integrity: sha512-wZzxfDHms+DKCiZssbM3KUuDg2A7dmRDLTHhAyq/QPqaxSwvzp7O6ul/E6fmiSQ2s+A37UwjBTzCNoSNGYexdQ==}
+    peerDependencies:
+      react: '*'
+      react-native: '*'
+      react-native-web: '*'
+    peerDependenciesMeta:
+      react-native:
+        optional: true
+      react-native-web:
+        optional: true
+
+  '@rn-primitives/hooks@1.5.2':
+    resolution: {integrity: sha512-7XUVqR/nS309Fpltd19GflRTUPE/bYwZnOh/ofEDw7UMMelfI5CIgc70BXfZPHAkrjG9/tU3JAZl0KWSrWLJCQ==}
+    peerDependencies:
+      react: '*'
+      react-native: '*'
+      react-native-web: '*'
+    peerDependenciesMeta:
+      react-native:
+        optional: true
+      react-native-web:
+        optional: true
+
   '@rn-primitives/portal@1.5.2':
     resolution: {integrity: sha512-cJeuL5pac/48z0t49XxdEKC/vzk4aXz2N1uK5w9A6sH/b/yhhx9c7Q9tbGDZWC+9cRYV4kb0YpspXsNBfkTO7A==}
     peerDependencies:
@@ -1900,6 +2153,54 @@ packages:
 
   '@rn-primitives/slot@1.5.2':
     resolution: {integrity: sha512-TGSMB8hMALrcI6d5logiS8/0YzPRUQvsHghaF7FAuia+MF84WZS96Jvm959W4sDEP26AiDJtuQfCkTHOv0oxbw==}
+    peerDependencies:
+      react: '*'
+      react-native: '*'
+      react-native-web: '*'
+    peerDependenciesMeta:
+      react-native:
+        optional: true
+      react-native-web:
+        optional: true
+
+  '@rn-primitives/tabs@1.5.2':
+    resolution: {integrity: sha512-YrI028uvrjMJw0rXRnwcAlQedzIueT20ZHV20diHm18OP6vEgjwMvtwoe5EwH13u8fH+6NZqkr4M7tBpWIkwuQ==}
+    peerDependencies:
+      react: '*'
+      react-native: '*'
+      react-native-web: '*'
+    peerDependenciesMeta:
+      react-native:
+        optional: true
+      react-native-web:
+        optional: true
+
+  '@rn-primitives/toggle-group@1.5.2':
+    resolution: {integrity: sha512-L36GKwoaAz9feZENf7d3mT/9MohNT1vXYi8Vtnker1lObYeYayUxNVoHS59G6RlIsiOld8NBYGm9rrlH3MP3Ag==}
+    peerDependencies:
+      react: '*'
+      react-native: '*'
+      react-native-web: '*'
+    peerDependenciesMeta:
+      react-native:
+        optional: true
+      react-native-web:
+        optional: true
+
+  '@rn-primitives/types@1.5.2':
+    resolution: {integrity: sha512-qoJOeCGBvQCTyEdKl4CL5MHwTLA2P3Lr6EzuJAxQcc/dUL0ev7IDtsAxHpoLraDD2kZdIkqnFtNsasr2iH25ZQ==}
+    peerDependencies:
+      react: '*'
+      react-native: '*'
+      react-native-web: '*'
+    peerDependenciesMeta:
+      react-native:
+        optional: true
+      react-native-web:
+        optional: true
+
+  '@rn-primitives/utils@1.5.2':
+    resolution: {integrity: sha512-pNt1hemLFnzYwz7V8s+owMo2KG/oKDO++OuscgWz9hcUhn5CVGpgJ9HEnpAAcm406QPorxKlqL/vUDcQj7H8ww==}
     peerDependencies:
       react: '*'
       react-native: '*'
@@ -4467,6 +4768,11 @@ packages:
   react-devtools-core@6.1.5:
     resolution: {integrity: sha512-ePrwPfxAnB+7hgnEr8vpKxL9cmnp7F322t8oqcPshbIQQhDKgFDW4tjhF2wjVbdXF9O/nyuy3sQWd9JGpiLPvA==}
 
+  react-dom@19.3.1:
+    resolution: {integrity: sha512-Y0bARz53lhEC1NMCASs0/j+faB/zqt3R8hpvg1e8+61ZVJ4UL0UdC4cBbXfZMcIuhrfgeILTLe+ZeBCavQPtKQ==}
+    peerDependencies:
+      react: ^19.3.1
+
   react-freeze@1.0.4:
     resolution: {integrity: sha512-r4F0Sec0BLxWicc7HEyo2x3/2icUTrRmDjaaRyzzn+7aDyFZliszMDOgLVwSnQnYENOlL1o569Ze2HZefk8clA==}
     engines: {node: '>=10'}
@@ -4715,6 +5021,9 @@ packages:
 
   scheduler@0.26.0:
     resolution: {integrity: sha512-NlHwttCI/l5gCPR3D1nNXtWABUmBwvZpEQiD4IXSbIDq8BzLIK/7Ir5gTFSGZDUu37K5cMNp0hFtzO38sC7gWA==}
+
+  scheduler@0.28.0:
+    resolution: {integrity: sha512-juorfCmIkIw8tT+p5BXSm6PJjQF/ycEYmKyzURCIt/RaZIhL+PulbQ9Yu2z1HdOJDdqDTlxA1+xKBmHXJsczAw==}
 
   secure-json-parse@4.1.1:
     resolution: {integrity: sha512-lnd81MQEZKjhW/Gd2TQqdd4XP6QYNdDW/EP+I7nTrFHP9y2LmaGPIHk9xsnzcOiEr1c39c/e84xFgGviQKBTRw==}
@@ -7123,6 +7432,192 @@ snapshots:
       '@nodelib/fs.scandir': 2.1.5
       fastq: 1.20.3
 
+  '@radix-ui/react-checkbox@1.4.6(@types/react@19.3.0)(react-dom@19.3.1(react@19.1.1))(react@19.1.1)':
+    dependencies:
+      '@radix-ui/react-compose-refs': 1.1.7(@types/react@19.3.0)(react@19.1.1)
+      '@radix-ui/react-context': 1.3.2(@types/react@19.3.0)(react@19.1.1)
+      '@radix-ui/react-presence': 1.1.15(@types/react@19.3.0)(react-dom@19.3.1(react@19.1.1))(react@19.1.1)
+      '@radix-ui/react-primitive': 2.2.4(@types/react@19.3.0)(react-dom@19.3.1(react@19.1.1))(react@19.1.1)
+      '@radix-ui/react-use-controllable-state': 1.3.4(@types/react@19.3.0)(react-dom@19.3.1(react@19.1.1))(react@19.1.1)
+      '@radix-ui/react-use-is-hydrated': 0.1.5(@types/react@19.3.0)(react@19.1.1)
+      '@radix-ui/react-use-size': 1.1.8(@types/react@19.3.0)(react@19.1.1)
+      '@radix-ui/utils': 0.0.6(@types/react@19.3.0)(react-dom@19.3.1(react@19.1.1))(react@19.1.1)
+      react: 19.1.1
+      react-dom: 19.3.1(react@19.1.1)
+    optionalDependencies:
+      '@types/react': 19.3.0
+
+  '@radix-ui/react-collection@1.2.4(@types/react@19.3.0)(react-dom@19.3.1(react@19.1.1))(react@19.1.1)':
+    dependencies:
+      '@radix-ui/react-compose-refs': 1.1.7(@types/react@19.3.0)(react@19.1.1)
+      '@radix-ui/react-context': 1.3.2(@types/react@19.3.0)(react@19.1.1)
+      '@radix-ui/react-primitive': 2.2.4(@types/react@19.3.0)(react-dom@19.3.1(react@19.1.1))(react@19.1.1)
+      '@radix-ui/react-slot': 1.5.4(@types/react@19.3.0)(react-dom@19.3.1(react@19.1.1))(react@19.1.1)
+      '@radix-ui/react-use-layout-effect': 1.1.6(@types/react@19.3.0)(react@19.1.1)
+      react: 19.1.1
+      react-dom: 19.3.1(react@19.1.1)
+    optionalDependencies:
+      '@types/react': 19.3.0
+
+  '@radix-ui/react-compose-refs@1.1.7(@types/react@19.3.0)(react@19.1.1)':
+    dependencies:
+      react: 19.1.1
+    optionalDependencies:
+      '@types/react': 19.3.0
+
+  '@radix-ui/react-context@1.3.2(@types/react@19.3.0)(react@19.1.1)':
+    dependencies:
+      react: 19.1.1
+    optionalDependencies:
+      '@types/react': 19.3.0
+
+  '@radix-ui/react-direction@1.2.2(@types/react@19.3.0)(react@19.1.1)':
+    dependencies:
+      react: 19.1.1
+    optionalDependencies:
+      '@types/react': 19.3.0
+
+  '@radix-ui/react-id@1.1.7(@types/react@19.3.0)(react@19.1.1)':
+    dependencies:
+      '@radix-ui/react-use-layout-effect': 1.1.6(@types/react@19.3.0)(react@19.1.1)
+      react: 19.1.1
+    optionalDependencies:
+      '@types/react': 19.3.0
+
+  '@radix-ui/react-presence@1.1.15(@types/react@19.3.0)(react-dom@19.3.1(react@19.1.1))(react@19.1.1)':
+    dependencies:
+      '@radix-ui/react-use-layout-effect': 1.1.6(@types/react@19.3.0)(react@19.1.1)
+      react: 19.1.1
+      react-dom: 19.3.1(react@19.1.1)
+    optionalDependencies:
+      '@types/react': 19.3.0
+
+  '@radix-ui/react-primitive@2.2.4(@types/react@19.3.0)(react-dom@19.3.1(react@19.1.1))(react@19.1.1)':
+    dependencies:
+      '@radix-ui/react-slot': 1.5.4(@types/react@19.3.0)(react-dom@19.3.1(react@19.1.1))(react@19.1.1)
+      react: 19.1.1
+      react-dom: 19.3.1(react@19.1.1)
+    optionalDependencies:
+      '@types/react': 19.3.0
+
+  '@radix-ui/react-roving-focus@1.2.6(@types/react@19.3.0)(react-dom@19.3.1(react@19.1.1))(react@19.1.1)':
+    dependencies:
+      '@radix-ui/react-collection': 1.2.4(@types/react@19.3.0)(react-dom@19.3.1(react@19.1.1))(react@19.1.1)
+      '@radix-ui/react-compose-refs': 1.1.7(@types/react@19.3.0)(react@19.1.1)
+      '@radix-ui/react-context': 1.3.2(@types/react@19.3.0)(react@19.1.1)
+      '@radix-ui/react-direction': 1.2.2(@types/react@19.3.0)(react@19.1.1)
+      '@radix-ui/react-id': 1.1.7(@types/react@19.3.0)(react@19.1.1)
+      '@radix-ui/react-primitive': 2.2.4(@types/react@19.3.0)(react-dom@19.3.1(react@19.1.1))(react@19.1.1)
+      '@radix-ui/react-use-callback-ref': 1.1.7(@types/react@19.3.0)(react@19.1.1)
+      '@radix-ui/react-use-controllable-state': 1.3.4(@types/react@19.3.0)(react-dom@19.3.1(react@19.1.1))(react@19.1.1)
+      '@radix-ui/react-use-is-hydrated': 0.1.5(@types/react@19.3.0)(react@19.1.1)
+      '@radix-ui/react-use-layout-effect': 1.1.6(@types/react@19.3.0)(react@19.1.1)
+      '@radix-ui/utils': 0.0.6(@types/react@19.3.0)(react-dom@19.3.1(react@19.1.1))(react@19.1.1)
+      react: 19.1.1
+      react-dom: 19.3.1(react@19.1.1)
+    optionalDependencies:
+      '@types/react': 19.3.0
+
+  '@radix-ui/react-slot@1.5.4(@types/react@19.3.0)(react-dom@19.3.1(react@19.1.1))(react@19.1.1)':
+    dependencies:
+      '@radix-ui/react-compose-refs': 1.1.7(@types/react@19.3.0)(react@19.1.1)
+      '@radix-ui/utils': 0.0.6(@types/react@19.3.0)(react-dom@19.3.1(react@19.1.1))(react@19.1.1)
+      react: 19.1.1
+    optionalDependencies:
+      '@types/react': 19.3.0
+    transitivePeerDependencies:
+      - '@types/react-dom'
+      - react-dom
+
+  '@radix-ui/react-tabs@1.2.6(@types/react@19.3.0)(react-dom@19.3.1(react@19.1.1))(react@19.1.1)':
+    dependencies:
+      '@radix-ui/react-context': 1.3.2(@types/react@19.3.0)(react@19.1.1)
+      '@radix-ui/react-direction': 1.2.2(@types/react@19.3.0)(react@19.1.1)
+      '@radix-ui/react-id': 1.1.7(@types/react@19.3.0)(react@19.1.1)
+      '@radix-ui/react-presence': 1.1.15(@types/react@19.3.0)(react-dom@19.3.1(react@19.1.1))(react@19.1.1)
+      '@radix-ui/react-primitive': 2.2.4(@types/react@19.3.0)(react-dom@19.3.1(react@19.1.1))(react@19.1.1)
+      '@radix-ui/react-roving-focus': 1.2.6(@types/react@19.3.0)(react-dom@19.3.1(react@19.1.1))(react@19.1.1)
+      '@radix-ui/react-use-controllable-state': 1.3.4(@types/react@19.3.0)(react-dom@19.3.1(react@19.1.1))(react@19.1.1)
+      '@radix-ui/utils': 0.0.6(@types/react@19.3.0)(react-dom@19.3.1(react@19.1.1))(react@19.1.1)
+      react: 19.1.1
+      react-dom: 19.3.1(react@19.1.1)
+    optionalDependencies:
+      '@types/react': 19.3.0
+
+  '@radix-ui/react-toggle-group@1.2.6(@types/react@19.3.0)(react-dom@19.3.1(react@19.1.1))(react@19.1.1)':
+    dependencies:
+      '@radix-ui/react-context': 1.3.2(@types/react@19.3.0)(react@19.1.1)
+      '@radix-ui/react-direction': 1.2.2(@types/react@19.3.0)(react@19.1.1)
+      '@radix-ui/react-primitive': 2.2.4(@types/react@19.3.0)(react-dom@19.3.1(react@19.1.1))(react@19.1.1)
+      '@radix-ui/react-roving-focus': 1.2.6(@types/react@19.3.0)(react-dom@19.3.1(react@19.1.1))(react@19.1.1)
+      '@radix-ui/react-toggle': 1.2.5(@types/react@19.3.0)(react-dom@19.3.1(react@19.1.1))(react@19.1.1)
+      '@radix-ui/react-use-controllable-state': 1.3.4(@types/react@19.3.0)(react-dom@19.3.1(react@19.1.1))(react@19.1.1)
+      react: 19.1.1
+      react-dom: 19.3.1(react@19.1.1)
+    optionalDependencies:
+      '@types/react': 19.3.0
+
+  '@radix-ui/react-toggle@1.2.5(@types/react@19.3.0)(react-dom@19.3.1(react@19.1.1))(react@19.1.1)':
+    dependencies:
+      '@radix-ui/react-primitive': 2.2.4(@types/react@19.3.0)(react-dom@19.3.1(react@19.1.1))(react@19.1.1)
+      '@radix-ui/react-use-controllable-state': 1.3.4(@types/react@19.3.0)(react-dom@19.3.1(react@19.1.1))(react@19.1.1)
+      '@radix-ui/utils': 0.0.6(@types/react@19.3.0)(react-dom@19.3.1(react@19.1.1))(react@19.1.1)
+      react: 19.1.1
+      react-dom: 19.3.1(react@19.1.1)
+    optionalDependencies:
+      '@types/react': 19.3.0
+
+  '@radix-ui/react-use-callback-ref@1.1.7(@types/react@19.3.0)(react@19.1.1)':
+    dependencies:
+      '@radix-ui/react-use-layout-effect': 1.1.6(@types/react@19.3.0)(react@19.1.1)
+      react: 19.1.1
+    optionalDependencies:
+      '@types/react': 19.3.0
+
+  '@radix-ui/react-use-controllable-state@1.3.4(@types/react@19.3.0)(react-dom@19.3.1(react@19.1.1))(react@19.1.1)':
+    dependencies:
+      '@radix-ui/react-use-effect-event': 0.0.7(@types/react@19.3.0)(react@19.1.1)
+      '@radix-ui/react-use-layout-effect': 1.1.6(@types/react@19.3.0)(react@19.1.1)
+      '@radix-ui/utils': 0.0.6(@types/react@19.3.0)(react-dom@19.3.1(react@19.1.1))(react@19.1.1)
+      react: 19.1.1
+    optionalDependencies:
+      '@types/react': 19.3.0
+    transitivePeerDependencies:
+      - '@types/react-dom'
+      - react-dom
+
+  '@radix-ui/react-use-effect-event@0.0.7(@types/react@19.3.0)(react@19.1.1)':
+    dependencies:
+      '@radix-ui/react-use-layout-effect': 1.1.6(@types/react@19.3.0)(react@19.1.1)
+      react: 19.1.1
+    optionalDependencies:
+      '@types/react': 19.3.0
+
+  '@radix-ui/react-use-is-hydrated@0.1.5(@types/react@19.3.0)(react@19.1.1)':
+    dependencies:
+      react: 19.1.1
+    optionalDependencies:
+      '@types/react': 19.3.0
+
+  '@radix-ui/react-use-layout-effect@1.1.6(@types/react@19.3.0)(react@19.1.1)':
+    dependencies:
+      react: 19.1.1
+    optionalDependencies:
+      '@types/react': 19.3.0
+
+  '@radix-ui/react-use-size@1.1.8(@types/react@19.3.0)(react@19.1.1)':
+    dependencies:
+      '@radix-ui/react-use-layout-effect': 1.1.6(@types/react@19.3.0)(react@19.1.1)
+      react: 19.1.1
+    optionalDependencies:
+      '@types/react': 19.3.0
+
+  '@radix-ui/utils@0.0.6(@types/react@19.3.0)(react-dom@19.3.1(react@19.1.1))(react@19.1.1)':
+    optionalDependencies:
+      '@types/react': 19.3.0
+      react: 19.1.1
+      react-dom: 19.3.1(react@19.1.1)
+
   '@react-native-async-storage/async-storage@1.24.0(react-native@0.82.0(@babel/core@7.29.19)(@react-native-community/cli@20.0.0(typescript@5.9.3))(@react-native/metro-config@0.82.0(@babel/core@7.29.19))(@types/react@19.3.0)(react@19.1.1))':
     dependencies:
       merge-options: 3.0.4
@@ -7667,6 +8162,27 @@ snapshots:
     dependencies:
       nanoid: 3.3.20
 
+  '@rn-primitives/checkbox@1.5.2(@types/react@19.3.0)(react-dom@19.3.1(react@19.1.1))(react-native@0.82.0(@babel/core@7.29.19)(@react-native-community/cli@20.0.0(typescript@5.9.3))(@react-native/metro-config@0.82.0(@babel/core@7.29.19))(@types/react@19.3.0)(react@19.1.1))(react@19.1.1)':
+    dependencies:
+      '@radix-ui/react-checkbox': 1.4.6(@types/react@19.3.0)(react-dom@19.3.1(react@19.1.1))(react@19.1.1)
+      '@rn-primitives/hooks': 1.5.2(react-native@0.82.0(@babel/core@7.29.19)(@react-native-community/cli@20.0.0(typescript@5.9.3))(@react-native/metro-config@0.82.0(@babel/core@7.29.19))(@types/react@19.3.0)(react@19.1.1))(react@19.1.1)
+      '@rn-primitives/slot': 1.5.2(react-native@0.82.0(@babel/core@7.29.19)(@react-native-community/cli@20.0.0(typescript@5.9.3))(@react-native/metro-config@0.82.0(@babel/core@7.29.19))(@types/react@19.3.0)(react@19.1.1))(react@19.1.1)
+      '@rn-primitives/types': 1.5.2(react-native@0.82.0(@babel/core@7.29.19)(@react-native-community/cli@20.0.0(typescript@5.9.3))(@react-native/metro-config@0.82.0(@babel/core@7.29.19))(@types/react@19.3.0)(react@19.1.1))(react@19.1.1)
+      react: 19.1.1
+    optionalDependencies:
+      react-native: 0.82.0(@babel/core@7.29.19)(@react-native-community/cli@20.0.0(typescript@5.9.3))(@react-native/metro-config@0.82.0(@babel/core@7.29.19))(@types/react@19.3.0)(react@19.1.1)
+    transitivePeerDependencies:
+      - '@types/react'
+      - '@types/react-dom'
+      - react-dom
+
+  '@rn-primitives/hooks@1.5.2(react-native@0.82.0(@babel/core@7.29.19)(@react-native-community/cli@20.0.0(typescript@5.9.3))(@react-native/metro-config@0.82.0(@babel/core@7.29.19))(@types/react@19.3.0)(react@19.1.1))(react@19.1.1)':
+    dependencies:
+      '@rn-primitives/types': 1.5.2(react-native@0.82.0(@babel/core@7.29.19)(@react-native-community/cli@20.0.0(typescript@5.9.3))(@react-native/metro-config@0.82.0(@babel/core@7.29.19))(@types/react@19.3.0)(react@19.1.1))(react@19.1.1)
+      react: 19.1.1
+    optionalDependencies:
+      react-native: 0.82.0(@babel/core@7.29.19)(@react-native-community/cli@20.0.0(typescript@5.9.3))(@react-native/metro-config@0.82.0(@babel/core@7.29.19))(@types/react@19.3.0)(react@19.1.1)
+
   '@rn-primitives/portal@1.5.2(@types/react@19.3.0)(react-native@0.82.0(@babel/core@7.29.19)(@react-native-community/cli@20.0.0(typescript@5.9.3))(@react-native/metro-config@0.82.0(@babel/core@7.29.19))(@types/react@19.3.0)(react@19.1.1))(react@19.1.1)(use-sync-external-store@1.7.0(react@19.1.1))':
     dependencies:
       react: 19.1.1
@@ -7679,6 +8195,45 @@ snapshots:
       - use-sync-external-store
 
   '@rn-primitives/slot@1.5.2(react-native@0.82.0(@babel/core@7.29.19)(@react-native-community/cli@20.0.0(typescript@5.9.3))(@react-native/metro-config@0.82.0(@babel/core@7.29.19))(@types/react@19.3.0)(react@19.1.1))(react@19.1.1)':
+    dependencies:
+      react: 19.1.1
+    optionalDependencies:
+      react-native: 0.82.0(@babel/core@7.29.19)(@react-native-community/cli@20.0.0(typescript@5.9.3))(@react-native/metro-config@0.82.0(@babel/core@7.29.19))(@types/react@19.3.0)(react@19.1.1)
+
+  '@rn-primitives/tabs@1.5.2(@types/react@19.3.0)(react-dom@19.3.1(react@19.1.1))(react-native@0.82.0(@babel/core@7.29.19)(@react-native-community/cli@20.0.0(typescript@5.9.3))(@react-native/metro-config@0.82.0(@babel/core@7.29.19))(@types/react@19.3.0)(react@19.1.1))(react@19.1.1)':
+    dependencies:
+      '@radix-ui/react-tabs': 1.2.6(@types/react@19.3.0)(react-dom@19.3.1(react@19.1.1))(react@19.1.1)
+      '@rn-primitives/slot': 1.5.2(react-native@0.82.0(@babel/core@7.29.19)(@react-native-community/cli@20.0.0(typescript@5.9.3))(@react-native/metro-config@0.82.0(@babel/core@7.29.19))(@types/react@19.3.0)(react@19.1.1))(react@19.1.1)
+      '@rn-primitives/types': 1.5.2(react-native@0.82.0(@babel/core@7.29.19)(@react-native-community/cli@20.0.0(typescript@5.9.3))(@react-native/metro-config@0.82.0(@babel/core@7.29.19))(@types/react@19.3.0)(react@19.1.1))(react@19.1.1)
+      react: 19.1.1
+    optionalDependencies:
+      react-native: 0.82.0(@babel/core@7.29.19)(@react-native-community/cli@20.0.0(typescript@5.9.3))(@react-native/metro-config@0.82.0(@babel/core@7.29.19))(@types/react@19.3.0)(react@19.1.1)
+    transitivePeerDependencies:
+      - '@types/react'
+      - '@types/react-dom'
+      - react-dom
+
+  '@rn-primitives/toggle-group@1.5.2(@types/react@19.3.0)(react-dom@19.3.1(react@19.1.1))(react-native@0.82.0(@babel/core@7.29.19)(@react-native-community/cli@20.0.0(typescript@5.9.3))(@react-native/metro-config@0.82.0(@babel/core@7.29.19))(@types/react@19.3.0)(react@19.1.1))(react@19.1.1)':
+    dependencies:
+      '@radix-ui/react-toggle-group': 1.2.6(@types/react@19.3.0)(react-dom@19.3.1(react@19.1.1))(react@19.1.1)
+      '@rn-primitives/slot': 1.5.2(react-native@0.82.0(@babel/core@7.29.19)(@react-native-community/cli@20.0.0(typescript@5.9.3))(@react-native/metro-config@0.82.0(@babel/core@7.29.19))(@types/react@19.3.0)(react@19.1.1))(react@19.1.1)
+      '@rn-primitives/types': 1.5.2(react-native@0.82.0(@babel/core@7.29.19)(@react-native-community/cli@20.0.0(typescript@5.9.3))(@react-native/metro-config@0.82.0(@babel/core@7.29.19))(@types/react@19.3.0)(react@19.1.1))(react@19.1.1)
+      '@rn-primitives/utils': 1.5.2(react-native@0.82.0(@babel/core@7.29.19)(@react-native-community/cli@20.0.0(typescript@5.9.3))(@react-native/metro-config@0.82.0(@babel/core@7.29.19))(@types/react@19.3.0)(react@19.1.1))(react@19.1.1)
+      react: 19.1.1
+    optionalDependencies:
+      react-native: 0.82.0(@babel/core@7.29.19)(@react-native-community/cli@20.0.0(typescript@5.9.3))(@react-native/metro-config@0.82.0(@babel/core@7.29.19))(@types/react@19.3.0)(react@19.1.1)
+    transitivePeerDependencies:
+      - '@types/react'
+      - '@types/react-dom'
+      - react-dom
+
+  '@rn-primitives/types@1.5.2(react-native@0.82.0(@babel/core@7.29.19)(@react-native-community/cli@20.0.0(typescript@5.9.3))(@react-native/metro-config@0.82.0(@babel/core@7.29.19))(@types/react@19.3.0)(react@19.1.1))(react@19.1.1)':
+    dependencies:
+      react: 19.1.1
+    optionalDependencies:
+      react-native: 0.82.0(@babel/core@7.29.19)(@react-native-community/cli@20.0.0(typescript@5.9.3))(@react-native/metro-config@0.82.0(@babel/core@7.29.19))(@types/react@19.3.0)(react@19.1.1)
+
+  '@rn-primitives/utils@1.5.2(react-native@0.82.0(@babel/core@7.29.19)(@react-native-community/cli@20.0.0(typescript@5.9.3))(@react-native/metro-config@0.82.0(@babel/core@7.29.19))(@types/react@19.3.0)(react@19.1.1))(react@19.1.1)':
     dependencies:
       react: 19.1.1
     optionalDependencies:
@@ -10733,6 +11288,11 @@ snapshots:
       - bufferutil
       - utf-8-validate
 
+  react-dom@19.3.1(react@19.1.1):
+    dependencies:
+      react: 19.1.1
+      scheduler: 0.28.0
+
   react-freeze@1.0.4(react@19.1.1):
     dependencies:
       react: 19.1.1
@@ -11032,6 +11592,8 @@ snapshots:
       loose-envify: 1.4.0
 
   scheduler@0.26.0: {}
+
+  scheduler@0.28.0: {}
 
   secure-json-parse@4.1.1: {}
 

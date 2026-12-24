@@ -1,8 +1,9 @@
 import { Text } from 'react-native'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { Dialog } from '../src/components/Dialog'
-import { Option } from '../src/components/Option'
-import { Segmented } from '../src/components/Segmented'
+import { Checkbox } from '../src/components/ui/checkbox'
+import { Option } from '../src/components/ui/option'
+import { Segmented } from '../src/components/ui/segmented'
 
 jest.mock('../src/lib/theme', () => ({ useTheme: () => ({ colors: {} }) }))
 jest.mock('../src/components/Screen', () => ({ useTopInset: () => 0, useBottomInset: () => 0 }))
@@ -35,9 +36,20 @@ test('an option says whether it is chosen, and an action is a button', () => {
 
 test('a segmented control reports the option pressed', () => {
   const change = jest.fn()
-  const root = render(<Segmented value="" onChange={change} items={[{ key: '', label: 'All' }, { key: 'a', label: 'A' }]} />)
-  const [all, a] = pressables(root)
-  expect(all.props.accessibilityState).toEqual({ checked: true })
-  act(() => a.props.onPress())
+  const root = render(<Segmented value="" onChange={change} options={[{ value: '', label: 'All' }, { value: 'a', label: 'A' }]} />)
+  const options = root.findAll((node) => typeof node.type === 'string' && node.props.role === 'radio')
+  expect(options.map((node) => node.props.accessibilityState.checked)).toEqual([true, false])
+  act(() => options[1].props.onClick({}))
   expect(change).toHaveBeenCalledWith('a')
+  act(() => options[0].props.onClick({}))
+  expect(change).toHaveBeenCalledTimes(1) // The chosen one stays chosen.
+})
+
+test('a check box is one control that turns over when pressed', () => {
+  const change = jest.fn()
+  const root = render(<Checkbox checked={false} onChange={change} label="Own folder" />)
+  const boxes = root.findAll((node) => typeof node.type === 'string' && typeof node.props.onClick === 'function')
+  expect(boxes).toHaveLength(1)
+  act(() => boxes[0].props.onClick({}))
+  expect(change).toHaveBeenCalledWith(true)
 })

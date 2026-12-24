@@ -6,7 +6,7 @@ import { useWorkspace } from '../lib/WorkspaceContext'
 import { font } from '../lib/font'
 import { useTheme, type ThemeColors } from '../lib/theme'
 import { Dialog } from './Dialog'
-import { Option } from './Option'
+import { Option } from './ui/option'
 
 /**
  * The current workspace, and the way to switch it, in the top bar of the tabs that follow

@@ -16,12 +16,12 @@ import { font } from '../lib/font'
 import { useTheme, type ThemeColors } from '../lib/theme'
 import { useSession } from '../lib/SessionContext'
 import { loadPreference, savePreference } from '../lib/preferences'
-import { Badge } from '../components/Badge'
+import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
 import { Text } from '../components/ui/text'
 import { Markdown, MONO } from '../components/Markdown'
 import { OptionSheet } from '../components/OptionSheet'
-import { TextField } from '../components/TextField'
+import { TextField } from '../components/ui/text-field'
 import { StartRunSheet } from '../components/StartRunSheet'
 import { TaskStatusBadge, useStatusLabel } from '../components/Status'
 import { AssigneePanel } from '../components/Assignees'
@@ -349,7 +349,7 @@ function LinkRow({ lead, text, tag, onPress, styles, color }: { lead: string; te
     <Pressable style={({ pressed }) => [styles.linkRow, pressed && styles.pressed]} onPress={onPress}>
       <Text style={styles.linkLead}>{lead}</Text>
       <Text style={styles.linkText} numberOfLines={1}>{text}</Text>
-      {tag ? <Badge label={tag} /> : null}
+      {tag ? <Badge>{tag}</Badge> : null}
       <ExternalLink size={12} color={color} />
     </Pressable>
   )

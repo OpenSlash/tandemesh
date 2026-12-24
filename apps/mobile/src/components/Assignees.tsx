@@ -8,7 +8,7 @@ import { useSession } from '../lib/SessionContext'
 import { font } from '../lib/font'
 import { useTheme, type ThemeColors } from '../lib/theme'
 import { useAgentName } from '../lib/useAgentName'
-import { fieldStyle } from './TextField'
+import { fieldStyle } from '../lib/fieldStyle'
 import { OptionSheet } from './OptionSheet'
 import { isLocalTask, useSourceName } from './TaskSource'
 

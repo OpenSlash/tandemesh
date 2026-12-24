@@ -3,10 +3,10 @@ import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native'
 import { useI18n } from '../lib/i18n'
 import { font } from '../lib/font'
 import { useTheme, type ThemeColors } from '../lib/theme'
-import { Badge } from './Badge'
+import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import { Text } from './ui/text'
-import { TextField } from './TextField'
+import { TextField } from './ui/text-field'
 
 interface Props {
   hosts: string[]
@@ -46,7 +46,7 @@ export function HostList({ hosts, current, onPick }: Props) {
           >
             <Text style={styles.url} numberOfLines={1}>{url}</Text>
             {busy === url ? <ActivityIndicator color={colors.muted} size="small" /> : null}
-            {active ? <Badge variant="outline" label={t('connect.current')} /> : null}
+            {active ? <Badge variant="outline">{t('connect.current')}</Badge> : null}
           </Pressable>
         )
       })}

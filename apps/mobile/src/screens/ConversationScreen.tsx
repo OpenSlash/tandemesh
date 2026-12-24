@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
-import { Badge } from '../components/Badge'
+import { Badge } from '../components/ui/badge'
 import { Dialog } from '../components/Dialog'
-import { Option } from '../components/Option'
+import { Option } from '../components/ui/option'
 import { font } from '../lib/font'
 import { useTheme, type ThemeColors } from '../lib/theme'
 import { TandemeshClient, type Conversation } from '../lib/api'
@@ -82,10 +82,9 @@ export function ConversationScreen() {
               detail={[item.runtimeId, item.cwd].filter(Boolean).join(' · ')}
               selected={item.id === conversation.id}
               trailing={
-                <Badge
-                  variant={item.status === 'active' ? 'ok' : 'secondary'}
-                  label={item.status === 'disconnected' ? t('live.statusRecoverable') : item.status === 'active' ? t('live.statusOnline') : item.status}
-                />
+                <Badge variant={item.status === 'active' ? 'ok' : 'secondary'}>
+                  {item.status === 'disconnected' ? t('live.statusRecoverable') : item.status === 'active' ? t('live.statusOnline') : item.status}
+                </Badge>
               }
               onPress={() => void select(item)}
             />

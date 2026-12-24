@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Screen } from '../components/Screen'
 import { TopBar } from '../components/TopBar'
-import { NavTabs } from '../components/NavTabs'
+import { NavTabs } from '../components/ui/nav-tabs'
 import { AgentList, GroupList } from '../components/WorkLists'
 import { useI18n } from '../lib/i18n'
 

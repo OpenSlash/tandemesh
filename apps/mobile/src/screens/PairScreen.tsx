@@ -6,9 +6,9 @@ import { Screen } from '../components/Screen'
 import { Button } from '../components/ui/button'
 import { Icon } from '../components/ui/icon'
 import { Text } from '../components/ui/text'
-import { MetaText, Row, SectionHeader } from '../components/Row'
+import { MetaText, Row, SectionHeader } from '../components/ui/row'
 import { TailnetSetup } from '../components/TailnetSetup'
-import { TextField } from '../components/TextField'
+import { TextField } from '../components/ui/text-field'
 import { useI18n } from '../lib/i18n'
 import { usePairing } from '../lib/PairingContext'
 import { useRouter } from '../lib/RouterContext'
@@ -134,7 +134,7 @@ export function PairManualScreen() {
         autoCorrect={false}
         maxLength={9}
         placeholder="ABCD-EFGH"
-        inputStyle={styles.codeInput}
+        className="text-[22px] font-semibold tabular-nums tracking-[4px]"
         style={styles.field}
       />
       <TextField
@@ -216,5 +216,4 @@ const makeStyles = (c: ThemeColors) =>
     rows: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line },
     footnote: { color: c.faint, fontSize: font.base, lineHeight: 19, marginTop: 20 },
     field: { marginTop: 20 },
-    codeInput: { fontSize: 22, letterSpacing: 4, fontWeight: '600', fontVariant: ['tabular-nums'] },
   })

@@ -14,14 +14,15 @@ import { userFacingError } from '../lib/errors'
 import { useRouter } from '../lib/RouterContext'
 import { Button } from '../components/ui/button'
 import { Text } from '../components/ui/text'
-import { Checkbox } from '../components/Checkbox'
+import { Checkbox } from '../components/ui/checkbox'
 import { Dialog } from '../components/Dialog'
-import { NavTabs } from '../components/NavTabs'
-import { Option } from '../components/Option'
-import { Segmented } from '../components/Segmented'
-import { fieldStyle, TextField } from '../components/TextField'
+import { NavTabs } from '../components/ui/nav-tabs'
+import { Option } from '../components/ui/option'
+import { Segmented } from '../components/ui/segmented'
+import { TextField } from '../components/ui/text-field'
+import { fieldStyle } from '../lib/fieldStyle'
 import { TopBar } from '../components/TopBar'
-import { MetaText, Row, SectionHeader } from '../components/Row'
+import { MetaText, Row, SectionHeader } from '../components/ui/row'
 import { MachineSelect, OsIcon, registryIds, RuntimeIcon, RuntimeSelect, StatusDot } from '../components/HostIcons'
 import { Picker } from '../components/Picker'
 import { terminalStateLabels, terminalTone } from '../components/TerminalRow'
@@ -517,8 +518,8 @@ export function DirectScreen() {
                 onChange={switchKind}
                 disabled={creating}
                 items={[
-                  { key: 'conversation', label: t('live.kindConversation'), icon: (color) => <Plus size={14} color={color} strokeWidth={1.8} /> },
-                  { key: 'terminal', label: t('terminal.title'), icon: (color) => <SquareTerminal size={14} color={color} strokeWidth={1.8} /> },
+                  { key: 'conversation', label: t('live.kindConversation'), icon: Plus },
+                  { key: 'terminal', label: t('terminal.title'), icon: SquareTerminal },
                 ]}
               />
             </View>
@@ -654,8 +655,8 @@ export function DirectScreen() {
                       label={t('live.protocol')}
                       value={selectedMode}
                       onChange={setTransport}
-                      items={(['auto', ...protocols] as const).map((mode) => ({
-                        key: mode,
+                      options={(['auto', ...protocols] as const).map((mode) => ({
+                        value: mode,
                         label: mode === 'auto' ? `${t('live.auto')} · ${protocolName(protocols[0])}` : protocolName(mode),
                       }))}
                     />
