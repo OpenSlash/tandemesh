@@ -56,8 +56,11 @@ type sharedWorkspaces struct {
 }
 
 func newSharedWorkspaces(dataDir string) *sharedWorkspaces {
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.Proxy = directToPrivate(http.ProxyFromEnvironment)
 	return &sharedWorkspaces{dataDir: dataDir, client: &http.Client{
-		Timeout: 20 * time.Second,
+		Timeout:   20 * time.Second,
+		Transport: transport,
 		// A redirect could carry an invitation or a credential to another host.
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}}
@@ -144,6 +147,17 @@ func privateHost(host string) bool {
 	}
 	host = strings.ToLower(strings.TrimSuffix(host, "."))
 	return !strings.Contains(host, ".") || strings.HasSuffix(host, ".ts.net") || strings.HasSuffix(host, ".local")
+}
+
+// directToPrivate skips the proxy for private addresses: it often cannot
+// reach them, and over plain HTTP it would read the invitation.
+func directToPrivate(proxy func(*http.Request) (*url.URL, error)) func(*http.Request) (*url.URL, error) {
+	return func(r *http.Request) (*url.URL, error) {
+		if privateHost(r.URL.Hostname()) {
+			return nil, nil
+		}
+		return proxy(r)
+	}
 }
 
 // ask sends one request to a plane's guest routes.

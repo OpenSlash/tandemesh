@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -30,6 +31,22 @@ func TestParseInvitation(t *testing.T) {
 		plane, secret, err := parseInvitation(link)
 		if (err == nil) != (want != "") || plane != want || (err == nil && secret != "tmi_a") {
 			t.Errorf("%q = %q, %q, %v", link, plane, secret, err)
+		}
+	}
+}
+
+func TestSharedSkipsTheProxyForPrivateAddresses(t *testing.T) {
+	proxy, _ := url.Parse("http://127.0.0.1:7890")
+	pick := directToPrivate(func(*http.Request) (*url.URL, error) { return proxy, nil })
+	for address, proxied := range map[string]bool{
+		"http://box.tail1234.ts.net/": false,
+		"http://100.100.1.2/":         false,
+		"http://192.168.1.4:8080/":    false,
+		"https://plane.example.com/":  true,
+	} {
+		got, err := pick(httptest.NewRequest("GET", address, nil))
+		if err != nil || (got != nil) != proxied {
+			t.Errorf("%s through proxy = %v, %v", address, got != nil, err)
 		}
 	}
 }
