@@ -13,7 +13,9 @@ import { routed } from '../lib/tailnet'
 import { keys, pageAction, terminalEnded, terminalPaste, terminalURL, withModifier, type Modifier } from '../lib/terminal'
 import { terminalPage } from '../lib/terminalDocument'
 import { MIN_CONTRAST, TERMINAL_THEMES } from '../lib/terminalTheme'
+import { font } from '../lib/font'
 import { useTheme, type ThemeColors } from '../lib/theme'
+import { fieldStyle } from './TextField'
 import { TerminalText } from './TerminalText'
 import { DirectChanges } from './DirectChanges'
 import { Button } from './Button'
@@ -406,17 +408,7 @@ const makeStyles = (c: ThemeColors) =>
       borderBottomWidth: StyleSheet.hairlineWidth,
       borderBottomColor: c.line,
     },
-    searchInput: {
-      flex: 1,
-      minHeight: 34,
-      borderRadius: 6,
-      borderWidth: 1,
-      borderColor: c.line2,
-      backgroundColor: c.panel,
-      color: c.fg,
-      fontSize: 13,
-      paddingHorizontal: 10,
-    },
+    searchInput: { ...fieldStyle(c), flex: 1, minHeight: 36, color: c.fg, fontSize: font.base, paddingVertical: 6 },
     keys: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -425,7 +417,7 @@ const makeStyles = (c: ThemeColors) =>
       borderTopWidth: StyleSheet.hairlineWidth,
       borderTopColor: c.line,
     },
-      keyScroll: { flex: 1 },
+    keyScroll: { flex: 1 },
     keyScrollContent: { gap: 6, alignItems: 'center' },
     menu: {
       position: 'absolute',

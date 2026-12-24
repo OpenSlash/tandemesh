@@ -5,8 +5,10 @@ import { TandemeshClient, type Agent, type Group, type Task } from '../lib/api'
 import { userFacingError } from '../lib/errors'
 import { useI18n } from '../lib/i18n'
 import { useSession } from '../lib/SessionContext'
+import { font } from '../lib/font'
 import { useTheme, type ThemeColors } from '../lib/theme'
 import { useAgentName } from '../lib/useAgentName'
+import { fieldStyle } from './TextField'
 import { OptionSheet } from './OptionSheet'
 import { isLocalTask, useSourceName } from './TaskSource'
 
@@ -200,18 +202,7 @@ const styles = StyleSheet.create({
 
 const makeSheetStyles = (c: ThemeColors) =>
   StyleSheet.create({
-    picker: {
-      marginTop: 8,
-      height: 34,
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      paddingHorizontal: 10,
-      borderRadius: 6,
-      borderWidth: 1,
-      borderColor: c.line2,
-      backgroundColor: c.panel2,
-    },
-    pickerText: { color: c.fgSoft, fontSize: 12.5 },
-    pressed: { backgroundColor: c.panel },
+    picker: { ...fieldStyle(c), marginTop: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+    pickerText: { color: c.fgSoft, fontSize: font.base },
+    pressed: { backgroundColor: c.panel2 },
   })

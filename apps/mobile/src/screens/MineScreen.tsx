@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Segmented } from '../components/FilterChips'
+import { NavTabs } from '../components/NavTabs'
 import { Screen } from '../components/Screen'
 import { TopBar } from '../components/TopBar'
 import { AttentionList, InboxList } from '../components/WorkLists'
@@ -17,7 +17,7 @@ export function MineScreen() {
   return (
     <Screen>
       <TopBar title={t('tabs.mine')}>
-        <Segmented
+        <NavTabs
           value={view}
           onChange={setView}
           items={[

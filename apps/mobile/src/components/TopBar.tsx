@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { StyleSheet, Text, View } from 'react-native'
 import { Settings2 } from 'lucide-react-native'
 import { useI18n } from '../lib/i18n'
 import { useRouter } from '../lib/RouterContext'
 import { useTheme } from '../lib/theme'
+import { IconButton } from './Button'
 import { NotificationBell } from './NotificationBell'
 import { WorkspacePicker } from './WorkspaceSwitcher'
 
@@ -51,20 +52,10 @@ export function TopBar({
   )
 }
 
-/** A 36 pt square tap target for a header icon. */
-export function IconButton({ label, onPress, children }: { label: string; onPress: () => void; children: ReactNode }) {
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} hitSlop={6} style={styles.icon} onPress={onPress}>
-      {children}
-    </Pressable>
-  )
-}
-
 const styles = StyleSheet.create({
   container: { borderBottomWidth: StyleSheet.hairlineWidth },
   bar: { flexDirection: 'row', alignItems: 'center', height: 56, paddingLeft: 16, paddingRight: 6 },
   sub: { flexDirection: 'row', height: 40, paddingHorizontal: 16 },
   main: { flex: 1, alignSelf: 'stretch', justifyContent: 'center', minWidth: 0, marginRight: 4 },
   title: { fontSize: 17, fontWeight: '700' },
-  icon: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
 })

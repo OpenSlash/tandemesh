@@ -5,6 +5,7 @@ import { TandemeshClient, type ExternalComment, type Run, type TaskActivityItem 
 import { formatDate, formatTime, useI18n, type TranslationKey } from '../lib/i18n'
 import { useSession } from '../lib/SessionContext'
 import { useTheme, type ThemeColors } from '../lib/theme'
+import { Badge } from './Badge'
 import { Markdown, MONO } from './Markdown'
 import { StatusBadge, useStatusLabel } from './Status'
 import { useSourceName } from './TaskSource'
@@ -160,7 +161,7 @@ function CommentEntry({ comment, me }: { comment: Said; me: string }) {
     <View style={styles.entry}>
       <View style={styles.head}>
         <Text style={styles.author} numberOfLines={1}>{yours ? t('task.commentByYou') : comment.author || '—'}</Text>
-        {comment.provider ? <Text style={styles.chip}>{sourceName(comment.provider)}</Text> : null}
+        {comment.provider ? <Badge label={sourceName(comment.provider)} /> : null}
         <Text style={styles.time}>{dateTime(comment.ts)}</Text>
       </View>
       <View style={styles.said}>
@@ -243,7 +244,7 @@ function RunEntry({ run, me, agentName, groupName, events, startOpen, startedBy,
         <Pressable style={styles.runToggle} onPress={() => setChosen(!open)} accessibilityState={{ expanded: open }}>
           <Chevron size={14} color={colors.muted} />
           <Text style={styles.runAgent} numberOfLines={1}>{agentName(run.agentId) || run.id}</Text>
-          {run.variantLabel ? <Text style={styles.variant}>{run.variantLabel}</Text> : null}
+          {run.variantLabel ? <Badge variant="accent" label={run.variantLabel} /> : null}
           <Text style={styles.time}>{dateTime(run.createdAt)}</Text>
         </Pressable>
         <StatusBadge status={run.status} />
@@ -359,7 +360,6 @@ const makeStyles = (c: ThemeColors) =>
     entry: { paddingHorizontal: 12, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.line },
     head: { flexDirection: 'row', alignItems: 'center', gap: 8 },
     author: { color: c.fgSoft, fontSize: 11, fontWeight: '600', flexShrink: 1 },
-    chip: { color: c.muted, fontSize: 10, backgroundColor: c.panel2, borderRadius: 4, paddingHorizontal: 6, paddingVertical: 1, overflow: 'hidden' },
     time: { color: c.faint, fontSize: 10.5, flexShrink: 1 },
     said: { marginTop: 4 },
     event: { color: c.muted, fontSize: 12, lineHeight: 18 },
@@ -369,7 +369,6 @@ const makeStyles = (c: ThemeColors) =>
     runHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
     runToggle: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 6 },
     runAgent: { color: c.fg, fontSize: 13, fontWeight: '600', flexShrink: 1 },
-    variant: { color: c.accent2, fontSize: 10, backgroundColor: c.panel2, borderRadius: 4, paddingHorizontal: 6, paddingVertical: 1, overflow: 'hidden' },
     runMeta: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginTop: 4, paddingLeft: 20 },
     diff: { flexDirection: 'row', alignItems: 'center', gap: 4 },
     diffText: { color: c.muted, fontSize: 10.5 },
