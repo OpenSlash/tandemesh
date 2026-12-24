@@ -1,7 +1,6 @@
 import { useRef } from 'react'
-import { Animated, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native'
-import { font } from '../lib/font'
-import { useTheme, type ThemeColors } from '../lib/theme'
+import { Animated, PanResponder, Pressable, Text, View } from 'react-native'
+import { useTheme } from '../lib/theme'
 
 export type SwipeAction = {
   label: string
@@ -13,7 +12,6 @@ const ACTION_WIDTH = 132
 
 export function SwipeRow({ children, actions }: { children: React.ReactNode; actions: SwipeAction[] }) {
   const { colors } = useTheme()
-  const styles = makeStyles(colors)
   const translateX = useRef(new Animated.Value(0)).current
   const opened = useRef(false)
 
@@ -44,40 +42,24 @@ export function SwipeRow({ children, actions }: { children: React.ReactNode; act
   ).current
 
   return (
-    <View style={styles.wrap}>
-      <View style={styles.actions}>
+    <View className="overflow-hidden bg-bg">
+      <View className="absolute top-0 bottom-0 right-0 flex-row" style={{ width: ACTION_WIDTH }}>
         {actions.map((action) => (
           <Pressable
             key={action.label}
-            style={[styles.action, { backgroundColor: action.color }]}
+            className="flex-1 items-center justify-center" style={{ backgroundColor: action.color }}
             onPress={() => {
               snap(false)
               action.onPress()
             }}
           >
-            <Text style={styles.actionText}>{action.label}</Text>
+            <Text className="text-[#fff] text-sm font-semibold">{action.label}</Text>
           </Pressable>
         ))}
       </View>
-      <Animated.View style={[styles.front, { transform: [{ translateX }] }]} {...pan.panHandlers}>
+      <Animated.View style={{ backgroundColor: colors.bg, transform: [{ translateX }] }} {...pan.panHandlers}>
         {children}
       </Animated.View>
     </View>
   )
 }
-
-const makeStyles = (c: ThemeColors) =>
-  StyleSheet.create({
-    wrap: { overflow: 'hidden', backgroundColor: c.bg },
-    actions: {
-      position: 'absolute',
-      top: 0,
-      bottom: 0,
-      right: 0,
-      width: ACTION_WIDTH,
-      flexDirection: 'row',
-    },
-    action: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-    actionText: { color: '#fff', fontSize: font.sm, fontWeight: '600' },
-    front: { backgroundColor: c.bg },
-  })

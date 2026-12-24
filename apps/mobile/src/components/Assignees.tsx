@@ -1,16 +1,16 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
 import { Bot, ChevronDown, UsersRound } from 'lucide-react-native'
 import { TandemeshClient, type Agent, type Group, type Task } from '../lib/api'
 import { userFacingError } from '../lib/errors'
 import { useI18n } from '../lib/i18n'
 import { useSession } from '../lib/SessionContext'
-import { font } from '../lib/font'
-import { useTheme, type ThemeColors } from '../lib/theme'
+import { useTheme } from '../lib/theme'
 import { useAgentName } from '../lib/useAgentName'
-import { fieldStyle } from '../lib/fieldStyle'
+import { field } from './ui/input'
 import { OptionSheet } from './ui/option-sheet'
 import { isLocalTask, useSourceName } from './TaskSource'
+import { cn } from '../lib/utils'
 
 // Each person keeps one color wherever they show, picked from their name, as on
 // the web. Solid mid tones read on the light and the dark theme alike.
@@ -34,13 +34,9 @@ function PersonFace({ name, member, mine }: { name: string; member?: boolean; mi
   return (
     <View style={mine ? [styles.mineRing, { borderColor: colors.accent2 }] : undefined}>
       <View
-        style={[
-          styles.face,
-          { borderRadius: FACE / 2 },
-          member ? { borderWidth: 2, borderColor: color } : { backgroundColor: color },
-        ]}
+        className="items-center justify-center" style={[styles.face, { borderRadius: FACE / 2 }, member ? { borderWidth: 2, borderColor: color } : { backgroundColor: color }]}
       >
-        <Text style={[styles.letter, { color: member ? color : '#fff' }]}>{Array.from(name)[0]?.toUpperCase() ?? '?'}</Text>
+        <Text className="text-xs font-bold" style={{ color: member ? color : '#fff' }}>{Array.from(name)[0]?.toUpperCase() ?? '?'}</Text>
       </View>
     </View>
   )
@@ -52,7 +48,7 @@ function WorkerFace({ group }: { group?: boolean }) {
   const { colors } = useTheme()
   const Icon = group ? UsersRound : Bot
   return (
-    <View style={[styles.face, { borderRadius: 5, backgroundColor: colors.fg }]}>
+    <View className="items-center justify-center rounded-[5px] bg-fg" style={styles.face}>
       <Icon size={13} color={colors.bg} />
     </View>
   )
@@ -86,7 +82,7 @@ export function Assignees({ task, me = '', groupName = (id) => id }: { task: Tas
   const faces = useFaces(task, me, groupName)
   if (faces.length === 0) return null
   return (
-    <View style={styles.faces} accessibilityLabel={faces.map((face) => face.label).join(', ')}>
+    <View className="flex-row items-center gap-1" accessibilityLabel={faces.map((face) => face.label).join(', ')}>
       {faces.map((face) => (
         <View key={face.key}>{face.node}</View>
       ))}
@@ -108,7 +104,6 @@ export function AssigneePanel({ task, me, agents, groups, onChanged }: {
 }) {
   const { t } = useI18n()
   const { colors } = useTheme()
-  const sheet = useMemo(() => makeSheetStyles(colors), [colors])
   const { host, token } = useSession()
   const [client] = useState(() => new TandemeshClient(host, token))
   const sourceName = useSourceName()
@@ -142,14 +137,14 @@ export function AssigneePanel({ task, me, agents, groups, onChanged }: {
   return (
     <View>
       {faces.length === 0 ? (
-        <Text style={[styles.none, { color: colors.faint }]}>{t('tasks.unassigned')}</Text>
+        <Text className="text-sm text-dim">{t('tasks.unassigned')}</Text>
       ) : (
         faces.map((face) => (
-          <View key={face.key} style={styles.faceRow}>
+          <View key={face.key} className="flex-row items-center py-[3px] gap-2">
             {face.node}
-            <Text style={[styles.faceLabel, { color: colors.fg }]} numberOfLines={1}>{face.label}</Text>
+            <Text className="shrink text-base text-fg" numberOfLines={1}>{face.label}</Text>
             {face.key === 'person' && !local ? (
-              <Text style={[styles.faceSource, { color: colors.faint }]} numberOfLines={1}>{sourceName(task.provider)}</Text>
+              <Text className="text-xs text-dim" numberOfLines={1}>{sourceName(task.provider)}</Text>
             ) : null}
           </View>
         ))
@@ -157,12 +152,12 @@ export function AssigneePanel({ task, me, agents, groups, onChanged }: {
       <Pressable
         onPress={() => setOpen(true)}
         disabled={busy}
-        style={({ pressed }) => [sheet.picker, pressed && sheet.pressed]}
+        className={cn(field, 'mt-2 flex-row items-center justify-between active:bg-panel2')}
       >
-        <Text style={sheet.pickerText}>{busy ? t('common.loading') : t('tasks.assignTo')}</Text>
+        <Text className="text-fg-soft text-base">{busy ? t('common.loading') : t('tasks.assignTo')}</Text>
         {busy ? <ActivityIndicator size="small" color={colors.muted} /> : <ChevronDown size={14} color={colors.muted} />}
       </Pressable>
-      {error ? <Text style={[styles.error, { color: colors.err }]}>{error}</Text> : null}
+      {error ? <Text className="mt-1.5 text-xs text-err">{error}</Text> : null}
       {open ? (
         <OptionSheet
           title={t('tasks.assignTo')}
@@ -189,20 +184,6 @@ export function AssigneePanel({ task, me, agents, groups, onChanged }: {
 }
 
 const styles = StyleSheet.create({
-  faces: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  face: { width: FACE, height: FACE, alignItems: 'center', justifyContent: 'center' },
+  face: { width: FACE, height: FACE },
   mineRing: { borderWidth: 2, borderRadius: FACE, padding: 1 },
-  letter: { fontSize: font.xs, fontWeight: '700' },
-  faceRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 3 },
-  faceLabel: { flexShrink: 1, fontSize: font.base },
-  faceSource: { fontSize: font.xs },
-  none: { fontSize: font.sm },
-  error: { fontSize: font.xs, marginTop: 6 },
 })
-
-const makeSheetStyles = (c: ThemeColors) =>
-  StyleSheet.create({
-    picker: { ...fieldStyle(c), marginTop: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-    pickerText: { color: c.fgSoft, fontSize: font.base },
-    pressed: { backgroundColor: c.panel2 },
-  })

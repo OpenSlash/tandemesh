@@ -7,8 +7,6 @@ import { userFacingError } from '../lib/errors'
 import { useI18n } from '../lib/i18n'
 import { SessionContext } from '../lib/SessionContext'
 import { withHost, type MobileSession } from '../lib/session'
-import { font } from '../lib/font'
-import { useTheme, type ThemeColors } from '../lib/theme'
 import { WorkspaceContext } from '../lib/WorkspaceContext'
 import { HostList } from './HostList'
 import { BrandLoader } from './BrandLoader'
@@ -197,7 +195,7 @@ export function ConnectionGate({ session, onSessionChange, onSignOut, children }
     <ConnectionContext.Provider value={connection}>
       <SessionContext.Provider value={sessionValue}>
         <WorkspaceContext.Provider value={workspaceValue}>
-          <View style={styles.fill}>
+          <View className="flex-1">
             {children}
           </View>
           {offline || resuming ? <Reconnecting /> : null}
@@ -209,14 +207,12 @@ export function ConnectionGate({ session, onSessionChange, onSignOut, children }
 
 function Connecting({ host }: { host: string }) {
   const { t } = useI18n()
-  const { colors } = useTheme()
-  const themed = useMemo(() => makeStyles(colors), [colors])
   return (
     <Screen>
-      <View style={themed.center}>
+      <View className="flex-1 items-center justify-center p-6 gap-2.5">
         <BrandLoader />
-        <Text style={[themed.body, themed.connecting]}>{t('connect.connecting')}</Text>
-        <Text style={themed.muted}>{host}</Text>
+        <Text className="text-fg-soft text-base leading-[20px] mt-[18px]">{t('connect.connecting')}</Text>
+        <Text className="text-muted text-sm">{host}</Text>
       </View>
     </Screen>
   )
@@ -232,16 +228,14 @@ interface FailedProps {
 
 function Failed({ error, session, onRetry, onPick, onSignOut }: FailedProps) {
   const { t } = useI18n()
-  const { colors } = useTheme()
-  const themed = useMemo(() => makeStyles(colors), [colors])
   const unauthorized = isUnauthorized(error)
   return (
     <Screen>
-      <ScrollView contentContainerStyle={themed.content} keyboardShouldPersistTaps="handled">
-        <Text style={themed.title}>{t(unauthorized ? 'connect.unauthorizedTitle' : 'connect.offlineTitle')}</Text>
-        <Text style={themed.body}>{unauthorized ? t('connect.unauthorizedBody') : userFacingError(error, t)}</Text>
+      <ScrollView contentContainerClassName="grow justify-center p-6 gap-3.5" keyboardShouldPersistTaps="handled">
+        <Text className="text-fg text-[22px] font-semibold">{t(unauthorized ? 'connect.unauthorizedTitle' : 'connect.offlineTitle')}</Text>
+        <Text className="text-fg-soft text-base leading-[20px]">{unauthorized ? t('connect.unauthorizedBody') : userFacingError(error, t)}</Text>
         <Button variant={unauthorized ? 'secondary' : 'primary'} onPress={onRetry}><Text>{t('common.retry')}</Text></Button>
-        <View style={themed.card}>
+        <View className="rounded-xl border border-line p-3.5 bg-panel">
           <HostList hosts={session.hosts} onPick={onPick} />
         </View>
         <Button variant={unauthorized ? 'primary' : 'secondary'} onPress={onSignOut}><Text>{t('connect.repair')}</Text></Button>
@@ -252,13 +246,11 @@ function Failed({ error, session, onRetry, onPick, onSignOut }: FailedProps) {
 
 function NoWorkspaces({ onRetry, onSignOut }: { onRetry: () => void; onSignOut: () => void }) {
   const { t } = useI18n()
-  const { colors } = useTheme()
-  const themed = useMemo(() => makeStyles(colors), [colors])
   return (
     <Screen>
-      <View style={themed.content}>
-        <Text style={themed.title}>{t('connect.emptyTitle')}</Text>
-        <Text style={themed.body}>{t('connect.emptyBody')}</Text>
+      <View className="grow justify-center p-6 gap-3.5">
+        <Text className="text-fg text-[22px] font-semibold">{t('connect.emptyTitle')}</Text>
+        <Text className="text-fg-soft text-base leading-[20px]">{t('connect.emptyBody')}</Text>
         <Button variant="primary" onPress={onRetry}><Text>{t('common.retry')}</Text></Button>
         <Button onPress={onSignOut}><Text>{t('connect.repair')}</Text></Button>
       </View>
@@ -270,30 +262,10 @@ function NoWorkspaces({ onRetry, onSignOut }: { onRetry: () => void; onSignOut: 
 // nobody acts on a screen whose data may be stale. Touches stop here.
 function Reconnecting() {
   const { t } = useI18n()
-  const { colors } = useTheme()
-  const themed = useMemo(() => makeStyles(colors), [colors])
   return (
-    <View style={[styles.overlay, themed.overlay]} accessibilityViewIsModal>
+    <View className="items-center justify-center bg-bg" style={StyleSheet.absoluteFill} accessibilityViewIsModal>
       <BrandLoader />
-      <Text style={[themed.body, themed.connecting]}>{t('connect.reconnecting')}</Text>
+      <Text className="text-fg-soft text-base leading-[20px] mt-[18px]">{t('connect.reconnecting')}</Text>
     </View>
   )
 }
-
-const styles = StyleSheet.create({
-  fill: { flex: 1 },
-  overlay: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
-})
-
-const makeStyles = (c: ThemeColors) =>
-  StyleSheet.create({
-    center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10, padding: 24 },
-    content: { flexGrow: 1, justifyContent: 'center', padding: 24, gap: 14 },
-    title: { color: c.fg, fontSize: 22, fontWeight: '600' },
-    body: { color: c.fgSoft, fontSize: font.base, lineHeight: 20 },
-    connecting: { marginTop: 18 },
-    // Opaque: the loader's cover around the fin is painted in this colour.
-    overlay: { backgroundColor: c.bg },
-    muted: { color: c.muted, fontSize: font.sm },
-    card: { borderRadius: 12, borderWidth: 1, borderColor: c.line, backgroundColor: c.panel, padding: 14 },
-  })

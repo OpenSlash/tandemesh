@@ -1,14 +1,14 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native'
 import { MetaText, Row } from '../components/ui/row'
-import { font } from '../lib/font'
-import { useTheme, type ThemeColors } from '../lib/theme'
+import { useTheme } from '../lib/theme'
 import { TandemeshClient } from '../lib/api'
 import { useI18n, type TranslationKey } from '../lib/i18n'
 import { useSession } from '../lib/SessionContext'
 import { useWorkspace } from '../lib/WorkspaceContext'
 import { userFacingError } from '../lib/errors'
 import { useBadges } from '../lib/useBadges'
+import { cn } from '../lib/utils'
 
 interface Notification {
   id: string
@@ -26,7 +26,6 @@ export function NotificationsScreen() {
   const { host, token } = useSession()
   const { t } = useI18n()
   const { colors } = useTheme()
-  const styles = useMemo(() => makeStyles(colors), [colors])
 
   const { workspace } = useWorkspace()
   const { refresh: refreshBadges } = useBadges()
@@ -82,14 +81,14 @@ export function NotificationsScreen() {
   }
 
   return (
-    <View style={styles.screen}>
+    <View className="flex-1 bg-bg">
       {loading ? (
-        <View style={styles.center}>
+        <View className="flex-1 items-center justify-center p-6">
           <ActivityIndicator color={colors.muted} />
         </View>
       ) : error ? (
-        <View style={styles.center}>
-          <Text style={styles.error}>{error}</Text>
+        <View className="flex-1 items-center justify-center p-6">
+          <Text className="mt-1.5 text-err text-sm">{error}</Text>
         </View>
       ) : (
         <FlatList
@@ -98,15 +97,15 @@ export function NotificationsScreen() {
           contentContainerStyle={styles.list}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={colors.muted} />}
           ListEmptyComponent={
-            <View style={styles.center}>
-              <Text style={styles.empty}>{t('notifications.empty')}</Text>
+            <View className="flex-1 items-center justify-center p-6">
+              <Text className="text-muted text-base">{t('notifications.empty')}</Text>
             </View>
           }
           renderItem={({ item }) => (
             <Row
               title={WORDED.has(item.type) ? t(`notice.${item.type}` as TranslationKey, { subject: item.title }) : item.title}
               dim={Boolean(item.readAt)}
-              leading={<View style={[styles.dot, !item.readAt && styles.unread]} />}
+              leading={<View className={cn('rounded-[3px] w-1.5 h-1.5', !item.readAt && 'bg-fg')} />}
               meta={item.body ? <MetaText>{item.body}</MetaText> : undefined}
               onPress={() => void markRead(item.id)}
             />
@@ -117,12 +116,4 @@ export function NotificationsScreen() {
   )
 }
 
-const makeStyles = (c: ThemeColors) => StyleSheet.create({
-  screen: { flex: 1, backgroundColor: c.bg },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
-  error: { color: c.err, fontSize: font.sm, marginTop: 6 },
-  empty: { color: c.muted, fontSize: font.base },
-  list: { paddingBottom: 32 },
-  dot: { width: 6, height: 6, borderRadius: 3 },
-  unread: { backgroundColor: c.fg },
-})
+const styles = StyleSheet.create({ list: { paddingBottom: 32 } })

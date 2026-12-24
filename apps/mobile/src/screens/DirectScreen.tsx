@@ -1,8 +1,7 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, Alert, FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native'
 import { Screen } from '../components/Screen'
-import { font } from '../lib/font'
-import { useTheme, type ThemeColors } from '../lib/theme'
+import { useTheme } from '../lib/theme'
 import { TandemeshClient, type Conversation, type DirectTransport, type DirectoryListing, type HistoryEntry, type LiveHost, type Machine, type RuntimeCatalogEntry, type TerminalSession, type WorkState } from '../lib/api'
 import { directRuntimes, directSelection, matchingHistory } from '../lib/direct'
 import { ChevronRight, CornerLeftUp, Folder, SquareTerminal, Plus, RotateCcw } from 'lucide-react-native'
@@ -20,7 +19,7 @@ import { NavTabs } from '../components/ui/nav-tabs'
 import { Option } from '../components/ui/option'
 import { Segmented } from '../components/ui/segmented'
 import { TextField } from '../components/ui/text-field'
-import { fieldStyle } from '../lib/fieldStyle'
+import { field } from '../components/ui/input'
 import { TopBar } from '../components/TopBar'
 import { MetaText, Row, SectionHeader } from '../components/ui/row'
 import { MachineSelect, OsIcon, registryIds, RuntimeIcon, RuntimeSelect, StatusDot } from '../components/HostIcons'
@@ -29,6 +28,7 @@ import { terminalStateLabels, terminalTone } from '../components/TerminalRow'
 import { TerminalSupport } from '../lib/TerminalSupport'
 import { canOpenTerminal, terminalEnded } from '../lib/terminal'
 import { terminalCLIs, terminalSummary } from '../lib/terminalList'
+import { cn } from '../lib/utils'
 
 type CreateKind = 'conversation' | 'terminal'
 
@@ -48,7 +48,6 @@ export function DirectScreen() {
   const { t } = useI18n()
   const router = useRouter()
   const { colors } = useTheme()
-  const styles = useMemo(() => makeStyles(colors), [colors])
   const [client] = useState(() => new TandemeshClient(host, token))
   const [conversations, setConversations] = useState<Conversation[]>([])
   const [hosts, setHosts] = useState<Machine[]>([])
@@ -365,13 +364,13 @@ export function DirectScreen() {
           </Button>
         }
       >
-        <View style={styles.titleWrap}>
-          <Text style={styles.title}>{t('tabs.direct')}</Text>
+        <View className="flex-1 justify-center">
+          <Text className="text-fg text-lg font-bold">{t('tabs.direct')}</Text>
         </View>
       </TopBar>
 
       {loading ? (
-        <View style={styles.center}>
+        <View className="flex-1 items-center justify-center p-6">
           <ActivityIndicator color={colors.muted} />
         </View>
       ) : (
@@ -397,7 +396,7 @@ export function DirectScreen() {
                   trailing={<StatusDot tone={machine?.status === 'online' ? 'ok' : 'off'} />}
                 >
                   <OsIcon labels={machine?.labels} size={12} />
-                  <Text style={styles.groupTitle} numberOfLines={1}>
+                  <Text className="shrink text-muted text-xs font-semibold tracking-[0.6px] uppercase" numberOfLines={1}>
                     {machine?.name ?? (groupMachineId === '-' ? t('live.hostLabel') : groupMachineId)}
                   </Text>
                 </SectionHeader>
@@ -500,8 +499,8 @@ export function DirectScreen() {
             )
           }}
           ListEmptyComponent={
-            <View style={styles.center}>
-              <Text style={styles.empty}>{error || t('live.none')}</Text>
+            <View className="flex-1 items-center justify-center p-6">
+              <Text className="text-muted text-base text-center">{error || t('live.none')}</Text>
             </View>
           }
         />
@@ -512,7 +511,7 @@ export function DirectScreen() {
           title={kind === 'terminal' ? t('terminal.create') : t('live.newTitle')}
           onClose={() => setCreateOpen(false)}
           header={supportsTerminal ? (
-            <View style={styles.tabs}>
+            <View className="h-10 border-b border-b-line mb-3">
               <NavTabs<CreateKind>
                 value={kind}
                 onChange={switchKind}
@@ -557,25 +556,28 @@ export function DirectScreen() {
                   {historyItems.map((entry) => (
                     <Option key={`${entry.agent}-${entry.id}`} label={entry.title} detail={`${entry.agent} · ${entry.cwd}`} onPress={() => void resumeHistory(entry)} />
                   ))}
-                  {!historyLoading && historyItems.length === 0 ? <Text style={[styles.warn, styles.beside]}>{t('live.noHistory')}</Text> : null}
+                  {!historyLoading && historyItems.length === 0 ? <Text className="text-muted text-xs px-4">{t('live.noHistory')}</Text> : null}
                 </Dialog>
               ) : null}
               {folderOpen ? (
                 <Dialog title={t('live.chooseFolder')} flush onClose={() => setFolderOpen(false)}
                   header={
                     // Where the list is, with the way up beside it, as a file dialog shows it.
-                    <View style={styles.pathBar}>
+                    <View className={cn(field, 'mb-2 flex-row items-center gap-2 bg-panel2 pl-0')}>
                       <Pressable
                         accessibilityRole="button"
                         accessibilityLabel={t('live.parentFolder')}
                         disabled={!folder?.parent || folderLoading}
                         hitSlop={6}
-                        style={[styles.pathUp, (!folder?.parent || folderLoading) && styles.disabled]}
+                        className={cn(
+                          'self-stretch justify-center px-2.5 border-r border-r-line2',
+                          (!folder?.parent || folderLoading) && 'opacity-50',
+                        )}
                         onPress={() => folder?.parent && void openFolder(folder.parent)}
                       >
                         <CornerLeftUp size={15} color={colors.fgSoft} strokeWidth={1.8} />
                       </Pressable>
-                      <Text style={styles.pathText} numberOfLines={1} ellipsizeMode="head">
+                      <Text className="flex-1 text-fg text-sm" numberOfLines={1} ellipsizeMode="head">
                         {folder?.path || t('live.selectFolder')}
                       </Text>
                       {folderLoading ? <ActivityIndicator size="small" color={colors.muted} /> : null}
@@ -602,7 +604,7 @@ export function DirectScreen() {
                       key={entry.path}
                       accessibilityRole="button"
                       accessibilityHint={t('live.useFolder')}
-                      style={({ pressed }) => [styles.folderRow, pressed && styles.folderRowPressed]}
+                      className="flex-row items-center px-4 gap-2.5 min-h-11 border-b-hairline border-b-line active:bg-panel2"
                       onPress={() => void openFolder(entry.path)}
                       // A long press takes the folder without opening it.
                       onLongPress={() => {
@@ -611,32 +613,32 @@ export function DirectScreen() {
                       }}
                     >
                       <Folder size={15} color={colors.muted} strokeWidth={1.8} />
-                      <Text style={styles.folderName} numberOfLines={1}>{entry.name}</Text>
+                      <Text className="shrink text-fg text-base" numberOfLines={1}>{entry.name}</Text>
                       {!folder?.path && entry.path !== entry.name ? (
-                        <Text style={styles.folderHint} numberOfLines={1} ellipsizeMode="head">{entry.path}</Text>
+                        <Text className="flex-1 text-muted text-xs text-right" numberOfLines={1} ellipsizeMode="head">{entry.path}</Text>
                       ) : null}
-                      <ChevronRight size={14} color={colors.faint} style={styles.folderChevron} />
+                      <View className="ml-auto"><ChevronRight size={14} color={colors.faint} /></View>
                     </Pressable>
                   ))}
                   {!folderLoading && folder?.path && folder.entries.length === 0 ? (
-                    <Text style={styles.folderEmpty}>{t('live.noSubfolders')}</Text>
+                    <Text className="py-4 text-muted text-sm text-center">{t('live.noSubfolders')}</Text>
                   ) : null}
                 </Dialog>
               ) : null}
             </>
           }
         >
-          <View style={styles.form}>
-            <Text style={styles.sectionLabel}>{t('live.hostLabel')}</Text>
+          <View className="gap-2">
+            <Text className="mt-1 text-muted text-sm">{t('live.hostLabel')}</Text>
             {machines.length === 0 ? (
-              <Text style={styles.warn}>{t('live.noHost')}</Text>
+              <Text className="text-muted text-xs">{t('live.noHost')}</Text>
             ) : (
               <MachineSelect machines={machines} value={machineId} label={t('live.hostLabel')}
                 onChange={(value) => selectMachine(machines.find((machine) => machine.id === value))} />
             )}
             {kind === 'conversation' ? (
               <>
-                <Text style={styles.sectionLabel}>{t('live.runtimeLabel')}</Text>
+                <Text className="mt-1 text-muted text-sm">{t('live.runtimeLabel')}</Text>
                 <RuntimeSelect
                   runtimes={runtimeOptions.map((runtime) => ({
                     id: runtime.id, name: runtime.name, registryId: runtime.registryId, hint: runtime.version,
@@ -650,7 +652,7 @@ export function DirectScreen() {
                 />
                 {protocols.length > 0 && (
                   <>
-                    <Text style={styles.sectionLabel}>{t('live.protocol')}</Text>
+                    <Text className="mt-1 text-muted text-sm">{t('live.protocol')}</Text>
                     <Segmented
                       label={t('live.protocol')}
                       value={selectedMode}
@@ -661,7 +663,7 @@ export function DirectScreen() {
                       }))}
                     />
                     {resolved === 'acp' && (
-                      <Text style={styles.agentMeta}>{t(selectedRuntime?.loadSession == null
+                      <Text className="mt-0.5 text-muted text-xs">{t(selectedRuntime?.loadSession == null
                         ? 'live.resumeUnknown' : selectedRuntime.loadSession ? 'live.resumable' : 'live.notResumable')}</Text>
                     )}
                   </>
@@ -670,7 +672,7 @@ export function DirectScreen() {
               </>
             ) : programs.length > 0 || terminalCLI ? (
               <>
-                <Text style={styles.sectionLabel}>{t('live.terminalProgram')}</Text>
+                <Text className="mt-1 text-muted text-sm">{t('live.terminalProgram')}</Text>
                 <Picker
                   value={terminalCLI}
                   label={t('live.terminalProgram')}
@@ -685,10 +687,10 @@ export function DirectScreen() {
                 />
               </>
             ) : null}
-            <Pressable style={[styles.folderButton, !selectedMachine && styles.disabled]} disabled={!selectedMachine}
+            <Pressable className={cn(field, 'flex-row items-center gap-2', !selectedMachine && 'opacity-50')} disabled={!selectedMachine}
               onPress={() => void openFolder(cwd)}>
               <Folder size={14} color={colors.muted} strokeWidth={1.8} />
-              <Text style={[styles.folderPath, !cwd && styles.placeholder]} numberOfLines={1}>
+              <Text className={cn('shrink text-fg text-base', !cwd && 'text-muted')} numberOfLines={1}>
                 {cwd || t('live.chooseFolder')}
               </Text>
             </Pressable>
@@ -697,14 +699,14 @@ export function DirectScreen() {
                 <Checkbox checked={isolated} onChange={setIsolated} disabled={creating} label={t('live.worktree')} detail={t('live.worktreeHint')} />
                 {canImport && !isolated && (
                   <Pressable
-                    style={[styles.historyButton, !cwd.trim() && styles.disabled]}
+                    className={cn(field, 'flex-row items-center gap-2.5 py-2', !cwd.trim() && 'opacity-50')}
                     disabled={!cwd.trim()}
                     onPress={() => setHistoryOpen(true)}
                   >
                     <RotateCcw size={14} color={colors.muted} strokeWidth={1.8} />
-                    <View style={styles.fill}>
-                      <Text style={styles.agentName}>{t('live.resumeHistory')}</Text>
-                      <Text style={styles.agentMeta} numberOfLines={1}>
+                    <View className="flex-1">
+                      <Text className="text-fg text-base">{t('live.resumeHistory')}</Text>
+                      <Text className="mt-0.5 text-muted text-xs" numberOfLines={1}>
                         {cwd ? t('live.resumeHistoryHint') : t('live.selectFolderFirst')}
                       </Text>
                     </View>
@@ -719,43 +721,4 @@ export function DirectScreen() {
   )
 }
 
-const makeStyles = (c: ThemeColors) =>
-  StyleSheet.create({
-    fill: { flex: 1 },
-    titleWrap: { flex: 1, justifyContent: 'center' },
-    title: { color: c.fg, fontSize: font.lg, fontWeight: '700' },
-    center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
-    empty: { color: c.muted, fontSize: font.base, textAlign: 'center' },
-    list: { paddingBottom: 120 },
-    groupTitle: { flexShrink: 1, color: c.muted, fontSize: font.xs, fontWeight: '600', letterSpacing: 0.6, textTransform: 'uppercase' },
-    form: { gap: 8 },
-    beside: { paddingHorizontal: 16 },
-    historyButton: { ...fieldStyle(c), flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 },
-    sectionLabel: { color: c.muted, fontSize: font.sm, marginTop: 4 },
-    tabs: { height: 40, borderBottomWidth: 1, borderBottomColor: c.line, marginBottom: 12 },
-    agentName: { color: c.fg, fontSize: font.base },
-    agentMeta: { color: c.muted, fontSize: font.xs, marginTop: 2 },
-    warn: { color: c.muted, fontSize: font.xs },
-    disabled: { opacity: 0.5 },
-    folderButton: { ...fieldStyle(c), flexDirection: 'row', alignItems: 'center', gap: 8 },
-    folderPath: { flexShrink: 1, color: c.fg, fontSize: font.base },
-    placeholder: { color: c.muted },
-    pathBar: { ...fieldStyle(c), flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 0, marginBottom: 8, backgroundColor: c.panel2 },
-    pathUp: { alignSelf: 'stretch', justifyContent: 'center', paddingHorizontal: 10, borderRightWidth: 1, borderRightColor: c.line2 },
-    pathText: { flex: 1, color: c.fg, fontSize: font.sm },
-    // Flat rows divided by hairlines, as the desktop's folder list.
-    folderRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 10,
-      minHeight: 44,
-      paddingHorizontal: 16,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: c.line,
-    },
-    folderRowPressed: { backgroundColor: c.panel2 },
-    folderChevron: { marginLeft: 'auto' },
-    folderName: { flexShrink: 1, color: c.fg, fontSize: font.base },
-    folderHint: { flex: 1, color: c.muted, fontSize: font.xs, textAlign: 'right' },
-    folderEmpty: { color: c.muted, fontSize: font.sm, textAlign: 'center', paddingVertical: 16 },
-  })
+const styles = StyleSheet.create({ list: { paddingBottom: 120 } })

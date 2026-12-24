@@ -4,17 +4,10 @@ import { acpIcon } from './acpIcon'
 import { mergeActivity } from '../lib/directActivity'
 import { useAwakeRequest, useAwakeSettings } from '../lib/KeepAwake'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import {
-  Alert,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  View,
-} from 'react-native'
+import { Alert, Pressable, ScrollView, View } from 'react-native'
 import { Modal } from './Modal'
 import { Info, List, X } from 'lucide-react-native'
-import { font } from '../lib/font'
-import { useTheme, type ThemeColors } from '../lib/theme'
+import { useTheme } from '../lib/theme'
 import { useI18n, type TranslationKey } from '../lib/i18n'
 import { useAgentName } from '../lib/useAgentName'
 import { isNetworkError, userFacingError } from '../lib/errors'
@@ -172,7 +165,6 @@ export function LiveSessionPanel({
   const agentName = useAgentName()
   const { colors } = useTheme()
   const { host, token: planeToken } = useSession()
-  const styles = useMemo(() => makeStyles(colors), [colors])
   // A full-screen Modal starts under the status bar; the header clears it.
   const top = useTopInset()
   // A resumed conversation can keep its live host but still needs a new socket.
@@ -678,18 +670,18 @@ export function LiveSessionPanel({
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
       {/* The composer rides up with the keyboard instead of hiding behind it. */}
-      <KeyboardSpace style={styles.root}>
-        <View style={[styles.header, { paddingTop: top + 10 }]}>
+      <KeyboardSpace className="flex-1 bg-bg">
+        <View className="flex-row items-center px-3 pt-[18px] pb-3 border-b border-b-line gap-1.5" style={{ paddingTop: top + 10 }}>
           {onOpenSessions ? (
             <Button variant="ghost" size="icon" accessibilityLabel={t('live.switchConversation')} onPress={onOpenSessions}>
               <List color={colors.muted} size={20} />
             </Button>
           ) : null}
-          <View style={styles.fill}>
-            <Text style={styles.title} numberOfLines={1}>{conversation?.title ?? t('live.title')}</Text>
-            <View style={styles.subtitleRow}>
+          <View className="flex-1">
+            <Text className="text-fg text-xl font-semibold" numberOfLines={1}>{conversation?.title ?? t('live.title')}</Text>
+            <View className="flex-row items-center gap-1.5 mt-[3px]">
               <StatusDot tone={!connected ? 'off' : permission ? 'warn' : working ? 'busy' : 'ok'} />
-              <Text style={[styles.subtitle, styles.statusLabel]} numberOfLines={1}>
+              <Text className="text-xs text-fg-soft font-semibold" numberOfLines={1}>
                 {!connected
                   ? t('live.statusOffline')
                   : permission
@@ -698,7 +690,7 @@ export function LiveSessionPanel({
                       ? t('live.activityWorking')
                       : t('live.statusOnline')}
               </Text>
-              <Text style={[styles.subtitle, styles.fill]} numberOfLines={1}>
+              <Text className="text-muted text-xs flex-1" numberOfLines={1}>
                 {[conversation?.runtimeId ?? 'agent', conversation?.cwd?.split(/[\\/]/).filter(Boolean).pop()].filter(Boolean).join(' · ')}
               </Text>
             </View>
@@ -719,8 +711,8 @@ export function LiveSessionPanel({
           header={
             <>
               {messages.length === 0 && readonlyMessages.length > 0 && (
-                <View style={styles.readonlyBanner}>
-                  <Text style={styles.readonlyBannerText}>
+                <View className="rounded-md px-2.5 py-[7px] mb-2.5 bg-panel2">
+                  <Text className="text-muted text-xs text-center">
                     {nativeOwner === 'terminal' ? t('live.terminalReadOnly') : t('live.nativeReadOnly')}
                   </Text>
                 </View>
@@ -729,7 +721,7 @@ export function LiveSessionPanel({
                 <Button
                   size="sm"
                   onPress={() => void openNativeProcesses()}
-                  style={styles.nativeTakeoverButton}
+                  className="self-start mb-2.5"
                 >
                   <Text>{t('live.nativeTakeover')}</Text>
                 </Button>
@@ -741,8 +733,8 @@ export function LiveSessionPanel({
         />
 
         {typingOwner ? (
-          <View style={styles.typingBar}>
-            <Text style={styles.typingText}>
+          <View className="px-4 py-[5px]">
+            <Text className="text-muted text-xs italic">
               {typingOwner === 'terminal'
                 ? t('live.terminalTyping')
                 : typingOwner === 'web'
@@ -753,8 +745,8 @@ export function LiveSessionPanel({
         ) : null}
 
         {connected && shared.ready && !controller && (
-          <View style={styles.leaseBar}>
-            <Text style={styles.leaseText}>
+          <View className="flex-row items-center rounded-lg border border-line2 p-2 mx-3 gap-2 mb-1.5 bg-panel2">
+            <Text className="flex-1 text-muted text-xs">
               {leaseOwner === 'terminal'
                 ? t('live.terminalControls')
                 : leaseOwner === 'web'
@@ -772,8 +764,8 @@ export function LiveSessionPanel({
         )}
 
         {conversationId && !connected && (
-        <View style={styles.reconnectBar}>
-          <Text style={styles.reconnectText}>{t('live.disconnected')}</Text>
+        <View className="flex-row items-center px-3.5 py-[9px] gap-2.5 border-t border-t-line bg-panel2">
+          <Text className="flex-1 text-muted text-xs">{t('live.disconnected')}</Text>
           <Button
             variant="primary"
             size="sm"
@@ -786,24 +778,24 @@ export function LiveSessionPanel({
       )}
 
       {suggestions.length > 0 && (
-        <ScrollView style={styles.suggestions} keyboardShouldPersistTaps="handled">
+        <ScrollView className="py-1 border-t border-t-line max-h-[210px] bg-panel2" keyboardShouldPersistTaps="handled">
           {suggestions.map((value) => (
-            <Pressable key={value} style={styles.suggestionRow} onPress={() => applyCompletion(value)}>
-              <Text style={styles.suggestionText}>{value}</Text>
+            <Pressable key={value} className="px-4 py-2" onPress={() => applyCompletion(value)}>
+              <Text className="text-fg text-sm">{value}</Text>
             </Pressable>
           ))}
         </ScrollView>
       )}
 
-      {shared.notice && <Text style={styles.suggestionText}>{t(shared.notice)}</Text>}
+      {shared.notice && <Text className="text-fg text-sm">{t(shared.notice)}</Text>}
       {!!shared.items?.length && (
-        <ScrollView style={{ maxHeight: 120, flexGrow: 0 }} keyboardShouldPersistTaps="handled">
+        <ScrollView className="grow-0 max-h-[120px]" keyboardShouldPersistTaps="handled">
           {shared.items.map(item => (
-            <View key={item.id} style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12 }}>
-              <Text style={[styles.suggestionText, { flex: 1 }]} numberOfLines={2}>{t(labels[item.state])} · {item.text}</Text>
+            <View key={item.id} className="flex-row items-center px-3">
+              <Text className="text-fg text-sm flex-1" numberOfLines={2}>{t(labels[item.state])} · {item.text}</Text>
               {connected && controller && item.state !== 'sending' && item.state !== 'running' && (
-                <Pressable accessibilityRole="button" style={{ padding: 12 }} onPress={() => shared.remove(socket.current, item)}>
-                  <Text style={{ color: colors.info }}>{t(item.state === 'queued' ? 'common.cancel' : 'live.qSkip')}</Text>
+                <Pressable accessibilityRole="button" className="p-3" onPress={() => shared.remove(socket.current, item)}>
+                  <Text className="text-info">{t(item.state === 'queued' ? 'common.cancel' : 'live.qSkip')}</Text>
                 </Pressable>
               )}
             </View>
@@ -820,7 +812,7 @@ export function LiveSessionPanel({
         toolbar={
           // Each chip shows what is in effect; a setting the session does not report has no
           // chip: an ACP agent offers its models but no permission or sandbox mode.
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipScroll}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="items-center gap-1.5">
             {currentModel || runtimeModels.length > 0 ? (
               <ComposerChip label={modelLabel(currentModel)} onPress={() => { if (connected && controller) setPicker('model') }} accessibilityLabel={t('live.model')} />
             ) : null}
@@ -842,19 +834,19 @@ export function LiveSessionPanel({
       {changesOpen && conversationId && <DirectChanges key={conversationId} source="conversations" id={conversationId} onClose={() => setChangesOpen(false)} />}
       {detailOpen ? (
         <Dialog title={t('live.details')} placement="bottom" onClose={() => setDetailOpen(false)}>
-          <Text style={styles.detailRow}>{t('live.detail.runtime')} · {conversation?.runtimeId ?? '—'}</Text>
-          <Text style={styles.detailRow}>{t('live.detail.agent')} · {agentName(conversation?.agentId) || '—'}</Text>
-          <Text style={styles.detailRow}>{t('live.detail.cwd')} · {conversation?.cwd ?? '—'}</Text>
-          <Text style={styles.detailRow}>{t('live.detail.status')} · {connected ? t('live.connected') : t('live.disconnected')}</Text>
-          <Text style={styles.detailRow}>{t('live.detail.model')} · {modelLabel(currentModel)}</Text>
-          {permissionMode ? <Text style={styles.detailRow}>{t('live.permissionMode')} · {modeLabel('permission', permissionMode)}</Text> : null}
-          {sandboxMode ? <Text style={styles.detailRow}>{t('live.sandboxMode')} · {modeLabel('sandbox', sandboxMode)}</Text> : null}
+          <Text className="text-muted text-sm leading-[20px]">{t('live.detail.runtime')} · {conversation?.runtimeId ?? '—'}</Text>
+          <Text className="text-muted text-sm leading-[20px]">{t('live.detail.agent')} · {agentName(conversation?.agentId) || '—'}</Text>
+          <Text className="text-muted text-sm leading-[20px]">{t('live.detail.cwd')} · {conversation?.cwd ?? '—'}</Text>
+          <Text className="text-muted text-sm leading-[20px]">{t('live.detail.status')} · {connected ? t('live.connected') : t('live.disconnected')}</Text>
+          <Text className="text-muted text-sm leading-[20px]">{t('live.detail.model')} · {modelLabel(currentModel)}</Text>
+          {permissionMode ? <Text className="text-muted text-sm leading-[20px]">{t('live.permissionMode')} · {modeLabel('permission', permissionMode)}</Text> : null}
+          {sandboxMode ? <Text className="text-muted text-sm leading-[20px]">{t('live.sandboxMode')} · {modeLabel('sandbox', sandboxMode)}</Text> : null}
         </Dialog>
       ) : null}
 
       {selectedACP ? (
         <Dialog title={acpName(selectedACP)} placement="bottom" flush onClose={() => setSelectedACP(null)}>
-          {selectedACP.description ? <Text style={[styles.detailRow, styles.beside]}>{selectedACP.description}</Text> : null}
+          {selectedACP.description ? <Text className="text-muted text-sm leading-[20px] px-4">{selectedACP.description}</Text> : null}
           {selectedACP.options.map((choice) => (
             <Option
               key={choice.id}
@@ -878,7 +870,7 @@ export function LiveSessionPanel({
           flush
           onClose={() => setPicker(null)}
         >
-          {choices(picker).length === 0 ? <Text style={[styles.detailRow, styles.beside]}>{t('live.noModels')}</Text> : null}
+          {choices(picker).length === 0 ? <Text className="text-muted text-sm leading-[20px] px-4">{t('live.noModels')}</Text> : null}
           {choices(picker).map((value) => {
             const active = value === (picker === 'model' ? currentModel : picker === 'permission' ? permissionMode : sandboxMode)
             return (
@@ -909,7 +901,7 @@ export function LiveSessionPanel({
 
       {nativeOpen ? (
         <Dialog title={t('live.nativeTakeover')} placement="bottom" flush onClose={() => setNativeOpen(false)}>
-          {nativeLoading ? <Text style={[styles.detailRow, styles.beside]}>{t('live.nativeScanning')}</Text> : null}
+          {nativeLoading ? <Text className="text-muted text-sm leading-[20px] px-4">{t('live.nativeScanning')}</Text> : null}
           {nativeProcesses.map((process) => (
             <Option
               key={process.pid}
@@ -920,7 +912,7 @@ export function LiveSessionPanel({
             />
           ))}
           {!nativeLoading && nativeProcesses.length === 0 ? (
-            <Text style={[styles.detailRow, styles.beside]}>{t('live.noNativeProcess')}</Text>
+            <Text className="text-muted text-sm leading-[20px] px-4">{t('live.noNativeProcess')}</Text>
           ) : null}
         </Dialog>
       ) : null}
@@ -928,64 +920,3 @@ export function LiveSessionPanel({
     </Modal>
   )
 }
-
-const makeStyles = (c: ThemeColors) =>
-  StyleSheet.create({
-    root: { flex: 1, backgroundColor: c.bg },
-    fill: { flex: 1 },
-    header: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      paddingHorizontal: 12,
-      paddingTop: 18,
-      paddingBottom: 12,
-      borderBottomWidth: 1,
-      borderBottomColor: c.line,
-      gap: 6,
-    },
-    title: { color: c.fg, fontSize: font.xl, fontWeight: '600' },
-    subtitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 3 },
-    subtitle: { color: c.muted, fontSize: font.xs },
-    statusLabel: { color: c.fgSoft, fontWeight: '600' },
-    leaseBar: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 8,
-      marginHorizontal: 12,
-      marginBottom: 6,
-      borderRadius: 8,
-      borderWidth: 1,
-      borderColor: c.line2,
-      backgroundColor: c.panel2,
-      padding: 8,
-    },
-    leaseText: { color: c.muted, fontSize: font.xs, flex: 1 },
-    typingBar: { paddingHorizontal: 16, paddingVertical: 5 },
-    typingText: { color: c.muted, fontSize: font.xs, fontStyle: 'italic' },
-    readonlyBanner: { borderRadius: 6, backgroundColor: c.panel2, paddingHorizontal: 10, paddingVertical: 7, marginBottom: 10 },
-    readonlyBannerText: { color: c.muted, fontSize: font.xs, textAlign: 'center' },
-    nativeTakeoverButton: { alignSelf: 'flex-start', marginBottom: 10 },
-    reconnectBar: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 10,
-      borderTopWidth: 1,
-      borderTopColor: c.line,
-      backgroundColor: c.panel2,
-      paddingHorizontal: 14,
-      paddingVertical: 9,
-    },
-    reconnectText: { flex: 1, color: c.muted, fontSize: font.xs },
-    suggestions: {
-      borderTopWidth: 1,
-      borderTopColor: c.line,
-      backgroundColor: c.panel2,
-      paddingVertical: 4,
-      maxHeight: 210,
-    },
-    suggestionRow: { paddingHorizontal: 16, paddingVertical: 8 },
-    suggestionText: { color: c.fg, fontSize: font.sm },
-    detailRow: { color: c.muted, fontSize: font.sm, lineHeight: 20 },
-    beside: { paddingHorizontal: 16 },
-    chipScroll: { gap: 6, alignItems: 'center' },
-  })

@@ -1,5 +1,7 @@
 jest.mock('react-native', () => ({ NativeModules: {} }))
 jest.mock('../src/lib/preferences', () => ({ loadPreference: async () => null, savePreference: async () => {} }))
+// NativeWind's needs the real React Native.
+jest.mock('nativewind/jsx-runtime', () => jest.requireActual('react/jsx-runtime'))
 
 import { matchLanguage, translate } from '../src/lib/i18n'
 

@@ -1,6 +1,6 @@
-// NativeWind drops style functions, which some screens still use for their pressed looks,
-// so only the files that need class names get it. Reanimated renders some of those views.
-const NATIVEWIND = /[\\/]src[\\/]components[\\/]ui[\\/]|[\\/]@rn-primitives[\\/]|react-native-reanimated[\\/]/;
+// Only our own code and what renders its class names; other packages keep React's own JSX.
+// NativeWind drops `style` functions: write a pressed look as `active:` classes.
+const NATIVEWIND = /[\\/]mobile[\\/]src[\\/]|[\\/]@rn-primitives[\\/]|react-native-reanimated[\\/]/;
 const worklets = require.resolve('react-native-worklets/plugin');
 
 module.exports = {

@@ -11,7 +11,6 @@ import { useRouter } from '../lib/RouterContext'
 import { useSession } from '../lib/SessionContext'
 import { loadPreference, savePreference } from '../lib/preferences'
 import { terminalGroups } from '../lib/terminalList'
-import { font } from '../lib/font'
 import { useTheme } from '../lib/theme'
 import { useWorkspace } from '../lib/WorkspaceContext'
 import { terminalKeyInset, useLayout } from '../lib/layout'
@@ -100,18 +99,17 @@ export function TerminalScreen({ focused }: { focused: boolean }) {
   }
 
   return (
-    <View style={{ flex: 1, paddingBottom: bottom, backgroundColor: colors.bg }}>
-      {error ? <Text style={{ color: colors.err, padding: 12 }}>{error}</Text> : null}
+    <View className="flex-1 bg-bg" style={{ paddingBottom: bottom }}>
+      {error ? <Text className="p-3 text-err">{error}</Text> : null}
       {opened ? (
-        <View style={{ flex: 1, flexDirection: 'row' }}>
+        <View className="flex-1 flex-row">
           {wide && sidebar && (
-            <ScrollView style={{ width: 216, flexGrow: 0, borderRightWidth: 1, borderRightColor: colors.line }}
-              contentContainerStyle={{ gap: 2, padding: 8 }} keyboardShouldPersistTaps="always"
+            <ScrollView className="grow-0 w-[216px] border-r border-r-line"
+              contentContainerClassName="p-2 gap-0.5" keyboardShouldPersistTaps="always"
               refreshControl={<RefreshControl refreshing={false} onRefresh={() => setReload((n) => n + 1)} />}>
               {groups.map((group) => (
-                <View key={group.id} style={{ gap: 2 }}>
-                  <Text numberOfLines={1} style={{ color: colors.muted, fontSize: font.xs, fontWeight: '600', letterSpacing: 0.6,
-                    textTransform: 'uppercase', paddingHorizontal: 8, paddingTop: 10, paddingBottom: 4 }}>{group.name}</Text>
+                <View key={group.id} className="gap-0.5">
+                  <Text numberOfLines={1} className="px-2 pt-2.5 pb-1 text-muted text-xs font-semibold tracking-[0.6px] uppercase">{group.name}</Text>
                   {group.rows.map((session) => (
                     <TerminalRow key={session.id} session={session} selected={opened.terminal.id === session.id}
                       onOpen={() => {
@@ -130,9 +128,9 @@ export function TerminalScreen({ focused }: { focused: boolean }) {
             onClose={() => void close()} onReopen={() => void reopen(opened.terminal)} />
         </View>
       ) : busy ? (
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color={colors.muted} /></View>
+        <View className="flex-1 items-center justify-center"><ActivityIndicator color={colors.muted} /></View>
       ) : (
-        <View style={{ padding: 14 }}><Button onPress={() => setAttempt((v) => v + 1)}><Text>{t('terminal.reconnect')}</Text></Button></View>
+        <View className="p-3.5"><Button onPress={() => setAttempt((v) => v + 1)}><Text>{t('terminal.reconnect')}</Text></Button></View>
       )}
     </View>
   )

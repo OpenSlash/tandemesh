@@ -1,4 +1,4 @@
-import { ActivityIndicator, StyleSheet, View } from 'react-native'
+import { ActivityIndicator, View } from 'react-native'
 import {
   AArrowDown, AArrowUp, Coffee, Command, Copy, GitCompare, Hand, PanelLeft, Power, RefreshCw, RotateCcw, Search,
 } from 'lucide-react-native'
@@ -22,22 +22,17 @@ export function TerminalHeaderActions({ header }: { header: TerminalHeaderState 
   // Holding the keyboard shows as a filled button, as a toggle that is on.
   const on = primary?.kind === 'release'
   return (
-    <View style={styles.row}>
+    <View className="flex-row items-center gap-2">
       {header.connecting ? <ActivityIndicator size="small" color={colors.muted} /> : null}
       {primary && Primary ? (
-        <View style={styles.circle}>
+        <View className="rounded-full overflow-hidden">
           <ToolButton label={primary.label} active={on} onPress={header.onPrimary}
             icon={<Primary size={18} color={on ? colors.bg : colors.fgSoft} strokeWidth={1.8} />} />
         </View>
       ) : null}
-      <View style={styles.circle}>
+      <View className="rounded-full overflow-hidden">
         <ToolButton label={header.menuLabel} onPress={header.onMenu} icon={<Command size={18} color={colors.fgSoft} strokeWidth={1.8} />} />
       </View>
     </View>
   )
 }
-
-const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  circle: { borderRadius: 999, overflow: 'hidden' },
-})

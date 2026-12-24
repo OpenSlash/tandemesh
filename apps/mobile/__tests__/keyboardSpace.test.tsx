@@ -20,7 +20,7 @@ afterEach(() => jest.restoreAllMocks())
 function render() {
   let tree!: renderer.ReactTestRenderer
   act(() => {
-    tree = renderer.create(<KeyboardSpace style={{ flex: 1 }} />)
+    tree = renderer.create(<KeyboardSpace className="flex-1" />)
   })
   const view = tree.root.findByType(View)
   view.instance.measureInWindow = (done: (...at: number[]) => void) => done(0, frame.y, 375, frame.height)

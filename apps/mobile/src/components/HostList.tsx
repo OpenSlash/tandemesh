@@ -1,12 +1,12 @@
-import { useMemo, useState } from 'react'
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native'
+import { useState } from 'react'
+import { ActivityIndicator, Pressable, View } from 'react-native'
 import { useI18n } from '../lib/i18n'
-import { font } from '../lib/font'
-import { useTheme, type ThemeColors } from '../lib/theme'
+import { useTheme } from '../lib/theme'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import { Text } from './ui/text'
 import { TextField } from './ui/text-field'
+import { cn } from '../lib/utils'
 
 interface Props {
   hosts: string[]
@@ -18,7 +18,6 @@ interface Props {
 export function HostList({ hosts, current, onPick }: Props) {
   const { t } = useI18n()
   const { colors } = useTheme()
-  const styles = useMemo(() => makeStyles(colors), [colors])
   const [busy, setBusy] = useState('')
   const [draft, setDraft] = useState('')
   const [error, setError] = useState('')
@@ -34,23 +33,26 @@ export function HostList({ hosts, current, onPick }: Props) {
 
   return (
     <View>
-      <Text style={styles.label}>{t('connect.addresses')}</Text>
+      <Text className="mb-1.5 text-muted text-xs uppercase tracking-[1px]">{t('connect.addresses')}</Text>
       {hosts.map((url) => {
         const active = url === current
         return (
           <Pressable
             key={url}
-            style={[styles.row, active && styles.rowActive]}
+            className={cn(
+              'flex-row items-center rounded-lg border border-line px-3 py-2.5 gap-2 mb-1.5',
+              active && 'border-line2 bg-panel2',
+            )}
             disabled={active || Boolean(busy)}
             onPress={() => void pick(url)}
           >
-            <Text style={styles.url} numberOfLines={1}>{url}</Text>
+            <Text className="flex-1 text-fg text-base" numberOfLines={1}>{url}</Text>
             {busy === url ? <ActivityIndicator color={colors.muted} size="small" /> : null}
             {active ? <Badge variant="outline">{t('connect.current')}</Badge> : null}
           </Pressable>
         )
       })}
-      <View style={styles.addRow}>
+      <View className="flex-row gap-2 mt-0.5">
         <TextField
           value={draft}
           onChangeText={setDraft}
@@ -58,7 +60,7 @@ export function HostList({ hosts, current, onPick }: Props) {
           autoCorrect={false}
           keyboardType="url"
           placeholder="http://192.168.1.10:8080"
-          style={styles.input}
+          containerClassName="flex-1"
         />
         <Button
           variant="primary"
@@ -69,28 +71,7 @@ export function HostList({ hosts, current, onPick }: Props) {
           <Text>{t('connect.add')}</Text>
         </Button>
       </View>
-      {error ? <Text style={styles.error}>{error}</Text> : null}
+      {error ? <Text className="mt-1.5 text-err text-sm">{error}</Text> : null}
     </View>
   )
 }
-
-const makeStyles = (c: ThemeColors) =>
-  StyleSheet.create({
-    label: { color: c.muted, fontSize: font.xs, textTransform: 'uppercase', letterSpacing: 1, marginBottom: 6 },
-    row: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 8,
-      borderRadius: 8,
-      borderWidth: 1,
-      borderColor: c.line,
-      paddingHorizontal: 12,
-      paddingVertical: 10,
-      marginBottom: 6,
-    },
-    rowActive: { borderColor: c.line2, backgroundColor: c.panel2 },
-    url: { flex: 1, color: c.fg, fontSize: font.base },
-    addRow: { flexDirection: 'row', gap: 8, marginTop: 2 },
-    input: { flex: 1 },
-    error: { color: c.err, fontSize: font.sm, marginTop: 6 },
-  })

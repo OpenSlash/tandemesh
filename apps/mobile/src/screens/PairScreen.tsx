@@ -1,5 +1,5 @@
-import { useEffect, useMemo, type ReactNode } from 'react'
-import { ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native'
+import { useEffect, type ReactNode } from 'react'
+import { ScrollView, View } from 'react-native'
 import { ChevronRight, Keyboard, Network, ScanLine } from 'lucide-react-native'
 import { KeyboardSpace } from '../components/KeyboardSpace'
 import { Screen } from '../components/Screen'
@@ -13,17 +13,17 @@ import { useI18n } from '../lib/i18n'
 import { usePairing } from '../lib/PairingContext'
 import { useRouter } from '../lib/RouterContext'
 import { tailnetAvailable } from '../lib/tailnet'
-import { font } from '../lib/font'
-import { useTheme, type ThemeColors } from '../lib/theme'
+import { useTheme } from '../lib/theme'
+import { cn } from '../lib/utils'
 
 // The pairing flow's pages. Their state is in lib/PairingContext; the stack around them
 // (native on iOS and Android, navigation/useStack on HarmonyOS) draws their headers.
 
 /** Scrolls above the keyboard, with the page's horizontal padding. */
-function Page({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+function Page({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <KeyboardSpace style={layout.flex}>
-      <ScrollView contentContainerStyle={[layout.content, style]} keyboardShouldPersistTaps="handled">
+    <KeyboardSpace className="flex-1">
+      <ScrollView contentContainerClassName={cn('grow pb-8 pt-5', className)} keyboardShouldPersistTaps="handled">
         {children}
       </ScrollView>
     </KeyboardSpace>
@@ -34,7 +34,6 @@ function Page({ children, style }: { children: ReactNode; style?: StyleProp<View
 export function PairStartScreen() {
   const { t } = useI18n()
   const { colors } = useTheme()
-  const styles = useMemo(() => makeStyles(colors), [colors])
   const router = useRouter()
   const { busy, error, scanError, fromLink, openScanner } = usePairing()
 
@@ -48,19 +47,19 @@ export function PairStartScreen() {
   const chevron = <ChevronRight size={18} color={colors.faint} />
   return (
     <Screen>
-      <Page style={layout.centered}>
-        <View style={layout.inset}>
-          <Text style={styles.brand}>Tandemesh</Text>
-          <Text style={styles.title}>{t('pair.title')}</Text>
-          <Text style={styles.lead}>{t('pair.hint')}</Text>
+      <Page className="justify-center">
+        <View className="px-4">
+          <Text className="text-muted text-sm font-semibold tracking-[2px] uppercase">Tandemesh</Text>
+          <Text className="mt-2.5 text-fg text-[28px] font-bold">{t('pair.title')}</Text>
+          <Text className="mt-2 text-muted text-base leading-[22px]">{t('pair.hint')}</Text>
 
-          <View style={styles.steps}>
+          <View className="mt-7 gap-3.5">
             {[t('pair.step1'), t('pair.step2'), t('pair.step3')].map((text, index) => (
-              <View key={text} style={styles.stepRow}>
-                <View style={styles.stepNumber}>
-                  <Text style={styles.stepNumberText}>{index + 1}</Text>
+              <View key={text} className="flex-row items-start gap-3">
+                <View className="items-center justify-center rounded-xl border border-line2 w-6 h-6">
+                  <Text className="text-fg-soft text-sm font-bold">{index + 1}</Text>
                 </View>
-                <Text style={styles.stepText}>{text}</Text>
+                <Text className="flex-1 pt-[1px] text-fg-soft text-base leading-[22px]">{text}</Text>
               </View>
             ))}
           </View>
@@ -69,18 +68,18 @@ export function PairStartScreen() {
             variant="primary"
             loading={busy}
             onPress={openScanner}
-            style={styles.primary}
+            className="mt-7 h-12"
           >
             {busy ? null : <Icon as={ScanLine} size={18} />}
             <Text>{busy ? t('pair.pairing') : t('pair.scan')}</Text>
           </Button>
-          {scanError ? <Text style={styles.error}>{scanError}</Text> : null}
-          {error && !busy ? <Text style={styles.error}>{error}</Text> : null}
+          {scanError ? <Text className="mt-2.5 text-err text-base leading-[18px]">{scanError}</Text> : null}
+          {error && !busy ? <Text className="mt-2.5 text-err text-base leading-[18px]">{error}</Text> : null}
         </View>
 
-        <View style={styles.options}>
+        <View className="mt-7">
           <SectionHeader>{t('pair.otherWays')}</SectionHeader>
-          <View style={styles.rows}>
+          <View className="border-t-hairline border-t-line">
             <Row
               leading={<Keyboard size={17} color={colors.fgSoft} strokeWidth={1.8} />}
               title={t('pair.manual')}
@@ -100,7 +99,7 @@ export function PairStartScreen() {
           </View>
         </View>
 
-        <Text style={[styles.footnote, layout.inset]}>{t('pair.network')}</Text>
+        <Text className="mt-5 text-dim text-base leading-[19px] px-4">{t('pair.network')}</Text>
       </Page>
     </Screen>
   )
@@ -109,11 +108,9 @@ export function PairStartScreen() {
 /** The address and code typed in, for when the camera cannot scan. */
 export function PairManualScreen() {
   const { t } = useI18n()
-  const { colors } = useTheme()
-  const styles = useMemo(() => makeStyles(colors), [colors])
   const { host, code, deviceName, busy, error, ready, setHost, setCode, setDeviceName, pair } = usePairing()
   return (
-    <Page style={layout.inset}>
+    <Page className="px-4">
       <TextField
         label={t('pair.host')}
         hint={t('pair.hostHint')}
@@ -123,7 +120,7 @@ export function PairManualScreen() {
         autoCorrect={false}
         keyboardType="url"
         placeholder="http://192.168.1.10:8080"
-        style={styles.field}
+        containerClassName="mt-5"
       />
       <TextField
         label={t('pair.code')}
@@ -135,7 +132,7 @@ export function PairManualScreen() {
         maxLength={9}
         placeholder="ABCD-EFGH"
         className="text-[22px] font-semibold tabular-nums tracking-[4px]"
-        style={styles.field}
+        containerClassName="mt-5"
       />
       <TextField
         label={t('pair.device')}
@@ -143,18 +140,18 @@ export function PairManualScreen() {
         value={deviceName}
         onChangeText={setDeviceName}
         returnKeyType="done"
-        style={styles.field}
+        containerClassName="mt-5"
       />
       <Button
         variant="primary"
         loading={busy}
         disabled={!ready}
         onPress={pair}
-        style={styles.primary}
+        className="mt-7 h-12"
       >
         <Text>{busy ? t('pair.pairing') : t('pair.action')}</Text>
       </Button>
-      {error && !busy ? <Text style={styles.error}>{error}</Text> : null}
+      {error && !busy ? <Text className="mt-2.5 text-err text-base leading-[18px]">{error}</Text> : null}
     </Page>
   )
 }
@@ -162,58 +159,23 @@ export function PairManualScreen() {
 /** Joins the tailnet first, for a plane only reachable there, then scans from here. */
 export function PairTailnetScreen() {
   const { t } = useI18n()
-  const { colors } = useTheme()
-  const styles = useMemo(() => makeStyles(colors), [colors])
   const { busy, scanError, openScanner } = usePairing()
   return (
-    <Page style={layout.inset}>
-      <TailnetSetup style={styles.field} />
-      <Text style={styles.footnote}>{t('pair.tailnetThen')}</Text>
+    <Page className="px-4">
+      <TailnetSetup className="mt-5" />
+      <Text className="mt-5 text-dim text-base leading-[19px]">{t('pair.tailnetThen')}</Text>
       <Button
         loading={busy}
         onPress={openScanner}
-        style={styles.secondary}
+        className="mt-5 h-[46px]"
       >
         {busy ? null : <Icon as={ScanLine} size={18} />}
         <Text>{busy ? t('pair.pairing') : t('pair.scan')}</Text>
       </Button>
-      {scanError ? <Text style={styles.error}>{scanError}</Text> : null}
+      {scanError ? <Text className="mt-2.5 text-err text-base leading-[18px]">{scanError}</Text> : null}
     </Page>
   )
 }
 
 // Rows and section headers run edge to edge with 16 pt insets (components/Row); the
 // rest of the page lines up with them.
-const layout = StyleSheet.create({
-  flex: { flex: 1 },
-  content: { flexGrow: 1, paddingTop: 20, paddingBottom: 32 },
-  centered: { justifyContent: 'center' },
-  inset: { paddingHorizontal: 16 },
-})
-
-const makeStyles = (c: ThemeColors) =>
-  StyleSheet.create({
-    brand: { color: c.muted, fontSize: font.sm, fontWeight: '600', letterSpacing: 2, textTransform: 'uppercase' },
-    title: { color: c.fg, fontSize: 28, fontWeight: '700', marginTop: 10 },
-    lead: { color: c.muted, fontSize: font.base, lineHeight: 22, marginTop: 8 },
-    steps: { marginTop: 28, gap: 14 },
-    stepRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
-    stepNumber: {
-      width: 24,
-      height: 24,
-      borderRadius: 12,
-      borderWidth: 1,
-      borderColor: c.line2,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    stepNumberText: { color: c.fgSoft, fontSize: font.sm, fontWeight: '700' },
-    stepText: { flex: 1, color: c.fgSoft, fontSize: font.base, lineHeight: 22, paddingTop: 1 },
-    primary: { marginTop: 28, height: 48 },
-    secondary: { marginTop: 20, height: 46 },
-    error: { color: c.err, fontSize: font.base, lineHeight: 18, marginTop: 10 },
-    options: { marginTop: 28 },
-    rows: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line },
-    footnote: { color: c.faint, fontSize: font.base, lineHeight: 19, marginTop: 20 },
-    field: { marginTop: 20 },
-  })

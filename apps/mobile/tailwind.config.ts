@@ -1,5 +1,6 @@
 import type { Config } from 'tailwindcss'
 import plugin from 'tailwindcss/plugin'
+import { platformSelect } from 'nativewind/theme'
 import { font } from './src/lib/font'
 import { dark, light, type ThemeColors } from './src/lib/palette'
 
@@ -18,6 +19,7 @@ export default {
   theme: {
     fontSize: Object.fromEntries(Object.entries(font).map(([name, size]) => [name, `${size}px`])),
     extend: {
+      fontFamily: { mono: platformSelect({ ios: 'Menlo', default: 'monospace' }) },
       colors: Object.fromEntries(names.map((name) => [token(name), `rgb(var(--${token(name)}) / <alpha-value>)`])),
     },
   },

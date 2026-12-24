@@ -1,12 +1,10 @@
-import { useMemo, useState } from 'react'
-import { Alert, StyleSheet, View } from 'react-native'
+import { useState } from 'react'
+import { Alert, View } from 'react-native'
 import { TandemeshClient } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { useRouter } from '../lib/RouterContext'
 import { useSession } from '../lib/SessionContext'
 import { useWorkspace } from '../lib/WorkspaceContext'
-import { font } from '../lib/font'
-import { useTheme, type ThemeColors } from '../lib/theme'
 import { userFacingError } from '../lib/errors'
 import { Button } from '../components/ui/button'
 import { Text } from '../components/ui/text'
@@ -18,8 +16,6 @@ export function AgentSessionsScreen() {
   const { params, navigate } = useRouter()
   const { host, token } = useSession()
   const { workspace } = useWorkspace()
-  const { colors } = useTheme()
-  const styles = useMemo(() => makeStyles(colors), [colors])
   const [client] = useState(() => new TandemeshClient(host, token))
   const [creating, setCreating] = useState(false)
   const id = params?.id ?? ''
@@ -38,27 +34,12 @@ export function AgentSessionsScreen() {
   }
 
   return (
-    <View style={styles.screen}>
-      <View style={styles.header}>
-        <Text style={styles.title} numberOfLines={1}>{name}</Text>
+    <View className="flex-1 bg-bg">
+      <View className="flex-row items-center px-5 py-3 gap-3 border-b-hairline border-b-line">
+        <Text className="flex-1 text-fg text-lg font-semibold" numberOfLines={1}>{name}</Text>
         <Button size="sm" variant="primary" loading={creating} onPress={() => void start()}><Text>{t('agents.newSession')}</Text></Button>
       </View>
       <AgentSessionList agentId={id} />
     </View>
   )
 }
-
-const makeStyles = (c: ThemeColors) =>
-  StyleSheet.create({
-    screen: { flex: 1, backgroundColor: c.bg },
-    header: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 12,
-      paddingHorizontal: 20,
-      paddingVertical: 12,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: c.line,
-    },
-    title: { flex: 1, color: c.fg, fontSize: font.lg, fontWeight: '600' },
-  })

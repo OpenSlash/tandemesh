@@ -135,7 +135,7 @@ export function BrandLoader({ size = 84, backdrop }: { size?: number; backdrop?:
 
   const scale = size / VIEW.size
   return (
-    <View style={[styles.box, { width: size, height: size }]} accessibilityRole="progressbar">
+    <View className="overflow-hidden" style={{ width: size, height: size }} accessibilityRole="progressbar">
       {DOTS.map(({ x, y, large }, index) => {
         const diameter = (large ? LARGE : SMALL) * 2 * scale
         return (
@@ -166,7 +166,6 @@ export function BrandLoader({ size = 84, backdrop }: { size?: number; backdrop?:
 
 const styles = StyleSheet.create({
   // Nothing past the square, where the cover ends.
-  box: { overflow: 'hidden' },
   dot: { position: 'absolute' },
   still: { opacity: 0.5 },
 })

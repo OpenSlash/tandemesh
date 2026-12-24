@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { ActivityIndicator, Linking, Pressable, ScrollView, View } from 'react-native'
 import { ArrowDownUp, ChevronDown, ExternalLink } from 'lucide-react-native'
 import {
   TandemeshClient,
@@ -12,14 +12,13 @@ import {
   type TaskPullRequest,
 } from '../lib/api'
 import { useRouter } from '../lib/RouterContext'
-import { font } from '../lib/font'
-import { useTheme, type ThemeColors } from '../lib/theme'
+import { useTheme } from '../lib/theme'
 import { useSession } from '../lib/SessionContext'
 import { loadPreference, savePreference } from '../lib/preferences'
 import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
 import { Text } from '../components/ui/text'
-import { Markdown, MONO } from '../components/Markdown'
+import { Markdown } from '../components/Markdown'
 import { OptionSheet } from '../components/ui/option-sheet'
 import { TextField } from '../components/ui/text-field'
 import { StartRunSheet } from '../components/StartRunSheet'
@@ -31,6 +30,7 @@ import { isLocalTask, useSourceName } from '../components/TaskSource'
 import { userFacingError } from '../lib/errors'
 import { useI18n } from '../lib/i18n'
 import { useAgentName } from '../lib/useAgentName'
+import { cn } from '../lib/utils'
 
 const STATUSES = ['open', 'in_progress', 'done', 'cancelled']
 const ORDER_KEY = 'tandemesh.task.activityOrder'
@@ -47,7 +47,6 @@ export function TaskDetailScreen() {
   const sourceName = useSourceName()
   const agentName = useAgentName()
   const { colors } = useTheme()
-  const styles = useMemo(() => makeStyles(colors), [colors])
   const router = useRouter()
   const id = router.params?.id ?? ''
   const { host, token } = useSession()
@@ -160,15 +159,15 @@ export function TaskDetailScreen() {
 
   if (loading) {
     return (
-      <View style={styles.center}>
+      <View className="flex-1 items-center justify-center p-6 bg-bg">
         <ActivityIndicator color={colors.muted} />
       </View>
     )
   }
   if (!task) {
     return (
-      <View style={styles.center}>
-        <Text style={styles.error}>{error || t('task.notFound')}</Text>
+      <View className="flex-1 items-center justify-center p-6 bg-bg">
+        <Text className="text-err text-sm">{error || t('task.notFound')}</Text>
       </View>
     )
   }
@@ -179,49 +178,49 @@ export function TaskDetailScreen() {
   const composer = <TaskCommentBox task={task} agents={agents} onSent={changed} />
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
-      <Text style={styles.title} selectable>{task.title || task.id}</Text>
-      <View style={styles.metaRow}>
-        <Text style={styles.meta} numberOfLines={1}>
+    <ScrollView className="flex-1 bg-bg" contentContainerClassName="p-4 pb-12 gap-3" keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+      <Text className="text-fg text-xl font-semibold leading-[25px]" selectable>{task.title || task.id}</Text>
+      <View className="flex-row items-center flex-wrap gap-2 -mt-1">
+        <Text className="shrink text-muted text-xs" numberOfLines={1}>
           {[sourceName(local ? 'local' : task.provider), task.workId].filter(Boolean).join(' · ')}
         </Text>
-        <Pressable style={styles.statusPicker} onPress={() => setChoosingStatus(true)} disabled={saving} accessibilityLabel={t('common.status')}>
+        <Pressable className="flex-row items-center gap-[3px]" onPress={() => setChoosingStatus(true)} disabled={saving} accessibilityLabel={t('common.status')}>
           <TaskStatusBadge status={task.status} />
           {saving ? <ActivityIndicator size="small" color={colors.muted} /> : <ChevronDown size={13} color={colors.muted} />}
         </Pressable>
         {task.url ? (
-          <Pressable style={styles.sourceLink} onPress={() => void Linking.openURL(task.url!)} hitSlop={6}>
-            <Text style={styles.link}>{t('common.source')}</Text>
+          <Pressable className="flex-row items-center gap-1" onPress={() => void Linking.openURL(task.url!)} hitSlop={6}>
+            <Text className="text-accent2 text-sm">{t('common.source')}</Text>
             <ExternalLink size={12} color={colors.accent2} />
           </Pressable>
         ) : null}
       </View>
 
-      <View style={styles.actions}>
+      <View className="flex-row justify-end gap-2">
         {task.readyToClose && task.status !== 'done' ? (
           <Button variant="ghost" size="sm" onPress={() => void updateStatus('done')}><Text>{t('task.markDone')}</Text></Button>
         ) : null}
         <Button variant="primary" size="sm" onPress={() => setStarting(true)}><Text>{t('task.startAgent')}</Text></Button>
       </View>
-      {error ? <Text style={styles.error}>{error}</Text> : null}
+      {error ? <Text className="text-err text-sm">{error}</Text> : null}
 
-      <Text style={styles.zone}>{t('task.zoneTask')}</Text>
-      <Card title={t('common.description')} styles={styles}>
-        {task.body ? <Markdown text={task.body} /> : <Text style={styles.empty}>{t('task.noDescription')}</Text>}
+      <Text className="mt-2 text-fg-soft text-sm font-semibold">{t('task.zoneTask')}</Text>
+      <Card title={t('common.description')}>
+        {task.body ? <Markdown text={task.body} /> : <Text className="text-muted text-sm">{t('task.noDescription')}</Text>}
       </Card>
 
-      <View style={[styles.card, styles.flush]}>
-        <View style={styles.activityHead}>
-          <Text style={styles.activityTitle}>{t('task.activity')}</Text>
-          <View style={styles.activityTools}>
-            <Text style={styles.faint}>{t('runs.count', { count: runs.length })}</Text>
-            <Pressable style={styles.order} onPress={flipOrder} hitSlop={6} accessibilityLabel={t('task.activityOrderHint')}>
+      <View className="rounded-lg border border-line bg-panel p-0 overflow-hidden">
+        <View className="flex-row items-center justify-between px-3 py-[9px] border-b-hairline border-b-line bg-panel2">
+          <Text className="text-fg text-sm font-medium">{t('task.activity')}</Text>
+          <View className="flex-row items-center gap-2.5">
+            <Text className="text-dim text-xs">{t('runs.count', { count: runs.length })}</Text>
+            <Pressable className="flex-row items-center gap-1" onPress={flipOrder} hitSlop={6} accessibilityLabel={t('task.activityOrderHint')}>
               <ArrowDownUp size={12} color={colors.muted} />
-              <Text style={styles.faint}>{order === 'asc' ? t('task.oldestFirst') : t('task.newestFirst')}</Text>
+              <Text className="text-dim text-xs">{order === 'asc' ? t('task.oldestFirst') : t('task.newestFirst')}</Text>
             </Pressable>
           </View>
         </View>
-        {order === 'desc' ? <View style={styles.composerTop}>{composer}</View> : null}
+        {order === 'desc' ? <View className="border-b-hairline border-b-line">{composer}</View> : null}
         <TaskActivity
           taskId={task.id}
           runs={runs}
@@ -234,46 +233,46 @@ export function TaskDetailScreen() {
           onOpenRun={(runId) => router.navigate('RunDetail', { id: runId })}
           onOpenDiff={(runId) => router.navigate('Diff', { id: runId })}
         />
-        {order === 'asc' ? <View style={styles.composerBottom}>{composer}</View> : null}
+        {order === 'asc' ? composer : null}
       </View>
 
       {hasCodeHost ? (
         <>
-          <Text style={styles.zone}>{t('task.zoneWork')}</Text>
-          <Card title={t('task.pullRequests')} count={pullRequests.length} styles={styles}>
-            {pullRequests.length === 0 ? <Text style={styles.empty}>{t('task.noPullRequests')}</Text> : null}
+          <Text className="mt-2 text-fg-soft text-sm font-semibold">{t('task.zoneWork')}</Text>
+          <Card title={t('task.pullRequests')} count={pullRequests.length}>
+            {pullRequests.length === 0 ? <Text className="text-muted text-sm">{t('task.noPullRequests')}</Text> : null}
             {pullRequests.map((pr) => (
-              <LinkRow key={pr.id} lead={`#${pr.number}`} text={pr.title} tag={pr.state} onPress={() => void Linking.openURL(pr.url)} styles={styles} color={colors.muted} />
+              <LinkRow key={pr.id} lead={`#${pr.number}`} text={pr.title} tag={pr.state} onPress={() => void Linking.openURL(pr.url)} color={colors.muted} />
             ))}
           </Card>
-          <Card title={t('task.commits')} count={commits.length} styles={styles}>
-            {commits.length === 0 ? <Text style={styles.empty}>{t('task.noCommits')}</Text> : null}
+          <Card title={t('task.commits')} count={commits.length}>
+            {commits.length === 0 ? <Text className="text-muted text-sm">{t('task.noCommits')}</Text> : null}
             {commits.map((commit) => (
-              <LinkRow key={commit.id} lead={commit.sha.slice(0, 8)} text={commit.message.split('\n')[0]} onPress={() => void Linking.openURL(commit.url)} styles={styles} color={colors.muted} />
+              <LinkRow key={commit.id} lead={commit.sha.slice(0, 8)} text={commit.message.split('\n')[0]} onPress={() => void Linking.openURL(commit.url)} color={colors.muted} />
             ))}
           </Card>
         </>
       ) : null}
 
-      <Card title={t('meta.assignee')} styles={styles} spaced>
+      <Card title={t('meta.assignee')} spaced>
         <AssigneePanel task={task} me={me} agents={agents} groups={groups} onChanged={changed} />
       </Card>
 
-      <Card title={t('task.teamNotes')} styles={styles}>
-        <Text style={styles.hint}>{t('task.teamNotesHint')}</Text>
-        {notes.length === 0 ? <Text style={styles.empty}>{t('task.noNotes')}</Text> : null}
+      <Card title={t('task.teamNotes')}>
+        <Text className="-mt-1 text-dim text-xs">{t('task.teamNotesHint')}</Text>
+        {notes.length === 0 ? <Text className="text-muted text-sm">{t('task.noNotes')}</Text> : null}
         {notes.map((note) => (
-          <View key={note.id} style={styles.note}>
-            <Text style={styles.faint}>{`${note.author}  ${dateTime(note.createdAt)}`}</Text>
+          <View key={note.id} className="rounded-md border border-line2 px-2 py-1.5 gap-0.5">
+            <Text className="text-dim text-xs">{`${note.author}  ${dateTime(note.createdAt)}`}</Text>
             <Markdown text={note.body} />
           </View>
         ))}
-        <View style={styles.noteForm}>
+        <View className="flex-row items-center gap-2 mt-0.5">
           <TextField
             value={noteBody}
             onChangeText={setNoteBody}
             placeholder={t('task.notePlaceholder')}
-            style={styles.noteInput}
+            containerClassName="flex-1"
             onSubmitEditing={() => void addNote()}
             returnKeyType="done"
           />
@@ -281,24 +280,23 @@ export function TaskDetailScreen() {
         </View>
       </Card>
 
-      <Card title={t('common.source')} styles={styles}>
-        <Meta label={t('meta.provider')} value={sourceName(local ? 'local' : task.provider)} styles={styles} />
-        {task.instanceName || task.instance ? <Meta label={t('meta.project')} value={task.instanceName || task.instance || ''} styles={styles} /> : null}
-        {task.workType ? <Meta label={t('meta.type')} value={task.workType} styles={styles} /> : null}
-        {task.workId ? <Meta label={t('meta.id')} value={task.workId} mono styles={styles} /> : null}
+      <Card title={t('common.source')}>
+        <Meta label={t('meta.provider')} value={sourceName(local ? 'local' : task.provider)} />
+        {task.instanceName || task.instance ? <Meta label={t('meta.project')} value={task.instanceName || task.instance || ''} /> : null}
+        {task.workType ? <Meta label={t('meta.type')} value={task.workType} /> : null}
+        {task.workId ? <Meta label={t('meta.id')} value={task.workId} mono /> : null}
         {task.url && !local ? (
-          <Pressable style={styles.sourceLink} onPress={() => void Linking.openURL(task.url!)}>
-            <Text style={styles.link}>{t('task.openOn', { source: sourceName(task.provider) })}</Text>
+          <Pressable className="flex-row items-center gap-1" onPress={() => void Linking.openURL(task.url!)}>
+            <Text className="text-accent2 text-sm">{t('task.openOn', { source: sourceName(task.provider) })}</Text>
             <ExternalLink size={12} color={colors.accent2} />
           </Pressable>
         ) : null}
       </Card>
 
-      <Card title={t('task.info')} styles={styles}>
+      <Card title={t('task.info')}>
         <Meta
           label={t('meta.runs')}
           value={t('tasks.runsSummary', { succeeded: task.succeededRuns ?? 0, active: task.activeRuns ?? 0, failed: task.failedRuns ?? 0 })}
-          styles={styles}
         />
       </Card>
 
@@ -329,97 +327,36 @@ export function TaskDetailScreen() {
   )
 }
 
-type Styles = ReturnType<typeof makeStyles>
 
 /** A titled box, as the web's rounded panels with a small uppercase heading. */
-function Card({ title, count, spaced, styles, children }: { title: string; count?: number; spaced?: boolean; styles: Styles; children: ReactNode }) {
+function Card({ title, count, spaced, children }: { title: string; count?: number; spaced?: boolean; children: ReactNode }) {
   return (
-    <View style={styles.card}>
-      <Text style={styles.cardTitle}>
+    <View className="rounded-lg border border-line p-3 bg-panel">
+      <Text className="text-muted text-xs font-medium tracking-[0.6px] uppercase">
         {title}
-        {count !== undefined ? <Text style={styles.cardCount}>{`  ${count}`}</Text> : null}
+        {count !== undefined ? <Text className="text-dim text-xs">{`  ${count}`}</Text> : null}
       </Text>
-      <View style={spaced ? styles.cardBodySpaced : styles.cardBody}>{children}</View>
+      <View className={spaced ? 'mt-2' : 'mt-2 gap-1.5'}>{children}</View>
     </View>
   )
 }
 
-function LinkRow({ lead, text, tag, onPress, styles, color }: { lead: string; text: string; tag?: string; onPress: () => void; styles: Styles; color: string }) {
+function LinkRow({ lead, text, tag, onPress, color }: { lead: string; text: string; tag?: string; onPress: () => void; color: string }) {
   return (
-    <Pressable style={({ pressed }) => [styles.linkRow, pressed && styles.pressed]} onPress={onPress}>
-      <Text style={styles.linkLead}>{lead}</Text>
-      <Text style={styles.linkText} numberOfLines={1}>{text}</Text>
+    <Pressable className="flex-row items-center rounded-md border border-line2 px-2 py-[7px] gap-2 active:bg-panel2" onPress={onPress}>
+      <Text className="font-mono text-xs text-muted">{lead}</Text>
+      <Text className="flex-1 min-w-0 text-fg text-sm" numberOfLines={1}>{text}</Text>
       {tag ? <Badge>{tag}</Badge> : null}
       <ExternalLink size={12} color={color} />
     </Pressable>
   )
 }
 
-function Meta({ label, value, mono, styles }: { label: string; value: string; mono?: boolean; styles: Styles }) {
+function Meta({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
   return (
-    <View style={styles.metaLine}>
-      <Text style={styles.metaLabel}>{label}</Text>
-      <Text style={[styles.metaValue, mono && styles.mono]} numberOfLines={1} selectable>{value}</Text>
+    <View className="flex-row justify-between gap-3">
+      <Text className="text-muted text-sm">{label}</Text>
+      <Text className={cn('shrink text-right text-sm text-fg-soft', mono && 'font-mono text-xs')} numberOfLines={1} selectable>{value}</Text>
     </View>
   )
 }
-
-const makeStyles = (c: ThemeColors) =>
-  StyleSheet.create({
-    screen: { flex: 1, backgroundColor: c.bg },
-    content: { padding: 16, paddingBottom: 48, gap: 12 },
-    center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: c.bg, padding: 24 },
-    error: { color: c.err, fontSize: font.sm },
-    title: { color: c.fg, fontSize: font.xl, fontWeight: '600', lineHeight: 25 },
-    metaRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginTop: -4 },
-    meta: { color: c.muted, fontSize: font.xs, flexShrink: 1 },
-    statusPicker: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-    sourceLink: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-    link: { color: c.accent2, fontSize: font.sm },
-    actions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8 },
-    zone: { color: c.fgSoft, fontSize: font.sm, fontWeight: '600', marginTop: 8 },
-    card: { borderRadius: 8, borderWidth: 1, borderColor: c.line, backgroundColor: c.panel, padding: 12 },
-    flush: { padding: 0, overflow: 'hidden' },
-    cardTitle: { color: c.muted, fontSize: font.xs, fontWeight: '500', letterSpacing: 0.6, textTransform: 'uppercase' },
-    cardCount: { color: c.faint, fontSize: font.xs },
-    cardBody: { marginTop: 8, gap: 6 },
-    cardBodySpaced: { marginTop: 8 },
-    empty: { color: c.muted, fontSize: font.sm },
-    hint: { color: c.faint, fontSize: font.xs, marginTop: -4 },
-    faint: { color: c.faint, fontSize: font.xs },
-    activityHead: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      paddingHorizontal: 12,
-      paddingVertical: 9,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: c.line,
-      backgroundColor: c.panel2,
-    },
-    activityTitle: { color: c.fg, fontSize: font.sm, fontWeight: '500' },
-    activityTools: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-    order: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-    composerTop: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.line },
-    composerBottom: {},
-    linkRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 8,
-      borderRadius: 6,
-      borderWidth: 1,
-      borderColor: c.line2,
-      paddingHorizontal: 8,
-      paddingVertical: 7,
-    },
-    pressed: { backgroundColor: c.panel2 },
-    linkLead: { color: c.muted, fontSize: font.xs, fontFamily: MONO },
-    linkText: { color: c.fg, fontSize: font.sm, flex: 1, minWidth: 0 },
-    note: { borderRadius: 6, borderWidth: 1, borderColor: c.line2, paddingHorizontal: 8, paddingVertical: 6, gap: 2 },
-    noteForm: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 2 },
-    noteInput: { flex: 1 },
-    metaLine: { flexDirection: 'row', justifyContent: 'space-between', gap: 12 },
-    metaLabel: { color: c.muted, fontSize: font.sm },
-    metaValue: { color: c.fgSoft, fontSize: font.sm, flexShrink: 1, textAlign: 'right' },
-    mono: { fontFamily: MONO, fontSize: font.xs },
-  })

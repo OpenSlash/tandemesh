@@ -8,7 +8,6 @@ import { defaultDeviceName } from './device'
 import { isNetworkError, userFacingError } from './errors'
 import { useI18n } from './i18n'
 import { withHost, type MobileSession } from './session'
-import { font } from './font'
 import { prepareTailnet } from './tailnet'
 
 // The pairing flow's state, shared by its pages (screens/PairScreen.tsx): the fields of
@@ -195,19 +194,19 @@ export function PairingProvider({ initialHost, initialCode, onPaired, children }
     <PairingContext.Provider value={value}>
       {children}
       <Modal visible={scanning} animationType="slide" onRequestClose={() => setScanning(false)}>
-        <View style={styles.scannerRoot}>
+        <View className="flex-1 bg-[#000]">
           <PairingCamera onReadCode={onReadCode} onError={(message) => setScanError(message || t('pair.cameraFailed'))} />
-          <View pointerEvents="none" style={styles.scanFrame} />
-          <View style={styles.scannerOverlay} pointerEvents="box-none">
-            <Text style={styles.scannerTitle}>{t('pair.scanTitle')}</Text>
-            {scanError ? <Text style={styles.scannerError}>{scanError}</Text> : null}
-            {scanLocked ? <Text style={styles.scannerHint}>{t('pair.pairing')}</Text> : null}
+          <View pointerEvents="none" className="absolute left-[50%] top-[30%] border-2 border-[#f5f5f5] rounded-xl -ml-[130px] w-[260px] h-[260px]" />
+          <View className="absolute left-0 right-0 top-0 items-center px-6 pt-[54px] gap-2.5" pointerEvents="box-none">
+            <Text className="text-[#fff] text-xl font-semibold text-center">{t('pair.scanTitle')}</Text>
+            {scanError ? <Text className="text-[#eb5757] text-base text-center">{scanError}</Text> : null}
+            {scanLocked ? <Text className="text-[#e8e8e8] text-base">{t('pair.pairing')}</Text> : null}
             <Pressable
-              style={styles.scannerClose}
+              className="rounded-md border px-[18px] py-[9px] mt-2" style={styles.scannerClose}
               onPress={() => setScanning(false)}
               disabled={scanLocked}
             >
-              <Text style={styles.scannerCloseText}>{t('common.cancel')}</Text>
+              <Text className="text-[#fff] text-base font-semibold">{t('common.cancel')}</Text>
             </Pressable>
           </View>
         </View>
@@ -218,39 +217,5 @@ export function PairingProvider({ initialHost, initialCode, onPaired, children }
 
 // Over the camera feed, so fixed colours rather than theme tokens.
 const styles = StyleSheet.create({
-    scanFrame: {
-      position: 'absolute',
-      left: '50%',
-      marginLeft: -130,
-      top: '30%',
-      width: 260,
-      height: 260,
-      borderWidth: 2,
-      borderColor: '#f5f5f5',
-      borderRadius: 12,
-    },
-    scannerRoot: { flex: 1, backgroundColor: '#000' },
-    scannerOverlay: {
-      position: 'absolute',
-      left: 0,
-      right: 0,
-      top: 0,
-      paddingTop: 54,
-      paddingHorizontal: 24,
-      alignItems: 'center',
-      gap: 10,
-    },
-    scannerTitle: { color: '#fff', fontSize: font.xl, fontWeight: '600', textAlign: 'center' },
-    scannerHint: { color: '#e8e8e8', fontSize: font.base },
-    scannerError: { color: '#eb5757', fontSize: font.base, textAlign: 'center' },
-    scannerClose: {
-      marginTop: 8,
-      borderRadius: 6,
-      backgroundColor: 'rgba(0,0,0,0.55)',
-      borderWidth: 1,
-      borderColor: 'rgba(255,255,255,0.25)',
-      paddingHorizontal: 18,
-      paddingVertical: 9,
-    },
-    scannerCloseText: { color: '#fff', fontSize: font.base, fontWeight: '600' },
+    scannerClose: { backgroundColor: 'rgba(0,0,0,0.55)', borderColor: 'rgba(255,255,255,0.25)' },
 })

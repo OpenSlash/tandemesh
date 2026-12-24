@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
-import { ActivityIndicator, Linking, Platform, StyleSheet, View } from 'react-native'
+import { ActivityIndicator, Linking, Platform, View } from 'react-native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { NavigationContainer, DarkTheme, DefaultTheme, useIsFocused, useNavigation } from '@react-navigation/native'
 import { createNativeStackNavigator, type NativeStackNavigationProp } from '@react-navigation/native-stack'
@@ -60,7 +60,7 @@ const Terminal = withNativeRouter(function NativeTerminal() {
   }, [navigation, header])
   return (
     <TerminalHeader.Provider value={setHeader}>
-      <View style={{ flex: 1, paddingTop: hidden ? top : 0 }}>
+      <View className="flex-1" style={{ paddingTop: hidden ? top : 0 }}>
         <TerminalScreen focused={focused} />
       </View>
     </TerminalHeader.Provider>
@@ -109,8 +109,8 @@ function App() {
   if (paired === undefined) {
     return (
       <SafeAreaProvider>
-      <View style={styles.root}>
-        <View style={styles.loading}>
+      <View className="flex-1">
+        <View className="flex-1 items-center justify-center">
           <ActivityIndicator color={colors.muted} />
         </View>
       </View>
@@ -171,10 +171,5 @@ function App() {
     </SafeAreaProvider>
   )
 }
-
-const styles = StyleSheet.create({
-  root: { flex: 1 },
-  loading: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-})
 
 export default App

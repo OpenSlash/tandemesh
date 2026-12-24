@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, Text, View } from 'react-native'
 import { Badge } from '../components/ui/badge'
 import { Dialog } from '../components/ui/dialog'
 import { Option } from '../components/ui/option'
-import { font } from '../lib/font'
-import { useTheme, type ThemeColors } from '../lib/theme'
+import { useTheme } from '../lib/theme'
 import { TandemeshClient, type Conversation } from '../lib/api'
 import { useSession } from '../lib/SessionContext'
 import { useRouter } from '../lib/RouterContext'
@@ -17,7 +16,6 @@ export function ConversationScreen() {
   const { params, back, navigate } = useRouter()
   const { t } = useI18n()
   const { colors } = useTheme()
-  const styles = useMemo(() => makeStyles(colors), [colors])
   const conversationId = params?.id ?? ''
   const [conversation, setConversation] = useState<Conversation | null>(null)
   const [conversations, setConversations] = useState<Conversation[]>([])
@@ -51,13 +49,13 @@ export function ConversationScreen() {
 
   if (!conversation) {
     return (
-      <View style={styles.center}>
+      <View className="flex-1 items-center justify-center p-6 bg-bg">
         {error ? (
-          <Text style={styles.error}>{error}</Text>
+          <Text className="text-err text-sm text-center">{error}</Text>
         ) : (
           <>
             <ActivityIndicator color={colors.muted} />
-            <Text style={styles.loading}>{t('live.loadingConversation')}</Text>
+            <Text className="mt-2.5 text-muted text-sm">{t('live.loadingConversation')}</Text>
           </>
         )}
       </View>
@@ -89,17 +87,9 @@ export function ConversationScreen() {
               onPress={() => void select(item)}
             />
           ))}
-          {conversations.length === 0 ? <Text style={styles.none}>{t('live.none')}</Text> : null}
+          {conversations.length === 0 ? <Text className="px-4 text-muted text-sm">{t('live.none')}</Text> : null}
         </Dialog>
       ) : null}
     </LiveSessionPanel>
   )
 }
-
-const makeStyles = (c: ThemeColors) =>
-  StyleSheet.create({
-    center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: c.bg, padding: 24 },
-    error: { color: c.err, fontSize: font.sm, textAlign: 'center' },
-    loading: { color: c.muted, fontSize: font.sm, marginTop: 10 },
-    none: { color: c.muted, fontSize: font.sm, paddingHorizontal: 16 },
-  })

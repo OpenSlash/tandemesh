@@ -1,9 +1,8 @@
 import type { ReactNode } from 'react'
-import { StyleSheet, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
 import { Settings2 } from 'lucide-react-native'
 import { useI18n } from '../lib/i18n'
 import { useRouter } from '../lib/RouterContext'
-import { font } from '../lib/font'
 import { useTheme } from '../lib/theme'
 import { Button } from './ui/button'
 import { NotificationBell } from './NotificationBell'
@@ -31,13 +30,13 @@ export function TopBar({
   const router = useRouter()
   const { colors } = useTheme()
   return (
-    <View style={[styles.container, { borderBottomColor: colors.line }]}>
-      <View style={styles.bar}>
-        <View style={styles.main}>
+    <View className="border-b-hairline border-b-line">
+      <View className="flex-row items-center h-14 pl-4 pr-1.5">
+        <View className="flex-1 self-stretch justify-center min-w-0 mr-1">
           {workspace ? (
             <WorkspacePicker />
           ) : title ? (
-            <Text style={[styles.title, { color: colors.fg }]} numberOfLines={1}>{title}</Text>
+            <Text className="text-lg font-bold text-fg" numberOfLines={1}>{title}</Text>
           ) : (
             children
           )}
@@ -48,15 +47,7 @@ export function TopBar({
           <Settings2 size={20} color={colors.fgSoft} strokeWidth={1.8} />
         </Button>
       </View>
-      {workspace || title ? <View style={styles.sub}>{children}</View> : null}
+      {workspace || title ? <View className="flex-row px-4 h-10">{children}</View> : null}
     </View>
   )
 }
-
-const styles = StyleSheet.create({
-  container: { borderBottomWidth: StyleSheet.hairlineWidth },
-  bar: { flexDirection: 'row', alignItems: 'center', height: 56, paddingLeft: 16, paddingRight: 6 },
-  sub: { flexDirection: 'row', height: 40, paddingHorizontal: 16 },
-  main: { flex: 1, alignSelf: 'stretch', justifyContent: 'center', minWidth: 0, marginRight: 4 },
-  title: { fontSize: font.lg, fontWeight: '700' },
-})

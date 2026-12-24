@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { Alert, KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native'
 import { useI18n } from '../lib/i18n'
 import { pasteIssue } from '../lib/terminal'
-import { useTheme } from '../lib/theme'
 import { Button } from './ui/button'
 import { Text } from './ui/text'
 import { Modal } from './Modal'
@@ -18,7 +17,6 @@ interface Props {
 // text reaches the PTY, and copying never needs app-wide clipboard access.
 export function TerminalText({ initial, onPaste, onDismiss }: Props) {
   const { t } = useI18n()
-  const { colors } = useTheme()
   const [text, setText] = useState(initial)
   const issue = onPaste && pasteIssue(text)
   const sides = useSideInsets()
@@ -36,19 +34,19 @@ export function TerminalText({ initial, onPaste, onDismiss }: Props) {
     <Modal visible transparent onRequestClose={onDismiss}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={{ flex: 1, backgroundColor: '#0008', paddingLeft: sides.left, paddingRight: sides.right }}>
-        <View style={{ flex: 1, marginHorizontal: 10, marginTop: top + 6, marginBottom: bottom + 6, padding: 10, gap: 8, backgroundColor: colors.panel, borderRadius: 10 }}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+        <View className="flex-1 p-2.5 rounded-[10px] mx-2.5 gap-2 bg-panel" style={{ marginTop: top + 6, marginBottom: bottom + 6 }}>
+          <View className="flex-row justify-between">
             <Button size="sm" onPress={onDismiss}><Text>{t(onPaste ? 'common.cancel' : 'common.back')}</Text></Button>
             {onPaste && <Button size="sm" variant="primary" disabled={!text || !!issue} onPress={confirm}><Text>{t('terminal.paste')}</Text></Button>}
           </View>
           {onPaste ? <>
-            <Text style={{ color: issue ? colors.err : colors.muted }}>{t(issue || 'terminal.pasteHint')}</Text>
+            <Text className={issue ? 'text-err' : 'text-muted'}>{t(issue || 'terminal.pasteHint')}</Text>
             <TextInput autoFocus multiline autoCapitalize="none" autoCorrect={false} spellCheck={false}
               accessibilityLabel={t('terminal.compose')} value={text} onChangeText={setText}
-              style={{ flex: 1, textAlignVertical: 'top', color: colors.fg, backgroundColor: colors.bg, padding: 8 }} />
+              className="flex-1 p-2 text-fg bg-bg" style={{ textAlignVertical: 'top' }} />
           </> : <>
-            <Text style={{ color: colors.muted }}>{t('terminal.copyHint')}</Text>
-            <ScrollView><Text selectable style={{ color: colors.fg, fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace' }}>{text}</Text></ScrollView>
+            <Text className="text-muted">{t('terminal.copyHint')}</Text>
+            <ScrollView><Text selectable className="font-mono text-fg">{text}</Text></ScrollView>
           </>}
         </View>
       </KeyboardAvoidingView>

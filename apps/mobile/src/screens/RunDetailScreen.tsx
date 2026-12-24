@@ -1,13 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { ActivityIndicator, Alert, Linking, ScrollView, StyleSheet, View } from 'react-native'
+import { useEffect, useRef, useState } from 'react'
+import { ActivityIndicator, Alert, Linking, ScrollView, View } from 'react-native'
 import { AttentionPanel } from '../components/Attention'
 import { Button } from '../components/ui/button'
 import { Text } from '../components/ui/text'
 import { StatusBadge } from '../components/Status'
 import { TandemeshClient, type Run } from '../lib/api'
 import { useRouter } from '../lib/RouterContext'
-import { font } from '../lib/font'
-import { useTheme, type ThemeColors } from '../lib/theme'
+import { useTheme } from '../lib/theme'
 import { useSession } from '../lib/SessionContext'
 import { userFacingError } from '../lib/errors'
 import { useI18n } from '../lib/i18n'
@@ -30,7 +29,6 @@ export function RunDetailScreen() {
   const { params } = useRouter()
   const agentName = useAgentName()
   const { colors } = useTheme()
-  const styles = useMemo(() => makeStyles(colors), [colors])
 
   const id = params?.id ?? ''
   const { host, token } = useSession()
@@ -111,15 +109,15 @@ export function RunDetailScreen() {
 
   if (loading) {
     return (
-      <View style={styles.center}>
+      <View className="flex-1 items-center justify-center p-6 bg-bg">
         <ActivityIndicator color={colors.muted} />
       </View>
     )
   }
   if (!run) {
     return (
-      <View style={styles.center}>
-        <Text style={styles.error}>{error || t('run.notFound')}</Text>
+      <View className="flex-1 items-center justify-center p-6 bg-bg">
+        <Text className="mt-3 text-err text-sm">{error || t('run.notFound')}</Text>
       </View>
     )
   }
@@ -127,23 +125,23 @@ export function RunDetailScreen() {
   return (
     <ScrollView
       ref={scrollRef}
-      style={styles.screen}
-      contentContainerStyle={styles.content}
+      className="flex-1 bg-bg"
+      contentContainerClassName="p-5"
       scrollEventThrottle={200}
       onScroll={({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }) => {
         atBottom.current = contentOffset.y + layoutMeasurement.height >= contentSize.height - 80
       }}
     >
       {run.attention ? (
-        <AttentionPanel attention={run.attention} sessionId={run.sessionId} onResolved={() => setReload((n) => n + 1)} style={styles.attention} />
+        <AttentionPanel attention={run.attention} sessionId={run.sessionId} onResolved={() => setReload((n) => n + 1)} className="mb-4" />
       ) : null}
-      <View style={styles.statusRow}>
+      <View className="flex-row items-center gap-2.5">
         <StatusBadge status={run.status} />
-        {live ? <Text style={styles.live}>{t('run.live')}</Text> : null}
+        {live ? <Text className="text-dim text-xs">{t('run.live')}</Text> : null}
       </View>
-      {error ? <Text style={styles.error}>{error}</Text> : null}
-      <Text style={styles.meta}>{agentName(run.agentId) || run.id}</Text>
-      <View style={styles.actions}>
+      {error ? <Text className="mt-3 text-err text-sm">{error}</Text> : null}
+      <Text className="mt-1.5 text-muted text-xs">{agentName(run.agentId) || run.id}</Text>
+      <View className="flex-row flex-wrap gap-2 mt-3.5">
         <Button size="sm" onPress={() => router.navigate('Diff', { id: run.id })}><Text>{t('run.viewDiff')}</Text></Button>
         {run.work?.url ? (
           <Button size="sm" onPress={() => void Linking.openURL(run.work?.url ?? '')}><Text>{t('run.openSource')}</Text></Button>
@@ -155,45 +153,27 @@ export function RunDetailScreen() {
           <Button size="sm" loading={acting === 'retry'} onPress={() => void retry()}><Text>{t('run.retry')}</Text></Button>
         ) : null}
       </View>
-      {actionError ? <Text style={styles.error}>{actionError}</Text> : null}
-      {run.errorMessage ? <Text style={styles.error}>{run.errorMessage}</Text> : null}
+      {actionError ? <Text className="mt-3 text-err text-sm">{actionError}</Text> : null}
+      {run.errorMessage ? <Text className="mt-3 text-err text-sm">{run.errorMessage}</Text> : null}
 
       {run.prompt ? (
         <>
-          <Text style={styles.section}>{t('run.prompt')}</Text>
-          <Text style={styles.prompt}>{run.prompt}</Text>
+          <Text className="mt-[26px] mb-2 text-fg text-lg font-semibold">{t('run.prompt')}</Text>
+          <Text className="text-fg-soft text-sm leading-[18px]">{run.prompt}</Text>
         </>
       ) : null}
 
-      <Text style={styles.section}>{t('run.transcript')}</Text>
+      <Text className="mt-[26px] mb-2 text-fg text-lg font-semibold">{t('run.transcript')}</Text>
       {entries.length === 0 ? (
-        <Text style={styles.empty}>{t('run.noTranscript')}</Text>
+        <Text className="text-muted text-sm">{t('run.noTranscript')}</Text>
       ) : (
         entries.map((entry) => (
-          <View key={`${entry.seq}-${entry.kind}`} style={styles.entry}>
-            <Text style={styles.kind}>{entry.kind}</Text>
-            <Text style={styles.text}>{entry.text}</Text>
+          <View key={`${entry.seq}-${entry.kind}`} className="rounded-lg border border-line p-2.5 mb-2 bg-panel">
+            <Text className="text-dim text-xs uppercase tracking-[1px]">{entry.kind}</Text>
+            <Text className="mt-1 text-fg-soft text-sm leading-[18px]">{entry.text}</Text>
           </View>
         ))
       )}
     </ScrollView>
   )
 }
-
-const makeStyles = (c: ThemeColors) => StyleSheet.create({
-  screen: { flex: 1, backgroundColor: c.bg },
-  content: { padding: 20 },
-  attention: { marginBottom: 16 },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: c.bg, padding: 24 },
-  meta: { color: c.muted, fontSize: font.xs, marginTop: 6 },
-  statusRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  live: { color: c.faint, fontSize: font.xs },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14 },
-  error: { color: c.err, fontSize: font.sm, marginTop: 12 },
-  section: { color: c.fg, fontSize: font.lg, fontWeight: '600', marginTop: 26, marginBottom: 8 },
-  prompt: { color: c.fgSoft, fontSize: font.sm, lineHeight: 18 },
-  empty: { color: c.muted, fontSize: font.sm },
-  entry: { borderRadius: 8, borderWidth: 1, borderColor: c.line, backgroundColor: c.panel, padding: 10, marginBottom: 8 },
-  kind: { color: c.faint, fontSize: font.xs, textTransform: 'uppercase', letterSpacing: 1 },
-  text: { color: c.fgSoft, fontSize: font.sm, lineHeight: 18, marginTop: 4 },
-})

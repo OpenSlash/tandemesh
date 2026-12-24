@@ -1,17 +1,16 @@
 import '../../lib/webStreams'
 import { useCallback, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
-import { FlatList, Pressable, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native'
+import { FlatList, Pressable, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native'
 import { AssistantRuntimeProvider, ThreadPrimitive, useAuiState, useExternalStoreRuntime } from '@assistant-ui/react-native'
 import { ArrowDown, ChevronDown, ChevronRight, ShieldQuestion } from 'lucide-react-native'
 import { readActivity } from '../../lib/directActivity'
 import { useI18n } from '../../lib/i18n'
 import { toThreadMessage, toTurns, type LiveMessage, type Turn } from '../../lib/liveTurns'
-import { font } from '../../lib/font'
-import { tint, useTheme, type ThemeColors } from '../../lib/theme'
+import { useTheme } from '../../lib/theme'
 import { Button } from '../ui/button'
 import { Text } from '../ui/text'
-import { MONO } from '../Markdown'
 import { ChatMessage, ChatWorking, chatListStyle, type ChatItem } from './ChatMessage'
+import { cn } from '../../lib/utils'
 
 // From this many tool calls in a row on, they fold into one line.
 const FOLD = 3
@@ -33,7 +32,6 @@ export function LiveThread({ messages, busy, empty, header, approval, onApproval
 }) {
   const { t } = useI18n()
   const { colors } = useTheme()
-  const styles = useMemo(() => makeStyles(colors), [colors])
   const list = useRef<FlatList>(null)
   const [away, setAway] = useState(false)
   const before = useRef<Turn[]>([])
@@ -52,25 +50,28 @@ export function LiveThread({ messages, busy, empty, header, approval, onApproval
 
   return (
     <AssistantRuntimeProvider runtime={runtime}>
-      <View style={styles.fill}>
+      <View className="flex-1">
         <ThreadPrimitive.RowsFlatList
           ref={list as never}
-          style={styles.fill}
+          style={{ flex: 1 }}
           contentContainerStyle={chatListStyle}
           keyboardShouldPersistTaps="handled"
           groupBy={groupTools}
           onScroll={onScroll}
           ListHeaderComponent={header}
-          ListEmptyComponent={<Text style={styles.empty}>{empty}</Text>}
+          ListEmptyComponent={<Text className="mt-8 text-muted text-center text-sm">{empty}</Text>}
           ListFooterComponent={busy && !approval ? <ChatWorking label={t('live.working')} /> : null}
         >
           {renderRow}
         </ThreadPrimitive.RowsFlatList>
         {away && (
           // A request waits in the thread, so say so while it is out of view.
-          <Pressable accessibilityRole="button" style={[styles.jump, approval ? styles.jumpAsk : null]} onPress={() => list.current?.scrollToEnd({ animated: true })}>
+          <Pressable accessibilityRole="button" className={cn(
+              'absolute bottom-2.5 self-center flex-row items-center rounded-full border border-line2 px-3.5 py-2 gap-1.5 bg-panel2',
+              approval ? 'border-warn' : undefined,
+            )} onPress={() => list.current?.scrollToEnd({ animated: true })}>
             <ArrowDown color={approval ? colors.warn : colors.fg} size={13} />
-            <Text style={[styles.jumpText, approval ? styles.jumpTextAsk : null]}>{t(approval ? 'live.permissionRequest' : 'live.jumpToLatest')}</Text>
+            <Text className={cn('text-fg text-sm', approval ? 'text-warn' : undefined)}>{t(approval ? 'live.permissionRequest' : 'live.jumpToLatest')}</Text>
           </Pressable>
         )}
       </View>
@@ -113,10 +114,9 @@ function UserMessage() {
 function Steps({ indices, children }: { indices: readonly number[]; children: ReactNode }) {
   const { t } = useI18n()
   const { colors } = useTheme()
-  const styles = useMemo(() => makeStyles(colors), [colors])
   const [open, setOpen] = useState(false)
   const parts = useAuiState(s => s.message.parts)
-  if (indices.length < FOLD) return <View style={styles.steps}>{children}</View>
+  if (indices.length < FOLD) return <View className="gap-1.5">{children}</View>
   const steps = indices.map(index => {
     const part = parts[index]
     const text = part?.type === 'tool-call' ? part.argsText : ''
@@ -126,14 +126,14 @@ function Steps({ indices, children }: { indices: readonly number[]; children: Re
   const failed = steps.filter(step => step.status === 'failed').length
   const Chevron = open ? ChevronDown : ChevronRight
   return (
-    <View style={styles.card}>
-      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} style={styles.cardHead} hitSlop={8} onPress={() => setOpen(value => !value)}>
-        <Text style={styles.count}>{t('live.steps', { count: steps.length })}</Text>
-        {failed > 0 && <Text style={styles.failed}>{t('live.stepsFailed', { count: failed })}</Text>}
-        <Text style={styles.latest} numberOfLines={1}>{steps[steps.length - 1].title}</Text>
+    <View className="rounded-lg border border-line px-3 py-2.5 gap-2.5">
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} className="flex-row items-center gap-2" hitSlop={8} onPress={() => setOpen(value => !value)}>
+        <Text className="text-muted text-sm font-medium">{t('live.steps', { count: steps.length })}</Text>
+        {failed > 0 && <Text className="text-err text-sm">{t('live.stepsFailed', { count: failed })}</Text>}
+        <Text className="flex-1 font-mono text-sm text-muted" numberOfLines={1}>{steps[steps.length - 1].title}</Text>
         <Chevron color={colors.muted} size={14} />
       </Pressable>
-      {open && <View style={styles.steps}>{children}</View>}
+      {open && <View className="gap-1.5">{children}</View>}
     </View>
   )
 }
@@ -141,50 +141,16 @@ function Steps({ indices, children }: { indices: readonly number[]; children: Re
 function Approval({ text, onAnswer }: { text: string; onAnswer: (approved: boolean) => void }) {
   const { t } = useI18n()
   const { colors } = useTheme()
-  const styles = useMemo(() => makeStyles(colors), [colors])
   return (
-    <View style={[styles.card, styles.ask]}>
-      <View style={styles.askHead}>
+    <View className="rounded-lg border px-3 py-2.5 gap-2.5 border-warn/40 bg-warn/[0.06]">
+      <View className="flex-row items-start gap-2">
         <ShieldQuestion color={colors.warn} size={16} />
-        <Text selectable style={styles.askText}>{text || t('live.permissionPrompt')}</Text>
+        <Text selectable className="flex-1 text-fg text-base leading-[19px]">{text || t('live.permissionPrompt')}</Text>
       </View>
-      <View style={styles.actions}>
+      <View className="flex-row gap-2">
         <Button variant="primary" size="sm" onPress={() => onAnswer(true)}><Text>{t('live.approve')}</Text></Button>
         <Button size="sm" onPress={() => onAnswer(false)}><Text>{t('live.deny')}</Text></Button>
       </View>
     </View>
   )
 }
-
-const makeStyles = (c: ThemeColors) =>
-  StyleSheet.create({
-    fill: { flex: 1 },
-    empty: { color: c.muted, textAlign: 'center', marginTop: 32, fontSize: font.sm },
-    card: { borderRadius: 8, borderWidth: 1, borderColor: c.line, paddingHorizontal: 12, paddingVertical: 10, gap: 10 },
-    cardHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-    count: { color: c.muted, fontSize: font.sm, fontWeight: '500' },
-    failed: { color: c.err, fontSize: font.sm },
-    latest: { flex: 1, color: c.muted, fontSize: font.sm, fontFamily: MONO },
-    steps: { gap: 6 },
-    ask: { borderColor: tint(c.warn, 0.4), backgroundColor: tint(c.warn, 0.06) },
-    askHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
-    askText: { flex: 1, color: c.fg, fontSize: font.base, lineHeight: 19 },
-    actions: { flexDirection: 'row', gap: 8 },
-    jump: {
-      position: 'absolute',
-      bottom: 10,
-      alignSelf: 'center',
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 6,
-      borderRadius: 999,
-      borderWidth: 1,
-      borderColor: c.line2,
-      backgroundColor: c.panel2,
-      paddingHorizontal: 14,
-      paddingVertical: 8,
-    },
-    jumpAsk: { borderColor: c.warn },
-    jumpText: { color: c.fg, fontSize: font.sm },
-    jumpTextAsk: { color: c.warn },
-  })

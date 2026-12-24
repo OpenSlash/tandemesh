@@ -1,10 +1,9 @@
-import { useMemo, useState } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { useState } from 'react'
+import { Pressable, Text, View } from 'react-native'
 import { ChevronDown } from 'lucide-react-native'
 import { useI18n } from '../lib/i18n'
 import { useWorkspace } from '../lib/WorkspaceContext'
-import { font } from '../lib/font'
-import { useTheme, type ThemeColors } from '../lib/theme'
+import { useTheme } from '../lib/theme'
 import { Dialog } from './ui/dialog'
 import { Option } from './ui/option'
 
@@ -16,7 +15,6 @@ export function WorkspacePicker() {
   const { workspace, workspaces, selectWorkspace } = useWorkspace()
   const { t } = useI18n()
   const { colors } = useTheme()
-  const styles = useMemo(() => makeStyles(colors), [colors])
   const [open, setOpen] = useState(false)
 
   return (
@@ -25,15 +23,15 @@ export function WorkspacePicker() {
         accessibilityRole="button"
         accessibilityLabel={`${t('settings.workspace')}: ${workspace.name}`}
         hitSlop={6}
-        style={({ pressed }) => [styles.pill, pressed && styles.pressed]}
+        className="flex-row items-center shrink self-start rounded-xl py-1 gap-2.5 -ml-1.5 pl-1.5 pr-2.5 active:opacity-70"
         onPress={() => setOpen(true)}
       >
-        <View style={styles.avatar}>
-          <Text style={styles.initial}>{initial(workspace.name)}</Text>
+        <View className="items-center justify-center rounded-[10px] border border-line2 w-[34px] h-[34px] bg-panel2">
+          <Text className="text-fg text-base font-bold">{initial(workspace.name)}</Text>
         </View>
-        <View style={styles.titles}>
-          <Text style={styles.label} numberOfLines={1}>{t('settings.workspace')}</Text>
-          <Text style={styles.name} numberOfLines={1}>{workspace.name}</Text>
+        <View className="shrink min-w-0">
+          <Text className="text-muted text-xs leading-[14px]" numberOfLines={1}>{t('settings.workspace')}</Text>
+          <Text className="text-fg text-lg leading-[20px] font-bold" numberOfLines={1}>{workspace.name}</Text>
         </View>
         <ChevronDown size={15} color={colors.muted} strokeWidth={2} />
       </Pressable>
@@ -45,8 +43,8 @@ export function WorkspacePicker() {
               label={item.name}
               selected={item.id === workspace.id}
               leading={
-                <View style={[styles.avatar, styles.optionAvatar]}>
-                  <Text style={[styles.initial, styles.optionInitial]}>{initial(item.name)}</Text>
+                <View className="items-center justify-center border border-line2 bg-panel2 rounded-lg w-7 h-7">
+                  <Text className="text-fg font-bold text-sm">{initial(item.name)}</Text>
                 </View>
               }
               onPress={() => {
@@ -64,36 +62,3 @@ export function WorkspacePicker() {
 function initial(name: string) {
   return (name.trim()[0] ?? '?').toUpperCase()
 }
-
-const makeStyles = (c: ThemeColors) =>
-  StyleSheet.create({
-    pill: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 10,
-      flexShrink: 1,
-      alignSelf: 'flex-start',
-      marginLeft: -6,
-      paddingLeft: 6,
-      paddingRight: 10,
-      paddingVertical: 4,
-      borderRadius: 12,
-    },
-    titles: { flexShrink: 1, minWidth: 0 },
-    label: { color: c.muted, fontSize: font.xs, lineHeight: 14 },
-    name: { color: c.fg, fontSize: font.lg, lineHeight: 20, fontWeight: '700' },
-    avatar: {
-      width: 34,
-      height: 34,
-      borderRadius: 10,
-      alignItems: 'center',
-      justifyContent: 'center',
-      borderWidth: 1,
-      borderColor: c.line2,
-      backgroundColor: c.panel2,
-    },
-    pressed: { opacity: 0.7 },
-    initial: { color: c.fg, fontSize: font.base, fontWeight: '700' },
-    optionInitial: { fontSize: font.sm },
-    optionAvatar: { width: 28, height: 28, borderRadius: 8 },
-  })
