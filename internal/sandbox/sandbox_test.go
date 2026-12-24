@@ -37,12 +37,17 @@ func TestValidDomain(t *testing.T) {
 
 func TestWrapWritesTheRules(t *testing.T) {
 	work, settings := t.TempDir(), filepath.Join(t.TempDir(), "rules.json")
-	tool := &Tool{node: "node", cli: "cli.js"}
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "vendor", "seccomp"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cli := filepath.Join(root, "dist", "cli.js")
+	tool := &Tool{node: "node", cli: cli}
 	argv, err := tool.Wrap(Rules{Write: []string{work}, Domains: []string{"api.example.com:443"}}, settings, []string{"agent", "a b"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"node", "cli.js", "--settings", settings, "--", "agent", "a b"}; !slices.Equal(argv, want) {
+	if want := []string{"node", cli, "--settings", settings, "--", "agent", "a b"}; !slices.Equal(argv, want) {
 		t.Fatalf("argv %q", argv)
 	}
 	raw, _ := os.ReadFile(settings)
@@ -54,7 +59,7 @@ func TestWrapWritesTheRules(t *testing.T) {
 		t.Fatal(err)
 	}
 	real, _ := filepath.EvalSymlinks(work)
-	if !slices.Equal(got.Filesystem.AllowWrite, []string{real}) || !slices.Equal(got.Filesystem.AllowRead, []string{real}) ||
+	if !slices.Equal(got.Filesystem.AllowWrite, []string{real}) || got.Filesystem.AllowRead[0] != real ||
 		!slices.Equal(got.Filesystem.DenyRead, denied()) || len(denied()) < 2 || !slices.Equal(got.Network.AllowedDomains, []string{"api.example.com:443"}) {
 		t.Fatalf("settings %s", raw)
 	}

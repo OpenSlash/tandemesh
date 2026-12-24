@@ -224,6 +224,14 @@ func (t *Tool) Wrap(rules Rules, settings string, command []string) ([]string, e
 	if err != nil {
 		return nil, err
 	}
+	if runtime.GOOS == "linux" {
+		// The program is started by a helper of the sandbox's, from inside.
+		helper, err := realPaths([]string{filepath.Join(filepath.Dir(filepath.Dir(t.cli)), "vendor", "seccomp")})
+		if err != nil {
+			return nil, err
+		}
+		read = append(read, helper...)
+	}
 	for _, dir := range write {
 		if dir == "/" || within(settings, dir) {
 			return nil, fmt.Errorf("sandbox settings must be outside %s", dir)
