@@ -1,6 +1,10 @@
 package api
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/OpenSlash/tandemesh/internal/domain"
+)
 
 func TestDecodeConversationText(t *testing.T) {
 	tests := []struct {
@@ -26,5 +30,33 @@ func TestDecodeConversationText(t *testing.T) {
 				t.Fatalf("decodeConversationText(%s) = %q, want %q", tt.raw, got, tt.want)
 			}
 		})
+	}
+}
+
+func TestBlankPiecesOfAReplyAreKept(t *testing.T) {
+	s, db, _, _ := attentionServer(t)
+	ctx := t.Context()
+	if err := db.CreateConversation(ctx, &domain.Conversation{ID: "a", WorkspaceID: "w", HostID: "a", Status: "active", Transport: "acp"}); err != nil {
+		t.Fatal(err)
+	}
+	s.live.register(&liveHost{id: "a", conversationID: "a"})
+	s.live.bindConversation("a", "a")
+	for _, frame := range []string{
+		`{"type":"text","payload":{"data":"one"}}`,
+		`{"type":"text","payload":{"data":" "}}`,
+		`{"type":"text","payload":{"data":"two"}}`,
+		`{"type":"text","payload":{"data":"\n\n"}}`,
+		`{"type":"text","payload":{"data":""}}`,
+		`{"type":"text","payload":{"data":"{\"type\":\"assistant\",\"message\":{\"content\":\" \"}}"}}`,
+		`{"type":"text","payload":{"data":"three"}}`,
+	} {
+		s.persistLiveFrame("a", []byte(frame))
+	}
+	messages, err := db.ListConversationMessages(ctx, "a", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(messages) != 1 || messages[0].Text != "one two\n\nthree" {
+		t.Fatalf("%d messages, first %q", len(messages), messages[0].Text)
 	}
 }

@@ -574,7 +574,7 @@ func (s *Server) persistLiveFrame(hostID string, data []byte) {
 	}
 	role, kind, text := "", "text", ""
 	turnID := s.live.turn(hostID)
-	clearTurn := false
+	clearTurn, piece := false, false
 	switch frame.Type {
 	case "keepalive":
 		// Kept apart from backend_session_id, which every frame's sid rewrites
@@ -611,6 +611,9 @@ func (s *Server) persistLiveFrame(hostID string, data []byte) {
 		rawText := text
 		role = "assistant"
 		text = decodeConversationText(text)
+		// A plain piece of a streamed reply may be only a space or a line
+		// break, which belongs to it.
+		piece = text == rawText
 		if thinking && (strings.Contains(rawText, `"reasoning"`) || strings.Contains(rawText, `"thinking"`)) {
 			kind = "thinking"
 		}
@@ -645,7 +648,7 @@ func (s *Server) persistLiveFrame(hostID string, data []byte) {
 	default:
 		return
 	}
-	if strings.TrimSpace(text) == "" {
+	if text == "" || (!piece && strings.TrimSpace(text) == "") {
 		return
 	}
 	_ = s.store.AppendConversationMessage(context.Background(), &domain.ConversationMessage{
