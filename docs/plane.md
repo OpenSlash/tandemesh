@@ -50,9 +50,25 @@ anywhere else. WireGuard already encrypts the traffic.
 | `TANDEMESH_TAILSCALE_DIR` | node key and state; default `tailscale/` next to the database. Keep it private |
 | `TANDEMESH_TAILSCALE_AUTHKEY` | join without a browser |
 | `TANDEMESH_TAILSCALE_CONTROL_URL` | use [Headscale](https://headscale.net) or another control server |
+| `TANDEMESH_TAILSCALE_FUNNEL_GUESTS=on` | open the guest API to the internet |
 | `TANDEMESH_TAILSCALE_HTTPS=on` | HTTPS on port 443 with a tailnet certificate. Turn on HTTPS certificates in your tailnet first; the certificate puts the device name in public Certificate Transparency logs |
 
 The node does not send logs to Tailscale.
+
+### Let guests in over the internet
+
+**Let guests join over the internet** in the same card gives the plane a public
+`https://<name>.<tailnet>.ts.net` address through [Tailscale Funnel](https://tailscale.com/kb/1223/funnel),
+for people you [invited to a workspace](getting-started.md). On a server, set
+`TANDEMESH_TAILSCALE_FUNNEL_GUESTS=on`.
+
+- Only the guest API answers there, and every request needs an invitation or a guest's credential.
+  The console, the rest of the API and your own token do not work at that address.
+- One address on the internet can make 300 requests a minute.
+- Tailscale relays the traffic but cannot read it: HTTPS ends at your plane.
+- The certificate puts the device name in public Certificate Transparency logs. Change the
+  **Hostname** first if it should not be known.
+- It works while the computer that runs the plane is on. Headscale does not offer Funnel.
 
 ### Join it from another desktop
 

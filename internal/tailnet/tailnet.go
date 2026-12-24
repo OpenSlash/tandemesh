@@ -39,6 +39,9 @@ type Config struct {
 	// through Tailscale Funnel, so platforms can deliver webhooks to a plane
 	// on a laptop. Deliveries must be signed.
 	Funnel bool
+	// FunnelGuests opens the guest API the same way, so people invited to a
+	// workspace reach it without Tailscale.
+	FunnelGuests bool
 }
 
 // Node states reported by Status.
@@ -65,10 +68,11 @@ type Status struct {
 	ControlURL string `json:"controlUrl,omitempty"`
 	HTTPS      bool   `json:"https"`
 	Error      string `json:"error,omitempty"`
-	// FunnelURL is the public address webhooks reach the plane at, once
-	// Funnel is open; FunnelError says why it is not.
-	FunnelURL   string `json:"funnelUrl,omitempty"`
-	FunnelError string `json:"funnelError,omitempty"`
+	// FunnelURL is the plane's public address once Funnel is open;
+	// FunnelError says why it is not, and FunnelSetupURL is where to allow it.
+	FunnelURL      string `json:"funnelUrl,omitempty"`
+	FunnelError    string `json:"funnelError,omitempty"`
+	FunnelSetupURL string `json:"funnelSetupUrl,omitempty"`
 }
 
 // Node is a running embedded node. A nil *Node reports StateOff.
@@ -80,9 +84,13 @@ type Node struct {
 	failed error
 	// funnel is the public address once Funnel listens; funnelErr is why it
 	// does not.
-	funnel    string
-	funnelErr error
-	funnelSrv *http.Server
+	funnel      string
+	funnelErr   error
+	funnelSetup string
+	funnelSrv   *http.Server
+	// stop ends the wait for Funnel.
+	stop     chan struct{}
+	stopOnce sync.Once
 	// dial reaches tailnet addresses; tests replace it.
 	dial func(ctx context.Context, network, addr string) (net.Conn, error)
 	log  *slog.Logger
@@ -122,7 +130,7 @@ func Start(cfg Config, handler http.Handler, log *slog.Logger) (*Node, error) {
 	if err != nil {
 		return nil, err
 	}
-	n := &Node{cfg: cfg, srv: srv}
+	n := &Node{cfg: cfg, srv: srv, stop: make(chan struct{})}
 	var ln net.Listener
 	if cfg.HTTPS {
 		ln, err = srv.ListenTLS("tcp", ":443")
@@ -142,7 +150,7 @@ func Start(cfg Config, handler http.Handler, log *slog.Logger) (*Node, error) {
 			n.mu.Unlock()
 		}
 	}()
-	if cfg.Funnel {
+	if cfg.Funnel || cfg.FunnelGuests {
 		// Funnel waits until the node is signed in, so it opens in the
 		// background; Status reports how it went.
 		go n.openFunnel(handler, log)
@@ -150,47 +158,39 @@ func Start(cfg Config, handler http.Handler, log *slog.Logger) (*Node, error) {
 	return n, nil
 }
 
-// WebhookPrefix is the only path the internet reaches through Funnel.
-const WebhookPrefix = "/webhooks/"
-
-type funnelKey struct{}
-
-// ViaFunnel says whether a request came from the internet through Funnel,
-// where only signed webhooks are accepted.
-func ViaFunnel(ctx context.Context) bool {
-	via, _ := ctx.Value(funnelKey{}).(bool)
-	return via
-}
-
-// FunnelOnlyWebhooks serves webhook deliveries from the internet and
-// nothing else: the console and the API stay on the tailnet and this
-// computer.
-func FunnelOnlyWebhooks(handler http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost || !strings.HasPrefix(r.URL.Path, WebhookPrefix) {
-			http.NotFound(w, r)
-			return
-		}
-		handler.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), funnelKey{}, true)))
-	})
-}
+// funnelRetry is how soon to look again whether the tailnet allows Funnel.
+const funnelRetry = 10 * time.Second
 
 func (n *Node) openFunnel(handler http.Handler, log *slog.Logger) {
-	ln, err := n.srv.ListenFunnel("tcp", ":443", tsnet.FunnelOnly())
-	if err != nil {
-		log.Warn("tailscale funnel", "err", err)
+	var ln net.Listener
+	for {
+		var err error
+		if ln, err = n.srv.ListenFunnel("tcp", ":443", tsnet.FunnelOnly()); err == nil {
+			break
+		}
+		// Usually the tailnet does not allow it yet. Tailscale has a page that
+		// does, and it opens here once someone agreed there.
+		setup := n.funnelSetupURL()
 		n.mu.Lock()
-		n.funnelErr = err
+		if n.funnelErr == nil || n.funnelErr.Error() != err.Error() {
+			log.Warn("tailscale funnel", "err", err)
+		}
+		n.funnelErr, n.funnelSetup = err, setup
 		n.mu.Unlock()
-		return
+		select {
+		case <-n.stop:
+			return
+		case <-time.After(funnelRetry):
+		}
 	}
 	domain := ""
 	if domains := n.srv.CertDomains(); len(domains) > 0 {
 		domain = domains[0]
 	}
-	srv := &http.Server{Handler: FunnelOnlyWebhooks(handler), ReadHeaderTimeout: 5 * time.Second}
+	srv := &http.Server{Handler: FunnelOnly(handler, n.cfg.Funnel, n.cfg.FunnelGuests), ConnContext: withClient,
+		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, IdleTimeout: 2 * time.Minute}
 	n.mu.Lock()
-	n.funnel, n.funnelSrv = "https://"+domain, srv
+	n.funnel, n.funnelSrv, n.funnelErr, n.funnelSetup = "https://"+domain, srv, nil, ""
 	n.mu.Unlock()
 	log.Info("tailscale funnel open", "url", "https://"+domain)
 	if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
@@ -201,11 +201,39 @@ func (n *Node) openFunnel(handler http.Handler, log *slog.Logger) {
 	}
 }
 
-// FunnelURL is the public address webhooks reach the plane at, or "".
-func (n *Node) FunnelURL() string {
-	if n == nil {
+// funnelSetupURL is Tailscale's page to allow Funnel, or "" when the control
+// server has none.
+func (n *Node) funnelSetupURL() string {
+	lc, err := n.srv.LocalClient()
+	if err != nil {
 		return ""
 	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	res, err := lc.QueryFeature(ctx, "funnel")
+	if err != nil || !strings.HasPrefix(res.URL, "https://") {
+		return ""
+	}
+	return res.URL
+}
+
+// FunnelURL is the public address webhooks reach the plane at, or "".
+func (n *Node) FunnelURL() string {
+	if n == nil || !n.cfg.Funnel {
+		return ""
+	}
+	return n.publicURL()
+}
+
+// GuestURL is the public address guests reach the plane at, or "".
+func (n *Node) GuestURL() string {
+	if n == nil || !n.cfg.FunnelGuests {
+		return ""
+	}
+	return n.publicURL()
+}
+
+func (n *Node) publicURL() string {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	return n.funnel
@@ -295,7 +323,7 @@ func (n *Node) Status(ctx context.Context) Status {
 	failed := n.failed
 	out.FunnelURL = n.funnel
 	if n.funnelErr != nil {
-		out.FunnelError = n.funnelErr.Error()
+		out.FunnelError, out.FunnelSetupURL = n.funnelErr.Error(), n.funnelSetup
 	}
 	n.mu.Unlock()
 	if failed != nil {
@@ -396,6 +424,9 @@ func (n *Node) Logout(ctx context.Context) error {
 func (n *Node) Close() error {
 	if n == nil {
 		return nil
+	}
+	if n.stop != nil {
+		n.stopOnce.Do(func() { close(n.stop) })
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()

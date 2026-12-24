@@ -29,7 +29,7 @@ func TestFunnelRejectsUnsignedWebhooks(t *testing.T) {
 	}
 	local := httptest.NewServer(srv.Router())
 	t.Cleanup(local.Close)
-	funnel := httptest.NewServer(tailnet.FunnelOnlyWebhooks(srv.Router()))
+	funnel := httptest.NewServer(tailnet.FunnelOnly(srv.Router(), true, false))
 	t.Cleanup(funnel.Close)
 	post := func(base string) (int, string) {
 		t.Helper()
