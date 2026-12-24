@@ -10,13 +10,16 @@ const buttonVariants = cva(
       variant: {
         primary: 'border border-action-border bg-action text-action-fg hover:bg-action-hover',
         secondary: 'border border-line2 bg-panel2 text-fg hover:bg-line/40',
+        outline: 'border border-line text-muted hover:text-fg',
         ghost: 'text-muted hover:bg-panel2 hover:text-fg',
         danger: 'bg-err/15 text-err hover:bg-err/25 focus-visible:ring-err/30',
       },
       size: {
+        xs: 'h-6 gap-1 px-1.5 text-xs font-normal',
         sm: 'h-7 px-2.5',
         md: 'h-8 px-3',
         icon: 'h-7 w-7',
+        'icon-xs': 'h-6 w-6',
       },
     },
     defaultVariants: { variant: 'secondary', size: 'md' },

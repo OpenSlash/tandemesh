@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { Loader2, Send, Square } from 'lucide-react'
 import { cn, isComposing } from '../lib/utils'
+import { Button } from './ui/button'
 
 /**
  * The chat input shared by live sessions, agent sessions and the assistant:
@@ -93,24 +94,28 @@ export function Composer({
         <div className="flex-1" />
         {actions}
         {stop ? (
-          <button
+          <Button
             type="button"
+            size="icon"
             title={stop.title}
             onClick={stop.onClick}
-            className="flex h-8 w-8 items-center justify-center rounded-full border border-line2 text-muted hover:text-fg"
+            variant="outline"
+            className="h-8 w-8 rounded-full border-line2"
           >
             <Square className="h-3.5 w-3.5" />
-          </button>
+          </Button>
         ) : (
-          <button
+          <Button
             type="button"
+            size="icon"
             title={sendTitle}
             disabled={!canSend || sending}
             onClick={onSubmit}
-            className="flex h-8 w-8 items-center justify-center rounded-full bg-action text-action-fg hover:bg-action-hover disabled:opacity-40"
+            variant="primary"
+            className="h-8 w-8 rounded-full"
           >
             {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-          </button>
+          </Button>
         )}
       </div>
     </div>
