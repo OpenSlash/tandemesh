@@ -238,6 +238,10 @@ type RuntimeStatus struct {
 	// SignedIn is whether the agent's CLI says it is signed in; absent when
 	// the CLI cannot tell.
 	SignedIn *bool `json:"signedIn,omitempty"`
+	// CanIsolate is whether the host can run this backend inside a sandbox,
+	// and IsolationError why not; absent from hosts too old to know.
+	CanIsolate     *bool  `json:"canIsolate,omitempty"`
+	IsolationError string `json:"isolationError,omitempty"`
 }
 
 // Machine job kinds. Jobs are queued by the plane and executed by the host.
@@ -823,6 +827,14 @@ type TaskInbox struct {
 	UpdatedAt time.Time  `json:"updatedAt"`
 }
 
+// Isolation is what an isolated run may use besides its own folder, its
+// agent and the agent's model.
+type Isolation struct {
+	// Domains are more sites it may reach, as "host", "*.host" or either
+	// with a port.
+	Domains []string `json:"domains"`
+}
+
 // Workspace partitions the local workspace list into projects.
 type Workspace struct {
 	ID   string `json:"id"`
@@ -833,8 +845,11 @@ type Workspace struct {
 	Workdir string `json:"workdir,omitempty"`
 	// Instructions is plain text every agent working in the workspace reads,
 	// alone or in a group; who does what belongs in a group's charter.
-	Instructions string    `json:"instructions,omitempty"`
-	CreatedAt    time.Time `json:"createdAt"`
+	Instructions string `json:"instructions,omitempty"`
+	// Isolation keeps its agents' runs inside a sandbox; nil runs them as
+	// the machine's user.
+	Isolation *Isolation `json:"isolation,omitempty"`
+	CreatedAt time.Time  `json:"createdAt"`
 	// DisabledAt is when the workspace was stopped: hidden, with syncing and
 	// automations paused, until it is restored or deleted for good.
 	DisabledAt *time.Time `json:"disabledAt,omitempty"`

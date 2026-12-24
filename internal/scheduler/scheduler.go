@@ -172,7 +172,20 @@ func (s *Scheduler) Tick(ctx context.Context) {
 			// Only that machine has the agent session and the worktree.
 			machineID = run.AffinityMachineID
 		}
-		m := pickMachine(machines, busy, backend, machineID)
+		isolation, err := IsolationFor(ctx, s.store, run)
+		if err != nil {
+			s.log.Error("read isolation", "run", run.ID, "err", err)
+			continue
+		}
+		able := machines
+		if isolation != nil {
+			var reason string
+			if able, reason = isolating(machines, backend, machineID); reason != "" {
+				s.refuse(ctx, run, reason)
+				continue
+			}
+		}
+		m := pickMachine(able, busy, backend, machineID)
 		if m == nil {
 			continue // no machine for this run; try the next one
 		}
@@ -247,6 +260,7 @@ func (s *Scheduler) Tick(ctx context.Context) {
 				"model":           tools.Model,
 				"reasoning":       reasoning,
 				"mcpServers":      tools.MCPServers,
+				"isolation":       isolation,
 			})
 			s.hub.Send(m.ID, hub.Message{
 				Type:    "lease.offer",

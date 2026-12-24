@@ -9,6 +9,7 @@ import (
 
 	"github.com/oklog/ulid/v2"
 
+	"github.com/OpenSlash/tandemesh/internal/agent"
 	"github.com/OpenSlash/tandemesh/internal/domain"
 	"github.com/OpenSlash/tandemesh/internal/store"
 	"github.com/OpenSlash/tandemesh/pkg/integration"
@@ -199,7 +200,11 @@ func (s *Server) AnnounceRequeued(ctx context.Context, runs []store.Requeued) {
 	for _, q := range runs {
 		switch {
 		case q.Failed:
-			s.notifyRunFailed(ctx, q.Run, "Its machine went away on every attempt (E_ATTEMPTS).")
+			why := "Its machine went away on every attempt (E_ATTEMPTS)."
+			if q.Run.ErrorCode == agent.CodeIsolation {
+				why = q.Run.ErrorMessage
+			}
+			s.notifyRunFailed(ctx, q.Run, why)
 		case !q.Resumable:
 			link := "/runs/" + q.Run.ID
 			s.openAttention(ctx, &domain.Notification{

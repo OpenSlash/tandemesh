@@ -1,10 +1,12 @@
 package api
 
 import (
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/OpenSlash/tandemesh/internal/config"
 	"github.com/OpenSlash/tandemesh/internal/domain"
@@ -70,5 +72,41 @@ func TestResolveRunWorkdir(t *testing.T) {
 				t.Fatalf("workdir = %q, want %q", run.Workdir, tc.want)
 			}
 		})
+	}
+}
+
+func TestWorkspaceIsolationReachesTheLease(t *testing.T) {
+	ts, st := newTestServerWithStore(t)
+	url := ts.URL + "/api/v1/workspaces/ws_default"
+	set := func(domains ...string) (int, map[string]any) {
+		resp, body := doJSON(t, http.MethodPatch, url, map[string]any{"isolation": map[string]any{"enabled": true, "domains": domains}})
+		return resp.StatusCode, body
+	}
+	if code, body := set("https://example.com/x"); code != http.StatusBadRequest {
+		t.Fatalf("an address for a site = %d %v", code, body)
+	}
+	code, body := set(" Registry.npmjs.org ", "registry.npmjs.org", "")
+	if code != http.StatusOK || fmt.Sprint(body["isolation"]) != "map[domains:[registry.npmjs.org]]" {
+		t.Fatalf("turn on = %d %v", code, body)
+	}
+
+	ctx := t.Context()
+	token := testMachineToken(t, st, "mch_1")
+	if err := st.CreateRun(ctx, &domain.Run{ID: "run_1", WorkspaceID: "ws_default", AgentID: "codex"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := st.AssignRun(ctx, "run_1", "mch_1", time.Now().Add(time.Minute)); err != nil || !ok {
+		t.Fatalf("assign: %v %v", ok, err)
+	}
+	lease := machineDo[struct {
+		Isolation *domain.Isolation `json:"isolation"`
+	}](t, http.MethodGet, ts.URL+"/api/v1/agentd/lease?machineId=mch_1&wait=1s", token, nil)
+	if lease.Isolation == nil || len(lease.Isolation.Domains) != 1 {
+		t.Fatalf("lease = %+v", lease.Isolation)
+	}
+
+	resp, body := doJSON(t, http.MethodPatch, url, map[string]any{"isolation": map[string]any{"enabled": false}})
+	if resp.StatusCode != http.StatusOK || body["isolation"] != nil {
+		t.Fatalf("turn off = %d %v", resp.StatusCode, body)
 	}
 }

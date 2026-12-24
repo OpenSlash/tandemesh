@@ -35,7 +35,7 @@ func TestRunSkillsListsWorkspaceSkillsFirst(t *testing.T) {
 	skillDir := t.TempDir()
 	r := &run{ID: "run_1", SkillDocs: []skillDoc{{Name: "review", Description: "workspace copy", Body: "workspace body"}}}
 
-	catalog, names := runSkills(r, runDir, skillDir, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	catalog, names := runSkills(r, localSkillDirs(runDir), skillDir, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if strings.Join(names, ",") != "review,deploy" {
 		t.Fatalf("names = %v", names)
 	}
@@ -70,7 +70,7 @@ func TestSkillFilesAreFetchedOnce(t *testing.T) {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	for range 2 {
 		dir := t.TempDir()
-		runSkills(&run{ID: "run_1", SkillDocs: []skillDoc{doc}}, "", dir, func(d skillDoc) ([]domain.SkillFile, error) {
+		runSkills(&run{ID: "run_1", SkillDocs: []skillDoc{doc}}, nil, dir, func(d skillDoc) ([]domain.SkillFile, error) {
 			return skillFiles(t.Context(), http.DefaultClient, plane.URL, "run_1", d)
 		}, log)
 		for _, f := range want {

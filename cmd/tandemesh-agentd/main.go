@@ -75,6 +75,8 @@ type run struct {
 	ResumeWorktree string `json:"resumeWorktree"`
 	Attempt        int    `json:"attempt"`
 	Retries        int    `json:"retries"`
+	// Isolation: run inside the sandbox, or not at all.
+	Isolation *domain.Isolation `json:"isolation"`
 }
 
 // skillDoc is a workspace skill as the plane sends it with a run.
@@ -87,9 +89,9 @@ type skillDoc struct {
 }
 
 // runSkills lists the skills a run's agent may open: the workspace's, saved
-// as files under skillDir, then the repository's and the user's own. A
+// as files under skillDir, then those in localDirs. A
 // workspace skill wins over a local one of the same name.
-func runSkills(r *run, runDir, skillDir string, files func(skillDoc) ([]domain.SkillFile, error), log *slog.Logger) (string, []string) {
+func runSkills(r *run, localDirs []string, skillDir string, files func(skillDoc) ([]domain.SkillFile, error), log *slog.Logger) (string, []string) {
 	docs := make([]skills.Skill, 0, len(r.SkillDocs))
 	for _, d := range r.SkillDocs {
 		s := skills.Skill{Name: d.Name, Description: d.Description, Body: d.Body}
@@ -106,14 +108,7 @@ func runSkills(r *run, runDir, skillDir string, files func(skillDoc) ([]domain.S
 	if err != nil {
 		log.Warn("save workspace skills", "run", r.ID, "err", err)
 	}
-	dirs := []string{}
-	if runDir != "" {
-		dirs = append(dirs, filepath.Join(runDir, ".tandemesh", "skills"), filepath.Join(runDir, ".agents", "skills"))
-	}
-	if home, err := os.UserHomeDir(); err == nil {
-		dirs = append(dirs, filepath.Join(home, ".tandemesh", "skills"))
-	}
-	local, err := skills.Discover(dirs, nil, 32*1024)
+	local, err := skills.Discover(localDirs, nil, 32*1024)
 	if err != nil {
 		log.Warn("find local skills", "run", r.ID, "err", err)
 	}
@@ -131,6 +126,18 @@ func runSkills(r *run, runDir, skillDir string, files func(skillDoc) ([]domain.S
 		names = append(names, s.Name)
 	}
 	return skills.Catalog(all), names
+}
+
+// localSkillDirs is where the repository and the user keep skills.
+func localSkillDirs(runDir string) []string {
+	dirs := []string{}
+	if runDir != "" {
+		dirs = append(dirs, filepath.Join(runDir, ".tandemesh", "skills"), filepath.Join(runDir, ".agents", "skills"))
+	}
+	if home, err := os.UserHomeDir(); err == nil {
+		dirs = append(dirs, filepath.Join(home, ".tandemesh", "skills"))
+	}
+	return dirs
 }
 
 func main() {
@@ -406,7 +413,7 @@ func register(c *http.Client, plane, token, name string, labels []string, host *
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusCreated {
 		raw, _ := io.ReadAll(resp.Body)
-		if host.dropSignIn(resp.StatusCode, raw) {
+		if host.dropUnknown(resp.StatusCode, raw) {
 			return register(c, plane, token, name, labels, host, concurrency, metrics, th, kept)
 		}
 		return nil, registerStatus(resp.StatusCode, raw)
@@ -658,6 +665,7 @@ func execute(ctx context.Context, out sink, r *run, runner agent.Runner, workdir
 				Repo:   r.Repo,
 				Base:   r.Base,
 				Branch: r.Branch,
+				Bare:   r.Isolation != nil,
 			})
 		} else {
 			ws, err = mgr.Prepare(ctx, workspace.Request{
@@ -665,6 +673,7 @@ func execute(ctx context.Context, out sink, r *run, runner agent.Runner, workdir
 				Repo:   r.Repo,
 				Base:   r.Base,
 				Branch: r.Branch,
+				Bare:   r.Isolation != nil,
 			})
 		}
 		if err != nil {
@@ -693,10 +702,30 @@ func execute(ctx context.Context, out sink, r *run, runner agent.Runner, workdir
 		published = repo.PublishedBranch(ctx, runDir)
 	}
 
-	prompt := r.Prompt
-	skillDir, removeSkills := runSkillDir(runDir, r.ID)
+	var iso *walls
+	workDir, localSkills := runDir, localSkillDirs(runDir)
+	var skillDir string
+	var removeSkills func()
+	if r.Isolation != nil {
+		var err error
+		if iso, err = raiseWalls(ctx, r, runDir, mgr); err != nil {
+			log.Error("isolate run", "run", r.ID, "err", err)
+			out.Event(ctx, r.ID, r.Fence, "run.error", map[string]any{"code": agent.CodeIsolation, "message": err.Error()})
+			out.Finish(ctx, r.ID, r.Fence, "failed", agent.CodeIsolation, err.Error())
+			return
+		}
+		out.Event(ctx, r.ID, r.Fence, "run.isolated", map[string]any{"domains": r.Isolation.Domains})
+		// The user's own skills are out of reach, and the repository's are
+		// not for this side to open: an agent may have changed them.
+		workDir, localSkills = iso.box.Work, nil
+		skillDir, removeSkills = iso.skillDir(r.ID)
+	} else {
+		skillDir, removeSkills = runSkillDir(runDir, r.ID)
+	}
 	defer removeSkills()
-	if catalog, names := runSkills(r, runDir, skillDir, func(d skillDoc) ([]domain.SkillFile, error) {
+
+	prompt := r.Prompt
+	if catalog, names := runSkills(r, localSkills, skillDir, func(d skillDoc) ([]domain.SkillFile, error) {
 		return skillFiles(ctx, c, plane, r.ID, d)
 	}, log); catalog != "" {
 		prompt = catalog + "\n\n" + prompt
@@ -723,7 +752,7 @@ func execute(ctx context.Context, out sink, r *run, runner agent.Runner, workdir
 		ResumePrompt: resumePrompt,
 		Repo:         r.Repo,
 		Branch:       r.Branch,
-		Workdir:      runDir,
+		Workdir:      workDir,
 		Prompt:       prompt,
 		Backend:      backendOf(r),
 		Model:        r.Model,
@@ -732,6 +761,11 @@ func execute(ctx context.Context, out sink, r *run, runner agent.Runner, workdir
 		Timeout:      30 * time.Minute,
 		AskTools:     r.AskTools,
 		MCPServers:   resolveMCPServers(plane, r.MCPServers),
+	}
+	if iso != nil {
+		spec.Isolation = iso.agent
+		// They run on this machine or behind the plane, both out of reach.
+		spec.MCPServers = nil
 	}
 	if len(r.AskTools) > 0 {
 		spec.Approve = func(ctx context.Context, tool, command, risk string) (bool, error) {
@@ -770,8 +804,19 @@ func execute(ctx context.Context, out sink, r *run, runner agent.Runner, workdir
 			"model": res.Usage.Model, "fence": r.Fence,
 		})
 	}
-	// A diff of the user's own directory would mix in their unrelated work.
-	if !inPlace {
+	if iso != nil && r.Repo != "" {
+		// Also what a cancelled or failed run did, as without isolation.
+		if err := iso.bringBack(context.WithoutCancel(ctx), mgr); err != nil {
+			log.Error("bring back isolated work", "run", r.ID, "err", err)
+			out.Event(ctx, r.ID, r.Fence, "run.error", map[string]any{"code": agent.CodeIsolation, "message": err.Error()})
+			if res.Status == "succeeded" {
+				res = agent.Result{Status: "failed", Code: agent.CodeIsolation, Message: err.Error()}
+			}
+		}
+	}
+	// A diff of the user's own directory would mix in their unrelated work,
+	// and git must not run in a folder an isolated agent wrote.
+	if !inPlace && (iso == nil || r.Repo != "") {
 		if diff, truncated := captureDiff(ctx, runDir, r.Base); diff != "" {
 			out.Event(ctx, r.ID, r.Fence, "workspace.diff", map[string]any{
 				"diff": diff, "truncated": truncated,
