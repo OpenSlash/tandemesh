@@ -114,7 +114,7 @@ the design specification are met and covered by a test or a documented manual ch
 | 1 | OIDC/SSO | ✅ | `/auth/*`, session cookie, dev header switch | — |
 | 2 | multi-tenancy | ⬜ |
 | 2a | guests in a shared workspace (experimental): invite, join from the desktop app, view tasks and results | 🟡 |
-| 2b | isolated tasks (experimental): Codex in a sandbox on macOS, per workspace | 🟡 |
+| 2b | isolated tasks (experimental): Codex in a sandbox on macOS and Linux, per workspace | 🟡 |
 | 2c | guests use agents (experimental): always isolated, API key only, the owner publishes | 🟡 |
 | 2e | isolated Direct conversations (experimental): a sandbox per chat, its work returned each turn | 🟡 |
 | 2f | guests in Direct (experimental): talk with an isolated agent about a task | 🟡 |

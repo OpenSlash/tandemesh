@@ -232,13 +232,14 @@ the checkout may already exist. Manage retained worktrees and branches with Git.
 
 Enable **Isolate the agent** to run the chat's agent in the same sandbox as
 [isolated tasks](getting-started.md#isolating-tasks-experimental), with the same requirements and
-limits: Codex on a Mac, no approvals, no MCP tools, and only the sites the workspace allows. This is a
+limits: Codex on a Mac or Linux, no approvals, no MCP tools, and only the sites the workspace allows. This is a
 choice per chat, made when you start it; the workspace's own setting covers tasks only.
 
 - In a Git folder the chat gets a new worktree, as above. The agent works in a copy of it, and the
   worktree gets each turn's changes when the turn ends. You can edit the worktree between turns.
   If you do so while the agent works, that turn fails and says where its result is kept.
-- In another folder it works directly there, and reads and changes everything in it.
+- In another folder it works directly there, and reads and changes everything in it. On Linux such a
+  chat does not start: only Git folders can be isolated there.
 - A chat unused for seven days, or as long as agentd's `-retain` says, may lose the agent's memory of it.
 - A terminal you open beside the chat is your own, and not isolated.
 
