@@ -17,11 +17,15 @@ import (
 
 	"github.com/OpenSlash/tandemesh/internal/brand"
 	"github.com/OpenSlash/tandemesh/internal/domain"
+	"github.com/OpenSlash/tandemesh/internal/sandbox"
 )
 
 // clientInfo names Tandemesh to the agents it drives; runs answer fs requests
 // within their workdir.
 var clientInfo = acp.ClientInfo{Name: brand.Name, Version: "0.1.0", FS: true}
+
+// CodeIsolation fails a run that must be isolated and cannot be.
+const CodeIsolation = "E_ISOLATION"
 
 // ACPConfig configures the ACP runner.
 type ACPConfig struct {
@@ -229,16 +233,28 @@ func (a *ACP) open(runCtx context.Context, spec Spec, emit Emitter, handlers acp
 	// The process outlives the run when it is kept warm, so it is not bound
 	// to runCtx; every call below is, and a failed run stops the process.
 	procCtx, procCancel := context.WithCancel(context.Background())
-	cmd := exec.CommandContext(procCtx, a.cfg.Command, a.cfg.Args...)
+	var cmd *exec.Cmd
+	if spec.Isolation != nil {
+		argv, env, err := spec.Isolation.command(spec.Backend, a.cfg.Command, a.cfg.Args, spec)
+		if err != nil {
+			procCancel()
+			return nil, false, failed(CodeIsolation, err), false
+		}
+		cmd = exec.CommandContext(procCtx, argv[0], argv[1:]...)
+		cmd.Env = env
+		sandbox.OwnGroup(cmd)
+	} else {
+		cmd = exec.CommandContext(procCtx, a.cfg.Command, a.cfg.Args...)
+		cmd.Env = Environ(a.cfg.Env...)
+		for key, value := range spec.Env {
+			cmd.Env = append(cmd.Env, key+"="+value)
+		}
+		cmd.Env = append(cmd.Env, reasoningEnv(spec.Backend, spec.Reasoning)...)
+	}
 	cmd.WaitDelay = 3 * time.Second
 	if spec.Workdir != "" {
 		cmd.Dir = spec.Workdir
 	}
-	cmd.Env = Environ(a.cfg.Env...)
-	for key, value := range spec.Env {
-		cmd.Env = append(cmd.Env, key+"="+value)
-	}
-	cmd.Env = append(cmd.Env, reasoningEnv(spec.Backend, spec.Reasoning)...)
 
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
@@ -259,7 +275,7 @@ func (a *ACP) open(runCtx context.Context, spec Spec, emit Emitter, handlers acp
 	}
 
 	a.cfg.Logger.Info("acp process started", "command", a.cfg.Command, "pid", cmd.Process.Pid)
-	conn = &acpConn{cmd: cmd, cancel: procCancel, stderr: stderr, workdir: spec.Workdir, started: time.Now()}
+	conn = &acpConn{isolated: spec.Isolation != nil, cmd: cmd, cancel: procCancel, stderr: stderr, workdir: spec.Workdir, started: time.Now()}
 	client := acp.NewClient(stdin, stdout, handlers)
 	conn.client = client
 	fail := func(r Result) (*acpConn, bool, Result, bool) {
@@ -460,6 +476,10 @@ func reasoningEnv(backend, level string) []string {
 }
 
 func (a *ACP) handleRequest(ctx context.Context, spec Spec, method string, params json.RawMessage) (any, *acp.Error) {
+	if spec.Isolation != nil && strings.HasPrefix(method, "fs/") {
+		// These are read and written out here, past the walls.
+		return nil, &acp.Error{Code: -32601, Message: "not available in an isolated run: " + method}
+	}
 	switch method {
 	case "session/request_permission":
 		if question, options, ok := acp.PermissionQuestion(params); ok && spec.Ask != nil {

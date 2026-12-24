@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/OpenSlash/agent-bridge/acp"
+
+	"github.com/OpenSlash/tandemesh/internal/sandbox"
 )
 
 // A chat session's agent process is kept between its turns, so the next
@@ -24,6 +26,7 @@ const (
 // acpConn is one agent process with its session open.
 type acpConn struct {
 	cmd        *exec.Cmd
+	isolated   bool
 	cancel     context.CancelFunc
 	client     *acp.Client
 	stderr     *syncBuffer
@@ -38,6 +41,9 @@ type acpConn struct {
 
 func (c *acpConn) stop() {
 	c.stopOnce.Do(func() {
+		if c.isolated {
+			_ = sandbox.KillTree(c.cmd) // fails only when it already ended
+		}
 		c.cancel()
 		_ = c.cmd.Process.Kill()
 		_ = c.cmd.Wait()
@@ -72,7 +78,7 @@ func (a *ACP) warmKey(spec Spec) (key, print string) {
 	}
 	sort.Strings(mcp)
 	key = a.cfg.Command + "\x00" + strings.Join(a.cfg.Args, "\x00") + "\x00" + spec.ChatID
-	print = strings.Join([]string{spec.Workdir, spec.Backend, spec.Model, spec.Reasoning, strings.Join(env, "\x01"), strings.Join(mcp, "\x01")}, "\x00")
+	print = strings.Join([]string{spec.Workdir, spec.Backend, spec.Model, spec.Reasoning, strings.Join(env, "\x01"), strings.Join(mcp, "\x01"), spec.Isolation.print()}, "\x00")
 	return key, print
 }
 
