@@ -116,6 +116,7 @@ the design specification are met and covered by a test or a documented manual ch
 | 2a | guests in a shared workspace (experimental): invite, join from the desktop app, view tasks and results | 🟡 |
 | 2b | isolated tasks (experimental): Codex in a sandbox on macOS, per workspace | 🟡 |
 | 2c | guests use agents (experimental): always isolated, API key only, the owner publishes | 🟡 |
+| 2d | guests join over the internet (experimental): Tailscale Funnel, guest API only | 🟡 |
 | 2e | isolated Direct conversations (experimental): a sandbox per chat, its work returned each turn | 🟡 |
 | 3 | run variants and comparison | removed | unused; send work back, or start another agent on the task |
 | 4 | hosted edition | ⬜ |

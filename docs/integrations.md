@@ -70,9 +70,10 @@ instead: every five minutes by default, or `TANDEMESH_SYNC_INTERVAL` on a server
 A plane on your computer can still take webhooks through Tailscale Funnel. In **Settings →
 Plane**, turn on Tailscale, sign in, then turn on **Receive webhooks through Funnel**; the
 plane restarts and shows its webhook address (`https://<name>.<tailnet>.ts.net`). Register
-the webhook again on each connection. Funnel opens only the webhook paths to the internet:
+the webhook again on each connection. This switch opens only the webhook paths to the internet:
 the console and the API stay on this computer and your tailnet, and deliveries through Funnel
-must be signed. Funnel needs HTTPS enabled under **DNS** in the Tailscale admin console and
+must be signed. If Funnel is not allowed yet, the card links to the page that
+allows it. By hand, it needs HTTPS enabled under **DNS** in the Tailscale admin console and
 the `funnel` attribute for the device under **Access controls** (new tailnets have it for every
 member). Sync keeps running as a fallback, so changes made while the computer sleeps still
 arrive, and an event seen both ways runs once. A Plane comment webhook starts a sync at once,

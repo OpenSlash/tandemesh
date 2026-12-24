@@ -1320,10 +1320,12 @@ export interface TailscaleStatus {
   controlUrl?: string
   https: boolean
   error?: string
-  /** Where platforms deliver webhooks once Funnel is open. */
+  /** The plane's public address once Funnel is open. */
   funnelUrl?: string
   /** Why Funnel is not open, such as missing permission on the tailnet. */
   funnelError?: string
+  /** Tailscale's page to allow it; Funnel opens by itself afterwards. */
+  funnelSetupUrl?: string
 }
 
 export interface MobileDevice {

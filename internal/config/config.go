@@ -95,6 +95,8 @@ type Tailscale struct {
 	// Funnel opens the plane's webhook paths, and only those, to the
 	// internet through Tailscale Funnel.
 	Funnel bool
+	// FunnelGuests opens the guest API the same way.
+	FunnelGuests bool
 }
 
 // DefaultJoinToken lets a loopback development plane accept a local agent
@@ -161,13 +163,14 @@ func Load() Config {
 		cfg.WebhookRequireSecret = strings.EqualFold(cfg.Profile, "public")
 	}
 	cfg.Tailscale = Tailscale{
-		Enabled:    env("TANDEMESH_TAILSCALE", "") == "on",
-		Hostname:   env("TANDEMESH_TAILSCALE_HOSTNAME", TailscaleHostname(computerName())),
-		Dir:        env("TANDEMESH_TAILSCALE_DIR", filepath.Join(cfg.DataDir(), "tailscale")),
-		AuthKey:    env("TANDEMESH_TAILSCALE_AUTHKEY", ""),
-		ControlURL: env("TANDEMESH_TAILSCALE_CONTROL_URL", ""),
-		HTTPS:      env("TANDEMESH_TAILSCALE_HTTPS", "") == "on",
-		Funnel:     env("TANDEMESH_TAILSCALE_FUNNEL", "") == "on",
+		Enabled:      env("TANDEMESH_TAILSCALE", "") == "on",
+		Hostname:     env("TANDEMESH_TAILSCALE_HOSTNAME", TailscaleHostname(computerName())),
+		Dir:          env("TANDEMESH_TAILSCALE_DIR", filepath.Join(cfg.DataDir(), "tailscale")),
+		AuthKey:      env("TANDEMESH_TAILSCALE_AUTHKEY", ""),
+		ControlURL:   env("TANDEMESH_TAILSCALE_CONTROL_URL", ""),
+		HTTPS:        env("TANDEMESH_TAILSCALE_HTTPS", "") == "on",
+		Funnel:       env("TANDEMESH_TAILSCALE_FUNNEL", "") == "on",
+		FunnelGuests: env("TANDEMESH_TAILSCALE_FUNNEL_GUESTS", "") == "on",
 	}
 	return cfg
 }
