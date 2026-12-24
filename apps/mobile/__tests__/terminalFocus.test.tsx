@@ -1,7 +1,8 @@
-import { AppState, Keyboard, KeyboardAvoidingView, Platform, type AppStateStatus } from 'react-native'
+import { AppState, Keyboard, Platform, type AppStateStatus } from 'react-native'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { WebView } from 'react-native-webview'
 import { showTerminalKeyboard } from '../src/lib/device'
+import { KeyboardSpace } from '../src/components/KeyboardSpace'
 import { TerminalPanel } from '../src/components/TerminalPanel'
 
 jest.mock('../src/lib/device', () => ({ showTerminalKeyboard: jest.fn() }))
@@ -214,8 +215,8 @@ test('HarmonyOS keeps the key strip in the padded panel and renews focus after k
     act(() => { view = create(panel(true), { createNodeMock: () => web }) })
     act(() => page({ type: 'ready' }))
     act(() => sockets[0].receive({ type: 'control', lease: 3 }))
-    const container = view.root.findByType(KeyboardAvoidingView)
-    expect(container.props.behavior).toBe('padding')
+    const container = view.root.findByType(KeyboardSpace)
+    expect(container.props.webInput).toBe(true)
     expect(container.findByProps({ label: 'Enter' })).toBeDefined()
     const press = container.findByProps({ label: 'terminal.keyboard' }).props.onPress
     calls.length = 0
@@ -251,7 +252,7 @@ test('a short Android panel tightens the key strip without replacing the termina
     act(() => sockets[0].receive({ type: 'control', lease: 7 }))
     const web = view.root.findByType(WebView)
     const resize = (height: number) => act(() => {
-      view.root.findByType(KeyboardAvoidingView).props.onLayout({ nativeEvent: { layout: { height } } })
+      view.root.findByType(KeyboardSpace).props.onLayout({ nativeEvent: { layout: { height } } })
     })
     resize(270)
     resize(104)

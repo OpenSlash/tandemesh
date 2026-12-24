@@ -129,7 +129,7 @@ export function SettingsSectionScreen() {
     ))
   }
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+    <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
       {body}
     </ScrollView>
   )

@@ -1,5 +1,5 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { Alert, AppState, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
+import { Alert, AppState, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import {
   ArrowDownToLine, ArrowRightToLine, Check, ChevronDown, ChevronUp, CornerDownLeft, Keyboard as KeyboardIcon, KeyboardOff, Option, Search, SquarePen, X,
 } from 'lucide-react-native'
@@ -15,6 +15,7 @@ import { terminalPage } from '../lib/terminalDocument'
 import { MIN_CONTRAST, TERMINAL_THEMES } from '../lib/terminalTheme'
 import { font } from '../lib/font'
 import { useTheme, type ThemeColors } from '../lib/theme'
+import { KeyboardSpace } from './KeyboardSpace'
 import { fieldStyle } from './TextField'
 import { TerminalText } from './TerminalText'
 import { DirectChanges } from './DirectChanges'
@@ -55,9 +56,7 @@ export function TerminalPanel({ initial, focused, created, sidebar, keyInset = 0
     }
   }, [])
   const harmony = (Platform.OS as string) === 'harmony'
-  const avoidKeyboard = Platform.OS === 'ios' || harmony
   const [shortPanel, setShortPanel] = useState(false)
-  const [headerOffset, setHeaderOffset] = useState(0)
   const page = useRef<WebView>(null)
   const socket = useRef<WebSocket | null>(null)
   const after = useRef(0)
@@ -268,17 +267,13 @@ export function TerminalPanel({ initial, focused, created, sidebar, keyInset = 0
     else toggleControl()
   }, pick }
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} keyboardVerticalOffset={headerOffset} behavior={avoidKeyboard ? 'padding' : undefined}
+    <KeyboardSpace style={{ flex: 1 }} webInput
       onLayout={Platform.OS === 'android' ? ({ nativeEvent }) => {
         // Android resizes the whole panel for the IME. Two bars cost 86 dp;
         // keep room for at least six default-size rows before splitting them.
         const { height } = nativeEvent.layout
         setShortPanel(height > 0 && height < 180)
       } : undefined}>
-      {/* The screen header sits outside the keyboard view's coordinate system. */}
-      {avoidKeyboard && <View collapsable={false} onLayout={({ currentTarget }) => {
-        currentTarget.measureInWindow((_x, y) => setHeaderOffset(y))
-      }} />}
       {!setHeader && <View style={styles.inlineActions}><TerminalHeaderActions header={header} /></View>}
       {gap && <Text style={styles.notice}>{t('flow.gap')}</Text>}
       {needle !== null && <View style={styles.search}>
@@ -390,7 +385,7 @@ export function TerminalPanel({ initial, focused, created, sidebar, keyInset = 0
           if (frame) deliver(frame)
           setEditor(undefined)
         } : undefined} />}
-    </KeyboardAvoidingView>
+    </KeyboardSpace>
   )
 }
 
