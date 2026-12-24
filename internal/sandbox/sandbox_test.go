@@ -149,7 +149,7 @@ func TestWalls(t *testing.T) {
 		"reads another folder":       {"cat " + secret, false},
 		"follows a link out":         {"cat link", false},
 		"writes another folder":      {"echo x > " + private + "/new", false},
-		"sees what is in the home":   {"ls -d " + seen, false},
+		"sees what is in the home":   {"ls " + seen, false},
 		"adds all files to git":      {"git add -A", true},
 		"reads its own rules":        {"cat " + settings, false},
 		"adds a git hook":            {"echo x > .git/hooks/pre-commit", false},

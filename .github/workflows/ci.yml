@@ -62,6 +62,11 @@ jobs:
           cp internal/sandbox/npm/package*.json "$dir"
           (cd "$dir" && npm ci --ignore-scripts --no-audit --no-fund)
           echo "TANDEMESH_TEST_SANDBOX=$RUNNER_TEMP/sandbox" >> "$GITHUB_ENV"
+      - name: Install Codex, which answers to a scripted model
+        run: |
+          mkdir -p "$RUNNER_TEMP/codex" && cd "$RUNNER_TEMP/codex"
+          npm install --ignore-scripts --no-audit --no-fund @agentclientprotocol/codex-acp@2.12.0
+          echo "TANDEMESH_TEST_CODEX=$PWD/node_modules/.bin/codex-acp" >> "$GITHUB_ENV"
       - run: go test -v -run 'Wall|Stopping|Isolat|Box|Login' ./internal/sandbox ./internal/workspace ./internal/agent ./cmd/tandemesh-agentd
 
   web:
