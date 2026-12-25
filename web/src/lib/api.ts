@@ -1674,8 +1674,8 @@ export const api = {
     request<PRState | { status: 'queued'; jobId: string; machineId: string }>(`/api/v1/sessions/${id}/git/pr/refresh`, { method: 'POST' }),
   sessionGitJob: (id: string, jobId: string) =>
     request<GitJob>(`/api/v1/sessions/${id}/git/jobs/${jobId}`),
-  listTerminalSessions: (workspace: string) =>
-    request<{ items: TerminalSession[] }>(`/api/v1/terminal-sessions?workspace=${encodeURIComponent(workspace)}`),
+  /** Every workspace's: a machine's terminals are not one workspace's. */
+  listTerminalSessions: () => request<{ items: TerminalSession[] }>('/api/v1/terminal-sessions'),
   createTerminalSession: (body: { workspaceId: string; agentSessionId?: string; machineId?: string; shell?: string; cwd?: string; name?: string; cols?: number; rows?: number }) =>
     request<TerminalSession>('/api/v1/terminal-sessions', { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(body) }),
   terminalSession: (id: string) => request<TerminalSession>(`/api/v1/terminal-sessions/${id}`),

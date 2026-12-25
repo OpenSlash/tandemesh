@@ -175,7 +175,7 @@ Terminal**: pick a machine and a folder. Keep **Default shell** or choose an ins
 interactive CLI. The program picker appears only when the machine reports a catalog CLI;
 an ACP adapter alone does not count. Switching machines resets the program and folder.
 The terminal keeps running when you leave, and Direct
-lists it under its machine, next to the conversations, with what its program is doing. Click it
+lists it under its machine whichever workspace is selected, next to the conversations, with what its program is doing. Click it
 to get back to it; the trash button closes it. Machine terminals are listed there too. A direct
 conversation's **Terminal** button opens a shell beside it, in the conversation's folder; ✕ hides
 the panel and leaves the shell running. **End** stops the shell, once you have control of it.

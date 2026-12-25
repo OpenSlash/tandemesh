@@ -12,7 +12,6 @@ import { useSession } from '../lib/SessionContext'
 import { loadPreference, savePreference } from '../lib/preferences'
 import { terminalGroups } from '../lib/terminalList'
 import { useTheme } from '../lib/theme'
-import { useWorkspace } from '../lib/WorkspaceContext'
 import { terminalKeyInset, useLayout } from '../lib/layout'
 import { useBottomInset, useSideInsets } from '../components/Screen'
 
@@ -25,11 +24,9 @@ export function TerminalScreen({ focused }: { focused: boolean }) {
   const { host, token } = useSession()
   const client = useMemo(() => new TandemeshClient(host, token), [host, token])
   const { colors } = useTheme()
-  const { workspace } = useWorkspace()
   const { t } = useI18n()
   const router = useRouter()
   const id = router.params?.id ?? ''
-  const workspaceId = router.params?.workspaceId || workspace.id
   const [sessions, setSessions] = useState<TerminalSession[]>([])
   const [hosts, setHosts] = useState<Machine[]>([])
   const groups = useMemo(() => terminalGroups(sessions, hosts), [sessions, hosts])
@@ -70,7 +67,7 @@ export function TerminalScreen({ focused }: { focused: boolean }) {
   useEffect(() => {
     if (!wide || !sidebar) return
     let stopped = false
-    Promise.all([client.terminals(workspaceId), client.machines()])
+    Promise.all([client.terminals(), client.machines()])
       .then(([list, machines]) => {
         if (stopped) return
         setSessions(list.items ?? [])
@@ -78,7 +75,7 @@ export function TerminalScreen({ focused }: { focused: boolean }) {
       })
       .catch((e) => { if (!stopped) setError(userFacingError(e, t)) })
     return () => { stopped = true }
-  }, [client, workspaceId, wide, sidebar, reload, t])
+  }, [client, wide, sidebar, reload, t])
 
   const reopen = async (previous: TerminalSession) => {
     if (busy) return

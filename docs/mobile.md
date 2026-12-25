@@ -134,8 +134,8 @@ Agent replies render their Markdown: headings, lists, code blocks, tables and li
 
 ## Direct
 
-The **Direct** tab lists live conversations with an agent on one of your machines, from every
-workspace. Each row shows what the session is doing: **working**, **needs approval**, **idle**,
+The **Direct** tab lists live conversations with an agent on one of your machines, and the open
+terminals on them, from every workspace. Leaving a conversation keeps it going. Each row shows what the session is doing: **working**, **needs approval**, **idle**,
 or offline. Inside a conversation the same status shows under its title.
 
 Tap **+** to choose an online machine and runtime. **Auto** shows which protocol will

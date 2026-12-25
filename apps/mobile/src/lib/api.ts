@@ -799,8 +799,9 @@ export class TandemeshClient {
     return this.request<{ items: RuntimeCatalogEntry[] }>('/api/v1/runtimes')
   }
 
-  terminals(workspace: string) {
-    return this.request<{ items: TerminalSession[] }>(`/api/v1/terminal-sessions?workspace=${encodeURIComponent(workspace)}`)
+  /** Every workspace's: a machine's terminals are not one workspace's. */
+  terminals() {
+    return this.request<{ items: TerminalSession[] }>('/api/v1/terminal-sessions')
   }
 
   terminal(id: string) {

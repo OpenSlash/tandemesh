@@ -27,10 +27,14 @@ type createTerminalRequest struct {
 
 func (s *Server) listTerminalSessions(w http.ResponseWriter, r *http.Request) {
 	workspaceID := r.URL.Query().Get("workspace")
-	if workspaceID != "" && !s.requireWorkspace(w, r, workspaceID) {
+	if workspaceID == "" {
+		workspaceID = "all"
+	}
+	scope, ok := s.scopeOf(w, r, workspaceID)
+	if !ok {
 		return
 	}
-	items, err := s.store.ListTerminalSessions(r.Context(), workspaceID, 200)
+	items, err := s.store.ListTerminalSessions(r.Context(), scope, 200)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 		return

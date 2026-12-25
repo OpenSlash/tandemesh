@@ -62,27 +62,27 @@ const stateDot: Record<string, string> = {
   failed: 'bg-err',
 }
 
-export default function ConversationsPage() {
-  const { workspaceId } = useWorkspace()
-  return <WorkspaceConversations key={workspaceId} />
-}
+const RECENT_KEY = 'direct.recent'
+const TABS_KEY = 'direct.tabs'
+const SPLIT_KEY = 'direct.split'
 
-function WorkspaceConversations() {
+export default function ConversationsPage() {
   const { t } = useI18n()
   const qc = useQueryClient()
+  // Only what is created here belongs to the current workspace; the page shows every workspace's.
   const { workspaceId } = useWorkspace()
   // ?terminal= opens that terminal, as notifications about it link here.
   const [searchParams, setSearchParams] = useSearchParams()
   const linkedTerminal = searchParams.get('terminal')
   const linkedConversation = searchParams.get('conversation')
   const linked = linkedTerminal ? TERMINAL + linkedTerminal : (linkedConversation ?? '')
-  const recentKey = `direct.recent:${workspaceId}`
-  const tabsKey = `direct.tabs:${workspaceId}`
+  // Kept per workspace before; what the current one had open carries over.
+  const readSaved = (key: string) => localStorage.getItem(key) ?? localStorage.getItem(`${key}:${workspaceId}`)
   const [tabbed] = useState(() => readLayout() === 'tabs')
   // What this device had open; null on the first visit, which opens the latest conversation.
-  const remembered = useRef(readTabs(localStorage.getItem(tabsKey)))
+  const remembered = useRef(readTabs(readSaved(TABS_KEY)))
   const [selected, setSelected] = useState(() =>
-    linked || (tabbed && remembered.current?.length === 0 ? '' : localStorage.getItem(recentKey) || ''))
+    linked || (tabbed && remembered.current?.length === 0 ? '' : readSaved(RECENT_KEY) || ''))
   const [tabs, setTabs] = useState(() => remembered.current ?? [])
   useEffect(() => {
     if (selected) setTabs((open) => withTab(open, selected))
@@ -91,10 +91,9 @@ function WorkspaceConversations() {
     // The list shows everything, so what it opened is no choice of tabs to keep.
     if (!tabbed) return
     // Nothing to remember until something has been open.
-    if (tabs.length > 0 || localStorage.getItem(tabsKey)) localStorage.setItem(tabsKey, JSON.stringify(tabs))
-  }, [tabbed, tabs, tabsKey])
-  const splitKey = `direct.split:${workspaceId}`
-  const [splits, setSplits] = useState(() => readSplits(localStorage.getItem(splitKey)))
+    if (tabs.length > 0 || localStorage.getItem(TABS_KEY)) localStorage.setItem(TABS_KEY, JSON.stringify(tabs))
+  }, [tabbed, tabs])
+  const [splits, setSplits] = useState(() => readSplits(readSaved(SPLIT_KEY)))
   // Terminals this page opened, which the list may not have yet.
   const opened = useRef(new Set<string>())
   useEffect(() => {
@@ -188,8 +187,8 @@ function WorkspaceConversations() {
   // own, and those an archived session left running a program. An ended one
   // is gone with its shell.
   const { data: terminalData, refetch: refetchTerminals } = useQuery({
-    queryKey: ['terminal-sessions', workspaceId],
-    queryFn: () => api.listTerminalSessions(workspaceId),
+    queryKey: ['terminal-sessions'],
+    queryFn: api.listTerminalSessions,
     refetchInterval: 5000,
   })
   const terminals = useMemo(
@@ -217,13 +216,13 @@ function WorkspaceConversations() {
   const aliveTerminals = [...recentTerminals.current].sort()
   const setSplit = (id: string, other: string) => {
     const next = withSplit(splits, id, other, terminals.map((terminal) => terminal.id))
-    localStorage.setItem(splitKey, JSON.stringify(next))
+    localStorage.setItem(SPLIT_KEY, JSON.stringify(next))
     setSplits(next)
   }
   const splitNew = async (beside: TerminalSession) => {
     setActionError('')
     try {
-      const created = await api.createTerminalSession({ workspaceId, machineId: beside.machineId, cwd: beside.cwd, cols: 120, rows: 32 })
+      const created = await api.createTerminalSession({ workspaceId: beside.workspaceId, machineId: beside.machineId, cwd: beside.cwd, cols: 120, rows: 32 })
       opened.current.add(created.id)
       await refetchTerminals()
       setSplit(beside.id, created.id)
@@ -368,7 +367,7 @@ function WorkspaceConversations() {
 
   useEffect(() => {
     if (selected && (selectedConversation || terminalData?.items?.some(t => t.id === selectedTerminalId))) {
-      localStorage.setItem(recentKey, selected)
+      localStorage.setItem(RECENT_KEY, selected)
     }
     if (selectedTerminalId) {
       // Keep a terminal selected that the list has not caught up with yet.
@@ -380,7 +379,7 @@ function WorkspaceConversations() {
       setSelected(conversations[0].id)
     }
     if (!loadingChats && !loadingMore && !hasMore && selected && !conversations.some((conversation) => conversation.id === selected)) closeTab(selected)
-  }, [tabbed, conversations, selected, selectedTerminalId, terminalData, loadingChats, loadingMore, hasMore, recentKey, selectedConversation])
+  }, [tabbed, conversations, selected, selectedTerminalId, terminalData, loadingChats, loadingMore, hasMore, selectedConversation])
 
   const filtered = useMemo(() => {
     const text = query.trim().toLowerCase()
