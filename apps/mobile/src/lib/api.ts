@@ -114,6 +114,7 @@ export interface Agent {
   name: string
   backend: string
   machineId?: string
+  model?: string
   workspaceId: string
   // 'assistant' marks the plane's own assistant, whose chats are kept apart.
   role?: string
@@ -156,6 +157,9 @@ export interface RuntimeInfo {
   version?: string
   launcher?: string
   registryId?: string
+  /** What it offered when last checked; absent when it did not say. */
+  models?: { id: string; name?: string }[]
+  defaultModel?: string
 }
 
 export interface DirectoryEntry {
@@ -723,11 +727,20 @@ export class TandemeshClient {
     return this.request<{ runId: string; diff: string; truncated: boolean }>(`/api/v1/runs/${id}/diff`)
   }
 
-  createSession(workspaceId: string, title: string, agentId?: string) {
+  /** Changes the model from the next message on. */
+  setSessionModel(id: string, model: string) {
+    return this.request<AgentSession>(`/api/v1/sessions/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model }),
+    })
+  }
+
+  createSession(workspaceId: string, title: string, agentId?: string, model?: string) {
     return this.request<AgentSession>('/api/v1/sessions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ workspaceId, title, mode: 'chat', agentId }),
+      body: JSON.stringify({ workspaceId, title, mode: 'chat', agentId, model }),
     })
   }
 

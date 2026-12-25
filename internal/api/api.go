@@ -302,7 +302,7 @@ func (s *Server) Router() http.Handler {
 		r.Get("/sessions", s.listSessions)
 		r.Post("/sessions", s.createSession)
 		r.Get("/sessions/{id}", s.getSession)
-		r.Patch("/sessions/{id}", s.renameSession)
+		r.Patch("/sessions/{id}", s.updateSession)
 		r.Post("/sessions/{id}/archive", s.archiveSession)
 		r.Post("/sessions/{id}/share", s.createSessionShare)
 		r.Delete("/sessions/{id}/share/{token}", s.revokeSessionShare)
@@ -1133,9 +1133,7 @@ func (s *Server) lease(w http.ResponseWriter, r *http.Request) {
 					return
 				}
 			}
-			if run.Model == "" {
-				run.Model = tools.Model
-			}
+			run.Model = tools.Model
 			writeJSON(w, http.StatusOK, leasedRun{Run: run, AskTools: tools.AskTools, SkillDocs: tools.SkillDocs, MCPServers: tools.MCPServers, Isolation: isolation})
 			return
 		}

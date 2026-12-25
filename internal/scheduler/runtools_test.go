@@ -49,3 +49,29 @@ func TestRunsGetDocumentToolsWhereDocsAreConnected(t *testing.T) {
 		t.Fatalf("a workspace without documents got %+v", without.MCPServers)
 	}
 }
+
+// A finished attempt overwrites the run's model with the one it reported,
+// which is no choice of the user's.
+func TestRunModelIsTheOneChosen(t *testing.T) {
+	st, ctx, now := resumeStore(t), t.Context(), time.Now().UTC()
+	if err := st.UpsertAgent(ctx, &domain.Agent{ID: "ag", WorkspaceID: "ws_default", Name: "Dev", Backend: "codex", Model: "agent-choice", SessionMode: "off", CreatedAt: now, UpdatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	sess, err := st.CreateAgentSession(ctx, &domain.AgentSession{WorkspaceID: "ws_default", AgentID: "ag", Model: "session-choice", Mode: "chat", Title: "Hi"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, tc := range map[string]struct {
+		run  domain.Run
+		want string
+	}{
+		"a task":           {domain.Run{ID: "r1"}, "agent-choice"},
+		"a session":        {domain.Run{ID: "r2", SessionID: sess.ID}, "session-choice"},
+		"a leased session": {domain.Run{ID: "r3", SessionID: "the agent's own", SessionRecordID: sess.ID}, "session-choice"},
+	} {
+		tc.run.WorkspaceID, tc.run.AgentID, tc.run.Model = "ws_default", "ag", "reported"
+		if got := ToolsForRun(ctx, st, &tc.run, AssistantAuth{}, now).Model; got != tc.want {
+			t.Errorf("%s: model = %q, want %q", name, got, tc.want)
+		}
+	}
+}

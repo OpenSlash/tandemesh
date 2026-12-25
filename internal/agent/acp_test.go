@@ -35,7 +35,7 @@ func TestACPHelperProcess(t *testing.T) {
 		})
 	}
 
-	mode := "auto"
+	mode, model := "auto", "small"
 	for sc.Scan() {
 		var msg map[string]any
 		if err := json.Unmarshal(sc.Bytes(), &msg); err != nil {
@@ -82,7 +82,14 @@ func TestACPHelperProcess(t *testing.T) {
 				result["configOptions"] = []any{map[string]any{"id": "mode", "category": "mode", "currentValue": mode,
 					"options": []any{map[string]any{"value": "default"}, map[string]any{"value": "auto"}}}}
 			}
+			for key, value := range offeredModels() {
+				result[key] = value
+			}
 			_ = enc.Encode(map[string]any{"jsonrpc": "2.0", "id": id, "result": result})
+		case "session/set_model":
+			params, _ := msg["params"].(map[string]any)
+			model, _ = params["modelId"].(string)
+			_ = enc.Encode(map[string]any{"jsonrpc": "2.0", "id": id, "result": map[string]any{}})
 		case "session/set_mode":
 			params, _ := msg["params"].(map[string]any)
 			mode, _ = params["modeId"].(string)
@@ -94,7 +101,11 @@ func TestACPHelperProcess(t *testing.T) {
 				_ = enc.Encode(map[string]any{"jsonrpc": "2.0", "id": id, "error": map[string]any{"code": -32602, "message": "Invalid params"}})
 				continue
 			}
-			mode, _ = params["value"].(string)
+			if params["configId"] == "model" {
+				model, _ = params["value"].(string)
+			} else {
+				mode, _ = params["value"].(string)
+			}
 			_ = enc.Encode(map[string]any{"jsonrpc": "2.0", "id": id, "result": map[string]any{}})
 		case "session/load", "session/resume":
 			// Like codex-acp: v1 agents only know session/load, v2 only session/resume.
@@ -106,7 +117,7 @@ func TestACPHelperProcess(t *testing.T) {
 			}
 			// codex-acp reports the restored session idle before any prompt.
 			notify(map[string]any{"sessionUpdate": "state_update", "state": "idle", "stopReason": "restored"})
-			_ = enc.Encode(map[string]any{"jsonrpc": "2.0", "id": id, "result": map[string]any{}})
+			_ = enc.Encode(map[string]any{"jsonrpc": "2.0", "id": id, "result": offeredModels()})
 		case "session/prompt":
 			if os.Getenv("GO_WANT_ACP_HANG") == "1" {
 				// A model that never answers: no update, no reply.
@@ -126,6 +137,10 @@ func TestACPHelperProcess(t *testing.T) {
 			if os.Getenv("GO_WANT_ACP_PID") != "" {
 				notify(map[string]any{"sessionUpdate": "agent_message_chunk", "messageId": fmt.Sprint("msg_pid", id),
 					"content": map[string]any{"type": "text", "text": fmt.Sprint("pid=", os.Getpid())}})
+			}
+			if os.Getenv("GO_WANT_ACP_MODELS") != "" {
+				notify(map[string]any{"sessionUpdate": "agent_message_chunk", "messageId": "msg_model",
+					"content": map[string]any{"type": "text", "text": "model=" + model}})
 			}
 			if os.Getenv("GO_WANT_ACP_AUTO") != "" {
 				notify(map[string]any{"sessionUpdate": "agent_message_chunk", "messageId": "msg_mode",

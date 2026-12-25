@@ -41,7 +41,7 @@ func TestRegisterWithAPlaneThatDoesNotKnowIsolation(t *testing.T) {
 	plane := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		last = string(body)
-		for _, field := range []string{"signedIn", "canIsolate", "isolationError"} {
+		for _, field := range []string{"signedIn", "canIsolate", "isolationError", "models", "defaultModel"} {
 			if strings.Contains(last, field) {
 				w.WriteHeader(http.StatusBadRequest)
 				_, _ = io.WriteString(w, `{"error":{"code":"E_BODY","message":"json: unknown field \"`+field+`\""}}`)
@@ -54,7 +54,8 @@ func TestRegisterWithAPlaneThatDoesNotKnowIsolation(t *testing.T) {
 	defer plane.Close()
 
 	no := false
-	host := &runtimeHost{details: []domain.RuntimeStatus{{ID: "codex", SignedIn: &no, CanIsolate: &no, IsolationError: "x"}}}
+	host := &runtimeHost{details: []domain.RuntimeStatus{{ID: "codex", SignedIn: &no, CanIsolate: &no, IsolationError: "x",
+		Models: []domain.RuntimeModel{{ID: "large"}}, DefaultModel: "large"}}}
 	if m, err := register(plane.Client(), plane.URL, "t", "box", nil, host, 1, nil, nil, nil); err != nil || m.ID != "mch_1" {
 		t.Fatalf("machine %+v, err %v, last body %s", m, err, last)
 	}

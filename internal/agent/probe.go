@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"github.com/OpenSlash/agent-bridge/acp"
+
+	"github.com/OpenSlash/tandemesh/internal/domain"
 )
 
 // ProbeACP starts a launcher and asks it to initialize, the way a run
@@ -47,14 +49,26 @@ func ProbeACP(ctx context.Context, spec ACPBackendSpec, timeout time.Duration) (
 	}
 	// No handlers: the agent's requests are refused while probing.
 	client := acp.NewClient(stdin, stdout, acp.Handlers{})
-	_, caps, err := acp.Initialize(ctx, client, "auto", clientInfo)
+	protocol, caps, err := acp.Initialize(ctx, client, "auto", clientInfo)
 	if agentGone(err) {
 		return ProbeResult{}, errors.New(startupFailure(cmd, waitExit(cmd, 2*time.Second), stderr.String()))
+	}
+	out := ProbeResult{}
+	if err == nil {
+		out.LoadSession = &caps.LoadSession
+		// Agents name their models only when a session opens. One without a
+		// message leaves nothing behind. Failing to open one is no reason to
+		// call the agent broken: it may only need a sign-in.
+		if _, opened, err := acp.NewSession(ctx, client, protocol, os.TempDir(), nil); err == nil {
+			if models := modelsOf(opened); len(models.offered) > 0 {
+				out.Models, out.DefaultModel = models.offered, models.current
+			}
+		}
 	}
 	_ = cmd.Process.Kill()
 	_ = cmd.Wait()
 	if err == nil {
-		return ProbeResult{LoadSession: &caps.LoadSession}, nil
+		return out, nil
 	}
 	if errors.Is(err, context.DeadlineExceeded) || strings.HasPrefix(err.Error(), "timeout waiting") {
 		return ProbeResult{}, nil
@@ -67,6 +81,10 @@ type ProbeResult struct {
 	// LoadSession is whether the agent can continue an earlier session, so
 	// an interrupted run resumes; nil when it did not answer in time.
 	LoadSession *bool
+	// Models are those it offers, and DefaultModel the one it uses unless
+	// told otherwise; empty when it did not say.
+	Models       []domain.RuntimeModel
+	DefaultModel string
 }
 
 // agentGone reports whether err means the agent's process ended. Writing to

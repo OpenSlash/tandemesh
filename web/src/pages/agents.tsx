@@ -13,6 +13,7 @@ import { OsIcon, StatusDot } from '../components/host-select'
 import { AgentTabs } from '../components/page-tabs'
 import { isLocalHost } from '../lib/hosts'
 import { readyBackends, runtimeReady } from '../lib/runtimes'
+import { ModelSelect } from '../components/model-select'
 import { Picker, Select } from '../components/ui/select'
 import { confirmAction } from '../components/ui/ask'
 import { Checkbox } from '../components/ui/checkbox'
@@ -20,15 +21,6 @@ import { Textarea } from '../components/ui/textarea'
 import { Badge } from '../components/ui/badge'
 import { isComposing } from '../lib/utils'
 
-const MODEL_OPTIONS: Record<string, string[]> = {
-  claude: ['claude-sonnet-4-5', 'claude-opus-4-1', 'claude-haiku-4-5'],
-  codex: ['gpt-5-codex', 'gpt-5', 'o4-mini'],
-  opencode: ['claude-sonnet-4-5', 'gpt-5', 'qwen3-coder'],
-  deepseek: ['deepseek-chat', 'deepseek-reasoner'],
-  gemini: ['gemini-2.5-pro', 'gemini-2.5-flash'],
-  cursor: ['auto', 'claude-sonnet-4-5', 'gpt-5'],
-  qwen: ['qwen3-coder-plus', 'qwen3-coder-flash'],
-}
 export default function AgentsPage() {
   const { t } = useI18n()
   const qc = useQueryClient()
@@ -63,7 +55,6 @@ export default function AgentsPage() {
   const [editBackend, setEditBackend] = useState('claude')
   const [editMachineId, setEditMachineId] = useState('')
   const [editModel, setEditModel] = useState('')
-  const [editCustomModel, setEditCustomModel] = useState('')
   const [editAskTools, setEditAskTools] = useState<string[]>([])
 
   const update = useMutation({
@@ -73,7 +64,7 @@ export default function AgentsPage() {
         name: editName,
         instructions: editInstructions,
         backend: editBackend,
-        model: editModel === '__custom' ? editCustomModel : editModel,
+        model: editModel.trim(),
         machineId: editMachineId,
         tools: { ...(editFor.tools ?? {}), approval: { ...((editFor.tools?.approval as Record<string, unknown>) ?? {}), ask: editAskTools } },
         sessionMode: editSessionMode,
@@ -152,12 +143,7 @@ export default function AgentsPage() {
                     setEditEnv('')
                     setEditBackend(a.backend)
                     setEditMachineId(a.machineId ?? '')
-                    setEditModel(
-                      a.model && MODEL_OPTIONS[a.backend]?.includes(a.model) ? a.model : a.model ? '__custom' : '',
-                    )
-                    setEditCustomModel(
-                      a.model && MODEL_OPTIONS[a.backend]?.includes(a.model) ? '' : a.model ?? '',
-                    )
+                    setEditModel(a.model ?? '')
                     setEditAskTools(((a.tools?.approval as { ask?: string[] } | undefined)?.ask) ?? [])
                     api.agentEnv(a.id).then((r) => setEditEnv(r.keys.map((k) => k + '=').join('\\n'))).catch(() => {})
                   }}
@@ -235,7 +221,6 @@ export default function AgentsPage() {
                   setEditBackend(nextBackend)
                   setEditMachineId(nextMachine)
                   setEditModel('')
-                  setEditCustomModel('')
                 }}
               />
               <p className="mt-1 text-xs text-dim">{t('agents.backendHint')}</p>
@@ -243,12 +228,11 @@ export default function AgentsPage() {
             <label className="text-sm text-muted">
               {t('agents.model')}
               <ModelSelect
-                backend={editBackend}
-                backendName={nameOf(editBackend)}
+                machines={machines}
+                runtime={editBackend}
+                machineId={editMachineId}
                 value={editModel}
-                customValue={editCustomModel}
                 onChange={setEditModel}
-                onCustomChange={setEditCustomModel}
               />
             </label>
             <label className="text-sm text-muted">
@@ -323,7 +307,6 @@ export function NewAgentDialog({ trigger, onCreated }: { trigger: ReactNode; onC
   // Until one is picked, something that can run; machines load after the dialog.
   const { backend, machineId } = picked ?? { backend: readyBackends(machines)[0] ?? 'claude', machineId: '' }
   const [model, setModel] = useState('')
-  const [customModel, setCustomModel] = useState('')
   const [askTools, setAskTools] = useState<string[]>([])
   const [sessionMode, setSessionMode] = useState<'off' | 'task' | 'agent'>('off')
   const [createWorkspaceIds, setCreateWorkspaceIds] = useState<string[]>([workspaceId])
@@ -334,7 +317,7 @@ export function NewAgentDialog({ trigger, onCreated }: { trigger: ReactNode; onC
         name,
         instructions,
         backend,
-        model: model === '__custom' ? customModel : model,
+        model: model.trim(),
         workspaceId: createWorkspaceIds[0] ?? workspaceId,
         workspaceIds: createWorkspaceIds,
         machineId: machineId || undefined,
@@ -347,7 +330,6 @@ export function NewAgentDialog({ trigger, onCreated }: { trigger: ReactNode; onC
       setPicked(null)
       setInstructions('')
       setModel('')
-      setCustomModel('')
       setAskTools([])
       setSessionMode('off')
       qc.invalidateQueries({ queryKey: ['agents'] })
@@ -391,7 +373,6 @@ export function NewAgentDialog({ trigger, onCreated }: { trigger: ReactNode; onC
               onChange={(nextBackend, nextMachine) => {
                 setPicked({ backend: nextBackend, machineId: nextMachine })
                 setModel('')
-                setCustomModel('')
               }}
             />
             <p className="mt-1 text-xs text-dim">{t('agents.backendHint')}</p>
@@ -399,16 +380,15 @@ export function NewAgentDialog({ trigger, onCreated }: { trigger: ReactNode; onC
           <label className="text-sm text-muted">
             {t('agents.model')}
             <ModelSelect
-              backend={backend}
-              backendName={nameOf(backend)}
+              machines={machines}
+              runtime={backend}
+              machineId={machineId}
               value={model}
-              customValue={customModel}
               onChange={(next) => {
                 // A model belongs to its backend, so the default stops following the machines.
                 setPicked({ backend, machineId })
                 setModel(next)
               }}
-              onCustomChange={setCustomModel}
             />
           </label>
           <label className="text-sm text-muted">
@@ -562,50 +542,6 @@ function BackendHostSelect({
             {t('machines.goInstall')}
           </Link>
         </p>
-      )}
-    </>
-  )
-}
-
-function ModelSelect({
-  backend,
-  backendName,
-  value,
-  customValue,
-  onChange,
-  onCustomChange,
-}: {
-  backend: string
-  backendName: string
-  value: string
-  customValue: string
-  onChange: (value: string) => void
-  onCustomChange: (value: string) => void
-}) {
-  const { t } = useI18n()
-  const options = MODEL_OPTIONS[backend] ?? []
-  return (
-    <>
-      <Select
-        className="mt-1"
-        value={value}
-        onChange={onChange}
-      >
-        <option value="">{t('agents.defaultModel')} · {backendName}</option>
-        {options.map((option) => (
-          <option key={option} value={option}>
-            {option}
-          </option>
-        ))}
-        <option value="__custom">{t('agents.customModel')}</option>
-      </Select>
-      {value === '__custom' && (
-        <Input
-          className="mt-1"
-          value={customValue}
-          onChange={(event) => onCustomChange(event.target.value)}
-          placeholder={t('agents.modelId')}
-        />
       )}
     </>
   )

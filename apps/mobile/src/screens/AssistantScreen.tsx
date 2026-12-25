@@ -63,9 +63,9 @@ export function AssistantScreen() {
     setHistoryOpen(false)
   }
 
-  const create = async () => {
+  const create = async (model?: string) => {
     // Untitled: the plane names it after the first message.
-    const session = await client.createSession(ASSISTANT_WORKSPACE, '', assistant!.id)
+    const session = await client.createSession(ASSISTANT_WORKSPACE, '', assistant!.id, model)
     setSessionId(session.id)
     void loadHistory()
     return session.id
@@ -106,7 +106,7 @@ export function AssistantScreen() {
           <Text className="text-muted text-base leading-[19px] text-center">{t('assistant.notSetUp')}</Text>
         </View>
       ) : (
-        <SessionChat key={chatKey} sessionId={sessionId ?? ''} create={create} bare bottomGap={clearance} />
+        <SessionChat key={chatKey} sessionId={sessionId ?? ''} create={create} agentId={assistant.id} bare bottomGap={clearance} />
       )}
 
       {historyOpen ? (

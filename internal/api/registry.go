@@ -144,6 +144,8 @@ type assistantRequest struct {
 	Name      string `json:"name"`
 	MachineID string `json:"machineId"`
 	Backend   string `json:"backend"`
+	// Model stays as it was when left out, unless the backend changes.
+	Model *string `json:"model"`
 }
 
 // assistantWorkspace holds the assistant's conversations; no workspace's work can use it.
@@ -190,6 +192,11 @@ func (s *Server) putAssistant(w http.ResponseWriter, r *http.Request) {
 	}
 	if name := strings.TrimSpace(req.Name); name != "" {
 		agent.Name = name
+	}
+	if req.Model != nil {
+		agent.Model = strings.TrimSpace(*req.Model)
+	} else if agent.Backend != req.Backend {
+		agent.Model = "" // models belong to their agent
 	}
 	agent.MachineID = req.MachineID
 	agent.Backend = req.Backend

@@ -171,6 +171,16 @@ func (a *ACP) Run(ctx context.Context, spec Spec, emit Emitter) (Result, error) 
 		}
 	}()
 
+	if err := conn.models.use(runCtx, conn.client, conn.sessionID, spec.Model); err != nil {
+		// Some agents list their models for a new session only; this one had
+		// its model set then. An isolated agent was started with its model.
+		listed := !(resumed && errors.Is(err, errNoModels))
+		if listed && (spec.Isolation == nil || !errors.Is(err, errNoModels) && !errors.Is(err, errModelNotOffered)) {
+			return failed("E_AGENT_MODEL", err), nil
+		}
+		a.cfg.Logger.Warn("acp session keeps its model", "session", conn.sessionID, "err", err)
+	}
+
 	a.cfg.Logger.Info("acp session ready", "session", conn.sessionID, "resumed", resumed)
 	emit(Event{Type: "agent.session.started", Payload: map[string]any{
 		"sessionId": conn.sessionID,
@@ -301,12 +311,13 @@ func (a *ACP) open(runCtx context.Context, spec Spec, emit Emitter, handlers acp
 
 	a.cfg.Logger.Info("acp initialize ok", "protocol", negotiated, "mcpHttp", caps.MCPHTTP)
 	mcpServers := a.mcpServersFor(caps, spec.MCPServers)
+	var opened json.RawMessage // the agent's answer, which lists its models
 	// An interrupted attempt is continued only by an agent that declares it
 	// can load sessions. Chat turns keep trying, as they always have.
 	if spec.Resume && spec.SessionID != "" && !caps.LoadSession {
 		emit(Event{Type: "run.resume_skipped", Payload: map[string]any{"reason": "unsupported", "sessionId": spec.SessionID}})
 	} else if spec.SessionID != "" {
-		if _, err := acp.ResumeSession(runCtx, client, negotiated, spec.SessionID, cwdOrDot(spec.Workdir), mcpServers); err != nil {
+		if raw, err := acp.ResumeSession(runCtx, client, negotiated, spec.SessionID, cwdOrDot(spec.Workdir), mcpServers); err != nil {
 			a.cfg.Logger.Warn("acp session load failed; starting new", "session", spec.SessionID, "err", err)
 			if spec.Resume {
 				emit(Event{Type: "run.resume_skipped", Payload: map[string]any{"reason": "load_failed", "sessionId": spec.SessionID, "error": err.Error()}})
@@ -314,6 +325,7 @@ func (a *ACP) open(runCtx context.Context, spec Spec, emit Emitter, handlers acp
 		} else {
 			conn.sessionID = spec.SessionID
 			resumed = true
+			opened = raw
 		}
 	}
 	if conn.sessionID == "" {
@@ -323,7 +335,9 @@ func (a *ACP) open(runCtx context.Context, spec Spec, emit Emitter, handlers acp
 		}
 		conn.sessionID = sessionID
 		a.leaveAutoMode(runCtx, client, sessionID, raw)
+		opened = raw
 	}
+	conn.models = modelsOf(opened)
 	return conn, resumed, Result{}, true
 }
 

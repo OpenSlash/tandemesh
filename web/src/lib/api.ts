@@ -768,6 +768,9 @@ export interface RuntimeStatus {
   canIsolate?: boolean
   /** Why it cannot. */
   isolationError?: string
+  /** What it offered when last checked; absent when it did not say. */
+  models?: { id: string; name?: string }[]
+  defaultModel?: string
 }
 
 export interface MachineJob {
@@ -1596,6 +1599,9 @@ export const api = {
   closeSession: (id: string) => request<AgentSession>(`/api/v1/sessions/${id}/close`, { method: 'POST' }),
   renameSession: (id: string, title: string) =>
     request<AgentSession>(`/api/v1/sessions/${id}`, { method: 'PATCH', headers: JSON_HEADERS, body: JSON.stringify({ title }) }),
+  /** Changes the model from the next message on. */
+  setSessionModel: (id: string, model: string) =>
+    request<AgentSession>(`/api/v1/sessions/${id}`, { method: 'PATCH', headers: JSON_HEADERS, body: JSON.stringify({ model }) }),
   archiveSession: (id: string) =>
     request<AgentSession>(`/api/v1/sessions/${id}/archive`, { method: 'POST' }),
   stopSession: (id: string) => request<{ stopped: number }>(`/api/v1/sessions/${id}/stop`, { method: 'POST' }),
@@ -2212,7 +2218,7 @@ installSkill: (body: { workspaceId: string; name?: string; body?: string; source
   agents: (workspace: string) => request<List<Agent>>(`/api/v1/agents?workspace=${workspace}`),
   /** The plane's assistant, or null before it is set up. */
   assistant: () => request<{ agent: Agent | null }>('/api/v1/assistant'),
-  putAssistant: (body: { name?: string; machineId: string; backend: string }) =>
+  putAssistant: (body: { name?: string; machineId: string; backend: string; model?: string }) =>
     request<{ agent: Agent }>('/api/v1/assistant', { method: 'PUT', headers: JSON_HEADERS, body: JSON.stringify(body) }),
   createAgent: (body: {
     name: string

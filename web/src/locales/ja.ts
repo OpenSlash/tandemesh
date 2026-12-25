@@ -1132,7 +1132,6 @@ const ja: Messages = {
   'agents.anyCompatibleHost': '互換性のある任意のホスト',
   'agents.anyHost': '任意のホスト',
   'agents.defaultModel': '既定',
-  'agents.customModel': 'カスタム…',
   'agents.modelId': 'モデル ID',
   'agents.machine': '対象のマシン',
   'agents.anyMachine': '互換性のある任意のマシン',

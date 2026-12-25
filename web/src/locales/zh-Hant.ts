@@ -1130,7 +1130,6 @@ const zhHant: Messages = {
   'agents.anyCompatibleHost': '任意相容機器',
   'agents.anyHost': '任意機器',
   'agents.defaultModel': '預設',
-  'agents.customModel': '自訂…',
   'agents.modelId': '模型 ID',
   'agents.machine': '目標機器',
   'agents.anyMachine': '任意相容機器',

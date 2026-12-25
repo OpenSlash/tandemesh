@@ -251,6 +251,17 @@ type RuntimeStatus struct {
 	// GuestError why not.
 	CanIsolateGuest *bool  `json:"canIsolateGuest,omitempty"`
 	GuestError      string `json:"guestError,omitempty"`
+	// Models are those the agent offered when it was last checked, and
+	// DefaultModel the one it uses unless told otherwise; absent when it did
+	// not say.
+	Models       []RuntimeModel `json:"models,omitempty"`
+	DefaultModel string         `json:"defaultModel,omitempty"`
+}
+
+// RuntimeModel is a model an agent offers.
+type RuntimeModel struct {
+	ID   string `json:"id"`
+	Name string `json:"name,omitempty"`
 }
 
 // Machine job kinds. Jobs are queued by the plane and executed by the host.

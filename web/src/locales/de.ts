@@ -1141,7 +1141,6 @@ const de: Messages = {
   'agents.anyCompatibleHost': 'Beliebiger kompatibler Host',
   'agents.anyHost': 'beliebiger Host',
   'agents.defaultModel': 'Standard',
-  'agents.customModel': 'Benutzerdefiniert…',
   'agents.modelId': 'Modell-ID',
   'agents.machine': 'Zielmaschine',
   'agents.anyMachine': 'Beliebige kompatible Maschine',

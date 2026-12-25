@@ -36,6 +36,7 @@ type acpConn struct {
 	workdir    string
 	print      string
 	started    time.Time
+	models     sessionModels
 	stopOnce   sync.Once
 }
 
@@ -78,7 +79,11 @@ func (a *ACP) warmKey(spec Spec) (key, print string) {
 	}
 	sort.Strings(mcp)
 	key = a.cfg.Command + "\x00" + strings.Join(a.cfg.Args, "\x00") + "\x00" + spec.ChatID
-	print = strings.Join([]string{spec.Workdir, spec.Backend, spec.Model, spec.Reasoning, strings.Join(env, "\x01"), strings.Join(mcp, "\x01"), spec.Isolation.print()}, "\x00")
+	model := "" // a session changes it in place
+	if spec.Isolation != nil {
+		model = spec.Model // part of what the process was started with
+	}
+	print = strings.Join([]string{spec.Workdir, spec.Backend, model, spec.Reasoning, strings.Join(env, "\x01"), strings.Join(mcp, "\x01"), spec.Isolation.print()}, "\x00")
 	return key, print
 }
 

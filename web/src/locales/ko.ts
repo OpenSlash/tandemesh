@@ -1132,7 +1132,6 @@ const ko: Messages = {
   'agents.anyCompatibleHost': '호환되는 아무 호스트',
   'agents.anyHost': '아무 호스트',
   'agents.defaultModel': '기본',
-  'agents.customModel': '사용자 지정…',
   'agents.modelId': '모델 ID',
   'agents.machine': '대상 머신',
   'agents.anyMachine': '호환되는 아무 머신',
