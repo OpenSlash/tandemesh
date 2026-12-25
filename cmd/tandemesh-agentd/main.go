@@ -654,7 +654,7 @@ func execute(ctx context.Context, out sink, r *run, runner agent.Runner, workdir
 		if key == "" {
 			key = r.ID
 		}
-		runDir = filepath.Join(workdir, "sessions", key)
+		runDir = sessionDir(workdir, key)
 		if err := os.MkdirAll(runDir, 0o755); err != nil {
 			log.Warn("create session dir", "run", r.ID, "err", err)
 		}
@@ -851,6 +851,16 @@ func execute(ctx context.Context, out sink, r *run, runner agent.Runner, workdir
 	}
 	out.Finish(ctx, r.ID, r.Fence, res.Status, res.Code, res.Message)
 	log.Info("run finished", "run", r.ID, "status", res.Status)
+}
+
+// sessionDir is where a run without a repository or a folder works. Agents
+// refuse a relative path, which it would be without -workdir.
+func sessionDir(workdir, key string) string {
+	dir := filepath.Join(workdir, "sessions", key)
+	if abs, err := filepath.Abs(dir); err == nil {
+		return abs
+	}
+	return dir
 }
 
 func watchCancel(ctx context.Context, c *http.Client, plane, runID string, cancel context.CancelFunc, log *slog.Logger) {
