@@ -134,6 +134,9 @@ type Run struct {
 	// GuestName is set, for display, when a guest started the run.
 	GuestName string     `json:"guestName,omitempty"`
 	Attention *Attention `json:"attention,omitempty"`
+	// WaitingFor is why a queued run does not start. Only reading one run
+	// fills it in.
+	WaitingFor *RunWait `json:"waitingFor,omitempty"`
 	// DiffStat sums up the code the run changed, when it reported a diff.
 	// Only a task's run list fills it in.
 	DiffStat *DiffStat `json:"diffStat,omitempty"`
@@ -1259,6 +1262,25 @@ type WorktreeCleanup struct {
 	CompletedAt *time.Time `json:"completedAt,omitempty"`
 }
 
+// Why a run waits.
+const (
+	// WaitOffline: the machine it is bound to is offline.
+	WaitOffline = "offline"
+	// WaitBusy: the machine it is bound to, or every one that could take it,
+	// is at its limit.
+	WaitBusy = "busy"
+	// WaitRuntime: the machine it is bound to, or every one online, lacks
+	// its agent.
+	WaitRuntime = "runtime"
+)
+
+// RunWait is what a run waits for. Machine is empty when any would do.
+type RunWait struct {
+	Reason  string `json:"reason"`
+	Machine string `json:"machine,omitempty"`
+	Runtime string `json:"runtime,omitempty"`
+}
+
 // AgentSession is a persistent conversation with an agent across runs.
 type AgentSession struct {
 	ID               string     `json:"id"`
@@ -1279,10 +1301,13 @@ type AgentSession struct {
 	LastRunID        string     `json:"lastRunId,omitempty"`
 	CreatedBy        string     `json:"createdBy,omitempty"`
 	Attention        *Attention `json:"attention,omitempty"`
-	CreatedAt        time.Time  `json:"createdAt"`
-	UpdatedAt        time.Time  `json:"updatedAt"`
-	ClosedAt         *time.Time `json:"closedAt,omitempty"`
-	Context          string     `json:"-"`
+	// WaitingFor is why the last message has not started, or what a new one
+	// would wait for. Only reading one session fills it in.
+	WaitingFor *RunWait   `json:"waitingFor,omitempty"`
+	CreatedAt  time.Time  `json:"createdAt"`
+	UpdatedAt  time.Time  `json:"updatedAt"`
+	ClosedAt   *time.Time `json:"closedAt,omitempty"`
+	Context    string     `json:"-"`
 }
 
 // SessionMessage is one durable message in an agent conversation.

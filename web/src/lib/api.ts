@@ -97,6 +97,7 @@ export interface Run {
   /** When a queued run is tried again after its agent's model failed. */
   retryAt?: string
   retries?: number
+  waitingFor?: RunWait
   fence: number
   repo?: string
   base?: string
@@ -246,8 +247,16 @@ export interface Dispatch {
   endedAt?: string
 }
 
+/** What a queued run waits for, or a new one would; no machine means any would do. */
+export interface RunWait {
+  reason: 'offline' | 'busy' | 'runtime'
+  machine?: string
+  runtime?: string
+}
+
 export interface AgentSession {
   attention?: Attention
+  waitingFor?: RunWait
   id: string
   workspaceId: string
   taskId?: string

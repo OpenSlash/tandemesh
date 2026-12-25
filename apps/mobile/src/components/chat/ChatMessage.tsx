@@ -136,7 +136,7 @@ export function ChatWorking({ label }: { label: string }) {
   return (
     <View className="flex-row items-center py-1 gap-2">
       <ActivityIndicator color={colors.muted} size="small" />
-      <Text className="text-muted text-xs">{label}</Text>
+      <Text className="shrink text-muted text-xs">{label}</Text>
     </View>
   )
 }
