@@ -6,7 +6,9 @@ import { Check, ShieldQuestion, SquareTerminal, X } from 'lucide-react-native'
 import { Icon } from '../ui/icon'
 import { useI18n } from '../../lib/i18n'
 import { useTheme } from '../../lib/theme'
+import { splitFailure } from '../../lib/failure'
 import { Markdown } from '../Markdown'
+import { RunFailure } from '../RunFailure'
 import { cn } from '../../lib/utils'
 
 /**
@@ -58,11 +60,7 @@ export const ChatMessage = memo(function ChatMessageView({ item }: { item: ChatI
     )
   }
   if (item.kind === 'error') {
-    return (
-      <View className="rounded-lg border-hairline px-2.5 py-[7px] border-err/35 bg-err/10">
-        <Text selectable className="text-err text-sm leading-[17px]">{item.text}</Text>
-      </View>
-    )
+    return <RunFailure {...splitFailure(item.text)} />
   }
   if (item.role === 'system') return null
   return <Markdown text={item.text} />

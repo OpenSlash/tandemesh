@@ -59,7 +59,8 @@ func TestModelFailureIsTriedAgainLater(t *testing.T) {
 	}
 	for i, delay := range modelRetryDelays {
 		before := time.Now()
-		run := failRun(t, srv, st, "run_1", domain.CodeAgentError)
+		code := []string{domain.CodeAgentError, domain.CodeModelRateLimit, domain.CodeModelUnavailable}[i%3]
+		run := failRun(t, srv, st, "run_1", code)
 		if run.Status != domain.RunQueued || run.Retries != i+1 || run.RetryAt == nil {
 			t.Fatalf("after failure %d = %s retries=%d at=%v", i+1, run.Status, run.Retries, run.RetryAt)
 		}
@@ -86,6 +87,8 @@ func TestFailuresThatAreNotTriedAgain(t *testing.T) {
 	for name, tc := range map[string]struct{ role, code string }{
 		"login":        {"", domain.CodeModelAuth},
 		"quota":        {"", domain.CodeModelQuota},
+		"too long":     {"", domain.CodeModelContext},
+		"no model":     {"", domain.CodeModelNotFound},
 		"no workspace": {"", "E_WORKSPACE"},
 		"chat":         {"chat", domain.CodeAgentError},
 	} {

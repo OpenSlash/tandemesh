@@ -6,6 +6,7 @@ import { TandemeshClient, type ExternalComment, type Run, type TaskActivityItem 
 import { formatDate, formatTime, useI18n, type TranslationKey } from '../lib/i18n'
 import { useSession } from '../lib/SessionContext'
 import { Badge } from './ui/badge'
+import { RunFailure } from './RunFailure'
 import { Markdown } from './Markdown'
 import { StatusBadge, useStatusLabel } from './Status'
 import { useSourceName } from './TaskSource'
@@ -258,7 +259,7 @@ function RunEntry({ run, me, agentName, groupName, events, startOpen, startedBy,
       {open ? (
         <View className="mt-2 pl-5 gap-2">
           {events.map((e, i) => <EventLine key={i} item={e} me={me} agentName={agentName} groupName={groupName} />)}
-          {run.errorMessage ? <Text className="text-err text-sm">{run.errorMessage}</Text> : null}
+          {run.errorMessage ? <RunFailure code={run.errorCode} message={run.errorMessage} /> : null}
           {tools.length > 0 || thoughts ? (
             <View>
               <Pressable className="flex-row items-center gap-1" onPress={() => setStepsOpen(!stepsOpen)} accessibilityState={{ expanded: stepsOpen }}>

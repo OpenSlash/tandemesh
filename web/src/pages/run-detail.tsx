@@ -14,6 +14,8 @@ import { Button } from '../components/ui/button'
 import { StatusBadge, clock, statusLabel } from '../components/status'
 import { AgentName } from '../components/agent-name'
 import { Markdown } from '../components/markdown'
+import { RunFailure } from '../components/run-failure'
+import { failureOf } from '../lib/failure'
 import { RunTimeline, runResult } from '../components/run-timeline'
 import { SourceName, sourceOf } from '../components/source'
 
@@ -79,6 +81,7 @@ export default function RunDetailPage() {
   const { data: machines } = useQuery({ queryKey: ['machines'], queryFn: () => api.machines() })
   const machineName = (mid: string) => machines?.items.find((m) => m.id === mid)?.name ?? refId(mid, 10)
   const result = useMemo(() => runResult(events), [events])
+  const retryReason = failureOf(t, String(events.findLast((ev) => ev.type === 'run.retry_scheduled')?.payload?.code ?? ''))?.title
   const terminal = run ? ['succeeded', 'failed', 'cancelled'].includes(run.status) : false
 
   return (
@@ -135,6 +138,7 @@ export default function RunDetailPage() {
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warn/30 bg-warn/10 px-3 py-2">
           <p className="text-sm text-warn">
             {t('runs.retryWaiting', { count: run.retries ?? 1, time: clock(run.retryAt) })}
+            {retryReason && ` ${t('runs.retryReason', { reason: retryReason })}`}
           </p>
           <Button size="sm" onClick={() => retry.mutate()} disabled={retry.isPending}>
             {t('runs.retryNow')}
@@ -148,6 +152,7 @@ export default function RunDetailPage() {
 
       <div className="mt-5 grid grid-cols-[minmax(0,1fr)_280px] gap-5">
         <div className="min-w-0 space-y-4">
+          {run?.status === 'failed' && <RunFailure code={run.errorCode} message={run.errorMessage} />}
           {terminal && result && (
             <section className="rounded-lg border border-line bg-panel/40 p-3">
               <h2 className="mb-1 text-sm font-medium text-fg">{t('runs.result')}</h2>
@@ -250,16 +255,6 @@ export default function RunDetailPage() {
               )}
             </dl>
           </div>
-
-          {run?.errorCode && (
-            <div className="rounded-lg border border-err/30 bg-err/10 p-3">
-              <h2 className="text-xs font-medium uppercase tracking-wider text-err">
-                {t('common.error')}
-              </h2>
-              <p className="mt-1 font-mono text-sm text-err">{run.errorCode}</p>
-              {run.errorMessage && <p className="mt-1 text-xs text-err/80">{run.errorMessage}</p>}
-            </div>
-          )}
         </aside>
       </div>
     </div>

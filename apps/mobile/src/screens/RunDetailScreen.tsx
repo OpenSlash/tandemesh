@@ -8,6 +8,7 @@ import { TandemeshClient, type Run } from '../lib/api'
 import { useRouter } from '../lib/RouterContext'
 import { useTheme } from '../lib/theme'
 import { useSession } from '../lib/SessionContext'
+import { RunFailure } from '../components/RunFailure'
 import { userFacingError } from '../lib/errors'
 import { useI18n } from '../lib/i18n'
 import { useAgentName } from '../lib/useAgentName'
@@ -156,7 +157,7 @@ export function RunDetailScreen() {
         ) : null}
       </View>
       {actionError ? <Text className="mt-3 text-err text-sm">{actionError}</Text> : null}
-      {run.errorMessage ? <Text className="mt-3 text-err text-sm">{run.errorMessage}</Text> : null}
+      {run.errorMessage ? <RunFailure className="mt-3" code={run.errorCode} message={run.errorMessage} /> : null}
 
       {run.prompt ? (
         <>

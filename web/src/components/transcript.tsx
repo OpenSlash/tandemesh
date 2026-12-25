@@ -4,6 +4,8 @@ import { readActivity } from '../lib/directActivity'
 import { useI18n, formatTime } from '../lib/i18n'
 import { groupSteps, isReply, readPlan, type TranscriptEntry } from '../lib/transcript'
 import { cn } from '../lib/utils'
+import { RunFailure } from './run-failure'
+import { splitFailure } from '../lib/failure'
 import { ConversationMarkdown } from './conversation-markdown'
 import { CopyButton } from './copy-button'
 import { DirectActivity, PlanSteps } from './direct-activity'
@@ -120,11 +122,7 @@ export function TranscriptBlocks({
     if (message.kind === 'activity') return <DirectActivity key={message.id} text={message.text} />
     if (message.kind === 'tool') return <ToolRow key={message.id} text={message.text} status={message.result?.status} output={message.result?.output} />
     if (message.kind === 'error') {
-      return (
-        <div key={message.id} className="ml-10 whitespace-pre-wrap break-words rounded-lg border border-err/30 bg-err/10 px-3 py-2 text-sm text-err">
-          {message.text}
-        </div>
-      )
+      return <RunFailure key={message.id} {...splitFailure(message.text)} className="ml-10" />
     }
     if (message.kind === 'thinking') {
       return (

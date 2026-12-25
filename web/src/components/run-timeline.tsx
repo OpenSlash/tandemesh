@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { Check, ChevronRight, TerminalSquare, X } from 'lucide-react'
 import type { RunEvent } from '../lib/api'
 import { mergeMessageChunks } from '../lib/events'
+import { failureOf } from '../lib/failure'
 import { useI18n, type TFunction, formatTime } from '../lib/i18n'
 import { cn } from '../lib/utils'
 import { planSteps, type PlanStep } from '../lib/transcript'
@@ -207,7 +208,10 @@ function eventText(ev: RunEvent, t: TFunction, machineName: (id: string) => stri
     case 'run.finished':
       return t('runs.evFinished', { status: statusLabel(t, s('status')) })
     case 'run.retry_scheduled':
-      return t('runs.retryWaiting', { count: s('retry'), time: clock(s('at')) })
+      return [
+        t('runs.retryWaiting', { count: s('retry'), time: clock(s('at')) }),
+        failureOf(t, s('code')) && t('runs.retryReason', { reason: failureOf(t, s('code'))!.title }),
+      ].filter(Boolean).join(' ')
     case 'run.error':
       return t('runs.evError', { message: [s('code'), s('message')].filter(Boolean).join(' ') })
     case 'approval.requested':
