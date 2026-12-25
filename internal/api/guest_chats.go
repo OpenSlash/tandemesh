@@ -203,10 +203,55 @@ func (s *Server) guestChatFailed(w http.ResponseWriter, actor string, err error)
 	writeErr(w, http.StatusInternalServerError, "E_DB", "could not reach the agent")
 }
 
+// guestChatStart is what a new conversation is about and where it works.
+type guestChatStart struct {
+	title string
+	about string // follows the guest's first words
+	where domain.LiveStart
+}
+
 // openGuestChat starts a conversation about a task, in a worktree of the
-// task's repository and always isolated. It answers before the agent is up,
-// which can take minutes.
+// task's repository.
 func (s *Server) openGuestChat(w http.ResponseWriter, r *http.Request) {
+	s.openForGuest(w, r, func(string) *guestChatStart {
+		task := s.guestTaskByID(w, r)
+		if task == nil {
+			return nil
+		}
+		repo, base, err := s.guestRepo(r.Context(), task)
+		if err != nil {
+			s.guestChatFailed(w, domain.GuestActor(guestOf(r).ID), err)
+			return nil
+		}
+		if repo == "" {
+			writeErr(w, http.StatusConflict, "E_GUEST_REPO", "the task has no repository for an agent to work in")
+			return nil
+		}
+		return &guestChatStart{title: task.Title, about: guestChatTask + taskBrief(task, ""), where: domain.LiveStart{Repo: repo, Base: base}}
+	})
+}
+
+// openGuestSession starts a conversation about no task. Its agent works in
+// the workspace's folder, which is all of the owner's files it can reach.
+func (s *Server) openGuestSession(w http.ResponseWriter, r *http.Request) {
+	s.openForGuest(w, r, func(text string) *guestChatStart {
+		ws, err := s.store.GetWorkspace(r.Context(), guestOf(r).WorkspaceID)
+		if err != nil || ws == nil {
+			s.guestChatFailed(w, domain.GuestActor(guestOf(r).ID), err)
+			return nil
+		}
+		if ws.Workdir == "" {
+			writeErr(w, http.StatusConflict, "E_GUEST_FOLDER", "the workspace has no folder for an agent to work in")
+			return nil
+		}
+		return &guestChatStart{title: domain.TitleFromPrompt(text), where: domain.LiveStart{CWD: ws.Workdir}}
+	})
+}
+
+// openForGuest starts an agent that is always isolated. It answers before
+// the agent is up, which can take minutes. prepare answers itself when it
+// returns nil.
+func (s *Server) openForGuest(w http.ResponseWriter, r *http.Request, prepare func(text string) *guestChatStart) {
 	ctx, guest := r.Context(), guestOf(r)
 	actor := domain.GuestActor(guest.ID)
 	var agentID string
@@ -243,34 +288,25 @@ func (s *Server) openGuestChat(w http.ResponseWriter, r *http.Request) {
 
 	s.guestMu.Lock()
 	defer s.guestMu.Unlock()
-	task := s.guestTaskByID(w, r)
-	if task == nil || !s.guestMaySay(w, r, actor) {
-		return
-	}
-	repo, base, err := s.guestRepo(ctx, task)
-	if err != nil {
-		s.guestChatFailed(w, actor, err)
-		return
-	}
-	if repo == "" {
-		writeErr(w, http.StatusConflict, "E_GUEST_REPO", "the task has no repository for an agent to work in")
+	chat := prepare(text)
+	if chat == nil || !s.guestMaySay(w, r, actor) {
 		return
 	}
 	now := time.Now().UTC()
 	c := &domain.Conversation{ID: "conv-" + ulid.Make().String(), WorkspaceID: guest.WorkspaceID, AgentID: agent.ID,
-		MachineID: machines[at].ID, RuntimeID: agent.Backend, Provider: agent.Backend, Transport: "acp", Title: task.Title,
+		MachineID: machines[at].ID, RuntimeID: agent.Backend, Provider: agent.Backend, Transport: "acp", Title: chat.title,
 		HostID: "live-" + ulid.Make().String(), Status: "active", Isolated: true, CreatedBy: actor, CreatedAt: now, UpdatedAt: now}
 	if err := s.store.CreateConversation(ctx, c); err != nil {
 		s.guestChatFailed(w, actor, err)
 		return
 	}
-	if err := s.store.EnqueueDirect(ctx, c.ID, ulid.Make().String(), text+guestChatTask+taskBrief(task, "")); err != nil {
+	if err := s.store.EnqueueDirect(ctx, c.ID, ulid.Make().String(), text+chat.about); err != nil {
 		s.guestChatFailed(w, actor, err)
 		return
 	}
 	s.live.bindConversation(c.HostID, c.ID)
 	start := conversationStart(c)
-	start.Fresh, start.Repo, start.Base = true, repo, base
+	start.Fresh, start.CWD, start.Repo, start.Base = true, chat.where.CWD, chat.where.Repo, chat.where.Base
 	s.startGuestChat(c, func(ctx context.Context) (int, string, string) { return s.startConversation(ctx, c, start) })
 	s.auditGuest(r, guest, actor, "guest.conversation")
 	writeJSON(w, http.StatusCreated, map[string]string{"id": c.ID})

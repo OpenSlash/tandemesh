@@ -2609,6 +2609,7 @@ paths:
                       properties:
                         id: { type: string }
                         name: { type: string }
+                  folder: { type: boolean, description: "The workspace has a folder, so a guest can open a conversation about no task" }
         "401": { description: No guest credential, or the access has ended }
         "403": { description: The access is for viewing only }
   /api/v1/guest/tasks/{id}/runs:
@@ -2661,6 +2662,37 @@ paths:
                   items: { type: array, items: { $ref: "#/components/schemas/GuestConversation" } }
         "401": { description: No guest credential, or the access has ended }
         "403": { description: The access is for viewing only }
+    post:
+      summary: Talk with an agent in the workspace's folder (collaborators)
+      description: >-
+        Like a conversation about a task, with the same limits. The agent
+        works in the workspace's folder, or in a new worktree when that is a
+        Git repository, and reads everything there.
+      security: [{ guestToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [agentId, text]
+              properties:
+                agentId: { type: string }
+                text: { type: string, maxLength: 8000 }
+      responses:
+        "201":
+          description: Starting
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: { type: string }
+        "400": { description: "Invalid message, or an agent guests cannot use" }
+        "401": { description: No guest credential, or the access has ended }
+        "403": { description: The access is for viewing only }
+        "409": { description: "Another of the guest's agents is working, the workspace has no folder, or the agent's computer is offline" }
+        "429": { description: The limit for one day is reached }
   /api/v1/guest/tasks/{id}/conversations:
     post:
       summary: Talk with an agent about a task (collaborators)

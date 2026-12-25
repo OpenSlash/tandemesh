@@ -100,6 +100,7 @@ func (l *liveHosts) startIsolated(ctx context.Context, raw json.RawMessage) (any
 	if l.mgr == nil {
 		return nil, errNoWorkFolders
 	}
+	req.CWD = expandHome(req.CWD)
 	if req.Isolation == nil || req.HostID == "" || (!filepath.IsAbs(req.CWD) && req.Repo == "") {
 		return nil, errors.New("an isolated session needs a host id, its rules and a folder")
 	}
@@ -137,7 +138,12 @@ func (l *liveHosts) startIsolated(ctx context.Context, raw json.RawMessage) (any
 	if req.CWD, err = filepath.EvalSymlinks(req.CWD); err != nil {
 		return nil, err
 	}
-	if req.Fresh && req.Repo == "" && gitTop(req.CWD) != "" {
+	top := gitTop(req.CWD)
+	if req.Isolation.Guest && req.Repo == "" && req.Fresh && top != "" && top != req.CWD {
+		// The agent would get all of the repository, more than was shared.
+		return nil, fmt.Errorf("%s is only a part of the Git repository %s; make that the workspace's folder to let guests work in it", req.CWD, top)
+	}
+	if req.Fresh && req.Repo == "" && top != "" {
 		svc := gitops.New()
 		svc.Git = l.mgr.Git
 		ctx, cancel := context.WithTimeout(ctx, 30*time.Second)

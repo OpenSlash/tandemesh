@@ -118,7 +118,7 @@ the design specification are met and covered by a test or a documented manual ch
 | 2c | guests use agents (experimental): always isolated, API key only, the owner publishes | 🟡 |
 | 2d | guests join over the internet (experimental): Tailscale Funnel, guest API only | 🟡 |
 | 2e | isolated Direct conversations (experimental): a sandbox per chat, its work returned each turn | 🟡 |
-| 2f | guests in Direct (experimental): talk with an isolated agent about a task | 🟡 |
+| 2f | guests in Direct (experimental): talk with an isolated agent about a task, or in the workspace's folder | 🟡 |
 | 3 | run variants and comparison | removed | unused; send work back, or start another agent on the task |
 | 4 | hosted edition | ⬜ |
 | 5 | usage reporting (tokens only; no cost or budgets) | ✅ | `internal/store/usage.go`, usage page | — |

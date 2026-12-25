@@ -7,11 +7,15 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/OpenSlash/tandemesh/internal/agent"
 	"github.com/OpenSlash/tandemesh/internal/domain"
+	"github.com/OpenSlash/tandemesh/internal/workspace"
 )
 
 func TestLiveStartRejectsMissingFolder(t *testing.T) {
@@ -29,6 +33,20 @@ func TestLiveStartNeedsAReadyRuntime(t *testing.T) {
 	err := l.start(t.Context(), raw)
 	if err == nil || !strings.Contains(err.Error(), "gemini is not ready") {
 		t.Fatalf("start with a runtime that is not ready: %v", err)
+	}
+}
+
+func TestGuestsGetNoMoreThanTheSharedFolder(t *testing.T) {
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	host := &runtimeHost{launchers: map[string]agent.ACPBackendSpec{"codex": {}}}
+	l := newLiveHosts("http://127.0.0.1:1", "", "", host, workspace.New(t.TempDir(), "", time.Hour, log), log)
+	sub := filepath.Join(gitRepo(t, map[string]string{"a.txt": "a"}), "sub")
+	if err := os.Mkdir(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal(domain.LiveStart{HostID: "h", Runtime: "codex", CWD: sub, Fresh: true, Isolation: &domain.Isolation{Guest: true}})
+	if _, err := l.startIsolated(t.Context(), raw); err == nil || !strings.Contains(err.Error(), "only a part") {
+		t.Fatalf("a folder inside a repository: %v", err)
 	}
 }
 
