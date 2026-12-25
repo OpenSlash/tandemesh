@@ -106,7 +106,7 @@ export function AssistantScreen() {
           <Text className="text-muted text-base leading-[19px] text-center">{t('assistant.notSetUp')}</Text>
         </View>
       ) : (
-        <SessionChat key={chatKey} sessionId={sessionId ?? ''} create={create} agentId={assistant.id} bare bottomGap={clearance} />
+        <SessionChat key={chatKey} sessionId={sessionId ?? ''} create={create} agentId={assistant.id} bottomGap={clearance} />
       )}
 
       {historyOpen ? (

@@ -20,8 +20,8 @@ import { AgentSessionsScreen } from './screens/AgentSessionsScreen'
 import { GroupScreen } from './screens/GroupScreen'
 import { AgentsScreen } from './screens/AgentsScreen'
 import { TerminalSupport } from './lib/TerminalSupport'
-import { TerminalHeader, type TerminalHeaderState } from './lib/TerminalHeader'
-import { TerminalHeaderActions } from './components/TerminalHeaderActions'
+import { PageHeader, type PageHeaderState } from './lib/PageHeader'
+import { PageHeaderActions } from './components/PageHeaderActions'
 import { DirectScreen } from './screens/DirectScreen'
 import { AssistantScreen } from './screens/AssistantScreen'
 import { ConversationScreen } from './screens/ConversationScreen'
@@ -160,20 +160,20 @@ const PAGES: Record<RouteState['name'], (route: RouteState) => ReactNode> = {
 /** A pushed page with the header the native stack gives it on iOS and Android. */
 function StackPage({ route, router }: { route: RouteState; router: RouterValue }) {
   const { t } = useI18n()
-  // What the page puts in the header beside its title; only the terminal does.
-  const [header, setHeader] = useState<TerminalHeaderState | null>(null)
+  // The name and controls a terminal or a chat puts in the header.
+  const [header, setHeader] = useState<PageHeaderState | null>(null)
   return (
-    <TerminalHeader.Provider value={setHeader}>
+    <PageHeader.Provider value={setHeader}>
       {/* The header spans the window and fills the status bar, like the native one; the page sits in a column below. */}
       {hasHeader(route.name) ? (
-        <StackHeader title={routeTitle(route.name, route.params, t)} onBack={router.back} topInset={HARMONY_STATUS_BAR}
-          right={header ? <TerminalHeaderActions header={header} /> : null} />
+        <StackHeader title={header?.title ?? routeTitle(route.name, route.params, t)} status={header?.status} onBack={router.back} topInset={HARMONY_STATUS_BAR}
+          right={header ? <PageHeaderActions header={header} /> : null} />
       ) : (
         <View style={fixed.statusBar} />
       )}
       {/* Diff lines are long and scroll sideways; they use all the width there is. */}
       <ContentColumn full={route.name === 'Diff' || route.name === 'Terminal'}>{PAGES[route.name](route)}</ContentColumn>
-    </TerminalHeader.Provider>
+    </PageHeader.Provider>
   )
 }
 

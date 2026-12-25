@@ -286,6 +286,8 @@ export interface TerminalSession {
   machineId: string
   workspaceId: string
   shell: string
+  // Given by the user; replaces the automatic name.
+  name?: string
   cwd?: string
   status: string
   cols: number

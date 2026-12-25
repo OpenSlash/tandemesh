@@ -18,7 +18,7 @@ export function terminalSummary(session: TerminalSession) {
   const program = priority.map((state) => session.programStatus?.find((p) => p.state === state)).find(Boolean)
   const ended = terminalEnded(session)
   const state = ended ? 'ended' : session.status === 'pending' ? 'starting' : program?.state ?? 'running'
-  const title = program?.app || program?.title || session.shell
+  const title = session.name || program?.app || program?.title || session.shell
   return { state, title, ended } as const
 }
 

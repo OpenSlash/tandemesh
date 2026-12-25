@@ -1,7 +1,7 @@
-import { useContext, useEffect, useRef, useState } from 'react'
-import { Alert, AppState, Keyboard, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native'
+import { useEffect, useRef, useState } from 'react'
+import { Alert, AppState, Keyboard, Platform, ScrollView, TextInput, View } from 'react-native'
 import {
-  ArrowDownToLine, ArrowRightToLine, Check, ChevronDown, ChevronUp, CornerDownLeft, Keyboard as KeyboardIcon, KeyboardOff, Option, SquarePen, X,
+  ArrowDownToLine, ArrowRightToLine, ChevronDown, ChevronUp, CornerDownLeft, Keyboard as KeyboardIcon, KeyboardOff, Option, SquarePen, X,
   type LucideIcon,
 } from 'lucide-react-native'
 import { WebView } from 'react-native-webview'
@@ -23,8 +23,10 @@ import { DevPreview } from './DevPreview'
 import { DirectChanges } from './DirectChanges'
 import { Button } from './ui/button'
 import { Text } from './ui/text'
-import { TerminalHeader, type TerminalHeaderState, type TerminalMenuItem, type TerminalPrimary } from '../lib/TerminalHeader'
-import { MENU_ICONS, TerminalHeaderActions } from './TerminalHeaderActions'
+import { usePageHeader, type PageMenuItem, type PagePrimary } from '../lib/PageHeader'
+import { terminalSummary } from '../lib/terminalList'
+import { PageHeaderActions, PageMenu } from './PageHeaderActions'
+import { terminalStateLabels, terminalTone } from './TerminalRow'
 import { ArrowPad, KeyGroup, ToolButton, type Arrow } from './TerminalKeys'
 import { cn } from '../lib/utils'
 
@@ -77,8 +79,6 @@ export function TerminalPanel({ initial, focused, created, sidebar, keyInset = 0
   const [editor, setEditor] = useState<{ text: string; lease?: number }>()
   // Ctrl or Alt waiting for the next typed character, as on a hardware keyboard.
   const [modifier, setModifier] = useState<Modifier | null>(null)
-  const [menuOpen, setMenuOpen] = useState(false)
-  const setHeader = useContext(TerminalHeader)
 
   const deliver = (frame: object) => page.current?.injectJavaScript(`window.receive(${JSON.stringify(frame)});true;`)
   const send = (frame: object) => {
@@ -184,42 +184,66 @@ export function TerminalPanel({ initial, focused, created, sidebar, keyInset = 0
 
   const isEnded = terminalEnded(session)
   const toggleControl = () => send(owns ? { type: 'release', lease } : { type: 'takeover' })
-  const primary: TerminalPrimary | undefined = isEnded ? { kind: 'reopen', label: t('flow.new') }
+  const primary: PagePrimary | undefined = isEnded ? { kind: 'reopen', label: t('flow.new') }
     : failed ? { kind: 'reconnect', label: t('terminal.reconnect') }
     : lease === null ? undefined
     : owns ? { kind: 'release', label: t('terminal.release') } : { kind: 'take', label: t('terminal.take') }
-  // What the terminal does less often than typing, behind the command button.
-  const menu: TerminalMenuItem[] = [
+  // What the terminal does less often than typing. Preview and changes lead, as in every session's menu.
+  const menu: PageMenuItem[] = [
+    { key: 'preview', label: t('preview.title'), symbol: 'globe', icon: 'preview' },
+    { key: 'changes', label: t('directGit.title'), symbol: 'arrow.triangle.branch', icon: 'changes' },
     { key: 'search', label: t('flow.search'), symbol: 'magnifyingglass', icon: 'search', disabled: !ready },
     { key: 'copy', label: t('terminal.copy'), symbol: 'doc.on.doc', icon: 'copy', disabled: !ready },
-    { key: 'changes', label: t('directGit.title'), symbol: 'arrow.triangle.branch', icon: 'changes' },
-    { key: 'preview', label: t('preview.title'), symbol: 'globe', icon: 'preview' },
     { key: 'zoomIn', label: t('terminal.zoomIn'), symbol: 'textformat.size.larger', icon: 'zoomIn', keepOpen: true },
     { key: 'zoomOut', label: t('terminal.zoomOut'), symbol: 'textformat.size.smaller', icon: 'zoomOut', keepOpen: true },
     ...(owns && awake.toggle ? [{ key: 'awake', label: t('terminal.awakeOn'), symbol: 'cup.and.saucer', icon: 'awake' as const, checked: awake.enabled }] : []),
     ...(sidebar ? [{ key: 'sidebar', label: t(sidebar.open ? 'terminal.hideSidebar' : 'terminal.showSidebar'), symbol: 'sidebar.left', icon: 'sidebar' as const }] : []),
     ...(owns ? [{ key: 'close', label: t('terminal.close'), symbol: 'power', icon: 'close' as const, destructive: true }] : []),
   ]
-  // The header keeps the latest handlers through refs, so it changes only when what it shows does.
-  const handlers = useRef({ primary: () => {}, pick: (_key: string) => {} })
-  const header: TerminalHeaderState = {
+  const pick = (key: string) => {
+    if (key === 'zoomIn' || key === 'zoomOut') {
+      deliver({ type: 'zoom', delta: key === 'zoomIn' ? 1 : -1 })
+      return
+    }
+    if (key === 'search') {
+      deliver({ type: 'blur' })
+      deliver({ type: 'search' })
+      setMatches('')
+      setNeedle(needle === null ? '' : null)
+    } else if (key === 'copy') deliver({ type: 'copy' })
+    else if (key === 'changes') {
+      deliver({ type: 'blur' })
+      setChangesOpen(true)
+    } else if (key === 'preview') {
+      deliver({ type: 'blur' })
+      setPreviewOpen(true)
+    } else if (key === 'awake') awake.toggle?.()
+    else if (key === 'sidebar') sidebar?.toggle()
+    else if (key === 'close') {
+      Alert.alert(t('terminal.confirmClose'), undefined, [
+        { text: t('common.cancel'), style: 'cancel' },
+        { text: t('terminal.close'), style: 'destructive', onPress: () => { if (grant.current === lease) onClose() } },
+      ])
+    }
+  }
+  const { title, state } = terminalSummary(session)
+  const folder = session.cwd?.split(/[\\/]/).filter(Boolean).pop()
+  const { header, inHeader, menuOpen, closeMenu } = usePageHeader({
+    title: title || t('terminal.shell'),
+    status: { tone: terminalTone(state), text: [t(terminalStateLabels[state]), folder || t('live.defaultFolder')].join(' · ') },
     primary,
     connecting: !isEnded && !failed && lease === null,
     menuLabel: t('terminal.more'),
     menu,
-    onPrimary: () => handlers.current.primary(),
-    onPick: (key) => handlers.current.pick(key),
-    onMenu: () => {
-      deliver({ type: 'blur' })
-      setMenuOpen((open) => !open)
+  }, {
+    pick,
+    primary: () => {
+      if (primary?.kind === 'reopen') onReopen()
+      else if (primary?.kind === 'reconnect') setAttempt((v) => v + 1)
+      else toggleControl()
     },
-  }
-  const headerKey = JSON.stringify([primary, header.connecting, menu])
-  useEffect(() => {
-    setHeader?.(header)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [setHeader, headerKey])
-  useEffect(() => () => setHeader?.(null), [setHeader])
+    menu: () => deliver({ type: 'blur' }),
+  })
 
   if (renderer === 'failed') {
     return (
@@ -245,39 +269,6 @@ export function TerminalPanel({ initial, focused, created, sidebar, keyInset = 0
   const icon = (as: LucideIcon, active = false) => <Icon as={as} size={18} strokeWidth={1.8} className={active ? 'text-bg' : 'text-fg-soft'} />
   const arrow = (direction: Arrow) => pressKey({ up: '\x1b[A', down: '\x1b[B', right: '\x1b[C', left: '\x1b[D' }[direction])
   const latch = (next: Modifier) => setModifier((current) => current === next ? null : next)
-  const pick = (key: string) => {
-    // Text size changes step by step, so the menu stays open for it.
-    if (key === 'zoomIn' || key === 'zoomOut') {
-      deliver({ type: 'zoom', delta: key === 'zoomIn' ? 1 : -1 })
-      return
-    }
-    setMenuOpen(false)
-    if (key === 'search') {
-      deliver({ type: 'blur' })
-      deliver({ type: 'search' })
-      setMatches('')
-      setNeedle(needle === null ? '' : null)
-    } else if (key === 'copy') deliver({ type: 'copy' })
-    else if (key === 'changes') {
-      deliver({ type: 'blur' })
-      setChangesOpen(true)
-    } else if (key === 'preview') {
-      deliver({ type: 'blur' })
-      setPreviewOpen(true)
-    } else if (key === 'awake') awake.toggle?.()
-    else if (key === 'sidebar') sidebar?.toggle()
-    else if (key === 'close') {
-      Alert.alert(t('terminal.confirmClose'), undefined, [
-        { text: t('common.cancel'), style: 'cancel' },
-        { text: t('terminal.close'), style: 'destructive', onPress: () => { if (grant.current === lease) onClose() } },
-      ])
-    }
-  }
-  handlers.current = { primary: () => {
-    if (primary?.kind === 'reopen') onReopen()
-    else if (primary?.kind === 'reconnect') setAttempt((v) => v + 1)
-    else toggleControl()
-  }, pick }
   return (
     <KeyboardSpace className="flex-1"
       onLayout={Platform.OS === 'android' ? ({ nativeEvent }) => {
@@ -286,7 +277,7 @@ export function TerminalPanel({ initial, focused, created, sidebar, keyInset = 0
         const { height } = nativeEvent.layout
         setShortPanel(height > 0 && height < 180)
       } : undefined}>
-      {!setHeader && <View className="flex-row justify-end px-2 py-1"><TerminalHeaderActions header={header} /></View>}
+      {!inHeader && <View className="flex-row justify-end px-2 py-1"><PageHeaderActions header={header} /></View>}
       {gap && <Text className="px-3 py-1 text-muted text-sm">{t('flow.gap')}</Text>}
       {needle !== null && <View className="flex-row items-center px-1.5 py-1 gap-0.5 border-b-hairline border-b-line">
         <TextInput autoFocus autoCorrect={false} autoCapitalize="none" className={cn(field, 'min-h-9 flex-1 py-1.5 text-base text-fg')} placeholderTextColor={colors.muted}
@@ -330,23 +321,7 @@ export function TerminalPanel({ initial, focused, created, sidebar, keyInset = 0
             setModifier(null)
           } else if (action) send(action)
         }} />
-      {menuOpen && <>
-        <Pressable accessibilityLabel={t('common.cancel')} style={StyleSheet.absoluteFill} onPress={() => setMenuOpen(false)} />
-        {/* Opens under the command button in the header. */}
-        <View className="absolute top-1.5 right-2 rounded-xl border-hairline border-line2 py-1 min-w-[210px] bg-panel" style={MENU_SHADOW}>
-          {menu.map(({ key, label, icon: name, disabled, destructive, checked }) => {
-            return (
-              <Pressable key={key} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled, checked }}
-                disabled={disabled} onPress={() => pick(key)}
-                className={cn('flex-row items-center px-3.5 gap-2.5 min-h-[42px] active:bg-panel2', disabled && 'opacity-40')}>
-                <Icon as={MENU_ICONS[name]} size={16} strokeWidth={1.8} className={destructive ? 'text-err' : 'text-fg-soft'} />
-                <Text className={cn('shrink text-fg text-base', destructive && 'text-err')} numberOfLines={1}>{label}</Text>
-                {checked ? <View className="ml-auto"><Icon as={Check} size={15} className="text-accent2" /></View> : null}
-              </Pressable>
-            )
-          })}
-        </View>
-      </>}
+      {menuOpen && <PageMenu header={header} onClose={closeMenu} />}
       {owns && <View className={cn(
         'flex-row items-center gap-1.5 pl-1.5 border-t-hairline border-t-line',
         compact ? 'py-0.5' : 'py-1.5',
@@ -403,5 +378,3 @@ export function TerminalPanel({ initial, focused, created, sidebar, keyInset = 0
     </KeyboardSpace>
   )
 }
-
-const MENU_SHADOW = { shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 8 }
