@@ -31,19 +31,13 @@ func TestShellRunsInATerminal(t *testing.T) {
 			}
 		}
 	}()
-	waited := make(chan int, 1)
-	go func() {
-		code, _ := sess.Wait()
-		waited <- code
-	}()
 	select {
-	case code := <-waited:
-		<-done
-		if code != 0 {
-			t.Fatalf("exit code %d", code)
-		}
+	case <-done:
 	case <-time.After(10 * time.Second):
 		t.Fatal("shell did not exit")
+	}
+	if code, err := sess.Wait(); err != nil || code != 0 {
+		t.Fatalf("exit code %d, %v", code, err)
 	}
 	if !strings.Contains(out.String(), "tty-2") {
 		t.Fatalf("not a terminal: %q", out.String())
