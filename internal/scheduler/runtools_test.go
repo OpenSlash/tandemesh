@@ -61,12 +61,17 @@ func TestRunModelIsTheOneChosen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for want, run := range map[string]*domain.Run{
-		"agent-choice":   {ID: "r1", WorkspaceID: "ws_default", AgentID: "ag", Model: "reported"},
-		"session-choice": {ID: "r2", WorkspaceID: "ws_default", AgentID: "ag", SessionID: sess.ID, Model: "reported"},
+	for name, tc := range map[string]struct {
+		run  domain.Run
+		want string
+	}{
+		"a task":           {domain.Run{ID: "r1"}, "agent-choice"},
+		"a session":        {domain.Run{ID: "r2", SessionID: sess.ID}, "session-choice"},
+		"a leased session": {domain.Run{ID: "r3", SessionID: "the agent's own", SessionRecordID: sess.ID}, "session-choice"},
 	} {
-		if got := ToolsForRun(ctx, st, run, AssistantAuth{}, now).Model; got != want {
-			t.Errorf("model = %q, want %q", got, want)
+		tc.run.WorkspaceID, tc.run.AgentID, tc.run.Model = "ws_default", "ag", "reported"
+		if got := ToolsForRun(ctx, st, &tc.run, AssistantAuth{}, now).Model; got != tc.want {
+			t.Errorf("%s: model = %q, want %q", name, got, tc.want)
 		}
 	}
 }

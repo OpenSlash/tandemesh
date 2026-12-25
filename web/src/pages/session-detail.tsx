@@ -7,7 +7,9 @@ import { ConversationScroll } from '../components/conversation-scroll'
 import { TranscriptBlocks } from '../components/transcript'
 import { transcriptEntries, type TranscriptEntry } from '../lib/transcript'
 import { Composer } from '../components/composer'
+import { ChatModel } from '../components/model-select'
 import { waitText } from '../lib/wait'
+import { errorMessage } from '../lib/errors'
 import { allPages, api, type Approval, type SessionComment, type SessionMessage, type SessionShare, type PRState } from '../lib/api'
 import { useWorkspace } from '../lib/workspace'
 import { useI18n, formatDateTime, formatTime } from '../lib/i18n'
@@ -309,7 +311,13 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
   })
   const nameAgent = useAgentName()
   const agentName = nameAgent(sess?.agentId)
-  const agentModel = sess?.model || agentsData?.items.find((agent) => agent.id === sess?.agentId)?.model
+  const agent = agentsData?.items.find((item) => item.id === sess?.agentId)
+  const agentModel = sess?.model || agent?.model
+  const { data: machinesData } = useQuery({ queryKey: ['machines'], queryFn: api.machines, refetchInterval: 15000 })
+  const setModel = useMutation({
+    mutationFn: (model: string) => api.setSessionModel(id, model),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ['session', id] }),
+  })
   const { data: skillsData } = useQuery({ queryKey: ['skills', workspaceId], queryFn: () => api.skills(workspaceId) })
   const agentSkills = (skillsData?.items ?? []).filter((skill) => skill.enabled).map((skill) => skill.name)
   const { data: worktree } = useQuery({
@@ -1241,9 +1249,18 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
                 </DropdownMenuContent>
               </DropdownMenu>
             )}
+            <ChatModel
+              machines={machinesData?.items ?? []}
+              runtime={sess?.backend || agent?.backend || ''}
+              machineId={agent?.machineId}
+              value={agentModel ?? ''}
+              onChange={(model) => setModel.mutate(model)}
+              disabled={setModel.isPending}
+            />
           </>
         }
       />
+      {setModel.error && <p className="px-1 pt-1 text-xs text-err">{errorMessage(setModel.error)}</p>}
     </form>
   ) : null
 

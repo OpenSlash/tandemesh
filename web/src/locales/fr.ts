@@ -1141,7 +1141,6 @@ const fr: Messages = {
   'agents.anyCompatibleHost': 'N\'importe quel hôte compatible',
   'agents.anyHost': 'n\'importe quel hôte',
   'agents.defaultModel': 'Par défaut',
-  'agents.customModel': 'Personnalisé…',
   'agents.modelId': 'identifiant du modèle',
   'agents.machine': 'Machine cible',
   'agents.anyMachine': 'N\'importe quelle machine compatible',

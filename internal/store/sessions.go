@@ -285,6 +285,14 @@ func (s *Store) RenameAgentSession(ctx context.Context, id, title string) (*doma
 	return s.GetAgentSession(ctx, id)
 }
 
+// SetAgentSessionModel changes the model of a session's next runs.
+func (s *Store) SetAgentSessionModel(ctx context.Context, id, model string) (*domain.AgentSession, error) {
+	if _, err := s.db.ExecContext(ctx, `UPDATE agent_sessions SET model = ? WHERE id = ?`, model, id); err != nil {
+		return nil, err
+	}
+	return s.GetAgentSession(ctx, id)
+}
+
 // ArchiveUnusedAgentSession hides a session created for a run that was never
 // admitted. Archiving instead of deleting keeps a session another caller may
 // have already selected; sessions with runs are left untouched.

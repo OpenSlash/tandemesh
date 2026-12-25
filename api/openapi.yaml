@@ -173,6 +173,7 @@ paths:
                 name: { type: string }
                 machineId: { type: string }
                 backend: { type: string }
+                model: { type: string, description: "Empty for the agent's own default. Left out, it stays, unless the backend changes" }
       responses:
         "200":
           description: Updated
@@ -3994,6 +3995,16 @@ components:
         isolationError: { type: string, description: Why it cannot }
         canIsolateGuest: { type: boolean, description: "Whether it can do so for a guest's run, which may not use a personal subscription" }
         guestError: { type: string, description: Why it cannot for guests }
+        models:
+          type: array
+          description: Models the agent offered when it was last checked; absent when it did not say. Its provider may still refuse one.
+          items:
+            type: object
+            required: [id]
+            properties:
+              id: { type: string }
+              name: { type: string }
+        defaultModel: { type: string, description: The model it uses unless told otherwise }
     DirectFolder:
       type: object
       required: [path, entries]

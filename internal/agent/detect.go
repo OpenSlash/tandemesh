@@ -286,6 +286,7 @@ func probeBackends(ctx context.Context, det *Detection, probe func(context.Conte
 		st := &det.Statuses[j.index]
 		if failures[n] == nil {
 			st.LoadSession = results[n].LoadSession
+			st.Models, st.DefaultModel = results[n].Models, results[n].DefaultModel
 			continue
 		}
 		st.Status, st.Error = domain.RuntimeBroken, failures[n].Error()

@@ -1130,7 +1130,6 @@ const zh: Messages = {
   'agents.anyCompatibleHost': '任意兼容机器',
   'agents.anyHost': '任意机器',
   'agents.defaultModel': '默认',
-  'agents.customModel': '自定义…',
   'agents.modelId': '模型 ID',
   'agents.machine': '目标机器',
   'agents.anyMachine': '任意兼容机器',

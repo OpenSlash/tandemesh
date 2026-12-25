@@ -111,6 +111,21 @@ To install, open the **Agents** tab and choose the machine:
 
 Agents installed by hand are found too, as long as they are on the PATH of your login shell.
 
+### Choosing a model
+
+An agent uses its program's own default model unless you choose another. Each machine asks its
+agent programs which models they offer when agentd starts and when you check its agents.
+
+- **For an agent**, set **Model** when you create or edit it. It applies to its tasks and sessions.
+- **For the assistant**, set it in the assistant's settings.
+- **For one session or assistant chat**, pick it in the message box, on the web or phone. It applies
+  from the next message on, to that chat only.
+
+Without a list, as from an older agentd, the agent form takes a model ID, and chats show no choice. A run whose
+agent does not offer the chosen model fails with `E_AGENT_MODEL` and names those it does. The list
+comes from the agent program: your provider or gateway may still refuse one of them, and the run then
+shows its answer.
+
 ## Inspect Direct changes
 
 With Git installed on the execution machine, request `GET /api/v1/conversations/{id}/changes`

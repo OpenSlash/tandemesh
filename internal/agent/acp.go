@@ -171,6 +171,16 @@ func (a *ACP) Run(ctx context.Context, spec Spec, emit Emitter) (Result, error) 
 		}
 	}()
 
+	if err := conn.models.use(runCtx, conn.client, conn.sessionID, spec.Model); err != nil {
+		// Some agents list their models for a new session only; this one had
+		// its model set then. An isolated agent was started with its model.
+		listed := !(resumed && errors.Is(err, errNoModels))
+		if listed && (spec.Isolation == nil || !errors.Is(err, errNoModels) && !errors.Is(err, errModelNotOffered)) {
+			return failed("E_AGENT_MODEL", err), nil
+		}
+		a.cfg.Logger.Warn("acp session keeps its model", "session", conn.sessionID, "err", err)
+	}
+
 	a.cfg.Logger.Info("acp session ready", "session", conn.sessionID, "resumed", resumed)
 	emit(Event{Type: "agent.session.started", Payload: map[string]any{
 		"sessionId": conn.sessionID,
@@ -327,19 +337,7 @@ func (a *ACP) open(runCtx context.Context, spec Spec, emit Emitter, handlers acp
 		a.leaveAutoMode(runCtx, client, sessionID, raw)
 		opened = raw
 	}
-	// An isolated agent was started with its model.
-	if spec.Model != "" && spec.Isolation == nil {
-		err := useModel(runCtx, client, conn.sessionID, spec.Model, opened)
-		if resumed && errors.Is(err, errNoModels) {
-			// Some agents list them for a new session only; this one had its
-			// model set when it was new.
-			a.cfg.Logger.Warn("acp resumed session lists no models; keeping its own", "session", conn.sessionID)
-			err = nil
-		}
-		if err != nil {
-			return fail(failed("E_AGENT_MODEL", err))
-		}
-	}
+	conn.models = modelsOf(opened)
 	return conn, resumed, Result{}, true
 }
 

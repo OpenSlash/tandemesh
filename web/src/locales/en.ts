@@ -1141,7 +1141,6 @@ const en = {
   'agents.anyCompatibleHost': 'Any compatible host',
   'agents.anyHost': 'any host',
   'agents.defaultModel': 'Default',
-  'agents.customModel': 'Custom…',
   'agents.modelId': 'model id',
   'agents.machine': 'Target machine',
   'agents.anyMachine': 'Any compatible machine',

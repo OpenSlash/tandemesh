@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { AlertTriangle, Loader2, Maximize2, SquarePen, X } from 'lucide-react'
 import { api, type Agent, type AgentSession, type Machine, type SessionMessage } from '../lib/api'
+import { ChatModel, ModelSelect } from './model-select'
 import { waitText } from '../lib/wait'
 import { useI18n } from '../lib/i18n'
 import { errorMessage } from '../lib/errors'
@@ -119,19 +120,24 @@ export function AssistantSetup({ current, machines, onDone }: { current?: Agent;
     current ? (current.machineId && hosts.some((m) => m.id === current.machineId) ? current.machineId : '') : (local?.id ?? ''),
   )
   const runtimes = runtimesOn(machineId)
+  const [model, setModel] = useState(current?.model ?? '')
   const [runtime, setRuntime] = useState(
     current?.backend && runtimes.includes(current.backend) ? current.backend : (runtimes[0] ?? ''),
   )
+  const pickRuntime = (id: string) => {
+    setRuntime(id)
+    setModel('') // models belong to their agent
+  }
   const pickMachine = (id: string) => {
     setMachineId(id)
     const available = runtimesOn(id)
-    if (!available.includes(runtime)) setRuntime(available[0] ?? '')
+    if (!available.includes(runtime)) pickRuntime(available[0] ?? '')
   }
 
   const save = useMutation({
     mutationFn: async () => {
       // Only this endpoint makes an agent the assistant; its name is set once.
-      return api.putAssistant({ name: current ? undefined : t('assistant.title'), backend: runtime, machineId })
+      return api.putAssistant({ name: current ? undefined : t('assistant.title'), backend: runtime, machineId, model: model.trim() })
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['assistant'] })
@@ -165,9 +171,13 @@ export function AssistantSetup({ current, machines, onDone }: { current?: Agent;
               runtimes={runtimes.map((id) => ({ id }))}
               machines={hosts}
               value={runtime}
-              onChange={setRuntime}
+              onChange={pickRuntime}
               className="mt-1"
             />
+          </div>
+          <div className="text-sm text-muted">
+            {t('agents.model')}
+            <ModelSelect machines={hosts} runtime={runtime} machineId={machineId} value={model} onChange={setModel} />
           </div>
           <p className="text-xs leading-5 text-muted">{t('assistant.signInHint')}</p>
           <div className="flex items-center justify-end gap-2">
@@ -261,12 +271,24 @@ export function AssistantChat({
     refetchInterval: running ? 1500 : false,
   })
 
+  // For a chat not started yet; one that is keeps its own.
+  const [chosen, setChosen] = useState('')
+  useEffect(() => setChosen(''), [session?.id])
+  const machines = useQuery({ queryKey: ['machines'], queryFn: api.machines, refetchInterval: 15000 })
+  const setModel = useMutation({
+    mutationFn: async (model: string) => {
+      if (session) await api.setSessionModel(session.id, model)
+      else setChosen(model)
+    },
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ['session', session?.id] }),
+  })
+
   const send = useMutation({
     mutationFn: async (prompt: string) => {
       let id = session?.id
       if (!id) {
         // Untitled: the plane names it after the first message.
-        const created = await api.createSession({ workspaceId: ASSISTANT_WORKSPACE, agentId: agent.id, mode: 'chat' })
+        const created = await api.createSession({ workspaceId: ASSISTANT_WORKSPACE, agentId: agent.id, mode: 'chat', model: chosen || undefined })
         id = created.id
       }
       const run = await api.createSessionRun(id, { prompt })
@@ -344,7 +366,7 @@ export function AssistantChat({
         )}
       </ConversationScroll>
       <div className="shrink-0 border-t border-line p-2">
-        {send.error && <p className="px-1 pb-1 text-xs text-err">{errorMessage(send.error)}</p>}
+        {(send.error ?? setModel.error) && <p className="px-1 pb-1 text-xs text-err">{errorMessage(send.error ?? setModel.error)}</p>}
         <Composer
           inputRef={input}
           value={draft}
@@ -354,6 +376,16 @@ export function AssistantChat({
           sending={send.isPending}
           placeholder={t('assistant.placeholder')}
           sendTitle={t('assistant.send')}
+          tools={
+            <ChatModel
+              machines={machines.data?.items ?? []}
+              runtime={agent.backend}
+              machineId={agent.machineId}
+              value={(session ? detail.data?.session.model : chosen) || agent.model || ''}
+              onChange={(model) => setModel.mutate(model)}
+              disabled={setModel.isPending}
+            />
+          }
           stop={running ? { onClick: () => stop.mutate(), title: t('assistant.stop') } : undefined}
         />
       </div>

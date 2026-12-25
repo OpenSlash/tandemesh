@@ -722,11 +722,14 @@ func (s *Server) stopSession(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]int{"stopped": stopped})
 }
 
-type renameSessionRequest struct {
-	Title string `json:"title"`
+type updateSessionRequest struct {
+	Title *string `json:"title"`
+	Model *string `json:"model"`
 }
 
-func (s *Server) renameSession(w http.ResponseWriter, r *http.Request) {
+// updateSession renames a session or changes the model its next message
+// uses; an empty model is the agent's own.
+func (s *Server) updateSession(w http.ResponseWriter, r *http.Request) {
 	sess, err := s.store.GetAgentSession(r.Context(), chi.URLParam(r, "id"))
 	if err != nil || sess == nil {
 		writeErr(w, http.StatusNotFound, "E_NOT_FOUND", "session not found")
@@ -735,22 +738,26 @@ func (s *Server) renameSession(w http.ResponseWriter, r *http.Request) {
 	if !s.requireWorkspace(w, r, sess.WorkspaceID) {
 		return
 	}
-	var req renameSessionRequest
+	var req updateSessionRequest
 	if err := decodeJSON(w, r, &req); err != nil {
 		writeErr(w, http.StatusBadRequest, "E_BODY", err.Error())
 		return
 	}
-	title := strings.TrimSpace(req.Title)
-	if title == "" {
+	if req.Title == nil && req.Model == nil || req.Title != nil && strings.TrimSpace(*req.Title) == "" {
 		writeErr(w, http.StatusBadRequest, "E_TITLE", "title is required")
 		return
 	}
-	updated, err := s.store.RenameAgentSession(r.Context(), sess.ID, title)
+	if req.Title != nil {
+		sess, err = s.store.RenameAgentSession(r.Context(), sess.ID, strings.TrimSpace(*req.Title))
+	}
+	if err == nil && req.Model != nil {
+		sess, err = s.store.SetAgentSessionModel(r.Context(), sess.ID, strings.TrimSpace(*req.Model))
+	}
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, updated)
+	writeJSON(w, http.StatusOK, sess)
 }
 
 func (s *Server) archiveSession(w http.ResponseWriter, r *http.Request) {

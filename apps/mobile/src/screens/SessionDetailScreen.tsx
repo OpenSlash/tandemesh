@@ -9,10 +9,14 @@ import { AttentionPanel } from '../components/Attention'
 import { KeyboardSpace } from '../components/KeyboardSpace'
 import { StatusDot } from '../components/HostIcons'
 import { ChatMessage, ChatWorking, chatListStyle, type ChatItem } from '../components/chat/ChatMessage'
-import { ChatComposer } from '../components/chat/ChatComposer'
+import { ChatComposer, ComposerChip } from '../components/chat/ChatComposer'
+import { Dialog } from '../components/ui/dialog'
+import { Option } from '../components/ui/option'
 import { userFacingError } from '../lib/errors'
 import { useI18n } from '../lib/i18n'
 import { useAgentName } from '../lib/useAgentName'
+import { withChosen } from '../lib/models'
+import { useAgentModels } from '../lib/useAgentModels'
 import { waitText } from '../lib/wait'
 
 // A run in one of these is under way; waiting_approval waits on a person.
@@ -45,11 +49,14 @@ function toChatItem(message: DisplayMessage): ChatItem | null {
 export function SessionChat({
   sessionId,
   create,
+  agentId,
   bare = false,
   bottomGap = 0,
 }: {
   sessionId: string
-  create?: () => Promise<string>
+  create?: (model?: string) => Promise<string>
+  /** The agent of a chat not started yet. */
+  agentId?: string
   bare?: boolean
   bottomGap?: number
 }) {
@@ -69,6 +76,11 @@ export function SessionChat({
   // The run sent from here, until the session reports it: it may sit queued first.
   const [pendingRunId, setPendingRunId] = useState<string | null>(null)
   const [reload, setReload] = useState(0)
+  // The model picked before the chat starts; afterwards the session has it.
+  const [chosen, setChosen] = useState('')
+  const [picking, setPicking] = useState(false)
+  const { agent, models, fallback } = useAgentModels(client, session?.agentId ?? agentId, session?.backend)
+  const model = (id ? session?.model : chosen) || agent?.model || fallback
   const scrollRef = useRef<ScrollView>(null)
   const [keyboard, setKeyboard] = useState(false)
   useEffect(() => {
@@ -134,7 +146,7 @@ export function SessionChat({
     if (!prompt) return
     setSending(true)
     try {
-      const target = id || (create ? await create() : '')
+      const target = id || (create ? await create(chosen || undefined) : '')
       if (!target) return
       const run = await client.createSessionRun(target, prompt)
       setDraft('')
@@ -145,6 +157,21 @@ export function SessionChat({
       setError(userFacingError(nextError, t))
     } finally {
       setSending(false)
+    }
+  }
+
+  const pickModel = async (next: string) => {
+    setPicking(false)
+    if (next === model) return
+    if (!id) {
+      setChosen(next)
+      return
+    }
+    try {
+      const updated = await client.setSessionModel(id, next)
+      setSession((current) => (current ? { ...current, model: updated.model } : current))
+    } catch (nextError) {
+      setError(userFacingError(nextError, t))
     }
   }
 
@@ -203,6 +230,15 @@ export function SessionChat({
         sending={sending}
         onStop={working && id ? () => void stop() : undefined}
         bottomGap={keyboard ? 0 : bottomGap}
+        toolbar={
+          models.length > 0 ? (
+            <ComposerChip
+              label={models.find((item) => item.id === model)?.name || model || t('live.defaultModel')}
+              onPress={() => setPicking(true)}
+              accessibilityLabel={t('live.model')}
+            />
+          ) : null
+        }
         above={
           // Where a direct conversation asks for a permission: right above the box.
           session?.attention ? (
@@ -210,6 +246,13 @@ export function SessionChat({
           ) : null
         }
       />
+      {picking ? (
+        <Dialog title={t('live.model')} placement="bottom" flush onClose={() => setPicking(false)}>
+          {withChosen(models, model).map((item) => (
+            <Option key={item.id} label={item.name || item.id} selected={item.id === model} onPress={() => void pickModel(item.id)} />
+          ))}
+        </Dialog>
+      ) : null}
     </KeyboardSpace>
   )
 }
