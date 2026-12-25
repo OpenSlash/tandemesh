@@ -33,6 +33,7 @@ export function sharedError(error: unknown): string {
   if (code === 'E_GUEST_BUSY') return translate('shared.busy')
   if (code === 'E_GUEST_LIMIT') return translate('shared.limit')
   if (code === 'E_GUEST_REPO') return translate('shared.noRepo')
+  if (code === 'E_GUEST_FOLDER') return translate('shared.noFolder')
   if (code === 'E_GUEST_AGENT') return translate('shared.noAgents')
   if (code === 'E_GUEST_OFFLINE') return translate('shared.agentOffline')
   if (code === 'E_GUEST_CLOSED') return translate('shared.chatEnded')

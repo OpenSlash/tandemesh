@@ -89,6 +89,38 @@ func TestGuestConversationIsIsolatedInTheTasksRepository(t *testing.T) {
 	f.failStart(job)
 }
 
+func TestGuestSessionWorksInTheWorkspaceFolder(t *testing.T) {
+	f := newGuestFixture(t, "desk")
+	_, token, _ := f.collaborator()
+	open := func() (int, string) {
+		return f.do(token, "POST", "/api/v1/guest/conversations", map[string]any{"agentId": "ag_dev", "text": "tidy up\nplease"})
+	}
+	if code, body := open(); code != http.StatusConflict || !strings.Contains(body, "E_GUEST_FOLDER") {
+		t.Fatalf("without a folder: %d %s", code, body)
+	}
+	if _, body := f.do(token, "GET", "/api/v1/guest/agents", nil); !strings.Contains(body, `"folder":false`) {
+		t.Errorf("agents without a folder: %s", body)
+	}
+	if _, err := f.st.SetWorkspaceWorkdir(t.Context(), "ws_default", "/srv/project"); err != nil {
+		t.Fatal(err)
+	}
+	if _, body := f.do(token, "GET", "/api/v1/guest/agents", nil); !strings.Contains(body, `"folder":true`) || strings.Contains(body, "/srv") {
+		t.Errorf("agents: %s", body)
+	}
+	if code, body := open(); code != http.StatusCreated {
+		t.Fatalf("open: %d %s", code, body)
+	}
+	job, start := f.liveStart()
+	if job.Kind != domain.MachineJobLiveStartIsolated || start.Isolation == nil || !start.Isolation.Guest ||
+		!start.Fresh || start.CWD != "/srv/project" || start.Repo != "" {
+		t.Fatalf("start: %s %+v %+v", job.Kind, start, start.Isolation)
+	}
+	if _, body := f.do(token, "GET", "/api/v1/guest/conversations", nil); !strings.Contains(body, `"title":"tidy up"`) {
+		t.Errorf("list: %s", body)
+	}
+	f.failStart(job)
+}
+
 func TestFailedGuestConversationTellsNoPaths(t *testing.T) {
 	f := newGuestFixture(t, "desk")
 	_, token, task := f.collaborator()

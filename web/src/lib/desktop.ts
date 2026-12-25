@@ -247,13 +247,15 @@ export const sharedApi = {
     sharedRead<List<{ id: string; author: string; body: string; createdAt: string }>>(id, `tasks/${seg(task)}/comments`),
   transcript: (id: string, run: string) =>
     sharedRead<{ items: { kind: string; text: string; toolCallId?: string; tsMs: number; seq: number }[] }>(id, `runs/${seg(run)}/transcript?limit=500`),
-  agents: (id: string) => sharedRead<List<{ id: string; name: string }>>(id, 'agents'),
+  /** folder: a session can start without a task. Absent from an older plane. */
+  agents: (id: string) => sharedRead<List<{ id: string; name: string }> & { folder?: boolean }>(id, 'agents'),
   start: (id: string, task: string, body: { agentId: string; prompt: string }) => sharedDo<{ id: string }>(id, `tasks/${seg(task)}/runs`, body),
   stop: (id: string, run: string) => sharedDo<void>(id, `runs/${seg(run)}/cancel`),
   chats: (id: string) => sharedRead<List<SharedChat>>(id, 'conversations'),
   chat: (id: string, chat: string) =>
     sharedRead<{ conversation: SharedChat; messages: { id: string; role: string; kind: string; turnId?: string; text: string; tsMs: number }[] }>(id, `conversations/${seg(chat)}`),
   openChat: (id: string, task: string, body: { agentId: string; text: string }) => sharedDo<{ id: string }>(id, `tasks/${seg(task)}/conversations`, body),
+  openSession: (id: string, body: { agentId: string; text: string }) => sharedDo<{ id: string }>(id, 'conversations', body),
   say: (id: string, chat: string, text: string) => sharedDo<void>(id, `conversations/${seg(chat)}/messages`, { text }),
   stopChat: (id: string, chat: string) => sharedDo<void>(id, `conversations/${seg(chat)}/stop`),
   diff: (id: string, run: string) => sharedRead<{ diff: string; truncated: boolean }>(id, `runs/${seg(run)}/diff`),

@@ -49,7 +49,12 @@ export default function SharedWorkspacePage() {
       </div>
       {workspace && <p className="mt-0.5 text-sm text-muted">{t('shared.from', { plane: new URL(workspace.plane).host })}</p>}
       {error && <Problem error={error} />}
-      {workspace?.role === 'collaborator' && <MyChats id={id} />}
+      {workspace?.role === 'collaborator' && (
+        <>
+          <NewSession id={id} />
+          <MyChats id={id} />
+        </>
+      )}
       {isLoading && <p className="mt-4 text-sm text-muted">{t('common.loading')}</p>}
       {!isLoading && !error && items.length === 0 && <p className="mt-6 text-sm text-muted">{t('shared.noTasks')}</p>}
       {items.length > 0 && (
@@ -219,6 +224,44 @@ function AskAgent({ id, taskId, busy }: { id: string; taskId: string; busy: bool
         <Button type="submit" size="sm" variant="primary" disabled={busy || pending}><Play className="h-3.5 w-3.5" /> {t('shared.start')}</Button>
       </div>
       {failed && <p className="mt-2 text-xs text-err">{sharedError(failed)}</p>}
+    </form>
+  )
+}
+
+/** Talks with one of the owner's agents in the workspace's folder, about no task. */
+function NewSession({ id }: { id: string }) {
+  const { t } = useI18n()
+  const navigate = useNavigate()
+  const { data, error } = useQuery({ queryKey: ['shared-agents', id], queryFn: () => sharedApi.agents(id) })
+  const [chosen, setChosen] = useState('')
+  const [text, setText] = useState('')
+  const agents = data?.items ?? []
+  const agentId = agents.some((agent) => agent.id === chosen) ? chosen : (agents[0]?.id ?? '')
+  const open = useMutation({
+    mutationFn: () => sharedApi.openSession(id, { agentId, text: text.trim() }),
+    onSuccess: (opened) => navigate(`/guest/${id}/chats/${opened.id}`),
+  })
+  if (error) return <Problem error={error} />
+  if (!data) return null
+  if (agents.length === 0) return <p className="mt-4 text-sm text-muted">{t('shared.noAgents')}</p>
+  if (!data.folder) return <p className="mt-4 text-sm text-muted">{t('shared.noFolder')}</p>
+  return (
+    <form
+      className="mt-4 rounded-lg border border-line p-3"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (text.trim()) open.mutate()
+      }}
+    >
+      <Textarea rows={2} value={text} disabled={open.isPending} maxLength={8000} placeholder={t('shared.sessionPrompt')} aria-label={t('shared.sessionPrompt')} onChange={(e) => setText(e.target.value)} />
+      <div className="mt-2 flex items-center gap-2">
+        <Select className="w-48" value={agentId} onChange={setChosen}>
+          {agents.map((agent) => <option key={agent.id} value={agent.id}>{agent.name}</option>)}
+        </Select>
+        <span className="min-w-0 flex-1 text-xs text-muted">{t('shared.sessionHint')}</span>
+        <Button type="submit" size="sm" variant="primary" disabled={open.isPending || !text.trim()}><MessageSquare className="h-3.5 w-3.5" /> {t('agent.newSession')}</Button>
+      </div>
+      {open.error && <p className="mt-2 text-xs text-err">{sharedError(open.error)}</p>}
     </form>
   )
 }

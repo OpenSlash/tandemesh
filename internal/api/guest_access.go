@@ -64,6 +64,7 @@ func (s *Server) guestRouter() http.Handler {
 				r.Post("/tasks/{id}/runs", s.startGuestRun)
 				r.Post("/runs/{id}/cancel", s.guestRun(s.cancelGuestRun))
 				r.Get("/conversations", s.guestChats)
+				r.Post("/conversations", s.openGuestSession)
 				r.Post("/tasks/{id}/conversations", s.openGuestChat)
 				r.Get("/conversations/{id}", s.guestChat(s.readGuestChat))
 				r.Post("/conversations/{id}/messages", s.guestChat(s.sayInGuestChat))
