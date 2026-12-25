@@ -1,31 +1,28 @@
 import { useEffect, useState } from 'react'
-import { FlatList, Platform, Pressable, ScrollView, View } from 'react-native'
+import { FlatList, Pressable, ScrollView, View } from 'react-native'
 import { TandemeshClient, type ChangesSource, type FolderChanges } from '../lib/api'
 import { userFacingError } from '../lib/errors'
 import { useI18n } from '../lib/i18n'
 import { useSession } from '../lib/SessionContext'
-import { font } from '../lib/font'
-import { useTheme } from '../lib/theme'
 import { Button } from './ui/button'
 import { Text } from './ui/text'
 import { Modal } from './Modal'
 import { Screen } from './Screen'
+import { cn } from '../lib/utils'
 
 type Props = { source: ChangesSource; id: string; onClose: () => void }
-const mono = Platform.OS === 'ios' ? 'Menlo' : 'monospace'
 
 export function DirectChanges({ source, id, onClose }: Props) {
   const { t } = useI18n()
-  const { colors } = useTheme()
   const [file, select] = useState('')
   const [revision, refresh] = useState(0)
   const back = () => file ? select('') : onClose()
   return (
     <Modal visible animationType="slide" onRequestClose={back}>
       <Screen>
-        <View style={{ flexDirection: 'row', padding: 10, gap: 8, alignItems: 'center' }}>
+        <View className="flex-row items-center p-2.5 gap-2">
           <Button size="sm" onPress={back}><Text>{t(file ? 'directGit.files' : 'common.back')}</Text></Button>
-          <Text numberOfLines={1} ellipsizeMode="middle" style={{ flex: 1, color: colors.fg, fontWeight: '600' }}>
+          <Text numberOfLines={1} ellipsizeMode="middle" className="flex-1 text-fg font-semibold">
             {file || t('directGit.title')}
           </Text>
           <Button size="sm" onPress={() => refresh(n => n + 1)}><Text>{t('directGit.refresh')}</Text></Button>
@@ -39,7 +36,6 @@ export function DirectChanges({ source, id, onClose }: Props) {
 function ChangesView({ source, id, file, select }: Pick<Props, 'source' | 'id'> & { file: string; select: (path: string) => void }) {
   const { host, token } = useSession()
   const { t } = useI18n()
-  const { colors } = useTheme()
   const [result, setResult] = useState<FolderChanges>()
   const [error, setError] = useState<string>()
   useEffect(() => {
@@ -55,16 +51,16 @@ function ChangesView({ source, id, file, select }: Pick<Props, 'source' | 'id'> 
     return () => { active = false }
   }, [host, token, source, id, file, t])
 
-  if (!result) return <Text style={{ padding: 14, color: error ? colors.err : colors.muted }}>{error || t('common.loading')}</Text>
+  if (!result) return <Text className={cn('p-3.5', error ? 'text-err' : 'text-muted')}>{error || t('common.loading')}</Text>
   const patch = result.patch?.path === file ? result.patch : undefined
   const header = (
-    <View style={{ gap: 6, padding: 14 }}>
-      <Text style={{ color: colors.muted }}>{t('directGit.shared')}</Text>
-      <Text selectable style={{ color: colors.fg, fontFamily: mono }}>{result.cwd}</Text>
-      {result.repository && <Text style={{ color: colors.accent }}>
+    <View className="p-3.5 gap-1.5">
+      <Text className="text-muted">{t('directGit.shared')}</Text>
+      <Text selectable className="font-mono text-fg">{result.cwd}</Text>
+      {result.repository && <Text className="text-accent">
         {result.branch || t('directGit.detached')} · {result.head?.slice(0, 8) || t('directGit.unborn')}
       </Text>}
-      {(result.truncated || patch?.truncated) && <Text style={{ color: colors.warn }}>{t('directGit.truncated')}</Text>}
+      {(result.truncated || patch?.truncated) && <Text className="text-warn">{t('directGit.truncated')}</Text>}
     </View>
   )
   if (file && (patch?.staged || patch?.unstaged)) {
@@ -75,28 +71,29 @@ function ChangesView({ source, id, file, select }: Pick<Props, 'source' | 'id'> 
     return <FlatList ListHeaderComponent={header} keyExtractor={(_, index) => String(index)}
       data={[...lines(t('directGit.staged'), patch.staged), ...lines(t('directGit.unstaged'), patch.unstaged)]}
       renderItem={({ item: { title, line } }) => title ? (
-        <Text style={{ color: colors.fg, backgroundColor: colors.panel2, padding: 12, fontWeight: '600' }}>{title}</Text>
+        <Text className="p-3 text-fg bg-panel2 font-semibold">{title}</Text>
       ) : (
-        <Text selectable style={{ paddingHorizontal: 12, fontFamily: mono, fontSize: font.sm, lineHeight: 18,
-          color: line.startsWith('+') ? colors.ok : line.startsWith('-') ? colors.err : colors.fg }}>{line}</Text>
+        <Text selectable className={cn(
+            'px-3 text-sm leading-[18px]',
+            line.startsWith('+') ? 'text-ok' : line.startsWith('-') ? 'text-err' : 'text-fg',
+          )}>{line}</Text>
       )} />
   }
   return (
     <ScrollView>
       {header}
       {!result.repository || file || !result.files.length ? (
-        <Text style={{ padding: 14, color: colors.muted }}>{!result.repository ? t('directGit.none')
+        <Text className="p-3.5 text-muted">{!result.repository ? t('directGit.none')
           : file ? t('directGit.missing') : result.truncated ? null : t('directGit.clean')}</Text>
       ) : <>
-        <Text style={{ paddingHorizontal: 14, paddingBottom: 10, color: colors.muted }}>{t('directGit.pick')}</Text>
+        <Text className="px-3.5 pb-2.5 text-muted">{t('directGit.pick')}</Text>
         {result.files.map(({ path, status }) => (
           <Pressable key={`${status}:${path}`} accessibilityRole="button" disabled={status === '??'}
-            onPress={() => select(path)} style={({ pressed }) => ({ padding: 14, flexDirection: 'row', gap: 12,
-              borderTopWidth: 1, borderColor: colors.line, backgroundColor: pressed ? colors.panel2 : colors.bg })}>
-            <Text style={{ color: colors.accent, fontFamily: mono }}>{status}</Text>
-            <View style={{ flex: 1 }}>
-              <Text style={{ color: colors.fg, fontFamily: mono }}>{path}</Text>
-              {status === '??' && <Text style={{ color: colors.muted }}>{t('directGit.untracked')}</Text>}
+            onPress={() => select(path)} className="flex-row p-3.5 border-line gap-3 border-t bg-bg active:bg-panel2">
+            <Text className="font-mono text-accent">{status}</Text>
+            <View className="flex-1">
+              <Text className="font-mono text-fg">{path}</Text>
+              {status === '??' && <Text className="text-muted">{t('directGit.untracked')}</Text>}
             </View>
           </Pressable>
         ))}

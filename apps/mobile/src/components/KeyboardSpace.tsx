@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type PropsWithChildren } from 'react'
-import { Keyboard, LayoutAnimation, Platform, View, type KeyboardEvent, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native'
+import { Keyboard, LayoutAnimation, Platform, View, type KeyboardEvent, type LayoutChangeEvent } from 'react-native'
 
 interface Props {
-  style?: StyleProp<ViewStyle>
+  className?: string
   /** HarmonyOS lifts the page for its own text inputs, but not for a web page's. */
   webInput?: boolean
   onLayout?: (event: LayoutChangeEvent) => void
@@ -15,7 +15,7 @@ interface Props {
  * and again when it is laid out: a pushed page learns its header's height late.
  * Android shrinks the window by itself.
  */
-export function KeyboardSpace({ style, webInput = false, onLayout, children }: PropsWithChildren<Props>) {
+export function KeyboardSpace({ className, webInput = false, onLayout, children }: PropsWithChildren<Props>) {
   const ios = Platform.OS === 'ios'
   const enabled = ios || (webInput && (Platform.OS as string) === 'harmony')
   const view = useRef<View>(null)
@@ -63,7 +63,8 @@ export function KeyboardSpace({ style, webInput = false, onLayout, children }: P
     <View
       ref={view}
       collapsable={false}
-      style={[style, enabled && { paddingBottom: space }]}
+      className={className}
+      style={enabled ? { paddingBottom: space } : undefined}
       onLayout={(event) => {
         if (keyboardTop.current !== null) fit()
         onLayout?.(event)

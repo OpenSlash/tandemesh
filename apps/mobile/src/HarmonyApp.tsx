@@ -1,4 +1,4 @@
-import { useContext, useMemo, useState, type ReactNode } from 'react'
+import { useContext, useState, type ReactNode } from 'react'
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
 import { AppTabBarView, HARMONY_BOTTOM, type AppTabItem } from './components/AppTabBar'
 import { PairManualScreen, PairStartScreen, PairTailnetScreen } from './screens/PairScreen'
@@ -30,8 +30,7 @@ import { ConnectionGate } from './components/ConnectionGate'
 import { BadgesProvider, useBadges } from './lib/useBadges'
 import { RouterContext, type RouterValue } from './lib/RouterContext'
 import { useI18n } from './lib/i18n'
-import { font } from './lib/font'
-import { useTheme, type ThemeColors } from './lib/theme'
+import { useTheme } from './lib/theme'
 import { ThemedStatusBar } from './components/ThemedStatusBar'
 import { useSavedSession } from './lib/useSavedSession'
 import { SessionUnreadable } from './components/SessionUnreadable'
@@ -40,13 +39,12 @@ type Tab = 'mine' | 'tasks' | 'agents' | 'direct' | 'assistant'
 
 export default function HarmonyApp() {
   const { colors } = useTheme()
-  const styles = useMemo(() => makeStyles(colors), [colors])
   const { session, unreadable, retry, signOut, update, pair } = useSavedSession()
 
   if (unreadable) return <SessionUnreadable onRetry={retry} onSignOut={signOut} />
   if (session === undefined) {
     return (
-      <View style={styles.center}>
+      <View className="flex-1 items-center justify-center bg-bg" style={styles.underStatusBar}>
         <ThemedStatusBar />
         <ActivityIndicator color={colors.muted} />
       </View>
@@ -72,8 +70,6 @@ export default function HarmonyApp() {
 
 function Home() {
   const { t } = useI18n()
-  const { colors } = useTheme()
-  const styles = useMemo(() => makeStyles(colors), [colors])
   const [tab, setTab] = useState<Tab>('mine')
   // A stack, so a page opened from another (settings, then one section) goes back to it.
   const { route, router } = useStack()
@@ -92,7 +88,7 @@ function Home() {
   const content = route ? (
     <StackPage key={key} route={route} router={router} />
   ) : (
-    <View style={styles.underStatusBar}>
+    <View className="flex-1" style={styles.underStatusBar}>
       <ContentColumn key={key} besideRail>
         {tab === 'mine' ? <MineScreen /> : null}
         {tab === 'tasks' ? <TasksScreen /> : null}
@@ -105,10 +101,10 @@ function Home() {
 
   return (
     <RouterContext.Provider value={router}>
-      <View style={styles.screen}>
+      <View className="flex-1 bg-bg">
         <ThemedStatusBar />
         {/* The tab bar floats over the pages, as a pill or a rail; see AppTabBarView. */}
-        <View style={styles.body}>
+        <View className="flex-1">
           {content}
           {route ? null : tabBar}
         </View>
@@ -119,17 +115,15 @@ function Home() {
 
 /** The pairing pages, under the same header as the pages of the app once paired. */
 function PairFlow() {
-  const { colors } = useTheme()
-  const styles = useMemo(() => makeStyles(colors), [colors])
   const { route, router } = useStack()
   return (
     <RouterContext.Provider value={router}>
-      <View style={styles.screen}>
+      <View className="flex-1 bg-bg">
         <ThemedStatusBar />
         {route ? (
           <StackPage route={route} router={router} />
         ) : (
-          <View style={styles.underStatusBar}>
+          <View className="flex-1" style={styles.underStatusBar}>
             <ContentColumn>
               <PairStartScreen />
             </ContentColumn>
@@ -176,22 +170,15 @@ function StackPage({ route, router }: { route: RouteState; router: RouterValue }
   )
 }
 
-const makeStyles = (c: ThemeColors) => StyleSheet.create({
-  screen: { flex: 1, backgroundColor: c.bg },
-  underStatusBar: { flex: 1, paddingTop: HARMONY_STATUS_BAR },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: c.bg, paddingTop: HARMONY_STATUS_BAR },
-  body: { flex: 1 },
-  error: { color: c.err, fontSize: font.sm },
-})
+const styles = StyleSheet.create({ underStatusBar: { paddingTop: HARMONY_STATUS_BAR } })
 
 const fixed = StyleSheet.create({ statusBar: { height: HARMONY_STATUS_BAR } })
 
 // A waiting terminal may also be opened from Needs You on older devices.
 function HarmonyTerminal() {
   const { t } = useI18n()
-  const { colors } = useTheme()
   const supported = useContext(TerminalSupport)
-  if (!supported) return <Text style={{ color: colors.fg }}>{t('terminal.harmonyVersion')}</Text>
+  if (!supported) return <Text className="text-fg">{t('terminal.harmonyVersion')}</Text>
   const { TerminalScreen } = require('./screens/TerminalScreen') as typeof import('./screens/TerminalScreen')
   // The Harmony stack only mounts its top page.
   return <TerminalScreen focused />

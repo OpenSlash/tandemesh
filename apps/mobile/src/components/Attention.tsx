@@ -1,17 +1,15 @@
-import { useEffect, useMemo, useState } from 'react'
-import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native'
+import { useEffect, useState } from 'react'
+import { View } from 'react-native'
 import { TandemeshClient, type AgentQuestion, type Approval, type Attention } from '../lib/api'
 import { userFacingError } from '../lib/errors'
 import { useI18n, type TranslationKey } from '../lib/i18n'
 import { useBadges } from '../lib/useBadges'
 import { useSession } from '../lib/SessionContext'
-import { font } from '../lib/font'
-import { useTheme, type ThemeColors } from '../lib/theme'
 import { Badge, type BadgeVariant } from './ui/badge'
 import { Button } from './ui/button'
 import { Text } from './ui/text'
 import { TextField } from './ui/text-field'
-import { MONO } from './Markdown'
+import { cn } from '../lib/utils'
 
 // Same colours as the web's attention reasons: approvals and questions block an agent.
 const REASON_TONE: Record<Attention['reason'], BadgeVariant> = {
@@ -36,16 +34,14 @@ interface PanelProps {
   // Questions are listed per session; a run's question is answered from its session.
   sessionId?: string
   onResolved: () => void
-  style?: StyleProp<ViewStyle>
+  className?: string
 }
 
 /** What a run or session waits on, and the action that clears it. */
-export function AttentionPanel({ attention, sessionId, onResolved, style }: PanelProps) {
+export function AttentionPanel({ attention, sessionId, onResolved, className }: PanelProps) {
   const { host, token } = useSession()
   const { t } = useI18n()
   const { refresh } = useBadges()
-  const { colors } = useTheme()
-  const styles = useMemo(() => makeStyles(colors), [colors])
   const [client] = useState(() => new TandemeshClient(host, token))
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
@@ -65,14 +61,14 @@ export function AttentionPanel({ attention, sessionId, onResolved, style }: Pane
   }
 
   return (
-    <View style={[styles.panel, style]}>
+    <View className={cn('gap-2.5 rounded-lg border border-line bg-panel p-3', className)}>
       <AttentionTag reason={attention.reason} />
-      {attention.reason === 'interrupted' ? <Text style={styles.hint}>{t('attention.interruptedHint')}</Text> : null}
+      {attention.reason === 'interrupted' ? <Text className="text-muted text-sm leading-[18px]">{t('attention.interruptedHint')}</Text> : null}
 
       {attention.reason === 'approval' ? <ApprovalRequest approvalId={attention.ref} client={client} /> : null}
 
       {attention.reason === 'approval' ? (
-        <View style={styles.actions}>
+        <View className="flex-row flex-wrap gap-2">
           <Button
             variant="primary"
             size="sm"
@@ -105,7 +101,7 @@ export function AttentionPanel({ attention, sessionId, onResolved, style }: Pane
       ) : null}
 
       {attention.reason === 'failed' ? (
-        <View style={styles.actions}>
+        <View className="flex-row flex-wrap gap-2">
           <Button
             size="sm"
             loading={busy === 'read'}
@@ -116,7 +112,7 @@ export function AttentionPanel({ attention, sessionId, onResolved, style }: Pane
         </View>
       ) : null}
 
-      {error ? <Text style={styles.error}>{error}</Text> : null}
+      {error ? <Text className="text-err text-sm">{error}</Text> : null}
     </View>
   )
 }
@@ -125,8 +121,6 @@ export function AttentionPanel({ attention, sessionId, onResolved, style }: Pane
 // the approval, and nobody should approve a command they cannot see.
 function ApprovalRequest({ approvalId, client }: { approvalId: string; client: TandemeshClient }) {
   const { t } = useI18n()
-  const { colors } = useTheme()
-  const styles = useMemo(() => makeStyles(colors), [colors])
   const [approval, setApproval] = useState<Approval | null>(null)
 
   useEffect(() => {
@@ -146,10 +140,10 @@ function ApprovalRequest({ approvalId, client }: { approvalId: string; client: T
 
   if (!approval) return null
   return (
-    <View style={styles.request}>
-      <Text style={styles.requestLabel}>{t('attention.wantsToRun', { tool: approval.tool })}</Text>
+    <View className="gap-1.5">
+      <Text className="text-muted text-sm">{t('attention.wantsToRun', { tool: approval.tool })}</Text>
       {approval.command ? (
-        <Text style={styles.command} selectable>
+        <Text className="rounded-md px-2.5 py-2 text-sm leading-[18px] text-fg bg-panel2 overflow-hidden font-mono" selectable>
           {approval.command}
         </Text>
       ) : null}
@@ -168,8 +162,6 @@ interface QuestionProps {
 // Attention carries only the question id; its text and options live on the session.
 function QuestionForm({ questionId, sessionId, client, busy, onAnswer }: QuestionProps) {
   const { t } = useI18n()
-  const { colors } = useTheme()
-  const styles = useMemo(() => makeStyles(colors), [colors])
   const [question, setQuestion] = useState<AgentQuestion | null>(null)
   const [draft, setDraft] = useState('')
 
@@ -191,20 +183,20 @@ function QuestionForm({ questionId, sessionId, client, busy, onAnswer }: Questio
   if (!question) return null
   return (
     <View>
-      <Text style={styles.question}>{question.question}</Text>
+      <Text className="mb-2.5 text-fg-soft text-base leading-[19px]">{question.question}</Text>
       {question.options?.length ? (
-        <View style={styles.actions}>
+        <View className="flex-row flex-wrap gap-2">
           {question.options.map((option) => (
             <Button key={option} size="sm" disabled={busy} onPress={() => onAnswer(option)}><Text>{option}</Text></Button>
           ))}
         </View>
       ) : null}
-      <View style={styles.answerRow}>
+      <View className="flex-row items-center gap-2 mt-2.5">
         <TextField
           value={draft}
           onChangeText={setDraft}
           placeholder={t('attention.answerPlaceholder')}
-          style={styles.input}
+          containerClassName="flex-1"
         />
         <Button
           variant="primary"
@@ -218,27 +210,3 @@ function QuestionForm({ questionId, sessionId, client, busy, onAnswer }: Questio
     </View>
   )
 }
-
-const makeStyles = (c: ThemeColors) =>
-  StyleSheet.create({
-    panel: { gap: 10, borderRadius: 8, borderWidth: 1, borderColor: c.line, backgroundColor: c.panel, padding: 12 },
-    hint: { color: c.muted, fontSize: font.sm, lineHeight: 18 },
-    request: { gap: 6 },
-    requestLabel: { color: c.muted, fontSize: font.sm },
-    command: {
-      fontFamily: MONO,
-      fontSize: font.sm,
-      lineHeight: 18,
-      color: c.fg,
-      backgroundColor: c.panel2,
-      borderRadius: 6,
-      paddingHorizontal: 10,
-      paddingVertical: 8,
-      overflow: 'hidden',
-    },
-    actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-    question: { color: c.fgSoft, fontSize: font.base, lineHeight: 19, marginBottom: 10 },
-    answerRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10 },
-    input: { flex: 1 },
-    error: { color: c.err, fontSize: font.sm },
-  })

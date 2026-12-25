@@ -1,13 +1,12 @@
-import { useEffect, useMemo, useState } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { useEffect, useState } from 'react'
+import { Pressable, Text, View } from 'react-native'
 import { ChevronDown, ChevronRight, FileDiff } from 'lucide-react-native'
 import { TandemeshClient, type ExternalComment, type Run, type TaskActivityItem } from '../lib/api'
 import { formatDate, formatTime, useI18n, type TranslationKey } from '../lib/i18n'
 import { useSession } from '../lib/SessionContext'
-import { font } from '../lib/font'
-import { useTheme, type ThemeColors } from '../lib/theme'
+import { useTheme } from '../lib/theme'
 import { Badge } from './ui/badge'
-import { Markdown, MONO } from './Markdown'
+import { Markdown } from './Markdown'
 import { StatusBadge, useStatusLabel } from './Status'
 import { useSourceName } from './TaskSource'
 
@@ -62,8 +61,6 @@ export function TaskActivity({ taskId, runs, provider, order, me, agentName, gro
   onOpenDiff: (id: string) => void
 }) {
   const { t } = useI18n()
-  const { colors } = useTheme()
-  const styles = useMemo(() => makeStyles(colors), [colors])
   const { host, token } = useSession()
   const [client] = useState(() => new TandemeshClient(host, token))
   const [items, setItems] = useState<TaskActivityItem[] | null>(null)
@@ -121,7 +118,7 @@ export function TaskActivity({ taskId, runs, provider, order, me, agentName, gro
     })),
   ].sort((a, b) => (order === 'asc' ? a.at - b.at : b.at - a.at))
 
-  if (rows.length === 0) return <Text style={styles.empty}>{t('task.activityEmpty')}</Text>
+  if (rows.length === 0) return <Text className="py-6 text-muted text-sm text-center">{t('task.activityEmpty')}</Text>
   return (
     <View>
       {rows.map((row, i) =>
@@ -141,7 +138,7 @@ export function TaskActivity({ taskId, runs, provider, order, me, agentName, gro
         ) : row.kind === 'comment' ? (
           <CommentEntry key={`comment-${row.comment.ts}-${i}`} comment={row.comment} me={me} />
         ) : (
-          <View key={`${row.event.type}-${row.event.ts}-${i}`} style={styles.entry}>
+          <View key={`${row.event.type}-${row.event.ts}-${i}`} className="px-3 py-2.5 border-b-hairline border-b-line">
             <EventLine item={row.event} me={me} agentName={agentName} groupName={groupName} />
           </View>
         ),
@@ -153,19 +150,17 @@ export function TaskActivity({ taskId, runs, provider, order, me, agentName, gro
 /** One comment: who said it, where, and what. */
 function CommentEntry({ comment, me }: { comment: Said; me: string }) {
   const { t } = useI18n()
-  const { colors } = useTheme()
-  const styles = useMemo(() => makeStyles(colors), [colors])
   const sourceName = useSourceName()
   // Comments kept here before they carried a name say "human"; all are yours.
   const yours = comment.outbound || (!comment.provider && (comment.author === 'human' || comment.author === me))
   return (
-    <View style={styles.entry}>
-      <View style={styles.head}>
-        <Text style={styles.author} numberOfLines={1}>{yours ? t('task.commentByYou') : comment.author || '—'}</Text>
+    <View className="px-3 py-2.5 border-b-hairline border-b-line">
+      <View className="flex-row items-center gap-2">
+        <Text className="shrink text-fg-soft text-xs font-semibold" numberOfLines={1}>{yours ? t('task.commentByYou') : comment.author || '—'}</Text>
         {comment.provider ? <Badge>{sourceName(comment.provider)}</Badge> : null}
-        <Text style={styles.time}>{dateTime(comment.ts)}</Text>
+        <Text className="shrink text-dim text-xs">{dateTime(comment.ts)}</Text>
       </View>
-      <View style={styles.said}>
+      <View className="mt-1">
         <Markdown text={comment.body} />
       </View>
     </View>
@@ -174,8 +169,6 @@ function CommentEntry({ comment, me }: { comment: Said; me: string }) {
 
 function EventLine({ item, me, agentName, groupName }: { item: TaskActivityItem; me: string; agentName: Named; groupName: Named }) {
   const { t } = useI18n()
-  const { colors } = useTheme()
-  const styles = useMemo(() => makeStyles(colors), [colors])
   const statusLabel = useStatusLabel()
   const sourceName = useSourceName()
   // Older entries name the user "human"; all of them are you.
@@ -186,11 +179,11 @@ function EventLine({ item, me, agentName, groupName }: { item: TaskActivityItem;
       ? assigneeText(item, t, agentName, groupName, sourceName)
       : eventText(item, t, agentName, statusLabel)
   return (
-    <Text style={styles.event}>
-      <Text style={styles.eventTime}>{dateTime(item.ts)}  </Text>
+    <Text className="text-muted text-sm leading-[18px]">
+      <Text className="text-dim text-xs">{dateTime(item.ts)}  </Text>
       {labelOr(t, `act.${item.type}`, item.type)}
-      {who ? <Text style={styles.eventWho}>{`  ${who}`}</Text> : null}
-      {detail ? <Text style={styles.eventDetail}>{`  ${detail}`}</Text> : null}
+      {who ? <Text className="text-fg-soft">{`  ${who}`}</Text> : null}
+      {detail ? <Text className="text-fg-soft">{`  ${detail}`}</Text> : null}
     </Text>
   )
 }
@@ -209,7 +202,6 @@ function RunEntry({ run, me, agentName, groupName, events, startOpen, startedBy,
 }) {
   const { t } = useI18n()
   const { colors } = useTheme()
-  const styles = useMemo(() => makeStyles(colors), [colors])
   const { host, token } = useSession()
   const [client] = useState(() => new TandemeshClient(host, token))
   const [chosen, setChosen] = useState<boolean>()
@@ -240,43 +232,43 @@ function RunEntry({ run, me, agentName, groupName, events, startOpen, startedBy,
   const starter = startedBy === 'me' || startedBy === 'human' || (Boolean(me) && startedBy === me) ? t('task.commentByYou') : startedBy
 
   return (
-    <View style={styles.entry}>
-      <View style={styles.runHead}>
-        <Pressable style={styles.runToggle} onPress={() => setChosen(!open)} accessibilityState={{ expanded: open }}>
+    <View className="px-3 py-2.5 border-b-hairline border-b-line">
+      <View className="flex-row items-center gap-2">
+        <Pressable className="flex-1 flex-row items-center min-w-0 gap-1.5" onPress={() => setChosen(!open)} accessibilityState={{ expanded: open }}>
           <Chevron size={14} color={colors.muted} />
-          <Text style={styles.runAgent} numberOfLines={1}>{agentName(run.agentId) || run.id}</Text>
+          <Text className="shrink text-fg text-base font-semibold" numberOfLines={1}>{agentName(run.agentId) || run.id}</Text>
           {run.variantLabel ? <Badge variant="accent">{run.variantLabel}</Badge> : null}
-          <Text style={styles.time}>{dateTime(run.createdAt)}</Text>
+          <Text className="shrink text-dim text-xs">{dateTime(run.createdAt)}</Text>
         </Pressable>
         <StatusBadge status={run.status} />
       </View>
-      <View style={styles.runMeta}>
-        {starter ? <Text style={styles.time} numberOfLines={1}>{t('task.startedBy', { who: starter })}</Text> : null}
+      <View className="flex-row items-center flex-wrap gap-2.5 mt-1 pl-5">
+        {starter ? <Text className="shrink text-dim text-xs" numberOfLines={1}>{t('task.startedBy', { who: starter })}</Text> : null}
         {stat ? (
-          <Pressable style={styles.diff} onPress={() => onOpenDiff(run.id)} accessibilityLabel={t('diff.view')}>
+          <Pressable className="flex-row items-center gap-1" onPress={() => onOpenDiff(run.id)} accessibilityLabel={t('diff.view')}>
             <FileDiff size={12} color={colors.muted} />
-            <Text style={styles.diffText}>{t('diff.files', { count: stat.files })}</Text>
-            <Text style={[styles.diffText, { color: colors.ok }]}>+{stat.additions}</Text>
-            <Text style={[styles.diffText, { color: colors.err }]}>−{stat.deletions}</Text>
+            <Text className="text-muted text-xs">{t('diff.files', { count: stat.files })}</Text>
+            <Text className="text-xs text-ok">+{stat.additions}</Text>
+            <Text className="text-xs text-err">−{stat.deletions}</Text>
           </Pressable>
         ) : null}
         <Pressable onPress={() => onOpenRun(run.id)} hitSlop={6}>
-          <Text style={styles.link}>{t('task.openRun')}</Text>
+          <Text className="text-accent2 text-xs">{t('task.openRun')}</Text>
         </Pressable>
       </View>
       {open ? (
-        <View style={styles.runBody}>
+        <View className="mt-2 pl-5 gap-2">
           {events.map((e, i) => <EventLine key={i} item={e} me={me} agentName={agentName} groupName={groupName} />)}
-          {run.errorMessage ? <Text style={styles.runError}>{run.errorMessage}</Text> : null}
+          {run.errorMessage ? <Text className="text-err text-sm">{run.errorMessage}</Text> : null}
           {tools.length > 0 || thoughts ? (
             <View>
-              <Pressable style={styles.steps} onPress={() => setStepsOpen(!stepsOpen)} accessibilityState={{ expanded: stepsOpen }}>
+              <Pressable className="flex-row items-center gap-1" onPress={() => setStepsOpen(!stepsOpen)} accessibilityState={{ expanded: stepsOpen }}>
                 {stepsOpen ? <ChevronDown size={12} color={colors.muted} /> : <ChevronRight size={12} color={colors.muted} />}
-                <Text style={styles.stepsText}>{t('task.steps', { count: tools.length })}</Text>
+                <Text className="text-muted text-xs">{t('task.steps', { count: tools.length })}</Text>
               </Pressable>
               {stepsOpen ? (
-                <View style={styles.stepList}>
-                  {tools.map((b) => <Text key={b.seq} style={styles.tool} numberOfLines={1}>{b.text}</Text>)}
+                <View className="mt-1 pl-4 gap-0.5">
+                  {tools.map((b) => <Text key={b.seq} className="font-mono text-xs text-muted" numberOfLines={1}>{b.text}</Text>)}
                   {thoughts ? <Markdown text={thoughts} color={colors.muted} /> : null}
                 </View>
               ) : null}
@@ -285,7 +277,7 @@ function RunEntry({ run, me, agentName, groupName, events, startOpen, startedBy,
           {answer ? (
             <Markdown text={answer} />
           ) : blocks && !run.errorMessage ? (
-            <Text style={styles.noAnswer}>{t('task.noAnswer')}</Text>
+            <Text className="text-muted text-sm">{t('task.noAnswer')}</Text>
           ) : null}
         </View>
       ) : null}
@@ -354,31 +346,3 @@ function eventText(item: TaskActivityItem, t: T, agentName: Named, statusLabel: 
       return ''
   }
 }
-
-const makeStyles = (c: ThemeColors) =>
-  StyleSheet.create({
-    empty: { color: c.muted, fontSize: font.sm, textAlign: 'center', paddingVertical: 24 },
-    entry: { paddingHorizontal: 12, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.line },
-    head: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-    author: { color: c.fgSoft, fontSize: font.xs, fontWeight: '600', flexShrink: 1 },
-    time: { color: c.faint, fontSize: font.xs, flexShrink: 1 },
-    said: { marginTop: 4 },
-    event: { color: c.muted, fontSize: font.sm, lineHeight: 18 },
-    eventTime: { color: c.faint, fontSize: font.xs },
-    eventWho: { color: c.fgSoft },
-    eventDetail: { color: c.fgSoft },
-    runHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-    runToggle: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 6 },
-    runAgent: { color: c.fg, fontSize: font.base, fontWeight: '600', flexShrink: 1 },
-    runMeta: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginTop: 4, paddingLeft: 20 },
-    diff: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-    diffText: { color: c.muted, fontSize: font.xs },
-    link: { color: c.accent2, fontSize: font.xs },
-    runBody: { marginTop: 8, paddingLeft: 20, gap: 8 },
-    runError: { color: c.err, fontSize: font.sm },
-    steps: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-    stepsText: { color: c.muted, fontSize: font.xs },
-    stepList: { marginTop: 4, paddingLeft: 16, gap: 2 },
-    tool: { color: c.muted, fontSize: font.xs, fontFamily: MONO },
-    noAnswer: { color: c.muted, fontSize: font.sm },
-  })

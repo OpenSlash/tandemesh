@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import { Alert, AppState, Keyboard, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native'
 import {
   ArrowDownToLine, ArrowRightToLine, Check, ChevronDown, ChevronUp, CornerDownLeft, Keyboard as KeyboardIcon, KeyboardOff, Option, Search, SquarePen, X,
@@ -13,10 +13,9 @@ import { routed } from '../lib/tailnet'
 import { keys, pageAction, terminalEnded, terminalPaste, terminalURL, withModifier, type Modifier } from '../lib/terminal'
 import { terminalPage } from '../lib/terminalDocument'
 import { MIN_CONTRAST, TERMINAL_THEMES } from '../lib/terminalTheme'
-import { font } from '../lib/font'
-import { useTheme, type ThemeColors } from '../lib/theme'
+import { useTheme } from '../lib/theme'
 import { KeyboardSpace } from './KeyboardSpace'
-import { fieldStyle } from '../lib/fieldStyle'
+import { field } from './ui/input'
 import { TerminalText } from './TerminalText'
 import { DirectChanges } from './DirectChanges'
 import { Button } from './ui/button'
@@ -24,6 +23,7 @@ import { Text } from './ui/text'
 import { TerminalHeader, type TerminalHeaderState, type TerminalMenuItem, type TerminalPrimary } from '../lib/TerminalHeader'
 import { MENU_ICONS, TerminalHeaderActions } from './TerminalHeaderActions'
 import { ArrowPad, KeyGroup, ToolButton, type Arrow } from './TerminalKeys'
+import { cn } from '../lib/utils'
 
 interface Props {
   initial: TerminalSession
@@ -45,7 +45,6 @@ export function TerminalPanel({ initial, focused, created, sidebar, keyInset = 0
   const [exact, setExact] = useState(false)
   const [changesOpen, setChangesOpen] = useState(false)
   const { colors, isDark } = useTheme()
-  const styles = useMemo(() => makeStyles(colors), [colors])
   // Whether the system keyboard is up, so its button can bring it up or put it away.
   const [keyboardShown, setKeyboardShown] = useState(() => Keyboard.isVisible())
   useEffect(() => {
@@ -219,9 +218,9 @@ export function TerminalPanel({ initial, focused, created, sidebar, keyInset = 0
 
   if (renderer === 'failed') {
     return (
-      <View style={{ flex: 1, padding: 14, gap: 10 }}>
+      <View className="flex-1 p-3.5 gap-2.5">
         {onList && <Button onPress={onList}><Text>{t('terminal.list')}</Text></Button>}
-        <Text style={{ color: colors.err }}>{t('terminal.rendererFailed')}</Text>
+        <Text className="text-err">{t('terminal.rendererFailed')}</Text>
         <Button
           onPress={() => {
           auto.current = false
@@ -272,20 +271,20 @@ export function TerminalPanel({ initial, focused, created, sidebar, keyInset = 0
     else toggleControl()
   }, pick }
   return (
-    <KeyboardSpace style={{ flex: 1 }} webInput
+    <KeyboardSpace className="flex-1" webInput
       onLayout={Platform.OS === 'android' ? ({ nativeEvent }) => {
         // Android resizes the whole panel for the IME. Two bars cost 86 dp;
         // keep room for at least six default-size rows before splitting them.
         const { height } = nativeEvent.layout
         setShortPanel(height > 0 && height < 180)
       } : undefined}>
-      {!setHeader && <View style={styles.inlineActions}><TerminalHeaderActions header={header} /></View>}
-      {gap && <Text style={styles.notice}>{t('flow.gap')}</Text>}
-      {needle !== null && <View style={styles.search}>
-        <TextInput autoFocus autoCorrect={false} autoCapitalize="none" style={styles.searchInput} placeholderTextColor={colors.muted}
+      {!setHeader && <View className="flex-row justify-end px-2 py-1"><TerminalHeaderActions header={header} /></View>}
+      {gap && <Text className="px-3 py-1 text-muted text-sm">{t('flow.gap')}</Text>}
+      {needle !== null && <View className="flex-row items-center px-1.5 py-1 gap-0.5 border-b-hairline border-b-line">
+        <TextInput autoFocus autoCorrect={false} autoCapitalize="none" className={cn(field, 'min-h-9 flex-1 py-1.5 text-base text-fg')} placeholderTextColor={colors.muted}
           placeholder={t('flow.search')} value={needle} maxLength={256} onChangeText={text => { setNeedle(text); setMatches(''); deliver({ type: 'search' }) }}
           onSubmitEditing={() => deliver({ type: 'search', text: needle, exact })} />
-        {matches ? <Text style={styles.statusText}>{matches}</Text> : null}
+        {matches ? <Text className="shrink text-muted text-sm">{matches}</Text> : null}
         <ToolButton label="Aa" text="Aa" active={exact} onPress={() => { setExact(!exact); setMatches(''); deliver({ type: 'search' }) }} />
         {[true, false].map(previous => <ToolButton key={String(previous)} label={previous ? '↑' : '↓'} icon={icon(previous ? ChevronUp : ChevronDown)}
           onPress={() => deliver({ type: 'search', text: needle, exact, previous })} />)}
@@ -326,25 +325,28 @@ export function TerminalPanel({ initial, focused, created, sidebar, keyInset = 0
       {menuOpen && <>
         <Pressable accessibilityLabel={t('common.cancel')} style={StyleSheet.absoluteFill} onPress={() => setMenuOpen(false)} />
         {/* Opens under the command button in the header. */}
-        <View style={styles.menu}>
+        <View className="absolute top-1.5 right-2 rounded-xl border-hairline border-line2 py-1 min-w-[210px] bg-panel" style={MENU_SHADOW}>
           {menu.map(({ key, label, icon: name, disabled, destructive, checked }) => {
             const Icon = MENU_ICONS[name]
             return (
               <Pressable key={key} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled, checked }}
                 disabled={disabled} onPress={() => pick(key)}
-                style={({ pressed }) => [styles.menuItem, pressed && styles.menuPressed, disabled && styles.menuDisabled]}>
+                className={cn('flex-row items-center px-3.5 gap-2.5 min-h-[42px] active:bg-panel2', disabled && 'opacity-40')}>
                 <Icon size={16} color={destructive ? colors.err : colors.fgSoft} strokeWidth={1.8} />
-                <Text style={[styles.menuText, destructive && styles.menuDanger]} numberOfLines={1}>{label}</Text>
-                {checked ? <Check size={15} color={colors.accent2} style={styles.menuCheck} /> : null}
+                <Text className={cn('shrink text-fg text-base', destructive && 'text-err')} numberOfLines={1}>{label}</Text>
+                {checked ? <View className="ml-auto"><Check size={15} color={colors.accent2} /></View> : null}
               </Pressable>
             )
           })}
         </View>
       </>}
-      {owns && <View style={[styles.keys, { paddingRight: 6 + keyInset, paddingVertical: compact ? 2 : 6 }]}>
+      {owns && <View className={cn(
+        'flex-row items-center gap-1.5 pl-1.5 border-t-hairline border-t-line',
+        compact ? 'py-0.5' : 'py-1.5',
+      )} style={{ paddingRight: 6 + keyInset }}>
           {/* The keys used most, scrolled sideways; the arrows and Enter stay put on the right. */}
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always" style={styles.keyScroll}
-            contentContainerStyle={styles.keyScrollContent}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always" className="flex-1"
+            contentContainerClassName="items-center gap-1.5">
             <KeyGroup>
               <ToolButton label="Esc" text="esc" onPress={() => pressKey('\x1b')} />
               <ToolButton label="Tab" icon={icon(ArrowRightToLine)} onPress={() => pressKey('\t')} />
@@ -394,51 +396,4 @@ export function TerminalPanel({ initial, focused, created, sidebar, keyInset = 0
   )
 }
 
-const makeStyles = (c: ThemeColors) =>
-  StyleSheet.create({
-    inlineActions: { flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: 8, paddingVertical: 4 },
-    statusText: { flexShrink: 1, color: c.muted, fontSize: font.sm },
-    notice: { color: c.muted, fontSize: font.sm, paddingHorizontal: 12, paddingVertical: 4 },
-    search: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 2,
-      paddingHorizontal: 6,
-      paddingVertical: 4,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: c.line,
-    },
-    searchInput: { ...fieldStyle(c), flex: 1, minHeight: 36, color: c.fg, fontSize: font.base, paddingVertical: 6 },
-    keys: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 6,
-      paddingLeft: 6,
-      borderTopWidth: StyleSheet.hairlineWidth,
-      borderTopColor: c.line,
-    },
-    keyScroll: { flex: 1 },
-    keyScrollContent: { gap: 6, alignItems: 'center' },
-    menu: {
-      position: 'absolute',
-      top: 6,
-      right: 8,
-      minWidth: 210,
-      borderRadius: 12,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: c.line2,
-      backgroundColor: c.panel,
-      paddingVertical: 4,
-      shadowColor: '#000',
-      shadowOpacity: 0.25,
-      shadowRadius: 12,
-      shadowOffset: { width: 0, height: 4 },
-      elevation: 8,
-    },
-    menuItem: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 42, paddingHorizontal: 14 },
-    menuPressed: { backgroundColor: c.panel2 },
-    menuDisabled: { opacity: 0.4 },
-    menuText: { flexShrink: 1, color: c.fg, fontSize: font.base },
-    menuCheck: { marginLeft: 'auto' },
-    menuDanger: { color: c.err },
-  })
+const MENU_SHADOW = { shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 8 }

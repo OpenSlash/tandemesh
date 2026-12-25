@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { useEffect, useState, type ReactNode } from 'react'
+import { Alert, Platform, Pressable, ScrollView, Text, View } from 'react-native'
 import { Check, ChevronRight, Cpu, Gauge, Globe, Info, Languages, LayoutGrid, LogOut, Moon, Network, Sun } from 'lucide-react-native'
 import { awakeModes, useAwakeSettings } from '../lib/KeepAwake'
 import { useConnection } from '../components/ConnectionGate'
@@ -11,9 +11,9 @@ import { LANGUAGES, useI18n, type Lang, type TranslationKey } from '../lib/i18n'
 import { useRouter } from '../lib/RouterContext'
 import { useSession } from '../lib/SessionContext'
 import { tailnetAvailable, tailnetStatus, type TailnetStatus } from '../lib/tailnet'
-import { font } from '../lib/font'
-import { useTheme, type ThemeColors, type ThemeMode } from '../lib/theme'
+import { useTheme, type ThemeMode } from '../lib/theme'
 import { useWorkspace } from '../lib/WorkspaceContext'
+import { cn } from '../lib/utils'
 
 const APP_VERSION = '0.1.0'
 
@@ -45,7 +45,6 @@ export function SettingsScreen() {
   const { colors, mode } = useTheme()
   const awake = useAwakeSettings()
   const router = useRouter()
-  const styles = useMemo(() => makeStyles(colors), [colors])
   const [tailnet, setTailnet] = useState<TailnetStatus | null>(null)
 
   useEffect(() => {
@@ -63,7 +62,7 @@ export function SettingsScreen() {
   }
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+    <ScrollView className="flex-1 bg-bg" contentContainerClassName="pb-10">
       <SectionHeader>{t('settings.group.connection')}</SectionHeader>
       <MenuRow icon={icon(Globe)} label={t('connect.addresses')} value={host.replace(/^https?:\/\//, '')} onPress={() => open('addresses')} />
       {tailnetAvailable() ? (
@@ -88,7 +87,7 @@ export function SettingsScreen() {
       <SectionHeader>{t('settings.group.about')}</SectionHeader>
       <MenuRow icon={icon(Info)} label={t('settings.version')} value={`${APP_VERSION} · ${Platform.OS}`} />
 
-      <View style={styles.gap} />
+      <View className="h-6" />
       <MenuRow icon={<LogOut size={17} color={colors.err} strokeWidth={1.8} />} label={t('settings.unpair')} danger onPress={confirmSignOut} />
     </ScrollView>
   )
@@ -101,13 +100,12 @@ export function SettingsSectionScreen() {
   const { host, hosts, switchHost } = useConnection()
   const { workspace, workspaces, selectWorkspace } = useWorkspace()
   const { lang, setLang, t } = useI18n()
+  const { mode, setMode } = useTheme()
   const awake = useAwakeSettings()
-  const { colors, mode, setMode } = useTheme()
-  const styles = useMemo(() => makeStyles(colors), [colors])
 
   let body: ReactNode = null
-  if (section === 'addresses') body = <View style={styles.padded}><HostList hosts={hosts} current={host} onPick={switchHost} /></View>
-  if (section === 'tailnet') body = <TailnetSetup style={styles.tailnet} />
+  if (section === 'addresses') body = <View className="p-4"><HostList hosts={hosts} current={host} onPick={switchHost} /></View>
+  if (section === 'tailnet') body = <TailnetSetup className="mx-4 mt-4" />
   if (section === 'machines') body = <MachineList />
   if (section === 'usage') body = <UsageView />
   if (section === 'workspace') {
@@ -129,7 +127,7 @@ export function SettingsSectionScreen() {
     ))
   }
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+    <ScrollView className="flex-1 bg-bg" contentContainerClassName="pb-10" keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
       {body}
     </ScrollView>
   )
@@ -146,40 +144,15 @@ interface MenuRowProps {
 
 function MenuRow({ label, icon, value, checked, danger, onPress }: MenuRowProps) {
   const { colors } = useTheme()
-  const styles = useMemo(() => makeStyles(colors), [colors])
   // Rows that open a page show a chevron; rows that pick a value show a check.
   const opensPage = onPress && checked === undefined && !danger
   return (
-    <Pressable disabled={!onPress} onPress={onPress} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
-      {icon ? <View style={styles.icon}>{icon}</View> : null}
-      <Text style={[styles.label, danger && styles.danger]} numberOfLines={1}>{label}</Text>
-      {value ? <Text style={styles.value} numberOfLines={1}>{value}</Text> : null}
+    <Pressable disabled={!onPress} onPress={onPress} className="flex-row items-center px-4 gap-3 min-h-12 border-b-hairline border-b-line bg-bg active:bg-panel2">
+      {icon ? <View className="items-center w-5">{icon}</View> : null}
+      <Text className={cn('flex-1 text-fg text-base', danger && 'text-err')} numberOfLines={1}>{label}</Text>
+      {value ? <Text className="shrink max-w-[50%] text-muted text-base" numberOfLines={1}>{value}</Text> : null}
       {checked ? <Check size={17} color={colors.fg} /> : null}
       {opensPage ? <ChevronRight size={16} color={colors.faint} /> : null}
     </Pressable>
   )
 }
-
-const makeStyles = (c: ThemeColors) =>
-  StyleSheet.create({
-    screen: { flex: 1, backgroundColor: c.bg },
-    content: { paddingBottom: 40 },
-    padded: { padding: 16 },
-    tailnet: { marginHorizontal: 16, marginTop: 16 },
-    gap: { height: 24 },
-    row: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 12,
-      minHeight: 48,
-      paddingHorizontal: 16,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: c.line,
-      backgroundColor: c.bg,
-    },
-    pressed: { backgroundColor: c.panel2 },
-    icon: { width: 20, alignItems: 'center' },
-    label: { flex: 1, color: c.fg, fontSize: font.base },
-    danger: { color: c.err },
-    value: { flexShrink: 1, maxWidth: '50%', color: c.muted, fontSize: font.base },
-  })

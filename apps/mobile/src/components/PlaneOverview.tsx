@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, Text, View } from 'react-native'
 import { TandemeshClient, type Machine, type UsageSummary } from '../lib/api'
 import { userFacingError } from '../lib/errors'
 import { useI18n } from '../lib/i18n'
 import { useSession } from '../lib/SessionContext'
 import { useWorkspace } from '../lib/WorkspaceContext'
-import { font } from '../lib/font'
-import { useTheme, type ThemeColors } from '../lib/theme'
+import { useTheme } from '../lib/theme'
 import { OsIcon, RuntimeIcon, StatusDot } from './HostIcons'
 import { MetaText, Row } from './ui/row'
 import { useStatusLabel } from './Status'
@@ -47,13 +46,12 @@ const loadMachines = async (client: TandemeshClient) => (await client.machines()
 export function MachineList() {
   const { t } = useI18n()
   const { colors } = useTheme()
-  const styles = useMemo(() => makeStyles(colors), [colors])
   const statusLabel = useStatusLabel()
   const { value: machines, error } = useLoad<Machine[]>(loadMachines)
 
-  if (error) return <Text style={styles.error}>{error}</Text>
-  if (!machines) return <ActivityIndicator style={styles.spinner} color={colors.muted} />
-  if (machines.length === 0) return <Text style={styles.empty}>{t('settings.noMachines')}</Text>
+  if (error) return <Text className="p-4 text-err text-sm">{error}</Text>
+  if (!machines) return <ActivityIndicator className="mt-8" color={colors.muted} />
+  if (machines.length === 0) return <Text className="p-4 text-muted text-base">{t('settings.noMachines')}</Text>
   const now = Date.now()
   return (
     <View>
@@ -67,16 +65,16 @@ export function MachineList() {
             title={machine.name}
             leading={<OsIcon labels={machine.labels} size={15} color={colors.fgSoft} />}
             trailing={
-              <View style={styles.status}>
+              <View className="flex-row items-center gap-1.5">
                 <StatusDot tone={status === 'online' ? 'ok' : status === 'draining' ? 'warn' : 'off'} />
-                <Text style={styles.statusText}>{statusLabel(status)}</Text>
+                <Text className="text-muted text-sm">{statusLabel(status)}</Text>
               </View>
             }
             meta={
               ready.length ? (
-                <View style={styles.runtimes}>
+                <View className="flex-row flex-wrap gap-2.5">
                   {ready.map((runtime) => (
-                    <View key={runtime.id} style={styles.runtime}>
+                    <View key={runtime.id} className="flex-row items-center gap-1">
                       <RuntimeIcon registryId={runtime.registryId} name={runtime.name || runtime.id} size={12} color={colors.muted} />
                       <MetaText>{runtime.name || runtime.id}</MetaText>
                     </View>
@@ -98,49 +96,26 @@ export function UsageView() {
   const { workspace } = useWorkspace()
   const { t } = useI18n()
   const { colors } = useTheme()
-  const styles = useMemo(() => makeStyles(colors), [colors])
   const load = useMemo(() => (client: TandemeshClient) => client.usage(workspace.id), [workspace.id])
   const { value: usage, error } = useLoad<UsageSummary>(load)
 
-  if (error) return <Text style={styles.error}>{error}</Text>
-  if (!usage) return <ActivityIndicator style={styles.spinner} color={colors.muted} />
+  if (error) return <Text className="p-4 text-err text-sm">{error}</Text>
+  if (!usage) return <ActivityIndicator className="mt-8" color={colors.muted} />
   return (
     <View>
-      <Text style={styles.caption}>{t('settings.usage30d')} · {workspace.name}</Text>
-      <View style={styles.stats}>
+      <Text className="px-4 pt-4 text-muted text-sm">{t('settings.usage30d')} · {workspace.name}</Text>
+      <View className="flex-row border-line mt-2.5 border-t-hairline border-b-hairline">
         {[
           [t('settings.usageRuns'), usage.runs],
           [t('settings.usageIn'), usage.inputTokens],
           [t('settings.usageOut'), usage.outputTokens],
         ].map(([label, value]) => (
-          <View key={String(label)} style={styles.stat}>
-            <Text style={styles.statValue}>{compact(Number(value))}</Text>
-            <Text style={styles.statLabel}>{label}</Text>
+          <View key={String(label)} className="flex-1 px-4 py-3.5 gap-1">
+            <Text className="text-fg text-[22px] font-semibold">{compact(Number(value))}</Text>
+            <Text className="text-muted text-xs">{label}</Text>
           </View>
         ))}
       </View>
     </View>
   )
 }
-
-const makeStyles = (c: ThemeColors) =>
-  StyleSheet.create({
-    spinner: { marginTop: 32 },
-    error: { color: c.err, fontSize: font.sm, padding: 16 },
-    empty: { color: c.muted, fontSize: font.base, padding: 16 },
-    status: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-    statusText: { color: c.muted, fontSize: font.sm },
-    runtimes: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-    runtime: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-    caption: { color: c.muted, fontSize: font.sm, paddingHorizontal: 16, paddingTop: 16 },
-    stats: {
-      flexDirection: 'row',
-      marginTop: 10,
-      borderTopWidth: StyleSheet.hairlineWidth,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderColor: c.line,
-    },
-    stat: { flex: 1, gap: 4, paddingHorizontal: 16, paddingVertical: 14 },
-    statValue: { color: c.fg, fontSize: 22, fontWeight: '600' },
-    statLabel: { color: c.muted, fontSize: font.xs },
-  })

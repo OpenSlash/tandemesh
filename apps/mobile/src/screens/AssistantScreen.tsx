@@ -1,11 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
+import { useCallback, useEffect, useState } from 'react'
+import { ActivityIndicator, Text, View } from 'react-native'
 import { History, SquarePen } from 'lucide-react-native'
 import { ASSISTANT_ROLE, ASSISTANT_WORKSPACE, TandemeshClient, type Agent, type AgentSession } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { useSession } from '../lib/SessionContext'
-import { font } from '../lib/font'
-import { useTheme, type ThemeColors } from '../lib/theme'
+import { useTheme } from '../lib/theme'
 import { Screen } from '../components/Screen'
 import { Button } from '../components/ui/button'
 import { Dialog } from '../components/ui/dialog'
@@ -25,7 +24,6 @@ export function AssistantScreen() {
   const { host, token } = useSession()
   const { colors } = useTheme()
   const clearance = useTabBarClearance()
-  const styles = useMemo(() => makeStyles(colors), [colors])
   const [client] = useState(() => new TandemeshClient(host, token))
   const [assistant, setAssistant] = useState<Agent | null | undefined>(undefined)
   const [history, setHistory] = useState<AgentSession[]>([])
@@ -92,19 +90,19 @@ export function AssistantScreen() {
           ) : null
         }
       >
-        <View style={styles.titleWrap}>
-          <Text style={styles.title} numberOfLines={1}>
+        <View className="flex-1 justify-center">
+          <Text className="text-fg text-lg font-bold" numberOfLines={1}>
             {history.find((item) => item.id === sessionId)?.title || t('assistant.title')}
           </Text>
         </View>
       </TopBar>
       {assistant === undefined || (assistant && sessionId === null) ? (
-        <View style={styles.center}>
+        <View className="flex-1 items-center justify-center p-6">
           <ActivityIndicator color={colors.muted} />
         </View>
       ) : assistant === null ? (
-        <View style={styles.center}>
-          <Text style={styles.empty}>{t('assistant.notSetUp')}</Text>
+        <View className="flex-1 items-center justify-center p-6">
+          <Text className="text-muted text-base leading-[19px] text-center">{t('assistant.notSetUp')}</Text>
         </View>
       ) : (
         <SessionChat key={chatKey} sessionId={sessionId ?? ''} create={create} bare bottomGap={clearance} />
@@ -112,7 +110,7 @@ export function AssistantScreen() {
 
       {historyOpen ? (
         <Dialog title={t('assistant.history')} placement="top" flush onClose={() => setHistoryOpen(false)}>
-          {history.length === 0 ? <Text style={styles.none}>{t('assistant.empty')}</Text> : null}
+          {history.length === 0 ? <Text className="px-4 py-2.5 text-muted text-base">{t('assistant.empty')}</Text> : null}
           {history.map((item) => (
             <Option
               key={item.id}
@@ -127,12 +125,3 @@ export function AssistantScreen() {
     </Screen>
   )
 }
-
-const makeStyles = (c: ThemeColors) =>
-  StyleSheet.create({
-    titleWrap: { flex: 1, justifyContent: 'center' },
-    title: { color: c.fg, fontSize: font.lg, fontWeight: '700' },
-    center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
-    empty: { color: c.muted, fontSize: font.base, lineHeight: 19, textAlign: 'center' },
-    none: { color: c.muted, fontSize: font.base, paddingHorizontal: 16, paddingVertical: 10 },
-  })

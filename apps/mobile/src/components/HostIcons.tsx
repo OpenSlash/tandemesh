@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { StyleSheet, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
 import Svg, { Path, SvgXml } from 'react-native-svg'
 import { HelpCircle } from 'lucide-react-native'
 import { TandemeshClient, type Machine } from '../lib/api'
@@ -41,7 +41,7 @@ export type DotTone = 'ok' | 'busy' | 'warn' | 'off'
 export function StatusDot({ tone }: { tone: DotTone }) {
   const { colors } = useTheme()
   const color = tone === 'ok' ? colors.ok : tone === 'busy' ? colors.info : tone === 'warn' ? colors.warn : colors.faint
-  return <View style={[styles.dot, { backgroundColor: color }]} />
+  return <View className="rounded-[3px] w-1.5 h-1.5" style={{ backgroundColor: color }} />
 }
 
 /** Runtime id to its ACP Registry id, from what the machines report. */
@@ -90,8 +90,8 @@ export function RuntimeIcon({ registryId, name, size = 16, color }: { registryId
   const tintColor = color ?? colors.fg
   if (xml) return <SvgXml xml={xml} width={size} height={size} color={tintColor} />
   return (
-    <View style={[styles.initial, { width: size, height: size }]}>
-      <Text style={[styles.initialText, { color: tintColor, fontSize: size * 0.85, lineHeight: size }]}>
+    <View className="items-center justify-center" style={{ width: size, height: size }}>
+      <Text className="font-bold" style={{ color: tintColor, fontSize: size * 0.85, lineHeight: size }}>
         {name.slice(0, 1).toUpperCase()}
       </Text>
     </View>
@@ -138,9 +138,3 @@ export function RuntimeSelect({ runtimes, value, onChange, label }: {
       placeholder={t('live.selectRuntime')} empty={t('live.noRuntimes')} />
   )
 }
-
-const styles = StyleSheet.create({
-  dot: { width: 6, height: 6, borderRadius: 3 },
-  initial: { alignItems: 'center', justifyContent: 'center' },
-  initialText: { fontWeight: '700' },
-})

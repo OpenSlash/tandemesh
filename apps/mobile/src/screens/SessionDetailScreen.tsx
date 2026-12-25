@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ActivityIndicator, Keyboard, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, Keyboard, ScrollView, Text, View } from 'react-native'
 import { TandemeshClient, type AgentSession, type SessionMessage } from '../lib/api'
 import { useRouter } from '../lib/RouterContext'
 import { groupSessionMessages, type DisplayMessage } from '../lib/messages'
-import { font } from '../lib/font'
-import { useTheme, type ThemeColors } from '../lib/theme'
+import { useTheme } from '../lib/theme'
 import { useSession } from '../lib/SessionContext'
 import { AttentionPanel } from '../components/Attention'
 import { KeyboardSpace } from '../components/KeyboardSpace'
@@ -58,7 +57,6 @@ export function SessionChat({
   const id = sessionId
   const { host, token } = useSession()
   const { colors } = useTheme()
-  const styles = useMemo(() => makeStyles(colors), [colors])
 
   const [client] = useState(() => new TandemeshClient(host, token))
   const [session, setSession] = useState<AgentSession | null>(null)
@@ -162,34 +160,34 @@ export function SessionChat({
 
   if (loading) {
     return (
-      <View style={styles.center}>
+      <View className="flex-1 items-center justify-center bg-bg">
         <ActivityIndicator color={colors.muted} />
       </View>
     )
   }
 
   return (
-    <KeyboardSpace style={styles.screen}>
+    <KeyboardSpace className="flex-1 bg-bg">
       {bare ? null : (
-        <View style={styles.header}>
-          <Text style={styles.title} numberOfLines={1}>{session?.title || id}</Text>
-          <View style={styles.subtitleRow}>
+        <View className="px-4 py-2.5 border-b-hairline border-b-line">
+          <Text className="text-fg text-lg font-semibold" numberOfLines={1}>{session?.title || id}</Text>
+          <View className="flex-row items-center gap-1.5 mt-[3px]">
             <StatusDot tone={waiting ? 'warn' : working ? 'busy' : 'ok'} />
-            <Text style={[styles.subtitle, styles.statusLabel]}>
+            <Text className="text-xs text-fg-soft font-semibold">
               {waiting ? t('live.activityWaiting') : working ? t('live.activityWorking') : t('live.activityIdle')}
             </Text>
-            <Text style={[styles.subtitle, styles.fill]} numberOfLines={1}>{[agentName(session?.agentId), session?.backend].filter(Boolean).join(' · ')}</Text>
+            <Text className="text-muted text-xs flex-1" numberOfLines={1}>{[agentName(session?.agentId), session?.backend].filter(Boolean).join(' · ')}</Text>
           </View>
         </View>
       )}
 
-      <ScrollView ref={scrollRef} style={styles.fill} contentContainerStyle={chatListStyle}>
-        {items.length === 0 && !working ? <Text style={styles.empty}>{t('session.empty')}</Text> : null}
+      <ScrollView ref={scrollRef} className="flex-1" contentContainerStyle={chatListStyle}>
+        {items.length === 0 && !working ? <Text className="mt-8 text-muted text-sm text-center">{t('session.empty')}</Text> : null}
         {items.map((item) => (
           <ChatMessage key={item.id} item={item} />
         ))}
         {working && !waiting ? <ChatWorking label={t('live.working')} /> : null}
-        {error ? <Text style={styles.error}>{error}</Text> : null}
+        {error ? <Text className="mt-1.5 text-err text-xs">{error}</Text> : null}
       </ScrollView>
 
       <ChatComposer
@@ -204,25 +202,10 @@ export function SessionChat({
         above={
           // Where a direct conversation asks for a permission: right above the box.
           session?.attention ? (
-            <AttentionPanel attention={session.attention} sessionId={session.id} onResolved={() => setReload((n) => n + 1)} style={styles.attention} />
+            <AttentionPanel attention={session.attention} sessionId={session.id} onResolved={() => setReload((n) => n + 1)} className="mx-3 mb-0.5" />
           ) : null
         }
       />
     </KeyboardSpace>
   )
 }
-
-const makeStyles = (c: ThemeColors) =>
-  StyleSheet.create({
-    screen: { flex: 1, backgroundColor: c.bg },
-    fill: { flex: 1 },
-    center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: c.bg },
-    header: { paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.line },
-    title: { color: c.fg, fontSize: font.lg, fontWeight: '600' },
-    subtitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 3 },
-    subtitle: { color: c.muted, fontSize: font.xs },
-    statusLabel: { color: c.fgSoft, fontWeight: '600' },
-    empty: { color: c.muted, fontSize: font.sm, textAlign: 'center', marginTop: 32 },
-    error: { color: c.err, fontSize: font.xs, marginTop: 6 },
-    attention: { marginHorizontal: 12, marginBottom: 2 },
-  })

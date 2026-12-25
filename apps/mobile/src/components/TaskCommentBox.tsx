@@ -1,15 +1,15 @@
-import { useMemo, useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { useState } from 'react'
+import { Pressable, ScrollView, Text, View } from 'react-native'
 import { Bot } from 'lucide-react-native'
 import { TandemeshClient, type Agent, type Task } from '../lib/api'
 import { userFacingError } from '../lib/errors'
 import { useI18n } from '../lib/i18n'
 import { useSession } from '../lib/SessionContext'
-import { font } from '../lib/font'
-import { tint, useTheme, type ThemeColors } from '../lib/theme'
+import { useTheme } from '../lib/theme'
 import { Checkbox } from './ui/checkbox'
 import { ChatComposer } from './chat/ChatComposer'
 import { isLocalTask, useSourceName } from './TaskSource'
+import { cn } from '../lib/utils'
 
 /** The @-word being typed at the end of the text, if any. */
 function typedMention(text: string): { start: number; query: string } | null {
@@ -32,7 +32,6 @@ function mentionedAgent(text: string, agents: Agent[]): Agent | undefined {
 export function TaskCommentBox({ task, agents, onSent }: { task: Task; agents: Agent[]; onSent: () => void }) {
   const { t } = useI18n()
   const { colors } = useTheme()
-  const styles = useMemo(() => makeStyles(colors), [colors])
   const { host, token } = useSession()
   const [client] = useState(() => new TandemeshClient(host, token))
   const sourceName = useSourceName()
@@ -83,22 +82,25 @@ export function TaskCommentBox({ task, agents, onSent }: { task: Task; agents: A
         sending={sending}
         above={
           suggestions.length > 0 ? (
-            <ScrollView horizontal keyboardShouldPersistTaps="handled" contentContainerStyle={styles.suggestions} showsHorizontalScrollIndicator={false}>
+            <ScrollView horizontal keyboardShouldPersistTaps="handled" contentContainerClassName="px-3 gap-1.5 pt-2" showsHorizontalScrollIndicator={false}>
               {suggestions.map((agent) => (
-                <Pressable key={agent.id} style={styles.suggestion} onPress={() => pick(agent)}>
+                <Pressable key={agent.id} className="flex-row items-center rounded-[14px] border border-line2 px-2.5 py-1.5 gap-[5px] bg-panel" onPress={() => pick(agent)}>
                   <Bot size={13} color={colors.muted} />
-                  <Text style={styles.suggestionText}>{agent.name}</Text>
+                  <Text className="text-fg text-sm">{agent.name}</Text>
                 </Pressable>
               ))}
             </ScrollView>
           ) : null
         }
         toolbar={
-          <View style={styles.tools}>
+          <View className="flex-row items-center flex-wrap shrink gap-1.5">
             {target ? (
-              <View style={[styles.handTo, busy ? styles.handToBusy : { borderColor: tint(colors.accent2, 0.6), backgroundColor: tint(colors.accent, 0.1) }]}>
+              <View className={cn(
+                  'flex-row items-center rounded-[13px] border px-[9px] gap-1 h-[26px] max-w-[180px]',
+                  busy ? 'border-line2' : 'border-accent2/60 bg-accent/10',
+                )}>
                 <Bot size={13} color={busy ? colors.muted : colors.accent2} />
-                <Text style={[styles.handToText, { color: busy ? colors.muted : colors.accent2 }]} numberOfLines={1}>
+                <Text className={cn('shrink text-xs', busy ? 'text-muted' : 'text-accent2')} numberOfLines={1}>
                   {t('task.handTo', { agent: target.name })}
                 </Text>
               </View>
@@ -109,30 +111,8 @@ export function TaskCommentBox({ task, agents, onSent }: { task: Task; agents: A
           </View>
         }
       />
-      {busy ? <Text style={styles.note}>{t('task.commentAgentBusy')}</Text> : null}
-      {error ? <Text style={[styles.note, { color: colors.err }]}>{error}</Text> : null}
+      {busy ? <Text className="mx-4 -mt-1 mb-2 text-muted text-xs">{t('task.commentAgentBusy')}</Text> : null}
+      {error ? <Text className="mx-4 -mt-1 mb-2 text-xs text-err">{error}</Text> : null}
     </View>
   )
 }
-
-const makeStyles = (c: ThemeColors) =>
-  StyleSheet.create({
-    suggestions: { gap: 6, paddingHorizontal: 12, paddingTop: 8 },
-    suggestion: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 5,
-      borderRadius: 14,
-      borderWidth: 1,
-      borderColor: c.line2,
-      backgroundColor: c.panel,
-      paddingHorizontal: 10,
-      paddingVertical: 6,
-    },
-    suggestionText: { color: c.fg, fontSize: font.sm },
-    tools: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, flexShrink: 1 },
-    handTo: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 26, borderRadius: 13, borderWidth: 1, paddingHorizontal: 9, maxWidth: 180 },
-    handToBusy: { borderColor: c.line2 },
-    handToText: { fontSize: font.xs, flexShrink: 1 },
-    note: { color: c.muted, fontSize: font.xs, marginHorizontal: 16, marginTop: -4, marginBottom: 8 },
-  })

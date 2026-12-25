@@ -11,6 +11,8 @@ jest.mock('react-native', () => ({
   DeviceEventEmitter: { addListener: jest.fn(() => ({ remove: jest.fn() })) },
 }))
 jest.mock('../src/lib/theme', () => ({ useTheme: () => ({ colors: {} }) }))
+// NativeWind's needs the real React Native.
+jest.mock('nativewind/jsx-runtime', () => jest.requireActual('react/jsx-runtime'))
 
 import { useBottomInset } from '../src/components/Screen'
 

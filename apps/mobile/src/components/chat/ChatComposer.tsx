@@ -1,9 +1,9 @@
-import { useMemo, type ReactNode } from 'react'
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native'
+import { type ReactNode } from 'react'
+import { ActivityIndicator, Pressable, Text, TextInput, View, type TextInputProps } from 'react-native'
 import { Send, Square, type LucideIcon } from 'lucide-react-native'
 import { useI18n } from '../../lib/i18n'
-import { font } from '../../lib/font'
-import { tint, useTheme, type ThemeColors } from '../../lib/theme'
+import { useTheme } from '../../lib/theme'
+import { cn } from '../../lib/utils'
 
 interface Props {
   value: string
@@ -43,14 +43,13 @@ export function ChatComposer({
 }: Props) {
   const { t } = useI18n()
   const { colors } = useTheme()
-  const styles = useMemo(() => makeStyles(colors), [colors])
   const ready = canSend && !sending && Boolean(value.trim())
   return (
     <>
       {above}
-      <View style={[styles.shell, { marginBottom: 12 + bottomGap }]}>
+      <View className="rounded-2xl border border-line2 mx-3 px-3 mt-1.5 pt-2.5 pb-2 bg-panel" style={{ marginBottom: 12 + bottomGap }}>
         <TextInput
-          style={styles.input}
+          className="p-0 min-h-[38px] max-h-[120px] text-fg text-base leading-[20px]"
           value={value}
           onChangeText={onChange}
           onKeyPress={onKeyPress}
@@ -58,18 +57,21 @@ export function ChatComposer({
           placeholderTextColor={colors.muted}
           multiline
         />
-        <View style={styles.toolbar}>
-          <View style={styles.chips}>{toolbar}</View>
-          {note ? <Text style={styles.note}>{note}</Text> : null}
+        <View className="flex-row items-center gap-1.5 mt-2">
+          <View className="flex-1 flex-row items-center min-w-0">{toolbar}</View>
+          {note ? <Text className="text-muted text-xs">{note}</Text> : null}
           {onStop ? (
-            <Pressable onPress={onStop} hitSlop={8} style={styles.stop} accessibilityLabel={t('chat.stop')}>
+            <Pressable onPress={onStop} hitSlop={8} className="items-center justify-center rounded-[18px] border border-line2 w-9 h-9 bg-fg/[0.06]" accessibilityLabel={t('chat.stop')}>
               <Square color={colors.fg} size={14} fill={colors.fg} />
             </Pressable>
           ) : null}
           <Pressable
             onPress={onSend}
             disabled={!ready}
-            style={[styles.send, !ready && styles.sendDisabled]}
+            className={cn(
+              'items-center justify-center rounded-[18px] border border-action-border w-9 h-9 bg-action',
+              !ready && 'opacity-40',
+            )}
             accessibilityLabel={t('common.send')}
           >
             {sending ? <ActivityIndicator color={colors.actionFg} size="small" /> : <Send color={colors.actionFg} size={18} />}
@@ -83,65 +85,10 @@ export function ChatComposer({
 /** A chip in the composer's toolbar, showing a setting in effect; tap to change it. */
 export function ComposerChip({ label, onPress, accessibilityLabel, icon: Icon }: { label: string; onPress: () => void; accessibilityLabel: string; icon?: LucideIcon }) {
   const { colors } = useTheme()
-  const styles = useMemo(() => makeStyles(colors), [colors])
   return (
-    <Pressable style={styles.chip} hitSlop={4} onPress={onPress} accessibilityLabel={accessibilityLabel} accessibilityValue={Icon ? { text: label } : undefined}>
+    <Pressable className="flex-row items-center rounded-md border border-line px-2 py-[5px] mr-1.5 max-w-40 gap-1 bg-panel2" hitSlop={4} onPress={onPress} accessibilityLabel={accessibilityLabel} accessibilityValue={Icon ? { text: label } : undefined}>
       {Icon ? <Icon color={colors.fgSoft} size={12} /> : null}
-      <Text style={styles.chipText} numberOfLines={1}>{label}</Text>
+      <Text className="shrink text-fg-soft text-xs" numberOfLines={1}>{label}</Text>
     </Pressable>
   )
 }
-
-const makeStyles = (c: ThemeColors) =>
-  StyleSheet.create({
-    shell: {
-      marginHorizontal: 12,
-      marginTop: 6,
-      borderRadius: 16,
-      borderWidth: 1,
-      borderColor: c.line2,
-      backgroundColor: c.panel,
-      paddingHorizontal: 12,
-      paddingTop: 10,
-      paddingBottom: 8,
-    },
-    input: { color: c.fg, fontSize: font.base, lineHeight: 20, minHeight: 38, maxHeight: 120, padding: 0 },
-    toolbar: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8 },
-    chips: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center' },
-    note: { color: c.muted, fontSize: font.xs },
-    stop: {
-      width: 36,
-      height: 36,
-      borderRadius: 18,
-      borderWidth: 1,
-      borderColor: c.line2,
-      backgroundColor: tint(c.fg, 0.06),
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    send: {
-      width: 36,
-      height: 36,
-      borderRadius: 18,
-      backgroundColor: c.action,
-      borderWidth: 1,
-      borderColor: c.actionBorder,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    sendDisabled: { opacity: 0.4 },
-    chip: {
-      borderRadius: 6,
-      borderWidth: 1,
-      borderColor: c.line,
-      backgroundColor: c.panel2,
-      paddingHorizontal: 8,
-      paddingVertical: 5,
-      marginRight: 6,
-      maxWidth: 160,
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 4,
-    },
-    chipText: { color: c.fgSoft, fontSize: font.xs, flexShrink: 1 },
-  })

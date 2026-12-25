@@ -15,7 +15,7 @@ export function ContentColumn({ full, besideRail, children }: PropsWithChildren<
   const railClearance = useRailClearance()
   const sides = { paddingLeft: besideRail && rail ? railClearance : left, paddingRight: right }
   return (
-    <View style={[styles.full, sides]}>
+    <View className="flex-1" style={sides}>
       <View style={full ? styles.full : styles.column}>
         <SidesHandled.Provider value>{children}</SidesHandled.Provider>
       </View>

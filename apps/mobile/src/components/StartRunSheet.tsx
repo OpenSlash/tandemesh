@@ -1,12 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
-import { ActivityIndicator, StyleSheet } from 'react-native'
+import { useEffect, useState } from 'react'
+import { ActivityIndicator } from 'react-native'
 import { TandemeshClient, type Agent, type Run } from '../lib/api'
 import { userFacingError } from '../lib/errors'
 import { useI18n } from '../lib/i18n'
 import { useSession } from '../lib/SessionContext'
 import { useWorkspace } from '../lib/WorkspaceContext'
-import { font } from '../lib/font'
-import { useTheme, type ThemeColors } from '../lib/theme'
+import { useTheme } from '../lib/theme'
 import { Button } from './ui/button'
 import { Text } from './ui/text'
 import { Dialog } from './ui/dialog'
@@ -27,7 +26,6 @@ export function StartRunSheet({ taskId, defaultAgentId, onClose, onStarted }: Pr
   const { workspace } = useWorkspace()
   const { t } = useI18n()
   const { colors } = useTheme()
-  const styles = useMemo(() => makeStyles(colors), [colors])
   const [client] = useState(() => new TandemeshClient(host, token))
   const [agents, setAgents] = useState<Agent[] | null>(null)
   const [agentId, setAgentId] = useState(defaultAgentId ?? '')
@@ -84,7 +82,7 @@ export function StartRunSheet({ taskId, defaultAgentId, onClose, onStarted }: Pr
         </>
       }
     >
-      <Text style={styles.label}>{t('task.agent')}</Text>
+      <Text className="mb-1.5 text-muted text-sm">{t('task.agent')}</Text>
       {agents === null ? (
         <ActivityIndicator color={colors.muted} />
       ) : (
@@ -103,7 +101,7 @@ export function StartRunSheet({ taskId, defaultAgentId, onClose, onStarted }: Pr
         placeholder={t('task.repoPlaceholder')}
         autoCapitalize="none"
         autoCorrect={false}
-        style={styles.field}
+        containerClassName="mt-3.5"
       />
       <TextField
         label={t('task.promptOptional')}
@@ -111,16 +109,9 @@ export function StartRunSheet({ taskId, defaultAgentId, onClose, onStarted }: Pr
         onChangeText={setPrompt}
         placeholder={t('task.promptPlaceholder')}
         multiline
-        style={styles.field}
+        containerClassName="mt-3.5"
       />
-      {error ? <Text style={styles.error}>{error}</Text> : null}
+      {error ? <Text className="mt-2.5 text-err text-sm">{error}</Text> : null}
     </Dialog>
   )
 }
-
-const makeStyles = (c: ThemeColors) =>
-  StyleSheet.create({
-    label: { color: c.muted, fontSize: font.sm, marginBottom: 6 },
-    field: { marginTop: 14 },
-    error: { color: c.err, fontSize: font.sm, marginTop: 10 },
-  })

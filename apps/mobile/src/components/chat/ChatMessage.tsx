@@ -1,12 +1,12 @@
 import { readActivity } from '../../lib/directActivity'
 import { readPlan } from '../../lib/messages'
-import { memo, useMemo, useState } from 'react'
+import { memo, useState } from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
 import { Check, ShieldQuestion, SquareTerminal, X } from 'lucide-react-native'
 import { useI18n } from '../../lib/i18n'
-import { font } from '../../lib/font'
-import { tint, useTheme, type ThemeColors } from '../../lib/theme'
-import { Markdown, MONO } from '../Markdown'
+import { useTheme } from '../../lib/theme'
+import { Markdown } from '../Markdown'
+import { cn } from '../../lib/utils'
 
 /**
  * One entry of any chat, whatever it came from: a direct conversation's live
@@ -25,21 +25,23 @@ export interface ChatItem {
 /** Renders a chat entry: the user's bubble, the agent's reply, and what goes on between. */
 export const ChatMessage = memo(function ChatMessageView({ item }: { item: ChatItem }) {
   const { colors } = useTheme()
-  const styles = useMemo(() => makeStyles(colors), [colors])
   if (item.role === 'user') {
     return (
-      <View style={styles.userRow}>
-        <View style={[styles.userBubble, item.kind === 'command' && styles.commandBubble]}>
-          <Text selectable style={styles.userText}>{item.text}</Text>
+      <View className="items-end">
+        <View className={cn(
+            'rounded-2xl px-[13px] py-[9px] max-w-[85%] bg-panel2',
+            item.kind === 'command' && 'rounded-lg',
+          )}>
+          <Text selectable className="text-fg text-base leading-[20px]">{item.text}</Text>
         </View>
       </View>
     )
   }
   if (item.role === 'permission' || item.kind === 'permission') {
     return (
-      <View style={styles.notice}>
+      <View className="flex-row items-center gap-2">
         <ShieldQuestion color={colors.muted} size={14} />
-        <Text style={styles.noticeText}>{item.text}</Text>
+        <Text className="shrink text-muted text-sm leading-[17px]">{item.text}</Text>
       </View>
     )
   }
@@ -50,15 +52,15 @@ export const ChatMessage = memo(function ChatMessageView({ item }: { item: ChatI
     const steps = readPlan(item.text)
     if (steps) return <PlanCard steps={steps} />
     return (
-      <View style={[styles.card, styles.plan]}>
+      <View className="rounded-lg border-hairline border-line px-2.5 py-[7px] bg-transparent">
         <Markdown text={item.text} />
       </View>
     )
   }
   if (item.kind === 'error') {
     return (
-      <View style={[styles.card, styles.error]}>
-        <Text selectable style={styles.errorText}>{item.text}</Text>
+      <View className="rounded-lg border-hairline px-2.5 py-[7px] border-err/35 bg-err/10">
+        <Text selectable className="text-err text-sm leading-[17px]">{item.text}</Text>
       </View>
     )
   }
@@ -77,20 +79,19 @@ function Activity({ text }: { text: string }) {
 function Step({ title, status, exitCode }: { title: string; status?: string; exitCode?: number }) {
   const { t } = useI18n()
   const { colors } = useTheme()
-  const styles = useMemo(() => makeStyles(colors), [colors])
   const label = STATUSES.find(known => known === status)
   return (
-    <View style={styles.step}>
-      <View style={styles.stepIcon}>
+    <View className="flex-row items-start gap-2">
+      <View className="items-center justify-center w-3.5 h-[18px]">
         {status === 'failed' ? <X color={colors.err} size={14} />
           : status === 'completed' ? <Check color={colors.ok} size={14} />
-            : status === 'started' ? <ActivityIndicator color={colors.muted} size="small" style={styles.spinner} />
+            : status === 'started' ? <ActivityIndicator color={colors.muted} size="small" className="scale-[0.7]" />
               : <SquareTerminal color={colors.muted} size={14} />}
       </View>
-      <Text selectable style={styles.toolText}>
+      <Text selectable className="shrink text-fg-soft font-mono text-sm leading-[18px]">
         {title}
-        {label && <Text style={status === 'failed' ? styles.failed : styles.stepStatus}>  {t(`activity.${label}`)}</Text>}
-        {exitCode !== undefined && <Text style={styles.stepStatus}>  {t('activity.exit')} {exitCode}</Text>}
+        {label && <Text className={status === 'failed' ? 'text-err' : 'text-muted'}>  {t(`activity.${label}`)}</Text>}
+        {exitCode !== undefined && <Text className="text-muted">  {t('activity.exit')} {exitCode}</Text>}
       </Text>
     </View>
   )
@@ -103,16 +104,14 @@ type PlanStep = NonNullable<Extract<NonNullable<ReturnType<typeof readActivity>>
 /** An agent's plan: how far it is, and its steps once opened. */
 function PlanCard({ steps }: { steps: PlanStep[] }) {
   const { t } = useI18n()
-  const { colors } = useTheme()
-  const styles = useMemo(() => makeStyles(colors), [colors])
   const [open, setOpen] = useState(false)
   if (!steps.length) return null
   const done = steps.filter(step => step.status === 'completed').length
   return (
-    <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} style={styles.card} onPress={() => setOpen(value => !value)}>
-      <Text style={styles.cardLabel}>{open ? '▾' : '▸'} {t('activity.plan')} · {done}/{steps.length}</Text>
+    <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} className="rounded-lg border-hairline border-line px-2.5 py-[7px] bg-panel2" onPress={() => setOpen(value => !value)}>
+      <Text className="text-muted text-sm">{open ? '▾' : '▸'} {t('activity.plan')} · {done}/{steps.length}</Text>
       {open && steps.map((step, i) => (
-        <Text key={i} style={styles.toolText}>{t(`activity.${step.status}`)} · {step.text}</Text>
+        <Text key={i} className="shrink text-fg-soft font-mono text-sm leading-[18px]">{t(`activity.${step.status}`)} · {step.text}</Text>
       ))}
     </Pressable>
   )
@@ -120,15 +119,13 @@ function PlanCard({ steps }: { steps: PlanStep[] }) {
 
 function Thinking({ text }: { text: string }) {
   const { t } = useI18n()
-  const { colors } = useTheme()
-  const styles = useMemo(() => makeStyles(colors), [colors])
   const [open, setOpen] = useState(false)
   return (
     <View>
       <Pressable onPress={() => setOpen((value) => !value)} hitSlop={6}>
-        <Text style={styles.thinkingLabel}>{open ? '▾' : '▸'} {t('live.thinkingLabel')}</Text>
+        <Text className="text-muted text-sm">{open ? '▾' : '▸'} {t('live.thinkingLabel')}</Text>
       </Pressable>
-      {open ? <Text selectable style={styles.thinkingText}>{text}</Text> : null}
+      {open ? <Text selectable className="mt-1 text-muted text-sm leading-[18px]">{text}</Text> : null}
     </View>
   )
 }
@@ -136,46 +133,13 @@ function Thinking({ text }: { text: string }) {
 /** The line under the transcript while the agent works. */
 export function ChatWorking({ label }: { label: string }) {
   const { colors } = useTheme()
-  const styles = useMemo(() => makeStyles(colors), [colors])
   return (
-    <View style={styles.working}>
+    <View className="flex-row items-center py-1 gap-2">
       <ActivityIndicator color={colors.muted} size="small" />
-      <Text style={styles.workingText}>{label}</Text>
+      <Text className="text-muted text-xs">{label}</Text>
     </View>
   )
 }
 
 /** The list's own spacing, for the ScrollView that holds the entries. */
 export const chatListStyle = StyleSheet.create({ content: { paddingHorizontal: 12, paddingVertical: 10, gap: 10 } }).content
-
-const makeStyles = (c: ThemeColors) =>
-  StyleSheet.create({
-    userRow: { alignItems: 'flex-end' },
-    userBubble: { maxWidth: '85%', borderRadius: 16, backgroundColor: c.panel2, paddingHorizontal: 13, paddingVertical: 9 },
-    commandBubble: { borderRadius: 8 },
-    userText: { color: c.fg, fontSize: font.base, lineHeight: 20 },
-    card: {
-      borderRadius: 8,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: c.line,
-      backgroundColor: c.panel2,
-      paddingHorizontal: 10,
-      paddingVertical: 7,
-    },
-    cardLabel: { color: c.muted, fontSize: font.sm },
-    failed: { color: c.err, fontFamily: undefined },
-    toolText: { flexShrink: 1, color: c.fgSoft, fontSize: font.sm, lineHeight: 18, fontFamily: MONO },
-    step: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
-    stepIcon: { width: 14, height: 18, alignItems: 'center', justifyContent: 'center' },
-    stepStatus: { color: c.muted, fontFamily: undefined },
-    spinner: { transform: [{ scale: 0.7 }] },
-    plan: { backgroundColor: 'transparent' },
-    error: { borderColor: tint(c.err, 0.35), backgroundColor: tint(c.err, 0.1) },
-    errorText: { color: c.err, fontSize: font.sm, lineHeight: 17 },
-    notice: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-    noticeText: { color: c.muted, fontSize: font.sm, lineHeight: 17, flexShrink: 1 },
-    thinkingLabel: { color: c.muted, fontSize: font.sm },
-    thinkingText: { color: c.muted, fontSize: font.sm, lineHeight: 18, marginTop: 4 },
-    working: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 },
-    workingText: { color: c.muted, fontSize: font.xs },
-  })

@@ -6,5 +6,9 @@ module.exports = {
   rules: {
     // `void promise` marks fire-and-forget calls in effects and handlers.
     'no-void': 'off',
+    'no-restricted-syntax': ['error', {
+      selector: "JSXAttribute[name.name='style'] > JSXExpressionContainer > ArrowFunctionExpression",
+      message: 'NativeWind drops style functions; use `active:` classes for a pressed look.',
+    }],
   },
 };

@@ -3,9 +3,9 @@ import { SquareTerminal } from 'lucide-react-native'
 import type { TerminalSession } from '../lib/api'
 import { useI18n, type TranslationKey } from '../lib/i18n'
 import { terminalSummary } from '../lib/terminalList'
-import { font } from '../lib/font'
 import { useTheme } from '../lib/theme'
 import { StatusDot, type DotTone } from './HostIcons'
+import { cn } from '../lib/utils'
 
 export const terminalStateLabels = {
   ended: 'terminal.ended', starting: 'terminal.starting', running: 'status.running',
@@ -28,17 +28,16 @@ export function TerminalRow({ session, selected = false, onOpen }: { session: Te
   return (
     <Pressable accessibilityRole="button" accessibilityState={{ selected }} onPress={onOpen}
       accessibilityLabel={`${title || t('terminal.shell')}, ${t(terminalStateLabels[state])}`}
-      style={({ pressed }) => ({ flexDirection: 'row', gap: 8, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 8,
-        backgroundColor: selected || pressed ? colors.panel2 : 'transparent' })}>
+      className={cn('flex-row rounded-md p-2 gap-2', selected && 'bg-panel2', 'active:bg-panel2')}>
       <SquareTerminal size={14} color={ended ? colors.faint : colors.fgSoft} style={{ marginTop: 1 }} />
-      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-          <Text numberOfLines={1} style={{ flexShrink: 1, color: selected ? colors.fg : ended ? colors.muted : colors.fgSoft, fontSize: font.sm }}>
+      <View className="flex-1 min-w-0 gap-0.5">
+        <View className="flex-row items-center gap-1.5">
+          <Text numberOfLines={1} className={cn('shrink text-sm', selected ? 'text-fg' : ended ? 'text-muted' : 'text-fg-soft')}>
             {title || t('terminal.shell')}
           </Text>
           <StatusDot tone={terminalTone(state)} />
         </View>
-        <Text numberOfLines={1} style={{ fontSize: font.xs, color: colors.muted }}>
+        <Text numberOfLines={1} className="text-xs text-muted">
           {folder || t('live.defaultFolder')}
         </Text>
       </View>

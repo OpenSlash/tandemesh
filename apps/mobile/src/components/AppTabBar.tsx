@@ -2,11 +2,12 @@ import { Platform, Pressable, StyleSheet, Text, View } from 'react-native'
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs'
 import { TabIcon, type TabIconName } from './TabIcon'
 import { useI18n, type TranslationKey } from '../lib/i18n'
-import { tint, useTheme } from '../lib/theme'
+import { useTheme } from '../lib/theme'
 import { useBottomInset, useSideInsets } from './Screen'
 import { useLayout } from '../lib/layout'
+import { cn } from '../lib/utils'
 
-// The pill and the space above it; see styles.pill and styles.bottomWrap.
+// The pill and the space above it; see styles.pill and the wrapper below.
 const PILL_HEIGHT = 60
 const PILL_TOP = 8
 // A Screen does not pad on HarmonyOS; the tab bar keeps this much off the bottom edge.
@@ -79,15 +80,12 @@ export function AppTabBarView({
 
   return (
     <View
-      style={[
-        styles.wrap,
-        vertical ? styles.railWrap : styles.bottomWrap,
-        !vertical && { paddingBottom: Math.max(bottomInset, 12) },
-        compactRail && styles.railWrapCompact,
-        vertical && { paddingLeft: Math.max(leftInset, RAIL_GAP), paddingTop: topInset + (compactRail ? 8 : 16) },
-      ]}
+      className={vertical ? cn('absolute left-0 top-0 z-20', compactRail ? 'pb-2' : 'pb-4') : 'absolute inset-x-0 bottom-0 z-20 px-[26px] pt-2'}
+      style={vertical
+        ? { paddingLeft: Math.max(leftInset, RAIL_GAP), paddingRight: RAIL_GAP, paddingTop: topInset + (compactRail ? 8 : 16) }
+        : { paddingBottom: Math.max(bottomInset, 12) }}
     >
-      <View style={[styles.bar, vertical ? styles.rail : styles.pill, compactRail && styles.railCompact, { backgroundColor: tint(colors.panel, 0.96), borderColor: colors.line }]}>
+      <View className="border border-line bg-panel/[0.96]" style={[styles.bar, vertical ? styles.rail : styles.pill, compactRail && styles.railCompact]}>
         {items.map((item) => {
           const focused = active === item.key
           const iconColor = focused ? colors.fg : colors.muted
@@ -99,17 +97,22 @@ export function AppTabBarView({
               accessibilityLabel={item.label}
               android_ripple={{ color: colors.line, borderless: true }}
               onPress={() => onChange(item.key)}
-              style={[styles.item, vertical ? styles.itemVertical : styles.itemHorizontal, compactRail && styles.itemCompact, focused && { backgroundColor: colors.panel2 }]}
+              className={cn(
+                'relative items-center justify-center rounded-[22px]',
+                vertical ? 'mx-1.5 h-[62px] gap-1' : 'flex-1 h-[46px] gap-0.5',
+                compactRail && 'h-[46px]',
+                focused && 'bg-panel2',
+              )}
             >
               <TabIcon name={item.icon} color={iconColor} />
               {item.badge ? (
                 // Monochrome like the web rail's count, not an alarm red.
-                <View style={[styles.badge, { backgroundColor: colors.fg }]}>
-                  <Text style={[styles.badgeText, { color: colors.bg }]}>{item.badge > 9 ? '9+' : item.badge}</Text>
+                <View className="absolute top-0.5 right-2 items-center justify-center rounded-lg px-[3px] min-w-[15px] h-[15px] bg-fg">
+                  <Text className="text-[8.5px] font-bold text-bg">{item.badge > 9 ? '9+' : item.badge}</Text>
                 </View>
               ) : null}
               {compactRail ? null : (
-                <Text style={[styles.label, focused && styles.labelActive, { color: iconColor }]} numberOfLines={1}>
+                <Text className={cn('text-[9.5px] tracking-[0.2px]', focused && 'font-semibold')} style={{ color: iconColor }} numberOfLines={1}>
                   {item.label}
                 </Text>
               )}
@@ -154,18 +157,7 @@ export function AppTabBar({
 }
 
 const styles = StyleSheet.create({
-  wrap: { backgroundColor: 'transparent' },
-  bottomWrap: { position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 20, paddingHorizontal: 26, paddingTop: 8 },
-  railWrap: { position: 'absolute', left: 0, top: 0, zIndex: 20, paddingRight: RAIL_GAP, paddingBottom: 16 },
-  railWrapCompact: { paddingBottom: 8 },
-  bar: {
-    borderWidth: 1,
-    shadowColor: '#000',
-    shadowOpacity: 0.35,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 12,
-  },
+  bar: { shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 18, shadowOffset: { width: 0, height: 8 }, elevation: 12 },
   pill: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -180,12 +172,4 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   railCompact: { width: COMPACT_RAIL_WIDTH, borderRadius: 22, paddingVertical: 8, gap: 4 },
-  item: { position: 'relative', alignItems: 'center', justifyContent: 'center', borderRadius: 22 },
-  itemHorizontal: { flex: 1, height: 46, gap: 2 },
-  itemVertical: { height: 62, gap: 4, marginHorizontal: 6 },
-  itemCompact: { height: 46 },
-  label: { fontSize: 9.5, letterSpacing: 0.2 },
-  labelActive: { fontWeight: '600' },
-  badge: { position: 'absolute', top: 2, right: 8, minWidth: 15, height: 15, borderRadius: 8, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3 },
-  badgeText: { fontSize: 8.5, fontWeight: '700' },
 })

@@ -1,8 +1,8 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react'
-import { PanResponder, Pressable, StyleSheet, Text, View } from 'react-native'
+import { PanResponder, Pressable, Text, View } from 'react-native'
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Move } from 'lucide-react-native'
-import { font } from '../lib/font'
-import { useTheme, type ThemeColors } from '../lib/theme'
+import { useTheme } from '../lib/theme'
+import { cn } from '../lib/utils'
 
 /**
  * One control of the terminal's bars: an icon, or a short key name, in a
@@ -18,8 +18,6 @@ export function ToolButton({ label, icon, text, onPress, onLongPress, active, da
   danger?: boolean
   disabled?: boolean
 }) {
-  const { colors } = useTheme()
-  const styles = useMemo(() => makeStyles(colors), [colors])
   return (
     <Pressable
       accessibilityRole="button"
@@ -29,18 +27,20 @@ export function ToolButton({ label, icon, text, onPress, onLongPress, active, da
       onPress={onPress}
       onLongPress={onLongPress}
       hitSlop={2}
-      style={({ pressed }) => [styles.button, (pressed || active) && styles.pressed, active && styles.active, disabled && styles.disabled]}
+      className={cn(
+        'items-center justify-center rounded-full w-[38px] h-9 active:bg-line2',
+        active && 'bg-fg',
+        disabled && 'opacity-40',
+      )}
     >
-      {icon ?? <Text style={[styles.text, danger && styles.danger, active && styles.activeText]}>{text}</Text>}
+      {icon ?? <Text className={cn('text-fg-soft text-sm font-semibold', danger && 'text-err', active && 'text-bg')}>{text}</Text>}
     </Pressable>
   )
 }
 
 /** Buttons that belong together, in one rounded capsule as on a keyboard's accessory bar. */
 export function KeyGroup({ children }: { children: ReactNode }) {
-  const { colors } = useTheme()
-  const styles = useMemo(() => makeStyles(colors), [colors])
-  return <View style={styles.group}>{children}</View>
+  return <View className="flex-row items-center p-[3px] rounded-full border-hairline border-line2 gap-0.5 bg-panel2">{children}</View>
 }
 
 export type Arrow = 'up' | 'down' | 'left' | 'right'
@@ -56,7 +56,6 @@ const ARROW_ICONS = { up: ArrowUp, down: ArrowDown, left: ArrowLeft, right: Arro
  */
 export function ArrowPad({ label, onArrow, iconColor }: { label: string; onArrow: (arrow: Arrow) => void; iconColor: string }) {
   const { colors } = useTheme()
-  const styles = useMemo(() => makeStyles(colors), [colors])
   const [dragging, setDragging] = useState(false)
   const [direction, setDirection] = useState<Arrow | null>(null)
   const origin = useRef({ x: 0, y: 0 })
@@ -89,31 +88,10 @@ export function ArrowPad({ label, onArrow, iconColor }: { label: string; onArrow
       accessibilityLabel={label}
       accessibilityActions={[{ name: 'up' }, { name: 'down' }, { name: 'left' }, { name: 'right' }]}
       onAccessibilityAction={({ nativeEvent }) => onArrow(nativeEvent.actionName as Arrow)}
-      style={[styles.button, dragging && styles.active]}
+      className={cn('items-center justify-center rounded-full w-[38px] h-9', dragging && 'bg-fg')}
       {...responder.panHandlers}
     >
       <Shown size={19} color={dragging ? colors.bg : iconColor} strokeWidth={direction ? 2.2 : 1.7} />
     </View>
   )
 }
-
-const makeStyles = (c: ThemeColors) =>
-  StyleSheet.create({
-    group: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 2,
-      padding: 3,
-      borderRadius: 999,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: c.line2,
-      backgroundColor: c.panel2,
-    },
-    button: { width: 38, height: 36, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
-    pressed: { backgroundColor: c.line2 },
-    active: { backgroundColor: c.fg },
-    disabled: { opacity: 0.4 },
-    text: { color: c.fgSoft, fontSize: font.sm, fontWeight: '600' },
-    activeText: { color: c.bg },
-    danger: { color: c.err },
-  })

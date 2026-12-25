@@ -1,13 +1,12 @@
-import { useCallback, useMemo, useState } from 'react'
-import { StyleSheet, Text, View } from 'react-native'
+import { useCallback, useState } from 'react'
+import { Text, View } from 'react-native'
 import { ChevronRight } from 'lucide-react-native'
 import { TandemeshClient, type Agent, type GroupMember } from '../lib/api'
 import { useI18n, type TranslationKey } from '../lib/i18n'
 import { useAgentName } from '../lib/useAgentName'
 import { useRouter } from '../lib/RouterContext'
 import { useSession } from '../lib/SessionContext'
-import { font } from '../lib/font'
-import { useTheme, type ThemeColors } from '../lib/theme'
+import { useTheme } from '../lib/theme'
 import { ListView, useList } from '../components/WorkLists'
 import { MetaText, Row } from '../components/ui/row'
 import { RuntimeIcon } from '../components/HostIcons'
@@ -27,7 +26,6 @@ export function GroupScreen() {
   const agentName = useAgentName()
   const { host, token } = useSession()
   const { colors } = useTheme()
-  const styles = useMemo(() => makeStyles(colors), [colors])
   const [client] = useState(() => new TandemeshClient(host, token))
   const [description, setDescription] = useState('')
   const id = params?.id ?? ''
@@ -41,10 +39,10 @@ export function GroupScreen() {
   const state = useList<Member>(load)
 
   return (
-    <View style={styles.screen}>
-      <View style={styles.header}>
-        <Text style={styles.title} numberOfLines={1}>{params?.name ?? id}</Text>
-        {description ? <Text style={styles.description}>{description}</Text> : null}
+    <View className="flex-1 bg-bg">
+      <View className="px-5 py-3 border-b-hairline border-b-line gap-1">
+        <Text className="text-fg text-lg font-semibold" numberOfLines={1}>{params?.name ?? id}</Text>
+        {description ? <Text className="text-muted text-sm leading-[17px]">{description}</Text> : null}
       </View>
       <ListView
         state={state}
@@ -63,11 +61,3 @@ export function GroupScreen() {
     </View>
   )
 }
-
-const makeStyles = (c: ThemeColors) =>
-  StyleSheet.create({
-    screen: { flex: 1, backgroundColor: c.bg },
-    header: { paddingHorizontal: 20, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.line, gap: 4 },
-    title: { color: c.fg, fontSize: font.lg, fontWeight: '600' },
-    description: { color: c.muted, fontSize: font.sm, lineHeight: 17 },
-  })

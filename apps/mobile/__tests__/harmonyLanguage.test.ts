@@ -8,6 +8,8 @@ jest.mock('react-native', () => ({
   NativeModules: {},
   I18nManager: { getConstants: () => ({ isRTL: false, localeIdentifier: 'zh-Hans-CN' }) },
 }))
+// NativeWind's needs the real React Native.
+jest.mock('nativewind/jsx-runtime', () => jest.requireActual('react/jsx-runtime'))
 
 import { detectLang, formatDate, formatTime, translate } from '../src/lib/i18n'
 

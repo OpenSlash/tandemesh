@@ -1,6 +1,5 @@
-import { StyleSheet, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
 import { useI18n, type TranslationKey } from '../lib/i18n'
-import { font } from '../lib/font'
 import { useTheme, type ThemeColors } from '../lib/theme'
 import { Badge, type BadgeVariant } from './ui/badge'
 
@@ -58,9 +57,9 @@ export function StatusBadge({ status }: { status: string }) {
   const label = useStatusLabel()
   const color = toneColor(colors, RUN_TONE[status] ?? 'muted')
   return (
-    <View style={styles.row}>
-      <View style={[styles.dot, { backgroundColor: color }]} />
-      <Text style={[styles.label, { color }]}>{label(status)}</Text>
+    <View className="flex-row items-center gap-1.5">
+      <View className="rounded-[3px] w-1.5 h-1.5" style={{ backgroundColor: color }} />
+      <Text className="text-sm font-medium" style={{ color }}>{label(status)}</Text>
     </View>
   )
 }
@@ -75,9 +74,3 @@ export function TaskStatusBadge({ status }: { status: string }) {
     </Badge>
   )
 }
-
-const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  dot: { width: 6, height: 6, borderRadius: 3 },
-  label: { fontSize: font.sm, fontWeight: '500' },
-})

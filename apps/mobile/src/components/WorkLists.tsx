@@ -8,8 +8,7 @@ import { formatDate, formatTime, useI18n, type TranslationKey } from '../lib/i18
 import { useRouter } from '../lib/RouterContext'
 import { useSession } from '../lib/SessionContext'
 import { useWorkspace } from '../lib/WorkspaceContext'
-import { font } from '../lib/font'
-import { useTheme, type ThemeColors } from '../lib/theme'
+import { useTheme } from '../lib/theme'
 import { ChevronRight, UsersRound } from 'lucide-react-native'
 import { AttentionTag } from './Attention'
 import { FilterChips } from './ui/filter-chips'
@@ -19,6 +18,7 @@ import { StatusBadge, TaskStatusBadge } from './Status'
 import { SwipeRow } from './SwipeRow'
 import { Assignees } from './Assignees'
 import { isLocalTask, useSourceName } from './TaskSource'
+import { cn } from '../lib/utils'
 
 // Lists refresh on this beat while open, like the web's 30 s inbox refresh but tighter for runs.
 const POLL_MS = 15000
@@ -69,10 +69,9 @@ interface ListViewProps<T> {
 /** A pull-to-refresh list of rows with its loading, error and empty states. */
 export function ListView<T>({ state, empty, keyOf, render }: ListViewProps<T>) {
   const { colors } = useTheme()
-  const styles = useMemo(() => makeStyles(colors), [colors])
   if (state.loading) {
     return (
-      <View style={styles.center}>
+      <View className="flex-1 items-center justify-center p-6">
         <ActivityIndicator color={colors.muted} />
       </View>
     )
@@ -83,8 +82,8 @@ export function ListView<T>({ state, empty, keyOf, render }: ListViewProps<T>) {
       keyExtractor={keyOf}
       contentContainerStyle={styles.list}
       refreshControl={<RefreshControl refreshing={state.refreshing} onRefresh={state.refresh} tintColor={colors.muted} />}
-      ListHeaderComponent={state.error && state.items.length ? <Text style={styles.error}>{state.error}</Text> : null}
-      ListEmptyComponent={<Text style={state.error ? styles.errorEmpty : styles.empty}>{state.error || empty}</Text>}
+      ListHeaderComponent={state.error && state.items.length ? <Text className="px-4 py-2 text-err text-sm">{state.error}</Text> : null}
+      ListEmptyComponent={<Text className={state.error ? 'px-6 mt-10 text-err text-sm text-center' : 'mt-10 text-muted text-base text-center'}>{state.error || empty}</Text>}
       renderItem={({ item }) => render(item)}
     />
   )
@@ -96,7 +95,6 @@ export function InboxList() {
   const { t } = useI18n()
   const router = useRouter()
   const { colors } = useTheme()
-  const styles = useMemo(() => makeStyles(colors), [colors])
   const [client] = useState(() => new TandemeshClient(host, token))
   const workspaceName = useWorkspaceName()
   const sourceName = useSourceName()
@@ -138,7 +136,7 @@ export function InboxList() {
   }
 
   return (
-    <View style={styles.fill}>
+    <View className="flex-1">
       <FilterChips
         value={tab}
         onChange={setTab}
@@ -156,7 +154,7 @@ export function InboxList() {
           <SwipeRow actions={actionsFor(task)}>
             <Row
               title={task.title || task.id}
-              leading={<View style={[styles.dot, !task.inboxReadAt && tab === 'inbox' && styles.dotUnread]} />}
+              leading={<View className={cn('rounded-[3px] w-1.5 h-1.5', !task.inboxReadAt && tab === 'inbox' && 'bg-fg')} />}
               meta={
                 <>
                   <TaskStatusBadge status={task.status} />
@@ -179,8 +177,6 @@ export function TaskList() {
   const { workspace } = useWorkspace()
   const { t } = useI18n()
   const router = useRouter()
-  const { colors } = useTheme()
-  const styles = useMemo(() => makeStyles(colors), [colors])
   const [client] = useState(() => new TandemeshClient(host, token))
   const sourceName = useSourceName()
   const [filter, setFilter] = useState('')
@@ -188,7 +184,7 @@ export function TaskList() {
   const state = useList<Task>(load)
 
   return (
-    <View style={styles.fill}>
+    <View className="flex-1">
       <FilterChips
         value={filter}
         onChange={setFilter}
@@ -237,8 +233,6 @@ export function RunList() {
   const agentName = useAgentName()
   const { t } = useI18n()
   const router = useRouter()
-  const { colors } = useTheme()
-  const styles = useMemo(() => makeStyles(colors), [colors])
   const [client] = useState(() => new TandemeshClient(host, token))
   const { workspace } = useWorkspace()
   const [filter, setFilter] = useState<RunFilter>('')
@@ -246,7 +240,7 @@ export function RunList() {
   const state = useList<Run>(load)
 
   return (
-    <View style={styles.fill}>
+    <View className="flex-1">
       <FilterChips
         value={filter}
         onChange={setFilter}
@@ -449,14 +443,4 @@ export function shortTime(value?: string) {
     : formatDate(date)
 }
 
-const makeStyles = (c: ThemeColors) =>
-  StyleSheet.create({
-    fill: { flex: 1 },
-    center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
-    list: { paddingBottom: 120 },
-    empty: { color: c.muted, fontSize: font.base, textAlign: 'center', marginTop: 40 },
-    errorEmpty: { color: c.err, fontSize: font.sm, textAlign: 'center', marginTop: 40, paddingHorizontal: 24 },
-    error: { color: c.err, fontSize: font.sm, paddingHorizontal: 16, paddingVertical: 8 },
-    dot: { width: 6, height: 6, borderRadius: 3 },
-    dotUnread: { backgroundColor: c.fg },
-  })
+const styles = StyleSheet.create({ list: { paddingBottom: 120 } })
