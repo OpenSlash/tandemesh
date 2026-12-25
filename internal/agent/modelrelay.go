@@ -57,7 +57,11 @@ func (m *model) relay() (socket string, stop func(), err error) {
 func (m *model) handler() http.Handler {
 	proxy := &httputil.ReverseProxy{
 		Rewrite: func(p *httputil.ProxyRequest) {
-			p.Out.URL = m.base.JoinPath(p.In.URL.Path)
+			base := *m.base
+			if base.Path == "" {
+				base.Path = "/" // or JoinPath leaves the slash out
+			}
+			p.Out.URL = base.JoinPath(p.In.URL.Path)
 			query := p.In.URL.Query()
 			for name, value := range m.query {
 				query.Set(name, value)

@@ -134,7 +134,8 @@ func (i *Isolation) Command(backend, command string, args []string, spec Spec) (
 	// Set inside the walls: the sandbox itself keeps the user's home. Last, so
 	// that the agent's own settings do not undo it.
 	rules.Env = append(rules.Env, "HOME="+i.Home, "TMPDIR="+i.Tmp, "NO_BROWSER=1",
-		"CODEX_HOME="+filepath.Join(i.Home, ".codex"), "CLAUDE_CONFIG_DIR="+filepath.Join(i.Home, ".claude"))
+		"CODEX_HOME="+filepath.Join(i.Home, ".codex"), "CLAUDE_CONFIG_DIR="+filepath.Join(i.Home, ".claude"),
+		"CLAUDE_CODE_TMPDIR="+i.Tmp) // it would use /tmp whatever TMPDIR says
 	rules.Env = append(rules.Env, account.env...)
 	socket, hangUp, err := account.model.relay()
 	if err != nil {
