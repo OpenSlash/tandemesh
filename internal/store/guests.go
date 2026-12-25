@@ -12,7 +12,7 @@ import (
 )
 
 const guestColumns = `g.id, g.workspace_id, g.name, g.role, g.created_by, g.invite_expires_at_ms, g.expires_at_ms,
-	g.device_name, g.joined_at_ms, g.last_used_ms, g.revoked_at_ms, g.created_at_ms`
+	g.device_name, g.joined_at_ms, g.last_used_ms, g.revoked_at_ms, g.created_at_ms, g.unisolated`
 
 // liveGuest is what an invitation or a credential needs to still count: not
 // revoked, not past its end, and in a workspace that is running.
@@ -24,7 +24,7 @@ func scanGuest(row interface{ Scan(...any) error }) (*domain.Guest, error) {
 	var inviteExpires, expires, created int64
 	var joined, used, revoked sql.NullInt64
 	if err := row.Scan(&g.ID, &g.WorkspaceID, &g.Name, &g.Role, &g.CreatedBy, &inviteExpires, &expires,
-		&g.DeviceName, &joined, &used, &revoked, &created); err != nil {
+		&g.DeviceName, &joined, &used, &revoked, &created, &g.Unisolated); err != nil {
 		return nil, err
 	}
 	at := func(v sql.NullInt64) *time.Time {
@@ -44,13 +44,27 @@ func scanGuest(row interface{ Scan(...any) error }) (*domain.Guest, error) {
 // CreateGuest stores an invitation by the hash of its secret.
 func (s *Store) CreateGuest(ctx context.Context, g *domain.Guest, inviteHash string) error {
 	_, err := s.db.ExecContext(ctx, `INSERT INTO guests
-		(id, workspace_id, name, role, created_by, invite_hash, invite_expires_at_ms, expires_at_ms, created_at_ms)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		g.ID, g.WorkspaceID, g.Name, g.Role, g.CreatedBy, inviteHash, ms(g.InviteExpiresAt), ms(g.ExpiresAt), ms(g.CreatedAt))
+		(id, workspace_id, name, role, created_by, invite_hash, invite_expires_at_ms, expires_at_ms, created_at_ms, unisolated)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		g.ID, g.WorkspaceID, g.Name, g.Role, g.CreatedBy, inviteHash, ms(g.InviteExpiresAt), ms(g.ExpiresAt), ms(g.CreatedAt), boolInt(g.Unisolated))
 	if err != nil {
 		return fmt.Errorf("create guest: %w", err)
 	}
 	return nil
+}
+
+// GuestUnisolated reports whether the owner lets a guest's agents work
+// without a sandbox.
+func (s *Store) GuestUnisolated(ctx context.Context, id string) (bool, error) {
+	var on bool
+	err := s.db.QueryRowContext(ctx, `SELECT unisolated FROM guests WHERE id = ?`, id).Scan(&on)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("read guest: %w", err)
+	}
+	return on, nil
 }
 
 // ListGuests returns a workspace's guests, newest first, ended ones included.

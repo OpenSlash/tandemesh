@@ -854,6 +854,10 @@ type Isolation struct {
 	// Guest: a guest started the run, or the conversation it goes on in, so
 	// nothing of the owner's own may come along.
 	Guest bool `json:"guest,omitempty"`
+	// Open leaves the sandbox out for a guest whose owner chose so. The
+	// host still checks that no personal subscription is used. An agentd too
+	// old to know this isolates the agent.
+	Open bool `json:"open,omitempty"`
 }
 
 // Workspace partitions the local workspace list into projects.

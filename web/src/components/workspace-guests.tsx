@@ -12,6 +12,7 @@ import { Button } from './ui/button'
 import { Dialog, DialogContent } from './ui/dialog'
 import { Input } from './ui/input'
 import { Select } from './ui/select'
+import { Switch } from './ui/switch'
 import { Badge } from './ui/badge'
 
 /**
@@ -59,6 +60,7 @@ export function WorkspaceGuests({ workspaceId }: { workspaceId: string }) {
             <div key={guest.id} className="flex items-center gap-3 border-b border-line/60 px-3 py-2 text-sm last:border-0">
               <span className="min-w-0 truncate font-medium">{guest.name}</span>
               {guest.role === 'collaborator' && <Badge variant="accent">{t('guests.usesAgents')}</Badge>}
+              {guest.unisolated && <Badge variant="warn">{t('guests.unisolated')}</Badge>}
               <span className="min-w-0 truncate text-xs text-muted">{state(guest)}</span>
               <span className="ml-auto shrink-0 text-xs text-dim">
                 {guest.lastUsedAt && <>{t('guests.lastSeen')} <Ago at={guest.lastUsedAt} /> · </>}
@@ -91,10 +93,12 @@ function InviteDialog({ workspaceId, onClose, onInvited }: { workspaceId: string
   const { t } = useI18n()
   const [name, setName] = useState('')
   const [role, setRole] = useState<GuestRole>('viewer')
+  const [isolate, setIsolate] = useState(true)
   const [days, setDays] = useState('30')
+  const unisolated = role === 'collaborator' && !isolate
   const [host, setHost] = useState('')
   const invite = useMutation({
-    mutationFn: () => api.inviteGuest(workspaceId, { name: name.trim(), role, expiresInDays: Number(days) }),
+    mutationFn: () => api.inviteGuest(workspaceId, { name: name.trim(), role, expiresInDays: Number(days), ...(unisolated && { isolate: false }) }),
     onSuccess: onInvited,
   })
   const hosts = invitationHosts(invite.data?.hosts ?? [])
@@ -124,13 +128,22 @@ function InviteDialog({ workspaceId, onClose, onInvited }: { workspaceId: string
               </Select>
               {role === 'collaborator' && <p className="mt-1 text-xs">{t('guests.collaboratorHint')}</p>}
             </div>
+            {role === 'collaborator' && (
+              <div className="flex items-start justify-between gap-3 text-sm text-muted">
+                <div>
+                  {t('guests.isolate')}
+                  <p className="mt-0.5 text-xs">{t('guests.isolateHint')}</p>
+                </div>
+                <Switch checked={isolate} onChange={setIsolate} aria-label={t('guests.isolate')} />
+              </div>
+            )}
             <div className="text-sm text-muted">
               {t('guests.duration')}
               <Select className="mt-1" value={days} onChange={setDays}>
                 {[7, 30, 90, 365].map((n) => <option key={n} value={n}>{t('guests.days', { count: n })}</option>)}
               </Select>
             </div>
-            <Risks text={role === 'collaborator' ? `${t('guests.collaboratorRisks')}\n${t('guests.risks')}` : t('guests.risks')} />
+            <Risks text={role === 'collaborator' ? `${t(isolate ? 'guests.collaboratorRisks' : 'guests.unisolatedRisks')}\n${t('guests.risks')}` : t('guests.risks')} />
             {invite.error && <p className="text-xs text-err">{errorMessage(invite.error)}</p>}
             <div className="flex justify-end">
               <Button type="submit" variant="primary" disabled={!name.trim() || invite.isPending}>{t('guests.create')}</Button>

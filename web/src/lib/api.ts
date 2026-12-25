@@ -1292,6 +1292,8 @@ export interface Guest {
   id: string
   name: string
   role: GuestRole
+  /** Their agents work without a sandbox. */
+  unisolated?: boolean
   inviteExpiresAt: string
   expiresAt: string
   deviceName?: string
@@ -1734,7 +1736,7 @@ export const api = {
       body: JSON.stringify(body),
     }),
   guests: (workspace: string) => request<List<Guest>>(`/api/v1/workspaces/${workspace}/guests`),
-  inviteGuest: (workspace: string, body: { name: string; role: GuestRole; expiresInDays: number }) =>
+  inviteGuest: (workspace: string, body: { name: string; role: GuestRole; expiresInDays: number; isolate?: boolean }) =>
     request<{ guest: Guest; invite: string; hosts?: MobileHost[] | null }>(`/api/v1/workspaces/${workspace}/guests`, {
       method: 'POST',
       headers: JSON_HEADERS,

@@ -41,7 +41,8 @@ encrypted with TLS.
   to keep it on loopback.
 - Sharing a workspace is experimental. A guest invited to one workspace gets a credential that only reads that workspace's tasks,
   comments, transcripts and code changes; every other route refuses it. If you let them use agents,
-  it also starts isolated runs and conversations on tasks, and reads and stops its own. These use an API key, never a ChatGPT
+  it also starts runs and conversations, and reads and stops its own. They are isolated unless you turn that off in the
+  invitation; without the sandbox an agent has all of your own access to the computer. These use an API key, never a ChatGPT
   or Claude subscription, and publish nothing. **Let guests join over the internet** (off by default) puts only
   these guest routes on a public address, with a limit on requests. The plane stores only its
   hash. The guest's desktop app keeps it in a file only their user can read (`shared.json` in its
@@ -117,7 +118,8 @@ its machine, and its provider bills you.
 
 - **Isolated agents and guests' agents use an API key or a gateway only.** There agentd adds the
   login to model requests from outside the sandbox. It never does that with a ChatGPT or Claude
-  subscription; such a run fails and says why.
+  subscription; such a run fails and says why. That also holds for a guest's agents you let work without
+  the sandbox: agentd checks the account before it starts them.
 - **Agents that are not isolated** sign in by themselves, with whatever you set up. Tandemesh
   checks whether they are signed in, but does not use that login itself or pass it on. An API key is the safe choice for Claude Code: Anthropic asks products built
   on its Agent SDK, as the adapter that connects Claude Code is, to use one. Whether your subscription

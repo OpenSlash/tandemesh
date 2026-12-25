@@ -1156,7 +1156,8 @@ CREATE TABLE IF NOT EXISTS guests (
     joined_at_ms         INTEGER,
     last_used_ms         INTEGER,
     revoked_at_ms        INTEGER,
-    created_at_ms        INTEGER NOT NULL
+    created_at_ms        INTEGER NOT NULL,
+    unisolated           INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS guests_workspace_idx ON guests(workspace_id, created_at_ms);
 

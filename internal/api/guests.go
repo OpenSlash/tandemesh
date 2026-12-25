@@ -51,6 +51,8 @@ type inviteGuestRequest struct {
 	Role string `json:"role"`
 	// ExpiresInDays is how long the access lasts, not the invitation.
 	ExpiresInDays *int `json:"expiresInDays"`
+	// Isolate is on when left out.
+	Isolate *bool `json:"isolate"`
 }
 
 func (s *Server) inviteGuest(w http.ResponseWriter, r *http.Request) {
@@ -73,6 +75,11 @@ func (s *Server) inviteGuest(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Role != domain.GuestViewer && req.Role != domain.GuestCollaborator {
 		writeErr(w, http.StatusBadRequest, "E_BAD_REQUEST", "role must be viewer or collaborator")
+		return
+	}
+	unisolated := req.Isolate != nil && !*req.Isolate
+	if unisolated && req.Role != domain.GuestCollaborator {
+		writeErr(w, http.StatusBadRequest, "E_BAD_REQUEST", "isolate is for collaborators")
 		return
 	}
 	days := guestDefaultDays
@@ -100,7 +107,7 @@ func (s *Server) inviteGuest(w http.ResponseWriter, r *http.Request) {
 	invite := guestInvitePrefix + secret
 	now := time.Now().UTC()
 	guest := &domain.Guest{
-		ID: "gst_" + ulid.Make().String(), WorkspaceID: workspaceID, Name: req.Name, Role: req.Role,
+		ID: "gst_" + ulid.Make().String(), WorkspaceID: workspaceID, Name: req.Name, Role: req.Role, Unisolated: unisolated,
 		CreatedBy: s.actingUser(r), InviteExpiresAt: now.Add(guestInviteTTL),
 		ExpiresAt: now.AddDate(0, 0, days), CreatedAt: now,
 	}
@@ -108,7 +115,11 @@ func (s *Server) inviteGuest(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 		return
 	}
-	s.auditGuest(r, guest, guest.CreatedBy, "guest.invite")
+	action := "guest.invite"
+	if unisolated {
+		action = "guest.invite_unisolated"
+	}
+	s.auditGuest(r, guest, guest.CreatedBy, action)
 	// The only time the secret leaves the plane; the store has its hash.
 	writeJSON(w, http.StatusCreated, map[string]any{"guest": guest, "invite": invite, "hosts": s.guestHosts(r)})
 }

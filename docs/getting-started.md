@@ -243,8 +243,8 @@ work on tasks, talk with an agent about a task or in a new session, and stop the
 
 - The agent runs on your machine, so this needs Codex or Claude Code there, set up with an API key. A
   personal [subscription](security.md#model-accounts-and-subscriptions) is never used for guests.
-- Their agents are always [isolated](#isolating-tasks-experimental), even when the workspace does not isolate
-  your own. They do not get your personal instructions, skills or the agent's environment
+- Their agents are [isolated](#isolating-tasks-experimental), even when the workspace does not isolate
+  your own, unless you turn that off (see below). They do not get your personal instructions, skills or the agent's environment
   variables, and commit as `Tandemesh`, not under your name.
 - A task needs a repository. One agent works for a guest at a time, with up to 20 runs and 100
   chat messages in 24 hours.
@@ -255,6 +255,12 @@ work on tasks, talk with an agent about a task or in a new session, and stop the
   one under **Workspace settings** first; guests cannot start sessions without it. The agent can
   read everything in that folder. If it is a Git repository, the agent works in a new worktree of it; if not, it
   changes the files there. A folder that is only a part of a repository cannot be used.
+- **Isolate their agents** in the invitation is on. Turn it off only for someone you would let use your
+  computer: their agents then work as you, and can read and change every file you can, including SSH keys
+  and saved logins. They use your own agent settings, commit under your name, and need no workspace
+  folder for a new session. If an agent asks before a step, you approve it. The machine still has to
+  be ready for isolation, and a workspace that isolates its tasks isolates guests too. To change it
+  later, remove the guest and invite them again.
 - Nothing is published for them: no comment, no push, no pull request. You see who started the work,
   review it and publish it yourself.
 

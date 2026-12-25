@@ -590,6 +590,15 @@ func execute(ctx context.Context, out sink, r *run, runner agent.Runner, workdir
 	defer close(stopRenew)
 	out.Started(ctx, r.ID, r.Fence)
 
+	if r.Isolation != nil && r.Isolation.Open {
+		if err := agent.CheckGuestAccount(backendOf(r)); err != nil {
+			out.Event(ctx, r.ID, r.Fence, "run.error", map[string]any{"code": agent.CodeIsolation, "message": err.Error()})
+			out.Finish(ctx, r.ID, r.Fence, "failed", agent.CodeIsolation, err.Error())
+			return
+		}
+		r.Isolation = nil
+	}
+
 	runDir := workdir
 	dirReady := false
 	inPlace := false

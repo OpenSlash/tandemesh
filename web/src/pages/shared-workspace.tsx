@@ -338,7 +338,7 @@ export function SharedChatPage() {
         {data && <TranscriptBlocks messages={entries} agentName={chat?.agentName} busy={chat?.state === 'working'} />}
         {chat?.state && (
           <p role="status" className="mx-auto mt-3 flex w-full max-w-3xl items-center gap-2 text-sm text-muted">
-            <Loader2 className="h-3.5 w-3.5 animate-spin" /> {t(chat.state === 'starting' ? 'shared.chatStarting' : 'live.working')}
+            <Loader2 className="h-3.5 w-3.5 animate-spin" /> {t(chat.state === 'starting' ? 'shared.chatStarting' : chat.state === 'waiting' ? 'shared.chatWaiting' : 'live.working')}
           </p>
         )}
         <div ref={end} />

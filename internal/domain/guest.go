@@ -36,7 +36,10 @@ type Guest struct {
 	WorkspaceID string `json:"workspaceId"`
 	Name        string `json:"name"`
 	Role        string `json:"role"`
-	CreatedBy   string `json:"createdBy"`
+	// Unisolated has the agents of this guest work without a sandbox, unless
+	// the workspace isolates everyone's.
+	Unisolated bool   `json:"unisolated,omitempty"`
+	CreatedBy  string `json:"createdBy"`
 	// InviteExpiresAt ends the invitation if nobody accepted it; ExpiresAt
 	// ends the access itself.
 	InviteExpiresAt time.Time  `json:"inviteExpiresAt"`

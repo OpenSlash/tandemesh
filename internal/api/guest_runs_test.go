@@ -15,6 +15,11 @@ import (
 // agent guests can use and a task with a repository.
 func (f *guestFixture) collaborator() (guestID, token string, task *domain.Task) {
 	f.t.Helper()
+	return f.collaboratorWith(map[string]any{"name": "Robin", "role": "collaborator"})
+}
+
+func (f *guestFixture) collaboratorWith(invitation map[string]any) (guestID, token string, task *domain.Task) {
+	f.t.Helper()
 	ctx, yes, no := f.t.Context(), true, false
 	for id, guests := range map[string]*bool{"mch_1": &yes, "mch_2": &no} {
 		if err := f.st.UpsertMachine(ctx, &domain.Machine{ID: id, Name: id, Status: "online"}); err != nil {
@@ -43,7 +48,7 @@ func (f *guestFixture) collaborator() (guestID, token string, task *domain.Task)
 		Guest  domain.Guest `json:"guest"`
 		Invite string       `json:"invite"`
 	}
-	code, body := f.do(f.owner, "POST", "/api/v1/workspaces/ws_default/guests", map[string]any{"name": "Robin", "role": "collaborator"})
+	code, body := f.do(f.owner, "POST", "/api/v1/workspaces/ws_default/guests", invitation)
 	if code != http.StatusCreated || json.Unmarshal([]byte(body), &invited) != nil {
 		f.t.Fatalf("invite: %d %s", code, body)
 	}
@@ -96,6 +101,36 @@ func TestGuestsUseOnlyAgentsAMachineIsolatesForThem(t *testing.T) {
 	}
 }
 
+func TestOwnerCanLeaveOutTheSandboxForAGuest(t *testing.T) {
+	f := newGuestFixture(t, "desk")
+	ctx := t.Context()
+	_, token, task := f.collaboratorWith(map[string]any{"name": "Robin", "role": "collaborator", "isolate": false})
+	run, code, body := f.start(token, task.ID, "ag_dev")
+	if run == nil {
+		t.Fatalf("start: %d %s", code, body)
+	}
+	if got, err := scheduler.IsolationFor(ctx, f.st, run); err != nil || got == nil || !got.Guest || !got.Open {
+		t.Fatalf("rules = %+v, %v", got, err)
+	}
+	// Never less than the owner's own runs get.
+	if _, err := f.st.SetWorkspaceIsolation(ctx, "ws_default", &domain.Isolation{Domains: []string{"example.com"}}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := scheduler.IsolationFor(ctx, f.st, run); err != nil || got == nil || !got.Guest || got.Open || len(got.Domains) != 1 {
+		t.Fatalf("rules in an isolated workspace = %+v, %v", got, err)
+	}
+	if code, body := f.do("desk", "GET", "/api/v1/workspaces/ws_default/guests", nil); code != 200 || !strings.Contains(body, `"unisolated":true`) {
+		t.Errorf("guests: %d %s", code, body)
+	}
+}
+
+func TestViewersHaveNoSandboxToLeaveOut(t *testing.T) {
+	f := newGuestFixture(t, "desk")
+	if code, body := f.do("desk", "POST", "/api/v1/workspaces/ws_default/guests", map[string]any{"name": "Robin", "isolate": false}); code != http.StatusBadRequest {
+		t.Fatalf("invite: %d %s", code, body)
+	}
+}
+
 func TestGuestRunsAreIsolatedAndHoldNoNotes(t *testing.T) {
 	f := newGuestFixture(t, "desk")
 	ctx := t.Context()
@@ -111,7 +146,7 @@ func TestGuestRunsAreIsolatedAndHoldNoNotes(t *testing.T) {
 		t.Fatalf("run = %+v", run)
 	}
 	// The workspace does not isolate its own runs.
-	if got, err := scheduler.IsolationFor(ctx, f.st, run); err != nil || got == nil || !got.Guest {
+	if got, err := scheduler.IsolationFor(ctx, f.st, run); err != nil || got == nil || !got.Guest || got.Open {
 		t.Fatalf("isolation = %+v, %v", got, err)
 	}
 	// Nor does it end when the owner goes on in the guest's conversation.
