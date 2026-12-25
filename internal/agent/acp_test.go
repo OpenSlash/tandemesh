@@ -312,7 +312,7 @@ func TestACPFailsATurnThatEndsInError(t *testing.T) {
 
 // What the agent said earlier about its work is not its error.
 func TestACPReadsTheErrorFromTheLastMessage(t *testing.T) {
-	for last, want := range map[string]string{"429 Too Many Requests": domain.CodeAgentError, "Authentication required": domain.CodeModelAuth} {
+	for last, want := range map[string]string{"429 Too Many Requests": domain.CodeModelRateLimit, "Authentication required": domain.CodeModelAuth} {
 		runner := NewACP(ACPConfig{
 			Command: os.Args[0],
 			Args:    []string{"-test.run=TestACPHelperProcess"},
@@ -329,10 +329,20 @@ func TestACPReadsTheErrorFromTheLastMessage(t *testing.T) {
 
 func TestTurnErrorCode(t *testing.T) {
 	for said, want := range map[string]string{
-		"exceeded retry limit, last status: 429 Too Many Requests":       domain.CodeAgentError,
-		`event: response.failed data: {"error":{"code":"server_error"}}`: domain.CodeAgentError,
-		"": domain.CodeAgentError,
-		"unexpected status 402 Payment Required: Budget exceeded: 200.1 >= 200.0 dollars": domain.CodeModelQuota,
+		"exceeded retry limit, last status: 429 Too Many Requests":                                   domain.CodeModelRateLimit,
+		`event: response.failed data: {"error":{"code":"server_error"}}`:                             domain.CodeModelUnavailable,
+		"stream disconnected before completion: error sending request":                               domain.CodeModelUnavailable,
+		`API Error: 529 {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}`: domain.CodeModelUnavailable,
+		"":                          domain.CodeAgentError,
+		"something nobody has seen": domain.CodeAgentError,
+		`429 {"error":{"code":"insufficient_quota","message":"You exceeded your current quota"}}`: domain.CodeModelQuota,
+		"Your input exceeds the context window of this model. Please adjust your input":           domain.CodeModelContext,
+		"API Error: 400 prompt is too long: 214001 tokens > 200000 maximum":                       domain.CodeModelContext,
+		"There's an issue with the selected model (x). It may not exist":                          domain.CodeModelNotFound,
+		"404 model_not_found: the model does not exist or you do not have access to it":           domain.CodeModelNotFound,
+		"turn failed: Authentication Fails, Your api key: ****abcd is invalid":                    domain.CodeModelAuth,
+		"Gemini API key is missing or not configured.":                                            domain.CodeModelAuth,
+		"unexpected status 402 Payment Required: Budget exceeded: 200.1 >= 200.0 dollars":         domain.CodeModelQuota,
 		"Authentication required":            domain.CodeModelAuth,
 		"unexpected status 401 Unauthorized": domain.CodeModelAuth,
 		"I made it answer 401 Unauthorized." + strings.Repeat(" Then more work.", 100) + "x": domain.CodeAgentError,

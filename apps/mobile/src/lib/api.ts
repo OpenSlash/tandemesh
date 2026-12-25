@@ -353,6 +353,7 @@ export interface Run {
   status: string
   agentId?: string
   prompt?: string
+  errorCode?: string
   errorMessage?: string
   sessionId?: string
   attention?: Attention

@@ -382,12 +382,23 @@ type Event struct {
 }
 
 // What a run fails with when the agent's turn ended in an error. Only
-// CodeAgentError may pass by itself; the others need a person.
+// The first three may pass by themselves; the others need a person.
 const (
-	CodeAgentError = "E_AGENT_ERROR"
-	CodeModelAuth  = "E_MODEL_AUTH"
-	CodeModelQuota = "E_MODEL_QUOTA"
+	CodeAgentError       = "E_AGENT_ERROR"
+	CodeModelRateLimit   = "E_MODEL_RATE_LIMIT"
+	CodeModelUnavailable = "E_MODEL_UNAVAILABLE"
+
+	CodeModelAuth     = "E_MODEL_AUTH"
+	CodeModelQuota    = "E_MODEL_QUOTA"
+	CodeModelContext  = "E_MODEL_CONTEXT"
+	CodeModelNotFound = "E_MODEL_NOT_FOUND"
 )
+
+// MayPass tells whether a run that failed with this code is worth trying
+// again as it is.
+func MayPass(code string) bool {
+	return code == CodeAgentError || code == CodeModelRateLimit || code == CodeModelUnavailable
+}
 
 // Event type constants.
 const (

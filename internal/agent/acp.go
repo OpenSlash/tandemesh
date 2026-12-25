@@ -623,9 +623,28 @@ func failed(code string, err error) Result {
 }
 
 var turnErrorText = map[string]string{
-	domain.CodeAgentError: "the agent ended its turn with an error",
-	domain.CodeModelAuth:  "the model service refused the login: sign the agent in again on its machine",
-	domain.CodeModelQuota: "the model service's quota is used up: raise it, or wait until it resets",
+	domain.CodeAgentError:       "the agent ended its turn with an error",
+	domain.CodeModelRateLimit:   "the model service had too many requests: try again later",
+	domain.CodeModelUnavailable: "the model service could not be reached or failed: try again later",
+	domain.CodeModelAuth:        "the model service refused the login: sign the agent in again on its machine",
+	domain.CodeModelQuota:       "the model service's quota is used up: raise it, or wait until it resets",
+	domain.CodeModelContext:     "the conversation is too long for the model: start a new one, or split the task",
+	domain.CodeModelNotFound:    "the model does not exist or this account may not use it: choose another one for the agent",
+}
+
+// turnErrorSigns are what agents say about each model failure, most telling
+// first: a used-up quota is often a 429 too, and a missing model a 404 that
+// speaks of access.
+var turnErrorSigns = []struct {
+	code  string
+	signs []string
+}{
+	{domain.CodeModelQuota, []string{"402 payment required", "budget exceeded", "insufficient_quota", "usage limit", "credit balance is too low", "exceeded your current quota", "billing_error"}},
+	{domain.CodeModelContext, []string{"context_length_exceeded", "context window", "maximum context length", "prompt is too long", "input is too long"}},
+	{domain.CodeModelNotFound, []string{"model_not_found", "model not found", "no such model", "model is not supported", "there's an issue with the selected model", "unknown model"}},
+	{domain.CodeModelAuth, []string{"401 unauthorized", "authentication required", "authentication_error", "authentication fails", "invalid_api_key", "invalid api key", "incorrect api key", "api key is missing", "api key not valid", "missing or not configured", "please run /login"}},
+	{domain.CodeModelRateLimit, []string{"429 too many requests", "rate_limit", "rate limit", "too many requests"}},
+	{domain.CodeModelUnavailable, []string{"overloaded", "server_error", "internal server error", "bad gateway", "service unavailable", "gateway timeout", "stream disconnected", "error sending request", "connection refused", "connection reset", "econnreset", "etimedout", "enotfound", "fetch failed"}},
 }
 
 // turnErrorCode tells the errors that need a person from those that may pass
@@ -634,13 +653,7 @@ var turnErrorText = map[string]string{
 func turnErrorCode(said string) string {
 	const tail = 1000
 	said = strings.ToLower(said[max(0, len(said)-tail):])
-	for _, known := range []struct {
-		code  string
-		signs []string
-	}{
-		{domain.CodeModelQuota, []string{"402 payment required", "budget exceeded", "insufficient_quota", "usage limit", "credit balance is too low"}},
-		{domain.CodeModelAuth, []string{"401 unauthorized", "authentication required", "authentication_error", "invalid_api_key", "invalid api key", "please run /login"}},
-	} {
+	for _, known := range turnErrorSigns {
 		for _, sign := range known.signs {
 			if strings.Contains(said, sign) {
 				return known.code

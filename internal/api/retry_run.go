@@ -22,7 +22,7 @@ var modelRetryDelays = []time.Duration{time.Minute, 5 * time.Minute, 15 * time.M
 // reply, so a chat run fails at once. Nobody is notified until the last
 // attempt ended.
 func (s *Server) retryLater(ctx context.Context, id, code string) bool {
-	if code != domain.CodeAgentError {
+	if !domain.MayPass(code) {
 		return false
 	}
 	run, err := s.store.GetRun(ctx, id)
@@ -43,7 +43,7 @@ func (s *Server) retryLater(ctx context.Context, id, code string) bool {
 	}
 	s.log.Info("model failed; run is tried again later", "run", id, "retry", run.Retries+1, "at", at)
 	_, _ = s.store.AppendEvent(ctx, id, domain.EventRunRetryScheduled, map[string]any{
-		"retry": run.Retries + 1, "at": at.Format(time.RFC3339),
+		"retry": run.Retries + 1, "at": at.Format(time.RFC3339), "code": code,
 	})
 	return true
 }

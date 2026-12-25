@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, ChevronDown, ChevronRight, Copy, GitBranch, Loader2 } from 'lucide-react'
 import { api, type ExternalComment, type Run, type TaskActivityItem, type Worktree } from '../lib/api'
 import { useI18n, type TFunction } from '../lib/i18n'
+import { RunFailure } from './run-failure'
 import { Ago } from './ago'
 import { Markdown } from './markdown'
 import { useLiveTranscript, useTypewriter, type TranscriptBlock } from '../lib/live-transcript'
@@ -276,7 +277,7 @@ function RunEntry({ taskId, run, worktree, agentName, events, startOpen, started
         <div className="mt-2 space-y-2 pl-8 text-sm">
           {events.map((e, i) => <EventLine key={i} item={e} agentName={agentName} />)}
           {worktree && <WorktreeLine worktree={worktree} taskId={taskId} />}
-          {run.errorMessage && <p className="break-words text-err">{run.errorMessage}</p>}
+          {run.errorMessage && <RunFailure code={run.errorCode} message={run.errorMessage} />}
           {plan && <PlanSteps steps={plan} />}
           {(tools.length > 0 || thoughts || running) && (
             <div className="text-muted">

@@ -353,8 +353,10 @@ the same session in the same worktree. The events show `run.resumed`.
   The run waits and tries again after 1, 5, 15 and 30 minutes, continuing the same session. While
   it waits, the run shows the time of the next try; **Try now** skips the wait and **Cancel run**
   gives up. You are notified, and the result is commented on the source task, only once the run
-  ends. A login that was refused (`E_MODEL_AUTH`) or a quota that is used up (`E_MODEL_QUOTA`)
-  fails the run at once, because waiting does not fix it. Chat replies are not retried: the error
+  ends. A refused login (`E_MODEL_AUTH`), a used-up quota (`E_MODEL_QUOTA`), a conversation too
+  long for the model (`E_MODEL_CONTEXT`) and a model that does not exist (`E_MODEL_NOT_FOUND`)
+  fail the run at once, because waiting does not fix them. A failed run says what went wrong and
+  what to do about it; **Details** has the agent's own words. Chat replies are not retried: the error
   shows in the chat and you decide.
 
 A run that cannot continue starts fresh with its prompt, and the events say why: the agent
