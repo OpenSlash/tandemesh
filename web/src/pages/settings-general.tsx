@@ -17,6 +17,7 @@ export default function SettingsGeneralPage() {
       <div className="mt-5 flex flex-col gap-4">
         <DirectLayout />
         {isDesktopRuntime() && <Autostart />}
+        {isDesktopRuntime() && <TerminalsOnQuit />}
         {systemAlertsSupported && (
           <Row title={t('work.alerts')} hint={t('settings.alertsHint')}>
             <SystemAlertsToggle />
@@ -62,6 +63,29 @@ function Autostart() {
         disabled={!status.data || change.isPending}
         onChange={(on) => change.mutate(on)}
         aria-label={t('settings.autostart')}
+      />
+    </Row>
+  )
+}
+
+function TerminalsOnQuit() {
+  const { t } = useI18n()
+  const qc = useQueryClient()
+  const key = ['desktop-terminals-on-quit']
+  const status = useQuery({ queryKey: key, queryFn: desktopApi.terminalsOnQuit })
+  const change = useMutation({
+    mutationFn: desktopApi.setTerminalsOnQuit,
+    scope: { id: 'desktop-terminals-on-quit' }, // one after the other, so the last choice stays
+    onSuccess: (next) => qc.setQueryData(key, next),
+  })
+  const error = change.error ?? status.error
+  return (
+    <Row title={t('settings.terminalsOnQuit')} hint={t('settings.terminalsOnQuitHint')} error={error?.message}>
+      <Segmented
+        label={t('settings.terminalsOnQuit')}
+        value={status.data?.mode ?? ''}
+        onChange={(mode) => change.mutate(mode)}
+        options={(['ask', 'keep', 'end'] as const).map((value) => ({ value, label: t(`settings.terminalsOnQuit.${value}`) }))}
       />
     </Row>
   )

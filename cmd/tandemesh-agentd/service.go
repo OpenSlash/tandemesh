@@ -47,6 +47,8 @@ func runSubcommand(args []string, stdout, stderr io.Writer) (bool, int) {
 	case "pty-host":
 		// Started by agentd: holds terminal shells across its restarts.
 		return true, runPTYHost(args[1:], stderr)
+	case "terminals":
+		return true, runTerminals(args[1:], stdout, stderr)
 	case "stop-terminals":
 		return true, runStopTerminals(args[1:], stdout, stderr)
 	case "setup-isolation":

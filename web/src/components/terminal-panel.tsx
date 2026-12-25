@@ -7,6 +7,7 @@ import { FitAddon } from '@xterm/addon-fit'
 import { WebglAddon } from '@xterm/addon-webgl'
 import '@xterm/xterm/css/xterm.css'
 import { api, type ProgramStatus, type TerminalSession } from '../lib/api'
+import { ApiError, errorMessage } from '../lib/errors'
 import { useI18n } from '../lib/i18n'
 import { useTheme } from '../lib/theme'
 import { MIN_CONTRAST, TERMINAL_FONT, TERMINAL_THEMES } from './terminal-theme'
@@ -43,7 +44,7 @@ export function TerminalPanel({
   initialInput?: string
   /** Fills its container instead of a fixed height. */
   fill?: boolean
-  /** Told when reopening replaces an ended terminal with a new one. */
+  /** Told when an ended terminal was opened again. */
   onTerminal?: (terminal: TerminalSession) => void
   /** Shown beside other work: puts the panel away, leaving the shell running. */
   onHide?: () => void
@@ -85,6 +86,8 @@ export function TerminalPanel({
   const previousTerminalID = useRef('')
   const socketRef = useRef<WebSocket | null>(null)
   const endedRef = useRef(false)
+  /** Old output handed to xterm that it has not drawn yet. */
+  const replaying = useRef(0)
   // Never replay keystrokes over HTTP after a disconnect or handover.
   const sendFrame = (frame: Omit<TerminalFrame, 'terminal' | 'seq'>) => {
     const socket = socketRef.current
@@ -94,6 +97,7 @@ export function TerminalPanel({
     return true
   }
 
+  const ended = terminal?.status === 'exited' || terminal?.status === 'closed'
   const client = useQueryClient()
   const { data: list } = useQuery({
     queryKey: ['terminal-sessions', workspaceId],
@@ -189,13 +193,24 @@ export function TerminalPanel({
     observer.observe(host)
     refit()
     const resized = term.onResize(({ cols, rows }) => setSize({ cols, rows }))
-    const disposable = term.onData((data) => inputRef.current(data))
+    let pressed = ''
+    const keys = term.onKey(({ key }) => { pressed = key })
+    const disposable = term.onData((data) => {
+      // Programs ask the terminal about itself. Replaying that makes xterm
+      // answer again, long after, into whatever has the keyboard now.
+      // Some keys look like an answer (Shift+F3), so those pressed always pass.
+      const typed = pressed === data
+      pressed = ''
+      if (!typed && replaying.current > 0 && TERMINAL_REPLY.test(data)) return
+      inputRef.current(data)
+    })
     const parsed = term.onWriteParsed(() => term.refresh(0, term.rows - 1))
     term.focus()
     return () => {
       cancelAnimationFrame(frame)
       observer.disconnect()
       resized.dispose()
+      keys.dispose()
       disposable.dispose()
       parsed.dispose()
       finder.current = null
@@ -279,7 +294,10 @@ export function TerminalPanel({
         } else if (frame.type === 'output' && frame.data && frame.seq && frame.seq > lastSeq.current) {
           if (frame.seq !== lastSeq.current + 1) setGap(true)
           lastSeq.current = frame.seq
-          termRef.current?.write(frame.data)
+          if (frame.old) {
+            replaying.current++
+            termRef.current?.write(frame.data, () => { replaying.current-- })
+          } else termRef.current?.write(frame.data)
           setHasOutput(true)
         } else if (frame.type === 'terminal' && frame.terminal) {
           const next = frame.terminal
@@ -304,10 +322,10 @@ export function TerminalPanel({
       socketRef.current = null
     }
     // sendFrame reads the socket ref; the connection follows the terminal id.
+    // Reopening an ended terminal attaches anew, to be able to type in it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [terminal?.id])
+  }, [terminal?.id, ended])
 
-  const ended = terminal?.status === 'exited' || terminal?.status === 'closed'
   const canReopen = ended || Boolean(!terminal && error && !terminalId)
   const controlled = Boolean(lease)
   // The cover over the output, until the person chooses to just read.
@@ -360,20 +378,25 @@ export function TerminalPanel({
   const end = async () => {
     if (await confirmAction({ action: t('terminal.close'), message: t('flow.end'), danger: true })) close.mutate()
   }
+  const agentCLI = ended && terminal?.cli ? { codex: 'Codex', claude: 'Claude Code' }[terminal.cli.agent] : undefined
+  const reopenLabel = agentCLI ? t('terminal.resumeAgent', { name: agentCLI }) : t('flow.new')
   // Only an ended terminal is reopened, so no shell is left running unseen.
   const reopen = useMutation({
     mutationFn: async () => {
-      // Read again: it may have been renamed since it ended.
-      const name = terminal ? (await api.terminalSession(terminal.id).catch(() => terminal)).name : undefined
-      return api.createTerminalSession({ ...target, name })
+      if (!terminal) return api.createTerminalSession(target)
+      try {
+        return await api.reopenTerminal(terminal.id, { cols: target.cols, rows: target.rows })
+      } catch (failure) {
+        // A plane too old to reopen it in place starts another beside it.
+        if (!(failure instanceof ApiError) || failure.code || (failure.status !== 404 && failure.status !== 405)) throw failure
+        const { name } = await api.terminalSession(terminal.id).catch(() => terminal)
+        return api.createTerminalSession({ ...target, name })
+      }
     },
+    onError: (failure) => setError(errorMessage(failure)),
     onSuccess: (t) => {
-      lastSeq.current = 0
-      setHasOutput(false)
-      setNeedle(null)
-      setGap(false)
-      termRef.current?.reset()
       setError('')
+      typed.current = '' // the new shell has not been given it
       setTerminal(t)
       onTerminal?.(t)
     },
@@ -404,7 +427,7 @@ export function TerminalPanel({
             </Button>
           )}
           {canReopen ? (
-            <Button size="icon" variant="ghost" title={t('flow.newHint')} aria-label={t('flow.new')} onClick={() => reopen.mutate()} disabled={reopen.isPending}>
+            <Button size="icon" variant="ghost" title={agentCLI ? reopenLabel : t('flow.newHint')} aria-label={reopenLabel} onClick={() => reopen.mutate()} disabled={reopen.isPending}>
               <RotateCw className="h-3.5 w-3.5" />
             </Button>
           ) : (
@@ -447,11 +470,11 @@ export function TerminalPanel({
         {covered && (
           <div className="absolute inset-0 flex items-center justify-center bg-panel/70 p-4">
             <div className="flex max-w-sm flex-col items-center gap-3 rounded-lg border border-line bg-panel px-6 py-4 text-center shadow-lg">
-              <p className="text-sm text-muted">{canReopen ? t(ended ? 'terminal.endedHint' : 'terminal.notStarted') : t('terminal.controlledElsewhere')}</p>
+              <p className="text-sm text-muted">{canReopen ? ended ? (agentCLI ? t('terminal.endedAgentHint', { name: agentCLI }) : t('terminal.endedHint')) : t('terminal.notStarted') : t('terminal.controlledElsewhere')}</p>
               <div className="flex gap-2">
                 {canReopen ? (
                   <Button variant="primary" onClick={() => reopen.mutate()} disabled={reopen.isPending}>
-                    <RotateCw className="h-3.5 w-3.5" /> {t('flow.new')}
+                    <RotateCw className="h-3.5 w-3.5" /> {reopenLabel}
                   </Button>
                 ) : (
                   <Button variant="primary" onClick={() => sendFrame({ type: 'takeover' })}>
@@ -517,10 +540,16 @@ interface TerminalFrame {
   lease?: number
   data?: string
   seq?: number
+  /** Printed well before this viewer attached. */
+  old?: boolean
   cols?: number
   rows?: number
   terminal?: TerminalSession
 }
+
+// What xterm itself answers: cursor position, attributes, colours, modes,
+// keyboard protocol, focus. Keys never look like these.
+const TERMINAL_REPLY = /^(\x1b\[[?>]?[\d;]*(R|c|n|\$y|t)|\x1b\[\?\d*u|\x1b\][\d;]+(rgb|#)[^\x07\x1b]*(\x07|\x1b\\)|\x1bP[^\x1b]*\x1b\\|\x1b\[[IO])+$/
 
 function terminalSocketURL(id: string, after: number, watch: boolean) {
   const scheme = window.location.protocol === 'https:' ? 'wss' : 'ws'

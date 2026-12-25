@@ -335,10 +335,11 @@ func (s *Server) agentdTerminals(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 		return
 	}
-	if items == nil {
-		items = []*domain.TerminalSession{}
+	leases := make([]terminalLease, 0, len(items))
+	for _, t := range items {
+		leases = append(leases, leaseTerminal(t))
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+	writeJSON(w, http.StatusOK, map[string]any{"items": leases})
 }
 
 func (s *Server) agentdTerminalInput(w http.ResponseWriter, r *http.Request) {
@@ -349,6 +350,10 @@ func (s *Server) agentdTerminalInput(w http.ResponseWriter, r *http.Request) {
 	}
 	if t.Status == "closed" {
 		writeErr(w, http.StatusGone, "E_TERMINAL_DONE", "terminal session closed")
+		return
+	}
+	if staleTerminal(r, t) {
+		writeTerminalStale(w)
 		return
 	}
 	inputs, err := s.store.TakeTerminalInputs(r.Context(), t.ID)
@@ -381,6 +386,10 @@ func (s *Server) agentdTerminalOutput(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "E_BODY", "invalid terminal output receipt")
 		return
 	}
+	if t, err := s.store.GetTerminalSession(r.Context(), chi.URLParam(r, "id")); err == nil && t != nil && staleTerminal(r, t) {
+		writeTerminalStale(w)
+		return
+	}
 	if req.Data != "" {
 		if err := s.terminalOutputFrom(r.Context(), chi.URLParam(r, "id"), req.Data, req.Receipt); err != nil {
 			writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
@@ -405,8 +414,17 @@ func (s *Server) agentdTerminalState(w http.ResponseWriter, r *http.Request) {
 	if status == "" {
 		status = "running"
 	}
-	if err := s.store.SetTerminalStatus(r.Context(), chi.URLParam(r, "id"), status, req.ExitCode); err != nil {
+	start, ok := terminalStart(w, r)
+	if !ok {
+		return
+	}
+	current, err := s.store.ReportTerminalStatus(r.Context(), chi.URLParam(r, "id"), start, status, req.ExitCode)
+	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+		return
+	}
+	if !current {
+		writeTerminalStale(w)
 		return
 	}
 	if status != "running" {
@@ -433,6 +451,10 @@ func (s *Server) agentdTerminalStatus(w http.ResponseWriter, r *http.Request) {
 	t, err := s.store.GetTerminalSession(ctx, chi.URLParam(r, "id"))
 	if err != nil || t == nil {
 		writeErr(w, http.StatusNotFound, "E_NOT_FOUND", "terminal session not found")
+		return
+	}
+	if staleTerminal(r, t) {
+		writeTerminalStale(w)
 		return
 	}
 	for _, e := range req.Events {

@@ -229,3 +229,59 @@ func TestAGoneHostIsStartedAgain(t *testing.T) {
 		t.Fatalf("no host after ensure: %v", err)
 	}
 }
+
+// A reopened terminal starts though the host still holds the shell from
+// before, which ends, and types its command once the prompt is there.
+func TestAReopenedTerminalReplacesItsShellAndRuns(t *testing.T) {
+	dir, err := os.MkdirTemp("/tmp", "tth")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	th := newTerminalHost(filepath.Join(dir, "agentd.json"), log)
+	ln, err := ptyhost.Listen(th.socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &ptyhost.Server{Version: version}
+	go func() { _ = srv.Serve(ln) }()
+	client := ptyhost.Client{Path: th.socket, Version: version}
+	t.Cleanup(func() { _ = client.Shutdown() })
+	th.client = &client
+	old, err := client.Open("trm_1", "/bin/sh", dir, 80, 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitForOutput(t, old, "$")
+	before, err := client.List()
+	if err != nil || len(before) != 1 || before[0].Pid == 0 || before[0].Busy == nil || *before[0].Busy {
+		t.Fatalf("shells = %+v, %v", before, err)
+	}
+	_ = old.Detach()
+
+	plane := &fakeTerminalPlane{}
+	ts := httptest.NewServer(plane.handler(t))
+	defer ts.Close()
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	starts := 1
+	go runTerminal(ctx, ts.Client(), ts.URL, terminalLease{ID: "trm_1", Shell: "/bin/sh", Cwd: dir, Cols: 80, Rows: 24, Starts: &starts, Run: "echo ran-$((1+1))"}, th, false, 0, log)
+	plane.waitFor(t, "ran-2")
+	if n := strings.Count(plane.seen(), "ran-2"); n != 1 {
+		t.Fatalf("ran %d times: %q", n, plane.seen())
+	}
+	var after []ptyhost.Shell
+	for range 50 {
+		if after, err = client.List(); err != nil {
+			t.Fatal(err)
+		}
+		if len(after) == 1 {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if len(after) != 1 || after[0].ID != "trm_1.1" || keptIDs(after)[0] != "trm_1" {
+		t.Fatalf("shells = %+v after %+v", after, before)
+	}
+}

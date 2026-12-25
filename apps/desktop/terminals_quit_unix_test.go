@@ -9,32 +9,48 @@ import (
 	"testing"
 )
 
-// Quitting ends terminals; quitting to update leaves them running.
-func TestQuitStopsTerminalsUnlessUpdating(t *testing.T) {
+// Quitting leaves terminals running, unless the person wants them ended.
+func TestQuitEndsTerminalsOnlyWhenAsked(t *testing.T) {
 	dir := t.TempDir()
 	calls := filepath.Join(dir, "calls")
 	fake := filepath.Join(dir, "agentd")
-	script := "#!/bin/sh\necho \"$@\" >> " + calls + "\n"
+	script := "#!/bin/sh\necho \"$@\" >> " + calls + "\necho '{\"open\":3,\"busy\":2}'\n"
 	if err := os.WriteFile(fake, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("TANDEMESH_AGENTD_BIN", fake)
 	dataDir := filepath.Join(dir, "data")
-	t.Cleanup(func() { keepTerminals.Store(false) })
-
-	stopTerminalsOnQuit(dataDir)
-	got, err := os.ReadFile(calls)
-	if err != nil {
-		t.Fatalf("quitting did not stop terminals: %v", err)
+	if err := os.MkdirAll(dataDir, 0o755); err != nil {
+		t.Fatal(err)
 	}
+	t.Cleanup(func() { keepTerminals.Store(false); endTerminals.Store(false) })
 	want := "stop-terminals -state " + desktopAgentdState(dataDir)
-	if strings.TrimSpace(string(got)) != want {
-		t.Fatalf("agentd ran with %q, want %q", got, want)
-	}
 
-	keepTerminals.Store(true)
-	stopTerminalsOnQuit(dataDir)
-	if again, _ := os.ReadFile(calls); string(again) != string(got) {
-		t.Fatalf("quitting to update stopped terminals: %q", again)
+	for _, tc := range []struct {
+		name            string
+		mode            string
+		updating, asked bool
+		ends            bool
+	}{
+		{name: "by default"},
+		{name: "set to keep", mode: quitKeep},
+		{name: "answered end all", asked: true, ends: true},
+		{name: "set to end", mode: quitEnd, ends: true},
+		{name: "updating", mode: quitEnd, updating: true},
+	} {
+		_ = os.Remove(calls)
+		if err := os.WriteFile(quitModePath(dataDir), []byte(tc.mode), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		keepTerminals.Store(tc.updating)
+		endTerminals.Store(tc.asked)
+		stopTerminalsOnQuit(dataDir)
+		got, _ := os.ReadFile(calls)
+		if ran := strings.TrimSpace(string(got)) == want; ran != tc.ends || !tc.ends && len(got) > 0 {
+			t.Errorf("%s: agentd ran with %q", tc.name, got)
+		}
+	}
+	if n := busyTerminals(dataDir); n != 2 {
+		t.Errorf("busy terminals = %d, want 2", n)
 	}
 }

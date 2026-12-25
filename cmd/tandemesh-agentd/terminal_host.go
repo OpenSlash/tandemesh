@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -133,11 +134,44 @@ func (h *terminalHost) kept() []ptyhost.Shell {
 	return shells
 }
 
+// dropOld ends the shells of a terminal's earlier starts: it was closed and
+// reopened while no agentd was there to end them.
+func (h *terminalHost) dropOld(ctx context.Context, c ptyhost.Client, t terminalLease) {
+	for range 30 {
+		shells, err := c.List()
+		if err != nil {
+			h.log.Debug("list a terminal's old shells", "terminal", t.ID, "err", err)
+			return
+		}
+		left := false
+		for _, sh := range shells {
+			old := leaseOf(sh.ID)
+			if old.ID != t.ID || !t.newerThan(old) {
+				continue
+			}
+			left = true
+			// Ends it first, and lets go of it once it has ended.
+			if err := c.Forget(sh.ID); err != nil {
+				h.log.Debug("end a terminal's old shell", "terminal", sh.ID, "err", err)
+			}
+		}
+		if !left {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+	h.log.Warn("a terminal's old shell does not end", "terminal", t.ID)
+}
+
 func keptIDs(shells []ptyhost.Shell) []string {
 	ids := []string{}
 	for _, sh := range shells {
 		if !sh.Exited {
-			ids = append(ids, sh.ID)
+			ids = append(ids, leaseOf(sh.ID).ID)
 		}
 	}
 	return ids
@@ -275,6 +309,34 @@ func runPTYHost(args []string, stderr io.Writer) int {
 		return 1
 	}
 	log.Info("terminal host stopped")
+	return 0
+}
+
+// runTerminals is "tandemesh-agentd terminals": how many shells the host
+// holds and in how many a program runs, for the desktop app to ask about
+// before it quits. A shell that cannot tell counts as running one.
+func runTerminals(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("terminals", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	statePath := fs.String("state", env("TANDEMESH_AGENTD_STATE", defaultStatePath()), "agentd's state file")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	shells, err := ptyhost.Client{Path: terminalHostSocket(*statePath), Version: version}.List()
+	if err != nil && !errors.Is(err, ptyhost.ErrNoHost) {
+		fmt.Fprintln(stderr, "terminals:", err)
+		return 1
+	}
+	busy := 0
+	for _, sh := range shells {
+		if !sh.Exited && (sh.Busy == nil || *sh.Busy) {
+			busy++
+		}
+	}
+	if err := json.NewEncoder(stdout).Encode(map[string]int{"open": runningShells(shells), "busy": busy}); err != nil {
+		fmt.Fprintln(stderr, "terminals:", err)
+		return 1
+	}
 	return 0
 }
 

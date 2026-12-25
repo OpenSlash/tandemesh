@@ -58,9 +58,7 @@ func installTray(app *application.App, window application.Window, updates *updat
 	onAutostart = func(enabled bool) { autostartItem.SetChecked(enabled) }
 	autostartMu.Unlock()
 	menu.AddSeparator()
-	quitItem := menu.Add(text("quit")).OnClick(func(*application.Context) {
-		app.Quit()
-	})
+	quitItem := menu.Add(text("quit")).OnClick(func(*application.Context) { quit(app) })
 	langMu.Lock()
 	onLanguage = func() {
 		showItem.SetLabel(text("show"))

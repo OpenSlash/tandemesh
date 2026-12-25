@@ -29,7 +29,7 @@ func TestMatchLanguage(t *testing.T) {
 func TestDesktopTextComplete(t *testing.T) {
 	for lang, messages := range desktopText {
 		for key := range desktopText["en"] {
-			if messages[key] == "" {
+			if messages[key] == "" && !strings.Contains(key, "#") {
 				t.Errorf("%s lacks %q", lang, key)
 			}
 		}
@@ -46,5 +46,16 @@ func TestStartupPageCarriesEveryLanguage(t *testing.T) {
 		if !strings.Contains(startupPage, messages["startup.starting"]) {
 			t.Errorf("startup page lacks %s", lang)
 		}
+	}
+}
+
+func TestTextForACountOfOne(t *testing.T) {
+	langMu.Lock()
+	before := currentLang
+	currentLang = "en"
+	langMu.Unlock()
+	t.Cleanup(func() { langMu.Lock(); currentLang = before; langMu.Unlock() })
+	if one, two := text("quitTerminals", "n", "1"), text("quitTerminals", "n", "2"); strings.Contains(one, "terminals") || !strings.Contains(two, "2 terminals") {
+		t.Errorf("%q, %q", one, two)
 	}
 }

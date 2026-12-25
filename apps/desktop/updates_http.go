@@ -83,6 +83,8 @@ func (c *updateController) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		c.openLogs(w)
 	case r.URL.Path == "/desktop/autostart" && (r.Method == http.MethodGet || r.Method == http.MethodPut):
 		autostart(w, r)
+	case r.URL.Path == "/desktop/terminals-on-quit" && (r.Method == http.MethodGet || r.Method == http.MethodPut):
+		terminalsOnQuit(w, r)
 	case r.URL.Path == "/desktop/language" && r.Method == http.MethodPost:
 		setLanguage(w, r)
 	default:
