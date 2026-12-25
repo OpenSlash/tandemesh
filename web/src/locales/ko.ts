@@ -1701,7 +1701,7 @@ const ko: Messages = {
   'shared.chatEnded': '이 대화는 끝났어요. 작업에서 새로 시작하세요.',
   'shared.agentOffline': '이 Agent가 실행되는 컴퓨터가 오프라인이에요.',
   'shared.stop': '중지',
-  'shared.noAgents': '게스트가 사용할 수 있는 Agent가 없어요. 소유자에게 문의하세요. 격리를 설정한 머신에서 API 키를 사용하는 Codex 또는 Claude Code가 필요해요.',
+  'shared.noAgents': '게스트가 사용할 수 있는 Agent가 없어요. 소유자에게 문의하세요. 격리를 설정한 머신에서 API 키나 게이트웨이를 사용하는 Codex 또는 Claude Code가 필요해요.',
   'shared.busy': '내 Agent가 아직 실행 중이에요. 끝날 때까지 기다리거나 먼저 중지하세요.',
   'shared.limit': '하루 사용 한도에 도달했어요. 나중에 다시 시도하세요.',
   'shared.noRepo': '이 작업에는 Agent가 작업할 저장소가 없어요.',

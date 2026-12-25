@@ -1713,7 +1713,7 @@ const de: Messages = {
   'shared.chatEnded': 'Diese Unterhaltung ist beendet. Beginne bei der Aufgabe eine neue.',
   'shared.agentOffline': 'Der Computer dieses Agents ist offline.',
   'shared.stop': 'Stoppen',
-  'shared.noAgents': 'Hier steht Gästen kein Agent zur Verfügung. Frag den Besitzer: Nötig ist Codex oder Claude Code mit API-Schlüssel auf einer Maschine, die für die Isolation eingerichtet ist.',
+  'shared.noAgents': 'Hier steht Gästen kein Agent zur Verfügung. Frag den Besitzer: Nötig ist Codex oder Claude Code mit API-Schlüssel oder Gateway auf einer Maschine, die für die Isolation eingerichtet ist.',
   'shared.busy': 'Einer deiner Agents arbeitet noch. Warte auf ihn oder stoppe ihn zuerst.',
   'shared.limit': 'Du hast das Tageslimit erreicht. Versuche es später erneut.',
   'shared.noRepo': 'Diese Aufgabe hat kein Repository, in dem ein Agent arbeiten kann.',

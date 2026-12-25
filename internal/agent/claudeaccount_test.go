@@ -34,10 +34,11 @@ func TestClaudeAccountUsesTheUsersKey(t *testing.T) {
 		"a key in the settings": {map[string]string{"settings.json": `{"env":{"ANTHROPIC_API_KEY":"k1"}}`}, nil, "X-Api-Key", "k1", "https://api.anthropic.com"},
 		"a gateway": {map[string]string{"settings.json": `{"env":{"ANTHROPIC_AUTH_TOKEN":"k2","ANTHROPIC_BASE_URL":"https://gw.example.com/claude"}}`}, nil,
 			"Authorization", "Bearer k2", "https://gw.example.com/claude"},
-		"the agent's own":         {nil, map[string]string{"ANTHROPIC_API_KEY": "k3"}, "X-Api-Key", "k3", "https://api.anthropic.com"},
-		"a Console sign-in":       {map[string]string{".claude.json": `{"primaryApiKey":"k4"}`}, nil, "X-Api-Key", "k4", "https://api.anthropic.com"},
-		"the settings come first": {map[string]string{"settings.json": `{"env":{"ANTHROPIC_API_KEY":"k5"}}`}, map[string]string{"ANTHROPIC_API_KEY": "k3"}, "X-Api-Key", "k5", "https://api.anthropic.com"},
-		"headers of a gateway":    {map[string]string{"settings.json": `{"env":{"ANTHROPIC_API_KEY":"k","ANTHROPIC_CUSTOM_HEADERS":"x-a: 1\nx-team: blue"}}`}, nil, "X-Team", "blue", "https://api.anthropic.com"},
+		"a gateway, whatever is saved": {map[string]string{".claude.json": `{`, "settings.json": `{"env":{"ANTHROPIC_AUTH_TOKEN":"k6"}}`}, nil, "Authorization", "Bearer k6", "https://api.anthropic.com"},
+		"the agent's own":              {nil, map[string]string{"ANTHROPIC_API_KEY": "k3"}, "X-Api-Key", "k3", "https://api.anthropic.com"},
+		"a Console sign-in":            {map[string]string{".claude.json": `{"primaryApiKey":"k4"}`}, nil, "X-Api-Key", "k4", "https://api.anthropic.com"},
+		"the settings come first":      {map[string]string{"settings.json": `{"env":{"ANTHROPIC_API_KEY":"k5"}}`}, map[string]string{"ANTHROPIC_API_KEY": "k3"}, "X-Api-Key", "k5", "https://api.anthropic.com"},
+		"headers of a gateway":         {map[string]string{"settings.json": `{"env":{"ANTHROPIC_API_KEY":"k","ANTHROPIC_CUSTOM_HEADERS":"x-a: 1\nx-team: blue"}}`}, nil, "X-Team", "blue", "https://api.anthropic.com"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			claudeFiles(t, c.files)

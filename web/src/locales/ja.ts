@@ -1701,7 +1701,7 @@ const ja: Messages = {
   'shared.chatEnded': 'この会話は終了しました。タスクから新しく始めてください。',
   'shared.agentOffline': 'この Agent が動作するコンピューターはオフラインです。',
   'shared.stop': '停止',
-  'shared.noAgents': 'ゲストが使える Agent がありません。所有者に確認してください。分離を設定したマシンで API キーを使う Codex または Claude Code が必要です。',
+  'shared.noAgents': 'ゲストが使える Agent がありません。所有者に確認してください。分離を設定したマシンで API キーまたはゲートウェイを使う Codex または Claude Code が必要です。',
   'shared.busy': 'あなたの Agent がまだ実行中です。完了を待つか、先に停止してください。',
   'shared.limit': '1 日の上限に達しました。しばらくしてからお試しください。',
   'shared.noRepo': 'このタスクには Agent が作業するリポジトリがありません。',

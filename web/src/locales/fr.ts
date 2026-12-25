@@ -1716,7 +1716,7 @@ const fr: Messages = {
   'shared.chatEnded': 'Cette conversation est terminée. Commencez-en une nouvelle depuis la tâche.',
   'shared.agentOffline': 'L’ordinateur de cet agent est hors ligne.',
   'shared.stop': 'Arrêter',
-  'shared.noAgents': 'Aucun agent n’est disponible pour les invités. Contactez le propriétaire : il faut Codex ou Claude Code avec une clé API sur une machine configurée pour l’isolation.',
+  'shared.noAgents': 'Aucun agent n’est disponible pour les invités. Contactez le propriétaire : il faut Codex ou Claude Code avec une clé API ou une passerelle sur une machine configurée pour l’isolation.',
   'shared.busy': 'Un de vos agents travaille encore. Attendez-le ou arrêtez-le d’abord.',
   'shared.limit': 'Vous avez atteint la limite quotidienne. Réessayez plus tard.',
   'shared.noRepo': 'Cette tâche n’a pas de dépôt où un agent puisse travailler.',

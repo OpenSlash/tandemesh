@@ -37,7 +37,7 @@ export function WorkspaceIsolation({ workspace }: { workspace: Workspace }) {
     id: machine.id,
     name: machine.name,
     agents: (machine.runtimeDetails ?? [])
-      .filter((runtime) => runtime.id in isolable && runtime.status === 'ready')
+      .filter((runtime) => Object.hasOwn(isolable, runtime.id) && runtime.status === 'ready')
       .map((runtime) => ({
         id: runtime.id,
         name: isolable[runtime.id],

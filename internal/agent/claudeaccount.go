@@ -32,7 +32,7 @@ var claudeKept = []string{
 var claudeKeptEnv = []string{
 	"ANTHROPIC_MODEL", "ANTHROPIC_SMALL_FAST_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL",
 	"ANTHROPIC_DEFAULT_HAIKU_MODEL", "ANTHROPIC_CUSTOM_MODEL_OPTION", "CLAUDE_CODE_SUBAGENT_MODEL",
-	"CLAUDE_CODE_EFFORT_LEVEL", "CLAUDE_CODE_MAX_OUTPUT_TOKENS", "MAX_THINKING_TOKENS", "API_TIMEOUT_MS",
+	"CLAUDE_CODE_EFFORT_LEVEL", "CLAUDE_CODE_MAX_OUTPUT_TOKENS", "CLAUDE_CODE_AUTO_COMPACT_WINDOW", "MAX_THINKING_TOKENS", "API_TIMEOUT_MS",
 }
 
 // claudeDir is where Claude Code keeps the user's settings.
@@ -89,8 +89,8 @@ func claudeAccount(agentEnv map[string]string) (*account, error) {
 			headers.Set(strings.TrimSpace(name), strings.TrimSpace(value))
 		}
 	}
-	key := getenv("ANTHROPIC_API_KEY")
-	if key == "" {
+	key, token := getenv("ANTHROPIC_API_KEY"), getenv("ANTHROPIC_AUTH_TOKEN")
+	if key == "" && token == "" {
 		// Where Claude Code saves the key of a Console sign-in, other than on a Mac.
 		saved := filepath.Join(filepath.Dir(dir), ".claude.json")
 		if os.Getenv("CLAUDE_CONFIG_DIR") != "" {
@@ -104,7 +104,7 @@ func claudeAccount(agentEnv map[string]string) (*account, error) {
 		}
 		key = state.Key
 	}
-	switch token := getenv("ANTHROPIC_AUTH_TOKEN"); {
+	switch {
 	case token != "":
 		headers.Set("Authorization", "Bearer "+token)
 	case key != "":

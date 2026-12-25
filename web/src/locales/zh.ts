@@ -1699,7 +1699,7 @@ const zh: Messages = {
   'shared.chatEnded': '此对话已结束，请从任务中重新开始。',
   'shared.agentOffline': '运行此 Agent 的电脑不在线。',
   'shared.stop': '停止',
-  'shared.noAgents': '这里没有可供访客使用的 Agent。请联系所有者：需要在已设置隔离的机器上使用 API 密钥的 Codex 或 Claude Code。',
+  'shared.noAgents': '这里没有可供访客使用的 Agent。请联系所有者：需要在已设置隔离的机器上使用 API 密钥或网关的 Codex 或 Claude Code。',
   'shared.busy': '你的一个 Agent 还在运行，请等它完成或先停止它。',
   'shared.limit': '已达到一天的使用上限，请稍后再试。',
   'shared.noRepo': '此任务没有可供 Agent 使用的仓库。',

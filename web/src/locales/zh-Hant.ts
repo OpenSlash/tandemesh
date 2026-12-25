@@ -1699,7 +1699,7 @@ const zhHant: Messages = {
   'shared.chatEnded': '此對話已結束，請從任務中重新開始。',
   'shared.agentOffline': '執行此 Agent 的電腦不在線上。',
   'shared.stop': '停止',
-  'shared.noAgents': '這裡沒有可供訪客使用的 Agent。請聯絡擁有者：需要在已設定隔離的機器上使用 API 金鑰的 Codex 或 Claude Code。',
+  'shared.noAgents': '這裡沒有可供訪客使用的 Agent。請聯絡擁有者：需要在已設定隔離的機器上使用 API 金鑰或閘道的 Codex 或 Claude Code。',
   'shared.busy': '你的一個 Agent 還在執行，請等它完成或先停止它。',
   'shared.limit': '已達到一天的使用上限，請稍後再試。',
   'shared.noRepo': '此任務沒有可供 Agent 使用的儲存庫。',

@@ -1712,7 +1712,7 @@ const en = {
   'shared.chatEnded': 'This conversation has ended. Start a new one from the task.',
   'shared.agentOffline': 'The computer this agent runs on is offline.',
   'shared.stop': 'Stop',
-  'shared.noAgents': 'No agent here is available to guests. Ask the owner: it takes Codex or Claude Code with an API key, on a machine set up for isolation.',
+  'shared.noAgents': 'No agent here is available to guests. Ask the owner: it takes Codex or Claude Code with an API key or a gateway, on a machine set up for isolation.',
   'shared.busy': 'One of your agents is still working. Wait for it or stop it first.',
   'shared.limit': 'You have reached the limit for one day. Try again later.',
   'shared.noRepo': 'This task has no repository for an agent to work in.',

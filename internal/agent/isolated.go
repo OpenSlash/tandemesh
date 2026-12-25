@@ -108,7 +108,8 @@ func (i *Isolation) Command(backend, command string, args []string, spec Spec) (
 	env = sandbox.Environ()
 	rules.Env = nil
 	for key, value := range spec.Env {
-		if !slices.Contains(account.secrets, key) {
+		// Windows takes the names in any case.
+		if !slices.ContainsFunc(account.secrets, func(name string) bool { return strings.EqualFold(name, key) }) {
 			env = append(env, key+"="+value)
 			if runtime.GOOS == "windows" {
 				// The sandbox passes none of its own on there.
