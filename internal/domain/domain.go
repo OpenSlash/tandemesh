@@ -7,6 +7,7 @@ package domain
 
 import (
 	"encoding/json"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -1373,7 +1374,27 @@ type TerminalSession struct {
 	// A program running in it kept it open; it waits for the person to
 	// close it.
 	SessionArchived bool `json:"sessionArchived,omitempty"`
+	// CLI is the agent CLI last seen running in it; reopening continues it.
+	CLI *TerminalCLI `json:"cli,omitempty"`
+	// Starts counts how often it was opened again.
+	Starts int `json:"-"`
 }
+
+// TerminalCLI is an agent CLI a person ran in a terminal.
+type TerminalCLI struct {
+	Agent string `json:"agent"` // codex or claude
+	// SessionID is the conversation it has open; empty before its first message.
+	SessionID string `json:"sessionId,omitempty"`
+	// Cwd is the folder that conversation works in.
+	Cwd string `json:"cwd,omitempty"`
+	// Pick: it could not be told which conversation is open.
+	Pick bool `json:"pick,omitempty"`
+}
+
+var cliSession = regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z_-]{0,127}$`)
+
+// ValidCLISession says whether id is safe to put in a command line.
+func ValidCLISession(id string) bool { return cliSession.MatchString(id) }
 
 // Program states a terminal program reports through OSC 7501.
 const (

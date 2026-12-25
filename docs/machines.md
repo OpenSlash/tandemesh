@@ -196,7 +196,14 @@ a program (a dev server, a build) stays open: it moves to the terminal list, mar
 archived conversation, until you close it.
 
 Ended terminals stay under **Recently ended** with everything they printed; **Reopen** starts a
-new shell on the same machine, in the same folder.
+new shell in the same terminal and folder, below the earlier output.
+
+If Codex or Claude Code was running in it when it ended, as after a reboot, the button says
+**Resume Codex** or **Resume Claude Code**. The shell opens in the folder the agent worked in and
+runs its own resume command for that conversation. Where it cannot tell which conversation was
+open, such as for Codex on Windows, the agent shows its list to pick from. Options you started
+the agent with, such as skipping approvals, are not used again. Other programs are not started again. This needs an
+updated agentd, and does not see an agent run over ssh or inside tmux.
 
 The machine's owner decides: agentd started with `-terminal=false` (installer: `--no-terminal`)
 takes no terminals, and the plane refuses them.
@@ -376,7 +383,7 @@ terminal below the open one: a new shell on the same machine and in the same
 folder, or another open terminal. **Close split** only puts it away; its shell keeps
 running. A shell takes your typing at once unless another window or device controls it;
 then choose **Take control** or keep reading. Reloading restores the pair in this workspace if both still exist. Switching to other work leaves a shell running. Ending a
-shell stops it; **Reopen** then starts a new one in the same folder.
+shell stops it; **Reopen** then starts a new one in its place.
 
 The buttons above a conversation or terminal are icons; point at one for its name.
 **Stop conversation** ends its agent on the machine and keeps the messages; sending a

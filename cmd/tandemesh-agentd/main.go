@@ -305,6 +305,7 @@ func main() {
 	waitOffsets := func() {}
 	if *allowTerminal {
 		go terminalLoop(ctx, client, *plane, m.ID, th, kept, log)
+		go terminalCLILoop(ctx, client, *plane, th, log)
 		offsetsSaved := make(chan struct{})
 		go func() {
 			defer close(offsetsSaved)

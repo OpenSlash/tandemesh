@@ -3,8 +3,9 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
-	"strings"
+	"slices"
 	"time"
 
 	"github.com/oklog/ulid/v2"
@@ -12,7 +13,7 @@ import (
 	"github.com/OpenSlash/tandemesh/internal/domain"
 )
 
-const terminalColumns = `id, workspace_id, agent_session_id, machine_id, shell, cwd, cols, rows, status, exit_code, created_at_ms, last_seen_ms, name`
+const terminalColumns = `id, workspace_id, agent_session_id, machine_id, shell, cwd, cols, rows, status, exit_code, created_at_ms, last_seen_ms, name, cli_json, starts`
 
 // CreateTerminalSession stores a pending terminal session.
 func (s *Store) CreateTerminalSession(ctx context.Context, t *domain.TerminalSession) error {
@@ -101,23 +102,33 @@ func (s *Store) PendingTerminalSessions(ctx context.Context, machineID string) (
 }
 
 // ExitMachineTerminals marks a machine's running terminals exited, except
-// those in keep. A daemon that registers again has restarted: its shells
-// died with it, unless its terminal host kept them.
-func (s *Store) ExitMachineTerminals(ctx context.Context, machineID string, keep []string) (int64, error) {
-	query := `UPDATE terminal_sessions SET status = 'exited', last_seen_ms = ?
-		WHERE machine_id = ? AND status = 'running'`
-	args := []any{ms(time.Now().UTC()), machineID}
-	if len(keep) > 0 {
-		query += ` AND id NOT IN (?` + strings.Repeat(",?", len(keep)-1) + `)`
-		for _, id := range keep {
-			args = append(args, id)
+// those in keep, and returns which. A daemon that registers again has
+// restarted: its shells died with it, unless its terminal host kept them.
+func (s *Store) ExitMachineTerminals(ctx context.Context, machineID string, keep []string) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id FROM terminal_sessions WHERE machine_id = ? AND status = 'running'`, machineID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var gone []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		if !slices.Contains(keep, id) {
+			gone = append(gone, id)
 		}
 	}
-	res, err := s.db.ExecContext(ctx, query, args...)
-	if err != nil {
-		return 0, err
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
-	return res.RowsAffected()
+	for _, id := range gone {
+		if err := s.SetTerminalStatus(ctx, id, "exited", nil); err != nil {
+			return nil, err
+		}
+	}
+	return gone, nil
 }
 
 // RunningSessionTerminals returns the running terminals opened beside an
@@ -149,6 +160,41 @@ func (s *Store) SetTerminalStatus(ctx context.Context, id, status string, exitCo
 	_, err := s.db.ExecContext(ctx, `UPDATE terminal_sessions SET status = ?, exit_code = ?, last_seen_ms = ? WHERE id = ?`,
 		status, code, ms(time.Now().UTC()), id)
 	return err
+}
+
+// SetTerminalCLI records the agent CLI running in a terminal, or that none is.
+func (s *Store) SetTerminalCLI(ctx context.Context, id string, cli *domain.TerminalCLI) error {
+	raw := ""
+	if cli != nil {
+		b, err := json.Marshal(cli)
+		if err != nil {
+			return fmt.Errorf("set terminal cli: %w", err)
+		}
+		raw = string(b)
+	}
+	if _, err := s.db.ExecContext(ctx, `UPDATE terminal_sessions SET cli_json = ? WHERE id = ?`, raw, id); err != nil {
+		return fmt.Errorf("set terminal cli: %w", err)
+	}
+	return nil
+}
+
+// ReopenTerminalSession has a machine start an ended terminal's shell again;
+// false when it has not ended. What its last program reported goes, and so
+// does input that never reached it.
+func (s *Store) ReopenTerminalSession(ctx context.Context, id, cwd string, cols, rows int) (bool, error) {
+	if err := s.ClearProgramStates(ctx, id); err != nil {
+		return false, err
+	}
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM terminal_inputs WHERE terminal_id = ? AND consumed = 0`, id); err != nil {
+		return false, fmt.Errorf("drop terminal input: %w", err)
+	}
+	res, err := s.db.ExecContext(ctx, `UPDATE terminal_sessions SET status = 'pending', exit_code = NULL, starts = starts + 1,
+		cwd = ?, cols = ?, rows = ? WHERE id = ? AND status IN ('exited', 'closed')`, cwd, cols, rows, id)
+	if err != nil {
+		return false, fmt.Errorf("reopen terminal: %w", err)
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
 }
 
 // SetTerminalSize records the size the terminal's viewer wants; agentd
@@ -283,8 +329,9 @@ func scanTerminalSession(sc interface{ Scan(...any) error }) (*domain.TerminalSe
 		exitCode sql.NullInt64
 		created  int64
 		lastSeen sql.NullInt64
+		cli      string
 	)
-	if err := sc.Scan(&t.ID, &t.WorkspaceID, &t.AgentSessionID, &t.MachineID, &t.Shell, &t.Cwd, &t.Cols, &t.Rows, &t.Status, &exitCode, &created, &lastSeen, &t.Name); err != nil {
+	if err := sc.Scan(&t.ID, &t.WorkspaceID, &t.AgentSessionID, &t.MachineID, &t.Shell, &t.Cwd, &t.Cols, &t.Rows, &t.Status, &exitCode, &created, &lastSeen, &t.Name, &cli, &t.Starts); err != nil {
 		if err == sql.ErrNoRows {
 			return nil, nil
 		}
@@ -293,6 +340,11 @@ func scanTerminalSession(sc interface{ Scan(...any) error }) (*domain.TerminalSe
 	if exitCode.Valid {
 		code := int(exitCode.Int64)
 		t.ExitCode = &code
+	}
+	if cli != "" {
+		if err := json.Unmarshal([]byte(cli), &t.CLI); err != nil {
+			return nil, fmt.Errorf("read terminal cli: %w", err)
+		}
 	}
 	t.CreatedAt = fromMS(created)
 	if lastSeen.Valid {

@@ -789,7 +789,9 @@ CREATE TABLE IF NOT EXISTS terminal_sessions (
     exit_code        INTEGER,
     created_at_ms    INTEGER NOT NULL,
     last_seen_ms     INTEGER,
-    name             TEXT NOT NULL DEFAULT ''
+    name             TEXT NOT NULL DEFAULT '',
+    cli_json         TEXT NOT NULL DEFAULT '',
+    starts           INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE INDEX IF NOT EXISTS terminal_sessions_pending_idx ON terminal_sessions(machine_id, status, created_at_ms);

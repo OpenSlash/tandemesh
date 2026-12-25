@@ -29,6 +29,11 @@ type terminalLease struct {
 	Cwd         string `json:"cwd"`
 	Cols        int    `json:"cols"`
 	Rows        int    `json:"rows"`
+	// Starts goes back with the shell's state, so the plane can tell it from
+	// the one before the terminal was reopened; nil from an older plane.
+	Starts *int `json:"starts"`
+	// Run is typed once the shell is at its prompt.
+	Run string `json:"run"`
 }
 
 type terminalInputChunk struct {
@@ -145,6 +150,7 @@ func runTerminal(ctx context.Context, c *http.Client, plane string, t terminalLe
 				shell = defaultShell()
 			}
 			cwd := terminalDir(t.Cwd)
+			th.dropOld(host, t.ID)
 			stream, err = host.Open(t.ID, terminalCommand(shell), cwd, t.Cols, t.Rows)
 			if err == nil {
 				log.Info("terminal started", "terminal", t.ID, "shell", shell, "cwd", cwd)
@@ -153,13 +159,13 @@ func runTerminal(ctx context.Context, c *http.Client, plane string, t terminalLe
 	}
 	if err != nil {
 		log.Warn("terminal start", "terminal", t.ID, "resume", resume, "err", err)
-		terminalState(ctx, c, plane, t.ID, "exited", intPtr(1))
+		terminalState(ctx, c, plane, t, "exited", intPtr(1))
 		return
 	}
 	if resume {
 		log.Info("terminal resumed", "terminal", t.ID, "offset", offset)
 	} else {
-		terminalState(ctx, c, plane, t.ID, "running", nil)
+		terminalState(ctx, c, plane, t, "running", nil)
 	}
 
 	sh := &hostShell{stream: stream}
@@ -173,6 +179,15 @@ func runTerminal(ctx context.Context, c *http.Client, plane string, t terminalLe
 		_ = sh.current().Detach()
 	}()
 
+	var prompt *atPrompt
+	if t.Run != "" && !resume {
+		prompt = newAtPrompt(func() {
+			if err := sh.Write([]byte(t.Run + "\r")); err != nil {
+				log.Warn("continue the terminal's agent", "terminal", t.ID, "err", err)
+			}
+		})
+		defer prompt.stop()
+	}
 	var status termstatus.Parser
 	for {
 		f, err := sh.current().Recv()
@@ -188,7 +203,7 @@ func runTerminal(ctx context.Context, c *http.Client, plane string, t terminalLe
 			if attachErr != nil {
 				log.Warn("terminal lost", "terminal", t.ID, "err", err, "reattach", attachErr)
 				th.offsets.forget(t.ID)
-				terminalState(ctx, c, plane, t.ID, "exited", nil)
+				terminalState(ctx, c, plane, t, "exited", nil)
 				return
 			}
 			sh.swap(again)
@@ -196,6 +211,9 @@ func runTerminal(ctx context.Context, c *http.Client, plane string, t terminalLe
 		}
 		switch f.Type {
 		case "output":
+			if prompt != nil {
+				prompt.output()
+			}
 			if err := relayTerminalOutput(ctx, link, th.offsets, t.ID, f, &status, sh.Write); err != nil {
 				if errors.Is(err, errTerminalClosed) {
 					_ = sh.Close()
@@ -208,7 +226,7 @@ func runTerminal(ctx context.Context, c *http.Client, plane string, t terminalLe
 			if err := host.Forget(t.ID); err != nil {
 				log.Debug("forget shell", "terminal", t.ID, "err", err)
 			}
-			terminalState(ctx, c, plane, t.ID, "exited", f.Code)
+			terminalState(ctx, c, plane, t, "exited", f.Code)
 			return
 		case "idle":
 			log.Info("terminal of an archived session", "terminal", t.ID, "closed", f.Closed)
@@ -398,9 +416,13 @@ func reportProgramStatus(ctx context.Context, c *http.Client, plane, id string, 
 	resp.Body.Close()
 }
 
-func terminalState(ctx context.Context, c *http.Client, plane, id, status string, code *int) {
-	raw, _ := json.Marshal(map[string]any{"status": status, "exitCode": code})
-	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, plane+"/api/v1/agentd/terminals/"+id+"/state", bytes.NewReader(raw))
+func terminalState(ctx context.Context, c *http.Client, plane string, t terminalLease, status string, code *int) {
+	state := map[string]any{"status": status, "exitCode": code}
+	if t.Starts != nil {
+		state["starts"] = *t.Starts
+	}
+	raw, _ := json.Marshal(state)
+	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, plane+"/api/v1/agentd/terminals/"+t.ID+"/state", bytes.NewReader(raw))
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := c.Do(req)
 	if err != nil {

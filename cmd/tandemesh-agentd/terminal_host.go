@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -131,6 +132,21 @@ func (h *terminalHost) kept() []ptyhost.Shell {
 		return nil
 	}
 	return shells
+}
+
+// dropOld ends a shell the host still holds for a terminal that is about to
+// start again: it was closed while no agentd was there to end it.
+func (h *terminalHost) dropOld(c ptyhost.Client, id string) {
+	for range 30 {
+		shells, err := c.List()
+		if err != nil || !slices.ContainsFunc(shells, func(sh ptyhost.Shell) bool { return sh.ID == id }) {
+			return
+		}
+		if err := c.Forget(id); err != nil {
+			h.log.Debug("end a terminal's old shell", "terminal", id, "err", err)
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
 }
 
 func keptIDs(shells []ptyhost.Shell) []string {
@@ -275,6 +291,31 @@ func runPTYHost(args []string, stderr io.Writer) int {
 		return 1
 	}
 	log.Info("terminal host stopped")
+	return 0
+}
+
+// runTerminals is "tandemesh-agentd terminals": how many shells the host
+// holds and in how many a program runs, for the desktop app to ask about
+// before it quits. A shell that cannot tell counts as running one.
+func runTerminals(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("terminals", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	statePath := fs.String("state", env("TANDEMESH_AGENTD_STATE", defaultStatePath()), "agentd's state file")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	shells, err := ptyhost.Client{Path: terminalHostSocket(*statePath), Version: version}.List()
+	if err != nil && !errors.Is(err, ptyhost.ErrNoHost) {
+		fmt.Fprintln(stderr, "terminals:", err)
+		return 1
+	}
+	busy := 0
+	for _, sh := range shells {
+		if !sh.Exited && (sh.Busy == nil || *sh.Busy) {
+			busy++
+		}
+	}
+	_ = json.NewEncoder(stdout).Encode(map[string]int{"open": runningShells(shells), "busy": busy})
 	return 0
 }
 

@@ -452,6 +452,8 @@ export interface TerminalSession {
   programStatus?: ProgramStatus[]
   /** Its agent session is archived; a program running in it kept it open. */
   sessionArchived?: boolean
+  /** The agent CLI last seen running in it; reopening continues it. */
+  cli?: { agent: 'codex' | 'claude'; sessionId?: string; cwd?: string; pick?: boolean }
 }
 
 /** What a program in a terminal reports about itself (OSC 7501). title and msg are untrusted text. */
@@ -1667,6 +1669,9 @@ export const api = {
     request<{ terminal: TerminalSession; events: TerminalEvent[] }>(`/api/v1/terminal-sessions/${id}/output?after=${after}`),
   closeTerminalSession: (id: string) =>
     request<{ status: string }>(`/api/v1/terminal-sessions/${id}/close`, { method: 'POST' }),
+  /** Starts an ended terminal again, below what it printed. */
+  reopenTerminal: (id: string, size: { cols: number; rows: number }) =>
+    request<TerminalSession>(`/api/v1/terminal-sessions/${id}/reopen`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(size) }),
   seenTerminalStatus: (id: string) =>
     request<{ status: string }>(`/api/v1/terminal-sessions/${id}/status/seen`, { method: 'POST' }),
   resizeTerminal: (id: string, cols: number, rows: number) =>

@@ -58,6 +58,10 @@ type Shell struct {
 	Code   int    `json:"code,omitempty"`
 	// End is the offset after its last output byte.
 	End int64 `json:"end"`
+	// Pid is the shell's process; 0 from a host too old to say.
+	Pid int `json:"pid,omitempty"`
+	// Busy: a program runs in it. Absent when that could not be told.
+	Busy *bool `json:"busy,omitempty"`
 }
 
 // ErrNoHost means nothing listens on the socket.

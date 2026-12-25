@@ -345,6 +345,7 @@ func (s *Server) Router() http.Handler {
 		r.Post("/terminal-sessions/{id}/input", s.terminalInput)
 		r.Get("/terminal-sessions/{id}/output", s.terminalOutput)
 		r.Post("/terminal-sessions/{id}/close", s.closeTerminalSession)
+		r.Post("/terminal-sessions/{id}/reopen", s.reopenTerminal)
 		r.Post("/terminal-sessions/{id}/resize", s.resizeTerminal)
 		r.Get("/terminal-sessions/{id}/ws", s.viewTerminal)
 		r.Post("/terminal-sessions/{id}/status/seen", s.seenTerminalStatus)
@@ -353,6 +354,7 @@ func (s *Server) Router() http.Handler {
 		r.Post("/agentd/terminals/{id}/output", s.agentdTerminalOutput)
 		r.Post("/agentd/terminals/{id}/state", s.agentdTerminalState)
 		r.Post("/agentd/terminals/{id}/status", s.agentdTerminalStatus)
+		r.Post("/agentd/terminals/{id}/cli", s.agentdTerminalCLI)
 		r.Get("/agentd/terminals/{id}/ws", s.agentdTerminalSocket)
 		r.Get("/groups", s.listGroups)
 		r.Post("/groups", s.createGroup)
@@ -982,10 +984,14 @@ func (s *Server) registerMachine(w http.ResponseWriter, r *http.Request) {
 	if req.TerminalHost {
 		keep = req.KeptTerminals
 	}
-	if n, err := s.store.ExitMachineTerminals(r.Context(), m.ID, keep); err != nil {
+	if gone, err := s.store.ExitMachineTerminals(r.Context(), m.ID, keep); err != nil {
 		s.log.Warn("exit stale terminals", "machine", m.ID, "err", err)
-	} else if n > 0 {
-		s.log.Info("exited stale terminals", "machine", m.ID, "terminals", n)
+	} else if len(gone) > 0 {
+		s.log.Info("exited stale terminals", "machine", m.ID, "terminals", len(gone))
+		for _, id := range gone {
+			s.programEnded(r.Context(), id)
+			s.terminalChanged(r.Context(), id)
+		}
 	}
 	// The machine keeps its token: a new one it failed to save would lock it out.
 	token := req.Token

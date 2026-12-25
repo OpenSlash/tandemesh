@@ -31,6 +31,9 @@ type terminalFrame struct {
 	Cols     int                     `json:"cols,omitempty"`
 	Rows     int                     `json:"rows,omitempty"`
 	Terminal *domain.TerminalSession `json:"terminal,omitempty"`
+	// Old marks output replayed long after it was printed: whoever asked the
+	// terminal something in it is not waiting for the answer any more.
+	Old bool `json:"old,omitempty"`
 }
 
 // terminalFrameLimit bounds one frame; agentd reads the PTY 32 KiB at a time.
@@ -212,7 +215,7 @@ func (s *Server) replayTerminal(ctx context.Context, id string, peer *terminalPe
 			return err
 		}
 		for _, e := range events {
-			data, err := json.Marshal(terminalFrame{Type: "output", Seq: e.Seq, Data: e.Data})
+			data, err := json.Marshal(terminalFrame{Type: "output", Seq: e.Seq, Data: e.Data, Old: time.Since(e.CreatedAt) > 5*time.Second})
 			if err != nil {
 				return err
 			}
@@ -303,7 +306,7 @@ func (s *Server) viewTerminal(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		if t.Status == "closed" || t.Status == "exited" {
-			continue
+			continue // a viewer attaches again once it is reopened
 		}
 		if err := s.terminalAction(ctx, t.ID, peer, f); err != nil && !errors.Is(err, errTerminalViewer) {
 			s.log.Warn("terminal action", "terminal", t.ID, "err", err)

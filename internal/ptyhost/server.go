@@ -390,7 +390,14 @@ func (s *Server) list() []Shell {
 	defer s.mu.Unlock()
 	out := make([]Shell, 0, len(s.shells))
 	for _, sh := range s.shells {
-		out = append(out, Shell{ID: sh.id, Exited: sh.exited, Code: sh.code, End: sh.buf.end()})
+		one := Shell{ID: sh.id, Exited: sh.exited, Code: sh.code, End: sh.buf.end()}
+		if !sh.exited {
+			one.Pid = sh.sess.Pid()
+			if busy, err := sh.sess.Busy(); err == nil {
+				one.Busy = &busy
+			}
+		}
+		out = append(out, one)
 	}
 	return out
 }

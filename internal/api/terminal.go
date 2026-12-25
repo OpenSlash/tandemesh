@@ -335,10 +335,11 @@ func (s *Server) agentdTerminals(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
 		return
 	}
-	if items == nil {
-		items = []*domain.TerminalSession{}
+	leases := make([]terminalLease, 0, len(items))
+	for _, t := range items {
+		leases = append(leases, leaseTerminal(t))
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+	writeJSON(w, http.StatusOK, map[string]any{"items": leases})
 }
 
 func (s *Server) agentdTerminalInput(w http.ResponseWriter, r *http.Request) {
@@ -393,6 +394,8 @@ func (s *Server) agentdTerminalOutput(w http.ResponseWriter, r *http.Request) {
 type agentdTerminalStateRequest struct {
 	Status   string `json:"status"`
 	ExitCode *int   `json:"exitCode"`
+	// Starts is the lease's; an agentd that did not get one leaves it out.
+	Starts *int `json:"starts"`
 }
 
 func (s *Server) agentdTerminalState(w http.ResponseWriter, r *http.Request) {
@@ -404,6 +407,14 @@ func (s *Server) agentdTerminalState(w http.ResponseWriter, r *http.Request) {
 	status := strings.TrimSpace(req.Status)
 	if status == "" {
 		status = "running"
+	}
+	if req.Starts != nil {
+		t, err := s.store.GetTerminalSession(r.Context(), chi.URLParam(r, "id"))
+		if err == nil && t != nil && t.Starts != *req.Starts {
+			// The shell before it was reopened, heard of late.
+			writeJSON(w, http.StatusOK, map[string]string{"status": t.Status})
+			return
+		}
 	}
 	if err := s.store.SetTerminalStatus(r.Context(), chi.URLParam(r, "id"), status, req.ExitCode); err != nil {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
