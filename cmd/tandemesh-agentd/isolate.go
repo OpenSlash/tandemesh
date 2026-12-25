@@ -49,7 +49,9 @@ func raiseWalls(ctx context.Context, isolation *domain.Isolation, repo bool, dir
 	if err != nil {
 		return nil, err
 	}
-	open := mgr.CopyOut
+	open := func(ctx context.Context, dir string) (*workspace.Box, error) {
+		return mgr.CopyOut(ctx, dir, isolation.Guest)
+	}
 	if !repo {
 		open = func(_ context.Context, dir string) (*workspace.Box, error) { return mgr.BoxFor(dir) }
 	}

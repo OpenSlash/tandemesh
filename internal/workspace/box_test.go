@@ -30,7 +30,7 @@ func boxed(t *testing.T) (*Manager, string, *Box) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := m.CopyOut(context.Background(), ws.Dir)
+	b, err := m.CopyOut(context.Background(), ws.Dir, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +70,7 @@ func TestBoxIsKeptUntilTheWorktreeChanges(t *testing.T) {
 	if err := m.CopyBack(context.Background(), b, inBox(b)); err != nil {
 		t.Fatal(err)
 	}
-	again, err := m.CopyOut(context.Background(), dir)
+	again, err := m.CopyOut(context.Background(), dir, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +79,7 @@ func TestBoxIsKeptUntilTheWorktreeChanges(t *testing.T) {
 	}
 	// What the user commits here reaches the next run, uncommitted work too.
 	sh(t, dir, "git add -A && git commit -qm shipped && echo more >> made.txt")
-	again, err = m.CopyOut(context.Background(), dir)
+	again, err = m.CopyOut(context.Background(), dir, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +118,7 @@ func TestBoxDoesNotOverwriteWorkDoneWhilePacking(t *testing.T) {
 func TestBoxDoesNotOverwriteIgnoredFiles(t *testing.T) {
 	m, dir, _ := boxed(t)
 	sh(t, dir, "echo .env > .gitignore && git add . && git commit -qm ignore && echo user > .env")
-	b, err := m.CopyOut(context.Background(), dir)
+	b, err := m.CopyOut(context.Background(), dir, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -148,7 +148,7 @@ func TestInterruptedWorkIsKept(t *testing.T) {
 	m, dir, b := boxed(t)
 	sh(t, b.Work, "echo agent > f.txt")
 	sh(t, dir, "echo user > other.txt")
-	again, err := m.CopyOut(context.Background(), dir)
+	again, err := m.CopyOut(context.Background(), dir, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -159,14 +159,14 @@ func TestInterruptedWorkIsKept(t *testing.T) {
 
 func TestReusedCopySaysWhatIsPending(t *testing.T) {
 	m, dir, _ := boxed(t)
-	again, err := m.CopyOut(context.Background(), dir)
+	again, err := m.CopyOut(context.Background(), dir, false)
 	if err != nil || !again.Pending {
 		t.Fatalf("interrupted: pending %v, %v", again.Pending, err)
 	}
 	if err := again.Idle(); err != nil {
 		t.Fatal(err)
 	}
-	if again, err = m.CopyOut(context.Background(), dir); err != nil || again.Pending {
+	if again, err = m.CopyOut(context.Background(), dir, false); err != nil || again.Pending {
 		t.Fatalf("idle: pending %v, %v", again.Pending, err)
 	}
 }
@@ -278,7 +278,7 @@ func TestNewCopyIsMadeOutOfReach(t *testing.T) {
 	}
 	m.Git = git
 	sh(t, dir, "echo changed > x.txt")
-	again, err := m.CopyOut(context.Background(), dir)
+	again, err := m.CopyOut(context.Background(), dir, false)
 	if err != nil || again.Copy == b.Copy {
 		t.Fatalf("not copied again: %v", err)
 	}
@@ -287,5 +287,34 @@ func TestNewCopyIsMadeOutOfReach(t *testing.T) {
 	}
 	if _, err := os.Stat(mark); err == nil {
 		t.Fatal("git ran in the agent's folder")
+	}
+}
+
+func TestCopySaysWhoCommits(t *testing.T) {
+	for name, c := range map[string]struct {
+		user, guest bool
+		want        string
+	}{
+		"the user":             {true, false, "T <t@e.st>"},
+		"a guest":              {true, true, "Tandemesh <tandemesh@localhost>"},
+		"a user git knows not": {false, false, "Tandemesh <tandemesh@localhost>"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			// Nothing of this computer's own settings.
+			t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+			t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+			m, dir := New(t.TempDir(), "", time.Hour, nil), t.TempDir()
+			sh(t, dir, "git init -q -b main . && git commit -q --allow-empty -m start")
+			if c.user {
+				sh(t, dir, "git config user.name T && git config user.email t@e.st")
+			}
+			b, err := m.CopyOut(context.Background(), dir, c.guest)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := sh(t, b.Work, `echo "$(git config user.name) <$(git config user.email)>"`); got != c.want {
+				t.Fatalf("commits as %q", got)
+			}
+		})
 	}
 }

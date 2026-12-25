@@ -245,7 +245,7 @@ work on tasks, or talk with an agent about a task, and stop the agents they star
   personal [subscription](security.md#model-accounts-and-subscriptions) is never used for guests.
 - Their agents are always [isolated](#isolating-tasks-experimental), even when the workspace does not isolate
   your own. They do not get your personal instructions, skills or the agent's environment
-  variables.
+  variables, and commit as `Tandemesh`, not under your name.
 - The task needs a repository. One agent works for a guest at a time, with up to 20 runs and 100
   chat messages in 24 hours.
 - **Chat** opens a conversation in a new worktree of the task's repository, never in your own

@@ -102,8 +102,9 @@ func (m *Manager) BoxFor(dir string) (*Box, error) {
 }
 
 // CopyOut returns a box with a copy of worktree. The copy is kept while the
-// worktree stays as the last run left it, with whatever that run installed.
-func (m *Manager) CopyOut(ctx context.Context, worktree string) (*Box, error) {
+// worktree stays as the last run left it, with whatever that run installed. A
+// guest's does not say who the user is.
+func (m *Manager) CopyOut(ctx context.Context, worktree string, guest bool) (*Box, error) {
 	worktree, err := filepath.EvalSymlinks(worktree)
 	if err != nil {
 		return nil, err
@@ -154,7 +155,14 @@ func (m *Manager) CopyOut(ctx context.Context, worktree string) (*Box, error) {
 	}
 	// The user's own settings are out of reach inside. Without theirs for line
 	// ends, git there would take every file for changed.
-	for _, key := range []string{"user.name", "user.email", "core.autocrlf", "core.eol"} {
+	name, _ := m.out(ctx, worktree, "config", "user.name") // fails where it is not set
+	email, _ := m.out(ctx, worktree, "config", "user.email")
+	if guest || name == "" || email == "" {
+		// Without any, an agent makes one up.
+		name, email = "Tandemesh", "tandemesh@localhost"
+	}
+	steps = append(steps, []string{"config", "user.name", name}, []string{"config", "user.email", email})
+	for _, key := range []string{"core.autocrlf", "core.eol"} {
 		if value, err := m.out(ctx, worktree, "config", key); err == nil && value != "" {
 			steps = append(steps, []string{"config", key, value})
 		}
