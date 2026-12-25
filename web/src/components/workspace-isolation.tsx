@@ -9,6 +9,9 @@ import { Dialog, DialogContent } from './ui/dialog'
 import { Switch } from './ui/switch'
 import { Textarea } from './ui/textarea'
 
+/** The agents a sandbox takes so far. */
+const isolable: Record<string, string> = { codex: 'Codex', claude: 'Claude Code' }
+
 const sites = (text: string) => text.split(/[\s,]+/).filter(Boolean)
 
 /** Runs the workspace's agents inside a sandbox, and says where that works. */
@@ -30,17 +33,18 @@ export function WorkspaceIsolation({ workspace }: { workspace: Workspace }) {
   })
   const changed = sites(text).join('\n') !== saved
 
-  const machineList = (machines?.items ?? []).map((machine) => {
-    const codex = machine.runtimeDetails?.find((runtime) => runtime.id === 'codex' && runtime.status === 'ready')
-    const state = !codex
-      ? t('isolation.noCodex')
-      : codex.canIsolate === undefined
-        ? t('isolation.tooOld')
-        : codex.canIsolate
-          ? t('isolation.ready')
-          : codex.isolationError
-    return { id: machine.id, name: machine.name, ready: Boolean(codex?.canIsolate), state }
-  })
+  const machineList = (machines?.items ?? []).map((machine) => ({
+    id: machine.id,
+    name: machine.name,
+    agents: (machine.runtimeDetails ?? [])
+      .filter((runtime) => runtime.id in isolable && runtime.status === 'ready')
+      .map((runtime) => ({
+        id: runtime.id,
+        name: isolable[runtime.id],
+        ready: Boolean(runtime.canIsolate),
+        state: runtime.canIsolate ? t('isolation.ready') : (runtime.isolationError ?? t('isolation.tooOld')),
+      })),
+  }))
   const readiness = machineList.length > 0 && (
     <div>
       <p className="text-sm text-muted">{t('isolation.machines')}</p>
@@ -48,7 +52,12 @@ export function WorkspaceIsolation({ workspace }: { workspace: Workspace }) {
         {machineList.map((machine) => (
           <li key={machine.id}>
             <span className="font-medium">{machine.name}</span>{' '}
-            <span className={machine.ready ? 'text-ok' : 'text-muted'}>{machine.state}</span>
+            {machine.agents.length === 0 && <span className="text-muted">{t('isolation.noAgent')}</span>}
+            {machine.agents.map((agent) => (
+              <span key={agent.id} className="ml-3 block">
+                {agent.name}: <span className={agent.ready ? 'text-ok' : 'text-muted'}>{agent.state}</span>
+              </span>
+            ))}
           </li>
         ))}
       </ul>
