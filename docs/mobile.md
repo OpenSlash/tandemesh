@@ -168,6 +168,14 @@ It includes other people's edits in the same folder and does not follow `cd`
 in a shell. Untracked files show names only. If a preview is partial, check
 Git on the execution machine for the full result.
 
+### Preview a dev server
+
+Tap the globe in a Direct chat, **Preview** in a terminal's menu, or **Preview** below the message
+box of a workspace chat. Pick a port that a program started in the session's folder listens on, or
+type one, and the page opens inside the app. It stays there rather than in a browser because the
+built-in Tailscale connection stops when you leave the app. Links to other sites open in your
+browser. See [Preview a dev server](machines.md#preview-a-dev-server) for what an address needs.
+
 ### Keep the screen on
 
 Choose **Settings → Keep screen on**. The default follows the system timer. You can

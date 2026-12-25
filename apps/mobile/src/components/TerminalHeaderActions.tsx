@@ -1,6 +1,6 @@
 import { ActivityIndicator, View } from 'react-native'
 import {
-  AArrowDown, AArrowUp, Coffee, Command, Copy, GitCompare, Hand, PanelLeft, Power, RefreshCw, RotateCcw, Search,
+  AArrowDown, AArrowUp, Coffee, Command, Copy, GitCompare, Globe, Hand, PanelLeft, Power, RefreshCw, RotateCcw, Search,
 } from 'lucide-react-native'
 import { Icon } from './ui/icon'
 import type { TerminalHeaderState, TerminalMenuItem, TerminalPrimary } from '../lib/TerminalHeader'
@@ -8,7 +8,7 @@ import { useTheme } from '../lib/theme'
 import { ToolButton } from './TerminalKeys'
 
 export const MENU_ICONS: Record<TerminalMenuItem['icon'], typeof Search> = {
-  search: Search, copy: Copy, changes: GitCompare, zoomIn: AArrowUp, zoomOut: AArrowDown, awake: Coffee, sidebar: PanelLeft, close: Power,
+  search: Search, copy: Copy, changes: GitCompare, preview: Globe, zoomIn: AArrowUp, zoomOut: AArrowDown, awake: Coffee, sidebar: PanelLeft, close: Power,
 }
 const PRIMARY_ICONS: Record<TerminalPrimary['kind'], typeof Search> = { take: Hand, release: Hand, reopen: RotateCcw, reconnect: RefreshCw }
 

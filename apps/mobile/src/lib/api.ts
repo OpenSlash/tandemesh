@@ -479,6 +479,17 @@ function apiErrorMessage(raw: string, status: number): { message: string; code: 
 
 export type ChangesSource = 'conversations' | 'terminal-sessions'
 
+/** What a preview is opened from; its machine and folder are the session's. */
+export type PreviewSource = ChangesSource | 'sessions'
+
+/** A TCP port a program on a machine listens on. */
+export interface LocalPort {
+  port: number
+  process?: string
+  /** The program was started in the session's folder. */
+  here?: boolean
+}
+
 export interface FolderChanges {
   cwd: string
   repository: boolean
@@ -840,6 +851,18 @@ export class TandemeshClient {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ pid }),
       },
+    )
+  }
+
+  localPorts(source: PreviewSource, id: string) {
+    return this.request<{ items: LocalPort[] }>(`/api/v1/${source}/${encodeURIComponent(id)}/ports`, undefined, 18000)
+  }
+
+  openPreview(source: PreviewSource, id: string, port: number, path: string) {
+    return this.request<{ id: string; port: number; listenPort: number; path: string }>(
+      `/api/v1/${source}/${encodeURIComponent(id)}/previews`,
+      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ port, path: path.split('#')[0] }) },
+      18000,
     )
   }
 

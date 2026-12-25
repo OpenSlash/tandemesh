@@ -2,6 +2,7 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { LiveSessionPanel } from '../src/components/LiveSessionPanel'
 import { buttons } from '../test/buttons'
 
+jest.mock('react-native-webview', () => ({ WebView: 'WebView' }))
 jest.mock('../src/lib/api', () => ({
   TandemeshClient: class {
     async conversation() { return { messages: [] } }
@@ -23,7 +24,7 @@ jest.mock('../src/components/ui/button', () => ({ Button: 'Button' }))
 jest.mock('../src/components/HostIcons', () => ({ StatusDot: 'StatusDot' }))
 jest.mock('../src/components/chat/LiveThread', () => ({ LiveThread: 'LiveThread' }))
 jest.mock('../src/components/chat/ChatComposer', () => ({ ChatComposer: ({ toolbar }: { toolbar: React.ReactNode }) => toolbar, ComposerChip: 'Chip' }))
-jest.mock('lucide-react-native', () => ({ Check: 'Check', Info: 'Info', X: 'X' }))
+jest.mock('lucide-react-native', () => ({ Check: 'Check', Globe: 'Globe', Info: 'Info', X: 'X' }))
 
 test('applies only agent-confirmed values and closes the picker on control loss', () => {
   jest.useFakeTimers()

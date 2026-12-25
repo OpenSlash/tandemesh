@@ -19,6 +19,7 @@ import { useTheme } from '../lib/theme'
 import { KeyboardSpace } from './KeyboardSpace'
 import { field } from './ui/input'
 import { TerminalText } from './TerminalText'
+import { DevPreview } from './DevPreview'
 import { DirectChanges } from './DirectChanges'
 import { Button } from './ui/button'
 import { Text } from './ui/text'
@@ -46,6 +47,7 @@ export function TerminalPanel({ initial, focused, created, sidebar, keyInset = 0
   const [matches, setMatches] = useState('')
   const [exact, setExact] = useState(false)
   const [changesOpen, setChangesOpen] = useState(false)
+  const [previewOpen, setPreviewOpen] = useState(false)
   const { colors, isDark } = useTheme()
   // Whether the system keyboard is up, so its button can bring it up or put it away.
   const [keyboardShown, setKeyboardShown] = useState(() => Keyboard.isVisible())
@@ -191,6 +193,7 @@ export function TerminalPanel({ initial, focused, created, sidebar, keyInset = 0
     { key: 'search', label: t('flow.search'), symbol: 'magnifyingglass', icon: 'search', disabled: !ready },
     { key: 'copy', label: t('terminal.copy'), symbol: 'doc.on.doc', icon: 'copy', disabled: !ready },
     { key: 'changes', label: t('directGit.title'), symbol: 'arrow.triangle.branch', icon: 'changes' },
+    { key: 'preview', label: t('preview.title'), symbol: 'globe', icon: 'preview' },
     { key: 'zoomIn', label: t('terminal.zoomIn'), symbol: 'textformat.size.larger', icon: 'zoomIn', keepOpen: true },
     { key: 'zoomOut', label: t('terminal.zoomOut'), symbol: 'textformat.size.smaller', icon: 'zoomOut', keepOpen: true },
     ...(owns && awake.toggle ? [{ key: 'awake', label: t('terminal.awakeOn'), symbol: 'cup.and.saucer', icon: 'awake' as const, checked: awake.enabled }] : []),
@@ -258,6 +261,9 @@ export function TerminalPanel({ initial, focused, created, sidebar, keyInset = 0
     else if (key === 'changes') {
       deliver({ type: 'blur' })
       setChangesOpen(true)
+    } else if (key === 'preview') {
+      deliver({ type: 'blur' })
+      setPreviewOpen(true)
     } else if (key === 'awake') awake.toggle?.()
     else if (key === 'sidebar') sidebar?.toggle()
     else if (key === 'close') {
@@ -386,6 +392,7 @@ export function TerminalPanel({ initial, focused, created, sidebar, keyInset = 0
             }} />
           </KeyGroup>
       </View>}
+      {previewOpen && <DevPreview key={`preview-${session.id}`} source="terminal-sessions" id={session.id} onClose={() => setPreviewOpen(false)} />}
       {changesOpen && <DirectChanges key={session.id} source="terminal-sessions" id={session.id} onClose={() => setChangesOpen(false)} />}
       {editor && <TerminalText initial={editor.text} onDismiss={() => setEditor(undefined)}
         onPaste={editor.lease ? (text) => {
