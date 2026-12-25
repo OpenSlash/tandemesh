@@ -5,7 +5,7 @@ import { useI18n } from '../lib/i18n'
 import { useWorkspace } from '../lib/WorkspaceContext'
 import { font } from '../lib/font'
 import { useTheme, type ThemeColors } from '../lib/theme'
-import { Dialog } from './Dialog'
+import { Dialog } from './ui/dialog'
 import { Option } from './ui/option'
 
 /**

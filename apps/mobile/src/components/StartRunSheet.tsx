@@ -9,8 +9,8 @@ import { font } from '../lib/font'
 import { useTheme, type ThemeColors } from '../lib/theme'
 import { Button } from './ui/button'
 import { Text } from './ui/text'
-import { Dialog } from './Dialog'
-import { Picker } from './Picker'
+import { Dialog } from './ui/dialog'
+import { Picker } from './ui/select'
 import { TextField } from './ui/text-field'
 
 interface Props {

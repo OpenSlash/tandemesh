@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
 import { Badge } from '../components/ui/badge'
-import { Dialog } from '../components/Dialog'
+import { Dialog } from '../components/ui/dialog'
 import { Option } from '../components/ui/option'
 import { font } from '../lib/font'
 import { useTheme, type ThemeColors } from '../lib/theme'

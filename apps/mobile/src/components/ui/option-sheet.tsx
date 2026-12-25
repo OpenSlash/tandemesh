@@ -1,28 +1,26 @@
-import { useMemo } from 'react'
-import { StyleSheet, Text, View } from 'react-native'
-import { font } from '../lib/font'
-import { useTheme, type ThemeColors } from '../lib/theme'
-import { Dialog } from './Dialog'
-import { Option } from './ui/option'
+import { View } from 'react-native'
+import { Dialog } from './dialog'
+import { Option } from './option'
+import { Text } from './text'
 
 export type SheetOption = { key: string; label: string; disabled?: boolean; selected?: boolean }
 export type SheetGroup = { label?: string; options: SheetOption[] }
 
-/** A choice from a short list, the phone's stand-in for the web's select. */
+/** A choice from a short list, for a place without a field to open a select from. */
 export function OptionSheet({ title, groups, onPick, onClose }: {
   title: string
   groups: SheetGroup[]
   onPick: (key: string) => void
   onClose: () => void
 }) {
-  const { colors } = useTheme()
-  const styles = useMemo(() => makeStyles(colors), [colors])
   return (
     <Dialog title={title} onClose={onClose} flush>
       {groups.map((group, index) =>
         group.options.length === 0 ? null : (
           <View key={group.label ?? index}>
-            {group.label ? <Text style={styles.group}>{group.label}</Text> : null}
+            {group.label ? (
+              <Text className="px-4 pb-1 pt-3 text-xs font-semibold uppercase tracking-[0.6px] text-muted">{group.label}</Text>
+            ) : null}
             {group.options.map(({ key, label, disabled, selected }) => (
               <Option key={key} label={label} disabled={disabled} selected={Boolean(selected)} onPress={() => onPick(key)} />
             ))}
@@ -32,8 +30,3 @@ export function OptionSheet({ title, groups, onPick, onClose }: {
     </Dialog>
   )
 }
-
-const makeStyles = (c: ThemeColors) =>
-  StyleSheet.create({
-    group: { color: c.muted, fontSize: font.xs, fontWeight: '600', letterSpacing: 0.6, textTransform: 'uppercase', paddingHorizontal: 16, paddingTop: 12, paddingBottom: 4 },
-  })

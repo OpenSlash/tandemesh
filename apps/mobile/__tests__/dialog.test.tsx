@@ -1,6 +1,6 @@
 import { Text } from 'react-native'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { Dialog } from '../src/components/Dialog'
+import { Dialog } from '../src/components/ui/dialog'
 import { Checkbox } from '../src/components/ui/checkbox'
 import { Option } from '../src/components/ui/option'
 import { Segmented } from '../src/components/ui/segmented'
