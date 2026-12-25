@@ -1,8 +1,8 @@
 import { type ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { ChevronLeft } from 'lucide-react-native'
+import { Icon } from './ui/icon'
 import { useI18n } from '../lib/i18n'
-import { useTheme } from '../lib/theme'
 
 /**
  * The top of a pushed page on HarmonyOS, which has no native stack: a back chevron and
@@ -11,7 +11,6 @@ import { useTheme } from '../lib/theme'
 /** topInset: the status bar above, which the bar's colour fills as the native header's does. */
 export function StackHeader({ title, onBack, topInset = 0, right }: { title: string; onBack: () => void; topInset?: number; right?: ReactNode }) {
   const { t } = useI18n()
-  const { colors } = useTheme()
   return (
     <View className="justify-center border-b-hairline border-b-line bg-panel" style={{ height: BAR_HEIGHT + topInset, paddingTop: topInset }}>
       <Text className="px-14 text-fg text-[17px] font-semibold text-center" numberOfLines={1}>
@@ -19,7 +18,7 @@ export function StackHeader({ title, onBack, topInset = 0, right }: { title: str
       </Text>
       <Pressable accessibilityRole="button" accessibilityLabel={t('common.back')} hitSlop={8} className="absolute left-2 top-0 bottom-0 justify-center" style={{ top: topInset }} onPress={onBack}>
         <View className="items-center justify-center rounded-[20px] w-10 h-10 bg-panel" style={ROUND_SHADOW}>
-          <ChevronLeft size={24} color={colors.fg} strokeWidth={2} />
+          <Icon as={ChevronLeft} size={24} strokeWidth={2} className="text-fg" />
         </View>
       </Pressable>
       {right ? <View className="absolute right-2 top-0 bottom-0 justify-center" style={{ top: topInset }}>{right}</View> : null}

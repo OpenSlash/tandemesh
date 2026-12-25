@@ -5,6 +5,7 @@ import { useTheme } from '../lib/theme'
 import { TandemeshClient, type Conversation, type DirectTransport, type DirectoryListing, type HistoryEntry, type LiveHost, type Machine, type RuntimeCatalogEntry, type TerminalSession, type WorkState } from '../lib/api'
 import { directRuntimes, directSelection, matchingHistory } from '../lib/direct'
 import { ChevronRight, CornerLeftUp, Folder, SquareTerminal, Plus, RotateCcw } from 'lucide-react-native'
+import { Icon } from '../components/ui/icon'
 import { SwipeRow } from '../components/SwipeRow'
 import { useSession } from '../lib/SessionContext'
 import { useWorkspace } from '../lib/WorkspaceContext'
@@ -360,7 +361,7 @@ export function DirectScreen() {
       <TopBar
         actions={
           <Button variant="ghost" size="icon" accessibilityLabel={t('live.newTitle')} onPress={() => openCreate('conversation')}>
-            <Plus size={21} color={colors.fgSoft} strokeWidth={1.8} />
+            <Icon as={Plus} size={21} strokeWidth={1.8} className="text-fg-soft" />
           </Button>
         }
       >
@@ -462,9 +463,9 @@ export function DirectScreen() {
                           openingId === conversation.id ? (
                             <ActivityIndicator color={colors.muted} size="small" />
                           ) : recoverable ? (
-                            <RotateCcw color={colors.warn} size={15} />
+                            <Icon as={RotateCcw} size={15} className="text-warn" />
                           ) : (
-                            <ChevronRight color={colors.faint} size={15} />
+                            <Icon as={ChevronRight} size={15} className="text-dim" />
                           )
                         }
                       />
@@ -481,7 +482,7 @@ export function DirectScreen() {
                       <Row
                         title={terminalTitle || t('terminal.shell')}
                         onPress={() => openTerminal(terminal)}
-                        leading={<SquareTerminal size={16} color={colors.fgSoft} strokeWidth={1.8} />}
+                        leading={<Icon as={SquareTerminal} size={16} strokeWidth={1.8} className="text-fg-soft" />}
                         meta={
                           <>
                             <StatusDot tone={terminalTone(state)} />
@@ -490,7 +491,7 @@ export function DirectScreen() {
                             </MetaText>
                           </>
                         }
-                        trailing={<ChevronRight color={colors.faint} size={15} />}
+                        trailing={<Icon as={ChevronRight} size={15} className="text-dim" />}
                       />
                     </SwipeRow>
                   )
@@ -575,7 +576,7 @@ export function DirectScreen() {
                         )}
                         onPress={() => folder?.parent && void openFolder(folder.parent)}
                       >
-                        <CornerLeftUp size={15} color={colors.fgSoft} strokeWidth={1.8} />
+                        <Icon as={CornerLeftUp} size={15} strokeWidth={1.8} className="text-fg-soft" />
                       </Pressable>
                       <Text className="flex-1 text-fg text-sm" numberOfLines={1} ellipsizeMode="head">
                         {folder?.path || t('live.selectFolder')}
@@ -612,12 +613,12 @@ export function DirectScreen() {
                         setFolderOpen(false)
                       }}
                     >
-                      <Folder size={15} color={colors.muted} strokeWidth={1.8} />
+                      <Icon as={Folder} size={15} strokeWidth={1.8} className="text-muted" />
                       <Text className="shrink text-fg text-base" numberOfLines={1}>{entry.name}</Text>
                       {!folder?.path && entry.path !== entry.name ? (
                         <Text className="flex-1 text-muted text-xs text-right" numberOfLines={1} ellipsizeMode="head">{entry.path}</Text>
                       ) : null}
-                      <View className="ml-auto"><ChevronRight size={14} color={colors.faint} /></View>
+                      <View className="ml-auto"><Icon as={ChevronRight} size={14} className="text-dim" /></View>
                     </Pressable>
                   ))}
                   {!folderLoading && folder?.path && folder.entries.length === 0 ? (
@@ -677,7 +678,7 @@ export function DirectScreen() {
                   value={terminalCLI}
                   label={t('live.terminalProgram')}
                   options={[
-                    { value: '', label: t('terminal.shell'), icon: <SquareTerminal size={15} color={colors.fg} strokeWidth={1.8} /> },
+                    { value: '', label: t('terminal.shell'), icon: <Icon as={SquareTerminal} size={15} strokeWidth={1.8} className="text-fg" /> },
                     ...programs.map(({ id, name, shell }) => ({
                       value: id, label: name, hint: shell,
                       icon: <RuntimeIcon registryId={runtimeRegistry.get(id)} name={name || id} size={15} />,
@@ -689,7 +690,7 @@ export function DirectScreen() {
             ) : null}
             <Pressable className={cn(field, 'flex-row items-center gap-2', !selectedMachine && 'opacity-50')} disabled={!selectedMachine}
               onPress={() => void openFolder(cwd)}>
-              <Folder size={14} color={colors.muted} strokeWidth={1.8} />
+              <Icon as={Folder} size={14} strokeWidth={1.8} className="text-muted" />
               <Text className={cn('shrink text-fg text-base', !cwd && 'text-muted')} numberOfLines={1}>
                 {cwd || t('live.chooseFolder')}
               </Text>
@@ -703,7 +704,7 @@ export function DirectScreen() {
                     disabled={!cwd.trim()}
                     onPress={() => setHistoryOpen(true)}
                   >
-                    <RotateCcw size={14} color={colors.muted} strokeWidth={1.8} />
+                    <Icon as={RotateCcw} size={14} strokeWidth={1.8} className="text-muted" />
                     <View className="flex-1">
                       <Text className="text-fg text-base">{t('live.resumeHistory')}</Text>
                       <Text className="mt-0.5 text-muted text-xs" numberOfLines={1}>

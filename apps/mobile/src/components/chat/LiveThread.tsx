@@ -3,10 +3,10 @@ import { useCallback, useMemo, useRef, useState, type ReactElement, type ReactNo
 import { FlatList, Pressable, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native'
 import { AssistantRuntimeProvider, ThreadPrimitive, useAuiState, useExternalStoreRuntime } from '@assistant-ui/react-native'
 import { ArrowDown, ChevronDown, ChevronRight, ShieldQuestion } from 'lucide-react-native'
+import { Icon } from '../ui/icon'
 import { readActivity } from '../../lib/directActivity'
 import { useI18n } from '../../lib/i18n'
 import { toThreadMessage, toTurns, type LiveMessage, type Turn } from '../../lib/liveTurns'
-import { useTheme } from '../../lib/theme'
 import { Button } from '../ui/button'
 import { Text } from '../ui/text'
 import { ChatMessage, ChatWorking, chatListStyle, type ChatItem } from './ChatMessage'
@@ -31,7 +31,6 @@ export function LiveThread({ messages, busy, empty, header, approval, onApproval
   onApproval: (approved: boolean) => void
 }) {
   const { t } = useI18n()
-  const { colors } = useTheme()
   const list = useRef<FlatList>(null)
   const [away, setAway] = useState(false)
   const before = useRef<Turn[]>([])
@@ -70,7 +69,7 @@ export function LiveThread({ messages, busy, empty, header, approval, onApproval
               'absolute bottom-2.5 self-center flex-row items-center rounded-full border border-line2 px-3.5 py-2 gap-1.5 bg-panel2',
               approval ? 'border-warn' : undefined,
             )} onPress={() => list.current?.scrollToEnd({ animated: true })}>
-            <ArrowDown color={approval ? colors.warn : colors.fg} size={13} />
+            <Icon as={ArrowDown} size={13} className={approval ? 'text-warn' : 'text-fg'} />
             <Text className={cn('text-fg text-sm', approval ? 'text-warn' : undefined)}>{t(approval ? 'live.permissionRequest' : 'live.jumpToLatest')}</Text>
           </Pressable>
         )}
@@ -113,7 +112,6 @@ function UserMessage() {
 /** Several tool calls in a row: how many, how many failed and the latest, and all of them once opened. */
 function Steps({ indices, children }: { indices: readonly number[]; children: ReactNode }) {
   const { t } = useI18n()
-  const { colors } = useTheme()
   const [open, setOpen] = useState(false)
   const parts = useAuiState(s => s.message.parts)
   if (indices.length < FOLD) return <View className="gap-1.5">{children}</View>
@@ -131,7 +129,7 @@ function Steps({ indices, children }: { indices: readonly number[]; children: Re
         <Text className="text-muted text-sm font-medium">{t('live.steps', { count: steps.length })}</Text>
         {failed > 0 && <Text className="text-err text-sm">{t('live.stepsFailed', { count: failed })}</Text>}
         <Text className="flex-1 font-mono text-sm text-muted" numberOfLines={1}>{steps[steps.length - 1].title}</Text>
-        <Chevron color={colors.muted} size={14} />
+        <Icon as={Chevron} size={14} className="text-muted" />
       </Pressable>
       {open && <View className="gap-1.5">{children}</View>}
     </View>
@@ -140,11 +138,10 @@ function Steps({ indices, children }: { indices: readonly number[]; children: Re
 
 function Approval({ text, onAnswer }: { text: string; onAnswer: (approved: boolean) => void }) {
   const { t } = useI18n()
-  const { colors } = useTheme()
   return (
     <View className="rounded-lg border px-3 py-2.5 gap-2.5 border-warn/40 bg-warn/[0.06]">
       <View className="flex-row items-start gap-2">
-        <ShieldQuestion color={colors.warn} size={16} />
+        <Icon as={ShieldQuestion} size={16} className="text-warn" />
         <Text selectable className="flex-1 text-fg text-base leading-[19px]">{text || t('live.permissionPrompt')}</Text>
       </View>
       <View className="flex-row gap-2">

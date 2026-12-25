@@ -1,9 +1,6 @@
 import { memo, useMemo, type ReactNode } from 'react'
-import { Linking, Platform, ScrollView, StyleSheet, Text, View } from 'react-native'
-import { font } from '../lib/font'
-import { useTheme, type ThemeColors } from '../lib/theme'
-
-export const MONO = Platform.select({ ios: 'Menlo', default: 'monospace' })
+import { Linking, ScrollView, Text, View } from 'react-native'
+import { cn } from '../lib/utils'
 
 type Block =
   | { kind: 'code'; text: string }
@@ -95,9 +92,10 @@ export function parseBlocks(source: string): Block[] {
   return blocks
 }
 
+const LINK = 'text-accent2 underline'
 const INLINE = /(`[^`\n]+`)|(\*\*[^*\n]+\*\*|__[^_\n]+__)|(~~[^~\n]+~~)|(\[[^\]\n]+\]\([^)\s]+\))|(\*[^*\s][^*\n]*\*|_[^_\s][^_\n]*_)|(https?:\/\/[^\s)]+)/
 
-function inline(text: string, styles: Styles, key = 'i'): ReactNode[] {
+function inline(text: string, key: string): ReactNode[] {
   const out: ReactNode[] = []
   let rest = text
   let n = 0
@@ -111,18 +109,18 @@ function inline(text: string, styles: Styles, key = 'i'): ReactNode[] {
     const token = match[0]
     const k = `${key}-${n++}`
     if (match[1]) {
-      out.push(<Text key={k} style={styles.inlineCode}>{token.slice(1, -1)}</Text>)
+      out.push(<Text key={k} className="bg-panel2 font-mono text-sm">{token.slice(1, -1)}</Text>)
     } else if (match[2]) {
-      out.push(<Text key={k} style={styles.bold}>{inline(token.slice(2, -2), styles, k)}</Text>)
+      out.push(<Text key={k} className="font-semibold">{inline(token.slice(2, -2), k)}</Text>)
     } else if (match[3]) {
-      out.push(<Text key={k} style={styles.strike}>{inline(token.slice(2, -2), styles, k)}</Text>)
+      out.push(<Text key={k} className="line-through">{inline(token.slice(2, -2), k)}</Text>)
     } else if (match[4]) {
       const [, label, url] = token.match(/^\[([^\]]+)\]\(([^)]+)\)$/) ?? []
-      out.push(<Text key={k} style={styles.link} onPress={() => void Linking.openURL(url)}>{inline(label, styles, k)}</Text>)
+      out.push(<Text key={k} className={LINK} onPress={() => void Linking.openURL(url)}>{inline(label, k)}</Text>)
     } else if (match[5]) {
-      out.push(<Text key={k} style={styles.italic}>{inline(token.slice(1, -1), styles, k)}</Text>)
+      out.push(<Text key={k} className="italic">{inline(token.slice(1, -1), k)}</Text>)
     } else {
-      out.push(<Text key={k} style={styles.link} onPress={() => void Linking.openURL(token)}>{token}</Text>)
+      out.push(<Text key={k} className={LINK} onPress={() => void Linking.openURL(token)}>{token}</Text>)
     }
     rest = rest.slice(match.index + token.length)
   }
@@ -130,55 +128,55 @@ function inline(text: string, styles: Styles, key = 'i'): ReactNode[] {
 }
 
 /** Renders an agent's Markdown reply with the app's theme. */
-export const Markdown = memo(function MarkdownView({ text, color }: { text: string; color?: string }) {
-  const { colors } = useTheme()
-  const styles = useMemo(() => makeStyles(colors, color ?? colors.fg), [colors, color])
+export const Markdown = memo(function MarkdownView({ text, muted = false }: { text: string; muted?: boolean }) {
+  const color = muted ? 'text-muted' : 'text-fg'
+  const body = cn('text-base leading-[21px]', color)
   const blocks = useMemo(() => parseBlocks(text), [text])
   return (
-    <View style={styles.root}>
+    <View className="gap-2">
       {blocks.map((block, index) => {
         const key = `b${index}`
         switch (block.kind) {
           case 'code':
             return (
-              <ScrollView key={key} horizontal style={styles.code} contentContainerStyle={styles.codeInner}>
-                <Text selectable style={styles.codeText}>{block.text}</Text>
+              <ScrollView key={key} horizontal className="rounded-md border-hairline border-line bg-panel2" contentContainerClassName="p-2.5">
+                <Text selectable className={cn('font-mono text-sm leading-[18px]', color)}>{block.text}</Text>
               </ScrollView>
             )
           case 'heading':
             return (
-              <Text key={key} selectable style={[styles.text, styles.heading, block.level <= 2 && styles.headingLarge]}>
-                {inline(block.text, styles, key)}
+              <Text key={key} selectable className={cn(body, 'mt-0.5 font-semibold', block.level <= 2 && 'text-lg leading-[23px]')}>
+                {inline(block.text, key)}
               </Text>
             )
           case 'quote':
             return (
-              <View key={key} style={styles.quote}>
-                <Text selectable style={[styles.text, styles.quoteText]}>{inline(block.text, styles, key)}</Text>
+              <View key={key} className="border-l-2 border-l-line2 pl-2.5">
+                <Text selectable className={cn(body, 'text-muted')}>{inline(block.text, key)}</Text>
               </View>
             )
           case 'list':
             return (
-              <View key={key} style={styles.list}>
+              <View key={key} className="gap-1">
                 {block.items.map((item, itemIndex) => (
-                  <View key={`${key}-${itemIndex}`} style={styles.item}>
-                    <Text style={[styles.text, styles.marker]}>{block.ordered ? `${itemIndex + 1}.` : '•'}</Text>
-                    <Text selectable style={[styles.text, styles.itemText]}>{inline(item, styles, `${key}-${itemIndex}`)}</Text>
+                  <View key={`${key}-${itemIndex}`} className="flex-row gap-1.5">
+                    <Text className={cn(body, 'min-w-3.5 text-muted')}>{block.ordered ? `${itemIndex + 1}.` : '•'}</Text>
+                    <Text selectable className={cn(body, 'flex-1')}>{inline(item, `${key}-${itemIndex}`)}</Text>
                   </View>
                 ))}
               </View>
             )
           case 'rule':
-            return <View key={key} style={styles.rule} />
+            return <View key={key} className="border-t-hairline border-t-line" />
           case 'table':
             return (
-              <ScrollView key={key} horizontal contentContainerStyle={styles.table}>
+              <ScrollView key={key} horizontal contentContainerClassName="rounded-md border-hairline border-line">
                 <View>
                   {block.rows.map((row, rowIndex) => (
-                    <View key={`${key}-${rowIndex}`} style={[styles.tableRow, rowIndex === 0 && styles.tableHead]}>
+                    <View key={`${key}-${rowIndex}`} className={cn('flex-row border-b-hairline border-b-line', rowIndex === 0 && 'bg-panel2')}>
                       {row.map((cell, cellIndex) => (
-                        <Text key={cellIndex} selectable style={[styles.text, styles.cell, rowIndex === 0 && styles.bold]}>
-                          {inline(cell, styles, `${key}-${rowIndex}-${cellIndex}`)}
+                        <Text key={cellIndex} selectable className={cn(body, 'min-w-20 max-w-[220px] px-2 py-[5px] leading-[19px]', rowIndex === 0 && 'font-semibold')}>
+                          {inline(cell, `${key}-${rowIndex}-${cellIndex}`)}
                         </Text>
                       ))}
                     </View>
@@ -188,8 +186,8 @@ export const Markdown = memo(function MarkdownView({ text, color }: { text: stri
             )
           default:
             return (
-              <Text key={key} selectable style={styles.text}>
-                {inline(block.text, styles, key)}
+              <Text key={key} selectable className={body}>
+                {inline(block.text, key)}
               </Text>
             )
         }
@@ -197,32 +195,3 @@ export const Markdown = memo(function MarkdownView({ text, color }: { text: stri
     </View>
   )
 })
-
-type Styles = ReturnType<typeof makeStyles>
-
-const makeStyles = (c: ThemeColors, fg: string) =>
-  StyleSheet.create({
-    root: { gap: 8 },
-    text: { color: fg, fontSize: font.base, lineHeight: 21 },
-    heading: { fontWeight: '600', marginTop: 2 },
-    headingLarge: { fontSize: font.lg, lineHeight: 23 },
-    bold: { fontWeight: '600' },
-    italic: { fontStyle: 'italic' },
-    strike: { textDecorationLine: 'line-through' },
-    link: { color: c.accent2, textDecorationLine: 'underline' },
-    inlineCode: { fontFamily: MONO, fontSize: font.sm, color: fg, backgroundColor: c.panel2 },
-    code: { borderRadius: 6, borderWidth: StyleSheet.hairlineWidth, borderColor: c.line, backgroundColor: c.panel2 },
-    codeInner: { padding: 10 },
-    codeText: { fontFamily: MONO, fontSize: font.sm, lineHeight: 18, color: fg },
-    quote: { borderLeftWidth: 2, borderLeftColor: c.line2, paddingLeft: 10 },
-    quoteText: { color: c.muted },
-    list: { gap: 4 },
-    item: { flexDirection: 'row', gap: 6 },
-    marker: { minWidth: 14, color: c.muted },
-    itemText: { flex: 1 },
-    rule: { height: StyleSheet.hairlineWidth, backgroundColor: c.line },
-    table: { borderWidth: StyleSheet.hairlineWidth, borderColor: c.line, borderRadius: 6 },
-    tableRow: { flexDirection: 'row', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.line },
-    tableHead: { backgroundColor: c.panel2 },
-    cell: { minWidth: 80, maxWidth: 220, paddingHorizontal: 8, paddingVertical: 5, fontSize: font.base, lineHeight: 19 },
-  })

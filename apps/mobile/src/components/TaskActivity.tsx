@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { ChevronDown, ChevronRight, FileDiff } from 'lucide-react-native'
+import { Icon } from './ui/icon'
 import { TandemeshClient, type ExternalComment, type Run, type TaskActivityItem } from '../lib/api'
 import { formatDate, formatTime, useI18n, type TranslationKey } from '../lib/i18n'
 import { useSession } from '../lib/SessionContext'
-import { useTheme } from '../lib/theme'
 import { Badge } from './ui/badge'
 import { Markdown } from './Markdown'
 import { StatusBadge, useStatusLabel } from './Status'
@@ -201,7 +201,6 @@ function RunEntry({ run, me, agentName, groupName, events, startOpen, startedBy,
   onOpenDiff: (id: string) => void
 }) {
   const { t } = useI18n()
-  const { colors } = useTheme()
   const { host, token } = useSession()
   const [client] = useState(() => new TandemeshClient(host, token))
   const [chosen, setChosen] = useState<boolean>()
@@ -235,7 +234,7 @@ function RunEntry({ run, me, agentName, groupName, events, startOpen, startedBy,
     <View className="px-3 py-2.5 border-b-hairline border-b-line">
       <View className="flex-row items-center gap-2">
         <Pressable className="flex-1 flex-row items-center min-w-0 gap-1.5" onPress={() => setChosen(!open)} accessibilityState={{ expanded: open }}>
-          <Chevron size={14} color={colors.muted} />
+          <Icon as={Chevron} size={14} className="text-muted" />
           <Text className="shrink text-fg text-base font-semibold" numberOfLines={1}>{agentName(run.agentId) || run.id}</Text>
           {run.variantLabel ? <Badge variant="accent">{run.variantLabel}</Badge> : null}
           <Text className="shrink text-dim text-xs">{dateTime(run.createdAt)}</Text>
@@ -246,7 +245,7 @@ function RunEntry({ run, me, agentName, groupName, events, startOpen, startedBy,
         {starter ? <Text className="shrink text-dim text-xs" numberOfLines={1}>{t('task.startedBy', { who: starter })}</Text> : null}
         {stat ? (
           <Pressable className="flex-row items-center gap-1" onPress={() => onOpenDiff(run.id)} accessibilityLabel={t('diff.view')}>
-            <FileDiff size={12} color={colors.muted} />
+            <Icon as={FileDiff} size={12} className="text-muted" />
             <Text className="text-muted text-xs">{t('diff.files', { count: stat.files })}</Text>
             <Text className="text-xs text-ok">+{stat.additions}</Text>
             <Text className="text-xs text-err">−{stat.deletions}</Text>
@@ -263,13 +262,13 @@ function RunEntry({ run, me, agentName, groupName, events, startOpen, startedBy,
           {tools.length > 0 || thoughts ? (
             <View>
               <Pressable className="flex-row items-center gap-1" onPress={() => setStepsOpen(!stepsOpen)} accessibilityState={{ expanded: stepsOpen }}>
-                {stepsOpen ? <ChevronDown size={12} color={colors.muted} /> : <ChevronRight size={12} color={colors.muted} />}
+                {stepsOpen ? <Icon as={ChevronDown} size={12} className="text-muted" /> : <Icon as={ChevronRight} size={12} className="text-muted" />}
                 <Text className="text-muted text-xs">{t('task.steps', { count: tools.length })}</Text>
               </Pressable>
               {stepsOpen ? (
                 <View className="mt-1 pl-4 gap-0.5">
                   {tools.map((b) => <Text key={b.seq} className="font-mono text-xs text-muted" numberOfLines={1}>{b.text}</Text>)}
-                  {thoughts ? <Markdown text={thoughts} color={colors.muted} /> : null}
+                  {thoughts ? <Markdown text={thoughts} muted /> : null}
                 </View>
               ) : null}
             </View>

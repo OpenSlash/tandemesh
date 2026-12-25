@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Alert, Platform, Pressable, ScrollView, Text, View } from 'react-native'
-import { Check, ChevronRight, Cpu, Gauge, Globe, Info, Languages, LayoutGrid, LogOut, Moon, Network, Sun } from 'lucide-react-native'
+import { Check, ChevronRight, Cpu, Gauge, Globe, Info, Languages, LayoutGrid, LogOut, Moon, Network, Sun, type LucideIcon } from 'lucide-react-native'
+import { Icon } from '../components/ui/icon'
 import { awakeModes, useAwakeSettings } from '../lib/KeepAwake'
 import { useConnection } from '../components/ConnectionGate'
 import { HostList } from '../components/HostList'
@@ -42,7 +43,7 @@ export function SettingsScreen() {
   const { host } = useConnection()
   const { workspace } = useWorkspace()
   const { t, lang } = useI18n()
-  const { colors, mode } = useTheme()
+  const { mode } = useTheme()
   const awake = useAwakeSettings()
   const router = useRouter()
   const [tailnet, setTailnet] = useState<TailnetStatus | null>(null)
@@ -52,7 +53,7 @@ export function SettingsScreen() {
   }, [])
 
   const open = (section: SettingsSection) => router.navigate('SettingsSection', { section })
-  const icon = (Icon: typeof Globe) => <Icon size={17} color={colors.fgSoft} strokeWidth={1.8} />
+  const icon = (as: LucideIcon) => <Icon as={as} size={17} strokeWidth={1.8} className="text-fg-soft" />
 
   const confirmSignOut = () => {
     Alert.alert(t('settings.unpairTitle'), t('settings.unpairBody'), [
@@ -88,7 +89,7 @@ export function SettingsScreen() {
       <MenuRow icon={icon(Info)} label={t('settings.version')} value={`${APP_VERSION} · ${Platform.OS}`} />
 
       <View className="h-6" />
-      <MenuRow icon={<LogOut size={17} color={colors.err} strokeWidth={1.8} />} label={t('settings.unpair')} danger onPress={confirmSignOut} />
+      <MenuRow icon={<Icon as={LogOut} size={17} strokeWidth={1.8} className="text-err" />} label={t('settings.unpair')} danger onPress={confirmSignOut} />
     </ScrollView>
   )
 }
@@ -143,7 +144,6 @@ interface MenuRowProps {
 }
 
 function MenuRow({ label, icon, value, checked, danger, onPress }: MenuRowProps) {
-  const { colors } = useTheme()
   // Rows that open a page show a chevron; rows that pick a value show a check.
   const opensPage = onPress && checked === undefined && !danger
   return (
@@ -151,8 +151,8 @@ function MenuRow({ label, icon, value, checked, danger, onPress }: MenuRowProps)
       {icon ? <View className="items-center w-5">{icon}</View> : null}
       <Text className={cn('flex-1 text-fg text-base', danger && 'text-err')} numberOfLines={1}>{label}</Text>
       {value ? <Text className="shrink max-w-[50%] text-muted text-base" numberOfLines={1}>{value}</Text> : null}
-      {checked ? <Check size={17} color={colors.fg} /> : null}
-      {opensPage ? <ChevronRight size={16} color={colors.faint} /> : null}
+      {checked ? <Icon as={Check} size={17} className="text-fg" /> : null}
+      {opensPage ? <Icon as={ChevronRight} size={16} className="text-dim" /> : null}
     </Pressable>
   )
 }

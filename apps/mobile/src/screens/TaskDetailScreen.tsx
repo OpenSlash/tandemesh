@@ -11,6 +11,7 @@ import {
   type TaskNote,
   type TaskPullRequest,
 } from '../lib/api'
+import { Icon } from '../components/ui/icon'
 import { useRouter } from '../lib/RouterContext'
 import { useTheme } from '../lib/theme'
 import { useSession } from '../lib/SessionContext'
@@ -186,12 +187,12 @@ export function TaskDetailScreen() {
         </Text>
         <Pressable className="flex-row items-center gap-[3px]" onPress={() => setChoosingStatus(true)} disabled={saving} accessibilityLabel={t('common.status')}>
           <TaskStatusBadge status={task.status} />
-          {saving ? <ActivityIndicator size="small" color={colors.muted} /> : <ChevronDown size={13} color={colors.muted} />}
+          {saving ? <ActivityIndicator size="small" color={colors.muted} /> : <Icon as={ChevronDown} size={13} className="text-muted" />}
         </Pressable>
         {task.url ? (
           <Pressable className="flex-row items-center gap-1" onPress={() => void Linking.openURL(task.url!)} hitSlop={6}>
             <Text className="text-accent2 text-sm">{t('common.source')}</Text>
-            <ExternalLink size={12} color={colors.accent2} />
+            <Icon as={ExternalLink} size={12} className="text-accent2" />
           </Pressable>
         ) : null}
       </View>
@@ -215,7 +216,7 @@ export function TaskDetailScreen() {
           <View className="flex-row items-center gap-2.5">
             <Text className="text-dim text-xs">{t('runs.count', { count: runs.length })}</Text>
             <Pressable className="flex-row items-center gap-1" onPress={flipOrder} hitSlop={6} accessibilityLabel={t('task.activityOrderHint')}>
-              <ArrowDownUp size={12} color={colors.muted} />
+              <Icon as={ArrowDownUp} size={12} className="text-muted" />
               <Text className="text-dim text-xs">{order === 'asc' ? t('task.oldestFirst') : t('task.newestFirst')}</Text>
             </Pressable>
           </View>
@@ -288,7 +289,7 @@ export function TaskDetailScreen() {
         {task.url && !local ? (
           <Pressable className="flex-row items-center gap-1" onPress={() => void Linking.openURL(task.url!)}>
             <Text className="text-accent2 text-sm">{t('task.openOn', { source: sourceName(task.provider) })}</Text>
-            <ExternalLink size={12} color={colors.accent2} />
+            <Icon as={ExternalLink} size={12} className="text-accent2" />
           </Pressable>
         ) : null}
       </Card>

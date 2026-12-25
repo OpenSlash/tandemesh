@@ -2,6 +2,7 @@ import { ActivityIndicator, View } from 'react-native'
 import {
   AArrowDown, AArrowUp, Coffee, Command, Copy, GitCompare, Hand, PanelLeft, Power, RefreshCw, RotateCcw, Search,
 } from 'lucide-react-native'
+import { Icon } from './ui/icon'
 import type { TerminalHeaderState, TerminalMenuItem, TerminalPrimary } from '../lib/TerminalHeader'
 import { useTheme } from '../lib/theme'
 import { ToolButton } from './TerminalKeys'
@@ -27,11 +28,11 @@ export function TerminalHeaderActions({ header }: { header: TerminalHeaderState 
       {primary && Primary ? (
         <View className="rounded-full overflow-hidden">
           <ToolButton label={primary.label} active={on} onPress={header.onPrimary}
-            icon={<Primary size={18} color={on ? colors.bg : colors.fgSoft} strokeWidth={1.8} />} />
+            icon={<Icon as={Primary} size={18} strokeWidth={1.8} className={on ? 'text-bg' : 'text-fg-soft'} />} />
         </View>
       ) : null}
       <View className="rounded-full overflow-hidden">
-        <ToolButton label={header.menuLabel} onPress={header.onMenu} icon={<Command size={18} color={colors.fgSoft} strokeWidth={1.8} />} />
+        <ToolButton label={header.menuLabel} onPress={header.onMenu} icon={<Icon as={Command} size={18} strokeWidth={1.8} className="text-fg-soft" />} />
       </View>
     </View>
   )

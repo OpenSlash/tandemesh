@@ -1,9 +1,11 @@
 import { useContext, useEffect, useRef, useState } from 'react'
 import { Alert, AppState, Keyboard, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native'
 import {
-  ArrowDownToLine, ArrowRightToLine, Check, ChevronDown, ChevronUp, CornerDownLeft, Keyboard as KeyboardIcon, KeyboardOff, Option, Search, SquarePen, X,
+  ArrowDownToLine, ArrowRightToLine, Check, ChevronDown, ChevronUp, CornerDownLeft, Keyboard as KeyboardIcon, KeyboardOff, Option, SquarePen, X,
+  type LucideIcon,
 } from 'lucide-react-native'
 import { WebView } from 'react-native-webview'
+import { Icon } from './ui/icon'
 import type { TerminalSession } from '../lib/api'
 import { useTerminalAwake } from '../lib/KeepAwake'
 import { showTerminalKeyboard } from '../lib/device'
@@ -237,7 +239,7 @@ export function TerminalPanel({ initial, focused, created, sidebar, keyInset = 0
   const pressKey = (data: string) => {
     if (lease && lease === grant.current) send({ type: 'input', lease, data })
   }
-  const icon = (Icon: typeof Search, color = colors.fgSoft) => <Icon size={18} color={color} strokeWidth={1.8} />
+  const icon = (as: LucideIcon, active = false) => <Icon as={as} size={18} strokeWidth={1.8} className={active ? 'text-bg' : 'text-fg-soft'} />
   const arrow = (direction: Arrow) => pressKey({ up: '\x1b[A', down: '\x1b[B', right: '\x1b[C', left: '\x1b[D' }[direction])
   const latch = (next: Modifier) => setModifier((current) => current === next ? null : next)
   const pick = (key: string) => {
@@ -327,14 +329,13 @@ export function TerminalPanel({ initial, focused, created, sidebar, keyInset = 0
         {/* Opens under the command button in the header. */}
         <View className="absolute top-1.5 right-2 rounded-xl border-hairline border-line2 py-1 min-w-[210px] bg-panel" style={MENU_SHADOW}>
           {menu.map(({ key, label, icon: name, disabled, destructive, checked }) => {
-            const Icon = MENU_ICONS[name]
             return (
               <Pressable key={key} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled, checked }}
                 disabled={disabled} onPress={() => pick(key)}
                 className={cn('flex-row items-center px-3.5 gap-2.5 min-h-[42px] active:bg-panel2', disabled && 'opacity-40')}>
-                <Icon size={16} color={destructive ? colors.err : colors.fgSoft} strokeWidth={1.8} />
+                <Icon as={MENU_ICONS[name]} size={16} strokeWidth={1.8} className={destructive ? 'text-err' : 'text-fg-soft'} />
                 <Text className={cn('shrink text-fg text-base', destructive && 'text-err')} numberOfLines={1}>{label}</Text>
-                {checked ? <View className="ml-auto"><Check size={15} color={colors.accent2} /></View> : null}
+                {checked ? <View className="ml-auto"><Icon as={Check} size={15} className="text-accent2" /></View> : null}
               </Pressable>
             )
           })}
@@ -351,9 +352,9 @@ export function TerminalPanel({ initial, focused, created, sidebar, keyInset = 0
               <ToolButton label="Esc" text="esc" onPress={() => pressKey('\x1b')} />
               <ToolButton label="Tab" icon={icon(ArrowRightToLine)} onPress={() => pressKey('\t')} />
               {/* Latched for the next typed character, as on a hardware keyboard. */}
-              <ToolButton label="Ctrl" icon={icon(ChevronUp, modifier === 'ctrl' ? colors.bg : colors.fgSoft)} active={modifier === 'ctrl'}
+              <ToolButton label="Ctrl" icon={icon(ChevronUp, modifier === 'ctrl')} active={modifier === 'ctrl'}
                 onPress={() => latch('ctrl')} />
-              <ToolButton label="Alt" icon={icon(Option, modifier === 'alt' ? colors.bg : colors.fgSoft)} active={modifier === 'alt'}
+              <ToolButton label="Alt" icon={icon(Option, modifier === 'alt')} active={modifier === 'alt'}
                 onPress={() => latch('alt')} />
               <ToolButton label={t('terminal.compose')} icon={icon(SquarePen)} onPress={() => {
                 if (!lease || lease !== grant.current) return
@@ -368,7 +369,7 @@ export function TerminalPanel({ initial, focused, created, sidebar, keyInset = 0
             </KeyGroup>
           </ScrollView>
           <KeyGroup>
-            <ArrowPad label={t('terminal.arrows')} iconColor={colors.fgSoft} onArrow={arrow} />
+            <ArrowPad label={t('terminal.arrows')} onArrow={arrow} />
             <ToolButton label="Enter" icon={icon(CornerDownLeft)} onPress={() => pressKey('\r')} />
             <ToolButton label={t(keyboardShown ? 'terminal.hideKeyboard' : 'terminal.keyboard')}
               icon={icon(keyboardShown ? KeyboardOff : KeyboardIcon)} onPress={() => {

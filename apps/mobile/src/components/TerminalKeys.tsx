@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { PanResponder, Pressable, Text, View } from 'react-native'
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Move } from 'lucide-react-native'
-import { useTheme } from '../lib/theme'
+import { Icon } from './ui/icon'
 import { cn } from '../lib/utils'
 
 /**
@@ -54,8 +54,7 @@ const ARROW_ICONS = { up: ArrowUp, down: ArrowDown, left: ArrowLeft, right: Arro
  * lights up and shows the arrow it last sent. Screen readers get the four
  * arrows as actions.
  */
-export function ArrowPad({ label, onArrow, iconColor }: { label: string; onArrow: (arrow: Arrow) => void; iconColor: string }) {
-  const { colors } = useTheme()
+export function ArrowPad({ label, onArrow }: { label: string; onArrow: (arrow: Arrow) => void }) {
   const [dragging, setDragging] = useState(false)
   const [direction, setDirection] = useState<Arrow | null>(null)
   const origin = useRef({ x: 0, y: 0 })
@@ -80,7 +79,6 @@ export function ArrowPad({ label, onArrow, iconColor }: { label: string; onArrow
     onPanResponderRelease: () => { setDragging(false); setDirection(null) },
     onPanResponderTerminate: () => { setDragging(false); setDirection(null) },
   }), [])
-  const Shown = direction ? ARROW_ICONS[direction] : Move
   return (
     <View
       accessible
@@ -91,7 +89,7 @@ export function ArrowPad({ label, onArrow, iconColor }: { label: string; onArrow
       className={cn('items-center justify-center rounded-full w-[38px] h-9', dragging && 'bg-fg')}
       {...responder.panHandlers}
     >
-      <Shown size={19} color={dragging ? colors.bg : iconColor} strokeWidth={direction ? 2.2 : 1.7} />
+      <Icon as={direction ? ARROW_ICONS[direction] : Move} size={19} strokeWidth={direction ? 2.2 : 1.7} className={dragging ? 'text-bg' : 'text-fg-soft'} />
     </View>
   )
 }
