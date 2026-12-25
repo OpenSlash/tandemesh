@@ -158,6 +158,15 @@ func Start(cfg Config, handler http.Handler, log *slog.Logger) (*Node, error) {
 	return n, nil
 }
 
+// Listen serves another port on the node, with TLS if the node uses it.
+func (n *Node) Listen(port int) (net.Listener, error) {
+	addr := fmt.Sprintf(":%d", port)
+	if n.cfg.HTTPS {
+		return n.srv.ListenTLS("tcp", addr)
+	}
+	return n.srv.Listen("tcp", addr)
+}
+
 // funnelRetry is how soon to look again whether the tailnet allows Funnel.
 const funnelRetry = 10 * time.Second
 

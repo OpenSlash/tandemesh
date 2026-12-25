@@ -14,6 +14,7 @@ import (
 	"github.com/OpenSlash/tandemesh/internal/dirlist"
 	"github.com/OpenSlash/tandemesh/internal/domain"
 	"github.com/OpenSlash/tandemesh/internal/gitops"
+	"github.com/OpenSlash/tandemesh/internal/ports"
 )
 
 type machineJob struct {
@@ -88,7 +89,7 @@ func claimMachineJobs(ctx context.Context, c *http.Client, plane, machineID stri
 
 func concurrentJob(kind string) bool {
 	switch kind {
-	case domain.MachineJobDirectWorktree, domain.MachineJobDirectChanges, domain.MachineJobDirectFiles, domain.MachineJobListDirs, domain.MachineJobLiveStart, domain.MachineJobLiveStartIsolated, domain.MachineJobLiveStop:
+	case domain.MachineJobDirectWorktree, domain.MachineJobDirectChanges, domain.MachineJobDirectFiles, domain.MachineJobListDirs, domain.MachineJobListPorts, domain.MachineJobPreviewOpen, domain.MachineJobLiveStart, domain.MachineJobLiveStartIsolated, domain.MachineJobLiveStop:
 		return true
 	}
 	return false
@@ -161,6 +162,15 @@ func runMachineJob(ctx context.Context, job machineJob, host *runtimeHost, lives
 			return dirlist.ReadText(req.CWD, req.Path, dirlist.MaxText)
 		}
 		return dirlist.Browse(req.CWD, req.Path)
+	case domain.MachineJobListPorts:
+		var req domain.ListPortsRequest
+		if err := json.Unmarshal(job.Payload, &req); err != nil {
+			return nil, fmt.Errorf("decode list-ports: %w", err)
+		}
+		items, err := ports.List(ctx, req.CWD)
+		return domain.PortList{Items: items}, err
+	case domain.MachineJobPreviewOpen:
+		return nil, host.previews.start(ctx, job.Payload)
 	case domain.MachineJobListDirs:
 		var req domain.ListDirs
 		if err := json.Unmarshal(job.Payload, &req); err != nil {

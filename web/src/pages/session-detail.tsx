@@ -17,6 +17,7 @@ import { useI18n, formatDateTime, formatTime } from '../lib/i18n'
 import { Button } from '../components/ui/button'
 import { Dialog, DialogContent } from '../components/ui/dialog'
 import { Input } from '../components/ui/input'
+import { PreviewPanel } from '../components/preview-panel'
 import { TerminalPanel } from '../components/terminal-panel'
 import { Select } from '../components/ui/select'
 import { Textarea } from '../components/ui/textarea'
@@ -30,7 +31,7 @@ import { isComposing } from '../lib/utils'
 
 const INLINE_IMAGE = /!\[([^\]]*)\]\((data:image\/[^)]+)\)/g
 
-type PaneView = 'chat' | 'diff' | 'terminal'
+type PaneView = 'chat' | 'diff' | 'preview' | 'terminal'
 
 type PaneLeaf = { type: 'leaf'; id: string; view: PaneView; sessionId?: string }
 type PaneSplit = { type: 'split'; id: string; direction: 'row' | 'column'; ratio: number; children: [PaneNode, PaneNode] }
@@ -236,7 +237,7 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
   const [searchOpen, setSearchOpen] = useState(false)
   const [messageSearch, setMessageSearch] = useState('')
   const fileRef = useRef<HTMLInputElement>(null)
-  const [view, setView] = useState<'chat' | 'terminal' | 'diff'>('chat')
+  const [view, setView] = useState<PaneView>('chat')
   const [split, setSplit] = useState(false)
   const [paneTree, setPaneTree] = useState<PaneNode>(() => paneLeaf('chat', id))
   const [newPaneView, setNewPaneView] = useState<PaneView>('diff')
@@ -1328,7 +1329,7 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
             {paneSessions.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
           </Select>
           <span className="shrink-0 text-xs uppercase tracking-wider text-muted">
-            {node.view === 'chat' ? t('session.chatTab') : node.view === 'terminal' ? t('session.terminalTab') : t('session.diffTab')}
+            {node.view === 'chat' ? t('session.chatTab') : node.view === 'terminal' ? t('session.terminalTab') : node.view === 'preview' ? t('preview.title') : t('session.diffTab')}
           </span>
           <div className="ml-auto flex items-center gap-1">
             <Button size="icon-xs" variant="ghost" onClick={() => splitPane(node.id, 'row')} title={t('session.splitRight')} aria-label={t('session.splitRight')}><Columns2 className="h-3 w-3" /></Button>
@@ -1349,6 +1350,7 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
               </>
             )}
             {node.view === 'diff' && <div className="flex min-h-0 flex-1 flex-col p-1">{diffView}</div>}
+            {node.view === 'preview' && <PreviewPanel source="sessions" id={id} />}
             {node.view === 'terminal' && sess && <TerminalPanel workspaceId={sess.workspaceId} agentSessionId={sess.id} />}
           </>
         )}
@@ -1442,9 +1444,9 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
 
       {sess?.taskId && <PlanDiscussionBanner taskId={sess.taskId} lastReply={lastReply} />}
       <NavTabs className="mt-2">
-        {(['chat', 'terminal', 'diff'] as const).map((value) => (
+        {(['chat', 'terminal', 'diff', 'preview'] as const).map((value) => (
           <NavTab key={value} active={view === value} onSelect={() => setView(value)} className="px-2 text-sm">
-            {value === 'chat' ? t('session.chatTab') : value === 'terminal' ? t('session.terminalTab') : t('session.diffTab')}
+            {value === 'chat' ? t('session.chatTab') : value === 'terminal' ? t('session.terminalTab') : value === 'preview' ? t('preview.title') : t('session.diffTab')}
           </NavTab>
         ))}
         <Button
@@ -1481,6 +1483,7 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
               <option value="chat">{t('session.newPaneChat')}</option>
               <option value="diff">{t('session.newPaneDiff')}</option>
               <option value="terminal">{t('session.newPaneTerminal')}</option>
+              <option value="preview">{t('preview.title')}</option>
             </Select>
             <Button
               size="sm"
@@ -1500,6 +1503,8 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
       ) : (
         <>
           {view === 'diff' && <div className="mt-3 flex min-h-0 flex-1 flex-col">{diffView}</div>}
+
+          {view === 'preview' && <div className="mt-3 flex min-h-0 flex-1 flex-col"><PreviewPanel source="sessions" id={id} /></div>}
 
           {view === 'terminal' && sess && (
             <div className="mt-3 flex min-h-0 flex-1 flex-col">

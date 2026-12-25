@@ -111,7 +111,10 @@ func (l *terminalLink) drop(conn *websocket.Conn) {
 var errTerminalClosed = errors.New("terminal closed")
 
 func terminalSocketURL(plane, id string) string {
-	u := terminalURL(plane, id, "ws")
+	return websocketURL(terminalURL(plane, id, "ws"))
+}
+
+func websocketURL(u string) string {
 	if rest, ok := strings.CutPrefix(u, "https://"); ok {
 		return "wss://" + rest
 	}

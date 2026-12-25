@@ -227,3 +227,6 @@ func claudeSession(dir string, pid int) (claudeOpen, bool) {
 	}
 	return open, domain.ValidCLISession(open.SessionID)
 }
+
+// Argv is a process's command line, or nil when it cannot be read.
+func Argv(pid int) []string { return argv(pid) }

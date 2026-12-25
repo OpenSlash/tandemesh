@@ -28,6 +28,8 @@ type runtimeHost struct {
 	// router receives the resolved launchers; nil unless runner=acp.
 	router *agent.Router
 	log    *slog.Logger
+	// previews carry dev servers to the plane.
+	previews *previews
 
 	mu        sync.Mutex
 	runtimes  map[string]string

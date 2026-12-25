@@ -279,7 +279,35 @@ const (
 	MachineJobListDirs          = "list-dirs"
 	MachineJobDirectChanges     = "direct-changes"
 	MachineJobDirectFiles       = "direct-files"
+	MachineJobListPorts         = "list-ports"
+	MachineJobPreviewOpen       = "preview-open"
 )
+
+// ListPortsRequest asks a machine which local ports answer; those of
+// programs started under CWD are marked.
+type ListPortsRequest struct {
+	CWD string `json:"cwd"`
+}
+
+// PortList is a machine's answer to ListPortsRequest.
+type PortList struct {
+	Items []LocalPort `json:"items"`
+}
+
+// LocalPort is a TCP port a program on a machine listens on.
+type LocalPort struct {
+	Port    int    `json:"port"`
+	Process string `json:"process,omitempty"`
+	// Here tells the program was started in the folder asked about.
+	Here bool `json:"here,omitempty"`
+}
+
+// PreviewOpenRequest asks a machine to offer connections to one of its
+// local ports for a preview, until the plane no longer knows the preview.
+type PreviewOpenRequest struct {
+	ID   string `json:"id"`
+	Port int    `json:"port"`
+}
 
 const MachineJobDirectWorktree = "direct-worktree"
 
