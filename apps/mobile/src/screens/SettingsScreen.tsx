@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Alert, Platform, Pressable, ScrollView, Text, View } from 'react-native'
 import { Check, ChevronRight, Cpu, Gauge, Globe, Info, Languages, LayoutGrid, LogOut, Moon, Network, Sun, type LucideIcon } from 'lucide-react-native'
+import { KeyboardSpace } from '../components/KeyboardSpace'
 import { Icon } from '../components/ui/icon'
 import { awakeModes, useAwakeSettings } from '../lib/KeepAwake'
 import { useConnection } from '../components/ConnectionGate'
@@ -128,9 +129,11 @@ export function SettingsSectionScreen() {
     ))
   }
   return (
-    <ScrollView className="flex-1 bg-bg" contentContainerClassName="pb-10" keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
-      {body}
-    </ScrollView>
+    <KeyboardSpace className="flex-1 bg-bg" iosAdjusts>
+      <ScrollView className="flex-1" contentContainerClassName="pb-10" keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+        {body}
+      </ScrollView>
+    </KeyboardSpace>
   )
 }
 

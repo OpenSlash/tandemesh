@@ -11,6 +11,7 @@ import {
   type TaskNote,
   type TaskPullRequest,
 } from '../lib/api'
+import { KeyboardSpace } from '../components/KeyboardSpace'
 import { Icon } from '../components/ui/icon'
 import { useRouter } from '../lib/RouterContext'
 import { useTheme } from '../lib/theme'
@@ -179,152 +180,154 @@ export function TaskDetailScreen() {
   const composer = <TaskCommentBox task={task} agents={agents} onSent={changed} />
 
   return (
-    <ScrollView className="flex-1 bg-bg" contentContainerClassName="p-4 pb-12 gap-3" keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
-      <Text className="text-fg text-xl font-semibold leading-[25px]" selectable>{task.title || task.id}</Text>
-      <View className="flex-row items-center flex-wrap gap-2 -mt-1">
-        <Text className="shrink text-muted text-xs" numberOfLines={1}>
-          {[sourceName(local ? 'local' : task.provider), task.workId].filter(Boolean).join(' · ')}
-        </Text>
-        <Pressable className="flex-row items-center gap-[3px]" onPress={() => setChoosingStatus(true)} disabled={saving} accessibilityLabel={t('common.status')}>
-          <TaskStatusBadge status={task.status} />
-          {saving ? <ActivityIndicator size="small" color={colors.muted} /> : <Icon as={ChevronDown} size={13} className="text-muted" />}
-        </Pressable>
-        {task.url ? (
-          <Pressable className="flex-row items-center gap-1" onPress={() => void Linking.openURL(task.url!)} hitSlop={6}>
-            <Text className="text-accent2 text-sm">{t('common.source')}</Text>
-            <Icon as={ExternalLink} size={12} className="text-accent2" />
+    <KeyboardSpace className="flex-1 bg-bg" iosAdjusts>
+      <ScrollView className="flex-1" contentContainerClassName="p-4 pb-12 gap-3" keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+        <Text className="text-fg text-xl font-semibold leading-[25px]" selectable>{task.title || task.id}</Text>
+        <View className="flex-row items-center flex-wrap gap-2 -mt-1">
+          <Text className="shrink text-muted text-xs" numberOfLines={1}>
+            {[sourceName(local ? 'local' : task.provider), task.workId].filter(Boolean).join(' · ')}
+          </Text>
+          <Pressable className="flex-row items-center gap-[3px]" onPress={() => setChoosingStatus(true)} disabled={saving} accessibilityLabel={t('common.status')}>
+            <TaskStatusBadge status={task.status} />
+            {saving ? <ActivityIndicator size="small" color={colors.muted} /> : <Icon as={ChevronDown} size={13} className="text-muted" />}
           </Pressable>
-        ) : null}
-      </View>
-
-      <View className="flex-row justify-end gap-2">
-        {task.readyToClose && task.status !== 'done' ? (
-          <Button variant="ghost" size="sm" onPress={() => void updateStatus('done')}><Text>{t('task.markDone')}</Text></Button>
-        ) : null}
-        <Button variant="primary" size="sm" onPress={() => setStarting(true)}><Text>{t('task.startAgent')}</Text></Button>
-      </View>
-      {error ? <Text className="text-err text-sm">{error}</Text> : null}
-
-      <Text className="mt-2 text-fg-soft text-sm font-semibold">{t('task.zoneTask')}</Text>
-      <Card title={t('common.description')}>
-        {task.body ? <Markdown text={task.body} /> : <Text className="text-muted text-sm">{t('task.noDescription')}</Text>}
-      </Card>
-
-      <View className="rounded-lg border border-line bg-panel p-0 overflow-hidden">
-        <View className="flex-row items-center justify-between px-3 py-[9px] border-b-hairline border-b-line bg-panel2">
-          <Text className="text-fg text-sm font-medium">{t('task.activity')}</Text>
-          <View className="flex-row items-center gap-2.5">
-            <Text className="text-dim text-xs">{t('runs.count', { count: runs.length })}</Text>
-            <Pressable className="flex-row items-center gap-1" onPress={flipOrder} hitSlop={6} accessibilityLabel={t('task.activityOrderHint')}>
-              <Icon as={ArrowDownUp} size={12} className="text-muted" />
-              <Text className="text-dim text-xs">{order === 'asc' ? t('task.oldestFirst') : t('task.newestFirst')}</Text>
+          {task.url ? (
+            <Pressable className="flex-row items-center gap-1" onPress={() => void Linking.openURL(task.url!)} hitSlop={6}>
+              <Text className="text-accent2 text-sm">{t('common.source')}</Text>
+              <Icon as={ExternalLink} size={12} className="text-accent2" />
             </Pressable>
-          </View>
+          ) : null}
         </View>
-        {order === 'desc' ? <View className="border-b-hairline border-b-line">{composer}</View> : null}
-        <TaskActivity
-          taskId={task.id}
-          runs={runs}
-          provider={local ? undefined : task.provider}
-          order={order}
-          me={me}
-          agentName={agentName}
-          groupName={groupName}
-          refreshKey={refreshKey}
-          onOpenRun={(runId) => router.navigate('RunDetail', { id: runId })}
-          onOpenDiff={(runId) => router.navigate('Diff', { id: runId })}
-        />
-        {order === 'asc' ? composer : null}
-      </View>
 
-      {hasCodeHost ? (
-        <>
-          <Text className="mt-2 text-fg-soft text-sm font-semibold">{t('task.zoneWork')}</Text>
-          <Card title={t('task.pullRequests')} count={pullRequests.length}>
-            {pullRequests.length === 0 ? <Text className="text-muted text-sm">{t('task.noPullRequests')}</Text> : null}
-            {pullRequests.map((pr) => (
-              <LinkRow key={pr.id} lead={`#${pr.number}`} text={pr.title} tag={pr.state} onPress={() => void Linking.openURL(pr.url)} color={colors.muted} />
-            ))}
-          </Card>
-          <Card title={t('task.commits')} count={commits.length}>
-            {commits.length === 0 ? <Text className="text-muted text-sm">{t('task.noCommits')}</Text> : null}
-            {commits.map((commit) => (
-              <LinkRow key={commit.id} lead={commit.sha.slice(0, 8)} text={commit.message.split('\n')[0]} onPress={() => void Linking.openURL(commit.url)} color={colors.muted} />
-            ))}
-          </Card>
-        </>
-      ) : null}
+        <View className="flex-row justify-end gap-2">
+          {task.readyToClose && task.status !== 'done' ? (
+            <Button variant="ghost" size="sm" onPress={() => void updateStatus('done')}><Text>{t('task.markDone')}</Text></Button>
+          ) : null}
+          <Button variant="primary" size="sm" onPress={() => setStarting(true)}><Text>{t('task.startAgent')}</Text></Button>
+        </View>
+        {error ? <Text className="text-err text-sm">{error}</Text> : null}
 
-      <Card title={t('meta.assignee')} spaced>
-        <AssigneePanel task={task} me={me} agents={agents} groups={groups} onChanged={changed} />
-      </Card>
+        <Text className="mt-2 text-fg-soft text-sm font-semibold">{t('task.zoneTask')}</Text>
+        <Card title={t('common.description')}>
+          {task.body ? <Markdown text={task.body} /> : <Text className="text-muted text-sm">{t('task.noDescription')}</Text>}
+        </Card>
 
-      <Card title={t('task.teamNotes')}>
-        <Text className="-mt-1 text-dim text-xs">{t('task.teamNotesHint')}</Text>
-        {notes.length === 0 ? <Text className="text-muted text-sm">{t('task.noNotes')}</Text> : null}
-        {notes.map((note) => (
-          <View key={note.id} className="rounded-md border border-line2 px-2 py-1.5 gap-0.5">
-            <Text className="text-dim text-xs">{`${note.author}  ${dateTime(note.createdAt)}`}</Text>
-            <Markdown text={note.body} />
+        <View className="rounded-lg border border-line bg-panel p-0 overflow-hidden">
+          <View className="flex-row items-center justify-between px-3 py-[9px] border-b-hairline border-b-line bg-panel2">
+            <Text className="text-fg text-sm font-medium">{t('task.activity')}</Text>
+            <View className="flex-row items-center gap-2.5">
+              <Text className="text-dim text-xs">{t('runs.count', { count: runs.length })}</Text>
+              <Pressable className="flex-row items-center gap-1" onPress={flipOrder} hitSlop={6} accessibilityLabel={t('task.activityOrderHint')}>
+                <Icon as={ArrowDownUp} size={12} className="text-muted" />
+                <Text className="text-dim text-xs">{order === 'asc' ? t('task.oldestFirst') : t('task.newestFirst')}</Text>
+              </Pressable>
+            </View>
           </View>
-        ))}
-        <View className="flex-row items-center gap-2 mt-0.5">
-          <TextField
-            value={noteBody}
-            onChangeText={setNoteBody}
-            placeholder={t('task.notePlaceholder')}
-            containerClassName="flex-1"
-            onSubmitEditing={() => void addNote()}
-            returnKeyType="done"
+          {order === 'desc' ? <View className="border-b-hairline border-b-line">{composer}</View> : null}
+          <TaskActivity
+            taskId={task.id}
+            runs={runs}
+            provider={local ? undefined : task.provider}
+            order={order}
+            me={me}
+            agentName={agentName}
+            groupName={groupName}
+            refreshKey={refreshKey}
+            onOpenRun={(runId) => router.navigate('RunDetail', { id: runId })}
+            onOpenDiff={(runId) => router.navigate('Diff', { id: runId })}
           />
-          <Button variant="ghost" disabled={!noteBody.trim()} onPress={() => void addNote()}><Text>{t('common.add')}</Text></Button>
+          {order === 'asc' ? composer : null}
         </View>
-      </Card>
 
-      <Card title={t('common.source')}>
-        <Meta label={t('meta.provider')} value={sourceName(local ? 'local' : task.provider)} />
-        {task.instanceName || task.instance ? <Meta label={t('meta.project')} value={task.instanceName || task.instance || ''} /> : null}
-        {task.workType ? <Meta label={t('meta.type')} value={task.workType} /> : null}
-        {task.workId ? <Meta label={t('meta.id')} value={task.workId} mono /> : null}
-        {task.url && !local ? (
-          <Pressable className="flex-row items-center gap-1" onPress={() => void Linking.openURL(task.url!)}>
-            <Text className="text-accent2 text-sm">{t('task.openOn', { source: sourceName(task.provider) })}</Text>
-            <Icon as={ExternalLink} size={12} className="text-accent2" />
-          </Pressable>
+        {hasCodeHost ? (
+          <>
+            <Text className="mt-2 text-fg-soft text-sm font-semibold">{t('task.zoneWork')}</Text>
+            <Card title={t('task.pullRequests')} count={pullRequests.length}>
+              {pullRequests.length === 0 ? <Text className="text-muted text-sm">{t('task.noPullRequests')}</Text> : null}
+              {pullRequests.map((pr) => (
+                <LinkRow key={pr.id} lead={`#${pr.number}`} text={pr.title} tag={pr.state} onPress={() => void Linking.openURL(pr.url)} color={colors.muted} />
+              ))}
+            </Card>
+            <Card title={t('task.commits')} count={commits.length}>
+              {commits.length === 0 ? <Text className="text-muted text-sm">{t('task.noCommits')}</Text> : null}
+              {commits.map((commit) => (
+                <LinkRow key={commit.id} lead={commit.sha.slice(0, 8)} text={commit.message.split('\n')[0]} onPress={() => void Linking.openURL(commit.url)} color={colors.muted} />
+              ))}
+            </Card>
+          </>
         ) : null}
-      </Card>
 
-      <Card title={t('task.info')}>
-        <Meta
-          label={t('meta.runs')}
-          value={t('tasks.runsSummary', { succeeded: task.succeededRuns ?? 0, active: task.activeRuns ?? 0, failed: task.failedRuns ?? 0 })}
-        />
-      </Card>
+        <Card title={t('meta.assignee')} spaced>
+          <AssigneePanel task={task} me={me} agents={agents} groups={groups} onChanged={changed} />
+        </Card>
 
-      {starting ? (
-        <StartRunSheet
-          taskId={task.id}
-          defaultAgentId={task.assigneeAgentId}
-          onClose={() => setStarting(false)}
-          onStarted={(run) => {
-            setStarting(false)
-            setRuns((current) => [run, ...current])
-            router.navigate('RunDetail', { id: run.id })
-          }}
-        />
-      ) : null}
-      {choosingStatus ? (
-        <OptionSheet
-          title={t('common.status')}
-          onClose={() => setChoosingStatus(false)}
-          onPick={(status) => {
-            setChoosingStatus(false)
-            void updateStatus(status)
-          }}
-          groups={[{ options: STATUSES.map((status) => ({ key: status, label: statusLabel(status), selected: task.status === status })) }]}
-        />
-      ) : null}
-    </ScrollView>
+        <Card title={t('task.teamNotes')}>
+          <Text className="-mt-1 text-dim text-xs">{t('task.teamNotesHint')}</Text>
+          {notes.length === 0 ? <Text className="text-muted text-sm">{t('task.noNotes')}</Text> : null}
+          {notes.map((note) => (
+            <View key={note.id} className="rounded-md border border-line2 px-2 py-1.5 gap-0.5">
+              <Text className="text-dim text-xs">{`${note.author}  ${dateTime(note.createdAt)}`}</Text>
+              <Markdown text={note.body} />
+            </View>
+          ))}
+          <View className="flex-row items-center gap-2 mt-0.5">
+            <TextField
+              value={noteBody}
+              onChangeText={setNoteBody}
+              placeholder={t('task.notePlaceholder')}
+              containerClassName="flex-1"
+              onSubmitEditing={() => void addNote()}
+              returnKeyType="done"
+            />
+            <Button variant="ghost" disabled={!noteBody.trim()} onPress={() => void addNote()}><Text>{t('common.add')}</Text></Button>
+          </View>
+        </Card>
+
+        <Card title={t('common.source')}>
+          <Meta label={t('meta.provider')} value={sourceName(local ? 'local' : task.provider)} />
+          {task.instanceName || task.instance ? <Meta label={t('meta.project')} value={task.instanceName || task.instance || ''} /> : null}
+          {task.workType ? <Meta label={t('meta.type')} value={task.workType} /> : null}
+          {task.workId ? <Meta label={t('meta.id')} value={task.workId} mono /> : null}
+          {task.url && !local ? (
+            <Pressable className="flex-row items-center gap-1" onPress={() => void Linking.openURL(task.url!)}>
+              <Text className="text-accent2 text-sm">{t('task.openOn', { source: sourceName(task.provider) })}</Text>
+              <Icon as={ExternalLink} size={12} className="text-accent2" />
+            </Pressable>
+          ) : null}
+        </Card>
+
+        <Card title={t('task.info')}>
+          <Meta
+            label={t('meta.runs')}
+            value={t('tasks.runsSummary', { succeeded: task.succeededRuns ?? 0, active: task.activeRuns ?? 0, failed: task.failedRuns ?? 0 })}
+          />
+        </Card>
+
+        {starting ? (
+          <StartRunSheet
+            taskId={task.id}
+            defaultAgentId={task.assigneeAgentId}
+            onClose={() => setStarting(false)}
+            onStarted={(run) => {
+              setStarting(false)
+              setRuns((current) => [run, ...current])
+              router.navigate('RunDetail', { id: run.id })
+            }}
+          />
+        ) : null}
+        {choosingStatus ? (
+          <OptionSheet
+            title={t('common.status')}
+            onClose={() => setChoosingStatus(false)}
+            onPick={(status) => {
+              setChoosingStatus(false)
+              void updateStatus(status)
+            }}
+            groups={[{ options: STATUSES.map((status) => ({ key: status, label: statusLabel(status), selected: task.status === status })) }]}
+          />
+        ) : null}
+      </ScrollView>
+    </KeyboardSpace>
   )
 }
 

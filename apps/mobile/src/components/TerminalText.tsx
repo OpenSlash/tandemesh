@@ -32,7 +32,7 @@ export function TerminalText({ initial, onPaste, onDismiss }: Props) {
   }
   return (
     <Modal visible transparent onRequestClose={onDismiss}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      <KeyboardAvoidingView behavior={Platform.OS === 'android' ? undefined : 'padding'}
         style={{ flex: 1, backgroundColor: '#0008', paddingLeft: sides.left, paddingRight: sides.right }}>
         <View className="flex-1 p-2.5 rounded-[10px] mx-2.5 gap-2 bg-panel" style={{ marginTop: top + 6, marginBottom: bottom + 6 }}>
           <View className="flex-row justify-between">
