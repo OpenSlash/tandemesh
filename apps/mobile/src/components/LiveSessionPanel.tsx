@@ -6,7 +6,7 @@ import { useAwakeRequest, useAwakeSettings } from '../lib/KeepAwake'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Alert, Pressable, ScrollView, View } from 'react-native'
 import { Modal } from './Modal'
-import { Info, List, X } from 'lucide-react-native'
+import { Globe, Info, List, X } from 'lucide-react-native'
 import { Icon } from './ui/icon'
 import { useI18n, type TranslationKey } from '../lib/i18n'
 import { useAgentName } from '../lib/useAgentName'
@@ -16,6 +16,7 @@ import { routed } from '../lib/tailnet'
 import { useSession } from '../lib/SessionContext'
 import { TandemeshClient, type Conversation, type NativeProcess, type TranscriptMessage } from '../lib/api'
 import { completionRequest, completionValues } from '../lib/direct'
+import { DevPreview } from './DevPreview'
 import { DirectChanges } from './DirectChanges'
 import { Button } from './ui/button'
 import { Text } from './ui/text'
@@ -162,6 +163,7 @@ export function LiveSessionPanel({
 }) {
   const { t } = useI18n()
   const [changesOpen, setChangesOpen] = useState(false)
+  const [previewOpen, setPreviewOpen] = useState(false)
   const agentName = useAgentName()
   const { host, token: planeToken } = useSession()
   // A full-screen Modal starts under the status bar; the header clears it.
@@ -694,6 +696,11 @@ export function LiveSessionPanel({
               </Text>
             </View>
           </View>
+          {conversationId && (
+            <Button variant="ghost" size="icon" accessibilityLabel={t('preview.title')} onPress={() => setPreviewOpen(true)}>
+              <Icon as={Globe} size={20} className="text-muted" />
+            </Button>
+          )}
           {conversationId && <Button size="sm" onPress={() => setChangesOpen(true)}><Text>{t('directGit.title')}</Text></Button>}
           <Button variant="ghost" size="icon" accessibilityLabel={t('live.details')} onPress={() => setDetailOpen(true)}>
             <Icon as={Info} size={20} className="text-muted" />
@@ -830,6 +837,7 @@ export function LiveSessionPanel({
       />
       </KeyboardSpace>
 
+      {previewOpen && conversationId && <DevPreview key={`preview-${conversationId}`} source="conversations" id={conversationId} onClose={() => setPreviewOpen(false)} />}
       {changesOpen && conversationId && <DirectChanges key={conversationId} source="conversations" id={conversationId} onClose={() => setChangesOpen(false)} />}
       {detailOpen ? (
         <Dialog title={t('live.details')} placement="bottom" onClose={() => setDetailOpen(false)}>

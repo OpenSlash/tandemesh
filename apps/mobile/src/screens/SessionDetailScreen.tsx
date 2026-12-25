@@ -6,6 +6,7 @@ import { groupSessionMessages, type DisplayMessage } from '../lib/messages'
 import { useTheme } from '../lib/theme'
 import { useSession } from '../lib/SessionContext'
 import { AttentionPanel } from '../components/Attention'
+import { DevPreview } from '../components/DevPreview'
 import { KeyboardSpace } from '../components/KeyboardSpace'
 import { StatusDot } from '../components/HostIcons'
 import { ChatMessage, ChatWorking, chatListStyle, type ChatItem } from '../components/chat/ChatMessage'
@@ -81,6 +82,7 @@ export function SessionChat({
   // The model picked before the chat starts; afterwards the session has it.
   const [chosen, setChosen] = useState('')
   const [picking, setPicking] = useState(false)
+  const [previewing, setPreviewing] = useState(false)
   const { agent, models, fallback } = useAgentModels(client, session?.agentId ?? agentId, session?.backend)
   const model = (id ? session?.model : chosen) || agent?.model || fallback
   const scrollRef = useRef<ScrollView>(null)
@@ -245,13 +247,16 @@ export function SessionChat({
         onStop={working && id ? () => void stop() : undefined}
         bottomGap={keyboard ? 0 : bottomGap}
         toolbar={
-          models.length > 0 ? (
-            <ComposerChip
-              label={models.find((item) => item.id === model)?.name || model || t('live.defaultModel')}
-              onPress={() => setPicking(true)}
-              accessibilityLabel={t('live.model')}
-            />
-          ) : null
+          <>
+            {models.length > 0 ? (
+              <ComposerChip
+                label={models.find((item) => item.id === model)?.name || model || t('live.defaultModel')}
+                onPress={() => setPicking(true)}
+                accessibilityLabel={t('live.model')}
+              />
+            ) : null}
+            {session?.lastRunId ? <ComposerChip label={t('preview.title')} onPress={() => setPreviewing(true)} accessibilityLabel={t('preview.title')} /> : null}
+          </>
         }
         above={
           // Where a direct conversation asks for a permission: right above the box.
@@ -260,6 +265,7 @@ export function SessionChat({
           ) : null
         }
       />
+      {previewing && id ? <DevPreview source="sessions" id={id} onClose={() => setPreviewing(false)} /> : null}
       {picking ? (
         <Dialog title={t('live.model')} placement="bottom" flush onClose={() => setPicking(false)}>
           {withChosen(models, model).map((item) => (

@@ -5,7 +5,7 @@ export interface TerminalMenuItem {
   key: string
   label: string
   symbol: string
-  icon: 'search' | 'copy' | 'changes' | 'zoomIn' | 'zoomOut' | 'awake' | 'sidebar' | 'close'
+  icon: 'search' | 'copy' | 'changes' | 'preview' | 'zoomIn' | 'zoomOut' | 'awake' | 'sidebar' | 'close'
   disabled?: boolean
   destructive?: boolean
   // Text size changes step by step, so its entries keep the menu open.
