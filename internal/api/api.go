@@ -1130,9 +1130,7 @@ func (s *Server) lease(w http.ResponseWriter, r *http.Request) {
 					return
 				}
 			}
-			if run.Model == "" {
-				run.Model = tools.Model
-			}
+			run.Model = tools.Model
 			writeJSON(w, http.StatusOK, leasedRun{Run: run, AskTools: tools.AskTools, SkillDocs: tools.SkillDocs, MCPServers: tools.MCPServers, Isolation: isolation})
 			return
 		}

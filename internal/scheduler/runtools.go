@@ -62,7 +62,14 @@ type AssistantAuth struct {
 // ToolsForRun reads the run's agent configuration. An assistant agent also
 // gets the plane's MCP server with a token acting for the session's user.
 func ToolsForRun(ctx context.Context, st *store.Store, run *domain.Run, auth AssistantAuth, now time.Time) RunTools {
-	out := RunTools{AskTools: []string{}, SkillDocs: workspaceSkills(ctx, st, run.WorkspaceID), Model: run.Model}
+	out := RunTools{AskTools: []string{}, SkillDocs: workspaceSkills(ctx, st, run.WorkspaceID)}
+	// Not run.Model: once an attempt reported its usage that is what it used,
+	// under a name the agent may not accept back.
+	if run.SessionID != "" {
+		if sess, err := st.GetAgentSession(ctx, run.SessionID); err == nil && sess != nil {
+			out.Model = sess.Model
+		}
+	}
 	var a *domain.Agent
 	if run.AgentID != "" {
 		a, _ = st.GetAgent(ctx, run.AgentID)

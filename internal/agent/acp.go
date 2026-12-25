@@ -301,12 +301,13 @@ func (a *ACP) open(runCtx context.Context, spec Spec, emit Emitter, handlers acp
 
 	a.cfg.Logger.Info("acp initialize ok", "protocol", negotiated, "mcpHttp", caps.MCPHTTP)
 	mcpServers := a.mcpServersFor(caps, spec.MCPServers)
+	var opened json.RawMessage // the agent's answer, which lists its models
 	// An interrupted attempt is continued only by an agent that declares it
 	// can load sessions. Chat turns keep trying, as they always have.
 	if spec.Resume && spec.SessionID != "" && !caps.LoadSession {
 		emit(Event{Type: "run.resume_skipped", Payload: map[string]any{"reason": "unsupported", "sessionId": spec.SessionID}})
 	} else if spec.SessionID != "" {
-		if _, err := acp.ResumeSession(runCtx, client, negotiated, spec.SessionID, cwdOrDot(spec.Workdir), mcpServers); err != nil {
+		if raw, err := acp.ResumeSession(runCtx, client, negotiated, spec.SessionID, cwdOrDot(spec.Workdir), mcpServers); err != nil {
 			a.cfg.Logger.Warn("acp session load failed; starting new", "session", spec.SessionID, "err", err)
 			if spec.Resume {
 				emit(Event{Type: "run.resume_skipped", Payload: map[string]any{"reason": "load_failed", "sessionId": spec.SessionID, "error": err.Error()}})
@@ -314,6 +315,7 @@ func (a *ACP) open(runCtx context.Context, spec Spec, emit Emitter, handlers acp
 		} else {
 			conn.sessionID = spec.SessionID
 			resumed = true
+			opened = raw
 		}
 	}
 	if conn.sessionID == "" {
@@ -323,6 +325,20 @@ func (a *ACP) open(runCtx context.Context, spec Spec, emit Emitter, handlers acp
 		}
 		conn.sessionID = sessionID
 		a.leaveAutoMode(runCtx, client, sessionID, raw)
+		opened = raw
+	}
+	// An isolated agent was started with its model.
+	if spec.Model != "" && spec.Isolation == nil {
+		err := useModel(runCtx, client, conn.sessionID, spec.Model, opened)
+		if resumed && errors.Is(err, errNoModels) {
+			// Some agents list them for a new session only; this one had its
+			// model set when it was new.
+			a.cfg.Logger.Warn("acp resumed session lists no models; keeping its own", "session", conn.sessionID)
+			err = nil
+		}
+		if err != nil {
+			return fail(failed("E_AGENT_MODEL", err))
+		}
 	}
 	return conn, resumed, Result{}, true
 }
