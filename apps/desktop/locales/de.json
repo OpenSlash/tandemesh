@@ -5,6 +5,7 @@
   "quit": "Beenden",
   "quitTitle": "{product} beenden",
   "quitTerminals": "In {n} Terminals laufen noch Programme. Sollen sie im Hintergrund weiterlaufen? Sie sind noch da, wenn du {product} wieder öffnest. Unter Einstellungen → Allgemein kannst du das dauerhaft festlegen.",
+  "quitTerminals#one": "In einem Terminal läuft noch ein Programm. Soll es im Hintergrund weiterlaufen? Es ist noch da, wenn du {product} wieder öffnest. Unter Einstellungen → Allgemein kannst du das dauerhaft festlegen.",
   "quitKeep": "Weiterlaufen lassen",
   "quitEnd": "Alle beenden",
   "cancel": "Abbrechen",

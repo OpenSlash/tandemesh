@@ -5,6 +5,7 @@
   "quit": "Quitter",
   "quitTitle": "Quitter {product}",
   "quitTerminals": "Des programmes tournent encore dans {n} terminaux. Les laisser tourner en arrière-plan ? Vous les retrouverez en rouvrant {product}. Le choix peut être fixé dans Réglages → Général.",
+  "quitTerminals#one": "Un programme tourne encore dans un terminal. Le laisser tourner en arrière-plan ? Vous le retrouverez en rouvrant {product}. Le choix peut être fixé dans Réglages → Général.",
   "quitKeep": "Laisser tourner",
   "quitEnd": "Tout arrêter",
   "cancel": "Annuler",

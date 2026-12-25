@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 )
@@ -76,6 +77,10 @@ func text(key string, pairs ...string) string {
 	s, ok := desktopText[lang][key]
 	if !ok {
 		s = desktopText["en"][key]
+	}
+	// As in the web panel, key#one is for a count of one.
+	if one := desktopText[lang][key+"#one"]; one != "" && slices.Contains(pairs, "n") && pairs[slices.Index(pairs, "n")+1] == "1" {
+		s = one
 	}
 	s = strings.ReplaceAll(s, "{product}", productName)
 	for i := 0; i+1 < len(pairs); i += 2 {
