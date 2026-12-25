@@ -109,6 +109,26 @@ The install commands the console shows download from GitHub when you run them.
 The agents themselves (Claude Code, Codex and others) talk to their model providers and may
 send their own telemetry. Tandemesh does not control that; use each agent's own settings.
 
+## Model accounts and subscriptions
+
+Tandemesh is not affiliated with OpenAI or Anthropic. It has no model account of its own, resells
+nothing and offers no sign-in to ChatGPT or Claude: each agent uses the account you set up with it on
+its machine, and its provider bills you.
+
+- **Isolated agents and guests' agents use an API key or a gateway only.** There agentd adds the
+  login to model requests from outside the sandbox. It never does that with a ChatGPT or Claude
+  subscription; such a run fails and says why.
+- **Agents that are not isolated** sign in by themselves, with whatever you set up. Tandemesh
+  checks whether they are signed in, but does not use that login itself or pass it on. An API key is the safe choice for Claude Code: Anthropic asks products built
+  on its Agent SDK, as the adapter that connects Claude Code is, to use one. Whether your subscription
+  covers this use is for its provider to say.
+- **Do not share a personal subscription**, for example by running other people's tasks with it yourself.
+
+You are responsible for keeping to your provider's terms. See Anthropic's
+[rules for Claude Code](https://code.claude.com/docs/en/legal-and-compliance) and
+[Agent SDK](https://code.claude.com/docs/en/agent-sdk/overview), and OpenAI's
+[terms of use](https://openai.com/policies/row-terms-of-use/).
+
 ## Known limits
 
 - Tandemesh is pre-1.0. The open-source plane has a single account and is not a hardened

@@ -1,7 +1,6 @@
 package agent
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -30,7 +29,7 @@ type Isolation struct {
 	// not outlive it.
 	Copy string
 	// Guest: someone else's run, which gets none of the user's own
-	// instructions, skills or subscription.
+	// instructions or skills.
 	Guest bool
 }
 
@@ -55,32 +54,21 @@ func CanIsolate(id string, spec ACPBackendSpec) error {
 	if _, _, err := adapterFiles(spec.Command); err != nil {
 		return err
 	}
-	_, err := accountOf(id, nil, nil)
+	_, err := accountOf(id, nil)
 	return err
 }
 
 var errNotIsolable = errors.New("only Codex and Claude Code can run isolated so far")
 
-// accountOf reads the user's settings and login of a backend. renew renews a
-// ChatGPT login.
-func accountOf(backend string, agentEnv map[string]string, renew func(context.Context) error) (*account, error) {
+// accountOf reads the user's settings and key of a backend.
+func accountOf(backend string, agentEnv map[string]string) (*account, error) {
 	switch strings.ToLower(backend) {
 	case "codex":
-		return codexAccount(agentEnv, renew)
+		return codexAccount(agentEnv)
 	case "claude":
 		return claudeAccount(agentEnv)
 	}
 	return nil, errNotIsolable
-}
-
-// CanIsolateGuest says why a backend cannot run for a guest here, or nil,
-// where it can run isolated at all.
-func CanIsolateGuest(id string) error {
-	account, err := accountOf(id, nil, nil)
-	if err != nil {
-		return err
-	}
-	return account.forGuest()
 }
 
 // Command returns how to start the backend inside the walls. stop ends what
@@ -95,15 +83,12 @@ func (i *Isolation) Command(backend, command string, args []string, spec Spec) (
 	if err != nil {
 		return fail(err)
 	}
-	// The Codex that comes with the adapter: the user may have no other.
-	account, err := accountOf(backend, spec.Env, renewCodexLogin(node, filepath.Join(modules, "@openai", "codex", "bin", "codex.js")))
+	account, err := accountOf(backend, spec.Env)
 	if err != nil {
 		return fail(err)
 	}
 	if i.Guest {
-		if err := account.forGuest(); err != nil {
-			return fail(err)
-		}
+		account.forGuest()
 	}
 	if err := account.write(i.Home, spec.Model, spec.Reasoning); err != nil {
 		return fail(fmt.Errorf("write the isolated agent's settings: %w", err))
@@ -185,8 +170,6 @@ type account struct {
 	secrets []string
 	// instructions are the user's own for every project.
 	instructions []byte
-	// personal: signed in with a ChatGPT account, which is for one person.
-	personal bool
 	// env is set inside.
 	env []string
 	// settings and memory are where the config and the instructions go in the
@@ -199,13 +182,9 @@ type account struct {
 }
 
 // forGuest takes out what is the user's own.
-func (a *account) forGuest() error {
-	if a.personal {
-		return errors.New("Codex is signed in with a ChatGPT account there, which guests may not use; set it up with an API key")
-	}
+func (a *account) forGuest() {
 	a.instructions = nil
 	delete(a.config, "developer_instructions")
-	return nil
 }
 
 // kept are the settings an isolated Codex shares with the user's. Others may
@@ -217,9 +196,8 @@ var kept = []string{
 	"tool_output_token_limit", "project_doc_max_bytes", "project_doc_fallback_filenames",
 }
 
-// codexAccount reads the user's Codex settings and login, whichever way they
-// signed in. renew renews a ChatGPT login.
-func codexAccount(agentEnv map[string]string, renew func(context.Context) error) (*account, error) {
+// codexAccount reads the user's Codex settings and key.
+func codexAccount(agentEnv map[string]string) (*account, error) {
 	getenv := func(name string) string {
 		if value, ok := agentEnv[name]; ok {
 			return value
@@ -304,30 +282,17 @@ func codexAccount(agentEnv map[string]string, renew func(context.Context) error)
 		}
 	}
 	base := provider.BaseURL
-	login := func(context.Context) (http.Header, error) { return headers, nil }
 	if key == "" && provider.Login {
+		// Personal subscriptions stay out: their terms are for the one person,
+		// using the vendor's own programs.
 		auth := readCodexAuth()
-		chatgpt := auth.Tokens.Access != "" && (auth.Key == "" || auth.Mode == "chatgpt")
 		switch key = getenv("OPENAI_API_KEY"); {
-		case chatgpt:
-			key, out.personal = "", true
-			if base == "" {
-				base = "https://chatgpt.com/backend-api/codex"
-			}
-			session := &chatgptLogin{renew: renew}
-			login = func(ctx context.Context) (http.Header, error) {
-				signed, err := session.headers(ctx)
-				for name, values := range headers {
-					if err == nil {
-						signed[name] = values
-					}
-				}
-				return signed, err
-			}
+		case auth.Tokens.Access != "" && (auth.Key == "" || auth.Mode == "chatgpt"):
+			return nil, errors.New("isolation needs Codex to use an API key, not a ChatGPT subscription: run codex login --with-api-key")
 		case auth.Key != "":
 			key = auth.Key
 		case key == "":
-			return nil, errors.New("sign in to Codex on this machine first: run codex login")
+			return nil, errors.New("isolation needs Codex to use an API key: run codex login --with-api-key")
 		}
 	}
 	if base == "" && openai {
@@ -340,7 +305,7 @@ func codexAccount(agentEnv map[string]string, renew func(context.Context) error)
 	if err != nil || site.Hostname() == "" || (site.Scheme != "https" && site.Scheme != "http") {
 		return nil, errors.New("the Codex provider has no usable base_url")
 	}
-	out.model = &model{base: site, query: provider.Query, calls: codexCalls, login: login}
+	out.model = &model{base: site, query: provider.Query, calls: codexCalls, login: headers}
 
 	for _, name := range kept {
 		if value, ok := all[name]; ok {

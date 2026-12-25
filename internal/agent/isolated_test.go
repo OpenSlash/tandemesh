@@ -1,14 +1,11 @@
 package agent
 
 import (
-	"encoding/base64"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 )
 
 func codexFiles(t *testing.T, config, auth string) {
@@ -23,36 +20,23 @@ func codexFiles(t *testing.T, config, auth string) {
 	}
 }
 
-// token is a JWT that runs out after left.
-func token(name string, left time.Duration) string {
-	claims := fmt.Sprintf(`{"exp":%d,"name":%q}`, time.Now().Add(left).Unix(), name)
-	return "h." + base64.RawURLEncoding.EncodeToString([]byte(claims)) + ".s"
-}
-
-func chatgptAuth(access string) string {
-	return `{"auth_mode":"chatgpt","OPENAI_API_KEY":null,"tokens":{"access_token":"` + access + `","refresh_token":"r","account_id":"acc"}}`
-}
-
 func TestCodexAccountUsesTheUsersLogin(t *testing.T) {
 	provider := func(line string) string {
 		return "model_provider = \"p\"\n[model_providers.p]\nbase_url = \"https://models.example.com/v1\"\n" + line
 	}
-	access := token("a", time.Hour)
 	for name, c := range map[string]struct{ config, auth, login, base string }{
-		"its own token":     {provider(`experimental_bearer_token = "k1"`), "", "k1", "https://models.example.com/v1"},
-		"a named setting":   {provider(`env_key = "MY_KEY"`), "", "k2", "https://models.example.com/v1"},
-		"a saved API key":   {"", `{"OPENAI_API_KEY": "k3"}`, "k3", "https://api.openai.com/v1"},
-		"a ChatGPT sign-in": {"", chatgptAuth(access), access, "https://chatgpt.com/backend-api/codex"},
-		"a local model":     {strings.Replace(provider(`env_key = "MY_KEY"`), "https://models.example.com", "http://127.0.0.1:1234", 1), "", "k2", "http://127.0.0.1:1234/v1"},
+		"its own token":   {provider(`experimental_bearer_token = "k1"`), "", "k1", "https://models.example.com/v1"},
+		"a named setting": {provider(`env_key = "MY_KEY"`), "", "k2", "https://models.example.com/v1"},
+		"a saved API key": {"", `{"OPENAI_API_KEY": "k3"}`, "k3", "https://api.openai.com/v1"},
+		"a local model":   {strings.Replace(provider(`env_key = "MY_KEY"`), "https://models.example.com", "http://127.0.0.1:1234", 1), "", "k2", "http://127.0.0.1:1234/v1"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			codexFiles(t, c.config, c.auth)
-			got, err := codexAccount(map[string]string{"MY_KEY": "k2"}, nil)
+			got, err := codexAccount(map[string]string{"MY_KEY": "k2"})
 			if err != nil {
 				t.Fatal(err)
 			}
-			login, err := got.model.login(t.Context())
-			if err != nil || login.Get("Authorization") != "Bearer "+c.login || got.model.base.String() != c.base {
+			if got.model.login.Get("Authorization") != "Bearer "+c.login || got.model.base.String() != c.base {
 				t.Fatalf("base %s, err %v", got.model.base, err)
 			}
 		})
@@ -60,14 +44,15 @@ func TestCodexAccountUsesTheUsersLogin(t *testing.T) {
 }
 
 func TestCodexAccountSaysWhatIsMissing(t *testing.T) {
-	for name, c := range map[string]struct{ config, want string }{
-		"no login":       {"", "sign in to Codex"},
-		"an unset key":   {"model_provider = \"p\"\n[model_providers.p]\nbase_url = \"https://x.example.com\"\nenv_key = \"NOT_SET_HERE\"", "NOT_SET_HERE"},
-		"an unknown one": {`model_provider = "p"`, "provider"},
+	for name, c := range map[string]struct{ config, auth, want string }{
+		"no login":       {"", "", "API key"},
+		"a subscription": {"", `{"auth_mode":"chatgpt","OPENAI_API_KEY":null,"tokens":{"access_token":"secret"}}`, "not a ChatGPT subscription"},
+		"an unset key":   {"model_provider = \"p\"\n[model_providers.p]\nbase_url = \"https://x.example.com\"\nenv_key = \"NOT_SET_HERE\"", "", "NOT_SET_HERE"},
+		"an unknown one": {`model_provider = "p"`, "", "provider"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			codexFiles(t, c.config, "")
-			if _, err := codexAccount(nil, nil); err == nil || !strings.Contains(err.Error(), c.want) {
+			codexFiles(t, c.config, c.auth)
+			if _, err := codexAccount(nil); err == nil || !strings.Contains(err.Error(), c.want) {
 				t.Fatalf("err = %v", err)
 			}
 		})
@@ -90,7 +75,7 @@ command = "secret"
 	if err := os.WriteFile(filepath.Join(codexDir(), "AGENTS.md"), []byte("be brief"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	a, err := codexAccount(nil, nil)
+	a, err := codexAccount(nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -157,13 +142,11 @@ func TestGuestsGetNothingOfTheUsersOwn(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(codexDir(), "AGENTS.md"), []byte("private"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	a, err := codexAccount(nil, nil)
+	a, err := codexAccount(nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := a.forGuest(); err != nil {
-		t.Fatal(err)
-	}
+	a.forGuest()
 	home := t.TempDir()
 	if err := a.write(home, "", ""); err != nil {
 		t.Fatal(err)
@@ -172,12 +155,5 @@ func TestGuestsGetNothingOfTheUsersOwn(t *testing.T) {
 		if raw, err := os.ReadFile(filepath.Join(home, ".codex", name)); err != nil || strings.Contains(string(raw), "private") {
 			t.Errorf("%s: %s %v", name, raw, err)
 		}
-	}
-}
-
-func TestGuestsMayNotUseASubscription(t *testing.T) {
-	codexFiles(t, "", chatgptAuth(token("a", time.Hour)))
-	if err := CanIsolateGuest("codex"); err == nil || !strings.Contains(err.Error(), "API key") {
-		t.Fatalf("err = %v", err)
 	}
 }

@@ -241,10 +241,10 @@ Guests see the workspace's tasks, comments, agent transcripts and code changes. 
 they cannot change anything. With **View and use agents** they can also have the workspace's agents
 work on tasks, or talk with an agent about a task, and stop the agents they started:
 
-- The agent runs on your machine, so this needs Codex there, set up with an API key. A ChatGPT
-  sign-in is for one person and is not used for guests.
+- The agent runs on your machine, so this needs Codex or Claude Code there, set up with an API key. A
+  personal [subscription](security.md#model-accounts-and-subscriptions) is never used for guests.
 - Their agents are always [isolated](#isolating-tasks-experimental), even when the workspace does not isolate
-  your own. They do not get your personal Codex instructions, skills or the agent's environment
+  your own. They do not get your personal instructions, skills or the agent's environment
   variables.
 - The task needs a repository. One agent works for a guest at a time, with up to 20 runs and 100
   chat messages in 24 hours.
@@ -301,14 +301,15 @@ The first isolated task on a machine downloads the sandbox,
 
 It needs a Mac, [Linux](#isolation-on-linux) or [Windows](#isolation-on-windows) with Node.js 22.12 or later and one of these agents set up on that machine:
 
-- Codex, signed in with a ChatGPT account or an API key;
+- Codex with an API key (`codex login --with-api-key`) or a provider of your own in its `config.toml`;
 - Claude Code with an API key or a gateway: `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN`, and
-  `ANTHROPIC_BASE_URL` for a gateway, in the `env` of its `settings.json` or in agentd's environment. A
-  Claude subscription, `apiKeyHelper`, Bedrock, Vertex and Foundry do not work isolated.
+  `ANTHROPIC_BASE_URL` for a gateway, in the `env` of its `settings.json` or in agentd's environment.
+  `apiKeyHelper`, Bedrock, Vertex and Foundry do not work isolated.
 
-The login stays outside the sandbox: agentd adds it to the agent's model
+ChatGPT and Claude subscriptions do not work isolated, see
+[Model accounts and subscriptions](security.md#model-accounts-and-subscriptions). The key stays outside the sandbox: agentd adds it to the agent's model
 requests, and to nothing else. A key set only in the agent's environment variables in Tandemesh is
-not enough, and neither is a login the agent keeps in the system keychain. The agent gets your model
+not enough, and neither is a key the agent keeps in the system keychain. The agent gets your model
 settings, global `AGENTS.md` or `CLAUDE.md` and skills, but not your MCP servers, plugins or hooks. The
 settings page lists which machines and agents are ready. A
 task that cannot be isolated fails and says why; it never runs without the sandbox instead.

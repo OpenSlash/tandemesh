@@ -78,12 +78,8 @@ func (h *runtimeHost) refresh(ctx context.Context) {
 			if err != nil {
 				det.Statuses[i].IsolationError = err.Error()
 			} else {
-				err := agent.CanIsolateGuest(st.ID)
-				guest := err == nil
-				det.Statuses[i].CanIsolateGuest = &guest
-				if err != nil {
-					det.Statuses[i].GuestError = err.Error()
-				}
+				// Older versions kept subscriptions from guests only.
+				det.Statuses[i].CanIsolateGuest = &can
 			}
 		}
 		if st.Status == domain.RuntimeBroken {

@@ -45,8 +45,7 @@ func TestClaudeAccountUsesTheUsersKey(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			login, err := got.model.login(t.Context())
-			if err != nil || login.Get(c.header) != c.want || got.model.base.String() != c.base {
+			if got.model.login.Get(c.header) != c.want || got.model.base.String() != c.base {
 				t.Fatalf("base %s, err %v", got.model.base, err)
 			}
 		})
@@ -108,9 +107,7 @@ func TestGuestsGetNoInstructionsOfClaudes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := a.forGuest(); err != nil {
-		t.Fatal(err)
-	}
+	a.forGuest()
 	home := t.TempDir()
 	if err := a.write(home, "", ""); err != nil {
 		t.Fatal(err)

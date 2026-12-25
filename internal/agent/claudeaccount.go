@@ -2,7 +2,6 @@ package agent
 
 import (
 	"cmp"
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -121,7 +120,7 @@ func claudeAccount(agentEnv map[string]string) (*account, error) {
 	out := &account{
 		// Nothing asks before a tool runs: the walls are what holds it.
 		config: map[string]any{"permissions": map[string]any{"defaultMode": "bypassPermissions"}},
-		model:  &model{base: site, calls: claudeCalls, login: func(context.Context) (http.Header, error) { return headers, nil }},
+		model:  &model{base: site, calls: claudeCalls, login: headers},
 		secrets: []string{
 			"ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_CUSTOM_HEADERS", "CLAUDE_CODE_OAUTH_TOKEN",
 			"CLAUDE_CODE_EXECUTABLE", // the user's own is out of reach

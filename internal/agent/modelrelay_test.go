@@ -2,18 +2,13 @@ package agent
 
 import (
 	"context"
-	"errors"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
-	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
-	"time"
 )
 
 // throughRelay sends a request through a relay to a stand-in for the model.
@@ -28,9 +23,7 @@ func throughRelay(t *testing.T, base string, calls map[string]string, method, pa
 	}))
 	defer model1.Close()
 	site, _ := url.Parse(model1.URL + base)
-	m := &model{base: site, calls: calls, query: map[string]string{"api-version": "2"}, login: func(context.Context) (http.Header, error) {
-		return http.Header{"Authorization": {"Bearer real"}}, nil
-	}}
+	m := &model{base: site, calls: calls, query: map[string]string{"api-version": "2"}, login: http.Header{"Authorization": {"Bearer real"}}}
 	socket, stop, err := m.relay()
 	if err != nil {
 		t.Fatal(err)
@@ -83,56 +76,6 @@ func TestRelayPassesNothingElse(t *testing.T) {
 	} {
 		if status, _, seen := throughRelay(t, "/v1", c.calls, c.method, c.path, ""); status != http.StatusForbidden || seen != nil {
 			t.Errorf("%s %s = %d", c.method, c.path, status)
-		}
-	}
-}
-
-func TestChatGPTLoginIsRenewedInTime(t *testing.T) {
-	fresh := token("new", time.Hour)
-	for name, c := range map[string]struct {
-		left  time.Duration
-		renew bool // whether Codex can
-		want  string
-	}{
-		"still good":              {time.Hour, false, "old"},
-		"about to end":            {time.Minute, true, "new"},
-		"about to end, no answer": {time.Minute, false, "old"},
-		"ended":                   {-time.Minute, true, "new"},
-		"ended, no answer":        {-time.Minute, false, ""},
-	} {
-		t.Run(name, func(t *testing.T) {
-			old := token("old", c.left)
-			codexFiles(t, "", chatgptAuth(old))
-			l := &chatgptLogin{renew: func(context.Context) error {
-				if !c.renew {
-					return errors.New("offline")
-				}
-				return os.WriteFile(filepath.Join(codexDir(), "auth.json"), []byte(chatgptAuth(fresh)), 0o600)
-			}}
-			got, err := l.headers(t.Context())
-			want := map[string]string{"old": "Bearer " + old, "new": "Bearer " + fresh}[c.want]
-			if got.Get("Authorization") != want || (err != nil) != (c.want == "") {
-				t.Fatalf("err = %v", err)
-			}
-			if err == nil && got.Get("ChatGPT-Account-ID") != "acc" {
-				t.Fatal("no account")
-			}
-		})
-	}
-}
-
-func TestCodexIsAskedToRenewItsLogin(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("needs a shell")
-	}
-	for reply, ok := range map[string]bool{
-		`{"id":2,"result":{"account":null}}`:        true,
-		`{"id":2,"error":{"message":"signed out"}}`: false,
-		``: false,
-	} {
-		script := `read a; echo '{"id":1,"result":{}}'; read b; read c; case "$c" in *'"refreshToken":true'*) echo '` + reply + `';; esac`
-		if err := renewCodexLogin("/bin/sh", "-c", script)(t.Context()); (err == nil) != ok {
-			t.Errorf("%s: %v", reply, err)
 		}
 	}
 }
