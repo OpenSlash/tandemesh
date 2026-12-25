@@ -85,7 +85,15 @@ export interface TaskNote {
 
 export type InboxState = 'inbox' | 'later' | 'cleared'
 
+/** What a queued run waits for, or a new one would; no machine means any would do. */
+export interface RunWait {
+  reason: 'offline' | 'busy' | 'runtime'
+  machine?: string
+  runtime?: string
+}
+
 export interface AgentSession {
+  waitingFor?: RunWait
   id: string
   workspaceId: string
   taskId?: string
@@ -336,6 +344,7 @@ export interface AgentQuestion {
 
 export interface Run {
   id: string
+  waitingFor?: RunWait
   workspaceId?: string
   status: string
   agentId?: string

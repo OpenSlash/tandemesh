@@ -656,6 +656,9 @@ func (s *Server) getRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.nameGuests(r.Context(), run)
+	if run.Status == domain.RunQueued {
+		run.WaitingFor = s.waitingFor(r.Context(), run)
+	}
 	writeJSON(w, http.StatusOK, run)
 }
 
