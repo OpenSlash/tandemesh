@@ -46,9 +46,8 @@ func gitTop(dir string) string {
 	}
 }
 
-// liveBox is the sandbox around one live session. The agent works in a copy
-// of the conversation's worktree, and each turn's work goes back when the
-// turn ends.
+// liveBox is the sandbox around one live session. Where the agent works in a
+// copy, each turn's work goes back when the turn ends.
 type liveBox struct {
 	mgr   *workspace.Manager
 	top   string // the worktree; the folder itself outside Git
@@ -88,12 +87,14 @@ func isolateLive(ctx context.Context, raw string, cfg *live.Config, log *slog.Lo
 	if b.walls, err = raiseWalls(ctx, &b.rules, b.repo, b.top, b.mgr); err != nil {
 		return nil, err
 	}
+	// Between turns others may work in a folder that is shared.
+	defer b.walls.box.Release()
 	if kept := b.walls.box.Kept; kept != "" {
 		b.notice = "an interrupted turn's work did not fit the changed folder and is kept in " + kept + " for you to copy from; do not run git or programs in there"
 	}
 	// An interrupted turn's work stays marked: the next turn brings it back, or
 	// keeps it aside when the folder has changed by then.
-	if b.repo && !b.walls.box.Pending {
+	if b.walls.box.Copy != "" && !b.walls.box.Pending {
 		if err := b.walls.box.Idle(); err != nil {
 			return nil, err
 		}
@@ -116,7 +117,7 @@ func isolateLive(ctx context.Context, raw string, cfg *live.Config, log *slog.Lo
 		cfg.Command, cfg.Args = "/usr/bin/env", append(unsetOthers(inside), argv...)
 	}
 	cfg.WorkingDir = filepath.Join(b.walls.box.Work, rel)
-	if b.repo {
+	if b.walls.box.Copy != "" {
 		cfg.BeforeTurn, cfg.AfterTurn = b.beforeTurn, b.afterTurn
 	}
 	go b.keep()
@@ -141,6 +142,7 @@ func unsetOthers(env []string) []string {
 func (b *liveBox) beforeTurn() (bool, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	b.walls.box.Release() // of a turn that never ended
 	next, err := raiseWalls(context.Background(), &b.rules, b.repo, b.top, b.mgr)
 	if err != nil {
 		return false, err

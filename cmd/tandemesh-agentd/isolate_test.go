@@ -37,7 +37,7 @@ func gitRepo(t *testing.T, files map[string]string) string {
 			t.Fatal(err)
 		}
 	}
-	for _, args := range [][]string{{"init", "-q", "-b", "main"}, {"config", "user.name", "T"}, {"config", "user.email", "t@example.com"}, {"add", "."}, {"commit", "-qm", "init"}} {
+	for _, args := range [][]string{{"init", "-q", "-b", "main"}, {"config", "user.name", "T"}, {"config", "user.email", "t@example.com"}, {"add", "."}, {"commit", "-qm", "init", "--allow-empty"}} {
 		if out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput(); err != nil {
 			t.Fatalf("git %v: %v: %s", args, err, out)
 		}
@@ -75,7 +75,40 @@ func TestIsolatedWorkComesBackToTheWorktree(t *testing.T) {
 	}
 }
 
+func TestIsolatedFolderComesBackWithoutGitFolders(t *testing.T) {
+	mgr := isolationRoot(t)
+	ctx := context.Background()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("a\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	w, err := raiseWalls(ctx, &domain.Isolation{}, false, dir, mgr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Where the agent works in the folder itself, making one fails.
+	if _, err := w.sh(ctx, w.rules, "echo b >> a.txt && mkdir -p sub && echo c > sub/c.txt && { git init -q sub || true; }"); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.bringBack(ctx, mgr); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{"a.txt": "a\nb\n", "sub/c.txt": "c\n"} {
+		if raw, err := os.ReadFile(filepath.Join(dir, name)); err != nil || string(raw) != want {
+			t.Errorf("%s: %q %v", name, raw, err)
+		}
+	}
+	for _, name := range []string{".git", "sub/.git/config"} {
+		if _, err := os.Lstat(filepath.Join(dir, name)); err == nil {
+			t.Errorf("%s came back", name)
+		}
+	}
+}
+
 func TestIsolatedFolderKeepsItsGitFolders(t *testing.T) {
+	if !sandbox.GuardsPatterns() {
+		t.Skip("the agent works in a copy here")
+	}
 	mgr := isolationRoot(t)
 	ctx := context.Background()
 	dir := gitRepo(t, map[string]string{"a.txt": "a\n"})
@@ -89,12 +122,6 @@ func TestIsolatedFolderKeepsItsGitFolders(t *testing.T) {
 		}
 	}
 	w, err := raiseWalls(ctx, &domain.Isolation{}, false, dir, mgr)
-	if !sandbox.GuardsPatterns() {
-		if err == nil {
-			t.Fatal("a plain folder was accepted where it cannot be protected")
-		}
-		return
-	}
 	if err != nil {
 		t.Fatal(err)
 	}
