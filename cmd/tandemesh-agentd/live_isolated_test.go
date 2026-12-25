@@ -71,6 +71,7 @@ func sessionReturnsEachTurn(t *testing.T, repo bool) {
 		return &liveBox{mgr: mgr, top: dir, repo: repo, log: slog.Default(), walls: w}
 	}
 	b := open()
+	defer func() { b.walls.box.Release() }() // Windows deletes no open file
 	turn := func(script string) (restarted bool, status string) {
 		t.Helper()
 		restarted, err := b.beforeTurn()
