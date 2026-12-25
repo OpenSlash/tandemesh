@@ -431,7 +431,7 @@ func (m *Manager) clone(ctx context.Context, repo, cache string) error {
 	if err != nil {
 		return fmt.Errorf("clone %s: %w: %s", repo, err, strings.TrimSpace(out))
 	}
-	return os.Rename(into, cache)
+	return rename(into, cache)
 }
 
 func (m *Manager) git(ctx context.Context, dir string, args ...string) (string, error) {

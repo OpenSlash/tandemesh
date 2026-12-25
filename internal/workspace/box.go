@@ -185,7 +185,7 @@ func (m *Manager) CopyOut(ctx context.Context, worktree string, guest bool) (*Bo
 	if err := os.RemoveAll(b.Work); err != nil {
 		return nil, err
 	}
-	if err := os.Rename(made, b.Work); err != nil {
+	if err := rename(made, b.Work); err != nil {
 		return nil, err
 	}
 	b.Copy = fmt.Sprint(time.Now().UnixNano())
@@ -196,7 +196,7 @@ func (m *Manager) CopyOut(ctx context.Context, worktree string, guest bool) (*Bo
 // box, and returns where it went.
 func (b *Box) keep(state boxState) (string, error) {
 	kept := filepath.Join(b.root, "kept-"+state.Copy)
-	if err := os.Rename(b.Work, kept); errors.Is(err, os.ErrNotExist) {
+	if err := rename(b.Work, kept); errors.Is(err, os.ErrNotExist) {
 		return "", nil
 	} else if err != nil {
 		return "", err
