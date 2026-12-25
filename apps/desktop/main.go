@@ -83,7 +83,7 @@ func main() {
 		OnShutdown: shutdown,
 	})
 	if runtime.GOOS == "darwin" {
-		app.Menu.Set(appMenu())
+		app.Menu.Set(appMenu(app))
 	}
 	updates.setApp(app)
 	signals := make(chan os.Signal, 1)

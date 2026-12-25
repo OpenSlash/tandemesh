@@ -178,8 +178,9 @@ agentd, output is also retried after a plane outage using a stored receipt, so a
 acknowledgment does not repeat the chunk. Input is not automatically resent; check the
 shell before repeating a command. Each shell keeps its last 1 MiB of
 output for that (16 MiB for all of a machine's shells); after a longer gap the terminal says
-some output is missing. Quitting the desktop app ends every shell, and so does
-`tandemesh-agentd stop-terminals`. A reboot ends them too. A shell keeps the environment it
+some output is missing. Quitting the desktop app leaves them running too; if programs run in
+them, it asks first. **Settings → General → Terminals when quitting** answers that for good.
+`tandemesh-agentd stop-terminals` ends every shell, and so does a reboot. A shell keeps the environment it
 started with: after an upgrade, reopen a terminal to pick up a new `PATH`.
 
 After a reconnect, missed output appears in order before new output. Other

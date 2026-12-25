@@ -94,6 +94,8 @@ const jsonBody = (body: unknown) => ({
   body: JSON.stringify(body),
 })
 
+export type TerminalsOnQuit = 'ask' | 'keep' | 'end'
+
 export const desktopApi = {
   plane: () => desktopRequest<DesktopPlane>('/desktop/plane'),
   testPlane: (body: DesktopPlaneInput) =>
@@ -129,6 +131,10 @@ export const desktopApi = {
   autostart: () => desktopRequest<{ enabled: boolean }>('/desktop/autostart'),
   setAutostart: (enabled: boolean) =>
     desktopRequest<{ enabled: boolean }>('/desktop/autostart', { method: 'PUT', ...jsonBody({ enabled }) }),
+  /** What quitting the app does with programs running in this computer's terminals. */
+  terminalsOnQuit: () => desktopRequest<{ mode: TerminalsOnQuit }>('/desktop/terminals-on-quit'),
+  setTerminalsOnQuit: (mode: TerminalsOnQuit) =>
+    desktopRequest<{ mode: TerminalsOnQuit }>('/desktop/terminals-on-quit', { method: 'PUT', ...jsonBody({ mode }) }),
   /** Shows the app's log folder in the file manager. */
   openLogs: () => desktopRequest<{ opened: boolean }>('/desktop/open-logs', { method: 'POST' }),
   /** Has the tray and the shell's dialogs speak the panel's language. */
