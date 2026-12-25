@@ -715,6 +715,7 @@ func execute(ctx context.Context, out sink, r *run, runner agent.Runner, workdir
 			out.Finish(ctx, r.ID, r.Fence, "failed", agent.CodeIsolation, err.Error())
 			return
 		}
+		defer iso.box.Release()
 		out.Event(ctx, r.ID, r.Fence, "run.isolated", map[string]any{"domains": r.Isolation.Domains, "kept": iso.box.Kept})
 		if iso.box.Kept != "" {
 			log.Warn("kept work an interrupted run never brought back", "run", r.ID, "path", iso.box.Kept)
@@ -808,7 +809,7 @@ func execute(ctx context.Context, out sink, r *run, runner agent.Runner, workdir
 			"model": res.Usage.Model, "fence": r.Fence,
 		})
 	}
-	if iso != nil && r.Repo != "" {
+	if iso != nil {
 		// Also what a cancelled or failed run did, as without isolation.
 		if err := iso.bringBack(context.WithoutCancel(ctx), mgr); err != nil {
 			log.Error("bring back isolated work", "run", r.ID, "err", err)

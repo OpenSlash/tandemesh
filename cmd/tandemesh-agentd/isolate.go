@@ -32,16 +32,12 @@ type walls struct {
 	rules sandbox.Rules
 }
 
-// raiseWalls prepares isolated work in dir. The agent works in a copy of a
-// repository's worktree; a folder without one is used directly.
-func raiseWalls(ctx context.Context, isolation *domain.Isolation, repo bool, dir string, mgr *workspace.Manager) (*walls, error) {
+// raiseWalls prepares isolated work in dir, a repository's worktree or a
+// folder used as it is. The agent works in a copy, except in such a folder on
+// a Mac. The caller releases the box when the work is back.
+func raiseWalls(ctx context.Context, isolation *domain.Isolation, repo bool, dir string, mgr *workspace.Manager) (_ *walls, err error) {
 	if mgr == nil {
 		return nil, errNoWorkFolders
-	}
-	if !repo && !sandbox.GuardsPatterns() {
-		// The agent could leave a git folder that runs programs of its choice
-		// when the user runs git there.
-		return nil, errors.New("isolation needs a Git repository here: a plain folder can be protected only on a Mac")
 	}
 	prepare, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
@@ -49,16 +45,26 @@ func raiseWalls(ctx context.Context, isolation *domain.Isolation, repo bool, dir
 	if err != nil {
 		return nil, err
 	}
-	open := func(ctx context.Context, dir string) (*workspace.Box, error) {
-		return mgr.CopyOut(ctx, dir, isolation.Guest)
+	var box *workspace.Box
+	switch {
+	case repo:
+		box, err = mgr.CopyOut(prepare, dir, isolation.Guest)
+	case sandbox.GuardsPatterns():
+		box, err = mgr.BoxFor(dir)
+	default:
+		// The agent could leave a git folder that runs programs of its choice
+		// when the user runs git there. Its turn may be long in coming, so
+		// this has the run's own time.
+		box, err = mgr.CopyFolder(ctx, dir, isolation.Guest)
 	}
-	if !repo {
-		open = func(_ context.Context, dir string) (*workspace.Box, error) { return mgr.BoxFor(dir) }
-	}
-	box, err := open(prepare, dir)
 	if err != nil {
 		return nil, fmt.Errorf("prepare the isolated folder: %w", err)
 	}
+	defer func() {
+		if err != nil {
+			box.Release()
+		}
+	}()
 	if err := sandbox.PrepareHome(box.Home); err != nil {
 		return nil, fmt.Errorf("prepare the isolated home: %w", err)
 	}
@@ -66,14 +72,17 @@ func raiseWalls(ctx context.Context, isolation *domain.Isolation, repo bool, dir
 		Dir:   box.Work,
 		Write: []string{box.Work, box.Home, box.Tmp}, Read: []string{box.Given}, Domains: isolation.Domains,
 	}}
-	if err := w.warmUp(prepare); err != nil {
+	// Waiting for the folder may have used up prepare.
+	start, stop := context.WithTimeout(ctx, 5*time.Minute)
+	defer stop()
+	if err := w.warmUp(start); err != nil {
 		return nil, fmt.Errorf("start the sandbox: %w", err)
 	}
-	if !repo {
+	if box.Copy == "" {
 		// The user may run git here later, and a git folder can name
 		// programs for it to run.
 		w.rules.NoWrite = []string{box.Work + "/.git", box.Work + "/**/.git", box.Work + "/**/.git/**"}
-	} else if script := box.Setup(); script != "" {
+	} else if script := box.Setup(); repo && script != "" {
 		setup, cancel := context.WithTimeout(ctx, 10*time.Minute)
 		defer cancel()
 		if _, err := w.sh(setup, w.rules, script); err != nil {
@@ -110,8 +119,13 @@ func (w *walls) skillDir(runID string) (string, func()) {
 	return dir, func() { _ = os.RemoveAll(dir) }
 }
 
-// bringBack takes the agent's work to the run's worktree.
+// bringBack takes the agent's work to the run's folder, unless it worked
+// right there.
 func (w *walls) bringBack(ctx context.Context, mgr *workspace.Manager) error {
+	defer w.box.Release()
+	if w.box.Copy == "" {
+		return nil
+	}
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
 	defer cancel()
 	rules := w.rules

@@ -39,6 +39,20 @@ type Box struct {
 
 	root     string
 	worktree string
+	// files: only files go back, for a folder the user works in. Its
+	// commits and what is staged there stay as they are.
+	files bool
+	// shadow is the git folder kept for a folder without one.
+	shadow string
+	unlock func()
+}
+
+// Release lets the next run have a copy that runs share.
+func (b *Box) Release() {
+	if b.unlock != nil {
+		b.unlock()
+		b.unlock = nil
+	}
 }
 
 type boxState struct {
@@ -79,9 +93,23 @@ func (b *Box) Touch() error {
 // BoxFor returns a box around a folder used directly, for runs without a
 // repository.
 func (m *Manager) BoxFor(dir string) (*Box, error) {
-	real, err := filepath.EvalSymlinks(dir)
+	real, err := m.projectFolder(dir)
 	if err != nil {
 		return nil, err
+	}
+	b, err := m.box(real)
+	if err != nil {
+		return nil, err
+	}
+	b.Work = real
+	return b, b.save(boxState{Worktree: real})
+}
+
+// projectFolder resolves dir and refuses one that holds the user's home.
+func (m *Manager) projectFolder(dir string) (string, error) {
+	real, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return "", err
 	}
 	home, _ := os.UserHomeDir()
 	for _, private := range []string{home, m.Root} {
@@ -90,15 +118,10 @@ func (m *Manager) BoxFor(dir string) (*Box, error) {
 			continue
 		}
 		if rel, err := filepath.Rel(real, p); err == nil && filepath.IsLocal(rel) {
-			return nil, fmt.Errorf("%s holds more than a project; choose a folder of its own", dir)
+			return "", fmt.Errorf("%s holds more than a project; choose a folder of its own", dir)
 		}
 	}
-	b, err := m.box(real)
-	if err != nil {
-		return nil, err
-	}
-	b.Work = real
-	return b, b.save(boxState{Worktree: real})
+	return real, nil
 }
 
 // CopyOut returns a box with a copy of worktree. The copy is kept while the
@@ -113,8 +136,12 @@ func (m *Manager) CopyOut(ctx context.Context, worktree string, guest bool) (*Bo
 	if err != nil {
 		return nil, err
 	}
+	return m.copyOut(ctx, b, guest)
+}
+
+func (m *Manager) copyOut(ctx context.Context, b *Box, guest bool) (*Box, error) {
 	b.Work = filepath.Join(b.root, "workspace")
-	head, tree, err := m.look(ctx, worktree)
+	head, tree, err := m.look(ctx, b)
 	if err != nil {
 		return nil, err
 	}
@@ -133,37 +160,42 @@ func (m *Manager) CopyOut(ctx context.Context, worktree string, guest bool) (*Bo
 	}
 
 	start := head
-	if clean, err := m.out(ctx, worktree, "rev-parse", head+"^{tree}"); err != nil {
+	if clean, err := m.at(ctx, b, nil, "rev-parse", head+"^{tree}"); err != nil {
 		return nil, err
 	} else if clean != tree {
-		if start, err = m.out(ctx, worktree, "-c", "user.name=tandemesh", "-c", "user.email=tandemesh@localhost", "commit-tree", tree, "-p", head, "-m", "work in progress"); err != nil {
+		if start, err = m.at(ctx, b, nil, "-c", "user.name=tandemesh", "-c", "user.email=tandemesh@localhost", "commit-tree", tree, "-p", head, "-m", "work in progress"); err != nil {
 			return nil, err
 		}
 	}
-	branch, err := m.out(ctx, worktree, "symbolic-ref", "--quiet", "--short", "HEAD")
+	branch, err := m.at(ctx, b, nil, "symbolic-ref", "--quiet", "--short", "HEAD")
 	if err != nil {
 		branch = "work"
 	}
-	steps := [][]string{
-		{"init", "--quiet", "--template=", "-b", branch},
-		{"fetch", "--quiet", worktree, start, "+refs/remotes/origin/*:refs/remotes/origin/*"},
-		{"checkout", "--quiet", "--force", "-B", branch, start},
-		{"reset", "--quiet", "--mixed", head},
+	from := b.worktree
+	if b.shadow != "" {
+		from = b.shadow
 	}
-	if origin, err := m.out(ctx, worktree, "remote", "get-url", "origin"); err == nil && origin != "" {
+	steps := [][]string{
+		{"fetch", "--quiet", from, start, "+refs/remotes/origin/*:refs/remotes/origin/*"},
+		{"checkout", "--quiet", "--force", "-B", branch, start},
+	}
+	if b.shadow == "" {
+		steps = append(steps, []string{"reset", "--quiet", "--mixed", head})
+	}
+	if origin, err := m.at(ctx, b, nil, "remote", "get-url", "origin"); err == nil && origin != "" {
 		steps = append(steps, []string{"remote", "add", "origin", withoutPassword(origin)})
 	}
 	// The user's own settings are out of reach inside. Without theirs for line
 	// ends, git there would take every file for changed.
-	name, _ := m.out(ctx, worktree, "config", "user.name") // fails where it is not set
-	email, _ := m.out(ctx, worktree, "config", "user.email")
+	name, _ := m.at(ctx, b, nil, "config", "user.name") // fails where it is not set
+	email, _ := m.at(ctx, b, nil, "config", "user.email")
 	if guest || name == "" || email == "" {
 		// Without any, an agent makes one up.
 		name, email = "Tandemesh", "tandemesh@localhost"
 	}
 	steps = append(steps, []string{"config", "user.name", name}, []string{"config", "user.email", email})
-	for _, key := range []string{"core.autocrlf", "core.eol"} {
-		if value, err := m.out(ctx, worktree, "config", key); err == nil && value != "" {
+	for _, key := range []string{"core.autocrlf", "core.eol", "core.longpaths"} {
+		if value, err := m.at(ctx, b, nil, "config", key); err == nil && value != "" {
 			steps = append(steps, []string{"config", key, value})
 		}
 	}
@@ -177,6 +209,17 @@ func (m *Manager) CopyOut(ctx context.Context, worktree string, guest bool) (*Bo
 	if err := os.MkdirAll(made, 0o700); err != nil {
 		return nil, err
 	}
+	if _, err := m.out(ctx, made, "init", "--quiet", "--template=", "-b", branch); err != nil {
+		return nil, err
+	}
+	if b.shadow != "" {
+		if err := asIs(filepath.Join(made, ".git")); err != nil {
+			return nil, err
+		}
+		if _, err := m.out(ctx, made, "config", "core.longpaths", "true"); err != nil {
+			return nil, err
+		}
+	}
 	for _, args := range steps {
 		if _, err := m.out(ctx, made, args...); err != nil {
 			return nil, err
@@ -189,7 +232,7 @@ func (m *Manager) CopyOut(ctx context.Context, worktree string, guest bool) (*Bo
 		return nil, err
 	}
 	b.Copy = fmt.Sprint(time.Now().UnixNano())
-	return b, b.save(boxState{Worktree: worktree, Seen: seen, Start: start, Copy: b.Copy, Out: true})
+	return b, b.save(boxState{Worktree: b.worktree, Seen: seen, Start: start, Copy: b.Copy, Out: true})
 }
 
 // keep moves the copy aside, for the user to look at until GC removes the
@@ -237,8 +280,7 @@ func (b *Box) SetupDone() error {
 const packScript = `set -e
 rm -f "$TMPDIR/pack.index" "$TMPDIR/back.bundle"
 export GIT_INDEX_FILE="$TMPDIR/pack.index"
-git read-tree HEAD
-git add -A
+` + packTracked + `
 tree=$(git write-tree)
 head=$(git rev-parse HEAD)
 all=$head
@@ -252,6 +294,17 @@ if [ "$(git rev-list --count refs/tandemesh/head refs/tandemesh/all ^START)" != 
 fi
 echo "$head $all"`
 
+const (
+	packTracked = `git read-tree HEAD
+git add -A`
+	// packAll takes what a folder without git holds: also ignored files, and
+	// those of repositories in it, but never a .git. The list is made first,
+	// as files missing from it would count as removed.
+	packAll = `find . -iname .git -prune -o \( -type f -o -type l \) -print0 > "$TMPDIR/pack.files"
+git read-tree --empty
+git update-index --add -z --stdin < "$TMPDIR/pack.files"`
+)
+
 var commitID = regexp.MustCompile(`^[0-9a-f]{40}([0-9a-f]{24})?$`)
 
 // CopyBack brings the box's commits and uncommitted changes to its worktree.
@@ -262,7 +315,14 @@ func (m *Manager) CopyBack(ctx context.Context, b *Box, run RunGit) error {
 	if !commitID.MatchString(state.Start) {
 		return errors.New("the isolated copy was not made from this folder")
 	}
-	out, err := run(ctx, strings.ReplaceAll(packScript, "START", state.Start))
+	if state.Copy != b.Copy {
+		return errors.New("the isolated copy is not this run's any more")
+	}
+	script := packScript
+	if b.shadow != "" {
+		script = strings.Replace(script, packTracked, packAll, 1)
+	}
+	out, err := run(ctx, strings.ReplaceAll(script, "START", state.Start))
 	if err != nil {
 		return fmt.Errorf("pack the isolated copy: %w", err)
 	}
@@ -275,7 +335,7 @@ func (m *Manager) CopyBack(ctx context.Context, b *Box, run RunGit) error {
 	refs := "refs/tandemesh/box/" + filepath.Base(b.root) + "/"
 	defer func() {
 		for _, name := range []string{"head", "all"} {
-			_, _ = m.out(ctx, b.worktree, "update-ref", "-d", refs+name) // may never have been made
+			_, _ = m.at(ctx, b, nil, "update-ref", "-d", refs+name) // may never have been made
 		}
 	}()
 	bundle := filepath.Join(b.root, "back.bundle")
@@ -285,27 +345,33 @@ func (m *Manager) CopyBack(ctx context.Context, b *Box, run RunGit) error {
 	}
 	if sent {
 		defer os.Remove(bundle)
-		if _, err := m.out(ctx, b.worktree, "-c", "fetch.fsckObjects=true", "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules",
+		if _, err := m.at(ctx, b, nil, "-c", "fetch.fsckObjects=true", "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules",
 			bundle, "+refs/tandemesh/*:"+refs+"*"); err != nil {
 			return err
 		}
 	}
 	for i, name := range []string{"head", "all"} {
-		if got, err := m.out(ctx, b.worktree, "rev-parse", "--verify", "--quiet", refs+name); err == nil && got == ids[i] {
+		if got, err := m.at(ctx, b, nil, "rev-parse", "--verify", "--quiet", refs+name); err == nil && got == ids[i] {
 			continue
 		}
-		if _, err := m.out(ctx, b.worktree, "merge-base", "--is-ancestor", ids[i], state.Start); err != nil {
+		if _, err := m.at(ctx, b, nil, "merge-base", "--is-ancestor", ids[i], state.Start); err != nil {
 			return errors.New("the isolated copy named a commit it did not send")
 		}
 	}
 	// As late as can be: the user may be working in the folder.
-	head, tree, err := m.look(ctx, b.worktree)
+	tmp, err := os.MkdirTemp("", "tandemesh-back-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(tmp)
+	index := "GIT_INDEX_FILE=" + filepath.Join(tmp, "index")
+	head, tree, err := m.snapshot(ctx, b, index)
 	if err != nil {
 		return err
 	}
 	clash := "the task's folder changed while the isolated run worked"
 	if head+" "+tree == state.Seen {
-		if clash, err = m.hidden(ctx, b.worktree, tree, ids[1]); err != nil {
+		if clash, err = m.hidden(ctx, b, tree, ids[1]); err != nil {
 			return err
 		}
 	}
@@ -316,17 +382,28 @@ func (m *Manager) CopyBack(ctx context.Context, b *Box, run RunGit) error {
 		}
 		return fmt.Errorf("%s; its result is kept in %s for you to copy from, but do not run git or programs in there", clash, kept)
 	}
+	if b.files {
+		// Git stops, with nothing changed, at a file saved since the look.
+		if _, err := m.at(ctx, b, []string{index}, "read-tree", "-m", "-u", tree, ids[1]); err != nil {
+			return err
+		}
+		if head, tree, err = m.look(ctx, b); err != nil {
+			return err
+		}
+		state.Seen, state.Out = head+" "+tree, false
+		return b.save(state)
+	}
 	for _, args := range [][]string{
 		// Known to git first, so files the agent removed go here too.
 		{"add", "-A"},
 		{"reset", "--quiet", "--hard", ids[1]},
 		{"reset", "--quiet", "--mixed", ids[0]},
 	} {
-		if _, err := m.out(ctx, b.worktree, args...); err != nil {
+		if _, err := m.at(ctx, b, nil, args...); err != nil {
 			return err
 		}
 	}
-	if head, tree, err = m.look(ctx, b.worktree); err != nil {
+	if head, tree, err = m.look(ctx, b); err != nil {
 		return err
 	}
 	state.Seen, state.Out = head+" "+tree, false
@@ -335,8 +412,8 @@ func (m *Manager) CopyBack(ctx context.Context, b *Box, run RunGit) error {
 
 // hidden names a file that commit would add over one that git ignores here,
 // such as a .env: git would replace it without a word.
-func (m *Manager) hidden(ctx context.Context, dir, tree, commit string) (string, error) {
-	changes, err := m.out(ctx, dir, "diff", "--name-status", "--no-renames", "-z", tree, commit)
+func (m *Manager) hidden(ctx context.Context, b *Box, tree, commit string) (string, error) {
+	changes, err := m.at(ctx, b, nil, "diff", "--name-status", "--no-renames", "-z", tree, commit)
 	if err != nil {
 		return "", err
 	}
@@ -355,7 +432,11 @@ func (m *Manager) hidden(ctx context.Context, dir, tree, commit string) (string,
 		}
 	}
 	for _, path := range added {
-		_, err := os.Lstat(filepath.Join(dir, path))
+		at := filepath.Join(b.worktree, path)
+		info, err := os.Lstat(at)
+		if err == nil && info.IsDir() && holdsGit(at) {
+			return fmt.Sprintf("the isolated run put a file in place of %s, which holds a Git repository", path), nil
+		}
 		if errors.Is(err, os.ErrNotExist) || removed[strings.ToLower(path)] {
 			continue
 		}
@@ -400,32 +481,60 @@ func takeFile(dir, name, dst string) (bool, error) {
 }
 
 // look returns a worktree's commit and a tree of everything in it, ignored
-// files aside.
-func (m *Manager) look(ctx context.Context, dir string) (head, tree string, err error) {
-	if head, err = m.out(ctx, dir, "rev-parse", "--verify", "HEAD"); err != nil {
-		return "", "", err
-	}
+// files aside where the user has a repository.
+func (m *Manager) look(ctx context.Context, b *Box) (head, tree string, err error) {
 	tmp, err := os.MkdirTemp("", "tandemesh-look-")
 	if err != nil {
 		return "", "", err
 	}
 	defer os.RemoveAll(tmp)
-	index := "GIT_INDEX_FILE=" + filepath.Join(tmp, "index")
-	for _, args := range [][]string{{"read-tree", head}, {"add", "-A"}, {"write-tree"}} {
-		if tree, err = m.outEnv(ctx, dir, []string{index}, args...); err != nil {
+	return m.snapshot(ctx, b, "GIT_INDEX_FILE="+filepath.Join(tmp, "index"))
+}
+
+// snapshot is look with an index of its own, which then holds the tree.
+func (m *Manager) snapshot(ctx context.Context, b *Box, index string) (head, tree string, err error) {
+	if head, err = m.at(ctx, b, nil, "rev-parse", "--verify", "HEAD"); err != nil {
+		return "", "", err
+	}
+	if b.shadow != "" {
+		files, _, err := plainFiles(b.worktree)
+		if err != nil {
 			return "", "", err
 		}
+		if _, err := m.run(ctx, b.worktree, append(b.env(), index), strings.NewReader(files), "update-index", "--add", "--remove", "-z", "--stdin"); err != nil {
+			return "", "", err
+		}
+	} else {
+		for _, args := range [][]string{{"read-tree", head}, {"add", "-A"}} {
+			if _, err := m.at(ctx, b, []string{index}, args...); err != nil {
+				return "", "", err
+			}
+		}
 	}
-	return head, tree, nil
+	tree, err = m.at(ctx, b, []string{index}, "write-tree")
+	return head, tree, err
+}
+
+// env points git to the box's own git folder where the worktree has none.
+func (b *Box) env() []string {
+	if b.shadow == "" {
+		return nil
+	}
+	return []string{"GIT_DIR=" + filepath.Join(b.shadow, ".git"), "GIT_WORK_TREE=" + b.worktree}
+}
+
+// at runs git on this side's folder.
+func (m *Manager) at(ctx context.Context, b *Box, env []string, args ...string) (string, error) {
+	return m.run(ctx, b.worktree, append(b.env(), env...), nil, args...)
 }
 
 func (m *Manager) out(ctx context.Context, dir string, args ...string) (string, error) {
-	return m.outEnv(ctx, dir, nil, args...)
+	return m.run(ctx, dir, nil, nil, args...)
 }
 
-func (m *Manager) outEnv(ctx context.Context, dir string, env []string, args ...string) (string, error) {
+func (m *Manager) run(ctx context.Context, dir string, env []string, stdin io.Reader, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, m.Git, args...)
-	cmd.Dir = dir
+	cmd.Dir, cmd.Stdin = dir, stdin
 	// Large files stay pointers on both sides.
 	cmd.Env = append(append(os.Environ(), "GIT_LFS_SKIP_SMUDGE=1"), env...)
 	var stderr strings.Builder

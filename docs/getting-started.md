@@ -289,8 +289,12 @@ turn it on, and applies to tasks started afterwards. An isolated agent:
 
 - works in its own copy of the repository. Its commits and changes come back to the task's worktree
   when it stops, and you review, push and open pull requests as usual. A task with no repository
-  works directly in the workspace's folder, where it can change files but not commit. That is for a
-  Mac only: on Linux and Windows a task without a repository fails;
+  works on the workspace's folder, where it can change files but not commit. On a Mac it works
+  directly there. On Linux and Windows it works in a copy, and its files come back when it stops:
+  - such a folder can hold up to 2 GB, unless it is a Git repository;
+  - in a Git repository the agent does not see files that Git ignores, nor other repositories inside it;
+  - isolated tasks in the same folder take turns;
+  - if you change the folder while the agent works, the task fails and says where its result is kept;
 - cannot read the rest of your home folder, such as SSH keys, other projects and Tandemesh's own
   data, nor other volumes or programs listening on this computer;
 - reaches only its model and the sites you list, one per line. Add your package registry if the

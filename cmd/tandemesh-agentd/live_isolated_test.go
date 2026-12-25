@@ -9,6 +9,7 @@ import (
 
 	"github.com/OpenSlash/agent-bridge/protocol"
 	"github.com/OpenSlash/tandemesh/internal/domain"
+	"github.com/OpenSlash/tandemesh/internal/sandbox"
 )
 
 func TestGitTop(t *testing.T) {
@@ -39,18 +40,35 @@ func TestIsolatedAgentInheritsNothing(t *testing.T) {
 }
 
 func TestIsolatedSessionReturnsEachTurn(t *testing.T) {
+	t.Run("repository", func(t *testing.T) { sessionReturnsEachTurn(t, true) })
+	t.Run("folder", func(t *testing.T) {
+		if sandbox.GuardsPatterns() {
+			t.Skip("the agent works in the folder itself here")
+		}
+		sessionReturnsEachTurn(t, false)
+	})
+}
+
+func sessionReturnsEachTurn(t *testing.T, repo bool) {
 	mgr := isolationRoot(t)
-	dir := gitRepo(t, map[string]string{"a.txt": "a\n"})
+	dir := t.TempDir()
+	if repo {
+		dir = gitRepo(t, nil)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("a\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	open := func() *liveBox {
 		t.Helper()
-		w, err := raiseWalls(t.Context(), &domain.Isolation{}, true, dir, mgr)
+		w, err := raiseWalls(t.Context(), &domain.Isolation{}, repo, dir, mgr)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if err := w.box.Idle(); err != nil {
 			t.Fatal(err)
 		}
-		return &liveBox{mgr: mgr, top: dir, repo: true, log: slog.Default(), walls: w}
+		w.box.Release()
+		return &liveBox{mgr: mgr, top: dir, repo: repo, log: slog.Default(), walls: w}
 	}
 	b := open()
 	turn := func(script string) (restarted bool, status string) {
