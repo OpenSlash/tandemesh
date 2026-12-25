@@ -39,7 +39,7 @@ export function Dialog({ title, onClose, placement = 'center', flush, header, fo
   const sheet = placement === 'bottom'
   return (
     <Modal visible transparent animationType={sheet ? 'slide' : 'fade'} onRequestClose={closeUnlessTyping(onClose)}>
-      <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'android' ? undefined : 'padding'}>
         <Pressable accessible={false} className="absolute inset-0 bg-black/55" onPress={onClose} />
         <View
           pointerEvents="box-none"

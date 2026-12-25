@@ -273,7 +273,7 @@ export function TerminalPanel({ initial, focused, created, sidebar, keyInset = 0
     else toggleControl()
   }, pick }
   return (
-    <KeyboardSpace className="flex-1" webInput
+    <KeyboardSpace className="flex-1"
       onLayout={Platform.OS === 'android' ? ({ nativeEvent }) => {
         // Android resizes the whole panel for the IME. Two bars cost 86 dp;
         // keep room for at least six default-size rows before splitting them.

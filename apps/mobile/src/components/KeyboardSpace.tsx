@@ -1,23 +1,28 @@
-import { useCallback, useEffect, useRef, useState, type PropsWithChildren } from 'react'
+import { Children, cloneElement, isValidElement, useCallback, useEffect, useRef, useState, type PropsWithChildren } from 'react'
 import { Keyboard, LayoutAnimation, Platform, View, type KeyboardEvent, type LayoutChangeEvent } from 'react-native'
 
 interface Props {
   className?: string
-  /** HarmonyOS lifts the page for its own text inputs, but not for a web page's. */
-  webInput?: boolean
+  /** The page is a ScrollView with `automaticallyAdjustKeyboardInsets`, which only iOS knows. */
+  iosAdjusts?: boolean
   onLayout?: (event: LayoutChangeEvent) => void
 }
+
+// What React Native's KeyboardAvoidingView gives its children on HarmonyOS: a ScrollView
+// that sees it grow scrolls the focused input into view.
+const SCROLL_TO_INPUT = '__keyboardAvoidingViewBottomHeight'
 
 /**
  * A page that ends where the keyboard begins. React Native's KeyboardAvoidingView
  * takes its place from its parent, so under a native header it came up short by the
  * header's height. This one asks for its place in the window when the keyboard moves,
  * and again when it is laid out: a pushed page learns its header's height late.
- * Android shrinks the window by itself.
+ * Android shrinks the window by itself; iOS and HarmonyOS lay the keyboard over it.
  */
-export function KeyboardSpace({ className, webInput = false, onLayout, children }: PropsWithChildren<Props>) {
+export function KeyboardSpace({ className, iosAdjusts = false, onLayout, children }: PropsWithChildren<Props>) {
   const ios = Platform.OS === 'ios'
-  const enabled = ios || (webInput && (Platform.OS as string) === 'harmony')
+  const harmony = (Platform.OS as string) === 'harmony'
+  const enabled = harmony || (ios && !iosAdjusts)
   const view = useRef<View>(null)
   const keyboardTop = useRef<number | null>(null)
   const [space, setSpace] = useState(0)
@@ -70,7 +75,7 @@ export function KeyboardSpace({ className, webInput = false, onLayout, children 
         onLayout?.(event)
       }}
     >
-      {children}
+      {harmony ? Children.map(children, (child) => (isValidElement(child) ? cloneElement(child, { [SCROLL_TO_INPUT]: space } as object) : child)) : children}
     </View>
   )
 }

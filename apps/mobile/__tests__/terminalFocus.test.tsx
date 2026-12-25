@@ -217,7 +217,6 @@ test('HarmonyOS keeps the key strip in the padded panel and renews focus after k
     act(() => page({ type: 'ready' }))
     act(() => sockets[0].receive({ type: 'control', lease: 3 }))
     const container = view.root.findByType(KeyboardSpace)
-    expect(container.props.webInput).toBe(true)
     expect(container.findByProps({ label: 'Enter' })).toBeDefined()
     const press = container.findByProps({ label: 'terminal.keyboard' }).props.onPress
     calls.length = 0
