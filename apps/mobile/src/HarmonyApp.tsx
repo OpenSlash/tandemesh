@@ -38,6 +38,16 @@ import { SessionUnreadable } from './components/SessionUnreadable'
 type Tab = 'mine' | 'tasks' | 'agents' | 'direct' | 'assistant'
 
 export default function HarmonyApp() {
+  return (
+    <>
+      {/* Above every state of the app: without one, the bar's text turns white. */}
+      <ThemedStatusBar />
+      <Pages />
+    </>
+  )
+}
+
+function Pages() {
   const { colors } = useTheme()
   const { session, unreadable, retry, signOut, update, pair } = useSavedSession()
 
@@ -45,7 +55,6 @@ export default function HarmonyApp() {
   if (session === undefined) {
     return (
       <View className="flex-1 items-center justify-center bg-bg" style={styles.underStatusBar}>
-        <ThemedStatusBar />
         <ActivityIndicator color={colors.muted} />
       </View>
     )
@@ -102,7 +111,6 @@ function Home() {
   return (
     <RouterContext.Provider value={router}>
       <View className="flex-1 bg-bg">
-        <ThemedStatusBar />
         {/* The tab bar floats over the pages, as a pill or a rail; see AppTabBarView. */}
         <View className="flex-1">
           {content}
@@ -119,7 +127,6 @@ function PairFlow() {
   return (
     <RouterContext.Provider value={router}>
       <View className="flex-1 bg-bg">
-        <ThemedStatusBar />
         {route ? (
           <StackPage route={route} router={router} />
         ) : (
