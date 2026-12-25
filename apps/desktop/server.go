@@ -69,6 +69,7 @@ func startDesktopServer(addr string, rt *planeRuntime, boot *startup, webFS fs.F
 	if boot != nil {
 		handler = boot.until(handler)
 	}
+	handler = ownPagesOnly(handler)
 
 	listener, err := net.Listen("tcp", addr)
 	if err != nil {
@@ -81,6 +82,26 @@ func startDesktopServer(addr string, rt *planeRuntime, boot *startup, webFS fs.F
 		}
 	}()
 	return &desktopServer{listener: listener, server: server}, "http://" + listener.Addr().String(), nil
+}
+
+// ownPagesOnly refuses requests other pages make. The proxy signs in whatever
+// reaches it, and any page open on this computer can reach a loopback port:
+// a browser lets it open sockets and send simple POSTs to another origin.
+func ownPagesOnly(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host, _, err := net.SplitHostPort(r.Host)
+		if err != nil {
+			host = r.Host
+		}
+		// Another name means a page had its own name point here.
+		ip := net.ParseIP(host)
+		local := host == "localhost" || (ip != nil && ip.IsLoopback())
+		if origin := r.Header.Get("Origin"); !local || (origin != "" && origin != "http://"+r.Host) {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // desktopAddr keeps the console on one port across launches: the UI keeps its theme,
