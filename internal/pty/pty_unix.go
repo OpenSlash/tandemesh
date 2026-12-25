@@ -46,6 +46,11 @@ func Start(command, cwd string, cols, rows uint16) (Session, error) {
 		_ = p.Close()
 		return nil, err
 	}
+	// The shell has its own copy of its side. While this one is open, Linux
+	// never says that the output has ended, however long the shell is gone.
+	if side, ok := p.(gopty.UnixPty); ok {
+		_ = side.Slave().Close() // Close closes it again, which is harmless
+	}
 	return &unixSession{p: p, cmd: cmd}, nil
 }
 

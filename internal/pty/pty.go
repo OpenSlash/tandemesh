@@ -11,6 +11,8 @@ type Session interface {
 	io.Writer
 	Resize(cols, rows uint16) error
 	Close() error
+	// Wait ends the session once the shell has exited, dropping output not
+	// read yet: read until an error first.
 	Wait() (int, error)
 	Pid() int
 	// Busy tells whether a program other than the shell itself is running
