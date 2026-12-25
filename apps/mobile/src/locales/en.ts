@@ -295,6 +295,7 @@ const en = {
   'settings.unpairBody': 'The bearer token will be deleted from this device.',
   'settings.unpairAction': 'Unpair',
   'session.messagePlaceholder': 'Message the agent…',
+  'session.tellPlaceholder': 'Tell the agent something while it works…',
   'session.showThinking': 'Show thinking',
   'session.hideThinking': 'Hide thinking',
   'session.empty': 'No messages yet.',

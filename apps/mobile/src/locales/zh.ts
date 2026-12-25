@@ -296,6 +296,7 @@ const zh: Messages = {
   'settings.unpairBody': '本机保存的访问令牌将被删除。',
   'settings.unpairAction': '解除',
   'session.messagePlaceholder': '给 Agent 发消息…',
+  'session.tellPlaceholder': 'Agent 工作时也可以补充说明…',
   'session.showThinking': '查看思考',
   'session.hideThinking': '收起思考',
   'session.empty': '还没有消息。',

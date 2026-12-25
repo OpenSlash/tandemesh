@@ -789,6 +789,40 @@ paths:
       responses:
         "200": { description: Cancelled }
         "409": { description: Not cancellable }
+  /api/v1/runs/{id}/messages:
+    post:
+      summary: Tell a run's agent something while it works
+      description: |
+        The agent takes the message into the turn that runs. The run's events say what became of
+        it: `run.message_delivered`, or `run.message_missed` with the reason `unsupported` (the
+        agent takes none while it works), `failed` or `late` (the run ended first). In a chat, a
+        message the agent did not take starts the next turn instead.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text: { type: string, description: At most 900 KB }
+      responses:
+        "202":
+          description: Waiting for the run's machine to fetch it
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: { type: string }
+        "400": { description: No text, or too much }
+        "404": { description: No such run }
+        "409": { description: "The run is queued or has ended, so its agent is not working" }
   /api/v1/runs/{id}/retry:
     post:
       summary: Retry a run

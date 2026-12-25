@@ -2111,6 +2111,9 @@ export const api = {
         prompt: body.prompt,
       }),
     }),
+  /** Tells a run's agent something while it works. */
+  messageRun: (id: string, text: string) =>
+    request<{ id: string }>(`/api/v1/runs/${id}/messages`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ text }) }),
   retryRun: (id: string) => request<Run>(`/api/v1/runs/${id}/retry`, { method: 'POST' }),
   cancelRun: (id: string) =>
     request<{ status: string }>(`/api/v1/runs/${id}/cancel`, { method: 'POST' }),

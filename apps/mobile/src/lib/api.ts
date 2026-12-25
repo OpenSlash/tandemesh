@@ -684,6 +684,15 @@ export class TandemeshClient {
     return this.request<{ status: string }>(`/api/v1/runs/${encodeURIComponent(id)}/cancel`, { method: 'POST' })
   }
 
+  /** Tells a run's agent something while it works. */
+  messageRun(id: string, text: string) {
+    return this.request<{ id: string }>(`/api/v1/runs/${encodeURIComponent(id)}/messages`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text }),
+    })
+  }
+
   // The retry is a new run; its id replaces the old one on screen.
   retryRun(id: string) {
     return this.request<Run>(`/api/v1/runs/${encodeURIComponent(id)}/retry`, { method: 'POST' })

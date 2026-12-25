@@ -583,7 +583,8 @@ func execute(ctx context.Context, out sink, r *run, runner agent.Runner, workdir
 	runCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	ctx = runCtx
-	go watchCancel(ctx, c, plane, r.ID, cancel, log)
+	messages := make(chan agent.Message, 16)
+	go watchRun(ctx, c, plane, r.ID, cancel, messages, log)
 	// Renew before reporting the start: over WebSocket that report can wait
 	// behind other runs' events for longer than the lease lasts.
 	stopRenew := make(chan struct{})
@@ -775,6 +776,7 @@ func execute(ctx context.Context, out sink, r *run, runner agent.Runner, workdir
 		Env:          r.AgentEnv,
 		Timeout:      30 * time.Minute,
 		AskTools:     r.AskTools,
+		Messages:     messages,
 		MCPServers:   resolveMCPServers(plane, r.MCPServers),
 	}
 	if iso != nil {
@@ -863,7 +865,11 @@ func sessionDir(workdir, key string) string {
 	return dir
 }
 
-func watchCancel(ctx context.Context, c *http.Client, plane, runID string, cancel context.CancelFunc, log *slog.Logger) {
+// watchRun asks the plane for what people do to a run while it works: cancel
+// it, or tell its agent something. The plane repeats a message until it hears
+// what became of it.
+func watchRun(ctx context.Context, c *http.Client, plane, runID string, cancel context.CancelFunc, messages chan<- agent.Message, log *slog.Logger) {
+	seen := map[string]bool{}
 	ticker := time.NewTicker(3 * time.Second)
 	defer ticker.Stop()
 	for {
@@ -877,10 +883,24 @@ func watchCancel(ctx context.Context, c *http.Client, plane, runID string, cance
 				continue
 			}
 			var body struct {
-				Status string `json:"status"`
+				Status   string `json:"status"`
+				Messages []struct {
+					ID   string `json:"id"`
+					Text string `json:"text"`
+				} `json:"messages"`
 			}
 			_ = json.NewDecoder(resp.Body).Decode(&body)
 			resp.Body.Close()
+			for _, m := range body.Messages {
+				if seen[m.ID] {
+					continue
+				}
+				select {
+				case messages <- agent.Message{ID: m.ID, Text: m.Text}:
+					seen[m.ID] = true
+				default: // full; the next look tries again
+				}
+			}
 			if body.Status == "cancelled" {
 				log.Info("run cancelled remotely", "run", runID)
 				cancel()

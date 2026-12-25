@@ -7,6 +7,7 @@ import { ConversationScroll } from '../components/conversation-scroll'
 import { TranscriptBlocks } from '../components/transcript'
 import { transcriptEntries, type TranscriptEntry } from '../lib/transcript'
 import { Composer } from '../components/composer'
+import { sayInSession, takesMessages } from '../lib/run'
 import { ChatModel } from '../components/model-select'
 import { waitText } from '../lib/wait'
 import { errorMessage } from '../lib/errors'
@@ -599,7 +600,7 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
     if (hasOlder && !loadOlder.isPending) loadOlder.mutate()
   }
   const send = useMutation({
-    mutationFn: (text: string) => api.createSessionRun(id, { prompt: text }),
+    mutationFn: (text: string) => sayInSession(id, text, { runId: sess?.lastRunId, status: sess?.lastRunStatus }),
     onSuccess: () => {
       setPrompt('')
       setAttachments([])
@@ -1226,7 +1227,7 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
         sending={send.isPending}
         modEnter
         minRows={3}
-        placeholder={t('session.promptPlaceholder')}
+        placeholder={t(takesMessages(sess?.lastRunStatus) ? 'session.tellPlaceholder' : 'session.promptPlaceholder')}
         sendTitle={t('session.send')}
         tools={
           <>

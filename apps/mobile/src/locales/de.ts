@@ -297,6 +297,7 @@ const de: Messages = {
   'settings.unpairBody': 'Das Bearer-Token wird von diesem Gerät gelöscht.',
   'settings.unpairAction': 'Aufheben',
   'session.messagePlaceholder': 'Nachricht an den Agent…',
+  'session.tellPlaceholder': 'Dem Agent während der Arbeit etwas sagen…',
   'session.showThinking': 'Gedanken zeigen',
   'session.hideThinking': 'Gedanken ausblenden',
   'session.empty': 'Noch keine Nachrichten.',

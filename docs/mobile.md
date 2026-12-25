@@ -111,6 +111,9 @@ On a run you can view its changes, open the issue or ticket it works on, cancel 
 runs, or retry it once it failed or was cancelled; the retry opens as a new run. While the run
 is in progress its status and transcript update every few seconds.
 
+In a chat with an agent of a workspace you can write while it works; it takes the message at its
+next step, or as the next turn if it cannot.
+
 ## Workspaces
 
 The **Tasks** and **Agents** tabs follow the current workspace, shown at the top left; tap it

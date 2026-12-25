@@ -265,6 +265,16 @@ func (s *Server) createSessionRun(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "E_PROMPT", "prompt is required")
 		return
 	}
+	run, err := s.startSessionRun(r.Context(), sess, req, s.actingUser(r))
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusCreated, run)
+}
+
+// startSessionRun queues the run that answers one message of a chat.
+func (s *Server) startSessionRun(ctx context.Context, sess *domain.AgentSession, req sessionRunRequest, by string) (*domain.Run, error) {
 	agentID := req.AgentID
 	if agentID == "" {
 		agentID = sess.AgentID
@@ -275,7 +285,7 @@ func (s *Server) createSessionRun(w http.ResponseWriter, r *http.Request) {
 	// A chat opened without a title (or with the default one) takes it from its first message, so a list
 	// of them, such as the assistant's history, tells them apart.
 	if title := strings.TrimSpace(sess.Title); title == "" || title == domain.DefaultSessionTitle {
-		if renamed, err := s.store.RenameAgentSession(r.Context(), sess.ID, domain.TitleFromPrompt(req.Prompt)); err == nil && renamed != nil {
+		if renamed, err := s.store.RenameAgentSession(ctx, sess.ID, domain.TitleFromPrompt(req.Prompt)); err == nil && renamed != nil {
 			sess = renamed
 		}
 	}
@@ -311,7 +321,7 @@ func (s *Server) createSessionRun(w http.ResponseWriter, r *http.Request) {
 		run.Base = "main"
 	}
 	if sess.WorktreeID != "" {
-		if wt, err := s.store.GetWorktree(r.Context(), sess.WorktreeID); err == nil && wt != nil {
+		if wt, err := s.store.GetWorktree(ctx, sess.WorktreeID); err == nil && wt != nil {
 			run.Repo = wt.Repo
 			run.Base = wt.BaseRef
 			run.Branch = wt.Branch
@@ -324,16 +334,15 @@ func (s *Server) createSessionRun(w http.ResponseWriter, r *http.Request) {
 		}
 		run.Branch = brand.BranchPrefix() + "session-" + short
 	}
-	run.CreatedBy = s.actingUser(r)
-	if err := s.store.CreateRun(r.Context(), run); err != nil {
-		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
-		return
+	run.CreatedBy = by
+	if err := s.store.CreateRun(ctx, run); err != nil {
+		return nil, err
 	}
 	if sess.Context != "" {
-		_ = s.store.ClearAgentSessionContext(r.Context(), sess.ID)
+		_ = s.store.ClearAgentSessionContext(ctx, sess.ID)
 	}
 	if sess.WorktreeID == "" && run.Repo != "" {
-		wt, err := s.store.CreateWorktree(r.Context(), &domain.Worktree{
+		wt, err := s.store.CreateWorktree(ctx, &domain.Worktree{
 			WorkspaceID: sess.WorkspaceID,
 			TaskID:      sess.TaskID,
 			RunID:       run.ID,
@@ -345,24 +354,24 @@ func (s *Server) createSessionRun(w http.ResponseWriter, r *http.Request) {
 		})
 		if err != nil {
 			s.log.Warn("create session worktree", "session", sess.ID, "err", err)
-		} else if err := s.store.SetAgentSessionWorktree(r.Context(), sess.ID, wt.ID); err != nil {
+		} else if err := s.store.SetAgentSessionWorktree(ctx, sess.ID, wt.ID); err != nil {
 			s.log.Warn("bind session worktree", "session", sess.ID, "err", err)
 		}
 	}
 	if !req.SkipUserMessage {
-		_, _ = s.store.AppendSessionMessage(r.Context(), &domain.SessionMessage{
+		_, _ = s.store.AppendSessionMessage(ctx, &domain.SessionMessage{
 			SessionID: sess.ID, RunID: run.ID, Role: "user", Kind: "text", Text: req.Prompt,
 		})
 	}
-	if _, err := s.store.AppendEvent(r.Context(), run.ID, domain.EventRunCreated, map[string]any{
+	if _, err := s.store.AppendEvent(ctx, run.ID, domain.EventRunCreated, map[string]any{
 		"sessionId": sess.ID,
 	}); err != nil {
 		s.log.Warn("append session run event", "run", run.ID, "err", err)
 	}
-	if err := s.store.RecordSessionRun(r.Context(), sess.ID, "", run.ID); err != nil {
+	if err := s.store.RecordSessionRun(ctx, sess.ID, "", run.ID); err != nil {
 		s.log.Warn("record session run", "session", sess.ID, "err", err)
 	}
-	writeJSON(w, http.StatusCreated, run)
+	return run, nil
 }
 
 type sessionMessage struct {
@@ -712,6 +721,7 @@ func (s *Server) stopSession(w http.ResponseWriter, r *http.Request) {
 			s.hub.Send(run.MachineID, hub.Message{Type: "run.cancel", RunID: run.ID, Fence: run.Fence})
 		}
 		_, _ = s.store.AppendEvent(r.Context(), run.ID, "run.cancelled", map[string]any{"by": "session-stop"})
+		s.dropRunMessages(r.Context(), run.ID)
 		stopped++
 	}
 	if stopped > 0 {

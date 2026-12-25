@@ -296,6 +296,7 @@ const ja: Messages = {
   'settings.unpairBody': 'このデバイスからベアラートークンが削除されます。',
   'settings.unpairAction': '解除',
   'session.messagePlaceholder': 'エージェントにメッセージ…',
+  'session.tellPlaceholder': '作業中のエージェントに伝える…',
   'session.showThinking': '思考を表示',
   'session.hideThinking': '思考を隠す',
   'session.empty': 'メッセージはまだありません。',

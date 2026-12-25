@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, Keyboard, ScrollView, Text, View } from 'react-native'
-import { TandemeshClient, type AgentSession, type SessionMessage } from '../lib/api'
+import { TandemeshApiError, TandemeshClient, type AgentSession, type SessionMessage } from '../lib/api'
 import { useRouter } from '../lib/RouterContext'
 import { groupSessionMessages, type DisplayMessage } from '../lib/messages'
 import { useTheme } from '../lib/theme'
@@ -21,6 +21,8 @@ import { waitText } from '../lib/wait'
 
 // A run in one of these is under way; waiting_approval waits on a person.
 const ACTIVE_RUN = new Set(['queued', 'leased', 'preparing', 'running', 'waiting_approval', 'finalizing'])
+// In one of these the run has an agent at work that can be told something.
+const TAKES_MESSAGES = new Set(['leased', 'preparing', 'running', 'waiting_approval'])
 // Bookkeeping the run records that is not part of the conversation.
 const HIDDEN_KINDS = new Set(['result', 'status'])
 
@@ -100,6 +102,7 @@ export function SessionChat({
   const lastRunStatus = session?.lastRunStatus ?? ''
   const waiting = lastRunStatus === 'waiting_approval' || Boolean(session?.attention)
   const working = Boolean(pendingRunId) || ACTIVE_RUN.has(lastRunStatus)
+  const telling = TAKES_MESSAGES.has(lastRunStatus)
 
   const refresh = useCallback(
     async (target: string) => {
@@ -141,6 +144,17 @@ export function SessionChat({
     scrollRef.current?.scrollToEnd({ animated: true })
   }, [items.length, working])
 
+  // False when the run ended meanwhile, so the message is the next turn.
+  const tell = async (runId: string, text: string) => {
+    try {
+      await client.messageRun(runId, text)
+      return true
+    } catch (nextError) {
+      if (nextError instanceof TandemeshApiError && nextError.status === 409) return false
+      throw nextError
+    }
+  }
+
   const send = async () => {
     const prompt = draft.trim()
     if (!prompt) return
@@ -148,9 +162,9 @@ export function SessionChat({
     try {
       const target = id || (create ? await create(chosen || undefined) : '')
       if (!target) return
-      const run = await client.createSessionRun(target, prompt)
+      const told = telling && session?.lastRunId ? await tell(session.lastRunId, prompt) : false
+      if (!told) setPendingRunId((await client.createSessionRun(target, prompt)).id)
       setDraft('')
-      setPendingRunId(run.id)
       // Not via the effect: a session created just now is not its id yet.
       await refresh(target)
     } catch (nextError) {
@@ -225,8 +239,8 @@ export function SessionChat({
         value={draft}
         onChange={setDraft}
         onSend={() => void send()}
-        placeholder={t('session.messagePlaceholder')}
-        canSend={!working}
+        placeholder={t(telling ? 'session.tellPlaceholder' : 'session.messagePlaceholder')}
+        canSend={!working || telling}
         sending={sending}
         onStop={working && id ? () => void stop() : undefined}
         bottomGap={keyboard ? 0 : bottomGap}

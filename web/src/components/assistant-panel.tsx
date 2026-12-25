@@ -13,6 +13,7 @@ import { transcriptEntries, type TranscriptEntry } from '../lib/transcript'
 import { ConversationScroll } from './conversation-scroll'
 import { TranscriptBlocks } from './transcript'
 import { Composer } from './composer'
+import { sayInSession, takesMessages } from '../lib/run'
 import { MachineSelect, RuntimeSelect } from './host-select'
 import { Button } from './ui/button'
 
@@ -291,8 +292,8 @@ export function AssistantChat({
         const created = await api.createSession({ workspaceId: ASSISTANT_WORKSPACE, agentId: agent.id, mode: 'chat', model: chosen || undefined })
         id = created.id
       }
-      const run = await api.createSessionRun(id, { prompt })
-      setPendingRun(run.id)
+      const run = await sayInSession(id, prompt, running ? { runId: lastRunId, status: lastRunStatus } : undefined)
+      if (run) setPendingRun(run.id)
       return id
     },
     onSuccess: (id) => {
@@ -337,7 +338,7 @@ export function AssistantChat({
 
   const submit = () => {
     const prompt = draft.trim()
-    if (prompt && !running && !send.isPending) send.mutate(prompt)
+    if (prompt && (!running || takesMessages(lastRunStatus)) && !send.isPending) send.mutate(prompt)
   }
 
   return (
@@ -386,7 +387,7 @@ export function AssistantChat({
               disabled={setModel.isPending}
             />
           }
-          stop={running ? { onClick: () => stop.mutate(), title: t('assistant.stop') } : undefined}
+          stop={running && !(draft.trim() && takesMessages(lastRunStatus)) ? { onClick: () => stop.mutate(), title: t('assistant.stop') } : undefined}
         />
       </div>
     </div>

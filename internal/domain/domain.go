@@ -409,6 +409,23 @@ const (
 	// EventRunRetryScheduled: the agent's model failed; the run is tried
 	// again later.
 	EventRunRetryScheduled = "run.retry_scheduled"
+	// EventRunMessage: a person told the agent something while it worked.
+	// It ends as delivered, or as missed with one of the reasons below.
+	EventRunMessage          = "run.message"
+	EventRunMessageDelivered = "run.message_delivered"
+	EventRunMessageMissed    = "run.message_missed"
+)
+
+// MessageToRunning is the type of an AgentMessage a person sent to an agent
+// while it worked. It waits in the mailbox for the run's machine; agents that
+// read their own mail do not see it.
+const MessageToRunning = "running"
+
+// Why a run's agent did not get a message.
+const (
+	MessageUnsupported = "unsupported" // it takes none while it works
+	MessageFailed      = "failed"      // it refused this one
+	MessageLate        = "late"        // the run ended first
 )
 
 // Agent is a persistent agent configuration. It is not a process: runs bind to

@@ -5,8 +5,10 @@ import { ArrowLeft, Zap } from 'lucide-react'
 import { api, type RunEvent } from '../lib/api'
 import { waitText } from '../lib/wait'
 import { useI18n } from '../lib/i18n'
-import { runTitle, useAutomationName } from '../lib/run'
+import { runTitle, takesMessages, useAutomationName } from '../lib/run'
+import { errorMessage } from '../lib/errors'
 import { cn, refId } from '../lib/utils'
+import { Composer } from '../components/composer'
 import { CopyButton } from '../components/copy-button'
 import { Button } from '../components/ui/button'
 import { StatusBadge, clock, statusLabel } from '../components/status'
@@ -21,6 +23,11 @@ export default function RunDetailPage() {
   const qc = useQueryClient()
   const navigate = useNavigate()
   const [events, setEvents] = useState<RunEvent[]>([])
+  const [message, setMessage] = useState('')
+  const tell = useMutation({
+    mutationFn: () => api.messageRun(id, message.trim()),
+    onSuccess: () => setMessage(''),
+  })
 
   const { data: run, error } = useQuery({
     queryKey: ['run', id],
@@ -157,6 +164,21 @@ export default function RunDetailPage() {
             </header>
             <RunTimeline events={events} live={!terminal} machineName={machineName} />
           </section>
+          {takesMessages(run?.status) && (
+            <div>
+              {tell.error && <p role="alert" className="px-1 pb-1 text-xs text-err">{errorMessage(tell.error)}</p>}
+              <Composer
+                value={message}
+                onChange={setMessage}
+                onSubmit={() => tell.mutate()}
+                canSend={Boolean(message.trim())}
+                sending={tell.isPending}
+                minRows={1}
+                placeholder={t('session.tellPlaceholder')}
+                sendTitle={t('session.send')}
+              />
+            </div>
+          )}
         </div>
 
         <aside className="space-y-4">
