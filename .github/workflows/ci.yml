@@ -78,6 +78,11 @@ jobs:
           mkdir -p "$RUNNER_TEMP/codex" && cd "$RUNNER_TEMP/codex"
           npm install --ignore-scripts --no-audit --no-fund @agentclientprotocol/codex-acp@2.12.0
           echo "TANDEMESH_TEST_CODEX=$RUNNER_TEMP/codex/node_modules/.bin/codex-acp" >> "$GITHUB_ENV"
+      - name: Install Claude Code, which answers to a scripted model
+        run: |
+          mkdir -p "$RUNNER_TEMP/claude" && cd "$RUNNER_TEMP/claude"
+          npm install --ignore-scripts --no-audit --no-fund @agentclientprotocol/claude-agent-acp@0.119.2
+          echo "TANDEMESH_TEST_CLAUDE=$RUNNER_TEMP/claude/node_modules/.bin/claude-agent-acp" >> "$GITHUB_ENV"
       - run: go test -v -run 'Wall|Stopping|Isolat|Box|Login' ./internal/sandbox ./internal/workspace ./internal/agent ./cmd/tandemesh-agentd
 
   web:

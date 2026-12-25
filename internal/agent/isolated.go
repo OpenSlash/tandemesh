@@ -46,8 +46,8 @@ func (i *Isolation) print() string {
 // needs its own way in: where its settings and its key are, and how to turn
 // off a sandbox of its own, which cannot run inside another.
 func CanIsolate(id string, spec ACPBackendSpec) error {
-	if id != "codex" {
-		return errors.New("only Codex can run isolated so far")
+	if id != "codex" && id != "claude" {
+		return errNotIsolable
 	}
 	if err := sandbox.Supported(); err != nil {
 		return err
@@ -55,14 +55,28 @@ func CanIsolate(id string, spec ACPBackendSpec) error {
 	if _, _, err := adapterFiles(spec.Command); err != nil {
 		return err
 	}
-	_, err := codexAccount(nil, nil)
+	_, err := accountOf(id, nil, nil)
 	return err
 }
 
-// CanIsolateGuest says why Codex cannot run for a guest here, or nil, where it
-// can run isolated at all.
-func CanIsolateGuest() error {
-	account, err := codexAccount(nil, nil)
+var errNotIsolable = errors.New("only Codex and Claude Code can run isolated so far")
+
+// accountOf reads the user's settings and login of a backend. renew renews a
+// ChatGPT login.
+func accountOf(backend string, agentEnv map[string]string, renew func(context.Context) error) (*account, error) {
+	switch strings.ToLower(backend) {
+	case "codex":
+		return codexAccount(agentEnv, renew)
+	case "claude":
+		return claudeAccount(agentEnv)
+	}
+	return nil, errNotIsolable
+}
+
+// CanIsolateGuest says why a backend cannot run for a guest here, or nil,
+// where it can run isolated at all.
+func CanIsolateGuest(id string) error {
+	account, err := accountOf(id, nil, nil)
 	if err != nil {
 		return err
 	}
@@ -73,9 +87,6 @@ func CanIsolateGuest() error {
 // serves it from outside, once the backend has ended.
 func (i *Isolation) Command(backend, command string, args []string, spec Spec) (argv, env []string, stop func(), err error) {
 	fail := func(err error) ([]string, []string, func(), error) { return nil, nil, nil, err }
-	if !strings.EqualFold(backend, "codex") {
-		return fail(errors.New("only Codex can run isolated so far"))
-	}
 	script, modules, err := adapterFiles(command)
 	if err != nil {
 		return fail(err)
@@ -85,7 +96,7 @@ func (i *Isolation) Command(backend, command string, args []string, spec Spec) (
 		return fail(err)
 	}
 	// The Codex that comes with the adapter: the user may have no other.
-	account, err := codexAccount(spec.Env, renewCodexLogin(node, filepath.Join(modules, "@openai", "codex", "bin", "codex.js")))
+	account, err := accountOf(backend, spec.Env, renewCodexLogin(node, filepath.Join(modules, "@openai", "codex", "bin", "codex.js")))
 	if err != nil {
 		return fail(err)
 	}
@@ -95,9 +106,9 @@ func (i *Isolation) Command(backend, command string, args []string, spec Spec) (
 		}
 	}
 	if err := account.write(i.Home, spec.Model, spec.Reasoning); err != nil {
-		return fail(fmt.Errorf("write the isolated Codex settings: %w", err))
+		return fail(fmt.Errorf("write the isolated agent's settings: %w", err))
 	}
-	skills, err := lendSkills(i.Home, !i.Guest)
+	skills, err := lendSkills(i.Home, account.skills, !i.Guest)
 	if err != nil {
 		return fail(fmt.Errorf("lend the user's skills: %w", err))
 	}
@@ -110,8 +121,7 @@ func (i *Isolation) Command(backend, command string, args []string, spec Spec) (
 	}
 	rules.Read = append(append(slices.Clone(rules.Read), modules, nodeDir), skills...)
 	env = sandbox.Environ()
-	// Set inside the walls: the sandbox itself keeps the user's home.
-	rules.Env = []string{"HOME=" + i.Home, "TMPDIR=" + i.Tmp, "CODEX_HOME=" + filepath.Join(i.Home, ".codex")}
+	rules.Env = nil
 	for key, value := range spec.Env {
 		if !slices.Contains(account.secrets, key) {
 			env = append(env, key+"="+value)
@@ -121,17 +131,16 @@ func (i *Isolation) Command(backend, command string, args []string, spec Spec) (
 			}
 		}
 	}
+	// Set inside the walls: the sandbox itself keeps the user's home. Last, so
+	// that the agent's own settings do not undo it.
+	rules.Env = append(rules.Env, "HOME="+i.Home, "TMPDIR="+i.Tmp, "NO_BROWSER=1",
+		"CODEX_HOME="+filepath.Join(i.Home, ".codex"), "CLAUDE_CONFIG_DIR="+filepath.Join(i.Home, ".claude"))
+	rules.Env = append(rules.Env, account.env...)
 	socket, hangUp, err := account.model.relay()
 	if err != nil {
 		return fail(fmt.Errorf("open the way to the model: %w", err))
 	}
 	rules.RelayHost, rules.RelaySocket = relayHost, socket
-	if runtime.GOOS == "darwin" {
-		// The system's certificate service is out of reach inside.
-		rules.Env = append(rules.Env, "CODEX_CA_CERTIFICATE=/etc/ssl/cert.pem")
-	}
-	// Codex's own sandbox cannot start inside this one.
-	rules.Env = append(rules.Env, "INITIAL_AGENT_MODE=agent-full-access", "NO_BROWSER=1")
 	rules.Input = true
 	argv, clean, err := i.Tool.Wrap(rules, i.Settings, append([]string{node, script}, args...))
 	if err != nil {
@@ -160,14 +169,14 @@ func adapterFiles(command string) (script, modules string, err error) {
 	path = filepath.ToSlash(path)
 	before, _, ok := strings.Cut(path, "/node_modules/")
 	if !ok || !strings.HasSuffix(path, ".js") {
-		return "", "", errors.New("isolation needs the Codex adapter installed from the agent registry or npm")
+		return "", "", errors.New("isolation needs the agent's adapter installed from the agent registry or npm")
 	}
 	return filepath.FromSlash(path), filepath.FromSlash(before + "/node_modules"), nil
 }
 
 var shimScript = regexp.MustCompile(`%dp0%\\([^"]+\.js)"`)
 
-// account is the user's Codex, as an isolated one gets it.
+// account is the user's agent, as an isolated one gets it.
 type account struct {
 	config map[string]any
 	model  *model
@@ -177,6 +186,15 @@ type account struct {
 	instructions []byte
 	// personal: signed in with a ChatGPT account, which is for one person.
 	personal bool
+	// env is set inside.
+	env []string
+	// settings and memory are where the config and the instructions go in the
+	// agent's home, and skills which of its folders holds the user's.
+	settings, memory string
+	skills           map[string]string
+	marshal          func(any) ([]byte, error)
+	// choose sets the run's model and reasoning, where it names them.
+	choose func(a *account, model, reasoning string)
 }
 
 // forGuest takes out what is the user's own.
@@ -238,7 +256,33 @@ func codexAccount(agentEnv map[string]string, renew func(context.Context) error)
 		return nil, fmt.Errorf("isolation cannot use the Codex provider %q: its settings are not in config.toml", user.Provider)
 	}
 
-	out := &account{config: map[string]any{}, secrets: []string{"OPENAI_API_KEY", "CODEX_API_KEY", "CODEX_ACCESS_TOKEN"}}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil, err
+	}
+	out := &account{
+		config: map[string]any{}, secrets: []string{"OPENAI_API_KEY", "CODEX_API_KEY", "CODEX_ACCESS_TOKEN"},
+		// Codex's own sandbox cannot start inside this one.
+		env:      []string{"INITIAL_AGENT_MODE=agent-full-access"},
+		marshal:  toml.Marshal,
+		settings: ".codex/config.toml", memory: ".codex/AGENTS.md",
+		skills: map[string]string{
+			".codex/skills":  filepath.Join(codexDir(), "skills"),
+			".agents/skills": filepath.Join(home, ".agents", "skills"),
+		},
+		choose: func(a *account, model, reasoning string) {
+			if model != "" {
+				a.config["model"] = model
+			}
+			if reasoning != "" {
+				a.config["model_reasoning_effort"] = reasoning
+			}
+		},
+	}
+	if runtime.GOOS == "darwin" {
+		// The system's certificate service is out of reach inside.
+		out.env = append(out.env, "CODEX_CA_CERTIFICATE=/etc/ssl/cert.pem")
+	}
 	headers := http.Header{}
 	for name, value := range provider.Headers {
 		headers.Set(name, value)
@@ -295,7 +339,7 @@ func codexAccount(agentEnv map[string]string, renew func(context.Context) error)
 	if err != nil || site.Hostname() == "" || (site.Scheme != "https" && site.Scheme != "http") {
 		return nil, errors.New("the Codex provider has no usable base_url")
 	}
-	out.model = &model{base: site, query: provider.Query, login: login}
+	out.model = &model{base: site, query: provider.Query, calls: codexCalls, login: login}
 
 	for _, name := range kept {
 		if value, ok := all[name]; ok {
@@ -314,27 +358,22 @@ func codexAccount(agentEnv map[string]string, renew func(context.Context) error)
 
 // write puts the settings and the user's own instructions in home.
 func (a *account) write(home, model, reasoning string) error {
-	if model != "" {
-		a.config["model"] = model
-	}
-	if reasoning != "" {
-		a.config["model_reasoning_effort"] = reasoning
-	}
-	raw, err := toml.Marshal(a.config)
+	a.choose(a, model, reasoning)
+	raw, err := a.marshal(a.config)
 	if err != nil {
 		return err
 	}
-	if err := sandbox.WriteInside(home, ".codex/config.toml", raw); err != nil {
+	if err := sandbox.WriteInside(home, a.settings, raw); err != nil {
 		return err
 	}
 	// Written even when the user has none: the agent may have left its own.
-	return sandbox.WriteInside(home, ".codex/AGENTS.md", a.instructions)
+	return sandbox.WriteInside(home, a.memory, a.instructions)
 }
 
-// lendSkills links the user's Codex skills into home and returns the folders
-// they are in, for the agent to read. Without lend it only takes back those
+// lendSkills links the skills in the user's folders into those of home and
+// returns the folders they are in, for the agent to read. Without lend it only takes back those
 // an earlier run had.
-func lendSkills(home string, lend bool) ([]string, error) {
+func lendSkills(home string, from map[string]string, lend bool) ([]string, error) {
 	user, err := os.UserHomeDir()
 	if err != nil {
 		return nil, err
@@ -343,10 +382,7 @@ func lendSkills(home string, lend bool) ([]string, error) {
 		return nil, err
 	}
 	var folders []string
-	for inside, dir := range map[string]string{
-		".codex/skills":  filepath.Join(codexDir(), "skills"),
-		".agents/skills": filepath.Join(user, ".agents", "skills"),
-	} {
+	for inside, dir := range from {
 		found, _ := filepath.Glob(filepath.Join(dir, "*", "SKILL.md")) // the pattern is valid
 		if !lend {
 			found = nil

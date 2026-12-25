@@ -23,9 +23,7 @@ import (
 // the login and sends them on.
 const relayHost = "model.isolated.internal"
 
-// relayed are the only calls passed on: with the same login, a command inside
-// could otherwise read the account's files or change its settings.
-var relayed = map[string]string{
+var codexCalls = map[string]string{
 	"/responses":         http.MethodPost,
 	"/responses/compact": http.MethodPost,
 	"/models":            http.MethodGet,
@@ -35,6 +33,9 @@ var relayed = map[string]string{
 type model struct {
 	base  *url.URL
 	query map[string]string
+	// calls are the only ones passed on: with the same login, a command inside
+	// could otherwise read the account's files or change its settings.
+	calls map[string]string
 	// login returns the headers that sign a request in.
 	login func(context.Context) (http.Header, error)
 }
@@ -73,7 +74,7 @@ func (m *model) handler() http.Handler {
 		},
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if method, ok := relayed[r.URL.Path]; !ok || method != r.Method {
+		if method, ok := m.calls[r.URL.Path]; !ok || method != r.Method {
 			http.Error(w, "isolated runs may only ask the model", http.StatusForbidden)
 			return
 		}
@@ -82,7 +83,7 @@ func (m *model) handler() http.Handler {
 			http.Error(w, err.Error(), http.StatusUnauthorized)
 			return
 		}
-		for _, name := range []string{"Authorization", "Cookie", "Connection"} {
+		for _, name := range []string{"Authorization", "X-Api-Key", "Cookie", "Connection"} {
 			r.Header.Del(name)
 		}
 		for name, values := range login {

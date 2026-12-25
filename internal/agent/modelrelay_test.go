@@ -17,7 +17,7 @@ import (
 )
 
 // throughRelay sends a request through a relay to a stand-in for the model.
-func throughRelay(t *testing.T, method, path, body string) (int, string, *http.Request) {
+func throughRelay(t *testing.T, calls map[string]string, method, path, body string) (int, string, *http.Request) {
 	t.Helper()
 	var seen *http.Request
 	model1 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -28,7 +28,7 @@ func throughRelay(t *testing.T, method, path, body string) (int, string, *http.R
 	}))
 	defer model1.Close()
 	base, _ := url.Parse(model1.URL + "/v1")
-	m := &model{base: base, query: map[string]string{"api-version": "2"}, login: func(context.Context) (http.Header, error) {
+	m := &model{base: base, calls: calls, query: map[string]string{"api-version": "2"}, login: func(context.Context) (http.Header, error) {
 		return http.Header{"Authorization": {"Bearer real"}}, nil
 	}}
 	socket, stop, err := m.relay()
@@ -41,6 +41,7 @@ func throughRelay(t *testing.T, method, path, body string) (int, string, *http.R
 	}}}
 	req, _ := http.NewRequest(method, "http://"+relayHost+path, strings.NewReader(body))
 	req.Header.Set("Authorization", "Bearer agent")
+	req.Header.Set("X-Api-Key", "agent")
 	resp, err := client.Do(req)
 	if err != nil {
 		t.Fatal(err)
@@ -54,22 +55,27 @@ func throughRelay(t *testing.T, method, path, body string) (int, string, *http.R
 }
 
 func TestRelaySignsModelRequestsIn(t *testing.T) {
-	status, body, seen := throughRelay(t, http.MethodPost, "/responses?a=1", "hello")
+	status, body, seen := throughRelay(t, codexCalls, http.MethodPost, "/responses?a=1", "hello")
 	if status != http.StatusOK || body != "hello" {
 		t.Fatalf("%d %q", status, body)
 	}
-	if seen.URL.String() != "/v1/responses?a=1&api-version=2" || seen.Header.Get("Authorization") != "Bearer real" {
+	if seen.URL.String() != "/v1/responses?a=1&api-version=2" || seen.Header.Get("Authorization") != "Bearer real" || seen.Header.Get("X-Api-Key") != "" {
 		t.Fatalf("sent %s", seen.URL)
 	}
 }
 
 func TestRelayPassesNothingElse(t *testing.T) {
-	for _, c := range [][2]string{
-		{http.MethodGet, "/files"}, {http.MethodGet, "/responses/resp_1"}, {http.MethodDelete, "/models"},
-		{http.MethodPost, "/responses/../files"}, {http.MethodPost, "//responses"},
+	for _, c := range []struct {
+		calls        map[string]string
+		method, path string
+	}{
+		{codexCalls, http.MethodGet, "/files"}, {codexCalls, http.MethodGet, "/responses/resp_1"}, {codexCalls, http.MethodDelete, "/models"},
+		{codexCalls, http.MethodPost, "/responses/../files"}, {codexCalls, http.MethodPost, "//responses"}, {codexCalls, http.MethodPost, "/v1/messages"},
+		{claudeCalls, http.MethodPost, "/v1/files"}, {claudeCalls, http.MethodPost, "/v1/messages/batches"}, {claudeCalls, http.MethodGet, "/v1/messages"},
+		{claudeCalls, http.MethodGet, "/v1/organizations/api_keys"}, {claudeCalls, http.MethodPost, "/responses"},
 	} {
-		if status, _, seen := throughRelay(t, c[0], c[1], ""); status != http.StatusForbidden || seen != nil {
-			t.Errorf("%s %s = %d", c[0], c[1], status)
+		if status, _, seen := throughRelay(t, c.calls, c.method, c.path, ""); status != http.StatusForbidden || seen != nil {
+			t.Errorf("%s %s = %d", c.method, c.path, status)
 		}
 	}
 }

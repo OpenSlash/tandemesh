@@ -2,6 +2,7 @@ package agent
 
 import (
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -129,7 +130,7 @@ func TestLentSkillsNeverOpenTheHome(t *testing.T) {
 		t.Skip("no links here")
 	}
 	home := t.TempDir()
-	folders, err := lendSkills(home, true)
+	folders, err := lendSkills(home, map[string]string{".codex/skills": filepath.Join(codexDir(), "skills")}, true)
 	if err != nil || len(folders) != 1 {
 		t.Fatalf("lent %v, %v", folders, err)
 	}
@@ -145,9 +146,9 @@ func TestIsolatedRunsGetNoFilesFromOutside(t *testing.T) {
 	}
 }
 
-func TestOnlyCodexRunsIsolated(t *testing.T) {
-	if CanIsolate("claude", ACPBackendSpec{Command: "claude-agent-acp"}) == nil {
-		t.Fatal("claude accepted")
+func TestOtherAgentsDoNotRunIsolated(t *testing.T) {
+	if err := CanIsolate("gemini", ACPBackendSpec{Command: "gemini"}); !errors.Is(err, errNotIsolable) {
+		t.Fatalf("err = %v", err)
 	}
 }
 
@@ -176,7 +177,7 @@ func TestGuestsGetNothingOfTheUsersOwn(t *testing.T) {
 
 func TestGuestsMayNotUseASubscription(t *testing.T) {
 	codexFiles(t, "", chatgptAuth(token("a", time.Hour)))
-	if err := CanIsolateGuest(); err == nil || !strings.Contains(err.Error(), "API key") {
+	if err := CanIsolateGuest("codex"); err == nil || !strings.Contains(err.Error(), "API key") {
 		t.Fatalf("err = %v", err)
 	}
 }
