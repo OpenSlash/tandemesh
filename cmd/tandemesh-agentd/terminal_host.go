@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -11,7 +12,6 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -134,26 +134,44 @@ func (h *terminalHost) kept() []ptyhost.Shell {
 	return shells
 }
 
-// dropOld ends a shell the host still holds for a terminal that is about to
-// start again: it was closed while no agentd was there to end it.
-func (h *terminalHost) dropOld(c ptyhost.Client, id string) {
+// dropOld ends the shells of a terminal's earlier starts: it was closed and
+// reopened while no agentd was there to end them.
+func (h *terminalHost) dropOld(ctx context.Context, c ptyhost.Client, t terminalLease) {
 	for range 30 {
 		shells, err := c.List()
-		if err != nil || !slices.ContainsFunc(shells, func(sh ptyhost.Shell) bool { return sh.ID == id }) {
+		if err != nil {
+			h.log.Debug("list a terminal's old shells", "terminal", t.ID, "err", err)
 			return
 		}
-		if err := c.Forget(id); err != nil {
-			h.log.Debug("end a terminal's old shell", "terminal", id, "err", err)
+		left := false
+		for _, sh := range shells {
+			old := leaseOf(sh.ID)
+			if old.ID != t.ID || !t.newerThan(old) {
+				continue
+			}
+			left = true
+			// Ends it first, and lets go of it once it has ended.
+			if err := c.Forget(sh.ID); err != nil {
+				h.log.Debug("end a terminal's old shell", "terminal", sh.ID, "err", err)
+			}
 		}
-		time.Sleep(100 * time.Millisecond)
+		if !left {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(100 * time.Millisecond):
+		}
 	}
+	h.log.Warn("a terminal's old shell does not end", "terminal", t.ID)
 }
 
 func keptIDs(shells []ptyhost.Shell) []string {
 	ids := []string{}
 	for _, sh := range shells {
 		if !sh.Exited {
-			ids = append(ids, sh.ID)
+			ids = append(ids, leaseOf(sh.ID).ID)
 		}
 	}
 	return ids
@@ -315,7 +333,10 @@ func runTerminals(args []string, stdout, stderr io.Writer) int {
 			busy++
 		}
 	}
-	_ = json.NewEncoder(stdout).Encode(map[string]int{"open": runningShells(shells), "busy": busy})
+	if err := json.NewEncoder(stdout).Encode(map[string]int{"open": runningShells(shells), "busy": busy}); err != nil {
+		fmt.Fprintln(stderr, "terminals:", err)
+		return 1
+	}
 	return 0
 }
 

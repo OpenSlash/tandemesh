@@ -24,7 +24,9 @@ func Running(ctx context.Context) (*Processes, error) {
 	if err != nil {
 		return nil, fmt.Errorf("list processes: %w", err)
 	}
-	return newProcesses(parsePS(string(out)), func(pid int) ([]string, bool) { return openFiles(ctx, pid) }), nil
+	p := newProcesses(parsePS(string(out)), func(pid int) ([]string, bool) { return openFiles(ctx, pid) })
+	p.argv = argv
+	return p, nil
 }
 
 func parsePS(out string) []process {

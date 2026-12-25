@@ -193,10 +193,15 @@ export function TerminalPanel({
     observer.observe(host)
     refit()
     const resized = term.onResize(({ cols, rows }) => setSize({ cols, rows }))
+    let pressed = ''
+    const keys = term.onKey(({ key }) => { pressed = key })
     const disposable = term.onData((data) => {
       // Programs ask the terminal about itself. Replaying that makes xterm
       // answer again, long after, into whatever has the keyboard now.
-      if (replaying.current > 0 && TERMINAL_REPLY.test(data)) return
+      // Some keys look like an answer (Shift+F3), so those pressed always pass.
+      const typed = pressed === data
+      pressed = ''
+      if (!typed && replaying.current > 0 && TERMINAL_REPLY.test(data)) return
       inputRef.current(data)
     })
     const parsed = term.onWriteParsed(() => term.refresh(0, term.rows - 1))
@@ -205,6 +210,7 @@ export function TerminalPanel({
       cancelAnimationFrame(frame)
       observer.disconnect()
       resized.dispose()
+      keys.dispose()
       disposable.dispose()
       parsed.dispose()
       finder.current = null
@@ -390,6 +396,7 @@ export function TerminalPanel({
     onError: (failure) => setError(errorMessage(failure)),
     onSuccess: (t) => {
       setError('')
+      typed.current = '' // the new shell has not been given it
       setTerminal(t)
       onTerminal?.(t)
     },

@@ -75,6 +75,7 @@ function TerminalsOnQuit() {
   const status = useQuery({ queryKey: key, queryFn: desktopApi.terminalsOnQuit })
   const change = useMutation({
     mutationFn: desktopApi.setTerminalsOnQuit,
+    scope: { id: 'desktop-terminals-on-quit' }, // one after the other, so the last choice stays
     onSuccess: (next) => qc.setQueryData(key, next),
   })
   const error = change.error ?? status.error
@@ -82,7 +83,7 @@ function TerminalsOnQuit() {
     <Row title={t('settings.terminalsOnQuit')} hint={t('settings.terminalsOnQuitHint')} error={error?.message}>
       <Segmented
         label={t('settings.terminalsOnQuit')}
-        value={status.data?.mode ?? 'ask'}
+        value={status.data?.mode ?? ''}
         onChange={(mode) => change.mutate(mode)}
         options={(['ask', 'keep', 'end'] as const).map((value) => ({ value, label: t(`settings.terminalsOnQuit.${value}`) }))}
       />

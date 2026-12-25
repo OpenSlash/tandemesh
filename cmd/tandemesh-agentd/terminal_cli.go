@@ -100,7 +100,7 @@ func reportTerminalCLI(ctx context.Context, c *http.Client, plane, id string, cl
 	if err != nil {
 		return err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, plane+"/api/v1/agentd/terminals/"+id+"/cli", bytes.NewReader(raw))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, terminalURL(plane, id, "cli"), bytes.NewReader(raw))
 	if err != nil {
 		return err
 	}
@@ -112,7 +112,7 @@ func reportTerminalCLI(ctx context.Context, c *http.Client, plane, id string, cl
 	defer resp.Body.Close()
 	_, _ = io.Copy(io.Discard, resp.Body)
 	// An older plane has no such route; asking again would not help.
-	if resp.StatusCode >= 500 {
+	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusNotFound {
 		return fmt.Errorf("status %d", resp.StatusCode)
 	}
 	return nil

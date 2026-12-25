@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -29,11 +30,45 @@ type terminalLease struct {
 	Cwd         string `json:"cwd"`
 	Cols        int    `json:"cols"`
 	Rows        int    `json:"rows"`
-	// Starts goes back with the shell's state, so the plane can tell it from
-	// the one before the terminal was reopened; nil from an older plane.
+	// Starts tells this start of the terminal from the ones before it was
+	// reopened; nil from an older plane.
 	Starts *int `json:"starts"`
 	// Run is typed once the shell is at its prompt.
 	Run string `json:"run"`
+}
+
+// shellID names one start of a terminal: the host keeps its shell under it,
+// and what agentd says about it carries the start, so that a shell from
+// before a reopening never passes for the one after.
+func (t terminalLease) shellID() string {
+	if t.Starts == nil {
+		return t.ID
+	}
+	return t.ID + "." + strconv.Itoa(*t.Starts)
+}
+
+// leaseOf is the reverse; a shell of an older agentd or plane has no start.
+func leaseOf(shellID string) terminalLease {
+	if id, start, ok := strings.Cut(shellID, "."); ok {
+		if n, err := strconv.Atoi(start); err == nil {
+			return terminalLease{ID: id, Starts: &n}
+		}
+	}
+	return terminalLease{ID: shellID}
+}
+
+func (t terminalLease) newerThan(other terminalLease) bool {
+	return t.Starts != nil && (other.Starts == nil || *t.Starts > *other.Starts)
+}
+
+// terminalURL is where the plane hears about the shell.
+func terminalURL(plane, shellID, what string) string {
+	t := leaseOf(shellID)
+	u := strings.TrimRight(plane, "/") + "/api/v1/agentd/terminals/" + t.ID + "/" + what
+	if t.Starts != nil {
+		u += "?starts=" + strconv.Itoa(*t.Starts)
+	}
+	return u
 }
 
 type terminalInputChunk struct {
@@ -57,14 +92,39 @@ type terminalSize struct{ cols, rows int }
 // machine, and first resumes relaying the ones the host kept while agentd
 // was away.
 func terminalLoop(ctx context.Context, c *http.Client, plane, machineID string, th *terminalHost, kept []ptyhost.Shell, log *slog.Logger) {
-	var active sync.Map
+	type relay struct {
+		lease terminalLease
+		stop  context.CancelFunc
+		done  chan struct{}
+	}
+	var mu sync.Mutex
+	active := map[string]*relay{}
 	start := func(t terminalLease, resume bool, offset int64) {
-		if _, loaded := active.LoadOrStore(t.ID, true); loaded {
+		mu.Lock()
+		defer mu.Unlock()
+		before := active[t.ID]
+		if before != nil && !t.newerThan(before.lease) {
 			return
 		}
+		rctx, stop := context.WithCancel(ctx)
+		r := &relay{lease: t, stop: stop, done: make(chan struct{})}
+		active[t.ID] = r
 		go func() {
-			defer active.Delete(t.ID)
-			runTerminal(ctx, c, plane, t, th, resume, offset, log)
+			defer func() {
+				stop()
+				close(r.done)
+				mu.Lock()
+				if active[t.ID] == r {
+					delete(active, t.ID)
+				}
+				mu.Unlock()
+			}()
+			if before != nil {
+				// Reopened before its old shell was seen to end.
+				before.stop()
+				<-before.done
+			}
+			runTerminal(rctx, c, plane, t, th, resume, offset, log)
 		}()
 	}
 	th.offsets.keepOnly(kept)
@@ -75,7 +135,7 @@ func terminalLoop(ctx context.Context, c *http.Client, plane, machineID string, 
 		if !ok {
 			offset = sh.End
 		}
-		start(terminalLease{ID: sh.ID}, true, offset)
+		start(leaseOf(sh.ID), true, offset)
 	}
 	ticker := time.NewTicker(2 * time.Second)
 	defer ticker.Stop()
@@ -139,19 +199,19 @@ const truncatedNote = "\r\n\x1b[2m[Tandemesh: some output from while the termina
 // stops, the shell stays in the host; it ends when the plane closes the
 // terminal or the shell exits.
 func runTerminal(ctx context.Context, c *http.Client, plane string, t terminalLease, th *terminalHost, resume bool, offset int64, log *slog.Logger) {
+	id := t.shellID()
 	host, err := th.ensure()
 	var stream *ptyhost.Stream
 	if err == nil {
 		if resume {
-			stream, err = host.Attach(t.ID, offset)
+			stream, err = host.Attach(id, offset)
 		} else {
 			shell := strings.TrimSpace(t.Shell)
 			if shell == "" {
 				shell = defaultShell()
 			}
 			cwd := terminalDir(t.Cwd)
-			th.dropOld(host, t.ID)
-			stream, err = host.Open(t.ID, terminalCommand(shell), cwd, t.Cols, t.Rows)
+			stream, err = host.Open(id, terminalCommand(shell), cwd, t.Cols, t.Rows)
 			if err == nil {
 				log.Info("terminal started", "terminal", t.ID, "shell", shell, "cwd", cwd)
 			}
@@ -162,6 +222,7 @@ func runTerminal(ctx context.Context, c *http.Client, plane string, t terminalLe
 		terminalState(ctx, c, plane, t, "exited", intPtr(1))
 		return
 	}
+	go th.dropOld(ctx, host, t)
 	if resume {
 		log.Info("terminal resumed", "terminal", t.ID, "offset", offset)
 	} else {
@@ -169,7 +230,7 @@ func runTerminal(ctx context.Context, c *http.Client, plane string, t terminalLe
 	}
 
 	sh := &hostShell{stream: stream}
-	link := newTerminalLink(c, plane, t.ID, log)
+	link := newTerminalLink(c, plane, id, log)
 	inputCtx, stopInput := context.WithCancel(ctx)
 	defer stopInput()
 	go link.serveInput(inputCtx, sh, terminalSize{t.Cols, t.Rows}, sh.Write)
@@ -198,11 +259,11 @@ func runTerminal(ctx context.Context, c *http.Client, plane string, t terminalLe
 			// The host cut this follower off, or went away: follow again
 			// from the last offset relayed. A host that is gone took the
 			// shell with it.
-			next, _ := th.offsets.get(t.ID)
-			again, attachErr := host.Attach(t.ID, next)
+			next, _ := th.offsets.get(id)
+			again, attachErr := host.Attach(id, next)
 			if attachErr != nil {
 				log.Warn("terminal lost", "terminal", t.ID, "err", err, "reattach", attachErr)
-				th.offsets.forget(t.ID)
+				th.offsets.forget(id)
 				terminalState(ctx, c, plane, t, "exited", nil)
 				return
 			}
@@ -214,7 +275,7 @@ func runTerminal(ctx context.Context, c *http.Client, plane string, t terminalLe
 			if prompt != nil {
 				prompt.output()
 			}
-			if err := relayTerminalOutput(ctx, link, th.offsets, t.ID, f, &status, sh.Write); err != nil {
+			if err := relayTerminalOutput(ctx, link, th.offsets, id, f, &status, sh.Write); err != nil {
 				if errors.Is(err, errTerminalClosed) {
 					_ = sh.Close()
 				}
@@ -222,8 +283,8 @@ func runTerminal(ctx context.Context, c *http.Client, plane string, t terminalLe
 			}
 		case "exited":
 			stopInput()
-			th.offsets.forget(t.ID)
-			if err := host.Forget(t.ID); err != nil {
+			th.offsets.forget(id)
+			if err := host.Forget(id); err != nil {
 				log.Debug("forget shell", "terminal", t.ID, "err", err)
 			}
 			terminalState(ctx, c, plane, t, "exited", f.Code)
@@ -311,7 +372,7 @@ func defaultShell() string {
 
 func terminalInputs(ctx context.Context, c *http.Client, plane, id string) (terminalPoll, bool, error) {
 	var poll terminalPoll
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, plane+"/api/v1/agentd/terminals/"+id+"/input", nil)
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, terminalURL(plane, id, "input"), nil)
 	resp, err := c.Do(req)
 	if err != nil {
 		return poll, false, err
@@ -340,7 +401,7 @@ func terminalOutput(ctx context.Context, c *http.Client, plane, id string, frame
 		if err != nil {
 			return err
 		}
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, plane+"/api/v1/agentd/terminals/"+id+"/output", bytes.NewReader(raw))
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, terminalURL(plane, id, "output"), bytes.NewReader(raw))
 		if err != nil {
 			return err
 		}
@@ -401,7 +462,7 @@ func reportProgramStatus(ctx context.Context, c *http.Client, plane, id string, 
 	if err != nil {
 		return
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, plane+"/api/v1/agentd/terminals/"+id+"/status", bytes.NewReader(raw))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, terminalURL(plane, id, "status"), bytes.NewReader(raw))
 	if err != nil {
 		return
 	}
@@ -417,12 +478,8 @@ func reportProgramStatus(ctx context.Context, c *http.Client, plane, id string, 
 }
 
 func terminalState(ctx context.Context, c *http.Client, plane string, t terminalLease, status string, code *int) {
-	state := map[string]any{"status": status, "exitCode": code}
-	if t.Starts != nil {
-		state["starts"] = *t.Starts
-	}
-	raw, _ := json.Marshal(state)
-	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, plane+"/api/v1/agentd/terminals/"+t.ID+"/state", bytes.NewReader(raw))
+	raw, _ := json.Marshal(map[string]any{"status": status, "exitCode": code})
+	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, terminalURL(plane, t.shellID(), "state"), bytes.NewReader(raw))
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := c.Do(req)
 	if err != nil {

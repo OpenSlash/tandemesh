@@ -29,6 +29,9 @@ type Processes struct {
 	// files lists what a process has open; ok is false where that cannot
 	// be told.
 	files func(pid int) (paths []string, ok bool)
+	// argv is a process's exact arguments, where the list of processes only
+	// has them joined, or not at all; nil when it cannot tell.
+	argv func(pid int) []string
 }
 
 func newProcesses(all []process, files func(int) ([]string, bool)) *Processes {
@@ -62,11 +65,10 @@ func (p *Processes) CLI(pid int) *domain.TerminalCLI {
 		return nil
 	}
 	for _, one := range p.tree(pid) {
-		proc := p.byPID[one]
-		if !proc.foreground {
+		if !p.byPID[one].foreground {
 			continue
 		}
-		switch agentOf(proc.args) {
+		switch p.agent(one) {
 		case "codex":
 			return p.codex(one)
 		case "claude":
@@ -74,6 +76,15 @@ func (p *Processes) CLI(pid int) *domain.TerminalCLI {
 		}
 	}
 	return nil
+}
+
+func (p *Processes) agent(pid int) string {
+	if p.argv != nil {
+		if args := p.argv(pid); len(args) > 0 {
+			return agentOf(args)
+		}
+	}
+	return agentOf(p.byPID[pid].args)
 }
 
 // agentOf names the agent CLI a command line starts for a person; one that
@@ -127,11 +138,13 @@ var rollout = regexp.MustCompile(`rollout-.*-([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-
 func (p *Processes) codex(pid int) *domain.TerminalCLI {
 	cli := &domain.TerminalCLI{Agent: "codex"}
 	found := map[string]string{} // id -> folder
-	told := false
 	for _, one := range p.tree(pid) {
-		// One that just ended tells nothing, and matters as little.
 		paths, ok := p.files(one)
-		told = told || ok
+		// Codex may be a wrapper and the program itself, and either may hold
+		// the file. What it runs, and ended meanwhile, does not matter.
+		if !ok && p.agent(one) == "codex" {
+			cli.Pick = true
+		}
 		for _, path := range paths {
 			m := rollout.FindStringSubmatch(path)
 			if m == nil || found[m[1]] != "" {
@@ -142,9 +155,8 @@ func (p *Processes) codex(pid int) *domain.TerminalCLI {
 			}
 		}
 	}
-	cli.Pick = !told
 	for id, cwd := range found {
-		cli.SessionID, cli.Cwd = id, cwd
+		cli.SessionID, cli.Cwd, cli.Pick = id, cwd, false
 	}
 	if len(found) > 1 {
 		// Which one is on screen cannot be told; the person picks.

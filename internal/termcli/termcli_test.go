@@ -60,7 +60,7 @@ func TestCodexInTerminal(t *testing.T) {
 		foreground bool
 		source     string // of the second file
 		open       []string
-		unknown    bool
+		unknown    bool // the program's own files; its wrapper's are known
 		want       *domain.TerminalCLI
 	}{
 		"its conversation":          {foreground: true, open: []string{"/x/state.sqlite", mine}, want: &domain.TerminalCLI{Agent: "codex", SessionID: one, Cwd: "/work/api"}},
@@ -77,7 +77,7 @@ func TestCodexInTerminal(t *testing.T) {
 			if pid == 12 {
 				return tc.open, !tc.unknown
 			}
-			return nil, !tc.unknown
+			return nil, true
 		})
 		got := p.CLI(10)
 		if (got == nil) != (tc.want == nil) || got != nil && *got != *tc.want {

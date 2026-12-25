@@ -102,7 +102,7 @@ func (s *Store) PendingTerminalSessions(ctx context.Context, machineID string) (
 }
 
 // ExitMachineTerminals marks a machine's running terminals exited, except
-// those in keep, and returns which. A daemon that registers again has
+// those in keep, and returns which, also when it fails halfway. A daemon that registers again has
 // restarted: its shells died with it, unless its terminal host kept them.
 func (s *Store) ExitMachineTerminals(ctx context.Context, machineID string, keep []string) ([]string, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT id FROM terminal_sessions WHERE machine_id = ? AND status = 'running'`, machineID)
@@ -123,12 +123,28 @@ func (s *Store) ExitMachineTerminals(ctx context.Context, machineID string, keep
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
+	var ended []string
 	for _, id := range gone {
-		if err := s.SetTerminalStatus(ctx, id, "exited", nil); err != nil {
-			return nil, err
+		// One closed or reopened since is no longer the machine's to lose.
+		ok, err := s.changeTerminal(ctx, `UPDATE terminal_sessions SET status = 'exited', exit_code = NULL, last_seen_ms = ?
+			WHERE id = ? AND status = 'running'`, ms(time.Now().UTC()), id)
+		if err != nil {
+			return ended, fmt.Errorf("exit terminal: %w", err)
+		}
+		if ok {
+			ended = append(ended, id)
 		}
 	}
-	return gone, nil
+	return ended, nil
+}
+
+func (s *Store) changeTerminal(ctx context.Context, query string, args ...any) (bool, error) {
+	res, err := s.db.ExecContext(ctx, query, args...)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
 }
 
 // RunningSessionTerminals returns the running terminals opened beside an
@@ -162,39 +178,84 @@ func (s *Store) SetTerminalStatus(ctx context.Context, id, status string, exitCo
 	return err
 }
 
-// SetTerminalCLI records the agent CLI running in a terminal, or that none is.
-func (s *Store) SetTerminalCLI(ctx context.Context, id string, cli *domain.TerminalCLI) error {
+// ReportTerminalStatus is SetTerminalStatus for what a machine says about one
+// start of the terminal; false when it has been reopened since. A machine
+// that does not know of starts gives none.
+func (s *Store) ReportTerminalStatus(ctx context.Context, id string, start *int, status string, exitCode *int) (bool, error) {
+	if start == nil {
+		return true, s.SetTerminalStatus(ctx, id, status, exitCode)
+	}
+	var code any
+	if exitCode != nil {
+		code = *exitCode
+	}
+	return s.changeTerminal(ctx, `UPDATE terminal_sessions SET status = ?, exit_code = ?, last_seen_ms = ? WHERE id = ? AND starts = ?`,
+		status, code, ms(time.Now().UTC()), id, *start)
+}
+
+// SetTerminalCLI records the agent CLI running in a terminal, or that none
+// is; false when that start of the terminal does not run (any more). What
+// ran when a terminal ended thus stays.
+func (s *Store) SetTerminalCLI(ctx context.Context, id string, start *int, cli *domain.TerminalCLI) (bool, error) {
 	raw := ""
 	if cli != nil {
 		b, err := json.Marshal(cli)
 		if err != nil {
-			return fmt.Errorf("set terminal cli: %w", err)
+			return false, fmt.Errorf("set terminal cli: %w", err)
 		}
 		raw = string(b)
 	}
-	if _, err := s.db.ExecContext(ctx, `UPDATE terminal_sessions SET cli_json = ? WHERE id = ?`, raw, id); err != nil {
-		return fmt.Errorf("set terminal cli: %w", err)
+	query, args := `UPDATE terminal_sessions SET cli_json = ? WHERE id = ? AND status = 'running'`, []any{raw, id}
+	if start != nil {
+		query, args = query+` AND starts = ?`, append(args, *start)
 	}
-	return nil
+	ok, err := s.changeTerminal(ctx, query, args...)
+	if err != nil {
+		return false, fmt.Errorf("set terminal cli: %w", err)
+	}
+	return ok, nil
 }
 
-// ReopenTerminalSession has a machine start an ended terminal's shell again;
-// false when it has not ended. What its last program reported goes, and so
-// does input that never reached it.
-func (s *Store) ReopenTerminalSession(ctx context.Context, id, cwd string, cols, rows int) (bool, error) {
-	if err := s.ClearProgramStates(ctx, id); err != nil {
-		return false, err
+// ReopenTerminalSession has a machine start an ended terminal's shell again,
+// below mark in its output, and returns the mark's place there; false when
+// it has not ended. What its last program reported goes, and so does input
+// that never reached it.
+func (s *Store) ReopenTerminalSession(ctx context.Context, id, cwd string, cols, rows int, mark string) (int, bool, error) {
+	fail := func(err error) (int, bool, error) { return 0, false, fmt.Errorf("reopen terminal: %w", err) }
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fail(err)
 	}
-	if _, err := s.db.ExecContext(ctx, `DELETE FROM terminal_inputs WHERE terminal_id = ? AND consumed = 0`, id); err != nil {
-		return false, fmt.Errorf("drop terminal input: %w", err)
-	}
-	res, err := s.db.ExecContext(ctx, `UPDATE terminal_sessions SET status = 'pending', exit_code = NULL, starts = starts + 1,
+	defer tx.Rollback() //nolint:errcheck // after a commit there is nothing to undo
+	res, err := tx.ExecContext(ctx, `UPDATE terminal_sessions SET status = 'pending', exit_code = NULL, starts = starts + 1,
 		cwd = ?, cols = ?, rows = ? WHERE id = ? AND status IN ('exited', 'closed')`, cwd, cols, rows, id)
 	if err != nil {
-		return false, fmt.Errorf("reopen terminal: %w", err)
+		return fail(err)
 	}
-	n, err := res.RowsAffected()
-	return n > 0, err
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		if err != nil {
+			return fail(err)
+		}
+		return 0, false, nil
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM terminal_status WHERE terminal_id = ?`, id); err != nil {
+		return fail(err)
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM terminal_inputs WHERE terminal_id = ? AND consumed = 0`, id); err != nil {
+		return fail(err)
+	}
+	var seq int
+	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(seq),0)+1 FROM terminal_events WHERE terminal_id = ?`, id).Scan(&seq); err != nil {
+		return fail(err)
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO terminal_events (id, terminal_id, seq, data, created_at_ms) VALUES (?,?,?,?,?)`,
+		"tev_"+ulid.Make().String(), id, seq, mark, ms(time.Now().UTC())); err != nil {
+		return fail(err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fail(err)
+	}
+	return seq, true, nil
 }
 
 // SetTerminalSize records the size the terminal's viewer wants; agentd

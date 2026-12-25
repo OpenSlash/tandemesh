@@ -996,6 +996,7 @@ paths:
       security: [{ machineToken: [] }]
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: starts, in: query, required: false, schema: { type: integer }, description: "The start of the terminal this is about, from its lease; after a reopening, 410 for one before" }
       requestBody:
         required: true
         content:
@@ -1016,6 +1017,7 @@ paths:
       responses:
         "200": { description: Recorded }
         "400": { description: Not an agent CLI the plane can resume (E_CLI) }
+        "409": { description: That start of the terminal does not run (E_TERMINAL_STATE) }
   /api/v1/terminal-sessions/{id}/ws:
     get:
       summary: Stream a terminal over a WebSocket
@@ -1055,6 +1057,7 @@ paths:
       security: [{ machineToken: [] }]
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: starts, in: query, required: false, schema: { type: integer }, description: "The start of the terminal this is about, from its lease; after a reopening, 410 for one before" }
       responses:
         "101": { description: Switching to the WebSocket }
         "404": { description: Terminal session not found }
@@ -1066,6 +1069,7 @@ paths:
       security: [{ machineToken: [] }]
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: starts, in: query, required: false, schema: { type: integer }, description: "The start of the terminal this is about, from its lease; after a reopening, 410 for one before" }
       requestBody:
         required: true
         content:
@@ -1145,6 +1149,7 @@ paths:
       security: [{ machineToken: [] }]
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: starts, in: query, required: false, schema: { type: integer }, description: "The start of the terminal this is about, from its lease; after a reopening, 410 for one before" }
       requestBody:
         required: true
         content:

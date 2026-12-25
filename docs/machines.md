@@ -179,7 +179,8 @@ acknowledgment does not repeat the chunk. Input is not automatically resent; che
 shell before repeating a command. Each shell keeps its last 1 MiB of
 output for that (16 MiB for all of a machine's shells); after a longer gap the terminal says
 some output is missing. Quitting the desktop app leaves them running too; if programs run in
-them, it asks first. **Settings → General → Terminals when quitting** answers that for good.
+them, it asks first. **Settings → General → Terminals when quitting** answers that for good. Logging
+out, and **Quit** in the Dock menu, do not ask.
 `tandemesh-agentd stop-terminals` ends every shell, and so does a reboot. A shell keeps the environment it
 started with: after an upgrade, reopen a terminal to pick up a new `PATH`.
 

@@ -984,9 +984,11 @@ func (s *Server) registerMachine(w http.ResponseWriter, r *http.Request) {
 	if req.TerminalHost {
 		keep = req.KeptTerminals
 	}
-	if gone, err := s.store.ExitMachineTerminals(r.Context(), m.ID, keep); err != nil {
+	gone, err := s.store.ExitMachineTerminals(r.Context(), m.ID, keep)
+	if err != nil {
 		s.log.Warn("exit stale terminals", "machine", m.ID, "err", err)
-	} else if len(gone) > 0 {
+	}
+	if len(gone) > 0 {
 		s.log.Info("exited stale terminals", "machine", m.ID, "terminals", len(gone))
 		for _, id := range gone {
 			s.programEnded(r.Context(), id)

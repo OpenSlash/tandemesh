@@ -230,8 +230,8 @@ func TestAGoneHostIsStartedAgain(t *testing.T) {
 	}
 }
 
-// A terminal starts again under its old id though the host still holds the
-// shell from before, and types its command once the prompt is there.
+// A reopened terminal starts though the host still holds the shell from
+// before, which ends, and types its command once the prompt is there.
 func TestAReopenedTerminalReplacesItsShellAndRuns(t *testing.T) {
 	dir, err := os.MkdirTemp("/tmp", "tth")
 	if err != nil {
@@ -271,8 +271,17 @@ func TestAReopenedTerminalReplacesItsShellAndRuns(t *testing.T) {
 	if n := strings.Count(plane.seen(), "ran-2"); n != 1 {
 		t.Fatalf("ran %d times: %q", n, plane.seen())
 	}
-	after, err := client.List()
-	if err != nil || len(after) != 1 || after[0].Pid == before[0].Pid {
-		t.Fatalf("shells = %+v after %+v, %v", after, before, err)
+	var after []ptyhost.Shell
+	for range 50 {
+		if after, err = client.List(); err != nil {
+			t.Fatal(err)
+		}
+		if len(after) == 1 {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if len(after) != 1 || after[0].ID != "trm_1.1" || keptIDs(after)[0] != "trm_1" {
+		t.Fatalf("shells = %+v after %+v", after, before)
 	}
 }

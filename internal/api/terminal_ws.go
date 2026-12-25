@@ -327,6 +327,10 @@ func (s *Server) agentdTerminalSocket(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusGone, "E_TERMINAL_DONE", "terminal session closed")
 		return
 	}
+	if staleTerminal(r, t) {
+		writeTerminalStale(w)
+		return
+	}
 	// Advertise receipts in the upgrade, not by assuming a successful write persisted data.
 	w.Header().Set("X-Tandemesh-Terminal-Receipts", "1")
 	// Daemons are not browsers; machineAuth checked the token and that the
@@ -356,6 +360,10 @@ func (s *Server) agentdTerminalSocket(w http.ResponseWriter, r *http.Request) {
 	}()
 	go peer.pump()
 
+	// Reopened while this was connecting: the socket is an old shell's.
+	if now, err := s.store.GetTerminalSession(ctx, t.ID); err != nil || now == nil || now.Starts != t.Starts {
+		return
+	}
 	// What was asked while it was not connected.
 	if data, err := json.Marshal(terminalFrame{Type: "resize", Cols: t.Cols, Rows: t.Rows}); err == nil && t.Cols > 0 && t.Rows > 0 {
 		peer.offer(data)

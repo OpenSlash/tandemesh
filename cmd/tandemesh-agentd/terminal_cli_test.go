@@ -24,3 +24,18 @@ func TestTerminalCLIIsReportedOnceAndClearedLate(t *testing.T) {
 		}
 	}
 }
+
+func TestShellIDCarriesTheStart(t *testing.T) {
+	two := 2
+	reopened := terminalLease{ID: "term_1", Starts: &two}
+	if got := terminalURL("http://plane/", reopened.shellID(), "state"); got != "http://plane/api/v1/agentd/terminals/term_1/state?starts=2" {
+		t.Error(got)
+	}
+	back, old := leaseOf(reopened.shellID()), leaseOf("term_1")
+	if back.ID != "term_1" || back.Starts == nil || *back.Starts != 2 || old.ID != "term_1" || old.Starts != nil {
+		t.Errorf("%+v, %+v", back, old)
+	}
+	if !back.newerThan(old) || old.newerThan(back) || back.newerThan(reopened) {
+		t.Error("starts are out of order")
+	}
+}
