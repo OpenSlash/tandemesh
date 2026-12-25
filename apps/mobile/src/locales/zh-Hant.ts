@@ -236,7 +236,6 @@ const zhHant: Messages = {
   'live.deleteTitle': '刪除工作階段？',
   'common.delete': '刪除',
   'live.none': '暫無工作階段。',
-  'live.close': '關閉',
   'live.token': '權杖',
   'live.disconnect': '中斷連線',
   'activity.tool': '工具',

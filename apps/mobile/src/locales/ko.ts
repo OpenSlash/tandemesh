@@ -236,7 +236,6 @@ const ko: Messages = {
   'live.deleteTitle': '대화를 삭제할까요?',
   'common.delete': '삭제',
   'live.none': '아직 대화가 없어요.',
-  'live.close': '닫기',
   'live.token': '토큰',
   'live.disconnect': '연결 끊기',
   'activity.tool': '도구',

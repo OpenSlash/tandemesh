@@ -236,7 +236,6 @@ const zh: Messages = {
   'live.deleteTitle': '删除会话？',
   'common.delete': '删除',
   'live.none': '暂无会话。',
-  'live.close': '关闭',
   'live.token': '令牌',
   'live.disconnect': '断开',
   'activity.tool': '工具',

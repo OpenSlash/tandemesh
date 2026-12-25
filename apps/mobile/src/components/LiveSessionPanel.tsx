@@ -6,7 +6,7 @@ import { useAwakeRequest, useAwakeSettings } from '../lib/KeepAwake'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Alert, Pressable, ScrollView, View } from 'react-native'
 import { Modal } from './Modal'
-import { Globe, Info, List, X } from 'lucide-react-native'
+import { ChevronLeft, Globe, Info, List } from 'lucide-react-native'
 import { Icon } from './ui/icon'
 import { useI18n, type TranslationKey } from '../lib/i18n'
 import { useAgentName } from '../lib/useAgentName'
@@ -673,11 +673,10 @@ export function LiveSessionPanel({
       {/* The composer rides up with the keyboard instead of hiding behind it. */}
       <KeyboardSpace className="flex-1 bg-bg">
         <View className="flex-row items-center px-3 pt-[18px] pb-3 border-b border-b-line gap-1.5" style={{ paddingTop: top + 10 }}>
-          {onOpenSessions ? (
-            <Button variant="ghost" size="icon" accessibilityLabel={t('live.switchConversation')} onPress={onOpenSessions}>
-              <Icon as={List} size={20} className="text-muted" />
-            </Button>
-          ) : null}
+          {/* Leaves the page, not the conversation: it goes on, as after the back button of any page. */}
+          <Button variant="ghost" size="icon" accessibilityLabel={t('common.back')} onPress={onClose}>
+            <Icon as={ChevronLeft} size={24} className="text-fg" />
+          </Button>
           <View className="flex-1">
             <Text className="text-fg text-xl font-semibold" numberOfLines={1}>{conversation?.title ?? t('live.title')}</Text>
             <View className="flex-row items-center gap-1.5 mt-[3px]">
@@ -705,9 +704,11 @@ export function LiveSessionPanel({
           <Button variant="ghost" size="icon" accessibilityLabel={t('live.details')} onPress={() => setDetailOpen(true)}>
             <Icon as={Info} size={20} className="text-muted" />
           </Button>
-          <Button variant="ghost" size="icon" accessibilityLabel={t('live.close')} onPress={onClose}>
-            <Icon as={X} size={20} className="text-muted" />
-          </Button>
+          {onOpenSessions ? (
+            <Button variant="ghost" size="icon" accessibilityLabel={t('live.switchConversation')} onPress={onOpenSessions}>
+              <Icon as={List} size={20} className="text-muted" />
+            </Button>
+          ) : null}
         </View>
 
         <LiveThread

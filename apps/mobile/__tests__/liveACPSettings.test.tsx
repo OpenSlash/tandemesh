@@ -24,7 +24,7 @@ jest.mock('../src/components/ui/button', () => ({ Button: 'Button' }))
 jest.mock('../src/components/HostIcons', () => ({ StatusDot: 'StatusDot' }))
 jest.mock('../src/components/chat/LiveThread', () => ({ LiveThread: 'LiveThread' }))
 jest.mock('../src/components/chat/ChatComposer', () => ({ ChatComposer: ({ toolbar }: { toolbar: React.ReactNode }) => toolbar, ComposerChip: 'Chip' }))
-jest.mock('lucide-react-native', () => ({ Check: 'Check', Globe: 'Globe', Info: 'Info', X: 'X' }))
+jest.mock('lucide-react-native', () => ({ Check: 'Check', ChevronLeft: 'ChevronLeft', Globe: 'Globe', Info: 'Info', X: 'X' }))
 
 test('applies only agent-confirmed values and closes the picker on control loss', () => {
   jest.useFakeTimers()
@@ -138,3 +138,23 @@ test.each(['close', 'heartbeat timeout'])('drops live controls on %s and can rea
     jest.useRealTimers()
   }
 }, 20000)
+
+test('the back button leaves the page and the conversation goes on', () => {
+  jest.useFakeTimers()
+  const previous = globalThis.WebSocket
+  const send = jest.fn()
+  globalThis.WebSocket = class { static OPEN = 1; readyState = 1; send = send; close = jest.fn() } as unknown as typeof WebSocket
+  const onClose = jest.fn()
+  let tree: ReactTestRenderer | undefined
+  try {
+    act(() => { tree = create(<LiveSessionPanel visible hostId="demo" onClose={onClose} />) })
+    act(() => { jest.advanceTimersByTime(200) })
+    act(() => tree!.root.findAllByProps({ accessibilityLabel: 'common.back' })[0].props.onPress())
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(send).not.toHaveBeenCalled()
+  } finally {
+    act(() => tree?.unmount())
+    globalThis.WebSocket = previous
+    jest.useRealTimers()
+  }
+})
