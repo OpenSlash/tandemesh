@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { directSelection } from '../lib/directSelection'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
-import { Archive, Folder, FolderTree, GitCompare, MessageSquare, PencilLine, Plus, Power, Search, ShieldCheck, SquareTerminal, Trash2, X } from 'lucide-react'
+import { Archive, Folder, FolderTree, GitCompare, Globe, MessageSquare, PencilLine, Plus, Power, Search, ShieldCheck, SquareTerminal, Trash2, X } from 'lucide-react'
 import { api, type Conversation, type DirectTransport, type Machine, type DirectoryListing, type TerminalSession } from '../lib/api'
 import { useWorkspace } from '../lib/workspace'
 import { useI18n, formatDateTime } from '../lib/i18n'
@@ -19,6 +19,7 @@ import { Dialog, DialogContent } from '../components/ui/dialog'
 import { Experimental } from '../components/experimental'
 import { ChangesPanel } from '../components/changes-panel'
 import { FilesPanel, refreshFolder } from '../components/files-panel'
+import { PreviewPanel } from '../components/preview-panel'
 import { ResizeHandle } from '../components/ui/resize-handle'
 import { LiveSessionChat } from '../components/live-session-chat'
 import { AgentIcon, registryIdsByBackend } from '../components/agent-icon'
@@ -113,8 +114,8 @@ function WorkspaceConversations() {
   const [createOpen, setCreateOpen] = useState(false)
   // What the new-item dialog starts: a conversation or a terminal.
   const [createKind, setCreateKind] = useState<'conversation' | 'terminal'>('conversation')
-  // What shows beside a conversation: its folder's changes, files or shell. A terminal has the files only.
-  const [chosenSide, setSide] = useState<'' | 'changes' | 'files' | 'terminal'>('')
+  // What shows beside a conversation: its folder's changes, files or shell, or a dev server. A terminal has the files and the dev server.
+  const [chosenSide, setSide] = useState<'' | 'changes' | 'files' | 'preview' | 'terminal'>('')
   // Dragged widths of the side panels, kept per kind on this device.
   const sideRef = useRef<HTMLDivElement>(null)
   const sectionRef = useRef<HTMLElement>(null)
@@ -254,7 +255,9 @@ function WorkspaceConversations() {
   const allTerminals = terminalData?.items ?? []
   // Without a folder there are no files to show.
   const shownFolder = (selectedTerminalId ? allTerminals.find((terminal) => terminal.id === selectedTerminalId) : selectedConversation)?.cwd
-  const side = chosenSide === 'files' ? (shownFolder ? chosenSide : '') : selectedConversation ? chosenSide : ''
+  const side = chosenSide === 'files' ? (shownFolder ? chosenSide : '')
+    : chosenSide === 'preview' ? (selectedConversation || selectedTerminalId ? chosenSide : '')
+      : selectedConversation ? chosenSide : ''
   const sideTerminal = side === 'terminal'
   const describeTab = (key: string): DirectTab[] => {
     if (key.startsWith(TERMINAL)) {
@@ -898,11 +901,15 @@ function WorkspaceConversations() {
                   onHide={shown && !top ? () => setSplit(selectedTerminalId, '') : undefined}
                   actions={top && <>
                     {shownFolder && (
-                      <Button size="icon" variant="ghost" aria-pressed={side === 'files'} aria-label={t('files.title')} title={t(side ? 'files.hide' : 'files.title')}
-                        className={side ? 'bg-panel2 text-fg' : undefined} onClick={() => setSide(side ? '' : 'files')}>
+                      <Button size="icon" variant="ghost" aria-pressed={side === 'files'} aria-label={t('files.title')} title={t(side === 'files' ? 'files.hide' : 'files.title')}
+                        className={side === 'files' ? 'bg-panel2 text-fg' : undefined} onClick={() => setSide(side === 'files' ? '' : 'files')}>
                         <FolderTree className="h-3.5 w-3.5" />
                       </Button>
                     )}
+                    <Button size="icon" variant="ghost" aria-pressed={side === 'preview'} aria-label={t('preview.title')} title={t(side === 'preview' ? 'preview.hide' : 'preview.title')}
+                      className={side === 'preview' ? 'bg-panel2 text-fg' : undefined} onClick={() => setSide(side === 'preview' ? '' : 'preview')}>
+                      <Globe className="h-3.5 w-3.5" />
+                    </Button>
                     {openTerminal && <TerminalSplitMenu
                       others={terminals.filter((terminal) => terminal.id !== selectedTerminalId)}
                       splitId={split}
@@ -943,6 +950,7 @@ function WorkspaceConversations() {
                   {([
                     ['changes', GitCompare, 'directGit.title', 'directGit.hide'],
                     ...(selectedConversation.cwd ? [['files', FolderTree, 'files.title', 'files.hide'] as const] : []),
+                    ['preview', Globe, 'preview.title', 'preview.hide'],
                     ['terminal', SquareTerminal, 'live.sideTerminal', 'terminal.hide'],
                   ] as const).map(([kind, Icon, label, hide]) => (
                     <Button key={kind} size="icon" variant="ghost" aria-pressed={side === kind} aria-label={t(label)} title={t(side === kind ? hide : label)}
@@ -975,6 +983,8 @@ function WorkspaceConversations() {
               {side === 'files' ? (
                 <FilesPanel key={selected} source={selectedTerminalId ? 'terminal-sessions' : 'conversations'} id={selectedTerminalId || selected}
                   cwd={shownFolder ?? ''} onHide={() => setSide('')} />
+              ) : side === 'preview' ? (
+                <PreviewPanel key={selected} source={selectedTerminalId ? 'terminal-sessions' : 'conversations'} id={selectedTerminalId || selected} onHide={() => setSide('')} />
               ) : !selectedConversation ? null : sideTerminal ? (
                 // The conversation's folder on its machine; a direct terminal in
                 // the same place is the same shell.

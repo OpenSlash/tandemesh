@@ -141,6 +141,29 @@ since the list was loaded. Refresh to see the latest state. The preview stops at
 40 KiB of Git status output and 48 KiB per patch section. `truncated` marks incomplete results.
 These requests never stage or commit changes. The plane relays patches without saving them in job history.
 
+## Preview a dev server
+
+**Preview** (the globe) in a conversation, a terminal or a workspace chat shows a web page that a dev
+server on that machine serves, for example Vite on `localhost:5173`. The server can keep listening
+on localhost only: the page travels over the connection the machine already has to the plane, live
+updates included.
+
+Pick one of the ports that programs started in the session's folder listen on, or type a port or an
+address such as `localhost:3000/docs`. The bar above the page changes the path, reloads, narrows the
+page to a phone's width and opens it in your browser.
+
+- The plane serves each preview on a port of its own, on the same addresses as the plane. A firewall
+  between you and the plane must let that port through. An address behind a reverse proxy, Tailscale
+  Funnel or a container that publishes one port cannot show previews.
+- A desktop app connected to a plane elsewhere opens previews in the browser. Through its own
+  Tailscale node it cannot open them yet.
+- A link works once, and only from the control panel. The page does not get your sign-in to the
+  plane, and the plane refuses requests the page makes. Guests cannot open previews.
+- A preview closes 30 minutes after its last use. A machine whose agentd runs with
+  `-terminal=false` refuses previews too.
+- On Windows a port counts as the session's when the program's command line names the folder;
+  others are under **Other ports on this machine**.
+
 ## Remote terminal
 
 A machine's page has **Terminal → Open terminal**: a shell on that machine, for installing

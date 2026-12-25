@@ -1357,6 +1357,17 @@ export interface MobileDevice {
 
 export type ChangesSource = 'conversations' | 'terminal-sessions'
 
+/** What a preview is opened from; its machine and folder are the session's. */
+export type PreviewSource = ChangesSource | 'sessions'
+
+/** A TCP port a program on a machine listens on. */
+export interface LocalPort {
+  port: number
+  process?: string
+  /** The program was started in the session's folder. */
+  here?: boolean
+}
+
 export interface FolderChanges {
   cwd: string
   repository: boolean
@@ -1372,6 +1383,13 @@ export const api = {
     const query = file ? `?file=${encodeURIComponent(file)}` : ''
     return request<FolderChanges>(`/api/v1/${source}/${encodeURIComponent(id)}/changes${query}`, { signal })
   },
+  localPorts: (source: PreviewSource, id: string) => request<{ items: LocalPort[] }>(`/api/v1/${source}/${encodeURIComponent(id)}/ports`),
+  openPreview: (source: PreviewSource, id: string, port: number, path: string) =>
+    request<{ id: string; port: number; listenPort: number; path: string }>(`/api/v1/${source}/${encodeURIComponent(id)}/previews`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ port, path: path.split('#')[0] }),
+    }),
   folderFiles: (source: ChangesSource, id: string, path: string) =>
     request<FileFolder>(`/api/v1/${source}/${encodeURIComponent(id)}/files?path=${encodeURIComponent(path)}`),
   folderFile: (source: ChangesSource, id: string, path: string) =>

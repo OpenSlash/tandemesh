@@ -1662,6 +1662,171 @@ paths:
         "422": { description: Git or folder unavailable }
         "429": { description: Too many outstanding requests on this machine }
         "504": { description: Machine did not answer in time }
+  /api/v1/conversations/{id}/ports:
+    get:
+      summary: List the TCP ports programs listen on, on the machine of a conversation
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Ports of programs started in the conversation's folder first
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LocalPorts" }
+        "403": { description: Workspace access denied or terminal disabled }
+        "404": { description: Not found }
+        "409": { description: Offline machine or outdated agentd }
+        "504": { description: Machine did not answer in time }
+  /api/v1/conversations/{id}/previews:
+    post:
+      summary: Open a preview of a port on the machine of a conversation
+      description: |
+        The plane serves the port on a port of its own (listenPort), next to
+        every address it listens on, until nobody used it for 30 minutes.
+        Asking again for the same port returns the same preview. The returned
+        path opens it once, within a minute, and leaves a cookie.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [port]
+              properties:
+                port: { type: integer, minimum: 1, maximum: 65535 }
+                path: { type: string, description: "Path and query to open; / when empty" }
+      responses:
+        "201":
+          description: Opened
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Preview" }
+        "400": { description: Invalid port or path }
+        "403": { description: Workspace access denied or terminal disabled }
+        "404": { description: Not found }
+        "409": { description: Offline machine or outdated agentd }
+        "422": { description: Nothing answers on the port }
+        "429": { description: Too many open previews }
+        "504": { description: Machine did not answer in time }
+  /api/v1/terminal-sessions/{id}/ports:
+    get:
+      summary: List the TCP ports programs listen on, on the machine of a terminal
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Ports of programs started in the terminal's folder first
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LocalPorts" }
+        "403": { description: Workspace access denied or terminal disabled }
+        "404": { description: Not found }
+        "409": { description: Offline machine or outdated agentd }
+        "504": { description: Machine did not answer in time }
+  /api/v1/terminal-sessions/{id}/previews:
+    post:
+      summary: Open a preview of a port on the machine of a terminal
+      description: |
+        The plane serves the port on a port of its own (listenPort), next to
+        every address it listens on, until nobody used it for 30 minutes.
+        Asking again for the same port returns the same preview. The returned
+        path opens it once, within a minute, and leaves a cookie.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [port]
+              properties:
+                port: { type: integer, minimum: 1, maximum: 65535 }
+                path: { type: string, description: "Path and query to open; / when empty" }
+      responses:
+        "201":
+          description: Opened
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Preview" }
+        "400": { description: Invalid port or path }
+        "403": { description: Workspace access denied or terminal disabled }
+        "404": { description: Not found }
+        "409": { description: Offline machine or outdated agentd }
+        "422": { description: Nothing answers on the port }
+        "429": { description: Too many open previews }
+        "504": { description: Machine did not answer in time }
+  /api/v1/sessions/{id}/ports:
+    get:
+      summary: List the TCP ports programs listen on, on the machine of a session
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Ports of programs started in the session's folder first
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LocalPorts" }
+        "403": { description: Workspace access denied or terminal disabled }
+        "404": { description: Not found }
+        "409": { description: Offline machine or outdated agentd }
+        "504": { description: Machine did not answer in time }
+  /api/v1/sessions/{id}/previews:
+    post:
+      summary: Open a preview of a port on the machine of a session
+      description: |
+        The plane serves the port on a port of its own (listenPort), next to
+        every address it listens on, until nobody used it for 30 minutes.
+        Asking again for the same port returns the same preview. The returned
+        path opens it once, within a minute, and leaves a cookie.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [port]
+              properties:
+                port: { type: integer, minimum: 1, maximum: 65535 }
+                path: { type: string, description: "Path and query to open; / when empty" }
+      responses:
+        "201":
+          description: Opened
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Preview" }
+        "400": { description: Invalid port or path }
+        "403": { description: Workspace access denied or terminal disabled }
+        "404": { description: Not found }
+        "409": { description: Offline machine or outdated agentd }
+        "422": { description: Nothing answers on the port }
+        "429": { description: Too many open previews }
+        "504": { description: Machine did not answer in time }
+  /api/v1/previews/{id}:
+    delete:
+      summary: Close a preview
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "204": { description: Closed }
+        "403": { description: Workspace access denied }
+        "404": { description: Preview not found }
+  /api/v1/agentd/previews/{id}/ws:
+    get:
+      summary: Offer a connection to a previewed port (agentd)
+      description: |
+        WebSocket. The plane sends the text "open" when it uses the
+        connection; agentd answers "ok", or why the port refused, and binary
+        frames then carry the TCP stream both ways.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "101": { description: Connected }
+        "403": { description: No such preview on this machine }
   /api/v1/terminal-sessions/{id}/files:
     get:
       summary: List a folder under the folder a terminal was opened in, on its machine
@@ -4114,6 +4279,27 @@ components:
               id: { type: string }
               name: { type: string }
         defaultModel: { type: string, description: The model it uses unless told otherwise }
+    LocalPorts:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [port]
+            properties:
+              port: { type: integer }
+              process: { type: string }
+              here: { type: boolean, description: The program was started in the session's folder }
+    Preview:
+      type: object
+      required: [id, port, listenPort, path]
+      properties:
+        id: { type: string }
+        port: { type: integer, description: The port on the machine }
+        listenPort: { type: integer, description: The port on the plane's host }
+        path: { type: string, description: Path with the one-time ticket }
     DirectFolder:
       type: object
       required: [path, entries]

@@ -126,6 +126,9 @@ func (s *Server) machineOwns(r *http.Request, id string) bool {
 	case "terminals":
 		t, err := s.store.GetTerminalSession(ctx, ref)
 		return err == nil && t != nil && t.MachineID == id
+	case "previews":
+		p := s.previews.get(ref)
+		return p != nil && p.machineID == id
 	case "git-jobs":
 		j, err := s.store.GetGitJob(ctx, ref)
 		return err == nil && j != nil && j.MachineID == id

@@ -297,6 +297,7 @@ func main() {
 		}()
 	}
 	lives := newLiveHosts(*plane, *localToken, m.Token, host, mgr, log)
+	host.previews = newPreviews(client, *plane, log)
 	go machineJobLoop(ctx, client, *plane, m.ID, host, lives, func() {
 		restart.Store(true)
 		stop()

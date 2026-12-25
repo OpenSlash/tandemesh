@@ -60,6 +60,7 @@ type Server struct {
 	terms        *terminalHub
 	jobWake      jobWake
 	changes      changeRequests
+	previews     *previewHub
 	integrations *integration.Registry
 	vault        *credentials.Vault
 	listeners    listenerStates
@@ -88,7 +89,7 @@ func (s *Server) ConfigureGitHubApp(app *githubapp.Client) { s.githubApp = app }
 func New(cfg config.Config, st *store.Store, sch *scheduler.Scheduler, h *hub.Hub, reg *integration.Registry, vault *credentials.Vault, log *slog.Logger) *Server {
 	slots := min(max(cfg.ImportConcurrency, 1), 8)
 	var resolver tenancy.Resolver = tenancy.Local{Store: st, User: cfg.User}
-	server := &Server{cfg: cfg, tenancy: resolver, store: st, sched: sch, hub: h, integrations: reg, vault: vault, log: log, live: newLiveHub(), terms: newTerminalHub(), debounceState: debounceState{at: map[string]time.Time{}}, reminderState: reminderState{reminded: map[string]time.Time{}}, importSlots: make(chan struct{}, slots), syncNow: make(chan struct{}, 1), importConns: map[string]chan struct{}{}}
+	server := &Server{cfg: cfg, tenancy: resolver, store: st, sched: sch, hub: h, integrations: reg, vault: vault, log: log, live: newLiveHub(), terms: newTerminalHub(), previews: newPreviewHub(), debounceState: debounceState{at: map[string]time.Time{}}, reminderState: reminderState{reminded: map[string]time.Time{}}, importSlots: make(chan struct{}, slots), syncNow: make(chan struct{}, 1), importConns: map[string]chan struct{}{}}
 	go server.reapLiveHosts()
 	return server
 }
@@ -103,6 +104,7 @@ func (s *Server) reapLiveHosts() {
 			}
 		}
 		s.endGuestChats(time.Now())
+		s.previews.closeIdle(time.Now())
 	}
 }
 
@@ -112,6 +114,7 @@ func (s *Server) Router() http.Handler {
 	r.Use(middleware.RequestID)
 	r.Use(middleware.RealIP)
 	r.Use(middleware.Recoverer)
+	r.Use(s.refusePreviewPages)
 	r.Use(s.guestGate)
 	r.Use(s.machineAuth)
 	r.Use(s.assistantTokenAuth)
@@ -339,6 +342,14 @@ func (s *Server) Router() http.Handler {
 		r.Get("/terminal-sessions", s.listTerminalSessions)
 		r.Post("/terminal-sessions", s.createTerminalSession)
 		r.Get("/terminal-sessions/{id}/changes", s.terminalChanges)
+		r.Get("/terminal-sessions/{id}/ports", s.listPorts("terminal"))
+		r.Post("/terminal-sessions/{id}/previews", s.openPreview("terminal"))
+		r.Get("/conversations/{id}/ports", s.listPorts("conversation"))
+		r.Post("/conversations/{id}/previews", s.openPreview("conversation"))
+		r.Get("/sessions/{id}/ports", s.listPorts("session"))
+		r.Post("/sessions/{id}/previews", s.openPreview("session"))
+		r.Delete("/previews/{id}", s.closePreview)
+		r.Get("/agentd/previews/{id}/ws", s.agentdPreviewSocket)
 		r.Get("/terminal-sessions/{id}/files", s.terminalFiles)
 		r.Get("/terminal-sessions/{id}/files/content", s.terminalFile)
 		r.Get("/terminal-sessions/{id}", s.getTerminalSession)
