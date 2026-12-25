@@ -41,22 +41,22 @@ func (s *Server) guestBusy(ctx context.Context, actor string) (bool, error) {
 	return false, nil
 }
 
-// guestChatState is starting, working or empty. Call it with guestMu held.
+// guestChatState is starting, working, waiting for the owner or empty. Call it with guestMu held.
 func (s *Server) guestChatState(c *domain.Conversation) string {
 	if s.guestStarts[c.ID] {
 		return "starting"
 	}
-	if c.Status == "active" && s.live.activity(c.HostID) != "" {
-		return domain.ConversationWorking
+	if c.Status != "active" {
+		return ""
 	}
-	return ""
+	return s.live.activity(c.HostID)
 }
 
 type guestChatView struct {
 	ID        string    `json:"id"`
 	Title     string    `json:"title"`
 	AgentName string    `json:"agentName,omitempty"`
-	State     string    `json:"state,omitempty"` // starting, working, or nothing
+	State     string    `json:"state,omitempty"` // starting, working, waiting for the owner, or nothing
 	Closed    bool      `json:"closed,omitempty"`
 	UpdatedAt time.Time `json:"updatedAt"`
 }
@@ -232,7 +232,8 @@ func (s *Server) openGuestChat(w http.ResponseWriter, r *http.Request) {
 }
 
 // openGuestSession starts a conversation about no task. Its agent works in
-// the workspace's folder, which is all of the owner's files it can reach.
+// the workspace's folder, which is all of the owner's files it can reach
+// unless they let this guest's work without a sandbox; it then needs none.
 func (s *Server) openGuestSession(w http.ResponseWriter, r *http.Request) {
 	s.openForGuest(w, r, func(text string) *guestChatStart {
 		ws, err := s.store.GetWorkspace(r.Context(), guestOf(r).WorkspaceID)
@@ -240,7 +241,12 @@ func (s *Server) openGuestSession(w http.ResponseWriter, r *http.Request) {
 			s.guestChatFailed(w, domain.GuestActor(guestOf(r).ID), err)
 			return nil
 		}
-		if ws.Workdir == "" {
+		rules, err := scheduler.GuestIsolation(r.Context(), s.store, ws, guestOf(r).ID)
+		if err != nil {
+			s.guestChatFailed(w, domain.GuestActor(guestOf(r).ID), err)
+			return nil
+		}
+		if ws.Workdir == "" && !rules.Open {
 			writeErr(w, http.StatusConflict, "E_GUEST_FOLDER", "the workspace has no folder for an agent to work in")
 			return nil
 		}
@@ -248,8 +254,8 @@ func (s *Server) openGuestSession(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// openForGuest starts an agent that is always isolated. It answers before
-// the agent is up, which can take minutes. prepare answers itself when it
+// openForGuest starts an agent by the guest's rules. It answers before the
+// agent is up, which can take minutes. prepare answers itself when it
 // returns nil.
 func (s *Server) openForGuest(w http.ResponseWriter, r *http.Request, prepare func(text string) *guestChatStart) {
 	ctx, guest := r.Context(), guestOf(r)
@@ -292,10 +298,20 @@ func (s *Server) openForGuest(w http.ResponseWriter, r *http.Request, prepare fu
 	if chat == nil || !s.guestMaySay(w, r, actor) {
 		return
 	}
+	ws, err := s.store.GetWorkspace(ctx, guest.WorkspaceID)
+	if err != nil {
+		s.guestChatFailed(w, actor, err)
+		return
+	}
+	rules, err := scheduler.GuestIsolation(ctx, s.store, ws, guest.ID)
+	if err != nil {
+		s.guestChatFailed(w, actor, err)
+		return
+	}
 	now := time.Now().UTC()
 	c := &domain.Conversation{ID: "conv-" + ulid.Make().String(), WorkspaceID: guest.WorkspaceID, AgentID: agent.ID,
 		MachineID: machines[at].ID, RuntimeID: agent.Backend, Provider: agent.Backend, Transport: "acp", Title: chat.title,
-		HostID: "live-" + ulid.Make().String(), Status: "active", Isolated: true, CreatedBy: actor, CreatedAt: now, UpdatedAt: now}
+		HostID: "live-" + ulid.Make().String(), Status: "active", Isolated: !rules.Open, CreatedBy: actor, CreatedAt: now, UpdatedAt: now}
 	if err := s.store.CreateConversation(ctx, c); err != nil {
 		s.guestChatFailed(w, actor, err)
 		return

@@ -340,14 +340,22 @@ func (s *Server) openConversation(w http.ResponseWriter, r *http.Request, agentI
 // startConversation starts a conversation's session, inside the sandbox when
 // it is isolated, and notes the folder its machine chose.
 func (s *Server) startConversation(ctx context.Context, c *domain.Conversation, start domain.LiveStart) (int, string, string) {
-	if c.Isolated {
+	guest := domain.GuestIDOf(c.CreatedBy)
+	if c.Isolated || guest != "" {
 		ws, err := s.store.GetWorkspace(ctx, c.WorkspaceID)
 		if err != nil {
 			return http.StatusInternalServerError, "E_DB", err.Error()
 		}
-		start.Isolation = &domain.Isolation{Domains: []string{}, Guest: domain.GuestIDOf(c.CreatedBy) != ""}
+		start.Isolation = &domain.Isolation{Domains: []string{}}
 		if ws != nil && ws.Isolation != nil {
 			start.Isolation.Domains = ws.Isolation.Domains
+		}
+		if guest != "" {
+			if start.Isolation, err = scheduler.GuestIsolation(ctx, s.store, ws, guest); err != nil {
+				return http.StatusInternalServerError, "E_DB", err.Error()
+			}
+			// One that began in the sandbox has its memory there.
+			start.Isolation.Open = start.Isolation.Open && !c.Isolated
 		}
 	}
 	folder, status, code, message := s.startLive(ctx, c.MachineID, c.Provider, start)

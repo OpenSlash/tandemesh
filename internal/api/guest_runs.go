@@ -71,7 +71,12 @@ func (s *Server) guestAgents(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "E_DB", "could not read the workspace")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": agents, "folder": ws != nil && ws.Workdir != ""})
+	rules, err := scheduler.GuestIsolation(r.Context(), s.store, ws, guestOf(r).ID)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "E_DB", "could not read the access")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": agents, "folder": ws != nil && ws.Workdir != "" || rules.Open})
 }
 
 // startGuestRun has an agent work on a task for a guest. With the same agent

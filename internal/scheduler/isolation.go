@@ -10,8 +10,9 @@ import (
 )
 
 // IsolationFor returns what a run may use when its workspace isolates runs,
-// or nil. A guest's runs are isolated whatever the workspace says. The assistant is left out: it works through the plane's own tools,
-// which are out of reach inside the walls.
+// or nil. A guest's has rules whatever the workspace says. The assistant is
+// left out: it works through the plane's own tools, which are out of reach
+// inside the walls.
 func IsolationFor(ctx context.Context, st *store.Store, run *domain.Run) (*domain.Isolation, error) {
 	ws, err := st.GetWorkspace(ctx, run.WorkspaceID)
 	if err != nil {
@@ -21,12 +22,8 @@ func IsolationFor(ctx context.Context, st *store.Store, run *domain.Run) (*domai
 	if err != nil {
 		return nil, err
 	}
-	if guest {
-		out := &domain.Isolation{Domains: []string{}, Guest: true}
-		if ws != nil && ws.Isolation != nil {
-			out.Domains = ws.Isolation.Domains
-		}
-		return out, nil
+	if guest != "" {
+		return GuestIsolation(ctx, st, ws, guest)
 	}
 	if ws == nil || ws.Isolation == nil {
 		return nil, nil
@@ -43,11 +40,24 @@ func IsolationFor(ctx context.Context, st *store.Store, run *domain.Run) (*domai
 	return ws.Isolation, nil
 }
 
-// guestIn reports whether a guest had a say in a run: they started it, or the
-// conversation it goes on in, whoever goes on now.
-func guestIn(ctx context.Context, st *store.Store, run *domain.Run) (bool, error) {
-	if domain.GuestIDOf(run.CreatedBy) != "" {
-		return true, nil
+// GuestIsolation returns the rules for a guest's agents. They are open only
+// when the owner chose so and the workspace does not isolate its own.
+func GuestIsolation(ctx context.Context, st *store.Store, ws *domain.Workspace, guest string) (*domain.Isolation, error) {
+	out := &domain.Isolation{Domains: []string{}, Guest: true}
+	if ws != nil && ws.Isolation != nil {
+		out.Domains = ws.Isolation.Domains
+		return out, nil
+	}
+	var err error
+	out.Open, err = st.GuestUnisolated(ctx, guest)
+	return out, err
+}
+
+// guestIn returns the guest who had a say in a run, or "": they started it, or
+// the conversation it goes on in, whoever goes on now.
+func guestIn(ctx context.Context, st *store.Store, run *domain.Run) (string, error) {
+	if guest := domain.GuestIDOf(run.CreatedBy); guest != "" {
+		return guest, nil
 	}
 	// A leased run names its record apart from the agent's own session.
 	id := run.SessionID
@@ -55,13 +65,13 @@ func guestIn(ctx context.Context, st *store.Store, run *domain.Run) (bool, error
 		id = run.SessionRecordID
 	}
 	if id == "" {
-		return false, nil
+		return "", nil
 	}
 	sess, err := st.GetAgentSession(ctx, id)
-	if err != nil {
-		return false, err
+	if err != nil || sess == nil {
+		return "", err
 	}
-	return sess != nil && domain.GuestIDOf(sess.CreatedBy) != "", nil
+	return domain.GuestIDOf(sess.CreatedBy), nil
 }
 
 // WhyNotIsolated says why a machine cannot run backend isolated, for a guest

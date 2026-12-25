@@ -58,6 +58,14 @@ func CanIsolate(id string, spec ACPBackendSpec) error {
 	return err
 }
 
+// CheckGuestAccount says why a guest's agent cannot run outside the sandbox
+// here, or nil: it would use the user's personal subscription, or an account
+// that cannot be told.
+func CheckGuestAccount(backend string) error {
+	_, err := accountOf(backend, nil)
+	return err
+}
+
 var errNotIsolable = errors.New("only Codex and Claude Code can run isolated so far")
 
 // accountOf reads the user's settings and key of a backend.

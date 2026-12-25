@@ -1354,7 +1354,14 @@ paths:
                   type: string
                   enum: [viewer, collaborator]
                   default: viewer
-                  description: A collaborator also starts agents on tasks, always isolated
+                  description: A collaborator also starts agents, isolated unless isolate is off
+                isolate:
+                  type: boolean
+                  default: true
+                  description: >-
+                    Off lets this collaborator's agents work without a sandbox,
+                    as the user agentd runs as. It has no effect while the
+                    workspace isolates its tasks.
                 expiresInDays:
                   type: integer
                   minimum: 1
@@ -2609,14 +2616,15 @@ paths:
                       properties:
                         id: { type: string }
                         name: { type: string }
-                  folder: { type: boolean, description: "The workspace has a folder, so a guest can open a conversation about no task" }
+                  folder: { type: boolean, description: "A guest can open a conversation about no task: the workspace has a folder, or their agents need none" }
         "401": { description: No guest credential, or the access has ended }
         "403": { description: The access is for viewing only }
   /api/v1/guest/tasks/{id}/runs:
     post:
       summary: Have an agent work on a task (collaborators)
       description: >-
-        The run is always isolated, whatever the workspace's setting. With the
+        The run is isolated, whatever the workspace's setting, unless the
+        owner turned that off for this guest. With the
         same agent it goes on in the guest's own conversation. Its result is
         not published; the owner does that.
       security: [{ guestToken: [] }]
@@ -2697,7 +2705,8 @@ paths:
     post:
       summary: Talk with an agent about a task (collaborators)
       description: >-
-        The agent is always isolated, in a new worktree of the task's
+        The agent is isolated unless the owner turned that off for this
+        guest, in a new worktree of the task's
         repository. It starts in the background; the conversation's state says
         when it works. One agent works for a guest at a time, and a guest
         sends up to 100 messages in 24 hours.
@@ -3342,7 +3351,7 @@ components:
         id: { type: string }
         title: { type: string }
         agentName: { type: string }
-        state: { type: string, enum: [starting, working], description: Absent when the agent waits or has stopped }
+        state: { type: string, enum: [starting, working, waiting], description: "waiting: the owner has to approve a step. Absent when the agent is idle or has stopped" }
         closed: { type: boolean, description: It cannot go on }
         updatedAt: { type: string, format: date-time }
     UsageTotals:
@@ -4090,6 +4099,7 @@ components:
         workspaceId: { type: string }
         name: { type: string }
         role: { type: string, enum: [viewer, collaborator] }
+        unisolated: { type: boolean, description: Agents of this guest work without a sandbox }
         createdBy: { type: string }
         inviteExpiresAt: { type: string, format: date-time }
         expiresAt: { type: string, format: date-time }

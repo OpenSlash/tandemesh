@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/OpenSlash/tandemesh/internal/agent"
 	"github.com/OpenSlash/tandemesh/internal/domain"
 	"github.com/OpenSlash/tandemesh/internal/gitops"
 	"github.com/OpenSlash/tandemesh/internal/workspace"
@@ -101,6 +102,22 @@ func (l *liveHosts) startIsolated(ctx context.Context, raw json.RawMessage) (any
 		return nil, errNoWorkFolders
 	}
 	req.CWD = expandHome(req.CWD)
+	open := req.Isolation != nil && req.Isolation.Open
+	if open {
+		if err := agent.CheckGuestAccount(req.Runtime); err != nil {
+			return nil, err
+		}
+	}
+	if open && req.Fresh && req.CWD == "" && req.Repo == "" && req.ConversationID != "" {
+		dir, err := filepath.Abs(filepath.Join(l.mgr.Root, "sessions", req.ConversationID, "workspace"))
+		if err != nil {
+			return nil, err
+		}
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return nil, err
+		}
+		req.CWD = dir
+	}
 	if req.Isolation == nil || req.HostID == "" || (!filepath.IsAbs(req.CWD) && req.Repo == "") {
 		return nil, errors.New("an isolated session needs a host id, its rules and a folder")
 	}
@@ -122,7 +139,7 @@ func (l *liveHosts) startIsolated(ctx context.Context, raw json.RawMessage) (any
 		// A large clone takes a while, and the plane does not wait for ever.
 		ctx, cancel := context.WithTimeout(ctx, isolatedStartTimeout)
 		defer cancel()
-		ws, err := l.mgr.PrepareSession(ctx, workspace.Request{RunID: req.ConversationID, Repo: req.Repo, Base: req.Base, Bare: true})
+		ws, err := l.mgr.PrepareSession(ctx, workspace.Request{RunID: req.ConversationID, Repo: req.Repo, Base: req.Base, Bare: !open})
 		if err != nil {
 			return nil, fmt.Errorf("prepare the repository: %w", err)
 		}
@@ -139,7 +156,7 @@ func (l *liveHosts) startIsolated(ctx context.Context, raw json.RawMessage) (any
 		return nil, err
 	}
 	top := gitTop(req.CWD)
-	if req.Isolation.Guest && req.Repo == "" && req.Fresh && top != "" && top != req.CWD {
+	if req.Isolation.Guest && !open && req.Repo == "" && req.Fresh && top != "" && top != req.CWD {
 		// The agent would get all of the repository, more than was shared.
 		return nil, fmt.Errorf("%s is only a part of the Git repository %s; make that the workspace's folder to let guests work in it", req.CWD, top)
 	}
@@ -151,6 +168,10 @@ func (l *liveHosts) startIsolated(ctx context.Context, raw json.RawMessage) (any
 		if req.CWD, err = svc.DirectWorktree(ctx, req.CWD); err != nil {
 			return nil, fmt.Errorf("prepare a worktree: %w", err)
 		}
+	}
+	if open {
+		req.Transport, req.Command, req.Args = "acp", spec.Command, spec.Args
+		return domain.DirectWorktreeResult{CWD: req.CWD}, l.launch(ctx, req, spec.Env, isolatedStartTimeout)
 	}
 	// The session runs in another folder than agentd.
 	root, err := filepath.Abs(l.mgr.Root)

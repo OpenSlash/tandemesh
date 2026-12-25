@@ -50,6 +50,22 @@ func TestGuestsGetNoMoreThanTheSharedFolder(t *testing.T) {
 	}
 }
 
+func TestGuestsNeverUseASubscription(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("CODEX_HOME", home)
+	t.Setenv("OPENAI_API_KEY", "")
+	if err := os.WriteFile(filepath.Join(home, "auth.json"), []byte(`{"auth_mode":"chatgpt","tokens":{"access_token":"x"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	host := &runtimeHost{launchers: map[string]agent.ACPBackendSpec{"codex": {}}}
+	l := newLiveHosts("http://127.0.0.1:1", "", "", host, workspace.New(t.TempDir(), "", time.Hour, log), log)
+	raw, _ := json.Marshal(domain.LiveStart{HostID: "h", ConversationID: "conv-1", Runtime: "codex", Fresh: true, Isolation: &domain.Isolation{Guest: true, Open: true}})
+	if _, err := l.startIsolated(t.Context(), raw); err == nil || !strings.Contains(err.Error(), "subscription") {
+		t.Fatalf("without a sandbox: %v", err)
+	}
+}
+
 func TestLiveOutputSignalsConnection(t *testing.T) {
 	out := &liveOutput{connected: make(chan struct{})}
 	_, _ = out.Write([]byte("level=INFO msg=\"plane tunnel "))

@@ -121,6 +121,23 @@ func TestGuestSessionWorksInTheWorkspaceFolder(t *testing.T) {
 	f.failStart(job)
 }
 
+func TestGuestSessionWithoutASandboxNeedsNoFolder(t *testing.T) {
+	f := newGuestFixture(t, "desk")
+	_, token, _ := f.collaboratorWith(map[string]any{"name": "Robin", "role": "collaborator", "isolate": false})
+	if _, body := f.do(token, "GET", "/api/v1/guest/agents", nil); !strings.Contains(body, `"folder":true`) {
+		t.Errorf("agents: %s", body)
+	}
+	if code, body := f.do(token, "POST", "/api/v1/guest/conversations", map[string]any{"agentId": "ag_dev", "text": "hello"}); code != http.StatusCreated {
+		t.Fatalf("open: %d %s", code, body)
+	}
+	job, start := f.liveStart()
+	// The kind an agentd too old for this isolates, or refuses.
+	if job.Kind != domain.MachineJobLiveStartIsolated || start.Isolation == nil || !start.Isolation.Guest || !start.Isolation.Open || start.CWD != "" {
+		t.Fatalf("start: %s %+v %+v", job.Kind, start, start.Isolation)
+	}
+	f.failStart(job)
+}
+
 func TestFailedGuestConversationTellsNoPaths(t *testing.T) {
 	f := newGuestFixture(t, "desk")
 	_, token, task := f.collaborator()

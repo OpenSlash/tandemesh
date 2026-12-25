@@ -222,8 +222,8 @@ export interface SharedChat {
   id: string
   title: string
   agentName?: string
-  /** Absent when the agent waits or has stopped. */
-  state?: 'starting' | 'working'
+  /** Absent when the agent is idle or has stopped; waiting is for the owner's approval. */
+  state?: 'starting' | 'working' | 'waiting'
   /** It cannot go on. */
   closed?: boolean
   updatedAt: string
