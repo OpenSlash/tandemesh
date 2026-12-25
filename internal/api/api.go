@@ -181,6 +181,7 @@ func (s *Server) Router() http.Handler {
 		r.Get("/runs/{id}", s.getRun)
 		r.Post("/runs/{id}/cancel", s.cancelRun)
 		r.Post("/runs/{id}/retry", s.retryRun)
+		r.Post("/runs/{id}/messages", s.messageRun)
 
 		r.Get("/tasks", s.listTasks)
 		r.Get("/tasks/sources", s.listTaskSources)
@@ -702,6 +703,7 @@ func (s *Server) cancelRunNow(ctx context.Context, id, by string) (bool, error) 
 		s.hub.Send(run.MachineID, hub.Message{Type: "run.cancel", RunID: id, Fence: run.Fence})
 	}
 	_, _ = s.store.AppendEvent(ctx, id, "run.cancelled", map[string]any{"by": by})
+	s.dropRunMessages(ctx, id)
 	return true, nil
 }
 
@@ -1235,6 +1237,7 @@ func (s *Server) appendRunEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.recordSessionEvent(r.Context(), id, &ev)
+	s.recordRunMessage(r.Context(), id, ev.Type, ev.Payload)
 	s.recordAgentQuestion(r.Context(), id, &ev)
 	writeJSON(w, http.StatusCreated, ev)
 }
@@ -1274,7 +1277,12 @@ func (s *Server) agentdRunStatus(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "E_RUN", "run not found")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"id": run.ID, "status": run.Status})
+	messages, err := s.pendingRunMessages(r.Context(), run.ID)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"id": run.ID, "status": run.Status, "messages": messages})
 }
 func (s *Server) finishRun(w http.ResponseWriter, r *http.Request) {
 	var req finishRequest

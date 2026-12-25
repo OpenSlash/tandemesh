@@ -22,6 +22,7 @@ type Row =
   | { kind: 'say'; seq: number; ts: string; text: string }
   | { kind: 'steps'; seq: number; ts: string; steps: Step[] }
   | { kind: 'plan'; seq: number; ts: string; steps: PlanStep[] }
+  | { kind: 'told'; seq: number; ts: string; text: string; state: string }
   | { kind: 'event'; seq: number; ts: string; event: RunEvent }
 
 // The events worth a line; the rest is the machinery's own bookkeeping.
@@ -35,6 +36,7 @@ const BAD = new Set(['run.error', 'run.lease_expired', 'run.interrupted', 'run.r
 function rowsOf(events: RunEvent[]): Row[] {
   const rows: Row[] = []
   const tools = new Map<string, Step>()
+  const told = new Map<string, Extract<Row, { kind: 'told' }>>()
   let plan: Extract<Row, { kind: 'plan' }> | undefined
   const streamed = events.some((e) => e.type === 'agent.message' && e.payload?.chunk === true && e.payload?.role !== 'thought')
   const step = (ev: RunEvent, s: Step) => {
@@ -66,6 +68,18 @@ function rowsOf(events: RunEvent[]): Row[] {
         s.status = String(p.status ?? '')
         const output = String(p.output ?? '').trim()
         if (output && !output.startsWith('[{"type":"terminal"')) s.output = output
+        break
+      }
+      case 'run.message': {
+        const row = { kind: 'told' as const, seq: ev.seq, ts: ev.ts, text, state: 'pending' }
+        told.set(String(p.id), row)
+        rows.push(row)
+        break
+      }
+      case 'run.message_delivered':
+      case 'run.message_missed': {
+        const row = told.get(String(p.id))
+        if (row) row.state = ev.type === 'run.message_delivered' ? 'delivered' : `missed.${String(p.reason ?? 'late')}`
         break
       }
       case 'agent.plan': {
@@ -114,6 +128,12 @@ export function RunTimeline({ events, live, machineName }: { events: RunEvent[];
           </span>
           <div className="min-w-0 flex-1">
             {row.kind === 'say' && <Markdown>{row.text}</Markdown>}
+            {row.kind === 'told' && (
+              <div className="rounded-md border border-line bg-panel2 px-2.5 py-1.5">
+                <p className="whitespace-pre-wrap break-words text-sm text-fg">{row.text}</p>
+                <p className={cn('mt-0.5 text-xs', row.state.startsWith('missed') ? 'text-warn' : 'text-muted')}>{t(`runs.told.${row.state}`)}</p>
+              </div>
+            )}
             {row.kind === 'steps' && <Steps steps={row.steps} />}
             {row.kind === 'plan' && <PlanSteps steps={row.steps} />}
             {row.kind === 'event' && (

@@ -55,6 +55,11 @@ type Spec struct {
 
 	// Ask asks a human a question and waits for the answer.
 	Ask func(ctx context.Context, question string, options []string) (string, error)
+
+	// Messages are what people tell the agent while it works. What became of
+	// one is reported as a run.message_delivered or run.message_missed event;
+	// one that came too late is not reported.
+	Messages <-chan Message
 }
 
 // Event is one streamed execution fact.

@@ -213,6 +213,7 @@ func (s *Server) AnnounceRequeued(ctx context.Context, runs []store.Requeued) {
 				s.finishDispatch(ctx, q.Run, domain.RunFailed, why)
 			}
 			s.notifyRunFailed(ctx, q.Run, why)
+			s.settleRunMessages(ctx, q.Run)
 		case !q.Resumable:
 			link := "/runs/" + q.Run.ID
 			s.openAttention(ctx, &domain.Notification{
@@ -237,6 +238,7 @@ func (s *Server) runStarted(ctx context.Context, runID string) {
 // runFinished tells people about a failure, or closes the automation's
 // folded failure item on success.
 func (s *Server) runFinished(ctx context.Context, run *domain.Run, status domain.RunStatus, message string) {
+	s.settleRunMessages(ctx, run)
 	if status == domain.RunFailed {
 		s.notifyRunFailed(ctx, run, message)
 	} else {

@@ -296,6 +296,7 @@ const ko: Messages = {
   'settings.unpairBody': '이 기기에서 베어러 토큰이 삭제돼요.',
   'settings.unpairAction': '해제',
   'session.messagePlaceholder': '에이전트에게 메시지…',
+  'session.tellPlaceholder': '작업 중인 에이전트에게 말하기…',
   'session.showThinking': '생각 보기',
   'session.hideThinking': '생각 숨기기',
   'session.empty': '아직 메시지가 없어요.',

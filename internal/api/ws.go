@@ -195,6 +195,7 @@ func (s *Server) handleDaemonMessage(ctx context.Context, machineID string, msg 
 		if _, err := s.store.AppendEvent(ctx, msg.RunID, payload.Type, payload.Payload); err != nil {
 			s.log.Warn("append run event", "run", msg.RunID, "err", err)
 		}
+		s.recordRunMessage(ctx, msg.RunID, payload.Type, payload.Payload)
 	case "run.finished":
 		var payload struct {
 			Status  string `json:"status"`

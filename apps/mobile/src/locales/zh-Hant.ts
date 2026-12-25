@@ -296,6 +296,7 @@ const zhHant: Messages = {
   'settings.unpairBody': '本機儲存的存取權杖將被刪除。',
   'settings.unpairAction': '解除',
   'session.messagePlaceholder': '給 Agent 發訊息…',
+  'session.tellPlaceholder': 'Agent 工作時也可以補充說明…',
   'session.showThinking': '檢視思考',
   'session.hideThinking': '收起思考',
   'session.empty': '還沒有訊息。',

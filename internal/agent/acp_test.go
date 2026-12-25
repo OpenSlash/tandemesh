@@ -36,6 +36,8 @@ func TestACPHelperProcess(t *testing.T) {
 	}
 
 	mode, model := "auto", "small"
+	var waiting any // the prompt that a message to the working agent ends
+	steered := 0
 	for sc.Scan() {
 		var msg map[string]any
 		if err := json.Unmarshal(sc.Bytes(), &msg); err != nil {
@@ -118,7 +120,47 @@ func TestACPHelperProcess(t *testing.T) {
 			// codex-acp reports the restored session idle before any prompt.
 			notify(map[string]any{"sessionUpdate": "state_update", "state": "idle", "stopReason": "restored"})
 			_ = enc.Encode(map[string]any{"jsonrpc": "2.0", "id": id, "result": offeredModels()})
+		case "_session/steering":
+			// The first message gets the answer of a turn that just started.
+			if os.Getenv("GO_WANT_ACP_STEER") != "extension" {
+				_ = enc.Encode(map[string]any{"jsonrpc": "2.0", "id": id, "error": map[string]any{"code": -32601, "message": "Method not found"}})
+				continue
+			}
+			if steered++; steered == 1 {
+				_ = enc.Encode(map[string]any{"jsonrpc": "2.0", "id": id, "result": map[string]any{"outcome": "promptRequired"}})
+				continue
+			}
+			_ = enc.Encode(map[string]any{"jsonrpc": "2.0", "id": id, "result": map[string]any{"outcome": "injected"}})
+			notify(map[string]any{"sessionUpdate": "agent_message_chunk", "messageId": "msg_steered",
+				"content": map[string]any{"type": "text", "text": "told=" + promptText(msg)}})
+			_ = enc.Encode(map[string]any{"jsonrpc": "2.0", "id": waiting, "result": map[string]any{"stopReason": "end_turn"}})
 		case "session/prompt":
+			switch steer := os.Getenv("GO_WANT_ACP_STEER"); {
+			case steer == "":
+			case waiting == nil:
+				waiting = id
+				if os.Getenv("GO_WANT_ACP_V2") == "1" {
+					_ = enc.Encode(map[string]any{"jsonrpc": "2.0", "id": id, "result": map[string]any{"messageId": "msg_user_1"}})
+					notify(map[string]any{"sessionUpdate": "state_update", "state": "running"})
+				}
+				if steer == "none" {
+					go func() {
+						time.Sleep(time.Second)
+						_ = enc.Encode(map[string]any{"jsonrpc": "2.0", "id": waiting, "result": map[string]any{"stopReason": "end_turn"}})
+					}()
+				}
+				continue
+			default:
+				// It takes the message only after the turn, in another one.
+				notify(map[string]any{"sessionUpdate": "state_update", "state": "idle", "stopReason": "end_turn"})
+				_ = enc.Encode(map[string]any{"jsonrpc": "2.0", "id": id, "result": map[string]any{"messageId": "msg_user_2"}})
+				notify(map[string]any{"sessionUpdate": "state_update", "state": "running"})
+				time.Sleep(time.Second)
+				notify(map[string]any{"sessionUpdate": "agent_message_chunk", "messageId": "msg_steered",
+					"content": map[string]any{"type": "text", "text": "told=" + promptText(msg)}})
+				notify(map[string]any{"sessionUpdate": "state_update", "state": "idle", "stopReason": "end_turn"})
+				continue
+			}
 			if os.Getenv("GO_WANT_ACP_HANG") == "1" {
 				// A model that never answers: no update, no reply.
 				continue

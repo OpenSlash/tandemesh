@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/OpenSlash/agent-bridge/acp"
@@ -131,6 +132,7 @@ func (a *ACP) Run(ctx context.Context, spec Spec, emit Emitter) (Result, error) 
 		emit(ev)
 	}
 	turn := acp.NewTurn()
+	var steer atomic.Pointer[steering]
 	state := &acpEventState{chunks: map[string]bool{}, tools: map[string]bool{}, outputs: map[string]string{}}
 	handlers := acp.Handlers{
 		Notify: func(method string, params json.RawMessage) {
@@ -139,6 +141,9 @@ func (a *ACP) Run(ctx context.Context, spec Spec, emit Emitter) (Result, error) 
 			}
 			if update, ok := acp.DecodeUpdate(params); ok {
 				turn.Observe(update)
+				if s := steer.Load(); s != nil {
+					s.observe(update)
+				}
 				handleUpdate(update, trackedEmit, state)
 			}
 		},
@@ -195,7 +200,11 @@ func (a *ACP) Run(ctx context.Context, spec Spec, emit Emitter) (Result, error) 
 			prompt = spec.ResumePrompt
 		}
 	}
+	messages := newSteering(conn, spec.Messages, emit)
+	steer.Store(messages)
+	messages.start(runCtx)
 	stopReason, err := turn.Prompt(runCtx, conn.client, conn.negotiated, conn.sessionID, acp.PromptBlocks(prompt), timeout)
+	messages.finish(runCtx, err != nil)
 	if errors.Is(context.Cause(base), ErrIdle) {
 		return Result{Status: "failed", Code: CodeIdle, Message: fmt.Sprintf("no output for %s", a.cfg.IdleTimeout)}, nil
 	}

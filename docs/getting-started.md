@@ -141,6 +141,13 @@ Each item is posted once to your connected chat. Repeated failures of one automa
 single item that counts them ("failed 5 times in a row"), and the automation's next success
 closes it. Dismissing the failure in **Needs you** acknowledges it.
 
+You can also tell an agent something while it works, such as "use the other file": write in its
+chat, or in the box under the timeline of its run, under **Runs & usage**. It
+takes the message at its next step, without starting over, and the timeline says once it has it.
+Codex and Claude Code take messages this way. In a chat with any other agent, or when the turn
+ends first, your message starts the next turn; on a task's run the timeline says it was not
+delivered. The machine must run the same Tandemesh version as the plane or a later one.
+
 **Inbox → Notifications** tells you about work that is done: a group's result, a task an agent finished,
 and an automation that ran, or for a scheduled one, that works again after failing. Chats are not
 announced. A dot on **Inbox** shows that some are unread when nothing else waits. Opening one, or marking it read, moves
