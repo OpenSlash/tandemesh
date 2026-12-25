@@ -1,6 +1,7 @@
 import { type ReactNode } from 'react'
 import { ActivityIndicator, Pressable, Text, TextInput, View, type TextInputProps } from 'react-native'
 import { Send, Square, type LucideIcon } from 'lucide-react-native'
+import { Icon } from '../ui/icon'
 import { useI18n } from '../../lib/i18n'
 import { useTheme } from '../../lib/theme'
 import { cn } from '../../lib/utils'
@@ -74,7 +75,7 @@ export function ChatComposer({
             )}
             accessibilityLabel={t('common.send')}
           >
-            {sending ? <ActivityIndicator color={colors.actionFg} size="small" /> : <Send color={colors.actionFg} size={18} />}
+            {sending ? <ActivityIndicator color={colors.actionFg} size="small" /> : <Icon as={Send} size={18} className="text-action-fg" />}
           </Pressable>
         </View>
       </View>
@@ -83,11 +84,10 @@ export function ChatComposer({
 }
 
 /** A chip in the composer's toolbar, showing a setting in effect; tap to change it. */
-export function ComposerChip({ label, onPress, accessibilityLabel, icon: Icon }: { label: string; onPress: () => void; accessibilityLabel: string; icon?: LucideIcon }) {
-  const { colors } = useTheme()
+export function ComposerChip({ label, onPress, accessibilityLabel, icon }: { label: string; onPress: () => void; accessibilityLabel: string; icon?: LucideIcon }) {
   return (
-    <Pressable className="flex-row items-center rounded-md border border-line px-2 py-[5px] mr-1.5 max-w-40 gap-1 bg-panel2" hitSlop={4} onPress={onPress} accessibilityLabel={accessibilityLabel} accessibilityValue={Icon ? { text: label } : undefined}>
-      {Icon ? <Icon color={colors.fgSoft} size={12} /> : null}
+    <Pressable className="flex-row items-center rounded-md border border-line px-2 py-[5px] mr-1.5 max-w-40 gap-1 bg-panel2" hitSlop={4} onPress={onPress} accessibilityLabel={accessibilityLabel} accessibilityValue={icon ? { text: label } : undefined}>
+      {icon ? <Icon as={icon} size={12} className="text-fg-soft" /> : null}
       <Text className="shrink text-fg-soft text-xs" numberOfLines={1}>{label}</Text>
     </Pressable>
   )

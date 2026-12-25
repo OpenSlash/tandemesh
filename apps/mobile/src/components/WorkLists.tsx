@@ -10,6 +10,7 @@ import { useSession } from '../lib/SessionContext'
 import { useWorkspace } from '../lib/WorkspaceContext'
 import { useTheme } from '../lib/theme'
 import { ChevronRight, UsersRound } from 'lucide-react-native'
+import { Icon } from './ui/icon'
 import { AttentionTag } from './Attention'
 import { FilterChips } from './ui/filter-chips'
 import { RuntimeIcon, registryIds } from './HostIcons'
@@ -339,7 +340,6 @@ export function AgentList() {
   }, [client, workspace.id])
   const state = useList<Agent>(load)
   const icons = useMemo(() => registryIds(machines), [machines])
-  const { colors } = useTheme()
 
   return (
     <ListView
@@ -354,7 +354,7 @@ export function AgentList() {
             leading={<RuntimeIcon registryId={icons.get(agent.backend)} name={agent.backend} size={16} />}
             onPress={() => router.navigate('AgentSessions', { id: agent.id, name: agent.name })}
             meta={<MetaText>{[agent.backend, machine?.name ?? t('agents.anyMachine')].join(' · ')}</MetaText>}
-            trailing={<ChevronRight color={colors.faint} size={15} />}
+            trailing={<Icon as={ChevronRight} size={15} className="text-dim" />}
           />
         )
       }}
@@ -368,7 +368,6 @@ export function GroupList() {
   const { workspace } = useWorkspace()
   const { t } = useI18n()
   const router = useRouter()
-  const { colors } = useTheme()
   const [client] = useState(() => new TandemeshClient(host, token))
   const load = useCallback(async () => (await client.groups(workspace.id)).items ?? [], [client, workspace.id])
   const state = useList<Group>(load)
@@ -380,10 +379,10 @@ export function GroupList() {
       render={(group) => (
         <Row
           title={group.name}
-          leading={<UsersRound size={16} color={colors.muted} strokeWidth={1.8} />}
+          leading={<Icon as={UsersRound} size={16} strokeWidth={1.8} className="text-muted" />}
           onPress={() => router.navigate('Group', { id: group.id, name: group.name })}
           meta={group.description ? <MetaText>{group.description}</MetaText> : undefined}
-          trailing={<ChevronRight color={colors.faint} size={15} />}
+          trailing={<Icon as={ChevronRight} size={15} className="text-dim" />}
         />
       )}
     />

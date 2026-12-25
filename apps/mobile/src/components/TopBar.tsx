@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react'
 import { Text, View } from 'react-native'
 import { Settings2 } from 'lucide-react-native'
+import { Icon } from './ui/icon'
 import { useI18n } from '../lib/i18n'
 import { useRouter } from '../lib/RouterContext'
-import { useTheme } from '../lib/theme'
 import { Button } from './ui/button'
 import { NotificationBell } from './NotificationBell'
 import { WorkspacePicker } from './WorkspaceSwitcher'
@@ -28,7 +28,6 @@ export function TopBar({
 }) {
   const { t } = useI18n()
   const router = useRouter()
-  const { colors } = useTheme()
   return (
     <View className="border-b-hairline border-b-line">
       <View className="flex-row items-center h-14 pl-4 pr-1.5">
@@ -44,7 +43,7 @@ export function TopBar({
         {actions}
         <NotificationBell />
         <Button variant="ghost" size="icon" accessibilityLabel={t('settings.title')} onPress={() => router.navigate('Settings')}>
-          <Settings2 size={20} color={colors.fgSoft} strokeWidth={1.8} />
+          <Icon as={Settings2} size={20} strokeWidth={1.8} className="text-fg-soft" />
         </Button>
       </View>
       {workspace || title ? <View className="flex-row px-4 h-10">{children}</View> : null}

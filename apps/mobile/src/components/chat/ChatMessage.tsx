@@ -3,6 +3,7 @@ import { readPlan } from '../../lib/messages'
 import { memo, useState } from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
 import { Check, ShieldQuestion, SquareTerminal, X } from 'lucide-react-native'
+import { Icon } from '../ui/icon'
 import { useI18n } from '../../lib/i18n'
 import { useTheme } from '../../lib/theme'
 import { Markdown } from '../Markdown'
@@ -24,7 +25,6 @@ export interface ChatItem {
 
 /** Renders a chat entry: the user's bubble, the agent's reply, and what goes on between. */
 export const ChatMessage = memo(function ChatMessageView({ item }: { item: ChatItem }) {
-  const { colors } = useTheme()
   if (item.role === 'user') {
     return (
       <View className="items-end">
@@ -40,7 +40,7 @@ export const ChatMessage = memo(function ChatMessageView({ item }: { item: ChatI
   if (item.role === 'permission' || item.kind === 'permission') {
     return (
       <View className="flex-row items-center gap-2">
-        <ShieldQuestion color={colors.muted} size={14} />
+        <Icon as={ShieldQuestion} size={14} className="text-muted" />
         <Text className="shrink text-muted text-sm leading-[17px]">{item.text}</Text>
       </View>
     )
@@ -83,10 +83,10 @@ function Step({ title, status, exitCode }: { title: string; status?: string; exi
   return (
     <View className="flex-row items-start gap-2">
       <View className="items-center justify-center w-3.5 h-[18px]">
-        {status === 'failed' ? <X color={colors.err} size={14} />
-          : status === 'completed' ? <Check color={colors.ok} size={14} />
+        {status === 'failed' ? <Icon as={X} size={14} className="text-err" />
+          : status === 'completed' ? <Icon as={Check} size={14} className="text-ok" />
             : status === 'started' ? <ActivityIndicator color={colors.muted} size="small" className="scale-[0.7]" />
-              : <SquareTerminal color={colors.muted} size={14} />}
+              : <Icon as={SquareTerminal} size={14} className="text-muted" />}
       </View>
       <Text selectable className="shrink text-fg-soft font-mono text-sm leading-[18px]">
         {title}

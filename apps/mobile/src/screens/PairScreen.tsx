@@ -13,7 +13,6 @@ import { useI18n } from '../lib/i18n'
 import { usePairing } from '../lib/PairingContext'
 import { useRouter } from '../lib/RouterContext'
 import { tailnetAvailable } from '../lib/tailnet'
-import { useTheme } from '../lib/theme'
 import { cn } from '../lib/utils'
 
 // The pairing flow's pages. Their state is in lib/PairingContext; the stack around them
@@ -33,7 +32,6 @@ function Page({ children, className }: { children: ReactNode; className?: string
 /** The first page: what pairing does, how to get a code, the scanner and the other ways. */
 export function PairStartScreen() {
   const { t } = useI18n()
-  const { colors } = useTheme()
   const router = useRouter()
   const { busy, error, scanError, fromLink, openScanner } = usePairing()
 
@@ -44,7 +42,7 @@ export function PairStartScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const chevron = <ChevronRight size={18} color={colors.faint} />
+  const chevron = <Icon as={ChevronRight} size={18} className="text-dim" />
   return (
     <Screen>
       <Page className="justify-center">
@@ -81,7 +79,7 @@ export function PairStartScreen() {
           <SectionHeader>{t('pair.otherWays')}</SectionHeader>
           <View className="border-t-hairline border-t-line">
             <Row
-              leading={<Keyboard size={17} color={colors.fgSoft} strokeWidth={1.8} />}
+              leading={<Icon as={Keyboard} size={17} strokeWidth={1.8} className="text-fg-soft" />}
               title={t('pair.manual')}
               meta={<MetaText>{t('pair.manualHint')}</MetaText>}
               trailing={chevron}
@@ -89,7 +87,7 @@ export function PairStartScreen() {
             />
             {tailnetAvailable() ? (
               <Row
-                leading={<Network size={17} color={colors.fgSoft} strokeWidth={1.8} />}
+                leading={<Icon as={Network} size={17} strokeWidth={1.8} className="text-fg-soft" />}
                 title={t('pair.tailnet')}
                 meta={<MetaText>{t('pair.tailnetHint')}</MetaText>}
                 trailing={chevron}

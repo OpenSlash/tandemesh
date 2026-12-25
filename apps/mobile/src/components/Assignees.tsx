@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
 import { Bot, ChevronDown, UsersRound } from 'lucide-react-native'
+import { Icon } from './ui/icon'
 import { TandemeshClient, type Agent, type Group, type Task } from '../lib/api'
 import { userFacingError } from '../lib/errors'
 import { useI18n } from '../lib/i18n'
@@ -29,10 +30,9 @@ const FACE = 22
  * task's platform, a ring for a member here.
  */
 function PersonFace({ name, member, mine }: { name: string; member?: boolean; mine?: boolean }) {
-  const { colors } = useTheme()
   const color = colorOf(name)
   return (
-    <View style={mine ? [styles.mineRing, { borderColor: colors.accent2 }] : undefined}>
+    <View className={mine ? 'rounded-full border-2 border-accent2 p-px' : undefined}>
       <View
         className="items-center justify-center" style={[styles.face, { borderRadius: FACE / 2 }, member ? { borderWidth: 2, borderColor: color } : { backgroundColor: color }]}
       >
@@ -45,11 +45,9 @@ function PersonFace({ name, member, mine }: { name: string; member?: boolean; mi
 // Agents and groups are squares in the inverse of the page, as strong as a
 // person's face but never colored like one.
 function WorkerFace({ group }: { group?: boolean }) {
-  const { colors } = useTheme()
-  const Icon = group ? UsersRound : Bot
   return (
     <View className="items-center justify-center rounded-[5px] bg-fg" style={styles.face}>
-      <Icon size={13} color={colors.bg} />
+      <Icon as={group ? UsersRound : Bot} size={13} className="text-bg" />
     </View>
   )
 }
@@ -155,7 +153,7 @@ export function AssigneePanel({ task, me, agents, groups, onChanged }: {
         className={cn(field, 'mt-2 flex-row items-center justify-between active:bg-panel2')}
       >
         <Text className="text-fg-soft text-base">{busy ? t('common.loading') : t('tasks.assignTo')}</Text>
-        {busy ? <ActivityIndicator size="small" color={colors.muted} /> : <ChevronDown size={14} color={colors.muted} />}
+        {busy ? <ActivityIndicator size="small" color={colors.muted} /> : <Icon as={ChevronDown} size={14} className="text-muted" />}
       </Pressable>
       {error ? <Text className="mt-1.5 text-xs text-err">{error}</Text> : null}
       {open ? (
@@ -185,5 +183,4 @@ export function AssigneePanel({ task, me, agents, groups, onChanged }: {
 
 const styles = StyleSheet.create({
   face: { width: FACE, height: FACE },
-  mineRing: { borderWidth: 2, borderRadius: FACE, padding: 1 },
 })

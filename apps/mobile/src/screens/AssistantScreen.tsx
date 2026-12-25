@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ActivityIndicator, Text, View } from 'react-native'
 import { History, SquarePen } from 'lucide-react-native'
+import { Icon } from '../components/ui/icon'
 import { ASSISTANT_ROLE, ASSISTANT_WORKSPACE, TandemeshClient, type Agent, type AgentSession } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { useSession } from '../lib/SessionContext'
@@ -81,10 +82,10 @@ export function AssistantScreen() {
                   void loadHistory()
                 }}
               >
-                <History size={20} color={colors.fgSoft} strokeWidth={1.8} />
+                <Icon as={History} size={20} strokeWidth={1.8} className="text-fg-soft" />
               </Button>
               <Button variant="ghost" size="icon" accessibilityLabel={t('assistant.newChat')} onPress={() => pick('')}>
-                <SquarePen size={19} color={colors.fgSoft} strokeWidth={1.8} />
+                <Icon as={SquarePen} size={19} strokeWidth={1.8} className="text-fg-soft" />
               </Button>
             </>
           ) : null

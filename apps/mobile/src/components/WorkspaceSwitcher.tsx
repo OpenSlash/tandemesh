@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { ChevronDown } from 'lucide-react-native'
+import { Icon } from './ui/icon'
 import { useI18n } from '../lib/i18n'
 import { useWorkspace } from '../lib/WorkspaceContext'
-import { useTheme } from '../lib/theme'
 import { Dialog } from './ui/dialog'
 import { Option } from './ui/option'
 
@@ -14,7 +14,6 @@ import { Option } from './ui/option'
 export function WorkspacePicker() {
   const { workspace, workspaces, selectWorkspace } = useWorkspace()
   const { t } = useI18n()
-  const { colors } = useTheme()
   const [open, setOpen] = useState(false)
 
   return (
@@ -33,7 +32,7 @@ export function WorkspacePicker() {
           <Text className="text-muted text-xs leading-[14px]" numberOfLines={1}>{t('settings.workspace')}</Text>
           <Text className="text-fg text-lg leading-[20px] font-bold" numberOfLines={1}>{workspace.name}</Text>
         </View>
-        <ChevronDown size={15} color={colors.muted} strokeWidth={2} />
+        <Icon as={ChevronDown} size={15} strokeWidth={2} className="text-muted" />
       </Pressable>
       {open ? (
         <Dialog title={t('settings.workspace')} placement="top" flush onClose={() => setOpen(false)}>

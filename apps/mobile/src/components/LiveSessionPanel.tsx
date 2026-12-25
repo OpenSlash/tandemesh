@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Alert, Pressable, ScrollView, View } from 'react-native'
 import { Modal } from './Modal'
 import { Info, List, X } from 'lucide-react-native'
-import { useTheme } from '../lib/theme'
+import { Icon } from './ui/icon'
 import { useI18n, type TranslationKey } from '../lib/i18n'
 import { useAgentName } from '../lib/useAgentName'
 import { isNetworkError, userFacingError } from '../lib/errors'
@@ -163,7 +163,6 @@ export function LiveSessionPanel({
   const { t } = useI18n()
   const [changesOpen, setChangesOpen] = useState(false)
   const agentName = useAgentName()
-  const { colors } = useTheme()
   const { host, token: planeToken } = useSession()
   // A full-screen Modal starts under the status bar; the header clears it.
   const top = useTopInset()
@@ -674,7 +673,7 @@ export function LiveSessionPanel({
         <View className="flex-row items-center px-3 pt-[18px] pb-3 border-b border-b-line gap-1.5" style={{ paddingTop: top + 10 }}>
           {onOpenSessions ? (
             <Button variant="ghost" size="icon" accessibilityLabel={t('live.switchConversation')} onPress={onOpenSessions}>
-              <List color={colors.muted} size={20} />
+              <Icon as={List} size={20} className="text-muted" />
             </Button>
           ) : null}
           <View className="flex-1">
@@ -697,10 +696,10 @@ export function LiveSessionPanel({
           </View>
           {conversationId && <Button size="sm" onPress={() => setChangesOpen(true)}><Text>{t('directGit.title')}</Text></Button>}
           <Button variant="ghost" size="icon" accessibilityLabel={t('live.details')} onPress={() => setDetailOpen(true)}>
-            <Info color={colors.muted} size={20} />
+            <Icon as={Info} size={20} className="text-muted" />
           </Button>
           <Button variant="ghost" size="icon" accessibilityLabel={t('live.close')} onPress={onClose}>
-            <X color={colors.muted} size={20} />
+            <Icon as={X} size={20} className="text-muted" />
           </Button>
         </View>
 
