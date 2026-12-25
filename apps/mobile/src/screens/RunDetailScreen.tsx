@@ -11,6 +11,7 @@ import { useSession } from '../lib/SessionContext'
 import { userFacingError } from '../lib/errors'
 import { useI18n } from '../lib/i18n'
 import { useAgentName } from '../lib/useAgentName'
+import { waitText } from '../lib/wait'
 
 const TERMINAL = ['succeeded', 'failed', 'cancelled']
 // The web refreshes a run every 2 s; the transcript endpoint returns only the latest
@@ -139,6 +140,7 @@ export function RunDetailScreen() {
         <StatusBadge status={run.status} />
         {live ? <Text className="text-dim text-xs">{t('run.live')}</Text> : null}
       </View>
+      {run.status === 'queued' && run.waitingFor ? <Text className="mt-2 text-warn text-sm">{waitText(t, run.waitingFor)}</Text> : null}
       {error ? <Text className="mt-3 text-err text-sm">{error}</Text> : null}
       <Text className="mt-1.5 text-muted text-xs">{agentName(run.agentId) || run.id}</Text>
       <View className="flex-row flex-wrap gap-2 mt-3.5">

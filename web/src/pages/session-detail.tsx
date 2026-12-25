@@ -7,6 +7,7 @@ import { ConversationScroll } from '../components/conversation-scroll'
 import { TranscriptBlocks } from '../components/transcript'
 import { transcriptEntries, type TranscriptEntry } from '../lib/transcript'
 import { Composer } from '../components/composer'
+import { waitText } from '../lib/wait'
 import { allPages, api, type Approval, type SessionComment, type SessionMessage, type SessionShare, type PRState } from '../lib/api'
 import { useWorkspace } from '../lib/workspace'
 import { useI18n, formatDateTime, formatTime } from '../lib/i18n'
@@ -914,7 +915,7 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
             <span className="font-medium text-fg/80">{queued ? t('session.queued') : t('session.workingStatus')}</span>
             <p className="mt-0.5">
               {queued
-                ? t('session.queuedHint')
+                ? sess?.waitingFor ? waitText(t, sess.waitingFor) : t('session.queuedHint')
                 : lastTool
                   ? t('session.runningTool', { tool: lastTool.text.split(' ')[0] })
                   : t('session.runningTurn')}
@@ -1208,6 +1209,7 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
           event.target.value = ''
         }}
       />
+      {!busy && sess?.waitingFor && <p className="px-1 pb-1.5 text-xs text-warn">{waitText(t, sess.waitingFor)}</p>}
       <Composer
         value={prompt}
         onChange={setPrompt}

@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { AlertTriangle, Loader2, Maximize2, SquarePen, X } from 'lucide-react'
 import { api, type Agent, type AgentSession, type Machine, type SessionMessage } from '../lib/api'
+import { waitText } from '../lib/wait'
 import { useI18n } from '../lib/i18n'
 import { errorMessage } from '../lib/errors'
 import { isLocalHost } from '../lib/hosts'
@@ -247,6 +248,7 @@ export function AssistantChat({
   })
   const lastRunId = detail.data?.session.lastRunId ?? ''
   const lastRunStatus = detail.data?.session.lastRunStatus ?? ''
+  const waiting = lastRunStatus === 'queued' ? detail.data?.session.waitingFor : undefined
   const running = ACTIVE_RUN.has(lastRunStatus) || (!!pendingRun && lastRunId !== pendingRun)
   useEffect(() => {
     if (pendingRun && lastRunId === pendingRun && !ACTIVE_RUN.has(lastRunStatus)) setPendingRun('')
@@ -337,7 +339,7 @@ export function AssistantChat({
         {items.length > 0 && <TranscriptBlocks messages={items} agentName={agent.name} busy={running} />}
         {running && (
           <div className="mt-3 flex items-center gap-1.5 text-xs text-muted">
-            <Loader2 className="h-3 w-3 animate-spin" /> {t('assistant.working')}
+            <Loader2 className="h-3 w-3 animate-spin" /> {waiting ? waitText(t, waiting) : t('assistant.working')}
           </div>
         )}
       </ConversationScroll>

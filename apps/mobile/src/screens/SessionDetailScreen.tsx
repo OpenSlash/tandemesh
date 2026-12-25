@@ -13,6 +13,7 @@ import { ChatComposer } from '../components/chat/ChatComposer'
 import { userFacingError } from '../lib/errors'
 import { useI18n } from '../lib/i18n'
 import { useAgentName } from '../lib/useAgentName'
+import { waitText } from '../lib/wait'
 
 // A run in one of these is under way; waiting_approval waits on a person.
 const ACTIVE_RUN = new Set(['queued', 'leased', 'preparing', 'running', 'waiting_approval', 'finalizing'])
@@ -186,7 +187,10 @@ export function SessionChat({
         {items.map((item) => (
           <ChatMessage key={item.id} item={item} />
         ))}
-        {working && !waiting ? <ChatWorking label={t('live.working')} /> : null}
+        {working && !waiting ? (
+          <ChatWorking label={lastRunStatus === 'queued' && session?.waitingFor ? waitText(t, session.waitingFor) : t('live.working')} />
+        ) : null}
+        {!working && session?.waitingFor ? <Text className="text-warn text-xs text-center">{waitText(t, session.waitingFor)}</Text> : null}
         {error ? <Text className="mt-1.5 text-err text-xs">{error}</Text> : null}
       </ScrollView>
 

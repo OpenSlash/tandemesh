@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Zap } from 'lucide-react'
 import { api, type RunEvent } from '../lib/api'
+import { waitText } from '../lib/wait'
 import { useI18n } from '../lib/i18n'
 import { runTitle, useAutomationName } from '../lib/run'
 import { cn, refId } from '../lib/utils'
@@ -132,6 +133,10 @@ export default function RunDetailPage() {
             {t('runs.retryNow')}
           </Button>
         </div>
+      )}
+
+      {run?.status === 'queued' && run.waitingFor && (
+        <p className="mt-4 rounded-lg border border-warn/30 bg-warn/10 px-3 py-2 text-sm text-warn">{waitText(t, run.waitingFor)}</p>
       )}
 
       <div className="mt-5 grid grid-cols-[minmax(0,1fr)_280px] gap-5">

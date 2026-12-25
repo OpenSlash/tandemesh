@@ -124,6 +124,9 @@ The **Agents** tab has two views for the current workspace, as the desktop and w
 - **Groups** lists the workspace's groups; open one to see its members and their roles, and a
   member to see its sessions.
 
+When a message cannot start yet, the session says what it waits for, such as a machine that is
+offline. It starts by itself once that machine is back. Runs say the same, as does the web app.
+
 Agent replies render their Markdown: headings, lists, code blocks, tables and links.
 
 ## Direct

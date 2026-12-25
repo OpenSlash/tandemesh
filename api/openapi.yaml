@@ -3920,6 +3920,23 @@ components:
         affinityUntil: { type: string, format: date-time, nullable: true, description: When the run stops waiting and starts fresh elsewhere; absent means until the machine returns }
         retries: { type: integer, description: Attempts made because the agent's model failed; absent means none }
         retryAt: { type: string, format: date-time, nullable: true, description: When a queued run is tried again after its agent's model failed; absent when it is not waiting }
+        waitingFor:
+          allOf: [{ $ref: "#/components/schemas/RunWait" }]
+          description: Why a queued run does not start; only when one run is read
+    RunWait:
+      type: object
+      description: What a run waits for
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          enum: [offline, busy, runtime]
+          description: >-
+            offline: its machine is offline. busy: its machine, or every one
+            that could take it, is at its limit. runtime: its machine, or every
+            one online, lacks its agent.
+        machine: { type: string, description: The machine's name; absent when any would do }
+        runtime: { type: string, description: The agent program it needs }
     CreateRunRequest:
       type: object
       required: [work]

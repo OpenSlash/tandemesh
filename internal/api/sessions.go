@@ -16,6 +16,7 @@ import (
 	"github.com/OpenSlash/tandemesh/internal/brand"
 	"github.com/OpenSlash/tandemesh/internal/domain"
 	"github.com/OpenSlash/tandemesh/internal/hub"
+	"github.com/OpenSlash/tandemesh/internal/scheduler"
 	"github.com/OpenSlash/tandemesh/internal/store"
 )
 
@@ -177,7 +178,27 @@ func (s *Server) getSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	count, _ := s.store.CountSessionRuns(r.Context(), sess.ID)
+	if sess.Status != "closed" {
+		// Asked before the first message too, so the user knows it will wait.
+		next := &domain.Run{AgentID: sess.AgentID}
+		if sess.LastRunStatus == string(domain.RunQueued) {
+			if run, err := s.store.GetRun(r.Context(), sess.LastRunID); err == nil && run != nil {
+				next = run
+			}
+		}
+		sess.WaitingFor = s.waitingFor(r.Context(), next)
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"session": sess, "runCount": count})
+}
+
+// waitingFor explains a wait where it is shown. Failing to must not keep the
+// run or session itself from being read.
+func (s *Server) waitingFor(ctx context.Context, run *domain.Run) *domain.RunWait {
+	wait, err := scheduler.WaitingFor(ctx, s.store, run)
+	if err != nil {
+		s.log.Warn("explain wait", "run", run.ID, "err", err)
+	}
+	return wait
 }
 
 func (s *Server) closeSession(w http.ResponseWriter, r *http.Request) {
