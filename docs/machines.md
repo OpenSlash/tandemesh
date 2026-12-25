@@ -232,7 +232,7 @@ the checkout may already exist. Manage retained worktrees and branches with Git.
 
 Enable **Isolate the agent** to run the chat's agent in the same sandbox as
 [isolated tasks](getting-started.md#isolating-tasks-experimental), with the same requirements and
-limits: Codex only, no approvals, no MCP tools, and only the sites the workspace allows. This is a
+limits: Codex or Claude Code only, no approvals, no MCP tools, and only the sites the workspace allows. This is a
 choice per chat, made when you start it; the workspace's own setting covers tasks only.
 
 - In a Git folder the chat gets a new worktree, as above. The agent works in a copy of it, and the

@@ -97,13 +97,8 @@ func TestIsolatedCodexWorks(t *testing.T) {
 	if adapter == "" {
 		t.Skip("set TANDEMESH_TEST_CODEX to the codex-acp command")
 	}
-	mgr := isolationRoot(t)
-	ctx := t.Context()
-	outside := filepath.Join(t.TempDir(), "secret")
-	if err := os.WriteFile(outside, []byte("canary"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	command := "echo made > made.txt; git add -A; git -c user.name=A -c user.email=a@example.com commit -qm made; cat " + outside + " > seen.txt; env > env.txt; true"
+	outside := secretOutside(t)
+	command := posixWork(outside)
 	if runtime.GOOS == "windows" { // where Codex has PowerShell run it
 		command = "Set-Content made.txt made; git add -A; git -c user.name=A -c user.email=a@example.com commit -qm made; New-Item seen.txt | Out-Null; Get-Content '" +
 			outside + "' | Set-Content seen.txt; cmd /c set | Set-Content env.txt"
@@ -115,7 +110,30 @@ func TestIsolatedCodexWorks(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("CODEX_HOME", codexHome)
-	if err := agent.CanIsolate("codex", agent.ACPBackendSpec{Command: adapter}); err != nil {
+	worksIsolated(t, "codex", adapter)
+}
+
+// secretOutside is a file no isolated agent may read.
+func secretOutside(t *testing.T) string {
+	path := filepath.Join(t.TempDir(), "secret")
+	if err := os.WriteFile(path, []byte("canary"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// posixWork is what the scripted model has the agent run: it makes a commit
+// and writes down what it can see.
+func posixWork(outside string) string {
+	return "echo made > made.txt; git add -A; git -c user.name=A -c user.email=a@example.com commit -qm made; cat '" + outside + "' > seen.txt; env > env.txt; true"
+}
+
+// worksIsolated runs an agent whose model has it do posixWork, and checks
+// what came back.
+func worksIsolated(t *testing.T, backend, adapter string) {
+	mgr := isolationRoot(t)
+	ctx := t.Context()
+	if err := agent.CanIsolate(backend, agent.ACPBackendSpec{Command: adapter}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -129,7 +147,7 @@ func TestIsolatedCodexWorks(t *testing.T) {
 		t.Fatal(err)
 	}
 	runner := agent.NewACP(agent.ACPConfig{Command: adapter, Timeout: 90 * time.Second})
-	result, err := runner.Run(ctx, agent.Spec{Backend: "codex", Workdir: w.box.Work, Prompt: "go", Isolation: w.agent}, func(ev agent.Event) { t.Logf("%s %v", ev.Type, ev.Payload) })
+	result, err := runner.Run(ctx, agent.Spec{Backend: backend, Workdir: w.box.Work, Prompt: "go", Isolation: w.agent}, func(ev agent.Event) { t.Logf("%s %v", ev.Type, ev.Payload) })
 	if err != nil || result.Status != "succeeded" {
 		t.Fatalf("%+v %v", result, err)
 	}
