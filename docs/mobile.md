@@ -166,6 +166,11 @@ Choose a folder on that machine. The history picker shows CLI history from the s
 machine, runtime and folder only; the first index refresh may take a few seconds.
 For Codex it lists what `codex resume` offers there: sub-agent sessions, scripted runs and
 sessions nobody wrote in are left out.
+A Codex conversation that is still open in a terminal on that machine can be resumed too: both
+show the same turns, either may send a message or answer an approval, and leaving the chat does
+not end it in the terminal. A model or permission you change in the chat applies to both. This
+needs the terminal to use Codex's shared background server, as current versions do by default;
+otherwise the app asks you to close the terminal first. Isolated conversations cannot join one.
 Native CLI IDs are not imported into an alternate ACP session. In a connected chat,
 type `/` for commands the agent offers or `@` for files in its working folder.
 

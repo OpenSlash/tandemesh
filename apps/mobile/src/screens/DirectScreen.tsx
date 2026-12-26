@@ -339,7 +339,8 @@ export function DirectScreen() {
       setTimeout(() => setOpeningId(''), 600)
       await load()
     } catch (nextError) {
-      const message = userFacingError(nextError, t)
+      const raw = userFacingError(nextError, t)
+      const message = /in use by another Codex client/i.test(raw) ? t('live.sessionLocked') : raw
       setError(message)
       Alert.alert(t('live.startFailed'), message)
     } finally {
