@@ -1,12 +1,12 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { ActivityIndicator, Alert, FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native'
+import { ActivityIndicator, Alert, Pressable, RefreshControl, StyleSheet, View } from 'react-native'
 import { Screen } from '../components/Screen'
 import { useTheme } from '../lib/theme'
 import { TandemeshClient, type Conversation, type DirectTransport, type DirectoryListing, type HistoryEntry, type LiveHost, type Machine, type RuntimeCatalogEntry, type TerminalSession, type WorkState } from '../lib/api'
 import { directRuntimes, directSelection, matchingHistory } from '../lib/direct'
 import { ChevronRight, CornerLeftUp, Folder, SquareTerminal, Plus, RotateCcw } from 'lucide-react-native'
 import { Icon } from '../components/ui/icon'
-import { SwipeRow } from '../components/SwipeRow'
+import { SwipeList, SwipeRow } from '../components/SwipeRow'
 import { useSession } from '../lib/SessionContext'
 import { useWorkspace } from '../lib/WorkspaceContext'
 import { useI18n } from '../lib/i18n'
@@ -375,7 +375,7 @@ export function DirectScreen() {
           <ActivityIndicator color={colors.muted} />
         </View>
       ) : (
-        <FlatList
+        <SwipeList
           data={groups}
           keyExtractor={([key]) => key}
           contentContainerStyle={styles.list}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ReactElement } from 'react'
-import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, RefreshControl, StyleSheet, Text, View } from 'react-native'
 import { ASSISTANT_ROLE, TandemeshClient, type Agent, type AgentSession, type Group, type AttentionItem, type InboxState, type Machine, type Run, type Task } from '../lib/api'
 import { useAgentName } from '../lib/useAgentName'
 import { useBadges } from '../lib/useBadges'
@@ -16,7 +16,7 @@ import { AttentionTag } from './Attention'
 import { FilterChips } from './ui/filter-chips'
 import { MetaText, Row } from './ui/row'
 import { StatusBadge, TaskExecutionBadge, TaskStatusBadge } from './Status'
-import { SwipeRow } from './SwipeRow'
+import { SwipeList, SwipeRow } from './SwipeRow'
 import { Assignees } from './Assignees'
 import { isLocalTask, useSourceName } from './TaskSource'
 
@@ -102,7 +102,7 @@ export function ListView<T>({ state, empty, keyOf, render }: ListViewProps<T>) {
     )
   }
   return (
-    <FlatList
+    <SwipeList
       data={state.items}
       keyExtractor={keyOf}
       contentContainerStyle={styles.list}
