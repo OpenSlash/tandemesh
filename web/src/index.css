@@ -13,7 +13,7 @@
   --color-background: var(--color-bg);
   --color-foreground: var(--color-fg);
   --color-muted-foreground: var(--color-muted);
-  --color-ring: var(--color-accent);
+  --color-ring: var(--color-dim);
 }
 
 html[data-theme="light"] {
@@ -26,7 +26,7 @@ html[data-theme="light"] {
   --color-fg: #1b1c1f;
   --color-muted: #565e70;
   --color-dim: #5f6779;
-  --color-accent: #2563c9;
+  --color-accent: #1b1c1f;
   --color-accent2: #2563c9;
   --color-action: #111214;
   --color-action-hover: #2b2d31;
@@ -50,7 +50,7 @@ html[data-theme="light"] {
   --color-muted: #9ba0aa;
   /* The faintest text; still 4.5:1 on every surface, unlike faded muted. */
   --color-dim: #8d929c;
-  --color-accent: #6aa5ff;
+  --color-accent: #e8e8e8;
   --color-accent2: #6aa5ff;
   --color-action: #ededee;
   --color-action-hover: #ffffff;

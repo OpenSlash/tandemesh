@@ -118,7 +118,7 @@ export default function InboxPage() {
             variant="outline"
             aria-pressed={onlyMine}
             onClick={() => setOnlyMine((value) => !value)}
-            className={cn('px-2 text-sm font-normal', onlyMine && 'border-accent2/60 bg-panel2 text-fg')}
+            className={cn('px-2 text-sm font-normal', onlyMine && 'border-accent/60 bg-panel2 text-fg')}
           >
             <UserRound className="h-3.5 w-3.5" />
             {t('inbox.onlyMine')}

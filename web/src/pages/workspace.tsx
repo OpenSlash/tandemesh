@@ -98,7 +98,7 @@ export default function WorkspacePage() {
                 {w.name.slice(0, 1)}
               </span>
               <span className="truncate text-base">{w.name}</span>
-              {w.id === scope && <Check className="h-3.5 w-3.5 text-accent2" />}
+              {w.id === scope && <Check className="h-3.5 w-3.5 text-accent" />}
             </button>
             <div className="flex shrink-0 items-center gap-3">
               <Link

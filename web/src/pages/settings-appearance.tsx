@@ -34,7 +34,7 @@ export default function SettingsAppearancePage() {
             >
               <option.icon className="h-3.5 w-3.5" />
               {option.label}
-              {theme === option.value && <Check className="ml-auto h-3.5 w-3.5 text-accent2" />}
+              {theme === option.value && <Check className="ml-auto h-3.5 w-3.5 text-accent" />}
             </ChoiceCard>
           ))}
         </div>
@@ -70,7 +70,7 @@ export default function SettingsAppearancePage() {
             <div className="flex items-center gap-2 text-base font-medium">
               <ChevronsUpDown className="h-3.5 w-3.5" />
               {t('settings.dropdown')}
-              {workspaceMode === 'select' && <Check className="ml-auto h-3.5 w-3.5 text-accent2" />}
+              {workspaceMode === 'select' && <Check className="ml-auto h-3.5 w-3.5 text-accent" />}
             </div>
             <p className="mt-1 text-xs text-muted">{t('settings.dropdownDesc')}</p>
           </ChoiceCard>
@@ -82,7 +82,7 @@ export default function SettingsAppearancePage() {
             <div className="flex items-center gap-2 text-base font-medium">
               <LayoutList className="h-3.5 w-3.5" />
               {t('settings.list')}
-              {workspaceMode === 'list' && <Check className="ml-auto h-3.5 w-3.5 text-accent2" />}
+              {workspaceMode === 'list' && <Check className="ml-auto h-3.5 w-3.5 text-accent" />}
             </div>
             <p className="mt-1 text-xs text-muted">{t('settings.listDesc')}</p>
           </ChoiceCard>

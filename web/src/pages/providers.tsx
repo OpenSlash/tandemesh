@@ -522,7 +522,7 @@ export default function ProvidersPage() {
                           key={c}
                           className={cn(
                             'rounded px-1.5 py-0.5 text-xs',
-                            'bg-accent/10 text-accent2',
+                            'bg-accent2/10 text-accent2',
                           )}
                         >
                           {t(`providers.capability.${c}`)}

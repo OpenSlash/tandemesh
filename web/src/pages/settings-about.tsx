@@ -88,7 +88,7 @@ function DesktopUpdates() {
         {check.error && <span className="text-sm text-err">{t('about.failed', { error: check.error.message })}</span>}
       </div>
       {status?.available && (
-        <div className="rounded-md border border-accent2/40 bg-accent/5 p-3">
+        <div className="rounded-md border border-accent2/40 bg-accent2/5 p-3">
           <p className="text-base font-medium">{t('about.available', { version: status.available })}</p>
           {status.notes && <p className="mt-1 whitespace-pre-wrap break-words text-sm text-muted">{status.notes}</p>}
           <Button className="mt-2" variant="primary" size="sm" disabled={busy} onClick={() => install.mutate()}>

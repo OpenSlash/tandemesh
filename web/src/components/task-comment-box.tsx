@@ -117,7 +117,7 @@ export function TaskCommentBox({ task, className }: { task: Task; className?: st
               <span
                 className={cn(
                   'flex h-7 items-center gap-1 rounded-full border px-2.5 text-xs',
-                  busy ? 'border-line2 text-muted' : 'border-accent2/60 bg-accent/10 text-accent2',
+                  busy ? 'border-line2 text-muted' : 'border-accent2/60 bg-accent2/10 text-accent2',
                 )}
                 title={busy ? t('task.commentAgentBusy') : undefined}
               >

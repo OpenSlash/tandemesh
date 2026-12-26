@@ -27,7 +27,7 @@ export function NavTabs<T extends string>({ items, value, onChange, disabled }: 
                 key={item.key}
                 value={item.key}
                 disabled={disabled}
-                className={cn('shrink-0 flex-row items-center gap-1.5 border-b-2 border-transparent px-0.5', active && 'border-accent2')}
+                className={cn('shrink-0 flex-row items-center gap-1.5 border-b-2 border-transparent px-0.5', active && 'border-accent')}
               >
                 {item.icon ? <Icon as={item.icon} size={14} strokeWidth={1.8} className={cn(!active && 'text-muted')} /> : null}
                 <Text numberOfLines={1} className={active ? 'font-semibold' : 'font-medium text-muted'}>{item.label}</Text>

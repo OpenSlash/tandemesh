@@ -772,7 +772,7 @@ function TaskCard({ task, onDragStart, onOpen, actorName }: { task: Task; onDrag
             task.activeAgentId
               ? 'border-ok/40 bg-ok/10 text-ok'
               : executor
-                ? 'border-accent/40 bg-accent/10 text-accent2'
+                ? 'border-accent2/40 bg-accent2/10 text-accent2'
                 : 'border-line2 bg-panel2 text-dim',
           )}
         >

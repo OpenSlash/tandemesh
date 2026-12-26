@@ -72,7 +72,7 @@ export function PageMenu({ header, onClose }: { header: PageHeaderState; onClose
             className={cn('flex-row items-center px-3.5 gap-2.5 min-h-[42px] active:bg-panel2', disabled && 'opacity-40')}>
             <Icon as={MENU_ICONS[icon]} size={16} strokeWidth={1.8} className={destructive ? 'text-err' : 'text-fg-soft'} />
             <Text className={cn('shrink text-fg text-base', destructive && 'text-err')} numberOfLines={1}>{label}</Text>
-            {checked ? <View className="ml-auto"><Icon as={Check} size={15} className="text-accent2" /></View> : null}
+            {checked ? <View className="ml-auto"><Icon as={Check} size={15} className="text-accent" /></View> : null}
           </Pressable>
         ))}
       </View>

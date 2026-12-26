@@ -1061,7 +1061,7 @@ function TaskDetail() {
                   {(task.labels ?? []).map((label) => (
                     <span
                       key={label}
-                      className={cn('rounded px-1.5 py-0.5 text-xs', 'bg-accent/10 text-accent2')}
+                      className={cn('rounded px-1.5 py-0.5 text-xs', 'bg-accent2/10 text-accent2')}
                     >
                       {label}
                     </span>
