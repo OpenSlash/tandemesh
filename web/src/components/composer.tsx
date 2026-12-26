@@ -63,7 +63,7 @@ export function Composer({
   return (
     <div
       className={cn(
-        'relative rounded-2xl border border-line2 bg-panel px-3 pb-2 pt-2.5 transition-colors focus-within:border-accent2',
+        'relative rounded-2xl border border-line2 bg-panel px-3 pb-2 pt-2.5 transition-colors focus-within:border-dim',
         className,
       )}
     >

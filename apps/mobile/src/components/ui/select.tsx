@@ -92,7 +92,7 @@ export function Picker({ value, options, onChange, placeholder, label, disabled,
                   {option.hint ? <Text numberOfLines={1} className="shrink-[2] text-xs text-muted">{option.hint}</Text> : null}
                   {option.trailing}
                   <View className="ml-auto w-3.5">
-                    <SelectPrimitive.ItemIndicator><Icon as={Check} size={14} className="text-accent2" /></SelectPrimitive.ItemIndicator>
+                    <SelectPrimitive.ItemIndicator><Icon as={Check} size={14} className="text-accent" /></SelectPrimitive.ItemIndicator>
                   </View>
                 </SelectPrimitive.Item>
               ))}

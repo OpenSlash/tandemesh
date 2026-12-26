@@ -10,7 +10,7 @@ export function ChoiceCard({ active, className, ...props }: ComponentProps<'butt
       aria-pressed={active}
       className={cn(
         'rounded-md border p-3 text-left outline-none transition-colors focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50',
-        active ? 'border-accent2/60 bg-panel2 text-fg' : 'border-line2 text-muted hover:text-fg',
+        active ? 'border-accent/60 bg-panel2 text-fg' : 'border-line2 text-muted hover:text-fg',
         className,
       )}
       {...props}

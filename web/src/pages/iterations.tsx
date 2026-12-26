@@ -139,7 +139,7 @@ export default function IterationsPage() {
                   key={s}
                   onClick={() => setStatus.mutate({ id: it.id, status: s })}
                   className={`rounded px-1.5 py-0.5 text-xs ${
-                    it.status === s ? 'bg-accent/15 text-accent2' : 'text-muted hover:text-fg'
+                    it.status === s ? 'bg-accent2/15 text-accent2' : 'text-muted hover:text-fg'
                   }`}
                 >
                   {statusLabel(t, s)}

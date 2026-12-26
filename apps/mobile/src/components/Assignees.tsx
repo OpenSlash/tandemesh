@@ -33,7 +33,7 @@ const FACE = 22
 function PersonFace({ name, member, mine }: { name: string; member?: boolean; mine?: boolean }) {
   const color = colorOf(name)
   return (
-    <View className={mine ? 'rounded-full border-2 border-accent2 p-px' : undefined}>
+    <View className={mine ? 'rounded-full border-2 border-accent p-px' : undefined}>
       <View
         className="items-center justify-center" style={[styles.face, { borderRadius: FACE / 2 }, member ? { borderWidth: 2, borderColor: color } : { backgroundColor: color }]}
       >

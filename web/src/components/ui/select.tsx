@@ -129,7 +129,7 @@ export function Picker({
                       {option.hint && <span className="truncate text-xs text-muted">{option.hint}</span>}
                       {option.trailing}
                       <SelectPrimitive.ItemIndicator className="absolute right-2">
-                        <Check className="h-3.5 w-3.5 text-accent2" />
+                        <Check className="h-3.5 w-3.5 text-accent" />
                       </SelectPrimitive.ItemIndicator>
                     </SelectPrimitive.Item>
                   </Fragment>

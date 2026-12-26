@@ -95,7 +95,7 @@ export function TaskCommentBox({ task, agents, onSent }: { task: Task; agents: A
             {target ? (
               <View className={cn(
                   'flex-row items-center rounded-[13px] border px-[9px] gap-1 h-[26px] max-w-[180px]',
-                  busy ? 'border-line2' : 'border-accent2/60 bg-accent/10',
+                  busy ? 'border-line2' : 'border-accent2/60 bg-accent2/10',
                 )}>
                 <AgentIcon id={target.id} />
                 <Text className={cn('shrink text-xs', busy ? 'text-muted' : 'text-accent2')} numberOfLines={1}>

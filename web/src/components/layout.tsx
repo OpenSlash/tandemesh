@@ -363,7 +363,7 @@ export default function Layout() {
             <Command className="h-3.5 w-3.5" />
             <span>{__APP_VERSION__}</span>
             {desktopUpdate?.available && (
-              <Link to="/settings/about" className="ml-auto rounded bg-accent/15 px-1.5 py-0.5 text-xs text-accent2 hover:bg-accent/25">
+              <Link to="/settings/about" className="ml-auto rounded bg-accent2/15 px-1.5 py-0.5 text-xs text-accent2 hover:bg-accent2/25">
                 {t('shell.updateAvailable', { version: desktopUpdate.available })}
               </Link>
             )}
