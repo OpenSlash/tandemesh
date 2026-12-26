@@ -23,7 +23,7 @@ export function FilterButton({ filters }: { filters: readonly TaskFilter[] }) {
         <Button size="sm" variant="outline" className="px-2 text-sm font-normal">
           <ListFilter className="h-3.5 w-3.5" />
           {t('tasks.filters')}
-          {count > 0 && <span className="tabular-nums text-accent2">{count}</span>}
+          {count > 0 && <span className="tabular-nums font-medium">{count}</span>}
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-[300px] space-y-2 p-3">
