@@ -505,6 +505,9 @@ func leaseLoop(ctx context.Context, d *drainer, c *http.Client, plane, machineID
 	}
 	var mu sync.Mutex
 	inFlight := map[string]bool{}
+	// The fence each run was last started with. A poll answered while a run
+	// was starting can arrive after it ended, and must not start it again.
+	started := map[string]int64{}
 	for {
 		select {
 		case <-ctx.Done():
@@ -545,7 +548,7 @@ func leaseLoop(ctx context.Context, d *drainer, c *http.Client, plane, machineID
 			continue
 		}
 		mu.Lock()
-		taken := inFlight[r.ID]
+		taken := inFlight[r.ID] || (r.Fence > 0 && r.Fence <= started[r.ID])
 		if !taken {
 			inFlight[r.ID] = true
 		}
@@ -565,6 +568,7 @@ func leaseLoop(ctx context.Context, d *drainer, c *http.Client, plane, machineID
 			reportInterrupt(ctx, c, plane, &r, reason, log)
 			continue
 		}
+		started[r.ID] = r.Fence
 		untrack := d.track()
 		go func(r run) {
 			defer func() {
