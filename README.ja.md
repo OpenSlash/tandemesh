@@ -42,6 +42,58 @@ Tandemesh は**ローカルファーストのエージェント実行プレー�
 
 課題管理ツールが常に唯一の情報源です。Tandemesh はスケジューリング用のローカルな写しを持ち、作業がどう実行されたか（実行、イベント、承認、成果物）を記録します。コードと認証情報は、あなたが管理するマシンから出ません。
 
+## 名前の由来
+
+**Tandemesh = tandem + mesh**。ふたつの単語が真ん中の *m* を共有しています。
+
+- **Tandem は協力すること。** タンデム自転車では全員がペダルをこぎ、同じ方向へ進みます。エージェントが力を出し、人が舵を取ります。
+- **Mesh はつながった網。** ノート PC、ワークステーション、ビルドマシン、チームのツール、選んだエージェントが網の節になり、作業はそのどこへでも届きます。
+
+合わせると**協力して働くネットワーク**です。網だけでは、ものがつながるだけ。タンデムだけでは、席が足りません。Tandemesh はその両方を目指しています。たくさんのマシンとエージェントが、人と同じ方向へ力を合わせます。
+
+## できること
+
+### すべての作業をひとつの一覧で見る
+
+GitHub、Jira、Linear、GitLab などの課題が並びます。どのエージェントが、どのマシンで担当しているか、どれがあなたを待っているかがわかります。
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/tasks-dark.webp">
+    <img src="docs/images/tasks-light.webp" alt="Jira、GitHub、Linear、GitLab の課題と、それぞれの状態、マシン、エージェントを示すタスク一覧。" width="900">
+  </picture>
+</p>
+
+### エージェントが終えた作業をレビューする
+
+何をしたかを読み、変更を開きます。よければ完了に、直してほしければ内容を書くと、同じエージェントが続きから進めます。
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/review-dark.webp">
+    <img src="docs/images/review-light.webp" alt="レビュー待ちのタスク。エージェントのまとめ、変更されたファイル、タスクのプロパティが表示されている。" width="900">
+  </picture>
+</p>
+
+### どのマシンでも直接作業する
+
+接続中のマシンでターミナルや会話を開き、フォルダーのファイルと Git の変更を横に表示できます。
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/direct-dark.webp">
+    <img src="docs/images/direct-light.webp" alt="接続中のマシンでテストを実行するターミナルと、その横のファイル一覧とソースファイル。" width="900">
+  </picture>
+</p>
+
+### スマートフォンから承認する
+
+エージェントは慎重を要する操作の前に止まって確認します。どこからでも答えられます。
+
+<p align="center">
+  <img src="docs/images/phone-approval.webp" alt="エージェントが実行しようとするコマンドの承認を求めるモバイルアプリ。" width="280">
+</p>
+
 ## Tandemesh を選ぶ理由
 
 - **ローカルファースト。** エージェントはノート PC、ワークステーション、ビルドマシン上で、あなたのツールチェーンとリポジトリを使って動きます。ホスト型のサンドボックスは不要です。

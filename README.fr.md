@@ -46,6 +46,66 @@ Votre outil de suivi reste la source de vérité. Tandemesh garde une projection
 comment le travail a été exécuté : exécutions, événements, approbations et artefacts. Votre code et vos identifiants restent
 sur les machines que vous contrôlez.
 
+## Le nom
+
+**Tandemesh = tandem + mesh**, deux mots qui partagent le *m* du milieu.
+
+- **Tandem**, c’est travailler ensemble. Sur un tandem, tout le monde pédale et le vélo va dans une seule direction :
+  les agents fournissent l’effort, les humains tiennent le guidon.
+- **Mesh**, « maillage » en anglais, c’est un réseau où tout est relié. Votre portable, votre poste de travail, votre
+  machine de build, les outils de votre équipe et les agents que vous choisissez en sont les nœuds, et le travail peut
+  atteindre chacun d’eux.
+
+Ensemble, c’est un **réseau qui travaille en équipe**. Un maillage seul ne fait que relier ; un tandem seul n’a que
+quelques places. Tandemesh veut être les deux : beaucoup de machines et d’agents, qui tirent dans le même sens que les
+personnes pour qui ils travaillent.
+
+## Ce que vous pouvez faire
+
+### Voir tout le travail dans une seule liste
+
+Les tickets de GitHub, Jira, Linear, GitLab et d’autres, côte à côte : quel agent s’en charge, sur quelle machine, et
+lesquels vous attendent.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/tasks-dark.webp">
+    <img src="docs/images/tasks-light.webp" alt="Liste de tâches venant de Jira, GitHub, Linear et GitLab, avec leur état, leur machine et leur agent." width="900">
+  </picture>
+</p>
+
+### Relire ce qu’un agent a terminé
+
+Lisez ce qu’il a fait et ouvrez les modifications. Marquez la tâche comme faite, ou dites quoi changer : le même agent
+reprend là où il s’était arrêté.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/review-dark.webp">
+    <img src="docs/images/review-light.webp" alt="Une tâche terminée en attente de relecture, avec le résumé de l’agent, les fichiers modifiés et les propriétés de la tâche." width="900">
+  </picture>
+</p>
+
+### Travailler directement sur n’importe quelle machine
+
+Ouvrez un terminal ou une conversation sur une machine connectée, avec les fichiers du dossier et ses modifications Git
+à côté.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/direct-dark.webp">
+    <img src="docs/images/direct-light.webp" alt="Un terminal qui lance des tests sur une machine connectée, avec les fichiers du dossier et un fichier source à côté." width="900">
+  </picture>
+</p>
+
+### Approuver depuis votre téléphone
+
+Quand un agent veut exécuter une action sensible, il s’arrête et demande. Répondez où que vous soyez.
+
+<p align="center">
+  <img src="docs/images/phone-approval.webp" alt="L’application mobile demande d’approuver ou de refuser une commande qu’un agent veut exécuter." width="280">
+</p>
+
 ## Pourquoi Tandemesh
 
 - **Local d’abord.** Les agents tournent sur votre portable, votre poste de travail ou votre machine de build, avec votre

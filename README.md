@@ -44,6 +44,64 @@ Your issue tracker stays the source of truth. Tandemesh keeps a local projection
 and records how work was executed: runs, events, approvals and artifacts. Your code and
 credentials stay on the machines you control.
 
+## The name
+
+**Tandemesh = tandem + mesh**, two words sharing the *m* in the middle.
+
+- **Tandem** is working together. On a tandem bicycle everyone pedals and the bike goes one way: agents
+  do the legwork, people steer.
+- **Mesh** is a connected net. Your laptop, workstation and build box, the tools your team uses and the
+  agents you choose are its nodes, and work can reach any of them.
+
+Put together, it is a **network that works as a team**. A mesh alone only connects things; a tandem alone
+has just a few seats. Tandemesh is meant to be both: many machines and many agents, pulling in the same
+direction as the people they work for.
+
+## What you can do with it
+
+### See all the work in one list
+
+Issues from GitHub, Jira, Linear, GitLab and others, side by side: which agent has each one, on which
+machine, and which ones need you.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/tasks-dark.webp">
+    <img src="docs/images/tasks-light.webp" alt="Task list with issues from Jira, GitHub, Linear and GitLab, each with its status, machine and agent." width="900">
+  </picture>
+</p>
+
+### Review what an agent finished
+
+Read what it did and open the changes. Mark it done, or say what to change and the same agent goes on
+where it left off.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/review-dark.webp">
+    <img src="docs/images/review-light.webp" alt="A finished task waiting for review, with the agent's summary, the changed files and the task's properties." width="900">
+  </picture>
+</p>
+
+### Work on any machine directly
+
+Open a terminal or a chat on a connected machine, with the folder's files and Git changes beside it.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/direct-dark.webp">
+    <img src="docs/images/direct-light.webp" alt="A terminal on a connected machine running tests, with the folder's files and a source file beside it." width="900">
+  </picture>
+</p>
+
+### Approve from your phone
+
+When an agent wants to run something sensitive it stops and asks. Answer from wherever you are.
+
+<p align="center">
+  <img src="docs/images/phone-approval.webp" alt="The mobile app asking to approve or deny a command an agent wants to run." width="280">
+</p>
+
 ## Why Tandemesh
 
 - **Local-first.** Agents run on your laptop, workstation or build box, with your toolchain and

@@ -42,6 +42,58 @@ Tandemesh 是一個**本機優先的 Agent 執行平面**。它從 GitHub、Jira
 
 你的任務系統始終是唯一的事實來源。Tandemesh 只保留一份本機投影用於排程，並記錄工作是如何執行的：執行、事件、核准和產出物。你的程式碼和憑證留在你掌控的機器上。
 
+## 名字的含義
+
+**Tandemesh = tandem + mesh**，兩個詞共用中間的 *m*。
+
+- **Tandem 是協作。** 它也指協力車：每個人都在踩，車朝同一個方向走。Agent 出力，人掌握方向。
+- **Mesh 是連接成網。** 你的筆電、工作站和建置機，團隊在用的工具，以及你選的 Agent，都是網上的節點，工作可以送到其中任何一個。
+
+合起來就是**協作網路**。只有網，不過是把東西連在一起；只有協力車，座位又太少。Tandemesh 想兩者兼得：許多機器、許多 Agent，和人朝同一個方向使勁。
+
+## 它能做什麼
+
+### 在一個清單裡看到所有工作
+
+GitHub、Jira、Linear、GitLab 等系統的工單放在一起：每個任務由哪個 Agent 處理、在哪台機器上、哪些在等你，一目瞭然。
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/tasks-dark.webp">
+    <img src="docs/images/tasks-light.webp" alt="任務清單，包含來自 Jira、GitHub、Linear 和 GitLab 的工單，以及各自的狀態、機器和 Agent。" width="900">
+  </picture>
+</p>
+
+### 驗收 Agent 完成的工作
+
+查看它做了什麼，開啟變更。沒問題就標記完成；要修改就寫下意見，同一個 Agent 會接著做。
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/review-dark.webp">
+    <img src="docs/images/review-light.webp" alt="一個等待驗收的任務，包含 Agent 的總結、變更的檔案和任務屬性。" width="900">
+  </picture>
+</p>
+
+### 直接在任何機器上工作
+
+在已連線的機器上開啟終端或對話，旁邊就是資料夾裡的檔案和 Git 變更。
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/direct-dark.webp">
+    <img src="docs/images/direct-light.webp" alt="在已連線的機器上執行測試的終端，旁邊是檔案清單和原始檔。" width="900">
+  </picture>
+</p>
+
+### 用手機核准
+
+Agent 要執行敏感操作時會停下來詢問，你在哪裡都可以答覆。
+
+<p align="center">
+  <img src="docs/images/phone-approval.webp" alt="行動版詢問是否核准 Agent 要執行的指令。" width="280">
+</p>
+
 ## 為什麼選擇 Tandemesh
 
 - **本機優先。** Agent 在你的筆電、工作站或建置機上執行，使用你的工具鏈和儲存庫，不需要託管沙箱。
