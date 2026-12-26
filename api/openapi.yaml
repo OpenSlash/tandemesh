@@ -3585,8 +3585,10 @@ paths:
     get:
       summary: Items waiting on a person, oldest first
       description: |
-        Derived from pending approvals, pending agent questions and unread
-        failure notifications. Repeated failures of one automation are one
+        Derived from pending approvals, pending agent questions, unread
+        failure notifications and tasks whose last run ended well (reason
+        review, listed last). A review item closes when the task is closed or
+        an agent works on it again. Repeated failures of one automation are one
         item with a count; its next success closes it. With direct=1, also
         include live Direct requests and paused queues, one per conversation and reason.
         Terminal hints older than five minutes are omitted from items in this view.
@@ -3689,7 +3691,7 @@ components:
             workspaceId: { type: string }
             runId: { type: string }
             sessionId: { type: string }
-            taskId: { type: string, description: "For items answered on a task: a group plan to confirm, or a group that stopped" }
+            taskId: { type: string, description: "For items answered on a task: a group plan to confirm, a group that stopped, or work to review" }
             automationId: { type: string }
             title: { type: string }
             owner: { type: string, description: Who is asked; empty is anyone in the workspace }

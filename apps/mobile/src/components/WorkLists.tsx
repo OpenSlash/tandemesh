@@ -15,7 +15,7 @@ import { AttentionTag } from './Attention'
 import { FilterChips } from './ui/filter-chips'
 import { RuntimeIcon, registryIds } from './HostIcons'
 import { MetaText, Row } from './ui/row'
-import { StatusBadge, TaskStatusBadge } from './Status'
+import { StatusBadge, TaskExecutionBadge, TaskStatusBadge } from './Status'
 import { SwipeRow } from './SwipeRow'
 import { Assignees } from './Assignees'
 import { isLocalTask, useSourceName } from './TaskSource'
@@ -159,6 +159,7 @@ export function InboxList() {
               meta={
                 <>
                   <TaskStatusBadge status={task.status} />
+                  <TaskExecutionBadge task={task} />
                   <MetaText>{[workspaceName(task.workspaceId), sourceName(isLocalTask(task) ? 'local' : task.provider)].filter(Boolean).join(' · ')}</MetaText>
                 </>
               }
@@ -206,6 +207,7 @@ export function TaskList() {
             meta={
               <>
                 <TaskStatusBadge status={task.status} />
+                <TaskExecutionBadge task={task} />
                 <MetaText>{[sourceName(isLocalTask(task) ? 'local' : task.provider), task.workId].filter(Boolean).join(' · ')}</MetaText>
               </>
             }
@@ -390,8 +392,8 @@ export function GroupList() {
 }
 
 /**
- * Runs and sessions waiting on the signed-in person, across workspaces: the web's
- * "Needs you" filter. Acting happens on the run or session itself.
+ * What waits on the signed-in person, across workspaces: the web's "Needs you".
+ * Acting happens on the run, session or task itself.
  */
 export function AttentionList() {
   const { host, token } = useSession()
@@ -411,6 +413,7 @@ export function AttentionList() {
         <Row title={item.title} onPress={() => {
           if (item.conversationId) router.navigate('Conversation', { id: item.conversationId })
           else if (item.terminalId) router.navigate('Terminal', { id: item.terminalId, workspaceId: item.workspaceId })
+          else if (item.taskId) router.navigate('TaskDetail', { id: item.taskId })
           else if (item.runId) router.navigate('RunDetail', { id: item.runId })
           else if (item.sessionId) router.navigate('SessionDetail', { id: item.sessionId })
         }} meta={<>

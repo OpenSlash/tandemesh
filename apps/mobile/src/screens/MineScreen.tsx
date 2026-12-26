@@ -7,13 +7,13 @@ import { useI18n } from '../lib/i18n'
 import { useBadges } from '../lib/useBadges'
 
 /**
- * What is yours across every workspace: your inbox and what waits on you. It shows no
- * workspace switcher; Tasks and Agents keep to the current workspace.
+ * The inbox, as on the web: what waits on you, then your tasks, across every workspace. It
+ * shows no workspace switcher; Tasks and Agents keep to the current workspace.
  */
 export function MineScreen() {
   const { t } = useI18n()
   const { needsYou } = useBadges()
-  const [view, setView] = useState<'inbox' | 'needsYou'>('inbox')
+  const [view, setView] = useState<'inbox' | 'needsYou'>('needsYou')
   return (
     <Screen>
       <TopBar title={t('tabs.mine')}>
@@ -21,8 +21,8 @@ export function MineScreen() {
           value={view}
           onChange={setView}
           items={[
-            { key: 'inbox', label: t('tasks.view.inbox') },
             { key: 'needsYou', label: t('sessions.filterNeedsYou'), count: needsYou },
+            { key: 'inbox', label: t('tasks.view.inbox') },
           ]}
         />
       </TopBar>

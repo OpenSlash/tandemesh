@@ -27,6 +27,7 @@ import { StartRunSheet } from '../components/StartRunSheet'
 import { TaskStatusBadge, useStatusLabel } from '../components/Status'
 import { AssigneePanel } from '../components/Assignees'
 import { TaskActivity, dateTime, type ActivityOrder } from '../components/TaskActivity'
+import { TaskReview, awaitsReview } from '../components/TaskReview'
 import { TaskCommentBox } from '../components/TaskCommentBox'
 import { isLocalTask, useSourceName } from '../components/TaskSource'
 import { userFacingError } from '../lib/errors'
@@ -200,12 +201,13 @@ export function TaskDetailScreen() {
         </View>
 
         <View className="flex-row justify-end gap-2">
-          {task.readyToClose && task.status !== 'done' ? (
+          {task.readyToClose && !awaitsReview(task) && task.status !== 'done' ? (
             <Button variant="ghost" size="sm" onPress={() => void updateStatus('done')}><Text>{t('task.markDone')}</Text></Button>
           ) : null}
           <Button variant="primary" size="sm" onPress={() => setStarting(true)}><Text>{t('task.startAgent')}</Text></Button>
         </View>
         {error ? <Text className="text-err text-sm">{error}</Text> : null}
+        <TaskReview task={task} runs={runs} onDone={changed} />
 
         <Text className="mt-2 text-fg-soft text-sm font-semibold">{t('task.zoneTask')}</Text>
         <Card title={t('common.description')}>

@@ -1,4 +1,5 @@
 import { Text, View } from 'react-native'
+import type { Task, TaskExecution } from '../lib/api'
 import { useI18n, type TranslationKey } from '../lib/i18n'
 import { useTheme, type ThemeColors } from '../lib/theme'
 import { Badge, type BadgeVariant } from './ui/badge'
@@ -60,6 +61,30 @@ export function StatusBadge({ status }: { status: string }) {
     <View className="flex-row items-center gap-1.5">
       <View className="rounded-[3px] w-1.5 h-1.5" style={{ backgroundColor: color }} />
       <Text className="text-sm font-medium" style={{ color }}>{label(status)}</Text>
+    </View>
+  )
+}
+
+// Same colours as web/src/components/task-execution.tsx.
+const EXECUTION_TONE: Record<TaskExecution['state'], Tone> = {
+  needs_you: 'warn',
+  running: 'info',
+  queued: 'muted',
+  failed: 'err',
+  to_review: 'ok',
+}
+
+/** Where agents are with a task, as a dot and label; nothing when they are not on it. */
+export function TaskExecutionBadge({ task }: { task: Task }) {
+  const { t } = useI18n()
+  const { colors } = useTheme()
+  const state = task.execution?.state
+  if (!state) return null
+  const color = toneColor(colors, EXECUTION_TONE[state] ?? 'muted')
+  return (
+    <View className="flex-row items-center gap-1.5">
+      <View className="rounded-[3px] w-1.5 h-1.5" style={{ backgroundColor: color }} />
+      <Text className="text-sm font-medium" style={{ color }}>{t(`execution.${state}` as TranslationKey)}</Text>
     </View>
   )
 }

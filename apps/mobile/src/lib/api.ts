@@ -13,6 +13,14 @@ export interface Workspace {
   name: string
 }
 
+export interface TaskExecution {
+  state: 'needs_you' | 'running' | 'queued' | 'failed' | 'to_review'
+  /** What a task in needs_you waits for, such as approval or unpublished. */
+  reason?: string
+  since: string
+  agentId?: string
+}
+
 export interface Task {
   id: string
   workspaceId?: string
@@ -41,6 +49,8 @@ export interface Task {
   failedRuns?: number
   succeededRuns?: number
   readyToClose?: boolean
+  /** Where agents are with the task; absent when nothing happens on it. */
+  execution?: TaskExecution
   updatedAt: string
 }
 
@@ -301,8 +311,8 @@ export interface TerminalSession {
 
 export interface Attention {
   terminalId?: string
-  reason: 'direct' | 'paused' | 'approval' | 'question' | 'interrupted' | 'failed' | 'terminal'
-  // The approval, question or notification id; for interrupted, the run id.
+  reason: 'direct' | 'paused' | 'approval' | 'question' | 'interrupted' | 'failed' | 'terminal' | 'confirm' | 'review'
+  // The approval, question or notification id; for interrupted and review, the run id.
   ref: string
   since: string
 }
@@ -326,6 +336,8 @@ export interface AttentionItem extends Attention {
   workspaceId: string
   runId?: string
   sessionId?: string
+  /** Set when the item is answered on a task: a plan to confirm, a group that stopped, work to review. */
+  taskId?: string
   title: string
   count?: number
 }

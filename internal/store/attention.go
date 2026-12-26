@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -53,7 +54,8 @@ func parseAttention(raw string) *domain.Attention {
 }
 
 // ListAttention returns every open attention item in the workspaces,
-// oldest first. An approval is titled by the command it would run, which is
+// oldest first, with finished work to review after what holds an agent up or
+// went wrong. An approval is titled by the command it would run, which is
 // what a person decides on, else by its tool. An item's owner is the run's creator, else its
 // automation's, else the session's; empty means anyone in the workspace.
 func (s *Store) ListAttention(ctx context.Context, workspaces []string) ([]*domain.AttentionItem, error) {
@@ -120,7 +122,45 @@ func (s *Store) ListAttention(ctx context.Context, workspaces []string) ([]*doma
 			}
 		}
 	}
-	return out, nil
+	reviews, err := s.listReviews(ctx, workspaces)
+	if err != nil {
+		return nil, err
+	}
+	return append(out, reviews...), nil
+}
+
+// listReviews returns the open tasks whose last run ended well and that
+// nobody has closed yet, oldest first. The item's ref is that run, so the
+// next result on the same task is a new item.
+func (s *Store) listReviews(ctx context.Context, workspaces []string) ([]*domain.AttentionItem, error) {
+	var args []any
+	rows, err := s.db.QueryContext(ctx, `SELECT e.id, e.workspace_id, e.title, e.execution, r.session_id, r.automation_id,
+			COALESCE(NULLIF(r.created_by, ''), au.created_by, '')
+		FROM (SELECT tasks.id, tasks.workspace_id, tasks.title, `+taskExecution+` AS execution FROM tasks
+			WHERE tasks.status NOT IN ('done', 'cancelled') AND `+inClause("tasks.workspace_id", workspaces, &args)+`
+				AND EXISTS (SELECT 1 FROM runs d WHERE d.task_id = tasks.id AND d.status = 'succeeded')) e
+		JOIN runs r ON r.task_id = e.id AND e.execution LIKE 'to_review||' || r.id || '|%'
+		LEFT JOIN automations au ON au.id = r.automation_id`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("list reviews: %w", err)
+	}
+	defer rows.Close()
+	var out []*domain.AttentionItem
+	for rows.Next() {
+		var item domain.AttentionItem
+		var raw string
+		if err := rows.Scan(&item.TaskID, &item.WorkspaceID, &item.Title, &raw, &item.SessionID, &item.AutomationID, &item.Owner); err != nil {
+			return nil, err
+		}
+		execution := parseExecution(raw)
+		if execution == nil {
+			continue
+		}
+		item.Reason, item.Ref, item.RunID, item.Since = domain.AttentionReview, execution.RunID, execution.RunID, execution.Since
+		out = append(out, &item)
+	}
+	slices.SortStableFunc(out, func(a, b *domain.AttentionItem) int { return a.Since.Compare(b.Since) })
+	return out, rows.Err()
 }
 
 // Recovered reports whether the automation's run before this one failed.

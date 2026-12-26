@@ -20,6 +20,8 @@ const REASON_TONE: Record<Attention['reason'], BadgeVariant> = {
   question: 'info',
   failed: 'err',
   interrupted: 'outline',
+  confirm: 'warn',
+  review: 'ok',
 }
 
 /** Why a run or session waits on you, as a tinted tag. */

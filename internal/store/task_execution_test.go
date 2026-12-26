@@ -188,3 +188,57 @@ func TestClosedTaskLeavesTheInbox(t *testing.T) {
 		}
 	}
 }
+
+func TestFinishedWorkWaitsForReview(t *testing.T) {
+	st, ctx := testStore(t), context.Background()
+	work := domain.WorkRef{Provider: "github", Instance: "a/b", Type: "issue", ID: "1"}
+	task, err := st.EnsureTask(ctx, work, domain.Snapshot{Title: "Fix the login"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now().UTC().Add(-time.Hour)
+	run := func(id string, status domain.RunStatus, at time.Duration) {
+		t.Helper()
+		if err := st.CreateRun(ctx, &domain.Run{ID: id, TaskID: task.ID, SessionID: "ses", CreatedBy: "alice", Work: work, Status: status, CreatedAt: start.Add(at)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reviews := func() []*domain.AttentionItem {
+		t.Helper()
+		items, err := st.ListAttention(ctx, []string{task.WorkspaceID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return items
+	}
+
+	run("r1", domain.RunSucceeded, 0)
+	items := reviews()
+	if len(items) != 1 {
+		t.Fatalf("%d items, want the finished task", len(items))
+	}
+	got := items[0]
+	if got.Reason != domain.AttentionReview || got.TaskID != task.ID || got.Ref != "r1" || got.RunID != "r1" ||
+		got.SessionID != "ses" || got.Owner != "alice" || got.Title != "Fix the login" || got.Since.IsZero() {
+		t.Fatalf("item = %+v", got)
+	}
+
+	// Sent back: the agent works on it again, then hands in a new result.
+	run("r2", domain.RunRunning, time.Minute)
+	if items := reviews(); len(items) != 0 {
+		t.Fatalf("%d items while the agent works", len(items))
+	}
+	if _, err := st.db.ExecContext(ctx, `UPDATE runs SET status = 'succeeded' WHERE id = 'r2'`); err != nil {
+		t.Fatal(err)
+	}
+	if items := reviews(); len(items) != 1 || items[0].Ref != "r2" {
+		t.Fatalf("items = %+v, want the second result", items)
+	}
+
+	if err := st.SetTaskStatus(ctx, task.ID, domain.TaskDone); err != nil {
+		t.Fatal(err)
+	}
+	if items := reviews(); len(items) != 0 {
+		t.Fatalf("%d items after the task is done", len(items))
+	}
+}

@@ -82,18 +82,21 @@ saved pairing**. The pairing is usually still there: choose **Retry** before you
 **Settings → Addresses** in the app lists the saved addresses. Tap one to switch to it, or add
 a new one.
 
-## Mine
+## Inbox
 
-The **Mine** tab gathers what is yours across every workspace, so it shows no workspace
+The **Inbox** tab gathers what is yours across every workspace, so it shows no workspace
 switcher. It has two views:
 
-- **My tasks** is your inbox, with everyone's tasks, as on the web with **Only mine** off. Unread tasks have a dot. Swipe a task left to move
-  it to **Later** or **Cleared**, or back to the inbox.
-- **Needs you** lists the runs and sessions waiting on you, oldest first, with the reason: an
-  approval, a question, a failed run you have not looked at, or a run that lost its machine.
-  The badge on the tab counts them. Open one to act on it: approve or deny the tool call,
-  answer the question, or mark the failure as seen. Once nothing waits on it, it leaves the
-  list.
+- **Needs you** lists what waits on you, oldest first, with the reason: an approval, a question,
+  a group's plan, a failed run you have not looked at, a run that lost its machine, and last,
+  tasks an agent finished that are **To review**. The badge on the tab counts them. Open one to
+  act on it: approve or deny the tool call, answer the question, mark the failure as seen, or
+  see what changed and mark the task done or send it back. Once nothing waits on it, it leaves
+  the list.
+- **My tasks** lists everyone's tasks, as on the web with **Only mine** off. Unread tasks have a
+  dot. Swipe a task left to move it to **Later** or **Cleared**, or back to **To sort**.
+
+A task's row also says where agents are with it, such as **Running** or **To review**.
 
 ## Tasks and runs
 
@@ -117,7 +120,7 @@ next step, or as the next turn if it cannot.
 ## Workspaces
 
 The **Tasks** and **Agents** tabs follow the current workspace, shown at the top left; tap it
-to switch. **Mine**, **Direct** and **Assistant** span every workspace and do not show it.
+to switch. **Inbox**, **Direct** and **Assistant** span every workspace and do not show it.
 
 ## Agents
 

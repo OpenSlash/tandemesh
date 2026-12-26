@@ -129,15 +129,17 @@ runs.
 
 Agents often run with nobody watching. **Inbox → Needs you** lists everything waiting on
 you, oldest first: tool calls to approve, questions an agent asked, group plans to approve,
-groups that stopped without finishing, failed runs you have not looked at, and runs that lost
-their machine and will start over. A tool call is approved or denied right there, with its
-command and risk shown; every other item says what to do and has a button that opens the place
-to do it. A failed run you have read can be dismissed. A plan to approve opens its task at
+groups that stopped without finishing, failed runs you have not looked at, runs that lost
+their machine and will start over, and last, tasks an agent finished that are **To review**. A
+tool call is approved or denied right there, with its command and risk shown; every other item
+says what to do and has a button that opens the place to do it. A failed run you have read can be
+dismissed. Work to review opens its task, where you mark it done or send it back; it leaves the
+list then, or when the task's platform closes it. A plan to approve opens its task at
 **Waiting for your decision**, pinned above the rest of the page. A failed run inside a group is
 not listed on its own: the group stops and lists one item on its task. The mobile app has the same list under
-**Sessions → Needs you**.
+**Inbox → Needs you**.
 
-Each item is posted once to your connected chat. Repeated failures of one automation stay a
+Each item except work to review is posted once to your connected chat. Repeated failures of one automation stay a
 single item that counts them ("failed 5 times in a row"), and the automation's next success
 closes it. Dismissing the failure in **Needs you** acknowledges it.
 
