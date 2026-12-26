@@ -42,6 +42,58 @@ Tandemesh 是一个**本地优先的 Agent 执行平面**。它从 GitHub、Jira
 
 你的任务系统始终是唯一的事实来源。Tandemesh 只保留一份本地投影用于调度，并记录工作是如何执行的：运行、事件、审批和产物。你的代码和凭据留在你掌控的机器上。
 
+## 名字的含义
+
+**Tandemesh = tandem + mesh**，两个词共用中间的 *m*。
+
+- **Tandem：串联，协同。** 前后相连，共同工作。人和 Agent 连在同一件事上：有的规划，有的执行，有的评审，最后由人决定。
+- **Mesh：网状结构。** 节点彼此相连，工作分散在各处，而不是集中在一个地方。你的笔记本、工作站和构建机就是节点，Agent 在每台机器上运行，紧挨着你的代码。
+
+合起来就是**协同网络**，一个网状协作系统：Mesh 把机器和 Agent 连起来，Tandem 让它们一起工作。
+
+## 它能做什么
+
+### 在一个列表里看到所有工作
+
+GitHub、Jira、Linear、GitLab 等系统的工单放在一起：每个任务由哪个 Agent 处理、在哪台机器上、哪些在等你，一目了然。
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/tasks-dark.webp">
+    <img src="docs/images/tasks-light.webp" alt="任务列表，包含来自 Jira、GitHub、Linear 和 GitLab 的工单，以及各自的状态、机器和 Agent。" width="900">
+  </picture>
+</p>
+
+### 验收 Agent 做完的工作
+
+查看它做了什么，打开变更。没问题就标记完成；要修改就写下意见，同一个 Agent 会接着做。
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/review-dark.webp">
+    <img src="docs/images/review-light.webp" alt="一个等待验收的任务，包含 Agent 的总结、变更的文件和任务属性。" width="900">
+  </picture>
+</p>
+
+### 直接在任意机器上工作
+
+在已连接的机器上打开终端或对话，旁边就是文件夹里的文件和 Git 变更。
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/direct-dark.webp">
+    <img src="docs/images/direct-light.webp" alt="在已连接的机器上运行测试的终端，旁边是文件列表和源文件。" width="900">
+  </picture>
+</p>
+
+### 用手机审批
+
+Agent 要执行敏感操作时会停下来询问，你在哪里都可以答复。
+
+<p align="center">
+  <img src="docs/images/phone-approval.webp" alt="移动端询问是否批准 Agent 要执行的命令。" width="280">
+</p>
+
 ## 为什么选择 Tandemesh
 
 - **本地优先。** Agent 运行在你的笔记本、工作站或构建机上，使用你的工具链和仓库，不需要托管沙箱。

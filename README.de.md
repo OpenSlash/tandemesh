@@ -46,6 +46,64 @@ Dein Issue-Tracker bleibt die maßgebliche Quelle. Tandemesh hält eine lokale P
 wie Arbeit ausgeführt wurde: Ausführungen, Ereignisse, Freigaben und Artefakte. Dein Code und deine Zugangsdaten bleiben
 auf Maschinen, die du kontrollierst.
 
+## Der Name
+
+**Tandemesh = Tandem + Mesh**, zwei Wörter, die sich das *m* in der Mitte teilen.
+
+- **Tandem**: hintereinander verbunden und gemeinsam am Werk. Menschen und Agents arbeiten an derselben
+  Aufgabe: einer plant, andere arbeiten, ein weiterer prüft, und ein Mensch entscheidet.
+- **Mesh**: ein Netz verbundener Knoten, in dem sich die Arbeit verteilt, statt an einem Ort zu liegen. Dein Laptop, deine
+  Workstation und deine Build-Maschine sind die Knoten; Agents laufen auf jedem davon, direkt neben deinem Code.
+
+Zusammen: ein **Netzwerk für Zusammenarbeit**, ein Mesh aus Maschinen und Agents, das als ein Team arbeitet. Das Mesh
+verbindet sie; das Tandem lässt sie zusammenarbeiten.
+
+## Was du damit machen kannst
+
+### Alle Arbeit in einer Liste sehen
+
+Issues aus GitHub, Jira, Linear, GitLab und anderen nebeneinander: welcher Agent sie hat, auf welcher Maschine, und
+welche auf dich warten.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/tasks-dark.webp">
+    <img src="docs/images/tasks-light.webp" alt="Aufgabenliste mit Issues aus Jira, GitHub, Linear und GitLab, jeweils mit Status, Maschine und Agent." width="900">
+  </picture>
+</p>
+
+### Prüfen, was ein Agent fertiggestellt hat
+
+Lies, was er getan hat, und öffne die Änderungen. Markiere die Aufgabe als erledigt oder schreib, was sich ändern soll,
+dann macht derselbe Agent dort weiter, wo er aufgehört hat.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/review-dark.webp">
+    <img src="docs/images/review-light.webp" alt="Eine fertige Aufgabe, die auf Prüfung wartet, mit Zusammenfassung des Agents, geänderten Dateien und Eigenschaften." width="900">
+  </picture>
+</p>
+
+### Direkt auf jeder Maschine arbeiten
+
+Öffne ein Terminal oder eine Unterhaltung auf einer verbundenen Maschine, mit den Dateien und Git-Änderungen des Ordners
+daneben.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/direct-dark.webp">
+    <img src="docs/images/direct-light.webp" alt="Ein Terminal auf einer verbundenen Maschine führt Tests aus, daneben die Dateien des Ordners und eine Quelldatei." width="900">
+  </picture>
+</p>
+
+### Vom Handy aus freigeben
+
+Will ein Agent etwas Heikles ausführen, hält er an und fragt. Antworte, wo immer du bist.
+
+<p align="center">
+  <img src="docs/images/phone-approval.webp" alt="Die mobile App fragt, ob ein Befehl eines Agents freigegeben oder abgelehnt werden soll." width="280">
+</p>
+
 ## Warum Tandemesh
 
 - **Local-first.** Agents laufen auf deinem Laptop, deiner Workstation oder deiner Build-Maschine, mit deiner Toolchain
