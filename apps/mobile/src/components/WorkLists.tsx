@@ -402,7 +402,7 @@ export function AttentionList() {
         <Row title={item.title} onPress={() => {
           if (item.conversationId) router.navigate('Conversation', { id: item.conversationId })
           else if (item.terminalId) router.navigate('Terminal', { id: item.terminalId, workspaceId: item.workspaceId })
-          else if (item.taskId) router.navigate('TaskDetail', { id: item.taskId })
+          else if (item.taskId) router.navigate('TaskDetail', { id: item.taskId, ...(item.reason === 'review' && { from: 'review' }) })
           else if (item.runId) router.navigate('RunDetail', { id: item.runId })
           else if (item.sessionId) router.navigate('SessionDetail', { id: item.sessionId })
         }} meta={<>

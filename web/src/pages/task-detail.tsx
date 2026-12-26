@@ -33,7 +33,12 @@ import { SourceName, useSourceName } from '../components/source'
 import { useWorkspace } from '../lib/workspace'
 import { ITERATIONS } from '../lib/features'
 
+/** Each task starts afresh: a note or a choice made for one is not for the next. */
 export default function TaskDetailPage() {
+  return <TaskDetail key={useParams().id} />
+}
+
+function TaskDetail() {
   const { t } = useI18n()
   const { id = '' } = useParams()
   const { workspaces } = useWorkspace()

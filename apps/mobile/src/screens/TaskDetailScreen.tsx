@@ -207,7 +207,11 @@ export function TaskDetailScreen() {
           <Button variant="primary" size="sm" onPress={() => setStarting(true)}><Text>{t('task.startAgent')}</Text></Button>
         </View>
         {error ? <Text className="text-err text-sm">{error}</Text> : null}
-        <TaskReview task={task} runs={runs} onDone={changed} />
+        <TaskReview task={task} runs={runs} onDone={() => {
+          changed()
+          // Opened from the list of what waits, a review leads back to the next one.
+          if (router.params?.from === 'review') router.back()
+        }} />
 
         <Text className="mt-2 text-fg-soft text-sm font-semibold">{t('task.zoneTask')}</Text>
         <Card title={t('common.description')}>

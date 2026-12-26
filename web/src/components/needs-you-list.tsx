@@ -5,9 +5,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { TerminalSquare } from 'lucide-react'
 import { api, type Approval, type AttentionItem } from '../lib/api'
 import { useI18n } from '../lib/i18n'
-import { age } from '../lib/utils'
+import { CURRENT_ROW, useListKeys } from '../lib/list-keys'
+import { age, cn } from '../lib/utils'
 import { Button } from './ui/button'
 import { Badge } from './ui/badge'
+import { KeyHints } from './ui/kbd'
 
 // target is where an item is answered, and the copy keys that say what
 // the person is asked to do there.
@@ -61,6 +63,20 @@ export function NeedsYouList() {
     },
   })
   const items = data?.items ?? []
+  const keyOf = (item: AttentionItem) => `${item.reason}:${item.ref}`
+  const open = (item: AttentionItem) => {
+    setWorkspaceId(item.workspaceId)
+    navigate(target(item).to, item.reason === 'review' ? { state: { review: true } } : undefined)
+  }
+  const canDismiss = (item: AttentionItem) => item.reason === 'failed' && !item.taskId
+  const withItem = (act: (item: AttentionItem) => void | false) => (key: string) => {
+    const item = items.find((one) => keyOf(one) === key)
+    return item ? act(item) : false
+  }
+  const row = useListKeys(items.map(keyOf), {
+    open: withItem(open),
+    leave: { e: withItem((item) => (canDismiss(item) ? dismiss.mutate(item.ref) : false)) },
+  })
 
   if (error) return <p className="mt-4 text-sm text-err">{String(error.message)}</p>
   if (isLoading) return <p className="mt-6 text-sm text-muted">{t('common.loading')}</p>
@@ -74,11 +90,11 @@ export function NeedsYouList() {
     <ul className="mt-2 divide-y divide-line overflow-hidden rounded-lg border border-line">
       {items.map((item) => {
         const { to, what, action } = target(item)
-        const dismissable = item.reason === 'failed' && !item.taskId
+        const dismissable = canDismiss(item)
         const approval = item.reason === 'approval' ? approvals.get(item.ref) : undefined
         const risk = approval?.risk?.toLowerCase() || 'medium'
         return (
-          <li key={`${item.reason}:${item.ref}`} className="flex items-center gap-3 px-3 py-2.5 text-base">
+          <li key={keyOf(item)} {...row(keyOf(item))} className={cn('flex items-center gap-3 px-3 py-2.5 text-base', CURRENT_ROW)}>
             <Badge variant={item.reason === 'review' ? 'ok' : 'warn'}>{t(`attention.${item.reason}`)}</Badge>
             <div className="min-w-0 flex-1">
               <p className="flex items-center gap-2 truncate text-fg/90">
@@ -115,7 +131,7 @@ export function NeedsYouList() {
                 </Button>
               </>
             ) : (
-              <Button size="sm" variant="primary" onClick={() => { setWorkspaceId(item.workspaceId); navigate(to) }}>
+              <Button size="sm" variant="primary" onClick={() => open(item)}>
                 {t(action)}
               </Button>
             )}
@@ -123,5 +139,8 @@ export function NeedsYouList() {
         )
       })}
     </ul>)}
+    {items.length > 0 && (
+      <KeyHints keys={[['J K', t('keys.move')], ['↵', t('keys.open')], ...(items.some(canDismiss) ? [['E', t('needsYou.dismiss')] as const] : [])]} />
+    )}
   </>
 }

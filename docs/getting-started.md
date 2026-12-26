@@ -109,6 +109,26 @@ agent or group replaces the one working on it.
 A task you created can be deleted from its page, with its notes, comments, decisions and group
 runs; its runs stay in the history. A task synced from a tracker is closed there instead.
 
+### Work through a list from the keyboard
+
+In **Needs you**, **My tasks** and the **Tasks** list, press J and K to move and Enter to open.
+Then, on the marked row:
+
+| Key | My tasks | Tasks | Needs you |
+| --- | --- | --- | --- |
+| E | Clear | Mark done | Dismiss a failed run |
+| H | Later | | |
+
+Clearing, moving and marking done show a message for a few seconds; **Undo**, or Z, takes the
+step back. For a task from a tracker, undoing sends its earlier status there again. Keys do
+nothing while you type or while a dialog or side panel is open.
+
+A finished task opened from **Needs you** leads to the next: mark it done (or press E) or send it
+back, and the next task to review opens. After the last one you are back in the list.
+
+In **Tasks**, the bar filters by what agents are doing; **Filter** holds status, assignee, source,
+type and label. Filters in use show below it, each with a button to remove it.
+
 ## Connect your platforms
 
 **Integrations** connects the trackers your tasks come from (GitHub, GitLab, Jira, Linear and

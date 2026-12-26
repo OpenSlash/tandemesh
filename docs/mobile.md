@@ -93,6 +93,7 @@ switcher. It has two views:
   act on it: approve or deny the tool call, answer the question, mark the failure as seen, or
   see what changed and mark the task done or send it back. Once nothing waits on it, it leaves
   the list.
+  Marking a task done or sending it back returns you to it.
 - **My tasks** lists everyone's tasks, as on the web with **Only mine** off. Unread tasks have a
   dot. Swipe a task left to move it to **Later** or **Cleared**, or back to **To sort**.
 

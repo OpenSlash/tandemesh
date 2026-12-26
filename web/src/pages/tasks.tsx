@@ -34,7 +34,12 @@ import { AssigneePanel, Assignees } from '../components/assignees'
 import { useAgentName } from '../lib/agent-label'
 import { AgentRuntimeIcon } from '../components/agent-name'
 import { SourceIcon, SourceName, useSourceName } from '../components/source'
+import { FilterButton, FilterChips, type TaskFilter } from '../components/task-filters'
+import { KeyHints } from '../components/ui/kbd'
+import { errorMessage } from '../lib/errors'
 import { ITERATIONS } from '../lib/features'
+import { CURRENT_ROW, useListKeys } from '../lib/list-keys'
+import { useMarkDone } from '../lib/mark-done'
 
 // Joins a source and one of its projects in the source filter's value.
 const PROJECT_SEP = '::'
@@ -272,6 +277,147 @@ export default function TasksPage() {
     .filter((task) => !parentOf(task))
     .flatMap((task) => [task, ...(expanded[task.id] ? pulls[task.id] ?? [] : [])])
 
+  const chosenOwner = owner === 'me' ? t('tasks.ownerMe') : owner === 'none' ? t('tasks.unassigned') : actorName(owner.slice(owner.indexOf(':') + 1))
+  const project = instance && (projectsOf(provider).find((item) => item.instance === instance)?.name || instance)
+  const filters: TaskFilter[] = [
+    // The board has a column for each status.
+    ...(view === 'list' ? [{
+      key: 'status',
+      name: t('common.status'),
+      chosen: status && t(`status.${status}`),
+      clear: () => setStatus(''),
+      control: (
+        <Select ariaLabel={t('common.status')} value={status} onChange={setStatus}>
+          {TABS.map((tab) => <option key={tab.value} value={tab.value}>{t(tab.labelKey)}</option>)}
+        </Select>
+      ),
+    }] : []),
+    {
+      key: 'owner',
+      name: t('tasks.owner'),
+      chosen: owner && chosenOwner,
+      clear: () => setOwner(''),
+      control: (
+        <Select ariaLabel={t('tasks.owner')} value={owner} onChange={setOwner}>
+          <option value="">{t('common.all')}</option>
+          <option value="me">{t('tasks.ownerMe')}</option>
+          <option value="none">{t('tasks.unassigned')}</option>
+          {(agentsData?.items ?? []).some((a) => !a.role) && (
+            <optgroup label="Agent">
+              {(agentsData?.items ?? []).filter((a) => !a.role).map((a) => (
+                <option key={a.id} value={`agent:${a.id}`}>{a.name}</option>
+              ))}
+            </optgroup>
+          )}
+          {(groupsData?.items ?? []).length > 0 && (
+            <optgroup label={t('tasks.group')}>
+              {(groupsData?.items ?? []).map((g) => (
+                <option key={g.id} value={`group:${g.id}`}>{g.name}</option>
+              ))}
+            </optgroup>
+          )}
+        </Select>
+      ),
+    },
+    {
+      key: 'source',
+      name: t('tasks.filterSource'),
+      chosen: provider && [sourceName(provider), project].filter(Boolean).join(' · '),
+      clear: () => { setProvider(''); setInstance('') },
+      control: (
+        <Select
+          ariaLabel={t('tasks.filterSource')}
+          value={instance ? `${provider}${PROJECT_SEP}${instance}` : provider}
+          onChange={(value) => {
+            const [source, project = ''] = value.split(PROJECT_SEP)
+            setProvider(source)
+            setInstance(project)
+          }}
+          icon={(value) => value && <SourceIcon source={value.split(PROJECT_SEP)[0]} />}
+        >
+          <option value="">{t('common.all')}</option>
+          {sources.map((source) => {
+            const projects = projectsOf(source)
+            if (projects.length < 2) {
+              return (
+                <option key={source} value={source}>
+                  {sourceName(source)}
+                </option>
+              )
+            }
+            return (
+              <optgroup key={source} label={sourceName(source)}>
+                <option value={source}>{t('tasks.allProjects', { source: sourceName(source) })}</option>
+                {projects.map((project) => (
+                  <option key={project.instance} value={`${source}${PROJECT_SEP}${project.instance}`}>
+                    {project.name || project.instance}
+                  </option>
+                ))}
+              </optgroup>
+            )
+          })}
+        </Select>
+      ),
+    },
+    {
+      key: 'type',
+      name: t('tasks.filterType'),
+      chosen: type && t(type === 'pull_request' ? 'tasks.typePullRequest' : 'tasks.typeIssue'),
+      clear: () => setType(''),
+      control: (
+        <Select
+          ariaLabel={t('tasks.filterType')}
+          value={type}
+          onChange={setType}
+          icon={typeIcon}
+        >
+          <option value="">{t('common.all')}</option>
+          <option value="issue">{t('tasks.typeIssue')}</option>
+          <option value="pull_request">{t('tasks.typePullRequest')}</option>
+        </Select>
+      ),
+    },
+    ...(ITERATIONS ? [{
+      key: 'iteration',
+      name: t('nav.iterations'),
+      chosen: iteration && (iterationName(iteration) || iteration),
+      clear: () => setIteration(''),
+      control: (
+        <Select
+          ariaLabel={t('nav.iterations')}
+          value={iteration}
+          onChange={setIteration}
+        >
+          <option value="">{t('common.all')}</option>
+          {iterations.map((it) => (
+            <option key={it.id} value={it.id}>
+              {it.name}
+            </option>
+          ))}
+        </Select>
+      ),
+    }] : []),
+    {
+      key: 'label',
+      name: t('common.labels'),
+      chosen: label,
+      clear: () => setLabel(''),
+      control: <Input value={label} onChange={(e) => setLabel(e.target.value)} placeholder={t('tasks.filterLabel')} aria-label={t('common.labels')} />,
+    },
+  ]
+
+  const markDone = useMarkDone()
+  const row = useListKeys(view === 'list' ? rows.map((task) => task.id) : [], {
+    open: setDrawerId,
+    leave: {
+      e: (id) => {
+        const task = rows.find((one) => one.id === id)
+        if (!task || task.status === 'done' || task.status === 'cancelled') return false
+        markDone.mutate(task)
+      },
+    },
+  })
+
   return (
     <div className="px-6 py-5">
       <div className="flex flex-col gap-3">
@@ -372,116 +518,32 @@ export default function TasksPage() {
               </form>
             </DialogContent>
           </Dialog>
-          <Select
-            size="sm"
-            name={t('tasks.filterSource')}
-            value={instance ? `${provider}${PROJECT_SEP}${instance}` : provider}
-            onChange={(value) => {
-              const [source, project = ''] = value.split(PROJECT_SEP)
-              setProvider(source)
-              setInstance(project)
-            }}
-            icon={(value) => value && <SourceIcon source={value.split(PROJECT_SEP)[0]} />}
-          >
-            <option value="">{t('common.all')}</option>
-            {sources.map((source) => {
-              const projects = projectsOf(source)
-              if (projects.length < 2) {
-                return (
-                  <option key={source} value={source}>
-                    {sourceName(source)}
-                  </option>
-                )
-              }
-              return (
-                <optgroup key={source} label={sourceName(source)}>
-                  <option value={source}>{t('tasks.allProjects', { source: sourceName(source) })}</option>
-                  {projects.map((project) => (
-                    <option key={project.instance} value={`${source}${PROJECT_SEP}${project.instance}`}>
-                      {project.name || project.instance}
-                    </option>
-                  ))}
-                </optgroup>
-              )
-            })}
-          </Select>
-          <Select
-            size="sm"
-            name={t('tasks.filterType')}
-            value={type}
-            onChange={setType}
-            icon={typeIcon}
-          >
-            <option value="">{t('common.all')}</option>
-            <option value="issue">{t('tasks.typeIssue')}</option>
-            <option value="pull_request">{t('tasks.typePullRequest')}</option>
-          </Select>
-          {ITERATIONS && (
-          <Select
-            size="sm"
-            name={t('nav.iterations')}
-            value={iteration}
-            onChange={setIteration}
-          >
-            <option value="">{t('common.all')}</option>
-            {iterations.map((it) => (
-              <option key={it.id} value={it.id}>
-                {it.name}
-              </option>
-            ))}
-          </Select>
-          )}
-          <Input
-            value={label}
-            onChange={(e) => setLabel(e.target.value)}
-            placeholder={t('tasks.filterLabel')}
-            className="h-7 w-[120px] text-sm"
-          />
-          <Select size="sm" name={t('tasks.owner')} value={owner} onChange={setOwner}>
-            <option value="">{t('common.all')}</option>
-            <option value="me">{t('tasks.ownerMe')}</option>
-            <option value="none">{t('tasks.unassigned')}</option>
-            {(agentsData?.items ?? []).some((a) => !a.role) && (
-              <optgroup label="Agent">
-                {(agentsData?.items ?? []).filter((a) => !a.role).map((a) => (
-                  <option key={a.id} value={`agent:${a.id}`}>{a.name}</option>
-                ))}
-              </optgroup>
-            )}
-            {(groupsData?.items ?? []).length > 0 && (
-              <optgroup label={t('tasks.group')}>
-                {(groupsData?.items ?? []).map((g) => (
-                  <option key={g.id} value={`group:${g.id}`}>{g.name}</option>
-                ))}
-              </optgroup>
-            )}
-          </Select>
           <Segmented
-            clearable
             value={execution}
             onChange={setExecution}
-            options={EXECUTION_CHIPS.map((state) => ({ value: state, label: t(`execution.${state}`) }))}
+            options={[{ value: '', label: t('common.all') }, ...EXECUTION_CHIPS.map((state) => ({ value: state, label: t(`execution.${state}`) }))]}
           />
-          {view === 'list' && (
-            <Segmented value={status} onChange={setStatus} options={TABS.map((tab) => ({ value: tab.value, label: t(tab.labelKey) }))} />
-          )}
-          <Segmented
-            value={view}
-            onChange={setView}
-            options={[
-              { value: 'list', title: t('tasks.tabList'), label: <LayoutList className="h-3.5 w-3.5" /> },
-              { value: 'board', title: t('tasks.tabBoard'), label: <Columns3 className="h-3.5 w-3.5" /> },
-            ]}
-          />
-          {view === 'list' && (
-            <ColumnChooser
-              columns={LIST_COLUMNS.map((key) => ({ key, label: t(COLUMN_LABEL[key]) }))}
-              chosen={columns}
-              onChange={setColumns}
-              onReset={resetColumns}
+          <FilterButton filters={filters} />
+          <div className="ml-auto flex items-center gap-2">
+            <Segmented
+              value={view}
+              onChange={setView}
+              options={[
+                { value: 'list', title: t('tasks.tabList'), label: <LayoutList className="h-3.5 w-3.5" /> },
+                { value: 'board', title: t('tasks.tabBoard'), label: <Columns3 className="h-3.5 w-3.5" /> },
+              ]}
             />
-          )}
+            {view === 'list' && (
+              <ColumnChooser
+                columns={LIST_COLUMNS.map((key) => ({ key, label: t(COLUMN_LABEL[key]) }))}
+                chosen={columns}
+                onChange={setColumns}
+                onReset={resetColumns}
+              />
+            )}
+          </div>
         </div>
+        <FilterChips filters={filters} />
       </div>
 
       {error && <p className="mt-4 text-sm text-err">{String(error.message)}</p>}
@@ -548,7 +610,7 @@ export default function TasksPage() {
             </TableHeader>
             <TableBody className="narrow:block">
               {rows.map((task) => (
-                <TableRow key={task.id} className="narrow:flex narrow:flex-wrap narrow:items-center narrow:gap-x-3 narrow:gap-y-0.5 narrow:px-3 narrow:py-2.5 narrow:first:border-t-0 narrow:after:order-2 narrow:after:basis-full">
+                <TableRow key={task.id} {...row(task.id)} className={cn(CURRENT_ROW, 'narrow:flex narrow:flex-wrap narrow:items-center narrow:gap-x-3 narrow:gap-y-0.5 narrow:px-3 narrow:py-2.5 narrow:first:border-t-0 narrow:after:order-2 narrow:after:basis-full')}>
                   <TableCell className={cn('narrow:contents', parentOf(task) && 'pl-9')}>
                     <Link
                       to={`/tasks/${task.id}`}
@@ -615,6 +677,10 @@ export default function TasksPage() {
           )}
         </TableFrame>
       )}
+      {view === 'list' && rows.length > 0 && (
+        <KeyHints keys={[['J K', t('keys.move')], ['↵', t('keys.open')], ['E', t('task.markDone')]]} />
+      )}
+      {markDone.error && <p role="alert" className="mt-2 text-sm text-err">{errorMessage(markDone.error)}</p>}
       {hasMore && (
         <div className="mt-3 flex justify-center">
           <Button size="sm" onClick={loadMore} disabled={loadingMore}>
