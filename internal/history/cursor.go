@@ -11,7 +11,7 @@ import (
 
 // ScanCursor reads Cursor Agent CLI JSONL transcripts.
 func ScanCursor(home string, limit int) ([]Entry, error) {
-	if limit <= 0 || limit > 500 {
+	if limit <= 0 || limit > Limit {
 		limit = 200
 	}
 	root := cursorRoot(home)

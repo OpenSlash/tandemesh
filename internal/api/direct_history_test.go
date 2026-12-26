@@ -2,7 +2,9 @@ package api
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/OpenSlash/tandemesh/internal/domain"
@@ -104,5 +106,29 @@ func TestDirectMachineHistoryStopsAfterAFailedScan(t *testing.T) {
 	}
 	if again, _ := st.PendingHistoryScans(t.Context(), "m", 5); len(again) != 0 {
 		t.Fatalf("queued after a failure: %v", again)
+	}
+}
+
+// A machine used for months has an index larger than other requests may be.
+func TestHistoryScanResultTakesAFullIndex(t *testing.T) {
+	ts, st := newTestServerWithStore(t)
+	ctx := t.Context()
+	if err := st.UpsertMachine(ctx, &domain.Machine{ID: "m", Name: "m", Status: "online"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.CreateHistoryScans(ctx, []string{"m"}); err != nil {
+		t.Fatal(err)
+	}
+	scans, err := st.PendingHistoryScans(ctx, "m", 1)
+	if err != nil || len(scans) != 1 {
+		t.Fatalf("scans = %v, %v", scans, err)
+	}
+	items := make([]history.Entry, history.Limit)
+	for i := range items {
+		items[i] = history.Entry{ID: fmt.Sprint(i), Agent: "codex", Cwd: "/w", Preview: strings.Repeat("x", 1500)}
+	}
+	res, _ := doJSON(t, http.MethodPost, ts.URL+"/api/v1/agentd/history-scans/m/"+scans[0].ID, map[string]any{"items": items}, testMachineToken(t, st, "m"))
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d", res.StatusCode)
 	}
 }

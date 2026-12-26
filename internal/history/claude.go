@@ -48,7 +48,7 @@ type claudeLine struct {
 
 // ScanClaude reads Claude Code sessions from <home>/.claude/projects.
 func ScanClaude(home string, limit int) ([]Entry, error) {
-	if limit <= 0 || limit > 500 {
+	if limit <= 0 || limit > Limit {
 		limit = 200
 	}
 	root := filepath.Join(home, ".claude", "projects")
@@ -162,7 +162,7 @@ func preview(text string, limit int) string {
 	if len(text) <= limit {
 		return text
 	}
-	return text[:limit] + "…"
+	return strings.ToValidUTF8(text[:limit], "") + "…"
 }
 
 func short(id string) string {
