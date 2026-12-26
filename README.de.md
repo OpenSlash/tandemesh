@@ -50,8 +50,8 @@ auf Maschinen, die du kontrollierst.
 
 **Tandemesh = Tandem + Mesh**, zwei Wörter, die sich das *m* in der Mitte teilen.
 
-- **Tandem**: hintereinander verbunden und gemeinsam am Werk. Wie die Fahrer eines Tandems hängen Menschen und Agents an
-  derselben Aufgabe: einer plant, andere arbeiten, ein weiterer prüft, und ein Mensch entscheidet.
+- **Tandem**: hintereinander verbunden und gemeinsam am Werk. Menschen und Agents arbeiten an derselben
+  Aufgabe: einer plant, andere arbeiten, ein weiterer prüft, und ein Mensch entscheidet.
 - **Mesh**: ein Netz verbundener Knoten, in dem sich die Arbeit verteilt, statt an einem Ort zu liegen. Dein Laptop, deine
   Workstation und deine Build-Maschine sind die Knoten; Agents laufen auf jedem davon, direkt neben deinem Code.
 

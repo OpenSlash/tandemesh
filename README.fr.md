@@ -50,8 +50,8 @@ sur les machines que vous contrôlez.
 
 **Tandemesh = tandem + mesh**, deux mots qui partagent le *m* du milieu.
 
-- **Tandem** : reliés l’un derrière l’autre, et travaillant ensemble. Comme les cyclistes d’un tandem, humains et agents
-  sont attelés à la même tâche : l’un planifie, d’autres exécutent, un autre relit, et un humain décide.
+- **Tandem** : reliés l’un derrière l’autre, et travaillant ensemble. Humains et agents sont réunis sur la même
+  tâche : l’un planifie, d’autres exécutent, un autre relit, et un humain décide.
 - **Mesh**, « maillage » en anglais : des nœuds reliés entre eux, où le travail est réparti au lieu d’être concentré en un
   seul endroit. Votre portable, votre poste de travail et votre machine de build en sont les nœuds ; les agents tournent
   sur chacun d’eux, au plus près de votre code.

@@ -48,8 +48,8 @@ credentials stay on the machines you control.
 
 **Tandemesh = tandem + mesh**, two words sharing the *m* in the middle.
 
-- **Tandem**: linked one after another, and working together. Like the riders of a tandem bicycle, people
-  and agents are joined on the same job: one plans, others do the work, another reviews, a person decides.
+- **Tandem**: linked one after another, and working together. People and agents are joined on the
+  same job: one plans, others do the work, another reviews, a person decides.
 - **Mesh**: a net of connected nodes, with the work spread across it instead of kept in one place. Your
   laptop, workstation and build box are its nodes; agents run on each of them, next to your code.
 
