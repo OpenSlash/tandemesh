@@ -6,7 +6,7 @@ import { Icon } from './ui/icon'
 import { TandemeshClient, type Agent, type Group, type Task } from '../lib/api'
 import { userFacingError } from '../lib/errors'
 import { useI18n } from '../lib/i18n'
-import { useSession } from '../lib/SessionContext'
+import { useConnectivity, useSession } from '../lib/SessionContext'
 import { useTheme } from '../lib/theme'
 import { useAgentName } from '../lib/useAgentName'
 import { field } from './ui/input'
@@ -95,6 +95,7 @@ export function AssigneePanel({ task, me, agents, groups, onChanged }: {
   const { colors } = useTheme()
   const { host, token } = useSession()
   const [client] = useState(() => new TandemeshClient(host, token))
+  const { offline } = useConnectivity()
   const sourceName = useSourceName()
   const groupName = (id: string) => groups.find((g) => g.id === id)?.name ?? id
   const faces = useFaces(task, me, groupName)
@@ -140,7 +141,7 @@ export function AssigneePanel({ task, me, agents, groups, onChanged }: {
       )}
       <Pressable
         onPress={() => setOpen(true)}
-        disabled={busy}
+        disabled={busy || offline}
         className={cn(field, 'mt-2 flex-row items-center justify-between active:bg-panel2')}
       >
         <Text className="text-fg-soft text-base">{busy ? t('common.loading') : t('tasks.assignTo')}</Text>

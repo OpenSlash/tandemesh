@@ -8,10 +8,13 @@ jest.mock('../src/lib/connection', () => ({
   connect: jest.fn(),
   isUnauthorized: (error: { status?: number }) => error.status === 401,
 }))
+jest.mock('lucide-react-native', () => ({ ChevronRight: 'ChevronRight' }))
+jest.mock('../src/components/ui/icon', () => ({ Icon: 'Icon' }))
+jest.mock('../src/components/ui/dialog', () => ({}))
 jest.mock('../src/lib/tailnet', () => ({ wakeTailnet: async () => undefined }))
-jest.mock('../src/lib/i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
+jest.mock('../src/lib/i18n', () => ({ useI18n: () => ({ t: (key: string) => key }), formatTime: () => '10:32' }))
 jest.mock('../src/lib/theme', () => ({ useTheme: () => ({ colors: {} }) }))
-jest.mock('../src/components/Screen', () => ({ Screen: 'Screen' }))
+jest.mock('../src/components/Screen', () => ({ Screen: 'Screen', BelowTop: 'BelowTop', useTopInset: () => 0 }))
 jest.mock('../src/components/ui/button', () => ({ Button: 'Button' }))
 jest.mock('../src/components/BrandLoader', () => ({ BrandLoader: 'BrandLoader' }))
 jest.mock('../src/components/HostList', () => ({ HostList: 'HostList' }))

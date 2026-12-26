@@ -1,6 +1,7 @@
 import type { ComponentProps, ReactNode } from 'react'
 import { ActivityIndicator, Pressable } from 'react-native'
 import { cva, type VariantProps } from 'class-variance-authority'
+import { useConnectivity } from '../../lib/SessionContext'
 import { cn } from '../../lib/utils'
 import { TextClassContext } from './text'
 
@@ -43,10 +44,13 @@ export type ButtonProps = Omit<ComponentProps<typeof Pressable>, 'children' | 's
     style?: ComponentProps<typeof ActivityIndicator>['style']
     /** Shows a spinner before the content, and takes no presses meanwhile. */
     loading?: boolean
+    /** Asks the plane for something, so it rests while the plane does not answer. */
+    online?: boolean
   }
 
-export function Button({ className, variant, size, loading, disabled, children, ...props }: ButtonProps) {
-  const inactive = Boolean(disabled || loading)
+export function Button({ className, variant, size, loading, online, disabled, children, ...props }: ButtonProps) {
+  const { offline } = useConnectivity()
+  const inactive = Boolean(disabled || loading || (online && offline))
   const text = buttonTextVariants({ variant, size })
   return (
     <TextClassContext.Provider value={text}>

@@ -71,10 +71,10 @@ If none answers, the app shows **Cannot reach the desktop** with three ways forw
 - pick another saved address, or type a new one such as `http://192.168.1.20:8080`;
 - **Pair again**, for example after the plane moved to another computer.
 
-If the connection drops while you use the app, or while the app checks it again after you bring
-it back to the foreground, the screen dims and shows that it is reconnecting. The app retries every
-5 seconds; after about half a minute without an answer it shows the screen above, where you can
-retry, pick another address or pair again.
+If the connection drops while you use the app, a strip at the top says that it is reconnecting and
+when the content was last updated. You can keep reading and moving between pages already loaded;
+buttons that ask the plane for something, such as approving or sending, rest until it answers. The
+app retries every 5 seconds. Tap the strip to retry at once or to pick another address.
 
 If the phone cannot read its saved pairing when the app starts, the app shows **Cannot read the
 saved pairing**. The pairing is usually still there: choose **Retry** before you pair again.

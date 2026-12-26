@@ -9,6 +9,19 @@ export interface SessionValue {
 
 export const SessionContext = createContext<SessionValue | null>(null)
 
+interface Connectivity {
+  // The plane does not answer: pages show what they have, and nothing can be done from them.
+  offline: boolean
+  // Goes up each time it answers again, for pages that load once.
+  reconnects: number
+}
+
+export const OfflineContext = createContext<Connectivity>({ offline: false, reconnects: 0 })
+
+export function useConnectivity(): Connectivity {
+  return useContext(OfflineContext)
+}
+
 export function useSession(): SessionValue {
   const value = useContext(SessionContext)
   if (!value) throw new Error('SessionContext is missing')

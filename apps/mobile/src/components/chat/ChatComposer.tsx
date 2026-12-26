@@ -4,6 +4,7 @@ import { Send, Square, type LucideIcon } from 'lucide-react-native'
 import { Icon } from '../ui/icon'
 import { useI18n } from '../../lib/i18n'
 import { useTheme } from '../../lib/theme'
+import { useConnectivity } from '../../lib/SessionContext'
 import { cn } from '../../lib/utils'
 
 interface Props {
@@ -44,7 +45,8 @@ export function ChatComposer({
 }: Props) {
   const { t } = useI18n()
   const { colors } = useTheme()
-  const ready = canSend && !sending && Boolean(value.trim())
+  const { offline } = useConnectivity()
+  const ready = !offline && canSend && !sending && Boolean(value.trim())
   return (
     <>
       {above}
@@ -62,7 +64,7 @@ export function ChatComposer({
           <View className="flex-1 flex-row items-center min-w-0">{toolbar}</View>
           {note ? <Text className="text-muted text-xs">{note}</Text> : null}
           {onStop ? (
-            <Pressable onPress={onStop} hitSlop={8} className="items-center justify-center rounded-[18px] border border-line2 w-9 h-9 bg-fg/[0.06]" accessibilityLabel={t('chat.stop')}>
+            <Pressable onPress={onStop} disabled={offline} hitSlop={8} className={cn('items-center justify-center rounded-[18px] border border-line2 w-9 h-9 bg-fg/[0.06]', offline && 'opacity-40')} accessibilityLabel={t('chat.stop')}>
               <Square color={colors.fg} size={14} fill={colors.fg} />
             </Pressable>
           ) : null}

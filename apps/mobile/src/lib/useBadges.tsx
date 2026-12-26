@@ -21,7 +21,7 @@ const BadgesContext = createContext<Badges>({ unread: 0, needsYou: 0, refresh: (
 export function BadgesProvider({ children }: { children: ReactNode }) {
   const { host, token } = useSession()
   const { workspace } = useWorkspace()
-  const { reportNetworkError } = useConnection()
+  const { report } = useConnection()
   const [unread, setUnread] = useState(0)
   const [needsYou, setNeedsYou] = useState(0)
   const [tick, setTick] = useState(0)
@@ -34,11 +34,12 @@ export function BadgesProvider({ children }: { children: ReactNode }) {
       try {
         const [result, attention] = await Promise.all([client.notifications(workspace.id, true), client.attention()])
         if (cancelled) return
+        report(true)
         setUnread(result.notifications.length)
         setNeedsYou(attention.items.length)
       } catch (error) {
         // Other failures are left to the screens; only a lost connection is everyone's concern.
-        if (!cancelled && isNetworkError(error)) reportNetworkError()
+        if (!cancelled && isNetworkError(error)) report(false)
       }
     }
     void load()
@@ -47,7 +48,7 @@ export function BadgesProvider({ children }: { children: ReactNode }) {
       cancelled = true
       clearInterval(timer)
     }
-  }, [host, token, workspace.id, reportNetworkError, tick])
+  }, [host, token, workspace.id, report, tick])
 
   const value = useMemo(() => ({ unread, needsYou, refresh }), [unread, needsYou, refresh])
   return <BadgesContext.Provider value={value}>{children}</BadgesContext.Provider>

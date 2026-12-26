@@ -4,7 +4,7 @@ import { TandemeshApiError, TandemeshClient, type AgentSession, type SessionMess
 import { useRouter } from '../lib/RouterContext'
 import { groupSessionMessages, type DisplayMessage } from '../lib/messages'
 import { useTheme } from '../lib/theme'
-import { useSession } from '../lib/SessionContext'
+import { useConnectivity, useSession } from '../lib/SessionContext'
 import { AttentionPanel } from '../components/Attention'
 import { DevPreview } from '../components/DevPreview'
 import { KeyboardSpace } from '../components/KeyboardSpace'
@@ -67,6 +67,7 @@ export function SessionChat({
   const id = sessionId
   const { host, token } = useSession()
   const { colors } = useTheme()
+  const { offline } = useConnectivity()
 
   const [client] = useState(() => new TandemeshClient(host, token))
   const [session, setSession] = useState<AgentSession | null>(null)
@@ -243,7 +244,7 @@ export function SessionChat({
           <ChatWorking label={lastRunStatus === 'queued' && session?.waitingFor ? waitText(t, session.waitingFor) : t('live.working')} />
         ) : null}
         {!working && session?.waitingFor ? <Text className="text-warn text-xs text-center">{waitText(t, session.waitingFor)}</Text> : null}
-        {error ? <Text className="mt-1.5 text-err text-xs">{error}</Text> : null}
+        {error && !offline ? <Text className="mt-1.5 text-err text-xs">{error}</Text> : null}
       </ScrollView>
 
       <ChatComposer

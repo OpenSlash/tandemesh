@@ -37,7 +37,7 @@ export function AgentSessionsScreen() {
     <View className="flex-1 bg-bg">
       <View className="flex-row items-center px-5 py-3 gap-3 border-b-hairline border-b-line">
         <Text className="flex-1 text-fg text-lg font-semibold" numberOfLines={1}>{name}</Text>
-        <Button size="sm" variant="primary" loading={creating} onPress={() => void start()}><Text>{t('agents.newSession')}</Text></Button>
+        <Button online size="sm" variant="primary" loading={creating} onPress={() => void start()}><Text>{t('agents.newSession')}</Text></Button>
       </View>
       <AgentSessionList agentId={id} />
     </View>

@@ -4,7 +4,7 @@ import { MetaText, Row } from '../components/ui/row'
 import { useTheme } from '../lib/theme'
 import { TandemeshClient } from '../lib/api'
 import { useI18n, type TranslationKey } from '../lib/i18n'
-import { useSession } from '../lib/SessionContext'
+import { useConnectivity, useSession } from '../lib/SessionContext'
 import { useWorkspace } from '../lib/WorkspaceContext'
 import { userFacingError } from '../lib/errors'
 import { useBadges } from '../lib/useBadges'
@@ -32,6 +32,7 @@ export function NotificationsScreen() {
   const [items, setItems] = useState<Notification[]>([])
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
+  const { reconnects } = useConnectivity()
   const [refreshing, setRefreshing] = useState(false)
 
   useEffect(() => {
@@ -39,7 +40,9 @@ export function NotificationsScreen() {
     const load = async () => {
       try {
         const result = await client.notifications(workspace.id)
-        if (!cancelled) setItems(result.notifications)
+        if (cancelled) return
+        setItems(result.notifications)
+        setError('')
       } catch (nextError) {
         if (!cancelled) setError(userFacingError(nextError, t))
       } finally {
@@ -50,7 +53,7 @@ export function NotificationsScreen() {
     return () => {
       cancelled = true
     }
-  }, [client, workspace.id, t])
+  }, [client, workspace.id, t, reconnects])
 
   const refresh = async () => {
     setRefreshing(true)
@@ -85,7 +88,7 @@ export function NotificationsScreen() {
         <View className="flex-1 items-center justify-center p-6">
           <ActivityIndicator color={colors.muted} />
         </View>
-      ) : error ? (
+      ) : error && items.length === 0 ? (
         <View className="flex-1 items-center justify-center p-6">
           <Text className="mt-1.5 text-err text-sm">{error}</Text>
         </View>

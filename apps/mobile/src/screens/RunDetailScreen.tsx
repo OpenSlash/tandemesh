@@ -7,7 +7,7 @@ import { StatusBadge } from '../components/Status'
 import { TandemeshClient, type Run } from '../lib/api'
 import { useRouter } from '../lib/RouterContext'
 import { useTheme } from '../lib/theme'
-import { useSession } from '../lib/SessionContext'
+import { useConnectivity, useSession } from '../lib/SessionContext'
 import { RunFailure } from '../components/RunFailure'
 import { userFacingError } from '../lib/errors'
 import { useI18n } from '../lib/i18n'
@@ -46,6 +46,7 @@ export function RunDetailScreen() {
   const scrollRef = useRef<ScrollView>(null)
   // Follow new transcript entries only while the reader is at the bottom.
   const atBottom = useRef(true)
+  const { offline, reconnects } = useConnectivity()
   const live = run ? !TERMINAL.includes(run.status) : false
 
   useEffect(() => {
@@ -71,7 +72,7 @@ export function RunDetailScreen() {
       cancelled = true
       if (timer) clearInterval(timer)
     }
-  }, [client, id, t, reload, live])
+  }, [client, id, t, reload, live, reconnects])
 
   useEffect(() => {
     if (live && atBottom.current) scrollRef.current?.scrollToEnd({ animated: true })
@@ -139,10 +140,10 @@ export function RunDetailScreen() {
       ) : null}
       <View className="flex-row items-center gap-2.5">
         <StatusBadge status={run.status} />
-        {live ? <Text className="text-dim text-xs">{t('run.live')}</Text> : null}
+        {live && !offline ? <Text className="text-dim text-xs">{t('run.live')}</Text> : null}
       </View>
       {run.status === 'queued' && run.waitingFor ? <Text className="mt-2 text-warn text-sm">{waitText(t, run.waitingFor)}</Text> : null}
-      {error ? <Text className="mt-3 text-err text-sm">{error}</Text> : null}
+      {error && !offline ? <Text className="mt-3 text-err text-sm">{error}</Text> : null}
       <Text className="mt-1.5 text-muted text-xs">{agentName(run.agentId) || run.id}</Text>
       <View className="flex-row flex-wrap gap-2 mt-3.5">
         <Button size="sm" onPress={() => router.navigate('Diff', { id: run.id })}><Text>{t('run.viewDiff')}</Text></Button>
@@ -150,10 +151,10 @@ export function RunDetailScreen() {
           <Button size="sm" onPress={() => void Linking.openURL(run.work?.url ?? '')}><Text>{t('run.openSource')}</Text></Button>
         ) : null}
         {TERMINAL.includes(run.status) ? null : (
-          <Button variant="danger" size="sm" loading={acting === 'cancel'} onPress={confirmCancel}><Text>{t('run.cancel')}</Text></Button>
+          <Button online variant="danger" size="sm" loading={acting === 'cancel'} onPress={confirmCancel}><Text>{t('run.cancel')}</Text></Button>
         )}
         {run.status === 'failed' || run.status === 'cancelled' ? (
-          <Button size="sm" loading={acting === 'retry'} onPress={() => void retry()}><Text>{t('run.retry')}</Text></Button>
+          <Button online size="sm" loading={acting === 'retry'} onPress={() => void retry()}><Text>{t('run.retry')}</Text></Button>
         ) : null}
       </View>
       {actionError ? <Text className="mt-3 text-err text-sm">{actionError}</Text> : null}

@@ -529,6 +529,7 @@ export function DirectScreen() {
               <Button variant="ghost" onPress={() => setCreateOpen(false)}><Text>{t('common.cancel')}</Text></Button>
               {kind === 'terminal' ? (
                 <Button
+                  online
                   variant="primary"
                   loading={creating}
                   disabled={!selectedMachine || (!!terminalCLI && !program)}
@@ -538,6 +539,7 @@ export function DirectScreen() {
                 </Button>
               ) : (
                 <Button
+                  online
                   variant="primary"
                   loading={creating}
                   disabled={!selectedRuntime || (isolated && !cwd.trim())}

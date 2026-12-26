@@ -3,7 +3,7 @@ import { ActivityIndicator, FlatList, Text, View } from 'react-native'
 import { TandemeshClient } from '../lib/api'
 import { useRouter } from '../lib/RouterContext'
 import { useTheme } from '../lib/theme'
-import { useSession } from '../lib/SessionContext'
+import { useConnectivity, useSession } from '../lib/SessionContext'
 import { userFacingError } from '../lib/errors'
 import { useI18n } from '../lib/i18n'
 import { cn } from '../lib/utils'
@@ -22,6 +22,7 @@ export function DiffScreen() {
   const id = params?.id ?? ''
   const { host, token } = useSession()
   const [client] = useState(() => new TandemeshClient(host, token))
+  const { reconnects } = useConnectivity()
   const [lines, setLines] = useState<string[]>([])
   const [truncated, setTruncated] = useState(false)
   const [error, setError] = useState('')
@@ -35,6 +36,7 @@ export function DiffScreen() {
         if (!cancelled) {
           setLines(result.diff ? result.diff.split('\n') : [])
           setTruncated(result.truncated)
+          setError('')
         }
       } catch (nextError) {
         if (!cancelled) setError(userFacingError(nextError, t))
@@ -46,7 +48,7 @@ export function DiffScreen() {
     return () => {
       cancelled = true
     }
-  }, [client, id, t])
+  }, [client, id, t, reconnects])
 
   if (loading) {
     return (

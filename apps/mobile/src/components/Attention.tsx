@@ -4,7 +4,7 @@ import { TandemeshClient, type AgentQuestion, type Approval, type Attention } fr
 import { userFacingError } from '../lib/errors'
 import { useI18n, type TranslationKey } from '../lib/i18n'
 import { useBadges } from '../lib/useBadges'
-import { useSession } from '../lib/SessionContext'
+import { useConnectivity, useSession } from '../lib/SessionContext'
 import { Badge, type BadgeVariant } from './ui/badge'
 import { Button } from './ui/button'
 import { Text } from './ui/text'
@@ -64,7 +64,7 @@ export function AttentionPanel({ attention, sessionId, onResolved, className }: 
 
   return (
     <View className={cn('gap-2.5 rounded-lg border border-line bg-panel p-3', className)}>
-      <AttentionTag reason={attention.reason} />
+      <View className="flex-row"><AttentionTag reason={attention.reason} /></View>
       {attention.reason === 'interrupted' ? <Text className="text-muted text-sm leading-[18px]">{t('attention.interruptedHint')}</Text> : null}
 
       {attention.reason === 'approval' ? <ApprovalRequest approvalId={attention.ref} client={client} /> : null}
@@ -72,6 +72,7 @@ export function AttentionPanel({ attention, sessionId, onResolved, className }: 
       {attention.reason === 'approval' ? (
         <View className="flex-row flex-wrap gap-2">
           <Button
+            online
             variant="primary"
             size="sm"
             loading={busy === 'approved'}
@@ -81,6 +82,7 @@ export function AttentionPanel({ attention, sessionId, onResolved, className }: 
             <Text>{t('attention.approve')}</Text>
           </Button>
           <Button
+            online
             variant="danger"
             size="sm"
             loading={busy === 'denied'}
@@ -105,6 +107,7 @@ export function AttentionPanel({ attention, sessionId, onResolved, className }: 
       {attention.reason === 'failed' ? (
         <View className="flex-row flex-wrap gap-2">
           <Button
+            online
             size="sm"
             loading={busy === 'read'}
             onPress={() => void act('read', () => client.markNotificationRead(attention.ref))}
@@ -123,6 +126,7 @@ export function AttentionPanel({ attention, sessionId, onResolved, className }: 
 // the approval, and nobody should approve a command they cannot see.
 function ApprovalRequest({ approvalId, client }: { approvalId: string; client: TandemeshClient }) {
   const { t } = useI18n()
+  const { reconnects } = useConnectivity()
   const [approval, setApproval] = useState<Approval | null>(null)
 
   useEffect(() => {
@@ -138,7 +142,7 @@ function ApprovalRequest({ approvalId, client }: { approvalId: string; client: T
     return () => {
       cancelled = true
     }
-  }, [client, approvalId])
+  }, [client, approvalId, reconnects])
 
   if (!approval) return null
   return (
@@ -164,6 +168,7 @@ interface QuestionProps {
 // Attention carries only the question id; its text and options live on the session.
 function QuestionForm({ questionId, sessionId, client, busy, onAnswer }: QuestionProps) {
   const { t } = useI18n()
+  const { reconnects } = useConnectivity()
   const [question, setQuestion] = useState<AgentQuestion | null>(null)
   const [draft, setDraft] = useState('')
 
@@ -180,7 +185,7 @@ function QuestionForm({ questionId, sessionId, client, busy, onAnswer }: Questio
     return () => {
       cancelled = true
     }
-  }, [client, sessionId, questionId])
+  }, [client, sessionId, questionId, reconnects])
 
   if (!question) return null
   return (
@@ -189,7 +194,7 @@ function QuestionForm({ questionId, sessionId, client, busy, onAnswer }: Questio
       {question.options?.length ? (
         <View className="flex-row flex-wrap gap-2">
           {question.options.map((option) => (
-            <Button key={option} size="sm" disabled={busy} onPress={() => onAnswer(option)}><Text>{option}</Text></Button>
+            <Button online key={option} size="sm" disabled={busy} onPress={() => onAnswer(option)}><Text>{option}</Text></Button>
           ))}
         </View>
       ) : null}
@@ -201,6 +206,7 @@ function QuestionForm({ questionId, sessionId, client, busy, onAnswer }: Questio
           containerClassName="flex-1"
         />
         <Button
+          online
           variant="primary"
           loading={busy}
           disabled={!draft.trim()}

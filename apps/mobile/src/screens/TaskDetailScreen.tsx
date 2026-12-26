@@ -15,7 +15,7 @@ import { KeyboardSpace } from '../components/KeyboardSpace'
 import { Icon } from '../components/ui/icon'
 import { useRouter } from '../lib/RouterContext'
 import { useTheme } from '../lib/theme'
-import { useSession } from '../lib/SessionContext'
+import { useConnectivity, useSession } from '../lib/SessionContext'
 import { loadPreference, savePreference } from '../lib/preferences'
 import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
@@ -71,6 +71,8 @@ export function TaskDetailScreen() {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
 
+  const { offline, reconnects } = useConnectivity()
+
   const reloadTask = useCallback(async () => {
     const detail = await client.task(id)
     setTask(detail.task)
@@ -102,6 +104,7 @@ export function TaskDetailScreen() {
         setAgents(agentList.items ?? [])
         setGroups(groupList.items ?? [])
         setMe(who.name)
+        setError('')
       } catch (nextError) {
         if (!cancelled) setError(userFacingError(nextError, t))
       } finally {
@@ -115,7 +118,7 @@ export function TaskDetailScreen() {
     return () => {
       cancelled = true
     }
-  }, [client, id, reloadTask, t])
+  }, [client, id, reloadTask, t, reconnects])
 
   // Runs come and go while agents work; the activity polls its own story.
   useEffect(() => {
@@ -188,7 +191,7 @@ export function TaskDetailScreen() {
           <Text className="shrink text-muted text-xs" numberOfLines={1}>
             {[sourceName(local ? 'local' : task.provider), task.workId].filter(Boolean).join(' · ')}
           </Text>
-          <Pressable className="flex-row items-center gap-[3px]" onPress={() => setChoosingStatus(true)} disabled={saving} accessibilityLabel={t('common.status')}>
+          <Pressable className="flex-row items-center gap-[3px]" onPress={() => setChoosingStatus(true)} disabled={saving || offline} accessibilityLabel={t('common.status')}>
             <TaskStatusBadge status={task.status} />
             {saving ? <ActivityIndicator size="small" color={colors.muted} /> : <Icon as={ChevronDown} size={13} className="text-muted" />}
           </Pressable>
@@ -202,9 +205,9 @@ export function TaskDetailScreen() {
 
         <View className="flex-row justify-end gap-2">
           {task.readyToClose && !awaitsReview(task) && task.status !== 'done' ? (
-            <Button variant="ghost" size="sm" onPress={() => void updateStatus('done')}><Text>{t('task.markDone')}</Text></Button>
+            <Button online variant="ghost" size="sm" onPress={() => void updateStatus('done')}><Text>{t('task.markDone')}</Text></Button>
           ) : null}
-          <Button variant="primary" size="sm" onPress={() => setStarting(true)}><Text>{t('task.startAgent')}</Text></Button>
+          <Button online variant="primary" size="sm" onPress={() => setStarting(true)}><Text>{t('task.startAgent')}</Text></Button>
         </View>
         {error ? <Text className="text-err text-sm">{error}</Text> : null}
         <TaskReview task={task} runs={runs} onDone={() => {
@@ -285,7 +288,7 @@ export function TaskDetailScreen() {
               onSubmitEditing={() => void addNote()}
               returnKeyType="done"
             />
-            <Button variant="ghost" disabled={!noteBody.trim()} onPress={() => void addNote()}><Text>{t('common.add')}</Text></Button>
+            <Button online variant="ghost" disabled={!noteBody.trim()} onPress={() => void addNote()}><Text>{t('common.add')}</Text></Button>
           </View>
         </Card>
 

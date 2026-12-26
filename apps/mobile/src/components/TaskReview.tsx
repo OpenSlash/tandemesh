@@ -72,11 +72,11 @@ export function TaskReview({ task, runs, onDone }: { task: Task; runs: Run[]; on
       <TextField value={note} onChangeText={setNote} placeholder={t('review.note')} accessibilityLabel={t('review.note')} multiline />
       {error ? <Text className="text-err text-sm">{error}</Text> : null}
       <View className="flex-row flex-wrap justify-end gap-2">
-        <Button size="sm" loading={busy === 'sendBack'} disabled={Boolean(busy) || !text} onPress={() => void act('sendBack', () => client.commentAndStart(task.id, text, false, worker))}>
+        <Button online size="sm" loading={busy === 'sendBack'} disabled={Boolean(busy) || !text} onPress={() => void act('sendBack', () => client.commentAndStart(task.id, text, false, worker))}>
           <Text>{t('task.sendBack')}</Text>
         </Button>
         {/* A note is for the agent; closing the task would drop it. */}
-        <Button size="sm" variant="primary" loading={busy === 'accept'} disabled={Boolean(busy) || Boolean(text)} onPress={() => void act('accept', () => client.patchTask(task.id, 'done'))}>
+        <Button online size="sm" variant="primary" loading={busy === 'accept'} disabled={Boolean(busy) || Boolean(text)} onPress={() => void act('accept', () => client.patchTask(task.id, 'done'))}>
           <Text>{t('task.markDone')}</Text>
         </Button>
       </View>
