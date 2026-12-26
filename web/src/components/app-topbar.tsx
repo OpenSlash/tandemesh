@@ -34,10 +34,10 @@ function useDesktopShell() {
   return { desktop, nativeControls: desktop && isMacPlatform() }
 }
 
-/** The top-left corner, clear of macOS's window buttons. */
+/** The top-left corner, clear of macOS's window buttons but with as much room for what follows. */
 function Brand({ nativeControls, children }: { nativeControls: boolean; children?: ReactNode }) {
   return (
-    <div className={`flex w-[272px] shrink-0 items-center gap-2 ${nativeControls ? 'pl-[80px] pr-4' : 'px-4'}`}>
+    <div className={`flex shrink-0 items-center gap-2 ${nativeControls ? 'w-[336px] pl-[80px] pr-4' : 'w-[272px] px-4'}`}>
       {children}
     </div>
   )
