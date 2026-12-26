@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -9,6 +10,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -78,7 +80,12 @@ func (p *resumePlane) startAgentd(t *testing.T, token string) (*agentdProc, *mac
 
 func (p *resumePlane) startAgentdWith(t *testing.T, token string, runner agent.Runner) (*agentdProc, *machine) {
 	t.Helper()
-	net := &cuttable{base: http.DefaultTransport}
+	return p.startAgentdOver(t, token, runner, http.DefaultTransport)
+}
+
+func (p *resumePlane) startAgentdOver(t *testing.T, token string, runner agent.Runner, base http.RoundTripper) (*agentdProc, *machine) {
+	t.Helper()
+	net := &cuttable{base: base}
 	c := newPlaneClient(p.url, "", 35*time.Second)
 	c.Transport.(*planeAuthTransport).base = net
 	m, err := register(c, p.url, token, "box", nil, &runtimeHost{log: p.log}, 2, nil, nil, nil)
@@ -340,6 +347,79 @@ func TestQuietAgentRunIsTriedAgain(t *testing.T) {
 	}
 	if reason != "agent_idle" {
 		t.Fatalf("interrupt reason = %q", reason)
+	}
+}
+
+// lateLease holds back the answer to the second lease poll until the run
+// has ended, and answers with the lease that run was started from.
+type lateLease struct {
+	base  http.RoundTripper
+	polls atomic.Int32
+	first []byte
+	once  sync.Once
+	ended chan struct{}
+	again chan struct{}
+}
+
+func (l *lateLease) RoundTrip(r *http.Request) (*http.Response, error) {
+	if !strings.HasSuffix(r.URL.Path, "/agentd/lease") {
+		resp, err := l.base.RoundTrip(r)
+		if strings.HasSuffix(r.URL.Path, "/finish") {
+			l.once.Do(func() { close(l.ended) })
+		}
+		return resp, err
+	}
+	switch l.polls.Add(1) {
+	case 1:
+		resp, err := l.base.RoundTrip(r)
+		if err != nil {
+			return nil, err
+		}
+		l.first, err = io.ReadAll(resp.Body)
+		resp.Body.Close()
+		resp.Body = io.NopCloser(bytes.NewReader(l.first))
+		return resp, err
+	case 2:
+		<-l.ended
+		time.Sleep(100 * time.Millisecond) // the run leaves agentd's list
+		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(bytes.NewReader(l.first)), Request: r}, nil
+	case 3:
+		close(l.again)
+	}
+	return l.base.RoundTrip(r)
+}
+
+// countRuns counts how often an agent was started.
+type countRuns struct{ calls atomic.Int32 }
+
+func (*countRuns) Name() string { return "count" }
+
+func (c *countRuns) Run(context.Context, agent.Spec, agent.Emitter) (agent.Result, error) {
+	c.calls.Add(1)
+	return agent.Result{Status: "succeeded"}, nil
+}
+
+// A poll answered while a run was starting can arrive after that run ended.
+// The agent must not do the same work twice.
+func TestLateLeaseDoesNotRunAgain(t *testing.T) {
+	p := startPlane(t)
+	runner := &countRuns{}
+	late := &lateLease{base: http.DefaultTransport, ended: make(chan struct{}), again: make(chan struct{})}
+	if err := p.st.CreateRun(context.Background(), &domain.Run{ID: "run_once", AgentID: "claude", Prompt: "fix it"}); err != nil {
+		t.Fatal(err)
+	}
+	proc, _ := p.startAgentdOver(t, "join", runner, late)
+	defer proc.cancel()
+	select {
+	case <-late.again:
+	case <-time.After(10 * time.Second):
+		t.Fatal("agentd did not poll again")
+	}
+	proc.cancel()
+	<-proc.done
+	proc.d.active.Wait()
+	if n := runner.calls.Load(); n != 1 {
+		t.Fatalf("the agent ran %d times", n)
 	}
 }
 
