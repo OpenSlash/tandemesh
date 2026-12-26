@@ -58,10 +58,7 @@ Tandemesh は**ローカルファーストのエージェント実行プレー�
 GitHub、Jira、Linear、GitLab などの課題が並びます。どのエージェントが、どのマシンで担当しているか、どれがあなたを待っているかがわかります。
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/tasks-dark.webp">
-    <img src="docs/images/tasks-light.webp" alt="Jira、GitHub、Linear、GitLab の課題と、それぞれの状態、マシン、エージェントを示すタスク一覧。" width="900">
-  </picture>
+  <img src="docs/images/tasks.webp" alt="Jira、GitHub、Linear、GitLab の課題と、それぞれの状態、マシン、エージェントを示すタスク一覧。" width="900">
 </p>
 
 ### エージェントが終えた作業をレビューする
@@ -69,10 +66,7 @@ GitHub、Jira、Linear、GitLab などの課題が並びます。どのエージ
 何をしたかを読み、変更を開きます。よければ完了に、直してほしければ内容を書くと、同じエージェントが続きから進めます。
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/review-dark.webp">
-    <img src="docs/images/review-light.webp" alt="レビュー待ちのタスク。エージェントのまとめ、変更されたファイル、タスクのプロパティが表示されている。" width="900">
-  </picture>
+  <img src="docs/images/review.webp" alt="レビュー待ちのタスク。エージェントのまとめ、変更されたファイル、タスクのプロパティが表示されている。" width="900">
 </p>
 
 ### どのマシンでも直接作業する
@@ -80,10 +74,7 @@ GitHub、Jira、Linear、GitLab などの課題が並びます。どのエージ
 接続中のマシンでターミナルや会話を開き、フォルダーのファイルと Git の変更を横に表示できます。
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/direct-dark.webp">
-    <img src="docs/images/direct-light.webp" alt="接続中のマシンでテストを実行するターミナルと、その横のファイル一覧とソースファイル。" width="900">
-  </picture>
+  <img src="docs/images/direct.webp" alt="接続中のマシンでテストを実行するターミナルと、その横のファイル一覧とソースファイル。" width="900">
 </p>
 
 ### スマートフォンから承認する

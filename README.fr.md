@@ -67,10 +67,7 @@ Les tickets de GitHub, Jira, Linear, GitLab et d’autres, côte à côte : quel
 lesquels vous attendent.
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/tasks-dark.webp">
-    <img src="docs/images/tasks-light.webp" alt="Liste de tâches venant de Jira, GitHub, Linear et GitLab, avec leur état, leur machine et leur agent." width="900">
-  </picture>
+  <img src="docs/images/tasks.webp" alt="Liste de tâches venant de Jira, GitHub, Linear et GitLab, avec leur état, leur machine et leur agent." width="900">
 </p>
 
 ### Relire ce qu’un agent a terminé
@@ -79,10 +76,7 @@ Lisez ce qu’il a fait et ouvrez les modifications. Marquez la tâche comme fai
 reprend là où il s’était arrêté.
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/review-dark.webp">
-    <img src="docs/images/review-light.webp" alt="Une tâche terminée en attente de relecture, avec le résumé de l’agent, les fichiers modifiés et les propriétés de la tâche." width="900">
-  </picture>
+  <img src="docs/images/review.webp" alt="Une tâche terminée en attente de relecture, avec le résumé de l’agent, les fichiers modifiés et les propriétés de la tâche." width="900">
 </p>
 
 ### Travailler directement sur n’importe quelle machine
@@ -91,10 +85,7 @@ Ouvrez un terminal ou une conversation sur une machine connectée, avec les fich
 à côté.
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/direct-dark.webp">
-    <img src="docs/images/direct-light.webp" alt="Un terminal qui lance des tests sur une machine connectée, avec les fichiers du dossier et un fichier source à côté." width="900">
-  </picture>
+  <img src="docs/images/direct.webp" alt="Un terminal qui lance des tests sur une machine connectée, avec les fichiers du dossier et un fichier source à côté." width="900">
 </p>
 
 ### Approuver depuis votre téléphone

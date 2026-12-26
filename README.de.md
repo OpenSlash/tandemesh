@@ -66,10 +66,7 @@ Issues aus GitHub, Jira, Linear, GitLab und anderen nebeneinander: welcher Agent
 welche auf dich warten.
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/tasks-dark.webp">
-    <img src="docs/images/tasks-light.webp" alt="Aufgabenliste mit Issues aus Jira, GitHub, Linear und GitLab, jeweils mit Status, Maschine und Agent." width="900">
-  </picture>
+  <img src="docs/images/tasks.webp" alt="Aufgabenliste mit Issues aus Jira, GitHub, Linear und GitLab, jeweils mit Status, Maschine und Agent." width="900">
 </p>
 
 ### Prüfen, was ein Agent fertiggestellt hat
@@ -78,10 +75,7 @@ Lies, was er getan hat, und öffne die Änderungen. Markiere die Aufgabe als erl
 dann macht derselbe Agent dort weiter, wo er aufgehört hat.
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/review-dark.webp">
-    <img src="docs/images/review-light.webp" alt="Eine fertige Aufgabe, die auf Prüfung wartet, mit Zusammenfassung des Agents, geänderten Dateien und Eigenschaften." width="900">
-  </picture>
+  <img src="docs/images/review.webp" alt="Eine fertige Aufgabe, die auf Prüfung wartet, mit Zusammenfassung des Agents, geänderten Dateien und Eigenschaften." width="900">
 </p>
 
 ### Direkt auf jeder Maschine arbeiten
@@ -90,10 +84,7 @@ dann macht derselbe Agent dort weiter, wo er aufgehört hat.
 daneben.
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/direct-dark.webp">
-    <img src="docs/images/direct-light.webp" alt="Ein Terminal auf einer verbundenen Maschine führt Tests aus, daneben die Dateien des Ordners und eine Quelldatei." width="900">
-  </picture>
+  <img src="docs/images/direct.webp" alt="Ein Terminal auf einer verbundenen Maschine führt Tests aus, daneben die Dateien des Ordners und eine Quelldatei." width="900">
 </p>
 
 ### Vom Handy aus freigeben

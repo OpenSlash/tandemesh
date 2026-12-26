@@ -58,10 +58,7 @@ Tandemesh 是一个**本地优先的 Agent 执行平面**。它从 GitHub、Jira
 GitHub、Jira、Linear、GitLab 等系统的工单放在一起：每个任务由哪个 Agent 处理、在哪台机器上、哪些在等你，一目了然。
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/tasks-dark.webp">
-    <img src="docs/images/tasks-light.webp" alt="任务列表，包含来自 Jira、GitHub、Linear 和 GitLab 的工单，以及各自的状态、机器和 Agent。" width="900">
-  </picture>
+  <img src="docs/images/tasks.webp" alt="任务列表，包含来自 Jira、GitHub、Linear 和 GitLab 的工单，以及各自的状态、机器和 Agent。" width="900">
 </p>
 
 ### 验收 Agent 做完的工作
@@ -69,10 +66,7 @@ GitHub、Jira、Linear、GitLab 等系统的工单放在一起：每个任务由
 查看它做了什么，打开变更。没问题就标记完成；要修改就写下意见，同一个 Agent 会接着做。
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/review-dark.webp">
-    <img src="docs/images/review-light.webp" alt="一个等待验收的任务，包含 Agent 的总结、变更的文件和任务属性。" width="900">
-  </picture>
+  <img src="docs/images/review.webp" alt="一个等待验收的任务，包含 Agent 的总结、变更的文件和任务属性。" width="900">
 </p>
 
 ### 直接在任意机器上工作
@@ -80,10 +74,7 @@ GitHub、Jira、Linear、GitLab 等系统的工单放在一起：每个任务由
 在已连接的机器上打开终端或对话，旁边就是文件夹里的文件和 Git 变更。
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/direct-dark.webp">
-    <img src="docs/images/direct-light.webp" alt="在已连接的机器上运行测试的终端，旁边是文件列表和源文件。" width="900">
-  </picture>
+  <img src="docs/images/direct.webp" alt="在已连接的机器上运行测试的终端，旁边是文件列表和源文件。" width="900">
 </p>
 
 ### 用手机审批
