@@ -64,10 +64,7 @@ Issues from GitHub, Jira, Linear, GitLab and others, side by side: which agent h
 machine, and which ones need you.
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/tasks-dark.webp">
-    <img src="docs/images/tasks-light.webp" alt="Task list with issues from Jira, GitHub, Linear and GitLab, each with its status, machine and agent." width="900">
-  </picture>
+  <img src="docs/images/tasks.webp" alt="Task list with issues from Jira, GitHub, Linear and GitLab, each with its status, machine and agent." width="900">
 </p>
 
 ### Review what an agent finished
@@ -76,10 +73,7 @@ Read what it did and open the changes. Mark it done, or say what to change and t
 where it left off.
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/review-dark.webp">
-    <img src="docs/images/review-light.webp" alt="A finished task waiting for review, with the agent's summary, the changed files and the task's properties." width="900">
-  </picture>
+  <img src="docs/images/review.webp" alt="A finished task waiting for review, with the agent's summary, the changed files and the task's properties." width="900">
 </p>
 
 ### Work on any machine directly
@@ -87,10 +81,7 @@ where it left off.
 Open a terminal or a chat on a connected machine, with the folder's files and Git changes beside it.
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/direct-dark.webp">
-    <img src="docs/images/direct-light.webp" alt="A terminal on a connected machine running tests, with the folder's files and a source file beside it." width="900">
-  </picture>
+  <img src="docs/images/direct.webp" alt="A terminal on a connected machine running tests, with the folder's files and a source file beside it." width="900">
 </p>
 
 ### Approve from your phone

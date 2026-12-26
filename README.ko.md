@@ -60,10 +60,7 @@ Claude Code, Codex, Gemini CLI 같은 코딩 에이전트에게 넘기고, 결�
 GitHub, Jira, Linear, GitLab 등의 이슈를 나란히 보여 줘요. 어느 에이전트가 어느 머신에서 맡고 있는지, 무엇이 나를 기다리는지 알 수 있어요.
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/tasks-dark.webp">
-    <img src="docs/images/tasks-light.webp" alt="Jira, GitHub, Linear, GitLab의 이슈와 각각의 상태, 머신, 에이전트를 보여 주는 작업 목록." width="900">
-  </picture>
+  <img src="docs/images/tasks.webp" alt="Jira, GitHub, Linear, GitLab의 이슈와 각각의 상태, 머신, 에이전트를 보여 주는 작업 목록." width="900">
 </p>
 
 ### 에이전트가 끝낸 작업 검토하기
@@ -71,10 +68,7 @@ GitHub, Jira, Linear, GitLab 등의 이슈를 나란히 보여 줘요. 어느 �
 무엇을 했는지 읽고 변경 사항을 열어 보세요. 괜찮으면 완료로 표시하고, 고칠 점을 적으면 같은 에이전트가 이어서 진행해요.
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/review-dark.webp">
-    <img src="docs/images/review-light.webp" alt="검토를 기다리는 작업. 에이전트의 요약, 변경된 파일, 작업 속성이 보여요." width="900">
-  </picture>
+  <img src="docs/images/review.webp" alt="검토를 기다리는 작업. 에이전트의 요약, 변경된 파일, 작업 속성이 보여요." width="900">
 </p>
 
 ### 어느 머신에서든 직접 작업하기
@@ -82,10 +76,7 @@ GitHub, Jira, Linear, GitLab 등의 이슈를 나란히 보여 줘요. 어느 �
 연결된 머신에서 터미널이나 대화를 열고, 폴더의 파일과 Git 변경 사항을 옆에서 볼 수 있어요.
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/direct-dark.webp">
-    <img src="docs/images/direct-light.webp" alt="연결된 머신에서 테스트를 실행하는 터미널과 그 옆의 파일 목록, 소스 파일." width="900">
-  </picture>
+  <img src="docs/images/direct.webp" alt="연결된 머신에서 테스트를 실행하는 터미널과 그 옆의 파일 목록, 소스 파일." width="900">
 </p>
 
 ### 휴대폰으로 승인하기
