@@ -42,6 +42,7 @@ import SharedWorkspacePage, { SharedChatPage, SharedTaskPage } from './pages/sha
 import SettingsPlanePage from './pages/settings-plane'
 import { PlaneOnboarding } from './components/plane-setup'
 import { isDesktopRuntime } from './components/app-topbar'
+import { Button } from './components/ui/button'
 import { desktopApi, type DesktopPlane } from './lib/desktop'
 import { setLocalHostName } from './lib/hosts'
 import { UpdateProgress } from './components/update-progress'
@@ -114,7 +115,7 @@ export default function App() {
   if (auth === 'login') {
     return (
       <I18nProvider>
-        <LoginScreen />
+        {isDesktopRuntime() ? <PlaneUnreachable /> : <LoginScreen />}
       </I18nProvider>
     )
   }
@@ -183,6 +184,17 @@ function LoadingScreen() {
   return (
     <div className="flex h-full items-center justify-center text-sm text-muted">
       {t('common.loading')}
+    </div>
+  )
+}
+
+/** The desktop app signs in by itself, so no answer means the plane is not there. */
+function PlaneUnreachable() {
+  const { t } = useI18n()
+  return (
+    <div className="flex h-full flex-col items-center justify-center gap-4 bg-bg">
+      <h1 className="text-lg font-semibold">{t('plane.unreachableTitle')}</h1>
+      <Button variant="primary" onClick={() => window.location.reload()}>{t('update.retry')}</Button>
     </div>
   )
 }
