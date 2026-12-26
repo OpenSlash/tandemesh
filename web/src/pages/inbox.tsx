@@ -1,6 +1,6 @@
 import { useI18n } from '../lib/i18n'
 import { useEffect, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CheckCheck, Inbox, Trash2, UserRound } from 'lucide-react'
 import { api, type Task } from '../lib/api'
@@ -14,6 +14,11 @@ import { usePagedList } from '../lib/use-paged'
 import { Checkbox } from '../components/ui/checkbox'
 import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
+import { KeyHints } from '../components/ui/kbd'
+import { CURRENT_ROW, useListKeys } from '../lib/list-keys'
+import { showToast } from '../lib/toast'
+
+type Triage = 'inbox' | 'later' | 'cleared'
 
 export default function InboxPage() {
   const { t } = useI18n()
@@ -21,7 +26,8 @@ export default function InboxPage() {
   const [searchParams] = useSearchParams()
   const scope = searchParams.get('workspace') || 'all'
   const qc = useQueryClient()
-  const tab = TRIAGE_TABS.find((entry) => entry.value === searchParams.get('tab'))?.value ?? 'inbox'
+  const navigate = useNavigate()
+  const tab = (TRIAGE_TABS.find((entry) => entry.value === searchParams.get('tab'))?.value ?? 'inbox') as Triage
   const [onlyMine, setOnlyMine] = useState(true)
 
   const { data: me } = useQuery({ queryKey: ['me'], queryFn: () => api.me() })
@@ -45,19 +51,26 @@ export default function InboxPage() {
   const rowWorkspace = (id: string) =>
     scope === 'all' && workspaces.length > 1 ? workspaces.find((workspace) => workspace.id === id)?.name : undefined
 
+  const refresh = () => qc.invalidateQueries({ queryKey: ['inbox-tasks'] })
+  const moved = (state: Triage, count: number, undo: () => Promise<unknown>) =>
+    showToast({ text: t(`toast.moved.${state}`, { count }), undo: () => undo().then(refresh) })
   const move = useMutation({
-    mutationFn: ({ id, state }: { id: string; state: 'inbox' | 'later' | 'cleared' }) =>
-      api.setTaskInbox(id, state),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['inbox-tasks', scope] }),
+    mutationFn: ({ id, state }: { id: string; state: Triage }) => api.setTaskInbox(id, state),
+    onSuccess: (_, { id, state }) => {
+      void refresh()
+      moved(state, 1, () => api.setTaskInbox(id, tab))
+    },
   })
   const read = useMutation({ mutationFn: (id: string) => api.markTaskRead(id) })
   const [selected, setSelected] = useState<Set<string>>(new Set())
   useEffect(() => setSelected(new Set()), [tab, scope, onlyMine])
   const batch = useMutation({
     mutationFn: (body: Parameters<typeof api.batchTaskInbox>[0]) => api.batchTaskInbox(body),
-    onSuccess: () => {
+    onSuccess: (_, { ids, state }) => {
       setSelected(new Set())
-      void qc.invalidateQueries({ queryKey: ['inbox-tasks'] })
+      void refresh()
+      // Clearing by filter does not say which tasks it took, so it cannot be undone here.
+      if (ids && state) moved(state, ids.length, () => api.batchTaskInbox({ ids, state: tab }))
     },
   })
   const selectedIds = items.filter((task) => selected.has(task.id)).map((task) => task.id)
@@ -69,6 +82,20 @@ export default function InboxPage() {
       else next.add(id)
       return next
     })
+  const openTask = (task: Task) => {
+    if (!task.inboxReadAt) read.mutate(task.id)
+  }
+  const row = useListKeys(items.map((task) => task.id), {
+    open: (id) => {
+      const task = items.find((one) => one.id === id)
+      if (task) openTask(task)
+      navigate(`/tasks/${id}`)
+    },
+    leave: {
+      e: tab === 'cleared' ? undefined : (id) => move.mutate({ id, state: 'cleared' }),
+      h: tab === 'later' ? undefined : (id) => move.mutate({ id, state: 'later' }),
+    },
+  })
   const unreadIds = items.filter((task) => !task.inboxReadAt).map((task) => task.id)
   const closedCount = items.filter((task) => task.status === 'done' || task.status === 'cancelled').length
 
@@ -149,7 +176,7 @@ export default function InboxPage() {
                     className="px-2 text-xs font-normal"
                     disabled={batch.isPending}
                     title={t('inbox.clearClosedHint')}
-                    onClick={() => batch.mutate({ closed: true, workspace: scope, member, from: tab as 'inbox' | 'later', state: 'cleared' })}
+                    onClick={() => batch.mutate({ closed: true, workspace: scope, member, from: tab, state: 'cleared' })}
                   >
                     <Trash2 className="h-3.5 w-3.5" /> {t('inbox.clearClosed')}
                   </Button>
@@ -172,9 +199,8 @@ export default function InboxPage() {
             selected={selected.has(task.id)}
             selecting={selected.size > 0}
             onToggle={() => toggle(task.id)}
-            onOpen={() => {
-              if (!task.inboxReadAt) read.mutate(task.id)
-            }}
+            onOpen={() => openTask(task)}
+            row={row(task.id)}
             onMove={(state) => move.mutate({ id: task.id, state })}
           />
         ))}
@@ -186,6 +212,16 @@ export default function InboxPage() {
                   tab: currentTab ? t(currentTab.labelKey).toLowerCase() : '',
                 })}
           </p>
+        )}
+        {items.length > 0 && (
+          <KeyHints
+            keys={[
+              ['J K', t('keys.move')],
+              ['↵', t('keys.open')],
+              ...(tab === 'cleared' ? [] : [['E', t('inbox.actionClear')] as const]),
+              ...(tab === 'later' ? [] : [['H', t('inbox.actionLater')] as const]),
+            ]}
+          />
         )}
         {hasMore && (
           <div className="mt-3 flex justify-center">
@@ -207,6 +243,7 @@ function InboxRow({
   onToggle,
   onOpen,
   onMove,
+  row,
 }: {
   task: Task
   workspace?: string
@@ -214,12 +251,13 @@ function InboxRow({
   selecting: boolean
   onToggle: () => void
   onOpen: () => void
-  onMove: (state: 'inbox' | 'later' | 'cleared') => void
+  onMove: (state: Triage) => void
+  row: ReturnType<ReturnType<typeof useListKeys>>
 }) {
   const { t } = useI18n()
   const unread = !task.inboxReadAt && task.inboxState === 'inbox'
   return (
-    <div className={cn('group flex items-center gap-3 border-b border-line px-1 py-2.5', selected && 'bg-panel2/60')}>
+    <div {...row} className={cn('group flex items-center gap-3 border-b border-line px-1 py-2.5', CURRENT_ROW, selected && 'bg-panel2/60')}>
       <Checkbox
         aria-label={task.title}
         checked={selected}

@@ -1,6 +1,6 @@
 export type RootStackParamList = {
   Main: undefined
-  TaskDetail: { id: string }
+  TaskDetail: { id: string; from?: string }
   RunDetail: { id: string }
   Diff: { id: string }
   SessionDetail: { id: string }

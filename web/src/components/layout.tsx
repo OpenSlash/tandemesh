@@ -42,6 +42,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Input } from './ui/input'
 import { CountBadge } from './count-badge'
 import { useInbox } from './page-tabs'
+import { Toaster } from './toaster'
 import { WorkspaceSelect } from './workspace-select'
 import { ITERATIONS } from '../lib/features'
 
@@ -391,6 +392,7 @@ export default function Layout() {
           }}
         />
       )}
+      <Toaster />
       <CommandPalette open={searchOpen} onOpenChange={setSearchOpen} />
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
         <DialogContent title={t('shell.newWorkspace')} description={t('shell.newWorkspaceHint')}>
