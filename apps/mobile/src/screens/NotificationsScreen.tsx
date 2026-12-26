@@ -49,6 +49,16 @@ export function NotificationsScreen() {
         if (!cancelled) setLoading(false)
       }
     }
+    client.saved
+      .notifications(workspace.id)
+      .then((kept) => {
+        if (cancelled) return
+        setItems(kept.notifications)
+        setLoading(false)
+      })
+      .catch(() => {
+        // Nothing kept: the plane's answer comes first.
+      })
     void load()
     return () => {
       cancelled = true

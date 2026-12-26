@@ -21,7 +21,16 @@ const FRESH_MS = 10000
 function read(host: string, token: string): Promise<Known> {
   if (reading?.host === host && Date.now() - reading.at < FRESH_MS) return reading.result
   const client = new TandemeshClient(host, token)
-  const result = Promise.all([
+  const result = names(client).then((next) => (known = { host, ...next }))
+  reading = { host, at: Date.now(), result }
+  result.catch(() => {
+    reading = null
+  })
+  return result
+}
+
+function names(client: TandemeshClient): Promise<Omit<Known, 'host'>> {
+  return Promise.all([
     // Agent lists leave the assistant out unless asked for it.
     client.agents('all'),
     client.agents('all', ASSISTANT_ROLE),
@@ -30,18 +39,11 @@ function read(host: string, token: string): Promise<Known> {
   ]).then(([agents, assistants, machines]) => {
     const all = [...agents.items, ...assistants.items]
     const icons = registryIds(machines.items)
-    known = {
-      host,
+    return {
       names: new Map(all.map((agent) => [agent.id, agent.name])),
       runtimes: new Map(all.map((agent) => [agent.id, { name: agent.backend, registryId: icons.get(agent.backend) }])),
     }
-    return known
   })
-  reading = { host, at: Date.now(), result }
-  result.catch(() => {
-    reading = null
-  })
-  return result
 }
 
 function useKnown(): Known | null {
@@ -49,6 +51,15 @@ function useKnown(): Known | null {
   const [current, setCurrent] = useState(known?.host === host ? known : null)
   useEffect(() => {
     let cancelled = false
+    if (!current) {
+      names(new TandemeshClient(host, token).saved)
+        .then((kept) => {
+          if (!cancelled) setCurrent((now) => now ?? { host, ...kept })
+        })
+        .catch(() => {
+          // Nothing kept: names come with the plane's answer.
+        })
+    }
     read(host, token)
       .then((next) => {
         if (!cancelled) setCurrent(next)
@@ -59,7 +70,7 @@ function useKnown(): Known | null {
     return () => {
       cancelled = true
     }
-  }, [host, token])
+  }, [host, token]) // eslint-disable-line react-hooks/exhaustive-deps
   return current
 }
 

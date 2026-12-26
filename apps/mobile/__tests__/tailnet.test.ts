@@ -18,6 +18,9 @@ jest.mock('react-native', () => ({
 import { connect } from '../src/lib/connection'
 import { isTailnetUrl, nodeHostname, routed, startTailnet, stopTailnet, wakeTailnet } from '../src/lib/tailnet'
 
+// Nothing is written to the phone here.
+jest.mock('../src/lib/cache', () => ({ cacheGeneration: () => 0, isKept: () => false }))
+
 test('names each node after its device as a DNS label', () => {
   expect(nodeHostname('SM-A5070', 'k3f9')).toBe('tandemesh-sm-a5070-k3f9')
   expect(nodeHostname('iphone', '0a1b')).toBe('tandemesh-iphone-0a1b')

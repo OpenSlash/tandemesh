@@ -30,18 +30,24 @@ export function BadgesProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const client = new TandemeshClient(host, token)
     let cancelled = false
+    const read = async (from: TandemeshClient) => {
+      const [result, attention] = await Promise.all([from.notifications(workspace.id, true), from.attention()])
+      if (cancelled) return
+      setUnread(result.notifications.length)
+      setNeedsYou(attention.items.length)
+    }
     const load = async () => {
       try {
-        const [result, attention] = await Promise.all([client.notifications(workspace.id, true), client.attention()])
-        if (cancelled) return
-        report(true)
-        setUnread(result.notifications.length)
-        setNeedsYou(attention.items.length)
+        await read(client)
+        if (!cancelled) report(true)
       } catch (error) {
         // Other failures are left to the screens; only a lost connection is everyone's concern.
         if (!cancelled && isNetworkError(error)) report(false)
       }
     }
+    void read(client.saved).catch(() => {
+      // Nothing kept: the counts come with the plane's answer.
+    })
     void load()
     const timer = setInterval(() => void load(), POLL_MS)
     return () => {

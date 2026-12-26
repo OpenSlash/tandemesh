@@ -76,6 +76,17 @@ when the content was last updated. You can keep reading and moving between pages
 buttons that ask the plane for something, such as approving or sending, rest until it answers. The
 app retries every 5 seconds. Tap the strip to retry at once or to pick another address.
 
+### What the phone keeps
+
+The app keeps the last content it showed, so pages open at once and can be read while the plane is
+away, also right after the app starts. It covers the inbox, tasks, runs, agent chats,
+notifications, agents and machines, up to about 3 MB; the oldest goes first. Diffs, files,
+terminals and Direct chats are not kept. The plane stays the source: its next answer replaces what
+is shown, and nothing you do offline is stored to be sent later.
+
+The copy lives in the app's private storage and is deleted when you unpair, pair again or the
+pairing is no longer valid.
+
 If the phone cannot read its saved pairing when the app starts, the app shows **Cannot read the
 saved pairing**. The pairing is usually still there: choose **Retry** before you pair again.
 

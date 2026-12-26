@@ -49,6 +49,22 @@ export function RunDetailScreen() {
   const { offline, reconnects } = useConnectivity()
   const live = run ? !TERMINAL.includes(run.status) : false
 
+  // What the phone kept, until the plane answers.
+  useEffect(() => {
+    let cancelled = false
+    Promise.all([client.saved.run(id), client.saved.runTranscript(id)])
+      .then(([kept, transcript]) => {
+        if (cancelled) return
+        setRun((current) => current ?? kept)
+        setEntries((current) => (current.length ? current : transcript.items ?? []))
+        setLoading(false)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [client, id])
+
   useEffect(() => {
     let cancelled = false
     const load = async () => {

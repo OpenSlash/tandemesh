@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { AppState } from 'react-native'
+import { clearCache, loadCache } from './cache'
 import { clearSession, loadSession, saveSession, type MobileSession } from './session'
 import { resumeTailnet } from './tailnet'
 
@@ -24,7 +25,8 @@ export function useSavedSession() {
 
   const load = useCallback(() => {
     setUnreadable(false)
-    loadWithRetries().then(setSession, () => setUnreadable(true))
+    // Read before the pages, which draw from it.
+    loadCache().then(loadWithRetries).then(setSession, () => setUnreadable(true))
   }, [])
 
   useEffect(() => {
@@ -44,6 +46,7 @@ export function useSavedSession() {
 
   const signOut = useCallback(() => {
     void clearSession()
+    void clearCache()
     setUnreadable(false)
     setSession(null)
   }, [])
@@ -54,6 +57,8 @@ export function useSavedSession() {
   }, [])
 
   const pair = useCallback(async (next: MobileSession) => {
+    // The code may be another plane's.
+    await clearCache()
     await saveSession(next)
     setSession(next)
   }, [])

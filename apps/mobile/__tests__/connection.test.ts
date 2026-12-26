@@ -1,6 +1,9 @@
 import { connect } from '../src/lib/connection'
 import { TandemeshApiError } from '../src/lib/api'
 
+// Nothing is written to the phone here.
+jest.mock('../src/lib/cache', () => ({ cacheGeneration: () => 0, isKept: () => false }))
+
 type Reply = { status: number; body?: unknown } | 'network' | 'hang'
 
 function mockFetch(replies: Record<string, Reply>) {

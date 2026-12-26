@@ -26,7 +26,15 @@ function useLoad<T>(load: (client: TandemeshClient) => Promise<T>) {
   const [error, setError] = useState('')
   useEffect(() => {
     let cancelled = false
-    load(new TandemeshClient(host, token))
+    const client = new TandemeshClient(host, token)
+    load(client.saved)
+      .then((kept) => {
+        if (!cancelled) setValue((current) => current ?? kept)
+      })
+      .catch(() => {
+        // Nothing kept: the plane's answer comes first.
+      })
+    load(client)
       .then((next) => {
         if (!cancelled) setValue(next)
       })
@@ -49,7 +57,7 @@ export function MachineList() {
   const statusLabel = useStatusLabel()
   const { value: machines, error } = useLoad<Machine[]>(loadMachines)
 
-  if (error) return <Text className="p-4 text-err text-sm">{error}</Text>
+  if (error && !machines) return <Text className="p-4 text-err text-sm">{error}</Text>
   if (!machines) return <ActivityIndicator className="mt-8" color={colors.muted} />
   if (machines.length === 0) return <Text className="p-4 text-muted text-base">{t('settings.noMachines')}</Text>
   const now = Date.now()

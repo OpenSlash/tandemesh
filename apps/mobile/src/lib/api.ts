@@ -1,3 +1,4 @@
+import { cacheGeneration, isKept, recall, remember } from './cache'
 import { routed } from './tailnet'
 
 export interface MobileDevice {
@@ -514,17 +515,29 @@ export interface FolderChanges {
   patch?: { path: string; staged: string; unstaged: string; truncated: boolean }
 }
 
+export const WORKSPACES_PATH = '/api/v1/workspaces'
+
 export class TandemeshClient {
   constructor(
     private readonly baseUrl: string,
     private readonly token: string,
   ) {}
 
-  private async request<T>(path: string, init?: RequestInit, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<T> {
+  protected async request<T>(path: string, init?: RequestInit, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<T> {
     const headers = new Headers(init?.headers)
     headers.set('Authorization', `Bearer ${this.token}`)
+    const asked = cacheGeneration()
     const response = await fetchWithTimeout(`${normalizeBaseUrl(this.baseUrl)}${path}`, { ...init, headers }, timeoutMs)
-    return readJson<T>(response)
+    if (init || response.status !== 200 || !isKept(path)) return readJson<T>(response)
+    const text = await response.text()
+    const value = JSON.parse(text) as T
+    remember(path, text, asked)
+    return value
+  }
+
+  /** The same requests answered from what the phone kept; one it has nothing for fails. */
+  get saved(): TandemeshClient {
+    return new SavedClient(this.baseUrl, this.token)
   }
 
   /** An ACP Registry icon: a single-colour SVG drawn with currentColor. */
@@ -539,7 +552,7 @@ export class TandemeshClient {
   }
 
   workspaces(timeoutMs = DEFAULT_TIMEOUT_MS) {
-    return this.request<ListResponse<Workspace>>('/api/v1/workspaces', undefined, timeoutMs)
+    return this.request<ListResponse<Workspace>>(WORKSPACES_PATH, undefined, timeoutMs)
   }
 
   liveHosts() {
@@ -959,6 +972,14 @@ export class TandemeshClient {
     return this.request<{ notifications: { id: string; type: string; title: string; body?: string; readAt?: string }[]; nextCursor?: string }>(
       `/api/v1/notifications?workspaceId=${encodeURIComponent(workspaceId)}${unreadOnly ? '&unread=1&limit=100' : ''}`,
     )
+  }
+}
+
+class SavedClient extends TandemeshClient {
+  protected async request<T>(path: string, init?: RequestInit): Promise<T> {
+    const kept = init ? undefined : recall<T>(path)
+    if (!kept) throw new TandemeshApiError('Not kept on this phone.', 0, 'E_NOT_KEPT')
+    return kept.value
   }
 }
 
