@@ -3,10 +3,10 @@ import { TaskActivity, type ActivityOrder } from '../components/task-activity'
 import { TaskReview } from '../components/task-review'
 import { TaskCommentBox } from '../components/task-comment-box'
 import { TaskTypeIcon } from '../components/task-type-icon'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowDownUp, ArrowLeft, ExternalLink, Play, Trash2, Users } from 'lucide-react'
+import { ArrowDownUp, ArrowLeft, ChevronRight, ExternalLink, Play, Trash2, Users, X } from 'lucide-react'
 import { allPages, api, hasFeature } from '../lib/api'
 import { ExecutorSelect } from '../components/executor-select'
 import { AssigneePanel } from '../components/assignees'
@@ -19,6 +19,8 @@ import { Input } from '../components/ui/input'
 import { Dialog, DialogContent, DialogTrigger } from '../components/ui/dialog'
 import { PendingDecision } from '../components/task-execution-panel'
 import { Ago } from '../components/ago'
+import { Properties, Property, PropertyGroup } from '../components/properties'
+import { errorMessage } from '../lib/errors'
 import { TaskExecutionInline } from '../components/task-execution'
 import { Markdown } from '../components/markdown'
 import { TaskSessionsPanel } from '../components/task-sessions-panel'
@@ -49,7 +51,6 @@ function TaskDetail() {
   const [prompt, setPrompt] = useState('')
   const [role, setRole] = useState('implementer')
   const [noteBody, setNoteBody] = useState('')
-  const [depTarget, setDepTarget] = useState('')
   const [open, setOpen] = useState(false)
   const [teamOpen, setTeamOpen] = useState(false)
   const [activityTab, setActivityTab] = useState<'activity' | 'sessions'>('activity')
@@ -268,10 +269,7 @@ function TaskDetail() {
   })
   const addDependency = useMutation({
     mutationFn: (dependsOn: string) => api.addTaskDependency(id, dependsOn),
-    onSuccess: () => {
-      setDepTarget('')
-      invalidateRelations()
-    },
+    onSuccess: invalidateRelations,
   })
   const removeDependency = useMutation({
     mutationFn: (dependsOn: string) => api.removeTaskDependency(id, dependsOn),
@@ -321,6 +319,24 @@ function TaskDetail() {
     />
   ) : null
 
+  const otherTasks = (workspaceTasks?.items ?? []).filter((item) => item.id !== id)
+  const editsFields = can('fields.catalog') && can('fields.update')
+  const editsCustom = can('fields.metadata') && can('fields.update')
+  // In the properties, or under the title where those are below the page.
+  const statusSelect = task && (
+    <Select
+      size="sm"
+      ariaLabel={t('common.status')}
+      value={task.status}
+      onChange={(chosen) => setStatus.mutate(chosen)}
+    >
+      <option value="open">{t('status.open')}</option>
+      <option value="in_progress">{t('status.in_progress')}</option>
+      <option value="done">{t('status.done')}</option>
+      <option value="cancelled">{t('status.cancelled')}</option>
+    </Select>
+  )
+
   return (
     <div className="mx-auto max-w-[1180px] px-6 py-5 2xl:max-w-[1760px]">
       <Link to="/tasks" className="inline-flex items-center gap-1 text-sm text-muted hover:text-fg">
@@ -336,21 +352,12 @@ function TaskDetail() {
             <div className="min-w-0">
               <h1 className="truncate text-xl font-semibold tracking-tight">{task.title}</h1>
               <div className="mt-1 flex items-center gap-2 text-sm text-muted">
-                <TaskTypeIcon task={task} />
+                {task.workType === 'pull_request' && <TaskTypeIcon task={task} />}
                 <SourceName source={task.provider} />
                 <span>·</span>
                 <span className="font-mono" title={task.workId}>{shortWorkId(task.workId)}</span>
                 {task.execution && <TaskExecutionInline task={task} />}
-                <Select
-                  size="sm"
-                  value={task.status}
-                  onChange={(chosen) => setStatus.mutate(chosen)}
-                >
-                  <option value="open">{t('status.open')}</option>
-                  <option value="in_progress">{t('status.in_progress')}</option>
-                  <option value="done">{t('status.done')}</option>
-                  <option value="cancelled">{t('status.cancelled')}</option>
-                </Select>
+                <span className="xl:hidden">{statusSelect}</span>
                 {task.url && (
                   <a
                     href={task.url}
@@ -358,7 +365,7 @@ function TaskDetail() {
                     rel="noreferrer"
                     className="inline-flex items-center gap-1 text-accent2 hover:underline"
                   >
-                    {t('common.source')} <ExternalLink className="h-3 w-3" />
+                    {t('task.openOn', { source: sourceLabel(task.provider) })} <ExternalLink className="h-3 w-3" />
                   </a>
                 )}
               </div>
@@ -517,7 +524,7 @@ function TaskDetail() {
           <PendingDecision taskId={id} />
           <TaskReview task={task} runs={runs} />
 
-          <div className="mt-5 grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_280px] 2xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_300px]">
+          <div className="mt-5 grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_300px] 2xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_300px]">
             <div className="min-w-0 space-y-5 2xl:contents">
               <section className="min-w-0 space-y-4">
                 <h2 className="text-sm font-semibold text-fg/80">{t('task.zoneTask')}</h2>
@@ -674,62 +681,122 @@ function TaskDetail() {
               </section>
             </div>
 
-            <aside className="space-y-4">
-              <div className="rounded-lg border border-line bg-panel/40 p-3">
-                <h2 className="text-xs font-medium uppercase tracking-wider text-muted">{t('meta.assignee')}</h2>
-                <AssigneePanel className="mt-2" task={task} agents={agents} groups={groups} />
-              </div>
-              <div className="rounded-lg border border-line bg-panel/40 p-3">
-                <h2 className="text-xs font-medium uppercase tracking-wider text-muted">
-                  {t('task.teamNotes')}
-                </h2>
-                <p className="mt-1 text-xs text-dim">{t('task.teamNotesHint')}</p>
-                <div className="mt-2 max-h-80 space-y-2 overflow-y-auto">
-                  {(notes?.items ?? []).map((note) => (
-                    <div key={note.id} className="rounded border border-line2/60 px-2 py-1.5">
-                      <div className="flex gap-2 text-xs text-muted">
-                        <span>{note.author}</span>
-                        <Ago at={note.createdAt} />
-                      </div>
-                      <Markdown className="mt-0.5 text-sm">{note.body}</Markdown>
-                    </div>
-                  ))}
-                  {(notes?.items ?? []).length === 0 && (
-                    <p className="text-sm text-muted">{t('task.noNotes')}</p>
-                  )}
-                </div>
-                <form
-                  className="mt-2 flex gap-2"
-                  onSubmit={(e) => {
-                    e.preventDefault()
-                    if (noteBody.trim()) addNote.mutate()
-                  }}
-                >
-                  <Input
-                    value={noteBody}
-                    onChange={(e) => setNoteBody(e.target.value)}
-                    placeholder={t('task.notePlaceholder')}
-                  />
-                  <Button type="submit" variant="ghost" disabled={!noteBody.trim() || addNote.isPending}>
-                    {t('common.add')}
-                  </Button>
-                </form>
-              </div>
-              {pipeline && (
-                <div className="rounded-lg border border-line bg-panel/40 p-3">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-medium uppercase tracking-wider text-muted">{t('task.pipeline')}</span>
-                    <Badge className="text-fg">{pipeline.status || '—'}</Badge>
-                    {pipeline.ref && <span className="font-mono text-xs text-muted">{pipeline.ref}</span>}
-                    {pipeline.url && (
-                      <a href={pipeline.url} target="_blank" rel="noreferrer" className="ml-auto text-muted hover:text-fg">
-                        <ExternalLink className="h-3.5 w-3.5" />
-                      </a>
-                    )}
+            <Properties>
+              <PropertyGroup>
+                <Property label={t('common.status')} className="hidden xl:flex">{statusSelect}</Property>
+                <Property label={t('meta.assignee')}>
+                  <AssigneePanel className="w-full pt-1" task={task} agents={agents} groups={groups} />
+                </Property>
+                {task.labels.length > 0 && (
+                  <Property label={t('common.labels')}>
+                    {task.labels.map((label) => <Badge key={label} variant="accent">{label}</Badge>)}
+                  </Property>
+                )}
+                {editsFields && fieldSchema.map((field) => {
+                  const label = t(field.labelKey)
+                  const options = fieldOptions?.options[field.key] ?? []
+                  const value = fieldDrafts[field.key] ?? ''
+                  const values = splitValues(value)
+                  const onChange = (next: string) => setFieldDrafts((prev) => ({ ...prev, [field.key]: next }))
+                  return (
+                    <Property key={field.key} label={label}>
+                      {options.length === 0 ? (
+                        <Input className="h-7" aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} />
+                      ) : field.multi ? (
+                        <>
+                          {values.map((entry) => (
+                            <Badge key={entry} className="text-fg">
+                              {entry}
+                              <button type="button" aria-label={`${t('common.remove')} ${entry}`} className="hover:text-err" onClick={() => onChange(values.filter((item) => item !== entry).join(', '))}>×</button>
+                            </Badge>
+                          ))}
+                          <Select
+                            size="sm"
+                            ariaLabel={label}
+                            value=""
+                            onChange={(chosen) => {
+                              if (!chosen || values.includes(chosen)) return
+                              onChange([...values, chosen].join(', '))
+                            }}
+                          >
+                            <option value="">{t('common.add')}</option>
+                            {options.map((option) => <option key={option} value={option}>{option}</option>)}
+                          </Select>
+                        </>
+                      ) : (
+                        <Select size="sm" ariaLabel={label} value={value} onChange={onChange}>
+                          <option value="">{t('common.none')}</option>
+                          {[...new Set([...(value ? [value] : []), ...options])].map((option) => <option key={option} value={option}>{option}</option>)}
+                        </Select>
+                      )}
+                    </Property>
+                  )
+                })}
+                {editsFields && hasFieldChanges && (
+                  <div className="flex justify-end">
+                    <Button size="sm" disabled={updateTaskFields.isPending} onClick={() => updateTaskFields.mutate()}>{t('task.updateFields')}</Button>
                   </div>
-                  {pipeline.sha && <p className="mt-1 font-mono text-xs text-muted">{pipeline.sha.slice(0, 8)}</p>}
+                )}
+                {can('fields.catalog') && Object.entries(task.fields ?? {}).map(([key, values]) => {
+                  const field = fieldSchema.find((one) => one.key === key)
+                  // Those that can be edited show above.
+                  if (values.length === 0 || (field ? editsFields : editsCustom)) return null
+                  return <Property key={key} label={field ? t(field.labelKey) : key}>{values.map((value) => <Badge key={value}>{value}</Badge>)}</Property>
+                })}
+                {editsCustom && Object.keys(customDrafts).length > 0 && (
+                  <>
+                    {Object.entries(customDrafts).map(([name, value]) => {
+                      const meta = fieldMetadata?.fields[name]
+                      return (
+                        <Property key={name} label={name}>
+                          {meta?.allowed && meta.allowed.length > 0 ? (
+                            <Select size="sm" ariaLabel={name} value={value} onChange={(chosen) => setCustomDrafts((prev) => ({ ...prev, [name]: chosen }))}>
+                              <option value="">—</option>
+                              {meta.allowed.map((option) => <option key={option} value={option}>{option}</option>)}
+                            </Select>
+                          ) : (
+                            <Input
+                              className="h-7"
+                              aria-label={name}
+                              type={meta?.type === 'number' ? 'number' : 'text'}
+                              value={value}
+                              onChange={(e) => setCustomDrafts((prev) => ({ ...prev, [name]: e.target.value }))}
+                            />
+                          )}
+                        </Property>
+                      )
+                    })}
+                    <div className="flex justify-end">
+                      <Button size="sm" variant="ghost" disabled={saveCustomFields.isPending} onClick={() => saveCustomFields.mutate()}>{t('task.updateCustomFields')}</Button>
+                    </div>
+                  </>
+                )}
+                {ITERATIONS && (
+                  <Property label={t('meta.iteration')}>
+                    <Select size="sm" ariaLabel={t('meta.iteration')} value={task.iterationId ?? ''} onChange={(chosen) => setIteration.mutate(chosen)}>
+                      <option value="">{t('common.none')}</option>
+                      {iterations.map((it) => <option key={it.id} value={it.id}>{it.name}</option>)}
+                    </Select>
+                  </Property>
+                )}
+              </PropertyGroup>
+
+              {pipeline && (
+                <PropertyGroup
+                  title={t('task.pipeline')}
+                  action={pipeline.url && (
+                    <a href={pipeline.url} target="_blank" rel="noreferrer" aria-label={t('meta.openLink')} className="text-muted hover:text-fg">
+                      <ExternalLink className="h-3.5 w-3.5" />
+                    </a>
+                  )}
+                >
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
+                    <Badge className="text-fg">{pipeline.status || '—'}</Badge>
+                    {pipeline.ref && <span className="font-mono">{pipeline.ref}</span>}
+                    {pipeline.sha && <span className="font-mono">{pipeline.sha.slice(0, 8)}</span>}
+                  </div>
                   {pipelineFollowups.length > 0 && (
-                    <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted">
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
                       <span>{t('task.pipelineRepairs', { count: pipelineFollowups.length })}</span>
                       {pipelineFollowups.slice(0, 3).map((item, index) => {
                         const runId = typeof item.payload?.runId === 'string' ? item.payload.runId : ''
@@ -741,346 +808,127 @@ function TaskDetail() {
                       })}
                     </div>
                   )}
-                </div>
+                </PropertyGroup>
               )}
-              <div className="rounded-lg border border-line bg-panel/40 p-3">
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-xs font-medium uppercase tracking-wider text-muted">
-                    {t('common.source')}
-                  </h2>
-                  {task.url && !isLocalTask && (
-                    <a
-                      href={task.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1 text-xs text-accent2 hover:underline"
-                    >
-                      {t('task.openOn', { source: sourceLabel(task.provider) })} <ExternalLink className="h-3 w-3" />
-                    </a>
-                  )}
-                </div>
-                <dl className="mt-2 space-y-2 text-sm">
-                  <Meta label={t('meta.provider')} value={<SourceName source={task.provider} />} />
-                  <Meta
-                    label={t('meta.project')}
-                    value={
-                      <span title={sourceProjectName === task.instance ? task.instance : `${sourceProjectName} · ${task.instance}`}>
-                        {sourceProjectName || '—'}
-                      </span>
-                    }
-                  />
-                  <Meta label={t('meta.type')} value={task.workType} />
-                  <Meta label={t('meta.id')} value={task.workId} mono />
-                  {!isLocalTask && <Meta label={t('meta.author')} value={task.author || '—'} />}
-                  {can('fields.catalog') && can('fields.update') && fieldSchema.length > 0 && (
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {fieldSchema.map((field) => {
-                        const label = t(field.labelKey)
-                        const options = fieldOptions?.options[field.key] ?? []
-                        const value = fieldDrafts[field.key] ?? ''
-                        const values = splitValues(value)
-                        const onChange = (next: string) => setFieldDrafts((prev) => ({ ...prev, [field.key]: next }))
-                        if (field.multi) {
-                          return (
-                            <div key={field.key} className="flex flex-wrap items-center gap-1">
-                              {options.length > 0 ? (
-                                <>
-                                  {values.map((entry) => (
-                                    <Badge key={entry} className="text-fg">
-                                      {entry}
-                                      <button type="button" aria-label={`${t('common.remove')} ${entry}`} className="hover:text-err" onClick={() => onChange(values.filter((item) => item !== entry).join(', '))}>×</button>
-                                    </Badge>
-                                  ))}
-                                  <Select
-                                    size="sm"
-                                    ariaLabel={label}
-                                    value=""
-                                    onChange={(chosen) => {
-                                      if (!chosen || values.includes(chosen)) return
-                                      onChange([...values, chosen].join(', '))
-                                    }}
-                                  >
-                                    <option value="">{t('common.add')} {label}</option>
-                                    {options.map((option) => <option key={option} value={option}>{option}</option>)}
-                                  </Select>
-                                </>
-                              ) : (
-                                <Input className="h-7 w-32" value={value} onChange={(e) => onChange(e.target.value)} placeholder={label} />
-                              )}
-                            </div>
-                          )
-                        }
-                        if (options.length > 0) {
-                          return (
-                            <Select key={field.key} size="sm" ariaLabel={label} value={value} onChange={onChange}>
-                              <option value="">{label}</option>
-                              {[...new Set([...(value ? [value] : []), ...options])].map((option) => <option key={option} value={option}>{option}</option>)}
-                            </Select>
-                          )
-                        }
-                        return <Input key={field.key} className="h-7 w-24" value={value} onChange={(e) => onChange(e.target.value)} placeholder={label} />
-                      })}
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        disabled={updateTaskFields.isPending || !hasFieldChanges}
-                        onClick={() => updateTaskFields.mutate()}
-                      >
-                        {t('task.updateFields')}
-                      </Button>
-                    </div>
-                  )}
-                  {can('fields.catalog') && (() => {
-                    const projected = Object.entries(task.fields ?? {}).flatMap(([key, values]) => values.map((value) => `${key}:${value}`))
-                    const items = projected.length > 0
-                      ? projected
-                      : task.labels.filter((label) => /^(priority|component|fixversion):/i.test(label))
-                    return items.length > 0 ? (
-                      <div className="flex flex-wrap gap-1.5">
-                        {items.map((label) => (
-                          <Badge key={label}>{label}</Badge>
-                        ))}
-                      </div>
-                    ) : null
-                  })()}
-                  {can('fields.metadata') && can('fields.update') && Object.keys(customDrafts).length > 0 && (
-                    <div className="space-y-1">
-                      {Object.entries(customDrafts).map(([name, value]) => {
-                        const meta = fieldMetadata?.fields[name]
-                        return (
-                          <label key={name} className="flex items-center gap-1.5 text-xs text-muted">
-                            <span className="w-24 truncate">{name}</span>
-                            {meta?.allowed && meta.allowed.length > 0 ? (
-                              <Select
-                                size="sm"
-                                className="flex-1 max-w-none"
-                                value={value}
-                                onChange={(chosen) => setCustomDrafts((prev) => ({ ...prev, [name]: chosen }))}
-                              >
-                                <option value="">—</option>
-                                {meta.allowed.map((option) => <option key={option} value={option}>{option}</option>)}
-                              </Select>
-                            ) : (
-                              <Input
-                                className="h-7 flex-1"
-                                type={meta?.type === 'number' ? 'number' : 'text'}
-                                value={value}
-                                onChange={(e) => setCustomDrafts((prev) => ({ ...prev, [name]: e.target.value }))}
-                              />
-                            )}
-                          </label>
-                        )
-                      })}
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        disabled={saveCustomFields.isPending}
-                        onClick={() => saveCustomFields.mutate()}
-                      >
-                        {t('task.updateCustomFields')}
-                      </Button>
-                    </div>
-                  )}
-                  {!isLocalTask && (
-                    <>
-                      <Meta
-                        label={t('meta.revision')}
-                        value={task.revision ? compactId(task.revision, 12) : '—'}
-                        mono
-                      />
-                      <Meta label={t('meta.synced')} value={formatDateTime(task.syncedAt)} />
-                    </>
-                  )}
-                </dl>
-              </div>
 
-              <div className="rounded-lg border border-line bg-panel/40 p-3">
-                <h2 className="text-xs font-medium uppercase tracking-wider text-muted">
-                  {t('task.info')}
-                </h2>
-                <dl className="mt-2 space-y-2 text-sm">
-                  {workspaceName && (
-                    <Meta
-                      label={t('nav.workspace')}
-                      value={<span title={task.workspaceId}>{workspaceName}</span>}
-                    />
-                  )}
-                  <Meta
-                    label={t('meta.runs')}
-                    value={t('tasks.runsSummary', {
-                      succeeded: task.succeededRuns,
-                      active: task.activeRuns,
-                      failed: task.failedRuns,
-                    })}
-                  />
-                  <Meta label="Tokens" value={runs.reduce((sum, run) => sum + (run.inputTokens ?? 0) + (run.outputTokens ?? 0), 0).toLocaleString()} />
-                  {ITERATIONS && (
-                  <div className="flex items-center justify-between gap-3">
-                    <dt className="text-muted">{t('meta.iteration')}</dt>
-                    <dd>
-                      <Select
-                        size="sm"
-                        className="max-w-[140px]"
-                        value={task.iterationId ?? ''}
-                        onChange={(chosen) => setIteration.mutate(chosen)}
-                      >
-                        <option value="">{t('common.none')}</option>
-                        {iterations.map((it) => (
-                          <option key={it.id} value={it.id}>
-                            {it.name}
-                          </option>
-                        ))}
-                      </Select>
-                    </dd>
-                  </div>
-                  )}
-                </dl>
-              </div>
-
-              <div className="rounded-lg border border-line bg-panel/40 p-3">
-                <h2 className="text-xs font-medium uppercase tracking-wider text-muted">
-                  {t('task.relations')}
-                </h2>
-                <div className="mt-2 space-y-2 text-sm">
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="text-muted">{t('task.parent')}</span>
-                    <Select
-                      size="sm"
-                      className="max-w-[220px]"
-                      value={task.parentId ?? ''}
-                      onChange={(chosen) => setParent.mutate(chosen)}
-                    >
-                      <option value="">{t('common.none')}</option>
-                      {(workspaceTasks?.items ?? [])
-                        .filter((item) => item.id !== task.id)
-                        .map((item) => (
-                          <option key={item.id} value={item.id}>
-                            {item.title}
-                          </option>
-                        ))}
-                    </Select>
-                  </div>
-
-                  <div>
-                    <p className="text-xs text-muted">{t('task.subtasks')}</p>
+              <PropertyGroup title={t('task.relations')}>
+                <Property label={t('task.parent')}>
+                  <Select size="sm" ariaLabel={t('task.parent')} value={task.parentId ?? ''} onChange={(chosen) => setParent.mutate(chosen)}>
+                    <option value="">{t('common.none')}</option>
+                    {otherTasks.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
+                  </Select>
+                </Property>
+                {(children?.items ?? []).length > 0 && (
+                  <Property label={t('task.subtasks')}>
                     {(children?.items ?? []).map((child) => (
-                      <Link
-                        key={child.id}
-                        to={`/tasks/${child.id}`}
-                        className="mt-1 block truncate text-sm text-accent2 hover:underline"
-                      >
+                      <Link key={child.id} to={`/tasks/${child.id}`} title={child.title} className="block w-full truncate text-accent2 hover:underline">
                         {child.title}
                       </Link>
                     ))}
-                    {(children?.items ?? []).length === 0 && (
-                      <p className="text-xs text-dim">{t('common.none')}</p>
-                    )}
-                  </div>
-
-                  <div>
-                    <p className="text-xs text-muted">{t('task.dependsOn')}</p>
-                    {(dependencies?.items ?? []).map((dep) => (
-                      <div key={dep.id} className="mt-1 flex items-center justify-between gap-2">
-                        <Link
-                          to={`/tasks/${dep.id}`}
-                          className="min-w-0 flex-1 truncate text-sm text-accent2 hover:underline"
-                        >
-                          {dep.title}
-                        </Link>
-                        <Button
-                          size="xs"
-                          variant="ghost"
-                          className="hover:text-err"
-                          onClick={() => removeDependency.mutate(dep.id)}
-                        >
-                          {t('common.remove')}
-                        </Button>
-                      </div>
-                    ))}
-                    <div className="mt-1.5 flex gap-2">
-                      <Select
-                        size="sm"
-                        className="min-w-0 flex-1 max-w-none"
-                        value={depTarget}
-                        onChange={setDepTarget}
-                      >
-                        <option value="">{t('task.addDependency')}</option>
-                        {(workspaceTasks?.items ?? [])
-                          .filter((item) => item.id !== task.id)
-                          .map((item) => (
-                            <option key={item.id} value={item.id}>
-                              {item.title}
-                            </option>
-                          ))}
-                      </Select>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        disabled={!depTarget || addDependency.isPending}
-                        onClick={() => addDependency.mutate(depTarget)}
-                      >
-                        {t('common.add')}
+                  </Property>
+                )}
+                <Property label={t('task.dependsOn')}>
+                  {(dependencies?.items ?? []).map((dep) => (
+                    <div key={dep.id} className="flex w-full items-center gap-1">
+                      <Link to={`/tasks/${dep.id}`} title={dep.title} className="min-w-0 flex-1 truncate text-accent2 hover:underline">
+                        {dep.title}
+                      </Link>
+                      <Button size="icon-xs" variant="ghost" className="hover:text-err" title={t('common.remove')} aria-label={`${t('common.remove')} ${dep.title}`} onClick={() => removeDependency.mutate(dep.id)}>
+                        <X className="h-3 w-3" />
                       </Button>
                     </div>
-                  </div>
-                </div>
-              </div>
+                  ))}
+                  <Select size="sm" ariaLabel={t('task.dependsOn')} value="" disabled={addDependency.isPending} onChange={(chosen) => chosen && addDependency.mutate(chosen)}>
+                    <option value="">{t('task.addDependency')}</option>
+                    {otherTasks
+                      .filter((item) => !dependencies?.items.some((dep) => dep.id === item.id))
+                      .map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
+                  </Select>
+                  {addDependency.error && <p role="alert" className="w-full text-xs text-err">{errorMessage(addDependency.error)}</p>}
+                </Property>
+              </PropertyGroup>
 
-              <div className="rounded-lg border border-line bg-panel/40 p-3">
-                <h2 className="text-xs font-medium uppercase tracking-wider text-muted">
-                  {t('task.attachments')} <span className="text-dim">{taskAttachments?.items.length ?? 0}</span>
-                </h2>
-                <div className="mt-2 space-y-2">
+              {(taskAttachments?.items ?? []).length > 0 && (
+                <PropertyGroup title={<>{t('task.attachments')} <span className="text-dim">{taskAttachments?.items.length}</span></>}>
                   {(taskAttachments?.items ?? []).map((attachment) => (
                     <a
                       key={attachment.id}
                       href={`/api/v1/tasks/${id}/attachments/${attachment.id}/content`}
                       target="_blank"
                       rel="noreferrer"
-                      className="flex items-center gap-2 rounded border border-line2/60 px-2 py-1.5 hover:text-fg"
+                      className="flex items-center gap-2 hover:text-accent2"
                     >
-                      <span className="min-w-0 flex-1 truncate text-sm">{attachment.name}</span>
+                      <span className="min-w-0 flex-1 truncate">{attachment.name}</span>
                       <span className="text-xs text-muted">{attachment.author}</span>
                       <ExternalLink className="h-3 w-3 text-muted" />
                     </a>
                   ))}
-                  {(taskAttachments?.items ?? []).length === 0 && (
-                    <p className="text-sm text-muted">{t('task.noAttachments')}</p>
-                  )}
-                </div>
-              </div>
+                </PropertyGroup>
+              )}
 
-              <div className="rounded-lg border border-line bg-panel/40 p-3">
-                <h2 className="text-xs font-medium uppercase tracking-wider text-muted">
-                  {t('common.labels')}
-                </h2>
-                <div className="mt-2 flex flex-wrap gap-1">
-                  {(task.labels ?? []).length === 0 && (
-                    <span className="text-sm text-muted">{t('common.none')}</span>
+              <PropertyGroup title={t('task.teamNotes')}>
+                <p className="text-xs text-dim">{t('task.teamNotesHint')}</p>
+                {(notes?.items ?? []).length > 0 && (
+                  <div className="max-h-80 space-y-2 overflow-y-auto">
+                    {(notes?.items ?? []).map((note) => (
+                      <div key={note.id} className="border-l-2 border-line2 pl-2">
+                        <div className="flex gap-2 text-xs text-muted">
+                          <span>{note.author}</span>
+                          <Ago at={note.createdAt} />
+                        </div>
+                        <Markdown className="mt-0.5 text-sm">{note.body}</Markdown>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <form
+                  className="flex gap-2"
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    if (noteBody.trim()) addNote.mutate()
+                  }}
+                >
+                  <Input className="h-7" value={noteBody} onChange={(e) => setNoteBody(e.target.value)} placeholder={t('task.notePlaceholder')} />
+                  <Button type="submit" size="sm" variant="ghost" disabled={!noteBody.trim() || addNote.isPending}>
+                    {t('common.add')}
+                  </Button>
+                </form>
+              </PropertyGroup>
+
+              <details className="group px-3 py-3">
+                <summary className="flex cursor-pointer list-none items-center gap-1 text-xs font-medium text-muted hover:text-fg [&::-webkit-details-marker]:hidden">
+                  <ChevronRight className="h-3 w-3 transition-transform group-open:rotate-90" />
+                  {t('task.info')}
+                </summary>
+                <div className="mt-2">
+                  <Property label={t('meta.provider')}><SourceName source={task.provider} /></Property>
+                  {sourceProjectName && (
+                    <Property label={t('meta.project')}>
+                      <span title={sourceProjectName === task.instance ? task.instance : `${sourceProjectName} · ${task.instance}`}>{sourceProjectName}</span>
+                    </Property>
                   )}
-                  {(task.labels ?? []).map((label) => (
-                    <span
-                      key={label}
-                      className={cn('rounded px-1.5 py-0.5 text-xs', 'bg-accent2/10 text-accent2')}
-                    >
-                      {label}
-                    </span>
-                  ))}
+                  {workspaceName && <Property label={t('nav.workspace')}><span title={task.workspaceId}>{workspaceName}</span></Property>}
+                  <Property label={t('meta.type')}>{task.workType}</Property>
+                  <Property label={t('meta.id')} mono><span className="break-all">{task.workId}</span></Property>
+                  {!isLocalTask && (
+                    <>
+                      <Property label={t('meta.author')}>{task.author || '—'}</Property>
+                      <Property label={t('meta.revision')} mono>{task.revision ? compactId(task.revision, 12) : '—'}</Property>
+                      <Property label={t('meta.synced')}>{formatDateTime(task.syncedAt)}</Property>
+                    </>
+                  )}
+                  <Property label={t('meta.runs')}>
+                    {t('tasks.runsSummary', { succeeded: task.succeededRuns, active: task.activeRuns, failed: task.failedRuns })}
+                  </Property>
+                  <Property label="Tokens">
+                    {runs.reduce((sum, run) => sum + (run.inputTokens ?? 0) + (run.outputTokens ?? 0), 0).toLocaleString()}
+                  </Property>
                 </div>
-              </div>
-            </aside>
+              </details>
+            </Properties>
           </div>
         </>
       )}
-    </div>
-  )
-}
-
-function Meta({ label, value, mono }: { label: string; value: ReactNode; mono?: boolean }) {
-  return (
-    <div className="flex justify-between gap-3">
-      <dt className="text-muted">{label}</dt>
-      <dd className={cn('truncate text-right text-fg/90', mono && 'font-mono text-xs')}>{value}</dd>
     </div>
   )
 }

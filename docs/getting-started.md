@@ -106,6 +106,11 @@ On a task's page, and in the side panel, **Assign…** changes either. **Me** ma
 responsible: on the platform, through your linked account, or here for a task you created. An
 agent or group replaces the one working on it.
 
+The column beside a task holds its properties: status, assignee, labels and the platform's fields,
+then its parent, subtasks and dependencies, attachments, and notes for the agent. **Task info** at
+the end folds open to its source, ids, runs and tokens. In a narrow window the column moves below
+the page, and the status sits under the title.
+
 A task you created can be deleted from its page, with its notes, comments, decisions and group
 runs; its runs stay in the history. A task synced from a tracker is closed there instead.
 

@@ -14,8 +14,9 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
     throw networkError(cause)
   }
   if (!resp.ok) throw apiErrorFrom(resp.status, await resp.text().catch(() => ''))
-  if (resp.status === 204) return undefined as T
-  return (await resp.json()) as T
+  // Some answers besides 204 have no body, such as 201 for a new dependency.
+  const body = await resp.text()
+  return (body ? JSON.parse(body) : undefined) as T
 }
 
 export type RunStatus =

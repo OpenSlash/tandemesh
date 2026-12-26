@@ -289,20 +289,11 @@ export function TaskDetailScreen() {
           </View>
         </Card>
 
-        <Card title={t('common.source')}>
+        <Card title={t('task.info')}>
           <Meta label={t('meta.provider')} value={sourceName(local ? 'local' : task.provider)} />
           {task.instanceName || task.instance ? <Meta label={t('meta.project')} value={task.instanceName || task.instance || ''} /> : null}
           {task.workType ? <Meta label={t('meta.type')} value={task.workType} /> : null}
           {task.workId ? <Meta label={t('meta.id')} value={task.workId} mono /> : null}
-          {task.url && !local ? (
-            <Pressable className="flex-row items-center gap-1" onPress={() => void Linking.openURL(task.url!)}>
-              <Text className="text-accent2 text-sm">{t('task.openOn', { source: sourceName(task.provider) })}</Text>
-              <Icon as={ExternalLink} size={12} className="text-accent2" />
-            </Pressable>
-          ) : null}
-        </Card>
-
-        <Card title={t('task.info')}>
           <Meta
             label={t('meta.runs')}
             value={t('tasks.runsSummary', { succeeded: task.succeededRuns ?? 0, active: task.activeRuns ?? 0, failed: task.failedRuns ?? 0 })}
