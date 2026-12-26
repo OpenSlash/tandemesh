@@ -1,11 +1,12 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ActivityIndicator, AppState, Pressable, ScrollView, View } from 'react-native'
 import { ChevronRight } from 'lucide-react-native'
-import type { Workspace } from '../lib/api'
+import { WORKSPACES_PATH, type Workspace } from '../lib/api'
+import { clearCache, recall } from '../lib/cache'
 import { connect, isUnauthorized, type Connected } from '../lib/connection'
 import { wakeTailnet } from '../lib/tailnet'
 import { userFacingError } from '../lib/errors'
-import { formatTime, useI18n } from '../lib/i18n'
+import { formatDate, formatTime, useI18n } from '../lib/i18n'
 import { OfflineContext, SessionContext } from '../lib/SessionContext'
 import { useTheme } from '../lib/theme'
 import { withHost, type MobileSession } from '../lib/session'
@@ -51,7 +52,7 @@ interface Props {
   children: ReactNode
 }
 
-// Nothing past pairing renders until the plane answers, and every failure leaves a way out:
+// Nothing past pairing renders until the plane answers or the phone kept what it said, and every failure leaves a way out:
 // retry, another address, or pairing again. Once it answered, the pages stay readable
 // however long the plane is away; only a pairing that is no longer valid ends them.
 export function ConnectionGate({ session, onSessionChange, onSignOut, children }: Props) {
@@ -115,6 +116,7 @@ export function ConnectionGate({ session, onSessionChange, onSignOut, children }
           if (refusals.current >= MAX_REFUSALS) {
             refusals.current = 0
             setOffline(false)
+            void clearCache()
             setPhase({ kind: 'failed', error })
           } else setOffline(true)
         }),
@@ -129,9 +131,21 @@ export function ConnectionGate({ session, onSessionChange, onSignOut, children }
     })
   }, [background])
 
+  // With what an earlier launch kept, the pages open at once and the plane is looked for
+  // behind them; terminals wait for its address.
   useEffect(() => {
-    start()
-  }, [start])
+    const kept = recall<{ items?: Workspace[] }>(WORKSPACES_PATH)
+    if (!kept?.value.items?.length) {
+      start()
+      return
+    }
+    lastContact.current = kept.at
+    setRoutePending(true)
+    setWorkspaces(kept.value.items)
+    setSelectedId(kept.value.items[0].id)
+    setPhase({ kind: 'ready' })
+    resume()
+  }, [start, resume])
 
   useEffect(() => {
     if (!offline) return
@@ -278,6 +292,12 @@ function NoWorkspaces({ onRetry, onSignOut }: { onRetry: () => void; onSignOut: 
   )
 }
 
+/** The time alone for today; what an earlier launch kept can be older. */
+function sinceText(since: number) {
+  const today = new Date(since).toDateString() === new Date().toDateString()
+  return today ? formatTime(since) : `${formatDate(since)} ${formatTime(since)}`
+}
+
 interface StripProps {
   since: number
   session: MobileSession
@@ -310,7 +330,7 @@ function OfflineStrip({ since, session, onRetry, onPick }: StripProps) {
         <View className="h-8 flex-row items-center justify-center gap-2 px-4">
           <ActivityIndicator size="small" color={colors.muted} style={{ transform: [{ scale: 0.7 }] }} />
           <Text className="shrink text-xs text-fg-soft" numberOfLines={1}>
-            {`${t('connect.reconnecting')} · ${t('connect.updatedAt', { time: formatTime(since) })}`}
+            {`${t('connect.reconnecting')} · ${t('connect.updatedAt', { time: sinceText(since) })}`}
           </Text>
           <Icon as={ChevronRight} size={13} className="text-muted" />
         </View>

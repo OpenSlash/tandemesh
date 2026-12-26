@@ -29,13 +29,13 @@ export function GroupScreen() {
   const [description, setDescription] = useState('')
   const id = params?.id ?? ''
 
-  const load = useCallback(async () => {
-    const detail = await client.group(id)
-    const agents = await client.agents(detail.group.workspaceId)
+  const load = useCallback(async (from: TandemeshClient) => {
+    const detail = await from.group(id)
+    const agents = await from.agents(detail.group.workspaceId)
     setDescription(detail.group.description)
     return (detail.members ?? []).map((member): Member => ({ ...member, agent: agents.items.find((agent) => agent.id === member.agentId) }))
-  }, [client, id])
-  const state = useList<Member>(load)
+  }, [id])
+  const state = useList<Member>(client, load)
 
   return (
     <View className="flex-1 bg-bg">

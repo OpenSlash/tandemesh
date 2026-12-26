@@ -73,8 +73,8 @@ export function TaskDetailScreen() {
 
   const { offline, reconnects } = useConnectivity()
 
-  const reloadTask = useCallback(async () => {
-    const detail = await client.task(id)
+  const reloadTask = useCallback(async (from = client) => {
+    const detail = await from.task(id)
     setTask(detail.task)
     setRuns(detail.runs ?? [])
     return detail.task
@@ -82,36 +82,38 @@ export function TaskDetailScreen() {
 
   useEffect(() => {
     let cancelled = false
-    const load = async () => {
-      try {
-        const current = await reloadTask()
-        if (cancelled) return
-        client.markTaskRead(id).catch(() => {})
-        // Everything beside the task itself is extra: a plane without one part still shows the rest.
-        const workspace = current.workspaceId ?? ''
-        const [prs, taskCommits, taskNotes, agentList, groupList, who] = await Promise.all([
-          client.taskPullRequests(id).catch(() => ({ items: [] as TaskPullRequest[] })),
-          client.taskCommits(id).catch(() => ({ items: [] as TaskCommit[] })),
-          client.taskNotes(id).catch(() => ({ items: [] as TaskNote[] })),
-          workspace ? client.agents(workspace).catch(() => ({ items: [] as Agent[] })) : { items: [] as Agent[] },
-          workspace ? client.groups(workspace).catch(() => ({ items: [] as Group[] })) : { items: [] as Group[] },
-          client.me().catch(() => ({ name: '', role: '' })),
-        ])
-        if (cancelled) return
-        setPullRequests(prs.items ?? [])
-        setCommits(taskCommits.items ?? [])
-        setNotes(taskNotes.items ?? [])
-        setAgents(agentList.items ?? [])
-        setGroups(groupList.items ?? [])
-        setMe(who.name)
-        setError('')
-      } catch (nextError) {
-        if (!cancelled) setError(userFacingError(nextError, t))
-      } finally {
-        if (!cancelled) setLoading(false)
-      }
+    const load = async (from: TandemeshClient) => {
+      const current = await reloadTask(from)
+      if (cancelled) return
+      if (from === client) client.markTaskRead(id).catch(() => {})
+      // Everything beside the task itself is extra: a plane without one part still shows the rest.
+      const workspace = current.workspaceId ?? ''
+      const [prs, taskCommits, taskNotes, agentList, groupList, who] = await Promise.all([
+        from.taskPullRequests(id).catch(() => ({ items: [] as TaskPullRequest[] })),
+        from.taskCommits(id).catch(() => ({ items: [] as TaskCommit[] })),
+        from.taskNotes(id).catch(() => ({ items: [] as TaskNote[] })),
+        workspace ? from.agents(workspace).catch(() => ({ items: [] as Agent[] })) : { items: [] as Agent[] },
+        workspace ? from.groups(workspace).catch(() => ({ items: [] as Group[] })) : { items: [] as Group[] },
+        from.me().catch(() => ({ name: '', role: '' })),
+      ])
+      if (cancelled) return
+      setPullRequests(prs.items ?? [])
+      setCommits(taskCommits.items ?? [])
+      setNotes(taskNotes.items ?? [])
+      setAgents(agentList.items ?? [])
+      setGroups(groupList.items ?? [])
+      setMe(who.name)
+      setError('')
+      setLoading(false)
     }
-    void load()
+    void load(client.saved).catch(() => {
+      // Nothing kept: the plane's answer comes first.
+    })
+    void load(client).catch((nextError) => {
+      if (cancelled) return
+      setError(userFacingError(nextError, t))
+      setLoading(false)
+    })
     void loadPreference(ORDER_KEY).then((saved) => {
       if (!cancelled && (saved === 'asc' || saved === 'desc')) setOrder(saved)
     })
@@ -209,7 +211,7 @@ export function TaskDetailScreen() {
           ) : null}
           <Button online variant="primary" size="sm" onPress={() => setStarting(true)}><Text>{t('task.startAgent')}</Text></Button>
         </View>
-        {error ? <Text className="text-err text-sm">{error}</Text> : null}
+        {error && !offline ? <Text className="text-err text-sm">{error}</Text> : null}
         <TaskReview task={task} runs={runs} onDone={() => {
           changed()
           // Opened from the list of what waits, a review leads back to the next one.

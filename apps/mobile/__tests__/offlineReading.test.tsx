@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { ConnectionGate, useConnection } from '../src/components/ConnectionGate'
 import { Button } from '../src/components/ui/button'
-import { TandemeshApiError } from '../src/lib/api'
+import { TandemeshApiError, WORKSPACES_PATH } from '../src/lib/api'
+import { cacheGeneration, clearCache, recall, remember } from '../src/lib/cache'
 import { connect } from '../src/lib/connection'
 import { useConnectivity } from '../src/lib/SessionContext'
 
@@ -12,8 +13,11 @@ jest.mock('../src/lib/connection', () => ({
 }))
 jest.mock('lucide-react-native', () => ({ ChevronRight: 'ChevronRight' }))
 jest.mock('../src/components/ui/icon', () => ({ Icon: 'Icon' }))
+jest.mock('@react-native-async-storage/async-storage', () => ({
+  default: { getAllKeys: async () => [], multiGet: async () => [], setItem: async () => undefined, multiRemove: async () => undefined },
+}))
 jest.mock('../src/lib/tailnet', () => ({ wakeTailnet: async () => undefined }))
-jest.mock('../src/lib/i18n', () => ({ useI18n: () => ({ t: (key: string) => key }), formatTime: () => '10:32' }))
+jest.mock('../src/lib/i18n', () => ({ useI18n: () => ({ t: (key: string) => key }), formatTime: () => '10:32', formatDate: () => 'Dec 25' }))
 jest.mock('../src/lib/theme', () => ({ useTheme: () => ({ colors: {} }) }))
 jest.mock('../src/components/Screen', () => ({ Screen: 'Screen', BelowTop: 'BelowTop', useTopInset: () => 0 }))
 jest.mock('../src/components/ui/dialog', () => ({}))
@@ -48,10 +52,13 @@ beforeEach(async () => {
   jest.useFakeTimers()
   mounted.mockClear()
   jest.mocked(connect).mockReset().mockResolvedValue(answer)
-  await act(async () => {
+  await launch()
+})
+
+const launch = () =>
+  act(async () => {
     view = create(<ConnectionGate session={{ host, token: 't', hosts: [host] }} onSessionChange={jest.fn()} onSignOut={jest.fn()}><Page /></ConnectionGate>)
   })
-})
 
 afterEach(() => {
   act(() => view.unmount())
@@ -81,9 +88,22 @@ test('pages stay while the plane is away, with their actions resting', async () 
   expect(mounted).toHaveBeenCalledTimes(1)
 })
 
-test('a pairing refused twice ends the pages', async () => {
+test('a pairing refused twice ends the pages and empties what was kept', async () => {
+  remember(WORKSPACES_PATH, JSON.stringify({ items: answer.workspaces }), cacheGeneration())
   jest.mocked(connect).mockRejectedValue(new TandemeshApiError('removed', 401))
   await act(async () => report(false))
   await act(async () => { await jest.advanceTimersByTimeAsync(5000) })
   expect(JSON.stringify(view.toJSON())).toContain('connect.unauthorizedTitle')
+  expect(recall(WORKSPACES_PATH)).toBeUndefined()
+})
+
+test('pages open from what was kept when the plane is away at launch', async () => {
+  act(() => view.unmount())
+  mounted.mockClear()
+  remember(WORKSPACES_PATH, JSON.stringify({ items: answer.workspaces }), cacheGeneration())
+  jest.mocked(connect).mockRejectedValue(unreachable)
+  await launch()
+  expect(mounted).toHaveBeenCalledTimes(1)
+  expect(strip(view)).toBe(true)
+  await clearCache()
 })

@@ -131,11 +131,25 @@ export function SessionChat({
       setLoading(false)
       return
     }
+    let cancelled = false
+    Promise.all([client.saved.session(id), client.saved.sessionMessages(id)])
+      .then(([detail, kept]) => {
+        if (cancelled) return
+        setSession((current) => (current?.id === id ? current : detail.session))
+        setMessages((current) => (current.length ? current : kept.messages ?? []))
+        setLoading(false)
+      })
+      .catch(() => {
+        // Nothing kept: the plane's answer comes first.
+      })
     void refresh(id)
     // Faster while a run is under way, so its reply streams in.
     const timer = setInterval(() => void refresh(id), working ? 1500 : 5000)
-    return () => clearInterval(timer)
-  }, [id, refresh, reload, working])
+    return () => {
+      cancelled = true
+      clearInterval(timer)
+    }
+  }, [client, id, refresh, reload, working])
 
   // The session reporting the run sent from here, finished, takes over from the pending mark.
   useEffect(() => {

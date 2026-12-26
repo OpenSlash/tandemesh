@@ -23,8 +23,11 @@ import { isLocalTask, useSourceName } from './TaskSource'
 // Lists refresh on this beat while open, like the web's 30 s inbox refresh but tighter for runs.
 const POLL_MS = 15000
 
-/** Loads a list, refreshes it on a timer and on pull, and keeps the last good result. */
-export function useList<T>(load: () => Promise<T[]>) {
+/**
+ * Loads a list, refreshes it on a timer and on pull, and keeps the last good result. What
+ * the phone kept shows first, so `load` asks only the client it is given.
+ */
+export function useList<T>(client: TandemeshClient, load: (from: TandemeshClient) => Promise<T[]>) {
   const { t } = useI18n()
   const [items, setItems] = useState<T[]>([])
   const [error, setError] = useState('')
@@ -34,7 +37,7 @@ export function useList<T>(load: () => Promise<T[]>) {
 
   const reload = useCallback(async () => {
     try {
-      setItems(await load())
+      setItems(await load(client))
       setError('')
     } catch (nextError) {
       setError(userFacingError(nextError, t))
@@ -42,14 +45,29 @@ export function useList<T>(load: () => Promise<T[]>) {
       setLoading(false)
       setRefreshing(false)
     }
-  }, [load, t])
+  }, [client, load, t])
 
   useEffect(() => {
+    let cancelled = false
     setLoading(true)
+    // Another filter's rows must not stand in for this one's when nothing answers.
+    setItems([])
+    void load(client.saved)
+      .then((kept) => {
+        if (cancelled) return
+        setItems(kept)
+        setLoading(false)
+      })
+      .catch(() => {
+        // Nothing kept: the spinner stays until the plane answers.
+      })
     void reload()
     const timer = setInterval(() => void reload(), POLL_MS)
-    return () => clearInterval(timer)
-  }, [reload])
+    return () => {
+      cancelled = true
+      clearInterval(timer)
+    }
+  }, [client, load, reload])
 
   useEffect(() => {
     if (reconnects) void reload()
@@ -108,12 +126,12 @@ export function InboxList() {
   const [tab, setTab] = useState<InboxState>('inbox')
   const [counts, setCounts] = useState<Record<InboxState, number> | null>(null)
 
-  const load = useCallback(async () => {
-    const [result, summary] = await Promise.all([client.inbox(tab), client.inboxCounts()])
+  const load = useCallback(async (from: TandemeshClient) => {
+    const [result, summary] = await Promise.all([from.inbox(tab), from.inboxCounts()])
     setCounts(summary.counts)
     return result.items
-  }, [client, tab])
-  const state = useList<Task>(load)
+  }, [tab])
+  const state = useList<Task>(client, load)
 
   const move = async (task: Task, next: InboxState) => {
     state.setItems((current) => current.filter((item) => item.id !== task.id))
@@ -188,8 +206,8 @@ export function TaskList() {
   const [client] = useState(() => new TandemeshClient(host, token))
   const sourceName = useSourceName()
   const [filter, setFilter] = useState('')
-  const load = useCallback(async () => (await client.tasks(workspace.id, filter || undefined)).items, [client, workspace.id, filter])
-  const state = useList<Task>(load)
+  const load = useCallback(async (from: TandemeshClient) => (await from.tasks(workspace.id, filter || undefined)).items, [workspace.id, filter])
+  const state = useList<Task>(client, load)
 
   return (
     <View className="flex-1">
@@ -245,8 +263,8 @@ export function RunList() {
   const [client] = useState(() => new TandemeshClient(host, token))
   const { workspace } = useWorkspace()
   const [filter, setFilter] = useState<RunFilter>('')
-  const load = useCallback(async () => (await client.runs(workspace.id, filter)).items, [client, workspace.id, filter])
-  const state = useList<Run>(load)
+  const load = useCallback(async (from: TandemeshClient) => (await from.runs(workspace.id, filter)).items, [workspace.id, filter])
+  const state = useList<Run>(client, load)
 
   return (
     <View className="flex-1">
@@ -291,10 +309,10 @@ export function AgentSessionList({ agentId }: { agentId?: string }) {
   const { t } = useI18n()
   const router = useRouter()
   const [client] = useState(() => new TandemeshClient(host, token))
-  const load = useCallback(async () => {
-    return (await client.sessions(workspace.id, { agentId, excludeRole: ASSISTANT_ROLE })).sessions ?? []
-  }, [client, workspace.id, agentId])
-  const state = useList<AgentSession>(load)
+  const load = useCallback(async (from: TandemeshClient) => {
+    return (await from.sessions(workspace.id, { agentId, excludeRole: ASSISTANT_ROLE })).sessions ?? []
+  }, [workspace.id, agentId])
+  const state = useList<AgentSession>(client, load)
 
   return (
     <ListView
@@ -327,16 +345,16 @@ export function AgentList() {
   const router = useRouter()
   const [client] = useState(() => new TandemeshClient(host, token))
   const [machines, setMachines] = useState<Machine[]>([])
-  const load = useCallback(async () => {
+  const load = useCallback(async (from: TandemeshClient) => {
     const [result, machineResult] = await Promise.all([
-      client.agents(workspace.id),
-      client.machines().catch(() => ({ items: [] as Machine[] })),
+      from.agents(workspace.id),
+      from.machines().catch(() => ({ items: [] as Machine[] })),
     ])
     setMachines(machineResult.items)
     // The assistant has a tab of its own.
     return result.items.filter((agent) => agent.role !== ASSISTANT_ROLE)
-  }, [client, workspace.id])
-  const state = useList<Agent>(load)
+  }, [workspace.id])
+  const state = useList<Agent>(client, load)
 
   return (
     <ListView
@@ -366,8 +384,8 @@ export function GroupList() {
   const { t } = useI18n()
   const router = useRouter()
   const [client] = useState(() => new TandemeshClient(host, token))
-  const load = useCallback(async () => (await client.groups(workspace.id)).items ?? [], [client, workspace.id])
-  const state = useList<Group>(load)
+  const load = useCallback(async (from: TandemeshClient) => (await from.groups(workspace.id)).items ?? [], [workspace.id])
+  const state = useList<Group>(client, load)
   return (
     <ListView
       state={state}
@@ -397,8 +415,8 @@ export function AttentionList() {
   const { needsYou } = useBadges()
   const workspaceName = useWorkspaceName()
   const [client] = useState(() => new TandemeshClient(host, token))
-  const load = useCallback(async () => (await client.attention()).items ?? [], [client, needsYou]) // eslint-disable-line react-hooks/exhaustive-deps
-  const state = useList<AttentionItem>(load)
+  const load = useCallback(async (from: TandemeshClient) => (await from.attention()).items ?? [], [needsYou]) // eslint-disable-line react-hooks/exhaustive-deps
+  const state = useList<AttentionItem>(client, load)
   return <>
     <ListView
       state={state}

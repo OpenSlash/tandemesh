@@ -131,6 +131,14 @@ function ApprovalRequest({ approvalId, client }: { approvalId: string; client: T
 
   useEffect(() => {
     let cancelled = false
+    client.saved
+      .approval(approvalId)
+      .then((kept) => {
+        if (!cancelled) setApproval((current) => current ?? kept)
+      })
+      .catch(() => {
+        // Nothing kept: the plane's answer comes first.
+      })
     client
       .approval(approvalId)
       .then((result) => {
@@ -174,6 +182,14 @@ function QuestionForm({ questionId, sessionId, client, busy, onAnswer }: Questio
 
   useEffect(() => {
     let cancelled = false
+    client.saved
+      .sessionQuestions(sessionId)
+      .then((kept) => {
+        if (!cancelled) setQuestion((current) => current ?? kept.items.find((entry) => entry.id === questionId) ?? null)
+      })
+      .catch(() => {
+        // Nothing kept: the plane's answer comes first.
+      })
     client
       .sessionQuestions(sessionId)
       .then((result) => {

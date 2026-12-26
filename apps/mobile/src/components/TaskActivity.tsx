@@ -70,13 +70,15 @@ export function TaskActivity({ taskId, runs, provider, order, me, agentName, gro
 
   useEffect(() => {
     let cancelled = false
-    const load = () => {
-      client.taskActivity(taskId).then((r) => !cancelled && setItems(r.items ?? [])).catch(() => !cancelled && setItems((v) => v ?? []))
+    const read = (from: TandemeshClient) => {
+      from.taskActivity(taskId).then((r) => !cancelled && setItems(r.items ?? [])).catch(() => !cancelled && from === client && setItems((v) => v ?? []))
       if (provider) {
         // A platform that cannot list comments still leaves the rest of the story.
-        client.platformComments(taskId).then((r) => !cancelled && setPlatform(r.items ?? [])).catch(() => {})
+        from.platformComments(taskId).then((r) => !cancelled && setPlatform(r.items ?? [])).catch(() => {})
       }
     }
+    read(client.saved)
+    const load = () => read(client)
     load()
     const timer = setInterval(load, POLL_MS)
     return () => {
