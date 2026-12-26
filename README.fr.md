@@ -50,15 +50,14 @@ sur les machines que vous contrôlez.
 
 **Tandemesh = tandem + mesh**, deux mots qui partagent le *m* du milieu.
 
-- **Tandem**, c’est travailler ensemble. Sur un tandem, tout le monde pédale et le vélo va dans une seule direction :
-  les agents fournissent l’effort, les humains tiennent le guidon.
-- **Mesh**, « maillage » en anglais, c’est un réseau où tout est relié. Votre portable, votre poste de travail, votre
-  machine de build, les outils de votre équipe et les agents que vous choisissez en sont les nœuds, et le travail peut
-  atteindre chacun d’eux.
+- **Tandem** : reliés l’un derrière l’autre, et travaillant ensemble. Comme les cyclistes d’un tandem, humains et agents
+  sont attelés à la même tâche : l’un planifie, d’autres exécutent, un autre relit, et un humain décide.
+- **Mesh**, « maillage » en anglais : des nœuds reliés entre eux, où le travail est réparti au lieu d’être concentré en un
+  seul endroit. Votre portable, votre poste de travail et votre machine de build en sont les nœuds ; les agents tournent
+  sur chacun d’eux, au plus près de votre code.
 
-Ensemble, c’est un **réseau qui travaille en équipe**. Un maillage seul ne fait que relier ; un tandem seul n’a que
-quelques places. Tandemesh veut être les deux : beaucoup de machines et d’agents, qui tirent dans le même sens que les
-personnes pour qui ils travaillent.
+Ensemble : un **réseau collaboratif**, un maillage de machines et d’agents qui travaille comme une seule équipe. Le mesh les
+relie ; le tandem les fait travailler ensemble.
 
 ## Ce que vous pouvez faire
 

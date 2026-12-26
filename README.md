@@ -48,14 +48,13 @@ credentials stay on the machines you control.
 
 **Tandemesh = tandem + mesh**, two words sharing the *m* in the middle.
 
-- **Tandem** is working together. On a tandem bicycle everyone pedals and the bike goes one way: agents
-  do the legwork, people steer.
-- **Mesh** is a connected net. Your laptop, workstation and build box, the tools your team uses and the
-  agents you choose are its nodes, and work can reach any of them.
+- **Tandem**: linked one after another, and working together. Like the riders of a tandem bicycle, people
+  and agents are joined on the same job: one plans, others do the work, another reviews, a person decides.
+- **Mesh**: a net of connected nodes, with the work spread across it instead of kept in one place. Your
+  laptop, workstation and build box are its nodes; agents run on each of them, next to your code.
 
-Put together, it is a **network that works as a team**. A mesh alone only connects things; a tandem alone
-has just a few seats. Tandemesh is meant to be both: many machines and many agents, pulling in the same
-direction as the people they work for.
+Together: a **collaborative network**, a mesh of machines and agents that works as one team. The mesh
+connects them; the tandem gets them working together.
 
 ## What you can do with it
 

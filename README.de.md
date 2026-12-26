@@ -50,14 +50,13 @@ auf Maschinen, die du kontrollierst.
 
 **Tandemesh = Tandem + Mesh**, zwei Wörter, die sich das *m* in der Mitte teilen.
 
-- **Tandem** heißt zusammenarbeiten. Auf einem Tandem treten alle in die Pedale, und das Rad fährt in eine Richtung:
-  Agents leisten die Arbeit, Menschen lenken.
-- **Mesh** ist ein verbundenes Netz. Dein Laptop, deine Workstation und deine Build-Maschine, die Tools deines Teams und
-  die Agents deiner Wahl sind seine Knoten, und Arbeit kann jeden davon erreichen.
+- **Tandem**: hintereinander verbunden und gemeinsam am Werk. Wie die Fahrer eines Tandems hängen Menschen und Agents an
+  derselben Aufgabe: einer plant, andere arbeiten, ein weiterer prüft, und ein Mensch entscheidet.
+- **Mesh**: ein Netz verbundener Knoten, in dem sich die Arbeit verteilt, statt an einem Ort zu liegen. Dein Laptop, deine
+  Workstation und deine Build-Maschine sind die Knoten; Agents laufen auf jedem davon, direkt neben deinem Code.
 
-Zusammen ist es ein **Netz, das als Team arbeitet**. Ein Netz allein verbindet nur; ein Tandem allein hat nur wenige
-Plätze. Tandemesh soll beides sein: viele Maschinen und viele Agents, die in dieselbe Richtung ziehen wie die Menschen,
-für die sie arbeiten.
+Zusammen: ein **Netzwerk für Zusammenarbeit**, ein Mesh aus Maschinen und Agents, das als ein Team arbeitet. Das Mesh
+verbindet sie; das Tandem lässt sie zusammenarbeiten.
 
 ## Was du damit machen kannst
 
