@@ -321,6 +321,7 @@ function TaskDetail() {
 
   const otherTasks = (workspaceTasks?.items ?? []).filter((item) => item.id !== id)
   const editsFields = can('fields.catalog') && can('fields.update')
+  const editsCustom = can('fields.metadata') && can('fields.update')
   // In the properties, or under the title where those are below the page.
   const statusSelect = task && (
     <Select
@@ -739,10 +740,10 @@ function TaskDetail() {
                 {can('fields.catalog') && Object.entries(task.fields ?? {}).map(([key, values]) => {
                   const field = fieldSchema.find((one) => one.key === key)
                   // Those that can be edited show above.
-                  if (values.length === 0 || (editsFields && field)) return null
+                  if (values.length === 0 || (field ? editsFields : editsCustom)) return null
                   return <Property key={key} label={field ? t(field.labelKey) : key}>{values.map((value) => <Badge key={value}>{value}</Badge>)}</Property>
                 })}
-                {can('fields.metadata') && can('fields.update') && Object.keys(customDrafts).length > 0 && (
+                {editsCustom && Object.keys(customDrafts).length > 0 && (
                   <>
                     {Object.entries(customDrafts).map(([name, value]) => {
                       const meta = fieldMetadata?.fields[name]
