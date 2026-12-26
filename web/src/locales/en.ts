@@ -979,12 +979,10 @@ const en = {
   'task.teamNotes': 'Task notes',
   'task.teamNotesHint':
     "Local instructions appended to the next agent run's prompt. Not written to the source.",
-  'task.noNotes': 'No notes yet.',
   'task.notePlaceholder': 'Add an instruction for the agents',
   'task.pullRequests': 'Pull requests',
   'task.commits': 'Commits',
   'task.attachments': 'Attachments',
-  'task.noAttachments': 'No attachments.',
   'task.refreshCommits': 'Refresh commits',
   'task.noCommits': 'No linked commits.',
   'task.refreshPullRequests': 'Refresh PRs',
