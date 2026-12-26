@@ -859,9 +859,9 @@ export class TandemeshClient {
     )
   }
 
-  history(machineId: string) {
+  history(machineId: string, query: string) {
     return this.request<{ items: HistoryEntry[]; refreshing?: boolean }>(
-      `/api/v1/session-history?machineId=${encodeURIComponent(machineId)}`,
+      `/api/v1/session-history?machineId=${encodeURIComponent(machineId)}&query=${encodeURIComponent(query)}`,
     )
   }
 

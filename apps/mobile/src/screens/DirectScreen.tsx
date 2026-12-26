@@ -9,7 +9,7 @@ import { Icon } from '../components/ui/icon'
 import { SwipeList, SwipeRow } from '../components/SwipeRow'
 import { useSession } from '../lib/SessionContext'
 import { useWorkspace } from '../lib/WorkspaceContext'
-import { useI18n } from '../lib/i18n'
+import { formatDate, formatTime, useI18n } from '../lib/i18n'
 import { userFacingError } from '../lib/errors'
 import { useRouter } from '../lib/RouterContext'
 import { Button } from '../components/ui/button'
@@ -65,6 +65,8 @@ export function DirectScreen() {
   const [historyOpen, setHistoryOpen] = useState(false)
   const [historyItems, setHistoryItems] = useState<HistoryEntry[]>([])
   const [historyLoading, setHistoryLoading] = useState(false)
+  const [resumingId, setResumingId] = useState('')
+  const resuming = useRef(false)
   const [machineId, setMachineId] = useState('')
   const [runtimeId, setRuntimeId] = useState('')
   const [transport, setTransport] = useState<DirectTransport | 'auto'>('auto')
@@ -303,7 +305,7 @@ export function DirectScreen() {
     setHistoryItems([])
     const refresh = async (remaining: number) => {
       try {
-        const result = await client.history(machineId)
+        const result = await client.history(machineId, folderOf(cwd) ?? '')
         if (cancelled) return
         setHistoryItems(matchingHistory(result.items, machineId, cwd, runtimeId))
         if (result.refreshing && remaining > 0) {
@@ -324,6 +326,10 @@ export function DirectScreen() {
   }, [client, historyOpen, machineId, cwd, runtimeId, t])
 
   const resumeHistory = async (entry: HistoryEntry) => {
+    // Starting takes seconds, and every request starts a conversation of its own.
+    if (resuming.current) return
+    resuming.current = true
+    setResumingId(entry.id)
     try {
       const conversation = await startConversation({ runtimeId: entry.agent, cwd: entry.cwd, title: entry.title, backendSessionId: entry.id })
       setHistoryOpen(false)
@@ -333,7 +339,12 @@ export function DirectScreen() {
       setTimeout(() => setOpeningId(''), 600)
       await load()
     } catch (nextError) {
-      setError(userFacingError(nextError, t))
+      const message = userFacingError(nextError, t)
+      setError(message)
+      Alert.alert(t('live.startFailed'), message)
+    } finally {
+      resuming.current = false
+      setResumingId('')
     }
   }
 
@@ -557,7 +568,9 @@ export function DirectScreen() {
                   footer={<Button variant="ghost" onPress={() => setHistoryOpen(false)}><Text>{t('common.cancel')}</Text></Button>}>
                   {historyLoading ? <ActivityIndicator color={colors.muted} /> : null}
                   {historyItems.map((entry) => (
-                    <Option key={`${entry.agent}-${entry.id}`} label={entry.title} detail={`${entry.agent} · ${entry.cwd}`} onPress={() => void resumeHistory(entry)} />
+                    <Option key={`${entry.agent}-${entry.id}`} label={entry.title} detail={`${formatDate(entry.updatedAt)} ${formatTime(entry.updatedAt)}`}
+                      disabled={Boolean(resumingId)} trailing={resumingId === entry.id ? <ActivityIndicator color={colors.muted} /> : null}
+                      onPress={() => void resumeHistory(entry)} />
                   ))}
                   {!historyLoading && historyItems.length === 0 ? <Text className="text-muted text-xs px-4">{t('live.noHistory')}</Text> : null}
                 </Dialog>
