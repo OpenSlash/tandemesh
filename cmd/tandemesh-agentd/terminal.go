@@ -90,7 +90,7 @@ type terminalSize struct{ cols, rows int }
 
 // terminalLoop starts shells for terminals the plane opens on this
 // machine, and first resumes relaying the ones the host kept while agentd
-// was away.
+// was away. It returns once every relay has let go of its shell.
 func terminalLoop(ctx context.Context, c *http.Client, plane, machineID string, th *terminalHost, kept []ptyhost.Shell, log *slog.Logger) {
 	type relay struct {
 		lease terminalLease
@@ -99,6 +99,8 @@ func terminalLoop(ctx context.Context, c *http.Client, plane, machineID string, 
 	}
 	var mu sync.Mutex
 	active := map[string]*relay{}
+	var relays sync.WaitGroup
+	defer relays.Wait()
 	start := func(t terminalLease, resume bool, offset int64) {
 		mu.Lock()
 		defer mu.Unlock()
@@ -109,7 +111,7 @@ func terminalLoop(ctx context.Context, c *http.Client, plane, machineID string, 
 		rctx, stop := context.WithCancel(ctx)
 		r := &relay{lease: t, stop: stop, done: make(chan struct{})}
 		active[t.ID] = r
-		go func() {
+		relays.Go(func() {
 			defer func() {
 				stop()
 				close(r.done)
@@ -125,7 +127,7 @@ func terminalLoop(ctx context.Context, c *http.Client, plane, machineID string, 
 				<-before.done
 			}
 			runTerminal(rctx, c, plane, t, th, resume, offset, log)
-		}()
+		})
 	}
 	th.offsets.keepOnly(kept)
 	for _, sh := range kept {
@@ -322,7 +324,10 @@ func relayTerminalOutput(ctx context.Context, link *terminalLink, offsets *termi
 		}
 		at += int64(n)
 		offsets.set(id, at)
-		reportProgramStatus(ctx, link.c, link.plane, id, status.Feed(data), write, link.log)
+		// Sent output is not sent again, so its status goes along even when stopping.
+		settle, done := outlast(ctx, stopGrace)
+		reportProgramStatus(settle, link.c, link.plane, id, status.Feed(data), write, link.log)
+		done()
 		f.Data = f.Data[n:]
 	}
 	return nil
