@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../lib/api'
 import { useAgentName } from '../lib/agent-label'
@@ -6,10 +7,10 @@ import { AgentIcon, registryIdsByBackend } from './agent-icon'
 import { Picker } from './ui/select'
 
 /**
- * The icon of the runtime an agent works on. Nothing for an agent that was
- * deleted. A runtime's own name, such as "claude", gets that runtime's icon.
+ * The icon of the runtime an agent works on. Nothing, or the fallback, for an
+ * agent that was deleted. A runtime's own name, such as "claude", gets that runtime's icon.
  */
-export function AgentRuntimeIcon({ id, className }: { id?: string; className?: string }) {
+export function AgentRuntimeIcon({ id, className, fallback = null }: { id?: string; className?: string; fallback?: ReactNode }) {
   const { data: agents } = useQuery({ queryKey: ['agents', 'all'], queryFn: () => api.agents('all') })
   const { data: assistant } = useQuery({ queryKey: ['assistant'], queryFn: api.assistant })
   const { data: catalog } = useQuery({ queryKey: ['runtimes'], queryFn: api.runtimes })
@@ -17,7 +18,7 @@ export function AgentRuntimeIcon({ id, className }: { id?: string; className?: s
   const registryIds = registryIdsByBackend(catalog?.items ?? [], machines?.items ?? [])
   const agent = agents?.items.find((a) => a.id === id) ?? (assistant?.agent?.id === id ? assistant?.agent : undefined)
   const runtime = agent?.backend ?? (id && (registryIds.has(id) || catalog?.items.some((r) => r.id === id)) ? id : undefined)
-  if (!runtime) return null
+  if (!runtime) return fallback
   return <AgentIcon registryId={registryIds.get(runtime)} name={runtime} className={cn('h-[1.15em] w-[1.15em]', className)} />
 }
 

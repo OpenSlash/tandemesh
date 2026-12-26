@@ -7,9 +7,9 @@ const STATUS: Record<RunStatus, { labelKey: string; className: string; dot: stri
   queued: { labelKey: 'status.queued', className: 'text-muted', dot: 'bg-muted' },
   leased: { labelKey: 'status.leased', className: 'text-warn', dot: 'bg-warn' },
   preparing: { labelKey: 'status.preparing', className: 'text-warn', dot: 'bg-warn' },
-  running: { labelKey: 'status.running', className: 'text-accent2', dot: 'bg-accent2 animate-pulse' },
+  running: { labelKey: 'status.running', className: 'text-info', dot: 'bg-info animate-pulse' },
   waiting_approval: { labelKey: 'status.waiting_approval', className: 'text-warn', dot: 'bg-warn' },
-  finalizing: { labelKey: 'status.finalizing', className: 'text-accent2', dot: 'bg-accent2' },
+  finalizing: { labelKey: 'status.finalizing', className: 'text-info', dot: 'bg-info' },
   succeeded: { labelKey: 'status.succeeded', className: 'text-ok', dot: 'bg-ok' },
   failed: { labelKey: 'status.failed', className: 'text-err', dot: 'bg-err' },
   cancelled: { labelKey: 'status.cancelled', className: 'text-muted', dot: 'bg-muted' },
@@ -66,7 +66,7 @@ export function StatusDot({ status }: { status: RunStatus }) {
   return <span className={cn('h-1.5 w-1.5 rounded-full', s.dot)} />
 }
 
-const TASK_STATUS: Record<string, BadgeVariant> = { open: 'info', in_progress: 'warn', done: 'ok' }
+const TASK_STATUS: Record<string, BadgeVariant> = { in_progress: 'info', done: 'ok' }
 
 /** A task's status as a pill tinted by state; unknown platform states stay grey. */
 export function TaskStatusBadge({ status, className }: { status: string; className?: string }) {
@@ -80,5 +80,5 @@ export function TaskStatusBadge({ status, className }: { status: string; classNa
 
 /** The dot for a task status, for column headers. */
 export function taskStatusDot(status: string): string {
-  return { open: 'bg-info', in_progress: 'bg-warn', done: 'bg-ok' }[status] ?? 'bg-muted'
+  return { in_progress: 'bg-info', done: 'bg-ok' }[status] ?? 'bg-muted'
 }

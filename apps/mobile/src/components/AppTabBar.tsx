@@ -106,8 +106,8 @@ export function AppTabBarView({
             >
               <TabIcon name={item.icon} color={iconColor} />
               {item.badge ? (
-                // Monochrome like the web rail's count, not an alarm red.
-                <View className="absolute top-0.5 right-2 items-center justify-center rounded-lg px-[3px] min-w-[15px] h-[15px] bg-fg">
+                // Blue like the web rail's count, not an alarm red.
+                <View className="absolute top-0.5 right-2 items-center justify-center rounded-lg px-[3px] min-w-[15px] h-[15px] bg-accent">
                   <Text className="text-[8.5px] font-bold text-bg">{item.badge > 9 ? '9+' : item.badge}</Text>
                 </View>
               ) : null}

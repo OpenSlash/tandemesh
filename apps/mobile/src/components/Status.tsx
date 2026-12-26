@@ -26,15 +26,14 @@ const RUN_TONE: Record<string, Tone> = {
 }
 
 const TASK_TONE: Record<string, BadgeVariant> = {
-  open: 'info',
-  in_progress: 'warn',
+  in_progress: 'info',
   done: 'ok',
 }
 
 function toneColor(c: ThemeColors, tone: Tone): string {
   switch (tone) {
     case 'running':
-      return c.accent2
+      return c.info
     case 'muted':
       return c.muted
     default:

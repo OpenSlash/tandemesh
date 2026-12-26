@@ -27,6 +27,7 @@ import { NavTab, NavTabs } from '../components/ui/nav-tabs'
 import { Popover, PopoverContent, PopoverTrigger } from '../components/ui/popover'
 import { useAgentName } from '../lib/agent-label'
 import { AgentName } from '../components/agent-name'
+import { statusLabel } from '../components/status'
 import { isComposing } from '../lib/utils'
 
 const INLINE_IMAGE = /!\[([^\]]*)\]\((data:image\/[^)]+)\)/g
@@ -899,6 +900,7 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
       )}
       <TranscriptBlocks
         messages={displayMessages}
+        agentId={sess?.agentId}
         agentName={agentName || undefined}
         busy={busy}
         editingMessageId={editingMessageId}
@@ -1398,9 +1400,9 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
           <p className="truncate text-xs text-muted">
             <AgentName id={sess?.agentId} /> · {sess?.backend || sess?.mode}
             {agentModel ? ` · ${agentModel}` : ''}
-            {sess?.reasoning ? ` · ${sess.reasoning} reasoning` : ''}
-            {sess?.createdBy ? ` · ${sess.createdBy}` : ''} ·{' '}
-            {waiting ? t('session.waitingForYou') : busy ? t('session.working') : sess?.status}
+            {sess?.reasoning ? ` · ${t('session.reasoning', { level: sess.reasoning })}` : ''}
+            {sess?.createdBy && sess.createdBy !== 'system' ? ` · ${sess.createdBy}` : ''} ·{' '}
+            {waiting ? t('session.waitingForYou') : busy ? t('session.working') : sess && statusLabel(t, sess.status)}
             {sess?.repo ? ` · ${sess.repo}` : ''}
             {worktree?.branch ? ` · ${worktree.branch}` : ''}
           </p>

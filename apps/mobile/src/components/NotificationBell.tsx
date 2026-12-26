@@ -20,7 +20,7 @@ export function NotificationBell() {
     >
       <Icon as={Bell} size={20} strokeWidth={1.8} className="text-fg-soft" />
       {unread > 0 ? (
-        <View className="absolute top-0.5 right-0 items-center justify-center rounded-lg px-[3px] min-w-[15px] h-[15px] bg-fg">
+        <View className="absolute top-0.5 right-0 items-center justify-center rounded-lg px-[3px] min-w-[15px] h-[15px] bg-accent">
           <Text className="text-[8.5px] font-bold text-bg">{unread > 99 ? '99+' : unread}</Text>
         </View>
       ) : null}

@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { Pressable, ScrollView, Text, View } from 'react-native'
-import { Bot } from 'lucide-react-native'
-import { Icon } from './ui/icon'
+import { AgentIcon } from './AgentFace'
 import { TandemeshClient, type Agent, type Task } from '../lib/api'
 import { userFacingError } from '../lib/errors'
 import { useI18n } from '../lib/i18n'
@@ -84,7 +83,7 @@ export function TaskCommentBox({ task, agents, onSent }: { task: Task; agents: A
             <ScrollView horizontal keyboardShouldPersistTaps="handled" contentContainerClassName="px-3 gap-1.5 pt-2" showsHorizontalScrollIndicator={false}>
               {suggestions.map((agent) => (
                 <Pressable key={agent.id} className="flex-row items-center rounded-[14px] border border-line2 px-2.5 py-1.5 gap-[5px] bg-panel" onPress={() => pick(agent)}>
-                  <Icon as={Bot} size={13} className="text-muted" />
+                  <AgentIcon id={agent.id} />
                   <Text className="text-fg text-sm">{agent.name}</Text>
                 </Pressable>
               ))}
@@ -98,7 +97,7 @@ export function TaskCommentBox({ task, agents, onSent }: { task: Task; agents: A
                   'flex-row items-center rounded-[13px] border px-[9px] gap-1 h-[26px] max-w-[180px]',
                   busy ? 'border-line2' : 'border-accent2/60 bg-accent/10',
                 )}>
-                <Icon as={Bot} size={13} className={busy ? 'text-muted' : 'text-accent2'} />
+                <AgentIcon id={target.id} />
                 <Text className={cn('shrink text-xs', busy ? 'text-muted' : 'text-accent2')} numberOfLines={1}>
                   {t('task.handTo', { agent: target.name })}
                 </Text>

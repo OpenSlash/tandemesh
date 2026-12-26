@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
-import { Bot, ChevronDown, UsersRound } from 'lucide-react-native'
+import { ChevronDown } from 'lucide-react-native'
+import { AgentFace, GroupFace } from './AgentFace'
 import { Icon } from './ui/icon'
 import { TandemeshClient, type Agent, type Group, type Task } from '../lib/api'
 import { userFacingError } from '../lib/errors'
@@ -42,16 +43,6 @@ function PersonFace({ name, member, mine }: { name: string; member?: boolean; mi
   )
 }
 
-// Agents and groups are squares in the inverse of the page, as strong as a
-// person's face but never colored like one.
-function WorkerFace({ group }: { group?: boolean }) {
-  return (
-    <View className="items-center justify-center rounded-[5px] bg-fg" style={styles.face}>
-      <Icon as={group ? UsersRound : Bot} size={13} className="text-bg" />
-    </View>
-  )
-}
-
 type Face = { key: string; label: string; node: ReactNode }
 
 function useFaces(task: Task, me: string, groupName: (id: string) => string): Face[] {
@@ -68,9 +59,9 @@ function useFaces(task: Task, me: string, groupName: (id: string) => string): Fa
     })
   }
   if (task.assigneeAgentId) {
-    faces.push({ key: 'agent', label: agentName(task.assigneeAgentId), node: <WorkerFace /> })
+    faces.push({ key: 'agent', label: agentName(task.assigneeAgentId), node: <AgentFace id={task.assigneeAgentId} /> })
   } else if (task.assigneeGroupId) {
-    faces.push({ key: 'group', label: groupName(task.assigneeGroupId), node: <WorkerFace group /> })
+    faces.push({ key: 'group', label: groupName(task.assigneeGroupId), node: <GroupFace /> })
   }
   return faces
 }

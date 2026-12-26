@@ -9,7 +9,7 @@ import { useRouter } from '../lib/RouterContext'
 import { useSession } from '../lib/SessionContext'
 import { ListView, useList } from '../components/WorkLists'
 import { MetaText, Row } from '../components/ui/row'
-import { RuntimeIcon } from '../components/HostIcons'
+import { AgentFace } from '../components/AgentFace'
 
 const ROLE_LABELS: Record<string, TranslationKey> = {
   lead: 'groups.role.lead',
@@ -50,7 +50,7 @@ export function GroupScreen() {
         render={(member) => (
           <Row
             title={member.agent?.name ?? agentName(member.agentId)}
-            leading={<RuntimeIcon name={member.agent?.backend ?? ''} size={16} />}
+            leading={<AgentFace id={member.agent?.id} />}
             onPress={() => navigate('AgentSessions', { id: member.agentId, name: member.agent?.name ?? agentName(member.agentId) })}
             meta={<MetaText>{[ROLE_LABELS[member.role] ? t(ROLE_LABELS[member.role]) : member.role, member.agent?.backend].filter(Boolean).join(' · ')}</MetaText>}
             trailing={<Icon as={ChevronRight} size={15} className="text-dim" />}

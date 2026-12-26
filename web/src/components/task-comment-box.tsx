@@ -1,8 +1,8 @@
 import { useRef, useState, type KeyboardEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Bot } from 'lucide-react'
 import { api, type Agent, type Task } from '../lib/api'
 import { useI18n } from '../lib/i18n'
+import { AgentRuntimeIcon } from './agent-name'
 import { cn } from '../lib/utils'
 import { Composer } from './composer'
 import { SourceName } from './source'
@@ -121,7 +121,7 @@ export function TaskCommentBox({ task, className }: { task: Task; className?: st
                 )}
                 title={busy ? t('task.commentAgentBusy') : undefined}
               >
-                <Bot className="h-3.5 w-3.5" />
+                <AgentRuntimeIcon id={target.id} className="h-3.5 w-3.5" />
                 {t('task.handTo', { agent: target.name })}
               </span>
             )}
@@ -153,7 +153,7 @@ export function TaskCommentBox({ task, className }: { task: Task; className?: st
                     index === highlight ? 'bg-panel2 text-fg' : 'text-fg/90',
                   )}
                 >
-                  <Bot className="h-3.5 w-3.5 shrink-0 text-muted" />
+                  <AgentRuntimeIcon id={agent.id} className="h-3.5 w-3.5" />
                   <span className="shrink-0">{agent.name}</span>
                 </button>
               ))}

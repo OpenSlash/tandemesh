@@ -68,7 +68,7 @@ export function DesktopTitleBar() {
   const { desktop, nativeControls } = useDesktopShell()
   if (!desktop) return null
   return (
-    <div className="flex h-11 w-full shrink-0 select-none items-center border-b border-line bg-bg" style={drag}>
+    <div className="flex h-11 w-full shrink-0 select-none items-center border-b border-line bg-side" style={drag}>
       <Brand nativeControls={nativeControls} />
       <div className="flex-1" />
       {!nativeControls && <WindowButtons />}
@@ -134,7 +134,7 @@ export function AppTopbar({
 
   return (
     <div
-      className="relative z-50 hidden h-11 w-full shrink-0 select-none items-center border-b border-line bg-bg md:flex"
+      className="relative z-50 hidden h-11 w-full shrink-0 select-none items-center border-b border-line bg-side md:flex"
       style={desktop ? drag : undefined}
     >
       <Brand nativeControls={nativeControls}>
@@ -150,7 +150,7 @@ export function AppTopbar({
         >
           <PanelLeft className="h-4 w-4" />
           {sidebarHidden && sidebarNews && (
-            <span role="img" aria-label={t('nav.needsYou')} className="absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-full bg-fg" />
+            <span role="img" aria-label={t('nav.needsYou')} className="absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-full bg-accent" />
           )}
         </Button>
         {/* With every workspace listed in the sidebar there is nothing to switch here. */}

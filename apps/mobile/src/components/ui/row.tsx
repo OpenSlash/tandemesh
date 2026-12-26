@@ -25,7 +25,7 @@ export function Row({ title, meta, leading, trailing, onPress, dim }: Props) {
       disabled={!onPress}
       className={cn('flex-row items-center gap-2.5 border-b-hairline border-line bg-bg px-4 py-[11px] active:bg-panel2', dim && 'opacity-55')}
     >
-      {leading !== undefined ? <View className="w-[18px] items-center">{leading}</View> : null}
+      {leading !== undefined ? <View className="w-[22px] items-center">{leading}</View> : null}
       <View className="min-w-0 flex-1">
         <Text numberOfLines={2} className="leading-5">{title}</Text>
         {meta ? <View className="mt-[3px] flex-row items-center gap-2">{meta}</View> : null}

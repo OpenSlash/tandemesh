@@ -818,6 +818,8 @@ const en = {
   'status.done': 'Done',
   'status.planned': 'Planned',
   'status.active': 'Active',
+  'status.closed': 'Closed',
+  'status.archived': 'Archived',
   'status.queued': 'Queued',
   'status.waiting': 'Waiting',
   'status.skipped': 'Skipped',

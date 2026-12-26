@@ -109,7 +109,7 @@ export default function NotificationsPage() {
           >
             <span
               title={item.readAt ? undefined : t('notifications.unread')}
-              className={cn('mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full', !item.readAt && 'bg-fg')}
+              className={cn('mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full', !item.readAt && 'bg-accent')}
             />
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">

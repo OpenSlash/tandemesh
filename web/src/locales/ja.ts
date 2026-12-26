@@ -815,6 +815,8 @@ const ja: Messages = {
   'status.done': '完了',
   'status.planned': '予定',
   'status.active': '進行中',
+  'status.closed': '終了',
+  'status.archived': 'アーカイブ済み',
   'status.queued': '待機中',
   'status.waiting': '待機中',
   'status.skipped': 'スキップ',

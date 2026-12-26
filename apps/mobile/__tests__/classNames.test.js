@@ -29,9 +29,9 @@ test('class names become styles, in the colors of the theme', async () => {
   let tree
   act(() => { tree = create(<Text className="text-err">No</Text>) })
   const color = () => RNStyleSheet.flatten(tree.root.find((node) => node.type === 'Text' && node.children[0] === 'No').props.style).color
-  expect(color()).toBe('rgba(196, 60, 60, 1)')
+  expect(color()).toBe('rgba(192, 53, 53, 1)')
   act(() => colorScheme.set('dark'))
-  expect(color()).toBe('rgba(235, 87, 87, 1)')
+  expect(color()).toBe('rgba(240, 106, 106, 1)')
 })
 
 test('a hairline keeps its width beside a color', () => {

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { ChevronDown, ChevronRight, FileDiff } from 'lucide-react-native'
+import { AgentFace } from './AgentFace'
 import { Icon } from './ui/icon'
 import { TandemeshClient, type ExternalComment, type Run, type TaskActivityItem } from '../lib/api'
 import { formatDate, formatTime, useI18n, type TranslationKey } from '../lib/i18n'
@@ -236,6 +237,7 @@ function RunEntry({ run, me, agentName, groupName, events, startOpen, startedBy,
       <View className="flex-row items-center gap-2">
         <Pressable className="flex-1 flex-row items-center min-w-0 gap-1.5" onPress={() => setChosen(!open)} accessibilityState={{ expanded: open }}>
           <Icon as={Chevron} size={14} className="text-muted" />
+          <AgentFace id={run.agentId} />
           <Text className="shrink text-fg text-base font-semibold" numberOfLines={1}>{agentName(run.agentId) || run.id}</Text>
           {run.variantLabel ? <Badge variant="accent">{run.variantLabel}</Badge> : null}
           <Text className="shrink text-dim text-xs">{dateTime(run.createdAt)}</Text>

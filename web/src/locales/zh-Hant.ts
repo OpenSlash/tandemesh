@@ -816,6 +816,8 @@ const zhHant: Messages = {
   'status.cancelled': '已取消',
   'status.planned': '計劃中',
   'status.active': '進行中',
+  'status.closed': '已關閉',
+  'status.archived': '已封存',
   'status.queued': '排隊中',
   'status.waiting': '等待中',
   'status.skipped': '已跳過',

@@ -815,6 +815,8 @@ const ko: Messages = {
   'status.done': '완료',
   'status.planned': '계획됨',
   'status.active': '진행 중',
+  'status.closed': '닫힘',
+  'status.archived': '보관됨',
   'status.queued': '대기 중',
   'status.waiting': '대기 중',
   'status.skipped': '건너뜀',
