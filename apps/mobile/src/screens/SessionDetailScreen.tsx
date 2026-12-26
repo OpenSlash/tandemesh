@@ -8,7 +8,8 @@ import { useSession } from '../lib/SessionContext'
 import { AttentionPanel } from '../components/Attention'
 import { DevPreview } from '../components/DevPreview'
 import { KeyboardSpace } from '../components/KeyboardSpace'
-import { StatusDot } from '../components/HostIcons'
+import { PageMenu } from '../components/PageHeaderActions'
+import { usePageHeader } from '../lib/PageHeader'
 import { ChatMessage, ChatWorking, chatListStyle, type ChatItem } from '../components/chat/ChatMessage'
 import { ChatComposer, ComposerChip } from '../components/chat/ChatComposer'
 import { Dialog } from '../components/ui/dialog'
@@ -45,26 +46,24 @@ function toChatItem(message: DisplayMessage): ChatItem | null {
  * A chat with an agent session, which agentd runs over ACP one run per
  * message: its transcript and a composer, laid out as a direct conversation
  * is. An empty sessionId is a chat not started yet; create opens the session
- * on the first message and the parent hears its id through it. bare drops the
- * header, for a page that has its own; bottomGap keeps the composer clear of a
+ * on the first message and the parent hears its id through it. bottomGap keeps the composer clear of a
  * floating tab bar, which hides while the keyboard is up.
  */
 export function SessionChat({
   sessionId,
   create,
   agentId,
-  bare = false,
   bottomGap = 0,
 }: {
   sessionId: string
   create?: (model?: string) => Promise<string>
   /** The agent of a chat not started yet. */
   agentId?: string
-  bare?: boolean
   bottomGap?: number
 }) {
   const { t } = useI18n()
   const agentName = useAgentName()
+  const { navigate } = useRouter()
   const id = sessionId
   const { host, token } = useSession()
   const { colors } = useTheme()
@@ -202,6 +201,29 @@ export function SessionChat({
     }
   }
 
+  const runId = session?.lastRunId
+  // Nothing takes it on a page with a top of its own.
+  const { header, menuOpen, closeMenu } = usePageHeader({
+    title: session?.title || t('session.title'),
+    status: session ? {
+      tone: waiting ? 'warn' : working ? 'busy' : 'ok',
+      text: [t(waiting ? 'live.activityWaiting' : working ? 'live.activityWorking' : 'live.activityIdle'), agentName(session.agentId), session.backend]
+        .filter(Boolean).join(' · '),
+    } : undefined,
+    menuLabel: t('terminal.more'),
+    // Both need the folder of a run.
+    menu: runId ? [
+      { key: 'preview', label: t('preview.title'), symbol: 'globe', icon: 'preview' },
+      { key: 'changes', label: t('directGit.title'), symbol: 'arrow.triangle.branch', icon: 'changes' },
+    ] : [],
+  }, {
+    pick: (key) => {
+      if (key === 'preview') setPreviewing(true)
+      else if (runId) navigate('Diff', { id: runId })
+    },
+    menu: Keyboard.dismiss,
+  })
+
   if (loading) {
     return (
       <View className="flex-1 items-center justify-center bg-bg">
@@ -212,19 +234,6 @@ export function SessionChat({
 
   return (
     <KeyboardSpace className="flex-1 bg-bg">
-      {bare ? null : (
-        <View className="px-4 py-2.5 border-b-hairline border-b-line">
-          <Text className="text-fg text-lg font-semibold" numberOfLines={1}>{session?.title || id}</Text>
-          <View className="flex-row items-center gap-1.5 mt-[3px]">
-            <StatusDot tone={waiting ? 'warn' : working ? 'busy' : 'ok'} />
-            <Text className="text-xs text-fg-soft font-semibold">
-              {waiting ? t('live.activityWaiting') : working ? t('live.activityWorking') : t('live.activityIdle')}
-            </Text>
-            <Text className="text-muted text-xs flex-1" numberOfLines={1}>{[agentName(session?.agentId), session?.backend].filter(Boolean).join(' · ')}</Text>
-          </View>
-        </View>
-      )}
-
       <ScrollView ref={scrollRef} className="flex-1" contentContainerStyle={chatListStyle}>
         {items.length === 0 && !working ? <Text className="mt-8 text-muted text-sm text-center">{t('session.empty')}</Text> : null}
         {items.map((item) => (
@@ -255,7 +264,6 @@ export function SessionChat({
                 accessibilityLabel={t('live.model')}
               />
             ) : null}
-            {session?.lastRunId ? <ComposerChip label={t('preview.title')} onPress={() => setPreviewing(true)} accessibilityLabel={t('preview.title')} /> : null}
           </>
         }
         above={
@@ -265,6 +273,7 @@ export function SessionChat({
           ) : null
         }
       />
+      {menuOpen ? <PageMenu header={header} onClose={closeMenu} /> : null}
       {previewing && id ? <DevPreview source="sessions" id={id} onClose={() => setPreviewing(false)} /> : null}
       {picking ? (
         <Dialog title={t('live.model')} placement="bottom" flush onClose={() => setPicking(false)}>

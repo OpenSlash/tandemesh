@@ -59,6 +59,25 @@ test('all offline scripts parse in an ES2019 WebView, including the browser bund
   for (const script of scripts) parse(script, { ecmaVersion: 2019 })
 })
 
+test('a change of control drops the focus a viewer left on the read-only input', () => {
+  const script = Array.from(terminalPage.html.matchAll(/<script>([\s\S]*?)<\/script>/g), (match) => match[1]).pop()!
+  const calls: string[] = []
+  const term = {
+    options: { disableStdin: true }, loadAddon() {}, onResize() {}, onData() {}, open() {},
+    focus: () => calls.push('focus'),
+    blur: () => calls.push(`blur, read-only: ${term.options.disableStdin}`),
+  }
+  const page: { ReactNativeWebView: object; receive?: (frame: object) => void } = { ReactNativeWebView: { postMessage() {} } }
+  // eslint-disable-next-line no-new-func
+  new Function('window', 'document', 'Terminal', 'FitAddon', 'SearchAddon', 'ResizeObserver', script)(
+    page, { getElementById() {}, addEventListener() {} }, function Terminal() { return term },
+    { FitAddon: class { fit() {} } }, { SearchAddon: class { onDidChangeResults() {} } }, class { observe() {} },
+  )
+  page.receive!({ type: 'control', lease: 3 })
+  page.receive!({ type: 'focus', lease: 3 })
+  expect(calls).toEqual(['blur, read-only: false', 'focus'])
+})
+
 test('a latched modifier changes only the next typed character', () => {
   expect(withModifier('c', 'ctrl')).toBe('\x03')
   expect(withModifier('C', 'ctrl')).toBe('\x03')

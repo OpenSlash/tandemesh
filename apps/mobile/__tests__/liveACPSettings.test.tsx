@@ -1,5 +1,7 @@
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { LiveSessionPanel } from '../src/components/LiveSessionPanel'
+import type { Conversation } from '../src/lib/api'
+import { PageHeader, type PageHeaderState } from '../src/lib/PageHeader'
 import { buttons } from '../test/buttons'
 
 jest.mock('react-native-webview', () => ({ WebView: 'WebView' }))
@@ -24,7 +26,7 @@ jest.mock('../src/components/ui/button', () => ({ Button: 'Button' }))
 jest.mock('../src/components/HostIcons', () => ({ StatusDot: 'StatusDot' }))
 jest.mock('../src/components/chat/LiveThread', () => ({ LiveThread: 'LiveThread' }))
 jest.mock('../src/components/chat/ChatComposer', () => ({ ChatComposer: ({ toolbar }: { toolbar: React.ReactNode }) => toolbar, ComposerChip: 'Chip' }))
-jest.mock('lucide-react-native', () => ({ Check: 'Check', ChevronLeft: 'ChevronLeft', Globe: 'Globe', Info: 'Info', X: 'X' }))
+jest.mock('lucide-react-native', () => new Proxy({ __esModule: true }, { get: (target, key) => (key === '__esModule' ? true : 'Icon') }))
 
 test('applies only agent-confirmed values and closes the picker on control loss', () => {
   jest.useFakeTimers()
@@ -46,7 +48,7 @@ test('applies only agent-confirmed values and closes the picker on control loss'
   const options = () => tree!.root.findAll(node => node.props.accessibilityRole === 'radio' && typeof node.props.onPress === 'function')
   const mode = { kind: 'select', id: 'style', current: 'ask', name: 'Mode', options: [{ id: 'ask' }, { id: 'plan' }] }
   try {
-    act(() => { tree = create(<LiveSessionPanel visible hostId="demo" onClose={jest.fn()} />) })
+    act(() => { tree = create(<LiveSessionPanel hostId="demo" />) })
     act(() => { jest.advanceTimersByTime(200) })
     act(() => ws.onopen())
     emit({ action: 'lease', controller: true }, 'control')
@@ -101,7 +103,7 @@ test.each(['close', 'heartbeat timeout'])('drops live controls on %s and can rea
   const controls = () => buttons(tree!.root, 'work.take')
   const models = () => tree!.root.findAllByProps({ accessibilityLabel: 'live.model' })
   try {
-    await act(async () => { tree = create(<LiveSessionPanel visible hostId="demo" conversationId="c" onClose={jest.fn()} />) })
+    await act(async () => { tree = create(<LiveSessionPanel hostId="demo" conversationId="c" />) })
     act(() => { jest.advanceTimersByTime(200) })
     const first = sockets[0]
     act(() => {
@@ -139,22 +141,36 @@ test.each(['close', 'heartbeat timeout'])('drops live controls on %s and can rea
   }
 }, 20000)
 
-test('the back button leaves the page and the conversation goes on', () => {
+test('the page header names the conversation, and its menu leads with preview and changes', () => {
   jest.useFakeTimers()
   const previous = globalThis.WebSocket
-  const send = jest.fn()
-  globalThis.WebSocket = class { static OPEN = 1; readyState = 1; send = send; close = jest.fn() } as unknown as typeof WebSocket
-  const onClose = jest.fn()
+  globalThis.WebSocket = class { static OPEN = 1; readyState = 1; send = jest.fn(); close = jest.fn() } as unknown as typeof WebSocket
+  let header: PageHeaderState | null = null
+  const onOpenSessions = jest.fn()
+  const conversation = { id: 'c', title: 'Fix login', runtimeId: 'codex', cwd: '/work/shop' } as Conversation
   let tree: ReactTestRenderer | undefined
   try {
-    act(() => { tree = create(<LiveSessionPanel visible hostId="demo" onClose={onClose} />) })
-    act(() => { jest.advanceTimersByTime(200) })
-    act(() => tree!.root.findAllByProps({ accessibilityLabel: 'common.back' })[0].props.onPress())
-    expect(onClose).toHaveBeenCalledTimes(1)
-    expect(send).not.toHaveBeenCalled()
+    act(() => {
+      tree = create(
+        <PageHeader.Provider value={(next) => { header = next }}>
+          <LiveSessionPanel hostId="demo" conversationId="c" conversation={conversation} onOpenSessions={onOpenSessions} />
+        </PageHeader.Provider>,
+      )
+    })
+    expect(header!.title).toBe('Fix login')
+    expect(header!.status).toEqual({ tone: 'off', text: 'live.statusOffline · codex · shop' })
+    expect(header!.menu.map((item) => item.key)).toEqual(['preview', 'changes', 'switch', 'details'])
+    act(() => header!.onPick('switch'))
+    expect(onOpenSessions).toHaveBeenCalledTimes(1)
+    // Where the header cannot hold a menu, the page opens its own.
+    const entry = () => tree!.root.findAllByProps({ accessibilityLabel: 'preview.title', accessibilityRole: 'button' })
+    expect(entry()).toHaveLength(0)
+    act(() => header!.onMenu())
+    expect(entry().length).toBeGreaterThan(0)
   } finally {
     act(() => tree?.unmount())
     globalThis.WebSocket = previous
     jest.useRealTimers()
   }
+  expect(header).toBeNull()
 })

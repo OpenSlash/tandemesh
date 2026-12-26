@@ -1,17 +1,17 @@
 import type { NativeStackHeaderItem } from '@react-navigation/native-stack'
-import type { TerminalHeaderState, TerminalPrimary } from '../lib/TerminalHeader'
+import type { PageHeaderState, PagePrimary } from '../lib/PageHeader'
 
 type Symbol = Extract<NonNullable<NativeStackHeaderItem & { icon?: unknown }>['icon'], { type: 'sfSymbol' }>['name']
 
-const PRIMARY_SYMBOLS: Record<TerminalPrimary['kind'], string> = {
+const PRIMARY_SYMBOLS: Record<PagePrimary['kind'], string> = {
   take: 'hand.raised', release: 'hand.raised.fill', reopen: 'arrow.counterclockwise', reconnect: 'arrow.clockwise',
 }
 
 /**
- * The terminal's header controls as iOS bar items: its main control and the
- * command menu, each in a glass capsule of its own, and the menu a system one.
+ * A page's header controls as iOS bar items: its main control and its
+ * menu, each in a glass capsule of its own, and the menu a system one.
  */
-export function terminalHeaderItems(header: TerminalHeaderState): NativeStackHeaderItem[] {
+export function pageHeaderItems(header: PageHeaderState): NativeStackHeaderItem[] {
   const symbol = (name: string) => ({ type: 'sfSymbol' as const, name: name as Symbol })
   const items: NativeStackHeaderItem[] = []
   if (header.primary) {
@@ -25,11 +25,11 @@ export function terminalHeaderItems(header: TerminalHeaderState): NativeStackHea
       onPress: header.onPrimary,
     })
   }
-  items.push({
+  if (header.menu.length > 0) items.push({
     type: 'menu',
     label: header.menuLabel,
     accessibilityLabel: header.menuLabel,
-    icon: symbol('command'),
+    icon: symbol('ellipsis'),
     sharesBackground: false,
     menu: {
       items: header.menu.map((item) => ({

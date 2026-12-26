@@ -99,7 +99,9 @@ window.receive = frame => {
     case 'control':
       grant=frame.lease||0;
       term.options.disableStdin=!grant;
-      if (!grant) term.blur();
+      // A viewer's tap focuses the input while it is read-only. Focusing it again
+      // would then change nothing, and iOS would never bring up the keyboard.
+      term.blur();
       layout(); break;
     case 'copy': term.blur(); emit({type:'copy',data:recentOutput()}); break;
     case 'paste': if (grant && grant===frame.lease) term.paste(frame.data); break;

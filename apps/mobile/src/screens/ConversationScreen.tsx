@@ -13,7 +13,7 @@ import { userFacingError } from '../lib/errors'
 
 export function ConversationScreen() {
   const { host, token } = useSession()
-  const { params, back, navigate } = useRouter()
+  const { params, navigate } = useRouter()
   const { t } = useI18n()
   const { colors } = useTheme()
   const conversationId = params?.id ?? ''
@@ -63,14 +63,13 @@ export function ConversationScreen() {
   }
 
   return (
-    <LiveSessionPanel
-      visible
-      onClose={back}
-      hostId={conversation.hostId}
-      conversationId={conversation.id}
-      conversation={conversation}
-      onOpenSessions={() => setPickerOpen(true)}
-    >
+    <>
+      <LiveSessionPanel
+        hostId={conversation.hostId}
+        conversationId={conversation.id}
+        conversation={conversation}
+        onOpenSessions={() => setPickerOpen(true)}
+      />
       {pickerOpen ? (
         <Dialog title={t('live.switchConversation')} placement="bottom" flush onClose={() => setPickerOpen(false)}>
           {conversations.map((item) => (
@@ -90,6 +89,6 @@ export function ConversationScreen() {
           {conversations.length === 0 ? <Text className="px-4 text-muted text-sm">{t('live.none')}</Text> : null}
         </Dialog>
       ) : null}
-    </LiveSessionPanel>
+    </>
   )
 }

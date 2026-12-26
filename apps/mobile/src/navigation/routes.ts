@@ -13,6 +13,7 @@ const TITLES: Record<string, TranslationKey> = {
   RunDetail: 'run.title',
   Diff: 'diff.title',
   SessionDetail: 'session.title',
+  Conversation: 'live.title',
   AgentSessions: 'agents.sessionsTitle',
   Group: 'groups.title',
   Notifications: 'notifications.title',
@@ -21,9 +22,8 @@ const TITLES: Record<string, TranslationKey> = {
   PairTailnet: 'tailnet.title',
 }
 
-// Pages that draw their own top: the tab bar's home, the live conversation, the
-// first pairing page.
-const HEADERLESS = new Set(['Main', 'Conversation', 'PairStart'])
+// Pages that draw their own top: the tab bar's home and the first pairing page.
+const HEADERLESS = new Set(['Main', 'PairStart'])
 
 export function hasHeader(name: string): boolean {
   return !HEADERLESS.has(name)

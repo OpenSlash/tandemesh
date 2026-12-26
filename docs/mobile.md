@@ -156,10 +156,16 @@ review its options. ACP settings depend on the agent. On iOS, VoiceOver can
 focus each option separately. Use the two-finger scrub to dismiss the picker
 without changing the setting.
 
+### The top of a chat or a terminal
+
+Direct chats, terminals and workspace chats share one layout. **Back** on the left leaves the page
+and keeps the session running. The middle shows its name and state. The **···** menu on the right
+starts with **Preview** and **Changes**, followed by what only that kind of session has. A terminal
+also has a button to take or release control. **End terminal** is last in its menu and asks first.
+
 ### Review folder changes
 
-Tap **Changes** in the Direct chat header or scroll the terminal toolbar to
-**Changes**. You can read changes without taking terminal control. Check the
+Choose **Changes** from the **···** menu of a Direct chat or a terminal. You can read changes without taking terminal control. Check the
 launch directory and branch, then tap a tracked file to review staged and
 unstaged edits. Tap **Files** to go back or **Refresh** for a new read.
 
@@ -170,8 +176,7 @@ Git on the execution machine for the full result.
 
 ### Preview a dev server
 
-Tap the globe in a Direct chat, **Preview** in a terminal's menu, or **Preview** below the message
-box of a workspace chat. Pick a port that a program started in the session's folder listens on, or
+Choose **Preview** from the **···** menu of a Direct chat, a terminal or a workspace chat. Pick a port that a program started in the session's folder listens on, or
 type one, and the page opens inside the app. It stays there rather than in a browser because the
 built-in Tailscale connection stops when you leave the app. Links to other sites open in your
 browser. See [Preview a dev server](machines.md#preview-a-dev-server) for what an address needs.

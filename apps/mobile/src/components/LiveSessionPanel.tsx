@@ -3,11 +3,8 @@ import { acpLabel, acpName as nameOf, acpSelection, readACPSettings, type ACPSet
 import { acpIcon } from './acpIcon'
 import { mergeActivity } from '../lib/directActivity'
 import { useAwakeRequest, useAwakeSettings } from '../lib/KeepAwake'
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Alert, Pressable, ScrollView, View } from 'react-native'
-import { Modal } from './Modal'
-import { ChevronLeft, Globe, Info, List } from 'lucide-react-native'
-import { Icon } from './ui/icon'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Alert, Keyboard, Pressable, ScrollView, View } from 'react-native'
 import { useI18n, type TranslationKey } from '../lib/i18n'
 import { useAgentName } from '../lib/useAgentName'
 import { isNetworkError, userFacingError } from '../lib/errors'
@@ -23,11 +20,11 @@ import { Text } from './ui/text'
 import { KeyboardSpace } from './KeyboardSpace'
 import { Dialog } from './ui/dialog'
 import { Option } from './ui/option'
-import { useTopInset } from './Screen'
 import { LiveThread } from './chat/LiveThread'
 import { joinChunks, type LiveMessage as Message } from '../lib/liveTurns'
 import { ChatComposer, ComposerChip } from './chat/ChatComposer'
-import { StatusDot } from './HostIcons'
+import { PageMenu } from './PageHeaderActions'
+import { usePageHeader } from '../lib/PageHeader'
 
 type Role = Message['role']
 type Kind = Message['kind']
@@ -143,31 +140,21 @@ const PERMISSION_MODES: Record<string, string[]> = {
 const SANDBOX_MODES = ['read-only', 'workspace-write', 'danger-full-access']
 
 export function LiveSessionPanel({
-  visible,
-  onClose,
   hostId,
   conversationId,
   conversation,
   onOpenSessions,
-  children,
 }: {
-  visible: boolean
-  onClose: () => void
   hostId?: string
   conversationId?: string
   conversation?: Conversation
   onOpenSessions?: () => void
-  // Sheets the caller opens over the panel. iOS presents a Modal only over the one it is
-  // nested in, so a sibling of this full-screen Modal would never appear.
-  children?: ReactNode
 }) {
   const { t } = useI18n()
   const [changesOpen, setChangesOpen] = useState(false)
   const [previewOpen, setPreviewOpen] = useState(false)
   const agentName = useAgentName()
   const { host, token: planeToken } = useSession()
-  // A full-screen Modal starts under the status bar; the header clears it.
-  const top = useTopInset()
   // A resumed conversation can keep its live host but still needs a new socket.
   const [attachment, setAttachment] = useState({ id: hostId })
   const activeHostId = attachment.id
@@ -191,7 +178,7 @@ export function LiveSessionPanel({
   const permission = requests[0]
   const [working, setWorking] = useState(false)
   const { mode: awakeMode } = useAwakeSettings()
-  useAwakeRequest(awakeMode === 'working' && visible && connected && working)
+  useAwakeRequest(awakeMode === 'working' && connected && working)
   const shared = useDirectQueue(setInput)
   const [queue, setQueue] = useState<string[]>([])
   const [detailOpen, setDetailOpen] = useState(false)
@@ -438,7 +425,7 @@ export function LiveSessionPanel({
 
   useEffect(() => {
     clearLiveState()
-    if (!visible || !activeHostId) return
+    if (!activeHostId) return
     const base = host.startsWith('https://')
       ? host.replace('https://', 'wss://')
       : host.startsWith('http://')
@@ -490,7 +477,7 @@ export function LiveSessionPanel({
       previous?.close()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visible, attachment, conversationId, host, planeToken])
+  }, [attachment, conversationId, host, planeToken])
 
   const acpName = (item: ACPSetting) => nameOf(item, t)
   const acpValue = (item: ACPSetting, value: string) => acpLabel(item, value, t('live.acpOn'), t('live.acpOff'))
@@ -525,7 +512,7 @@ export function LiveSessionPanel({
   useEffect(() => {
     completionId.current = ''
     setSuggestions([])
-    if (!visible || !connected) return
+    if (!connected) return
     // Replies are relayed to every viewer. Correlate by client as well as input.
     const id = `mobile-${Date.now()}-${Math.random()}`
     const request = completionRequest(input, id)
@@ -539,7 +526,7 @@ export function LiveSessionPanel({
       completionId.current = ''
       clearTimeout(timer)
     }
-  }, [input, connected, visible, activeHostId])
+  }, [input, connected, activeHostId])
 
   const applyCompletion = (value: string) => {
     const start = value.startsWith('/') ? 0 : Math.max(input.lastIndexOf('@'), input.lastIndexOf('＠'))
@@ -668,49 +655,39 @@ export function LiveSessionPanel({
     ])
   }
 
+  const { header, menuOpen, closeMenu } = usePageHeader({
+    title: conversation?.title || t('live.title'),
+    status: {
+      tone: !connected ? 'off' : permission ? 'warn' : working ? 'busy' : 'ok',
+      text: [
+        t(!connected ? 'live.statusOffline' : permission ? 'live.activityWaiting' : working ? 'live.activityWorking' : 'live.statusOnline'),
+        conversation?.runtimeId ?? 'agent',
+        conversation?.cwd?.split(/[\\/]/).filter(Boolean).pop(),
+      ].filter(Boolean).join(' · '),
+    },
+    menuLabel: t('terminal.more'),
+    menu: [
+      ...(conversationId ? [
+        { key: 'preview', label: t('preview.title'), symbol: 'globe', icon: 'preview' as const },
+        { key: 'changes', label: t('directGit.title'), symbol: 'arrow.triangle.branch', icon: 'changes' as const },
+      ] : []),
+      ...(onOpenSessions ? [{ key: 'switch', label: t('live.switchConversation'), symbol: 'list.bullet', icon: 'switch' as const }] : []),
+      { key: 'details', label: t('live.details'), symbol: 'info.circle', icon: 'details' },
+    ],
+  }, {
+    pick: (key) => {
+      if (key === 'preview') setPreviewOpen(true)
+      else if (key === 'changes') setChangesOpen(true)
+      else if (key === 'switch') onOpenSessions?.()
+      else setDetailOpen(true)
+    },
+    menu: Keyboard.dismiss,
+  })
+
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
+    <>
       {/* The composer rides up with the keyboard instead of hiding behind it. */}
       <KeyboardSpace className="flex-1 bg-bg">
-        <View className="flex-row items-center px-3 pt-[18px] pb-3 border-b border-b-line gap-1.5" style={{ paddingTop: top + 10 }}>
-          {/* Leaves the page, not the conversation: it goes on, as after the back button of any page. */}
-          <Button variant="ghost" size="icon" accessibilityLabel={t('common.back')} onPress={onClose}>
-            <Icon as={ChevronLeft} size={24} className="text-fg" />
-          </Button>
-          <View className="flex-1">
-            <Text className="text-fg text-xl font-semibold" numberOfLines={1}>{conversation?.title ?? t('live.title')}</Text>
-            <View className="flex-row items-center gap-1.5 mt-[3px]">
-              <StatusDot tone={!connected ? 'off' : permission ? 'warn' : working ? 'busy' : 'ok'} />
-              <Text className="text-xs text-fg-soft font-semibold" numberOfLines={1}>
-                {!connected
-                  ? t('live.statusOffline')
-                  : permission
-                    ? t('live.activityWaiting')
-                    : working
-                      ? t('live.activityWorking')
-                      : t('live.statusOnline')}
-              </Text>
-              <Text className="text-muted text-xs flex-1" numberOfLines={1}>
-                {[conversation?.runtimeId ?? 'agent', conversation?.cwd?.split(/[\\/]/).filter(Boolean).pop()].filter(Boolean).join(' · ')}
-              </Text>
-            </View>
-          </View>
-          {conversationId && (
-            <Button variant="ghost" size="icon" accessibilityLabel={t('preview.title')} onPress={() => setPreviewOpen(true)}>
-              <Icon as={Globe} size={20} className="text-muted" />
-            </Button>
-          )}
-          {conversationId && <Button size="sm" onPress={() => setChangesOpen(true)}><Text>{t('directGit.title')}</Text></Button>}
-          <Button variant="ghost" size="icon" accessibilityLabel={t('live.details')} onPress={() => setDetailOpen(true)}>
-            <Icon as={Info} size={20} className="text-muted" />
-          </Button>
-          {onOpenSessions ? (
-            <Button variant="ghost" size="icon" accessibilityLabel={t('live.switchConversation')} onPress={onOpenSessions}>
-              <Icon as={List} size={20} className="text-muted" />
-            </Button>
-          ) : null}
-        </View>
-
         <LiveThread
           messages={messages.length > 0 ? messages : readonlyItems}
           busy={working}
@@ -836,6 +813,7 @@ export function LiveSessionPanel({
           </ScrollView>
         }
       />
+      {menuOpen ? <PageMenu header={header} onClose={closeMenu} /> : null}
       </KeyboardSpace>
 
       {previewOpen && conversationId && <DevPreview key={`preview-${conversationId}`} source="conversations" id={conversationId} onClose={() => setPreviewOpen(false)} />}
@@ -924,7 +902,6 @@ export function LiveSessionPanel({
           ) : null}
         </Dialog>
       ) : null}
-      {children}
-    </Modal>
+    </>
   )
 }

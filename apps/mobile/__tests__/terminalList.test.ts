@@ -42,3 +42,7 @@ test('prefer blocked programs to working ones, but never flag an ended shell as 
   expect(terminalSummary(busy)).toEqual({ title: 'editor', state: 'blocked', ended: false })
   expect(terminalSummary({ ...busy, status: 'exited' }).state).toBe('ended')
 })
+
+test('a name the user gave a terminal comes before its program', () => {
+  expect(terminalSummary({ ...shell, name: 'dev server', programStatus: [{ state: 'working', app: 'codex' }] }).title).toBe('dev server')
+})
