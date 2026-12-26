@@ -15,6 +15,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/coder/websocket"
+
 	"github.com/OpenSlash/tandemesh/internal/ptyhost"
 	"github.com/OpenSlash/tandemesh/internal/termstatus"
 )
@@ -171,5 +173,113 @@ func TestTerminalOutputLegacyPlane(t *testing.T) {
 				t.Fatalf("unexpected fallback: %v %d %d", err, stored.Load(), attempts.Load())
 			}
 		})
+	}
+}
+
+// relayUntilStopped relays one chunk, stops agentd once stored says the plane has it,
+// and returns the offset kept for the next agentd.
+func relayUntilStopped(t *testing.T, l *terminalLink, stored <-chan struct{}, stopped func()) int64 {
+	t.Helper()
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	offsets := loadTerminalOffsets("")
+	offsets.set("terminal", 10)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_ = relayTerminalOutput(ctx, l, offsets, "terminal", ptyhost.Frame{Offset: 10, Data: []byte("hello")}, &termstatus.Parser{}, func([]byte) error { return nil })
+	}()
+	select {
+	case <-stored:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the plane never got the output")
+	}
+	stop()
+	stopped()
+	select {
+	case <-done:
+	case <-time.After(2 * stopGrace):
+		t.Fatal("the relay did not stop")
+	}
+	at, _ := offsets.get("terminal")
+	return at
+}
+
+// The plane has stored the output but its answer is still on the way when
+// agentd stops: the next agentd must not send that output again.
+func TestStoppingWaitsForTheAnswerToOutput(t *testing.T) {
+	stored, answer := make(chan struct{}), make(chan struct{})
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		close(stored)
+		<-answer
+	}))
+	defer ts.Close()
+	l := newTerminalLink(ts.Client(), ts.URL, "terminal", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	at := relayUntilStopped(t, l, stored, func() {
+		time.Sleep(50 * time.Millisecond)
+		close(answer)
+	})
+	if at != 15 {
+		t.Fatalf("offset %d, want 15", at)
+	}
+}
+
+// Stopping closes the socket, so its receipt never comes. Asking again over
+// HTTP with the same receipt settles it without storing the output twice.
+func TestStoppingConfirmsSocketOutputOverHTTP(t *testing.T) {
+	stored := make(chan struct{})
+	receipts := make(chan string, 2)
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var f terminalLinkFrame
+		if r.Method == http.MethodPost {
+			_ = json.NewDecoder(r.Body).Decode(&f)
+			receipts <- f.Receipt
+			return
+		}
+		conn, err := websocket.Accept(w, r, nil)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		defer conn.CloseNow()
+		_, raw, err := conn.Read(r.Context())
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		_ = json.Unmarshal(raw, &f)
+		receipts <- f.Receipt
+		close(stored)
+		_, _, _ = conn.Read(r.Context())
+	}))
+	defer ts.Close()
+	l := newTerminalLink(ts.Client(), ts.URL, "terminal", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	conn, _, err := l.dial(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	l.conn, l.receipts = conn, true
+	if at := relayUntilStopped(t, l, stored, func() {}); at != 15 {
+		t.Fatalf("offset %d, want 15", at)
+	}
+	if first, second := <-receipts, <-receipts; first == "" || first != second {
+		t.Fatalf("receipts %q and %q", first, second)
+	}
+}
+
+// A plane that never answers must not keep agentd from stopping.
+func TestStoppingGivesUpOnASilentPlane(t *testing.T) {
+	stored, answer := make(chan struct{}), make(chan struct{})
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		close(stored)
+		<-answer
+	}))
+	defer ts.Close()
+	defer close(answer)
+	l := newTerminalLink(ts.Client(), ts.URL, "terminal", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if at := relayUntilStopped(t, l, stored, func() {}); at != 10 {
+		t.Fatalf("offset %d, want 10", at)
 	}
 }

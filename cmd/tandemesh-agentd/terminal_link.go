@@ -43,12 +43,30 @@ func newTerminalLink(c *http.Client, plane, id string, log *slog.Logger) *termin
 	return &terminalLink{c: c, plane: plane, id: id, log: log, ack: make(chan string, 1)}
 }
 
+// stopGrace is how long output already on its way may still be confirmed
+// once agentd stops.
+const stopGrace = 2 * time.Second
+
+// outlast is ctx for work that may finish within d after ctx ends.
+func outlast(ctx context.Context, d time.Duration) (context.Context, context.CancelFunc) {
+	out, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	stop := context.AfterFunc(ctx, func() { time.AfterFunc(d, cancel) })
+	return out, func() {
+		stop()
+		cancel()
+	}
+}
+
 // sendOutput advances only after the plane has stored the chunk. Until
 // then the PTY host can keep running in its bounded buffer. A failed socket
 // receipt and HTTP retries all use the same id, even across a plane restart.
+// Output on its way when ctx ends is still settled, within stopGrace: left
+// open, the next agentd would send what the plane already has.
 func (l *terminalLink) sendOutput(ctx context.Context, data string) error {
 	frame := terminalLinkFrame{Type: "output", Data: data, Receipt: ulid.Make().String()}
 	backoff := 250 * time.Millisecond
+	settle, done := outlast(ctx, stopGrace)
+	defer done()
 	for ctx.Err() == nil {
 		l.mu.Lock()
 		conn, receipts := l.conn, l.receipts
@@ -61,7 +79,8 @@ func (l *terminalLink) sendOutput(ctx context.Context, data string) error {
 		}
 		// Old planes support the HTTP response but not deduplication or socket
 		// receipts. Do not mistake a successful socket write for storage.
-		err := terminalOutput(ctx, l.c, l.plane, l.id, frame)
+		// When ctx ended the socket went with it, and this asks again.
+		err := terminalOutput(settle, l.c, l.plane, l.id, frame)
 		if err == nil || errors.Is(err, errTerminalClosed) {
 			return err
 		}

@@ -302,17 +302,28 @@ func main() {
 		restart.Store(true)
 		stop()
 	}, log)
-	// A restart replaces this process, so offsets are saved before it.
+	// A restart replaces this process, so offsets are saved before it, once
+	// the output on its way is settled.
 	waitOffsets := func() {}
 	if *allowTerminal {
-		go terminalLoop(ctx, client, *plane, m.ID, th, kept, log)
+		relaysDone := make(chan struct{})
+		go func() {
+			defer close(relaysDone)
+			terminalLoop(ctx, client, *plane, m.ID, th, kept, log)
+		}()
 		go terminalCLILoop(ctx, client, *plane, th, log)
 		offsetsSaved := make(chan struct{})
 		go func() {
 			defer close(offsetsSaved)
-			th.offsets.saveLoop(ctx.Done(), log)
+			th.offsets.saveLoop(relaysDone, log)
 		}()
-		waitOffsets = func() { <-offsetsSaved }
+		waitOffsets = func() {
+			select {
+			case <-offsetsSaved:
+			case <-time.After(2 * stopGrace):
+				log.Warn("terminals did not let go in time; some output may repeat")
+			}
+		}
 	}
 	go gitJobLoop(ctx, client, *plane, m.ID, *dataDir, *gitPath, log)
 	go historyScanLoop(ctx, client, *plane, m.ID, log)
