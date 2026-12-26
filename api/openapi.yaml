@@ -954,6 +954,13 @@ paths:
         "404": { description: Machine not found }
         "409": { description: "Not possible now: development plane (E_NO_RELEASE), desktop agentd (E_DESKTOP_AGENTD), runs in progress (E_MACHINE_BUSY) or machine offline" }
   /api/v1/terminal-sessions:
+    get:
+      summary: List terminals, open ones first, then newest first
+      parameters:
+        - { name: workspace, in: query, description: "Workspace id, or all (the default)", schema: { type: string } }
+      responses:
+        "200": { description: At most 200 terminals in workspaces the user can access }
+        "403": { description: Not a member of this workspace }
     post:
       summary: Open a shell on an execution machine
       description: |

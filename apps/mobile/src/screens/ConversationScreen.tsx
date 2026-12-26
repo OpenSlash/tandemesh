@@ -29,7 +29,7 @@ export function ConversationScreen() {
       .conversation(conversationId)
       .then((result) => {
         setConversation(result.conversation)
-        return client.conversations(result.conversation.workspaceId)
+        return client.conversations('all')
       })
       .then((result) => setConversations(result.items))
       .catch((nextError) => setError(userFacingError(nextError, t)))

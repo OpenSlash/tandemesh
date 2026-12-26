@@ -236,7 +236,6 @@ const ja: Messages = {
   'live.deleteTitle': '会話を削除しますか？',
   'common.delete': '削除',
   'live.none': '会話はまだありません。',
-  'live.close': '閉じる',
   'live.token': 'トークン',
   'live.disconnect': '切断',
   'activity.tool': 'ツール',

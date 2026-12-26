@@ -235,7 +235,6 @@ const en = {
   'live.deleteTitle': 'Delete conversation?',
   'common.delete': 'Delete',
   'live.none': 'No conversations yet.',
-  'live.close': 'Close',
   'live.token': 'Token',
   'live.disconnect': 'Disconnect',
   'activity.tool': 'Tool',

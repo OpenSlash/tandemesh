@@ -19,7 +19,6 @@ jest.mock('../src/lib/i18n', () => ({ useI18n: () => ({ t: mockT }) }))
 const mockParams: Record<string, string> = { id: 'one' }
 jest.mock('../src/lib/RouterContext', () => ({ useRouter: () => ({ params: mockParams, back: () => {} }) }))
 jest.mock('../src/lib/SessionContext', () => ({ useSession: () => ({}) }))
-jest.mock('../src/lib/WorkspaceContext', () => ({ useWorkspace: () => ({ workspace: { id: 'ws' } }) }))
 jest.mock('../src/lib/theme', () => ({ useTheme: () => ({ colors: {} }) }))
 jest.mock('../src/components/Screen', () => ({ useBottomInset: () => 0, useSideInsets: () => ({ right: 0 }) }))
 jest.mock('../src/components/TerminalPanel', () => ({ TerminalPanel: 'TerminalPanel' }))

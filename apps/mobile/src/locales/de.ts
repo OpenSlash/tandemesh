@@ -237,7 +237,6 @@ const de: Messages = {
   'live.deleteTitle': 'Unterhaltung löschen?',
   'common.delete': 'Löschen',
   'live.none': 'Noch keine Unterhaltungen.',
-  'live.close': 'Schließen',
   'live.token': 'Token',
   'live.disconnect': 'Trennen',
   'activity.tool': 'Werkzeug',

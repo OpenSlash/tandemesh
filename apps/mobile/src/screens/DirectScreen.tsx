@@ -37,9 +37,9 @@ type CreateKind = 'conversation' | 'terminal'
 const NOTED = ['input', 'paused', 'completed', 'failed'] as const
 
 /**
- * Direct: live conversations with an agent on one of your machines, across
- * every workspace, since a machine is not one workspace's; and the current
- * workspace's terminals on the same machines, as the desktop lists them.
+ * Direct: live conversations with an agent on one of your machines, and the
+ * terminals on the same machines, across every workspace, since a machine is
+ * not one workspace's.
  */
 export function DirectScreen() {
   const supportsTerminal = useContext(TerminalSupport)
@@ -85,7 +85,7 @@ export function DirectScreen() {
         client.machines(),
         client.liveHosts(),
         // A plane without terminals still lists its conversations.
-        supportsTerminal ? client.terminals(workspace.id).catch(() => ({ items: [] as TerminalSession[] })) : { items: [] },
+        supportsTerminal ? client.terminals().catch(() => ({ items: [] as TerminalSession[] })) : { items: [] },
         // Older planes have no work list; rows then show activity alone.
         client.attention().catch(() => ({ work: [] as WorkState[] })),
       ])
@@ -110,7 +110,7 @@ export function DirectScreen() {
     const timer = setInterval(() => void load(), 5000)
     return () => clearInterval(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [client, workspace.id])
+  }, [client])
 
   // Which CLIs a terminal can start; only the terminal tab needs them, and a shell never waits on them.
   useEffect(() => {

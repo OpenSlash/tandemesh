@@ -100,8 +100,8 @@ export function TerminalPanel({
   const ended = terminal?.status === 'exited' || terminal?.status === 'closed'
   const client = useQueryClient()
   const { data: list } = useQuery({
-    queryKey: ['terminal-sessions', workspaceId],
-    queryFn: () => api.listTerminalSessions(workspaceId),
+    queryKey: ['terminal-sessions'],
+    queryFn: api.listTerminalSessions,
     refetchInterval: 5000,
   })
 
@@ -141,7 +141,7 @@ export function TerminalPanel({
       .then((made) => {
         // Listed at once, so a panel hidden and shown again before the next
         // refresh finds this shell instead of starting another.
-        client.setQueryData<typeof list>(['terminal-sessions', workspaceId], (current) =>
+        client.setQueryData<typeof list>(['terminal-sessions'], (current) =>
           current && !current.items.some((x) => x.id === made.id) ? { ...current, items: [made, ...current.items] } : current)
         setTerminal(made)
       })

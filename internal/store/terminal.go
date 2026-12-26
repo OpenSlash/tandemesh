@@ -53,18 +53,15 @@ func (s *Store) GetTerminalSession(ctx context.Context, id string) (*domain.Term
 	return scanTerminalSession(row)
 }
 
-// ListTerminalSessions returns recent terminal sessions in a workspace.
-func (s *Store) ListTerminalSessions(ctx context.Context, workspaceID string, limit int) ([]*domain.TerminalSession, error) {
+// ListTerminalSessions returns the terminal sessions of the workspaces, open
+// ones first so that ended ones never push them past the limit, then the newest.
+func (s *Store) ListTerminalSessions(ctx context.Context, workspaces []string, limit int) ([]*domain.TerminalSession, error) {
 	if limit <= 0 || limit > 500 {
 		limit = 100
 	}
-	query := `SELECT ` + terminalColumns + ` FROM terminal_sessions`
 	args := []any{}
-	if workspaceID != "" {
-		query += ` WHERE workspace_id = ?`
-		args = append(args, workspaceID)
-	}
-	query += ` ORDER BY created_at_ms DESC LIMIT ?`
+	query := `SELECT ` + terminalColumns + ` FROM terminal_sessions WHERE ` + inClause("workspace_id", workspaces, &args) + `
+		ORDER BY CASE WHEN status IN ('pending', 'running') THEN 0 ELSE 1 END, created_at_ms DESC LIMIT ?`
 	args = append(args, limit)
 	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
