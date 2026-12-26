@@ -704,6 +704,7 @@ export function LiveSessionPanel({
               {!connected && nativeOwner === 'terminal' ? (
                 <Button
                   size="sm"
+                  online
                   onPress={() => void openNativeProcesses()}
                   className="self-start mb-2.5"
                 >
@@ -753,6 +754,7 @@ export function LiveSessionPanel({
           <Button
             variant="primary"
             size="sm"
+            online
             loading={resuming}
             onPress={() => void resumeConnection()}
           >

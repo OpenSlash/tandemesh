@@ -78,7 +78,7 @@ export function StartRunSheet({ taskId, defaultAgentId, onClose, onStarted }: Pr
       footer={
         <>
           <Button variant="ghost" onPress={onClose}><Text>{t('common.cancel')}</Text></Button>
-          <Button variant="primary" loading={starting} disabled={!agentId} onPress={() => void start()}><Text>{t('task.start')}</Text></Button>
+          <Button online variant="primary" loading={starting} disabled={!agentId} onPress={() => void start()}><Text>{t('task.start')}</Text></Button>
         </>
       }
     >

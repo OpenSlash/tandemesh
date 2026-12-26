@@ -1,28 +1,29 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { AppState, ScrollView, StyleSheet, View } from 'react-native'
+import { ActivityIndicator, AppState, Pressable, ScrollView, View } from 'react-native'
+import { ChevronRight } from 'lucide-react-native'
 import type { Workspace } from '../lib/api'
 import { connect, isUnauthorized, type Connected } from '../lib/connection'
 import { wakeTailnet } from '../lib/tailnet'
 import { userFacingError } from '../lib/errors'
-import { useI18n } from '../lib/i18n'
-import { SessionContext } from '../lib/SessionContext'
+import { formatTime, useI18n } from '../lib/i18n'
+import { OfflineContext, SessionContext } from '../lib/SessionContext'
+import { useTheme } from '../lib/theme'
 import { withHost, type MobileSession } from '../lib/session'
 import { WorkspaceContext } from '../lib/WorkspaceContext'
 import { HostList } from './HostList'
 import { BrandLoader } from './BrandLoader'
-import { Screen } from './Screen'
+import { BelowTop, Screen, useTopInset } from './Screen'
 import { Button } from './ui/button'
+import { Dialog } from './ui/dialog'
+import { Icon } from './ui/icon'
 import { Text } from './ui/text'
 
 const RECONNECT_MS = 5000
-// After this many failed retries (about half a minute) the failure screen takes over: it
-// offers other addresses and pairing again, which the overlay cannot.
-const MAX_RETRIES = 6
 // A revoked token does not recover by retrying, but a single refusal is not proof of one:
 // another network may have a different server at the plane's LAN address.
 const MAX_REFUSALS = 2
-// A quick reconnect after resume should not flash the overlay.
-const OVERLAY_DELAY_MS = 300
+// A quick reconnect after resume should not flash the strip, which moves the page.
+const STRIP_DELAY_MS = 1000
 
 type Phase = { kind: 'connecting' } | { kind: 'failed'; error: unknown } | { kind: 'ready' }
 
@@ -31,8 +32,8 @@ interface ConnectionValue {
   hosts: string[]
   // Resolves true once the plane answered at url; it then becomes the active address.
   switchHost: (url: string) => Promise<boolean>
-  // Screens call this when a request could not reach the plane at all.
-  reportNetworkError: () => void
+  // Whether the regular poll reached the plane: a failure has the connection checked.
+  report: (reachable: boolean) => void
 }
 
 const ConnectionContext = createContext<ConnectionValue | null>(null)
@@ -51,18 +52,21 @@ interface Props {
 }
 
 // Nothing past pairing renders until the plane answers, and every failure leaves a way out:
-// retry, another address, or pairing again.
+// retry, another address, or pairing again. Once it answered, the pages stay readable
+// however long the plane is away; only a pairing that is no longer valid ends them.
 export function ConnectionGate({ session, onSessionChange, onSignOut, children }: Props) {
   const [phase, setPhase] = useState<Phase>({ kind: 'connecting' })
   const [workspaces, setWorkspaces] = useState<Workspace[]>([])
   const [selectedId, setSelectedId] = useState('')
   const [offline, setOffline] = useState(false)
-  // Checking the connection again after the app comes back; covers the stale screen.
+  // Checking the connection again after the app comes back.
   const [resuming, setResuming] = useState(false)
-  // The overlay is delayed, but terminal sockets must wait for wakeTailnet
+  // The strip is delayed, but terminal sockets must wait for wakeTailnet
   // and the address probe to replace any stale loopback ports immediately.
   const [routePending, setRoutePending] = useState(false)
-  const failures = useRef(0)
+  const [reconnects, setReconnects] = useState(0)
+  const refusals = useRef(0)
+  const lastContact = useRef(0)
   // Refs keep the callbacks stable so effects do not re-run on every parent render.
   const sessionRef = useRef(session)
   const onSessionChangeRef = useRef(onSessionChange)
@@ -79,8 +83,11 @@ export function ConnectionGate({ session, onSessionChange, onSignOut, children }
     setSelectedId((id) =>
       connected.workspaces.some((item) => item.id === id) ? id : connected.workspaces[0]?.id ?? '',
     )
-    failures.current = 0
+    refusals.current = 0
+    lastContact.current = Date.now()
     setOffline(false)
+    // Pages load again what they missed.
+    if (phaseRef.current.kind === 'ready') setReconnects((count) => count + 1)
     setPhase({ kind: 'ready' })
   }, [])
 
@@ -104,9 +111,9 @@ export function ConnectionGate({ session, onSessionChange, onSignOut, children }
       wakeTailnet()
         .then(() => reconnect())
         .catch((error: unknown) => {
-          failures.current += 1
-          if (failures.current >= (isUnauthorized(error) ? MAX_REFUSALS : MAX_RETRIES)) {
-            failures.current = 0
+          if (isUnauthorized(error)) refusals.current += 1
+          if (refusals.current >= MAX_REFUSALS) {
+            refusals.current = 0
             setOffline(false)
             setPhase({ kind: 'failed', error })
           } else setOffline(true)
@@ -115,7 +122,7 @@ export function ConnectionGate({ session, onSessionChange, onSignOut, children }
   )
 
   const resume = useCallback(() => {
-    const timer = setTimeout(() => setResuming(true), OVERLAY_DELAY_MS)
+    const timer = setTimeout(() => setResuming(true), STRIP_DELAY_MS)
     void background().finally(() => {
       clearTimeout(timer)
       setResuming(false)
@@ -128,8 +135,17 @@ export function ConnectionGate({ session, onSessionChange, onSignOut, children }
 
   useEffect(() => {
     if (!offline) return
-    const timer = setInterval(() => void background(), RECONNECT_MS)
-    return () => clearInterval(timer)
+    let timer: ReturnType<typeof setTimeout>
+    let stopped = false
+    // One attempt at a time: a dead address takes longer than the pause between them.
+    const again = () => {
+      timer = setTimeout(() => void background().finally(() => { if (!stopped) again() }), RECONNECT_MS)
+    }
+    again()
+    return () => {
+      stopped = true
+      clearTimeout(timer)
+    }
   }, [offline, background])
 
   useEffect(() => {
@@ -165,18 +181,22 @@ export function ConnectionGate({ session, onSessionChange, onSignOut, children }
     [reconnect],
   )
 
-  const reportNetworkError = useCallback(() => {
-    if (phaseRef.current.kind === 'ready') setOffline(true)
-  }, [])
+  // One failed request may be a hiccup, so the connection is checked before anyone is told.
+  const report = useCallback((reachable: boolean) => {
+    if (reachable) lastContact.current = Date.now()
+    else if (phaseRef.current.kind === 'ready') void background()
+  }, [background])
 
   const connection = useMemo(
-    () => ({ host: session.host, hosts: session.hosts, switchHost, reportNetworkError }),
-    [session.host, session.hosts, switchHost, reportNetworkError],
+    () => ({ host: session.host, hosts: session.hosts, switchHost, report }),
+    [session.host, session.hosts, switchHost, report],
   )
   const sessionValue = useMemo(
     () => ({ host: session.host, token: session.token, routePending, onSignOut }),
     [session.host, session.token, routePending, onSignOut],
   )
+  const away = offline || resuming
+  const offlineValue = useMemo(() => ({ offline: away, reconnects }), [away, reconnects])
   const workspace = workspaces.find((item) => item.id === selectedId) ?? workspaces[0]
   const workspaceValue = useMemo(
     () => (workspace ? { workspace, workspaces, selectWorkspace: setSelectedId } : null),
@@ -195,10 +215,10 @@ export function ConnectionGate({ session, onSessionChange, onSignOut, children }
     <ConnectionContext.Provider value={connection}>
       <SessionContext.Provider value={sessionValue}>
         <WorkspaceContext.Provider value={workspaceValue}>
-          <View className="flex-1">
-            {children}
-          </View>
-          {offline || resuming ? <Reconnecting /> : null}
+          <OfflineContext.Provider value={offlineValue}>
+            {away ? <OfflineStrip since={lastContact.current} session={session} onRetry={background} onPick={switchHost} /> : null}
+            <BelowTop shifted={away}>{children}</BelowTop>
+          </OfflineContext.Provider>
         </WorkspaceContext.Provider>
       </SessionContext.Provider>
     </ConnectionContext.Provider>
@@ -258,14 +278,58 @@ function NoWorkspaces({ onRetry, onSignOut }: { onRetry: () => void; onSignOut: 
   )
 }
 
-// Covers the app while the connection is lost or being checked after it came back, so
-// nobody acts on a screen whose data may be stale. Touches stop here.
-function Reconnecting() {
+interface StripProps {
+  since: number
+  session: MobileSession
+  onRetry: () => Promise<void>
+  onPick: (url: string) => Promise<boolean>
+}
+
+// Over the pages, which stay readable, while the plane does not answer. It takes the place
+// of the status bar's area, so the page below moves by the strip's own line only.
+function OfflineStrip({ since, session, onRetry, onPick }: StripProps) {
   const { t } = useI18n()
+  const { colors } = useTheme()
+  const top = useTopInset()
+  const [open, setOpen] = useState(false)
+  const [trying, setTrying] = useState(false)
+  const retry = async () => {
+    setTrying(true)
+    await onRetry()
+    setTrying(false)
+  }
   return (
-    <View className="items-center justify-center bg-bg" style={StyleSheet.absoluteFill} accessibilityViewIsModal>
-      <BrandLoader />
-      <Text className="text-fg-soft text-base leading-[20px] mt-[18px]">{t('connect.reconnecting')}</Text>
-    </View>
+    <>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLiveRegion="polite"
+        className="z-30 border-b border-line bg-panel2"
+        style={{ paddingTop: top }}
+        onPress={() => setOpen(true)}
+      >
+        <View className="h-8 flex-row items-center justify-center gap-2 px-4">
+          <ActivityIndicator size="small" color={colors.muted} style={{ transform: [{ scale: 0.7 }] }} />
+          <Text className="shrink text-xs text-fg-soft" numberOfLines={1}>
+            {`${t('connect.reconnecting')} · ${t('connect.updatedAt', { time: formatTime(since) })}`}
+          </Text>
+          <Icon as={ChevronRight} size={13} className="text-muted" />
+        </View>
+      </Pressable>
+      {open ? (
+        <Dialog
+          title={t('connect.offlineTitle')}
+          onClose={() => setOpen(false)}
+          footer={
+            <>
+              <Button variant="ghost" onPress={() => setOpen(false)}><Text>{t('common.close')}</Text></Button>
+              <Button variant="primary" loading={trying} onPress={() => void retry()}><Text>{t('common.retry')}</Text></Button>
+            </>
+          }
+        >
+          <Text className="mb-3.5 text-base leading-[20px] text-fg-soft">{t('connect.offlineBody')}</Text>
+          <HostList hosts={session.hosts} onPick={onPick} />
+        </Dialog>
+      ) : null}
+    </>
   )
 }

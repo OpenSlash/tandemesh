@@ -145,8 +145,8 @@ function Approval({ text, onAnswer }: { text: string; onAnswer: (approved: boole
         <Text selectable className="flex-1 text-fg text-base leading-[19px]">{text || t('live.permissionPrompt')}</Text>
       </View>
       <View className="flex-row gap-2">
-        <Button variant="primary" size="sm" onPress={() => onAnswer(true)}><Text>{t('live.approve')}</Text></Button>
-        <Button size="sm" onPress={() => onAnswer(false)}><Text>{t('live.deny')}</Text></Button>
+        <Button online variant="primary" size="sm" onPress={() => onAnswer(true)}><Text>{t('live.approve')}</Text></Button>
+        <Button online size="sm" onPress={() => onAnswer(false)}><Text>{t('live.deny')}</Text></Button>
       </View>
     </View>
   )

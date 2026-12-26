@@ -6,11 +6,14 @@ import { connect } from '../src/lib/connection'
 import { useScreenKey, useSession } from '../src/lib/SessionContext'
 
 jest.mock('../src/lib/connection', () => ({ connect: jest.fn() }))
+jest.mock('lucide-react-native', () => ({ ChevronRight: 'ChevronRight' }))
+jest.mock('../src/components/ui/icon', () => ({ Icon: 'Icon' }))
 jest.mock('../src/lib/tailnet', () => ({ wakeTailnet: async () => undefined }))
-jest.mock('../src/lib/i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
+jest.mock('../src/lib/i18n', () => ({ useI18n: () => ({ t: (key: string) => key }), formatTime: () => '10:32' }))
 jest.mock('../src/lib/theme', () => ({ useTheme: () => ({ colors: {} }) }))
-jest.mock('../src/components/Screen', () => ({ Screen: 'Screen' }))
-jest.mock('../src/components/ui/button', () => ({}))
+jest.mock('../src/components/Screen', () => ({ Screen: 'Screen', BelowTop: 'BelowTop', useTopInset: () => 0 }))
+jest.mock('../src/components/ui/button', () => ({ Button: 'Button' }))
+jest.mock('../src/components/ui/dialog', () => ({}))
 jest.mock('../src/components/BrandLoader', () => ({ BrandLoader: 'BrandLoader' }))
 jest.mock('../src/components/HostList', () => ({}))
 

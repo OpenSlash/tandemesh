@@ -54,6 +54,19 @@ export const useSideInsets: () => { left: number; right: number } =
     ? () => ({ left: 0, right: 0 })
     : () => require('react-native-safe-area-context').useSafeAreaInsets() as { left: number; right: number }
 
+/**
+ * The pages, below a strip that takes the status bar's area while `shifted`. Insets are
+ * measured again there, so the pages stop padding for a status bar they no longer touch;
+ * HarmonyOS pads by a constant, which slides under the strip instead.
+ */
+export function BelowTop({ shifted, children }: PropsWithChildren<{ shifted: boolean }>) {
+  if ((Platform.OS as string) === 'harmony') {
+    return <View style={[styles.fill, { marginTop: shifted ? -HARMONY_STATUS_BAR : 0 }]}>{children}</View>
+  }
+  const { SafeAreaProvider } = require('react-native-safe-area-context') as typeof import('react-native-safe-area-context')
+  return <SafeAreaProvider style={styles.fill}>{children}</SafeAreaProvider>
+}
+
 /** True inside a ContentColumn, which keeps clear of the sides already. */
 export const SidesHandled = createContext(false)
 const TOP_AND_BOTTOM = { edges: ['top', 'bottom'] }
@@ -71,6 +84,7 @@ export function Screen({ children }: PropsWithChildren) {
 }
 
 const styles = StyleSheet.create({
+  fill: { flex: 1 },
   screen: {
     flex: 1,
     paddingTop: (Platform.OS as string) === 'harmony' ? 24 : 0,

@@ -6,7 +6,7 @@ import { useBadges } from '../lib/useBadges'
 import { userFacingError } from '../lib/errors'
 import { formatDate, formatTime, useI18n, type TranslationKey } from '../lib/i18n'
 import { useRouter } from '../lib/RouterContext'
-import { useSession } from '../lib/SessionContext'
+import { useConnectivity, useSession } from '../lib/SessionContext'
 import { useWorkspace } from '../lib/WorkspaceContext'
 import { useTheme } from '../lib/theme'
 import { ChevronRight, UsersRound } from 'lucide-react-native'
@@ -30,6 +30,7 @@ export function useList<T>(load: () => Promise<T[]>) {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
+  const { reconnects } = useConnectivity()
 
   const reload = useCallback(async () => {
     try {
@@ -50,6 +51,10 @@ export function useList<T>(load: () => Promise<T[]>) {
     return () => clearInterval(timer)
   }, [reload])
 
+  useEffect(() => {
+    if (reconnects) void reload()
+  }, [reconnects, reload])
+
   const refresh = () => {
     setRefreshing(true)
     void reload()
@@ -69,6 +74,8 @@ interface ListViewProps<T> {
 /** A pull-to-refresh list of rows with its loading, error and empty states. */
 export function ListView<T>({ state, empty, keyOf, render }: ListViewProps<T>) {
   const { colors } = useTheme()
+  // While the plane is away the strip says so for the whole app.
+  const { offline } = useConnectivity()
   if (state.loading) {
     return (
       <View className="flex-1 items-center justify-center p-6">
@@ -82,7 +89,7 @@ export function ListView<T>({ state, empty, keyOf, render }: ListViewProps<T>) {
       keyExtractor={keyOf}
       contentContainerStyle={styles.list}
       refreshControl={<RefreshControl refreshing={state.refreshing} onRefresh={state.refresh} tintColor={colors.muted} />}
-      ListHeaderComponent={state.error && state.items.length ? <Text className="px-4 py-2 text-err text-sm">{state.error}</Text> : null}
+      ListHeaderComponent={state.error && state.items.length && !offline ? <Text className="px-4 py-2 text-err text-sm">{state.error}</Text> : null}
       ListEmptyComponent={<Text className={state.error ? 'px-6 mt-10 text-err text-sm text-center' : 'mt-10 text-muted text-base text-center'}>{state.error || empty}</Text>}
       renderItem={({ item }) => render(item)}
     />

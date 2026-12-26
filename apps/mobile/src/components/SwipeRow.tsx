@@ -1,5 +1,6 @@
 import { useRef } from 'react'
 import { Animated, PanResponder, Pressable, Text, View } from 'react-native'
+import { useConnectivity } from '../lib/SessionContext'
 import { useTheme } from '../lib/theme'
 
 export type SwipeAction = {
@@ -10,8 +11,10 @@ export type SwipeAction = {
 
 const ACTION_WIDTH = 132
 
+/** A row whose actions, all asking the plane for a change, show when it is swiped. */
 export function SwipeRow({ children, actions }: { children: React.ReactNode; actions: SwipeAction[] }) {
   const { colors } = useTheme()
+  const { offline } = useConnectivity()
   const translateX = useRef(new Animated.Value(0)).current
   const opened = useRef(false)
 
@@ -47,7 +50,8 @@ export function SwipeRow({ children, actions }: { children: React.ReactNode; act
         {actions.map((action) => (
           <Pressable
             key={action.label}
-            className="flex-1 items-center justify-center" style={{ backgroundColor: action.color }}
+            disabled={offline}
+            className="flex-1 items-center justify-center" style={{ backgroundColor: action.color, opacity: offline ? 0.4 : 1 }}
             onPress={() => {
               snap(false)
               action.onPress()
