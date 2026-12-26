@@ -17,6 +17,9 @@ function target(item: AttentionItem): { to: string; what: string; action: string
   if (item.reason === 'confirm' && item.taskId) {
     return { to: `/tasks/${item.taskId}#decision`, what: 'needsYou.confirmWhat', action: 'needsYou.confirmAction' }
   }
+  if (item.reason === 'review' && item.taskId) {
+    return { to: `/tasks/${item.taskId}`, what: 'needsYou.reviewWhat', action: 'needsYou.reviewAction' }
+  }
   if (item.reason === 'failed' && item.taskId) {
     return { to: `/tasks/${item.taskId}`, what: 'needsYou.groupFailedWhat', action: 'needsYou.groupFailedAction' }
   }
@@ -76,7 +79,7 @@ export function NeedsYouList() {
         const risk = approval?.risk?.toLowerCase() || 'medium'
         return (
           <li key={`${item.reason}:${item.ref}`} className="flex items-center gap-3 px-3 py-2.5 text-base">
-            <Badge variant="warn">{t(`attention.${item.reason}`)}</Badge>
+            <Badge variant={item.reason === 'review' ? 'ok' : 'warn'}>{t(`attention.${item.reason}`)}</Badge>
             <div className="min-w-0 flex-1">
               <p className="flex items-center gap-2 truncate text-fg/90">
                 {item.title}

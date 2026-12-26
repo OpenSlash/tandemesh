@@ -21,7 +21,7 @@ export function TaskReview({ task, runs }: { task: Task; runs: Run[] }) {
   const [note, setNote] = useState('')
   const refresh = () => {
     for (const key of ['task', 'drawer-task', 'task-activity']) void qc.invalidateQueries({ queryKey: [key, task.id] })
-    void qc.invalidateQueries({ queryKey: ['tasks'] })
+    for (const key of ['tasks', 'attention']) void qc.invalidateQueries({ queryKey: [key] })
   }
   const changes = runs
     .filter((run) => run.status === 'succeeded' && run.diffStat)

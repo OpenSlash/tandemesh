@@ -80,3 +80,24 @@ func TestWorkExpiredReport(t *testing.T) {
 		t.Fatal(w)
 	}
 }
+
+func TestWorkSnapshotKeepsReviewsLast(t *testing.T) {
+	s, _, _, _ := attentionServer(t)
+	now := time.Now()
+	item := func(reason string, age time.Duration) *domain.AttentionItem {
+		return &domain.AttentionItem{Attention: domain.Attention{Reason: reason, Ref: reason, Since: now.Add(-age)}}
+	}
+	snap, err := s.workSnapshot(t.Context(), []string{"a"}, []*domain.AttentionItem{
+		item(domain.AttentionReview, 48*time.Hour), item(domain.AttentionQuestion, time.Minute), item(domain.AttentionApproval, time.Hour),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, it := range snap.Items {
+		got = append(got, it.Reason)
+	}
+	if strings.Join(got, " ") != "approval question review" {
+		t.Fatalf("order %v", got)
+	}
+}

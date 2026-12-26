@@ -77,7 +77,16 @@ func (s *Server) workSnapshot(ctx context.Context, scope []string, items []*doma
 		s.terms.mu.Unlock()
 		out.Work = append(out.Work, terminalWork(t, online, now))
 	}
-	slices.SortStableFunc(out.Items, func(a, b *domain.AttentionItem) int { return a.Since.Compare(b.Since) })
+	// Work to review stays last: it can wait, a blocked agent cannot.
+	slices.SortStableFunc(out.Items, func(a, b *domain.AttentionItem) int {
+		if review := a.Reason == domain.AttentionReview; review != (b.Reason == domain.AttentionReview) {
+			if review {
+				return 1
+			}
+			return -1
+		}
+		return a.Since.Compare(b.Since)
+	})
 	slices.SortStableFunc(out.Work, func(a, b workState) int {
 		if a.MachineID != b.MachineID {
 			return strings.Compare(a.MachineID, b.MachineID)

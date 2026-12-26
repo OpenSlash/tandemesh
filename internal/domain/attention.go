@@ -14,6 +14,9 @@ const (
 	// AttentionTerminal is a program in a terminal waiting on a person
 	// (OSC 7501 blocked). It is answered in the terminal, not through the plane.
 	AttentionTerminal = "terminal"
+	// AttentionReview is a task whose last run ended well and that waits for
+	// a person to close it or send it back.
+	AttentionReview = "review"
 )
 
 // Attention is derived from approvals, questions and unread failure
@@ -21,7 +24,7 @@ const (
 type Attention struct {
 	Reason string    `json:"reason"`
 	Since  time.Time `json:"since"`
-	// Ref is the approval, question or notification id.
+	// Ref is the approval, question or notification id, or the run to review.
 	Ref string `json:"ref"`
 }
 
@@ -31,8 +34,8 @@ type AttentionItem struct {
 	WorkspaceID string `json:"workspaceId"`
 	RunID       string `json:"runId,omitempty"`
 	SessionID   string `json:"sessionId,omitempty"`
-	// TaskID is set for items answered on a task: a plan to confirm or a
-	// group that stopped.
+	// TaskID is set for items answered on a task: a plan to confirm, a group
+	// that stopped or work to review.
 	TaskID       string `json:"taskId,omitempty"`
 	AutomationID string `json:"automationId,omitempty"`
 	Title        string `json:"title"`
