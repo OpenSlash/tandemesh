@@ -31,7 +31,7 @@ func (s *Server) loadLocalHistory(ctx context.Context, force bool) ([]history.En
 	if err != nil {
 		return nil, err
 	}
-	items, err := history.Scan(home, 200)
+	items, err := history.Scan(home, history.Limit)
 	if err != nil {
 		return nil, err
 	}
@@ -221,7 +221,10 @@ type historyScanResult struct {
 func (s *Server) agentdHistoryScanResult(w http.ResponseWriter, r *http.Request) {
 	machineID := chi.URLParam(r, "machineId")
 	var req historyScanResult
-	if err := decodeJSON(w, r, &req); err != nil {
+	// A full index outgrows the usual request limit.
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<20))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&req); err != nil {
 		writeErr(w, http.StatusBadRequest, "E_BODY", err.Error())
 		return
 	}
@@ -283,7 +286,7 @@ func (s *Server) resumeSessionHistory(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusInternalServerError, "E_HOME", err.Error())
 			return
 		}
-		items, err := history.Scan(home, 500)
+		items, err := history.Scan(home, history.Limit)
 		if err != nil {
 			writeErr(w, http.StatusInternalServerError, "E_HISTORY", err.Error())
 			return

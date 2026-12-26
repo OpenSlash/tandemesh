@@ -13,7 +13,7 @@ import (
 
 // ScanCursorIDE reads Cursor IDE composers from state.vscdb stores.
 func ScanCursorIDE(home string, limit int) ([]Entry, error) {
-	if limit <= 0 || limit > 500 {
+	if limit <= 0 || limit > Limit {
 		limit = 200
 	}
 	stores := cursorStateStores(home)
