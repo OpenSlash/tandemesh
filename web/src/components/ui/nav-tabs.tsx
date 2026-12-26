@@ -13,7 +13,7 @@ export function NavTab({ to, onSelect, active, className, children }: { active: 
     'data-slot': 'tabs-trigger',
     className: cn(
       '-mb-px flex items-center gap-1.5 rounded-t-md border-b-2 px-3 py-1.5 text-base outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-ring/50',
-      active ? 'border-fg text-fg' : 'border-transparent text-muted hover:text-fg',
+      active ? 'border-accent text-fg' : 'border-transparent text-muted hover:text-fg',
       className,
     ),
   }

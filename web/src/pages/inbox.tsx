@@ -229,7 +229,7 @@ function InboxRow({
       <span
         className={cn(
           'h-1.5 w-1.5 shrink-0 rounded-full',
-          unread ? 'bg-fg' : 'bg-transparent',
+          unread ? 'bg-accent' : 'bg-transparent',
         )}
       />
       <Link

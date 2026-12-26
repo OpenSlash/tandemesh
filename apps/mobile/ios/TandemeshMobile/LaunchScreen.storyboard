@@ -24,8 +24,8 @@
                                 </constraints>
                             </imageView>
                         </subviews>
-                        <!-- #08090A: the dark theme's bg, as in Android's splash_background and the web. -->
-                        <color key="backgroundColor" red="0.031372549019607843" green="0.035294117647058823" blue="0.039215686274509803" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+                        <!-- #121316: the dark theme's bg, as in Android's splash_background and the web. -->
+                        <color key="backgroundColor" red="0.070588235294117646" green="0.074509803921568626" blue="0.086274509803921567" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
                         <constraints>
                             <constraint firstItem="Lgo-Im-001" firstAttribute="centerX" secondItem="Ze5-6b-2t3" secondAttribute="centerX" id="Lgo-Cx-001"/>
                             <constraint firstItem="Lgo-Im-001" firstAttribute="centerY" secondItem="Ze5-6b-2t3" secondAttribute="centerY" id="Lgo-Cy-001"/>

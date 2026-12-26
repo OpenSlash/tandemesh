@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Bot, Plus, Trash2, AlertTriangle, X } from 'lucide-react'
+import { Plus, Trash2, AlertTriangle, X } from 'lucide-react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { api, type Agent, type Machine } from '../lib/api'
 import { useI18n } from '../lib/i18n'
@@ -10,6 +10,7 @@ import { Input } from '../components/ui/input'
 import { Dialog, DialogContent, DialogTrigger } from '../components/ui/dialog'
 import { AgentIcon, registryIdsByBackend, runtimeNamesById } from '../components/agent-icon'
 import { OsIcon, StatusDot } from '../components/host-select'
+import { AgentFace } from '../components/assignees'
 import { AgentTabs } from '../components/page-tabs'
 import { isLocalHost } from '../lib/hosts'
 import { readyBackends, runtimeReady } from '../lib/runtimes'
@@ -126,7 +127,7 @@ export default function AgentsPage() {
           <div key={a.id} onClick={() => navigate(`/agents/${a.id}`)} className="cursor-pointer rounded-lg border border-line bg-panel/40 p-3 hover:border-line2">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <Bot className="h-3.5 w-3.5 text-accent2" />
+                <AgentFace id={a.id} />
                 <span className="text-base font-medium">{a.name}</span>
               </div>
               <div className="flex items-center gap-2">
@@ -179,7 +180,6 @@ export default function AgentsPage() {
             </p>
             <div className="mt-2 flex flex-wrap gap-1 text-xs">
               <span className="inline-flex items-center gap-1 rounded border border-line2 px-1.5 py-0.5 text-muted">
-                <AgentIcon registryId={registryIds.get(a.backend)} name={a.backend} className="h-3 w-3" />
                 {nameOf(a.backend)}
                 {a.model ? ` · ${a.model}` : ''}
               </span>

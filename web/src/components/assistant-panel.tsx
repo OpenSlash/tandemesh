@@ -359,7 +359,7 @@ export function AssistantChat({
             ))}
           </div>
         )}
-        {items.length > 0 && <TranscriptBlocks messages={items} agentName={agent.name} busy={running} />}
+        {items.length > 0 && <TranscriptBlocks messages={items} agentId={agent.id} agentName={agent.name} busy={running} />}
         {running && (
           <div className="mt-3 flex items-center gap-1.5 text-xs text-muted">
             <Loader2 className="h-3 w-3 animate-spin" /> {waiting ? waitText(t, waiting) : t('assistant.working')}

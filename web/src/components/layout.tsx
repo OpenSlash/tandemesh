@@ -318,7 +318,7 @@ export default function Layout() {
       />
       <aside
         className={cn(
-          'fixed inset-y-0 left-0 z-50 flex w-[236px] shrink-0 flex-col border-r border-line bg-panel transition-transform md:static md:z-auto md:translate-x-0',
+          'fixed inset-y-0 left-0 z-50 flex w-[236px] shrink-0 flex-col border-r border-line bg-side transition-transform md:static md:z-auto md:translate-x-0',
           mobileNav ? 'translate-x-0' : '-translate-x-full',
           sidebarHidden && 'md:hidden',
         )}

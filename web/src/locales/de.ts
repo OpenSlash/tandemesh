@@ -819,6 +819,8 @@ const de: Messages = {
   'status.done': 'Erledigt',
   'status.planned': 'Geplant',
   'status.active': 'Aktiv',
+  'status.closed': 'Geschlossen',
+  'status.archived': 'Archiviert',
   'status.queued': 'In der Warteschlange',
   'status.waiting': 'Wartet',
   'status.skipped': 'Übersprungen',

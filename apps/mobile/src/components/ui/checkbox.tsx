@@ -27,7 +27,7 @@ export function Checkbox({ checked, onChange, label, detail, small, disabled, cl
       hitSlop={small ? 8 : undefined}
       className={cn('flex-row', small ? 'items-center gap-1.5 py-1' : 'items-start gap-2.5 py-1.5', disabled && 'opacity-50', className)}
     >
-      <View className={cn('h-4 w-4 items-center justify-center rounded border border-dim', !small && 'mt-px', checked && 'border-fg bg-fg')}>
+      <View className={cn('h-4 w-4 items-center justify-center rounded border border-dim', !small && 'mt-px', checked && 'border-accent bg-accent')}>
         <CheckboxPrimitive.Indicator>
           <Icon as={Check} size={11} strokeWidth={3} className="text-bg" />
         </CheckboxPrimitive.Indicator>

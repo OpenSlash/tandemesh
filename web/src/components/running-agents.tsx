@@ -6,7 +6,7 @@ import { api, type Approval, type Run } from '../lib/api'
 import { useAgentName } from '../lib/agent-label'
 import { useI18n } from '../lib/i18n'
 import { age, cn } from '../lib/utils'
-import { AgentRuntimeIcon } from './agent-name'
+import { AgentFace } from './assignees'
 import { Button } from './ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 
@@ -21,19 +21,10 @@ function stageOf(run: Run): Stage {
 
 const EDGE: Record<Stage, string> = { waiting: 'border-l-warn', running: 'border-l-info', queued: 'border-l-line2' }
 
-/** An agent's runtime on a round face; busy turns an arc around it. */
-function Face({ id, stage, size = 22, ring }: { id: string; stage: Stage; size?: number; ring?: boolean }) {
+/** An agent's face; busy turns an arc around it. */
+function Face({ id, stage, ring }: { id: string; stage: Stage; ring?: boolean }) {
   return (
-    <span
-      className={cn(
-        'flex shrink-0 items-center justify-center rounded-full bg-panel2 text-fg',
-        ring && stage !== 'queued' && 'agent-busy',
-        ring && stage === 'waiting' && 'agent-waiting',
-      )}
-      style={{ width: size, height: size }}
-    >
-      <AgentRuntimeIcon id={id} className="h-[13px] w-[13px]" />
-    </span>
+    <AgentFace id={id} className={cn(ring && 'h-[22px] w-[22px]', ring && stage !== 'queued' && 'agent-busy', ring && stage === 'waiting' && 'agent-waiting')} />
   )
 }
 
@@ -116,7 +107,7 @@ export function RunningAgents({
         <Button size="sm" variant="ghost" title={label} aria-label={label} style={style} className={cn('px-1.5', open && 'bg-panel2')}>
           <span className="flex">
             {ordered.slice(0, SHOWN).map((run, i) => (
-              <span key={run.id} className={cn('rounded-full ring-2 ring-bg', i > 0 && '-ml-1.5')}>
+              <span key={run.id} className={cn('rounded-md ring-2 ring-side', i > 0 && 'ml-2')}>
                 <Face id={run.agentId} stage={stageOf(run)} ring />
               </span>
             ))}
@@ -147,7 +138,7 @@ export function RunningAgents({
                       onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && go(to, run)}
                       className={cn('flex cursor-pointer gap-2.5 border-l-2 py-2 pl-2.5 pr-3 hover:bg-panel2', EDGE[stage])}
                     >
-                      <Face id={run.agentId} stage={stage} size={24} />
+                      <Face id={run.agentId} stage={stage} />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm text-fg">{run.snapshot?.title || run.work?.id || run.id}</span>
                         <span className="mt-0.5 block truncate text-xs text-muted">
@@ -167,7 +158,7 @@ export function RunningAgents({
                                 type="button"
                                 disabled={decide.isPending}
                                 onClick={() => decide.mutate({ id: approval.id, decision: 'approved' })}
-                                className="rounded bg-warn px-2 py-0.5 text-xs font-medium text-black disabled:opacity-50"
+                                className="rounded bg-action px-2 py-0.5 text-xs font-medium text-action-fg disabled:opacity-50"
                               >
                                 {t('approvals.approve')}
                               </button>

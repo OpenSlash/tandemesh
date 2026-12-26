@@ -127,7 +127,7 @@ func rememberTheme(dataDir, theme string) {
 func windowBackground(dataDir string) application.RGBA {
 	// Without the file, this is a first launch: the console starts dark.
 	if theme, _ := os.ReadFile(filepath.Join(dataDir, "desktop.theme")); string(theme) == "light" {
-		return application.NewRGB(0xf7, 0xf7, 0xf8)
+		return application.NewRGB(0xff, 0xff, 0xff)
 	}
-	return application.NewRGB(0x08, 0x09, 0x0a)
+	return application.NewRGB(0x12, 0x13, 0x16)
 }

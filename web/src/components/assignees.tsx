@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { UsersRound } from 'lucide-react'
+import { Bot, UsersRound } from 'lucide-react'
 import { api, type Agent, type Group, type Task } from '../lib/api'
 import { useAgentName } from '../lib/agent-label'
 import { useI18n } from '../lib/i18n'
@@ -10,9 +10,8 @@ import { Select } from './ui/select'
 
 const FACE = 'relative inline-flex h-6 w-6 shrink-0 items-center justify-center text-xs font-semibold'
 
-// Agents and groups are squares in the inverse of the page, as strong as a
-// person's face but never colored like one.
-const WORKER = 'rounded-md bg-fg text-bg'
+// Agents and groups are squares, so none is taken for a person.
+const WORKER = 'rounded-md border border-line2 bg-panel2 text-fg'
 
 // Each person keeps one color wherever they show, picked from their name.
 // Solid mid tones read on the light and the dark theme alike.
@@ -54,11 +53,13 @@ export function PersonFace({ name, member, mine, title }: { name: string; member
   )
 }
 
-/** An agent as a square face with its runtime's icon. */
-export function AgentFace({ id, title }: { id?: string; title?: string }) {
+/** An agent's face wherever one shows: a square with its runtime's icon, or a robot when that is not known. */
+export function AgentFace({ id, title, className }: { id?: string; title?: string; className?: string }) {
+  const robot = <Bot className="h-[14px] w-[14px]" />
   return (
-    <span title={title} className={cn(FACE, WORKER)}>
-      <AgentRuntimeIcon id={id} className="h-[15px] w-[15px]" />
+    <span title={title} className={cn(FACE, WORKER, className)}>
+      {/* A page shared by link knows no agents and may not ask for them. */}
+      {id ? <AgentRuntimeIcon id={id} className="h-[14px] w-[14px]" fallback={robot} /> : robot}
     </span>
   )
 }
@@ -92,11 +93,7 @@ function useFaces(task: Task, groupName: (id: string) => string): Face[] {
     faces.push({
       key: 'agent',
       label: name,
-      node: (
-        <span title={t('tasks.agentAssigneeOf', { who: name })} className={cn(FACE, WORKER)}>
-          <AgentRuntimeIcon id={task.assigneeAgentId} className="h-[15px] w-[15px]" />
-        </span>
-      ),
+      node: <AgentFace id={task.assigneeAgentId} title={t('tasks.agentAssigneeOf', { who: name })} />,
     })
   } else if (task.assigneeGroupId) {
     const name = groupName(task.assigneeGroupId)
@@ -105,7 +102,7 @@ function useFaces(task: Task, groupName: (id: string) => string): Face[] {
       label: name,
       node: (
         <span title={t('tasks.groupAssigneeOf', { who: name })} className={cn(FACE, WORKER)}>
-          <UsersRound className="h-[15px] w-[15px]" />
+          <UsersRound className="h-[14px] w-[14px]" />
         </span>
       ),
     })

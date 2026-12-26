@@ -7,6 +7,7 @@ import { useI18n } from '../lib/i18n'
 import { usePagedList } from '../lib/use-paged'
 import { useWorkspace } from '../lib/workspace'
 import { AgentRuntimeIcon } from '../components/agent-name'
+import { statusLabel } from '../components/status'
 import { Button } from '../components/ui/button'
 
 export default function AgentDetailPage() {
@@ -72,7 +73,7 @@ export default function AgentDetailPage() {
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-base">{session.title || session.id}</span>
                 <span className="block text-xs text-muted">
-                  {session.mode} · {session.lastRunStatus || session.status}
+                  {statusLabel(t, session.lastRunStatus || session.status)}
                 </span>
               </span>
             </Link>

@@ -816,6 +816,8 @@ const zh: Messages = {
   'status.cancelled': '已取消',
   'status.planned': '计划中',
   'status.active': '进行中',
+  'status.closed': '已关闭',
+  'status.archived': '已归档',
   'status.queued': '排队中',
   'status.waiting': '等待中',
   'status.skipped': '已跳过',

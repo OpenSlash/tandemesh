@@ -13,6 +13,11 @@ The web UI includes brand icon paths from:
 - Ant Design Icons, Copyright (c) 2018-present Ant UED, MIT License
   (https://github.com/ant-design/ant-design-icons)
 
+The web UI includes the font:
+
+- Inter, Copyright (c) 2016 The Inter Project Authors, SIL Open Font License 1.1
+  (https://github.com/rsms/inter)
+
 The web UI includes components from:
 
 - assistant-ui, Copyright (c) 2026 AgentbaseAI Inc., MIT License

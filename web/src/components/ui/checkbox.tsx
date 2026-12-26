@@ -25,7 +25,7 @@ export function Checkbox({
       onCheckedChange={(next) => onChange(next === true)}
       className={cn(
         'size-3.5 shrink-0 rounded-[4px] border border-muted/60 bg-panel outline-none transition-shadow hover:border-fg',
-        'data-[state=checked]:border-fg data-[state=checked]:bg-fg data-[state=checked]:text-bg',
+        'data-[state=checked]:border-accent data-[state=checked]:bg-accent data-[state=checked]:text-bg',
         'focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50',
         className,
       )}

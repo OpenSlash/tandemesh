@@ -20,8 +20,35 @@ test.each([
   ['dark', dark, '@theme {'],
   ['light', light, 'html[data-theme="light"] {'],
 ])('the %s palette matches the web', (_, colors, opening) => {
-  const { actionHover, ...web } = webColors(opening) // The phone has no hover.
+  const { actionHover, side, ...web } = webColors(opening) // The phone has no hover and no sidebar.
   const { fgSoft, ...mobile } = colors // The web writes this one inline, as fg/80.
-  expect(actionHover && fgSoft).toBeTruthy()
+  expect(actionHover && side && fgSoft).toBeTruthy()
   expect(mobile).toEqual(web)
+})
+
+const luminance = (hex) => {
+  const [r, g, b] = [1, 3, 5].map((at) => {
+    const value = parseInt(hex.slice(at, at + 2), 16) / 255
+    return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+const contrast = (a, b) => {
+  const [low, high] = [luminance(a), luminance(b)].sort((x, y) => x - y)
+  return (high + 0.05) / (low + 0.05)
+}
+
+test.each([
+  ['dark', dark, '@theme {'],
+  ['light', light, 'html[data-theme="light"] {'],
+])('%s text is readable on every surface', (_, colors, opening) => {
+  const surfaces = [webColors(opening).side, colors.bg, colors.panel, colors.panel2]
+  const unreadable = ['fg', 'muted', 'faint', 'accent', 'ok', 'warn', 'err', 'info']
+    .flatMap((name) => surfaces.map((surface) => [name, surface, contrast(colors[name], surface)]))
+    .filter(([, , ratio]) => ratio < 4.5)
+  expect(unreadable).toEqual([])
+  expect(contrast(colors.actionFg, colors.action)).toBeGreaterThan(7)
+  // The main button stands out from the page, and the current entry from the sidebar.
+  expect(contrast(colors.action, colors.bg)).toBeGreaterThan(7)
+  expect(contrast(colors.panel2, surfaces[0])).toBeGreaterThan(1.1)
 })

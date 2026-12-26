@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactElement } from 'react'
+import { useCallback, useEffect, useState, type ReactElement } from 'react'
 import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native'
 import { ASSISTANT_ROLE, TandemeshClient, type Agent, type AgentSession, type Group, type AttentionItem, type InboxState, type Machine, type Run, type Task } from '../lib/api'
 import { useAgentName } from '../lib/useAgentName'
@@ -11,9 +11,9 @@ import { useWorkspace } from '../lib/WorkspaceContext'
 import { useTheme } from '../lib/theme'
 import { ChevronRight, UsersRound } from 'lucide-react-native'
 import { Icon } from './ui/icon'
+import { AgentFace } from './AgentFace'
 import { AttentionTag } from './Attention'
 import { FilterChips } from './ui/filter-chips'
-import { RuntimeIcon, registryIds } from './HostIcons'
 import { MetaText, Row } from './ui/row'
 import { StatusBadge, TaskExecutionBadge, TaskStatusBadge } from './Status'
 import { SwipeRow } from './SwipeRow'
@@ -155,7 +155,7 @@ export function InboxList() {
           <SwipeRow actions={actionsFor(task)}>
             <Row
               title={task.title || task.id}
-              leading={<View className={cn('rounded-[3px] w-1.5 h-1.5', !task.inboxReadAt && tab === 'inbox' && 'bg-fg')} />}
+              leading={<View className={cn('rounded-[3px] w-1.5 h-1.5', !task.inboxReadAt && tab === 'inbox' && 'bg-accent')} />}
               meta={
                 <>
                   <TaskStatusBadge status={task.status} />
@@ -285,40 +285,30 @@ export function AgentSessionList({ agentId }: { agentId?: string }) {
   const { t } = useI18n()
   const router = useRouter()
   const [client] = useState(() => new TandemeshClient(host, token))
-  const [machines, setMachines] = useState<Machine[]>([])
   const load = useCallback(async () => {
-    const [result, machineResult] = await Promise.all([
-      client.sessions(workspace.id, { agentId, excludeRole: ASSISTANT_ROLE }),
-      client.machines().catch(() => ({ items: [] as Machine[] })),
-    ])
-    setMachines(machineResult.items)
-    return result.sessions ?? []
+    return (await client.sessions(workspace.id, { agentId, excludeRole: ASSISTANT_ROLE })).sessions ?? []
   }, [client, workspace.id, agentId])
   const state = useList<AgentSession>(load)
-  const icons = useMemo(() => registryIds(machines), [machines])
 
   return (
     <ListView
       state={state}
       empty={t('sessions.empty')}
       keyOf={(session) => session.id}
-      render={(session) => {
-        const runtime = session.backend || session.agentId
-        return (
-          <Row
-            title={session.title || session.id}
-            leading={<RuntimeIcon registryId={icons.get(runtime)} name={runtime} size={16} />}
-            onPress={() => router.navigate('SessionDetail', { id: session.id })}
-            meta={
-              <>
-                <StatusBadge status={session.lastRunStatus || session.status} />
-                {session.attention ? <AttentionTag reason={session.attention.reason} /> : null}
-                <MetaText>{shortTime(session.updatedAt)}</MetaText>
-              </>
-            }
-          />
-        )
-      }}
+      render={(session) => (
+        <Row
+          title={session.title || session.id}
+          leading={<AgentFace id={session.agentId} />}
+          onPress={() => router.navigate('SessionDetail', { id: session.id })}
+          meta={
+            <>
+              <StatusBadge status={session.lastRunStatus || session.status} />
+              {session.attention ? <AttentionTag reason={session.attention.reason} /> : null}
+              <MetaText>{shortTime(session.updatedAt)}</MetaText>
+            </>
+          }
+        />
+      )}
     />
   )
 }
@@ -341,7 +331,6 @@ export function AgentList() {
     return result.items.filter((agent) => agent.role !== ASSISTANT_ROLE)
   }, [client, workspace.id])
   const state = useList<Agent>(load)
-  const icons = useMemo(() => registryIds(machines), [machines])
 
   return (
     <ListView
@@ -353,7 +342,7 @@ export function AgentList() {
         return (
           <Row
             title={agent.name}
-            leading={<RuntimeIcon registryId={icons.get(agent.backend)} name={agent.backend} size={16} />}
+            leading={<AgentFace id={agent.id} />}
             onPress={() => router.navigate('AgentSessions', { id: agent.id, name: agent.name })}
             meta={<MetaText>{[agent.backend, machine?.name ?? t('agents.anyMachine')].join(' · ')}</MetaText>}
             trailing={<Icon as={ChevronRight} size={15} className="text-dim" />}

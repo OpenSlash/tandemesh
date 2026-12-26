@@ -1,11 +1,12 @@
 import { memo, useState, type ReactNode } from 'react'
-import { Bot, Check, ChevronDown, Loader2, Pencil, RotateCcw, ShieldQuestion, TerminalSquare, X } from 'lucide-react'
+import { Check, ChevronDown, Loader2, Pencil, RotateCcw, ShieldQuestion, TerminalSquare, X } from 'lucide-react'
 import { readActivity } from '../lib/directActivity'
 import { useI18n, formatTime } from '../lib/i18n'
 import { groupSteps, isReply, readPlan, type TranscriptEntry } from '../lib/transcript'
 import { cn } from '../lib/utils'
 import { RunFailure } from './run-failure'
 import { splitFailure } from '../lib/failure'
+import { AgentFace } from './assignees'
 import { ConversationMarkdown } from './conversation-markdown'
 import { CopyButton } from './copy-button'
 import { DirectActivity, PlanSteps } from './direct-activity'
@@ -15,6 +16,7 @@ import { Textarea } from './ui/textarea'
 type TranscriptBlocksProps = {
   messages: TranscriptEntry[]
   empty?: string
+  agentId?: string
   agentName?: string
   busy?: boolean
   onStartEdit?: (messageId: string, text: string) => void
@@ -34,6 +36,7 @@ const QUIET = 'opacity-0 transition-opacity focus-visible:opacity-100 group-hove
 export function TranscriptBlocks({
   messages,
   empty,
+  agentId,
   agentName,
   busy,
   onStartEdit,
@@ -158,9 +161,7 @@ export function TranscriptBlocks({
     const latest = message === lastReply && !busy
     return (
       <div key={message.id} className="group flex gap-3">
-        <div className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-line bg-panel2 text-muted">
-          <Bot className="h-3.5 w-3.5" />
-        </div>
+        <AgentFace id={agentId} className="mt-0.5" />
         <div className="min-w-0 flex-1">
           <div className="mb-1 flex items-center gap-2 text-xs text-muted">
             <span className="font-medium text-fg/80">{agentName ?? 'Agent'}</span>
