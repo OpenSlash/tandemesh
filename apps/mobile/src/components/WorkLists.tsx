@@ -19,7 +19,6 @@ import { StatusBadge, TaskExecutionBadge, TaskStatusBadge } from './Status'
 import { SwipeRow } from './SwipeRow'
 import { Assignees } from './Assignees'
 import { isLocalTask, useSourceName } from './TaskSource'
-import { cn } from '../lib/utils'
 
 // Lists refresh on this beat while open, like the web's 30 s inbox refresh but tighter for runs.
 const POLL_MS = 15000
@@ -155,7 +154,7 @@ export function InboxList() {
           <SwipeRow actions={actionsFor(task)}>
             <Row
               title={task.title || task.id}
-              leading={<View className={cn('rounded-[3px] w-1.5 h-1.5', !task.inboxReadAt && tab === 'inbox' && 'bg-accent')} />}
+              unread={tab === 'inbox' ? !task.inboxReadAt : undefined}
               meta={
                 <>
                   <TaskStatusBadge status={task.status} />

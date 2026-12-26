@@ -8,7 +8,6 @@ import { useSession } from '../lib/SessionContext'
 import { useWorkspace } from '../lib/WorkspaceContext'
 import { userFacingError } from '../lib/errors'
 import { useBadges } from '../lib/useBadges'
-import { cn } from '../lib/utils'
 
 interface Notification {
   id: string
@@ -104,8 +103,7 @@ export function NotificationsScreen() {
           renderItem={({ item }) => (
             <Row
               title={WORDED.has(item.type) ? t(`notice.${item.type}` as TranslationKey, { subject: item.title }) : item.title}
-              dim={Boolean(item.readAt)}
-              leading={<View className={cn('rounded-[3px] w-1.5 h-1.5', !item.readAt && 'bg-accent')} />}
+              unread={!item.readAt}
               meta={item.body ? <MetaText>{item.body}</MetaText> : undefined}
               onPress={() => void markRead(item.id)}
             />

@@ -95,7 +95,8 @@ switcher. It has two views:
   the list.
   Marking a task done or sending it back returns you to it.
 - **My tasks** lists everyone's tasks, as on the web with **Only mine** off. Unread tasks have a
-  dot. Swipe a task left to move it to **Later** or **Cleared**, or back to **To sort**.
+  bold title, read ones a grey title. Swipe a task left to move it to **Later** or **Cleared**, or
+  back to **To sort**.
 
 A task's row also says where agents are with it, such as **Running** or **To review**.
 
