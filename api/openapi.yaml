@@ -1574,6 +1574,17 @@ paths:
         "200": { description: Recorded }
         "404": { description: No running job with this id for this machine }
   /api/v1/conversations/{id}:
+    get:
+      summary: Read a Direct conversation and its latest messages
+      description: |
+        Messages come oldest first. For a native conversation whose session file is
+        on the control plane's machine they include what was said while no live
+        session was attached: before it was opened here, or in a terminal.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: The conversation and its messages }
+        "404": { description: No such conversation }
     patch:
       summary: Rename a Direct conversation
       description: Changes the title only; the conversation keeps its place in the list.
@@ -1592,6 +1603,36 @@ paths:
         "200": { description: The renamed conversation }
         "400": { description: Title empty or longer than 80 characters }
         "403": { description: Workspace access denied }
+        "404": { description: No such conversation }
+  /api/v1/conversations/{id}/transcript:
+    get:
+      summary: Read the latest messages of a native conversation from its session file
+      description: |
+        Read-only view while no live session is attached. Items is empty when the
+        file is not on the control plane's machine. Working is whether a Codex turn
+        is under way there, also one started in a terminal; it is false for others.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Messages, oldest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, readOnly, working]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [role, text]
+                      properties:
+                        role: { type: string, enum: [user, assistant] }
+                        text: { type: string }
+                        at: { type: string, format: date-time }
+                  readOnly: { type: boolean }
+                  working: { type: boolean }
         "404": { description: No such conversation }
   /api/v1/conversations/{id}/changes:
     get:
@@ -2025,6 +2066,8 @@ paths:
         decision approved or denied. A forwarded decision broadcasts permission-cleared
         with that request_id. Turn end clears outstanding requests. Control action
         take changes the controller without interrupting the turn.
+        A viewer that attaches during a turn receives a control frame with payload
+        {action: turn, active: true}, as it missed the turn-start.
         Bound Direct hosts send `direct-queue` before the initial lease and on changes.
         Its payload contains items [{id,text,state}] in FIFO order, optional ack (accepted
         mutation id) and dispatch (input entering the transcript). States are queued,

@@ -3,8 +3,10 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -98,32 +100,43 @@ func (s *Server) conversationTranscript(w http.ResponseWriter, r *http.Request) 
 		writeErr(w, http.StatusNotFound, "E_NOT_FOUND", "conversation not found")
 		return
 	}
+	items, working, err := s.nativeTranscript(r.Context(), conversation)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "E_TRANSCRIPT", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items, "readOnly": true, "working": working})
+}
+
+// nativeTranscript reads the last messages of a native conversation from its
+// session file, and whether a turn is under way there. The list is empty, not
+// nil, without such a file: clients would read nil as null.
+func (s *Server) nativeTranscript(ctx context.Context, conversation *domain.Conversation) ([]history.TranscriptMessage, bool, error) {
 	items := []history.TranscriptMessage{}
+	if savedTransport(conversation) != "native" {
+		return items, false, nil
+	}
 	// The runtime's own id names the transcript file; the bridge session id
 	// only does for conversations imported from history.
-	sessionID, err := s.store.ConversationRuntimeSession(r.Context(), conversation.ID)
+	sessionID, err := s.store.ConversationRuntimeSession(ctx, conversation.ID)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
-		return
+		return nil, false, err
 	}
 	if sessionID == "" {
 		sessionID = conversation.BackendSessionID
 	}
-	if savedTransport(conversation) == "native" && sessionID != "" {
-		home, homeErr := os.UserHomeDir()
-		if homeErr == nil {
-			scanned, scanErr := history.TranscriptForSession(home, conversation.Provider, sessionID, 200)
-			if scanErr != nil {
-				writeErr(w, http.StatusInternalServerError, "E_TRANSCRIPT", scanErr.Error())
-				return
-			}
-			// A missing session file yields nil, which clients would read as null.
-			if scanned != nil {
-				items = scanned
-			}
-		}
+	home, err := os.UserHomeDir()
+	if err != nil || sessionID == "" {
+		return items, false, nil // no session file to look for
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": items, "readOnly": true})
+	found, err := history.TranscriptForSession(home, conversation.Provider, sessionID, 200)
+	if err != nil {
+		return nil, false, err
+	}
+	if found != nil {
+		items = found
+	}
+	return items, strings.EqualFold(conversation.Provider, "codex") && history.CodexWorking(home, sessionID), nil
 }
 
 // listConversations returns conversations across agents.
@@ -414,7 +427,126 @@ func (s *Server) getConversation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.describeLive(conversation)
-	writeJSON(w, http.StatusOK, map[string]any{"conversation": conversation, "messages": visibleConversationMessages(messages)})
+	messages = visibleConversationMessages(messages)
+	if native, _, err := s.nativeTranscript(r.Context(), conversation); err != nil {
+		// What was relayed is still worth showing.
+		s.log.Warn("read native transcript", "conversation", id, "error", err)
+	} else {
+		messages = withNativeMessages(messages, native, id)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"conversation": conversation, "messages": messages})
+}
+
+// relayWindow is how far apart the plane's clock for a relayed message and
+// the session file's for the same one may be: a reply is stored when it
+// starts and recorded when it ends.
+const relayWindow = 10 * time.Minute
+
+// withNativeMessages adds what was said while no session was attached: before
+// the conversation was opened here, or in a terminal since. stored has tool
+// steps and approvals the session file's messages lack, so it stays the base.
+func withNativeMessages(stored []*domain.ConversationMessage, native []history.TranscriptMessage, conversationID string) []*domain.ConversationMessage {
+	if len(native) == 0 {
+		return stored
+	}
+	stored, ends := joinPieces(stored)
+	matched := map[*domain.ConversationMessage]bool{}
+	recovered := map[*domain.ConversationMessage]bool{}
+	var missing []*domain.ConversationMessage
+next:
+	for i, message := range native {
+		at, err := time.Parse(time.RFC3339Nano, message.At)
+		text := strings.TrimSpace(message.Text)
+		if err != nil || text == "" || nativeNote(message.Role, text) {
+			continue
+		}
+		for _, row := range stored {
+			if row.Role != message.Role || at.Before(row.CreatedAt.Add(-relayWindow)) || at.After(ends[row].Add(relayWindow)) {
+				continue
+			}
+			if row.Role == "user" {
+				if !matched[row] && strings.TrimSpace(row.Text) == text {
+					matched[row] = true
+					continue next
+				}
+				continue
+			}
+			if row.Kind != "text" && row.Kind != "plan" {
+				continue
+			}
+			if strings.Contains(row.Text, text) {
+				continue next
+			}
+			if whole, ok := completeReply(row.Text, text); ok {
+				row.Text = whole
+				continue next
+			}
+		}
+		kind := "text"
+		if message.Role == "user" && strings.HasPrefix(text, "/") {
+			kind = "command"
+		}
+		row := &domain.ConversationMessage{ID: fmt.Sprintf("native-%d-%d", at.UnixMilli(), i), ConversationID: conversationID, Role: message.Role, Kind: kind, Text: text, CreatedAt: at.UTC()}
+		missing, recovered[row] = append(missing, row), true
+	}
+	if len(missing) == 0 {
+		return stored
+	}
+	all := append(slices.Clone(stored), missing...)
+	slices.SortStableFunc(all, func(a, b *domain.ConversationMessage) int { return a.CreatedAt.Compare(b.CreatedAt) })
+	// Clients join neighbouring pieces of a reply; whole messages need a gap.
+	for i := 1; i < len(all); i++ {
+		a, b := all[i-1], all[i]
+		if (recovered[a] || recovered[b]) && a.Role == "assistant" && b.Role == "assistant" && a.Kind == "text" && b.Kind == "text" {
+			b.Text = "\n\n" + b.Text
+		}
+	}
+	return all
+}
+
+// joinPieces makes one message of a reply stored in several pieces, and gives
+// the time of each message's last piece.
+func joinPieces(stored []*domain.ConversationMessage) ([]*domain.ConversationMessage, map[*domain.ConversationMessage]time.Time) {
+	joined := make([]*domain.ConversationMessage, 0, len(stored))
+	ends := make(map[*domain.ConversationMessage]time.Time, len(stored))
+	for _, row := range stored {
+		if len(joined) > 0 && row.Role == "assistant" && row.Kind == "text" {
+			if last := joined[len(joined)-1]; last.Role == row.Role && last.Kind == row.Kind && last.TurnID == row.TurnID {
+				last.Text += row.Text
+				ends[last] = row.CreatedAt
+				continue
+			}
+		}
+		joined = append(joined, row)
+		ends[row] = row.CreatedAt
+	}
+	return joined, ends
+}
+
+// completeReply puts the whole reply in place of the part of it relayed holds,
+// when the connection came or went in the middle. A few equal characters are
+// taken for chance.
+func completeReply(relayed, reply string) (string, bool) {
+	const least = 20
+	if part := strings.TrimSpace(relayed); len(part) >= least && strings.Contains(reply, part) {
+		return reply, true
+	}
+	for n := min(len(relayed), len(reply)); n >= least; n-- {
+		if strings.HasSuffix(relayed, reply[:n]) {
+			return relayed[:len(relayed)-n] + reply, true
+		}
+		if strings.HasPrefix(relayed, reply[len(reply)-n:]) {
+			return reply + relayed[n:], true
+		}
+	}
+	return "", false
+}
+
+// nativeNote reports whether a user entry is Claude's record of a command
+// rather than something the person wrote.
+func nativeNote(role, text string) bool {
+	return role == "user" && (strings.HasPrefix(text, "<command-") || strings.HasPrefix(text, "<local-command-") ||
+		strings.HasPrefix(text, "<system-reminder>") || strings.HasPrefix(text, "Caveat: The messages below"))
 }
 
 // visibleConversationMessages hides provider-internal command/config dumps that
@@ -618,6 +750,15 @@ func (s *Server) persistLiveFrame(hostID string, data []byte) {
 		text, _ = frame.Payload["data"].(string)
 		rawText := text
 		role = "assistant"
+		if said := typedElsewhere(text); said != "" {
+			// The agent repeats every prompt; only one typed in another
+			// client, such as the terminal, is news.
+			if s.alreadySaid(conversationID, said) {
+				return
+			}
+			s.saveUserText(conversationID, turnID, said)
+			return
+		}
 		text = decodeConversationText(text)
 		// A plain piece of a streamed reply may be only a space or a line
 		// break, which belongs to it.
@@ -670,6 +811,69 @@ func (s *Server) persistLiveFrame(hostID string, data []byte) {
 	})
 	if clearTurn {
 		s.live.setTurn(hostID, "")
+	}
+}
+
+// typedElsewhere returns the prompt a Codex user event carries. Claude sends
+// tool results and its own notes as user events, without a source id.
+func typedElsewhere(raw string) string {
+	var event struct {
+		Type     string `json:"type"`
+		SourceID string `json:"source_id"`
+		Message  struct {
+			Content json.RawMessage `json:"content"`
+		} `json:"message"`
+	}
+	if json.Unmarshal([]byte(raw), &event) != nil || event.Type != "user" || event.SourceID == "" {
+		return ""
+	}
+	var text string
+	if json.Unmarshal(event.Message.Content, &text) == nil {
+		return strings.TrimSpace(text)
+	}
+	var parts []struct {
+		Type string `json:"type"`
+		Text string `json:"text"`
+	}
+	_ = json.Unmarshal(event.Message.Content, &parts)
+	for _, part := range parts {
+		if part.Type == "text" {
+			text += part.Text
+		}
+	}
+	return strings.TrimSpace(text)
+}
+
+// alreadySaid reports whether text is the prompt that opened this turn.
+func (s *Server) alreadySaid(conversationID, text string) bool {
+	last, err := s.store.ListConversationMessages(context.Background(), conversationID, 5)
+	if err != nil {
+		return true // a prompt missing from history beats one shown twice
+	}
+	for _, message := range slices.Backward(last) {
+		if message.Kind == "turn-start" {
+			continue
+		}
+		return message.Role == "user" && strings.TrimSpace(message.Text) == text
+	}
+	return false
+}
+
+func (s *Server) saveUserText(conversationID, turnID, text string) {
+	kind := "text"
+	if strings.HasPrefix(text, "/") {
+		kind = "command"
+	}
+	if err := s.store.AppendConversationMessage(context.Background(), &domain.ConversationMessage{
+		ID:             "msg-" + ulid.Make().String(),
+		ConversationID: conversationID,
+		Role:           "user",
+		Kind:           kind,
+		TurnID:         turnID,
+		Text:           text,
+		CreatedAt:      time.Now().UTC(),
+	}); err != nil {
+		s.log.Warn("persist prompt from another client", "error", err)
 	}
 }
 

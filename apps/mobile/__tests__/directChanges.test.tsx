@@ -4,6 +4,7 @@ import { DirectChanges } from '../src/components/DirectChanges'
 import { TandemeshClient, type FolderChanges } from '../src/lib/api'
 import { buttons } from '../test/buttons'
 
+jest.mock('lucide-react-native', () => ({ ChevronLeft: 'ChevronLeft', RefreshCw: 'RefreshCw' }))
 const mockTranslate = (key: string) => key
 jest.mock('../src/lib/i18n', () => ({ useI18n: () => ({ t: mockTranslate }) }))
 jest.mock('../src/lib/theme', () => ({ useTheme: () => ({ colors: {} }) }))

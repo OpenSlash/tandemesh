@@ -1,8 +1,10 @@
 import { useState } from 'react'
 import { Alert, KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native'
+import { X } from 'lucide-react-native'
 import { useI18n } from '../lib/i18n'
 import { pasteIssue } from '../lib/terminal'
 import { Button } from './ui/button'
+import { Icon } from './ui/icon'
 import { Text } from './ui/text'
 import { Modal } from './Modal'
 import { useSideInsets, useBottomInset, useTopInset } from './Screen'
@@ -35,8 +37,10 @@ export function TerminalText({ initial, onPaste, onDismiss }: Props) {
       <KeyboardAvoidingView behavior={Platform.OS === 'android' ? undefined : 'padding'}
         style={{ flex: 1, backgroundColor: '#0008', paddingLeft: sides.left, paddingRight: sides.right }}>
         <View className="flex-1 p-2.5 rounded-[10px] mx-2.5 gap-2 bg-panel" style={{ marginTop: top + 6, marginBottom: bottom + 6 }}>
-          <View className="flex-row justify-between">
-            <Button size="sm" onPress={onDismiss}><Text>{t(onPaste ? 'common.cancel' : 'common.back')}</Text></Button>
+          <View className="flex-row items-center justify-between">
+            <Button variant="ghost" size="icon" accessibilityLabel={t('common.close')} onPress={onDismiss}>
+              <Icon as={X} size={20} className="text-fg" />
+            </Button>
             {onPaste && <Button size="sm" variant="primary" disabled={!text || !!issue} onPress={confirm}><Text>{t('terminal.paste')}</Text></Button>}
           </View>
           {onPaste ? <>

@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/klauspost/compress/zstd"
 )
@@ -168,48 +169,88 @@ func dshContentText(content []any) string {
 const codexTranscriptTail = 8 << 20
 
 func readCodexTranscript(path string, limit int) ([]TranscriptMessage, error) {
+	messages, _, err := readCodexTail(path, limit)
+	return messages, err
+}
+
+// codexQuiet is how long a turn may write nothing and still count as running.
+// A terminal that was killed never records the end of its turn.
+const codexQuiet = 10 * time.Minute
+
+// CodexWorking reports whether a Codex session is in the middle of a turn, as
+// far as its own record tells.
+func CodexWorking(home, sessionID string) bool {
+	path := TranscriptPath(home, sessionID)
+	if path == "" {
+		return false
+	}
+	info, err := os.Stat(path)
+	if err != nil || time.Since(info.ModTime()) > codexQuiet {
+		return false
+	}
+	_, working, err := readCodexTail(path, 1)
+	return err == nil && working
+}
+
+func readCodexTail(path string, limit int) ([]TranscriptMessage, bool, error) {
 	file, err := os.Open(path)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	defer file.Close()
 	info, err := file.Stat()
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	for tail := int64(codexTranscriptTail); ; tail *= 4 {
 		start := max(info.Size()-tail, 0)
-		messages, err := codexMessages(io.NewSectionReader(file, start, info.Size()-start), start > 0)
+		messages, working, err := codexMessages(io.NewSectionReader(file, start, info.Size()-start), start > 0)
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		if start == 0 || limit > 0 && len(messages) >= limit {
-			return lastMessages(messages, limit), nil
+			return lastMessages(messages, limit), working, nil
 		}
 	}
 }
 
 // codexMessages reads the messages of a rollout, or of its end when partial,
-// where the first line is likely cut.
-func codexMessages(r io.Reader, partial bool) ([]TranscriptMessage, error) {
+// where the first line is likely cut. It also reports whether the last turn
+// is still open; a part without any turn mark lies inside one.
+func codexMessages(r io.Reader, partial bool) ([]TranscriptMessage, bool, error) {
+	working := partial
 	messages := make([]TranscriptMessage, 0, 64)
 	_, err := eachLine(r, func(raw []byte) bool {
 		if partial {
 			partial = false
 			return true
 		}
-		if !bytes.Contains(raw, []byte(`"response_item"`)) {
+		mark := bytes.Contains(raw, []byte(`"task_`)) || bytes.Contains(raw, []byte(`"turn_aborted"`))
+		if !mark && !bytes.Contains(raw, []byte(`"response_item"`)) {
 			return true
 		}
 		var line struct {
 			Type    string `json:"type"`
+			At      string `json:"timestamp"`
 			Payload struct {
 				Type    string `json:"type"`
 				Role    string `json:"role"`
 				Content any    `json:"content"`
 			} `json:"payload"`
 		}
-		if json.Unmarshal(raw, &line) != nil || line.Type != "response_item" || line.Payload.Type != "message" {
+		if json.Unmarshal(raw, &line) != nil {
+			return true
+		}
+		if line.Type == "event_msg" {
+			switch line.Payload.Type {
+			case "task_started":
+				working = true
+			case "task_complete", "turn_aborted":
+				working = false
+			}
+			return true
+		}
+		if line.Type != "response_item" || line.Payload.Type != "message" {
 			return true
 		}
 		role := strings.ToLower(line.Payload.Role)
@@ -223,10 +264,10 @@ func codexMessages(r io.Reader, partial bool) ([]TranscriptMessage, error) {
 		if role == "user" {
 			text = codexUserText(text)
 		}
-		messages = append(messages, TranscriptMessage{Role: role, Text: text})
+		messages = append(messages, TranscriptMessage{Role: role, Text: text, At: line.At})
 		return true
 	})
-	return messages, err
+	return messages, working, err
 }
 
 func codexTranscriptText(content any) string {
@@ -280,6 +321,7 @@ func readClaudeTranscript(path string, limit int) ([]TranscriptMessage, error) {
 	for scanner.Scan() {
 		var line struct {
 			Type    string         `json:"type"`
+			At      string         `json:"timestamp"`
 			Message map[string]any `json:"message"`
 		}
 		if json.Unmarshal(scanner.Bytes(), &line) != nil {
@@ -293,7 +335,7 @@ func readClaudeTranscript(path string, limit int) ([]TranscriptMessage, error) {
 		if text == "" {
 			continue
 		}
-		messages = append(messages, TranscriptMessage{Role: role, Text: text})
+		messages = append(messages, TranscriptMessage{Role: role, Text: text, At: line.At})
 	}
 	if err := scanner.Err(); err != nil {
 		return nil, err

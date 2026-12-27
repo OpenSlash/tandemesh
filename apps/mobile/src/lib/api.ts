@@ -211,6 +211,7 @@ export interface ConversationRuntime {
 export interface TranscriptMessage {
   role: 'user' | 'assistant' | string
   text: string
+  at?: string
 }
 
 export interface HistoryEntry {
@@ -906,7 +907,7 @@ export class TandemeshClient {
   }
 
   conversationTranscript(id: string) {
-    return this.request<{ items: TranscriptMessage[]; readOnly: boolean }>(
+    return this.request<{ items: TranscriptMessage[]; readOnly: boolean; working?: boolean }>(
       `/api/v1/conversations/${encodeURIComponent(id)}/transcript`,
     )
   }

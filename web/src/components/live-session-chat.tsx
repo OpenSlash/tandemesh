@@ -319,6 +319,10 @@ export function LiveSessionChat({
         setHighlight(0)
         return
       }
+      if (msg.type === 'control' && (msg.payload as { action?: string } | undefined)?.action === 'turn') {
+        setWorking(true) // it began before this page attached
+        return
+      }
       if (msg.type === 'turn-start') {
         setWorking(true)
         setMessages((prev) => [...prev, { id: nextID.current++, role: 'system', kind: 'turn-start', text: '' }])

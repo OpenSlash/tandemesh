@@ -872,6 +872,14 @@ func (s *Server) attachLiveHost(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// Its turn-start went out before this client came. Written under the same
+	// lock, so the end of the turn cannot overtake it.
+	if s.live.turn(hostID) != "" {
+		if err := client.writeLocked([]byte(`{"type":"control","payload":{"action":"turn","active":true}}`)); err != nil {
+			client.mu.Unlock()
+			return
+		}
+	}
 	client.mu.Unlock()
 	s.queueClient(host, client, nil)
 	if models != nil {

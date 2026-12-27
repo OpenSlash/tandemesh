@@ -162,6 +162,11 @@ If the connection drops, the chat keeps your draft but hides live controls,
 settings and queue actions. Tap **Reconnect** to refresh them, even if the
 agent never stopped. Check the queue before resending an unconfirmed message.
 
+While disconnected, a native conversation shows its recent messages read-only and adds new ones as
+they are written; for Codex it also shows whether the terminal is working. The list stays at the
+newest message unless you scroll up. After reconnecting, the earlier messages stay
+above the new ones.
+
 Choose a folder on that machine. The history picker shows CLI history from the same
 machine, runtime and folder only; the first index refresh may take a few seconds.
 For Codex it lists what `codex resume` offers there: sub-agent sessions, scripted runs and
@@ -173,6 +178,7 @@ needs the terminal to use Codex's shared background server, as current versions 
 otherwise the app asks you to close the terminal first. Isolated conversations cannot join one.
 Native CLI IDs are not imported into an alternate ACP session. In a connected chat,
 type `/` for commands the agent offers or `@` for files in its working folder.
+While the agent works, the send button stops it; once you type, it sends your message again.
 
 With control of a connected session, tap a setting below the message box to
 review its options. ACP settings depend on the agent. On iOS, VoiceOver can
@@ -190,7 +196,8 @@ also has a button to take or release control. **End terminal** is last in its me
 
 Choose **Changes** from the **···** menu of a Direct chat or a terminal. You can read changes without taking terminal control. Check the
 launch directory and branch, then tap a tracked file to review staged and
-unstaged edits. Tap **Files** to go back or **Refresh** for a new read.
+unstaged edits. Tap the back arrow for the file list or the
+refresh icon for a new read.
 
 This view needs an online machine with Git and an updated agentd and plane.
 It includes other people's edits in the same folder and does not follow `cd`

@@ -261,12 +261,12 @@ func (s *Store) AssignTurnToLatestUserMessage(ctx context.Context, conversationI
 
 func (s *Store) AppendConversationMessage(ctx context.Context, message *domain.ConversationMessage) error {
 	if message.Role == "assistant" && (message.Kind == "text" || message.Kind == "thinking") {
-		var lastID, lastKind, lastTurn string
+		var lastID, lastRole, lastKind, lastTurn string
 		var lastCreated int64
-		err := s.db.QueryRowContext(ctx, `SELECT id, kind, turn_id, created_at_ms
+		err := s.db.QueryRowContext(ctx, `SELECT id, role, kind, turn_id, created_at_ms
 			FROM conversation_messages WHERE conversation_id = ? ORDER BY created_at_ms DESC, id DESC LIMIT 1`,
-			message.ConversationID).Scan(&lastID, &lastKind, &lastTurn, &lastCreated)
-		if err == nil && lastKind == message.Kind && lastTurn == message.TurnID && ms(message.CreatedAt)-lastCreated < 2000 {
+			message.ConversationID).Scan(&lastID, &lastRole, &lastKind, &lastTurn, &lastCreated)
+		if err == nil && lastRole == message.Role && lastKind == message.Kind && lastTurn == message.TurnID && ms(message.CreatedAt)-lastCreated < 2000 {
 			_, updateErr := s.db.ExecContext(ctx, `UPDATE conversation_messages SET text = text || ? WHERE id = ?`, message.Text, lastID)
 			return updateErr
 		}

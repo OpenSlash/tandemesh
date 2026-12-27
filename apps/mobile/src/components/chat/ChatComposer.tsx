@@ -15,7 +15,7 @@ interface Props {
   /** Sending is allowed even while the agent works when the chat queues messages. */
   canSend?: boolean
   sending?: boolean
-  /** While set, a stop button ends the agent's turn. */
+  /** While set, a stop button takes the send button's place until there is text to send. */
   onStop?: () => void
   /** What this chat can change, such as the model, as chips under the text. */
   toolbar?: ReactNode
@@ -28,7 +28,7 @@ interface Props {
   bottomGap?: number
 }
 
-/** The message box every chat uses: text, the chat's own chips, stop and send. */
+/** The message box every chat uses: text, the chat's own chips, and one button to stop or send. */
 export function ChatComposer({
   value,
   onChange,
@@ -47,6 +47,8 @@ export function ChatComposer({
   const { colors } = useTheme()
   const { offline } = useConnectivity()
   const ready = !offline && canSend && !sending && Boolean(value.trim())
+  // One button, as on the desktop: stop while the agent works, send once there is text to send.
+  const stopping = Boolean(onStop) && !sending && !(canSend && value.trim())
   return (
     <>
       {above}
@@ -63,22 +65,23 @@ export function ChatComposer({
         <View className="flex-row items-center gap-1.5 mt-2">
           <View className="flex-1 flex-row items-center min-w-0">{toolbar}</View>
           {note ? <Text className="text-muted text-xs">{note}</Text> : null}
-          {onStop ? (
+          {stopping ? (
             <Pressable onPress={onStop} disabled={offline} hitSlop={8} className={cn('items-center justify-center rounded-[18px] border border-line2 w-9 h-9 bg-fg/[0.06]', offline && 'opacity-40')} accessibilityLabel={t('chat.stop')}>
               <Square color={colors.fg} size={14} fill={colors.fg} />
             </Pressable>
-          ) : null}
-          <Pressable
-            onPress={onSend}
-            disabled={!ready}
-            className={cn(
-              'items-center justify-center rounded-[18px] border border-action-border w-9 h-9 bg-action',
-              !ready && 'opacity-40',
-            )}
-            accessibilityLabel={t('common.send')}
-          >
-            {sending ? <ActivityIndicator color={colors.actionFg} size="small" /> : <Icon as={Send} size={18} className="text-action-fg" />}
-          </Pressable>
+          ) : (
+            <Pressable
+              onPress={onSend}
+              disabled={!ready}
+              className={cn(
+                'items-center justify-center rounded-[18px] border border-action-border w-9 h-9 bg-action',
+                !ready && 'opacity-40',
+              )}
+              accessibilityLabel={t('common.send')}
+            >
+              {sending ? <ActivityIndicator color={colors.actionFg} size="small" /> : <Icon as={Send} size={18} className="text-action-fg" />}
+            </Pressable>
+          )}
         </View>
       </View>
     </>
