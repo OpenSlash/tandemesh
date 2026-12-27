@@ -69,19 +69,23 @@ func openCodexGate(hook []string) (*codexGate, error) {
 	return g, nil
 }
 
-// hookCommand writes argv for the shell Codex runs hooks with. Codex takes a
-// hook that broke as leave to go on, except for exit code 2 with a reason.
+// hookCommand writes argv for the shell Codex runs hooks with: the user's, and
+// PowerShell on Windows. Codex takes a hook that broke as leave to go on,
+// except for exit code 2 with a reason.
 func hookCommand(goos string, argv []string) string {
+	escaped, call, otherwise := `'\''`, "", " || { echo '"+hookBroke+"' >&2; exit 2; }"
 	if goos == "windows" {
-		// cmd keeps the quotes only when there is one pair and nothing special.
-		return `"` + argv[0] + `" ` + strings.Join(argv[1:], " ")
+		// The exit code stays empty when the program is not there.
+		escaped, call, otherwise = "''", "& ", "; if ($LASTEXITCODE -ne 0) { [Console]::Error.WriteLine('"+hookBroke+"'); exit 2 }"
 	}
 	quoted := make([]string, len(argv))
 	for i, arg := range argv {
-		quoted[i] = "'" + strings.ReplaceAll(arg, "'", `'\''`) + "'"
+		quoted[i] = "'" + strings.ReplaceAll(arg, "'", escaped) + "'"
 	}
-	return strings.Join(quoted, " ") + " || { echo 'The approval hook did not run.' >&2; exit 2; }"
+	return call + strings.Join(quoted, " ") + otherwise
 }
+
+const hookBroke = "The approval hook did not run."
 
 type hookCall struct {
 	Tool  string          `json:"tool_name"`

@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -52,9 +51,6 @@ func TestCodexApprovalWorks(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if tc.name == "broken hook" && runtime.GOOS == "windows" {
-				t.Skip("cmd cannot turn a missing program into a no")
-			}
 			scriptmodel.New(t, "echo made > made.txt").Codex(t)
 			settings := filepath.Join(os.Getenv("CODEX_HOME"), "config.toml")
 			dir := scriptmodel.Dir(t)
@@ -73,7 +69,7 @@ func TestCodexApprovalWorks(t *testing.T) {
 			if got := len(asked) > 0; got != tc.asked {
 				t.Errorf("asked = %q, want asked %v", asked, tc.asked)
 			}
-			if tc.asked && (!strings.HasPrefix(asked[0], "Bash: ") || !strings.Contains(asked[0], "made.txt")) {
+			if len(asked) > 0 && (!strings.HasPrefix(asked[0], "Bash: ") || !strings.Contains(asked[0], "made.txt")) {
 				t.Errorf("asked about %q", asked[0])
 			}
 			if _, err := os.Stat(filepath.Join(dir, "made.txt")); (err == nil) != tc.runs {
@@ -165,6 +161,19 @@ func TestApprovalHookDeniesWhenItCannotAsk(t *testing.T) {
 	gate.stop()
 	if !denied(call) {
 		t.Error("allowed with agentd gone")
+	}
+}
+
+func TestHookCommand(t *testing.T) {
+	argv := []string{"/it's here/agentd", "approve-tool", "/tmp/x"}
+	want := map[string]string{
+		"linux":   `'/it'\''s here/agentd' 'approve-tool' '/tmp/x' || { echo 'The approval hook did not run.' >&2; exit 2; }`,
+		"windows": `& '/it''s here/agentd' 'approve-tool' '/tmp/x'; if ($LASTEXITCODE -ne 0) { [Console]::Error.WriteLine('The approval hook did not run.'); exit 2 }`,
+	}
+	for goos, command := range want {
+		if got := hookCommand(goos, argv); got != command {
+			t.Errorf("%s: %s", goos, got)
+		}
 	}
 }
 
