@@ -30,7 +30,7 @@ jobs:
       - run: go vet ./...
       - run: go test ./...
 
-  # The tests of the walls around isolated agents skip without a sandbox.
+  # The tests that need a sandbox or a real agent skip elsewhere.
   sandbox:
     strategy:
       fail-fast: false
@@ -78,12 +78,13 @@ jobs:
           mkdir -p "$RUNNER_TEMP/codex" && cd "$RUNNER_TEMP/codex"
           npm install --ignore-scripts --no-audit --no-fund @agentclientprotocol/codex-acp@2.12.0
           echo "TANDEMESH_TEST_CODEX=$RUNNER_TEMP/codex/node_modules/.bin/codex-acp" >> "$GITHUB_ENV"
+          echo "TANDEMESH_TEST_CODEX_CLI=$RUNNER_TEMP/codex/node_modules/.bin/codex" >> "$GITHUB_ENV"
       - name: Install Claude Code, which answers to a scripted model
         run: |
           mkdir -p "$RUNNER_TEMP/claude" && cd "$RUNNER_TEMP/claude"
           npm install --ignore-scripts --no-audit --no-fund @agentclientprotocol/claude-agent-acp@0.119.2
           echo "TANDEMESH_TEST_CLAUDE=$RUNNER_TEMP/claude/node_modules/.bin/claude-agent-acp" >> "$GITHUB_ENV"
-      - run: go test -v -run 'Wall|Stopping|Isolat|Box|Login' ./internal/sandbox ./internal/workspace ./internal/agent ./cmd/tandemesh-agentd
+      - run: go test -v -run 'Wall|Stopping|Isolat|Box|Login|Works$' ./internal/sandbox ./internal/workspace ./internal/agent ./internal/live ./cmd/tandemesh-agentd
 
   web:
     runs-on: ubuntu-latest
