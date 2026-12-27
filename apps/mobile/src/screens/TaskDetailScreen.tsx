@@ -24,7 +24,7 @@ import { Markdown } from '../components/Markdown'
 import { OptionSheet } from '../components/ui/option-sheet'
 import { TextField } from '../components/ui/text-field'
 import { StartRunSheet } from '../components/StartRunSheet'
-import { TaskStatusBadge, useStatusLabel } from '../components/Status'
+import { TaskStatusDot, useStatusLabel } from '../components/Status'
 import { AssigneePanel } from '../components/Assignees'
 import { TaskActivity, dateTime, type ActivityOrder } from '../components/TaskActivity'
 import { TaskReview, awaitsReview } from '../components/TaskReview'
@@ -193,10 +193,18 @@ export function TaskDetailScreen() {
           <Text className="shrink text-muted text-xs" numberOfLines={1}>
             {[sourceName(local ? 'local' : task.provider), task.workId].filter(Boolean).join(' · ')}
           </Text>
-          <Pressable className="flex-row items-center gap-[3px]" onPress={() => setChoosingStatus(true)} disabled={saving || offline} accessibilityLabel={t('common.status')}>
-            <TaskStatusBadge status={task.status} />
-            {saving ? <ActivityIndicator size="small" color={colors.muted} /> : <Icon as={ChevronDown} size={13} className="text-muted" />}
-          </Pressable>
+          <Button
+            online
+            variant="outline"
+            size="sm"
+            loading={saving}
+            onPress={() => setChoosingStatus(true)}
+            accessibilityLabel={`${t('common.status')}, ${statusLabel(task.status)}`}
+          >
+            {saving ? null : <TaskStatusDot status={task.status} />}
+            <Text className="text-fg">{statusLabel(task.status)}</Text>
+            <Icon as={ChevronDown} size={13} className="text-muted" />
+          </Button>
           {task.url ? (
             <Pressable className="flex-row items-center gap-1" onPress={() => void Linking.openURL(task.url!)} hitSlop={6}>
               <Text className="text-accent2 text-sm">{t('common.source')}</Text>

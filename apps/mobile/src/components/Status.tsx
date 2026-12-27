@@ -2,6 +2,7 @@ import { Text, View } from 'react-native'
 import type { Task, TaskExecution } from '../lib/api'
 import { useI18n, type TranslationKey } from '../lib/i18n'
 import { useTheme, type ThemeColors } from '../lib/theme'
+import { cn } from '../lib/utils'
 import { Badge, type BadgeVariant } from './ui/badge'
 
 type Tone = 'muted' | 'warn' | 'running' | 'ok' | 'err' | 'info'
@@ -97,4 +98,10 @@ export function TaskStatusBadge({ status }: { status: string }) {
       {label(status)}
     </Badge>
   )
+}
+
+/** The task status as a dot, for the button that changes it. */
+export function TaskStatusDot({ status }: { status: string }) {
+  const tone = TASK_TONE[status]
+  return <View className={cn('h-1.5 w-1.5 rounded-full', tone === 'info' ? 'bg-info' : tone === 'ok' ? 'bg-ok' : 'bg-muted')} />
 }
