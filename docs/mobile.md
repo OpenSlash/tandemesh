@@ -162,6 +162,10 @@ If the connection drops, the chat keeps your draft but hides live controls,
 settings and queue actions. Tap **Reconnect** to refresh them, even if the
 agent never stopped. Check the queue before resending an unconfirmed message.
 
+While disconnected, a native conversation shows its recent messages read-only and adds new ones as
+they are written; for Codex it also shows whether the terminal is working. The list stays at the
+newest message unless you scroll up.
+
 Choose a folder on that machine. The history picker shows CLI history from the same
 machine, runtime and folder only; the first index refresh may take a few seconds.
 For Codex it lists what `codex resume` offers there: sub-agent sessions, scripted runs and

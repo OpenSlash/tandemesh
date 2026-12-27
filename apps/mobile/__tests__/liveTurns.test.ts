@@ -1,4 +1,4 @@
-import { joinChunks, toThreadMessage, toTurns, type LiveMessage } from '../src/lib/liveTurns'
+import { echoes, joinChunks, mergeTranscript, toThreadMessage, toTurns, type LiveMessage } from '../src/lib/liveTurns'
 
 let n = 0
 const entry = (role: LiveMessage['role'], kind: LiveMessage['kind'], text = '', requestId?: string): LiveMessage => ({ id: ++n, role, kind, text, requestId })
@@ -39,4 +39,35 @@ test('joins the chunks a long reply is stored in, and nothing else', () => {
     entry('assistant', 'text', 'Go uses garbage collection'), entry('assistant', 'text', '.\n'), activity('tool'), activity('tool')])
   expect(joined.map(message => message.text).slice(0, 4)).toEqual(['a', 'b', 'hm', 'Go uses garbage collection.\n'])
   expect(joined).toHaveLength(6)
+})
+
+describe('mergeTranscript', () => {
+  const record = (...texts: string[]) => texts.map(text => ({ role: 'assistant', text, at: `t-${text}` }))
+
+  test('keeps every row when a new message pushes an old one out of the record', () => {
+    const first = mergeTranscript([], record('a', 'b', 'c'))
+    const second = mergeTranscript(first, record('b', 'c', 'd'))
+    expect(second.map(m => m.text)).toEqual(['a', 'b', 'c', 'd'])
+    expect(second.slice(0, 3)).toEqual(first)
+    expect(new Set(second.map(m => m.id)).size).toBe(4)
+  })
+
+  test('stays the same list when nothing is new, and starts over for another record', () => {
+    const first = mergeTranscript([], record('a', 'b'))
+    expect(mergeTranscript(first, record('a', 'b'))).toBe(first)
+    expect(mergeTranscript(first, record('x')).map(m => m.text)).toEqual(['x'])
+  })
+
+  test('tells equal messages apart', () => {
+    const same = { role: 'user', text: 'go on' }
+    expect(new Set(mergeTranscript([], [same, same]).map(m => m.id)).size).toBe(2)
+  })
+})
+
+test('a prompt repeated by the agent is an echo only right after it was sent', () => {
+  const said: LiveMessage = { id: 1, role: 'user', kind: 'text', text: 'go on' }
+  const mark: LiveMessage = { id: 2, role: 'system', kind: 'turn-start', text: 'turn' }
+  const reply: LiveMessage = { id: 3, role: 'assistant', kind: 'text', text: 'ok' }
+  expect(echoes([said, mark], 'go on')).toBe(true)
+  expect(echoes([said, reply, mark], 'go on')).toBe(false)
 })

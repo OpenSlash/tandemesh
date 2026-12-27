@@ -60,3 +60,37 @@ func TestBlankPiecesOfAReplyAreKept(t *testing.T) {
 		t.Fatalf("%d messages, first %q", len(messages), messages[0].Text)
 	}
 }
+
+func TestPromptTypedInTheTerminalIsKeptOnce(t *testing.T) {
+	s, db, _, _ := attentionServer(t)
+	ctx := t.Context()
+	if err := db.CreateConversation(ctx, &domain.Conversation{ID: "a", WorkspaceID: "w", HostID: "a", Status: "active", Transport: "native"}); err != nil {
+		t.Fatal(err)
+	}
+	s.live.register(&liveHost{id: "a", conversationID: "a"})
+	s.live.bindConversation("a", "a")
+	for _, frame := range []string{
+		`{"type":"input","payload":{"data":"from phone"}}`,
+		`{"type":"turn-start","payload":{"turn_id":"1"}}`,
+		`{"type":"text","payload":{"data":"{\"type\":\"user\",\"source_id\":\"x\",\"message\":{\"content\":\"from phone\"}}"}}`,
+		`{"type":"turn-end","payload":{}}`,
+		`{"type":"turn-start","payload":{"turn_id":"2"}}`,
+		`{"type":"text","payload":{"data":"{\"type\":\"user\",\"source_id\":\"y\",\"message\":{\"content\":\"from terminal\"}}"}}`,
+		`{"type":"text","payload":{"data":"{\"type\":\"user\",\"message\":{\"content\":\"a note of Claude's\"}}"}}`,
+	} {
+		s.persistLiveFrame("a", []byte(frame))
+	}
+	messages, err := db.ListConversationMessages(ctx, "a", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var said []string
+	for _, message := range messages {
+		if message.Role == "user" {
+			said = append(said, message.Text)
+		}
+	}
+	if len(said) != 2 || said[0] != "from phone" || said[1] != "from terminal" {
+		t.Fatalf("prompts = %q", said)
+	}
+}

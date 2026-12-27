@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -98,7 +99,7 @@ func (s *Server) conversationTranscript(w http.ResponseWriter, r *http.Request) 
 		writeErr(w, http.StatusNotFound, "E_NOT_FOUND", "conversation not found")
 		return
 	}
-	items := []history.TranscriptMessage{}
+	items, working := []history.TranscriptMessage{}, false
 	// The runtime's own id names the transcript file; the bridge session id
 	// only does for conversations imported from history.
 	sessionID, err := s.store.ConversationRuntimeSession(r.Context(), conversation.ID)
@@ -121,9 +122,10 @@ func (s *Server) conversationTranscript(w http.ResponseWriter, r *http.Request) 
 			if scanned != nil {
 				items = scanned
 			}
+			working = strings.EqualFold(conversation.Provider, "codex") && history.CodexWorking(home, sessionID)
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": items, "readOnly": true})
+	writeJSON(w, http.StatusOK, map[string]any{"items": items, "readOnly": true, "working": working})
 }
 
 // listConversations returns conversations across agents.
@@ -618,6 +620,15 @@ func (s *Server) persistLiveFrame(hostID string, data []byte) {
 		text, _ = frame.Payload["data"].(string)
 		rawText := text
 		role = "assistant"
+		if said := typedElsewhere(text); said != "" {
+			// The agent repeats every prompt; only one typed in another
+			// client, such as the terminal, is news.
+			if s.alreadySaid(conversationID, said) {
+				return
+			}
+			s.saveUserText(conversationID, turnID, said)
+			return
+		}
 		text = decodeConversationText(text)
 		// A plain piece of a streamed reply may be only a space or a line
 		// break, which belongs to it.
@@ -670,6 +681,69 @@ func (s *Server) persistLiveFrame(hostID string, data []byte) {
 	})
 	if clearTurn {
 		s.live.setTurn(hostID, "")
+	}
+}
+
+// typedElsewhere returns the prompt a Codex user event carries. Claude sends
+// tool results and its own notes as user events, without a source id.
+func typedElsewhere(raw string) string {
+	var event struct {
+		Type     string `json:"type"`
+		SourceID string `json:"source_id"`
+		Message  struct {
+			Content json.RawMessage `json:"content"`
+		} `json:"message"`
+	}
+	if json.Unmarshal([]byte(raw), &event) != nil || event.Type != "user" || event.SourceID == "" {
+		return ""
+	}
+	var text string
+	if json.Unmarshal(event.Message.Content, &text) == nil {
+		return strings.TrimSpace(text)
+	}
+	var parts []struct {
+		Type string `json:"type"`
+		Text string `json:"text"`
+	}
+	_ = json.Unmarshal(event.Message.Content, &parts)
+	for _, part := range parts {
+		if part.Type == "text" {
+			text += part.Text
+		}
+	}
+	return strings.TrimSpace(text)
+}
+
+// alreadySaid reports whether text is the prompt that opened this turn.
+func (s *Server) alreadySaid(conversationID, text string) bool {
+	last, err := s.store.ListConversationMessages(context.Background(), conversationID, 5)
+	if err != nil {
+		return true // a prompt missing from history beats one shown twice
+	}
+	for _, message := range slices.Backward(last) {
+		if message.Kind == "turn-start" {
+			continue
+		}
+		return message.Role == "user" && strings.TrimSpace(message.Text) == text
+	}
+	return false
+}
+
+func (s *Server) saveUserText(conversationID, turnID, text string) {
+	kind := "text"
+	if strings.HasPrefix(text, "/") {
+		kind = "command"
+	}
+	if err := s.store.AppendConversationMessage(context.Background(), &domain.ConversationMessage{
+		ID:             "msg-" + ulid.Make().String(),
+		ConversationID: conversationID,
+		Role:           "user",
+		Kind:           kind,
+		TurnID:         turnID,
+		Text:           text,
+		CreatedAt:      time.Now().UTC(),
+	}); err != nil {
+		s.log.Warn("persist prompt from another client", "error", err)
 	}
 }
 

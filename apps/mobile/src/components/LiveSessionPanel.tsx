@@ -3,7 +3,7 @@ import { acpLabel, acpName as nameOf, acpSelection, readACPSettings, type ACPSet
 import { acpIcon } from './acpIcon'
 import { mergeActivity } from '../lib/directActivity'
 import { useAwakeRequest, useAwakeSettings } from '../lib/KeepAwake'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Alert, Keyboard, Pressable, ScrollView, View } from 'react-native'
 import { useI18n, type TranslationKey } from '../lib/i18n'
 import { useAgentName } from '../lib/useAgentName'
@@ -11,7 +11,7 @@ import { isNetworkError, userFacingError } from '../lib/errors'
 import { removePreference } from '../lib/preferences'
 import { routed } from '../lib/tailnet'
 import { useSession } from '../lib/SessionContext'
-import { TandemeshClient, type Conversation, type NativeProcess, type TranscriptMessage } from '../lib/api'
+import { TandemeshClient, type Conversation, type NativeProcess } from '../lib/api'
 import { completionRequest, completionValues } from '../lib/direct'
 import { DevPreview } from './DevPreview'
 import { DirectChanges } from './DirectChanges'
@@ -21,7 +21,7 @@ import { KeyboardSpace } from './KeyboardSpace'
 import { Dialog } from './ui/dialog'
 import { Option } from './ui/option'
 import { LiveThread } from './chat/LiveThread'
-import { joinChunks, type LiveMessage as Message } from '../lib/liveTurns'
+import { echoes, joinChunks, mergeTranscript, type LiveMessage as Message } from '../lib/liveTurns'
 import { ChatComposer, ComposerChip } from './chat/ChatComposer'
 import { PageMenu } from './PageHeaderActions'
 import { usePageHeader } from '../lib/PageHeader'
@@ -77,8 +77,10 @@ function decodeTextPayload(payload: Record<string, unknown> | undefined): { role
   try {
     const event = JSON.parse(raw) as Record<string, any>
     if (event.type === 'user') {
-      // The local client renders the optimistic user bubble already.
-      return null
+      // Codex repeats every prompt, also one typed in the terminal. Claude's
+      // user events are tool results and notes, and have no source id.
+      const text = event.source_id ? textOf(event.message?.content) : ''
+      return text.trim() ? { role: 'user', kind: text.trimStart().startsWith('/') ? 'command' : 'text', text } : null
     }
     if (event.type === 'assistant') {
       const text = textOf(event.message?.content)
@@ -163,11 +165,9 @@ export function LiveSessionPanel({
   const [controller, setController] = useState(false)
   const [leaseOwner, setLeaseOwner] = useState('')
   const [typingOwner, setTypingOwner] = useState('')
-  const [readonlyMessages, setReadonlyMessages] = useState<TranscriptMessage[]>([])
-  const readonlyItems = useMemo(
-    () => readonlyMessages.map((message, index): Message => ({ id: `history-${index}`, role: message.role === 'user' ? 'user' : 'assistant', kind: 'text', text: message.text })),
-    [readonlyMessages],
-  )
+  const [readonlyItems, setReadonlyItems] = useState<Message[]>([])
+  // The terminal's turn, as its record tells while this page is not connected.
+  const [readonlyWorking, setReadonlyWorking] = useState(false)
   const [nativeOwner, setNativeOwner] = useState('')
   const [nativeOpen, setNativeOpen] = useState(false)
   const [nativeProcesses, setNativeProcesses] = useState<NativeProcess[]>([])
@@ -225,10 +225,11 @@ export function LiveSessionPanel({
     ])
   }
 
-  const append = (role: Role, text: string, kind: Kind = 'text', requestId?: string) => {
+  const append = (role: Role, text: string, kind: Kind = 'text', echo = false) => {
     if (!text) return
     setMessages((prev) => {
       const last = prev[prev.length - 1]
+      if (echo && echoes(prev, text)) return prev
       if (
         last &&
         role === 'assistant' &&
@@ -238,7 +239,7 @@ export function LiveSessionPanel({
       ) {
         return [...prev.slice(0, -1), { ...last, text: last.text + text }]
       }
-      return [...prev, { id: nextID.current++, role, kind, text, requestId }]
+      return [...prev, { id: nextID.current++, role, kind, text }]
     })
   }
 
@@ -313,7 +314,7 @@ export function LiveSessionPanel({
         }
         if (msg.type === 'text') {
           const decoded = decodeTextPayload(msg.payload)
-          if (decoded?.text) append(decoded.role, decoded.text, decoded.kind)
+          if (decoded?.text) append(decoded.role, decoded.text, decoded.kind, decoded.role === 'user')
           return
         }
         if (msg.type === 'turn-start') {
@@ -367,6 +368,7 @@ export function LiveSessionPanel({
               next.close()
             }, 20000)
           }
+          if (payload?.action === 'turn') setWorking(true) // it began before this page attached
           if (payload?.action === 'lease') {
             setController(Boolean(payload.controller))
             if (!payload.controller) {
@@ -593,7 +595,8 @@ export function LiveSessionPanel({
 
   useEffect(() => {
     if (!conversationId || connected) {
-      setReadonlyMessages([])
+      setReadonlyItems([])
+      setReadonlyWorking(false)
       return
     }
     let cancelled = false
@@ -602,7 +605,9 @@ export function LiveSessionPanel({
       client
         .conversationTranscript(conversationId)
         .then((result) => {
-          if (!cancelled) setReadonlyMessages(result.items)
+          if (cancelled) return
+          setReadonlyItems((prev) => mergeTranscript(prev, result.items))
+          setReadonlyWorking(Boolean(result.working))
         })
         .catch(() => undefined)
       client
@@ -655,12 +660,13 @@ export function LiveSessionPanel({
     ])
   }
 
+  const busy = connected ? working : readonlyWorking
   const { header, menuOpen, closeMenu } = usePageHeader({
     title: conversation?.title || t('live.title'),
     status: {
-      tone: !connected ? 'off' : permission ? 'warn' : working ? 'busy' : 'ok',
+      tone: !connected ? (busy ? 'busy' : 'off') : permission ? 'warn' : working ? 'busy' : 'ok',
       text: [
-        t(!connected ? 'live.statusOffline' : permission ? 'live.activityWaiting' : working ? 'live.activityWorking' : 'live.statusOnline'),
+        t(!connected ? (busy ? 'live.activityWorking' : 'live.statusOffline') : permission ? 'live.activityWaiting' : working ? 'live.activityWorking' : 'live.statusOnline'),
         conversation?.runtimeId ?? 'agent',
         conversation?.cwd?.split(/[\\/]/).filter(Boolean).pop(),
       ].filter(Boolean).join(' · '),
@@ -690,11 +696,11 @@ export function LiveSessionPanel({
       <KeyboardSpace className="flex-1 bg-bg">
         <LiveThread
           messages={messages.length > 0 ? messages : readonlyItems}
-          busy={working}
+          busy={busy}
           empty={t('live.empty')}
           header={
             <>
-              {messages.length === 0 && readonlyMessages.length > 0 && (
+              {messages.length === 0 && readonlyItems.length > 0 && (
                 <View className="rounded-md px-2.5 py-[7px] mb-2.5 bg-panel2">
                   <Text className="text-muted text-xs text-center">
                     {nativeOwner === 'terminal' ? t('live.terminalReadOnly') : t('live.nativeReadOnly')}

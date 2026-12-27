@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func codexMessageLine(role, text string) string {
@@ -46,5 +47,40 @@ func TestCodexTranscriptReadsTheEndOfALongSession(t *testing.T) {
 		if want := min(limit, 20); len(got) != want || got[want-1].Text != "m19" || got[0].Text != fmt.Sprintf("m%d", 20-want) {
 			t.Fatalf("limit %d: got %d messages", limit, len(got))
 		}
+	}
+}
+
+func TestCodexWorkingFollowsTheLastTurnMark(t *testing.T) {
+	home := t.TempDir()
+	dir := filepath.Join(home, ".codex", "sessions", "2026", "01", "02")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "rollout-2026-01-02T00-00-00-abc.jsonl")
+	mark := func(kind string) string { return `{"type":"event_msg","payload":{"type":"` + kind + `"}}` + "\n" }
+	filler := `{"type":"event_msg","payload":{"type":"token_count","x":"` + strings.Repeat("y", 1<<20) + `"}}` + "\n"
+	for _, tt := range []struct {
+		name, body string
+		age        time.Duration
+		want       bool
+	}{
+		{"running", mark("task_started") + codexMessageLine("user", "hi"), 0, true},
+		{"finished", mark("task_started") + codexMessageLine("user", "hi") + mark("task_complete"), 0, false},
+		{"stopped", mark("task_started") + codexMessageLine("user", "hi") + mark("turn_aborted"), 0, false},
+		{"killed long ago", mark("task_started") + codexMessageLine("user", "hi"), time.Hour, false},
+		{"start out of reach", mark("task_started") + strings.Repeat(filler, 9) + codexMessageLine("assistant", "hi"), 0, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if err := os.WriteFile(path, []byte(tt.body), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			at := time.Now().Add(-tt.age)
+			if err := os.Chtimes(path, at, at); err != nil {
+				t.Fatal(err)
+			}
+			if got := CodexWorking(home, "abc"); got != tt.want {
+				t.Fatalf("working = %t", got)
+			}
+		})
 	}
 }

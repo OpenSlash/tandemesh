@@ -76,6 +76,31 @@ function toPart(entry: LiveMessage, asked: boolean): Part {
   return { type: `data-${entry.kind}`, data: entry }
 }
 
+/** Whether the agent only repeats the prompt it was just sent from here. */
+export function echoes(messages: LiveMessage[], text: string) {
+  const last = messages.filter(message => message.kind !== 'turn-start').at(-1)
+  return last?.role === 'user' && last.text.trim() === text.trim()
+}
+
+/**
+ * Adds what is new in a session's record to what is shown. The record holds the last messages
+ * only, so each new one pushes an old one out: naming them by position would rename every row,
+ * and dropping rows above moves the ones being read.
+ */
+export function mergeTranscript(shown: LiveMessage[], items: { role: string; text: string; at?: string }[]): LiveMessage[] {
+  const seen = new Map<string, number>()
+  const next = items.map(({ role, text, at }): LiveMessage => {
+    const key = `history-${at ?? ''}-${role}-${at ? '' : text.slice(0, 80)}`
+    const count = seen.get(key) ?? 0
+    seen.set(key, count + 1)
+    return { id: `${key}-${count}`, role: role === 'user' ? 'user' : 'assistant', kind: 'text', text }
+  })
+  const last = shown.at(-1)
+  const from = last ? next.findIndex(message => message.id === last.id) : -1
+  if (from < 0) return next
+  return from === next.length - 1 ? shown : [...shown, ...next.slice(from + 1)]
+}
+
 /** Joins the chunks a streamed reply is stored in. */
 export function joinChunks(messages: LiveMessage[]): LiveMessage[] {
   const out: LiveMessage[] = []

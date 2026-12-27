@@ -94,6 +94,70 @@ func readLease(t *testing.T, conn *websocket.Conn, wantController bool) {
 	}
 }
 
+// A client that comes back in the middle of a turn missed its start.
+func TestJoiningClientLearnsThatATurnRuns(t *testing.T) {
+	ts, st := newTestServerWithStore(t)
+	if err := st.CreateConversation(t.Context(), &domain.Conversation{ID: "conv-turn", WorkspaceID: "ws_default", MachineID: "mch_live", Title: "n", Provider: "codex", Transport: "native", Status: "active", CreatedAt: time.Now(), UpdatedAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	host, _, err := websocket.Dial(t.Context(), "ws"+ts.URL[4:]+"/api/v1/agentd/live/tunnel?host_id=host-turn&runtime=codex&conversation_id=conv-turn", machineDial(testMachineToken(t, st, "mch_live")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer host.CloseNow()
+	waitForHost(t, ts.URL, "host-turn")
+	attach := func() *websocket.Conn {
+		conn, _, err := websocket.Dial(t.Context(), "ws"+ts.URL[4:]+"/api/v1/live/hosts/host-turn/ws?client=mobile", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { conn.CloseNow() })
+		return conn
+	}
+	// Reads up to the frame of the given type and reports whether a running turn was announced.
+	announced := func(conn *websocket.Conn, until string) bool {
+		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+		defer cancel()
+		seen := false
+		for {
+			_, data, err := conn.Read(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var frame struct {
+				Type    string `json:"type"`
+				Payload struct {
+					Action string `json:"action"`
+					Active bool   `json:"active"`
+				} `json:"payload"`
+			}
+			if json.Unmarshal(data, &frame) != nil {
+				continue
+			}
+			seen = seen || frame.Type == "control" && frame.Payload.Action == "turn" && frame.Payload.Active
+			if frame.Type == until {
+				return seen
+			}
+		}
+	}
+	first := attach()
+	readLease(t, first, true)
+	send := func(frame string) {
+		if err := host.Write(t.Context(), websocket.MessageText, []byte(frame)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	send(`{"type":"turn-start","payload":{"turn_id":"t1"}}`)
+	if announced(first, "turn-start") {
+		t.Fatal("an idle session was announced as working")
+	}
+	second := attach()
+	send(`{"type":"turn-end","payload":{}}`)
+	if !announced(second, "turn-end") {
+		t.Fatal("the running turn was not announced")
+	}
+}
+
 // waitForHost returns once clients can attach to the host: its own dial
 // returns before the plane has registered it.
 func waitForHost(t *testing.T, planeURL, id string) {
