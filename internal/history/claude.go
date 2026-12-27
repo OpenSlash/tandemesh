@@ -46,12 +46,13 @@ type claudeLine struct {
 	} `json:"message"`
 }
 
-// ScanClaude reads Claude Code sessions from <home>/.claude/projects.
+// ScanClaude reads Claude Code sessions from <home>/.claude/projects, or
+// where CLAUDE_CONFIG_DIR says.
 func ScanClaude(home string, limit int) ([]Entry, error) {
 	if limit <= 0 || limit > Limit {
 		limit = 200
 	}
-	root := filepath.Join(home, ".claude", "projects")
+	root := filepath.Join(claudeDir(home), "projects")
 	entries, err := os.ReadDir(root)
 	if os.IsNotExist(err) {
 		return []Entry{}, nil
