@@ -20,6 +20,11 @@
 </p>
 
 <p align="center">
+  <a href="https://tandemesh.com/de/">Website</a> ·
+  <a href="https://tandemesh.com/de/download/">Download</a>
+</p>
+
+<p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="Lizenz: Apache-2.0"></a>
   <img src="https://img.shields.io/badge/go-1.27.4%2B-00ADD8" alt="Go 1.27.4+">
   <a href="https://github.com/OpenSlash/tandemesh/releases"><img src="https://img.shields.io/github/v/release/OpenSlash/tandemesh?include_prereleases" alt="Neueste Version"></a>
@@ -43,8 +48,9 @@ Systemen, übergibt sie an Coding-Agents wie Claude Code, Codex oder Gemini CLI 
 Ergebnisse als Kommentare und Draft-PRs zurück.
 
 Dein Issue-Tracker bleibt die maßgebliche Quelle. Tandemesh hält eine lokale Projektion für die Planung und zeichnet auf,
-wie Arbeit ausgeführt wurde: Ausführungen, Ereignisse, Freigaben und Artefakte. Dein Code und deine Zugangsdaten bleiben
-auf Maschinen, die du kontrollierst.
+wie Arbeit ausgeführt wurde: Ausführungen, Ereignisse, Freigaben und Artefakte. Es gibt keine
+Tandemesh-Cloud: Agents arbeiten in deinen Repositorys, auf Maschinen, die du kontrollierst, und senden Code nur an
+ihren eigenen Modellanbieter und an die Dienste, die du verbindest.
 
 ## Der Name
 

@@ -20,6 +20,11 @@
 </p>
 
 <p align="center">
+  <a href="https://tandemesh.com/fr/">Site web</a> ·
+  <a href="https://tandemesh.com/fr/download/">Télécharger</a>
+</p>
+
+<p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="Licence : Apache-2.0"></a>
   <img src="https://img.shields.io/badge/go-1.27.4%2B-00ADD8" alt="Go 1.27.4+">
   <a href="https://github.com/OpenSlash/tandemesh/releases"><img src="https://img.shields.io/github/v/release/OpenSlash/tandemesh?include_prereleases" alt="Dernière version"></a>
@@ -43,8 +48,9 @@ d’autres systèmes, le confie à des agents de code comme Claude Code, Codex o
 et renvoie les résultats sous forme de commentaires et de pull requests en brouillon.
 
 Votre outil de suivi reste la source de vérité. Tandemesh garde une projection locale pour la planification et enregistre
-comment le travail a été exécuté : exécutions, événements, approbations et artefacts. Votre code et vos identifiants restent
-sur les machines que vous contrôlez.
+comment le travail a été exécuté : exécutions, événements, approbations et artefacts. Il n’y a pas de
+cloud Tandemesh : les agents travaillent dans vos dépôts, sur des machines que vous contrôlez, et n’envoient le code
+qu’à leur propre fournisseur de modèle et aux services que vous connectez.
 
 ## Le nom
 

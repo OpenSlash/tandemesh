@@ -20,6 +20,11 @@
 </p>
 
 <p align="center">
+  <a href="https://tandemesh.com/ja/">Web サイト</a> ·
+  <a href="https://tandemesh.com/ja/download/">ダウンロード</a>
+</p>
+
+<p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License: Apache-2.0"></a>
   <img src="https://img.shields.io/badge/go-1.27.4%2B-00ADD8" alt="Go 1.27.4+">
   <a href="https://github.com/OpenSlash/tandemesh/releases"><img src="https://img.shields.io/github/v/release/OpenSlash/tandemesh?include_prereleases" alt="最新バージョン"></a>
@@ -40,7 +45,7 @@ https://github.com/user-attachments/assets/223208d0-f97a-4f33-bea2-920ae33dee5d
 
 Tandemesh は**ローカルファーストのエージェント実行プレーン**です。GitHub、Jira、Linear などのシステムから作業を受け取り、あなたのマシンで動く Claude Code、Codex、Gemini CLI などのコーディングエージェントに渡し、結果をコメントとドラフト PR として書き戻します。
 
-課題管理ツールが常に唯一の情報源です。Tandemesh はスケジューリング用のローカルな写しを持ち、作業がどう実行されたか（実行、イベント、承認、成果物）を記録します。コードと認証情報は、あなたが管理するマシンから出ません。
+課題管理ツールが常に唯一の情報源です。Tandemesh はスケジューリング用のローカルな写しを持ち、作業がどう実行されたか（実行、イベント、承認、成果物）を記録します。Tandemesh のクラウドはありません。エージェントはあなたが管理するマシンで、あなたのリポジトリを使って動き、コードが送られるのはエージェント自身のモデル提供元と、あなたが接続したサービスだけです。
 
 ## 名前の由来
 

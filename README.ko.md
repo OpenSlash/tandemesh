@@ -20,6 +20,11 @@
 </p>
 
 <p align="center">
+  <a href="https://tandemesh.com/ko/">웹사이트</a> ·
+  <a href="https://tandemesh.com/ko/download/">다운로드</a>
+</p>
+
+<p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License: Apache-2.0"></a>
   <img src="https://img.shields.io/badge/go-1.27.4%2B-00ADD8" alt="Go 1.27.4+">
   <a href="https://github.com/OpenSlash/tandemesh/releases"><img src="https://img.shields.io/github/v/release/OpenSlash/tandemesh?include_prereleases" alt="최신 버전"></a>
@@ -42,7 +47,7 @@ Tandemesh는 **로컬 우선 에이전트 실행 플레인**이에요. GitHub, J
 Claude Code, Codex, Gemini CLI 같은 코딩 에이전트에게 넘기고, 결과를 댓글과 초안 PR로 다시 기록해요.
 
 이슈 트래커가 언제나 유일한 기준이에요. Tandemesh는 스케줄링을 위한 로컬 사본만 두고, 작업이 어떻게 실행됐는지(실행, 이벤트, 승인, 산출물)를 기록해요.
-코드와 자격 증명은 내가 관리하는 머신을 벗어나지 않아요.
+Tandemesh 클라우드는 없어요. 에이전트는 내가 관리하는 머신에서 내 저장소로 일하고, 코드는 에이전트의 모델 제공자와 내가 연결한 서비스로만 전송돼요.
 
 ## 이름의 뜻
 
