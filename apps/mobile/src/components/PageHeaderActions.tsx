@@ -1,4 +1,5 @@
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
+import { useEffect, useRef } from 'react'
+import { ActivityIndicator, BackHandler, Pressable, StyleSheet, Text, View } from 'react-native'
 import {
   AArrowDown, AArrowUp, Check, Coffee, Copy, Ellipsis, GitCompare, Globe, Hand, Info, List, PanelLeft, Power, RefreshCw, RotateCcw, Search,
 } from 'lucide-react-native'
@@ -62,6 +63,16 @@ export function PageHeaderActions({ header }: { header: PageHeaderState }) {
 /** The page's menu where the header cannot hold one, opened under the menu button. Last in the page, over the rest. */
 export function PageMenu({ header, onClose }: { header: PageHeaderState; onClose: () => void }) {
   const { t } = useI18n()
+  // The system back button or gesture closes the menu, not the page under it.
+  const close = useRef(onClose)
+  close.current = onClose
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      close.current()
+      return true
+    })
+    return () => subscription.remove()
+  }, [])
   return (
     <>
       <Pressable accessibilityLabel={t('common.cancel')} style={StyleSheet.absoluteFill} onPress={onClose} />
