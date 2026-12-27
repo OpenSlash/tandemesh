@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
 	"os/exec"
@@ -135,7 +136,9 @@ func InstallACP(ctx context.Context, id, home string) (*ACPInstall, error) {
 		return nil, fmt.Errorf("installed command missing: %s", commandPath)
 	}
 	result := &ACPInstall{ID: id, Version: entry.Version, Dir: target, Command: commandPath, Args: registryArgs(raw), Verified: verified}
-	writeManifest(target, result)
+	if err := writeManifest(target, result); err != nil {
+		return nil, err
+	}
 	return result, nil
 }
 
@@ -206,7 +209,9 @@ func installUV(ctx context.Context, id, version string, uvx map[string]any, home
 		return nil, fmt.Errorf("uv install produced no executable")
 	}
 	result := &ACPInstall{ID: id, Version: version, Dir: target, Command: command, Args: registryArgs(uvx)}
-	writeManifest(target, result)
+	if err := writeManifest(target, result); err != nil {
+		return nil, err
+	}
 	return result, nil
 }
 
@@ -239,7 +244,9 @@ func installNPM(ctx context.Context, id, version string, npx map[string]any, hom
 	}
 	command := filepath.Join(target, "node_modules", ".bin", bin)
 	result := &ACPInstall{ID: id, Version: version, Dir: target, Command: command, Args: registryArgs(npx)}
-	writeManifest(target, result)
+	if err := writeManifest(target, result); err != nil {
+		return nil, err
+	}
 	return result, nil
 }
 
@@ -322,7 +329,27 @@ func extractArchive(path, source, target string) error {
 		return err
 	}
 	defer root.Close()
-	source = strings.ToLower(source)
+	if err := unpackArchive(root, path, strings.ToLower(source)); err != nil {
+		return err
+	}
+	return checkLinks(root)
+}
+
+// checkLinks refuses links that leave root once followed: two that look
+// harmless by name can do so together.
+func checkLinks(root *os.Root) error {
+	return fs.WalkDir(root.FS(), ".", func(name string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.Type()&fs.ModeSymlink == 0 {
+			return err
+		}
+		if _, err := root.Stat(filepath.FromSlash(name)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("unsafe archive link: %w", err)
+		}
+		return nil
+	})
+}
+
+func unpackArchive(root *os.Root, path, source string) error {
 	if strings.HasSuffix(source, ".zip") {
 		reader, err := zip.OpenReader(path)
 		if err != nil {
@@ -426,12 +453,25 @@ func extractEntry(root *os.Root, name string, mode os.FileMode, content io.Reade
 	return out.Close()
 }
 
-func writeManifest(dir string, result *ACPInstall) {
+func writeManifest(dir string, result *ACPInstall) error {
 	manifest := acpManifest{ID: result.ID, Version: result.Version, Command: result.Command, Args: result.Args, Verified: result.Verified, InstalledAt: time.Now().UTC().Format(time.RFC3339)}
 	raw, err := json.MarshalIndent(manifest, "", "  ")
-	if err == nil {
-		_ = os.WriteFile(filepath.Join(dir, "manifest.json"), raw, 0o644)
+	if err != nil {
+		return fmt.Errorf("write manifest: %w", err)
 	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return fmt.Errorf("write manifest: %w", err)
+	}
+	defer root.Close()
+	// What was unpacked may have put a link there.
+	if err := root.Remove("manifest.json"); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("write manifest: %w", err)
+	}
+	if err := root.WriteFile("manifest.json", raw, 0o644); err != nil {
+		return fmt.Errorf("write manifest: %w", err)
+	}
+	return nil
 }
 
 // ACPHome returns the directory registry agents are installed into.

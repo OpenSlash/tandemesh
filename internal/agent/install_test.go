@@ -160,3 +160,32 @@ func TestRegistryArgs(t *testing.T) {
 		t.Errorf("args = %q", got)
 	}
 }
+
+// Each link looks harmless by itself; followed one after the other they leave.
+func TestExtractRefusesLinksThatLeaveTogether(t *testing.T) {
+	archive := tarGz(t, archived{name: "here", mode: os.ModeSymlink | 0o777, text: "."},
+		archived{name: "manifest.json", mode: os.ModeSymlink | 0o777, text: "here/../out"})
+	if _, err := unpack(t, "agent.tar.gz", archive); err == nil {
+		t.Fatal("a link out of the folder was accepted")
+	}
+}
+
+func TestManifestReplacesALink(t *testing.T) {
+	parent := t.TempDir()
+	dir, out := filepath.Join(parent, "agent"), filepath.Join(parent, "out")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(out, []byte("mine"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("../out", filepath.Join(dir, "manifest.json")); err != nil {
+		t.Skipf("no symlinks here: %v", err)
+	}
+	if err := writeManifest(dir, &ACPInstall{ID: "agent"}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(out); string(got) != "mine" {
+		t.Fatalf("the manifest was written through the link: %s", got)
+	}
+}
