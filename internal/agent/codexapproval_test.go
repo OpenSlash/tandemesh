@@ -203,4 +203,7 @@ func TestWithCodexHookKeepsOtherSettings(t *testing.T) {
 	if len(env) != 2 {
 		t.Error("changed the caller's environment")
 	}
+	if _, err := withCodexHook([]string{"CODEX_CONFIG=null"}, "ask", nil, nil); err != nil {
+		t.Error(err)
+	}
 }

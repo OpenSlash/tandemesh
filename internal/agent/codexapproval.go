@@ -227,6 +227,9 @@ func withCodexHook(env []string, command string, ask []string, trust map[string]
 			if err := json.Unmarshal([]byte(raw), &config); err != nil {
 				return nil, fmt.Errorf("read CODEX_CONFIG: %w", err)
 			}
+			if config == nil { // it said null
+				config = map[string]any{}
+			}
 		}
 	}
 	table := func(in map[string]any, key string) map[string]any {
