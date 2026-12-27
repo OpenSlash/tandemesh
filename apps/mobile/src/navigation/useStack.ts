@@ -1,36 +1,45 @@
-import { useEffect, useMemo, useState } from 'react'
-import { BackHandler } from 'react-native'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { BackHandler, Keyboard } from 'react-native'
 import type { RouteName, RouterValue } from '../lib/RouterContext'
 
-export interface RouteState {
+export interface StackEntry {
+  id: number
   name: RouteName
-  params?: Record<string, string>
+  /** The page's own router: its parameters, and a back that closes this page only. */
+  router: RouterValue
 }
 
 /**
- * A page stack for HarmonyOS, which has no native stack: the router the screens use
- * (lib/RouterContext), and the system back gesture popping the top page.
+ * A page stack for HarmonyOS, which has no native stack: the pages open over the first one,
+ * the router that one uses (lib/RouterContext), and the system back gesture closing the top page.
  */
-export function useStack(): { route: RouteState | null; router: RouterValue } {
-  const [stack, setStack] = useState<RouteState[]>([])
-  const route = stack[stack.length - 1] ?? null
+export function useStack(): { stack: StackEntry[]; router: RouterValue } {
+  const [stack, setStack] = useState<StackEntry[]>([])
+  const lastId = useRef(0)
 
+  const router = useMemo<RouterValue>(() => {
+    const navigate: RouterValue['navigate'] = (name, params) => {
+      // The page below stays, so its text field would keep the keyboard open.
+      Keyboard.dismiss()
+      const id = ++lastId.current
+      const back = () => {
+        Keyboard.dismiss()
+        setStack((current) => current.filter((entry) => entry.id !== id))
+      }
+      setStack((current) => [...current, { id, name, router: { params, navigate, back } }])
+    }
+    return { params: undefined, navigate, back: () => undefined }
+  }, [])
+
+  const top = stack[stack.length - 1]
   useEffect(() => {
-    if (!route) return
+    if (!top) return
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      setStack((current) => current.slice(0, -1))
+      top.router.back()
       return true
     })
     return () => subscription.remove()
-  }, [route])
+  }, [top])
 
-  const router = useMemo<RouterValue>(
-    () => ({
-      params: route?.params,
-      navigate: (name, params) => setStack((current) => [...current, { name, params }]),
-      back: () => setStack((current) => current.slice(0, -1)),
-    }),
-    [route],
-  )
-  return { route, router }
+  return { stack, router }
 }

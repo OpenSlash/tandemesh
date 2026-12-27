@@ -7,7 +7,7 @@ import { StackHeader } from './components/StackHeader'
 import { ContentColumn } from './components/ContentColumn'
 import { HARMONY_STATUS_BAR } from './components/Screen'
 import { hasHeader, routeTitle } from './navigation/routes'
-import { useStack, type RouteState } from './navigation/useStack'
+import { useStack, type StackEntry } from './navigation/useStack'
 import { MineScreen } from './screens/MineScreen'
 import { TasksScreen } from './screens/TasksScreen'
 import { NotificationsScreen } from './screens/NotificationsScreen'
@@ -28,7 +28,7 @@ import { ConversationScreen } from './screens/ConversationScreen'
 import { useScreenKey } from './lib/SessionContext'
 import { ConnectionGate } from './components/ConnectionGate'
 import { BadgesProvider, useBadges } from './lib/useBadges'
-import { RouterContext, type RouterValue } from './lib/RouterContext'
+import { RouterContext, type RouteName } from './lib/RouterContext'
 import { useI18n } from './lib/i18n'
 import { useTheme } from './lib/theme'
 import { ThemedStatusBar } from './components/ThemedStatusBar'
@@ -81,8 +81,8 @@ function Home() {
   const { t } = useI18n()
   const [tab, setTab] = useState<Tab>('mine')
   // A stack, so a page opened from another (settings, then one section) goes back to it.
-  const { route, router } = useStack()
-  const key = useScreenKey(route?.name)
+  const { stack, router } = useStack()
+  const key = useScreenKey()
   const { needsYou } = useBadges()
   const tabs: AppTabItem[] = [
     { key: 'mine', label: t('tabs.mine'), icon: 'mine', badge: needsYou },
@@ -94,9 +94,7 @@ function Home() {
   const tabBar = (
     <AppTabBarView items={tabs} active={tab} onChange={(key) => setTab(key as Tab)} bottomInset={HARMONY_BOTTOM} topInset={HARMONY_STATUS_BAR} />
   )
-  const content = route ? (
-    <StackPage key={key} route={route} router={router} />
-  ) : (
+  const content = (
     <View className="flex-1" style={styles.underStatusBar}>
       <ContentColumn key={key} besideRail>
         {tab === 'mine' ? <MineScreen /> : null}
@@ -113,8 +111,9 @@ function Home() {
       <View className="flex-1 bg-bg">
         {/* The tab bar floats over the pages, as a pill or a rail; see AppTabBarView. */}
         <View className="flex-1">
-          {content}
-          {route ? null : tabBar}
+          <Layer covered={stack.length > 0}>{content}</Layer>
+          {stack.length > 0 ? null : tabBar}
+          <StackPages stack={stack} />
         </View>
       </View>
     </RouterContext.Provider>
@@ -123,56 +122,81 @@ function Home() {
 
 /** The pairing pages, under the same header as the pages of the app once paired. */
 function PairFlow() {
-  const { route, router } = useStack()
+  const { stack, router } = useStack()
   return (
-    <RouterContext.Provider value={router}>
-      <View className="flex-1 bg-bg">
-        {route ? (
-          <StackPage route={route} router={router} />
-        ) : (
+    <View className="flex-1 bg-bg">
+      <RouterContext.Provider value={router}>
+        <Layer covered={stack.length > 0}>
           <View className="flex-1" style={styles.underStatusBar}>
             <ContentColumn>
               <PairStartScreen />
             </ContentColumn>
           </View>
-        )}
-      </View>
-    </RouterContext.Provider>
+        </Layer>
+      </RouterContext.Provider>
+      <StackPages stack={stack} />
+    </View>
   )
 }
 
-const PAGES: Record<RouteState['name'], (route: RouteState) => ReactNode> = {
+/**
+ * Pages below the top one stay, as in the native stacks, so going back finds them where they
+ * were. They keep their size too: a list without one would lose its place.
+ */
+function Layer({ covered, children }: { covered: boolean; children: ReactNode }) {
+  return (
+    <View className="absolute inset-0 bg-bg" pointerEvents={covered ? 'none' : 'auto'} accessibilityElementsHidden={covered}
+      importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'}>
+      {children}
+    </View>
+  )
+}
+
+function StackPages({ stack }: { stack: StackEntry[] }) {
+  return stack.map((entry, index) => {
+    const top = index === stack.length - 1
+    return (
+      <RouterContext.Provider key={entry.id} value={entry.router}>
+        <Layer covered={!top}><StackPage entry={entry} focused={top} /></Layer>
+      </RouterContext.Provider>
+    )
+  })
+}
+
+const PAGES: Record<RouteName, (entry: StackEntry, focused: boolean) => ReactNode> = {
   TaskDetail: () => <TaskDetailScreen />,
   RunDetail: () => <RunDetailScreen />,
   Diff: () => <DiffScreen />,
   SessionDetail: () => <SessionDetailScreen />,
   AgentSessions: () => <AgentSessionsScreen />,
   Group: () => <GroupScreen />,
-  Terminal: () => <HarmonyTerminal />,
+  Terminal: (_, focused) => <HarmonyTerminal focused={focused} />,
   Conversation: () => <ConversationScreen />,
   Notifications: () => <NotificationsScreen />,
   Settings: () => <SettingsScreen />,
-  SettingsSection: (route) => <SettingsSectionScreen key={route.params?.section} />,
+  SettingsSection: () => <SettingsSectionScreen />,
   PairManual: () => <PairManualScreen />,
   PairTailnet: () => <PairTailnetScreen />,
 }
 
 /** A pushed page with the header the native stack gives it on iOS and Android. */
-function StackPage({ route, router }: { route: RouteState; router: RouterValue }) {
+function StackPage({ entry, focused }: { entry: StackEntry; focused: boolean }) {
   const { t } = useI18n()
+  const { name, router } = entry
+  const key = useScreenKey(name)
   // The name and controls a terminal or a chat puts in the header.
   const [header, setHeader] = useState<PageHeaderState | null>(null)
   return (
     <PageHeader.Provider value={setHeader}>
       {/* The header spans the window and fills the status bar, like the native one; the page sits in a column below. */}
-      {hasHeader(route.name) ? (
-        <StackHeader title={header?.title ?? routeTitle(route.name, route.params, t)} status={header?.status} onBack={router.back} topInset={HARMONY_STATUS_BAR}
+      {hasHeader(name) ? (
+        <StackHeader title={header?.title ?? routeTitle(name, router.params, t)} status={header?.status} onBack={router.back} topInset={HARMONY_STATUS_BAR}
           right={header ? <PageHeaderActions header={header} /> : null} />
       ) : (
         <View style={fixed.statusBar} />
       )}
       {/* Diff lines are long and scroll sideways; they use all the width there is. */}
-      <ContentColumn full={route.name === 'Diff' || route.name === 'Terminal'}>{PAGES[route.name](route)}</ContentColumn>
+      <ContentColumn key={key} full={name === 'Diff' || name === 'Terminal'}>{PAGES[name](entry, focused)}</ContentColumn>
     </PageHeader.Provider>
   )
 }
@@ -182,11 +206,10 @@ const styles = StyleSheet.create({ underStatusBar: { paddingTop: HARMONY_STATUS_
 const fixed = StyleSheet.create({ statusBar: { height: HARMONY_STATUS_BAR } })
 
 // A waiting terminal may also be opened from Needs You on older devices.
-function HarmonyTerminal() {
+function HarmonyTerminal({ focused }: { focused: boolean }) {
   const { t } = useI18n()
   const supported = useContext(TerminalSupport)
   if (!supported) return <Text className="text-fg">{t('terminal.harmonyVersion')}</Text>
   const { TerminalScreen } = require('./screens/TerminalScreen') as typeof import('./screens/TerminalScreen')
-  // The Harmony stack only mounts its top page.
-  return <TerminalScreen focused />
+  return <TerminalScreen focused={focused} />
 }
