@@ -86,9 +86,15 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		s.last = string(raw)
 		s.mu.Unlock()
 	}
-	var t turn
-	if !req.answered() {
+	t := turn{say: Reply}
+	switch {
+	case strings.Contains(string(raw), approve):
+		// Where Codex has no sandbox, as on Windows, it has the model review
+		// each command and tells it to answer like this.
+		t.say = `{"outcome":"allow"}`
+	case !req.answered():
 		t = work(tools, s.command)
+		t.say = Reply
 		// Agents also ask on the side, offering no tools.
 		if t.tool == "" && len(tools) > 0 {
 			var names []string
@@ -123,8 +129,12 @@ func (s *Server) models(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"object": "list", "data": []any{map[string]any{"id": Name, "object": "model", "context_length": 200000}}})
 }
 
-// turn is what the model does: call a tool, or, with none, say Reply.
+// approve is Codex's example of a passed review, as it stands in a request.
+const approve = `{\"outcome\":\"allow\"}`
+
+// turn is what the model does: call a tool, or, with none, say something.
 type turn struct {
+	say  string
 	tool string
 	args map[string]any
 }
@@ -286,7 +296,7 @@ func stream(w http.ResponseWriter, events ...map[string]any) {
 // responses is OpenAI's Responses API.
 func responses(w http.ResponseWriter, req request, t turn) {
 	item := map[string]any{"type": "message", "id": "msg_1", "role": "assistant", "status": "completed",
-		"content": []any{map[string]any{"type": "output_text", "text": Reply, "annotations": []any{}}}}
+		"content": []any{map[string]any{"type": "output_text", "text": t.say, "annotations": []any{}}}}
 	if t.tool != "" {
 		item = map[string]any{"type": "function_call", "id": "fc_1", "call_id": "call_1", "name": t.tool, "arguments": t.arguments(), "status": "completed"}
 	}
@@ -305,8 +315,8 @@ func responses(w http.ResponseWriter, req request, t turn) {
 
 // messages is Anthropic's Messages API.
 func messages(w http.ResponseWriter, req request, t turn) {
-	block := map[string]any{"type": "text", "text": Reply}
-	empty, delta, reason := map[string]any{"type": "text", "text": ""}, map[string]any{"type": "text_delta", "text": Reply}, "end_turn"
+	block := map[string]any{"type": "text", "text": t.say}
+	empty, delta, reason := map[string]any{"type": "text", "text": ""}, map[string]any{"type": "text_delta", "text": t.say}, "end_turn"
 	if t.tool != "" {
 		block = map[string]any{"type": "tool_use", "id": "toolu_1", "name": t.tool, "input": t.args}
 		empty = map[string]any{"type": "tool_use", "id": "toolu_1", "name": t.tool, "input": map[string]any{}}
@@ -330,7 +340,7 @@ func messages(w http.ResponseWriter, req request, t turn) {
 
 // completions is the Chat Completions API many providers copy.
 func completions(w http.ResponseWriter, req request, t turn) {
-	message, reason := map[string]any{"role": "assistant", "content": Reply}, "stop"
+	message, reason := map[string]any{"role": "assistant", "content": t.say}, "stop"
 	if t.tool != "" {
 		message = map[string]any{"role": "assistant", "content": nil, "tool_calls": []any{map[string]any{
 			"index": 0, "id": "call_1", "type": "function", "function": map[string]any{"name": t.tool, "arguments": t.arguments()}}}}
@@ -355,7 +365,7 @@ func completions(w http.ResponseWriter, req request, t turn) {
 
 // gemini is Google's generateContent.
 func gemini(w http.ResponseWriter, req request, t turn) {
-	part := map[string]any{"text": Reply}
+	part := map[string]any{"text": t.say}
 	if t.tool != "" {
 		part = map[string]any{"functionCall": map[string]any{"id": "call_1", "name": t.tool, "args": t.args}}
 	}
