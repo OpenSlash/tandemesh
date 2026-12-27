@@ -178,6 +178,7 @@ needs the terminal to use Codex's shared background server, as current versions 
 otherwise the app asks you to close the terminal first. Isolated conversations cannot join one.
 Native CLI IDs are not imported into an alternate ACP session. In a connected chat,
 type `/` for commands the agent offers or `@` for files in its working folder.
+While the agent works, the send button stops it; once you type, it sends your message again.
 
 With control of a connected session, tap a setting below the message box to
 review its options. ACP settings depend on the agent. On iOS, VoiceOver can
