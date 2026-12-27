@@ -39,6 +39,10 @@ func install(ctx context.Context, backend, dir string) (*agent.ACPInstall, error
 	if i < 0 {
 		return nil, fmt.Errorf("no runtime %q in the catalog", backend)
 	}
+	dir, err := filepath.Abs(dir) // the command is started from elsewhere
+	if err != nil {
+		return nil, err
+	}
 	runtime, launcher := agent.RuntimeCatalog[i], agent.DefaultACPBackends[backend]
 	if runtime.RegistryID != "" {
 		install, err := agent.InstallACP(ctx, runtime.RegistryID, dir)
