@@ -31,7 +31,9 @@ func Dir(t *testing.T) string {
 func (s *Server) Codex(t *testing.T) {
 	t.Helper()
 	home := Dir(t)
-	config := "model = \"" + Name + "\"\nmodel_provider = \"p\"\n[model_providers.p]\nname = \"p\"\nwire_api = \"responses\"\nexperimental_bearer_token = \"" + Key + "\"\nbase_url = \"" + s.URL + "/v1\"\n"
+	// Where Codex has no sandbox, as on Windows, it has the model review each
+	// command, which a scripted one cannot; the user is asked instead.
+	config := "model = \"" + Name + "\"\napprovals_reviewer = \"user\"\nmodel_provider = \"p\"\n[model_providers.p]\nname = \"p\"\nwire_api = \"responses\"\nexperimental_bearer_token = \"" + Key + "\"\nbase_url = \"" + s.URL + "/v1\"\n"
 	if err := os.WriteFile(filepath.Join(home, "config.toml"), []byte(config), 0o600); err != nil {
 		t.Fatal(err)
 	}
