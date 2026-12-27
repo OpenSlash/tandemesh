@@ -134,9 +134,21 @@ func InstallACP(ctx context.Context, id, home string) (*ACPInstall, error) {
 	if _, err := os.Stat(commandPath); err != nil {
 		return nil, fmt.Errorf("installed command missing: %s", commandPath)
 	}
-	result := &ACPInstall{ID: id, Version: entry.Version, Dir: target, Command: commandPath, Verified: verified}
+	result := &ACPInstall{ID: id, Version: entry.Version, Dir: target, Command: commandPath, Args: registryArgs(raw), Verified: verified}
 	writeManifest(target, result)
 	return result, nil
+}
+
+// registryArgs are the arguments that make a registry agent speak ACP.
+func registryArgs(distribution map[string]any) []string {
+	args := make([]string, 0)
+	raw, _ := distribution["args"].([]any)
+	for _, item := range raw {
+		if value, ok := item.(string); ok {
+			args = append(args, value)
+		}
+	}
+	return args
 }
 
 func installUV(ctx context.Context, id, version string, uvx map[string]any, home string) (*ACPInstall, error) {
@@ -193,15 +205,7 @@ func installUV(ctx context.Context, id, version string, uvx map[string]any, home
 	if command == "" {
 		return nil, fmt.Errorf("uv install produced no executable")
 	}
-	args := make([]string, 0)
-	if raw, ok := uvx["args"].([]any); ok {
-		for _, item := range raw {
-			if value, ok := item.(string); ok {
-				args = append(args, value)
-			}
-		}
-	}
-	result := &ACPInstall{ID: id, Version: version, Dir: target, Command: command, Args: args}
+	result := &ACPInstall{ID: id, Version: version, Dir: target, Command: command, Args: registryArgs(uvx)}
 	writeManifest(target, result)
 	return result, nil
 }
@@ -234,15 +238,7 @@ func installNPM(ctx context.Context, id, version string, npx map[string]any, hom
 		return nil, err
 	}
 	command := filepath.Join(target, "node_modules", ".bin", bin)
-	args := make([]string, 0)
-	if raw, ok := npx["args"].([]any); ok {
-		for _, item := range raw {
-			if value, ok := item.(string); ok {
-				args = append(args, value)
-			}
-		}
-	}
-	result := &ACPInstall{ID: id, Version: version, Dir: target, Command: command, Args: args}
+	result := &ACPInstall{ID: id, Version: version, Dir: target, Command: command, Args: registryArgs(npx)}
 	writeManifest(target, result)
 	return result, nil
 }
@@ -463,6 +459,10 @@ func ListACPInstalls(home string) ([]ACPInstall, error) {
 		var manifest acpManifest
 		if json.Unmarshal(raw, &manifest) != nil || manifest.ID == "" || manifest.Command == "" {
 			continue
+		}
+		if len(manifest.Args) == 0 {
+			// Binaries were once installed without theirs.
+			manifest.Args = DefaultACPBackends[RegistryAliases[manifest.ID]].Args
 		}
 		entries = append(entries, entry{
 			install: ACPInstall{

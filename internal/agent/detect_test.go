@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/OpenSlash/tandemesh/internal/domain"
@@ -127,5 +128,9 @@ func TestListACPInstalls(t *testing.T) {
 	}
 	if len(installs) != 2 || installs[1].Version != "2.0.0" {
 		t.Fatalf("installs = %+v, want newest last and broken skipped", installs)
+	}
+	// An older agentd wrote down no arguments for a binary.
+	if !slices.Equal(installs[1].Args, []string{"acp"}) {
+		t.Errorf("args = %q", installs[1].Args)
 	}
 }

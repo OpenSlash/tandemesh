@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"testing"
 )
 
@@ -148,5 +149,14 @@ func TestExtractStaysInside(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestRegistryArgs(t *testing.T) {
+	if got := registryArgs(map[string]any{"cmd": "./agent", "args": []any{"agent", "stdio"}}); !slices.Equal(got, []string{"agent", "stdio"}) {
+		t.Errorf("args = %q", got)
+	}
+	if got := registryArgs(map[string]any{"cmd": "./agent"}); len(got) != 0 {
+		t.Errorf("args = %q", got)
 	}
 }
