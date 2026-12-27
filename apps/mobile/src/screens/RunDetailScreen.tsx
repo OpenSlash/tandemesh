@@ -170,7 +170,7 @@ export function RunDetailScreen() {
           <Button online variant="danger" size="sm" loading={acting === 'cancel'} onPress={confirmCancel}><Text>{t('run.cancel')}</Text></Button>
         )}
         {run.status === 'failed' || run.status === 'cancelled' ? (
-          <Button online size="sm" loading={acting === 'retry'} onPress={() => void retry()}><Text>{t('run.retry')}</Text></Button>
+          <Button online variant="primary" size="sm" loading={acting === 'retry'} onPress={() => void retry()}><Text>{t('run.retry')}</Text></Button>
         ) : null}
       </View>
       {actionError ? <Text className="mt-3 text-err text-sm">{actionError}</Text> : null}

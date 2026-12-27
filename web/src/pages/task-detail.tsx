@@ -372,7 +372,7 @@ function TaskDetail() {
             </div>
             <div className="flex items-center gap-2">
               {task.readyToClose && task.status !== 'done' && task.execution?.state !== 'to_review' && (
-                <Button variant="ghost" size="sm" onClick={() => setStatus.mutate('done')}>
+                <Button size="sm" onClick={() => setStatus.mutate('done')}>
                   {t('task.markDone')}
                 </Button>
               )}
@@ -505,7 +505,6 @@ function TaskDetail() {
                     </Button>
                     <Button
                       type="button"
-                      variant="ghost"
                       disabled={(!agentId && !assignGroup) || assign.isPending}
                       onClick={() => assign.mutate()}
                     >
@@ -767,7 +766,7 @@ function TaskDetail() {
                       )
                     })}
                     <div className="flex justify-end">
-                      <Button size="sm" variant="ghost" disabled={saveCustomFields.isPending} onClick={() => saveCustomFields.mutate()}>{t('task.updateCustomFields')}</Button>
+                      <Button size="sm" disabled={saveCustomFields.isPending} onClick={() => saveCustomFields.mutate()}>{t('task.updateCustomFields')}</Button>
                     </div>
                   </>
                 )}
@@ -889,7 +888,7 @@ function TaskDetail() {
                   }}
                 >
                   <Input className="h-7" value={noteBody} onChange={(e) => setNoteBody(e.target.value)} placeholder={t('task.notePlaceholder')} />
-                  <Button type="submit" size="sm" variant="ghost" disabled={!noteBody.trim() || addNote.isPending}>
+                  <Button type="submit" size="sm" disabled={!noteBody.trim() || addNote.isPending}>
                     {t('common.add')}
                   </Button>
                 </form>

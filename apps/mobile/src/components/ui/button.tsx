@@ -10,8 +10,7 @@ const buttonVariants = cva('shrink-0 flex-row items-center justify-center gap-1.
   variants: {
     variant: {
       primary: 'border-action-border bg-action active:opacity-80',
-      secondary: 'border-line2 bg-panel2 active:opacity-80',
-      outline: 'border-line2 active:opacity-80',
+      secondary: 'border-line2 bg-panel active:bg-panel2',
       ghost: 'active:bg-panel2',
       danger: 'bg-err/15 active:bg-err/25',
     },
@@ -29,7 +28,6 @@ const buttonTextVariants = cva('font-medium', {
     variant: {
       primary: 'text-action-fg',
       secondary: 'text-fg',
-      outline: 'text-muted',
       ghost: 'text-muted',
       danger: 'text-err',
     },

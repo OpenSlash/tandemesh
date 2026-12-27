@@ -17,7 +17,7 @@ import { cn } from '../lib/utils'
 // Turns the built-in Tailscale node on and off and walks through its login, as plain
 // content for a page of its own (settings, pairing) under that page's title.
 // Renders nothing on builds without the node.
-export function TailnetSetup({ className }: { className?: string }) {
+export function TailnetSetup({ className, onRunning }: { className?: string; onRunning?: (running: boolean) => void }) {
   const { t } = useI18n()
   const [status, setStatus] = useState<TailnetStatus>({ state: 'off' })
   const [controlUrl, setControlUrl] = useState('')
@@ -31,6 +31,8 @@ export function TailnetSetup({ className }: { className?: string }) {
     void tailnetSettings().then((saved) => setControlUrl(saved.controlUrl))
     void refresh()
   }, [refresh])
+
+  useEffect(() => onRunning?.(status.state === 'running'), [status.state, onRunning])
 
   // Poll while the node starts or waits for the login in the browser.
   useEffect(() => {

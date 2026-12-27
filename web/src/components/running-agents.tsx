@@ -166,7 +166,7 @@ export function RunningAgents({
                                 type="button"
                                 disabled={decide.isPending}
                                 onClick={() => decide.mutate({ id: approval.id, decision: 'denied' })}
-                                className="rounded border border-line2 px-2 py-0.5 text-xs text-muted hover:text-fg disabled:opacity-50"
+                                className="rounded border border-line2 px-2 py-0.5 text-xs text-fg hover:bg-panel2 disabled:opacity-50"
                               >
                                 {t('approvals.deny')}
                               </button>

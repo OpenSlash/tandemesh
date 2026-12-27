@@ -127,7 +127,7 @@ export function TerminalScreen({ focused }: { focused: boolean }) {
       ) : busy ? (
         <View className="flex-1 items-center justify-center"><ActivityIndicator color={colors.muted} /></View>
       ) : (
-        <View className="p-3.5"><Button onPress={() => setAttempt((v) => v + 1)}><Text>{t('terminal.reconnect')}</Text></Button></View>
+        <View className="p-3.5"><Button variant="primary" onPress={() => setAttempt((v) => v + 1)}><Text>{t('terminal.reconnect')}</Text></Button></View>
       )}
     </View>
   )

@@ -99,7 +99,7 @@ export function DevPreview({ source, id, onClose }: { source: PreviewSource; id:
               <Icon as={RefreshCw} size={18} className="text-fg" />
             </Button>
           ) : (
-            <Button size="sm" disabled={!target} loading={opening} onPress={() => target && void open(target)}><Text>{t('preview.open')}</Text></Button>
+            <Button variant="primary" size="sm" disabled={!target} loading={opening} onPress={() => target && void open(target)}><Text>{t('preview.open')}</Text></Button>
           )}
         </View>
         {error ? <Text accessibilityRole="alert" className="px-3.5 pb-2.5 text-err text-sm">{error}</Text> : null}

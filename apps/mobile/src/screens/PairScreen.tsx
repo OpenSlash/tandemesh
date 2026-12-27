@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { ScrollView, View } from 'react-native'
 import { ChevronRight, Keyboard, Network, ScanLine } from 'lucide-react-native'
 import { KeyboardSpace } from '../components/KeyboardSpace'
@@ -158,11 +158,14 @@ export function PairManualScreen() {
 export function PairTailnetScreen() {
   const { t } = useI18n()
   const { busy, scanError, openScanner } = usePairing()
+  const [joined, setJoined] = useState(false)
   return (
     <Page className="px-4">
-      <TailnetSetup className="mt-5" />
+      <TailnetSetup className="mt-5" onRunning={setJoined} />
       <Text className="mt-5 text-dim text-base leading-[19px]">{t('pair.tailnetThen')}</Text>
       <Button
+        // Turning the network on comes first.
+        variant={joined ? 'primary' : 'secondary'}
         loading={busy}
         onPress={openScanner}
         className="mt-5 h-[46px]"

@@ -706,6 +706,7 @@ export function LiveSessionPanel({
               )}
               {!connected && nativeOwner === 'terminal' ? (
                 <Button
+                  variant="primary"
                   size="sm"
                   online
                   onPress={() => void openNativeProcesses()}

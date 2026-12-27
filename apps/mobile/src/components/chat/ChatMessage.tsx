@@ -2,7 +2,7 @@ import { readActivity } from '../../lib/directActivity'
 import { readPlan } from '../../lib/messages'
 import { memo, useState } from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
-import { Check, ShieldQuestion, SquareTerminal, X } from 'lucide-react-native'
+import { Check, ChevronDown, ChevronRight, ShieldQuestion, SquareTerminal, X } from 'lucide-react-native'
 import { Icon } from '../ui/icon'
 import { useI18n } from '../../lib/i18n'
 import { useTheme } from '../../lib/theme'
@@ -99,6 +99,15 @@ const STATUSES = ['pending', 'started', 'completed', 'failed', 'returned', 'unkn
 
 type PlanStep = NonNullable<Extract<NonNullable<ReturnType<typeof readActivity>>, { kind: 'plan' }>['steps']>[number]
 
+function FoldTitle({ open, children }: { open: boolean; children: string }) {
+  return (
+    <View className="flex-row items-center gap-1">
+      <Icon as={open ? ChevronDown : ChevronRight} size={14} className="text-muted" />
+      <Text className="shrink text-muted text-sm">{children}</Text>
+    </View>
+  )
+}
+
 /** An agent's plan: how far it is, and its steps once opened. */
 function PlanCard({ steps }: { steps: PlanStep[] }) {
   const { t } = useI18n()
@@ -107,7 +116,7 @@ function PlanCard({ steps }: { steps: PlanStep[] }) {
   const done = steps.filter(step => step.status === 'completed').length
   return (
     <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} className="rounded-lg border-hairline border-line px-2.5 py-[7px] bg-panel2" onPress={() => setOpen(value => !value)}>
-      <Text className="text-muted text-sm">{open ? '▾' : '▸'} {t('activity.plan')} · {done}/{steps.length}</Text>
+      <FoldTitle open={open}>{`${t('activity.plan')} · ${done}/${steps.length}`}</FoldTitle>
       {open && steps.map((step, i) => (
         <Text key={i} className="shrink text-fg-soft font-mono text-sm leading-[18px]">{t(`activity.${step.status}`)} · {step.text}</Text>
       ))}
@@ -121,7 +130,7 @@ function Thinking({ text }: { text: string }) {
   return (
     <View>
       <Pressable onPress={() => setOpen((value) => !value)} hitSlop={6}>
-        <Text className="text-muted text-sm">{open ? '▾' : '▸'} {t('live.thinkingLabel')}</Text>
+        <FoldTitle open={open}>{t('live.thinkingLabel')}</FoldTitle>
       </Pressable>
       {open ? <Text selectable className="mt-1 text-muted text-sm leading-[18px]">{text}</Text> : null}
     </View>
