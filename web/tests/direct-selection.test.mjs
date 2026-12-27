@@ -1,13 +1,16 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { directSelection } from '../src/lib/directSelection.ts'
+import { directModes } from '../src/lib/directSelection.ts'
 
-test('Auto pins the displayed protocol and preserves a valid override', () => {
-  assert.deepEqual(directSelection(['native', 'acp'], 'auto'), { mode: 'auto', resolved: 'native' })
-  assert.deepEqual(directSelection(['native', 'acp'], 'acp'), { mode: 'acp', resolved: 'acp' })
+test('a terminal comes first where the CLI is installed, then the chats', () => {
+  const runtime = { status: 'ready', directTransports: ['native', 'acp'] }
+  assert.deepEqual(directModes(runtime, true), { modes: ['terminal', 'native', 'acp'], mode: 'terminal' })
+  assert.deepEqual(directModes(runtime, true, 'acp').mode, 'acp')
+  assert.deepEqual(directModes(runtime, false), { modes: ['native', 'acp'], mode: 'native' })
+  assert.deepEqual(directModes({ status: 'missing' }, true), { modes: ['terminal'], mode: 'terminal' })
 })
 
-test('a refresh removes unavailable overrides and leaves legacy machines unpinned', () => {
-  assert.deepEqual(directSelection(['native'], 'acp'), { mode: 'auto', resolved: 'native' })
-  assert.deepEqual(directSelection([], 'native'), { mode: 'auto', resolved: undefined })
+test('a refresh drops a choice that is gone, and an older plane picks the protocol itself', () => {
+  assert.deepEqual(directModes({ status: 'ready', directTransports: ['native'] }, false, 'terminal').mode, 'native')
+  assert.deepEqual(directModes({ status: 'ready' }, true), { modes: [], mode: undefined })
 })

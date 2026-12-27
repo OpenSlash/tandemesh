@@ -836,9 +836,9 @@ export class TandemeshClient {
     return this.request<TerminalSession>(`/api/v1/terminal-sessions/${encodeURIComponent(id)}`)
   }
 
-  createTerminal(workspaceId: string, machineId: string, cwd: string, shell?: string) {
+  createTerminal(workspaceId: string, machineId: string, cwd: string, shell?: string, name?: string) {
     return this.request<TerminalSession>('/api/v1/terminal-sessions', {
-      method: 'POST', body: JSON.stringify({ workspaceId, machineId, cwd, shell }),
+      method: 'POST', body: JSON.stringify({ workspaceId, machineId, cwd, shell, name }),
     })
   }
 

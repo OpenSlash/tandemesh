@@ -154,9 +154,9 @@ The **Direct** tab lists live conversations with an agent on one of your machine
 terminals on them, from every workspace. Leaving a conversation keeps it going. Each row shows what the session is doing: **working**, **needs approval**, **idle**,
 or offline. Inside a conversation the same status shows under its title.
 
-Tap **+** to choose an online machine and runtime. **Auto** shows which protocol will
-start. Select **Native** or **ACP** to override it when available. A missing ACP
-adapter does not prevent native chat. Reconnecting preserves the original protocol.
+Tap **+** to choose an online machine and runtime. It opens in a
+**Terminal** when the runtime's CLI is installed there. Select **Native** or **ACP** for a chat
+instead. A missing ACP adapter does not prevent native chat. Reconnecting preserves the original protocol.
 
 If the connection drops, the chat keeps your draft but hides live controls,
 settings and queue actions. Tap **Reconnect** to refresh them, even if the
@@ -229,10 +229,9 @@ a conversation and select **Terminal** to prefill its machine and working direct
 Tap **New terminal** to start a separate shell. You can also open a waiting terminal
 from **Needs You**. Machines with remote terminals turned off cannot start shells.
 
-To run an interactive CLI instead, select a detected program beside **Shell**
-and tap **Start**. This opens a separate terminal, not a native or ACP chat.
-Only installed catalog CLIs appear; an ACP adapter alone is not enough. Switching
-machines resets the program and folder. **Reopen** never repeats a CLI command.
+To run an agent CLI instead, start it under **Agent** with **Terminal** selected.
+Only installed catalog CLIs offer it; an ACP adapter alone is not enough. Switching
+machines resets the folder. **Reopen** never repeats a CLI command.
 
 The list groups terminals by machine and shows active terminals before ended
 ones. Programs that report waiting for input are marked **Needs input**.
