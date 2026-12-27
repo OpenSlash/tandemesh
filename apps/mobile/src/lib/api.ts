@@ -333,6 +333,18 @@ export interface WorkState {
   stale: boolean
 }
 
+export interface Notification {
+  id: string
+  workspaceId: string
+  type: string
+  title: string
+  body?: string
+  /** A path of the web console. */
+  link?: string
+  readAt?: string
+  createdAt: string
+}
+
 export interface AttentionItem extends Attention {
   conversationId?: string
   workspaceId: string
@@ -969,10 +981,13 @@ export class TandemeshClient {
     })
   }
 
-  notifications(workspaceId: string, unreadOnly = false) {
-    return this.request<{ notifications: { id: string; type: string; title: string; body?: string; link?: string; readAt?: string }[]; nextCursor?: string }>(
-      `/api/v1/notifications?workspaceId=${encodeURIComponent(workspaceId)}${unreadOnly ? '&unread=1&limit=100' : ''}`,
-    )
+  /** Of every workspace, newest first. */
+  notifications(unreadOnly = false) {
+    return this.request<{ notifications: Notification[]; nextCursor?: string }>(`/api/v1/notifications?workspaceId=all&limit=200${unreadOnly ? '&unread=1' : ''}`)
+  }
+
+  markAllNotificationsRead() {
+    return this.request<{ status: string }>('/api/v1/notifications/read-all?workspaceId=all', { method: 'POST' })
   }
 }
 

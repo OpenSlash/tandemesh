@@ -300,9 +300,10 @@ web app (**Assistant** in the sidebar).
 
 ## Notifications
 
-The bell at the top right of each tab opens the notification centre for the current workspace;
-its badge counts unread notifications. They tell of work that is done; press one to open its
-task, run, session or terminal. What waits on you is under **Needs you**.
+The bell at the top right of each tab opens the notification centre; its badge counts what is
+unread, in every workspace. Notifications tell of work that is done; press one to open its task,
+run, session or terminal. Those you have read are under **All**, up to the latest 200, and **Mark all
+read** clears the rest. What waits on you is under **Needs you**.
 
 ## Machines and usage
 
