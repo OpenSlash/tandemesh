@@ -68,6 +68,7 @@ func runLive(args []string, stderr io.Writer) int {
 		SandboxMode:      *sandbox,
 		Args:             strings.Fields(*agentArgs),
 		Token:            *token,
+		SharedCodex:      isolation == "",
 	}
 
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

@@ -2,7 +2,9 @@ package history
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -161,44 +163,70 @@ func dshContentText(content []any) string {
 	return strings.TrimSpace(out.String())
 }
 
+// codexTranscriptTail is how much of a rollout's end is read first. Long sessions run to
+// hundreds of megabytes, of which a client shows only the last messages.
+const codexTranscriptTail = 8 << 20
+
 func readCodexTranscript(path string, limit int) ([]TranscriptMessage, error) {
 	file, err := os.Open(path)
 	if err != nil {
 		return nil, err
 	}
 	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return nil, err
+	}
+	for tail := int64(codexTranscriptTail); ; tail *= 4 {
+		start := max(info.Size()-tail, 0)
+		messages, err := codexMessages(io.NewSectionReader(file, start, info.Size()-start), start > 0)
+		if err != nil {
+			return nil, err
+		}
+		if start == 0 || limit > 0 && len(messages) >= limit {
+			return lastMessages(messages, limit), nil
+		}
+	}
+}
 
+// codexMessages reads the messages of a rollout, or of its end when partial,
+// where the first line is likely cut.
+func codexMessages(r io.Reader, partial bool) ([]TranscriptMessage, error) {
 	messages := make([]TranscriptMessage, 0, 64)
-	scanner := bufio.NewScanner(file)
-	scanner.Buffer(make([]byte, 64*1024), 4*1024*1024)
-	for scanner.Scan() {
+	_, err := eachLine(r, func(raw []byte) bool {
+		if partial {
+			partial = false
+			return true
+		}
+		if !bytes.Contains(raw, []byte(`"response_item"`)) {
+			return true
+		}
 		var line struct {
-			Type    string         `json:"type"`
-			Payload map[string]any `json:"payload"`
+			Type    string `json:"type"`
+			Payload struct {
+				Type    string `json:"type"`
+				Role    string `json:"role"`
+				Content any    `json:"content"`
+			} `json:"payload"`
 		}
-		if json.Unmarshal(scanner.Bytes(), &line) != nil || line.Type != "response_item" {
-			continue
+		if json.Unmarshal(raw, &line) != nil || line.Type != "response_item" || line.Payload.Type != "message" {
+			return true
 		}
-		if stringValue(line.Payload["type"]) != "message" {
-			continue
-		}
-		role := strings.ToLower(stringValue(line.Payload["role"]))
+		role := strings.ToLower(line.Payload.Role)
 		if role != "user" && role != "assistant" {
-			continue
+			return true
 		}
-		text := codexTranscriptText(line.Payload["content"])
+		text := codexTranscriptText(line.Payload.Content)
 		if text == "" || codexSkippable(text) {
-			continue
+			return true
 		}
 		if role == "user" {
 			text = codexUserText(text)
 		}
 		messages = append(messages, TranscriptMessage{Role: role, Text: text})
-	}
-	if err := scanner.Err(); err != nil {
-		return nil, err
-	}
-	return lastMessages(messages, limit), nil
+		return true
+	})
+	return messages, err
 }
 
 func codexTranscriptText(content any) string {

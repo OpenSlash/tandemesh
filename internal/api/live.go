@@ -788,12 +788,12 @@ func liveStartupFailure(runtimeID, output string) (int, string, string) {
 	adapter := runtimebroker.NewRegistry().For(runtimeID)
 	owner := adapter.DetectOwner(runtimebroker.Binding{RuntimeID: runtimeID}, output)
 	if adapter.Capabilities().ProviderWriterLock && owner.Kind == runtimebroker.OwnerTerminal {
-		return http.StatusLocked, "E_LOCKED", "this session is in use by another Codex client; close it there or take it over"
+		return http.StatusLocked, "E_LOCKED", "this session is in use by another Codex client; close it there first"
 	}
 	lower := strings.ToLower(output)
 	switch {
 	case strings.Contains(lower, "already has an active writer") && adapter.Capabilities().ProviderWriterLock:
-		return http.StatusLocked, "E_LOCKED", "this session is in use by another Codex client; close it there or take it over"
+		return http.StatusLocked, "E_LOCKED", "this session is in use by another Codex client; close it there first"
 	case strings.Contains(lower, "missing environment variable"):
 		return http.StatusBadGateway, "E_LIVE", "provider is missing required environment variables: " + tail(output, 400)
 	case output != "":

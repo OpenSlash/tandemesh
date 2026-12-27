@@ -36,6 +36,9 @@ type Config struct {
 	SandboxMode      string
 	Args             []string
 	Token            string
+	// SharedCodex joins a Codex conversation that is open in a terminal.
+	// It must stay off in a sandbox: Codex's shared server runs outside it.
+	SharedCodex bool
 	// Env is added to the environment of an ACP agent.
 	Env []string
 	// BeforeTurn, when set, readies the agent's folder. It reports whether
@@ -124,6 +127,7 @@ func (b *Bridge) Start(ctx context.Context) error {
 			PermissionMode:   b.cfg.PermissionMode,
 			SandboxMode:      b.cfg.SandboxMode,
 			Args:             b.cfg.Args,
+			SharedCodex:      b.cfg.SharedCodex,
 		}, b.broadcast)
 		session = service
 	}
@@ -158,9 +162,11 @@ func (b *Bridge) startKeepalive(session remote.Session) protocol.Message {
 		RuntimeSessionID: session.RuntimeSessionID(),
 		Cwd:              b.cfg.WorkingDir,
 	}
-	if _, native := session.(*remote.Service); native {
-		payload.PermissionMode = b.cfg.PermissionMode
-		payload.SandboxMode = b.cfg.SandboxMode
+	if native, ok := session.(*remote.Service); ok {
+		// The session's own, not the configured ones: a conversation joined
+		// in a terminal keeps the modes it has there.
+		payload.PermissionMode = native.CurrentPermissionMode()
+		payload.SandboxMode = native.CurrentSandboxMode()
 	}
 	return protocol.Message{Type: protocol.TypeKeepalive, Payload: payload}
 }
