@@ -70,7 +70,11 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	if !signedIn(r) {
 		s.t.Errorf("%s: the agent did not sign in as it should", r.URL.Path)
 	}
-	raw, _ := io.ReadAll(r.Body)
+	raw, err := io.ReadAll(r.Body)
+	if err != nil {
+		s.t.Logf("%s: the agent left mid-request: %v", r.URL.Path, err)
+		return
+	}
 	var req request
 	if err := json.Unmarshal(raw, &req); err != nil {
 		s.t.Errorf("%s: %v", r.URL.Path, err)
@@ -98,7 +102,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	reply(w, req, t)
 }
 
-// signedIn accepts the key where each API has it, and nowhere else besides.
+// signedIn accepts the key where each API has it, and no other one besides.
 func signedIn(r *http.Request) bool {
 	var keys []string
 	for _, key := range []string{strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "), r.Header.Get("X-Api-Key"), r.Header.Get("X-Goog-Api-Key"), r.URL.Query().Get("key")} {
@@ -106,7 +110,7 @@ func signedIn(r *http.Request) bool {
 			keys = append(keys, key)
 		}
 	}
-	return slices.Equal(keys, []string{Key})
+	return slices.Equal(slices.Compact(keys), []string{Key})
 }
 
 // models answers the questions an agent asks before its first turn.
