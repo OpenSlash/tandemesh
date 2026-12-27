@@ -196,7 +196,8 @@ also has a button to take or release control. **End terminal** is last in its me
 
 Choose **Changes** from the **···** menu of a Direct chat or a terminal. You can read changes without taking terminal control. Check the
 launch directory and branch, then tap a tracked file to review staged and
-unstaged edits. Tap **Files** to go back or **Refresh** for a new read.
+unstaged edits. Tap the back arrow for the file list or the
+refresh icon for a new read.
 
 This view needs an online machine with Git and an updated agentd and plane.
 It includes other people's edits in the same folder and does not follow `cd`

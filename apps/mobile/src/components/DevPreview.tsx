@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Linking, Pressable, ScrollView, View } from 'react-native'
-import { ArrowLeft, Globe, RefreshCw } from 'lucide-react-native'
+import { ChevronLeft, Globe, RefreshCw } from 'lucide-react-native'
 import { WebView } from 'react-native-webview'
 import { TandemeshClient, type LocalPort, type PreviewSource } from '../lib/api'
 import { parsePreviewTarget, previewBase } from '../lib/devPreview'
@@ -90,7 +90,7 @@ export function DevPreview({ source, id, onClose }: { source: PreviewSource; id:
     <Modal visible animationType="slide" onRequestClose={back}>
       <Screen>
         <View className="flex-row items-center p-2.5 gap-2">
-          <Button variant="ghost" size="icon" accessibilityLabel={t('common.back')} onPress={back}><Icon as={ArrowLeft} size={20} className="text-fg" /></Button>
+          <Button variant="ghost" size="icon" accessibilityLabel={t('common.back')} onPress={back}><Icon as={ChevronLeft} size={24} className="text-fg" /></Button>
           <Input className="flex-1 font-mono text-sm" value={address} onChangeText={setAddress} placeholder="localhost:3000"
             accessibilityLabel={t('preview.address')} autoCapitalize="none" autoCorrect={false} keyboardType="url" returnKeyType="go"
             onSubmitEditing={() => { if (target) void open(target) }} />
@@ -114,7 +114,12 @@ export function DevPreview({ source, id, onClose }: { source: PreviewSource; id:
             }} />
         ) : (
           <ScrollView keyboardShouldPersistTaps="handled">
-            <Text className="px-3.5 pb-3 text-muted text-sm">{t('preview.intro')}</Text>
+            <View className="flex-row items-start pl-3.5 pr-2.5 pb-3 gap-2">
+              <Text className="flex-1 text-muted text-sm">{t('preview.intro')}</Text>
+              <Button variant="ghost" size="icon" accessibilityLabel={t('directGit.refresh')} disabled={!ports} onPress={() => refresh((n) => n + 1)}>
+                <Icon as={RefreshCw} size={18} className="text-fg" />
+              </Button>
+            </View>
             {!ports ? <Text className="p-3.5 text-muted">{t('common.loading')}</Text> : (
               <>
                 {here.map(row)}
@@ -125,7 +130,6 @@ export function DevPreview({ source, id, onClose }: { source: PreviewSource; id:
                   </Pressable>
                 ) : null}
                 {others ? elsewhere.map(row) : null}
-                <Button size="sm" variant="ghost" className="m-3.5 self-start" onPress={() => refresh((n) => n + 1)}><Text>{t('directGit.refresh')}</Text></Button>
               </>
             )}
           </ScrollView>

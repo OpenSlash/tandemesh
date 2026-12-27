@@ -7,7 +7,7 @@ import { parsePreviewTarget, previewBase } from '../src/lib/devPreview'
 const mockTranslate = (key: string) => key
 let mockHost = 'http://100.64.0.2'
 const mockPrepare = jest.fn(async (_urls: string[]) => undefined)
-jest.mock('lucide-react-native', () => ({ ArrowLeft: 'ArrowLeft', Globe: 'Globe', RefreshCw: 'RefreshCw' }))
+jest.mock('lucide-react-native', () => ({ ChevronLeft: 'ChevronLeft', Globe: 'Globe', RefreshCw: 'RefreshCw' }))
 jest.mock('../src/components/ui/icon', () => ({ Icon: 'Icon' }))
 jest.mock('react-native-webview', () => ({ WebView: 'WebView' }))
 jest.mock('../src/lib/i18n', () => ({ useI18n: () => ({ t: mockTranslate }) }))
