@@ -195,14 +195,13 @@ export function TaskDetailScreen() {
           </Text>
           <Button
             online
-            variant="outline"
             size="sm"
             loading={saving}
             onPress={() => setChoosingStatus(true)}
             accessibilityLabel={`${t('common.status')}, ${statusLabel(task.status)}`}
           >
             {saving ? null : <TaskStatusDot status={task.status} />}
-            <Text className="text-fg">{statusLabel(task.status)}</Text>
+            <Text>{statusLabel(task.status)}</Text>
             <Icon as={ChevronDown} size={13} className="text-muted" />
           </Button>
           {task.url ? (
@@ -215,7 +214,7 @@ export function TaskDetailScreen() {
 
         <View className="flex-row justify-end gap-2">
           {task.readyToClose && !awaitsReview(task) && task.status !== 'done' ? (
-            <Button online variant="ghost" size="sm" onPress={() => void updateStatus('done')}><Text>{t('task.markDone')}</Text></Button>
+            <Button online size="sm" onPress={() => void updateStatus('done')}><Text>{t('task.markDone')}</Text></Button>
           ) : null}
           <Button online variant="primary" size="sm" onPress={() => setStarting(true)}><Text>{t('task.startAgent')}</Text></Button>
         </View>
@@ -298,7 +297,7 @@ export function TaskDetailScreen() {
               onSubmitEditing={() => void addNote()}
               returnKeyType="done"
             />
-            <Button online variant="ghost" disabled={!noteBody.trim()} onPress={() => void addNote()}><Text>{t('common.add')}</Text></Button>
+            <Button online disabled={!noteBody.trim()} onPress={() => void addNote()}><Text>{t('common.add')}</Text></Button>
           </View>
         </Card>
 

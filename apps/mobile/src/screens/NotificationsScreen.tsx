@@ -64,7 +64,7 @@ export function NotificationsScreen() {
             { value: 'all', label: t('common.all') },
           ]}
         />
-        <Button online className="shrink" variant="ghost" size="sm" loading={marking} disabled={!state.items.some((item) => !item.readAt)} onPress={() => void markAll()}>
+        <Button online className="shrink" size="sm" loading={marking} disabled={!state.items.some((item) => !item.readAt)} onPress={() => void markAll()}>
           <Text numberOfLines={1} className="shrink">{t('notifications.markAllRead')}</Text>
         </Button>
       </View>

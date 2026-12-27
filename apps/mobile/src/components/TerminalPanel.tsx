@@ -251,6 +251,7 @@ export function TerminalPanel({ initial, focused, created, sidebar, keyInset = 0
         {onList && <Button onPress={onList}><Text>{t('terminal.list')}</Text></Button>}
         <Text className="text-err">{t('terminal.rendererFailed')}</Text>
         <Button
+          variant="primary"
           onPress={() => {
           auto.current = false
           after.current = 0

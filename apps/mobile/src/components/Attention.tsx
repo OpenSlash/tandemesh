@@ -83,7 +83,6 @@ export function AttentionPanel({ attention, sessionId, onResolved, className }: 
           </Button>
           <Button
             online
-            variant="danger"
             size="sm"
             loading={busy === 'denied'}
             disabled={Boolean(busy)}

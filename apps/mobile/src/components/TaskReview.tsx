@@ -63,7 +63,7 @@ export function TaskReview({ task, runs, onDone }: { task: Task; runs: Run[]; on
       <View className="flex-row items-center justify-between gap-2">
         <TaskExecutionBadge task={task} />
         {changed?.diffStat ? (
-          <Button size="sm" variant="ghost" onPress={() => router.navigate('Diff', { id: changed.id })}>
+          <Button size="sm" onPress={() => router.navigate('Diff', { id: changed.id })}>
             <Text>{`${t('run.viewDiff')}  +${changed.diffStat.additions} −${changed.diffStat.deletions}`}</Text>
           </Button>
         ) : null}

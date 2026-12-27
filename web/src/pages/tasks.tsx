@@ -905,7 +905,7 @@ function TaskDrawer({ id, onClose }: { id: string; onClose: () => void }) {
           )}
         </Button>
         {(task?.activeRuns ?? 0) === 0 && !start.isPending && (
-          <Button size="sm" variant="ghost" disabled={(!agent && !group) || summon.isPending} onClick={() => start.mutate()}>
+          <Button size="sm" disabled={(!agent && !group) || summon.isPending} onClick={() => start.mutate()}>
             {t('task.start')}
           </Button>
         )}

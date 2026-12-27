@@ -123,7 +123,7 @@ export function NeedsYouList() {
                 <Button size="sm" variant="ghost" onClick={() => navigate(to)}>
                   {t('needsYou.openRun')}
                 </Button>
-                <Button size="sm" variant="ghost" disabled={decide.isPending} onClick={() => decide.mutate({ id: approval.id, decision: 'denied' })}>
+                <Button size="sm" disabled={decide.isPending} onClick={() => decide.mutate({ id: approval.id, decision: 'denied' })}>
                   {t('approvals.deny')}
                 </Button>
                 <Button size="sm" variant="primary" disabled={decide.isPending} onClick={() => decide.mutate({ id: approval.id, decision: 'approved' })}>

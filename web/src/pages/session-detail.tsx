@@ -804,7 +804,7 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
           disabled={decideApproval.isPending}
           onClick={() => decideApproval.mutate({ id: approval.id, decision: 'denied' })}
         >
-          <X className="h-3 w-3" /> Deny
+          <X className="h-3 w-3" /> {t('approvals.deny')}
         </Button>
         <Button
           size="sm"
@@ -812,7 +812,7 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
           disabled={decideApproval.isPending}
           onClick={() => decideApproval.mutate({ id: approval.id, decision: 'approved' })}
         >
-          <Check className="h-3 w-3" /> Approve
+          <Check className="h-3 w-3" /> {t('approvals.approve')}
         </Button>
       </div>
     </div>

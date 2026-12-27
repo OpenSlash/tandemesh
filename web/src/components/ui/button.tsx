@@ -9,7 +9,7 @@ const buttonVariants = cva(
     variants: {
       variant: {
         primary: 'border border-action-border bg-action text-action-fg hover:bg-action-hover',
-        secondary: 'border border-line2 bg-panel2 text-fg hover:bg-line/40',
+        secondary: 'border border-line2 bg-panel text-fg hover:bg-panel2',
         outline: 'border border-line text-muted hover:text-fg',
         ghost: 'text-muted hover:bg-panel2 hover:text-fg',
         danger: 'bg-err/15 text-err hover:bg-err/25 focus-visible:ring-err/30',
