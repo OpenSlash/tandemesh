@@ -3,11 +3,13 @@ package agent
 import (
 	"archive/tar"
 	"archive/zip"
+	"compress/bzip2"
 	"compress/gzip"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -132,9 +134,21 @@ func InstallACP(ctx context.Context, id, home string) (*ACPInstall, error) {
 	if _, err := os.Stat(commandPath); err != nil {
 		return nil, fmt.Errorf("installed command missing: %s", commandPath)
 	}
-	result := &ACPInstall{ID: id, Version: entry.Version, Dir: target, Command: commandPath, Verified: verified}
+	result := &ACPInstall{ID: id, Version: entry.Version, Dir: target, Command: commandPath, Args: registryArgs(raw), Verified: verified}
 	writeManifest(target, result)
 	return result, nil
+}
+
+// registryArgs are the arguments that make a registry agent speak ACP.
+func registryArgs(distribution map[string]any) []string {
+	args := make([]string, 0)
+	raw, _ := distribution["args"].([]any)
+	for _, item := range raw {
+		if value, ok := item.(string); ok {
+			args = append(args, value)
+		}
+	}
+	return args
 }
 
 func installUV(ctx context.Context, id, version string, uvx map[string]any, home string) (*ACPInstall, error) {
@@ -191,15 +205,7 @@ func installUV(ctx context.Context, id, version string, uvx map[string]any, home
 	if command == "" {
 		return nil, fmt.Errorf("uv install produced no executable")
 	}
-	args := make([]string, 0)
-	if raw, ok := uvx["args"].([]any); ok {
-		for _, item := range raw {
-			if value, ok := item.(string); ok {
-				args = append(args, value)
-			}
-		}
-	}
-	result := &ACPInstall{ID: id, Version: version, Dir: target, Command: command, Args: args}
+	result := &ACPInstall{ID: id, Version: version, Dir: target, Command: command, Args: registryArgs(uvx)}
 	writeManifest(target, result)
 	return result, nil
 }
@@ -232,15 +238,7 @@ func installNPM(ctx context.Context, id, version string, npx map[string]any, hom
 		return nil, err
 	}
 	command := filepath.Join(target, "node_modules", ".bin", bin)
-	args := make([]string, 0)
-	if raw, ok := npx["args"].([]any); ok {
-		for _, item := range raw {
-			if value, ok := item.(string); ok {
-				args = append(args, value)
-			}
-		}
-	}
-	result := &ACPInstall{ID: id, Version: version, Dir: target, Command: command, Args: args}
+	result := &ACPInstall{ID: id, Version: version, Dir: target, Command: command, Args: registryArgs(npx)}
 	writeManifest(target, result)
 	return result, nil
 }
@@ -316,15 +314,23 @@ func npmBin(prefix, name string) (string, error) {
 	return names[0], nil
 }
 
+// extractArchive unpacks a .zip, .tar.gz or .tar.bz2. Nothing in it can write
+// outside target, not even through a link it brings.
 func extractArchive(path, source, target string) error {
-	if strings.HasSuffix(strings.ToLower(source), ".zip") {
+	root, err := os.OpenRoot(target)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	source = strings.ToLower(source)
+	if strings.HasSuffix(source, ".zip") {
 		reader, err := zip.OpenReader(path)
 		if err != nil {
 			return err
 		}
 		defer reader.Close()
 		for _, file := range reader.File {
-			if err := extractPath(target, file.Name, file.Mode(), file.Open); err != nil {
+			if err := extractZipped(root, file); err != nil {
 				return err
 			}
 		}
@@ -335,12 +341,18 @@ func extractArchive(path, source, target string) error {
 		return err
 	}
 	defer file.Close()
-	gz, err := gzip.NewReader(file)
-	if err != nil {
-		return err
+	var unpacked io.Reader
+	if strings.HasSuffix(source, ".bz2") {
+		unpacked = bzip2.NewReader(file)
+	} else {
+		gz, err := gzip.NewReader(file)
+		if err != nil {
+			return err
+		}
+		defer gz.Close()
+		unpacked = gz
 	}
-	defer gz.Close()
-	tarReader := tar.NewReader(gz)
+	tarReader := tar.NewReader(unpacked)
 	for {
 		header, err := tarReader.Next()
 		if err == io.EOF {
@@ -349,40 +361,71 @@ func extractArchive(path, source, target string) error {
 		if err != nil {
 			return err
 		}
-		if err := extractPath(target, header.Name, os.FileMode(header.Mode), func() (io.ReadCloser, error) { return io.NopCloser(tarReader), nil }); err != nil {
+		// header.Mode has the permissions only, not what the entry is.
+		mode, content := header.FileInfo().Mode(), io.Reader(tarReader)
+		switch header.Typeflag {
+		case tar.TypeXGlobalHeader:
+			continue
+		case tar.TypeSymlink:
+			content = strings.NewReader(header.Linkname)
+		case tar.TypeLink:
+			return fmt.Errorf("unsupported hard link in archive: %s", header.Name)
+		}
+		if err := extractEntry(root, header.Name, mode, content); err != nil {
 			return err
 		}
 	}
 }
 
-func extractPath(root, name string, mode os.FileMode, open func() (io.ReadCloser, error)) error {
-	clean := filepath.Clean(filepath.FromSlash(name))
-	if clean == "." || strings.HasPrefix(clean, "..") || filepath.IsAbs(clean) {
+func extractZipped(root *os.Root, file *zip.File) error {
+	content, err := file.Open()
+	if err != nil {
+		return err
+	}
+	defer content.Close()
+	return extractEntry(root, file.Name, file.Mode(), content)
+}
+
+// extractEntry writes one archive entry; the content of a link is its target.
+func extractEntry(root *os.Root, name string, mode os.FileMode, content io.Reader) error {
+	name = filepath.Clean(filepath.FromSlash(name))
+	if !filepath.IsLocal(name) {
 		return fmt.Errorf("unsafe archive path: %s", name)
 	}
-	dest := filepath.Join(root, clean)
-	if !strings.HasPrefix(dest, filepath.Clean(root)+string(os.PathSeparator)) && dest != filepath.Clean(root) {
-		return fmt.Errorf("archive path escapes target: %s", name)
-	}
 	if mode.IsDir() {
-		return os.MkdirAll(dest, 0o755)
+		return root.MkdirAll(name, 0o755)
 	}
-	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+	if err := root.MkdirAll(filepath.Dir(name), 0o755); err != nil {
 		return err
 	}
-	in, err := open()
+	if mode&os.ModeSymlink != 0 {
+		raw, err := io.ReadAll(io.LimitReader(content, 4096))
+		if err != nil {
+			return err
+		}
+		link := filepath.FromSlash(string(raw))
+		if filepath.IsAbs(link) || !filepath.IsLocal(filepath.Join(filepath.Dir(name), link)) {
+			return fmt.Errorf("unsafe archive link: %s -> %s", name, link)
+		}
+		if err := root.Remove(name); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err // one an earlier install left
+		}
+		return root.Symlink(link, name)
+	}
+	if !mode.IsRegular() {
+		return fmt.Errorf("unsupported archive entry: %s (%s)", name, mode)
+	}
+	out, err := root.OpenFile(name, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, mode.Perm())
 	if err != nil {
 		return err
 	}
-	defer in.Close()
-	out, err := os.OpenFile(dest, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, mode.Perm())
-	if err != nil {
+	if _, err := io.Copy(out, content); err != nil {
+		out.Close()
 		return err
 	}
-	defer out.Close()
-	_, err = io.Copy(out, in)
-	return err
+	return out.Close()
 }
+
 func writeManifest(dir string, result *ACPInstall) {
 	manifest := acpManifest{ID: result.ID, Version: result.Version, Command: result.Command, Args: result.Args, Verified: result.Verified, InstalledAt: time.Now().UTC().Format(time.RFC3339)}
 	raw, err := json.MarshalIndent(manifest, "", "  ")
@@ -416,6 +459,10 @@ func ListACPInstalls(home string) ([]ACPInstall, error) {
 		var manifest acpManifest
 		if json.Unmarshal(raw, &manifest) != nil || manifest.ID == "" || manifest.Command == "" {
 			continue
+		}
+		if len(manifest.Args) == 0 {
+			// Binaries were once installed without theirs.
+			manifest.Args = DefaultACPBackends[RegistryAliases[manifest.ID]].Args
 		}
 		entries = append(entries, entry{
 			install: ACPInstall{
