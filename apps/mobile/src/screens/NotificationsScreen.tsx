@@ -6,6 +6,8 @@ import { TandemeshClient } from '../lib/api'
 import { useI18n, type TranslationKey } from '../lib/i18n'
 import { useConnectivity, useSession } from '../lib/SessionContext'
 import { useWorkspace } from '../lib/WorkspaceContext'
+import { useRouter } from '../lib/RouterContext'
+import { notificationTarget } from '../lib/notificationTarget'
 import { userFacingError } from '../lib/errors'
 import { useBadges } from '../lib/useBadges'
 
@@ -14,6 +16,7 @@ interface Notification {
   type: string
   title: string
   body?: string
+  link?: string
   readAt?: string
 }
 
@@ -25,6 +28,7 @@ export function NotificationsScreen() {
   const { host, token } = useSession()
   const { t } = useI18n()
   const { colors } = useTheme()
+  const router = useRouter()
 
   const { workspace } = useWorkspace()
   const { refresh: refreshBadges } = useBadges()
@@ -92,6 +96,12 @@ export function NotificationsScreen() {
     }
   }
 
+  const open = (item: Notification) => {
+    if (!item.readAt) void markRead(item.id)
+    const target = notificationTarget(item.link)
+    if (target) router.navigate(target.name, { id: target.id, ...(target.name === 'Terminal' && { workspaceId: workspace.id }) })
+  }
+
   return (
     <View className="flex-1 bg-bg">
       {loading ? (
@@ -118,7 +128,7 @@ export function NotificationsScreen() {
               title={WORDED.has(item.type) ? t(`notice.${item.type}` as TranslationKey, { subject: item.title }) : item.title}
               unread={!item.readAt}
               meta={item.body ? <MetaText>{item.body}</MetaText> : undefined}
-              onPress={() => void markRead(item.id)}
+              onPress={() => open(item)}
             />
           )}
         />
