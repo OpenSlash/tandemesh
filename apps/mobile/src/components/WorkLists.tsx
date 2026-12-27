@@ -442,7 +442,7 @@ export function AttentionList() {
  * The workspace a row belongs to, for lists that span workspaces; nothing when there is
  * only one, since then it says nothing.
  */
-function useWorkspaceName(): (id?: string) => string | undefined {
+export function useWorkspaceName(): (id?: string) => string | undefined {
   const { workspaces } = useWorkspace()
   return (id) => (workspaces.length > 1 && id ? workspaces.find((item) => item.id === id)?.name : undefined)
 }

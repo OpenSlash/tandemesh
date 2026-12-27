@@ -1,130 +1,86 @@
-import { useEffect, useState } from 'react'
-import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native'
+import { useCallback, useState } from 'react'
+import { View } from 'react-native'
+import { Button } from '../components/ui/button'
 import { MetaText, Row } from '../components/ui/row'
-import { useTheme } from '../lib/theme'
-import { TandemeshClient } from '../lib/api'
+import { Segmented } from '../components/ui/segmented'
+import { Text } from '../components/ui/text'
+import { ListView, shortTime, useList, useWorkspaceName } from '../components/WorkLists'
+import { TandemeshClient, type Notification } from '../lib/api'
 import { useI18n, type TranslationKey } from '../lib/i18n'
-import { useConnectivity, useSession } from '../lib/SessionContext'
-import { useWorkspace } from '../lib/WorkspaceContext'
-import { userFacingError } from '../lib/errors'
+import { notificationTarget } from '../lib/notificationTarget'
+import { useRouter } from '../lib/RouterContext'
+import { useSession } from '../lib/SessionContext'
 import { useBadges } from '../lib/useBadges'
-
-interface Notification {
-  id: string
-  type: string
-  title: string
-  body?: string
-  readAt?: string
-}
 
 // The plane titles a notification with what it is about; what happened is
 // its type, worded here in the reader's language.
 const WORDED = new Set(['run.succeeded', 'automation.recovered', 'group.succeeded', 'terminal.error'])
 
+/** Work that is done, across workspaces, as on the web. What was read moves out of the way, to All. */
 export function NotificationsScreen() {
   const { host, token } = useSession()
   const { t } = useI18n()
-  const { colors } = useTheme()
-
-  const { workspace } = useWorkspace()
+  const router = useRouter()
   const { refresh: refreshBadges } = useBadges()
+  const workspaceName = useWorkspaceName()
   const [client] = useState(() => new TandemeshClient(host, token))
-  const [items, setItems] = useState<Notification[]>([])
-  const [error, setError] = useState('')
-  const [loading, setLoading] = useState(true)
-  const { reconnects } = useConnectivity()
-  const [refreshing, setRefreshing] = useState(false)
+  const [tab, setTab] = useState<'unread' | 'all'>('unread')
+  const [marking, setMarking] = useState(false)
+  const load = useCallback(async (from: TandemeshClient) => (await from.notifications(tab === 'unread')).notifications, [tab])
+  const state = useList<Notification>(client, load)
 
-  useEffect(() => {
-    let cancelled = false
-    const load = async () => {
-      try {
-        const result = await client.notifications(workspace.id)
-        if (cancelled) return
-        setItems(result.notifications)
-        setError('')
-      } catch (nextError) {
-        if (!cancelled) setError(userFacingError(nextError, t))
-      } finally {
-        if (!cancelled) setLoading(false)
-      }
+  const open = (item: Notification) => {
+    if (!item.readAt) {
+      const readAt = new Date().toISOString()
+      state.setItems((current) => current.map((other) => (other.id === item.id ? { ...other, readAt } : other)))
+      // Read state is a nicety; opening the page must not wait on it.
+      client.markNotificationRead(item.id).then(refreshBadges).catch(() => {})
     }
-    client.saved
-      .notifications(workspace.id)
-      .then((kept) => {
-        if (cancelled) return
-        setItems(kept.notifications)
-        setLoading(false)
-      })
-      .catch(() => {
-        // Nothing kept: the plane's answer comes first.
-      })
-    void load()
-    return () => {
-      cancelled = true
-    }
-  }, [client, workspace.id, t, reconnects])
-
-  const refresh = async () => {
-    setRefreshing(true)
-    try {
-      const result = await client.notifications(workspace.id)
-      setItems(result.notifications)
-      setError('')
-    } catch (nextError) {
-      setError(userFacingError(nextError, t))
-    } finally {
-      setRefreshing(false)
-    }
+    const target = notificationTarget(item.link)
+    if (target) router.navigate(target.name, { id: target.id, ...(target.name === 'Terminal' && { workspaceId: item.workspaceId }) })
   }
 
-  const markRead = async (id: string) => {
+  const markAll = async () => {
+    setMarking(true)
     try {
-      await client.markNotificationRead(id)
+      await client.markAllNotificationsRead()
       refreshBadges()
-      setItems((current) =>
-        current.map((item) =>
-          item.id === id ? { ...item, readAt: item.readAt ?? new Date().toISOString() } : item,
-        ),
-      )
-    } catch (nextError) {
-      setError(userFacingError(nextError, t))
+    } catch {
+      // The reload says what is wrong.
     }
+    await state.reload()
+    setMarking(false)
   }
 
   return (
     <View className="flex-1 bg-bg">
-      {loading ? (
-        <View className="flex-1 items-center justify-center p-6">
-          <ActivityIndicator color={colors.muted} />
-        </View>
-      ) : error && items.length === 0 ? (
-        <View className="flex-1 items-center justify-center p-6">
-          <Text className="mt-1.5 text-err text-sm">{error}</Text>
-        </View>
-      ) : (
-        <FlatList
-          data={items}
-          keyExtractor={(item) => item.id}
-          contentContainerStyle={styles.list}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={colors.muted} />}
-          ListEmptyComponent={
-            <View className="flex-1 items-center justify-center p-6">
-              <Text className="text-muted text-base">{t('notifications.empty')}</Text>
-            </View>
-          }
-          renderItem={({ item }) => (
-            <Row
-              title={WORDED.has(item.type) ? t(`notice.${item.type}` as TranslationKey, { subject: item.title }) : item.title}
-              unread={!item.readAt}
-              meta={item.body ? <MetaText>{item.body}</MetaText> : undefined}
-              onPress={() => void markRead(item.id)}
-            />
-          )}
+      <View className="flex-row items-center justify-between gap-3 px-4 py-2 border-b-hairline border-b-line">
+        <Segmented
+          value={tab}
+          onChange={setTab}
+          label={t('notifications.title')}
+          options={[
+            { value: 'unread', label: t('notifications.unread') },
+            { value: 'all', label: t('common.all') },
+          ]}
         />
-      )}
+        <Button online className="shrink" variant="ghost" size="sm" loading={marking} disabled={!state.items.some((item) => !item.readAt)} onPress={() => void markAll()}>
+          <Text numberOfLines={1} className="shrink">{t('notifications.markAllRead')}</Text>
+        </Button>
+      </View>
+      <ListView
+        state={state}
+        empty={t(tab === 'unread' ? 'notifications.noUnread' : 'notifications.empty')}
+        keyOf={(item) => item.id}
+        render={(item) => (
+          <Row
+            title={WORDED.has(item.type) ? t(`notice.${item.type}` as TranslationKey, { subject: item.title }) : item.title}
+            unread={!item.readAt}
+            onPress={() => open(item)}
+            meta={<MetaText>{[workspaceName(item.workspaceId), shortTime(item.createdAt), item.body].filter(Boolean).join(' · ')}</MetaText>}
+          />
+        )}
+      />
     </View>
   )
 }
-
-const styles = StyleSheet.create({ list: { paddingBottom: 32 } })

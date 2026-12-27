@@ -3,12 +3,11 @@ import { useConnection } from '../components/ConnectionGate'
 import { TandemeshClient } from './api'
 import { isNetworkError } from './errors'
 import { useSession } from './SessionContext'
-import { useWorkspace } from './WorkspaceContext'
 
 const POLL_MS = 15000
 
 interface Badges {
-  // Unread notifications in the current workspace: the bell.
+  // Unread notifications in every workspace: the bell.
   unread: number
   // Runs and sessions waiting on the signed-in person: the sessions tab and its filter.
   needsYou: number
@@ -20,7 +19,6 @@ const BadgesContext = createContext<Badges>({ unread: 0, needsYou: 0, refresh: (
 // One poll for the whole app, so screens that act on an item can refresh the counts at once.
 export function BadgesProvider({ children }: { children: ReactNode }) {
   const { host, token } = useSession()
-  const { workspace } = useWorkspace()
   const { report } = useConnection()
   const [unread, setUnread] = useState(0)
   const [needsYou, setNeedsYou] = useState(0)
@@ -31,7 +29,7 @@ export function BadgesProvider({ children }: { children: ReactNode }) {
     const client = new TandemeshClient(host, token)
     let cancelled = false
     const read = async (from: TandemeshClient) => {
-      const [result, attention] = await Promise.all([from.notifications(workspace.id, true), from.attention()])
+      const [result, attention] = await Promise.all([from.notifications(true), from.attention()])
       if (cancelled) return
       setUnread(result.notifications.length)
       setNeedsYou(attention.items.length)
@@ -54,7 +52,7 @@ export function BadgesProvider({ children }: { children: ReactNode }) {
       cancelled = true
       clearInterval(timer)
     }
-  }, [host, token, workspace.id, report, tick])
+  }, [host, token, report, tick])
 
   const value = useMemo(() => ({ unread, needsYou, refresh }), [unread, needsYou, refresh])
   return <BadgesContext.Provider value={value}>{children}</BadgesContext.Provider>
