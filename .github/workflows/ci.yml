@@ -83,7 +83,9 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/claude" && cd "$RUNNER_TEMP/claude"
           npm install --ignore-scripts --no-audit --no-fund @agentclientprotocol/claude-agent-acp@0.119.2
+          npm install --prefix cli --no-audit --no-fund @anthropic-ai/claude-code@2.1.358 # its script puts the program in place
           echo "TANDEMESH_TEST_CLAUDE=$RUNNER_TEMP/claude/node_modules/.bin/claude-agent-acp" >> "$GITHUB_ENV"
+          echo "TANDEMESH_TEST_CLAUDE_CLI=$RUNNER_TEMP/claude/cli/node_modules/.bin/claude" >> "$GITHUB_ENV"
       - run: go test -v -count=1 -run 'Wall|Stopping|Isolat|Box|Login|Works$' ./internal/sandbox ./internal/workspace ./internal/agent ./internal/live ./cmd/tandemesh-agentd
 
   web:

@@ -99,3 +99,14 @@ func TestCodexNativeWorks(t *testing.T) {
 	model.Codex(t)
 	worksNatively(t, Config{Command: command, SandboxMode: protocol.SandboxModeWorkspaceWrite}, model)
 }
+
+// The real Claude Code, through its stream of JSON lines. Only CI runs it.
+func TestClaudeNativeWorks(t *testing.T) {
+	command := os.Getenv("TANDEMESH_TEST_CLAUDE_CLI")
+	if command == "" {
+		t.Skip("set TANDEMESH_TEST_CLAUDE_CLI to the claude command")
+	}
+	model := scriptmodel.New(t, "echo made > made.txt")
+	model.Claude(t)
+	worksNatively(t, Config{Command: command}, model)
+}
