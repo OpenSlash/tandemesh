@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
-import { directSelection } from '../lib/directSelection'
+import { directModes, type DirectMode } from '../lib/directSelection'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
 import { Archive, Folder, FolderTree, GitCompare, Globe, MessageSquare, PencilLine, Plus, Power, Search, ShieldCheck, SquareTerminal, Trash2, X } from 'lucide-react'
-import { api, type Conversation, type DirectTransport, type Machine, type DirectoryListing, type TerminalSession } from '../lib/api'
+import { api, type Conversation, type Machine, type DirectoryListing, type RuntimeInfo, type TerminalSession } from '../lib/api'
 import { useWorkspace } from '../lib/workspace'
 import { useI18n, formatDateTime } from '../lib/i18n'
 import { cn } from '../lib/utils'
@@ -12,7 +12,7 @@ import { confirmAction } from '../components/ui/ask'
 import { ContextMenu, DropdownMenuItem } from '../components/ui/dropdown-menu'
 import { RenameInput } from '../components/ui/rename-input'
 import { terminalCLIs } from '../lib/terminal-launch'
-import { Picker } from '../components/ui/select'
+import { Segmented } from '../components/ui/segmented'
 import { Checkbox } from '../components/ui/checkbox'
 import { Input } from '../components/ui/input'
 import { Dialog, DialogContent } from '../components/ui/dialog'
@@ -35,9 +35,15 @@ import { readSplits, withSplit } from '../lib/terminal-split'
 import { DirectTabs, type DirectTab } from '../components/direct-tabs'
 import { afterClosing, keepAlive, readLayout, readTabs, terminalNumbers, withTab } from '../lib/direct-tabs'
 
+// Runtimes that start as a chat, or in a terminal when their CLI is installed.
 // Older planes only offer their implicit protocol for ready runtimes.
-const chatRuntimes = (machine?: Machine) =>
-  (machine?.runtimeDetails ?? []).filter((runtime) => runtime.directTransports?.length || runtime.status === 'ready')
+const directRuntimes = (machine: Machine | undefined, catalog: RuntimeInfo[]) => {
+  const programs = terminalCLIs(machine, catalog)
+  return (machine?.runtimeDetails ?? []).filter((runtime) =>
+    runtime.directTransports?.length || runtime.status === 'ready' || programs.some(({ id }) => id === runtime.id))
+}
+const NO_CATALOG: RuntimeInfo[] = []
+const MODE_HINTS = { terminal: 'live.terminalModeHint', native: 'live.nativeModeHint', acp: 'live.acpModeHint' } as const
 
 // A selected terminal is kept in the same selection as conversations, under
 // this prefix, so picking one replaces the other.
@@ -134,8 +140,7 @@ export default function ConversationsPage() {
     localStorage.setItem('direct.sideWidth', JSON.stringify(next))
   }
   const [machineId, setMachineId] = useState('')
-  const [transport, setTransport] = useState<DirectTransport | 'auto'>('auto')
-  const [terminalCLI, setTerminalCLI] = useState('')
+  const [requestedMode, setRequestedMode] = useState<DirectMode>()
   const [runtimeId, setRuntimeId] = useState('')
   const [title, setTitle] = useState('')
   const [worktree, setWorktree] = useState(false)
@@ -162,8 +167,9 @@ export default function ConversationsPage() {
     [attention],
   )
   const machines = machinesData?.items ?? []
-  const { data: runtimeCatalog } = useQuery({ queryKey: ['runtimes'], queryFn: api.runtimes })
-  const registryIds = registryIdsByBackend(runtimeCatalog?.items ?? [], machines)
+  const { data: runtimeCatalog, isLoading: loadingCatalog } = useQuery({ queryKey: ['runtimes'], queryFn: api.runtimes })
+  const catalog = runtimeCatalog?.items ?? NO_CATALOG
+  const registryIds = registryIdsByBackend(catalog, machines)
   // Every workspace's: a machine's conversations are not one workspace's.
   const {
     items: conversations,
@@ -303,20 +309,15 @@ export default function ConversationsPage() {
   const eligible = useMemo(() => machines.filter((machine) =>
     machine.status === 'online' && (createKind === 'terminal'
       ? !machine.labels?.includes('terminal=off')
-      : chatRuntimes(machine).length > 0),
-  ), [machines, createKind])
+      : directRuntimes(machine, catalog).length > 0),
+  ), [machines, createKind, catalog])
   const selectedMachine = eligible.find((machine) => machine.id === machineId)
-  const programs = terminalCLIs(selectedMachine, runtimeCatalog?.items ?? [])
-  const program = programs.find((item) => item.id === terminalCLI)
-  const runtimeOptions = chatRuntimes(selectedMachine)
+  const program = terminalCLIs(selectedMachine, catalog).find((item) => item.id === runtimeId)
+  const runtimeOptions = directRuntimes(selectedMachine, catalog)
   const selectedRuntime = runtimeOptions.find((runtime) => runtime.id === runtimeId)
-  const protocols = selectedRuntime?.directTransports ?? []
-  const { mode: selectedMode, resolved } = directSelection(protocols, transport)
-  useEffect(() => {
-    if (transport !== selectedMode) setTransport(selectedMode)
-  }, [transport, selectedMode])
-  const isolate = isolated && Boolean(selectedRuntime?.canIsolate)
-  const protocolName = (mode: DirectTransport) => t(mode === 'native' ? 'live.native' : 'live.acp')
+  const { modes, mode } = directModes(selectedRuntime, Boolean(program), requestedMode)
+  const isolate = mode !== 'terminal' && isolated && Boolean(selectedRuntime?.canIsolate)
+  const modeName = (item: DirectMode) => t(item === 'terminal' ? 'terminal.title' : item === 'native' ? 'live.native' : 'live.acp')
 
   const selectedHostOnline = Boolean(
     selectedConversation?.hostId && liveHosts.some((host) => host.id === selectedConversation.hostId),
@@ -344,17 +345,16 @@ export default function ConversationsPage() {
   useEffect(() => {
     if (!createOpen) return
     if (!selectedMachine) {
-      setTerminalCLI('')
       setMachineId(eligible[0]?.id ?? '')
       setCwd('')
     }
     if (createKind === 'conversation' && !selectedRuntime) {
-      setRuntimeId(chatRuntimes(selectedMachine ?? eligible[0])[0]?.id ?? '')
+      setRuntimeId(directRuntimes(selectedMachine ?? eligible[0], catalog)[0]?.id ?? '')
     }
-  }, [createOpen, createKind, eligible, selectedMachine, selectedRuntime])
+  }, [createOpen, createKind, eligible, selectedMachine, selectedRuntime, catalog])
 
   useEffect(() => {
-    setTransport('auto')
+    setRequestedMode(undefined)
   }, [createOpen, machineId, runtimeId])
 
   // Machine refresh can replace the selection while a native or remote chooser is open.
@@ -414,7 +414,6 @@ export default function ConversationsPage() {
 
   const newTerminal = () => {
     setActionError('')
-    setTerminalCLI('')
     setCreateKind('terminal')
     setCreateOpen(true)
   }
@@ -441,15 +440,17 @@ export default function ConversationsPage() {
     return () => window.removeEventListener('keydown', onKey)
   }, [tabbed, tabKeys])
 
-  const createTerminal = async () => {
-    if (!selectedMachine || (terminalCLI && !program)) return
+  /** A plain shell, or the CLI that `shell` names. */
+  const createTerminal = async (shell?: string) => {
+    if (!selectedMachine) return
     setCreating(true)
     setActionError('')
     try {
-      const created = await api.createTerminalSession({ workspaceId, machineId, shell: program?.shell, cwd: cwd.trim(), cols: 120, rows: 32 })
+      const created = await api.createTerminalSession({ workspaceId, machineId, shell, name: (shell && title.trim()) || undefined, cwd: cwd.trim(), cols: 120, rows: 32 })
       opened.current.add(created.id)
       await refetchTerminals()
       setCreateOpen(false)
+      setTitle('')
       setSelected(TERMINAL + created.id)
     } catch (error) {
       setActionError(errorMessage(error))
@@ -470,6 +471,7 @@ export default function ConversationsPage() {
 
   const create = async () => {
     if (!selectedMachine || !selectedRuntime) return
+    if (mode === 'terminal') return createTerminal(program?.shell)
     setCreating(true)
     setActionError('')
     try {
@@ -479,7 +481,7 @@ export default function ConversationsPage() {
         workspaceId,
         machineId,
         runtimeId,
-        ...(isolate ? { isolated: true } : resolved ? { transport: resolved } : {}),
+        ...(isolate ? { isolated: true } : mode ? { transport: mode } : {}),
         title: title.trim() || `${selectedRuntime?.name ?? runtimeId} chat`,
         cwd: cwd.trim(),
       })
@@ -740,7 +742,7 @@ export default function ConversationsPage() {
                         <span className="mt-0.5 flex items-center gap-1 truncate text-xs text-muted" title={conversation.cwd || undefined}>
                           {conversation.isolated && <ShieldCheck className="h-3 w-3 shrink-0" aria-label={t('live.isolated')} />}
                           {conversation.guestName && <span className="shrink-0">{t('guests.named', { name: conversation.guestName })}</span>}
-                          {conversation.transport && <span className="shrink-0">{protocolName(conversation.transport)} ·</span>}
+                          {conversation.transport && <span className="shrink-0">{modeName(conversation.transport)} ·</span>}
                           <Folder className="h-2.5 w-2.5 shrink-0" />
                           <span className="truncate">{conversation.cwd ? shortPath(conversation.cwd) : t('live.homeFolder')}</span>
                         </span>
@@ -1016,25 +1018,10 @@ export default function ConversationsPage() {
                 machines={eligible}
                 value={machineId}
                 onChange={(value) => {
-                  setTerminalCLI('')
                   setMachineId(value)
-                  setRuntimeId(chatRuntimes(eligible.find((item) => item.id === value))[0]?.id ?? '')
+                  setRuntimeId(directRuntimes(eligible.find((item) => item.id === value), catalog)[0]?.id ?? '')
                   setCwd('')
                 }}
-              />
-            )}
-            {createKind === 'terminal' && (programs.length > 0 || terminalCLI) && (
-              <Picker
-                ariaLabel={t('live.terminalProgram')}
-                value={terminalCLI}
-                options={[
-                  { value: '', label: t('live.defaultShell'), icon: <SquareTerminal className="h-3.5 w-3.5" /> },
-                  ...programs.map(({ id, name, shell }) => ({
-                    value: id, label: name, hint: shell,
-                    icon: <AgentIcon registryId={registryIds.get(id)} name={id} className="h-3.5 w-3.5" />,
-                  })),
-                ]}
-                onChange={setTerminalCLI}
               />
             )}
             {createKind === 'conversation' && (
@@ -1045,22 +1032,21 @@ export default function ConversationsPage() {
                   value={runtimeId}
                   onChange={setRuntimeId}
                 />
-                {protocols.length > 0 && !isolate && (
-                  <fieldset className="space-y-1">
-                    <legend className="text-sm text-muted">{t('live.protocol')}</legend>
-                    <div className="flex gap-1">
-                      {(['auto', ...protocols] as const).map((mode) => (
-                        <Button key={mode} type="button" size="sm" aria-pressed={mode === selectedMode}
-                          variant={mode === selectedMode ? 'primary' : 'ghost'} onClick={() => setTransport(mode)}>
-                          {mode === 'auto' ? `${t('live.auto')} · ${protocolName(protocols[0])}` : protocolName(mode)}
-                        </Button>
-                      ))}
-                    </div>
-                    {resolved === 'acp' && (
-                      <p className="text-sm text-muted">{t(selectedRuntime?.loadSession == null
-                        ? 'live.resumeUnknown' : selectedRuntime.loadSession ? 'live.resumable' : 'live.notResumable')}</p>
+                {modes.length > 0 && !isolate && (
+                  <div className="space-y-1.5">
+                    {modes.length > 1 && (
+                      <>
+                        <p className="text-sm text-muted">{t('live.startIn')}</p>
+                        <Segmented fill label={t('live.startIn')} value={mode} onChange={setRequestedMode}
+                          options={modes.map((item) => ({ value: item, label: modeName(item) }))} />
+                      </>
                     )}
-                  </fieldset>
+                    <p className="text-sm text-muted">
+                      {t(MODE_HINTS[mode], { name: selectedRuntime?.name ?? runtimeId })}
+                      {mode === 'acp' && ` ${t(selectedRuntime?.loadSession == null
+                        ? 'live.resumeUnknown' : selectedRuntime.loadSession ? 'live.resumable' : 'live.notResumable')}`}
+                    </p>
+                  </div>
                 )}
                 <Input value={title} onChange={(event) => setTitle(event.target.value)} placeholder={t('live.hostName')} />
               </>
@@ -1073,7 +1059,7 @@ export default function ConversationsPage() {
             >
               <span className="truncate">{cwd || t('live.chooseFolder')}</span>
             </Button>
-            {createKind === 'conversation' && selectedRuntime?.canIsolate !== undefined && (
+            {createKind === 'conversation' && mode !== 'terminal' && selectedRuntime?.canIsolate !== undefined && (
               <label className="flex items-start gap-2 text-sm text-fg">
                 <Checkbox className="mt-0.5" checked={isolate} disabled={creating || !selectedRuntime.canIsolate} onChange={setIsolated} />
                 <span>
@@ -1082,7 +1068,7 @@ export default function ConversationsPage() {
                 </span>
               </label>
             )}
-            {createKind === 'conversation' && !isolate && (
+            {createKind === 'conversation' && mode !== 'terminal' && !isolate && (
               <label className="flex items-start gap-2 text-sm text-fg">
                 <Checkbox className="mt-0.5" checked={worktree} disabled={creating} onChange={setWorktree} />
                 <span>{t('live.worktree')}<span className="mt-1 block text-muted">{t('live.worktreeHint')}</span></span>
@@ -1094,11 +1080,11 @@ export default function ConversationsPage() {
                 {t('common.cancel')}
               </Button>
               {createKind === 'terminal' ? (
-                <Button type="button" variant="primary" disabled={creating || !selectedMachine || (!!terminalCLI && !program)} onClick={() => void createTerminal()}>
+                <Button type="button" variant="primary" disabled={creating || !selectedMachine} onClick={() => void createTerminal()}>
                   {creating ? t('live.starting') : t('live.start')}
                 </Button>
               ) : (
-                <Button type="button" variant="primary" disabled={creating || !selectedMachine || !selectedRuntime} onClick={() => void create()}>
+                <Button type="button" variant="primary" disabled={creating || loadingCatalog || !selectedMachine || !selectedRuntime} onClick={() => void create()}>
                   {creating ? t('live.starting') : t('live.start')}
                 </Button>
               )}

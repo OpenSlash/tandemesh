@@ -1,7 +1,9 @@
 import type { DirectTransport, HistoryEntry, Machine } from './api'
 
-export const directRuntimes = (machine?: Machine) =>
-  (machine?.runtimeDetails ?? []).filter((runtime) => runtime.directTransports?.length || runtime.status === 'ready')
+/** The runtimes that start as a chat, or in a terminal when their CLI is among `programs`. */
+export const directRuntimes = (machine?: Machine, programs: { id: string }[] = []) =>
+  (machine?.runtimeDetails ?? []).filter((runtime) =>
+    runtime.directTransports?.length || runtime.status === 'ready' || programs.some(({ id }) => id === runtime.id))
 
 // A server without scoped history may return local entries. Never import them.
 export function matchingHistory(items: HistoryEntry[], machineId: string, cwd: string, runtime: string) {
@@ -36,9 +38,15 @@ export function completionValues(type: string, payload?: Record<string, unknown>
   return [...new Set(values)]
 }
 
-// Pin Auto to its visible preview. A legacy machine without a preview still
-// delegates selection to the plane by omitting the field.
-export function directSelection(protocols: DirectTransport[], requested: DirectTransport | 'auto') {
-  const mode = requested !== 'auto' && protocols.includes(requested) ? requested : 'auto'
-  return { mode, resolved: mode === 'auto' ? protocols[0] : mode } as const
+export type DirectMode = 'terminal' | DirectTransport
+
+/**
+ * The ways to start a runtime, the one to use first: its own CLI in a terminal, then the
+ * chats. A ready runtime without transports comes from an older plane, which picks the
+ * chat's protocol itself, so there is nothing to choose.
+ */
+export function directModes(runtime: { status: string; directTransports?: DirectTransport[] } | undefined, terminal: boolean, requested?: DirectMode) {
+  const transports = runtime?.directTransports ?? []
+  const modes: DirectMode[] = [...(terminal && (transports.length || runtime?.status !== 'ready') ? ['terminal' as const] : []), ...transports]
+  return { modes, mode: requested && modes.includes(requested) ? requested : modes[0] }
 }

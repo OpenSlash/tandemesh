@@ -2,9 +2,9 @@ import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, Alert, Pressable, RefreshControl, StyleSheet, View } from 'react-native'
 import { Screen } from '../components/Screen'
 import { useTheme } from '../lib/theme'
-import { TandemeshClient, type Conversation, type DirectTransport, type DirectoryListing, type HistoryEntry, type LiveHost, type Machine, type RuntimeCatalogEntry, type TerminalSession, type WorkState } from '../lib/api'
-import { directRuntimes, directSelection, matchingHistory } from '../lib/direct'
-import { ChevronRight, CornerLeftUp, Folder, SquareTerminal, Plus, RotateCcw } from 'lucide-react-native'
+import { TandemeshClient, type Conversation, type DirectoryListing, type HistoryEntry, type LiveHost, type Machine, type RuntimeCatalogEntry, type TerminalSession, type WorkState } from '../lib/api'
+import { directModes, directRuntimes, matchingHistory, type DirectMode } from '../lib/direct'
+import { Bot, ChevronRight, CornerLeftUp, Folder, SquareTerminal, Plus, RotateCcw } from 'lucide-react-native'
 import { Icon } from '../components/ui/icon'
 import { SwipeList, SwipeRow } from '../components/SwipeRow'
 import { useSession } from '../lib/SessionContext'
@@ -23,8 +23,7 @@ import { TextField } from '../components/ui/text-field'
 import { field } from '../components/ui/input'
 import { TopBar } from '../components/TopBar'
 import { MetaText, Row, SectionHeader } from '../components/ui/row'
-import { MachineSelect, OsIcon, registryIds, RuntimeIcon, RuntimeSelect, StatusDot } from '../components/HostIcons'
-import { Picker } from '../components/ui/select'
+import { MachineSelect, OsIcon, RuntimeIcon, RuntimeSelect, StatusDot } from '../components/HostIcons'
 import { terminalStateLabels, terminalTone } from '../components/TerminalRow'
 import { TerminalSupport } from '../lib/TerminalSupport'
 import { canOpenTerminal, terminalEnded } from '../lib/terminal'
@@ -35,6 +34,7 @@ type CreateKind = 'conversation' | 'terminal'
 
 // Work states a row names; working and waiting come with the conversation itself.
 const NOTED = ['input', 'paused', 'completed', 'failed'] as const
+const MODE_HINTS = { terminal: 'live.terminalModeHint', native: 'live.nativeModeHint', acp: 'live.acpModeHint' } as const
 
 /**
  * Direct: live conversations with an agent on one of your machines, and the
@@ -57,7 +57,6 @@ export function DirectScreen() {
   const [outcomes, setOutcomes] = useState<Map<string, WorkState['state']>>(new Map())
   const [catalog, setCatalog] = useState<RuntimeCatalogEntry[] | null>(null)
   const [kind, setKind] = useState<CreateKind>('conversation')
-  const [terminalCLI, setTerminalCLI] = useState('')
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState('')
@@ -69,7 +68,7 @@ export function DirectScreen() {
   const resuming = useRef(false)
   const [machineId, setMachineId] = useState('')
   const [runtimeId, setRuntimeId] = useState('')
-  const [transport, setTransport] = useState<DirectTransport | 'auto'>('auto')
+  const [requestedMode, setRequestedMode] = useState<DirectMode>()
   const folderRequest = useRef(0)
   const [title, setTitle] = useState('')
   const [isolated, setIsolated] = useState(false)
@@ -114,24 +113,24 @@ export function DirectScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [client])
 
-  // Which CLIs a terminal can start; only the terminal tab needs them, and a shell never waits on them.
+  // Which CLIs a terminal can start; a plain shell never waits on them.
   useEffect(() => {
-    if (!createOpen || kind !== 'terminal' || catalog) return
+    if (!createOpen || !supportsTerminal || catalog) return
     let stopped = false
     client.runtimeCatalog()
       .then((data) => { if (!stopped) setCatalog(data.items ?? []) })
       .catch(() => { if (!stopped) setCatalog([]) })
     return () => { stopped = true }
-  }, [client, createOpen, kind, catalog])
+  }, [client, createOpen, supportsTerminal, catalog])
+  const programsOn = (machine?: Machine) => supportsTerminal ? terminalCLIs(machine, catalog ?? []) : []
 
   const selectMachine = (machine?: Machine) => {
     folderRequest.current++
     setFolderOpen(false)
     setFolderLoading(false)
     setMachineId(machine?.id ?? '')
-    setRuntimeId(directRuntimes(machine)[0]?.id ?? '')
-    setTransport('auto')
-    setTerminalCLI('')
+    setRuntimeId(directRuntimes(machine, programsOn(machine))[0]?.id ?? '')
+    setRequestedMode(undefined)
     setIsolated(false)
     setCwd('')
     setFolder(null)
@@ -139,7 +138,7 @@ export function DirectScreen() {
   }
 
   const eligibleFor = (next: CreateKind) => hosts.filter((machine) =>
-    next === 'terminal' ? canOpenTerminal(machine) : machine.status === 'online' && directRuntimes(machine).length > 0)
+    next === 'terminal' ? canOpenTerminal(machine) : machine.status === 'online' && directRuntimes(machine, programsOn(machine)).length > 0)
   const machines = eligibleFor(kind)
   /** Opens the new-item dialog, on a given machine and folder when they can take it. */
   const openCreate = (next: CreateKind, preset?: { machineId: string; cwd?: string }) => {
@@ -155,31 +154,38 @@ export function DirectScreen() {
     setKind(next)
     if (!eligible.some((machine) => machine.id === machineId)) selectMachine(eligible[0])
   }
-  const runtimeRegistry = useMemo(() => registryIds(hosts), [hosts])
 
   const selectedMachine = machines.find((machine) => machine.id === machineId)
-  const runtimeOptions = directRuntimes(selectedMachine)
+  const programs = programsOn(selectedMachine)
+  const program = programs.find((item) => item.id === runtimeId)
+  const runtimeOptions = directRuntimes(selectedMachine, programs)
   const selectedRuntime = runtimeOptions.find((runtime) => runtime.id === runtimeId)
-  const protocols = selectedRuntime?.directTransports ?? []
-  const { mode: selectedMode, resolved } = directSelection(protocols, transport)
+  const choosing = supportsTerminal && !catalog
+  const { modes, mode } = directModes(selectedRuntime, Boolean(program), requestedMode)
+  // The catalog can add the first runtime a machine has, after the dialog opened without one.
+  const firstRuntime = runtimeOptions[0]?.id
   useEffect(() => {
-    if (transport !== selectedMode) setTransport(selectedMode)
-  }, [transport, selectedMode])
-  const canImport = !((runtimeId === 'codex' || runtimeId === 'claude') && resolved === 'acp') &&
-    !(resolved === 'acp' && selectedRuntime?.loadSession === false)
-  const protocolName = (mode: DirectTransport) => t(mode === 'native' ? 'live.native' : 'live.acp')
-  const programs = terminalCLIs(selectedMachine, catalog ?? [])
-  const program = programs.find((item) => item.id === terminalCLI)
+    if (!createOpen || kind !== 'conversation') return
+    if (!selectedMachine && machines.length > 0) selectMachine(machines[0])
+    else if (!selectedRuntime && firstRuntime) setRuntimeId(firstRuntime)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [createOpen, kind, selectedMachine, selectedRuntime, firstRuntime, machines.length])
+  // History opens as a chat, so the runtime needs one.
+  const chat = mode === 'terminal' ? modes[1] : mode
+  const canImport = !(mode === 'terminal' && !chat) && !((runtimeId === 'codex' || runtimeId === 'claude') && chat === 'acp') &&
+    !(chat === 'acp' && selectedRuntime?.loadSession === false)
+  const modeName = (item: DirectMode) => t(item === 'terminal' ? 'terminal.title' : item === 'native' ? 'live.native' : 'live.acp')
 
   const startConversation = (body: { title: string; cwd: string; runtimeId: string; backendSessionId?: string }) =>
     client.openConversation({
       workspaceId: workspace.id, machineId, provider: body.runtimeId, ...body,
       // CLI history IDs belong to the original CLI, not an optional ACP adapter.
-      ...(resolved && !body.backendSessionId ? { transport: resolved } : {}),
+      ...(mode && mode !== 'terminal' && !body.backendSessionId ? { transport: mode } : {}),
     }, isolated && !body.backendSessionId)
 
   const create = async () => {
     if (!selectedRuntime) return
+    if (mode === 'terminal') return createTerminal(program?.shell)
     setCreating(true)
     try {
       const conversation = await startConversation({ runtimeId, cwd, title: title.trim() || `${selectedRuntime?.name ?? runtimeId} chat` })
@@ -196,12 +202,14 @@ export function DirectScreen() {
     }
   }
 
-  const createTerminal = async () => {
-    if (!selectedMachine || (terminalCLI && !program)) return
+  /** A plain shell, or the CLI that `shell` names. */
+  const createTerminal = async (shell?: string) => {
+    if (!selectedMachine) return
     setCreating(true)
     try {
-      const terminal = await client.createTerminal(workspace.id, machineId, cwd.trim(), program?.shell)
+      const terminal = await client.createTerminal(workspace.id, machineId, cwd.trim(), shell, (shell && title.trim()) || undefined)
       setCreateOpen(false)
+      setTitle('')
       router.navigate('Terminal', { id: terminal.id, workspaceId: terminal.workspaceId, created: '1' })
       await load()
     } catch (nextError) {
@@ -467,7 +475,7 @@ export function DirectScreen() {
                               tone={activity === 'waiting' || noted === 'input' || noted === 'paused' ? 'warn' : activity === 'working' ? 'busy' : live ? 'ok' : 'off'}
                             />
                             <MetaText>
-                              {[statusText, runtime?.name ?? conversation.runtimeId, conversation.transport && protocolName(conversation.transport), folderName].filter(Boolean).join(' · ')}
+                              {[statusText, runtime?.name ?? conversation.runtimeId, conversation.transport && modeName(conversation.transport), folderName].filter(Boolean).join(' · ')}
                             </MetaText>
                           </>
                         }
@@ -530,7 +538,7 @@ export function DirectScreen() {
                 onChange={switchKind}
                 disabled={creating}
                 items={[
-                  { key: 'conversation', label: t('live.kindConversation'), icon: Plus },
+                  { key: 'conversation', label: t('live.kindConversation'), icon: Bot },
                   { key: 'terminal', label: t('terminal.title'), icon: SquareTerminal },
                 ]}
               />
@@ -544,17 +552,17 @@ export function DirectScreen() {
                   online
                   variant="primary"
                   loading={creating}
-                  disabled={!selectedMachine || (!!terminalCLI && !program)}
+                  disabled={!selectedMachine}
                   onPress={() => void createTerminal()}
                 >
-                  <Text>{creating ? t('live.starting') : program ? t('terminal.launch', { name: program.name }) : t('live.start')}</Text>
+                  <Text>{creating ? t('live.starting') : t('live.start')}</Text>
                 </Button>
               ) : (
                 <Button
                   online
                   variant="primary"
                   loading={creating}
-                  disabled={!selectedRuntime || (isolated && !cwd.trim())}
+                  disabled={!selectedRuntime || choosing || (mode !== 'terminal' && isolated && !cwd.trim())}
                   onPress={() => void create()}
                 >
                   <Text>{creating ? t('live.starting') : t('live.start')}</Text>
@@ -663,45 +671,27 @@ export function DirectScreen() {
                   value={runtimeId}
                   label={t('live.runtimeLabel')}
                   onChange={(value) => {
-                    setTransport('auto')
+                    setRequestedMode(undefined)
                     setRuntimeId(value)
                   }}
                 />
-                {protocols.length > 0 && (
+                {modes.length > 0 && !choosing && (
                   <>
-                    <Text className="mt-1 text-muted text-sm">{t('live.protocol')}</Text>
-                    <Segmented
-                      label={t('live.protocol')}
-                      value={selectedMode}
-                      onChange={setTransport}
-                      options={(['auto', ...protocols] as const).map((mode) => ({
-                        value: mode,
-                        label: mode === 'auto' ? `${t('live.auto')} · ${protocolName(protocols[0])}` : protocolName(mode),
-                      }))}
-                    />
-                    {resolved === 'acp' && (
-                      <Text className="mt-0.5 text-muted text-xs">{t(selectedRuntime?.loadSession == null
-                        ? 'live.resumeUnknown' : selectedRuntime.loadSession ? 'live.resumable' : 'live.notResumable')}</Text>
+                    {modes.length > 1 && (
+                      <>
+                        <Text className="mt-1 text-muted text-sm">{t('live.startIn')}</Text>
+                        <Segmented fill label={t('live.startIn')} value={mode} onChange={setRequestedMode}
+                          options={modes.map((item) => ({ value: item, label: modeName(item) }))} />
+                      </>
                     )}
+                    <Text className="mt-0.5 mb-1 text-muted text-xs">
+                      {t(MODE_HINTS[mode], { name: selectedRuntime?.name ?? runtimeId })}
+                      {mode === 'acp' && ` ${t(selectedRuntime?.loadSession == null
+                        ? 'live.resumeUnknown' : selectedRuntime.loadSession ? 'live.resumable' : 'live.notResumable')}`}
+                    </Text>
                   </>
                 )}
                 <TextField value={title} onChangeText={setTitle} placeholder={t('live.hostName')} />
-              </>
-            ) : programs.length > 0 || terminalCLI ? (
-              <>
-                <Text className="mt-1 text-muted text-sm">{t('live.terminalProgram')}</Text>
-                <Picker
-                  value={terminalCLI}
-                  label={t('live.terminalProgram')}
-                  options={[
-                    { value: '', label: t('terminal.shell'), icon: <Icon as={SquareTerminal} size={15} strokeWidth={1.8} className="text-fg" /> },
-                    ...programs.map(({ id, name, shell }) => ({
-                      value: id, label: name, hint: shell,
-                      icon: <RuntimeIcon registryId={runtimeRegistry.get(id)} name={name || id} size={15} />,
-                    })),
-                  ]}
-                  onChange={setTerminalCLI}
-                />
               </>
             ) : null}
             <Pressable className={cn(field, 'flex-row items-center gap-2', !selectedMachine && 'opacity-50')} disabled={!selectedMachine}
@@ -713,8 +703,8 @@ export function DirectScreen() {
             </Pressable>
             {kind === 'conversation' && (
               <>
-                <Checkbox checked={isolated} onChange={setIsolated} disabled={creating} label={t('live.worktree')} detail={t('live.worktreeHint')} />
-                {canImport && !isolated && (
+                {mode !== 'terminal' && <Checkbox checked={isolated} onChange={setIsolated} disabled={creating} label={t('live.worktree')} detail={t('live.worktreeHint')} />}
+                {canImport && (mode === 'terminal' || !isolated) && (
                   <Pressable
                     className={cn(field, 'flex-row items-center gap-2.5 py-2', !cwd.trim() && 'opacity-50')}
                     disabled={!cwd.trim()}

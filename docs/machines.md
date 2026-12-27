@@ -170,10 +170,9 @@ A machine's page has **Terminal → Open terminal**: a shell on that machine, fo
 CLIs, signing in or looking into problems without ssh. Agent sessions open their terminal on
 the machine that ran them, in the session's folder.
 
-To work on a machine by hand, for example to run an agent CLI yourself, use **Direct →
-Terminal**: pick a machine and a folder. Keep **Default shell** or choose an installed
-interactive CLI. The program picker appears only when the machine reports a catalog CLI;
-an ACP adapter alone does not count. Switching machines resets the program and folder.
+To work on a machine by hand, use **Direct → Terminal**: pick a machine and a folder for a plain
+shell. To run an agent CLI in a terminal, start a direct session **in Terminal** instead (see below).
+Switching machines resets the folder.
 The terminal keeps running when you leave, and Direct
 lists it under its machine whichever workspace is selected, next to the conversations, with what its program is doing. Click it
 to get back to it; the trash button closes it. Machine terminals are listed there too. A direct
@@ -310,15 +309,17 @@ read-only view of the folder, including changes made outside this session.
 In the input box, `/` lists the agent's commands and `@` finds files in the conversation's
 folder; both come from that machine. In the desktop app, when the conversation runs on this
 computer, the paperclip adds files from anywhere on it through the system file chooser. The model menu lists the models the agent offers and
-switches between them. In **Direct → New direct session**, choose a machine, runtime and session protocol.
-**Auto** shows which protocol it will use. It prefers the installed Codex or Claude Code CLI, even if its
-ACP adapter is missing. Otherwise it uses a ready ACP launcher. You can request ACP
-for either CLI when its adapter is ready. Only native chats switch permission and
-sandbox modes. ACP chats offer the models their launcher reports. Reconnecting uses
-the original protocol, not the current Auto preference. A shell is separate: Auto
-never starts a terminal or retries a failed turn on another protocol. For Codex
-and Claude Code, requests that specify a native sandbox mode cannot use ACP,
-including when Auto would otherwise fall back to ACP.
+switches between them. In **Direct → New direct session**, choose a machine, a runtime and what to start it in:
+
+- **Terminal**, the default, opens the runtime's own interface in a terminal. It is offered when the
+  machine reports a CLI from the catalog and allows remote terminals; an ACP adapter alone does not count.
+- **Native** is a chat with the installed Codex or Claude Code CLI, even if its ACP adapter is missing.
+- **ACP** is a chat through a ready ACP launcher.
+
+Isolation and a separate worktree apply to chats only. Only native chats switch permission and
+sandbox modes. ACP chats offer the models their launcher reports. Reconnecting uses the original
+protocol, and a failed turn is never retried on another. For Codex and Claude Code, requests that
+specify a native sandbox mode cannot use ACP.
 
 **ACP session settings:** With a compatible agentd and adapter, the Direct
 composer also shows the agent's mode, select lists and on/off options. These

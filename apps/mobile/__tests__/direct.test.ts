@@ -1,4 +1,5 @@
-import { completionRequest, completionValues, directRuntimes, directSelection, matchingHistory } from '../src/lib/direct'
+import { completionRequest, completionValues, directModes, directRuntimes, matchingHistory } from '../src/lib/direct'
+import type { DirectTransport } from '../src/lib/api'
 
 test('a detected native CLI does not need its ACP adapter', () => {
   const runtimes = directRuntimes({ id: 'a', name: 'a', status: 'online', runtimeDetails: [
@@ -7,6 +8,9 @@ test('a detected native CLI does not need its ACP adapter', () => {
     { id: 'gemini', name: 'Gemini', status: 'ready' },
   ] })
   expect(runtimes.map((item) => item.id)).toEqual(['codex', 'gemini'])
+  const cliOnly = { id: 'b', name: 'b', status: 'online', runtimeDetails: [{ id: 'other', name: 'Other', status: 'missing', cli: '/bin/other' }] }
+  expect(directRuntimes(cliOnly)).toEqual([])
+  expect(directRuntimes(cliOnly, [{ id: 'other' }])).toHaveLength(1)
 })
 
 test('scope history even when an older server ignores the machine filter', () => {
@@ -33,12 +37,15 @@ test('format actual runtime commands and session-relative files', () => {
   expect(completionValues('list-dir-response', { entries: [{ display_path: 'lib/a', name: 'a' }] })).toEqual(['@lib/a'])
 })
 
-test('Auto pins the displayed protocol and preserves a valid override', () => {
-  expect(directSelection(['native', 'acp'], 'auto')).toEqual({ mode: 'auto', resolved: 'native' })
-  expect(directSelection(['native', 'acp'], 'acp')).toEqual({ mode: 'acp', resolved: 'acp' })
+test('a terminal comes first where the CLI is installed, then the chats', () => {
+  const runtime = { status: 'ready', directTransports: ['native', 'acp'] as DirectTransport[] }
+  expect(directModes(runtime, true)).toEqual({ modes: ['terminal', 'native', 'acp'], mode: 'terminal' })
+  expect(directModes(runtime, true, 'acp').mode).toEqual('acp')
+  expect(directModes(runtime, false)).toEqual({ modes: ['native', 'acp'], mode: 'native' })
+  expect(directModes({ status: 'missing' }, true)).toEqual({ modes: ['terminal'], mode: 'terminal' })
 })
 
-test('a refresh removes unavailable overrides and leaves legacy machines unpinned', () => {
-  expect(directSelection(['native'], 'acp')).toEqual({ mode: 'auto', resolved: 'native' })
-  expect(directSelection([], 'native')).toEqual({ mode: 'auto', resolved: undefined })
+test('a refresh drops a choice that is gone, and an older plane picks the protocol itself', () => {
+  expect(directModes({ status: 'ready', directTransports: ['native'] }, false, 'terminal').mode).toEqual('native')
+  expect(directModes({ status: 'ready' }, true)).toEqual({ modes: [], mode: undefined })
 })
