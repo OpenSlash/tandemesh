@@ -214,7 +214,6 @@ Not scheduled. Each needs its ADR accepted before work starts.
 | Item | Impact | Mitigation |
 |---|---|---|
 | Application Control blocks rebuilt daemon binaries on the dev host | local daemon e2e must use `go run` or a signed binary | CI on Linux; document the workaround |
-| No real ACP agent installed here | ACP runner covered by helper-process tests only | run `claude-code-acp` in CI or a dev container |
 | SQLite single writer | contention above ~100 concurrent runs | batch event writes; Postgres at M2 |
 | Connector maintenance | long-term cost | three official adapters, plugin SDK |
 

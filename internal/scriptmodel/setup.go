@@ -37,3 +37,15 @@ func (s *Server) Codex(t *testing.T) {
 	}
 	t.Setenv("CODEX_HOME", home)
 }
+
+// Claude points Claude Code at the model for the length of the test.
+func (s *Server) Claude(t *testing.T) {
+	t.Helper()
+	home := Dir(t)
+	settings := `{"env": {"ANTHROPIC_BASE_URL": "` + s.URL + `", "ANTHROPIC_API_KEY": "` + Key + `"}}`
+	if err := os.WriteFile(filepath.Join(home, "settings.json"), []byte(settings), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CLAUDE_CONFIG_DIR", home)
+	t.Setenv("ANTHROPIC_AUTH_TOKEN", "")
+}

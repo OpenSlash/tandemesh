@@ -1,0 +1,66 @@
+# Starts every agent of the catalog in its newest version, installed the way
+# agentd installs it, and has those whose model can be changed do a run against
+# a scripted model. No model is paid for. Runs daily, because the agents change
+# without us, and when what talks to them changes.
+name: Runtimes
+
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - internal/agent/**
+      - internal/scriptmodel/**
+      - scripts/install-runtime/**
+      - .github/workflows/runtimes.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: runtimes-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  runtime:
+    name: ${{ matrix.runtime }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runtime:
+          - claude
+          - codex
+          - deepseek
+          - gemini
+          - cursor
+          - qwen
+          - opencode
+          - goose
+          - github-copilot-cli
+          - kimi-code
+          - qoder
+          - codebuddy-code
+          - cline
+          - auggie
+          - kilo
+          - factory-droid
+          - grok-build
+          - kiro
+          - devin
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Install the agent
+        run: go run ./scripts/install-runtime ${{ matrix.runtime }} "$RUNNER_TEMP/runtime" > "$RUNNER_TEMP/runtime.json"
+      - name: Run it
+        run: go test -v -count=1 -timeout 8m -run '^TestRuntime(Starts|Works)$' ./internal/agent
+        env:
+          TANDEMESH_TEST_RUNTIME: ${{ runner.temp }}/runtime.json

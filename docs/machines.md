@@ -111,6 +111,18 @@ To install, open the **Agents** tab and choose the machine:
 
 Agents installed by hand are found too, as long as they are on the PATH of your login shell.
 
+These are the agents Tandemesh knows. Every day, and when the code that talks to them changes, CI
+installs the newest version of each on Linux and starts it over ACP:
+
+| Checked | Agents |
+|---|---|
+| a whole run: a prompt, a command it runs, its answer | Claude Code, Codex, DSH (DeepSeek), Gemini CLI, Qwen Code, OpenCode, Goose, GitHub Copilot CLI, Kimi Code, CodeBuddy Code, Kilo, Grok Build |
+| it starts and speaks ACP; a run needs its maker's login | Cursor, Qoder, Cline, Auggie, Factory Droid, Kiro, Devin |
+
+The runs use a scripted model, so they say that the agent and Tandemesh understand each other, not
+how well a model works. Codex and Claude Code are also checked natively, without ACP, on Linux,
+macOS and Windows.
+
 ### Choosing a model
 
 An agent uses its program's own default model unless you choose another. Each machine asks its
