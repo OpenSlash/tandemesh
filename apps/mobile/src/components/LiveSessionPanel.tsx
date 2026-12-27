@@ -594,11 +594,8 @@ export function LiveSessionPanel({
   }, [typingOwner])
 
   useEffect(() => {
-    if (!conversationId || connected) {
-      setReadonlyItems([])
-      setReadonlyWorking(false)
-      return
-    }
+    // Once connected these stay on screen until the conversation itself has loaded.
+    if (!conversationId || connected) return
     let cancelled = false
     const load = () => {
       const client = new TandemeshClient(host, planeToken)
@@ -700,7 +697,7 @@ export function LiveSessionPanel({
           empty={t('live.empty')}
           header={
             <>
-              {messages.length === 0 && readonlyItems.length > 0 && (
+              {!connected && messages.length === 0 && readonlyItems.length > 0 && (
                 <View className="rounded-md px-2.5 py-[7px] mb-2.5 bg-panel2">
                   <Text className="text-muted text-xs text-center">
                     {nativeOwner === 'terminal' ? t('live.terminalReadOnly') : t('live.nativeReadOnly')}

@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/OpenSlash/tandemesh/internal/domain"
+	"github.com/OpenSlash/tandemesh/internal/history"
 )
 
 // A native conversation whose session file is gone still lists an empty
@@ -92,5 +94,66 @@ func TestResumeNativeConversationUsesRuntimeSessionID(t *testing.T) {
 	conversation, err := st.GetConversation(t.Context(), "conv-native")
 	if err != nil || conversation.BackendSessionID != "thread-1" {
 		t.Fatalf("resume id = %+v, %v", conversation, err)
+	}
+}
+
+func TestWithNativeMessagesFillsWhatWasNotRelayed(t *testing.T) {
+	base := time.Date(2026, 1, 2, 10, 0, 0, 0, time.UTC)
+	at := func(minute int) time.Time { return base.Add(time.Duration(minute) * time.Minute) }
+	stored := func() []*domain.ConversationMessage {
+		return []*domain.ConversationMessage{
+			{ID: "1", Role: "user", Kind: "text", Text: "go on", CreatedAt: at(30)},
+			{ID: "2", Role: "assistant", Kind: "activity", Text: "{}", CreatedAt: at(31)},
+			{ID: "3", Role: "assistant", Kind: "text", Text: "First part.Sec", CreatedAt: at(32)},
+			{ID: "3b", Role: "assistant", Kind: "text", Text: "ond part.", CreatedAt: at(45)},
+			{ID: "3c", Role: "assistant", Kind: "activity", Text: "{}", CreatedAt: at(46)},
+			{ID: "4", Role: "assistant", Kind: "text", Text: "the connection went away here", CreatedAt: at(50)},
+		}
+	}
+	say := func(minute int, role, text string) history.TranscriptMessage {
+		return history.TranscriptMessage{Role: role, Text: text, At: at(minute).Format(time.RFC3339Nano)}
+	}
+	native := []history.TranscriptMessage{
+		say(0, "user", "go on"),
+		say(1, "assistant", "Earlier one."),
+		say(2, "assistant", "Earlier two."),
+		say(30, "user", "go on"),
+		say(32, "assistant", "First part."),
+		say(52, "assistant", "Second part."),
+		say(53, "assistant", "Before the connection went away here, and after."),
+		say(80, "user", "<command-name>/clear</command-name>"),
+		say(90, "user", "typed in the terminal"),
+	}
+	var got []string
+	for _, message := range withNativeMessages(stored(), native, "c") {
+		got = append(got, message.Role+":"+message.Text)
+	}
+	want := []string{
+		"user:go on", "assistant:Earlier one.", "assistant:\n\nEarlier two.",
+		"user:go on", "assistant:{}", "assistant:First part.Second part.", "assistant:{}",
+		"assistant:Before the connection went away here, and after.",
+		"user:typed in the terminal",
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("got %q\nwant %q", got, want)
+	}
+	if same := withNativeMessages(stored(), nil, "c"); len(same) != 6 {
+		t.Fatalf("without a session file: %d messages", len(same))
+	}
+}
+
+func TestCompleteReply(t *testing.T) {
+	const reply = "The tests pass now, and the build is clean again."
+	for _, tt := range []struct{ name, relayed, want string }{
+		{"left early", "Done before. The tests pass now, and", "Done before. " + reply},
+		{"came late", "and the build is clean again. Next one.", reply + " Next one."},
+		{"unrelated", "Something else entirely was said here.", ""},
+		{"only a few letters alike", "Look at this: The te", ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if got, _ := completeReply(tt.relayed, reply); got != tt.want {
+				t.Fatalf("got %q, want %q", got, tt.want)
+			}
+		})
 	}
 }

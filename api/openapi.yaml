@@ -1574,6 +1574,17 @@ paths:
         "200": { description: Recorded }
         "404": { description: No running job with this id for this machine }
   /api/v1/conversations/{id}:
+    get:
+      summary: Read a Direct conversation and its latest messages
+      description: |
+        Messages come oldest first. For a native conversation whose session file is
+        on the control plane's machine they include what was said while no live
+        session was attached: before it was opened here, or in a terminal.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: The conversation and its messages }
+        "404": { description: No such conversation }
     patch:
       summary: Rename a Direct conversation
       description: Changes the title only; the conversation keeps its place in the list.

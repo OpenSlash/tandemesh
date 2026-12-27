@@ -77,6 +77,7 @@ func TestPromptTypedInTheTerminalIsKeptOnce(t *testing.T) {
 		`{"type":"turn-start","payload":{"turn_id":"2"}}`,
 		`{"type":"text","payload":{"data":"{\"type\":\"user\",\"source_id\":\"y\",\"message\":{\"content\":\"from terminal\"}}"}}`,
 		`{"type":"text","payload":{"data":"{\"type\":\"user\",\"message\":{\"content\":\"a note of Claude's\"}}"}}`,
+		`{"type":"text","payload":{"data":"the reply"}}`,
 	} {
 		s.persistLiveFrame("a", []byte(frame))
 	}

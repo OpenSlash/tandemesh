@@ -164,7 +164,8 @@ agent never stopped. Check the queue before resending an unconfirmed message.
 
 While disconnected, a native conversation shows its recent messages read-only and adds new ones as
 they are written; for Codex it also shows whether the terminal is working. The list stays at the
-newest message unless you scroll up.
+newest message unless you scroll up. After reconnecting, the earlier messages stay
+above the new ones.
 
 Choose a folder on that machine. The history picker shows CLI history from the same
 machine, runtime and folder only; the first index refresh may take a few seconds.
