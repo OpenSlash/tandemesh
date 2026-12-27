@@ -114,3 +114,25 @@ func relayMCP(c *http.Client, url string, headers map[string]string, msg []byte)
 	}
 	return compact.Bytes()
 }
+
+// approvalHook is how Codex asks agentd before it uses a tool. Without the
+// path to this program, runs that need it fail.
+func approvalHook() []string {
+	exe, err := os.Executable()
+	if err != nil {
+		return nil
+	}
+	return []string{exe, "approve-tool"}
+}
+
+func runApproveTool(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	if len(args) != 1 {
+		fmt.Fprintln(stderr, "usage: tandemesh-agentd approve-tool <address>")
+		return 2 // which Codex takes as a no
+	}
+	if err := agent.AskFromHook(args[0], stdin, stdout); err != nil {
+		fmt.Fprintln(stderr, "approve-tool:", err)
+		return 2
+	}
+	return 0
+}

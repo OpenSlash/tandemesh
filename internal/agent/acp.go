@@ -41,6 +41,10 @@ type ACPConfig struct {
 	// MCPBridge turns an HTTP MCP server into a stdio one, for agents that
 	// cannot reach MCP servers over HTTP themselves. Nil drops such servers.
 	MCPBridge func(MCPServer) (MCPServer, bool)
+	// ApprovalHook is the program, with its first arguments, that Codex runs
+	// before each tool of a run with an approval policy; it calls AskFromHook
+	// with the address it gets as the last one.
+	ApprovalHook []string
 }
 
 // ACP drives an Agent Client Protocol server over stdio.
@@ -167,8 +171,15 @@ func (a *ACP) Run(ctx context.Context, spec Spec, emit Emitter) (Result, error) 
 		}
 		conn.print = print
 	}
+	if conn.gate != nil {
+		ask := codexApprover(runCtx, spec)
+		conn.gate.ask.Store(&ask)
+	}
 	keep := false
 	defer func() {
+		if conn.gate != nil {
+			conn.gate.ask.Store(nil)
+		}
 		if keep {
 			warm.put(key, conn)
 		} else {
@@ -253,6 +264,7 @@ func (a *ACP) open(runCtx context.Context, spec Spec, emit Emitter, handlers acp
 	// to runCtx; every call below is, and a failed run stops the process.
 	procCtx, procCancel := context.WithCancel(context.Background())
 	var cmd *exec.Cmd
+	var gate *codexGate
 	if spec.Isolation != nil {
 		argv, env, stop, err := spec.Isolation.Command(spec.Backend, a.cfg.Command, a.cfg.Args, spec)
 		if err != nil {
@@ -274,6 +286,18 @@ func (a *ACP) open(runCtx context.Context, spec Spec, emit Emitter, handlers acp
 			cmd.Env = append(cmd.Env, key+"="+value)
 		}
 		cmd.Env = append(cmd.Env, reasoningEnv(spec.Backend, spec.Reasoning)...)
+		if asksThroughHook(spec) {
+			var err error
+			if gate, cmd.Env, err = a.codexGateFor(runCtx, cmd.Env, spec.Workdir, spec.AskTools); err != nil {
+				procCancel()
+				return nil, false, failed(CodeApprovals, fmt.Errorf("Codex cannot ask for approval: %w", err)), false
+			}
+			end := procCancel
+			procCancel = func() {
+				end()
+				gate.stop()
+			}
+		}
 	}
 	cmd.WaitDelay = 3 * time.Second
 	if spec.Workdir != "" {
@@ -299,7 +323,7 @@ func (a *ACP) open(runCtx context.Context, spec Spec, emit Emitter, handlers acp
 	}
 
 	a.cfg.Logger.Info("acp process started", "command", a.cfg.Command, "pid", cmd.Process.Pid)
-	conn = &acpConn{isolated: spec.Isolation != nil, cmd: cmd, cancel: procCancel, stderr: stderr, workdir: spec.Workdir, started: time.Now()}
+	conn = &acpConn{gate: gate, isolated: spec.Isolation != nil, cmd: cmd, cancel: procCancel, stderr: stderr, workdir: spec.Workdir, started: time.Now()}
 	client := acp.NewClient(stdin, stdout, handlers)
 	conn.client = client
 	fail := func(r Result) (*acpConn, bool, Result, bool) {

@@ -108,7 +108,7 @@ func (h *runtimeHost) refresh(ctx context.Context) {
 	if h.router != nil {
 		byBackend := make(map[string]agent.Runner, len(det.Backends))
 		for id, spec := range det.Backends {
-			byBackend[id] = agent.NewACP(agent.ACPConfig{Command: spec.Command, Args: spec.Args, Env: spec.Env, Logger: h.log, MCPBridge: stdioMCPBridge, IdleTimeout: agentIdle})
+			byBackend[id] = agent.NewACP(agent.ACPConfig{Command: spec.Command, Args: spec.Args, Env: spec.Env, Logger: h.log, MCPBridge: stdioMCPBridge, ApprovalHook: approvalHook(), IdleTimeout: agentIdle})
 		}
 		h.router.SetBackends(byBackend)
 	}

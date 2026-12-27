@@ -3,6 +3,7 @@ package agent
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"os/exec"
 	"sort"
 	"strings"
@@ -25,6 +26,7 @@ const (
 
 // acpConn is one agent process with its session open.
 type acpConn struct {
+	gate       *codexGate // nil unless the agent asks through a hook
 	cmd        *exec.Cmd
 	isolated   bool
 	cancel     context.CancelFunc
@@ -83,7 +85,11 @@ func (a *ACP) warmKey(spec Spec) (key, print string) {
 	if spec.Isolation != nil {
 		model = spec.Model // part of what the process was started with
 	}
-	print = strings.Join([]string{spec.Workdir, spec.Backend, model, spec.Reasoning, strings.Join(env, "\x01"), strings.Join(mcp, "\x01"), spec.Isolation.print()}, "\x00")
+	asks := "" // the hook is part of what the process was started with
+	if asksThroughHook(spec) {
+		asks = fmt.Sprint("asks ", shellStandsFor(spec.AskTools))
+	}
+	print = strings.Join([]string{asks, spec.Workdir, spec.Backend, model, spec.Reasoning, strings.Join(env, "\x01"), strings.Join(mcp, "\x01"), spec.Isolation.print()}, "\x00")
 	return key, print
 }
 

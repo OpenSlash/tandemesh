@@ -41,6 +41,9 @@ func runSubcommand(args []string, stdout, stderr io.Writer) (bool, int) {
 	case "mcp-bridge":
 		// Started by agents, not people: relays the plane's MCP server over stdio.
 		return true, runMCPBridge(args[1:], os.Stdin, stdout, stderr)
+	case "approve-tool":
+		// Started by Codex before each tool of a run that asks for approval.
+		return true, runApproveTool(args[1:], os.Stdin, stdout, stderr)
 	case "live":
 		// Started by agentd for a live conversation; also runs one by hand.
 		return true, runLive(args[1:], stderr)
