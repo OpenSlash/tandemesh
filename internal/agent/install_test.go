@@ -1,98 +1,162 @@
 package agent
 
 import (
-	"encoding/json"
+	"archive/tar"
+	"archive/zip"
+	"bytes"
+	"compress/gzip"
+	"encoding/base64"
 	"os"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"testing"
 )
 
-func TestNPMSpec(t *testing.T) {
-	tests := []struct{ pkg, version, want string }{
-		{"@agentclientprotocol/codex-acp@2.12.0", "2.12.0", "@agentclientprotocol/codex-acp@2.12.0"},
-		{"@scope/tool", "1.0.0", "@scope/tool@1.0.0"},
-		{"cline@3.0.75", "3.0.75", "cline@3.0.75"},
-		{"tool", "", "tool"},
-	}
-	for _, tc := range tests {
-		if got := npmSpec(tc.pkg, tc.version); got != tc.want {
-			t.Errorf("npmSpec(%q, %q) = %q, want %q", tc.pkg, tc.version, got, tc.want)
-		}
-	}
+type archived struct {
+	name, text string
+	mode       os.FileMode
 }
 
-func TestPipRequirement(t *testing.T) {
-	tests := []struct{ pkg, version, want string }{
-		{"fast-agent-acp==0.10.66", "0.10.66", "fast-agent-acp==0.10.66"},
-		{"minion-code@0.1.44", "0.1.44", "minion-code==0.1.44"},
-		{"minion-code", "0.1.44", "minion-code==0.1.44"},
-	}
-	for _, tc := range tests {
-		if got := pipRequirement(tc.pkg, tc.version); got != tc.want {
-			t.Errorf("pipRequirement(%q, %q) = %q, want %q", tc.pkg, tc.version, got, tc.want)
+func tarGz(t *testing.T, entries ...archived) []byte {
+	t.Helper()
+	var out bytes.Buffer
+	gz := gzip.NewWriter(&out)
+	w := tar.NewWriter(gz)
+	for _, e := range entries {
+		header := &tar.Header{Name: e.name, Mode: int64(e.mode.Perm()), Typeflag: tar.TypeReg, Size: int64(len(e.text))}
+		switch {
+		case e.mode.IsDir():
+			header.Typeflag = tar.TypeDir
+		case e.mode&os.ModeSymlink != 0:
+			header.Typeflag, header.Linkname, header.Size = tar.TypeSymlink, e.text, 0
+		}
+		if err := w.WriteHeader(header); err != nil {
+			t.Fatal(err)
+		}
+		if header.Typeflag == tar.TypeReg {
+			if _, err := w.Write([]byte(e.text)); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := gz.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return out.Bytes()
 }
 
-func TestNPMBin(t *testing.T) {
-	tests := []struct {
-		name, manifest, want string
-	}{
-		{"string bin uses unscoped name", `{"name":"@scope/tool","bin":"dist/cli.js"}`, "tool"},
-		{"map bin prefers package name", `{"name":"tool","bin":{"helper":"a.js","tool":"b.js"}}`, "tool"},
-		{"map bin with one entry", `{"name":"@agentclientprotocol/codex-acp","bin":{"codex-acp":"bin.js"}}`, "codex-acp"},
+func zipped(t *testing.T, entries ...archived) []byte {
+	t.Helper()
+	var out bytes.Buffer
+	w := zip.NewWriter(&out)
+	for _, e := range entries {
+		header := &zip.FileHeader{Name: e.name}
+		header.SetMode(e.mode)
+		file, err := w.CreateHeader(header)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := file.Write([]byte(e.text)); err != nil {
+			t.Fatal(err)
+		}
 	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			prefix := t.TempDir()
-			var manifest struct{ Name string }
-			_ = json.Unmarshal([]byte(tc.manifest), &manifest)
-			dir := filepath.Join(prefix, "node_modules", filepath.FromSlash(manifest.Name))
-			if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return out.Bytes()
+}
+
+func unpack(t *testing.T, name string, archive []byte) (string, error) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "archive")
+	if err := os.WriteFile(path, archive, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(t.TempDir(), "target")
+	if err := os.Mkdir(target, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return target, extractArchive(path, "https://example.com/"+name, target)
+}
+
+// Archives list their folders too, as those of Cursor, Kiro and Devin do.
+func TestExtractArchive(t *testing.T) {
+	entries := []archived{{"./", "", os.ModeDir | 0o755}, {"bin/", "", os.ModeDir | 0o755}, {"bin/agent", "hi", 0o755}, {"lib/data.txt", "data", 0o644}}
+	if runtime.GOOS != "windows" { // where links need a privilege
+		entries = append(entries, archived{"bin/link", "../lib/data.txt", os.ModeSymlink | 0o777})
+	}
+	for name, archive := range map[string][]byte{"a.tar.gz": tarGz(t, entries...), "a.zip": zipped(t, entries[1:]...)} {
+		t.Run(name, func(t *testing.T) {
+			dir, err := unpack(t, name, archive)
+			if err != nil {
 				t.Fatal(err)
 			}
-			if err := os.WriteFile(filepath.Join(dir, "package.json"), []byte(tc.manifest), 0o644); err != nil {
-				t.Fatal(err)
+			for _, e := range entries {
+				want := e.text
+				switch {
+				case e.mode.IsDir():
+					continue
+				case e.mode&os.ModeSymlink != 0:
+					want = "data"
+				}
+				if got, err := os.ReadFile(filepath.Join(dir, e.name)); err != nil || string(got) != want {
+					t.Errorf("%s = %q, %v", e.name, got, err)
+				}
 			}
-			got, err := npmBin(prefix, manifest.Name)
-			if err != nil || got != tc.want {
-				t.Fatalf("npmBin = %q, %v; want %q", got, err, tc.want)
+			if info, err := os.Stat(filepath.Join(dir, "bin", "agent")); err != nil || runtime.GOOS != "windows" && info.Mode().Perm()&0o100 == 0 {
+				t.Errorf("the agent cannot be run: %v %v", info, err)
 			}
 		})
 	}
 }
 
-func TestSafeSVG(t *testing.T) {
-	tests := []struct {
-		name string
-		svg  string
-		safe bool
-	}{
-		{"plain path", `<svg viewBox="0 0 24 24"><path fill="currentColor" d="M0 0h24v24H0z"/></svg>`, true},
-		{"not svg", `<html></html>`, false},
-		{"script", `<svg><script>alert(1)</script></svg>`, false},
-		{"event handler", `<svg onload="alert(1)"></svg>`, false},
-		{"javascript url", `<svg><a href="javascript:alert(1)"/></svg>`, false},
-		{"external href", `<svg><image href="https://evil.example/x.png"/></svg>`, false},
-		{"foreign object", `<svg><foreignObject/></svg>`, false},
-		{"entity", `<!DOCTYPE svg [<!ENTITY x "y">]><svg/>`, false},
-		{"public doctype", `<?xml version="1.0"?><!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd"><svg/>`, true},
+// Goose comes as .tar.bz2, which the standard library only reads.
+func TestExtractBzip2(t *testing.T) {
+	archive, err := base64.StdEncoding.DecodeString("QlpoOTFBWSZTWd0DxlAAAGP7gMmAAAFAAfOAACFi4R4ACAggAHUJSj1PUA00PKDQCSkaNNNNNAAejfRnJPSA7vSQilPSBiGT3ESAhDgHKbaGrAjFQIPCiD2GkKsXzGGYuEeDvqdKKfH7DEhIKi7kinChIboHjKA=")
+	if err != nil {
+		t.Fatal(err)
 	}
-	for _, tc := range tests {
-		if got := SafeSVG([]byte(tc.svg)); got != tc.safe {
-			t.Errorf("%s: SafeSVG = %v, want %v", tc.name, got, tc.safe)
-		}
+	dir, err := unpack(t, "a.tar.bz2", archive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(filepath.Join(dir, "agent")); err != nil || string(got) != "hi" {
+		t.Errorf("agent = %q, %v", got, err)
 	}
 }
 
-func TestACPIconServesCache(t *testing.T) {
-	dir := t.TempDir()
-	want := []byte(`<svg viewBox="0 0 1 1"/>`)
-	if err := os.WriteFile(filepath.Join(dir, "cached.svg"), want, 0o644); err != nil {
-		t.Fatal(err)
+func TestExtractStaysInside(t *testing.T) {
+	link := os.ModeSymlink | 0o777
+	for name, entries := range map[string][]archived{
+		"a path up":          {{"../out", "x", 0o644}},
+		"an absolute path":   {{"/out", "x", 0o644}},
+		"a link up":          {{"link", "..", link}, {"link/out", "x", 0o644}},
+		"an absolute link":   {{"link", "/", link}, {"link/out", "x", 0o644}},
+		"links that lead up": {{"a/b/", "", os.ModeDir | 0o755}, {"here", "a/b", link}, {"up", "here/../../..", link}, {"up/out", "x", 0o644}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			for kind, archive := range map[string][]byte{"a.tar.gz": tarGz(t, entries...), "a.zip": zipped(t, entries...)} {
+				dir, err := unpack(t, kind, archive)
+				if err == nil {
+					t.Errorf("%s was unpacked", kind)
+				}
+				if _, err := os.Lstat(filepath.Join(dir, "..", "out")); err == nil {
+					t.Errorf("%s wrote outside", kind)
+				}
+			}
+		})
 	}
-	got, err := ACPIcon(t.Context(), "cached", dir)
-	if err != nil || string(got) != string(want) {
-		t.Fatalf("ACPIcon = %q, %v; want the cached file without a download", got, err)
+}
+
+func TestRegistryArgs(t *testing.T) {
+	if got := registryArgs(map[string]any{"cmd": "./agent", "args": []any{"agent", "stdio"}}); !slices.Equal(got, []string{"agent", "stdio"}) {
+		t.Errorf("args = %q", got)
+	}
+	if got := registryArgs(map[string]any{"cmd": "./agent"}); len(got) != 0 {
+		t.Errorf("args = %q", got)
 	}
 }
