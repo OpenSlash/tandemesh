@@ -13,13 +13,14 @@ import (
 	"time"
 )
 
-// ScanCodex reads Codex CLI rollout sessions from <home>/.codex/sessions and
-// keeps those `codex resume` offers: conversations someone wrote in.
+// ScanCodex reads Codex CLI rollout sessions from <home>/.codex/sessions, or
+// where CODEX_HOME says, and keeps those `codex resume` offers: conversations
+// someone wrote in.
 func ScanCodex(home string, limit int) ([]Entry, error) {
 	if limit <= 0 || limit > Limit {
 		limit = 200
 	}
-	root := filepath.Join(home, ".codex", "sessions")
+	root := filepath.Join(codexDir(home), "sessions")
 	if _, err := os.Stat(root); os.IsNotExist(err) {
 		return []Entry{}, nil
 	}

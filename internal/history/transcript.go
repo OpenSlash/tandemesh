@@ -63,9 +63,9 @@ func sessionFile(home, agent, sessionID string) (string, bool) {
 	var pattern string
 	switch strings.ToLower(agent) {
 	case "claude":
-		pattern = filepath.Join(home, ".claude", "projects", "*", sessionID+".jsonl")
+		pattern = filepath.Join(claudeDir(home), "projects", "*", sessionID+".jsonl")
 	case "codex":
-		pattern = filepath.Join(home, ".codex", "sessions", "*", "*", "*", "rollout-*-"+sessionID+".jsonl")
+		pattern = filepath.Join(codexDir(home), "sessions", "*", "*", "*", "rollout-*-"+sessionID+".jsonl")
 	default:
 		return "", false
 	}
@@ -374,7 +374,7 @@ func lastMessages(values []TranscriptMessage, limit int) []TranscriptMessage {
 
 // TranscriptPath is exposed for tests and adapters that need the rollout file.
 func TranscriptPath(home, sessionID string) string {
-	matches, _ := filepath.Glob(filepath.Join(home, ".codex", "sessions", "*", "*", "*", "rollout-*"+sessionID+"*.jsonl"))
+	matches, _ := filepath.Glob(filepath.Join(codexDir(home), "sessions", "*", "*", "*", "rollout-*"+sessionID+"*.jsonl"))
 	if len(matches) == 0 {
 		return ""
 	}

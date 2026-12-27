@@ -1,10 +1,25 @@
 package history
 
-import "sort"
+import (
+	"os"
+	"path/filepath"
+	"sort"
+)
 
 // Limit is how many sessions one machine's index holds. A folder's history is
 // picked out of the index, so it has to reach back past the busiest folders.
 const Limit = 1000
+
+// cliDir is where a CLI keeps its files: under home, unless setting moves it.
+func cliDir(home, setting, name string) string {
+	if dir := os.Getenv(setting); dir != "" {
+		return dir
+	}
+	return filepath.Join(home, name)
+}
+
+func claudeDir(home string) string { return cliDir(home, "CLAUDE_CONFIG_DIR", ".claude") }
+func codexDir(home string) string  { return cliDir(home, "CODEX_HOME", ".codex") }
 
 // Scan discovers all supported agent CLI sessions on this host.
 func Scan(home string, limit int) ([]Entry, error) {

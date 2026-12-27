@@ -33,6 +33,37 @@ func TestScanCodex(t *testing.T) {
 	}
 }
 
+// CODEX_HOME and CLAUDE_CONFIG_DIR move the conversations.
+func TestScanFollowsTheCLIsFolders(t *testing.T) {
+	codex, claude := t.TempDir(), t.TempDir()
+	t.Setenv("CODEX_HOME", codex)
+	t.Setenv("CLAUDE_CONFIG_DIR", claude)
+	for path, lines := range map[string]string{
+		filepath.Join(codex, "sessions", "2026", "01", "01", "rollout-1-c1.jsonl"): `{"type":"session_meta","payload":{"id":"c1","cwd":"/w"}}
+{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"hello"}]}}`,
+		filepath.Join(claude, "projects", "w", "s1.jsonl"): `{"type":"user","sessionId":"s1","cwd":"/w","message":{"role":"user","content":[{"type":"text","text":"hello"}]}}`,
+	} {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(lines+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	home := t.TempDir()
+	for agent, id := range map[string]string{"codex": "c1", "claude": "s1"} {
+		if path, _ := sessionFile(home, agent, id); path == "" {
+			t.Errorf("%s: no file for %s", agent, id)
+		}
+	}
+	if items, err := ScanCodex(home, 10); err != nil || len(items) != 1 || items[0].ID != "c1" {
+		t.Errorf("Codex: %+v, %v", items, err)
+	}
+	if items, err := ScanClaude(home, 10); err != nil || len(items) != 1 || items[0].ID != "s1" {
+		t.Errorf("Claude: %+v, %v", items, err)
+	}
+}
+
 // Only the newest rollouts are read; older ones are ordered out by mtime.
 func TestScanCodexReadsNewestRollouts(t *testing.T) {
 	home := t.TempDir()
