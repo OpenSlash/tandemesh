@@ -24,7 +24,7 @@ type geminiSession struct {
 
 // ScanGemini reads Gemini CLI chats from <home>/.gemini/tmp.
 func ScanGemini(home string, limit int) ([]Entry, error) {
-	if limit <= 0 || limit > 500 {
+	if limit <= 0 || limit > Limit {
 		limit = 200
 	}
 	root := filepath.Join(home, ".gemini", "tmp")

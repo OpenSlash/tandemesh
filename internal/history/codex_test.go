@@ -3,6 +3,7 @@ package history
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -61,5 +62,66 @@ func TestScanCodexReadsNewestRollouts(t *testing.T) {
 	}
 	if items[0].Title != "ask new" || items[0].MessageCount != 1 {
 		t.Fatalf("entry = %+v", items[0])
+	}
+}
+
+func writeRollout(t *testing.T, home, id string, lines ...string) {
+	t.Helper()
+	dir := filepath.Join(home, ".codex", "sessions", "2026", "01", "01")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "rollout-"+id+".jsonl"), []byte(strings.Join(lines, "\n")+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func codexMeta(id, source string) string {
+	return `{"type":"session_meta","payload":{"id":"` + id + `","cwd":"/w","source":` + source + `}}`
+}
+
+func codexAsk(text string) string {
+	return `{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"` + text + `"}]}}`
+}
+
+// The list is the one `codex resume` shows on the machine itself.
+func TestScanCodexKeepsWhatCodexOffers(t *testing.T) {
+	home := t.TempDir()
+	writeRollout(t, home, "cli", codexMeta("cli", `"cli"`), codexAsk("fix it"))
+	writeRollout(t, home, "app", codexMeta("app", `"vscode"`), codexAsk("fix it"))
+	writeRollout(t, home, "picture", codexMeta("picture", `"cli"`), `{"type":"event_msg","payload":{"type":"user_message","message":""}}`)
+	writeRollout(t, home, "sub", codexMeta("sub", `{"subagent":{"thread_spawn":{"parent_thread_id":"cli"}}}`), codexMeta("cli", `"cli"`), codexAsk("fix it"))
+	writeRollout(t, home, "exec", codexMeta("exec", `"exec"`), codexAsk("fix it"))
+	writeRollout(t, home, "empty", codexMeta("empty", `"vscode"`))
+	writeRollout(t, home, "context", codexMeta("context", `"vscode"`), codexAsk("<environment_context> cwd"))
+	items, err := ScanCodex(home, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]bool{}
+	for _, item := range items {
+		got[item.ID] = true
+	}
+	if len(got) != 3 || !got["cli"] || !got["app"] || !got["picture"] {
+		t.Fatalf("listed %v", got)
+	}
+}
+
+func TestScanCodexPassesOverAnOverlongLine(t *testing.T) {
+	home := t.TempDir()
+	output := `{"type":"response_item","payload":{"type":"function_call_output","output":"` + strings.Repeat("x", codexLong) + `"}}`
+	writeRollout(t, home, "long", codexMeta("long", `"cli"`), output, codexAsk("first"), output, codexAsk("last"))
+	items, err := ScanCodex(home, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 1 || items[0].Title != "first" || items[0].Preview != "last" {
+		t.Fatalf("items = %+v", items)
+	}
+}
+
+func TestPreviewKeepsWholeCharacters(t *testing.T) {
+	if got := preview("naïveté", 3); got != "na…" {
+		t.Fatalf("preview = %q", got)
 	}
 }

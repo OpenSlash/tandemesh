@@ -164,6 +164,8 @@ agent never stopped. Check the queue before resending an unconfirmed message.
 
 Choose a folder on that machine. The history picker shows CLI history from the same
 machine, runtime and folder only; the first index refresh may take a few seconds.
+For Codex it lists what `codex resume` offers there: sub-agent sessions, scripted runs and
+sessions nobody wrote in are left out.
 Native CLI IDs are not imported into an alternate ACP session. In a connected chat,
 type `/` for commands the agent offers or `@` for files in its working folder.
 

@@ -2,6 +2,10 @@ package history
 
 import "sort"
 
+// Limit is how many sessions one machine's index holds. A folder's history is
+// picked out of the index, so it has to reach back past the busiest folders.
+const Limit = 1000
+
 // Scan discovers all supported agent CLI sessions on this host.
 func Scan(home string, limit int) ([]Entry, error) {
 	claude, err := ScanClaude(home, limit)

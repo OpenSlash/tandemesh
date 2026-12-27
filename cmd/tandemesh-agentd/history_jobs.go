@@ -60,7 +60,7 @@ func runHistoryScan(ctx context.Context, c *http.Client, plane, machineID string
 	home, err := os.UserHomeDir()
 	if err != nil {
 		payload["error"] = err.Error()
-	} else if entries, err := history.Scan(home, 200); err != nil {
+	} else if entries, err := history.Scan(home, history.Limit); err != nil {
 		payload["error"] = err.Error()
 	} else {
 		payload["items"] = entries
