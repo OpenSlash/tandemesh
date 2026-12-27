@@ -20,6 +20,11 @@
 </p>
 
 <p align="center">
+  <a href="https://tandemesh.com/zh/">官网</a> ·
+  <a href="https://tandemesh.com/zh/download/">下载</a>
+</p>
+
+<p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License: Apache-2.0"></a>
   <img src="https://img.shields.io/badge/go-1.27.4%2B-00ADD8" alt="Go 1.27.4+">
   <a href="https://github.com/OpenSlash/tandemesh/releases"><img src="https://img.shields.io/github/v/release/OpenSlash/tandemesh?include_prereleases" alt="最新版本"></a>
@@ -40,7 +45,7 @@ https://github.com/user-attachments/assets/223208d0-f97a-4f33-bea2-920ae33dee5d
 
 Tandemesh 是一个**本地优先的 Agent 执行平面**。它从 GitHub、Jira、Linear 等系统接收工作，交给运行在你机器上的 Claude Code、Codex、Gemini CLI 等编码 Agent，再把结果以评论和草稿 PR 的形式写回去。
 
-你的任务系统始终是唯一的事实来源。Tandemesh 只保留一份本地投影用于调度，并记录工作是如何执行的：运行、事件、审批和产物。你的代码和凭据留在你掌控的机器上。
+你的任务系统始终是唯一的事实来源。Tandemesh 只保留一份本地投影用于调度，并记录工作是如何执行的：运行、事件、审批和产物。Tandemesh 没有云端服务：Agent 在你掌控的机器上、在你自己的仓库里工作，代码只会发给 Agent 自己的模型服务商和你连接的服务。
 
 ## 名字的含义
 

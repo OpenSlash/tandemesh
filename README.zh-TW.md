@@ -20,6 +20,11 @@
 </p>
 
 <p align="center">
+  <a href="https://tandemesh.com/zh-hant/">官網</a> ·
+  <a href="https://tandemesh.com/zh-hant/download/">下載</a>
+</p>
+
+<p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License: Apache-2.0"></a>
   <img src="https://img.shields.io/badge/go-1.27.4%2B-00ADD8" alt="Go 1.27.4+">
   <a href="https://github.com/OpenSlash/tandemesh/releases"><img src="https://img.shields.io/github/v/release/OpenSlash/tandemesh?include_prereleases" alt="最新版本"></a>
@@ -40,7 +45,7 @@ https://github.com/user-attachments/assets/223208d0-f97a-4f33-bea2-920ae33dee5d
 
 Tandemesh 是一個**本機優先的 Agent 執行平面**。它從 GitHub、Jira、Linear 等系統接收工作，交給在你機器上執行的 Claude Code、Codex、Gemini CLI 等編碼 Agent，再把結果以留言和草稿 PR 的形式寫回去。
 
-你的任務系統始終是唯一的事實來源。Tandemesh 只保留一份本機投影用於排程，並記錄工作是如何執行的：執行、事件、核准和產出物。你的程式碼和憑證留在你掌控的機器上。
+你的任務系統始終是唯一的事實來源。Tandemesh 只保留一份本機投影用於排程，並記錄工作是如何執行的：執行、事件、核准和產出物。Tandemesh 沒有雲端服務：Agent 在你掌控的機器上、在你自己的儲存庫裡工作，程式碼只會傳給 Agent 自己的模型服務商和你連接的服務。
 
 ## 名字的含義
 

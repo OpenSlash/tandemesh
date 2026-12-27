@@ -20,6 +20,11 @@
 </p>
 
 <p align="center">
+  <a href="https://tandemesh.com/">Website</a> ·
+  <a href="https://tandemesh.com/download/">Download</a>
+</p>
+
+<p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License: Apache-2.0"></a>
   <img src="https://img.shields.io/badge/go-1.27.4%2B-00ADD8" alt="Go 1.27.4+">
   <a href="https://github.com/OpenSlash/tandemesh/releases"><img src="https://img.shields.io/github/v/release/OpenSlash/tandemesh?include_prereleases" alt="Latest version"></a>
@@ -41,8 +46,9 @@ and other systems, hands it to coding agents such as Claude Code, Codex or Gemin
 your machines, and writes the results back as comments and draft pull requests.
 
 Your issue tracker stays the source of truth. Tandemesh keeps a local projection for scheduling
-and records how work was executed: runs, events, approvals and artifacts. Your code and
-credentials stay on the machines you control.
+and records how work was executed: runs, events, approvals and artifacts. There is no
+Tandemesh cloud: agents work in your repositories, on machines you control, and send code only where
+the agent's own model provider and the services you connect need it.
 
 ## The name
 
