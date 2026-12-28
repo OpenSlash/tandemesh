@@ -361,7 +361,7 @@ export function TerminalPanel({
   }
   inputRef.current = write
   useImperativeHandle(pasteText, () => (text: string) => {
-    if (!running || !lease || socketRef.current?.readyState !== WebSocket.OPEN) return false
+    if (!running || !lease || leaseRef.current !== lease || socketRef.current?.readyState !== WebSocket.OPEN) return false
     termRef.current?.paste(text)
     termRef.current?.focus()
     return true

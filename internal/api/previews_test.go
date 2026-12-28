@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"io"
 	"log/slog"
 	"net/http"
@@ -266,6 +267,20 @@ func TestPagePolicyAllowsThePickScript(t *testing.T) {
 				t.Fatalf("got %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestPickScriptIgnoresThePagesBase(t *testing.T) {
+	srv := previewServer(t)
+	p, _ := servePreview(t, srv, http.NotFoundHandler())
+	r := httptest.NewRequest(http.MethodGet, "/", nil)
+	r = r.WithContext(context.WithValue(r.Context(), previewHostKey{}, "plane.example:"+strconv.Itoa(p.listenPort)))
+	resp := &http.Response{StatusCode: http.StatusOK, Request: r, Header: http.Header{"Content-Type": {"text/html"}},
+		Body: io.NopCloser(strings.NewReader(`<!doctype html><base href="https://cdn.example/">`))}
+	addPickScript(resp)
+	got, err := io.ReadAll(resp.Body)
+	if want := `src="//plane.example:` + strconv.Itoa(p.listenPort) + previewPickPath + `"`; err != nil || !strings.Contains(string(got), want) {
+		t.Fatalf("got %q, %v, want %s", got, err, want)
 	}
 }
 

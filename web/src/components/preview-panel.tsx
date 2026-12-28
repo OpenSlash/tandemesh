@@ -179,7 +179,11 @@ function usePick(frame: RefObject<HTMLIFrameElement | null>, url?: string) {
     wanted.current = on
     setPicking(on)
     window.clearTimeout(timer.current)
-    if (on) timer.current = window.setTimeout(() => { want(false); setSilent(true) }, PICK_ANSWER)
+    if (on) timer.current = window.setTimeout(() => {
+      tell(false) // it may still start late, and take the next click
+      want(false)
+      setSilent(true)
+    }, PICK_ANSWER)
   }
   const reset = (on: boolean) => {
     want(on)

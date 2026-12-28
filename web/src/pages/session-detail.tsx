@@ -29,7 +29,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '../components/ui/popove
 import { useAgentName } from '../lib/agent-label'
 import { AgentName } from '../components/agent-name'
 import { statusLabel } from '../components/status'
-import { isComposing } from '../lib/utils'
+import { isComposing, unsent } from '../lib/utils'
 
 const INLINE_IMAGE = /!\[([^\]]*)\]\((data:image\/[^)]+)\)/g
 
@@ -602,10 +602,11 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
   const pageBack = () => {
     if (hasOlder && !loadOlder.isPending) loadOlder.mutate()
   }
+  const sentPrompt = useRef('')
   const send = useMutation({
     mutationFn: (text: string) => sayInSession(id, text, { runId: sess?.lastRunId, status: sess?.lastRunStatus }),
     onSuccess: () => {
-      setPrompt('')
+      setPrompt((current) => unsent(current, sentPrompt.current))
       setAttachments([])
       void qc.invalidateQueries({ queryKey: ['session-messages', id] })
       void qc.invalidateQueries({ queryKey: ['session', id] })
@@ -669,6 +670,7 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
       }
       text += `\n\nAttached file: ${attachment.name}\n\`\`\`\n${attachment.content}\n\`\`\``
     }
+    sentPrompt.current = prompt
     send.mutate(text)
   }
   const addFiles = async (files: FileList | null) => {
