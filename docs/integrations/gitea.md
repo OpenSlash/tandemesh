@@ -8,11 +8,11 @@ Works with any Gitea or Forgejo server, including Codeberg.
    which list the repositories you can pick.
 3. Pick the repositories that sync into the current workspace.
 
-Issues sync every few minutes. To have new issues and comments arrive at once, choose
-**Register webhook** on the connection: Tandemesh adds a signed webhook to each repository you
-bound. The server must be able to reach your plane at its
-[public address](../plane.md). A server on the same private network refuses such addresses until its
-`app.ini` allows them:
+Issues sync every five minutes by default. A plane with a public HTTPS address, or with
+[Funnel](../integrations.md) on, can have new issues and comments arrive at once: open the
+connection's details and choose **Advanced → Register webhook**. Tandemesh adds a signed webhook to
+each repository you bound. By default these servers do not call private addresses; to
+allow them, set this in the server's `app.ini`:
 
 ```ini
 [webhook]
