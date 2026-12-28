@@ -5,6 +5,7 @@ import { TerminalSupport } from './src/lib/TerminalSupport'
 import { supportsTerminalView } from './src/lib/terminal'
 import HarmonyApp from './src/HarmonyApp'
 import { I18nProvider } from './src/lib/i18n'
+import { PrivacyGate } from './src/components/PrivacyGate'
 import { ThemedStatusBar } from './src/components/ThemedStatusBar'
 import { ThemeProvider, useTheme } from './src/lib/theme'
 
@@ -28,7 +29,9 @@ function MobileApp({ harmonyApi }: { harmonyApi?: string }) {
       <ThemeProvider>
         <I18nProvider>
           <TerminalSupport.Provider value={supportsTerminalView(Platform.OS, harmonyApi)}>
-            <HarmonyApp />
+            {/* Above every state of the app: without one, the bar's text turns white. */}
+            <ThemedStatusBar />
+            <PrivacyGate><HarmonyApp /></PrivacyGate>
           </TerminalSupport.Provider>
         </I18nProvider>
       </ThemeProvider>
@@ -41,7 +44,7 @@ function MobileApp({ harmonyApi }: { harmonyApi?: string }) {
     <ThemeProvider>
       <I18nProvider>
         <ThemedRoot>
-          <NativeApp />
+          <PrivacyGate><NativeApp /></PrivacyGate>
         </ThemedRoot>
       </I18nProvider>
     </ThemeProvider>

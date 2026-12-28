@@ -13,6 +13,9 @@ it; allow installing apps from your browser or file manager when Android asks. T
 
 ## Pair a phone
 
+On Android and HarmonyOS the app first shows what it does with your data, and starts once you agree.
+The privacy policy stays available on the pairing screen and under **Settings → Privacy policy**.
+
 1. On the desktop or in the web panel open **Settings → Mobile devices** and choose
    **Generate code**. The code is valid for five minutes and works once.
 2. In the app choose **Scan pairing QR code** and point the camera at the code. When the camera
