@@ -178,7 +178,8 @@ delivered. The machine must run the same Tandemesh version as the plane or a lat
 **Inbox → Notifications** tells you about work that is done: a group's result, a task an agent finished,
 and an automation that ran, or for a scheduled one, that works again after failing. Chats are not
 announced. A dot on **Inbox** shows that some are unread when nothing else waits. Opening one, or marking it read, moves
-it out of **Unread**; **All** keeps the history.
+it out of **Unread**; **All** keeps the history. The desktop app can also
+[alert you through the system](plane.md#system-alerts).
 
 When a group takes on a task, its lead first judges what it is: an investigation, a bug or a
 feature. An investigation the lead can do alone ends there, with its conclusion on the task. A

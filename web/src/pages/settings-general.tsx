@@ -18,7 +18,7 @@ export default function SettingsGeneralPage() {
         <DirectLayout />
         {isDesktopRuntime() && <Autostart />}
         {isDesktopRuntime() && <TerminalsOnQuit />}
-        {systemAlertsSupported && (
+        {isDesktopRuntime() ? <DesktopAlerts /> : systemAlertsSupported && (
           <Row title={t('work.alerts')} hint={t('settings.alertsHint')}>
             <SystemAlertsToggle />
           </Row>
@@ -68,6 +68,48 @@ function Autostart() {
   )
 }
 
+const ALERT_PARTS = ['sound', 'done', 'titles'] as const
+
+function DesktopAlerts() {
+  const { t } = useI18n()
+  const qc = useQueryClient()
+  const key = ['desktop-alerts']
+  const status = useQuery({ queryKey: key, queryFn: desktopApi.alerts })
+  const change = useMutation({
+    mutationFn: desktopApi.setAlerts,
+    onSuccess: (next) => qc.setQueryData(key, next),
+  })
+  const alerts = status.data
+  const error = (change.error ?? status.error)?.message
+    ?? (alerts?.enabled && alerts.permission !== 'allowed' ? t(`settings.alerts.${alerts.permission}`) : undefined)
+  return (
+    <section className="rounded-lg border border-line bg-panel/40">
+      <RowBody title={t('work.alerts')} hint={t('settings.alertsHint')} error={error}>
+        <Switch
+          checked={alerts?.enabled ?? false}
+          disabled={!alerts || change.isPending}
+          onChange={(enabled) => alerts && change.mutate({ ...alerts, enabled })}
+          aria-label={t('work.alerts')}
+        />
+      </RowBody>
+      {alerts?.enabled && ALERT_PARTS.map((part) => (
+        <div key={part} className="flex items-center justify-between gap-6 border-t border-line px-4 py-3">
+          <div className="min-w-0">
+            <h3 className="text-base">{t(`settings.alerts.${part}`)}</h3>
+            <p className="mt-0.5 text-sm text-muted">{t(`settings.alerts.${part}Hint`)}</p>
+          </div>
+          <Switch
+            checked={alerts[part]}
+            disabled={change.isPending}
+            onChange={(on) => change.mutate({ ...alerts, [part]: on })}
+            aria-label={t(`settings.alerts.${part}`)}
+          />
+        </div>
+      ))}
+    </section>
+  )
+}
+
 function TerminalsOnQuit() {
   const { t } = useI18n()
   const qc = useQueryClient()
@@ -91,15 +133,21 @@ function TerminalsOnQuit() {
   )
 }
 
-function Row({ title, hint, error, children }: { title: string; hint: string; error?: string; children: ReactNode }) {
+interface RowProps { title: string; hint: string; error?: string; children: ReactNode }
+
+function Row(props: RowProps) {
+  return <section className="rounded-lg border border-line bg-panel/40"><RowBody {...props} /></section>
+}
+
+function RowBody({ title, hint, error, children }: RowProps) {
   return (
-    <section className="flex items-center justify-between gap-6 rounded-lg border border-line bg-panel/40 p-4">
+    <div className="flex items-center justify-between gap-6 p-4">
       <div className="min-w-0">
         <h2 className="text-base font-medium">{title}</h2>
         <p className="mt-1 text-sm text-muted">{hint}</p>
         {error && <p className="mt-1 text-sm text-err">{error}</p>}
       </div>
       {children}
-    </section>
+    </div>
   )
 }
