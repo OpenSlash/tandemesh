@@ -189,7 +189,11 @@ function usePick(page: RefObject<WebView | null>) {
     wanted.current = on
     setPicking(on)
     clearTimeout(timer.current ?? 0)
-    if (on) timer.current = setTimeout(() => { want(false); setSilent(true) }, PICK_ANSWER)
+    if (on) timer.current = setTimeout(() => {
+      tell(false) // it may still start late, and take the next tap
+      want(false)
+      setSilent(true)
+    }, PICK_ANSWER)
   }
   const begin = (on: boolean) => {
     want(on)

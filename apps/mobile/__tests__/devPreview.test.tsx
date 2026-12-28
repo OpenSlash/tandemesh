@@ -150,6 +150,7 @@ describe('picking an element', () => {
     expect(injected).toHaveBeenCalledTimes(2)
     await act(async () => { jest.advanceTimersByTime(5000) })
     expect(alerts()).toEqual(['preview.pickSilent'])
+    expect(injected.mock.lastCall[0]).toContain('on:false')
   })
 
   test('what could not be taken keeps the preview open', async () => {
