@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -617,6 +618,41 @@ func TestACPToolKeepsWhatItPrintedWhileRunning(t *testing.T) {
 			handleUpdate(acp.Update{Type: acp.UpdateToolCallUpdate, ToolCallID: "c1", Status: "completed", ToolOutput: c.final}, emit, state)
 			if last.Payload["output"] != c.want || last.Payload["status"] != "completed" {
 				t.Fatalf("result = %+v, want output %q", last.Payload, c.want)
+			}
+		})
+	}
+}
+
+func TestACPEditNamesTheFiles(t *testing.T) {
+	dir := t.TempDir()
+	path := func(p string) string {
+		raw, err := json.Marshal(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(raw)
+	}
+	inside, outside := path(filepath.Join(dir, "src", "a.js")), path(filepath.Join(filepath.Dir(dir), "b.js"))
+	cases := []struct {
+		name, content, want string
+	}{
+		{"changes with a patch", `[{"type":"diff","changes":[{"operation":"modify","path":` + inside + `},{"operation":"create","path":"new.js"}],"patch":{"format":"git_patch","text":"diff"}}]`,
+			"src/a.js\nnew.js (create)"},
+		{"old and new text", `[{"type":"diff","path":` + inside + `,"oldText":"a","newText":"b"},{"type":"diff","path":` + inside + `,"oldText":"c","newText":"d"}]`, "src/a.js"},
+		{"outside the workspace", `[{"type":"diff","path":` + outside + `,"newText":"b"}]`, filepath.Join(filepath.Dir(dir), "b.js")},
+		{"text beside the diff", `[{"type":"content","content":{"type":"text","text":"Updated"}},{"type":"diff","path":"a.js"}]`, "Updated"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			update, ok := acp.DecodeUpdate(json.RawMessage(`{"update":{"sessionUpdate":"tool_call_update","toolCallId":"c1","status":"completed","content":` + c.content + `}}`))
+			if !ok {
+				t.Fatal("update not read")
+			}
+			var last Event
+			state := &acpEventState{chunks: map[string]bool{}, tools: map[string]bool{}, outputs: map[string]string{}, workdir: dir}
+			handleUpdate(update, func(ev Event) { last = ev }, state)
+			if last.Payload["output"] != c.want {
+				t.Fatalf("output = %q, want %q", last.Payload["output"], c.want)
 			}
 		})
 	}

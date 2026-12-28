@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -141,7 +142,7 @@ func (a *ACP) Run(ctx context.Context, spec Spec, emit Emitter) (Result, error) 
 	var turn atomic.Pointer[acp.Turn]
 	turn.Store(acp.NewTurn())
 	var steer atomic.Pointer[steering]
-	state := &acpEventState{chunks: map[string]bool{}, tools: map[string]bool{}, outputs: map[string]string{}}
+	state := &acpEventState{chunks: map[string]bool{}, tools: map[string]bool{}, outputs: map[string]string{}, workdir: spec.Workdir}
 	handlers := acp.Handlers{
 		Notify: func(method string, params json.RawMessage) {
 			if method != "session/update" {
@@ -454,6 +455,7 @@ type acpEventState struct {
 	tools  map[string]bool
 	// outputs is what each running tool has printed so far.
 	outputs map[string]string
+	workdir string
 }
 
 // handleUpdate turns a session update into run events.
@@ -485,6 +487,9 @@ func handleUpdate(u acp.Update, emit Emitter, state *acpEventState) {
 			}})
 		}
 		output := u.ToolOutput
+		if files := editedFiles(u.Raw, state.workdir); files != "" {
+			output = files
+		}
 		switch u.Status {
 		case "completed", "failed":
 			// An update carries only what changed: a tool that printed as it
@@ -509,6 +514,65 @@ func handleUpdate(u acp.Update, emit Emitter, state *acpEventState) {
 			emit(Event{Type: "agent.plan", Payload: map[string]any{"steps": steps}})
 		}
 	}
+}
+
+// editedFiles names the files a tool call changed, one a line, when diffs are
+// all its content: the changes themselves are in the run's diff. It is empty
+// for a call that also says something.
+func editedFiles(raw json.RawMessage, workdir string) string {
+	var update struct {
+		Content []struct {
+			Type    string `json:"type"`
+			Path    string `json:"path"`
+			Changes []struct {
+				Operation string `json:"operation"`
+				Path      string `json:"path"`
+			} `json:"changes"`
+		} `json:"content"`
+	}
+	if json.Unmarshal(raw, &update) != nil {
+		return ""
+	}
+	var files []string
+	add := func(path, operation string) {
+		if path = relativeTo(workdir, path); path == "" {
+			return
+		}
+		if operation != "" && operation != "modify" {
+			path += " (" + operation + ")"
+		}
+		if !slices.Contains(files, path) {
+			files = append(files, path)
+		}
+	}
+	for _, block := range update.Content {
+		if block.Type != "diff" {
+			return ""
+		}
+		add(block.Path, "")
+		for _, change := range block.Changes {
+			add(change.Path, change.Operation)
+		}
+	}
+	return strings.Join(files, "\n")
+}
+
+// relativeTo shortens a path inside dir, which an agent may name by its real
+// path. Others stay as they are.
+func relativeTo(dir, path string) string {
+	if dir == "" || !filepath.IsAbs(path) {
+		return path
+	}
+	dirs := []string{dir}
+	if real, err := filepath.EvalSymlinks(dir); err == nil {
+		dirs = append(dirs, real)
+	}
+	for _, d := range dirs {
+		if rel, err := filepath.Rel(d, path); err == nil && filepath.IsLocal(rel) {
+			return filepath.ToSlash(rel)
+		}
+	}
+	return path
 }
 
 // planSteps reads the steps of a plan update, which always lists the whole
