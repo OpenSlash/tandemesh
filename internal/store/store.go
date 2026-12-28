@@ -1350,6 +1350,9 @@ func scanTask(sc interface{ Scan(...any) error }) (*domain.Task, error) {
 	// group that recovered, should not keep the task from being closed.
 	t.ReadyToClose = t.ActiveRuns == 0 && domain.RunStatus(lastFinished.String) == domain.RunSucceeded
 	_ = json.Unmarshal([]byte(labels), &t.Labels)
+	if t.Labels == nil {
+		t.Labels = []string{} // created without any: the API promises a list
+	}
 	t.CreatedAt = fromMS(created)
 	t.UpdatedAt = fromMS(updated)
 	t.SyncedAt = fromMS(synced)
