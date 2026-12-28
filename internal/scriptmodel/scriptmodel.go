@@ -132,6 +132,9 @@ func (s *Server) models(w http.ResponseWriter, r *http.Request) {
 // approve is Codex's example of a passed review, as it stands in a request.
 const approve = `{\"outcome\":\"allow\"}`
 
+// goAhead is how agentd tells Codex that a command it asked about may run now.
+const goAhead = "The user approved this."
+
 // turn is what the model does: call a tool, or, with none, say something.
 type turn struct {
 	say  string
@@ -258,7 +261,18 @@ func (r request) answered() bool {
 		}
 		return out
 	}
-	if slices.Contains(kinds(r.Input), "function_call_output") {
+	var items []json.RawMessage
+	_ = json.Unmarshal(r.Input, &items) // a plain string has none
+	answered := false
+	for _, item := range items {
+		switch text := string(item); {
+		case strings.Contains(text, `"function_call_output"`):
+			answered = true
+		case strings.Contains(text, goAhead):
+			answered = false
+		}
+	}
+	if answered {
 		return true
 	}
 	for _, m := range r.Messages {

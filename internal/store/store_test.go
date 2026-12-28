@@ -161,6 +161,36 @@ func TestApprovals(t *testing.T) {
 	}
 }
 
+// A decision that comes after the end reaches no agent. A document's change
+// is made by the plane, so it can still be approved.
+func TestFinishedRunExpiresItsApprovals(t *testing.T) {
+	st := testStore(t)
+	ctx := context.Background()
+	now := time.Now().UTC()
+	if err := st.CreateRun(ctx, &domain.Run{ID: "run_done", Work: domain.WorkRef{Provider: "manual", Type: "task", ID: "1"},
+		Status: domain.RunRunning, CreatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"apr_command", "apr_document"} {
+		if err := st.CreateApproval(ctx, &domain.Approval{ID: id, RunID: "run_done", Tool: "any",
+			Status: domain.ApprovalPending, RequestedAt: now, ExpiresAt: now.Add(time.Hour)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := st.CreateDocWrite(ctx, &domain.DocWrite{ID: "dw_1", WorkspaceID: "ws_default", RunID: "run_done",
+		Status: domain.DocWritePending, ApprovalID: "apr_document"}); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := st.UpdateStatus(ctx, "run_done", domain.RunRunning, domain.RunSucceeded, "", ""); err != nil || !ok {
+		t.Fatalf("finish = %v %v", ok, err)
+	}
+	for id, want := range map[string]string{"apr_command": domain.ApprovalExpired, "apr_document": domain.ApprovalPending} {
+		if got, err := st.GetApproval(ctx, id); err != nil || got.Status != want {
+			t.Errorf("%s = %+v, %v; want %s", id, got, err, want)
+		}
+	}
+}
+
 func TestCancelRunExpiresPendingApprovals(t *testing.T) {
 	st := testStore(t)
 	ctx := context.Background()

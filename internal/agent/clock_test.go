@@ -6,8 +6,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/OpenSlash/tandemesh/internal/domain"
 )
 
 func TestWorkClockStandsStillWhileHeld(t *testing.T) {
@@ -51,14 +49,6 @@ func checkHeld(t *testing.T, held int) error {
 		t.Errorf("held = %d while waiting", held)
 	}
 	return nil
-}
-
-// Codex goes on without an answer when a hook runs out of time, so the hook
-// has to outlast every approval.
-func TestCodexHookOutlastsApprovals(t *testing.T) {
-	if hook := time.Duration(codexHookTimeout) * time.Second; hook <= domain.ApprovalTTL {
-		t.Errorf("the hook gives up after %s, an approval after %s", hook, domain.ApprovalTTL)
-	}
 }
 
 func TestACPEndsATurnThatWorksTooLong(t *testing.T) {

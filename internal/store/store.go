@@ -1549,7 +1549,16 @@ func (s *Store) UpdateStatus(ctx context.Context, id string, from, to domain.Run
 		return false, err
 	}
 	n, _ := res.RowsAffected()
-	return n > 0, nil
+	if n == 0 || !to.Terminal() {
+		return n > 0, nil
+	}
+	// A run that is over runs nothing any more, whatever is decided. A
+	// document's change is the plane's to make and can still be approved.
+	if _, err := s.db.ExecContext(ctx, `UPDATE approvals SET status = ?, decided_at_ms = ? WHERE run_id = ? AND status = ?
+		AND id NOT IN (SELECT approval_id FROM doc_writes)`, domain.ApprovalExpired, ended, id, domain.ApprovalPending); err != nil {
+		return true, fmt.Errorf("expire approvals: %w", err)
+	}
+	return true, nil
 }
 
 // AppendEvent appends one event, allocating the next sequence number.
