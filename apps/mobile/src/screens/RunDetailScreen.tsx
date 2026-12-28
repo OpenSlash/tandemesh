@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Alert, Linking, ScrollView, View } from 'react-native'
 import { AttentionPanel } from '../components/Attention'
+import { Markdown } from '../components/Markdown'
 import { Button } from '../components/ui/button'
 import { Text } from '../components/ui/text'
 import { StatusBadge } from '../components/Status'
@@ -92,7 +93,7 @@ export function RunDetailScreen() {
 
   useEffect(() => {
     if (live && atBottom.current) scrollRef.current?.scrollToEnd({ animated: true })
-  }, [entries.length, live])
+  }, [entries, live])
 
   const act = async (key: string, action: () => Promise<void>) => {
     setActing(key)
@@ -142,58 +143,69 @@ export function RunDetailScreen() {
   }
 
   return (
-    <ScrollView
-      ref={scrollRef}
-      className="flex-1 bg-bg"
-      contentContainerClassName="p-5"
-      scrollEventThrottle={200}
-      onScroll={({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }) => {
-        atBottom.current = contentOffset.y + layoutMeasurement.height >= contentSize.height - 80
-      }}
-    >
+    <View className="flex-1 bg-bg">
+      {/* Outside the page that follows the transcript, or it would scroll out of sight. */}
       {run.attention ? (
-        <AttentionPanel attention={run.attention} sessionId={run.sessionId} onResolved={() => setReload((n) => n + 1)} className="mb-4" />
+        <ScrollView className="max-h-[50%] grow-0 border-b border-line" contentContainerClassName="px-5 py-4" keyboardShouldPersistTaps="handled">
+          <AttentionPanel attention={run.attention} sessionId={run.sessionId} onResolved={() => setReload((n) => n + 1)} />
+        </ScrollView>
       ) : null}
-      <View className="flex-row items-center gap-2.5">
-        <StatusBadge status={run.status} />
-        {live && !offline ? <Text className="text-dim text-xs">{t('run.live')}</Text> : null}
-      </View>
-      {run.status === 'queued' && run.waitingFor ? <Text className="mt-2 text-warn text-sm">{waitText(t, run.waitingFor)}</Text> : null}
-      {error && !offline ? <Text className="mt-3 text-err text-sm">{error}</Text> : null}
-      <Text className="mt-1.5 text-muted text-xs">{agentName(run.agentId) || run.id}</Text>
-      <View className="flex-row flex-wrap gap-2 mt-3.5">
-        <Button size="sm" onPress={() => router.navigate('Diff', { id: run.id })}><Text>{t('run.viewDiff')}</Text></Button>
-        {run.work?.url ? (
-          <Button size="sm" onPress={() => void Linking.openURL(run.work?.url ?? '')}><Text>{t('run.openSource')}</Text></Button>
+      <ScrollView
+        ref={scrollRef}
+        className="flex-1 bg-bg"
+        contentContainerClassName="p-5"
+        scrollEventThrottle={200}
+        onScroll={({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }) => {
+          atBottom.current = contentOffset.y + layoutMeasurement.height >= contentSize.height - 80
+        }}
+      >
+        <View className="flex-row items-center gap-2.5">
+          <StatusBadge status={run.status} />
+          {live && !offline ? <Text className="text-dim text-xs">{t('run.live')}</Text> : null}
+        </View>
+        {run.status === 'queued' && run.waitingFor ? <Text className="mt-2 text-warn text-sm">{waitText(t, run.waitingFor)}</Text> : null}
+        {error && !offline ? <Text className="mt-3 text-err text-sm">{error}</Text> : null}
+        <Text className="mt-1.5 text-muted text-xs">{agentName(run.agentId) || run.id}</Text>
+        <View className="flex-row flex-wrap gap-2 mt-3.5">
+          <Button size="sm" onPress={() => router.navigate('Diff', { id: run.id })}><Text>{t('run.viewDiff')}</Text></Button>
+          {run.work?.url ? (
+            <Button size="sm" onPress={() => void Linking.openURL(run.work?.url ?? '')}><Text>{t('run.openSource')}</Text></Button>
+          ) : null}
+          {TERMINAL.includes(run.status) ? null : (
+            <Button online variant="danger" size="sm" loading={acting === 'cancel'} onPress={confirmCancel}><Text>{t('run.cancel')}</Text></Button>
+          )}
+          {run.status === 'failed' || run.status === 'cancelled' ? (
+            <Button online variant="primary" size="sm" loading={acting === 'retry'} onPress={() => void retry()}><Text>{t('run.retry')}</Text></Button>
+          ) : null}
+        </View>
+        {actionError ? <Text className="mt-3 text-err text-sm">{actionError}</Text> : null}
+        {run.errorMessage ? <RunFailure className="mt-3" code={run.errorCode} message={run.errorMessage} /> : null}
+
+        {run.prompt ? (
+          <>
+            <Text className="mt-[26px] mb-2 text-fg text-lg font-semibold">{t('run.prompt')}</Text>
+            <Text className="text-fg-soft text-sm leading-[18px]">{run.prompt}</Text>
+          </>
         ) : null}
-        {TERMINAL.includes(run.status) ? null : (
-          <Button online variant="danger" size="sm" loading={acting === 'cancel'} onPress={confirmCancel}><Text>{t('run.cancel')}</Text></Button>
+
+        <Text className="mt-[26px] mb-2 text-fg text-lg font-semibold">{t('run.transcript')}</Text>
+        {entries.length === 0 ? (
+          <Text className="text-muted text-sm">{t('run.noTranscript')}</Text>
+        ) : (
+          entries.map((entry) => (
+            <View key={`${entry.seq}-${entry.kind}`} className="rounded-lg border border-line p-2.5 mb-2 bg-panel">
+              {entry.kind.startsWith('message') ? (
+                <Markdown text={entry.text} />
+              ) : (
+                <>
+                  <Text className="text-dim text-xs uppercase tracking-[1px]">{entry.kind}</Text>
+                  <Text className="mt-1 text-fg-soft text-sm leading-[18px]">{entry.text}</Text>
+                </>
+              )}
+            </View>
+          ))
         )}
-        {run.status === 'failed' || run.status === 'cancelled' ? (
-          <Button online variant="primary" size="sm" loading={acting === 'retry'} onPress={() => void retry()}><Text>{t('run.retry')}</Text></Button>
-        ) : null}
-      </View>
-      {actionError ? <Text className="mt-3 text-err text-sm">{actionError}</Text> : null}
-      {run.errorMessage ? <RunFailure className="mt-3" code={run.errorCode} message={run.errorMessage} /> : null}
-
-      {run.prompt ? (
-        <>
-          <Text className="mt-[26px] mb-2 text-fg text-lg font-semibold">{t('run.prompt')}</Text>
-          <Text className="text-fg-soft text-sm leading-[18px]">{run.prompt}</Text>
-        </>
-      ) : null}
-
-      <Text className="mt-[26px] mb-2 text-fg text-lg font-semibold">{t('run.transcript')}</Text>
-      {entries.length === 0 ? (
-        <Text className="text-muted text-sm">{t('run.noTranscript')}</Text>
-      ) : (
-        entries.map((entry) => (
-          <View key={`${entry.seq}-${entry.kind}`} className="rounded-lg border border-line p-2.5 mb-2 bg-panel">
-            <Text className="text-dim text-xs uppercase tracking-[1px]">{entry.kind}</Text>
-            <Text className="mt-1 text-fg-soft text-sm leading-[18px]">{entry.text}</Text>
-          </View>
-        ))
-      )}
-    </ScrollView>
+      </ScrollView>
+    </View>
   )
 }
