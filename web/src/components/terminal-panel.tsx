@@ -1,5 +1,5 @@
 import { SearchAddon } from '@xterm/addon-search'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CaseSensitive, ChevronDown, ChevronUp, Keyboard, KeyboardOff, Loader2, Power, RotateCw, Search, X } from 'lucide-react'
 import { Terminal as XTerm } from '@xterm/xterm'
@@ -34,6 +34,7 @@ export function TerminalPanel({
   hidden = false,
   focused = false,
   actions,
+  pasteText,
 }: {
   workspaceId: string
   agentSessionId?: string
@@ -54,6 +55,8 @@ export function TerminalPanel({
   focused?: boolean
   /** More buttons for the header. */
   actions?: ReactNode
+  /** Set to what puts text at the cursor, without Enter; false when this panel may not type. */
+  pasteText?: RefObject<((text: string) => boolean) | null>
 }) {
   const { t } = useI18n()
   const { resolved: appTheme } = useTheme()
@@ -357,6 +360,12 @@ export function TerminalPanel({
     sendFrame({ type: 'input', data })
   }
   inputRef.current = write
+  useImperativeHandle(pasteText, () => (text: string) => {
+    if (!running || !lease || socketRef.current?.readyState !== WebSocket.OPEN) return false
+    termRef.current?.paste(text)
+    termRef.current?.focus()
+    return true
+  }, [running, lease])
 
   // Wait for the prompt, so the command lands after the shell's own output.
   const typed = useRef('')

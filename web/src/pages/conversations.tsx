@@ -19,7 +19,8 @@ import { Dialog, DialogContent } from '../components/ui/dialog'
 import { Experimental } from '../components/experimental'
 import { ChangesPanel } from '../components/changes-panel'
 import { FilesPanel, refreshFolder } from '../components/files-panel'
-import { PreviewPanel } from '../components/preview-panel'
+import { PreviewPanel, type OnPick } from '../components/preview-panel'
+import { pickedLine, pickedNote } from '../lib/preview'
 import { ResizeHandle } from '../components/ui/resize-handle'
 import { LiveSessionChat } from '../components/live-session-chat'
 import { AgentIcon, registryIdsByBackend } from '../components/agent-icon'
@@ -123,6 +124,14 @@ export default function ConversationsPage() {
   const [chosenSide, setSide] = useState<'' | 'changes' | 'files' | 'preview' | 'terminal'>('')
   // Dragged widths of the side panels, kept per kind on this device.
   const sideRef = useRef<HTMLDivElement>(null)
+  // Where an element picked in the preview goes: the message being written, or the shell.
+  const addText = useRef<((text: string) => void) | null>(null)
+  const pasteText = useRef<((text: string) => boolean) | null>(null)
+  const pickToChat: OnPick = (wish, port, element) => {
+    addText.current?.(pickedNote(wish, port, element))
+    return !!addText.current
+  }
+  const pickToTerminal: OnPick = (wish, port, element) => pasteText.current?.(pickedLine(wish, port, element)) ?? false
   const sectionRef = useRef<HTMLElement>(null)
   const [sideWidth, setSideWidth] = useState<Record<string, number>>(() => {
     try {
@@ -891,6 +900,7 @@ export default function ConversationsPage() {
                   terminalId={id}
                   hidden={!shown}
                   focused={top}
+                  pasteText={top ? pasteText : undefined}
                   fill
                   onTerminal={(terminal) => {
                     opened.current.add(terminal.id)
@@ -936,6 +946,7 @@ export default function ConversationsPage() {
             <LiveSessionChat
               key={`${selectedConversation.id}-${selectedHostOnline ? selectedConversation.hostId : 'stopped'}`}
               draftKey={selectedConversation.id}
+              addText={addText}
               hostId={selectedHostOnline ? selectedConversation.hostId : undefined}
               name={selectedConversation.title}
               runtime={selectedConversation.runtimeId}
@@ -985,7 +996,8 @@ export default function ConversationsPage() {
                 <FilesPanel key={selected} source={selectedTerminalId ? 'terminal-sessions' : 'conversations'} id={selectedTerminalId || selected}
                   cwd={shownFolder ?? ''} onHide={() => setSide('')} />
               ) : side === 'preview' ? (
-                <PreviewPanel key={selected} source={selectedTerminalId ? 'terminal-sessions' : 'conversations'} id={selectedTerminalId || selected} onHide={() => setSide('')} />
+                <PreviewPanel key={selected} source={selectedTerminalId ? 'terminal-sessions' : 'conversations'} id={selectedTerminalId || selected} onHide={() => setSide('')}
+                  onPick={selectedTerminalId ? pickToTerminal : pickToChat} pickTarget={selectedTerminalId ? 'terminal' : 'chat'} />
               ) : !selectedConversation ? null : sideTerminal ? (
                 // The conversation's folder on its machine; a direct terminal in
                 // the same place is the same shell.

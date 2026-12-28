@@ -202,3 +202,83 @@ func TestPreviewRequests(t *testing.T) {
 		})
 	}
 }
+
+func TestPreviewPagesGetThePickScript(t *testing.T) {
+	const page = "<!doctype html><title>x</title><body>hi</body>"
+	for _, tt := range []struct {
+		name, contentType, encoding, body string
+		want                              bool
+	}{
+		{"a page", "text/html; charset=utf-8", "", page, true},
+		{"part of a page", "text/html", "", "<li>one</li>", false},
+		{"a script", "text/javascript", "", "let a = '<html>'", false},
+		{"a page it cannot read", "text/html", "br", page, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			resp := &http.Response{StatusCode: http.StatusOK, Request: httptest.NewRequest(http.MethodGet, "/", nil),
+				Header: http.Header{"Content-Type": {tt.contentType}, "Content-Length": {strconv.Itoa(len(tt.body))}}, Body: io.NopCloser(strings.NewReader(tt.body))}
+			if tt.encoding != "" {
+				resp.Header.Set("Content-Encoding", tt.encoding)
+			}
+			addPickScript(resp)
+			got, err := io.ReadAll(resp.Body)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.HasPrefix(string(got), tt.body) || strings.Contains(string(got), previewPickPath) != tt.want {
+				t.Fatalf("got %q", got)
+			}
+			if tt.want && resp.Header.Get("Content-Length") != "" {
+				t.Fatal("the old length was kept")
+			}
+		})
+	}
+}
+
+func TestPickScriptWaitsForNoPage(t *testing.T) {
+	in, out := io.Pipe()
+	resp := &http.Response{StatusCode: http.StatusOK, Request: httptest.NewRequest(http.MethodGet, "/", nil), Header: http.Header{"Content-Type": {"text/html"}}, Body: in}
+	addPickScript(resp)
+	go func() { _, _ = out.Write([]byte("<!doctype html>first")) }() // the page goes on after this
+	b := make([]byte, 64)
+	if n, err := resp.Body.Read(b); err != nil || string(b[:n]) != "<!doctype html>first" {
+		t.Fatalf("got %q, %v", b[:n], err)
+	}
+	_ = out.Close()
+	if rest, err := io.ReadAll(resp.Body); err != nil || !strings.Contains(string(rest), previewPickPath) {
+		t.Fatalf("ended with %q, %v", rest, err)
+	}
+}
+
+func TestPagePolicyAllowsThePickScript(t *testing.T) {
+	for _, tt := range []struct{ name, policy, want string }{
+		{"no rule on scripts", "img-src 'self'", "img-src 'self'"},
+		{"own files allowed", "script-src 'self'; img-src *", "script-src 'self'; img-src *"},
+		{"its nonce", "script-src 'nonce-n' 'strict-dynamic'", "script-src 'nonce-n' 'strict-dynamic'"},
+		{"nothing allowed", "script-src 'none'; img-src *", "script-src 'nonce-n'; img-src *"},
+		{"hashes", "script-src 'sha256-a' 'strict-dynamic'", "script-src 'sha256-a' 'strict-dynamic' 'nonce-n'"},
+		{"inline scripts go on working", "script-src 'unsafe-inline'", "script-src 'unsafe-inline' 'self'"},
+		{"only scripts are widened", "default-src 'none'", "default-src 'none'; script-src 'nonce-n'"},
+		{"files have a rule of their own", "script-src 'self'; script-src-elem https://cdn.example", "script-src 'self'; script-src-elem https://cdn.example 'nonce-n'"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := allowPickScript(tt.policy, "n"); got != tt.want {
+				t.Fatalf("got %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestPickScriptIsServedInsideThePreviewOnly(t *testing.T) {
+	srv := previewServer(t)
+	p, _ := servePreview(t, srv, http.NotFoundHandler())
+	base := "http://127.0.0.1:" + strconv.Itoa(p.listenPort)
+	c := noRedirects(t)
+	if resp := previewGet(t, c, base+previewPickPath); resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("without a ticket: %d", resp.StatusCode)
+	}
+	previewGet(t, c, base+"/?"+previewTicketParam+"="+p.ticket(time.Now()))
+	if resp := previewGet(t, c, base+previewPickPath); resp.StatusCode != http.StatusOK || !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/javascript") {
+		t.Fatalf("inside: %d %s", resp.StatusCode, resp.Header.Get("Content-Type"))
+	}
+}

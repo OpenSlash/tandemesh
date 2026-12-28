@@ -164,6 +164,12 @@ Pick one of the ports that programs started in the session's folder listen on, o
 address such as `localhost:3000/docs`. The bar above the page changes the path, reloads, narrows the
 page to a phone's width and opens it in your browser.
 
+To have the agent change something you see, press **Pick an element to change** (the pointer), click the
+element and write what should change. **Add to message** puts that in the conversation's message box, with
+what helps the agent find the element: the page, its text, its place in the page and, where the
+development server tells, its source file. Check it, then send it. Beside a terminal the button is **Put in
+terminal**: the request lands at the cursor as one line, and you press Enter.
+
 - The plane serves each preview on a port of its own, on the same addresses as the plane. A firewall
   between you and the plane must let that port through. An address behind a reverse proxy, Tailscale
   Funnel or a container that publishes one port cannot show previews.
@@ -171,6 +177,11 @@ page to a phone's width and opens it in your browser.
   Tailscale node it cannot open them yet.
 - A link works once, and only from the control panel. The page does not get your sign-in to the
   plane, and the plane refuses requests the page makes. Guests cannot open previews.
+- To pick elements, the plane adds a small script of its own to the pages of a preview, never to your
+  files, and lets a page's security policy (CSP) sent as a header allow it. A policy written in the page
+  itself can still block it. What you typed into the page is not passed on.
+- An element's source file is known for Vue and Svelte, and for React where its development build tells;
+  a page built for production has none. Elements inside a frame from another site cannot be picked.
 - A preview closes 30 minutes after its last use. A machine whose agentd runs with
   `-terminal=false` refuses previews too.
 - On Windows a port counts as the session's when the program's command line names the folder;

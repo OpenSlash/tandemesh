@@ -17,7 +17,8 @@ import { useI18n, formatDateTime, formatTime } from '../lib/i18n'
 import { Button } from '../components/ui/button'
 import { Dialog, DialogContent } from '../components/ui/dialog'
 import { Input } from '../components/ui/input'
-import { PreviewPanel } from '../components/preview-panel'
+import { PreviewPanel, type OnPick } from '../components/preview-panel'
+import { pickedNote } from '../lib/preview'
 import { TerminalPanel } from '../components/terminal-panel'
 import { Select } from '../components/ui/select'
 import { Textarea } from '../components/ui/textarea'
@@ -1166,6 +1167,11 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
       {diffData?.truncated && <p className="shrink-0 border-t border-line px-3 py-1 text-xs text-warn">{t('session.diffTruncated')}</p>}
     </div>
   )
+  const pickToChat: OnPick = (wish, port, element) => {
+    const note = pickedNote(wish, port, element)
+    setPrompt((value) => (value.trim() ? `${value.trimEnd()}\n\n${note}` : note))
+    return true
+  }
   const composer = sess && sess.status !== 'closed' ? (
     <form
       className="mx-auto mt-3 flex w-full max-w-[860px] shrink-0 flex-col gap-2"
@@ -1352,7 +1358,7 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
               </>
             )}
             {node.view === 'diff' && <div className="flex min-h-0 flex-1 flex-col p-1">{diffView}</div>}
-            {node.view === 'preview' && <PreviewPanel source="sessions" id={id} />}
+            {node.view === 'preview' && <PreviewPanel source="sessions" id={id} onPick={composer ? pickToChat : undefined} />}
             {node.view === 'terminal' && sess && <TerminalPanel workspaceId={sess.workspaceId} agentSessionId={sess.id} />}
           </>
         )}
@@ -1506,7 +1512,7 @@ export function SessionDetail({ id, embedded = false, pane = false, paneView = '
         <>
           {view === 'diff' && <div className="mt-3 flex min-h-0 flex-1 flex-col">{diffView}</div>}
 
-          {view === 'preview' && <div className="mt-3 flex min-h-0 flex-1 flex-col"><PreviewPanel source="sessions" id={id} /></div>}
+          {view === 'preview' && <div className="mt-3 flex min-h-0 flex-1 flex-col"><PreviewPanel source="sessions" id={id} onPick={composer ? pickToChat : undefined} /></div>}
 
           {view === 'terminal' && sess && (
             <div className="mt-3 flex min-h-0 flex-1 flex-col">
