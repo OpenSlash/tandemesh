@@ -65,11 +65,12 @@ func (s *wsSink) RequestApproval(ctx context.Context, runID string, fence int64,
 		"tool":       tool,
 		"command":    command,
 		"risk":       risk,
+		"ttl":        domain.ApprovalTTL.String(),
 	})
 	if err := s.w.write(ctx, hub.Message{Type: "approval.request", RunID: runID, Fence: fence, Payload: raw}); err != nil {
 		return "", err
 	}
-	return s.broker.wait(ctx, id, 15*time.Minute)
+	return s.broker.wait(ctx, id, domain.ApprovalTTL)
 }
 
 // wsLoop keeps an outbound WebSocket connection to the control plane. Leases

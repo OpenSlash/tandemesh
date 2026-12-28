@@ -108,6 +108,7 @@ func (s *Server) handleDaemonMessage(ctx context.Context, machineID string, msg 
 			Tool       string `json:"tool"`
 			Command    string `json:"command"`
 			Risk       string `json:"risk"`
+			TTL        string `json:"ttl"`
 		}
 		if err := json.Unmarshal(msg.Payload, &payload); err != nil || payload.Tool == "" {
 			return
@@ -131,7 +132,7 @@ func (s *Server) handleDaemonMessage(ctx context.Context, machineID string, msg 
 			Risk:        payload.Risk,
 			Status:      domain.ApprovalPending,
 			RequestedAt: time.Now().UTC(),
-			ExpiresAt:   time.Now().UTC().Add(15 * time.Minute),
+			ExpiresAt:   time.Now().UTC().Add(approvalTTLOf(payload.TTL)),
 		}
 		if err := s.store.CreateApproval(ctx, approval); err != nil {
 			s.log.Warn("create approval", "run", msg.RunID, "err", err)

@@ -64,12 +64,6 @@ func (s *Server) createApproval(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "E_RUN", "run not found")
 		return
 	}
-	ttl := 15 * time.Minute
-	if req.TTL != "" {
-		if d, err := time.ParseDuration(req.TTL); err == nil && d > 0 {
-			ttl = d
-		}
-	}
 	if req.Risk == "" {
 		req.Risk = "medium"
 	}
@@ -88,7 +82,7 @@ func (s *Server) createApproval(w http.ResponseWriter, r *http.Request) {
 		Risk:        req.Risk,
 		Status:      domain.ApprovalPending,
 		RequestedAt: time.Now().UTC(),
-		ExpiresAt:   time.Now().UTC().Add(ttl),
+		ExpiresAt:   time.Now().UTC().Add(approvalTTLOf(req.TTL)),
 	}
 	if err := s.store.CreateApproval(r.Context(), approval); err != nil {
 		writeErr(w, http.StatusInternalServerError, "E_DB", err.Error())
@@ -202,4 +196,13 @@ func (s *Server) applyDecision(ctx context.Context, approval *domain.Approval, d
 	s.updateApprovalCard(ctx, approval, by, decision)
 	s.decideDocWrite(ctx, approval, decision)
 	return true, nil
+}
+
+// approvalTTLOf is how long the machine says it waits for the decision. One
+// that does not say is an older agentd, which gives up after 15 minutes.
+func approvalTTLOf(ttl string) time.Duration {
+	if d, err := time.ParseDuration(ttl); err == nil && d > 0 {
+		return d
+	}
+	return 15 * time.Minute
 }

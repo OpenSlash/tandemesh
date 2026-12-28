@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/oklog/ulid/v2"
+
+	"github.com/OpenSlash/tandemesh/internal/domain"
 )
 
 // sink publishes execution facts for a run. The HTTP transport and the
@@ -57,7 +59,7 @@ func (h *httpSink) RequestApproval(ctx context.Context, runID string, fence int6
 		"tool":    tool,
 		"command": command,
 		"risk":    risk,
-		"ttl":     "15m",
+		"ttl":     domain.ApprovalTTL.String(),
 	})
 	resp, err := h.c.Post(h.plane+"/api/v1/approvals", "application/json", bytes.NewReader(body))
 	if err != nil {
@@ -70,7 +72,7 @@ func (h *httpSink) RequestApproval(ctx context.Context, runID string, fence int6
 
 	ticker := time.NewTicker(2 * time.Second)
 	defer ticker.Stop()
-	deadline := time.NewTimer(15 * time.Minute)
+	deadline := time.NewTimer(domain.ApprovalTTL)
 	defer deadline.Stop()
 	for {
 		select {
