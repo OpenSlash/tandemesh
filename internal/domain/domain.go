@@ -501,6 +501,10 @@ const (
 	TriggerPullRequestMerged = "pull_request_merged"
 )
 
+// ApprovalTTL is how long a run waits for a decision. A phone gets no push
+// message, so whoever decides may be hours away.
+const ApprovalTTL = 24 * time.Hour
+
 // Approval is a pending human decision for a tool call.
 type Approval struct {
 	ID          string     `json:"id"`

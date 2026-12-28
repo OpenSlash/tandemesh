@@ -322,6 +322,7 @@ The token is stored in the iOS Keychain, the Android Keystore or HarmonyOS secur
 ## Limits
 
 - The built-in Tailscale node runs only while the app is open, and not on Android yet.
-- No push notifications yet: badges and approvals update only while the app is open.
+- No push notifications yet: badges and approvals update only while the app is open. An approval
+  waits 24 hours for you.
 - The app does not configure Tandemesh. Platforms, machines and agents are set up on
   the desktop or in the web panel.

@@ -19,6 +19,7 @@ import (
 	"github.com/OpenSlash/agent-bridge/acp"
 
 	"github.com/OpenSlash/tandemesh/internal/brand"
+	"github.com/OpenSlash/tandemesh/internal/domain"
 )
 
 // Codex decides by itself which commands to run: its sandbox lets most of
@@ -30,9 +31,9 @@ import (
 // CodeApprovals fails a run whose approval policy cannot be enforced.
 const CodeApprovals = "E_APPROVALS"
 
-// codexHookTimeout outlasts any run; Codex goes on without an answer when a
-// hook runs out of time.
-const codexHookTimeout = 24 * 60 * 60 // seconds
+// codexHookTimeout, in seconds, outlasts any approval: Codex goes on without
+// an answer when a hook runs out of time.
+const codexHookTimeout = 2 * int64(domain.ApprovalTTL/time.Second)
 
 // asksThroughHook: isolated agents have no approvals.
 func asksThroughHook(spec Spec) bool {

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -33,7 +34,7 @@ type ACPConfig struct {
 	Command string        // e.g. "npx" or "claude-code-acp"
 	Args    []string      // e.g. []string{"-y", "@zed-industries/claude-code-acp"}
 	Env     []string      // extra environment variables
-	Timeout time.Duration // overall prompt timeout (0 = spec timeout or 30m)
+	Timeout time.Duration // how long a turn may work, not counting waits on a person (0 = spec timeout or 30m)
 	// IdleTimeout ends a turn that produced nothing for this long (0 = off).
 	IdleTimeout time.Duration
 	Protocol    string // auto|1|2 (default auto)
@@ -69,6 +70,9 @@ func NewACP(cfg ACPConfig) *ACP {
 	return &ACP{cfg: cfg}
 }
 
+// noLimit is for a prompt: the turn's own clock ends it.
+const noLimit = time.Duration(math.MaxInt64)
+
 // Name implements Runner.
 func (a *ACP) Name() string { return "acp" }
 
@@ -80,27 +84,21 @@ func (a *ACP) Run(ctx context.Context, spec Spec, emit Emitter) (Result, error) 
 	}
 	base, stopIdle := context.WithCancelCause(ctx)
 	defer stopIdle(nil)
-	runCtx, cancel := context.WithTimeout(base, timeout)
-	defer cancel()
+	runCtx, cancel := context.WithCancelCause(base)
+	defer cancel(nil)
+	clock := newWorkClock(timeout, func() { cancel(ErrOvertime) })
+	defer clock.timer.Stop()
+	hold := clock.hold
 	var idle *idleWatch
 	if a.cfg.IdleTimeout > 0 {
 		idle = newIdleWatch(a.cfg.IdleTimeout)
 		go idle.watch(runCtx, func() { stopIdle(ErrIdle) })
-		// A question or approval waits on a person; it is not the agent
-		// going quiet.
-		if ask := spec.Ask; ask != nil {
-			spec.Ask = func(ctx context.Context, question string, options []string) (string, error) {
-				defer idle.hold()()
-				return ask(ctx, question, options)
-			}
-		}
-		if approve := spec.Approve; approve != nil {
-			spec.Approve = func(ctx context.Context, tool, command, risk string) (bool, error) {
-				defer idle.hold()()
-				return approve(ctx, tool, command, risk)
-			}
+		hold = func() func() {
+			goOn, wake := clock.hold(), idle.hold()
+			return func() { wake(); goOn() }
 		}
 	}
+	spec = waitOnPeople(spec, hold)
 
 	// Updates arrive on the connection's reader while Run emits its own
 	// events; callers get them one at a time.
@@ -214,10 +212,13 @@ func (a *ACP) Run(ctx context.Context, spec Spec, emit Emitter) (Result, error) 
 	messages := newSteering(conn, spec.Messages, emit)
 	steer.Store(messages)
 	messages.start(runCtx)
-	stopReason, err := turn.Prompt(runCtx, conn.client, conn.negotiated, conn.sessionID, acp.PromptBlocks(prompt), timeout)
+	stopReason, err := turn.Prompt(runCtx, conn.client, conn.negotiated, conn.sessionID, acp.PromptBlocks(prompt), noLimit)
 	messages.finish(runCtx, err != nil)
 	if errors.Is(context.Cause(base), ErrIdle) {
 		return Result{Status: "failed", Code: CodeIdle, Message: fmt.Sprintf("no output for %s", a.cfg.IdleTimeout)}, nil
+	}
+	if err != nil && errors.Is(context.Cause(runCtx), ErrOvertime) {
+		return failed("E_AGENT_TIMEOUT", fmt.Errorf("%w of %s", ErrOvertime, timeout)), nil
 	}
 	if errors.Is(err, acp.ErrNoIdle) {
 		return failed("E_AGENT_TIMEOUT", err), nil
