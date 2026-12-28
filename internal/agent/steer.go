@@ -44,6 +44,7 @@ type steering struct {
 	conn     *acpConn
 	emit     Emitter
 	messages <-chan Message
+	asks     *codexAsks // nil unless the agent asks through the hook
 
 	ended chan struct{} // the turn is over
 	done  chan struct{} // no message is on its way any more
@@ -55,8 +56,8 @@ type steering struct {
 	state  atomic.Value // the session's last reported state, a string
 }
 
-func newSteering(conn *acpConn, messages <-chan Message, emit Emitter) *steering {
-	return &steering{conn: conn, messages: messages, emit: emit, ended: make(chan struct{}), done: make(chan struct{})}
+func newSteering(conn *acpConn, messages <-chan Message, asks *codexAsks, emit Emitter) *steering {
+	return &steering{conn: conn, messages: messages, asks: asks, emit: emit, ended: make(chan struct{}), done: make(chan struct{})}
 }
 
 // observe follows the session's state.
@@ -68,6 +69,10 @@ func (s *steering) observe(u acp.Update) {
 
 func (s *steering) start(ctx context.Context) {
 	ctx, s.stop = context.WithCancel(ctx)
+	var decided <-chan struct{}
+	if s.asks != nil {
+		decided = s.asks.news
+	}
 	go func() {
 		defer close(s.done)
 		for {
@@ -78,6 +83,12 @@ func (s *steering) start(ctx context.Context) {
 				return
 			case m := <-s.messages:
 				s.deliver(ctx, m)
+			case <-decided:
+				if news, _ := s.asks.take(); news != "" {
+					if taken, _ := s.send(ctx, news); !taken {
+						s.asks.putBack(news) // the next turn starts with it
+					}
+				}
 			}
 		}
 	}()

@@ -94,7 +94,7 @@ func TestCodexWithoutAHookDoesNotRun(t *testing.T) {
 	}
 }
 
-func TestCodexApprover(t *testing.T) {
+func TestCodexAsksByItsPolicy(t *testing.T) {
 	patch := "*** Begin Patch\n*** Add File: note.txt\n+push it\n*** Delete File: old.txt\n*** End Patch"
 	cases := []struct {
 		name, tool, command string
@@ -112,24 +112,26 @@ func TestCodexApprover(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			got := ""
-			ask := codexApprover(t.Context(), Spec{AskTools: tc.ask, Approve: func(_ context.Context, tool, command, risk string) (bool, error) {
+			asks := newCodexAsks(t.Context(), Spec{AskTools: tc.ask, Approve: func(_ context.Context, tool, command, risk string) (bool, error) {
 				got = tool + "|" + command + "|" + risk
 				return false, nil
 			}})
 			input, _ := json.Marshal(map[string]string{"command": tc.command})
-			allow, _ := ask(t.Context(), tc.tool, input)
+			allow, _ := asks.call(t.Context(), tc.tool, input)
+			asks.next(t.Context(), nil)
 			if got != tc.want || allow != (tc.want == "") {
 				t.Errorf("asked %q, allowed %v; want %q", got, allow, tc.want)
 			}
 		})
 	}
 	mcp := ""
-	ask := codexApprover(t.Context(), Spec{AskTools: []string{"MCP"}, Approve: func(_ context.Context, tool, command, _ string) (bool, error) {
+	asks := newCodexAsks(t.Context(), Spec{AskTools: []string{"MCP"}, Approve: func(_ context.Context, tool, command, _ string) (bool, error) {
 		mcp = tool + "|" + command
 		return false, errors.New("the plane is away")
 	}})
-	if allow, reason := ask(t.Context(), "mcp__docs__write", json.RawMessage(`{"id":1}`)); allow || !strings.Contains(reason, "away") || mcp != `mcp__docs__write|mcp__docs__write {"id":1}` {
-		t.Errorf("MCP call: allowed %v, %q, %q", allow, reason, mcp)
+	allow, _ := asks.call(t.Context(), "mcp__docs__write", json.RawMessage(`{"id":1}`))
+	if news, _ := asks.next(t.Context(), nil); allow || !strings.Contains(news, "away") || mcp != `mcp__docs__write|mcp__docs__write {"id":1}` {
+		t.Errorf("MCP call: allowed %v, %q, %q", allow, news, mcp)
 	}
 }
 

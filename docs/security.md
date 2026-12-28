@@ -58,8 +58,10 @@ encrypted with TLS.
 - **Approvals.** An agent can be set to ask before sensitive tool calls. The question shows
   under **Needs you** with the command and its risk, to approve or deny there, on your phone and
   in chat, and the run waits up to 24 hours for your answer; after that it counts as a no. The
-  wait does not use up the run's time, but the run keeps its place on the machine. A tool on the
-  agent's list is matched by its name or by a part of its command, so `push` covers `git push`. A part of a command is a reminder, not
+  wait does not use up the run's time, but the run keeps its place on the machine. Codex goes on
+  meanwhile with what does not depend on your answer, and runs the command once you approve it. A
+  tool on the agent's list is matched by its name or by a part of its command, so `push` covers
+  `git push`. A part of a command is a reminder, not
   a wall: a script or an unusual spelling gets past it. List **Bash** to be asked about every
   command. Codex reads files and fetches pages in the shell, so with **Read** or **WebFetch** on
   the list it asks before every command too. A Codex run that cannot be made to ask fails with

@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -98,6 +99,10 @@ func (a *ACP) Run(ctx context.Context, spec Spec, emit Emitter) (Result, error) 
 			return func() { wake(); goOn() }
 		}
 	}
+	var asks *codexAsks
+	if asksThroughHook(spec) {
+		asks = newCodexAsks(runCtx, spec) // Codex works on meanwhile
+	}
 	spec = waitOnPeople(spec, hold)
 
 	// Updates arrive on the connection's reader while Run emits its own
@@ -133,7 +138,8 @@ func (a *ACP) Run(ctx context.Context, spec Spec, emit Emitter) (Result, error) 
 		}
 		emit(ev)
 	}
-	turn := acp.NewTurn()
+	var turn atomic.Pointer[acp.Turn]
+	turn.Store(acp.NewTurn())
 	var steer atomic.Pointer[steering]
 	state := &acpEventState{chunks: map[string]bool{}, tools: map[string]bool{}, outputs: map[string]string{}}
 	handlers := acp.Handlers{
@@ -142,7 +148,7 @@ func (a *ACP) Run(ctx context.Context, spec Spec, emit Emitter) (Result, error) 
 				return
 			}
 			if update, ok := acp.DecodeUpdate(params); ok {
-				turn.Observe(update)
+				turn.Load().Observe(update)
 				if s := steer.Load(); s != nil {
 					s.observe(update)
 				}
@@ -169,8 +175,8 @@ func (a *ACP) Run(ctx context.Context, spec Spec, emit Emitter) (Result, error) 
 		}
 		conn.print = print
 	}
-	if conn.gate != nil {
-		ask := codexApprover(runCtx, spec)
+	if conn.gate != nil && asks != nil {
+		ask := approver(asks.call)
 		conn.gate.ask.Store(&ask)
 	}
 	keep := false
@@ -209,11 +215,36 @@ func (a *ACP) Run(ctx context.Context, spec Spec, emit Emitter) (Result, error) 
 			prompt = spec.ResumePrompt
 		}
 	}
-	messages := newSteering(conn, spec.Messages, emit)
-	steer.Store(messages)
-	messages.start(runCtx)
-	stopReason, err := turn.Prompt(runCtx, conn.client, conn.negotiated, conn.sessionID, acp.PromptBlocks(prompt), noLimit)
-	messages.finish(runCtx, err != nil)
+	var stopReason string
+	var usage *Usage
+	var err error
+	for {
+		messages := newSteering(conn, spec.Messages, asks, emit)
+		steer.Store(messages)
+		messages.start(runCtx)
+		stopReason, err = turn.Load().Prompt(runCtx, conn.client, conn.negotiated, conn.sessionID, acp.PromptBlocks(prompt), noLimit)
+		messages.finish(runCtx, err != nil)
+		usage = usage.add(usageOf(turn.Load()))
+		if asks == nil || err != nil || stopReason == "cancelled" || stopReason == "error" {
+			break
+		}
+		// Codex is done for now, but not with what still needs an approval.
+		goOn := hold()
+		news, from := asks.next(runCtx, spec.Messages)
+		goOn()
+		if news == "" {
+			err = runCtx.Err()
+			break
+		}
+		if from != nil {
+			emit(Event{Type: domain.EventRunMessageDelivered, Payload: map[string]any{"id": from.ID}})
+		}
+		prompt = news
+		if assistantText.Len() > 0 {
+			assistantText.WriteString("\n\n") // the next turn's reply is another one
+		}
+		turn.Store(acp.NewTurn())
+	}
 	if errors.Is(context.Cause(base), ErrIdle) {
 		return Result{Status: "failed", Code: CodeIdle, Message: fmt.Sprintf("no output for %s", a.cfg.IdleTimeout)}, nil
 	}
@@ -232,7 +263,7 @@ func (a *ACP) Run(ctx context.Context, spec Spec, emit Emitter) (Result, error) 
 		return res, nil
 	}
 	if stopReason == "cancelled" {
-		return Result{Status: "failed", Code: "E_CANCELLED", Message: "prompt cancelled", Usage: usageOf(turn)}, nil
+		return Result{Status: "failed", Code: "E_CANCELLED", Message: "prompt cancelled", Usage: usage}, nil
 	}
 
 	if assistantText.Len() > 0 {
@@ -251,11 +282,11 @@ func (a *ACP) Run(ctx context.Context, spec Spec, emit Emitter) (Result, error) 
 	if stopReason == "error" {
 		// Its last message, emitted above, says what went wrong.
 		code := turnErrorCode(lastMessage.String())
-		return Result{Status: "failed", Code: code, Message: turnErrorText[code], Usage: usageOf(turn)}, nil
+		return Result{Status: "failed", Code: code, Message: turnErrorText[code], Usage: usage}, nil
 	}
 	// Only a turn that ended cleanly leaves the agent fit for the next one.
 	keep = key != ""
-	return Result{Status: "succeeded", Usage: usageOf(turn)}, nil
+	return Result{Status: "succeeded", Usage: usage}, nil
 }
 
 // open starts the agent process, initializes it and opens or resumes the
@@ -711,5 +742,17 @@ func usageOf(turn *acp.Turn) *Usage {
 		InputTokens: spent.InputTokens, OutputTokens: spent.OutputTokens,
 		CacheReadTokens: spent.CachedReadTokens, CacheWriteTokens: spent.CachedWriteTokens,
 		Model: spent.Model,
+	}
+}
+
+// add sums what the turns of a run spent.
+func (u *Usage) add(more *Usage) *Usage {
+	if u == nil || more == nil {
+		return cmp.Or(u, more)
+	}
+	return &Usage{
+		InputTokens: u.InputTokens + more.InputTokens, OutputTokens: u.OutputTokens + more.OutputTokens,
+		CacheReadTokens: u.CacheReadTokens + more.CacheReadTokens, CacheWriteTokens: u.CacheWriteTokens + more.CacheWriteTokens,
+		Model: cmp.Or(more.Model, u.Model),
 	}
 }

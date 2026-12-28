@@ -17,23 +17,20 @@ import (
 	"time"
 
 	"github.com/OpenSlash/agent-bridge/acp"
-
-	"github.com/OpenSlash/tandemesh/internal/brand"
-	"github.com/OpenSlash/tandemesh/internal/domain"
 )
 
 // Codex decides by itself which commands to run: its sandbox lets most of
 // them through, and a model of its own reviews the rest. None of that reaches
 // the agent's approval policy. So a run with a policy gives Codex a hook that
 // it calls before every tool: a small program that passes the call to agentd
-// and waits for the answer.
+// and gets the answer.
 
 // CodeApprovals fails a run whose approval policy cannot be enforced.
 const CodeApprovals = "E_APPROVALS"
 
-// codexHookTimeout, in seconds, outlasts any approval: Codex goes on without
-// an answer when a hook runs out of time.
-const codexHookTimeout = 2 * int64(domain.ApprovalTTL/time.Second)
+// codexHookTimeout is in seconds. agentd answers at once, but Codex goes on
+// without an answer when a hook runs out of time.
+const codexHookTimeout = 24 * 60 * 60
 
 // asksThroughHook: isolated agents have no approvals.
 func asksThroughHook(spec Spec) bool {
@@ -146,28 +143,6 @@ func askGate(address string, call io.Reader) (answer hookAnswer, err error) {
 	}
 	err = json.NewDecoder(resp.Body).Decode(&answer)
 	return answer, err
-}
-
-// codexApprover applies a run's approval policy to Codex's tool calls.
-func codexApprover(runCtx context.Context, spec Spec) approver {
-	return func(ctx context.Context, tool string, input json.RawMessage) (bool, string) {
-		name, command, names := describeCodexCall(tool, input)
-		if !ShouldAsk(names+" "+command, spec.AskTools) && !(tool == "Bash" && shellStandsFor(spec.AskTools)) {
-			return true, ""
-		}
-		// Either may end first: the run, or Codex waiting for its hook.
-		ctx, cancel := context.WithCancel(ctx)
-		defer cancel()
-		defer context.AfterFunc(runCtx, cancel)()
-		allow, err := spec.Approve(ctx, name, command, RiskFor(command))
-		switch {
-		case err != nil:
-			return false, "Could not ask for approval: " + err.Error()
-		case !allow:
-			return false, "Not approved in " + brand.Name + ". Do not try to do the same in another way."
-		}
-		return true, ""
-	}
 }
 
 // shellStandsFor: Codex has no tools of its own to read files or fetch pages.
