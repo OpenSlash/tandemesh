@@ -76,9 +76,16 @@ func loadAlertPrefs(dataDir string) alertPrefs {
 	return prefs
 }
 
-// run looks for news until ctx ends. window is the app's main window.
-func (a *alerts) run(ctx context.Context, watching func() bool) {
+// run looks for news until ctx ends, from when the system can show it: the
+// plane can be up first, and what it says then would be lost. watching tells
+// whether the person has the window in front.
+func (a *alerts) run(ctx context.Context, ready <-chan struct{}, watching func() bool) {
 	a.watching = watching
+	select {
+	case <-ctx.Done():
+		return
+	case <-ready:
+	}
 	for {
 		a.look(ctx)
 		select {
@@ -269,14 +276,16 @@ type systemAlerts struct {
 	notes *notifications.NotificationService
 	dock  *dock.DockService
 
-	mu        sync.Mutex
-	notesUp   bool
-	dockUp    bool
-	lastCount int
+	// ready is closed once the services had their chance to start.
+	ready chan struct{}
+
+	mu      sync.Mutex
+	notesUp bool
+	dockUp  bool
 }
 
 func newSystemAlerts() *systemAlerts {
-	return &systemAlerts{notes: notifications.New(), dock: dock.New()}
+	return &systemAlerts{notes: notifications.New(), dock: dock.New(), ready: make(chan struct{})}
 }
 
 // ServiceStartup runs once the system's app object exists.
@@ -290,11 +299,8 @@ func (s *systemAlerts) ServiceStartup(ctx context.Context, options application.S
 	}
 	s.mu.Lock()
 	s.notesUp, s.dockUp = notesErr == nil, dockErr == nil
-	count := s.lastCount
 	s.mu.Unlock()
-	if count != 0 {
-		go s.badge(count)
-	}
+	close(s.ready)
 	return nil
 }
 
@@ -362,7 +368,6 @@ func (s *systemAlerts) withdraw(key string) {
 
 func (s *systemAlerts) badge(count int) {
 	s.mu.Lock()
-	s.lastCount = count
 	up := s.dockUp
 	s.mu.Unlock()
 	if !up {

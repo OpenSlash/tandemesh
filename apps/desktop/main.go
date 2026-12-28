@@ -146,7 +146,7 @@ func main() {
 		})
 		ctx, cancel := context.WithCancel(context.Background())
 		cleanups = append(cleanups, cancel)
-		go news.run(ctx, window.IsFocused)
+		go news.run(ctx, system.ready, window.IsFocused)
 	}
 	go runUpdateChecks(app, window, updates)
 
