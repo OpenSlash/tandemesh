@@ -638,7 +638,7 @@ func (s *Server) startAutomationRun(ctx context.Context, automation *domain.Auto
 	repo := strings.TrimSpace(automation.Repo)
 	if repo == "" {
 		if ad, ok := s.integrations.Get(work.Provider); ok && ad.Manifest.BindingKind == "repo" {
-			repo = work.Instance
+			repo = workRepo(work.URL, work.Instance)
 		}
 	}
 	base := strings.TrimSpace(automation.Base)

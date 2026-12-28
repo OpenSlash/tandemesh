@@ -19,7 +19,7 @@ type prCheckout struct {
 // fork's branch is not ours to push to, and a closed one's may be gone, so
 // those are read from the head the platform keeps.
 func pullRequestCheckout(task *domain.Task) (prCheckout, error) {
-	c := prCheckout{Repo: pullRequestRepo(task)}
+	c := prCheckout{Repo: workRepo(task.URL, task.Instance)}
 	switch {
 	case task.HeadBranch == "":
 		return c, fmt.Errorf("the branch of %s is not known yet: it is read within a minute while its repository is bound", task.URL)
@@ -37,15 +37,16 @@ func pullRequestCheckout(task *domain.Task) (prCheckout, error) {
 	return c, nil
 }
 
-// pullRequestRepo is what to clone: the shorthand on github.com, which the
-// machine's gh signs in to, or the repository's address elsewhere.
-func pullRequestRepo(task *domain.Task) string {
-	for _, sep := range []string{"/-/merge_requests/", "/pull/", "/pulls/"} {
-		if repo, _, ok := strings.Cut(task.URL, sep); ok && !strings.HasPrefix(repo, "https://github.com/") {
+// workRepo is what to clone for an issue or pull request at url: the
+// shorthand on github.com, which the machine's gh signs in to, or the
+// repository's address elsewhere.
+func workRepo(url, instance string) string {
+	for _, sep := range []string{"/-/merge_requests/", "/-/issues/", "/pull/", "/pulls/", "/issues/"} {
+		if repo, _, ok := strings.Cut(url, sep); ok && !strings.HasPrefix(repo, "https://github.com/") {
 			return repo + ".git"
 		}
 	}
-	return task.Instance
+	return instance
 }
 
 // issueRepo is what to clone for an issue whose run names no repository: the
@@ -59,12 +60,7 @@ func (s *Server) issueRepo(ctx context.Context, task *domain.Task) string {
 	if ws, err := s.store.GetWorkspace(ctx, task.WorkspaceID); err != nil || ws == nil || ws.Workdir != "" {
 		return ""
 	}
-	for _, sep := range []string{"/-/issues/", "/issues/"} {
-		if repo, _, ok := strings.Cut(task.URL, sep); ok && !strings.HasPrefix(repo, "https://github.com/") {
-			return repo + ".git"
-		}
-	}
-	return task.Instance
+	return workRepo(task.URL, task.Instance)
 }
 
 // pullRequestPushable tells whether a task is a pull request whose branch
