@@ -3,6 +3,7 @@
 package agent
 
 import (
+	"context"
 	"net"
 	"os"
 	"path/filepath"
@@ -21,4 +22,9 @@ func listenPrivately() (ln net.Listener, address string, gone func(), err error)
 		return nil, "", nil, err
 	}
 	return ln, address, gone, nil
+}
+
+// dialPrivately connects to such a socket.
+func dialPrivately(ctx context.Context, address string) (net.Conn, error) {
+	return (&net.Dialer{}).DialContext(ctx, "unix", address)
 }

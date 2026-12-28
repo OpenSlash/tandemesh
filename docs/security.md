@@ -57,7 +57,13 @@ encrypted with TLS.
 
 - **Approvals.** An agent can be set to ask before sensitive tool calls. The question shows
   under **Needs you** with the command and its risk, to approve or deny there, on your phone and
-  in chat, and the run waits for your answer.
+  in chat, and the run waits for your answer. A tool on the agent's list is matched by its name
+  or by a part of its command, so `push` covers `git push`. A part of a command is a reminder, not
+  a wall: a script or an unusual spelling gets past it. List **Bash** to be asked about every
+  command. Codex reads files and fetches pages in the shell, so with **Read** or **WebFetch** on
+  the list it asks before every command too. A Codex run that cannot be made to ask fails with
+  `E_APPROVALS` instead of going on without you; update the Codex adapter under **Machines**
+  then. Isolated runs have no approvals.
 - **No merges.** Tandemesh never merges a pull request. It opens one only when you ask, from a
   session's git panel, and opens it as a draft. An agent can still run `git` and `gh` itself,
   within its tool permissions and approvals.

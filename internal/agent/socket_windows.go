@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"context"
 	"crypto/rand"
 	"net"
 	"os/user"
@@ -18,4 +19,9 @@ func listenPrivately() (ln net.Listener, address string, gone func(), err error)
 	address = `\\.\pipe\tandemesh-` + rand.Text()
 	ln, err = winio.ListenPipe(address, &winio.PipeConfig{SecurityDescriptor: "D:P(A;;GA;;;" + me.Uid + ")"})
 	return ln, address, func() {}, err
+}
+
+// dialPrivately connects to such a pipe.
+func dialPrivately(ctx context.Context, address string) (net.Conn, error) {
+	return winio.DialPipeContext(ctx, address)
 }

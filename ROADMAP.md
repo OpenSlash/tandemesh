@@ -78,7 +78,7 @@ the design specification are met and covered by a test or a documented manual ch
 | 3 | per-run worktree | ✅ | `internal/workspace` | cleanup policy |
 | 4 | WSS hub with resume | ✅ | `internal/hub`, `internal/api/ws.go` | — |
 | 5 | fence enforcement on write paths | ✅ | `store.CheckFence`, event/finish endpoints | — |
-| 6 | approvals (tool policy, signed callbacks) | ✅ | `internal/agent/acp.go`, expiry in scheduler | escalation |
+| 6 | approvals (tool policy, signed callbacks) | ✅ | `internal/agent/acp.go`, `codexapproval.go` (`TestCodexApprovalWorks`), expiry in scheduler | escalation |
 | 7 | write-back outbox with conflict handling | ✅ | `internal/writeback`, attach/transition | revision check |
 | 8 | audit trail and metrics | ✅ | `audit_log`, `/metrics` | OTel traces |
 | 9 | encrypted credential vault | ✅ | `internal/credentials`, AES-256-GCM | OAuth refresh |
