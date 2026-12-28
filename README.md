@@ -41,9 +41,11 @@ https://github.com/user-attachments/assets/223208d0-f97a-4f33-bea2-920ae33dee5d
 
 ---
 
-Tandemesh is a **local-first agent execution plane**. It picks up work from GitHub, Jira, Linear
-and other systems, hands it to coding agents such as Claude Code, Codex or Gemini CLI running on
-your machines, and writes the results back as comments and draft pull requests.
+Tandemesh is an **open-source, self-hosted orchestrator for coding agents**. It turns issues from
+GitHub, GitLab, Gitea, Jira and Linear into work for Claude Code, Codex, Gemini CLI and other agents
+running on your own machines. They work in separate Git worktrees and ask for your approval before the
+commands you choose. Results come back as comments, and a group's finished work as a draft pull
+request. Tandemesh never merges.
 
 Your issue tracker stays the source of truth. Tandemesh keeps a local projection for scheduling
 and records how work was executed: runs, events, approvals and artifacts. There is no

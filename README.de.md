@@ -43,9 +43,10 @@ https://github.com/user-attachments/assets/223208d0-f97a-4f33-bea2-920ae33dee5d
 
 ---
 
-Tandemesh ist eine **Local-first-Ausführungsebene für Agents**. Es holt Arbeit aus GitHub, Jira, Linear und anderen
-Systemen, übergibt sie an Coding-Agents wie Claude Code, Codex oder Gemini CLI auf deinen Maschinen und schreibt die
-Ergebnisse als Kommentare und Draft-PRs zurück.
+Tandemesh ist ein **quelloffener, selbst gehosteter Orchestrator für Coding-Agents**. Es übergibt Issues aus GitHub,
+GitLab, Gitea, Jira und Linear an Claude Code, Codex, Gemini CLI und andere Agents auf deinen eigenen Maschinen. Sie
+arbeiten in getrennten Git-Worktrees und bitten vor den Befehlen, die du festlegst, um deine Freigabe. Ergebnisse kommen
+als Kommentare zurück, die fertige Arbeit einer Gruppe als Draft-PR. Tandemesh führt nie selbst zusammen.
 
 Dein Issue-Tracker bleibt die maßgebliche Quelle. Tandemesh hält eine lokale Projektion für die Planung und zeichnet auf,
 wie Arbeit ausgeführt wurde: Ausführungen, Ereignisse, Freigaben und Artefakte. Es gibt keine

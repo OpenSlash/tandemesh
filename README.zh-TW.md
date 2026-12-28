@@ -43,7 +43,7 @@ https://github.com/user-attachments/assets/223208d0-f97a-4f33-bea2-920ae33dee5d
 
 ---
 
-Tandemesh 是一個**本機優先的 Agent 執行平面**。它從 GitHub、Jira、Linear 等系統接收工作，交給在你機器上執行的 Claude Code、Codex、Gemini CLI 等編碼 Agent，再把結果以留言和草稿 PR 的形式寫回去。
+Tandemesh 是一個**開源、自架的編碼 Agent 編排工具**。它把 GitHub、GitLab、Gitea、Jira、Linear 上的 issue 交給在你自己機器上執行的 Claude Code、Codex、Gemini CLI 等 Agent 處理。Agent 在各自獨立的 Git worktree 裡工作，執行你指定的指令前會先請你核准。結果以留言寫回，Agent 群組完成的工作會成為草稿 PR。Tandemesh 從不自動合併。
 
 你的任務系統始終是唯一的事實來源。Tandemesh 只保留一份本機投影用於排程，並記錄工作是如何執行的：執行、事件、核准和產出物。Tandemesh 沒有雲端服務：Agent 在你掌控的機器上、在你自己的儲存庫裡工作，程式碼只會傳給 Agent 自己的模型服務商和你連接的服務。
 

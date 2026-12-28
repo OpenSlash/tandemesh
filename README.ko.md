@@ -43,8 +43,10 @@ https://github.com/user-attachments/assets/223208d0-f97a-4f33-bea2-920ae33dee5d
 
 ---
 
-Tandemesh는 **로컬 우선 에이전트 실행 플레인**이에요. GitHub, Jira, Linear 등에서 작업을 받아 내 머신에서 실행 중인
-Claude Code, Codex, Gemini CLI 같은 코딩 에이전트에게 넘기고, 결과를 댓글과 초안 PR로 다시 기록해요.
+Tandemesh는 **오픈소스 셀프 호스팅 코딩 에이전트 오케스트레이터**예요. GitHub, GitLab, Gitea, Jira, Linear의 이슈를
+내 머신에서 실행되는 Claude Code, Codex, Gemini CLI 같은 에이전트에게 넘겨요. 에이전트는 각각 분리된 Git worktree에서 일하고,
+내가 지정한 명령을 실행하기 전에는 승인을 요청해요. 결과는 댓글로 다시 기록되고, 그룹이 끝낸 작업은 초안 PR이 돼요.
+Tandemesh는 절대 병합하지 않아요.
 
 이슈 트래커가 언제나 유일한 기준이에요. Tandemesh는 스케줄링을 위한 로컬 사본만 두고, 작업이 어떻게 실행됐는지(실행, 이벤트, 승인, 산출물)를 기록해요.
 Tandemesh 클라우드는 없어요. 에이전트는 내가 관리하는 머신에서 내 저장소로 일하고, 코드는 에이전트의 모델 제공자와 내가 연결한 서비스로만 전송돼요.
