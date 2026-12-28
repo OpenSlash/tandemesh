@@ -202,7 +202,8 @@ opens a pull request, as the default does, Tandemesh commits what is left, pushe
 branch and opens a **draft** pull request, linked on the task. The pull request is titled after the
 task and described by the group's summary, or by the one member's report when only one did the
 work. If a pull request for the branch is already open, it is linked as it is. You review and merge
-it; Tandemesh never merges. This needs `gh` signed in on that machine (`glab` for GitLab) and push access to the
+it; Tandemesh never merges. This needs `gh` signed in on that machine (`glab` for GitLab, a saved Git sign-in for
+[Gitea and Forgejo](integrations/gitea.md#branches-and-pull-requests)) and push access to the
 repository. An issue started without naming a
 repository uses the one it was filed in, unless the workspace has a folder. A task with no repository
 works in the workspace's folder in place and is not published.
