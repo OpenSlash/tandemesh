@@ -13,7 +13,7 @@ import { KeyHints } from './ui/kbd'
 
 // target is where an item is answered, and the copy keys that say what
 // the person is asked to do there.
-function target(item: AttentionItem): { to: string; what: string; action: string } {
+export function target(item: AttentionItem): { to: string; what: string; action: string } {
   if (item.conversationId) return { to: workPath('conversation', item.conversationId), what: `attention.${item.reason}`, action: 'work.open' }
   if (item.terminalId) return { to: workPath('terminal', item.terminalId), what: 'needsYou.terminalWhat', action: 'needsYou.terminalAction' }
   if (item.reason === 'confirm' && item.taskId) {

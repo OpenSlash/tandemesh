@@ -227,3 +227,4 @@ Not scheduled. Each needs its ADR accepted before work starts.
 
 - Direct work overview and pending approvals across devices (`TestWorkSnapshotScoped`, `TestDirectPermissionReplay`); device acceptance pending.
 - Direct follow-ups: persistent, controller-managed FIFO with explicit handling of uncertain delivery (`TestDirectQueueRestart`, `TestDirectQueueAfterDetach`); device acceptance pending.
+- Desktop system alerts: notifications, sound and icon badge for what needs a person, optionally for finished work (`TestAlertsFollowThePlane`, `TestTrackerTellsOnlyWhatIsNew`); Windows and Linux acceptance pending.

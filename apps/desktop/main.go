@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"net/http"
@@ -37,6 +38,8 @@ func main() {
 	updates := &updateController{}
 	var boot *startup
 	var startErr error
+	var news *alerts
+	system := newSystemAlerts()
 	if webURL == "" {
 		fixed := os.Getenv("TANDEMESH_PLANE_URL")
 		if fixed == "" && (os.Getenv("TANDEMESH_MANAGE_PLANE") == "0" || findPlaneBinary() == "") {
@@ -52,6 +55,8 @@ func main() {
 		shared := newSharedWorkspaces(dataDirPath())
 		desktop.Handle("/desktop/shared", shared)
 		desktop.Handle("/desktop/shared/", shared)
+		news = newAlerts(dataDirPath(), rt, system)
+		desktop.Handle("/desktop/alerts", news)
 		desktop.Handle("/desktop/", updates)
 		boot = &startup{dataDir: dataDirPath(), run: func() error {
 			// Asking the login shell takes a second, so it waits until here.
@@ -81,6 +86,7 @@ func main() {
 			ApplicationShouldTerminateAfterLastWindowClosed: false,
 		},
 		OnShutdown: shutdown,
+		Services:   []application.Service{application.NewService(system)},
 	})
 	if runtime.GOOS == "darwin" {
 		app.Menu.Set(appMenu(app))
@@ -125,7 +131,23 @@ func main() {
 		boot.launch()
 	}
 	window := app.Window.NewWithOptions(options)
-	installTray(app, window, updates)
+	show := func() {
+		window.UnMinimise()
+		window.Show()
+		window.Focus()
+	}
+	installTray(app, window, show, updates)
+	if news != nil {
+		system.onOpen(func(payload string) {
+			show()
+			if script := openScript(payload); script != "" {
+				window.ExecJS(script)
+			}
+		})
+		ctx, cancel := context.WithCancel(context.Background())
+		cleanups = append(cleanups, cancel)
+		go news.run(ctx, system.ready, window.IsFocused)
+	}
 	go runUpdateChecks(app, window, updates)
 
 	if err := app.Run(); err != nil {

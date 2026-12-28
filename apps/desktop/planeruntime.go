@@ -176,6 +176,13 @@ func (p *planeRuntime) current() (*url.URL, string, string, bool) {
 	return p.target, host, p.auth, p.cfg.Mode == "remote" && p.fixed == ""
 }
 
+// local is whether the plane is the one this desktop runs itself.
+func (p *planeRuntime) local() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.fixed == "" && p.cfg.Mode != "remote"
+}
+
 type planeStatus struct {
 	Configured bool   `json:"configured"`
 	Switchable bool   `json:"switchable"`

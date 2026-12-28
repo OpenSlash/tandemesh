@@ -18,7 +18,7 @@ var (
 	trayIcon []byte
 )
 
-func installTray(app *application.App, window application.Window, updates *updateController) {
+func installTray(app *application.App, window application.Window, show func(), updates *updateController) {
 	tray := app.SystemTray.New()
 	if runtime.GOOS == "darwin" {
 		tray.SetTemplateIcon(trayTemplateIcon)
@@ -27,10 +27,6 @@ func installTray(app *application.App, window application.Window, updates *updat
 	}
 	tray.SetTooltip(productName)
 
-	show := func() {
-		window.Show()
-		window.Focus()
-	}
 	// Closing the window keeps the app running in the tray.
 	window.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
 		window.Hide()

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import type { AttentionItem, WorkState } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { useWorkspace } from '../lib/workspace'
+import { isDesktopRuntime } from './app-topbar'
 import { Switch } from './ui/switch'
 
 export function workPath(kind: WorkState['kind'], id: string) {
@@ -38,7 +39,8 @@ export function useWorkAlerts(items?: AttentionItem[]) {
     return () => { alerts.forEach(n => n.close()); alerts.clear() }
   }, [])
   useEffect(() => {
-    if (!items || typeof Notification === 'undefined') return
+    // The desktop app alerts by itself, also with its window closed.
+    if (!items || typeof Notification === 'undefined' || isDesktopRuntime()) return
     const next = new Set<string>()
     const enabled = Notification.permission === 'granted' && localStorage.getItem(enabledKey) === '1'
     for (const item of items) {

@@ -133,6 +133,28 @@ TANDEMESH_PUBLIC_URL=https://tandemesh.example.com
 Desktops connect to it with the admin password. See [`.env.example`](../.env.example) for every
 setting and [Security](security.md) before exposing anything.
 
+## System alerts
+
+While its window is not in front, the desktop app tells you through the system's own notifications
+what needs you, in every workspace: an approval, a question, a plan to approve, a program waiting in
+a terminal, or work that failed. The window can be closed as long as the app runs in the tray. Click
+an alert to open what it is about. On macOS and Linux an alert goes away once the matter is dealt with.
+The app's icon shows how many items **Needs you** holds, on macOS and Windows.
+
+**Settings → General → System alerts** turns this off, and has three more switches:
+
+- **Sound** (on): one sound for alerts that need you or report a failure.
+- **Also when work is done** (off): a finished task, a group's result, or an answer in **Direct**.
+  These make no sound.
+- **Show titles** (off): alerts say only what kind of thing happened, since they can appear on a
+  locked screen. With this on they name the task, question or command too.
+
+macOS asks once whether Tandemesh may send notifications. If you refused, allow it in
+**System Settings → Notifications**. Focus and Do Not Disturb apply as for any app.
+
+In a browser, **System alerts** uses the browser's notifications, only for what needs you, and only
+while the page is open.
+
 ## Start at login and logs
 
 **Settings → General → Start at login** opens the desktop app when you sign in to the computer, so

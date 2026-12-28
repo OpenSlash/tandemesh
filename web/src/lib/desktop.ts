@@ -94,6 +94,16 @@ const jsonBody = (body: unknown) => ({
   body: JSON.stringify(body),
 })
 
+/** What the desktop app tells through the system while its window is not in front. */
+export interface DesktopAlerts {
+  enabled: boolean
+  sound: boolean
+  /** Also when work finished and waits on nobody. */
+  done: boolean
+  /** Show what an alert is about, even on a locked screen. */
+  titles: boolean
+}
+
 export type TerminalsOnQuit = 'ask' | 'keep' | 'end'
 
 export const desktopApi = {
@@ -131,6 +141,12 @@ export const desktopApi = {
   autostart: () => desktopRequest<{ enabled: boolean }>('/desktop/autostart'),
   setAutostart: (enabled: boolean) =>
     desktopRequest<{ enabled: boolean }>('/desktop/autostart', { method: 'PUT', ...jsonBody({ enabled }) }),
+  alerts: () => desktopRequest<DesktopAlerts & { permission: 'allowed' | 'denied' | 'unavailable' }>('/desktop/alerts'),
+  setAlerts: ({ enabled, sound, done, titles }: DesktopAlerts) =>
+    desktopRequest<DesktopAlerts & { permission: 'allowed' | 'denied' | 'unavailable' }>('/desktop/alerts', {
+      method: 'PUT',
+      ...jsonBody({ enabled, sound, done, titles }),
+    }),
   /** What quitting the app does with programs running in this computer's terminals. */
   terminalsOnQuit: () => desktopRequest<{ mode: TerminalsOnQuit }>('/desktop/terminals-on-quit'),
   setTerminalsOnQuit: (mode: TerminalsOnQuit) =>

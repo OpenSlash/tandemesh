@@ -32,6 +32,7 @@ import ACPRegistryPage from './pages/acp-registry'
 import SkillsPage from './pages/skills'
 import MachinesPage from './pages/machines'
 import MachineDetailPage from './pages/machine-detail'
+import { DesktopAlertOpen } from './components/desktop-alerts'
 import NotificationsPage from './pages/notifications'
 import AgentDashboardPage from './pages/agent-dashboard'
 import SessionHistoryPage from './pages/session-history'
@@ -125,6 +126,7 @@ export default function App() {
       <WorkspaceProvider>
         <AskHost />
         <UpdateProgress />
+        <DesktopAlertOpen />
         <Routes>
           <Route element={<Layout />}>
             <Route index element={<Navigate to="/tasks" replace />} />

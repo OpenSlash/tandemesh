@@ -11,6 +11,7 @@ import { usePagedList } from '../lib/use-paged'
 import { cn } from '../lib/utils'
 import { Select } from '../components/ui/select'
 import { Segmented } from '../components/ui/segmented'
+import { isDesktopRuntime } from '../components/app-topbar'
 import { systemAlertsSupported } from '../components/work-overview'
 
 // The plane titles a notification with what it is about; what happened is
@@ -52,7 +53,7 @@ export default function NotificationsPage() {
           </p>
         </div>
         <div className="flex items-center gap-3">
-          {systemAlertsSupported && (
+          {(systemAlertsSupported || isDesktopRuntime()) && (
             <Link to="/settings/general" className="text-sm text-muted hover:text-fg">
               {t('work.alerts')}
             </Link>
