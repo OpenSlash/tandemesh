@@ -20,6 +20,7 @@ import { KeyboardSpace } from './KeyboardSpace'
 import { field } from './ui/input'
 import { TerminalText } from './TerminalText'
 import { DevPreview } from './DevPreview'
+import { pickedLine } from '../lib/devPreview'
 import { DirectChanges } from './DirectChanges'
 import { Button } from './ui/button'
 import { Text } from './ui/text'
@@ -368,7 +369,12 @@ export function TerminalPanel({ initial, focused, created, sidebar, keyInset = 0
             }} />
           </KeyGroup>
       </View>}
-      {previewOpen && <DevPreview key={`preview-${session.id}`} source="terminal-sessions" id={session.id} onClose={() => setPreviewOpen(false)} />}
+      {previewOpen && <DevPreview key={`preview-${session.id}`} source="terminal-sessions" id={session.id} onClose={() => setPreviewOpen(false)}
+        onPick={(wish, port, element) => {
+          const frame = owns ? terminalPaste(pickedLine(wish, port, element), lease ?? 0, grant.current) : null
+          if (frame) deliver(frame)
+          return !!frame
+        }} />}
       {changesOpen && <DirectChanges key={session.id} source="terminal-sessions" id={session.id} onClose={() => setChangesOpen(false)} />}
       {editor && <TerminalText initial={editor.text} onDismiss={() => setEditor(undefined)}
         onPaste={editor.lease ? (text) => {
