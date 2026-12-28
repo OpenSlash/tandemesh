@@ -459,6 +459,8 @@ export async function exchangePairing(
   code: string,
   deviceName: string,
   platform: string,
+  /** There is another address to try after this one, so do not wait long for it. */
+  hasFallback = false,
 ): Promise<PairingResponse> {
   const response = await fetchWithTimeout(
     `${normalizeBaseUrl(baseUrl)}/api/v1/mobile/pairings/exchange`,
@@ -467,7 +469,8 @@ export async function exchangePairing(
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ code, deviceName, platform }),
     },
-    PROBE_TIMEOUT_MS,
+    // Giving up on a slow answer can waste the code: the plane may have used it already.
+    hasFallback ? PROBE_TIMEOUT_MS : DEFAULT_TIMEOUT_MS,
   )
   return readJson<PairingResponse>(response)
 }
