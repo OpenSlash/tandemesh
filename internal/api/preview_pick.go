@@ -18,6 +18,9 @@ var previewPickScript []byte
 
 const previewPickPath = "/__tandemesh/pick.js"
 
+// previewHostKey carries the host a browser reaches a preview at.
+type previewHostKey struct{}
+
 func servePreviewPick(w http.ResponseWriter) {
 	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
@@ -52,7 +55,11 @@ func addPickScript(resp *http.Response) {
 	}
 	h.Del("Content-Length")
 	resp.ContentLength = -1
-	resp.Body = &pageWithScript{ReadCloser: resp.Body, script: `<script nonce="` + html.EscapeString(nonce) + `" src="` + previewPickPath + `"></script>`}
+	src := previewPickPath
+	if host, _ := resp.Request.Context().Value(previewHostKey{}).(string); host != "" {
+		src = "//" + host + src // the page's <base> may name another site
+	}
+	resp.Body = &pageWithScript{ReadCloser: resp.Body, script: `<script nonce="` + html.EscapeString(nonce) + `" src="` + html.EscapeString(src) + `"></script>`}
 }
 
 var cspNonce = regexp.MustCompile(`(?i)'nonce-([^']+)'`)

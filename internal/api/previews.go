@@ -471,6 +471,7 @@ func (p *preview) proxy() http.Handler {
 			DisableCompression:  true,
 		},
 		Rewrite: func(pr *httputil.ProxyRequest) {
+			pr.Out = pr.Out.WithContext(context.WithValue(pr.Out.Context(), previewHostKey{}, pr.In.Host))
 			out := pr.Out
 			// Dev servers answer only to the name they were started for, and
 			// take sockets only from their own pages.

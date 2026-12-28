@@ -219,6 +219,7 @@ export function LiveSessionChat({
     else drafts.delete(draftKey)
   }, [draftKey, input])
   useImperativeHandle(addText, () => (text: string) => {
+    closeCompletion()
     setInput((current) => (current.trim() ? `${current.trimEnd()}\n\n${text}` : text))
     inputRef.current?.focus()
   }, [])

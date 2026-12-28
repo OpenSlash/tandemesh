@@ -42,10 +42,20 @@
   const elementOf = (event) => event.composedPath().find((node) => node instanceof Element)
   const clip = (text, max) => String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, max)
 
-  // What the person typed into the page stays there.
+  // What the person typed into the page stays there, also when it is within
+  // what they picked.
+  const typed = 'input, textarea, select, [contenteditable]:not([contenteditable="false" i])'
   const textOf = (el) => {
-    if (el.matches('input, textarea, select') || el.isContentEditable) return ''
-    return clip(el.innerText ?? el.textContent, 200)
+    if (el.matches(typed) || el.isContentEditable) return ''
+    if (!el.querySelector(typed)) return clip(el.innerText ?? el.textContent, 200)
+    const words = []
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, (node) => {
+      if (node instanceof Text) return NodeFilter.FILTER_ACCEPT
+      const skip = node.matches(`${typed}, script, style`) || node.checkVisibility?.() === false
+      return skip ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP
+    })
+    while (walker.nextNode() && words.length < 200) words.push(walker.currentNode.data)
+    return clip(words.join(' '), 200)
   }
 
   const selectorOf = (el) => {

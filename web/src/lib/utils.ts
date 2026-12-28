@@ -53,3 +53,9 @@ export function age(iso: string) {
   if (h < 24) return `${h}h`
   return `${Math.floor(h / 24)}d`
 }
+
+/** What was added to a message while it was being sent; nothing when only that is left. */
+export function unsent(current: string, sent: string): string {
+  const start = sent.trimEnd()
+  return current.startsWith(start) ? current.slice(start.length).trimStart() : current
+}
