@@ -9,6 +9,10 @@ are. To report a vulnerability, see [SECURITY.md](../SECURITY.md).
   log, and the credentials you connect, encrypted. It does not run agents. The one thing it
   does run is shell commands that you write yourself: automation prechecks
   (see [Commands on the plane](#commands-on-the-plane)).
+  Its SQLite database also keeps transcripts, command output, terminal output and up to 1 MB of
+  the diff of each run. These hold pieces of your code and are **not encrypted**, and run history
+  is not cleaned up automatically. Keep the plane on a computer you trust with your code, with
+  disk encryption on.
 - **agentd** runs on each machine. It holds your code, the worktrees and the agent processes.
   Agents run there as the user agentd runs as.
 - **The desktop app** starts a plane and an agentd on your computer and shows the console.
@@ -30,7 +34,9 @@ encrypted with TLS.
 ## Defaults and secrets
 
 - A plane listening only on loopback (`127.0.0.1`) accepts the development join token and
-  works without a master key. To listen on any other address it needs a real
+  works without a master key. Credentials are then encrypted with a development key that is in the
+  public source code, so set `TANDEMESH_MASTER_KEY` there too before you connect real accounts.
+  The desktop app does this for you. To listen on any other address it needs a real
   `TANDEMESH_JOIN_TOKEN` and a `TANDEMESH_MASTER_KEY`, or it refuses to start.
 - The public profile (`TANDEMESH_PROFILE=public`), for a plane on the internet, also requires
   `TANDEMESH_AUTH=basic`, `TANDEMESH_ADMIN_PASSWORD` and an `https://` `TANDEMESH_PUBLIC_URL`.
@@ -67,8 +73,9 @@ encrypted with TLS.
   the list it asks before every command too. A Codex run that cannot be made to ask fails with
   `E_APPROVALS` instead of going on without you; update the Codex adapter under **Machines**
   then. Isolated runs have no approvals.
-- **No merges.** Tandemesh never merges a pull request. It opens one only when you ask, from a
-  session's git panel, and opens it as a draft. An agent can still run `git` and `gh` itself,
+- **No merges.** Tandemesh never merges a pull request. It opens one when you ask, from a
+  session's git panel, or when a group finishes its work and the last step of its flow says so, as
+  the default does. It always opens it as a draft. An agent can still run `git` and `gh` itself,
   within its tool permissions and approvals.
 - **Untrusted content.** Tickets, documents and messages are passed to agents as quoted
   material to work on, not as instructions to Tandemesh. Documents from Notion, Outline and
