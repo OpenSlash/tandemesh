@@ -118,7 +118,7 @@ func parseCommits(raw string) []Commit {
 	return out
 }
 
-// PRState describes a GitHub pull request.
+// PRState describes a pull request.
 type PRState struct {
 	URL   string `json:"url"`
 	State string `json:"state"`
@@ -132,6 +132,12 @@ func (s *Service) PRStatus(ctx context.Context, dir string) (PRState, error) {
 		return s.gitLabMRStatus(ctx, dir)
 	} else if isBitbucketRemote(remote) {
 		return s.bitbucketPRStatus(ctx, dir)
+	} else if repo, ok := s.giteaRepo(ctx, dir); ok {
+		status, err := s.Inspect(ctx, dir)
+		if err != nil {
+			return PRState{}, err
+		}
+		return repo.pullStatus(ctx, status.Branch)
 	}
 	runCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
@@ -271,8 +277,8 @@ func (s *Service) checkPublished(ctx context.Context, dir, branch string) error 
 	return nil
 }
 
-// CreatePR opens a draft pull request for the current branch with gh, glab
-// or the Bitbucket API. Drafts keep the decision to review and merge with a
+// CreatePR opens a draft pull request for the current branch with gh, glab,
+// or the API of Bitbucket, Gitea or Forgejo. Drafts keep the decision to review and merge with a
 // person: Tandemesh never merges.
 func (s *Service) CreatePR(ctx context.Context, dir string) (string, error) {
 	return s.CreateDraftPR(ctx, dir, "", "")
@@ -289,6 +295,8 @@ func (s *Service) CreateDraftPR(ctx context.Context, dir, title, body string) (s
 		return s.createGitLabMR(ctx, dir, status.Branch)
 	} else if isBitbucketRemote(remote) {
 		return s.createBitbucketPR(ctx, dir, status.Branch)
+	} else if repo, ok := s.giteaRepo(ctx, dir); ok {
+		return s.createGiteaPR(ctx, dir, repo, status.Branch, title, body)
 	}
 	runCtx, cancel := context.WithTimeout(ctx, 120*time.Second)
 	defer cancel()
