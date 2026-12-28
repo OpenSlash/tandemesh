@@ -68,7 +68,8 @@ function rowsOf(events: RunEvent[]): Row[] {
         if (!s) break
         s.status = String(p.status ?? '')
         const output = String(p.output ?? '').trim()
-        if (output && !output.startsWith('[{"type":"terminal"')) s.output = output
+        // The agent's own JSON, which older daemons recorded, says nothing to a reader.
+        if (output && !/^\[\{"type":"(terminal|diff)"/.test(output)) s.output = output
         break
       }
       case 'run.message': {

@@ -108,6 +108,11 @@ func aggregateEvent(ev domain.Event) *transcriptBlock {
 			return nil
 		}
 		output, _ := p["output"].(string)
+		// Older daemons recorded a tool's terminal or file changes as the
+		// agent's own JSON, cut short. It says nothing to a reader.
+		if strings.HasPrefix(output, `[{"type":"diff"`) || strings.HasPrefix(output, `[{"type":"terminal"`) {
+			output = ""
+		}
 		id, _ := p["toolCallId"].(string)
 		text := status
 		if output != "" {
