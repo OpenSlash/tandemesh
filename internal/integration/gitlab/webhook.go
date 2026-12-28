@@ -70,6 +70,7 @@ type gitlabEvent struct {
 		Author      struct {
 			Name string `json:"name"`
 		} `json:"author"`
+		Labels []gitlabLabel `json:"labels"`
 	} `json:"issue"`
 	Commit struct {
 		ID      string `json:"id"`
@@ -80,11 +81,24 @@ type gitlabEvent struct {
 		IID          int    `json:"iid"`
 		SourceBranch string `json:"source_branch"`
 	} `json:"merge_request"`
-	Labels    []string `json:"labels"`
+	Labels    []gitlabLabel `json:"labels"`
 	Assignees []struct {
 		Name string `json:"name"`
 	} `json:"assignees"`
 	Changes map[string]json.RawMessage `json:"changes"`
+}
+
+// gitlabLabel is a label in an event; the REST API lists plain names instead.
+type gitlabLabel struct {
+	Title string `json:"title"`
+}
+
+func labelTitles(labels []gitlabLabel) []string {
+	titles := make([]string, 0, len(labels))
+	for _, l := range labels {
+		titles = append(titles, l.Title)
+	}
+	return titles
 }
 
 // Parse implements integration.Webhook.
@@ -147,9 +161,10 @@ func (a *Adapter) Parse(body []byte) (integration.Event, error) {
 			}
 		}
 	}
-	labels := p.Labels
-	if labels == nil {
-		labels = []string{}
+	labels := labelTitles(p.Labels)
+	if p.Issue != nil {
+		// A comment carries its issue, and the labels with it.
+		labels = labelTitles(p.Issue.Labels)
 	}
 	assignee := ""
 	if len(p.Assignees) > 0 {
@@ -233,9 +248,7 @@ func parseMergeRequest(body []byte) (integration.Event, error) {
 		Project struct {
 			PathWithNamespace string `json:"path_with_namespace"`
 		} `json:"project"`
-		Labels []struct {
-			Title string `json:"title"`
-		} `json:"labels"`
+		Labels           []gitlabLabel `json:"labels"`
 		ObjectAttributes struct {
 			IID             int    `json:"iid"`
 			Title           string `json:"title"`
@@ -262,13 +275,9 @@ func parseMergeRequest(body []byte) (integration.Event, error) {
 		return integration.Event{}, errors.New("gitlab: missing project")
 	}
 	mr := p.ObjectAttributes
-	labels := make([]string, 0, len(p.Labels))
-	for _, l := range p.Labels {
-		labels = append(labels, l.Title)
-	}
 	pr := integration.PullRequest{
 		Number: mr.IID, URL: mr.URL, Title: mr.Title, Body: mr.Description, Author: p.User.Name,
-		Branch: mr.SourceBranch, Base: mr.TargetBranch, HeadSHA: mr.LastCommit.ID, Draft: mr.Draft, Labels: labels,
+		Branch: mr.SourceBranch, Base: mr.TargetBranch, HeadSHA: mr.LastCommit.ID, Draft: mr.Draft, Labels: labelTitles(p.Labels),
 	}
 	if mr.SourceProjectID == mr.TargetProjectID {
 		pr.HeadRepo = p.Project.PathWithNamespace

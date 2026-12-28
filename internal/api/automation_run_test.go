@@ -90,6 +90,10 @@ func TestEventAutomationClonesTheIssuesOwnRepository(t *testing.T) {
 		name, provider, payload, want string
 	}{
 		{"github", "github", issuePayload, "acme/api"},
+		{"gitlab", "gitlab", `{"object_kind":"issue","project":{"path_with_namespace":"acme/api"},
+			"labels":[{"id":206,"title":"agent:fix"}],"object_attributes":{"iid":7,"title":"flaky test","action":"open","state":"opened",
+			"url":"https://gitlab.example.com/acme/api/-/issues/7","updated_at":"2026-10-30T00:00:00Z"}}`,
+			"https://gitlab.example.com/acme/api.git"},
 		{"gitea", "gitea", `{"action":"opened","repository":{"full_name":"acme/api"},"sender":{"login":"alice"},
 			"issue":{"number":7,"title":"flaky test","state":"open","html_url":"https://git.example.com/acme/api/issues/7",
 			"updated_at":"2026-10-30T00:00:00Z","labels":[{"name":"agent:fix"}]}}`,

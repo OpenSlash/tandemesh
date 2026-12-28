@@ -4,13 +4,14 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 
 	"github.com/OpenSlash/tandemesh/pkg/integration"
 )
 
 func TestWebhookIssue(t *testing.T) {
-	body := []byte(`{"object_kind":"issue","user":{"name":"Alice"},"project":{"path_with_namespace":"acme/api"},"object_attributes":{"iid":7,"title":"Fix","description":"body","state":"opened","url":"https://gitlab.test/acme/api/-/issues/7","updated_at":"2026-01-01T00:00:00Z","action":"open"},"labels":["bug"]}`)
+	body := []byte(`{"object_kind":"issue","user":{"name":"Alice"},"project":{"path_with_namespace":"acme/api"},"object_attributes":{"iid":7,"title":"Fix","description":"body","state":"opened","url":"https://gitlab.test/acme/api/-/issues/7","updated_at":"2026-01-01T00:00:00Z","action":"open"},"labels":[{"id":206,"title":"bug","color":"#ffffff"}]}`)
 	a := &Adapter{Secret: "s3cret"}
 	req, _ := http.NewRequest(http.MethodPost, "/webhook", nil)
 	req.Header.Set("X-Gitlab-Token", "s3cret")
@@ -25,15 +26,15 @@ func TestWebhookIssue(t *testing.T) {
 	if err != nil || skip != "" {
 		t.Fatalf("skip = %s, err = %v", skip, err)
 	}
-	if work.Instance != "acme/api" || work.ID != "7" || snap.Title != "Fix" {
+	if work.Instance != "acme/api" || work.ID != "7" || snap.Title != "Fix" || !slices.Equal(snap.Labels, []string{"bug"}) {
 		t.Fatalf("work = %+v, snap = %+v", work, snap)
 	}
 }
 
 func TestWebhookNote(t *testing.T) {
-	body := []byte(`{"object_kind":"note","user":{"name":"Bob"},"project":{"path_with_namespace":"acme/api"},"object_attributes":{"note":"hi","noteable_type":"Issue","noteable_iid":7,"url":"https://gitlab.test/note/1"},"issue":{"iid":7,"title":"Fix","state":"opened","url":"https://gitlab.test/acme/api/-/issues/7"}}`)
+	body := []byte(`{"object_kind":"note","user":{"name":"Bob"},"project":{"path_with_namespace":"acme/api"},"object_attributes":{"note":"hi","noteable_type":"Issue","noteable_iid":7,"url":"https://gitlab.test/note/1"},"issue":{"iid":7,"title":"Fix","state":"opened","url":"https://gitlab.test/acme/api/-/issues/7","labels":[{"id":25,"title":"bug"}]}}`)
 	ev, err := (&Adapter{}).Parse(body)
-	if err != nil || ev.Kind != "comment" || ev.Text != "hi" {
+	if err != nil || ev.Kind != "comment" || ev.Text != "hi" || !slices.Equal(ev.Labels, []string{"bug"}) {
 		t.Fatalf("event = %+v, err = %v", ev, err)
 	}
 }
