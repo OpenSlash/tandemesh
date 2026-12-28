@@ -7,6 +7,7 @@ import { useTheme } from '../lib/theme'
 import { useConnectivity, useSession } from '../lib/SessionContext'
 import { AttentionPanel } from '../components/Attention'
 import { DevPreview } from '../components/DevPreview'
+import { withPickedNote } from '../lib/devPreview'
 import { KeyboardSpace } from '../components/KeyboardSpace'
 import { PageMenu } from '../components/PageHeaderActions'
 import { usePageHeader } from '../lib/PageHeader'
@@ -289,7 +290,8 @@ export function SessionChat({
         }
       />
       {menuOpen ? <PageMenu header={header} onClose={closeMenu} /> : null}
-      {previewing && id ? <DevPreview source="sessions" id={id} onClose={() => setPreviewing(false)} /> : null}
+      {previewing && id ? <DevPreview source="sessions" id={id} onClose={() => setPreviewing(false)}
+        onPick={(wish, port, element) => { setDraft((current) => withPickedNote(current, wish, port, element)); return true }} /> : null}
       {picking ? (
         <Dialog title={t('live.model')} placement="bottom" flush onClose={() => setPicking(false)}>
           {withChosen(models, model).map((item) => (

@@ -211,6 +211,10 @@ type one, and the page opens inside the app. It stays there rather than in a bro
 built-in Tailscale connection stops when you leave the app. Links to other sites open in your
 browser. See [Preview a dev server](machines.md#preview-a-dev-server) for what an address needs.
 
+To have the agent change something on the page, tap the pointer at the top, tap the element and write what
+should change. The preview closes and the request waits in the message box, or at the cursor of the
+terminal, for you to check and send.
+
 ### Keep the screen on
 
 Choose **Settings → Keep screen on**. The default follows the system timer. You can

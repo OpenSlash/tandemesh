@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import { Linking, Pressable, ScrollView, View } from 'react-native'
-import { ChevronLeft, Globe, RefreshCw } from 'lucide-react-native'
+import { ChevronLeft, Globe, MousePointerClick, RefreshCw, X } from 'lucide-react-native'
 import { WebView } from 'react-native-webview'
 import { TandemeshClient, type LocalPort, type PreviewSource } from '../lib/api'
-import { parsePreviewTarget, previewBase } from '../lib/devPreview'
+import { parsePreviewTarget, previewBase, readPreviewMessage, type PickedElement } from '../lib/devPreview'
 import { userFacingError } from '../lib/errors'
 import { useI18n } from '../lib/i18n'
 import { useSession } from '../lib/SessionContext'
@@ -12,29 +12,44 @@ import { Button } from './ui/button'
 import { Icon } from './ui/icon'
 import { Input } from './ui/input'
 import { Text } from './ui/text'
+import { KeyboardSpace } from './KeyboardSpace'
 import { Modal } from './Modal'
 import { Screen } from './Screen'
 
 type Target = { port: number; path: string }
+
+/** Takes what should change about an element. False when it could not be taken. */
+export type OnPick = (wish: string, port: number, element: PickedElement) => boolean
+
+// How long a page has to answer that it can be picked from.
+const PICK_ANSWER = 2500
 
 /**
  * Shows a dev server that runs on the session's machine. It opens inside the
  * app: the built-in Tailscale node ends when the app goes to the background,
  * so a browser would lose the page.
  */
-export function DevPreview({ source, id, onClose }: { source: PreviewSource; id: string; onClose: () => void }) {
+export function DevPreview({ source, id, onClose, onPick }: {
+  source: PreviewSource
+  id: string
+  onClose: () => void
+  /** Lets the person point at an element and say what to change; the preview closes once it is taken. */
+  onPick?: OnPick
+}) {
   const { host, token } = useSession()
   const { t } = useI18n()
   const [ports, setPorts] = useState<LocalPort[]>()
   const [revision, refresh] = useState(0)
   const [address, setAddress] = useState('')
-  const [shown, setShown] = useState<{ url: string; origin: string }>()
+  const [shown, setShown] = useState<{ url: string; origin: string; port: number }>()
   const [opening, setOpening] = useState(false)
   const [error, setError] = useState('')
   const [others, setOthers] = useState(false)
   // A late answer must not open a page over the list, nor after closing.
   const request = useRef(0)
   useEffect(() => () => { request.current++ }, [])
+  const page = useRef<WebView>(null)
+  const pick = usePick(page)
 
   useEffect(() => {
     let active = true
@@ -58,7 +73,8 @@ export function DevPreview({ source, id, onClose }: { source: PreviewSource; id:
       await prepareTailnet([base])
       if (asked !== request.current) return
       const origin = routed(base)
-      setShown({ url: origin + opened.path, origin })
+      pick.reset()
+      setShown({ url: origin + opened.path, origin, port: target.port })
       setAddress(`localhost:${target.port}${target.path}`)
     } catch (reason) {
       if (asked === request.current) setError(userFacingError(reason, t))
@@ -71,6 +87,7 @@ export function DevPreview({ source, id, onClose }: { source: PreviewSource; id:
     setOpening(false)
     setError('')
     if (shown) {
+      pick.reset()
       setShown(undefined)
       setAddress('')
     } else onClose()
@@ -94,6 +111,12 @@ export function DevPreview({ source, id, onClose }: { source: PreviewSource; id:
           <Input className="flex-1 font-mono text-sm" value={address} onChangeText={setAddress} placeholder="localhost:3000"
             accessibilityLabel={t('preview.address')} autoCapitalize="none" autoCorrect={false} keyboardType="url" returnKeyType="go"
             onSubmitEditing={() => { if (target) void open(target) }} />
+          {shown && onPick ? (
+            <Button variant="ghost" size="icon" className={pick.picking ? 'bg-panel2' : undefined} accessibilityLabel={t('preview.pick')} accessibilityState={{ selected: pick.picking }}
+              onPress={() => (pick.picking ? pick.stop() : pick.start())}>
+              <Icon as={MousePointerClick} size={18} className="text-fg" />
+            </Button>
+          ) : null}
           {shown ? (
             <Button variant="ghost" size="icon" accessibilityLabel={t('directGit.refresh')} disabled={!target || opening} onPress={() => target && void open(target)}>
               <Icon as={RefreshCw} size={18} className="text-fg" />
@@ -104,14 +127,27 @@ export function DevPreview({ source, id, onClose }: { source: PreviewSource; id:
         </View>
         {error ? <Text accessibilityRole="alert" className="px-3.5 pb-2.5 text-err text-sm">{error}</Text> : null}
         {shown ? (
-          <WebView key={shown.url} source={{ uri: shown.url }} style={{ flex: 1 }} originWhitelist={['*']} allowFileAccess={false}
-            setSupportMultipleWindows={false} allowsBackForwardNavigationGestures
-            onShouldStartLoadWithRequest={({ url, isTopFrame }) => {
-              if (isTopFrame === false || url === 'about:blank' || url === shown.origin || url.startsWith(`${shown.origin}/`)) return true
-              // Another site belongs in the browser, not under this address bar.
-              if (/^https?:\/\//i.test(url)) void Linking.openURL(url).catch(() => undefined) // no browser to open it
-              return false
-            }} />
+          <KeyboardSpace className="flex-1">
+            <WebView ref={page} key={shown.url} source={{ uri: shown.url }} style={{ flex: 1 }} originWhitelist={['*']} allowFileAccess={false}
+              onMessage={onPick ? ({ nativeEvent }) => pick.heard(nativeEvent.data) : undefined}
+              setSupportMultipleWindows={false} allowsBackForwardNavigationGestures
+              onShouldStartLoadWithRequest={({ url, isTopFrame }) => {
+                if (isTopFrame === false || url === 'about:blank' || url === shown.origin || url.startsWith(`${shown.origin}/`)) return true
+                // Another site belongs in the browser, not under this address bar.
+                if (/^https?:\/\//i.test(url)) void Linking.openURL(url).catch(() => undefined) // no browser to open it
+                return false
+              }} />
+            {pick.element && onPick ? (
+              <PickForm key={pick.count} element={pick.element} terminal={source === 'terminal-sessions'} onClear={pick.stop}
+                onSend={(wish) => {
+                  const taken = onPick(wish, shown.port, pick.element!)
+                  if (taken) onClose()
+                  return taken
+                }} />
+            ) : pick.picking || pick.silent ? (
+              <Text accessibilityRole="alert" className="px-3.5 py-2.5 border-t border-line text-muted text-sm">{t(pick.picking ? 'preview.pickHint' : 'preview.pickSilent')}</Text>
+            ) : null}
+          </KeyboardSpace>
         ) : (
           <ScrollView keyboardShouldPersistTaps="handled">
             <View className="flex-row items-start pl-3.5 pr-2.5 pb-3 gap-2">
@@ -136,5 +172,68 @@ export function DevPreview({ source, id, onClose }: { source: PreviewSource; id:
         )}
       </Screen>
     </Modal>
+  )
+}
+
+function usePick(page: RefObject<WebView | null>) {
+  const [picking, setPicking] = useState(false)
+  const [element, setElement] = useState<PickedElement>()
+  const [silent, setSilent] = useState(false)
+  const [count, setCount] = useState(0)
+  const wanted = useRef(false)
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  useEffect(() => () => clearTimeout(timer.current ?? 0), [])
+  // The plane put a script into the page that listens for this.
+  const tell = (on: boolean) => page.current?.injectJavaScript(`window.postMessage({tandemesh:'pick',on:${on}},'*');true;`)
+  const want = (on: boolean) => {
+    wanted.current = on
+    setPicking(on)
+    clearTimeout(timer.current ?? 0)
+    if (on) timer.current = setTimeout(() => { want(false); setSilent(true) }, PICK_ANSWER)
+  }
+  const begin = (on: boolean) => {
+    want(on)
+    setElement(undefined)
+    setSilent(false)
+    setCount((n) => n + 1)
+  }
+  const heard = (data: string) => {
+    const message = readPreviewMessage(data)
+    // Only while asked for: a page may send this whenever it likes.
+    if (!message || !wanted.current) return
+    if (message.event === 'ready') tell(true) // the page was loaded anew
+    else if (message.event === 'picking') clearTimeout(timer.current ?? 0)
+    else {
+      want(false)
+      if (message.event === 'picked') setElement(message.element)
+    }
+  }
+  return {
+    picking, element, silent, count, heard,
+    start: () => { begin(true); tell(true) },
+    stop: () => { begin(false); tell(false) },
+    /** For another page, which knows of nothing yet. */
+    reset: () => begin(false),
+  }
+}
+
+function PickForm({ element, terminal, onSend, onClear }: { element: PickedElement; terminal: boolean; onSend: (wish: string) => boolean; onClear: () => void }) {
+  const { t } = useI18n()
+  const [wish, setWish] = useState('')
+  const [refused, setRefused] = useState(false)
+  const send = () => { if (wish.trim()) setRefused(!onSend(wish)) }
+  return (
+    <View className="p-2.5 gap-2 border-t border-line">
+      <View className="flex-row items-center gap-2 pl-1">
+        <Text className="font-mono text-muted text-xs">{element.tag}</Text>
+        <Text numberOfLines={1} className="flex-1 text-fg text-sm">{element.text || element.label}</Text>
+        <Button variant="ghost" size="icon" accessibilityLabel={t('preview.pickClear')} onPress={onClear}><Icon as={X} size={18} className="text-fg" /></Button>
+      </View>
+      <View className="flex-row items-center gap-2">
+        <Input className="flex-1" value={wish} onChangeText={setWish} placeholder={t('preview.pickWish')} accessibilityLabel={t('preview.pickWish')} returnKeyType="done" onSubmitEditing={send} />
+        <Button variant="primary" size="sm" disabled={!wish.trim()} onPress={send}><Text>{t(terminal ? 'preview.pickToTerminal' : 'preview.pickToChat')}</Text></Button>
+      </View>
+      {refused ? <Text accessibilityRole="alert" className="px-1 text-err text-xs">{t('preview.pickNoControl')}</Text> : null}
+    </View>
   )
 }

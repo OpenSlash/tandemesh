@@ -14,6 +14,7 @@ import { useSession } from '../lib/SessionContext'
 import { TandemeshClient, type Conversation, type NativeProcess } from '../lib/api'
 import { completionRequest, completionValues } from '../lib/direct'
 import { DevPreview } from './DevPreview'
+import { withPickedNote } from '../lib/devPreview'
 import { DirectChanges } from './DirectChanges'
 import { Button } from './ui/button'
 import { Text } from './ui/text'
@@ -822,7 +823,8 @@ export function LiveSessionPanel({
       {menuOpen ? <PageMenu header={header} onClose={closeMenu} /> : null}
       </KeyboardSpace>
 
-      {previewOpen && conversationId && <DevPreview key={`preview-${conversationId}`} source="conversations" id={conversationId} onClose={() => setPreviewOpen(false)} />}
+      {previewOpen && conversationId && <DevPreview key={`preview-${conversationId}`} source="conversations" id={conversationId} onClose={() => setPreviewOpen(false)}
+        onPick={(wish, port, element) => { setInput((current) => withPickedNote(current, wish, port, element)); return true }} />}
       {changesOpen && conversationId && <DirectChanges key={conversationId} source="conversations" id={conversationId} onClose={() => setChangesOpen(false)} />}
       {detailOpen ? (
         <Dialog title={t('live.details')} placement="bottom" onClose={() => setDetailOpen(false)}>
