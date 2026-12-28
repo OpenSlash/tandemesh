@@ -1,11 +1,11 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { ArrowLeft, ExternalLink, Globe, Loader2, RefreshCw, Smartphone, X } from 'lucide-react'
+import { ArrowLeft, ExternalLink, Globe, Loader2, MousePointerClick, RefreshCw, Smartphone, X } from 'lucide-react'
 import { api, type LocalPort, type PreviewSource } from '../lib/api'
 import { desktopApi } from '../lib/desktop'
 import { errorMessage } from '../lib/errors'
 import { useI18n } from '../lib/i18n'
-import { parsePreviewTarget, previewHost } from '../lib/preview'
+import { parsePreviewTarget, pickedName, previewHost, readPreviewMessage, type PickedElement } from '../lib/preview'
 import { cn } from '../lib/utils'
 import { isDesktopRuntime } from './app-topbar'
 import { Button } from './ui/button'
@@ -13,11 +13,22 @@ import { Input } from './ui/input'
 
 type Target = { port: number; path: string }
 
+/** Takes what should change about an element. False when it could not be taken. */
+export type OnPick = (wish: string, port: number, element: PickedElement) => boolean
+
 /**
  * Shows a dev server that runs on the session's machine: pick one of the
  * ports programs listen on there, and it opens here through the plane.
  */
-export function PreviewPanel({ source, id, onHide }: { source: PreviewSource; id: string; onHide?: () => void }) {
+export function PreviewPanel({ source, id, onHide, onPick, pickTarget = 'chat' }: {
+  source: PreviewSource
+  id: string
+  onHide?: () => void
+  /** Lets the person point at an element and say what to change. */
+  onPick?: OnPick
+  /** Where that goes, to name it. */
+  pickTarget?: 'chat' | 'terminal'
+}) {
   const { t } = useI18n()
   const [typed, setTyped] = useState('')
   const [shown, setShown] = useState<Target & { url: string }>()
@@ -64,6 +75,8 @@ export function PreviewPanel({ source, id, onHide }: { source: PreviewSource; id
   })
   const openOutside = useMutation({ mutationFn: outside })
   const failure = show.error ?? openOutside.error
+  const frame = useRef<HTMLIFrameElement>(null)
+  const pick = usePick(frame, shown?.url)
   const target = parsePreviewTarget(typed)
   const next = parsePreviewTarget(address)
 
@@ -78,6 +91,11 @@ export function PreviewPanel({ source, id, onHide }: { source: PreviewSource; id
           <Button size="sm" variant="ghost" type="submit" disabled={!next || show.isPending} title={t('files.refresh')} aria-label={t('files.refresh')}>
             <RefreshCw className={cn('h-3.5 w-3.5', show.isPending && 'animate-spin')} />
           </Button>
+          {onPick && (
+            <Button size="sm" variant="ghost" type="button" aria-pressed={pick.picking} className={pick.picking ? 'bg-panel2 text-fg' : undefined} title={t('preview.pick')} aria-label={t('preview.pick')} onClick={() => (pick.picking ? pick.clear() : pick.start())}>
+              <MousePointerClick className="h-3.5 w-3.5" />
+            </Button>
+          )}
           <Button size="sm" variant="ghost" type="button" aria-pressed={phone} className={phone ? 'bg-panel2 text-fg' : undefined} title={t('preview.phone')} aria-label={t('preview.phone')} onClick={() => setPhone(!phone)}>
             <Smartphone className="h-3.5 w-3.5" />
           </Button>
@@ -93,10 +111,11 @@ export function PreviewPanel({ source, id, onHide }: { source: PreviewSource; id
         {failure && <p role="alert" className="border-b border-line px-3 py-2 text-sm text-err">{errorMessage(failure)}</p>}
         <div className="flex min-h-0 flex-1 justify-center bg-panel2">
           {/* The page may do what a page does, but not navigate the panel away. */}
-          <iframe key={shown.url} src={shown.url} title={t('preview.title')} referrerPolicy="no-referrer"
+          <iframe ref={frame} key={shown.url} src={shown.url} title={t('preview.title')} referrerPolicy="no-referrer"
             sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads"
             className={cn('h-full border-0 bg-white', phone ? 'w-[390px] max-w-full' : 'w-full')} />
         </div>
+        {onPick && <PickBar key={pick.count} pick={pick} target={pickTarget} onSend={(wish, element) => onPick(wish, shown.port, element)} />}
       </div>
     )
   }
@@ -139,6 +158,113 @@ export function PreviewPanel({ source, id, onHide }: { source: PreviewSource; id
         )}
       </div>
     </div>
+  )
+}
+
+// How long a page has to answer that it can be picked from.
+const PICK_ANSWER = 2000
+
+function usePick(frame: RefObject<HTMLIFrameElement | null>, url?: string) {
+  const [picking, setPicking] = useState(false)
+  const [element, setElement] = useState<PickedElement>()
+  const [silent, setSilent] = useState(false)
+  const [count, setCount] = useState(0)
+  const wanted = useRef(false)
+  const timer = useRef(0)
+  const origin = url && new URL(url).origin
+  const tell = (on: boolean) => {
+    if (origin) frame.current?.contentWindow?.postMessage({ tandemesh: 'pick', on }, origin)
+  }
+  const want = (on: boolean) => {
+    wanted.current = on
+    setPicking(on)
+    window.clearTimeout(timer.current)
+    if (on) timer.current = window.setTimeout(() => {
+      tell(false) // it may still start late, and take the next click
+      want(false)
+      setSilent(true)
+    }, PICK_ANSWER)
+  }
+  const reset = (on: boolean) => {
+    want(on)
+    setElement(undefined)
+    setSilent(false)
+    setCount((n) => n + 1)
+  }
+  useEffect(() => {
+    reset(false)
+    const listen = (event: MessageEvent) => {
+      if (event.source !== frame.current?.contentWindow || event.origin !== origin) return
+      const message = readPreviewMessage(event.data)
+      if (!message) return
+      if (message.event === 'ready') {
+        if (wanted.current) tell(true) // the page was loaded anew
+      } else if (message.event === 'picking') window.clearTimeout(timer.current)
+      else if (wanted.current) {
+        // Only while asked for: a page may send this whenever it likes.
+        want(false)
+        if (message.event === 'picked') setElement(message.element)
+      }
+    }
+    window.addEventListener('message', listen)
+    return () => {
+      window.removeEventListener('message', listen)
+      window.clearTimeout(timer.current)
+    }
+    // One listener per page shown; what it calls only touches refs and state.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [origin, url])
+  const clear = () => { reset(false); tell(false) }
+  // The page hears Esc itself once it has the keyboard; until then this does.
+  useEffect(() => {
+    if (!picking) return
+    const stop = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      event.stopPropagation()
+      clear()
+    }
+    window.addEventListener('keydown', stop, true)
+    return () => window.removeEventListener('keydown', stop, true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [picking, origin])
+  return { picking, element, silent, count, start: () => { reset(true); tell(true) }, clear }
+}
+
+/** Under the page: what to do now, or the element and what to change about it. */
+function PickBar({ pick, target, onSend }: { pick: ReturnType<typeof usePick>; target: 'chat' | 'terminal'; onSend: (wish: string, element: PickedElement) => boolean }) {
+  const { t } = useI18n()
+  const [wish, setWish] = useState('')
+  const [sent, setSent] = useState<boolean>()
+  const { element } = pick
+  if (!element) {
+    if (!pick.picking && !pick.silent) return null
+    return <p role="status" className="shrink-0 border-t border-line px-3 py-2 text-sm text-muted">{t(pick.picking ? 'preview.pickHint' : 'preview.pickSilent')}</p>
+  }
+  const { tag, words } = pickedName(element)
+  return (
+    <form className="shrink-0 space-y-2 border-t border-line px-3 py-2" onSubmit={(event) => {
+      event.preventDefault()
+      if (!wish.trim()) return
+      const taken = onSend(wish, element)
+      setSent(taken)
+      if (taken) setWish('')
+    }}>
+      <div className="flex items-center gap-2 text-sm">
+        <span className="shrink-0 font-mono text-xs text-muted">{tag}</span>
+        <span className="min-w-0 flex-1 truncate">{words}</span>
+        <Button size="icon-xs" variant="ghost" type="button" title={t('preview.pickClear')} aria-label={t('preview.pickClear')} onClick={pick.clear}><X className="h-3 w-3" /></Button>
+      </div>
+      <div className="flex gap-2">
+        <Input autoFocus className="h-8 min-w-0 flex-1" value={wish} placeholder={t('preview.pickWish')} aria-label={t('preview.pickWish')} onChange={(event) => { setWish(event.target.value); setSent(undefined) }} />
+        <Button size="sm" type="submit" variant="primary" className="h-8" disabled={!wish.trim()}>{t(target === 'chat' ? 'preview.pickToChat' : 'preview.pickToTerminal')}</Button>
+      </div>
+      {sent !== undefined && (
+        <p role="status" className={cn('text-xs', sent ? 'text-muted' : 'text-err')}>
+          {t(!sent ? 'preview.pickNoControl' : target === 'chat' ? 'preview.pickedChat' : 'preview.pickedTerminal')}
+        </p>
+      )}
+    </form>
   )
 }
 

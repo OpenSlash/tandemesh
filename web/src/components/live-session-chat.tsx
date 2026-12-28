@@ -2,7 +2,7 @@ import { labels, useDirectQueue } from '../lib/useDirectQueue'
 import { acpLabel, acpName, isMode, acpSelection, readACPSettings, type ACPSetting } from '../lib/acpSettings'
 import { acpIcon } from './acp-icon'
 import { mergeActivity } from '../lib/directActivity'
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useImperativeHandle, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { FileText, Paperclip, PlugZap, SquareSlash, WifiOff, X } from 'lucide-react'
 import { useI18n } from '../lib/i18n'
 import { cn } from '../lib/utils'
@@ -180,6 +180,7 @@ export function LiveSessionChat({
   headerActions,
   onTurnEnd,
   isolated = false,
+  addText,
 }: {
   /** Keeps unsent text under this key while another conversation is shown. */
   draftKey?: string
@@ -203,6 +204,8 @@ export function LiveSessionChat({
   onTurnEnd?: () => void
   /** The sandbox sets what the agent may do, so its own modes are not offered. */
   isolated?: boolean
+  /** Set to what adds text to the unsent message. */
+  addText?: RefObject<((text: string) => void) | null>
 }) {
   const { t } = useI18n()
   const [connected, setConnected] = useState(false)
@@ -215,6 +218,11 @@ export function LiveSessionChat({
     if (input) drafts.set(draftKey, input)
     else drafts.delete(draftKey)
   }, [draftKey, input])
+  useImperativeHandle(addText, () => (text: string) => {
+    closeCompletion()
+    setInput((current) => (current.trim() ? `${current.trimEnd()}\n\n${text}` : text))
+    inputRef.current?.focus()
+  }, [])
   const nextID = useRef(1)
   const [messages, setMessages] = useState<ChatMessage[]>(() => fromStored(initialMessages, () => nextID.current++))
   const [requests, setRequests] = useState<{ requestId: string; summary: string }[]>([])

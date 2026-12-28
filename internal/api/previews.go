@@ -431,6 +431,10 @@ func (p *preview) handler() http.Handler {
 			previewPage(w, http.StatusForbidden, "Open this preview from Tandemesh.")
 			return
 		}
+		if r.URL.Path == previewPickPath {
+			servePreviewPick(w)
+			return
+		}
 		p.mu.Lock()
 		p.active++
 		p.mu.Unlock()
@@ -467,6 +471,7 @@ func (p *preview) proxy() http.Handler {
 			DisableCompression:  true,
 		},
 		Rewrite: func(pr *httputil.ProxyRequest) {
+			pr.Out = pr.Out.WithContext(context.WithValue(pr.Out.Context(), previewHostKey{}, pr.In.Host))
 			out := pr.Out
 			// Dev servers answer only to the name they were started for, and
 			// take sockets only from their own pages.
@@ -477,6 +482,11 @@ func (p *preview) proxy() http.Handler {
 				}
 			}
 			out.URL.Scheme, out.URL.Host, out.Host = "http", local, local
+			// The script that picks elements is added to pages, which must
+			// be readable for that.
+			if strings.Contains(out.Header.Get("Accept"), "text/html") {
+				out.Header.Del("Accept-Encoding")
+			}
 			cookies := out.Cookies()
 			out.Header.Del("Cookie")
 			for _, c := range cookies {
@@ -506,6 +516,7 @@ func (p *preview) proxy() http.Handler {
 					h.Add("Content-Security-Policy", policy)
 				}
 			}
+			addPickScript(resp)
 			return nil
 		},
 		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, err error) {

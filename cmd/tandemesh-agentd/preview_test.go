@@ -102,6 +102,8 @@ func TestPreviewCarriesADevServer(t *testing.T) {
 			w.Header().Add("Set-Cookie", "tandemesh_local_token=forged; Path=/")
 			w.Header().Add("Set-Cookie", "mine=2; Path=/")
 			_, _ = io.WriteString(w, "hello from dev")
+		case "/page":
+			_, _ = io.WriteString(w, "<!doctype html><base href=\"https://cdn.example/\"><p>hi")
 		case "/moved":
 			http.Redirect(w, r, "http://"+r.Host+"/app?x=1", http.StatusFound)
 		case "/big":
@@ -132,8 +134,28 @@ func TestPreviewCarriesADevServer(t *testing.T) {
 		t.Fatalf("framing is refused: %v", resp.Header)
 	}
 
-	// More at once than connections wait, and larger than a socket frame.
 	base := "http://" + resp.Request.URL.Host
+	page, err := client.Get(base + "/page")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer page.Body.Close()
+	body, _ = io.ReadAll(page.Body)
+	_, script, _ := strings.Cut(string(body), ` src="`)
+	script, _, _ = strings.Cut(script, `"`)
+	if !strings.HasPrefix(script, "//"+resp.Request.URL.Host+"/") {
+		t.Fatalf("the page came as %q", body)
+	}
+	pick, err := client.Get("http:" + script)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pick.Body.Close()
+	if pick.StatusCode != http.StatusOK {
+		t.Fatalf("the script to pick elements: %d", pick.StatusCode)
+	}
+
+	// More at once than connections wait, and larger than a socket frame.
 	sizes := make(chan int, 20)
 	for range cap(sizes) {
 		go func() {

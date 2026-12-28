@@ -174,6 +174,7 @@ Design: ADR 0003 (private notes). Ships in the order attention, CLI, resume, sec
 | 37 | a failed run says what went wrong and what to do; only failures that pass by themselves are tried again | ✅ | `internal/agent/acp.go` (`turnErrorSigns`), `TestTurnErrorCode`, `TestFailuresThatAreNotTriedAgain`, `web/tests/failure.test.mjs` | agents report model failures as text only; new wordings fall back to "stopped with an error" |
 | 38 | preview of a dev server on the machine, inside the control panel | 🟡 | `internal/api/previews.go`, `cmd/tandemesh-agentd/preview.go`, `internal/ports`, `TestPreviewCarriesADevServer`, `TestPreviewPagesMayNotUseThePlane` | phones not tried on a device. Not behind a reverse proxy, Funnel or the desktop's own Tailscale node; port discovery on Windows not tried on a real machine |
 | 36 | Collapsible terminal list on foldables and tablets | 🟡 | `apps/mobile/__tests__/terminalSidebar.test.tsx`, `docs/mobile.md` | physical fold and unfold pending |
+| 47 | point at an element in a preview and have the agent change it | 🟡 | `internal/api/preview_pick.go`, `preview_pick.js`, `TestPreviewPagesGetThePickScript`, `TestPagePolicyAllowsThePickScript`, `web/tests/preview.test.mjs`; React and Vue pages tried in a browser, with Codex | the mobile app |
 
 ## M5 — reach without setup (embedded Tailscale)
 
