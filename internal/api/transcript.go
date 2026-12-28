@@ -11,7 +11,7 @@ import (
 )
 
 type transcriptBlock struct {
-	Kind string `json:"kind"` // message|thought|tool|result|plan|status
+	Kind string `json:"kind"` // message|message.chunk|thought|tool|result|plan|status
 	Text string `json:"text"`
 	// ToolCallID pairs a tool with its result.
 	ToolCallID string `json:"toolCallId,omitempty"`
@@ -62,11 +62,7 @@ func (s *Server) writeRunTranscript(w http.ResponseWriter, r *http.Request, run 
 		}
 		if len(blocks) > 0 {
 			last := &blocks[len(blocks)-1]
-			if block.Kind == "message" && last.Kind == "message" {
-				last.Text += block.Text
-				continue
-			}
-			if block.Kind == "thought" && last.Kind == "thought" {
+			if block.Kind == last.Kind && (block.Kind == "message" || block.Kind == "message.chunk" || block.Kind == "thought") {
 				last.Text += block.Text
 				continue
 			}
