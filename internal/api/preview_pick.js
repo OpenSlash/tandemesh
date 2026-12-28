@@ -22,22 +22,50 @@
   let swallowUntil = 0
   let box = null
 
+  let target = null // what the box is around
+  let place = { x: 0, y: 0, width: 0, height: 0 }
+  let revealUntil = 0
+
   const outline = (el) => {
-    if (!el || !el.isConnected) {
+    target = el ?? null
+    if (!target) box?.remove()
+    else fit()
+  }
+  // Within the page rather than over it, so that both scroll as one. Where the
+  // page's own place is not known, the box tells how far off it is.
+  const fit = () => {
+    if (!target.isConnected) {
       box?.remove()
       return
     }
     if (!box) {
       box = document.createElement('div')
       Object.assign(box.style, {
-        position: 'fixed', zIndex: '2147483647', pointerEvents: 'none', boxSizing: 'border-box', margin: '0',
-        border: '2px solid #000', boxShadow: '0 0 0 2px #fff', background: 'rgba(0,0,0,.08)', borderRadius: '2px',
+        position: 'absolute', left: '0', top: '0', zIndex: '2147483647', pointerEvents: 'none', boxSizing: 'border-box', margin: '0',
+        border: '2px solid #000', boxShadow: '0 0 0 2px #fff', background: 'rgba(0,0,0,.08)', borderRadius: '2px', transition: 'none',
       })
     }
-    const rect = el.getBoundingClientRect()
-    Object.assign(box.style, { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px` })
     if (!box.isConnected) document.documentElement.append(box)
+    let rect = target.getBoundingClientRect()
+    if (target === chosen && performance.now() < revealUntil && rect.height < innerHeight && (rect.top < 0 || rect.bottom > innerHeight)) {
+      target.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
+      rect = target.getBoundingClientRect()
+    }
+    const at = box.getBoundingClientRect()
+    const next = { x: place.x + rect.left - at.left, y: place.y + rect.top - at.top, width: rect.width, height: rect.height }
+    if (['x', 'y', 'width', 'height'].every((key) => Math.abs(next[key] - place[key]) < 0.5)) return
+    place = next
+    Object.assign(box.style, { transform: `translate(${next.x}px, ${next.y}px)`, width: `${next.width}px`, height: `${next.height}px` })
   }
+  // A page goes on moving after it was resized: transitions, late layout,
+  // code loaded anew. No event tells of all that.
+  let frame = 0
+  const follow = () => {
+    if (target) fit()
+    frame = requestAnimationFrame(follow)
+  }
+  // A keyboard, or the form for the request, covers part of the page.
+  const onResize = () => { revealUntil = performance.now() + 1000 }
 
   const elementOf = (event) => event.composedPath().find((node) => node instanceof Element)
   const clip = (text, max) => String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, max)
@@ -164,28 +192,26 @@
     clear()
     tell({ event: 'cancelled' })
   }
-  const follow = () => {
-    if (chosen) outline(chosen)
-    else if (picking) box?.remove()
-  }
 
   // Only while in use, so that a page nobody points at is left alone.
   const listeners = [
     ['pointermove', onMove], ['pointerdown', onDown], ['pointerup', onUp], ['pointercancel', onCancel],
     ['mousedown', swallow], ['mouseup', swallow], ['click', swallow], ['auxclick', swallow], ['dblclick', swallow],
-    ['keydown', onKey], ['scroll', follow], ['resize', follow],
+    ['keydown', onKey], ['resize', onResize],
   ]
   let listening = false
   const listen = (on) => {
     if (on === listening) return
     listening = on
     for (const [name, handler] of listeners) window[on ? 'addEventListener' : 'removeEventListener'](name, handler, true)
+    if (on) follow()
+    else cancelAnimationFrame(frame)
   }
   const clear = () => {
     picking = false
     chosen = null
     down = null
-    box?.remove()
+    outline(null)
     listen(false)
   }
 
