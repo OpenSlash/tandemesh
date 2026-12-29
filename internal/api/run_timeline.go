@@ -201,27 +201,40 @@ func timelineRows(events []domain.Event) []timelineRow {
 	return rows
 }
 
-// mergeChunks joins the streamed pieces of one message.
+// mergeChunks joins the streamed pieces of one message. A long reply comes in
+// thousands of pieces, so each message is built once rather than piece by piece.
 func mergeChunks(events []domain.Event) []domain.Event {
 	out := make([]domain.Event, 0, len(events))
-	for _, ev := range events {
-		if n := len(out); n > 0 && ev.Type == "agent.message" && out[n-1].Type == "agent.message" {
-			last := out[n-1]
-			if flag(last.Payload, "chunk") && flag(ev.Payload, "chunk") &&
-				str(last.Payload, "messageId") == str(ev.Payload, "messageId") && str(last.Payload, "role") == str(ev.Payload, "role") {
-				payload := make(map[string]any, len(last.Payload))
-				for k, v := range last.Payload {
-					payload[k] = v
-				}
-				payload["text"] = str(last.Payload, "text") + str(ev.Payload, "text")
-				last.Payload = payload
-				out[n-1] = last
-				continue
+	for i := 0; i < len(events); {
+		ev := events[i]
+		j := i + 1
+		if ev.Type == "agent.message" && flag(ev.Payload, "chunk") {
+			for j < len(events) && sameMessage(ev, events[j]) {
+				j++
 			}
 		}
+		if j > i+1 {
+			var text strings.Builder
+			for _, piece := range events[i:j] {
+				text.WriteString(str(piece.Payload, "text"))
+			}
+			payload := make(map[string]any, len(ev.Payload))
+			for k, v := range ev.Payload {
+				payload[k] = v
+			}
+			payload["text"] = text.String()
+			ev.Payload = payload
+		}
 		out = append(out, ev)
+		i = j
 	}
 	return out
+}
+
+// sameMessage tells whether next is a further piece of the message first began.
+func sameMessage(first, next domain.Event) bool {
+	return next.Type == "agent.message" && flag(next.Payload, "chunk") &&
+		str(first.Payload, "messageId") == str(next.Payload, "messageId") && str(first.Payload, "role") == str(next.Payload, "role")
 }
 
 func planOf(raw any) []timelinePlan {
