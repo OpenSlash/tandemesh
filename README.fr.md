@@ -54,18 +54,19 @@ comment le travail a été exécuté : exécutions, événements, approbations
 cloud Tandemesh : les agents travaillent dans vos dépôts, sur des machines que vous contrôlez, et n’envoient le code
 qu’à leur propre fournisseur de modèle et aux services que vous connectez.
 
-## Le nom
+## Tourne sur les ordinateurs que vous avez déjà
 
-**Tandemesh = tandem + mesh**, deux mots qui partagent le *m* du milieu.
+Connectez n’importe quel ordinateur macOS, Linux ou Windows avec une seule commande, puis envoyez-lui du travail depuis
+l’application de bureau, le panneau web ou votre téléphone. Claude Code, Codex et d’autres agents s’y exécutent, avec les
+outils et les connexions de cet ordinateur. Voir [Machines](docs/machines.md).
 
-- **Tandem** : reliés l’un derrière l’autre, et travaillant ensemble. Humains et agents sont réunis sur la même
-  tâche : l’un planifie, d’autres exécutent, un autre relit, et un humain décide.
-- **Mesh**, « maillage » en anglais : des nœuds reliés entre eux, où le travail est réparti au lieu d’être concentré en un
-  seul endroit. Votre portable, votre poste de travail et votre machine de build en sont les nœuds ; les agents tournent
-  sur chacun d’eux, au plus près de votre code.
-
-Ensemble : un **réseau collaboratif**, un maillage de machines et d’agents qui travaille comme une seule équipe. Le mesh les
-relie ; le tandem les fait travailler ensemble.
+| | |
+|---|---|
+| **Vos ordinateurs** | macOS, Linux et Windows, un seul ou plusieurs |
+| **Agents** | Claude Code, Codex, Gemini CLI et d’autres compatibles ACP |
+| **Le travail part** | d’une issue, d’un label, d’un commentaire, ou d’un lancement manuel |
+| **Suivi** | sur ordinateur, sur le web ou sur téléphone |
+| **Résultats** | un commentaire sur l’issue, et une pull request en brouillon pour un groupe |
 
 ## Ce que vous pouvez faire
 
@@ -228,6 +229,19 @@ Tandemesh 0.1 s’adresse à une personne qui fait tourner des agents sur une ou
 
 Par conception, Tandemesh n’inclut **pas** de comptes ni de gestion de sièges, de passerelle de modèles ni de facturation,
 ni de fusion automatique.
+
+## Le nom
+
+**Tandemesh = tandem + mesh**, deux mots qui partagent le *m* du milieu.
+
+- **Tandem** : reliés l’un derrière l’autre, et travaillant ensemble. Humains et agents sont réunis sur la même
+  tâche : l’un planifie, d’autres exécutent, un autre relit, et un humain décide.
+- **Mesh**, « maillage » en anglais : des nœuds reliés entre eux, où le travail est réparti au lieu d’être concentré en un
+  seul endroit. Votre portable, votre poste de travail et votre machine de build en sont les nœuds ; les agents tournent
+  sur chacun d’eux, au plus près de votre code.
+
+Ensemble : un **réseau collaboratif**, un maillage de machines et d’agents qui travaille comme une seule équipe. Le mesh les
+relie ; le tandem les fait travailler ensemble.
 
 ## Contribuer
 

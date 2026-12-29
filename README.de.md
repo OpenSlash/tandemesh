@@ -53,17 +53,19 @@ wie Arbeit ausgeführt wurde: Ausführungen, Ereignisse, Freigaben und Artefakte
 Tandemesh-Cloud: Agents arbeiten in deinen Repositorys, auf Maschinen, die du kontrollierst, und senden Code nur an
 ihren eigenen Modellanbieter und an die Dienste, die du verbindest.
 
-## Der Name
+## Läuft auf den Computern, die du schon hast
 
-**Tandemesh = Tandem + Mesh**, zwei Wörter, die sich das *m* in der Mitte teilen.
+Verbinde jeden macOS-, Linux- oder Windows-Computer mit einem Befehl und schick ihm Arbeit aus der Desktop-App, dem
+Web-Panel oder vom Handy. Claude Code, Codex und andere Agents laufen dort, mit den Werkzeugen und Anmeldungen dieses
+Computers. Siehe [Maschinen](docs/machines.md).
 
-- **Tandem**: hintereinander verbunden und gemeinsam am Werk. Menschen und Agents arbeiten an derselben
-  Aufgabe: einer plant, andere arbeiten, ein weiterer prüft, und ein Mensch entscheidet.
-- **Mesh**: ein Netz verbundener Knoten, in dem sich die Arbeit verteilt, statt an einem Ort zu liegen. Dein Laptop, deine
-  Workstation und deine Build-Maschine sind die Knoten; Agents laufen auf jedem davon, direkt neben deinem Code.
-
-Zusammen: ein **Netzwerk für Zusammenarbeit**, ein Mesh aus Maschinen und Agents, das als ein Team arbeitet. Das Mesh
-verbindet sie; das Tandem lässt sie zusammenarbeiten.
+| | |
+|---|---|
+| **Deine Computer** | macOS, Linux und Windows, einer oder mehrere |
+| **Agents** | Claude Code, Codex, Gemini CLI und andere, die ACP sprechen |
+| **Arbeit beginnt mit** | einem Issue, einem Label, einem Kommentar oder von Hand |
+| **Verfolgen** | am Desktop, im Web oder auf dem Handy |
+| **Ergebnisse** | ein Kommentar am Issue und von einer Gruppe ein Draft-PR |
 
 ## Was du damit machen kannst
 
@@ -224,6 +226,18 @@ im Team ist noch nicht so weit, und die API kann sich vor 1.0 ändern. Siehe die
 
 Bewusst enthält Tandemesh **keine** Konten oder Sitzplatzverwaltung, kein Modell-Gateway oder Abrechnung und kein
 automatisches Mergen.
+
+## Der Name
+
+**Tandemesh = Tandem + Mesh**, zwei Wörter, die sich das *m* in der Mitte teilen.
+
+- **Tandem**: hintereinander verbunden und gemeinsam am Werk. Menschen und Agents arbeiten an derselben
+  Aufgabe: einer plant, andere arbeiten, ein weiterer prüft, und ein Mensch entscheidet.
+- **Mesh**: ein Netz verbundener Knoten, in dem sich die Arbeit verteilt, statt an einem Ort zu liegen. Dein Laptop, deine
+  Workstation und deine Build-Maschine sind die Knoten; Agents laufen auf jedem davon, direkt neben deinem Code.
+
+Zusammen: ein **Netzwerk für Zusammenarbeit**, ein Mesh aus Maschinen und Agents, das als ein Team arbeitet. Das Mesh
+verbindet sie; das Tandem lässt sie zusammenarbeiten.
 
 ## Mitmachen
 
