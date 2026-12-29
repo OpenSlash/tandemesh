@@ -392,6 +392,7 @@ func (s *Server) Router() http.Handler {
 		r.Get("/search", s.search)
 		r.Get("/runs/{id}/events", s.streamEvents)
 		r.Get("/runs/{id}/transcript", s.runTranscript)
+		r.Get("/runs/{id}/timeline", s.runTimeline)
 		r.Get("/runs/{id}/diff", s.runDiff)
 
 		r.Get("/machines", s.listMachines)
