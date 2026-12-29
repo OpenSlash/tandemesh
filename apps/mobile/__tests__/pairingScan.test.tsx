@@ -45,7 +45,7 @@ test('Android pairs with the code its own scanner read', async () => {
   scan.mockResolvedValue('tandemesh://pair?host=http://192.168.1.10:8080&code=ABCD-EFGH')
   await open()
   expect(scan).toHaveBeenCalledWith('pair.scanTitle')
-  expect(exchangePairing).toHaveBeenCalledWith('http://192.168.1.10:8080', expect.any(String), 'Phone', 'android')
+  expect(exchangePairing).toHaveBeenCalledWith('http://192.168.1.10:8080', expect.any(String), 'Phone', 'android', false)
   expect(onPaired).toHaveBeenCalled()
 })
 

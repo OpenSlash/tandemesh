@@ -83,7 +83,7 @@ export function PairingProvider({ initialHost, initialCode, onPaired, children }
       for (const candidate of candidates) {
         let token: string
         try {
-          token = (await exchangePairing(candidate.url, codeValue, name, Platform.OS)).token
+          token = (await exchangePairing(candidate.url, codeValue, name, Platform.OS, candidates.length > 1)).token
         } catch (nextError) {
           lastError = nextError
           continue
