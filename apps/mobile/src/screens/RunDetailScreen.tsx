@@ -238,7 +238,7 @@ export function RunDetailScreen() {
         {run.prompt ? (
           <>
             <Text className="mt-[26px] mb-2 text-fg text-lg font-semibold">{t('run.prompt')}</Text>
-            <Text selectable className="text-fg-soft text-sm leading-[18px]">{run.prompt}</Text>
+            <Markdown text={run.prompt} />
           </>
         ) : null}
 
