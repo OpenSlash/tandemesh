@@ -41,7 +41,7 @@ func TestAlertsInPicksWhatToTell(t *testing.T) {
 			{ID: "c4", Kind: "conversation", State: "failed", UpdatedAt: alertNow},
 			{ID: "term", Kind: "terminal", State: "completed", UpdatedAt: alertNow},
 		},
-		Notices: []planeNotice{{ID: "n1", Type: "run.succeeded", Link: "/tasks/t1"}, {ID: "n2", Type: "terminal.error"}},
+		Notices: []planeNotice{{ID: "n1", Type: "run.succeeded", Link: "/tasks/t1"}, {ID: "n2", Type: "terminal.error"}, {ID: "n3", Type: "run.handed_back", Link: "/tasks/t2"}},
 	})
 	var lines []string
 	for _, a := range got {
@@ -134,6 +134,24 @@ func TestTrackerTellsOneResultOnce(t *testing.T) {
 	}
 	next := alert{key: "review 2", about: "/tasks/t1"}
 	if show, _ := tr.update([]alert{review, notice, next}, false, allOn, alertNow.Add(time.Hour/2)); !slices.Equal(keysOf(show), []string{"review 2"}) {
+		t.Fatalf("got %v", keysOf(show))
+	}
+}
+
+// A task handed back right after a review of the same task is still told:
+// it waits on the person.
+func TestTrackerTellsAHandBackAfterAReview(t *testing.T) {
+	var tr alertTracker
+	tr.update(nil, false, allOn, alertNow)
+	review := alertsIn(planeNews{Items: []attentionItem{{Reason: "review", Ref: "r1", TaskID: "t1"}}})
+	if show, _ := tr.update(review, false, allOn, alertNow); len(show) != 1 {
+		t.Fatalf("got %v", keysOf(show))
+	}
+	handedBack := alertsIn(planeNews{
+		Items:   []attentionItem{{Reason: "handed_back", Ref: "r2", TaskID: "t1"}},
+		Notices: []planeNotice{{ID: "n2", Type: "run.handed_back", Link: "/tasks/t1"}},
+	})
+	if show, _ := tr.update(handedBack, false, allOn, alertNow.Add(alertInterval)); !slices.Equal(keysOf(show), []string{"handed_back:r2"}) {
 		t.Fatalf("got %v", keysOf(show))
 	}
 }
