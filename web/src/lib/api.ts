@@ -41,7 +41,7 @@ export interface WorkRef {
 
 /** Why a run or session waits on a person. */
 export interface Attention {
-  reason: 'direct' | 'paused' | 'approval' | 'question' | 'interrupted' | 'failed' | 'terminal' | 'confirm' | 'review'
+  reason: 'direct' | 'paused' | 'approval' | 'question' | 'interrupted' | 'failed' | 'terminal' | 'confirm' | 'review' | 'handed_back'
   since: string
   ref: string
 }
@@ -73,6 +73,8 @@ export interface AttentionItem extends Attention {
   /** Set when a guest started the run. */
   guestName?: string
   count?: number
+  /** The agent's reason for a task it handed back. */
+  note?: string
   /** Set for terminal items, which are answered in the terminal itself. */
   terminalId?: string
   kind?: 'permission' | 'question' | 'auth'
@@ -196,9 +198,11 @@ export interface MergeStatus {
 }
 
 export interface TaskExecution {
-  state: 'needs_you' | 'running' | 'queued' | 'failed' | 'to_review'
+  state: 'needs_you' | 'running' | 'queued' | 'failed' | 'to_review' | 'skipped'
   /** Why it needs a person. */
-  reason?: 'approval' | 'question' | 'confirm' | 'interrupted' | 'failed' | 'unpublished'
+  reason?: 'approval' | 'question' | 'confirm' | 'interrupted' | 'failed' | 'unpublished' | 'handed_back'
+  /** The agent's reason when it skipped the task or handed it back. */
+  note?: string
   runId?: string
   sessionId?: string
   agentId?: string

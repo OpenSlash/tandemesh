@@ -124,6 +124,8 @@ function eventText(ev: Extract<TimelineRow, { kind: 'event' }>['event'], t: TFun
       return t(s('action') === 'append' ? 'runs.ev.doc.appended' : 'runs.ev.doc.written', { provider: sourceName(s('provider')) })
     case 'doc.write_failed':
       return `${t('runs.ev.doc.write_failed', { provider: sourceName(s('provider')) })} (${s('error')})`
+    case 'run.outcome':
+      return t(`runs.ev.outcome.${s('outcome') === 'handed_back' ? 'handedBack' : s('outcome') === 'skipped' ? 'skipped' : 'done'}`, { reason: s('reason') })
     case 'writeback.done':
     case 'writeback.failed':
     case 'writeback.skipped': {

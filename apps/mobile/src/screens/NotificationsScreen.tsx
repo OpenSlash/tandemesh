@@ -14,7 +14,7 @@ import { useBadges } from '../lib/useBadges'
 
 // The plane titles a notification with what it is about; what happened is
 // its type, worded here in the reader's language.
-const WORDED = new Set(['run.succeeded', 'automation.recovered', 'group.succeeded', 'terminal.error'])
+const WORDED = new Set(['run.succeeded', 'run.handed_back', 'automation.recovered', 'group.succeeded', 'terminal.error'])
 
 /** Work that is done, across workspaces, as on the web. What was read moves out of the way, to All. */
 export function NotificationsScreen() {

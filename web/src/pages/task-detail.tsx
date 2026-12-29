@@ -1,6 +1,6 @@
 import { PullRequestPanel } from '../components/pull-request-panel'
 import { TaskActivity, type ActivityOrder } from '../components/task-activity'
-import { TaskReview } from '../components/task-review'
+import { TaskReview, awaitsReview } from '../components/task-review'
 import { TaskCommentBox } from '../components/task-comment-box'
 import { TaskTypeIcon } from '../components/task-type-icon'
 import { useEffect, useState } from 'react'
@@ -375,7 +375,7 @@ function TaskDetail() {
               </div>
             </div>
             <div className="flex items-center gap-2">
-              {task.readyToClose && task.status !== 'done' && task.execution?.state !== 'to_review' && (
+              {task.readyToClose && task.status !== 'done' && !awaitsReview(task) && (
                 <Button size="sm" onClick={() => setStatus.mutate('done')}>
                   {t('task.markDone')}
                 </Button>

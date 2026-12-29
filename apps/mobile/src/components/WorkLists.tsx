@@ -432,7 +432,7 @@ export function AttentionList() {
           else if (item.sessionId) router.navigate('SessionDetail', { id: item.sessionId })
         }} meta={<>
           <AttentionTag reason={item.reason} />
-          <MetaText>{[workspaceName(item.workspaceId), shortTime(item.since)].filter(Boolean).join(' · ')}</MetaText>
+          <MetaText>{[item.note, workspaceName(item.workspaceId), shortTime(item.since)].filter(Boolean).join(' · ')}</MetaText>
         </>} />
       )}
     />

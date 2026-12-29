@@ -72,6 +72,7 @@ const EXECUTION_TONE: Record<TaskExecution['state'], Tone> = {
   queued: 'muted',
   failed: 'err',
   to_review: 'ok',
+  skipped: 'muted',
 }
 
 /** Where agents are with a task, as a dot and label; nothing when they are not on it. */
@@ -80,11 +81,12 @@ export function TaskExecutionBadge({ task }: { task: Task }) {
   const { colors } = useTheme()
   const state = task.execution?.state
   if (!state) return null
+  const handedBack = task.execution?.reason === 'handed_back'
   const color = toneColor(colors, EXECUTION_TONE[state] ?? 'muted')
   return (
     <View className="flex-row items-center gap-1.5">
       <View className="rounded-[3px] w-1.5 h-1.5" style={{ backgroundColor: color }} />
-      <Text className="text-sm font-medium" style={{ color }}>{t(`execution.${state}` as TranslationKey)}</Text>
+      <Text className="text-sm font-medium" style={{ color }}>{handedBack ? t('attention.handed_back') : t(`execution.${state}` as TranslationKey)}</Text>
     </View>
   )
 }

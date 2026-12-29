@@ -133,6 +133,9 @@ function EventLine({ row, machineName }: { row: EventRow; machineName: (id: stri
     case 'doc.write_failed':
       text = `${t('run.ev.doc.write_failed', { provider })} (${s('error')})`
       break
+    case 'run.outcome':
+      text = t(`run.ev.outcome.${s('outcome') === 'handed_back' ? 'handedBack' : s('outcome') === 'skipped' ? 'skipped' : 'done'}`, { reason: s('reason') })
+      break
     case 'writeback.done':
     case 'writeback.failed':
     case 'writeback.skipped': {
