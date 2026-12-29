@@ -24,6 +24,17 @@ func TestTaskExecution(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// reported is a run whose agent said what came of it before it ended well.
+	reported := func(st *Store, task, id, outcome string) {
+		t.Helper()
+		run(st, task, id, domain.RunRunning, 0)
+		if err := st.SetRunOutcome(ctx, id, outcome, "why"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := st.UpdateStatus(ctx, id, domain.RunRunning, domain.RunSucceeded, "", ""); err != nil {
+			t.Fatal(err)
+		}
+	}
 	groupRun := func(st *Store, task, status string) {
 		t.Helper()
 		if err := st.CreateGroupRun(ctx, &domain.GroupRun{WorkspaceID: "ws_default", GroupID: "g", TaskID: task, Status: status}); err != nil {
@@ -65,6 +76,15 @@ func TestTaskExecution(t *testing.T) {
 			run(st, task, "r2", domain.RunSucceeded, time.Minute)
 		}, "to_review", ""},
 		{"succeeded", func(st *Store, task string) { run(st, task, "r1", domain.RunSucceeded, 0) }, "to_review", ""},
+		{"reported done", func(st *Store, task string) { reported(st, task, "r1", domain.RunOutcomeDone) }, "to_review", ""},
+		{"skipped", func(st *Store, task string) { reported(st, task, "r1", domain.RunOutcomeSkipped) }, "skipped", ""},
+		{"handed back", func(st *Store, task string) { reported(st, task, "r1", domain.RunOutcomeHandedBack) }, "needs_you", "handed_back"},
+		{"skipped then closed", func(st *Store, task string) {
+			reported(st, task, "r1", domain.RunOutcomeSkipped)
+			if err := st.SetTaskStatus(ctx, task, domain.TaskDone); err != nil {
+				t.Fatal(err)
+			}
+		}, "", ""},
 		{"cancelled", func(st *Store, task string) {
 			run(st, task, "r1", domain.RunSucceeded, 0)
 			run(st, task, "r2", domain.RunCancelled, time.Minute)
@@ -122,7 +142,7 @@ func TestTaskExecution(t *testing.T) {
 			if e.State != tc.state || e.Reason != tc.reason {
 				t.Fatalf("execution = %+v", e)
 			}
-			for _, state := range []string{"needs_you", "running", "queued", "failed", "to_review"} {
+			for _, state := range []string{"needs_you", "running", "queued", "failed", "to_review", "skipped"} {
 				listed, err := st.ListTasks(ctx, TaskFilter{Execution: state})
 				if err != nil {
 					t.Fatal(err)
@@ -240,5 +260,56 @@ func TestFinishedWorkWaitsForReview(t *testing.T) {
 	}
 	if items := reviews(); len(items) != 0 {
 		t.Fatalf("%d items after the task is done", len(items))
+	}
+}
+
+// A task handed back waits on a person with the agent's reason; one skipped
+// waits on nobody.
+func TestHandedBackTaskNeedsYou(t *testing.T) {
+	st, ctx := testStore(t), context.Background()
+	for i, outcome := range []string{domain.RunOutcomeHandedBack, domain.RunOutcomeSkipped} {
+		work := domain.WorkRef{Provider: "github", Instance: "a/b", Type: "issue", ID: outcome}
+		task, err := st.EnsureTask(ctx, work, domain.Snapshot{Title: outcome})
+		if err != nil {
+			t.Fatal(err)
+		}
+		id := "r" + outcome
+		if err := st.CreateRun(ctx, &domain.Run{ID: id, WorkspaceID: "ws_default", TaskID: task.ID, Status: domain.RunRunning, Work: work,
+			CreatedAt: time.Now().UTC().Add(time.Duration(i) * time.Minute)}); err != nil {
+			t.Fatal(err)
+		}
+		if err := st.SetRunOutcome(ctx, id, outcome, "a requirement, not a bug"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := st.UpdateStatus(ctx, id, domain.RunRunning, domain.RunSucceeded, "", ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	items, err := st.ListAttention(ctx, []string{"ws_default"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 1 || items[0].Reason != domain.AttentionHandedBack || items[0].Note != "a requirement, not a bug" || items[0].Title != domain.RunOutcomeHandedBack {
+		t.Fatalf("attention = %+v", items)
+	}
+	tasks, err := st.ListTasks(ctx, TaskFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, task := range tasks {
+		if task.Execution == nil || task.Execution.Note != "a requirement, not a bug" {
+			t.Fatalf("execution of %s = %+v", task.Title, task.Execution)
+		}
+	}
+}
+
+// What came of a run is said while it runs; once it ended it is settled.
+func TestRunOutcomeOnlyWhileRunning(t *testing.T) {
+	st, ctx := testStore(t), context.Background()
+	if err := st.CreateRun(ctx, &domain.Run{ID: "r1", TaskID: "t", Status: domain.RunSucceeded, CreatedAt: time.Now().UTC()}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetRunOutcome(ctx, "r1", domain.RunOutcomeSkipped, "late"); err != ErrRunNotActive {
+		t.Fatalf("err = %v", err)
 	}
 }

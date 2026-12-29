@@ -144,9 +144,10 @@ func TestTimelineNotesRunEventsAndMarksFailures(t *testing.T) {
 		ev(domain.EventRunLeased, map[string]any{"machine": "mach_1"}),
 		ev("workspace.diff", map[string]any{"diff": "big"}),
 		ev("run.error", map[string]any{"code": "E_WORKSPACE"}),
+		ev(domain.EventRunOutcome, map[string]any{"outcome": "skipped", "reason": "a repeated event"}),
 		ev(domain.EventRunFinished, map[string]any{"status": "failed"}),
 	)
-	want := []string{"event: run.leased", "event: run.error (bad)", "event: run.finished"}
+	want := []string{"event: run.leased", "event: run.error (bad)", "event: run.outcome", "event: run.finished"}
 	if got := describe(rows); !slices.Equal(got, want) {
 		t.Errorf("rows = %q, want %q", got, want)
 	}

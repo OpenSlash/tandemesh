@@ -103,7 +103,8 @@ switcher. It has two views:
 
 - **Needs you** lists what waits on you, oldest first, with the reason: an approval, a question,
   a group's plan, a failed run you have not looked at, a run that lost its machine, and last,
-  tasks an agent finished that are **To review**. The badge on the tab counts them. Open one to
+  tasks an agent handed back to you, with its reason, and tasks an agent finished that are
+  **To review**. The badge on the tab counts them. Open one to
   act on it: approve or deny the tool call, answer the question, mark the failure as seen, or
   see what changed and mark the task done or send it back. Once nothing waits on it, it leaves
   the list.
@@ -112,7 +113,8 @@ switcher. It has two views:
   bold title, read ones a grey title. Swipe a task left to move it to **Later** or **Cleared**, or
   back to **To sort**.
 
-A task's row also says where agents are with it, such as **Running** or **To review**.
+A task's row also says where agents are with it, such as **Running**, **To review** or
+**Skipped**, when the agent found nothing to do.
 
 ## Tasks and runs
 

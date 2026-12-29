@@ -35,19 +35,41 @@ type Claims struct {
 	User      string `json:"u"`
 	SessionID string `json:"s,omitempty"`
 	RunID     string `json:"r,omitempty"`
-	// Scope narrows a token: ScopeDocs reads documents of Workspace and
-	// nothing else. Empty is the assistant's full reach.
+	// Scope narrows a token: ScopeRun reaches its own run's tools, and
+	// with Docs the documents of Workspace. Empty is the assistant's full
+	// reach.
 	Scope     string `json:"sc,omitempty"`
 	Workspace string `json:"w,omitempty"`
+	Docs      bool   `json:"d,omitempty"`
 	ExpiresMs int64  `json:"e"`
 }
 
-// ScopeDocs is the scope of the token a task run gets for reading the
-// documents its workspace can reach.
+// ScopeDocs is the scope of the token task runs got before ScopeRun: the
+// documents of its workspace alone. Runs leased then may still hold one.
 const ScopeDocs = "docs"
 
-// DocsMCPPath serves only the document tools, for task runs.
+// ScopeRun is the scope of a task run's token.
+const ScopeRun = "run"
+
+// DocsMCPPath serves only the document tools, for ScopeDocs tokens.
 const DocsMCPPath = "/api/v1/mcp/docs"
+
+// RunMCPPath serves a task run its own tools.
+const RunMCPPath = "/api/v1/mcp/run"
+
+// ReadsDocs reports whether the token reads the documents of Workspace.
+func (c Claims) ReadsDocs() bool {
+	return c.Scope == ScopeDocs || c.Scope == ScopeRun && c.Docs
+}
+
+// RunMCPServer is the MCP server a task run gets.
+func RunMCPServer(token string) agent.MCPServer {
+	return agent.MCPServer{
+		Name:    "tandemesh",
+		URL:     RunMCPPath,
+		Headers: map[string]string{"Authorization": "Bearer " + token},
+	}
+}
 
 // DocsMCPServer is the document tools' MCP server as a task run gets it.
 func DocsMCPServer(token string) agent.MCPServer {

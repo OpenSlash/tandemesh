@@ -84,11 +84,27 @@ other agents: it is not listed under Agents and cannot be given tasks, automatio
 any workspace. It does draft a group's flow from the group's charter when the group is in its
 workspace. Change its machine or runtime from the assistant's settings.
 
+## What came of a task run
+
+Every task run gets one tool from the plane, `report_outcome`, and its prompt says when to use
+it. The agent calls it before it finishes when the task needs no review:
+
+- `skipped`: there was nothing to do, such as a repeated or unrelated event or work already
+  handled. The task shows **Skipped**, nothing is posted on its platform and no notice is sent.
+- `handed_back`: a person should take it, such as work outside what the agent may do, a decision
+  only you can make or missing information. The task goes to **Needs you** as **Handed back**
+  with the agent's reason, and only the result comment is posted on its platform.
+- `done`, or no call: the work waits for review as before.
+
+Either way you can mark the task done or send it back. The run's history shows what the agent
+said. Its token reaches that run alone; an agent without MCP support never calls it, and its runs
+are reviewed as before.
+
 ## Documents for task runs
 
 When a workspace can read a connected document platform ([Notion](integrations/notion.md),
 [Outline](integrations/outline.md), [Feishu Docs](integrations/feishudocs.md)), each task run
-there gets the document tools and nothing else from the plane: `search_docs` and `fetch_doc`
+there also gets the document tools: `search_docs` and `fetch_doc`
 read, `create_doc` and `append_doc` write. They reach only that workspace's document
 connections. Document links pasted in the task or its comments are read before the run starts
 and added to its prompt. Documents always reach the agent marked as reference material with

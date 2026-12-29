@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 
+	"github.com/OpenSlash/tandemesh/internal/assistant"
 	"github.com/OpenSlash/tandemesh/internal/brand"
 	"github.com/OpenSlash/tandemesh/internal/mcp"
 )
@@ -21,6 +22,25 @@ var docsMCPServer = &mcp.Server{Name: brand.Name + " docs", Tools: mcp.DocTools(
 func (s *Server) serveDocsMCP(w http.ResponseWriter, r *http.Request) {
 	srv := *docsMCPServer
 	srv.Version = Version
+	srv.ServeHTTP(w, r, &mcpCaller{root: s.root, outer: r})
+}
+
+// serveRunMCP serves a run its own tools: report_outcome for a task run, and
+// the document tools when its token reads documents.
+func (s *Server) serveRunMCP(w http.ResponseWriter, r *http.Request) {
+	claims, ok := assistantClaims(r.Context())
+	if !ok || claims.Scope != assistant.ScopeRun || claims.RunID == "" {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+	var tools []mcp.Tool
+	if run, err := s.store.GetRun(r.Context(), claims.RunID); err == nil && run != nil && run.TaskID != "" {
+		tools = mcp.RunTools(claims.RunID)
+	}
+	if claims.Docs {
+		tools = append(tools, mcp.DocTools()...)
+	}
+	srv := mcp.Server{Name: brand.Name, Version: Version, Tools: tools}
 	srv.ServeHTTP(w, r, &mcpCaller{root: s.root, outer: r})
 }
 

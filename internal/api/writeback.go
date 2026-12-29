@@ -44,6 +44,13 @@ func (s *Server) enqueueWritebacks(ctx context.Context, run *domain.Run) {
 	} else {
 		return
 	}
+	if run.Outcome == domain.RunOutcomeSkipped {
+		// The agent found nothing to do; saying so on the task is noise.
+		_, _ = s.store.AppendEvent(ctx, run.ID, "writeback.skipped", map[string]any{
+			"provider": run.Work.Provider, "outcome": run.Outcome,
+		})
+		return
+	}
 	binding, _ := s.store.FindBindingForWorkspace(ctx, run.WorkspaceID, run.Work.Provider, run.Work.Instance)
 	comment := s.writesComment(ctx, run, b, binding)
 	if b == nil && !comment {
@@ -83,7 +90,8 @@ func (s *Server) enqueueWritebacks(ctx context.Context, run *domain.Run) {
 			NextAt:   now,
 		})
 	}
-	if b == nil {
+	// Work handed back is a person's to move on; the comment says why.
+	if b == nil || run.Outcome == domain.RunOutcomeHandedBack {
 		s.enqueue(ctx, run, items)
 		return
 	}

@@ -13,7 +13,8 @@ import (
 // "state|reason|run|since_ms", or "" when nothing happens on the task. What
 // blocks an agent comes first, then work under way, then how the last run
 // ended, until the task is closed. A run that ended well is to review, unless
-// it was part of a group that then stopped without finishing.
+// it was part of a group that then stopped without finishing, or its agent
+// said it skipped the task or handed it back to a person.
 const taskExecution = `COALESCE(
 	(SELECT 'needs_you|approval|' || r.id || '|' || a.requested_at_ms FROM approvals a JOIN runs r ON r.id = a.run_id
 		WHERE r.task_id = tasks.id AND a.status = 'pending' ORDER BY a.requested_at_ms LIMIT 1),
@@ -39,6 +40,8 @@ const taskExecution = `COALESCE(
 				CASE WHEN EXISTS (SELECT 1 FROM notifications n WHERE n.link = '/runs/' || l.id AND n.dedupe_key != ''
 					AND n.read_at_ms = 0 AND n.type = 'run.failed') THEN 'needs_you|failed|' ELSE 'failed||' END
 				|| l.id || '|' || COALESCE(l.ended_at_ms, l.created_at_ms)
+			WHEN l.status = 'succeeded' AND l.outcome = 'skipped' THEN 'skipped||' || l.id || '|' || COALESCE(l.ended_at_ms, l.created_at_ms)
+			WHEN l.status = 'succeeded' AND l.outcome = 'handed_back' THEN 'needs_you|handed_back|' || l.id || '|' || COALESCE(l.ended_at_ms, l.created_at_ms)
 			WHEN l.status = 'succeeded' AND NOT EXISTS (SELECT 1 FROM group_runs g WHERE g.task_id = tasks.id
 				AND g.status IN ('failed', 'cancelled') AND g.updated_at_ms >= l.created_at_ms)
 				THEN 'to_review||' || l.id || '|' || COALESCE(l.ended_at_ms, l.created_at_ms) END
@@ -72,19 +75,22 @@ func (s *Store) locateExecutions(ctx context.Context, tasks []*domain.Task) erro
 		return nil
 	}
 	var args []any
-	rows, err := s.db.QueryContext(ctx, `SELECT r.id, r.agent_id, r.session_id, r.machine_id, COALESCE(m.name, '')
+	rows, err := s.db.QueryContext(ctx, `SELECT r.id, r.agent_id, r.session_id, r.machine_id, COALESCE(m.name, ''), r.outcome_reason
 		FROM runs r LEFT JOIN machines m ON m.id = r.machine_id WHERE `+inClause("r.id", ids, &args), args...)
 	if err != nil {
 		return fmt.Errorf("locate executions: %w", err)
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var id, agent, session, machine, name string
-		if err := rows.Scan(&id, &agent, &session, &machine, &name); err != nil {
+		var id, agent, session, machine, name, note string
+		if err := rows.Scan(&id, &agent, &session, &machine, &name, &note); err != nil {
 			return err
 		}
 		e := byRun[id]
 		e.AgentID, e.SessionID, e.MachineID, e.MachineName = agent, session, machine, name
+		if e.State == domain.ExecutionSkipped || e.Reason == domain.AttentionHandedBack {
+			e.Note = note
+		}
 	}
 	return rows.Err()
 }

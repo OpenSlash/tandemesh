@@ -96,6 +96,22 @@ paths:
         "200": { description: JSON-RPC response }
         "202": { description: Notification accepted }
         "401": { description: Not signed in }
+  /api/v1/mcp/run:
+    post:
+      summary: A task run's own tools (MCP)
+      description: |
+        The MCP endpoint a task run gets: report_outcome, and search_docs and fetch_doc when its
+        workspace can read connected documents. The run reaches it with a token scoped to that run,
+        which no other route accepts except the run's outcome and, with documents, the context routes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        "200": { description: JSON-RPC response }
+        "202": { description: Notification accepted }
+        "401": { description: Not signed in }
   /api/v1/me:
     get:
       summary: Who is signed in
@@ -260,7 +276,7 @@ paths:
       parameters:
         - { name: workspace, in: query, description: "Workspace id (default ws_default), or all", schema: { type: string } }
         - { name: status, in: query, description: "active is every status but done and cancelled", schema: { type: string, enum: [open, in_progress, done, cancelled, active] } }
-        - { name: execution, in: query, description: Where agents are with the task, schema: { type: string, enum: [needs_you, running, queued, failed, to_review] } }
+        - { name: execution, in: query, description: Where agents are with the task, schema: { type: string, enum: [needs_you, running, queued, failed, to_review, skipped] } }
         - { name: agent, in: query, description: Assigned agent, schema: { type: string } }
         - { name: assignee, in: query, schema: { type: string } }
         - { name: label, in: query, schema: { type: string } }
@@ -789,6 +805,35 @@ paths:
       responses:
         "200": { description: Cancelled }
         "409": { description: Not cancellable }
+  /api/v1/runs/{id}/outcome:
+    post:
+      summary: Say what came of a task run
+      description: |
+        Called by the run's agent through report_outcome, with the run's own token, while the run
+        works; the last report counts. A run that ends well after reporting skipped leaves its task
+        skipped and posts nothing on the platform; handed_back puts the task in Needs you and posts
+        only the comment. done, like no report, leaves the work to review. Each report adds a
+        `run.outcome` event.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [outcome]
+              properties:
+                outcome: { type: string, enum: [done, skipped, handed_back] }
+                reason: { type: string, description: "Required unless done; at most 500 characters are kept" }
+      responses:
+        "200": { description: Recorded }
+        "400": { description: Unknown outcome, or no reason }
+        "403": { description: Not the run's own token }
+        "409": { description: The run is not running }
   /api/v1/runs/{id}/messages:
     post:
       summary: Tell a run's agent something while it works
@@ -3773,7 +3818,7 @@ components:
       type: object
       description: Why a run or session waits on a person; absent when nothing waits.
       properties:
-        reason: { type: string, enum: [approval, question, interrupted, failed, terminal, confirm, direct, paused] }
+        reason: { type: string, enum: [approval, question, interrupted, failed, terminal, confirm, direct, paused, review, handed_back] }
         since: { type: string, format: date-time }
         ref: { type: string, description: "Approval, question or notification id; the run id when interrupted; terminal id and record id for terminal" }
     WorkState:
@@ -3804,6 +3849,7 @@ components:
             title: { type: string }
             owner: { type: string, description: Who is asked; empty is anyone in the workspace }
             count: { type: integer, description: Failures in a row, for a folded automation item }
+            note: { type: string, description: The agent's reason, for a task it handed back }
             conversationId: { type: string, description: Direct conversation for direct and paused items }
             terminalId: { type: string, description: For terminal items; answered in the terminal, not through the plane }
             kind: { type: string, enum: [permission, question, auth], description: What a terminal program waits for }
@@ -4068,8 +4114,9 @@ components:
           type: object
           description: Where agents are with the task; absent when nothing happens on it
           properties:
-            state: { type: string, enum: [needs_you, running, queued, failed, to_review] }
-            reason: { type: string, description: "Why it needs a person; unpublished is a group's finished work that could not be pushed", enum: [approval, question, confirm, interrupted, failed, unpublished] }
+            state: { type: string, enum: [needs_you, running, queued, failed, to_review, skipped] }
+            reason: { type: string, description: "Why it needs a person; unpublished is a group's finished work that could not be pushed", enum: [approval, question, confirm, interrupted, failed, unpublished, handed_back] }
+            note: { type: string, description: The agent's reason when it skipped the task or handed it back }
             runId: { type: string }
             sessionId: { type: string }
             agentId: { type: string }
@@ -4312,6 +4359,8 @@ components:
         affinityUntil: { type: string, format: date-time, nullable: true, description: When the run stops waiting and starts fresh elsewhere; absent means until the machine returns }
         retries: { type: integer, description: Attempts made because the agent's model failed; absent means none }
         retryAt: { type: string, format: date-time, nullable: true, description: When a queued run is tried again after its agent's model failed; absent when it is not waiting }
+        outcome: { type: string, enum: [done, skipped, handed_back], description: What the agent said came of a task run; absent means it said nothing, which counts as done }
+        outcomeReason: { type: string, description: Why, in the agent's words }
         waitingFor:
           allOf: [{ $ref: "#/components/schemas/RunWait" }]
           description: Why a queued run does not start; only when one run is read

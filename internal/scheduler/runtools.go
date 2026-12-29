@@ -103,11 +103,14 @@ func ToolsForRun(ctx context.Context, st *store.Store, run *domain.Run, auth Ass
 	return withDocTools(ctx, out, run, auth, now)
 }
 
-// withDocTools adds the document tools to a task run whose workspace can
-// read connected documents, with a token that reads that workspace's alone.
+// withDocTools gives a run the plane's MCP server with a token that reaches
+// that run alone: report_outcome for a task run, and the document tools when
+// its workspace can read connected documents, which the token then reads in
+// that workspace alone.
 func withDocTools(ctx context.Context, out RunTools, run *domain.Run, auth AssistantAuth, now time.Time) RunTools {
 	// Connected documents are more than the guest was shown.
-	if domain.GuestIDOf(run.CreatedBy) != "" || auth.Docs == nil || !auth.Docs(ctx, run.WorkspaceID) {
+	docs := domain.GuestIDOf(run.CreatedBy) == "" && auth.Docs != nil && auth.Docs(ctx, run.WorkspaceID)
+	if run.TaskID == "" && !docs {
 		return out
 	}
 	user := run.CreatedBy
@@ -117,9 +120,9 @@ func withDocTools(ctx context.Context, out RunTools, run *domain.Run, auth Assis
 	if user == "" {
 		user = "agent"
 	}
-	claims := assistant.Claims{User: user, RunID: run.ID, Scope: assistant.ScopeDocs, Workspace: run.WorkspaceID}
+	claims := assistant.Claims{User: user, RunID: run.ID, Scope: assistant.ScopeRun, Workspace: run.WorkspaceID, Docs: docs}
 	if token, err := assistant.Issue(auth.Key, claims, now, assistant.TokenTTL); err == nil {
-		out.MCPServers = append(out.MCPServers, assistant.DocsMCPServer(token))
+		out.MCPServers = append(out.MCPServers, assistant.RunMCPServer(token))
 	}
 	return out
 }
@@ -131,15 +134,37 @@ const replyNote = "\n\nWhen you finish, end with a short summary for the people 
 // PromptForRun is the run's prompt as the agent gets it: with the note
 // about its closing words when the result will be posted on the platform.
 func PromptForRun(ctx context.Context, st *store.Store, run *domain.Run) string {
+	prompt := run.Prompt
+	if run.TaskID != "" && !isAssistant(ctx, st, run) {
+		prompt += outcomeNote
+	}
 	if run.Work.Provider == "" || run.Work.Provider == "local" {
-		return run.Prompt
+		return prompt
 	}
 	if asked, err := st.IdempotencyClaimed(ctx, domain.ExplicitCommentKey+run.ID); err == nil && asked {
-		return run.Prompt + replyNote
+		return prompt + replyNote
 	}
 	binding, err := st.FindBindingForWorkspace(ctx, run.WorkspaceID, run.Work.Provider, run.Work.Instance)
 	if err != nil || binding == nil || binding.Settings[domain.SettingWritebackComment] == "off" {
-		return run.Prompt
+		return prompt
 	}
-	return run.Prompt + replyNote
+	return prompt + replyNote
+}
+
+// outcomeNote tells a task run's agent how to say what came of the task,
+// so a run with nothing to do or one for a person does not wait as work to
+// review.
+const outcomeNote = "\n\nBefore you finish, call the report_outcome tool of the tandemesh MCP server if this task needs no review: " +
+	"skipped when there was nothing to do (a repeated or unrelated event, work already handled), " +
+	"handed_back when a person should take it (outside what you may do, a decision only they can make, missing information). " +
+	"Give a one-sentence reason in the task's language. Without a call the task waits for review as done."
+
+// isAssistant reports whether the run's agent is the assistant, which has
+// the plane's whole tool set instead of a task run's.
+func isAssistant(ctx context.Context, st *store.Store, run *domain.Run) bool {
+	if run.AgentID == "" {
+		return false
+	}
+	a, err := st.GetAgent(ctx, run.AgentID)
+	return err == nil && a != nil && a.Role == assistant.Role
 }
