@@ -6,7 +6,7 @@ require (
 	github.com/OpenSlash/tandemesh v0.0.0
 	github.com/wailsapp/wails/v3 v3.1.0
 	golang.org/x/sys v0.51.0
-	golang.org/x/term v0.48.0
+	golang.org/x/term v0.49.0
 )
 
 require (
