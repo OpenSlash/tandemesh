@@ -1,116 +1,19 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import { Check, ChevronRight, TerminalSquare, X } from 'lucide-react'
-import type { RunEvent } from '../lib/api'
-import { mergeMessageChunks } from '../lib/events'
+import type { TimelineRow, TimelineStep } from '../lib/api'
 import { failureOf } from '../lib/failure'
 import { useI18n, type TFunction, formatTime } from '../lib/i18n'
 import { cn } from '../lib/utils'
-import { planSteps, type PlanStep } from '../lib/transcript'
 import { PlanSteps } from './direct-activity'
 import { Markdown } from './markdown'
 import { clock, statusLabel } from './status'
 import { useSourceName } from './source'
 
-interface Step {
-  seq: number
-  kind: 'tool' | 'thought'
-  text: string
-  status?: string
-  output?: string
-}
-
-type Row =
-  | { kind: 'say'; seq: number; ts: string; text: string }
-  | { kind: 'steps'; seq: number; ts: string; steps: Step[] }
-  | { kind: 'plan'; seq: number; ts: string; steps: PlanStep[] }
-  | { kind: 'told'; seq: number; ts: string; text: string; state: string }
-  | { kind: 'event'; seq: number; ts: string; event: RunEvent }
-
-// The events worth a line; the rest is the machinery's own bookkeeping.
-const NOTED = new Set([
-  'run.created', 'run.leased', 'workspace.ready', 'run.error', 'run.lease_expired', 'run.interrupted', 'run.resumed', 'run.retry_scheduled',
-  'run.finished', 'run.cancelled', 'approval.requested', 'approval.expired',
-  'writeback.done', 'writeback.failed', 'writeback.skipped', 'doc.written', 'doc.write_failed',
-])
-const BAD = new Set(['run.error', 'run.lease_expired', 'run.interrupted', 'run.retry_scheduled', 'approval.expired', 'writeback.failed', 'doc.write_failed'])
-
-function rowsOf(events: RunEvent[]): Row[] {
-  const rows: Row[] = []
-  const tools = new Map<string, Step>()
-  const told = new Map<string, Extract<Row, { kind: 'told' }>>()
-  let plan: Extract<Row, { kind: 'plan' }> | undefined
-  const streamed = events.some((e) => e.type === 'agent.message' && e.payload?.chunk === true && e.payload?.role !== 'thought')
-  const step = (ev: RunEvent, s: Step) => {
-    const last = rows[rows.length - 1]
-    if (last?.kind === 'steps') last.steps.push(s)
-    else rows.push({ kind: 'steps', seq: ev.seq, ts: ev.ts, steps: [s] })
-  }
-  for (const ev of mergeMessageChunks(events)) {
-    const p = ev.payload ?? {}
-    const text = String(p.text ?? '').trim()
-    switch (ev.type) {
-      case 'agent.message':
-      case 'agent.message.complete': {
-        // A streamed reply is recorded once more as a whole.
-        if (!text || text.startsWith('prompt finished:') || (ev.type === 'agent.message.complete' && streamed)) break
-        if (p.role === 'thought') step(ev, { seq: ev.seq, kind: 'thought', text })
-        else rows.push({ kind: 'say', seq: ev.seq, ts: ev.ts, text })
-        break
-      }
-      case 'tool.call': {
-        const s: Step = { seq: ev.seq, kind: 'tool', text: [p.name, p.args].filter(Boolean).join(' ') }
-        if (p.toolCallId) tools.set(String(p.toolCallId), s)
-        step(ev, s)
-        break
-      }
-      case 'tool.result': {
-        const s = tools.get(String(p.toolCallId ?? ''))
-        if (!s) break
-        s.status = String(p.status ?? '')
-        const output = String(p.output ?? '').trim()
-        // The agent's own JSON, which older daemons recorded, says nothing to a reader.
-        if (output && !/^\[\{"type":"(terminal|diff)"/.test(output)) s.output = output
-        break
-      }
-      case 'run.message': {
-        const row = { kind: 'told' as const, seq: ev.seq, ts: ev.ts, text, state: 'pending' }
-        told.set(String(p.id), row)
-        rows.push(row)
-        break
-      }
-      case 'run.message_delivered':
-      case 'run.message_missed': {
-        const row = told.get(String(p.id))
-        if (row) row.state = ev.type === 'run.message_delivered' ? 'delivered' : `missed.${String(p.reason ?? 'late')}`
-        break
-      }
-      case 'agent.plan': {
-        const steps = planSteps(p)
-        if (!steps.length) break
-        // Each plan is whole and replaces the one before.
-        if (plan) plan.steps = steps
-        else rows.push((plan = { kind: 'plan', seq: ev.seq, ts: ev.ts, steps }))
-        break
-      }
-      default:
-        if (NOTED.has(ev.type)) rows.push({ kind: 'event', seq: ev.seq, ts: ev.ts, event: ev })
-    }
-  }
-  return rows
-}
-
-/** The agent's last words: what came of the run. */
-export function runResult(events: RunEvent[]): string {
-  const said = rowsOf(events).filter((r) => r.kind === 'say')
-  return said[said.length - 1]?.text ?? ''
-}
-
 /** What happened in a run, oldest first. */
-export function RunTimeline({ events, live, machineName }: { events: RunEvent[]; live: boolean; machineName: (id: string) => string }) {
+export function RunTimeline({ rows, live, machineName }: { rows: TimelineRow[]; live: boolean; machineName: (id: string) => string }) {
   const { t } = useI18n()
   const sourceName = useSourceName()
   const ref = useRef<HTMLDivElement>(null)
-  const rows = useMemo(() => rowsOf(events), [events])
 
   // Follow a running one; a finished one is read from the start.
   useEffect(() => {
@@ -137,9 +40,9 @@ export function RunTimeline({ events, live, machineName }: { events: RunEvent[];
               </div>
             )}
             {row.kind === 'steps' && <Steps steps={row.steps} />}
-            {row.kind === 'plan' && <PlanSteps steps={row.steps} />}
+            {row.kind === 'plan' && <PlanSteps steps={row.plan} />}
             {row.kind === 'event' && (
-              <p className={cn('break-words text-sm', BAD.has(row.event.type) ? 'text-err' : 'text-muted')}>
+              <p className={cn('break-words text-sm', row.event.bad ? 'text-err' : 'text-muted')}>
                 {eventText(row.event, t, machineName, sourceName)}
                 {row.event.type === 'doc.written' && typeof row.event.payload?.url === 'string' && /^https?:\/\//.test(row.event.payload.url) && (
                   <>
@@ -158,7 +61,7 @@ export function RunTimeline({ events, live, machineName }: { events: RunEvent[];
   )
 }
 
-function Steps({ steps }: { steps: Step[] }) {
+function Steps({ steps }: { steps: TimelineStep[] }) {
   const { t } = useI18n()
   const tools = steps.filter((s) => s.kind === 'tool')
   const failed = tools.filter((s) => s.status === 'failed').length
@@ -198,7 +101,7 @@ function ToolStatus({ status }: { status?: string }) {
   return <TerminalSquare className="h-3 w-3 shrink-0" />
 }
 
-function eventText(ev: RunEvent, t: TFunction, machineName: (id: string) => string, sourceName: (id: string) => string): string {
+function eventText(ev: Extract<TimelineRow, { kind: 'event' }>['event'], t: TFunction, machineName: (id: string) => string, sourceName: (id: string) => string): string {
   const p = ev.payload ?? {}
   const s = (key: string) => String(p[key] ?? '')
   switch (ev.type) {

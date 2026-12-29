@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Zap } from 'lucide-react'
-import { api, type RunEvent } from '../lib/api'
+import { api } from '../lib/api'
 import { waitText } from '../lib/wait'
 import { useI18n } from '../lib/i18n'
 import { runTitle, takesMessages, useAutomationName } from '../lib/run'
@@ -16,7 +16,7 @@ import { AgentName } from '../components/agent-name'
 import { Markdown } from '../components/markdown'
 import { RunFailure } from '../components/run-failure'
 import { failureOf } from '../lib/failure'
-import { RunTimeline, runResult } from '../components/run-timeline'
+import { RunTimeline } from '../components/run-timeline'
 import { SourceName, sourceOf } from '../components/source'
 
 export default function RunDetailPage() {
@@ -24,7 +24,6 @@ export default function RunDetailPage() {
   const { id = '' } = useParams()
   const qc = useQueryClient()
   const navigate = useNavigate()
-  const [events, setEvents] = useState<RunEvent[]>([])
   const [message, setMessage] = useState('')
   const tell = useMutation({
     mutationFn: () => api.messageRun(id, message.trim()),
@@ -48,41 +47,22 @@ export default function RunDetailPage() {
       navigate(`/runs/${run.id}`)
     },
   })
-  useEffect(() => {
-    setEvents([])
-    // A long run replays thousands of events; render them in batches.
-    const all: RunEvent[] = []
-    let timer: number | undefined
-    const flush = () => {
-      timer = undefined
-      setEvents([...all])
-    }
-    const es = new EventSource(`/api/v1/runs/${id}/events?after=0`)
-    es.onmessage = (e) => {
-      try {
-        const ev = JSON.parse(e.data) as RunEvent
-        // A reconnect starts over from the first event.
-        if (all.length > 0 && ev.seq <= all[all.length - 1].seq) return
-        all.push(ev)
-        timer ??= window.setTimeout(flush, 100)
-      } catch {
-        /* ignore malformed frames */
-      }
-    }
-    es.addEventListener('end', () => es.close())
-    return () => {
-      es.close()
-      window.clearTimeout(timer)
-    }
-  }, [id])
-
   const automationName = useAutomationName(run ? [run] : [])
   const automation = run && automationName(run)
   const { data: machines } = useQuery({ queryKey: ['machines'], queryFn: () => api.machines() })
   const machineName = (mid: string) => machines?.items.find((m) => m.id === mid)?.name ?? refId(mid, 10)
-  const result = useMemo(() => runResult(events), [events])
-  const retryReason = failureOf(t, String(events.findLast((ev) => ev.type === 'run.retry_scheduled')?.payload?.code ?? ''))?.title
   const terminal = run ? ['succeeded', 'failed', 'cancelled'].includes(run.status) : false
+  const { data: timeline } = useQuery({
+    // A run that just ended is read once more, for its last rows.
+    queryKey: ['run-timeline', id, terminal],
+    queryFn: () => api.runTimeline(id, 2000),
+    // The plane draws the rows; a live run is read again each second.
+    refetchInterval: run && !terminal ? 1000 : false,
+  })
+  const rows = timeline?.rows ?? []
+  const result = timeline?.result ?? ''
+  const retried = rows.findLast((row) => row.kind === 'event' && row.event.type === 'run.retry_scheduled')
+  const retryReason = failureOf(t, String((retried?.kind === 'event' && retried.event.payload?.code) || ''))?.title
 
   return (
     <div className="mx-auto max-w-[1180px] px-6 py-5">
@@ -167,7 +147,7 @@ export default function RunDetailPage() {
               <span className="text-sm font-medium text-fg">{t('runs.timeline')}</span>
               <span className="text-xs text-muted">{t('runs.timelineOrder')}</span>
             </header>
-            <RunTimeline events={events} live={!terminal} machineName={machineName} />
+            <RunTimeline rows={rows} live={!terminal} machineName={machineName} />
           </section>
           {takesMessages(run?.status) && (
             <div>

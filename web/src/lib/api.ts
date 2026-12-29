@@ -124,6 +124,30 @@ export interface Run {
   leaseExpiresAt?: string
 }
 
+/** One line of a run's timeline; the plane decides how events become lines. */
+export type TimelineRow =
+  | { kind: 'say'; seq: number; ts: string; text: string }
+  | { kind: 'steps'; seq: number; ts: string; steps: TimelineStep[] }
+  | { kind: 'plan'; seq: number; ts: string; plan: { text: string; status: 'pending' | 'started' | 'completed' }[] }
+  | { kind: 'told'; seq: number; ts: string; text: string; state: string }
+  | { kind: 'event'; seq: number; ts: string; event: { type: string; bad?: boolean; payload?: Record<string, unknown> } }
+
+export interface TimelineStep {
+  seq: number
+  kind: 'tool' | 'thought'
+  text: string
+  status?: string
+  output?: string
+}
+
+export interface RunTimeline {
+  runId: string
+  rows: TimelineRow[]
+  hasMore: boolean
+  /** The agent's last reply. */
+  result: string
+}
+
 export interface RunEvent {
   runId: string
   seq: number
@@ -1396,6 +1420,9 @@ export const api = {
   folderFile: (source: ChangesSource, id: string, path: string) =>
     request<FileText>(`/api/v1/${source}/${encodeURIComponent(id)}/files/content?path=${encodeURIComponent(path)}`),
   runDiff: (runId: string) => request<{ runId: string; diff: string; truncated: boolean }>(`/api/v1/runs/${runId}/diff`),
+  /** A run's timeline, as the web and the phones draw it. */
+  runTimeline: (id: string, limit?: number) =>
+    request<RunTimeline>(`/api/v1/runs/${id}/timeline${limit ? `?limit=${limit}` : ''}`),
   runTranscript: (id: string, before?: number) =>
     request<{ items: { kind: string; text: string; tsMs: number; seq: number }[]; runId: string }>(`/api/v1/runs/${id}/transcript?limit=500${before ? `&before=${before}` : ''}`),
 
