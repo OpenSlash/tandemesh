@@ -1170,6 +1170,7 @@ const ja: Messages = {
   'runs.originRun': '元の実行',
   'runs.waitingEvents': 'イベントを待機中…',
   'runs.result': '結果',
+  'runs.prompt': 'プロンプト',
   'runs.timelineOrder': '古い順、最新が一番下',
   'runs.id': '実行 ID',
   'runs.prNumber': 'Pull Request',

@@ -1,5 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, Alert, Linking, ScrollView, View } from 'react-native'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, View } from 'react-native'
+import { ChevronDown, ChevronRight } from 'lucide-react-native'
+import { Icon } from '../components/ui/icon'
 import { AttentionPanel } from '../components/Attention'
 import { ChatComposer } from '../components/chat/ChatComposer'
 import { KeyboardSpace } from '../components/KeyboardSpace'
@@ -228,26 +230,49 @@ export function RunDetailScreen() {
         {actionError ? <Text className="mt-3 text-err text-sm">{actionError}</Text> : null}
         {run.status === 'failed' && run.errorMessage ? <RunFailure className="mt-3" code={run.errorCode} message={run.errorMessage} /> : null}
 
-        {terminal && result ? (
-          <View className="mt-[26px] rounded-lg border-hairline border-line p-2.5 bg-panel">
-            <Text className="mb-1 text-fg text-sm font-semibold">{t('run.result')}</Text>
-            <Markdown text={result} />
-          </View>
-        ) : null}
-
         {run.prompt ? (
-          <>
-            <Text className="mt-[26px] mb-2 text-fg text-lg font-semibold">{t('run.prompt')}</Text>
-            <Markdown text={run.prompt} />
-          </>
+          <Fold title={t('run.prompt')}>
+            <View className="rounded-lg border-hairline border-line p-2.5 bg-panel">
+              <Markdown text={run.prompt} />
+            </View>
+          </Fold>
         ) : null}
 
-        <Text className="mt-[26px] mb-2 text-fg text-lg font-semibold">{t('run.transcript')}</Text>
-        <RunTimeline rows={rows} machineName={machineName} />
+        {terminal && result ? (
+          <Fold title={t('run.result')} initiallyOpen>
+            <View className="rounded-lg border-hairline border-line p-2.5 bg-panel">
+              <Markdown text={result} />
+            </View>
+          </Fold>
+        ) : null}
+
+        <Fold title={t('run.transcript')} initiallyOpen>
+          <RunTimeline rows={rows} machineName={machineName} />
+        </Fold>
       </ScrollView>
       {TAKES_MESSAGES.has(run.status) ? (
         <ChatComposer value={draft} onChange={setDraft} onSend={() => void tell()} placeholder={t('session.tellPlaceholder')} sending={telling} />
       ) : null}
     </KeyboardSpace>
+  )
+}
+
+/** A part of the run that folds away under its title. */
+function Fold({ title, initiallyOpen = false, children }: { title: string; initiallyOpen?: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(initiallyOpen)
+  return (
+    <View className="mt-[26px]">
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        hitSlop={6}
+        className="mb-2 flex-row items-center gap-1.5"
+        onPress={() => setOpen((value) => !value)}
+      >
+        <Icon as={open ? ChevronDown : ChevronRight} size={18} className="text-muted" />
+        <Text className="text-fg text-lg font-semibold">{title}</Text>
+      </Pressable>
+      {open ? children : null}
+    </View>
   )
 }

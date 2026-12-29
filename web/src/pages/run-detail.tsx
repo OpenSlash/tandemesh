@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Zap } from 'lucide-react'
+import { ArrowLeft, ChevronRight, Zap } from 'lucide-react'
 import { api } from '../lib/api'
 import { waitText } from '../lib/wait'
 import { useI18n } from '../lib/i18n'
@@ -133,22 +133,26 @@ export default function RunDetailPage() {
       <div className="mt-5 grid grid-cols-[minmax(0,1fr)_280px] gap-5">
         <div className="min-w-0 space-y-4">
           {run?.status === 'failed' && <RunFailure code={run.errorCode} message={run.errorMessage} />}
-          {terminal && result && (
-            <section className="rounded-lg border border-line bg-panel/40 p-3">
-              <h2 className="mb-1 text-sm font-medium text-fg">{t('runs.result')}</h2>
-              <Markdown>{result}</Markdown>
-              <div className="mt-1 flex justify-end">
-                <CopyButton text={result} title={t('common.copy')} />
+          {run?.prompt && (
+            <Fold title={t('runs.prompt')}>
+              <div className="p-3">
+                <Markdown>{run.prompt}</Markdown>
               </div>
-            </section>
+            </Fold>
           )}
-          <section className="overflow-hidden rounded-lg border border-line">
-            <header className="flex items-center justify-between border-b border-line bg-panel/60 px-3 py-2">
-              <span className="text-sm font-medium text-fg">{t('runs.timeline')}</span>
-              <span className="text-xs text-muted">{t('runs.timelineOrder')}</span>
-            </header>
+          {terminal && result && (
+            <Fold title={t('runs.result')} open>
+              <div className="p-3">
+                <Markdown>{result}</Markdown>
+                <div className="mt-1 flex justify-end">
+                  <CopyButton text={result} title={t('common.copy')} />
+                </div>
+              </div>
+            </Fold>
+          )}
+          <Fold title={t('runs.timeline')} aside={t('runs.timelineOrder')} open>
             <RunTimeline rows={rows} live={!terminal} machineName={machineName} />
-          </section>
+          </Fold>
           {takesMessages(run?.status) && (
             <div>
               {tell.error && <p role="alert" className="px-1 pb-1 text-xs text-err">{errorMessage(tell.error)}</p>}
@@ -238,6 +242,20 @@ export default function RunDetailPage() {
         </aside>
       </div>
     </div>
+  )
+}
+
+/** A part of the run that folds away under its title. */
+function Fold({ title, aside, open, children }: { title: string; aside?: string; open?: boolean; children: ReactNode }) {
+  return (
+    <details open={open} className="group/fold overflow-hidden rounded-lg border border-line">
+      <summary className="flex cursor-pointer list-none items-center gap-1.5 bg-panel/60 px-3 py-2 group-open/fold:border-b group-open/fold:border-line">
+        <ChevronRight aria-hidden className="h-3.5 w-3.5 shrink-0 text-muted transition-transform group-open/fold:rotate-90" />
+        <span className="text-sm font-medium text-fg">{title}</span>
+        {aside && <span className="ml-auto text-xs text-muted">{aside}</span>}
+      </summary>
+      {children}
+    </details>
   )
 }
 
