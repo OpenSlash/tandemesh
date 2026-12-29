@@ -52,17 +52,19 @@ and records how work was executed: runs, events, approvals and artifacts. There 
 Tandemesh cloud: agents work in your repositories, on machines you control, and send code only where
 the agent's own model provider and the services you connect need it.
 
-## The name
+## Runs on the computers you already have
 
-**Tandemesh = tandem + mesh**, two words sharing the *m* in the middle.
+Connect any macOS, Linux or Windows computer with one command, then send it work from the desktop app,
+the web panel or your phone. Claude Code, Codex and other agents run there, with that computer's own
+tools and sign-ins. See [Machines](docs/machines.md).
 
-- **Tandem**: linked one after another, and working together. People and agents are joined on the
-  same job: one plans, others do the work, another reviews, a person decides.
-- **Mesh**: a net of connected nodes, with the work spread across it instead of kept in one place. Your
-  laptop, workstation and build box are its nodes; agents run on each of them, next to your code.
-
-Together: a **collaborative network**, a mesh of machines and agents that works as one team. The mesh
-connects them; the tandem gets them working together.
+| | |
+|---|---|
+| **Your computers** | macOS, Linux and Windows, one or several |
+| **Agents** | Claude Code, Codex, Gemini CLI and others that speak ACP |
+| **Work starts from** | an issue, a label, a comment, or by hand |
+| **Follow it on** | desktop, web or phone |
+| **Results** | a comment on the issue, and a draft pull request from a group |
 
 ## What you can do with it
 
@@ -223,6 +225,18 @@ is not ready yet, and the API may change before 1.0. See the [roadmap](ROADMAP.m
 
 By design, Tandemesh does **not** include accounts or seat management, a model gateway or billing,
 or auto-merge.
+
+## The name
+
+**Tandemesh = tandem + mesh**, two words sharing the *m* in the middle.
+
+- **Tandem**: linked one after another, and working together. People and agents are joined on the
+  same job: one plans, others do the work, another reviews, a person decides.
+- **Mesh**: a net of connected nodes, with the work spread across it instead of kept in one place. Your
+  laptop, workstation and build box are its nodes; agents run on each of them, next to your code.
+
+Together: a **collaborative network**, a mesh of machines and agents that works as one team. The mesh
+connects them; the tandem gets them working together.
 
 ## Contributing
 
