@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Alert, Platform, Pressable, ScrollView, Text, View } from 'react-native'
-import { Check, ChevronRight, Cpu, Gauge, Globe, Info, Languages, LayoutGrid, LogOut, Moon, Network, Sun, type LucideIcon } from 'lucide-react-native'
+import { Check, ChevronRight, Cpu, Gauge, Globe, Info, Languages, LayoutGrid, LogOut, Moon, Network, ShieldCheck, Sun, type LucideIcon } from 'lucide-react-native'
 import { KeyboardSpace } from '../components/KeyboardSpace'
 import { Icon } from '../components/ui/icon'
 import { awakeModes, useAwakeSettings } from '../lib/KeepAwake'
@@ -10,6 +10,7 @@ import { MachineList, UsageView } from '../components/PlaneOverview'
 import { SectionHeader } from '../components/ui/row'
 import { TailnetSetup } from '../components/TailnetSetup'
 import { LANGUAGES, useI18n, type Lang, type TranslationKey } from '../lib/i18n'
+import { openPrivacyPolicy } from '../lib/privacy'
 import { useRouter } from '../lib/RouterContext'
 import { useSession } from '../lib/SessionContext'
 import { tailnetAvailable, tailnetStatus, type TailnetStatus } from '../lib/tailnet'
@@ -88,6 +89,7 @@ export function SettingsScreen() {
 
       <SectionHeader>{t('settings.group.about')}</SectionHeader>
       <MenuRow icon={icon(Info)} label={t('settings.version')} value={`${APP_VERSION} · ${Platform.OS}`} />
+      <MenuRow icon={icon(ShieldCheck)} label={t('privacy.policy')} onPress={() => openPrivacyPolicy(lang)} />
 
       <View className="h-6" />
       <MenuRow icon={<Icon as={LogOut} size={17} strokeWidth={1.8} className="text-err" />} label={t('settings.unpair')} danger onPress={confirmSignOut} />

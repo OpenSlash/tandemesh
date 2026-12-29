@@ -11,6 +11,7 @@ import { TailnetSetup } from '../components/TailnetSetup'
 import { TextField } from '../components/ui/text-field'
 import { useI18n } from '../lib/i18n'
 import { usePairing } from '../lib/PairingContext'
+import { openPrivacyPolicy } from '../lib/privacy'
 import { useRouter } from '../lib/RouterContext'
 import { tailnetAvailable } from '../lib/tailnet'
 import { cn } from '../lib/utils'
@@ -31,7 +32,7 @@ function Page({ children, className }: { children: ReactNode; className?: string
 
 /** The first page: what pairing does, how to get a code, the scanner and the other ways. */
 export function PairStartScreen() {
-  const { t } = useI18n()
+  const { t, lang } = useI18n()
   const router = useRouter()
   const { busy, error, scanError, fromLink, openScanner } = usePairing()
 
@@ -98,6 +99,9 @@ export function PairStartScreen() {
         </View>
 
         <Text className="mt-5 text-dim text-base leading-[19px] px-4">{t('pair.network')}</Text>
+        <Text accessibilityRole="link" onPress={() => openPrivacyPolicy(lang)} className="mt-1 self-start px-4 py-2 text-muted text-base underline">
+          {t('privacy.policy')}
+        </Text>
       </Page>
     </Screen>
   )

@@ -31,23 +31,12 @@ import { BadgesProvider, useBadges } from './lib/useBadges'
 import { RouterContext, type RouteName } from './lib/RouterContext'
 import { useI18n } from './lib/i18n'
 import { useTheme } from './lib/theme'
-import { ThemedStatusBar } from './components/ThemedStatusBar'
 import { useSavedSession } from './lib/useSavedSession'
 import { SessionUnreadable } from './components/SessionUnreadable'
 
 type Tab = 'mine' | 'tasks' | 'agents' | 'direct' | 'assistant'
 
 export default function HarmonyApp() {
-  return (
-    <>
-      {/* Above every state of the app: without one, the bar's text turns white. */}
-      <ThemedStatusBar />
-      <Pages />
-    </>
-  )
-}
-
-function Pages() {
   const { colors } = useTheme()
   const { session, unreadable, retry, signOut, update, pair } = useSavedSession()
 
