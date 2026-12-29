@@ -870,6 +870,71 @@ paths:
           content:
             text/event-stream:
               schema: { type: string }
+  /api/v1/runs/{id}/timeline:
+    get:
+      summary: Read a run's timeline, as the web and the phones draw it
+      description: >-
+        Streamed pieces of a message are joined, tool calls and thoughts between
+        replies are grouped with their results, the latest plan replaces earlier
+        ones, and only events worth a line are kept. Clients word event rows.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - name: limit
+          in: query
+          description: The newest rows to return.
+          schema: { type: integer, default: 200, maximum: 2000 }
+      responses:
+        "200":
+          description: Timeline
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [runId, rows, hasMore, result]
+                properties:
+                  runId: { type: string }
+                  hasMore: { type: boolean, description: Older rows were left out. }
+                  result: { type: string, description: The agent's last reply. }
+                  rows:
+                    type: array
+                    items:
+                      type: object
+                      required: [kind, seq, ts]
+                      properties:
+                        kind: { type: string, enum: [say, steps, plan, told, event] }
+                        seq: { type: integer }
+                        ts: { type: string, format: date-time }
+                        text: { type: string, description: What the agent said, or what a person told it. }
+                        state:
+                          type: string
+                          description: For told rows, pending, delivered or missed.<reason>.
+                        steps:
+                          type: array
+                          items:
+                            type: object
+                            required: [seq, kind, text]
+                            properties:
+                              seq: { type: integer }
+                              kind: { type: string, enum: [tool, thought] }
+                              text: { type: string }
+                              status: { type: string }
+                              output: { type: string }
+                        plan:
+                          type: array
+                          items:
+                            type: object
+                            required: [text, status]
+                            properties:
+                              text: { type: string }
+                              status: { type: string, enum: [pending, started, completed] }
+                        event:
+                          type: object
+                          required: [type]
+                          properties:
+                            type: { type: string }
+                            bad: { type: boolean }
+                            payload: { type: object, additionalProperties: true }
+        "404": { description: No such run }
   /api/v1/machines:
     get:
       summary: List machines

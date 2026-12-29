@@ -33,7 +33,7 @@ import { isLocalTask, useSourceName } from '../components/TaskSource'
 import { userFacingError } from '../lib/errors'
 import { useI18n } from '../lib/i18n'
 import { useAgentName } from '../lib/useAgentName'
-import { cn } from '../lib/utils'
+import { cn, readableWorkId, shortWorkId } from '../lib/utils'
 
 const STATUSES = ['open', 'in_progress', 'done', 'cancelled']
 const ORDER_KEY = 'tandemesh.task.activityOrder'
@@ -191,7 +191,7 @@ export function TaskDetailScreen() {
         <Text className="text-fg text-xl font-semibold leading-[25px]" selectable>{task.title || task.id}</Text>
         <View className="flex-row items-center flex-wrap gap-2 -mt-1">
           <Text className="shrink text-muted text-xs" numberOfLines={1}>
-            {[sourceName(local ? 'local' : task.provider), task.workId].filter(Boolean).join(' · ')}
+            {[sourceName(local ? 'local' : task.provider), shortWorkId(task.workId)].filter(Boolean).join(' · ')}
           </Text>
           <Button
             online
@@ -305,7 +305,7 @@ export function TaskDetailScreen() {
           <Meta label={t('meta.provider')} value={sourceName(local ? 'local' : task.provider)} />
           {task.instanceName || task.instance ? <Meta label={t('meta.project')} value={task.instanceName || task.instance || ''} /> : null}
           {task.workType ? <Meta label={t('meta.type')} value={task.workType} /> : null}
-          {task.workId ? <Meta label={t('meta.id')} value={task.workId} mono /> : null}
+          {readableWorkId(task.workId) ? <Meta label={t('meta.id')} value={readableWorkId(task.workId)} mono /> : null}
           <Meta
             label={t('meta.runs')}
             value={t('tasks.runsSummary', { succeeded: task.succeededRuns ?? 0, active: task.activeRuns ?? 0, failed: task.failedRuns ?? 0 })}

@@ -13,7 +13,7 @@ import { AssigneePanel } from '../components/assignees'
 import { GroupRunCard } from '../components/group-run-card'
 import { rememberTask } from '../lib/recent'
 import { useI18n, formatDateTime } from '../lib/i18n'
-import { cn, compactId, shortWorkId } from '../lib/utils'
+import { cn, compactId, readableWorkId, shortWorkId } from '../lib/utils'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { Dialog, DialogContent, DialogTrigger } from '../components/ui/dialog'
@@ -354,8 +354,12 @@ function TaskDetail() {
               <div className="mt-1 flex items-center gap-2 text-sm text-muted">
                 {task.workType === 'pull_request' && <TaskTypeIcon task={task} />}
                 <SourceName source={task.provider} />
-                <span>·</span>
-                <span className="font-mono" title={task.workId}>{shortWorkId(task.workId)}</span>
+                {shortWorkId(task.workId) && (
+                  <>
+                    <span>·</span>
+                    <span className="font-mono" title={task.workId}>{shortWorkId(task.workId)}</span>
+                  </>
+                )}
                 {task.execution && <TaskExecutionInline task={task} />}
                 <span className="xl:hidden">{statusSelect}</span>
                 {task.url && (
@@ -908,7 +912,7 @@ function TaskDetail() {
                   )}
                   {workspaceName && <Property label={t('nav.workspace')}><span title={task.workspaceId}>{workspaceName}</span></Property>}
                   <Property label={t('meta.type')}>{task.workType}</Property>
-                  <Property label={t('meta.id')} mono><span className="break-all">{task.workId}</span></Property>
+                  {readableWorkId(task.workId) && <Property label={t('meta.id')} mono><span className="break-all">{readableWorkId(task.workId)}</span></Property>}
                   {!isLocalTask && (
                     <>
                       <Property label={t('meta.author')}>{task.author || '—'}</Property>

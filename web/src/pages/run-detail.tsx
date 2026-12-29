@@ -1,13 +1,13 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Zap } from 'lucide-react'
-import { api, type RunEvent } from '../lib/api'
+import { ArrowLeft, ChevronRight, Zap } from 'lucide-react'
+import { api, type TimelineRow } from '../lib/api'
 import { waitText } from '../lib/wait'
 import { useI18n } from '../lib/i18n'
 import { runTitle, takesMessages, useAutomationName } from '../lib/run'
 import { errorMessage } from '../lib/errors'
-import { cn, refId } from '../lib/utils'
+import { cn, readableWorkId, refId } from '../lib/utils'
 import { Composer } from '../components/composer'
 import { CopyButton } from '../components/copy-button'
 import { Button } from '../components/ui/button'
@@ -16,7 +16,7 @@ import { AgentName } from '../components/agent-name'
 import { Markdown } from '../components/markdown'
 import { RunFailure } from '../components/run-failure'
 import { failureOf } from '../lib/failure'
-import { RunTimeline, runResult } from '../components/run-timeline'
+import { RunTimeline } from '../components/run-timeline'
 import { SourceName, sourceOf } from '../components/source'
 
 export default function RunDetailPage() {
@@ -24,7 +24,6 @@ export default function RunDetailPage() {
   const { id = '' } = useParams()
   const qc = useQueryClient()
   const navigate = useNavigate()
-  const [events, setEvents] = useState<RunEvent[]>([])
   const [message, setMessage] = useState('')
   const tell = useMutation({
     mutationFn: () => api.messageRun(id, message.trim()),
@@ -48,41 +47,28 @@ export default function RunDetailPage() {
       navigate(`/runs/${run.id}`)
     },
   })
-  useEffect(() => {
-    setEvents([])
-    // A long run replays thousands of events; render them in batches.
-    const all: RunEvent[] = []
-    let timer: number | undefined
-    const flush = () => {
-      timer = undefined
-      setEvents([...all])
-    }
-    const es = new EventSource(`/api/v1/runs/${id}/events?after=0`)
-    es.onmessage = (e) => {
-      try {
-        const ev = JSON.parse(e.data) as RunEvent
-        // A reconnect starts over from the first event.
-        if (all.length > 0 && ev.seq <= all[all.length - 1].seq) return
-        all.push(ev)
-        timer ??= window.setTimeout(flush, 100)
-      } catch {
-        /* ignore malformed frames */
-      }
-    }
-    es.addEventListener('end', () => es.close())
-    return () => {
-      es.close()
-      window.clearTimeout(timer)
-    }
-  }, [id])
-
   const automationName = useAutomationName(run ? [run] : [])
   const automation = run && automationName(run)
   const { data: machines } = useQuery({ queryKey: ['machines'], queryFn: () => api.machines() })
   const machineName = (mid: string) => machines?.items.find((m) => m.id === mid)?.name ?? refId(mid, 10)
-  const result = useMemo(() => runResult(events), [events])
-  const retryReason = failureOf(t, String(events.findLast((ev) => ev.type === 'run.retry_scheduled')?.payload?.code ?? ''))?.title
   const terminal = run ? ['succeeded', 'failed', 'cancelled'].includes(run.status) : false
+  const { data: timeline } = useQuery({
+    // A run that just ended is read once more, for its last rows.
+    queryKey: ['run-timeline', id, terminal],
+    queryFn: () => api.runTimeline(id, 2000),
+    // The plane draws the rows; a live run is read again each second. The plane
+    // marks a run ended before it records the end, so an ended one is read a few
+    // times more until the end shows.
+    refetchInterval: (query) => {
+      if (!run) return false
+      if (!terminal) return 1000
+      return ended(query.state.data?.rows ?? []) || query.state.dataUpdateCount > 5 ? false : 1000
+    },
+  })
+  const rows = timeline?.rows ?? []
+  const result = timeline?.result ?? ''
+  const retried = rows.findLast((row) => row.kind === 'event' && row.event.type === 'run.retry_scheduled')
+  const retryReason = failureOf(t, String((retried?.kind === 'event' && retried.event.payload?.code) || ''))?.title
 
   return (
     <div className="mx-auto max-w-[1180px] px-6 py-5">
@@ -153,22 +139,27 @@ export default function RunDetailPage() {
       <div className="mt-5 grid grid-cols-[minmax(0,1fr)_280px] gap-5">
         <div className="min-w-0 space-y-4">
           {run?.status === 'failed' && <RunFailure code={run.errorCode} message={run.errorMessage} />}
-          {terminal && result && (
-            <section className="rounded-lg border border-line bg-panel/40 p-3">
-              <h2 className="mb-1 text-sm font-medium text-fg">{t('runs.result')}</h2>
-              <Markdown>{result}</Markdown>
-              <div className="mt-1 flex justify-end">
-                <CopyButton text={result} title={t('common.copy')} />
+          {run?.prompt && (
+            <Fold title={t('runs.prompt')}>
+              <div className="p-3">
+                <Markdown>{run.prompt}</Markdown>
               </div>
-            </section>
+            </Fold>
           )}
-          <section className="overflow-hidden rounded-lg border border-line">
-            <header className="flex items-center justify-between border-b border-line bg-panel/60 px-3 py-2">
-              <span className="text-sm font-medium text-fg">{t('runs.timeline')}</span>
-              <span className="text-xs text-muted">{t('runs.timelineOrder')}</span>
-            </header>
-            <RunTimeline events={events} live={!terminal} machineName={machineName} />
-          </section>
+          {terminal && result && (
+            <Fold title={t('runs.result')} open>
+              <div className="p-3">
+                <Markdown>{result}</Markdown>
+                <div className="mt-1 flex justify-end">
+                  <CopyButton text={result} title={t('common.copy')} />
+                </div>
+              </div>
+            </Fold>
+          )}
+          <Fold title={t('runs.timeline')} aside={t('runs.timelineOrder')} open>
+            {timeline?.hasMore && <p className="border-b border-line px-3 py-2 text-xs text-muted">{t('runs.timelineTruncated')}</p>}
+            <RunTimeline rows={rows} live={!terminal} machineName={machineName} />
+          </Fold>
           {takesMessages(run?.status) && (
             <div>
               {tell.error && <p role="alert" className="px-1 pb-1 text-xs text-err">{errorMessage(tell.error)}</p>}
@@ -233,11 +224,13 @@ export default function RunDetailPage() {
             </h2>
             <dl className="mt-2 space-y-2 text-sm">
               <Meta label={t('meta.provider')} value={run ? <SourceName source={sourceOf(run.work)} /> : '—'} />
-              <Meta
-                label={t(run?.work.type === 'pull_request' ? 'runs.prNumber' : run?.work.type === 'issue' ? 'runs.issueNumber' : 'meta.id')}
-                value={run?.work.id ?? '—'}
-                mono
-              />
+              {run && readableWorkId(run.work.id) && (
+                <Meta
+                  label={t(run.work.type === 'pull_request' ? 'runs.prNumber' : run.work.type === 'issue' ? 'runs.issueNumber' : 'meta.id')}
+                  value={readableWorkId(run.work.id)}
+                  mono
+                />
+              )}
               {run?.work.url && (
                 <div className="flex justify-between gap-3">
                   <dt className="text-muted">{t('meta.link')}</dt>
@@ -258,6 +251,25 @@ export default function RunDetailPage() {
         </aside>
       </div>
     </div>
+  )
+}
+
+/** Whether the timeline shows the run's end. */
+function ended(rows: TimelineRow[]) {
+  return rows.some((row) => row.kind === 'event' && (row.event.type === 'run.finished' || row.event.type === 'run.cancelled'))
+}
+
+/** A part of the run that folds away under its title. */
+function Fold({ title, aside, open, children }: { title: string; aside?: string; open?: boolean; children: ReactNode }) {
+  return (
+    <details open={open} className="group/fold overflow-hidden rounded-lg border border-line">
+      <summary className="flex cursor-pointer list-none items-center gap-1.5 bg-panel/60 px-3 py-2 group-open/fold:border-b group-open/fold:border-line">
+        <ChevronRight aria-hidden className="h-3.5 w-3.5 shrink-0 text-muted transition-transform group-open/fold:rotate-90" />
+        <span className="text-sm font-medium text-fg">{title}</span>
+        {aside && <span className="ml-auto text-xs text-muted">{aside}</span>}
+      </summary>
+      {children}
+    </details>
   )
 }
 

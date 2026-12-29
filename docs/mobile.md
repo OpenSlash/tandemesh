@@ -127,8 +127,11 @@ extra instructions. The task also lists its runs, comments and linked pull reque
 request to open it in the browser.
 
 On a run you can view its changes, open the issue or ticket it works on, cancel it while it
-runs, or retry it once it failed or was cancelled; the retry opens as a new run. While the run
-is in progress its status and transcript update every few seconds.
+runs, or retry it once it failed or was cancelled; the retry opens as a new run. Its timeline
+is the one the web shows: the agent's replies, its tool calls folded between them (tap to open
+them and their output), its plan, and what happened to the run. While the run is in progress the
+timeline updates every few seconds, and you can tell the agent something in the box below it.
+Once it ends, its result is shown on top.
 
 In a chat with an agent of a workspace you can write while it works; it takes the message at its
 next step, or as the next turn if it cannot.

@@ -875,7 +875,8 @@ function TaskDrawer({ id, onClose }: { id: string; onClose: () => void }) {
       }
       description={
         <>
-          {task && <SourceName source={task.origin === 'local' ? 'local' : task.provider} />} - {task?.workType === 'pull_request' ? <PullRequestTag task={task} /> : task && <span title={task.workId}>{shortWorkId(task.workId)}</span>}
+          {task && <SourceName source={task.origin === 'local' ? 'local' : task.provider} />}
+          {task?.workType === 'pull_request' ? <> - <PullRequestTag task={task} /></> : task && shortWorkId(task.workId) && <> - <span title={task.workId}>{shortWorkId(task.workId)}</span></>}
         </>
       }
       actions={

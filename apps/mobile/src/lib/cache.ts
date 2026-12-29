@@ -23,7 +23,7 @@ const KEPT = [
   /^\/tasks\/inbox\/counts/,
   /^\/tasks\/[^/?]+(\/(activity|platform-comments|commits|notes|pull-requests))?(\?|$)/,
   /^\/runs(\?|$)/,
-  /^\/runs\/[^/?]+(\/transcript)?(\?|$)/,
+  /^\/runs\/[^/?]+(\/(transcript|timeline))?(\?|$)/,
   /^\/sessions(\?|$)/,
   /^\/sessions\/[^/?]+(\/(messages|questions))?(\?|$)/,
   /^\/approvals\/[^/?]+$/,

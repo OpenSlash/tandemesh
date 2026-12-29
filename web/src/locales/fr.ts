@@ -1178,6 +1178,8 @@ const fr: Messages = {
   'runs.originRun': 'exécution d\'origine',
   'runs.waitingEvents': 'En attente d\'événements…',
   'runs.result': 'Résultat',
+  'runs.timelineTruncated': 'Les entrées plus anciennes ne sont pas affichées ; seules les plus récentes le sont.',
+  'runs.prompt': 'Prompt',
   'runs.timelineOrder': 'Les plus anciens en premier, les plus récents en bas',
   'runs.id': 'ID d\'exécution',
   'runs.prNumber': 'Pull request',

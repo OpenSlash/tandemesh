@@ -36,10 +36,19 @@ export function compactId(id: string, n = 8) {
  * A task's id on its platform, short enough to read: an issue's number or key
  * stays, a UUID or an id made here keeps the part that tells tasks apart.
  */
-export function shortWorkId(id: string) {
+// Ids the plane makes up itself, such as auto_… or ws_…: they tell a reader nothing.
+const MADE_UP = /^[a-z]+_[0-9A-HJKMNP-TV-Z]{26}(@|$)|^ws_/
+
+/** A work id as a reader can use it: the plane's own ids are left out, a local task's kept short. */
+export function readableWorkId(id = '') {
   // A ULID starts with its time, so tasks made together differ at the end.
   if (/^(tsk|task)_/.test(id)) return id.slice(-6)
-  return /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(id) ? id.slice(0, 8) : id
+  return MADE_UP.test(id) ? '' : id
+}
+
+export function shortWorkId(id: string) {
+  const readable = readableWorkId(id)
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(readable) ? readable.slice(0, 8) : readable
 }
 
 export function age(iso: string) {
