@@ -93,6 +93,9 @@ func alertsIn(news planeNews) []alert {
 			a.key += ":" + item.Since.UTC().Format(time.RFC3339Nano)
 		case "review":
 			a.urgent, a.about = false, "/tasks/"+item.TaskID
+		case "handed_back":
+			// Its own alert, not one result of the task: an earlier review
+			// of the same task must not hide it. Its notice is left out below.
 		default:
 			continue // interrupted work goes on by itself
 		}
@@ -112,6 +115,9 @@ func alertsIn(news planeNews) []alert {
 		out = append(out, a)
 	}
 	for _, n := range news.Notices {
+		if n.Type == "run.handed_back" {
+			continue // the waiting item already says it, urgently
+		}
 		a := alert{key: "notice:" + n.ID, kind: "done", title: n.Title, about: n.Link}
 		switch n.Type {
 		case "automation.recovered":

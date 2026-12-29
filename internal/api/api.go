@@ -152,6 +152,8 @@ func (s *Server) Router() http.Handler {
 		r.Get("/mcp", s.serveMCP)
 		r.Post("/mcp/docs", s.serveDocsMCP)
 		r.Get("/mcp/docs", s.serveDocsMCP)
+		r.Post("/mcp/run", s.serveRunMCP)
+		r.Get("/mcp/run", s.serveRunMCP)
 		r.Get("/fs/dirs", s.listDirectories)
 		r.Get("/fs/files", s.listFiles)
 		r.Get("/acp/registry", s.acpRegistry)
@@ -185,6 +187,7 @@ func (s *Server) Router() http.Handler {
 		r.Post("/runs/{id}/cancel", s.cancelRun)
 		r.Post("/runs/{id}/retry", s.retryRun)
 		r.Post("/runs/{id}/messages", s.messageRun)
+		r.Post("/runs/{id}/outcome", s.reportRunOutcome)
 
 		r.Get("/tasks", s.listTasks)
 		r.Get("/tasks/sources", s.listTaskSources)

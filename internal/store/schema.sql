@@ -63,6 +63,8 @@ CREATE TABLE IF NOT EXISTS runs (
     variant_label     TEXT NOT NULL DEFAULT '',
     error_code        TEXT NOT NULL DEFAULT '',
     error_message     TEXT NOT NULL DEFAULT '',
+    outcome           TEXT NOT NULL DEFAULT '',
+    outcome_reason    TEXT NOT NULL DEFAULT '',
     created_at_ms     INTEGER NOT NULL,
     started_at_ms     INTEGER,
     ended_at_ms       INTEGER,

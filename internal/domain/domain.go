@@ -102,6 +102,10 @@ type Run struct {
 	// RetryAt is when a queued run is tried again; nil when it is not waiting.
 	Retries int        `json:"retries,omitempty"`
 	RetryAt *time.Time `json:"retryAt,omitempty"`
+	// Outcome is what the agent said came of the run (RunOutcome*); empty
+	// when it said nothing, which counts as done. OutcomeReason is why.
+	Outcome       string `json:"outcome,omitempty"`
+	OutcomeReason string `json:"outcomeReason,omitempty"`
 
 	Repo   string `json:"repo,omitempty"`
 	Base   string `json:"base,omitempty"`
@@ -430,9 +434,11 @@ func MayPass(code string) bool {
 
 // Event type constants.
 const (
-	EventRunCreated      = "run.created"
-	EventRunLeased       = "run.leased"
-	EventRunStarted      = "run.started"
+	EventRunCreated = "run.created"
+	EventRunLeased  = "run.leased"
+	EventRunStarted = "run.started"
+	// EventRunOutcome is the agent saying what came of a task run.
+	EventRunOutcome      = "run.outcome"
 	EventAgentMessage    = "agent.message"
 	EventToolCall        = "tool.call"
 	EventToolResult      = "tool.result"
@@ -800,7 +806,25 @@ const (
 	// ExecutionToReview is work that ended well and waits for a person to
 	// look at it; closing the task or running again ends it.
 	ExecutionToReview = "to_review"
+	// ExecutionSkipped is a run that ended well after its agent found
+	// nothing to do: a repeated event, an update it does not handle.
+	ExecutionSkipped = "skipped"
 )
+
+// What an agent says came of its run of a task.
+const (
+	RunOutcomeDone = "done"
+	// RunOutcomeSkipped: nothing to do here.
+	RunOutcomeSkipped = "skipped"
+	// RunOutcomeHandedBack: a person should take it, such as work outside
+	// what the agent may do or a decision only they can make.
+	RunOutcomeHandedBack = "handed_back"
+)
+
+// ValidRunOutcome reports whether an agent may report o.
+func ValidRunOutcome(o string) bool {
+	return o == RunOutcomeDone || o == RunOutcomeSkipped || o == RunOutcomeHandedBack
+}
 
 // TaskExecution is where agents are with a task; a task nothing happens on
 // has none. It is derived on read.
@@ -808,13 +832,15 @@ type TaskExecution struct {
 	State string `json:"state"`
 	// Reason is the attention reason when the task needs a person, or
 	// "unpublished" for a group's finished work that could not be pushed.
-	Reason      string    `json:"reason,omitempty"`
-	RunID       string    `json:"runId,omitempty"`
-	SessionID   string    `json:"sessionId,omitempty"`
-	AgentID     string    `json:"agentId,omitempty"`
-	MachineID   string    `json:"machineId,omitempty"`
-	MachineName string    `json:"machineName,omitempty"`
-	Since       time.Time `json:"since"`
+	Reason      string `json:"reason,omitempty"`
+	RunID       string `json:"runId,omitempty"`
+	SessionID   string `json:"sessionId,omitempty"`
+	AgentID     string `json:"agentId,omitempty"`
+	MachineID   string `json:"machineId,omitempty"`
+	MachineName string `json:"machineName,omitempty"`
+	// Note is the agent's reason when it skipped the task or handed it back.
+	Note  string    `json:"note,omitempty"`
+	Since time.Time `json:"since"`
 }
 
 type ImportBatch struct {

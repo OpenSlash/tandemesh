@@ -59,3 +59,15 @@ test("sends a group's work back to the member who made it, and never drops a not
   expect(send).toHaveBeenCalledWith('t1', 'Use the other file', false, 'maker')
   expect(field().props.value).toBe('')
 })
+
+test.each([
+  ['handed back', { state: 'needs_you', reason: 'handed_back' }],
+  ['skipped', { state: 'skipped' }],
+] as const)('a task the agent %s says why and can be closed', async (_name, execution) => {
+  const patch = jest.spyOn(TandemeshClient.prototype, 'patchTask').mockResolvedValue(task)
+  show({ ...task, execution: { ...execution, note: 'A requirement, not a bug', since: '' } })
+  const texts = view!.root.findAll((node) => typeof node.props.children === 'string').map((node) => node.props.children as string)
+  expect(texts).toContain('review.agentSaid')
+  await act(async () => { button(2).props.onPress() })
+  expect(patch).toHaveBeenCalledWith('t1', 'done')
+})

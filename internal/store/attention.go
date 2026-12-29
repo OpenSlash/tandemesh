@@ -130,16 +130,18 @@ func (s *Store) ListAttention(ctx context.Context, workspaces []string) ([]*doma
 }
 
 // listReviews returns the open tasks whose last run ended well and that
-// nobody has closed yet, oldest first. The item's ref is that run, so the
-// next result on the same task is a new item.
+// nobody has closed yet, oldest first: to review, or handed back by the
+// agent. The item's ref is that run, so the next result on the same task is
+// a new item.
 func (s *Store) listReviews(ctx context.Context, workspaces []string) ([]*domain.AttentionItem, error) {
 	var args []any
 	rows, err := s.db.QueryContext(ctx, `SELECT e.id, e.workspace_id, e.title, e.execution, r.session_id, r.automation_id,
-			COALESCE(NULLIF(r.created_by, ''), au.created_by, '')
+			COALESCE(NULLIF(r.created_by, ''), au.created_by, ''), r.outcome_reason
 		FROM (SELECT tasks.id, tasks.workspace_id, tasks.title, `+taskExecution+` AS execution FROM tasks
 			WHERE tasks.status NOT IN ('done', 'cancelled') AND `+inClause("tasks.workspace_id", workspaces, &args)+`
 				AND EXISTS (SELECT 1 FROM runs d WHERE d.task_id = tasks.id AND d.status = 'succeeded')) e
-		JOIN runs r ON r.task_id = e.id AND e.execution LIKE 'to_review||' || r.id || '|%'
+		JOIN runs r ON r.task_id = e.id AND (e.execution LIKE 'to_review||' || r.id || '|%'
+			OR e.execution LIKE 'needs_you|handed_back|' || r.id || '|%')
 		LEFT JOIN automations au ON au.id = r.automation_id`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("list reviews: %w", err)
@@ -149,7 +151,8 @@ func (s *Store) listReviews(ctx context.Context, workspaces []string) ([]*domain
 	for rows.Next() {
 		var item domain.AttentionItem
 		var raw string
-		if err := rows.Scan(&item.TaskID, &item.WorkspaceID, &item.Title, &raw, &item.SessionID, &item.AutomationID, &item.Owner); err != nil {
+		var note string
+		if err := rows.Scan(&item.TaskID, &item.WorkspaceID, &item.Title, &raw, &item.SessionID, &item.AutomationID, &item.Owner, &note); err != nil {
 			return nil, err
 		}
 		execution := parseExecution(raw)
@@ -157,6 +160,9 @@ func (s *Store) listReviews(ctx context.Context, workspaces []string) ([]*domain
 			continue
 		}
 		item.Reason, item.Ref, item.RunID, item.Since = domain.AttentionReview, execution.RunID, execution.RunID, execution.Since
+		if execution.Reason == domain.AttentionHandedBack {
+			item.Reason, item.Note = domain.AttentionHandedBack, note
+		}
 		out = append(out, &item)
 	}
 	slices.SortStableFunc(out, func(a, b *domain.AttentionItem) int { return a.Since.Compare(b.Since) })

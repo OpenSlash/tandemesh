@@ -15,9 +15,11 @@ export interface Workspace {
 }
 
 export interface TaskExecution {
-  state: 'needs_you' | 'running' | 'queued' | 'failed' | 'to_review'
+  state: 'needs_you' | 'running' | 'queued' | 'failed' | 'to_review' | 'skipped'
   /** What a task in needs_you waits for, such as approval or unpublished. */
   reason?: string
+  /** The agent's reason when it skipped the task or handed it back. */
+  note?: string
   since: string
   agentId?: string
 }
@@ -313,7 +315,7 @@ export interface TerminalSession {
 
 export interface Attention {
   terminalId?: string
-  reason: 'direct' | 'paused' | 'approval' | 'question' | 'interrupted' | 'failed' | 'terminal' | 'confirm' | 'review'
+  reason: 'direct' | 'paused' | 'approval' | 'question' | 'interrupted' | 'failed' | 'terminal' | 'confirm' | 'review' | 'handed_back'
   // The approval, question or notification id; for interrupted and review, the run id.
   ref: string
   since: string
@@ -354,6 +356,8 @@ export interface AttentionItem extends Attention {
   taskId?: string
   title: string
   count?: number
+  /** The agent's reason for a task it handed back. */
+  note?: string
 }
 
 export interface Approval {

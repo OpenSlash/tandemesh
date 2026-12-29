@@ -56,7 +56,7 @@ var timelineNoted = map[string]bool{
 	"run.lease_expired": true, domain.EventRunInterrupted: true, domain.EventRunResumed: true,
 	domain.EventRunRetryScheduled: true, domain.EventRunFinished: true, "run.cancelled": true,
 	"approval.requested": true, "approval.expired": true, "writeback.done": true, "writeback.failed": true,
-	"writeback.skipped": true, "doc.written": true, "doc.write_failed": true,
+	"writeback.skipped": true, "doc.written": true, "doc.write_failed": true, domain.EventRunOutcome: true,
 }
 
 var timelineBad = map[string]bool{

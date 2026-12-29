@@ -17,6 +17,9 @@ const (
 	// AttentionReview is a task whose last run ended well and that waits for
 	// a person to close it or send it back.
 	AttentionReview = "review"
+	// AttentionHandedBack is a task whose agent finished and said a person
+	// should take it from here.
+	AttentionHandedBack = "handed_back"
 )
 
 // Attention is derived from approvals, questions and unread failure
@@ -46,6 +49,8 @@ type AttentionItem struct {
 	GuestName string `json:"guestName,omitempty"`
 	// Count is how many failures in a row a folded automation item holds.
 	Count int `json:"count,omitempty"`
+	// Note is the agent's reason for a task it handed back.
+	Note string `json:"note,omitempty"`
 	// TerminalID and Kind (permission, question, auth) are set for
 	// terminal items.
 	ConversationID string `json:"conversationId,omitempty"`

@@ -22,6 +22,9 @@ export function target(item: AttentionItem): { to: string; what: string; action:
   if (item.reason === 'review' && item.taskId) {
     return { to: `/tasks/${item.taskId}`, what: 'needsYou.reviewWhat', action: 'needsYou.reviewAction' }
   }
+  if (item.reason === 'handed_back' && item.taskId) {
+    return { to: `/tasks/${item.taskId}`, what: 'needsYou.handedBackWhat', action: 'needsYou.handedBackAction' }
+  }
   if (item.reason === 'failed' && item.taskId) {
     return { to: `/tasks/${item.taskId}`, what: 'needsYou.groupFailedWhat', action: 'needsYou.groupFailedAction' }
   }
@@ -109,7 +112,7 @@ export function NeedsYouList() {
               {approval?.command ? (
                 <pre className="mt-1 truncate font-mono text-sm text-fg/70" title={approval.command}>{approval.command}</pre>
               ) : (
-                <p className="mt-0.5 text-sm text-muted">{t(what)}</p>
+                <p className="mt-0.5 truncate text-sm text-muted" title={item.note || undefined}>{item.note || t(what)}</p>
               )}
             </div>
             <span className="shrink-0 text-xs text-muted">{age(item.since)}</span>

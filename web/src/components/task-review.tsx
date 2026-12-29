@@ -11,6 +11,7 @@ import { useMarkDone } from '../lib/mark-done'
 import { nextReview } from '../lib/review-queue'
 import { showToast } from '../lib/toast'
 import { useWorkspace } from '../lib/workspace'
+import { cn } from '../lib/utils'
 import { Ago } from './ago'
 import { RunDiffButton } from './task-diff-panel'
 import { Button } from './ui/button'
@@ -21,6 +22,15 @@ import { Textarea } from './ui/textarea'
  * Work that ended well and waits for a person: see what changed, then close
  * the task or say what to change, which its agent takes on in the same session.
  */
+/**
+ * Whether the task's work waits for a person to close it or send it back: it ended well, a
+ * group's work could not be pushed, or the agent skipped the task or handed it back.
+ */
+export function awaitsReview(task: Task): boolean {
+  const execution = task.execution
+  return execution?.state === 'to_review' || execution?.state === 'skipped' || execution?.reason === 'handed_back' || execution?.reason === 'unpublished'
+}
+
 export function TaskReview({ task, runs }: { task: Task; runs: Run[] }) {
   const { t } = useI18n()
   const qc = useQueryClient()
@@ -59,7 +69,9 @@ export function TaskReview({ task, runs }: { task: Task; runs: Run[] }) {
     },
   })
   // A group's work that could not be pushed is finished all the same.
-  const waiting = task.execution?.state === 'to_review' || task.execution?.reason === 'unpublished'
+  const state = task.execution?.state
+  const handedBack = task.execution?.reason === 'handed_back'
+  const waiting = awaitsReview(task)
   const busy = accept.isPending || sendBack.isPending
   // A note is for the agent; closing the task would drop it.
   const acceptable = waiting && !busy && !note.trim()
@@ -78,17 +90,20 @@ export function TaskReview({ task, runs }: { task: Task; runs: Run[] }) {
   if (!waiting) return null
   const error = accept.error ?? sendBack.error
   const agent = agentName(worker)
+  const heading = handedBack ? t('attention.handed_back') : t(state === 'skipped' ? 'execution.skipped' : 'execution.to_review')
+  const tone = handedBack ? 'border-warn/40 bg-warn/5' : state === 'skipped' ? 'border-line bg-panel' : 'border-ok/40 bg-ok/5'
+  const said = task.execution?.note
   return (
-    <section aria-label={t('execution.to_review')} className="mt-5 rounded-lg border border-ok/40 bg-ok/5 p-4">
+    <section aria-label={heading} className={cn('mt-5 rounded-lg border p-4', tone)}>
       <div className="flex flex-wrap items-center gap-2">
-        <h2 className="flex items-center gap-1.5 text-base font-semibold text-ok">
+        <h2 className={cn('flex items-center gap-1.5 text-base font-semibold', handedBack ? 'text-warn' : state === 'skipped' ? 'text-muted' : 'text-ok')}>
           <CircleCheck className="h-4 w-4" />
-          {t('execution.to_review')}
+          {heading}
         </h2>
         {task.execution && <span className="text-sm text-muted"><Ago at={task.execution.since} /></span>}
         {changed && <span className="ml-auto"><RunDiffButton taskId={task.id} run={changed} /></span>}
       </div>
-      <p className="mt-0.5 text-sm text-muted">{t('review.hint', { agent })}</p>
+      <p className="mt-0.5 text-sm text-muted">{said ? t('review.agentSaid', { agent: agentName(task.execution?.agentId || worker), reason: said }) : t('review.hint', { agent })}</p>
       <Textarea
         value={note}
         onChange={(e) => setNote(e.target.value)}

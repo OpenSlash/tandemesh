@@ -77,6 +77,9 @@ an agent works on it again. Click it to go there. The task then shows what chang
 done, or write what to change and **Send back to redo**, and the agent goes on in the session where it did
 the work; after a group, the member who made the changes goes on in the group's folder. If the work is
 already in a pull request, the new changes are pushed to it when the agent finishes, never by force.
+When the agent says there was nothing to do, the task shows **Skipped** instead; when it says a
+person should take it, the task waits in **Needs you** as **Handed back** with its reason. Both
+are closed or sent back the same way (see [What came of a task run](mcp.md#what-came-of-a-task-run)).
 They are not pushed once it is merged or closed. When a group
 finished but its work could not be pushed, the task says **Needs you · Not published** and shows the
 same panel. **Columns** chooses what the list shows, such as labels or the latest comment. In a narrow
@@ -155,7 +158,8 @@ runs.
 Agents often run with nobody watching. **Inbox → Needs you** lists everything waiting on
 you, oldest first: tool calls to approve, questions an agent asked, group plans to approve,
 groups that stopped without finishing, failed runs you have not looked at, runs that lost
-their machine and will start over, and last, tasks an agent finished that are **To review**. A
+their machine and will start over, and last, tasks an agent handed back to you and tasks an
+agent finished that are **To review**. A
 tool call is approved or denied right there, with its command and risk shown; every other item
 says what to do and has a button that opens the place to do it. A failed run you have read can be
 dismissed. Work to review opens its task, where you mark it done or send it back; it leaves the

@@ -24,6 +24,7 @@
   "alert.paused": "A Direct message queue has paused",
   "alert.failed": "Something failed",
   "alert.review": "Work is ready for your review",
+  "alert.handed_back": "An agent handed a task back to you",
   "alert.done": "Work is finished",
   "alert.recovered": "An automation is working again",
   "alert.answered": "An agent has answered",

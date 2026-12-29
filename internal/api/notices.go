@@ -13,7 +13,7 @@ import (
 // a schedule would tell too often, so it tells only when it works again.
 func (s *Server) noticeRunDone(ctx context.Context, run *domain.Run) {
 	if run.TaskID == "" && run.AutomationID == "" || run.Role == "chat" || run.Role == "review" ||
-		s.groupMemberRun(ctx, run) {
+		s.groupMemberRun(ctx, run) || run.Outcome == domain.RunOutcomeSkipped {
 		return
 	}
 	title := run.Snapshot.Title
@@ -37,9 +37,13 @@ func (s *Server) noticeRunDone(ctx context.Context, run *domain.Run) {
 	if run.TaskID != "" {
 		link = "/tasks/" + run.TaskID
 	}
+	body := gist(s.finalAgentMessage(ctx, run.ID))
+	if run.Outcome == domain.RunOutcomeHandedBack {
+		typ, body = noticeHandedBack, run.OutcomeReason
+	}
 	s.openAttention(ctx, &domain.Notification{
 		WorkspaceID: run.WorkspaceID, Type: typ, UserID: s.ownerOf(ctx, run),
-		Title: title, Body: gist(s.finalAgentMessage(ctx, run.ID)), Link: link, DedupeKey: "done:run:" + run.ID,
+		Title: title, Body: body, Link: link, DedupeKey: "done:run:" + run.ID,
 	}, "")
 }
 

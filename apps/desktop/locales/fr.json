@@ -24,6 +24,7 @@
   "alert.paused": "La file d’une conversation directe est en pause",
   "alert.failed": "Un échec s’est produit",
   "alert.review": "Un travail est prêt à être vérifié",
+  "alert.handed_back": "Un agent vous a rendu une tâche",
   "alert.done": "Un travail est terminé",
   "alert.recovered": "Une automatisation fonctionne à nouveau",
   "alert.answered": "Un agent a répondu",

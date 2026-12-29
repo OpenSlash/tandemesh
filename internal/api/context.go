@@ -13,7 +13,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/OpenSlash/tandemesh/internal/assistant"
 	"github.com/OpenSlash/tandemesh/internal/domain"
 	"github.com/OpenSlash/tandemesh/internal/mcp"
 	"github.com/OpenSlash/tandemesh/pkg/integration"
@@ -76,7 +75,7 @@ func (s *Server) hasDocSources(ctx context.Context, workspaceID string) bool {
 // docWorkspace is the workspace a document request reads: a task run's
 // token fixes its own, whatever the request asks.
 func docWorkspace(r *http.Request) string {
-	if claims, ok := assistantClaims(r.Context()); ok && claims.Scope == assistant.ScopeDocs {
+	if claims, ok := assistantClaims(r.Context()); ok && claims.ReadsDocs() {
 		return claims.Workspace
 	}
 	return targetWorkspace(r, r.URL.Query().Get("workspace"))

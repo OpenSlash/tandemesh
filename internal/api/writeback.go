@@ -44,6 +44,15 @@ func (s *Server) enqueueWritebacks(ctx context.Context, run *domain.Run) {
 	} else {
 		return
 	}
+	if run.Outcome == domain.RunOutcomeSkipped {
+		// The agent found nothing to do; saying so on the task is noise.
+		if _, err := s.store.AppendEvent(ctx, run.ID, "writeback.skipped", map[string]any{
+			"provider": run.Work.Provider, "outcome": run.Outcome,
+		}); err != nil {
+			s.log.Warn("record skipped writeback", "run", run.ID, "err", err)
+		}
+		return
+	}
 	binding, _ := s.store.FindBindingForWorkspace(ctx, run.WorkspaceID, run.Work.Provider, run.Work.Instance)
 	comment := s.writesComment(ctx, run, b, binding)
 	if b == nil && !comment {
@@ -83,7 +92,8 @@ func (s *Server) enqueueWritebacks(ctx context.Context, run *domain.Run) {
 			NextAt:   now,
 		})
 	}
-	if b == nil {
+	// Work handed back is a person's to move on; the comment says why.
+	if b == nil || run.Outcome == domain.RunOutcomeHandedBack {
 		s.enqueue(ctx, run, items)
 		return
 	}
@@ -287,10 +297,19 @@ func commentMarkdown(run *domain.Run, d writebackDetail, runURL string, options 
 				"{{error}}", run.ErrorCode,
 				"{{reply}}", d.Reply,
 			)
-			return replacer.Replace(tmpl) + "\n\n" + runMarker(run.ID)
+			return handBackNote(run) + replacer.Replace(tmpl) + "\n\n" + runMarker(run.ID)
 		}
 	}
-	return summaryMarkdown(run, d, runURL) + "\n\n" + runMarker(run.ID)
+	return handBackNote(run) + summaryMarkdown(run, d, runURL) + "\n\n" + runMarker(run.ID)
+}
+
+// handBackNote leads a handed-back run's comment with the agent's reason, so
+// the task's readers see why whatever the reply or template says.
+func handBackNote(run *domain.Run) string {
+	if run.Outcome != domain.RunOutcomeHandedBack || run.OutcomeReason == "" {
+		return ""
+	}
+	return "**Handed back:** " + run.OutcomeReason + "\n\n"
 }
 
 // publicRunURL links to the run only when the control plane has an address

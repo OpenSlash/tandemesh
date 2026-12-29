@@ -16,7 +16,7 @@ import { systemAlertsSupported } from '../components/work-overview'
 
 // The plane titles a notification with what it is about; what happened is
 // its type, worded here in the reader's language.
-const WORDED = new Set(['run.succeeded', 'automation.recovered', 'group.succeeded', 'terminal.error'])
+const WORDED = new Set(['run.succeeded', 'run.handed_back', 'automation.recovered', 'group.succeeded', 'terminal.error'])
 
 function noticeTitle(t: (key: string, vars?: Record<string, string>) => string, item: { type: string; title: string }) {
   return WORDED.has(item.type) ? t(`notice.${item.type}`, { subject: item.title }) : item.title

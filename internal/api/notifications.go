@@ -18,6 +18,7 @@ import (
 // reader's language. The plane cannot: it does not know who will read it.
 const (
 	noticeRunDone       = "run.succeeded"
+	noticeHandedBack    = "run.handed_back"
 	noticeRecovered     = "automation.recovered"
 	noticeGroupDone     = "group.succeeded"
 	noticeTerminalError = "terminal.error"

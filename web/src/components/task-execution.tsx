@@ -9,12 +9,13 @@ const STATE: Record<TaskExecution['state'], { className: string; dot: string }> 
   queued: { className: 'text-muted', dot: 'bg-muted' },
   failed: { className: 'text-err', dot: 'bg-err' },
   to_review: { className: 'text-ok', dot: 'bg-ok' },
+  skipped: { className: 'text-muted', dot: 'bg-muted' },
 }
 
 // where is the page on which the person does something about it.
 function where(task: Task, execution: TaskExecution): string {
   // The task has the result beside the button that closes it.
-  if (execution.state === 'to_review') return `/tasks/${task.id}`
+  if (execution.state === 'to_review' || execution.state === 'skipped' || execution.reason === 'handed_back') return `/tasks/${task.id}`
   if (execution.reason === 'confirm') return `/tasks/${task.id}#decision`
   if (execution.reason === 'question' && execution.sessionId) return `/sessions/${execution.sessionId}`
   return execution.runId ? `/runs/${execution.runId}` : `/tasks/${task.id}`
@@ -27,7 +28,7 @@ export function TaskExecutionState({ task, link = true, className }: { task: Tas
   if (!execution) return link ? <span data-none className="text-dim">—</span> : null
   const { className: tint, dot } = STATE[execution.state]
   const label = execution.reason ? t(`attention.${execution.reason}`) : ''
-  const detail = [label, execution.machineName, age(execution.since)].filter(Boolean).join(' · ')
+  const detail = [label, execution.note, execution.machineName, age(execution.since)].filter(Boolean).join(' · ')
   const body = (
     <>
       <span className={cn('flex items-center gap-1.5 font-medium', tint)}>
@@ -53,16 +54,16 @@ export function TaskExecutionInline({ task }: { task: Task }) {
   if (!execution) return null
   const { className: tint, dot } = STATE[execution.state]
   const label = execution.reason ? t(`attention.${execution.reason}`) : ''
-  const detail = [label, execution.machineName, age(execution.since)].filter(Boolean).join(' · ')
+  const detail = [label, execution.note, execution.machineName, age(execution.since)].filter(Boolean).join(' · ')
   return (
     <Link
       to={where(task, execution)}
       title={detail}
-      className={cn('inline-flex shrink-0 items-center gap-1.5 rounded text-sm font-medium hover:underline', tint)}
+      className={cn('inline-flex min-w-0 items-center gap-1.5 rounded text-sm font-medium hover:underline', tint)}
     >
       <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', dot)} />
-      {t(`execution.${execution.state}`)}
-      {detail && <span className="font-normal text-muted">{detail}</span>}
+      <span className="shrink-0">{t(`execution.${execution.state}`)}</span>
+      {detail && <span className="min-w-0 max-w-[40rem] truncate font-normal text-muted">{detail}</span>}
     </Link>
   )
 }

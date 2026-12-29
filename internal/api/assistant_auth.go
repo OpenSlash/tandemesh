@@ -26,8 +26,7 @@ func (s *Server) assistantTokenAuth(next http.Handler) http.Handler {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
-		// A task run's token reads documents and nothing else.
-		if claims.Scope == assistant.ScopeDocs && r.URL.Path != assistant.DocsMCPPath && !strings.HasPrefix(r.URL.Path, "/api/v1/context/") {
+		if !scopeAllows(claims, r.URL.Path) {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
@@ -38,4 +37,21 @@ func (s *Server) assistantTokenAuth(next http.Handler) http.Handler {
 func assistantClaims(ctx context.Context) (assistant.Claims, bool) {
 	c, ok := ctx.Value(assistantContextKey{}).(assistant.Claims)
 	return c, ok
+}
+
+// scopeAllows reports whether a token's scope reaches path. A task run's
+// token reaches its own tools and, when its workspace has any, documents.
+func scopeAllows(claims assistant.Claims, path string) bool {
+	switch claims.Scope {
+	case "":
+		return true
+	case assistant.ScopeDocs:
+		return path == assistant.DocsMCPPath || strings.HasPrefix(path, "/api/v1/context/")
+	case assistant.ScopeRun:
+		if path == assistant.RunMCPPath || claims.RunID != "" && path == "/api/v1/runs/"+claims.RunID+"/outcome" {
+			return true
+		}
+		return claims.Docs && strings.HasPrefix(path, "/api/v1/context/")
+	}
+	return false
 }
