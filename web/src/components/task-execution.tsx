@@ -59,11 +59,11 @@ export function TaskExecutionInline({ task }: { task: Task }) {
     <Link
       to={where(task, execution)}
       title={detail}
-      className={cn('inline-flex shrink-0 items-center gap-1.5 rounded text-sm font-medium hover:underline', tint)}
+      className={cn('inline-flex min-w-0 items-center gap-1.5 rounded text-sm font-medium hover:underline', tint)}
     >
       <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', dot)} />
-      {t(`execution.${execution.state}`)}
-      {detail && <span className="font-normal text-muted">{detail}</span>}
+      <span className="shrink-0">{t(`execution.${execution.state}`)}</span>
+      {detail && <span className="min-w-0 max-w-[40rem] truncate font-normal text-muted">{detail}</span>}
     </Link>
   )
 }

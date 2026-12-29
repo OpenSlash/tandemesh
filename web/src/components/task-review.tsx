@@ -103,7 +103,7 @@ export function TaskReview({ task, runs }: { task: Task; runs: Run[] }) {
         {task.execution && <span className="text-sm text-muted"><Ago at={task.execution.since} /></span>}
         {changed && <span className="ml-auto"><RunDiffButton taskId={task.id} run={changed} /></span>}
       </div>
-      <p className="mt-0.5 text-sm text-muted">{said ? t('review.agentSaid', { agent, reason: said }) : t('review.hint', { agent })}</p>
+      <p className="mt-0.5 text-sm text-muted">{said ? t('review.agentSaid', { agent: agentName(task.execution?.agentId || worker), reason: said }) : t('review.hint', { agent })}</p>
       <Textarea
         value={note}
         onChange={(e) => setNote(e.target.value)}

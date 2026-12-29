@@ -71,7 +71,7 @@ export function TaskReview({ task, runs, onDone }: { task: Task; runs: Run[]; on
         ) : null}
       </View>
       <Text className="text-muted text-sm leading-[18px]">
-        {task.execution?.note ? t('review.agentSaid', { agent: agentName(worker), reason: task.execution.note }) : t('review.hint', { agent: agentName(worker) })}
+        {task.execution?.note ? t('review.agentSaid', { agent: agentName(task.execution.agentId || worker), reason: task.execution.note }) : t('review.hint', { agent: agentName(worker) })}
       </Text>
       <TextField value={note} onChangeText={setNote} placeholder={t('review.note')} accessibilityLabel={t('review.note')} multiline />
       {error ? <Text className="text-err text-sm">{error}</Text> : null}
