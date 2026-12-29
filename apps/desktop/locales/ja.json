@@ -23,6 +23,7 @@
   "alert.paused": "ダイレクトのメッセージキューが一時停止しました",
   "alert.failed": "失敗した作業があります",
   "alert.review": "確認待ちの作業があります",
+  "alert.handed_back": "エージェントがタスクをあなたに戻しました",
   "alert.done": "作業が完了しました",
   "alert.recovered": "自動化が再び動作しています",
   "alert.answered": "エージェントが返答しました",

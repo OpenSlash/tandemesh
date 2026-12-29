@@ -23,6 +23,7 @@
   "alert.paused": "다이렉트 메시지 대기열이 멈췄어요",
   "alert.failed": "실패한 작업이 있어요",
   "alert.review": "검토할 작업이 있어요",
+  "alert.handed_back": "에이전트가 작업을 돌려보냈어요",
   "alert.done": "작업이 끝났어요",
   "alert.recovered": "자동화가 다시 작동해요",
   "alert.answered": "에이전트가 답했어요",

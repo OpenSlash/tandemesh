@@ -32,6 +32,7 @@ func TestAlertsInPicksWhatToTell(t *testing.T) {
 			{Reason: "approval", Ref: "a1", Title: "rm -rf build"},
 			{Reason: "interrupted", Ref: "r1"},
 			{Reason: "review", Ref: "r2", TaskID: "t1"},
+			{Reason: "handed_back", Ref: "r5", TaskID: "t2"},
 			{Reason: "direct", Ref: "direct:c1", ConversationID: "c1", Since: alertNow},
 		},
 		Work: []planeWork{
@@ -50,7 +51,7 @@ func TestAlertsInPicksWhatToTell(t *testing.T) {
 		}
 		lines = append(lines, line)
 	}
-	if want := []string{"approval!", "review", "direct!", "answered", "failed!", "done", "failed!"}; !slices.Equal(lines, want) {
+	if want := []string{"approval!", "review", "handed_back!", "direct!", "answered", "failed!", "done", "failed!"}; !slices.Equal(lines, want) {
 		t.Fatalf("got %v, want %v", lines, want)
 	}
 	raw, _ := json.Marshal(got[0].open)
@@ -62,7 +63,7 @@ func TestAlertsInPicksWhatToTell(t *testing.T) {
 // Every kind has words in every language; TestDesktopTextComplete covers the
 // other languages.
 func TestAlertKindsHaveWords(t *testing.T) {
-	for _, kind := range []string{"approval", "question", "confirm", "terminal", "direct", "paused", "failed", "review", "done", "recovered", "answered", "open"} {
+	for _, kind := range []string{"approval", "question", "confirm", "terminal", "direct", "paused", "failed", "review", "handed_back", "done", "recovered", "answered", "open"} {
 		if desktopText["en"]["alert."+kind] == "" {
 			t.Errorf("no words for %q", kind)
 		}

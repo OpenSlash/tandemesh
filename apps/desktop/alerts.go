@@ -93,6 +93,8 @@ func alertsIn(news planeNews) []alert {
 			a.key += ":" + item.Since.UTC().Format(time.RFC3339Nano)
 		case "review":
 			a.urgent, a.about = false, "/tasks/"+item.TaskID
+		case "handed_back":
+			a.about = "/tasks/" + item.TaskID
 		default:
 			continue // interrupted work goes on by itself
 		}

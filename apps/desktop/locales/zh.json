@@ -23,6 +23,7 @@
   "alert.paused": "有直连对话的消息队列已暂停",
   "alert.failed": "有一项工作失败了",
   "alert.review": "有工作等你验收",
+  "alert.handed_back": "Agent 把任务交还给你",
   "alert.done": "有一项工作已完成",
   "alert.recovered": "有自动化已恢复正常",
   "alert.answered": "Agent 已答复",
