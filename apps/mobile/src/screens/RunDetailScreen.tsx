@@ -6,6 +6,8 @@ import { AttentionPanel } from '../components/Attention'
 import { ChatComposer } from '../components/chat/ChatComposer'
 import { KeyboardSpace } from '../components/KeyboardSpace'
 import { RunTimeline } from '../components/RunTimeline'
+import { PageMenu } from '../components/PageHeaderActions'
+import { usePageHeader } from '../lib/PageHeader'
 import { Markdown } from '../components/Markdown'
 import { Button } from '../components/ui/button'
 import { Text } from '../components/ui/text'
@@ -159,6 +161,21 @@ export function RunDetailScreen() {
     }
   }
 
+  // Where the run leads, in the header's menu rather than as buttons on the page.
+  const { header, menuOpen, closeMenu } = usePageHeader({
+    title: t('run.title'),
+    menuLabel: t('terminal.more'),
+    menu: run ? [
+      { key: 'changes', label: t('run.viewDiff'), symbol: 'arrow.triangle.branch', icon: 'changes' },
+      ...(run.work?.url ? [{ key: 'source', label: t('run.openSource'), symbol: 'arrow.up.right.square', icon: 'preview' as const }] : []),
+    ] : [],
+  }, {
+    pick: (key) => {
+      if (key === 'changes') router.navigate('Diff', { id })
+      else if (key === 'source' && run?.work?.url) void Linking.openURL(run.work.url)
+    },
+  })
+
   if (loading) {
     return (
       <View className="flex-1 items-center justify-center p-6 bg-bg">
@@ -215,18 +232,16 @@ export function RunDetailScreen() {
         {error && !offline ? <Text className="mt-3 text-err text-sm">{error}</Text> : null}
         <Text className="mt-1.5 text-muted text-xs">{agentName(run.agentId) || run.id}</Text>
         {meta.length ? <Text className="mt-0.5 text-dim text-xs">{meta.join(' · ')}</Text> : null}
-        <View className="flex-row flex-wrap gap-2 mt-3.5">
-          <Button size="sm" onPress={() => router.navigate('Diff', { id: run.id })}><Text>{t('run.viewDiff')}</Text></Button>
-          {run.work?.url ? (
-            <Button size="sm" onPress={() => void Linking.openURL(run.work?.url ?? '')}><Text>{t('run.openSource')}</Text></Button>
-          ) : null}
-          {terminal ? null : (
+        {terminal ? null : (
+          <View className="flex-row mt-3.5">
             <Button online variant="danger" size="sm" loading={acting === 'cancel'} onPress={confirmCancel}><Text>{t('run.cancel')}</Text></Button>
-          )}
-          {run.status === 'failed' || run.status === 'cancelled' ? (
+          </View>
+        )}
+        {run.status === 'failed' || run.status === 'cancelled' ? (
+          <View className="flex-row mt-3.5">
             <Button online variant="primary" size="sm" loading={acting === 'retry'} onPress={() => void retry()}><Text>{t('run.retry')}</Text></Button>
-          ) : null}
-        </View>
+          </View>
+        ) : null}
         {actionError ? <Text className="mt-3 text-err text-sm">{actionError}</Text> : null}
         {run.status === 'failed' && run.errorMessage ? <RunFailure className="mt-3" code={run.errorCode} message={run.errorMessage} /> : null}
 
@@ -253,6 +268,7 @@ export function RunDetailScreen() {
       {TAKES_MESSAGES.has(run.status) ? (
         <ChatComposer value={draft} onChange={setDraft} onSend={() => void tell()} placeholder={t('session.tellPlaceholder')} sending={telling} />
       ) : null}
+      {menuOpen ? <PageMenu header={header} onClose={closeMenu} /> : null}
     </KeyboardSpace>
   )
 }
