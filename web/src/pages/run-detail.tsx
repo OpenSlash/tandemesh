@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, ChevronRight, Zap } from 'lucide-react'
-import { api } from '../lib/api'
+import { api, type TimelineRow } from '../lib/api'
 import { waitText } from '../lib/wait'
 import { useI18n } from '../lib/i18n'
 import { runTitle, takesMessages, useAutomationName } from '../lib/run'
@@ -56,8 +56,14 @@ export default function RunDetailPage() {
     // A run that just ended is read once more, for its last rows.
     queryKey: ['run-timeline', id, terminal],
     queryFn: () => api.runTimeline(id, 2000),
-    // The plane draws the rows; a live run is read again each second.
-    refetchInterval: run && !terminal ? 1000 : false,
+    // The plane draws the rows; a live run is read again each second. The plane
+    // marks a run ended before it records the end, so an ended one is read a few
+    // times more until the end shows.
+    refetchInterval: (query) => {
+      if (!run) return false
+      if (!terminal) return 1000
+      return ended(query.state.data?.rows ?? []) || query.state.dataUpdateCount > 5 ? false : 1000
+    },
   })
   const rows = timeline?.rows ?? []
   const result = timeline?.result ?? ''
@@ -151,6 +157,7 @@ export default function RunDetailPage() {
             </Fold>
           )}
           <Fold title={t('runs.timeline')} aside={t('runs.timelineOrder')} open>
+            {timeline?.hasMore && <p className="border-b border-line px-3 py-2 text-xs text-muted">{t('runs.timelineTruncated')}</p>}
             <RunTimeline rows={rows} live={!terminal} machineName={machineName} />
           </Fold>
           {takesMessages(run?.status) && (
@@ -245,6 +252,11 @@ export default function RunDetailPage() {
       </div>
     </div>
   )
+}
+
+/** Whether the timeline shows the run's end. */
+function ended(rows: TimelineRow[]) {
+  return rows.some((row) => row.kind === 'event' && (row.event.type === 'run.finished' || row.event.type === 'run.cancelled'))
 }
 
 /** A part of the run that folds away under its title. */

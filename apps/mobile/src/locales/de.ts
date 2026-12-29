@@ -418,6 +418,7 @@ const de: Messages = {
   'run.retryReason': 'Grund: {reason}',
   'run.waitingEvents': 'Warte auf Ereignisse…',
   'run.result': 'Ergebnis',
+  'run.timelineTruncated': 'Ältere Einträge werden nicht angezeigt, nur die neuesten.',
   'run.steps': '{count} Schritte',
   'run.steps#one': '{count} Schritt',
   'run.stepsFailed': '{count} fehlgeschlagen',

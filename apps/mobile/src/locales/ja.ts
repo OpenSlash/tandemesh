@@ -417,6 +417,7 @@ const ja: Messages = {
   'run.retryReason': '理由：{reason}',
   'run.waitingEvents': 'イベントを待機中…',
   'run.result': '結果',
+  'run.timelineTruncated': '古い記録は表示されていません。新しいものだけを表示しています。',
   'run.steps': '{count} ステップ',
   'run.stepsFailed': '{count} 件失敗',
   'run.evLeased': '{machine} に割り当て',

@@ -417,6 +417,7 @@ const zh: Messages = {
   'run.retryReason': '原因：{reason}',
   'run.waitingEvents': '等待事件…',
   'run.result': '结果',
+  'run.timelineTruncated': '较早的记录未显示，只显示最新的部分。',
   'run.steps': '{count} 步操作',
   'run.stepsFailed': '{count} 步失败',
   'run.evLeased': '交给机器 {machine} 执行',

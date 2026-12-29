@@ -1168,6 +1168,7 @@ const zh: Messages = {
   'runs.originRun': '原始运行',
   'runs.waitingEvents': '等待事件…',
   'runs.result': '结果',
+  'runs.timelineTruncated': '较早的记录未显示，只显示最新的部分。',
   'runs.prompt': '提示词',
   'runs.timelineOrder': '从早到晚，最新的在最下面',
   'runs.id': '运行编号',

@@ -1178,6 +1178,7 @@ const de: Messages = {
   'runs.originRun': 'ursprüngliche Ausführung',
   'runs.waitingEvents': 'Warte auf Ereignisse…',
   'runs.result': 'Ergebnis',
+  'runs.timelineTruncated': 'Ältere Einträge werden nicht angezeigt, nur die neuesten.',
   'runs.prompt': 'Prompt',
   'runs.timelineOrder': 'Älteste zuerst, neueste unten',
   'runs.id': 'Ausführungs-ID',

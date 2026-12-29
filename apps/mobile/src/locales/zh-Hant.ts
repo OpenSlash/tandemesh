@@ -417,6 +417,7 @@ const zhHant: Messages = {
   'run.retryReason': '原因：{reason}',
   'run.waitingEvents': '等待事件…',
   'run.result': '結果',
+  'run.timelineTruncated': '較早的記錄未顯示，只顯示最新的部分。',
   'run.steps': '{count} 步操作',
   'run.stepsFailed': '{count} 步失敗',
   'run.evLeased': '交給機器 {machine} 執行',

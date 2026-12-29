@@ -1178,6 +1178,7 @@ const en = {
   'runs.originRun': 'origin run',
   'runs.waitingEvents': 'Waiting for events…',
   'runs.result': 'Result',
+  'runs.timelineTruncated': 'Earlier entries are left out; only the newest are shown.',
   'runs.prompt': 'Prompt',
   'runs.timelineOrder': 'Oldest first, newest at the bottom',
   'runs.id': 'Run ID',

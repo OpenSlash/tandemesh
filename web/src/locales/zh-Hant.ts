@@ -1168,6 +1168,7 @@ const zhHant: Messages = {
   'runs.originRun': '原始執行',
   'runs.waitingEvents': '等待事件…',
   'runs.result': '結果',
+  'runs.timelineTruncated': '較早的記錄未顯示，只顯示最新的部分。',
   'runs.prompt': '提示詞',
   'runs.timelineOrder': '從早到晚，最新的在最下面',
   'runs.id': '執行編號',

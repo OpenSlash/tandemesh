@@ -28,6 +28,7 @@ const TERMINAL = ['succeeded', 'failed', 'cancelled']
 const TAKES_MESSAGES = new Set(['leased', 'preparing', 'running', 'waiting_approval'])
 // The timeline holds only the newest rows, so polling stays cheap while the run is live.
 const LIVE_POLL_MS = 2500
+const SETTLE_TRIES = 5
 
 export function RunDetailScreen() {
   const { t } = useI18n()
@@ -42,6 +43,7 @@ export function RunDetailScreen() {
   const [run, setRun] = useState<Run | null>(null)
   const [rows, setRows] = useState<TimelineRow[]>([])
   const [result, setResult] = useState('')
+  const [hasMore, setHasMore] = useState(false)
   const [machines, setMachines] = useState<Machine[]>([])
   const [draft, setDraft] = useState('')
   const [telling, setTelling] = useState(false)
@@ -55,19 +57,24 @@ export function RunDetailScreen() {
   const atBottom = useRef(true)
   const { offline, reconnects } = useConnectivity()
   const live = run ? !TERMINAL.includes(run.status) : false
+  const settling = Boolean(run) && !live && !rows.some((row) => row.kind === 'event' && (row.event.type === 'run.finished' || row.event.type === 'run.cancelled'))
 
   // What the phone kept, until the plane answers.
   useEffect(() => {
     let cancelled = false
-    Promise.all([client.saved.run(id), client.saved.runTimeline(id)])
-      .then(([kept, timeline]) => {
-        if (cancelled) return
-        setRun((current) => current ?? kept)
-        setRows((current) => (current.length ? current : timeline.rows ?? []))
-        setResult((current) => current || timeline.result)
+    // Each on its own: a phone that kept a run from before timelines still shows the run.
+    void Promise.allSettled([client.saved.run(id), client.saved.runTimeline(id)]).then(([kept, timeline]) => {
+      if (cancelled) return
+      if (kept.status === 'fulfilled') {
+        setRun((current) => current ?? kept.value)
         setLoading(false)
-      })
-      .catch(() => {})
+      }
+      if (timeline.status === 'fulfilled') {
+        setRows((current) => (current.length ? current : timeline.value.rows ?? []))
+        setResult((current) => current || timeline.value.result)
+        setHasMore(timeline.value.hasMore)
+      }
+    })
     return () => {
       cancelled = true
     }
@@ -82,6 +89,7 @@ export function RunDetailScreen() {
           setRun(next)
           setRows(timeline.rows ?? [])
           setResult(timeline.result)
+          setHasMore(timeline.hasMore)
           setError('')
         }
       } catch (nextError) {
@@ -92,12 +100,21 @@ export function RunDetailScreen() {
       }
     }
     void load()
-    const timer = live ? setInterval(() => void load(), LIVE_POLL_MS) : null
+    // The plane marks a run ended before it records the end, so an ended one is
+    // read a few times more until the end shows.
+    let tries = 0
+    const timer = live || settling ? setInterval(() => {
+      if (!live && ++tries > SETTLE_TRIES) {
+        clearInterval(timer!)
+        return
+      }
+      void load()
+    }, LIVE_POLL_MS) : null
     return () => {
       cancelled = true
       if (timer) clearInterval(timer)
     }
-  }, [client, id, t, reload, live, reconnects])
+  }, [client, id, t, reload, live, settling, reconnects])
 
   useEffect(() => {
     if (live && atBottom.current) scrollRef.current?.scrollToEnd({ animated: true })
@@ -145,13 +162,15 @@ export function RunDetailScreen() {
     })
 
   const tell = async () => {
-    const text = draft.trim()
+    const sent = draft
+    const text = sent.trim()
     if (!text) return
     setTelling(true)
     setActionError('')
     try {
       await client.messageRun(id, text)
-      setDraft('')
+      // What was typed while it went out stays.
+      setDraft((current) => (current === sent ? '' : current))
       setReload((n) => n + 1)
     } catch (nextError) {
       // 409: the run ended meanwhile; the poll shows it.
@@ -262,6 +281,7 @@ export function RunDetailScreen() {
         ) : null}
 
         <Fold title={t('run.transcript')} initiallyOpen>
+          {hasMore ? <Text className="mb-2 text-muted text-xs">{t('run.timelineTruncated')}</Text> : null}
           <RunTimeline rows={rows} machineName={machineName} />
         </Fold>
       </ScrollView>

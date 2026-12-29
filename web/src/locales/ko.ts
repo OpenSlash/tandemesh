@@ -1170,6 +1170,7 @@ const ko: Messages = {
   'runs.originRun': '원래 실행',
   'runs.waitingEvents': '이벤트를 기다리는 중…',
   'runs.result': '결과',
+  'runs.timelineTruncated': '이전 기록은 표시되지 않으며 최신 기록만 표시됩니다.',
   'runs.prompt': '프롬프트',
   'runs.timelineOrder': '오래된 순, 최신이 맨 아래',
   'runs.id': '실행 ID',

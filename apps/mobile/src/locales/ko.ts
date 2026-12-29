@@ -417,6 +417,7 @@ const ko: Messages = {
   'run.retryReason': '이유: {reason}',
   'run.waitingEvents': '이벤트를 기다리는 중…',
   'run.result': '결과',
+  'run.timelineTruncated': '이전 기록은 표시되지 않으며 최신 기록만 표시됩니다.',
   'run.steps': '{count}단계',
   'run.stepsFailed': '{count}건 실패',
   'run.evLeased': '{machine}에 배정',

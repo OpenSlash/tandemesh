@@ -416,6 +416,7 @@ const en = {
   'run.retryReason': 'Reason: {reason}',
   'run.waitingEvents': 'Waiting for events…',
   'run.result': 'Result',
+  'run.timelineTruncated': 'Earlier entries are left out; only the newest are shown.',
   'run.steps': '{count} steps',
   'run.steps#one': '{count} step',
   'run.stepsFailed': '{count} failed',
