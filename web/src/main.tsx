@@ -45,7 +45,8 @@ loadSavedLanguage()
         reload.style.cssText = 'padding:4px 10px;border:1px solid var(--color-line2);border-radius:6px'
         reload.onclick = () => location.reload()
         page.append(title, detail, reload)
-        root.replaceChildren(page)
+        // React empties the root after this returns; the page goes in once it has.
+        setTimeout(() => root.replaceChildren(page))
       },
     }).render(
       <React.StrictMode>
