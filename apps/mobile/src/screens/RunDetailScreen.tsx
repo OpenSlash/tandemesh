@@ -230,7 +230,7 @@ export function RunDetailScreen() {
           </View>
         ) : null}
         {error && !offline ? <Text className="mt-3 text-err text-sm">{error}</Text> : null}
-        <Text className="mt-1.5 text-muted text-xs">{agentName(run.agentId) || run.id}</Text>
+        {agentName(run.agentId) ? <Text className="mt-1.5 text-muted text-xs">{agentName(run.agentId)}</Text> : null}
         {meta.length ? <Text className="mt-0.5 text-dim text-xs">{meta.join(' · ')}</Text> : null}
         {terminal ? null : (
           <View className="flex-row mt-3.5">

@@ -19,6 +19,7 @@ import { StatusBadge, TaskExecutionBadge, TaskStatusBadge } from './Status'
 import { SwipeList, SwipeRow } from './SwipeRow'
 import { Assignees } from './Assignees'
 import { isLocalTask, useSourceName } from './TaskSource'
+import { readableWorkId, shortWorkId } from '../lib/utils'
 
 // Lists refresh on this beat while open, like the web's 30 s inbox refresh but tighter for runs.
 const POLL_MS = 15000
@@ -232,7 +233,7 @@ export function TaskList() {
               <>
                 <TaskStatusBadge status={task.status} />
                 <TaskExecutionBadge task={task} />
-                <MetaText>{[sourceName(isLocalTask(task) ? 'local' : task.provider), task.workId].filter(Boolean).join(' · ')}</MetaText>
+                <MetaText>{[sourceName(isLocalTask(task) ? 'local' : task.provider), shortWorkId(task.workId)].filter(Boolean).join(' · ')}</MetaText>
               </>
             }
             trailing={<Assignees task={task} />}
@@ -251,7 +252,7 @@ type RunFilter = (typeof RUN_FILTERS)[number]
 function runTitle(run: Run) {
   const prompt = run.prompt?.trim().split('\n')[0]
   const title = run.snapshot?.title?.trim()
-  return (run.role === 'chat' ? prompt || title : title || prompt) || run.work?.id || run.id
+  return (run.role === 'chat' ? prompt || title : title || prompt) || readableWorkId(run.work?.id) || run.id
 }
 
 /** Runs of the current workspace, newest first, with the web's status filters. */

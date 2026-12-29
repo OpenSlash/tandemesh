@@ -7,7 +7,7 @@ import { waitText } from '../lib/wait'
 import { useI18n } from '../lib/i18n'
 import { runTitle, takesMessages, useAutomationName } from '../lib/run'
 import { errorMessage } from '../lib/errors'
-import { cn, refId } from '../lib/utils'
+import { cn, readableWorkId, refId } from '../lib/utils'
 import { Composer } from '../components/composer'
 import { CopyButton } from '../components/copy-button'
 import { Button } from '../components/ui/button'
@@ -217,11 +217,13 @@ export default function RunDetailPage() {
             </h2>
             <dl className="mt-2 space-y-2 text-sm">
               <Meta label={t('meta.provider')} value={run ? <SourceName source={sourceOf(run.work)} /> : '—'} />
-              <Meta
-                label={t(run?.work.type === 'pull_request' ? 'runs.prNumber' : run?.work.type === 'issue' ? 'runs.issueNumber' : 'meta.id')}
-                value={run?.work.id ?? '—'}
-                mono
-              />
+              {run && readableWorkId(run.work.id) && (
+                <Meta
+                  label={t(run.work.type === 'pull_request' ? 'runs.prNumber' : run.work.type === 'issue' ? 'runs.issueNumber' : 'meta.id')}
+                  value={readableWorkId(run.work.id)}
+                  mono
+                />
+              )}
               {run?.work.url && (
                 <div className="flex justify-between gap-3">
                   <dt className="text-muted">{t('meta.link')}</dt>

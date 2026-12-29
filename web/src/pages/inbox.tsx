@@ -279,7 +279,8 @@ function InboxRow({
         <span className="truncate text-base">{task.title || compactId(task.id, 10)}</span>
         {workspace && <Badge>{workspace}</Badge>}
         <span className="shrink-0 font-mono text-xs text-muted">
-          {task.provider} · <span title={task.workId}>{shortWorkId(task.workId)}</span>
+          {task.provider}
+          {shortWorkId(task.workId) && <> · <span title={task.workId}>{shortWorkId(task.workId)}</span></>}
         </span>
         {task.readyToClose && (
           <Badge variant="ok">
