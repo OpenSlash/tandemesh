@@ -770,6 +770,12 @@ var turnErrorSigns = []struct {
 // turnErrorCode tells the errors that need a person from those that may pass
 // by themselves. Agents report a model failure only as text, at the end of
 // what they said; anything unknown may pass.
+// IsModelFailure tells whether what an agent said last, in a turn that ended
+// in an error, is its report of a known model failure rather than a reply.
+func IsModelFailure(said string) bool {
+	return turnErrorCode(said) != domain.CodeAgentError
+}
+
 func turnErrorCode(said string) string {
 	const tail = 1000
 	said = strings.ToLower(said[max(0, len(said)-tail):])

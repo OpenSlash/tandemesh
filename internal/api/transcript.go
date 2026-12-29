@@ -1,12 +1,14 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"strconv"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/OpenSlash/tandemesh/internal/agent"
 	"github.com/OpenSlash/tandemesh/internal/domain"
 )
 
@@ -49,6 +51,17 @@ func (s *Server) writeRunTranscript(w http.ResponseWriter, r *http.Request, run 
 	blocks := make([]transcriptBlock, 0, len(events))
 	plan := -1
 	for _, ev := range events {
+		// As on the timeline: a model failure's raw report is not a reply. The
+		// turn's whole text holds it at the end, after what the agent said.
+		if text, _ := ev.Payload["text"].(string); ev.Type == "agent.message" && text == "prompt finished: error" {
+			if n := len(blocks); n > 0 && strings.HasPrefix(blocks[n-1].Kind, "message") {
+				blocks[n-1].Text = s.withoutModelFailure(r.Context(), run.ID, ev.Seq, blocks[n-1].Text)
+				if strings.TrimSpace(blocks[n-1].Text) == "" {
+					blocks = blocks[:n-1]
+				}
+			}
+			continue
+		}
 		block := aggregateEvent(ev)
 		if block == nil {
 			continue
@@ -77,6 +90,24 @@ func (s *Server) writeRunTranscript(w http.ResponseWriter, r *http.Request, run 
 		"items": blocks, "runId": run.ID, "total": len(blocks),
 		"hasMore": len(events) == limit, "nextBefore": nextBefore,
 	})
+}
+
+// withoutModelFailure cuts the agent's report of a model failure, its last
+// streamed message before seq, from the end of what it said.
+func (s *Server) withoutModelFailure(ctx context.Context, runID string, seq int, said string) string {
+	report, err := s.store.StreamedMessageBefore(ctx, runID, seq)
+	if err != nil {
+		s.log.Warn("read model failure report", "run", runID, "error", err)
+		return said
+	}
+	report = strings.TrimSpace(report)
+	if report == "" || !agent.IsModelFailure(report) {
+		return said
+	}
+	if trimmed := strings.TrimSpace(said); strings.HasSuffix(trimmed, report) {
+		return strings.TrimSuffix(trimmed, report)
+	}
+	return said
 }
 
 func aggregateEvent(ev domain.Event) *transcriptBlock {

@@ -186,3 +186,68 @@ func TestRunTimelineEndpoint(t *testing.T) {
 		t.Errorf("last = %+v", last)
 	}
 }
+
+const serviceFailure = "event: response.failed\ndata: {\"response\":{\"error\":{\"code\":\"server_error\",\"message\":\"upstream closed the stream before response.completed\"}}}"
+
+func TestTimelineLeavesOutTheReportOfAModelFailure(t *testing.T) {
+	rows := timelineOf(t,
+		ev("agent.message", map[string]any{"text": "I'll check the logs.", "chunk": true, "messageId": "m1"}),
+		ev("agent.message", map[string]any{"text": serviceFailure, "chunk": true, "messageId": "m2"}),
+		ev("agent.message.complete", map[string]any{"text": "I'll check the logs." + serviceFailure, "role": "assistant"}),
+		ev("agent.message", map[string]any{"text": "prompt finished: error"}),
+		ev(domain.EventRunRetryScheduled, map[string]any{"code": "E_MODEL_UNAVAILABLE", "retry": 1}),
+	)
+	want := []string{"say: I'll check the logs.", "event: run.retry_scheduled (bad)"}
+	if got := describe(rows); !slices.Equal(got, want) {
+		t.Errorf("rows = %q, want %q", got, want)
+	}
+}
+
+func TestTimelineKeepsTheLastWordsOfAnUnknownError(t *testing.T) {
+	rows := timelineOf(t,
+		ev("agent.message", map[string]any{"text": "I could not finish: the repository is locked.", "chunk": true, "messageId": "m1"}),
+		ev("agent.message", map[string]any{"text": "prompt finished: error"}),
+	)
+	if got := describe(rows); !slices.Equal(got, []string{"say: I could not finish: the repository is locked."}) {
+		t.Errorf("rows = %q", got)
+	}
+}
+
+func TestRunTranscriptCutsTheReportOfAModelFailure(t *testing.T) {
+	ts, st := newTestServerWithStore(t)
+	agent := postJSON[domain.Agent](t, ts.URL+"/api/v1/agents", map[string]any{
+		"workspaceId": "ws_default", "name": "fixer", "backend": "codex",
+	})
+	sess := postJSON[domain.AgentSession](t, ts.URL+"/api/v1/sessions", map[string]any{
+		"workspaceId": "ws_default", "title": "chat", "agentId": agent.ID,
+	})
+	run := postJSON[domain.Run](t, ts.URL+"/api/v1/sessions/"+sess.ID+"/runs", map[string]any{"prompt": "fix it"})
+	for _, e := range []struct {
+		typ     string
+		payload map[string]any
+	}{
+		// A later turn records its whole text too, which hides the pieces before it.
+		{"agent.message", map[string]any{"text": "I'll check the logs.", "chunk": true, "messageId": "m1"}},
+		{"agent.message", map[string]any{"text": serviceFailure, "chunk": true, "messageId": "m2"}},
+		{"agent.message.complete", map[string]any{"text": "I'll check the logs." + serviceFailure + "\n\n", "role": "assistant"}},
+		{"agent.message", map[string]any{"text": "prompt finished: error"}},
+		{"agent.message", map[string]any{"text": "Retried: all clear.", "chunk": true, "messageId": "m3"}},
+		{"agent.message.complete", map[string]any{"text": "Retried: all clear.", "role": "assistant"}},
+		{"agent.message", map[string]any{"text": "prompt finished: end_turn"}},
+	} {
+		if _, err := st.AppendEvent(t.Context(), run.ID, e.typ, e.payload); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var said []string
+	for _, block := range getJSON[struct {
+		Items []transcriptBlock `json:"items"`
+	}](t, ts.URL+"/api/v1/runs/"+run.ID+"/transcript").Items {
+		if strings.HasPrefix(block.Kind, "message") {
+			said = append(said, block.Text)
+		}
+	}
+	if !slices.Equal(said, []string{"I'll check the logs.Retried: all clear."}) {
+		t.Errorf("said = %q", said)
+	}
+}

@@ -9,6 +9,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/OpenSlash/tandemesh/internal/agent"
 	"github.com/OpenSlash/tandemesh/internal/domain"
 )
 
@@ -139,6 +140,15 @@ func timelineRows(events []domain.Event) []timelineRow {
 		text := strings.TrimSpace(str(p, "text"))
 		switch ev.Type {
 		case "agent.message", "agent.message.complete":
+			// A turn that ended in a model failure leaves the agent's report of it
+			// as its last words: raw service output, which the retry or failure
+			// line after it says in words.
+			if text == "prompt finished: error" {
+				if n := len(rows); n > 0 && rows[n-1].Kind == "say" && agent.IsModelFailure(rows[n-1].Text) {
+					rows = rows[:n-1]
+				}
+				continue
+			}
 			// A streamed reply is recorded once more as a whole.
 			if text == "" || strings.HasPrefix(text, "prompt finished:") || (ev.Type == "agent.message.complete" && streamed) {
 				continue

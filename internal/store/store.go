@@ -1664,15 +1664,48 @@ func (s *Store) RunDiffs(ctx context.Context, runIDs []string) (map[string]strin
 
 // ListTranscriptEvents returns a run's newest events, older than before when
 // it is set, in chronological order. It leaves out the pieces of messages
-// that were later recorded whole, which would crowd out everything else.
+// that were later recorded whole, which would crowd out everything else, but
+// keeps the line that ends each turn.
 func (s *Store) ListTranscriptEvents(ctx context.Context, runID string, before, limit int) ([]domain.Event, error) {
 	if before <= 0 {
 		before = math.MaxInt32
 	}
 	return s.listEventsQuery(ctx, `SELECT run_id, seq, ts_ms, type, payload FROM run_events
-		WHERE run_id = ? AND seq < ? AND (type <> 'agent.message' OR seq > (
+		WHERE run_id = ? AND seq < ? AND (type <> 'agent.message' OR json_extract(payload, '$.chunk') IS NOT 1 OR seq > (
 			SELECT COALESCE(MAX(seq), 0) FROM run_events WHERE run_id = ? AND type = 'agent.message.complete'))
 		ORDER BY seq DESC LIMIT ?`, runID, before, runID, limit)
+}
+
+// StreamedMessageBefore returns the last message a run's agent streamed
+// before seq, joined from its pieces; empty when its pieces carry no id.
+func (s *Store) StreamedMessageBefore(ctx context.Context, runID string, before int) (string, error) {
+	var id sql.NullString
+	err := s.db.QueryRowContext(ctx, `SELECT json_extract(payload, '$.messageId') FROM run_events
+		WHERE run_id = ? AND seq < ? AND type = 'agent.message' AND json_extract(payload, '$.chunk') = 1
+			AND COALESCE(json_extract(payload, '$.role'), '') <> 'thought'
+		ORDER BY seq DESC LIMIT 1`, runID, before).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && id.String == "") {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("last streamed message: %w", err)
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT COALESCE(json_extract(payload, '$.text'), '') FROM run_events
+		WHERE run_id = ? AND seq < ? AND type = 'agent.message' AND json_extract(payload, '$.messageId') = ?
+		ORDER BY seq`, runID, before, id.String)
+	if err != nil {
+		return "", fmt.Errorf("streamed message pieces: %w", err)
+	}
+	defer rows.Close()
+	var text strings.Builder
+	for rows.Next() {
+		var piece string
+		if err := rows.Scan(&piece); err != nil {
+			return "", fmt.Errorf("scan streamed piece: %w", err)
+		}
+		text.WriteString(piece)
+	}
+	return text.String(), rows.Err()
 }
 
 // ListEventsTail returns the newest events in chronological order.
