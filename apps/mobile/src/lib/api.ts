@@ -374,6 +374,30 @@ export interface AgentQuestion {
   status: string
 }
 
+/** One line of a run's timeline; the plane decides how events become lines. */
+export type TimelineRow =
+  | { kind: 'say'; seq: number; ts: string; text: string }
+  | { kind: 'steps'; seq: number; ts: string; steps: TimelineStep[] }
+  | { kind: 'plan'; seq: number; ts: string; plan: { text: string; status: 'pending' | 'started' | 'completed' }[] }
+  | { kind: 'told'; seq: number; ts: string; text: string; state: string }
+  | { kind: 'event'; seq: number; ts: string; event: { type: string; bad?: boolean; payload?: Record<string, unknown> } }
+
+export interface TimelineStep {
+  seq: number
+  kind: 'tool' | 'thought'
+  text: string
+  status?: string
+  output?: string
+}
+
+export interface RunTimeline {
+  runId: string
+  rows: TimelineRow[]
+  hasMore: boolean
+  /** The agent's last reply. */
+  result: string
+}
+
 export interface Run {
   id: string
   waitingFor?: RunWait
@@ -392,6 +416,15 @@ export interface Run {
   variantLabel?: string
   /** What the run changed, once it has a worktree. */
   diffStat?: { files: number; additions: number; deletions: number }
+  machineId?: string
+  attempt?: number
+  /** While queued after a failed try: when it is tried again, and how often it was. */
+  retryAt?: string
+  retries?: number
+  model?: string
+  inputTokens?: number
+  outputTokens?: number
+  usageEstimated?: boolean
   createdAt: string
 }
 
@@ -763,6 +796,11 @@ export class TandemeshClient {
 
   taskPullRequests(id: string) {
     return this.request<ListResponse<TaskPullRequest>>(`/api/v1/tasks/${encodeURIComponent(id)}/pull-requests`)
+  }
+
+  /** A run's timeline, as the web draws it. */
+  runTimeline(id: string) {
+    return this.request<RunTimeline>(`/api/v1/runs/${encodeURIComponent(id)}/timeline`)
   }
 
   runTranscript(id: string) {

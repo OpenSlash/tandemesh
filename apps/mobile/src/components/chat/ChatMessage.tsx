@@ -74,7 +74,7 @@ function Activity({ text }: { text: string }) {
 }
 
 /** One thing the agent ran, on a line. Session runs may report other statuses, which say nothing here. */
-function Step({ title, status, exitCode }: { title: string; status?: string; exitCode?: number }) {
+export function Step({ title, status, exitCode }: { title: string; status?: string; exitCode?: number }) {
   const { t } = useI18n()
   const { colors } = useTheme()
   const label = STATUSES.find(known => known === status)
@@ -99,7 +99,7 @@ const STATUSES = ['pending', 'started', 'completed', 'failed', 'returned', 'unkn
 
 type PlanStep = NonNullable<Extract<NonNullable<ReturnType<typeof readActivity>>, { kind: 'plan' }>['steps']>[number]
 
-function FoldTitle({ open, children }: { open: boolean; children: string }) {
+export function FoldTitle({ open, children }: { open: boolean; children: string }) {
   return (
     <View className="flex-row items-center gap-1">
       <Icon as={open ? ChevronDown : ChevronRight} size={14} className="text-muted" />
@@ -109,7 +109,7 @@ function FoldTitle({ open, children }: { open: boolean; children: string }) {
 }
 
 /** An agent's plan: how far it is, and its steps once opened. */
-function PlanCard({ steps }: { steps: PlanStep[] }) {
+export function PlanCard({ steps }: { steps: PlanStep[] }) {
   const { t } = useI18n()
   const [open, setOpen] = useState(false)
   if (!steps.length) return null

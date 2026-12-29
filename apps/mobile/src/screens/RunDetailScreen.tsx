@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Alert, Linking, ScrollView, View } from 'react-native'
 import { AttentionPanel } from '../components/Attention'
+import { ChatComposer } from '../components/chat/ChatComposer'
+import { KeyboardSpace } from '../components/KeyboardSpace'
+import { RunTimeline } from '../components/RunTimeline'
 import { Markdown } from '../components/Markdown'
 import { Button } from '../components/ui/button'
 import { Text } from '../components/ui/text'
 import { StatusBadge } from '../components/Status'
-import { TandemeshClient, type Run } from '../lib/api'
+import { TandemeshApiError, TandemeshClient, type Machine, type Run, type TimelineRow } from '../lib/api'
 import { useRouter } from '../lib/RouterContext'
 import { useTheme } from '../lib/theme'
 import { useConnectivity, useSession } from '../lib/SessionContext'
@@ -14,18 +17,13 @@ import { userFacingError } from '../lib/errors'
 import { useI18n } from '../lib/i18n'
 import { useAgentName } from '../lib/useAgentName'
 import { waitText } from '../lib/wait'
+import { formatTime } from '../lib/i18n'
 
 const TERMINAL = ['succeeded', 'failed', 'cancelled']
-// The web refreshes a run every 2 s; the transcript endpoint returns only the latest
-// events, so polling stays cheap while the run is live.
+// In one of these the run has an agent at work that can be told something.
+const TAKES_MESSAGES = new Set(['leased', 'preparing', 'running', 'waiting_approval'])
+// The timeline holds only the newest rows, so polling stays cheap while the run is live.
 const LIVE_POLL_MS = 2500
-
-interface TranscriptEntry {
-  kind: string
-  text: string
-  tsMs: number
-  seq: number
-}
 
 export function RunDetailScreen() {
   const { t } = useI18n()
@@ -38,7 +36,11 @@ export function RunDetailScreen() {
   const router = useRouter()
   const [client] = useState(() => new TandemeshClient(host, token))
   const [run, setRun] = useState<Run | null>(null)
-  const [entries, setEntries] = useState<TranscriptEntry[]>([])
+  const [rows, setRows] = useState<TimelineRow[]>([])
+  const [result, setResult] = useState('')
+  const [machines, setMachines] = useState<Machine[]>([])
+  const [draft, setDraft] = useState('')
+  const [telling, setTelling] = useState(false)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [reload, setReload] = useState(0)
@@ -53,11 +55,12 @@ export function RunDetailScreen() {
   // What the phone kept, until the plane answers.
   useEffect(() => {
     let cancelled = false
-    Promise.all([client.saved.run(id), client.saved.runTranscript(id)])
-      .then(([kept, transcript]) => {
+    Promise.all([client.saved.run(id), client.saved.runTimeline(id)])
+      .then(([kept, timeline]) => {
         if (cancelled) return
         setRun((current) => current ?? kept)
-        setEntries((current) => (current.length ? current : transcript.items ?? []))
+        setRows((current) => (current.length ? current : timeline.rows ?? []))
+        setResult((current) => current || timeline.result)
         setLoading(false)
       })
       .catch(() => {})
@@ -70,10 +73,11 @@ export function RunDetailScreen() {
     let cancelled = false
     const load = async () => {
       try {
-        const [runResult, transcript] = await Promise.all([client.run(id), client.runTranscript(id)])
+        const [next, timeline] = await Promise.all([client.run(id), client.runTimeline(id)])
         if (!cancelled) {
-          setRun(runResult)
-          setEntries(transcript.items ?? [])
+          setRun(next)
+          setRows(timeline.rows ?? [])
+          setResult(timeline.result)
           setError('')
         }
       } catch (nextError) {
@@ -93,7 +97,16 @@ export function RunDetailScreen() {
 
   useEffect(() => {
     if (live && atBottom.current) scrollRef.current?.scrollToEnd({ animated: true })
-  }, [entries, live])
+  }, [rows, live])
+
+  useEffect(() => {
+    let cancelled = false
+    client.machines().then((list) => !cancelled && setMachines(list.items ?? [])).catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [client])
+  const machineName = (machineId: string) => machines.find((m) => m.id === machineId)?.name ?? machineId
 
   const act = async (key: string, action: () => Promise<void>) => {
     setActing(key)
@@ -127,6 +140,23 @@ export function RunDetailScreen() {
       router.navigate('RunDetail', { id: next.id })
     })
 
+  const tell = async () => {
+    const text = draft.trim()
+    if (!text) return
+    setTelling(true)
+    setActionError('')
+    try {
+      await client.messageRun(id, text)
+      setDraft('')
+      setReload((n) => n + 1)
+    } catch (nextError) {
+      // 409: the run ended meanwhile; the poll shows it.
+      setActionError(nextError instanceof TandemeshApiError && nextError.status === 409 ? t('run.told.missed.late') : userFacingError(nextError, t))
+    } finally {
+      setTelling(false)
+    }
+  }
+
   if (loading) {
     return (
       <View className="flex-1 items-center justify-center p-6 bg-bg">
@@ -142,9 +172,18 @@ export function RunDetailScreen() {
     )
   }
 
+  const terminal = TERMINAL.includes(run.status)
+  const tokens = (run.inputTokens ?? 0) + (run.outputTokens ?? 0)
+  const meta = [
+    run.machineId ? `${t('run.machine')} ${machineName(run.machineId)}` : '',
+    run.attempt ? `${t('run.attempt')} ${run.attempt}` : '',
+    run.model ? `${t('run.model')} ${run.model}` : '',
+    tokens ? `${t('run.tokensIn')} ${run.inputTokens ?? 0} · ${t('run.tokensOut')} ${run.usageEstimated ? '~' : ''}${run.outputTokens ?? 0}` : '',
+  ].filter(Boolean)
+
   return (
-    <View className="flex-1 bg-bg">
-      {/* Outside the page that follows the transcript, or it would scroll out of sight. */}
+    <KeyboardSpace className="flex-1 bg-bg">
+      {/* Outside the page that follows the timeline, or it would scroll out of sight. */}
       {run.attention ? (
         <ScrollView className="max-h-[50%] grow-0 border-b border-line" contentContainerClassName="px-5 py-4" keyboardShouldPersistTaps="handled">
           <AttentionPanel attention={run.attention} sessionId={run.sessionId} onResolved={() => setReload((n) => n + 1)} />
@@ -154,6 +193,7 @@ export function RunDetailScreen() {
         ref={scrollRef}
         className="flex-1 bg-bg"
         contentContainerClassName="p-5"
+        keyboardShouldPersistTaps="handled"
         scrollEventThrottle={200}
         onScroll={({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }) => {
           atBottom.current = contentOffset.y + layoutMeasurement.height >= contentSize.height - 80
@@ -164,14 +204,21 @@ export function RunDetailScreen() {
           {live && !offline ? <Text className="text-dim text-xs">{t('run.live')}</Text> : null}
         </View>
         {run.status === 'queued' && run.waitingFor ? <Text className="mt-2 text-warn text-sm">{waitText(t, run.waitingFor)}</Text> : null}
+        {run.status === 'queued' && run.retryAt ? (
+          <View className="mt-2 flex-row flex-wrap items-center gap-2">
+            <Text className="shrink text-warn text-sm">{t('run.retryWaiting', { count: run.retries ?? 1, time: formatTime(run.retryAt) })}</Text>
+            <Button online size="sm" loading={acting === 'retry'} onPress={() => void retry()}><Text>{t('run.retryNow')}</Text></Button>
+          </View>
+        ) : null}
         {error && !offline ? <Text className="mt-3 text-err text-sm">{error}</Text> : null}
         <Text className="mt-1.5 text-muted text-xs">{agentName(run.agentId) || run.id}</Text>
+        {meta.length ? <Text className="mt-0.5 text-dim text-xs">{meta.join(' · ')}</Text> : null}
         <View className="flex-row flex-wrap gap-2 mt-3.5">
           <Button size="sm" onPress={() => router.navigate('Diff', { id: run.id })}><Text>{t('run.viewDiff')}</Text></Button>
           {run.work?.url ? (
             <Button size="sm" onPress={() => void Linking.openURL(run.work?.url ?? '')}><Text>{t('run.openSource')}</Text></Button>
           ) : null}
-          {TERMINAL.includes(run.status) ? null : (
+          {terminal ? null : (
             <Button online variant="danger" size="sm" loading={acting === 'cancel'} onPress={confirmCancel}><Text>{t('run.cancel')}</Text></Button>
           )}
           {run.status === 'failed' || run.status === 'cancelled' ? (
@@ -179,33 +226,28 @@ export function RunDetailScreen() {
           ) : null}
         </View>
         {actionError ? <Text className="mt-3 text-err text-sm">{actionError}</Text> : null}
-        {run.errorMessage ? <RunFailure className="mt-3" code={run.errorCode} message={run.errorMessage} /> : null}
+        {run.status === 'failed' && run.errorMessage ? <RunFailure className="mt-3" code={run.errorCode} message={run.errorMessage} /> : null}
+
+        {terminal && result ? (
+          <View className="mt-[26px] rounded-lg border-hairline border-line p-2.5 bg-panel">
+            <Text className="mb-1 text-fg text-sm font-semibold">{t('run.result')}</Text>
+            <Markdown text={result} />
+          </View>
+        ) : null}
 
         {run.prompt ? (
           <>
             <Text className="mt-[26px] mb-2 text-fg text-lg font-semibold">{t('run.prompt')}</Text>
-            <Text className="text-fg-soft text-sm leading-[18px]">{run.prompt}</Text>
+            <Text selectable className="text-fg-soft text-sm leading-[18px]">{run.prompt}</Text>
           </>
         ) : null}
 
         <Text className="mt-[26px] mb-2 text-fg text-lg font-semibold">{t('run.transcript')}</Text>
-        {entries.length === 0 ? (
-          <Text className="text-muted text-sm">{t('run.noTranscript')}</Text>
-        ) : (
-          entries.map((entry) => (
-            <View key={`${entry.seq}-${entry.kind}`} className="rounded-lg border border-line p-2.5 mb-2 bg-panel">
-              {entry.kind.startsWith('message') ? (
-                <Markdown text={entry.text} />
-              ) : (
-                <>
-                  <Text className="text-dim text-xs uppercase tracking-[1px]">{entry.kind}</Text>
-                  <Text className="mt-1 text-fg-soft text-sm leading-[18px]">{entry.text}</Text>
-                </>
-              )}
-            </View>
-          ))
-        )}
+        <RunTimeline rows={rows} machineName={machineName} />
       </ScrollView>
-    </View>
+      {TAKES_MESSAGES.has(run.status) ? (
+        <ChatComposer value={draft} onChange={setDraft} onSend={() => void tell()} placeholder={t('session.tellPlaceholder')} sending={telling} />
+      ) : null}
+    </KeyboardSpace>
   )
 }
