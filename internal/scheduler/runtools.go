@@ -82,7 +82,7 @@ func ToolsForRun(ctx context.Context, st *store.Store, run *domain.Run, auth Ass
 		a, _ = st.GetAgent(ctx, run.AgentID)
 	}
 	if a == nil {
-		return withDocTools(ctx, out, run, auth, now)
+		return withDocTools(ctx, st, out, run, auth, now)
 	}
 	out.AskTools = extractAskTools(a.Tools)
 	if out.Model == "" {
@@ -100,17 +100,17 @@ func ToolsForRun(ctx context.Context, st *store.Store, run *domain.Run, auth Ass
 		}
 		return out
 	}
-	return withDocTools(ctx, out, run, auth, now)
+	return withDocTools(ctx, st, out, run, auth, now)
 }
 
 // withDocTools gives a run the plane's MCP server with a token that reaches
 // that run alone: report_outcome for a task run, and the document tools when
 // its workspace can read connected documents, which the token then reads in
 // that workspace alone.
-func withDocTools(ctx context.Context, out RunTools, run *domain.Run, auth AssistantAuth, now time.Time) RunTools {
+func withDocTools(ctx context.Context, st *store.Store, out RunTools, run *domain.Run, auth AssistantAuth, now time.Time) RunTools {
 	// Connected documents are more than the guest was shown.
 	docs := domain.GuestIDOf(run.CreatedBy) == "" && auth.Docs != nil && auth.Docs(ctx, run.WorkspaceID)
-	if run.TaskID == "" && !docs {
+	if !docs && !reportsOutcome(ctx, st, run) {
 		return out
 	}
 	user := run.CreatedBy
@@ -135,7 +135,7 @@ const replyNote = "\n\nWhen you finish, end with a short summary for the people 
 // about its closing words when the result will be posted on the platform.
 func PromptForRun(ctx context.Context, st *store.Store, run *domain.Run) string {
 	prompt := run.Prompt
-	if run.TaskID != "" && !isAssistant(ctx, st, run) {
+	if reportsOutcome(ctx, st, run) && !isAssistant(ctx, st, run) {
 		prompt += outcomeNote
 	}
 	if run.Work.Provider == "" || run.Work.Provider == "local" {
@@ -158,6 +158,16 @@ const outcomeNote = "\n\nBefore you finish, call the report_outcome tool of the 
 	"skipped when there was nothing to do (a repeated or unrelated event, work already handled), " +
 	"handed_back when a person should take it (outside what you may do, a decision only they can make, missing information). " +
 	"Give a one-sentence reason in the task's language. Without a call the task waits for review as done."
+
+// reportsOutcome reports whether the run says what came of its task: a
+// task run outside a group, whose flow decides that for its members.
+func reportsOutcome(ctx context.Context, st *store.Store, run *domain.Run) bool {
+	if run.TaskID == "" {
+		return false
+	}
+	groups, err := st.ListGroupRuns(ctx, run.TaskID, domain.GroupRunRunning)
+	return err == nil && len(groups) == 0
+}
 
 // isAssistant reports whether the run's agent is the assistant, which has
 // the plane's whole tool set instead of a task run's.

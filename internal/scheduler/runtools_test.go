@@ -104,3 +104,21 @@ func TestRunModelIsTheOneChosen(t *testing.T) {
 		}
 	}
 }
+
+// A group's member says nothing of the task's outcome: the group's flow
+// decides it, so the member is neither told nor given the tool.
+func TestGroupMembersReportNoOutcome(t *testing.T) {
+	st := resumeStore(t)
+	ctx := context.Background()
+	if err := st.CreateGroupRun(ctx, &domain.GroupRun{WorkspaceID: "ws_default", GroupID: "g", TaskID: "task_1", Status: domain.GroupRunRunning}); err != nil {
+		t.Fatal(err)
+	}
+	run := &domain.Run{ID: "run_1", WorkspaceID: "ws_default", TaskID: "task_1", Prompt: "fix it"}
+	if got := PromptForRun(ctx, st, run); got != "fix it" {
+		t.Fatalf("prompt = %q", got)
+	}
+	auth := AssistantAuth{Key: []byte("k"), User: "me", Docs: func(context.Context, string) bool { return false }}
+	if got := ToolsForRun(ctx, st, run, auth, time.Now()); len(got.MCPServers) != 0 {
+		t.Fatalf("servers = %+v", got.MCPServers)
+	}
+}

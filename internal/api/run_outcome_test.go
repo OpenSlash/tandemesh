@@ -148,6 +148,9 @@ func TestOutcomeDecidesWhatIsPosted(t *testing.T) {
 					if w.Action != "comment" {
 						t.Fatalf("%s writeback %s", tc.outcome, w.Action)
 					}
+					if led := strings.HasPrefix(w.Markdown, "**Handed back:** why"); led != (tc.outcome == domain.RunOutcomeHandedBack) {
+						t.Fatalf("%s comment = %q", tc.outcome, w.Markdown)
+					}
 					comments++
 				}
 			}

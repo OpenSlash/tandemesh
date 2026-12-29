@@ -26,15 +26,21 @@ func (s *Server) serveDocsMCP(w http.ResponseWriter, r *http.Request) {
 }
 
 // serveRunMCP serves a run its own tools: report_outcome for a task run, and
-// the document tools when its token reads documents.
+// the document tools when its token reads documents. A group's member has no
+// outcome of its own: the group decides what comes of the task.
 func (s *Server) serveRunMCP(w http.ResponseWriter, r *http.Request) {
 	claims, ok := assistantClaims(r.Context())
 	if !ok || claims.Scope != assistant.ScopeRun || claims.RunID == "" {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
+	run, err := s.store.GetRun(r.Context(), claims.RunID)
+	if err != nil {
+		http.Error(w, "read run: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
 	var tools []mcp.Tool
-	if run, err := s.store.GetRun(r.Context(), claims.RunID); err == nil && run != nil && run.TaskID != "" {
+	if run != nil && run.TaskID != "" && !s.groupMemberRun(r.Context(), run) {
 		tools = mcp.RunTools(claims.RunID)
 	}
 	if claims.Docs {
