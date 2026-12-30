@@ -257,6 +257,7 @@ func (s *Store) Migrate(ctx context.Context) error {
 		// What the agent said came of a task run, and why.
 		`ALTER TABLE runs ADD COLUMN outcome TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE runs ADD COLUMN outcome_reason TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE runs ADD COLUMN fragments_merged_at_ms INTEGER NOT NULL DEFAULT 0`,
 		// It counted jobs without a session as one session's.
 		`DROP INDEX IF EXISTS git_jobs_session_pending_idx`,
 		`UPDATE tasks SET execution_state = 'pending' WHERE status NOT IN ('done', 'cancelled') AND EXISTS (SELECT 1 FROM task_dependencies d JOIN tasks dep ON dep.id = d.depends_on WHERE d.task_id = tasks.id AND dep.status NOT IN ('done', 'cancelled'))`,

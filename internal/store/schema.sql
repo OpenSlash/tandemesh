@@ -65,6 +65,7 @@ CREATE TABLE IF NOT EXISTS runs (
     error_message     TEXT NOT NULL DEFAULT '',
     outcome           TEXT NOT NULL DEFAULT '',
     outcome_reason    TEXT NOT NULL DEFAULT '',
+    fragments_merged_at_ms INTEGER NOT NULL DEFAULT 0,
     created_at_ms     INTEGER NOT NULL,
     started_at_ms     INTEGER,
     ended_at_ms       INTEGER,
