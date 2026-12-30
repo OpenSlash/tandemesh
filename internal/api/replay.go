@@ -89,32 +89,3 @@ func (s *Server) RetryDeliveriesLoop(ctx context.Context) {
 		}
 	}
 }
-
-// webhookBodyKept is how long a delivery's payload stays for a replay.
-const webhookBodyKept = 7 * 24 * time.Hour
-
-// ClearDeliveryBodiesLoop drops old webhook payloads, at start and then hourly.
-// They are copies of what the platform still has, and the largest thing in the
-// database of a plane with busy webhooks.
-func (s *Server) ClearDeliveryBodiesLoop(ctx context.Context) {
-	ticker := time.NewTicker(time.Hour)
-	defer ticker.Stop()
-	for {
-		s.clearDeliveryBodies(ctx, time.Now())
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-		}
-	}
-}
-
-func (s *Server) clearDeliveryBodies(ctx context.Context, now time.Time) {
-	cleared, err := s.store.ClearWebhookBodies(ctx, now.Add(-webhookBodyKept))
-	if err != nil && ctx.Err() == nil {
-		s.log.Warn("clear old webhook payloads", "error", err)
-	}
-	if cleared > 0 {
-		s.log.Info("cleared old webhook payloads", "deliveries", cleared)
-	}
-}
