@@ -1451,12 +1451,15 @@ function ConnectionDeliveries({ automationId }: { automationId: string }) {
           <span className="ml-auto font-mono text-xs text-dim">
             {formatTime(item.createdAt)}
           </span>
-          <button
-            className="text-accent2 hover:underline"
-            onClick={() => replay.mutate(item.id)}
-          >
-            replay
-          </button>
+          {/* The plane drops a payload after a week; without it there is nothing to replay. */}
+          {item.body && (
+            <button
+              className="text-accent2 hover:underline"
+              onClick={() => replay.mutate(item.id)}
+            >
+              replay
+            </button>
+          )}
         </div>
       ))}
     </div>

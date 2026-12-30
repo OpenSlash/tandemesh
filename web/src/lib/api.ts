@@ -2076,7 +2076,7 @@ export const api = {
     request<{ deleted: number; skipped: number }>(`/api/v1/imports/${id}/rollback`, { method: 'POST' }),  connectionSyncStatus: (id: string) =>
     request<{ cursor: { lastSyncedAt: string; lastFullAt: string; lastError: string }; webhookLive?: boolean; intervalMinutes?: number }>(`/api/v1/connections/${id}/sync-status`),
   webhookDeliveries: (automationId: string) =>
-    request<{ items: { id: string; provider: string; kind: string; status: string; reason: string; runId: string; createdAt: string }[] }>('/api/v1/webhook-deliveries/' + automationId),
+    request<{ items: { id: string; provider: string; kind: string; status: string; reason: string; runId: string; body?: string; createdAt: string }[] }>('/api/v1/webhook-deliveries/' + automationId),
   replayWebhookDelivery: (id: string) =>
     request<{ status: number; result: string }>('/api/v1/webhook-deliveries/' + id + '/replay', { method: 'POST' }),
   registerBindingWebhook: (connectionId: string, bindingId: string) =>
