@@ -3,6 +3,7 @@ package agent
 import (
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -50,6 +51,39 @@ var runtimeModels = map[string]func(r *realRuntime){
 	},
 	"codebuddy-code": func(r *realRuntime) {
 		r.env("CODEBUDDY_API_KEY", scriptmodel.Key, "CODEBUDDY_BASE_URL", r.model.URL+"/v1", "CODEBUDDY_MODEL", scriptmodel.Name)
+	},
+	"mistral-vibe": func(r *realRuntime) {
+		r.file(".vibe/config.toml", `active_model = "test-model"
+enable_telemetry = false
+enable_update_checks = false
+[[providers]]
+name = "p"
+api_base = "`+r.model.URL+`/v1"
+api_key_env_var = "TEST_MODEL_KEY"
+api_style = "openai"
+backend = "generic"
+[[models]]
+name = "test-model"
+alias = "test-model"
+provider = "p"
+[tools.bash]
+permission = "always"
+`)
+		r.env("TEST_MODEL_KEY", scriptmodel.Key)
+	},
+	"pi-acp": func(r *realRuntime) {
+		r.file(".pi/agent/models.json", `{"providers": {"p": {"baseUrl": "`+r.model.URL+`/v1", "api": "openai-completions", "apiKey": "test-key", "models": [{"id": "test-model"}]}}}`)
+		r.file(".pi/agent/settings.json", `{"defaultProvider": "p", "defaultModel": "test-model"}`)
+		r.env("PI_OFFLINE", "1")
+	},
+	"minimax-code": func(r *realRuntime) {
+		r.env("MCODE_PROVIDER_API_KEY", scriptmodel.Key, "MCODE_DISABLE_TELEMETRY", "1")
+		add := exec.CommandContext(r.t.Context(), "npx", "-y", "-p", "@minimax-ai/code", "mcode", "provider", "add", "--name", "p",
+			"--base-url", r.model.URL+"/v1", "--api-format", "openai-completions", "--model", scriptmodel.Name,
+			"--context-limit", "100000", "--output-limit", "8000", "--use")
+		if out, err := add.CombinedOutput(); err != nil {
+			r.t.Fatalf("mcode provider add: %v\n%s", err, out)
+		}
 	},
 }
 
