@@ -49,7 +49,6 @@ type Config struct {
 	GitHubAppWebhookSecret string
 	AppURL                 string
 	GitHubAPIURL           string
-	JiraAPIURL             string
 	GitLabWebhookSecret    string
 	PlaneWebhookSecret     string
 	AllowInsecure          bool
@@ -136,7 +135,6 @@ func Load() Config {
 		GitHubAppWebhookSecret: env("TANDEMESH_GITHUB_APP_WEBHOOK_SECRET", ""),
 		AppURL:                 env("TANDEMESH_APP_URL", ""),
 		GitHubAPIURL:           "https://api.github.com",
-		JiraAPIURL:             "https://api.atlassian.com",
 		GitLabWebhookSecret:    env("TANDEMESH_GITLAB_WEBHOOK_SECRET", ""),
 		PlaneWebhookSecret:     env("TANDEMESH_PLANE_WEBHOOK_SECRET", ""),
 		AllowInsecure:          env("TANDEMESH_ALLOW_INSECURE", "") == "1",

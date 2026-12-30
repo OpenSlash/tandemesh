@@ -103,12 +103,13 @@ type payload struct {
 	OrganizationID string                     `json:"organizationId"`
 	UpdatedFrom    map[string]json.RawMessage `json:"updatedFrom"`
 	Data           struct {
-		ID         string `json:"id"`
-		Identifier string `json:"identifier"`
-		Title      string `json:"title"`
-		URL        string `json:"url"`
-		UpdatedAt  string `json:"updatedAt"`
-		Labels     []struct {
+		ID          string `json:"id"`
+		Identifier  string `json:"identifier"`
+		Title       string `json:"title"`
+		Description string `json:"description"`
+		URL         string `json:"url"`
+		UpdatedAt   string `json:"updatedAt"`
+		Labels      []struct {
 			Name string `json:"name"`
 		} `json:"labels"`
 		Assignee *struct {
@@ -172,6 +173,7 @@ func (a *Adapter) Parse(body []byte) (integration.Event, error) {
 	}
 	_ = json.Unmarshal(body, &raw)
 	_, assigneeKnown := raw.Data["assignee"]
+	_, hasBody := raw.Data["description"]
 	kind := p.Action
 	text := ""
 	commentID := ""
@@ -196,6 +198,7 @@ func (a *Adapter) Parse(body []byte) (integration.Event, error) {
 		Labels:        labels,
 		Assignee:      assignee,
 		AssigneeKnown: assigneeKnown,
+		BodyOmitted:   !hasBody,
 		Text:          text,
 		Raw:           body,
 	}, nil
@@ -226,6 +229,7 @@ func (a *Adapter) Normalize(ev integration.Event) (domain.WorkRef, domain.Snapsh
 	}
 	snap := domain.Snapshot{
 		Title:    p.Data.Title,
+		Body:     p.Data.Description,
 		BodyHash: hash(p.Data.Title),
 		Labels:   ev.Labels,
 		Author:   ev.Actor,

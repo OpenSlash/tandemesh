@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -286,13 +287,14 @@ func (s *Server) githubOAuthCallback(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) completeMemberOAuth(ctx context.Context, provider, workspaceID, memberID, baseURL string, token oauthToken) error {
+	token.OAuth = true
 	switch provider {
 	case "github":
 		return s.completeGitHubMember(ctx, workspaceID, memberID, token)
 	case "gitlab":
 		return s.completeGitLabMember(ctx, workspaceID, memberID, baseURL, token)
 	case "jira":
-		return s.completeJiraMember(ctx, workspaceID, memberID, token)
+		return s.completeJiraMember(ctx, workspaceID, memberID, baseURL, token)
 	case "linear":
 		return s.completeLinearMember(ctx, workspaceID, memberID, baseURL, token)
 	default:
@@ -357,32 +359,22 @@ func (s *Server) completeGitLabMember(ctx context.Context, workspaceID, memberID
 	return s.saveMemberIdentity(ctx, "gitlab", workspaceID, memberID, baseURL, strconv.Itoa(user.ID), user.Username, user.Email, token)
 }
 
-func (s *Server) completeJiraMember(ctx context.Context, workspaceID, memberID string, token oauthToken) error {
-	accessToken := token.AccessToken
-	base := s.cfg.JiraAPIURL
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(base, "/")+"/me", nil)
+func (s *Server) completeJiraMember(ctx context.Context, workspaceID, memberID, baseURL string, token oauthToken) error {
+	ad, ok := s.integrations.Get("jira")
+	if !ok {
+		return errors.New("jira user: integration is not available")
+	}
+	reader, ok := integration.As[integration.AccountReader](ad.Probe)
+	if !ok {
+		return errors.New("jira user: accounts are not supported")
+	}
+	account, err := reader.CurrentAccount(ctx, integration.Credential{
+		Provider: "jira", BaseURL: baseURL, AccessToken: token.AccessToken, Fields: map[string]string{"auth": "oauth"},
+	})
 	if err != nil {
 		return err
 	}
-	req.Header.Set("Authorization", "Bearer "+accessToken)
-	req.Header.Set("Accept", "application/json")
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode >= 300 {
-		return fmt.Errorf("jira user: status %d", resp.StatusCode)
-	}
-	var user struct {
-		AccountID string `json:"account_id"`
-		Name      string `json:"name"`
-		Email     string `json:"email"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&user); err != nil {
-		return err
-	}
-	return s.saveMemberIdentity(ctx, "jira", workspaceID, memberID, "", user.AccountID, user.Name, user.Email, token)
+	return s.saveMemberIdentity(ctx, "jira", workspaceID, memberID, baseURL, account.ID, account.Login, account.Email, token)
 }
 
 func (s *Server) completeLinearMember(ctx context.Context, workspaceID, memberID, baseURL string, token oauthToken) error {
@@ -432,7 +424,11 @@ func (s *Server) saveMemberIdentity(ctx context.Context, provider, workspaceID, 
 	}
 	identity.CredentialSubject = "mid:" + identity.ID
 	if s.vault != nil {
-		if err := s.vault.Put(ctx, integration.Credential{Provider: provider, BaseURL: baseURL, Subject: identity.CredentialSubject, AccessToken: token.AccessToken, RefreshToken: token.RefreshToken, ExpiresAt: token.ExpiresAt, Account: email}); err != nil {
+		cred := integration.Credential{Provider: provider, BaseURL: baseURL, Subject: identity.CredentialSubject, AccessToken: token.AccessToken, RefreshToken: token.RefreshToken, ExpiresAt: token.ExpiresAt, Account: email}
+		if token.OAuth {
+			cred.Fields = map[string]string{"auth": "oauth"}
+		}
+		if err := s.vault.Put(ctx, cred); err != nil {
 			return err
 		}
 	}

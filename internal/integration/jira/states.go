@@ -39,7 +39,21 @@ func (a *Adapter) ListStates(ctx context.Context, cred integration.Credential, i
 	}
 	out := make([]integration.State, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, integration.State{ID: row.ID, Name: row.Name, Group: row.Status.Key})
+		out = append(out, integration.State{ID: row.ID, Name: row.Name, Group: stateGroup(row.Status.Key)})
 	}
 	return out, nil
+}
+
+// stateGroup names a Jira status category the way every platform's states
+// are grouped, which is what status defaults are matched on.
+func stateGroup(category string) string {
+	switch category {
+	case "new":
+		return "unstarted"
+	case "indeterminate":
+		return "started"
+	case "done":
+		return "completed"
+	}
+	return ""
 }

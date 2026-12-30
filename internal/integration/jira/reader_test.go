@@ -10,7 +10,7 @@ import (
 
 func TestListAssignedFallsBackToCredentialBaseURL(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/rest/api/2/search" {
+		if r.URL.Path != "/rest/api/2/search/jql" {
 			t.Errorf("path = %s", r.URL.Path)
 		}
 		_, _ = w.Write([]byte(`{"issues":[{"key":"ENG-1","fields":{"summary":"Fix"}}]}`))

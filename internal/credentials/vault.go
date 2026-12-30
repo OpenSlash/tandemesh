@@ -15,6 +15,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/OpenSlash/tandemesh/internal/store"
@@ -26,6 +27,9 @@ type Vault struct {
 	store *store.Store
 	aead  cipher.AEAD
 	log   *slog.Logger
+	// refreshing lets one refresh run at a time: many platforms accept a
+	// refresh token once.
+	refreshing sync.Mutex
 
 	// HTTPClient is used for OAuth refresh; nil means a default client.
 	HTTPClient *http.Client

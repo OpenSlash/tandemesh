@@ -66,3 +66,42 @@ func TestWebhookProjectionKeepsKnownFields(t *testing.T) {
 		t.Fatalf("fields = %+v", values)
 	}
 }
+
+func TestWebhookProjectionDescription(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		omit bool
+		body string
+		want string
+	}{
+		{"left out keeps the stored one", true, "", "Steps to reproduce"},
+		{"cleared on the platform", false, "", ""},
+		{"changed on the platform", false, "New steps", "New steps"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			st, err := store.Open(filepath.Join(t.TempDir(), "projection.db"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = st.Close() })
+			if err := st.Migrate(ctx); err != nil {
+				t.Fatal(err)
+			}
+			work := domain.WorkRef{Provider: "linear", Instance: "ENG", Type: "issue", ID: "ENG-1"}
+			task, err := st.EnsureTaskIn(ctx, "ws_default", work, domain.Snapshot{Title: "Fix login", Body: "Steps to reproduce"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			srv := New(config.Config{}, st, nil, hub.New(), testRegistry(), nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+			srv.projectEventTask(ctx, "ws_default", inboundEvent{
+				ev:   integration.Event{Kind: "comment", BodyOmitted: tc.omit},
+				work: work, snap: domain.Snapshot{Title: "Fix login", Body: tc.body},
+			}, nil, "platform")
+			got, err := st.GetTask(ctx, task.ID)
+			if err != nil || got.Body != tc.want {
+				t.Fatalf("body = %q err=%v, want %q", got.Body, err, tc.want)
+			}
+		})
+	}
+}

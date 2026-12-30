@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -83,5 +85,56 @@ func TestEnsureWithoutRefreshConfig(t *testing.T) {
 	cred, ok, err := v.Ensure(ctx, "github", "default")
 	if err != nil || !ok || cred.AccessToken != "tok" {
 		t.Fatalf("cred = %+v ok=%v err=%v", cred, ok, err)
+	}
+}
+
+func TestEnsureSharesARefreshedSignIn(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "shared.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	if err := st.Migrate(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls.Add(1)
+		_, _ = w.Write([]byte(`{"access_token":"new","refresh_token":"second","expires_in":3600}`))
+	}))
+	defer srv.Close()
+	v, _ := New(st, "secret", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	v.HTTPClient = srv.Client()
+	v.RefreshClient = func(context.Context, integration.Credential) (OAuthClient, bool) {
+		return OAuthClient{ClientID: "id", TokenURL: srv.URL}, true
+	}
+	expired := time.Now().Add(-time.Minute)
+	for _, cred := range []integration.Credential{
+		{Subject: "conn", RefreshToken: "first", BaseURL: "https://acme.atlassian.net"},
+		{Subject: "mid", RefreshToken: "first", Account: "alice"},
+		{Subject: "apart", RefreshToken: "unrelated"},
+	} {
+		cred.Provider, cred.AccessToken, cred.ExpiresAt = "jira", "old", expired
+		if err := v.Put(t.Context(), cred); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var wg sync.WaitGroup
+	for _, subject := range []string{"conn", "mid", "conn", "mid"} {
+		wg.Go(func() {
+			if cred, _, err := v.Ensure(t.Context(), "jira", subject); err != nil || cred.AccessToken != "new" {
+				t.Errorf("%s: %q %v", subject, cred.AccessToken, err)
+			}
+		})
+	}
+	wg.Wait()
+	if calls.Load() != 1 {
+		t.Fatalf("refresh calls = %d, want 1", calls.Load())
+	}
+	if mid, _, _ := v.Get(t.Context(), "jira", "mid"); mid.RefreshToken != "second" || mid.Account != "alice" {
+		t.Fatalf("shared credential = %+v", mid)
+	}
+	if apart, _, _ := v.Get(t.Context(), "jira", "apart"); apart.RefreshToken != "unrelated" {
+		t.Fatalf("unrelated credential = %+v", apart)
 	}
 }

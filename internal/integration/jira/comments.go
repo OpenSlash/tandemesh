@@ -58,7 +58,7 @@ func (a *Adapter) ListComments(ctx context.Context, cred integration.Credential,
 			body := string(row.Body)
 			var text string
 			if err := json.Unmarshal(row.Body, &text); err == nil {
-				body = text
+				body = wikiToMarkdown(text)
 			} else if markdown := adfToMarkdown(row.Body); markdown != "" {
 				body = markdown
 			}
