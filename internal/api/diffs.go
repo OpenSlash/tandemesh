@@ -40,11 +40,15 @@ func (s *Server) writeRunDiff(w http.ResponseWriter, r *http.Request, run *domai
 		diff, _ = last.Payload["diff"].(string)
 		truncated, _ = last.Payload["truncated"].(bool)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
+	body := map[string]any{
 		"runId":     run.ID,
 		"diff":      diff,
 		"truncated": truncated,
-	})
+	}
+	if run.DetailsClearedAt != nil {
+		body["detailsClearedAt"] = run.DetailsClearedAt
+	}
+	writeJSON(w, http.StatusOK, body)
 }
 
 // addDiffStats says on each run how much code it changed, so a task's

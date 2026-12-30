@@ -1436,7 +1436,7 @@ export const api = {
     request<FileFolder>(`/api/v1/${source}/${encodeURIComponent(id)}/files?path=${encodeURIComponent(path)}`),
   folderFile: (source: ChangesSource, id: string, path: string) =>
     request<FileText>(`/api/v1/${source}/${encodeURIComponent(id)}/files/content?path=${encodeURIComponent(path)}`),
-  runDiff: (runId: string) => request<{ runId: string; diff: string; truncated: boolean }>(`/api/v1/runs/${runId}/diff`),
+  runDiff: (runId: string) => request<{ runId: string; diff: string; truncated: boolean; detailsClearedAt?: string }>(`/api/v1/runs/${runId}/diff`),
   /** A run's timeline, as the web and the phones draw it. */
   runTimeline: (id: string, limit?: number) =>
     request<RunTimeline>(`/api/v1/runs/${id}/timeline${limit ? `?limit=${limit}` : ''}`),

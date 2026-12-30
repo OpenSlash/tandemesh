@@ -2,7 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, FileDiff, MessageSquarePlus, Send } from 'lucide-react'
 import { api, type DiffAnnotation, type Run } from '../lib/api'
-import { formatDateTime, useI18n } from '../lib/i18n'
+import { formatDate, formatDateTime, useI18n } from '../lib/i18n'
 import { AgentName } from './agent-name'
 import { Button } from './ui/button'
 import { Drawer } from './ui/drawer'
@@ -186,7 +186,7 @@ function RunDiff({ taskId, run }: { taskId: string; run: Run }) {
         </Button>
       </div>
       {data?.truncated && <p className="mt-1 text-xs text-warn">{t('diff.truncated')}</p>}
-      {!data?.diff && <p className="mt-2 text-xs text-dim">{t('diff.empty')}</p>}
+      {!data?.diff && <p className="mt-2 text-xs text-dim">{data?.detailsClearedAt ? t('runs.detailsCleared', { date: formatDate(data.detailsClearedAt) }) : t('diff.empty')}</p>}
       <DiffFiles
         files={files}
         onLine={(file, line, side) => { setSelected({ file, line, side }); setBody('') }}

@@ -5,7 +5,7 @@ import { useRouter } from '../lib/RouterContext'
 import { useTheme } from '../lib/theme'
 import { useConnectivity, useSession } from '../lib/SessionContext'
 import { userFacingError } from '../lib/errors'
-import { useI18n } from '../lib/i18n'
+import { formatDate, useI18n } from '../lib/i18n'
 import { cn } from '../lib/utils'
 
 export function DiffScreen() {
@@ -25,6 +25,7 @@ export function DiffScreen() {
   const { reconnects } = useConnectivity()
   const [lines, setLines] = useState<string[]>([])
   const [truncated, setTruncated] = useState(false)
+  const [clearedAt, setClearedAt] = useState<string>()
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
 
@@ -36,6 +37,7 @@ export function DiffScreen() {
         if (!cancelled) {
           setLines(result.diff ? result.diff.split('\n') : [])
           setTruncated(result.truncated)
+          setClearedAt(result.detailsClearedAt)
           setError('')
         }
       } catch (nextError) {
@@ -70,7 +72,7 @@ export function DiffScreen() {
       {truncated ? <Text className="px-3.5 py-2 text-warn bg-warn/10 text-xs">{t('diff.truncated')}</Text> : null}
       {lines.length === 0 ? (
         <View className="flex-1 items-center justify-center p-6 bg-bg">
-          <Text className="text-muted text-base">{t('diff.empty')}</Text>
+          <Text className="text-muted text-base text-center">{clearedAt ? t('run.detailsCleared', { date: formatDate(clearedAt) }) : t('diff.empty')}</Text>
         </View>
       ) : (
         <FlatList

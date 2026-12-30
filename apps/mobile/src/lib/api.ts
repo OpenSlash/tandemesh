@@ -832,7 +832,7 @@ export class TandemeshClient {
   }
 
   runDiff(id: string) {
-    return this.request<{ runId: string; diff: string; truncated: boolean }>(`/api/v1/runs/${id}/diff`)
+    return this.request<{ runId: string; diff: string; truncated: boolean; detailsClearedAt?: string }>(`/api/v1/runs/${id}/diff`)
   }
 
   /** Changes the model from the next message on. */

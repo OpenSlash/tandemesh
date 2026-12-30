@@ -75,7 +75,7 @@ type Server struct {
 	importSlots chan struct{}
 	// syncNow wakes the sync loop before its next tick for the connections
 	// in syncWanted; syncedAt holds when each connection was last polled.
-	syncNow      chan struct{}
+	syncNow chan struct{}
 	// housekeepNow starts the housekeeping before its next hour.
 	housekeepNow chan struct{}
 	syncWanted   sync.Map
