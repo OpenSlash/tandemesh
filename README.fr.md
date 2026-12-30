@@ -63,7 +63,7 @@ outils et les connexions de cet ordinateur. Voir [Machines](docs/machines.md).
 | | |
 |---|---|
 | **Vos ordinateurs** | macOS, Linux et Windows, un seul ou plusieurs |
-| **Agents** | Claude Code, Codex, Gemini CLI et d’autres compatibles ACP |
+| **Agents** | [19 intégrés](docs/machines.md), dont Claude Code, Codex et Gemini CLI, et tout autre agent compatible ACP |
 | **Le travail part** | d’une issue, d’un label, d’un commentaire, ou d’un lancement manuel |
 | **Suivi** | sur ordinateur, sur le web ou sur téléphone |
 | **Résultats** | un commentaire sur l’issue, et une pull request en brouillon pour un groupe |
@@ -109,8 +109,8 @@ Quand un agent veut exécuter une action sensible, il s’arrête et demande. R�
 
 - **Local d’abord.** Les agents tournent sur votre portable, votre poste de travail ou votre machine de build, avec votre
   chaîne d’outils et vos dépôts. Aucun bac à sable hébergé n’est nécessaire.
-- **Apportez votre agent.** Tout agent compatible [ACP](https://agentclientprotocol.com) fonctionne, dont Claude Code,
-  Codex, Gemini CLI, Cursor Agent, Qwen Code, OpenCode et DeepSeek.
+- **Apportez votre agent.** Tout agent compatible [ACP](https://agentclientprotocol.com) fonctionne, et 19 sont intégrés, dont
+  Claude Code, Codex, Gemini CLI, Cursor Agent, Qwen Code, OpenCode, GitHub Copilot CLI et DeepSeek.
 - **Les humains gardent la main.** Les appels d’outils risqués attendent une approbation, chaque exécution est enregistrée,
   et Tandemesh ouvre des pull requests en brouillon. Il ne fusionne jamais.
 - **S’intègre à votre façon de travailler.** Déclenchez des exécutions depuis des issues, des commentaires et des webhooks ;

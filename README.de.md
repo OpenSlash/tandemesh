@@ -62,7 +62,7 @@ Computers. Siehe [Maschinen](docs/machines.md).
 | | |
 |---|---|
 | **Deine Computer** | macOS, Linux und Windows, einer oder mehrere |
-| **Agents** | Claude Code, Codex, Gemini CLI und andere, die ACP sprechen |
+| **Agents** | [19 eingebaut](docs/machines.md), darunter Claude Code, Codex und Gemini CLI, dazu jeder andere, der ACP spricht |
 | **Arbeit beginnt mit** | einem Issue, einem Label, einem Kommentar oder von Hand |
 | **Verfolgen** | am Desktop, im Web oder auf dem Handy |
 | **Ergebnisse** | ein Kommentar am Issue und von einer Gruppe ein Draft-PR |
@@ -108,8 +108,9 @@ Will ein Agent etwas Heikles ausführen, hält er an und fragt. Antworte, wo imm
 
 - **Local-first.** Agents laufen auf deinem Laptop, deiner Workstation oder deiner Build-Maschine, mit deiner Toolchain
   und deinen Repositorys. Keine gehostete Sandbox nötig.
-- **Bring deinen eigenen Agent mit.** Jeder [ACP](https://agentclientprotocol.com)-kompatible Agent funktioniert, darunter
-  Claude Code, Codex, Gemini CLI, Cursor Agent, Qwen Code, OpenCode und DeepSeek.
+- **Bring deinen eigenen Agent mit.** Jeder [ACP](https://agentclientprotocol.com)-kompatible Agent funktioniert;
+  19 sind eingebaut, darunter Claude Code, Codex, Gemini CLI, Cursor Agent, Qwen Code, OpenCode, GitHub Copilot CLI
+  und DeepSeek.
 - **Menschen behalten die Kontrolle.** Riskante Tool-Aufrufe warten auf Freigabe, jede Ausführung wird aufgezeichnet, und
   Tandemesh öffnet Draft-PRs. Es merged nie.
 - **Passt in deinen Workflow.** Starte Ausführungen aus Issues, Kommentaren und Webhooks; lass eine Gruppe von Agents

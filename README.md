@@ -61,7 +61,7 @@ tools and sign-ins. See [Machines](docs/machines.md).
 | | |
 |---|---|
 | **Your computers** | macOS, Linux and Windows, one or several |
-| **Agents** | Claude Code, Codex, Gemini CLI and others that speak ACP |
+| **Agents** | [19 built in](docs/machines.md), such as Claude Code, Codex and Gemini CLI, and any other that speaks ACP |
 | **Work starts from** | an issue, a label, a comment, or by hand |
 | **Follow it on** | desktop, web or phone |
 | **Results** | a comment on the issue, and a draft pull request from a group |
@@ -107,7 +107,8 @@ When an agent wants to run something sensitive it stops and asks. Answer from wh
 - **Local-first.** Agents run on your laptop, workstation or build box, with your toolchain and
   your repositories. No hosted sandbox required.
 - **Bring your own agent.** Any [ACP](https://agentclientprotocol.com)-compatible agent works,
-  including Claude Code, Codex, Gemini CLI, Cursor Agent, Qwen Code, OpenCode and DeepSeek.
+  and 19 are built in, including Claude Code, Codex, Gemini CLI, Cursor Agent, Qwen Code,
+  OpenCode, GitHub Copilot CLI and DeepSeek.
 - **Humans stay in control.** Risky tool calls wait for approval, every run is recorded, and
   Tandemesh opens draft PRs. It never merges.
 - **Fits your workflow.** Trigger runs from issues, comments and webhooks; let a group of agents
