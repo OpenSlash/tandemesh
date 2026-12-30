@@ -213,8 +213,11 @@ type Event struct {
 	Assignee  string   `json:"assignee,omitempty"`
 	// AssigneeKnown marks the payload as carrying assignment information even
 	// when Assignee is empty (an explicit unassignment).
-	AssigneeKnown bool         `json:"assigneeKnown,omitempty"`
-	Attachments   []Attachment `json:"attachments,omitempty"`
+	AssigneeKnown bool `json:"assigneeKnown,omitempty"`
+	// BodyOmitted marks a payload without the item's description, as comment
+	// events often are, so the one already stored is kept.
+	BodyOmitted bool         `json:"bodyOmitted,omitempty"`
+	Attachments []Attachment `json:"attachments,omitempty"`
 	// AttachmentsKnown marks the attachment list as complete (even when empty),
 	// so the event can replace the task's attachment projection.
 	AttachmentsKnown bool                `json:"attachmentsKnown,omitempty"`

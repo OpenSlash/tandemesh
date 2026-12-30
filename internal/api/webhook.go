@@ -410,6 +410,9 @@ func (s *Server) projectEventTask(ctx context.Context, workspaceID string, in in
 		if !in.ev.AssigneeKnown && in.snap.Assignee == "" {
 			in.snap.Assignee = existing.Assignee
 		}
+		if in.ev.BodyOmitted {
+			in.snap.Body = existing.Body
+		}
 		if in.snap.Status == "" {
 			in.snap.Status = existing.PlatformState
 			in.snap.StatusGroup = existing.PlatformStateGroup

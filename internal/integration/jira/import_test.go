@@ -10,7 +10,7 @@ import (
 
 func TestSearchIssues(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/rest/api/2/search" || r.URL.Query().Get("jql") != "project = ENG" {
+		if r.URL.Path != "/rest/api/2/search/jql" || r.URL.Query().Get("jql") != "project = ENG" {
 			t.Errorf("request = %s?%s", r.URL.Path, r.URL.RawQuery)
 		}
 		_, _ = w.Write([]byte(`{"issues":[{"key":"ENG-1","fields":{"summary":"Fix","updated":"2026-01-01T00:00:00.000+0000","status":{"name":"Done","statusCategory":{"key":"done"}},"attachment":[{"id":"a1","filename":"spec.pdf","content":"https://example.test/spec.pdf","mimeType":"application/pdf","size":12}]}}]}`))

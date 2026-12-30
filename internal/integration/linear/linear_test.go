@@ -95,3 +95,26 @@ func TestComment(t *testing.T) {
 		t.Fatalf("request auth=%q body=%q", gotAuth, gotBody)
 	}
 }
+
+func TestWebhookDescription(t *testing.T) {
+	for _, tc := range []struct {
+		name, payload, body string
+		omitted             bool
+	}{
+		{"set", strings.Replace(payloadBody, `"title"`, `"description": "Steps", "title"`, 1), "Steps", false},
+		{"cleared", strings.Replace(payloadBody, `"title"`, `"description": null, "title"`, 1), "", false},
+		{"left out", payloadBody, "", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := &Adapter{}
+			ev, err := a.Parse([]byte(tc.payload))
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, snap, _, _, err := a.Normalize(ev)
+			if err != nil || snap.Body != tc.body || ev.BodyOmitted != tc.omitted {
+				t.Fatalf("body = %q omitted = %v err=%v", snap.Body, ev.BodyOmitted, err)
+			}
+		})
+	}
+}

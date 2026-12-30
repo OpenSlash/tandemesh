@@ -33,7 +33,7 @@ func TestConformance(t *testing.T) {
 		switch path := r.URL.Path; {
 		case path == "/rest/api/3/myself":
 			_, _ = w.Write([]byte(`{"accountId":"a1","displayName":"alice"}`))
-		case path == "/rest/api/2/search":
+		case path == "/rest/api/2/search/jql":
 			_, _ = w.Write([]byte(`{"issues":[{"key":"ENG-1","fields":{"summary":"Fix login","updated":"2026-12-01T00:00:00.000+0000","status":{"name":"To Do"}}}]}`))
 		case path == "/rest/api/2/issue/ENG-1/comment" && r.Method == http.MethodPost:
 			var c comment
