@@ -211,7 +211,7 @@ func workItem(instance string, raw json.RawMessage, custom map[string]string) (i
 	}, nil
 }
 
-// descriptionText reads a description: text from the version 2 API and
+// descriptionText reads a description as Markdown: wiki markup from the version 2 API and
 // webhooks, a document from version 3.
 func descriptionText(raw json.RawMessage) string {
 	if len(raw) == 0 || string(raw) == "null" {
@@ -219,7 +219,7 @@ func descriptionText(raw json.RawMessage) string {
 	}
 	var text string
 	if err := json.Unmarshal(raw, &text); err == nil {
-		return strings.TrimSpace(strings.ReplaceAll(text, "\r\n", "\n"))
+		return strings.TrimSpace(wikiToMarkdown(strings.ReplaceAll(text, "\r\n", "\n")))
 	}
 	return strings.TrimSpace(adfToMarkdown(raw))
 }

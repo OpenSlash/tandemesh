@@ -100,7 +100,7 @@ func TestListAssignedReadsDescriptionAndCustomFields(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(items) != 1 || items[0].Body != "Steps:\n# open it" || !slices.Equal(items[0].Fields["team"], []string{"Core"}) {
+	if len(items) != 1 || items[0].Body != "Steps:\n1. open it" || !slices.Equal(items[0].Fields["team"], []string{"Core"}) {
 		t.Fatalf("items = %+v", items)
 	}
 }
