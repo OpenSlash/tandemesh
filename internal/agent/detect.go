@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -102,7 +103,13 @@ func DetectRuntimes(ctx context.Context, opts DetectOptions) Detection {
 				if c.registry != nil {
 					st.RegistryID, st.RegistryVersion = c.registry.ID, c.registry.Version
 				}
-				det.Backends[runtime.ID] = spec
+				if runtime.NeedsCLI && cliErr != nil {
+					// The adapter alone starts and answers, and then fails every run.
+					st.Status = domain.RuntimeBroken
+					st.Error = fmt.Sprintf("the %s CLI is not installed: %s", runtime.Name, runtime.Install)
+				} else {
+					det.Backends[runtime.ID] = spec
+				}
 			} else {
 				st.Status = domain.RuntimeMissing
 				if cliErr == nil {

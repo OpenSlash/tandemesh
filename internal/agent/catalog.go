@@ -11,6 +11,9 @@ type Runtime struct {
 	// RegistryID is the ACP Registry agent that provides this backend's
 	// launcher, when the registry has one.
 	RegistryID string `json:"registryId,omitempty"`
+	// NeedsCLI marks an adapter that starts the agent's own CLI, which the
+	// registry does not install with it.
+	NeedsCLI bool `json:"-"`
 }
 
 type ACPBackendSpec struct {
@@ -41,6 +44,12 @@ var DefaultACPBackends = map[string]ACPBackendSpec{
 	"grok-build":         {Command: "grok", Args: []string{"agent", "stdio"}},
 	"kiro":               {Command: "kiro-cli", Args: []string{"acp"}},
 	"devin":              {Command: "devin", Args: []string{"acp"}},
+	"antigravity-acp":    {Command: "agy", Args: []string{"acp", "--process-per-session"}},
+	"junie":              {Command: "junie", Args: []string{"--acp=true"}},
+	"mistral-vibe":       {Command: "vibe-acp"},
+	"amp-acp":            {Command: "amp-acp"},
+	"pi-acp":             {Command: "pi-acp"},
+	"minimax-code":       {Command: "mcode", Args: []string{"acp"}},
 }
 
 // RuntimeCatalog lists the agent CLIs Tandemesh knows how to detect. The
@@ -143,6 +152,36 @@ var RuntimeCatalog = []Runtime{
 	{
 		ID: "devin", Name: "Devin CLI", Command: "devin",
 		Docs: "https://docs.devin.ai/cli", ACP: true, RegistryID: "devin",
+	},
+	{
+		ID: "antigravity-acp", Name: "Google Antigravity",
+		Command: "agy", Install: "curl -fsSL https://antigravity.google/cli/install.sh | bash",
+		Docs: "https://antigravity.google/docs/cli", ACP: true, RegistryID: "antigravity-acp",
+	},
+	{
+		ID: "junie", Name: "Junie",
+		Command: "junie", Install: "curl -fsSL https://junie.jetbrains.com/install.sh | bash",
+		Docs: "https://junie.jetbrains.com/docs/junie-cli.html", ACP: true, RegistryID: "junie",
+	},
+	{
+		ID: "mistral-vibe", Name: "Mistral Vibe",
+		Command: "vibe", Install: "uv tool install --python 3.14 mistral-vibe",
+		Docs: "https://github.com/mistralai/mistral-vibe", ACP: true, RegistryID: "mistral-vibe",
+	},
+	{
+		ID: "amp-acp", Name: "Amp",
+		Command: "amp", Install: "npm install -g @ampcode/cli",
+		Docs: "https://ampcode.com/manual", ACP: true, RegistryID: "amp-acp", NeedsCLI: true,
+	},
+	{
+		ID: "pi-acp", Name: "Pi",
+		Command: "pi", Install: "npm install -g @earendil-works/pi-coding-agent",
+		Docs: "https://pi.dev", ACP: true, RegistryID: "pi-acp", NeedsCLI: true,
+	},
+	{
+		ID: "minimax-code", Name: "MiniMax Code",
+		Command: "mcode", Install: "npm install -g @minimax-ai/code",
+		Docs: "https://code.minimax.io", ACP: true, RegistryID: "minimax-code",
 	},
 }
 

@@ -50,16 +50,27 @@ func install(ctx context.Context, backend, dir string) (*agent.ACPInstall, error
 			return nil, err
 		}
 		install.ID = backend
+		if runtime.NeedsCLI {
+			return install, installCLI(ctx, runtime, dir)
+		}
 		return install, nil
 	}
+	if err := installCLI(ctx, runtime, dir); err != nil {
+		return nil, err
+	}
+	return &agent.ACPInstall{ID: backend, Command: filepath.Join(dir, "node_modules", ".bin", launcher.Command), Args: launcher.Args}, nil
+}
+
+// installCLI puts the agent's own CLI in node_modules/.bin of the folder.
+func installCLI(ctx context.Context, runtime agent.Runtime, dir string) error {
 	pkg, ok := strings.CutPrefix(runtime.Install, "npm install -g ")
 	if !ok {
-		return nil, fmt.Errorf("do not know how to install %s", runtime.Name)
+		return fmt.Errorf("do not know how to install %s", runtime.Name)
 	}
 	cmd := exec.CommandContext(ctx, "npm", "install", "--prefix", dir, "--no-audit", "--no-fund", pkg)
 	cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
 	if err := cmd.Run(); err != nil {
-		return nil, fmt.Errorf("npm install %s: %w", pkg, err)
+		return fmt.Errorf("npm install %s: %w", pkg, err)
 	}
-	return &agent.ACPInstall{ID: backend, Command: filepath.Join(dir, "node_modules", ".bin", launcher.Command), Args: launcher.Args}, nil
+	return nil
 }
