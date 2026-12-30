@@ -181,14 +181,7 @@ func workItem(instance string, raw json.RawMessage, custom map[string]string) (i
 	status, group := "", ""
 	if issue.Fields.Status != nil {
 		status = issue.Fields.Status.Name
-		switch issue.Fields.Status.StatusCategory.Key {
-		case "new":
-			group = "unstarted"
-		case "indeterminate":
-			group = "started"
-		case "done":
-			group = "completed"
-		}
+		group = stateGroup(issue.Fields.Status.StatusCategory.Key)
 	}
 	attachments := make([]integration.Attachment, 0, len(issue.Fields.Attachment))
 	for _, attachment := range issue.Fields.Attachment {

@@ -21,7 +21,7 @@ func TestListStates(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(states) != 2 || states[1].Name != "In Progress" || states[1].Group != "indeterminate" {
+	if len(states) != 2 || states[1].Name != "In Progress" || states[0].Group != "unstarted" || states[1].Group != "started" {
 		t.Fatalf("states = %+v", states)
 	}
 }
