@@ -18,22 +18,7 @@ func (a *Adapter) Probe(ctx context.Context, cred integration.Credential) error 
 	if base == "" {
 		return fmt.Errorf("jira: site URL is required")
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/rest/api/3/myself", nil)
-	if err != nil {
-		return err
-	}
-	cred.BaseURL = base
-	account := cred.Account
-	if account == "" {
-		account = cred.Subject
-	}
-	if cred.Fields["auth"] != "oauth" && account != "" && strings.Contains(account, "@") {
-		req.SetBasicAuth(account, cred.AccessToken)
-	} else {
-		req.Header.Set("Authorization", "Bearer "+cred.AccessToken)
-	}
-	req.Header.Set("Accept", "application/json")
-	resp, err := a.client().Do(req)
+	resp, err := a.do(ctx, http.MethodGet, base+"/rest/api/3/myself", cred, nil)
 	if err != nil {
 		return err
 	}

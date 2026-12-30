@@ -189,7 +189,7 @@ func (s *Server) rememberMyAccount(ctx context.Context, ad *integration.Integrat
 	if err != nil || account.Login == "" {
 		return
 	}
-	if err := s.saveMemberIdentity(ctx, cred.Provider, workspaceID, member, cred.BaseURL, account.ID, account.Login, account.Email, oauthToken{AccessToken: cred.AccessToken, RefreshToken: cred.RefreshToken, ExpiresAt: cred.ExpiresAt}); err != nil {
+	if err := s.saveMemberIdentity(ctx, cred.Provider, workspaceID, member, cred.BaseURL, account.ID, account.Login, account.Email, oauthToken{AccessToken: cred.AccessToken, RefreshToken: cred.RefreshToken, ExpiresAt: cred.ExpiresAt, OAuth: cred.Fields["auth"] == "oauth"}); err != nil {
 		s.log.Warn("remember platform account", "provider", cred.Provider, "err", err)
 	}
 }

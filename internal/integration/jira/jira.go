@@ -30,6 +30,8 @@ type Adapter struct {
 	// payloads omit comment properties, so this is how a delivery of one
 	// of them is recognised as an echo.
 	written sync.Map
+	// cloudIDs holds Atlassian's ID of each site reached over OAuth.
+	cloudIDs sync.Map
 }
 
 // New builds the Jira integration.
@@ -40,7 +42,7 @@ func New(secret string) *integration.Integration {
 			OAuth: &integration.OAuthSpec{
 				AuthorizeURL:    "https://auth.atlassian.com/authorize",
 				TokenURL:        "https://auth.atlassian.com/oauth/token",
-				Scopes:          "read:jira-work write:jira-work offline_access",
+				Scopes:          "read:jira-work write:jira-work read:jira-user offline_access",
 				AuthorizeParams: map[string]string{"audience": "api.atlassian.com", "prompt": "consent"},
 			},
 			InstanceBaseURL: true,
@@ -223,7 +225,7 @@ func (a *Adapter) Parse(body []byte) (integration.Event, error) {
 	if strings.HasPrefix(kind, "comment_") {
 		kind = "comment"
 		commentID = p.Comment.ID
-		text = p.Comment.Body
+		text = wikiToMarkdown(p.Comment.Body)
 		if _, ours := a.written.Load(p.Comment.ID); ours && p.Comment.ID != "" {
 			text += "\n\n" + integration.OutboundCommentMarker
 		}
@@ -321,7 +323,7 @@ var hiddenMarkers = regexp.MustCompile(`\s*<!-- tandemesh:[^>]*-->`)
 // Comment implements integration.WorkWriter (Jira REST v2).
 func (a *Adapter) Comment(ctx context.Context, work domain.WorkRef, cred integration.Credential, markdown string) (string, error) {
 	body, _ := json.Marshal(map[string]any{
-		"body":       strings.TrimSpace(hiddenMarkers.ReplaceAllString(markdown, "")),
+		"body":       markdownToWiki(strings.TrimSpace(hiddenMarkers.ReplaceAllString(markdown, ""))),
 		"properties": []map[string]any{{"key": outboundProperty, "value": map[string]bool{"outbound": true}}},
 	})
 	endpoint := strings.TrimRight(work.Instance, "/") + "/rest/api/2/issue/" + url.PathEscape(work.ID) + "/comment"
@@ -400,6 +402,12 @@ func (a *Adapter) do(ctx context.Context, method, endpoint string, cred integrat
 	} else {
 		reader = bytes.NewReader(nil)
 	}
+	if isOAuth(cred) {
+		var err error
+		if endpoint, err = a.oauthEndpoint(ctx, cred, endpoint); err != nil {
+			return nil, err
+		}
+	}
 	req, err := http.NewRequestWithContext(ctx, method, endpoint, reader)
 	if err != nil {
 		return nil, err
@@ -408,7 +416,7 @@ func (a *Adapter) do(ctx context.Context, method, endpoint string, cred integrat
 	if account == "" {
 		account = cred.Subject
 	}
-	if cred.Fields["auth"] != "oauth" && account != "" && strings.Contains(account, "@") {
+	if !isOAuth(cred) && account != "" && strings.Contains(account, "@") {
 		raw := base64.StdEncoding.EncodeToString([]byte(account + ":" + cred.AccessToken))
 		req.Header.Set("Authorization", "Basic "+raw)
 	} else {

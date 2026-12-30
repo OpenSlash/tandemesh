@@ -138,6 +138,9 @@ func (s *Server) oauthStart(w http.ResponseWriter, r *http.Request) {
 		Actor:    s.actingUser(r),
 		Nonce:    ulid.Make().String(), Expires: time.Now().Add(10 * time.Minute).Unix(),
 	}
+	if state.Instance == "" && state.MemberID != "" {
+		state.Instance = s.connectedSite(r.Context(), provider)
+	}
 	signed, err := s.signOAuthState(state)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "E_OAUTH", err.Error())
@@ -160,6 +163,27 @@ func (s *Server) oauthStart(w http.ResponseWriter, r *http.Request) {
 		params.Set(key, value)
 	}
 	s.handOffAt(w, r, s.oauthBaseURLFor(provider), "tandemesh_oauth_state", signed, cfg.AuthorizeURL+"?"+params.Encode())
+}
+
+// connectedSite is the site a member links their account on, for platforms
+// where every site has its own address: the one already connected.
+func (s *Server) connectedSite(ctx context.Context, provider string) string {
+	ad, ok := s.integrations.Get(provider)
+	if !ok || !ad.Manifest.InstanceBaseURL {
+		return ""
+	}
+	connections, err := s.store.ListConnections(ctx, provider)
+	if err != nil {
+		// Without a site the sign-in ends with a message that one is missing.
+		s.log.Warn("find connected site", "provider", provider, "err", err)
+		return ""
+	}
+	for _, conn := range connections {
+		if conn.BaseURL != "" {
+			return conn.BaseURL
+		}
+	}
+	return ""
 }
 
 func (s *Server) oauthCallback(w http.ResponseWriter, r *http.Request) {
@@ -361,6 +385,8 @@ type oauthToken struct {
 	TeamID       string
 	TeamName     string
 	BotUserID    string
+	// OAuth tells a token someone signed in for from an API token.
+	OAuth bool
 }
 
 func exchangeOAuthCode(ctx context.Context, cfg oauthClientConfig, code, redirectURI string) (oauthToken, error) {
