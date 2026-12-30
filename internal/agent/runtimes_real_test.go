@@ -77,6 +77,8 @@ permission = "always"
 		r.env("PI_OFFLINE", "1")
 	},
 	"minimax-code": func(r *realRuntime) {
+		// Otherwise it has the model write programs that call its tools.
+		r.file(".minimax/config.yaml", "beta:\n  ptc: false\n")
 		r.env("MCODE_PROVIDER_API_KEY", scriptmodel.Key, "MCODE_DISABLE_TELEMETRY", "1")
 		add := exec.CommandContext(r.t.Context(), "npx", "-y", "-p", "@minimax-ai/code", "mcode", "provider", "add", "--name", "p",
 			"--base-url", r.model.URL+"/v1", "--api-format", "openai-completions", "--model", scriptmodel.Name,
